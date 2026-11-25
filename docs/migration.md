@@ -33,9 +33,9 @@ Evo maps its scientific scene to VectorLayer/ElevationGrid. Do not move fossil
 models, reconstruction choices or scientific interpolation policies into Orbcraft.
 The Orbcraft canvas renders coordinates it receives, without performing plate rotations.
 
-The library's generic elevation grid is not a replacement for Homo's existing
-COG reader, streamed terrain detail, WebGL compositor or its Earth-specific
-coastal models. Those paths need separate adapters before a production replacement.
+Homo's GeoTIFF adapter can use the shared HTTP range reader. Source selection,
+streamed terrain detail, WebGL compositing and Earth-specific coastal models
+remain in the application.
 
 ## Consumer entry points
 
@@ -45,10 +45,7 @@ coastal models. Those paths need separate adapters before a production replaceme
 | Evo | ExplorerWorkspace → PaleoMap → ProjectedMap composes the shared view, canvas painter, terrain palette, point layers and popups with Evo's dated evidence. |
 | Solar | The trajectory, catalogue, Gaia, orbital elements and mission heatmap views use the shared viewport. Solar supplies the inertial positions, reference frames and specialized shaders. Shared labels and hover placement use projected screen coordinates. |
 
-Each application installs an upstream tarball from its own checkout, with npm
-lockfile integrity. Homo and Solar pin [0.4.0](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.0)
-(`64ba0a58edd268db40eba343a804f374b93227f754dd6cfe8f13d5f19cd233d6`).
-Evo uses [0.4.1](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.1)
-(`e21f8cf082a156f32165209e9a4c6596d43723d29c20e04cd9b30665cd230e26`),
-whose declarations accept the GeoJSON feature collections in scientific layers.
+Each application installs a copy of the upstream release tarball from its own
+checkout. Its lockfile records package integrity. The data transport and frame
+scheduling entries are available in [0.5.0](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.5.0).
 Each application controls its own deployment.

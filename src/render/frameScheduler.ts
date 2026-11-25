@@ -1,0 +1,83 @@
+export type FrameDiagnostic = {
+  type: 'requested' | 'sent' | 'replaced' | 'presented' | 'discarded' | 'cancelled'
+  id: number
+}
+
+export interface LatestFrameOptions<Request, Response> {
+  send(id: number, request: Request): void
+  present(response: Response, request: Request, id: number): void
+  discard?(response: Response): void
+  /** Allow a completed, compatible preview while a newer request waits. */
+  canPresent?(request: Request, latest: Request): boolean
+  diagnose?(event: FrameDiagnostic): void
+}
+
+/** Serializes work and retains only the newest waiting request. */
+export class LatestFrameScheduler<Request, Response> {
+  private sequence = 0
+  private pending: {id: number; request: Request} | undefined
+  private running: {id: number; request: Request} | undefined
+  private cancelled = false
+  private disposed = false
+
+  constructor(private readonly options: LatestFrameOptions<Request, Response>) {}
+
+  request(request: Request): void {
+    if (this.disposed) return
+    const id = ++this.sequence
+    if (this.pending) this.options.diagnose?.({type: 'replaced', id: this.pending.id})
+    this.pending = {id, request}
+    this.options.diagnose?.({type: 'requested', id})
+    this.send()
+  }
+
+  complete(id: number, response: Response): void {
+    const current = this.running
+    if (!current || current.id !== id) {
+      this.options.discard?.(response)
+      this.options.diagnose?.({type: 'discarded', id})
+      return
+    }
+    try {
+      if (!this.cancelled && (!this.pending || this.options.canPresent?.(current.request, this.pending.request))) {
+        this.options.present(response, current.request, id)
+        this.options.diagnose?.({type: 'presented', id})
+      } else {
+        this.options.discard?.(response)
+        this.options.diagnose?.({type: 'discarded', id})
+      }
+    } finally {
+      this.running = undefined
+      this.send()
+    }
+  }
+
+  /** Invalidate the outstanding result without overlapping its work. */
+  cancel(): void {
+    if (this.pending) this.options.diagnose?.({type: 'cancelled', id: this.pending.id})
+    this.pending = undefined
+    if (this.running && !this.cancelled) this.options.diagnose?.({type: 'cancelled', id: this.running.id})
+    this.cancelled = true
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.cancel()
+    this.running = undefined
+  }
+
+  private send(): void {
+    if (this.running || !this.pending) return
+    const frame = this.pending
+    this.pending = undefined
+    this.running = frame
+    this.cancelled = false
+    this.options.diagnose?.({type: 'sent', id: frame.id})
+    try {
+      this.options.send(frame.id, frame.request)
+    } catch (error) {
+      this.running = undefined
+      throw error
+    }
+  }
+}

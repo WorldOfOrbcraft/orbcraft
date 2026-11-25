@@ -121,6 +121,32 @@ edit this repository. Report missing API with the exact call site and required
 behavior. Each consumer gets its own worktree and branch; preserve canonical
 unknown edits and active writers. No deployment or merge is implied.
 
+## Data loading and rendering
+
+Import `ByteCache` and `HttpRangeReader` from `/data/cache`. Identify a
+block by resource, immutable version and part. A camera move can request the
+same block. Cache shared reads only within the same credential and content
+negotiation scope. A caller can abort its subscription independently; the
+last departing subscriber aborts the outstanding load. The reader pins a
+strong ETag when an immutable asset version is unavailable.
+
+Use `createShardWindow` from `/data/stream` for bounded lookahead. Schedule
+keys up to the window's capacity, take them in display order, then close
+the window in a finally block. The host chooses shard priority and decides
+which decoded rows to submit to the GPU.
+
+Use `LatestFrameScheduler` from `/render/worker` for a serial worker. Return
+the scheduler's dispatch ID on completion. The default presents the latest
+result; `canPresent` can admit a compatible preview. Keep hit records with
+the displayed frame. Optional diagnostics distinguish requests, replacements,
+cancellations and presentation.
+
+Share a `MapGeometryPathCache` from `/canvas` between vector paints. Keep
+unchanged geometry objects across scenes. Reuse an immutable projection
+snapshot while the camera and projection settings match, including clipping
+and viewport. Replace the projection or clear the cache after a change.
+The painter reports projected and reused path counts with its phase timings.
+
 ## Map annotations
 
 Use CSS pixels in the map's local coordinate system for markers, hit tests and

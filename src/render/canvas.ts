@@ -1,2 +1,2 @@
 export * from './vectors'
-export {paintMapGeometry, type MapShape} from './geometry'
+export {MapGeometryPathCache, paintMapGeometry, type MapShape} from './geometry'
