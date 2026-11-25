@@ -45,8 +45,10 @@ coastal models. Those paths need separate adapters before a production replaceme
 | Evo | ExplorerWorkspace → PaleoMap → ProjectedMap composes the shared view, canvas painter, terrain palette, point layers and popups with Evo's dated evidence. |
 | Solar | The trajectory, catalogue, Gaia, orbital elements and mission heatmap views use the shared viewport. Solar supplies the inertial positions, reference frames and specialized shaders. Shared labels and hover placement use projected screen coordinates. |
 
-The three applications install the same prebuilt 0.4.0 tarball from their own
-checkout with npm lockfile integrity. Its SHA-256 is
-`64ba0a58edd268db40eba343a804f374b93227f754dd6cfe8f13d5f19cd233d6`.
-See the [upstream release](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.0).
+Each application installs an upstream tarball from its own checkout, with npm
+lockfile integrity. Homo and Solar pin [0.4.0](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.0)
+(`64ba0a58edd268db40eba343a804f374b93227f754dd6cfe8f13d5f19cd233d6`).
+Evo uses [0.4.1](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.1)
+(`e21f8cf082a156f32165209e9a4c6596d43723d29c20e04cd9b30665cd230e26`),
+whose declarations accept the GeoJSON feature collections in scientific layers.
 Each application controls its own deployment.
