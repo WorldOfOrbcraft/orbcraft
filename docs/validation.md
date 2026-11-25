@@ -14,6 +14,10 @@ Run `rtk proxy powershell -NoProfile -File scripts/verify.ps1` in the library ch
 
 ## Performance
 
+Run `npm run test:perf` to collect the CPU and browser benchmarks. Normal
+verification runs the functional tests, including brush correctness and GPU
+resource disposal. Benchmark timings and sizes are reported independently.
+
 The 15-case camera benchmark combines three render paths, point counts from 100 to 10,000 and three quality presets. It measures update latency, CPU submission, settled resolution, verified Worker refinement and idle draws. An independent seven-adapter run measures startup and first observable draw commands. Brush regression tests check the actual bytes sent to the Worker, GPU upload rectangles and rendered pixel equality.
 
 Run `rtk proxy powershell -NoProfile -File scripts/e2e.ps1 --config playwright.hardware.config.ts` on Windows with a hardware WebGL2 adapter, the full Playwright Chromium browser and GPU timer queries. This runs the interaction matrix on Direct3D and times the Three draw pass separately. Each hardware timer case discards four warm-up frames, collects 24 valid queries, rejects disjoint results and checks a rendered pixel. The GPU pass excludes React, input delivery and display presentation.
