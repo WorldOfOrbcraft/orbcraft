@@ -1,5 +1,5 @@
 import type {Bounds} from '../core/types'
-import type {GeoTIFF, GeoTIFFImage} from 'geotiff'
+import {BaseClient, BaseResponse, fromArrayBuffer, fromCustomClient, type GeoTIFF, type GeoTIFFImage} from 'geotiff'
 import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
 import {ByteCache, HttpRangeReader, type HttpRange, type HttpRangeReaderOptions} from './cache'
 export interface GridRequest {bounds: Bounds; width: number; height: number; signal?: AbortSignal}
@@ -12,34 +12,43 @@ export interface CogOpenOptions {
   signal?: AbortSignal
 }
 
+class RangeResponse extends BaseResponse {
+  private readonly range: HttpRange
+  constructor(result: HttpRange) {
+    super()
+    this.range = result
+  }
+  get status() { return 206 }
+  getHeader(name: string) {
+    if (name.toLowerCase() === 'content-range') return `bytes ${this.range.start}-${this.range.end}/${this.range.total}`
+    return undefined
+  }
+  async getData() { return this.range.bytes.buffer }
+}
+
+class RangeClient extends BaseClient {
+  private readonly reader: HttpRangeReader
+  constructor(url: string, options?: HttpRangeReaderOptions) {
+    super(url)
+    this.reader = new HttpRangeReader(url, {
+      conditional: false,
+      maxReadBytes: Number.MAX_SAFE_INTEGER,
+      ...options,
+    })
+  }
+  async request(options: RequestInit = {}) {
+    const rangeHeader = new Headers(options.headers).get('range')
+    const match = /^bytes=(\d+)-(\d+)$/.exec(rangeHeader ?? '')
+    if (!match) throw new Error('COG requests require a byte range')
+    return new RangeResponse(await this.reader.read(Number(match[1]), Number(match[2]), options.signal ?? undefined))
+  }
+}
+
 /** Open a range-addressable TIFF. By default the client sends only Range, including across origins. */
 export async function openCog(url: string, {range, blockSize, cacheSize, signal}: CogOpenOptions = {}): Promise<GeoTIFF> {
-  const reader = new HttpRangeReader(url, {conditional: false, ...range})
   signal?.throwIfAborted()
-  const {BaseClient, BaseResponse, fromCustomClient} = await import('geotiff')
-  class RangeResponse extends BaseResponse {
-    private readonly range: HttpRange
-    constructor(result: HttpRange) {
-      super()
-      this.range = result
-    }
-    get status() { return 206 }
-    getHeader(name: string) {
-      if (name.toLowerCase() === 'content-range') return `bytes ${this.range.start}-${this.range.end}/${this.range.total}`
-      return undefined
-    }
-    async getData() { return this.range.bytes.buffer }
-  }
-  class RangeClient extends BaseClient {
-    async request(options: RequestInit = {}) {
-      const rangeHeader = new Headers(options.headers).get('range')
-      const match = /^bytes=(\d+)-(\d+)$/.exec(rangeHeader ?? '')
-      if (!match) throw new Error('COG requests require a byte range')
-      return new RangeResponse(await reader.read(Number(match[1]), Number(match[2]), options.signal ?? undefined))
-    }
-  }
   const sourceOptions = {allowFullFile: false, blockSize, cacheSize}
-  return fromCustomClient(new RangeClient(url), sourceOptions, signal)
+  return fromCustomClient(new RangeClient(url, range), sourceOptions, signal)
 }
 
 async function rasterTransform(image: GeoTIFFImage) {
@@ -130,12 +139,13 @@ export function cogSource(url: string, sample = 0, options: Omit<CogOpenOptions,
   }}
 }
 export async function decodeGeoTiff(buffer: ArrayBuffer, bounds: Bounds): Promise<ElevationGrid> {
-  const {fromArrayBuffer} = await import('geotiff')
   const tiff = await fromArrayBuffer(buffer), image = await tiff.getImage(), raster = await image.readRasters({samples: [0], interleave: true})
   const noData = rasterNoData(image, raster)
   const normalize = (value: number) => value === noData || !Number.isFinite(value) ? NaN : value
-  const values = raster instanceof Float32Array ? raster : Float32Array.from(raster, normalize)
-  if (values === raster) {
+  const values = raster instanceof Float32Array
+    ? new Float32Array(raster.buffer, raster.byteOffset, raster.length)
+    : Float32Array.from(raster, normalize)
+  if (raster instanceof Float32Array) {
     for (let i = 0; i < values.length; i++) values[i] = normalize(values[i])
   }
   return defineElevationGrid({width: image.getWidth(), height: image.getHeight(), values, bounds})
