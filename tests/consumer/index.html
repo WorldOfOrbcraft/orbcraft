@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="UTF-8"><title>Orb built consumer test</title><body style="margin:0;background:#102030;color:white"><div id="root"></div>
+<script type="module">
+import React, {useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {PlanetCanvas} from '../../dist/react.js'
+import {definePlanet} from '../../dist/orb.js'
+const planet = definePlanet({id:'consumer',name:'Built consumer',radiusM:2000000,coordinates:'body-fixed-east-north-degrees'})
+const terrain = {width:3,height:2,values:new Float32Array([100,200,100,100,200,100]),bounds:[-180,-90,180,90]}
+function App() {
+  const [camera,setCamera] = useState({longitude:0,latitude:0,zoom:1})
+  return React.createElement(PlanetCanvas,{planet,camera,onCameraChange:setCamera,projection:'orthographic',terrain,style:{width:'700px',height:'500px'}})
+}
+createRoot(document.getElementById('root')).render(React.createElement(App))
+</script></body></html>
