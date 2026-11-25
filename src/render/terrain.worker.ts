@@ -1,10 +1,12 @@
 import type {ElevationGrid} from '../terrain/grid'
 import {renderTerrain} from '../terrain/render'
+import {RasterProjectionCache} from '../terrain/projectedPixels'
 import type {SurfaceLayer} from '../core/scene'
 import type {TerrainMessage} from './terrainEngine'
 import {layerGrids} from '../core/scene'
 let grid: ElevationGrid | undefined
 let layers: readonly SurfaceLayer[] = []
+const projectionCache = new RasterProjectionCache()
 self.onmessage = (event: MessageEvent<TerrainMessage>) => {
   const message = event.data
   if (message.type === 'grid') {grid = message.grid; return}
@@ -30,7 +32,7 @@ self.onmessage = (event: MessageEvent<TerrainMessage>) => {
   }
   const {frame} = message
   try {
-    const rgba = renderTerrain(grid, frame, layers)
+    const rgba = renderTerrain(grid, frame, layers, projectionCache)
     self.postMessage({type: 'frame', id: frame.id, width: frame.width, height: frame.height, rgba}, {transfer: [rgba.buffer]})
   } catch (error) {self.postMessage({type: 'error', id: frame.id, message: String(error)})}
 }

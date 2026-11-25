@@ -3,6 +3,9 @@ export type FrameDiagnostic = {
   id: number
 }
 
+export {WorkerSceneDecoder, WorkerSceneEncoder, retainedWorkerSceneLimit} from './sceneCache'
+export type {WorkerSceneCacheOptions, WorkerSceneUpdate} from './sceneCache'
+
 export interface LatestFrameOptions<Request, Response> {
   send(id: number, request: Request): void
   present(response: Response, request: Request, id: number): void

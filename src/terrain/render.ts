@@ -1,6 +1,7 @@
 import {surfacePainter} from './surface'
 import type {SurfaceLayer} from '../core/scene'
-import {createProjection, invertPoint, visiblePointProjector} from '../core/projection'
+import {createProjection} from '../core/projection'
+import {visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGrid} from './grid'
 export interface TerrainStyle {seaLevelM: number; exaggeration: number; hillshade: boolean}
@@ -41,18 +42,14 @@ function terrainPainter(grid: ElevationGrid, frame: TerrainFrame) {
 }
 
 /** Same camera and inverse clipping as vectors, including the globe limb. */
-export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = []): Uint8ClampedArray {
+export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = [], cache?: RasterProjectionCache): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
   const projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const visible = visiblePointProjector(projection)
   const terrain = grid && terrainPainter(grid, frame)
   const surface = layers.length ? surfacePainter(layers) : undefined
-  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-    const point = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible)
-    if (!point) continue
-    const offset = (y * frame.width + x) * 4
+  visitProjectedPixels(projection, frame.projection, frame, (offset, point) => {
     terrain?.(rgba, offset, point)
     surface?.(rgba, offset, point)
-  }
+  }, cache, cache && JSON.stringify([frame.camera.latitude,frame.camera.longitude,frame.camera.zoom]))
   return rgba
 }

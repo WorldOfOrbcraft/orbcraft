@@ -35,6 +35,8 @@ export async function readBoundedStream(stream: ReadableStream<Uint8Array>, maxi
 
 export type StreamArtifactOptions = {
   maximumBytes: number
+  /** Apply independent limits to the encoded body and the verified source bytes. */
+  gzip?: {maximumEncodedBytes: number}
   signal?: AbortSignal
   timeoutMs?: number
   acquire?: (signal: AbortSignal) => Promise<() => void>
@@ -42,10 +44,47 @@ export type StreamArtifactOptions = {
   fetch?: typeof fetch
 }
 
+/** Decode an already-owned gzip artifact without copying it into a Blob. */
+export function decodeGzipBytes(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const decoder = new DecompressionStream('gzip')
+  const source = new ReadableStream<BufferSource>({start(stream) {
+    stream.enqueue(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
+    stream.close()
+  }})
+  return readBoundedStream(source.pipeThrough(decoder), maximumBytes, signal)
+}
+
+async function readGzipArtifact(source: ReadableStream<Uint8Array>, maximumEncodedBytes: number, maximumBytes: number, signal: AbortSignal) {
+  let decoder: DecompressionStream
+  try {
+    decoder = new DecompressionStream('gzip')
+  } catch (error) {
+    await source.cancel(error).catch(() => undefined)
+    throw error
+  }
+  let remaining = maximumEncodedBytes
+  const limit = new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({transform(chunk, stream) {
+    if (chunk.byteLength > remaining) throw new Error(`Encoded artifact exceeds ${maximumEncodedBytes} bytes`)
+    remaining -= chunk.byteLength
+    // Fetch bodies contain ArrayBuffer-backed views. Forward each view without copying it.
+    stream.enqueue(chunk as Uint8Array<ArrayBuffer>)
+  }})
+  const encoded: ReadableStream<BufferSource> = limit.readable
+  const cleanup = Promise.allSettled([source.pipeTo(limit.writable, {signal}), encoded.pipeTo(decoder.writable, {signal})])
+  try {
+    return await readBoundedStream(decoder.readable, maximumBytes, signal)
+  } finally {
+    // Keep admission until cancellation propagates through both pipes to the source.
+    await cleanup
+  }
+}
+
 /** Bound fetch, body consumption and verification under the same admission lease and deadline. */
 export async function readStreamArtifact(url: string | URL, options: StreamArtifactOptions): Promise<ArrayBuffer> {
-  const {maximumBytes, signal, timeoutMs, acquire, verify} = options
+  const {maximumBytes, signal, timeoutMs, acquire, verify, gzip} = options
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) throw new RangeError('Invalid artifact byte limit')
+  const maximumEncodedBytes = gzip?.maximumEncodedBytes ?? maximumBytes
+  if (!Number.isSafeInteger(maximumEncodedBytes) || maximumEncodedBytes < 0) throw new RangeError('Invalid encoded artifact byte limit')
   if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2_147_483_647)) {
     throw new RangeError('Invalid artifact deadline')
   }
@@ -66,16 +105,19 @@ export async function readStreamArtifact(url: string | URL, options: StreamArtif
     if (acquire) release = await acquire(controller.signal)
     check()
     const response = await (options.fetch ?? fetch)(url, {signal: controller.signal})
-    const oversized = Number(response.headers.get('content-length')) > maximumBytes
+    const oversized = Number(response.headers.get('content-length')) > maximumEncodedBytes
     try {
       check()
       if (!response.ok) throw new Error(`Failed to load artifact: ${response.status}`)
-      if (oversized) throw new Error(`Artifact exceeds ${maximumBytes} bytes`)
+      if (oversized) throw new Error(`Artifact exceeds ${maximumEncodedBytes} bytes`)
+      if (gzip && !response.body) throw new Error('Gzip artifact response is empty')
     } catch (error) {
       await response.body?.cancel(error).catch(() => undefined)
       throw error
     }
-    const bytes = response.body ? await readBoundedStream(response.body, maximumBytes, controller.signal) : new ArrayBuffer(0)
+    const bytes = gzip
+      ? await readGzipArtifact(response.body!, maximumEncodedBytes, maximumBytes, controller.signal)
+      : response.body ? await readBoundedStream(response.body, maximumBytes, controller.signal) : new ArrayBuffer(0)
     check()
     if (verify) {
       await verify(bytes, controller.signal)

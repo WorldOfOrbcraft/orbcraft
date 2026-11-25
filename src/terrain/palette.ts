@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import {invertPoint, visiblePointProjector} from '../core/projection'
+import {visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
 import type {ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGridView} from './grid'
 export type ElevationPalette = readonly (readonly [number, readonly [number, number, number]])[]
@@ -22,18 +22,13 @@ function writeColor(elevation: number, rgba: Uint8ClampedArray, offset: number, 
   rgba[offset] = rgb[0]; rgba[offset + 1] = rgb[1]; rgba[offset + 2] = rgb[2]; rgba[offset + 3] = 255
 }
 
-export function renderElevationPalette(grid: ElevationGridView, request: {projection: GeoProjection; projectionId: ProjectionId; viewport: Viewport; width: number; height: number}, palette: ElevationPalette): Uint8ClampedArray {
-  const { width, height, viewport, projection, projectionId } = request
+export function renderElevationPalette(grid: ElevationGridView, request: {projection: GeoProjection; projectionId: ProjectionId; viewport: Viewport; width: number; height: number}, palette: ElevationPalette, cache?: RasterProjectionCache, projectionKey?: string): Uint8ClampedArray {
+  const { width, height, projection, projectionId } = request
   const rgba = new Uint8ClampedArray(width * height * 4)
   if (!palette.length) throw Error('An elevation palette requires at least one stop')
-  const projectVisible = visiblePointProjector(projection)
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const point = invertPoint(projection, projectionId, [(x + .5) * viewport.width / width, (y + .5) * viewport.height / height], projectVisible)
-      if (!point) continue
+  visitProjectedPixels(projection, projectionId, request, (offset,point) => {
       const elevation = sampleElevation(grid, point[0], point[1])
-      if (elevation !== null) writeColor(elevation, rgba, (y * width + x) * 4, palette)
-    }
-  }
+      if (elevation !== null) writeColor(elevation, rgba, offset, palette)
+  }, cache, projectionKey)
   return rgba
 }

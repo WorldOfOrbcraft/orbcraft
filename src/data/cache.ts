@@ -144,10 +144,14 @@ export interface HttpRange {
 }
 
 export interface HttpRangeReaderOptions {
-  /** Immutable asset version. Required if the server does not return a strong ETag. */
+  /** Immutable asset version. Enables retention when the server has no strong ETag. */
   version?: string
   /** Strong ETag when already known. Sent as If-Match on the first request. */
   etag?: string
+  /** Reject responses without either an explicit version or a visible strong ETag. */
+  requireValidator?: boolean
+  /** Send If-Match on pinned reads. Disable for cross-origin servers allowing only Range. */
+  conditional?: boolean
   /** Share only within one fetch and ambient credential scope. Fixed request settings are keyed separately. */
   cache?: ByteCache<HttpRange>
   fetch?: typeof fetch
@@ -171,6 +175,8 @@ export class HttpRangeReader {
   private readonly concurrency: number
   private readonly version: string | undefined
   private readonly expectedEtag: string | null
+  private readonly requireValidator: boolean
+  private readonly conditional: boolean
   private readonly request: NonNullable<HttpRangeReaderOptions['request']>
   private readonly resourceKey: string
   private etag: string | null
@@ -180,6 +186,8 @@ export class HttpRangeReader {
     this.version = options.version
     this.expectedEtag = options.etag ?? null
     this.etag = this.expectedEtag
+    this.requireValidator = options.requireValidator ?? false
+    this.conditional = options.conditional ?? true
     this.cache = options.cache ?? new ByteCache(0, value => value.bytes.byteLength)
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
     const headers = new Headers(options.request?.headers)
@@ -189,7 +197,7 @@ export class HttpRangeReader {
     const { cache, credentials, integrity, mode, redirect, referrer, referrerPolicy } = this.request
     this.resourceKey = JSON.stringify([
       url, Array.from(headers), cache, credentials ?? 'same-origin',
-      integrity, mode, redirect, referrer, referrerPolicy,
+      integrity, mode, redirect, referrer, referrerPolicy, this.requireValidator, this.conditional,
     ])
     this.chunkBytes = options.chunkBytes ?? 1_000_000
     this.maxReadBytes = options.maxReadBytes ?? 32_000_001
@@ -238,7 +246,7 @@ export class HttpRangeReader {
     const chunk = await this.cache.get(key, async fetchSignal => {
       const headers = new Headers(this.request.headers)
       headers.set('Range', `bytes=${start}-${end}`)
-      if (etag !== null) headers.set('If-Match', etag)
+      if (etag !== null && this.conditional) headers.set('If-Match', etag)
       const response = await this.fetcher(this.url, { ...this.request, method: 'GET', headers, signal: fetchSignal })
       const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') ?? '')
       const reportedStart = Number(match?.[1])
@@ -250,7 +258,8 @@ export class HttpRangeReader {
         await response.body?.cancel()
         throw new Error(`Invalid HTTP range response (${response.status})`)
       }
-      if ((etag !== null && responseEtag !== etag) || (this.version === undefined && responseEtag === null)) {
+      if ((etag !== null && responseEtag !== etag) ||
+          (this.requireValidator && this.version === undefined && responseEtag === null)) {
         await response.body?.cancel()
         throw new Error('HTTP range response does not match a pinned asset version')
       }
