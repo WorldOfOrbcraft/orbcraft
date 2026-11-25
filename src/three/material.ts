@@ -1,0 +1,211 @@
+import * as THREE from 'three'
+import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
+import type {ImageryGrid, SurfaceLayer} from '../core/scene'
+const gridGLSL = `
+vec3 gridUV(vec3 n, vec4 box, vec2 size) {
+  float lon = degrees(atan(n.x,n.z)), lat = degrees(asin(clamp(n.y,-1.,1.)));
+  if(lon<box.x||lon>box.z)lon += 360. * floor(((box.x+box.z)*.5-lon)/360.+.5);
+  vec2 q = vec2((lon-box.x)/(box.z-box.x),(box.w-lat)/(box.w-box.y));
+  float valid = step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);
+  return vec3((clamp(q,0.,1.)*(size-1.)+.5)/size,valid);
+}`
+export function gridTexture(grid: ElevationGrid): THREE.DataTexture {
+  const data = new Float32Array(grid.values.length * 2)
+  const texture = new THREE.DataTexture(data, grid.width, grid.height, THREE.RGFormat, THREE.FloatType)
+  writeGridTexture(texture, grid)
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+function writeGridTexture(texture: THREE.DataTexture, grid: ElevationGrid, runs?: readonly GridRun[]) {
+  const data = texture.image.data as Float32Array
+  for (const {start, count} of runs ?? [{start: 0, count: grid.values.length}]) {
+    for (let i = start; i < start + count; i++) {
+      const value = grid.values[i], valid = Number.isFinite(value) && value !== grid.noData
+      data[i * 2] = valid ? value : 0
+      data[i * 2 + 1] = +valid
+    }
+  }
+}
+function paletteTexture(layer: Exclude<SurfaceLayer, {kind: 'imagery'}>): THREE.DataTexture {
+  const values = new Uint8Array(4096 * 4)
+  if (layer.kind === 'classes') {
+    for (const [key, color] of Object.entries(layer.colors)) {const id = Number(key); if (!Number.isInteger(id) || id < 0 || id >= 4096) throw Error('Class id must be an integer from 0 to 4095'); const c = new THREE.Color(color); values.set([c.r * 255, c.g * 255, c.b * 255, 255], id * 4)}
+  } else for (let i = 0; i < 256; i++) {
+    const t = i / 255 * (layer.palette.length - 1), index = Math.floor(t), c = new THREE.Color(layer.palette[index]).lerp(new THREE.Color(layer.palette[Math.min(index + 1, layer.palette.length - 1)]), t - index)
+    values.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4)
+  }
+  const texture = new THREE.DataTexture(values, 64, 64)
+  texture.minFilter = texture.magFilter = THREE.NearestFilter; texture.needsUpdate = true; return texture
+}
+function imageryTexture(grid: ImageryGrid): THREE.DataTexture {
+  const premultiplied = new Uint8Array(grid.rgba.length)
+  for (let i = 0; i < grid.rgba.length; i += 4) {
+    const alpha = grid.rgba[i + 3]
+    for (let c = 0; c < 3; c++) premultiplied[i + c] = Math.round(grid.rgba[i + c] * alpha / 255)
+    premultiplied[i + 3] = alpha
+  }
+  const texture = new THREE.DataTexture(premultiplied, grid.width, grid.height)
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+const emptyGrid: ElevationGrid = {width: 2, height: 2, values: new Float32Array(4), bounds: [-180, -90, 180, 90]}
+const uploadTileSize = 16
+export function createSurfaceMaterial() {
+  const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
+    terrain: {value: empty}, terrainBox: {value: new THREE.Vector4(-180, -90, 180, 90)}, terrainSize: {value: new THREE.Vector2(2, 2)},
+    radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0},
+  }
+  for (let i = 0; i < 4; i++) {
+    uniforms[`overlay${i}`] = {value: empty}; uniforms[`palette${i}`] = {value: empty}
+    uniforms[`next${i}`] = {value: empty}; uniforms[`mix${i}`] = {value: 0}
+    uniforms[`nextBox${i}`] = {value: new THREE.Vector4()}; uniforms[`nextSize${i}`] = {value: new THREE.Vector2()}
+    uniforms[`box${i}`] = {value: new THREE.Vector4(-180, -90, 180, 90)}; uniforms[`size${i}`] = {value: new THREE.Vector2(2, 2)}
+    uniforms[`style${i}`] = {value: new THREE.Vector4(0, 0, 1, 0)}
+  }
+  const declarations = Array.from({length: 4}, (_, i) => `uniform sampler2D overlay${i}, palette${i}, next${i}; uniform vec4 box${i}, style${i}, nextBox${i}; uniform vec2 size${i}, nextSize${i}; uniform float mix${i};`).join('\n')
+  const overlays = Array.from({length: 4}, (_, i) => `if(style${i}.w>0.){
+    vec3 q=gridUV(n,box${i},size${i}); vec4 value=texture2D(overlay${i},q.xy); vec4 style=style${i};
+    if(style.x>2.5){
+      if(value.a>0.)color=mix(color,sRGBTransferEOTF(vec4(value.rgb/value.a,1.)).rgb,q.z*value.a*style.w);
+    }else{
+    if(mix${i}>0.){vec3 qb=gridUV(n,nextBox${i},nextSize${i});vec4 other=texture2D(next${i},qb.xy);
+    value.r=mix(value.r,other.r,mix${i});value.g=min(value.g,other.g)*qb.z;}
+    float id=style.x<1.5?floor(clamp((value.r-style.y)/(style.z-style.y),0.,1.)*255.+.5):floor(value.r+.5);
+    vec4 c=texture2D(palette${i},vec2((mod(id,64.)+.5)/64.,(floor(id/64.)+.5)/64.));
+    color=mix(color,c.rgb,q.z*step(.999,value.g)*c.a*style.w);
+    }
+  }`).join('\n')
+  const material = new THREE.ShaderMaterial({uniforms, vertexShader: `
+    uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize; uniform float radiusM,exaggeration;
+    varying vec3 direction; ${gridGLSL}
+    void main(){vec3 n=normalize(position); direction=n; vec3 q=gridUV(n,terrainBox,terrainSize); vec4 h=texture2D(terrain,q.xy);
+    float elevation=h.r*q.z*step(.999,h.g); float r=length(position)+max(-.2,elevation/radiusM*exaggeration);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(n*r,1.);}
+  `, fragmentShader: `
+    precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
+    uniform float seaLevel,lighting,hasTerrain; uniform vec3 lightDirection,baseColor; varying vec3 direction; ${declarations} ${gridGLSL}
+    void main(){vec3 n=normalize(direction);vec3 q=gridUV(n,terrainBox,terrainSize);vec4 h=texture2D(terrain,q.xy);
+    float elevation=h.r-seaLevel;float land=step(0.,elevation);vec3 color=mix(mix(vec3(.025,.09,.18),vec3(.12,.37,.49),clamp(1.+elevation/6000.,0.,1.)),mix(vec3(.22,.38,.19),vec3(.78,.72,.60),clamp(elevation/5000.,0.,1.)),land);
+    color=mix(baseColor,color,hasTerrain*q.z*step(.999,h.g)); ${overlays}
+    vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
+    color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);gl_FragColor=vec4(color,1.);
+    #include <colorspace_fragment>
+    }
+  `})
+  let terrainTexture = empty, terrainGrid: ElevationGrid | undefined
+  let patchSource = empty, revision = 0, patchBase = 0, rendered = false
+  const patchTiles = new Set<number>()
+  const renderedRevision = new WeakMap<THREE.WebGLRenderer, number>()
+  const region = new THREE.Box2()
+  material.onBeforeRender = renderer => {
+    if (terrainTexture === empty) return
+    const previous = renderedRevision.get(renderer)
+    if (previous === revision) return
+    if (previous !== undefined && previous >= patchBase && patchTiles.size) {
+      const {width, height} = terrainGrid!
+      const columns = Math.ceil(width / uploadTileSize)
+      const tiles = [...patchTiles].sort((a, b) => a - b)
+      // Coalesce adjacent tiles in a row so a brush stamp needs only a few GPU calls.
+      for (let i = 0; i < tiles.length; i++) {
+        const first = tiles[i], row = Math.floor(first / columns)
+        while (tiles[i + 1] === tiles[i] + 1 && Math.floor(tiles[i + 1] / columns) === row) i++
+        const x = first % columns * uploadTileSize, y = row * uploadTileSize
+        region.min.set(x, y)
+        region.max.set(Math.min(width, (tiles[i] % columns + 1) * uploadTileSize), Math.min(height, y + uploadTileSize))
+        renderer.copyTextureToTexture(patchSource, terrainTexture, region, region.min)
+      }
+    } else {
+      terrainTexture.needsUpdate = true
+      renderer.initTexture(terrainTexture)
+    }
+    renderedRevision.set(renderer, revision)
+    rendered = true
+  }
+  const grids = {scalar: new Map<ElevationGrid, THREE.DataTexture>(), classes: new Map<ElevationGrid, THREE.DataTexture>()}
+  const images = new Map<ImageryGrid, THREE.DataTexture>()
+  const palettes = new Map<string, THREE.DataTexture>()
+  function overlayTexture(grid: ElevationGrid, kind: keyof typeof grids) {
+    let texture = grids[kind].get(grid)
+    if (!texture) {
+      texture = gridTexture(grid)
+      if (kind === 'classes') texture.minFilter = texture.magFilter = THREE.NearestFilter
+      grids[kind].set(grid, texture)
+    }
+    return texture
+  }
+  function prune<K>(cache: Map<K, THREE.DataTexture>, used: Set<THREE.DataTexture>) {
+    for (const [key, texture] of cache) if (!used.has(texture)) {texture.dispose(); cache.delete(key)}
+  }
+  return {
+    material,
+    setTerrain(grid: ElevationGrid | undefined, radiusM: number) {
+      const next = grid ?? emptyGrid
+      const runs = gridEditRuns(terrainGrid, next)
+      if (rendered || !runs) {
+        patchTiles.clear()
+        patchBase = runs ? revision : revision + 1
+      }
+      rendered = false
+      revision++
+      if (!grid) {
+        if (terrainTexture !== empty) terrainTexture.dispose()
+        terrainTexture = empty
+        patchSource = empty
+      } else if (terrainTexture !== empty && terrainTexture.image.width === next.width && terrainTexture.image.height === next.height) {
+        writeGridTexture(terrainTexture, next, runs)
+        if (runs) {
+          const columns = Math.ceil(next.width / uploadTileSize)
+          for (const {start, count} of runs) {
+            const x = start % next.width, row = Math.floor(start / next.width / uploadTileSize)
+            const lastColumn = Math.floor((x + count - 1) / uploadTileSize)
+            for (let column = Math.floor(x / uploadTileSize); column <= lastColumn; column++) patchTiles.add(row * columns + column)
+          }
+        }
+      } else {
+        if (terrainTexture !== empty) terrainTexture.dispose()
+        terrainTexture = gridTexture(next)
+        // A CPU-only source keeps RG32F and lets Three upload the requested rectangle.
+        patchSource = new THREE.DataTexture(terrainTexture.image.data, next.width, next.height, THREE.RGFormat, THREE.FloatType)
+      }
+      terrainGrid = grid
+      uniforms.terrain.value = terrainTexture; uniforms.terrainBox.value.set(...next.bounds); uniforms.terrainSize.value.set(next.width, next.height); uniforms.radiusM.value = radiusM
+      uniforms.hasTerrain.value = +!!grid
+    },
+    setLayers(layers: readonly SurfaceLayer[]) {
+      if (layers.length > 4) throw Error('GPU surface compositor supports up to four simultaneous layers')
+      const used = new Set<THREE.DataTexture>()
+      for (let i = 0; i < 4; i++) {
+        const layer = layers[i]; uniforms[`style${i}`].value.w = 0; uniforms[`overlay${i}`].value = empty; uniforms[`palette${i}`].value = empty
+        uniforms[`mix${i}`].value = 0; uniforms[`next${i}`].value = empty
+        if (!layer) continue
+        if (layer.kind === 'imagery') {
+          let texture = images.get(layer.grid)
+          if (!texture) {texture = imageryTexture(layer.grid); images.set(layer.grid, texture)}
+          used.add(texture)
+          uniforms[`overlay${i}`].value = texture
+          uniforms[`box${i}`].value.set(...layer.grid.bounds); uniforms[`size${i}`].value.set(layer.grid.width, layer.grid.height)
+          uniforms[`style${i}`].value.set(3, 0, 1, Math.min(1, layer.opacity))
+          continue
+        }
+        const texture = overlayTexture(layer.grid, layer.kind)
+        const key = JSON.stringify(layer.kind === 'scalar' ? layer.palette : layer.colors)
+        let palette = palettes.get(key)
+        if (!palette) {palette = paletteTexture(layer); palettes.set(key, palette)}
+        used.add(texture); used.add(palette)
+        if (layer.kind === 'scalar' && layer.blend && layer.blend.mix > 0) {
+          const other = layer.blend.grid
+          const next = overlayTexture(other, 'scalar')
+          used.add(next)
+          uniforms[`next${i}`].value = next; uniforms[`mix${i}`].value = layer.blend.mix
+          uniforms[`nextBox${i}`].value.set(...other.bounds); uniforms[`nextSize${i}`].value.set(other.width, other.height)
+        }
+        uniforms[`overlay${i}`].value = texture; uniforms[`palette${i}`].value = palette; uniforms[`box${i}`].value.set(...layer.grid.bounds); uniforms[`size${i}`].value.set(layer.grid.width, layer.grid.height)
+        uniforms[`style${i}`].value.set(layer.kind === 'scalar' ? 1 : 2, layer.kind === 'scalar' ? layer.domain[0] : 0, layer.kind === 'scalar' ? layer.domain[1] : 1, layer.opacity)
+      }
+      prune(grids.scalar, used); prune(grids.classes, used); prune(palettes, used); prune(images, used)
+    },
+    dispose() {terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); prune(palettes, new Set()); prune(images, new Set()); material.dispose()},
+  }
+}

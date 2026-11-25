@@ -1,12 +1,13 @@
 import {geoGraticule10, geoPath, type GeoProjection} from 'd3-geo'
-import type {MapSelection, Pixel, VectorFeature, VectorLayer, Viewport} from '../core/types'
+import type {LonLat, MapSelection, Pixel, VectorFeature, VectorLayer, Viewport} from '../core/types'
+import {visiblePointProjector} from '../core/projection'
 import {mapDisplayDetail} from '../geometry/mapDisplayDetail'
 export interface VectorHit {path: Path2D; feature: VectorFeature; layerId: string}
 export interface CanvasStyle {ocean: string; grid: string; graticule: boolean}
 export const DEFAULT_CANVAS_STYLE: Readonly<CanvasStyle> = {ocean: '#102c43', grid: '#4c7185', graticule: true}
 const grid = geoGraticule10()
 function pathContext() {return Object.assign(new Path2D(), {beginPath() {}})}
-export function drawVectors(context: CanvasRenderingContext2D, projection: GeoProjection, viewport: Viewport, ratio: number, layers: readonly VectorLayer[], style: CanvasStyle, previewZoom: number | null, selected: MapSelection | null): VectorHit[] {
+export function drawVectors(context: CanvasRenderingContext2D, projection: GeoProjection, viewport: Viewport, ratio: number, layers: readonly VectorLayer[], style: CanvasStyle, previewZoom: number | null, selected: MapSelection | null, labelLimit = 200): VectorHit[] {
   const width = Math.round(viewport.width * ratio), height = Math.round(viewport.height * ratio)
   if (context.canvas.width !== width) context.canvas.width = width
   if (context.canvas.height !== height) context.canvas.height = height
@@ -17,18 +18,24 @@ export function drawVectors(context: CanvasRenderingContext2D, projection: GeoPr
   context.strokeStyle = style.grid; context.lineWidth = .6
   if (style.graticule) {const lines = pathContext(); path.context(lines)(grid); context.stroke(lines)}
   const hits: VectorHit[] = []
+  let labels = 0
+  const occupied = new Set<string>()
+  const projectPoint = visiblePointProjector(projection)
   for (const layer of layers) {
     if (!layer.visible) continue
     for (const feature of layer.features) {
+      const center = feature.geometry.type === 'Point' ? projectPoint(feature.geometry.coordinates as LonLat) : null
+      if (feature.geometry.type === 'Point' && !center) continue
       const shape = pathContext()
-      path.pointRadius(feature.radius ?? 5).context(shape)(previewZoom === null ? feature.geometry : mapDisplayDetail(feature.geometry, previewZoom))
+      if (center) shape.arc(center[0], center[1], feature.radius ?? 5, 0, 2 * Math.PI)
+      else path.pointRadius(feature.radius ?? 5).context(shape)(previewZoom === null ? feature.geometry : mapDisplayDetail(feature.geometry, previewZoom))
       context.globalAlpha = feature.opacity ?? 1
       if (feature.fill) {context.fillStyle = feature.fill; context.fill(shape)}
       if (feature.stroke) {context.strokeStyle = feature.stroke; context.lineWidth = feature.width ?? 1; context.stroke(shape)}
       if (selected?.layerId === layer.id && selected.featureId === feature.id) {context.strokeStyle = '#ffe0a0'; context.lineWidth = 3; context.stroke(shape)}
-      if (feature.label && feature.geometry.type === 'Point') {
-        const center = path.centroid(feature.geometry)
-        if (center.every(Number.isFinite)) {context.font = '12px system-ui'; context.fillStyle = '#f3f0df'; context.fillText(feature.label, center[0] + 9, center[1] + 4)}
+      if (labels < labelLimit && feature.label && center) {
+        const cell = `${Math.floor(center[0] / 110)}:${Math.floor(center[1] / 20)}`
+        if (center.every(Number.isFinite) && !occupied.has(cell) && center[0] >= 0 && center[0] <= viewport.width && center[1] >= 0 && center[1] <= viewport.height) {labels++; occupied.add(cell); context.font = '12px system-ui'; context.fillStyle = '#f3f0df'; context.fillText(feature.label, center[0] + 9, center[1] + 4)}
       }
       hits.push({path: shape, feature, layerId: layer.id})
     }

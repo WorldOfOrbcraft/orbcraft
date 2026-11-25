@@ -5,6 +5,9 @@ import {DEFAULT_CANVAS_STYLE, drawVectors, pickVector, type CanvasStyle, type Ve
 import {TerrainEngine} from '../render/terrainEngine'
 import type {ElevationGrid} from '../terrain/grid'
 import {DEFAULT_TERRAIN_STYLE, renderTerrain, type TerrainStyle} from '../terrain/render'
+import type {SurfaceLayer} from '../core/scene'
+import {paintSurfaceLayers} from '../terrain/surface'
+import {resolveQuality, type QualityOptions} from '../core/quality'
 
 const EMPTY_LAYERS: readonly VectorLayer[] = []
 export interface PlanetCanvasProps {
@@ -22,6 +25,9 @@ export interface PlanetCanvasProps {
   onTerrainStatus?: (status: 'loading' | 'ready' | 'error', message?: string) => void
   className?: string
   style?: React.CSSProperties
+  surfaceLayers?: readonly SurfaceLayer[]
+  onSurfaceEdit?: (position: LonLat, phase: 'start' | 'move' | 'end') => void
+  quality?: QualityOptions
 }
 /** Controlled camera, internal animation-frame coalescing, no application state. */
 export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERRAIN_STYLE, canvasStyle = DEFAULT_CANVAS_STYLE, zoomLimits = DEFAULT_ZOOM_LIMITS, selection = null, ...props}: PlanetCanvasProps) {
@@ -34,7 +40,7 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
   const camera = useRef(props.camera), hits = useRef<VectorHit[]>([])
   const frame = useRef<number | null>(null), sequence = useRef(0)
   const terrainEngine = useRef<TerrainEngine | null>(null)
-  const [terrainGeneration, setTerrainGeneration] = useState(0)
+  const hasSurface = !!props.terrain || !!props.surfaceLayers?.length
   useLayoutEffect(() => {latest.current = current})
   useLayoutEffect(() => {camera.current = normalizeCamera(props.camera, props.projection, zoomLimits)}, [props.camera, props.projection, zoomLimits])
   useLayoutEffect(() => {
@@ -48,8 +54,9 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
     setTerrainError(null)
     const target = terrainCanvas.current!
     target.getContext('2d')!.clearRect(0, 0, target.width, target.height)
-    if (!grid) return
+    if (!hasSurface) {terrainEngine.current?.dispose(); terrainEngine.current = null; return}
     latest.current.onTerrainStatus?.('loading')
+    if (terrainEngine.current) {terrainEngine.current.setGrid(grid); return}
     const engine = new TerrainEngine(grid, result => {
       const output = terrainCanvas.current!
       output.width = result.width; output.height = result.height
@@ -58,35 +65,43 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
       latest.current.onTerrainStatus?.('ready')
     }, message => {setTerrainError(message); latest.current.onTerrainStatus?.('error', message)})
     terrainEngine.current = engine
-    setTerrainGeneration(value => value + 1)
-    return () => {engine.dispose(); terrainEngine.current = null}
-  }, [props.terrain])
+  }, [props.terrain, hasSurface])
+  useEffect(() => terrainEngine.current?.setLayers(props.surfaceLayers), [hasSurface, props.surfaceLayers])
+  useEffect(() => () => {terrainEngine.current?.dispose(); terrainEngine.current = null}, [])
   useEffect(() => {
     const context = canvas.current!.getContext('2d')!
     const projection = createProjection(props.projection, camera.current, viewport)
-    const ratio = Math.min(window.devicePixelRatio, 2)
-    hits.current = drawVectors(context, projection, viewport, ratio, layers, props.terrain ? {...canvasStyle, ocean: 'transparent'} : canvasStyle, interacting ? Math.ceil(camera.current.zoom) : null, selection)
+    const started = performance.now(), quality = resolveQuality(props.quality), ratio = Math.min(window.devicePixelRatio, quality.pixelRatio)
+    hits.current = drawVectors(context, projection, viewport, ratio, layers, hasSurface ? {...canvasStyle, ocean: 'transparent'} : canvasStyle, interacting ? Math.ceil(camera.current.zoom) : null, selection, quality.labelLimit)
     canvas.current!.dataset.camera = JSON.stringify(camera.current)
     canvas.current!.dataset.projection = props.projection
     canvas.current!.dataset.renderCount = String(Number(canvas.current!.dataset.renderCount ?? 0) + 1)
-    if (props.terrain) {
-      const scale = Math.min(ratio, (interacting ? 240 : 900) / Math.max(viewport.width, viewport.height))
+    canvas.current!.dataset.quality = props.quality?.preset ?? 'balanced'
+    let refineTimer: ReturnType<typeof setTimeout> | undefined
+    if (hasSurface) {
+      const scale = Math.min(ratio, (interacting ? quality.interactivePixels : quality.refinePixels) / Math.max(viewport.width, viewport.height))
       const width = Math.max(1, Math.round(viewport.width * scale)), height = Math.max(1, Math.round(viewport.height * scale))
       const request = {id: ++sequence.current, camera: camera.current, projection: props.projection, viewport, width, height, planet: props.planet, style: terrainStyle}
       // A freshly projected preview keeps terrain aligned during worker latency.
-      const previewScale = Math.min(1, 120 / Math.max(viewport.width, viewport.height))
+      const previewScale = Math.min(1, quality.previewPixels / Math.max(viewport.width, viewport.height))
       const previewWidth = Math.max(1, Math.round(viewport.width * previewScale)), previewHeight = Math.max(1, Math.round(viewport.height * previewScale))
-      const rgba = renderTerrain(props.terrain, {...request, width: previewWidth, height: previewHeight})
+      const preview = {...request, width: previewWidth, height: previewHeight}
+      const base = props.terrain ? renderTerrain(props.terrain, preview) : new Uint8ClampedArray(previewWidth * previewHeight * 4)
+      const rgba = props.surfaceLayers?.length ? paintSurfaceLayers(base, props.surfaceLayers, preview) : base
       const output = terrainCanvas.current!
       output.width = previewWidth; output.height = previewHeight
       output.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, previewWidth, previewHeight), 0, 0)
-      terrainEngine.current!.request(request)
+      terrainEngine.current!.cancelPending()
+      if (interacting || !quality.refineDelayMs) terrainEngine.current!.request(request)
+      else refineTimer = setTimeout(() => terrainEngine.current!.request(request), quality.refineDelayMs)
     }
-  }, [props.camera, props.projection, props.terrain, props.planet, layers, canvasStyle, terrainStyle, selection, viewport, interacting, terrainGeneration])
+    canvas.current!.dataset.cpuMs = String(performance.now() - started)
+    return () => clearTimeout(refineTimer)
+  }, [props.camera, props.projection, props.terrain, props.planet, props.surfaceLayers, props.quality, layers, canvasStyle, terrainStyle, selection, viewport, interacting, hasSurface])
   useEffect(() => {
     const element = host.current!
     const pointers = new Map<number, {x: number; y: number}>()
-    let travelled = 0, pinched = false, wheelTimer: ReturnType<typeof setTimeout> | null = null
+    let travelled = 0, pinched = false, lastEdit: LonLat | null = null, wheelTimer: ReturnType<typeof setTimeout> | null = null
     const size = () => ({width: element.clientWidth, height: element.clientHeight})
     const point = (event: {clientX: number; clientY: number}): [number, number] => {const rect = element.getBoundingClientRect(); return [event.clientX - rect.left, event.clientY - rect.top]}
     const publish = () => {
@@ -96,17 +111,20 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
     const pan = (dx: number, dy: number) => {const p = latest.current; camera.current = panCamera(camera.current, p.projection, size(), dx, dy, p.zoomLimits); publish()}
     const zoom = (delta: number, anchor: [number, number]) => {const p = latest.current; camera.current = zoomCamera(camera.current, p.projection, size(), camera.current.zoom + delta, anchor, p.zoomLimits); publish()}
     const pair = () => {const [a, b] = [...pointers.values()]; return {distance: Math.hypot(b.x - a.x, b.y - a.y), center: [(a.x + b.x) / 2, (a.y + b.y) / 2] as [number, number]}}
+    const edit = (event: PointerEvent, phase: 'start' | 'move' | 'end') => {const p = latest.current, position = invertPoint(createProjection(p.projection, camera.current, size()), p.projection, point(event)); if (phase === 'end') {if (lastEdit) p.onSurfaceEdit?.(lastEdit, phase); lastEdit = null} else if (position && (phase === 'start' || lastEdit)) {lastEdit = position; p.onSurfaceEdit?.(position, phase)}}
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return
       element.focus(); element.setPointerCapture(event.pointerId)
-      if (!pointers.size) {travelled = 0; pinched = false}
+      if (!pointers.size) {travelled = 0; pinched = false; lastEdit = null}
       pointers.set(event.pointerId, {x: event.clientX, y: event.clientY})
       if (pointers.size > 1) pinched = true
       setInteracting(true)
+      if (latest.current.onSurfaceEdit) edit(event, 'start')
     }
     const move = (event: PointerEvent) => {
       const previous = pointers.get(event.pointerId)
       if (!previous) return
+      if (latest.current.onSurfaceEdit) {edit(event, 'move'); return}
       const before = pointers.size === 2 ? pair() : null
       pointers.set(event.pointerId, {x: event.clientX, y: event.clientY})
       travelled += Math.hypot(event.clientX - previous.x, event.clientY - previous.y)
@@ -119,6 +137,7 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
     const up = (event: PointerEvent) => {
       if (!pointers.has(event.pointerId)) return
       pointers.delete(event.pointerId)
+      if (latest.current.onSurfaceEdit) {edit(event, 'end'); setInteracting(false); return}
       if (!pointers.size) {
         setInteracting(false); publish()
         if (!pinched && travelled < 5 && event.type === 'pointerup') {
@@ -135,7 +154,7 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1)
       zoom(-Math.max(-200, Math.min(200, delta)) / 450, point(event))
       if (wheelTimer) clearTimeout(wheelTimer)
-      wheelTimer = setTimeout(() => setInteracting(false), 140)
+      wheelTimer = setTimeout(() => setInteracting(false), resolveQuality(latest.current.quality).refineDelayMs)
     }
     const key = (event: KeyboardEvent) => {
       const center: [number, number] = [element.clientWidth / 2, element.clientHeight / 2]

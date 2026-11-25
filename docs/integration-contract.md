@@ -1,0 +1,116 @@
+# Orbcraft 0.2 integration contract
+
+The shared implementation is D:/repo/orbcraft, package @dajiaohuang/orbcraft.
+The package is local and has not been published. Consumers can depend on
+`file:../orbcraft` when their checkout is a sibling, after building Orbcraft.
+Do not copy its implementation back into an application.
+
+## Stable public entries
+
+| Entry | Contract |
+|---|---|
+| root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
+| /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
+| /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
+| /adapters | fromLegacyView/toLegacyView: legacy center is [latitude, longitude] |
+| /terrain | ElevationGrid, sampling, procedural terrain, coast/terrain detail, RTIN |
+| /data | COG/GeoTIFF, PMTiles, XYZ, Terrain-RGB/Terrarium |
+| /editor | WorldProject, JSON, history, geodesic brush |
+| /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
+| /worlds | authored example packs and provenance |
+| /procedural | procedural gas planet instances, host renderer, settings and baking |
+| /integrations | optional independent engine bridges and 3D Tiles module |
+
+Camera is `{longitude, latitude, zoom}` in degrees. Planet requires
+`{id, name, radiusM, coordinates: 'body-fixed-east-north-degrees'}`.
+Grid is north-to-south row-major Float32Array with width/height and
+`bounds: [west,south,east,north]`; bounds identify the end nodes. Missing data is
+NaN or explicit noData. Radius/elevation/distance units are metres.
+`cogSource` samples the requested end nodes in the TIFF's CRS. PixelIsArea
+uses source pixel centres and extends the edge sample to the pixel boundary.
+PixelIsPoint uses the georeferenced sample positions. Outside coverage and
+interpolation that depends on a NoData sample produce NaN.
+
+`mountCesium(container, planet, camera, quality, assetsBaseUrl)` accepts a base
+URL for Cesium's `Assets`, `Widgets`, `Workers` and `ThirdParty` directories.
+Relative bases resolve against the document base. Cesium shares this base
+across viewers on the page. Omitting it uses the host's Cesium configuration.
+The vector bridge expands multipart geometry and nested geometry collections
+while retaining polygon holes. A failed conversion leaves the prior layers visible.
+
+PlanetCanvas/ThreeCanvas props share planet, camera, onCameraChange, layers,
+terrain, terrainStyle, surfaceLayers, selection, onSelect, quality, style.
+VectorLayer is `{id,visible,features}`. A feature has id, GeoJSON geometry,
+optional label/fill/stroke/width/opacity/radius. D3 small polygon winding is
+explicit; use sphericalMapCollection for appropriate planar inputs.
+`onSelect(selection|null, [lon,lat])`; selection contains layerId, featureId,
+position. Source coordinates/data remain owned by applications.
+
+`quality: {preset: 'performance'|'balanced'|'quality', ...overrides}` controls
+pixelRatio, adaptiveResolution, antialias, sphereSegments, lodMaxLevel,
+lodMaxChunks, lodTargetPixels, labelLimit, previewPixels, interactivePixels,
+refinePixels and refineDelayMs. resolveQuality validates the public options.
+ThreeCanvas additionally accepts `lod: 'sphere'|'quadtree'`, lighting.
+Switching antialias rebuilds its renderer while retaining controlled state.
+
+`new PlanetObject(planet)` is a THREE.Group with unit surface radius. Call
+setTerrain, setVectors, setSurfaceLayers, setQuality, setStyle and, when using
+quadtree, updateLod with camera position transformed into the object's local
+coordinates. Host owns placement, scale, orbit/ephemeris, lights, render loop
+and disposal. PlanetObject.dispose releases its own geometry/material/texture;
+dispose independently composed child modules through their own owners.
+Core surfacePosition uses X prime meridian, Y east, Z north in metres;
+Three unitPosition uses X east, Y north, Z prime meridian. Convert explicitly.
+
+## Consumer obligations
+
+`temporalScalarLayer(style, frames, time)` builds a continuous scalar overlay
+from time-ordered elevation grids. Both renderers sample each grid at its own
+geographic bounds before blending values and applying the palette. Gaps in
+either contributing frame remain transparent. Three retains the frame textures
+while the interpolation fraction changes. Class layers use nearest-neighbor sampling.
+
+Use an `ImageryLayer` to display caller-supplied satellite, day or night imagery
+in Canvas or Three. Pass decoded straight-alpha sRGB RGBA bytes as a
+`Uint8Array` or `Uint8ClampedArray`. Rows run north to south. Geographic bounds
+are `[west,south,east,north]`, include the first and last sample nodes, and can
+extend east of 180° for imagery that crosses the antimeridian. Zero-alpha
+pixels and positions outside the image leave underlying layers visible.
+
+```ts
+import {defineImageryGrid, type ImageryLayer} from '@dajiaohuang/orbcraft'
+
+const imagery: ImageryLayer = {
+  id: 'regional-imagery',
+  kind: 'imagery',
+  opacity: 0.65,
+  grid: defineImageryGrid({
+    width: 1,
+    height: 1,
+    bounds: [170, -20, 190, 20],
+    rgba: Uint8Array.of(230, 110, 45, 255),
+  }),
+}
+// Pass [imagery] to surfaceLayers, or to PlanetObject.setSurfaceLayers().
+```
+
+Layers composite in array order. Preserve the grid object and replace only
+the layer when changing opacity to reuse its worker snapshot and GPU texture.
+Replace the grid object for new pixel data. Canvas can display imagery over
+a transparent base when terrain is omitted. Three composites imagery on the
+globe and applies the host's surface lighting to the result. The application
+owns imagery sourcing, decoding, dates and attribution.
+
+Homo remains read-only and retains API/database ownership, historical evidence,
+terrain sources, uncertainty labels and application UI. Evo retains taxonomy,
+fossil records, reconstruction choices and scientific time/source policies.
+Solar retains world scale, inertial positions, body orientation and orbit camera.
+Keep existing supported paths until their replacement passes relevant tests.
+Use the shared public entry for the implementation actually integrated, and
+report the exact production call chain. A settings panel or dependency alone
+does not count as a completed integration.
+
+Coordinate shared changes with the Orbcraft writer. Consumer agents must not
+edit this repository. Report missing API with the exact call site and required
+behavior. Each consumer gets its own worktree and branch; preserve canonical
+unknown edits and active writers. No deployment or merge is implied.

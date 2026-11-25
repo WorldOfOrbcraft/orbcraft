@@ -1,38 +1,171 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.1.0",
-  "description": "Planetary map canvas, projections, terrain and interaction",
+  "version": "0.2.0",
+  "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
+  "repository": {"type": "git", "url": "git+https://github.com/dajiaohuang/orbcraft.git"},
   "type": "module",
   "license": "MIT",
   "sideEffects": false,
-  "files": ["dist", "docs", "NOTICE.md", "LICENSE"],
+  "files": [
+    "dist",
+    "docs",
+    "NOTICE.md",
+    "LICENSE",
+    "scripts/*.mjs"
+  ],
   "exports": {
-    ".": {"types": "./dist/types/index.d.ts", "import": "./dist/orbcraft.js"},
-    "./react": {"types": "./dist/types/react/index.d.ts", "import": "./dist/react.js"},
-    "./terrain": {"types": "./dist/types/terrain/index.d.ts", "import": "./dist/terrain.js"},
-    "./adapters": {"types": "./dist/types/adapters/index.d.ts", "import": "./dist/adapters.js"}
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/orbcraft.js"
+    },
+    "./react": {
+      "types": "./dist/types/react/index.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./terrain": {
+      "types": "./dist/types/terrain/index.d.ts",
+      "import": "./dist/terrain.js"
+    },
+    "./three": {
+      "types": "./dist/types/three/index.d.ts",
+      "import": "./dist/three.js"
+    },
+    "./data": {
+      "types": "./dist/types/data/index.d.ts",
+      "import": "./dist/data.js"
+    },
+    "./editor": {
+      "types": "./dist/types/editor/index.d.ts",
+      "import": "./dist/editor.js"
+    },
+    "./simulation": {
+      "types": "./dist/types/simulation/index.d.ts",
+      "import": "./dist/simulation.js"
+    },
+    "./worlds": {
+      "types": "./dist/types/worlds/index.d.ts",
+      "import": "./dist/worlds.js"
+    },
+    "./integrations": {
+      "types": "./dist/types/integrations/index.d.ts",
+      "import": "./dist/integrations.js"
+    },
+    "./integrations/engines": {
+      "types": "./dist/types/integrations/bridges.d.ts",
+      "import": "./dist/integration-engines.js"
+    },
+    "./integrations/maplibre": {
+      "types": "./dist/types/integrations/maplibre.d.ts",
+      "import": "./dist/integration-maplibre.js"
+    },
+    "./integrations/cesium": {
+      "types": "./dist/types/integrations/cesium.d.ts",
+      "import": "./dist/integration-cesium.js"
+    },
+    "./integrations/openglobus": {
+      "types": "./dist/types/integrations/openglobus.d.ts",
+      "import": "./dist/integration-openglobus.js"
+    },
+    "./integrations/itowns": {
+      "types": "./dist/types/integrations/itowns.d.ts",
+      "import": "./dist/integration-itowns.js"
+    },
+    "./integrations/procedural": {
+      "types": "./dist/types/integrations/procedural.d.ts",
+      "import": "./dist/integration-procedural.js"
+    },
+    "./integrations/three-globe": {
+      "types": "./dist/types/integrations/three-globe.d.ts",
+      "import": "./dist/integration-three-globe.js"
+    },
+    "./integrations/tiles": {
+      "types": "./dist/types/integrations/tiles.d.ts",
+      "import": "./dist/integration-tiles.js"
+    },
+    "./adapters": {
+      "types": "./dist/types/adapters/index.d.ts",
+      "import": "./dist/adapters.js"
+    },
+    "./procedural": {
+      "types": "./dist/types/procedural/index.d.ts",
+      "import": "./dist/procedural.js"
+    }
   },
   "scripts": {
-    "dev": "node node_modules/vite/bin/vite.js --host 127.0.0.1",
-    "build": "node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts",
+    "compat": "node scripts/itowns-compat.mjs",
+    "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
+    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
     "test": "node node_modules/vitest/vitest.mjs run",
     "test:e2e": "node node_modules/@playwright/test/cli.js test",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "test:perf": "node node_modules/@playwright/test/cli.js test tests/e2e/perf.spec.ts --workers=1",
+    "test:package": "node scripts/package-test.mjs"
   },
-  "dependencies": {"d3-geo": "3.1.2", "@types/d3-geo": "^3.1.0", "@types/geojson": "^7946.0.16"},
-  "peerDependencies": {"react": ">=19.2.0 <20"},
-  "peerDependenciesMeta": {"react": {"optional": true}},
+  "dependencies": {
+    "@mapbox/martini": "^0.2.0",
+    "@types/d3-geo": "^3.1.0",
+    "@types/geojson": "^7946.0.16",
+    "d3-geo": "3.1.2",
+    "earcut": "^3.2.4"
+  },
+  "peerDependencies": {
+    "@openglobus/og": "^0.28.7",
+    "@types/three": "^0.184.0",
+    "3d-tiles-renderer": "^0.5.4",
+    "cesium": "^1.147.0",
+    "geotiff": "^3.0.5",
+    "maplibre-gl": "^6.19.0",
+    "pmtiles": "^4.5.0",
+    "procedural-planets": "0.5.1",
+    "react": ">=19.2.0 <20",
+    "three": "^0.184.0",
+    "three-globe": "^2.45.6"
+  },
+  "peerDependenciesMeta": {
+    "@openglobus/og": {"optional": true},
+    "@types/three": {"optional": true},
+    "3d-tiles-renderer": {"optional": true},
+    "cesium": {"optional": true},
+    "geotiff": {"optional": true},
+    "maplibre-gl": {"optional": true},
+    "pmtiles": {"optional": true},
+    "procedural-planets": {"optional": true},
+    "react": {"optional": true},
+    "three": {"optional": true},
+    "three-globe": {"optional": true}
+  },
   "devDependencies": {
+    "@openglobus/og": "^0.28.7",
     "@playwright/test": "^1.65.0",
+    "@types/earcut": "^3.0.0",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.184.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "3d-tiles-renderer": "^0.5.4",
+    "cesium": "^1.147.0",
+    "geotiff": "^3.0.5",
+    "itowns": "2.46.0",
+    "maplibre-gl": "^6.19.0",
+    "pmtiles": "^4.5.0",
+    "procedural-planets": "0.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "^0.184.0",
+    "three-globe": "^2.45.6",
     "typescript": "~7.0.2",
     "vite": "8.3.6",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "itowns": {
+      "three": "$three"
+    }
+  },
+  "bin": {
+    "orbcraft-compat": "scripts/itowns-compat.mjs",
+    "orbcraft-assets": "scripts/assets.mjs"
   }
 }

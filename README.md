@@ -1,60 +1,61 @@
-# Orbcraft · 星球地图画布
+# Orbcraft
 
-可复用的星球基础层：球面与平面投影、相机、地形、矢量图层和交互。
-首版使用虚构星球 Pelagos 验证，不默认加载地球地图或任何数据库。
+模块化星球画布、GPU 地形、地图投影与世界编辑基础库。
 
-## 本地运行
+## 安装
 
-```powershell
-rtk npm install
-rtk npm run dev
+有仓库读取权限的宿主可下载私有 Release 中的已构建 npm 包：
+
+```sh
+gh release download v0.2.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.2.0.tgz
 ```
 
-检查：`rtk npm run check`、`rtk npm run test:e2e`。
-Windows 主机 PATH 过长时可用 `rtk proxy powershell -NoProfile -File scripts/verify.ps1`，
-仅缩短验证进程的 PATH，不改系统设置。
+核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
 
-## 使用
+| 导入路径（省略包名前缀） | 宿主依赖 |
+| --- | --- |
+| `/react` | `react` |
+| `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
+| `/data` | GeoTIFF/COG 使用 `geotiff`，PMTiles 使用 `pmtiles`。普通 XYZ 无需额外依赖。 |
+| `/procedural`、`/integrations/procedural` | `three`、`procedural-planets@0.5.1` |
+| `/integrations/maplibre` | `maplibre-gl` |
+| `/integrations/cesium` | `cesium` |
+| `/integrations/openglobus` | `@openglobus/og` |
+| `/integrations/itowns` | `itowns@2.46.0`、`three`。宿主 npm 配置使用 `"overrides": {"itowns": {"three": "$three"}}` 复用同一 Three 实例。 |
+| `/integrations/three-globe` | `three-globe`、`three` |
+| `/integrations/tiles` | `3d-tiles-renderer`、`three` |
 
-包尚未发布至 npm。本地可以 `rtk npm pack` 后安装 tarball；包包含独立的类型声明、
-ES modules 和地形 Worker。核心导入不依赖 React；React 入口需要 React 19.2+。
+按上表选择单独的外部引擎入口可隔离打包依赖。`/integrations` 继续提供全部桥接及同步 3D Tiles API，`/integrations/engines` 汇总外部引擎挂载函数。
 
-```tsx
-import {definePlanet} from '@dajiaohuang/orbcraft'
-import {PlanetCanvas} from '@dajiaohuang/orbcraft/react'
+iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，作为可选对等依赖也会使 npm 在安装核心包时提前解析并遇到冲突。
 
-const planet = definePlanet({
-  id: 'my-world', name: '我的世界', radiusM: 4_200_000,
-  coordinates: 'body-fixed-east-north-degrees',
-})
-// camera 由宿主管理，例如 React useState。
-<PlanetCanvas planet={planet} camera={camera}
-  projection="orthographic" onCameraChange={setCamera} />
-```
+## 本地开发
 
-## 基础契约
+首次检出运行 `npm ci`；运行浏览器测试前使用 `npx playwright install chromium` 安装浏览器。
 
-- 相机：`{longitude, latitude, zoom}`；几何点：`[longitude, latitude]`。
-- 坐标为星球固连、东经为正、北纬为正的角度；半径/距离/高程单位为米。
-- 星球模型为球体。`surfacePosition` 返回右手坐标：X 零经线、Y 东向、Z 北极。
-- 五种投影：Orthographic、Equal Earth、Mercator、Equirectangular、Natural Earth。
-  Natural Earth 是投影名称，不代表自动加载地球数据。
-- GeoJSON 结构用于交换几何，坐标系由 planet 明确指定；不宣称非地球数据是 WGS84。
-- 矢量多边形遵循 D3 球面绕向。需要适配常见的小区域平面多边形时，可显式调用
-  `sphericalMapCollection`；该函数假设外环代表小于半球的区域，不用于整半球以上的区域。
-- 高程网格为北到南排列的行主序节点，bounds 包含两个端点；全局网格须自行包含
-  一致的反经线端点。缺失覆盖和 noData 保持透明。
-- 低分辨率预览与 Worker 精绘共用投影；过时 Worker 帧丢弃。缩放提高显示采样，
-  不会凭空增加源地形分辨率。
-- `terrainStyle.exaggeration` 只调整阴影坡度，当前没有三维高程位移。
+运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
+验证：`rtk proxy powershell -NoProfile -File scripts/verify.ps1`。
 
-## 接入与范围
+Studio 位于 `/studio.html`，外部引擎 `/engines.html`，气态巨星
+`/gas.html`，群星天体图鉴 `/stellaris.html`，宿主组合 `/host.html`，性能夹具 `/perf.html`。
 
-Homo/Evo 适配接口见 [docs/migration.md](docs/migration.md)。本轮只建立基础库和示例，
-尚未切换两库的生产依赖，也没有改动其业务源码。
+Canvas/D3 提供五种投影与 Worker 精绘；Three 提供球面位移、四叉树
+LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由宿主控制。
+性能、均衡、高画质三档及自定义预算控制像素倍率、细分、LOD、标签和精绘。
+调整显示画质不改变源数据分辨率。
 
-OC 编辑器、世界包、大陆漂移、三维透视/光照、椭球、瓦片流式 LOD 均不在这一版。
-本版是地图画布，不是 Three.js 的完整星球表面渲染器。
+数据入口支持 GeoTIFF/COG、PMTiles、XYZ、Terrain-RGB/Terrarium。
+编辑器支持地点、路线、区域、地形笔刷、撤销重做及 JSON 保存。
+大陆漂移是欧拉极刚性运动学；扩散是地形平滑，不是地幔或气候求解器。
+外部引擎按自身能力桥接，不能假定所有后端能力相同。
 
-Orbis 对标对象为 https://www.orbisearth.com/ 。当前只参考其地图/球面基础展示，
-没有宣称已实现其天气、专题数据、时间机器或教学产品。
+公开接口和单位见 [集成契约](docs/integration-contract.md)，
+气态模块见 [气态巨星](docs/gas-giants.md)，
+来源见 [迁移记录](docs/migration.md) 与 [抽取哈希](docs/extraction.json)。
+魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
+群星图鉴覆盖 Stellaris 4.5.2 的 53 类非恒星天体。[类别清单](docs/stellaris.md)
+
+性能报告记录 RTX 5070 Ti 的 GPU 绘制耗时、交互延迟、Worker 精绘与笔刷传输量，并保留 SwiftShader 对照。[验证方法](docs/validation.md) · [性能报告](artifacts/perf/)
+
+专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。

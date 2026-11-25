@@ -1,4 +1,4 @@
-import {createProjection, invertPoint} from '../core/projection'
+import {createProjection, invertPoint, visiblePointProjector} from '../core/projection'
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGrid} from './grid'
 export interface TerrainStyle {seaLevelM: number; exaggeration: number; hillshade: boolean}
@@ -23,9 +23,10 @@ function terrainColor(elevation: number): number[] {
 export function renderTerrain(grid: ElevationGrid, frame: TerrainFrame): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
   const projection = createProjection(frame.projection, frame.camera, frame.viewport)
+  const visible = visiblePointProjector(projection)
   const step = (grid.bounds[2] - grid.bounds[0]) / (grid.width - 1)
   for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-    const point = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height])
+    const point = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible)
     if (!point) continue
     const height = sampleElevation(grid, point[0], point[1])
     if (height === null) continue

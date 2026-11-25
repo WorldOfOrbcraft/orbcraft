@@ -1,0 +1,114 @@
+{
+  "timestamp": "2026-11-25T09:20:19.376Z",
+  "browser": {
+    "name": "chromium",
+    "version": "159.0.8154.6"
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "deviceScaleFactor": 1,
+  "quality": "balanced",
+  "observationMs": 750,
+  "quietWindowMs": 150,
+  "methodology": [
+    "One navigation per adapter in a fresh browser context with empty context caches. Browser process, host OS, and development server are shared across runs.",
+    "Navigation and ready times use the browser navigation clock. Ready records the demo adapter mount flag, which precedes some engines’ first draw or later resource loading.",
+    "Camera handler time measures synchronous DOM click dispatch and status publication. First draw records the first subsequent WebGL draw command on a host canvas.",
+    "Last draw is reported only if no subsequent draw is seen for at least the quiet window. Null indicates continued drawing or no observed draw. Command timing measures CPU submission and does not establish GPU completion, visual settlement, or frame rate."
+  ],
+  "results": [
+    {
+      "engine": "maplibre",
+      "responseStartMs": 2.5999999940395355,
+      "domContentLoadedMs": 169.7999999821186,
+      "adapterReadyMs": 274.7999999821186,
+      "adapterMountMs": 105.09999999403954,
+      "cameraHandlerMs": 0.5999999940395355,
+      "cameraFirstDrawMs": 8.299999982118607,
+      "cameraLastDrawBeforeQuietMs": 239.7999999821186,
+      "cameraDrawCalls": 163,
+      "statusBefore": "maplibre 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "cesium",
+      "responseStartMs": 44.69999998807907,
+      "domContentLoadedMs": 151.5,
+      "adapterReadyMs": 810,
+      "adapterMountMs": 658.5999999940395,
+      "cameraHandlerMs": 0.20000001788139343,
+      "cameraFirstDrawMs": 1.800000011920929,
+      "cameraLastDrawBeforeQuietMs": 80.60000002384186,
+      "cameraDrawCalls": 87,
+      "statusBefore": "cesium 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "openglobus",
+      "responseStartMs": 170.80000001192093,
+      "domContentLoadedMs": 286.09999999403954,
+      "adapterReadyMs": 408,
+      "adapterMountMs": 121.90000000596046,
+      "cameraHandlerMs": 0.5999999940395355,
+      "cameraFirstDrawMs": 1.2999999821186066,
+      "cameraLastDrawBeforeQuietMs": null,
+      "cameraDrawCalls": 913,
+      "statusBefore": "openglobus 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "itowns",
+      "responseStartMs": 2.0999999940395355,
+      "domContentLoadedMs": 130.90000000596046,
+      "adapterReadyMs": 285.90000000596046,
+      "adapterMountMs": 155.09999999403954,
+      "cameraHandlerMs": 29.700000017881393,
+      "cameraFirstDrawMs": 6.800000011920929,
+      "cameraLastDrawBeforeQuietMs": 45.80000001192093,
+      "cameraDrawCalls": 46,
+      "statusBefore": "itowns 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "itowns-planar",
+      "responseStartMs": 3.199999988079071,
+      "domContentLoadedMs": 240.5,
+      "adapterReadyMs": 429.5,
+      "adapterMountMs": 189.2000000178814,
+      "cameraHandlerMs": 0.19999998807907104,
+      "cameraFirstDrawMs": 8.5,
+      "cameraLastDrawBeforeQuietMs": 9.800000011920929,
+      "cameraDrawCalls": 15,
+      "statusBefore": "itowns-planar 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "three-globe",
+      "responseStartMs": 3.199999988079071,
+      "domContentLoadedMs": 171.69999998807907,
+      "adapterReadyMs": 385.59999999403954,
+      "adapterMountMs": 214,
+      "cameraHandlerMs": 0.3999999761581421,
+      "cameraFirstDrawMs": 24,
+      "cameraLastDrawBeforeQuietMs": 28.299999982118607,
+      "cameraDrawCalls": 2,
+      "statusBefore": "three-globe 已挂载",
+      "statusAfter": "相机已更新"
+    },
+    {
+      "engine": "procedural",
+      "responseStartMs": 2.9000000059604645,
+      "domContentLoadedMs": 247.7999999821186,
+      "adapterReadyMs": 12023.40000000596,
+      "adapterMountMs": 11775.600000023842,
+      "cameraHandlerMs": 0.29999998211860657,
+      "cameraFirstDrawMs": 1.5,
+      "cameraLastDrawBeforeQuietMs": 1.5999999940395355,
+      "cameraDrawCalls": 3,
+      "statusBefore": "procedural 已挂载",
+      "statusAfter": "相机已更新"
+    }
+  ]
+}

@@ -37,20 +37,15 @@ The library's generic elevation grid is not a replacement for Homo's existing
 COG reader, streamed terrain detail, WebGL compositor or its Earth-specific
 coastal models. Those paths need separate adapters before a production replacement.
 
-## Remaining integration
+## Consumer integration branches
 
-1. Reconcile each original writer's checkout and current exact map files.
-2. Introduce a fixed Orbcraft package version; adapt layer types and app-owned controls.
-3. Preserve behavior with existing focused globe, drag, raster, coastline and picking tests.
-4. Switch only after relevant checks pass. Delete duplicated modules after all consumers move.
+| Application | Local integration head | Production entry exercised on that branch |
+| --- | --- | --- |
+| Homo | `feat/orbcraft-homo` · `87209ebf` | AtlasMap uses shared projections, clipped points and terrain/coast modules. Its own worker and historical data still drive the map. |
+| Evo | `feat/orbcraft-evo` · `4132c5db` | ExplorerWorkspace → PaleoMap → ProjectedMap and workers use shared projections, display detail, polygon winding and Int16 grid sampling. |
+| Solar | `feat/orbcraft-planet-surfaces` · `f24d0fb6` | TrajectoryCanvas3D embeds PlanetObject in Solar's existing renderer. Solar owns orbit camera, visual scale and inertial positions. |
 
-No source checkout was modified by this extraction. In particular, Evo's large
-in-progress content and database changes were left untouched. Adapter functions
-are available, but this does not establish that Homo/Evo currently consume Orbcraft.
-
-## Future Solar bridge
-
-Use planet radius and body-fixed geometry from Orbcraft. Translate `surfacePosition`
-into Solar's Three.js axes and units explicitly. Solar owns inertial ephemerides,
-body orientation over time, scene scale and orbit camera. Orthographic maps are
-not a substitute for a lit perspective sphere.
+These branch builds resolve `file:../orbcraft` against the sibling library
+checkout after its build. A clean standalone deployment needs package
+provisioning. Trusted builds can use a versioned tarball with locked integrity.
+The three application branches have separate merge and deployment lifecycles.

@@ -1,0 +1,150 @@
+import * as THREE from 'three'
+import earcut from 'earcut'
+import {geoDistance, geoInterpolate} from 'd3-geo'
+import type {Geometry, Position} from 'geojson'
+import type {Camera, LonLat, MapSelection, Planet, VectorFeature, VectorLayer} from '../core/types'
+import type {SurfaceLayer} from '../core/scene'
+import type {ElevationGrid} from '../terrain/grid'
+import {sampleElevation} from '../terrain/grid'
+import {cubeDirection, nodeId, selectCubeLod, type CubeNode} from '../terrain/lod'
+import {createSurfaceMaterial} from './material'
+import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
+
+export function unitPosition([lon, lat]: LonLat): THREE.Vector3 {const r = Math.PI / 180; return new THREE.Vector3(Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r), Math.cos(lat * r) * Math.cos(lon * r))}
+export function positionLonLat(position: THREE.Vector3): LonLat {const p = position.clone().normalize(); return [Math.atan2(p.x, p.z) * 180 / Math.PI, Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) * 180 / Math.PI]}
+function disposeGroup(group: THREE.Group) {
+  group.traverse(object => {
+    if (object instanceof THREE.InstancedMesh) object.dispose()
+    const mesh = object as THREE.Mesh
+    if (mesh.geometry) mesh.geometry.dispose()
+    if (mesh.material) for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose()
+  })
+  group.clear()
+}
+function chunkGeometry(node: CubeNode, resolution = 16) {
+  const count = resolution + 1, positions: number[] = [], indices: number[] = [], size = 2 ** -node.level
+  for (let y = 0; y <= resolution; y++) for (let x = 0; x <= resolution; x++) positions.push(...cubeDirection(node.face, (node.x + x / resolution) * size, (node.y + y / resolution) * size))
+  for (let y = 0; y < resolution; y++) for (let x = 0; x < resolution; x++) {const a = y * count + x, b = a + 1, c = a + count, d = c + 1; indices.push(a, b, c, b, d, c)}
+  // Radially lowered skirts hide cracks between adjacent refinement levels.
+  const edges = [Array.from({length: count}, (_, x) => x), Array.from({length: count}, (_, y) => y * count + resolution), Array.from({length: count}, (_, x) => resolution * count + resolution - x), Array.from({length: count}, (_, y) => (resolution - y) * count)]
+  for (const edge of edges) {const start = positions.length / 3; for (const index of edge) positions.push(...positions.slice(index * 3, index * 3 + 3).map(value => value * .997)); for (let i = 0; i < resolution; i++) indices.push(edge[i], start + i, edge[i + 1], edge[i + 1], start + i, start + i + 1)}
+  const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.setIndex(indices); return geometry
+}
+export class PlanetObject extends THREE.Group {
+  readonly surface = createSurfaceMaterial()
+  readonly vectors = new THREE.Group()
+  private sphere: THREE.Mesh
+  private chunks = new Map<string, THREE.Mesh>()
+  private terrain?: ElevationGrid
+  private vectorLayers: readonly VectorLayer[] = []
+  private lodMode: 'sphere' | 'quadtree' = 'sphere'
+  private selected: MapSelection | null = null
+  private pointBatch?: THREE.InstancedMesh
+  private pointIndices = new Map<string, {index: number; color: string}>()
+  private quality: QualitySettings = resolveQuality()
+  readonly labels: {text: string; position: THREE.Vector3}[] = []
+  constructor(public planet: Planet) {
+    super(); this.name = planet.id
+    this.surface.material.side = THREE.DoubleSide
+    this.sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), this.surface.material)
+    this.add(this.sphere, this.vectors); this.surface.setTerrain(undefined, planet.radiusM)
+  }
+  setTerrain(grid?: ElevationGrid) {this.terrain = grid; this.surface.setTerrain(grid, this.planet.radiusM); this.setVectors(this.vectorLayers, this.selected)}
+  setSurfaceLayers(layers: readonly SurfaceLayer[]) {this.surface.setLayers(layers)}
+  setBaseColor(color: THREE.ColorRepresentation) {this.surface.material.uniforms.baseColor.value.set(color); return this}
+  /** Unit direction toward the light in planet-local coordinates. */
+  setLightDirection(direction: THREE.Vector3) {this.surface.material.uniforms.lightDirection.value.copy(direction).normalize(); return this}
+  setQuality(options?: QualityOptions) {const next = resolveQuality(options); if (next.sphereSegments !== this.quality.sphereSegments) {this.sphere.geometry.dispose(); this.sphere.geometry = new THREE.SphereGeometry(1, next.sphereSegments, Math.ceil(next.sphereSegments / 2))}; this.quality = next}
+  setStyle(seaLevelM: number, exaggeration: number, lighting = true) {const changed = this.surface.material.uniforms.exaggeration.value !== exaggeration; this.surface.material.uniforms.seaLevel.value = seaLevelM; this.surface.material.uniforms.exaggeration.value = exaggeration; this.surface.material.uniforms.lighting.value = +lighting; if (changed) this.setVectors(this.vectorLayers, this.selected)}
+  setLod(mode: 'sphere' | 'quadtree') {if (mode === this.lodMode) return; this.lodMode = mode; this.sphere.visible = mode === 'sphere'; if (mode === 'sphere') for (const mesh of this.chunks.values()) mesh.visible = false}
+  updateLod(cameraPosition: THREE.Vector3, viewportHeight: number) {
+    if (this.lodMode !== 'quadtree') return
+    const q = this.quality, nodes = selectCubeLod(cameraPosition.toArray(), viewportHeight, q.lodMaxLevel, q.lodMaxChunks, q.lodTargetPixels), active = new Set(nodes.map(nodeId))
+    for (const [id, mesh] of this.chunks) mesh.visible = active.has(id)
+    for (const node of nodes) {const id = nodeId(node); let mesh = this.chunks.get(id); if (!mesh) {mesh = new THREE.Mesh(chunkGeometry(node), this.surface.material); this.chunks.set(id, mesh); this.add(mesh)} else {this.chunks.delete(id); this.chunks.set(id, mesh)}; mesh.visible = true}
+    // Keep recently visited chunks to avoid allocation/upload churn during backtracking.
+    for (const [id, mesh] of this.chunks) {if (this.chunks.size <= q.lodMaxChunks * 2) break; if (!mesh.visible) {this.remove(mesh); mesh.geometry.dispose(); this.chunks.delete(id)}}
+  }
+  private surfacePoint(coordinates: Position): THREE.Vector3 {const lonLat = coordinates as LonLat, h = this.terrain ? sampleElevation(this.terrain, ...lonLat) : 0; return unitPosition(lonLat).multiplyScalar(1.002 + Math.max(-.19, (h ?? 0) / this.planet.radiusM * this.surface.material.uniforms.exaggeration.value))}
+  setSelection(next: MapSelection | null) {
+    const previous = this.selected
+    if (previous?.layerId === next?.layerId && previous?.featureId === next?.featureId) {this.selected = next; return}
+    const lookup = (selection: MapSelection) => this.pointIndices.get(JSON.stringify([selection.layerId, selection.featureId]))
+    const oldPoint = previous && lookup(previous), newPoint = next && lookup(next)
+    if (!this.pointBatch || (previous && !oldPoint) || (next && !newPoint)) {this.setVectors(this.vectorLayers, next); return}
+    const colors = this.pointBatch.instanceColor!
+    if (oldPoint) {this.pointBatch.setColorAt(oldPoint.index, new THREE.Color(oldPoint.color)); colors.addUpdateRange(oldPoint.index * 3, 3)}
+    if (newPoint) {this.pointBatch.setColorAt(newPoint.index, new THREE.Color('#ffffff')); colors.addUpdateRange(newPoint.index * 3, 3)}
+    colors.needsUpdate = true
+    this.selected = next
+  }
+  setVectors(layers: readonly VectorLayer[], selected: MapSelection | null = null) {
+    this.vectorLayers = layers; this.selected = selected; disposeGroup(this.vectors); this.labels.length = 0
+    this.pointBatch = undefined; this.pointIndices.clear()
+    const points = layers.filter(layer => layer.visible).flatMap(layer => layer.features.filter(feature => feature.geometry.type === 'Point').map(feature => ({layerId: layer.id, feature})))
+    if (points.length) {
+      const material = new THREE.ShaderMaterial({vertexShader: `varying vec3 markerColor; varying vec2 markerUV;
+        void main(){markerColor=instanceColor;markerUV=uv*2.-1.;vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);center.xy+=position.xy*vec2(length(modelViewMatrix[0].xyz),length(modelViewMatrix[1].xyz));gl_Position=projectionMatrix*center;}`,
+        fragmentShader: `varying vec3 markerColor; varying vec2 markerUV;void main(){if(dot(markerUV,markerUV)>1.)discard;gl_FragColor=vec4(markerColor,1.);
+        #include <colorspace_fragment>
+        }`})
+      const instances = new THREE.InstancedMesh(new THREE.PlaneGeometry(.016, .016), material, points.length), matrix = new THREE.Matrix4()
+      // Billboard picking uses the same circular radius, independent of camera orientation.
+      instances.raycast = (raycaster, hits) => {const center = new THREE.Vector3(), world = new THREE.Matrix4(), sphere = new THREE.Sphere(), hit = new THREE.Vector3(); for (let i = 0; i < instances.count; i++) {instances.getMatrixAt(i, world); world.premultiply(instances.matrixWorld); center.setFromMatrixPosition(world); sphere.set(center, .008 * world.getMaxScaleOnAxis()); if (raycaster.ray.intersectSphere(sphere, hit)) {const distance = hit.distanceTo(raycaster.ray.origin); if (distance >= raycaster.near && distance <= raycaster.far) hits.push({distance, point: hit.clone(), object: instances, instanceId: i})}}}
+      points.forEach(({layerId, feature}, index) => {
+        this.pointIndices.set(JSON.stringify([layerId, feature.id]), {index, color: (feature.fill ?? '#ffe0a0').slice(0, 7)})
+        const position = this.surfacePoint((feature.geometry as {coordinates: Position}).coordinates)
+        instances.setMatrixAt(index, matrix.makeTranslation(position.x, position.y, position.z)); instances.setColorAt(index, new THREE.Color((selected?.layerId === layerId && selected.featureId === feature.id ? '#ffffff' : feature.fill ?? '#ffe0a0').slice(0, 7)))
+        if (feature.label) this.labels.push({text: feature.label, position})
+      })
+      instances.userData.instances = points.map(({layerId, feature}) => ({layerId, featureId: feature.id})); this.vectors.add(instances)
+      this.pointBatch = instances
+    }
+    for (const layer of layers) if (layer.visible) for (const feature of layer.features) if (feature.geometry.type !== 'Point') this.addFeature(layer.id, feature)
+  }
+  private addFeature(layerId: string, feature: VectorFeature) {
+    const color = this.selected?.layerId === layerId && this.selected.featureId === feature.id ? '#ffe0a0' : feature.stroke ?? feature.fill ?? '#e2bb82'
+    const data = {layerId, featureId: feature.id}
+    const line = (points: Position[]) => {
+      const positions: THREE.Vector3[] = []
+      for (let i = 1; i < points.length; i++) {const a = points[i - 1] as LonLat, b = points[i] as LonLat, steps = Math.max(1, Math.ceil(geoDistance(a, b) / .025)), interpolate = geoInterpolate(a, b); for (let j = 0; j < steps; j++) positions.push(this.surfacePoint(interpolate(j / steps)))}
+      positions.push(this.surfacePoint(points.at(-1)!))
+      const object = new THREE.Line(new THREE.BufferGeometry().setFromPoints(positions), new THREE.LineBasicMaterial({color, transparent: true, opacity: feature.opacity ?? 1})); object.userData = data; this.vectors.add(object)
+    }
+    const polygon = (rings: Position[][]) => {
+      if (!rings.length) return
+      if (feature.stroke) for (const ring of rings) line(ring)
+      if (!feature.fill) return
+      const coordinates: number[] = [], holes: number[] = []; let count = 0
+      const anchor = rings[0][0][0]
+      for (let i = 0; i < rings.length; i++) {if (i) holes.push(count); for (const p of rings[i].slice(0, -1)) {coordinates.push(anchor + THREE.MathUtils.euclideanModulo(p[0] - anchor + 180, 360) - 180, p[1]); count++}}
+      const triangles = earcut(coordinates, holes), vertices: number[] = []
+      const append = (a: LonLat, b: LonLat, c: LonLat, level: number) => {
+        if (!level) {for (const p of [a, b, c]) vertices.push(...this.surfacePoint(p).toArray()); return}
+        const ab = geoInterpolate(a, b)(.5), bc = geoInterpolate(b, c)(.5), ca = geoInterpolate(c, a)(.5)
+        append(a, ab, ca, level - 1); append(ab, b, bc, level - 1); append(ca, bc, c, level - 1); append(ab, bc, ca, level - 1)
+      }
+      for (let i = 0; i < triangles.length; i += 3) {const p = triangles.slice(i, i + 3).map(index => [coordinates[index * 2], coordinates[index * 2 + 1]] as LonLat); append(p[0], p[1], p[2], 2)}
+      const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+      const alpha = feature.fill.length === 9 ? parseInt(feature.fill.slice(7), 16) / 255 : 1
+      const object = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({color: feature.fill.slice(0, 7), side: THREE.DoubleSide, transparent: true, opacity: (feature.opacity ?? 1) * alpha, depthWrite: false})); object.userData = data; this.vectors.add(object)
+    }
+    const visit = (geometry: Geometry) => {
+      switch (geometry.type) {
+        case 'Point': {
+          const object = new THREE.Mesh(new THREE.SphereGeometry(.008, 8, 6), new THREE.MeshBasicMaterial({color: feature.fill ?? color})); object.position.copy(this.surfacePoint(geometry.coordinates)); object.userData = data; this.vectors.add(object)
+          if (feature.label) this.labels.push({text: feature.label, position: object.position.clone()}); break
+        }
+        case 'MultiPoint': for (const coordinates of geometry.coordinates) visit({type: 'Point', coordinates}); break
+        case 'LineString': line(geometry.coordinates); break
+        case 'MultiLineString': for (const points of geometry.coordinates) line(points); break
+        case 'Polygon': polygon(geometry.coordinates); break
+        case 'MultiPolygon': for (const rings of geometry.coordinates) polygon(rings); break
+        case 'GeometryCollection': for (const child of geometry.geometries) visit(child)
+      }
+    }
+    visit(feature.geometry)
+  }
+  dispose() {disposeGroup(this.vectors); this.pointBatch = undefined; this.pointIndices.clear(); this.labels.length = 0; this.vectorLayers = []; this.terrain = undefined; this.sphere.geometry.dispose(); for (const mesh of this.chunks.values()) mesh.geometry.dispose(); this.chunks.clear(); this.surface.dispose(); this.clear()}
+}
+export function applyCamera(camera: THREE.PerspectiveCamera, view: Camera) {camera.position.copy(unitPosition([view.longitude, view.latitude])).multiplyScalar(1 + 4 / 2 ** (view.zoom - 1)); camera.lookAt(0, 0, 0); camera.updateMatrixWorld()}

@@ -1,0 +1,68 @@
+{
+  "timestamp": "2026-11-25T09:19:28.797Z",
+  "chromium": "159.0.8154.6",
+  "workload": "Controlled PlanetObject render, 1000 points, 1025x513 terrain + scalar overlay, 960x640 CSS, four warmup frames per case. EXT_disjoint_timer_query_webgl2 GPU time per draw pass.",
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "rows": [
+    {
+      "preset": "performance",
+      "mode": "sphere",
+      "width": 960,
+      "height": 640,
+      "samples": 24,
+      "gpuP50Ms": 0.087296,
+      "gpuP95Ms": 0.14976,
+      "lastDrawCalls": 2
+    },
+    {
+      "preset": "performance",
+      "mode": "quadtree",
+      "width": 960,
+      "height": 640,
+      "samples": 24,
+      "gpuP50Ms": 0.061184,
+      "gpuP95Ms": 0.101472,
+      "lastDrawCalls": 10
+    },
+    {
+      "preset": "balanced",
+      "mode": "sphere",
+      "width": 1680,
+      "height": 1120,
+      "samples": 24,
+      "gpuP50Ms": 0.573024,
+      "gpuP95Ms": 0.730816,
+      "lastDrawCalls": 2
+    },
+    {
+      "preset": "balanced",
+      "mode": "quadtree",
+      "width": 1680,
+      "height": 1120,
+      "samples": 24,
+      "gpuP50Ms": 0.57904,
+      "gpuP95Ms": 0.86096,
+      "lastDrawCalls": 19
+    },
+    {
+      "preset": "quality",
+      "mode": "sphere",
+      "width": 2400,
+      "height": 1600,
+      "samples": 24,
+      "gpuP50Ms": 1.370752,
+      "gpuP95Ms": 2.80112,
+      "lastDrawCalls": 2
+    },
+    {
+      "preset": "quality",
+      "mode": "quadtree",
+      "width": 2400,
+      "height": 1600,
+      "samples": 24,
+      "gpuP50Ms": 1.238912,
+      "gpuP95Ms": 2.724608,
+      "lastDrawCalls": 46
+    }
+  ]
+}
