@@ -1,8 +1,17 @@
-import { geoGraticule10, geoPath, type GeoProjection } from 'd3-geo'
-import type { Geometry } from 'geojson'
-export interface MapShape {geometry: Geometry; fill?: string; fillOpacity?: number; stroke: string; width: number; opacity?: number; dash?: number[]; label?: string}
+import { geoGraticule10, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Viewport as MapViewport } from '../core/types'
 import { mapDisplayDetail } from '../geometry/mapDisplayDetail'
+
+export interface MapShape {
+  geometry: GeoPermissibleObjects
+  fill?: string
+  fillOpacity?: number
+  stroke: string
+  width: number
+  opacity?: number
+  dash?: number[]
+  label?: string
+}
 
 const graticule = geoGraticule10()
 const projectionPath = () => Object.assign(new Path2D(), { beginPath() {} })
@@ -25,9 +34,9 @@ export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCa
   if (style.ocean) { context.fillStyle = style.ocean; context.fill(outline) }
   if (style.outline) { context.strokeStyle = style.outline; context.lineWidth = 1; context.stroke(outline) }
   if (style.grid) {
-  const grid = projectionPath()
-  path.context(grid)(graticule)
-  context.strokeStyle = style.grid; context.globalAlpha = style.gridOpacity ?? 1; context.lineWidth = style.gridWidth ?? .5; context.stroke(grid)
+    const grid = projectionPath()
+    path.context(grid)(graticule)
+    context.strokeStyle = style.grid; context.globalAlpha = style.gridOpacity ?? 1; context.lineWidth = style.gridWidth ?? .5; context.stroke(grid)
   }
   const gridMs = performance.now() - started
   const hits: VectorHit[] = []
