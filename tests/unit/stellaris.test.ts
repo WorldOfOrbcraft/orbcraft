@@ -5,6 +5,7 @@ import {createStellarisWorld, stellarisClasses, stellarisCoverage, stellarisSurf
 
 // Independently enumerated from the game-derived 4.5.2 index, in source order.
 const expectedIds = [
+  'pc_b_star', 'pc_a_star', 'pc_f_star', 'pc_g_star', 'pc_k_star', 'pc_m_star', 'pc_m_giant_star', 'pc_t_star', 'pc_black_hole', 'pc_neutron_star', 'pc_pulsar', 'pc_toxoid_star', 'pc_rift_star', 'pc_protostar',
   'pc_desert', 'pc_arid', 'pc_savannah', 'pc_tropical', 'pc_continental', 'pc_ocean', 'pc_tundra', 'pc_arctic', 'pc_alpine', 'pc_volcanic',
   'pc_nuked', 'pc_hive', 'pc_machine', 'pc_gaia', 'pc_nanotech', 'pc_ringworld_habitable', 'pc_shattered_ring_habitable', 'pc_habitat',
   'pc_cosmogenesis_world', 'pc_city', 'pc_relic', 'pc_ark', 'pc_gas_giant', 'pc_asteroid', 'pc_ice_asteroid', 'pc_rare_crystal_asteroid',
@@ -15,14 +16,14 @@ const expectedIds = [
 ]
 
 describe('Stellaris 4.5.2 class pack', () => {
-  it('matches the pinned game-derived non-stellar class manifest', () => {
+  it('matches the pinned game-derived class manifest', () => {
     expect(stellarisClasses.map(entry => entry.id).sort()).toEqual([...expectedIds].sort())
     expect(stellarisCoverage).toMatchObject({
-      expected: 53, included: 53, standardHabitable: 9,
-      recipes: {terrain: 31, gas: 1, geometry: 21},
+      expected: 67, included: 67, standardHabitable: 9,
+      recipes: {terrain: 31, gas: 1, geometry: 21, stellar: 14},
       source: {version: '4.5.2', checksum: '9776', steamBuild: 25664273, totalClasses: 67},
     })
-    expect(new Set(stellarisClasses.map(entry => entry.seed)).size).toBe(53)
+    expect(new Set(stellarisClasses.map(entry => entry.seed)).size).toBe(67)
     for (const entry of stellarisClasses) {
       expect(entry.nameZh).toMatch(/\p{Script=Han}/u)
       expect(entry.sourceVersion).toBe('4.5.2')
@@ -58,7 +59,7 @@ describe('Stellaris 4.5.2 class pack', () => {
     expect(createStellarisWorld('pc_habitat_shielded')).toMatchObject({kind: 'geometry', geometry: {shape: 'station', shielded: true}})
     expect(createStellarisWorld('pc_ark')).toMatchObject({kind: 'geometry', geometry: {shape: 'ship'}})
     expect(createStellarisWorld('pc_astral_scar')).toMatchObject({kind: 'geometry', geometry: {shape: 'rift'}})
-    expect(() => createStellarisWorld('pc_rift_star')).toThrow(RangeError)
+    expect(() => createStellarisWorld('pc_unknown')).toThrow(RangeError)
     expect(() => createStellarisWorld('pc_continental', {seed: -1})).toThrow(RangeError)
     expect(() => createStellarisWorld('pc_continental', {width: 18})).toThrow(RangeError)
   })

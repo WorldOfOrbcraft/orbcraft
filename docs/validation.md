@@ -8,7 +8,7 @@ Run `rtk proxy powershell -NoProfile -File scripts/verify.ps1` in the library ch
 | Editor | Brush updates, undo/redo, project file round trips, coastlines, thematic views and world packs |
 | Simulation | Euler rotation and gridded drift, gaps, feature ownership, cancellation, source restoration and conservative diffusion |
 | GPU compositing | Terrain displacement, classification, temporal scalar palettes, transparency, georeferenced imagery and texture lifetime |
-| Stellaris | 53 catalogue entries in the pinned 4.5.2 build, 31 editable terrain classes, one gas class, 21 non-spherical models, and representative browser renders |
+| Stellaris | 67 catalogue entries in the pinned 4.5.2 build, 31 editable terrain classes, one gas class, 21 non-spherical models, 14 stellar entries, and representative browser renders |
 | Host adapters | Controlled camera commands in the engine demos, shared Three host, independently disposed modules and a local 3D Tiles/glTF asset |
 | Package | Separately packed and installed consumer, strict NodeNext declarations, runtime imports, packaged simulation Worker and transferred data. See [package checks](reviews/coverage.md). |
 

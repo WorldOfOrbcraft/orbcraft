@@ -10,6 +10,16 @@ import {createGasPlanet, parseGasSettings, serializeGasSettings} from '@dajiaohu
 import {runSimulation} from '@dajiaohuang/orbcraft/simulation'
 import {sampleElevation} from '@dajiaohuang/orbcraft/terrain'
 
+import {createStellarisWorld} from '@dajiaohuang/orbcraft/worlds'
+import {createStellarObject} from '@dajiaohuang/orbcraft/three'
+
+const pulsar = createStellarisWorld('pc_pulsar')
+assert.equal(pulsar.kind, 'stellar')
+const star = createStellarObject(pulsar.stellar, pulsar.seed, {preset: 'performance'})
+assert.ok(star.children.length > 0)
+star.dispose()
+assert.equal(star.children.length, 0)
+
 const installed = realpathSync('node_modules/@dajiaohuang/orbcraft')
 const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
 

@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {"type": "git", "url": "git+https://github.com/dajiaohuang/orbcraft.git"},
   "type": "module",

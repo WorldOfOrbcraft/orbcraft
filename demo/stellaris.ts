@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createStellarisWorld, stellarisClasses, type StellarisClassId} from '../src/worlds'
-import {createStellarisGeometry, PlanetObject} from '../src/three'
+import {createStellarisGeometry, createStellarObject, PlanetObject} from '../src/three'
 import {createGasPlanet, createGasRenderer, type GasPlanet} from '../src/procedural'
 import {resolveQuality, type QualityPreset} from '../src/core/quality'
 
@@ -51,6 +51,12 @@ function change() {
     scene.add(planet)
     gas = planet
     release = () => {gasPass.release(planet); planet.removeFromParent(); planet.dispose(); gas = undefined}
+  } else if (world.kind === 'stellar') {
+    const model = createStellarObject(world.stellar, world.seed, {preset})
+    const bounds = new THREE.Box3().setFromObject(model).getBoundingSphere(new THREE.Sphere())
+    model.scale.setScalar(1 / bounds.radius)
+    scene.add(model)
+    release = () => model.dispose()
   } else {
     const recipe = world.geometry
     // On the overview, widen thin ring sections so they span several screen pixels.
