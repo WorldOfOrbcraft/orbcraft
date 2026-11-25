@@ -7,15 +7,11 @@ export const stellarisSource = {
   steamBuild: 25664273,
   indexUrl: 'https://stellarisdb.com/planet-classes',
   totalClasses: 67,
-  omittedStellarIds: [
-    'pc_b_star', 'pc_a_star', 'pc_f_star', 'pc_g_star', 'pc_k_star', 'pc_m_star',
-    'pc_m_giant_star', 'pc_t_star', 'pc_black_hole', 'pc_neutron_star', 'pc_pulsar',
-    'pc_toxoid_star', 'pc_rift_star', 'pc_protostar',
-  ],
+  omittedStellarIds: [],
 } as const
 
 export type StellarisClassId = `pc_${string}`
-export type StellarisGroup = 'standard-habitable' | 'special-habitable' | 'uninhabitable' | 'event' | 'artificial'
+export type StellarisGroup = 'standard-habitable' | 'special-habitable' | 'uninhabitable' | 'event' | 'artificial' | 'stellar'
 
 export interface StellarisTerrainRecipe extends Pick<TerrainRecipe, 'amplitudeM' | 'oceanBiasM' | 'frequency'> {
   kind: 'terrain'
@@ -33,7 +29,13 @@ export type StellarisGeometryRecipe =
   | {kind: 'geometry'; shape: 'station' | 'ship'; dimensionsM: readonly [number, number, number]; modules: number; shielded: boolean; color: string}
   | {kind: 'geometry'; shape: 'irregular-body' | 'debris' | 'rift'; dimensionsM: readonly [number, number, number]; fragments: number; color: string}
 
-export type StellarisRecipe = StellarisTerrainRecipe | StellarisGasRecipe | StellarisGeometryRecipe
+export interface StellarisStellarRecipe {
+  kind: 'stellar'
+  appearance: 'photosphere' | 'giant' | 'brown-dwarf' | 'protostar' | 'black-hole' | 'neutron' | 'pulsar' | 'toxic' | 'rift'
+  color: string
+}
+
+export type StellarisRecipe = StellarisStellarRecipe | StellarisTerrainRecipe | StellarisGasRecipe | StellarisGeometryRecipe
 
 function terrain(radiusKm: number, amplitudeM: number, oceanBiasM: number, frequency: number, low: string, mid: string, high: string): StellarisTerrainRecipe {
   return {kind: 'terrain', radiusM: radiusKm * 1_000, amplitudeM, oceanBiasM, frequency, palette: [low, mid, high]}
@@ -110,6 +112,20 @@ const rows = [
   ['pc_ringworld_seam_damaged', '受损环世界接缝', 'artificial', ring(2, 0.82, '#9e7064')],
   ['pc_ringworld_shielded', '屏障环段', 'artificial', ring(88, 0, '#9582c6', true)],
   ['pc_habitat_shielded', '屏障居住站', 'artificial', structure('station', [88_000, 62_000, 25_000], 8, '#a193dd', true)],
+  ['pc_b_star', 'B 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#a5bbff'}],
+  ['pc_a_star', 'A 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#d1deff'}],
+  ['pc_f_star', 'F 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#fff2d6'}],
+  ['pc_g_star', 'G 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#ffdf96'}],
+  ['pc_k_star', 'K 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#ffa65d'}],
+  ['pc_m_star', 'M 型恒星', 'stellar', {kind: 'stellar', appearance: 'photosphere', color: '#ff7856'}],
+  ['pc_m_giant_star', 'M 型红巨星', 'stellar', {kind: 'stellar', appearance: 'giant', color: '#ff633d'}],
+  ['pc_t_star', 'T 型褐矮星', 'stellar', {kind: 'stellar', appearance: 'brown-dwarf', color: '#b46550'}],
+  ['pc_black_hole', '黑洞', 'stellar', {kind: 'stellar', appearance: 'black-hole', color: '#ffaf55'}],
+  ['pc_neutron_star', '中子星', 'stellar', {kind: 'stellar', appearance: 'neutron', color: '#bfedff'}],
+  ['pc_pulsar', '脉冲星', 'stellar', {kind: 'stellar', appearance: 'pulsar', color: '#70bfff'}],
+  ['pc_toxoid_star', '碧辉之星', 'stellar', {kind: 'stellar', appearance: 'toxic', color: '#83ff68'}],
+  ['pc_rift_star', '星界裂痕（系统中心）', 'stellar', {kind: 'stellar', appearance: 'rift', color: '#c798ff'}],
+  ['pc_protostar', '原恒星', 'stellar', {kind: 'stellar', appearance: 'protostar', color: '#ffad71'}],
 ] as const satisfies readonly ClassRow[]
 
 export interface StellarisClass {

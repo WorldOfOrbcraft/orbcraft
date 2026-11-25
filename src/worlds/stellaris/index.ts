@@ -5,7 +5,7 @@ import type {GasSettings} from '../../procedural'
 import type {ElevationGrid} from '../../terrain/grid'
 import {generateTerrain} from '../../terrain/procedural'
 import type {WorldPack} from '..'
-import {stellarisClasses, stellarisSource, type StellarisClass, type StellarisClassId, type StellarisGeometryRecipe, type StellarisTerrainRecipe} from './catalog'
+import {stellarisClasses, stellarisSource, type StellarisClass, type StellarisClassId, type StellarisGeometryRecipe, type StellarisStellarRecipe, type StellarisTerrainRecipe} from './catalog'
 
 export * from './catalog'
 
@@ -13,12 +13,13 @@ const byId = new Map<string, StellarisClass>(stellarisClasses.map(entry => [entr
 
 export const stellarisCoverage = {
   source: stellarisSource,
-  expected: stellarisSource.totalClasses - stellarisSource.omittedStellarIds.length,
+  expected: stellarisSource.totalClasses,
   included: stellarisClasses.length,
   standardHabitable: stellarisClasses.filter(entry => entry.group === 'standard-habitable').length,
   recipes: {
     terrain: stellarisClasses.filter(entry => entry.recipe.kind === 'terrain').length,
     gas: stellarisClasses.filter(entry => entry.recipe.kind === 'gas').length,
+    stellar: stellarisClasses.filter(entry => entry.recipe.kind === 'stellar').length,
     geometry: stellarisClasses.filter(entry => entry.recipe.kind === 'geometry').length,
   },
 } as const
@@ -36,6 +37,7 @@ interface StellarisGeneratedWorld {
 
 export type StellarisWorld =
   | (StellarisGeneratedWorld & {kind: 'terrain'; project: WorldProject; surfaceLayers: [ScalarLayer]})
+  | (StellarisGeneratedWorld & {kind: 'stellar'; stellar: StellarisStellarRecipe})
   | (StellarisGeneratedWorld & {kind: 'gas'; settings: GasSettings})
   | (StellarisGeneratedWorld & {kind: 'geometry'; geometry: StellarisGeometryRecipe})
 
@@ -77,6 +79,7 @@ export function createStellarisWorld(id: StellarisClassId, options: StellarisWor
   const seed = options.seed ?? entry.seed
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffff) throw new RangeError('Stellaris seed must be an integer from 0 to 16777215')
   const {recipe} = entry
+  if (recipe.kind === 'stellar') return {kind: 'stellar', entry, seed, stellar: {...recipe}}
   if (recipe.kind === 'gas') {
     const settings = structuredClone(recipe.settings)
     settings.params = {...settings.params, seed}

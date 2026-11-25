@@ -7,8 +7,8 @@
 有仓库读取权限的宿主可下载私有 Release 中的已构建 npm 包：
 
 ```sh
-gh release download v0.2.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.2.0.tgz
+gh release download v0.3.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.3.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -54,7 +54,7 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 气态模块见 [气态巨星](docs/gas-giants.md)，
 来源见 [迁移记录](docs/migration.md) 与 [抽取哈希](docs/extraction.json)。
 魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
-群星图鉴覆盖 Stellaris 4.5.2 的 53 类非恒星天体。[类别清单](docs/stellaris.md)
+群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
 
 性能报告记录 RTX 5070 Ti 的 GPU 绘制耗时、交互延迟、Worker 精绘与笔刷传输量，并保留 SwiftShader 对照。[验证方法](docs/validation.md) · [性能报告](artifacts/perf/)
 
