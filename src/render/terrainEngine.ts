@@ -2,11 +2,13 @@ import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
 import type {TerrainFrame} from '../terrain/render'
 import type {ClassLayer, ImageryGrid, ImageryLayer, ScalarLayer, SurfaceLayer} from '../core/scene'
 import {layerGrids} from '../core/scene'
+import {LatestFrameScheduler} from './frameScheduler'
 type GridRef = ElevationGrid | number
 type WorkerLayer = (Omit<ClassLayer, 'grid'> & {grid: GridRef}) |
   (Omit<ImageryLayer, 'grid'> & {grid: ImageryGrid | number}) |
   (Omit<ScalarLayer, 'grid' | 'blend'> & {grid: GridRef; blend?: {grid: GridRef; mix: number}})
 export interface TerrainResult {type: 'frame'; id: number; width: number; height: number; rgba: Uint8ClampedArray}
+type TerrainReply = TerrainResult | {type: 'error'; id: number; message: string}
 export type TerrainMessage = {type: 'grid'; grid: ElevationGrid} | {type: 'clear-grid'} |
   {type: 'patch'; runs: readonly GridRun[]; values: Float32Array} |
   {type: 'layers'; layers: readonly WorkerLayer[]} |
@@ -14,27 +16,24 @@ export type TerrainMessage = {type: 'grid'; grid: ElevationGrid} | {type: 'clear
 /** One in-flight frame, one latest pending frame; stale responses never paint. */
 export class TerrainEngine {
   private worker: Worker
-  private busy = false
-  private latest: TerrainFrame | null = null
-  private lastSent = -1
+  private frames: LatestFrameScheduler<TerrainFrame, TerrainReply>
   private grid: ElevationGrid | undefined
   private layers: readonly SurfaceLayer[] = []
   constructor(grid: ElevationGrid | undefined, paint: (frame: TerrainResult) => void, fail: (message: string) => void) {
     this.worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), {type: 'module'})
-    this.worker.onmessage = (event: MessageEvent<TerrainResult | {type: 'error'; id: number; message: string}>) => {
-      this.busy = false
-      const message = event.data
-      if (message.id === this.latest?.id) {
-        if (message.type === 'frame') paint(message)
+    this.frames = new LatestFrameScheduler({
+      send: (id, frame) => this.worker.postMessage({type: 'render', frame: {...frame, id}} satisfies TerrainMessage),
+      present: (message, frame) => {
+        if (message.type === 'frame') paint({...message, id: frame.id})
         else fail(message.message)
-      }
-      this.send()
-    }
-    this.worker.onerror = event => {this.worker.terminate(); fail(event.message)}
+      },
+    })
+    this.worker.onmessage = (event: MessageEvent<TerrainReply>) => this.frames.complete(event.data.id, event.data)
+    this.worker.onerror = event => {this.dispose(); fail(event.message)}
     this.setGrid(grid)
   }
   setGrid(grid: ElevationGrid | undefined) {
-    this.latest = null
+    this.frames.cancel()
     const runs = grid && gridEditRuns(this.grid, grid)
     if (grid && runs) {
       const values = new Float32Array(runs.reduce((size, run) => size + run.count, 0))
@@ -50,7 +49,7 @@ export class TerrainEngine {
   }
   setLayers(layers: readonly SurfaceLayer[] = []) {
     if (layers === this.layers || (layers.length === this.layers.length && layers.every((layer, index) => layer === this.layers[index]))) return
-    this.latest = null
+    this.frames.cancel()
     const cached = layerGrids(this.layers)
     const imagery = this.layers.filter(layer => layer.kind === 'imagery').map(layer => layer.grid)
     const ref = (grid: ElevationGrid) => {const index = cached.indexOf(grid); return index < 0 ? grid : index}
@@ -65,12 +64,7 @@ export class TerrainEngine {
     this.worker.postMessage({type: 'layers', layers: payload} satisfies TerrainMessage)
     this.layers = layers
   }
-  request(frame: TerrainFrame) {this.latest = frame; this.send()}
-  cancelPending() {this.latest = null}
-  private send() {
-    if (this.busy || !this.latest || this.lastSent === this.latest.id) return
-    this.busy = true; this.lastSent = this.latest.id
-    this.worker.postMessage({type: 'render', frame: this.latest})
-  }
-  dispose() {this.worker.terminate()}
+  request(frame: TerrainFrame) {this.frames.request(frame)}
+  cancelPending() {this.frames.cancel()}
+  dispose() {this.frames.dispose(); this.worker.terminate()}
 }

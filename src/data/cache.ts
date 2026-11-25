@@ -1,0 +1,269 @@
+export interface ByteCacheKey {
+  readonly resource: string
+  readonly version: string
+  readonly part: string
+}
+
+export interface ByteCacheDiagnostics {
+  readonly entries: number
+  readonly bytes: number
+  readonly inFlight: number
+  readonly hits: number
+  readonly misses: number
+  readonly joins: number
+  readonly evictions: number
+  readonly abortedLoads: number
+}
+
+interface Pending<T> {
+  readonly controller: AbortController
+  readonly promise: Promise<T>
+  subscribers: number
+  settled: boolean
+}
+
+/** Byte-budgeted LRU with reference-counted cancellation of shared loads. */
+export class ByteCache<T> {
+  private readonly entries = new Map<string, { value: T; size: number }>()
+  private readonly pending = new Map<string, Pending<T>>()
+  private bytes = 0
+  private hits = 0
+  private misses = 0
+  private joins = 0
+  private evictions = 0
+  private abortedLoads = 0
+
+  constructor(
+    readonly maxBytes: number,
+    private readonly sizeOf: (value: T) => number,
+  ) {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid byte budget')
+  }
+
+  get diagnostics(): ByteCacheDiagnostics {
+    return {
+      entries: this.entries.size, bytes: this.bytes, inFlight: this.pending.size,
+      hits: this.hits, misses: this.misses, joins: this.joins,
+      evictions: this.evictions, abortedLoads: this.abortedLoads,
+    }
+  }
+
+  async get(
+    key: ByteCacheKey,
+    load: (signal: AbortSignal) => Promise<T>,
+    options: { signal?: AbortSignal; retain?: boolean } = {},
+  ): Promise<T> {
+    const { signal, retain = true } = options
+    signal?.throwIfAborted()
+    const id = JSON.stringify([key.resource, key.version, key.part])
+    const cached = this.entries.get(id)
+    if (cached) {
+      this.hits++
+      this.entries.delete(id)
+      this.entries.set(id, cached)
+      return cached.value
+    }
+
+    let entry = this.pending.get(id)
+    if (entry) {
+      this.joins++
+    } else {
+      this.misses++
+      const controller = new AbortController()
+      const promise = Promise.resolve().then(() => {
+        controller.signal.throwIfAborted()
+        return load(controller.signal)
+      }).then(value => {
+        controller.signal.throwIfAborted()
+        if (retain) this.store(id, value)
+        return value
+      }).finally(() => {
+        pending.settled = true
+        if (this.pending.get(id) === pending) this.pending.delete(id)
+      })
+      const pending: Pending<T> = { controller, promise, subscribers: 0, settled: false }
+      entry = pending
+      this.pending.set(id, entry)
+    }
+
+    const pending = entry
+    pending.subscribers++
+    return new Promise<T>((resolve, reject) => {
+      let active = true
+      const release = () => {
+        active = false
+        signal?.removeEventListener('abort', abort)
+        pending.subscribers--
+      }
+      const abort = () => {
+        release()
+        if (!pending.settled && pending.subscribers === 0) {
+          this.pending.delete(id)
+          this.abortedLoads++
+          pending.controller.abort(signal?.reason)
+        }
+        reject(signal?.reason)
+      }
+      signal?.addEventListener('abort', abort, { once: true })
+      pending.promise.then(value => {
+        if (active) {
+          release()
+          resolve(value)
+        }
+      }, error => {
+        if (active) {
+          release()
+          reject(error)
+        }
+      })
+    })
+  }
+
+  private store(id: string, value: T): void {
+    const byteLength = this.sizeOf(value)
+    if (!Number.isSafeInteger(byteLength) || byteLength < 0) throw new RangeError('Invalid cache entry size')
+    const size = Math.max(1, byteLength)
+    if (size > this.maxBytes) return
+    while (this.bytes > this.maxBytes - size) {
+      const oldest = this.entries.entries().next().value!
+      this.entries.delete(oldest[0])
+      this.bytes -= oldest[1].size
+      this.evictions++
+    }
+    this.entries.set(id, { value, size })
+    this.bytes += size
+  }
+}
+
+export interface HttpRange {
+  readonly bytes: Uint8Array<ArrayBuffer>
+  readonly start: number
+  readonly end: number
+  readonly total: number
+  readonly etag: string | null
+}
+
+export interface HttpRangeReaderOptions {
+  /** Immutable asset version. Required if the server does not return a strong ETag. */
+  version?: string
+  /** Strong ETag when already known. Sent as If-Match on the first request. */
+  etag?: string
+  /** Share only within one fetch and ambient credential scope. Fixed request settings are keyed separately. */
+  cache?: ByteCache<HttpRange>
+  fetch?: typeof fetch
+  /** Fixed request settings for this reader. Range and If-Match are managed by the reader. */
+  request?: Omit<RequestInit, 'signal' | 'method' | 'body'>
+  chunkBytes?: number
+  maxReadBytes?: number
+  concurrency?: number
+}
+
+function strongEtag(value: string | null): string | null {
+  return value && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value) ? value : null
+}
+
+/** Reads inclusive byte ranges from one pinned asset snapshot. */
+export class HttpRangeReader {
+  private readonly cache: ByteCache<HttpRange>
+  private readonly fetcher: typeof fetch
+  private readonly chunkBytes: number
+  private readonly maxReadBytes: number
+  private readonly concurrency: number
+  private readonly version: string | undefined
+  private readonly expectedEtag: string | null
+  private readonly request: NonNullable<HttpRangeReaderOptions['request']>
+  private readonly resourceKey: string
+  private etag: string | null
+  private total: number | undefined
+
+  constructor(readonly url: string, options: HttpRangeReaderOptions = {}) {
+    this.version = options.version
+    this.expectedEtag = options.etag ?? null
+    this.etag = this.expectedEtag
+    this.cache = options.cache ?? new ByteCache(0, value => value.bytes.byteLength)
+    this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
+    const headers = new Headers(options.request?.headers)
+    headers.delete('Range')
+    headers.delete('If-Match')
+    this.request = { ...options.request, headers }
+    const { cache, credentials, integrity, mode, redirect, referrer, referrerPolicy } = this.request
+    this.resourceKey = JSON.stringify([
+      url, Array.from(headers), cache, credentials ?? 'same-origin',
+      integrity, mode, redirect, referrer, referrerPolicy,
+    ])
+    this.chunkBytes = options.chunkBytes ?? 1_000_000
+    this.maxReadBytes = options.maxReadBytes ?? 32_000_001
+    this.concurrency = options.concurrency ?? 3
+    if (this.etag !== null && !strongEtag(this.etag)) throw new Error('Expected a strong ETag')
+    if (![this.chunkBytes, this.maxReadBytes, this.concurrency].every(value => Number.isSafeInteger(value) && value > 0)) {
+      throw new RangeError('Invalid HTTP range reader limits')
+    }
+  }
+
+  async read(start: number, end: number, signal?: AbortSignal): Promise<HttpRange> {
+    signal?.throwIfAborted()
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end - start >= this.maxReadBytes) {
+      throw new RangeError('Invalid HTTP byte range')
+    }
+
+    const controller = new AbortController()
+    const readSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+    try {
+      if (this.total !== undefined && start >= this.total) throw new RangeError('HTTP byte range starts beyond EOF')
+      const first = await this.readChunk(start, start + Math.min(end - start, this.chunkBytes - 1), readSignal)
+      const last = Math.min(end, first.total - 1)
+      const bytes = new Uint8Array(last - start + 1)
+      bytes.set(first.bytes)
+      let next = first.end + 1
+      const workers = Math.min(this.concurrency, Math.ceil((last - first.end) / this.chunkBytes))
+      await Promise.all(Array.from({ length: workers }, async () => {
+        while (next <= last) {
+          const offset = next
+          const chunkEnd = offset + Math.min(last - offset, this.chunkBytes - 1)
+          next = chunkEnd + 1
+          const chunk = await this.readChunk(offset, chunkEnd, readSignal)
+          bytes.set(chunk.bytes, offset - start)
+        }
+      }))
+      return { bytes, start, end: last, total: first.total, etag: first.etag }
+    } finally {
+      controller.abort()
+    }
+  }
+
+  private async readChunk(start: number, end: number, signal: AbortSignal): Promise<HttpRange> {
+    const etag = this.etag
+    const cacheEtag = this.version === undefined ? etag : this.expectedEtag
+    const key = { resource: this.resourceKey, version: JSON.stringify([this.version, cacheEtag]), part: `${start}-${end}` }
+    const chunk = await this.cache.get(key, async fetchSignal => {
+      const headers = new Headers(this.request.headers)
+      headers.set('Range', `bytes=${start}-${end}`)
+      if (etag !== null) headers.set('If-Match', etag)
+      const response = await this.fetcher(this.url, { ...this.request, method: 'GET', headers, signal: fetchSignal })
+      const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') ?? '')
+      const reportedStart = Number(match?.[1])
+      const reportedEnd = Number(match?.[2])
+      const total = Number(match?.[3])
+      const responseEtag = strongEtag(response.headers.get('etag'))
+      if (response.status !== 206 || !Number.isSafeInteger(total) || total <= start ||
+          reportedStart !== start || reportedEnd !== Math.min(end, total - 1)) {
+        await response.body?.cancel()
+        throw new Error(`Invalid HTTP range response (${response.status})`)
+      }
+      if ((etag !== null && responseEtag !== etag) || (this.version === undefined && responseEtag === null)) {
+        await response.body?.cancel()
+        throw new Error('HTTP range response does not match a pinned asset version')
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (bytes.byteLength !== reportedEnd - start + 1) throw new Error('Incomplete HTTP range body')
+      return { bytes, start, end: reportedEnd, total, etag: responseEtag }
+    }, { signal, retain: this.version !== undefined || etag !== null })
+
+    if (this.total !== undefined && (chunk.total !== this.total || chunk.etag !== this.etag)) {
+      throw new Error('HTTP range asset changed during read')
+    }
+    this.total = chunk.total
+    this.etag = chunk.etag
+    return chunk
+  }
+}
