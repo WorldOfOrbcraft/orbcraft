@@ -17,7 +17,7 @@ function App() {
   const terrainStyle = useMemo(() => ({seaLevelM, exaggeration: 3, hillshade: true}), [seaLevelM])
   const canvasStyle = useMemo(() => ({ocean: '#102c43', grid: '#5c8293', graticule: gridVisible}), [gridVisible])
   return <main>
-    <header><a href="#map" className="brand">◉ ORBCRAFT<span>PLANETARY CANVAS</span></a><div className="badge">FOUNDATION / 0.1</div></header>
+    <header><a href="#map" className="brand">◉ ORBCRAFT<span>PLANETARY CANVAS</span></a><a href="/studio.html" style={{color: '#e0bf8a'}}>打开 Studio ↗</a></header>
     <section className="workspace">
       <aside>
         <p className="eyebrow">A WORLD OF YOUR OWN</p><h1>从一颗星球开始。</h1>

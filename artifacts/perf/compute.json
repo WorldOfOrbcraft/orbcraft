@@ -1,0 +1,56 @@
+{
+  "timestamp": "2026-11-25T09:19:31.475Z",
+  "node": "v24.14.1",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) i9-14900KF",
+  "results": [
+    {
+      "name": "procedural terrain 1025x513",
+      "iterations": 7,
+      "p50Ms": 101.043,
+      "p95Ms": 105.50439999999998
+    },
+    {
+      "name": "geodesic brush 500km / 525825 nodes",
+      "iterations": 7,
+      "p50Ms": 1.13149999999996,
+      "p95Ms": 1.7126000000000658
+    },
+    {
+      "name": "diffusion 525825 nodes x 20 steps",
+      "iterations": 3,
+      "p50Ms": 67.61610000000019,
+      "p95Ms": 67.78670000000011
+    },
+    {
+      "name": "Euler rotation 10000 vertices",
+      "iterations": 7,
+      "p50Ms": 1.0294999999998709,
+      "p95Ms": 1.5178000000000793
+    },
+    {
+      "name": "RTIN 257x257 / 10m error",
+      "iterations": 7,
+      "p50Ms": 7.220199999999977,
+      "p95Ms": 7.519600000000082
+    },
+    {
+      "name": "connected ocean 524288 cells",
+      "iterations": 7,
+      "p50Ms": 6.628400000000056,
+      "p95Ms": 7.27819999999997
+    },
+    {
+      "name": "CPU terrain preview 240x160",
+      "iterations": 5,
+      "p50Ms": 8.312999999999874,
+      "p95Ms": 11.058599999999842
+    },
+    {
+      "name": "project JSON roundtrip 525825 elevations",
+      "iterations": 3,
+      "p50Ms": 105.31140000000005,
+      "p95Ms": 125.77510000000007
+    }
+  ]
+}

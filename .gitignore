@@ -4,3 +4,5 @@ demo-dist/
 test-results/
 playwright-report/
 *.tsbuildinfo
+public/cesium/
+artifacts/perf/test-results*/

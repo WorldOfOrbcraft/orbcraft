@@ -31,10 +31,10 @@ export function visiblePointProjector(projection: GeoProjection): (point: LonLat
   const stream = projection.stream({point(x, y) {result = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}})
   return point => {result = null; stream.point(point[0], point[1]); return result}
 }
-export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel: Pixel): LonLat | null {
+export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel: Pixel, projectVisible = visiblePointProjector(projection)): LonLat | null {
   const point = projection.invert!(pixel)
   if (!point || !point.every(Number.isFinite) || Math.abs(point[1]) > 90 || (kind === 'mercator' && Math.abs(point[1]) > MERCATOR_LATITUDE_LIMIT)) return null
-  const visible = visiblePointProjector(projection)(point)
+  const visible = projectVisible(point)
   if (!visible || Math.hypot(visible[0] - pixel[0], visible[1] - pixel[1]) > .1) return null
   return [wrapLongitude(point[0]), point[1]]
 }

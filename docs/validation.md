@@ -1,26 +1,21 @@
-# Foundation validation — 2026-11-25
+# Orbcraft validation
 
-Current scope: planetary canvas, projections, terrain, camera and interaction.
+Run `rtk proxy powershell -NoProfile -File scripts/verify.ps1` in the library checkout for type checking, unit tests, production library and demo builds, and Chromium interaction tests. Install the Playwright Chromium browser before the first browser run.
 
-Verified on Windows, Node 24.14.1:
+| Check | What it exercises |
+| --- | --- |
+| Interactive atlas | Drag before release, camera and projection changes, picking, pinch, quality settings and terrain refinement |
+| Editor | Brush updates, undo/redo, project file round trips, coastlines, thematic views and world packs |
+| Simulation | Euler rotation and gridded drift, gaps, feature ownership, cancellation, source restoration and conservative diffusion |
+| GPU compositing | Terrain displacement, classification, temporal scalar palettes, transparency, georeferenced imagery and texture lifetime |
+| Stellaris | 53 catalogue entries in the pinned 4.5.2 build, 31 editable terrain classes, one gas class, 21 non-spherical models, and representative browser renders |
+| Host adapters | Controlled camera commands in the engine demos, shared Three host, independently disposed modules and a local 3D Tiles/glTF asset |
+| Package | Separately packed and installed consumer, strict NodeNext declarations, runtime imports, packaged simulation Worker and transferred data. See [package checks](reviews/coverage.md). |
 
-- TypeScript type checking passed.
-- 17 unit tests passed: projection matrix and anchored zoom, globe clipping,
-  configured zoom bounds, legacy camera ordering, radius-dependent distances,
-  terrain interpolation/coverage/noData, connected ocean, coastline codec,
-  source geometry preservation and worker stale-frame/coalescing lifecycle.
-- Library ES modules, type declarations, terrain worker and demo production build passed.
-- 4 Chromium interaction tests passed: redraw while dragging before release,
-  all five projections, keyboard pan, wheel zoom, terrain toggle and water level,
-  mobile width, surface selection, native two-finger pinch, and built-library
-  consumer loading the emitted worker.
+## Performance
 
-Command: `rtk proxy powershell -NoProfile -File scripts/verify.ps1`.
-Playwright's owned test server was stopped on completion.
+The 15-case camera benchmark combines three render paths, point counts from 100 to 10,000 and three quality presets. It measures update latency, CPU submission, settled resolution, verified Worker refinement and idle draws. An independent seven-adapter run measures startup and first observable draw commands. Brush regression tests check the actual bytes sent to the Worker, GPU upload rectangles and rendered pixel equality.
 
-The built-consumer test initially exposed an absolute `/assets/` worker URL.
-The library now builds with a relative base; the same consumer test passed.
+Run `rtk proxy powershell -NoProfile -File scripts/e2e.ps1 --config playwright.hardware.config.ts` on Windows with a hardware WebGL2 adapter, the full Playwright Chromium browser and GPU timer queries. This runs the interaction matrix on Direct3D and times the Three draw pass separately. Each hardware timer case discards four warm-up frames, collects 24 valid queries, rejects disjoint results and checks a rendered pixel. The GPU pass excludes React, input delivery and display presentation.
 
-Limits: Chromium tested, not Firefox/WebKit or mobile hardware. No production
-deployment, npm publication, Homo/Evo dependency replacement, 3D displacement,
-streaming terrain tiles or scientific reconstruction validation is claimed.
+Reports are under [artifacts/perf](../artifacts/perf/). See the [performance notes](reviews/performance.md) for the brush workload and [research ledger](research.md) for source and feature coverage. Desktop Chromium also exercises mobile layouts and touch emulation. Physical mobile devices and other browser engines require separate measurements.

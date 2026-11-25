@@ -1,0 +1,58 @@
+import {geoDistance, geoArea} from 'd3-geo'
+import type {LonLat, Planet, VectorFeature} from '../core/types'
+import {recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
+export interface TerrainBrush {radiusM: number; strengthM: number; mode: 'raise' | 'lower' | 'flatten'; targetM?: number}
+export function paintTerrain(grid: ElevationGrid, planet: Planet, center: LonLat, brush: TerrainBrush): ElevationGrid {
+  if (brush.radiusM <= 0 || !Number.isFinite(brush.radiusM) || brush.strengthM < 0) throw Error('Invalid terrain brush')
+  const [west, south, east, north] = grid.bounds
+  const radians = Math.PI / 180, step = (east - west) / (grid.width - 1)
+  const angularRadius = brush.radiusM / planet.radiusM, latitudeRadius = angularRadius / radians
+  const rowStart = Math.max(0, Math.ceil((north - center[1] - latitudeRadius) / (north - south) * (grid.height - 1))), rowEnd = Math.min(grid.height - 1, Math.floor((north - center[1] + latitudeRadius) / (north - south) * (grid.height - 1)))
+  const centerLat = center[1] * radians, cosRadius = Math.cos(angularRadius)
+  const longitude = west + ((center[0] - west) % 360 + 360) % 360
+  const runs: GridRun[] = []
+  let values: Float32Array | undefined
+  let minX = grid.width, maxX = -1, minY = grid.height, maxY = -1
+  for (let y = rowStart; y <= rowEnd; y++) {
+    const latitude = north - y / (grid.height - 1) * (north - south)
+    // The spherical law of cosines bounds the longitude search at this latitude.
+    // Round the candidate interval outwards and use geodesic distance for inclusion.
+    const denominator = Math.cos(centerLat) * Math.cos(latitude * radians)
+    const cosine = (cosRadius - Math.sin(centerLat) * Math.sin(latitude * radians)) / denominator
+    const extent = angularRadius >= Math.PI || denominator < 1e-8 ? 180 : Math.acos(Math.min(1, Math.max(-1, cosine))) / radians
+    const intervals = extent >= 180 ? [[0, grid.width - 1]] : [-360, 0, 360].map(wrap => [
+      Math.max(0, Math.floor((longitude + wrap - extent - west) / step)),
+      Math.min(grid.width - 1, Math.ceil((longitude + wrap + extent - west) / step)),
+    ])
+    let scanned = -1
+    for (const [first, last] of intervals) {
+      for (let x = Math.max(scanned + 1, first); x <= last; x++) {
+        const i = y * grid.width + x, value = grid.values[i]
+        if (!Number.isFinite(value) || value === grid.noData) continue
+        const distance = geoDistance(center, [west + x / (grid.width - 1) * (east - west), latitude]) * planet.radiusM
+        if (distance >= brush.radiusM) continue
+        const delta = brush.strengthM * (1 - distance / brush.radiusM) ** 2, target = (brush.targetM ?? 0) - value
+        const next = Math.fround(value + (brush.mode === 'flatten' ? Math.sign(target) * Math.min(Math.abs(target), delta) : brush.mode === 'raise' ? delta : -delta))
+        if (Object.is(next, value)) continue
+        values ??= grid.values.slice()
+        values[i] = next
+        const previous = runs.at(-1)
+        if (previous && x > 0 && previous.start + previous.count === i) previous.count++
+        else runs.push({start: i, count: 1})
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x)
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y)
+      }
+      if (first <= last) scanned = Math.max(scanned, last)
+    }
+  }
+  if (!values) return grid
+  const result = {...grid, values}
+  Object.defineProperty(result, 'dirtyRegion', {value: {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1}})
+  return recordGridEdit(result, grid, runs)
+}
+export function draftFeature(id: string, mode: 'point' | 'line' | 'polygon', points: LonLat[], label: string): VectorFeature {
+  if (points.length < (mode === 'point' ? 1 : mode === 'line' ? 2 : 3)) throw Error('Not enough vertices')
+  let ring = [...points, points[0]]
+  if (mode === 'polygon' && geoArea({type: 'Polygon', coordinates: [ring]}) > 2 * Math.PI) ring = [...ring].reverse()
+  return {id, label, geometry: mode === 'point' ? {type: 'Point', coordinates: points[0]} : mode === 'line' ? {type: 'LineString', coordinates: points} : {type: 'Polygon', coordinates: [ring]}, stroke: '#e9b974', fill: mode === 'line' ? undefined : mode === 'point' ? '#ffdba0' : '#d39b4d55'}
+}

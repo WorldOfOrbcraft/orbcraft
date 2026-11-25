@@ -1,0 +1,26 @@
+import {expect, test} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
+test('quality presets and custom budgets retain state and persist in projects', async ({page}) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/studio.html')
+  const map = page.getByRole('region'), output = () => map.locator('canvas').first()
+  await expect(output()).toHaveAttribute('data-ready', 'true'); await map.focus(); await page.keyboard.press('ArrowRight')
+  await expect.poll(async () => JSON.parse((await output().getAttribute('data-camera'))!).longitude).toBe(5)
+  await page.getByLabel('画质预设', {exact: true}).selectOption('performance')
+  await expect(output()).toHaveAttribute('data-quality', 'performance')
+  await expect.poll(async () => JSON.parse((await output().getAttribute('data-camera'))!).longitude).toBe(5)
+  await page.getByLabel('画质预设', {exact: true}).selectOption('quality')
+  await expect(output()).toHaveAttribute('data-quality', 'quality')
+  await page.getByText('自定义预算', {exact: true}).click()
+  await page.getByLabel('标签上限', {exact: true}).fill('0')
+  await expect(output()).toHaveAttribute('data-label-count', '0')
+  await page.getByText('保存与加载', {exact: true}).click()
+  const waiting = page.waitForEvent('download'); await page.getByRole('button', {name: '下载项目'}).click(); const download = await waiting
+  const path = (await download.path())!, data = JSON.parse(await readFile(path, 'utf8'))
+  expect(data.settings.quality).toMatchObject({preset: 'quality', labelLimit: 0})
+  await page.getByLabel('画质预设', {exact: true}).selectOption('performance')
+  await page.getByLabel('项目文件', {exact: true}).setInputFiles(path)
+  await expect(page.getByLabel('画质预设', {exact: true})).toHaveValue('quality')
+  await expect(output()).toHaveAttribute('data-label-count', '0')
+  expect(errors).toEqual([])
+})
