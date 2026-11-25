@@ -9,6 +9,18 @@ Run `rtk proxy powershell -NoProfile -File docs/reviews/performance.ps1` from th
 
 Update latency includes browser and React scheduling. CPU draw timing includes command submission. The separate [hardware configuration](../../playwright.hardware.config.ts) records D3D11 interaction results and GPU timer queries in `hardware-interaction.json` and `hardware.json`. Presentation FPS and total GPU memory consumption are unmeasured.
 
+## Canvas surface composition
+
+Run `node scripts/benchmark-compositor.mjs` after building the library. The
+benchmark composites elevation, scalar shading and imagery around the date
+line and checks every output byte against the previous two-pass pipeline. It
+times both pipelines in alternating order for seven warmed pairs per case.
+At 900 × 600 the median across repetitions for each projection was 172–259 ms
+in the combined pipeline and 259–420 ms with two passes. The 120 × 80 preview
+and full-resolution timings for all five projections are recorded in
+[compositor.json](../../artifacts/perf/compositor.json). These CPU timings
+exclude Worker scheduling, texture upload and display presentation.
+
 ## Terrain brush
 
 The 4097 × 2049 CPU benchmark uses a 200 km brush centered at 179°E and checks the resulting grid against the previous latitude-limited scan. On the Windows development machine, the median of seven timed edits fell from 75.99 ms to 6.46 ms. The edited snapshot still copies the elevation buffer once so undo and prior snapshots remain intact.

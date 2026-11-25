@@ -37,15 +37,16 @@ The library's generic elevation grid is not a replacement for Homo's existing
 COG reader, streamed terrain detail, WebGL compositor or its Earth-specific
 coastal models. Those paths need separate adapters before a production replacement.
 
-## Consumer integration branches
+## Consumer entry points
 
-| Application | Local integration head | Production entry exercised on that branch |
-| --- | --- | --- |
-| Homo | `feat/orbcraft-homo` · `87209ebf` | AtlasMap uses shared projections, clipped points and terrain/coast modules. Its own worker and historical data still drive the map. |
-| Evo | `feat/orbcraft-evo` · `4132c5db` | ExplorerWorkspace → PaleoMap → ProjectedMap and workers use shared projections, display detail, polygon winding and Int16 grid sampling. |
-| Solar | `feat/orbcraft-planet-surfaces` · `f24d0fb6` | TrajectoryCanvas3D embeds PlanetObject in Solar's existing renderer. Solar owns orbit camera, visual scale and inertial positions. |
+| Application | Production entry |
+| --- | --- |
+| Homo | AtlasMap uses shared projections, clipped points and terrain/coast modules. Its own worker, WebGL compositor and historical data drive the map. |
+| Evo | ExplorerWorkspace → PaleoMap → ProjectedMap and workers use shared projections, display detail, polygon winding and Int16 grid sampling. |
+| Solar | TrajectoryCanvas3D embeds Orbcraft objects in Solar's renderer. Solar owns the orbit camera, visual scale and inertial positions. |
 
-These branch builds resolve `file:../orbcraft` against the sibling library
-checkout after its build. A clean standalone deployment needs package
-provisioning. Trusted builds can use a versioned tarball with locked integrity.
-The three application branches have separate merge and deployment lifecycles.
+The three applications install the same prebuilt 0.3.1 tarball from their own
+checkout with npm lockfile integrity. Its SHA-256 is
+`8bafeaa81de57a95d85769882bddb226b85d9f00aca70d6176be6553623a311f`.
+See the [upstream release](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.3.1).
+Each application controls its own deployment.

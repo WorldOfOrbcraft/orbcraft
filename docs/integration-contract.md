@@ -1,9 +1,9 @@
-# Orbcraft 0.2 integration contract
+# Orbcraft integration contract
 
-The shared implementation is D:/repo/orbcraft, package @dajiaohuang/orbcraft.
-The package is local and has not been published. Consumers can depend on
-`file:../orbcraft` when their checkout is a sibling, after building Orbcraft.
-Do not copy its implementation back into an application.
+The release tarball provides the shared implementation as `@dajiaohuang/orbcraft`.
+For a standalone checkout, store the upstream tarball in the consumer's vendor
+directory, record its SHA-256 from the GitHub Release, and commit the npm lockfile.
+The lockfile verifies package integrity during a clean install.
 
 ## Stable public entries
 
@@ -12,9 +12,12 @@ Do not copy its implementation back into an application.
 | root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
+| /three/planet, /three/geometry, /three/stellar, /three/atmosphere | Independent Three.js modules for an existing renderer |
+| /three/react | React wrapper for a Three.js canvas |
 | /adapters | fromLegacyView/toLegacyView: legacy center is [latitude, longitude] |
 | /terrain | ElevationGrid, sampling, procedural terrain, coast/terrain detail, RTIN |
 | /data | COG/GeoTIFF, PMTiles, XYZ, Terrain-RGB/Terrarium |
+| /data/geotiff, /data/pmtiles, /data/xyz | Individual raster and tile adapters |
 | /editor | WorldProject, JSON, history, geodesic brush |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
 | /worlds | authored example packs and provenance |
