@@ -147,7 +147,15 @@ snapshot while the camera and projection settings match, including clipping
 and viewport. Replace the projection or clear the cache after a change.
 The painter reports projected and reused path counts with its phase timings.
 
-## Map annotations
+## Reusing work across frames and reads
+
+Use `WorkerSceneEncoder` and `WorkerSceneDecoder` from `/render/worker` on opposite sides of a serial worker. Keep the pair alive across timeline changes so revisiting a retained scene can reference its geometry. Recreate the pair when replacing the worker. In Evo's 960 × 540 Equal Earth replay, 17 revisits reused all 2,558 geometry references. Worker round-trip P95 fell from 81.4 to 8.2 ms with identical pixels. Cold frames showed no consistent improvement.
+
+Keep a `RasterProjectionCache` from `/terrain` with the raster painter when several terrain or palette frames share one camera. It retains at most one view and defaults to a 16 MiB table limit. Five fixed-camera 360 × 240 palette replays took 1.5–3.7 ms with the warmed cache, compared with 16.4–31.4 ms without it. These timings measure CPU raster work.
+
+Use `/data/geotiff` for dedicated DEM workers and `/data/stream` for bounded gzip reads. Hosts supply source revisions, cancellation and size limits appropriate to their data. In Solar's ephemeris replay, streaming removed 140,396 bytes of compressed input staged through `Blob`, with identical Earth and Mars vectors.
+
+## Map annotation placement
 
 Use CSS pixels in the map's local coordinate system for markers, hit tests and
 overlay anchors. `projectMapPoints` clips geographic positions before grouping.
