@@ -1,0 +1,53 @@
+{
+  "capturedAt": "2026-11-25T06:44:43.231Z",
+  "entries": [
+    {
+      "project": "evo",
+      "source": "src/utils/mapDisplayDetail.ts",
+      "target": "src/geometry/mapDisplayDetail.ts",
+      "sourceSha256": "544f77b956170ff565921aa68fb14186eb9e060e9f6bbdc5e88fb62ff5111e4e"
+    },
+    {
+      "project": "evo",
+      "source": "src/utils/projectionGeometry.ts",
+      "target": "src/geometry/projectionGeometry.ts",
+      "sourceSha256": "c01eae3fe49186d310884bdfc482180832d5768b1b0ea137033f5b9e07fc18fc"
+    },
+    {
+      "project": "homo",
+      "source": "shared/terrainDetail.ts",
+      "target": "src/terrain/terrainDetail.ts",
+      "sourceSha256": "804513db17d994c97774c1bf6089b303de85ec42306b3456ec119253bf5dd2fd"
+    },
+    {
+      "project": "homo",
+      "source": "shared/coastEstimate.ts",
+      "target": "src/terrain/coastEstimate.ts",
+      "sourceSha256": "6f74555812f5b6dfa5d813b84d000c9a2f57b79c8a99137962687c58f55603f9"
+    },
+    {
+      "project": "homo",
+      "source": "shared/rasterCoast.ts",
+      "target": "src/terrain/rasterCoast.ts",
+      "sourceSha256": "358570b5aea65bbb045cc2a10e743558e905128fbd99765799455a9fb3b16b6f"
+    },
+    {
+      "project": "homo",
+      "source": "shared/coastBinary.ts",
+      "target": "src/terrain/coastBinary.ts",
+      "sourceSha256": "7e5bcc48089bb7954baf635c97a90e27f1c2d7e786586633b4e8695741a549df"
+    },
+    {
+      "project": "homo",
+      "source": "shared/coast.ts",
+      "target": "src/geometry/coast.ts",
+      "sourceSha256": "a462e1bdf81344ab1bc948bc18f6fe7fc746b8d6f5d184683d4a80a83e46b418"
+    },
+    {
+      "project": "homo",
+      "source": "shared/coastComposite.ts",
+      "target": "src/geometry/coastComposite.ts",
+      "sourceSha256": "8eb7f46c99fa055d1ddf37acb90a5aaaaac47b0aa4f1052695e435ab00d4efed"
+    }
+  ]
+}
