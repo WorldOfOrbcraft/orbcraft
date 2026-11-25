@@ -1,5 +1,5 @@
 {
-  "name": "@dajiaohuang/orb",
+  "name": "@dajiaohuang/orbcraft",
   "version": "0.1.0",
   "description": "Planetary map canvas, projections, terrain and interaction",
   "type": "module",
@@ -7,7 +7,7 @@
   "sideEffects": false,
   "files": ["dist", "docs", "NOTICE.md", "LICENSE"],
   "exports": {
-    ".": {"types": "./dist/types/index.d.ts", "import": "./dist/orb.js"},
+    ".": {"types": "./dist/types/index.d.ts", "import": "./dist/orbcraft.js"},
     "./react": {"types": "./dist/types/react/index.d.ts", "import": "./dist/react.js"},
     "./terrain": {"types": "./dist/types/terrain/index.d.ts", "import": "./dist/terrain.js"},
     "./adapters": {"types": "./dist/types/adapters/index.d.ts", "import": "./dist/adapters.js"}

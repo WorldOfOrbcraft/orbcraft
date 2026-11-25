@@ -1,6 +1,6 @@
 # Source attribution
 
-Orb is the shared planetary canvas extracted from the user's Homo and Evo
+Orbcraft is the shared planetary canvas extracted from the user's Homo and Evo
 projects. Evo-derived source retains the MIT copyright in LICENSE.
 Exact copied inputs and SHA-256 values are in docs/extraction.json.
 

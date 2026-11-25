@@ -1,4 +1,4 @@
-# Orb · 星球地图画布
+# Orbcraft · 星球地图画布
 
 可复用的星球基础层：球面与平面投影、相机、地形、矢量图层和交互。
 首版使用虚构星球 Pelagos 验证，不默认加载地球地图或任何数据库。
@@ -20,8 +20,8 @@ Windows 主机 PATH 过长时可用 `rtk proxy powershell -NoProfile -File scrip
 ES modules 和地形 Worker。核心导入不依赖 React；React 入口需要 React 19.2+。
 
 ```tsx
-import {definePlanet} from '@dajiaohuang/orb'
-import {PlanetCanvas} from '@dajiaohuang/orb/react'
+import {definePlanet} from '@dajiaohuang/orbcraft'
+import {PlanetCanvas} from '@dajiaohuang/orbcraft/react'
 
 const planet = definePlanet({
   id: 'my-world', name: '我的世界', radiusM: 4_200_000,

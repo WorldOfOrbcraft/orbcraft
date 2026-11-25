@@ -2,7 +2,7 @@
 
 ## Current delivery
 
-| Module | Origin | Orb implementation |
+| Module | Origin | Orbcraft implementation |
 |---|---|---|
 | Camera, projection, inverse, anchored zoom | Homo shared/map.ts + Evo mapProjection.ts | core/projection.ts; named camera fields |
 | Sphere back/corner clipping | Evo projection stream approach + Homo orthographic | shared forward/inverse clipping |
@@ -30,8 +30,8 @@ VectorLayer/ElevationGrid. Its API stays read-only; this library adds no authori
 path to Homo. Keep modern vs historical geometry and estimate labels in Homo.
 
 Evo maps its scientific scene to VectorLayer/ElevationGrid. Do not move fossil
-models, reconstruction choices or scientific interpolation policies into Orb.
-The Orb canvas renders coordinates it receives, without performing plate rotations.
+models, reconstruction choices or scientific interpolation policies into Orbcraft.
+The Orbcraft canvas renders coordinates it receives, without performing plate rotations.
 
 The library's generic elevation grid is not a replacement for Homo's existing
 COG reader, streamed terrain detail, WebGL compositor or its Earth-specific
@@ -40,17 +40,17 @@ coastal models. Those paths need separate adapters before a production replaceme
 ## Remaining integration
 
 1. Reconcile each original writer's checkout and current exact map files.
-2. Introduce a fixed Orb package version; adapt layer types and app-owned controls.
+2. Introduce a fixed Orbcraft package version; adapt layer types and app-owned controls.
 3. Preserve behavior with existing focused globe, drag, raster, coastline and picking tests.
 4. Switch only after relevant checks pass. Delete duplicated modules after all consumers move.
 
 No source checkout was modified by this extraction. In particular, Evo's large
 in-progress content and database changes were left untouched. Adapter functions
-are available, but this does not establish that Homo/Evo currently consume Orb.
+are available, but this does not establish that Homo/Evo currently consume Orbcraft.
 
 ## Future Solar bridge
 
-Use planet radius and body-fixed geometry from Orb. Translate `surfacePosition`
+Use planet radius and body-fixed geometry from Orbcraft. Translate `surfacePosition`
 into Solar's Three.js axes and units explicitly. Solar owns inertial ephemerides,
 body orientation over time, scene scale and orbit camera. Orthographic maps are
 not a substitute for a lit perspective sphere.
