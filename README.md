@@ -7,14 +7,15 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.3.1 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.3.1.tgz
+gh release download v0.4.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.4.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
 
 | 导入路径（省略包名前缀） | 宿主依赖 |
 | --- | --- |
+| `/view`、`/canvas`、`/overlays` | 无额外依赖。分别提供视口与手势、矢量绘制、点聚合及气泡拾取、标签避让和浮窗定位。 |
 | `/react` | `react` |
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
 | `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |

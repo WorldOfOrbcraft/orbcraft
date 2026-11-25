@@ -1,0 +1,77 @@
+import type {GeoProjection} from 'd3-geo'
+import type {Pixel, LonLat} from '../core/types'
+import {visiblePointProjector} from '../core/projection'
+export * from './layout'
+
+interface XY {x:number; y:number}
+export function projectMapPoints<T extends {position:LonLat}>(projection:GeoProjection, points:readonly T[]) {
+  const project = visiblePointProjector(projection)
+  return points.flatMap(point => {
+    const pixel = project(point.position)
+    return pixel ? [{...point,x:pixel[0],y:pixel[1]}] : []
+  })
+}
+export function clusterMapPoints<T extends XY>(points:readonly T[], options:{cellSize:number;minPoints?:number;exclude?:(p:T)=>boolean;aggregate:(items:T[])=>T}):T[] {
+  if (options.cellSize<=0 || points.length<(options.minPoints??1)) return [...points]
+  const buckets = new Map<string,T[]>(), pinned:T[] = []
+  for (const point of points) {
+    if (options.exclude?.(point)) {pinned.push(point); continue}
+    const key = Math.floor(point.x/options.cellSize)+','+Math.floor(point.y/options.cellSize)
+    const items = buckets.get(key)
+    if (items) items.push(point)
+    else buckets.set(key,[point])
+  }
+  return [...buckets.values()].map(items=>items.length===1?items[0]:options.aggregate(items)).concat(pinned)
+}
+interface Group<T> {point:T;count:number}
+export function groupMapPoints<T extends XY & {id:string}>(points:readonly T[], cellSize:number, selected?:string|null):Group<T>[] {
+  const ordered = [...points].sort((a,b)=>a.id.localeCompare(b.id)).map(point=>({point,count:1,x:point.x,y:point.y}))
+  if (cellSize<=0) return ordered.filter(item=>item.point.id!==selected).concat(ordered.filter(item=>item.point.id===selected))
+  return clusterMapPoints(ordered,{cellSize,exclude:item=>item.point.id===selected,aggregate:items=>({...items[0],count:items.length})})
+}
+type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+interface Circle extends XY {radius:number;color:string;opacity:number}
+export function drawMapPoints<T extends Circle>(ctx:Painter, points:readonly T[], style:{text?:(p:T)=>string|undefined;strokeWidth?:(p:T)=>number;textColor?:string;font?:string;strokeOpacity?:number;strokeColor?:string} = {}) {
+  ctx.save()
+  for (const p of points) {
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.radius,0,2*Math.PI)
+    ctx.fillStyle=p.color; ctx.globalAlpha=p.opacity; ctx.fill()
+    ctx.strokeStyle=style.strokeColor??p.color; ctx.globalAlpha=style.strokeOpacity??1; ctx.lineWidth=style.strokeWidth?.(p)??1; ctx.stroke()
+    const label=style.text?.(p)
+    if (label) {
+      ctx.globalAlpha=1; ctx.fillStyle=style.textColor??'#fff'; ctx.font=style.font??'11px system-ui'
+      ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(label,p.x,p.y)
+    }
+  }
+  ctx.restore()
+}
+export function drawPointBubbles<T extends XY & {id:string}>(ctx:Painter, groups:readonly Group<T>[], style:{selected?:string|null;radius?:number;selectedRadius?:number;clusterRadius?:number;fill?:string;stroke?:string;countColor?:string;font?:string} = {}) {
+  const points=groups.map(({point,count})=>({...point,count,color:style.fill??'#6ddab1',opacity:1,
+    radius:point.id===style.selected?(style.selectedRadius??8):count>1?(style.clusterRadius??9):(style.radius??5)}))
+  drawMapPoints(ctx,points,{text:p=>p.count>1?String(p.count):undefined,textColor:style.countColor??'#071c18',font:style.font??'10px sans-serif',strokeColor:style.stroke??'#d5f7e8'})
+}
+export function pickScreenPoint<T extends XY & {radius:number}>(points:readonly T[], [x,y]:Pixel, minRadius=8):T|null {
+  for(let i=points.length-1;i>=0;i--) {
+    const p=points[i]
+    if ((x-p.x)**2+(y-p.y)**2<=Math.max(p.radius,minRadius)**2) return p
+  }
+  return null
+}
+export function pickMapPoint<T extends XY>(groups:readonly Group<T>[], [x,y]:Pixel, radius:number):Group<T>|null {
+  for(let i=groups.length-1;i>=0;i--) {
+    const p=groups[i].point
+    if ((x-p.x)**2+(y-p.y)**2<=radius**2) return groups[i]
+  }
+  return null
+}
+export function pickMapPath<T extends {path:Path2D;line:boolean;width?:number;fill?:boolean}>(ctx:Painter,paths:readonly T[],[x,y]:Pixel,lineWidth=10):T|null {
+  ctx.save(); ctx.resetTransform(); ctx.lineWidth=lineWidth
+  try {
+    for(let i=paths.length-1;i>=0;i--) {
+      const p=paths[i]
+      ctx.lineWidth=Math.max(p.width??0,lineWidth)
+      if (((p.fill??!p.line) && ctx.isPointInPath(p.path,x,y)) || (p.line && ctx.isPointInStroke(p.path,x,y))) return p
+    }
+    return null
+  } finally {ctx.restore()}
+}
