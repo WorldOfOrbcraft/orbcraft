@@ -23,17 +23,13 @@ function compositeImagery(output: Uint8ClampedArray, offset: number, grid: Image
   }
   output[offset + 3] = total * 255
 }
-export function paintSurfaceLayers(rgba: Uint8ClampedArray, layers: readonly SurfaceLayer[], frame: TerrainFrame): Uint8ClampedArray {
-  const result = rgba.slice(), projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const visible = visiblePointProjector(projection)
+export function surfacePainter(layers: readonly SurfaceLayer[]) {
   const prepared = layers.filter(layer => layer.opacity > 0).map(layer => ({
     layer,
     palette: layer.kind === 'scalar' ? layer.palette.map(color) : [],
     colors: layer.kind === 'classes' ? new Map(Object.entries(layer.colors).map(([id, hex]) => [Number(id), color(hex)])) : null,
   }))
-  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-    const p = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible); if (!p) continue
-    const offset = (y * frame.width + x) * 4
+  return (result: Uint8ClampedArray, offset: number, p: [number, number]) => {
     for (const {layer, palette, colors} of prepared) {
       if (layer.kind === 'imagery') {
         compositeImagery(result, offset, layer.grid, p[0], p[1], layer.opacity)
@@ -59,6 +55,17 @@ export function paintSurfaceLayers(rgba: Uint8ClampedArray, layers: readonly Sur
       for (let c = 0; c < 3; c++) result[offset + c] = result[offset + c] * (1 - layer.opacity) + (a[c] + (b[c] - a[c]) * fraction) * layer.opacity
       result[offset + 3] = 255
     }
+  }
+}
+
+export function paintSurfaceLayers(rgba: Uint8ClampedArray, layers: readonly SurfaceLayer[], frame: TerrainFrame): Uint8ClampedArray {
+  const result = rgba.slice(), projection = createProjection(frame.projection, frame.camera, frame.viewport)
+  const visible = visiblePointProjector(projection)
+  const paint = surfacePainter(layers)
+  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
+    const p = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible); if (!p) continue
+    const offset = (y * frame.width + x) * 4
+    paint(result, offset, p)
   }
   return result
 }

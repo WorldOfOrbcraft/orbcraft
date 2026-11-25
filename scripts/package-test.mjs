@@ -37,7 +37,8 @@ await writeFile(join(minimal, 'imports.ts'), `
 import {createProjection} from '${pkg.name}'
 import {sampleElevation} from '${pkg.name}/terrain'
 import {mountMapLibre} from '${pkg.name}/integrations/maplibre'
-export {createProjection, sampleElevation, mountMapLibre}
+import {xyzSource} from '${pkg.name}/data/xyz'
+export {createProjection, sampleElevation, mountMapLibre, xyzSource}
 `)
 await writeFile(join(minimal, 'runtime.mjs'), `
 import assert from 'node:assert/strict'
@@ -58,6 +59,22 @@ for (const name of ['itowns', ...Object.keys(pkg.peerDependenciesMeta)]) {
 }
 typecheck(minimal, 'imports.ts')
 run(minimal, 'runtime.mjs')
+
+const threeHost = join(workspace, 'three-only')
+await mkdir(threeHost)
+await writeFile(join(threeHost, 'package.json'), JSON.stringify({
+  private: true, type: 'module', dependencies: {[pkg.name]: tarball, three: pkg.devDependencies.three},
+}))
+await install(threeHost)
+await writeFile(join(threeHost, 'runtime.mjs'), `
+import assert from 'node:assert/strict'
+import {PlanetObject} from '${pkg.name}/three/planet'
+import {createStellarObject} from '${pkg.name}/three/stellar'
+assert.equal(typeof PlanetObject, 'function')
+assert.equal(typeof createStellarObject, 'function')
+assert.throws(() => import.meta.resolve('react'), {code: 'ERR_MODULE_NOT_FOUND'})
+`)
+run(threeHost, 'runtime.mjs')
 
 await mkdir(browser)
 await writeFile(join(browser, 'package.json'), JSON.stringify({

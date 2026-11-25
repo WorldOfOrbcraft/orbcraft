@@ -1,6 +1,5 @@
 import type {ElevationGrid} from '../terrain/grid'
 import {renderTerrain} from '../terrain/render'
-import {paintSurfaceLayers} from '../terrain/surface'
 import type {SurfaceLayer} from '../core/scene'
 import type {TerrainMessage} from './terrainEngine'
 import {layerGrids} from '../core/scene'
@@ -31,8 +30,7 @@ self.onmessage = (event: MessageEvent<TerrainMessage>) => {
   }
   const {frame} = message
   try {
-    const terrain = grid ? renderTerrain(grid, frame) : new Uint8ClampedArray(frame.width * frame.height * 4)
-    const rgba = layers.length ? paintSurfaceLayers(terrain, layers, frame) : terrain
+    const rgba = renderTerrain(grid, frame, layers)
     self.postMessage({type: 'frame', id: frame.id, width: frame.width, height: frame.height, rgba}, {transfer: [rgba.buffer]})
   } catch (error) {self.postMessage({type: 'error', id: frame.id, message: String(error)})}
 }

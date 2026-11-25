@@ -1,0 +1,87 @@
+{
+  "node": "v24.14.1",
+  "cpu": "Intel(R) Core(TM) i9-14900KF",
+  "methodology": "Warmed alternating pairs, 7 samples per method. Median milliseconds. Identical RGBA output asserted before timing. Excludes scheduling and presentation.",
+  "rows": [
+    {
+      "projection": "equal-earth",
+      "width": 120,
+      "height": 80,
+      "twoPassMs": 11.006599999999992,
+      "onePassMs": 5.858300000000014,
+      "speedup": 1.8788044313196601
+    },
+    {
+      "projection": "equal-earth",
+      "width": 900,
+      "height": 600,
+      "twoPassMs": 420.13109999999983,
+      "onePassMs": 258.5649000000003,
+      "speedup": 1.624857434245713
+    },
+    {
+      "projection": "mercator",
+      "width": 120,
+      "height": 80,
+      "twoPassMs": 4.597099999999955,
+      "onePassMs": 3.2286000000003696,
+      "speedup": 1.4238679303721207
+    },
+    {
+      "projection": "mercator",
+      "width": 900,
+      "height": 600,
+      "twoPassMs": 258.9988000000003,
+      "onePassMs": 172.14760000000024,
+      "speedup": 1.5045158921762485
+    },
+    {
+      "projection": "orthographic",
+      "width": 120,
+      "height": 80,
+      "twoPassMs": 11.002300000000105,
+      "onePassMs": 7.436200000000099,
+      "speedup": 1.4795594524084825
+    },
+    {
+      "projection": "orthographic",
+      "width": 900,
+      "height": 600,
+      "twoPassMs": 380.2350999999999,
+      "onePassMs": 251.66489999999976,
+      "speedup": 1.5108785531871955
+    },
+    {
+      "projection": "equirectangular",
+      "width": 120,
+      "height": 80,
+      "twoPassMs": 6.426099999998769,
+      "onePassMs": 4.1406000000006316,
+      "speedup": 1.5519731439882598
+    },
+    {
+      "projection": "equirectangular",
+      "width": 900,
+      "height": 600,
+      "twoPassMs": 346.9032999999981,
+      "onePassMs": 236.88270000000193,
+      "speedup": 1.4644518151810804
+    },
+    {
+      "projection": "natural-earth",
+      "width": 120,
+      "height": 80,
+      "twoPassMs": 7.566399999999703,
+      "onePassMs": 4.7674000000006345,
+      "speedup": 1.5871124722067995
+    },
+    {
+      "projection": "natural-earth",
+      "width": 900,
+      "height": 600,
+      "twoPassMs": 366.71250000000146,
+      "onePassMs": 238.12390000000232,
+      "speedup": 1.5400071139436144
+    }
+  ]
+}

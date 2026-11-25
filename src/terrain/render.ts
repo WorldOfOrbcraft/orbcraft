@@ -1,3 +1,5 @@
+import {surfacePainter} from './surface'
+import type {SurfaceLayer} from '../core/scene'
 import {createProjection, invertPoint, visiblePointProjector} from '../core/projection'
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGrid} from './grid'
@@ -19,17 +21,11 @@ function terrainColor(elevation: number): number[] {
   }
   return colors.at(-1)![1]
 }
-/** Same camera and inverse clipping as vectors, including the globe limb. */
-export function renderTerrain(grid: ElevationGrid, frame: TerrainFrame): Uint8ClampedArray {
-  const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
-  const projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const visible = visiblePointProjector(projection)
+function terrainPainter(grid: ElevationGrid, frame: TerrainFrame) {
   const step = (grid.bounds[2] - grid.bounds[0]) / (grid.width - 1)
-  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-    const point = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible)
-    if (!point) continue
+  return (rgba: Uint8ClampedArray, offset: number, point: [number, number]) => {
     const height = sampleElevation(grid, point[0], point[1])
-    if (height === null) continue
+    if (height === null) return
     let shade = 1
     if (frame.style.hillshade && height >= frame.style.seaLevelM) {
       const west = sampleElevation(grid, point[0] - step, point[1]), east = sampleElevation(grid, point[0] + step, point[1])
@@ -39,8 +35,24 @@ export function renderTerrain(grid: ElevationGrid, frame: TerrainFrame): Uint8Cl
         shade = Math.max(.5, Math.min(1.25, (1 - slope) / Math.sqrt(1 + slope * slope)))
       }
     }
-    const rgb = terrainColor(height - frame.style.seaLevelM), offset = (y * frame.width + x) * 4
+    const rgb = terrainColor(height - frame.style.seaLevelM)
     rgba[offset] = rgb[0] * shade; rgba[offset + 1] = rgb[1] * shade; rgba[offset + 2] = rgb[2] * shade; rgba[offset + 3] = 255
+  }
+}
+
+/** Same camera and inverse clipping as vectors, including the globe limb. */
+export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = []): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
+  const projection = createProjection(frame.projection, frame.camera, frame.viewport)
+  const visible = visiblePointProjector(projection)
+  const terrain = grid && terrainPainter(grid, frame)
+  const surface = layers.length ? surfacePainter(layers) : undefined
+  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
+    const point = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible)
+    if (!point) continue
+    const offset = (y * frame.width + x) * 4
+    terrain?.(rgba, offset, point)
+    surface?.(rgba, offset, point)
   }
   return rgba
 }
