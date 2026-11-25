@@ -1,5 +1,6 @@
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
-import {createProjection, invertPoint, visiblePointProjector} from '../core/projection'
+import {createProjection} from '../core/projection'
+import {visitProjectedPixels} from './projectedPixels'
 import {sampleElevation} from './grid'
 import type {TerrainFrame} from './render'
 function color(hex: string): number[] {const value = hex.replace('#', ''); const s = value.length === 3 ? value.split('').map(c => c + c).join('') : value; return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16))}
@@ -60,12 +61,7 @@ export function surfacePainter(layers: readonly SurfaceLayer[]) {
 
 export function paintSurfaceLayers(rgba: Uint8ClampedArray, layers: readonly SurfaceLayer[], frame: TerrainFrame): Uint8ClampedArray {
   const result = rgba.slice(), projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const visible = visiblePointProjector(projection)
   const paint = surfacePainter(layers)
-  for (let y = 0; y < frame.height; y++) for (let x = 0; x < frame.width; x++) {
-    const p = invertPoint(projection, frame.projection, [(x + .5) * frame.viewport.width / frame.width, (y + .5) * frame.viewport.height / frame.height], visible); if (!p) continue
-    const offset = (y * frame.width + x) * 4
-    paint(result, offset, p)
-  }
+  visitProjectedPixels(projection, frame.projection, frame, (offset,p)=>paint(result,offset,p))
   return result
 }
