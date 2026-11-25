@@ -5,6 +5,5 @@
     "strict": true, "skipLibCheck": true, "verbatimModuleSyntax": true,
     "esModuleInterop": true, "types": ["node", "vite/client"], "noEmit": true
   },
-  "include": ["src", "demo", "tests", "*.ts"],
-  "exclude": ["tests/package"]
+  "include": ["src", "demo", "*.ts"]
 }

@@ -51,4 +51,4 @@ Orbcraft has an independently implemented [Canvas projection and worker pipeline
 | [Celestia](https://github.com/CelestiaProject/Celestia) | Real-time exploration of celestial objects and space | Reference. Orbcraft embeds planet objects with body-fixed cameras. Orbital ephemerides and a browsable star catalogue are outside scope. |
 | [GeoGenesis](https://github.com/nico2525nn/geogenesis) | Rust/Wasm terrain genesis and landscape evolution | Reference. Orbcraft's seeded relief, kinematic drift and diffusion are illustrative. Physics-based landscape evolution is outside scope. |
 
-Implementation entry points are [engine adapters](../src/integrations/), [data readers](../src/data/index.ts), [terrain and LOD](../src/terrain/), [project editor](../src/editor/), and [simulation](../src/simulation/). [Validation](validation.md) records executable coverage separately.
+Implementation entry points are [engine adapters](../src/integrations/), [data readers](../src/data/index.ts), [terrain and LOD](../src/terrain/), [project editor](../src/editor/), and [simulation](../src/simulation/).

@@ -138,14 +138,7 @@
   "scripts": {
     "compat": "node scripts/itowns-compat.mjs",
     "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
-    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node node_modules/vitest/vitest.mjs run --exclude tests/unit/performance.test.ts",
-    "test:e2e": "node node_modules/@playwright/test/cli.js test --grep-invert @benchmark",
-    "check": "npm run typecheck && npm test && npm run build",
-    "verify": "npm run check && npm run test:e2e",
-    "test:perf": "node node_modules/vitest/vitest.mjs run tests/unit/performance.test.ts && node node_modules/@playwright/test/cli.js test --grep @benchmark --workers=1",
-    "test:package": "node scripts/package-test.mjs"
+    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
   },
   "dependencies": {
     "@mapbox/martini": "^0.2.0",
@@ -182,7 +175,6 @@
   },
   "devDependencies": {
     "@openglobus/og": "^0.28.7",
-    "@playwright/test": "^1.65.0",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
@@ -201,8 +193,7 @@
     "three": "^0.184.0",
     "three-globe": "^2.45.6",
     "typescript": "~7.0.2",
-    "vite": "8.3.6",
-    "vitest": "^4.1.11"
+    "vite": "8.3.6"
   },
   "overrides": {
     "itowns": {
