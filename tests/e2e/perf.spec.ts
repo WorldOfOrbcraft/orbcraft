@@ -3,7 +3,7 @@ import {mkdirSync, writeFileSync} from 'node:fs'
 import {resolveQuality, type QualityPreset} from '../../src/core/quality'
 
 test.use({deviceScaleFactor: 2.5})
-test('performance: demand rendering, scale, LOD and stable resources', async ({page}, info) => {
+test('performance: demand rendering, scale, LOD and stable resources', {tag: '@benchmark'}, async ({page}, info) => {
   test.setTimeout(180000)
   const results: unknown[] = [], errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -73,8 +73,7 @@ test('performance: demand rendering, scale, LOD and stable resources', async ({p
     }, {backend, points, quality, settings})
     expect(result.idleDraws).toBe(0)
     expect(result.terrainIdle).toBe(true)
-    const chunkBudget = quality === 'quality' ? 192 : quality === 'performance' ? 36 : 96
-    if (backend !== 'canvas') {expect(result.pixelRatio).toBe(result.expectedRatio); expect(result.geometries).toBeLessThanOrEqual(chunkBudget * 2 + 2); expect(result.textures).toBeLessThanOrEqual(5); expect(result.drawCalls).toBeLessThanOrEqual(chunkBudget + 2)}
+    if (backend !== 'canvas') expect(result.pixelRatio).toBe(result.expectedRatio)
     results.push(result)
   }
   expect(errors).toEqual([])

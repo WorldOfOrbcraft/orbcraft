@@ -38,7 +38,7 @@ iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，�
 首次检出运行 `npm ci`；运行浏览器测试前使用 `npx playwright install chromium` 安装浏览器。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
-验证：`rtk proxy powershell -NoProfile -File scripts/verify.ps1`。
+运行 `npm run verify` 验证构建和交互，`npm run test:perf` 单独采集性能数据。Windows 长 PATH 环境可用 `scripts/verify.ps1`。
 
 Studio 位于 `/studio.html`，外部引擎 `/engines.html`，气态巨星
 `/gas.html`，群星天体图鉴 `/stellaris.html`，宿主组合 `/host.html`，性能夹具 `/perf.html`。

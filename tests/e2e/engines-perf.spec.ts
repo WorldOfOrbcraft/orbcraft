@@ -14,7 +14,7 @@ interface EngineProbe {
 }
 declare global {interface Window {orbcraftEngineProbe: EngineProbe}}
 
-test('records optional bridge navigation, readiness and camera draw timings', async ({browser, baseURL, browserName}) => {
+test('records optional bridge navigation, readiness and camera draw timings', {tag: '@benchmark'}, async ({browser, baseURL, browserName}) => {
   test.setTimeout(120_000)
   const results = []
   for (const engine of engines) {

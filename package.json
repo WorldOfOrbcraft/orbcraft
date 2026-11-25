@@ -140,10 +140,11 @@
     "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
     "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
-    "test": "node node_modules/vitest/vitest.mjs run",
-    "test:e2e": "node node_modules/@playwright/test/cli.js test",
+    "test": "node node_modules/vitest/vitest.mjs run --exclude tests/unit/performance.test.ts",
+    "test:e2e": "node node_modules/@playwright/test/cli.js test --grep-invert @benchmark",
     "check": "npm run typecheck && npm test && npm run build",
-    "test:perf": "node node_modules/@playwright/test/cli.js test tests/e2e/perf.spec.ts --workers=1",
+    "verify": "npm run check && npm run test:e2e",
+    "test:perf": "node node_modules/vitest/vitest.mjs run tests/unit/performance.test.ts && node node_modules/@playwright/test/cli.js test --grep @benchmark --workers=1",
     "test:package": "node scripts/package-test.mjs"
   },
   "dependencies": {
