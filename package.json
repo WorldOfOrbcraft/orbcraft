@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {"type": "git", "url": "git+https://github.com/dajiaohuang/orbcraft.git"},
   "type": "module",
@@ -33,6 +33,38 @@
     "./data": {
       "types": "./dist/types/data/index.d.ts",
       "import": "./dist/data.js"
+    },
+    "./data/geotiff": {
+      "types": "./dist/types/data/geotiff.d.ts",
+      "import": "./dist/data-geotiff.js"
+    },
+    "./data/pmtiles": {
+      "types": "./dist/types/data/pmtiles.d.ts",
+      "import": "./dist/data-pmtiles.js"
+    },
+    "./data/xyz": {
+      "types": "./dist/types/data/xyz.d.ts",
+      "import": "./dist/data-xyz.js"
+    },
+    "./three/planet": {
+      "types": "./dist/types/three/PlanetObject.d.ts",
+      "import": "./dist/three-planet.js"
+    },
+    "./three/stellar": {
+      "types": "./dist/types/three/stellar.d.ts",
+      "import": "./dist/three-stellar.js"
+    },
+    "./three/geometry": {
+      "types": "./dist/types/three/stellarisGeometry.d.ts",
+      "import": "./dist/three-geometry.js"
+    },
+    "./three/atmosphere": {
+      "types": "./dist/types/three/atmosphere.d.ts",
+      "import": "./dist/three-atmosphere.js"
+    },
+    "./three/react": {
+      "types": "./dist/types/three/ThreeCanvas.d.ts",
+      "import": "./dist/three-react.js"
     },
     "./editor": {
       "types": "./dist/types/editor/index.d.ts",

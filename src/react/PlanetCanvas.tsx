@@ -6,7 +6,6 @@ import {TerrainEngine} from '../render/terrainEngine'
 import type {ElevationGrid} from '../terrain/grid'
 import {DEFAULT_TERRAIN_STYLE, renderTerrain, type TerrainStyle} from '../terrain/render'
 import type {SurfaceLayer} from '../core/scene'
-import {paintSurfaceLayers} from '../terrain/surface'
 import {resolveQuality, type QualityOptions} from '../core/quality'
 
 const EMPTY_LAYERS: readonly VectorLayer[] = []
@@ -86,8 +85,7 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
       const previewScale = Math.min(1, quality.previewPixels / Math.max(viewport.width, viewport.height))
       const previewWidth = Math.max(1, Math.round(viewport.width * previewScale)), previewHeight = Math.max(1, Math.round(viewport.height * previewScale))
       const preview = {...request, width: previewWidth, height: previewHeight}
-      const base = props.terrain ? renderTerrain(props.terrain, preview) : new Uint8ClampedArray(previewWidth * previewHeight * 4)
-      const rgba = props.surfaceLayers?.length ? paintSurfaceLayers(base, props.surfaceLayers, preview) : base
+      const rgba = renderTerrain(props.terrain, preview, props.surfaceLayers)
       const output = terrainCanvas.current!
       output.width = previewWidth; output.height = previewHeight
       output.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, previewWidth, previewHeight), 0, 0)

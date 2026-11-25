@@ -4,11 +4,11 @@
 
 ## 安装
 
-有仓库读取权限的宿主可下载私有 Release 中的已构建 npm 包：
+安装预构建的版本包：
 
 ```sh
-gh release download v0.3.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.3.0.tgz
+gh release download v0.3.1 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.3.1.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -17,6 +17,8 @@ npm install ./dajiaohuang-orbcraft-0.3.0.tgz
 | --- | --- |
 | `/react` | `react` |
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
+| `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |
+| `/data/geotiff`、`/data/pmtiles`、`/data/xyz` | 分别加载对应解码器；XYZ 和高程像素解码无需额外依赖。 |
 | `/data` | GeoTIFF/COG 使用 `geotiff`，PMTiles 使用 `pmtiles`。普通 XYZ 无需额外依赖。 |
 | `/procedural`、`/integrations/procedural` | `three`、`procedural-planets@0.5.1` |
 | `/integrations/maplibre` | `maplibre-gl` |
