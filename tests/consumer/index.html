@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><meta charset="UTF-8"><title>Orb built consumer test</title><body style="margin:0;background:#102030;color:white"><div id="root"></div>
+<html lang="en"><meta charset="UTF-8"><title>Orbcraft built consumer test</title><body style="margin:0;background:#102030;color:white"><div id="root"></div>
 <script type="module">
 import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {PlanetCanvas} from '../../dist/react.js'
-import {definePlanet} from '../../dist/orb.js'
+import {definePlanet} from '../../dist/orbcraft.js'
 const planet = definePlanet({id:'consumer',name:'Built consumer',radiusM:2000000,coordinates:'body-fixed-east-north-degrees'})
 const terrain = {width:3,height:2,values:new Float32Array([100,200,100,100,200,100]),bounds:[-180,-90,180,90]}
 function App() {

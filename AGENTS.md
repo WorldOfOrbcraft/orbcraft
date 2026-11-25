@@ -1,4 +1,4 @@
-# Orb
+# Orbcraft
 
 Use rtk for shell commands. This repository owns the shared planetary canvas.
 Keep core independent of React, application databases and Earth datasets.
