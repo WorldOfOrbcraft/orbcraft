@@ -35,13 +35,12 @@ iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，�
 
 ## 本地开发
 
-首次检出运行 `npm ci`；运行浏览器测试前使用 `npx playwright install chromium` 安装浏览器。
+首次检出运行 `npm ci`，然后运行 `npm run build`。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
-运行 `npm run verify` 验证构建和交互，`npm run test:perf` 单独采集性能数据。Windows 长 PATH 环境可用 `scripts/verify.ps1`。
 
 Studio 位于 `/studio.html`，外部引擎 `/engines.html`，气态巨星
-`/gas.html`，群星天体图鉴 `/stellaris.html`，宿主组合 `/host.html`，性能夹具 `/perf.html`。
+`/gas.html`，群星天体图鉴 `/stellaris.html`，宿主组合 `/host.html`。
 
 Canvas/D3 提供五种投影与 Worker 精绘；Three 提供球面位移、四叉树
 LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由宿主控制。
@@ -58,7 +57,5 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 来源见 [迁移记录](docs/migration.md) 与 [抽取哈希](docs/extraction.json)。
 魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
 群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
-
-性能报告记录 RTX 5070 Ti 的 GPU 绘制耗时、交互延迟、Worker 精绘与笔刷传输量，并保留 SwiftShader 对照。[验证方法](docs/validation.md) · [性能报告](artifacts/perf/)
 
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
