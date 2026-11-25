@@ -10,6 +10,9 @@ The lockfile verifies package integrity during a clean install.
 | Entry | Contract |
 |---|---|
 | root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
+| /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
+| /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
+| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
 | /three/planet, /three/geometry, /three/stellar, /three/atmosphere | Independent Three.js modules for an existing renderer |
@@ -117,3 +120,24 @@ Coordinate shared changes with the Orbcraft writer. Consumer agents must not
 edit this repository. Report missing API with the exact call site and required
 behavior. Each consumer gets its own worktree and branch; preserve canonical
 unknown edits and active writers. No deployment or merge is implied.
+
+## Map annotations
+
+Use CSS pixels in the map's local coordinate system for markers, hit tests and
+overlay anchors. `projectMapPoints` clips geographic positions before grouping.
+`clusterMapPoints` accepts a host aggregate function for centroid and density
+styles. `groupMapPoints` uses a stable representative per cell and places the
+selected record on top. Pass those same groups to `drawPointBubbles` and
+`pickMapPoint` so pointer hits match the visible drawing order.
+
+Use `placeMapLabels` for collision-aware labels in priority order.
+`anchorMapElement` places an exact tick or scientific annotation.
+`applyMapOverlay` measures a DOM element and fits its popup to the viewport;
+React applications can pass their content as children of `MapPopup`. A fixed
+popup accepts client coordinates and the browser viewport dimensions. The
+default absolute popup accepts a local anchor and its containing map dimensions.
+
+`mountMapView` groups continuous camera updates by animation frame. Hosts
+can request data in `onCameraCommit` after a gesture, and call `setCamera`
+to reflect external navigation. Dispose a view on unmount to release its
+captures, event listeners, resize observer and animation frame.

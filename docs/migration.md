@@ -41,12 +41,12 @@ coastal models. Those paths need separate adapters before a production replaceme
 
 | Application | Production entry |
 | --- | --- |
-| Homo | AtlasMap uses shared projections, clipped points and terrain/coast modules. Its own worker, WebGL compositor and historical data drive the map. |
-| Evo | ExplorerWorkspace → PaleoMap → ProjectedMap and workers use shared projections, display detail, polygon winding and Int16 grid sampling. |
-| Solar | TrajectoryCanvas3D embeds Orbcraft objects in Solar's renderer. Solar owns the orbit camera, visual scale and inertial positions. |
+| Homo | AtlasMap mounts the shared projected map view in all three projections. Orbcraft handles map gestures, frame setup, clustering, hit testing and tooltip placement. Historical geometry and the terrain and sensitivity compositors consume this frame. |
+| Evo | ExplorerWorkspace → PaleoMap → ProjectedMap composes the shared view, canvas painter, terrain palette, point layers and popups with Evo's dated evidence. |
+| Solar | The trajectory, catalogue, Gaia, orbital elements and mission heatmap views use the shared viewport. Solar supplies the inertial positions, reference frames and specialized shaders. Shared labels and hover placement use projected screen coordinates. |
 
-The three applications install the same prebuilt 0.3.1 tarball from their own
+The three applications install the same prebuilt 0.4.0 tarball from their own
 checkout with npm lockfile integrity. Its SHA-256 is
-`8bafeaa81de57a95d85769882bddb226b85d9f00aca70d6176be6553623a311f`.
-See the [upstream release](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.3.1).
+`64ba0a58edd268db40eba343a804f374b93227f754dd6cfe8f13d5f19cd233d6`.
+See the [upstream release](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.4.0).
 Each application controls its own deployment.
