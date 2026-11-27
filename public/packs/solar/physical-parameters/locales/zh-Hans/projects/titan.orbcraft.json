@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "土卫六",
+  "planet": {
+    "id": "solar-titan",
+    "name": "土卫六",
+    "radiusM": 2574760,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "土卫六 · 土星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 8978.13710 ± 0.00025 km³/s²\nR_mean = 2574.76 ± 0.02 km\nρ = 1.8814 ± 0.0001 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

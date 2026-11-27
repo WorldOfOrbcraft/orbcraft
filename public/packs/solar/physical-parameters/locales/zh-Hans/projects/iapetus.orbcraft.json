@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "土卫八",
+  "planet": {
+    "id": "solar-iapetus",
+    "name": "土卫八",
+    "radiusM": 734300,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "土卫八 · 土星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 120.51511 ± 0.00242 km³/s²\nR_mean = 734.30 ± 2.80 km\nρ = 1.0887 ± 0.0125 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "土卫十五",
+  "planet": {
+    "id": "solar-atlas",
+    "name": "土卫十五",
+    "radiusM": 15100,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "土卫十五 · 土星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00037 ± 0.00001 km³/s²\nR_mean = 15.1 ± 0.8 km\nρ = 0.3850 ± 0.0613 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

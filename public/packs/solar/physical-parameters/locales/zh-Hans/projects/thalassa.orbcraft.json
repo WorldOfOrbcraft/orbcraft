@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Thalassa",
+  "planet": {
+    "id": "solar-thalassa",
+    "name": "Thalassa",
+    "radiusM": 40000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Thalassa · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.02359 ± 0.00522 km³/s²\nR_mean = 40.00 ± 8.00 km\nρ = 1.3184 ± 0.8432 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

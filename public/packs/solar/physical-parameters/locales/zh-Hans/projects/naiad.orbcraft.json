@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Naiad",
+  "planet": {
+    "id": "solar-naiad",
+    "name": "Naiad",
+    "radiusM": 29000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Naiad · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00853 ± 0.00480 km³/s²\nR_mean = 29.00 ± 6.00 km\nρ = 1.2511 ± 1.0478 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

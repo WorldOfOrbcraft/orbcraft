@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "火卫二",
+  "planet": {
+    "id": "solar-deimos",
+    "name": "火卫二",
+    "radiusM": 6200,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "火卫二 · 火星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.0000962 ± 0.0000028 km³/s²\nR_mean = 6.2 ± 0.24 km\nρ = 1.471 ± 0.166 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

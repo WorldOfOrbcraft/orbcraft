@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Adrastea",
+  "planet": {
+    "id": "solar-adrastea",
+    "name": "Adrastea",
+    "radiusM": 8200,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Adrastea · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00014 ± 0.00020 km³/s²\nR_mean = 8.20 ± 4.00 km\nρ = 0.9018 ± 1.8507 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

@@ -1,5 +1,7 @@
 # Solar System physical parameters
 
+[简体中文](locales/zh-Hans/README.md) · [日本語（ガリレオ衛星）](locales/ja/README.md)
+
 The catalog covers both JPL tables: eight planets, five dwarf planets and 46 satellites. The satellite source also tabulates GM for seven parent bodies. Open a project in Studio to inspect its measurements in the notes.
 
 Values retain published decimal precision, units and reference codes. Sigma is null when omitted. A leading < marks an upper limit. Nereid’s tabulated GM rounds to zero at the displayed precision; its density is unavailable. Satellite densities marked * are derived from GM and mean radius. Negative rotation periods indicate retrograde rotation. Elevations are missing throughout.

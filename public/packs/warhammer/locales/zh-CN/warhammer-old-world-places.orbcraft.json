@@ -33184,7 +33184,7 @@
       "features": [
         {
           "id": "old-world",
-          "label": "Old World",
+          "label": "旧世界",
           "geometry": {
             "type": "Polygon",
             "coordinates": [
@@ -33265,7 +33265,7 @@
         },
         {
           "id": "ulthuan",
-          "label": "Ulthuan",
+          "label": "奥苏安",
           "geometry": {
             "type": "Polygon",
             "coordinates": [
@@ -33318,7 +33318,7 @@
         },
         {
           "id": "lustria",
-          "label": "Lustria",
+          "label": "露丝契亚",
           "geometry": {
             "type": "Polygon",
             "coordinates": [
@@ -33379,7 +33379,7 @@
         },
         {
           "id": "naggaroth",
-          "label": "Naggaroth",
+          "label": "纳迦罗斯",
           "geometry": {
             "type": "Polygon",
             "coordinates": [
@@ -33454,7 +33454,7 @@
       "features": [
         {
           "id": "old-world",
-          "label": "Old World",
+          "label": "旧世界",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33467,7 +33467,7 @@
         },
         {
           "id": "ulthuan",
-          "label": "Ulthuan",
+          "label": "奥苏安",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33480,7 +33480,7 @@
         },
         {
           "id": "lustria",
-          "label": "Lustria",
+          "label": "露丝契亚",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33493,7 +33493,7 @@
         },
         {
           "id": "naggaroth",
-          "label": "Naggaroth",
+          "label": "纳迦罗斯",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33551,7 +33551,7 @@
         },
         {
           "id": "nuln",
-          "label": "Nuln",
+          "label": "努恩",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33604,12 +33604,15 @@
       ]
     }
   ],
-  "notes": "Orbcraft 原创示意地图。点位、海岸、比例、半径及地形均为原创参数。地名保留官方英文原名，作为本地化回退。",
+  "notes": "Orbcraft 原创示意地图。点位、海岸、比例、半径及地形均为原创参数。简中地名采用 SEGA / Creative Assembly 授权作品用名。Altdorf、Middenheim、Talabheim、Couronne、Parravon、Karaz-a-Karak 使用英文原名回退。",
   "referenceUrls": [
     "https://www.warhammer-community.com/en-gb/topics/warhammer-the-old-world/",
     "https://www.warhammer-community.com/en-gb/articles/IYqmh2f4/old-world-development-diary-explore-the-war-torn-lands-of-the-world-that-was/",
     "https://www.warhammer-community.com/en-gb/articles/F901xMT5/the-old-world-your-first-look-at-the-map-of-bretonnia/",
     "https://www.warhammer-community.com/en-gb/articles/bjde20vi/world-championships-preview-the-empire-of-man-is-united-in-war/",
-    "https://www.warhammer-community.com/en-gb/articles/fTYbodkH/old-world-almanack-the-lore-of-the-dwarfen-mountain-holds/"
+    "https://www.warhammer-community.com/en-gb/articles/fTYbodkH/old-world-almanack-the-lore-of-the-dwarfen-mountain-holds/",
+    "https://store.steampowered.com/app/364360/Total_War_WARHAMMER/?curator_clanid=40198829&l=schinese",
+    "https://store.steampowered.com/app/594570/2/?curator_clanid=43693544&l=schinese",
+    "https://store.steampowered.com/app/2325832/Total_War_WARHAMMER_III__Elspeth__Thrones_of_Decay/?cc=us&l=schinese"
   ]
 }
