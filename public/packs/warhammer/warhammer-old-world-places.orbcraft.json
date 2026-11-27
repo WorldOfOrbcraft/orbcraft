@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Warhammer / 战锤世设练习",
+  "name": "Warhammer: The Old World Study",
   "planet": {
     "id": "warhammer-study",
-    "name": "Warhammer / 战锤世设练习",
+    "name": "Warhammer: The Old World Study",
     "radiusM": 4200000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -33604,7 +33604,7 @@
       ]
     }
   ],
-  "notes": "Warhammer Fantasy / The Old World 主题的非官方示意练习包。名称用于主题索引，海岸、坐标、比例、半径和地形均为 Orbcraft 原创设定。 附加点位采用席位原创示意坐标。地图尺度及点间距离由示意决定。",
+  "notes": "Unofficial Warhammer: The Old World Study map with original Orbcraft coastlines, coordinates, scale, radius, and terrain. All marker positions and distances are illustrative.",
   "referenceUrls": [
     "https://www.warhammer-community.com/en-gb/topics/warhammer-the-old-world/",
     "https://www.warhammer-community.com/en-gb/articles/IYqmh2f4/old-world-development-diary-explore-the-war-torn-lands-of-the-world-that-was/",
