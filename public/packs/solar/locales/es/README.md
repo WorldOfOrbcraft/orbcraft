@@ -16,4 +16,4 @@ Fuentes de los nombres: [planetas, NASA StarChild](https://starchild.gsfc.nasa.g
 
 [Parámetros físicos](../../physical-parameters/README.md)
 
-[Inventario de fuentes de Solar](../../inventory/index.html)
+[Inventario de fuentes de Solar](../../inventory/index.es.html)

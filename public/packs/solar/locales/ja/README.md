@@ -16,4 +16,4 @@ planet.radiusM の単位はメートルです。不確かさはカタログと�
 
 [物理量一覧](../../physical-parameters/README.md)
 
-[Solar 天体データの出典一覧](../../inventory/index.html)
+[Solar 天体データの出典一覧](../../inventory/index.ja.html)
