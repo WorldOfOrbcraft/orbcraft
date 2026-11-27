@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar 天体データの出典一覧 · Orbcraft</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 70rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
+  form, nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  label { display: grid; gap: .25rem; }
+  input, button { font: inherit; padding: .35rem .55rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  li { margin-block: .4rem; }
+</style>
+<main>
+  <nav id="languages" aria-label="Language"><a hreflang="en" lang="en" href="index.html">English</a> · <a hreflang="zh-Hans" lang="zh-Hans" href="index.zh-Hans.html">简体中文</a> · <a hreflang="es" lang="es" href="index.es.html">Español</a> · 日本語</nav>
+  <h1>Solar 天体データの出典一覧</h1>
+  <p><a href="../sun/README.md">太陽</a></p>
+  <p><a href="../gaia/index.html">ESA Gaia DR3 カタログ · Solar の11視野</a></p>
+  <p>Solar が収録した NASA/JPL の出典レコードを検索できます。件数には別名と候補天体を含みます。欠測項目と、検証時の元期における天体暦の根拠を保持しています。</p>
+  <form>
+    <label>Solar サービスの URL（任意） <input id="origin" type="url"></label>
+    <label>正確な名称、符号または ID <input id="query" type="search"></label>
+    <button>検索</button>
+  </form>
+  <p><a href="./registry.md">662 天体と利用可能なアトラス</a> · <a href="./snapshot/manifest.json">取得日、出典、ハッシュ値</a></p>
+  <label>マニフェストファイルの検証 <input id="manifest" type="file" accept=".json"></label>
+  <pre id="provenance" aria-live="polite"></pre>
+  <p id="status" role="status"></p>
+  <nav aria-label="検索結果のページ">
+    <button id="previous" disabled>前へ</button>
+    <button id="next" disabled>次へ</button>
+  </nav>
+  <ol id="records"></ol>
+  <p><a href="https://github.com/dajiaohuang/solar/blob/main/docs/all-body-inventory.md">Solar の出典、スナップショット形式と収録範囲</a></p>
+</main>
+<script type="module" src="./browse.mjs"></script>
+</html>

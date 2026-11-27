@@ -18,4 +18,4 @@ JPL [行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) 的平�
 
 [完整物理参数表](../../physical-parameters/README.md)
 
-[Solar 天体来源目录](../../inventory/index.html)
+[Solar 天体来源目录](../../inventory/index.zh-Hans.html)
