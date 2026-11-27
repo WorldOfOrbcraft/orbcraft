@@ -1,0 +1,106 @@
+{
+  "version": "1.0.0",
+  "retrieved": "2026-11-26",
+  "quantity": "volume-equivalent mean radius",
+  "entries": [
+    {
+      "id": "mercury",
+      "nameZh": "水星",
+      "project": "mercury.orbcraft.json",
+      "meanRadiusM": 2439400.0,
+      "uncertaintyM": 100.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "venus",
+      "nameZh": "金星",
+      "project": "venus.orbcraft.json",
+      "meanRadiusM": 6051800.0,
+      "uncertaintyM": 1000.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "earth",
+      "nameZh": "地球",
+      "project": "earth.orbcraft.json",
+      "meanRadiusM": 6371008.4,
+      "uncertaintyM": 0.1,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "moon",
+      "nameZh": "月球",
+      "project": "moon.orbcraft.json",
+      "meanRadiusM": 1737400.0,
+      "uncertaintyM": 100.0,
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "radiusReference": "1",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "mars",
+      "nameZh": "火星",
+      "project": "mars.orbcraft.json",
+      "meanRadiusM": 3389500.0,
+      "uncertaintyM": 200.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "jupiter",
+      "nameZh": "木星",
+      "project": "jupiter.orbcraft.json",
+      "meanRadiusM": 69911000,
+      "uncertaintyM": 6000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "saturn",
+      "nameZh": "土星",
+      "project": "saturn.orbcraft.json",
+      "meanRadiusM": 58232000,
+      "uncertaintyM": 6000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "uranus",
+      "nameZh": "天王星",
+      "project": "uranus.orbcraft.json",
+      "meanRadiusM": 25362000,
+      "uncertaintyM": 7000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    },
+    {
+      "id": "neptune",
+      "nameZh": "海王星",
+      "project": "neptune.orbcraft.json",
+      "meanRadiusM": 24622000,
+      "uncertaintyM": 19000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "Source table gives no applicable epoch for this mean-radius value."
+    }
+  ]
+}

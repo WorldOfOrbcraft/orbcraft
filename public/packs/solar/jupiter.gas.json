@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "preset": "gasGiant",
+  "params": {
+    "seed": 501
+  },
+  "time": 0
+}
