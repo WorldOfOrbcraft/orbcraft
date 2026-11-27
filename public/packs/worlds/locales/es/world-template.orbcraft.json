@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "name": "Nuevo mundo / Plantilla",
+  "planet": {
+    "id": "new-world",
+    "name": "Nuevo mundo",
+    "radiusM": 4200000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "terrain": {
+    "width": 9,
+    "height": 5,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1000,
+      -200,
+      400,
+      700,
+      100,
+      -900,
+      -1600,
+      -1800,
+      -1800,
+      -600,
+      300,
+      900,
+      1200,
+      500,
+      -300,
+      -1400,
+      -1800,
+      -1800,
+      -1200,
+      -400,
+      100,
+      300,
+      -100,
+      -800,
+      -1600,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800
+    ]
+  },
+  "layers": [
+    {
+      "id": "places",
+      "visible": true,
+      "features": []
+    },
+    {
+      "id": "factions",
+      "visible": true,
+      "features": []
+    },
+    {
+      "id": "routes",
+      "visible": true,
+      "features": []
+    }
+  ],
+  "notes": "Plantilla para un mundo original.\nLugares:\nFacciones:\nCronología (calendario propio):\nFuentes y licencias:\nTodo el relieve es una ilustración original de baja resolución, sin datos de observación ni reconstrucción.",
+  "referenceUrls": [],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

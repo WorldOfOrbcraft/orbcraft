@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "天王星",
+  "planet": {
+    "id": "solar-uranus",
+    "name": "天王星",
+    "radiusM": 25362000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "天王星：JPL 等体积平均半径 25362 ± 7 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

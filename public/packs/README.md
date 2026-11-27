@@ -2,7 +2,11 @@
 
 [中文目录](README.zh-Hans.md)
 
-Français · [Littoral de l’Islande](terrain/locales/fr/README.md) · [Villes romaines](history/locales/fr/README.md) · [Sites fossilifères](paleo/locales/fr/README.md)
+Français · [Littoral de l’Islande](terrain/locales/fr/README.md) · [Villes romaines](history/locales/fr/README.md) · [Sites fossilifères](paleo/locales/fr/README.md) · [Azeroth](warcraft/locales/fr-FR/azeroth-classic-places.orbcraft.json)
+
+Español · [Sistema solar](solar/locales/es/README.md) · [Creación de mundos](worlds/locales/es/README.md)
+
+日本語 · [太陽系](solar/locales/ja/README.md) · [ワールド作成](worlds/locales/ja/README.md)
 
 Download a project file, then open it in Studio under **保存与加载 → 打开项目**. Use **下载项目** to save an edited copy.
 

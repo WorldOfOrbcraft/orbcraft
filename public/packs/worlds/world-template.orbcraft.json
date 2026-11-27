@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "新世界 / 模板",
+  "name": "New World / Template",
   "planet": {
     "id": "new-world",
-    "name": "新世界",
+    "name": "New World",
     "radiusM": 4200000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -86,7 +86,7 @@
       "features": []
     }
   ],
-  "notes": "原创世界模板。\n地点：\n势力：\n时间线（自定纪年）：\n来源与许可：\n所有地形为粗分辨率原创示意，非观测或重建。",
+  "notes": "Original world template.\nPlaces:\nFactions:\nTimeline (custom calendar):\nSources and licensing:\nAll terrain is original, coarse-resolution illustration without observation or reconstruction data.",
   "referenceUrls": [],
   "settings": {
     "backend": "canvas",

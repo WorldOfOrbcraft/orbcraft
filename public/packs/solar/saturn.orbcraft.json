@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "土星",
+  "name": "Saturn",
   "planet": {
     "id": "solar-saturn",
-    "name": "土星",
+    "name": "Saturn",
     "radiusM": 58232000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "土星：JPL 等体积平均半径 58232 ± 6 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "notes": "Saturn: JPL volume-equivalent mean radius 58232 ± 6 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

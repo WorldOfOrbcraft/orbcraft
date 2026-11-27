@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "name": "蘭汐 / オリジナル作例",
+  "planet": {
+    "id": "lanxi-example",
+    "name": "蘭汐",
+    "radiusM": 4200000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "terrain": {
+    "width": 9,
+    "height": 5,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1000,
+      -200,
+      400,
+      700,
+      100,
+      -900,
+      -1600,
+      -1800,
+      -1800,
+      -600,
+      300,
+      900,
+      1200,
+      500,
+      -300,
+      -1400,
+      -1800,
+      -1800,
+      -1200,
+      -400,
+      100,
+      300,
+      -100,
+      -800,
+      -1600,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800
+    ]
+  },
+  "layers": [
+    {
+      "id": "places",
+      "visible": true,
+      "features": [
+        {
+          "id": "harbor",
+          "label": "潮門港",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              0,
+              0
+            ]
+          },
+          "fill": "#ffdba0",
+          "stroke": "#e9b974"
+        },
+        {
+          "id": "watch",
+          "label": "雲望台",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              45,
+              45
+            ]
+          },
+          "fill": "#ffdba0",
+          "stroke": "#e9b974"
+        }
+      ]
+    },
+    {
+      "id": "factions",
+      "visible": true,
+      "features": [
+        {
+          "id": "league",
+          "label": "潮門同盟（例示用の拠点）",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              15,
+              10
+            ]
+          },
+          "fill": "#89cecb",
+          "stroke": "#286d70"
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "visible": true,
+      "features": [
+        {
+          "id": "route",
+          "label": "潮門から雲望台へのルート",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                45,
+                45
+              ]
+            ]
+          },
+          "stroke": "#e9b974",
+          "width": 2
+        }
+      ]
+    }
+  ],
+  "notes": "架空世界のオリジナル作例です。地名・勢力・出来事・地形はすべて例示用で、実際の観測や歴史の復元に基づきません。\n地点：潮門港 [0°, 0°]、雲望台 [45°E, 45°N]。\n勢力：潮門同盟。地図上の点は例示用の拠点を示し、領土の境界は表しません。\n年表（蘭汐独自の紀年法）：0年に潮門港が創設され、12年に同盟が成立し、20年に雲望台へのルートが開通。\n出典：外部素材を使用していないオリジナル作例。ライセンスはプロジェクトの権利者の決定待ちです。",
+  "referenceUrls": [],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

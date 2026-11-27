@@ -1,0 +1,115 @@
+{
+  "version": "1.0.0",
+  "retrieved": "2026-11-26",
+  "quantity": "等体积平均半径",
+  "entries": [
+    {
+      "id": "mercury",
+      "nameZh": "水星",
+      "name": "水星",
+      "project": "mercury.orbcraft.json",
+      "meanRadiusM": 2439400.0,
+      "uncertaintyM": 100.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "venus",
+      "nameZh": "金星",
+      "name": "金星",
+      "project": "venus.orbcraft.json",
+      "meanRadiusM": 6051800.0,
+      "uncertaintyM": 1000.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "earth",
+      "nameZh": "地球",
+      "name": "地球",
+      "project": "earth.orbcraft.json",
+      "meanRadiusM": 6371008.4,
+      "uncertaintyM": 0.1,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "moon",
+      "nameZh": "月球",
+      "name": "月球",
+      "project": "moon.orbcraft.json",
+      "meanRadiusM": 1737400.0,
+      "uncertaintyM": 100.0,
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "radiusReference": "1",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "mars",
+      "nameZh": "火星",
+      "name": "火星",
+      "project": "mars.orbcraft.json",
+      "meanRadiusM": 3389500.0,
+      "uncertaintyM": 200.0,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "jupiter",
+      "nameZh": "木星",
+      "name": "木星",
+      "project": "jupiter.orbcraft.json",
+      "meanRadiusM": 69911000,
+      "uncertaintyM": 6000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "saturn",
+      "nameZh": "土星",
+      "name": "土星",
+      "project": "saturn.orbcraft.json",
+      "meanRadiusM": 58232000,
+      "uncertaintyM": 6000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "uranus",
+      "nameZh": "天王星",
+      "name": "天王星",
+      "project": "uranus.orbcraft.json",
+      "meanRadiusM": 25362000,
+      "uncertaintyM": 7000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    },
+    {
+      "id": "neptune",
+      "nameZh": "海王星",
+      "name": "海王星",
+      "project": "neptune.orbcraft.json",
+      "meanRadiusM": 24622000,
+      "uncertaintyM": 19000,
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "radiusReference": "D",
+      "epoch": null,
+      "epochExplanation": "来源表未给出此平均半径的适用历元。"
+    }
+  ]
+}
