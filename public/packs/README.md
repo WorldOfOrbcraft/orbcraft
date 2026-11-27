@@ -1,0 +1,14 @@
+# Orbcraft Studio 内容包
+
+每个 `.orbcraft.json` 文件都可以单独打开。进入 Studio 的「保存与加载」，选择「打开项目」。修改世界设定笔记或图层后，点击「下载项目」保存副本。
+
+| 内容 | 项目与资料 | 读图说明 |
+| --- | --- | --- |
+| 地形 | [冰岛海岸线](terrain/iceland-coast.orbcraft.json) | 使用现代海岸线样本，比例尺和数据出处见[地形说明](terrain/README.md)。 |
+| 历史 | [公元 130 年的罗马城市](history/roman-cities-130.orbcraft.json) | 聚落位置是代表点，各地点的依据见[历史说明](history/README.md)。 |
+| 古生物 | [化石产地](paleo/fossil-sites.orbcraft.json) | 在现代地图上定位产地，地层年龄和坐标精度见[产地说明](paleo/README.md)。 |
+| 天体 | [太阳系目录](solar/catalog.json) · [来源与单位](solar/README.md) | 八大行星和月球使用平均半径。四份气态外观参数供程序化渲染入口使用。 |
+| 世界创作 | [通用模板](worlds/world-template.orbcraft.json) · [岚汐示例](worlds/lanxi-example.orbcraft.json) | 从模板建立世界，示例展示原创设定的组织方式。 |
+| 魔兽 | [Azeroth Classic](warcraft/azeroth-classic-places.orbcraft.json) · [地点来源](warcraft/README.md) | 六个新增地点使用原创示意坐标。 |
+| 中古战锤 | [Old World](warhammer/warhammer-old-world-places.orbcraft.json) · [地点来源](warhammer/README.md) | 七个新增地点使用原创示意坐标。 |
+| Stellaris | [苍翠](stellaris/gaia-verdant.orbcraft.json) · [群岛](stellaris/gaia-archipelago.orbcraft.json) · [远望](stellaris/gaia-horizon.orbcraft.json) | 基于 4.5.2 的 `pc_gaia` 类别，以三个种子演示原创程序地表。[预设适配器](stellaris/gaia-variations.mjs) |

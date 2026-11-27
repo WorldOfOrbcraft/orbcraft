@@ -52,6 +52,7 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 
 数据入口支持 GeoTIFF/COG、PMTiles、XYZ、Terrain-RGB/Terrarium。
 编辑器支持地点、路线、区域、地形笔刷、撤销重做及 JSON 保存。
+从[内容包目录](public/packs/README.md)下载项目，在 Studio 的「保存与加载 → 打开项目」中导入。编辑后点击「下载项目」可保存自己的版本。
 大陆漂移是欧拉极刚性运动学；扩散是地形平滑，不是地幔或气候求解器。
 外部引擎按自身能力桥接，不能假定所有后端能力相同。
 

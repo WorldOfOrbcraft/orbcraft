@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "preset": "ringed",
+  "params": {
+    "seed": 601
+  },
+  "time": 0
+}
