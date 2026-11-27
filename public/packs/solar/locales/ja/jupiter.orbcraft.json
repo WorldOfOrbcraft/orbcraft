@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "木星",
+  "planet": {
+    "id": "solar-jupiter",
+    "name": "木星",
+    "radiusM": 69911000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "木星：JPLの等体積平均半径 69911 ± 6 km。球体は大きさの目安です。実際の地形・形状・テクスチャは表しません。格子にはデータがなく、位置・軌道・自転の元期も収録していません。",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

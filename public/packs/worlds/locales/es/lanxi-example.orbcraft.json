@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "name": "Lanxi / Ejemplo original",
+  "planet": {
+    "id": "lanxi-example",
+    "name": "Lanxi",
+    "radiusM": 4200000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "terrain": {
+    "width": 9,
+    "height": 5,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1000,
+      -200,
+      400,
+      700,
+      100,
+      -900,
+      -1600,
+      -1800,
+      -1800,
+      -600,
+      300,
+      900,
+      1200,
+      500,
+      -300,
+      -1400,
+      -1800,
+      -1800,
+      -1200,
+      -400,
+      100,
+      300,
+      -100,
+      -800,
+      -1600,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800,
+      -1800
+    ]
+  },
+  "layers": [
+    {
+      "id": "places",
+      "visible": true,
+      "features": [
+        {
+          "id": "harbor",
+          "label": "Puerto de Tidegate",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              0,
+              0
+            ]
+          },
+          "fill": "#ffdba0",
+          "stroke": "#e9b974"
+        },
+        {
+          "id": "watch",
+          "label": "Observatorio Cloudwatch",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              45,
+              45
+            ]
+          },
+          "fill": "#ffdba0",
+          "stroke": "#e9b974"
+        }
+      ]
+    },
+    {
+      "id": "factions",
+      "visible": true,
+      "features": [
+        {
+          "id": "league",
+          "label": "Alianza de Tidegate (puesto ilustrativo)",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              15,
+              10
+            ]
+          },
+          "fill": "#89cecb",
+          "stroke": "#286d70"
+        }
+      ]
+    },
+    {
+      "id": "routes",
+      "visible": true,
+      "features": [
+        {
+          "id": "route",
+          "label": "De Tidegate al Observatorio Cloudwatch",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [
+                0,
+                0
+              ],
+              [
+                45,
+                45
+              ]
+            ]
+          },
+          "stroke": "#e9b974",
+          "width": 2
+        }
+      ]
+    }
+  ],
+  "notes": "Ejemplo ficticio original. Todos los topónimos, facciones, sucesos y relieves son ilustrativos y carecen de referentes observacionales o históricos.\nLugares: Puerto de Tidegate [0°, 0°] y Observatorio Cloudwatch [45°E, 45°N].\nFacción: Alianza de Tidegate. El punto indica un puesto ilustrativo, sin delimitar territorio.\nCronología (calendario original de Lanxi): fundación del puerto en el año 0, formación de la alianza en el año 12 y apertura de la ruta de Cloudwatch en el año 20.\nFuente: obra original sin materiales externos. Licencia pendiente de la decisión del titular de derechos del proyecto.",
+  "referenceUrls": [],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
