@@ -5,7 +5,8 @@ import type {GasSettings} from '../../procedural'
 import type {ElevationGrid} from '../../terrain/grid'
 import {generateTerrain} from '../../terrain/procedural'
 import type {WorldPack} from '..'
-import {stellarisClasses, stellarisSource, type StellarisClass, type StellarisClassId, type StellarisGeometryRecipe, type StellarisStellarRecipe, type StellarisTerrainRecipe} from './catalog'
+import type {StellarisLocale} from './localisation'
+import {stellarisClasses, stellarisDisplayName, stellarisSource, type StellarisClass, type StellarisClassId, type StellarisGeometryRecipe, type StellarisStellarRecipe, type StellarisTerrainRecipe} from './catalog'
 
 export * from './catalog'
 
@@ -26,6 +27,7 @@ export const stellarisCoverage = {
 
 export interface StellarisWorldOptions {
   seed?: number
+  locale?: StellarisLocale
   /** Longitude node count; the latitude grid is derived at 2:1 angular sampling. */
   width?: number
 }
@@ -45,16 +47,17 @@ function sourceNote(entry: StellarisClass): string {
   return `Stellaris ${entry.sourceVersion} class ${entry.id}. Orbcraft renders an original illustrative interpretation. Terrain, colours and dimensions are authored parameters.`
 }
 
-function createTerrainProject(entry: StellarisClass, recipe: StellarisTerrainRecipe, seed: number, width: number): WorldProject {
+function createTerrainProject(entry: StellarisClass, recipe: StellarisTerrainRecipe, seed: number, width: number, locale?: StellarisLocale): WorldProject {
   const terrain = generateTerrain({
     seed, width, height: (width + 1) / 2, frequency: recipe.frequency,
     amplitudeM: recipe.amplitudeM, oceanBiasM: recipe.oceanBiasM,
   })
   const id = `stellaris-${entry.id}`
+  const name = stellarisDisplayName(entry.id, locale)
   return {
     version: 1,
-    name: entry.nameZh,
-    planet: definePlanet({id, name: entry.nameZh, radiusM: recipe.radiusM, coordinates: 'body-fixed-east-north-degrees'}),
+    name,
+    planet: definePlanet({id, name, radiusM: recipe.radiusM, coordinates: 'body-fixed-east-north-degrees'}),
     camera: {longitude: 0, latitude: 0, zoom: 1.7},
     terrain,
     layers: [],
@@ -88,7 +91,7 @@ export function createStellarisWorld(id: StellarisClassId, options: StellarisWor
   if (recipe.kind === 'geometry') return {kind: 'geometry', entry, seed, geometry: structuredClone(recipe)}
   const width = options.width ?? 257
   if (!Number.isInteger(width) || width < 17 || width > 1025 || width % 2 !== 1) throw new RangeError('Stellaris terrain width must be odd and between 17 and 1025')
-  const project = createTerrainProject(entry, recipe, seed, width)
+  const project = createTerrainProject(entry, recipe, seed, width, options.locale)
   return {kind: 'terrain', entry, seed, project, surfaceLayers: [stellarisSurfaceLayer(id, project.terrain)]}
 }
 
@@ -98,7 +101,7 @@ export const stellarisWorldPacks: readonly WorldPack[] = stellarisClasses.flatMa
   const recipe = entry.recipe
   return [{
     id: `stellaris-${entry.id}`,
-    title: `${entry.nameZh} / ${entry.id}`,
+    title: stellarisDisplayName(entry.id),
     description: sourceNote(entry),
     referenceUrls: [entry.sourceUrl, stellarisSource.indexUrl],
     create: () => createTerrainProject(entry, recipe, entry.seed, 257),

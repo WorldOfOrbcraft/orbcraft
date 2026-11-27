@@ -1,6 +1,6 @@
 # Stellaris 星球类别包
 
-Orbcraft 根据 Stellaris 的类别 ID 生成原创示意。类别包使用自编中文标签、配色、地貌参数和结构尺寸，不含游戏描述、贴图、模型或地图。行星半径、海拔和结构尺寸为合成数据，单位为米。
+Orbcraft 根据 Stellaris 的类别 ID 生成原创示意。游戏来源的数据限于类别键和显示名。配色、地貌参数和结构尺寸由 Orbcraft 编写，行星半径、海拔和结构尺寸为合成数据，单位为米。
 
 ## 覆盖版本
 
@@ -17,8 +17,6 @@ Orbcraft 根据 Stellaris 的类别 ID 生成原创示意。类别包使用自�
 | 总计 | 67 |
 
 火山星球在来源索引中是第十种气候世界。这里把它归入特殊宜居类，可以直接与九种常规世界分别筛选。都市、蜂巢、机械和遗落星球仍是球体，按其地表生成可编辑关卡式示意。环段、轨道站和方舟舰归入轨道人工天体。DLC 上线时间与世界设定见开发者资料，逐项 ID 见 `stellarisClasses` 的 `sourceUrl`。[Infernals 火山星球公告](https://www.paradoxinteractive.com/games/stellaris/news/stellaris-infernals-available-now) · [Utopia 环世界和居住站](https://www.paradoxinteractive.com/media/press-releases/paradox-interactive/ascend-to-a-higher-plane-with-stellaris-console-edition-utopia-out-now) · [Astral Planes 星界裂痕上线说明](https://www.paradoxinteractive.com/zh-CN/games/stellaris/news/astral-planes-release) · [Nomads 与 4.4 发布公告](https://www.paradoxinteractive.com/media/press-releases/paradox-interactive/paradox-interactive-launches-major-expansion-and-free-update-for-stellaris)
-
-本次可访问的 Steam 库没有 Stellaris 安装，Paradox 官方 wiki 访问返回 HTTP 401。分母来自明确标注游戏构建号的公开派生索引。Paradox 后续发布了 4.6 与 Willpower。可访问的发布材料证实了版本和玩法更新，尚缺新版 `common/planet_classes` 的完整键清单，因此未把 4.5.2 覆盖率外推到 4.5.3、4.5.4 或 4.6。各类别所需 DLC 与游戏内可用条件以对应版本脚本为准。[Paradox 4.6 与 Willpower 发布公告](https://www.paradoxinteractive.com/media/press-releases/paradox-interactive/new-willpower-expansion-available-today-for-stellaris) · [开发日志与 4.6 发布说明](https://store.steampowered.com/news/app/281990/view/687522870377578810)
 
 ## 生成 API
 
@@ -39,3 +37,28 @@ if (ocean.kind === 'terrain') {
 - `kind: 'stellar'` 的 14 类返回恒星配方。调用 `createStellarObject(world.stellar, world.seed, {preset: 'balanced'})` 可在 Three 场景中独立显示并释放模型。模型使用归一化显示尺度，颜色和外观是原创示意。恒星类星界裂痕与非恒星事件天体有各自的类别键。
 
 默认种子从精确的类 ID 稳定派生，调用方可指定从 0 到 16777215 的整数。导入 `stellarisCoverage` 可读取分母、当前条目数、源版本以及各配方数量。
+
+## 类别名称
+
+`stellarisDisplayName(id)` 默认查询英文。传入 `stellarisDisplayName(id, 'zh-CN')` 可查询简体中文。名称缺失时依次显示英文和类别键。`stellarisLocales` 提供语言代码与菜单标签，`stellarisNameSource` 记录名称来源。旧的 `nameEn` 和 `nameZh` 字段保留兼容性，图鉴与世界包通过名称查询使用核验后的显示名。
+
+图鉴可用「天体名称语言」切换名称，当前选中的天体保持不变。`/stellaris.html?lang=zh-CN` 可直接打开简中名称。程序可将 `locale` 传给 `createStellarisWorld`，以相同规则设置新地表项目和行星的名称。
+
+### Steam 安装核验
+
+显示名取自本机 Steam AppID `281990` 的 Stellaris Corona Borealis v4.6.0 (3d1a)，buildid `26639410`。核验范围是已安装构建的 `localisation/<语言>` 目录中的原始类别键及其可解析别名。天体类别范围仍采用上文的 4.5.2 清单。
+
+三个破损环世界键 `pc_ringworld_habitable_damaged`、`pc_ringworld_tech_damaged` 和 `pc_ringworld_seam_damaged` 共享各语言文件定义的显示名。遇到 `$键$` 引用时，按同一语言中的文本递归展开。
+
+| 语言 | 核验到的显示名 | 缺少可用名称的键 |
+| --- | ---: | --- |
+| en | 67/67 | — |
+| zh-CN | 67/67 | — |
+| fr | 67/67 | — |
+| de | 67/67 | — |
+| ja | 67/67 | — |
+| ko | 67/67 | — |
+| pl | 67/67 | — |
+| pt-BR | 67/67 | — |
+| ru | 67/67 | — |
+| es | 67/67 | — |
