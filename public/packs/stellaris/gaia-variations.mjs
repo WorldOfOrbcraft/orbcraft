@@ -1,8 +1,8 @@
 /** Three original illustrative surfaces for the existing Stellaris 4.5.2 Gaia class. */
 export const gaiaVariations = Object.freeze([
-  Object.freeze({id: 'gaia-verdant', title: '苍翠盖亚', seed: 30481, description: '原创示意：一颗青绿与海蓝交织的盖亚星球。'}),
-  Object.freeze({id: 'gaia-archipelago', title: '群岛盖亚', seed: 782953, description: '原创示意：另一颗采用不同地形种子的盖亚星球；名称不保证群岛比例。'}),
-  Object.freeze({id: 'gaia-horizon', title: '远望盖亚', seed: 1246810, description: '原创示意：第三种程序生成地表，不代表游戏中的特定星球。'}),
+  Object.freeze({id: 'gaia-verdant', title: 'Verdant Gaia', seed: 30481, description: 'An original Orbcraft world with green terrain and blue seas.'}),
+  Object.freeze({id: 'gaia-archipelago', title: 'Archipelago Gaia', seed: 782953, description: 'An original Orbcraft world with a distinct terrain seed. The name does not specify island coverage.'}),
+  Object.freeze({id: 'gaia-horizon', title: 'Horizon Gaia', seed: 1246810, description: 'An original Orbcraft world with a distinct procedurally generated surface.'}),
 ])
 
 /** Pass createStellarisWorld imported from @dajiaohuang/orbcraft/worlds. */

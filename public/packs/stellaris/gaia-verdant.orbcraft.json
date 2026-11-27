@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "苍翠盖亚",
+  "name": "Verdant Gaia",
   "planet": {
     "id": "stellaris-pc_gaia",
-    "name": "苍翠盖亚",
+    "name": "Verdant Gaia",
     "radiusM": 6800000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -33178,7 +33178,7 @@
     ]
   },
   "layers": [],
-  "notes": "Stellaris 4.5.2 class pc_gaia. Orbcraft renders an original illustrative interpretation. Terrain, colours and dimensions are authored parameters. 原创示意：一颗青绿与海蓝交织的盖亚星球。 Variation gaia-verdant; procedural seed 30481.",
+  "notes": "An original Orbcraft world with green terrain and blue seas. The title is an original Orbcraft name inspired by the Stellaris class Gaia World (pc_gaia). Terrain, colours and dimensions are authored parameters. Procedural seed 30481.",
   "referenceUrls": [
     "https://stellarisdb.com/planet-classes/pc-gaia",
     "https://stellarisdb.com/planet-classes"

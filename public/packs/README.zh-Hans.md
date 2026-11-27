@@ -14,4 +14,4 @@
 | 世界创作 | [通用模板](worlds/locales/zh-Hans/world-template.orbcraft.json) · [岚汐示例](worlds/locales/zh-Hans/lanxi-example.orbcraft.json) | 从模板建立世界，示例展示原创设定的组织方式。 |
 | 魔兽 | [Azeroth Classic](warcraft/locales/zh-CN/azeroth-classic-places.orbcraft.json) · [地点来源](warcraft/locales/zh-CN/README.md) | 六个新增地点使用原创示意坐标。 |
 | 中古战锤 | [Old World](warhammer/locales/zh-CN/warhammer-old-world-places.orbcraft.json) · [地点来源](warhammer/locales/zh-CN/README.md) | 七个新增地点使用原创示意坐标。 |
-| Stellaris | [苍翠](stellaris/gaia-verdant.orbcraft.json) · [群岛](stellaris/gaia-archipelago.orbcraft.json) · [远望](stellaris/gaia-horizon.orbcraft.json) | 基于 4.5.2 的 `pc_gaia` 类别，以三个种子演示原创程序地表。[预设适配器](stellaris/gaia-variations.mjs) |
+| Stellaris | [苍翠](stellaris/locales/zh-CN/gaia-verdant.orbcraft.json) · [群岛](stellaris/locales/zh-CN/gaia-archipelago.orbcraft.json) · [远望](stellaris/locales/zh-CN/gaia-horizon.orbcraft.json) | 基于 4.5.2 的 `pc_gaia` 类别，以三个种子演示原创程序地表。[预设适配器](stellaris/gaia-variations.mjs) |

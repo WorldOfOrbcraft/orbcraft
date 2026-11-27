@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "远望盖亚",
+  "name": "Horizon Gaia",
   "planet": {
     "id": "stellaris-pc_gaia",
-    "name": "远望盖亚",
+    "name": "Horizon Gaia",
     "radiusM": 6800000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -33178,7 +33178,7 @@
     ]
   },
   "layers": [],
-  "notes": "Stellaris 4.5.2 class pc_gaia. Orbcraft renders an original illustrative interpretation. Terrain, colours and dimensions are authored parameters. 原创示意：第三种程序生成地表，不代表游戏中的特定星球。 Variation gaia-horizon; procedural seed 1246810.",
+  "notes": "An original Orbcraft world with a distinct procedurally generated surface. The title is an original Orbcraft name inspired by the Stellaris class Gaia World (pc_gaia). Terrain, colours and dimensions are authored parameters. Procedural seed 1246810.",
   "referenceUrls": [
     "https://stellarisdb.com/planet-classes/pc-gaia",
     "https://stellarisdb.com/planet-classes"

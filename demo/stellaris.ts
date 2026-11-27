@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {createStellarisWorld, stellarisClasses, type StellarisClassId} from '../src/worlds'
+import {createStellarisWorld, stellarisClasses, stellarisDisplayName, stellarisLocales, type StellarisClassId, type StellarisLocale} from '../src/worlds'
 import {createStellarisGeometry, createStellarObject, PlanetObject} from '../src/three'
 import {createGasPlanet, createGasRenderer, type GasPlanet} from '../src/procedural'
 import {resolveQuality, type QualityPreset} from '../src/core/quality'
@@ -8,7 +8,21 @@ import {resolveQuality, type QualityPreset} from '../src/core/quality'
 const canvas = document.querySelector('canvas')!
 const select = document.querySelector<HTMLSelectElement>('#body')!
 const quality = document.querySelector<HTMLSelectElement>('#quality')!
-for (const entry of stellarisClasses) select.add(new Option(entry.nameZh, entry.id))
+const localeSelect = document.createElement('select')
+const localeLabel = document.createElement('label')
+localeLabel.append('天体名称语言 ', localeSelect)
+select.closest('label')!.before(localeLabel)
+for (const [locale, label] of Object.entries(stellarisLocales)) localeSelect.add(new Option(label, locale))
+const requestedLocale = new URLSearchParams(location.search).get('lang')
+if (requestedLocale && Object.hasOwn(stellarisLocales, requestedLocale)) localeSelect.value = requestedLocale
+for (const entry of stellarisClasses) select.add(new Option(entry.id, entry.id))
+function updateNames() {
+  for (const option of select.options) {
+    option.text = stellarisDisplayName(option.value as StellarisClassId, localeSelect.value as StellarisLocale)
+  }
+}
+updateNames()
+localeSelect.onchange = updateNames
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true})
 renderer.setClearColor(0x0b1420)
 const scene = new THREE.Scene()
@@ -37,7 +51,7 @@ function resize() {
 function change() {
   release()
   const preset = quality.value as QualityPreset
-  const world = createStellarisWorld(select.value as StellarisClassId)
+  const world = createStellarisWorld(select.value as StellarisClassId, {locale: localeSelect.value as StellarisLocale})
   renderer.setPixelRatio(Math.min(devicePixelRatio, resolveQuality({preset}).pixelRatio))
   if (world.kind === 'terrain') {
     const body = new PlanetObject(world.project.planet)
