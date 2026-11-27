@@ -15,3 +15,5 @@ Los archivos en inglés están en la raíz del paquete. Las demás lenguas usan 
 Fuentes de los nombres: [planetas, NASA StarChild](https://starchild.gsfc.nasa.gov/docs/StarChild_Spanish/docs/StarChild/solar_system_level1/planets.html) y [Luna, NASA Science](https://assets.science.nasa.gov/content/dam/science/psd/earths-moon/outreach-materials/IOMN-2026-spanish.pdf).
 
 [Parámetros físicos](../../physical-parameters/README.md)
+
+[Inventario de fuentes de Solar](../../inventory/index.html)
