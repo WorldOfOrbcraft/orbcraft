@@ -1,0 +1,18 @@
+{
+  "id": "sun",
+  "naifId": 10,
+  "name": "Sun",
+  "nameZh": "太阳",
+  "class": "star",
+  "sources": {
+    "nasa": "https://science.nasa.gov/sun/facts/",
+    "de440": "https://ssd.jpl.nasa.gov/astro_par.html"
+  },
+  "parameters": [
+    {"field": "radius", "value": "700000", "unit": "km", "qualifier": "approximate", "source": "nasa"},
+    {"field": "photosphereTemperature", "value": "5500", "unit": "degC", "qualifier": "approximate", "source": "nasa"},
+    {"field": "equatorialRotationPeriod", "value": "25", "unit": "d", "qualifier": "approximate", "source": "nasa"},
+    {"field": "polarRotationPeriod", "value": "36", "unit": "d", "qualifier": "approximate", "source": "nasa"},
+    {"field": "heliocentricGravitationalConstant", "value": "1.32712440041279419e20", "unit": "m^3/s^2", "solution": "DE440", "source": "de440"}
+  ]
+}
