@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Thebe",
+  "name": "木卫十四",
   "planet": {
     "id": "solar-thebe",
-    "name": "Thebe",
+    "name": "木卫十四",
     "radiusM": 49300,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Thebe · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.03015 ± 0.01250 km³/s²\nR_mean = 49.30 ± 4.00 km\nρ = 0.9000 ± 0.4327 g/cm³",
+  "notes": "木卫十四 · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.03015 ± 0.01250 km³/s²\nR_mean = 49.30 ± 4.00 km\nρ = 0.9000 ± 0.4327 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

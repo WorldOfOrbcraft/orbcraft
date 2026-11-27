@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Thalassa",
+  "name": "海卫四",
   "planet": {
     "id": "solar-thalassa",
-    "name": "Thalassa",
+    "name": "海卫四",
     "radiusM": 40000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Thalassa · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.02359 ± 0.00522 km³/s²\nR_mean = 40.00 ± 8.00 km\nρ = 1.3184 ± 0.8432 g/cm³",
+  "notes": "海卫四 · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.02359 ± 0.00522 km³/s²\nR_mean = 40.00 ± 8.00 km\nρ = 1.3184 ± 0.8432 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

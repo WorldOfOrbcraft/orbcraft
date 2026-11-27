@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Adrastea",
+  "name": "木卫十五",
   "planet": {
     "id": "solar-adrastea",
-    "name": "Adrastea",
+    "name": "木卫十五",
     "radiusM": 8200,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Adrastea · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00014 ± 0.00020 km³/s²\nR_mean = 8.20 ± 4.00 km\nρ = 0.9018 ± 1.8507 g/cm³",
+  "notes": "木卫十五 · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00014 ± 0.00020 km³/s²\nR_mean = 8.20 ± 4.00 km\nρ = 0.9018 ± 1.8507 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Naiad",
+  "name": "海卫三",
   "planet": {
     "id": "solar-naiad",
-    "name": "Naiad",
+    "name": "海卫三",
     "radiusM": 29000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Naiad · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00853 ± 0.00480 km³/s²\nR_mean = 29.00 ± 6.00 km\nρ = 1.2511 ± 1.0478 g/cm³",
+  "notes": "海卫三 · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00853 ± 0.00480 km³/s²\nR_mean = 29.00 ± 6.00 km\nρ = 1.2511 ± 1.0478 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

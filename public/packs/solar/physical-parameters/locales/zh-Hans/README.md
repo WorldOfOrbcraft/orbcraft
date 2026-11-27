@@ -28,11 +28,11 @@
 | [木卫二](projects/europa.orbcraft.json) | Europa | 木星 | 卫星 | [依据 3][name-3] |
 | [木卫三](projects/ganymede.orbcraft.json) | Ganymede | 木星 | 卫星 | [依据 3][name-3] |
 | [木卫四](projects/callisto.orbcraft.json) | Callisto | 木星 | 卫星 | [依据 3][name-3] |
-| [Amalthea](projects/amalthea.orbcraft.json) | Amalthea | 木星 | 卫星 | 保留源名 |
-| [Thebe](projects/thebe.orbcraft.json) | Thebe | 木星 | 卫星 | 保留源名 |
-| [Adrastea](projects/adrastea.orbcraft.json) | Adrastea | 木星 | 卫星 | 保留源名 |
-| [Metis](projects/metis.orbcraft.json) | Metis | 木星 | 卫星 | 保留源名 |
-| [Himalia](projects/himalia.orbcraft.json) | Himalia | 木星 | 卫星 | 保留源名 |
+| [木卫五](projects/amalthea.orbcraft.json) | Amalthea | 木星 | 卫星 | [天文学名词 #153][naer] |
+| [木卫十四](projects/thebe.orbcraft.json) | Thebe | 木星 | 卫星 | [天文学名词 #5591][naer] |
+| [木卫十五](projects/adrastea.orbcraft.json) | Adrastea | 木星 | 卫星 | [天文学名词 #100][naer] |
+| [木卫十六](projects/metis.orbcraft.json) | Metis | 木星 | 卫星 | [天文学名词 #3383][naer] |
+| [木卫六](projects/himalia.orbcraft.json) | Himalia | 木星 | 卫星 | [天文学名词 #2449][naer] |
 | [土卫一](projects/mimas.orbcraft.json) | Mimas | 土星 | 卫星 | [依据 7][name-7] |
 | [土卫二](projects/enceladus.orbcraft.json) | Enceladus | 土星 | 卫星 | [依据 7][name-7] |
 | [土卫三](projects/tethys.orbcraft.json) | Tethys | 土星 | 卫星 | [依据 6][name-6] |
@@ -48,7 +48,7 @@
 | [土卫十五](projects/atlas.orbcraft.json) | Atlas | 土星 | 卫星 | [依据 9][name-9] |
 | [土卫十六](projects/prometheus.orbcraft.json) | Prometheus | 土星 | 卫星 | [依据 9][name-9] |
 | [土卫十七](projects/pandora.orbcraft.json) | Pandora | 土星 | 卫星 | [依据 9][name-9] |
-| [Pan](projects/pan.orbcraft.json) | Pan | 土星 | 卫星 | 保留源名 |
+| [土卫十八](projects/pan.orbcraft.json) | Pan | 土星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=3252) |
 | [天卫一](projects/ariel.orbcraft.json) | Ariel | 天王星 | 卫星 | [依据 4][name-4] |
 | [天卫二](projects/umbriel.orbcraft.json) | Umbriel | 天王星 | 卫星 | [依据 4][name-4] |
 | [天卫三](projects/titania.orbcraft.json) | Titania | 天王星 | 卫星 | [依据 4][name-4] |
@@ -56,12 +56,12 @@
 | [天卫五](projects/miranda.orbcraft.json) | Miranda | 天王星 | 卫星 | [依据 4][name-4] |
 | [海卫一](projects/triton.orbcraft.json) | Triton | 海王星 | 卫星 | [依据 6][name-6] |
 | [海卫二](projects/nereid.orbcraft.json) | Nereid | 海王星 | 卫星 | [依据 11][name-11] |
-| [Naiad](projects/naiad.orbcraft.json) | Naiad | 海王星 | 卫星 | 保留源名 |
-| [Thalassa](projects/thalassa.orbcraft.json) | Thalassa | 海王星 | 卫星 | 保留源名 |
-| [Despina](projects/despina.orbcraft.json) | Despina | 海王星 | 卫星 | 保留源名 |
-| [Galatea](projects/galatea.orbcraft.json) | Galatea | 海王星 | 卫星 | 保留源名 |
-| [Larissa](projects/larissa.orbcraft.json) | Larissa | 海王星 | 卫星 | 保留源名 |
-| [Proteus](projects/proteus.orbcraft.json) | Proteus | 海王星 | 卫星 | 保留源名 |
+| [海卫三](projects/naiad.orbcraft.json) | Naiad | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=3001) |
+| [海卫四](projects/thalassa.orbcraft.json) | Thalassa | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=4036) |
+| [海卫五](projects/despina.orbcraft.json) | Despina | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=1051) |
+| [海卫六](projects/galatea.orbcraft.json) | Galatea | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=1525) |
+| [海卫七](projects/larissa.orbcraft.json) | Larissa | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=2480) |
+| [海卫八](projects/proteus.orbcraft.json) | Proteus | 海王星 | 卫星 | [天文学名词](https://nadc.china-vo.org/astrodict/termdetails?id=3426) |
 | [冥卫一](projects/charon.orbcraft.json) | Charon | 冥王星 | 卫星 | [依据 5][name-5] |
 | [冥卫二](projects/nix.orbcraft.json) | Nix | 冥王星 | 卫星 | [依据 10][name-10] |
 | [冥卫三](projects/hydra.orbcraft.json) | Hydra | 冥王星 | 卫星 | [依据 10][name-10] |
@@ -79,3 +79,5 @@
 [name-9]: https://pmo.cas.cn/xscbw/twxb/xbll/2023_64/2023_64_6/202312/P020240201510560404721.pdf "《天文学报》土星小卫星论文"
 [name-10]: https://www.ntsec.edu.tw/liveSupply/detail.aspx?a=6829&cat=6841&lid=15598&p=1 "国立台湾科学教育馆"
 [name-11]: https://jsas.nju.edu.cn/06/ac/c21048a329388/pagem.htm "南京大学天文与空间科学学院"
+
+[naer]: https://data.gov.tw/dataset/15166 "国家教育研究院《天文學學術名詞》，编号名称转写为简体"
