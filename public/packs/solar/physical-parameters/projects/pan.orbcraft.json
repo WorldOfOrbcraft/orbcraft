@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Pan",
+  "planet": {
+    "id": "solar-pan",
+    "name": "Pan",
+    "radiusM": 14000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Pan · Saturn. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.00028 ± 0.00014 km³/s²\nR_mean = 14.0 ± 1.2 km\nρ = 0.3650 ± 0.2052 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

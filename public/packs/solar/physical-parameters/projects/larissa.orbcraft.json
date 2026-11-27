@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Larissa",
+  "planet": {
+    "id": "solar-larissa",
+    "name": "Larissa",
+    "radiusM": 96000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Larissa · Neptune. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.25484 ± 3.12230 km³/s²\nR_mean = 96.00 ± 7.00 km\nρ = 1.0303 ± 12.626 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

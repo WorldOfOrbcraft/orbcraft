@@ -15,7 +15,7 @@ Download a project file, then open it in Studio under **保存与加载 → 打�
 | Coastlines | [Iceland coastline](terrain/iceland-coast.orbcraft.json) · [Scale and source](terrain/README.md) |
 | Historical settlements | [Rome and Ephesus, AD 130](history/roman-cities-130.orbcraft.json) · [Location evidence](history/README.md) |
 | Fossil localities | [Two fossil sites](paleo/fossil-sites.orbcraft.json) · [Modern locations and geological ages](paleo/README.md) |
-| Solar System | [Eight planets and the Moon](solar/catalog.json) · [Sources, units and gas presets](solar/README.md) |
+| Solar System | [Eight planets and the Moon](solar/catalog.json) · [Full JPL physical atlas](solar/physical-parameters/README.md) · [Sources, units and gas presets](solar/README.md) |
 | Jupiter’s Galilean moons | [Physical atlas](galilean-moons/README.md) · [中文](galilean-moons/locales/zh-Hans/README.md) · [日本語](galilean-moons/locales/ja/README.md) |
 | Worldbuilding | [Blank template](worlds/world-template.orbcraft.json) · [Original example](worlds/lanxi-example.orbcraft.json) |
 | Warcraft | [Azeroth](warcraft/azeroth-classic-places.orbcraft.json) · [Location sources](warcraft/README.md) |

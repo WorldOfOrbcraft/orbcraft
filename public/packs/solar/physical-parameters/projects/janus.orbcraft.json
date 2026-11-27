@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Janus",
+  "planet": {
+    "id": "solar-janus",
+    "name": "Janus",
+    "radiusM": 89200,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Janus · Saturn. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.12662 ± 0.00007 km³/s²\nR_mean = 89.2 ± 0.8 km\nρ = 0.6381 ± 0.0172 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

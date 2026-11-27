@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "海王星：JPL 等体积平均半径 24622 ± 19 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "notes": "海王星：JPL 等体积平均半径 24622 ± 19 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。\n\nJPL SSD\nR_eq = 24764 ± 15 km\nR_mean = 24622 ± 19 km\nM = 102.4092 ± 0.0048 10^24 kg\nρ = 1.638 ± 0.004 g/cm³\nP_rot = 0.67125 d\nP_orb = 164.79132 yr\nV(1,0) = -6.87 mag\nA_g = 0.41 1\ng_eq = 11.15 m/s²\nv_esc = 23.56 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

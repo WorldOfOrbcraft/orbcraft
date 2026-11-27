@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Luna: radio medio equivalente en volumen del JPL 1737.4 ± 0.1 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.",
+  "notes": "Luna: radio medio equivalente en volumen del JPL 1737.4 ± 0.1 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.\n\nJPL SSD\nGM = 4902.800 ± 0.001 km³/s²\nR_mean = 1737.4 ± 0.1 km\nρ = 3.344 ± 0.001 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

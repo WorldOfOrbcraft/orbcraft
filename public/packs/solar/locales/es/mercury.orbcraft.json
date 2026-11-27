@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Mercurio: radio medio equivalente en volumen del JPL 2439.4 ± 0.1 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.",
+  "notes": "Mercurio: radio medio equivalente en volumen del JPL 2439.4 ± 0.1 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.\n\nJPL SSD\nR_eq = 2440.53 ± 0.04 km\nR_mean = 2439.4 ± 0.1 km\nM = 0.330103 ± 0.000021 10^24 kg\nρ = 5.4289 ± 0.0007 g/cm³\nP_rot = 58.6462 d\nP_orb = 0.2408467 yr\nV(1,0) = -0.60 ± 0.10 mag\nA_g = 0.106 1\ng_eq = 3.70 m/s²\nv_esc = 4.25 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "水星：JPL 等体积平均半径 2439.4 ± 0.1 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "notes": "水星：JPL 等体积平均半径 2439.4 ± 0.1 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。\n\nJPL SSD\nR_eq = 2440.53 ± 0.04 km\nR_mean = 2439.4 ± 0.1 km\nM = 0.330103 ± 0.000021 10^24 kg\nρ = 5.4289 ± 0.0007 g/cm³\nP_rot = 58.6462 d\nP_orb = 0.2408467 yr\nV(1,0) = -0.60 ± 0.10 mag\nA_g = 0.106 1\ng_eq = 3.70 m/s²\nv_esc = 4.25 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

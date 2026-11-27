@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Oberon",
+  "planet": {
+    "id": "solar-oberon",
+    "name": "Oberon",
+    "radiusM": 761400,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Oberon · Uranus. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 205.3 ± 5.8 km³/s²\nR_mean = 761.4 ± 2.6 km\nρ = 1.664 ± 0.050 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

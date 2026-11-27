@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Uranus: JPL volume-equivalent mean radius 25362 ± 7 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
+  "notes": "Uranus: JPL volume-equivalent mean radius 25362 ± 7 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.\n\nJPL SSD\nR_eq = 25559 ± 4 km\nR_mean = 25362 ± 7 km\nM = 86.8099 ± 0.0040 10^24 kg\nρ = 1.270 ± 0.001 g/cm³\nP_rot = -0.71833 d\nP_orb = 84.016846 yr\nV(1,0) = -7.19 mag\nA_g = 0.51 1\ng_eq = 8.87 m/s²\nv_esc = 21.38 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

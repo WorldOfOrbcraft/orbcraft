@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Venus: radio medio equivalente en volumen del JPL 6051.8 ± 1.0 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.",
+  "notes": "Venus: radio medio equivalente en volumen del JPL 6051.8 ± 1.0 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.\n\nJPL SSD\nR_eq = 6051.8 ± 1.0 km\nR_mean = 6051.8 ± 1.0 km\nM = 4.86731 ± 0.00023 10^24 kg\nρ = 5.243 ± 0.003 g/cm³\nP_rot = -243.018 d\nP_orb = 0.61519726 yr\nV(1,0) = -4.47 ± 0.07 mag\nA_g = 0.65 1\ng_eq = 8.87 m/s²\nv_esc = 10.36 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

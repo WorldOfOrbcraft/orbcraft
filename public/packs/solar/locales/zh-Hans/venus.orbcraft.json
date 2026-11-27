@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "金星：JPL 等体积平均半径 6051.8 ± 1.0 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "notes": "金星：JPL 等体积平均半径 6051.8 ± 1.0 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。\n\nJPL SSD\nR_eq = 6051.8 ± 1.0 km\nR_mean = 6051.8 ± 1.0 km\nM = 4.86731 ± 0.00023 10^24 kg\nρ = 5.243 ± 0.003 g/cm³\nP_rot = -243.018 d\nP_orb = 0.61519726 yr\nV(1,0) = -4.47 ± 0.07 mag\nA_g = 0.65 1\ng_eq = 8.87 m/s²\nv_esc = 10.36 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

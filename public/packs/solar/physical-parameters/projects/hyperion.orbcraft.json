@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Hyperion",
+  "planet": {
+    "id": "solar-hyperion",
+    "name": "Hyperion",
+    "radiusM": 135000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Hyperion · Saturn. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.37049 ± 0.00005 km³/s²\nR_mean = 135.00 ± 4.00 km\nρ = 0.5386 ± 0.0479 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Eris",
+  "planet": {
+    "id": "solar-eris",
+    "name": "Eris",
+    "radiusM": 1200000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Eris · Sun. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nR_eq = 1200 ± 50 km\nR_mean = 1200 ± 50 km\nM = 16600 ± 200 10^18 kg\nρ = 2.3 ± 0.3 g/cm³\nP_rot = 1.079 d\nP_orb = 557.56 yr\nV(1,0) = -1.1 mag\nA_g = 0.84 1\ng_eq = 0.77 m/s²\nv_esc = 1.36 km/s",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

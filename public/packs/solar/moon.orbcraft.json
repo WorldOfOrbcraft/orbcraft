@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Moon: JPL volume-equivalent mean radius 1737.4 ± 0.1 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
+  "notes": "Moon: JPL volume-equivalent mean radius 1737.4 ± 0.1 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.\n\nJPL SSD\nGM = 4902.800 ± 0.001 km³/s²\nR_mean = 1737.4 ± 0.1 km\nρ = 3.344 ± 0.001 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

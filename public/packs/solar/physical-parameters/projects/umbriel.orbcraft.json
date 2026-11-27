@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Umbriel",
+  "planet": {
+    "id": "solar-umbriel",
+    "name": "Umbriel",
+    "radiusM": 584700,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Umbriel · Uranus. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 85.1 ± 1.9 km³/s²\nR_mean = 584.7 ± 2.8 km\nρ = 1.523 ± 0.041 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

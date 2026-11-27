@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Thebe",
+  "planet": {
+    "id": "solar-thebe",
+    "name": "Thebe",
+    "radiusM": 49300,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Thebe · Jupiter. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.03015 ± 0.01250 km³/s²\nR_mean = 49.30 ± 4.00 km\nρ = 0.9000 ± 0.4327 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
