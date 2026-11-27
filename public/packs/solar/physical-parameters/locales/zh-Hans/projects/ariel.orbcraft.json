@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "天卫一",
+  "planet": {
+    "id": "solar-ariel",
+    "name": "天卫一",
+    "radiusM": 578900,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "天卫一 · 天王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 83.5 ± 1.4 km³/s²\nR_mean = 578.9 ± 0.6 km\nρ = 1.539 ± 0.026 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

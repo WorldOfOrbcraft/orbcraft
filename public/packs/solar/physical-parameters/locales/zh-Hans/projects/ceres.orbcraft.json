@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "谷神星",
+  "planet": {
+    "id": "solar-ceres",
+    "name": "谷神星",
+    "radiusM": 469700,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "谷神星 · 太阳。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nR_eq = 482.1 km\nR_mean = 469.7 km\nM = 938.416 ± 0.013 10^18 kg\nρ = 2.162 ± 0.008 g/cm³\nP_rot = 0.37809042 d\nP_orb = 4.61 yr\nV(1,0) = 3.34 mag\nA_g = 0.090 ± 0.003 1\ng_eq = 0.27 m/s²\nv_esc = 0.51 km/s",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

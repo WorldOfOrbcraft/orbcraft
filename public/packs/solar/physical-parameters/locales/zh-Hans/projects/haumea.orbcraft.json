@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "妊神星",
+  "planet": {
+    "id": "solar-haumea",
+    "name": "妊神星",
+    "radiusM": 715000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "妊神星 · 太阳。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nR_eq = 870 km\nR_mean = 715 km\nM = 4006 ± 40 10^18 kg\nρ = 2.6 g/cm³\nP_rot = 0.1631 d\nP_orb = 284.81 yr\nV(1,0) = 0.2 mag\nA_g = 0.72 1\ng_eq = 0.35 m/s²\nv_esc = 0.78 km/s",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

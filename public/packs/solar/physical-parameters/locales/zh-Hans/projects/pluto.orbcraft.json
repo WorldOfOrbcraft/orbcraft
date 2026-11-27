@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "冥王星",
+  "planet": {
+    "id": "solar-pluto",
+    "name": "冥王星",
+    "radiusM": 1188300,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "冥王星 · 太阳。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nR_eq = 1188.3 ± 1.6 km\nR_mean = 1188.3 ± 1.6 km\nM = 13024.6 ± 6.0 10^18 kg\nρ = 1.853 ± 0.004 g/cm³\nP_rot = -6.3872 d\nP_orb = 247.92065 yr\nV(1,0) = -1.0 mag\nA_g = 0.3 1\ng_eq = 0.62 m/s²\nv_esc = 1.21 km/s",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
