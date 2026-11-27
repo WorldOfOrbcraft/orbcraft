@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "name": "公元 130 年的罗马与以弗所",
+  "planet": {
+    "id": "earth-roman-130",
+    "name": "地球",
+    "radiusM": 6371000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 20,
+    "latitude": 40,
+    "zoom": 1
+  },
+  "layers": [
+    {
+      "id": "roman-cities-130",
+      "visible": true,
+      "features": [
+        {
+          "id": "roma",
+          "label": "罗马 · 罗马帝国首都",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              12.486137,
+              41.891775
+            ]
+          },
+          "fill": "#d65136",
+          "stroke": "#ffffff",
+          "radius": 5
+        },
+        {
+          "id": "ephesus",
+          "label": "以弗所 · 罗马亚细亚行省",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              27.340556,
+              37.941389
+            ]
+          },
+          "fill": "#d65136",
+          "stroke": "#ffffff",
+          "radius": 5
+        }
+      ]
+    }
+  ],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "公元 130 年的展示切片，含两个城市代表点。全部高程缺测。来源、坐标依据与权利条款见 README.md。",
+  "referenceUrls": [
+    "https://api.pleiades.stoa.org/",
+    "https://whc.unesco.org/en/list/91/",
+    "https://whc.unesco.org/en/list/1018/",
+    "https://whc.unesco.org/en/list/1018/maps/",
+    "https://whc.unesco.org/zh/list/91/",
+    "https://whc.unesco.org/zh/list/1018/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "equal-earth",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 42,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

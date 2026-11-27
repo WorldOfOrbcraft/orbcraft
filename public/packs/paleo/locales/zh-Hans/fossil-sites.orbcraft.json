@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "name": "化石产地",
+  "planet": {
+    "id": "earth-fossil-sites",
+    "name": "地球",
+    "radiusM": 6371000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": -45,
+    "latitude": 45,
+    "zoom": 1
+  },
+  "layers": [
+    {
+      "id": "fossil-discovery-sites",
+      "visible": true,
+      "features": [
+        {
+          "id": "burgess-shale",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -116.472222,
+              51.438333
+            ]
+          },
+          "label": "伯吉斯页岩 · 寒武纪 · 约 510–505 Ma",
+          "fill": "#ffd27f",
+          "stroke": "#172c38",
+          "radius": 5
+        },
+        {
+          "id": "messel-pit",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              8.754,
+              49.917
+            ]
+          },
+          "label": "麦塞尔化石遗址 · 中始新世 · 约 48–47 Ma",
+          "fill": "#ff9f80",
+          "stroke": "#172c38",
+          "radius": 5
+        }
+      ]
+    }
+  ],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "两个现代化石产地的代表点。地层年龄以 Ma（百万年前）表示。来源见 README.md。",
+  "referenceUrls": [
+    "https://iugs-geoheritage.org/geoheritage_sites/burgess-shale-cambrian-palaeontological-record/",
+    "https://burgess-shale.rom.on.ca/science/the-burgess-shale/geological-background/how-old-is-the-burgess-shale/",
+    "https://whc.unesco.org/en/list/720/",
+    "https://whc.unesco.org/document/217800",
+    "https://www.cas.cn/kj/202308/t20230807_4959993.shtml",
+    "https://whc.unesco.org/zh/list/720/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "equal-earth",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 42,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

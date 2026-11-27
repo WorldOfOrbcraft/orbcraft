@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "化石发现地点：首批两处",
+  "name": "Fossil sites",
   "planet": {
     "id": "earth-fossil-sites",
-    "name": "地球",
+    "name": "Earth",
     "radiusM": 6371000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -26,7 +26,7 @@
               51.438333
             ]
           },
-          "label": "伯吉斯页岩 · 寒武纪 · 约 510–505 Ma",
+          "label": "Burgess Shale · Cambrian · ca. 510–505 Ma",
           "fill": "#ffd27f",
           "stroke": "#172c38",
           "radius": 5
@@ -40,7 +40,7 @@
               49.917
             ]
           },
-          "label": "梅塞尔化石坑 · 中始新世 · 约 48–47 Ma",
+          "label": "Messel Pit Fossil Site · Middle Eocene · ca. 48–47 Ma",
           "fill": "#ff9f80",
           "stroke": "#172c38",
           "radius": 5
@@ -64,12 +64,13 @@
       null
     ]
   },
-  "notes": "两处现代化石产地代表点。标签以 Ma（百万年前）表示地层年龄。位置与年龄依据见同目录 README.md。",
+  "notes": "Representative points at two present-day fossil localities. Ages refer to the strata, in millions of years ago (Ma). See README.md for sources.",
   "referenceUrls": [
     "https://iugs-geoheritage.org/geoheritage_sites/burgess-shale-cambrian-palaeontological-record/",
     "https://burgess-shale.rom.on.ca/science/the-burgess-shale/geological-background/how-old-is-the-burgess-shale/",
     "https://whc.unesco.org/en/list/720/",
-    "https://whc.unesco.org/document/217800"
+    "https://whc.unesco.org/document/217800",
+    "https://burgess-shale.rom.on.ca/introduction/"
   ],
   "settings": {
     "backend": "canvas",

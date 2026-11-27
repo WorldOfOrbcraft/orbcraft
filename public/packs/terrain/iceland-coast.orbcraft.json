@@ -126,10 +126,11 @@
       ]
     }
   ],
-  "notes": "Natural Earth 1:110m coastline v4.1.0; Iceland-area complete source line parts. Generalized modern cartography, not a dated observation. Terrain is entirely missing data.",
+  "notes": "Natural Earth 1:110m coastline v4.1.0. One complete source line in the Iceland area. The line is generalized modern cartography. All terrain elevations are missing. See README.md.",
   "referenceUrls": [
     "https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-coastline/",
-    "https://www.naturalearthdata.com/about/terms-of-use/"
+    "https://www.naturalearthdata.com/about/terms-of-use/",
+    "https://ungegn.un.org/dashboard/countries/details?id=352"
   ],
   "settings": {
     "backend": "canvas",

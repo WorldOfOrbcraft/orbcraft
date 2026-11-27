@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "name": "Rome et Éphèse en 130 apr. J.-C.",
+  "planet": {
+    "id": "earth-roman-130",
+    "name": "Terre",
+    "radiusM": 6371000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 20,
+    "latitude": 40,
+    "zoom": 1
+  },
+  "layers": [
+    {
+      "id": "roman-cities-130",
+      "visible": true,
+      "features": [
+        {
+          "id": "roma",
+          "label": "Rome · Capitale de l’Empire romain",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              12.486137,
+              41.891775
+            ]
+          },
+          "fill": "#d65136",
+          "stroke": "#ffffff",
+          "radius": 5
+        },
+        {
+          "id": "ephesus",
+          "label": "Éphèse · Province romaine d’Asie",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              27.340556,
+              37.941389
+            ]
+          },
+          "fill": "#d65136",
+          "stroke": "#ffffff",
+          "radius": 5
+        }
+      ]
+    }
+  ],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Carte de deux points représentatifs de villes en 130 apr. J.-C. Toutes les altitudes sont manquantes. Voir README.md pour les sources, les coordonnées et les droits.",
+  "referenceUrls": [
+    "https://api.pleiades.stoa.org/",
+    "https://whc.unesco.org/en/list/91/",
+    "https://whc.unesco.org/en/list/1018/",
+    "https://whc.unesco.org/en/list/1018/maps/",
+    "https://whc.unesco.org/fr/list/91/",
+    "https://whc.unesco.org/fr/list/1018/",
+    "https://whc.unesco.org/document/2689"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "equal-earth",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 42,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

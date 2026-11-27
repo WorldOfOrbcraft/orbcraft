@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "公元130年：罗马与以弗所",
+  "name": "Rome and Ephesus in AD 130",
   "planet": {
     "id": "earth-roman-130",
-    "name": "地球",
+    "name": "Earth",
     "radiusM": 6371000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -19,7 +19,7 @@
       "features": [
         {
           "id": "roma",
-          "label": "罗马 · 罗马帝国中心",
+          "label": "Rome · Capital of the Roman Empire",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33,7 +33,7 @@
         },
         {
           "id": "ephesus",
-          "label": "以弗所 · 亚细亚行省",
+          "label": "Ephesus · Roman province of Asia",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -64,12 +64,13 @@
       null
     ]
   },
-  "notes": "公元130年快照，仅示两个有来源的地点，不代表城市范围或政区边界。地形全部为无数据，并非零海拔。资料、地图气泡与许可见同目录 README。",
+  "notes": "Illustrative snapshot of AD 130 with two representative city points. All terrain elevations are missing. See README.md for sources, coordinate provenance and rights.",
   "referenceUrls": [
     "https://api.pleiades.stoa.org/",
     "https://whc.unesco.org/en/list/91/",
     "https://whc.unesco.org/en/list/1018/",
-    "https://whc.unesco.org/en/list/1018/maps/"
+    "https://whc.unesco.org/en/list/1018/maps/",
+    "https://whc.unesco.org/document/1118"
   ],
   "settings": {
     "backend": "canvas",
