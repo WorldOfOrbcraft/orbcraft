@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Pan",
+  "name": "土卫十八",
   "planet": {
     "id": "solar-pan",
-    "name": "Pan",
+    "name": "土卫十八",
     "radiusM": 14000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Pan · 土星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00028 ± 0.00014 km³/s²\nR_mean = 14.0 ± 1.2 km\nρ = 0.3650 ± 0.2052 g/cm³",
+  "notes": "土卫十八 · 土星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.00028 ± 0.00014 km³/s²\nR_mean = 14.0 ± 1.2 km\nρ = 0.3650 ± 0.2052 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

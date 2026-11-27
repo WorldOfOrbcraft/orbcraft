@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Despina",
+  "name": "海卫五",
   "planet": {
     "id": "solar-despina",
-    "name": "Despina",
+    "name": "海卫五",
     "radiusM": 74000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Despina · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.11673 ± 0.25263 km³/s²\nR_mean = 74.00 ± 10.00 km\nρ = 1.0304 ± 2.2689 g/cm³",
+  "notes": "海卫五 · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.11673 ± 0.25263 km³/s²\nR_mean = 74.00 ± 10.00 km\nρ = 1.0304 ± 2.2689 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

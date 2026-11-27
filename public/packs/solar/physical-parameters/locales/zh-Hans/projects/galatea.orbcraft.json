@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Galatea",
+  "name": "海卫六",
   "planet": {
     "id": "solar-galatea",
-    "name": "Galatea",
+    "name": "海卫六",
     "radiusM": 79000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Galatea · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.18990 ± 0.76278 km³/s²\nR_mean = 79.00 ± 12.00 km\nρ = 1.3777 ± 5.5695 g/cm³",
+  "notes": "海卫六 · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.18990 ± 0.76278 km³/s²\nR_mean = 79.00 ± 12.00 km\nρ = 1.3777 ± 5.5695 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

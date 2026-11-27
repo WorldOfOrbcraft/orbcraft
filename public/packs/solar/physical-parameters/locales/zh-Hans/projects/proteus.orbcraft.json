@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Proteus",
+  "name": "海卫八",
   "planet": {
     "id": "solar-proteus",
-    "name": "Proteus",
+    "name": "海卫八",
     "radiusM": 208000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Proteus · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 2.58342 ± 2.42070 km³/s²\nR_mean = 208.00 ± 8.00 km\nρ = 1.0269 ± 0.9695 g/cm³",
+  "notes": "海卫八 · 海王星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 2.58342 ± 2.42070 km³/s²\nR_mean = 208.00 ± 8.00 km\nρ = 1.0269 ± 0.9695 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],

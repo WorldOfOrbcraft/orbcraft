@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Himalia",
+  "name": "木卫六",
   "planet": {
     "id": "solar-himalia",
-    "name": "Himalia",
+    "name": "木卫六",
     "radiusM": 85000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Himalia · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.15155 ± 0.05763 km³/s²\nR_mean = 85.00 ± 10.00 km\nρ = 0.8827 ± 0.4580 g/cm³",
+  "notes": "木卫六 · 木星。采用等体积球体表示，地表高程无数据。\n\nJPL SSD\nGM = 0.15155 ± 0.05763 km³/s²\nR_mean = 85.00 ± 10.00 km\nρ = 0.8827 ± 0.4580 g/cm³",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/sats/phys_par/"
   ],
