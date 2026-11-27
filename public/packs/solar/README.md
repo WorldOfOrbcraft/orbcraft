@@ -15,3 +15,5 @@ English files live at the pack root. Other languages use `locales/<BCP47>/` with
 Name references: [NASA planets](https://science.nasa.gov/solar-system/planets/) and [NASA Moon](https://science.nasa.gov/moon/).
 
 [Full physical parameter atlas](physical-parameters/README.md)
+
+[Solar source inventory](inventory/index.html)

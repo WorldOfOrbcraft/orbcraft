@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar source inventory · Orbcraft</title>
+<style>
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 70rem; margin: 2rem auto; padding: 0 1rem; color-scheme: light dark; }
+  form, nav { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  label { display: grid; gap: .25rem; }
+  input, button { font: inherit; padding: .35rem .55rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  li { margin-block: .4rem; }
+</style>
+<main>
+  <h1>Solar source inventory</h1>
+  <p>Browse NASA/JPL source records from Solar. Counts include aliases and candidates.
+  The ledger preserves unknown fields and audit-epoch evidence. It supplies no simulated surfaces or trajectories.</p>
+  <form>
+    <label>Solar service URL (optional) <input id="origin" type="url"></label>
+    <label>Exact name, designation or ID <input id="query" type="search"></label>
+    <button>Search</button>
+  </form>
+  <p><a href="./registry.md">662 Solar bodies and available atlas projects</a> · <a href="./snapshot/manifest.json">Snapshot dates, sources and hashes</a></p>
+  <label>Verify a manifest file <input id="manifest" type="file" accept=".json"></label>
+  <pre id="provenance" aria-live="polite"></pre>
+  <p id="status" role="status"></p>
+  <nav aria-label="Inventory pages">
+    <button id="previous" disabled>Previous</button>
+    <button id="next" disabled>Next</button>
+  </nav>
+  <ol id="records"></ol>
+  <p><a href="https://github.com/dajiaohuang/solar/blob/main/docs/all-body-inventory.md">Solar sources, snapshot format and coverage</a></p>
+</main>
+<script type="module" src="./browse.mjs"></script>
+</html>

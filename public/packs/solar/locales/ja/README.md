@@ -15,3 +15,5 @@ planet.radiusM の単位はメートルです。不確かさはカタログと�
 名称の出典は、[国立天文台の惑星の定義](https://www.nao.ac.jp/faq/a0508.html)と[JAXAの太陽系資料（地球の衛星「月」）](https://edu.jaxa.jp/contents/soratobi/assets/ST2021.pdf)です。
 
 [物理量一覧](../../physical-parameters/README.md)
+
+[Solar 天体データの出典一覧](../../inventory/index.html)
