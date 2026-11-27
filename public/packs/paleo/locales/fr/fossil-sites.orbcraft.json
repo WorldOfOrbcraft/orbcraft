@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "name": "Sites fossilifères",
+  "planet": {
+    "id": "earth-fossil-sites",
+    "name": "Terre",
+    "radiusM": 6371000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": -45,
+    "latitude": 45,
+    "zoom": 1
+  },
+  "layers": [
+    {
+      "id": "fossil-discovery-sites",
+      "visible": true,
+      "features": [
+        {
+          "id": "burgess-shale",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              -116.472222,
+              51.438333
+            ]
+          },
+          "label": "Schistes argileux de Burgess · Cambrien · env. 510–505 Ma",
+          "fill": "#ffd27f",
+          "stroke": "#172c38",
+          "radius": 5
+        },
+        {
+          "id": "messel-pit",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [
+              8.754,
+              49.917
+            ]
+          },
+          "label": "Site fossilifère de Messel · Éocène moyen · env. 48–47 Ma",
+          "fill": "#ff9f80",
+          "stroke": "#172c38",
+          "radius": 5
+        }
+      ]
+    }
+  ],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Deux points représentatifs de sites fossilifères actuels. Les âges indiquent l’âge des couches en millions d’années (Ma). Voir README.md pour les sources.",
+  "referenceUrls": [
+    "https://iugs-geoheritage.org/geoheritage_sites/burgess-shale-cambrian-palaeontological-record/",
+    "https://burgess-shale.rom.on.ca/science/the-burgess-shale/geological-background/how-old-is-the-burgess-shale/",
+    "https://whc.unesco.org/en/list/720/",
+    "https://whc.unesco.org/document/217800",
+    "https://parks.canada.ca/-/media/pn-np/bc/yoho/wet4/pdf/2016-arriere-backcountry_pny.pdf",
+    "https://whc.unesco.org/fr/list/720/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "equal-earth",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 42,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
