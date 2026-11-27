@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "name": "Europa",
+  "planet": {
+    "id": "jupiter-europa",
+    "name": "Europa",
+    "radiusM": 1560800,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Evidence points to a liquid ocean below the icy surface.  R = 1560.80 ± 0.30 km.  ρ = 3.0130 ± 0.0017 g/cm³. The sphere uses the mean radius. Elevations are missing throughout. Camera coordinates are illustrative and carry no observation epoch.",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/",
+    "https://science.nasa.gov/jupiter/jupiter-moons/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

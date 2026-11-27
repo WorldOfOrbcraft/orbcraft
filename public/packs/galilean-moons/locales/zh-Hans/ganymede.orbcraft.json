@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "name": "木卫三",
+  "planet": {
+    "id": "jupiter-ganymede",
+    "name": "木卫三",
+    "radiusM": 2631200,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "木卫三的半径大于水星，平均密度低于木卫一。  R = 2631.20 ± 1.70 km.  ρ = 1.9416 ± 0.0038 g/cm³. 球体采用平均半径。全球高程均为缺测，相机坐标仅供查看，无观测历元。",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/",
+    "https://science.nasa.gov/jupiter/jupiter-moons/",
+    "https://www.igg.cas.cn/kxcb/kxpj/kpdt/202206/t20220628_6467732.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
