@@ -6,3 +6,4 @@ playwright-report/
 *.tsbuildinfo
 public/cesium/
 artifacts/perf/test-results*/
+/public/packs/projects.json
