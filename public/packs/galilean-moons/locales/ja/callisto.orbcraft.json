@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "name": "カリスト",
+  "planet": {
+    "id": "jupiter-callisto",
+    "name": "カリスト",
+    "radiusM": 2410300,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "カリストの表面には衝突クレーターが多い。四衛星の中で平均密度が最も低い。  R = 2410.30 ± 1.50 km.  ρ = 1.8340 ± 0.0034 g/cm³. 球体には平均半径を用いた。全域の標高は欠測。カメラ座標は表示用で、観測時刻を持たない。",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/",
+    "https://science.nasa.gov/jupiter/jupiter-moons/",
+    "https://www.miz.nao.ac.jp/rise/c/reading/juptertide.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

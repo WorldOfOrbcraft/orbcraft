@@ -1,0 +1,42 @@
+{
+  "parent": "Jupiter",
+  "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+  "bodies": [
+    {
+      "name": "木卫一",
+      "naifId": 501,
+      "project": "io.orbcraft.json",
+      "meanRadiusM": 1821490,
+      "meanRadiusSigmaM": 500,
+      "meanDensityGPerCm3": 3.5276,
+      "meanDensitySigmaGPerCm3": 0.0029
+    },
+    {
+      "name": "木卫二",
+      "naifId": 502,
+      "project": "europa.orbcraft.json",
+      "meanRadiusM": 1560800,
+      "meanRadiusSigmaM": 300,
+      "meanDensityGPerCm3": 3.013,
+      "meanDensitySigmaGPerCm3": 0.0017
+    },
+    {
+      "name": "木卫三",
+      "naifId": 503,
+      "project": "ganymede.orbcraft.json",
+      "meanRadiusM": 2631200,
+      "meanRadiusSigmaM": 1700,
+      "meanDensityGPerCm3": 1.9416,
+      "meanDensitySigmaGPerCm3": 0.0038
+    },
+    {
+      "name": "木卫四",
+      "naifId": 504,
+      "project": "callisto.orbcraft.json",
+      "meanRadiusM": 2410300,
+      "meanRadiusSigmaM": 1500,
+      "meanDensityGPerCm3": 1.834,
+      "meanDensitySigmaGPerCm3": 0.0034
+    }
+  ]
+}

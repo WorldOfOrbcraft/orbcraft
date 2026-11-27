@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "name": "エウロパ",
+  "planet": {
+    "id": "jupiter-europa",
+    "name": "エウロパ",
+    "radiusM": 1560800,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "氷の地殻の下には液体の海があると考えられている。  R = 1560.80 ± 0.30 km.  ρ = 3.0130 ± 0.0017 g/cm³. 球体には平均半径を用いた。全域の標高は欠測。カメラ座標は表示用で、観測時刻を持たない。",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/",
+    "https://science.nasa.gov/jupiter/jupiter-moons/",
+    "https://www.miz.nao.ac.jp/rise/c/reading/juptertide.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}
