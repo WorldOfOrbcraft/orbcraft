@@ -120,7 +120,7 @@ function Studio() {
     catch (error) {if (!controller.signal.aborted) setMessage(String(error))} finally {if (activeJob.current === controller) setBusy(false)}
   }
   const common = {planet: project.planet, camera: project.camera, onCameraChange: (camera: WorldProject['camera']) => setProject(current => ({...current, camera})), terrain, layers: drawing, surfaceLayers, terrainStyle, quality, selection, onSelect: select, onSurfaceEdit: brush && !previewTime ? edit : undefined, style: {width: '100%', height: '100%'}}
-  return <main className="studio"><header><a className="brand" href="/">◉ ORBCRAFT<span>WORLD STUDIO</span></a><div className="badge">COMPOSABLE / 0.2</div></header>
+  return <main className="studio"><header><a className="brand" href="/">◉ ORBCRAFT<span>WORLD STUDIO</span></a><a href="./packs/index.html" target="_blank" rel="noreferrer">内容包 · Content packs</a></header>
     <section className="workspace"><aside>
       <p className="eyebrow">BUILD · EXPLORE · COMPOSE</p><h1>你的世界，你来塑造。</h1>
       <label>世界包<select aria-label="世界包" value={project.planet.id} onChange={e => loadPack(e.target.value)}>{worldPacks.map(pack => <option key={pack.id} value={pack.id}>{pack.title}</option>)}</select></label>
