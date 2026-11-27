@@ -77,9 +77,9 @@ function fantasyPack(pack: Omit<WorldPack, 'create'>, seed: number, regions: rea
 
 export const fantasyWorldPacks: readonly WorldPack[] = [
   fantasyPack({
-    id: 'azeroth-study', title: 'Azeroth / 魔兽世设练习',
-    description: '魔兽主题的非官方示意练习包。名称用于主题索引，海岸、坐标、比例、半径和地形均为 Orbcraft 原创设定。',
-    referenceUrls: ['https://worldofwarcraft.blizzard.com/'],
+    id: 'azeroth-study', title: 'Azeroth Classic Study',
+    description: 'Unofficial Azeroth Classic Study map with original Orbcraft coastlines, coordinates, scale, radius, and terrain. All marker positions and distances are illustrative.',
+    referenceUrls: ['https://worldofwarcraft.blizzard.com/en-us/news/23156366'],
   }, 77, [
     {id: 'kalimdor', label: 'Kalimdor', position: [-80, 15], outline: [[-119, 32], [-105, 51], [-86, 46], [-74, 33], [-51, 33], [-56, 16], [-66, 5], [-61, -17], [-84, -23], [-91, -10], [-108, -4], [-101, 13]]},
     {id: 'eastern-kingdoms', label: 'Eastern Kingdoms', position: [65, 20], outline: [[35, 41], [53, 47], [69, 43], [90, 50], [103, 34], [91, 19], [101, 7], [81, -4], [69, -19], [54, -15], [48, 4], [35, 13], [45, 27]]},
@@ -87,8 +87,8 @@ export const fantasyWorldPacks: readonly WorldPack[] = [
     {id: 'pandaria', label: 'Pandaria', position: [10, -45], outline: [[-19, -44], [-10, -31], [10, -34], [19, -30], [37, -40], [38, -50], [22, -58], [3, -53], [-11, -57]]},
   ]),
   fantasyPack({
-    id: 'warhammer-study', title: 'Warhammer / 战锤世设练习',
-    description: 'Warhammer Fantasy / The Old World 主题的非官方示意练习包。名称用于主题索引，海岸、坐标、比例、半径和地形均为 Orbcraft 原创设定。',
+    id: 'warhammer-study', title: 'Warhammer: The Old World Study',
+    description: 'Unofficial Warhammer: The Old World Study map with original Orbcraft coastlines, coordinates, scale, radius, and terrain. All marker positions and distances are illustrative.',
     referenceUrls: ['https://www.warhammer-community.com/en-gb/topics/warhammer-the-old-world/'],
   }, 99, [
     {id: 'old-world', label: 'Old World', position: [30, 30], outline: [[-3, 42], [13, 56], [29, 49], [46, 57], [72, 49], [91, 36], [78, 26], [92, 19], [74, 7], [49, 2], [34, -15], [14, -19], [4, -10], [10, 7], [0, 19], [13, 29]]},

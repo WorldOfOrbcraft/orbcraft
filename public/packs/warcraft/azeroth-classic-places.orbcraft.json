@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "name": "Azeroth / 魔兽世设练习",
+  "name": "Azeroth Classic Study",
   "planet": {
     "id": "azeroth-study",
-    "name": "Azeroth / 魔兽世设练习",
+    "name": "Azeroth Classic Study",
     "radiusM": 4200000,
     "coordinates": "body-fixed-east-north-degrees"
   },
@@ -33488,7 +33488,7 @@
       "features": [
         {
           "id": "stormwind-city",
-          "label": "Stormwind City / 暴风城",
+          "label": "Stormwind City",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33501,7 +33501,7 @@
         },
         {
           "id": "ironforge",
-          "label": "Ironforge / 铁炉堡",
+          "label": "Ironforge",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33514,7 +33514,7 @@
         },
         {
           "id": "undercity",
-          "label": "Undercity / 幽暗城",
+          "label": "Undercity",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33527,7 +33527,7 @@
         },
         {
           "id": "orgrimmar",
-          "label": "Orgrimmar / 奥格瑞玛",
+          "label": "Orgrimmar",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33540,7 +33540,7 @@
         },
         {
           "id": "thunder-bluff",
-          "label": "Thunder Bluff / 雷霆崖",
+          "label": "Thunder Bluff",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33553,7 +33553,7 @@
         },
         {
           "id": "gadgetzan",
-          "label": "Gadgetzan / 加基森",
+          "label": "Gadgetzan",
           "geometry": {
             "type": "Point",
             "coordinates": [
@@ -33567,7 +33567,7 @@
       ]
     }
   ],
-  "notes": "魔兽主题的非官方示意练习包。名称用于主题索引，海岸、坐标、比例、半径和地形均为 Orbcraft 原创设定。 附加点位采用席位原创示意坐标。地图尺度及点间距离由示意决定。",
+  "notes": "Unofficial Azeroth Classic Study map with original Orbcraft coastlines, coordinates, scale, radius, and terrain. All marker positions and distances are illustrative.",
   "referenceUrls": [
     "https://worldofwarcraft.blizzard.com/",
     "https://worldofwarcraft.blizzard.com/en-us/news/23156366"
