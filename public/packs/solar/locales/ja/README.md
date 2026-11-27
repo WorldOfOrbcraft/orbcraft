@@ -13,3 +13,5 @@ planet.radiusM の単位はメートルです。不確かさはカタログと�
 英語版はパック直下、他の言語版は `locales/<BCP47>/` に同じファイル名で収録しています。プロジェクトのパスはカタログからの相対パスです。表示には name を使い、元の簡体字名称は nameZh に保持しています。
 
 名称の出典は、[国立天文台の惑星の定義](https://www.nao.ac.jp/faq/a0508.html)と[JAXAの太陽系資料（地球の衛星「月」）](https://edu.jaxa.jp/contents/soratobi/assets/ST2021.pdf)です。
+
+[物理量一覧](../../physical-parameters/README.md)

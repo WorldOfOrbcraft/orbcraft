@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "木星：JPL 等体积平均半径 69911 ± 6 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。",
+  "notes": "木星：JPL 等体积平均半径 69911 ± 6 km；球体仅为尺度示意，不表示真实地形、形状或纹理。网格全部为无数据；无位置、轨道或旋转历元。\n\nJPL SSD\nR_eq = 71492 ± 4 km\nR_mean = 69911 ± 6 km\nM = 1898.125 ± 0.088 10^24 kg\nρ = 1.3262 ± 0.0003 g/cm³\nP_rot = 0.41354 d\nP_orb = 11.862615 yr\nV(1,0) = -9.40 mag\nA_g = 0.52 1\ng_eq = 24.79 m/s²\nv_esc = 60.20 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

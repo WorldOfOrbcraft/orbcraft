@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Mars: JPL volume-equivalent mean radius 3389.5 ± 0.2 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
+  "notes": "Mars: JPL volume-equivalent mean radius 3389.5 ± 0.2 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.\n\nJPL SSD\nR_eq = 3396.19 ± 0.1 km\nR_mean = 3389.50 ± 0.2 km\nM = 0.641691 ± 0.000030 10^24 kg\nρ = 3.9340 ± 0.0007 g/cm³\nP_rot = 1.02595676 d\nP_orb = 1.8808476 yr\nV(1,0) = -1.52 mag\nA_g = 0.150 1\ng_eq = 3.71 m/s²\nv_esc = 5.03 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

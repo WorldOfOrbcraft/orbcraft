@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Dione",
+  "planet": {
+    "id": "solar-dione",
+    "name": "Dione",
+    "radiusM": 561400,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Dione · Saturn. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 73.11607 ± 0.00005 km³/s²\nR_mean = 561.40 ± 0.40 km\nρ = 1.4781 ± 0.0032 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Hydra",
+  "planet": {
+    "id": "solar-hydra",
+    "name": "Hydra",
+    "radiusM": 18500,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Hydra · Pluto. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.0020 ± 0.0003 km³/s²\nR_mean = 18.5 ± 1.0 km\nρ = 1.21 ± 0.19 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

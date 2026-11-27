@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Helene",
+  "planet": {
+    "id": "solar-helene",
+    "name": "Helene",
+    "radiusM": 18000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Helene · Saturn. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 0.00048 ± 0.00002 km³/s²\nR_mean = 18.00 ± 0.40 km\nρ = 0.2918 ± 0.0217 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

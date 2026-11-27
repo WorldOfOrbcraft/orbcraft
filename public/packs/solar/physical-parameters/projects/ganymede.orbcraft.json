@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Ganymede",
+  "planet": {
+    "id": "solar-ganymede",
+    "name": "Ganymede",
+    "radiusM": 2631200,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Ganymede · Jupiter. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 9887.83275 ± 0.00247 km³/s²\nR_mean = 2631.20 ± 1.70 km\nρ = 1.9416 ± 0.0038 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

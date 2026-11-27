@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Makemake",
+  "planet": {
+    "id": "solar-makemake",
+    "name": "Makemake",
+    "radiusM": 714000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Makemake · Sun. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nR_eq = 717 ± 7 km\nR_mean = 714 ± 7 km\nM = 3100 10^18 kg\nρ = 2.1 g/cm³\nP_rot = 0.937 d\nP_orb = 307.54 yr\nV(1,0) = -0.2 mag\nA_g = 0.81 ± 0.02 1\ng_eq = 0.40 m/s²\nv_esc = 0.76 km/s",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

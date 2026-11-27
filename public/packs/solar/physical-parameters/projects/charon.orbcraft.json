@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Charon",
+  "planet": {
+    "id": "solar-charon",
+    "name": "Charon",
+    "radiusM": 606000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Charon · Pluto. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 106.1 ± 0.3 km³/s²\nR_mean = 606.0 ± 0.5 km\nρ = 1.853 ± 0.004 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

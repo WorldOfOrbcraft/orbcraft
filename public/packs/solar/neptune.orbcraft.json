@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Neptune: JPL volume-equivalent mean radius 24622 ± 19 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
+  "notes": "Neptune: JPL volume-equivalent mean radius 24622 ± 19 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.\n\nJPL SSD\nR_eq = 24764 ± 15 km\nR_mean = 24622 ± 19 km\nM = 102.4092 ± 0.0048 10^24 kg\nρ = 1.638 ± 0.004 g/cm³\nP_rot = 0.67125 d\nP_orb = 164.79132 yr\nV(1,0) = -6.87 mag\nA_g = 0.41 1\ng_eq = 11.15 m/s²\nv_esc = 23.56 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

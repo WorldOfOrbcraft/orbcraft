@@ -15,3 +15,5 @@ JPL [行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) 的平�
 英语文件位于包根目录；其他语言使用 `locales/<BCP47>/` 下的同名文件。目录中的项目路径相对于目录文件解析。显示时使用 name，原简体中文标签保存在 nameZh。
 
 名称来源：[中国科学院国家空间科学中心八大行星介绍](https://self.kepu.net.cn/self_yj/202103/t20210330_492371.html)及[中国科学院国家空间科学中心月球访谈](https://www.nssc.cas.cn/ggfw/jnxc_1/200512/t20051215_2464784.html)。
+
+[完整物理参数表](../../physical-parameters/README.md)

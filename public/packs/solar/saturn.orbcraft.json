@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Saturn: JPL volume-equivalent mean radius 58232 ± 6 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.",
+  "notes": "Saturn: JPL volume-equivalent mean radius 58232 ± 6 km. The sphere illustrates scale only. It does not represent actual terrain, shape, or texture. The grid contains no data. No position, orbit, or rotation epoch is supplied.\n\nJPL SSD\nR_eq = 60268 ± 4 km\nR_mean = 58232 ± 6 km\nM = 568.317 ± 0.026 10^24 kg\nρ = 0.6871 ± 0.0002 g/cm³\nP_rot = 0.44401 d\nP_orb = 29.447498 yr\nV(1,0) = -8.88 mag\nA_g = 0.47 1\ng_eq = 10.44 m/s²\nv_esc = 36.09 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

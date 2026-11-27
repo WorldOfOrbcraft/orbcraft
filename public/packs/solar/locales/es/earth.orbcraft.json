@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Tierra: radio medio equivalente en volumen del JPL 6371.0084 ± 0.0001 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.",
+  "notes": "Tierra: radio medio equivalente en volumen del JPL 6371.0084 ± 0.0001 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.\n\nJPL SSD\nR_eq = 6378.1366 ± 0.0001 km\nR_mean = 6371.0084 ± 0.0001 km\nM = 5.97217 ± 0.00028 10^24 kg\nρ = 5.5134 ± 0.0003 g/cm³\nP_rot = 0.99726968 d\nP_orb = 1.0000174 yr\nV(1,0) = -3.86 mag\nA_g = 0.367 1\ng_eq = 9.80 m/s²\nv_esc = 11.19 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

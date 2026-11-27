@@ -29,7 +29,7 @@
       null
     ]
   },
-  "notes": "Júpiter: radio medio equivalente en volumen del JPL 69911 ± 6 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.",
+  "notes": "Júpiter: radio medio equivalente en volumen del JPL 69911 ± 6 km. La esfera solo ilustra la escala. No representa el relieve, la forma ni la textura reales. La cuadrícula carece de datos. No se proporciona posición, órbita ni época de rotación.\n\nJPL SSD\nR_eq = 71492 ± 4 km\nR_mean = 69911 ± 6 km\nM = 1898.125 ± 0.088 10^24 kg\nρ = 1.3262 ± 0.0003 g/cm³\nP_rot = 0.41354 d\nP_orb = 11.862615 yr\nV(1,0) = -9.40 mag\nA_g = 0.52 1\ng_eq = 24.79 m/s²\nv_esc = 60.20 km/s",
   "referenceUrls": [
     "https://ssd.jpl.nasa.gov/planets/phys_par.html"
   ],

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Proteus",
+  "planet": {
+    "id": "solar-proteus",
+    "name": "Proteus",
+    "radiusM": 208000,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Proteus · Neptune. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 2.58342 ± 2.42070 km³/s²\nR_mean = 208.00 ± 8.00 km\nρ = 1.0269 ± 0.9695 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

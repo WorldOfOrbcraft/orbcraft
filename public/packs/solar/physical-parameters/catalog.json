@@ -1,0 +1,2237 @@
+{
+  "sources": [
+    "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "parentGM": {
+    "Earth": {
+      "value": "398600.436",
+      "sigma": "0.001",
+      "reference": "DE440",
+      "unit": "km³/s²"
+    },
+    "Mars": {
+      "value": "42828.37362",
+      "sigma": "0.0008",
+      "reference": "MAR097",
+      "unit": "km³/s²"
+    },
+    "Jupiter": {
+      "value": "126686531.9",
+      "sigma": "0.42",
+      "reference": "JUP365",
+      "unit": "km³/s²"
+    },
+    "Saturn": {
+      "value": "37931206.23",
+      "sigma": "0.24",
+      "reference": "SAT441",
+      "unit": "km³/s²"
+    },
+    "Uranus": {
+      "value": "5793951.3",
+      "sigma": "4.4",
+      "reference": "URA111",
+      "unit": "km³/s²"
+    },
+    "Neptune": {
+      "value": "6835099.97",
+      "sigma": "9.63",
+      "reference": "NEP097",
+      "unit": "km³/s²"
+    },
+    "Pluto": {
+      "value": "869.3",
+      "sigma": "0.4",
+      "reference": "PLU060",
+      "unit": "km³/s²"
+    }
+  },
+  "bodies": [
+    {
+      "name": "Mercury",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "2440.53",
+          "sigma": "0.04",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "2439.4",
+          "sigma": "0.1",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "0.330103",
+          "sigma": "0.000021",
+          "unit": "10^24 kg",
+          "reference": "F"
+        },
+        "bulkDensity": {
+          "value": "5.4289",
+          "sigma": "0.0007",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "58.6462",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "0.2408467",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-0.60",
+          "sigma": "0.10",
+          "unit": "mag",
+          "reference": "E"
+        },
+        "geometricAlbedo": {
+          "value": "0.106",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "3.70",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "4.25",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../mercury.orbcraft.json"
+    },
+    {
+      "name": "Venus",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "6051.8",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "6051.8",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "4.86731",
+          "sigma": "0.00023",
+          "unit": "10^24 kg",
+          "reference": "G"
+        },
+        "bulkDensity": {
+          "value": "5.243",
+          "sigma": "0.003",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "-243.018",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "0.61519726",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-4.47",
+          "sigma": "0.07",
+          "unit": "mag",
+          "reference": "E"
+        },
+        "geometricAlbedo": {
+          "value": "0.65",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "8.87",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "10.36",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../venus.orbcraft.json"
+    },
+    {
+      "name": "Earth",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "6378.1366",
+          "sigma": "0.0001",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "6371.0084",
+          "sigma": "0.0001",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "5.97217",
+          "sigma": "0.00028",
+          "unit": "10^24 kg",
+          "reference": "H"
+        },
+        "bulkDensity": {
+          "value": "5.5134",
+          "sigma": "0.0003",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.99726968",
+          "sigma": null,
+          "unit": "d",
+          "reference": "B"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "1.0000174",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-3.86",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.367",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "9.80",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "11.19",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../earth.orbcraft.json"
+    },
+    {
+      "name": "Mars",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "3396.19",
+          "sigma": "0.1",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "3389.50",
+          "sigma": "0.2",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "0.641691",
+          "sigma": "0.000030",
+          "unit": "10^24 kg",
+          "reference": "I"
+        },
+        "bulkDensity": {
+          "value": "3.9340",
+          "sigma": "0.0007",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "1.02595676",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "1.8808476",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-1.52",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.150",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "3.71",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "5.03",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../mars.orbcraft.json"
+    },
+    {
+      "name": "Jupiter",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "71492",
+          "sigma": "4",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "69911",
+          "sigma": "6",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "1898.125",
+          "sigma": "0.088",
+          "unit": "10^24 kg",
+          "reference": "J"
+        },
+        "bulkDensity": {
+          "value": "1.3262",
+          "sigma": "0.0003",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.41354",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "11.862615",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-9.40",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.52",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "24.79",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "60.20",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../jupiter.orbcraft.json"
+    },
+    {
+      "name": "Saturn",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "60268",
+          "sigma": "4",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "58232",
+          "sigma": "6",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "568.317",
+          "sigma": "0.026",
+          "unit": "10^24 kg",
+          "reference": "K"
+        },
+        "bulkDensity": {
+          "value": "0.6871",
+          "sigma": "0.0002",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.44401",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "29.447498",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-8.88",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.47",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "10.44",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "36.09",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../saturn.orbcraft.json"
+    },
+    {
+      "name": "Uranus",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "25559",
+          "sigma": "4",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "25362",
+          "sigma": "7",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "86.8099",
+          "sigma": "0.0040",
+          "unit": "10^24 kg",
+          "reference": "L"
+        },
+        "bulkDensity": {
+          "value": "1.270",
+          "sigma": "0.001",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "-0.71833",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "84.016846",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-7.19",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.51",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "8.87",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "21.38",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../uranus.orbcraft.json"
+    },
+    {
+      "name": "Neptune",
+      "kind": "planet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "24764",
+          "sigma": "15",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "24622",
+          "sigma": "19",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "102.4092",
+          "sigma": "0.0048",
+          "unit": "10^24 kg",
+          "reference": "M"
+        },
+        "bulkDensity": {
+          "value": "1.638",
+          "sigma": "0.004",
+          "unit": "g/cm³",
+          "reference": "*"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.67125",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "164.79132",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-6.87",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "B"
+        },
+        "geometricAlbedo": {
+          "value": "0.41",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "11.15",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "23.56",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "../neptune.orbcraft.json"
+    },
+    {
+      "name": "Ceres",
+      "kind": "dwarfPlanet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "482.1",
+          "sigma": null,
+          "unit": "km",
+          "reference": "O"
+        },
+        "meanRadius": {
+          "value": "469.7",
+          "sigma": null,
+          "unit": "km",
+          "reference": "O"
+        },
+        "mass": {
+          "value": "938.416",
+          "sigma": "0.013",
+          "unit": "10^18 kg",
+          "reference": "O"
+        },
+        "bulkDensity": {
+          "value": "2.162",
+          "sigma": "0.008",
+          "unit": "g/cm³",
+          "reference": "O"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.37809042",
+          "sigma": null,
+          "unit": "d",
+          "reference": "Q"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "4.61",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "Q"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "3.34",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "R"
+        },
+        "geometricAlbedo": {
+          "value": "0.090",
+          "sigma": "0.003",
+          "unit": "1",
+          "reference": "P"
+        },
+        "equatorialGravity": {
+          "value": "0.27",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "0.51",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "projects/ceres.orbcraft.json"
+    },
+    {
+      "name": "Pluto",
+      "kind": "dwarfPlanet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "1188.3",
+          "sigma": "1.6",
+          "unit": "km",
+          "reference": "D"
+        },
+        "meanRadius": {
+          "value": "1188.3",
+          "sigma": "1.6",
+          "unit": "km",
+          "reference": "D"
+        },
+        "mass": {
+          "value": "13024.6",
+          "sigma": "6.0",
+          "unit": "10^18 kg",
+          "reference": "N"
+        },
+        "bulkDensity": {
+          "value": "1.853",
+          "sigma": "0.004",
+          "unit": "g/cm³",
+          "reference": "N"
+        },
+        "siderealRotationPeriod": {
+          "value": "-6.3872",
+          "sigma": null,
+          "unit": "d",
+          "reference": "C"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "247.92065",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "B"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-1.0",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "Q"
+        },
+        "geometricAlbedo": {
+          "value": "0.3",
+          "sigma": null,
+          "unit": "1",
+          "reference": "B"
+        },
+        "equatorialGravity": {
+          "value": "0.62",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "1.21",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "projects/pluto.orbcraft.json"
+    },
+    {
+      "name": "Eris",
+      "kind": "dwarfPlanet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "1200",
+          "sigma": "50",
+          "unit": "km",
+          "reference": "S"
+        },
+        "meanRadius": {
+          "value": "1200",
+          "sigma": "50",
+          "unit": "km",
+          "reference": "S"
+        },
+        "mass": {
+          "value": "16600",
+          "sigma": "200",
+          "unit": "10^18 kg",
+          "reference": "S"
+        },
+        "bulkDensity": {
+          "value": "2.3",
+          "sigma": "0.3",
+          "unit": "g/cm³",
+          "reference": "S"
+        },
+        "siderealRotationPeriod": {
+          "value": "1.079",
+          "sigma": null,
+          "unit": "d",
+          "reference": "Y"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "557.56",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "Q"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-1.1",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "Q"
+        },
+        "geometricAlbedo": {
+          "value": "0.84",
+          "sigma": null,
+          "unit": "1",
+          "reference": "*"
+        },
+        "equatorialGravity": {
+          "value": "0.77",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "1.36",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "projects/eris.orbcraft.json"
+    },
+    {
+      "name": "Makemake",
+      "kind": "dwarfPlanet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "717",
+          "sigma": "7",
+          "unit": "km",
+          "reference": "T"
+        },
+        "meanRadius": {
+          "value": "714",
+          "sigma": "7",
+          "unit": "km",
+          "reference": "T"
+        },
+        "mass": {
+          "value": "3100",
+          "sigma": null,
+          "unit": "10^18 kg",
+          "reference": "U"
+        },
+        "bulkDensity": {
+          "value": "2.1",
+          "sigma": null,
+          "unit": "g/cm³",
+          "reference": "U"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.937",
+          "sigma": null,
+          "unit": "d",
+          "reference": "Q"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "307.54",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "Q"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "-0.2",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "Q"
+        },
+        "geometricAlbedo": {
+          "value": "0.81",
+          "sigma": "0.02",
+          "unit": "1",
+          "reference": "T"
+        },
+        "equatorialGravity": {
+          "value": "0.40",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "0.76",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "projects/makemake.orbcraft.json"
+    },
+    {
+      "name": "Haumea",
+      "kind": "dwarfPlanet",
+      "parent": "Sun",
+      "measurements": {
+        "equatorialRadius": {
+          "value": "870",
+          "sigma": null,
+          "unit": "km",
+          "reference": "W"
+        },
+        "meanRadius": {
+          "value": "715",
+          "sigma": null,
+          "unit": "km",
+          "reference": "W"
+        },
+        "mass": {
+          "value": "4006",
+          "sigma": "40",
+          "unit": "10^18 kg",
+          "reference": "V"
+        },
+        "bulkDensity": {
+          "value": "2.6",
+          "sigma": null,
+          "unit": "g/cm³",
+          "reference": "W"
+        },
+        "siderealRotationPeriod": {
+          "value": "0.1631",
+          "sigma": null,
+          "unit": "d",
+          "reference": "X"
+        },
+        "siderealOrbitalPeriod": {
+          "value": "284.81",
+          "sigma": null,
+          "unit": "yr",
+          "reference": "Q"
+        },
+        "absoluteVisualMagnitude": {
+          "value": "0.2",
+          "sigma": null,
+          "unit": "mag",
+          "reference": "Q"
+        },
+        "geometricAlbedo": {
+          "value": "0.72",
+          "sigma": null,
+          "unit": "1",
+          "reference": "*"
+        },
+        "equatorialGravity": {
+          "value": "0.35",
+          "sigma": null,
+          "unit": "m/s²",
+          "reference": "*"
+        },
+        "escapeVelocity": {
+          "value": "0.78",
+          "sigma": null,
+          "unit": "km/s",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/planets/phys_par.html",
+      "project": "projects/haumea.orbcraft.json"
+    },
+    {
+      "name": "Moon",
+      "kind": "satellite",
+      "parent": "Earth",
+      "naifId": 301,
+      "measurements": {
+        "GM": {
+          "value": "4902.800",
+          "sigma": "0.001",
+          "unit": "km³/s²",
+          "reference": "DE440"
+        },
+        "meanRadius": {
+          "value": "1737.4",
+          "sigma": "0.1",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "3.344",
+          "sigma": "0.001",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "../moon.orbcraft.json"
+    },
+    {
+      "name": "Phobos",
+      "kind": "satellite",
+      "parent": "Mars",
+      "naifId": 401,
+      "measurements": {
+        "GM": {
+          "value": "0.0007087",
+          "sigma": "0.0000006",
+          "unit": "km³/s²",
+          "reference": "MAR097"
+        },
+        "meanRadius": {
+          "value": "11.08",
+          "sigma": "0.04",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.872",
+          "sigma": "0.076",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/phobos.orbcraft.json"
+    },
+    {
+      "name": "Deimos",
+      "kind": "satellite",
+      "parent": "Mars",
+      "naifId": 402,
+      "measurements": {
+        "GM": {
+          "value": "0.0000962",
+          "sigma": "0.0000028",
+          "unit": "km³/s²",
+          "reference": "MAR097"
+        },
+        "meanRadius": {
+          "value": "6.2",
+          "sigma": "0.24",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.471",
+          "sigma": "0.166",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/deimos.orbcraft.json"
+    },
+    {
+      "name": "Io",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 501,
+      "measurements": {
+        "GM": {
+          "value": "5959.91547",
+          "sigma": "0.00135",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "1821.49",
+          "sigma": "0.50",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "3.5276",
+          "sigma": "0.0029",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/io.orbcraft.json"
+    },
+    {
+      "name": "Europa",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 502,
+      "measurements": {
+        "GM": {
+          "value": "3202.71210",
+          "sigma": "0.00181",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "1560.80",
+          "sigma": "0.30",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "3.0130",
+          "sigma": "0.0017",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/europa.orbcraft.json"
+    },
+    {
+      "name": "Ganymede",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 503,
+      "measurements": {
+        "GM": {
+          "value": "9887.83275",
+          "sigma": "0.00247",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "2631.20",
+          "sigma": "1.70",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.9416",
+          "sigma": "0.0038",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/ganymede.orbcraft.json"
+    },
+    {
+      "name": "Callisto",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 504,
+      "measurements": {
+        "GM": {
+          "value": "7179.28340",
+          "sigma": "0.00324",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "2410.30",
+          "sigma": "1.50",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.8340",
+          "sigma": "0.0034",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/callisto.orbcraft.json"
+    },
+    {
+      "name": "Amalthea",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 505,
+      "measurements": {
+        "GM": {
+          "value": "0.16456",
+          "sigma": "0.00867",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "83.50",
+          "sigma": "3.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.0111",
+          "sigma": "0.1213",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/amalthea.orbcraft.json"
+    },
+    {
+      "name": "Thebe",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 514,
+      "measurements": {
+        "GM": {
+          "value": "0.03015",
+          "sigma": "0.01250",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "49.30",
+          "sigma": "4.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.9000",
+          "sigma": "0.4327",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/thebe.orbcraft.json"
+    },
+    {
+      "name": "Adrastea",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 515,
+      "measurements": {
+        "GM": {
+          "value": "0.00014",
+          "sigma": "0.00020",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "8.20",
+          "sigma": "4.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.9018",
+          "sigma": "1.8507",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/adrastea.orbcraft.json"
+    },
+    {
+      "name": "Metis",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 516,
+      "measurements": {
+        "GM": {
+          "value": "0.00250",
+          "sigma": "0.00160",
+          "unit": "km³/s²",
+          "reference": "JUP365"
+        },
+        "meanRadius": {
+          "value": "21.50",
+          "sigma": "4.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.9002",
+          "sigma": "0.7642",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/metis.orbcraft.json"
+    },
+    {
+      "name": "Himalia",
+      "kind": "satellite",
+      "parent": "Jupiter",
+      "naifId": 506,
+      "measurements": {
+        "GM": {
+          "value": "0.15155",
+          "sigma": "0.05763",
+          "unit": "km³/s²",
+          "reference": "JUP344"
+        },
+        "meanRadius": {
+          "value": "85.00",
+          "sigma": "10.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.8827",
+          "sigma": "0.4580",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/himalia.orbcraft.json"
+    },
+    {
+      "name": "Mimas",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 601,
+      "measurements": {
+        "GM": {
+          "value": "2.50349",
+          "sigma": "0.00014",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "198.20",
+          "sigma": "0.40",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.1501",
+          "sigma": "0.0070",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/mimas.orbcraft.json"
+    },
+    {
+      "name": "Enceladus",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 602,
+      "measurements": {
+        "GM": {
+          "value": "7.21037",
+          "sigma": "0.00009",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "252.10",
+          "sigma": "0.20",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.6097",
+          "sigma": "0.0038",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/enceladus.orbcraft.json"
+    },
+    {
+      "name": "Tethys",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 603,
+      "measurements": {
+        "GM": {
+          "value": "41.21353",
+          "sigma": "0.00031",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "531.10",
+          "sigma": "0.60",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.9840",
+          "sigma": "0.0033",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/tethys.orbcraft.json"
+    },
+    {
+      "name": "Dione",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 604,
+      "measurements": {
+        "GM": {
+          "value": "73.11607",
+          "sigma": "0.00005",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "561.40",
+          "sigma": "0.40",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.4781",
+          "sigma": "0.0032",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/dione.orbcraft.json"
+    },
+    {
+      "name": "Rhea",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 605,
+      "measurements": {
+        "GM": {
+          "value": "153.94175",
+          "sigma": "0.00041",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "763.50",
+          "sigma": "0.60",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.2372",
+          "sigma": "0.0029",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/rhea.orbcraft.json"
+    },
+    {
+      "name": "Titan",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 606,
+      "measurements": {
+        "GM": {
+          "value": "8978.13710",
+          "sigma": "0.00025",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "2574.76",
+          "sigma": "0.02",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.8814",
+          "sigma": "0.0001",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/titan.orbcraft.json"
+    },
+    {
+      "name": "Hyperion",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 607,
+      "measurements": {
+        "GM": {
+          "value": "0.37049",
+          "sigma": "0.00005",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "135.00",
+          "sigma": "4.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.5386",
+          "sigma": "0.0479",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/hyperion.orbcraft.json"
+    },
+    {
+      "name": "Iapetus",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 608,
+      "measurements": {
+        "GM": {
+          "value": "120.51511",
+          "sigma": "0.00242",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "734.30",
+          "sigma": "2.80",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.0887",
+          "sigma": "0.0125",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/iapetus.orbcraft.json"
+    },
+    {
+      "name": "Phoebe",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 609,
+      "measurements": {
+        "GM": {
+          "value": "0.55479",
+          "sigma": "0.00108",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "106.50",
+          "sigma": "0.70",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.6428",
+          "sigma": "0.0326",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/phoebe.orbcraft.json"
+    },
+    {
+      "name": "Janus",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 610,
+      "measurements": {
+        "GM": {
+          "value": "0.12662",
+          "sigma": "0.00007",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "89.2",
+          "sigma": "0.8",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.6381",
+          "sigma": "0.0172",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/janus.orbcraft.json"
+    },
+    {
+      "name": "Epimetheus",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 611,
+      "measurements": {
+        "GM": {
+          "value": "0.03514",
+          "sigma": "0.00002",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "58.2",
+          "sigma": "1.2",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.6375",
+          "sigma": "0.0394",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/epimetheus.orbcraft.json"
+    },
+    {
+      "name": "Helene",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 612,
+      "measurements": {
+        "GM": {
+          "value": "0.00048",
+          "sigma": "0.00002",
+          "unit": "km³/s²",
+          "reference": "SAT441"
+        },
+        "meanRadius": {
+          "value": "18.00",
+          "sigma": "0.40",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.2918",
+          "sigma": "0.0217",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/helene.orbcraft.json"
+    },
+    {
+      "name": "Atlas",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 615,
+      "measurements": {
+        "GM": {
+          "value": "0.00037",
+          "sigma": "0.00001",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "15.1",
+          "sigma": "0.8",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.3850",
+          "sigma": "0.0613",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/atlas.orbcraft.json"
+    },
+    {
+      "name": "Prometheus",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 616,
+      "measurements": {
+        "GM": {
+          "value": "0.01071",
+          "sigma": "0.00001",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "43.1",
+          "sigma": "1.2",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.4784",
+          "sigma": "0.0400",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/prometheus.orbcraft.json"
+    },
+    {
+      "name": "Pandora",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 617,
+      "measurements": {
+        "GM": {
+          "value": "0.00926",
+          "sigma": "0.00002",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "40.6",
+          "sigma": "1.5",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.4948",
+          "sigma": "0.0549",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/pandora.orbcraft.json"
+    },
+    {
+      "name": "Pan",
+      "kind": "satellite",
+      "parent": "Saturn",
+      "naifId": 618,
+      "measurements": {
+        "GM": {
+          "value": "0.00028",
+          "sigma": "0.00014",
+          "unit": "km³/s²",
+          "reference": "SAT415"
+        },
+        "meanRadius": {
+          "value": "14.0",
+          "sigma": "1.2",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "0.3650",
+          "sigma": "0.2052",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/pan.orbcraft.json"
+    },
+    {
+      "name": "Ariel",
+      "kind": "satellite",
+      "parent": "Uranus",
+      "naifId": 701,
+      "measurements": {
+        "GM": {
+          "value": "83.5",
+          "sigma": "1.4",
+          "unit": "km³/s²",
+          "reference": "URA111"
+        },
+        "meanRadius": {
+          "value": "578.9",
+          "sigma": "0.6",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.539",
+          "sigma": "0.026",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/ariel.orbcraft.json"
+    },
+    {
+      "name": "Umbriel",
+      "kind": "satellite",
+      "parent": "Uranus",
+      "naifId": 702,
+      "measurements": {
+        "GM": {
+          "value": "85.1",
+          "sigma": "1.9",
+          "unit": "km³/s²",
+          "reference": "URA111"
+        },
+        "meanRadius": {
+          "value": "584.7",
+          "sigma": "2.8",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.523",
+          "sigma": "0.041",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/umbriel.orbcraft.json"
+    },
+    {
+      "name": "Titania",
+      "kind": "satellite",
+      "parent": "Uranus",
+      "naifId": 703,
+      "measurements": {
+        "GM": {
+          "value": "226.9",
+          "sigma": "4.1",
+          "unit": "km³/s²",
+          "reference": "URA111"
+        },
+        "meanRadius": {
+          "value": "788.9",
+          "sigma": "1.8",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.653",
+          "sigma": "0.032",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/titania.orbcraft.json"
+    },
+    {
+      "name": "Oberon",
+      "kind": "satellite",
+      "parent": "Uranus",
+      "naifId": 704,
+      "measurements": {
+        "GM": {
+          "value": "205.3",
+          "sigma": "5.8",
+          "unit": "km³/s²",
+          "reference": "URA111"
+        },
+        "meanRadius": {
+          "value": "761.4",
+          "sigma": "2.6",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.664",
+          "sigma": "0.050",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/oberon.orbcraft.json"
+    },
+    {
+      "name": "Miranda",
+      "kind": "satellite",
+      "parent": "Uranus",
+      "naifId": 705,
+      "measurements": {
+        "GM": {
+          "value": "4.3",
+          "sigma": "0.2",
+          "unit": "km³/s²",
+          "reference": "URA111"
+        },
+        "meanRadius": {
+          "value": "235.8",
+          "sigma": "0.7",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.178",
+          "sigma": "0.053",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/miranda.orbcraft.json"
+    },
+    {
+      "name": "Triton",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 801,
+      "measurements": {
+        "GM": {
+          "value": "1428.49546",
+          "sigma": "0.61603",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "1352.60",
+          "sigma": "2.40",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "2.0649",
+          "sigma": "0.0110",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/triton.orbcraft.json"
+    },
+    {
+      "name": "Nereid",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 802,
+      "measurements": {
+        "GM": {
+          "value": "0.00000",
+          "sigma": "0.00000",
+          "unit": "km³/s²",
+          "reference": "NEP101"
+        },
+        "meanRadius": {
+          "value": "170.00",
+          "sigma": "25.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": null,
+          "sigma": null,
+          "unit": "g/cm³",
+          "reference": null
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/nereid.orbcraft.json"
+    },
+    {
+      "name": "Naiad",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 803,
+      "measurements": {
+        "GM": {
+          "value": "0.00853",
+          "sigma": "0.00480",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "29.00",
+          "sigma": "6.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.2511",
+          "sigma": "1.0478",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/naiad.orbcraft.json"
+    },
+    {
+      "name": "Thalassa",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 804,
+      "measurements": {
+        "GM": {
+          "value": "0.02359",
+          "sigma": "0.00522",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "40.00",
+          "sigma": "8.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.3184",
+          "sigma": "0.8432",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/thalassa.orbcraft.json"
+    },
+    {
+      "name": "Despina",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 805,
+      "measurements": {
+        "GM": {
+          "value": "0.11673",
+          "sigma": "0.25263",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "74.00",
+          "sigma": "10.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.0304",
+          "sigma": "2.2689",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/despina.orbcraft.json"
+    },
+    {
+      "name": "Galatea",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 806,
+      "measurements": {
+        "GM": {
+          "value": "0.18990",
+          "sigma": "0.76278",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "79.00",
+          "sigma": "12.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.3777",
+          "sigma": "5.5695",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/galatea.orbcraft.json"
+    },
+    {
+      "name": "Larissa",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 807,
+      "measurements": {
+        "GM": {
+          "value": "0.25484",
+          "sigma": "3.12230",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "96.00",
+          "sigma": "7.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.0303",
+          "sigma": "12.626",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/larissa.orbcraft.json"
+    },
+    {
+      "name": "Proteus",
+      "kind": "satellite",
+      "parent": "Neptune",
+      "naifId": 808,
+      "measurements": {
+        "GM": {
+          "value": "2.58342",
+          "sigma": "2.42070",
+          "unit": "km³/s²",
+          "reference": "NEP097"
+        },
+        "meanRadius": {
+          "value": "208.00",
+          "sigma": "8.00",
+          "unit": "km",
+          "reference": "1"
+        },
+        "meanDensity": {
+          "value": "1.0269",
+          "sigma": "0.9695",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/proteus.orbcraft.json"
+    },
+    {
+      "name": "Charon",
+      "kind": "satellite",
+      "parent": "Pluto",
+      "naifId": 901,
+      "measurements": {
+        "GM": {
+          "value": "106.1",
+          "sigma": "0.3",
+          "unit": "km³/s²",
+          "reference": "PLU060"
+        },
+        "meanRadius": {
+          "value": "606.0",
+          "sigma": "0.5",
+          "unit": "km",
+          "reference": "2"
+        },
+        "meanDensity": {
+          "value": "1.853",
+          "sigma": "0.004",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/charon.orbcraft.json"
+    },
+    {
+      "name": "Nix",
+      "kind": "satellite",
+      "parent": "Pluto",
+      "naifId": 902,
+      "measurements": {
+        "GM": {
+          "value": "0.0015",
+          "sigma": "0.0005",
+          "unit": "km³/s²",
+          "reference": "PLU060"
+        },
+        "meanRadius": {
+          "value": "18.0",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "3"
+        },
+        "meanDensity": {
+          "value": "0.88",
+          "sigma": "0.31",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/nix.orbcraft.json"
+    },
+    {
+      "name": "Hydra",
+      "kind": "satellite",
+      "parent": "Pluto",
+      "naifId": 903,
+      "measurements": {
+        "GM": {
+          "value": "0.0020",
+          "sigma": "0.0003",
+          "unit": "km³/s²",
+          "reference": "PLU060"
+        },
+        "meanRadius": {
+          "value": "18.5",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "3"
+        },
+        "meanDensity": {
+          "value": "1.21",
+          "sigma": "0.19",
+          "unit": "g/cm³",
+          "reference": "*"
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/hydra.orbcraft.json"
+    },
+    {
+      "name": "Kerberos",
+      "kind": "satellite",
+      "parent": "Pluto",
+      "naifId": 904,
+      "measurements": {
+        "GM": {
+          "value": "<0.0002",
+          "sigma": null,
+          "unit": "km³/s²",
+          "reference": "PLU060"
+        },
+        "meanRadius": {
+          "value": "6.0",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "3"
+        },
+        "meanDensity": {
+          "value": null,
+          "sigma": null,
+          "unit": "g/cm³",
+          "reference": null
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/kerberos.orbcraft.json"
+    },
+    {
+      "name": "Styx",
+      "kind": "satellite",
+      "parent": "Pluto",
+      "naifId": 905,
+      "measurements": {
+        "GM": {
+          "value": "<0.0003",
+          "sigma": null,
+          "unit": "km³/s²",
+          "reference": "PLU060"
+        },
+        "meanRadius": {
+          "value": "5.2",
+          "sigma": "1.0",
+          "unit": "km",
+          "reference": "3"
+        },
+        "meanDensity": {
+          "value": null,
+          "sigma": null,
+          "unit": "g/cm³",
+          "reference": null
+        }
+      },
+      "source": "https://ssd.jpl.nasa.gov/sats/phys_par/",
+      "project": "projects/styx.orbcraft.json"
+    }
+  ]
+}

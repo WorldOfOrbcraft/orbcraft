@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Io",
+  "planet": {
+    "id": "solar-io",
+    "name": "Io",
+    "radiusM": 1821490,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Io · Jupiter. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 5959.91547 ± 0.00135 km³/s²\nR_mean = 1821.49 ± 0.50 km\nρ = 3.5276 ± 0.0029 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

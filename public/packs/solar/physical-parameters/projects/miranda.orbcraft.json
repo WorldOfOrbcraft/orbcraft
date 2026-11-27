@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Miranda",
+  "planet": {
+    "id": "solar-miranda",
+    "name": "Miranda",
+    "radiusM": 235800,
+    "coordinates": "body-fixed-east-north-degrees"
+  },
+  "camera": {
+    "longitude": 0,
+    "latitude": 0,
+    "zoom": 1.7
+  },
+  "layers": [],
+  "terrain": {
+    "width": 2,
+    "height": 2,
+    "bounds": [
+      -180,
+      -90,
+      180,
+      90
+    ],
+    "values": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "notes": "Miranda · Uranus. Volume-equivalent sphere; surface elevation is unavailable.\n\nJPL SSD\nGM = 4.3 ± 0.2 km³/s²\nR_mean = 235.8 ± 0.7 km\nρ = 1.178 ± 0.053 g/cm³",
+  "referenceUrls": [
+    "https://ssd.jpl.nasa.gov/sats/phys_par/"
+  ],
+  "settings": {
+    "backend": "canvas",
+    "projection": "orthographic",
+    "lod": "sphere",
+    "seaLevelM": 0,
+    "exaggeration": 1,
+    "seed": 1,
+    "scalar": false,
+    "classes": false,
+    "timeMyr": 0,
+    "drift": false
+  }
+}

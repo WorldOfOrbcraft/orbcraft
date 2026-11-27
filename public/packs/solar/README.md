@@ -13,3 +13,5 @@ The original nine projects were loaded through the Studio file input, and the or
 English files live at the pack root. Other languages use `locales/<BCP47>/` with the same filenames. Resolve catalog project links relative to the catalog file. Use name for display and nameZh for the original Simplified Chinese label.
 
 Name references: [NASA planets](https://science.nasa.gov/solar-system/planets/) and [NASA Moon](https://science.nasa.gov/moon/).
+
+[Full physical parameter atlas](physical-parameters/README.md)

@@ -13,3 +13,5 @@ Los nueve proyectos originales se abrieron con el selector de archivos de Studio
 Los archivos en inglés están en la raíz del paquete. Las demás lenguas usan los mismos nombres de archivo en `locales/<BCP47>/`. Las rutas de proyecto se resuelven desde el archivo de catálogo. El campo name contiene el nombre visible y nameZh conserva el nombre en chino simplificado.
 
 Fuentes de los nombres: [planetas, NASA StarChild](https://starchild.gsfc.nasa.gov/docs/StarChild_Spanish/docs/StarChild/solar_system_level1/planets.html) y [Luna, NASA Science](https://assets.science.nasa.gov/content/dam/science/psd/earths-moon/outreach-materials/IOMN-2026-spanish.pdf).
+
+[Parámetros físicos](../../physical-parameters/README.md)
