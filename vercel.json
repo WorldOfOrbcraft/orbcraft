@@ -3,6 +3,10 @@
   "outputDirectory": "demo-dist",
   "rewrites": [
     {
+      "source": "/graph-data/technology.json",
+      "destination": "https://orbcraft-tech-data.vercel.app/technology.json"
+    },
+    {
       "source": "/packs/:path*",
       "destination": "https://orbcraft-atlas-data.vercel.app/packs/:path*"
     },
