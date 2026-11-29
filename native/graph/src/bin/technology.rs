@@ -14,6 +14,8 @@ struct Tech {
     cost: serde_json::Value,
     prerequisites: Vec<String>,
     prereq_alts: Vec<Vec<String>>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 #[derive(Serialize)]
 struct Node<'a> {
@@ -28,10 +30,18 @@ struct Node<'a> {
     x: f64,
     y: f64,
     group: usize,
+    #[serde(flatten)]
+    extra: &'a BTreeMap<String, serde_json::Value>,
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = env::args().collect();
-    let mut techs: Vec<Tech> = serde_json::from_slice(&fs::read(&args[1])?)?;
+    let mut source: serde_json::Value = serde_json::from_slice(&fs::read(&args[1])?)?;
+    let current = source.is_object();
+    let mut techs: Vec<Tech> = serde_json::from_value(if current {
+        source["techs"].take()
+    } else {
+        source.take()
+    })?;
     techs.sort_by(|a, b| {
         (&a.area, &a.category, a.tier, &a.id).cmp(&(&b.area, &b.category, b.tier, &b.id))
     });
@@ -74,6 +84,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             x: f64::from(t.tier) * 280.,
             y,
             group,
+            extra: &t.extra,
         });
         let mut seen = HashSet::new();
         for key in t.prerequisites.iter().chain(t.prereq_alts.iter().flatten()) {
@@ -91,7 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(
         &args[2],
         serde_json::to_vec(
-            &serde_json::json!({"nodes":nodes,"edges":edges,"source":"AgentMystia/StellarisTechTree","revision":"04144a6ed4e7451c2a2b701d0525fb409d68a441"}),
+            &serde_json::json!({"nodes":nodes,"edges":edges,"source":if current { "Stellaris game definitions" } else { "AgentMystia/StellarisTechTree" },"revision":if current {source["version"].as_str().unwrap()} else {"04144a6ed4e7451c2a2b701d0525fb409d68a441"},"files":source.get("files")}),
         )?,
     )?;
     Ok(())
