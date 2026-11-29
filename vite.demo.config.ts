@@ -1,15 +1,13 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { pageInputs, showcasePages } from "./demo/pages/entries";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [showcasePages(), react()],
   build: {
-    outDir: 'demo-dist',
+    outDir: "demo-dist",
     rollupOptions: {
-      input: {
-        index: 'index.html', studio: 'studio.html', engines: 'engines.html',
-        graph: 'graph.html', host: 'host.html', gas: 'gas.html', stellaris: 'stellaris.html', thematic: 'thematic.html',
-      },
+      input: pageInputs,
     },
   },
-})
+});
