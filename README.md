@@ -52,6 +52,11 @@ npx orbcraft-compat itowns
 构建库和示例，并验证画布交互、模块释放以及独立宿主从 tarball 安装和启动 iTowns。
 已有当前构建产物时可以运行 `npm run test:built`。消费者测试需要访问 npm registry。
 
+地形扩散、板块栅格重建和可见像素的高程采样、晕渲与着色使用 Rust/WASM。
+发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
+先安装 `wasm32-unknown-unknown` Rust target，再运行 `npm run build:kernels`，
+并把更新后的 `src/native/kernels.wasm` 与源代码一同提交。受 CSP 管理的宿主需要允许 WebAssembly 编译。
+
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
 
 Studio 位于 `/studio.html`，外部引擎 `/engines.html`，气态巨星

@@ -40,7 +40,7 @@ the address Vite prints and click Search. For an HTTPS Orbcraft deployment,
 use an HTTPS inventory-enabled Solar origin reachable by the browser.
 Leave the service URL empty to use the bundled [manifest and shards](snapshot/manifest.json).
 The [fixed registry](registry.md) also links the mapped bodies to available Studio projects.
-To reproduce the static bundle, run `node scripts/solar-inventory/bundle.mjs <inventory-dir>` from Orbcraft.
+To reproduce the static bundle, install Go 1.24+ and run `node scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. With no output directory it writes the inventory snapshot beside this README.
 
 From Orbcraft, verify the service against the inventory it serves:
 

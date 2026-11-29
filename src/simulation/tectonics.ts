@@ -1,6 +1,7 @@
 import type {Geometry, Position} from 'geojson'
 import type {LonLat, Planet, VectorLayer} from '../core/types'
-import {sampleElevation, type ElevationGrid} from '../terrain/grid'
+import {copyGridResult, prepareKernel} from '../native/kernels'
+import type {ElevationGrid} from '../terrain/grid'
 export interface PlateMotion {id: string; pole: LonLat; degreesPerMyr: number}
 export interface KinematicPlate extends PlateMotion {
   /** Centre of this plate's spherical Voronoi cell at the authored epoch. */
@@ -41,7 +42,7 @@ export function reconstructLayers(layers: readonly VectorLayer[], motions: Reado
   return layers.map(layer => ({...layer, features: layer.features.map(feature => motions[feature.id] ? {...feature, geometry: rotateGeometry(feature.geometry, motions[feature.id], timeMyr)} : feature)}))
 }
 
-interface PreparedPlate {motion: KinematicPlate; center: V3; inverse: (point: V3) => V3}
+interface PreparedPlate {motion: KinematicPlate; center: V3}
 
 function owningPlate(point: V3, plates: readonly PreparedPlate[]) {
   let owner = plates[0], score = -Infinity
@@ -72,7 +73,7 @@ function firstPosition(geometry: Geometry): Position | undefined {
  * nearest moved centre, and gaps have no elevation data. */
 export function reconstructPlateDrift(terrain: ElevationGrid, layers: VectorLayer[], model: readonly KinematicPlate[], timeMyr: number): PlateDriftResult {
   if (timeMyr === 0 || !model.some(plate => plate.degreesPerMyr !== 0)) return {terrain, layers}
-  const plates = model.map(motion => ({motion, center: vector(motion.center), inverse: rotation(motion, -timeMyr)}))
+  const plates = model.map(motion => ({motion, center: vector(motion.center)}))
   const reconstructedLayers = layers.map(layer => ({...layer, features: layer.features.map(feature => {
     const anchor = firstPosition(feature.geometry)
     if (!anchor) return feature
@@ -80,25 +81,12 @@ export function reconstructPlateDrift(terrain: ElevationGrid, layers: VectorLaye
     return {...feature, geometry: rotateGeometry(feature.geometry, motion, timeMyr)}
   })}))
 
-  const [west, south, east, north] = terrain.bounds
   const {width, height, bounds} = terrain
-  const values = new Float32Array(width * height)
-  for (let y = 0; y < height; y++) {
-    const latitude = north - y / (height - 1) * (north - south)
-    for (let x = 0; x < width; x++) {
-      const longitude = west + x / (width - 1) * (east - west)
-      const destination = vector([east - west === 360 && x === width - 1 ? west : longitude, latitude])
-      let heightM = NaN, best = -Infinity
-      for (const plate of plates) {
-        const source = plate.inverse(destination), score = dot(source, plate.center)
-        if (score <= best || owningPlate(source, plates) !== plate) continue
-        best = score
-        const [lon, lat] = coordinates(source)
-        heightM = sampleElevation(terrain, lon, lat) ?? NaN
-      }
-      values[y * width + x] = heightM
-    }
-  }
+  const {wasm, args} = prepareKernel(terrain, terrain.values.length, 4 + 5 * model.length)
+  args.set(bounds)
+  model.forEach((plate, i) => args.set([...plate.center, ...plate.pole, -timeMyr * plate.degreesPerMyr * rad], 4 + i * 5))
+  const address = wasm.drift(width, height, terrain.noData ?? NaN)
+  const values = copyGridResult(wasm.memory, address, terrain.values.length)
   return {terrain: {width, height, bounds, values}, layers: reconstructedLayers}
 }
 export function boundaryMotion(planet: Planet, point: LonLat, normalTowardB: V3, a: PlateMotion, b: PlateMotion) {

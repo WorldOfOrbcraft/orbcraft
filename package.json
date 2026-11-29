@@ -148,6 +148,7 @@
     }
   },
   "scripts": {
+    "build:kernels": "rustc --edition=2021 --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=3 -C panic=abort -C strip=symbols native/kernels.rs -o src/native/kernels.wasm",
     "check": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "test": "npm run build && npm run test:built",
     "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
