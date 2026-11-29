@@ -148,8 +148,20 @@ pub extern "C" fn buffer(len: usize) -> *mut u8 {
 }
 #[no_mangle]
 pub extern "C" fn load_scene() -> bool {
-    VIEW.with_borrow_mut(|v| match serde_json::from_slice(&v.input) {
+    VIEW.with_borrow_mut(|v| match serde_json::from_slice::<Scene>(&v.input) {
         Ok(s) => {
+            let ids: HashSet<_> = s.nodes.iter().map(|n| n.id).collect();
+            if ids.len() != s.nodes.len()
+                || s.edges
+                    .iter()
+                    .any(|(a, b, _)| !ids.contains(a) || !ids.contains(b))
+                || s.nodes.iter().any(|n| {
+                    n.id > i32::MAX as u32
+                        || (s.tree && n.parent.is_some_and(|p| !ids.contains(&p)))
+                })
+            {
+                return false;
+            }
             v.load(s);
             true
         }

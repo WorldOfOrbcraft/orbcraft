@@ -7,14 +7,15 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.6.1 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.6.1.tgz
+gh release download v0.7.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.7.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
 
 | 导入路径（省略包名前缀） | 宿主依赖 |
 | --- | --- |
+| `/graph` | Rust/WASM 二维图浏览器，支持树和带任选前置组的有向图。 |
 | `/render/worker` | 无额外依赖。合并待绘制帧，按请求版本发布结果。 |
 | `/data/cache` | 无额外依赖。提供按字节计量的缓存、请求共享与分段读取。 |
 | `/data/stream` | 无额外依赖。控制分片预取数量，顺序消费结果并支持取消。 |
