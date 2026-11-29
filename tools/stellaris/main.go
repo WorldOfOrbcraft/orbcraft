@@ -21,7 +21,6 @@ type pair struct {
 	value any
 }
 
-var token = regexp.MustCompile(`#[^\n]*|"(?:\\.|[^"\\])*"|[{}=]|[^\s{}=#"]+`)
 var loc = regexp.MustCompile(`(?m)^[\t ]*([\w.-]+):\d*[\t ]*"([^"\n]*)"`)
 var alias = regexp.MustCompile(`\$([\w.-]+)\$`)
 
@@ -36,9 +35,52 @@ func fields(b block) []pair {
 	}
 	return out
 }
+
+// nextToken returns a slice of the source and advances past comments and whitespace.
+func nextToken(source string, pos *int) string {
+	for *pos < len(source) {
+		start := *pos
+		ch := source[start]
+		*pos++
+		switch ch {
+		case ' ', '\t', '\n', '\r', '\f', '\v':
+			continue
+		case '#':
+			end := strings.IndexByte(source[*pos:], '\n')
+			if end < 0 {
+				*pos = len(source)
+			} else {
+				*pos += end + 1
+			}
+			continue
+		case '{', '}', '=':
+			return source[start:*pos]
+		case '"':
+			for *pos < len(source) {
+				c := source[*pos]
+				*pos++
+				if c == '\\' && *pos < len(source) {
+					*pos++
+					continue
+				}
+				if c == '"' {
+					break
+				}
+			}
+		default:
+			for *pos < len(source) && !strings.ContainsRune(" \t\n\r\f\v#{}=\"", rune(source[*pos])) {
+				*pos++
+			}
+		}
+		return source[start:*pos]
+	}
+	return ""
+}
 func parse(raw []byte) ([]pair, error) {
 	stack := []block{nil}
-	for _, tok := range token.FindAllString(strings.TrimPrefix(string(raw), "\uFEFF"), -1) {
+	source := strings.TrimPrefix(string(raw), "\uFEFF")
+	pos := 0
+	for tok := nextToken(source, &pos); tok != ""; tok = nextToken(source, &pos) {
 		n := len(stack) - 1
 		switch tok {
 		case "{":
@@ -50,9 +92,7 @@ func parse(raw []byte) ([]pair, error) {
 			stack[n-1] = append(stack[n-1], stack[n])
 			stack = stack[:n]
 		default:
-			if tok[0] != '#' {
-				stack[n] = append(stack[n], strings.Trim(tok, "\""))
-			}
+			stack[n] = append(stack[n], strings.Trim(tok, "\""))
 		}
 	}
 	if len(stack) != 1 {
@@ -327,14 +367,23 @@ func collect(root, output string) error {
 		table := map[string]string{}
 		var keys []string
 		err = visit(filepath.Join(root, "localisation", lang), "*.yml", true, func(_ string, raw []byte) error {
-			for _, m := range loc.FindAllStringSubmatch(strings.TrimPrefix(string(raw), "\uFEFF"), -1) {
-				k := m[1]
-				if wanted[k] || strings.HasPrefix(k, "tech_") {
-					if _, ok := table[k]; !ok {
-						keys = append(keys, k)
-					}
-					table[k] = m[2]
+			source := strings.TrimPrefix(string(raw), "\uFEFF")
+			for len(source) > 0 {
+				var line string
+				line, source, _ = strings.Cut(source, "\n")
+				key, _, ok := strings.Cut(strings.TrimLeft(line, " \t"), ":")
+				if !ok || (!wanted[key] && !strings.HasPrefix(key, "tech_")) {
+					continue
 				}
+				m := loc.FindStringSubmatch(line)
+				if m == nil {
+					continue
+				}
+				key = strings.Clone(key)
+				if _, ok := table[key]; !ok {
+					keys = append(keys, key)
+				}
+				table[key] = strings.Clone(m[2])
 			}
 			return nil
 		})
