@@ -1,5 +1,34 @@
 import {test, expect} from '@playwright/test'
-import {preview} from 'vite'
+import {createServer, preview} from 'vite'
+
+test('changing only vector selection leaves the terrain preview and worker idle', async ({page}) => {
+  const server = await createServer({configFile: false, publicDir: false,
+    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react-dom/client', 'd3-geo']},
+    server: {host: '127.0.0.1', port: 0}})
+  try {
+    await server.listen()
+    await page.addInitScript(() => {
+      window.terrainWork = {renders: 0, paints: 0}
+      const post = Worker.prototype.postMessage, put = CanvasRenderingContext2D.prototype.putImageData
+      Worker.prototype.postMessage = function (message, ...rest) {
+        if (message.type === 'render') window.terrainWork.renders++
+        return post.call(this, message, ...rest)
+      }
+      CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+        window.terrainWork.paints++
+        return put.apply(this, args)
+      }
+    })
+    await page.goto(new URL('tests/fixtures/canvas-selection.html', server.resolvedUrls.local[0]).href)
+    await expect(page.locator('canvas[data-frame]')).toBeVisible()
+    const vector = page.locator('canvas[data-render-count]')
+    const before = await vector.getAttribute('data-render-count')
+    const terrain = await page.evaluate(() => window.terrainWork)
+    await page.getByRole('button').click()
+    await expect(vector).not.toHaveAttribute('data-render-count', before)
+    expect(await page.evaluate(() => window.terrainWork)).toEqual(terrain)
+  } finally {await server.close()}
+})
 
 test('drag updates the controlled camera, drawing and geographic pick', async ({page}) => {
   const server = await preview({configFile: false, build: {outDir: 'demo-dist'}, preview: {host: '127.0.0.1', port: 0}})

@@ -11,8 +11,10 @@ export interface TerrainFrame {
   id: number; camera: Camera; projection: ProjectionId; viewport: Viewport
   width: number; height: number; planet: Planet; style: TerrainStyle
 }
-/** Same camera and inverse clipping as vectors, including the globe limb. */
-export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = [], cache?: RasterProjectionCache): Uint8ClampedArray {
+/** Same camera and inverse clipping as vectors, including the globe limb.
+ * Set reuseGrid for immutable revisions (or revisions linked by recordGridEdit).
+ * The default also observes direct mutation of a caller-owned values array. */
+export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = [], cache?: RasterProjectionCache, reuseGrid = false): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
   const projection = createProjection(frame.projection, frame.camera, frame.viewport)
   const surface = layers.length ? surfacePainter(layers) : undefined
@@ -24,7 +26,7 @@ export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFra
   // Keep projection/clipping in D3. Send only visible coordinates in bounded
   // batches and composite surface layers over the resulting terrain pixels.
   const capacity = Math.min(4096, frame.width * frame.height)
-  const {wasm, args} = prepareKernel(grid, 0, 4 + 2 * capacity, 4 * capacity)
+  const {wasm, args} = prepareKernel(grid, 0, 4 + 2 * capacity, 4 * capacity, reuseGrid)
   args.set(grid.bounds)
   const colors = new Uint8Array(wasm.memory.buffer, wasm.rgba_ptr(), 4 * capacity)
   const offsets = new Uint32Array(capacity)

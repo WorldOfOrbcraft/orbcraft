@@ -148,13 +148,15 @@
     }
   },
   "scripts": {
-    "build:kernels": "rustc --edition=2021 --crate-type cdylib --target wasm32-unknown-unknown -C opt-level=3 -C panic=abort -C strip=symbols native/kernels.rs -o src/native/kernels.wasm",
+    "build:kernels": "node native/build.mjs build",
     "check": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+    "prepack": "npm run build:kernels && npm run build:lib",
     "test": "npm run build && npm run test:built",
     "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
     "compat": "node scripts/itowns-compat.mjs",
     "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
-    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
+    "build:lib": "node native/build.mjs check && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs",
+    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && npm run build:lib && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
   },
   "dependencies": {
     "@mapbox/martini": "^0.2.0",

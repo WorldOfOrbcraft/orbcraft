@@ -1,8 +1,11 @@
 import {geoDistance, geoArea} from 'd3-geo'
 import type {LonLat, Planet, VectorFeature} from '../core/types'
-import {recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
+import {gridEditRuns, recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
 export interface TerrainBrush {radiusM: number; strengthM: number; mode: 'raise' | 'lower' | 'flatten'; targetM?: number}
 export function paintTerrain(grid: ElevationGrid, planet: Planet, center: LonLat, brush: TerrainBrush): ElevationGrid {
+  return dab(grid, planet, center, brush)
+}
+function dab(grid: ElevationGrid, planet: Planet, center: LonLat, brush: TerrainBrush, working?: Float32Array): ElevationGrid {
   if (brush.radiusM <= 0 || !Number.isFinite(brush.radiusM) || brush.strengthM < 0) throw Error('Invalid terrain brush')
   const [west, south, east, north] = grid.bounds
   const radians = Math.PI / 180, step = (east - west) / (grid.width - 1)
@@ -34,7 +37,7 @@ export function paintTerrain(grid: ElevationGrid, planet: Planet, center: LonLat
         const delta = brush.strengthM * (1 - distance / brush.radiusM) ** 2, target = (brush.targetM ?? 0) - value
         const next = Math.fround(value + (brush.mode === 'flatten' ? Math.sign(target) * Math.min(Math.abs(target), delta) : brush.mode === 'raise' ? delta : -delta))
         if (Object.is(next, value)) continue
-        values ??= grid.values.slice()
+        values ??= working ?? grid.values.slice()
         values[i] = next
         const previous = runs.at(-1)
         if (previous && x > 0 && previous.start + previous.count === i) previous.count++
@@ -50,6 +53,41 @@ export function paintTerrain(grid: ElevationGrid, planet: Planet, center: LonLat
   Object.defineProperty(result, 'dirtyRegion', {value: {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1}})
   return recordGridEdit(result, grid, runs)
 }
+interface ChangedRun extends GridRun {before: Float32Array; after: Float32Array}
+
+/** Each preview has a fresh revision. Its samples are mutable until the stroke finishes. */
+export class TerrainStroke {
+  private preview: ElevationGrid
+  private touched: GridRun[] = []
+  constructor(private readonly base: ElevationGrid) {this.preview = base}
+  paint(planet: Planet, center: LonLat, brush: TerrainBrush) {
+    const previous = this.preview
+    const working = previous === this.base ? undefined : previous.values
+    this.preview = dab(previous, planet, center, brush, working)
+    if (previous !== this.preview) {
+      for (const run of gridEditRuns(previous, this.preview)!) this.touched.push(run)
+    }
+    return this.preview
+  }
+  finish(): ChangedRun[] {
+    const merged: GridRun[] = []
+    for (const run of this.touched.sort((a, b) => a.start - b.start)) {
+      const prior = merged.at(-1)
+      if (prior && run.start <= prior.start + prior.count) {
+        prior.count = Math.max(prior.count, run.start + run.count - prior.start)
+      } else merged.push({...run})
+    }
+    return merged.map(({start, count}) => ({start, count,
+      before: this.base.values.slice(start, start + count), after: this.preview.values.slice(start, start + count)}))
+  }
+}
+
+export function replayStroke(grid: ElevationGrid, runs: readonly ChangedRun[], direction: 'before' | 'after') {
+  const values = grid.values.slice()
+  for (const run of runs) values.set(run[direction], run.start)
+  return recordGridEdit({...grid, values}, grid, runs)
+}
+
 export function draftFeature(id: string, mode: 'point' | 'line' | 'polygon', points: LonLat[], label: string): VectorFeature {
   if (points.length < (mode === 'point' ? 1 : mode === 'line' ? 2 : 3)) throw Error('Not enough vertices')
   let ring = [...points, points[0]]

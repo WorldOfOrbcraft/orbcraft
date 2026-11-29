@@ -38,9 +38,9 @@ rtk node --experimental-strip-types scripts/build-body-inventory.mjs --sources .
 Start `rtk npm run dev` from Orbcraft, then open `/packs/solar/inventory/` at
 the address Vite prints and click Search. For an HTTPS Orbcraft deployment,
 use an HTTPS inventory-enabled Solar origin reachable by the browser.
-Leave the service URL empty to use the bundled [manifest and shards](snapshot/manifest.json).
+Leave the service URL empty to use the bundled [snapshot selected by the current pointer](snapshot/current.json).
 The [fixed registry](registry.md) also links the mapped bodies to available Studio projects.
-To reproduce the static bundle, install Go 1.24+ and run `node scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. With no output directory it writes the inventory snapshot beside this README.
+To reproduce the static bundle, install Go 1.24+ and run `node scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. The packer completes an immutable generation under `versions/` before replacing `current.json`. Readers pin its directory while paging. The original flat snapshot is selected by `{"directory":"."}`. Keep earlier generations while readers may still need them. With no output directory it writes the inventory snapshot beside this README.
 
 From Orbcraft, verify the service against the inventory it serves:
 

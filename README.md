@@ -54,8 +54,9 @@ npx orbcraft-compat itowns
 
 地形扩散、板块栅格重建和可见像素的高程采样、晕渲与着色使用 Rust/WASM。
 发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
-先安装 `wasm32-unknown-unknown` Rust target，再运行 `npm run build:kernels`，
-并把更新后的 `src/native/kernels.wasm` 与源代码一同提交。受 CSP 管理的宿主需要允许 WebAssembly 编译。
+运行 `npm run build:kernels`。rustup 按仓库的工具链配置安装编译器和 WASM target。
+将源码、`src/native/kernels.wasm` 和 `native/kernels.sha256` 一同提交。普通库构建校验两份文件的摘要，
+`npm pack` 和 `npm publish` 会从 Rust 源码重新构建发布库。受 CSP 管理的宿主需要允许 WebAssembly 编译。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
 

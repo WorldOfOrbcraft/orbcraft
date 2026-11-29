@@ -113,7 +113,33 @@ func process(source, stage string, part shard, filter []byte) error {
 	return os.WriteFile(filepath.Join(stage, part.File), data, 0644)
 }
 
+type snapshotPointer struct {
+	Directory string `json:"directory"`
+}
+
+func resolveSource(root string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join(root, "current.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return root, nil
+	} // Upstream Solar's flat inventory.
+	if err != nil {
+		return "", err
+	}
+	var pointer snapshotPointer
+	if err := json.Unmarshal(raw, &pointer); err != nil {
+		return "", err
+	}
+	if !filepath.IsLocal(pointer.Directory) {
+		return "", fmt.Errorf("invalid snapshot directory %q", pointer.Directory)
+	}
+	return filepath.Join(root, pointer.Directory), nil
+}
+
 func bundle(source, target string) error {
+	source, err := resolveSource(source)
+	if err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(filepath.Join(source, "manifest.json"))
 	if err != nil {
 		return err
@@ -179,18 +205,51 @@ func bundle(source, target string) error {
 	if err = os.WriteFile(filepath.Join(stage, "manifest.json"), raw, 0644); err != nil {
 		return err
 	}
-	for _, s := range m.Shards {
-		if err = os.Rename(filepath.Join(stage, s.File), filepath.Join(target, s.File)); err != nil {
+	// Readers pin one immutable directory for the lifetime of a session.
+	// Include the search index in the version so a new index can accompany
+	// the same upstream manifest without overwriting an active reader.
+	version := fmt.Sprintf("%x-%x", sha256.Sum256(raw), sha256.Sum256(filters))
+	versions := filepath.Join(target, "versions")
+	if err := os.MkdirAll(versions, 0755); err != nil {
+		return err
+	}
+	published := filepath.Join(versions, version)
+	if err := os.Rename(stage, published); err != nil {
+		// A concurrent or previous successful build can own this generation.
+		existing, readErr := os.ReadFile(filepath.Join(published, "manifest.json"))
+		if readErr != nil || !bytes.Equal(existing, raw) {
 			return err
 		}
 	}
-	for _, name := range []string{"filters.bgz", "manifest.json"} {
-		if err = os.Rename(filepath.Join(stage, name), filepath.Join(target, name)); err != nil {
-			return err
-		}
+	if err := publishCurrent(target, version); err != nil {
+		return err
 	}
 	fmt.Printf("%d records bundled\n", total)
 	return nil
+}
+
+func publishCurrent(target, version string) error {
+	data, err := json.Marshal(snapshotPointer{"versions/" + version})
+	if err != nil {
+		return err
+	}
+	pointer, err := os.CreateTemp(target, ".current-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(pointer.Name())
+	if _, err = pointer.Write(append(data, '\n')); err != nil {
+		pointer.Close()
+		return err
+	}
+	if err = pointer.Chmod(0644); err != nil {
+		pointer.Close()
+		return err
+	}
+	if err = pointer.Close(); err != nil {
+		return err
+	}
+	return os.Rename(pointer.Name(), filepath.Join(target, "current.json"))
 }
 
 func main() {
