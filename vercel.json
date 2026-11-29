@@ -1,4 +1,14 @@
 {
-  "buildCommand": "npm run build",
-  "outputDirectory": "demo-dist"
+  "buildCommand": "node scripts/build-showcase.mjs",
+  "outputDirectory": "demo-dist",
+  "rewrites": [
+    {
+      "source": "/packs/:path*",
+      "destination": "https://orbcraft-atlas-data.vercel.app/packs/:path*"
+    }
+  ],
+  "framework": null,
+  "git": {
+    "deploymentEnabled": false
+  }
 }

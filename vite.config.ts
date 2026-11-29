@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite'
-import './scripts/project-directory.mjs'
 import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: './',
