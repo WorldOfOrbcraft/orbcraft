@@ -36,6 +36,7 @@ function App() {
       </div>
     </section>
     <nav className="showcase-links" aria-label="功能与内容包">
+      <a href="/graph.html?view=evo">生命分类图谱</a><a href="/graph.html?view=tech">群星科技依赖</a>
       <a href="/packs/index.html">浏览内容包</a><a href="/packs/solar/inventory/index.zh-Hans.html">太阳系天体目录</a>
       <a href="/thematic.html">专题地图</a><a href="/gas.html">气态行星</a><a href="/stellaris.html">群星地图</a>
       <a href="/engines.html">引擎集成</a><a href="/host.html">宿主示例</a>

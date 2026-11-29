@@ -9,6 +9,7 @@ export default defineConfig({
     lib: {
       entry: {
         orbcraft: 'src/index.ts',
+        graph: 'src/graph/index.ts',
         view: 'src/view/index.ts',
         canvas: 'src/render/canvas.ts',
         overlays: 'src/overlays/index.ts',

@@ -18,6 +18,10 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
     },
+    "./graph": {
+      "types": "./dist/types/graph/index.d.ts",
+      "import": "./dist/graph.js"
+    },
     "./react": {
       "types": "./dist/types/react/index.d.ts",
       "import": "./dist/react.js"
