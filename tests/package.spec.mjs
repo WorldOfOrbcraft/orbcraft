@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {access, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {test, expect} from '@playwright/test'
+import {build, preview} from 'vite'
+
+test('packed core and explicitly installed iTowns host', async ({page}) => {
+  test.setTimeout(300_000)
+  const root = await mkdtemp(join(tmpdir(), 'orbcraft-consumer-'))
+  const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {cwd, encoding: 'utf8'})
+  let server
+  try {
+    const [pack] = JSON.parse(npm(process.cwd(), 'pack', '--json', '--pack-destination', root))
+    const files = new Set(pack.files.map(file => './' + file.path))
+    const pkg = JSON.parse(npm(process.cwd(), 'pkg', 'get', 'exports'))
+    for (const target of Object.values(pkg)) {
+      assert.ok(files.has(target.types), target.types)
+      assert.ok(files.has(target.import), target.import)
+    }
+    const host = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + pack.filename}}
+    const install = async () => {
+      await writeFile(join(root, 'package.json'), JSON.stringify(host))
+      npm(root, 'install', '--no-audit', '--no-fund')
+    }
+    await install()
+    for (const dep of ['react', 'three', 'itowns']) {
+      await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
+    }
+    execFileSync(process.execPath, ['--input-type=module', '-e',
+      "import {wrapLongitude} from '@dajiaohuang/orbcraft'; if (wrapLongitude(190) !== -170) throw Error('longitude')"], {cwd: root})
+    const importSubpaths = paths => execFileSync(process.execPath, ['--input-type=module', '-e',
+      "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
+    importSubpaths(['view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
+      'data', 'data/cache', 'data/stream', 'data/xyz', 'render/worker'])
+    host.dependencies.three = '0.184.0'
+    await install()
+    await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})
+    importSubpaths(['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere'])
+    host.dependencies.itowns = '2.46.0'
+    host.dependencies['3d-tiles-renderer'] = '0.5.4'
+    host.overrides = {itowns: {three: '$three'}}
+    await install()
+    execFileSync(process.execPath, [join(root, 'node_modules/@dajiaohuang/orbcraft/scripts/itowns-compat.mjs'), 'itowns'], {cwd: root})
+    await writeFile(join(root, 'index.html'), '<div id="host" style="width:600px;height:400px"></div><script type="module" src="/main.js"></script>')
+    await writeFile(join(root, 'main.js'), `
+      import {mountITowns} from '@dajiaohuang/orbcraft/integrations/itowns'
+      const host = document.querySelector('#host')
+      const view = await mountITowns(host, {longitude: 0, latitude: 0, zoom: 2}, true)
+      view.setCamera({longitude: 10, latitude: 20, zoom: 3})
+      view.setVectors([])
+      document.title = host.querySelector('canvas') ? 'mounted' : 'missing canvas'
+      window.release = () => view.dispose()
+    `)
+    const config = {root, configFile: false, logLevel: 'error', build: {target: 'esnext'}}
+    await build(config)
+    server = await preview({...config, preview: {host: '127.0.0.1', port: 0}})
+    await page.goto(server.resolvedUrls.local[0])
+    await expect(page).toHaveTitle('mounted')
+    await page.evaluate(() => window.release())
+    await expect(page.locator('#host canvas')).toHaveCount(0)
+  } finally {
+    await server?.close()
+    await rm(root, {recursive: true, force: true, maxRetries: 3})
+  }
+})
