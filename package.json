@@ -148,6 +148,9 @@
     }
   },
   "scripts": {
+    "check": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && npm run test:built",
+    "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
     "compat": "node scripts/itowns-compat.mjs",
     "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
     "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
@@ -187,6 +190,7 @@
   },
   "devDependencies": {
     "@openglobus/og": "^0.28.7",
+    "@playwright/test": "^1.65.1",
     "@types/earcut": "^3.0.0",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",

@@ -28,7 +28,7 @@ npm install ./dajiaohuang-orbcraft-0.6.0.tgz
 | `/integrations/maplibre` | `maplibre-gl` |
 | `/integrations/cesium` | `cesium` |
 | `/integrations/openglobus` | `@openglobus/og` |
-| `/integrations/itowns` | `itowns@2.46.0`、`three`。宿主 npm 配置使用 `"overrides": {"itowns": {"three": "$three"}}` 复用同一 Three 实例。 |
+| `/integrations/itowns` | `itowns@2.46.0`、`three@0.184.0`、`3d-tiles-renderer@0.5.4`。安装步骤见下文。 |
 | `/integrations/three-globe` | `three-globe`、`three` |
 | `/integrations/tiles` | `3d-tiles-renderer`、`three` |
 
@@ -36,9 +36,21 @@ npm install ./dajiaohuang-orbcraft-0.6.0.tgz
 
 iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，作为可选对等依赖也会使 npm 在安装核心包时提前解析并遇到冲突。
 
+使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"itowns": {"three": "$three"}}`，然后运行：
+
+```sh
+npm install --save-exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4
+npx orbcraft-compat itowns
+```
+
+宿主提供 Orbcraft 适配器使用的 3D Tiles 版本，npm 为 iTowns 安装其要求的 0.4.x。兼容命令应用于当前安装目录，每次全新安装后重新运行。
+
 ## 本地开发
 
-首次检出运行 `npm ci`，然后运行 `npm run build`。
+首次检出运行 `npm ci`。`npm run check` 检查库和示例的 TypeScript 类型。
+安装测试浏览器（`npx playwright install chromium --only-shell`）后运行 `npm test`，
+构建库和示例，并验证画布交互、模块释放以及独立宿主从 tarball 安装和启动 iTowns。
+已有当前构建产物时可以运行 `npm run test:built`。消费者测试需要访问 npm registry。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
 
