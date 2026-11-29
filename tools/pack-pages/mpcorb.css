@@ -1,0 +1,22 @@
+body {
+  max-width: 48rem;
+  margin: 4rem auto;
+  padding: 0 1rem;
+  font: 1rem/1.5 system-ui;
+}
+form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+input,
+select,
+button {
+  font: inherit;
+  padding: 0.4rem;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
