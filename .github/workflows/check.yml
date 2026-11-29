@@ -10,6 +10,14 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm run build:kernels
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: scripts/solar-inventory/go.mod
+          cache-dependency-path: scripts/solar-inventory/go.sum
+      - run: go test ./...
+        working-directory: scripts/solar-inventory
       - run: npm run check
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm test
