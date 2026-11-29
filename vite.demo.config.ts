@@ -8,7 +8,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: 'index.html', studio: 'studio.html', engines: 'engines.html',
-        host: 'host.html', gas: 'gas.html', stellaris: 'stellaris.html', thematic: 'thematic.html',
+        graph: 'graph.html', host: 'host.html', gas: 'gas.html', stellaris: 'stellaris.html', thematic: 'thematic.html',
       },
     },
   },

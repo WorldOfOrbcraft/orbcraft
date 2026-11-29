@@ -5,6 +5,10 @@
     {
       "source": "/packs/:path*",
       "destination": "https://orbcraft-atlas-data.vercel.app/packs/:path*"
+    },
+    {
+      "source": "/graph-data/:path*",
+      "destination": "https://orbcraft-graph-data.vercel.app/:path*"
     }
   ],
   "framework": null,
