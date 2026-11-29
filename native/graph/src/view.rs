@@ -34,9 +34,10 @@ struct View {
     x: f64,
     y: f64,
     k: f64,
+    label_cell: f64,
     input: Vec<u8>,
 }
-thread_local! {static VIEW:RefCell<View>=RefCell::new(View{k:1.,..View::default()});}
+thread_local! {static VIEW:RefCell<View>=RefCell::new(View{k:1.,label_cell:150.,..View::default()});}
 #[link(wasm_import_module = "canvas")]
 extern "C" {
     fn node(id: u32, x: f64, y: f64, color: u32, selected: u32);
@@ -190,17 +191,21 @@ pub extern "C" fn fit(w: f64, h: f64) {
         if v.order.is_empty() {
             return;
         }
-        let mut xmax = 0f64;
-        let mut ymax = 0f64;
+        let mut xmin = f64::INFINITY;
+        let mut ymin = f64::INFINITY;
+        let mut xmax = f64::NEG_INFINITY;
+        let mut ymax = f64::NEG_INFINITY;
         for n in &v.scene.nodes {
+            xmin = xmin.min(n.x);
+            ymin = ymin.min(n.y);
             xmax = xmax.max(n.x);
             ymax = ymax.max(n.y);
         }
-        v.k = ((w - 40.) / (xmax + 140.))
-            .min((h - 40.) / (ymax + 30.))
+        v.k = ((w - 40.) / (xmax - xmin + 140.))
+            .min((h - 40.) / (ymax - ymin + 30.))
             .clamp(0.015, 1.);
-        v.x = 20. / v.k;
-        v.y = 20. / v.k;
+        v.x = w / (2. * v.k) - (xmin + xmax + 100.) / 2.;
+        v.y = h / (2. * v.k) - (ymin + ymax) / 2.;
     })
 }
 #[no_mangle]
@@ -234,6 +239,16 @@ pub extern "C" fn pick(x: f64, y: f64) -> i32 {
     })
 }
 #[no_mangle]
+pub extern "C" fn label_density(density: f64) {
+    VIEW.with_borrow_mut(|v| {
+        v.label_cell = if density <= 0. {
+            f64::INFINITY
+        } else {
+            150. / density.clamp(0.2, 2.)
+        }
+    });
+}
+#[no_mangle]
 pub extern "C" fn draw(w: f64, h: f64) {
     VIEW.with_borrow(|v| unsafe {
         for &(a, b, g) in &v.scene.edges {
@@ -252,8 +267,11 @@ pub extern "C" fn draw(w: f64, h: f64) {
             }
             let chosen = v.selected == Some(n.id);
             node(n.id, x, y, n.group, chosen as u32);
-            let cell = ((x / 150.).floor() as i32, (y / 18.).floor() as i32);
-            if !chosen && occupied.insert(cell) {
+            let cell = (
+                (x / v.label_cell).floor() as i32,
+                (y / (v.label_cell / 8.).max(15.)).floor() as i32,
+            );
+            if v.label_cell.is_finite() && !chosen && occupied.insert(cell) {
                 label(x + 8., y + 4., n.label.as_ptr(), n.label.len());
             }
         }

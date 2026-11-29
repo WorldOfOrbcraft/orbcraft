@@ -76,16 +76,31 @@ def main():
             if key in records:
                 raise ValueError('Duplicate technology: '+key)
             records[key]=dict(id=key,area=d['area'],tier=int(local.get(d.get('tier'),d.get('tier',0))),category=d.get('category',['unknown'])[0],cost=int(cost) if str(cost).isdigit() else cost,prerequisites=required,prereq_alts=groups,sourceFile=path,rare=d.get('is_rare')=='yes',repeatable='levels' in d and d['levels']!='1',swaps=[s for s in swaps if s])
+    unlocks = {key: set() for key in records}
+    for kind in ['buildings','component_templates','districts','ship_sizes','section_templates','armies','starbase_buildings','starbase_modules','megastructures','edicts']:
+        for path in sorted((root/'common'/kind).glob('*.txt')):
+            for key,body in definitions(path.read_text(encoding='utf-8-sig')):
+                if not isinstance(body,list):
+                    continue
+                d = dict(fields(body))
+                item = d.get('key', key)
+                for prerequisite in d.get('prerequisites',[]):
+                    if isinstance(prerequisite,str) and prerequisite in unlocks:
+                        unlocks[prerequisite].add((kind,item))
+    wanted=set(records)
+    wanted.update(item for group in unlocks.values() for _,item in group)
+    wanted.update(k for r in records.values() for k in r['swaps'])
     names={}
     for lang in ['english','simp_chinese']:
         table={}
         for p in sorted((root/'localisation'/lang).rglob('*.yml')):
-            for key,val in re.findall(r'^\s*(tech_[\w.-]+):\d*\s*"([^"\n]*)"',p.read_text(encoding='utf-8-sig'),re.M):
-                table[key]=val
+            for key,val in re.findall(r'^\s*([\w.-]+):\d*\s*"([^"\n]*)"',p.read_text(encoding='utf-8-sig'),re.M):
+                if key in wanted or key.startswith('tech_'): table[key]=val
         for key,name in list(table.items()):
             table[key]=re.sub(r'\$([\w.-]+)\$',lambda m:table.get(m[1],m[0]),name)
         names[lang]=table
     for key,r in records.items():
+        r['unlocks']=[{'kind':kind,'key':item,'label':names['simp_chinese'].get(item,names['english'].get(item,item))} for kind,item in sorted(unlocks[key])]
         r['name_en']=names['english'].get(key,key)
         r['name']=names['simp_chinese'].get(key,r['name_en'])
         r['swaps']=[names['simp_chinese'].get(k,names['english'].get(k,k)) for k in r['swaps']]
