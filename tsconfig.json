@@ -5,5 +5,5 @@
     "strict": true, "skipLibCheck": true, "verbatimModuleSyntax": true,
     "esModuleInterop": true, "types": ["node", "vite/client"], "noEmit": true
   },
-  "include": ["src", "demo", "*.ts"]
+  "include": ["src", "demo", "tools/pack-pages", "*.ts"]
 }

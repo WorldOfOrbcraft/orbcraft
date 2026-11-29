@@ -3,7 +3,7 @@ import {createServer, preview} from 'vite'
 
 test('changing only vector selection leaves the terrain preview and worker idle', async ({page}) => {
   const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react-dom/client', 'd3-geo']},
+    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'd3-geo']},
     server: {host: '127.0.0.1', port: 0}})
   try {
     await server.listen()
@@ -19,7 +19,10 @@ test('changing only vector selection leaves the terrain preview and worker idle'
         return put.apply(this, args)
       }
     })
-    await page.goto(new URL('tests/fixtures/canvas-selection.html', server.resolvedUrls.local[0]).href)
+    const url = new URL('/canvas-selection', server.resolvedUrls.local[0]).href
+    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
+      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/canvas-selection.tsx"></script>'}))
+    await page.goto(url)
     await expect(page.locator('canvas[data-frame]')).toBeVisible()
     const vector = page.locator('canvas[data-render-count]')
     const before = await vector.getAttribute('data-render-count')

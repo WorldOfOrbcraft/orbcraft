@@ -1,0 +1,41 @@
+body {
+  font:
+    1rem system-ui,
+    sans-serif;
+  max-width: 78rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  color: #172337;
+  background: #f8fafc;
+}
+a {
+  color: #185289;
+}
+label,
+button {
+  margin-right: 0.6rem;
+}
+input,
+select,
+button {
+  font: inherit;
+  padding: 0.35rem;
+}
+section {
+  overflow: auto;
+  margin-block: 1rem;
+}
+table {
+  border-collapse: collapse;
+  background: white;
+}
+td,
+th {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #cad4df;
+  text-align: left;
+  white-space: nowrap;
+}
+nav {
+  margin-block: 1rem;
+}

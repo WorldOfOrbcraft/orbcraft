@@ -1,11 +1,7 @@
-<!DOCTYPE html>
-<div id="host"></div><button>Select point</button>
-<script type="module">
-import {createElement} from 'react'
+import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {PlanetCanvas} from '../../dist/react.js'
 
-const root = createRoot(document.querySelector('#host'))
 const props = {
   planet: {id:'p',name:'P',radiusM:10000,coordinates:'body-fixed-east-north-degrees'},
   camera: {longitude:0,latitude:0,zoom:1}, projection:'orthographic', onCameraChange() {},
@@ -13,7 +9,10 @@ const props = {
   layers: [{id:'places',visible:true,features:[{id:'a',geometry:{type:'Point',coordinates:[0,0]}}]}],
   quality: {refineDelayMs:0},
 }
-root.render(createElement(PlanetCanvas,props))
-document.querySelector('button').onclick = () => root.render(createElement(PlanetCanvas,
-  {...props,selection:{layerId:'places',featureId:'a',position:[0,0]}}))
-</script>
+
+function Fixture() {
+  const [selected, setSelected] = useState(false)
+  return <><PlanetCanvas {...props} selection={selected ? {layerId:'places', featureId:'a', position:[0,0]} : undefined} />
+    <button onClick={()=>setSelected(true)}>Select point</button></>
+}
+createRoot(document.getElementById('host')!).render(<Fixture />)
