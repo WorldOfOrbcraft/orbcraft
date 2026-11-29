@@ -158,7 +158,7 @@
     "test": "npm run build && npm run test:built",
     "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
     "compat": "node scripts/itowns-compat.mjs",
-    "dev": "node scripts/project-directory.mjs && node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --host 127.0.0.1",
+    "dev": "node scripts/project-directory.mjs && node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --config vite.demo.config.ts --host 127.0.0.1",
     "build:lib": "node native/build.mjs check && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs",
     "build": "node scripts/project-directory.mjs && node scripts/assets.mjs && node scripts/itowns-compat.mjs && npm run build:lib && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
   },
