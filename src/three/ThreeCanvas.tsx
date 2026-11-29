@@ -7,6 +7,7 @@ import {normalizeCamera} from '../core/projection'
 import {applyCamera, PlanetObject, positionLonLat} from './PlanetObject'
 import type {LonLat} from '../core/types'
 import {resolveQuality} from '../core/quality'
+const EMPTY_LAYERS = [] as const
 export interface ThreeCanvasProps extends Omit<PlanetCanvasProps, 'projection'> {
   surfaceLayers?: readonly SurfaceLayer[]
   lod?: 'sphere' | 'quadtree'
@@ -33,8 +34,8 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
     let frame: number | null = null, visible = true, disposed = false, count = 0, previousWidth = 0, previousHeight = 0, previousRatio = 0
     let lastCamera = '', lastCameraDrawEnd = -Infinity
     let settleTimer: ReturnType<typeof setTimeout> | undefined
-    let terrain = latest.current.terrain, vectors = latest.current.layers, surface = latest.current.surfaceLayers, selection = latest.current.selection
-    object.setTerrain(terrain); object.setVectors(vectors ?? [], selection); object.setSurfaceLayers(surface ?? [])
+    let terrain = latest.current.terrain, surface = latest.current.surfaceLayers
+    object.setSurfaceLayers(surface ?? [])
     function invalidate() {if (frame === null && !disposed) frame = requestAnimationFrame(draw)}
     function settle() {
       const reduced = budget.ratio !== budget.maximum
@@ -65,13 +66,10 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
         labels.width = width; labels.height = height; previousWidth = width; previousHeight = height; previousRatio = budget.ratio
       }
       camera.aspect = width / height; camera.updateProjectionMatrix(); applyCamera(camera, p.camera)
-      object.planet = p.planet
       object.setQuality(p.quality)
-      if (terrain !== p.terrain) {terrain = p.terrain; object.setTerrain(terrain); p.onTerrainStatus?.('ready')}
-      object.surface.material.uniforms.radiusM.value = p.planet.radiusM
-      object.setStyle(p.terrainStyle?.seaLevelM ?? 0, p.terrainStyle?.exaggeration ?? 1, p.lighting ?? true)
-      if (vectors !== p.layers) {vectors = p.layers; selection = p.selection; object.setVectors(vectors ?? [], selection)}
-      else if (selection !== p.selection) {selection = p.selection; object.setSelection(selection ?? null)}
+      object.updateFrame(p.planet, p.terrain, p.layers ?? EMPTY_LAYERS, p.selection ?? null,
+        p.terrainStyle?.seaLevelM ?? 0, p.terrainStyle?.exaggeration ?? 1, p.lighting ?? true)
+      if (terrain !== p.terrain) {terrain = p.terrain; p.onTerrainStatus?.('ready')}
       if (surface !== p.surfaceLayers) {surface = p.surfaceLayers; object.setSurfaceLayers(surface ?? [])}
       object.setLod(p.lod ?? 'sphere'); object.updateLod(camera.position, height)
       renderer.render(scene, camera)

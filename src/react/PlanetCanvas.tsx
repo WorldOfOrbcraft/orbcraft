@@ -56,6 +56,10 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
     canvas.current!.dataset.projection = props.projection
     canvas.current!.dataset.renderCount = String(Number(canvas.current!.dataset.renderCount ?? 0) + 1)
     canvas.current!.dataset.quality = props.quality?.preset ?? 'balanced'
+    canvas.current!.dataset.cpuMs = String(performance.now() - started)
+  }, [props.camera, props.projection, props.quality, layers, canvasStyle, selection, viewport, interacting, hasSurface, zoomLimits])
+  useEffect(() => {
+    const quality = resolveQuality(props.quality), ratio = Math.min(window.devicePixelRatio, quality.pixelRatio)
     let refineTimer: ReturnType<typeof setTimeout> | undefined
     if (hasSurface) {
       const scale = Math.min(ratio, (interacting ? quality.interactivePixels : quality.refinePixels) / Math.max(viewport.width, viewport.height))
@@ -65,7 +69,7 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
       const previewScale = Math.min(1, quality.previewPixels / Math.max(viewport.width, viewport.height))
       const previewWidth = Math.max(1, Math.round(viewport.width * previewScale)), previewHeight = Math.max(1, Math.round(viewport.height * previewScale))
       const preview = {...request, width: previewWidth, height: previewHeight}
-      const rgba = renderTerrain(props.terrain, preview, props.surfaceLayers)
+      const rgba = renderTerrain(props.terrain, preview, props.surfaceLayers, undefined, true)
       const output = terrainCanvas.current!
       output.width = previewWidth; output.height = previewHeight
       output.getContext('2d')!.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, previewWidth, previewHeight), 0, 0)
@@ -73,9 +77,8 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
       if (interacting || !quality.refineDelayMs) terrainEngine.current!.request(request)
       else refineTimer = setTimeout(() => terrainEngine.current!.request(request), quality.refineDelayMs)
     }
-    canvas.current!.dataset.cpuMs = String(performance.now() - started)
     return () => clearTimeout(refineTimer)
-  }, [props.camera, props.projection, props.terrain, props.planet, props.surfaceLayers, props.quality, layers, canvasStyle, terrainStyle, selection, viewport, interacting, hasSurface])
+  }, [props.camera, props.projection, props.terrain, props.planet, props.surfaceLayers, props.quality, terrainStyle, viewport, interacting, hasSurface, zoomLimits])
   useEffect(() => bindCanvasInteraction(host.current!, latest, camera, setInteracting,
     pixel => pickVector(canvas.current!.getContext('2d')!, hits.current, pixel)), [])
   return <div ref={host} className={props.className} role="region" aria-roledescription="interactive planetary map" aria-label={`${props.planet.name} · arrow keys pan, plus/minus zoom, Home resets`} tabIndex={0}

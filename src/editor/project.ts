@@ -29,13 +29,34 @@ function validateGeometry(geometry: {type: string; coordinates?: unknown; geomet
   function visit(value: unknown, d: number) {if (!Array.isArray(value)) throw Error('Invalid coordinates'); if (!d) {if (value.length < 2 || !value.every(Number.isFinite) || Math.abs(value[1]) > 90) throw Error('Invalid position')} else for (const child of value) visit(child, d - 1)}
   visit(geometry.coordinates, depth)
 }
+interface EditAction<T> {apply(value: T): T; reverse(value: T): T}
+type HistoryEntry<T> = {snapshot: T} | EditAction<T>
+
 export class EditHistory<T> {
-  private undoStack: T[] = []
-  private redoStack: T[] = []
+  private undoStack: HistoryEntry<T>[] = []
+  private redoStack: HistoryEntry<T>[] = []
   constructor(public current: T, private limit = 30) {}
-  commit(next: T) {this.undoStack.push(this.current); if (this.undoStack.length > this.limit) this.undoStack.shift(); this.redoStack = []; this.current = next; return next}
-  undo(): T {if (this.undoStack.length) {this.redoStack.push(this.current); this.current = this.undoStack.pop()!}; return this.current}
-  redo(): T {if (this.redoStack.length) {this.undoStack.push(this.current); this.current = this.redoStack.pop()!}; return this.current}
+  commit(next: T, action?: EditAction<T>) {
+    this.undoStack.push(action ?? {snapshot: this.current})
+    if (this.undoStack.length > this.limit) this.undoStack.shift()
+    this.redoStack = []
+    this.current = next
+    return next
+  }
+  private move(from: HistoryEntry<T>[], to: HistoryEntry<T>[]) {
+    const entry = from.pop()
+    if (!entry) return this.current
+    if ('snapshot' in entry) {
+      to.push({snapshot: this.current})
+      this.current = entry.snapshot
+    } else {
+      this.current = entry.apply(this.current)
+      to.push({apply: entry.reverse, reverse: entry.apply})
+    }
+    return this.current
+  }
+  undo() {return this.move(this.undoStack, this.redoStack)}
+  redo() {return this.move(this.redoStack, this.undoStack)}
   get canUndo() {return this.undoStack.length > 0}
   get canRedo() {return this.redoStack.length > 0}
 }

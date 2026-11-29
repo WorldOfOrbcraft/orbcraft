@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {PlanetCanvas} from '../src/react'
 import {ThreeCanvas} from '../src/three'
 import {projections, resolveQuality, type QualityOptions, type QualityPreset, type LonLat, type MapSelection, type ProjectionId, type SurfaceLayer} from '../src/index'
-import {EditHistory, decodeProject, encodeProject, draftFeature, paintTerrain, type WorldProject} from '../src/editor'
+import {EditHistory, decodeProject, encodeProject, draftFeature, TerrainStroke, replayStroke, type WorldProject} from '../src/editor'
 import {worldPacks, stellarisClasses, stellarisSurfaceLayer} from '../src/worlds'
 import {generateTerrain} from '../src/terrain/procedural'
 import {runSimulation, type KinematicPlate, type PlateDriftResult} from '../src/simulation'
@@ -18,7 +18,7 @@ const referencePlates: readonly KinematicPlate[] = [
 ]
 const stellarisTerrainIds = new Map(stellarisClasses.filter(entry => entry.recipe.kind === 'terrain').map(entry => [`stellaris-${entry.id}`, entry.id]))
 function Studio() {
-  const initial = useMemo(() => worldPacks[0].create(), []), history = useRef(new EditHistory(initial)), stroke = useRef<WorldProject | null>(null)
+  const initial = useMemo(() => worldPacks[0].create(), []), history = useRef(new EditHistory(initial)), stroke = useRef<TerrainStroke | null>(null)
   const [project, setProject] = useState(initial), [backend, setBackend] = useState('three'), [projection, setProjection] = useState<ProjectionId>('equal-earth')
   const [tool, setTool] = useState<Tool>('navigate'), [draft, setDraft] = useState<LonLat[]>([]), [label, setLabel] = useState('新地点')
   const [selection, setSelection] = useState<MapSelection | null>(null), [seaLevel, setSeaLevel] = useState(0), [exaggeration, setExaggeration] = useState(3)
@@ -101,18 +101,40 @@ function Studio() {
   }
   const brush = tool === 'raise' || tool === 'lower' || tool === 'flatten'
   function edit(position: LonLat, phase: 'start' | 'move' | 'end') {
-    if (phase === 'start') stroke.current = currentProject.current
-    if (phase === 'end') {if (stroke.current) {history.current.current = stroke.current; history.current.commit(currentProject.current); stroke.current = null; setProject(currentProject.current)}; return}
-    const current = currentProject.current, next = {...current, terrain: paintTerrain(current.terrain, current.planet, position, {mode: tool as 'raise' | 'lower' | 'flatten', radiusM: brushRadius * 1000, strengthM: strength, targetM: seaLevel})}
-    currentProject.current = next; setProject(next)
+    const current = currentProject.current
+    if (phase === 'start' && !stroke.current) stroke.current = new TerrainStroke(current.terrain)
+    const active = stroke.current
+    if (!active) return
+    if (phase === 'end') {
+      const runs = active.finish()
+      stroke.current = null
+      if (runs.length) {
+        const next = {...current}
+        history.current.commit(next, {
+          apply: p => ({...p, terrain: replayStroke(p.terrain, runs, 'before')}),
+          reverse: p => ({...p, terrain: replayStroke(p.terrain, runs, 'after')}),
+        })
+        currentProject.current = next
+        setProject(next)
+      }
+      return
+    }
+    const terrain = active.paint(current.planet, position, {
+      mode: tool as 'raise' | 'lower' | 'flatten', radiusM: brushRadius * 1000, strengthM: strength, targetM: seaLevel,
+    })
+    if (terrain !== current.terrain) {
+      const next = {...current, terrain}
+      currentProject.current = next
+      setProject(next)
+    }
   }
   function restore(next: WorldProject) {
-    activeJob.current?.abort(); history.current = new EditHistory(next); setProject(next); setDraft([]); setSelection(null)
+    activeJob.current?.abort(); stroke.current = null; history.current = new EditHistory(next); setProject(next); setDraft([]); setSelection(null)
     const s = next.settings
     if (s) {setBackend(s.backend); setProjection(s.projection); setLod(s.lod); setSeaLevel(s.seaLevelM); setExaggeration(s.exaggeration); setSeed(s.seed); setScalar(s.scalar); setClasses(s.classes); setTime(s.timeMyr); setDrift(s.drift)}
     setQuality(s?.quality ?? {preset: 'balanced'})
   }
-  function loadPack(id: string) {activeJob.current?.abort(); const pack = worldPacks.find(item => item.id === id)!; const next = pack.create(); history.current = new EditHistory(next); setProject(next); setTime(0); setDraft([]); setSelection(null); setMessage(pack.description)}
+  function loadPack(id: string) {activeJob.current?.abort(); const pack = worldPacks.find(item => item.id === id)!; const next = pack.create(); stroke.current = null; history.current = new EditHistory(next); setProject(next); setTime(0); setDraft([]); setSelection(null); setMessage(pack.description)}
   async function smooth() {
     activeJob.current?.abort(); const controller = activeJob.current = new AbortController(); setBusy(true)
     const source = project.terrain

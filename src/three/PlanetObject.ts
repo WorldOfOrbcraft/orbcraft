@@ -43,8 +43,14 @@ export class PlanetObject extends THREE.Group {
   private pointIndices = new Map<string, {index: number; color: string}>()
   private quality: QualitySettings = resolveQuality()
   readonly labels: {text: string; position: THREE.Vector3}[] = []
-  constructor(public planet: Planet) {
-    super(); this.name = planet.id
+  private body: Planet
+  get planet() {return this.body}
+  set planet(next: Planet) {
+    const uniforms = this.surface.material.uniforms
+    this.updateFrame(next, this.terrain, this.vectorLayers, this.selected, uniforms.seaLevel.value, uniforms.exaggeration.value, !!uniforms.lighting.value)
+  }
+  constructor(planet: Planet) {
+    super(); this.body = planet; this.name = planet.id
     this.surface.material.side = THREE.DoubleSide
     this.sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), this.surface.material)
     this.add(this.sphere, this.vectors); this.surface.setTerrain(undefined, planet.radiusM)
@@ -55,7 +61,26 @@ export class PlanetObject extends THREE.Group {
   /** Unit direction toward the light in planet-local coordinates. */
   setLightDirection(direction: THREE.Vector3) {this.surface.material.uniforms.lightDirection.value.copy(direction).normalize(); return this}
   setQuality(options?: QualityOptions) {const next = resolveQuality(options); if (next.sphereSegments !== this.quality.sphereSegments) {this.sphere.geometry.dispose(); this.sphere.geometry = new THREE.SphereGeometry(1, next.sphereSegments, Math.ceil(next.sphereSegments / 2))}; this.quality = next}
-  setStyle(seaLevelM: number, exaggeration: number, lighting = true) {const changed = this.surface.material.uniforms.exaggeration.value !== exaggeration; this.surface.material.uniforms.seaLevel.value = seaLevelM; this.surface.material.uniforms.exaggeration.value = exaggeration; this.surface.material.uniforms.lighting.value = +lighting; if (changed) this.setVectors(this.vectorLayers, this.selected)}
+  setStyle(seaLevelM: number, exaggeration: number, lighting = true) {
+    this.updateFrame(this.body, this.terrain, this.vectorLayers, this.selected, seaLevelM, exaggeration, lighting)
+  }
+  updateFrame(planet: Planet, terrain: ElevationGrid | undefined, layers: readonly VectorLayer[], selection: MapSelection | null,
+    seaLevelM: number, exaggeration: number, lighting: boolean) {
+    const uniforms = this.surface.material.uniforms
+    const rebuild = terrain !== this.terrain || layers !== this.vectorLayers ||
+      uniforms.radiusM.value !== planet.radiusM || uniforms.exaggeration.value !== exaggeration
+    this.body = planet
+    if (terrain !== this.terrain) {
+      this.surface.setTerrain(terrain, planet.radiusM)
+      this.terrain = terrain
+    }
+    uniforms.radiusM.value = planet.radiusM
+    uniforms.seaLevel.value = seaLevelM
+    uniforms.exaggeration.value = exaggeration
+    uniforms.lighting.value = +lighting
+    if (rebuild) this.setVectors(layers, selection)
+    else if (selection !== this.selected) this.setSelection(selection)
+  }
   setLod(mode: 'sphere' | 'quadtree') {if (mode === this.lodMode) return; this.lodMode = mode; this.sphere.visible = mode === 'sphere'; if (mode === 'sphere') for (const mesh of this.chunks.values()) mesh.visible = false}
   updateLod(cameraPosition: THREE.Vector3, viewportHeight: number) {
     if (this.lodMode !== 'quadtree') return

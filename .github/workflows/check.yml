@@ -10,6 +10,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node native/build.mjs check
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run build:kernels
       - uses: actions/setup-go@v5

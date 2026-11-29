@@ -1,7 +1,19 @@
 import { bits, byteCount, fields } from './search.mjs'
 
+const root = new URL('./snapshot/', import.meta.url)
+let directoryPromise
+export function snapshotDirectory() {
+  directoryPromise ??= fetch(new URL('current.json', root), {cache: 'no-cache'}).then(async response => {
+    if (response.status === 404) return root // Previously published flat snapshots.
+    if (!response.ok) throw Error(`Snapshot pointer: HTTP ${response.status}`)
+    const {directory} = await response.json()
+    return new URL(directory + '/', root)
+  }).catch(error => {directoryPromise = undefined; throw error})
+  return directoryPromise
+}
+
 async function load(file, signal) {
-  const response = await fetch(new URL('./snapshot/' + file, import.meta.url), { signal })
+  const response = await fetch(new URL(file, await snapshotDirectory()), { signal })
   if (!response.ok) throw Error(`Snapshot file ${file}: HTTP ${response.status}`)
   return response
 }

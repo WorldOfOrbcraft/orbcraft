@@ -1,5 +1,5 @@
 import { solarInventory } from './client.mjs'
-import { snapshotInventory } from './static.mjs'
+import { snapshotDirectory, snapshotInventory } from './static.mjs'
 
 const form = document.querySelector('form')
 const lang = document.documentElement.lang
@@ -58,6 +58,10 @@ async function show(index) {
     cursors[index + 1] = page.nextPageToken
     previous.disabled = index === 0
     next.disabled = !page.nextPageToken
+    if (client === snapshotInventory) {
+      const link = document.querySelector('[data-snapshot-manifest]')
+      link.href = new URL('manifest.json', await snapshotDirectory()).href
+    }
     manifestHash = page.inventoryManifestSha256
     void showProvenance()
     status.textContent = messages[2](index + 1, page.records.length, page.totalRecords.toLocaleString(lang)) + ' · SHA-256 ' + page.inventoryManifestSha256

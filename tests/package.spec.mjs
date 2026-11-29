@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
-import {access, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {access, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test, expect} from '@playwright/test'
@@ -12,24 +12,32 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
   const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {cwd, encoding: 'utf8'})
   let server
   try {
-    const [pack] = JSON.parse(npm(process.cwd(), 'pack', '--json', '--pack-destination', root))
-    const files = new Set(pack.files.map(file => './' + file.path))
-    const pkg = JSON.parse(npm(process.cwd(), 'pkg', 'get', 'exports'))
-    for (const target of Object.values(pkg)) {
-      assert.ok(files.has(target.types), target.types)
-      assert.ok(files.has(target.import), target.import)
-    }
-    const host = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + pack.filename}}
+    npm(process.cwd(), 'pack', '--pack-destination', root)
+    const archives = (await readdir(root)).filter(name => name.endsWith('.tgz'))
+    assert.equal(archives.length, 1)
+    const host = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + archives[0]}}
     const install = async () => {
       await writeFile(join(root, 'package.json'), JSON.stringify(host))
       npm(root, 'install', '--no-audit', '--no-fund')
     }
     await install()
+    const packageDir = join(root, 'node_modules/@dajiaohuang/orbcraft')
+    const pkg = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'))
+    for (const target of Object.values(pkg.exports)) {
+      await access(join(packageDir, target.types))
+      await access(join(packageDir, target.import))
+    }
     for (const dep of ['react', 'three', 'itowns']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
     execFileSync(process.execPath, ['--input-type=module', '-e',
       "import {wrapLongitude} from '@dajiaohuang/orbcraft'; if (wrapLongitude(190) !== -170) throw Error('longitude')"], {cwd: root})
+    execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict'
+      import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
+      const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
+      assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
+    `], {cwd: root})
     const importSubpaths = paths => execFileSync(process.execPath, ['--input-type=module', '-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
     importSubpaths(['view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
