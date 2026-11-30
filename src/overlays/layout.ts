@@ -47,11 +47,18 @@ export function anchorMapElement(element:HTMLElement,[x,y]:Pixel) {
 /** Inputs are in priority order. Try both sides before dropping a label. */
 export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:number, height:number) {
   const placed:T[] = []
+  // Labels are 14px tall with a 4px gap. Only adjacent rows can overlap.
+  const rows = new Map<number,T[]>()
   for (const label of labels) {
     for (const [dx,dy] of [[7,-8],[7,10],[-label.width-7,-8],[-label.width-7,10]]) {
       const candidate = {...label,x:label.x+dx,y:label.y+dy}
       if (candidate.x<2 || candidate.y<2 || candidate.x+candidate.width>width-2 || candidate.y+14>height-2) continue
-      if (placed.some(other => candidate.x<other.x+other.width+4 && candidate.x+candidate.width+4>other.x && candidate.y<other.y+18 && candidate.y+18>other.y)) continue
+      const row = Math.floor(candidate.y/18)
+      const overlaps = (other:T) => candidate.x<other.x+other.width+4 && candidate.x+candidate.width+4>other.x && candidate.y<other.y+18 && candidate.y+18>other.y
+      if (rows.get(row)?.some(overlaps) || rows.get(row-1)?.some(overlaps) || rows.get(row+1)?.some(overlaps)) continue
+      const bucket = rows.get(row)
+      if (bucket) bucket.push(candidate)
+      else rows.set(row,[candidate])
       placed.push(candidate)
       break
     }

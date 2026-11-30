@@ -3,7 +3,7 @@ import {gzipSync} from 'node:zlib'
 import {preview} from 'vite'
 
 test('an open inventory pins its generation across a publication', async ({page}) => {
-  const server = await preview({configFile:false,build:{outDir:'demo-dist'},preview:{host:'127.0.0.1',port:0}})
+  const server = await preview({configFile:false,build:{outDir:'public'},preview:{host:'127.0.0.1',port:0}})
   let current = 'old'
   const rows = (version,i) => gzipSync(Array.from({length:30},(_,n)=>JSON.stringify({id:version+'-'+(30*i+n)})).join('\n')+'\n')
   try {
@@ -16,7 +16,7 @@ test('an open inventory pins its generation across a publication', async ({page}
       }))}})
       return route.fulfill({body:rows(version,Number(file.split('.')[0]))})
     })
-    await page.goto(server.resolvedUrls.local[0])
+    await page.goto(new URL('packs/index.html',server.resolvedUrls.local[0]).href)
     const read = (fresh=false) => page.evaluate(async fresh => {
       const {snapshotInventory} = await import('/packs/solar/inventory/static.mjs'+(fresh?'?new':''))
       const result = await snapshotInventory.page({q:'',pageToken:fresh?undefined:window.cursor,signal:new AbortController().signal})

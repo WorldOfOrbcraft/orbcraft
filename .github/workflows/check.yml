@@ -11,8 +11,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node native/build.mjs check
+      - run: node native/build-graph.mjs check
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run build:kernels
+      - run: npm run build:graph
       - uses: actions/setup-go@v5
         with:
           go-version-file: scripts/solar-inventory/go.mod

@@ -24,11 +24,37 @@ struct Scene {
     #[serde(default)]
     tree: bool,
 }
+const EDGE_BATCH: usize = 64;
+struct Bounds {
+    left: f64,
+    right: f64,
+    top: f64,
+    bottom: f64,
+}
+impl Bounds {
+    fn empty() -> Self {
+        Self {
+            left: f64::INFINITY,
+            right: f64::NEG_INFINITY,
+            top: f64::INFINITY,
+            bottom: f64::NEG_INFINITY,
+        }
+    }
+    fn include(&mut self, n: &Node) {
+        self.left = self.left.min(n.x);
+        self.right = self.right.max(n.x);
+        self.top = self.top.min(n.y);
+        self.bottom = self.bottom.max(n.y);
+    }
+}
 #[derive(Default)]
 struct View {
     scene: Scene,
     ids: HashMap<u32, usize>,
     order: Vec<usize>,
+    incoming: HashMap<u32, Vec<u32>>,
+    outgoing: HashMap<u32, Vec<u32>>,
+    edge_bounds: Vec<Bounds>,
     marked: HashSet<(u32, u32)>,
     selected: Option<u32>,
     x: f64,
@@ -94,6 +120,24 @@ impl View {
         self.order = (0..s.nodes.len()).collect();
         self.order
             .sort_by(|&a, &b| s.nodes[a].y.total_cmp(&s.nodes[b].y));
+        self.incoming.clear();
+        self.outgoing.clear();
+        self.edge_bounds.clear();
+        for batch in s.edges.chunks_mut(EDGE_BATCH) {
+            let mut bounds = Bounds::empty();
+            for (a, b, _) in batch {
+                self.incoming.entry(*b).or_default().push(*a);
+                if !s.tree {
+                    self.outgoing.entry(*a).or_default().push(*b);
+                }
+                // Resolve public IDs once. Drawing indexes directly into the scene.
+                *a = self.ids[a] as u32;
+                *b = self.ids[b] as u32;
+                bounds.include(&s.nodes[*a as usize]);
+                bounds.include(&s.nodes[*b as usize]);
+            }
+            self.edge_bounds.push(bounds);
+        }
         self.scene = s;
         if let (Some((x, y)), Some(i)) = (old, self.selected.and_then(|id| self.ids.get(&id))) {
             self.x += x - self.scene.nodes[*i].x;
@@ -109,11 +153,11 @@ impl View {
             if forward && self.scene.tree {
                 continue;
             }
-            let mut adj: HashMap<u32, Vec<u32>> = HashMap::new();
-            for &(a, b, _) in &self.scene.edges {
-                let (u, v) = if forward { (a, b) } else { (b, a) };
-                adj.entry(u).or_default().push(v);
-            }
+            let adj = if forward {
+                &self.outgoing
+            } else {
+                &self.incoming
+            };
             let mut stack = vec![id];
             let mut seen = HashSet::new();
             while let Some(u) = stack.pop() {
@@ -251,11 +295,31 @@ pub extern "C" fn label_density(density: f64) {
 #[no_mangle]
 pub extern "C" fn draw(w: f64, h: f64) {
     VIEW.with_borrow(|v| unsafe {
-        for &(a, b, g) in &v.scene.edges {
-            let (x, y) = v.screen(&v.scene.nodes[v.ids[&a]]);
-            let (u, t) = v.screen(&v.scene.nodes[v.ids[&b]]);
-            if x.max(u) >= 0. && x.min(u) <= w && y.max(t) >= 0. && y.min(t) <= h {
-                edge(x, y, u, t, g, u32::from(v.marked.contains(&(a, b))));
+        let right = w / v.k - v.x;
+        let bottom = h / v.k - v.y;
+        for (batch, bounds) in v.scene.edges.chunks(EDGE_BATCH).zip(&v.edge_bounds) {
+            if bounds.right < -v.x
+                || bounds.left > right
+                || bounds.bottom < -v.y
+                || bounds.top > bottom
+            {
+                continue;
+            }
+            for &(a, b, g) in batch {
+                let source = &v.scene.nodes[a as usize];
+                let target = &v.scene.nodes[b as usize];
+                let (x, y) = v.screen(source);
+                let (u, t) = v.screen(target);
+                if x.max(u) >= 0. && x.min(u) <= w && y.max(t) >= 0. && y.min(t) <= h {
+                    edge(
+                        x,
+                        y,
+                        u,
+                        t,
+                        g,
+                        u32::from(v.marked.contains(&(source.id, target.id))),
+                    );
+                }
             }
         }
         let mut occupied = HashSet::new();

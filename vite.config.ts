@@ -1,5 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import {existsSync} from 'node:fs'
+import pkg from './package.json' with {type:'json'}
+
+const entries = Object.fromEntries(Object.values(pkg.exports).map(target => {
+  const stem = target.types.replace('./dist/types/', 'src/').replace(/\.d\.ts$/, '')
+  const name = target.import.slice('./dist/'.length, -'.js'.length)
+  return [name, existsSync(stem + '.ts') ? stem + '.ts' : stem + '.tsx']
+}))
+const externals = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies), 'itowns']
 export default defineConfig({
   base: './',
   plugins: [react()],
@@ -7,44 +16,9 @@ export default defineConfig({
     copyPublicDir: false,
     emptyOutDir: true,
     lib: {
-      entry: {
-        orbcraft: 'src/index.ts',
-        graph: 'src/graph/index.ts',
-        view: 'src/view/index.ts',
-        canvas: 'src/render/canvas.ts',
-        overlays: 'src/overlays/index.ts',
-        react: 'src/react/index.ts',
-        terrain: 'src/terrain/index.ts',
-        adapters: 'src/adapters/index.ts',
-        three: 'src/three/index.ts',
-        'data-geotiff': 'src/data/geotiff.ts',
-        'data-pmtiles': 'src/data/pmtiles.ts',
-        'data-xyz': 'src/data/xyz.ts',
-        'data-cache': 'src/data/cache.ts',
-        'data-stream': 'src/data/stream.ts',
-        'render-worker': 'src/render/frameScheduler.ts',
-        'three-planet': 'src/three/PlanetObject.ts',
-        'three-stellar': 'src/three/stellar.ts',
-        'three-geometry': 'src/three/stellarisGeometry.ts',
-        'three-atmosphere': 'src/three/atmosphere.ts',
-        'three-react': 'src/three/ThreeCanvas.tsx',
-        data: 'src/data/index.ts',
-        editor: 'src/editor/index.ts',
-        simulation: 'src/simulation/index.ts',
-        worlds: 'src/worlds/index.ts',
-        procedural: 'src/procedural/index.ts',
-        integrations: 'src/integrations/index.ts',
-        'integration-engines': 'src/integrations/bridges.ts',
-        'integration-tiles': 'src/integrations/tiles.ts',
-        'integration-maplibre': 'src/integrations/maplibre.ts',
-        'integration-cesium': 'src/integrations/cesium.ts',
-        'integration-openglobus': 'src/integrations/openglobus.ts',
-        'integration-itowns': 'src/integrations/itowns.ts',
-        'integration-procedural': 'src/integrations/procedural.ts',
-        'integration-three-globe': 'src/integrations/three-globe.ts',
-      },
+      entry: entries,
       formats: ['es'],
     },
-    rollupOptions: {external: id => !id.includes('?url') && ['react', 'd3-geo', 'three', 'earcut', 'geotiff', 'pmtiles', '@mapbox/martini', '3d-tiles-renderer', 'cesium', 'maplibre-gl', '@openglobus/og', 'procedural-planets', 'three-globe', 'itowns'].some(name => id === name || id.startsWith(name + '/'))},
+    rollupOptions: {external: id => !id.includes('?url') && externals.some(name => id === name || id.startsWith(name + '/'))},
   },
 })
