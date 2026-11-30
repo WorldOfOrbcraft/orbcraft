@@ -14,7 +14,7 @@ export type Tech = GraphNode & {
   unlocks?: { kind: string; key: string; label: string }[];
 };
 export type Edge = [number, number, number];
-export type Row = [string, string, string, number | null, number, number];
+export type Row = [string, string, string, number | null, number, number, number[]?];
 export type Catalogue = {
   roots: number;
   count: number;
@@ -43,6 +43,16 @@ export function file<T>(name: string): Promise<T> {
 export async function row(id: number) {
   const block = await file<Row[]>("nodes/" + Math.floor(id / 512));
   return block[id % 512];
+}
+export async function preloadAncestors(id: number) {
+  const block = await file<Row[]>("nodes/" + Math.floor(id / 512));
+  for (let offset = id % 512; offset >= 0; offset--) {
+    const shards = block[offset][6];
+    if (shards) {
+      await Promise.all(shards.map(page => file<Row[]>("nodes/" + page)));
+      return;
+    }
+  }
 }
 export async function searchCatalogue(
   query: string,

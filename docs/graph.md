@@ -6,6 +6,8 @@ Build the browser kernel with `cargo build --locked --release --manifest-path na
 
 The native `catalogue` binary takes a released Evo catalogue directory and an empty output directory. It indexes the accepted hierarchy by parent and scientific name. Browser navigation reads 512-node blocks and queries 1,024-name blocks. The hierarchy represents classification. Fossil ages and phylogenetic evidence remain available in Evo's scientific tree.
 
+The optional seventh field in a node row lists other blocks containing its ancestors, nearest first. The first row of each new block supplies a list (possibly empty). Subsequent rows inherit the preceding list until a new one appears. Selecting a search result reads its node block and requests the ancestor blocks in parallel. Older releases support sequential traversal through the parent IDs.
+
 Configure the viewport at mount time or update the existing camera in place.
 ```ts
 const view = await graphViewport(canvas, onSelect, { nodeRadius: 5 })

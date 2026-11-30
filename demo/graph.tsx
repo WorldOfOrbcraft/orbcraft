@@ -5,6 +5,7 @@ import {
   file,
   row,
   searchCatalogue,
+  preloadAncestors,
   type Technology,
   type Catalogue,
   type Row,
@@ -183,6 +184,7 @@ function Explorer() {
     setFocus({ id });
   }
   async function reveal(id: number) {
+    if (!rows.has(id)) await preloadAncestors(id);
     const path = new Map<number, Row>();
     let p: number | null = id;
     while (p !== null && !rows.has(p)) {

@@ -70,22 +70,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     fs::create_dir_all(out.join("nodes"))?;
     fs::create_dir_all(out.join("search"))?;
+    let parents: Vec<_> = order
+        .iter()
+        .map(|&i| {
+            nodes[i]
+                .parent_id
+                .as_ref()
+                .and_then(|p| ids.get(p.as_str()))
+                .map(|&p| index[p])
+        })
+        .collect();
     for (page, part) in order.chunks(512).enumerate() {
+        let mut previous = None;
+        let mut route = Vec::new();
         let rows: Vec<_> = part
             .iter()
             .map(|&i| {
                 let n = &nodes[i];
-                json!([
-                    n.id,
-                    n.scientific_name,
-                    n.rank,
-                    n.parent_id
-                        .as_ref()
-                        .and_then(|p| ids.get(p.as_str()))
-                        .map(|&p| index[p]),
-                    first[i],
-                    children[i].len()
-                ])
+                let parent = parents[index[i]];
+                let mut row = vec![
+                    json!(n.id),
+                    json!(n.scientific_name),
+                    json!(n.rank),
+                    json!(parent),
+                    json!(first[i]),
+                    json!(children[i].len()),
+                ];
+                route.clear();
+                let mut ancestor = parent;
+                while let Some(id) = ancestor {
+                    let shard = id / 512;
+                    if shard != page && route.last() != Some(&shard) {
+                        route.push(shard);
+                    }
+                    ancestor = parents[id];
+                }
+                // Consecutive siblings usually share every ancestor shard.
+                if previous.as_ref() != Some(&route) {
+                    row.push(json!(route));
+                    previous = Some(route.clone());
+                }
+                row
             })
             .collect();
         save(out.join(format!("nodes/{page}.json")), &rows)?;
