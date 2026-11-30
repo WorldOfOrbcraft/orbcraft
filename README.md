@@ -7,14 +7,15 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.8.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.8.0.tgz
+gh release download v0.9.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
+npm install ./dajiaohuang-orbcraft-0.9.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
 
 | 导入路径（省略包名前缀） | 宿主依赖 |
 | --- | --- |
+| `/graph/kernel` | 可在 Node、Worker 或浏览器独立实例化的图谱内核，宿主提供点、边和标签绘制函数。 |
 | `/graph` | Rust/WASM 二维图浏览器，支持树和带任选前置组的有向图。 |
 | `/render/worker` | 无额外依赖。合并待绘制帧，按请求版本发布结果。 |
 | `/data/cache` | 无额外依赖。提供按字节计量的缓存、请求共享与分段读取。 |
@@ -57,7 +58,7 @@ npx orbcraft-compat itowns
 发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
 运行 `npm run build:kernels`。rustup 按仓库的工具链配置安装编译器和 WASM target。
 将源码、`src/native/kernels.wasm` 和 `native/kernels.sha256` 一同提交。普通库构建校验两份文件的摘要，
-`npm pack` 和 `npm publish` 会从 Rust 源码重新构建发布库。受 CSP 管理的宿主需要允许 WebAssembly 编译。
+`npm pack` 和 `npm publish` 校验预编译 WASM 并构建发布库。修改图谱内核后运行 `npm run build:graph`。受 CSP 管理的宿主需要允许 WebAssembly 编译。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
 
@@ -82,3 +83,5 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
 
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
+
+`npm run build` 生成库和展示站，内容包独立发布。`npm run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`npm run perf` 使用生产构建运行可重复的内核、地图标签及地形基准。

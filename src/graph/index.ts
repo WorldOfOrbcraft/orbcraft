@@ -1,7 +1,6 @@
-import wasmUrl from './graph.wasm?url'
+import {createGraphKernel, type GraphScene} from './kernel'
+export type {GraphNode, GraphScene} from './kernel'
 
-export interface GraphNode { id:number; label:string; parent?:number|null; x?:number; y?:number; group?:number }
-export interface GraphScene { nodes:GraphNode[]; edges?:[number,number,number][]; tree?:boolean }
 export interface GraphAppearance {
   nodeRadius: number
   edgeOpacity: number
@@ -12,16 +11,11 @@ export const defaultGraphAppearance: GraphAppearance = {
   nodeRadius: 4, edgeOpacity: 0.38, labelDensity: 1,
   palette: ['#91d5bb','#83caff','#f6ba79','#a6db9b']
 }
-type Kernel = {label_density:(value:number)=>void;memory:WebAssembly.Memory; buffer:(size:number)=>number; load_scene:()=>number; fit:(w:number,h:number)=>void; pan:(x:number,y:number)=>void; zoom:(x:number,y:number,f:number)=>void; draw:(w:number,h:number)=>void; pick:(x:number,y:number)=>number; select:(id:number)=>void; focus:(id:number,w:number,h:number)=>void}
-
 /** One WASM instance owns each viewport's camera, selection and layout. */
-export async function graphViewport(canvas:HTMLCanvasElement, onSelect:(id:number)=>void, initial:Partial<GraphAppearance>={}) {
+export async function graphViewport(canvas:HTMLCanvasElement, onSelect:(id:number)=>void, initial:Partial<GraphAppearance>={}, module?: WebAssembly.Module) {
   const ctx=canvas.getContext('2d')!
   let appearance={...defaultGraphAppearance,...initial}
-  const decoder=new TextDecoder(), encoder=new TextEncoder()
-  let kernel:Kernel
-  const response=await fetch(wasmUrl)
-  const {instance}=await WebAssembly.instantiate(await response.arrayBuffer(),{canvas:{
+  const kernel = await createGraphKernel({
     node(_id:number,x:number,y:number,group:number,selected:number) {
       ctx.fillStyle=selected?'#fff':appearance.palette[group%4]
       ctx.beginPath();ctx.arc(x,y,appearance.nodeRadius+(selected?3:0),0,2*Math.PI);ctx.fill()
@@ -36,12 +30,11 @@ export async function graphViewport(canvas:HTMLCanvasElement, onSelect:(id:numbe
       if(highlight && Math.abs(u-mid)>12){const sign=Math.sign(u-mid);ctx.setLineDash([]);ctx.beginPath();ctx.moveTo(u-sign*11,t-3);ctx.lineTo(u-sign*6,t);ctx.lineTo(u-sign*11,t+3);ctx.stroke()}
       ctx.globalAlpha=1
     },
-    label(x:number,y:number,ptr:number,len:number) {
-      ctx.fillStyle='#edf3ef';ctx.fillText(decoder.decode(new Uint8Array(kernel.memory.buffer,ptr,len)),x,y,138)
+    label(x,y,text) {
+      ctx.fillStyle='#edf3ef';ctx.fillText(text,x,y,138)
     }
-  }})
-  kernel=instance.exports as unknown as Kernel
-  kernel.label_density(appearance.labelDensity)
+  }, module)
+  kernel.setLabelDensity(appearance.labelDensity)
   const events=new AbortController(), options={signal:events.signal}
   let frame=0,drag:{id:number;x:number;y:number;travel:number}|undefined
   function paint(){
@@ -83,9 +76,9 @@ export async function graphViewport(canvas:HTMLCanvasElement, onSelect:(id:numbe
       appearance={...appearance,...update}
       appearance.nodeRadius=Math.min(9,Math.max(2,appearance.nodeRadius))
       appearance.edgeOpacity=Math.min(1,Math.max(0,appearance.edgeOpacity))
-      kernel.label_density(appearance.labelDensity);schedule()
+      kernel.setLabelDensity(appearance.labelDensity);schedule()
     },
-    setScene(scene:GraphScene){const bytes=encoder.encode(JSON.stringify(scene));const ptr=kernel.buffer(bytes.length);new Uint8Array(kernel.memory.buffer,ptr,bytes.length).set(bytes);if(!kernel.load_scene())throw Error('Invalid graph scene');schedule()},
+    setScene(scene:GraphScene){kernel.setScene(scene);schedule()},
     focus(id:number){kernel.focus(id,canvas.clientWidth,canvas.clientHeight);schedule()},
     fit(){kernel.fit(canvas.clientWidth,canvas.clientHeight);schedule()},
     zoom(factor:number){kernel.zoom(canvas.clientWidth/2,canvas.clientHeight/2,factor);schedule()},

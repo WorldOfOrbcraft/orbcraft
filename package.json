@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {"type": "git", "url": "git+https://github.com/dajiaohuang/orbcraft.git"},
   "type": "module",
@@ -18,6 +18,10 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
     },
+    "./graph/kernel": {
+      "types": "./dist/types/graph/kernel.d.ts",
+      "import": "./dist/graph-kernel.js"
+    },
     "./graph": {
       "types": "./dist/types/graph/index.d.ts",
       "import": "./dist/graph.js"
@@ -25,6 +29,26 @@
     "./react": {
       "types": "./dist/types/react/index.d.ts",
       "import": "./dist/react.js"
+    },
+    "./worlds/fantasy": {
+      "types": "./dist/types/worlds/fantasy.d.ts",
+      "import": "./dist/worlds-fantasy.js"
+    },
+    "./worlds/stellaris": {
+      "types": "./dist/types/worlds/stellaris/index.d.ts",
+      "import": "./dist/worlds-stellaris.js"
+    },
+    "./simulation/worker": {
+      "types": "./dist/types/simulation/worker.d.ts",
+      "import": "./dist/simulation-worker.js"
+    },
+    "./terrain/martini": {
+      "types": "./dist/types/terrain/martini.d.ts",
+      "import": "./dist/terrain-martini.js"
+    },
+    "./terrain/grid": {
+      "types": "./dist/types/terrain/grid.d.ts",
+      "import": "./dist/terrain-grid.js"
     },
     "./terrain": {
       "types": "./dist/types/terrain/index.d.ts",
@@ -152,17 +176,20 @@
     }
   },
   "scripts": {
+    "perf": "npm run build:lib && node tools/perf/library.mjs",
+    "build:graph": "node native/build-graph.mjs build",
     "build:packs": "node scripts/project-directory.mjs && npm run build:pack-pages",
     "build:pack-pages": "node tools/pack-pages/build.mjs",
     "build:kernels": "node native/build.mjs build",
     "check": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
-    "prepack": "npm run build:kernels && npm run build:lib",
+    "prepack": "npm run build:lib",
     "test": "npm run build && npm run test:built",
     "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
     "compat": "node scripts/itowns-compat.mjs",
     "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --config vite.demo.config.ts --host 127.0.0.1",
-    "build:lib": "node native/build.mjs check && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs",
-    "build": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && npm run build:lib && node node_modules/vite/bin/vite.js build --config vite.demo.config.ts"
+    "build:lib": "node native/build.mjs check && node native/build-graph.mjs check && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs",
+    "build": "npm run build:lib && node scripts/build-showcase.mjs",
+    "build:standalone": "npm run build && node scripts/copy-packs.mjs"
   },
   "dependencies": {
     "@mapbox/martini": "^0.2.0",

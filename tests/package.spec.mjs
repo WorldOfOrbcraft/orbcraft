@@ -40,8 +40,23 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     `], {cwd: root})
     const importSubpaths = paths => execFileSync(process.execPath, ['--input-type=module', '-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
-    importSubpaths(['view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
+    importSubpaths(['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
       'data', 'data/cache', 'data/stream', 'data/xyz', 'render/worker'])
+    execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict'
+      import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
+      let last
+      const render={node(){},edge(){},label(x,y,text){last=text}}
+      const [a,b]=await Promise.all([createGraphKernel(render),createGraphKernel(render)])
+      for(const [kernel,id,label] of [[a,7,'地球'],[b,42,'Mars']]) {
+        kernel.setScene({nodes:[{id,label}]})
+        kernel.focus(id,200,200)
+        kernel.draw(200,200)
+        assert.equal(last,label)
+      }
+      assert.equal(a.pick(100,100),7)
+      assert.equal(b.pick(100,100),42)
+    `], {cwd:root})
     host.dependencies.three = '0.184.0'
     await install()
     await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})

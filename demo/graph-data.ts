@@ -23,11 +23,12 @@ export type Catalogue = {
 };
 export type Technology = { nodes: Tech[]; edges: Edge[]; revision: string };
 const files = new Map<string, Promise<unknown>>();
+const dataRoot = (import.meta.env.VITE_GRAPH_DATA_BASE_URL ?? import.meta.env.BASE_URL + "graph-data").replace(/\/$/, "");
 export function file<T>(name: string): Promise<T> {
   if (!files.has(name))
     files.set(
       name,
-      fetch("/graph-data/" + name + ".json")
+      fetch(dataRoot + "/" + name + ".json")
         .then((response) => {
           if (!response.ok)
             throw Error("HTTP " + response.status + " · " + name);

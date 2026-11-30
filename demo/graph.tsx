@@ -210,10 +210,16 @@ function Explorer() {
       new Map(prev).set(id, Math.max(end, prev.get(id) ?? 0)),
     );
   }
-  const levels = useMemo(
-    () => [...new Set(data?.nodes.map((n) => n.tier))].sort((a, b) => a - b),
-    [data],
-  );
+  const {levels, counts} = useMemo(() => {
+    const tiers = new Set<number>()
+    const counts = new Map<string, number>()
+    for (const node of data?.nodes ?? []) {
+      tiers.add(node.tier)
+      const key = node.area + '/' + node.tier
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return {levels: [...tiers].sort((a,b) => a-b), counts}
+  }, [data])
   const matches = useMemo(
     () =>
       scope.filter((n) =>
@@ -322,9 +328,7 @@ function Explorer() {
                     <Fragment key={a}>
                       <span>{label.slice(0, 2)}</span>
                       {levels.map((l) => {
-                        const count = data!.nodes.filter(
-                          (n) => n.area === a && n.tier === l,
-                        ).length;
+                        const count = counts.get(a + '/' + l) ?? 0;
                         const title =
                           label + " · T" + l + " · " + count + " 项科技";
                         return (
