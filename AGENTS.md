@@ -10,4 +10,4 @@ Current user scope includes modular, composable render backends, GPU layers,
 terrain/data adapters, editing, world packs and simulation. Keep capability
 declarations honest: an optional adapter is not proof of a working integration.
 Scientific data, authored settings and illustrative simulations remain distinct.
-Run npm run check and focused interaction tests after foundation changes.
+Run bun run check and focused interaction tests after foundation changes.

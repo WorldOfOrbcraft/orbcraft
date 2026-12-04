@@ -12,7 +12,7 @@ import zlib
 ROOT = Path(__file__).resolve().parent
 VERSION = 'mpcorb-26bbcb75e45b7cbb-full'
 SHA = 'bcf692808b7b9ba8ab8c556efff7d4f0ec1b4034b2d45fb027070059dca955f2'
-ASSET = f'https://github.com/dajiaohuang/solar/releases/download/dataset-{VERSION}/asteroid-dataset.tar.gz'
+ASSET = f'https://github.com/WorldOfOrbcraft/solar/releases/download/dataset-{VERSION}/asteroid-dataset.tar.gz'
 PROVISIONAL = re.compile(r'(?:[0-9]{4}(?:[A-Z]{2}[0-9]*|(?:P-L|T-[123]))|A/[0-9]{4}[A-Z]{1,2}[0-9]+)', re.ASCII)
 PREFIX = f'releases/{VERSION}/'
 

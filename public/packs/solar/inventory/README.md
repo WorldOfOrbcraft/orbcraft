@@ -23,7 +23,7 @@ locally using the documented v2 inventory format. Run these commands from
 Solar with a supported Go version and Node.js 22.18+:
 
 ```powershell
-rtk node scripts/validate-body-inventory.mjs .cache/body-inventory-1 .cache/body-sources-1
+rtk bun scripts/validate-body-inventory.mjs .cache/body-inventory-1 .cache/body-sources-1
 rtk go run ./cmd/solar-backend -listen 127.0.0.1:8787 -inventory-dir .cache/body-inventory-1
 ```
 
@@ -35,17 +35,17 @@ offline before validation. If you need a new source capture, append
 rtk node --experimental-strip-types scripts/build-body-inventory.mjs --sources .cache/body-sources-1 --output .cache/body-inventory-1
 ```
 
-Start `rtk npm run dev` from Orbcraft, then open `/packs/solar/inventory/` at
+Start `rtk bun run dev` from Orbcraft, then open `/packs/solar/inventory/` at
 the address Vite prints and click Search. For an HTTPS Orbcraft deployment,
 use an HTTPS inventory-enabled Solar origin reachable by the browser.
 Leave the service URL empty to use the bundled [snapshot selected by the current pointer](snapshot/current.json).
 The [fixed registry](registry.md) also links the mapped bodies to available Studio projects.
-To reproduce the static bundle, install Go 1.24+ and run `node scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. The packer completes an immutable generation under `versions/` before replacing `current.json`. Readers pin its directory while paging. The original flat snapshot is selected by `{"directory":"."}`. Keep earlier generations while readers may still need them. With no output directory it writes the inventory snapshot beside this README.
+To reproduce the static bundle, install Go 1.24+ and run `bun scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. The packer completes an immutable generation under `versions/` before replacing `current.json`. Readers pin its directory while paging. The original flat snapshot is selected by `{"directory":"."}`. Keep earlier generations while readers may still need them. With no output directory it writes the inventory snapshot beside this README.
 
 From Orbcraft, verify the service against the inventory it serves:
 
 ```powershell
-rtk node scripts/solar-inventory/verify.mjs http://127.0.0.1:8787 path/to/body-inventory-1
+rtk bun scripts/solar-inventory/verify.mjs http://127.0.0.1:8787 path/to/body-inventory-1
 ```
 
 The verifier compares the first two pages and final page with the verified
@@ -71,7 +71,7 @@ The manifest records the source snapshots and exact retrieval times.
 Solar source code has an MIT license. Source data and any associated
 media retain their original terms and attribution.
 
-- [Solar inventory specification and source links](https://github.com/dajiaohuang/solar/blob/main/docs/all-body-inventory.md)
-- [Solar software license](https://github.com/dajiaohuang/solar/blob/main/LICENSE)
+- [Solar inventory specification and source links](https://github.com/WorldOfOrbcraft/solar/blob/main/docs/all-body-inventory.md)
+- [Solar software license](https://github.com/WorldOfOrbcraft/solar/blob/main/LICENSE)
 - [JPL API fair-use terms](https://ssd-api.jpl.nasa.gov/doc/index.php)
 - [NASA media and attribution guidance](https://www.nasa.gov/nasa-brand-center/images-and-media/)

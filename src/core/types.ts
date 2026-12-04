@@ -34,3 +34,15 @@ export function definePlanet(planet: Planet): Planet {
   }
   return {...planet}
 }
+export interface ElevationGridView {
+  width: number
+  height: number
+  /** Row-major nodes, north to south; bounding endpoints are included. Metres. */
+  values: ArrayLike<number>
+  bounds: Bounds
+  noData?: number
+}
+export interface GridRegion {x: number; y: number; width: number; height: number}
+/** Owned editable storage; sampling also accepts existing scientific integer grids. */
+export interface ElevationGrid extends ElevationGridView {values: Float32Array; dirtyRegion?: GridRegion}
+export interface GridRun {start: number; count: number}

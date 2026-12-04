@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {Worker} from 'node:worker_threads'
-import {test} from '@playwright/test'
+import {test} from 'bun:test'
 
 test('a worker shares graph compilation and keeps independent scenes', async () => {
   const entry = import.meta.resolve('@dajiaohuang/orbcraft/graph/kernel')

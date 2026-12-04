@@ -1,6 +1,34 @@
 # Stellaris 星球类别包
 
-Orbcraft 根据 Stellaris 的类别 ID 生成原创示意。游戏来源的数据限于类别键和显示名。配色、地貌参数和结构尺寸由 Orbcraft 编写，行星半径、海拔和结构尺寸为合成数据，单位为米。
+## 使用本机游戏资产
+
+### 完整本机资源库
+
+在仓库根目录执行以下命令，首次构建约需 33 GB 可用空间。更新已有资源包时需要额外的临时空间。
+
+```powershell
+rtk proxy python scripts/stellaris-library.py build "D:/SteamLibrary/steamapps/common/Stellaris" ".local/stellaris-assets/stellaris-complete.zip"
+rtk proxy bun run build
+rtk proxy bun run stellaris:local
+```
+
+打开终端给出的本机地址。选择天体可查看对应实体变体，输入路径片段可搜索全部原生模型。「动画」提供网格定义引用的骨骼动画，「查找原始资源」可在美术、音频、本地化、规则、事件和已安装 DLC 文件中搜索并保存原件。ZIP 内的 `catalog.json` 保存路径和关联，`sha256.json` 记录每个源文件的摘要。归档可独立于游戏目录使用。
+
+查看器按需读取 PDX 网格、骨架、动画和颜色贴图。纯定位文件显示定位点。实体附件、游戏着色器、粒子、事件和声音保留原件；模型预览使用 Three 材质，显示单个网格。方舟类别提供民用、军事及科研船的三个阶段。
+
+### 轻量表面包
+
+安装 Python 3 和 Pillow 后，在 Orbcraft 仓库根目录运行以下命令。按本机 Steam 库调整第一个路径。
+
+```powershell
+rtk proxy python scripts/collect-stellaris-assets.py "D:/SteamLibrary/steamapps/common/Stellaris" ".local/stellaris-assets"
+```
+
+打开 `/stellaris.html`，在「本机表面包」选择生成的 `surfaces.json`，再用「表面变体」切换游戏颜色贴图或 Orbcraft 示意。贴图在浏览器本地读取。预览将直接匹配到行星球面材质的 DDS 转为最大 1024 × 512 的 WebP；原始分辨率、法线和材质贴图保存在归档内。
+
+`planet-assets.zip` 保留安装目录中的天体类别、行星模型、巨构模型、worldgfx、环境背景和行星图标；采集器也检查已安装 DLC ZIP 的相同路径。`manifest.json` 记录安装版本、来源路径、文件大小、SHA-256，以及类别、实体、材质和网格定义之间可解析的引用。档内路径按基础游戏或 DLC 分开，索引不模拟 DLC 启用顺序。专用网格、动画、粒子和游戏着色器未在网页内回放。
+
+Orbcraft 根据 Stellaris 的类别 ID 生成原创示意。内置原创示意使用游戏的类别键和显示名；本机导入的颜色贴图另行选择。配色、地貌参数和结构尺寸由 Orbcraft 编写，行星半径、海拔和结构尺寸为合成数据，单位为米。
 
 ## 覆盖版本
 

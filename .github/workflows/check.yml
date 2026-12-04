@@ -8,19 +8,38 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: node native/build.mjs check
-      - run: node native/build-graph.mjs check
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun native/build.mjs check
+      - run: bun native/build-graph.mjs check
       - run: rustup target add wasm32-unknown-unknown
-      - run: npm run build:kernels
-      - run: npm run build:graph
+      - run: bun run build:kernels
+      - run: bun run build:graph
       - uses: actions/setup-go@v5
         with:
           go-version-file: scripts/solar-inventory/go.mod
           cache-dependency-path: scripts/solar-inventory/go.sum
       - run: go test ./...
         working-directory: scripts/solar-inventory
-      - run: npm run check
-      - run: npx playwright install --with-deps chromium --only-shell
-      - run: npm test
+      - run: bun run check
+      - run: bun run --bun playwright install --with-deps chromium --only-shell
+      - run: bun run test
+      - run: bun run perf:check
+  windows-consumer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run --bun playwright install chromium --only-shell
+      - run: bun node_modules/@playwright/test/cli.js test tests/browser/package.spec.mjs
+        env:
+          ORBCRAFT_TEST_PREPACK: 1
