@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib'
 import { solarInventory } from '../../public/packs/solar/inventory/client.mjs'
 
 const [origin, root] = process.argv.slice(2)
-if (!origin || !root) throw new Error('Usage: node scripts/solar-inventory/verify.mjs SERVICE_URL INVENTORY_DIR')
+if (!origin || !root) throw new Error('Usage: bun scripts/solar-inventory/verify.mjs SERVICE_URL INVENTORY_DIR')
 const pointer = await readFile(resolve(root, 'current.json'), 'utf8').catch(error => {
   if (error.code === 'ENOENT') return null
   throw error

@@ -15,5 +15,5 @@ const sourceHash = hash(readFileSync(source, 'utf8').replaceAll('\r\n','\n'))
 const expected = sourceHash + '  ' + source + '\n' + hash(readFileSync(binary)) + '  ' + binary + '\n'
 if (compile) writeFileSync(stamp, expected)
 else if (readFileSync(stamp, 'utf8').replaceAll('\r\n','\n') !== expected) {
-  throw Error('Rust source and prebuilt WASM do not match the recorded build. Run npm run build:kernels.')
+  throw Error('Rust source and prebuilt WASM do not match the recorded build. Run bun run build:kernels.')
 }

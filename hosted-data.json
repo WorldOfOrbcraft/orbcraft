@@ -1,6 +1,6 @@
 {
   "origin": "https://orbcraft-atlas-data.vercel.app",
-  "url": "https://github.com/dajiaohuang/orbcraft/releases/download/atlas-data-6af51d68a983ad35/data.tar.gz",
+  "url": "https://github.com/WorldOfOrbcraft/orbcraft/releases/download/atlas-data-6af51d68a983ad35/data.tar.gz",
   "sha256": "6af51d68a983ad35be79070913fdbe7ab63c115a04df253e22c867f7de8e585a",
   "bytes": 287161021,
   "sourceCommit": "ffe487a7ab02dff14f2fac57f9d874573c97ea15"

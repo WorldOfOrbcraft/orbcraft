@@ -9,16 +9,16 @@ import {build, preview} from 'vite'
 test('packed core and explicitly installed iTowns host', async ({page}) => {
   test.setTimeout(300_000)
   const root = await mkdtemp(join(tmpdir(), 'orbcraft-consumer-'))
-  const npm = (cwd, ...args) => execFileSync(process.execPath, [process.env.npm_execpath, ...args], {cwd, encoding: 'utf8'})
+  const bun = (cwd, ...args) => execFileSync(process.execPath, args, {cwd, encoding: 'utf8'})
   let server
   try {
-    npm(process.cwd(), 'pack', '--pack-destination', root)
+    bun(process.cwd(), 'pm', 'pack', ...(process.env.ORBCRAFT_TEST_PREPACK ? [] : ['--ignore-scripts']), '--destination', root)
     const archives = (await readdir(root)).filter(name => name.endsWith('.tgz'))
     assert.equal(archives.length, 1)
     const host = {private: true, type: 'module', dependencies: {'@dajiaohuang/orbcraft': 'file:./' + archives[0]}}
     const install = async () => {
       await writeFile(join(root, 'package.json'), JSON.stringify(host))
-      npm(root, 'install', '--no-audit', '--no-fund')
+      bun(root, 'install')
     }
     await install()
     const packageDir = join(root, 'node_modules/@dajiaohuang/orbcraft')
@@ -30,40 +30,51 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     for (const dep of ['react', 'three', 'itowns']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
-    execFileSync(process.execPath, ['--input-type=module', '-e',
-      "import {wrapLongitude} from '@dajiaohuang/orbcraft'; if (wrapLongitude(190) !== -170) throw Error('longitude')"], {cwd: root})
-    execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import assert from 'node:assert/strict'
-      import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
-      const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
-      assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
-    `], {cwd: root})
-    const importSubpaths = paths => execFileSync(process.execPath, ['--input-type=module', '-e',
+    const importSubpaths = (runtime, paths) => execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
-    importSubpaths(['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
-      'data', 'data/cache', 'data/stream', 'data/xyz', 'render/worker'])
-    execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import assert from 'node:assert/strict'
-      import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
-      let last
-      const render={node(){},edge(){},label(x,y,text){last=text}}
-      const [a,b]=await Promise.all([createGraphKernel(render),createGraphKernel(render)])
-      for(const [kernel,id,label] of [[a,7,'地球'],[b,42,'Mars']]) {
-        kernel.setScene({nodes:[{id,label}]})
-        kernel.focus(id,200,200)
-        kernel.draw(200,200)
-        assert.equal(last,label)
-      }
-      assert.equal(a.pick(100,100),7)
-      assert.equal(b.pick(100,100),42)
-    `], {cwd:root})
+    for (const runtime of ['node', 'bun']) {
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `if (Boolean(process.versions.bun) !== ${runtime === 'bun'}) process.exit(1)`])
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
+        "import {wrapLongitude} from '@dajiaohuang/orbcraft'; if (wrapLongitude(190) !== -170) throw Error('longitude')"], {cwd: root})
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
+        import assert from 'node:assert/strict'
+        import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
+        const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
+        assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
+      `], {cwd: root})
+      importSubpaths(runtime, ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
+        'data', 'data/cache', 'data/stream', 'data/xyz', 'render/worker'])
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
+        import assert from 'node:assert/strict'
+        import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
+        let last
+        const render={node(){},edge(){},label(x,y,text){last=text}}
+        const [a,b]=await Promise.all([createGraphKernel(render),createGraphKernel(render)])
+        for(const [kernel,id,label] of [[a,7,'地球'],[b,42,'Mars']]) {
+          kernel.setScene({nodes:[{id,label}]})
+          kernel.focus(id,200,200)
+          kernel.draw(200,200)
+          assert.equal(last,label)
+        }
+        assert.equal(a.pick(100,100),7)
+        assert.equal(b.pick(100,100),42)
+      `], {cwd:root})
+    }
+    await writeFile(join(root, 'consumer.mts'), [
+      "import {wrapLongitude} from '@dajiaohuang/orbcraft'",
+      "import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'",
+      "const lon: number = wrapLongitude(190)",
+      "void createGraphKernel",
+    ].join('\n'))
+    execFileSync(process.execPath, [join(process.cwd(), 'node_modules/typescript/bin/tsc'),
+      '--module', 'nodenext', '--target', 'es2022', '--strict', '--noEmit', 'consumer.mts'], {cwd: root, stdio: 'inherit'})
     host.dependencies.three = '0.184.0'
     await install()
     await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})
-    importSubpaths(['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere'])
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere'])
     host.dependencies.itowns = '2.46.0'
     host.dependencies['3d-tiles-renderer'] = '0.5.4'
-    host.overrides = {itowns: {three: '$three'}}
+    host.overrides = {three: '0.184.0'}
     await install()
     execFileSync(process.execPath, [join(root, 'node_modules/@dajiaohuang/orbcraft/scripts/itowns-compat.mjs'), 'itowns'], {cwd: root})
     await writeFile(join(root, 'index.html'), '<div id="host" style="width:600px;height:400px"></div><script type="module" src="/main.js"></script>')

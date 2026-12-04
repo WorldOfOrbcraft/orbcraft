@@ -57,11 +57,11 @@ def main():
             raise
         signed = response.headers['Location']
     assert urlsplit(signed).scheme == 'https' and urlsplit(signed).hostname == 'release-assets.githubusercontent.com'
-    cli = ['node', os.environ['VERCEL_CLI_JS']] if 'VERCEL_CLI_JS' in os.environ else ['vercel']
+    cli = ['bun', os.environ['VERCEL_CLI_JS']] if 'VERCEL_CLI_JS' in os.environ else ['vercel']
     with TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         shutil.copyfile(Path(__file__).with_name('install-data-release.mjs'), Path(tmp)/'install.mjs')
         shutil.copyfile(output/'data-release.json', Path(tmp)/'data-release.json')
-        (Path(tmp)/'vercel.json').write_text(json.dumps({'framework':None,'installCommand':'node --version','buildCommand':'node install.mjs','outputDirectory':'site'}))
+        (Path(tmp)/'vercel.json').write_text(json.dumps({'framework':None,'installCommand':'bun --version','buildCommand':'bun install.mjs','outputDirectory':'site'}))
         run(cli+['link','--yes','--scope',scope,'--project',project],tmp)
         run(cli+['deploy','--yes','--prod','--scope',scope,'--build-env','DATA_ARCHIVE_URL'],tmp,env=dict(os.environ,DATA_ARCHIVE_URL=signed))
 if __name__ == '__main__':

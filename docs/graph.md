@@ -2,7 +2,7 @@
 
 The `./graph` entry mounts one Rust/WASM viewport per canvas. Pass a scene to `setScene`, then call `fit` or `focus(id)`. Tree scenes supply unique numeric IDs and parent IDs for a connected visible ancestor closure. Dependency scenes supply coordinates and directed edges as [prerequisite, technology, alternativeGroup]. Zero denotes a required edge. Each positive group identifies alternatives for that technology. Call `dispose` when removing the canvas.
 
-Run `npm run build:graph` after editing the native graph. This updates the WASM binary and the source and binary hashes checked by the library build.
+Run `bun run build:graph` after editing the native graph. This updates the WASM binary and the source and binary hashes checked by the library build.
 
 Import `createGraphKernel` from `@dajiaohuang/orbcraft/graph/kernel` for a Node, Worker, or custom rendering host. Supply an object with `node`, `edge` and `label` callbacks, then call `setScene(scene)`, `fit(width, height)`, and `draw(width, height)`. The default loader shares the compiled WebAssembly module across cameras in the same realm. Each kernel owns its own memory and selection. Hosts can pass a precompiled WebAssembly module as the second argument to `createGraphKernel` or the fourth argument to `graphViewport`.
 

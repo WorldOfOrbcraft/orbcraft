@@ -1,16 +1,5 @@
-import type {Bounds} from '../core/types'
-export interface ElevationGridView {
-  width: number
-  height: number
-  /** Row-major nodes, north to south; bounding endpoints are included. Metres. */
-  values: ArrayLike<number>
-  bounds: Bounds
-  noData?: number
-}
-export interface GridRegion {x: number; y: number; width: number; height: number}
-/** Owned editable storage; sampling also accepts existing scientific integer grids. */
-export interface ElevationGrid extends ElevationGridView {values: Float32Array; dirtyRegion?: GridRegion}
-export interface GridRun {start: number; count: number}
+import type {ElevationGrid, ElevationGridView, GridRun} from '../core/types'
+export type {ElevationGridView, GridRegion, ElevationGrid, GridRun} from '../core/types'
 const edits = new WeakMap<ElevationGrid, {base: WeakRef<ElevationGrid>; runs: readonly GridRun[]}>()
 
 export function recordGridEdit(grid: ElevationGrid, base: ElevationGrid, runs: readonly GridRun[]): ElevationGrid {
