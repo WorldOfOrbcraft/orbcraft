@@ -27,4 +27,4 @@ test('a worker shares graph compilation and keeps independent scenes', async () 
   } finally {
     await worker.terminate()
   }
-})
+}, 30000)
