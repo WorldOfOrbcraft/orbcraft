@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {
     "type": "git",
@@ -34,6 +34,10 @@
     "./react": {
       "types": "./dist/types/react/index.d.ts",
       "import": "./dist/react.js"
+    },
+    "./react/popup": {
+      "types": "./dist/types/react/MapPopup.d.ts",
+      "import": "./dist/react-popup.js"
     },
     "./worlds/fantasy": {
       "types": "./dist/types/worlds/fantasy.d.ts",
