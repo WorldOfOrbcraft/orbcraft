@@ -1,0 +1,5 @@
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"place 8000 variable-width labels","medianMs":4.295900000000003,"hash":"80532ff03c7ecf6edd634ced6ded4f6ca171dadfe80c3465e3460064021e4f31"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"65536 bilinear terrain samples","medianMs":1.1264000000000038,"hash":"eeec0449b8af795db9a938be4222a988d74101aca0671c40f70814a79f50df51"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"512x256 terrain diffusion, four steps","medianMs":1.6108999999999867,"hash":"5fcf0e8bfe72a380b2c71062bd02fa0c86346038698141e864c41247dc247622"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"focus 100 nodes in a 40000-node tree","medianMs":0.058000000000021146,"hash":"37f0abad18783276b2b85a652bad3f777763eafc8da28eb9d79efd64e5cd53ed"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"draw visible region of 40000-node tree","medianMs":0.005318000000000041,"hash":"eb1e33e8a81b697b75855af6bfcdbcbf7cbbde9f94962ceaec1ed8af21f5a50f"}

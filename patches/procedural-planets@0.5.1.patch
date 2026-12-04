@@ -1,0 +1,23 @@
+diff --git a/types/index.d.ts b/types/index.d.ts
+--- a/types/index.d.ts
++++ b/types/index.d.ts
+@@ -216,7 +216,7 @@
+  * like any object. It draws nothing through renderer.render(); a
+  * PlanetRenderer draws it.
+  */
+-export class Planet extends Object3D {
++export class Planet extends Object3D<import('three').Object3DEventMap & { lightning: LightningEvent }> {
+   constructor(options?: PlanetOptions);
+   readonly isPlanet: true;
+   /** 'terrestrial' | 'gas' | 'star' (Object3D.type is 'Planet'). */
+@@ -279,8 +279,8 @@
+   transition(patch: PlanetParams, options?: { duration?: number }): this;
+   /** Parameter keys with a transition still running. */
+   readonly transitioning: string[];
+-  addEventListener(type: 'lightning', listener: (event: LightningEvent) => void): void;
+-  removeEventListener(type: 'lightning', listener: (event: LightningEvent) => void): void;
++  // Orbcraft: inherit Three’s typed addEventListener.
++  // Orbcraft: inherit Three’s typed removeEventListener.
+ 
+   /** Plain JSON, same shape as the studio's planet_preset.json. */
+   serialize(): SerializedPlanet;

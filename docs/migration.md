@@ -47,7 +47,7 @@ remain in the application.
 
 Each application installs a copy of the upstream release tarball from its own
 checkout. Its lockfile records package integrity. The data transport and frame
-scheduling entries are available in [0.5.0](https://github.com/dajiaohuang/orbcraft/releases/tag/v0.5.0).
+scheduling entries are available in [0.5.0](https://github.com/WorldOfOrbcraft/orbcraft/releases/tag/v0.5.0).
 Each application controls its own deployment.
 
 ## Measurements for the 0.5.0 integration

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {resolveQuality, type QualityOptions} from '../core/quality'
-import type {StellarisStellarRecipe} from '../worlds/stellaris/catalog'
+import type {StellarisStellarRecipe} from './recipes'
 
 type Appearance = StellarisStellarRecipe['appearance']
 

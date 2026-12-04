@@ -1,5 +1,6 @@
 {
-  "buildCommand": "node scripts/build-showcase.mjs",
+  "installCommand": "bun install --frozen-lockfile",
+  "buildCommand": "bun scripts/build-showcase.mjs",
   "outputDirectory": "demo-dist",
   "rewrites": [
     {

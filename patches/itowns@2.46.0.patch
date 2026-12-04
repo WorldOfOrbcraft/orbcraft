@@ -1,0 +1,61 @@
+diff --git a/lib/Core/Prefab/GlobeView.js b/lib/Core/Prefab/GlobeView.js
+--- a/lib/Core/Prefab/GlobeView.js
++++ b/lib/Core/Prefab/GlobeView.js
+@@ -85,9 +85,10 @@
+   constructor(viewerDiv) {
+     let placement = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+     let options = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {};
+-    THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
++    // Orbcraft: per-view up vector; preserve shared Three defaults.
+     // Setup View
+     super('EPSG:4978', viewerDiv, options);
++    this.camera3D.up.set(0, 0, 1);
+     this.isGlobeView = true;
+     this.camera3D.near = Math.max(15.0, 0.000002352 * ellipsoidSizes.x);
+     this.camera3D.far = ellipsoidSizes.x * 10;
+diff --git a/lib/Core/Prefab/PlanarView.js b/lib/Core/Prefab/PlanarView.js
+--- a/lib/Core/Prefab/PlanarView.js
++++ b/lib/Core/Prefab/PlanarView.js
+@@ -25,10 +25,11 @@
+    */
+   constructor(viewerDiv, extent) {
+     let options = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : {};
+-    THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
++    // Orbcraft: per-view up vector; preserve shared Three defaults.
+ 
+     // Setup View
+     super(extent.crs, viewerDiv, options);
++    this.camera3D.up.set(0, 0, 1);
+     this.isPlanarView = true;
+ 
+     // Configure camera
+diff --git a/lib/Parser/deprecated/LegacyGLTFLoader.js b/lib/Parser/deprecated/LegacyGLTFLoader.js
+--- a/lib/Parser/deprecated/LegacyGLTFLoader.js
++++ b/lib/Parser/deprecated/LegacyGLTFLoader.js
+@@ -319,11 +319,11 @@
+     10497: THREE.RepeatWrapping
+   };
+   var WEBGL_TEXTURE_FORMATS = {
+-    6406: THREE.AlphaFormat,
++    // Orbcraft: legacy ALPHA is rejected before loading.
+     6407: THREE.RGBAFormat,
+     6408: THREE.RGBAFormat,
+-    6409: THREE.LuminanceFormat,
+-    6410: THREE.LuminanceAlphaFormat
++    // Orbcraft: legacy LUMINANCE is rejected before loading.
++    // Orbcraft: legacy LUMINANCE_ALPHA is rejected before loading.
+   };
+   var WEBGL_TEXTURE_DATATYPES = {
+     5121: THREE.UnsignedByteType,
+@@ -709,6 +709,11 @@
+     var options = this.options;
+     return this._withDependencies(["bufferViews"]).then(function (dependencies) {
+       return _each(json.textures, function (texture) {
++        for (const format of [texture.format, texture.internalFormat]) {
++          if ([6406, 6409, 6410].includes(format)) {
++            throw new Error('Legacy glTF texture format ' + format + ' is unsupported with Orbcraft; convert the asset to glTF 2.');
++          }
++        }
+         if (texture.source) {
+           return new Promise(function (resolve) {
+             var source = json.images[texture.source];

@@ -1,0 +1,54 @@
+diff --git a/src/OrientationUtils.ts b/src/OrientationUtils.ts
+--- a/src/OrientationUtils.ts
++++ b/src/OrientationUtils.ts
+@@ -413,7 +413,10 @@
+     const proj = typeof crsOrProj === 'string' ?
+         proj4(crsOrProj).oProj as ProjectionDefinition :
+         crsOrProj;
+-    const names = proj4.Proj.projections.get(proj.projName).names;
++    if (!proj.projName) { return quaternionUnimplemented(proj); }
++    const projection = proj4.Proj.projections.get(proj.projName);
++    if (!projection) { return quaternionUnimplemented(proj); }
++    const names = projection.names;
+     switch (names[0]) {
+         case 'Geocentric': return quaternionFromEnuToGeocent();
+         case 'Lambert Tangential Conformal Conic Projection':
+@@ -450,7 +453,10 @@
+     const proj = typeof crsOrProj === 'string' ?
+         proj4(crsOrProj).oProj as ProjectionDefinition :
+         crsOrProj;
+-    const names = proj4.Proj.projections.get(proj.projName).names;
++    if (!proj.projName) { return quaternionUnimplemented(proj); }
++    const projection = proj4.Proj.projections.get(proj.projName);
++    if (!projection) { return quaternionUnimplemented(proj); }
++    const names = projection.names;
+     switch (names[0]) {
+         case 'Geocentric': return quaternionFromGeocentToEnu();
+         case 'Lambert Tangential Conformal Conic Projection':
+diff --git a/lib/OrientationUtils.js b/lib/OrientationUtils.js
+--- a/lib/OrientationUtils.js
++++ b/lib/OrientationUtils.js
+@@ -326,7 +326,10 @@
+     return quaternionFromEnuToCRS(crsOrProj)(coordinates, target);
+   }
+   const proj = typeof crsOrProj === 'string' ? proj4(crsOrProj).oProj : crsOrProj;
+-  const names = proj4.Proj.projections.get(proj.projName).names;
++  if (!proj.projName) { return quaternionUnimplemented(proj); }
++    const projection = proj4.Proj.projections.get(proj.projName);
++    if (!projection) { return quaternionUnimplemented(proj); }
++    const names = projection.names;
+   switch (names[0]) {
+     case 'Geocentric':
+       return quaternionFromEnuToGeocent();
+@@ -357,7 +360,10 @@
+     return quaternionFromCRSToEnu(crsOrProj)(coordinates, target);
+   }
+   const proj = typeof crsOrProj === 'string' ? proj4(crsOrProj).oProj : crsOrProj;
+-  const names = proj4.Proj.projections.get(proj.projName).names;
++  if (!proj.projName) { return quaternionUnimplemented(proj); }
++    const projection = proj4.Proj.projections.get(proj.projName);
++    if (!projection) { return quaternionUnimplemented(proj); }
++    const names = projection.names;
+   switch (names[0]) {
+     case 'Geocentric':
+       return quaternionFromGeocentToEnu();

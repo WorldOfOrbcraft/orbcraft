@@ -21,4 +21,4 @@ const digest=[...files,output].map(path=>{
   return hash+'  '+path+'\n'
 }).join('')
 if(build)writeFileSync(stamp,digest)
-else if(readFileSync(stamp,'utf8').replaceAll('\r\n','\n')!==digest)throw Error('Graph WASM does not match its sources. Run npm run build:graph.')
+else if(readFileSync(stamp,'utf8').replaceAll('\r\n','\n')!==digest)throw Error('Graph WASM does not match its sources. Run bun run build:graph.')

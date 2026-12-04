@@ -8,7 +8,7 @@
 
 ```sh
 gh release download v0.9.0 --repo dajiaohuang/orbcraft --pattern '*.tgz'
-npm install ./dajiaohuang-orbcraft-0.9.0.tgz
+bun add ./dajiaohuang-orbcraft-0.9.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -36,29 +36,30 @@ npm install ./dajiaohuang-orbcraft-0.9.0.tgz
 
 按上表选择单独的外部引擎入口可隔离打包依赖。`/integrations` 继续提供全部桥接及同步 3D Tiles API，`/integrations/engines` 汇总外部引擎挂载函数。
 
-iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，作为可选对等依赖也会使 npm 在安装核心包时提前解析并遇到冲突。
+iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，宿主需要固定双方共用的 Three 版本。
 
-使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"itowns": {"three": "$three"}}`，然后运行：
+使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"three": "0.184.0"}`，然后运行：
 
 ```sh
-npm install --save-exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4
-npx orbcraft-compat itowns
+bun add --exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4
+bun run --bun orbcraft-compat itowns
 ```
 
-宿主提供 Orbcraft 适配器使用的 3D Tiles 版本，npm 为 iTowns 安装其要求的 0.4.x。兼容命令应用于当前安装目录，每次全新安装后重新运行。
+宿主提供 Orbcraft 适配器使用的 3D Tiles 版本，Bun 为 iTowns 安装其要求的 0.4.x。兼容命令应用于当前安装目录，每次全新安装后重新运行。
 
 ## 本地开发
 
-首次检出运行 `npm ci`。`npm run check` 检查库和示例的 TypeScript 类型。
-安装测试浏览器（`npx playwright install chromium --only-shell`）后运行 `npm test`，
+使用 Bun 1.4.4，首次检出运行 `bun install --frozen-lockfile`。`bun run check` 检查库和示例的 TypeScript 类型。
+安装测试浏览器（`bun run --bun playwright install chromium --only-shell`）后运行 `bun run test`，
 构建库和示例，并验证画布交互、模块释放以及独立宿主从 tarball 安装和启动 iTowns。
-已有当前构建产物时可以运行 `npm run test:built`。消费者测试需要访问 npm registry。
+已有当前构建产物时可以运行 `bun run test:built`。单元测试用 `bun run test:unit`，浏览器测试用 `bun run test:browser`，两者均读取当前构建产物。发布包测试需要 Node 24、Chromium 和 npm registry，同时验证 Bun 与 Node 宿主。
+仓库安装时由 Bun 应用 `patches/` 下的固定版本补丁；外部宿主的兼容命令读取发布包中的同一组补丁。
 
 地形扩散、板块栅格重建和可见像素的高程采样、晕渲与着色使用 Rust/WASM。
 发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
-运行 `npm run build:kernels`。rustup 按仓库的工具链配置安装编译器和 WASM target。
+运行 `bun run build:kernels`。rustup 按仓库的工具链配置安装编译器和 WASM target。
 将源码、`src/native/kernels.wasm` 和 `native/kernels.sha256` 一同提交。普通库构建校验两份文件的摘要，
-`npm pack` 和 `npm publish` 校验预编译 WASM 并构建发布库。修改图谱内核后运行 `npm run build:graph`。受 CSP 管理的宿主需要允许 WebAssembly 编译。
+`bun pm pack` 和 `bun publish` 校验预编译 WASM 并构建发布库。修改图谱内核后运行 `bun run build:graph`。受 CSP 管理的宿主需要允许 WebAssembly 编译。
 
 运行：`rtk proxy powershell -NoProfile -File scripts/dev.ps1`。
 
@@ -84,4 +85,4 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
 
-`npm run build` 生成库和展示站，内容包独立发布。`npm run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`npm run perf` 使用生产构建运行可重复的内核、地图标签及地形基准。
+`bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签及地形基准。

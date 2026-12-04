@@ -1,5 +1,4 @@
-import type {Bounds, Camera, Planet, VectorLayer} from './types'
-import type {ElevationGrid} from '../terrain/grid'
+import type {Bounds, Camera, ElevationGrid, Planet, VectorLayer} from './types'
 export interface ScalarLayer {id: string; kind: 'scalar'; grid: ElevationGrid; blend?: {grid: ElevationGrid; mix: number}; domain: [number, number]; palette: readonly string[]; opacity: number}
 export interface ClassLayer {id: string; kind: 'classes'; grid: ElevationGrid; colors: Readonly<Record<number, string>>; opacity: number}
 export interface ImageryGrid {

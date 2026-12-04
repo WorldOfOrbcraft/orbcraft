@@ -77,7 +77,7 @@ export function Inventory({ lang }: { lang: Locale }) {
       </nav>
       <ol id="records"></ol>
       <p>
-        <a href="https://github.com/dajiaohuang/solar/blob/main/docs/all-body-inventory.md">
+        <a href="https://github.com/WorldOfOrbcraft/solar/blob/main/docs/all-body-inventory.md">
           {copy.sources}
         </a>
       </p>

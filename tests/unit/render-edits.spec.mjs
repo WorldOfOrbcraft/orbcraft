@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import {test} from '@playwright/test'
+import {test} from 'bun:test'
 import {Matrix4} from 'three'
-import {PlanetObject} from '../dist/three-planet.js'
-import {EditHistory, paintTerrain, replayStroke, TerrainStroke} from '../dist/editor.js'
-import {renderTerrain} from '../dist/terrain.js'
-import {diffuseTerrain} from '../dist/simulation.js'
+import {PlanetObject} from '../../dist/three-planet.js'
+import {EditHistory, paintTerrain, replayStroke, TerrainStroke} from '../../dist/editor.js'
+import {renderTerrain} from '../../dist/terrain.js'
+import {diffuseTerrain} from '../../dist/simulation.js'
 
 const body = {id:'p', name:'P', radiusM:10000, coordinates:'body-fixed-east-north-degrees'}
 const grid = () => ({width: 9, height: 5, bounds: [-180,-90,180,90], values: new Float32Array(45).fill(1000)})

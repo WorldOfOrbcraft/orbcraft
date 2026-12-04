@@ -1,7 +1,6 @@
-import {test, expect} from '@playwright/test'
-import {preview} from 'vite'
-import {renderTerrain} from '../dist/terrain.js'
-import {reconstructPlateDrift} from '../dist/simulation.js'
+import {test, expect} from 'bun:test'
+import {renderTerrain} from '../../dist/terrain.js'
+import {reconstructPlateDrift} from '../../dist/simulation.js'
 
 test('terrain paints valid nodes and leaves missing samples transparent', () => {
   const frame = {width: 1, height: 1, viewport: {width: 200, height: 100},
@@ -20,18 +19,3 @@ test('rigid eastward drift inverse-samples the reference grid across the seam', 
   expect([...result.terrain.values.slice(5,10)]).toEqual([4,1,2,3,4])
 })
 
-test('published simulation worker diffuses finite neighbors and preserves missing nodes', async ({page}) => {
-  const server = await preview({configFile: false, build: {outDir: 'dist'}, preview: {host: '127.0.0.1', port: 0}})
-  try {
-    await page.goto(new URL('simulation.js', server.resolvedUrls.local[0]).href)
-    const values = await page.evaluate(async () => {
-      const {runSimulation} = await import('/simulation.js')
-      const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,-9999), noData: -9999}
-      const result = await runSimulation({kind: 'diffusion', grid, iterations: 1, rate: .25})
-      return [...result.values]
-    })
-    expect(values).toEqual([4,2,2,-9999])
-  } finally {
-    await server.close()
-  }
-})

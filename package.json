@@ -2,8 +2,12 @@
   "name": "@dajiaohuang/orbcraft",
   "version": "0.9.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
-  "repository": {"type": "git", "url": "git+https://github.com/dajiaohuang/orbcraft.git"},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WorldOfOrbcraft/orbcraft.git"
+  },
   "type": "module",
+  "packageManager": "bun@1.4.4",
   "license": "MIT",
   "sideEffects": false,
   "files": [
@@ -11,7 +15,8 @@
     "docs",
     "NOTICE.md",
     "LICENSE",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "patches"
   ],
   "exports": {
     ".": {
@@ -176,26 +181,31 @@
     }
   },
   "scripts": {
-    "perf": "npm run build:lib && node tools/perf/library.mjs",
-    "build:graph": "node native/build-graph.mjs build",
-    "build:packs": "node scripts/project-directory.mjs && npm run build:pack-pages",
-    "build:pack-pages": "node tools/pack-pages/build.mjs",
-    "build:kernels": "node native/build.mjs build",
-    "check": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
-    "prepack": "npm run build:lib",
-    "test": "npm run build && npm run test:built",
-    "test:built": "node node_modules/@playwright/test/cli.js test tests --workers=1",
-    "compat": "node scripts/itowns-compat.mjs",
-    "dev": "node scripts/assets.mjs && node scripts/itowns-compat.mjs && node node_modules/vite/bin/vite.js --config vite.demo.config.ts --host 127.0.0.1",
-    "build:lib": "node native/build.mjs check && node native/build-graph.mjs check && node node_modules/vite/bin/vite.js build && node node_modules/typescript/bin/tsc -p tsconfig.lib.json && node scripts/package-types.mjs",
-    "build": "npm run build:lib && node scripts/build-showcase.mjs",
-    "build:standalone": "npm run build && node scripts/copy-packs.mjs"
+    "stellaris:local": "python scripts/stellaris-library.py serve .local/stellaris-assets/stellaris-complete.zip",
+    "perf": "bun run build:lib && bun tools/perf/library.mjs",
+    "perf:check": "bun tools/perf/library.mjs --baseline artifacts/perf/baseline.jsonl",
+    "build:graph": "bun native/build-graph.mjs build",
+    "build:packs": "bun scripts/project-directory.mjs && bun run build:pack-pages",
+    "build:pack-pages": "bun tools/pack-pages/build.mjs",
+    "build:kernels": "bun native/build.mjs build",
+    "check": "bun run --bun tsc --noEmit -p tsconfig.json",
+    "prepack": "bun run build:lib",
+    "test": "bun run build && bun run test:built",
+    "test:built": "bun run test:unit && bun run test:browser",
+    "test:unit": "bun test ./tests/unit",
+    "test:browser": "bun node_modules/@playwright/test/cli.js test tests/browser --workers=1",
+    "compat": "bun scripts/itowns-compat.mjs",
+    "dev": "bun scripts/assets.mjs && bun run --bun vite --config vite.demo.config.ts --host 127.0.0.1",
+    "build:lib": "bun native/build.mjs check && bun native/build-graph.mjs check && bun run --bun vite build && bun run --bun tsc -p tsconfig.lib.json && bun scripts/package-types.mjs",
+    "build": "bun run build:lib && bun scripts/build-showcase.mjs",
+    "build:standalone": "bun run build && bun scripts/copy-packs.mjs"
   },
   "dependencies": {
     "@mapbox/martini": "^0.2.0",
     "@types/d3-geo": "^3.1.0",
     "@types/geojson": "^7946.0.16",
     "d3-geo": "3.1.2",
+    "diff": "^9.0.0",
     "earcut": "^3.2.4"
   },
   "peerDependencies": {
@@ -212,17 +222,39 @@
     "three-globe": "^2.45.6"
   },
   "peerDependenciesMeta": {
-    "@openglobus/og": {"optional": true},
-    "@types/three": {"optional": true},
-    "3d-tiles-renderer": {"optional": true},
-    "cesium": {"optional": true},
-    "geotiff": {"optional": true},
-    "maplibre-gl": {"optional": true},
-    "pmtiles": {"optional": true},
-    "procedural-planets": {"optional": true},
-    "react": {"optional": true},
-    "three": {"optional": true},
-    "three-globe": {"optional": true}
+    "@openglobus/og": {
+      "optional": true
+    },
+    "@types/three": {
+      "optional": true
+    },
+    "3d-tiles-renderer": {
+      "optional": true
+    },
+    "cesium": {
+      "optional": true
+    },
+    "geotiff": {
+      "optional": true
+    },
+    "maplibre-gl": {
+      "optional": true
+    },
+    "pmtiles": {
+      "optional": true
+    },
+    "procedural-planets": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "three-globe": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@openglobus/og": "^0.28.7",
@@ -248,9 +280,12 @@
     "vite": "8.3.6"
   },
   "overrides": {
-    "itowns": {
-      "three": "$three"
-    }
+    "three": "0.184.0"
+  },
+  "patchedDependencies": {
+    "itowns@2.46.0": "patches/itowns@2.46.0.patch",
+    "@itowns/geographic@2.46.0": "patches/@itowns-geographic@2.46.0.patch",
+    "procedural-planets@0.5.1": "patches/procedural-planets@0.5.1.patch"
   },
   "bin": {
     "orbcraft-compat": "scripts/itowns-compat.mjs",

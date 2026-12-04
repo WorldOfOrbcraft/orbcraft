@@ -2,7 +2,7 @@
 
 The release tarball provides the shared implementation as `@dajiaohuang/orbcraft`.
 For a standalone checkout, store the upstream tarball in the consumer's vendor
-directory, record its SHA-256 from the GitHub Release, and commit the npm lockfile.
+directory, record its SHA-256 from the GitHub Release, and commit the consumer's package-manager lockfile.
 The lockfile verifies package integrity during a clean install.
 
 ## Stable public entries

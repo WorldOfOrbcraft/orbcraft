@@ -1,5 +1,5 @@
-import {test, expect} from '@playwright/test'
-import {mountModules} from '../dist/orbcraft.js'
+import {test, expect} from 'bun:test'
+import {mountModules} from '../../dist/orbcraft.js'
 
 test('a failed attachment releases its prerequisites in reverse order', () => {
   const events = []

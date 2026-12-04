@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {resolveQuality, type QualityOptions} from '../core/quality'
-import type {StellarisGeometryRecipe} from '../worlds/stellaris/catalog'
+import type {StellarisGeometryRecipe} from './recipes'
 
 /** Planet-local model in metres. The host controls scene scale and lighting. */
 export function createStellarisGeometry(recipe: StellarisGeometryRecipe, seed: number, quality?: QualityOptions) {

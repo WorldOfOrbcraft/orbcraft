@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
 import {createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
 import {placeMapLabels} from '@dajiaohuang/orbcraft/overlays'
 import {sampleElevation} from '@dajiaohuang/orbcraft/terrain'
 import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
 import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
+
+const environment = {
+  runtime: process.versions.bun ? 'bun' : 'node',
+  version: process.versions.bun ?? process.versions.node,
+  platform: process.platform,
+  arch: process.arch,
+}
+
+// Usage: bun tools/perf/library.mjs [--baseline artifacts/perf/baseline.jsonl]
+const baselineFile = process.argv.includes('--baseline') ? process.argv[process.argv.indexOf('--baseline') + 1] : null
+const baseline = new Map(baselineFile ? readFileSync(baselineFile, 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line)).map(row => [row.name, row]) : [])
+const tolerance = Number(process.env.ORBCRAFT_PERF_TOLERANCE ?? 4)
+const failures = []
 
 function measure(name, run, repetitions = 1) {
   run()
@@ -17,7 +31,12 @@ function measure(name, run, repetitions = 1) {
   }
   times.sort((a,b) => a-b)
   const hash = createHash('sha256').update(JSON.stringify(result)).digest('hex')
-  console.log(JSON.stringify({name,medianMs:times[4],hash}))
+  console.log(JSON.stringify({...environment,name,medianMs:times[4],hash}))
+  const expected = baseline.get(name)
+  if (!expected) return
+  // Timings are compared loosely: runners differ, and sub-millisecond cases need an absolute margin.
+  if (times[4] > expected.medianMs * tolerance && times[4] - expected.medianMs > 1) failures.push(`${name}: ${times[4].toFixed(3)} ms exceeds ${tolerance}x the ${expected.medianMs.toFixed(3)} ms baseline`)
+  if (hash !== expected.hash && environment.platform === expected.platform) failures.push(`${name}: result differs from the baseline`)
 }
 
 const labels = Array.from({length:8000}, (_,id) => ({
@@ -52,3 +71,4 @@ measure('draw visible region of 40000-node tree', () => {
   kernel.draw(1000,700)
   return visible
 },100)
+if (failures.length) throw Error(failures.join('; '))

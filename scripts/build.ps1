@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
-$taskNode = (Get-Command node).Source
+$taskBun = (Get-Command bun).Source
 $taskRtk = (Get-Command rtk).Source
-$env:Path = @((Split-Path $taskNode), (Split-Path $taskRtk), "$env:SystemRoot\System32", "$env:SystemRoot") -join ';'
+$env:Path = @((Split-Path $taskBun), (Split-Path $taskRtk), "$env:SystemRoot\System32", "$env:SystemRoot") -join ';'
 Set-Location (Split-Path $PSScriptRoot)
-rtk proxy npm.cmd run build
+rtk proxy bun run build
 exit $LASTEXITCODE
