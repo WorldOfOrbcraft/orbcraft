@@ -14,6 +14,7 @@ The lockfile verifies package integrity during a clean install.
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
+| /react/popup | MapPopup alone, for hosts that draw their own canvas and do not need the terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
 | /three/planet, /three/geometry, /three/stellar, /three/atmosphere | Independent Three.js modules for an existing renderer |
 | /three/react | React wrapper for a Three.js canvas |
