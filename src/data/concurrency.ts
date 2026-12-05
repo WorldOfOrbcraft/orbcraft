@@ -12,10 +12,12 @@ export function raceAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promi
 
 export function abortableDelay(milliseconds: number, signal?: AbortSignal): Promise<void> {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return Promise.reject(new RangeError('Invalid delay'))
-  return raceAbort(new Promise<void>(resolve => {
-    const timer = setTimeout(resolve, milliseconds)
-    signal?.addEventListener('abort', () => clearTimeout(timer), {once: true})
-  }), signal)
+  if (signal?.aborted) return Promise.reject(signal.reason)
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal!.reason) }
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve() }, milliseconds)
+    signal?.addEventListener('abort', abort, {once: true})
+  })
 }
 
 export interface AdmissionDiagnostics {
@@ -28,10 +30,13 @@ export interface AdmissionDiagnostics {
  */
 export class Admission {
   private active = 0
-  private readonly waiters: Array<{grant: () => void}> = []
+  private readonly waiters: Array<{grant: () => boolean}> = []
+  readonly maxWaiting: number
 
-  constructor(readonly limit: number) {
+  constructor(readonly limit: number, options: {maxWaiting?: number} = {}) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Admission limit must be a positive integer')
+    this.maxWaiting = options.maxWaiting ?? Number.POSITIVE_INFINITY
+    if (this.maxWaiting !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxWaiting) || this.maxWaiting < 0)) throw new RangeError('Invalid waiting limit')
   }
 
   get diagnostics(): AdmissionDiagnostics {
@@ -44,8 +49,11 @@ export class Admission {
       this.active++
       return Promise.resolve(this.lease())
     }
+    if (this.waiters.length >= this.maxWaiting) return Promise.reject(new Error('Admission queue is full'))
+    const deadline = timeoutMs === undefined ? Number.POSITIVE_INFINITY : performance.now() + timeoutMs
     return new Promise((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined
+      const expired = () => new DOMException('Admission wait exceeded its deadline', 'TimeoutError')
       const leave = (reason: unknown) => {
         const index = this.waiters.indexOf(waiter)
         if (index < 0) return
@@ -55,10 +63,17 @@ export class Admission {
       }
       const abort = () => leave(signal!.reason)
       const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
-      const waiter = {grant: () => { cleanup(); this.active++; resolve(this.lease()) }}
+      // A late timer must not let an expired waiter take a slot: recheck at grant time.
+      const waiter = {grant: () => {
+        cleanup()
+        if (performance.now() >= deadline) { reject(expired()); return false }
+        this.active++
+        resolve(this.lease())
+        return true
+      }}
       this.waiters.push(waiter)
       signal?.addEventListener('abort', abort, {once: true})
-      if (timeoutMs !== undefined) timer = setTimeout(() => leave(new DOMException('Admission wait exceeded its deadline', 'TimeoutError')), timeoutMs)
+      if (timeoutMs !== undefined) timer = setTimeout(() => leave(expired()), timeoutMs)
     })
   }
 
@@ -74,16 +89,26 @@ export class Admission {
       if (released) return
       released = true
       this.active--
-      this.waiters.shift()?.grant()
+      for (let waiter = this.waiters.shift(); waiter && !waiter.grant(); waiter = this.waiters.shift());
     }
   }
 }
 
+export interface MapBoundedOptions {
+  /** Wait for tasks already running to settle before rejecting with the first failure. */
+  readonly waitForRunning?: boolean
+  /** Abort the signal running tasks receive when one fails (default true). */
+  readonly abortOnFailure?: boolean
+  /** Awaited before each task after the first in a lane, e.g. to yield to input events. */
+  readonly between?: () => Promise<void>
+}
+
 /** Map with at most `limit` tasks in flight, keeping input order. The first
- * failure aborts the remaining tasks through the signal they receive.
+ * failure stops scheduling and, by default, aborts the remaining tasks through
+ * the signal they receive.
  */
 export async function mapBounded<T, R>(items: readonly T[], limit: number,
-  task: (item: T, index: number, signal: AbortSignal) => Promise<R>, signal?: AbortSignal): Promise<R[]> {
+  task: (item: T, index: number, signal: AbortSignal) => Promise<R>, signal?: AbortSignal, options: MapBoundedOptions = {}): Promise<R[]> {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Concurrency limit must be a positive integer')
   signal?.throwIfAborted()
   const controller = new AbortController()
@@ -91,15 +116,27 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number,
   signal?.addEventListener('abort', forward, {once: true})
   const results = new Array<R>(items.length)
   let next = 0
+  let failure: {error: unknown} | undefined
+  const fail = (error: unknown) => {
+    failure ??= {error}
+    if (options.abortOnFailure ?? true) controller.abort(error)
+  }
   try {
-    await Promise.all(Array.from({length: Math.min(limit, items.length)}, async () => {
-      while (next < items.length) {
+    const lanes = Array.from({length: Math.min(limit, items.length)}, async () => {
+      let first = true
+      while (next < items.length && !failure) {
         controller.signal.throwIfAborted()
+        if (!first && options.between) await options.between()
+        first = false
+        if (failure) return
         const index = next++
         try { results[index] = await task(items[index], index, controller.signal) }
-        catch (error) { controller.abort(error); throw error }
+        catch (error) { fail(error); throw error }
       }
-    }))
+    })
+    if (options.waitForRunning) await Promise.allSettled(lanes)
+    await Promise.all(lanes)
+    if (failure) throw failure.error
     return results
   } finally {
     signal?.removeEventListener('abort', forward)

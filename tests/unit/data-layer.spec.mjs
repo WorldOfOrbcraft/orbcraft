@@ -146,3 +146,103 @@ test('parseOffsetPage and parseBbox validate query parameters', () => {
   expect(() => parseBbox('0,10,5,5')).toThrow()
   expect(() => parseBbox('0,0,40,10', 30)).toThrow('30')
 })
+
+test('ByteCache peeks, deletes, clears and bounds its entry count', async () => {
+  const {ByteCache} = await import('../../dist/data-cache.js')
+  const cache = new ByteCache(1000, value => value.length, {maxEntries: 2})
+  const key = part => ({resource: 'r', version: '1', part})
+  await cache.get(key('a'), async () => 'aa')
+  await cache.get(key('b'), async () => 'bb')
+  expect(cache.peek(key('a'))).toBe('aa')
+  await cache.get(key('c'), async () => 'cc')
+  // peek did not refresh "a", so it was the least recent entry.
+  expect([cache.has(key('a')), cache.has(key('b')), cache.has(key('c'))]).toEqual([false, true, true])
+  expect(cache.delete(key('b'))).toBe(true)
+  expect(cache.diagnostics.bytes).toBe(2)
+  let finish
+  const loading = cache.get(key('d'), () => new Promise(resolve => { finish = resolve }))
+  while (!finish) await new Promise(resolve => setTimeout(resolve, 0))
+  expect(cache.delete(key('d'))).toBe(true)
+  finish('dd')
+  expect(await loading).toBe('dd')
+  expect(cache.has(key('d'))).toBe(false)
+  const aborted = cache.get(key('e'), signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+  cache.clear({abort: true, reason: new Error('cleared')})
+  await expect(aborted).rejects.toThrow('cleared')
+  expect(cache.diagnostics).toMatchObject({entries: 0, bytes: 0, inFlight: 0})
+})
+
+test('Admission bounds its queue and expires late waiters at grant time', async () => {
+  const admission = new Admission(1, {maxWaiting: 1})
+  const release = await admission.acquire()
+  const waiting = admission.acquire(undefined, 5)
+  await expect(admission.acquire()).rejects.toThrow('full')
+  await expect(waiting).rejects.toThrow('deadline')
+  const next = admission.acquire()
+  release()
+  ;(await next)()
+  expect(admission.diagnostics).toEqual({active: 0, waiting: 0})
+  const controller = new AbortController()
+  const delay = abortableDelay(1, controller.signal)
+  await delay
+  controller.abort(new Error('late'))
+  await expect(abortableDelay(1000, AbortSignal.abort(new Error('now')))).rejects.toThrow('now')
+  await expect(assertSha256('x', '0'.repeat(64), 'x', actual => new Error(`custom ${actual.length}`))).rejects.toThrow('custom 64')
+})
+
+test('mapBounded can wait for running tasks, keep siblings alive and pause between tasks', async () => {
+  const settled = []
+  const failing = mapBounded([0, 1], 2, async (item, _, signal) => {
+    if (item === 0) throw new Error('first')
+    await new Promise(resolve => setTimeout(resolve, 10))
+    settled.push(signal.aborted)
+  }, undefined, {waitForRunning: true, abortOnFailure: false})
+  await expect(failing).rejects.toThrow('first')
+  expect(settled).toEqual([false])
+  let pauses = 0
+  expect(await mapBounded([1, 2, 3], 1, async item => item * 2, undefined, {between: async () => { pauses++ }})).toEqual([2, 4, 6])
+  expect(pauses).toBe(2)
+})
+
+test('LatestFrameScheduler preempts running work and allows a retry after failure', () => {
+  const sent = [], aborted = [], presented = []
+  const scheduler = new LatestFrameScheduler({send: (id, request) => sent.push(id), present: (response) => presented.push(response),
+    discard() {}, same: (a, b) => a === b, preempt: true, abort: id => aborted.push(id)})
+  scheduler.request('a')
+  scheduler.request('b')
+  expect([sent, aborted]).toEqual([[1, 2], [1]])
+  scheduler.complete(1, 'stale')
+  scheduler.complete(2, 'fresh')
+  expect(presented).toEqual(['fresh'])
+  const serial = new LatestFrameScheduler({send: id => sent.push(id), present() {}, same: (a, b) => a === b})
+  serial.request('x')
+  serial.fail(3)
+  serial.request('x')
+  expect(sent.slice(2)).toEqual([1])
+  serial.fail(1)
+  serial.request('x')
+  expect(sent.slice(2)).toEqual([1, 2])
+})
+
+test('readOnlyHandler and parseBbox accept options', async () => {
+  const handler = readOnlyHandler(() => { throw new HttpError(404, 'gone') }, {methods: ['GET'], errorBody: (status, message) => ({status, message})})
+  const head = fakeResponse(); await handler({method: 'HEAD', url: '/', headers: {}}, head)
+  expect([head.statusCode, head.headers.allow]).toEqual([405, 'GET'])
+  const missing = fakeResponse(); await handler({method: 'GET', url: '/', headers: {}}, missing)
+  expect(JSON.parse(missing.body)).toEqual({status: 404, message: 'gone'})
+  expect(() => parseBbox('170,-10,-170,10', {antimeridian: false})).toThrow()
+  expect(parseBbox('190,-10,350,10'.replace('190', '170'), {maximumEast: 360})).toEqual([170, -10, 350, 10])
+  expect(() => parseBbox('0,,5,5')).toThrow('west,south')
+  expect(() => parseBbox('0,0,40,10', {maximumSpanDegrees: 30, messages: {span: 'too wide'}})).toThrow('too wide')
+})
+
+test('floodFill fills open cells, wraps longitude and skips invalid seeds', async () => {
+  const {floodFill, connectedOcean} = await import('../../dist/terrain.js')
+  // 4x2 grid; column 1 is a wall, so only wrapping joins column 0 to columns 2-3.
+  const open = i => i % 4 !== 1
+  expect(floodFill(4, 2, open, [0, -1, 99, 1]).cells).toBe(2)
+  expect(floodFill(4, 2, open, [0], {wrapX: true}).cells).toBe(6)
+  const elevation = [-5, 3, -2, -1]
+  expect(Array.from(connectedOcean(elevation, 4, 1, 0, [0]).ocean)).toEqual([1, 0, 0, 0])
+  expect(() => connectedOcean(elevation, 4, 1, 0, [1])).toThrow('seed')
+})

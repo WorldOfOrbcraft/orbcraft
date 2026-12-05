@@ -14,6 +14,10 @@ export interface LatestFrameOptions<Request, Response> {
   canPresent?(request: Request, latest: Request): boolean
   /** Skip a request equal to the newest accepted one (waiting, running or presented). */
   same?(request: Request, latest: Request): boolean
+  /** Send a newer request at once instead of waiting for the running one; its late result is discarded. */
+  preempt?: boolean
+  /** Called with the id of running work that a preempting request superseded. */
+  abort?(id: number): void
   diagnose?(event: FrameDiagnostic): void
 }
 
@@ -36,6 +40,21 @@ export class LatestFrameScheduler<Request, Response> {
     if (this.pending) this.options.diagnose?.({type: 'replaced', id: this.pending.id})
     this.pending = {id, request}
     this.options.diagnose?.({type: 'requested', id})
+    if (this.options.preempt && this.running) {
+      const superseded = this.running.id
+      this.running = undefined
+      this.options.diagnose?.({type: 'replaced', id: superseded})
+      this.options.abort?.(superseded)
+    }
+    this.send()
+  }
+
+  /** The running request failed: forget it so an identical request may be sent again. */
+  fail(id: number): void {
+    if (!this.running || this.running.id !== id) return
+    this.running = undefined
+    if (!this.pending) this.latest = undefined
+    this.options.diagnose?.({type: 'discarded', id})
     this.send()
   }
 

@@ -20,6 +20,13 @@ interface Pending<T> {
   readonly promise: Promise<T>
   subscribers: number
   settled: boolean
+  /** Set by delete/clear: the load still settles for its subscribers but is not stored. */
+  detached: boolean
+}
+
+export interface ByteCacheOptions {
+  /** Also cap the number of entries; useful when sizes are estimates. */
+  readonly maxEntries?: number
 }
 
 /** Byte-budgeted LRU with reference-counted cancellation of shared loads. */
@@ -33,11 +40,54 @@ export class ByteCache<T> {
   private evictions = 0
   private abortedLoads = 0
 
+  readonly maxEntries: number
+
   constructor(
     readonly maxBytes: number,
     private readonly sizeOf: (value: T) => number,
+    options: ByteCacheOptions = {},
   ) {
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid byte budget')
+    this.maxEntries = options.maxEntries ?? Number.POSITIVE_INFINITY
+    if (this.maxEntries !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 1)) throw new RangeError('Invalid entry limit')
+  }
+
+  private static id(key: ByteCacheKey): string {
+    return JSON.stringify([key.resource, key.version, key.part])
+  }
+
+  /** Read a stored value without loading it and without changing its recency. */
+  peek(key: ByteCacheKey): T | undefined {
+    return this.entries.get(ByteCache.id(key))?.value
+  }
+
+  has(key: ByteCacheKey): boolean {
+    return this.entries.has(ByteCache.id(key))
+  }
+
+  /** Forget a stored value, e.g. after it failed to decode. An in-flight load
+   * for the key still settles for its callers but is not stored.
+   */
+  delete(key: ByteCacheKey): boolean {
+    const id = ByteCache.id(key)
+    const pending = this.pending.get(id)
+    if (pending) { pending.detached = true; this.pending.delete(id) }
+    const entry = this.entries.get(id)
+    if (!entry) return Boolean(pending)
+    this.entries.delete(id)
+    this.bytes -= entry.size
+    return true
+  }
+
+  /** Drop every stored value. In-flight loads are detached, or aborted with `abort`. */
+  clear(options: { abort?: boolean; reason?: unknown } = {}): void {
+    for (const pending of this.pending.values()) {
+      pending.detached = true
+      if (options.abort && !pending.settled) pending.controller.abort(options.reason)
+    }
+    this.pending.clear()
+    this.entries.clear()
+    this.bytes = 0
   }
 
   get diagnostics(): ByteCacheDiagnostics {
@@ -55,7 +105,7 @@ export class ByteCache<T> {
   ): Promise<T> {
     const { signal, retain = true } = options
     signal?.throwIfAborted()
-    const id = JSON.stringify([key.resource, key.version, key.part])
+    const id = ByteCache.id(key)
     const cached = this.entries.get(id)
     if (cached) {
       this.hits++
@@ -75,13 +125,13 @@ export class ByteCache<T> {
         return load(controller.signal)
       }).then(value => {
         controller.signal.throwIfAborted()
-        if (retain) this.store(id, value)
+        if (retain && !pending.detached) this.store(id, value)
         return value
       }).finally(() => {
         pending.settled = true
         if (this.pending.get(id) === pending) this.pending.delete(id)
       })
-      const pending: Pending<T> = { controller, promise, subscribers: 0, settled: false }
+      const pending: Pending<T> = { controller, promise, subscribers: 0, settled: false, detached: false }
       entry = pending
       this.pending.set(id, entry)
     }
@@ -98,7 +148,7 @@ export class ByteCache<T> {
       const abort = () => {
         release()
         if (!pending.settled && pending.subscribers === 0) {
-          this.pending.delete(id)
+          if (this.pending.get(id) === pending) this.pending.delete(id)
           this.abortedLoads++
           pending.controller.abort(signal?.reason)
         }
@@ -124,7 +174,9 @@ export class ByteCache<T> {
     if (!Number.isSafeInteger(byteLength) || byteLength < 0) throw new RangeError('Invalid cache entry size')
     const size = Math.max(1, byteLength)
     if (size > this.maxBytes) return
-    while (this.bytes > this.maxBytes - size) {
+    const previous = this.entries.get(id)
+    if (previous) { this.entries.delete(id); this.bytes -= previous.size }
+    while (this.bytes > this.maxBytes - size || this.entries.size >= this.maxEntries) {
       const oldest = this.entries.entries().next().value!
       this.entries.delete(oldest[0])
       this.bytes -= oldest[1].size

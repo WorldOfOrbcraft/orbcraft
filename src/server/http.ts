@@ -85,14 +85,31 @@ export function parseOffsetPage(query: URLSearchParams, defaults: {limit: number
   })}
 }
 
-/** Parse `west,south,east,north` in degrees; longitudes may cross the antimeridian (west > east). */
-export function parseBbox(value: string | null, maximumSpanDegrees = 360): [number, number, number, number] {
-  const parts = (value ?? '').split(',').map(Number)
-  if (parts.length !== 4 || parts.some(part => !Number.isFinite(part))) throw new HttpError(400, 'bbox must be west,south,east,north')
+export interface BboxOptions {
+  readonly maximumSpanDegrees?: number
+  /** Accept west > east as a box crossing the antimeridian (default true). */
+  readonly antimeridian?: boolean
+  /** Largest accepted east longitude, e.g. 360 for 0–360 tiling (default 180). */
+  readonly maximumEast?: number
+  /** Override the error messages. */
+  readonly messages?: {format?: string; range?: string; span?: string}
+}
+
+/** Parse `west,south,east,north` in degrees. Blank or non-numeric parts are rejected. */
+export function parseBbox(value: string | null, options: number | BboxOptions = {}): [number, number, number, number] {
+  const settings: BboxOptions = typeof options === 'number' ? {maximumSpanDegrees: options} : options
+  const maximumSpan = settings.maximumSpanDegrees ?? 360, maximumEast = settings.maximumEast ?? 180
+  const raw = (value ?? '').split(',')
+  const parts = raw.map(part => part.trim() === '' ? Number.NaN : Number(part))
+  if (parts.length !== 4 || parts.some(part => !Number.isFinite(part))) throw new HttpError(400, settings.messages?.format ?? 'bbox must be west,south,east,north')
   const [west, south, east, north] = parts
-  if (west < -180 || west > 180 || east < -180 || east > 180 || south < -90 || north > 90 || south >= north) throw new HttpError(400, 'bbox is outside the globe or empty')
-  const span = east >= west ? east - west : east + 360 - west
-  if (span > maximumSpanDegrees || north - south > maximumSpanDegrees) throw new HttpError(400, `bbox exceeds ${maximumSpanDegrees} degrees`)
+  const crosses = west > east
+  if (west < -180 || west > 180 || east < -180 || east > maximumEast || south < -90 || north > 90 || south >= north
+    || (crosses && settings.antimeridian === false)) {
+    throw new HttpError(400, settings.messages?.range ?? 'bbox is outside the globe or empty')
+  }
+  const span = crosses ? east + 360 - west : east - west
+  if (span > maximumSpan || north - south > maximumSpan) throw new HttpError(400, settings.messages?.span ?? `bbox exceeds ${maximumSpan} degrees`)
   return [west, south, east, north]
 }
 
@@ -102,19 +119,30 @@ export interface ReadOnlyContext {
   readonly response: ResponseLike
 }
 
+export interface ReadOnlyOptions {
+  readonly internalErrorMessage?: string
+  /** Accepted methods (default GET and HEAD). */
+  readonly methods?: readonly string[]
+  readonly methodNotAllowedMessage?: string
+  /** Error body for a status and message (default `{error: {message}}`). */
+  readonly errorBody?: (status: number, message: string) => unknown
+}
+
 /** Wrap a GET/HEAD handler: other methods get 405, thrown HttpErrors become a
  * JSON error envelope, and unexpected errors are logged without leaking details.
  */
-export function readOnlyHandler(handle: (context: ReadOnlyContext) => Promise<void> | void, options: {internalErrorMessage?: string} = {}) {
+export function readOnlyHandler(handle: (context: ReadOnlyContext) => Promise<void> | void, options: ReadOnlyOptions = {}) {
+  const methods = options.methods ?? ['GET', 'HEAD']
   return async (request: RequestLike, response: ResponseLike): Promise<void> => {
     try {
-      if (request.method !== 'GET' && request.method !== 'HEAD') throw new HttpError(405, 'This API is read-only', {Allow: 'GET, HEAD'})
+      if (!methods.includes(request.method ?? '')) throw new HttpError(405, options.methodNotAllowedMessage ?? 'This API is read-only', {Allow: methods.join(', ')})
       await handle({url: new URL(request.url ?? '/', 'http://localhost'), request, response})
     } catch (error) {
       const known = error instanceof HttpError
       if (!known) console.error(error)
       if (known) for (const [name, value] of Object.entries(error.headers)) response.setHeader(name, value)
-      sendJson(response, known ? error.status : 500, {error: {message: known ? error.message : options.internalErrorMessage ?? 'Internal server error'}})
+      const status = known ? error.status : 500, message = known ? error.message : options.internalErrorMessage ?? 'Internal server error'
+      sendJson(response, status, options.errorBody ? options.errorBody(status, message) : {error: {message}})
     }
   }
 }
