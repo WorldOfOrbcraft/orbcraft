@@ -70,23 +70,39 @@ export interface OffsetPage {
   readonly probe: number
   /** Trim the probed rows and derive the cursor of the next page. */
   page<T>(rows: readonly T[]): {records: T[]; nextCursor?: string}
-  /** Numeric offset of the next page, or null on the last page, for protocols that expose offsets. */
-  nextOffset(rows: readonly unknown[]): number | null
+  /** Numeric offset of the next page, or null on the last page, for protocols that expose offsets.
+   * Pass `kept` when the host trimmed the page (e.g. by a byte budget) so no rows are skipped.
+   */
+  nextOffset(rows: readonly unknown[], kept?: number): number | null
 }
 
 /** Parse `limit` and an opaque numeric `cursor` from a query string. `cursorParam`
  * and `limitParam` adapt it to an existing protocol, e.g. `offset`.
  */
-export function parseOffsetPage(query: URLSearchParams, defaults: {limit: number; max: number; cursorParam?: string; limitParam?: string; maximumOffset?: number}): OffsetPage {
+export interface OffsetPageOptions {
+  readonly limit: number
+  readonly max: number
+  readonly cursorParam?: string
+  /** Query parameter for the page size; null uses the fixed `limit`. */
+  readonly limitParam?: string | null
+  readonly maximumOffset?: number
+  readonly invalidCursorMessage?: string
+}
+
+export function parseOffsetPage(query: URLSearchParams, defaults: OffsetPageOptions): OffsetPage {
   const cursorParam = defaults.cursorParam ?? 'cursor'
-  const requested = Number(query.get(defaults.limitParam ?? 'limit') ?? defaults.limit)
+  const limitParam = defaults.limitParam === undefined ? 'limit' : defaults.limitParam
+  const requested = Number((limitParam === null ? null : query.get(limitParam)) ?? defaults.limit)
   const limit = Number.isFinite(requested) ? Math.max(1, Math.min(defaults.max, Math.trunc(requested))) : defaults.limit
   const cursor = query.get(cursorParam) ?? ''
-  if (cursor && (!/^\d{1,9}$/.test(cursor) || Number(cursor) > (defaults.maximumOffset ?? Number.MAX_SAFE_INTEGER))) throw new HttpError(400, `Invalid ${cursorParam}`)
+  if (cursor && (!/^\d{1,9}$/.test(cursor) || Number(cursor) > (defaults.maximumOffset ?? Number.MAX_SAFE_INTEGER))) throw new HttpError(400, defaults.invalidCursorMessage ?? `Invalid ${cursorParam}`)
   const offset = cursor ? Number(cursor) : 0
   return {limit, offset, probe: limit + 1,
     page: rows => ({records: rows.slice(0, limit), ...(rows.length > limit ? {nextCursor: String(offset + limit)} : {})}),
-    nextOffset: rows => rows.length > limit ? offset + limit : null}
+    nextOffset: (rows, kept) => {
+      const shown = Math.min(limit, kept ?? limit)
+      return rows.length > shown ? offset + shown : null
+    }}
 }
 
 export interface BboxOptions {
