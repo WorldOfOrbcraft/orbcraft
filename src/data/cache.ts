@@ -47,7 +47,8 @@ export class ByteCache<T> {
     private readonly sizeOf: (value: T) => number,
     options: ByteCacheOptions = {},
   ) {
-    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError('Invalid byte budget')
+    // Infinity makes a count-only cache bounded by `maxEntries`.
+    if (!(Number.isSafeInteger(maxBytes) || maxBytes === Number.POSITIVE_INFINITY) || maxBytes < 0) throw new RangeError('Invalid byte budget')
     this.maxEntries = options.maxEntries ?? Number.POSITIVE_INFINITY
     if (this.maxEntries !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 1)) throw new RangeError('Invalid entry limit')
   }
@@ -59,6 +60,16 @@ export class ByteCache<T> {
   /** Read a stored value without loading it and without changing its recency. */
   peek(key: ByteCacheKey): T | undefined {
     return this.entries.get(ByteCache.id(key))?.value
+  }
+
+  /** Store a value obtained elsewhere, e.g. a record that arrived inside a parent page.
+   * A load in flight for the key still settles for its callers but is not stored over it.
+   */
+  set(key: ByteCacheKey, value: T): void {
+    const id = ByteCache.id(key)
+    const pending = this.pending.get(id)
+    if (pending) { pending.detached = true; this.pending.delete(id) }
+    this.store(id, value)
   }
 
   has(key: ByteCacheKey): boolean {

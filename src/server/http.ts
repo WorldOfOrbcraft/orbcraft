@@ -70,19 +70,23 @@ export interface OffsetPage {
   readonly probe: number
   /** Trim the probed rows and derive the cursor of the next page. */
   page<T>(rows: readonly T[]): {records: T[]; nextCursor?: string}
+  /** Numeric offset of the next page, or null on the last page, for protocols that expose offsets. */
+  nextOffset(rows: readonly unknown[]): number | null
 }
 
-/** Parse `limit` and an opaque numeric `cursor` from a query string. */
-export function parseOffsetPage(query: URLSearchParams, defaults: {limit: number; max: number}): OffsetPage {
-  const requested = Number(query.get('limit') ?? defaults.limit)
+/** Parse `limit` and an opaque numeric `cursor` from a query string. `cursorParam`
+ * and `limitParam` adapt it to an existing protocol, e.g. `offset`.
+ */
+export function parseOffsetPage(query: URLSearchParams, defaults: {limit: number; max: number; cursorParam?: string; limitParam?: string; maximumOffset?: number}): OffsetPage {
+  const cursorParam = defaults.cursorParam ?? 'cursor'
+  const requested = Number(query.get(defaults.limitParam ?? 'limit') ?? defaults.limit)
   const limit = Number.isFinite(requested) ? Math.max(1, Math.min(defaults.max, Math.trunc(requested))) : defaults.limit
-  const cursor = query.get('cursor') ?? ''
-  if (cursor && !/^\d{1,9}$/.test(cursor)) throw new HttpError(400, 'Invalid cursor')
+  const cursor = query.get(cursorParam) ?? ''
+  if (cursor && (!/^\d{1,9}$/.test(cursor) || Number(cursor) > (defaults.maximumOffset ?? Number.MAX_SAFE_INTEGER))) throw new HttpError(400, `Invalid ${cursorParam}`)
   const offset = cursor ? Number(cursor) : 0
-  return {limit, offset, probe: limit + 1, page: rows => ({
-    records: rows.slice(0, limit),
-    ...(rows.length > limit ? {nextCursor: String(offset + limit)} : {}),
-  })}
+  return {limit, offset, probe: limit + 1,
+    page: rows => ({records: rows.slice(0, limit), ...(rows.length > limit ? {nextCursor: String(offset + limit)} : {})}),
+    nextOffset: rows => rows.length > limit ? offset + limit : null}
 }
 
 export interface BboxOptions {
@@ -91,6 +95,8 @@ export interface BboxOptions {
   readonly antimeridian?: boolean
   /** Largest accepted east longitude, e.g. 360 for 0–360 tiling (default 180). */
   readonly maximumEast?: number
+  /** Largest accepted west longitude, e.g. 360 when a crossing box may be written 190,…,200 (default 180). */
+  readonly maximumWest?: number
   /** Override the error messages. */
   readonly messages?: {format?: string; range?: string; span?: string}
 }
@@ -98,13 +104,13 @@ export interface BboxOptions {
 /** Parse `west,south,east,north` in degrees. Blank or non-numeric parts are rejected. */
 export function parseBbox(value: string | null, options: number | BboxOptions = {}): [number, number, number, number] {
   const settings: BboxOptions = typeof options === 'number' ? {maximumSpanDegrees: options} : options
-  const maximumSpan = settings.maximumSpanDegrees ?? 360, maximumEast = settings.maximumEast ?? 180
+  const maximumSpan = settings.maximumSpanDegrees ?? 360, maximumEast = settings.maximumEast ?? 180, maximumWest = settings.maximumWest ?? 180
   const raw = (value ?? '').split(',')
   const parts = raw.map(part => part.trim() === '' ? Number.NaN : Number(part))
   if (parts.length !== 4 || parts.some(part => !Number.isFinite(part))) throw new HttpError(400, settings.messages?.format ?? 'bbox must be west,south,east,north')
   const [west, south, east, north] = parts
   const crosses = west > east
-  if (west < -180 || west > 180 || east < -180 || east > maximumEast || south < -90 || north > 90 || south >= north
+  if (west < -180 || west > maximumWest || east < -180 || east > maximumEast || south < -90 || north > 90 || south >= north
     || (crosses && settings.antimeridian === false)) {
     throw new HttpError(400, settings.messages?.range ?? 'bbox is outside the globe or empty')
   }
@@ -124,6 +130,8 @@ export interface ReadOnlyOptions {
   /** Accepted methods (default GET and HEAD). */
   readonly methods?: readonly string[]
   readonly methodNotAllowedMessage?: string
+  /** Cache-Control of error responses (default no-store). */
+  readonly errorCacheControl?: string
   /** Error body for a status and message (default `{error: {message}}`). */
   readonly errorBody?: (status: number, message: string) => unknown
 }
@@ -142,7 +150,7 @@ export function readOnlyHandler(handle: (context: ReadOnlyContext) => Promise<vo
       if (!known) console.error(error)
       if (known) for (const [name, value] of Object.entries(error.headers)) response.setHeader(name, value)
       const status = known ? error.status : 500, message = known ? error.message : options.internalErrorMessage ?? 'Internal server error'
-      sendJson(response, status, options.errorBody ? options.errorBody(status, message) : {error: {message}})
+      sendJson(response, status, options.errorBody ? options.errorBody(status, message) : {error: {message}}, options.errorCacheControl)
     }
   }
 }
