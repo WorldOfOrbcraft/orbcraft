@@ -19,6 +19,7 @@ export default defineConfig({
       entry: entries,
       formats: ['es'],
     },
-    rollupOptions: {external: id => !id.includes('?url') && externals.some(name => id === name || id.startsWith(name + '/'))},
+    // Node built-ins stay imports: only the Node-only server entry uses them.
+    rollupOptions: {external: id => id.startsWith('node:') || !id.includes('?url') && externals.some(name => id === name || id.startsWith(name + '/'))},
   },
 })

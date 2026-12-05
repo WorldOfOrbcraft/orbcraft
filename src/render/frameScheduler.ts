@@ -12,6 +12,8 @@ export interface LatestFrameOptions<Request, Response> {
   discard?(response: Response): void
   /** Allow a completed, compatible preview while a newer request waits. */
   canPresent?(request: Request, latest: Request): boolean
+  /** Skip a request equal to the newest accepted one (waiting, running or presented). */
+  same?(request: Request, latest: Request): boolean
   diagnose?(event: FrameDiagnostic): void
 }
 
@@ -20,6 +22,7 @@ export class LatestFrameScheduler<Request, Response> {
   private sequence = 0
   private pending: {id: number; request: Request} | undefined
   private running: {id: number; request: Request} | undefined
+  private latest: {request: Request} | undefined
   private cancelled = false
   private disposed = false
 
@@ -27,6 +30,8 @@ export class LatestFrameScheduler<Request, Response> {
 
   request(request: Request): void {
     if (this.disposed) return
+    if (this.latest && this.options.same?.(request, this.latest.request)) return
+    this.latest = {request}
     const id = ++this.sequence
     if (this.pending) this.options.diagnose?.({type: 'replaced', id: this.pending.id})
     this.pending = {id, request}
@@ -59,6 +64,7 @@ export class LatestFrameScheduler<Request, Response> {
   cancel(): void {
     if (this.pending) this.options.diagnose?.({type: 'cancelled', id: this.pending.id})
     this.pending = undefined
+    this.latest = undefined
     if (this.running && !this.cancelled) this.options.diagnose?.({type: 'cancelled', id: this.running.id})
     this.cancelled = true
   }

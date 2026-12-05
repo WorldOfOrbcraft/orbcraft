@@ -22,6 +22,12 @@ The lockfile verifies package integrity during a clean install.
 | /terrain | ElevationGrid, sampling, procedural terrain, coast/terrain detail, RTIN |
 | /data | COG/GeoTIFF, PMTiles, XYZ, Terrain-RGB/Terrarium |
 | /data/geotiff, /data/pmtiles, /data/xyz | Individual raster and tile adapters |
+| /data/cache, /data/stream | Byte-budgeted LRU with shared cancellable loads, HTTP range reader, bounded and gzip streams, shard prefetch window |
+| /data/verified | SHA-256 helpers and hash-pinned file fetch with gzip detection and a Cache Storage refetch |
+| /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
+| /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
+| /render/worker | Serial latest-request worker scheduler and retained worker scene codec |
+| /server | Node only: read-only JSON handlers, ETag/304 and gzip passthrough, offset cursors, bbox parsing |
 | /editor | WorldProject, JSON, history, geodesic brush |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
 | /worlds | authored example packs and provenance |
@@ -131,6 +137,24 @@ negotiation scope. A caller can abort its subscription independently; the
 last departing subscriber aborts the outstanding load. The reader pins a
 strong ETag when an immutable asset version is unavailable.
 
+A count-limited cache is a `ByteCache` whose `sizeOf` returns 1 and whose budget is the entry count.
+
+Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
+pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
+`sourceSha256` covers the decoded bytes. A plain body is checked against
+`sourceSha256` when present, otherwise `sha256`. With `cacheStorage`, a Cache
+Storage copy is tried first and a mismatching copy is evicted and refetched once
+from the network. Every fetch takes a byte limit for both encodings.
+
+Use `Admission` from `/data/concurrency` to cap concurrent downloads; its lease
+fits the `acquire` option of `readStreamArtifact`. `mapBounded` keeps input order
+and aborts the remaining tasks after the first failure.
+
+`hashShardPrefix` from `/data/shards` routes an id by the leading bytes of
+SHA-256 of its UTF-8 form. `findRangeShard` rejects unsorted or overlapping
+ranges and compares UTF-16 code units unless the host passes its index's own
+comparator.
+
 Use `createShardWindow` from `/data/stream` for bounded lookahead. Schedule
 keys up to the window's capacity, take them in display order, then close
 the window in a finally block. The host chooses shard priority and decides
@@ -138,7 +162,8 @@ which decoded rows to submit to the GPU.
 
 Use `LatestFrameScheduler` from `/render/worker` for a serial worker. Return
 the scheduler's dispatch ID on completion. The default presents the latest
-result; `canPresent` can admit a compatible preview. Keep hit records with
+result; `canPresent` can admit a compatible preview, and `same` drops a request
+equal to the newest accepted one. Keep hit records with
 the displayed frame. Optional diagnostics distinguish requests, replacements,
 cancellations and presentation.
 
@@ -155,6 +180,17 @@ Use `WorkerSceneEncoder` and `WorkerSceneDecoder` from `/render/worker` on oppos
 Keep a `RasterProjectionCache` from `/terrain` with the raster painter when several terrain or palette frames share one camera. It retains at most one view and defaults to a 16 MiB table limit. Five fixed-camera 360 × 240 palette replays took 1.5–3.7 ms with the warmed cache, compared with 16.4–31.4 ms without it. These timings measure CPU raster work.
 
 Use `/data/geotiff` for dedicated DEM workers and `/data/stream` for bounded gzip reads. Hosts supply source revisions, cancellation and size limits appropriate to their data. In Solar's ephemeris replay, streaming removed 140,396 bytes of compressed input staged through `Blob`, with identical Earth and Mars vectors.
+
+## Read-only HTTP endpoints
+
+`/server` runs in Node and Bun only and holds no storage code. `readOnlyHandler`
+answers methods other than GET and HEAD with 405, turns a thrown `HttpError` into
+`{error: {message}}` and hides unexpected errors behind a generic 500.
+`sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
+with 304 and passes stored gzip through to clients that accept it.
+`parseOffsetPage` returns the probe size for a `limit + 1` query and the next
+cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
+one for content pinned to a release, one for content a database write changes.
 
 ## Map annotation placement
 

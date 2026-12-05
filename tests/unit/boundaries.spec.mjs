@@ -23,8 +23,15 @@ test('core depends only on its projection library', () => {
 
 test('renderer and world packs stay independent of each other', () => {
   expect(imports('three')).not.toContain('worlds')
-  for (const dir of ['core', 'terrain', 'data', 'render', 'view', 'overlays', 'geometry', 'graph']) {
+  for (const dir of ['core', 'terrain', 'data', 'render', 'view', 'overlays', 'geometry', 'graph', 'server']) {
     expect(imports(dir)).not.toContain('react')
     expect(imports(dir)).not.toContain('three')
+  }
+})
+
+test('the server entry is Node-only and nothing in the browser layers imports it', () => {
+  expect(imports('server').every(name => name.startsWith('node:'))).toBe(true)
+  for (const dir of ['core', 'data', 'render', 'view', 'overlays', 'terrain', 'geometry', 'react', 'three']) {
+    expect(imports(dir)).not.toContain('server')
   }
 })
