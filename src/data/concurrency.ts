@@ -20,6 +20,27 @@ export function abortableDelay(milliseconds: number, signal?: AbortSignal): Prom
   })
 }
 
+export interface Lazy<T> {
+  /** Start the load, or join the one in flight or settled successfully. */
+  (): Promise<T>
+  /** Forget the stored result so the next call loads again. */
+  reset(): void
+}
+
+/** Load once and share the promise; a rejected load is forgotten so the next call retries. */
+export function lazyOnce<T>(load: () => Promise<T>): Lazy<T> {
+  let promise: Promise<T> | undefined
+  const get = (() => {
+    if (promise) return promise
+    const current: Promise<T> = Promise.resolve().then(load)
+    promise = current
+    current.catch(() => { if (promise === current) promise = undefined })
+    return current
+  }) as Lazy<T>
+  get.reset = () => { promise = undefined }
+  return get
+}
+
 export interface AdmissionDiagnostics {
   readonly active: number
   readonly waiting: number

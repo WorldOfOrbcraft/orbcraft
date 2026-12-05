@@ -146,7 +146,13 @@ page. A byte budget of `Infinity` with `maxEntries` gives a count-only cache.
 
 `verifyResponse` checks a response the host fetched itself and returns the
 transmitted bytes, the decoded bytes and an unread copy to store, for example in
-Cache Storage. `assertSha256` returns the digest it computed.
+Cache Storage. `assertSha256` returns the digest it computed. A descriptor may
+record `bytes` (transmitted) and `sourceBytes` (decoded); both are checked when
+present. `createError` receives each digest or size failure and returns the
+application's own error.
+
+`lazyOnce(load)` shares one load, such as a manifest, among all callers and
+forgets a failed load so the next call retries; `reset()` forces a reload.
 
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
@@ -182,7 +188,12 @@ older work runs; the host's `abort(id)` hook can stop that work, and its late
 result is discarded. Call `fail(id)` when the worker reports an error so an
 identical request can be retried; it returns whether the failure belongs to the
 current request. `partial(id, response)` presents an intermediate reply, such as
-a coarse grid before its detail patch, without completing the request. Keep hit records with
+a coarse grid before its detail patch, without completing the request. `fail(id, response)` presents an error reply
+only when it is current. `report(id, value)` forwards progress of the running
+request to `progress`, and `abortOnCancel` also calls `abort` from `cancel` and
+`dispose`. For a worker with its own queue, where requests are sent at once and
+finish out of order, `NewestResultGate` shows a result only when it is newer
+than everything shown and was issued after the last `cancel`. Keep hit records with
 the displayed frame. Optional diagnostics distinguish requests, replacements,
 cancellations and presentation.
 
@@ -215,7 +226,9 @@ antimeridian unless `antimeridian: false`, and takes `maximumEast: 360` for
 0–360 longitudes; `maximumWest: 360` also accepts crossing boxes written with
 a west longitude above 180. `errorCacheControl` keeps an application's own
 cache header on errors. `parseOffsetPage` takes `cursorParam` and `limitParam`
-for an existing protocol, and `nextOffset(rows)` gives a numeric next offset.
+for an existing protocol, and `nextOffset(rows, kept)` gives a numeric next offset, counting only the rows
+kept when the host trims a page by size. `limitParam: null` fixes the page size,
+and `invalidCursorMessage` keeps the application's message.
 `sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
 with 304 and passes stored gzip through to clients that accept it.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next

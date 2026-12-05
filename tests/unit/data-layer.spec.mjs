@@ -2,9 +2,9 @@ import {test, expect} from 'bun:test'
 import {gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {fetchVerified, fetchVerifiedJson, sha256Hex, assertSha256, isGzip, IntegrityError, resolveFileUrl} from '../../dist/data-verified.js'
-import {Admission, mapBounded, raceAbort, abortableDelay} from '../../dist/data-concurrency.js'
+import {Admission, mapBounded, raceAbort, abortableDelay, lazyOnce} from '../../dist/data-concurrency.js'
 import {hashShardPrefix, prefixShardKey, findRangeShard, nearestIndex} from '../../dist/data-shards.js'
-import {LatestFrameScheduler} from '../../dist/render-worker.js'
+import {LatestFrameScheduler, NewestResultGate} from '../../dist/render-worker.js'
 import {readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
 
 const hex = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -299,4 +299,60 @@ test('0.10.2: server paging names, west limit and error cache policy', async () 
   const handler = readOnlyHandler(() => { throw new HttpError(400, 'bad') }, {errorCacheControl: 'no-store, max-age=0'})
   const response = fakeResponse(); await handler({method: 'GET', url: '/', headers: {}}, response)
   expect(response.headers['cache-control']).toBe('no-store, max-age=0')
+})
+
+test('0.10.3: recorded sizes and custom verification errors', async () => {
+  const source = Buffer.from('{"ok":1}'), encoded = gzipSync(source)
+  const file = {url: 'a.gz', sha256: hex(encoded), sourceSha256: hex(source), bytes: encoded.length, sourceBytes: source.length}
+  expect(await fetchVerifiedJson(file, {maximumBytes: 99, fetch: respond(encoded)})).toEqual({ok: 1})
+  await expect(fetchVerified({...file, sourceBytes: 3}, {maximumBytes: 99, fetch: respond(encoded)})).rejects.toBeInstanceOf(RangeError)
+  await expect(fetchVerified({url: 'p', sourceBytes: 2}, {maximumBytes: 99, fetch: respond(source)})).rejects.toThrow('expected 2')
+  const kinds = []
+  const createError = f => { kinds.push(`${f.kind}:${f.decoded}`); return new Error('grid checksum mismatch') }
+  await expect(fetchVerified({...file, sourceSha256: '0'.repeat(64)}, {maximumBytes: 99, fetch: respond(encoded), createError})).rejects.toThrow('grid checksum')
+  await expect(fetchVerified({...file, bytes: 1}, {maximumBytes: 99, fetch: respond(encoded), createError})).rejects.toThrow('grid checksum')
+  expect(kinds).toEqual(['sha256:true', 'size:false'])
+})
+
+test('0.10.3: lazyOnce shares a load and retries after failure', async () => {
+  let calls = 0
+  const load = lazyOnce(async () => { calls++; if (calls === 1) throw new Error('first'); return calls })
+  await expect(load()).rejects.toThrow('first')
+  expect(await Promise.all([load(), load()])).toEqual([2, 2])
+  expect(calls).toBe(2)
+  load.reset()
+  expect(await load()).toBe(3)
+})
+
+test('0.10.3: offset paging with trimmed pages and fixed limits', () => {
+  const page = parseOffsetPage(new URLSearchParams('offset=100&limit=7'), {limit: 100, max: 100, cursorParam: 'offset', limitParam: null, invalidCursorMessage: 'Invalid boundary offset'})
+  expect(page.limit).toBe(100)
+  const rows = Array.from({length: 101}, (_, i) => i)
+  expect(page.nextOffset(rows, 40)).toBe(140)
+  expect(page.nextOffset(rows)).toBe(200)
+  expect(page.nextOffset(rows.slice(0, 40), 40)).toBe(null)
+  expect(() => parseOffsetPage(new URLSearchParams('offset=-1'), {limit: 1, max: 1, cursorParam: 'offset', invalidCursorMessage: 'Invalid boundary offset'})).toThrow('Invalid boundary offset')
+})
+
+test('0.10.3: scheduler failure replies, progress and abort on cancel; newest result gate', () => {
+  const presented = [], aborted = [], progress = []
+  const scheduler = new LatestFrameScheduler({send() {}, present: r => presented.push(r), discard() {},
+    abort: id => aborted.push(id), abortOnCancel: true, progress: (value, request, id) => progress.push([id, value])})
+  scheduler.request('a')
+  expect(scheduler.report(1, 0.5)).toBe(true)
+  expect(scheduler.fail(1, 'error shown')).toBe(true)
+  scheduler.request('b')
+  scheduler.cancel()
+  expect(scheduler.report(2, 0.1)).toBe(false)
+  expect(aborted).toEqual([2])
+  expect(scheduler.fail(2, 'late error')).toBe(false)
+  expect([presented, progress]).toEqual([['error shown'], [[1, 0.5]]])
+  const gate = new NewestResultGate()
+  const one = gate.next(), two = gate.next(), three = gate.next()
+  expect(gate.accept(two)).toBe(true)
+  expect(gate.accept(one)).toBe(false)
+  expect(gate.isLatest(three)).toBe(true)
+  gate.cancel()
+  expect(gate.accept(three)).toBe(false)
+  expect(gate.accept(gate.next())).toBe(true)
 })
