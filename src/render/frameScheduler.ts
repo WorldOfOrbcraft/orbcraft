@@ -49,13 +49,36 @@ export class LatestFrameScheduler<Request, Response> {
     this.send()
   }
 
-  /** The running request failed: forget it so an identical request may be sent again. */
-  fail(id: number): void {
-    if (!this.running || this.running.id !== id) return
+  /** The running request failed: forget it so an identical request may be sent again.
+   * Returns whether `id` was the running request, i.e. whether the failure is current.
+   */
+  fail(id: number): boolean {
+    if (!this.running || this.running.id !== id) return false
+    const current = !this.pending && !this.cancelled
     this.running = undefined
     if (!this.pending) this.latest = undefined
     this.options.diagnose?.({type: 'discarded', id})
     this.send()
+    return current
+  }
+
+  /** Present an intermediate reply of the running request without completing it,
+   * e.g. a coarse grid before its detail patch. Returns whether it was presented.
+   */
+  partial(id: number, response: Response): boolean {
+    const current = this.running
+    if (current?.id === id && !this.cancelled && (!this.pending || this.options.canPresent?.(current.request, this.pending.request))) {
+      this.options.present(response, current.request, id)
+      this.options.diagnose?.({type: 'presented', id})
+      return true
+    }
+    this.options.discard?.(response)
+    return false
+  }
+
+  /** Id of the request whose work is running, if any. */
+  get runningId(): number | undefined {
+    return this.running?.id
   }
 
   complete(id: number, response: Response): void {

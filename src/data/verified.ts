@@ -48,12 +48,13 @@ export class IntegrityError extends Error {
   }
 }
 
-/** Throw `IntegrityError`, or the caller's own error, when the digest differs. */
+/** Throw `IntegrityError`, or the caller's own error, when the digest differs; otherwise return the digest. */
 export async function assertSha256(data: ArrayBuffer | ArrayBufferView | string, expected: string, label = 'artifact',
-  createError?: (actual: string) => Error): Promise<void> {
+  createError?: (actual: string) => Error): Promise<string> {
   if (!digestPattern.test(expected)) throw new Error(`Invalid expected SHA-256 for ${label}`)
   const actual = await sha256Hex(data)
   if (actual !== expected) throw createError?.(actual) ?? new IntegrityError(label, expected, actual)
+  return actual
 }
 
 export function resolveFileUrl(url: string, baseUrl?: string): string {
@@ -103,6 +104,38 @@ export async function fetchVerified(file: VerifiedFile, options: VerifiedFetchOp
   const decoded = await decodeGzipBytes(attempt.bytes, options.maximumBytes, options.signal)
   if (file.sourceSha256) await assertSha256(decoded, file.sourceSha256, `${file.url} (decoded)`)
   return decoded
+}
+
+export interface VerifiedResponse {
+  /** The bytes as transmitted, after their hash was checked. */
+  readonly transmitted: ArrayBuffer
+  /** Decoded bytes (the same buffer when the body was not gzip). */
+  readonly decoded: ArrayBuffer
+  /** A fresh, unread copy of the response, e.g. to put into Cache Storage. */
+  readonly response: Response
+}
+
+/** Verify a response the caller fetched itself, returning its bytes and an unread copy. */
+export async function verifyResponse(response: Response, file: Omit<VerifiedFile, 'url'> & {url?: string},
+  options: Pick<VerifiedFetchOptions, 'maximumBytes' | 'signal'>): Promise<VerifiedResponse> {
+  const label = file.url ?? response.url ?? 'response'
+  if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes <= 0) throw new RangeError('Invalid byte limit')
+  if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw new Error(`Request failed (${response.status}) for ${label}`) }
+  if (Number(response.headers.get('content-length')) > options.maximumBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    throw new Error(`${label} exceeds ${options.maximumBytes} bytes`)
+  }
+  const transmitted = response.body ? await readBoundedStream(response.body, options.maximumBytes, options.signal) : new ArrayBuffer(0)
+  const encoded = isGzip(transmitted)
+  const expected = encoded ? file.sha256 : file.sourceSha256 ?? file.sha256
+  if (expected) await assertSha256(transmitted, expected, label)
+  let decoded = transmitted
+  if (encoded) {
+    decoded = await decodeGzipBytes(transmitted, options.maximumBytes, options.signal)
+    if (file.sourceSha256) await assertSha256(decoded, file.sourceSha256, `${label} (decoded)`)
+  }
+  const copy = new Response(transmitted.slice(0), {status: response.status, statusText: response.statusText, headers: response.headers})
+  return {transmitted, decoded, response: copy}
 }
 
 /** Decode UTF-8 JSON strictly; `application/x-ndjson` files return one value per line. */

@@ -25,6 +25,14 @@ export interface AdmissionDiagnostics {
   readonly waiting: number
 }
 
+export interface AdmissionOptions {
+  /** Reject at once when this many callers already wait. */
+  readonly maxWaiting?: number
+  /** Errors for a full queue and an expired wait, to keep an application's own messages. */
+  readonly queueFullError?: () => unknown
+  readonly timeoutError?: () => unknown
+}
+
 /** First-in-first-out slots. A waiter that aborts leaves the queue; a release
  * is idempotent, so a lease can be handed to `readStreamArtifact({acquire})`.
  */
@@ -33,7 +41,12 @@ export class Admission {
   private readonly waiters: Array<{grant: () => boolean}> = []
   readonly maxWaiting: number
 
-  constructor(readonly limit: number, options: {maxWaiting?: number} = {}) {
+  private readonly queueFullError: () => unknown
+  private readonly timeoutError: () => unknown
+
+  constructor(readonly limit: number, options: AdmissionOptions = {}) {
+    this.queueFullError = options.queueFullError ?? (() => new Error('Admission queue is full'))
+    this.timeoutError = options.timeoutError ?? (() => new DOMException('Admission wait exceeded its deadline', 'TimeoutError'))
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Admission limit must be a positive integer')
     this.maxWaiting = options.maxWaiting ?? Number.POSITIVE_INFINITY
     if (this.maxWaiting !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxWaiting) || this.maxWaiting < 0)) throw new RangeError('Invalid waiting limit')
@@ -49,11 +62,11 @@ export class Admission {
       this.active++
       return Promise.resolve(this.lease())
     }
-    if (this.waiters.length >= this.maxWaiting) return Promise.reject(new Error('Admission queue is full'))
+    if (this.waiters.length >= this.maxWaiting) return Promise.reject(this.queueFullError())
     const deadline = timeoutMs === undefined ? Number.POSITIVE_INFINITY : performance.now() + timeoutMs
     return new Promise((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined
-      const expired = () => new DOMException('Admission wait exceeded its deadline', 'TimeoutError')
+      const expired = this.timeoutError
       const leave = (reason: unknown) => {
         const index = this.waiters.indexOf(waiter)
         if (index < 0) return
