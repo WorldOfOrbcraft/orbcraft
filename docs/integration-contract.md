@@ -137,7 +137,10 @@ negotiation scope. A caller can abort its subscription independently; the
 last departing subscriber aborts the outstanding load. The reader pins a
 strong ETag when an immutable asset version is unavailable.
 
-A count-limited cache is a `ByteCache` whose `sizeOf` returns 1 and whose budget is the entry count.
+Pass `maxEntries` to bound the entry count as well as the bytes. `peek` and `has`
+read without loading or refreshing recency. `delete` forgets a value that failed
+to decode; a load still in flight for that key settles for its callers but is not
+stored. `clear` drops everything and can abort in-flight loads.
 
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
@@ -147,8 +150,12 @@ Storage copy is tried first and a mismatching copy is evicted and refetched once
 from the network. Every fetch takes a byte limit for both encodings.
 
 Use `Admission` from `/data/concurrency` to cap concurrent downloads; its lease
-fits the `acquire` option of `readStreamArtifact`. `mapBounded` keeps input order
-and aborts the remaining tasks after the first failure.
+fits the `acquire` option of `readStreamArtifact`. `maxWaiting` rejects at once
+when the queue is full, and a waiter whose deadline passed is not granted a
+slot even if its timer fired late. `mapBounded` keeps input order and aborts the
+remaining tasks after the first failure; `abortOnFailure: false` lets them
+finish, `waitForRunning` settles them before rejecting, and `between` runs
+between tasks in a lane, for example to yield to input.
 
 `hashShardPrefix` from `/data/shards` routes an id by the leading bytes of
 SHA-256 of its UTF-8 form. `findRangeShard` rejects unsorted or overlapping
@@ -163,7 +170,10 @@ which decoded rows to submit to the GPU.
 Use `LatestFrameScheduler` from `/render/worker` for a serial worker. Return
 the scheduler's dispatch ID on completion. The default presents the latest
 result; `canPresent` can admit a compatible preview, and `same` drops a request
-equal to the newest accepted one. Keep hit records with
+equal to the newest accepted one. With `preempt`, a newer request is sent while
+older work runs; the host's `abort(id)` hook can stop that work, and its late
+result is discarded. Call `fail(id)` when the worker reports an error so an
+identical request can be retried. Keep hit records with
 the displayed frame. Optional diagnostics distinguish requests, replacements,
 cancellations and presentation.
 
@@ -179,13 +189,21 @@ Use `WorkerSceneEncoder` and `WorkerSceneDecoder` from `/render/worker` on oppos
 
 Keep a `RasterProjectionCache` from `/terrain` with the raster painter when several terrain or palette frames share one camera. It retains at most one view and defaults to a 16 MiB table limit. Five fixed-camera 360 × 240 palette replays took 1.5–3.7 ms with the warmed cache, compared with 16.4–31.4 ms without it. These timings measure CPU raster work.
 
+`floodFill` from `/terrain` fills four-connected open cells of a row-major grid
+from valid seeds, joining the first and last column with `wrapX` on a global
+longitude grid. `connectedOcean` is a flood fill below a water level.
+
 Use `/data/geotiff` for dedicated DEM workers and `/data/stream` for bounded gzip reads. Hosts supply source revisions, cancellation and size limits appropriate to their data. In Solar's ephemeris replay, streaming removed 140,396 bytes of compressed input staged through `Blob`, with identical Earth and Mars vectors.
 
 ## Read-only HTTP endpoints
 
 `/server` runs in Node and Bun only and holds no storage code. `readOnlyHandler`
 answers methods other than GET and HEAD with 405, turns a thrown `HttpError` into
-`{error: {message}}` and hides unexpected errors behind a generic 500.
+`{error: {message}}` and hides unexpected errors behind a generic 500. `methods`
+and `errorBody` adapt the accepted methods and the error shape to an existing
+protocol. `parseBbox` rejects blank parts, accepts boxes across the
+antimeridian unless `antimeridian: false`, and takes `maximumEast: 360` for
+0–360 longitudes.
 `sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
 with 304 and passes stored gzip through to clients that accept it.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next

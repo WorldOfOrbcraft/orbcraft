@@ -1,15 +1,26 @@
 // Extracted from homo/shared/coastEstimate.ts; provenance in docs/extraction.json.
 import type{MultiPolygon}from'geojson'
+/** Four-connected flood fill over a row-major grid from the seed cells that `open` accepts.
+ * `wrapX` joins the first and last column, as on a global longitude grid. Seeds that are
+ * not open are skipped. */
+export function floodFill(width:number,height:number,open:(index:number)=>boolean,seeds:Iterable<number>,options:{wrapX?:boolean}={}){
+ if(width<1||height<1||!Number.isInteger(width)||!Number.isInteger(height))throw Error('Invalid flood-fill grid')
+ const count=width*height,filled=new Uint8Array(count),queue=new Int32Array(count);let head=0,tail=0
+ const visit=(i:number)=>{if(!filled[i]&&open(i)){filled[i]=1;queue[tail++]=i}}
+ for(const seed of seeds)if(Number.isInteger(seed)&&seed>=0&&seed<count)visit(seed)
+ while(head<tail){const i=queue[head++],x=i%width,y=(i-x)/width
+  if(x>0)visit(i-1);else if(options.wrapX)visit(i+width-1)
+  if(x+1<width)visit(i+1);else if(options.wrapX)visit(i-width+1)
+  if(y>0)visit(i-width);if(y+1<height)visit(i+width)
+ }
+ return{filled,cells:tail}
+}
 export function connectedOcean(elevation:ArrayLike<number>,width:number,height:number,level:number,seeds:number[]){
  if(width<1||height<1||!Number.isInteger(width)||!Number.isInteger(height)||elevation.length!==width*height||!Number.isFinite(level)||!seeds.length)throw Error('Invalid estimate grid or level')
  for(let i=0;i<elevation.length;i++)if(!Number.isFinite(elevation[i]))throw Error('Unknown terrain cannot be filled as ocean')
- const ocean=new Uint8Array(elevation.length),queue=new Int32Array(elevation.length);let head=0,tail=0
- for(const seed of seeds){if(!Number.isInteger(seed)||seed<0||seed>=ocean.length||elevation[seed]>level)throw Error('Ocean seed must be inside submerged terrain');if(!ocean[seed]){ocean[seed]=1;queue[tail++]=seed}}
- while(head<tail){const i=queue[head++],x=i%width,y=Math.floor(i/width)
-  const visit=(j:number)=>{if(!ocean[j]&&elevation[j]<=level){ocean[j]=1;queue[tail++]=j}}
-  if(x>0)visit(i-1);if(x+1<width)visit(i+1);if(y>0)visit(i-width);if(y+1<height)visit(i+width)
- }
- return{ocean,cells:tail}
+ for(const seed of seeds)if(!Number.isInteger(seed)||seed<0||seed>=elevation.length||elevation[seed]>level)throw Error('Ocean seed must be inside submerged terrain')
+ const{filled,cells}=floodFill(width,height,i=>elevation[i]<=level,seeds)
+ return{ocean:filled,cells}
 }
 // Row-run polygons cover the difference of two nested marine masks. These
 // are water-level sensitivity scenarios, not a probability/confidence field.

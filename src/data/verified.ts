@@ -48,10 +48,12 @@ export class IntegrityError extends Error {
   }
 }
 
-export async function assertSha256(data: ArrayBuffer | ArrayBufferView | string, expected: string, label = 'artifact'): Promise<void> {
+/** Throw `IntegrityError`, or the caller's own error, when the digest differs. */
+export async function assertSha256(data: ArrayBuffer | ArrayBufferView | string, expected: string, label = 'artifact',
+  createError?: (actual: string) => Error): Promise<void> {
   if (!digestPattern.test(expected)) throw new Error(`Invalid expected SHA-256 for ${label}`)
   const actual = await sha256Hex(data)
-  if (actual !== expected) throw new IntegrityError(label, expected, actual)
+  if (actual !== expected) throw createError?.(actual) ?? new IntegrityError(label, expected, actual)
 }
 
 export function resolveFileUrl(url: string, baseUrl?: string): string {
