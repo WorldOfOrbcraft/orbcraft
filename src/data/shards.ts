@@ -65,3 +65,38 @@ export function floorIndex(keys: ArrayLike<number>, value: number): number {
   }
   return low - 1
 }
+
+/** First index whose key is >= `value` in ascending items (items.length when none). */
+export function lowerBound<T>(items: ArrayLike<T>, value: number, key: (item: T) => number = item => item as unknown as number): number {
+  let low = 0, high = items.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (key(items[middle]) < value) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+/** First index whose key is > `value` in ascending items (items.length when none);
+ * `upperBound(...) - 1` is the last item at or below `value`.
+ */
+export function upperBound<T>(items: ArrayLike<T>, value: number, key: (item: T) => number = item => item as unknown as number): number {
+  let low = 0, high = items.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (key(items[middle]) <= value) low = middle + 1
+    else high = middle
+  }
+  return low
+}
+
+/** Index of the value nearest to `value` in unsorted `values` by linear scan; a tie
+ * goes to the earlier index, -1 for an empty list.
+ */
+export function nearestIndexLinear(values: ArrayLike<number>, value: number): number {
+  let best = -1
+  for (let index = 0; index < values.length; index++) {
+    if (best < 0 || Math.abs(values[index] - value) < Math.abs(values[best] - value)) best = index
+  }
+  return best
+}

@@ -199,11 +199,13 @@ export interface MapBoundedOptions {
   readonly abortOnFailure?: boolean
   /** Awaited before each task after the first in a lane, e.g. to yield to input events. */
   readonly between?: () => Promise<void>
+  /** Reason given to the tasks' signal when a failure aborts them (default: the failure itself). */
+  readonly abortReason?: (error: unknown) => unknown
 }
 
 /** Map with at most `limit` tasks in flight, keeping input order. The first
- * failure stops scheduling and, by default, aborts the remaining tasks through
- * the signal they receive.
+ * failure in time stops scheduling, is the rejection reason and, by default,
+ * aborts the remaining tasks through the signal they receive.
  */
 export async function mapBounded<T, R>(items: readonly T[], limit: number,
   task: (item: T, index: number, signal: AbortSignal) => Promise<R>, signal?: AbortSignal, options: MapBoundedOptions = {}): Promise<R[]> {
@@ -217,7 +219,7 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number,
   let failure: {error: unknown} | undefined
   const fail = (error: unknown) => {
     failure ??= {error}
-    if (options.abortOnFailure ?? true) controller.abort(error)
+    if (options.abortOnFailure ?? true) controller.abort(options.abortReason ? options.abortReason(error) : error)
   }
   try {
     const lanes = Array.from({length: Math.min(limit, items.length)}, async () => {
@@ -232,7 +234,11 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number,
         catch (error) { fail(error); throw error }
       }
     })
-    if (options.waitForRunning) await Promise.allSettled(lanes)
+    if (options.waitForRunning) {
+      await Promise.allSettled(lanes)
+      // Peers aborted by the failure reject too; report the failure that came first.
+      if (failure) throw failure.error
+    }
     await Promise.all(lanes)
     if (failure) throw failure.error
     return results
@@ -250,22 +256,43 @@ export interface Deadline {
   remaining(): number
   /** Stop the timer and unlink the caller's signal; the deadline no longer fires. */
   clear(): void
+  /** Start a fresh deadline of `timeoutMs` (default: the original) from now, e.g. after
+   * a pause excluded from the budget; the caller's signal is linked again.
+   */
+  restart(timeoutMs?: number): void
 }
 
 /** A signal linked to `signal` that also aborts after `timeoutMs`, with a clock
  * recheck for late timers. The default reason is a `TimeoutError` DOMException.
  */
-export function deadlineSignal(timeoutMs: number, options: {signal?: AbortSignal; reason?: () => unknown} = {}): Deadline {
-  if (!(timeoutMs >= 0) || (Number.isFinite(timeoutMs) && timeoutMs > 2_147_483_647)) throw new RangeError('Invalid deadline')
+export function deadlineSignal(timeoutMs: number, options: {signal?: AbortSignal; reason?: () => unknown; controller?: AbortController} = {}): Deadline {
+  const valid = (ms: number) => {
+    if (!(ms >= 0) || (Number.isFinite(ms) && ms > 2_147_483_647)) throw new RangeError('Invalid deadline')
+    return ms
+  }
+  valid(timeoutMs)
   const {signal} = options
-  const controller = new AbortController()
+  // An existing controller (e.g. one shared by later operations) is aborted in place.
+  const controller = options.controller ?? new AbortController()
   const reason = options.reason ?? (() => new DOMException('Deadline exceeded', 'TimeoutError'))
-  let deadline = performance.now() + timeoutMs
+  let deadline = Number.POSITIVE_INFINITY
+  let timer: ReturnType<typeof setTimeout> | undefined
   const expire = () => { if (!controller.signal.aborted) controller.abort(reason()) }
   const follow = () => controller.abort(signal!.reason)
-  if (signal?.aborted) follow()
-  else signal?.addEventListener('abort', follow, {once: true})
-  const timer = Number.isFinite(timeoutMs) && !controller.signal.aborted ? setTimeout(expire, timeoutMs) : undefined
+  const clear = () => {
+    clearTimeout(timer)
+    timer = undefined
+    deadline = Number.POSITIVE_INFINITY
+    signal?.removeEventListener('abort', follow)
+  }
+  const start = (ms: number) => {
+    clear()
+    deadline = performance.now() + ms
+    if (signal?.aborted) follow()
+    else signal?.addEventListener('abort', follow, {once: true})
+    if (Number.isFinite(ms) && !controller.signal.aborted) timer = setTimeout(expire, ms)
+  }
+  start(timeoutMs)
   return {
     signal: controller.signal,
     check() {
@@ -273,12 +300,17 @@ export function deadlineSignal(timeoutMs: number, options: {signal?: AbortSignal
       controller.signal.throwIfAborted()
     },
     remaining: () => Math.max(0, deadline - performance.now()),
-    clear() {
-      clearTimeout(timer)
-      deadline = Number.POSITIVE_INFINITY
-      signal?.removeEventListener('abort', follow)
-    },
+    clear,
+    restart: (ms = timeoutMs) => start(valid(ms)),
   }
+}
+
+/** Wrap `task` so overlapping calls join the run in progress instead of starting
+ * another, e.g. a poll fired by both a timer and a focus event.
+ */
+export function singleFlight<T>(task: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | undefined
+  return () => running ??= Promise.resolve().then(task).finally(() => { running = undefined })
 }
 
 export interface RetryOptions {

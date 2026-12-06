@@ -24,6 +24,8 @@ export interface LatestFrameOptions<Request, Response, Progress = never> {
   abort?(id: number): void
   /** Also call `abort` for running work on `cancel` and `dispose`. */
   abortOnCancel?: boolean
+  /** A waiting request that will never be sent: replaced by a newer one, cancelled or disposed. */
+  replaced?(request: Request, id: number): void
   /** Receives `report(id, value)` from the current running request only. */
   progress?(value: Progress, request: Request, id: number): void
   diagnose?(event: FrameDiagnostic): void
@@ -90,8 +92,12 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     if (this.latest && this.options.same?.(request, this.latest.request)) return
     this.latest = {request}
     const id = ++this.sequence
-    if (this.pending) this.options.diagnose?.({type: 'replaced', id: this.pending.id})
+    const superseded = this.pending
     this.pending = {id, request}
+    if (superseded) {
+      this.options.diagnose?.({type: 'replaced', id: superseded.id})
+      this.options.replaced?.(superseded.request, superseded.id)
+    }
     this.options.diagnose?.({type: 'requested', id})
     if (this.options.preempt && this.running) {
       const superseded = this.running.id
@@ -174,8 +180,12 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
 
   /** Invalidate the outstanding result without overlapping its work. */
   cancel(): void {
-    if (this.pending) this.options.diagnose?.({type: 'cancelled', id: this.pending.id})
+    const dropped = this.pending
     this.pending = undefined
+    if (dropped) {
+      this.options.diagnose?.({type: 'cancelled', id: dropped.id})
+      this.options.replaced?.(dropped.request, dropped.id)
+    }
     this.latest = undefined
     if (this.running && !this.cancelled) {
       this.options.diagnose?.({type: 'cancelled', id: this.running.id})
@@ -203,5 +213,25 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
       this.running = undefined
       throw error
     }
+  }
+}
+
+/** Invalidate-everything counter: take `current` before async work and drop its result
+ * unless `isCurrent(token)` still holds after a later `bump()` (e.g. clear or unmount).
+ */
+export class Generation {
+  private value = 0
+
+  get current(): number {
+    return this.value
+  }
+
+  /** Invalidate every token taken so far; returns the new current token. */
+  bump(): number {
+    return ++this.value
+  }
+
+  isCurrent(token: number): boolean {
+    return token === this.value
   }
 }
