@@ -240,3 +240,166 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number,
     signal?.removeEventListener('abort', forward)
   }
 }
+
+export interface Deadline {
+  /** Aborts when the caller's signal aborts or the deadline passes. */
+  readonly signal: AbortSignal
+  /** Abort if the deadline has passed (timers can fire late), then throw if aborted. */
+  check(): void
+  /** Milliseconds left, never negative; Infinity once cleared. */
+  remaining(): number
+  /** Stop the timer and unlink the caller's signal; the deadline no longer fires. */
+  clear(): void
+}
+
+/** A signal linked to `signal` that also aborts after `timeoutMs`, with a clock
+ * recheck for late timers. The default reason is a `TimeoutError` DOMException.
+ */
+export function deadlineSignal(timeoutMs: number, options: {signal?: AbortSignal; reason?: () => unknown} = {}): Deadline {
+  if (!(timeoutMs >= 0) || (Number.isFinite(timeoutMs) && timeoutMs > 2_147_483_647)) throw new RangeError('Invalid deadline')
+  const {signal} = options
+  const controller = new AbortController()
+  const reason = options.reason ?? (() => new DOMException('Deadline exceeded', 'TimeoutError'))
+  let deadline = performance.now() + timeoutMs
+  const expire = () => { if (!controller.signal.aborted) controller.abort(reason()) }
+  const follow = () => controller.abort(signal!.reason)
+  if (signal?.aborted) follow()
+  else signal?.addEventListener('abort', follow, {once: true})
+  const timer = Number.isFinite(timeoutMs) && !controller.signal.aborted ? setTimeout(expire, timeoutMs) : undefined
+  return {
+    signal: controller.signal,
+    check() {
+      if (performance.now() >= deadline) expire()
+      controller.signal.throwIfAborted()
+    },
+    remaining: () => Math.max(0, deadline - performance.now()),
+    clear() {
+      clearTimeout(timer)
+      deadline = Number.POSITIVE_INFINITY
+      signal?.removeEventListener('abort', follow)
+    },
+  }
+}
+
+export interface RetryOptions {
+  /** Total attempts including the first (default 2). */
+  readonly attempts?: number
+  readonly signal?: AbortSignal
+  /** Whether a thrown error may be retried (default: any error while `signal` is not aborted). */
+  readonly retryIf?: (error: unknown, attempt: number) => boolean
+  /** Wait before the next attempt, in ms (default 0). */
+  readonly delayMs?: number | ((error: unknown, attempt: number) => number)
+}
+
+/** Run `task` until it resolves, retrying thrown errors; the last error is rethrown.
+ * An aborted `signal` stops at once with its reason.
+ */
+export async function retry<T>(task: (attempt: number, signal?: AbortSignal) => Promise<T>, options: RetryOptions = {}): Promise<T> {
+  const {signal, attempts = 2} = options
+  if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Invalid attempt count')
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted()
+    try {
+      return await task(attempt, signal)
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (attempt + 1 >= attempts || !(options.retryIf?.(error, attempt) ?? true)) throw error
+      const wait = typeof options.delayMs === 'function' ? options.delayMs(error, attempt) : options.delayMs ?? 0
+      if (wait > 0) await abortableDelay(wait, signal)
+    }
+  }
+}
+
+export interface WeightedAdmissionOptions<C extends string> {
+  /** Grant order under contention, e.g. ['interactive', 'interactive', 'bulk'];
+   * every class must appear at least once. A class with no waiter is skipped.
+   */
+  readonly schedule: readonly C[]
+  /** Reject at once when this many callers already wait across all classes. */
+  readonly maxWaiting?: number
+  readonly queueFullError?: () => unknown
+}
+
+/** Slots shared by several request classes, each FIFO, granted in a weighted round robin. */
+export class WeightedAdmission<C extends string> {
+  private active = 0
+  private cursor = 0
+  private peak = 0
+  private admittedCount = 0
+  private rejectedCount = 0
+  private readonly queues = new Map<C, Array<{signal?: AbortSignal; abort: () => void; grant: () => void; reject: (reason: unknown) => void}>>()
+  readonly maxWaiting: number
+
+  constructor(readonly limit: number, private readonly options: WeightedAdmissionOptions<C>) {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Admission limit must be a positive integer')
+    if (!options.schedule.length) throw new RangeError('Empty admission schedule')
+    for (const name of options.schedule) if (!this.queues.has(name)) this.queues.set(name, [])
+    this.maxWaiting = options.maxWaiting ?? Number.POSITIVE_INFINITY
+    if (this.maxWaiting !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxWaiting) || this.maxWaiting < 0)) throw new RangeError('Invalid waiting limit')
+  }
+
+  get diagnostics(): {active: number; waiting: number; peakActive: number; admitted: number; rejected: number; waitingByClass: Record<C, number>} {
+    const waitingByClass = {} as Record<C, number>
+    for (const [name, queue] of this.queues) waitingByClass[name] = queue.length
+    return {active: this.active, waiting: this.waiting(), peakActive: this.peak, admitted: this.admittedCount, rejected: this.rejectedCount, waitingByClass}
+  }
+
+  has(name: string): name is C {
+    return this.queues.has(name as C)
+  }
+
+  acquire(name: C, signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) return Promise.reject(signal.reason)
+    const queue = this.queues.get(name)
+    if (!queue) return Promise.reject(new Error(`Unknown admission class ${String(name)}`))
+    if (this.active >= this.limit && this.waiting() >= this.maxWaiting) {
+      this.rejectedCount++
+      return Promise.reject(this.options.queueFullError?.() ?? new Error('Admission queue is full'))
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = {signal, abort: () => {
+        const index = queue.indexOf(waiter)
+        if (index < 0) return
+        queue.splice(index, 1)
+        reject(signal!.reason)
+      }, grant: () => resolve(this.lease()), reject}
+      signal?.addEventListener('abort', waiter.abort, {once: true})
+      queue.push(waiter)
+      this.drain()
+    })
+  }
+
+  private waiting(): number {
+    let total = 0
+    for (const queue of this.queues.values()) total += queue.length
+    return total
+  }
+
+  private drain(): void {
+    const schedule = this.options.schedule
+    while (this.active < this.limit) {
+      let next: {signal?: AbortSignal; abort: () => void; grant: () => void; reject: (reason: unknown) => void} | undefined
+      for (let checked = 0; checked < schedule.length && !next; checked++) {
+        next = this.queues.get(schedule[this.cursor])!.shift()
+        this.cursor = (this.cursor + 1) % schedule.length
+      }
+      if (!next) return
+      next.signal?.removeEventListener('abort', next.abort)
+      if (next.signal?.aborted) { next.reject(next.signal.reason); continue }
+      this.active++
+      this.admittedCount++
+      this.peak = Math.max(this.peak, this.active)
+      next.grant()
+    }
+  }
+
+  private lease(): () => void {
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      this.active--
+      this.drain()
+    }
+  }
+}

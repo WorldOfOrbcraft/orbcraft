@@ -6,10 +6,14 @@ export class ByteLimitError extends Error {
 }
 
 /** Read a body into owned bytes while bounding retained storage and cancelling incomplete reads. */
-export async function readBoundedStream(stream: ReadableStream<Uint8Array>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+export async function readBoundedStream(stream: ReadableStream<Uint8Array>, maximumBytes: number, signal?: AbortSignal,
+  options: {expectedBytes?: number} = {}): Promise<ArrayBuffer> {
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) throw new RangeError('Invalid artifact byte limit')
+  const expected = options.expectedBytes
+  if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0)) throw new RangeError('Invalid expected byte count')
   const reader = stream.getReader()
-  let buffer = new Uint8Array(0)
+  // A known length (e.g. Content-Length or a recorded size) is allocated once instead of grown by doubling.
+  let buffer = new Uint8Array(expected === undefined ? 0 : Math.min(expected, maximumBytes))
   let size = 0
   let complete = false
   let cancellation: Promise<void> | undefined
@@ -203,5 +207,67 @@ export function createShardWindow<Key, Shard>(options: {capacity: number; signal
     getDiagnostics(): ShardWindowDiagnostics | undefined {
       return diagnostics && {...diagnostics}
     },
+  }
+}
+
+export interface MaybeGzipOptions {
+  /** Limit for the body as transmitted. */
+  readonly maximumEncodedBytes: number
+  /** Limit for the bytes after decoding a gzip body (defaults to `maximumEncodedBytes`). */
+  readonly maximumBytes?: number
+  readonly signal?: AbortSignal
+}
+
+/** Read a body that may or may not still be gzip (a host may already have decoded it):
+ * the gzip header is detected from the bytes and each side has its own limit.
+ */
+export async function readMaybeGzip(body: ReadableStream<Uint8Array> | null, options: MaybeGzipOptions): Promise<ArrayBuffer> {
+  const {maximumEncodedBytes, signal} = options
+  const bytes = body ? await readBoundedStream(body, maximumEncodedBytes, signal) : new ArrayBuffer(0)
+  const view = new Uint8Array(bytes)
+  if (view.byteLength < 2 || view[0] !== 0x1f || view[1] !== 0x8b) return bytes
+  return decodeGzipBytes(bytes, options.maximumBytes ?? maximumEncodedBytes, signal)
+}
+
+export interface NdjsonLineOptions {
+  /** Longest line in UTF-8 bytes, the newline excluded. */
+  readonly maxLineBytes: number
+  readonly signal?: AbortSignal
+  /** The application's own error for an oversized line. */
+  readonly lineTooLong?: () => Error
+}
+
+/** Yield the non-blank lines of a newline-delimited stream, bounding each line's
+ * size while it is still incomplete. The stream is cancelled when iteration stops early.
+ */
+export async function* readNdjsonLines(stream: ReadableStream<Uint8Array>, options: NdjsonLineOptions): AsyncGenerator<string> {
+  const {maxLineBytes, signal} = options
+  if (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1) throw new RangeError('Invalid line byte limit')
+  const tooLong = () => options.lineTooLong?.() ?? new ByteLimitError(`Line exceeds ${maxLineBytes} bytes`, maxLineBytes)
+  const encoder = new TextEncoder()
+  const bytesOf = (text: string) => text.length > maxLineBytes ? text.length : text.length * 3 <= maxLineBytes ? 0 : encoder.encode(text).byteLength
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    while (true) {
+      signal?.throwIfAborted()
+      const chunk = await reader.read()
+      signal?.throwIfAborted()
+      buffer += decoder.decode(chunk.value, {stream: !chunk.done})
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      if (bytesOf(buffer) > maxLineBytes) throw tooLong()
+      for (const line of lines) {
+        if (bytesOf(line) > maxLineBytes) throw tooLong()
+        if (line.trim()) yield line
+        signal?.throwIfAborted()
+      }
+      if (chunk.done) break
+    }
+    if (buffer.trim()) yield buffer
+  } finally {
+    await reader.cancel().catch(() => undefined)
+    reader.releaseLock()
   }
 }

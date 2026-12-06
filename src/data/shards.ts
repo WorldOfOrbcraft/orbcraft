@@ -39,14 +39,29 @@ export function findRangeShard<S>(shards: readonly S[], key: string, range: (sha
   return found
 }
 
-/** Index of the entry nearest to `value` in ascending `keys`; ties go to the lower key. */
-export function nearestIndex(keys: ArrayLike<number>, value: number): number {
+/** Index of the entry nearest to `value` in sorted `keys` (ascending unless
+ * `descending`); a tie goes to the earlier index.
+ */
+export function nearestIndex(keys: ArrayLike<number>, value: number, options: {descending?: boolean} = {}): number {
   if (!keys.length) return -1
+  const before = options.descending ? (key: number) => key > value : (key: number) => key < value
   let low = 0, high = keys.length - 1
   while (low < high) {
     const middle = (low + high) >>> 1
-    if (keys[middle] < value) low = middle + 1
+    if (before(keys[middle])) low = middle + 1
     else high = middle
   }
+  if (options.descending) return low > 0 && Math.abs(keys[low - 1] - value) <= Math.abs(keys[low] - value) ? low - 1 : low
   return low > 0 && value - keys[low - 1] <= keys[low] - value ? low - 1 : low
+}
+
+/** Index of the last entry at or below `value` in ascending `keys`; -1 when every key is above it. */
+export function floorIndex(keys: ArrayLike<number>, value: number): number {
+  let low = 0, high = keys.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (keys[middle] <= value) low = middle + 1
+    else high = middle
+  }
+  return low - 1
 }

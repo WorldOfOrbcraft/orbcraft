@@ -59,3 +59,13 @@ export function zoomCamera(camera: Camera, kind: ProjectionId, viewport: Viewpor
   }
   return next
 }
+
+/** `longitude` shifted by whole turns to lie within 180 degrees of `reference`
+ * (a difference of exactly ±180 is kept), e.g. to unwrap points near a camera centre.
+ */
+export function nearestLongitude(longitude: number, reference: number): number {
+  const difference = longitude - reference
+  if (difference > 180) return longitude - 360 * Math.ceil((difference - 180) / 360)
+  if (difference < -180) return longitude + 360 * Math.ceil((-180 - difference) / 360)
+  return longitude
+}
