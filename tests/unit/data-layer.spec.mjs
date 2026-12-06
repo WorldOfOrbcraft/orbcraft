@@ -1,8 +1,9 @@
 import {test, expect} from 'bun:test'
 import {gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
-import {fetchVerified, fetchVerifiedJson, sha256Hex, assertSha256, isGzip, IntegrityError, resolveFileUrl} from '../../dist/data-verified.js'
-import {Admission, mapBounded, raceAbort, abortableDelay, lazyOnce} from '../../dist/data-concurrency.js'
+import {fetchVerified, fetchVerifiedJson, verifyResponse, sha256Hex, assertSha256, isGzip, IntegrityError, resolveFileUrl} from '../../dist/data-verified.js'
+import {Admission, mapBounded, raceAbort, abortableDelay, lazyOnce, SharedFlights} from '../../dist/data-concurrency.js'
+import {ByteLimitError, readBoundedStream} from '../../dist/data-stream.js'
 import {hashShardPrefix, prefixShardKey, findRangeShard, nearestIndex} from '../../dist/data-shards.js'
 import {LatestFrameScheduler, NewestResultGate} from '../../dist/render-worker.js'
 import {readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
@@ -371,4 +372,69 @@ test('0.10.4: a body the browser already decoded is checked against source value
   expect(lazy.peek()).toBe(undefined)
   const started = lazy()
   expect(lazy.peek()).toBe(started)
+})
+
+test('0.10.5: byte limits reach createError; defaults keep their messages', async () => {
+  const big = Buffer.alloc(64, 1), file = {url: 'big.bin'}
+  const seen = []
+  const createError = f => { seen.push(f); return new Error(`custom ${f.kind}`) }
+  await expect(fetchVerified(file, {maximumBytes: 8, fetch: respond(big), createError})).rejects.toThrow('custom limit')
+  const announced = async () => new Response(big, {headers: {'content-length': '64'}})
+  await expect(fetchVerified(file, {maximumBytes: 8, fetch: announced, createError})).rejects.toThrow('custom limit')
+  const bomb = gzipSync(Buffer.alloc(4096))
+  await expect(verifyResponse(new Response(bomb), {}, {maximumBytes: 1024, createError})).rejects.toThrow('custom limit')
+  expect(seen.map(f => [f.label, f.maximum, f.decoded])).toEqual([['big.bin', 8, false], ['big.bin', 8, false], ['response (decoded)', 1024, true]])
+  const plain = await fetchVerified(file, {maximumBytes: 8, fetch: respond(big)}).catch(error => error)
+  expect(plain).toBeInstanceOf(ByteLimitError)
+  expect([plain.name, plain.message]).toEqual(['Error', 'Artifact exceeds 8 bytes'])
+  const header = await fetchVerified(file, {maximumBytes: 8, fetch: announced}).catch(error => error)
+  expect(header.message).toBe('big.bin exceeds 8 bytes')
+  await expect(readBoundedStream(new Response(big).body, 8)).rejects.toBeInstanceOf(ByteLimitError)
+})
+
+test('0.10.5: shared flights hold cleanups until settled and released, abort when abandoned', async () => {
+  const flights = new SharedFlights()
+  const log = []
+  let finish
+  const load = (signal, onDone) => { onDone(() => log.push('lease')); signal.addEventListener('abort', () => log.push('abort')); return new Promise(resolve => { finish = resolve }) }
+  const a = flights.join('k', load), b = flights.join('k', () => { throw new Error('second load') })
+  expect(b.promise).toBe(a.promise)
+  await Promise.resolve(); await Promise.resolve()
+  finish(7)
+  expect(await a.promise).toBe(7)
+  a.release(); a.release()
+  expect(log).toEqual([])
+  const late = flights.join('k', () => { throw new Error('no reload while held') })
+  expect(await late.promise).toBe(7)
+  b.release(); expect(log).toEqual([])
+  late.release()
+  expect(log).toEqual(['lease'])
+  expect(flights.size).toBe(0)
+  // Every holder leaves before the load settles: abort, then clean up once it settles.
+  log.length = 0
+  let reject
+  const c = flights.join('k', (signal, onDone) => { onDone(() => log.push('lease')); signal.addEventListener('abort', () => { log.push('abort'); reject(signal.reason) }); return new Promise((_, r) => { reject = r }) })
+  c.promise.catch(() => undefined)
+  await Promise.resolve(); await Promise.resolve()
+  c.release()
+  await c.promise.catch(() => undefined)
+  expect(log).toEqual(['abort', 'lease'])
+  expect(flights.has('k')).toBe(false)
+  expect(() => flights.join('k', load, AbortSignal.abort())).toThrow()
+})
+
+test('0.10.5: newest result gate exposes newest id and a non-consuming check; ByteCache peek can touch', async () => {
+  const gate = new NewestResultGate()
+  expect(gate.newest).toBe(0)
+  const one = gate.next(), two = gate.next()
+  expect([gate.newest, gate.canAccept(one), gate.canAccept(3)]).toEqual([2, true, false])
+  expect(gate.accept(two)).toBe(true)
+  expect(gate.canAccept(one)).toBe(false)
+  const {ByteCache} = await import('../../dist/data-cache.js')
+  const cache = new ByteCache(Infinity, () => 1, {maxEntries: 2})
+  const key = part => ({resource: 'r', version: '1', part})
+  cache.set(key('a'), 1); cache.set(key('b'), 2)
+  expect(cache.peek(key('a'), {touch: true})).toBe(1)
+  cache.set(key('c'), 3)
+  expect([cache.has(key('a')), cache.has(key('b'))]).toEqual([true, false])
 })

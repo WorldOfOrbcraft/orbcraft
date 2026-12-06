@@ -44,6 +44,67 @@ export function lazyOnce<T>(load: () => Promise<T>): Lazy<T> {
   return get
 }
 
+export interface SharedFlight<T> {
+  /** The shared load, also after it settled while other holders still use its result. */
+  readonly promise: Promise<T>
+  /** Leave the flight; idempotent. The last holder to leave aborts an unsettled load. */
+  release(): void
+}
+
+/** One load per key, held by reference-counted callers. The load is aborted when
+ * every holder leaves before it settles, and its cleanups (e.g. an admission lease
+ * registered with `onDone`) run only once it has settled and every holder has left,
+ * so a slot covers both the transfer and each holder's work on the result.
+ * Holders that join while others still hold a settled flight share its outcome.
+ */
+export class SharedFlights<K, T> {
+  private readonly flights = new Map<K, {promise: Promise<T>; controller: AbortController; holders: number; settled: boolean; cleanups: Array<() => void>}>()
+
+  /** Keys with a flight in progress or still held. */
+  get size(): number {
+    return this.flights.size
+  }
+
+  has(key: K): boolean {
+    return this.flights.has(key)
+  }
+
+  join(key: K, load: (signal: AbortSignal, onDone: (cleanup: () => void) => void) => Promise<T>, signal?: AbortSignal): SharedFlight<T> {
+    signal?.throwIfAborted()
+    let flight = this.flights.get(key)
+    if (!flight) {
+      const controller = new AbortController()
+      const created = {controller, holders: 0, settled: false, cleanups: [] as Array<() => void>, promise: undefined as unknown as Promise<T>}
+      const finish = () => {
+        if (this.flights.get(key) === created) this.flights.delete(key)
+        for (const cleanup of created.cleanups.splice(0)) cleanup()
+      }
+      created.promise = Promise.resolve().then(() => load(controller.signal, cleanup => {
+        if (created.settled && !created.holders) cleanup()
+        else created.cleanups.push(cleanup)
+      })).finally(() => {
+        created.settled = true
+        if (!created.holders) finish()
+      })
+      // The holders observe the outcome; the stored promise must not report an unhandled rejection.
+      created.promise.catch(() => undefined)
+      flight = created
+      this.flights.set(key, flight)
+    }
+    const entry = flight
+    entry.holders++
+    let released = false
+    return {promise: entry.promise, release: () => {
+      if (released) return
+      released = true
+      if (--entry.holders) return
+      if (this.flights.get(key) === entry) this.flights.delete(key)
+      if (!entry.settled) entry.controller.abort()
+      else for (const cleanup of entry.cleanups.splice(0)) cleanup()
+    }}
+  }
+}
+
 export interface AdmissionDiagnostics {
   readonly active: number
   readonly waiting: number

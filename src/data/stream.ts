@@ -1,3 +1,10 @@
+/** A body or decoded artifact passed its byte limit. Keeps the plain `Error` name and message. */
+export class ByteLimitError extends Error {
+  constructor(message: string, readonly maximumBytes: number) {
+    super(message)
+  }
+}
+
 /** Read a body into owned bytes while bounding retained storage and cancelling incomplete reads. */
 export async function readBoundedStream(stream: ReadableStream<Uint8Array>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer> {
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) throw new RangeError('Invalid artifact byte limit')
@@ -15,7 +22,7 @@ export async function readBoundedStream(stream: ReadableStream<Uint8Array>, maxi
       const {done, value} = await reader.read()
       signal?.throwIfAborted()
       if (done) {complete = true; break}
-      if (value.byteLength > maximumBytes - size) throw new Error(`Artifact exceeds ${maximumBytes} bytes`)
+      if (value.byteLength > maximumBytes - size) throw new ByteLimitError(`Artifact exceeds ${maximumBytes} bytes`, maximumBytes)
       const nextSize = size + value.byteLength
       if (nextSize > buffer.length) {
         const next = new Uint8Array(Math.min(maximumBytes, Math.max(nextSize, buffer.length * 2, 64 * 1024)))
@@ -64,7 +71,7 @@ async function readGzipArtifact(source: ReadableStream<Uint8Array>, maximumEncod
   }
   let remaining = maximumEncodedBytes
   const limit = new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({transform(chunk, stream) {
-    if (chunk.byteLength > remaining) throw new Error(`Encoded artifact exceeds ${maximumEncodedBytes} bytes`)
+    if (chunk.byteLength > remaining) throw new ByteLimitError(`Encoded artifact exceeds ${maximumEncodedBytes} bytes`, maximumEncodedBytes)
     remaining -= chunk.byteLength
     // Fetch bodies contain ArrayBuffer-backed views. Forward each view without copying it.
     stream.enqueue(chunk as Uint8Array<ArrayBuffer>)
@@ -109,7 +116,7 @@ export async function readStreamArtifact(url: string | URL, options: StreamArtif
     try {
       check()
       if (!response.ok) throw new Error(`Failed to load artifact: ${response.status}`)
-      if (oversized) throw new Error(`Artifact exceeds ${maximumEncodedBytes} bytes`)
+      if (oversized) throw new ByteLimitError(`Artifact exceeds ${maximumEncodedBytes} bytes`, maximumEncodedBytes)
       if (gzip && !response.body) throw new Error('Gzip artifact response is empty')
     } catch (error) {
       await response.body?.cancel(error).catch(() => undefined)
