@@ -147,12 +147,16 @@ page. A byte budget of `Infinity` with `maxEntries` gives a count-only cache.
 `verifyResponse` checks a response the host fetched itself and returns the
 transmitted bytes, the decoded bytes and an unread copy to store, for example in
 Cache Storage. `assertSha256` returns the digest it computed. A descriptor may
-record `bytes` (transmitted) and `sourceBytes` (decoded); both are checked when
-present. `createError` receives each digest or size failure and returns the
+record `bytes` (the gzip body as stored) and `sourceBytes` (decoded). `bytes` and
+`sha256` are checked only when the body arrives gzip encoded, because a browser
+may already have decoded a `Content-Encoding: gzip` response; a plain body is
+checked against the source values. `createError` receives each failed request,
+digest or size, including whether the body arrived encoded, and returns the
 application's own error.
 
 `lazyOnce(load)` shares one load, such as a manifest, among all callers and
-forgets a failed load so the next call retries; `reset()` forces a reload.
+forgets a failed load so the next call retries; `reset()` forces a reload and
+`peek()` returns the current load without starting one.
 
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body

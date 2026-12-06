@@ -356,3 +356,19 @@ test('0.10.3: scheduler failure replies, progress and abort on cancel; newest re
   expect(gate.accept(three)).toBe(false)
   expect(gate.accept(gate.next())).toBe(true)
 })
+
+test('0.10.4: a body the browser already decoded is checked against source values only', async () => {
+  const source = Buffer.from('{"ok":1}'), encoded = gzipSync(source)
+  const file = {url: 'a.gz', sha256: hex(encoded), sourceSha256: hex(source), bytes: encoded.length, sourceBytes: source.length}
+  // Served with Content-Encoding: gzip, the fetch body is already plain.
+  expect(await fetchVerifiedJson(file, {maximumBytes: 99, fetch: respond(source)})).toEqual({ok: 1})
+  const seen = []
+  const createError = f => { seen.push(f); return new Error(`${f.kind}`) }
+  await expect(fetchVerified({...file, sourceBytes: 1}, {maximumBytes: 99, fetch: respond(source), createError})).rejects.toThrow('size')
+  await expect(fetchVerified(file, {maximumBytes: 99, fetch: async () => new Response('x', {status: 404}), createError})).rejects.toThrow('http')
+  expect(seen.map(f => [f.kind, f.encoded ?? null, f.status ?? null])).toEqual([['size', false, null], ['http', null, 404]])
+  const lazy = lazyOnce(async () => 1)
+  expect(lazy.peek()).toBe(undefined)
+  const started = lazy()
+  expect(lazy.peek()).toBe(started)
+})

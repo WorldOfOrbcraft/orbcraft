@@ -9,16 +9,22 @@ export interface VerifiedFile {
   readonly sha256?: string
   readonly sourceSha256?: string
   readonly mediaType?: string
-  /** Expected transmitted byte count, when the descriptor records it. */
+  /** Expected byte count of the gzip body as stored. Checked only when the body
+   * arrives gzip encoded, because a browser may already have decoded it.
+   */
   readonly bytes?: number
-  /** Expected decoded byte count of a gzip body (or of a plain body when `bytes` is absent). */
+  /** Expected decoded byte count; a plain body falls back to `bytes` when absent, like the hashes. */
   readonly sourceBytes?: number
 }
 
 /** What failed in a pinned file: a digest or a recorded byte count. */
+/** `encoded` tells whether the body arrived gzip encoded; `decoded` whether the
+ * failing check ran on the bytes after decoding them here.
+ */
 export type VerificationFailure =
-  | {readonly kind: 'sha256'; readonly label: string; readonly expected: string; readonly actual: string; readonly decoded: boolean}
-  | {readonly kind: 'size'; readonly label: string; readonly expected: number; readonly actual: number; readonly decoded: boolean}
+  | {readonly kind: 'sha256'; readonly label: string; readonly expected: string; readonly actual: string; readonly decoded: boolean; readonly encoded: boolean}
+  | {readonly kind: 'size'; readonly label: string; readonly expected: number; readonly actual: number; readonly decoded: boolean; readonly encoded: boolean}
+  | {readonly kind: 'http'; readonly label: string; readonly status: number}
 
 export interface VerifiedFetchOptions {
   /** Resolves relative file URLs. Absolute http(s) URLs are used as is. */
@@ -31,27 +37,35 @@ export interface VerifiedFetchOptions {
   readonly cacheStorage?: boolean
   /** Leave gzip bodies encoded. The transmitted hash is still checked. */
   readonly keepEncoded?: boolean
-  /** Build the application's own error for a digest or size mismatch (default IntegrityError / RangeError). */
+  /** Build the application's own error for a failed request, digest or size (default Error / IntegrityError / RangeError). */
   readonly createError?: (failure: VerificationFailure) => Error
 }
 
 function failure(options: Pick<VerifiedFetchOptions, 'createError'>, detail: VerificationFailure): Error {
   if (options.createError) return options.createError(detail)
+  if (detail.kind === 'http') return new Error(`Request failed (${detail.status}) for ${detail.label}`)
   return detail.kind === 'sha256' ? new IntegrityError(detail.label, detail.expected, detail.actual)
     : new RangeError(`${detail.label} has ${detail.actual} bytes, expected ${detail.expected}`)
 }
 
-function checkSize(file: VerifiedFile, bytes: ArrayBuffer, decoded: boolean, encoded: boolean, label: string, options: Pick<VerifiedFetchOptions, 'createError'>): void {
-  const expected = decoded ? (encoded || file.bytes === undefined ? file.sourceBytes : undefined) : file.bytes
-  if (expected === undefined) return
-  if (!Number.isSafeInteger(expected) || expected < 0) throw new Error(`Invalid recorded size for ${label}`)
-  if (bytes.byteLength !== expected) throw failure(options, {kind: 'size', label, expected, actual: bytes.byteLength, decoded})
+type Checks = Pick<VerifiedFetchOptions, 'createError'>
+
+/** Check the body as received: a gzip body against `bytes`/`sha256`, a plain one
+ * against the source values with the transmitted ones as fallback.
+ */
+async function checkReceived(file: Omit<VerifiedFile, 'url'>, body: ArrayBuffer, label: string, options: Checks): Promise<void> {
+  const encoded = isGzip(body)
+  await check(body, encoded ? file.bytes : file.sourceBytes ?? file.bytes, encoded ? file.sha256 : file.sourceSha256 ?? file.sha256, label, false, encoded, options)
 }
 
-async function checkDigest(bytes: ArrayBuffer, expected: string | undefined, label: string, decoded: boolean, options: Pick<VerifiedFetchOptions, 'createError'>): Promise<void> {
-  if (!expected) return
+async function check(bytes: ArrayBuffer, size: number | undefined, digest: string | undefined, label: string, decoded: boolean, encoded: boolean, options: Checks): Promise<void> {
+  if (size !== undefined) {
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error(`Invalid recorded size for ${label}`)
+    if (bytes.byteLength !== size) throw failure(options, {kind: 'size', label, expected: size, actual: bytes.byteLength, decoded, encoded})
+  }
+  if (!digest) return
   const actual = await sha256Hex(bytes)
-  if (actual !== expected) throw failure(options, {kind: 'sha256', label, expected, actual, decoded})
+  if (actual !== digest) throw failure(options, {kind: 'sha256', label, expected: digest, actual, decoded, encoded})
 }
 
 const digestPattern = /^[a-f0-9]{64}$/
@@ -105,7 +119,7 @@ async function transmitted(url: string, options: VerifiedFetchOptions, network: 
   const response = cached ?? await (options.fetch ?? fetch)(url, {signal, ...(network ? {cache: 'reload' as const} : {})})
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`Request failed (${response.status}) for ${url}`)
+    throw failure(options, {kind: 'http', label: url, status: response.status})
   }
   if (Number(response.headers.get('content-length')) > maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
@@ -122,12 +136,8 @@ export async function fetchVerified(file: VerifiedFile, options: VerifiedFetchOp
   const url = resolveFileUrl(file.url, options.baseUrl)
   let attempt = await transmitted(url, options, false)
   for (;;) {
-    const encoded = isGzip(attempt.bytes)
-    const expected = encoded ? file.sha256 : file.sourceSha256 ?? file.sha256
     try {
-      if (encoded || file.bytes !== undefined) checkSize(file, attempt.bytes, false, encoded, file.url, options)
-      else checkSize(file, attempt.bytes, true, false, file.url, options)
-      await checkDigest(attempt.bytes, expected, file.url, false, options)
+      await checkReceived(file, attempt.bytes, file.url, options)
       break
     } catch (error) {
       // A stale or corrupt Cache Storage copy must not be served again.
@@ -138,8 +148,7 @@ export async function fetchVerified(file: VerifiedFile, options: VerifiedFetchOp
   }
   if (!isGzip(attempt.bytes) || options.keepEncoded) return attempt.bytes
   const decoded = await decodeGzipBytes(attempt.bytes, options.maximumBytes, options.signal)
-  checkSize(file, decoded, true, true, `${file.url} (decoded)`, options)
-  await checkDigest(decoded, file.sourceSha256, `${file.url} (decoded)`, true, options)
+  await check(decoded, file.sourceBytes, file.sourceSha256, `${file.url} (decoded)`, true, true, options)
   return decoded
 }
 
@@ -157,22 +166,18 @@ export async function verifyResponse(response: Response, file: Omit<VerifiedFile
   options: Pick<VerifiedFetchOptions, 'maximumBytes' | 'signal' | 'createError'>): Promise<VerifiedResponse> {
   const label = file.url ?? response.url ?? 'response'
   if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes <= 0) throw new RangeError('Invalid byte limit')
-  if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw new Error(`Request failed (${response.status}) for ${label}`) }
+  if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw failure(options, {kind: 'http', label, status: response.status}) }
   if (Number(response.headers.get('content-length')) > options.maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`${label} exceeds ${options.maximumBytes} bytes`)
   }
   const transmitted = response.body ? await readBoundedStream(response.body, options.maximumBytes, options.signal) : new ArrayBuffer(0)
   const encoded = isGzip(transmitted)
-  const described = {url: label, ...file}
-  if (encoded || file.bytes !== undefined) checkSize(described, transmitted, false, encoded, label, options)
-  else checkSize(described, transmitted, true, false, label, options)
-  await checkDigest(transmitted, encoded ? file.sha256 : file.sourceSha256 ?? file.sha256, label, false, options)
+  await checkReceived(file, transmitted, label, options)
   let decoded = transmitted
   if (encoded) {
     decoded = await decodeGzipBytes(transmitted, options.maximumBytes, options.signal)
-    checkSize(described, decoded, true, true, `${label} (decoded)`, options)
-    await checkDigest(decoded, file.sourceSha256, `${label} (decoded)`, true, options)
+    await check(decoded, file.sourceBytes, file.sourceSha256, `${label} (decoded)`, true, true, options)
   }
   const copy = new Response(transmitted.slice(0), {status: response.status, statusText: response.statusText, headers: response.headers})
   return {transmitted, decoded, response: copy}
