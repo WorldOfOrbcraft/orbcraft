@@ -42,9 +42,21 @@ export class NewestResultGate {
     return ++this.sequence
   }
 
+  /** The newest issued id (0 before the first `next`). */
+  get newest(): number {
+    return this.sequence
+  }
+
+  /** Whether `id` was issued and its result would still be accepted, without accepting it;
+   * e.g. to show progress of work that has not been superseded by a shown result.
+   */
+  canAccept(id: number): boolean {
+    return id > this.shown && id > this.floor && id <= this.sequence
+  }
+
   /** Whether the result of `id` should be presented; accepting it hides all older ids. */
   accept(id: number): boolean {
-    if (id <= this.shown || id <= this.floor || id > this.sequence) return false
+    if (!this.canAccept(id)) return false
     this.shown = id
     return true
   }

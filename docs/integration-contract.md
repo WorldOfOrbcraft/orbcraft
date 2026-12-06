@@ -138,7 +138,8 @@ last departing subscriber aborts the outstanding load. The reader pins a
 strong ETag when an immutable asset version is unavailable.
 
 Pass `maxEntries` to bound the entry count as well as the bytes. `peek` and `has`
-read without loading or refreshing recency. `delete` forgets a value that failed
+read without loading or refreshing recency; `peek(key, {touch: true})` also marks
+the value most recently used, for a hit served outside `get`. `delete` forgets a value that failed
 to decode; a load still in flight for that key settles for its callers but is not
 stored. `clear` drops everything and can abort in-flight loads. `set` stores a
 value obtained elsewhere, such as a child record that arrived inside its parent's
@@ -151,12 +152,20 @@ record `bytes` (the gzip body as stored) and `sourceBytes` (decoded). `bytes` an
 `sha256` are checked only when the body arrives gzip encoded, because a browser
 may already have decoded a `Content-Encoding: gzip` response; a plain body is
 checked against the source values. `createError` receives each failed request,
-digest or size, including whether the body arrived encoded, and returns the
-application's own error.
+digest, size or byte limit, including whether the body arrived encoded, and
+returns the application's own error. Without `createError` a byte limit throws
+`ByteLimitError` (from `/data/stream`) with the plain `Error` name and message.
 
 `lazyOnce(load)` shares one load, such as a manifest, among all callers and
 forgets a failed load so the next call retries; `reset()` forces a reload and
 `peek()` returns the current load without starting one.
+
+`SharedFlights` runs one load per key for reference-counted holders. Each
+`join(key, load)` returns the shared promise and an idempotent `release`. The
+last holder to leave aborts a load that has not settled. Cleanups registered
+with `onDone`, such as an admission lease, run only once the load has settled
+and every holder has released, so the slot also covers each holder's own
+validation of the result.
 
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
@@ -197,7 +206,9 @@ only when it is current. `report(id, value)` forwards progress of the running
 request to `progress`, and `abortOnCancel` also calls `abort` from `cancel` and
 `dispose`. For a worker with its own queue, where requests are sent at once and
 finish out of order, `NewestResultGate` shows a result only when it is newer
-than everything shown and was issued after the last `cancel`. Keep hit records with
+than everything shown and was issued after the last `cancel`; `newest` is the
+latest issued id and `canAccept(id)` tells, without accepting, whether progress
+of `id` is still worth showing. Keep hit records with
 the displayed frame. Optional diagnostics distinguish requests, replacements,
 cancellations and presentation.
 

@@ -1,4 +1,4 @@
-import {decodeGzipBytes, readBoundedStream} from './stream'
+import {ByteLimitError, decodeGzipBytes, readBoundedStream} from './stream'
 
 /** A published file whose bytes are pinned by content hashes.
  * `sha256` covers the bytes as transmitted. When the file is gzip encoded,
@@ -25,6 +25,8 @@ export type VerificationFailure =
   | {readonly kind: 'sha256'; readonly label: string; readonly expected: string; readonly actual: string; readonly decoded: boolean; readonly encoded: boolean}
   | {readonly kind: 'size'; readonly label: string; readonly expected: number; readonly actual: number; readonly decoded: boolean; readonly encoded: boolean}
   | {readonly kind: 'http'; readonly label: string; readonly status: number}
+  /** The announced, transmitted or decoded body passed `maximumBytes`. */
+  | {readonly kind: 'limit'; readonly label: string; readonly maximum: number; readonly decoded: boolean}
 
 export interface VerifiedFetchOptions {
   /** Resolves relative file URLs. Absolute http(s) URLs are used as is. */
@@ -37,18 +39,33 @@ export interface VerifiedFetchOptions {
   readonly cacheStorage?: boolean
   /** Leave gzip bodies encoded. The transmitted hash is still checked. */
   readonly keepEncoded?: boolean
-  /** Build the application's own error for a failed request, digest or size (default Error / IntegrityError / RangeError). */
+  /** Build the application's own error for a failed request, digest, size or byte limit
+   * (default Error / IntegrityError / RangeError / ByteLimitError).
+   */
   readonly createError?: (failure: VerificationFailure) => Error
 }
 
 function failure(options: Pick<VerifiedFetchOptions, 'createError'>, detail: VerificationFailure): Error {
   if (options.createError) return options.createError(detail)
   if (detail.kind === 'http') return new Error(`Request failed (${detail.status}) for ${detail.label}`)
+  if (detail.kind === 'limit') return new ByteLimitError(`${detail.label} exceeds ${detail.maximum} bytes`, detail.maximum)
   return detail.kind === 'sha256' ? new IntegrityError(detail.label, detail.expected, detail.actual)
     : new RangeError(`${detail.label} has ${detail.actual} bytes, expected ${detail.expected}`)
 }
 
 type Checks = Pick<VerifiedFetchOptions, 'createError'>
+
+/** Read or decode within the limit; without `createError` the original limit error is kept. */
+async function bounded<T>(work: Promise<T>, label: string, decoded: boolean, options: Checks): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    if (error instanceof ByteLimitError && options.createError) {
+      throw options.createError({kind: 'limit', label, maximum: error.maximumBytes, decoded})
+    }
+    throw error
+  }
+}
 
 /** Check the body as received: a gzip body against `bytes`/`sha256`, a plain one
  * against the source values with the transmitted ones as fallback.
@@ -123,9 +140,9 @@ async function transmitted(url: string, options: VerifiedFetchOptions, network: 
   }
   if (Number(response.headers.get('content-length')) > maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${url} exceeds ${maximumBytes} bytes`)
+    throw failure(options, {kind: 'limit', label: url, maximum: maximumBytes, decoded: false})
   }
-  const bytes = response.body ? await readBoundedStream(response.body, maximumBytes, signal) : new ArrayBuffer(0)
+  const bytes = response.body ? await bounded(readBoundedStream(response.body, maximumBytes, signal), url, false, options) : new ArrayBuffer(0)
   return {bytes, cached: Boolean(cached)}
 }
 
@@ -147,7 +164,7 @@ export async function fetchVerified(file: VerifiedFile, options: VerifiedFetchOp
     }
   }
   if (!isGzip(attempt.bytes) || options.keepEncoded) return attempt.bytes
-  const decoded = await decodeGzipBytes(attempt.bytes, options.maximumBytes, options.signal)
+  const decoded = await bounded(decodeGzipBytes(attempt.bytes, options.maximumBytes, options.signal), `${file.url} (decoded)`, true, options)
   await check(decoded, file.sourceBytes, file.sourceSha256, `${file.url} (decoded)`, true, true, options)
   return decoded
 }
@@ -164,19 +181,19 @@ export interface VerifiedResponse {
 /** Verify a response the caller fetched itself, returning its bytes and an unread copy. */
 export async function verifyResponse(response: Response, file: Omit<VerifiedFile, 'url'> & {url?: string},
   options: Pick<VerifiedFetchOptions, 'maximumBytes' | 'signal' | 'createError'>): Promise<VerifiedResponse> {
-  const label = file.url ?? response.url ?? 'response'
+  const label = file.url || response.url || 'response'
   if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes <= 0) throw new RangeError('Invalid byte limit')
   if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw failure(options, {kind: 'http', label, status: response.status}) }
   if (Number(response.headers.get('content-length')) > options.maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${label} exceeds ${options.maximumBytes} bytes`)
+    throw failure(options, {kind: 'limit', label, maximum: options.maximumBytes, decoded: false})
   }
-  const transmitted = response.body ? await readBoundedStream(response.body, options.maximumBytes, options.signal) : new ArrayBuffer(0)
+  const transmitted = response.body ? await bounded(readBoundedStream(response.body, options.maximumBytes, options.signal), label, false, options) : new ArrayBuffer(0)
   const encoded = isGzip(transmitted)
   await checkReceived(file, transmitted, label, options)
   let decoded = transmitted
   if (encoded) {
-    decoded = await decodeGzipBytes(transmitted, options.maximumBytes, options.signal)
+    decoded = await bounded(decodeGzipBytes(transmitted, options.maximumBytes, options.signal), `${label} (decoded)`, true, options)
     await check(decoded, file.sourceBytes, file.sourceSha256, `${label} (decoded)`, true, true, options)
   }
   const copy = new Response(transmitted.slice(0), {status: response.status, statusText: response.statusText, headers: response.headers})

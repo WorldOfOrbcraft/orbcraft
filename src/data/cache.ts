@@ -57,9 +57,12 @@ export class ByteCache<T> {
     return JSON.stringify([key.resource, key.version, key.part])
   }
 
-  /** Read a stored value without loading it and without changing its recency. */
-  peek(key: ByteCacheKey): T | undefined {
-    return this.entries.get(ByteCache.id(key))?.value
+  /** Read a stored value without loading it; it keeps its recency unless `touch` is set. */
+  peek(key: ByteCacheKey, options: { touch?: boolean } = {}): T | undefined {
+    const id = ByteCache.id(key)
+    const entry = this.entries.get(id)
+    if (entry && options.touch) { this.entries.delete(id); this.entries.set(id, entry) }
+    return entry?.value
   }
 
   /** Store a value obtained elsewhere, e.g. a record that arrived inside a parent page.
