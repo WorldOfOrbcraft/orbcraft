@@ -1,4 +1,5 @@
 import {ByteLimitError, decodeGzipBytes, readBoundedStream} from './stream'
+import {abortableDelay, deadlineSignal} from './concurrency'
 
 /** A published file whose bytes are pinned by content hashes.
  * `sha256` covers the bytes as transmitted. When the file is gzip encoded,
@@ -27,6 +28,8 @@ export type VerificationFailure =
   | {readonly kind: 'http'; readonly label: string; readonly status: number}
   /** The announced, transmitted or decoded body passed `maximumBytes`. */
   | {readonly kind: 'limit'; readonly label: string; readonly maximum: number; readonly decoded: boolean}
+  /** The response's media type differs from `contentType`. */
+  | {readonly kind: 'content-type'; readonly label: string; readonly expected: string; readonly actual: string | null}
 
 export interface VerifiedFetchOptions {
   /** Resolves relative file URLs. Absolute http(s) URLs are used as is. */
@@ -43,12 +46,19 @@ export interface VerifiedFetchOptions {
    * (default Error / IntegrityError / RangeError / ByteLimitError).
    */
   readonly createError?: (failure: VerificationFailure) => Error
+  /** Abort the whole fetch, read and check after this many ms (a `TimeoutError` unless `signal` aborts first). */
+  readonly timeoutMs?: number
+  /** Required media type, compared without parameters and case; e.g. 'application/json'. */
+  readonly contentType?: string
+  /** Extra request options, e.g. `redirect: 'error'`; `signal` and `cache` are set here. */
+  readonly init?: Omit<RequestInit, 'signal'>
 }
 
 function failure(options: Pick<VerifiedFetchOptions, 'createError'>, detail: VerificationFailure): Error {
   if (options.createError) return options.createError(detail)
   if (detail.kind === 'http') return new Error(`Request failed (${detail.status}) for ${detail.label}`)
   if (detail.kind === 'limit') return new ByteLimitError(`${detail.label} exceeds ${detail.maximum} bytes`, detail.maximum)
+  if (detail.kind === 'content-type') return new Error(`${detail.label} has media type ${detail.actual ?? 'none'}, expected ${detail.expected}`)
   return detail.kind === 'sha256' ? new IntegrityError(detail.label, detail.expected, detail.actual)
     : new RangeError(`${detail.label} has ${detail.actual} bytes, expected ${detail.expected}`)
 }
@@ -86,6 +96,33 @@ async function check(bytes: ArrayBuffer, size: number | undefined, digest: strin
 }
 
 const digestPattern = /^[a-f0-9]{64}$/
+
+/** Whether `value` is a lower-case hex SHA-256 digest. */
+export function isSha256Hex(value: unknown): value is string {
+  return typeof value === 'string' && digestPattern.test(value)
+}
+
+/** Whether `path` is a plain relative path: no empty, `.` or `..` segment, no leading
+ * slash, backslash, `?`, `#`, `%` or control character; optionally under `prefix`.
+ */
+export function safeRelativePath(path: unknown, prefix = ''): path is string {
+  return typeof path === 'string' && path.length > prefix.length && path.startsWith(prefix)
+    && !/[\\?#%]/.test(path) && ![...path].some(character => character.charCodeAt(0) < 32)
+    && path.split('/').every(part => part !== '' && part !== '.' && part !== '..')
+}
+
+function mediaTypeOf(response: Response): string | null {
+  const header = response.headers.get('content-type')
+  return header === null ? null : header.split(';')[0].trim().toLowerCase()
+}
+
+async function checkContentType(response: Response, label: string, options: Pick<VerifiedFetchOptions, 'contentType' | 'createError'>): Promise<void> {
+  if (options.contentType === undefined) return
+  const actual = mediaTypeOf(response)
+  if (actual === options.contentType.toLowerCase()) return
+  await response.body?.cancel().catch(() => undefined)
+  throw failure(options, {kind: 'content-type', label, expected: options.contentType, actual})
+}
 
 export function isGzip(bytes: ArrayBuffer | Uint8Array): boolean {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
@@ -133,11 +170,12 @@ async function transmitted(url: string, options: VerifiedFetchOptions, network: 
   signal?.throwIfAborted()
   const cached = !network && options.cacheStorage && typeof caches !== 'undefined' && typeof caches.match === 'function'
     ? await caches.match(url) : undefined
-  const response = cached ?? await (options.fetch ?? fetch)(url, {signal, ...(network ? {cache: 'reload' as const} : {})})
+  const response = cached ?? await (options.fetch ?? fetch)(url, {...options.init, signal, ...(network ? {cache: 'reload' as const} : {})})
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined)
     throw failure(options, {kind: 'http', label: url, status: response.status})
   }
+  await checkContentType(response, url, options)
   if (Number(response.headers.get('content-length')) > maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
     throw failure(options, {kind: 'limit', label: url, maximum: maximumBytes, decoded: false})
@@ -148,6 +186,16 @@ async function transmitted(url: string, options: VerifiedFetchOptions, network: 
 
 /** Fetch a pinned file, check its hashes and return the decoded bytes. */
 export async function fetchVerified(file: VerifiedFile, options: VerifiedFetchOptions): Promise<ArrayBuffer> {
+  if (options.timeoutMs === undefined) return fetchVerifiedOnce(file, options)
+  const deadline = deadlineSignal(options.timeoutMs, {signal: options.signal})
+  try {
+    const bytes = await fetchVerifiedOnce(file, {...options, signal: deadline.signal})
+    deadline.check()
+    return bytes
+  } finally { deadline.clear() }
+}
+
+async function fetchVerifiedOnce(file: VerifiedFile, options: VerifiedFetchOptions): Promise<ArrayBuffer> {
   if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes <= 0) throw new RangeError('Invalid byte limit')
   for (const hash of [file.sha256, file.sourceSha256]) if (hash !== undefined && !digestPattern.test(hash)) throw new Error(`Invalid SHA-256 for ${file.url}`)
   const url = resolveFileUrl(file.url, options.baseUrl)
@@ -180,10 +228,11 @@ export interface VerifiedResponse {
 
 /** Verify a response the caller fetched itself, returning its bytes and an unread copy. */
 export async function verifyResponse(response: Response, file: Omit<VerifiedFile, 'url'> & {url?: string},
-  options: Pick<VerifiedFetchOptions, 'maximumBytes' | 'signal' | 'createError'>): Promise<VerifiedResponse> {
+  options: Pick<VerifiedFetchOptions, 'maximumBytes' | 'signal' | 'createError' | 'contentType'>): Promise<VerifiedResponse> {
   const label = file.url || response.url || 'response'
   if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes <= 0) throw new RangeError('Invalid byte limit')
   if (!response.ok) { await response.body?.cancel().catch(() => undefined); throw failure(options, {kind: 'http', label, status: response.status}) }
+  await checkContentType(response, label, options)
   if (Number(response.headers.get('content-length')) > options.maximumBytes) {
     await response.body?.cancel().catch(() => undefined)
     throw failure(options, {kind: 'limit', label, maximum: options.maximumBytes, decoded: false})
@@ -210,4 +259,67 @@ export function parseVerifiedJson<T>(bytes: ArrayBuffer, mediaType?: string): T 
 
 export async function fetchVerifiedJson<T>(file: VerifiedFile, options: VerifiedFetchOptions): Promise<T> {
   return parseVerifiedJson<T>(await fetchVerified(file, options), file.mediaType)
+}
+
+/** Delay advertised by a `Retry-After` header (delta seconds or HTTP date), capped
+ * at `maximumMs`; undefined when absent or invalid. Huge values saturate at the cap.
+ */
+export function retryAfterMs(response: Response, maximumMs = 30_000): number | undefined {
+  const raw = response.headers.get('retry-after')?.trim()
+  if (!raw) return undefined
+  if (/^\d+$/.test(raw)) {
+    const seconds = Number(raw)
+    if (!Number.isFinite(seconds) || seconds >= maximumMs / 1000) return maximumMs
+    return Math.max(0, Math.ceil(seconds * 1000))
+  }
+  const delay = Date.parse(raw) - Date.now()
+  return Number.isFinite(delay) ? Math.min(maximumMs, Math.max(0, Math.ceil(delay))) : undefined
+}
+
+export interface FetchRetryOptions {
+  readonly signal?: AbortSignal
+  readonly fetch?: typeof fetch
+  /** Total attempts including the first (default 2). */
+  readonly attempts?: number
+  /** Statuses worth another attempt (default 408, 429 and 5xx). */
+  readonly retryStatus?: (status: number) => boolean
+  /** Replay after a transport error (default true); a replay may repeat server work. */
+  readonly retryNetworkErrors?: boolean
+  /** Retry a status only when the server advertised `Retry-After`. */
+  readonly requireRetryAfter?: boolean
+  /** Wait when no `Retry-After` applies (default 100 ms). */
+  readonly delayMs?: number
+  /** Cap for an advertised delay (default 30 s). */
+  readonly maxRetryAfterMs?: number
+}
+
+const transientStatus = (status: number) => status === 408 || status === 429 || status >= 500
+
+/** Fetch, retrying transient statuses and transport errors. A retried response's body is
+ * cancelled before waiting; the final response, successful or not, is the caller's.
+ */
+export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<RequestInit, 'signal'> = {}, options: FetchRetryOptions = {}): Promise<Response> {
+  const {signal, attempts = 2, delayMs = 100} = options
+  if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Invalid attempt count')
+  const fetcher = options.fetch ?? fetch
+  const retryStatus = options.retryStatus ?? transientStatus
+  for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted()
+    const last = attempt + 1 >= attempts
+    let response: Response
+    try {
+      response = await fetcher(input, {...init, signal})
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (last || options.retryNetworkErrors === false) throw error
+      if (delayMs > 0) await abortableDelay(delayMs, signal)
+      continue
+    }
+    if (last || !retryStatus(response.status)) return response
+    const advertised = retryAfterMs(response, options.maxRetryAfterMs)
+    if (options.requireRetryAfter && advertised === undefined) return response
+    await response.body?.cancel().catch(() => undefined)
+    const wait = advertised ?? delayMs
+    if (wait > 0) await abortableDelay(wait, signal)
+  }
 }

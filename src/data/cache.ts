@@ -27,11 +27,15 @@ interface Pending<T> {
 export interface ByteCacheOptions {
   /** Also cap the number of entries; useful when sizes are estimates. */
   readonly maxEntries?: number
+  /** Treat a stored value as missing once it is this old (ms); `set`/`get` may override per entry. */
+  readonly maxAgeMs?: number
+  /** Clock for `maxAgeMs` (default `Date.now`). */
+  readonly now?: () => number
 }
 
 /** Byte-budgeted LRU with reference-counted cancellation of shared loads. */
 export class ByteCache<T> {
-  private readonly entries = new Map<string, { value: T; size: number }>()
+  private readonly entries = new Map<string, { value: T; size: number; expires: number }>()
   private readonly pending = new Map<string, Pending<T>>()
   private bytes = 0
   private hits = 0
@@ -41,6 +45,13 @@ export class ByteCache<T> {
   private abortedLoads = 0
 
   readonly maxEntries: number
+  readonly maxAgeMs: number
+  private readonly now: () => number
+
+  /** A cache bounded only by its entry count. */
+  static count<T>(maxEntries: number, options: Omit<ByteCacheOptions, 'maxEntries'> = {}): ByteCache<T> {
+    return new ByteCache<T>(Number.POSITIVE_INFINITY, () => 0, {...options, maxEntries})
+  }
 
   constructor(
     readonly maxBytes: number,
@@ -51,6 +62,23 @@ export class ByteCache<T> {
     if (!(Number.isSafeInteger(maxBytes) || maxBytes === Number.POSITIVE_INFINITY) || maxBytes < 0) throw new RangeError('Invalid byte budget')
     this.maxEntries = options.maxEntries ?? Number.POSITIVE_INFINITY
     if (this.maxEntries !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 1)) throw new RangeError('Invalid entry limit')
+    this.maxAgeMs = ByteCache.age(options.maxAgeMs)
+    this.now = options.now ?? Date.now
+  }
+
+  private static age(value: number | undefined): number {
+    if (value === undefined) return Number.POSITIVE_INFINITY
+    if (!(value > 0)) throw new RangeError('Invalid maximum age')
+    return value
+  }
+
+  /** The live entry for `id`; an expired one is dropped. */
+  private live(id: string): { value: T; size: number; expires: number } | undefined {
+    const entry = this.entries.get(id)
+    if (!entry || entry.expires > this.now()) return entry
+    this.entries.delete(id)
+    this.bytes -= entry.size
+    return undefined
   }
 
   private static id(key: ByteCacheKey): string {
@@ -60,7 +88,7 @@ export class ByteCache<T> {
   /** Read a stored value without loading it; it keeps its recency unless `touch` is set. */
   peek(key: ByteCacheKey, options: { touch?: boolean } = {}): T | undefined {
     const id = ByteCache.id(key)
-    const entry = this.entries.get(id)
+    const entry = this.live(id)
     if (entry && options.touch) { this.entries.delete(id); this.entries.set(id, entry) }
     return entry?.value
   }
@@ -68,15 +96,15 @@ export class ByteCache<T> {
   /** Store a value obtained elsewhere, e.g. a record that arrived inside a parent page.
    * A load in flight for the key still settles for its callers but is not stored over it.
    */
-  set(key: ByteCacheKey, value: T): void {
+  set(key: ByteCacheKey, value: T, options: { maxAgeMs?: number } = {}): void {
     const id = ByteCache.id(key)
     const pending = this.pending.get(id)
     if (pending) { pending.detached = true; this.pending.delete(id) }
-    this.store(id, value)
+    this.store(id, value, options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs))
   }
 
   has(key: ByteCacheKey): boolean {
-    return this.entries.has(ByteCache.id(key))
+    return Boolean(this.live(ByteCache.id(key)))
   }
 
   /** Forget a stored value, e.g. after it failed to decode. An in-flight load
@@ -115,12 +143,13 @@ export class ByteCache<T> {
   async get(
     key: ByteCacheKey,
     load: (signal: AbortSignal) => Promise<T>,
-    options: { signal?: AbortSignal; retain?: boolean } = {},
+    options: { signal?: AbortSignal; retain?: boolean; maxAgeMs?: number } = {},
   ): Promise<T> {
     const { signal, retain = true } = options
+    const maxAge = options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs)
     signal?.throwIfAborted()
     const id = ByteCache.id(key)
-    const cached = this.entries.get(id)
+    const cached = this.live(id)
     if (cached) {
       this.hits++
       this.entries.delete(id)
@@ -139,7 +168,7 @@ export class ByteCache<T> {
         return load(controller.signal)
       }).then(value => {
         controller.signal.throwIfAborted()
-        if (retain && !pending.detached) this.store(id, value)
+        if (retain && !pending.detached) this.store(id, value, maxAge)
         return value
       }).finally(() => {
         pending.settled = true
@@ -183,7 +212,7 @@ export class ByteCache<T> {
     })
   }
 
-  private store(id: string, value: T): void {
+  private store(id: string, value: T, maxAge = this.maxAgeMs): void {
     const byteLength = this.sizeOf(value)
     if (!Number.isSafeInteger(byteLength) || byteLength < 0) throw new RangeError('Invalid cache entry size')
     const size = Math.max(1, byteLength)
@@ -196,7 +225,7 @@ export class ByteCache<T> {
       this.bytes -= oldest[1].size
       this.evictions++
     }
-    this.entries.set(id, { value, size })
+    this.entries.set(id, { value, size, expires: this.now() + maxAge })
     this.bytes += size
   }
 }

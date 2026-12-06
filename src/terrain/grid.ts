@@ -30,3 +30,36 @@ export function sampleElevation(grid: ElevationGridView, longitude: number, lati
   const tx = x - x0, ty = y - y0
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
 }
+
+/** Bit `index` of an MSB-first packed bitmask. */
+export function bitmaskBit(bytes: Uint8Array, index: number): boolean {
+  return (bytes[index >> 3] & (128 >> (index & 7))) !== 0
+}
+
+/** Unpack an MSB-first, row-major bitmask into one byte per cell (`on`/`off`).
+ * `flipY` turns rows stored south-up into north-up rows (or back).
+ */
+export function unpackBitmask(bytes: Uint8Array, width: number, height: number, options: {flipY?: boolean; on?: number; off?: number} = {}): Uint8Array {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || bytes.length !== Math.ceil(width * height / 8)) {
+    throw new RangeError('Invalid bitmask dimensions')
+  }
+  const {flipY = false, on = 255, off = 0} = options
+  const cells = new Uint8Array(width * height)
+  for (let y = 0; y < height; y++) {
+    const row = (flipY ? height - 1 - y : y) * width
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x
+      cells[row + x] = (bytes[index >> 3] & (128 >> (index & 7))) ? on : off
+    }
+  }
+  return cells
+}
+
+/** Decode a raw 16-bit signed grid (little-endian unless stated). */
+export function decodeInt16Grid(bytes: ArrayBuffer, width: number, height: number, littleEndian = true): Int16Array {
+  if (bytes.byteLength !== width * height * 2) throw new RangeError('Grid dimensions mismatch')
+  const source = new DataView(bytes)
+  const values = new Int16Array(width * height)
+  for (let index = 0; index < values.length; index++) values[index] = source.getInt16(index * 2, littleEndian)
+  return values
+}

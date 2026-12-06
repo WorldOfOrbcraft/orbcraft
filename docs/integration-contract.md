@@ -167,6 +167,34 @@ with `onDone`, such as an admission lease, run only once the load has settled
 and every holder has released, so the slot also covers each holder's own
 validation of the result.
 
+Shared helpers added in 0.10.6:
+
+- `/data/verified`: `isSha256Hex`, `safeRelativePath(path, prefix)`, and
+  `fetchVerified` options `timeoutMs`, `contentType` (a `content-type` failure
+  for `createError`) and `init` (extra request options such as `redirect`).
+  `retryAfterMs(response)` reads `Retry-After`; `fetchWithRetry(input, init,
+  options)` retries transient statuses and transport errors, cancelling a
+  retried body, and can require an advertised delay.
+- `/data/concurrency`: `deadlineSignal(ms, {signal, reason})` links a caller's
+  signal to a deadline with a clock recheck (`check`, `remaining`, `clear`);
+  `retry(task, {attempts, retryIf, delayMs, signal})`; `WeightedAdmission`
+  shares slots between request classes in a weighted round robin.
+- `/data/stream`: `readBoundedStream(..., {expectedBytes})` allocates a known
+  length once; `readMaybeGzip(body, limits)` decodes only a body that is still
+  gzip; `readNdjsonLines(stream, {maxLineBytes})` yields bounded lines.
+- `/data/cache`: `ByteCache` takes `maxAgeMs` (per cache, or per `set`/`get`)
+  and `ByteCache.count(n)` builds a cache bounded by entries only.
+- `/data/shards`: `nearestIndex(keys, value, {descending})` and `floorIndex`.
+- `/render/worker`: `WorkerRpc` (ids, cancel messages on abort or deadline, a
+  crash fails every pending call) and `LatestRequestGate` (each request owns an
+  AbortController that the next one aborts).
+- `/server`: `abortOnClose(res)`, `parseByteRange(header, maximumSpan)`,
+  `rangeRequestHeaders(range, ifMatch)`, `relayValidator(upstream, res)` and
+  extra headers for `sendJson`.
+- Root: `nearestLongitude`, `circularMeanLongitude`, `equalAreaCell`,
+  `ringWinding` and `rewindForD3`. `/terrain`: `bitmaskBit`, `unpackBitmask`
+  and `decodeInt16Grid`.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

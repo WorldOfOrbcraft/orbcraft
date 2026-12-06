@@ -20,11 +20,13 @@ export const IMMUTABLE_RELEASE = 'public, max-age=300, s-maxage=86400, stale-whi
 /** For content a database write can change: the CDN keeps a copy for 5 minutes and refreshes in the background. */
 export const MUTABLE_CONTENT = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400'
 
-export function sendJson(response: ResponseLike, status: number, body: unknown, cacheControl = NO_STORE): void {
+/** `headers` adds or overrides headers, e.g. a CDN-specific cache policy. */
+export function sendJson(response: ResponseLike, status: number, body: unknown, cacheControl = NO_STORE, headers: Record<string, string> = {}): void {
   response.statusCode = status
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
   response.setHeader('Cache-Control', cacheControl)
   response.setHeader('X-Content-Type-Options', 'nosniff')
+  for (const [name, value] of Object.entries(headers)) response.setHeader(name, value)
   response.end(JSON.stringify(body))
 }
 
@@ -169,4 +171,40 @@ export function readOnlyHandler(handle: (context: ReadOnlyContext) => Promise<vo
       sendJson(response, status, options.errorBody ? options.errorBody(status, message) : {error: {message}}, options.errorCacheControl)
     }
   }
+}
+
+/** A signal that aborts when the client goes away before the response ended,
+ * e.g. to cancel an upstream fetch. Call `dispose` when done.
+ */
+export function abortOnClose(response: Pick<ServerResponse, 'once' | 'off' | 'writableEnded'>): {signal: AbortSignal; dispose(): void} {
+  const controller = new AbortController()
+  const close = () => { if (!response.writableEnded) controller.abort() }
+  response.once('close', close)
+  return {signal: controller.signal, dispose: () => { response.off('close', close) }}
+}
+
+/** Parse a single closed `Range: bytes=start-end` header; null when absent,
+ * malformed, reversed or spanning more than `maximumSpan` bytes (end - start).
+ */
+export function parseByteRange(header: unknown, maximumSpan = Number.MAX_SAFE_INTEGER): {start: number; end: number; header: string} | null {
+  const match = typeof header === 'string' ? /^bytes=(\d+)-(\d+)$/.exec(header) : null
+  if (!match) return null
+  const start = Number(match[1]), end = Number(match[2])
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start || end - start > maximumSpan) return null
+  return {start, end, header: header as string}
+}
+
+/** Headers to forward a range upstream: the range, plus the client's `If-Match`
+ * when it is one well-formed strong entity tag.
+ */
+export function rangeRequestHeaders(range: string, ifMatch: unknown): Record<string, string> {
+  const headers: Record<string, string> = {Range: range}
+  if (typeof ifMatch === 'string' && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(ifMatch)) headers['If-Match'] = ifMatch
+  return headers
+}
+
+/** Copy the upstream `ETag`, so the client can send it back as `If-Match`. */
+export function relayValidator(upstream: Response, response: Pick<ServerResponse, 'setHeader'>): void {
+  const etag = upstream.headers.get('etag')
+  if (etag) response.setHeader('ETag', etag)
 }
