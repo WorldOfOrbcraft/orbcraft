@@ -25,6 +25,8 @@ export interface Lazy<T> {
   (): Promise<T>
   /** Forget the stored result so the next call loads again. */
   reset(): void
+  /** The load in flight or settled successfully, without starting one. */
+  peek(): Promise<T> | undefined
 }
 
 /** Load once and share the promise; a rejected load is forgotten so the next call retries. */
@@ -38,6 +40,7 @@ export function lazyOnce<T>(load: () => Promise<T>): Lazy<T> {
     return current
   }) as Lazy<T>
   get.reset = () => { promise = undefined }
+  get.peek = () => promise
   return get
 }
 
