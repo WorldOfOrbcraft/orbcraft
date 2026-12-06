@@ -213,6 +213,47 @@ Added in 0.10.7:
   waiting request that will never be sent; `Generation` tokens for
   invalidate-everything checks. Root: `antimeridianOffset`.
 
+## Caching (0.10.8)
+
+Every cache in a consumer goes through these tiers; a failed load or a copy
+that fails verification is never kept.
+
+- Memory, `/data/cache` `ByteCache<T, K>`: keys are strings, numbers or
+  `{resource, version, part}`. Bounded by bytes (`sizeOf`) and/or `maxEntries`,
+  `policy: 'lru' | 'fifo'`, `maxAgeMs` per cache or entry. `admit(value, key)`
+  stores a clone or frozen copy (or nothing, with `undefined`); `onEvict(value,
+  key, reason)` releases GPU textures, file handles or budget reservations.
+  `get(key, load, options)` shares one load per key: `abandon: 'abort'`
+  (default) aborts it when the last caller left, `'detach'` rejects only the
+  leaving caller and still stores the result; `verify(value)` drops a stored
+  value that is no longer valid and loads again. `keys()`, `invalidate(match)`,
+  `loading(key)`, `peek`, `set`, `delete` and `clear` cover manual control.
+  Do not hand-write Map caches, one-slot memos or per-key promise maps.
+- `memoLast(compute)` is the one-slot cache for a value derived from the latest
+  arguments.
+- `CacheGroup(name, {channel})` collects the caches of one dataset or session.
+  `clear()` bumps `generation`, aborts `signal` and clears every member; with a
+  BroadcastChannel name it also clears the same group in other tabs and
+  workers. `onClear` resets state that is not a cache.
+- `ByteBudget(limit)` reserves bytes for resources owned outside a cache
+  (decoded kernels, GPU buffers); a reservation that does not fit is refused.
+- `ConditionalResource(url, {parse, equals})` polls with If-None-Match and
+  returns the same value object on a 304 or an equal body, so consumers compare
+  by identity.
+- Persistent, `/data/persistent` `PersistentByteStore`: immutable bytes in
+  IndexedDB under one LRU byte budget (`maxBytes`, a quota fraction and a free
+  floor), shared by every tab. `namespaceOf(key)` names the release a key
+  belongs to; a record is only returned under its own namespace, and
+  `isObsolete(stored, active)` prunes old releases once per active namespace.
+  Every phase times out and fails open. `load(key, load, {validate})` validates
+  a stored copy (dropping it on failure, never on cancellation) and persists a
+  download only after it passed; `schedule` is the bounded write-behind queue.
+- Cache Storage: `cacheVerified(cache, url, {verify})` keeps a verified offline
+  copy, `networkFirst(url, {cacheNames})` falls back to stored copies, and
+  `pruneCacheStorage(prefixes, keep)` deletes old versioned caches.
+- HTTP, `/server` `cacheControl(policy)` and `cacheHeaders(browser, cdn)` build
+  Cache-Control and a CDN-specific header from named fields instead of strings.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

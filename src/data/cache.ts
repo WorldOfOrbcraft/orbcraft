@@ -4,6 +4,9 @@ export interface ByteCacheKey {
   readonly part: string
 }
 
+/** A cache key: a plain string or number, or a structured resource/version/part triple. */
+export type CacheKey = string | number | ByteCacheKey
+
 export interface ByteCacheDiagnostics {
   readonly entries: number
   readonly bytes: number
@@ -13,7 +16,12 @@ export interface ByteCacheDiagnostics {
   readonly joins: number
   readonly evictions: number
   readonly abortedLoads: number
+  /** Hits whose `verify` rejected the stored value, which was then reloaded. */
+  readonly rejectedHits: number
 }
+
+/** Why a stored value left the cache. */
+export type EvictionReason = 'evict' | 'expire' | 'delete' | 'clear' | 'replace' | 'invalid'
 
 interface Pending<T> {
   readonly controller: AbortController
@@ -24,39 +32,70 @@ interface Pending<T> {
   detached: boolean
 }
 
-export interface ByteCacheOptions {
+interface Entry<K, T> { readonly key: K; readonly value: T; readonly size: number; readonly expires: number }
+
+export interface ByteCacheOptions<T = unknown, K extends CacheKey = CacheKey> {
   /** Also cap the number of entries; useful when sizes are estimates. */
   readonly maxEntries?: number
   /** Treat a stored value as missing once it is this old (ms); `set`/`get` may override per entry. */
   readonly maxAgeMs?: number
   /** Clock for `maxAgeMs` (default `Date.now`). */
   readonly now?: () => number
+  /** `lru` (default) refreshes an entry on every hit; `fifo` evicts in insertion order. */
+  readonly policy?: 'lru' | 'fifo'
+  /** Transform a loaded or `set` value before it is stored, e.g. clone or freeze it.
+   * Returning `undefined` stores nothing; callers still receive the loaded value. */
+  readonly admit?: (value: T, key: K) => T | undefined
+  /** Release resources held by a value when it leaves the cache for any reason. */
+  readonly onEvict?: (value: T, key: K, reason: EvictionReason) => void
 }
 
-/** Byte-budgeted LRU with reference-counted cancellation of shared loads. */
-export class ByteCache<T> {
-  private readonly entries = new Map<string, { value: T; size: number; expires: number }>()
+export interface ByteCacheGetOptions<T> {
+  readonly signal?: AbortSignal
+  /** Store the loaded value (default true). */
+  readonly retain?: boolean
+  readonly maxAgeMs?: number
+  /** Rejection for a caller whose signal aborts (default: the signal's reason). */
+  readonly abortError?: () => unknown
+  /** What a caller's abort does to the shared load. `abort` (default) aborts it once
+   * every caller left; `detach` only rejects this caller, while the load continues
+   * and is stored for the next one. */
+  readonly abandon?: 'abort' | 'detach'
+  /** Check a stored value before it is returned; a stored value that fails
+   * (returns false or throws) is dropped and loaded again. */
+  readonly verify?: (value: T, signal?: AbortSignal) => boolean | Promise<boolean>
+}
+
+/** Byte-budgeted LRU (or FIFO) with reference-counted cancellation of shared loads.
+ * Failed loads are never stored. */
+export class ByteCache<T, K extends CacheKey = CacheKey> {
+  private readonly entries = new Map<string, Entry<K, T>>()
   private readonly pending = new Map<string, Pending<T>>()
+  private readonly pendingKeys = new WeakMap<Pending<T>, K>()
   private bytes = 0
   private hits = 0
   private misses = 0
   private joins = 0
   private evictions = 0
   private abortedLoads = 0
+  private rejectedHits = 0
 
   readonly maxEntries: number
   readonly maxAgeMs: number
+  readonly policy: 'lru' | 'fifo'
   private readonly now: () => number
+  private readonly admit: ((value: T, key: K) => T | undefined) | undefined
+  private readonly onEvict: ((value: T, key: K, reason: EvictionReason) => void) | undefined
 
   /** A cache bounded only by its entry count. */
-  static count<T>(maxEntries: number, options: Omit<ByteCacheOptions, 'maxEntries'> = {}): ByteCache<T> {
-    return new ByteCache<T>(Number.POSITIVE_INFINITY, () => 0, {...options, maxEntries})
+  static count<T, K extends CacheKey = CacheKey>(maxEntries: number, options: Omit<ByteCacheOptions<T, K>, 'maxEntries'> = {}): ByteCache<T, K> {
+    return new ByteCache<T, K>(Number.POSITIVE_INFINITY, () => 0, {...options, maxEntries})
   }
 
   constructor(
     readonly maxBytes: number,
     private readonly sizeOf: (value: T) => number,
-    options: ByteCacheOptions = {},
+    options: ByteCacheOptions<T, K> = {},
   ) {
     // Infinity makes a count-only cache bounded by `maxEntries`.
     if (!(Number.isSafeInteger(maxBytes) || maxBytes === Number.POSITIVE_INFINITY) || maxBytes < 0) throw new RangeError('Invalid byte budget')
@@ -64,6 +103,10 @@ export class ByteCache<T> {
     if (this.maxEntries !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 1)) throw new RangeError('Invalid entry limit')
     this.maxAgeMs = ByteCache.age(options.maxAgeMs)
     this.now = options.now ?? Date.now
+    this.policy = options.policy ?? 'lru'
+    if (this.policy !== 'lru' && this.policy !== 'fifo') throw new RangeError('Invalid cache policy')
+    this.admit = options.admit
+    this.onEvict = options.onEvict
   }
 
   private static age(value: number | undefined): number {
@@ -72,53 +115,92 @@ export class ByteCache<T> {
     return value
   }
 
-  /** The live entry for `id`; an expired one is dropped. */
-  private live(id: string): { value: T; size: number; expires: number } | undefined {
-    const entry = this.entries.get(id)
-    if (!entry || entry.expires > this.now()) return entry
-    this.entries.delete(id)
-    this.bytes -= entry.size
-    return undefined
-  }
-
-  private static id(key: ByteCacheKey): string {
+  private static id(key: CacheKey): string {
+    if (typeof key === 'string') return 's' + key
+    if (typeof key === 'number') return 'n' + String(key)
     return JSON.stringify([key.resource, key.version, key.part])
   }
 
+  private drop(id: string, entry: Entry<K, T>, reason: EvictionReason): void {
+    this.entries.delete(id)
+    this.bytes -= entry.size
+    this.onEvict?.(entry.value, entry.key, reason)
+  }
+
+  /** The live entry for `id`; an expired one is dropped. */
+  private live(id: string): Entry<K, T> | undefined {
+    const entry = this.entries.get(id)
+    if (!entry || entry.expires > this.now()) return entry
+    this.drop(id, entry, 'expire')
+    return undefined
+  }
+
+  private refresh(id: string, entry: Entry<K, T>): void {
+    if (this.policy === 'fifo') return
+    this.entries.delete(id)
+    this.entries.set(id, entry)
+  }
+
   /** Read a stored value without loading it; it keeps its recency unless `touch` is set. */
-  peek(key: ByteCacheKey, options: { touch?: boolean } = {}): T | undefined {
+  peek(key: K, options: { touch?: boolean } = {}): T | undefined {
     const id = ByteCache.id(key)
     const entry = this.live(id)
-    if (entry && options.touch) { this.entries.delete(id); this.entries.set(id, entry) }
+    if (entry && options.touch) this.refresh(id, entry)
     return entry?.value
   }
 
   /** Store a value obtained elsewhere, e.g. a record that arrived inside a parent page.
    * A load in flight for the key still settles for its callers but is not stored over it.
+   * Returns false when the value was not stored (too large, or refused by `admit`).
    */
-  set(key: ByteCacheKey, value: T, options: { maxAgeMs?: number } = {}): void {
+  set(key: K, value: T, options: { maxAgeMs?: number } = {}): boolean {
     const id = ByteCache.id(key)
     const pending = this.pending.get(id)
     if (pending) { pending.detached = true; this.pending.delete(id) }
-    this.store(id, value, options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs))
+    return this.store(id, key, value, options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs))
   }
 
-  has(key: ByteCacheKey): boolean {
+  has(key: K): boolean {
     return Boolean(this.live(ByteCache.id(key)))
+  }
+
+  /** Whether a load for `key` is in flight. */
+  loading(key: K): boolean {
+    return this.pending.has(ByteCache.id(key))
   }
 
   /** Forget a stored value, e.g. after it failed to decode. An in-flight load
    * for the key still settles for its callers but is not stored.
    */
-  delete(key: ByteCacheKey): boolean {
+  delete(key: K): boolean {
     const id = ByteCache.id(key)
     const pending = this.pending.get(id)
     if (pending) { pending.detached = true; this.pending.delete(id) }
     const entry = this.entries.get(id)
     if (!entry) return Boolean(pending)
-    this.entries.delete(id)
-    this.bytes -= entry.size
+    this.drop(id, entry, 'delete')
     return true
+  }
+
+  /** The keys of live stored values, oldest (next to evict) first. */
+  keys(): K[] {
+    const keys: K[] = []
+    for (const [id] of [...this.entries]) { const entry = this.live(id); if (entry) keys.push(entry.key) }
+    return keys
+  }
+
+  /** Forget every stored value, and detach every in-flight load, whose key matches.
+   * Returns the number of stored values removed. */
+  invalidate(matches: (key: K, value: T | undefined) => boolean): number {
+    let removed = 0
+    for (const [id, entry] of [...this.entries]) {
+      if (matches(entry.key, entry.value)) { this.drop(id, entry, 'delete'); removed++ }
+    }
+    for (const [id, pending] of [...this.pending]) {
+      const key = this.pendingKeys.get(pending)
+      if (key !== undefined && matches(key, undefined)) { pending.detached = true; this.pending.delete(id) }
+    }
+    return removed
   }
 
   /** Drop every stored value. In-flight loads are detached, or aborted with `abort`. */
@@ -128,33 +210,40 @@ export class ByteCache<T> {
       if (options.abort && !pending.settled) pending.controller.abort(options.reason)
     }
     this.pending.clear()
+    const entries = [...this.entries.values()]
     this.entries.clear()
     this.bytes = 0
+    if (this.onEvict) for (const entry of entries) this.onEvict(entry.value, entry.key, 'clear')
   }
 
   get diagnostics(): ByteCacheDiagnostics {
     return {
       entries: this.entries.size, bytes: this.bytes, inFlight: this.pending.size,
       hits: this.hits, misses: this.misses, joins: this.joins,
-      evictions: this.evictions, abortedLoads: this.abortedLoads,
+      evictions: this.evictions, abortedLoads: this.abortedLoads, rejectedHits: this.rejectedHits,
     }
   }
 
-  async get(
-    key: ByteCacheKey,
-    load: (signal: AbortSignal) => Promise<T>,
-    options: { signal?: AbortSignal; retain?: boolean; maxAgeMs?: number; abortError?: () => unknown } = {},
-  ): Promise<T> {
-    const { signal, retain = true } = options
+  async get(key: K, load: (signal: AbortSignal) => Promise<T>, options: ByteCacheGetOptions<T> = {}): Promise<T> {
+    const { signal, retain = true, verify } = options
     const maxAge = options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs)
     signal?.throwIfAborted()
     const id = ByteCache.id(key)
     const cached = this.live(id)
     if (cached) {
-      this.hits++
-      this.entries.delete(id)
-      this.entries.set(id, cached)
-      return cached.value
+      let valid = true
+      if (verify) {
+        try { valid = await verify(cached.value, signal) } catch { signal?.throwIfAborted(); valid = false }
+        signal?.throwIfAborted()
+      }
+      if (valid) {
+        this.hits++
+        const current = this.entries.get(id)
+        if (current) this.refresh(id, current)
+        return cached.value
+      }
+      this.rejectedHits++
+      if (this.entries.get(id) === cached) this.drop(id, cached, 'invalid')
     }
 
     let entry = this.pending.get(id)
@@ -168,18 +257,22 @@ export class ByteCache<T> {
         return load(controller.signal)
       }).then(value => {
         controller.signal.throwIfAborted()
-        if (retain && !pending.detached) this.store(id, value, maxAge)
+        if (retain && !pending.detached) this.store(id, key, value, maxAge)
         return value
       }).finally(() => {
         pending.settled = true
         if (this.pending.get(id) === pending) this.pending.delete(id)
       })
       const pending: Pending<T> = { controller, promise, subscribers: 0, settled: false, detached: false }
+      // A detached caller may leave before anyone observes the outcome.
+      promise.catch(() => undefined)
+      this.pendingKeys.set(pending, key)
       entry = pending
       this.pending.set(id, entry)
     }
 
     const pending = entry
+    const detach = options.abandon === 'detach'
     pending.subscribers++
     return new Promise<T>((resolve, reject) => {
       let active = true
@@ -190,7 +283,7 @@ export class ByteCache<T> {
       }
       const abort = () => {
         release()
-        if (!pending.settled && pending.subscribers === 0) {
+        if (!detach && !pending.settled && pending.subscribers === 0) {
           if (this.pending.get(id) === pending) this.pending.delete(id)
           this.abortedLoads++
           pending.controller.abort(signal?.reason)
@@ -212,21 +305,219 @@ export class ByteCache<T> {
     })
   }
 
-  private store(id: string, value: T, maxAge = this.maxAgeMs): void {
+  private store(id: string, key: K, loaded: T, maxAge = this.maxAgeMs): boolean {
+    const value = this.admit ? this.admit(loaded, key) : loaded
+    if (value === undefined) return false
     const byteLength = this.sizeOf(value)
     if (!Number.isSafeInteger(byteLength) || byteLength < 0) throw new RangeError('Invalid cache entry size')
     const size = Math.max(1, byteLength)
-    if (size > this.maxBytes) return
+    if (size > this.maxBytes) return false
     const previous = this.entries.get(id)
-    if (previous) { this.entries.delete(id); this.bytes -= previous.size }
+    if (previous) this.drop(id, previous, 'replace')
     while (this.bytes > this.maxBytes - size || this.entries.size >= this.maxEntries) {
-      const oldest = this.entries.entries().next().value!
-      this.entries.delete(oldest[0])
-      this.bytes -= oldest[1].size
+      const [oldestId, oldest] = this.entries.entries().next().value!
+      this.drop(oldestId, oldest, 'evict')
       this.evictions++
     }
-    this.entries.set(id, { value, size, expires: this.now() + maxAge })
+    this.entries.set(id, { key, value, size, expires: this.now() + maxAge })
     this.bytes += size
+    return true
+  }
+}
+
+/** Anything a `CacheGroup` can clear. */
+export interface ClearableCache {
+  clear(options?: { abort?: boolean; reason?: unknown }): void
+  readonly diagnostics?: unknown
+}
+
+export interface CacheGroupOptions {
+  /** Same-origin BroadcastChannel name: a clear in one realm (tab, worker) clears
+   * the groups with this name in the others. Omit to stay realm-local. */
+  readonly channel?: string
+}
+
+/** The caches belonging to one dataset or session, cleared together.
+ *
+ * `clear` bumps `generation`, aborts `signal` (work started for the old
+ * generation stops) and clears every member; a result computed for an older
+ * generation can be dropped with `isCurrent`. */
+export class CacheGroup {
+  private readonly members = new Map<string, ClearableCache>()
+  private readonly listeners = new Set<(reason: unknown) => void>()
+  private controller = new AbortController()
+  private value = 0
+  private readonly channel: BroadcastChannel | undefined
+
+  constructor(readonly name: string, options: CacheGroupOptions = {}) {
+    if (options.channel && typeof BroadcastChannel !== 'undefined') {
+      this.channel = new BroadcastChannel(options.channel)
+      this.channel.onmessage = event => {
+        const data = event.data as { type?: string; group?: string } | null
+        if (data?.type === 'orbcraft-cache-clear' && data.group === this.name) this.clearLocal('remote')
+      }
+    }
+  }
+
+  /** Register a cache; returns it so a declaration can read `const x = group.add('x', new ByteCache(...))`. */
+  add<C extends ClearableCache>(name: string, cache: C): C {
+    if (this.members.has(name)) throw new Error(`Cache ${name} is already registered`)
+    this.members.set(name, cache)
+    return cache
+  }
+
+  remove(name: string): boolean { return this.members.delete(name) }
+
+  get generation(): number { return this.value }
+
+  /** Aborted by the next `clear`; pass it to loads that belong to the current generation. */
+  get signal(): AbortSignal { return this.controller.signal }
+
+  isCurrent(generation: number): boolean { return generation === this.value }
+
+  /** Called after every clear, local or remote, e.g. to reset non-cache state. */
+  onClear(listener: (reason: unknown) => void): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  /** Clear every member (aborting their in-flight loads unless `abort` is false) and tell other realms. */
+  clear(options: { abort?: boolean; reason?: unknown } = {}): void {
+    this.clearLocal(options.reason, options.abort)
+    this.channel?.postMessage({ type: 'orbcraft-cache-clear', group: this.name })
+  }
+
+  private clearLocal(reason: unknown = new DOMException('Cache cleared', 'AbortError'), abort = true): void {
+    this.value++
+    const controller = this.controller
+    this.controller = new AbortController()
+    controller.abort(reason)
+    for (const cache of this.members.values()) cache.clear({ abort, reason })
+    for (const listener of [...this.listeners]) listener(reason)
+  }
+
+  get diagnostics(): Record<string, unknown> {
+    return Object.fromEntries([...this.members].map(([name, cache]) => [name, cache.diagnostics]))
+  }
+
+  dispose(): void {
+    this.channel?.close()
+    this.members.clear()
+    this.listeners.clear()
+  }
+}
+
+export interface ByteReservation {
+  readonly bytes: number
+  /** Return the bytes; idempotent. */
+  release(): void
+}
+
+/** A shared byte allowance for resources that live outside one cache, e.g.
+ * decoded kernels or GPU buffers held by several owners. Nothing is evicted:
+ * a reservation that does not fit is refused. */
+export class ByteBudget {
+  private usedBytes = 0
+  constructor(readonly limit: number) {
+    if (!(Number.isSafeInteger(limit) && limit >= 0)) throw new RangeError('Invalid byte budget')
+  }
+
+  get used(): number { return this.usedBytes }
+  get available(): number { return this.limit - this.usedBytes }
+
+  /** Reserve `bytes`, or return null when they do not fit. */
+  tryReserve(bytes: number): ByteReservation | null {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError('Invalid reservation size')
+    if (bytes > this.available) return null
+    this.usedBytes += bytes
+    let held = true
+    return { bytes, release: () => { if (held) { held = false; this.usedBytes -= bytes } } }
+  }
+
+  /** Reserve `bytes` or throw `error()` (default RangeError) when they do not fit. */
+  reserve(bytes: number, error?: () => unknown): ByteReservation {
+    const reservation = this.tryReserve(bytes)
+    if (!reservation) throw error ? error() : new RangeError(`Byte budget of ${this.limit} exceeded`)
+    return reservation
+  }
+}
+
+export interface Memo<A extends readonly unknown[], R> {
+  (...args: A): R
+  /** Forget the remembered result. */
+  clear(): void
+}
+
+/** Remember the result for the most recent arguments only (compared with `Object.is`,
+ * or `equals`). The typical one-slot cache for a derived view of the latest input. */
+export function memoLast<A extends readonly unknown[], R>(
+  compute: (...args: A) => R,
+  equals: (previous: A, next: A) => boolean = (previous, next) => previous.length === next.length && previous.every((value, index) => Object.is(value, next[index])),
+): Memo<A, R> {
+  let slot: { args: A; result: R } | undefined
+  const memo = ((...args: A) => {
+    if (slot && equals(slot.args, args)) return slot.result
+    const result = compute(...args)
+    slot = { args, result }
+    return result
+  }) as Memo<A, R>
+  memo.clear = () => { slot = undefined }
+  return memo
+}
+
+export interface ConditionalResourceOptions<T> {
+  /** Decode a 200 response. */
+  readonly parse: (response: Response) => Promise<T>
+  /** Keep the previous value (and its identity) when a new body decodes to an equal value. */
+  readonly equals?: (previous: T, next: T) => boolean
+  readonly fetch?: typeof fetch
+  readonly init?: Omit<RequestInit, 'signal'>
+  /** Error for a status other than 200 or 304 (default Error with the status). */
+  readonly createError?: (response: Response) => unknown
+}
+
+export interface ConditionalResult<T> {
+  readonly value: T
+  /** False for a 304, or a body equal to the previous value. */
+  readonly changed: boolean
+}
+
+/** A polled resource revalidated with If-None-Match: a 304 (or an equal body)
+ * returns the previous value unchanged, so consumers can compare by identity. */
+export class ConditionalResource<T> {
+  private etagValue: string | null = null
+  private current: { value: T } | undefined
+  private readonly fetcher: typeof fetch
+
+  constructor(readonly url: string, private readonly options: ConditionalResourceOptions<T>) {
+    this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
+  }
+
+  get etag(): string | null { return this.etagValue }
+  get value(): T | undefined { return this.current?.value }
+
+  /** Forget the stored value and validator; the next refresh downloads in full. */
+  reset(): void { this.etagValue = null; this.current = undefined }
+
+  async refresh(signal?: AbortSignal): Promise<ConditionalResult<T>> {
+    const headers = new Headers(this.options.init?.headers)
+    if (this.current && this.etagValue) headers.set('If-None-Match', this.etagValue)
+    const response = await this.fetcher(this.url, { ...this.options.init, headers, signal })
+    if (response.status === 304 && this.current) {
+      await response.body?.cancel().catch(() => undefined)
+      return { value: this.current.value, changed: false }
+    }
+    if (response.status !== 200) {
+      await response.body?.cancel().catch(() => undefined)
+      throw this.options.createError ? this.options.createError(response) : new Error(`Request for ${this.url} failed (${response.status})`)
+    }
+    const etag = response.headers.get('etag')
+    const next = await this.options.parse(response)
+    signal?.throwIfAborted()
+    this.etagValue = etag
+    if (this.current && this.options.equals?.(this.current.value, next)) return { value: this.current.value, changed: false }
+    this.current = { value: next }
+    return { value: next, changed: true }
   }
 }
 
