@@ -195,6 +195,24 @@ Shared helpers added in 0.10.6:
   `ringWinding` and `rewindForD3`. `/terrain`: `bitmaskBit`, `unpackBitmask`
   and `decodeInt16Grid`.
 
+Added in 0.10.7:
+
+- `mapBounded` rejects with the first failure in time also with
+  `waitForRunning` (peers it aborted no longer win by lane order);
+  `abortReason` chooses the reason the remaining tasks see.
+- `deadlineSignal` takes `controller` to abort a shared controller in place and
+  `restart(ms)` to start a fresh budget after a pause. `singleFlight(task)`
+  joins overlapping calls.
+- `ByteCache.get(..., {abortError})` rejects an aborted subscriber with the
+  application's own error.
+- `/data/stream` `readDeclaredBody(response, {maximumBytes, contentType})`
+  requires a `Content-Length`, allocates it once and checks the body matches.
+- `/data/shards` `lowerBound`, `upperBound` (with a key accessor) and
+  `nearestIndexLinear` for unsorted values.
+- `/render/worker`: `LatestFrameScheduler` option `replaced(request, id)` for a
+  waiting request that will never be sent; `Generation` tokens for
+  invalidate-everything checks. Root: `antimeridianOffset`.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

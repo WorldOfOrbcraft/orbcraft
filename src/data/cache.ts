@@ -143,7 +143,7 @@ export class ByteCache<T> {
   async get(
     key: ByteCacheKey,
     load: (signal: AbortSignal) => Promise<T>,
-    options: { signal?: AbortSignal; retain?: boolean; maxAgeMs?: number } = {},
+    options: { signal?: AbortSignal; retain?: boolean; maxAgeMs?: number; abortError?: () => unknown } = {},
   ): Promise<T> {
     const { signal, retain = true } = options
     const maxAge = options.maxAgeMs === undefined ? this.maxAgeMs : ByteCache.age(options.maxAgeMs)
@@ -195,7 +195,7 @@ export class ByteCache<T> {
           this.abortedLoads++
           pending.controller.abort(signal?.reason)
         }
-        reject(signal?.reason)
+        reject(options.abortError ? options.abortError() : signal?.reason)
       }
       signal?.addEventListener('abort', abort, { once: true })
       pending.promise.then(value => {

@@ -271,3 +271,63 @@ export async function* readNdjsonLines(stream: ReadableStream<Uint8Array>, optio
     reader.releaseLock()
   }
 }
+
+/** Why a declared-length body was rejected. */
+export type DeclaredBodyFailure =
+  | {readonly kind: 'content-type'; readonly expected: string; readonly actual: string}
+  | {readonly kind: 'length'; readonly declared: string | null}
+  | {readonly kind: 'exceeds'; readonly declared: number}
+  | {readonly kind: 'mismatch'; readonly declared: number; readonly actual: number}
+
+export interface DeclaredBodyOptions {
+  /** Largest allowed declared length. */
+  readonly maximumBytes: number
+  /** Required media type, compared lower-case without parameters. */
+  readonly contentType?: string
+  readonly signal?: AbortSignal
+  /** The application's own errors (defaults are plain Errors). */
+  readonly createError?: (failure: DeclaredBodyFailure) => Error
+}
+
+/** Read a response whose `Content-Length` is required, within `maximumBytes`, and must
+ * match the body exactly; the buffer is allocated once at the declared size. An unread
+ * body is cancelled before a rejection settles.
+ */
+export async function readDeclaredBody(response: Response, options: DeclaredBodyOptions): Promise<Uint8Array> {
+  const {maximumBytes, signal} = options
+  const fail = (failure: DeclaredBodyFailure) => options.createError?.(failure) ?? new Error(
+    failure.kind === 'content-type' ? `Unexpected content type ${failure.actual || 'none'}, expected ${failure.expected}`
+      : failure.kind === 'length' ? 'Missing or invalid content length'
+        : failure.kind === 'exceeds' ? `Body exceeds its declared ${failure.declared} bytes`
+          : `Body has ${failure.actual} bytes, declared ${failure.declared}`)
+  let declared: number
+  try {
+    signal?.throwIfAborted()
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) throw new RangeError('Invalid response byte limit')
+    if (options.contentType !== undefined) {
+      const actual = (response.headers.get('content-type') ?? '').split(';', 1)[0].trim().toLowerCase()
+      if (actual !== options.contentType.toLowerCase()) throw fail({kind: 'content-type', expected: options.contentType, actual})
+    }
+    const raw = response.headers.get('content-length')
+    declared = raw === null ? Number.NaN : Number(raw)
+    if (!Number.isSafeInteger(declared) || declared < 0 || declared > maximumBytes) throw fail({kind: 'length', declared: raw})
+    if (!response.body) {
+      const body = new Uint8Array(await response.arrayBuffer())
+      signal?.throwIfAborted()
+      if (body.byteLength !== declared) throw fail({kind: 'mismatch', declared, actual: body.byteLength})
+      return body
+    }
+  } catch (error) {
+    await response.body?.cancel().catch(() => undefined)
+    throw error
+  }
+  let body: ArrayBuffer
+  try {
+    body = await readBoundedStream(response.body, declared, signal, {expectedBytes: declared})
+  } catch (error) {
+    if (error instanceof ByteLimitError) throw fail({kind: 'exceeds', declared})
+    throw error
+  }
+  if (body.byteLength !== declared) throw fail({kind: 'mismatch', declared, actual: body.byteLength})
+  return new Uint8Array(body)
+}

@@ -69,3 +69,10 @@ export function nearestLongitude(longitude: number, reference: number): number {
   if (difference < -180) return longitude + 360 * Math.ceil((-180 - difference) / 360)
   return longitude
 }
+
+/** Degrees east of the antimeridian in [0, 360): `((longitude + 180) % 360 + 360) % 360`,
+ * e.g. to index a global grid whose first column starts at -180.
+ */
+export function antimeridianOffset(longitude: number): number {
+  return ((longitude + 180) % 360 + 360) % 360
+}
