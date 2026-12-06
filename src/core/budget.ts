@@ -1,3 +1,5 @@
+/** @deprecated Synchronous byte LRU kept for compatibility; use `ByteCache` from
+ * `@dajiaohuang/orbcraft/data/cache` with `peek`/`set` and `onEvict` instead. */
 export class ByteCache<K, V> {
   private entries = new Map<K, {value: V; bytes: number}>()
   bytes = 0

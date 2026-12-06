@@ -20,6 +20,49 @@ export const IMMUTABLE_RELEASE = 'public, max-age=300, s-maxage=86400, stale-whi
 /** For content a database write can change: the CDN keeps a copy for 5 minutes and refreshes in the background. */
 export const MUTABLE_CONTENT = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400'
 
+export interface CachePolicy {
+  /** Shared caches may store it (default false: `private`). Ignored with `noStore`. */
+  readonly public?: boolean
+  readonly noStore?: boolean
+  /** Browser freshness in seconds. */
+  readonly maxAge?: number
+  /** Shared-cache freshness in seconds (`s-maxage`). */
+  readonly sMaxAge?: number
+  readonly staleWhileRevalidate?: number
+  readonly staleIfError?: number
+  readonly immutable?: boolean
+  readonly mustRevalidate?: boolean
+  readonly noCache?: boolean
+}
+
+function seconds(name: string, value: number | undefined): string[] {
+  if (value === undefined) return []
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name}`)
+  return [`${name}=${value}`]
+}
+
+/** A Cache-Control value from a policy, e.g. `cacheControl({public: true, maxAge: 300, sMaxAge: 86400})`. */
+export function cacheControl(policy: CachePolicy): string {
+  if (policy.noStore) return policy.maxAge === 0 ? 'no-store, max-age=0' : 'no-store'
+  return [
+    policy.public ? 'public' : 'private',
+    ...(policy.noCache ? ['no-cache'] : []),
+    ...seconds('max-age', policy.maxAge),
+    ...seconds('s-maxage', policy.sMaxAge),
+    ...seconds('stale-while-revalidate', policy.staleWhileRevalidate),
+    ...seconds('stale-if-error', policy.staleIfError),
+    ...(policy.mustRevalidate ? ['must-revalidate'] : []),
+    ...(policy.immutable ? ['immutable'] : []),
+  ].join(', ')
+}
+
+/** Headers for a browser policy and an optional separate CDN policy (sent as
+ * `cdnHeader`, default Vercel-CDN-Cache-Control), ready for `sendJson` or `setHeader`. */
+export function cacheHeaders(browser: CachePolicy | string, cdn?: CachePolicy | string, cdnHeader = 'Vercel-CDN-Cache-Control'): Record<string, string> {
+  const value = (policy: CachePolicy | string) => typeof policy === 'string' ? policy : cacheControl(policy)
+  return cdn === undefined ? {'Cache-Control': value(browser)} : {'Cache-Control': value(browser), [cdnHeader]: value(cdn)}
+}
+
 /** `headers` adds or overrides headers, e.g. a CDN-specific cache policy. */
 export function sendJson(response: ResponseLike, status: number, body: unknown, cacheControl = NO_STORE, headers: Record<string, string> = {}): void {
   response.statusCode = status

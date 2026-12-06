@@ -43,7 +43,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
       `], {cwd: root})
       importSubpaths(runtime, ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
-        'data', 'data/cache', 'data/stream', 'data/xyz', 'render/worker'])
+        'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'render/worker'])
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'
         import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
