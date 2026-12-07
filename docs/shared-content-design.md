@@ -203,3 +203,18 @@ orbcraft.content/v1
 - Evo 当前有 Sol 线程在实现灭绝结算 schema：应让其字段与 §2.4 `ContentEvent/Measure/Hypothesis` 同名同义，后续可零成本迁到共用包。
 - Homo 当前有 Sol 线程在补数据：迁徙路线数据按 §2.5 `DispersalLeg` 的 `routeStatus/frame/claims` 收集，即使 schema 尚未落库也可先存在 `data` 字段中。
 - 依 `AGENTS.md`，改动 Homo/Evo 前先与其活跃写入者核对。
+
+## 8. 世界实例（0.12.0）
+
+所有站点都是同一模型的实例：`world = 坐标框（frames）+ 时间系统（time）+ 词汇注册表（profiles）`，内容包只装记录。
+
+| 实例 | 坐标框 | 时间系统 | 词汇 |
+|---|---|---|---|
+| Evo | `earth`（球，6371008.8 m；深时按重建帧显示） | `earthTimeSystem`（Ga/Ma/ka/BCE-CE） | core + deep-time |
+| Homo | `earth` | `earthTimeSystem` | core + deep-time + human-history |
+| Solar（可选） | 每个天体一个球面 frame | `earthTimeSystem` + 日期 | core + 自定义 |
+| 魔兽 / 战锤 / 托尔金 | 平面或球面 frame（可多个世界，传送门腿段跨 frame） | `fictionalTimeSystem`，可多部历法并列 | core + setting + 站点扩展 |
+| Stellaris | 银河平面 frame + 母星球面子 frame | 地球日期（版本发行）+ 游戏内历法 | core + setting + release |
+
+扩展方式：站点用 `extendRegistry` 或自己的 `ContentProfile` 增加类型、属性、关系、事件种类、角色、指标和校验器；不改 orbcraft。
+区域用 `RegionLayer` 共享边界多边形，邻接由共享边计算并与声明比对，归属随时间由 `RegionAssignment` 表达。

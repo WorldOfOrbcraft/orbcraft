@@ -28,9 +28,38 @@ export interface AgeInterval {
   youngerUncertainty?: number
   uncertaintyLevel?: '1sigma' | '2sigma' | '95%' | 'range' | 'unstated'
   basis: AgeBasis
-  display?: AgeUnit
+  /** Display hint: an Earth unit or the id of a calendar in the pack's time system. */
+  display?: AgeUnit | string
+  /** How firmly the bounds are known; changes wording, never the stored numbers. */
+  qualifier?: DateQualifier
+  /** The older or younger bound is open (unknown start or end); the stored number is the latest known limit. */
+  openOlder?: boolean
+  openYounger?: boolean
+  /** Source calendar dates kept verbatim (ISO 8601, e.g. 2024-05-14) when known to the day. */
+  dates?: {older?: string; younger?: string}
 }
 export type AgeUnit = 'Ga' | 'Ma' | 'ka' | 'a BP' | 'BCE/CE'
+export type DateQualifier = 'exact' | 'approximate' | 'before' | 'after' | 'disputed' | 'undated'
+/** One of several published datings for the same thing (editions, retcons, competing studies). */
+export interface Dating {id: string; label: LocalizedText; time: AgeInterval; version?: string; preferred?: boolean; claims: string[]}
+
+/**
+ * A calendar shows axis values. `scaled`: value / factor (Ma, ka, a BP; larger is older).
+ * `year-count`: year = epochOffset - value, with era labels (CE/BCE, IC, TA...).
+ */
+export type Calendar =
+  | {id: string; kind: 'scaled'; label: LocalizedText; unit: LocalizedText; factor: number; digits?: number}
+  | {id: string; kind: 'year-count'; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset: number; noYearZero?: boolean; gregorianDays?: boolean}
+/** All calendars over one axis. Values are always "larger is older". */
+export interface TimeSystem {
+  id: string
+  label: LocalizedText
+  nature: 'earth' | 'fictional'
+  calendars: Calendar[]
+  /** Pick a calendar for a value; defaults to the first calendar. */
+  preferred?: {calendar: string; olderThan?: number}[]
+  note?: LocalizedText
+}
 
 /**
  * Time axis of a pack. Earth packs use a BP. Fictional settings declare their own calendar:
@@ -40,6 +69,7 @@ export type AgeUnit = 'Ga' | 'Ma' | 'ka' | 'a BP' | 'BCE/CE'
 export type TimeAxis =
   | {kind: 'earth-bp'}
   | {kind: 'fictional'; id: string; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset?: number; note?: LocalizedText}
+  | {kind: 'system'; system: TimeSystem}
 
 export interface SourceRecord {
   id: string
@@ -87,15 +117,23 @@ export interface ChronoScale {
   id: string
   version: string
   title: LocalizedText
-  nature: 'chronostratigraphic' | 'climatostratigraphic' | 'archaeological' | 'historical'
+  nature: 'chronostratigraphic' | 'climatostratigraphic' | 'archaeological' | 'historical' | 'fictional' | (string & {})
   source: string
   units: ChronoUnit[]
 }
 
-export type EventKind =
+/** Built-in event kinds. Worlds add their own through the registry; any string is accepted by type. */
+export type KnownEventKind =
   | 'extinction' | 'bottleneck' | 'radiation' | 'origin' | 'climate' | 'volcanic' | 'impact'
   | 'sea-level' | 'admixture' | 'cultural-transition' | 'epidemic' | 'dispersal' | 'anoxia'
-export type ParticipantRole = 'affected' | 'survivor' | 'radiated' | 'source' | 'target' | 'carrier' | 'context'
+  | 'war' | 'battle' | 'campaign' | 'siege' | 'treaty' | 'founding' | 'fall' | 'cataclysm' | 'invasion'
+  | 'reign' | 'migration' | 'release' | 'patch'
+export type EventKind = KnownEventKind | (string & {})
+export type KnownParticipantRole =
+  | 'affected' | 'survivor' | 'radiated' | 'source' | 'target' | 'carrier' | 'context'
+  | 'attacker' | 'defender' | 'ally' | 'belligerent' | 'commander' | 'victor' | 'defeated' | 'signatory' | 'publisher'
+export type ParticipantRole = KnownParticipantRole | (string & {})
+export interface Participant {ref: ContentRef; label?: LocalizedText; role: ParticipantRole; side?: string; claims?: string[]}
 export interface Measure {
   /** Stable metric key, e.g. `genus-loss`, `species-loss`, `population-decline`, `duration`. */
   metric: string
@@ -118,11 +156,17 @@ export interface ContentEvent {
   title: LocalizedText
   summary?: LocalizedText
   time: AgeInterval
+  /** Other published datings; `time` holds the one used for placement. */
+  datings?: Dating[]
   phases?: EventPhase[]
   boundary?: {scale: string; unitId: string}
   footprint?: Geometry
+  /** Frame of `footprint`; defaults to the world's primary frame. */
+  frame?: string
   regions?: string[]
-  participants?: {ref: ContentRef; label?: LocalizedText; role: ParticipantRole}[]
+  participants?: Participant[]
+  /** Outcome per side or overall, e.g. "decisive victory" with its evidence. */
+  outcome?: {label: LocalizedText; victor?: string; claims?: string[]}
   measures?: Measure[]
   causes?: Hypothesis[]
   recovery?: Measure[]
@@ -130,11 +174,87 @@ export interface ContentEvent {
   sameAs?: SameAs
 }
 
-export interface PlaceRef {kind: 'place'; position: LonLat; label?: LocalizedText; ref?: ContentRef}
-export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef}
+/** `frame` names a world frame (planet, plane, galaxy); omitted means the leg's or world's primary frame. */
+export interface PlaceRef {kind: 'place'; position: LonLat; label?: LocalizedText; ref?: ContentRef; frame?: string}
+export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef; frame?: string}
 export type RouteStatus = 'evidenced-waypoints' | 'inferred' | 'schematic'
-/** Coordinate frame of the stored positions. Deep-time legs name the reconstruction used for display. */
-export type ContentFrame = 'present-day' | {model: string; ageMa: number}
+/**
+ * Coordinate frame of the stored positions: `present-day` Earth, a plate reconstruction for
+ * display, or the id of a `WorldFrame` declared by the world (another planet, a flat map, a galaxy).
+ */
+export type ContentFrame = 'present-day' | {model: string; ageMa: number} | {world: string}
+
+/**
+ * A surface or space that positions live in. `sphere` positions are [lon, lat] degrees on a body
+ * of `radiusM`; `plane` positions are [x, y] in `unit` within `extent` (west, south, east, north).
+ */
+export interface WorldFrame {
+  id: string
+  label: LocalizedText
+  shape: 'sphere' | 'plane'
+  radiusM?: number
+  extent?: [number, number, number, number]
+  unit?: string
+  nature: 'measured' | 'editorial' | 'illustrative'
+  /** Parent frame for nested frames (a planet inside a galaxy plane), with its position there. */
+  parent?: {frame: string; position: LonLat}
+  claims?: string[]
+}
+
+/** Open entity model: `type` comes from the world registry; `attributes` are validated by it. */
+export interface ContentEntity {
+  id: string
+  ref: ContentRef
+  type: string
+  name: LocalizedText
+  aliases?: LocalizedText[]
+  summary?: LocalizedText
+  /** Reader text in Markdown, written for this site (never copied source text). */
+  body?: LocalizedText
+  time?: AgeInterval
+  datings?: Dating[]
+  places?: (PlaceRef & {time?: AgeInterval; claims?: string[]})[]
+  regions?: string[]
+  attributes?: Record<string, AttributeValue>
+  claims: string[]
+  sameAs?: SameAs
+}
+export type AttributeValue = string | number | boolean | null | LocalizedText | ContentRef[] | AttributeValue[]
+export interface ContentRelation {
+  id: string
+  type: string
+  from: ContentRef
+  to: ContentRef
+  explanation?: LocalizedText
+  time?: AgeInterval
+  attributes?: Record<string, AttributeValue>
+  claims: string[]
+}
+
+/** A seamless partition of a frame into region polygons (provinces, zones, sectors). */
+export interface RegionLayer {
+  id: string
+  title: LocalizedText
+  frame?: string
+  /** Version or period the partition describes. */
+  time?: AgeInterval
+  regions: Region[]
+  /** Declared neighbours, checked against shared edges. */
+  adjacency?: Record<string, string[]>
+  claims: string[]
+}
+export interface Region {
+  id: string
+  ref?: ContentRef
+  name: LocalizedText
+  parent?: string
+  kind?: 'land' | 'water' | 'space' | (string & {})
+  geometry: import('geojson').Polygon | import('geojson').MultiPolygon
+  attributes?: Record<string, AttributeValue>
+  claims?: string[]
+}
+/** Who holds or what state a region is in over time (ownership, control, devastation). */
+export interface RegionAssignment {id: string; layer: string; region: string; holder: ContentRef; role?: string; time: AgeInterval; claims: string[]}
 export interface DispersalLeg {
   id: string
   from: PlaceRef | AreaRef
@@ -144,11 +264,11 @@ export interface DispersalLeg {
   route?: LineString
   routeStatus: RouteStatus
   corridorKm?: number
-  mode?: 'overland' | 'coastal' | 'maritime' | 'unknown'
+  mode?: 'overland' | 'coastal' | 'maritime' | 'portal' | 'space' | 'unknown' | (string & {})
   frame: ContentFrame
   claims: string[]
 }
-export type DispersalSubjectKind = 'taxon' | 'population' | 'ancestry' | 'haplogroup' | 'language' | 'culture' | 'technology'
+export type DispersalSubjectKind = 'taxon' | 'population' | 'ancestry' | 'haplogroup' | 'language' | 'culture' | 'technology' | 'army' | 'faction' | 'person' | (string & {})
 export interface Dispersal {
   id: string
   ref: ContentRef
@@ -159,7 +279,7 @@ export interface Dispersal {
   claims: string[]
 }
 
-export type LineageKind = 'phylogeny' | 'y-haplogroup' | 'mt-haplogroup' | 'language-family'
+export type LineageKind = 'phylogeny' | 'y-haplogroup' | 'mt-haplogroup' | 'language-family' | 'family' | 'dynasty' | 'succession' | (string & {})
 export interface LineageNode {
   id: string
   parent: string | null
@@ -198,4 +318,11 @@ export interface ContentPack {
   dispersals?: Dispersal[]
   trees?: LineageTree[]
   scales?: ChronoScale[]
+  entities?: ContentEntity[]
+  relations?: ContentRelation[]
+  frames?: WorldFrame[]
+  regionLayers?: RegionLayer[]
+  regionAssignments?: RegionAssignment[]
+  /** World this pack belongs to (see `defineWorld`). */
+  world?: string
 }

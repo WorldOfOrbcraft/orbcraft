@@ -1,9 +1,9 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {geoEquirectangular} from 'd3-geo'
-import {TimeAxis, EventLedger, EvidenceList, DispersalLegend} from '../../dist/react-content.js'
-import {dispersalFrames, fromKa, fromMa, indexChronoScale, indexClaims} from '../../dist/content.js'
-import {drawDispersals} from '../../dist/overlays.js'
+import {TimeAxis, EventLedger, EvidenceList, DispersalLegend, Datings} from '../../dist/react-content.js'
+import {dispersalFrames, fictionalTimeSystem, fromKa, fromMa, indexChronoScale, indexClaims, yearToAxis} from '../../dist/content.js'
+import {drawDispersals, drawRegions, pickRegion, planeFrameProjection} from '../../dist/overlays.js'
 
 const scale = indexChronoScale({id: 'mini', version: 't', title: {en: 'Mini'}, nature: 'chronostratigraphic', source: 'fixture', units: [
   {id: 'phan', parent: null, rank: 'eon', name: {en: 'Phanerozoic'}, older: 538.8e6, younger: 0, color: '#9ad9ea'},
@@ -42,6 +42,24 @@ function Map() {
   return <canvas ref={ref} width={360} height={180} />
 }
 
+const sq = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 50, y], [x + 50, y + 50], [x, y + 50], [x, y]]]})
+const layer = {id: 'g', title: {en: 'G'}, claims: [], regions: [{id: 'west', name: {en: 'West'}, geometry: sq(0, 0)}, {id: 'east', name: {en: 'East'}, geometry: sq(50, 0)}]}
+function RegionMap() {
+  const ref = useRef(null)
+  const [picked, setPicked] = useState('')
+  const drawn = useRef([])
+  useEffect(() => {
+    const ctx = ref.current.getContext('2d')
+    ctx.clearRect(0, 0, 200, 100)
+    drawn.current = drawRegions(ctx, planeFrameProjection({extent: [0, 0, 100, 50]}, [200, 100]), layer, {selected: picked, label: r => r.name.en})
+  }, [picked])
+  return <canvas ref={ref} width={200} height={100} data-picked={picked} onClick={e => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    setPicked(pickRegion(ref.current.getContext('2d'), drawn.current, [e.clientX - rect.left, e.clientY - rect.top])?.id ?? '')
+  }} />
+}
+const az = fictionalTimeSystem('az', {en: 'Az'}, {id: 'adp', label: {en: 'Dark Portal'}, era: {en: 'ADP'}, eraBefore: {en: 'BDP'}, epochOffset: 0}, [{id: 'k', kind: 'year-count', label: {en: 'Kings'}, era: {en: 'KC'}, epochOffset: 2000}])
+
 function Fixture() {
   const [window_, setWindow] = useState({older: 538.8e6, younger: 0})
   const [cursor, setCursor] = useState(100e6)
@@ -54,6 +72,9 @@ function Fixture() {
     <EvidenceList claimIds={['c1', 'missing']} index={indexClaims(claims, sources)} />
     <DispersalLegend />
     <Map />
+    <RegionMap />
+    <Datings time={{older: yearToAxis(az.calendars[0], -10000), younger: yearToAxis(az.calendars[0], -10000), basis: 'fictional', qualifier: 'approximate'}} system={az} allCalendars
+      datings={[{id: 'old', label: {en: 'Older chronicle'}, time: {older: 7000, younger: 7000, basis: 'fictional'}, claims: []}]} />
   </>
 }
 createRoot(document.getElementById('host')).render(<Fixture />)

@@ -13,8 +13,8 @@ The lockfile verifies package integrity during a clean install.
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints |
-| /content | Shared content model: events with comparable measures, dispersals, lineages, claims and sources, chrono scales, Earth and fictional time axes, content packs |
-| /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge and DispersalLegend for /content data |
+| /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
+| /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
 | /react/popup | MapPopup alone, for hosts that draw their own canvas and do not need the terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
@@ -314,6 +314,39 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.12.0 (worlds as instances; see `docs/shared-content-design.md` §8):
+
+- `defineWorld({frames, time, profiles})` makes a world: frames (spheres with a
+  radius, or planes with an extent, optionally nested), a time system and a
+  vocabulary registry. `earthWorld()` is the Earth instance used by Homo and Evo;
+  fictional settings use the same call. `worldPackFields(world)` makes packs
+  self-describing; `validateContentPack(pack, {world})` checks against it.
+- Time systems hold several calendars over one "larger is older" axis: scaled
+  (Ga/Ma/ka) and year-count (CE/BCE without year 0, IC, TA...). `formatTime`
+  honours `qualifier` (approximate, before, after, disputed, undated), open
+  bounds and verbatim ISO dates (`fromDate`, day precision); `Datings` shows
+  competing published datings and all calendars side by side.
+- Registries compose profiles (`coreProfile`, `deepTimeProfile`,
+  `humanHistoryProfile`, `settingProfile`, `releaseProfile`, or your own) into
+  entity types with inheritance and attribute schemas, relation types with
+  inverses, symmetric flags and allowed end types, event kinds, roles, metrics and
+  extra validators. Closed registries report unknown vocabulary; `open: true`
+  accepts it. `extendRegistry` adds a site profile.
+- `ContentEntity` and `ContentRelation` are the open record model;
+  `relationsOf` reads both directions with inverse labels and time filtering.
+- Region partitions (`RegionLayer`): `regionAdjacency` from shared edges,
+  `checkRegionTopology` (degenerate rings, self-intersections, crossings,
+  same-side shared edges, containment, T-junctions, parents, declared adjacency),
+  `snapRegionLayer` to repair near-misses without touching the input, and
+  `RegionAssignment` holders over time. `/overlays` adds `drawRegions`,
+  `pickRegion` and `planeFrameProjection`.
+- Dispersal legs may sit in a world frame (`frame: {world}`), use `planarMetric`
+  on plane frames, and cross frames (portals); cross-frame legs have no route and
+  are listed by `portalEndpoints`.
+- Event kinds and roles are open strings (war, battle, siege, treaty, attacker,
+  defender, victor... are built in); events gain `datings`, `outcome` and
+  participant `side`.
 
 Added in 0.11.0 (design and rules: `docs/shared-content-design.md`):
 

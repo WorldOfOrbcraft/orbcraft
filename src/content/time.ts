@@ -1,7 +1,8 @@
 import type {AgeBasis, AgeInterval, AgeUnit, LocalizedText, TimeAxis} from './types'
+import {formatTime, formatTimeValue} from './calendar'
 
 /** Years before 1950 for each display unit. */
-const UNIT_YEARS: Record<Exclude<AgeUnit, 'BCE/CE'>, number> = {Ga: 1e9, Ma: 1e6, ka: 1e3, 'a BP': 1}
+const UNIT_YEARS: Record<string, number> = {Ga: 1e9, Ma: 1e6, ka: 1e3, 'a BP': 1}
 export const PRESENT_YEAR = 1950
 
 /** Scales by a power of ten and drops binary noise (66.043 Ma → 66043000, not 66043000.00000001). */
@@ -60,7 +61,7 @@ export function formatAgeValue(bp: number, unit = preferredUnit(bp), language: k
 }
 /** Formats an interval in one unit chosen from its older bound, with ± where stated. */
 export function formatAge(interval: AgeInterval, language: keyof LocalizedText = 'en'): string {
-  const unit = interval.display ?? preferredUnit(interval.older)
+  const unit = (interval.display && interval.display in UNIT_YEARS || interval.display === 'BCE/CE' ? interval.display : preferredUnit(interval.older)) as AgeUnit
   if (unit === 'BCE/CE') {
     const older = formatAgeValue(interval.older, unit, language)
     return interval.older === interval.younger ? older : `${older}–${formatAgeValue(interval.younger, unit, language)}`
@@ -121,16 +122,12 @@ export function axisToFictionalYear(calendar: Fictional, value: number): number 
 export function fromFictional(calendar: Fictional, olderYear: number, youngerYear = olderYear): AgeInterval {
   return {older: fictionalYearToAxis(calendar, olderYear), younger: fictionalYearToAxis(calendar, youngerYear), basis: 'fictional'}
 }
+/** One axis value; Earth keeps `formatAgeValue`, other systems use their preferred calendar. */
 export function formatAxisValue(axis: TimeAxis | undefined, value: number, language: keyof LocalizedText = 'en'): string {
   if (!axis || axis.kind === 'earth-bp') return formatAgeValue(value, undefined, language)
-  const year = axisToFictionalYear(axis, value)
-  const era = year < 0 && axis.eraBefore ? axis.eraBefore : axis.era
-  const label = (language === 'zh' ? era.zh : undefined) ?? era.en
-  const n = Math.abs(Math.round(year * 100) / 100).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')
-  return language === 'zh' ? `${label} ${year < 0 && !axis.eraBefore ? '-' : ''}${n} 年` : `${year < 0 && !axis.eraBefore ? '-' : ''}${n} ${label}`
+  return formatTimeValue(value, axis, {language})
 }
 export function formatInterval(axis: TimeAxis | undefined, interval: AgeInterval, language: keyof LocalizedText = 'en'): string {
-  if (!axis || axis.kind === 'earth-bp') return formatAge(interval, language)
-  const older = formatAxisValue(axis, interval.older, language)
-  return interval.older === interval.younger ? older : `${older} – ${formatAxisValue(axis, interval.younger, language)}`
+  if ((!axis || axis.kind === 'earth-bp') && !interval.qualifier && !interval.openOlder && !interval.openYounger && !interval.dates) return formatAge(interval, language)
+  return formatTime(interval, axis, {language})
 }
