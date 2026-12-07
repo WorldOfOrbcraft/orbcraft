@@ -499,6 +499,73 @@ export function throttle<A extends readonly unknown[]>(fn: (...args: A) => void,
   return throttled
 }
 
+export interface Debounced<A extends readonly unknown[]> extends Throttled<A> {}
+
+/** Run `fn` once calls have paused for `waitMs`, with the latest arguments; `maxWaitMs`
+ * forces a run during a long burst. */
+export function debounce<A extends readonly unknown[]>(fn: (...args: A) => void, waitMs: number, options: {maxWaitMs?: number} = {}): Debounced<A> {
+  if (!(waitMs >= 0)) throw new RangeError('Invalid debounce wait')
+  const maxWait = options.maxWaitMs
+  if (maxWait !== undefined && !(maxWait >= waitMs)) throw new RangeError('maxWaitMs must be at least waitMs')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let queued: A | undefined
+  let first = 0
+  const fire = () => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    if (!queued) return
+    const args = queued
+    queued = undefined
+    fn(...args)
+  }
+  const debounced = ((...args: A) => {
+    const now = Date.now()
+    if (!queued) first = now
+    queued = args
+    if (timer !== undefined) clearTimeout(timer)
+    const wait = maxWait === undefined ? waitMs : Math.max(0, Math.min(waitMs, first + maxWait - now))
+    timer = setTimeout(fire, wait)
+  }) as Debounced<A>
+  debounced.flush = fire
+  debounced.cancel = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; queued = undefined }
+  Object.defineProperty(debounced, 'pending', {get: () => queued !== undefined})
+  return debounced
+}
+
+export interface FrameScheduleOptions {
+  /** Frame source (default `requestAnimationFrame`, or a 16 ms timer where absent). */
+  readonly request?: (callback: (time: number) => void) => unknown
+  readonly cancel?: (handle: unknown) => void
+}
+
+/** Coalesce calls into one run per animation frame with the latest arguments,
+ * e.g. pointer moves, camera publishes or a canvas redraw. */
+export function frameCoalesce<A extends readonly unknown[]>(fn: (...args: A) => void, options: FrameScheduleOptions = {}): Throttled<A> {
+  const raf = (globalThis as {requestAnimationFrame?: (cb: (time: number) => void) => number}).requestAnimationFrame
+  const request = options.request ?? (raf ? (cb: (time: number) => void) => raf(cb)
+    : (cb: (time: number) => void) => setTimeout(() => cb(Date.now()), 16))
+  const cancel = options.cancel ?? (raf ? (handle: unknown) => (globalThis as unknown as {cancelAnimationFrame(h: number): void}).cancelAnimationFrame(handle as number)
+    : (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  let handle: unknown
+  let scheduled = false
+  let queued: A | undefined
+  const fire = () => {
+    scheduled = false
+    if (!queued) return
+    const args = queued
+    queued = undefined
+    fn(...args)
+  }
+  const coalesced = ((...args: A) => {
+    queued = args
+    if (!scheduled) { scheduled = true; handle = request(fire) }
+  }) as Throttled<A>
+  coalesced.flush = () => { if (scheduled) cancel(handle); fire() }
+  coalesced.cancel = () => { if (scheduled) cancel(handle); scheduled = false; queued = undefined }
+  Object.defineProperty(coalesced, 'pending', {get: () => queued !== undefined})
+  return coalesced
+}
+
 /** Admission against several limits at once (e.g. bytes, rows and requests):
  * a caller waits FIFO until its whole demand fits every limit. A demand larger
  * than a limit is admitted alone once nothing else is active. */

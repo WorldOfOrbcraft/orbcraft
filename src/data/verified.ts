@@ -326,7 +326,11 @@ export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<Reques
 
 /** Why `fetchJson` failed. */
 export type JsonFetchFailure =
-  | {readonly kind: 'status'; readonly status: number; readonly response: Response}
+  | {readonly kind: 'status'; readonly status: number; readonly response: Response
+    /** The error body when `errorBody` is set: parsed JSON (`'json'`, undefined when it is not JSON) or text. */
+    readonly body?: unknown
+    /** The error body as text when `errorBody` is set. */
+    readonly text?: string}
   | {readonly kind: 'limit'; readonly maximum: number}
   | {readonly kind: 'parse'; readonly error: unknown}
   | {readonly kind: 'invalid'; readonly error: unknown}
@@ -341,6 +345,38 @@ export interface JsonFetchOptions<T> {
   /** Check the parsed value; throw to reject it. */
   readonly validate?: (value: unknown) => void
   readonly createError?: (failure: JsonFetchFailure, url: string) => unknown
+  /** Read a failed response's body (up to `maximumErrorBytes`, default 64 KiB) into the
+   * status failure, e.g. an API's `{error}` message. */
+  readonly errorBody?: 'json' | 'text'
+  readonly maximumErrorBytes?: number
+}
+
+/** Read at most `maximumBytes` of a response body as text, e.g. an error message; never throws
+ * for an oversized or broken body (returns what fits, or undefined). */
+export async function readErrorText(response: Response, maximumBytes = 64 * 1024, signal?: AbortSignal): Promise<string | undefined> {
+  if (!response.body) return undefined
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < maximumBytes) {
+      signal?.throwIfAborted()
+      const {done, value} = await reader.read()
+      if (done) break
+      const room = maximumBytes - size
+      chunks.push(value.byteLength > room ? value.subarray(0, room) : value)
+      size += Math.min(room, value.byteLength)
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error
+    if (!chunks.length) return undefined
+  } finally {
+    reader.cancel().catch(() => undefined)
+  }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+  return new TextDecoder().decode(bytes)
 }
 
 /** Fetch an unpinned JSON resource: 2xx required, bounded body, strict UTF-8, optional
@@ -357,8 +393,16 @@ export async function fetchJson<T>(url: string, options: JsonFetchOptions<T> = {
     const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
     const response = await fetcher(url, {...options.init, signal})
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      throw fail({kind: 'status', status: response.status, response})
+      if (!options.errorBody) {
+        await response.body?.cancel().catch(() => undefined)
+        throw fail({kind: 'status', status: response.status, response})
+      }
+      const text = await readErrorText(response, options.maximumErrorBytes ?? 64 * 1024, signal)
+      let body: unknown = text
+      if (options.errorBody === 'json') {
+        try { body = text === undefined ? undefined : JSON.parse(text) } catch { body = undefined }
+      }
+      throw fail({kind: 'status', status: response.status, response, body, text})
     }
     const declared = Number(response.headers.get('content-length') ?? Number.NaN)
     if (Number.isSafeInteger(declared) && declared > maximumBytes) {
