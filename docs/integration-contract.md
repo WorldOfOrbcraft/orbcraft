@@ -433,8 +433,10 @@ cache header on errors. `parseOffsetPage` takes `cursorParam` and `limitParam`
 for an existing protocol, and `nextOffset(rows, kept)` gives a numeric next offset, counting only the rows
 kept when the host trims a page by size. `limitParam: null` fixes the page size,
 and `invalidCursorMessage` keeps the application's message.
-`sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
-with 304 and passes stored gzip through to clients that accept it.
+`sendCached` negotiates gzip and identity for a gzip-stored body. The variants
+have separate strong ETags and share `Vary: Accept-Encoding`. If-None-Match
+is evaluated against the chosen variant. If neither variant is acceptable,
+the response is 406.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next
 cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
 one for content pinned to a release, one for content a database write changes.
