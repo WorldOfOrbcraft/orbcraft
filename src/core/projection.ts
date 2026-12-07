@@ -5,7 +5,9 @@ import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type Projecti
 export const projections: readonly ProjectionId[] = ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']
 export const MERCATOR_LATITUDE_LIMIT = 85.0511287798066
 /** Wrap an angle into [start, start + period), e.g. `wrapAngle(-10)` is 350 and `wrapAngle(x, 2 * Math.PI)` wraps radians. */
-export function wrapAngle(value: number, period = 360, start = 0): number {const wrapped = ((value - start) % period + period) % period + start; return wrapped >= start + period ? start : wrapped}
+export function wrapAngle(value: number, period = 360, start = 0): number {const r = (value - start) % period; const wrapped = (r < 0 ? r + period : r) + start; return wrapped >= start + period ? start : wrapped}
+/** Wrap an angle into (-period / 2, period / 2], e.g. a signed anomaly or heading difference. */
+export function wrapSigned(value: number, period = 360): number {const half = period / 2; const r = value % period; const wrapped = r > half ? r - period : r <= -half ? r + period : r; return wrapped === 0 ? 0 : wrapped}
 export function wrapLongitude(value: number): number {return ((value + 180) % 360 + 360) % 360 - 180}
 export function normalizeCamera(camera: Camera, kind: ProjectionId, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   const cap = kind === 'mercator' ? MERCATOR_LATITUDE_LIMIT : 90

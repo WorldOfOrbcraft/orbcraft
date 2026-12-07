@@ -267,6 +267,26 @@ Added in 0.10.9, so no consumer keeps a hand-written memo, lifetime or wrap:
   `[start, start + period)`. `/data/stream` `checkContentLength(response, max)`
   rejects an oversized declared length before reading and cancels the body.
 
+Added in 0.10.10, for the last hand-written plumbing:
+
+- `/data/concurrency`: `retry` takes `attemptTimeoutMs` (a deadline per attempt,
+  its signal passed to the task); `linkSignals(signals)` derives one child
+  signal with `unlink`; `throttle(fn, ms)` with `flush`/`cancel`;
+  `VectorAdmission({bytes, rows, ...})` admits a demand once it fits every limit.
+- `/data/verified` `fetchJson(url, {maximumBytes, validate, timeoutMs})` for
+  unpinned JSON (2xx, bounded, strict UTF-8). `/data/cache`
+  `validateRangeResponse(response, {start, end, total, etag, allowFull})`.
+- `/render/worker`: `WorkerRpc` also runs over a MessagePort, forwards partial
+  replies (`{id, progress}`) to `onProgress`, fails on `messageerror` and calls
+  `terminated`; `serveWorkerRpc(handle)` is the worker side with per-request
+  cancellation; `LatestRequestGate.begin({deferAbort: true})` returns
+  `abortPrevious()` for requests that must join shared loads first.
+- Root: `LatestRequest.run(load, publish, discard)` releases superseded results;
+  `wrapSigned(value, period)` wraps into (-period/2, period/2]; `wrapAngle` no
+  longer adds rounding for inputs already in range. `/data/shards`
+  `partitionPoint(length, predicate)`, `/terrain/grid` `countSetBits(bytes)`,
+  `/server` `setHeaders(response, headers)`.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

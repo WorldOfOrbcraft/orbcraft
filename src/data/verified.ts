@@ -323,3 +323,62 @@ export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<Reques
     if (wait > 0) await abortableDelay(wait, signal)
   }
 }
+
+/** Why `fetchJson` failed. */
+export type JsonFetchFailure =
+  | {readonly kind: 'status'; readonly status: number; readonly response: Response}
+  | {readonly kind: 'limit'; readonly maximum: number}
+  | {readonly kind: 'parse'; readonly error: unknown}
+  | {readonly kind: 'invalid'; readonly error: unknown}
+
+export interface JsonFetchOptions<T> {
+  readonly signal?: AbortSignal
+  readonly init?: Omit<RequestInit, 'signal'>
+  readonly fetch?: typeof fetch
+  /** Largest body (default 32 MiB). */
+  readonly maximumBytes?: number
+  readonly timeoutMs?: number
+  /** Check the parsed value; throw to reject it. */
+  readonly validate?: (value: unknown) => void
+  readonly createError?: (failure: JsonFetchFailure, url: string) => unknown
+}
+
+/** Fetch an unpinned JSON resource: 2xx required, bounded body, strict UTF-8, optional
+ * validation. For a published file pinned by hashes use `fetchVerifiedJson`. */
+export async function fetchJson<T>(url: string, options: JsonFetchOptions<T> = {}): Promise<T> {
+  const maximumBytes = options.maximumBytes ?? 32 * 1024 * 1024
+  const fail = (failure: JsonFetchFailure) => options.createError?.(failure, url) ?? new Error(
+    failure.kind === 'status' ? `Request for ${url} failed (${failure.status})`
+      : failure.kind === 'limit' ? `Response for ${url} exceeds ${failure.maximum} bytes`
+        : failure.kind === 'parse' ? `Invalid JSON from ${url}` : `Unexpected JSON from ${url}`)
+  const deadline = options.timeoutMs === undefined ? undefined : deadlineSignal(options.timeoutMs, {signal: options.signal})
+  const signal = deadline?.signal ?? options.signal
+  try {
+    const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
+    const response = await fetcher(url, {...options.init, signal})
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      throw fail({kind: 'status', status: response.status, response})
+    }
+    const declared = Number(response.headers.get('content-length') ?? Number.NaN)
+    if (Number.isSafeInteger(declared) && declared > maximumBytes) {
+      await response.body?.cancel().catch(() => undefined)
+      throw fail({kind: 'limit', maximum: maximumBytes})
+    }
+    let bytes: ArrayBuffer
+    try {
+      bytes = response.body ? await readBoundedStream(response.body, maximumBytes, signal) : await response.arrayBuffer()
+    } catch (error) {
+      if (error instanceof ByteLimitError) throw fail({kind: 'limit', maximum: maximumBytes})
+      throw error
+    }
+    let value: unknown
+    try { value = parseVerifiedJson<unknown>(bytes) } catch (error) { throw fail({kind: 'parse', error}) }
+    if (options.validate) {
+      try { options.validate(value) } catch (error) { throw fail({kind: 'invalid', error}) }
+    }
+    return value as T
+  } finally {
+    deadline?.clear()
+  }
+}

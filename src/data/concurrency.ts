@@ -321,6 +321,10 @@ export interface RetryOptions {
   readonly retryIf?: (error: unknown, attempt: number) => boolean
   /** Wait before the next attempt, in ms (default 0). */
   readonly delayMs?: number | ((error: unknown, attempt: number) => number)
+  /** Give every attempt its own deadline; its signal (linked to `signal`) is passed to `task`. */
+  readonly attemptTimeoutMs?: number
+  /** Reason for an expired attempt (default a TimeoutError DOMException). An expired attempt may be retried. */
+  readonly timeoutError?: () => unknown
 }
 
 /** Run `task` until it resolves, retrying thrown errors; the last error is rethrown.
@@ -331,13 +335,17 @@ export async function retry<T>(task: (attempt: number, signal?: AbortSignal) => 
   if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Invalid attempt count')
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted()
+    const deadline = options.attemptTimeoutMs === undefined ? undefined
+      : deadlineSignal(options.attemptTimeoutMs, {signal, reason: options.timeoutError})
     try {
-      return await task(attempt, signal)
+      return await (deadline ? raceAbort(task(attempt, deadline.signal), deadline.signal) : task(attempt, signal))
     } catch (error) {
       signal?.throwIfAborted()
       if (attempt + 1 >= attempts || !(options.retryIf?.(error, attempt) ?? true)) throw error
       const wait = typeof options.delayMs === 'function' ? options.delayMs(error, attempt) : options.delayMs ?? 0
       if (wait > 0) await abortableDelay(wait, signal)
+    } finally {
+      deadline?.clear()
     }
   }
 }
@@ -431,6 +439,128 @@ export class WeightedAdmission<C extends string> {
       if (released) return
       released = true
       this.active--
+      this.drain()
+    }
+  }
+}
+
+/** One signal that aborts when any of `signals` (or `controller`, when given) aborts,
+ * with that signal's reason. `unlink` detaches it from the inputs, e.g. when a child
+ * request finished before its parent. */
+export function linkSignals(signals: ReadonlyArray<AbortSignal | undefined>, controller = new AbortController()): {signal: AbortSignal; abort(reason?: unknown): void; unlink(): void} {
+  const inputs = signals.filter((signal): signal is AbortSignal => signal !== undefined)
+  const listeners: Array<[AbortSignal, () => void]> = []
+  const unlink = () => { for (const [signal, listener] of listeners.splice(0)) signal.removeEventListener('abort', listener) }
+  for (const input of inputs) {
+    if (input.aborted) { controller.abort(input.reason); break }
+    const listener = () => { unlink(); controller.abort(input.reason) }
+    input.addEventListener('abort', listener, {once: true})
+    listeners.push([input, listener])
+  }
+  if (controller.signal.aborted) unlink()
+  return {signal: controller.signal, abort: reason => { unlink(); controller.abort(reason) }, unlink}
+}
+
+export interface Throttled<A extends readonly unknown[]> {
+  (...args: A): void
+  /** Run a pending call now. */
+  flush(): void
+  /** Drop a pending call. */
+  cancel(): void
+  readonly pending: boolean
+}
+
+/** Run `fn` at most once per `intervalMs`: the first call runs at once (unless
+ * `leading` is false), later calls within the interval collapse into one trailing
+ * call with the latest arguments. */
+export function throttle<A extends readonly unknown[]>(fn: (...args: A) => void, intervalMs: number, options: {leading?: boolean} = {}): Throttled<A> {
+  if (!(intervalMs >= 0)) throw new RangeError('Invalid throttle interval')
+  const leading = options.leading ?? true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let queued: A | undefined
+  let last = Number.NEGATIVE_INFINITY
+  const run = (args: A) => { last = Date.now(); fn(...args) }
+  const fire = () => {
+    timer = undefined
+    if (!queued) return
+    const args = queued
+    queued = undefined
+    run(args)
+  }
+  const throttled = ((...args: A) => {
+    const wait = last + intervalMs - Date.now()
+    if (leading && wait <= 0 && timer === undefined) { run(args); return }
+    queued = args
+    if (timer === undefined) timer = setTimeout(fire, leading ? Math.max(0, wait) : intervalMs)
+  }) as Throttled<A>
+  throttled.flush = () => { if (timer !== undefined) clearTimeout(timer); fire() }
+  throttled.cancel = () => { if (timer !== undefined) clearTimeout(timer); timer = undefined; queued = undefined }
+  Object.defineProperty(throttled, 'pending', {get: () => queued !== undefined})
+  return throttled
+}
+
+/** Admission against several limits at once (e.g. bytes, rows and requests):
+ * a caller waits FIFO until its whole demand fits every limit. A demand larger
+ * than a limit is admitted alone once nothing else is active. */
+export class VectorAdmission<D extends string> {
+  private readonly used = {} as Record<D, number>
+  private activeCount = 0
+  private readonly queue: Array<{demand: Partial<Record<D, number>>; signal?: AbortSignal; abort: () => void; grant: () => void}> = []
+
+  constructor(readonly limits: Readonly<Record<D, number>>) {
+    for (const name of Object.keys(limits) as D[]) {
+      if (!(limits[name] > 0)) throw new RangeError(`Invalid limit for ${name}`)
+      this.used[name] = 0
+    }
+  }
+
+  get diagnostics(): {active: number; waiting: number; used: Readonly<Record<D, number>>} {
+    return {active: this.activeCount, waiting: this.queue.length, used: {...this.used}}
+  }
+
+  private fits(demand: Partial<Record<D, number>>): boolean {
+    if (this.activeCount === 0) return true
+    return (Object.keys(demand) as D[]).every(name => this.used[name] + (demand[name] ?? 0) <= this.limits[name])
+  }
+
+  acquire(demand: Partial<Record<D, number>>, signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted) return Promise.reject(signal.reason)
+    for (const name of Object.keys(demand) as D[]) {
+      if (!(name in this.limits)) return Promise.reject(new Error(`Unknown admission dimension ${name}`))
+      const value = demand[name]!
+      if (!Number.isFinite(value) || value < 0) return Promise.reject(new RangeError(`Invalid demand for ${name}`))
+    }
+    return new Promise((resolve, reject) => {
+      const waiter = {demand, signal, abort: () => {
+        const index = this.queue.indexOf(waiter)
+        if (index < 0) return
+        this.queue.splice(index, 1)
+        reject(signal!.reason)
+        this.drain()
+      }, grant: () => resolve(this.lease(demand))}
+      signal?.addEventListener('abort', waiter.abort, {once: true})
+      this.queue.push(waiter)
+      this.drain()
+    })
+  }
+
+  private drain(): void {
+    while (this.queue.length && this.fits(this.queue[0].demand)) {
+      const next = this.queue.shift()!
+      next.signal?.removeEventListener('abort', next.abort)
+      for (const name of Object.keys(next.demand) as D[]) this.used[name] += next.demand[name] ?? 0
+      this.activeCount++
+      next.grant()
+    }
+  }
+
+  private lease(demand: Partial<Record<D, number>>): () => void {
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      for (const name of Object.keys(demand) as D[]) this.used[name] -= demand[name] ?? 0
+      this.activeCount--
       this.drain()
     }
   }
