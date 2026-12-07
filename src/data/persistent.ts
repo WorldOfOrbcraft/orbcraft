@@ -83,7 +83,8 @@ export class PersistentByteStore {
   private readonly maxPendingWrites: number
   private readonly maxPendingBytes: number
   private readonly queue = new Map<string, { key: string; value: ArrayBuffer; bytes: number }>()
-  private active: { key: string } | null = null
+  private active: { key: string | null; done: Promise<void> } | null = null
+  private invalidation: Promise<void> | null = null
   private retainedBytes = 0
   private prepared = new Map<string, Promise<void>>()
   private counters = { reads: 0, hits: 0, writes: 0, skippedWrites: 0 }
@@ -322,30 +323,53 @@ export class PersistentByteStore {
   private idle: Array<() => void> = []
 
   private drain(): void {
-    if (this.active) return
+    if (this.active || this.invalidation) return
     if (!this.queue.size) { for (const resolve of this.idle.splice(0)) resolve(); return }
     const entry = this.queue.values().next().value!
     this.queue.delete(entry.key)
-    this.active = entry
-    void this.write(entry.key, entry.value).catch(() => false).finally(() => {
+    const done = Promise.resolve().then(() => this.write(entry.key, entry.value)).catch(() => false).then(() => {
       this.retainedBytes -= entry.bytes
       this.active = null
       this.drain()
     })
+    this.active = { key: entry.key, done }
   }
 
-  /** Forget `key`, e.g. after its stored copy failed validation. */
-  async delete(key: string): Promise<void> {
-    this.queue.delete(key)
-    await this.transact<void>('readwrite', ({ payloads, access }) => { payloads.delete(key); access.delete(key) }, undefined)
+  /** Let affected writes settle before removal, and hold later scheduled writes until it completes. */
+  private invalidate(remove: () => Promise<void>, writing?: Promise<void>): Promise<void> {
+    const pending = Promise.all([this.invalidation, writing]).then(remove)
+    this.invalidation = pending
+    return pending.finally(() => {
+      if (this.invalidation === pending) {
+        this.invalidation = null
+        this.drain()
+      }
+    })
   }
 
-  /** Remove every record. */
-  async clear(): Promise<void> {
+  /** Forget `key` and its scheduled writes, e.g. after its stored copy failed validation. */
+  delete(key: string): Promise<void> {
+    const queued = this.queue.get(key)
+    if (queued) {
+      this.queue.delete(key)
+      this.retainedBytes -= queued.bytes
+    }
+    const active = this.active?.key === key ? this.active : null
+    if (active) active.key = null
+    return this.invalidate(() =>
+      this.transact<void>('readwrite', ({ payloads, access }) => { payloads.delete(key); access.delete(key) }, undefined), active?.done)
+  }
+
+  /** Remove every record and drop scheduled writes. */
+  clear(): Promise<void> {
     for (const entry of this.queue.values()) this.retainedBytes -= entry.bytes
     this.queue.clear()
-    this.prepared.clear()
-    await this.transact<void>('readwrite', ({ payloads, access }) => { payloads.clear(); access.clear() }, undefined)
+    const active = this.active
+    if (active) active.key = null
+    return this.invalidate(() => {
+      this.prepared.clear()
+      return this.transact<void>('readwrite', ({ payloads, access }) => { payloads.clear(); access.clear() }, undefined)
+    }, active?.done)
   }
 
   /** Read through the store: a stored copy is validated first and dropped (then
