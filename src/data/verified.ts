@@ -324,7 +324,7 @@ export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<Reques
   }
 }
 
-/** Why `fetchJson` failed. */
+/** Why `fetchJson` or `fetchText` failed. */
 export type JsonFetchFailure =
   | {readonly kind: 'status'; readonly status: number; readonly response: Response
     /** The error body when `errorBody` is set: parsed JSON (`'json'`, undefined when it is not JSON) or text. */
@@ -332,23 +332,46 @@ export type JsonFetchFailure =
     /** The error body as text when `errorBody` is set. */
     readonly text?: string}
   | {readonly kind: 'limit'; readonly maximum: number}
+  /** `requireContentLength` was set and the response declared no length. */
+  | {readonly kind: 'length'; readonly response: Response}
+  /** The media type did not match `contentType`. */
+  | {readonly kind: 'contentType'; readonly contentType: string | null}
   | {readonly kind: 'parse'; readonly error: unknown}
   | {readonly kind: 'invalid'; readonly error: unknown}
 
-export interface JsonFetchOptions<T> {
+export type TextFetchFailure = JsonFetchFailure
+
+export interface BoundedFetchOptions {
   readonly signal?: AbortSignal
   readonly init?: Omit<RequestInit, 'signal'>
   readonly fetch?: typeof fetch
   /** Largest body (default 32 MiB). */
   readonly maximumBytes?: number
+  /** Deadline for the whole fetch, retries and body included. */
   readonly timeoutMs?: number
-  /** Check the parsed value; throw to reject it. */
-  readonly validate?: (value: unknown) => void
-  readonly createError?: (failure: JsonFetchFailure, url: string) => unknown
+  /** Retry transient statuses and transport errors (see `fetchWithRetry`). */
+  readonly retry?: Omit<FetchRetryOptions, 'signal' | 'fetch'>
+  /** Take an admission slot (e.g. `Admission.acquire`) before fetching; released after the body is read. */
+  readonly acquire?: (signal?: AbortSignal) => Promise<() => void>
+  /** Reject a response without a valid Content-Length. */
+  readonly requireContentLength?: boolean
+  /** Required media type(s), compared without parameters, e.g. `'application/json'`. */
+  readonly contentType?: string | readonly string[]
   /** Read a failed response's body (up to `maximumErrorBytes`, default 64 KiB) into the
    * status failure, e.g. an API's `{error}` message. */
   readonly errorBody?: 'json' | 'text'
   readonly maximumErrorBytes?: number
+  readonly createError?: (failure: JsonFetchFailure, url: string) => unknown
+}
+
+export interface JsonFetchOptions<T> extends BoundedFetchOptions {
+  /** Check the parsed value; throw to reject it. */
+  readonly validate?: (value: unknown) => void
+}
+
+export interface TextFetchOptions extends BoundedFetchOptions {
+  /** Check the text; throw to reject it. */
+  readonly validate?: (text: string) => void
 }
 
 /** Read at most `maximumBytes` of a response body as text, e.g. an error message; never throws
@@ -379,19 +402,24 @@ export async function readErrorText(response: Response, maximumBytes = 64 * 1024
   return new TextDecoder().decode(bytes)
 }
 
-/** Fetch an unpinned JSON resource: 2xx required, bounded body, strict UTF-8, optional
- * validation. For a published file pinned by hashes use `fetchVerifiedJson`. */
-export async function fetchJson<T>(url: string, options: JsonFetchOptions<T> = {}): Promise<T> {
+const defaultFailureMessage = (failure: JsonFetchFailure, url: string, what: string) =>
+  failure.kind === 'status' ? `Request for ${url} failed (${failure.status})`
+    : failure.kind === 'limit' ? `Response for ${url} exceeds ${failure.maximum} bytes`
+      : failure.kind === 'length' ? `Response for ${url} has no declared length`
+        : failure.kind === 'contentType' ? `Unexpected content type ${failure.contentType ?? '(none)'} from ${url}`
+          : failure.kind === 'parse' ? `Invalid ${what} from ${url}` : `Unexpected ${what} from ${url}`
+
+async function fetchBoundedBytes(url: string, options: BoundedFetchOptions, fail: (failure: JsonFetchFailure) => unknown): Promise<ArrayBuffer> {
   const maximumBytes = options.maximumBytes ?? 32 * 1024 * 1024
-  const fail = (failure: JsonFetchFailure) => options.createError?.(failure, url) ?? new Error(
-    failure.kind === 'status' ? `Request for ${url} failed (${failure.status})`
-      : failure.kind === 'limit' ? `Response for ${url} exceeds ${failure.maximum} bytes`
-        : failure.kind === 'parse' ? `Invalid JSON from ${url}` : `Unexpected JSON from ${url}`)
   const deadline = options.timeoutMs === undefined ? undefined : deadlineSignal(options.timeoutMs, {signal: options.signal})
   const signal = deadline?.signal ?? options.signal
+  let release: (() => void) | undefined
   try {
+    if (options.acquire) release = await options.acquire(signal)
     const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
-    const response = await fetcher(url, {...options.init, signal})
+    const response = options.retry
+      ? await fetchWithRetry(url, options.init, {...options.retry, signal, fetch: fetcher})
+      : await fetcher(url, {...options.init, signal})
     if (!response.ok) {
       if (!options.errorBody) {
         await response.body?.cancel().catch(() => undefined)
@@ -404,25 +432,59 @@ export async function fetchJson<T>(url: string, options: JsonFetchOptions<T> = {
       }
       throw fail({kind: 'status', status: response.status, response, body, text})
     }
-    const declared = Number(response.headers.get('content-length') ?? Number.NaN)
+    if (options.contentType !== undefined) {
+      const wanted = typeof options.contentType === 'string' ? [options.contentType] : options.contentType
+      const actual = response.headers.get('content-type')
+      const base = actual?.split(';')[0].trim().toLowerCase()
+      if (!base || !wanted.some(type => type.toLowerCase() === base)) {
+        await response.body?.cancel().catch(() => undefined)
+        throw fail({kind: 'contentType', contentType: actual})
+      }
+    }
+    const header = response.headers.get('content-length')
+    const declared = header !== null && /^\d+$/.test(header.trim()) ? Number(header) : Number.NaN
+    if (options.requireContentLength && !Number.isSafeInteger(declared)) {
+      await response.body?.cancel().catch(() => undefined)
+      throw fail({kind: 'length', response})
+    }
     if (Number.isSafeInteger(declared) && declared > maximumBytes) {
       await response.body?.cancel().catch(() => undefined)
       throw fail({kind: 'limit', maximum: maximumBytes})
     }
-    let bytes: ArrayBuffer
     try {
-      bytes = response.body ? await readBoundedStream(response.body, maximumBytes, signal) : await response.arrayBuffer()
+      return response.body ? await readBoundedStream(response.body, maximumBytes, signal) : await response.arrayBuffer()
     } catch (error) {
       if (error instanceof ByteLimitError) throw fail({kind: 'limit', maximum: maximumBytes})
       throw error
     }
-    let value: unknown
-    try { value = parseVerifiedJson<unknown>(bytes) } catch (error) { throw fail({kind: 'parse', error}) }
-    if (options.validate) {
-      try { options.validate(value) } catch (error) { throw fail({kind: 'invalid', error}) }
-    }
-    return value as T
   } finally {
+    release?.()
     deadline?.clear()
   }
+}
+
+/** Fetch an unpinned JSON resource: 2xx required, bounded body, strict UTF-8, optional
+ * retry, admission, media-type and length checks and validation. For a published file
+ * pinned by hashes use `fetchVerifiedJson`. */
+export async function fetchJson<T>(url: string, options: JsonFetchOptions<T> = {}): Promise<T> {
+  const fail = (failure: JsonFetchFailure) => options.createError?.(failure, url) ?? new Error(defaultFailureMessage(failure, url, 'JSON'))
+  const bytes = await fetchBoundedBytes(url, options, fail)
+  let value: unknown
+  try { value = parseVerifiedJson<unknown>(bytes) } catch (error) { throw fail({kind: 'parse', error}) }
+  if (options.validate) {
+    try { options.validate(value) } catch (error) { throw fail({kind: 'invalid', error}) }
+  }
+  return value as T
+}
+
+/** The text counterpart of `fetchJson`: strict UTF-8, same limits and checks. */
+export async function fetchText(url: string, options: TextFetchOptions = {}): Promise<string> {
+  const fail = (failure: JsonFetchFailure) => options.createError?.(failure, url) ?? new Error(defaultFailureMessage(failure, url, 'text'))
+  const bytes = await fetchBoundedBytes(url, options, fail)
+  let text: string
+  try { text = new TextDecoder('utf-8', {fatal: true}).decode(bytes) } catch (error) { throw fail({kind: 'parse', error}) }
+  if (options.validate) {
+    try { options.validate(text) } catch (error) { throw fail({kind: 'invalid', error}) }
+  }
+  return text
 }

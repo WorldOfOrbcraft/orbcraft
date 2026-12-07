@@ -566,6 +566,104 @@ export function frameCoalesce<A extends readonly unknown[]>(fn: (...args: A) => 
   return coalesced
 }
 
+export interface FrameLoop {
+  stop(): void
+  readonly running: boolean
+}
+
+/** Call `tick(elapsedMs, now)` every animation frame until it returns false or `stop()`;
+ * `elapsedMs` is the time since the previous frame (0 on the first). */
+export function frameLoop(tick: (elapsedMs: number, now: number) => boolean | void, options: FrameScheduleOptions & {readonly signal?: AbortSignal} = {}): FrameLoop {
+  const raf = (globalThis as {requestAnimationFrame?: (cb: (time: number) => void) => number}).requestAnimationFrame
+  const request = options.request ?? (raf ? (cb: (time: number) => void) => raf(cb)
+    : (cb: (time: number) => void) => setTimeout(() => cb(Date.now()), 16))
+  const cancel = options.cancel ?? (raf ? (handle: unknown) => (globalThis as unknown as {cancelAnimationFrame(h: number): void}).cancelAnimationFrame(handle as number)
+    : (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  let running = true
+  let previous: number | undefined
+  let handle: unknown
+  const stop = () => {
+    if (!running) return
+    running = false
+    cancel(handle)
+    options.signal?.removeEventListener('abort', stop)
+  }
+  const frame = (now: number) => {
+    if (!running) return
+    const elapsed = previous === undefined ? 0 : now - previous
+    previous = now
+    let next: boolean | void
+    try { next = tick(elapsed, now) } catch (error) { stop(); throw error }
+    if (next === false) stop()
+    else if (running) handle = request(frame)
+  }
+  if (options.signal?.aborted) running = false
+  else {
+    options.signal?.addEventListener('abort', stop, {once: true})
+    handle = request(frame)
+  }
+  return {stop, get running() { return running }}
+}
+
+export interface PollOptions {
+  /** Run once at start (default true). */
+  readonly immediate?: boolean
+  /** Skip timer runs while `document.hidden`, and refresh when the page becomes visible (default false). */
+  readonly whenVisible?: boolean
+  /** Extra events that refresh at once, e.g. `[[window, 'focus']]`. */
+  readonly refreshOn?: ReadonlyArray<readonly [EventTarget, string]>
+  /** Stops polling when aborted; also passed (linked) to every run. */
+  readonly signal?: AbortSignal
+  /** Called with a run's error; polling continues (default: ignored). */
+  readonly onError?: (error: unknown) => void
+}
+
+export interface Poller {
+  /** Run now (joining a run in progress) and restart the interval. */
+  refresh(): Promise<void>
+  stop(): void
+  readonly stopped: boolean
+}
+
+/** Run `task` every `intervalMs`; overlapping triggers join the run in progress.
+ * `stop` aborts a running task. */
+export function poll(task: (signal: AbortSignal) => Promise<void> | void, intervalMs: number, options: PollOptions = {}): Poller {
+  if (!(intervalMs > 0)) throw new RangeError('Invalid poll interval')
+  const controller = new AbortController()
+  const link = linkSignals([options.signal], controller)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let running: Promise<void> | undefined
+  const doc = (globalThis as {document?: {hidden?: boolean} & EventTarget}).document
+  const hidden = () => options.whenVisible === true && doc?.hidden === true
+  const listeners: Array<readonly [EventTarget, string, () => void]> = []
+  const schedule = () => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = link.signal.aborted ? undefined : setTimeout(() => { timer = undefined; if (hidden()) schedule(); else void refresh() }, intervalMs)
+  }
+  const refresh = (): Promise<void> => {
+    if (link.signal.aborted) return Promise.resolve()
+    schedule()
+    return running ??= Promise.resolve()
+      .then(() => task(link.signal))
+      .catch(error => { if (!link.signal.aborted) options.onError?.(error) })
+      .finally(() => { running = undefined })
+  }
+  const stop = () => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    for (const [target, type, listener] of listeners.splice(0)) target.removeEventListener(type, listener)
+    link.abort(new DOMException('Polling stopped', 'AbortError'))
+  }
+  link.signal.addEventListener('abort', stop, {once: true})
+  const on = (target: EventTarget, type: string, listener: () => void) => { target.addEventListener(type, listener); listeners.push([target, type, listener]) }
+  for (const [target, type] of options.refreshOn ?? []) on(target, type, () => { void refresh() })
+  if (options.whenVisible && doc) on(doc, 'visibilitychange', () => { if (!hidden()) void refresh() })
+  if (link.signal.aborted) stop()
+  else if (options.immediate ?? true) void refresh()
+  else schedule()
+  return {refresh, stop, get stopped() { return link.signal.aborted }}
+}
+
 /** Admission against several limits at once (e.g. bytes, rows and requests):
  * a caller waits FIFO until its whole demand fits every limit. A demand larger
  * than a limit is admitted alone once nothing else is active. */
