@@ -24,6 +24,9 @@ export interface LatestFrameOptions<Request, Response, Progress = never> {
   abort?(id: number): void
   /** Also call `abort` for running work on `cancel` and `dispose`. */
   abortOnCancel?: boolean
+  /** With `preempt`, call `abort` for the superseded work only after the newer request
+   * was sent, e.g. so the worker can join loads both requests share before the old one stops. */
+  abortAfterSend?: boolean
   /** A waiting request that will never be sent: replaced by a newer one, cancelled or disposed. */
   replaced?(request: Request, id: number): void
   /** Receives `report(id, value)` from the current running request only. */
@@ -103,6 +106,10 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
       const superseded = this.running.id
       this.running = undefined
       this.options.diagnose?.({type: 'replaced', id: superseded})
+      if (this.options.abortAfterSend) {
+        try { this.send() } finally { this.options.abort?.(superseded) }
+        return
+      }
       this.options.abort?.(superseded)
     }
     this.send()
@@ -178,8 +185,9 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     }
   }
 
-  /** Invalidate the outstanding result without overlapping its work. */
-  cancel(): void {
+  /** Invalidate the outstanding result without overlapping its work; `abort` overrides
+   * `abortOnCancel` for this call. */
+  cancel(options: {abort?: boolean} = {}): void {
     const dropped = this.pending
     this.pending = undefined
     if (dropped) {
@@ -189,7 +197,7 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     this.latest = undefined
     if (this.running && !this.cancelled) {
       this.options.diagnose?.({type: 'cancelled', id: this.running.id})
-      if (this.options.abortOnCancel) this.options.abort?.(this.running.id)
+      if (options.abort ?? this.options.abortOnCancel) this.options.abort?.(this.running.id)
     }
     this.cancelled = true
   }

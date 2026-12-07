@@ -287,6 +287,21 @@ Added in 0.10.10, for the last hand-written plumbing:
   `partitionPoint(length, predicate)`, `/terrain/grid` `countSetBits(bytes)`,
   `/server` `setHeaders(response, headers)`.
 
+Added in 0.10.11:
+
+- `/data/concurrency`: `debounce(fn, ms, {maxWaitMs})` and `frameCoalesce(fn)`
+  (one run per animation frame with the latest arguments; an injectable frame
+  source for workers and tests), both with `flush`/`cancel`/`pending`.
+- `/data/verified`: `fetchJson(url, {errorBody: 'json' | 'text'})` reads a failed
+  response's body (bounded by `maximumErrorBytes`) into the status failure as
+  `body`/`text`; `readErrorText(response, max)` for other callers.
+- `/render/worker`: `LatestFrameScheduler({preempt, abortAfterSend})` aborts
+  superseded work only after the newer request was sent; `cancel({abort})`
+  overrides `abortOnCancel` for one call.
+- `/react`: `useDebouncedValue(value, ms)` and `useDebouncedCallback(fn, ms)`.
+- `/terrain/grid` `countSetBits(bytes, bitLength, order)` takes the bit order of
+  a partial last byte (default LSB-first).
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against
