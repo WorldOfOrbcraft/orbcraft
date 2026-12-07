@@ -177,7 +177,11 @@ export interface ContentEvent {
 /** `frame` names a world frame (planet, plane, galaxy); omitted means the leg's or world's primary frame. */
 export interface PlaceRef {kind: 'place'; position: LonLat; label?: LocalizedText; ref?: ContentRef; frame?: string}
 export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef; frame?: string}
-export type RouteStatus = 'evidenced-waypoints' | 'inferred' | 'schematic'
+/**
+ * How much a leg's drawn path is worth: waypoints from evidence, an inferred path, a schematic
+ * line, or `endpoints-only` (departure and arrival are evidenced, the path between is not drawn).
+ */
+export type RouteStatus = 'evidenced-waypoints' | 'inferred' | 'schematic' | 'endpoints-only'
 /**
  * Coordinate frame of the stored positions: `present-day` Earth, a plate reconstruction for
  * display, or the id of a `WorldFrame` declared by the world (another planet, a flat map, a galaxy).
@@ -186,13 +190,21 @@ export type ContentFrame = 'present-day' | {model: string; ageMa: number} | {wor
 
 /**
  * A surface or space that positions live in. `sphere` positions are [lon, lat] degrees on a body
- * of `radiusM`; `plane` positions are [x, y] in `unit` within `extent` (west, south, east, north).
+ * of `radiusM` (planetocentric directions are still usable when `radiusStatus` is `unknown`);
+ * `plane` positions are [x, y] in `unit` within `extent` (west, south, east, north); `inertial`
+ * is a non-rotating 3-D reference frame (`axes` such as ICRF or ECLIPJ2000, origin `center`)
+ * that trajectories are referenced to through `EphemerisRef`s.
  */
 export interface WorldFrame {
   id: string
   label: LocalizedText
-  shape: 'sphere' | 'plane'
+  shape: 'sphere' | 'plane' | 'inertial'
   radiusM?: number
+  /** `unknown` allows a body-centred sphere without a reliable radius; distances are then unavailable. */
+  radiusStatus?: 'known' | 'unknown'
+  /** Inertial frames: origin (a body ref or frame id) and axes. */
+  center?: string
+  axes?: 'ICRF' | 'J2000' | 'ECLIPJ2000' | (string & {})
   extent?: [number, number, number, number]
   unit?: string
   nature: 'measured' | 'editorial' | 'illustrative'
@@ -232,10 +244,20 @@ export interface ContentRelation {
 }
 
 /** A seamless partition of a frame into region polygons (provinces, zones, sectors). */
+/** Marks a layer whose boundaries were densified for display (`refineRegionLayer`): the added vertices are illustrative. */
+export interface RegionRefinement {
+  method: 'midpoint-displacement' | (string & {})
+  seed: string
+  maxSegment: number
+  /** Id of the unrefined source layer. */
+  source: string
+  nature: 'illustrative'
+}
 export interface RegionLayer {
   id: string
   title: LocalizedText
   frame?: string
+  refinement?: RegionRefinement
   /** Version or period the partition describes. */
   time?: AgeInterval
   regions: Region[]
@@ -263,6 +285,8 @@ export interface DispersalLeg {
   via?: PlaceRef[]
   route?: LineString
   routeStatus: RouteStatus
+  /** Trajectory reference (id of an `EphemerisRef` in the pack) for real spacecraft or body paths. */
+  ephemeris?: string
   corridorKm?: number
   mode?: 'overland' | 'coastal' | 'maritime' | 'portal' | 'space' | 'unknown' | (string & {})
   frame: ContentFrame
@@ -321,8 +345,31 @@ export interface ContentPack {
   entities?: ContentEntity[]
   relations?: ContentRelation[]
   frames?: WorldFrame[]
+  ephemerides?: EphemerisRef[]
   regionLayers?: RegionLayer[]
   regionAssignments?: RegionAssignment[]
   /** World this pack belongs to (see `defineWorld`). */
   world?: string
+}
+
+/** Time scales for instants: civil UTC, atomic TAI, terrestrial TT and barycentric dynamical TDB (ephemerides). */
+export type InstantScale = 'UTC' | 'TAI' | 'TT' | 'TDB'
+/**
+ * A reference to an external ephemeris (a SPICE SPK kernel, a Horizons query, a TLE set). The
+ * library records and validates the reference and its coverage; it does not read kernels.
+ */
+export interface EphemerisRef {
+  id: string
+  kind: 'spk' | 'horizons' | 'tle' | (string & {})
+  /** NAIF id or name of the target and the centre. */
+  target: string
+  center: string
+  /** Id of an `inertial` frame of the world. */
+  frame: string
+  url?: string
+  file?: string
+  sha256?: string
+  /** ISO instants in `scale` (SPK coverage is usually TDB). */
+  coverage: {start: string; end: string; scale: InstantScale}
+  claims: string[]
 }

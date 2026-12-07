@@ -315,6 +315,35 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.13.0:
+
+- `refineRegionLayer(layer, {maxSegment, roughness, seed, maxDeviation, lock})`
+  densifies every distinct boundary edge by seeded midpoint displacement. Edges are
+  keyed independently of direction, so both sides of a shared boundary, parent and
+  child regions and every time slice refined with the same seed get identical
+  vertices and stay seamless. Displacement per step is capped by `maxDeviation`
+  (default 6 × `maxSegment`), so long edges keep their course. Edges that would
+  cross another edge or themselves are retried with less deviation and finally
+  left straight; `lock` keeps traced edges untouched; `roughness` may depend on
+  the edge (coasts versus internal borders). The result carries
+  `refinement: {nature: 'illustrative', source, seed, maxSegment}`: added vertices
+  are display detail, not evidence. `refineRegionLayers` refines several slices;
+  `refineLine(line, {edges})` refines rivers, ridges and roads and reuses a refined
+  layer's edges where a line runs along a boundary. Inputs are not modified.
+  `checkRegionTopology` is much faster on large layers (bounding-box containment).
+- `routeStatus: 'endpoints-only'`: departure and arrival are evidenced, the path
+  is not; such legs are listed by `portalEndpoints` and never drawn as lines.
+- Sphere frames may declare `radiusStatus: 'unknown'` (body-centred directions
+  without a reliable radius); `frameRadiusM` and `frameDistanceM` refuse distances
+  there. `shape: 'inertial'` frames (`center`, `axes` such as ICRF or ECLIPJ2000)
+  hold trajectories, not places.
+- `EphemerisRef` (pack `ephemerides`, leg `ephemeris`) records an SPK, Horizons or
+  TLE reference with its target, centre, inertial frame and coverage window; the
+  library validates the reference but does not read kernels.
+- `convertInstant` converts ISO instants between UTC, TAI, TT and TDB
+  (leap-second table `LEAP_SECONDS`, overridable; TDB by the standard periodic
+  approximation); `julianDate` and `ephemerisCovers` help with coverage checks.
+
 Added in 0.12.0 (worlds as instances; see `docs/shared-content-design.md` §8):
 
 - `defineWorld({frames, time, profiles})` makes a world: frames (spheres with a

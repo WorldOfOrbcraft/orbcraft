@@ -50,15 +50,17 @@ export function EvidenceList({claimIds, index, language = 'en', className, style
 }
 
 const routeLabels = {
-  en: {'evidenced-waypoints': 'Evidenced waypoints', inferred: 'Inferred route', schematic: 'Schematic only'},
-  zh: {'evidenced-waypoints': '有证据的途经点', inferred: '推断路线', schematic: '仅示意'},
+  en: {'evidenced-waypoints': 'Evidenced waypoints', inferred: 'Inferred route', schematic: 'Schematic only', 'endpoints-only': 'Endpoints only (path not drawn)'},
+  zh: {'evidenced-waypoints': '有证据的途经点', inferred: '推断路线', schematic: '仅示意', 'endpoints-only': '仅端点有据（不画路径）'},
 }
 /** Legend for route status line styles drawn by `drawDispersals`. */
 export function DispersalLegend({language = 'en', color = '#f2b05e', className}: {language?: keyof LocalizedText; color?: string; className?: string}) {
   const t = routeLabels[language === 'zh' ? 'zh' : 'en']
   return <ul className={`oc-dispersal-legend ${className ?? ''}`} style={{listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 4}}>
     {(Object.keys(t) as RouteStatus[]).map(status => <li key={status} style={{display: 'flex', alignItems: 'center', gap: 6}}>
-      <svg width={36} height={8} aria-hidden="true"><line x1={2} x2={34} y1={4} y2={4} stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray={routeDash[status].join(' ') || undefined} /></svg>
+      <svg width={36} height={8} aria-hidden="true">{status === 'endpoints-only'
+        ? <><circle cx={4} cy={4} r={3} fill={color} /><circle cx={32} cy={4} r={3} fill={color} /></>
+        : <line x1={2} x2={34} y1={4} y2={4} stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray={routeDash[status].join(' ') || undefined} />}</svg>
       <span>{t[status]}</span>
     </li>)}
   </ul>

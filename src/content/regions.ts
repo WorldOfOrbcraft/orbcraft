@@ -116,10 +116,11 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
     if (ids.has(region.id)) problems.push({region: region.id, kind: 'duplicate', message: 'duplicate region id'})
     ids.add(region.id)
   }
+  const byId = new Map(layer.regions.map(r => [r.id, r]))
   for (const region of layer.regions) {
     if (region.parent !== undefined && !ids.has(region.parent)) problems.push({region: region.id, kind: 'parent', message: `unknown parent ${region.parent}`})
     const seen = new Set<string>()
-    for (let at: Region | undefined = region; at?.parent; at = layer.regions.find(r => r.id === at!.parent)) {
+    for (let at: Region | undefined = region; at?.parent; at = byId.get(at.parent)) {
       if (seen.has(at.id)) {problems.push({region: region.id, kind: 'parent', message: 'parent cycle'}); break}
       seen.add(at.id)
     }
@@ -134,7 +135,7 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
   const segments: Segment[] = []
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   // Sub-regions are compared only with regions of the same depth: a parent and its children overlap by design.
-  const depth = (region: Region) => {let d = 0; for (let at = region; at.parent && d < 64; d++) at = layer.regions.find(r => r.id === at.parent) ?? at; return d}
+  const depth = (region: Region) => {let d = 0; for (let at = region; at.parent && d < 64; d++) at = byId.get(at.parent) ?? at; return d}
   for (const region of layer.regions) {
     const level = depth(region)
     for (const polygon of polygonsOf(region)) for (const raw of polygon) {
@@ -185,11 +186,20 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
       if (a.region !== b.region && a.forward === b.forward && levels.get(a.region) === levels.get(b.region)) report({region: a.region, other: b.region, kind: 'overlap', message: 'regions lie on the same side of a shared edge'})
     }
   }
-  // Containment without crossing edges.
-  const interiors = layer.regions.map(region => ({region, level: depth(region), points: polygonsOf(region).map(interiorPoint).filter((p): p is Position => !!p)}))
-  for (const a of interiors) for (const b of interiors) {
-    if (a.region.id === b.region.id || a.level !== b.level) continue
-    if (a.points.some(p => polygonsOf(b.region).some(polygon => pointInRings(p, polygon)))) report({region: a.region.id, other: b.region.id, kind: 'overlap', message: `lies inside ${b.region.id}`})
+  // Containment without crossing edges (bounding boxes first).
+  const bbox = (region: Region) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (const polygon of polygonsOf(region)) for (const p of polygon[0] ?? []) {x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1])}
+    return [x0, y0, x1, y1]
+  }
+  const interiors = layer.regions.map(region => ({region, level: depth(region), box: bbox(region), points: polygonsOf(region).map(interiorPoint).filter((p): p is Position => !!p)}))
+  const sorted = [...interiors].sort((a, b) => a.box[0] - b.box[0])
+  for (const a of interiors) for (const p of a.points) {
+    for (const b of sorted) {
+      if (b.box[0] > p[0]) break
+      if (b.region.id === a.region.id || b.level !== a.level || p[0] > b.box[2] || p[1] < b.box[1] || p[1] > b.box[3]) continue
+      if (polygonsOf(b.region).some(polygon => pointInRings(p, polygon))) report({region: a.region.id, other: b.region.id, kind: 'overlap', message: `lies inside ${b.region.id}`})
+    }
   }
 
   if (layer.adjacency) {

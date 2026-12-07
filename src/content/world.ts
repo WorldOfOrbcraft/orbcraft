@@ -1,3 +1,5 @@
+import {geoDistance} from 'd3-geo'
+import type {LonLat} from '../core/types'
 import {earthTimeSystem, timeSystemOf} from './calendar'
 import {createRegistry, type ContentProfile, type ContentRegistry} from './registry'
 import {coreProfile, deepTimeProfile, humanHistoryProfile} from './profiles'
@@ -41,7 +43,9 @@ export function defineWorld(options: WorldOptions): WorldDefinition {
   for (const frame of options.frames) {
     if (ids.has(frame.id)) throw new RangeError(`Duplicate frame ${frame.id}`)
     ids.add(frame.id)
-    if (frame.shape === 'sphere' && !(frame.radiusM! > 0)) throw new RangeError(`Sphere frame ${frame.id} needs a positive radiusM`)
+    if (frame.shape === 'sphere' && frame.radiusStatus !== 'unknown' && !(frame.radiusM! > 0)) throw new RangeError(`Sphere frame ${frame.id} needs a positive radiusM or radiusStatus 'unknown'`)
+    if (frame.shape === 'sphere' && frame.radiusStatus === 'unknown' && frame.radiusM !== undefined) throw new RangeError(`Sphere frame ${frame.id} has radiusStatus 'unknown' but a radiusM`)
+    if (frame.shape === 'inertial' && !(frame.center && frame.axes)) throw new RangeError(`Inertial frame ${frame.id} needs a center and axes`)
     if (frame.shape === 'plane' && !(frame.extent && frame.extent[2] > frame.extent[0] && frame.extent[3] > frame.extent[1])) throw new RangeError(`Plane frame ${frame.id} needs an extent [west, south, east, north]`)
   }
   for (const frame of options.frames) if (frame.parent && !ids.has(frame.parent.frame)) throw new RangeError(`Frame ${frame.id} names unknown parent ${frame.parent.frame}`)
@@ -72,6 +76,20 @@ export function earthWorld(options: {id?: string; title?: LocalizedText; profile
 
 export function frameOf(world: WorldDefinition, id: string | undefined): WorldFrame | undefined {
   return world.frames.find(f => f.id === (id ?? world.primaryFrame))
+}
+/** Surface radius in metres, or undefined when the frame is not a sphere or the radius is unknown. */
+export function frameRadiusM(frame: WorldFrame): number | undefined {
+  return frame.shape === 'sphere' && frame.radiusStatus !== 'unknown' ? frame.radiusM : undefined
+}
+/** Ground distance in metres between two positions of a frame; throws when the frame has no metric scale. */
+export function frameDistanceM(frame: WorldFrame, a: LonLat, b: LonLat, metresPerUnit?: number): number {
+  if (frame.shape === 'plane') {
+    if (!(metresPerUnit! > 0)) throw new RangeError(`Plane frame ${frame.id}: pass metresPerUnit for distances`)
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) * metresPerUnit!
+  }
+  const radius = frameRadiusM(frame)
+  if (radius === undefined) throw new RangeError(`Frame ${frame.id} has no known surface radius`)
+  return geoDistance(a, b) * radius
 }
 
 /** The world's frames and time system as pack fields, so a pack is self-describing. */

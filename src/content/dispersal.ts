@@ -79,6 +79,8 @@ export function anchorFrame(leg: DispersalLeg, anchor: PlaceRef | AreaRef): stri
 }
 /** Legs whose ends lie in different frames (portals, interplanetary travel) have no drawable route. */
 export function isCrossFrameLeg(leg: DispersalLeg): boolean {return anchorFrame(leg, leg.from) !== anchorFrame(leg, leg.to)}
+/** Legs drawn only as departure and arrival markers: cross-frame legs and `endpoints-only` legs. */
+export function isEndpointLeg(leg: DispersalLeg): boolean {return leg.routeStatus === 'endpoints-only' || isCrossFrameLeg(leg)}
 
 export interface DispersalFrame {
   dispersal: Dispersal
@@ -94,7 +96,7 @@ export function dispersalFrames(dispersals: readonly Dispersal[], bp: number, op
   const metric = options.metric ?? sphericalMetric
   const frames: DispersalFrame[] = []
   for (const dispersal of dispersals) for (const leg of dispersal.legs) {
-    if (isCrossFrameLeg(leg) || anchorFrame(leg, leg.from) !== options.frame) continue
+    if (isEndpointLeg(leg) || anchorFrame(leg, leg.from) !== options.frame) continue
     const progress = legProgress(leg, bp)
     if (progress === 0 || (progress === 1 && options.includeFinished === false)) continue
     const line = legLine(leg, options.maxStepDegrees, metric).coordinates as LonLat[]
@@ -104,9 +106,9 @@ export function dispersalFrames(dispersals: readonly Dispersal[], bp: number, op
   return frames
 }
 
-/** Cross-frame legs active at an age, as departure and arrival markers for each frame. */
+/** Cross-frame and endpoints-only legs active at an age, as departure and arrival markers for each frame. */
 export function portalEndpoints(dispersals: readonly Dispersal[], bp: number): {dispersal: Dispersal; leg: DispersalLeg; progress: number; from: {frame?: string; position: LonLat}; to: {frame?: string; position: LonLat}}[] {
-  return dispersals.flatMap(dispersal => dispersal.legs.filter(isCrossFrameLeg).flatMap(leg => {
+  return dispersals.flatMap(dispersal => dispersal.legs.filter(isEndpointLeg).flatMap(leg => {
     const progress = legProgress(leg, bp)
     return progress === 0 ? [] : [{dispersal, leg, progress, from: {frame: anchorFrame(leg, leg.from), position: anchorPosition(leg.from)}, to: {frame: anchorFrame(leg, leg.to), position: anchorPosition(leg.to)}}]
   }))
@@ -114,7 +116,7 @@ export function portalEndpoints(dispersals: readonly Dispersal[], bp: number): {
 
 /** GeoJSON features for map engines that draw their own lines (MapLibre, Cesium). */
 export function dispersalFeatures(dispersals: readonly Dispersal[], maxStepDegrees = 2): Feature<LineString | MultiLineString>[] {
-  return dispersals.flatMap(dispersal => dispersal.legs.filter(leg => !isCrossFrameLeg(leg)).map(leg => ({
+  return dispersals.flatMap(dispersal => dispersal.legs.filter(leg => !isEndpointLeg(leg)).map(leg => ({
     type: 'Feature' as const,
     id: `${dispersal.id}/${leg.id}`,
     geometry: legLine(leg, maxStepDegrees),
@@ -128,6 +130,10 @@ export function checkLeg(leg: DispersalLeg, planar = false): string[] {
   if (!(leg.time.older >= leg.time.younger)) problems.push(`${leg.id}: older bound is younger than younger bound`)
   if (leg.routeStatus === 'evidenced-waypoints' && !leg.via?.length && !leg.route) problems.push(`${leg.id}: evidenced-waypoints needs via places or a route`)
   if (!leg.claims.length && leg.routeStatus !== 'schematic') problems.push(`${leg.id}: ${leg.routeStatus} leg has no claims`)
+  if (leg.routeStatus === 'endpoints-only') {
+    if (leg.route || leg.via?.length) problems.push(`${leg.id}: an endpoints-only leg cannot have a route or via places`)
+    if (leg.from.kind !== 'place' || leg.to.kind !== 'place') problems.push(`${leg.id}: an endpoints-only leg needs place end points`)
+  }
   if (typeof leg.frame === 'object' && 'ageMa' in leg.frame && !(leg.frame.ageMa >= 0)) problems.push(`${leg.id}: reconstruction frame needs a non-negative ageMa`)
   if (isCrossFrameLeg(leg)) {
     if (leg.route) problems.push(`${leg.id}: a leg between frames cannot have a route`)
