@@ -6,6 +6,12 @@ import {placeMapLabels} from '@dajiaohuang/orbcraft/overlays'
 import {sampleElevation} from '@dajiaohuang/orbcraft/terrain'
 import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
 import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
+import {renderTerrain, paintSurfaceLayers, RasterProjectionCache, unpackBitmask, decodeInt16Grid, countSetBits} from '@dajiaohuang/orbcraft/terrain'
+import {mapDisplayDetail, panCamera, zoomCamera} from '@dajiaohuang/orbcraft'
+import {reconstructPlateDrift} from '@dajiaohuang/orbcraft/simulation'
+import {WorkerSceneEncoder, WorkerSceneDecoder} from '@dajiaohuang/orbcraft/render/worker'
+import {ByteCache} from '@dajiaohuang/orbcraft/data/cache'
+import {readBoundedStream} from '@dajiaohuang/orbcraft/data/stream'
 
 const environment = {
   runtime: process.versions.bun ? 'bun' : 'node',
@@ -20,7 +26,10 @@ const baseline = new Map(baselineFile ? readFileSync(baselineFile, 'utf8').trim(
 const tolerance = Number(process.env.ORBCRAFT_PERF_TOLERANCE ?? 4)
 const failures = []
 
+const only = process.env.ORBCRAFT_PERF_ONLY
+
 function measure(name, run, repetitions = 1) {
+  if (only && !name.includes(only)) return
   run()
   const times = []
   let result
@@ -30,6 +39,24 @@ function measure(name, run, repetitions = 1) {
     times.push((performance.now() - start) / repetitions)
   }
   times.sort((a,b) => a-b)
+  report(name, times, result)
+}
+
+async function measureAsync(name, run, repetitions = 1) {
+  if (only && !name.includes(only)) return
+  await run()
+  const times = []
+  let result
+  for (let round = 0; round < 9; round++) {
+    const start = performance.now()
+    for (let i = 0; i < repetitions; i++) result = await run()
+    times.push((performance.now() - start) / repetitions)
+  }
+  times.sort((a,b) => a-b)
+  report(name, times, result)
+}
+
+function report(name, times, result) {
   const hash = createHash('sha256').update(JSON.stringify(result)).digest('hex')
   console.log(JSON.stringify({...environment,name,medianMs:times[4],hash}))
   const expected = baseline.get(name)
@@ -71,4 +98,98 @@ measure('draw visible region of 40000-node tree', () => {
   kernel.draw(1000,700)
   return visible
 },100)
+
+// Raster projection: one inverse projection per output pixel dominates terrain frames.
+const frameOf = (projection, camera = {longitude: 20, latitude: 15, zoom: 1.2}) => ({id: 1, camera, projection,
+  viewport: {width: 640, height: 360}, width: 320, height: 180, planet: {id: 'earth', radiusM: 6371008.8}, style: {seaLevelM: 0, exaggeration: 1, hillshade: true}})
+const terrainGrid = {width: 1024, height: 512, bounds: [-180, -90, 180, 90],
+  values: Float32Array.from({length: 1024 * 512}, (_, i) => Math.sin(i / 97) * 3000 + Math.cos(i / 1301) * 2000)}
+const rasterChecksum = rgba => { let sum = 0; for (let i = 0; i < rgba.length; i += 7) sum = (sum + rgba[i] * (i % 251 + 1)) % 1e9; return sum }
+for (const projection of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']) {
+  measure(`320x180 ${projection} terrain frame`, () => rasterChecksum(renderTerrain(terrainGrid, frameOf(projection))))
+}
+const projectionCache = new RasterProjectionCache()
+measure('320x180 orthographic terrain frame, cached projection', () => rasterChecksum(renderTerrain(terrainGrid, frameOf('orthographic'), [], projectionCache)))
+const surface = [
+  {id: 'scalar', kind: 'scalar', grid: terrainGrid, domain: [-5000, 5000], palette: ['#08306b', '#4292c6', '#f7fbff', '#fdae6b', '#7f2704'], opacity: .6},
+  {id: 'classes', kind: 'classes', grid: {...terrainGrid, values: terrainGrid.values.map(v => Math.abs(Math.round(v / 1000)) % 4)}, colors: {0: '#334455', 1: '#88aa66', 2: '#ccbb88', 3: '#ffffff'}, opacity: .3},
+  {id: 'imagery', kind: 'imagery', grid: {width: 512, height: 256, bounds: [-180, -90, 180, 90], rgba: Uint8Array.from({length: 512 * 256 * 4}, (_, i) => (i * 37) & 255)}, opacity: .5},
+]
+measure('320x180 equal-earth terrain frame with three surface layers', () => rasterChecksum(renderTerrain(terrainGrid, frameOf('equal-earth'), surface)))
+measure('320x180 surface layers without terrain', () => rasterChecksum(paintSurfaceLayers(new Uint8ClampedArray(320 * 180 * 4), surface, frameOf('natural-earth'))))
+
+measure('pan and zoom a camera in five projections', () => {
+  const viewport = {width: 1200, height: 800}
+  const out = []
+  for (const kind of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']) {
+    let camera = {longitude: 10, latitude: 20, zoom: 2}
+    camera = panCamera(camera, kind, viewport, 180, -90)
+    camera = zoomCamera(camera, kind, viewport, 3.5, [300, 200])
+    out.push(camera.longitude.toFixed(9), camera.latitude.toFixed(9), camera.zoom)
+  }
+  return out
+})
+
+// Display simplification: a fresh 200k-vertex coastline every run (the cache keys by identity).
+const ring = n => { const points = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; const r = 30 + 4 * Math.sin(a * 37) + 2 * Math.sin(a * 211); points.push([r * Math.cos(a), r * Math.sin(a) * .8]) } points.push(points[0]); return points }
+const coastRings = Array.from({length: 20}, (_, k) => ring(10000).map(([x, y]) => [x + (k % 5) * 25 - 50, Math.max(-85, Math.min(85, y + Math.floor(k / 5) * 20 - 30))]))
+measure('simplify a 200000-vertex multipolygon for display', () => {
+  const source = {type: 'MultiPolygon', coordinates: coastRings.map(r => [r.slice()])}
+  const simplified = mapDisplayDetail(source, 3)
+  return simplified.coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+})
+
+measure('simplify the same 200000 vertices at another zoom level', () => {
+  const simplified = mapDisplayDetail({type: 'MultiPolygon', coordinates: coastRings.map(r => [r])}, 4)
+  return simplified.coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+})
+
+const geometries = Array.from({length: 6000}, (_, i) => ({type: 'Point', coordinates: [i % 360 - 180, i % 170 - 85]}))
+measure('encode and decode 6000 worker scene shapes over four scenes', () => {
+  const encoder = new WorkerSceneEncoder(), decoder = new WorkerSceneDecoder()
+  let reused = 0
+  for (let round = 0; round < 4; round++) {
+    const shapes = geometries.map((geometry, i) => ({geometry: geometries[(i + round * 1500) % geometries.length], fill: '#fff', width: round}))
+    const update = encoder.encode(shapes)
+    for (const shape of update.shapes) if (!('value' in shape.geometry)) reused++
+    decoder.decode(update)
+  }
+  return reused
+})
+
+const driftModel = [
+  {id: 'a', center: [0, 0], pole: [40, 60], degreesPerMyr: 1.1},
+  {id: 'b', center: [120, 20], pole: [-30, 10], degreesPerMyr: .7},
+  {id: 'c', center: [-110, -30], pole: [80, -50], degreesPerMyr: .4},
+]
+const driftLayer = [{id: 'coast', visible: true, features: coastRings.slice(0, 6).map((r, i) => ({id: String(i), geometry: {type: 'Polygon', coordinates: [r]}}))}]
+measure('reconstruct plate drift for terrain and 60000 vertices', () => {
+  const result = reconstructPlateDrift(terrainGrid, driftLayer, driftModel, 25)
+  return [result.terrain.values[12345], result.layers[0].features[3].geometry.coordinates[0][500]]
+})
+
+const mask = Uint8Array.from({length: 4096 * 2048 / 8}, (_, i) => (i * 131) & 255)
+measure('unpack a 4096x2048 bitmask with flip', () => { const cells = unpackBitmask(mask, 4096, 2048, {flipY: true}); return cells[123457] + cells[8000000] })
+measure('count bits in a 1 MiB bitmask', () => countSetBits(mask), 10)
+const int16 = new Uint8Array(2048 * 1024 * 2).map((_, i) => (i * 29) & 255).buffer
+measure('decode a 2048x1024 little-endian int16 grid', () => { const values = decodeInt16Grid(int16, 2048, 1024); return values[1000] + values[2000000] })
+
+measure('ByteCache: 200000 lookups over 20000 keys in a 5000-entry LRU', () => {
+  const cache = new ByteCache(5000, () => 1)
+  let hits = 0
+  for (let i = 0; i < 200000; i++) {
+    const key = 'k' + ((i * 7919) % 20000)
+    if (cache.peek(key, {touch: true}) !== undefined) hits++
+    else cache.set(key, i)
+  }
+  return hits
+})
+
+const chunk = new Uint8Array(64 * 1024).fill(7)
+await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
+  let sent = 0
+  const stream = new ReadableStream({pull(controller) { if (sent++ < 512) controller.enqueue(chunk); else controller.close() }})
+  return (await readBoundedStream(stream, 64 * 1024 * 1024)).byteLength
+})
+
 if (failures.length) throw Error(failures.join('; '))

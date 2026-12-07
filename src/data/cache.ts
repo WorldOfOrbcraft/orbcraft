@@ -32,7 +32,12 @@ interface Pending<T> {
   detached: boolean
 }
 
-interface Entry<K, T> { readonly key: K; readonly value: T; readonly size: number; readonly expires: number }
+// Entries form an intrusive recency list (head = next to evict): a Map that deletes and
+// re-inserts keys to track recency slows down as deleted slots pile up at its front.
+interface Entry<K, T> {
+  readonly id: string; readonly key: K; readonly value: T; readonly size: number; readonly expires: number
+  older: Entry<K, T> | undefined; newer: Entry<K, T> | undefined
+}
 
 export interface ByteCacheOptions<T = unknown, K extends CacheKey = CacheKey> {
   /** Also cap the number of entries; useful when sizes are estimates. */
@@ -70,6 +75,8 @@ export interface ByteCacheGetOptions<T> {
  * Failed loads are never stored. */
 export class ByteCache<T, K extends CacheKey = CacheKey> {
   private readonly entries = new Map<string, Entry<K, T>>()
+  private oldest: Entry<K, T> | undefined
+  private newest: Entry<K, T> | undefined
   private readonly pending = new Map<string, Pending<T>>()
   private readonly pendingKeys = new WeakMap<Pending<T>, K>()
   private bytes = 0
@@ -121,8 +128,32 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
     return JSON.stringify([key.resource, key.version, key.part])
   }
 
+  private unlink(entry: Entry<K, T>): void {
+    if (entry.older) entry.older.newer = entry.newer
+    else this.oldest = entry.newer
+    if (entry.newer) entry.newer.older = entry.older
+    else this.newest = entry.older
+    entry.older = entry.newer = undefined
+  }
+
+  private append(entry: Entry<K, T>): void {
+    entry.older = this.newest
+    entry.newer = undefined
+    if (this.newest) this.newest.newer = entry
+    else this.oldest = entry
+    this.newest = entry
+  }
+
+  /** Stored entries, oldest first (a snapshot, safe to drop from while iterating). */
+  private ordered(): Entry<K, T>[] {
+    const list: Entry<K, T>[] = []
+    for (let entry = this.oldest; entry; entry = entry.newer) list.push(entry)
+    return list
+  }
+
   private drop(id: string, entry: Entry<K, T>, reason: EvictionReason): void {
     this.entries.delete(id)
+    this.unlink(entry)
     this.bytes -= entry.size
     this.onEvict?.(entry.value, entry.key, reason)
   }
@@ -130,15 +161,15 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
   /** The live entry for `id`; an expired one is dropped. */
   private live(id: string): Entry<K, T> | undefined {
     const entry = this.entries.get(id)
-    if (!entry || entry.expires > this.now()) return entry
+    if (!entry || entry.expires === Number.POSITIVE_INFINITY || entry.expires > this.now()) return entry
     this.drop(id, entry, 'expire')
     return undefined
   }
 
   private refresh(id: string, entry: Entry<K, T>): void {
-    if (this.policy === 'fifo') return
-    this.entries.delete(id)
-    this.entries.set(id, entry)
+    if (this.policy === 'fifo' || this.newest === entry || this.entries.get(id) !== entry) return
+    this.unlink(entry)
+    this.append(entry)
   }
 
   /** Read a stored value without loading it; it keeps its recency unless `touch` is set. */
@@ -185,7 +216,7 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
   /** The keys of live stored values, oldest (next to evict) first. */
   keys(): K[] {
     const keys: K[] = []
-    for (const [id] of [...this.entries]) { const entry = this.live(id); if (entry) keys.push(entry.key) }
+    for (const {id} of this.ordered()) { const entry = this.live(id); if (entry) keys.push(entry.key) }
     return keys
   }
 
@@ -193,8 +224,9 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
    * Returns the number of stored values removed. */
   invalidate(matches: (key: K, value: T | undefined) => boolean): number {
     let removed = 0
-    for (const [id, entry] of [...this.entries]) {
-      if (matches(entry.key, entry.value)) { this.drop(id, entry, 'delete'); removed++ }
+    for (const entry of this.ordered()) {
+      const {id} = entry
+      if (this.entries.get(id) === entry && matches(entry.key, entry.value)) { this.drop(id, entry, 'delete'); removed++ }
     }
     for (const [id, pending] of [...this.pending]) {
       const key = this.pendingKeys.get(pending)
@@ -210,8 +242,9 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
       if (options.abort && !pending.settled) pending.controller.abort(options.reason)
     }
     this.pending.clear()
-    const entries = [...this.entries.values()]
+    const entries = this.ordered()
     this.entries.clear()
+    this.oldest = this.newest = undefined
     this.bytes = 0
     if (this.onEvict) for (const entry of entries) this.onEvict(entry.value, entry.key, 'clear')
   }
@@ -315,11 +348,13 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
     const previous = this.entries.get(id)
     if (previous) this.drop(id, previous, 'replace')
     while (this.bytes > this.maxBytes - size || this.entries.size >= this.maxEntries) {
-      const [oldestId, oldest] = this.entries.entries().next().value!
-      this.drop(oldestId, oldest, 'evict')
+      const oldest = this.oldest!
+      this.drop(oldest.id, oldest, 'evict')
       this.evictions++
     }
-    this.entries.set(id, { key, value, size, expires: this.now() + maxAge })
+    const entry: Entry<K, T> = { id, key, value, size, expires: maxAge === Number.POSITIVE_INFINITY ? maxAge : this.now() + maxAge, older: undefined, newer: undefined }
+    this.entries.set(id, entry)
+    this.append(entry)
     this.bytes += size
     return true
   }

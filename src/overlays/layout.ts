@@ -49,13 +49,23 @@ export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:n
   const placed:T[] = []
   // Labels are 14px tall with a 4px gap. Only adjacent rows can overlap.
   const rows = new Map<number,T[]>()
+  const overlapsRow = (bucket: T[] | undefined, x: number, y: number, w: number) => {
+    if (!bucket) return false
+    for (let i = 0; i < bucket.length; i++) {
+      const other = bucket[i]
+      if (x<other.x+other.width+4 && x+w+4>other.x && y<other.y+18 && y+18>other.y) return true
+    }
+    return false
+  }
   for (const label of labels) {
-    for (const [dx,dy] of [[7,-8],[7,10],[-label.width-7,-8],[-label.width-7,10]]) {
-      const candidate = {...label,x:label.x+dx,y:label.y+dy}
-      if (candidate.x<2 || candidate.y<2 || candidate.x+candidate.width>width-2 || candidate.y+14>height-2) continue
-      const row = Math.floor(candidate.y/18)
-      const overlaps = (other:T) => candidate.x<other.x+other.width+4 && candidate.x+candidate.width+4>other.x && candidate.y<other.y+18 && candidate.y+18>other.y
-      if (rows.get(row)?.some(overlaps) || rows.get(row-1)?.some(overlaps) || rows.get(row+1)?.some(overlaps)) continue
+    const w = label.width
+    for (let attempt = 0; attempt < 4; attempt++) {
+      // Right/above, right/below, left/above, left/below.
+      const x = label.x + (attempt < 2 ? 7 : -w-7), y = label.y + (attempt & 1 ? 10 : -8)
+      if (x<2 || y<2 || x+w>width-2 || y+14>height-2) continue
+      const row = Math.floor(y/18)
+      if (overlapsRow(rows.get(row), x, y, w) || overlapsRow(rows.get(row-1), x, y, w) || overlapsRow(rows.get(row+1), x, y, w)) continue
+      const candidate = {...label,x,y}
       const bucket = rows.get(row)
       if (bucket) bucket.push(candidate)
       else rows.set(row,[candidate])
