@@ -313,6 +313,22 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Performance in 0.10.13 (same results, checked by the hashes in
+`artifacts/perf/baseline.jsonl`, now 23 cases covering raster frames in every
+projection, surface layers, display simplification, plate drift, scene encoding,
+bitmasks, grids, caches and streams):
+
+- `ByteCache` keeps recency in an intrusive list instead of deleting and
+  re-inserting Map keys; a 5000-entry LRU under churn is about 10x faster and no
+  longer slows down as the cache grows.
+- `placeMapLabels` tests candidates without allocating (about 2x);
+  `rotateGeometry` prepares one rotation per geometry (about 3x); the drift kernel
+  computes row and column trigonometry once and samples each cell once.
+- `mapDisplayDetail` remembers each source ring's spherical area, so another zoom
+  level of the same data skips it (about 1.7x).
+- `unpackBitmask` expands whole bytes (about 1.7x); `decodeInt16Grid` copies
+  directly when the byte order matches the platform.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

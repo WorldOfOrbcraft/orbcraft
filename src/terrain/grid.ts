@@ -19,14 +19,15 @@ export function defineElevationGrid(grid: ElevationGrid): ElevationGrid {
 }
 /** Bilinear sampling; missing coverage remains transparent, never zero-filled. */
 export function sampleElevation(grid: ElevationGridView, longitude: number, latitude: number, method: 'bilinear' | 'nearest' = 'bilinear'): number | null {
-  const [west, south, east, north] = grid.bounds
+  const bounds = grid.bounds, west = bounds[0], south = bounds[1], east = bounds[2], north = bounds[3]
   const lon = longitude >= west && longitude <= east ? longitude : longitude + 360 * Math.round(((west + east) / 2 - longitude) / 360)
   if (lon < west || lon > east || latitude < south || latitude > north) return null
-  const x = (lon - west) / (east - west) * (grid.width - 1), y = (north - latitude) / (north - south) * (grid.height - 1)
-  if (method === 'nearest') {const value = grid.values[Math.round(y) * grid.width + Math.round(x)]; return Number.isFinite(value) && value !== grid.noData ? value : null}
+  const width = grid.width, values = grid.values, noData = grid.noData
+  const x = (lon - west) / (east - west) * (width - 1), y = (north - latitude) / (north - south) * (grid.height - 1)
+  if (method === 'nearest') {const value = values[Math.round(y) * width + Math.round(x)]; return Number.isFinite(value) && value !== noData ? value : null}
   const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.ceil(x), y1 = Math.ceil(y)
-  const a = grid.values[y0 * grid.width + x0], b = grid.values[y0 * grid.width + x1], c = grid.values[y1 * grid.width + x0], d = grid.values[y1 * grid.width + x1]
-  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || !Number.isFinite(d) || a === grid.noData || b === grid.noData || c === grid.noData || d === grid.noData) return null
+  const a = values[y0 * width + x0], b = values[y0 * width + x1], c = values[y1 * width + x0], d = values[y1 * width + x1]
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || !Number.isFinite(d) || a === noData || b === noData || c === noData || d === noData) return null
   const tx = x - x0, ty = y - y0
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
 }
@@ -45,19 +46,47 @@ export function unpackBitmask(bytes: Uint8Array, width: number, height: number, 
   }
   const {flipY = false, on = 255, off = 0} = options
   const cells = new Uint8Array(width * height)
+  if (!flipY) {
+    // Row-major without flipping is one continuous bit stream.
+    const total = width * height, whole = total >> 3
+    expandBits(bytes, 0, whole, cells, 0, on, off)
+    for (let index = whole * 8; index < total; index++) cells[index] = (bytes[index >> 3] & (128 >> (index & 7))) ? on : off
+    return cells
+  }
+  if ((width & 7) === 0) {
+    // Byte-aligned rows: expand each source row into its flipped destination row.
+    const rowBytes = width >> 3
+    for (let y = 0; y < height; y++) expandBits(bytes, y * rowBytes, (y + 1) * rowBytes, cells, (height - 1 - y) * width, on, off)
+    return cells
+  }
   for (let y = 0; y < height; y++) {
-    const row = (flipY ? height - 1 - y : y) * width
-    for (let x = 0; x < width; x++) {
-      const index = y * width + x
-      cells[row + x] = (bytes[index >> 3] & (128 >> (index & 7))) ? on : off
-    }
+    const row = (height - 1 - y) * width
+    let index = y * width
+    for (let x = 0; x < width; x++, index++) cells[row + x] = (bytes[index >> 3] & (128 >> (index & 7))) ? on : off
   }
   return cells
 }
 
+/** Expand bytes [start, end) MSB-first into 8 cells each, starting at `cell`. */
+function expandBits(bytes: Uint8Array, start: number, end: number, cells: Uint8Array, cell: number, on: number, off: number): void {
+  for (let i = start; i < end; i++, cell += 8) {
+    const byte = bytes[i]
+    if (byte === 0) { if (off !== 0) cells.fill(off, cell, cell + 8); continue }
+    if (byte === 255) { cells.fill(on, cell, cell + 8); continue }
+    cells[cell] = byte & 128 ? on : off; cells[cell + 1] = byte & 64 ? on : off
+    cells[cell + 2] = byte & 32 ? on : off; cells[cell + 3] = byte & 16 ? on : off
+    cells[cell + 4] = byte & 8 ? on : off; cells[cell + 5] = byte & 4 ? on : off
+    cells[cell + 6] = byte & 2 ? on : off; cells[cell + 7] = byte & 1 ? on : off
+  }
+}
+
+const platformLittleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
+
 /** Decode a raw 16-bit signed grid (little-endian unless stated). */
 export function decodeInt16Grid(bytes: ArrayBuffer, width: number, height: number, littleEndian = true): Int16Array {
   if (bytes.byteLength !== width * height * 2) throw new RangeError('Grid dimensions mismatch')
+  // Same byte order as the platform: one copy instead of a DataView read per value.
+  if (littleEndian === platformLittleEndian) return new Int16Array(bytes.slice(0))
   const source = new DataView(bytes)
   const values = new Int16Array(width * height)
   for (let index = 0; index < values.length; index++) values[index] = source.getInt16(index * 2, littleEndian)

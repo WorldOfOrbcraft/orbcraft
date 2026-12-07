@@ -28,13 +28,32 @@ export function rotatePosition(position: LonLat, motion: PlateMotion, timeMyr: n
   return coordinates(rotation(motion, timeMyr)(vector(position)))
 }
 export function rotateGeometry(geometry: Geometry, motion: PlateMotion, timeMyr: number): Geometry {
-  const point = (p: Position): Position => [...rotatePosition([p[0], p[1]], motion, timeMyr), ...p.slice(2)]
+  // One rotation per geometry instead of per vertex.
+  const rotate = timeMyr === 0 || motion.degreesPerMyr === 0 ? undefined : positionRotation(motion, timeMyr)
+  return rotateWith(geometry, rotate)
+}
+/** `coordinates(rotation(motion, t)(vector(p)))` fused without intermediate arrays; same arithmetic. */
+function positionRotation(motion: PlateMotion, timeMyr: number): (longitude: number, latitude: number) => Position {
+  const [ax, ay, az] = vector(motion.pole), angle = motion.degreesPerMyr * timeMyr * rad, c = Math.cos(angle), s = Math.sin(angle)
+  return (longitude, latitude) => {
+    const px = Math.cos(latitude * rad) * Math.cos(longitude * rad), py = Math.cos(latitude * rad) * Math.sin(longitude * rad), pz = Math.sin(latitude * rad)
+    const cx = ay * pz - az * py, cy = az * px - ax * pz, cz = ax * py - ay * px
+    const d = (ax * px + ay * py + az * pz) * (1 - c)
+    const x = px * c + cx * s + ax * d, y = py * c + cy * s + ay * d, z = pz * c + cz * s + az * d
+    return [Math.atan2(y, x) / rad, Math.atan2(z, Math.hypot(x, y)) / rad]
+  }
+}
+function rotateWith(geometry: Geometry, rotate: ((longitude: number, latitude: number) => Position) | undefined): Geometry {
+  const point = (p: Position): Position => {
+    const moved = rotate ? rotate(p[0], p[1]) : [p[0], p[1]]
+    return p.length > 2 ? [moved[0], moved[1], ...p.slice(2)] : moved
+  }
   switch (geometry.type) {
     case 'Point': return {...geometry, coordinates: point(geometry.coordinates)}
     case 'MultiPoint': case 'LineString': return {...geometry, coordinates: geometry.coordinates.map(point)}
     case 'MultiLineString': case 'Polygon': return {...geometry, coordinates: geometry.coordinates.map(line => line.map(point))}
     case 'MultiPolygon': return {...geometry, coordinates: geometry.coordinates.map(polygon => polygon.map(line => line.map(point)))}
-    case 'GeometryCollection': return {...geometry, geometries: geometry.geometries.map(child => rotateGeometry(child, motion, timeMyr))}
+    case 'GeometryCollection': return {...geometry, geometries: geometry.geometries.map(child => rotateWith(child, rotate))}
   }
 }
 /** Kinematic scenario, positive time moves forward from the authored reference. */

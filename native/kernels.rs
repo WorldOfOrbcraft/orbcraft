@@ -163,17 +163,27 @@ pub extern "C" fn drift(w: usize, h: usize, nodata: f64) -> *const f32 {
             })
             .collect();
         let [west, south, east, north] = bounds;
-        for y in 0..h {
-            let lat = north - y as f64 / (h - 1) as f64 * (north - south);
-            for x in 0..w {
+        // vector(lon, lat) per cell, with each column's and row's trigonometry computed once.
+        let columns: Vec<(f64, f64)> = (0..w)
+            .map(|x| {
                 let lon = if east - west == 360. && x + 1 == w {
                     west
                 } else {
                     west + x as f64 / (w - 1) as f64 * (east - west)
                 };
-                let point = vector(lon, lat);
+                let lon = lon.to_radians();
+                (lon.cos(), lon.sin())
+            })
+            .collect();
+        for y in 0..h {
+            let lat = (north - y as f64 / (h - 1) as f64 * (north - south)).to_radians();
+            let (cos_lat, sin_lat) = (lat.cos(), lat.sin());
+            for x in 0..w {
+                let (cos_lon, sin_lon) = columns[x];
+                let point = [cos_lat * cos_lon, cos_lat * sin_lon, sin_lat];
+                // Choose the plate first and sample its source once.
                 let mut best = f64::NEG_INFINITY;
-                let mut elevation = f64::NAN;
+                let mut chosen: Option<V3> = None;
                 for (i, p) in plates.iter().enumerate() {
                     let source = p.inverse(point);
                     let score = dot(source, p.center);
@@ -188,14 +198,15 @@ pub extern "C" fn drift(w: usize, h: usize, nodata: f64) -> *const f32 {
                         continue;
                     }
                     best = score;
-                    let [sx, sy, sz] = source;
-                    elevation = grid
-                        .sample(
-                            sy.atan2(sx).to_degrees(),
-                            sz.atan2(sx.hypot(sy)).to_degrees(),
-                        )
-                        .unwrap_or(f64::NAN);
+                    chosen = Some(source);
                 }
+                let elevation = chosen.map_or(f64::NAN, |[sx, sy, sz]| {
+                    grid.sample(
+                        sy.atan2(sx).to_degrees(),
+                        sz.atan2(sx.hypot(sy)).to_degrees(),
+                    )
+                    .unwrap_or(f64::NAN)
+                });
                 b.output[y * w + x] = elevation as f32;
             }
         }

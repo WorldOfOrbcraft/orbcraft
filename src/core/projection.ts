@@ -36,11 +36,18 @@ export function visiblePointProjector(projection: GeoProjection): (point: LonLat
   return point => {result = null; stream.point(point[0], point[1]); return result}
 }
 export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel: Pixel, projectVisible = visiblePointProjector(projection)): LonLat | null {
+  // Runs once per raster pixel: no closures or extra arrays on this path.
   const point = projection.invert!(pixel)
-  if (!point || !point.every(Number.isFinite) || Math.abs(point[1]) > 90 || (kind === 'mercator' && Math.abs(point[1]) > MERCATOR_LATITUDE_LIMIT)) return null
+  if (!point) return null
+  const longitude = point[0], latitude = point[1]
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude) || (point.length > 2 && !point.every(Number.isFinite))) return null
+  const absolute = Math.abs(latitude)
+  if (absolute > 90 || (kind === 'mercator' && absolute > MERCATOR_LATITUDE_LIMIT)) return null
   const visible = projectVisible(point)
   if (!visible || Math.hypot(visible[0] - pixel[0], visible[1] - pixel[1]) > .1) return null
-  return [wrapLongitude(point[0]), point[1]]
+  // d3 returns a fresh array; reuse it for the wrapped result.
+  point[0] = wrapLongitude(longitude)
+  return point as LonLat
 }
 export function panCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   let next = camera

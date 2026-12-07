@@ -5,15 +5,25 @@ import type { GeoJsonObject, FeatureCollection, Feature, Geometry, Position } fr
 
 const cache = new WeakMap<GeoPermissibleObjects, Map<number, GeoPermissibleObjects>>()
 
+const isSmall = (ring: Position[]) => geoArea({ type: 'Polygon', coordinates: [ring] }) <= 2 * Math.PI
+// A source ring's spherical area is the same at every zoom level.
+const smallRings = new WeakMap<Position[], boolean>()
+function smallRing(ring: Position[]): boolean {
+  let small = smallRings.get(ring)
+  if (small === undefined) smallRings.set(ring, small = isSmall(ring))
+  return small
+}
+
 // Douglas–Peucker in geographic degrees, conservatively weighted at the equator.
 // Keep seam vertices: simplifying across an antimeridian split changes topology.
 function line(points: Position[], tolerance: number): Position[] {
   if (points.length <= 4) return points
   const keep = new Uint8Array(points.length)
   keep[0] = keep[points.length - 1] = 1
-  const stack = [[0, points.length - 1]]
+  // Flat [first, last] pairs; the same visiting order as an array of pairs.
+  const stack = [0, points.length - 1]
   while (stack.length) {
-    const [first, last] = stack.pop()!
+    const last = stack.pop()!, first = stack.pop()!
     const a = points[first]; const b = points[last]
     const dx = b[0] - a[0]; const dy = b[1] - a[1]
     const length = dx * dx + dy * dy
@@ -24,7 +34,7 @@ function line(points: Position[], tolerance: number): Position[] {
       const distance = (p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2
       if (Math.abs(p[0]) >= 179.999 || distance > greatest) { greatest = distance; selected = i }
     }
-    if (selected >= 0) { keep[selected] = 1; stack.push([first, selected], [selected, last]) }
+    if (selected >= 0) { keep[selected] = 1; stack.push(first, selected, selected, last) }
   }
   const result = points.filter((_, i) => keep[i])
   const closed = points[0][0] === points.at(-1)![0] && points[0][1] === points.at(-1)![1]
@@ -33,8 +43,7 @@ function line(points: Position[], tolerance: number): Position[] {
     // Planar simplification can flip a narrow spherical ring. D3 then fills
     // the rest of the globe, covering every continent during the drag.
     // Keep the source ring in that case, including the opposite winding of holes.
-    const small = (ring: Position[]) => geoArea({ type: 'Polygon', coordinates: [ring] }) <= 2 * Math.PI
-    if (small(points) !== small(result)) return points
+    if (smallRing(points) !== isSmall(result)) return points
   }
   return result
 }
@@ -43,7 +52,8 @@ function geometry(source: Geometry, tolerance: number): Geometry {
   function polygon(rings: Position[][]): Position[][] {
     if (!rings.length) return rings
     let west = Infinity; let east = -Infinity; let south = Infinity; let north = -Infinity
-    for (const [lon, lat] of rings[0]) { west = Math.min(west, lon); east = Math.max(east, lon); south = Math.min(south, lat); north = Math.max(north, lat) }
+    const outer = rings[0]
+    for (let i = 0; i < outer.length; i++) { const lon = outer[i][0], lat = outer[i][1]; west = Math.min(west, lon); east = Math.max(east, lon); south = Math.min(south, lat); north = Math.max(north, lat) }
     // Subpixel islands reappear at rest or on zoom; never remove individual holes.
     if (east - west < tolerance && north - south < tolerance) return []
     return rings.map((ring) => line(ring, tolerance))
