@@ -1,0 +1,205 @@
+# Evo × Homo 共用内容层设计（草案）
+
+状态：orbcraft 0.11.0 已实现 `/content`、`/react/content` 与 `/overlays` 的 `drawDispersals`/`drawFootprints`；各站点按 §6 接入。
+虚构设定（魔兽、战锤、Stellaris、托尔金）用同一模型，`timeAxis: {kind: 'fictional'}` 声明自己的纪年，内容性质为 `editorial`/`illustrative`。范围：Evo（深时，Ma）与 Homo（人类史，年 BP）共用的事件、迁徙/扩散、谱系、证据与时间轴，
+以及 Homo 新增的遗传类群（单倍群、祖源成分、古 DNA 样本）内容。
+
+## 0. 现状对照
+
+| 方面 | Evo | Homo |
+|---|---|---|
+| 时间 | `startAge/endAge`（Ma），ICS 2026/06 年代表 165 单元 | `older/younger`（年 BP），`shared/time.ts` 对数/线性时间轴，`geological-period` 只是一种 entity |
+| 事件 | `EvolutionEvent`（category 含 extinction/climate/dispersal…，无量化字段） | `climate-event`、`environmental-event` entity；`relation` 连接 |
+| 迁徙 | category=`dispersal` 3 条，无路线几何 | `migration` 9 条，只有 `places` 点，0 条路线几何 |
+| 证据 | `ReferenceRecord` + `EvidenceClaim`（supports/contradicts/contextualizes、页码/图表定位、scientific/editorial） | `Source`（含 locator）+ `sourceIds` |
+| 谱系 | 系统树 + `DivergenceEstimate` | 无（taxon 平铺） |
+| 坐标 | 化石点为现代坐标，显示时按 CAO2024 古地理帧重建 | 现代 EPSG:4326 |
+| 存储 | 静态包 + Neon 核心文档 | Neon（entities/relations） |
+
+两站重叠：第四纪巨型动物灭绝、人属起源与走出非洲、气候事件、地质年代、更新世古海岸。
+
+## 1. 分层与归属
+
+遵守 orbcraft `AGENTS.md`：核心不依赖 React、应用数据库与地球数据集；科学数据、编辑设定、示意模拟分开。
+
+```
+orbcraft/content          纯 TS：类型、校验、时间换算、年代表解析、结算量度、扩散几何、内容包读写
+orbcraft (overlays)       画布绘制：drawDispersals / drawEventMarkers / 不确定走廊（Painter 接口）
+orbcraft/graph            已有 WASM 图核：系统树、单倍群树（alternative 边 = 竞争假说）
+orbcraft/react/content    可选 React：<TimeAxis> <EventLedger> <EvidenceList> <DispersalLegend>
+Evo / Homo                各自拥有数据与写库；通过“内容包”交换，不共享数据库
+```
+
+数据本身（ICS 表、事件、单倍群树）不进 orbcraft，由所属站点产出内容包。
+
+## 2. 共用模型（orbcraft/content）
+
+### 2.1 时间
+
+```ts
+/** 规范单位：距 1950 年的年数（a BP），float64；Ma 值 ×1e6，CE 年 = 1950 - year。 */
+interface AgeInterval {
+  older: number; younger: number             // a BP，older >= younger
+  olderUncertainty?: number; youngerUncertainty?: number   // ±a（1σ 或注明）
+  basis: 'radiometric' | 'calibrated-14c' | 'stratigraphic' | 'astrochronologic'
+       | 'molecular-clock' | 'modelled' | 'historical' | 'editorial-window'
+  display?: 'Ma' | 'ka' | 'a BP' | 'BCE/CE'
+}
+```
+
+- `fromMa`、`fromHomoAge`、`formatAge(interval, locale)`；一律不改写源数据，只做视图换算。
+- 年代表：`ChronoScale { id, version, source, units: ChronoUnit[] }`，`ChronoUnit` 沿用 Evo 的 `oid/pid/itp/eag/lag` 语义，`itp` 扩到
+  `eon|era|period|subperiod|epoch|subepoch|age|subage`，并允许**并列尺度**：ICS 年代地层、MIS 海洋同位素阶段、区域考古分期
+  （如黎凡特旧石器分期）。并列尺度在时间轴上分泳道显示，不混成一棵树。
+- `resolveUnits(scale, age)` 返回各层级当前单元；`visibleBands(scale, window, pxPerYear)` 按缩放决定展开到哪一级。
+
+### 2.2 证据（统一 Homo Source 与 Evo Claim）
+
+```ts
+interface SourceRecord { id; title; authors?; year?; doi?; url?; locator?; license?; accessed? }
+interface ClaimLink { sourceId; relation: 'supports'|'contradicts'|'contextualizes'; pages?; table?; figure?; quote? }
+interface Claim {
+  id; subject: ContentRef; statement: LocalizedText
+  nature: 'scientific' | 'editorial' | 'illustrative'   // 对应 AGENTS 的三类区分
+  confidence: 'high'|'medium'|'low'|'contested'; links: ClaimLink[]
+}
+type LocalizedText = { en: string; zh?: string }
+```
+
+Homo 的 `sourceIds + locator` 可无损映射为 `ClaimLink[]`（relation 默认 `supports`），不需改库即可输出。
+
+### 2.3 引用与跨站同一性
+
+```ts
+type ContentRef = `${'evo'|'homo'}:${string}:${string}`     // 例 evo:event:k-pg-extinction、homo:entity:out-of-africa
+interface SameAs { wikidata?: string; pbdb?: number; col?: string; isogg?: string; glottocode?: string }
+```
+
+跨站链接只靠 `ContentRef` 与 `SameAs`，不共享主键。
+
+### 2.4 事件 + 结算量度（“结算看板”通用化）
+
+```ts
+interface ContentEvent {
+  id; ref: ContentRef; title: LocalizedText
+  kind: 'extinction'|'bottleneck'|'radiation'|'origin'|'climate'|'volcanic'|'impact'
+      | 'sea-level'|'admixture'|'cultural-transition'|'epidemic'|'dispersal'
+  time: AgeInterval; phases?: { id; label: LocalizedText; time: AgeInterval }[]  // 多幕：LOME 两幕、Kellwasser/Hangenberg
+  boundary?: { scale: string; unitId: string }                                   // 关联年代表界线
+  footprint?: GeoJSON.Geometry; regions?: string[]
+  participants?: { ref: ContentRef; role: 'affected'|'survivor'|'radiated'|'source'|'target'|'carrier' }[]
+  measures?: Measure[]; causes?: Hypothesis[]; recovery?: Measure[]
+  claims: string[]; sameAs?: SameAs
+}
+interface Measure {
+  metric: string            // 'genus-loss'|'species-loss'|'family-loss'|'population-decline'|'duration'|'temperature-anomaly'…
+  scope: LocalizedText      // 口径：如“海洋属，Sepkoski 汇编”、“欧亚大型哺乳动物 >44 kg”
+  value?: number; low?: number; high?: number; unit: string
+  method?: string; claimId: string                       // 没有 claim 就不写这条
+}
+interface Hypothesis { id; label: LocalizedText; claims: ClaimLink[]; status: 'leading'|'contributing'|'contested'|'rejected' }
+```
+
+规则：`EventLedger` 只允许在**同 metric + 同 scope** 的量度之间排序比较，不同口径并列显示但不排名（避免把“海洋属损失”和“种损失”放一起比）。
+
+两站用法：
+- Evo：五大 + 中小灭绝、OAE、PETM。
+- Homo：Toba（~74 ka，争议性瓶颈）、坎帕尼亚火山灰（~39.8 ka）、Heinrich 事件、新仙女木、8.2 ka、4.2 ka、尼安德特人消失、黑死病（带古 DNA 证据的人口下降）。
+- 共享：晚第四纪巨型动物灭绝由 Evo 拥有，Homo 引用同一事件包并叠加人类扩张时间。
+
+### 2.5 迁徙 / 扩散
+
+```ts
+interface Dispersal {
+  id; ref: ContentRef; title: LocalizedText
+  subject: ContentRef
+  subjectKind: 'taxon'|'population'|'ancestry'|'haplogroup'|'language'|'culture'|'technology'
+  legs: DispersalLeg[]; claims: string[]
+}
+interface DispersalLeg {
+  id; from: PlaceRef | AreaRef; to: PlaceRef | AreaRef; time: AgeInterval
+  via?: PlaceRef[]                        // 有证据的中途点（遗址、样本）
+  route?: GeoJSON.LineString              // 可选；无则只画端点间示意弧
+  routeStatus: 'evidenced-waypoints'|'inferred'|'schematic'
+  corridorKm?: number                     // 不确定走廊宽度
+  mode?: 'overland'|'coastal'|'maritime'|'unknown'
+  frame: 'present-day' | { model: string; ageMa: number }   // 深时扩散须声明板块重建帧
+  claims: string[]
+}
+```
+
+- 渲染（orbcraft overlays）：大圆加密、跨日界线处理、按时间游标推进的箭头、`schematic` 虚线、`inferred` 半透明走廊、
+  `evidenced-waypoints` 实线并标出 via 点；路线永远不暗示比证据更精确。
+- 深时（Evo）：存现代坐标的证据点，显示时用 orbcraft tectonics 按 `frame` 旋转；Homo 为 present-day，可选叠加古海岸（已有 PaleoMIST/区域海岸线）。
+- 共享：人属走出非洲（Homo erectus 由 Evo 和 Homo 共用一条 Dispersal，Homo 拥有）、美洲大交换（Evo 拥有）。
+
+### 2.6 谱系
+
+```ts
+interface LineageTree {
+  id; kind: 'phylogeny'|'y-haplogroup'|'mt-haplogroup'|'language-family'
+  nodes: { id; parent: string|null; label: string; age?: AgeInterval; ageKind?: 'tmrca'|'formed'|'divergence'; claims: string[] }[]
+  alternatives?: { id; edges: [string,string][]; claims: string[] }[]   // 竞争拓扑
+}
+```
+
+由 `orbcraft/graph` 布局；选中节点 → 地图高亮相关样本与 Dispersal → 时间轴跳到其年龄区间（三视图联动组件）。
+
+## 3. Homo 遗传类群内容
+
+新增 kind（Homo `shared/model.ts`，需先与当前 Homo 写入者对齐）：
+
+| kind | 内容 | 关键字段 |
+|---|---|---|
+| `haplogroup` | Y-DNA / mtDNA 单倍群节点 | 树位置、TMRCA/形成时间区间（`molecular-clock`）、来源树版本 |
+| `ancestry` | 祖源成分：WHG、EHG、ANE、安纳托利亚新石器农人、伊朗新石器、草原祖源、东亚北/南等 | 定义样本集、建模方法（qpAdm 等）、时间范围 |
+| `ancient-sample` | 古 DNA 个体 | 遗址（现代坐标）、年代（`calibrated-14c` 或考古背景）、单倍群、祖源比例、出版物 |
+| `admixture` 事件 | 尼安德特/丹尼索瓦渗入、草原祖源进入欧洲等 | `ContentEvent(kind:'admixture')`，比例与时间均为带 claim 的 Measure |
+
+呈现：
+- 时间切片样本地图（按单倍群或祖源着色），配合 Dispersal 推断腿段；
+- 单倍群树 ↔ 地图 ↔ 时间轴联动；
+- 现代人群频率图单独一层，标注“现今分布，不代表迁徙路线或时间”。
+
+不可省的护栏（写进 claim 校验与 UI 文案）：
+- 单倍群 ≠ 人群 ≠ 语言 ≠ 文化 ≠ 族群；单倍群树的 TMRCA ≠ 到达某地的时间；
+- 现代频率不能推出古代路线；祖源比例是模型结果，必须带方法与样本集；
+- 不使用种族化表述；现代人群数据注意知情同意与发布条款。
+
+候选来源（许可均待逐一核实后再入库）：AADR（Allen Ancient DNA Resource）、PhyloTree（mtDNA）、ISOGG / YFull（Y 树与 TMRCA）、
+各原始论文补充表。只用能核对到表格/补充材料定位的数值。
+
+## 4. 内容包（站点间交换）
+
+```
+orbcraft.content/v1
+{ format, version, producer: 'evo'|'homo', generatedAt, license,
+  sources[], claims[], events[], dispersals[], trees[], scales[], checksums }
+```
+
+- 生产方构建时导出静态 JSON（如 Evo `/evo/packs/ics-2026-06.json`、`/evo/packs/quaternary-extinction.json`；
+  Homo `/packs/hominin-dispersals.json`）。
+- 消费方**构建时**拉取并按 sha256 钉住版本（同 vendor tarball 的做法），运行时不跨站依赖。
+- `validateContentPack` 校验：区间合法、每条 Measure 有 claim、每个 claim 至少一条 link、ContentRef 可解析、`frame` 已声明。
+- 交换计划：Evo → Homo：ICS 年代表、晚第四纪灭绝、更新世气候事件；Homo → Evo：人属扩散、古人类事件（供 Evo 人科节点引用）。
+
+## 5. 共用 UI（orbcraft/react/content，可选依赖）
+
+- `<TimeAxis>`：对数/线性/分段（合并 Homo 的 KNEE 对数轴与 Evo 的分层色带）；多泳道（年代表、MIS、事件标记、扩散腿段）；按缩放逐级展开。
+- `<EventLedger>`：结算看板。卡片/表格切换，同口径排序，量度带不确定度条，成因假说证据计数（支持/反对），点击回调交给应用路由。
+- `<EvidenceList>` / `<ClaimBadge>`：统一证据呈现（性质、置信度、定位）。
+- `<DispersalLegend>`：路线状态图例（证据/推断/示意）。
+- 文案由应用传入（不引入 i18n 库），样式用 CSS 变量便于各站主题。
+
+## 6. 分期
+
+1. **orbcraft 0.11**：`content` 模块（类型、校验、时间换算、年代表解析、内容包读写）+ 单测；不含任何数据。
+2. **看板与时间轴**：`EventLedger`、`TimeAxis`；Evo 灭绝看板采用；Homo 气候事件采用。
+3. **扩散层**：`drawDispersals` + 走廊 + 帧旋转；Homo 9 条迁徙补腿段；Evo 生物地理扩散。
+4. **Homo 遗传内容**：新 kind、单倍群树（graph 联动）、古 DNA 样本层；内容包双向交换上线。
+
+## 7. 协调事项
+
+- Evo 当前有 Sol 线程在实现灭绝结算 schema：应让其字段与 §2.4 `ContentEvent/Measure/Hypothesis` 同名同义，后续可零成本迁到共用包。
+- Homo 当前有 Sol 线程在补数据：迁徙路线数据按 §2.5 `DispersalLeg` 的 `routeStatus/frame/claims` 收集，即使 schema 尚未落库也可先存在 `data` 字段中。
+- 依 `AGENTS.md`，改动 Homo/Evo 前先与其活跃写入者核对。

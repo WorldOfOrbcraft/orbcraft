@@ -1,0 +1,59 @@
+import React, {useEffect, useRef, useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {geoEquirectangular} from 'd3-geo'
+import {TimeAxis, EventLedger, EvidenceList, DispersalLegend} from '../../dist/react-content.js'
+import {dispersalFrames, fromKa, fromMa, indexChronoScale, indexClaims} from '../../dist/content.js'
+import {drawDispersals} from '../../dist/overlays.js'
+
+const scale = indexChronoScale({id: 'mini', version: 't', title: {en: 'Mini'}, nature: 'chronostratigraphic', source: 'fixture', units: [
+  {id: 'phan', parent: null, rank: 'eon', name: {en: 'Phanerozoic'}, older: 538.8e6, younger: 0, color: '#9ad9ea'},
+  {id: 'meso', parent: 'phan', rank: 'era', name: {en: 'Mesozoic'}, older: 251.902e6, younger: 66e6, color: '#67c5ca'},
+  {id: 'ceno', parent: 'phan', rank: 'era', name: {en: 'Cenozoic'}, older: 66e6, younger: 0, color: '#f2f91d'},
+  {id: 'pal', parent: 'phan', rank: 'era', name: {en: 'Paleozoic'}, older: 538.8e6, younger: 251.902e6, color: '#99c08d'},
+  {id: 'cret', parent: 'meso', rank: 'period', name: {en: 'Cretaceous'}, older: 143.1e6, younger: 66e6, color: '#7fc64e'},
+  {id: 'maas', parent: 'cret', rank: 'age', name: {en: 'Maastrichtian'}, older: 72.2e6, younger: 66e6, color: '#f2fa8c'},
+]})
+const sources = [{id: 's1', title: 'Source one', doi: '10.1/x'}, {id: 's2', title: 'Source two'}]
+const claims = [{id: 'c1', subject: 'x', statement: {en: 'Claim one'}, nature: 'scientific', confidence: 'high', links: [{sourceId: 's1', relation: 'supports', pages: '4'}]}]
+const scope = {en: 'Marine genera, compendium'}
+const events = [
+  {id: 'permian', ref: 'evo:event:permian', kind: 'extinction', title: {en: 'End-Permian'}, time: fromMa(251.941, 251.88), claims: ['c1'],
+    measures: [{metric: 'genus-loss', scope, value: 56, low: 50, high: 62, unit: '%', claimId: 'c1'}],
+    causes: [{id: 'v', label: {en: 'Siberian Traps'}, status: 'leading', claims: [{sourceId: 's1', relation: 'supports'}]}]},
+  {id: 'kpg', ref: 'evo:event:kpg', kind: 'extinction', title: {en: 'K–Pg'}, time: fromMa(66.1, 66), claims: ['c1'],
+    measures: [{metric: 'genus-loss', scope, value: 40, unit: '%', claimId: 'c1'}]},
+  {id: 'ord', ref: 'evo:event:ord', kind: 'extinction', title: {en: 'End-Ordovician'}, time: fromMa(445.2, 443.1), claims: ['c1'], phases: [
+    {id: 'p1', label: {en: 'Pulse 1'}, time: fromMa(445.2, 444.5)}, {id: 'p2', label: {en: 'Pulse 2'}, time: fromMa(443.8, 443.1)}]},
+]
+const dispersal = {id: 'ooa', ref: 'homo:dispersal:ooa', title: {en: 'Out of Africa'}, subject: 'homo:entity:sapiens', subjectKind: 'population', claims: ['c1'],
+  legs: [{id: 'l1', from: {kind: 'place', position: [38, 9]}, to: {kind: 'place', position: [100, 20]}, time: fromKa(70, 45), routeStatus: 'inferred', corridorKm: 400, frame: 'present-day', claims: ['c1']}]}
+
+function Map() {
+  const ref = useRef(null)
+  useEffect(() => {
+    const canvas = ref.current, ctx = canvas.getContext('2d')
+    const projection = geoEquirectangular().fitSize([360, 180], {type: 'Sphere'})
+    drawDispersals(ctx, projection, dispersalFrames([dispersal], 55000), {pixelsPerKm: 0.02})
+    const data = ctx.getImageData(0, 0, 360, 180).data
+    let painted = 0
+    for (let i = 3; i < data.length; i += 4) if (data[i]) painted++
+    canvas.dataset.painted = String(painted)
+  }, [])
+  return <canvas ref={ref} width={360} height={180} />
+}
+
+function Fixture() {
+  const [window_, setWindow] = useState({older: 538.8e6, younger: 0})
+  const [cursor, setCursor] = useState(100e6)
+  const [selected, setSelected] = useState(null)
+  useEffect(() => {Object.assign(window, {axisState: {window: window_, cursor, selected}})}, [window_, cursor, selected])
+  return <>
+    <div data-testid="axis"><TimeAxis width={600} window={window_} onWindowChange={setWindow} limits={{older: 538.8e6, younger: 0}} cursor={cursor} onCursorChange={setCursor}
+      scales={[scale]} markers={events.map(e => ({id: e.id, older: e.time.older, younger: e.time.younger, label: e.title.en, lane: 'extinction'}))} onMarkerSelect={setSelected} selectedMarker={selected} /></div>
+    <EventLedger events={events} selected={selected} onSelect={e => setSelected(e.id)} initialSort="severity" />
+    <EvidenceList claimIds={['c1', 'missing']} index={indexClaims(claims, sources)} />
+    <DispersalLegend />
+    <Map />
+  </>
+}
+createRoot(document.getElementById('host')).render(<Fixture />)
