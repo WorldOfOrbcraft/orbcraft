@@ -1,13 +1,21 @@
 /**
- * Shared content model for events, dispersals, lineages, evidence and time scales.
- * Pure TypeScript: no React, no application database, no bundled Earth or setting data.
- * Producers (Evo, Homo, setting atlases) own their data and exchange `ContentPack`s.
+ * Shared content model: worlds (frames, time systems, vocabulary registries), entities and
+ * relations, events with comparable measures, dispersals, lineages, region partitions,
+ * evidence and chrono scales. Pure TypeScript: no React, no application database and no
+ * bundled Earth or setting records. Earth history, deep time and fictional settings are all
+ * instances (`earthWorld`, `defineWorld`) and exchange `ContentPack`s.
  */
 export * from './types'
 export * from './time'
+export * from './calendar'
 export * from './scale'
 export * from './evidence'
+export * from './registry'
+export * from './profiles'
+export * from './world'
+export * from './entities'
 export * from './ledger'
 export * from './dispersal'
+export * from './regions'
 export * from './lineage'
 export * from './pack'
