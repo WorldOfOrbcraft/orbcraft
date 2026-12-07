@@ -235,3 +235,29 @@ export class Generation {
     return token === this.value
   }
 }
+
+/** One `Generation` per key, e.g. per parent node or per panel: bumping one key
+ * invalidates only the tokens taken for that key. */
+export class KeyedGenerations<K> {
+  private readonly values = new Map<K, number>()
+
+  current(key: K): number {
+    return this.values.get(key) ?? 0
+  }
+
+  bump(key: K): number {
+    const next = this.current(key) + 1
+    this.values.set(key, next)
+    return next
+  }
+
+  isCurrent(key: K, token: number): boolean {
+    return token === this.current(key)
+  }
+
+  /** Forget a key (its next token starts again) or, without one, every key. */
+  clear(key?: K): void {
+    if (arguments.length) this.values.delete(key as K)
+    else this.values.clear()
+  }
+}

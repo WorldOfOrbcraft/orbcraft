@@ -465,6 +465,153 @@ export function memoLast<A extends readonly unknown[], R>(
   return memo
 }
 
+/** Like `memoLast`, but `compute` receives the previous result so it can reuse its
+ * allocations (typed arrays, index structures) for the new arguments. */
+export function memoLastReuse<A extends readonly unknown[], R>(
+  compute: (previous: R | undefined, ...args: A) => R,
+  equals?: (previous: A, next: A) => boolean,
+): Memo<A, R> {
+  let last: R | undefined
+  const memo = memoLast((...args: A) => (last = compute(last, ...args)), equals)
+  const clear = memo.clear
+  memo.clear = () => { clear(); last = undefined }
+  return memo
+}
+
+export interface KeyedMemo<K, A extends readonly unknown[], R> {
+  (key: K, ...args: A): R
+  /** Forget the result for one key. */
+  delete(key: K): boolean
+  clear(): void
+}
+
+/** Remember one result per key object, held weakly: the entry goes away with the key.
+ * Further arguments are compared like `memoLast` (only the latest per key is kept). */
+export function memoWeak<K extends object, A extends readonly unknown[], R>(
+  compute: (key: K, ...args: A) => R,
+  equals?: (previous: A, next: A) => boolean,
+): KeyedMemo<K, A, R> {
+  let slots = new WeakMap<K, Memo<A, R>>()
+  const memo = ((key: K, ...args: A) => {
+    let slot = slots.get(key)
+    if (!slot) { slot = memoLast((...rest: A) => compute(key, ...rest), equals); slots.set(key, slot) }
+    return slot(...args)
+  }) as KeyedMemo<K, A, R>
+  memo.delete = key => slots.delete(key)
+  memo.clear = () => { slots = new WeakMap() }
+  return memo
+}
+
+/** Remember every result by key in a scope that is discarded as a whole, e.g. a
+ * per-call recursion memo. For a long-lived bounded cache use `ByteCache`. */
+export function memoMap<K, R>(compute: (key: K) => R): KeyedMemo<K, [], R> & { readonly size: number } {
+  const values = new Map<K, R>()
+  const memo = ((key: K) => {
+    if (values.has(key)) return values.get(key) as R
+    const value = compute(key)
+    values.set(key, value)
+    return value
+  }) as KeyedMemo<K, [], R> & { size: number }
+  memo.delete = key => values.delete(key)
+  memo.clear = () => values.clear()
+  Object.defineProperty(memo, 'size', { get: () => values.size })
+  return memo
+}
+
+export interface AsyncMemo<A extends readonly unknown[], R> {
+  (...args: A): Promise<R>
+  /** Abort the computation in flight and forget the remembered result. */
+  clear(reason?: unknown): void
+}
+
+/** An async `memoLast`: calls with the same arguments share one computation or its
+ * result; new arguments abort the superseded computation (its callers reject with
+ * the abort reason). A failed computation is not remembered. */
+export function memoLastAsync<A extends readonly unknown[], R>(
+  compute: (signal: AbortSignal, ...args: A) => Promise<R>,
+  equals: (previous: A, next: A) => boolean = (previous, next) => previous.length === next.length && previous.every((value, index) => Object.is(value, next[index])),
+): AsyncMemo<A, R> {
+  let slot: { args: A; promise: Promise<R>; controller: AbortController } | undefined
+  const memo = ((...args: A) => {
+    if (slot && equals(slot.args, args)) return slot.promise
+    slot?.controller.abort(new DOMException('Superseded', 'AbortError'))
+    const controller = new AbortController()
+    const promise = Promise.resolve().then(() => {
+      controller.signal.throwIfAborted()
+      return compute(controller.signal, ...args)
+    }).then(value => { controller.signal.throwIfAborted(); return value })
+    const current = { args, promise, controller }
+    slot = current
+    promise.catch(() => { if (slot === current) slot = undefined })
+    return promise
+  }) as AsyncMemo<A, R>
+  memo.clear = reason => {
+    slot?.controller.abort(reason ?? new DOMException('Cleared', 'AbortError'))
+    slot = undefined
+  }
+  return memo
+}
+
+export interface IdleResourceOptions<T> {
+  readonly create: () => Promise<T>
+  readonly dispose: (value: T) => void | Promise<void>
+  /** Dispose this long after the last holder released it (default 30 s). */
+  readonly idleMs?: number
+}
+
+/** A resource created on first use, shared by every holder and disposed once it was
+ * idle for `idleMs`, e.g. a database engine or worker. A failed creation is retried
+ * by the next `acquire`. */
+export class IdleResource<T> {
+  private current: Promise<T> | undefined
+  private holders = 0
+  private timer: ReturnType<typeof setTimeout> | undefined
+  readonly idleMs: number
+
+  constructor(private readonly options: IdleResourceOptions<T>) {
+    this.idleMs = options.idleMs ?? 30_000
+    if (!(this.idleMs >= 0)) throw new RangeError('Invalid idle time')
+  }
+
+  /** Whether the resource exists or is being created. */
+  get active(): boolean { return this.current !== undefined }
+
+  async acquire(): Promise<{ value: T; release(): void }> {
+    if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined }
+    this.holders++
+    if (!this.current) {
+      const created = this.options.create()
+      this.current = created
+      created.catch(() => { if (this.current === created) this.current = undefined })
+    }
+    let value: T
+    try { value = await this.current } catch (error) { this.holders--; throw error }
+    let held = true
+    return { value, release: () => { if (held) { held = false; this.leave() } } }
+  }
+
+  /** Run `use` with the resource and release it afterwards. */
+  async use<R>(use: (value: T) => Promise<R> | R): Promise<R> {
+    const lease = await this.acquire()
+    try { return await use(lease.value) } finally { lease.release() }
+  }
+
+  private leave(): void {
+    if (--this.holders > 0) return
+    this.timer = setTimeout(() => { this.timer = undefined; void this.dispose() }, this.idleMs)
+  }
+
+  /** Dispose now (holders keep their value until they release it). */
+  async dispose(): Promise<void> {
+    if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined }
+    const current = this.current
+    this.current = undefined
+    if (!current) return
+    const value = await current.catch(() => undefined as T | undefined)
+    if (value !== undefined) await this.options.dispose(value)
+  }
+}
+
 export interface ConditionalResourceOptions<T> {
   /** Decode a 200 response. */
   readonly parse: (response: Response) => Promise<T>

@@ -254,6 +254,19 @@ that fails verification is never kept.
 - HTTP, `/server` `cacheControl(policy)` and `cacheHeaders(browser, cdn)` build
   Cache-Control and a CDN-specific header from named fields instead of strings.
 
+Added in 0.10.9, so no consumer keeps a hand-written memo, lifetime or wrap:
+
+- `/data/cache`: `memoLastReuse(compute(previous, ...args))` reuses the previous
+  result's allocations; `memoWeak(compute(keyObject, ...args))` keeps one result
+  per key object, released with it; `memoMap(compute)` is a per-scope memo (for
+  example one recursion); `memoLastAsync(compute(signal, ...args))` shares equal
+  calls and aborts superseded ones; `IdleResource({create, dispose, idleMs})`
+  shares a database engine or worker and disposes it after it went idle.
+- `/render/worker` `KeyedGenerations` keeps a generation per key (per parent,
+  per panel). Root `wrapAngle(value, period = 360, start = 0)` wraps into
+  `[start, start + period)`. `/data/stream` `checkContentLength(response, max)`
+  rejects an oversized declared length before reading and cancels the body.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against

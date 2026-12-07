@@ -331,3 +331,18 @@ export async function readDeclaredBody(response: Response, options: DeclaredBody
   if (body.byteLength !== declared) throw fail({kind: 'mismatch', declared, actual: body.byteLength})
   return new Uint8Array(body)
 }
+
+/** Reject a response whose declared `Content-Length` exceeds `maximumBytes` before
+ * reading it; the body is cancelled first. A missing or unparseable length passes, so
+ * pair this with a bounded reader. Returns the declared length, or null. */
+export async function checkContentLength(response: Response, maximumBytes: number, createError?: (declared: number) => unknown): Promise<number | null> {
+  if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) throw new RangeError('Invalid response byte limit')
+  const raw = response.headers.get('content-length')
+  const declared = raw === null || raw.trim() === '' ? Number.NaN : Number(raw)
+  if (!Number.isSafeInteger(declared) || declared < 0) return null
+  if (declared > maximumBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    throw createError ? createError(declared) : new Error(`Response declares ${declared} bytes, more than ${maximumBytes}`)
+  }
+  return declared
+}
