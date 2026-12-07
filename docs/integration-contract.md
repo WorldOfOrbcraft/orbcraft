@@ -302,6 +302,17 @@ Added in 0.10.11:
 - `/terrain/grid` `countSetBits(bytes, bitLength, order)` takes the bit order of
   a partial last byte (default LSB-first).
 
+Added in 0.10.12:
+
+- `/data/concurrency`: `poll(task, ms, {immediate, whenVisible, refreshOn, signal,
+  onError})` with joined overlapping runs, `refresh` and `stop`; `frameLoop(tick)`
+  calls `tick(elapsedMs, now)` every frame until it returns false or is stopped.
+- `/data/verified`: `fetchText(url)`, the text counterpart of `fetchJson`. Both
+  take `retry` (the `fetchWithRetry` policy), `acquire` (an admission lease held
+  until the body is read), `requireContentLength` and `contentType`; new failure
+  kinds `length` and `contentType`.
+- `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
 Use `fetchVerified` or `fetchVerifiedJson` from `/data/verified` for a published file
 pinned by hashes. `sha256` covers the bytes as transmitted; for a gzip body
 `sourceSha256` covers the decoded bytes. A plain body is checked against
