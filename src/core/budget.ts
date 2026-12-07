@@ -34,9 +34,10 @@ export class FrameBudget {
 export class LatestRequest<T> {
   private controller: AbortController | null = null
   private revision = 0
-  async run(load: (signal: AbortSignal) => Promise<T>, publish: (result: T) => void): Promise<void> {
+  /** `discard` releases a result that arrived after it was superseded (e.g. closes an ImageBitmap). */
+  async run(load: (signal: AbortSignal) => Promise<T>, publish: (result: T) => void, discard?: (result: T) => void): Promise<void> {
     this.controller?.abort(); const controller = this.controller = new AbortController(), revision = ++this.revision
-    try {const result = await load(controller.signal); if (revision === this.revision && !controller.signal.aborted) publish(result)}
+    try {const result = await load(controller.signal); if (revision === this.revision && !controller.signal.aborted) publish(result); else discard?.(result)}
     catch (error) {if (!controller.signal.aborted) throw error}
   }
   cancel() {++this.revision; this.controller?.abort()}

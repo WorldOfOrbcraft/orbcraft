@@ -100,3 +100,15 @@ export function nearestIndexLinear(values: ArrayLike<number>, value: number): nu
   }
   return best
 }
+
+/** The first index in [0, length) for which `predicate(index)` is false, given that it is
+ * true for a prefix and false afterwards; `length` when it is true everywhere. */
+export function partitionPoint(length: number, predicate: (index: number) => boolean): number {
+  let low = 0, high = length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (predicate(middle)) low = middle + 1
+    else high = middle
+  }
+  return low
+}

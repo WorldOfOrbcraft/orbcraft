@@ -676,6 +676,41 @@ export interface HttpRange {
   readonly etag: string | null
 }
 
+export interface RangeResponseExpectation {
+  readonly start: number
+  /** Inclusive end that was requested; the reply may end earlier at EOF. */
+  readonly end?: number
+  /** Known total size of the resource. */
+  readonly total?: number
+  /** Required strong validator (ETag). */
+  readonly etag?: string | null
+  /** Accept a 200 with the whole resource for a range starting at 0. */
+  readonly allowFull?: boolean
+}
+
+/** Check a ranged response (status, Content-Range, total and strong ETag) before its
+ * body is read; the body is cancelled on failure. */
+export async function validateRangeResponse(response: Response, expected: RangeResponseExpectation,
+  createError: (message: string) => unknown = message => new Error(message)): Promise<{start: number; end: number; total: number | null; etag: string | null; full: boolean}> {
+  const fail = async (message: string): Promise<never> => { await response.body?.cancel().catch(() => undefined); throw createError(message) }
+  const etag = strongEtag(response.headers.get('etag'))
+  if (expected.etag != null && etag !== expected.etag) return fail('Range response does not match the expected ETag')
+  if (response.status === 200 && expected.allowFull && expected.start === 0) {
+    const length = Number(response.headers.get('content-length') ?? Number.NaN)
+    const total = Number.isSafeInteger(length) ? length : null
+    if (expected.total !== undefined && total !== null && total !== expected.total) return fail('Full response has an unexpected size')
+    return {start: 0, end: total === null ? -1 : total - 1, total, etag, full: true}
+  }
+  if (response.status !== 206) return fail(`Invalid range response (${response.status})`)
+  const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/.exec(response.headers.get('content-range') ?? '')
+  if (!match) return fail('Missing or invalid Content-Range')
+  const start = Number(match[1]), end = Number(match[2]), total = match[3] === '*' ? null : Number(match[3])
+  if (start !== expected.start || end < start || (total !== null && end >= total)) return fail('Range response covers other bytes')
+  if (expected.end !== undefined && end !== (total === null ? expected.end : Math.min(expected.end, total - 1))) return fail('Range response covers other bytes')
+  if (expected.total !== undefined && total !== expected.total) return fail('Range response reports another total size')
+  return {start, end, total, etag, full: false}
+}
+
 export interface HttpRangeReaderOptions {
   /** Immutable asset version. Enables retention when the server has no strong ETag. */
   version?: string

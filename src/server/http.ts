@@ -63,6 +63,11 @@ export function cacheHeaders(browser: CachePolicy | string, cdn?: CachePolicy | 
   return cdn === undefined ? {'Cache-Control': value(browser)} : {'Cache-Control': value(browser), [cdnHeader]: value(cdn)}
 }
 
+/** Set every header in `headers` (e.g. from `cacheHeaders`) on a response. */
+export function setHeaders(response: Pick<ResponseLike, 'setHeader'>, headers: Record<string, string | number | readonly string[]>): void {
+  for (const [name, value] of Object.entries(headers)) response.setHeader(name, value as string)
+}
+
 /** `headers` adds or overrides headers, e.g. a CDN-specific cache policy. */
 export function sendJson(response: ResponseLike, status: number, body: unknown, cacheControl = NO_STORE, headers: Record<string, string> = {}): void {
   response.statusCode = status
