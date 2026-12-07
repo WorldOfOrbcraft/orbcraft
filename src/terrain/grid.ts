@@ -64,12 +64,17 @@ export function decodeInt16Grid(bytes: ArrayBuffer, width: number, height: numbe
   return values
 }
 
-/** Number of set bits in `bytes` (optionally only the first `bitLength` bits, LSB-first within a byte like `bitmaskBit`). */
-export function countSetBits(bytes: Uint8Array, bitLength = bytes.length * 8): number {
+/** Number of set bits among the first `bitLength` bits of `bytes`. A partial last byte
+ * is read in `order`: 'lsb' (default, bit 0 first) or 'msb' (like `bitmaskBit`). */
+export function countSetBits(bytes: Uint8Array, bitLength = bytes.length * 8, order: 'lsb' | 'msb' = 'lsb'): number {
   let count = 0
   const whole = Math.min(bytes.length, bitLength >>> 3)
   for (let i = 0; i < whole; i++) { let v = bytes[i]; v = v - ((v >> 1) & 0x55); v = (v & 0x33) + ((v >> 2) & 0x33); count += (v + (v >> 4)) & 0x0f }
   const rest = bitLength - whole * 8
-  if (rest > 0 && whole < bytes.length) { const v = bytes[whole] & ((1 << rest) - 1); for (let bit = 0; bit < rest; bit++) count += (v >> bit) & 1 }
+  if (rest > 0 && whole < bytes.length) {
+    const mask = order === 'msb' ? (0xff << (8 - rest)) & 0xff : (1 << rest) - 1
+    let v = bytes[whole] & mask
+    while (v) { count += v & 1; v >>= 1 }
+  }
   return count
 }
