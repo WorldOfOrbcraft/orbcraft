@@ -126,14 +126,42 @@ test('readOnlyHandler guards methods and turns errors into a JSON envelope', asy
   expect(boom.body).not.toContain('secret')
 })
 
-test('sendCached answers 304, passes gzip through and decodes for clients without gzip', () => {
+test('sendCached negotiates gzip and validates only the selected representation', () => {
   const body = gzipSync(Buffer.from('{"ok":true}'))
-  const fresh = fakeResponse(); sendCached({headers: {'accept-encoding': 'gzip, br'}}, fresh, {etag: 'abc', body, gzip: true})
-  expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag]).toEqual([200, 'gzip', '"abc"'])
-  const plain = fakeResponse(); sendCached({headers: {}}, plain, {etag: 'abc', body, gzip: true})
-  expect(plain.body.toString()).toBe('{"ok":true}')
-  const same = fakeResponse(); sendCached({headers: {'if-none-match': 'W/"abc"'}}, same, {etag: 'abc', body, gzip: true})
+  const request = headers => {
+    const response = fakeResponse()
+    sendCached({headers}, response, {etag: '"abc"', body, gzip: true})
+    return response
+  }
+  const gzip = request({'accept-encoding': 'GZIP, br'})
+  expect(gzip.statusCode).toBe(200)
+  expect(gzip.headers['content-encoding']).toBe('gzip')
+  expect(gzip.body).toEqual(body)
+  const identity = request({'accept-encoding': 'gzip;q=0, identity;q=1'})
+  expect(identity.statusCode).toBe(200)
+  expect(identity.headers['content-encoding']).toBeUndefined()
+  expect(identity.body.toString()).toBe('{"ok":true}')
+  expect(identity.headers.etag).not.toBe(gzip.headers.etag)
+  expect(identity.headers.vary).toBe('Accept-Encoding')
+
+  const other = request({'accept-encoding': 'identity', 'if-none-match': gzip.headers.etag})
+  expect(other.statusCode).toBe(200)
+  expect(other.body.toString()).toBe('{"ok":true}')
+  const same = request({'accept-encoding': 'gzip', 'if-none-match': 'W/' + gzip.headers.etag})
   expect(same.statusCode).toBe(304)
+  expect(same.headers.etag).toBe(gzip.headers.etag)
+  expect(same.headers.vary).toBe('Accept-Encoding')
+
+  expect(request({}).headers.etag).toBe(identity.headers.etag)
+  expect(request({'accept-encoding': ''}).headers.etag).toBe(identity.headers.etag)
+  expect(request({'accept-encoding': 'gzip;q=0.5, identity;q=0.8'}).headers.etag).toBe(identity.headers.etag)
+  expect(request({'accept-encoding': '*;q=0.5'}).headers.etag).toBe(gzip.headers.etag)
+  expect(request({'accept-encoding': 'gzip;q=0, *'}).headers.etag).toBe(identity.headers.etag)
+  expect(request({'accept-encoding': 'identity;q=0, *;q=0', 'if-none-match': '*'}).statusCode).toBe(406)
+
+  const uncompressed = fakeResponse()
+  sendCached({headers: {'if-none-match': '"abc"'}}, uncompressed, {etag: 'abc', body: Buffer.from('{"ok":true}')})
+  expect(uncompressed.statusCode).toBe(304)
 })
 
 test('parseOffsetPage and parseBbox validate query parameters', () => {

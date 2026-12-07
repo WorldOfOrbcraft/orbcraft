@@ -84,8 +84,22 @@ function matchesEtag(request: RequestLike, etag: string): boolean {
   return value.split(',').some(tag => { const trimmed = tag.trim(); return trimmed === '*' || trimmed.replace(/^W\//, '') === etag })
 }
 
+function selectStoredGzipEncoding(header: string | undefined): 'gzip' | 'identity' | null {
+  const qualities = new Map<string, number>()
+  for (const value of (header ?? '').split(',')) {
+    const match = /^\s*(gzip|x-gzip|identity|\*)\s*(?:;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(value)
+    if (match) qualities.set(match[1].toLowerCase(), Number(match[2] ?? 1))
+  }
+  const wildcard = qualities.get('*')
+  const gzip = qualities.get('gzip') ?? qualities.get('x-gzip') ?? wildcard ?? 0
+  const identity = qualities.get('identity')
+  if (gzip > 0 && (identity === undefined || gzip >= identity)) return 'gzip'
+  return (identity ?? (wildcard === 0 ? 0 : 1)) > 0 ? 'identity' : null
+}
+
 export interface CachedBody {
-  /** Strong validator, quoted or not; usually a content hash. */
+  /** Strong validator, quoted or not; usually a content hash. For stored gzip,
+   * each representation's validator adds its encoding to this value. */
   readonly etag: string
   readonly body: Uint8Array
   /** `body` is gzip encoded; it is passed through to clients that accept gzip and decoded for the rest. */
@@ -96,21 +110,28 @@ export interface CachedBody {
 
 /** Send bytes with an ETag, answering a matching If-None-Match with 304. */
 export function sendCached(request: RequestLike, response: ResponseLike, cached: CachedBody): void {
-  const etag = cached.etag.startsWith('"') ? cached.etag : `"${cached.etag}"`
+  const encoding = cached.gzip ? selectStoredGzipEncoding(request.headers['accept-encoding']) : 'identity'
+  if (cached.gzip) response.setHeader('Vary', 'Accept-Encoding')
+  if (encoding === null) {
+    response.statusCode = 406
+    response.setHeader('Cache-Control', NO_STORE)
+    response.end()
+    return
+  }
+  const opaqueTag = cached.etag.startsWith('"') ? cached.etag.slice(1, -1) : cached.etag
+  const etag = `"${opaqueTag}${cached.gzip ? `:${encoding}` : ''}"`
   response.setHeader('ETag', etag)
   response.setHeader('Cache-Control', cached.cacheControl ?? MUTABLE_CONTENT)
   response.setHeader('X-Content-Type-Options', 'nosniff')
-  if (cached.gzip) response.setHeader('Vary', 'Accept-Encoding')
   if (matchesEtag(request, etag)) {
     response.statusCode = 304
     response.end()
     return
   }
-  const acceptsGzip = /\bgzip\b/.test(String(request.headers['accept-encoding'] ?? ''))
   response.statusCode = 200
   response.setHeader('Content-Type', cached.contentType ?? 'application/json; charset=utf-8')
-  if (cached.gzip && acceptsGzip) response.setHeader('Content-Encoding', 'gzip')
-  response.end(cached.gzip && !acceptsGzip ? gunzipSync(cached.body) : cached.body)
+  if (encoding === 'gzip') response.setHeader('Content-Encoding', 'gzip')
+  response.end(cached.gzip && encoding === 'identity' ? gunzipSync(cached.body) : cached.body)
 }
 
 export interface OffsetPage {
