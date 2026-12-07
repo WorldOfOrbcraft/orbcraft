@@ -218,3 +218,10 @@ orbcraft.content/v1
 
 扩展方式：站点用 `extendRegistry` 或自己的 `ContentProfile` 增加类型、属性、关系、事件种类、角色、指标和校验器；不改 orbcraft。
 区域用 `RegionLayer` 共享边界多边形，邻接由共享边计算并与声明比对，归属随时间由 `RegionAssignment` 表达。
+
+## 9. 精细化与真实天体（0.13.0）
+
+- **区域边界细化**：`refineRegionLayer` 按共享边（与方向无关的端点键）做带种子的中点位移细化。同一条边在两侧区域、父子层与各时间切片中得到完全相同的顶点，分区保持无缝；与其他边或自身交叉的边自动减小位移重试，最终退回直边；`lock` 保留有出处的描摹边。结果带 `refinement.nature = 'illustrative'`，新增顶点是示意细节，不是证据，源图层保持不变。河流、山脊、道路用 `refineLine`，沿边界走时复用该边的细化点。
+- **航段**：`routeStatus: 'endpoints-only'` 表示仅两端有证据，只画端点。
+- **坐标框**：球面框可标 `radiusStatus: 'unknown'`（体心方向可用，距离不可用）；`inertial` 框（ICRF、ECLIPJ2000 等）承载轨迹而非地点。
+- **星历与时间尺度**：`EphemerisRef` 记录 SPK/Horizons/TLE 引用与覆盖期，库只校验不读核；`convertInstant` 在 UTC/TAI/TT/TDB 间换算。

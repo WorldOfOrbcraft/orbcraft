@@ -5,6 +5,7 @@ import {checkChronoScale} from './scale'
 import {checkRegionTopology, type TopologyOptions} from './regions'
 import {checkAttribute, entityAttributes, isTypeOf, type ContentRegistry} from './registry'
 import {dateToBP, timeSystemOf} from './calendar'
+import {instantMs, convertInstant} from './timescales'
 import type {WorldDefinition} from './world'
 import {CONTENT_PACK_FORMAT, type AgeInterval, type Claim, type ContentPack, type SourceRecord, type WorldFrame} from './types'
 
@@ -166,7 +167,34 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
     intervalProblems(`${base}/time`, a.time, problems)
     a.claims.forEach(id => claimRef(base, id))
   }
+  const ephemerides = new Map((pack.ephemerides ?? []).map(e => [e.id, e]))
+  unique('ephemerides', pack.ephemerides)
+  for (const e of pack.ephemerides ?? []) {
+    const base = `ephemerides/${e.id}`
+    const frame = frames.get(e.frame)
+    if (!frame) problems.push({path: base, message: `unknown frame ${e.frame}`})
+    else if (frame.shape !== 'inertial') problems.push({path: base, message: `frame ${e.frame} is not inertial`})
+    if (!e.target || !e.center) problems.push({path: base, message: 'target and center are required'})
+    if (!e.url && !e.file) problems.push({path: base, message: 'url or file is required'})
+    try {
+      if (instantMs(e.coverage.start) > instantMs(e.coverage.end)) problems.push({path: base, message: 'coverage starts after it ends'})
+    } catch {problems.push({path: base, message: 'coverage bounds must be ISO instants'})}
+    e.claims.forEach(id => claimRef(base, id))
+  }
   for (const dispersal of pack.dispersals ?? []) for (const leg of dispersal.legs) {
+    if (leg.ephemeris) {
+      const path = `dispersals/${dispersal.id}/legs/${leg.id}`
+      const e = ephemerides.get(leg.ephemeris)
+      if (!e) problems.push({path, message: `unknown ephemeris ${leg.ephemeris}`})
+      else if (leg.time.dates?.older && leg.time.dates?.younger) {
+        try {
+          // Day-precise leg dates overlap the coverage window (compared in UTC).
+          const start = instantMs(convertInstant(e.coverage.start, e.coverage.scale, 'UTC')), end = instantMs(convertInstant(e.coverage.end, e.coverage.scale, 'UTC'))
+          const from = instantMs(leg.time.dates.older), to = instantMs(leg.time.dates.younger) + 86_400_000
+          if (to < start || from > end) problems.push({path, message: `leg dates fall outside the coverage of ephemeris ${e.id}`})
+        } catch {/* dates before 1972 or outside the ISO range: coverage is not compared */}
+      }
+    }
     for (const anchor of [leg.from, leg.to, ...(leg.via ?? [])]) frameRef(`dispersals/${dispersal.id}/legs/${leg.id}`, anchor.frame)
     if (typeof leg.frame === 'object' && 'world' in leg.frame) frameRef(`dispersals/${dispersal.id}/legs/${leg.id}`, leg.frame.world)
   }
@@ -181,6 +209,7 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
 
 function checkPosition(path: string, position: readonly number[], frame: WorldFrame | undefined, problems: PackProblem[]) {
   if (!Number.isFinite(position[0]) || !Number.isFinite(position[1])) {problems.push({path, message: 'position must be finite'}); return}
+  if (frame?.shape === 'inertial') {problems.push({path, message: `frame ${frame.id} is inertial: reference trajectories through ephemerides, not places`}); return}
   if (frame?.shape === 'plane' && frame.extent) {
     const [w, s, e, n] = frame.extent
     if (position[0] < w || position[0] > e || position[1] < s || position[1] > n) problems.push({path, message: `position lies outside frame ${frame.id}`})
@@ -248,6 +277,7 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
     entities: collect('entities', p => p.entities, e => e.ref),
     relations: collect('relations', p => p.relations),
     frames: collect('frames', p => p.frames),
+    ephemerides: collect('ephemerides', p => p.ephemerides),
     regionLayers: collect('regionLayers', p => p.regionLayers),
     regionAssignments: collect('regionAssignments', p => p.regionAssignments),
   }}

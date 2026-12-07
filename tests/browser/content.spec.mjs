@@ -51,7 +51,7 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
 
     await expect(page.locator('.oc-evidence a')).toHaveAttribute('href', 'https://doi.org/10.1/x')
     await expect(page.locator('.oc-evidence [data-missing]')).toHaveText('missing')
-    await expect(page.locator('.oc-dispersal-legend li')).toHaveCount(3)
+    await expect(page.locator('.oc-dispersal-legend li')).toHaveCount(4)
     expect(Number(await page.locator('canvas').first().getAttribute('data-painted'))).toBeGreaterThan(200)
     const regions = page.locator('canvas[data-picked]')
     const rbox = await regions.boundingBox()
