@@ -12,7 +12,9 @@ The lockfile verifies package integrity during a clean install.
 | root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
-| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts |
+| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints |
+| /content | Shared content model: events with comparable measures, dispersals, lineages, claims and sources, chrono scales, Earth and fictional time axes, content packs |
+| /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge and DispersalLegend for /content data |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
 | /react/popup | MapPopup alone, for hosts that draw their own canvas and do not need the terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
@@ -312,6 +314,31 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.11.0 (design and rules: `docs/shared-content-design.md`):
+
+- `/content` holds no data. Producers (Evo, Homo, setting atlases) own their
+  records and exchange `orbcraft.content/v1` packs; consumers pin a pack's
+  `contentPackDigest` the way they pin vendor tarballs.
+- Ages are years before 1950 (`older >= younger`); `fromMa`, `fromKa`,
+  `fromCalendar` (no year 0) and `formatAge` convert for display only. A
+  fictional setting declares `timeAxis: {kind: 'fictional', ...}` and stores
+  `epochOffset - year`, so every helper works and nothing maps it to Earth time.
+- `validateContentPack` requires every measure, leg and tree node claim to exist,
+  every claim to cite an existing source, every measure to state its scope (the
+  population and dataset the number describes), and legs to claim no more than
+  their status: `evidenced-waypoints` needs via places or a route; `inferred`
+  needs claims.
+- `buildLedger` ranks severity only among measures with the same metric, unit
+  and scope; other events stay unranked. `EventLedger` shows this in cards or a
+  table with cause evidence counts.
+- `visibleChronoBands` reveals finer ranks as the window narrows; `TimeAxis`
+  draws parallel scales, marker lanes and a cursor, zooms around the pointer and
+  keeps its anchor fixed on linear and log axes.
+- `dispersalFrames` gives the travelled part of each leg at an age along great
+  circles; `/overlays` `drawDispersals` styles it by route status and corridor.
+- `lineageGraphScene` turns a lineage tree with alternative topologies into a
+  `/graph` scene.
 
 Performance in 0.10.13 (same results, checked by the hashes in
 `artifacts/perf/baseline.jsonl`, now 23 cases covering raster frames in every

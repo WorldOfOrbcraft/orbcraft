@@ -1,0 +1,130 @@
+import {useMemo, useRef, type CSSProperties, type PointerEvent, type WheelEvent} from 'react'
+import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type TimeAxisMapping, type TimeWindow} from '../../content/time'
+import {visibleChronoBands, type ChronoIndex} from '../../content/scale'
+import {localized} from '../../content/evidence'
+import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
+
+export interface TimeAxisMarker {id: string; older: number; younger: number; label?: string; color?: string; lane?: string}
+export interface TimeAxisProps {
+  window: TimeWindow
+  onWindowChange?: (window: TimeWindow) => void
+  /** Outer limits for zoom and pan. */
+  limits?: TimeWindow
+  cursor?: number
+  onCursorChange?: (bp: number) => void
+  mapping?: TimeAxisMapping
+  /** Parallel scales, one band group each (ICS, MIS, regional periods). */
+  scales?: readonly ChronoIndex[]
+  markers?: readonly TimeAxisMarker[]
+  onMarkerSelect?: (id: string) => void
+  selectedMarker?: string | null
+  axis?: ContentTimeAxis
+  language?: keyof LocalizedText
+  width: number
+  bandHeight?: number
+  laneHeight?: number
+  minBandPixels?: number
+  className?: string
+  style?: CSSProperties
+  ariaLabel?: string
+}
+
+/**
+ * Multi-scale time axis: hierarchical bands that reveal finer ranks as you zoom, marker lanes
+ * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor.
+ * Colours come from CSS variables (`--oc-axis-*`) or unit colours.
+ */
+export function TimeAxis(props: TimeAxisProps) {
+  const {window, width, mapping = {}, language = 'en'} = props
+  const bandHeight = props.bandHeight ?? 18, laneHeight = props.laneHeight ?? 14
+  const drag = useRef<{x: number; window: TimeWindow; moved: boolean} | null>(null)
+  const groups = useMemo(() => (props.scales ?? []).map(index => ({index, ...visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})})),
+    [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
+  const lanes = useMemo(() => {
+    const names: string[] = []
+    for (const m of props.markers ?? []) if (!names.includes(m.lane ?? '')) names.push(m.lane ?? '')
+    return names
+  }, [props.markers])
+  const bandRows = groups.reduce((n, g) => n + g.ranks.length, 0)
+  const ticksTop = bandRows * bandHeight + lanes.length * laneHeight
+  const height = ticksTop + 22
+  const x = (bp: number) => timeToUnit(bp, window, mapping) * width
+  const ageAt = (px: number) => unitToTime(px / width, window, mapping)
+  const ticks = useMemo(() => {
+    const count = Math.max(2, Math.floor(width / 110))
+    return Array.from({length: count + 1}, (_, i): number => unitToTime(i / count, window, mapping))
+  }, [window, width, mapping.mode, mapping.knee, mapping.origin])
+
+  const onWheel = (event: WheelEvent<SVGSVGElement>) => {
+    if (!props.onWindowChange) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    props.onWindowChange(zoomWindow(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), mapping, props.limits))
+  }
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = {x: event.clientX, window, moved: false}
+  }
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const state = drag.current
+    if (!state || !props.onWindowChange) return
+    const dx = event.clientX - state.x
+    if (Math.abs(dx) > 3) state.moved = true
+    if (state.moved) props.onWindowChange(panWindow(state.window, -dx / width, mapping, props.limits))
+  }
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const state = drag.current
+    drag.current = null
+    if (state && !state.moved && props.onCursorChange) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      props.onCursorChange(ageAt(event.clientX - rect.left))
+    }
+  }
+
+  let row = 0
+  return (
+    <svg className={props.className} style={{display: 'block', touchAction: 'none', userSelect: 'none', ...props.style}} width={width} height={height}
+      role="slider" aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={props.cursor} aria-valuetext={props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)}
+      tabIndex={0} onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
+      onKeyDown={event => {
+        if (!props.onWindowChange) return
+        if (event.key === 'ArrowLeft') props.onWindowChange(panWindow(window, -0.1, mapping, props.limits))
+        else if (event.key === 'ArrowRight') props.onWindowChange(panWindow(window, 0.1, mapping, props.limits))
+        else if (event.key === '+' || event.key === '=') props.onWindowChange(zoomWindow(window, props.cursor ?? (window.older + window.younger) / 2, 1.5, mapping, props.limits))
+        else if (event.key === '-') props.onWindowChange(zoomWindow(window, props.cursor ?? (window.older + window.younger) / 2, 1 / 1.5, mapping, props.limits))
+      }}>
+      {groups.map(group => group.ranks.map((rank, r) => {
+        const y = (row++) * bandHeight
+        return <g key={`${group.index.scale.id}/${rank}`} data-scale={group.index.scale.id} data-rank={rank}>
+          {group.bands.filter(b => b.row === r).map(band => {
+            const w = Math.max(0, band.end - band.start)
+            const name = localized(band.unit.name, language)
+            const label = w > name.length * 6.5 + 6 ? name : band.unit.abbreviation && w > band.unit.abbreviation.length * 7 + 4 ? band.unit.abbreviation : ''
+            return <g key={band.unit.id}>
+              <rect x={band.start} y={y} width={w} height={bandHeight - 1} fill={band.unit.color ?? 'var(--oc-axis-band, #3b4c5a)'} stroke="var(--oc-axis-band-stroke, rgba(0,0,0,.35))" strokeWidth={0.5}><title>{name}</title></rect>
+              {label && <text x={band.start + w / 2} y={y + bandHeight / 2} dominantBaseline="central" textAnchor="middle" fontSize={11} fill="var(--oc-axis-band-text, #10161b)" pointerEvents="none">{label}</text>}
+            </g>
+          })}
+        </g>
+      }))}
+      {lanes.map((lane, i) => {
+        const y = bandRows * bandHeight + i * laneHeight
+        return <g key={lane || 'markers'} data-lane={lane}>
+          {(props.markers ?? []).filter(m => (m.lane ?? '') === lane && m.older >= window.younger && m.younger <= window.older).map(m => {
+            const a = Math.max(0, x(Math.min(m.older, window.older))), b = Math.min(width, x(Math.max(m.younger, window.younger)))
+            const selected = props.selectedMarker === m.id
+            return <rect key={m.id} x={a} y={y + 2} width={Math.max(3, b - a)} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
+              stroke={selected ? 'var(--oc-axis-selected, #fff)' : 'none'} strokeWidth={1.5} style={{cursor: props.onMarkerSelect ? 'pointer' : undefined}}
+              onPointerDown={event => event.stopPropagation()} onClick={() => props.onMarkerSelect?.(m.id)}><title>{m.label ?? m.id}</title></rect>
+          })}
+        </g>
+      })}
+      <line x1={0} x2={width} y1={ticksTop + 0.5} y2={ticksTop + 0.5} stroke="var(--oc-axis-line, #8aa0b0)" />
+      {ticks.map((t, i) => <g key={i}>
+        <line x1={x(t)} x2={x(t)} y1={ticksTop} y2={ticksTop + 4} stroke="var(--oc-axis-line, #8aa0b0)" />
+        <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'} fill="var(--oc-axis-text, #c8d3db)">{formatAxisValue(props.axis, t, language)}</text>
+      </g>)}
+      {props.cursor !== undefined && props.cursor <= window.older && props.cursor >= window.younger &&
+        <line x1={x(props.cursor)} x2={x(props.cursor)} y1={0} y2={height} stroke="var(--oc-axis-cursor, #ffd166)" strokeWidth={2} pointerEvents="none" />}
+    </svg>
+  )
+}
