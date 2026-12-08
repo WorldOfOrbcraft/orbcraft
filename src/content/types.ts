@@ -213,6 +213,27 @@ export interface WorldFrame {
   claims?: string[]
 }
 
+/**
+ * Where a name comes from: `original` in the language the work was written in; `official` from
+ * the rights holder's own translation or localisation; `published` from another published
+ * translation; `customary` in common use without a single source; `editorial` coined by this
+ * site's editors and found in no published source.
+ */
+export type NameStanding = 'original' | 'official' | 'published' | 'customary' | 'editorial'
+/** One name of an entity in one language, with where it comes from. */
+export interface NameRecord {
+  /** The name as written. */
+  text: string
+  /** BCP 47 tag of the language of the name itself: `en`, `zh-Hans`, `zh-Hant`, `qya`. */
+  language: string
+  standing: NameStanding
+  /** The edition, translation or localisation that uses the name. */
+  edition?: LocalizedText
+  note?: LocalizedText
+  /** Claims that attest the name. An `official` or `published` name needs at least one. */
+  claims: string[]
+}
+
 /** Open entity model: `type` comes from the world registry; `attributes` are validated by it. */
 export interface ContentEntity {
   id: string
@@ -220,6 +241,11 @@ export interface ContentEntity {
   type: string
   name: LocalizedText
   aliases?: LocalizedText[]
+  /**
+   * Names by language and origin, beside the display `name`: which edition uses which name and
+   * which names the editors coined. `name` stays what pages show.
+   */
+  names?: NameRecord[]
   summary?: LocalizedText
   /** Reader text in Markdown, written for this site (never copied source text). */
   body?: LocalizedText

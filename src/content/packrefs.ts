@@ -38,6 +38,7 @@ export function visitEvent(event: ContentEvent, v: PackRefVisitor): void {
 export function visitEntity(entity: ContentEntity, v: PackRefVisitor): void {
   claims(entity.claims, v)
   for (const dating of entity.datings ?? []) claims(dating.claims, v)
+  for (const name of entity.names ?? []) claims(name.claims, v)
   for (const place of entity.places ?? []) {
     claims(place.claims, v)
     if (place.frame !== undefined) v.frame(place.frame)

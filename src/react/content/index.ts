@@ -3,3 +3,4 @@ export {EventLedger, eventLedgerLabels, type EventLedgerProps, type EventLedgerL
 export {EvidenceList, ClaimBadge, DispersalLegend, type EvidenceListProps} from './EvidenceList'
 export {Datings, type DatingsProps} from './Datings'
 export {RelationList, type RelationListProps} from './Relations'
+export {NameList, nameStandingLabels, type NameListProps} from './Names'

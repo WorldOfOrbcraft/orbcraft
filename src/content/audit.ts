@@ -3,6 +3,7 @@ import {
   visitAssignment, visitClaim, visitDispersal, visitEntity, visitEphemeris, visitEvent, visitFrame, visitLayer, visitRelation, visitTree,
   type PackRefVisitor,
 } from './packrefs'
+import {displayNameStanding, languageMatches} from './names'
 import type {ContentPack, ContentRef, LocalizedText} from './types'
 
 /** One completeness finding. `code` is a lower-case slug such as `missing-translation`. */
@@ -141,6 +142,11 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   textMetric('entities.name', entities, e => e.name)
   textMetric('entities.summary', entities, e => e.summary)
   textMetric('entities.body', entities, e => e.body)
+  // Name records are optional: their metrics appear once a pack has any.
+  if (entities.some(e => e.names?.length)) {
+    measure('entities.names', entities, e => !!e.names?.length)
+    for (const language of languages) measure(`entities.name.${language}.recorded`, entities, e => displayNameStanding(e, language) !== undefined)
+  }
   textMetric('events.title', events, e => e.title)
   textMetric('events.summary', events, e => e.summary)
   textMetric('dispersals.title', dispersals, d => d.title)
@@ -218,6 +224,20 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     const path = `entities/${entity.ref}`, ref = entity.ref
     empty(entity.name, path, ref, 'name', true); empty(entity.summary, path, ref, 'summary'); empty(entity.body, path, ref, 'body')
     entity.aliases?.forEach((alias, i) => empty(alias, path, ref, `aliases/${i}`))
+    if (entity.names?.length) {
+      entity.names.forEach((name, i) => {
+        if (!filled(name.text)) listed('empty-text') && issues.push({code: 'empty-text', severity: 'warning', ref, path: `${path}/names/${i}`, message: 'names text is blank'})
+        empty(name.edition, path, ref, `names/${i}/edition`); empty(name.note, path, ref, `names/${i}/note`)
+        if (name.standing === 'editorial') listed('editorial-name') && issues.push({code: 'editorial-name', severity: 'info', ref, path: `${path}/names/${i}`, message: `"${name.text}" (${name.language}) was coined by the editors`})
+      })
+      // A display name that none of the entity's records of that language spells is an undeclared coinage.
+      for (const language of languages) {
+        const shown = text(entity.name, language)
+        if (filled(shown) && entity.names.some(name => languageMatches(name.language, language)) && displayNameStanding(entity, language) === undefined) {
+          listed('name-unrecorded') && issues.push({code: 'name-unrecorded', severity: 'warning', ref, path: `${path}/name`, message: `name.${language} "${shown}" is none of the recorded ${language} names`})
+        }
+      }
+    }
     translation(entity.name, path, ref, 'name', true); translation(entity.summary, path, ref, 'summary', false); translation(entity.body, path, ref, 'body', false)
     noClaims(entity.claims, path, ref, 'entity')
     for (const language of languages) {
