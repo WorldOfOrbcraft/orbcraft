@@ -315,10 +315,11 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
-Added in 0.14.2 (regions off the canvas not projected under plane frames; a map
-kept as a bitmap shown only where it holds a picture; one file for each source
-module in the package; smaller outlines, whole years without a number formatter
-and a faster scan search; see `docs/shared-content-design.md` §12 to §15):
+Added in 0.14.2 (regions off the canvas not projected under plane frames; of a
+region partly in view on a sphere, only the points the view needs; a map kept as
+a bitmap shown only where it holds a picture; one file for each source module in
+the package; smaller outlines, whole years without a number formatter and a
+faster scan search; see `docs/shared-content-design.md` §12 to §16):
 
 - **Regions off the canvas are not projected under a plane frame** (`/overlays`).
   0.14.1 left out what a projection of a sphere cannot show. A plane frame
@@ -391,6 +392,99 @@ and a faster scan search; see `docs/shared-content-design.md` §12 to §15):
   are now kept when the pen brings them into view (half its width and two device
   pixels). Which regions count as in view, and so which are filled, labelled and
   counted in `regions`, is as before.
+- **Of a region partly in view on a sphere, d3 is given the points the view
+  needs** (`/overlays`). 0.14.1 left out a region that lies wholly outside the
+  view and handed every other one to d3 with all its points: a landmass of 20,000
+  points cost the same whether the canvas showed all of it or one bay, since d3
+  turns, cuts and resamples every point before the clip rectangle drops it.
+  `drawRegions`, `warmRegionPaths` and `createRegionPainter` now give d3, of a
+  region of 64 ring points or more, the points in and near the view. A view gets
+  eight sides: for each of eight directions round its centre, 45° apart, the part
+  of the globe that lies farther that way than any point of the view (measured on
+  the 64 border points that already bound the view, with the same slack). Of ring
+  points that lie beyond one side in a row, only the first and the last stay; a
+  hole that lies beyond one side altogether is left out, and so is a region all
+  of whose rings do. The arc between two points beyond a side stays beyond it,
+  and so does everything between that arc and the points it stands for, so the
+  edges that enter the view are the ones the region had: d3 cuts them where it
+  did, and the path comes out the same command for command, as does the label
+  point (the centroid d3 makes of what it is given). Nothing changes for a host.
+  - **Only short edges are kept from d3.** d3 draws an arc as a few straight
+    lines, and where the middle of an arc falls on the line between its ends it
+    draws that line, up to 30° long, wherever the rest of the arc runs. An edge
+    across the equator of a map bends one way and then the other, so this is the
+    rule there and not the exception: of 734 such edges of 4° to 30°, each of four
+    map projections drew every one as a single line, up to 0.05° off its arc. On a
+    canvas that shows 0.008° of a Mercator map, an edge of 28° is drawn through
+    the view although its arc passes 1,600 pixels outside it. A point
+    therefore goes only when it is near the first point of its arc: no farther
+    than half the radius of the view, or than a quarter of the way from the centre
+    of the view to the nearer of the two, and never farther than 10°. A longer
+    edge is given to d3 with both its ends, whichever side it lies beyond, and a
+    ring that has one is not left out. The cap tests are not touched by this: a
+    cap is at most 80° wide, and the lines d3 drew for those 734 edges stay inside
+    every cap of 80° through their two ends.
+  - **At the cut of the map.** 0.14.1 handed a region to d3 whenever its cap
+    touched the antimeridian of the turned sphere or held one of its poles,
+    however far from the view that was: on a map of a whole world seen from close
+    by, the regions on its far side were projected in full for every frame.
+    Whether d3 draws anything of such a region outside its cap follows from its
+    rings alone: how often they cross the cut each way, and whether the pole that
+    d3 then closes them round lies in the cap. A region whose cap lies beyond the
+    view is now asked that, and left out when d3 keeps to the cap. A region with a
+    ring that passes within 0.006° of a pole of the turned sphere, crosses the cut
+    more than once on balance or goes round the other pole is left to d3 as
+    before, and so is every region under a clip circle.
+  - **A projection that turns the sphere otherwise than its `rotate()` says is not
+    judged at all.** `geoTransverseMercator` applies a quarter turn of its own, so
+    the cut and the poles are not where the library would look for them; under it
+    nothing is left out any more, where 0.14.1 judged by the rotation it was told.
+  - **What is not thinned.** A region of fewer than 64 ring points; a view that
+    reaches more than 87° from its centre, which may hold the middle of a side; a
+    projection with `precision(0)`, under which d3 joins the ends of an arc by a
+    straight line that runs elsewhere than the points it would stand for; a region
+    whose cap comes within 10° of a pole of the turned sphere, where a map bends
+    arcs most, or touches the cut while it is in view; a region that would no
+    longer enclose its area clockwise on balance (d3 would read what is left as
+    the rest of the globe), which is given whole.
+  - **Checked against d3**, in what d3 writes to a canvas. Paths: 90,000 random
+    views of eleven projections (the nine of 0.14.1, conic conformal and azimuthal
+    equidistant; web-map zoom levels 0 to 11, any centre, now and then a third
+    turn or another precision, canvases of 200 to 1,600 pixels) with 375,000
+    shapes (outlines of 6 to 1,800 points, bands and strips with a few long edges,
+    spirals, holes, up to forty parts, regions round the view), of which 88,000
+    came out thinned and 11,700 were left out: every command of every path is the
+    same, and every label point. Polygons at the cut: 24,000 views under fourteen projection
+    settings, 57,400 polygons left out, and d3 draws nothing of any of them. Arcs:
+    1.1 million arcs as long and as near the view as the rules allow, and 875,000
+    edges of the kind that goes with a run; d3 draws none into the view, and the
+    nearest stays 11.8% of the shorter side of the canvas away from it. Each of 38
+    rules was then weakened in turn (the slack of the sides, runs that change
+    sides, arcs of any length, the two long-edge rules, the edge that closes a
+    ring, the balance, each rule about the cut and the poles), and the unit tests
+    fail for each. In a browser the suite draws 180 views of nine projections of a
+    partition whose regions have 325 points on average, with the regions that try
+    every rule of 0.14.1: the pixels, the labels and 1,080 picks are those of
+    projecting every point. It also counts the points d3 is given: all of them
+    with the whole layer in view, and 67%, 32% and 36% of those of the regions
+    that show at 12, 40 and 160 times that zoom.
+  - **Measured** on the political map of one of the atlases (74 regions, 146,000
+    ring points, equal-earth, 390 by 520 at a pixel ratio of 2, a new camera for
+    every frame), in Chromium with fills and strokes, 0.14.1 and now: 27.4 and
+    7.0 ms a frame at the zoom where the map first shows its full detail, 19.0 and
+    1.1 ms two levels nearer, 16.2 and 1.3 ms four levels nearer; on a processor
+    slowed four times 128.7 and 34.7, 87.2 and 4.7, 79.0 and 2.2 ms. With the
+    site's own filter in front of 0.14.1 (the boxes of regions against the
+    inverted view) those frames took 16.6, 7.2 and 5.3 ms; in front of this version
+    the filter changes nothing, so it can go. The two builds paint the same pixels
+    on 36 frames. d3 is given 20,200 points a frame instead of 83,100 at the first
+    zoom (it draws 13,400), 1,550 instead of 48,100 two levels nearer (950 drawn)
+    and 190 instead of 42,500 four levels nearer (70 drawn); finding them takes
+    0.6, 0.2 and 0.2 ms of the frame. On the layer of the earlier measurements (576
+    regions, 76,524 ring vertices) a frame at 4, 12 and 40 times the zoom takes
+    16.1, 2.3 and 0.9 ms where 0.14.1 took 20, 3.9 and 1.2, and a frame with all of
+    it in view takes what it took. What is left at the first zoom is the room the
+    rules keep: 20,200 points given for 13,400 drawn.
 - **Two smaller costs, with the same results.** `selectCubeLod` (`/terrain`, run by
   the 3D planet for each frame drawn under `lod: 'quadtree'`) scored every node
   again before every split; a node's score does not change, so it is now worked

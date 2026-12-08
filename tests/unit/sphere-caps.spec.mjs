@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'bun:test'
-import {geoEqualEarth, geoInterpolate, geoOrthographic, geoStereographic} from 'd3-geo'
-import {capInView, capOfLine, capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
+import {geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoInterpolate, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
+import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
 
 const RAD = Math.PI / 180
 const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
@@ -147,5 +147,482 @@ describe('caps of what d3 draws on a sphere', () => {
     expect(wide.seam).not.toBeNull()
     expect(capInView(wide, capOfPolygons([[ring(150, 3, 2)]]))).toBe(false)
     expect(capInView(wide, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(true)
+  })
+})
+
+/** A point `distance` degrees from a centre, `bearing` degrees clockwise from north. */
+const offset = ([lon, lat], bearing, distance) => {
+  const lat1 = lat * RAD, b = bearing * RAD, d = distance * RAD
+  const lat2 = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b))))
+  const lon2 = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2))
+  return [((lon2 / RAD + 180) % 360 + 360) % 360 - 180, lat2 / RAD]
+}
+const seeded = seed => () => {
+  seed = (seed + 0x6d2b79f5) >>> 0
+  let t = seed
+  t = Math.imul(t ^ (t >>> 15), t | 1)
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+/** An outline round a centre, clockwise, its radius varying with the bearing. */
+const blob = (random, centre, radius, n) => {
+  const waves = 2 + Math.floor(random() * 4), phase = random() * 360, rough = 0.35 * random()
+  const points = Array.from({length: n}, (_, i) => offset(centre, i / n * 360, radius * (1 + rough * Math.sin((i / n * 360 * waves + phase) * RAD))))
+  return [...points, points[0]]
+}
+/** Part of a ring-shaped band: the outer wall one way and the inner wall back, each with its own number of points. */
+const band = (centre, radius, width, from, sweep, outer, inner) => {
+  const points = []
+  for (let i = 0; i <= outer; i++) points.push(offset(centre, from + sweep * i / outer, radius))
+  for (let i = 0; i <= inner; i++) points.push(offset(centre, from + sweep * (1 - i / inner), Math.max(radius * 0.02, radius - width)))
+  return [...points, points[0]]
+}
+const pointsIn = polygons => polygons.reduce((sum, polygon) => sum + polygon.reduce((part, outline) => part + outline.length, 0), 0)
+const unitsIn = polygons => polygons.map(polygon => polygon.map(outline => unitsOf(outline, true)))
+/** Every call d3 makes to a canvas for a geometry, with its numbers. */
+const commands = (projection, geometry) => {
+  const out = []
+  const context = {moveTo: (x, y) => out.push('M', x, y), lineTo: (x, y) => out.push('L', x, y), closePath: () => out.push('Z'), arc: (x, y, r) => out.push('A', x, y, r)}
+  if (geometry) geoPath(projection, context)(geometry)
+  return out
+}
+const same = (a, b) => a.length === b.length && a.every((value, i) => Object.is(value, b[i]))
+const projections = [geoEqualEarth, geoMercator, geoNaturalEarth1, geoEquirectangular, geoConicEqualArea, geoOrthographic, geoStereographic]
+/** A view of some place at some scale, under one of the projections. */
+const someView = (random, which = Math.floor(random() * projections.length)) => {
+  const width = Math.round(240 + random() * 1100), height = Math.round(240 + random() * 800)
+  const eye = [random() * 360 - 180, (random() * 2 - 1) * 70]
+  const projection = projections[which]().rotate([-eye[0], -eye[1], random() < 0.25 ? random() * 360 : 0])
+    .scale(256 * 2 ** (1 + random() * 9) / (2 * Math.PI)).translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
+  return {projection, eye, width, height}
+}
+/** Polygons wound for d3, somewhere between the middle of a view and well outside it, from a fraction of its size to many times it. */
+const someShape = (random, eye, view) => {
+  const size = Math.min(60, view * Math.exp((random() - 0.3) * 4.5)), away = random() < 0.15 ? 0 : random() * (view * 2.2 + size * 1.1)
+  const centre = offset(eye, random() * 360, Math.min(150, away)), n = Math.floor(6 + Math.exp(random() * 7))
+  const few = 2 + Math.floor(random() * 6), from = random() * 360, sweep = 60 + random() * 290, width = size * (0.05 + random() * 0.5)
+  switch (Math.floor(random() * 6)) {
+    case 0: return [[blob(random, centre, size, n)]]
+    case 1: return [[band(centre, size, width, from, sweep, Math.max(3, n), few)]]
+    case 2: return [[band(centre, size, width, from, sweep, few, Math.max(3, n))]]
+    case 3: return [[blob(random, centre, size, Math.max(12, n)), ...Array.from({length: 1 + Math.floor(random() * 3)}, () => blob(random, offset(centre, random() * 360, size * 0.4 * random()), size * (0.05 + 0.2 * random()), Math.max(5, n >> 2)).reverse())]]
+    case 4: return Array.from({length: 2 + Math.floor(random() * 20)}, () => [blob(random, offset(centre, random() * 360, size * 2 * random()), size * (0.02 + 0.2 * random()), 5 + Math.floor(random() * Math.min(60, n)))])
+    default: {
+      // Round the view: a region that covers it, or one with the view in a hole.
+      const outer = blob(random, eye, Math.min(75, view * (1.5 + random() * 3)), Math.max(16, n))
+      return random() < 0.5 ? [[outer]] : [[outer, blob(random, eye, view * (0.3 + random() * 1.4), Math.max(8, n >> 1)).reverse()]]
+    }
+  }
+}
+
+describe('what a view of a sphere needs of a shape', () => {
+  const make = (scale = 2000) => geoEqualEarth().rotate([-100, 0]).scale(scale).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+
+  test('no side of a view holds a point the view shows', () => {
+    const random = seeded(7)
+    let sided = 0
+    for (let round = 0; round < 140; round++) {
+      const {projection, width, height} = someView(random, round % projections.length)
+      const view = sphereView(projection)
+      if (!view?.sides) continue
+      sided++
+      const {m, t, chord, centre} = view.sides
+      expect(m.length).toBe(24)
+      expect(t.length).toBe(8)
+      // Each side looks away from the view at right angles to its centre.
+      for (let k = 0; k < 8; k++) expect(Math.abs(m[k * 3] * centre[0] + m[k * 3 + 1] * centre[1] + m[k * 3 + 2] * centre[2])).toBeLessThan(1e-12)
+      // A side is no wider than half the globe, and an arc that stands for a run no longer than 10°.
+      for (const limit of t) expect(limit).toBeGreaterThanOrEqual(1e-6)
+      expect(chord).toBeGreaterThanOrEqual(Math.cos(10 * RAD) - 1e-12)
+      for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) {
+        const point = projection.invert([width * i / 24, height * j / 24])
+        const [x, y, z] = unit(point)
+        expect(away(view.shown, point)).toBeLessThanOrEqual(view.shown[3] / RAD + 1e-9)
+        for (let k = 0; k < 8; k++) expect(m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] * z).toBeLessThanOrEqual(t[k])
+      }
+    }
+    expect(sided).toBeGreaterThan(70)
+    // A view that reaches a quarter turn from its middle may hold the centre of a side, and then its border does not tell
+    // how far it reaches that way: it has no sides. Neither has a projection that draws arcs as straight lines.
+    const wide = sphereView(make(300))
+    expect(wide.shown[3] / RAD).toBeGreaterThan(90)
+    expect(wide.sides).toBeNull()
+    expect(sphereView(make()).sides).not.toBeNull()
+    expect(sphereView(make().precision(0)).sides).toBeNull()
+  })
+
+  test('what a view makes of a cap: nothing, all of it, or what is left after thinning', () => {
+    const view = sphereView(make())
+    expect(capState(view, capOfPolygons([[ring(104, 3, 2)]]))).toBe(2)
+    expect(capState(view, capOfPolygons([[ring(150, 3, 2)]]))).toBe(0)
+    expect(capState(view, capOfLine([104, 3, 106, 5]), false)).toBe(2)
+    expect(capState(view, capOfLine([150, 3, 152, 5]), false)).toBe(0)
+    // Without sides d3 is given all of what is drawn.
+    expect(capState(sphereView(make().precision(0)), capOfPolygons([[ring(104, 3, 2)]]))).toBe(1)
+    // Within 10° of a pole of the turned sphere, where a map bends arcs most: a view of latitudes 56 to 78.
+    const high = make()
+    const at = high([100, 65])
+    high.translate([400 + 400 - at[0], 250 + 250 - at[1]])
+    const north = sphereView(high)
+    expect(north.sides).not.toBeNull()
+    expect(capState(north, capOfPolygons([[ring(100, 66, 2)]]))).toBe(2)
+    expect(capState(north, capOfPolygons([[ring(100, 75, 2)]]))).toBe(2)
+    expect(capState(north, capOfPolygons([[ring(100, 79, 2)]]))).toBe(1)
+    // Cut by a clip circle: all of it. Clear of the circle and of the cut behind the globe: thinned.
+    const globe = sphereView(geoOrthographic().rotate([-10, -5]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))
+    expect(capState(globe, capOfPolygons([[ring(12, 6, 2)]]))).toBe(2)
+    expect(capState(globe, capOfPolygons([[ring(60, 20, 5)]]))).toBe(0)
+    const far = sphereView(geoOrthographic().rotate([-10, -5]).scale(3000).translate([400 - 2990, 250]).clipExtent([[0, 0], [800, 500]]))
+    expect(capState(far, capOfPolygons([[ring(98, 5, 4)]]))).toBe(1)
+    // On the cut of the map and beyond the view: the rings are asked. A line never is.
+    expect(capState(view, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(3)
+    expect(capState(view, capOfLine([-82, 30, -78, 32]), false)).toBe(0)
+    // A line across the cut that a wider view shows a part of: all of it.
+    const wider = sphereView(make(600))
+    expect(wider.sides).not.toBeNull()
+    expect(capState(wider, capOfLine([150, 0, 180, 0, -150, 0]), false)).toBe(2)
+    expect(capState(wider, capOfLine([140, 0, 180, 0, -140, 0, -100, 0, -70, 0]), false)).toBe(1)
+    // On the cut and in view, as a cap round a pole that reaches the equator is: all of it.
+    const wide = [[Array.from({length: 49}, (_, i) => offset([100, 50], (i % 48) * 7.5, 45))]]
+    expect(capState(view, capOfPolygons(wide))).toBe(1)
+    // Under a clip circle wider than a quarter turn nothing is told of the cut.
+    const stereographic = sphereView(geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))
+    expect(capState(stereographic, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(1)
+    expect(seamHeld(stereographic, capOfPolygons([[ring(-80, 30, 3)]]), unitsIn([[ring(-80, 30, 3)]]))).toBe(false)
+  })
+
+  test('at the cut of the map: nothing is drawn of rings that d3 joins inside their cap', () => {
+    const projection = make(), view = sphereView(projection)
+    const held = polygons => {
+      const cap = capOfPolygons(polygons)
+      expect(cap).not.toBeNull()
+      expect(capState(view, cap)).toBe(3)
+      return seamHeld(view, cap, unitsIn(polygons))
+    }
+    const nothing = polygons => commands(projection, {type: 'MultiPolygon', coordinates: polygons}).length === 0
+    // The cut runs along the meridian of 80° west, from pole to pole.
+    const across = [[ring(-80, 30, 3)]]
+    expect(held(across)).toBe(true)
+    expect(nothing(across)).toBe(true)
+    // Round the northern pole to the west, round the southern one to the east: as d3 expects of an outline.
+    const northern = [[[[0, 85], [-90, 85], [180, 85], [90, 85], [0, 85]]]], southern = [[[[0, -85], [90, -85], [180, -85], [-90, -85], [0, -85]]]]
+    for (const polygons of [northern, southern]) {
+      expect(held(polygons)).toBe(true)
+      expect(nothing(polygons)).toBe(true)
+    }
+    // With a hole round the pole the rings go round the axis as often one way as the other.
+    const holed = [[northern[0][0], [[0, 88], [90, 88], [180, 88], [-90, 88], [0, 88]]]]
+    expect(held(holed)).toBe(true)
+    expect(nothing(holed)).toBe(true)
+    // Points on the cut itself, as the two halves of a region cut at the antimeridian have them.
+    for (const half of [[[-80, 20], [-80, 40], [-70, 30], [-80, 20]], [[-80, 40], [-80, 20], [-90, 30], [-80, 40]]]) {
+      expect(held([[half]])).toBe(true)
+      expect(nothing([[half]])).toBe(true)
+    }
+    // A ring wound as a hole round the pole, with an outline elsewhere that outweighs it: d3 fills the rest of the globe.
+    const stray = [[ring(-60, 70, 8), [[0, 86], [90, 86], [180, 86], [-90, 86], [0, 86]]]]
+    expect(held(stray)).toBe(false)
+    expect(nothing(stray)).toBe(false)
+    // Through a pole, with a point or with an edge: d3 has a rule of its own for that.
+    expect(held([[[[-80, 80], [0, 90], [-70, 80], [-80, 80]]]])).toBe(false)
+    expect(held([[[[10, 85], [-80, 80], [-170, 85], [10, 85]]]])).toBe(false)
+    // A point at the pole between two points of the same quarter of the turned sphere.
+    expect(held([[[[-20, 80], [-60, 80], [0, 90], [-20, 80]]]])).toBe(false)
+    // An edge that passes the pole at a hundred-thousandth of a radian without crossing the plane of the cut there,
+    // and the same edge a degree off.
+    const beside = shift => [[[[100 + shift, 80], [-20, 70], [-80 - shift, 80], [100 + shift, 80]]]]
+    expect(held(beside(0.0033))).toBe(false)
+    expect(held(beside(1))).toBe(true)
+    expect(nothing(beside(1))).toBe(true)
+    // Twice round the axis.
+    const twice = [[[...northern[0][0].slice(0, 4), ...northern[0][0].map(([lon]) => [lon, 84])]]]
+    expect(capOfPolygons(twice)).not.toBeNull()
+    expect(seamHeld(view, capOfPolygons(twice), unitsIn(twice))).toBe(false)
+  })
+
+  test('at the cut of the map: what is told is what d3 draws, for whatever rings', () => {
+    const random = seeded(11)
+    let held = 0, left = 0, filled = 0
+    for (let round = 0; round < 500; round++) {
+      const {projection} = someView(random, round % 5)
+      const view = sphereView(projection)
+      if (!view) continue
+      const turned = geoRotation(projection.rotate())
+      for (let k = 0; k < 6; k++) {
+        // On the cut, round a pole of the turned sphere, or anywhere on the far side.
+        const pick = random(), pole = turned.invert([0, random() < 0.5 ? 90 : -90])
+        const anchor = pick < 0.5 ? turned.invert([180, -88 + random() * 176]) : pick < 0.8 ? pole : turned.invert([180 + (random() - 0.5) * 120, (random() - 0.5) * 170])
+        const size = 1 + Math.exp(random() * 4), n = Math.floor(5 + Math.exp(random() * 5)), centre = offset(anchor, random() * 360, random() < 0.3 ? 0 : random() * size * 1.3)
+        const outline = blob(random, centre, size, n), kind = Math.floor(random() * 5)
+        const polygons = kind === 0 ? [[outline]]
+          : kind === 1 ? [[outline, blob(random, centre, size * (0.2 + 0.5 * random()), Math.max(5, n >> 1)).reverse()]]
+          // A ring that is no hole of the outline, wound as one: round a pole, or beside the outline.
+          : kind === 2 ? [[outline, blob(random, random() < 0.5 ? pole : offset(centre, random() * 360, size * (1.5 + random())), size * (0.05 + 0.3 * random()), Math.max(6, n >> 1)).reverse()]]
+          // Points anywhere inside a circle, joined in any order.
+          : kind === 3 ? [[(points => [...points, points[0]])(Array.from({length: Math.min(30, n)}, () => offset(centre, random() * 360, size * Math.sqrt(random()))))]]
+          : [[band(centre, size, size * (0.05 + random() * 0.5), random() * 360, 60 + random() * 290, Math.max(3, n), 2 + Math.floor(random() * 6))]]
+        const cap = capOfPolygons(polygons)
+        if (!cap) continue
+        const state = capState(view, cap)
+        if (state !== 0 && state !== 3) continue
+        const drawn = commands(projection, {type: 'MultiPolygon', coordinates: polygons}).length
+        if (state === 3 && !seamHeld(view, cap, unitsIn(polygons))) {
+          left++
+          if (drawn) filled++
+          continue
+        }
+        if (state === 3) held++
+        if (drawn) throw new Error(`round ${round}, shape ${k}: d3 draws ${drawn} items of a polygon that is left out`)
+      }
+    }
+    expect(held).toBeGreaterThan(600)
+    // Some of what is left to d3, d3 draws: the view filled by a polygon that lies nowhere near it.
+    expect(left).toBeGreaterThan(20)
+    expect(filled).toBeGreaterThan(3)
+  })
+
+  test('a projection that turns the sphere otherwise than it reports is not judged', () => {
+    const transverse = geoTransverseMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    expect(sphereView(transverse)).toBeNull()
+    expect(sphereView(geoMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))).not.toBeNull()
+  })
+
+  test('thinning beyond the view leaves every command of the path and the label point as they were', () => {
+    const random = seeded(20261209)
+    let thinned = 0, gone = 0, visible = 0, before = 0, after = 0, checked = 0
+    for (let round = 0; round < 420; round++) {
+      const {projection, eye} = someView(random)
+      const view = sphereView(projection)
+      if (!view?.sides) continue
+      const radius = view.shown[3] / RAD, centroid = geoPath(projection).centroid
+      for (let k = 0; k < 4; k++) {
+        const polygons = someShape(random, eye, radius), cap = capOfPolygons(polygons)
+        if (!cap || capState(view, cap) !== 2) continue
+        const copy = checked < 40 ? JSON.stringify(polygons) : null
+        const left = thinPolygons(polygons, unitsIn(polygons), view.sides)
+        if (left === polygons) continue
+        const whole = {type: 'MultiPolygon', coordinates: polygons}, part = left && {type: 'MultiPolygon', coordinates: left}
+        const all = commands(projection, whole)
+        if (!same(all, commands(projection, part))) throw new Error(`round ${round}, shape ${k}: the path of ${pointsIn(left ?? [])} points is not that of ${pointsIn(polygons)}`)
+        const [x, y] = centroid(whole), [u, v] = part ? centroid(part) : [NaN, NaN]
+        if (!Object.is(x, u) || !Object.is(y, v)) throw new Error(`round ${round}, shape ${k}: the label point moved`)
+        if (left) thinned++; else gone++
+        if (all.length) visible++
+        before += pointsIn(polygons); after += pointsIn(left ?? [])
+        // The polygons are left as they were, and what is given are their own points in their own order, with both ends of every ring.
+        if (copy) {
+          checked++
+          expect(JSON.stringify(polygons)).toBe(copy)
+          let at = 0
+          for (const polygon of left ?? []) {
+            while (polygons[at] !== polygon && polygons[at][0][0] !== polygon[0][0]) at++
+            const source = polygons[at++]
+            if (source === polygon) continue
+            let hole = 0
+            for (const outline of polygon) {
+              while (source[hole][0] !== outline[0]) hole++
+              const from = source[hole++]
+              expect(outline[outline.length - 1]).toBe(from[from.length - 1])
+              let i = 0
+              for (const point of outline.slice(0, -1)) {
+                while (from[i] !== point) if (++i >= from.length - 1) throw new Error('a point that the ring does not have, or not in this order')
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(thinned).toBeGreaterThan(250)
+    expect(gone).toBeGreaterThan(30)
+    expect(visible).toBeGreaterThan(200)
+    expect(checked).toBe(40)
+    // Most of the points were beyond the view.
+    expect(after).toBeLessThan(before * 0.4)
+  })
+
+  test('a polygon that would lose its balance is given whole, and rings of a few points are left alone', () => {
+    const projection = make(), view = sphereView(projection)
+    // A band most of the way round a point at the eastern edge of the view, open towards the view: an outer wall of many
+    // points and an inner wall of three edges. Beyond the view the outer wall would become one arc across the band, and
+    // with the inner wall as it is, what is left would enclose its area the other way round.
+    const turnedOver = [[band([118, 0], 3, 0.5, 290, 320, 400, 3)]]
+    expect(capState(view, capOfPolygons(turnedOver))).toBe(2)
+    expect(thinPolygons(turnedOver, unitsIn(turnedOver), view.sides)).toBe(turnedOver)
+    // With as many points on both walls, both become arcs: the band keeps its balance and most of its points go.
+    const kept = [[band([118, 0], 3, 0.5, 290, 320, 400, 400)]]
+    const left = thinPolygons(kept, unitsIn(kept), view.sides)
+    expect(left).not.toBe(kept)
+    expect(pointsIn(left ?? [])).toBeLessThan(pointsIn(kept) / 3)
+    expect(same(commands(projection, {type: 'MultiPolygon', coordinates: kept}), commands(projection, left && {type: 'MultiPolygon', coordinates: left}))).toBe(true)
+    // Nothing beyond the view: the list itself. All of it beyond one side: nothing.
+    const inside = [[ring(101, 1, 2, 200)]], outside = [[ring(119.5, 1, 2, 200)]]
+    expect(thinPolygons(inside, unitsIn(inside), view.sides)).toBe(inside)
+    expect(capState(view, capOfPolygons(outside))).toBe(2)
+    expect(thinPolygons(outside, unitsIn(outside), view.sides)).toBeNull()
+    // A hole beyond the view goes with its points, the outline stays; an outline beyond it takes its holes along.
+    const outline = [[108, -9], [108, 9], [140, 9], [140, -9], [108, -9]], hole = ring(130, 0, 3, 60, false)
+    const holed = [[outline, hole]], other = [[ring(101, 1, 2, 20)], [ring(128, 0, 6, 80), ring(128, 0, 2, 30, false)], [ring(99, -2, 1, 20)]]
+    expect(capState(view, capOfPolygons(holed))).toBe(2)
+    const open = thinPolygons(holed, unitsIn(holed), view.sides)
+    expect(open.length).toBe(1)
+    expect(open[0].length).toBe(1)
+    expect(open[0][0]).toBe(outline)
+    const others = thinPolygons(other, unitsIn(other), view.sides)
+    expect(others.length).toBe(2)
+    expect(others[0]).toBe(other[0])
+    expect(others[1]).toBe(other[2])
+    // A ring in the view that is listed with an outline beyond it: d3 draws it, so the polygon stays, its outline thinned.
+    const astray = [[ring(128, 0, 6, 80), ring(101, 1, 2, 30, false)]]
+    expect(capState(view, capOfPolygons(astray))).toBe(2)
+    const both = thinPolygons(astray, unitsIn(astray), view.sides)
+    expect(both.length).toBe(1)
+    expect(both[0].length).toBe(2)
+    expect(both[0][0].length).toBeLessThan(20)
+    expect(both[0][1]).toBe(astray[0][1])
+    const drawn = commands(projection, {type: 'MultiPolygon', coordinates: astray})
+    expect(drawn.length).toBeGreaterThan(80)
+    expect(same(drawn, commands(projection, {type: 'MultiPolygon', coordinates: both}))).toBe(true)
+    // Rings of one, two and three points, and none.
+    for (const small of [[[[[130, 0], [130, 0]]]], [[[[130, 0], [131, 1], [130, 0]]]], [[[[130, 0], [131, 1], [131, 0], [130, 0]]]], [[[]]], [[]], []]) {
+      const result = thinPolygons(small, unitsIn(small), view.sides)
+      expect(result === small || result === null).toBe(true)
+    }
+  })
+
+  test('a run is given up beyond one side only, and in arcs that d3 cannot draw into the view', () => {
+    const projection = geoEqualEarth().rotate([-100, 0]).scale(2000).translate([300, 300]).clipExtent([[0, 0], [600, 600]])
+    const view = sphereView(projection), {m, t, chord, centre} = view.sides
+    const sidesOf = point => {
+      const [x, y, z] = unit(point)
+      return [0, 1, 2, 3, 4, 5, 6, 7].filter(k => m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] * z > t[k])
+    }
+    const apart = (a, b) => {
+      const [x, y, z] = unit(a), [u, v, w] = unit(b)
+      return Math.acos(Math.min(1, x * u + y * v + z * w)) / RAD
+    }
+    const longest = Math.acos(chord) / RAD
+    const middle = [Math.atan2(centre[1], centre[0]) / RAD, Math.asin(centre[2]) / RAD]
+    // No longer than the longest arc of the view; or no longer than 10° and four times as far from the middle of the view at both ends.
+    const short = (from, to) => {
+      const length = apart(from, to)
+      return length <= longest + 1e-9 || (length <= 10 + 1e-9 && Math.min(apart(from, middle), apart(to, middle)) >= 4 * length - 1e-6)
+    }
+    // Past the north-eastern corner of the view: from beyond its eastern side to beyond its northern side, by way of a
+    // point beyond both. The two ends are near enough for one arc, and that arc would cross the corner of the view.
+    const a = [112.6, 4.8], corner = [112.6, 9.97], b = [107.36, 9.97], far = [135, 30]
+    expect(sidesOf(a)).toEqual([0])
+    expect(sidesOf(b)).toEqual([2])
+    expect(sidesOf(corner)).toEqual([1, 2])
+    expect(apart(a, b)).toBeLessThan(longest)
+    const round = [[[a, corner, b, far, a]]], across = [[[a, b, far, a]]]
+    expect(capState(view, capOfPolygons(round))).toBe(2)
+    expect(commands(projection, {type: 'MultiPolygon', coordinates: round}).length).toBe(0)
+    expect(commands(projection, {type: 'MultiPolygon', coordinates: across}).length).toBeGreaterThan(0)
+    expect(thinPolygons(round, unitsIn(round), view.sides)).toBe(round)
+    // A line that leaves the view to the east, goes far, and comes back to it from the north.
+    const line = [...Array.from({length: 701}, (_, i) => [100 + i / 10, 3]), ...Array.from({length: 371}, (_, i) => [170, 3 + i / 10]), ...Array.from({length: 701}, (_, i) => [170 - i / 10, 40]), ...Array.from({length: 401}, (_, i) => [100, 40 - i / 10])]
+    const left = thinLine(line, unitsOf(line), view.sides)
+    expect(left.length).toBeLessThan(line.length / 4)
+    expect(same(commands(projection, {type: 'LineString', coordinates: line}), commands(projection, {type: 'LineString', coordinates: left}))).toBe(true)
+    let arcs = 0, at = 0
+    for (let i = 1; i < left.length; i++) {
+      const from = at
+      while (line[at] !== left[i]) at++
+      if (at === from + 1) continue
+      // An arc stands for the points between: all of them, and its two ends, beyond one side.
+      arcs++
+      const both = sidesOf(left[i - 1]).filter(k => sidesOf(left[i]).includes(k))
+      expect(both.length).toBeGreaterThan(0)
+      expect(short(left[i - 1], left[i])).toBe(true)
+      // And each of them as near to the point the arc starts from: no long edge goes with them.
+      for (let j = from + 1; j < at; j++) {
+        expect(sidesOf(line[j]).some(k => both.includes(k))).toBe(true)
+        expect(short(left[i - 1], line[j])).toBe(true)
+      }
+    }
+    expect(arcs).toBeGreaterThan(12)
+    // Each arc starts where the one before it ends: of a stretch of a thousand points few are left.
+    expect(left.length).toBeLessThan(arcs * 1.2 + 400)
+    // Out beyond the eastern side, far away in one edge, and back next to where it left: all of it beyond that side, and
+    // the two long edges stay, with the points they join.
+    const jump = [...Array.from({length: 200}, (_, i) => [113.5 + i / 100, 3]), [160, 3], ...Array.from({length: 200}, (_, i) => [115.5 - i / 100, 3.01])]
+    for (const point of jump) expect(sidesOf(point)).toContain(0)
+    expect(short(jump[0], jump[199])).toBe(true)
+    expect(short(jump[199], jump[201])).toBe(true)
+    expect(short(jump[199], jump[200])).toBe(false)
+    expect(thinLine(jump, unitsOf(jump), view.sides)).toEqual([jump[0], jump[199], jump[200], jump[201], jump[400]])
+    expect(commands(projection, {type: 'LineString', coordinates: jump}).length).toBe(0)
+  })
+
+  test('an edge that d3 may draw off its course is given to it with both its ends', () => {
+    // On a Mercator map an arc across the equator bends one way and then the other, and its middle falls on the straight
+    // line between its ends: d3 draws that line. Here the line runs through a view that the arc stays well clear of.
+    const a = [-10, -9.95], b = [10, 9.95], half = 0.004
+    const projection = geoMercator().scale(300 / (half * RAD)).center([5.75, 5.7406]).translate([300, 300]).clipExtent([[0, 0], [600, 600]])
+    const view = sphereView(projection), {m, t} = view.sides
+    /** How far beyond the north-western side of the view a point lies. */
+    const beyond = point => {
+      const [x, y, z] = unit(point)
+      return m[9] * x + m[10] * y + m[11] * z - t[3]
+    }
+    const off = ([x, y]) => Math.hypot(Math.max(0, -x, x - 600), Math.max(0, -y, y - 600))
+    const between = geoInterpolate(a, b), steps = 20000
+    const course = Array.from({length: steps + 1}, (_, i) => i === 0 ? a : i === steps ? b : between(i / steps))
+    for (let i = 0; i <= steps; i += 50) {
+      expect(beyond(course[i])).toBeGreaterThan(1e-4)
+      expect(off(projection(course[i]))).toBeGreaterThan(1000)
+    }
+    const line = commands(projection, {type: 'LineString', coordinates: [a, b]})
+    expect(line.length).toBe(6)
+    expect(Math.hypot(line[1], line[2] - 600)).toBeLessThan(5)
+    expect(Math.hypot(line[4] - 600, line[5])).toBeLessThan(5)
+    // The edge between points that lie next to each other beyond that side: all four stay.
+    const there = [[a[0] + half / 8, a[1] + half / 8], a, b, [a[0] - half / 8, a[1] - half / 8]]
+    for (const point of there) expect(beyond(point)).toBeGreaterThan(1e-4)
+    expect(thinLine(there, unitsOf(there), view.sides)).toBe(there)
+    expect(commands(projection, {type: 'LineString', coordinates: there}).length).toBe(12)
+    // The same course in short edges is drawn where it lies, and goes.
+    expect(commands(projection, {type: 'LineString', coordinates: course}).length).toBe(0)
+    expect(thinLine(course, unitsOf(course), view.sides)).toBeNull()
+    // As the edge that closes a ring: round the area between the arc and a bow farther from the view. d3 fills a corner of
+    // the view, with the whole ring and with what is left of it.
+    const bow = []
+    for (let i = 5; i < steps; i += 5) bow.push(offset(course[i], 315, 0.5 * Math.sin(Math.PI * i / steps)))
+    const lens = [[[a, ...bow, b, a]]]
+    expect(capState(view, capOfPolygons(lens))).toBe(2)
+    const left = thinPolygons(lens, unitsIn(lens), view.sides)
+    expect(pointsIn(left)).toBeLessThan(pointsIn(lens) / 10)
+    const filled = commands(projection, {type: 'MultiPolygon', coordinates: lens})
+    expect(filled.length).toBeGreaterThan(6)
+    expect(same(filled, commands(projection, {type: 'MultiPolygon', coordinates: left}))).toBe(true)
+    // Closed along the arc in short edges, the ring shows nothing and goes.
+    const closed = [[[a, ...bow, b, ...course.slice(1, -1).reverse(), a]]]
+    expect(capState(view, capOfPolygons(closed))).toBe(2)
+    expect(commands(projection, {type: 'MultiPolygon', coordinates: closed}).length).toBe(0)
+    expect(thinPolygons(closed, unitsIn(closed), view.sides)).toBeNull()
+  })
+
+  test('a line is thinned as a ring is, and keeps both its ends', () => {
+    const projection = make(), view = sphereView(projection)
+    // Out of the view to the east along the equator and back along 5° north.
+    const line = [...Array.from({length: 161}, (_, i) => [100 + i / 4, 0]), ...Array.from({length: 161}, (_, i) => [140 - i / 4, 5])]
+    expect(capState(view, capOfLine(line.flat()), false)).toBe(2)
+    const left = thinLine(line, unitsOf(line), view.sides)
+    expect(left.length).toBeLessThan(line.length / 2)
+    expect(left[0]).toBe(line[0])
+    expect(left[left.length - 1]).toBe(line[line.length - 1])
+    expect(same(commands(projection, {type: 'LineString', coordinates: line}), commands(projection, {type: 'LineString', coordinates: left}))).toBe(true)
+    expect(commands(projection, {type: 'LineString', coordinates: line}).length).toBeGreaterThan(100)
+    // Nothing beyond the view, all of it beyond one side, a point, nothing.
+    const inside = [[98, 1], [100, 2], [102, 1]], outside = Array.from({length: 40}, (_, i) => [125 + i / 8, 2])
+    expect(thinLine(inside, unitsOf(inside), view.sides)).toBe(inside)
+    expect(thinLine(outside, unitsOf(outside), view.sides)).toBeNull()
+    expect(thinLine([[125, 2]], unitsOf([[125, 2]]), view.sides)).toBeNull()
+    expect(thinLine([[101, 2]], unitsOf([[101, 2]]), view.sides).length).toBe(1)
+    expect(thinLine([], unitsOf([]), view.sides)).toEqual([])
+    // As d3 reads a ring: without the point that closes it.
+    expect(unitsOf([[0, 0], [90, 0], [0, 90], [0, 0]], true).length).toBe(9)
+    expect(unitsOf([[0, 0], [90, 0], [0, 90], [0, 0]]).length).toBe(12)
+    expect([...unitsOf([[90, 0], [0, 90]])].map(value => Math.round(value * 1e9) / 1e9)).toEqual([0, 1, 0, 0, 0, 1])
   })
 })

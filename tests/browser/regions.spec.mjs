@@ -193,6 +193,24 @@ test('regions out of view are not projected: the picture of projecting them all'
     // Half the globe is behind it: no fills and no labels there.
     expect(painted.front.regions).toBeLessThan(225 * 0.7)
     expect(painted.front.labels).toBeLessThanOrEqual(painted.front.regions)
+    // Cells of two hundred points each: of a region that shows, d3 is given the points in and near the view, and at the
+    // cut of the map nothing of a region that it would close out of view. The picture, the labels and the picks stay.
+    const fine = await page.evaluate(([count, from]) => window.regionPainter.culled(count, from, true), [Math.ceil(each / 2), seed])
+    console.log('regions of many points out of view:', JSON.stringify(fine))
+    expect(fine.failures).toEqual([])
+    expect(fine.pointsEach).toBeGreaterThan(150)
+    expect(fine.told).toBeGreaterThan(fine.views * 0.5)
+    const finePainted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count, from, true), [Math.ceil(each / 8), seed])
+    console.log('painter, regions of many points out of view:', JSON.stringify(finePainted))
+    expect(finePainted.failures).toEqual([])
+    const given = await page.evaluate(() => window.regionPainter.givenPoints())
+    console.log('points given to d3:', JSON.stringify(given))
+    for (const run of given) expect(run.identical).toBe(true)
+    // With the whole layer in view d3 is given every point of it; from close by, fewer and fewer of the regions that show.
+    expect(given[0].given).toBe(given[0].shown)
+    expect(given[2].given).toBeLessThan(given[2].shown * 0.9)
+    expect(given[3].given).toBeLessThan(given[3].shown * 0.7)
+    expect(given[4].given).toBeLessThan(given[4].shown * 0.6)
     const cost = await page.evaluate(() => window.regionPainter.culledCost())
     console.log('cost of a frame:', JSON.stringify(cost))
     for (const run of cost) expect(run.identical).toBe(true)

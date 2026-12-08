@@ -111,8 +111,72 @@ interface Settings {
 const SIDE = 16
 
 /**
- * A cap that holds everything the clip rectangle of a projection shows, or null when that
- * cannot be told: part of the rectangle lies off the map, or it shows most of the globe.
+ * What lies beyond a view: eight caps around it, an eighth of a turn apart. None of them holds a
+ * point the view shows, and each is no wider than half the globe, so the great-circle arc
+ * between two points of one of them stays inside it.
+ */
+export interface ViewSides {
+  /** Unit vectors of the centres of the eight caps, three numbers each: at right angles to the centre of the view. */
+  m: Float64Array
+  /** A point p lies beyond side k when the product of p and centre k is greater than entry k. */
+  t: Float64Array
+  /** Unit vector of the centre of the view. */
+  centre: Float64Array
+  /** Cosine of the longest arc that may stand in for a run of points. */
+  chord: number
+}
+const SIDES = 8
+/**
+ * The widest view whose sides are told. One that reaches a quarter turn from its centre may
+ * hold the centre of a side, and then its border no longer tells how far it reaches that way.
+ */
+const WIDEST_SIDED = Math.PI / 2 - 0.05
+/** The longest arc that may stand in for a run of points, whatever the view. */
+const LONGEST_CHORD = 10 * RAD
+
+/**
+ * The sides of a view that a cap with the given centre and radius holds, from the points of its
+ * border as unit vectors. Seen from a direction at right angles to the centre, the point of the
+ * view that lies farthest that way is on its border; `slack` is the angle the border may stray
+ * from the points taken on it.
+ */
+function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: number, radius: number, slack: number): ViewSides | null {
+  if (!(radius < WIDEST_SIDED)) return null
+  // A direction along the view, at right angles to its centre: from the middle of its left side to the middle of its right side.
+  const right = (SIDE + (SIDE >> 1)) * 3, left = (3 * SIDE + (SIDE >> 1)) * 3
+  let ex = unit[right] - unit[left], ey = unit[right + 1] - unit[left + 1], ez = unit[right + 2] - unit[left + 2]
+  let along = ex * cx + ey * cy + ez * cz
+  ex -= along * cx; ey -= along * cy; ez -= along * cz
+  let length = Math.sqrt(ex * ex + ey * ey + ez * ez)
+  if (!(length > 1e-9)) {
+    // Any direction will do: the axis the centre leans on least, made to stand at right angles to it.
+    const ax = Math.abs(cx), ay = Math.abs(cy), az = Math.abs(cz)
+    ex = ax <= ay && ax <= az ? 1 : 0; ey = ex ? 0 : ay <= az ? 1 : 0; ez = ex || ey ? 0 : 1
+    along = ex * cx + ey * cy + ez * cz
+    ex -= along * cx; ey -= along * cy; ez -= along * cz
+    length = Math.sqrt(ex * ex + ey * ey + ez * ez)
+  }
+  ex /= length; ey /= length; ez /= length
+  const fx = cy * ez - cz * ey, fy = cz * ex - cx * ez, fz = cx * ey - cy * ex
+  const m = new Float64Array(SIDES * 3), t = new Float64Array(SIDES)
+  for (let k = 0; k < SIDES; k++) {
+    const turn = k * Math.PI / 4, c = Math.cos(turn), s = Math.sin(turn)
+    const mx = m[k * 3] = c * ex + s * fx, my = m[k * 3 + 1] = c * ey + s * fy, mz = m[k * 3 + 2] = c * ez + s * fz
+    let most = -1
+    for (let i = 0; i < count * 3; i += 3) {
+      const d = mx * unit[i] + my * unit[i + 1] + mz * unit[i + 2]
+      if (d > most) most = d
+    }
+    // Never wider than half the globe, whatever the border does.
+    t[k] = Math.max(1e-6, most + slack)
+  }
+  return {m, t, centre: Float64Array.of(cx, cy, cz), chord: Math.cos(Math.min(radius / 2, LONGEST_CHORD))}
+}
+
+/**
+ * A cap that holds everything the clip rectangle of a projection shows, with the sides of that
+ * view, or null when that cannot be told: part of the rectangle lies off the map, or it shows
+ * most of the globe.
  *
  * The rectangle's border is carried back to the sphere at 64 points, each checked by projecting
  * it again. Seen from any centre, the farthest point of what the rectangle shows lies on that
@@ -120,7 +184,7 @@ const SIDE = 16
  * distance to the farthest border point, widened by twice the largest gap between neighbouring
  * points for what the border does between them.
  */
-function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number, y1: number): Cap | null {
+function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number, y1: number): {cap: Cap; sides: ViewSides | null} | null {
   const invert = projection.invert
   if (typeof projection !== 'function' || typeof invert !== 'function') return null
   if (!(x1 > x0 && y1 > y0) || !Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return null
@@ -149,7 +213,8 @@ function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number
     const g = unit[a] * unit[b] + unit[a + 1] * unit[b + 1] + unit[a + 2] * unit[b + 2]
     if (g < gap) gap = g
   }
-  const radius = Math.acos(Math.max(-1, Math.min(1, far))) + 2 * Math.acos(Math.max(-1, Math.min(1, gap))) + 1e-6
+  const slack = 2 * Math.acos(Math.max(-1, Math.min(1, gap))) + 1e-6
+  const radius = Math.acos(Math.max(-1, Math.min(1, far))) + slack
   if (!(radius < Math.PI)) return null
   // The point opposite the centre: shown when it projects into the rectangle and comes back as itself.
   const opposite = projection([Math.atan2(-cy, -cx) / RAD, Math.asin(Math.max(-1, Math.min(1, -cz))) / RAD])
@@ -159,7 +224,7 @@ function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number
     const lon = back[0] * RAD, lat = back[1] * RAD, c = Math.cos(lat)
     if (-(c * Math.cos(lon) * cx + c * Math.sin(lon) * cy + Math.sin(lat) * cz) > 1 - 1e-8) return null
   }
-  return capOf(cx, cy, cz, radius)
+  return {cap: capOf(cx, cy, cz, radius), sides: sidesOf(unit, count, cx, cy, cz, radius, slack)}
 }
 
 /** What a projection of a sphere can show, for leaving out what it cannot. */
@@ -181,6 +246,8 @@ export interface SphereView {
   seam: Float64Array | null
   /** A cap that holds what the clip rectangle shows, when that can be told. */
   shown: Cap | null
+  /** What lies beyond the view on each side, when the view is narrow enough for that to be told and the projection draws arcs as arcs. */
+  sides: ViewSides | null
 }
 
 function unitOf(point: readonly number[], into: Float64Array, at: number): void {
@@ -215,9 +282,17 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     inner = capOf(centre[0], centre[1], centre[2], Math.max(0, angle * RAD - 1e-6))
     outer = capOf(centre[0], centre[1], centre[2], Math.min(Math.PI, angle * RAD + 1e-6))
   }
-  let shown: Cap | null = null
+  let shown: Cap | null = null, sides: ViewSides | null = null
   const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
-  if (extent && trusted(projection, turned, angle)) shown = extentCap(projection, extent[0][0], extent[0][1], extent[1][0], extent[1][1])
+  if (extent && trusted(projection, turned, angle)) {
+    const held = extentCap(projection, extent[0][0], extent[0][1], extent[1][0], extent[1][1])
+    if (held) {
+      shown = held.cap
+      // Arcs are drawn as d3 resamples them: without resampling an arc is a straight line on the map, wherever it runs.
+      const precision = (projection as unknown as {precision?: () => number}).precision
+      if (typeof precision === 'function' && precision.call(projection) > 0) sides = held.sides
+    }
+  }
   if (!circle && !shown) return null
   // Where d3's clipping starts from, and the poles it measures a polygon against, in turned coordinates.
   const starts: [number, number][] = [[0, -90], [0, 90]]
@@ -231,7 +306,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
   }
-  return {marks, inner, outer, seam, shown}
+  return {marks, inner, outer, seam, shown, sides}
 }
 
 /** True when the projection brings some points of what it shows back to where they came from. */
@@ -255,6 +330,18 @@ function trusted(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
     unitOf(point, a, 0); unitOf(back, b, 0)
     if (!(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 1 - 1e-8)) return false
   }
+  if (!(angle > 0)) {
+    // Without a clip circle the map is cut along the antimeridian of the turned sphere, and what is told of a
+    // polygon at the cut rests on the rotation the projection reports. Two points a hair apart across the cut
+    // land far from each other: a projection that turns the sphere otherwise than it says does not pass.
+    for (const lat of [-40, 10, 60]) {
+      const east = projection(turned.invert([180 - 1e-6, lat])), west = projection(turned.invert([-180 + 1e-6, lat]))
+      const here = projection(turned.invert([0, lat])), near = projection(turned.invert([1, lat]))
+      if (!east || !west || !here || !near) return false
+      const apart = Math.sqrt((east[0] - west[0]) ** 2 + (east[1] - west[1]) ** 2), degree = Math.sqrt((here[0] - near[0]) ** 2 + (here[1] - near[1]) ** 2)
+      if (!(apart > 0.01 * degree) || !(degree > 0)) return false
+    }
+  }
   return true
 }
 
@@ -265,23 +352,307 @@ function trusted(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
  * only just crosses the clip circle.
  */
 export function capInView(view: SphereView, cap: Cap, polygon = true): boolean {
+  return capState(view, cap, polygon) !== 0
+}
+
+/** How near a pole of the turned sphere a shape may come and still be thinned: there a map bends arcs most. */
+const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
+/**
+ * What the view makes of a shape inside the cap: 0 when nothing of it is drawn (as `capInView`
+ * tells), 2 when it is drawn and the points of it that lie beyond the view may be thinned with
+ * `thinPolygons` or `thinLine`, and 1 when it is drawn and d3 has to be given all of it: d3
+ * cuts it or may read it as the rest of the globe, it comes within 10° of a pole of the turned
+ * sphere, or the view has no sides. 3 is for a polygon whose cap lies beyond the view but
+ * reaches the cut of the map or holds a pole of the turned sphere: nothing of it is drawn when
+ * `seamHeld` says so of its rings, and d3 has to be given all of it otherwise.
+ */
+export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 {
   const x = cap[0], y = cap[1], z = cap[2]
+  const marks = view.marks, seam = view.seam
+  // What d3 has to see whole, when it is drawn at all.
+  let whole = seam !== null && x * seam[0] + y * seam[1] + z * seam[2] <= 0 && Math.abs(x * seam[3] + y * seam[4] + z * seam[5]) <= cap[5] + 1e-9
+  // A polygon that d3 may cut along the edge of the map or measure against a pole: what it draws of it follows from all of its rings.
+  let asked = false
   if (polygon) {
-    const marks = view.marks
-    for (let k = 0; k < marks.length; k += 3) if (x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > cap[4] - 1e-9) return true
-    const seam = view.seam
-    if (seam && x * seam[0] + y * seam[1] + z * seam[2] <= 0 && Math.abs(x * seam[3] + y * seam[4] + z * seam[5]) <= cap[5] + 1e-9) return true
+    asked = whole
+    for (let k = 0; !asked && k < marks.length; k += 3) asked = x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > cap[4] - 1e-9
+    // Under a clip circle d3 starts from a point of the circle, and nothing is told of that.
+    if (asked && (view.outer || !seam)) return 1
   }
   const outer = view.outer
   if (outer) {
     const d = x * outer[0] + y * outer[1] + z * outer[2]
     // Wholly outside the circle: farther from its centre than the two radii together.
-    if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return false
-    // A polygon that is not wholly inside it either is cut by it.
+    if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return 0
+    // A shape that is not wholly inside it either is cut by it.
     const inner = view.inner!
-    if (polygon && !(inner[3] > cap[3] && d > cap[4] * inner[4] + cap[5] * inner[5])) return true
+    if (!(inner[3] > cap[3] && d > cap[4] * inner[4] + cap[5] * inner[5])) {
+      if (polygon) return 1
+      whole = true
+    }
   }
   const shown = view.shown
-  if (shown && cap[3] + shown[3] < Math.PI && x * shown[0] + y * shown[1] + z * shown[2] < cap[4] * shown[4] - cap[5] * shown[5] - 1e-12) return false
+  if (shown && cap[3] + shown[3] < Math.PI && x * shown[0] + y * shown[1] + z * shown[2] < cap[4] * shown[4] - cap[5] * shown[5] - 1e-12) return asked ? 3 : 0
+  if (asked || whole || !view.sides) return 1
+  // The two poles come first among the marks.
+  const near = cap[4] * POLE_COS - cap[5] * POLE_SIN
+  for (let k = 0; k < 6; k += 3) if (x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > near) return 1
+  return 2
+}
+
+/**
+ * How near a pole of the turned sphere a ring may pass before d3 is asked what it makes of it:
+ * an edge that passes within a millionth of a radian or so, d3 takes to run through the pole.
+ */
+const POLE_MARGIN = 1e-4
+
+/**
+ * For polygons under a view for which `capState` answers 3: true when everything d3 draws of
+ * them lies inside the cap, so that nothing of them is drawn, and false when d3 has to be given
+ * all of them. Pass the cap that holds them and the points of their rings as
+ * `unitsOf(ring, true)` gives them.
+ *
+ * Such polygons may cross the half circle along which the map is cut, or lie round a pole of the
+ * turned sphere. d3 cuts their rings where they cross and joins the pieces along the cut, each
+ * time from one crossing to the next one along it. Which stretches it takes follows from whether
+ * it reads the pole it starts from as inside, and that from how often the rings go round the
+ * axis: the crossings to the east less those to the west. When they go round as often one way as
+ * the other, every stretch runs between two crossings on the same edge of the map, and a cap
+ * narrower than a hemisphere holds the stretch between two of its points. When they go round
+ * once, one stretch runs over a pole, and that pole has to be the one inside the cap: the
+ * southern one for rings that go round to the east, as the outline of a polygon round it does.
+ * Whatever else the rings do is left to d3, and so is a ring that passes within a
+ * ten-thousandth of a radian of a pole. A point on the cut itself, as data cut at the
+ * antimeridian has them, changes nothing: how often the rings go round the axis does not depend
+ * on which side such a point is counted to, and neither does which pole d3 starts from.
+ */
+export function seamHeld(view: SphereView, cap: Cap, units: readonly (readonly Float64Array[])[]): boolean {
+  const seam = view.seam, marks = view.marks
+  if (!seam || view.outer) return false
+  const x0 = seam[0], x1 = seam[1], x2 = seam[2], y0 = seam[3], y1 = seam[4], y2 = seam[5]
+  for (const polygon of units) {
+    // Crossings of the cut to the east less those to the west.
+    let round = 0
+    for (const unit of polygon) {
+      const end = unit.length
+      if (!end) continue
+      // The edge that closes the ring comes first: from the last point to the first.
+      let px = unit[end - 3] * x0 + unit[end - 2] * x1 + unit[end - 1] * x2, py = unit[end - 3] * y0 + unit[end - 2] * y1 + unit[end - 1] * y2
+      for (let j = 0; j < end; j += 3) {
+        const a = unit[j], b = unit[j + 1], c = unit[j + 2]
+        const x = a * x0 + b * x1 + c * x2, y = a * y0 + b * y1 + c * y2
+        // A point at a pole.
+        if (x <= POLE_MARGIN && x >= -POLE_MARGIN && y <= POLE_MARGIN && y >= -POLE_MARGIN) return false
+        if (py > 0 !== y > 0) {
+          // Where the edge meets the plane of the cut: on the far side of the axis it crosses the cut.
+          const ay = Math.abs(y), apy = Math.abs(py), cross = px * ay + x * apy
+          if (!(Math.abs(cross) > POLE_MARGIN * (ay + apy))) return false
+          if (cross < 0) round += y > 0 ? -1 : 1
+        }
+        if (px > 0 !== x > 0) {
+          // Where it passes from the near half of the turned sphere to the far one: not at a pole.
+          const ax = Math.abs(x), apx = Math.abs(px)
+          if (!(Math.abs(py * ax + y * apx) > POLE_MARGIN * (ax + apx))) return false
+        }
+        px = x; py = y
+      }
+    }
+    if (round === 0) continue
+    // The southern pole comes first among the marks.
+    const pole = round === 1 ? 0 : round === -1 ? 3 : -1
+    if (pole < 0 || !(cap[0] * marks[pole] + cap[1] * marks[pole + 1] + cap[2] * marks[pole + 2] > cap[4])) return false
+  }
   return true
+}
+
+/** The points of a line as unit vectors, three numbers each; without the last point when `closed`, as d3 reads the ring of a polygon. */
+export function unitsOf(points: readonly Position[], closed = false): Float64Array {
+  const count = Math.max(0, points.length - (closed ? 1 : 0)), out = new Float64Array(count * 3)
+  for (let i = 0, j = 0; i < count; i++) {
+    const lon = points[i][0] * RAD, lat = points[i][1] * RAD, c = Math.cos(lat)
+    out[j++] = c * Math.cos(lon); out[j++] = c * Math.sin(lon); out[j++] = Math.sin(lat)
+  }
+  return out
+}
+
+/** The sides a point lies beyond, among those of `among`, one bit a side. */
+function beyond(m: Float64Array, t: Float64Array, x: number, y: number, z: number, among: number): number {
+  let code = 0
+  for (let k = 0, j = 0; k < SIDES; k++, j += 3) if (among & (1 << k) && m[j] * x + m[j + 1] * y + m[j + 2] * z > t[k]) code |= 1 << k
+  return code
+}
+let stay = new Int32Array(1024)
+const LONGEST_COS = Math.cos(LONGEST_CHORD)
+/**
+ * Whether the arc between two points that lie beyond one side of a view is one d3 cannot draw
+ * into the view: no longer than `chord` tells, or no longer than 10° and no more than a quarter
+ * of the way from the centre of the view to the nearer of its ends. `ac` is the cosine of the
+ * angle of the first point from that centre.
+ */
+function shortArc(chord: number, cx: number, cy: number, cz: number, ax: number, ay: number, az: number, ac: number, bx: number, by: number, bz: number): boolean {
+  const u = ax * bx + ay * by + az * bz
+  if (u >= chord) return true
+  if (u < LONGEST_COS) return false
+  // The cosine of four times the arc, against the cosines of the angles of its ends from the centre.
+  const quarter = 8 * u * u * (u * u - 1) + 1
+  return ac <= quarter && cx * bx + cy * by + cz * bz <= quarter
+}
+
+/**
+ * Writes to `stay`, from `at` on, which of `count` points stay when every run of points that
+ * lie beyond one side of the view is given up but for its two ends, and returns where the list
+ * ends. The first and the last point always stay, and so do the two ends of every edge that
+ * does not lie beyond a side. When all the points lie beyond one side and nothing of them can
+ * be drawn in the view, the answer is the complement of where the list ends: a number below 0.
+ * `closed` tells that an edge joins the last point to the first.
+ *
+ * d3 draws an arc as a few straight lines on the map: where the middle of an arc falls on the
+ * line between its ends it draws that line, up to 30° long, however far the rest of the arc
+ * strays from it. An edge is therefore kept from d3 only when it is short, and so is the arc
+ * that stands for a run: every point that goes is no farther from the first point of its arc
+ * than the longest arc of the sides, or than a quarter of the way from the centre of the view
+ * to the nearer of the two, and never farther than 10°. So short an arc, so far off, cannot be
+ * drawn so badly that it reaches the view. A run that goes farther than that from its first
+ * point is given up in stretches, each from the point where the one before it ends, and an
+ * edge too long for that is given to d3 with both its ends.
+ */
+function thinRun(unit: Float64Array, count: number, sides: ViewSides, at: number, closed: boolean): number {
+  const m = sides.m, t = sides.t, chord = sides.chord, every = (1 << SIDES) - 1
+  const cx = sides.centre[0], cy = sides.centre[1], cz = sides.centre[2]
+  // The sides every point so far lies beyond, while no edge has been given to d3 as it is; the run being followed:
+  // its first point with the cosine of its angle from the centre, its last point so far, and the sides all of it lies beyond.
+  let all = every, first = -1, last = -1, shared = 0, fx = 0, fy = 0, fz = 0, fc = 0
+  for (let i = 0, j = 0; i < count; i++, j += 3) {
+    const x = unit[j], y = unit[j + 1], z = unit[j + 2]
+    if (first >= 0) {
+      const still = beyond(m, t, x, y, z, shared)
+      if (still) {
+        let near = shortArc(chord, cx, cy, cz, fx, fy, fz, fc, x, y, z)
+        if (!near && last > first) {
+          // Too far from the first point of the run for one arc. Its last point stays, and the run
+          // goes on from that point when this one is near enough to it.
+          const k = last * 3, lx = unit[k], ly = unit[k + 1], lz = unit[k + 2], lc = cx * lx + cy * ly + cz * lz
+          near = shortArc(chord, cx, cy, cz, lx, ly, lz, lc, x, y, z)
+          if (near) {stay[at++] = last; first = last; fx = lx; fy = ly; fz = lz; fc = lc}
+        }
+        if (near) {shared = still; all &= still; last = i; continue}
+      }
+      if (last > first) stay[at++] = last
+      // The edge to this point is given to d3 as it is, and d3 may draw it into the view.
+      all = 0
+    }
+    const code = beyond(m, t, x, y, z, every)
+    all &= code
+    stay[at++] = i
+    if (code) {first = last = i; shared = code; fx = x; fy = y; fz = z; fc = cx * x + cy * y + cz * z} else first = -1
+  }
+  if (first >= 0 && last > first) stay[at++] = last
+  if (!all || !count) return at
+  if (closed && count > 1) {
+    // The edge that closes a ring, from its last point to its first.
+    const k = (count - 1) * 3
+    if (!shortArc(chord, cx, cy, cz, unit[0], unit[1], unit[2], cx * unit[0] + cy * unit[1] + cz * unit[2], unit[k], unit[k + 1], unit[k + 2])) return at
+  }
+  return ~at
+}
+
+/** Whether the rings whose points stay enclose an area clockwise on balance, as `capOfPolygons` asks of the rings of a polygon. */
+function clockwise(units: readonly Float64Array[], counts: readonly number[]): boolean {
+  let net = 0, gross = 0, at = 0
+  for (let h = 0; h < counts.length; h++) {
+    const n = counts[h], unit = units[h]
+    if (n < 0) continue
+    let ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, px = 0, py = 0, pz = 0
+    for (let k = 0; k < n; k++) {
+      const j = stay[at + k] * 3, x = unit[j], y = unit[j + 1], z = unit[j + 2]
+      if (k === 0) {ax = bx = x; ay = by = y; az = bz = z; continue}
+      const qx = x - ax, qy = y - ay, qz = z - az
+      const turn = ax * (py * qz - pz * qy) + ay * (pz * qx - px * qz) + az * (px * qy - py * qx)
+      const den = 1 + ax * bx + ay * by + az * bz + bx * x + by * y + bz * z + x * ax + y * ay + z * az
+      const area = Math.abs(turn) < 1e-5 * den ? 2 * turn / den : 2 * Math.atan2(turn, den)
+      net += area; gross += Math.abs(area)
+      bx = x; by = y; bz = z; px = qx; py = qy; pz = qz
+    }
+    at += n
+  }
+  return net < -1e-6 * gross
+}
+
+const counts: number[] = []
+/**
+ * The polygons as the view needs them: every run of ring points that lie beyond one side of the
+ * view is replaced by its two ends, a hole that lies beyond one side altogether is left out,
+ * and so is a polygon all of whose rings do. Returns the list it was given when nothing can be
+ * left out, and null when nothing is left. Pass the rings wound as they will be drawn, their
+ * points as `unitsOf(ring, true)` gives them, and the sides of a view under which `capState`
+ * answers 2 for a cap that holds the polygons.
+ *
+ * What d3 draws inside the view is the same. A side is a cap no wider than half the globe that
+ * the view does not reach into, so the arc between two points beyond it stays beyond it, and so
+ * does everything between that arc and the run it stands for: nothing the view shows changes
+ * sides. The edges that enter the view are the ones the polygon had, with the same ends, so d3
+ * cuts them at the same places and closes the outline along the same stretch of the view's
+ * border; and so are the edges too long for d3 to be sure to draw them where they lie. A
+ * polygon is given whole when what would be left of it does not enclose an area clockwise on
+ * balance: d3 would read that as the rest of the globe.
+ */
+export function thinPolygons(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], sides: ViewSides): readonly Position[][][] | null {
+  let out: Position[][][] | null = null
+  for (let a = 0; a < polygons.length; a++) {
+    const polygon = polygons[a], unit = units[a]
+    let total = 0
+    for (const ring of polygon) total += ring.length
+    if (stay.length < total) stay = new Int32Array(total * 2)
+    counts.length = 0
+    // Whether the outline lies beyond one side, and how many of the other rings do not.
+    let at = 0, changed = false, off = false, others = 0
+    for (let h = 0; h < polygon.length; h++) {
+      const count = polygon[h].length - 1
+      let end = count > 0 ? thinRun(unit[h], count, sides, at, true) : at
+      if (end < 0) {
+        // Beyond one side, a ring shows nothing. The outline stays, thinned, as long as another ring does.
+        if (h) {changed = true; counts.push(-1); continue}
+        off = true; end = ~end
+      } else if (h && count > 0) others++
+      if (end - at < count) changed = true
+      counts.push(end - at); at = end
+    }
+    if (off && !others) {out ??= polygons.slice(0, a); continue}
+    if (!changed || !clockwise(unit, counts)) {out?.push(polygon); continue}
+    const rings: Position[][] = []
+    at = 0
+    for (let h = 0; h < polygon.length; h++) {
+      const n = counts[h], ring = polygon[h]
+      if (n < 0) continue
+      if (n >= ring.length - 1) rings.push(ring)
+      else {
+        const left: Position[] = new Array(n + 1)
+        for (let k = 0; k < n; k++) left[k] = ring[stay[at + k]]
+        // The point d3 leaves out.
+        left[n] = ring[ring.length - 1]
+        rings.push(left)
+      }
+      at += n
+    }
+    (out ??= polygons.slice(0, a)).push(rings)
+  }
+  return out === null ? polygons : out.length ? out : null
+}
+
+/**
+ * A line as the view needs it: every run of points that lie beyond one side of the view is
+ * replaced by its two ends. Returns the line it was given when nothing can be left out, and
+ * null when all of it lies beyond one side in edges short enough for d3 to draw them where they
+ * lie. Pass its points as `unitsOf(line)` gives them and the sides of a view under which
+ * `capState` answers 2 for a cap that holds the line.
+ */
+export function thinLine(line: readonly Position[], unit: Float64Array, sides: ViewSides): readonly Position[] | null {
+  const count = line.length
+  if (stay.length < count) stay = new Int32Array(count * 2)
+  const end = thinRun(unit, count, sides, 0, false)
+  if (end < 0) return null
+  if (end === count) return line
+  const left: Position[] = new Array(end)
+  for (let k = 0; k < end; k++) left[k] = line[stay[k]]
+  return left
 }
