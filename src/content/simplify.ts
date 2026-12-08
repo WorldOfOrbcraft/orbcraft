@@ -233,9 +233,11 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
       hit.fill(0, 0, total)
       stamp.fill(0, 0, total)
       segTop.fill(-1, 0, total)
-      // Every cell within the tolerance of a segment lists it, so a chord's cells cover its pocket.
-      const grid = new SegmentGrid(coords, total, tolerance > touch ? tolerance : touch)
-      const {start, items, range, ny} = grid
+      // Segments that cross or touch share a cell, and the cell of a vertex lists its segments. The
+      // grid is no wider than that: at a coarse level the tolerance spans many cells, and a grid
+      // padded by it would compare every segment with all the others near it.
+      const grid = new SegmentGrid(coords, total, touch)
+      const {start, items, ny} = grid
       cellStart = start; cellItems = items
       for (let c = 0, cells = start.length - 1; c < cells; c++) {
         const from = start[c], to = start[c + 1]
@@ -243,7 +245,7 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
           const a = items[p]
           for (let q = p + 1; q < to; q++) {
             const b = items[q]
-            if (hit[a] || hit[b] || !clash(a, b, touch2) || !together(segArc[a], segArc[b])) continue
+            if (hit[a] || hit[b] || !together(segArc[a], segArc[b]) || !clash(a, b, touch2)) continue
             // The chord that left out more detail gets points back first; the other one may not need any.
             const ta = topOf(a), tb = topOf(b)
             if (ta >= tb) hit[a] = 1
@@ -251,16 +253,21 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
           }
         }
       }
-      // A vertex between a chord and the points it replaces would end up on the wrong side.
+      // A vertex between a chord and the points it replaces would end up on the wrong side. Such
+      // a vertex lies within the box of those points, so the cells of that box hold it.
       for (let a = 0; a < total; a++) {
         if (hit[a] || segJ[a] - segI[a] < 2) continue
-        if (range[a * 4] >= 0) {
-          search: for (let c = range[a * 4], c1 = range[a * 4 + 2]; c <= c1; c++) for (let r = range[a * 4 + 1], r1 = range[a * 4 + 3]; r <= r1; r++) {
-            if (pocketed(c * ny + r, a, t2)) {hit[a] = 1; break search}
-          }
-        } else {
-          const cells = grid.cells(coords[a * 4], coords[a * 4 + 1], coords[a * 4 + 2], coords[a * 4 + 3]), list = grid.scratch
-          for (let k = 0; k < cells; k++) if (pocketed(list[k], a, t2)) {hit[a] = 1; break}
+        const xy = arcs[segArc[a]]
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+        for (let k = segI[a] * 2, end = segJ[a] * 2; k <= end; k += 2) {
+          const x = xy[k], y = xy[k + 1]
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+        }
+        search: for (let c = grid.column(x0), c1 = grid.column(x1), r0 = grid.row(y0), r1 = grid.row(y1); c <= c1; c++) for (let r = r0; r <= r1; r++) {
+          if (pocketed(c * ny + r, a, t2)) {hit[a] = 1; break search}
         }
       }
       let fixed = 0

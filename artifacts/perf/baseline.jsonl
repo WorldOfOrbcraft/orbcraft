@@ -47,6 +47,7 @@
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: snap the refined partition","medianMs":33.0775000000001,"hash":"8bfab7b803af2a9b8f5198912baa422c4b03101d5da1ec95a5482ef4a2d97d33"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: build the arc topology","medianMs":4.854900000000043,"hash":"1bea218cb09e9d7787d2cd7218f667024d1427fbaccd506872e5fe51756d30b4"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: rank eight levels of detail","medianMs":24.531099999999924,"hash":"3d03e7a724730e77bf7e36224744f0018b88c967037832173f9682419d474236"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: rank coarse levels of 441 straight-edged cells","medianMs":0.42709999999988213,"hash":"a3cd60c6ff9099c0cb56291e6e14db2e8cef7827c8ff26467b52997c02fc45e5"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: one level of detail as a layer","medianMs":0.46839999999997417,"hash":"6181fd87e9a93b94f66ddb098ca4f81b49c5ef55c2619d43d4c62ed0f20ed644"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: encode the topology with its levels","medianMs":0.8706999999999425,"hash":"da876f431f240903d860a6d9c5d138b725b0802cefff6f0a55bf22dfc00c2961"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: decode the topology with its levels","medianMs":0.6341999999999643,"hash":"748278bdbe6152116c49d59f2cd3ae179c39d84ad60c8e55fd67f2f01dce5a55"}
