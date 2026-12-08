@@ -316,7 +316,7 @@ Added in 0.10.12:
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
-real packs; name records; region encoding for time slices; see
+real packs; name records; region encoding for time slices; search inside words; see
 `docs/shared-content-design.md` §11):
 
 - **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
@@ -344,6 +344,28 @@ real packs; name records; region encoding for time slices; see
   50–80 ms on a desktop (2,231, 1,394 and 3,529 documents) and a parsed index saves
   only that. An index of names and aliases alone builds in 7–14 ms and is 43–71 KB,
   so a page can answer name searches at once and add the full text in slices.
+- **Search without an index** (`/content`). `createScanSearch(documents, {weights,
+  labelFields, fold})` returns `{search(query, {limit, kinds}), warm(slices)}` for a
+  catalogue of up to a few thousand items: every word of the query must occur in a
+  document as a substring, anywhere in a word ("rhoud" finds "Irhoud"), in any field
+  and either script. Nothing is built or shipped. Text is folded once (NFKD,
+  combining marks removed, lower case; `fold` replaces that), on the first search or
+  ahead of it by `warm()` in time slices. A hit is a `SearchHit` with `index`, the
+  position of its document. Score per query word: field weight × 4 when a value is
+  the word, × 3 when a value starts with it, × 2 when a word of a value starts with
+  it, × 1 inside a word; plus the label bonus of `searchContent` for the whole query.
+  Ties keep document order. On four real packs (981–3,529 documents, 0.03–0.96 MB
+  of text) and 1,700 queries cut from their names, the results were those of a
+  plain substring test for every query; a query took 0.05–0.30 ms (median; worst
+  1.4 ms) and the first one, which folds the text, 0.3–5.4 ms. This is the search
+  five sites had each written by hand; use the index when the text is many
+  megabytes.
+- **Index search inside words.** `searchContent(index, query, {within: true})` lets
+  every query word match anywhere inside a term, at half the score of a term that
+  starts with it, for one pass over the term list per word (0.02–0.19 ms on the same
+  packs against 0.001–0.005 ms without). Without it the index search found 37–54% of
+  what the substring test finds on those queries, because it matches whole words and
+  the beginning of the last one; with it, all of it.
 - **`EventLedger` state kept by the host.** `sort`, `comparison` (`null` compares
   nothing) and `view`, when given, are what the ledger shows; `onStateChange(state)`
   is called with the whole `EventLedgerState` on every change, also for the parts the

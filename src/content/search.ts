@@ -1,5 +1,5 @@
 import type {ContentPack, LocalizedText} from './types'
-import {runInSlices, runToEnd, type SliceOptions} from '../data/slices'
+import {eachInSlices, runInSlices, runToEnd, type SliceOptions} from '../data/slices'
 
 export const SEARCH_INDEX_FORMAT = 'orbcraft.search/v1'
 
@@ -39,6 +39,13 @@ export interface SearchQueryOptions {
   limit?: number
   /** Kinds to keep; `entity` also matches `entity:person`. */
   kinds?: readonly string[]
+}
+export interface IndexQueryOptions extends SearchQueryOptions {
+  /**
+   * Every query word also matches inside longer words ("rhoud" finds "Irhoud"), at half the
+   * score of a word that starts with it. Costs one pass over the term list per query word.
+   */
+  within?: boolean
 }
 
 const DEFAULT_WEIGHTS: Record<string, number> = {name: 8, alias: 6, summary: 2, body: 1}
@@ -282,21 +289,32 @@ function lowerBound(terms: readonly string[], term: string): number {
 
 /**
  * Searches an index (also one read back from JSON). Every query word must match ("and"); the
- * last word also matches as a prefix of longer terms. Score: field weight times term frequency
- * (capped at 3) per field, plus a large bonus when a label (name, alias) equals the query or
- * starts with it. Ties break by `ref`, then document order. Runs synchronously; scratch arrays
- * are reused between calls.
+ * last word also matches as a prefix of longer terms, and with `within` every word matches
+ * anywhere inside a term. Score: field weight times term frequency (capped at 3) per field,
+ * plus a large bonus when a label (name, alias) equals the query or starts with it. Ties break
+ * by `ref`, then document order. Runs synchronously; scratch arrays are reused between calls.
  */
-export function searchContent(index: SearchIndex, query: string, options: SearchQueryOptions = {}): SearchHit[] {
+export function searchContent(index: SearchIndex, query: string, options: IndexQueryOptions = {}): SearchHit[] {
   const tokens = queryTokens(query)
   if (!tokens.length) return []
   const p = prepare(index)
   const {terms, postings} = index, F = index.fields.length, K = index.codes.length
   const prefixLast = tokens[tokens.length - 1].word && !/[\s\p{P}]$/u.test(query)
-  // Term ranges per token; a token without terms ends the search.
-  const ranges: {lo: number; hi: number; size: number}[] = []
+  // Terms per token, as a range of the sorted list or as a list; a token without terms ends the search.
+  const ranges: {lo: number; hi: number; size: number; inside?: number[]}[] = []
   for (let i = 0; i < tokens.length; i++) {
     const term = tokens[i].term
+    if (options.within && tokens[i].word) {
+      // Terms that start with the word come first in the list and score in full.
+      const lo = lowerBound(terms, term)
+      let hi = lo
+      while (hi < terms.length && terms[hi].startsWith(term)) hi++
+      const inside: number[] = []
+      for (let t = 0; t < terms.length; t++) if ((t < lo || t >= hi) && terms[t].length > term.length && terms[t].includes(term)) inside.push(t)
+      if (hi === lo && !inside.length) return []
+      ranges.push({lo, hi, size: Infinity, inside})
+      continue
+    }
     const lo = lowerBound(terms, term)
     let hi = lo
     if (i === tokens.length - 1 && prefixLast) {while (hi < terms.length && terms[hi].startsWith(term)) hi++}
@@ -304,25 +322,27 @@ export function searchContent(index: SearchIndex, query: string, options: Search
     if (hi === lo) return []
     ranges.push({lo, hi, size: i === tokens.length - 1 && prefixLast ? Infinity : p.starts[hi] - p.starts[lo]})
   }
-  // Rarest exact tokens first, the prefix token last.
-  ranges.sort((a, b) => a.size - b.size)
+  // Rarest exact tokens first, the prefix and inside tokens last.
+  ranges.sort((a, b) => a.size === b.size ? 0 : a.size < b.size ? -1 : 1)
   const {hits, score, tokenScore, mask, candidates, codeScore, codeMask, starts} = p
   let candidateCount = 0
   for (let i = 0; i < ranges.length; i++) {
     let advanced = 0
-    for (let t = ranges[i].lo; t < ranges[i].hi; t++) {
+    const {lo, hi, inside} = ranges[i], total = hi - lo + (inside ? inside.length : 0)
+    for (let k = 0; k < total; k++) {
+      const t = k < hi - lo ? lo + k : inside![k - (hi - lo)], factor = k < hi - lo ? 1 : 0.5
       let doc = 0
       for (let q = starts[t]; q < starts[t + 1]; q++) {
         const v = postings[q], code = v % K
         doc += (v - code) / K
         const h = hits[doc]
         if (h === i) {
-          const s = codeScore[code]
+          const s = codeScore[code] * factor
           hits[doc] = i + 1; tokenScore[doc] = s; advanced++
           if (i === 0) {score[doc] = s; mask[doc] = codeMask[code]; candidates[candidateCount++] = doc}
           else {score[doc] += s; mask[doc] |= codeMask[code]}
         } else if (h === i + 1) {
-          const s = codeScore[code]
+          const s = codeScore[code] * factor
           if (s > tokenScore[doc]) {score[doc] += s - tokenScore[doc]; tokenScore[doc] = s}
           mask[doc] |= codeMask[code]
         }
@@ -366,6 +386,140 @@ export function searchContent(index: SearchIndex, query: string, options: Search
     out.push(k < 0 ? {ref: refs[doc], score: score[doc], fields} : {ref: refs[doc], kind: index.kinds[k], score: score[doc], fields})
   }
   return out
+}
+
+export interface ScanSearchOptions extends SearchOptions {
+  /**
+   * Folds a text before it is compared: every field value, every word of the query (the query
+   * is split at white space first) and the whole query. Default: NFKD, combining marks
+   * removed, lower case.
+   */
+  fold?: (text: string) => string
+}
+export interface ScanHit extends SearchHit {
+  /** Position of the document in the list given to `createScanSearch`. */
+  index: number
+}
+export interface ScanSearch {
+  /**
+   * Documents that hold every word of the query somewhere in their text, best first. An empty
+   * query gives nothing. `limit` defaults to 20; pass `Infinity` for every match.
+   */
+  search(query: string, options?: SearchQueryOptions): ScanHit[]
+  /** Folds the documents before the first search, in time slices, so that search does not have to. */
+  warm(options?: SliceOptions): Promise<void>
+}
+
+function foldText(text: string): string {
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) >= 128) return text.normalize('NFKD').replace(MARKS, '').toLowerCase()
+  return text.toLowerCase()
+}
+/** Whether a match at `at` begins a word: nothing, or no letter or digit, stands before it, or it begins with a CJK character. */
+function startsWord(text: string, at: number): boolean {
+  if (at === 0) return true
+  const before = text.charCodeAt(at - 1)
+  if (!isWordChar(before, text[at - 1])) return true
+  return isCjk(text.codePointAt(at)!)
+}
+
+/**
+ * Search without an index, for a catalogue of up to a few thousand items: every word of the
+ * query must occur in a document as a substring, anywhere in a word ("rhoud" finds "Irhoud"),
+ * in any field and any language. Nothing is built or shipped; a document's text is folded once,
+ * on the first search or by `warm`, and a query is one pass over the documents (about a
+ * millisecond per megabyte of text).
+ *
+ * Score: for every query word the best of its matches, field weight times 4 when the value is
+ * the word, 3 when the value starts with it, 2 when a word in the value starts with it and 1
+ * when it lies inside a word; plus the bonus of `searchContent` when a label (name, alias) is
+ * the whole query or starts with it. Ties keep the order of the documents. Documents are read
+ * when they are folded: do not change them afterwards. At most 30 distinct field names.
+ */
+export function createScanSearch(documents: readonly SearchDocument[], options: ScanSearchOptions = {}): ScanSearch {
+  const weightsBy = options.weights ?? DEFAULT_WEIGHTS
+  const labelFields = new Set(options.labelFields ?? ['name', 'alias'])
+  const fold = options.fold ?? foldText
+  const fields: string[] = [], fieldIndex = new Map<string, number>()
+  for (const doc of documents) for (const key in doc.fields) if (!fieldIndex.has(key)) {
+    if (fields.length === 30) throw new RangeError('A scan search holds at most 30 fields')
+    fieldIndex.set(key, fields.length); fields.push(key)
+  }
+  const weights = fields.map(f => weightsBy[f] ?? 1), isLabel = fields.map(f => labelFields.has(f))
+  // Folded values of every document, in field order, with the field of each.
+  const values: string[][] = new Array(documents.length), fieldOf: number[][] = new Array(documents.length)
+  let folded = 0
+  const foldDocument = (d: number) => {
+    const doc = documents[d], texts: string[] = [], of: number[] = []
+    for (const key in doc.fields) {
+      const f = fieldIndex.get(key)!
+      for (const value of valuesOf(doc.fields[key])) {
+        const text = fold(value)
+        if (text) {texts.push(text); of.push(f)}
+      }
+    }
+    values[d] = texts; fieldOf[d] = of
+  }
+  const foldAll = () => {for (; folded < documents.length; folded++) foldDocument(folded)}
+  const keeps = (kind: string | undefined, keep: readonly string[]) => {
+    if (kind === undefined) return false
+    for (const want of keep) if (kind === want || (kind.length > want.length && kind.startsWith(want) && kind.charCodeAt(want.length) === 58)) return true
+    return false
+  }
+  return {
+    async warm(slices = {}) {
+      // One document at a time, so a search in between finds a consistent prefix.
+      await eachInSlices(documents, (_, d) => {if (d === folded) {foldDocument(d); folded = d + 1}}, slices)
+      foldAll()
+    },
+    search(query, queryOptions = {}) {
+      // The query is split before it is folded, so a fold that removes spaces keeps its words apart.
+      const words = [...new Set(query.split(/\s+/).map(fold).filter(Boolean))]
+      if (!words.length) return []
+      const whole = fold(query.trim())
+      foldAll()
+      const keep = queryOptions.kinds
+      const found: number[] = [], scores: number[] = [], masks: number[] = []
+      for (let d = 0; d < documents.length; d++) {
+        const texts = values[d]
+        if (!texts.length || (keep && !keeps(documents[d].kind, keep))) continue
+        const of = fieldOf[d]
+        let total = 0, mask = 0, matched = true
+        for (let w = 0; w < words.length && matched; w++) {
+          const word = words[w]
+          let best = -1
+          for (let v = 0; v < texts.length; v++) {
+            const text = texts[v]
+            let at = text.indexOf(word)
+            if (at < 0) continue
+            let quality = 1
+            if (at === 0) quality = text.length === word.length ? 4 : 3
+            else for (; at >= 0; at = text.indexOf(word, at + 1)) if (startsWord(text, at)) {quality = 2; break}
+            const s = weights[of[v]] * quality
+            if (s > best) best = s
+            mask |= 1 << of[v]
+          }
+          if (best < 0) matched = false
+          else total += best
+        }
+        if (!matched) continue
+        let bonus = 0
+        for (let v = 0; v < texts.length && bonus < EXACT_BONUS; v++) if (isLabel[of[v]]) {
+          if (texts[v] === whole) bonus = EXACT_BONUS
+          else if (texts[v].startsWith(whole)) bonus = PREFIX_BONUS
+        }
+        found.push(d); scores[d] = total + bonus; masks[d] = mask
+      }
+      found.sort((a, b) => scores[b] - scores[a] || a - b)
+      const limit = queryOptions.limit ?? 20
+      const out: ScanHit[] = []
+      for (let i = 0; i < found.length && i < limit; i++) {
+        const d = found[i], doc = documents[d], matchedFields: string[] = []
+        for (let f = 0; f < fields.length; f++) if (masks[d] & (1 << f)) matchedFields.push(fields[f])
+        out.push(doc.kind === undefined ? {ref: doc.ref, score: scores[d], fields: matchedFields, index: d} : {ref: doc.ref, kind: doc.kind, score: scores[d], fields: matchedFields, index: d})
+      }
+      return out
+    },
+  }
 }
 
 const texts = (...values: (LocalizedText | undefined)[]): string[] => {
