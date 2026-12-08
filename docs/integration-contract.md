@@ -510,6 +510,13 @@ and a faster scan search; see `docs/shared-content-design.md` §12 to §15):
   everything, takes about half a millisecond more for 10,000 values (5.4 to
   6.0 ms on the catalogue above; `warm` does it ahead as before). A search holds
   443 kB where it held 1,291 for that catalogue.
+- **A scan search for a phrase** (`/content`). `search(query, {phrase: true})`
+  looks for the query as one text instead of for each of its words anywhere:
+  "old town" then finds only a value that has the two words together, in that
+  order. The query is trimmed and folded as a whole, white space inside it has to
+  stand in the value as the fold leaves it, and the phrase is scored as one word.
+  A site whose search had always matched the whole query kept that by moving
+  white space out of the way of the splitting; it can pass the option instead.
 - **Two notes on delivering encoded regions**, from sites that met them. A file
   written by `encodeRegionLayers` is binary: a static host compresses text types
   and sends `application/octet-stream` as stored (one site shipped 395 kB where
