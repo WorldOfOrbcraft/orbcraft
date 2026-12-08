@@ -47,10 +47,10 @@ function plainScan(documents, options = {}) {
   const folded = documents.map(doc => Object.entries(doc.fields)
     .flatMap(([key, value]) => (value === undefined ? [] : typeof value === 'string' ? [value] : value).map(text => ({key, text: folding(text)}))).filter(value => value.text))
   const startsWord = (text, at) => at === 0 || !/[\p{L}\p{N}\p{M}]/u.test(text[at - 1]) || isCjk(text.codePointAt(at))
-  return (query, {limit = 20, kinds} = {}) => {
-    const words = [...new Set(query.split(/\s+/).map(folding).filter(Boolean))]
-    if (!words.length) return []
+  return (query, {limit = 20, kinds, phrase} = {}) => {
     const whole = folding(query.trim()), hits = []
+    const words = phrase ? [whole].filter(Boolean) : [...new Set(query.split(/\s+/).map(folding).filter(Boolean))]
+    if (!words.length) return []
     folded.forEach((values, index) => {
       const doc = documents[index]
       if (kinds && !(doc.kind !== undefined && kinds.some(want => doc.kind === want || doc.kind.startsWith(want + ':')))) return
@@ -204,7 +204,7 @@ describe('search without an index', () => {
       for (let k = 0; k < 24; k++) queries.push(Array.from({length: 1 + Math.floor(random() * 3)}, () => text(1 + Math.floor(random() * 3))).join(pick([' ', '  ', '\t', '\n', ''])))
       // Whole values and parts of them, so that labels are met whole and from their start.
       for (const doc of docs.slice(0, 6)) for (const value of Object.values(doc.fields).flat()) if (value) queries.push(value, value.slice(0, Math.ceil(value.length / 2)), value.slice(1))
-      for (const query of queries) for (const queryOptions of [{limit: Infinity}, {limit: 3}, {kinds: ['entity:place', 'event'], limit: Infinity}, {kinds: ['none']}]) {
+      for (const query of queries) for (const queryOptions of [{limit: Infinity}, {limit: 3}, {kinds: ['entity:place', 'event'], limit: Infinity}, {kinds: ['none']}, {phrase: true, limit: Infinity}, {phrase: true, kinds: ['entity'], limit: 5}]) {
         const hits = search.search(query, queryOptions)
         expect(hits).toEqual(plain(query, queryOptions))
         compared++
@@ -212,9 +212,45 @@ describe('search without an index', () => {
         if (hits.length > 1) several++
       }
     }
-    expect(compared).toBeGreaterThan(10000)
-    expect(withHits).toBeGreaterThan(3000)
-    expect(several).toBeGreaterThan(2000)
+    expect(compared).toBeGreaterThan(15000)
+    expect(withHits).toBeGreaterThan(4000)
+    expect(several).toBeGreaterThan(2500)
+  })
+
+  test('a phrase is the whole query in one value, white space and all', () => {
+    const docs = [
+      {ref: 'a', fields: {name: 'Old Town', summary: 'The town is old.'}},
+      {ref: 'b', fields: {name: 'Town Hall', summary: 'An old hall in the old town of the north.'}},
+      {ref: 'c', fields: {name: 'Old', alias: ['Town']}},
+      {ref: 'd', fields: {name: 'Cold  Town', summary: 'old\u00a0town, with a no-break space; and old\ttown with a tab'}},
+      {ref: 'e', fields: {name: '旧城 北门', summary: '旧城的北门'}},
+    ]
+    const search = createScanSearch(docs)
+    const refs = (query, options) => search.search(query, {limit: Infinity, ...options}).map(hit => hit.ref).sort()
+    // Words anywhere: every document that has both.
+    expect(refs('old town')).toEqual(['a', 'b', 'c', 'd'])
+    // The phrase: the two words together, in that order, in one value. "Cold  Town" has two spaces, and c has the
+    // words in two values; d has the phrase with a no-break space, which the fold makes an ordinary one.
+    expect(refs('old town', {phrase: true})).toEqual(['a', 'b', 'd'])
+    expect(refs('  Old Town ', {phrase: true})).toEqual(['a', 'b', 'd'])
+    expect(refs('town old', {phrase: true})).toEqual([])
+    expect(refs('old\ttown', {phrase: true})).toEqual(['d'])
+    expect(refs('旧城 北门', {phrase: true})).toEqual(['e'])
+    expect(refs('旧城 北门')).toEqual(['e'])
+    expect(refs('北门 旧城', {phrase: true})).toEqual([])
+    expect(refs('   ', {phrase: true})).toEqual([])
+    // It is scored as one word: the name that is the phrase, then the value that starts with it, then the one that
+    // has it at the start of a word.
+    const hits = search.search('old town', {phrase: true})
+    expect(hits.map(hit => hit.ref)).toEqual(['a', 'd', 'b'])
+    expect(hits[0]).toMatchObject({ref: 'a', fields: ['name'], index: 0, score: 8 * 4 + 10000})
+    expect(hits[1]).toMatchObject({ref: 'd', fields: ['summary'], score: 2 * 3})
+    expect(hits[2]).toMatchObject({ref: 'b', fields: ['summary'], score: 2 * 2})
+    // One word is the same either way.
+    expect(search.search('town', {phrase: true})).toEqual(search.search('town'))
+    // A phrase does not reach from the end of one value into the next.
+    const two = createScanSearch([{ref: 'x', fields: {name: 'north', alias: ['gate']}}, {ref: 'y', fields: {name: 'north\ngate'}}], {fold: text => text.toLowerCase()})
+    expect(two.search('north\ngate', {phrase: true}).map(hit => hit.ref)).toEqual(['y'])
   })
 
   test('documents can be folded ahead in slices, and a search in between is complete', async () => {

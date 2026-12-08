@@ -400,12 +400,22 @@ export interface ScanHit extends SearchHit {
   /** Position of the document in the list given to `createScanSearch`. */
   index: number
 }
+export interface ScanQueryOptions extends SearchQueryOptions {
+  /**
+   * Looks for the query as one text instead of for each of its words: "old town" then finds
+   * only a value that has the two words together in that order. The query is trimmed and
+   * folded as a whole; white space inside it has to stand in the value as the fold leaves it
+   * (the default fold makes a no-break and an ideographic space an ordinary one). It is scored
+   * as one word.
+   */
+  phrase?: boolean
+}
 export interface ScanSearch {
   /**
    * Documents that hold every word of the query somewhere in their text, best first. An empty
    * query gives nothing. `limit` defaults to 20; pass `Infinity` for every match.
    */
-  search(query: string, options?: SearchQueryOptions): ScanHit[]
+  search(query: string, options?: ScanQueryOptions): ScanHit[]
   /** Folds the documents before the first search, in time slices, so that search does not have to. */
   warm(options?: SliceOptions): Promise<void>
 }
@@ -535,10 +545,10 @@ export function createScanSearch(documents: readonly SearchDocument[], options: 
       pack()
     },
     search(query, queryOptions = {}) {
-      // The query is split before it is folded, so a fold that removes spaces keeps its words apart.
-      const words = [...new Set(query.split(/\s+/).map(fold).filter(Boolean))]
-      if (!words.length) return []
       const whole = fold(query.trim())
+      // The query is split before it is folded, so a fold that removes spaces keeps its words apart.
+      const words = queryOptions.phrase ? (whole ? [whole] : []) : [...new Set(query.split(/\s+/).map(fold).filter(Boolean))]
+      if (!words.length) return []
       const all = pack(), count = documents.length
       const keep = queryOptions.kinds
       // state[d]: the number of words found in document d so far, in order; -1 for a document that is not looked at.
