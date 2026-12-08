@@ -92,3 +92,5 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
 
 `bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签、地形、内容包与分区基准；`bun run perf:check` 把结果与 `artifacts/perf/baseline.jsonl` 对比，结果不一致或明显变慢时失败。
+
+`bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
