@@ -84,9 +84,9 @@ export class PlanetObject extends THREE.Group {
   setLod(mode: 'sphere' | 'quadtree') {if (mode === this.lodMode) return; this.lodMode = mode; this.sphere.visible = mode === 'sphere'; if (mode === 'sphere') for (const mesh of this.chunks.values()) mesh.visible = false}
   updateLod(cameraPosition: THREE.Vector3, viewportHeight: number) {
     if (this.lodMode !== 'quadtree') return
-    const q = this.quality, nodes = selectCubeLod(cameraPosition.toArray(), viewportHeight, q.lodMaxLevel, q.lodMaxChunks, q.lodTargetPixels), active = new Set(nodes.map(nodeId))
+    const q = this.quality, nodes = selectCubeLod(cameraPosition.toArray(), viewportHeight, q.lodMaxLevel, q.lodMaxChunks, q.lodTargetPixels), ids = nodes.map(nodeId), active = new Set(ids)
     for (const [id, mesh] of this.chunks) mesh.visible = active.has(id)
-    for (const node of nodes) {const id = nodeId(node); let mesh = this.chunks.get(id); if (!mesh) {mesh = new THREE.Mesh(chunkGeometry(node), this.surface.material); this.chunks.set(id, mesh); this.add(mesh)} else {this.chunks.delete(id); this.chunks.set(id, mesh)}; mesh.visible = true}
+    for (let n = 0; n < nodes.length; n++) {const node = nodes[n], id = ids[n]; let mesh = this.chunks.get(id); if (!mesh) {mesh = new THREE.Mesh(chunkGeometry(node), this.surface.material); this.chunks.set(id, mesh); this.add(mesh)} else {this.chunks.delete(id); this.chunks.set(id, mesh)}; mesh.visible = true}
     // Keep recently visited chunks to avoid allocation/upload churn during backtracking.
     for (const [id, mesh] of this.chunks) {if (this.chunks.size <= q.lodMaxChunks * 2) break; if (!mesh.visible) {this.remove(mesh); mesh.geometry.dispose(); this.chunks.delete(id)}}
   }

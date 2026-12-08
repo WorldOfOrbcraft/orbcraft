@@ -44,7 +44,10 @@ export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel
   const absolute = Math.abs(latitude)
   if (absolute > 90 || (kind === 'mercator' && absolute > MERCATOR_LATITUDE_LIMIT)) return null
   const visible = projectVisible(point)
-  if (!visible || Math.hypot(visible[0] - pixel[0], visible[1] - pixel[1]) > .1) return null
+  if (!visible) return null
+  // The root of the squares rather than Math.hypot, which takes ten times as long.
+  const dx = visible[0] - pixel[0], dy = visible[1] - pixel[1]
+  if (Math.sqrt(dx * dx + dy * dy) > .1) return null
   // d3 returns a fresh array; reuse it for the wrapped result.
   point[0] = wrapLongitude(longitude)
   return point as LonLat
