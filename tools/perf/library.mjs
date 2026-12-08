@@ -193,10 +193,9 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 })
 
 // --- spatial: region index, label points ---
-// Until the content entry exports the spatial module, the cases fall back to its source.
 {
   const content = await import('@dajiaohuang/orbcraft/content')
-  const spatial = content.createRegionIndex ? content : await import('../../src/content/spatial.ts')
+  const spatial = content
   const cell = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
   const cells = []
   for (let i = 0; i < 40; i++) for (let j = 0; j < 25; j++) cells.push({id: `r${i}_${j}`, name: {en: `R${i}_${j}`}, geometry: cell(i, j)})
@@ -218,14 +217,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 
 // --- content-tooling ---
 {
-  // The tooling modules come from the built library once exported there, otherwise from source.
-  const library = await import('@dajiaohuang/orbcraft/content')
-  const from = async (name, file) => library[name] ?? (await import(new URL(`../../src/content/${file}.ts`, import.meta.url).href))[name]
-  const auditContentPack = await from('auditContentPack', 'audit')
-  const buildSearchIndex = await from('buildSearchIndex', 'search'), searchContent = await from('searchContent', 'search')
-  const createTimeIndex = await from('createTimeIndex', 'timeindex')
-  const splitContentPack = await from('splitContentPack', 'split')
-  const {mergeContentPacks} = library
+  const {auditContentPack, buildSearchIndex, searchContent, createTimeIndex, splitContentPack, mergeContentPacks} = await import('@dajiaohuang/orbcraft/content')
   const {makePack, rng, word, sentence, han} = await import('../../tests/unit/content-tooling-fixture.mjs')
 
   const pack = makePack({entities: 10000, seed: 2, bodyWords: 20})
@@ -301,5 +293,52 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   measure('convert 2000 instants UTC to TDB and back', () => instants.map(iso => content.convertInstant(content.convertInstant(iso, 'UTC', 'TDB'), 'TDB', 'UTC')))
 }
 // --- end library-hotspot-optimization ---
+
+// --- regions: refinement, topology, levels of detail, encoding (0.14.0) ---
+{
+  const {
+    buildRegionTopology, checkRegionTopology, createEdgeRefiner, decodeRegionTopology, dissolveRegions, encodeRegionTopology, rankRegionTopology,
+    refineRegionLayer, regionAdjacency, regionBorders, snapRegionLayer, topologyAtLevel, topologyStats, topologyToLayers,
+  } = await import('@dajiaohuang/orbcraft/content')
+  // A jittered 21x21 quad mesh in 3x3 parent blocks: 441 cells and 49 blocks that share their vertices exactly.
+  const random = (() => { let s = 7; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const n = 21, pts = []
+  for (let i = 0; i <= n; i++) { pts.push([]); for (let j = 0; j <= n; j++) { const edge = i === 0 || j === 0 || i === n || j === n; pts[i].push([Number((i * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6)), Number((j * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6))]) } }
+  const regions = []
+  for (let bi = 0; bi < n; bi += 3) for (let bj = 0; bj < n; bj += 3) {
+    const ring = []
+    for (let i = bi; i < bi + 3; i++) ring.push(pts[i][bj])
+    for (let j = bj; j < bj + 3; j++) ring.push(pts[bi + 3][j])
+    for (let i = bi + 3; i > bi; i--) ring.push(pts[i][bj + 3])
+    for (let j = bj + 3; j > bj; j--) ring.push(pts[bi][j])
+    ring.push(ring[0])
+    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon', coordinates: [ring]}})
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) regions.push({id: `c${i}_${j}`, parent: `b${i - i % 3}_${j - j % 3}`, name: {en: 'C'}, kind: (i + j) % 7 === 0 ? 'water' : 'land',
+    geometry: {type: 'Polygon', coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
+  const source = {id: 'perf-mesh', title: {en: 'Mesh'}, claims: [], regions}
+  const options = {maxSegment: 0.4, roughness: 0.25, seed: 'perf'}
+  const sample = layer => [layer.regions.length, layer.regions[100].geometry.coordinates[0].length, layer.regions[100].geometry.coordinates[0][7]]
+
+  measure('regions: refine 490 regions to 96240 ring vertices', () => { const {layer, stats} = refineRegionLayer(source, options); return [stats.verticesAfter, stats.softened, sample(layer)] })
+  const {layer: refined, recipe} = refineRegionLayer(source, options)
+  measure('regions: replay the refinement from its recipe', () => sample(createEdgeRefiner(recipe).layer(source)))
+  measure('regions: check the topology of the refined partition', () => checkRegionTopology(refined).length)
+  measure('regions: adjacency of the refined partition', () => { const pairs = regionAdjacency(refined); return [pairs.size, pairs.get('c10_10')] })
+  measure('regions: snap the refined partition', () => sample(snapRegionLayer(refined, 1e-7)))
+  measure('regions: build the arc topology', () => topologyStats(buildRegionTopology(refined, {ringStarts: false})))
+  const topology = buildRegionTopology(refined, {ringStarts: false})
+  const tolerances = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+  measure('regions: rank eight levels of detail', () => rankRegionTopology(topology, tolerances).stats.map(level => [level.points, level.repairs]))
+  const detail = rankRegionTopology(topology, tolerances)
+  measure('regions: one level of detail as a layer', () => sample(topologyToLayers(topologyAtLevel(topology, detail, 4))[0]))
+  measure('regions: encode the topology with its levels', () => { const bytes = encodeRegionTopology(topology, {detail}); return [bytes.length, bytes[1000], bytes[bytes.length - 1]] })
+  const bytes = encodeRegionTopology(topology, {detail})
+  measure('regions: decode the topology with its levels', () => { const out = decodeRegionTopology(bytes); return [out.topology.arcs.length, out.topology.arcs[5][3], out.detail.ranks[5][2]] })
+  measure('regions: borders of the cells, each once', () => { const lines = regionBorders(refined); return [lines.length, lines[3].length] })
+  const cells = {...refined, regions: refined.regions.filter(region => region.parent)}
+  measure('regions: dissolve the cells into their blocks', () => { const merged = dissolveRegions(cells, {group: region => region.parent}); return [merged.regions.length, merged.regions[10].geometry.coordinates[0].length, merged.regions[10].geometry.coordinates[0][5]] })
+}
+// --- regions ---
 
 if (failures.length) throw Error(failures.join('; '))

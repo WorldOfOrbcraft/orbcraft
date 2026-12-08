@@ -25,7 +25,7 @@ export const coreProfile: ContentProfile = {
     {id: 'concept', label: L('Concept', '概念')},
   ],
   relationTypes: [
-    {id: 'located-in', label: L('located in', '位于'), inverse: {id: 'contains', label: L('contains', '包含')}, from: ['place', 'group', 'object'], to: ['place']},
+    {id: 'located-in', label: L('located in', '位于'), inverse: {id: 'contains', label: L('contains', '包含')}, from: ['place', 'group', 'object', 'person'], to: ['place']},
     {id: 'part-of', label: L('part of', '属于'), inverse: {id: 'has-part', label: L('has part', '包括')}},
     {id: 'member-of', label: L('member of', '成员'), inverse: {id: 'has-member', label: L('has member', '成员有')}, to: ['group']},
     {id: 'rules', label: L('rules', '统治'), inverse: {id: 'ruled-by', label: L('ruled by', '受统治于')}},
@@ -35,6 +35,7 @@ export const coreProfile: ContentProfile = {
     {id: 'successor-of', label: L('successor of', '继承'), inverse: {id: 'predecessor-of', label: L('predecessor of', '前身')}},
     {id: 'parent-of', label: L('parent of', '父母'), inverse: {id: 'child-of', label: L('child of', '子女')}, from: ['person'], to: ['person']},
     {id: 'spouse-of', label: L('spouse of', '配偶'), symmetric: true, from: ['person'], to: ['person']},
+    {id: 'sibling-of', label: L('sibling of', '兄弟姐妹'), symmetric: true, from: ['person'], to: ['person']},
     {id: 'participated-in', label: L('participated in', '参与'), inverse: {id: 'had-participant', label: L('had participant', '参与者')}},
     {id: 'founded', label: L('founded', '建立'), inverse: {id: 'founded-by', label: L('founded by', '建立者')}},
     {id: 'destroyed', label: L('destroyed', '摧毁'), inverse: {id: 'destroyed-by', label: L('destroyed by', '被摧毁于')}},
@@ -130,6 +131,42 @@ export const settingProfile: ContentProfile = {
     {id: 'wields', label: L('wields', '持有'), to: ['object']},
   ],
   eventKinds: kinds([['corruption', 'Corruption', '腐化'], ['prophecy', 'Prophecy', '预言'], ['journey', 'Journey', '旅程']]),
+}
+
+/**
+ * Space and its exploration: bodies, surface features, spacecraft, missions and their events.
+ * A site adds its own attributes (measured parameters, catalogue numbers) by defining
+ * `celestial-body` or `feature` again in a profile of its own.
+ */
+export const spaceProfile: ContentProfile = {
+  id: 'space', label: L('Space', '太空'), uses: [coreProfile],
+  entityTypes: [
+    {id: 'celestial-body', label: L('Celestial body', '天体')},
+    {id: 'star', label: L('Star', '恒星'), extends: 'celestial-body'},
+    {id: 'planet', label: L('Planet', '行星'), extends: 'celestial-body'},
+    {id: 'moon', label: L('Moon', '卫星'), extends: 'celestial-body'},
+    {id: 'dwarf-planet', label: L('Dwarf planet', '矮行星'), extends: 'celestial-body'},
+    {id: 'small-body', label: L('Small body', '小天体'), extends: 'celestial-body'},
+    {id: 'asteroid', label: L('Asteroid', '小行星'), extends: 'small-body'},
+    {id: 'comet', label: L('Comet', '彗星'), extends: 'small-body'},
+    {id: 'spacecraft', label: L('Spacecraft', '航天器'), extends: 'object'},
+    {id: 'mission', label: L('Mission', '探测任务'), expects: ['time']},
+    {id: 'feature', label: L('Surface feature or site', '地表地貌或地点'), extends: 'place', attributes: {
+      featureType: {kind: 'string', label: L('Feature type', '地貌类型')}, diameterKm: {kind: 'number', unit: 'km', min: 0, label: L('Diameter', '直径')}}},
+    {id: 'discoverer', label: L('Discoverer', '发现者')},
+  ],
+  relationTypes: [
+    {id: 'orbits', label: L('orbits', '环绕'), inverse: {id: 'orbited-by', label: L('orbited by', '环绕天体')}, from: ['celestial-body'], to: ['celestial-body']},
+    {id: 'discovered-by', label: L('discovered by', '发现者'), inverse: {id: 'discovered', label: L('discovered', '发现的天体')}, from: ['celestial-body'], to: ['discoverer', 'person', 'group', 'mission']},
+    {id: 'visited-by', label: L('visited by', '探访任务或航天器'), inverse: {id: 'visited', label: L('visited', '探访的天体')}, from: ['celestial-body'], to: ['spacecraft', 'mission']},
+    {id: 'feature-of', label: L('surface feature of', '所在天体'), inverse: {id: 'has-feature', label: L('has surface feature', '地表地名')}, from: ['feature'], to: ['celestial-body']},
+    {id: 'carries-out', label: L('carries out', '执行任务'), inverse: {id: 'flown-by', label: L('flown by', '执行航天器')}, from: ['spacecraft'], to: ['mission']},
+  ],
+  eventKinds: kinds([
+    ['discovery', 'Discovery', '发现'], ['observation', 'Observation', '观测'], ['launch', 'Launch', '发射'], ['departure', 'Departure', '离开'],
+    ['arrival', 'Orbit insertion', '进入轨道'], ['flyby', 'Flyby', '飞掠'], ['landing', 'Landing', '着陆'], ['entry', 'Atmospheric entry', '进入大气层'],
+    ['impact', 'Impact', '撞击'], ['sample-return', 'Sample return', '样品返回'], ['milestone', 'Milestone', '里程碑'], ['end', 'End of mission', '任务结束'],
+  ], 'exploration'),
 }
 
 /** Published media and games: releases, expansions and versions as real-world dated events. */

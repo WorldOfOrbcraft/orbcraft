@@ -167,6 +167,32 @@ export function dispersalFrames(dispersals: readonly Dispersal[], bp: number, op
   return frames
 }
 
+/**
+ * Frames of one dispersal replayed on its own clock instead of the time axis: `fraction` (0–1)
+ * of its drawn length has been travelled, the legs one after another in their order, each in
+ * proportion to its length. Legs not yet reached are left out; legs drawn only as end points
+ * take no part. The even pace is a display convention, not a claim about travel speed.
+ */
+export function journeyFrames(dispersal: Dispersal, fraction: number, options: {maxStepDegrees?: number; frame?: string; metric?: FrameMetric} = {}): DispersalFrame[] {
+  const metric = options.metric ?? sphericalMetric
+  const legs = dispersal.legs.filter(leg => !isEndpointLeg(leg) && anchorFrame(leg, leg.from) === options.frame)
+  const lines = legs.map(leg => legLine(leg, options.maxStepDegrees, metric).coordinates as LonLat[])
+  const lengths = lines.map(line => {
+    const sums = cumulative(line, metric)
+    return sums[sums.length - 1]
+  })
+  const all = fraction >= 1
+  let left = Math.min(1, Math.max(0, fraction)) * lengths.reduce((sum, length) => sum + length, 0)
+  const frames: DispersalFrame[] = []
+  for (let k = 0; k < legs.length && (all || left > 0); k++) {
+    const progress = all || !(lengths[k] > left) ? 1 : left / lengths[k]
+    left -= lengths[k]
+    const {position, travelled} = alongLine(lines[k], progress, metric)
+    frames.push({dispersal, leg: legs[k], status: legs[k].routeStatus, progress, line: lines[k], travelled, head: position})
+  }
+  return frames
+}
+
 /** Cross-frame and endpoints-only legs active at an age, as departure and arrival markers for each frame. */
 export function portalEndpoints(dispersals: readonly Dispersal[], bp: number): {dispersal: Dispersal; leg: DispersalLeg; progress: number; from: {frame?: string; position: LonLat}; to: {frame?: string; position: LonLat}}[] {
   return dispersals.flatMap(dispersal => dispersal.legs.filter(isEndpointLeg).flatMap(leg => {

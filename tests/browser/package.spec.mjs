@@ -74,7 +74,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     for (const runtime of ['node', 'bun']) importSubpaths(runtime, ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere'])
     host.dependencies.itowns = '2.46.0'
     host.dependencies['3d-tiles-renderer'] = '0.5.4'
-    host.overrides = {three: '0.184.0'}
+    // iTowns asks for a range of its geographic package; the patch is for this version.
+    host.overrides = {three: '0.184.0', '@itowns/geographic': '2.46.0'}
     await install()
     execFileSync(process.execPath, [join(root, 'node_modules/@dajiaohuang/orbcraft/scripts/itowns-compat.mjs'), 'itowns'], {cwd: root})
     await writeFile(join(root, 'index.html'), '<div id="host" style="width:600px;height:400px"></div><script type="module" src="/main.js"></script>')
