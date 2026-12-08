@@ -253,3 +253,77 @@ test('plane frames: regions that cannot reach the canvas are not projected, and 
     await server.close()
   }
 })
+
+test('a map kept as a bitmap shows nothing it does not hold when the projection clips at the edge of the canvas', async ({page}) => {
+  const {server, errors} = await open(page)
+  try {
+    const out = await page.evaluate(() => window.regionPainter.rasterClip())
+    console.log('bitmap under a clip at the canvas:', JSON.stringify(out))
+    const pixels = {flat: 420 * 300, dense: 840 * 600}
+    for (const name of ['flat', 'dense']) {
+      const steps = out[name], all = pixels[name]
+      // A still view is the picture of a fresh drawing.
+      expect(steps.still).toMatchObject({result: 'painted', widened: false})
+      expect(steps.still.differing).toBeLessThan(all * 0.0001)
+      // Dragged: the bitmap of the still view holds nothing beyond the canvas, so the view is painted, with room around
+      // it: the map as it is without the cut at the canvas.
+      expect(steps.dragged).toMatchObject({result: 'painted', blank: 0, stray: 0, widened: true})
+      expect(steps.dragged.inside).toBeLessThan(all * 0.0001)
+      expect(steps.dragged.uncut).toBeLessThan(all * 0.0001)
+      // On by as much as there is room: the edge of the bitmap lies on the edge of the canvas, and the line of the pen
+      // that closes what the widened rectangle cuts stays out of sight.
+      expect(steps.draggedEdge).toMatchObject({result: 'reused', blank: 0, stray: 0})
+      expect(steps.draggedEdge.uncut).toBeLessThan(all * 0.0002)
+      // The next view is that bitmap moved, and the strips that came into view are filled. Away from the edge of
+      // the canvas it is the fresh drawing; along the edge the fresh drawing has the line of the pen that closes
+      // what the clip rectangle cuts, which a picture painted with room has out of sight.
+      expect(steps.draggedOn).toMatchObject({result: 'reused', blank: 0, stray: 0})
+      expect(steps.draggedOn.inside).toBeLessThan(all * 0.002)
+      expect(steps.draggedOn.differing).toBeGreaterThan(500)
+      // Reduced with the centre 60 pixels on: more than the room around the canvas, so it is painted, with room again.
+      expect(steps.reduced).toMatchObject({result: 'painted', blank: 0, stray: 0, widened: true})
+      expect(steps.reduced.inside).toBeLessThan(all * 0.0001)
+      // Reduced further: that room covers the canvas. Further still, and it is painted again.
+      expect(steps.reducedOn).toMatchObject({result: 'reused', blank: 0, stray: 0})
+      expect(steps.reducedOn.inside).toBeLessThan(all * 0.25)
+      expect(steps.reducedFar).toMatchObject({result: 'painted', blank: 0, stray: 0, widened: true})
+      expect(steps.reducedFar.inside).toBeLessThan(all * 0.0001)
+      // A view that has come to rest is drawn under the clip the projection was given, the edge of the canvas included.
+      expect(steps.settled).toMatchObject({result: 'painted', widened: false})
+      expect(steps.settled.differing).toBeLessThan(all * 0.0001)
+      expect(steps.again).toMatchObject({result: 'reused'})
+      expect(steps.again.differing).toBe(steps.settled.differing)
+      expect(steps.enlarged).toMatchObject({result: 'reused', blank: 0, stray: 0})
+      for (const step of Object.values(steps)) expect(step.restored).toBe(true)
+    }
+    // Under a rotation no bitmap follows, and nothing is painted around the canvas for views that cannot use it.
+    expect(out.round.still).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(out.round.turned).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(out.round.turnedOn).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(out.round.enlarged).toMatchObject({result: 'reused', blank: 0, stray: 0})
+    // Reduced: the bitmap holds the canvas and no more, so the view is painted with room; the next one uses it.
+    expect(out.round.reduced).toMatchObject({result: 'painted', blank: 0, stray: 0, inside: 0, widened: true})
+    expect(out.round.reducedOn).toMatchObject({result: 'reused', blank: 0, stray: 0})
+    expect(out.round.settled).toMatchObject({result: 'painted', differing: 0, widened: false})
+    for (const step of Object.values(out.round)) expect(step.restored).toBe(true)
+    expect(out.thrown).toEqual({message: 'paint failed', restored: true})
+    // A drag of thirty views: three are painted, the others move the bitmap, and no view has an empty pixel.
+    expect(out.drag.blank).toBe(0)
+    expect(out.drag.painted).toBeGreaterThan(0)
+    expect(out.drag.painted).toBeLessThanOrEqual(4)
+    // Zooming out to half the size in twenty views: two are painted, and the band around the reduced picture is never empty.
+    expect(out.zoomOut.blank).toBe(0)
+    expect(out.zoomOut.painted).toBeGreaterThan(0)
+    expect(out.zoomOut.painted).toBeLessThanOrEqual(3)
+    // A clip rectangle inside the canvas is not moved out: a drag is painted. Enlarged, the bitmap holds more
+    // than the rectangle shows; it is shown within the rectangle only, and can follow a drag as far as it reaches.
+    expect(out.framed.still).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(out.framed.dragged).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(out.framed.enlarged).toMatchObject({result: 'reused', blank: 0, stray: 0})
+    expect(out.framed.draggedOn).toMatchObject({result: 'reused', blank: 0, stray: 0})
+    expect(out.framed.draggedFar).toMatchObject({result: 'painted', differing: 0, widened: false})
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})

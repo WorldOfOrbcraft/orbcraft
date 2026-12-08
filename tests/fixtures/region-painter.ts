@@ -892,8 +892,144 @@ function painterEdge() {
   }
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge}}
+/**
+ * A map kept as a bitmap under a projection that clips at the edge of the canvas, as
+ * `createProjection` does and as a site may ask of a plane frame. Nothing is drawn beyond that
+ * edge, so a bitmap of such a view has nothing to show around the canvas: it may be shown moved or
+ * reduced only where it holds a picture, and a moving view that has to be painted is painted with
+ * room around the canvas, for the views that follow.
+ */
+function rasterClip() {
+  const w = 420, h = 300
+  const shown = canvasOf(w, h), fresh = canvasOf(w, h), whole = canvasOf(w, h)
+  const outlined = {fill: colourOf, fillOpacity: 1, strokeWidth: 1, stroke: '#ffffff'}
+  /**
+   * Against a fresh drawing: pixels where it shows the map and the canvas shows nothing (`blank`),
+   * pixels where the canvas shows something and it shows nothing (`stray`), and pixels that differ
+   * visibly, anywhere and away from the edge of the canvas (the bitmap is painted on a canvas of
+   * its own, which may smooth an edge by a few levels otherwise).
+   */
+  const compare = () => {
+    const width = shown.canvas.width, height = shown.canvas.height, edge = 2 * width / w
+    const p = shown.getImageData(0, 0, width, height).data, q = fresh.getImageData(0, 0, width, height).data
+    let blank = 0, stray = 0, inside = 0, differing = 0
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const k = (y * width + x) * 4
+      const shows = p[k] > 8 || p[k + 1] > 8 || p[k + 2] > 8, wants = q[k] > 8 || q[k + 1] > 8 || q[k + 2] > 8
+      if (!shows && wants) blank++
+      if (shows && !wants) stray++
+      if (Math.abs(p[k] - q[k]) + Math.abs(p[k + 1] - q[k + 1]) + Math.abs(p[k + 2] - q[k + 2]) > 96) {
+        differing++
+        if (x >= edge && y >= edge && x < width - edge && y < height - edge) inside++
+      }
+    }
+    // Against the map as it is without the cut at the canvas: no line along the edge anywhere.
+    const r = whole.getImageData(0, 0, width, height).data
+    let uncut = 0
+    for (let k = 0; k < p.length; k += 4) if (Math.abs(p[k] - r[k]) + Math.abs(p[k + 1] - r[k + 1]) + Math.abs(p[k + 2] - r[k + 2]) > 96) uncut++
+    return {blank, stray, inside, differing, uncut}
+  }
+  const run = (layer: unknown, views: [string, GeoProjection, boolean][], ratio = 1, style: Record<string, unknown> = outlined) => {
+    shown.canvas.width = fresh.canvas.width = whole.canvas.width = w * ratio; shown.canvas.height = fresh.canvas.height = whole.canvas.height = h * ratio
+    const raster = createViewRaster()
+    const steps: Record<string, unknown> = {}
+    for (const [name, projection, moving] of views) {
+      const given = JSON.stringify(projection.clipExtent())
+      let under = ''
+      clear(shown); shown.setTransform(ratio, 0, 0, ratio, 0, 0)
+      const result = raster.draw(shown, projection, target => {under = JSON.stringify(projection.clipExtent()); drawRegions(target, projection, layer as never, style as never)}, {moving, key: 'k'})
+      clear(fresh); fresh.setTransform(ratio, 0, 0, ratio, 0, 0)
+      drawRegions(fresh, projection, layer as never, style as never)
+      // The same view cut far outside the canvas.
+      const extent = projection.clipExtent()!
+      projection.clipExtent([[-2000, -2000], [2000, 2000]])
+      clear(whole); whole.setTransform(ratio, 0, 0, ratio, 0, 0)
+      drawRegions(whole, projection, layer as never, style as never)
+      projection.clipExtent(extent)
+      // `under` is the clip rectangle the paint drew under, when it is not the one the projection was given.
+      steps[name] = {result, ...compare(), widened: under !== '' && under !== given, restored: JSON.stringify(projection.clipExtent()) === given}
+    }
+    return steps
+  }
+  // A plane frame: k pixels to a unit, the point (cx, cy) at the centre of the canvas, clipped at its edge.
+  const flat = (k: number, cx: number, cy: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + cy * k]).clipExtent([[0, 0], [w, h]]) as unknown as GeoProjection
+  const flatLayer = mesh(18, [0, 0, 300, 300])
+  const flatViews: [string, GeoProjection, boolean][] = [
+    ['still', flat(4, 150, 150), false],
+    // The picture moves by 40 and 24 pixels: the bitmap of the still view has nothing for the strips that come into view.
+    ['dragged', flat(4, 160, 144), true],
+    // On by the whole room to one side, 105 pixels: the edge of the bitmap comes to lie on the edge of the canvas.
+    ['draggedEdge', flat(4, 186.25, 144), true],
+    // By 60 and 20 pixels from where it was painted: the view painted while moving left room for this.
+    ['draggedOn', flat(4, 175, 149), true],
+    // Reduced to four fifths about a centre that has moved 60 pixels since the bitmap was painted: more than its room. Painted, with room again.
+    ['reduced', flat(3.2, 175, 149), true],
+    // Reduced further, to 0.81 of that painting: its room covers the canvas.
+    ['reducedOn', flat(2.6, 175, 149), true],
+    // To 0.59 of it: the bitmap no longer reaches the corners.
+    ['reducedFar', flat(1.9, 175, 149), true],
+    // The gesture ends where the last moving view was painted: the picture is that of a fresh drawing, edge included.
+    ['settled', flat(1.9, 175, 149), false],
+    ['again', flat(1.9, 175, 149), false],
+    ['enlarged', flat(2.85, 175, 149), true],
+  ]
+  // A projection of a sphere, set up as createProjection does: a drag turns it, a zoom about the centre scales it.
+  const round = (lon: number, lat: number, k: number) => geoEqualEarth().rotate([-lon, -lat, 0]).scale(k).translate([w / 2, h / 2]).precision(0.5).clipExtent([[0, 0], [w, h]]) as unknown as GeoProjection
+  const roundLayer = mesh(18, [-70, -50, 70, 50])
+  const roundViews: [string, GeoProjection, boolean][] = [
+    ['still', round(0, 0, 400), false],
+    // Turned: no bitmap can follow, and the views that follow will be turned too, so nothing is painted around the canvas.
+    ['turned', round(3, -2, 400), true],
+    ['turnedOn', round(6, -4, 400), true],
+    ['enlarged', round(6, -4, 480), true],
+    ['reduced', round(6, -4, 340), true],
+    ['reducedOn', round(6, -4, 300), true],
+    ['settled', round(6, -4, 300), false],
+  ]
+  const out = {flat: run(flatLayer, flatViews), dense: run(flatLayer, flatViews, 2), round: run(roundLayer, roundViews)} as Record<string, unknown>
+  // A paint that throws leaves the projection as it was given.
+  const thrown = flat(4, 160, 144), raster = createViewRaster()
+  shown.canvas.width = w; shown.canvas.height = h
+  raster.draw(shown, flat(4, 150, 150), target => {drawRegions(target, flat(4, 150, 150), flatLayer as never, outlined as never)}, {key: 'k'})
+  let message = ''
+  try {raster.draw(shown, thrown, () => {throw new Error('paint failed')}, {moving: true, key: 'k'})} catch (error) {message = (error as Error).message}
+  out.thrown = {message, restored: JSON.stringify(thrown.clipExtent()) === JSON.stringify([[0, 0], [w, h]])}
+  // A long drag: 30 views, each 8 pixels on and 3 down.
+  const drag = createViewRaster()
+  shown.canvas.width = fresh.canvas.width = whole.canvas.width = w; shown.canvas.height = fresh.canvas.height = whole.canvas.height = h
+  let dragPainted = 0, dragBlank = 0
+  for (let n = 0; n <= 30; n++) {
+    const projection = flat(4, 150 + n * 2, 150 + n * 0.75)
+    clear(shown)
+    if (drag.draw(shown, projection, target => {drawRegions(target, projection, flatLayer as never, outlined as never)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) dragPainted++
+    clear(fresh)
+    drawRegions(fresh, projection, flatLayer as never, outlined as never)
+    dragBlank += compare().blank
+  }
+  out.drag = {views: 30, painted: dragPainted, blank: dragBlank}
+  // Zooming out to half the size in twenty views.
+  const zoom = createViewRaster()
+  let zoomPainted = 0, zoomBlank = 0
+  for (let n = 0; n <= 20; n++) {
+    const projection = flat(4 * 2 ** (-n / 20), 150, 150)
+    clear(shown)
+    if (zoom.draw(shown, projection, target => {drawRegions(target, projection, flatLayer as never, outlined as never)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) zoomPainted++
+    clear(fresh)
+    drawRegions(fresh, projection, flatLayer as never, outlined as never)
+    zoomBlank += compare().blank
+  }
+  out.zoomOut = {views: 20, painted: zoomPainted, blank: zoomBlank}
+  // A clip rectangle inside the canvas (a map in a frame of its own): the bitmap is shown within it only.
+  const framed = (k: number, cx: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + 150 * k]).clipExtent([[60, 40], [w - 60, h - 40]]) as unknown as GeoProjection
+  // Without outlines: the pen that closes what a clip rectangle cuts draws half its width outside the rectangle.
+  out.framed = run(flatLayer, [['still', framed(4, 150), false], ['dragged', framed(4, 160), true], ['enlarged', framed(5, 160), true], ['draggedOn', framed(5, 164), true], ['draggedFar', framed(5, 175), true]],
+    1, {fill: colourOf, fillOpacity: 1, stroke: 'rgba(0,0,0,0)'})
+  shown.canvas.remove(); fresh.canvas.remove(); whole.canvas.remove()
+  return out
 }
-window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip}}
+}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge, rasterClip}
 document.body.dataset.ready = 'true'
