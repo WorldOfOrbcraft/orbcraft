@@ -5,7 +5,7 @@ import {timeSlicer, type SliceOptions} from '../data/slices'
 import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
-import {capInView, capOfLine, capOfPolygons, sphereView, type Cap, type SphereView} from './caps'
+import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clearOfClip, clipExtentOf, clippedAway, labelSpot, placeBox, planeBoxOf, planeOf, trustOf, type Matrix, type Plane} from './plane'
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -136,15 +136,59 @@ function parentDepths(regions: readonly Region[]): Int32Array {
   }
   return out
 }
-const sphereCaps = new WeakMap<Polygon | MultiPolygon, Cap | null>()
-/** A cap of the sphere that holds a geometry as d3 draws it, or null when there is none to vouch for; kept per geometry object. */
-function sphereCapOf(geometry: Polygon | MultiPolygon): Cap | null {
-  let cap = sphereCaps.get(geometry)
-  if (cap === undefined) {
+/** What is kept of a geometry for drawing it on a sphere. */
+interface SphereShape {
+  /** The geometry wound as d3 reads polygons on a sphere. */
+  wound: Polygon | MultiPolygon
+  /** A cap of the sphere that holds it as d3 draws it, or null when there is none to vouch for. */
+  cap: Cap | null
+  /** The number of its ring points. */
+  points: number
+  /** Its ring points as unit vectors, from the first view that has to look at them. */
+  units?: Float64Array[][]
+}
+const sphereShapes = new WeakMap<Polygon | MultiPolygon, SphereShape>()
+/** The wound copy and the cap of a geometry; kept per geometry object. */
+function sphereShapeOf(geometry: Polygon | MultiPolygon): SphereShape {
+  let shape = sphereShapes.get(geometry)
+  if (!shape) {
     const wound = woundForSphere(geometry)
-    sphereCaps.set(geometry, cap = capOfPolygons(wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates))
+    const polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
+    let points = 0
+    for (const polygon of polygons) for (const ring of polygon) points += ring.length
+    sphereShapes.set(geometry, shape = {wound, cap: capOfPolygons(polygons), points})
   }
-  return cap
+  return shape
+}
+/** The ring points of a shape as unit vectors, as d3 reads rings: without the point that closes each. */
+function sphereUnits(shape: SphereShape): Float64Array[][] {
+  const wound = shape.wound
+  return shape.units ??= (wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates).map(polygon => polygon.map(ring => unitsOf(ring, true)))
+}
+/** False when nothing of a shape is drawn under a view of a sphere, as far as its cap and its rings at the cut of the map tell. */
+function sphereSeen(shape: SphereShape, view: SphereView): boolean {
+  if (!shape.cap) return true
+  const state = capState(view, shape.cap)
+  return state === 3 ? !seamHeld(view, shape.cap, sphereUnits(shape)) : state !== 0
+}
+/** A geometry of fewer ring points is given to d3 as it is: there is too little to leave out. */
+const THIN_FROM = 64
+/**
+ * What d3 is given of a geometry under a view of a sphere, for the picture d3 would draw of all
+ * of it: null when nothing of it is drawn, and otherwise the geometry wound for d3, without the
+ * runs of ring points that lie beyond one side of the view where the view allows that (see
+ * `thinPolygons`). A view of null leaves nothing out.
+ */
+function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | null): Polygon | MultiPolygon | null {
+  const shape = sphereShapeOf(geometry)
+  if (!view || !shape.cap) return shape.wound
+  const state = capState(view, shape.cap)
+  if (state === 0) return null
+  if (state === 3) return seamHeld(view, shape.cap, sphereUnits(shape)) ? null : shape.wound
+  if (state === 1 || shape.points < THIN_FROM) return shape.wound
+  const wound = shape.wound, polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
+  const left = thinPolygons(polygons, sphereUnits(shape), view.sides!)
+  return left === polygons ? wound : left ? {type: 'MultiPolygon', coordinates: left as Position[][][]} : null
 }
 /** The path of every region that the projection itself cuts away, and where its label goes. */
 let nothing: Path2D | undefined
@@ -252,6 +296,8 @@ function labelOutOfWindow(window: CanvasWindow, plane: Plane, at: Float64Array, 
 
 interface DrawnCache {
   key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]
+  /** Under a projection of a sphere: what d3 was given of each region for its path, which is what its label point is worked out from. */
+  given?: ((Polygon | MultiPolygon) | undefined)[]
   /** What can be seen under the projection of `key`: null when that cannot be told, undefined until asked. */
   view?: SphereView | null
   /** The projection of `key` as a plane: null when it is none, undefined until asked. */
@@ -264,14 +310,15 @@ function drawnFor(layer: RegionLayer, projection: GeoProjection): DrawnCache {
   let cache = drawnCache.get(layer)
   if (!cache || cache.paths.length !== count) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(count), paths: new Array(count), centroids: new Array(count)})
   const key = projectionKey(projection, cache.box)
-  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count); cache.view = undefined; cache.plane = undefined}
+  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count); cache.given = undefined; cache.view = undefined; cache.plane = undefined}
   return cache
 }
 /**
  * The path of a region under the cache's projection. A region that lies wholly outside what
  * the projection shows (the clip circle or clip rectangle of a projection of a sphere, the clip
  * rectangle of a plane frame) gets the empty path d3 would produce for it, without being
- * projected. Under a plane frame, a region whose shape can leave no mark in `window`, and which
+ * projected; of a region of a sphere that is partly in view, d3 is given what the view needs
+ * (`sphereGeometry`), which makes the same path. Under a plane frame, a region whose shape can leave no mark in `window`, and which
  * the clip rectangle does not cut, is not projected either and gets the `unseen` path, until a
  * call with another window, or none, finds it in view; its label point is ruled out only when
  * the label cannot reach the window, and is left for d3 to work out otherwise.
@@ -285,11 +332,15 @@ function drawnPath(cache: DrawnCache, i: number, region: Region, projection: Geo
   cache.geometry[i] = region.geometry
   if (spherical) {
     const view = cache.view === undefined ? cache.view = sphereView(projection) : cache.view
-    const cap = view && sphereCapOf(region.geometry)
-    if (view && cap && !capInView(view, cap)) {
+    const given = sphereGeometry(region.geometry, view)
+    if (!given) {
       cache.centroids[i] = NOWHERE
       return cache.paths[i] = nothing ??= new Path2D()
     }
+    (cache.given ??= new Array(cache.paths.length))[i] = given
+    path = cache.paths[i] = new Path2D()
+    geoPath(projection, path as unknown as CanvasRenderingContext2D)(given)
+    return path
   } else {
     const plane = cache.plane === undefined ? cache.plane = planeOf(projection, cache.box) : cache.plane
     if (plane && (plane.clip || window)) {
@@ -307,7 +358,7 @@ function drawnPath(cache: DrawnCache, i: number, region: Region, projection: Geo
     }
   }
   path = cache.paths[i] = new Path2D()
-  geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
+  geoPath(projection, path as unknown as CanvasRenderingContext2D)(region.geometry)
   return path
 }
 function layerBox(layer: RegionLayer): number[] | null {
@@ -333,13 +384,16 @@ function layerBox(layer: RegionLayer): number[] | null {
  * of a sphere, rings are wound for d3 on a copy, so a region is the area inside its outline
  * whichever way its rings run; and a region that lies wholly outside the projection's clip
  * rectangle (`clipExtent`) or clip circle is not projected at all: it is returned with an
- * empty path, as it would come out of the clipping, so the picture is the same. Under a plane
- * frame, a region is not projected either when its shape with the widest stroke cannot reach
- * the canvas being drawn on (as the context's transform places it), or when it lies outside
- * the projection's `clipExtent`; a region that the clip rectangle cuts is always projected.
- * The picture is the same again, labels included, and the region is returned with an empty
- * path until a draw shows it, so picking finds what is on the canvas. `unculled` builds every
- * path.
+ * empty path, as it would come out of the clipping, so the picture is the same. Of a region of
+ * 64 ring points or more that is partly in view, d3 is given the points in and near the view:
+ * a run of points that lie beyond one side of the view goes but for its two ends, in arcs short
+ * enough for d3 to draw them where they lie, which leaves the path and the label point as they
+ * were. Under a plane frame, a region is not projected either when its shape with the widest
+ * stroke cannot reach the canvas being drawn on (as the context's transform places it), or
+ * when it lies outside the projection's `clipExtent`; a region that the clip rectangle cuts is
+ * always projected. The picture is the same again, labels included, and the region is returned
+ * with an empty path until a draw shows it, so picking finds what is on the canvas. `unculled`
+ * builds every path.
  * For maps that are panned and zoomed, `createRegionPainter` avoids rebuilding paths altogether.
  */
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
@@ -380,7 +434,8 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
       if (depths && depths[i] !== style.depth) continue
       const text = style.label(region)
       if (!text) continue
-      const [x, y] = cache.centroids[i] ??= centroid(spherical ? woundForSphere(region.geometry) : region.geometry)
+      // Of what d3 was given for the path: what it shows of the region is the same, and so is its label point.
+      const [x, y] = cache.centroids[i] ??= centroid(spherical ? cache.given?.[i] ?? sphereShapeOf(region.geometry).wound : region.geometry)
       if (Number.isFinite(x) && Number.isFinite(y)) ctx.fillText(text, x, y)
     }
   }
@@ -440,7 +495,7 @@ export async function warmRegionPaths(projection: GeoProjection, layer: RegionLa
     if (depths && depths[i] !== options.depth) continue
     if (paths[i] && paths[i] !== unseen && cache.geometry[i] === region.geometry && (!centroid || cache.centroids[i])) continue
     drawnPath(cache, i, region, projection, spherical, window)
-    if (centroid && cache.paths[i] !== unseen) cache.centroids[i] ??= centroid(spherical ? woundForSphere(region.geometry) : region.geometry)
+    if (centroid && cache.paths[i] !== unseen) cache.centroids[i] ??= centroid(spherical ? cache.given?.[i] ?? sphereShapeOf(region.geometry).wound : region.geometry)
     const turn = pause()
     if (turn) {
       await turn
@@ -583,7 +638,8 @@ interface View {
  * view are skipped and the level of detail follows the zoom. Projections of a sphere are
  * projected again only when they change, with rings wound for d3 whichever way they run in the
  * source, and only the regions and borders that the projection's clip circle and clip
- * rectangle (`clipExtent`) can show. Borders are drawn once each instead of once per region.
+ * rectangle (`clipExtent`) can show; of a region that is partly in view, the ring points in and
+ * near the view, as under `drawRegions`. Borders are drawn once each instead of once per region.
  * Picking uses the spatial index of the source geometry, so it needs no canvas and does not
  * depend on what was drawn. The source must not change afterwards.
  */
@@ -818,17 +874,16 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       // A region that lies wholly outside what the projection shows would come out of d3's clipping empty.
       sees(i) {
         if (!shown) return true
-        if (!kept.seen[i]) {
-          const cap = sphereCapOf(geometryAt(level, i))
-          kept.seen[i] = !cap || capInView(shown, cap) ? 1 : -1
-        }
+        if (!kept.seen[i]) kept.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), shown) ? 1 : -1
         return kept.seen[i] > 0
       },
       // What d3 leaves of a region is all a pen can draw of it.
       reaches(i) {return this.sees(i)},
       path: i => kept.paths[i] ??= (() => {
         const path = new Path2D()
-        geoPath(projection, path as unknown as CanvasRenderingContext2D)(geometryAt(level, i))
+        // Without the ring points beyond the view, where d3 draws the same of the region without them.
+        const given = shown ? sphereGeometry(geometryAt(level, i), shown) : geometryAt(level, i)
+        if (given) geoPath(projection, path as unknown as CanvasRenderingContext2D)(given)
         return path
       })(),
       borders(depth) {

@@ -385,6 +385,17 @@ function untold(projection: GeoProjection): GeoProjection {
   const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
   return Object.assign(draw, {stream: (sink: never) => projection.stream(sink), rotate: () => projection.rotate(), scale: () => projection.scale()})
 }
+/** A projection that draws as the given one and tells all it tells, and counts the points it is given to draw. */
+function counted(projection: GeoProjection, tally: {points: number}): GeoProjection {
+  const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
+  return Object.assign(draw, projection, {stream: (sink: never) => {
+    const inner = projection.stream(sink) as unknown as {point(x: number, y: number, z?: number): void; sphere(): void; lineStart(): void; lineEnd(): void; polygonStart(): void; polygonEnd(): void}
+    return {
+      point: (x: number, y: number, z?: number) => {tally.points++; inner.point(x, y, z)},
+      sphere: () => inner.sphere(), lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(),
+    }
+  }})
+}
 type Shape = {type: 'Polygon'; coordinates: Ring[]} | {type: 'MultiPolygon'; coordinates: Ring[][]}
 const circle = (lon: number, lat: number, radius: number, steps: number, clockwise: boolean): Ring => {
   const ring: Ring = []
@@ -454,10 +465,14 @@ function randomView(r: () => number, kind: string, v: number, w: number, h: numb
   }
   return {settings, build}
 }
-/** Regions wholly out of view are not projected: the picture, the labels and the picked regions of drawing every one. */
-function culled(viewsPerKind: number, seed = 20261208) {
+/**
+ * Regions wholly out of view are not projected: the picture, the labels and the picked regions of drawing every one.
+ * `fine` gives every cell some two hundred points instead of thirty: of a region that shows, d3 is then given the
+ * points in and near the view, and at the cut of the map nothing of a region it would close out of view.
+ */
+function culled(viewsPerKind: number, seed = 20261208, fine = false) {
   const w = 640, h = 420
-  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
   const odd = oddRegions()
   const layer = {...partition, regions: [...odd, ...partition.regions] as never[]}
   const style = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: Cell) => region.parent ? null : region.name.en}
@@ -502,12 +517,13 @@ function culled(viewsPerKind: number, seed = 20261208) {
       failures.push({...settings, wrong, out, blamed})
     }
   }
-  return {views, regions: layer.regions.length, told, left, most, picks, failures}
+  const points = partition.regions.reduce((sum, region) => sum + region.geometry.coordinates.reduce((part, ring) => part + ring.length - 1, 0), 0)
+  return {views, regions: layer.regions.length, pointsEach: Math.round(points / partition.regions.length), told, left, most, picks, failures}
 }
 /** The painter leaves out regions and borders the same way: fills and borders as when it projects them all. */
-function painterCulled(viewsPerKind: number, seed = 20261208) {
+function painterCulled(viewsPerKind: number, seed = 20261208, fine = false) {
   const w = 640, h = 420
-  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
   const painter = createRegionPainter(partition as never, {detail: [0.02, 0.05, 0.1, 0.2]})
   const style = {depth: 1, fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, hovered: 'c7_7', selected: 'c3_11'}
   const a = canvasOf(w, h), b = canvasOf(w, h)
@@ -559,6 +575,30 @@ function culledCost() {
     return {zoom, seen, of: layer.regions.filter(region => region.parent).length, culledMs: median(times.culled), allMs: median(times.all), firstMs: Number(times.culled[0].toFixed(1)), identical}
   }
   return [run(1), run(4), run(12), run(40)]
+}
+/** How many ring points d3 is given for a frame, against those of the regions that show something of themselves. */
+function givenPoints() {
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1}
+  const ctx = canvasOf(W, H), reference = canvasOf(W, H)
+  const view = (k: number, zoom: number) => geoEqualEarth().scale(230 * zoom).translate([W / 2, H / 2]).rotate([-12 - k * 0.4, -9 - k * 0.2]).precision(0.5).clipExtent([[0, 0], [W, H]])
+  const pointsOf = (region: Cell) => region.geometry.coordinates.reduce((sum, ring) => sum + ring.length - 1, 0)
+  return [1, 4, 12, 40, 160].map(zoom => {
+    let given = 0, shown = 0, identical = true
+    for (let k = 0; k < 8; k++) {
+      const tally = {points: 0}
+      clear(ctx); clear(reference)
+      const drawn = drawRegions(ctx, counted(view(k, zoom), tally), {...layer} as never, style as never)
+      drawRegions(reference, untold(view(k, zoom)), {...layer} as never, style as never)
+      identical &&= same(ctx, reference)
+      given += tally.points
+      // Every region left out shares one empty path.
+      const uses = new Map<unknown, number>()
+      for (const item of drawn) uses.set(item.path, (uses.get(item.path) ?? 0) + 1)
+      for (const item of drawn) if (uses.get(item.path) === 1) shown += pointsOf(item.region as unknown as Cell)
+    }
+    return {zoom, given, shown, identical}
+  })
 }
 
 
@@ -1074,7 +1114,7 @@ function plainStyles() {
 }
 
 declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip; plainStyles: typeof plainStyles}}
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; givenPoints: typeof givenPoints; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip; plainStyles: typeof plainStyles}}
 }
-window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge, rasterClip, plainStyles}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, givenPoints, culledCost, planeCulled, planeCost, painterEdge, rasterClip, plainStyles}
 document.body.dataset.ready = 'true'
