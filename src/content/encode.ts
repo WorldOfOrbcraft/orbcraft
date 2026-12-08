@@ -1,18 +1,26 @@
+import type {MultiPolygon, Polygon} from 'geojson'
 import type {RegionLayer} from './types'
 import type {TopologyOptions} from './regions'
 import type {DetailLevels} from './simplify'
-import {buildRegionTopology, REGION_TOPOLOGY_FORMAT, topologyToLayers, type RegionTopology, type TopologyLayer, type TopologyRegion} from './topology'
+import {buildRegionTopology, REGION_TOPOLOGY_FORMAT, topologyGeometry, topologyToLayers, type RegionInfo, type RegionTopology, type TopologyLayer, type TopologyRegion} from './topology'
 
 /**
  * Compact binary form of region partitions. Arcs are stored once, as integer steps between
  * points written in a variable number of bytes; regions keep their properties as JSON and
  * their rings as arc references. By default every coordinate is reproduced exactly.
  *
- * Layout: `ORBT`, a version byte, a flags byte, the JSON header (length first), the arc
- * references of every region, the arcs, and optionally the detail rank of every point.
+ * Layout: `ORBT`, a version byte, a flags byte, the JSON header (length first), the regions,
+ * the arcs, and optionally the detail rank of every point. Version 1 writes every region of
+ * every layer in full: its record in the header and its arc references after it. Version 2
+ * writes each distinct record and each distinct list of arc references (a shape) once and
+ * gives every region of every layer two numbers, its record and its shape, which is what the
+ * time slices of one map need: most regions of a slice are the regions of the slice before it.
  */
 
+/** The form that every version of the library reads. */
 export const REGION_ENCODING_FORMAT = 'orbcraft.regions/v1'
+/** The form with records and shapes stored once (read from 0.14.1 on). */
+export const SHARED_REGION_ENCODING_FORMAT = 'orbcraft.regions/v2'
 export interface EncodeOptions {
   /**
    * Decimal places to keep. Default: as many as it takes to reproduce every coordinate exactly
@@ -22,13 +30,19 @@ export interface EncodeOptions {
   digits?: number
   /** Levels of detail to store with the arcs (`rankRegionTopology`). */
   detail?: DetailLevels
+  /**
+   * 1 writes every region in full (what 0.14.0 reads); 2 stores equal records and equal shapes
+   * once. Default: 2 when a record or a shape belongs to more than one region, as it does in
+   * time slices, and 1 otherwise, so layers that repeat nothing are written as before.
+   */
+  version?: 1 | 2
 }
 export interface DecodedRegions {
   topology: RegionTopology
   detail?: DetailLevels
 }
 
-const MAGIC = [0x4f, 0x52, 0x42, 0x54], VERSION = 1
+const MAGIC = [0x4f, 0x52, 0x42, 0x54]
 const RAW = 1, RANKS = 2
 /** Largest integer whose doubled value and differences stay exact. */
 const LIMIT = 2 ** 50
@@ -85,6 +99,12 @@ class Reader {
     const v = this.unsigned()
     return v % 2 ? -(v + 1) / 2 : v / 2
   }
+  /** A number of items that each take at least one byte. */
+  count(): number {
+    const v = this.unsigned()
+    if (v > this.bytes.length - this.at) throw new RangeError('encoded regions are truncated')
+    return v
+  }
   take(length: number): Uint8Array {
     if (this.at + length > this.bytes.length) throw new RangeError('encoded regions are truncated')
     const part = this.bytes.subarray(this.at, this.at + length)
@@ -126,26 +146,59 @@ export function encodeRegionTopology(topology: RegionTopology, options: EncodeOp
   const scale = digits < 0 ? 0 : 10 ** digits
   if (scale) for (const xy of arcs) for (let k = 0; k < xy.length; k++) if (!(Math.abs(xy[k]) * scale < LIMIT)) throw new RangeError('coordinates are too large for this many digits')
 
+  const version = options.version
+  if (version !== undefined && version !== 1 && version !== 2) throw new RangeError('version must be 1 or 2')
+  const flags = (scale ? 0 : RAW) | (detail ? RANKS : 0)
+  const common = {tolerance: topology.tolerance, digits, exact, arcs: arcs.length}
+  const tail = detail ? {detail: {tolerances: detail.tolerances, stats: detail.stats}} : {}
   const out = new Writer()
   for (const byte of MAGIC) out.byte(byte)
-  out.byte(VERSION)
-  out.byte((scale ? 0 : RAW) | (detail ? RANKS : 0))
-  const header = {
-    format: REGION_ENCODING_FORMAT, tolerance: topology.tolerance, digits, exact, arcs: arcs.length,
-    layers: topology.layers.map(layer => ({...layer, regions: layer.regions.map(({arcs: _arcs, ...region}) => region)})),
-    ...(detail ? {detail: {tolerances: detail.tolerances, stats: detail.stats}} : {}),
+  const plain = () => {
+    out.byte(1)
+    out.byte(flags)
+    const text = new TextEncoder().encode(JSON.stringify({
+      format: REGION_ENCODING_FORMAT, ...common,
+      layers: topology.layers.map(layer => ({...layer, regions: layer.regions.map(({arcs: _arcs, ...region}) => region)})),
+      ...tail,
+    }))
+    out.unsigned(text.length)
+    out.raw(text)
+    for (const layer of topology.layers) for (const region of layer.regions) writeShape(out, region.arcs, 0)
   }
-  const text = new TextEncoder().encode(JSON.stringify(header))
-  out.unsigned(text.length)
-  out.raw(text)
-  for (const layer of topology.layers) for (const region of layer.regions) {
-    out.unsigned(region.arcs.length)
-    for (const polygon of region.arcs) {
-      out.unsigned(polygon.length)
-      for (const refs of polygon) {
-        out.unsigned(refs.length)
-        for (const ref of refs) out.signed(ref)
-      }
+  if (version === 1) plain()
+  else {
+    // Records and shapes in the order they are first used; every region is a pair of indices.
+    const records: string[] = [], recordOf = new Map<string, number>()
+    const shapes = new Writer(), shapeOf = new Map<string, number>(), members = new Writer()
+    let regions = 0
+    for (const layer of topology.layers) for (const region of layer.regions) {
+      const {type, arcs: polygons, ...info} = region
+      const record = JSON.stringify(info)
+      let r = recordOf.get(record)
+      if (r === undefined) {r = records.length; recordOf.set(record, r); records.push(record)}
+      const multi = type === 'MultiPolygon'
+      let key = multi ? 'M' : 'P'
+      for (const polygon of polygons) {key += '|'; for (const refs of polygon) key += refs.join(',') + ';'}
+      let s = shapeOf.get(key)
+      if (s === undefined) {s = shapeOf.size; shapeOf.set(key, s); writeShape(shapes, polygons, multi ? 2 : 1)}
+      members.unsigned(r); members.unsigned(s)
+      regions++
+    }
+    if (version === undefined && records.length === regions && shapeOf.size === regions) plain()
+    else {
+      out.byte(2)
+      out.byte(flags)
+      // The number of regions stands where the regions were, so a decoded layer keeps its key order.
+      const head = JSON.stringify({
+        format: SHARED_REGION_ENCODING_FORMAT, ...common, shapes: shapeOf.size,
+        layers: topology.layers.map(layer => ({...layer, regions: layer.regions.length})),
+        ...tail,
+      })
+      const text = new TextEncoder().encode(`${head.slice(0, -1)},"records":[${records.join(',')}]}`)
+      out.unsigned(text.length)
+      out.raw(text)
+      out.raw(shapes.bytes.subarray(0, shapes.at))
+      out.raw(members.bytes.subarray(0, members.at))
     }
   }
   // Points that round to the same place as the one before them are left out; the ends stay.
@@ -200,30 +253,90 @@ export function encodeRegionTopology(topology: RegionTopology, options: EncodeOp
   return out.done()
 }
 
-/** Decodes what `encodeRegionTopology` wrote. */
-export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
+type Shape = Pick<TopologyRegion, 'type' | 'arcs'>
+/** The regions of a version 2 file: records and shapes once, and for every layer its pairs of indices. */
+interface SharedRegions {
+  layers: (Omit<TopologyLayer, 'regions'> & {regions: number})[]
+  records: RegionInfo[]
+  shapes: Shape[]
+  members: Uint32Array[]
+}
+interface Decoded {
+  tolerance: number
+  arcs: Float64Array[]
+  detail?: DetailLevels
+  /** Version 1. */
+  layers?: TopologyLayer[]
+  /** Version 2. */
+  shared?: SharedRegions
+}
+
+/** Polygons → rings → arc references. `kind` 0 writes the number of polygons alone, 1 or 2 fold the geometry type into it. */
+function writeShape(out: Writer, polygons: readonly (readonly (readonly number[])[])[], kind: 0 | 1 | 2) {
+  out.unsigned(kind ? polygons.length * 2 + (kind - 1) : polygons.length)
+  for (const polygon of polygons) {
+    out.unsigned(polygon.length)
+    for (const refs of polygon) {
+      out.unsigned(refs.length)
+      for (const ref of refs) out.signed(ref)
+    }
+  }
+}
+
+function decode(bytes: Uint8Array): Decoded {
   const input = new Reader(bytes)
   for (const byte of MAGIC) if (input.byte() !== byte) throw new RangeError('not encoded regions')
   const version = input.byte()
-  if (version !== VERSION) throw new RangeError(`unsupported region encoding version ${version}`)
+  if (version !== 1 && version !== 2) throw new RangeError(`unsupported region encoding version ${version}`)
   const flags = input.byte()
   const header = JSON.parse(new TextDecoder().decode(input.take(input.unsigned()))) as {
-    format: string; tolerance: number; digits: number; arcs: number
-    layers: (Omit<TopologyLayer, 'regions'> & {regions: Omit<TopologyRegion, 'arcs'>[]})[]
+    format: string; tolerance: number; digits: number; arcs: number; shapes?: number; records?: RegionInfo[]
+    layers: (Omit<TopologyLayer, 'regions'> & {regions: Omit<TopologyRegion, 'arcs'>[] | number})[]
     detail?: Pick<DetailLevels, 'tolerances' | 'stats'>
   }
-  if (header.format !== REGION_ENCODING_FORMAT) throw new RangeError(`unsupported region encoding ${header.format}`)
-  const layers: TopologyLayer[] = header.layers.map(layer => ({...layer, regions: layer.regions.map(region => {
-    const polygons: number[][][] = new Array(input.unsigned())
-    for (let p = 0; p < polygons.length; p++) {
-      const rings: number[][] = polygons[p] = new Array(input.unsigned())
-      for (let r = 0; r < rings.length; r++) {
-        const refs: number[] = rings[r] = new Array(input.unsigned())
-        for (let k = 0; k < refs.length; k++) refs[k] = input.signed()
+  if (header.format !== (version === 1 ? REGION_ENCODING_FORMAT : SHARED_REGION_ENCODING_FORMAT)) throw new RangeError(`unsupported region encoding ${header.format}`)
+  let layers: TopologyLayer[] | undefined, shared: SharedRegions | undefined
+  if (version === 1) {
+    layers = header.layers.map(layer => ({...layer, regions: (layer.regions as Omit<TopologyRegion, 'arcs'>[]).map(region => {
+      const polygons: number[][][] = new Array(input.unsigned())
+      for (let p = 0; p < polygons.length; p++) {
+        const rings: number[][] = polygons[p] = new Array(input.unsigned())
+        for (let r = 0; r < rings.length; r++) {
+          const refs: number[] = rings[r] = new Array(input.unsigned())
+          for (let k = 0; k < refs.length; k++) refs[k] = input.signed()
+        }
+      }
+      return {...region, arcs: polygons}
+    })}))
+  } else {
+    const records = header.records
+    if (!Array.isArray(records) || !Number.isInteger(header.shapes) || header.shapes! < 0 || header.shapes! > bytes.length) throw new RangeError('encoded regions are damaged')
+    const shapes: Shape[] = new Array(header.shapes)
+    for (let s = 0; s < shapes.length; s++) {
+      const head = input.count(), polygons: number[][][] = new Array(head >> 1)
+      for (let p = 0; p < polygons.length; p++) {
+        const rings: number[][] = polygons[p] = new Array(input.count())
+        for (let r = 0; r < rings.length; r++) {
+          const refs: number[] = rings[r] = new Array(input.count())
+          for (let k = 0; k < refs.length; k++) refs[k] = input.signed()
+        }
+      }
+      shapes[s] = {type: head & 1 ? 'MultiPolygon' : 'Polygon', arcs: polygons}
+    }
+    const members: Uint32Array[] = new Array(header.layers.length)
+    for (let l = 0; l < members.length; l++) {
+      const regions = header.layers[l].regions as number
+      if (!Number.isInteger(regions) || regions < 0) throw new RangeError('encoded regions are damaged')
+      if (regions * 2 > bytes.length - input.at) throw new RangeError('encoded regions are truncated')
+      const pairs = members[l] = new Uint32Array(regions * 2)
+      for (let k = 0; k < pairs.length; k += 2) {
+        const r = input.unsigned(), s = input.unsigned()
+        if (!(r < records.length) || !(s < shapes.length)) throw new RangeError('encoded regions are damaged')
+        pairs[k] = r; pairs[k + 1] = s
       }
     }
-    return {...region, arcs: polygons}
-  })}))
+    shared = {layers: header.layers as SharedRegions['layers'], records, shapes, members}
+  }
   const arcs: Float64Array[] = new Array(header.arcs)
   const scale = flags & RAW ? 0 : 10 ** header.digits
   for (let a = 0; a < arcs.length; a++) {
@@ -242,8 +355,8 @@ export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
       xy[k * 2] = x / scale; xy[k * 2 + 1] = y / scale
     }
   }
-  const topology: RegionTopology = {format: REGION_TOPOLOGY_FORMAT, tolerance: header.tolerance, arcs, layers}
-  if (!(flags & RANKS) || !header.detail) return {topology}
+  const out: Decoded = {tolerance: header.tolerance, arcs, layers, shared}
+  if (!(flags & RANKS) || !header.detail) return out
   const top = header.detail.tolerances.length - 1
   const ranks = arcs.map(xy => {
     const n = xy.length >> 1, rank = new Uint8Array(n)
@@ -251,17 +364,55 @@ export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
     if (n > 2) rank.set(input.take(n - 2), 1)
     return rank
   })
-  return {topology, detail: {tolerances: header.detail.tolerances, ranks, stats: header.detail.stats}}
+  out.detail = {tolerances: header.detail.tolerances, ranks, stats: header.detail.stats}
+  return out
+}
+
+/**
+ * Decodes what `encodeRegionTopology` wrote, in either version. From a version 2 file the
+ * regions that were written with one shape share their `arcs` array, and regions written with
+ * one record share its `name`, `properties` and `claims`: copy what you change.
+ */
+export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
+  const {tolerance, arcs, detail, layers, shared} = decode(bytes)
+  const topology: RegionTopology = {format: REGION_TOPOLOGY_FORMAT, tolerance, arcs, layers: layers ?? shared!.layers.map((layer, l) => {
+    const pairs = shared!.members[l], regions: TopologyRegion[] = new Array(pairs.length >> 1)
+    for (let i = 0; i < regions.length; i++) {
+      const shape = shared!.shapes[pairs[i * 2 + 1]]
+      regions[i] = {...shared!.records[pairs[i * 2]], type: shape.type, arcs: shape.arcs}
+    }
+    return {...layer, regions}
+  })}
+  return detail ? {topology, detail} : {topology}
 }
 
 /**
  * Encodes layers (time slices, hierarchy levels) together: boundaries they share are stored
- * once. Decoding gives back the same rings, starting at the same vertices, provided the rings
- * are closed and repeat no vertex. `tolerance` is the distance below which vertices are the same.
+ * once, and so are the records and the shapes of regions that several layers repeat. Decoding
+ * gives back the same rings, starting at the same vertices, provided the rings are closed and
+ * repeat no vertex. `tolerance` is the distance below which vertices are the same.
  */
-export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits'> & TopologyOptions = {}): Uint8Array {
-  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance}), {digits: options.digits})
+export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version'> & TopologyOptions = {}): Uint8Array {
+  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance}), {digits: options.digits, version: options.version})
 }
+/**
+ * The layers of `encodeRegionLayers` or `encodeRegionTopology` output. Regions of different
+ * layers that were written with one shape share one `geometry` object, and regions written
+ * with one record share its `name`, `properties` and `claims`, so the time slices of a map
+ * cost the memory and the decoding time of their distinct regions: copy what you change.
+ */
 export function decodeRegionLayers(bytes: Uint8Array): RegionLayer[] {
-  return topologyToLayers(decodeRegionTopology(bytes).topology)
+  const {tolerance, arcs, layers, shared} = decode(bytes)
+  if (layers) return topologyToLayers({format: REGION_TOPOLOGY_FORMAT, tolerance, arcs, layers})
+  const {records, shapes, members} = shared!
+  const geometries: (Polygon | MultiPolygon | undefined)[] = new Array(shapes.length)
+  const topology = {arcs}
+  return shared!.layers.map((layer, l) => {
+    const pairs = members[l], regions: RegionLayer['regions'] = new Array(pairs.length >> 1)
+    for (let i = 0; i < regions.length; i++) {
+      const s = pairs[i * 2 + 1]
+      regions[i] = {...records[pairs[i * 2]], geometry: geometries[s] ??= topologyGeometry(topology, shapes[s])} as RegionLayer['regions'][number]
+    }
+    return {...layer, regions}
+  })
 }
