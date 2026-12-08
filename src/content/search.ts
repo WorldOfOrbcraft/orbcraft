@@ -423,11 +423,50 @@ function startsWord(text: string, at: number): boolean {
 }
 
 /**
+ * Whether a text has a character beyond Latin-1, which makes an engine store all of it in two bytes a character.
+ * An engine answers this for a text it stores in one byte a character without reading it; a loop reads all of it.
+ */
+const WIDE = /[^\x00-\xff]/
+function isWide(text: string): boolean {
+  return WIDE.test(text)
+}
+/** Folded values one after another in one string, so that a word is looked for once in all of them. */
+interface ScanPart {
+  /** Whether the values have characters beyond Latin-1: a word without one is looked for in every part, a word with one only in these. */
+  wide: boolean
+  /** The values, each followed by a line feed. */
+  text: string
+  /** Where each value begins; one more entry holds the length of `text`. */
+  start: Uint32Array
+  /** The document and the field of each value. */
+  doc: Uint32Array
+  field: Uint8Array
+  /** The first value of each document; one more entry holds the number of values. */
+  first: Uint32Array
+}
+/** Characters of a part before another is begun, far below the longest string an engine holds. */
+const PART_LIMIT = 1 << 27
+/** The value that holds position `at`: the first from `from` on that ends after it. */
+function valueAt(start: Uint32Array, at: number, from: number): number {
+  const last = start.length - 2
+  let low = from, high = from, step = 1
+  while (high < last && start[high + 1] <= at) {low = high + 1; high = Math.min(last, high + step); step *= 2}
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (start[mid + 1] <= at) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+/**
  * Search without an index, for a catalogue of up to a few thousand items: every word of the
  * query must occur in a document as a substring, anywhere in a word ("rhoud" finds "Irhoud"),
  * in any field and any language. Nothing is built or shipped; a document's text is folded once,
- * on the first search or by `warm`, and a query is one pass over the documents (about a
- * millisecond per megabyte of text).
+ * on the first search or by `warm`, and a query looks for each of its words once in all of the
+ * text: a few tens of microseconds for a word that few documents hold, in a catalogue of a
+ * quarter of a million characters, and about a millisecond per megabyte for a letter that
+ * nearly all of them hold.
  *
  * Score: for every query word the best of its matches, field weight times 4 when the value is
  * the word, 3 when the value starts with it, 2 when a word in the value starts with it and 1
@@ -445,21 +484,45 @@ export function createScanSearch(documents: readonly SearchDocument[], options: 
     fieldIndex.set(key, fields.length); fields.push(key)
   }
   const weights = fields.map(f => weightsBy[f] ?? 1), isLabel = fields.map(f => labelFields.has(f))
-  // Folded values of every document, in field order, with the field of each.
-  const values: string[][] = new Array(documents.length), fieldOf: number[][] = new Array(documents.length)
+  // The folded values end to end, those an engine stores in one byte a character apart from the others. Looking for
+  // a word in each value takes a call for every value, and most hold nothing of a query; in one string a call finds
+  // the next value that holds the word, wherever it is.
+  const made: ScanPart[] = []
+  const open = [false, true].map(wide => ({wide, strings: [] as string[], doc: [] as number[], field: [] as number[], size: 0}))
+  const close = (builder: typeof open[number]) => {
+    const count = builder.strings.length
+    if (!count) return
+    const start = new Uint32Array(count + 1), first = new Uint32Array(documents.length + 1)
+    let at = 0
+    for (let v = 0; v < count; v++) {start[v] = at; at += builder.strings[v].length + 1; first[builder.doc[v] + 1]++}
+    start[count] = at
+    for (let d = 0; d < documents.length; d++) first[d + 1] += first[d]
+    builder.strings.push('')
+    made.push({wide: builder.wide, text: builder.strings.join('\n'), start, doc: new Uint32Array(builder.doc), field: new Uint8Array(builder.field), first})
+    builder.strings = []; builder.doc = []; builder.field = []; builder.size = 0
+  }
+  // Documents are folded in their order, so the values of a document follow one another in a part.
   let folded = 0
   const foldDocument = (d: number) => {
-    const doc = documents[d], texts: string[] = [], of: number[] = []
+    const doc = documents[d]
     for (const key in doc.fields) {
       const f = fieldIndex.get(key)!
       for (const value of valuesOf(doc.fields[key])) {
         const text = fold(value)
-        if (text) {texts.push(text); of.push(f)}
+        if (!text) continue
+        const builder = open[isWide(text) ? 1 : 0]
+        if (builder.size + text.length >= PART_LIMIT) close(builder)
+        builder.strings.push(text); builder.doc.push(d); builder.field.push(f); builder.size += text.length + 1
       }
     }
-    values[d] = texts; fieldOf[d] = of
   }
-  const foldAll = () => {for (; folded < documents.length; folded++) foldDocument(folded)}
+  let parts: ScanPart[] | null = null
+  const pack = (): ScanPart[] => {
+    if (parts) return parts
+    for (; folded < documents.length; folded++) foldDocument(folded)
+    for (const builder of open) close(builder)
+    return parts = made
+  }
   const keeps = (kind: string | undefined, keep: readonly string[]) => {
     if (kind === undefined) return false
     for (const want of keep) if (kind === want || (kind.length > want.length && kind.startsWith(want) && kind.charCodeAt(want.length) === 58)) return true
@@ -469,45 +532,63 @@ export function createScanSearch(documents: readonly SearchDocument[], options: 
     async warm(slices = {}) {
       // One document at a time, so a search in between finds a consistent prefix.
       await eachInSlices(documents, (_, d) => {if (d === folded) {foldDocument(d); folded = d + 1}}, slices)
-      foldAll()
+      pack()
     },
     search(query, queryOptions = {}) {
       // The query is split before it is folded, so a fold that removes spaces keeps its words apart.
       const words = [...new Set(query.split(/\s+/).map(fold).filter(Boolean))]
       if (!words.length) return []
       const whole = fold(query.trim())
-      foldAll()
+      const all = pack(), count = documents.length
       const keep = queryOptions.kinds
-      const found: number[] = [], scores: number[] = [], masks: number[] = []
-      for (let d = 0; d < documents.length; d++) {
-        const texts = values[d]
-        if (!texts.length || (keep && !keeps(documents[d].kind, keep))) continue
-        const of = fieldOf[d]
-        let total = 0, mask = 0, matched = true
-        for (let w = 0; w < words.length && matched; w++) {
-          const word = words[w]
-          let best = -1
-          for (let v = 0; v < texts.length; v++) {
-            const text = texts[v]
-            let at = text.indexOf(word)
-            if (at < 0) continue
-            let quality = 1
-            if (at === 0) quality = text.length === word.length ? 4 : 3
-            else for (; at >= 0; at = text.indexOf(word, at + 1)) if (startsWord(text, at)) {quality = 2; break}
-            const s = weights[of[v]] * quality
-            if (s > best) best = s
-            mask |= 1 << of[v]
+      // state[d]: the number of words found in document d so far, in order; -1 for a document that is not looked at.
+      const state = new Int32Array(count), scores = new Float64Array(count), masks = new Int32Array(count), best = new Float64Array(count)
+      if (keep) for (let d = 0; d < count; d++) if (!keeps(documents[d].kind, keep)) state[d] = -1
+      for (let w = 0; w < words.length; w++) {
+        const word = words[w], length = word.length, wideWord = isWide(word)
+        best.fill(-1)
+        for (const part of all) {
+          if (wideWord && !part.wide) continue
+          const {text, start, doc, field, first} = part
+          let v = 0
+          for (let at = text.indexOf(word); at >= 0;) {
+            if (start[v + 1] <= at) v = valueAt(start, at, v + 1)
+            const end = start[v + 1] - 1
+            // Across the end of a value (a fold may put a line feed in a word): not a match.
+            if (at + length > end) {at = text.indexOf(word, at + 1); continue}
+            const d = doc[v]
+            // A document that lacks an earlier word, or is not looked at: on to the next one.
+            if (state[d] !== w) {at = text.indexOf(word, start[first[d + 1]]); continue}
+            let quality = 1, next = -2
+            if (at === start[v]) quality = end - at === length ? 4 : 3
+            else for (;;) {
+              if (startsWord(text, at)) {quality = 2; break}
+              at = text.indexOf(word, at + 1)
+              // The next one lies past this value: it is where the search goes on.
+              if (at < 0 || at + length > end) {next = at; break}
+            }
+            const s = weights[field[v]] * quality
+            if (s > best[d]) best[d] = s
+            masks[d] |= 1 << field[v]
+            at = next !== -2 ? next : text.indexOf(word, end + 1)
           }
-          if (best < 0) matched = false
-          else total += best
         }
-        if (!matched) continue
+        let any = false
+        for (let d = 0; d < count; d++) if (state[d] === w && !(best[d] < 0)) {state[d] = w + 1; scores[d] += best[d]; any = true}
+        if (!any) return []
+      }
+      const found: number[] = []
+      for (let d = 0; d < count; d++) if (state[d] === words.length) {
         let bonus = 0
-        for (let v = 0; v < texts.length && bonus < EXACT_BONUS; v++) if (isLabel[of[v]]) {
-          if (texts[v] === whole) bonus = EXACT_BONUS
-          else if (texts[v].startsWith(whole)) bonus = PREFIX_BONUS
+        for (const part of all) {
+          const {text, start, field, first} = part
+          for (let v = first[d]; v < first[d + 1] && bonus < EXACT_BONUS; v++) if (isLabel[field[v]]) {
+            const size = start[v + 1] - 1 - start[v]
+            if (size >= whole.length && text.startsWith(whole, start[v])) bonus = size === whole.length ? EXACT_BONUS : PREFIX_BONUS
+          }
         }
-        found.push(d); scores[d] = total + bonus; masks[d] = mask
+        scores[d] += bonus
+        found.push(d)
       }
       found.sort((a, b) => scores[b] - scores[a] || a - b)
       const limit = queryOptions.limit ?? 20

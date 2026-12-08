@@ -37,6 +37,51 @@ function corpus(count, seed = 11) {
 }
 const fold = text => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
+const isCjk = c => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af)
+  || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x1100 && c <= 0x11ff) || (c >= 0x3130 && c <= 0x318f) || (c >= 0x31f0 && c <= 0x31ff) || (c >= 0x20000 && c <= 0x3134f)
+/** The search as its documentation states it, looking in the values one at a time. */
+function plainScan(documents, options = {}) {
+  const folding = options.fold ?? fold, weights = options.weights ?? {name: 8, alias: 6, summary: 2, body: 1}, labels = new Set(options.labelFields ?? ['name', 'alias'])
+  const names = []
+  for (const doc of documents) for (const key in doc.fields) if (!names.includes(key)) names.push(key)
+  const folded = documents.map(doc => Object.entries(doc.fields)
+    .flatMap(([key, value]) => (value === undefined ? [] : typeof value === 'string' ? [value] : value).map(text => ({key, text: folding(text)}))).filter(value => value.text))
+  const startsWord = (text, at) => at === 0 || !/[\p{L}\p{N}\p{M}]/u.test(text[at - 1]) || isCjk(text.codePointAt(at))
+  return (query, {limit = 20, kinds} = {}) => {
+    const words = [...new Set(query.split(/\s+/).map(folding).filter(Boolean))]
+    if (!words.length) return []
+    const whole = folding(query.trim()), hits = []
+    folded.forEach((values, index) => {
+      const doc = documents[index]
+      if (kinds && !(doc.kind !== undefined && kinds.some(want => doc.kind === want || doc.kind.startsWith(want + ':')))) return
+      let score = 0
+      const found = new Set()
+      for (const word of words) {
+        let best = -1
+        for (const {key, text} of values) {
+          if (!text.includes(word)) continue
+          let quality = 1
+          if (text === word) quality = 4
+          else if (text.startsWith(word)) quality = 3
+          else for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) if (startsWord(text, at)) {quality = 2; break}
+          const s = (weights[key] ?? 1) * quality
+          if (s > best) best = s
+          found.add(key)
+        }
+        if (best < 0) return
+        score += best
+      }
+      let bonus = 0
+      for (const {key, text} of values) if (labels.has(key)) {
+        if (text === whole) {bonus = 10000; break}
+        if (text.startsWith(whole)) bonus = 1000
+      }
+      hits.push({ref: doc.ref, ...(doc.kind === undefined ? {} : {kind: doc.kind}), score: score + bonus, fields: names.filter(name => found.has(name)), index})
+    })
+    return hits.sort((a, b) => b.score - a.score || a.index - b.index).slice(0, limit)
+  }
+}
+
 describe('search without an index', () => {
   const scan = createScanSearch(documents)
 
@@ -128,6 +173,48 @@ describe('search without an index', () => {
     }
     expect(checked).toBeGreaterThan(250)
     expect(nonEmpty).toBeGreaterThan(200)
+  })
+
+  test('every hit, its score and its fields are those of looking in each value by itself', () => {
+    // The values are looked through as one string. Texts made to tell the two apart: line feeds in values and, by the
+    // fold, in words; values that end where the next begins with the same letters; characters of two code units.
+    const pieces = ['a', 'b', 'ab', 'ba', 'ran', 'do', 'El', 'MIR', 'é', 'É', 'ñ', 'ö', 'ß', 'İ', 'Σ', 'ς', 'ǆ', 'ﬁ', '山', '河', '山河', 'カ', 'ガ', '한', '𠀀', '😀', 'e\u0301', '\u0301', ' ', '  ', '\n', '\t', '-', "'", '.', '，', '。', '　', '\u00a0', '¨', '1', '23', 'x', 'X', 'xx']
+    const folds = [undefined, text => text, text => text.toLowerCase(), text => text.normalize('NFKC').toLowerCase(), text => text.toLowerCase().replace(/\s+/g, ''), text => text.toLowerCase().replace(/x/g, '\n'), text => text.replace(/a/gi, ''), text => text.toLowerCase().slice(0, 3)]
+    const fieldNames = ['name', 'alias', 'summary', 'body', 'note', 'tag']
+    let compared = 0, withHits = 0, several = 0
+    for (let round = 0; round < 64; round++) {
+      const random = rng(4000 + round), pick = list => list[Math.floor(random() * list.length)]
+      const text = max => Array.from({length: Math.floor(random() * max)}, () => pick(pieces)).join('')
+      const docs = Array.from({length: round % 13 === 0 ? 0 : 1 + Math.floor(random() * (round % 7 === 0 ? 250 : 40))}, (_, i) => {
+        const fields = {}
+        for (const name of fieldNames) {
+          const roll = random()
+          if (roll < 0.3) continue
+          fields[name] = roll < 0.35 ? undefined : roll < 0.7 ? text(1 + Math.floor(random() * 8)) : Array.from({length: Math.floor(random() * 4)}, () => text(1 + Math.floor(random() * 6)))
+        }
+        return {ref: `d:${i}`, ...(random() < 0.8 ? {kind: pick(['entity', 'entity:place', 'entity:person', 'event', 'entity:placebo', 'e'])} : {}), fields}
+      })
+      const options = {
+        ...(folds[round % folds.length] ? {fold: folds[round % folds.length]} : {}),
+        ...(round % 5 === 0 ? {weights: {name: 3, alias: 0, summary: -2, body: 0.5, note: NaN}} : round % 5 === 1 ? {} : {weights: {name: 8, alias: 6, summary: 2, body: 1}}),
+        ...(round % 4 === 0 ? {labelFields: ['note', 'summary']} : {}),
+      }
+      const search = createScanSearch(docs, options), plain = plainScan(docs, options)
+      const queries = ['', ' ', 'a', 'ab', 'x', '山', '山河', 'ran do', 'a b', 'b a', 'a a', '\n', 'x x', 'é', 'e', 'ss', 'fi', '1', '23 1']
+      for (let k = 0; k < 24; k++) queries.push(Array.from({length: 1 + Math.floor(random() * 3)}, () => text(1 + Math.floor(random() * 3))).join(pick([' ', '  ', '\t', '\n', ''])))
+      // Whole values and parts of them, so that labels are met whole and from their start.
+      for (const doc of docs.slice(0, 6)) for (const value of Object.values(doc.fields).flat()) if (value) queries.push(value, value.slice(0, Math.ceil(value.length / 2)), value.slice(1))
+      for (const query of queries) for (const queryOptions of [{limit: Infinity}, {limit: 3}, {kinds: ['entity:place', 'event'], limit: Infinity}, {kinds: ['none']}]) {
+        const hits = search.search(query, queryOptions)
+        expect(hits).toEqual(plain(query, queryOptions))
+        compared++
+        if (hits.length) withHits++
+        if (hits.length > 1) several++
+      }
+    }
+    expect(compared).toBeGreaterThan(10000)
+    expect(withHits).toBeGreaterThan(3000)
+    expect(several).toBeGreaterThan(2000)
   })
 
   test('documents can be folded ahead in slices, and a search in between is complete', async () => {
