@@ -315,6 +315,97 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.3 (two corrections to what a view of a sphere leaves out, found
+while the same rules were being prepared for lines; see
+`docs/shared-content-design.md` §17):
+
+- **A clip rectangle is asked only of a projection that draws arcs where they
+  lie** (`/overlays`). d3 cuts at a clip rectangle after it has drawn: what it
+  cuts are straight lines on the map between the points it projected. A
+  projection that resamples puts points on every arc until those lines lie within
+  its `precision()` of the arc. One set to `precision(0)` does not, and the line
+  between two projected points then runs wherever the map puts it: on a Mercator
+  map the arc from 30° east, 20° south to 170° west, 60° south goes by way of the
+  far south, and the straight line between the two crosses a view at 40° south
+  that the arc keeps clear of. 0.14.1 and 0.14.2 judged what a clip rectangle
+  shows by caps on the sphere, which hold the arcs and not those lines, so under
+  such a projection `drawRegions`, `warmRegionPaths` and `createRegionPainter`
+  could leave out a region that d3 draws: a ring round the south pole with one
+  long edge, seen from the far side of the pole, fills the whole canvas (378,201
+  of 400,000 pixels in the test) and was not drawn at all.
+  - **How often.** With shapes made for it (3 to 7 points on circles of up to 70°,
+    placed so that the view lies near their rim, as polygons and as lines, eleven
+    projections): at `precision(0)` d3 draws something of 99 of the 51,621 that
+    were left out (lines under five projections; polygons at the cut of the map
+    under Mercator, 20, and conic conformal, 2); at d3's own precision of 0.707
+    none of 51,621; at 0.001, 2, 5, 20 and 100 none of 35,639 each; at 1,000, 12 of
+    35,639. It takes edges long enough to stray. No site hands the library a
+    projection without resampling (one sets `precision(0)` for coastlines that
+    it draws itself).
+  - **Now** the rectangle is asked only when `projection.precision()` exists and
+    returns more than 0 and no more than 4 pixels or a thirty-second of the
+    shorter side of the rectangle, whichever is less. The cap that holds a view is
+    wider than the view by twice the largest gap between the 64 points taken on
+    its border: an eighth of that side or more where the scale is even, four
+    times the bound. Otherwise nothing is told of the rectangle. A clip circle
+    is still used, at any precision: d3 cuts along it on the sphere, arc by arc,
+    so what lies behind a globe is left out as before. Under a map projection
+    without resampling every region is projected for every view again, as
+    before 0.14.1, and the picture is d3's.
+  - d3's default (0.707) and `createProjection` (0.5) are far inside the bound,
+    so nothing changes for them. At the bound itself, and at precisions from a
+    twentieth of it upwards, on canvases down to 40 pixels: 60,000 views, 73,600
+    shapes thinned, 9,900 left out by thinning and 48,800 by their caps, every
+    path and label point as d3 makes it of the whole shape; and of 52,500 sparse
+    shapes left out at a precision of 4, d3 draws none.
+- **A point that d3 may take for the one before it stays, with its neighbours**
+  (`/overlays`). The clip circle of d3, which every azimuthal projection has,
+  leaves out a point that lies within a millionth of a radian of the point
+  before it in both turned coordinates, and measures the next point against the
+  one it left out. Of a chain of such points only the first is drawn, however far
+  the chain goes: in the case found, 1,488 points over 36 pixels became one
+  straight line. What d3 draws of a ring that dense therefore depends on which of
+  its points are neighbours, and thinning gives the two ends of a run new ones.
+  One of 14,700 thinned shapes differed for it in a path (one number, 0.94
+  pixels along the edge of the canvas) once canvases down to 40 pixels were among
+  the views; with rings made 25 times as dense, 12 of 3,843 did, all under clip
+  circles. The 90,000 views checked for 0.14.2 had not met one.
+  - **Now** an edge shorter than 1.5 millionths of a radian is given to d3 with
+    both its ends and with the point after it, and where the last point of a run
+    would get the first for a neighbour and lies that close to it, the point
+    before the last stays too. d3 then draws both ends of every run as it would
+    have drawn them among all the points. Rings without such edges are thinned as
+    before: on the political map of an atlas (146,000 ring points) d3 is given the
+    same 20,234, 1,552 and 192 points at three zooms, and finding them takes 0.75,
+    0.27 and 0.21 ms a frame where it took 0.68, 0.24 and 0.19.
+  - **For a host:** under a globe, d3 itself draws a chain of points closer than a
+    millionth of a radian (6.4 m on a body the size of the Earth) as a straight
+    line from the first of them, whatever the library does. Give it a level of
+    detail that suits the scale (`createRegionPainter` picks one by pixel
+    tolerance; `drawRegions` draws the geometry it is given).
+- **Checked against d3**, in what d3 writes to a canvas, with the rules as they
+  are now: 94,000 random views of the eleven projections (60,000 of them at
+  precisions up to the bound and on canvases down to 40 pixels, 10,000 with the
+  dense rings), 112,000 shapes thinned, 15,000 left out by thinning and 72,000 by
+  their caps: every command of every path is the same, and every label point, and
+  d3 draws nothing of what was left out. Each of the 15 new rules was weakened in
+  turn (the rectangle asked whatever the resampling, at `precision(0)`, at any
+  precision, without the bound of 4 pixels, without regard to its size, by its
+  longer side, of a projection that does not tell its precision; a close point
+  let go, close taken as a third of a millionth of a radian, the point before a
+  close one let go, the point after it, the point after one that d3 may have
+  left out, a run going on through a close point, a run starting at one, the end
+  of a run next to its start), 52 with those of 0.14.2, and a unit test fails
+  for each. In a browser, `drawRegions`, paths made by `warmRegionPaths` and the
+  painter draw the ring round the pole as d3 does at both precisions, pixel for
+  pixel.
+- **What the thinning keeps in memory** (not said in 0.14.2): the ring points of
+  a region as unit vectors, 24 bytes a point, from the first view that shows a
+  region of 64 ring points or more in part, or that has any region beyond it at
+  the cut of the map, until the geometry object of that region is dropped. For a
+  layer of 146,000 ring points that is 3.5 MB once every region has been judged
+  that way.
+
 Added in 0.14.2 (regions off the canvas not projected under plane frames; of a
 region partly in view on a sphere, only the points the view needs; a map kept as
 a bitmap shown only where it holds a picture; one file for each source module in
