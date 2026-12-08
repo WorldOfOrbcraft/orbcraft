@@ -253,11 +253,21 @@ export interface RegionRefinement {
   source: string
   nature: 'illustrative'
 }
+/** Marks a layer whose boundaries were thinned for display (`simplifyRegionLayers`): vertices were removed, none moved or added. The source layer stays the record. */
+export interface RegionSimplification {
+  method: 'douglas-peucker' | (string & {})
+  /** Largest distance in frame units between a source boundary and its simplified form. */
+  tolerance: number
+  /** Id of the source layer. */
+  source: string
+  nature: 'display'
+}
 export interface RegionLayer {
   id: string
   title: LocalizedText
   frame?: string
   refinement?: RegionRefinement
+  simplification?: RegionSimplification
   /** Version or period the partition describes. */
   time?: AgeInterval
   regions: Region[]
