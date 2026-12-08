@@ -3,7 +3,7 @@ import {checkLeg} from './dispersal'
 import {checkLineage} from './lineage'
 import {checkChronoScale} from './scale'
 import {checkRegionTopology, type TopologyOptions} from './regions'
-import {checkAttribute, entityAttributes, isTypeOf, type ContentRegistry} from './registry'
+import {checkAttribute, checkRelation, entityAttributes, type ContentRegistry} from './registry'
 import {dateToBP, timeSystemOf} from './calendar'
 import {instantMs, convertInstant} from './timescales'
 import type {WorldDefinition} from './world'
@@ -40,13 +40,16 @@ export interface ValidateOptions {
 /**
  * Structural and evidence checks: unique ids, valid intervals, every measure and leg tied to an
  * existing claim, every claim tied to an existing source, and scales and trees well formed.
- * The pack is not modified.
+ * In an outline (`outlineContentPack`) the rules that demand evidence for a leg are waived;
+ * every other rule applies. The pack is not modified.
  */
 export function validateContentPack(pack: ContentPack, options: ValidateOptions = {}): PackProblem[] {
   const registry = options.world?.registry ?? options.registry
   const problems: PackProblem[] = []
   if (pack.format !== CONTENT_PACK_FORMAT) problems.push({path: 'format', message: `expected ${CONTENT_PACK_FORMAT}`})
   for (const key of ['id', 'version', 'producer', 'generatedAt'] as const) if (!pack[key]) problems.push({path: key, message: 'required'})
+  const outlined = pack.outline !== undefined
+  if (outlined && (typeof pack.outline !== 'object' || pack.outline === null || typeof pack.outline.of !== 'string' || !pack.outline.of)) problems.push({path: 'outline', message: 'of must name the outlined pack'})
   const unique = <T extends {id: string}>(kind: string, items: readonly T[] | undefined) => {
     const seen = new Set<string>()
     for (const item of items ?? []) {
@@ -67,6 +70,7 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
     if (registry && !registry.open && map && !map.has(id)) problems.push({path, message: `unknown ${what} ${id}`})
   }
   const entityTypes = new Map<string, string>()
+  const typeOfEntity = (ref: string) => entityTypes.get(ref)
   for (const entity of pack.entities ?? []) {
     if (entityTypes.has(entity.ref)) problems.push({path: `entities/${entity.ref}`, message: 'duplicate ref'})
     entityTypes.set(entity.ref, entity.type)
@@ -103,7 +107,7 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
       intervalProblems(`${base}/legs/${leg.id}`, leg.time, problems)
       leg.claims.forEach(id => claimRef(`${base}/legs/${leg.id}`, id))
       const legFrame = frames.get(typeof leg.frame === 'object' && 'world' in leg.frame ? leg.frame.world : leg.from.frame ?? options.world?.primaryFrame ?? '')
-      for (const message of checkLeg(leg, legFrame?.shape === 'plane')) problems.push({path: `${base}/legs/${leg.id}`, message})
+      for (const message of checkLeg(leg, legFrame?.shape === 'plane', !outlined)) problems.push({path: `${base}/legs/${leg.id}`, message})
     }
   }
   for (const entity of pack.entities ?? []) {
@@ -130,13 +134,7 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
     const base = `relations/${relation.id}`
     relation.claims.forEach(id => claimRef(base, id))
     intervalProblems(`${base}/time`, relation.time, problems)
-    const def = registry?.relationTypes.get(relation.type)
-    known(base, registry?.relationTypes, relation.type, 'relation type')
-    for (const [end, ref, allowed] of [['from', relation.from, def?.from], ['to', relation.to, def?.to]] as const) {
-      const type = entityTypes.get(ref)
-      if (type && allowed?.length && registry && !allowed.some(a => isTypeOf(registry, type, a))) problems.push({path: base, message: `${end} ${ref} is a ${type}, expected ${allowed.join(' or ')}`})
-    }
-    if (def?.attributes && registry) for (const [name, definition] of Object.entries(def.attributes)) for (const message of checkAttribute(name, definition, relation.attributes?.[name], ref => entityTypes.get(ref), registry)) problems.push({path: base, message})
+    if (registry) for (const message of checkRelation(registry, relation, typeOfEntity)) problems.push({path: base, message})
   }
   for (const event of pack.events ?? []) {
     const base = `events/${event.id}`
@@ -342,7 +340,9 @@ function sameJson(a: unknown, b: unknown, depth: number): boolean {
 export interface MergeResult {pack: ContentPack; conflicts: string[]}
 /**
  * Merges packs from several producers for display. Items keep their ids; an id that appears
- * twice with different content is a conflict and the first pack wins.
+ * twice with different content is a conflict and the first pack wins. The result is marked as
+ * an outline when one of the packs is; to put full items in place of their outline forms use
+ * `fillContentOutline`, since here an outline item and its full item count as a conflict.
  */
 export function mergeContentPacks(id: string, packs: readonly ContentPack[], generatedAt = new Date().toISOString()): MergeResult {
   const conflicts: string[] = []
@@ -366,9 +366,11 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
   if (axes.size > 1) conflicts.push('timeAxis: packs use different time systems')
   const worlds = new Set(packs.map(p => p.world).filter(Boolean))
   if (worlds.size > 1) conflicts.push('world: packs belong to different worlds')
+  const outlines = [...new Set(packs.flatMap(p => p.outline ? [p.outline.of] : []))]
   return {conflicts, pack: {
     format: CONTENT_PACK_FORMAT, id, version: packs.map(p => `${p.id}@${p.version}`).join('+'), producer: 'merge', generatedAt,
     ...(packs[0]?.timeAxis ? {timeAxis: packs[0].timeAxis} : {}),
+    ...(outlines.length ? {outline: {of: outlines.join('+')}} : {}),
     sources: collect<SourceRecord>('sources', p => p.sources),
     claims: collect<Claim>('claims', p => p.claims),
     events: collect('events', p => p.events),

@@ -44,6 +44,9 @@ const normalName = (value: string): string => value.normalize('NFKC').trim().rep
  * text coverage, items without evidence, sources and claims nothing uses, references the pack
  * does not define, entities nothing connects to, duplicate names and blank text. It does not
  * repeat structural validation. Output order follows the pack; the pack is not modified.
+ * An outline (`outlineContentPack`) carries no evidence or long text by design: the audit says
+ * so once (`outline`), reports no `no-claims` issues for it, and its evidence and body coverage
+ * describe the outline, not the pack it was made from. Audit the full pack.
  */
 export function auditContentPack(pack: ContentPack, options: AuditOptions = {}): ContentAudit {
   const languages = options.languages ?? ['en', 'zh']
@@ -56,6 +59,7 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   }
   const issues: AuditIssue[] = []
   const issueCounts: Record<string, number> = {}
+  const outlined = pack.outline !== undefined
   /** Counts one issue of a code and says whether to list it (messages are built only then). */
   const listed = (code: string): boolean => {
     const count = (issueCounts[code] ?? 0) + 1
@@ -197,9 +201,10 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     }
   }
   const noClaims = (claims: readonly string[], path: string, ref: string | undefined, what: string, severity: AuditIssue['severity'] = 'warning') => {
-    if (!claims.length) listed('no-claims') && issues.push({code: 'no-claims', severity, ref, path, message: `${what} has no claims`})
+    if (!claims.length && !outlined) listed('no-claims') && issues.push({code: 'no-claims', severity, ref, path, message: `${what} has no claims`})
   }
 
+  if (outlined) listed('outline') && issues.push({code: 'outline', severity: 'info', path: 'outline', message: `the pack is an outline of ${pack.outline!.of}: evidence and long text are not carried, audit the full pack`})
   for (const source of sources) if (!usedSources.has(source.id)) listed('unused-source') && issues.push({code: 'unused-source', severity: 'warning', path: `sources/${source.id}`, message: `source ${source.id} is cited by no claim`})
   for (const claim of claimList) {
     const path = `claims/${claim.id}`

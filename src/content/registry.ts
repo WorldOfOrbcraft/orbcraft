@@ -1,4 +1,4 @@
-import type {AttributeValue, ContentPack, LocalizedText} from './types'
+import type {AttributeValue, ContentPack, ContentRelation, LocalizedText} from './types'
 import type {PackProblem} from './pack'
 
 /**
@@ -140,6 +140,25 @@ export function checkAttribute(name: string, definition: AttributeDefinition, va
     case 'refs': if (!Array.isArray(value) || value.some(v => typeof v !== 'string')) problems.push(`${name} must be a list of refs`); else (value as string[]).forEach(typed); break
     case 'list': if (!Array.isArray(value)) problems.push(`${name} must be a list`); break
   }
+  return problems
+}
+
+/**
+ * Problems of one relation against a registry, by the rules of `validateContentPack`: a type a
+ * closed registry does not know, an end whose entity type the relation type does not allow, and
+ * attribute values that break their definitions. `typeOf` gives the type of an entity ref, or
+ * undefined for an entity that is not at hand; such an end is not judged. For checking drafts
+ * one relation at a time, before a whole pack exists.
+ */
+export function checkRelation(registry: ContentRegistry, relation: Pick<ContentRelation, 'type' | 'from' | 'to' | 'attributes'>, typeOf: (ref: string) => string | undefined): string[] {
+  const problems: string[] = []
+  const definition = registry.relationTypes.get(relation.type)
+  if (!registry.open && !definition) problems.push(`unknown relation type ${relation.type}`)
+  for (const [end, ref, allowed] of [['from', relation.from, definition?.from], ['to', relation.to, definition?.to]] as const) {
+    const type = typeOf(ref)
+    if (type && allowed?.length && !allowed.some(a => isTypeOf(registry, type, a))) problems.push(`${end} ${ref} is a ${type}, expected ${allowed.join(' or ')}`)
+  }
+  if (definition?.attributes) for (const [name, attribute] of Object.entries(definition.attributes)) problems.push(...checkAttribute(name, attribute, relation.attributes?.[name], typeOf, registry))
   return problems
 }
 

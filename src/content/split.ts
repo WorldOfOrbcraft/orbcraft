@@ -32,7 +32,8 @@ const keyOf = (c: number, item: unknown): string => c === ENTITIES ? (item as {r
  * `validateContentPack` on its own when the whole pack does. Shared supporting items repeat in
  * each chunk that needs them. `mergeContentPacks` over all chunks gives back the same items
  * (see `comparePackContents`). Chunks are keyed and ordered by chunk id; items keep pack order;
- * chunk packs are named `<pack id>#<chunk id>`. The pack is not modified (items are shared).
+ * chunk packs are named `<pack id>#<chunk id>`, and chunks of an outline are outlines. The pack
+ * is not modified (items are shared).
  */
 export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<string, ContentPack> {
   const lists = COLLECTIONS.map(([name]) => (pack[name] ?? []) as readonly unknown[])
@@ -94,6 +95,7 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
       format: CONTENT_PACK_FORMAT, id: `${pack.id}#${chunkIds[k]}`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
       ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
       ...(pack.timeAxis !== undefined ? {timeAxis: pack.timeAxis} : {}), ...(pack.world !== undefined ? {world: pack.world} : {}),
+      ...(pack.outline !== undefined ? {outline: pack.outline} : {}),
       sources: [], claims: [],
     }
     for (let c = 0; c < COLLECTIONS.length; c++) {

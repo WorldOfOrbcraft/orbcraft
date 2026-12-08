@@ -217,7 +217,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 
 // --- content-tooling ---
 {
-  const {auditContentPack, buildSearchIndex, searchContent, createTimeIndex, splitContentPack, mergeContentPacks} = await import('@dajiaohuang/orbcraft/content')
+  const {auditContentPack, buildSearchIndex, searchContent, createTimeIndex, splitContentPack, mergeContentPacks, outlineContentPack, fillContentOutline} = await import('@dajiaohuang/orbcraft/content')
   const {makePack, rng, word, sentence, han} = await import('../../tests/unit/content-tooling-fixture.mjs')
 
   const pack = makePack({entities: 10000, seed: 2, bodyWords: 20})
@@ -257,6 +257,17 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
     const chunks = splitContentPack(pack, {chunkOf})
     const merged = mergeContentPacks('m', [...chunks.values()], 'fixed').pack
     return [chunks.size, merged.entities.length, merged.claims.length, merged.sources.length]
+  })
+
+  measure('outline a content pack with 10000 entities and 36000 claims', () => {
+    const outline = outlineContentPack(pack)
+    return [outline.entities.length, outline.claims.length, outline.relations.length, outline.events.length, outline.entities.filter(e => e.body || e.claims.length).length, Object.keys(outline.entities[17]).join()]
+  })
+  const outline = outlineContentPack(pack)
+  const chunks = [...splitContentPack(pack, {chunkOf: item => item.kind === 'entity' ? item.value.type : item.kind}).values()]
+  measure('fill an outline of 10000 entities from two chunks, then from all of them', () => {
+    const some = fillContentOutline(outline, chunks.slice(0, 2)), all = fillContentOutline(outline, chunks)
+    return [chunks.length, some.outlined, some.pack.claims.length, all.outlined, all.pack.claims.length, all.conflicts.length]
   })
 }
 // --- content-tooling ---

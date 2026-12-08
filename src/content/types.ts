@@ -360,6 +360,17 @@ export interface ContentPack {
   regionAssignments?: RegionAssignment[]
   /** World this pack belongs to (see `defineWorld`). */
   world?: string
+  /** Set on a pack whose items may be in outline form (see `outlineContentPack`). */
+  outline?: PackOutline
+}
+/**
+ * Marks a pack whose items are carried to be listed, searched, placed and dated, without their
+ * evidence and long text. Nothing follows from what such an item lacks: an empty `claims` list
+ * there means "not carried", never "unsupported". The full items are in the pack named by `of`.
+ */
+export interface PackOutline {
+  /** Id of the pack the outline was made from. */
+  of: string
 }
 
 /** Time scales for instants: civil UTC, atomic TAI, terrestrial TT and barycentric dynamical TDB (ephemerides). */

@@ -75,13 +75,20 @@ export function lineagePath(index: LineageIndex, id: string): LineageNode[] {
   }
   return path.reverse()
 }
+/**
+ * Every node below a node, each once. A tree whose parents form a cycle or whose ids repeat
+ * (`checkLineage` reports both) cannot make the walk run on or list a node twice.
+ */
 export function lineageDescendants(index: LineageIndex, id: string): LineageNode[] {
   const out: LineageNode[] = []
   const stack: LineageNode[] = []
+  const seen = new Set<LineageNode>()
   const push = (list: readonly LineageNode[] | undefined) => {if (list) for (let i = 0; i < list.length; i++) stack.push(list[i])}
   push(index.children.get(id))
   while (stack.length) {
     const node = stack.pop()!
+    if (seen.has(node)) continue
+    seen.add(node)
     out.push(node)
     push(index.children.get(node.id))
   }
