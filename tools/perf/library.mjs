@@ -342,6 +342,9 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   const tolerances = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
   measure('regions: rank eight levels of detail', () => rankRegionTopology(topology, tolerances).stats.map(level => [level.points, level.repairs]))
   const detail = rankRegionTopology(topology, tolerances)
+  // Straight-edged cells and tolerances several cells wide: nothing can be thinned, and finding that out must stay cheap.
+  const plain = buildRegionTopology({...source, regions: source.regions.filter(region => region.parent)}, {ringStarts: false})
+  measure('regions: rank coarse levels of 441 straight-edged cells', () => rankRegionTopology(plain, [20, 60, 180]).stats.map(level => [level.points, level.repairs]))
   measure('regions: one level of detail as a layer', () => sample(topologyToLayers(topologyAtLevel(topology, detail, 4))[0]))
   measure('regions: encode the topology with its levels', () => { const bytes = encodeRegionTopology(topology, {detail}); return [bytes.length, bytes[1000], bytes[bytes.length - 1]] })
   const bytes = encodeRegionTopology(topology, {detail})

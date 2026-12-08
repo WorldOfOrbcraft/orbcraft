@@ -318,11 +318,12 @@ export class SegmentGrid {
     this.start = new Int32Array(nx * ny + 1)
     this.build()
   }
-  private column(x: number): number {
+  /** The column of an x (the first or last one outside the grid); cell `column * ny + row` holds a point. */
+  column(x: number): number {
     const c = Math.floor((x - this.minX) * this.invW)
     return c < 0 ? 0 : c >= this.nx ? this.nx - 1 : c
   }
-  private row(y: number): number {
+  row(y: number): number {
     const r = Math.floor((y - this.minY) * this.invH)
     return r < 0 ? 0 : r >= this.ny ? this.ny - 1 : r
   }

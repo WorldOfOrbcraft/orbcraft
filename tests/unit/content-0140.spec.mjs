@@ -305,6 +305,28 @@ describe('display simplification with levels of detail', () => {
     expect(() => rankRegionTopology(topology, [0.5, 0.1])).toThrow()
   })
 
+  test('levels coarser than the cells themselves are valid partitions too', () => {
+    const {layer} = refineRegionLayer(mesh(9), {maxSegment: 0.5, roughness: 0.3, seed: 'wide'})
+    const topology = buildRegionTopology(layer, {ringStarts: false})
+    const tolerances = [8, 25, 80, 250]
+    const detail = rankRegionTopology(topology, tolerances)
+    for (let level = 1; level <= tolerances.length; level++) {
+      const at = topologyAtLevel(topology, detail, level)
+      const out = topologyToLayers(at)[0]
+      expect(checkRegionTopology(out)).toEqual([])
+      expect(adjacency(out)).toBe(adjacency(layer))
+      expect(deviation(topology, at)).toBeLessThanOrEqual(tolerances[level - 1] * (1 + 1e-9))
+    }
+    // Little more than the corners of the cells is left.
+    expect(detail.stats.at(-1).points).toBeLessThan(topologyStats(topology).points / 10)
+    // Straight-edged cells have next to nothing to thin, at any tolerance, and need no repair.
+    const plain = buildRegionTopology(mesh(21), {ringStarts: false})
+    const flat = rankRegionTopology(plain, [20, 60, 180])
+    expect(flat.stats.map(level => level.repairs)).toEqual([0, 0, 0])
+    expect(flat.stats.every(level => level.points >= topologyStats(plain).points - 8)).toBe(true)
+    for (let level = 1; level <= 3; level++) expect(checkRegionTopology(topologyToLayers(topologyAtLevel(plain, flat, level))[0])).toEqual([])
+  })
+
   test('thin regions and islands in bays stay apart at tolerances larger than the gaps', () => {
     const thin = layerOf('thin', [{id: 'a', name: {en: 'A'}, geometry: square(0, 0, 10, 0.2)}, {id: 'b', name: {en: 'B'}, geometry: square(0, 0.2, 10, 0.2)}, {id: 'c', name: {en: 'C'}, geometry: square(0, 0.4, 10, 0.2)}])
     const {layer} = refineRegionLayer(thin, {maxSegment: 0.02, roughness: 0.45, seed: 'x'})
