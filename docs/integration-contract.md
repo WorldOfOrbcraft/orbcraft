@@ -315,8 +315,9 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
-Added in 0.14.2 (regions off the canvas not projected under plane frames; see
-`docs/shared-content-design.md` §12):
+Added in 0.14.2 (regions off the canvas not projected under plane frames; a map
+kept as a bitmap shown only where it holds a picture; one file for each source
+module in the package; see `docs/shared-content-design.md` §12 to §14):
 
 - **Regions off the canvas are not projected under a plane frame** (`/overlays`).
   0.14.1 left out what a projection of a sphere cannot show. A plane frame
@@ -439,6 +440,31 @@ Added in 0.14.2 (regions off the canvas not projected under plane frames; see
   kind, which `undefined` still asks for. A `strokeWidth` of zero draws no outline,
   for the selected and the hovered region neither: a canvas ignores a line width
   of zero, so the outlines were drawn with whatever width the context came with.
+- **One file for each source module in the package.** The entries keep their
+  names and what they export; nothing changes in an application's imports. `dist`
+  now holds a file for each module behind the entries (141 scripts where there
+  were 77) instead of one file for an entry and a few shared ones. A bundler puts
+  a file in one place, so with one file for an entry whatever an application
+  loaded later from an entry came with the first name it imported from it. Three
+  sites met it: search meant to load later landed in the first screen, and
+  importing `createScanSearch` in the first screen brought the rest of `/content`
+  along (21 KiB after gzip). Measured on small applications, minified, as script
+  of the first screen with its size after gzip in brackets:
+
+  | first screen, then loaded later | Vite 8 (Rolldown) | Vite 7 (Rollup) |
+  | --- | --- | --- |
+  | a world and its frames, then search, audit, topology, refinement | 45.4 (17.7) to 13.3 (5.4) kB | 45.2 (18.3) to 12.8 (5.3) kB |
+  | `createScanSearch`, then pack and region tools | 73.4 (27.0) to 4.9 (2.4) kB | 72.8 (28.1) to 4.5 (2.3) kB |
+  | text, time and relations, then search and the ledger | 7.1 (3.1) to 5.9 (2.6) kB | 17.5 (8.0) to 5.4 (2.5) kB |
+
+  What left the first screen is in the part loaded later; the two together are
+  the same size or a little smaller. An application gets this by being built
+  again with the new package, provided its bundler honours `"sideEffects": false`,
+  which the package declares. The files beside the entries are not interface:
+  import what `exports` in `package.json` names, as before. A process that imports
+  a whole entry without a bundler reads more files: `/content` takes 27 ms where
+  it took 17 in a fresh Node process, and 10.6 where it took 9.2 under Bun. The
+  tarball is 754 kB where it was 734.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import {existsSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
 import pkg from './package.json' with {type:'json'}
 
 const entries = Object.fromEntries(Object.values(pkg.exports).map(target => {
@@ -19,7 +20,20 @@ export default defineConfig({
       entry: entries,
       formats: ['es'],
     },
-    // Node built-ins stay imports: only the Node-only server entry uses them.
-    rollupOptions: {external: id => id.startsWith('node:') || !id.includes('?url') && externals.some(name => id === name || id.startsWith(name + '/'))},
+    rollupOptions: {
+      // Node built-ins stay imports: only the Node-only server entry uses them.
+      external: id => id.startsWith('node:') || !id.includes('?url') && externals.some(name => id === name || id.startsWith(name + '/')),
+      // One file for each source module, under the names of the entries and the folders of src. A bundler puts a
+      // file in one place: with one file for an entry, what an application loaded later from an entry came with the
+      // first thing it imported from it. The entries keep their names; the files beside them are not part of the
+      // interface (the exports of package.json name what is).
+      output: {
+        preserveModules: true,
+        preserveModulesRoot: fileURLToPath(new URL('./src', import.meta.url)),
+        // A module of a dependency (the MapLibre worker, kept as a data URL) would be written to a folder called
+        // node_modules, which npm leaves out of a package.
+        entryFileNames: chunk => chunk.name.replace(/^(?:.*\/)?node_modules\//, 'vendor/') + '.js',
+      },
+    },
   },
 })
