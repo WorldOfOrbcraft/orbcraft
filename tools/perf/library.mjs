@@ -216,4 +216,57 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 }
 // --- spatial ---
 
+// --- content-tooling ---
+{
+  // The tooling modules come from the built library once exported there, otherwise from source.
+  const library = await import('@dajiaohuang/orbcraft/content')
+  const from = async (name, file) => library[name] ?? (await import(new URL(`../../src/content/${file}.ts`, import.meta.url).href))[name]
+  const auditContentPack = await from('auditContentPack', 'audit')
+  const buildSearchIndex = await from('buildSearchIndex', 'search'), searchContent = await from('searchContent', 'search')
+  const createTimeIndex = await from('createTimeIndex', 'timeindex')
+  const splitContentPack = await from('splitContentPack', 'split')
+  const {mergeContentPacks} = library
+  const {makePack, rng, word, sentence, han} = await import('../../tests/unit/content-tooling-fixture.mjs')
+
+  const pack = makePack({entities: 10000, seed: 2, bodyWords: 20})
+  measure('audit a content pack with 10000 entities and 36000 claims', () => {
+    const audit = auditContentPack(pack)
+    return [audit.issueCounts, audit.coverage.map(c => c.have)]
+  })
+
+  const r = rng(13)
+  const documents = Array.from({length: 1300}, (_, i) => ({ref: `x:entity:e${i}`, kind: i % 3 ? 'entity:person' : 'event', fields: {
+    name: [`${word(r)} ${word(r)}`, han(r, 3)], alias: [word(r)], summary: [sentence(r, 25), han(r, 60)], body: [sentence(r, 160), han(r, 800)]}}))
+  measure('build a search index over 1300 bilingual 2000-character documents', () => {
+    const index = buildSearchIndex(documents)
+    return [index.terms.length, index.postings.length, index.postings[12345]]
+  })
+  const index = JSON.parse(JSON.stringify(buildSearchIndex(documents)))
+  const q = rng(99)
+  const queries = Array.from({length: 1000}, (_, i) => i % 4 === 0 ? word(q).slice(0, 2) : i % 4 === 1 ? `${word(q)} ${word(q).slice(0, 3)}` : i % 4 === 2 ? han(q, 2) : word(q))
+  measure('1000 search queries over 1300 bilingual documents', () => {
+    let hits = 0, first = ''
+    for (const query of queries) {const found = searchContent(index, query); hits += found.length; if (found.length) first += found[0].ref.length}
+    return [hits, first.length]
+  })
+
+  const t = rng(3)
+  const spans = Array.from({length: 10000}, () => {const younger = t() * 1e6; return {older: younger + t() * t() * 5e4, younger}})
+  const ages = Array.from({length: 10000}, () => t() * 1e6)
+  measure('time index over 10000 intervals with 10000 age queries', () => {
+    const timeIndex = createTimeIndex(spans, s => s)
+    let hits = 0, sum = 0
+    for (const bp of ages) {const live = timeIndex.overlappingIndices(bp, bp); hits += live.length; if (live.length) sum += live[0]}
+    return [hits, sum]
+  })
+
+  const chunkOf = item => item.kind === 'entity' ? item.value.type : item.kind === 'event' ? 'events' : undefined
+  measure('split a 10000-entity pack into chunks and merge them back', () => {
+    const chunks = splitContentPack(pack, {chunkOf})
+    const merged = mergeContentPacks('m', [...chunks.values()], 'fixed').pack
+    return [chunks.size, merged.entities.length, merged.claims.length, merged.sources.length]
+  })
+}
+// --- content-tooling ---
+
 if (failures.length) throw Error(failures.join('; '))

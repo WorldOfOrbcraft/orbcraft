@@ -257,7 +257,8 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
       const id = key(item)
       const prior = out.get(id)
       if (!prior) out.set(id, item)
-      else if (serializeContentPack(prior as never) !== serializeContentPack(item as never)) conflicts.push(`${kind}/${id}: ${pack.id} differs from an earlier pack`)
+      // The same object (chunks of one split share items) cannot conflict; skip serializing it.
+      else if (prior !== item && serializeContentPack(prior as never) !== serializeContentPack(item as never)) conflicts.push(`${kind}/${id}: ${pack.id} differs from an earlier pack`)
     }
     return [...out.values()]
   }
