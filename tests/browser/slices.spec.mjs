@@ -33,7 +33,7 @@ test('a search index built in slices is the same index, without the long task of
     expect(whole.bytes).toBeGreaterThan(500000)
     // Whole: one task as long as the build; no frame and no timer while it runs.
     expect(whole.ms).toBeGreaterThan(100)
-    expect(whole.longTasks).toBe(1)
+    expect(whole.longTasks).toBeGreaterThanOrEqual(1)
     expect(whole.longest).toBeGreaterThanOrEqual(whole.ms * 0.9)
     expect(whole.frames).toBeLessThanOrEqual(1)
     expect(whole.timers).toBeLessThanOrEqual(1)

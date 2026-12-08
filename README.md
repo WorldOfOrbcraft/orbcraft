@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.14.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.14.0.tgz
+gh release download v0.14.1 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.14.1.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -87,7 +87,7 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
 群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
 
-内容层（`/content`、`/react/content`、`/overlays` 的区域与路线绘制）让地球史、深时和虚构设定共用一个世界模型，各站点通过内容包交换数据。分区多边形可以细化、按弧段拓扑简化成多级细节、紧凑编码，并由带缓存的绘制器绘制；内容包可以切成按需加载的分片，首屏只下发不含出处与长正文的目录包。细化与简化得到的顶点是显示细节，结果带标记，源数据不变。设计见[共用内容层](docs/shared-content-design.md)，各版本新增的接口见[集成契约](docs/integration-contract.md)。
+内容层（`/content`、`/react/content`、`/overlays` 的区域与路线绘制）让地球史、深时和虚构设定共用一个世界模型，各站点通过内容包交换数据。分区多边形可以细化、按弧段拓扑简化成多级细节、紧凑编码（时间切片之间相同的区域只存一次），并由带缓存的绘制器绘制；球面投影下视野之外的区域不参与投影，路径可以分片预备，画面逐像素不变；内容包可以切成按需加载的分片，首屏只下发不含出处与长正文的目录包。细化与简化得到的顶点是显示细节，结果带标记，源数据不变。设计见[共用内容层](docs/shared-content-design.md)，各版本新增的接口见[集成契约](docs/integration-contract.md)。
 
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
 
