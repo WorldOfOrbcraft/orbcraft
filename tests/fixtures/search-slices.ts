@@ -40,7 +40,9 @@ async function measure(run: () => unknown) {
   const text = JSON.stringify(index)
   reference ??= text
   const inside = longTasks.filter(task => task.start < end && task.start + task.duration > start)
-  return {ms: end - start, frames, timers, longTasks: inside.length, longest: Math.max(0, ...inside.map(task => task.duration)), same: text === reference, bytes: text.length}
+  // Blocking time: what each long task runs beyond 50 ms.
+  const blocking = inside.reduce((sum, task) => sum + Math.max(0, task.duration - 50), 0)
+  return {ms: end - start, frames, timers, longTasks: inside.length, longest: Math.max(0, ...inside.map(task => task.duration)), blocking, same: text === reference, bytes: text.length}
 }
 
 Object.assign(window, {searchSlices: {
