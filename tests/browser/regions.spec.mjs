@@ -72,6 +72,15 @@ test('region painter on a plane frame: cached paths, culling, levels of detail, 
     // Panning costs no projection work, and less still with a bitmap. The margins are wide because machines differ.
     expect(out.timing.painterPan).toBeLessThan(out.timing.referencePan)
     expect(out.timing.painterPanNear).toBeLessThan(out.timing.referencePanNear / 2)
+    // From close by, a plain draw no longer projects what the canvas does not show.
+    expect(out.timing.culledPanNear).toBeLessThan(out.timing.referencePanNear)
+    // A border and an outline just outside the canvas: the half of the pen that reaches in is drawn.
+    const edge = await page.evaluate(() => window.regionPainter.painterEdge())
+    console.log('painter at the edge of the canvas:', JSON.stringify(edge))
+    expect(edge.border.lit).toBeGreaterThan(300)
+    expect(edge.border.differing).toBe(0)
+    expect(edge.outline.lit).toBeGreaterThan(300)
+    expect(edge.outline.differing).toBe(0)
     expect(out.timing.rasterPan).toBeLessThan(out.timing.painterPan / 2)
     expect(out.timing.rasterStill).toBeLessThan(out.timing.painterStill / 2)
     // A topology with levels computed beforehand draws and picks the same.
@@ -196,6 +205,49 @@ test('regions out of view are not projected: the picture of projecting them all'
     expect(cost[2].culledMs).toBeLessThan(cost[2].allMs * 0.4)
     expect(cost[3].seen).toBeLessThan(cost[3].of * 0.05)
     expect(cost[3].culledMs).toBeLessThan(cost[3].allMs * 0.25)
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
+
+test('plane frames: regions that cannot reach the canvas are not projected, and the picture is that of projecting them all', async ({page}) => {
+  test.setTimeout(240000)
+  const {server, errors} = await open(page)
+  try {
+    // ORBCRAFT_CULL_VIEWS asks for more views and ORBCRAFT_CULL_SEED for other ones.
+    const views = (Number(process.env.ORBCRAFT_CULL_VIEWS) || 40) * 9, seed = Number(process.env.ORBCRAFT_CULL_SEED) || undefined
+    const out = await page.evaluate(([count, from]) => window.regionPainter.planeCulled(count, from), [views, seed])
+    console.log('plane frames, regions out of view:', JSON.stringify(out))
+    expect(out.failures).toEqual([])
+    expect(out.views).toBe(views)
+    expect(out.told).toBeGreaterThan(out.views * 0.6)
+    expect(out.most).toBeGreaterThan(out.regions * 0.9)
+    // Labels that land away from their regions were drawn although the regions were left out.
+    expect(out.labelsIn).toBeGreaterThan(out.views * 0.02)
+    // One layer object on canvases of several sizes, with other labels, prepared ahead, with a shadow and with odd compositing.
+    for (const step of out.steps) expect(step.same, step.name).toBe(true)
+    expect(out.steps.length).toBe(9)
+    expect(out.steps[0].out).toBeGreaterThan(100)
+    expect(out.steps[1].out).toBeLessThan(out.steps[0].out)
+    expect(out.steps[4].out).toBe(0)
+    expect(out.steps[7].out).toBe(0)
+    expect(out.steps[8].out).toBe(0)
+    const cost = await page.evaluate(() => window.regionPainter.planeCost())
+    console.log('plane frames, cost of a frame:', JSON.stringify(cost))
+    for (const run of cost) expect(run.identical).toBe(true)
+    expect(cost[0].seen).toBeGreaterThan(cost[0].of * 0.9)
+    expect(cost[0].culledMs).toBeLessThan(cost[0].allMs * 1.5 + 5)
+    expect(cost[2].seen).toBeLessThan(cost[2].of * 0.15)
+    expect(cost[2].culledMs).toBeLessThan(cost[2].allMs * 0.6)
+    expect(cost[3].seen).toBeLessThan(cost[3].of * 0.05)
+    expect(cost[3].culledMs).toBeLessThan(cost[3].allMs * 0.5)
+    // With a label on every region, the label points of those left out are told without projecting them.
+    const labelled = await page.evaluate(() => window.regionPainter.planeCost(true))
+    console.log('plane frames, cost of a frame with labels:', JSON.stringify(labelled))
+    for (const run of labelled) expect(run.identical).toBe(true)
+    expect(labelled[2].culledMs).toBeLessThan(labelled[2].allMs * 0.6)
+    expect(labelled[3].culledMs).toBeLessThan(labelled[3].allMs * 0.5)
     expect(errors).toEqual([])
   } finally {
     await server.close()

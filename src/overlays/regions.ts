@@ -6,9 +6,9 @@ import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
 import {capInView, capOfLine, capOfPolygons, sphereView, type Cap, type SphereView} from './caps'
+import {affineOf, clearOfClip, clipExtentOf, clippedAway, labelSpot, placeBox, planeBoxOf, planeOf, trustOf, type Matrix, type Plane} from './plane'
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
-type Matrix = [number, number, number, number, number, number]
 
 /**
  * A d3 projection for a plane frame: x east, y north, fitted to the frame extent. Sphere frames
@@ -33,6 +33,12 @@ export interface RegionStyle {
   label?: (region: Region) => string | null
   font?: string
   labelColor?: string
+  /**
+   * Build the path of every region, also of those that lie wholly outside the canvas. Under a
+   * plane frame `drawRegions` leaves those out; set this when the returned paths are meant for
+   * another canvas than the one drawn on.
+   */
+  unculled?: boolean
 }
 
 const SETTINGS = ['scale', 'translate', 'rotate', 'center', 'angle', 'parallels', 'precision', 'clipAngle', 'clipExtent', 'reflectX', 'reflectY'] as const
@@ -60,28 +66,6 @@ function projectionKey(projection: GeoProjection, box: readonly number[] | null)
 }
 /** True for projections of a sphere: d3 draws their edges as great-circle arcs and reads polygons by their winding. */
 const isSpherical = (projection: GeoProjection): boolean => typeof (projection as unknown as {rotate?: unknown}).rotate === 'function'
-/** The projection as a matrix when it maps the points of the box like a plane, else null. */
-function affineOf(projection: GeoProjection, box: readonly number[]): Matrix | null {
-  if (typeof projection !== 'function') return null
-  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0
-  if (!(w > 0 && h > 0)) return null
-  const o = projection([x0, y0]), u = projection([x1, y0]), v = projection([x0, y1])
-  if (!o || !u || !v) return null
-  const a = (u[0] - o[0]) / w, b = (u[1] - o[1]) / w, c = (v[0] - o[0]) / h, d = (v[1] - o[1]) / h
-  const e = o[0] - a * x0 - c * y0, f = o[1] - b * x0 - d * y0
-  if (!(Math.abs(a * d - b * c) > 0) || ![a, b, c, d, e, f].every(Number.isFinite)) return null
-  for (const [sx, sy] of [[1, 1], [0.5, 0.5], [1 / 3, 0.8], [0.9, 0.15], [0.25, 0.25], [0.7, 0.6]]) {
-    const x = x0 + w * sx, y = y0 + h * sy, pixel = projection([x, y])
-    if (!pixel) return null
-    const px = a * x + c * y + e, py = b * x + d * y + f
-    if (Math.abs(pixel[0] - px) > 1e-6 * (1 + Math.abs(px)) || Math.abs(pixel[1] - py) > 1e-6 * (1 + Math.abs(py))) return null
-  }
-  return [a, b, c, d, e, f]
-}
-function clipExtentOf(projection: GeoProjection): [[number, number], [number, number]] | null {
-  const get = (projection as unknown as {clipExtent?: () => [[number, number], [number, number]] | null}).clipExtent
-  return typeof get === 'function' ? get.call(projection) ?? null : null
-}
 /** The canvas rectangle in the context's current coordinates, or null when its transform cannot be inverted. */
 function viewOf(ctx: Painter): [number, number, number, number] | null {
   const m = ctx.getTransform(), det = m.a * m.d - m.b * m.c
@@ -160,14 +144,116 @@ function sphereCapOf(geometry: Polygon | MultiPolygon): Cap | null {
   }
   return cap
 }
-/** The path of every region that is out of view, and where its label goes. */
+/** The path of every region that the projection itself cuts away, and where its label goes. */
 let nothing: Path2D | undefined
 const NOWHERE: [number, number] = [NaN, NaN]
+/**
+ * The path of a region that lies outside the canvas being drawn under a plane frame. Unlike
+ * `nothing` it is not what the projection would produce, so a region that has it is judged
+ * again by every draw and gets its path once a canvas shows it.
+ */
+let unseen: Path2D | undefined
+
+/** Compositing that paints all of the canvas outside a shape too: leaving a shape out would show. */
+const PAINTS_OUTSIDE = new Set(['copy', 'source-in', 'source-out', 'destination-in', 'destination-atop'])
+
+let fontLoads = 0, fontsWatched = false
+/** Changes whenever text may have come to measure differently: a font face was added, removed or loaded. */
+function fontsNow(): string {
+  const scope = globalThis as unknown as {document?: {fonts?: FontFaceSet}; fonts?: FontFaceSet}
+  const fonts = scope.document?.fonts ?? scope.fonts
+  if (!fonts || typeof fonts.forEach !== 'function') return ''
+  if (!fontsWatched) {
+    fontsWatched = true
+    fonts.addEventListener?.('loadingdone', () => {fontLoads++})
+  }
+  let loaded = 0
+  fonts.forEach(face => {if (face.status === 'loaded') loaded++})
+  return `${fonts.size},${loaded},${fontLoads}`
+}
+/**
+ * The canvas as a plane frame's regions meet it: the rectangle a shape must reach to leave a
+ * mark (the canvas grown by what a stroke adds), and the one a label must reach.
+ */
+interface CanvasWindow {
+  x0: number; y0: number; x1: number; y1: number
+  lx0: number; ly0: number; lx1: number; ly1: number
+  label: ((region: Region) => string | null) | undefined
+  /** The context to measure labels with, when it can; and what its text measures by. */
+  ctx: Painter | null
+  fonts: string
+}
+/** The window of a context for a style, or null when it cannot be told what would reach the canvas. */
+function windowOf(ctx: Painter, style: RegionStyle): CanvasWindow | null {
+  if (typeof ctx.getTransform !== 'function' || !ctx.canvas) return null
+  // Shadows and filters paint beyond the shapes, by amounts that are not worked out here.
+  if (ctx.shadowBlur || ctx.shadowOffsetX || ctx.shadowOffsetY) return null
+  const filter = (ctx as {filter?: string}).filter
+  if (filter !== undefined && filter !== 'none') return null
+  if (PAINTS_OUTSIDE.has(ctx.globalCompositeOperation)) return null
+  const view = viewOf(ctx)
+  if (!view) return null
+  const m = ctx.getTransform()
+  // Two device pixels for antialiasing, in the context's units: a transform shrinks a length
+  // by no more than its area factor over the most it stretches one.
+  const least = Math.abs(m.a * m.d - m.b * m.c) / Math.sqrt(m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d)
+  const soft = least > 0 ? 2 / Math.min(1, least) : Infinity
+  // Half the widest pen (the selected region's), as far as a mitre or a square cap carries it.
+  const pen = (style.strokeWidth ?? 0.8) * 2.5 / 2 * (ctx.lineJoin === 'miter' ? Math.max(1.5, ctx.miterLimit) : 1.5)
+  const reach = soft + (pen > 0 ? pen : 0)
+  if (!(reach - reach === 0)) return null
+  const measures = style.label && typeof ctx.measureText === 'function'
+  const text = ctx as unknown as Record<string, unknown>
+  return {
+    x0: view[0] - reach, y0: view[1] - reach, x1: view[2] + reach, y1: view[3] + reach,
+    lx0: view[0] - soft, ly0: view[1] - soft, lx1: view[2] + soft, ly1: view[3] + soft,
+    label: style.label, ctx: measures ? ctx : null,
+    fonts: measures ? `${ctx.font}|${text.letterSpacing}|${text.wordSpacing}|${text.fontKerning}|${text.fontStretch}|${text.fontVariantCaps}|${text.textRendering}|${text.direction}|${text.lang}|${fontsNow()}` : '',
+  }
+}
+const labelReaches = new Map<string, readonly [number, number]>()
+/** How far a label reaches from its point to either side and up or down, as the window's context draws it now. */
+function labelReach(ctx: Painter, fonts: string, text: string): readonly [number, number] {
+  const key = `${fonts}\n${text}`
+  let reach = labelReaches.get(key)
+  if (!reach) {
+    const metrics = ctx.measureText(text)
+    const size = Number(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1]) || 32
+    const side = Math.max(metrics.width / 2, metrics.actualBoundingBoxLeft ?? 0, metrics.actualBoundingBoxRight ?? 0)
+    const rise = Math.max(size, metrics.actualBoundingBoxAscent ?? 0, metrics.actualBoundingBoxDescent ?? 0)
+    if (labelReaches.size > 20000) labelReaches.clear()
+    labelReaches.set(key, reach = [side + 1, rise + 1])
+  }
+  return reach
+}
+/** True when the shape in a placed box, with the widest stroke, can leave no mark in the window. */
+function outOfWindow(window: CanvasWindow, at: Float64Array): boolean {
+  const slack = trustOf(at)
+  return at[2] < window.x0 - slack || at[0] > window.x1 + slack || at[3] < window.y0 - slack || at[1] > window.y1 + slack
+}
+/**
+ * True when the label of a region whose shape is out of the window cannot reach it either: the
+ * region has no label, or the point d3 would put it at can be told without projecting the
+ * region and the text, as the context measures it, stays clear of the canvas from there.
+ */
+function labelOutOfWindow(window: CanvasWindow, plane: Plane, at: Float64Array, region: Region): boolean {
+  if (!window.label) return true
+  const text = window.label(region)
+  if (!text) return true
+  if (!window.ctx) return false
+  const point = labelSpot(plane, at, region.geometry)
+  if (!point) return false
+  const x = point[0], y = point[1], off = point[2]
+  const [side, rise] = labelReach(window.ctx, window.fonts, text)
+  return x + side + off < window.lx0 || x - side - off > window.lx1 || y + rise + off < window.ly0 || y - rise - off > window.ly1
+}
 
 interface DrawnCache {
   key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]
   /** What can be seen under the projection of `key`: null when that cannot be told, undefined until asked. */
   view?: SphereView | null
+  /** The projection of `key` as a plane: null when it is none, undefined until asked. */
+  plane?: Plane | null
 }
 const drawnCache = new WeakMap<RegionLayer, DrawnCache>()
 /** The paths kept for a layer under a projection: those of the last draw when the projection is as it was, else none yet. */
@@ -176,30 +262,50 @@ function drawnFor(layer: RegionLayer, projection: GeoProjection): DrawnCache {
   let cache = drawnCache.get(layer)
   if (!cache || cache.paths.length !== count) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(count), paths: new Array(count), centroids: new Array(count)})
   const key = projectionKey(projection, cache.box)
-  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count); cache.view = undefined}
+  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count); cache.view = undefined; cache.plane = undefined}
   return cache
 }
 /**
- * The path of a region under the cache's projection. Under a projection of a sphere, a region
- * that lies wholly outside what the projection shows gets the empty path d3 would produce for
- * it, without being projected.
+ * The path of a region under the cache's projection. A region that lies wholly outside what
+ * the projection shows (the clip circle or clip rectangle of a projection of a sphere, the clip
+ * rectangle of a plane frame) gets the empty path d3 would produce for it, without being
+ * projected. Under a plane frame, a region whose shape can leave no mark in `window`, and which
+ * the clip rectangle does not cut, is not projected either and gets the `unseen` path, until a
+ * call with another window, or none, finds it in view; its label point is ruled out only when
+ * the label cannot reach the window, and is left for d3 to work out otherwise.
  */
-function drawnPath(cache: DrawnCache, i: number, region: Region, projection: GeoProjection, spherical: boolean): Path2D {
+function drawnPath(cache: DrawnCache, i: number, region: Region, projection: GeoProjection, spherical: boolean, window: CanvasWindow | null): Path2D {
   let path = cache.paths[i]
-  if (!path || cache.geometry[i] !== region.geometry) {
-    cache.geometry[i] = region.geometry
-    cache.centroids[i] = undefined
-    if (spherical) {
-      const view = cache.view === undefined ? cache.view = sphereView(projection) : cache.view
-      const cap = view && sphereCapOf(region.geometry)
-      if (view && cap && !capInView(view, cap)) {
+  const same = cache.geometry[i] === region.geometry
+  if (path && path !== unseen && same) return path
+  // A label point that d3 worked out holds while the projection and the geometry do; one that was ruled out is judged again.
+  if (!same || cache.centroids[i] === NOWHERE) cache.centroids[i] = undefined
+  cache.geometry[i] = region.geometry
+  if (spherical) {
+    const view = cache.view === undefined ? cache.view = sphereView(projection) : cache.view
+    const cap = view && sphereCapOf(region.geometry)
+    if (view && cap && !capInView(view, cap)) {
+      cache.centroids[i] = NOWHERE
+      return cache.paths[i] = nothing ??= new Path2D()
+    }
+  } else {
+    const plane = cache.plane === undefined ? cache.plane = planeOf(projection, cache.box) : cache.plane
+    if (plane && (plane.clip || window)) {
+      const at = placeBox(plane.matrix, planeBoxOf(region.geometry))
+      if (plane.clip && clippedAway(at, plane.clip)) {
         cache.centroids[i] = NOWHERE
         return cache.paths[i] = nothing ??= new Path2D()
       }
+      // What the clip rectangle cuts is d3's to decide: of a ring without area that crosses its
+      // edge, d3 can make the whole rectangle.
+      if (window && (!plane.clip || clearOfClip(at, plane.clip)) && outOfWindow(window, at)) {
+        if (!cache.centroids[i] && labelOutOfWindow(window, plane, at, region)) cache.centroids[i] = NOWHERE
+        return cache.paths[i] = unseen ??= new Path2D()
+      }
     }
-    path = cache.paths[i] = new Path2D()
-    geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
   }
+  path = cache.paths[i] = new Path2D()
+  geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
   return path
 }
 function layerBox(layer: RegionLayer): number[] | null {
@@ -225,8 +331,14 @@ function layerBox(layer: RegionLayer): number[] | null {
  * of a sphere, rings are wound for d3 on a copy, so a region is the area inside its outline
  * whichever way its rings run; and a region that lies wholly outside the projection's clip
  * rectangle (`clipExtent`) or clip circle is not projected at all: it is returned with an
- * empty path, as it would come out of the clipping, so the picture is the same. For maps that
- * are panned and zoomed, `createRegionPainter` avoids rebuilding paths altogether.
+ * empty path, as it would come out of the clipping, so the picture is the same. Under a plane
+ * frame, a region is not projected either when its shape with the widest stroke cannot reach
+ * the canvas being drawn on (as the context's transform places it), or when it lies outside
+ * the projection's `clipExtent`; a region that the clip rectangle cuts is always projected.
+ * The picture is the same again, labels included, and the region is returned with an empty
+ * path until a draw shows it, so picking finds what is on the canvas. `unculled` builds every
+ * path.
+ * For maps that are panned and zoomed, `createRegionPainter` avoids rebuilding paths altogether.
  */
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
   const regions = layer.regions
@@ -235,12 +347,18 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
   const spherical = isSpherical(projection)
   const drawn: {region: Region; path: Path2D}[] = []
   ctx.save()
+  let window: CanvasWindow | null = null
+  if (!spherical && !style.unculled) {
+    // Labels are measured as they will be drawn.
+    if (style.label) {ctx.font = style.font ?? '11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'}
+    window = windowOf(ctx, style)
+  }
   for (let i = 0; i < regions.length; i++) {
     const region = regions[i]
     if (depths && depths[i] !== style.depth) continue
-    const path = drawnPath(cache, i, region, projection, spherical)
+    const path = drawnPath(cache, i, region, projection, spherical, window)
     drawn.push({region, path})
-    if (path === nothing) continue
+    if (path === nothing || path === unseen) continue
     const fill = style.fill?.(region) ?? (region.kind === 'water' ? '#28506e' : '#6f8f6a')
     if (fill) {ctx.globalAlpha = style.fillOpacity ?? 0.75; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
     const emphasis = region.id === style.selected ? 2.5 : region.id === style.hovered ? 1.6 : 1
@@ -278,6 +396,12 @@ export interface WarmRegionOptions extends SliceOptions {
   depth?: number
   /** Prepare the label points too, for a draw with `label`. */
   labels?: boolean
+  /**
+   * Under a plane frame: the rectangle the draw will show, `[x0, y0, x1, y1]` in the pixels of
+   * the projection's output (for a canvas drawn on at its own size, `[0, 0, width, height]`).
+   * Regions well outside it are not prepared; the draw builds what it shows of them after all.
+   */
+  view?: readonly [number, number, number, number]
 }
 /**
  * Builds, in time slices, the paths that `drawRegions` needs for a layer under a projection,
@@ -286,10 +410,11 @@ export interface WarmRegionOptions extends SliceOptions {
  * as many frames as it takes while the page keeps answering (show the earlier picture until
  * it resolves). The picture is the one `drawRegions` alone would draw.
  *
- * Resolves true when every path is there, and false when the layer was drawn or the projection
- * changed meanwhile, which discards the paths: prepare again for the new view. Rejects with the
- * signal's reason when aborted. Pass the layer object that will be drawn (paths are kept per
- * layer object) and a projection that maps as the one of the draw will.
+ * Resolves true when every path is there (with `view`, every path the view needs), and false
+ * when the layer was drawn or the projection changed meanwhile, which discards the paths:
+ * prepare again for the new view. Rejects with the signal's reason when aborted. Pass the layer
+ * object that will be drawn (paths are kept per layer object) and a projection that maps as the
+ * one of the draw will.
  */
 export async function warmRegionPaths(projection: GeoProjection, layer: RegionLayer, options: WarmRegionOptions = {}): Promise<boolean> {
   const regions = layer.regions
@@ -298,13 +423,18 @@ export async function warmRegionPaths(projection: GeoProjection, layer: RegionLa
   const depths = options.depth === undefined ? null : parentDepths(regions)
   const spherical = isSpherical(projection)
   const centroid = options.labels ? geoPath(projection).centroid : null
+  // Room for strokes and labels that the draw will measure exactly.
+  const view = spherical ? undefined : options.view, room = 64
+  const window: CanvasWindow | null = view && view.every(Number.isFinite)
+    ? {x0: view[0] - room, y0: view[1] - room, x1: view[2] + room, y1: view[3] + room, lx0: 0, ly0: 0, lx1: 0, ly1: 0, label: undefined, ctx: null, fonts: ''}
+    : null
   const pause = timeSlicer(options)
   for (let i = 0; i < regions.length; i++) {
     const region = regions[i]
     if (depths && depths[i] !== options.depth) continue
-    if (paths[i] && cache.geometry[i] === region.geometry && (!centroid || cache.centroids[i])) continue
-    drawnPath(cache, i, region, projection, spherical)
-    if (centroid) cache.centroids[i] ??= centroid(spherical ? woundForSphere(region.geometry) : region.geometry)
+    if (paths[i] && paths[i] !== unseen && cache.geometry[i] === region.geometry && (!centroid || cache.centroids[i])) continue
+    drawnPath(cache, i, region, projection, spherical, window)
+    if (centroid && cache.paths[i] !== unseen) cache.centroids[i] ??= centroid(spherical ? woundForSphere(region.geometry) : region.geometry)
     const turn = pause()
     if (turn) {
       await turn
@@ -430,9 +560,11 @@ interface View {
   window: readonly number[] | null
   /** Whether a region can be in view. */
   sees(i: number): boolean
+  /** Whether the outline of a region, drawn with a pen of this width, can reach the view. */
+  reaches(i: number, width: number): boolean
   path(i: number): Path2D
-  /** Border paths in view for the regions at a depth. */
-  borders(depth: number | undefined): Path2D[]
+  /** Border paths that a pen of this width brings into view, for the regions at a depth. */
+  borders(depth: number | undefined, width: number): Path2D[]
   enter(): void
   stroke(path: Path2D, width: number): void
   leave(): void
@@ -615,13 +747,14 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     if (matrix) {
       const [a, b, c, d, e, f] = matrix, det = a * d - b * c, scale = Math.sqrt(Math.abs(det))
       const level = levelFor(pixelTolerance / (scale * deviceScale))
-      // What can be seen, in the projection's output and then in frame coordinates.
+      // What can be seen, in the projection's output and then in frame coordinates: the canvas,
+      // grown by `room` for what a pen adds, within the clip rectangle.
       const extent = clipExtentOf(projection)
-      let px0 = window ? window[0] : -Infinity, py0 = window ? window[1] : -Infinity, px1 = window ? window[2] : Infinity, py1 = window ? window[3] : Infinity
-      if (extent) {px0 = Math.max(px0, extent[0][0]); py0 = Math.max(py0, extent[0][1]); px1 = Math.min(px1, extent[1][0]); py1 = Math.min(py1, extent[1][1])}
-      let vx0 = -Infinity, vy0 = -Infinity, vx1 = Infinity, vy1 = Infinity
-      if (Number.isFinite(px0) && Number.isFinite(py0) && Number.isFinite(px1) && Number.isFinite(py1)) {
-        vx0 = vy0 = Infinity; vx1 = vy1 = -Infinity
+      const seen = (room: number): readonly number[] => {
+        let px0 = window ? window[0] - room : -Infinity, py0 = window ? window[1] - room : -Infinity, px1 = window ? window[2] + room : Infinity, py1 = window ? window[3] + room : Infinity
+        if (extent) {px0 = Math.max(px0, extent[0][0]); py0 = Math.max(py0, extent[0][1]); px1 = Math.min(px1, extent[1][0]); py1 = Math.min(py1, extent[1][1])}
+        if (!(Number.isFinite(px0) && Number.isFinite(py0) && Number.isFinite(px1) && Number.isFinite(py1))) return [-Infinity, -Infinity, Infinity, Infinity]
+        let vx0 = Infinity, vy0 = Infinity, vx1 = -Infinity, vy1 = -Infinity
         for (const [px, py] of [[px0, py0], [px1, py0], [px0, py1], [px1, py1]]) {
           const x = (d * (px - e) - c * (py - f)) / det, y = (a * (py - f) - b * (px - e)) / det
           if (x < vx0) vx0 = x
@@ -629,18 +762,26 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           if (y < vy0) vy0 = y
           if (y > vy1) vy1 = y
         }
+        return [vx0, vy0, vx1, vy1]
       }
-      const seesBox = (boxes: Float64Array, at: number) => boxes[at] <= vx1 && boxes[at + 2] >= vx0 && boxes[at + 1] <= vy1 && boxes[at + 3] >= vy0
+      const strict = seen(0)
+      const within = (view: readonly number[], boxes: Float64Array, at: number) => boxes[at] <= view[2] && boxes[at + 2] >= view[0] && boxes[at + 1] <= view[3] && boxes[at + 3] >= view[1]
+      // A stroke reaches half its width beyond its path, and two device pixels are allowed for antialiasing.
+      const least = Math.abs(base.a * base.d - base.b * base.c) / Math.sqrt(base.a * base.a + base.b * base.b + base.c * base.c + base.d * base.d)
+      const soft = least > 0 ? 2 / Math.min(1, least) : 0
+      let pennedWidth = NaN, pennedView = strict
+      const penned = (width: number) => width === pennedWidth ? pennedView : pennedView = seen((pennedWidth = width) / 2 + soft)
       // A pen drawn through the transform keeps its width only when the transform scales both axes alike.
       const sizes = a * a + b * b + c * c + d * d
       const alike = Math.abs(a * a + b * b - c * c - d * d) <= 1e-9 * sizes && Math.abs(a * c + b * d) <= 1e-9 * sizes
       const pen = alike ? null : new DOMMatrix([a, b, c, d, e, f])
       return {
-        level, transformed: true, pixelsPerUnit: scale, window, sees: i => seesBox(regionBox, i * 4),
+        level, transformed: true, pixelsPerUnit: scale, window, sees: i => within(strict, regionBox, i * 4),
+        reaches: (i, width) => within(penned(width), regionBox, i * 4),
         path: i => framePath(level, i),
-        borders(depth) {
-          const mesh = frameMesh(level, depth), out: Path2D[] = []
-          for (let t = 0; t < mesh.paths.length; t++) if (seesBox(mesh.boxes, t * 4)) out.push(mesh.paths[t])
+        borders(depth, width) {
+          const mesh = frameMesh(level, depth), out: Path2D[] = [], view = penned(width)
+          for (let t = 0; t < mesh.paths.length; t++) if (within(view, mesh.boxes, t * 4)) out.push(mesh.paths[t])
           return out
         },
         enter() {
@@ -677,6 +818,8 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         }
         return kept.seen[i] > 0
       },
+      // What d3 leaves of a region is all a pen can draw of it.
+      reaches(i) {return this.sees(i)},
       path: i => kept.paths[i] ??= (() => {
         const path = new Path2D()
         geoPath(projection, path as unknown as CanvasRenderingContext2D)(geometryAt(level, i))
@@ -777,7 +920,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       const width = style.strokeWidth ?? 0.8
       if (width > 0) {
         ctx.strokeStyle = style.stroke ?? 'rgba(20,25,30,.75)'
-        for (const path of view.borders(depth)) view.stroke(path, width)
+        for (const path of view.borders(depth, width)) view.stroke(path, width)
         // The hovered outline, then the selected one on top.
         const marks: [string | null | undefined, number, string][] = [[style.hovered, 1.6, style.stroke ?? 'rgba(20,25,30,.75)'], [style.selected, 2.5, style.selectedStroke ?? '#ffd166']]
         for (const [id, factor, colour] of marks) {
@@ -797,7 +940,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       const width = style.strokeWidth ?? 2
       for (const id of ids) {
         const i = id === null || id === undefined ? undefined : byId.get(id)
-        if (i === undefined || !view.sees(i)) continue
+        if (i === undefined || !view.reaches(i, width)) continue
         if (style.fill) {ctx.globalAlpha = style.fillOpacity ?? 0.25; ctx.fillStyle = style.fill; ctx.fill(view.path(i), 'evenodd')}
         if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? '#ffd166'; view.stroke(view.path(i), width)}
       }
