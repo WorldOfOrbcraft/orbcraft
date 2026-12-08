@@ -211,12 +211,15 @@ export function dispersalFeatures(dispersals: readonly Dispersal[], maxStepDegre
   })))
 }
 
-/** Problems in a leg that would make its display claim more than its evidence. */
-export function checkLeg(leg: DispersalLeg, planar = false): string[] {
+/**
+ * Problems in a leg that would make its display claim more than its evidence. `evidence: false`
+ * leaves out the rules that demand claims, for legs of an outline (`outlineContentPack`).
+ */
+export function checkLeg(leg: DispersalLeg, planar = false, evidence = true): string[] {
   const problems: string[] = []
   if (!(leg.time.older >= leg.time.younger)) problems.push(`${leg.id}: older bound is younger than younger bound`)
   if (leg.routeStatus === 'evidenced-waypoints' && !leg.via?.length && !leg.route) problems.push(`${leg.id}: evidenced-waypoints needs via places or a route`)
-  if (!leg.claims.length && leg.routeStatus !== 'schematic') problems.push(`${leg.id}: ${leg.routeStatus} leg has no claims`)
+  if (evidence && !leg.claims.length && leg.routeStatus !== 'schematic') problems.push(`${leg.id}: ${leg.routeStatus} leg has no claims`)
   if (leg.routeStatus === 'endpoints-only') {
     if (leg.route || leg.via?.length) problems.push(`${leg.id}: an endpoints-only leg cannot have a route or via places`)
     if (leg.from.kind !== 'place' || leg.to.kind !== 'place') problems.push(`${leg.id}: an endpoints-only leg needs place end points`)
@@ -224,7 +227,7 @@ export function checkLeg(leg: DispersalLeg, planar = false): string[] {
   if (typeof leg.frame === 'object' && 'ageMa' in leg.frame && !(leg.frame.ageMa >= 0)) problems.push(`${leg.id}: reconstruction frame needs a non-negative ageMa`)
   if (isCrossFrameLeg(leg)) {
     if (leg.route) problems.push(`${leg.id}: a leg between frames cannot have a route`)
-    if (leg.routeStatus !== 'schematic' && !leg.claims.length) problems.push(`${leg.id}: cross-frame leg has no claims`)
+    if (evidence && leg.routeStatus !== 'schematic' && !leg.claims.length) problems.push(`${leg.id}: cross-frame leg has no claims`)
     return problems
   }
   for (const p of [...legControlPoints(leg)]) if (!(Number.isFinite(p[0]) && Number.isFinite(p[1]) && (planar || Math.abs(p[1]) <= 90))) {problems.push(`${leg.id}: invalid coordinate`); break}

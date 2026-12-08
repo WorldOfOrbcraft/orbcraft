@@ -4,7 +4,7 @@ import {
   encodeRegionLayers, encodeRegionTopology, rankRegionTopology, refineRegionLayer, refineRegionLayers, regionAdjacency, regionBorders, regionDepths,
   regionLayerLevels, simplifyRegionLayer, simplifyRegionLayers, topologyAtLevel, topologyStats, topologyToLayers,
   REFINEMENT_RECIPE_FORMAT, REGION_ENCODING_FORMAT, REGION_TOPOLOGY_FORMAT,
-  coreProfile, createRegistry, deepTimeProfile, journeyFrames, planarMetric, settingProfile, spaceProfile,
+  checkRelation, coreProfile, createRegistry, deepTimeProfile, journeyFrames, planarMetric, settingProfile, spaceProfile, validateContentPack,
 } from '../../src/content/index.ts'
 
 function rng(seed) {
@@ -436,6 +436,29 @@ describe('vocabulary and journeys', () => {
     expect(createRegistry([deepTimeProfile, spaceProfile]).eventKinds.get('impact').group).toBe('exploration')
     expect(createRegistry([spaceProfile, deepTimeProfile]).eventKinds.get('impact').group).toBe('earth-system')
     expect(createRegistry([settingProfile, spaceProfile]).entityTypes.has('character')).toBe(true)
+  })
+
+  test('one relation is checked like a pack checks it', () => {
+    const registry = createRegistry([coreProfile])
+    const types = new Map([['x:entity:ann', 'person'], ['x:entity:bo', 'person'], ['x:entity:town', 'place']])
+    const typeOf = ref => types.get(ref)
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual([])
+    expect(checkRelation(registry, {type: 'located-in', from: 'x:entity:ann', to: 'x:entity:town'}, typeOf)).toEqual([])
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:town'}, typeOf)).toEqual(['to x:entity:town is a place, expected person'])
+    expect(checkRelation(registry, {type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual(['unknown relation type befriends'])
+    // An end that is not at hand is not judged, and an open registry accepts types of its own.
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'y:entity:far'}, typeOf)).toEqual([])
+    expect(checkRelation(createRegistry([coreProfile], {open: true}), {type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual([])
+    // The same messages as validation of a pack that holds the relation.
+    const entity = (id, type) => ({id, ref: `x:entity:${id}`, type, name: {en: id}, claims: []})
+    const pack = {
+      format: 'orbcraft.content/v1', id: 'p', version: '1', producer: 'x', generatedAt: 'now', sources: [], claims: [],
+      entities: [entity('ann', 'person'), entity('bo', 'person'), entity('town', 'place')],
+      relations: [{id: 'r1', type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:town', claims: []}, {id: 'r2', type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo', claims: []}],
+    }
+    expect(validateContentPack(pack, {registry})).toEqual([
+      {path: 'relations/r1', message: 'to x:entity:town is a place, expected person'}, {path: 'relations/r2', message: 'unknown relation type befriends'},
+    ])
   })
 
   test('a journey replays leg after leg in proportion to length', () => {

@@ -252,11 +252,15 @@ describe('0.14.0 lineage', () => {
       const problems = checkLineage(tree)
       expect(problems).toEqual(checkLineageReference(tree))
       const index = indexLineage(tree)
-      // lineageDescendants has no cycle guard (before or after), so it is compared on acyclic trees only.
-      const acyclic = !problems.some(p => p.endsWith('parent cycle'))
+      // The reference walk neither ends on a cycle nor lists a node once when ids repeat, so it
+      // is the measure for well-formed trees; on the others the walk ends and lists each node once.
+      const wellFormed = !problems.some(p => p.endsWith('parent cycle') || p.includes('duplicate'))
       for (const node of tree.nodes) {
         expect(lineagePath(index, node.id)).toEqual(lineagePathReference(index, node.id))
-        if (acyclic) expect(lineageDescendants(index, node.id)).toEqual(descendantsReference(index, node.id))
+        const below = lineageDescendants(index, node.id)
+        if (wellFormed) expect(below).toEqual(descendantsReference(index, node.id))
+        expect(new Set(below).size).toBe(below.length)
+        expect(below.every(found => tree.nodes.includes(found))).toBe(true)
       }
       expect(tree).toEqual(before)
     }
@@ -270,6 +274,16 @@ describe('0.14.0 lineage', () => {
       [{id: 'a', parent: null}, {id: 'b', parent: 'a'}, {id: 'a', parent: 'b'}],
       [{id: 'a', parent: 'b'}, {id: 'b', parent: null}, {id: 'a', parent: null}],
     ]) expect(checkLineage(tree(nodes))).toEqual(checkLineageReference(tree(nodes)))
+  })
+  test('descendants of a cyclic tree end, each node once', () => {
+    const cycle = indexLineage({id: 't', nodes: [{id: 'a', parent: 'c'}, {id: 'b', parent: 'a'}, {id: 'c', parent: 'b'}, {id: 'd', parent: 'a'}]})
+    expect(lineageDescendants(cycle, 'a').map(n => n.id).sort()).toEqual(['a', 'b', 'c', 'd'])
+    expect(lineageDescendants(cycle, 'd')).toEqual([])
+    const self = indexLineage({id: 't', nodes: [{id: 'a', parent: 'a'}, {id: 'b', parent: 'a'}]})
+    expect(lineageDescendants(self, 'a').map(n => n.id).sort()).toEqual(['a', 'b'])
+    // Two nodes share an id: what hangs below that id is listed once.
+    const twins = indexLineage({id: 't', nodes: [{id: 'r', parent: null}, {id: 'x', parent: 'r'}, {id: 'x', parent: 'r'}, {id: 'y', parent: 'x'}]})
+    expect(lineageDescendants(twins, 'r').map(n => n.id).sort()).toEqual(['x', 'x', 'y'])
   })
   test('a deep chain does not overflow', () => {
     const nodes = Array.from({length: 200000}, (_, i) => ({id: `n${i}`, parent: i ? `n${i - 1}` : null, label: '', claims: []}))

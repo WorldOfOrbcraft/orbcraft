@@ -6,6 +6,7 @@ import {
   assignmentTimeIndex, createTimeIndex, entityTimeIndex, eventTimeIndex, holdersAt, layerTimeIndex, legTimeIndex, relationTimeIndex,
 } from '../../src/content/timeindex.ts'
 import {DEFAULT_CHUNK, PACK_MANIFEST_FORMAT, comparePackContents, contentPackManifest, splitContentPack} from '../../src/content/split.ts'
+import {fillContentOutline, outlineContentPack} from '../../src/content/outline.ts'
 import {han, makePack, rng, sentence, word} from './content-tooling-fixture.mjs'
 
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -334,5 +335,228 @@ describe('split and manifest', () => {
     expect(JSON.parse(JSON.stringify(manifest))).toEqual(manifest)
     expect(await contentPackManifest(chunks, {index: true})).toEqual(manifest)
     expect((await contentPackManifest(chunks)).index).toBeUndefined()
+  })
+})
+
+describe('outline and fill', () => {
+  const square = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
+  const time = (older, younger) => ({older, younger, basis: 'fictional'})
+  function fullPack() {
+    return {
+      format: 'orbcraft.content/v1', id: 'world', version: '3', producer: 'w', generatedAt: '2026-12-08T00:00:00Z', license: 'CC-BY-4.0', title: {en: 'World'},
+      timeAxis: {kind: 'fictional', id: 'w', label: {en: 'W'}, era: {en: 'WE'}}, world: 'w',
+      sources: [{id: 's1', title: 'Book'}],
+      claims: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].map(id => ({id, subject: 'w:entity:a', statement: {en: `Statement ${id}`}, nature: 'editorial', confidence: 'medium', links: [{sourceId: 's1', relation: 'supports'}]})),
+      frames: [{id: 'map', label: {en: 'Map'}, shape: 'plane', extent: [0, 0, 10, 10], unit: 'league', nature: 'editorial', claims: ['c1']}, {id: 'sky', label: {en: 'Sky'}, shape: 'inertial', axes: 'ICRF', center: 'w:entity:a', nature: 'editorial'}],
+      scales: [{id: 'ages', version: '1', title: {en: 'Ages'}, nature: 'fictional', source: 's1', units: [{id: 'first', parent: null, rank: 'era', name: {en: 'First Age'}, older: 1000, younger: 0}]}],
+      ephemerides: [{id: 'orbit', kind: 'spk', target: '499', center: '10', frame: 'sky', file: 'mars.bsp', coverage: {start: '2000-01-01T00:00:00Z', end: '2030-01-01T00:00:00Z', scale: 'TDB'}, claims: ['c2']}],
+      entities: [
+        {
+          id: 'a', ref: 'w:entity:a', type: 'place', name: {en: 'Alda', zh: '阿尔达'}, aliases: [{en: 'The Old City'}], summary: {en: 'A city.'}, body: {en: 'A long text about the city.'},
+          time: time(900, 100), datings: [{id: 'alt', label: {en: 'Second edition'}, time: time(950, 100), claims: ['c3']}],
+          places: [{kind: 'place', position: [2, 3], frame: 'map', claims: ['c4']}, {kind: 'place', position: [4, 5], frame: 'map'}],
+          regions: ['p'], attributes: {population: 1200}, sameAs: {wikidata: 'Q1'}, claims: ['c1', 'c3'],
+        },
+        {id: 'b', ref: 'w:entity:b', type: 'person', name: {en: 'Bera'}, claims: []},
+      ],
+      relations: [{id: 'r1', type: 'located-in', from: 'w:entity:b', to: 'w:entity:a', explanation: {en: 'Bera lived there for a decade.'}, time: time(500, 490), attributes: {note: 'x'}, claims: ['c5']}],
+      events: [{
+        id: 'v1', ref: 'w:event:v1', kind: 'battle', title: {en: 'Siege of Alda'}, summary: {en: 'The city fell.'}, time: time(400, 399),
+        datings: [{id: 'd2', label: {en: 'Other'}, time: time(401, 400), claims: ['c6']}],
+        phases: [{id: 'p1', label: {en: 'Assault'}, time: time(400, 399.5), measures: [{metric: 'casualties', scope: {en: 'defenders'}, value: 300, unit: 'people', claimId: 'c6'}]}, {id: 'p2', label: {en: 'Sack'}, time: time(399.5, 399)}],
+        frame: 'map', regions: ['p'], footprint: square(2, 2),
+        participants: [{ref: 'w:entity:b', role: 'commander', side: 'north', claims: ['c6']}, {ref: 'w:entity:a', role: 'defender'}],
+        outcome: {label: {en: 'City taken'}, victor: 'north', claims: ['c6']},
+        measures: [{metric: 'casualties', scope: {en: 'all'}, value: 900, unit: 'people', claimId: 'c6'}], recovery: [{metric: 'duration', scope: {en: 'rebuilding'}, value: 20, unit: 'a', claimId: 'c6'}],
+        causes: [{id: 'h1', label: {en: 'Succession'}, status: 'leading', claims: [{sourceId: 's1', relation: 'supports'}]}],
+        claims: ['c6'], sameAs: {wikidata: 'Q2'},
+      }],
+      dispersals: [{id: 'd1', ref: 'w:dispersal:d1', title: {en: 'Flight north'}, subject: 'w:entity:b', subjectKind: 'person', claims: ['c7'], legs: [
+        {id: 'l1', from: {kind: 'place', position: [2, 3]}, to: {kind: 'place', position: [6, 7]}, time: time(399, 398), routeStatus: 'inferred', mode: 'overland', frame: {world: 'map'}, claims: ['c7']},
+      ]}],
+      trees: [{id: 't1', ref: 'w:tree:t1', kind: 'dynasty', title: {en: 'House'}, nodes: [{id: 'n1', parent: null, label: 'N1', claims: ['c8']}, {id: 'n2', parent: 'n1', label: 'N2', ref: 'w:entity:b', claims: []}], alternatives: [{id: 'x', edges: [['n1', 'n2']], claims: ['c8']}]}],
+      regionLayers: [{id: 'L', title: {en: 'Realms'}, frame: 'map', claims: ['c9'], regions: [{id: 'p', ref: 'w:region:p', name: {en: 'P'}, geometry: square(0, 0), claims: ['c9']}, {id: 'q', name: {en: 'Q'}, geometry: square(1, 0)}]}],
+      regionAssignments: [{id: 'h1', layer: 'L', region: 'p', holder: 'w:entity:b', time: time(500, 400), claims: ['c9']}],
+    }
+  }
+
+  test('keeps what lists, maps and time axes read and leaves out evidence and long text', () => {
+    const pack = fullPack()
+    expect(validateContentPack(pack)).toEqual([])
+    const before = serializeContentPack(pack)
+    const outline = outlineContentPack(pack)
+    expect(serializeContentPack(pack)).toBe(before)
+    expect(outline).toEqual({
+      format: 'orbcraft.content/v1', id: 'world#outline', version: '3', producer: 'w', generatedAt: pack.generatedAt, license: 'CC-BY-4.0', title: {en: 'World'},
+      timeAxis: pack.timeAxis, world: 'w', outline: {of: 'world'},
+      sources: [], claims: [],
+      frames: [{id: 'map', label: {en: 'Map'}, shape: 'plane', extent: [0, 0, 10, 10], unit: 'league', nature: 'editorial'}, pack.frames[1]],
+      scales: pack.scales,
+      ephemerides: [{...pack.ephemerides[0], claims: []}],
+      entities: [
+        {
+          id: 'a', ref: 'w:entity:a', type: 'place', name: {en: 'Alda', zh: '阿尔达'}, aliases: [{en: 'The Old City'}], summary: {en: 'A city.'}, time: time(900, 100),
+          places: [{kind: 'place', position: [2, 3], frame: 'map'}, {kind: 'place', position: [4, 5], frame: 'map'}],
+          regions: ['p'], attributes: {population: 1200}, sameAs: {wikidata: 'Q1'}, claims: [],
+        },
+        pack.entities[1],
+      ],
+      relations: [{id: 'r1', type: 'located-in', from: 'w:entity:b', to: 'w:entity:a', time: time(500, 490), attributes: {note: 'x'}, claims: []}],
+      events: [{
+        id: 'v1', ref: 'w:event:v1', kind: 'battle', title: {en: 'Siege of Alda'}, summary: {en: 'The city fell.'}, time: time(400, 399),
+        phases: [{id: 'p1', label: {en: 'Assault'}, time: time(400, 399.5)}, {id: 'p2', label: {en: 'Sack'}, time: time(399.5, 399)}],
+        frame: 'map', regions: ['p'], footprint: square(2, 2),
+        participants: [{ref: 'w:entity:b', role: 'commander', side: 'north'}, {ref: 'w:entity:a', role: 'defender'}],
+        outcome: {label: {en: 'City taken'}, victor: 'north'}, claims: [], sameAs: {wikidata: 'Q2'},
+      }],
+      dispersals: [{...pack.dispersals[0], claims: [], legs: [{...pack.dispersals[0].legs[0], claims: []}]}],
+      trees: [{...pack.trees[0], nodes: [{id: 'n1', parent: null, label: 'N1', claims: []}, pack.trees[0].nodes[1]], alternatives: [{id: 'x', edges: [['n1', 'n2']], claims: []}]}],
+      regionLayers: [{id: 'L', title: {en: 'Realms'}, frame: 'map', claims: [], regions: [{id: 'p', ref: 'w:region:p', name: {en: 'P'}, geometry: square(0, 0)}, pack.regionLayers[0].regions[1]]}],
+      regionAssignments: [{...pack.regionAssignments[0], claims: []}],
+    })
+    // Kept values are shared, so a painter keeps its cached paths.
+    expect(outline.regionLayers[0].regions[0].geometry).toBe(pack.regionLayers[0].regions[0].geometry)
+    expect(outline.entities[0].name).toBe(pack.entities[0].name)
+    // Field order follows the item.
+    expect(Object.keys(outline.entities[0])).toEqual(Object.keys(pack.entities[0]).filter(key => key !== 'body' && key !== 'datings'))
+    // An outline of an outline is the same outline, and it survives JSON.
+    expect(serializeContentPack(outlineContentPack(outline))).toBe(serializeContentPack(outline))
+    expect(validateContentPack(JSON.parse(serializeContentPack(outline)))).toEqual([])
+  })
+
+  test('summaries and regions can be left out', () => {
+    const pack = fullPack()
+    const outline = outlineContentPack(pack, {summaries: false, regions: false})
+    expect(outline.entities[0].summary).toBeUndefined()
+    expect(outline.events[0].summary).toBeUndefined()
+    expect(outline.entities[0].name).toEqual({en: 'Alda', zh: '阿尔达'})
+    expect(outline.regionLayers).toBeUndefined()
+    expect(outline.regionAssignments).toBeUndefined()
+    expect(validateContentPack(outline)).toEqual([])
+    expect(outlineContentPack(pack, {summaries: true, regions: true})).toEqual(outlineContentPack(pack))
+    // A pack with only the required collections.
+    const bare = {format: 'orbcraft.content/v1', id: 'bare', version: '1', producer: 'w', generatedAt: 'now', sources: pack.sources, claims: pack.claims}
+    expect(outlineContentPack(bare)).toEqual({format: 'orbcraft.content/v1', id: 'bare#outline', version: '1', producer: 'w', generatedAt: 'now', outline: {of: 'bare'}, sources: [], claims: []})
+  })
+
+  test('an outline validates when its pack does; only the marker waives the rules that demand evidence', () => {
+    const pack = fullPack()
+    const outline = outlineContentPack(pack)
+    expect(validateContentPack(outline)).toEqual([])
+    const unmarked = {...outline}
+    delete unmarked.outline
+    expect(validateContentPack(unmarked)).toEqual([{path: 'dispersals/d1/legs/l1', message: 'l1: inferred leg has no claims'}])
+    expect(validateContentPack({...outline, outline: {of: ''}})).toEqual([{path: 'outline', message: 'of must name the outlined pack'}])
+    expect(validateContentPack({...outline, outline: true})).toEqual([{path: 'outline', message: 'of must name the outlined pack'}])
+    // Every other rule still applies to an outline.
+    const broken = {...outline, entities: [{...outline.entities[0], name: {en: ''}}, {...outline.entities[1], time: time(1, 2)}]}
+    expect(validateContentPack(broken).map(p => p.message)).toEqual(['name.en is required', 'older bound is younger than younger bound'])
+    // A larger pack with every kind of item.
+    const large = makePack({entities: 300, layers: 2, seed: 5})
+    expect(validateContentPack(large)).toEqual([])
+    expect(validateContentPack(outlineContentPack(large))).toEqual([])
+    expect(validateContentPack(outlineContentPack(large, {regions: false}))).toEqual([])
+  })
+
+  test('filling puts full items in place, in outline order, until nothing is in outline form', () => {
+    const pack = makePack({entities: 400, layers: 2, seed: 33})
+    const chunkOf = item => item.kind === 'entity' ? item.value.type : item.kind
+    const chunks = splitContentPack(pack, {chunkOf})
+    const outline = outlineContentPack(pack)
+    const before = serializeContentPack(outline)
+    const items = pack.events.length + pack.dispersals.length + pack.trees.length + pack.entities.length + pack.relations.length + pack.frames.length + pack.regionLayers.length + pack.regionAssignments.length
+
+    const none = fillContentOutline(outline, [])
+    expect(none.outlined).toBe(items)
+    expect(none.conflicts).toEqual([])
+    expect(none.pack.outline).toEqual({of: 'synthetic'})
+    expect(none.pack.id).toBe('synthetic')
+    expect(comparePackContents(none.pack, outline)).toEqual([])
+
+    const people = fillContentOutline(outline, [chunks.get('person')])
+    expect(serializeContentPack(outline)).toBe(before)
+    const persons = pack.entities.filter(e => e.type === 'person')
+    // The chunk brings its entities and the frames their places name.
+    const chunkFrames = chunks.get('person').frames?.length ?? 0
+    expect(people.outlined).toBe(items - persons.length - chunkFrames)
+    expect(people.pack.outline).toEqual({of: 'synthetic'})
+    expect(people.pack.entities.map(e => e.ref)).toEqual(pack.entities.map(e => e.ref))
+    for (const [i, entity] of pack.entities.entries()) {
+      if (entity.type === 'person') expect(people.pack.entities[i]).toBe(entity)
+      else expect(people.pack.entities[i]).toBe(outline.entities[i])
+    }
+    // Their claims and sources came along, so the filled pack still validates and shows evidence for them.
+    const claimIds = new Set(people.pack.claims.map(c => c.id))
+    expect(persons.flatMap(e => e.claims).every(id => claimIds.has(id))).toBe(true)
+    expect(validateContentPack(people.pack)).toEqual([])
+
+    const all = fillContentOutline(outline, [...chunks.values()])
+    expect(all.outlined).toBe(0)
+    expect(all.conflicts).toEqual([])
+    expect(all.pack.outline).toBeUndefined()
+    expect(comparePackContents(pack, all.pack)).toEqual([])
+    expect({id: all.pack.id, version: all.pack.version, producer: all.pack.producer, generatedAt: all.pack.generatedAt, timeAxis: all.pack.timeAxis}).toEqual({id: pack.id, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt, timeAxis: pack.timeAxis})
+    for (const name of ['events', 'dispersals', 'trees', 'entities', 'relations', 'frames', 'regionLayers', 'regionAssignments']) expect(all.pack[name].map(item => item.ref ?? item.id)).toEqual(pack[name].map(item => item.ref ?? item.id))
+    expect(validateContentPack(all.pack)).toEqual([])
+    // The whole pack fills an outline too, in any order of chunks, and the same input gives the same result.
+    expect(comparePackContents(pack, fillContentOutline(outline, [pack]).pack)).toEqual([])
+    expect(comparePackContents(pack, fillContentOutline(outline, [...chunks.values()].reverse()).pack)).toEqual([])
+    expect(serializeContentPack(fillContentOutline(outline, [chunks.get('person')]).pack)).toBe(serializeContentPack(people.pack))
+
+    // An outline without regions gets them from the chunks.
+    const bare = outlineContentPack(pack, {regions: false})
+    const withLayers = fillContentOutline(bare, [chunks.get('regionLayer')])
+    expect(withLayers.pack.regionLayers.map(l => l.id)).toEqual(pack.regionLayers.map(l => l.id))
+    expect(withLayers.pack.regionLayers[0]).toBe(pack.regionLayers[0])
+    expect(comparePackContents(pack, fillContentOutline(bare, [...chunks.values()]).pack)).toEqual([])
+  })
+
+  test('filling reports chunks of another version and chunks that disagree', () => {
+    const pack = makePack({entities: 60, seed: 3})
+    const chunks = splitContentPack(pack, {chunkOf: item => item.kind === 'entity' ? item.value.type : item.kind})
+    const outline = outlineContentPack(pack)
+    const stale = {...chunks.get('person'), version: '0.9.0'}
+    expect(fillContentOutline(outline, [stale]).conflicts).toEqual(['version: synthetic#person is 0.9.0, the outline is 1.0.0'])
+    // A pack of another producer is not held to the outline's version.
+    const foreign = {format: 'orbcraft.content/v1', id: 'other', version: '7', producer: 'o', generatedAt: 'now', timeAxis: pack.timeAxis, sources: [], claims: [], entities: [{id: 'z', ref: 'o:entity:z', type: 'place', name: {en: 'Zed'}, claims: []}]}
+    const mixed = fillContentOutline(outline, [foreign])
+    expect(mixed.conflicts).toEqual([])
+    expect(mixed.pack.entities.at(-1)).toBe(foreign.entities[0])
+    expect(mixed.pack.entities.length).toBe(pack.entities.length + 1)
+    // Two chunks with different content for one item: the first wins, as in a merge.
+    const person = chunks.get('person')
+    const changed = {...person, id: 'synthetic#again', entities: [{...person.entities[0], name: {en: 'Someone else'}}]}
+    const clash = fillContentOutline(outline, [person, changed])
+    expect(clash.conflicts).toEqual([`entities/${person.entities[0].ref}: synthetic#again differs from an earlier pack`])
+    expect(clash.pack.entities.find(e => e.ref === person.entities[0].ref)).toBe(person.entities[0])
+    // Another time system than the outline's.
+    expect(fillContentOutline(outline, [{...person, timeAxis: {kind: 'earth-bp'}}]).conflicts).toEqual(['timeAxis: packs use different time systems'])
+  })
+
+  test('merging, splitting and auditing know an outline', async () => {
+    const pack = makePack({entities: 80, seed: 9})
+    const outline = outlineContentPack(pack)
+    // Chunks of an outline are outlines, and the merge of outlines is one.
+    const parts = splitContentPack(outline, {chunkOf: item => item.kind === 'entity' ? item.value.type : 'rest'})
+    for (const part of parts.values()) {
+      expect(part.outline).toEqual({of: 'synthetic'})
+      expect(validateContentPack(part)).toEqual([])
+    }
+    const merged = mergeContentPacks('m', [...parts.values()], 'now')
+    expect(merged.conflicts).toEqual([])
+    expect(merged.pack.outline).toEqual({of: 'synthetic'})
+    expect(comparePackContents(outline, merged.pack)).toEqual([])
+    expect(mergeContentPacks('m', [pack], 'now').pack.outline).toBeUndefined()
+    // A plain merge treats an outline item and its full item as two versions of one item.
+    expect(mergeContentPacks('m', [outline, pack], 'now').conflicts.length).toBeGreaterThan(0)
+    // Their manifest describes the outline, not the pack it was made from.
+    expect((await contentPackManifest(parts)).pack.id).toBe('synthetic#outline')
+    // The audit says once that evidence is not carried, and does not list every item for it.
+    const audit = auditContentPack(outline)
+    expect(audit.issueCounts.outline).toBe(1)
+    expect(audit.issueCounts['no-claims']).toBeUndefined()
+    expect(audit.issues.find(issue => issue.code === 'outline')).toEqual({code: 'outline', severity: 'info', path: 'outline', message: 'the pack is an outline of synthetic: evidence and long text are not carried, audit the full pack'})
+    expect(auditContentPack(pack).issueCounts.outline).toBeUndefined()
+    expect(auditContentPack(pack).issueCounts['no-claims']).toBeGreaterThan(0)
   })
 })
