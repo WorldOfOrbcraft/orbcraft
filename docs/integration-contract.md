@@ -324,7 +324,10 @@ Added in 0.14.0 (region partitions end to end, pack tooling, delivery; see
   The arithmetic uses only exactly rounded operations, so every JavaScript engine
   produces the same vertices. Measured against 0.13.0: refinement 2.9–5.6×, topology
   check 6–9× (451,000 ring vertices: 577 → 67 ms), adjacency 5.7×, snapping 37×; on
-  the 206 layers of a real atlas snapping fell from 1,086 to 30 ms.
+  the 206 layers of a real atlas snapping fell from 1,086 to 30 ms. One result
+  differs on purpose: `checkRegionTopology` now treats vertices closer than its
+  tolerance as one vertex everywhere, so neighbours whose shared vertices differ by
+  less than the tolerance (default 1e-9) no longer report overlaps.
 - **Layers refined together.** `refineRegionLayers(layers, options)` decides every
   edge once for all layers: an edge whose detail had to be softened or left
   straight for one layer is so in every layer, which changes results for inputs
