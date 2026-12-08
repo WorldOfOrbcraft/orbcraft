@@ -26,12 +26,37 @@ export function checkLineage(tree: LineageTree): string[] {
     ids.add(node.id)
   }
   const byId = new Map(tree.nodes.map(node => [node.id, node]))
+  // Whether the parent chain from the node stored under an id runs into a cycle, memoized so the
+  // whole tree is walked once instead of once per node.
+  const IN_PATH = 1, ACYCLIC = 2, CYCLIC = 3
+  const state = new Map<string, number>()
+  const path: string[] = []
+  const cyclic = (id: string): boolean => {
+    let at: LineageNode | undefined = byId.get(id), verdict = ACYCLIC
+    while (at) {
+      const known = state.get(at.id)
+      if (known === IN_PATH || known === CYCLIC) {verdict = CYCLIC; break}
+      if (known === ACYCLIC) break
+      state.set(at.id, IN_PATH)
+      path.push(at.id)
+      at = at.parent === null ? undefined : byId.get(at.parent)
+    }
+    for (const visited of path) state.set(visited, verdict)
+    path.length = 0
+    return verdict === CYCLIC
+  }
   for (const node of tree.nodes) {
     if (node.parent !== null && !byId.has(node.parent)) problems.push(`${node.id}: unknown parent ${node.parent}`)
-    const seen = new Set<string>()
-    for (let at: LineageNode | undefined = node; at; at = at.parent === null ? undefined : byId.get(at.parent)) {
-      if (seen.has(at.id)) {problems.push(`${node.id}: parent cycle`); break}
-      seen.add(at.id)
+    if (byId.get(node.id) === node) {
+      // The chain of the node stored under its id: it repeats an id exactly when it runs into a cycle.
+      if (cyclic(node.id)) problems.push(`${node.id}: parent cycle`)
+    } else {
+      // A duplicate that lost the id to a later node: walk its own chain as written.
+      const seen = new Set<string>()
+      for (let at: LineageNode | undefined = node; at; at = at.parent === null ? undefined : byId.get(at.parent)) {
+        if (seen.has(at.id)) {problems.push(`${node.id}: parent cycle`); break}
+        seen.add(at.id)
+      }
     }
     if (node.age && !(node.age.older >= node.age.younger)) problems.push(`${node.id}: inverted age`)
   }
@@ -46,17 +71,19 @@ export function lineagePath(index: LineageIndex, id: string): LineageNode[] {
   const seen = new Set<string>()
   for (let node = index.byId.get(id); node && !seen.has(node.id); node = node.parent === null ? undefined : index.byId.get(node.parent)) {
     seen.add(node.id)
-    path.unshift(node)
+    path.push(node)
   }
-  return path
+  return path.reverse()
 }
 export function lineageDescendants(index: LineageIndex, id: string): LineageNode[] {
   const out: LineageNode[] = []
-  const stack = [...(index.children.get(id) ?? [])]
+  const stack: LineageNode[] = []
+  const push = (list: readonly LineageNode[] | undefined) => {if (list) for (let i = 0; i < list.length; i++) stack.push(list[i])}
+  push(index.children.get(id))
   while (stack.length) {
     const node = stack.pop()!
     out.push(node)
-    stack.push(...(index.children.get(node.id) ?? []))
+    push(index.children.get(node.id))
   }
   return out
 }

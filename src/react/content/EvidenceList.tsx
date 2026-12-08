@@ -1,6 +1,6 @@
 import type {CSSProperties} from 'react'
 import {formatLocator, localized, tallyLinks, type ClaimIndex} from '../../content/evidence'
-import {routeDash} from '../../overlays/dispersal'
+import {routeDash} from '../../overlays/routeStyle'
 import type {Claim, LocalizedText, RouteStatus} from '../../content/types'
 
 const relationLabels = {

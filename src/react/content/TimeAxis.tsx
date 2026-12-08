@@ -1,6 +1,6 @@
 import {useMemo, useRef, type CSSProperties, type PointerEvent, type WheelEvent} from 'react'
 import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type TimeAxisMapping, type TimeWindow} from '../../content/time'
-import {visibleChronoBands, type ChronoIndex} from '../../content/scale'
+import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
 
@@ -38,13 +38,25 @@ export function TimeAxis(props: TimeAxisProps) {
   const {window, width, mapping = {}, language = 'en'} = props
   const bandHeight = props.bandHeight ?? 18, laneHeight = props.laneHeight ?? 14
   const drag = useRef<{x: number; window: TimeWindow; moved: boolean} | null>(null)
-  const groups = useMemo(() => (props.scales ?? []).map(index => ({index, ...visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})})),
-    [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
-  const lanes = useMemo(() => {
-    const names: string[] = []
-    for (const m of props.markers ?? []) if (!names.includes(m.lane ?? '')) names.push(m.lane ?? '')
-    return names
+  const groups = useMemo(() => (props.scales ?? []).map(index => {
+    const visible = visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})
+    // Bands of each row in their original order, instead of filtering all bands once per row.
+    const rows: ChronoBand[][] = visible.ranks.map(() => [])
+    for (const band of visible.bands) rows[band.row]?.push(band)
+    return {index, ...visible, rows}
+  }), [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
+  // Lanes in order of first appearance, each with its markers in input order.
+  const laneMarkers = useMemo(() => {
+    const byLane = new Map<string, TimeAxisMarker[]>()
+    for (const m of props.markers ?? []) {
+      const lane = m.lane ?? ''
+      const list = byLane.get(lane)
+      if (list) list.push(m)
+      else byLane.set(lane, [m])
+    }
+    return byLane
   }, [props.markers])
+  const lanes = useMemo(() => [...laneMarkers.keys()], [laneMarkers])
   const bandRows = groups.reduce((n, g) => n + g.ranks.length, 0)
   const ticksTop = bandRows * bandHeight + lanes.length * laneHeight
   const height = ticksTop + 22
@@ -95,7 +107,7 @@ export function TimeAxis(props: TimeAxisProps) {
       {groups.map(group => group.ranks.map((rank, r) => {
         const y = (row++) * bandHeight
         return <g key={`${group.index.scale.id}/${rank}`} data-scale={group.index.scale.id} data-rank={rank}>
-          {group.bands.filter(b => b.row === r).map(band => {
+          {(group.rows[r] ?? []).map(band => {
             const w = Math.max(0, band.end - band.start)
             const name = localized(band.unit.name, language)
             const label = w > name.length * 6.5 + 6 ? name : band.unit.abbreviation && w > band.unit.abbreviation.length * 7 + 4 ? band.unit.abbreviation : ''
@@ -109,7 +121,7 @@ export function TimeAxis(props: TimeAxisProps) {
       {lanes.map((lane, i) => {
         const y = bandRows * bandHeight + i * laneHeight
         return <g key={lane || 'markers'} data-lane={lane}>
-          {(props.markers ?? []).filter(m => (m.lane ?? '') === lane && m.older >= window.younger && m.younger <= window.older).map(m => {
+          {laneMarkers.get(lane)!.filter(m => m.older >= window.younger && m.younger <= window.older).map(m => {
             const a = Math.max(0, x(Math.min(m.older, window.older))), b = Math.min(width, x(Math.max(m.younger, window.younger)))
             const selected = props.selectedMarker === m.id
             return <rect key={m.id} x={a} y={y + 2} width={Math.max(3, b - a)} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
