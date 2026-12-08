@@ -143,21 +143,35 @@ export function checkAttribute(name: string, definition: AttributeDefinition, va
   return problems
 }
 
+export interface RelationCheckOptions {
+  /**
+   * Report an end whose type `typeOf` does not give. Validation of a pack does not, because the
+   * other end of a relation may live in another pack; a draft that may only link what is at
+   * hand wants it.
+   */
+  knownEnds?: boolean
+  /** Report a relation that leads from an entity to itself. */
+  distinctEnds?: boolean
+}
 /**
  * Problems of one relation against a registry, by the rules of `validateContentPack`: a type a
  * closed registry does not know, an end whose entity type the relation type does not allow, and
  * attribute values that break their definitions. `typeOf` gives the type of an entity ref, or
- * undefined for an entity that is not at hand; such an end is not judged. For checking drafts
- * one relation at a time, before a whole pack exists.
+ * undefined for an entity that is not at hand; such an end is not judged, so a relation to
+ * something that does not exist passes unless `knownEnds` is set. For checking drafts one
+ * relation at a time, before a whole pack exists; the options add what only a draft is held to.
  */
-export function checkRelation(registry: ContentRegistry, relation: Pick<ContentRelation, 'type' | 'from' | 'to' | 'attributes'>, typeOf: (ref: string) => string | undefined): string[] {
+export function checkRelation(registry: ContentRegistry, relation: Pick<ContentRelation, 'type' | 'from' | 'to' | 'attributes'>, typeOf: (ref: string) => string | undefined, options: RelationCheckOptions = {}): string[] {
   const problems: string[] = []
   const definition = registry.relationTypes.get(relation.type)
   if (!registry.open && !definition) problems.push(`unknown relation type ${relation.type}`)
   for (const [end, ref, allowed] of [['from', relation.from, definition?.from], ['to', relation.to, definition?.to]] as const) {
     const type = typeOf(ref)
-    if (type && allowed?.length && !allowed.some(a => isTypeOf(registry, type, a))) problems.push(`${end} ${ref} is a ${type}, expected ${allowed.join(' or ')}`)
+    if (!type) {
+      if (options.knownEnds) problems.push(`${end} ${ref} is not a known entity`)
+    } else if (allowed?.length && !allowed.some(a => isTypeOf(registry, type, a))) problems.push(`${end} ${ref} is a ${type}, expected ${allowed.join(' or ')}`)
   }
+  if (options.distinctEnds && relation.from === relation.to) problems.push(`from and to are both ${relation.from}`)
   if (definition?.attributes) for (const [name, attribute] of Object.entries(definition.attributes)) problems.push(...checkAttribute(name, attribute, relation.attributes?.[name], typeOf, registry))
   return problems
 }

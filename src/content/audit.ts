@@ -26,6 +26,12 @@ export interface AuditOptions {
   checks?: readonly ((pack: ContentPack) => AuditIssue[])[]
   /** Issues listed per code (the rest are only counted). Default 200. */
   maxIssuesPerCode?: number
+  /**
+   * True for a reference to something that is defined elsewhere on purpose: in another pack
+   * the site loads beside this one, or in a catalogue. Such a reference is counted
+   * (`totals.externalRefs`, each place it occurs) and not reported as `dangling-ref`.
+   */
+  external?: (ref: ContentRef) => boolean
 }
 
 const text = (value: LocalizedText | undefined, language: string): string | undefined =>
@@ -43,8 +49,9 @@ const normalName = (value: string): string => value.normalize('NFKC').trim().rep
  * Completeness audit of a content pack. `validateContentPack` answers "is it legal" (ids,
  * intervals, evidence links, topology); the audit answers "is it complete": translation and
  * text coverage, items without evidence, sources and claims nothing uses, references the pack
- * does not define, entities nothing connects to, duplicate names and blank text. It does not
- * repeat structural validation. Output order follows the pack; the pack is not modified.
+ * does not define (unless `external` says they are defined elsewhere), entities nothing
+ * connects to, duplicate names and blank text. It does not repeat structural validation.
+ * Output order follows the pack; the pack is not modified.
  * An outline (`outlineContentPack`) carries no evidence or long text by design: the audit says
  * so once (`outline`), reports no `no-claims` issues for it, and its evidence and body coverage
  * describe the outline, not the pack it was made from. Audit the full pack.
@@ -178,9 +185,12 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   for (const r of allRegions) if (r.ref) defined.add(r.ref)
   const entityRefs = new Set(entities.map(e => e.ref))
   const linked = new Set<ContentRef>()
+  const external = options.external
+  let elsewhere = 0
   const dangling = (ref: ContentRef, path: string, what: string, links = true) => {
     if (links && entityRefs.has(ref)) linked.add(ref)
     if (defined.has(ref)) return
+    if (external?.(ref)) {elsewhere++; return}
     const producer = parseRef(ref)?.producer
     const own = producer === undefined || producer === pack.producer
     listed('dangling-ref') && issues.push({code: 'dangling-ref', severity: own ? 'warning' : 'info', ref, path, message: `${what} ${ref} is not defined in this pack${own ? '' : ` (producer ${producer})`}`})
@@ -310,6 +320,7 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   for (const entity of entities) if (!linked.has(entity.ref)) {
     listed('orphan-entity') && issues.push({code: 'orphan-entity', severity: 'info', ref: entity.ref, path: `entities/${entity.ref}`, message: `entity ${entity.ref} is linked by no relation, event, dispersal, lineage, region or attribute`})
   }
+  if (external) totals.externalRefs = elsewhere
   for (const check of options.checks ?? []) for (const issue of check(pack)) if (listed(issue.code)) issues.push(issue)
   return {totals, coverage, issues, issueCounts}
 }

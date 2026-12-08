@@ -471,6 +471,16 @@ region paths prepared in slices; regions out of view not projected; see
   when the projection clips in a way of its own (`preclip`, `postclip`). Set
   `clipExtent` to the canvas, as `createProjection` does. A site that culls before
   drawing can pass the whole layer instead and keep its paths cached per layer.
+- **References defined elsewhere.** `auditContentPack(pack, {external})` takes a
+  test for references that are defined in another pack or a catalogue on purpose:
+  they are counted in `totals.externalRefs` and not listed as `dangling-ref`, so
+  that packs which link to each other (an event pack to an entity pack) audit
+  clean. Without it the audit is as before.
+- **Draft rules for one relation.** `checkRelation(registry, relation, typeOf,
+  {knownEnds, distinctEnds})` reports an end `typeOf` does not know and a relation
+  from an entity to itself. Both are off by default and no part of pack validation:
+  without them an end that is not at hand is not judged, so `checkRelation` alone
+  does not tell whether the ends exist.
 - `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
   reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
   for a consumer that does not shake the tree.
