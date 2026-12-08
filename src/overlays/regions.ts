@@ -1,6 +1,7 @@
 import {geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer, WorldFrame} from '../content/types'
+import {timeSlicer, type SliceOptions} from '../data/slices'
 import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
@@ -150,6 +151,25 @@ function parentDepths(regions: readonly Region[]): Int32Array {
 }
 interface DrawnCache {key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]}
 const drawnCache = new WeakMap<RegionLayer, DrawnCache>()
+/** The paths kept for a layer under a projection: those of the last draw when the projection is as it was, else none yet. */
+function drawnFor(layer: RegionLayer, projection: GeoProjection): DrawnCache {
+  const count = layer.regions.length
+  let cache = drawnCache.get(layer)
+  if (!cache || cache.paths.length !== count) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(count), paths: new Array(count), centroids: new Array(count)})
+  const key = projectionKey(projection, cache.box)
+  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count)}
+  return cache
+}
+function drawnPath(cache: DrawnCache, i: number, region: Region, projection: GeoProjection, spherical: boolean): Path2D {
+  let path = cache.paths[i]
+  if (!path || cache.geometry[i] !== region.geometry) {
+    path = cache.paths[i] = new Path2D()
+    cache.geometry[i] = region.geometry
+    cache.centroids[i] = undefined
+    geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
+  }
+  return path
+}
 function layerBox(layer: RegionLayer): number[] | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const region of layer.regions) {
@@ -176,10 +196,7 @@ function layerBox(layer: RegionLayer): number[] | null {
  */
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
   const regions = layer.regions
-  let cache = drawnCache.get(layer)
-  if (!cache || cache.paths.length !== regions.length) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(regions.length), paths: new Array(regions.length), centroids: new Array(regions.length)})
-  const key = projectionKey(projection, cache.box)
-  if (cache.key !== key) {cache.key = key; cache.paths = new Array(regions.length); cache.centroids = new Array(regions.length)}
+  const cache = drawnFor(layer, projection)
   const depths = style.depth === undefined ? null : parentDepths(regions)
   const spherical = isSpherical(projection)
   const drawn: {region: Region; path: Path2D}[] = []
@@ -187,13 +204,7 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
   for (let i = 0; i < regions.length; i++) {
     const region = regions[i]
     if (depths && depths[i] !== style.depth) continue
-    let path = cache.paths[i]
-    if (!path || cache.geometry[i] !== region.geometry) {
-      path = cache.paths[i] = new Path2D()
-      cache.geometry[i] = region.geometry
-      cache.centroids[i] = undefined
-      geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
-    }
+    const path = drawnPath(cache, i, region, projection, spherical)
     drawn.push({region, path})
     const fill = style.fill?.(region) ?? (region.kind === 'water' ? '#28506e' : '#6f8f6a')
     if (fill) {ctx.globalAlpha = style.fillOpacity ?? 0.75; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
@@ -225,6 +236,48 @@ export function pickRegion(ctx: Painter, drawn: readonly {region: Region; path: 
     for (let i = drawn.length - 1; i >= 0; i--) if (ctx.isPointInPath(drawn[i].path, x, y, 'evenodd')) return drawn[i].region
     return null
   } finally {ctx.restore()}
+}
+
+export interface WarmRegionOptions extends SliceOptions {
+  /** Prepare only the regions at this depth, as `drawRegions` with the same `depth` draws them. */
+  depth?: number
+  /** Prepare the label points too, for a draw with `label`. */
+  labels?: boolean
+}
+/**
+ * Builds, in time slices, the paths that `drawRegions` needs for a layer under a projection,
+ * so that the draw which follows only fills and strokes: projecting a detailed layer is what
+ * makes the first frame of a view and the frame after a gesture long, and this spreads it over
+ * as many frames as it takes while the page keeps answering (show the earlier picture until
+ * it resolves). The picture is the one `drawRegions` alone would draw.
+ *
+ * Resolves true when every path is there, and false when the layer was drawn or the projection
+ * changed meanwhile, which discards the paths: prepare again for the new view. Rejects with the
+ * signal's reason when aborted. Pass the layer object that will be drawn (paths are kept per
+ * layer object) and a projection that maps as the one of the draw will.
+ */
+export async function warmRegionPaths(projection: GeoProjection, layer: RegionLayer, options: WarmRegionOptions = {}): Promise<boolean> {
+  const regions = layer.regions
+  const cache = drawnFor(layer, projection)
+  const key = cache.key, paths = cache.paths
+  const depths = options.depth === undefined ? null : parentDepths(regions)
+  const spherical = isSpherical(projection)
+  const centroid = options.labels ? geoPath(projection).centroid : null
+  const pause = timeSlicer(options)
+  for (let i = 0; i < regions.length; i++) {
+    const region = regions[i]
+    if (depths && depths[i] !== options.depth) continue
+    if (paths[i] && cache.geometry[i] === region.geometry && (!centroid || cache.centroids[i])) continue
+    drawnPath(cache, i, region, projection, spherical)
+    if (centroid) cache.centroids[i] ??= centroid(spherical ? woundForSphere(region.geometry) : region.geometry)
+    const turn = pause()
+    if (turn) {
+      await turn
+      // A draw under another projection, or the projection moved in place, started over meanwhile.
+      if (drawnCache.get(layer) !== cache || cache.paths !== paths || projectionKey(projection, cache.box) !== key) return false
+    }
+  }
+  return drawnCache.get(layer) === cache && cache.paths === paths
 }
 
 export interface RegionPainterOptions {

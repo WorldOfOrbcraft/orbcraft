@@ -1,6 +1,6 @@
-import {geoEquirectangular, geoOrthographic, type GeoProjection} from 'd3-geo'
+import {geoEqualEarth, geoEquirectangular, geoOrthographic, type GeoProjection} from 'd3-geo'
 import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelPoint} from '../../dist/content.js'
-import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection} from '../../dist/overlays.js'
+import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
 
 type Ring = [number, number][]
 interface Cell {id: string; parent?: string; name: {en: string}; kind?: string; geometry: {type: 'Polygon'; coordinates: Ring[]}}
@@ -273,8 +273,113 @@ function globe() {
   return out
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe}}
+/** Exact equality of two canvases. */
+function same(a: CanvasRenderingContext2D, b: CanvasRenderingContext2D) {
+  const {width, height} = a.canvas, p = a.getImageData(0, 0, width, height).data, q = b.getImageData(0, 0, width, height).data
+  for (let k = 0; k < p.length; k++) if (p[k] !== q[k]) return false
+  return true
 }
-window.regionPainter = {plane, globe}
+const longTasks: {start: number; duration: number}[] = []
+new PerformanceObserver(list => {for (const entry of list.getEntries()) longTasks.push({start: entry.startTime, duration: entry.duration})}).observe({type: 'longtask', buffered: true})
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+/** Runs `run` in a task of its own and reports its time, the frames and timers while it ran and the long tasks in it. */
+async function watch<T>(run: () => T | Promise<T>) {
+  await wait(80)
+  let frames = 0, timers = 0, counting = true
+  const frame = () => {if (counting) {frames++; requestAnimationFrame(frame)}}
+  requestAnimationFrame(frame)
+  const tick = () => {if (counting) {timers++; setTimeout(tick, 0)}}
+  setTimeout(tick, 0)
+  await new Promise(requestAnimationFrame)
+  frames = 0; timers = 0
+  const start = performance.now()
+  const result = await run()
+  const end = performance.now()
+  counting = false
+  // Long tasks are reported after they end.
+  await wait(150)
+  const inside = longTasks.filter(task => task.start < end && task.start + task.duration > start)
+  return {result, ms: Number((end - start).toFixed(1)), frames, timers, longTasks: inside.length, longest: Math.round(Math.max(0, ...inside.map(task => task.duration))),
+    blocking: Math.round(inside.reduce((sum, task) => sum + Math.max(0, task.duration - 50), 0))}
+}
+/** A draw and the read that makes the canvas finish it. */
+const timed = (ctx: CanvasRenderingContext2D, draw: () => void) => () => {draw(); ctx.getImageData(0, 0, 1, 1)}
+
+/** A detailed layer on a turned world map: the paths prepared in slices, then drawn. */
+async function warm() {
+  const source = mesh(24, [-110, -55, 110, 55])
+  const layer = refineRegionLayer(source, {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const cells = layer.regions.filter(region => region.parent)
+  const vertices = cells.reduce((sum, region) => sum + region.geometry.coordinates[0].length - 1, 0)
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: (region: Cell) => region.name.en}
+  const view = (lon: number, lat: number) => geoEqualEarth().scale(230).translate([W / 2, H / 2]).rotate([-lon, -lat]).precision(0.5)
+  const cold = canvasOf(W, H), warmed = canvasOf(W, H)
+  // Once each way first, so that the engine has compiled both.
+  drawRegions(cold, view(-30, 20), layer as never, style as never)
+  await warmRegionPaths(view(-31, 20), layer as never, {depth: 1, labels: true})
+  // Drawn at once: one long task that builds every path.
+  clear(cold)
+  const first = view(10, 5)
+  const whole = await watch(timed(cold, () => {drawRegions(cold, first, layer as never, style as never)}))
+  // Another view, prepared in slices and then drawn: the same picture as drawing it at once.
+  const second = view(22, 11)
+  const prepared = await watch(() => warmRegionPaths(second, layer as never, {depth: 1, labels: true}))
+  clear(warmed)
+  const draw = await watch(timed(warmed, () => {drawRegions(warmed, second, layer as never, style as never)}))
+  clear(cold)
+  drawRegions(cold, view(22, 11), {...layer} as never, style as never)
+  const identical = same(cold, warmed)
+  // Nothing is left to prepare for the same view; a part prepared alone leaves the rest to the draw.
+  const again = await watch(() => warmRegionPaths(view(22, 11), layer as never, {depth: 1, labels: true}))
+  const outer = await warmRegionPaths(view(31, 2), layer as never, {depth: 0})
+  clear(warmed); clear(cold)
+  drawRegions(warmed, view(31, 2), layer as never, style as never)
+  drawRegions(cold, view(31, 2), {...layer} as never, style as never)
+  const partIdentical = same(cold, warmed)
+  // A draw of the layer under another view while its paths are being prepared discards them.
+  const stale = warmRegionPaths(view(40, -8), layer as never, {depth: 1, budgetMs: 2})
+  await wait(12)
+  drawRegions(warmed, view(41, -8), layer as never, {...style, depth: 0, label: undefined} as never)
+  const staleResult = await stale
+  // A draw under the same view meanwhile does not: both build the same paths.
+  const shared = warmRegionPaths(view(47, -8), layer as never, {depth: 1, labels: true, budgetMs: 2})
+  await wait(12)
+  clear(warmed)
+  drawRegions(warmed, view(47, -8), layer as never, style as never)
+  const sharedResult = await shared
+  clear(cold)
+  drawRegions(cold, view(47, -8), {...layer} as never, style as never)
+  const sharedIdentical = same(cold, warmed)
+  // A projection moved in place is noticed as well.
+  const moved = view(55, 3)
+  const movedRun = warmRegionPaths(moved, layer as never, {depth: 1, budgetMs: 2})
+  await wait(12)
+  moved.rotate([-56, -3])
+  const movedResult = await movedRun
+  clear(warmed); clear(cold)
+  drawRegions(warmed, moved, layer as never, style as never)
+  drawRegions(cold, moved, {...layer} as never, style as never)
+  const movedIdentical = same(cold, warmed)
+  const controller = new AbortController()
+  const aborted = warmRegionPaths(view(70, 0), layer as never, {depth: 1, budgetMs: 2, signal: controller.signal})
+  setTimeout(() => controller.abort(new DOMException('gone', 'AbortError')), 10)
+  const abortedName = await aborted.then(() => 'finished', error => (error as Error).name)
+  const gone = new AbortController()
+  gone.abort(new DOMException('gone', 'AbortError'))
+  const refused = await warmRegionPaths(view(71, 0), layer as never, {signal: gone.signal}).then(() => 'finished', error => (error as Error).name)
+  // A plane frame is prepared the same way.
+  const flat = mesh(12, [0, 0, 300, 300]), home = planeFrameProjection({extent: [0, 0, 300, 300]}, [W, H], 8)
+  const flatReady = await warmRegionPaths(home, flat as never)
+  clear(warmed); clear(cold)
+  drawRegions(warmed, home, flat as never, {fill: colourOf, fillOpacity: 1} as never)
+  drawRegions(cold, home, {...flat} as never, {fill: colourOf, fillOpacity: 1} as never)
+  const empty = await warmRegionPaths(home, {id: 'none', regions: []} as never)
+  return {cells: cells.length, vertices, whole, prepared, draw, identical, again, outer, partIdentical, staleResult, sharedResult, sharedIdentical, movedResult, movedIdentical,
+    abortedName, refused, flatReady, flatIdentical: same(cold, warmed), empty}
+}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm}}
+}
+window.regionPainter = {plane, globe, warm}
 document.body.dataset.ready = 'true'

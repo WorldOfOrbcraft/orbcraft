@@ -316,8 +316,8 @@ Added in 0.10.12:
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
-real packs; name records; region encoding for time slices; search inside words; see
-`docs/shared-content-design.md` §11):
+real packs; name records; region encoding for time slices; search inside words;
+region paths prepared in slices; see `docs/shared-content-design.md` §11):
 
 - **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
   `pause`, to be called between units of work: it returns `undefined` while the slice
@@ -427,6 +427,23 @@ real packs; name records; region encoding for time slices; search inside words; 
   gzip size. The site's own hand-written codec for these slices, whose file also
   holds their adjacency lists: 691 KB, 122 KB after gzip, 96.5 KB after Brotli,
   6.7 ms. 0.14.0 refuses a version 2 file (`unsupported region encoding version 2`).
+- **Region paths prepared in slices** (`/overlays`). `warmRegionPaths(projection,
+  layer, {depth, labels, budgetMs, signal})` builds, in time slices, the paths (and
+  with `labels` the label points) that `drawRegions` keeps per layer and projection,
+  so the draw that follows only fills, strokes and letters. It resolves `true` when
+  they are all there and `false` when they were discarded meanwhile, by a draw of
+  that layer under another projection or by a change of the projection in place;
+  prepare again for the new view then. A draw of the layer under the same projection
+  meanwhile shares the paths. Aborting `signal` rejects. Pass the layer object that
+  will be drawn (paths are kept per layer object) and keep the earlier picture on
+  screen until it resolves. The picture is that of `drawRegions` alone, pixel for
+  pixel. On a layer of 576 regions with 76,524 ring vertices under a turned
+  equal-earth projection, on a processor slowed four times: drawn at once, one task
+  of 326–374 ms in which no frame is drawn; prepared first, the same work takes
+  326–362 ms over 22–24 frames with no long task, and the draw then takes 57 ms.
+  This is for the first frame of a view and the frame after a gesture on a turning
+  projection, where every path is projected again; a plane frame drawn through
+  `createRegionPainter` projects once and has no such frame.
 - `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
   reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
   for a consumer that does not shake the tree.
