@@ -8,3 +8,6 @@ public/cesium/
 artifacts/perf/test-results*/
 /public/packs/projects.json
 /.local/stellaris-assets/
+/.local/
+/scratchpad/
+/*.tgz

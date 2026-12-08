@@ -1,6 +1,7 @@
 import earcut from 'earcut'
 import type {Position} from 'geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
+import {EdgeTable, groupBy, indexRings, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, VertexTable, type Ring, type RingIndex} from './kernel'
 
 /**
  * Region partitions: seamless polygons with shared edges. Topology is checked in the frame's
@@ -8,72 +9,88 @@ import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
  * antimeridian; split them there. Inputs are never modified.
  */
 
-type Ring = Position[]
-function polygonsOf(region: Region): Ring[][] {
-  return region.geometry.type === 'Polygon' ? [region.geometry.coordinates] : region.geometry.coordinates
-}
-function signedArea(ring: Ring): number {
-  let a = 0
-  for (let i = 0, n = ring.length - 1; i < n; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
-  return a / 2
-}
-/** Ring without the closing duplicate. */
-function open(ring: Ring): Ring {
-  const n = ring.length
-  return n > 1 && ring[0][0] === ring[n - 1][0] && ring[0][1] === ring[n - 1][1] ? ring.slice(0, -1) : ring
-}
-
 export interface TopologyOptions {
   /** Vertices closer than this (frame units) are the same vertex. Default 1e-9. */
   tolerance?: number
 }
-const keyer = (tolerance: number) => (p: Position) => `${Math.round(p[0] / tolerance)},${Math.round(p[1] / tolerance)}`
 
-interface Edge {region: string; a: Position; b: Position; forward: boolean}
-/** Edges of every region, oriented so exteriors run counter-clockwise and holes clockwise. */
-function regionEdges(layer: RegionLayer, key: (p: Position) => string) {
-  const edges = new Map<string, Edge[]>()
-  for (const region of layer.regions) for (const polygon of polygonsOf(region)) polygon.forEach((raw, ringIndex) => {
-    const ring = open(raw)
-    if (ring.length < 3) return
-    const ccw = signedArea([...ring, ring[0]]) > 0
-    const flip = ringIndex === 0 ? !ccw : ccw
-    for (let i = 0; i < ring.length; i++) {
-      let a = ring[i], b = ring[(i + 1) % ring.length]
-      if (flip) [a, b] = [b, a]
-      const ka = key(a), kb = key(b)
-      if (ka === kb) continue
-      const forward = ka < kb
-      const id = forward ? `${ka}|${kb}` : `${kb}|${ka}`
-      let list = edges.get(id)
-      if (!list) edges.set(id, list = [])
-      list.push({region: region.id, a, b, forward})
+/** Index of the first region with the same id, for every region. */
+function canonicalRegions(regions: readonly Region[]): Int32Array {
+  const first = new Map<string, number>()
+  const out = new Int32Array(regions.length)
+  for (let i = 0; i < regions.length; i++) {
+    const known = first.get(regions[i].id)
+    if (known === undefined) first.set(regions[i].id, i)
+    out[i] = known ?? i
+  }
+  return out
+}
+/** Ring of every ring vertex. */
+function ringOfVertex(index: RingIndex): Int32Array {
+  const out = new Int32Array(index.vertex.length)
+  for (let r = 0; r < index.rings; r++) out.fill(r, index.start[r], index.start[r + 1])
+  return out
+}
+
+/**
+ * Uses of every edge by rings with at least three vertices, oriented so exteriors run
+ * counter-clockwise and holes clockwise: `region` is the canonical region index of a use and
+ * `along` tells whether the oriented ring runs from the edge's lower vertex id to the higher.
+ * @internal
+ */
+export function edgeUses(layer: RegionLayer, index: RingIndex, canon = canonicalRegions(layer.regions)) {
+  const {start, vertex, edge, table, ringRegion, ringHole} = index
+  const total = vertex.length
+  const keys = new Int32Array(total), flip = new Uint8Array(index.rings)
+  let r = 0
+  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const raw of polygon) {
+    const n = start[r + 1] - start[r]
+    if (n < 3) keys.fill(-1, start[r], start[r + 1])
+    else {
+      const ccw = openRingArea(raw, n) > 0
+      flip[r] = (ringHole[r] === 0 ? !ccw : ccw) ? 1 : 0
+      for (let o = start[r]; o < start[r + 1]; o++) keys[o] = edge[o]
     }
-  })
-  return edges
+    r++
+  }
+  const grouped = groupBy(keys, total, table.count)
+  const region = new Int32Array(grouped.items.length), along = new Uint8Array(grouped.items.length)
+  const ringOf = ringOfVertex(index)
+  for (let k = 0; k < grouped.items.length; k++) {
+    const o = grouped.items[k], ring = ringOf[o]
+    region[k] = canon[ringRegion[ring]]
+    along[k] = (vertex[o] === table.lo[edge[o]]) !== (flip[ring] === 1) ? 1 : 0
+  }
+  return {start: grouped.start, region, along}
+}
+
+function adjacencyOf(layer: RegionLayer, uses: ReturnType<typeof edgeUses>, canon: Int32Array): Map<string, string[]> {
+  const regions = layer.regions
+  const sets: (Set<number> | undefined)[] = new Array(regions.length)
+  const link = (a: number, b: number) => {(sets[a] ??= new Set()).add(b); (sets[b] ??= new Set()).add(a)}
+  let lastA = -1, lastB = -1
+  for (let e = 0, edges = uses.start.length - 1; e < edges; e++) {
+    const from = uses.start[e], to = uses.start[e + 1]
+    if (to - from === 2) {
+      // Borders are long runs of edges between the same two regions.
+      const a = uses.region[from], b = uses.region[from + 1]
+      if (a === b || (a === lastA && b === lastB)) continue
+      lastA = a; lastB = b
+      link(a, b)
+    } else for (let i = from; i < to; i++) for (let j = i + 1; j < to; j++) if (uses.region[i] !== uses.region[j]) link(uses.region[i], uses.region[j])
+  }
+  const out = new Map<string, string[]>()
+  for (let i = 0; i < regions.length; i++) if (canon[i] === i) out.set(regions[i].id, sets[i] ? Array.from(sets[i]!, k => regions[k].id).sort() : [])
+  return out
 }
 
 /** Neighbours from shared edges (at least one common segment, not just a point). */
 export function regionAdjacency(layer: RegionLayer, options: TopologyOptions = {}): Map<string, string[]> {
-  const out = new Map<string, Set<string>>(layer.regions.map(r => [r.id, new Set<string>()]))
-  for (const list of regionEdges(layer, keyer(options.tolerance ?? 1e-9)).values()) {
-    for (const a of list) for (const b of list) if (a.region !== b.region) out.get(a.region)!.add(b.region)
-  }
-  return new Map([...out].map(([id, set]) => [id, [...set].sort()]))
+  const canon = canonicalRegions(layer.regions)
+  return adjacencyOf(layer, edgeUses(layer, indexRings([layer], options.tolerance ?? 1e-9), canon), canon)
 }
 
 function cross(o: Position, a: Position, b: Position) {return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])}
-/** Proper crossing or collinear overlap of two segments (touching at shared endpoints is allowed). */
-function segmentsConflict(a: Position, b: Position, c: Position, d: Position, eps: number): boolean {
-  const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d)
-  if (((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps)) && ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps))) return true
-  return false
-}
-function onSegmentInterior(p: Position, a: Position, b: Position, eps: number): boolean {
-  if (Math.abs(cross(a, b, p)) > eps * Math.hypot(b[0] - a[0], b[1] - a[1])) return false
-  const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)
-  return t > 1e-9 && t < 1 - 1e-9
-}
 function pointInRings(p: Position, rings: Ring[]): boolean {
   let inside = false
   for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -86,7 +103,7 @@ function pointInRings(p: Position, rings: Ring[]): boolean {
 export function interiorPoint(polygon: Ring[]): Position | null {
   const flat: number[] = [], holes: number[] = []
   for (const raw of polygon) {
-    const ring = open(raw)
+    const ring = openRing(raw)
     if (flat.length) holes.push(flat.length / 2)
     for (const p of ring) flat.push(p[0], p[1])
   }
@@ -99,6 +116,33 @@ export function interiorPoint(polygon: Ring[]): Position | null {
   }
   return best
 }
+/**
+ * A point strictly inside a polygon in linear time: the middle of the widest span of a
+ * horizontal line that passes between two vertex heights near the middle of the polygon.
+ * @internal
+ */
+export function scanPoint(polygon: Ring[]): Position | null {
+  const outer = polygon[0]
+  if (!outer || openLength(outer) < 3) return null
+  let lo = Infinity, hi = -Infinity
+  for (const p of outer) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
+  const mid = (lo + hi) / 2
+  let below = -Infinity, above = Infinity
+  for (const ring of polygon) for (const p of ring) {
+    if (p[1] <= mid) {if (p[1] > below) below = p[1]} else if (p[1] < above) above = p[1]
+  }
+  const y = (below + above) / 2
+  if (!(y > below && y < above)) return null
+  const xs: number[] = []
+  for (const ring of polygon) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const yi = ring[i][1], yj = ring[j][1]
+    if ((yi > y) !== (yj > y)) xs.push((ring[j][0] - ring[i][0]) * (y - yi) / (yj - yi) + ring[i][0])
+  }
+  xs.sort((a, b) => a - b)
+  let best = -1, width = 0
+  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > width) {width = xs[k + 1] - xs[k]; best = k}
+  return best < 0 ? null : [(xs[best] + xs[best + 1]) / 2, y]
+}
 
 export interface TopologyProblem {region: string; other?: string; kind: 'degenerate' | 'self-intersection' | 'overlap' | 't-junction' | 'adjacency' | 'parent' | 'duplicate'; message: string}
 /**
@@ -106,104 +150,205 @@ export interface TopologyProblem {region: string; other?: string; kind: 'degener
  * no crossings or overlaps between regions, shared boundaries that use the same vertices on
  * both sides (no T-junctions), known parents without cycles, and declared adjacency that
  * matches the shared edges. Gaps (sea, unclaimed land) are allowed.
+ *
+ * Problems are listed in region order. Each distinct edge and vertex is tested once, so the
+ * cost grows with the number of distinct vertices, not with how many regions share them.
  */
 export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions = {}): TopologyProblem[] {
   const tolerance = options.tolerance ?? 1e-9
-  const key = keyer(tolerance)
   const problems: TopologyProblem[] = []
+  const regions = layer.regions
   const ids = new Set<string>()
-  for (const region of layer.regions) {
+  for (const region of regions) {
     if (ids.has(region.id)) problems.push({region: region.id, kind: 'duplicate', message: 'duplicate region id'})
     ids.add(region.id)
   }
-  const byId = new Map(layer.regions.map(r => [r.id, r]))
-  for (const region of layer.regions) {
+  const byId = new Map(regions.map(r => [r.id, r]))
+  const index = indexRings([layer], tolerance)
+  const {vertices, table, start, vertex, edge, ringRegion} = index
+  let ring = 0
+  for (const region of regions) {
     if (region.parent !== undefined && !ids.has(region.parent)) problems.push({region: region.id, kind: 'parent', message: `unknown parent ${region.parent}`})
-    const seen = new Set<string>()
-    for (let at: Region | undefined = region; at?.parent; at = byId.get(at.parent)) {
-      if (seen.has(at.id)) {problems.push({region: region.id, kind: 'parent', message: 'parent cycle'}); break}
-      seen.add(at.id)
+    if (region.parent) {
+      const seen = new Set<string>()
+      for (let at: Region | undefined = region; at?.parent; at = byId.get(at.parent)) {
+        if (seen.has(at.id)) {problems.push({region: region.id, kind: 'parent', message: 'parent cycle'}); break}
+        seen.add(at.id)
+      }
     }
-    for (const polygon of polygonsOf(region)) for (const ring of polygon) {
-      if (new Set(open(ring).map(key)).size < 3 || Math.abs(signedArea(ring.length && (ring[0][0] !== ring.at(-1)![0] || ring[0][1] !== ring.at(-1)![1]) ? [...ring, ring[0]] : ring)) <= tolerance * tolerance)
+    for (const polygon of polygonsOf(region)) for (const raw of polygon) {
+      let a = -1, b = -1, distinct = 0
+      for (let o = start[ring]; o < start[ring + 1] && distinct < 3; o++) {
+        const v = vertex[o]
+        if (v === a || v === b) continue
+        if (distinct === 0) a = v; else if (distinct === 1) b = v
+        distinct++
+      }
+      if (distinct < 3 || Math.abs(openRingArea(raw, start[ring + 1] - start[ring])) <= tolerance * tolerance)
         problems.push({region: region.id, kind: 'degenerate', message: 'ring has fewer than three distinct vertices or no area'})
+      ring++
     }
   }
 
-  // Segments in a uniform grid for pairwise tests.
-  type Segment = {region: string; level: number; a: Position; b: Position}
-  const segments: Segment[] = []
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   // Sub-regions are compared only with regions of the same depth: a parent and its children overlap by design.
-  const depth = (region: Region) => {let d = 0; for (let at = region; at.parent && d < 64; d++) at = byId.get(at.parent) ?? at; return d}
-  for (const region of layer.regions) {
-    const level = depth(region)
-    for (const polygon of polygonsOf(region)) for (const raw of polygon) {
-      const ring = open(raw)
-      for (let i = 0; i < ring.length; i++) {
-        const a = ring[i], b = ring[(i + 1) % ring.length]
-        if (key(a) === key(b)) continue
-        segments.push({region: region.id, level, a, b})
-        minX = Math.min(minX, a[0], b[0]); maxX = Math.max(maxX, a[0], b[0]); minY = Math.min(minY, a[1], b[1]); maxY = Math.max(maxY, a[1], b[1])
-      }
-    }
+  const level = new Int32Array(regions.length)
+  for (let i = 0; i < regions.length; i++) {
+    let d = 0
+    for (let at = regions[i]; at.parent && d < 64; d++) at = byId.get(at.parent) ?? at
+    level[i] = d
   }
-  const cells = Math.max(1, Math.ceil(Math.sqrt(segments.length / 4)))
-  const cw = (maxX - minX) / cells || 1, ch = (maxY - minY) / cells || 1
-  const grid = new Map<number, number[]>()
-  segments.forEach((s, index) => {
-    const x0 = Math.floor((Math.min(s.a[0], s.b[0]) - minX) / cw), x1 = Math.floor((Math.max(s.a[0], s.b[0]) - minX) / cw)
-    const y0 = Math.floor((Math.min(s.a[1], s.b[1]) - minY) / ch), y1 = Math.floor((Math.max(s.a[1], s.b[1]) - minY) / ch)
-    for (let x = x0; x <= Math.min(x1, cells); x++) for (let y = y0; y <= Math.min(y1, cells); y++) {
-      const k = x * (cells + 1) + y
-      const list = grid.get(k)
-      if (list) list.push(index); else grid.set(k, [index])
-    }
-  })
-  const eps = tolerance * tolerance
+  const levels = new Map(regions.map((r, i) => [r.id, level[i]]))
+  const canon = canonicalRegions(regions)
   const reported = new Set<string>()
+  const keyOf = (p: TopologyProblem) => `${p.kind}|${[p.region, p.other ?? ''].sort().join('|')}`
   const report = (p: TopologyProblem) => {
-    const k = `${p.kind}|${[p.region, p.other ?? ''].sort().join('|')}`
+    const k = keyOf(p)
     if (!reported.has(k)) {reported.add(k); problems.push(p)}
   }
-  for (const list of grid.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const s = segments[list[i]], t = segments[list[j]]
-    if (s.level !== t.level && s.region !== t.region) continue
-    if (segmentsConflict(s.a, s.b, t.a, t.b, eps)) {
-      report(s.region === t.region ? {region: s.region, kind: 'self-intersection', message: 'edges cross'} : {region: s.region, other: t.region, kind: 'overlap', message: 'boundaries cross'})
-      continue
+
+  // Distinct edges in a uniform grid: crossings between edges, and vertices on the interior of an edge.
+  const edges = table.count, total = vertex.length
+  if (edges) {
+    const coords = new Float64Array(edges * 4)
+    const hasEdge = new Uint8Array(vertices.count)
+    for (let e = 0, at = 0; e < edges; e++, at += 4) {
+      const u = table.lo[e], v = table.hi[e]
+      coords[at] = vertices.x[u]; coords[at + 1] = vertices.y[u]; coords[at + 2] = vertices.x[v]; coords[at + 3] = vertices.y[v]
+      hasEdge[u] = hasEdge[v] = 1
     }
-    if (s.region === t.region) continue
-    for (const [p, a, b, owner, other] of [[s.a, t.a, t.b, s.region, t.region], [t.a, s.a, s.b, t.region, s.region]] as const)
-      if (onSegmentInterior(p, a, b, tolerance)) report({region: owner, other, kind: 't-junction', message: `vertex lies on a boundary edge of ${other} without a matching vertex`})
+    const grid = new SegmentGrid(coords, edges, tolerance)
+    const {items} = grid
+    const eps = tolerance * tolerance
+    // A finding is expanded to the regions that use the edges; per pair of regions the first one in ring order is kept.
+    const found = new Map<string, {first: number; second: number; rank: number; problem: TopologyProblem}>()
+    const note = (first: number, second: number, rank: number, problem: TopologyProblem) => {
+      const k = keyOf(problem), prior = found.get(k)
+      if (!prior || first < prior.first || (first === prior.first && (second < prior.second || (second === prior.second && rank < prior.rank)))) found.set(k, {first, second, rank, problem})
+    }
+    let ringOf: Int32Array | undefined, edgeRings: ReturnType<typeof groupBy> | undefined, vertexRings: ReturnType<typeof groupBy> | undefined
+    const regionAt = (o: number) => ringRegion[(ringOf ??= ringOfVertex(index))[o]]
+    const crossed = new Set<number>()
+    const crossing = (s: number, t: number) => {
+      const code = s < t ? s * edges + t : t * edges + s
+      if (crossed.has(code)) return
+      crossed.add(code)
+      edgeRings ??= groupBy(edge, total, edges)
+      for (let i = edgeRings.start[s]; i < edgeRings.start[s + 1]; i++) for (let j = edgeRings.start[t]; j < edgeRings.start[t + 1]; j++) {
+        const o1 = Math.min(edgeRings.items[i], edgeRings.items[j]), o2 = Math.max(edgeRings.items[i], edgeRings.items[j])
+        const g1 = regionAt(o1), g2 = regionAt(o2), same = canon[g1] === canon[g2]
+        if (level[g1] !== level[g2] && !same) continue
+        note(o1, o2, 0, same ? {region: regions[g1].id, kind: 'self-intersection', message: 'edges cross'} : {region: regions[g1].id, other: regions[g2].id, kind: 'overlap', message: 'boundaries cross'})
+      }
+    }
+    const touching = (v: number, t: number) => {
+      edgeRings ??= groupBy(edge, total, edges)
+      vertexRings ??= groupBy(vertex, total, vertices.count)
+      for (let i = vertexRings.start[v]; i < vertexRings.start[v + 1]; i++) for (let j = edgeRings.start[t]; j < edgeRings.start[t + 1]; j++) {
+        const o1 = vertexRings.items[i], o2 = edgeRings.items[j]
+        const g1 = regionAt(o1), g2 = regionAt(o2)
+        if (canon[g1] === canon[g2] || level[g1] !== level[g2]) continue
+        note(Math.min(o1, o2), Math.max(o1, o2), 1, {region: regions[g1].id, other: regions[g2].id, kind: 't-junction', message: `vertex lies on a boundary edge of ${regions[g2].id} without a matching vertex`})
+      }
+    }
+    for (let c = 0, cells = grid.nx * grid.ny; c < cells; c++) {
+      const from = grid.start[c], to = grid.start[c + 1]
+      for (let i = from; i < to; i++) {
+        const s = items[i], sa = s * 4, ax = coords[sa], ay = coords[sa + 1], bx = coords[sa + 2], by = coords[sa + 3]
+        const su = table.lo[s], sv = table.hi[s]
+        for (let j = i + 1; j < to; j++) {
+          const t = items[j]
+          // Edges that share a vertex cannot cross properly.
+          if (table.lo[t] === su || table.lo[t] === sv || table.hi[t] === su || table.hi[t] === sv) continue
+          const ta = t * 4, cx = coords[ta], cy = coords[ta + 1], dx = coords[ta + 2], dy = coords[ta + 3]
+          const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+          if (!((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps))) continue
+          const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+          if ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps)) crossing(s, t)
+        }
+      }
+    }
+    for (let v = 0; v < vertices.count; v++) {
+      if (!hasEdge[v]) continue
+      const px = vertices.x[v], py = vertices.y[v], c = grid.cellOf(px, py)
+      for (let j = grid.start[c], to = grid.start[c + 1]; j < to; j++) {
+        const t = items[j]
+        if (table.lo[t] === v || table.hi[t] === v) continue
+        const ta = t * 4, ax = coords[ta], ay = coords[ta + 1], ex = coords[ta + 2] - ax, ey = coords[ta + 3] - ay
+        const side = ex * (py - ay) - ey * (px - ax), square = ex * ex + ey * ey
+        if ((side < 0 ? -side : side) > tolerance * Math.sqrt(square)) continue
+        const along = ((px - ax) * ex + (py - ay) * ey) / square
+        if (along > 1e-9 && along < 1 - 1e-9) touching(v, t)
+      }
+    }
+    for (const {problem} of [...found.values()].sort((p, q) => p.first - q.first || p.second - q.second || p.rank - q.rank)) {
+      reported.add(keyOf(problem)); problems.push(problem)
+    }
   }
 
   // Shared edges traversed in the same direction mean the regions lie on the same side: overlap.
-  const levels = new Map(layer.regions.map(r => [r.id, depth(r)]))
-  for (const list of regionEdges(layer, key).values()) {
-    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-      const a = list[i], b = list[j]
-      if (a.region !== b.region && a.forward === b.forward && levels.get(a.region) === levels.get(b.region)) report({region: a.region, other: b.region, kind: 'overlap', message: 'regions lie on the same side of a shared edge'})
+  const uses = edgeUses(layer, index, canon)
+  for (let e = 0; e < edges; e++) {
+    const from = uses.start[e], to = uses.start[e + 1]
+    if (to - from === 2 && uses.along[from] !== uses.along[from + 1]) continue
+    for (let i = from; i < to; i++) for (let j = i + 1; j < to; j++) {
+      const a = regions[uses.region[i]].id, b = regions[uses.region[j]].id
+      if (uses.region[i] !== uses.region[j] && uses.along[i] === uses.along[j] && levels.get(a) === levels.get(b)) report({region: a, other: b, kind: 'overlap', message: 'regions lie on the same side of a shared edge'})
     }
   }
-  // Containment without crossing edges (bounding boxes first).
-  const bbox = (region: Region) => {
+
+  // Containment without crossing edges: an interior point of one region inside another of the same depth.
+  const boxes = new Float64Array(regions.length * 4)
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (let i = 0; i < regions.length; i++) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (const polygon of polygonsOf(region)) for (const p of polygon[0] ?? []) {x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1])}
-    return [x0, y0, x1, y1]
+    for (const polygon of polygonsOf(regions[i])) for (const p of polygon[0] ?? []) {
+      if (p[0] < x0) x0 = p[0]
+      if (p[0] > x1) x1 = p[0]
+      if (p[1] < y0) y0 = p[1]
+      if (p[1] > y1) y1 = p[1]
+    }
+    boxes[i * 4] = x0; boxes[i * 4 + 1] = y0; boxes[i * 4 + 2] = x1; boxes[i * 4 + 3] = y1
+    if (x0 <= x1 && y0 <= y1) {
+      if (x0 < minX) minX = x0
+      if (x1 > maxX) maxX = x1
+      if (y0 < minY) minY = y0
+      if (y1 > maxY) maxY = y1
+    }
   }
-  const interiors = layer.regions.map(region => ({region, level: depth(region), box: bbox(region), points: polygonsOf(region).map(interiorPoint).filter((p): p is Position => !!p)}))
-  const sorted = [...interiors].sort((a, b) => a.box[0] - b.box[0])
-  for (const a of interiors) for (const p of a.points) {
-    for (const b of sorted) {
-      if (b.box[0] > p[0]) break
-      if (b.region.id === a.region.id || b.level !== a.level || p[0] > b.box[2] || p[1] < b.box[1] || p[1] > b.box[3]) continue
-      if (polygonsOf(b.region).some(polygon => pointInRings(p, polygon))) report({region: a.region.id, other: b.region.id, kind: 'overlap', message: `lies inside ${b.region.id}`})
+  if (minX <= maxX) {
+    const side = Math.max(1, Math.min(1024, Math.ceil(Math.sqrt(regions.length))))
+    const invW = maxX > minX ? side / (maxX - minX) : 0, invH = maxY > minY ? side / (maxY - minY) : 0
+    const column = (x: number) => Math.min(side - 1, Math.max(0, Math.floor((x - minX) * invW)))
+    const row = (y: number) => Math.min(side - 1, Math.max(0, Math.floor((y - minY) * invH)))
+    const counts = new Int32Array(side * side + 1)
+    const each = (visit: (cell: number, region: number) => void) => {
+      for (let i = 0; i < regions.length; i++) {
+        if (!(boxes[i * 4] <= boxes[i * 4 + 2] && boxes[i * 4 + 1] <= boxes[i * 4 + 3])) continue
+        for (let c = column(boxes[i * 4]), c1 = column(boxes[i * 4 + 2]); c <= c1; c++) for (let r = row(boxes[i * 4 + 1]), r1 = row(boxes[i * 4 + 3]); r <= r1; r++) visit(c * side + r, i)
+      }
+    }
+    each(cell => {counts[cell + 1]++})
+    for (let c = 0; c < side * side; c++) counts[c + 1] += counts[c]
+    const members = new Int32Array(counts[side * side]), next = counts.slice(0, side * side)
+    each((cell, region) => {members[next[cell]++] = region})
+    const candidates: number[] = []
+    for (let i = 0; i < regions.length; i++) for (const polygon of polygonsOf(regions[i])) {
+      const p = scanPoint(polygon)
+      if (!p) continue
+      const cell = column(p[0]) * side + row(p[1])
+      candidates.length = 0
+      for (let k = counts[cell]; k < counts[cell + 1]; k++) {
+        const b = members[k]
+        if (canon[b] === canon[i] || level[b] !== level[i] || boxes[b * 4] > p[0] || p[0] > boxes[b * 4 + 2] || p[1] < boxes[b * 4 + 1] || p[1] > boxes[b * 4 + 3]) continue
+        candidates.push(b)
+      }
+      if (candidates.length > 1) candidates.sort((a, b) => boxes[a * 4] - boxes[b * 4] || a - b)
+      for (const b of candidates) if (polygonsOf(regions[b]).some(other => pointInRings(p, other))) report({region: regions[i].id, other: regions[b].id, kind: 'overlap', message: `lies inside ${regions[b].id}`})
     }
   }
 
   if (layer.adjacency) {
-    const actual = regionAdjacency(layer, options)
+    const actual = adjacencyOf(layer, uses, canon)
     for (const [region, declared] of Object.entries(layer.adjacency)) {
       const found = new Set(actual.get(region) ?? [])
       for (const n of declared) if (!found.has(n) && levels.get(n) === levels.get(region)) problems.push({region, other: n, kind: 'adjacency', message: `declared neighbour ${n} shares no edge`})
@@ -219,35 +364,94 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
  * boundaries match exactly. The input layer is not modified.
  */
 export function snapRegionLayer(layer: RegionLayer, tolerance: number): RegionLayer {
-  const anchors: Position[] = []
-  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) for (const p of open(ring)) anchors.push(p)
+  // Representatives in cells four tolerances wide; a vertex joins the first one within the tolerance.
   const cell = tolerance * 4
-  const grid = new Map<string, Position[]>()
-  const cellKey = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
-  const snapped: Position[] = []
-  const snap = (p: Position): Position => {
-    const cx = Math.floor(p[0] / cell), cy = Math.floor(p[1] / cell)
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const q of grid.get(`${cx + dx},${cy + dy}`) ?? [])
-      if (Math.hypot(q[0] - p[0], q[1] - p[1]) <= tolerance) return q
-    const copy: Position = [p[0], p[1]]
-    const k = cellKey(p[0], p[1])
-    const list = grid.get(k)
-    if (list) list.push(copy); else grid.set(k, [copy])
-    snapped.push(copy)
-    return copy
-  }
-  anchors.forEach(snap)
-  const splitRing = (ring: Ring): Ring => {
-    const pts = open(ring).map(snap)
-    const out: Ring = []
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length]
-      out.push([a[0], a[1]])
-      const inner = snapped.filter(p => p !== a && p !== b && onSegmentInterior(p, a, b, tolerance))
-        .map(p => ({p, t: ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2)}))
-        .sort((x, y) => x.t - y.t)
-      for (const {p} of inner) out.push([p[0], p[1]])
+  const cells = new VertexTable(1)
+  const lists: number[][] = []
+  const sx: number[] = [], sy: number[] = []
+  const snap = (px: number, py: number): number => {
+    const cx = Math.floor(px / cell), cy = Math.floor(py / cell)
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const id = cells.find(cx + dx, cy + dy)
+      if (id < 0) continue
+      const list = lists[id]
+      for (let k = 0; k < list.length; k++) {
+        const ex = sx[list[k]] - px, ey = sy[list[k]] - py
+        if (Math.sqrt(ex * ex + ey * ey) <= tolerance) return list[k]
+      }
     }
+    const id = cells.add(cx, cy)
+    ;(lists[id] ??= []).push(sx.length)
+    sx.push(px); sy.push(py)
+    return sx.length - 1
+  }
+  let total = 0
+  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) {
+    const n = openLength(ring)
+    total += n
+    for (let i = 0; i < n; i++) snap(ring[i][0], ring[i][1])
+  }
+  // Every ring vertex as its representative; a later, closer cell may now answer first, as it always did.
+  const rep = new Int32Array(total)
+  let at = 0
+  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) for (let i = 0, n = openLength(ring); i < n; i++) rep[at++] = snap(ring[i][0], ring[i][1])
+
+  // Distinct segments in a grid; each representative is offered to the segments of its cell.
+  const table = new EdgeTable(Math.max(256, total >> 1))
+  at = 0
+  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) {
+    const n = openLength(ring)
+    for (let i = 0; i < n; i++) {
+      const a = rep[at + i], b = rep[at + (i + 1 === n ? 0 : i + 1)]
+      if (a !== b) table.add(a, b)
+    }
+    at += n
+  }
+  const near = new Map<number, number[]>()
+  if (table.count) {
+    const coords = new Float64Array(table.count * 4)
+    for (let e = 0, k = 0; e < table.count; e++, k += 4) {
+      coords[k] = sx[table.lo[e]]; coords[k + 1] = sy[table.lo[e]]; coords[k + 2] = sx[table.hi[e]]; coords[k + 3] = sy[table.hi[e]]
+    }
+    const grid = new SegmentGrid(coords, table.count, tolerance * 2)
+    for (let p = 0; p < sx.length; p++) {
+      const px = sx[p], py = sy[p], c = grid.cellOf(px, py)
+      for (let j = grid.start[c], to = grid.start[c + 1]; j < to; j++) {
+        const e = grid.items[j]
+        if (table.lo[e] === p || table.hi[e] === p) continue
+        const k = e * 4, ax = coords[k], ay = coords[k + 1], ex = coords[k + 2] - ax, ey = coords[k + 3] - ay
+        const side = ex * (py - ay) - ey * (px - ax), square = ex * ex + ey * ey
+        if ((side < 0 ? -side : side) > 2 * tolerance * Math.sqrt(square) + Number.MIN_VALUE) continue
+        const along = ((px - ax) * ex + (py - ay) * ey) / square
+        if (!(along > -0.01 && along < 1.01)) continue
+        const list = near.get(e)
+        if (list) list.push(p); else near.set(e, [p])
+      }
+    }
+  }
+  at = 0
+  const splitRing = (ring: Ring): Ring => {
+    const n = openLength(ring)
+    if (!n) return []
+    const out: Ring = []
+    for (let i = 0; i < n; i++) {
+      const a = rep[at + i], b = rep[at + (i + 1 === n ? 0 : i + 1)]
+      const ax = sx[a], ay = sy[a], bx = sx[b], by = sy[b]
+      out.push([ax, ay])
+      const offered = a === b ? undefined : near.get(table.find(a, b))
+      if (!offered) continue
+      const inner: {p: number; t: number}[] = []
+      for (const p of offered) {
+        const px = sx[p], py = sy[p]
+        const side = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+        if (Math.abs(side) > tolerance * Math.sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay))) continue
+        const t = ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) * (bx - ax) + (by - ay) * (by - ay))
+        if (t > 1e-9 && t < 1 - 1e-9) inner.push({p, t})
+      }
+      inner.sort((x, y) => x.t - y.t)
+      for (const {p} of inner) out.push([sx[p], sy[p]])
+    }
+    at += n
     out.push([out[0][0], out[0][1]])
     return out
   }
