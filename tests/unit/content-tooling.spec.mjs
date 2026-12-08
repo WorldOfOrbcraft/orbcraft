@@ -307,6 +307,67 @@ describe('split and manifest', () => {
     expect(comparePackContents(pack, single.get(DEFAULT_CHUNK))).toEqual([])
   })
 
+  test('items without a chunk travel with what references them; the rest goes to the default chunk', () => {
+    const before = serializeContentPack(pack)
+    const travelling = item => item.kind === 'source' || item.kind === 'claim' ? null : chunkOf(item)
+    const homed = splitContentPack(pack, {chunkOf}), chunks = splitContentPack(pack, {chunkOf: travelling})
+    expect(serializeContentPack(pack)).toBe(before)
+    expect([...chunks.keys()]).toEqual([...homed.keys()])
+    for (const chunk of chunks.values()) expect(validateContentPack(chunk)).toEqual([])
+    expect(comparePackContents(pack, mergeContentPacks('m', [...chunks.values()], 'now').pack)).toEqual([])
+    // With homes, every claim and source gathers in the default chunk besides following its items.
+    expect(homed.get(DEFAULT_CHUNK).claims.length).toBe(pack.claims.length)
+    expect(homed.get(DEFAULT_CHUNK).sources.length).toBe(pack.sources.length)
+    // Without, the other chunks are unchanged and the default chunk holds what its own items cite, plus what nothing cites.
+    for (const [id, chunk] of chunks) if (id !== DEFAULT_CHUNK) expect(serializeContentPack(chunk)).toBe(serializeContentPack(homed.get(id)))
+    const elsewhere = new Set([...chunks].filter(([id]) => id !== DEFAULT_CHUNK).flatMap(([, chunk]) => chunk.claims.map(c => c.id)))
+    const own = splitContentPack({...pack, sources: [], claims: []}, {chunkOf}).get(DEFAULT_CHUNK)
+    const cited = new Set()
+    const collect = value => {
+      if (Array.isArray(value)) value.forEach(collect)
+      else if (value && typeof value === 'object') for (const [key, v] of Object.entries(value)) {
+        if ((key === 'claims' || key === 'claimId') && (typeof v === 'string' || (Array.isArray(v) && v.every(x => typeof x === 'string')))) for (const id of [v].flat()) cited.add(id)
+        else collect(v)
+      }
+    }
+    collect(own)
+    const expected = pack.claims.filter(c => cited.has(c.id) || !elsewhere.has(c.id)).map(c => c.id)
+    expect(chunks.get(DEFAULT_CHUNK).claims.map(c => c.id)).toEqual(expected)
+    expect(expected.length).toBeLessThan(pack.claims.length)
+    expect(expected.length).toBeGreaterThan(cited.size - 1)
+
+    // A source and a claim that nothing references still arrive, in a default chunk made for them.
+    const lonely = {...pack, regionLayers: undefined, regionAssignments: undefined,
+      sources: [...pack.sources, {id: 'lonely-source', title: 'Lonely'}],
+      claims: [...pack.claims, {id: 'lonely-claim', subject: 'x:entity:none', statement: {en: 'Nobody cites this'}, nature: 'editorial', confidence: 'low', links: [{sourceId: 'lonely-source', relation: 'supports'}]}]}
+    const named = splitContentPack(lonely, {chunkOf: item => item.kind === 'source' || item.kind === 'claim' ? null : `k${item.id.length % 3}`})
+    expect([...named.keys()]).toEqual([DEFAULT_CHUNK, 'k0', 'k1', 'k2'].filter(id => id === DEFAULT_CHUNK || named.has(id)))
+    const rest = named.get(DEFAULT_CHUNK)
+    expect(rest.claims.map(c => c.id)).toContain('lonely-claim')
+    expect(rest.sources.map(s => s.id)).toContain('lonely-source')
+    expect(rest.entities).toBeUndefined()
+    const carried = new Set([...named].filter(([id]) => id !== DEFAULT_CHUNK).flatMap(([, chunk]) => chunk.claims.map(c => c.id)))
+    expect(rest.claims.every(c => !carried.has(c.id))).toBe(true)
+    for (const chunk of named.values()) expect(validateContentPack(chunk)).toEqual([])
+    expect(comparePackContents(lonely, mergeContentPacks('m', [...named.values()], 'now').pack)).toEqual([])
+
+    // Nothing has a chunk: one default chunk with the whole pack.
+    const none = splitContentPack(pack, {chunkOf: () => null})
+    expect([...none.keys()]).toEqual([DEFAULT_CHUNK])
+    expect(comparePackContents(pack, none.get(DEFAULT_CHUNK))).toEqual([])
+
+    // Any mix of chunks, default and none loses nothing.
+    const r = rng(8)
+    const memo = new Map()
+    const mixed = splitContentPack(pack, {chunkOf: item => {
+      const key = `${item.kind}/${item.id}`
+      if (!memo.has(key)) memo.set(key, r() < .35 ? null : r() < .1 ? undefined : `k${Math.floor(r() * 7)}`)
+      return memo.get(key)
+    }})
+    for (const chunk of mixed.values()) expect(validateContentPack(chunk)).toEqual([])
+    expect(comparePackContents(pack, mergeContentPacks('m', [...mixed.values()], 'now').pack)).toEqual([])
+  })
+
   test('comparePackContents reports missing and changed items', () => {
     const changed = clone(pack)
     changed.entities[0].name.en += '!'

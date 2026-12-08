@@ -13,8 +13,13 @@ export const DEFAULT_CHUNK = 'default'
 /** Item kinds passed to `chunkOf`, one per pack collection. */
 export type PackItemKind = 'source' | 'claim' | 'event' | 'dispersal' | 'tree' | 'scale' | 'entity' | 'relation' | 'frame' | 'ephemeris' | 'regionLayer' | 'regionAssignment'
 export interface SplitOptions {
-  /** Chunk of each item; undefined puts it in `DEFAULT_CHUNK`. `id` is the item id (entities: `ref` is also given). */
-  chunkOf: (item: {kind: PackItemKind; ref?: string; id: string; value: unknown}) => string | undefined
+  /**
+   * Chunk of each item; undefined puts it in `DEFAULT_CHUNK`. Null gives the item no chunk of
+   * its own: it travels with the items that reference it, and goes to `DEFAULT_CHUNK` only when
+   * none does. That is the usual choice for sources and claims, which otherwise all gather in
+   * one chunk besides following their items. `id` is the item id (entities: `ref` is also given).
+   */
+  chunkOf: (item: {kind: PackItemKind; ref?: string; id: string; value: unknown}) => string | null | undefined
 }
 
 type Collection = 'sources' | 'claims' | 'events' | 'dispersals' | 'trees' | 'scales' | 'entities' | 'relations' | 'frames' | 'ephemerides' | 'regionLayers' | 'regionAssignments'
@@ -31,7 +36,8 @@ const keyOf = (c: number, item: unknown): string => c === ENTITIES ? (item as {r
  * ephemerides, and the region layer of each assignment), so every chunk passes
  * `validateContentPack` on its own when the whole pack does. Shared supporting items repeat in
  * each chunk that needs them. `mergeContentPacks` over all chunks gives back the same items
- * (see `comparePackContents`). Chunks are keyed and ordered by chunk id; items keep pack order;
+ * (see `comparePackContents`): no item is lost, whatever `chunkOf` answers. Chunks are keyed
+ * and ordered by chunk id; items keep pack order;
  * chunk packs are named `<pack id>#<chunk id>`, and chunks of an outline are outlines. The pack
  * is not modified (items are shared).
  */
@@ -45,37 +51,43 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
   }
   const claimAt = lookup(CLAIMS), sourceAt = lookup(SOURCES), frameAt = lookup(FRAMES), ephemerisAt = lookup(EPHEMERIDES), layerAt = lookup(LAYERS)
 
-  // Home chunk of every item.
+  // Home chunk of every item; items without one are remembered.
   const chunkIds: string[] = [], chunkIndex = new Map<string, number>()
   const home: number[][][] = [] // chunk → collection → item indices
+  const homeless: number[] = [] // collection, index pairs
+  const chunkNamed = (chunk: string): number => {
+    let k = chunkIndex.get(chunk)
+    if (k === undefined) {k = chunkIds.length; chunkIndex.set(chunk, k); chunkIds.push(chunk); home.push(COLLECTIONS.map(() => []))}
+    return k
+  }
   for (let c = 0; c < COLLECTIONS.length; c++) {
     const kind = COLLECTIONS[c][1]
     for (let i = 0; i < lists[c].length; i++) {
       const value = lists[c][i]
       const id = (value as {id: string}).id
-      const chunk = options.chunkOf(c === ENTITIES ? {kind, ref: (value as {ref: string}).ref, id, value} : {kind, id, value}) ?? DEFAULT_CHUNK
-      let k = chunkIndex.get(chunk)
-      if (k === undefined) {k = chunkIds.length; chunkIndex.set(chunk, k); chunkIds.push(chunk); home.push(COLLECTIONS.map(() => []))}
-      home[k][c].push(i)
+      const chunk = options.chunkOf(c === ENTITIES ? {kind, ref: (value as {ref: string}).ref, id, value} : {kind, id, value})
+      if (chunk === null) homeless.push(c, i)
+      else home[chunkNamed(chunk ?? DEFAULT_CHUNK)][c].push(i)
     }
   }
 
   const stamps = lists.map(list => new Int32Array(list.length))
-  const out = new Map<string, ContentPack>()
-  const sorted = chunkIds.map((_, i) => i).sort((a, b) => chunkIds[a] < chunkIds[b] ? -1 : chunkIds[a] > chunkIds[b] ? 1 : 0)
-  for (const k of sorted) {
-    const stamp = k + 1
+  const carried = lists.map(list => new Uint8Array(list.length))
+  let stamp = 0
+  /** The items of a chunk and everything they reference, per collection. */
+  const membersOf = (seeds: readonly (readonly number[])[]): number[][] => {
+    stamp++
     const members: number[][] = COLLECTIONS.map(() => [])
     const queue: number[] = [] // collection, index pairs
     const mark = (c: number, i: number | undefined) => {
       if (i === undefined || stamps[c][i] === stamp) return
-      stamps[c][i] = stamp; members[c].push(i); queue.push(c, i)
+      stamps[c][i] = stamp; carried[c][i] = 1; members[c].push(i); queue.push(c, i)
     }
     const visitor: PackRefVisitor = {
       claim: id => mark(CLAIMS, claimAt.get(id)), source: id => mark(SOURCES, sourceAt.get(id)),
       frame: id => mark(FRAMES, frameAt.get(id)), ephemeris: id => mark(EPHEMERIDES, ephemerisAt.get(id)), layer: id => mark(LAYERS, layerAt.get(id)),
     }
-    for (let c = 0; c < COLLECTIONS.length; c++) for (const i of home[k][c]) mark(c, i)
+    for (let c = 0; c < COLLECTIONS.length; c++) for (const i of seeds[c]) mark(c, i)
     for (let q = 0; q < queue.length; q += 2) {
       const c = queue[q], item = lists[c][queue[q + 1]] as never
       switch (c) {
@@ -91,6 +103,21 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
         case ASSIGNMENTS: visitAssignment(item, visitor); break
       }
     }
+    return members
+  }
+  const membership = home.map(seeds => membersOf(seeds))
+  // Items without a chunk that no chunk carries go to the default chunk, so that none is lost.
+  let stray = -1
+  for (let q = 0; q < homeless.length; q += 2) if (!carried[homeless[q]][homeless[q + 1]]) {
+    if (stray < 0) stray = chunkNamed(DEFAULT_CHUNK)
+    home[stray][homeless[q]].push(homeless[q + 1])
+  }
+  if (stray >= 0) membership[stray] = membersOf(home[stray])
+
+  const out = new Map<string, ContentPack>()
+  const sorted = chunkIds.map((_, i) => i).sort((a, b) => chunkIds[a] < chunkIds[b] ? -1 : chunkIds[a] > chunkIds[b] ? 1 : 0)
+  for (const k of sorted) {
+    const members = membership[k]
     const chunk: ContentPack = {
       format: CONTENT_PACK_FORMAT, id: `${pack.id}#${chunkIds[k]}`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
       ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
