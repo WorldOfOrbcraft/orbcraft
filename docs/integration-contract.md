@@ -559,7 +559,8 @@ faster scan search; see `docs/shared-content-design.md` §12 to §16):
   import what `exports` in `package.json` names, as before. A process that imports
   a whole entry without a bundler reads more files: `/content` takes 27 ms where
   it took 17 in a fresh Node process, and 10.6 where it took 9.2 under Bun. The
-  tarball is 754 kB where it was 734.
+  tarball grew by 20 kB with this; that of 0.14.2 as a whole is 773 kB where that
+  of 0.14.1 was 734.
 - **An outline without the places of entities and without relations**
   (`/content`). `outlineContentPack(pack, {places: false, relations: false})`
   leaves out two more things a list, a search box and a time axis do not read;
