@@ -192,4 +192,28 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   return (await readBoundedStream(stream, 64 * 1024 * 1024)).byteLength
 })
 
+// --- spatial: region index, label points ---
+// Until the content entry exports the spatial module, the cases fall back to its source.
+{
+  const content = await import('@dajiaohuang/orbcraft/content')
+  const spatial = content.createRegionIndex ? content : await import('../../src/content/spatial.ts')
+  const cell = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
+  const cells = []
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 25; j++) cells.push({id: `r${i}_${j}`, name: {en: `R${i}_${j}`}, geometry: cell(i, j)})
+  const spatialLayer = content.refineRegionLayer({id: 'perf', title: {en: 'Perf'}, claims: [], regions: cells}, {maxSegment: 0.03, roughness: 0.3, seed: 'perf'}).layer
+  const queries = Array.from({length: 10000}, (_, k) => [((k * 7919) % 10007) / 10007 * 40, ((k * 104729) % 10009) / 10009 * 25])
+  const pick = index => { let sum = 0; for (const p of queries) { const region = index.at(p); if (region) sum += region.id.length } return sum }
+  measure('index a 1000-region layer of 256000 ring vertices', () => spatial.createRegionIndex(spatialLayer).inBox([10, 10, 12, 12]))
+  measure('10000 point queries on a fresh 1000-region index', () => pick(spatial.createRegionIndex(spatialLayer)))
+  const warm = spatial.createRegionIndex(spatialLayer)
+  pick(warm)
+  measure('10000 point queries on a warm 1000-region index', () => pick(warm))
+  measure('label points of 100 regions of 256 vertices', () => {
+    const out = []
+    for (let g = 0; g < 100; g++) { const label = spatial.regionLabelPoint(spatialLayer.regions[g * 10]); out.push(label.point[0], label.point[1], label.distance) }
+    return out
+  })
+}
+// --- spatial ---
+
 if (failures.length) throw Error(failures.join('; '))
