@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.9.2 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.9.2.tgz
+gh release download v0.14.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.14.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -21,6 +21,8 @@ bun add ./dajiaohuang-orbcraft-0.9.2.tgz
 | `/data/cache` | 无额外依赖。提供按字节计量的缓存、请求共享与分段读取。 |
 | `/data/stream` | 无额外依赖。控制分片预取数量，顺序消费结果并支持取消。 |
 | `/view`、`/canvas`、`/overlays` | 无额外依赖。分别提供视口与手势、矢量绘制、点聚合及气泡拾取、标签避让和浮窗定位。 |
+| `/content` | 无额外依赖。世界模型（坐标框、纪年、词汇表）、内容包及其校验与审计、事件、扩散路线、谱系、分区多边形的细化、拓扑、简化与编码、全文与时间索引。 |
+| `/react/content` | `react`。时间轴、事件台账、证据列表等内容组件。 |
 | `/react` | `react` |
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
 | `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |
@@ -83,6 +85,8 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
 群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
 
+内容层（`/content`、`/react/content`、`/overlays` 的区域与路线绘制）让地球史、深时和虚构设定共用一个世界模型，各站点通过内容包交换数据。分区多边形可以细化、按弧段拓扑简化成多级细节、紧凑编码，并由带缓存的绘制器绘制；内容包可以切成按需加载的分片，首屏只下发不含出处与长正文的目录包。细化与简化得到的顶点是显示细节，结果带标记，源数据不变。设计见[共用内容层](docs/shared-content-design.md)，各版本新增的接口见[集成契约](docs/integration-contract.md)。
+
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
 
-`bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签及地形基准。
+`bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签、地形、内容包与分区基准；`bun run perf:check` 把结果与 `artifacts/perf/baseline.jsonl` 对比，结果不一致或明显变慢时失败。
