@@ -389,6 +389,17 @@ Added in 0.14.2 (regions off the canvas not projected under plane frames; see
   are now kept when the pen brings them into view (half its width and two device
   pixels). Which regions count as in view, and so which are filled, labelled and
   counted in `regions`, is as before.
+- **Two smaller costs, with the same results.** `selectCubeLod` (`/terrain`, run by
+  the 3D planet for each frame drawn under `lod: 'quadtree'`) scored every node
+  again before every split; a node's score does not change, so it is now worked
+  out once: 116 to 15 microseconds at the default budget of 96 chunks, 1.0 ms to
+  48 microseconds at 384. The nodes and their order are the same on 24,042 cameras
+  and budgets, cameras on axes where scores tie among them. `invertPoint`, run
+  once per pixel by the raster painters, measured its round trip with
+  `Math.hypot`, which takes ten times as long as the root of the squares: a scan
+  takes 4 to 7% less, and keeps the same pixels on 25.8 million of them over seven
+  projections (the round trip nearest to the threshold of 0.1 pixel misses it by
+  0.00016).
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
