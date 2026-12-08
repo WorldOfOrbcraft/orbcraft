@@ -595,6 +595,8 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const minRoom = (style.labelMinSize ?? 0) / 2 / view.pixelsPerUnit
     const wanted: {i: number; text: string; room: number}[] = []
     for (const i of visible) {
+      // No circle inside a region is wider than its box: such regions need no label point.
+      if (minRoom > 0 && Math.min(regionBox[i * 4 + 2] - regionBox[i * 4], regionBox[i * 4 + 3] - regionBox[i * 4 + 1]) * (0.5 + 1e-9) < minRoom) continue
       const text = label(regions[i])
       if (!text) continue
       const anchor = anchorOf(i)
