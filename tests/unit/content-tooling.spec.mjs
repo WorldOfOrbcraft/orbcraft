@@ -63,6 +63,26 @@ describe('auditContentPack', () => {
     expect(auditContentPack(pack)).toEqual(audit)
   })
 
+  test('references defined elsewhere on purpose are counted, not reported', () => {
+    const pack = tinyPack()
+    const plain = auditContentPack(pack)
+    expect(plain.totals.externalRefs).toBeUndefined()
+    expect(plain.issueCounts['dangling-ref']).toBe(3)
+    const other = new Set(['x:entity:far', 't:entity:ghost', 't:entity:a'])
+    const asked = []
+    const audit = auditContentPack(pack, {external: ref => {asked.push(ref); return other.has(ref)}})
+    // Asked only about what the pack does not define; the parent of a region is not a reference to an item.
+    expect(asked).toEqual(['x:entity:far', 't:entity:ghost'])
+    expect(audit.totals.externalRefs).toBe(2)
+    expect(audit.issues.filter(i => i.code === 'dangling-ref').map(i => i.path)).toEqual(['regionLayers/L/q'])
+    expect(audit.issueCounts['dangling-ref']).toBe(1)
+    // Everything else is as without the option.
+    const rest = report => ({...report, totals: {...report.totals, externalRefs: undefined}, issues: report.issues.filter(i => i.code !== 'dangling-ref'), issueCounts: {...report.issueCounts, 'dangling-ref': 0}})
+    expect(rest(audit)).toEqual(rest(plain))
+    expect(auditContentPack(pack, {external: () => false}).totals.externalRefs).toBe(0)
+    expect(auditContentPack(pack, {external: () => false}).issues).toEqual(plain.issues)
+  })
+
   test('limits listed issues per code, keeps counts, runs custom checks and languages', () => {
     const pack = makePack({entities: 300})
     const full = auditContentPack(pack, {maxIssuesPerCode: Infinity})

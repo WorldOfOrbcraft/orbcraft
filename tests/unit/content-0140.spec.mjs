@@ -470,6 +470,13 @@ describe('vocabulary and journeys', () => {
     expect(checkRelation(registry, {type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual(['unknown relation type befriends'])
     // An end that is not at hand is not judged, and an open registry accepts types of its own.
     expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'y:entity:far'}, typeOf)).toEqual([])
+    // A draft can be held to more: both ends at hand, and not the same entity.
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'y:entity:far'}, typeOf, {knownEnds: true})).toEqual(['to y:entity:far is not a known entity'])
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'y:entity:near', to: 'x:entity:town'}, typeOf, {knownEnds: true}))
+      .toEqual(['from y:entity:near is not a known entity', 'to x:entity:town is a place, expected person'])
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:ann'}, typeOf)).toEqual([])
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:ann'}, typeOf, {distinctEnds: true})).toEqual(['from and to are both x:entity:ann'])
+    expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf, {knownEnds: true, distinctEnds: true})).toEqual([])
     expect(checkRelation(createRegistry([coreProfile], {open: true}), {type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual([])
     // The same messages as validation of a pack that holds the relation.
     const entity = (id, type) => ({id, ref: `x:entity:${id}`, type, name: {en: id}, claims: []})
