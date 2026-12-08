@@ -315,6 +315,75 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
+real packs; see `docs/shared-content-design.md` §11):
+
+- **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
+  `pause`, to be called between units of work: it returns `undefined` while the slice
+  (default 8 ms) has time left and otherwise a promise that resolves once the event
+  loop has had a turn, so `const turn = pause(); if (turn) await turn` costs nothing
+  inside a slice. `eachInSlices(items, visit, options)` is a loop written that way.
+  `runInSlices(generator, options)` runs work written once as a generator that
+  yields between units, and `runToEnd(generator)` runs the same work whole.
+  Aborting `signal` rejects at the next pause and closes the generator.
+  `yieldToEventLoop()` is the turn itself: a message on a channel in a browser,
+  `setImmediate` in Node and Bun. Measured in Chromium over 1.2 s of work in 8 ms
+  slices: the message channel kept 60 frames per second and timers running for 1%
+  more time; `scheduler.yield()` runs its continuation ahead of frames and timers
+  (9 frames per second, no timer served); a zero timer waits about 4 ms each time
+  (57% more time, 232% with 2 ms slices). A unit longer than the budget still runs
+  whole.
+- **`buildSearchIndexAsync(documents, {weights, labelFields, budgetMs, signal})`**
+  (`/content`) builds the index of `buildSearchIndex`, equal value for value, in
+  slices. On a processor slowed four times, an index that takes 307–578 ms to build
+  whole (one long task, no frame drawn) is built in about the same time with no long
+  task, at 60 frames per second. Do not change `documents` before it settles.
+- **Ship documents, not a prebuilt full-text index.** On three real packs the index
+  as JSON is 150–291 KB after Brotli and its documents 93–193 KB; building takes
+  50–80 ms on a desktop (2,231, 1,394 and 3,529 documents) and a parsed index saves
+  only that. An index of names and aliases alone builds in 7–14 ms and is 43–71 KB,
+  so a page can answer name searches at once and add the full text in slices.
+- **`EventLedger` state kept by the host.** `sort`, `comparison` (`null` compares
+  nothing) and `view`, when given, are what the ledger shows; `onStateChange(state)`
+  is called with the whole `EventLedgerState` on every change, also for the parts the
+  ledger keeps itself. Without these props nothing changes. `progressive={n}` renders
+  the first `n` rows and `n` more per frame until all are there (`aria-busy`
+  meanwhile); the row of `selected` is rendered from the start wherever it is.
+- **`useProgressiveCount(total, {initial, step, include})`** (`/react/hooks`,
+  `/react`) is the hook behind it, for any long list: it returns how many items to
+  render now. Without `initial` it returns `total`. `content-visibility: auto` with
+  `contain-intrinsic-size` on the rows saves layout and paint of rows off screen and
+  needs no script; progressive rendering saves the first commit. They combine.
+- **`TimeAxis`** leaves out tick labels that would run into a neighbour, judged by
+  an estimate of the text width; the first and last labels are kept before the ones
+  between, and every tick keeps its mark. Axes whose labels fit are unchanged.
+- **Region painter.** With `labelMinSize`, a region whose box cannot hold a label
+  of that size is passed over before its label point is computed, so the first draw
+  of many small regions no longer pays about 0.1 ms for each of them. The labels
+  drawn are the same.
+- **`splitContentPack`**: `chunkOf` may return `null`, "no chunk of its own". Such
+  an item travels with the items that reference it and reaches the default chunk only
+  when nothing carries it; `undefined` still homes the item in the default chunk. On
+  a real atlas pack, sources and claims homed in the default chunk made that chunk
+  212 KB after Brotli; with `null` the largest of 33 chunks is 31 KB.
+- `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
+  reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
+  for a consumer that does not shake the tree.
+
+Delivering a pack, as measured on four real packs (86–609 KB after Brotli whole):
+
+1. First view: `outlineContentPack(pack, {regions: false})`, 35–124 KB after Brotli,
+   with the region layers encoded beside it.
+2. `contentPackManifest(chunks, {index: true})`, 6.5–13 KB after Brotli, tells which
+   chunk holds a ref.
+3. Chunks: entities and events hashed by ref into about 32 buckets, relations with
+   their `from`, sources and claims `null`. Median chunk 6–22 KB, largest 23–31 KB.
+   On the largest pack all chunks together are 1.17 times the whole, because a
+   source cited in several chunks travels in each. Fetch the chunk of the entry
+   being opened and `fillContentOutline`.
+4. Search: `searchDocumentsOf` the outline for names at once, the full text built
+   with `buildSearchIndexAsync` when the search box opens.
+
 Added in 0.14.0 (region partitions end to end, pack tooling, delivery; see
 `docs/shared-content-design.md` §10):
 
