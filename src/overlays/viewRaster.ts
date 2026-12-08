@@ -1,7 +1,10 @@
 import type {GeoProjection} from 'd3-geo'
+import {clipExtentOf} from './plane'
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Matrix = [number, number, number, number, number, number]
+/** A rectangle: x0, y0, x1, y1. */
+type Box = [number, number, number, number]
 
 export interface ViewRasterOptions {
   /** Extra area kept around the canvas, as a fraction of its size on each side. Default 0.25. */
@@ -22,9 +25,16 @@ export interface ViewRasterState {
 export interface ViewRaster {
   /**
    * Shows what `paint` draws for a projection. `paint` receives a context prepared like `ctx`
-   * (same transform, a larger canvas) and draws as it would on `ctx`. The bitmap is shown again
-   * without painting when the projection and the key are those of the last paint, and moved
-   * and scaled while `moving` as long as it covers the canvas.
+   * (same transform, a larger canvas) and draws as it would on `ctx`, with this projection. The
+   * bitmap is shown again without painting when the projection and the key are those of the last
+   * paint, and moved and scaled while `moving` as long as what it holds covers the canvas.
+   *
+   * A projection with a clip rectangle draws nothing beyond it, so the bitmap holds a picture
+   * within that rectangle only. Where the rectangle ends at the edge of the canvas (or beyond),
+   * a moving view that follows the last one by a move in the plane is painted with the rectangle
+   * moved out past the edge of the bitmap, for the views that follow: the projection's
+   * `clipExtent` is set for the time `paint` runs and put back. A view at rest is always the
+   * picture `paint` draws under the projection as it was given.
    */
   draw(ctx: Painter, projection: GeoProjection, paint: (target: Painter) => void, state?: ViewRasterState): 'painted' | 'reused'
   /** Drops the bitmap. */
@@ -47,6 +57,35 @@ function fixedKey(projection: GeoProjection): string {
     if (typeof get === 'function') key += `|${JSON.stringify((get as () => unknown).call(projection))}`
   }
   return key
+}
+/** The clip rectangle of a projection in its output, or null when it has none. */
+function clipOf(projection: GeoProjection): Box | null {
+  const extent = clipExtentOf(projection)
+  if (!extent) return null
+  const box: Box = [extent[0][0], extent[0][1], extent[1][0], extent[1][1]]
+  // A rectangle that says nothing clips nothing that can be reasoned about here.
+  return box.some(Number.isNaN) ? null : box
+}
+/** The inverse of a plane map, or null when it has none. */
+function inverseOf(m: Matrix): Matrix | null {
+  const det = m[0] * m[3] - m[1] * m[2]
+  if (!det || !Number.isFinite(det)) return null
+  const a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det
+  return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])]
+}
+/** The canvas of a context in the coordinates its transform draws in: the four corners, then their box. */
+function canvasIn(inverse: Matrix, width: number, height: number): {corners: number[]; box: Box} {
+  const corners: number[] = []
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const [px, py] of [[0, 0], [width, 0], [width, height], [0, height]]) {
+    const x = inverse[0] * px + inverse[2] * py + inverse[4], y = inverse[1] * px + inverse[3] * py + inverse[5]
+    corners.push(x, y)
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
+  return {corners, box: [x0, y0, x1, y1]}
 }
 /** Where the projection puts the sample points, or null when it cannot say. */
 function samplesOf(projection: GeoProjection): number[] | null {
@@ -86,13 +125,39 @@ interface Kept {
   base: Matrix
   mx: number
   my: number
+  /** The rectangle of the projection's output outside which nothing was painted, or null when it was not clipped. */
+  clip: Box | null
+  /** Painted under a clip rectangle moved out past the canvas: not the picture of the projection as it was given. */
+  widened: boolean
+}
+
+/** Pixels past the edge of the bitmap that a widened clip rectangle keeps clear, for the pen that closes what it cuts. */
+const PEN_ROOM = 16
+
+/**
+ * The clip rectangle with the sides that lie on the edge of the canvas, or beyond it, moved out
+ * past the edge of the bitmap; null when no side moves or the context is turned.
+ */
+function roomFor(clip: Box, base: Matrix, width: number, height: number, mx: number, my: number): Box | null {
+  const [a, b, c, d, e, f] = base
+  if (b || c || !a || !d) return null
+  const out = clip.slice() as Box
+  let moved = false
+  // Along x, then along y: the canvas and the bitmap in the projection's output, and a device pixel.
+  for (const [k, scale, shift, size, margin] of [[0, a, e, width, mx], [1, d, f, height, my]] as const) {
+    const pixel = 1 / Math.abs(scale), edge0 = Math.min(-shift / scale, (size - shift) / scale), edge1 = Math.max(-shift / scale, (size - shift) / scale)
+    const far0 = edge0 - (margin + PEN_ROOM) * pixel, far1 = edge1 + (margin + PEN_ROOM) * pixel
+    if (clip[k] <= edge0 + pixel && clip[k] > far0) {out[k] = far0; moved = true}
+    if (clip[k + 2] >= edge1 - pixel && clip[k + 2] < far1) {out[k + 2] = far1; moved = true}
+  }
+  return moved && out.every(Number.isFinite) ? out : null
 }
 
 /**
  * Keeps a finished map drawing as a bitmap, with a margin around the canvas. Drawing the same
  * view again (a hover, another overlay on top) copies the bitmap; while the view moves, the
- * bitmap is moved and scaled with it and painted afresh only when it no longer covers the
- * canvas or is stretched too far. This holds for every d3 projection whose rotation and
+ * bitmap is moved and scaled with it and painted afresh only when what it holds no longer covers
+ * the canvas or is stretched too far. This holds for every d3 projection whose rotation and
  * clipping stay the same: panning and zooming such a map moves and scales its picture.
  *
  * Draw what follows the pointer (hover and selection outlines, markers) after `draw`, outside
@@ -105,28 +170,50 @@ export function createViewRaster(options: ViewRasterOptions = {}): ViewRaster {
     draw(ctx, projection, paint, state = {}) {
       const {width, height} = ctx.canvas
       const m = ctx.getTransform(), base: Matrix = [m.a, m.b, m.c, m.d, m.e, m.f]
-      const fixed = fixedKey(projection), samples = samplesOf(projection)
+      const fixed = fixedKey(projection), samples = samplesOf(projection), clip = clipOf(projection)
+      // Whether this view is the kept one moved in the plane: then a bitmap can follow it, now or next time.
+      let follows = false
       if (kept && kept.samples && samples && Object.is(kept.key, state.key) && kept.fixed === fixed && kept.width === width && kept.height === height && kept.base.every((v, k) => v === base[k])) {
         const move = mapBetween(kept.samples, samples)
         if (move) {
+          follows = true
           const still = Math.abs(move[0] - 1) <= 1e-9 && Math.abs(move[3] - 1) <= 1e-9 && Math.abs(move[1]) <= 1e-9 && Math.abs(move[2]) <= 1e-9 && Math.abs(move[4]) <= 1e-6 && Math.abs(move[5]) <= 1e-6
           if (still) {
-            ctx.save(); ctx.resetTransform(); ctx.drawImage(kept.canvas, -kept.mx, -kept.my); ctx.restore()
-            return 'reused'
-          }
-          const stretch = Math.sqrt(Math.abs(move[0] * move[3] - move[1] * move[2]))
-          if (state.moving && stretch <= maxStretch && stretch >= 1 / maxStretch) {
-            // Bitmap pixels to canvas pixels: back to the output of the earlier view, on to that of this one.
-            const placed = new DOMMatrix(base).multiply(new DOMMatrix(move)).multiply(new DOMMatrix(base).inverse()).translate(-kept.mx, -kept.my)
-            const back = placed.inverse()
-            let covered = Number.isFinite(back.a)
-            for (const [x, y] of [[0, 0], [width, 0], [0, height], [width, height]]) {
-              const u = back.a * x + back.c * y + back.e, v = back.b * x + back.d * y + back.f
-              if (!(u >= -0.5 && v >= -0.5 && u <= kept.canvas.width + 0.5 && v <= kept.canvas.height + 0.5)) covered = false
-            }
-            if (covered) {
-              ctx.save(); ctx.setTransform(placed); ctx.drawImage(kept.canvas, 0, 0); ctx.restore()
+            // A view at rest is the picture of a fresh drawing: a bitmap painted with room around the canvas is not.
+            if (state.moving || !kept.widened) {
+              ctx.save(); ctx.resetTransform(); ctx.drawImage(kept.canvas, -kept.mx, -kept.my); ctx.restore()
               return 'reused'
+            }
+          } else {
+            const stretch = Math.sqrt(Math.abs(move[0] * move[3] - move[1] * move[2]))
+            const inverse = inverseOf(base), moveBack = inverseOf(move)
+            if (state.moving && stretch <= maxStretch && stretch >= 1 / maxStretch && inverse && moveBack) {
+              // What the canvas has to show, in this view's output: all of it, or what the clip rectangle leaves of it.
+              const seen = canvasIn(inverse, width, height), straight = !base[1] && !base[2]
+              let need = seen.corners, cut: Box | null = null
+              if (clip) {
+                const x0 = Math.max(clip[0], seen.box[0]), y0 = Math.max(clip[1], seen.box[1]), x1 = Math.min(clip[2], seen.box[2]), y1 = Math.min(clip[3], seen.box[3])
+                if (!straight || x0 > seen.box[0] || y0 > seen.box[1] || x1 < seen.box[2] || y1 < seen.box[3]) cut = [x0, y0, x1, y1]
+                if (straight) need = x0 < x1 && y0 < y1 ? [x0, y0, x1, y0, x1, y1, x0, y1] : []
+              }
+              // Each such point, in the output of the kept view: within what was painted there and within the bitmap.
+              const slackX = 0.5 * (Math.abs(inverse[0]) + Math.abs(inverse[2])), slackY = 0.5 * (Math.abs(inverse[1]) + Math.abs(inverse[3]))
+              let held = true
+              for (let k = 0; k < need.length; k += 2) {
+                const x = moveBack[0] * need[k] + moveBack[2] * need[k + 1] + moveBack[4], y = moveBack[1] * need[k] + moveBack[3] * need[k + 1] + moveBack[5]
+                if (kept.clip && !(x >= kept.clip[0] - slackX && y >= kept.clip[1] - slackY && x <= kept.clip[2] + slackX && y <= kept.clip[3] + slackY)) held = false
+                const u = base[0] * x + base[2] * y + base[4] + kept.mx, v = base[1] * x + base[3] * y + base[5] + kept.my
+                if (!(u >= -0.5 && v >= -0.5 && u <= kept.canvas.width + 0.5 && v <= kept.canvas.height + 0.5)) held = false
+              }
+              if (held) {
+                // Bitmap pixels to canvas pixels: back to the output of the earlier view, on to that of this one.
+                const placed = new DOMMatrix(base).multiply(new DOMMatrix(move)).multiply(new DOMMatrix(base).inverse()).translate(-kept.mx, -kept.my)
+                ctx.save()
+                // The bitmap moved along must not show beyond this view's clip rectangle.
+                if (cut) {ctx.beginPath(); ctx.rect(cut[0], cut[1], Math.max(0, cut[2] - cut[0]), Math.max(0, cut[3] - cut[1])); ctx.clip()}
+                ctx.setTransform(placed); ctx.drawImage(kept.canvas, 0, 0); ctx.restore()
+                return 'reused'
+              }
             }
           }
         }
@@ -143,8 +230,23 @@ export function createViewRaster(options: ViewRasterOptions = {}): ViewRaster {
       target.clearRect(0, 0, w, h)
       target.save()
       target.setTransform(base[0], base[1], base[2], base[3], base[4] + mx, base[5] + my)
-      try {paint(target)} finally {target.restore()}
-      kept = {canvas, key: state.key, fixed, samples, width, height, base, mx, my}
+      // Room around the canvas pays when the next view can use it: when this one follows the last by a move in the plane.
+      const given = clip && state.moving && follows ? clipExtentOf(projection) : null
+      const room = given && clip ? roomFor(clip, base, width, height, mx, my) : null
+      let painted = clip, widened = false
+      try {
+        if (room) {
+          const settings = projection as unknown as {clipExtent(extent: [[number, number], [number, number]]): unknown}
+          settings.clipExtent([[room[0], room[1]], [room[2], room[3]]])
+          const now = clipOf(projection)
+          if (now && now.every((v, k) => v === room[k])) {painted = room; widened = true}
+        }
+        paint(target)
+      } finally {
+        target.restore()
+        if (room && given) (projection as unknown as {clipExtent(extent: [[number, number], [number, number]]): unknown}).clipExtent(given)
+      }
+      kept = {canvas, key: state.key, fixed, samples, width, height, base, mx, my, clip: painted, widened}
       ctx.save(); ctx.resetTransform(); ctx.drawImage(canvas, -mx, -my); ctx.restore()
       return 'painted'
     },

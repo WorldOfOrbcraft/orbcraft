@@ -400,6 +400,39 @@ Added in 0.14.2 (regions off the canvas not projected under plane frames; see
   takes 4 to 7% less, and keeps the same pixels on 25.8 million of them over seven
   projections (the round trip nearest to the threshold of 0.1 pixel misses it by
   0.00016).
+- **A map kept as a bitmap is shown only where it holds a picture**
+  (`createViewRaster`). A projection with a clip rectangle draws nothing beyond
+  it, and `createProjection` puts that rectangle on the edge of the canvas, as a
+  site may do for a plane frame: the margin of the bitmap of such a view is empty.
+  It was shown moved and reduced all the same. A drag of a plane frame clipped at
+  the canvas left the strips that came into view empty (16% of a canvas of 420 by
+  300 after 40 by 24 pixels, 24% after 100 by 4), and a map that was zoomed out
+  showed its reduced picture in an empty band (26% of the canvas at 85% of the
+  size, 42% at 75%), until the gesture ended. Now:
+  - the bitmap is shown moved or scaled only when what was painted of it, within
+    the clip rectangle it was painted under, covers what the canvas has to show;
+  - a moving view that has to be painted and follows the last painted one by a
+    move in the plane (a drag of a plane frame, a zoom about the centre of a
+    rotated projection) is painted with room around the canvas, for the views that
+    follow: on the sides where the clip rectangle lies on the edge of the canvas or
+    beyond, it is moved out past the edge of the bitmap. `projection.clipExtent` is
+    set for the time `paint` runs and put back, also when `paint` throws, so
+    `paint` has to draw with the projection that `draw` was given. Views that are
+    turned from one frame to the next (a drag under a rotation) are painted
+    without room, as before: no bitmap can follow them;
+  - a view at rest is always the picture `paint` draws under the projection as it
+    was given, the line included that a pen draws along the edge of the canvas
+    where the clip rectangle cuts a region; a bitmap painted with room is not
+    copied for it. While a gesture lasts, that line is out of sight;
+  - a clip rectangle inside the canvas (a map in a frame of its own) is never moved
+    out, and a bitmap shown moved or enlarged is cut to it, so that nothing shows
+    beyond the frame.
+  Nothing changes for projections without a clip rectangle
+  (`planeFrameProjection` as it comes), nor for a site that widens the clip
+  rectangle itself. A drag of 30 frames of 8 by 3 pixels on a plane frame clipped
+  at the canvas paints 3 of them and moves the bitmap for the others, with no
+  empty pixel in any; zooming out to half the size in twenty views paints two. The first moving view
+  after a view at rest is now painted (it was a copy with empty strips).
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
