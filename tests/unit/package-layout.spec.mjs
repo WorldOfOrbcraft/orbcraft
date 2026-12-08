@@ -1,0 +1,114 @@
+import {expect, test} from 'bun:test'
+import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs'
+import {dirname, join, relative, resolve} from 'node:path'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+
+// The package as the bundler of an application meets it: dist, with one file for each source module and the entries
+// under the names package.json gives them.
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const dist = join(root, 'dist')
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const scanner = new Bun.Transpiler({loader: 'js'})
+
+function filesUnder(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) filesUnder(path, out)
+    else out.push(path)
+  }
+  return out
+}
+const files = filesUnder(dist)
+const scripts = files.filter(path => path.endsWith('.js'))
+const named = path => relative(dist, path).replaceAll('\\', '/')
+
+/** The files of the package a script needs when it is loaded, and those it loads later. */
+function importsOf(file) {
+  const now = [], later = []
+  for (const {path, kind} of scanner.scan(readFileSync(file, 'utf8')).imports) {
+    if (path.startsWith('.')) (kind === 'dynamic-import' ? later : now).push(resolve(dirname(file), path))
+  }
+  return {now, later}
+}
+const graph = new Map(scripts.map(file => [file, importsOf(file)]))
+
+/** A file and all it needs when it is loaded. */
+function needed(file) {
+  const seen = new Set([file]), queue = [file]
+  while (queue.length) for (const to of graph.get(queue.pop())?.now ?? []) if (!seen.has(to)) {seen.add(to); queue.push(to)}
+  return seen
+}
+
+test('every export of package.json has its script and its types', () => {
+  const missing = []
+  for (const [name, target] of Object.entries(pkg.exports)) {
+    for (const path of [target.import, target.types]) if (!existsSync(join(root, path))) missing.push(`${name}: ${path}`)
+  }
+  expect(missing).toEqual([])
+})
+
+test('no file of the package sits in a folder called node_modules, which npm leaves out of a package', () => {
+  expect(files.map(named).filter(path => path.split('/').includes('node_modules'))).toEqual([])
+})
+
+test('every import between the files of the package finds its file, and so does every file a script points at', () => {
+  const missing = []
+  for (const [file, {now, later}] of graph) {
+    for (const to of [...now, ...later]) if (!existsSync(to)) missing.push(`${named(file)} imports ${named(to)}`)
+    // A worker is started from a URL beside the script that starts it; the script may sit in a folder.
+    for (const match of readFileSync(file, 'utf8').matchAll(/new URL\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*\)/g)) {
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(match[1]) && !existsSync(resolve(dirname(file), match[1]))) missing.push(`${named(file)} points at ${match[1]}`)
+    }
+  }
+  expect(missing).toEqual([])
+  // At least the two workers are found this way: the test would pass on nothing otherwise.
+  const pointed = scripts.filter(file => /new URL\(\s*["'][^"']*assets\/[^"']+["']\s*,\s*import\.meta\.url\s*\)/.test(readFileSync(file, 'utf8')))
+  expect(pointed.length).toBeGreaterThanOrEqual(2)
+})
+
+test('no two files of the package need each other', () => {
+  // Files that need each other are evaluated in an order that depends on the entry an application loads first.
+  const state = new Map(), rings = []
+  const visit = (file, path) => {
+    state.set(file, 1)
+    for (const to of graph.get(file)?.now ?? []) {
+      if (state.get(to) === 1) rings.push([...path.slice(path.indexOf(to)), to].map(named).join(' -> '))
+      else if (!state.has(to)) visit(to, [...path, to])
+    }
+    state.set(file, 2)
+  }
+  for (const file of scripts) if (!state.has(file)) visit(file, [file])
+  expect(rings).toEqual([])
+})
+
+test('what an application needs for one name of an entry leaves out what it takes from the entry later', async () => {
+  // A bundler puts a file in one place. With one file for an entry, whatever an application loaded later from the
+  // entry came with the first name it imported from it.
+  const entryFile = join(dist, 'content.js')
+  const entry = await import(pathToFileURL(entryFile).href)
+  const parts = []
+  for (const file of graph.get(entryFile).now) parts.push({file, values: new Set(Object.values(await import(pathToFileURL(file).href)))})
+  const fileOf = name => {
+    expect(typeof entry[name], name).toBe('function')
+    const found = parts.find(part => part.values.has(entry[name]))
+    expect(found, `${name} is defined in a file the entry imports, not in the entry`).toBeDefined()
+    return found.file
+  }
+  const needs = name => needed(fileOf(name))
+  // A world and its frames for the first screen; the search the application opens later.
+  expect(needs('earthWorld').has(fileOf('searchContent'))).toBe(false)
+  expect(needs('frameOf').has(fileOf('searchContent'))).toBe(false)
+  // Search for the first screen; pack tools and region geometry later.
+  const search = needs('createScanSearch')
+  for (const name of ['validateContentPack', 'splitContentPack', 'auditContentPack', 'buildRegionTopology', 'refineRegionLayer', 'decodeRegionLayers', 'createRegionIndex']) {
+    expect(search.has(fileOf(name)), name).toBe(false)
+  }
+  // Text and time for an entry page; neither needs the tools above.
+  for (const first of ['localized', 'formatTime', 'relationsOf']) {
+    const set = needs(first)
+    for (const name of ['searchContent', 'validateContentPack', 'buildRegionTopology', 'refineRegionLayer']) expect(set.has(fileOf(name)), `${first} without ${name}`).toBe(false)
+  }
+  // The entry is small beside what it passes on: it holds none of it.
+  const reach = [...needed(entryFile)].reduce((sum, file) => sum + statSync(file).size, 0)
+  expect(statSync(entryFile).size).toBeLessThan(reach / 8)
+})
