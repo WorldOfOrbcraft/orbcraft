@@ -315,6 +315,81 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.2 (regions off the canvas not projected under plane frames; see
+`docs/shared-content-design.md` §12):
+
+- **Regions off the canvas are not projected under a plane frame** (`/overlays`).
+  0.14.1 left out what a projection of a sphere cannot show. A plane frame
+  (`planeFrameProjection`, any `geoIdentity`) clips nothing by itself, so
+  `drawRegions` still built the path of every region for each new view. It now
+  reads the canvas off the context it draws on (its size through the current
+  transform, so a device-pixel scale and the offset of a bitmap with a margin
+  count) and does not project a region whose shape cannot leave a mark there: its
+  box, placed by the projection, lies clear of the canvas grown by half the widest
+  stroke (the selected region's, times `miterLimit` when the context joins with
+  mitres) and two device pixels. A region wholly outside the projection's
+  `clipExtent` gets the empty path d3 would produce, as under a sphere; a region
+  that the clip rectangle cuts is always projected. Nothing is remembered about
+  the canvas: each draw judges again, so one layer object can be drawn on canvases
+  of several sizes, and a region left out by one draw gets its path from the next
+  that shows it. Until then it is returned with an empty path, so `pickRegion`
+  finds what is on the canvas.
+- **Labels of regions left out.** A label stands where d3 puts the centroid of the
+  projected rings, and that need not be on the region: parts that run opposite
+  ways, a ring that crosses itself or a hole outside its outline put it beside the
+  region, and rings whose areas cancel put it wherever rounding does. The label of
+  a region that is left out is therefore judged on its own. Its point is the
+  centroid of the plane carried over by the projection, with a bound on what
+  rounding does to d3's sums far from the origin; the text is measured with the
+  context's font as it is at that draw. When the point cannot be told that way
+  (areas that all but cancel, a speck far from the origin, a clip rectangle that
+  cuts the region), d3 works it out as before and the label is drawn if it shows.
+- **When nothing is left out.** The context has a shadow or a filter, composites
+  with an operation that paints outside a shape (`copy`, `source-in`,
+  `source-out`, `destination-in`, `destination-atop`), has no `getTransform`, or
+  the projection clips in a way of its own (`postclip`) or is not callable. And on
+  request: `unculled: true` in the style builds every path, for returned paths
+  that are used on another canvas or picked from off the canvas.
+- `warmRegionPaths(projection, layer, {view: [x0, y0, x1, y1]})` prepares only
+  what a view needs, in the units of the projection's output (for a canvas drawn
+  on at its own size, `[0, 0, width, height]`), with 64 units of room; the draw
+  builds what it shows beyond that. Without `view` it prepares every region.
+- The picture is the same pixel for pixel. Checked against a draw under a
+  projection that nothing can be read off, on 19,800 random views besides the 360
+  of the test suite: 1 to 60 times the whole map and up to 18,000 times, mirrored
+  and turned frames, contexts scaled by 0.5 to 3, moved and turned, pens of 0.3 to
+  9 with mitre limits of 1 to 10 and round and bevel joins, selected and hovered
+  regions, labels in two fonts, clip rectangles smaller than, equal to and three
+  times the canvas, over a partition with regions that try each rule (spikes
+  whose mitre reaches the canvas from outside, long names, label points off the
+  region, rings without area, positions that are no number). The same draws
+  return the same regions and pick the same region at 112,000 points. Each rule
+  was then weakened in turn (no room for the pen, for mitres, for a label's
+  width; the label point taken to lie in the box; the clip rectangle off by six
+  pixels; regions cut by it left out; an omission kept for the next canvas; the
+  context's transform ignored) and the test fails for each. The two device pixels
+  for antialiasing are a margin of safety that no test shows to be needed. The
+  rules about d3 are tested against d3 directly (`tests/unit/plane-cull.spec.mjs`):
+  a box clear of the clip rectangle produces nothing, a box inside it is passed on
+  as it is, and the label point lies within the stated bound on 44,000 shapes and
+  views up to 1e9 pixels from the origin, where the largest error is 0.07% of the
+  bound.
+- Cost of a frame under a new view, 576 regions with 76,524 ring vertices: 14.4 ms
+  with all of it in view (14.7 ms when every path is built); 3.2, 1.0 and 0.6 ms
+  at 4, 12 and 40 times that zoom, where building every path takes 6.1, 3.7 and
+  3.4 ms; with a label on every region 3.8, 1.5 and 0.9 ms, where it takes 9.7,
+  8.2 and 7.6 ms. A site that filters regions by its own view box before drawing
+  can pass the whole layer instead: the paths are then kept per layer object, and
+  `warmRegionPaths` has something to prepare.
+- **The painter leaves room for the pen under a plane frame.** `createRegionPainter`
+  already skipped what lies off the canvas there, judging borders and outlines by
+  their boxes alone: a border, or a region outlined with `outline`, up to half the
+  pen's width outside the canvas was skipped although that half of its stroke
+  shows (on a pen of 6, a band of three pixels along the edge of the canvas). They
+  are now kept when the pen brings them into view (half its width and two device
+  pixels). Which regions count as in view, and so which are filled, labelled and
+  counted in `regions`, is as before.
+
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
 region paths prepared in slices; regions out of view not projected; see

@@ -1,4 +1,4 @@
-import {geoAzimuthalEqualArea, geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoStereographic, type GeoProjection} from 'd3-geo'
+import {geoAzimuthalEqualArea, geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoGnomonic, geoIdentity, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoStereographic, type GeoProjection} from 'd3-geo'
 import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelPoint} from '../../dist/content.js'
 import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
 
@@ -190,7 +190,9 @@ function plane() {
   const timing: Record<string, number> = {}
   timing.referencePan = frames(reference, 9, n => {clear(reference); drawRegions(reference, pan(n), layer as never, style as never)})
   timing.painterPan = frames(painted, 9, n => {clear(painted); painter.draw(painted, pan(n), style)})
-  timing.referencePanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer as never, style as never)})
+  // From close by, `drawRegions` leaves out what the canvas does not show; the reference projects every region, as it always did.
+  timing.referencePanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer as never, {...style, unculled: true} as never)})
+  timing.culledPanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer as never, style as never)})
   timing.painterPanNear = frames(painted, 9, n => {clear(painted); painter.draw(painted, panNear(n), style)})
   // The same view drawn again, as for a hover: both keep their paths.
   timing.referenceStill = frames(reference, 9, n => {clear(reference); drawRegions(reference, home, layer as never, {...style, hovered: cells[n].id} as never)})
@@ -559,8 +561,339 @@ function culledCost() {
   return [run(1), run(4), run(12), run(40)]
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost}}
+
+/** A plane frame that `drawRegions` cannot read anything off: every region is projected, as before there was any leaving out. */
+function untoldPlane(projection: GeoProjection): GeoProjection {
+  return {stream: (sink: never) => projection.stream(sink)} as unknown as GeoProjection
 }
-window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost}
+/** Regions of a plane that try the rules for leaving a region out of a canvas. */
+function oddPlaneRegions(): {id: string; name: {en: string}; geometry: Shape}[] {
+  const round = (x: number, y: number, radius: number, steps = 24): Ring => {
+    const ring: Ring = []
+    for (let k = 0; k < steps; k++) ring.push([x + radius * Math.cos(k / steps * 2 * Math.PI), y + radius * Math.sin(k / steps * 2 * Math.PI)])
+    ring.push(ring[0])
+    return ring
+  }
+  /** A triangle whose corner at the point is twelve degrees wide: the longest mitre a limit of ten allows. */
+  const spike = (x: number, y: number, towards: number, length = 40): Ring => {
+    const half = 6 * Math.PI / 180
+    return [[x, y], [x - length * Math.cos(towards - half), y - length * Math.sin(towards - half)], [x - length * Math.cos(towards + half), y - length * Math.sin(towards + half)], [x, y]]
+  }
+  /** One ring that crosses itself: a large lobe one way round and a small one the other. */
+  const eight = (x: number, y: number, large: number, small: number): Ring => {
+    const ring: Ring = []
+    for (let k = 0; k <= 24; k++) ring.push([x - large + large * Math.cos(k / 24 * 2 * Math.PI), y + large * Math.sin(k / 24 * 2 * Math.PI)])
+    for (let k = 1; k < 24; k++) ring.push([x + small - small * Math.cos(k / 24 * 2 * Math.PI), y + small * Math.sin(k / 24 * 2 * Math.PI)])
+    ring.push(ring[0])
+    return ring
+  }
+  const shapes: [string, Shape][] = [
+    // Rings that run opposite ways: d3 takes one area from the other, and the label lands where the region has nothing.
+    ['wound-apart', {type: 'MultiPolygon', coordinates: [[round(200, 200, 14.2)], [round(260, 200, 10).reverse()]]}],
+    ['wound-apart-up', {type: 'MultiPolygon', coordinates: [[round(430, 150, 12)], [round(430, 190, 9).reverse()]]}],
+    ['eight', {type: 'Polygon', coordinates: [eight(110, 60, 16, 11)]}],
+    ['hole-apart', {type: 'Polygon', coordinates: [round(520, 220, 15), round(480, 250, 11).reverse()]}],
+    // Areas that cancel, or none: the label is wherever d3's rounding puts it.
+    ['cancelling', {type: 'MultiPolygon', coordinates: [[round(330, 90, 9)], [round(394, 90, 9).reverse()]]}],
+    ['sliver', {type: 'Polygon', coordinates: [[[80, 250], [180, 280], [130, 265.0000001], [80, 250]]]}],
+    ['collinear', {type: 'Polygon', coordinates: [[[300, 20], [350, 20], [420, 20], [300, 20]]]}],
+    ['hole-outside', {type: 'Polygon', coordinates: [round(100, 100, 20), round(300, 300, 30)]}],
+    ['parts-far', {type: 'MultiPolygon', coordinates: [[round(20, 20, 12)], [round(580, 380, 12)]]}],
+    ['tiny', {type: 'Polygon', coordinates: [round(250, 120, 0.004, 8)]}],
+    ['two-points', {type: 'Polygon', coordinates: [[[400, 60], [430, 70], [400, 60]]]}],
+    ['one-point', {type: 'Polygon', coordinates: [[[450, 250], [450, 250], [450, 250], [450, 250]]]}],
+    ['unclosed', {type: 'Polygon', coordinates: [[[560, 120], [590, 120], [590, 150], [560, 150], [470, 330]]]}],
+    ['empty', {type: 'Polygon', coordinates: []}],
+    ['no-parts', {type: 'MultiPolygon', coordinates: []}],
+    ['no-number', {type: 'Polygon', coordinates: [[[500, 100], [520, 100], [NaN, 120], [520, 130], [500, 100]]]}],
+    ['all-of-it', {type: 'Polygon', coordinates: [[[-900, -900], [1500, -900], [1500, 1300], [-900, 1300], [-900, -900]], round(300, 200, 260, 64).reverse()]}],
+    ['far-out', {type: 'Polygon', coordinates: [round(-300, -280, 25)]}],
+    ['far-out-too', {type: 'Polygon', coordinates: [round(980, 760, 40)]}],
+    ['spike-east', {type: 'Polygon', coordinates: [spike(150, 300, 0)]}],
+    ['spike-west', {type: 'Polygon', coordinates: [spike(450, 90, Math.PI)]}],
+    ['spike-north', {type: 'Polygon', coordinates: [spike(330, 330, Math.PI / 2)]}],
+    ['spike-south', {type: 'Polygon', coordinates: [spike(210, 60, -Math.PI / 2)]}],
+    ['spike-aslant', {type: 'Polygon', coordinates: [spike(520, 300, 0.7)]}],
+    ['long-name', {type: 'Polygon', coordinates: [round(60, 330, 7, 12)]}],
+    ['long-name-too', {type: 'Polygon', coordinates: [round(540, 40, 5, 12)]}],
+    // A square with a spur that runs out and back on itself: where a clip rectangle cuts the spur, d3 can make the whole rectangle of it.
+    ['spur', {type: 'Polygon', coordinates: [[[100, 100], [140, 100], [140, 140], [200, 140], [140, 140], [100, 140], [100, 100]]]}],
+  ]
+  return shapes.map(([id, geometry]) => ({id, name: {en: id.startsWith('long') ? `A name that reaches a long way to either side of ${id}` : id}, geometry}))
+}
+/** The first of the odd regions whose label lands away from them, the spikes and the long names. */
+const WILD = 4, SPIKES = 19, LONG = 24
+const JOINS: [CanvasLineJoin, number][] = [['miter', 10], ['miter', 10], ['round', 10], ['bevel', 10], ['miter', 4], ['miter', 1]]
+const WIDTHS = [0.8, 0.3, 1.5, 4, 9]
+/**
+ * Under a plane frame, a region that can leave no mark on the canvas is not projected: the
+ * picture and the picked regions are those of projecting every one, whatever the context's
+ * transform, the pen, the labels and the clip rectangle. The reference is drawn under a
+ * projection that nothing can be read off.
+ */
+async function planeCulled(views: number, seed = 20261209) {
+  const w = 640, h = 420
+  const partition = refineRegionLayer(mesh(15, [0, 0, 600, 400]), {maxSegment: 5, roughness: 0.2, seed: 'plane'}).layer as {id: string; regions: Cell[]}
+  const odd = oddPlaneRegions()
+  // The one that covers everything lies beneath the partition, the others on top of it, where their strokes show.
+  const layer = {...partition, regions: [...odd.filter(region => region.id === 'all-of-it'), ...partition.regions, ...odd.filter(region => region.id !== 'all-of-it')] as never[]}
+  const cells = partition.regions.filter(region => region.parent)
+  const a = canvasOf(w, h), b = canvasOf(w, h), c = canvasOf(w, h)
+  const r = rng(seed), failures: unknown[] = []
+  let told = 0, left = 0, most = 0, picks = 0, labelsIn = 0
+  /** Regions that share a path with another: those left out. */
+  const leftOut = (drawn: {path: Path2D}[]) => {
+    const uses = new Map<Path2D, number>()
+    for (const item of drawn) uses.set(item.path, (uses.get(item.path) ?? 0) + 1)
+    let count = 0
+    for (const item of drawn) if (uses.get(item.path)! > 1) count++
+    return count
+  }
+  for (let v = 0; v < views; v++) {
+    // The context: device pixels per unit, an origin moved as a bitmap with a margin moves it, now and then turned.
+    // Every third view is aimed at the point of a spike: nothing but the pen decides those.
+    const pointed = v % 3 === 0 && v > 2
+    // Every tenth has a clip rectangle three times the canvas, whose edge cuts the spur well outside the canvas.
+    const cutting = !pointed && v % 10 === 7
+    const ratio = [1, 1, 1.5, 2, 3, 0.5][v % 6], turn = !pointed && v % 13 === 12 ? (r() - 0.5) * 0.6 : 0
+    const ox = v % 4 === 1 ? Math.round(r() * 120 - 20) + 0.5 : 0, oy = v % 4 === 1 ? Math.round(r() * 80 - 20) + 0.25 : 0
+    const matrix: [number, number, number, number, number, number] = [ratio * Math.cos(turn), ratio * Math.sin(turn), -ratio * Math.sin(turn), ratio * Math.cos(turn), ox, oy]
+    // The window in the context's units, when it is not turned.
+    const wx0 = -ox / ratio, wy0 = -oy / ratio, ww = w / ratio, wh = h / ratio
+    const zoom = v < 2 ? 1 : cutting ? 1 + r() * 7 : Math.exp(r() * Math.log(60)) * (v % 17 === 16 ? 300 : 1)
+    const angle = v % 7 === 6 ? r() * 360 : 0, mirrored = v % 11 === 10, north = v % 9 !== 8
+    const extent: [[number, number], [number, number]] | null = pointed ? null : cutting ? [[wx0 - ww, wy0 - wh], [wx0 + 2 * ww, wy0 + 2 * wh]]
+      : v % 5 === 3 ? [[wx0 + ww * 0.14, wy0 + wh * 0.1], [wx0 + ww * 0.78, wy0 + wh * 0.79]] : v % 5 === 4 ? [[wx0, wy0], [wx0 + ww, wy0 + wh]] : null
+    const [join, limit] = JOINS[v % JOINS.length], width = WIDTHS[v % WIDTHS.length]
+    const labelled = v % 2 === 1, font = v % 4 === 3 ? '26px serif' : undefined
+    const depth = !pointed && v % 8 === 7 ? 1 : undefined
+    // The spike that a view of every third kind is aimed at; half of those views select it, which makes its pen the widest.
+    const spike = SPIKES + Math.floor(r() * 5)
+    const selected = v % 3 === 0 ? (r() < 0.5 ? odd[spike].id : cells[Math.floor(r() * cells.length)].id) : null
+    const hovered = v % 5 === 2 ? cells[Math.floor(r() * cells.length)].id : null
+    const plain = () => {
+      const projection = geoIdentity().reflectY(north).scale(Math.min(ww / 600, wh / 400) * 0.9 * zoom)
+      if (mirrored) projection.reflectX(true)
+      if (angle) projection.angle(angle)
+      return projection.translate([0, 0])
+    }
+    // Where the view looks: anywhere, or with something that reaches far put just outside an edge.
+    let cx = -40 + r() * 680, cy = -40 + r() * 480, px = wx0 + ww / 2, py = wy0 + wh / 2
+    const aimed = v % 3
+    const outside = () => {
+      // That point comes to lie up to 130 units outside one of the four edges.
+      const out = 0.5 + r() * 130, along = 0.1 + r() * 0.8, edge = Math.floor(r() * 4)
+      px = edge === 0 ? wx0 - out : edge === 1 ? wx0 + ww + out : wx0 + ww * along
+      py = edge === 2 ? wy0 - out : edge === 3 ? wy0 + wh + out : edge < 2 ? wy0 + wh * along : py
+    }
+    if (pointed) {
+      // The point of a spike just outside the edge it points across: its mitre reaches in, or just fails to.
+      const ring = (odd[spike].geometry as {coordinates: Ring[]}).coordinates[0], tip = ring[0]
+      cx = tip[0]; cy = tip[1]
+      const flat = plain() as unknown as (point: [number, number]) => [number, number]
+      const at = flat(tip as [number, number]), base = flat([(ring[1][0] + ring[2][0]) / 2, (ring[1][1] + ring[2][1]) / 2])
+      const dx = at[0] - base[0], dy = at[1] - base[1]
+      const carried = width * (selected === odd[spike].id ? 2.5 : 1) / 2 * (join === 'miter' && limit >= 10 ? 9.6 : 1)
+      const out = 0.3 + r() * Math.max(4, carried * 1.4), along = 0.15 + r() * 0.7
+      if (Math.abs(dx) >= Math.abs(dy)) {px = dx > 0 ? wx0 - out : wx0 + ww + out; py = wy0 + wh * along}
+      else {py = dy > 0 ? wy0 - out : wy0 + wh + out; px = wx0 + ww * along}
+    } else if (cutting) {
+      // The middle of the spur on the edge of the clip rectangle that it runs out through.
+      const flat = plain() as unknown as (point: [number, number]) => [number, number]
+      const root = flat([140, 140]), end = flat([200, 140]), dx = end[0] - root[0], dy = end[1] - root[1]
+      cx = 170; cy = 140
+      if (Math.abs(dx) >= Math.abs(dy)) {px = extent![dx > 0 ? 1 : 0][0]; py = wy0 + wh * (r() * 2.6 - 0.8)}
+      else {py = extent![dy > 0 ? 1 : 0][1]; px = wx0 + ww * (r() * 2.6 - 0.8)}
+    } else if (aimed === 1 && labelled) {
+      const ring = (odd[LONG + Math.floor(r() * 2)].geometry as {coordinates: Ring[]}).coordinates[0]
+      cx = ring[0][0]; cy = ring[0][1]
+      outside()
+    } else if (aimed === 2 && labelled) {
+      // A label that lands away from its region: the label inside an edge, the region beyond it.
+      const geometry = odd[Math.floor(r() * WILD)].geometry, flat = plain(), path = geoPath(flat as never)
+      const [lx, ly] = path.centroid(geometry as never), [[bx0, by0], [bx1, by1]] = path.bounds(geometry as never)
+      const at = (flat as unknown as {invert(point: [number, number]): [number, number]}).invert([lx, ly])
+      cx = at[0]; cy = at[1]
+      px = wx0 + ww * (0.1 + r() * 0.8); py = wy0 + wh * (0.1 + r() * 0.8)
+      const gap = Math.max(bx0 - lx, lx - bx1, by0 - ly, ly - by1), inside = 0.5 + r() * Math.max(1, gap * 1.2)
+      if (gap === bx0 - lx) px = wx0 + ww - inside
+      else if (gap === lx - bx1) px = wx0 + inside
+      else if (gap === by0 - ly) py = wy0 + wh - inside
+      else py = wy0 + inside
+    }
+    const build = () => {
+      const projection = plain()
+      const at = (projection as unknown as (point: [number, number]) => [number, number])([cx, cy])
+      projection.translate([px - at[0], py - at[1]])
+      if (extent) projection.clipExtent(extent)
+      return projection as unknown as GeoProjection
+    }
+    const style = {fill: colourOf, fillOpacity: 1, strokeWidth: width, selected, hovered, depth, font,
+      label: labelled ? (region: Cell) => region.parent ? null : region.name.en : undefined}
+    for (const ctx of [a, b, c]) {clear(ctx); ctx.setTransform(...matrix); ctx.lineJoin = join; ctx.miterLimit = limit}
+    const drawn = drawRegions(a, build(), layer as never, style as never)
+    const all = drawRegions(b, untoldPlane(build()), {...layer} as never, style as never)
+    const out = leftOut(drawn)
+    if (out) told++
+    left += out
+    if (out > most) most = out
+    let wrong = drawn.length === all.length && drawn.every((item, i) => item.region === all[i].region) ? '' : 'regions returned'
+    if (!wrong && leftOut(all)) wrong = 'the reference left regions out'
+    if (!wrong && !same(a, b)) wrong = `${Math.round(difference(a, b) * w * h)} pixels differ visibly`
+    for (let k = 0; !wrong && !turn && k < 6; k++) {
+      const pixel: [number, number] = [wx0 + r() * ww, wy0 + r() * wh]
+      picks++
+      if (pickRegion(a, drawn, pixel)?.id !== pickRegion(b, all, pixel)?.id) wrong = `pick at ${pixel}`
+    }
+    if (!wrong && v % 3 === 2) {
+      // Every path on request: the same picture, and nothing shared but what the clip rectangle cuts away.
+      const every = drawRegions(c, build(), {...layer} as never, {...style, unculled: true} as never)
+      if (!same(c, b)) wrong = 'unculled: pixels differ'
+      else if (!extent && leftOut(every)) wrong = 'unculled: regions left out'
+    }
+    // How often a label was drawn for a region whose shape was left out.
+    if (labelled && !wrong) {
+      const centroid = geoPath(build() as never).centroid
+      for (let i = 0; i < WILD; i++) {
+        const item = drawn.find(entry => entry.region.id === odd[i].id)
+        if (!item || !drawn.some(entry => entry !== item && entry.path === item.path)) continue
+        const [x, y] = centroid(odd[i].geometry as never)
+        if (x > wx0 && x < wx0 + ww && y > wy0 && y < wy0 + wh) labelsIn++
+      }
+    }
+    if (wrong && failures.length < 12) {
+      // Which of the regions left out would have shown.
+      const uses = new Map<Path2D, number>()
+      for (const item of drawn) uses.set(item.path, (uses.get(item.path) ?? 0) + 1)
+      const blamed: unknown[] = []
+      for (const item of drawn) if (uses.get(item.path)! > 1 && blamed.length < 6) {
+        clear(c); c.setTransform(...matrix); c.lineJoin = join; c.miterLimit = limit
+        drawRegions(c, untoldPlane(build()), {id: 'one', regions: [item.region]} as never, {...style, depth: undefined} as never)
+        const data = c.getImageData(0, 0, w, h).data
+        let lit = 0
+        for (let k = 0; k < data.length; k += 4) if (data[k] || data[k + 1] || data[k + 2]) lit++
+        if (lit) blamed.push({id: item.region.id, lit})
+      }
+      failures.push({v, ratio, turn, ox, oy, zoom, angle, mirrored, north, extent, join, limit, width, labelled, font, depth, selected, hovered, aimed, wrong, out, blamed})
+    }
+    for (const ctx of [a, b, c]) ctx.resetTransform()
+  }
+
+  // The same layer object on canvases of other sizes, under one projection: what one canvas left out, the next one builds.
+  const big = canvasOf(1100, 800), reference = canvasOf(1100, 800)
+  const close = () => (geoIdentity().reflectY(true).scale(6).translate([-1300, 1500]) as unknown as GeoProjection)
+  const plain = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: Cell) => region.parent ? null : region.name.en}
+  const steps: unknown[] = []
+  const agree = (ctx: CanvasRenderingContext2D, other: CanvasRenderingContext2D, name: string, projection: () => GeoProjection, style: object) => {
+    clear(ctx); clear(other)
+    const drawn = drawRegions(ctx, projection(), layer as never, style as never)
+    drawRegions(other, untoldPlane(projection()), {...layer} as never, style as never)
+    steps.push({name, out: leftOut(drawn), same: same(ctx, other)})
+  }
+  agree(a, b, 'small canvas', close, plain)
+  agree(big, reference, 'then a large one', close, plain)
+  agree(a, b, 'the small one again', close, plain)
+  // Longer labels under the same projection reach the canvas from regions that were left out.
+  const shout = {...plain, font: '40px serif', label: (region: Cell) => region.parent ? null : `${region.name.en} and a good deal more to read`}
+  agree(a, b, 'longer labels', close, shout)
+  // Every path on request, also after some were left out.
+  clear(a)
+  const every = drawRegions(a, close(), layer as never, {...plain, unculled: true} as never)
+  steps.push({name: 'every path on request', out: leftOut(every), same: leftOut(every) === 0})
+  // Prepared for a view, then drawn on a larger canvas; prepared whole, then drawn.
+  const other = () => (geoIdentity().reflectY(true).scale(7).translate([-2100, 1900]) as unknown as GeoProjection)
+  const ready = await warmRegionPaths(other(), layer as never, {view: [0, 0, w, h], labels: true})
+  agree(big, reference, `prepared for a view (${ready}), drawn on a larger canvas`, other, plain)
+  const third = () => (geoIdentity().reflectY(true).scale(5).translate([-900, 1400]) as unknown as GeoProjection)
+  const whole = await warmRegionPaths(third(), layer as never, {labels: true})
+  agree(a, b, `prepared whole (${whole}), then drawn`, third, plain)
+  // A shadow reaches further than is worked out, and some compositing paints all of the canvas: nothing is left out then.
+  for (const [name, set] of [
+    ['with a shadow', (ctx: CanvasRenderingContext2D) => {ctx.shadowColor = '#fff'; ctx.shadowBlur = 30; ctx.shadowOffsetX = 60}],
+    ['with compositing that paints outside a shape', (ctx: CanvasRenderingContext2D) => {ctx.globalCompositeOperation = 'destination-atop'}],
+  ] as [string, (ctx: CanvasRenderingContext2D) => void][]) {
+    clear(a); clear(b)
+    for (const ctx of [a, b]) {ctx.save(); set(ctx)}
+    // Without labels: the last region drawn lies off the canvas, and what it paints there decides the picture.
+    const bare = {...plain, label: undefined}
+    const marked = drawRegions(a, close(), {...layer} as never, bare as never)
+    drawRegions(b, untoldPlane(close()), {...layer} as never, bare as never)
+    for (const ctx of [a, b]) ctx.restore()
+    steps.push({name, out: leftOut(marked), same: same(a, b)})
+  }
+  return {views, regions: layer.regions.length, told, left, most, picks, labelsIn, failures, steps}
+}
+/** What leaving regions out saves under a plane frame, each frame under a view of its own. */
+function planeCost(labelled = false) {
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  // With labels, the label point of every region drawn has to be known as well.
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: labelled ? (region: Cell) => region.id : undefined}
+  const ctx = canvasOf(W, H), reference = canvasOf(W, H)
+  const view = (k: number, zoom: number) => {
+    const projection = planeFrameProjection({extent: [-110, -55, 110, 55]}, [W, H], 8)
+    const scale = projection.scale() * zoom, at: [number, number] = [12 + k * 0.4, 9 + k * 0.2]
+    return projection.scale(scale).translate([W / 2 - at[0] * scale, H / 2 + at[1] * scale])
+  }
+  const run = (zoom: number) => {
+    const times = {culled: [] as number[], all: [] as number[]}
+    let seen = 0, identical = true
+    for (let k = 0; k < 8; k++) {
+      clear(ctx); clear(reference)
+      let start = performance.now()
+      const drawn = drawRegions(ctx, view(k, zoom), layer as never, style as never)
+      ctx.getImageData(0, 0, 1, 1)
+      times.culled.push(performance.now() - start)
+      start = performance.now()
+      drawRegions(reference, view(k, zoom), {...layer} as never, {...style, unculled: true} as never)
+      reference.getImageData(0, 0, 1, 1)
+      times.all.push(performance.now() - start)
+      const paths = new Set(drawn.map(item => item.path)).size
+      seen = paths < drawn.length ? paths - 1 : paths
+      identical &&= same(ctx, reference)
+    }
+    const median = (list: number[]) => Number(list.slice().sort((p, q) => p - q)[list.length >> 1].toFixed(1))
+    return {zoom, seen, of: layer.regions.filter(region => region.parent).length, culledMs: median(times.culled), allMs: median(times.all), identical}
+  }
+  return [run(1), run(4), run(12), run(40)]
+}
+
+/**
+ * The painter under a plane frame: a border, and an outline, that lie just outside the canvas
+ * are drawn for the part of the pen that reaches in. Each is compared with the same drawing
+ * moved a hundred pixels down a taller canvas, where the region is in view.
+ */
+function painterEdge() {
+  const layer = {id: 'edge', regions: [{id: 'above', name: {en: 'above'}, geometry: {type: 'Polygon', coordinates: [[[10, 0], [90, 0], [90, 40], [10, 40], [10, 0]]]}}]}
+  const painter = createRegionPainter(layer as never)
+  // North up: the lower edge of the region lies half a pixel above the canvas.
+  const projection = () => geoIdentity().reflectY(true).scale(2).translate([0, -0.5]) as unknown as GeoProjection
+  const compare = (draw: (ctx: CanvasRenderingContext2D) => void) => {
+    const small = canvasOf(200, 60), tall = canvasOf(200, 160)
+    clear(small); clear(tall)
+    draw(small)
+    tall.save(); tall.translate(0, 100)
+    draw(tall)
+    tall.restore()
+    const p = small.getImageData(0, 0, 200, 60).data, q = tall.getImageData(0, 100, 200, 60).data
+    // A round corner cut by the edge of a canvas is smoothed a shade differently from one that is not: `most` is the largest difference of a channel.
+    let lit = 0, differing = 0, most = 0
+    for (let k = 0; k < p.length; k += 4) {
+      if (q[k] || q[k + 1] || q[k + 2]) lit++
+      const d = Math.max(Math.abs(p[k] - q[k]), Math.abs(p[k + 1] - q[k + 1]), Math.abs(p[k + 2] - q[k + 2]))
+      if (d > most) most = d
+      if (d > 24) differing++
+    }
+    small.canvas.remove(); tall.canvas.remove()
+    return {lit, differing, most}
+  }
+  return {
+    border: compare(ctx => {painter.draw(ctx, projection(), {fill: () => '#3a6', fillOpacity: 1, strokeWidth: 6, stroke: '#fff'})}),
+    outline: compare(ctx => {painter.outline(ctx, projection(), ['above'], {strokeWidth: 6})}),
+  }
+}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge}}
+}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge}
 document.body.dataset.ready = 'true'
