@@ -9,6 +9,17 @@ export interface OutlineOptions {
    * heaviest part of a pack and travel better as `encodeRegionLayers` output.
    */
   regions?: boolean
+  /**
+   * The places of entities stay unless this is false. A map of the entities reads them; a list,
+   * a search box and a time axis do not, and on a pack of places with histories they are the
+   * larger half of the entities.
+   */
+  places?: boolean
+  /**
+   * Relations stay unless this is false. Without them the outline cannot say what an item is
+   * related to: `fillContentOutline` brings the relations of the chunks it is given.
+   */
+  relations?: boolean
 }
 
 type Fields = Record<string, unknown>
@@ -41,7 +52,9 @@ const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefine
  * lineage nodes, frames, scales and ephemeris references stay.
  *
  * The outline is marked (`outline.of` names the pack) and is itself a pack: it passes
- * `validateContentPack` when the pack does, with the rules that demand evidence waived. Ship it
+ * `validateContentPack` when the pack does, with the rules that demand evidence waived. The
+ * options leave out more for a first view that does not read it (summaries, regions, the places
+ * of entities, relations); what is left out comes back with the full items. Ship it
  * with the first view and fetch the full items on demand, as chunks of `splitContentPack`
  * located through `contentPackManifest`, then combine them with `fillContentOutline`. An
  * outline shows that something exists, never how well it is supported: load the full item
@@ -49,6 +62,7 @@ const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefine
  */
 export function outlineContentPack(pack: ContentPack, options: OutlineOptions = {}): ContentPack {
   const summary = options.summaries === false ? ['summary'] : []
+  const places = options.places === false ? ['places'] : []
   const out: ContentPack = {
     format: CONTENT_PACK_FORMAT, id: `${pack.outline?.of ?? pack.id}#outline`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
     ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
@@ -76,12 +90,12 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
   })
   if (pack.scales) out.scales = pack.scales.slice()
   if (pack.entities) out.entities = pack.entities.map(entity => {
-    const item = unclaimed(entity, ['body', 'datings', ...summary])
-    if (entity.places) item.places = bare(entity.places)
+    const item = unclaimed(entity, ['body', 'datings', ...summary, ...places])
+    if (entity.places && options.places !== false) item.places = bare(entity.places)
     if (entity.names) item.names = entity.names.map(name => unclaimed(name, ['note']))
     return item
   })
-  if (pack.relations) out.relations = pack.relations.map(relation => unclaimed(relation, ['explanation']))
+  if (pack.relations && options.relations !== false) out.relations = pack.relations.map(relation => unclaimed(relation, ['explanation']))
   if (pack.frames) out.frames = bare(pack.frames)
   if (pack.ephemerides) out.ephemerides = pack.ephemerides.map(ephemeris => unclaimed(ephemeris))
   if (options.regions !== false) {

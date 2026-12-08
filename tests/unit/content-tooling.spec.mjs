@@ -541,6 +541,48 @@ describe('outline and fill', () => {
     expect(outlineContentPack(bare)).toEqual({format: 'orbcraft.content/v1', id: 'bare#outline', version: '1', producer: 'w', generatedAt: 'now', outline: {of: 'bare'}, sources: [], claims: []})
   })
 
+  test('the places of entities and the relations can be left out, and come back with the full items', () => {
+    const pack = fullPack()
+    const before = serializeContentPack(pack)
+    const plain = outlineContentPack(pack)
+    const outline = outlineContentPack(pack, {places: false, relations: false})
+    expect(serializeContentPack(pack)).toBe(before)
+    expect(pack.entities[0].places.length).toBe(2)
+    expect('places' in outline.entities[0]).toBe(false)
+    expect(Object.keys(outline.entities[0])).toEqual(Object.keys(pack.entities[0]).filter(key => key !== 'body' && key !== 'datings' && key !== 'places'))
+    expect('relations' in outline).toBe(false)
+    // Nothing else changes.
+    expect(Object.keys(outline)).toEqual(Object.keys(plain).filter(key => key !== 'relations'))
+    for (const key of Object.keys(outline)) if (key !== 'entities') expect(outline[key]).toEqual(plain[key])
+    expect(outline.entities.map(entity => ({...entity, places: 0}))).toEqual(plain.entities.map(entity => ({...entity, places: 0})))
+    expect(validateContentPack(outline)).toEqual([])
+    expect(outlineContentPack(pack, {places: true, relations: true})).toEqual(plain)
+    // Each on its own.
+    expect(outlineContentPack(pack, {places: false}).relations).toEqual(plain.relations)
+    expect(outlineContentPack(pack, {relations: false}).entities).toEqual(plain.entities)
+
+    // A larger pack, with everything left out that can be: the chunks make it whole again.
+    const large = makePack({entities: 300, layers: 2, seed: 5})
+    expect(large.relations.length).toBeGreaterThan(100)
+    expect(large.entities.filter(entity => entity.places?.length).length).toBeGreaterThan(50)
+    const slim = outlineContentPack(large, {summaries: false, regions: false, places: false, relations: false})
+    expect(validateContentPack(slim)).toEqual([])
+    expect(serializeContentPack(slim).length).toBeLessThan(serializeContentPack(outlineContentPack(large, {summaries: false, regions: false})).length * 0.8)
+    const chunks = splitContentPack(large, {chunkOf: item => item.kind === 'entity' ? item.value.type : item.kind === 'claim' || item.kind === 'source' ? null : item.kind})
+    const all = fillContentOutline(slim, [...chunks.values()])
+    expect(all.outlined).toBe(0)
+    expect(all.conflicts).toEqual([])
+    expect(all.pack.outline).toBeUndefined()
+    expect(comparePackContents(large, all.pack)).toEqual([])
+    expect(validateContentPack(all.pack)).toEqual([])
+    // One chunk brings its relations and the places of its entities; the other entities stay without places.
+    const persons = large.entities.filter(entity => entity.type === 'person')
+    const some = fillContentOutline(slim, [chunks.get('person'), chunks.get('relation')])
+    expect(some.pack.relations.map(relation => relation.id).sort()).toEqual(large.relations.map(relation => relation.id).sort())
+    expect(some.pack.entities.filter(entity => 'places' in entity).map(entity => entity.ref)).toEqual(persons.filter(entity => 'places' in entity).map(entity => entity.ref))
+    expect(some.outlined).toBeGreaterThan(0)
+  })
+
   test('an outline validates when its pack does; only the marker waives the rules that demand evidence', () => {
     const pack = fullPack()
     const outline = outlineContentPack(pack)
