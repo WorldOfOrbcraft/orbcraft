@@ -4,6 +4,7 @@ import {
   encodeRegionLayers, encodeRegionTopology, rankRegionTopology, refineRegionLayer, refineRegionLayers, regionAdjacency, regionBorders, regionDepths,
   regionLayerLevels, simplifyRegionLayer, simplifyRegionLayers, topologyAtLevel, topologyStats, topologyToLayers,
   REFINEMENT_RECIPE_FORMAT, REGION_ENCODING_FORMAT, REGION_TOPOLOGY_FORMAT,
+  coreProfile, createRegistry, deepTimeProfile, journeyFrames, planarMetric, settingProfile, spaceProfile,
 } from '../../src/content/index.ts'
 
 function rng(seed) {
@@ -417,5 +418,48 @@ describe('compact region encoding', () => {
     const one = encodeRegionLayers(refined[0]), all = encodeRegionLayers(refined)
     expect(JSON.stringify(decodeRegionLayers(all))).toBe(JSON.stringify(refined))
     expect(all.length).toBeLessThan(one.length * 1.6)
+  })
+})
+
+describe('vocabulary and journeys', () => {
+  test('siblings, people in places and a space profile', () => {
+    const core = createRegistry([coreProfile])
+    expect(core.relationTypes.get('sibling-of')).toMatchObject({symmetric: true, from: ['person'], to: ['person']})
+    expect(core.relationTypes.get('located-in').from).toContain('person')
+    const space = createRegistry([spaceProfile])
+    expect(space.profiles).toEqual(['core', 'space'])
+    for (const type of ['celestial-body', 'planet', 'comet', 'spacecraft', 'mission', 'feature', 'discoverer']) expect(space.entityTypes.has(type)).toBe(true)
+    expect(space.entityTypes.get('asteroid').extends).toBe('small-body')
+    for (const kind of ['discovery', 'launch', 'arrival', 'flyby', 'landing', 'entry', 'impact', 'sample-return', 'milestone', 'observation', 'end']) expect(space.eventKinds.has(kind)).toBe(true)
+    expect(space.relationTypes.get('orbits').inverse.id).toBe('orbited-by')
+    // Composed after deep time, the exploration sense of an impact replaces the Earth-system one; the other order keeps the latter.
+    expect(createRegistry([deepTimeProfile, spaceProfile]).eventKinds.get('impact').group).toBe('exploration')
+    expect(createRegistry([spaceProfile, deepTimeProfile]).eventKinds.get('impact').group).toBe('earth-system')
+    expect(createRegistry([settingProfile, spaceProfile]).entityTypes.has('character')).toBe(true)
+  })
+
+  test('a journey replays leg after leg in proportion to length', () => {
+    const leg = (id, from, to, extra = {}) => ({id, from: {kind: 'place', position: from}, to: {kind: 'place', position: to}, time: {older: 10, younger: 0}, routeStatus: 'schematic', claims: [], ...extra})
+    const journey = {id: 'j', ref: 'x:dispersal:j', title: {en: 'J'}, subject: 'x:entity:s', subjectKind: 'person', claims: [],
+      legs: [leg('a', [0, 0], [30, 0]), leg('gate', [30, 0], [31, 0], {routeStatus: 'endpoints-only'}), leg('b', [30, 0], [30, 10])]}
+    const at = fraction => journeyFrames(journey, fraction, {metric: planarMetric, maxStepDegrees: 1})
+    expect(at(0)).toEqual([])
+    const early = at(0.375)
+    expect(early.map(f => f.leg.id)).toEqual(['a'])
+    expect(early[0].progress).toBeCloseTo(0.5, 12)
+    expect(early[0].head[0]).toBeCloseTo(15, 12)
+    expect(early[0].travelled.at(-1)).toEqual(early[0].head)
+    // Exactly at the end of the first leg the second has not started.
+    expect(at(0.75).map(f => [f.leg.id, f.progress])).toEqual([['a', 1]])
+    const late = at(0.875)
+    expect(late.map(f => [f.leg.id, f.progress])).toEqual([['a', 1], ['b', 0.5]])
+    expect(late[1].head).toEqual([30, 5])
+    expect(at(1).map(f => [f.leg.id, f.progress])).toEqual([['a', 1], ['b', 1]])
+    expect(at(7).map(f => f.progress)).toEqual([1, 1])
+    expect(at(-1)).toEqual([])
+    // On a sphere the head lies on the great circle.
+    const globe = journeyFrames({...journey, legs: [leg('g', [0, 0], [90, 0])]}, 0.5)
+    expect(globe[0].head[0]).toBeCloseTo(45, 9)
+    expect(globe[0].head[1]).toBeCloseTo(0, 9)
   })
 })

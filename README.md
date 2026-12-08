@@ -36,9 +36,9 @@ bun add ./dajiaohuang-orbcraft-0.9.2.tgz
 
 按上表选择单独的外部引擎入口可隔离打包依赖。`/integrations` 继续提供全部桥接及同步 3D Tiles API，`/integrations/engines` 汇总外部引擎挂载函数。
 
-iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，宿主需要固定双方共用的 Three 版本。
+iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，宿主需要固定双方共用的 Three 版本。iTowns 对 `@itowns/geographic` 只声明了版本范围，而兼容补丁针对 2.46.0，所以这个包也要固定。
 
-使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"three": "0.184.0"}`，然后运行：
+使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"three": "0.184.0", "@itowns/geographic": "2.46.0"}`，然后运行：
 
 ```sh
 bun add --exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4

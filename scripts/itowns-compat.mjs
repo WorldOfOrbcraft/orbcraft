@@ -7,7 +7,7 @@ import {dependencyRoot} from './dependency-root.mjs'
 async function exactDependency(name, version, parent) {
   const root = await dependencyRoot(name, parent)
   const actual = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version
-  if (actual !== version) throw Error(`Orbcraft compatibility requires ${name}@${version}; installed ${actual}`)
+  if (actual !== version) throw Error(`Orbcraft compatibility requires ${name}@${version}; installed ${actual}. Pin it in the host package.json: "overrides": {"${name}": "${version}"}`)
   return root
 }
 
