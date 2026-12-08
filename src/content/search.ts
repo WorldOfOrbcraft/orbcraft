@@ -1,4 +1,5 @@
 import type {ContentPack, LocalizedText} from './types'
+import {runInSlices, runToEnd, type SliceOptions} from '../data/slices'
 
 export const SEARCH_INDEX_FORMAT = 'orbcraft.search/v1'
 
@@ -119,11 +120,11 @@ function queryTokens(text: string): {term: string; word: boolean}[] {
 
 const valuesOf = (value: string | readonly string[] | undefined): readonly string[] => value === undefined ? [] : typeof value === 'string' ? [value] : value
 
-/**
- * Builds a full-text index. Documents keep their order (ties in results break by `ref`, then
- * order); the input is not modified. At most 15 distinct field names.
- */
-export function buildSearchIndex(documents: readonly SearchDocument[], options: SearchOptions = {}): SearchIndex {
+/** Terms handled between two pauses of a sliced build. */
+const TERM_RUN = 2048
+
+/** The build as steps: it yields after every document and after every run of terms. */
+function* buildSteps(documents: readonly SearchDocument[], options: SearchOptions): Generator<undefined, SearchIndex, undefined> {
   const weightsBy = options.weights ?? DEFAULT_WEIGHTS
   const labelFields = new Set(options.labelFields ?? ['name', 'alias'])
   const fields: string[] = [], fieldIndex = new Map<string, number>()
@@ -136,7 +137,8 @@ export function buildSearchIndex(documents: readonly SearchDocument[], options: 
   let packedOf = new Int32Array(1024) // per term, for the current document
   const touched: number[] = []
   const refs: string[] = [], kinds: string[] = [], kindIndex = new Map<string, number>(), kindOf: number[] = [], labels: string[] = []
-  for (let d = 0; d < documents.length; d++) {
+  // The work stays in plain functions; the generator only says where a build may pause.
+  const add = (d: number) => {
     const doc = documents[d]
     refs.push(doc.ref)
     if (doc.kind === undefined) kindOf.push(-1)
@@ -166,22 +168,71 @@ export function buildSearchIndex(documents: readonly SearchDocument[], options: 
     touched.length = 0
     labels.push(docLabels.join('\n'))
   }
-  const order = termText.map((_, i) => i).sort((a, b) => termText[a] < termText[b] ? -1 : termText[a] > termText[b] ? 1 : 0)
+  for (let d = 0; d < documents.length; d++) {add(d); yield}
+  // Terms in UTF-16 code unit order. They are grouped by their first unit and each group is
+  // sorted on its own, which gives the order of one sort in steps a build can pause between.
+  const groups = new Map<number, number[]>()
+  const group = (from: number, to: number) => {
+    for (let id = from; id < to; id++) {
+      const first = termText[id].length ? termText[id].charCodeAt(0) : -1
+      const members = groups.get(first)
+      if (members) members.push(id)
+      else groups.set(first, [id])
+    }
+  }
+  for (let id = 0; id < termText.length; id += TERM_RUN * 8) {group(id, Math.min(termText.length, id + TERM_RUN * 8)); yield}
+  const order: number[] = []
+  let sorted = 0
+  for (const first of [...groups.keys()].sort((a, b) => a - b)) {
+    const members = groups.get(first)!
+    members.sort((a, b) => termText[a] < termText[b] ? -1 : termText[a] > termText[b] ? 1 : 0)
+    for (let i = 0; i < members.length; i++) order.push(members[i])
+    if ((sorted += members.length) >= TERM_RUN) {sorted = 0; yield}
+  }
+  yield
   // Frequency words by use, most used first (ties by value), so common words get small codes.
   const uses = new Map<number, number>()
-  for (const list of docsOf) for (let i = 1; i < list.length; i += 2) uses.set(list[i], (uses.get(list[i]) ?? 0) + 1)
+  const count = (from: number, to: number) => {
+    for (let t = from; t < to; t++) {
+      const list = docsOf[t]
+      for (let i = 1; i < list.length; i += 2) uses.set(list[i], (uses.get(list[i]) ?? 0) + 1)
+    }
+  }
+  for (let t = 0; t < docsOf.length; t += TERM_RUN) {count(t, Math.min(docsOf.length, t + TERM_RUN)); yield}
   const codes = [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || a - b)
   const codeOf = new Map(codes.map((word, i) => [word, i]))
   const K = codes.length
   const terms: string[] = [], counts: number[] = [], postings: number[] = []
-  for (const id of order) {
-    terms.push(termText[id])
-    const list = docsOf[id]
-    counts.push(list.length / 2)
-    let last = 0
-    for (let i = 0; i < list.length; i += 2) {postings.push((list[i] - last) * K + codeOf.get(list[i + 1])!); last = list[i]}
+  const write = (from: number, to: number) => {
+    for (let o = from; o < to; o++) {
+      const id = order[o]
+      terms.push(termText[id])
+      const list = docsOf[id]
+      counts.push(list.length / 2)
+      let last = 0
+      for (let i = 0; i < list.length; i += 2) {postings.push((list[i] - last) * K + codeOf.get(list[i + 1])!); last = list[i]}
+    }
   }
+  for (let o = 0; o < order.length; o += TERM_RUN) {write(o, Math.min(order.length, o + TERM_RUN)); yield}
   return {format: SEARCH_INDEX_FORMAT, fields, weights: fields.map(f => weightsBy[f] ?? 1), refs, kinds, kindOf, labels, terms, counts, codes, postings}
+}
+
+/**
+ * Builds a full-text index. Documents keep their order (ties in results break by `ref`, then
+ * order); the input is not modified. At most 15 distinct field names.
+ */
+export function buildSearchIndex(documents: readonly SearchDocument[], options: SearchOptions = {}): SearchIndex {
+  return runToEnd(buildSteps(documents, options))
+}
+
+/**
+ * `buildSearchIndex` in slices: the same index, built without holding the thread for more
+ * than about `budgetMs` at a time (default 8), so a page keeps answering input while a large
+ * index is built. A single document is never split. Rejects with the signal's reason when
+ * aborted. Do not change `documents` before the promise settles.
+ */
+export function buildSearchIndexAsync(documents: readonly SearchDocument[], options: SearchOptions & SliceOptions = {}): Promise<SearchIndex> {
+  return runInSlices(buildSteps(documents, options), options)
 }
 
 interface Prepared {

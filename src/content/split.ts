@@ -1,4 +1,4 @@
-import {sha256Hex} from '../data/verified'
+import {sha256Hex} from '../data/sha256'
 import {serializeContentPack} from './pack'
 import {
   visitAssignment, visitClaim, visitDispersal, visitEntity, visitEphemeris, visitEvent, visitFrame, visitLayer, visitRelation, visitTree,
