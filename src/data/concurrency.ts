@@ -2,6 +2,8 @@ import {debounce, throttle, type Debounced, type Throttled} from './timing'
 
 // Kept in their own module so `orbcraft/react/hooks` does not pull in the rest of this file.
 export {debounce, throttle, type Debounced, type Throttled}
+// Also on its own, so that `orbcraft/content` can slice its long builds without this file.
+export {eachInSlices, runInSlices, runToEnd, timeSlicer, yieldToEventLoop, type SliceOptions} from './slices'
 
 /** Reject when `signal` aborts without cancelling the shared operation itself. */
 export function raceAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> {

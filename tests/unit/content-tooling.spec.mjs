@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'bun:test'
 import {contentPackDigest, layerAt, mergeContentPacks, regionHoldersAt, serializeContentPack, validateContentPack} from '../../src/content/index.ts'
 import {auditContentPack} from '../../src/content/audit.ts'
-import {SEARCH_INDEX_FORMAT, buildSearchIndex, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {SEARCH_INDEX_FORMAT, buildSearchIndex, buildSearchIndexAsync, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
 import {
   assignmentTimeIndex, createTimeIndex, entityTimeIndex, eventTimeIndex, holdersAt, layerTimeIndex, legTimeIndex, relationTimeIndex,
 } from '../../src/content/timeindex.ts'
@@ -215,6 +215,27 @@ describe('search index', () => {
   test('rejects more than 15 fields', () => {
     const fields = Object.fromEntries(Array.from({length: 16}, (_, i) => [`f${i}`, 'x']))
     expect(() => buildSearchIndex([{ref: 'a', fields}])).toThrow(RangeError)
+  })
+
+  test('the sliced build gives the same index whatever the budget, and stops when aborted', async () => {
+    const documents = searchDocumentsOf(makePack({entities: 120, seed: 3, bodyWords: 30}))
+    const before = JSON.stringify(documents)
+    const built = buildSearchIndex(documents)
+    expect(await buildSearchIndexAsync(documents)).toEqual(built)
+    expect(JSON.stringify(documents)).toBe(before)
+    // A pause after every document and every run of terms.
+    const few = documents.slice(0, 50)
+    expect(await buildSearchIndexAsync(few, {budgetMs: 0})).toEqual(buildSearchIndex(few))
+    const options = {weights: {name: 3, body: 2}, labelFields: ['name']}
+    expect(await buildSearchIndexAsync(documents, {...options, budgetMs: 1})).toEqual(buildSearchIndex(documents, options))
+    expect(await buildSearchIndexAsync([])).toEqual(buildSearchIndex([]))
+
+    const controller = new AbortController()
+    const pending = buildSearchIndexAsync(documents, {budgetMs: 0, signal: controller.signal})
+    controller.abort(new Error('closed'))
+    await expect(pending).rejects.toThrow('closed')
+    const fields = Object.fromEntries(Array.from({length: 16}, (_, i) => [`f${i}`, 'x']))
+    await expect(buildSearchIndexAsync([{ref: 'a', fields}])).rejects.toThrow(RangeError)
   })
 })
 
