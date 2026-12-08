@@ -305,6 +305,27 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 }
 // --- end library-hotspot-optimization ---
 
+// --- search without an index (0.14.1) ---
+{
+  const {buildSearchIndex, createScanSearch, searchContent} = await import('@dajiaohuang/orbcraft/content')
+  // 3000 documents of made-up words with accents, in two scripts: about 0.5 MB of text.
+  const random = (() => { let s = 31; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const syllables = ['ka', 'ran', 'do', 'el', 'mir', 'tha', 'ost', 'un', 'gar', 'eny', 'lo', 'sse', 'bar', 'ad', 'ur', 'in', 'is', 'ael', 'gon', 'dol', 'ith', 'mor'], han = ['山', '河', '城', '王', '国', '北', '南', '海', '林', '关', '道', '州', '东', '西']
+  const pick = list => list[Math.floor(random() * list.length)]
+  const word = () => Array.from({length: 1 + Math.floor(random() * 3)}, () => pick(syllables)).join('')
+  const cjk = () => Array.from({length: 2 + Math.floor(random() * 3)}, () => pick(han)).join('')
+  const documents = Array.from({length: 3000}, (_, i) => ({ref: `d:${i}`, kind: i % 3 ? 'entity:place' : 'event', fields: {
+    name: [`${word()} ${word()}`.replace(/^./, c => c.toUpperCase()), cjk()], alias: i % 4 ? undefined : [`${word()}-${word()}`],
+    summary: Array.from({length: 12}, () => word()).join(' ') + '. ' + Array.from({length: 6}, () => cjk()).join('，') + '。'}}))
+  const queries = ['ran', 'gondol', 'ith mor', 'ostun', '山河', 'ae', 'kaka do', 'zz']
+  measure('search: fold 3000 documents and scan them for one word', () => createScanSearch(documents).search('mir', {limit: 5}).map(hit => [hit.ref, hit.score]))
+  const scan = createScanSearch(documents)
+  measure('search: scan 3000 documents for eight queries', () => queries.map(query => { const hits = scan.search(query, {limit: Infinity}); return [hits.length, hits[0]?.ref, hits[0]?.score] }))
+  const index = buildSearchIndex(documents)
+  measure('search: eight queries inside the words of an index', () => queries.map(query => { const hits = searchContent(index, query, {limit: Infinity, within: true}); return [hits.length, hits[0]?.ref, hits[0]?.score] }))
+}
+// --- search without an index ---
+
 // --- regions: refinement, topology, levels of detail, encoding (0.14.0) ---
 {
   const {

@@ -55,3 +55,6 @@
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: dissolve the cells into their blocks","medianMs":4.898400000000038,"hash":"5867f6c2ed15f0ac0d4079681b02cc8923672f184e1557f6d85b2cf5375e179c"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: encode 40 time slices of 441 cells","medianMs":124.27070000000094,"hash":"ff0e51220e0c8fdc7d304f2e34d103b70ce8809ce385de74fb2fc63930012819"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: decode 40 time slices of 441 cells","medianMs":1.449399999999514,"hash":"6ddf2288083820e21fbf23ee082abefeafd1ffe68d327b9b0086c3ddd727d64e"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"search: fold 3000 documents and scan them for one word","medianMs":3.713099999999031,"hash":"ea25153357fd7979f0557ea428cfbbddb421c87c5113070a80944dc066a52d31"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"search: scan 3000 documents for eight queries","medianMs":4.092700000001059,"hash":"b22464ca892381218962b1069d49e21e256847da410f69fad9e52d6f1d63ad1d"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"search: eight queries inside the words of an index","medianMs":3.7022000000015396,"hash":"035a6e145eca016ae2972dddfc249dad36ff27abf751d10d760c023aeb17ae63"}
