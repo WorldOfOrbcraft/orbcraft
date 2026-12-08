@@ -1,5 +1,6 @@
 import type {AgeBasis, AgeInterval, AgeUnit, LocalizedText, TimeAxis} from './types'
 import {formatTime, formatTimeValue} from './calendar'
+import {localeNumber} from './numberFormat'
 
 /** Years before 1950 for each display unit. */
 const UNIT_YEARS: Record<string, number> = {Ga: 1e9, Ma: 1e6, ka: 1e3, 'a BP': 1}
@@ -52,7 +53,7 @@ function trim(value: number, digits: number): string {
 export function formatAgeValue(bp: number, unit = preferredUnit(bp), language: keyof LocalizedText = 'en'): string {
   if (unit === 'BCE/CE') {
     const year = bpToCalendarYear(bp)
-    const label = Math.round(Math.abs(year)).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')
+    const label = localeNumber(Math.round(Math.abs(year)), language === 'zh' ? 'zh-CN' : 'en-US')
     if (language === 'zh') return year < 0 ? `公元前 ${label} 年` : `公元 ${label} 年`
     return year < 0 ? `${label} BCE` : `${label} CE`
   }

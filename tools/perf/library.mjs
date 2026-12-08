@@ -269,4 +269,37 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 }
 // --- content-tooling ---
 
+// --- library-hotspot-optimization (0.14.0) ---
+// Content model paths the sites run at build time (validate, serialize, merge) and on every
+// time-slider frame (dispersal frames, date formatting), on a synthetic pack shaped like the
+// site packs: 20000 claims, 3000 events, 3000 entities, 6000 relations, 1200 legs, 5000 nodes.
+{
+  const {syntheticPack} = await import('./content-fixtures.mjs')
+  const content = await import('@dajiaohuang/orbcraft/content')
+  const pack = syntheticPack()
+  const canonicalPack = JSON.parse(content.serializeContentPack(pack))
+  const parsedCopy = JSON.parse(JSON.stringify(pack))
+  const textHash = text => createHash('sha256').update(text).digest('hex')
+  measure('validate a synthetic 20000-claim content pack', () => content.validateContentPack(pack, {topology: false, world: content.earthWorld()}).map(p => `${p.path}: ${p.message}`))
+  measure('serialize a synthetic content pack with unsorted keys', () => textHash(content.serializeContentPack(pack)))
+  measure('serialize an already canonical content pack', () => textHash(content.serializeContentPack(canonicalPack)))
+  measure('merge a content pack with a parsed copy of itself', () => {
+    const merged = content.mergeContentPacks('merged', [pack, parsedCopy], '2026-12-08T00:00:00Z')
+    return [merged.conflicts, merged.pack.claims.length, merged.pack.events.length]
+  })
+  measure('check a 5000-node lineage tree', () => content.checkLineage(pack.trees[0]))
+  const ages = Array.from({length: 30}, (_, i) => 1.2e6 - i * 40000)
+  measure('dispersal frames for 1200 legs at 30 ages', () => ages.map(age => {
+    let points = 0, sum = 0
+    const frames = content.dispersalFrames(pack.dispersals, age)
+    for (const frame of frames) { points += frame.line.length + frame.travelled.length; sum += frame.head[0] * 3 + frame.head[1] }
+    return [frames.length, points, sum]
+  }))
+  const intervals = Array.from({length: 3000}, (_, i) => ({older: 12000 - i * 3, younger: 11000 - i * 3.5, basis: 'historical'}))
+  measure('format 3000 calendar-year intervals in two languages', () => intervals.map((interval, i) => content.formatInterval(undefined, interval, i % 2 ? 'zh' : 'en') + content.formatTime(interval, undefined, {language: i % 2 ? 'en' : 'zh'})))
+  const instants = Array.from({length: 2000}, (_, i) => new Date(Date.UTC(1975 + i % 50, i % 12, 1 + i % 28, i % 24)).toISOString())
+  measure('convert 2000 instants UTC to TDB and back', () => instants.map(iso => content.convertInstant(content.convertInstant(iso, 'UTC', 'TDB'), 'TDB', 'UTC')))
+}
+// --- end library-hotspot-optimization ---
+
 if (failures.length) throw Error(failures.join('; '))

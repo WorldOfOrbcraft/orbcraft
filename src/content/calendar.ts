@@ -1,4 +1,5 @@
 import type {AgeInterval, Calendar, LocalizedText, TimeAxis, TimeSystem} from './types'
+import {localeNumber} from './numberFormat'
 
 /**
  * Time systems: every world (Earth, a game setting, a novel) stores time on one axis where
@@ -90,7 +91,7 @@ export function formatInCalendar(calendar: Calendar, value: number, language: La
   const before = year < 0
   const era = before && calendar.eraBefore ? calendar.eraBefore : calendar.era
   const abs = Math.abs(Math.round(year * 100) / 100)
-  const n = abs.toLocaleString(locale(language))
+  const n = localeNumber(abs, locale(language))
   const sign = before && !calendar.eraBefore ? '-' : ''
   return language === 'zh' ? `${text(era, language)} ${sign}${n} 年` : `${sign}${n} ${text(era, language)}`
 }

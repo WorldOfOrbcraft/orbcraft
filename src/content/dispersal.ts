@@ -9,12 +9,11 @@ export function anchorPosition(anchor: PlaceRef | AreaRef): LonLat {
 
 /** Distance and interpolation of a frame: great circles on spheres, straight lines on planes. */
 export interface FrameMetric {distance(a: LonLat, b: LonLat): number; interpolate(a: LonLat, b: LonLat): (t: number) => LonLat; stepUnits: number}
-export const sphericalMetric: FrameMetric = {distance: geoDistance, interpolate: (a, b) => geoInterpolate(a, b) as (t: number) => LonLat, stepUnits: Math.PI / 180}
-export const planarMetric: FrameMetric = {
-  distance: (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]),
-  interpolate: (a, b) => t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-  stepUnits: 1,
-}
+const sphericalInterpolate = (a: LonLat, b: LonLat) => geoInterpolate(a, b) as (t: number) => LonLat
+const planarDistance = (a: LonLat, b: LonLat) => Math.hypot(b[0] - a[0], b[1] - a[1])
+const planarInterpolate = (a: LonLat, b: LonLat) => (t: number): LonLat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+export const sphericalMetric: FrameMetric = {distance: geoDistance, interpolate: sphericalInterpolate, stepUnits: Math.PI / 180}
+export const planarMetric: FrameMetric = {distance: planarDistance, interpolate: planarInterpolate, stepUnits: 1}
 
 /**
  * Densifies a polyline along great circles so it bends correctly on any projection.
@@ -39,7 +38,49 @@ export function legControlPoints(leg: DispersalLeg): LonLat[] {
   return [anchorPosition(leg.from), ...(leg.via ?? []).map(v => v.position), anchorPosition(leg.to)]
 }
 export function legLine(leg: DispersalLeg, maxStepDegrees = 2, metric: FrameMetric = sphericalMetric): LineString {
-  return {type: 'LineString', coordinates: densifyGreatCircle(legControlPoints(leg), maxStepDegrees, metric)}
+  const cached = densifiedLeg(leg, maxStepDegrees, metric)
+  return {type: 'LineString', coordinates: cached ? pointsOf(cached.coords) : densifyGreatCircle(legControlPoints(leg), maxStepDegrees, metric)}
+}
+
+/**
+ * Densified line of a leg kept per leg object, so a time slider does not re-run the great-circle
+ * densification and distances for every leg on every frame. Only the built-in metrics are cached
+ * (their functions are pure); an entry is reused only while the step, the metric functions and
+ * every control point are unchanged, so legs edited in place are recomputed. Callers always get
+ * fresh arrays.
+ */
+interface DensifiedLeg {step: number; distance: FrameMetric['distance']; interpolate: FrameMetric['interpolate']; stepUnits: number; control: Float64Array; coords: Float64Array; lengths?: Float64Array}
+const densified = new WeakMap<DispersalLeg, DensifiedLeg>()
+function builtinMetric(metric: FrameMetric): boolean {
+  return (metric.distance === geoDistance && metric.interpolate === sphericalInterpolate) || (metric.distance === planarDistance && metric.interpolate === planarInterpolate)
+}
+function densifiedLeg(leg: DispersalLeg, step: number, metric: FrameMetric): DensifiedLeg | undefined {
+  if (!builtinMetric(metric)) return undefined
+  const control = legControlPoints(leg)
+  for (const p of control) if (typeof p[0] !== 'number' || typeof p[1] !== 'number') return undefined
+  const cached = densified.get(leg)
+  if (cached && Object.is(cached.step, step) && cached.distance === metric.distance && cached.interpolate === metric.interpolate && Object.is(cached.stepUnits, metric.stepUnits) && sameControl(cached.control, control)) return cached
+  const line = densifyGreatCircle(control, step, metric)
+  const coords = new Float64Array(line.length * 2)
+  for (let i = 0; i < line.length; i++) {coords[2 * i] = line[i][0]; coords[2 * i + 1] = line[i][1]}
+  const entry: DensifiedLeg = {step, distance: metric.distance, interpolate: metric.interpolate, stepUnits: metric.stepUnits, control: flatten(control), coords}
+  densified.set(leg, entry)
+  return entry
+}
+function flatten(points: readonly LonLat[]): Float64Array {
+  const out = new Float64Array(points.length * 2)
+  for (let i = 0; i < points.length; i++) {out[2 * i] = points[i][0]; out[2 * i + 1] = points[i][1]}
+  return out
+}
+function sameControl(flat: Float64Array, points: readonly LonLat[]): boolean {
+  if (flat.length !== points.length * 2) return false
+  for (let i = 0; i < points.length; i++) if (!Object.is(flat[2 * i], points[i][0]) || !Object.is(flat[2 * i + 1], points[i][1])) return false
+  return true
+}
+function pointsOf(coords: Float64Array): LonLat[] {
+  const out: LonLat[] = new Array(coords.length >> 1)
+  for (let i = 0; i < out.length; i++) out[i] = [coords[2 * i], coords[2 * i + 1]]
+  return out
 }
 
 /** Cumulative great-circle distances (radians) along a line. */
@@ -99,6 +140,26 @@ export function dispersalFrames(dispersals: readonly Dispersal[], bp: number, op
     if (isEndpointLeg(leg) || anchorFrame(leg, leg.from) !== options.frame) continue
     const progress = legProgress(leg, bp)
     if (progress === 0 || (progress === 1 && options.includeFinished === false)) continue
+    const cached = densifiedLeg(leg, options.maxStepDegrees === undefined ? 2 : options.maxStepDegrees, metric)
+    if (cached && cached.coords.length) {
+      // Same steps as `alongLine`, with the cumulative distances computed once per cached line.
+      const line = pointsOf(cached.coords)
+      const lengths = cached.lengths ??= Float64Array.from(cumulative(line, metric))
+      const f = Math.min(1, Math.max(0, progress)), total = lengths[lengths.length - 1]
+      let position: LonLat, travelled: LonLat[]
+      if (total === 0 || f === 0) {position = line[0]; travelled = [line[0]]}
+      else {
+        const target = f * total
+        let i = 1
+        while (i < lengths.length - 1 && lengths[i] < target) i++
+        const segment = lengths[i] - lengths[i - 1]
+        position = segment === 0 ? line[i] : metric.interpolate(line[i - 1], line[i])((target - lengths[i - 1]) / segment)
+        travelled = line.slice(0, i)
+        travelled.push(position)
+      }
+      frames.push({dispersal, leg, status: leg.routeStatus, progress, line, travelled, head: position})
+      continue
+    }
     const line = legLine(leg, options.maxStepDegrees, metric).coordinates as LonLat[]
     const {position, travelled} = alongLine(line, progress, metric)
     frames.push({dispersal, leg, status: leg.routeStatus, progress, line, travelled, head: position})

@@ -1,4 +1,4 @@
-import {sha256Hex} from '../data/verified'
+import {sha256Hex} from '../data/sha256'
 import {checkLeg} from './dispersal'
 import {checkLineage} from './lineage'
 import {checkChronoScale} from './scale'
@@ -231,10 +231,74 @@ export function parseContentPack(input: string | unknown, options: ValidateOptio
   return pack
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical)
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value as object).sort().filter(k => (value as Record<string, unknown>)[k] !== undefined).map(k => [k, canonical((value as Record<string, unknown>)[k])]))
+/**
+ * Values that `JSON.stringify` writes exactly as they are once their keys are sorted: arrays and
+ * objects with the ordinary prototype and no `toJSON`. Others (dates, class instances, boxed
+ * primitives) go through the generic copy.
+ */
+function isPlainArray(value: object): value is unknown[] {
+  return Array.isArray(value) && Object.getPrototypeOf(value) === Array.prototype && typeof (value as {toJSON?: unknown}).toJSON !== 'function'
+}
+function isPlainObject(value: object): value is Record<string, unknown> {
+  const proto = Object.getPrototypeOf(value)
+  return (proto === Object.prototype || proto === null) && typeof (value as {toJSON?: unknown}).toJSON !== 'function'
+}
+function sortedKeys(keys: string[]): boolean {
+  for (let i = 1; i < keys.length; i++) if (!(keys[i - 1] < keys[i])) return false
+  return true
+}
+/** The generic copy: sorted keys, undefined values dropped, arrays mapped. */
+function canonicalCopy(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalCopy)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value as object).sort().filter(k => (value as Record<string, unknown>)[k] !== undefined).map(k => [k, canonicalCopy((value as Record<string, unknown>)[k])]))
   return value
+}
+/**
+ * Same JSON text as `canonicalCopy`, but copy-on-write: a plain array or object whose keys are
+ * already sorted and whose children need no change is returned as is, because `JSON.stringify`
+ * writes it identically (undefined values are skipped either way). Packs written by
+ * `serializeContentPack` are already canonical, so most of them are not copied at all.
+ */
+function canonical(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value
+  if (isPlainArray(value)) {
+    let out: unknown[] | undefined
+    for (let i = 0; i < value.length; i++) {
+      if (!(i in value)) continue
+      const item = value[i], next = canonical(item)
+      if (next !== item) (out ??= value.slice())[i] = next
+    }
+    return out ?? value
+  }
+  if (!isPlainObject(value)) return canonicalCopy(value)
+  const keys = Object.keys(value)
+  if (sortedKeys(keys)) {
+    let changed = -1, next: unknown
+    for (let i = 0; i < keys.length; i++) {
+      const item = value[keys[i]]
+      next = canonical(item)
+      if (next !== item) {changed = i; break}
+    }
+    if (changed < 0) return value
+    const out: Record<string, unknown> = {}
+    for (let i = 0; i < keys.length; i++) {
+      const item = value[keys[i]]
+      if (item !== undefined) define(out, keys[i], i < changed ? item : i === changed ? next : canonical(item))
+    }
+    return out
+  }
+  keys.sort()
+  const out: Record<string, unknown> = {}
+  for (const key of keys) {
+    const item = value[key]
+    if (item !== undefined) define(out, key, canonical(item))
+  }
+  return out
+}
+/** Own data property, as `Object.fromEntries` creates it (also for a `__proto__` key). */
+function define(target: Record<string, unknown>, key: string, value: unknown) {
+  if (key === '__proto__') Object.defineProperty(target, key, {value, enumerable: true, writable: true, configurable: true})
+  else target[key] = value
 }
 /** Stable JSON: sorted keys, undefined dropped, array order kept. Equal packs serialize equally. */
 export function serializeContentPack(pack: ContentPack, indent?: number): string {
@@ -242,6 +306,37 @@ export function serializeContentPack(pack: ContentPack, indent?: number): string
 }
 export function contentPackDigest(pack: ContentPack): Promise<string> {
   return sha256Hex(serializeContentPack(pack))
+}
+
+/**
+ * True only when two values certainly serialize to the same canonical JSON, decided by walking
+ * both completely: identical strings, booleans, null and finite numbers (0 and -0 both print
+ * "0"), plain arrays and plain objects with the same keys in the same order (undefined values
+ * drop out on both sides). Anything else (non-finite numbers, functions, holes, dates, cycles,
+ * differing values or key orders) returns false and the caller compares the serialized text, so
+ * conflicts and serialization errors are exactly those of the text comparison.
+ */
+function sameJson(a: unknown, b: unknown, depth: number): boolean {
+  if (typeof a !== 'object' || a === null) {
+    if (typeof a === 'number') return typeof b === 'number' && Number.isFinite(a) && a === b
+    return (typeof a === 'string' || typeof a === 'boolean' || a === null) && a === b
+  }
+  if (typeof b !== 'object' || b === null || depth > 200) return false
+  if (isPlainArray(a)) {
+    if (!isPlainArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (!(i in a) || !(i in b) || a[i] === undefined || !sameJson(a[i], b[i], depth + 1)) return false
+    return true
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false
+  const ka = Object.keys(a), kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return false
+    const x = a[ka[i]], y = b[ka[i]]
+    if (x === undefined && y === undefined) continue
+    if (x === undefined || !sameJson(x, y, depth + 1)) return false
+  }
+  return true
 }
 
 export interface MergeResult {pack: ContentPack; conflicts: string[]}
@@ -253,12 +348,17 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
   const conflicts: string[] = []
   const collect = <T extends object>(kind: string, pick: (pack: ContentPack) => readonly T[] | undefined, key: (item: T) => string = item => (item as {id: string}).id) => {
     const out = new Map<string, T>()
+    // The first item of an id is serialized at most once, however many packs repeat it.
+    const priorText = new Map<string, string>()
     for (const pack of packs) for (const item of pick(pack) ?? []) {
       const id = key(item)
       const prior = out.get(id)
       if (!prior) out.set(id, item)
-      // The same object (chunks of one split share items) cannot conflict; skip serializing it.
-      else if (prior !== item && serializeContentPack(prior as never) !== serializeContentPack(item as never)) conflicts.push(`${kind}/${id}: ${pack.id} differs from an earlier pack`)
+      else if (!sameJson(prior, item, 0)) {
+        let text = priorText.get(id)
+        if (text === undefined) priorText.set(id, text = serializeContentPack(prior as never))
+        if (text !== serializeContentPack(item as never)) conflicts.push(`${kind}/${id}: ${pack.id} differs from an earlier pack`)
+      }
     }
     return [...out.values()]
   }

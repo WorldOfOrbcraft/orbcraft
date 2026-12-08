@@ -31,15 +31,37 @@ function isoOf(ms: number): string {return new Date(Math.round(ms)).toISOString(
 
 /** TAI − UTC in seconds at a UTC instant; before 1972 the offset is undefined and this throws. */
 export function taiMinusUtc(utcMs: number, options: ScaleOptions = {}): number {
-  const table = options.leapSeconds ?? LEAP_SECONDS
+  const table = parsedLeapSeconds(options.leapSeconds ?? LEAP_SECONDS)
   let offset: number | undefined
-  for (const [start, seconds] of table) if (utcMs >= Date.parse(`${start}T00:00:00Z`)) offset = seconds
+  for (let i = 0; i < table.ms.length; i++) if (utcMs >= table.ms[i]) offset = table.seconds[i]
   if (offset === undefined) throw new RangeError('UTC before 1972 has no integer leap-second offset')
   return offset
 }
+
+interface ParsedLeapSeconds {starts: string[]; seconds: number[]; ms: Float64Array}
+const parsedTables = new WeakMap<object, ParsedLeapSeconds>()
+/**
+ * The table with its start dates parsed once. A cached parse is reused only while every row
+ * still holds the same start string and offset, so a table edited in place is parsed again.
+ */
+function parsedLeapSeconds(table: readonly (readonly [string, number])[]): ParsedLeapSeconds {
+  const cached = parsedTables.get(table)
+  if (cached && cached.starts.length === table.length) {
+    let same = true
+    for (let i = 0; i < table.length && same; i++) same = table[i][0] === cached.starts[i] && Object.is(table[i][1], cached.seconds[i])
+    if (same) return cached
+  }
+  const starts: string[] = [], seconds: number[] = []
+  for (const [start, offset] of table) {starts.push(start); seconds.push(offset)}
+  const parsed = {starts, seconds, ms: Float64Array.from(starts, start => Date.parse(`${start}T00:00:00Z`))}
+  parsedTables.set(table, parsed)
+  return parsed
+}
+/** 2000-01-01T12:00:00Z (J2000.0) in milliseconds since 1970. */
+const J2000_MS = 946_728_000_000
 /** TDB − TT in seconds at a TT instant. */
 export function tdbMinusTt(ttMs: number): number {
-  const days = (ttMs - Date.parse('2000-01-01T12:00:00Z')) / 86_400_000
+  const days = (ttMs - J2000_MS) / 86_400_000
   const g = (357.53 + 0.98560028 * days) * Math.PI / 180
   return 0.001657 * Math.sin(g) + 0.000014 * Math.sin(2 * g)
 }
