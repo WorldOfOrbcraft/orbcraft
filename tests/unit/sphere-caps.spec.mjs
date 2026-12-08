@@ -577,7 +577,7 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(Math.hypot(line[1], line[2] - 600)).toBeLessThan(5)
     expect(Math.hypot(line[4] - 600, line[5])).toBeLessThan(5)
     // The edge between points that lie next to each other beyond that side: all four stay.
-    const there = [[a[0] + half / 8, a[1] + half / 8], a, b, [a[0] - half / 8, a[1] - half / 8]]
+    const there = [[a[0] + half / 32, a[1] + half / 32], a, b, [a[0] - half / 32, a[1] - half / 32]]
     for (const point of there) expect(beyond(point)).toBeGreaterThan(1e-4)
     expect(thinLine(there, unitsOf(there), view.sides)).toBe(there)
     expect(commands(projection, {type: 'LineString', coordinates: there}).length).toBe(12)
