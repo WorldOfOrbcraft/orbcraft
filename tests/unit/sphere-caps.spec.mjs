@@ -243,12 +243,11 @@ describe('what a view of a sphere needs of a shape', () => {
     }
     expect(sided).toBeGreaterThan(70)
     // A view that reaches a quarter turn from its middle may hold the centre of a side, and then its border does not tell
-    // how far it reaches that way: it has no sides. Neither has a projection that draws arcs as straight lines.
+    // how far it reaches that way: it has no sides.
     const wide = sphereView(make(300))
     expect(wide.shown[3] / RAD).toBeGreaterThan(90)
     expect(wide.sides).toBeNull()
     expect(sphereView(make()).sides).not.toBeNull()
-    expect(sphereView(make().precision(0)).sides).toBeNull()
   })
 
   test('what a view makes of a cap: nothing, all of it, or what is left after thinning', () => {
@@ -258,7 +257,7 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(capState(view, capOfLine([104, 3, 106, 5]), false)).toBe(2)
     expect(capState(view, capOfLine([150, 3, 152, 5]), false)).toBe(0)
     // Without sides d3 is given all of what is drawn.
-    expect(capState(sphereView(make().precision(0)), capOfPolygons([[ring(104, 3, 2)]]))).toBe(1)
+    expect(capState(sphereView(make(300)), capOfPolygons([[ring(104, 3, 2)]]))).toBe(1)
     // Within 10° of a pole of the turned sphere, where a map bends arcs most: a view of latitudes 56 to 78.
     const high = make()
     const at = high([100, 65])
@@ -385,6 +384,48 @@ describe('what a view of a sphere needs of a shape', () => {
     const transverse = geoTransverseMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
     expect(sphereView(transverse)).toBeNull()
     expect(sphereView(geoMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))).not.toBeNull()
+  })
+
+  test('a clip rectangle is asked only of a projection that draws arcs where they lie', () => {
+    // Without resampling d3 joins the points it projects with straight lines on the map, wherever the arcs between them
+    // run. On a Mercator map the arc from 30° east, 20° south to 170° west, 60° south goes by way of the far south; the
+    // straight line between the two crosses a view at 40° south that the arc, and the cap of the line, keep clear of.
+    const mercator = (latitude, scale) => geoMercator().rotate([-100, 0]).center([0, latitude]).scale(scale).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    const line = [[-50, 0], [30, -20], [-170, -60]]
+    expect(capState(sphereView(mercator(-40, 3000)), capOfLine(line.flat()), false)).toBe(0)
+    expect(commands(mercator(-40, 3000), {type: 'LineString', coordinates: line}).length).toBe(0)
+    const straight = commands(mercator(-40, 3000).precision(0), {type: 'LineString', coordinates: line})
+    expect(straight.length).toBe(6)
+    expect([straight[1], straight[4]]).toEqual([0, 800])
+    expect(sphereView(mercator(-40, 3000).precision(0))).toBeNull()
+    // A ring round the south pole with one long edge, seen from the far side of the pole: the arc of that edge passes
+    // south of the view and the straight line north of it, so that d3 fills the view.
+    const round = [[[[-20, -60], [10, -60], [40, -65], [70, -78], [-130, -82], [-90, -74], [-55, -64], [-20, -60]]]]
+    const polar = sphereView(mercator(-80, 20000)), cap = capOfPolygons(round)
+    expect(capState(polar, cap)).toBe(3)
+    expect(seamHeld(polar, cap, unitsIn(round))).toBe(true)
+    expect(commands(mercator(-80, 20000), {type: 'MultiPolygon', coordinates: round}).length).toBe(0)
+    expect(commands(mercator(-80, 20000).precision(0), {type: 'MultiPolygon', coordinates: round})).toEqual(['M', 0, 0, 'L', 800, 0, 'L', 800, 500, 'L', 0, 500, 'Z'])
+    expect(sphereView(mercator(-80, 20000).precision(0))).toBeNull()
+    // Resampling may be coarse: up to 4 pixels, and up to a thirty-second of the shorter side of the rectangle.
+    expect(sphereView(make().precision(4)).sides).not.toBeNull()
+    expect(sphereView(make().precision(4.01))).toBeNull()
+    const small = () => make().clipExtent([[300, 218], [500, 282]])
+    expect(sphereView(small().precision(2)).shown).not.toBeNull()
+    expect(sphereView(small().precision(2.01))).toBeNull()
+    // A projection that does not tell how it resamples is not asked either.
+    const whole = make()
+    const silent = Object.assign(point => whole(point), {invert: point => whole.invert(point), rotate: () => whole.rotate(), clipAngle: () => whole.clipAngle(), clipExtent: () => whole.clipExtent()})
+    expect(sphereView(silent)).toBeNull()
+    expect(sphereView(Object.assign(silent, {precision: () => whole.precision()})).sides).not.toBeNull()
+    // A clip circle cuts arcs on the sphere whatever the precision: what lies behind the globe is still left out, and
+    // nothing more is told of what the rectangle shows of the near side.
+    const globe = sphereView(geoOrthographic().rotate([-10, -5]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]).precision(0))
+    expect(globe.shown).toBeNull()
+    expect(globe.sides).toBeNull()
+    expect(capState(globe, capOfPolygons([[ring(-160, -10, 5)]]))).toBe(0)
+    expect(capState(globe, capOfPolygons([[ring(60, 20, 5)]]))).toBe(1)
+    expect(capState(globe, capOfPolygons([[ring(12, 6, 2)]]))).toBe(1)
   })
 
   test('thinning beyond the view leaves every command of the path and the label point as they were', () => {
@@ -600,6 +641,77 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(capState(view, capOfPolygons(closed))).toBe(2)
     expect(commands(projection, {type: 'MultiPolygon', coordinates: closed}).length).toBe(0)
     expect(thinPolygons(closed, unitsIn(closed), view.sides)).toBeNull()
+  })
+
+  test('a point that d3 may take for the one before it stays, with its neighbours', () => {
+    // The clip circle of d3 leaves out a point within a millionth of a radian of the point before it, in both turned
+    // coordinates, and measures the next point against the one it left out: of a chain of such points only the first is
+    // drawn. Here 6,000 of them run east out of a view of a globe, 0.00003° apart, before the line turns north and comes
+    // back into the view: d3 draws one straight line from the first of them to the point where the line turns.
+    const globe = geoOrthographic().rotate([-10, -5]).scale(400000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    const seen = sphereView(globe)
+    const beyond = (view, point) => {
+      const [x, y, z] = unit(point), {m, t} = view.sides
+      return [0, 1, 2, 3, 4, 5, 6, 7].some(k => m[k * 3] * x + m[k * 3 + 1] * y + m[k * 3 + 2] * z > t[k])
+    }
+    const chain = Array.from({length: 6001}, (_, i) => [10 + i * 3e-5, 5])
+    const north = Array.from({length: 20}, (_, i) => [10.18, 5 + (i + 1) / 1000]), back = Array.from({length: 180}, (_, i) => [10.18 - (i + 1) / 1000, 5.02])
+    const dense = [...chain, ...north, ...back]
+    expect(capState(seen, capOfLine(dense.flat()), false)).toBe(2)
+    const drawn = commands(globe, {type: 'LineString', coordinates: dense})
+    expect(same(drawn, commands(globe, {type: 'LineString', coordinates: [chain[0], ...north, ...back]}))).toBe(true)
+    expect(drawn.slice(0, 5)).toEqual(['M', 400, 250, 'L', 800])
+    // Were the run of points beyond the eastern side given up but for its two ends, the last of the chain would have the
+    // first point beyond that side for its neighbour, far enough for d3 to draw it: another line through the view.
+    const out = chain.findIndex(point => beyond(seen, point))
+    expect(out).toBeGreaterThan(1500)
+    expect(out).toBeLessThan(3000)
+    const ends = [...chain.slice(0, out + 1), chain[6000], ...north, ...back]
+    const other = commands(globe, {type: 'LineString', coordinates: ends})
+    expect(same(drawn, other)).toBe(false)
+    expect(Math.abs(other[5] - drawn[5])).toBeGreaterThan(1)
+    // So every point of the chain stays, and the points that are far enough apart go as they did.
+    const left = thinLine(dense, unitsOf(dense), seen.sides)
+    expect(left.slice(0, 6001)).toEqual(chain)
+    expect(left.length).toBeLessThan(dense.length - 100)
+    expect(same(drawn, commands(globe, {type: 'LineString', coordinates: left}))).toBe(true)
+    // Two points that close together among points far apart, beyond the eastern side of a map: the two stay, and the
+    // point after them, because d3 would measure it against the one it may have left out.
+    const projection = make(), view = sphereView(projection)
+    const east = Array.from({length: 81}, (_, i) => [100 + i / 4, 0]), west = Array.from({length: 81}, (_, i) => [120 - i / 4, 5])
+    const plain = [...east, ...west], twin = [117.5 + 3e-5, 0]
+    const paired = [...east.slice(0, 71), twin, ...east.slice(71), ...west]
+    const kept = thinLine(plain, unitsOf(plain), view.sides), held = thinLine(paired, unitsOf(paired), view.sides)
+    for (const point of [east[70], east[71]]) expect(kept.includes(point)).toBe(false)
+    expect(held.length).toBe(kept.length + 3)
+    const at = held.indexOf(twin)
+    expect(held.slice(at - 1, at + 2)).toEqual([east[70], twin, east[71]])
+    expect(same(commands(projection, {type: 'LineString', coordinates: paired}), commands(projection, {type: 'LineString', coordinates: held}))).toBe(true)
+    // A run that starts at such a point: d3 may leave that point out and draw the edge from the point before it, which
+    // the view shows, to the point after it. That point stays, and the run is given up from there.
+    let inside = 110, outside = 118
+    for (let k = 0; k < 40; k++) {
+      const middle = (inside + outside) / 2
+      if (beyond(view, [middle, 0])) outside = middle; else inside = middle
+    }
+    const edge = [inside - 1e-5, 0], first = [outside + 1e-5, 0], far = Array.from({length: 40}, (_, i) => [outside + (i + 1) / 8, 0])
+    expect(beyond(view, edge)).toBe(false)
+    expect(beyond(view, first)).toBe(true)
+    const leaving = [[101, 0], edge, first, ...far, [108, 3], [104, 3]]
+    const stays = thinLine(leaving, unitsOf(leaving), view.sides)
+    expect(stays.slice(0, 5)).toEqual([[101, 0], edge, first, far[0], far[39]])
+    expect(stays.length).toBe(7)
+    const apart = [[101, 0], edge, [outside + 1e-3, 0], ...far, [108, 3], [104, 3]]
+    expect(thinLine(apart, unitsOf(apart), view.sides).slice(0, 4)).toEqual([[101, 0], edge, [outside + 1e-3, 0], far[39]])
+    // A run that comes back to where it started: its last point would have its first for a neighbour, and d3 might
+    // take the one for the other. The point before the last stays, so that d3 measures the last against that.
+    const start = [118, 0], loop = [[118.5, 0.5], [119, 0], [118.5, -0.5]], end = [118 + 3e-5, 0]
+    const round = [[101, 0], [105, 0], [110, 0], start, ...loop, end, [108, 3], [104, 3]]
+    expect(beyond(view, [110, 0])).toBe(false)
+    for (const point of [start, ...loop, end]) expect(beyond(view, point)).toBe(true)
+    expect(thinLine(round, unitsOf(round), view.sides)).toEqual([[101, 0], [105, 0], [110, 0], start, loop[2], end, [108, 3], [104, 3]])
+    const open = [[101, 0], [105, 0], [110, 0], start, ...loop, [118.01, 0], [108, 3], [104, 3]]
+    expect(thinLine(open, unitsOf(open), view.sides)).toEqual([[101, 0], [105, 0], [110, 0], start, [118.01, 0], [108, 3], [104, 3]])
   })
 
   test('a line is thinned as a ring is, and keeps both its ends', () => {

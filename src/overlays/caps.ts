@@ -244,9 +244,9 @@ export interface SphereView {
    * everything clear of it.
    */
   seam: Float64Array | null
-  /** A cap that holds what the clip rectangle shows, when that can be told. */
+  /** A cap that holds what the clip rectangle shows, when that can be told and the projection draws arcs where they lie (`resampled`). */
   shown: Cap | null
-  /** What lies beyond the view on each side, when the view is narrow enough for that to be told and the projection draws arcs as arcs. */
+  /** What lies beyond the view on each side, when there is such a cap and the view is narrow enough for its sides to be told. */
   sides: ViewSides | null
 }
 
@@ -262,7 +262,8 @@ function unitOf(point: readonly number[], into: Float64Array, at: number): void 
  *
  * It holds for projections that are cut nowhere but along the antimeridian of the turned
  * sphere, as those of d3-geo are. A few points are projected and carried back first: a
- * projection that does not bring them back is not trusted with its clip rectangle.
+ * projection that does not bring them back is not trusted with its clip rectangle, and neither
+ * is one that does not resample arcs, or resamples them coarsely against the rectangle.
  */
 export function sphereView(projection: GeoProjection): SphereView | null {
   const settings = projection as unknown as Settings
@@ -284,14 +285,9 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   }
   let shown: Cap | null = null, sides: ViewSides | null = null
   const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
-  if (extent && trusted(projection, turned, angle)) {
+  if (extent && resampled(projection, extent) && trusted(projection, turned, angle)) {
     const held = extentCap(projection, extent[0][0], extent[0][1], extent[1][0], extent[1][1])
-    if (held) {
-      shown = held.cap
-      // Arcs are drawn as d3 resamples them: without resampling an arc is a straight line on the map, wherever it runs.
-      const precision = (projection as unknown as {precision?: () => number}).precision
-      if (typeof precision === 'function' && precision.call(projection) > 0) sides = held.sides
-    }
+    if (held) {shown = held.cap; sides = held.sides}
   }
   if (!circle && !shown) return null
   // Where d3's clipping starts from, and the poles it measures a polygon against, in turned coordinates.
@@ -307,6 +303,28 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
   }
   return {marks, inner, outer, seam, shown, sides}
+}
+
+/** The coarsest resampling, in pixels, under which a clip rectangle is taken to cut arcs where they lie. */
+const COARSEST = 4
+/**
+ * True when d3 draws arcs where they lie, as far as the clip rectangle can tell: the projection
+ * resamples them, to a precision that is small against the rectangle (a thirty-second of its
+ * shorter side, and never more than 4 pixels).
+ *
+ * The clip rectangle cuts what d3 has drawn on the map, which is straight lines between the
+ * points it projected. Resampling keeps those lines within the precision of the arcs, and the
+ * cap that holds a view is wider than the view by more than that. Without resampling
+ * (`precision(0)`) the line between two projected points runs wherever the map puts it, however
+ * far from the arc: across a view that the arc keeps clear of, when the two points are far
+ * apart. A clip circle is another matter: d3 cuts along it on the sphere, arc by arc, whatever
+ * the precision.
+ */
+function resampled(projection: GeoProjection, extent: [[number, number], [number, number]]): boolean {
+  const precision = (projection as unknown as {precision?: () => number}).precision
+  if (typeof precision !== 'function') return false
+  const value = precision.call(projection)
+  return value > 0 && value <= Math.min(COARSEST, Math.min(extent[1][0] - extent[0][0], extent[1][1] - extent[0][1]) / 32)
 }
 
 /** True when the projection brings some points of what it shows back to where they came from. */
@@ -499,6 +517,28 @@ function shortArc(chord: number, cx: number, cy: number, cz: number, ax: number,
 }
 
 /**
+ * The square of the arc under which d3 may take a point for the one before it. Its clip circle,
+ * which every azimuthal projection has, leaves out a point that lies within a millionth of a
+ * radian of the point before it in both turned coordinates: within 1.42 millionths of it, that
+ * is, whatever the turn. A chain of such points is left out but for its first, however far the
+ * chain goes.
+ */
+const TIGHT = 1.5e-6 ** 2
+/**
+ * Writes the last point of a stretch to `stay`, after the point before it when d3 may take the
+ * last point for the first one, which becomes its neighbour: with its own neighbour kept, d3
+ * draws the last point as it would have.
+ */
+function endStretch(unit: Float64Array, first: number, last: number, at: number): number {
+  if (last > first + 1) {
+    const a = first * 3, b = last * 3, dx = unit[b] - unit[a], dy = unit[b + 1] - unit[a + 1], dz = unit[b + 2] - unit[a + 2]
+    if (dx * dx + dy * dy + dz * dz < TIGHT) stay[at++] = last - 1
+  }
+  stay[at++] = last
+  return at
+}
+
+/**
  * Writes to `stay`, from `at` on, which of `count` points stay when every run of points that
  * lie beyond one side of the view is given up but for its two ends, and returns where the list
  * ends. The first and the last point always stay, and so do the two ends of every edge that
@@ -515,15 +555,25 @@ function shortArc(chord: number, cx: number, cy: number, cz: number, ax: number,
  * drawn so badly that it reaches the view. A run that goes farther than that from its first
  * point is given up in stretches, each from the point where the one before it ends, and an
  * edge too long for that is given to d3 with both its ends.
+ *
+ * Under a clip circle d3 also leaves out a point that it takes for the one before it (`TIGHT`),
+ * so what it draws of points that close together depends on which of them are neighbours. The
+ * points whose neighbour changes here are the two ends of a stretch, and d3 is to draw both as
+ * it would have: a stretch neither starts nor ends at a point that close to the one before it
+ * (the point stays, and so do its two neighbours), and when the end of a stretch is that close
+ * to its start, the point before the end stays too.
  */
 function thinRun(unit: Float64Array, count: number, sides: ViewSides, at: number, closed: boolean): number {
   const m = sides.m, t = sides.t, chord = sides.chord, every = (1 << SIDES) - 1
   const cx = sides.centre[0], cy = sides.centre[1], cz = sides.centre[2]
   // The sides every point so far lies beyond, while no edge has been given to d3 as it is; the run being followed:
-  // its first point with the cosine of its angle from the centre, its last point so far, and the sides all of it lies beyond.
-  let all = every, first = -1, last = -1, shared = 0, fx = 0, fy = 0, fz = 0, fc = 0
+  // its first point with the cosine of its angle from the centre, its last point so far, and the sides all of it lies beyond;
+  // whether the next point stays because d3 may take the first point of the run for the one before it; the point before this one.
+  let all = every, first = -1, last = -1, shared = 0, fx = 0, fy = 0, fz = 0, fc = 0, held = false, px = 0, py = 0, pz = 0
   for (let i = 0, j = 0; i < count; i++, j += 3) {
     const x = unit[j], y = unit[j + 1], z = unit[j + 2]
+    const tight = i > 0 && (x - px) * (x - px) + (y - py) * (y - py) + (z - pz) * (z - pz) < TIGHT
+    px = x; py = y; pz = z
     if (first >= 0) {
       const still = beyond(m, t, x, y, z, shared)
       if (still) {
@@ -533,20 +583,30 @@ function thinRun(unit: Float64Array, count: number, sides: ViewSides, at: number
           // goes on from that point when this one is near enough to it.
           const k = last * 3, lx = unit[k], ly = unit[k + 1], lz = unit[k + 2], lc = cx * lx + cy * ly + cz * lz
           near = shortArc(chord, cx, cy, cz, lx, ly, lz, lc, x, y, z)
-          if (near) {stay[at++] = last; first = last; fx = lx; fy = ly; fz = lz; fc = lc}
+          if (near) {at = endStretch(unit, first, last, at); first = last; fx = lx; fy = ly; fz = lz; fc = lc}
         }
-        if (near) {shared = still; all &= still; last = i; continue}
+        if (near) {
+          shared = still; all &= still
+          if (tight || held) {
+            // d3 may take this point for the one before it, or that one for the one before: both stay, and the
+            // run goes on from this point, with the next one staying as well when d3 may leave this one out.
+            if (last > first) at = endStretch(unit, first, last, at)
+            stay[at++] = i
+            first = last = i; fx = x; fy = y; fz = z; fc = cx * x + cy * y + cz * z; held = tight
+          } else last = i
+          continue
+        }
       }
-      if (last > first) stay[at++] = last
+      if (last > first) at = endStretch(unit, first, last, at)
       // The edge to this point is given to d3 as it is, and d3 may draw it into the view.
       all = 0
     }
     const code = beyond(m, t, x, y, z, every)
     all &= code
     stay[at++] = i
-    if (code) {first = last = i; shared = code; fx = x; fy = y; fz = z; fc = cx * x + cy * y + cz * z} else first = -1
+    if (code) {first = last = i; shared = code; fx = x; fy = y; fz = z; fc = cx * x + cy * y + cz * z; held = tight} else first = -1
   }
-  if (first >= 0 && last > first) stay[at++] = last
+  if (first >= 0 && last > first) at = endStretch(unit, first, last, at)
   if (!all || !count) return at
   if (closed && count > 1) {
     // The edge that closes a ring, from its last point to its first.

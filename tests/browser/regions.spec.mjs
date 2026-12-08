@@ -346,6 +346,36 @@ test('a map kept as a bitmap shows nothing it does not hold when the projection 
   }
 })
 
+test('under a projection that does not resample nothing is left out for what its clip rectangle shows', async ({page}) => {
+  const {server, errors} = await open(page)
+  try {
+    const [fine, straight] = await page.evaluate(() => window.regionPainter.straight())
+    console.log('a projection that does not resample:', JSON.stringify({fine, straight}))
+    // Resampled, the ring round the pole shows nothing in this view and is not projected; the small region next to the
+    // middle of the view is drawn.
+    expect(fine.red).toBe(0)
+    expect(fine.green).toBeGreaterThan(1000)
+    expect(fine.paths).toBe(2)
+    expect(fine.painter.regions).toEqual([1, 2])
+    // Drawn straight, its long edge passes on the other side of the view: d3 fills the view with it, and so does the
+    // library, by all three ways of drawing.
+    expect(straight.red).toBeGreaterThan(straight.of * 0.9)
+    // All of it but the pixels where the two colours meet.
+    expect(straight.red + straight.green).toBeGreaterThan(straight.of - 1000)
+    expect(straight.painter.regions).toEqual([2, 2])
+    for (const run of [fine, straight]) {
+      expect(run.identical).toBe(true)
+      expect(run.warm).toBe(true)
+      expect(run.painter.identical).toBe(true)
+      expect(run.painter.red).toBe(run.red)
+      expect(run.painter.green).toBe(run.green)
+    }
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
+
 test('drawRegions leaves a region unfilled when its fill is null and draws no outline with a pen of no width', async ({page}) => {
   const {server, errors} = await open(page)
   try {

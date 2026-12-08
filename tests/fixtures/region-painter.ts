@@ -1113,8 +1113,53 @@ function plainStyles() {
   }
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; givenPoints: typeof givenPoints; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip; plainStyles: typeof plainStyles}}
+/**
+ * A projection that does not resample joins the points it projects with straight lines on the
+ * map, wherever the arcs between them run, so nothing is left out for what its clip rectangle
+ * shows. A ring round the south pole with one long edge, on a Mercator map seen from the far
+ * side of the pole: resampled, the arc of that edge passes south of the view and nothing is
+ * drawn; drawn straight, the edge passes north of the view and the view is filled. The painter
+ * and the paths made beforehand go by the same rule.
+ */
+function straight() {
+  const w = 800, h = 500
+  const layer = {id: 'straight', regions: [
+    {id: 'polar', name: {en: 'polar'}, geometry: {type: 'Polygon', coordinates: [[[-20, -60], [10, -60], [40, -65], [70, -78], [-130, -82], [-90, -74], [-55, -64], [-20, -60]]]}},
+    {id: 'near', name: {en: 'near'}, geometry: {type: 'Polygon', coordinates: [circle(100.4, -80.1, 0.05, 24, true)]}},
+  ]}
+  const style = {fill: (region: {id: string}) => region.id === 'polar' ? '#cc3333' : '#33aa66', fillOpacity: 1, strokeWidth: 0}
+  const a = canvasOf(w, h), b = canvasOf(w, h)
+  const count = (ctx: CanvasRenderingContext2D) => {
+    const p = ctx.getImageData(0, 0, w, h).data
+    let red = 0, green = 0
+    for (let k = 0; k < p.length; k += 4) if (p[k] > 150 && p[k + 1] < 90) red++; else if (p[k + 1] > 120 && p[k] < 90) green++
+    return {red, green}
+  }
+  const runs = [0.5, 0].map(precision => {
+    const build = () => geoMercator().rotate([-100, 0]).center([0, -80]).scale(20000).translate([w / 2, h / 2]).clipExtent([[0, 0], [w, h]]).precision(precision)
+    clear(a); clear(b)
+    const drawn = drawRegions(a, build(), layer as never, style as never)
+    drawRegions(b, untold(build()), {...layer} as never, style as never)
+    const direct = {...count(a), identical: same(a, b), paths: new Set(drawn.map(item => item.path)).size}
+    // Paths made beforehand, for a layer object of its own.
+    const warmed = {...layer}
+    warmRegionPaths(build(), warmed as never)
+    clear(a)
+    drawRegions(a, build(), warmed as never, style as never)
+    const warm = same(a, b)
+    // The painter, against itself under a projection of which it is told nothing.
+    clear(a); clear(b)
+    const painter = createRegionPainter({...layer} as never, {detail: [0.02, 0.05]})
+    const painted = painter.draw(a, build(), style as never)
+    const all = painter.draw(b, untold(build()), style as never)
+    return {precision, of: w * h, ...direct, warm, painter: {...count(a), identical: same(a, b), regions: [painted.regions, all.regions]}}
+  })
+  a.canvas.remove(); b.canvas.remove()
+  return runs
 }
-window.regionPainter = {plane, globe, warm, culled, painterCulled, givenPoints, culledCost, planeCulled, planeCost, painterEdge, rasterClip, plainStyles}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; givenPoints: typeof givenPoints; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip; plainStyles: typeof plainStyles; straight: typeof straight}}
+}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, givenPoints, culledCost, planeCulled, planeCost, painterEdge, rasterClip, plainStyles, straight}
 document.body.dataset.ready = 'true'
