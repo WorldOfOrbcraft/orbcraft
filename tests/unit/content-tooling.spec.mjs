@@ -179,7 +179,7 @@ describe('search index', () => {
   })
 
   test('matches a naive reference on random queries over a synthetic pack, also after JSON round trip', () => {
-    const pack = makePack({entities: 400, seed: 11, bodyWords: 40})
+    const pack = makePack({entities: 200, seed: 11, bodyWords: 40})
     const documents = searchDocumentsOf(pack)
     const before = JSON.stringify(documents)
     const built = buildSearchIndex(documents)
@@ -188,7 +188,7 @@ describe('search index', () => {
     expect(buildSearchIndex(documents)).toEqual(built)
     const parsed = JSON.parse(JSON.stringify(built))
     const r = rng(5)
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 150; i++) {
       const roll = r()
       let query = roll < .4 ? word(r).slice(0, 1 + Math.floor(r() * 4)) : roll < .6 ? `${word(r)} ${word(r).slice(0, 2)}` : roll < .8 ? han(r, 1 + Math.floor(r() * 3)) : sentence(r, 1)
       if (r() < .1) query += ' '

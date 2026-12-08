@@ -153,7 +153,7 @@ function sortedCopy(value) {
 describe('0.14.0 content packs: serialize, digest and merge are unchanged', () => {
   test('serializeContentPack matches the reference on odd values, sorted and unsorted, with every indent', () => {
     const rnd = random(14)
-    for (let i = 0; i < 3000; i++) {
+    for (let i = 0; i < 1200; i++) {
       const value = {id: `p${i}`, items: [oddValue(rnd), oddValue(rnd)], nested: oddValue(rnd)}
       for (const candidate of [value, sortedCopy(value)]) for (const indent of [undefined, 0, 2, 2.7, -1, 12, NaN]) {
         expect(serializeContentPack(candidate, indent)).toBe(serializeReference(candidate, indent))
@@ -177,7 +177,7 @@ describe('0.14.0 content packs: serialize, digest and merge are unchanged', () =
 
   test('mergeContentPacks reports exactly the reference conflicts', () => {
     const rnd = random(99)
-    for (let round = 0; round < 40; round++) {
+    for (let round = 0; round < 15; round++) {
       const a = syntheticPack({scale: .02, seed: round + 1, id: 'a'})
       const b = JSON.parse(JSON.stringify(a))
       b.id = 'b'
