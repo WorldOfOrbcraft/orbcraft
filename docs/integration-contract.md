@@ -433,6 +433,12 @@ Added in 0.14.2 (regions off the canvas not projected under plane frames; see
   at the canvas paints 3 of them and moves the bitmap for the others, with no
   empty pixel in any; zooming out to half the size in twenty views paints two. The first moving view
   after a view at rest is now painted (it was a copy with empty strips).
+- **`drawRegions` leaves out what it is asked to leave out**, as
+  `createRegionPainter` does. A `fill` that returns `null` leaves the region
+  unfilled, which is what its type said; it was given the default colour of its
+  kind, which `undefined` still asks for. A `strokeWidth` of zero draws no outline,
+  for the selected and the hovered region neither: a canvas ignores a line width
+  of zero, so the outlines were drawn with whatever width the context came with.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
