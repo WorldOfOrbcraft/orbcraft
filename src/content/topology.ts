@@ -1,0 +1,436 @@
+import type {MultiPolygon, Polygon, Position} from 'geojson'
+import type {Region, RegionLayer} from './types'
+import {indexRings, polygonsOf, VertexTable} from './kernel'
+import {scanPoint, type TopologyOptions} from './regions'
+
+/**
+ * Arc topology of region partitions. Every boundary between two junctions is stored once as an
+ * arc, and rings refer to arcs, so a border shared by two regions, by a parent and its children
+ * or by many time slices exists once. Borders, merged regions, simplification and the compact
+ * encoding all work on arcs, which keeps shared boundaries identical by construction.
+ */
+
+export const REGION_TOPOLOGY_FORMAT = 'orbcraft.topology/v1'
+/** A region without its coordinates. */
+export type RegionInfo = Omit<Region, 'geometry'>
+/** A region whose rings are lists of arc references. */
+export interface TopologyRegion extends RegionInfo {
+  type: 'Polygon' | 'MultiPolygon'
+  /** Polygons → rings → arcs. `i` is arc `i` from its first to its last point, `~i` the same arc reversed. */
+  arcs: number[][][]
+}
+export type TopologyLayer = Omit<RegionLayer, 'regions'> & {regions: TopologyRegion[]}
+export interface RegionTopology {
+  format: typeof REGION_TOPOLOGY_FORMAT
+  /** Vertices closer than this were treated as one vertex. */
+  tolerance: number
+  /** Each arc as x, y interleaved. A closed loop repeats its first point. */
+  arcs: Float64Array[]
+  layers: TopologyLayer[]
+}
+export interface BuildTopologyOptions extends TopologyOptions {
+  /**
+   * Keep the first vertex of every ring as an arc end, so layers rebuilt from the topology have
+   * their rings start where the source rings start. Without it arcs are as long as possible and
+   * a ring starts at one of its junctions. Default true.
+   */
+  ringStarts?: boolean
+}
+
+/**
+ * Builds the shared arcs of one or more layers (time slices, hierarchy levels). Coordinates are
+ * copied, never modified; where a vertex appears with coordinates that differ by less than the
+ * tolerance, the first one seen is used. Consecutive duplicate vertices are dropped and every
+ * ring is closed.
+ */
+export function buildRegionTopology(input: RegionLayer | readonly RegionLayer[], options: BuildTopologyOptions = {}): RegionTopology {
+  const layers: readonly RegionLayer[] = Array.isArray(input) ? input : [input as RegionLayer]
+  const tolerance = options.tolerance ?? 1e-9
+  const {vertices, table, start, vertex, edge, rings} = indexRings(layers, tolerance)
+  const vx = vertices.x, vy = vertices.y
+  // A junction is a vertex where the boundary network branches or ends.
+  const degree = new Uint8Array(vertices.count), junction = new Uint8Array(vertices.count)
+  for (let e = 0; e < table.count; e++) {
+    if (degree[table.lo[e]] < 3) degree[table.lo[e]]++
+    if (degree[table.hi[e]] < 3) degree[table.hi[e]]++
+  }
+  for (let v = 0; v < vertices.count; v++) junction[v] = degree[v] === 2 ? 0 : 1
+  if (options.ringStarts !== false) for (let r = 0; r < rings; r++) if (start[r + 1] > start[r]) junction[vertex[start[r]]] = 1
+
+  // Arc that starts with a directed edge: index + 1 when followed forwards, -(index + 1) backwards.
+  const arcOf = new Int32Array(table.count * 2)
+  const arcs: Float64Array[] = []
+  const refsOf: number[][] = new Array(rings)
+  let walk = new Int32Array(64)
+  for (let r = 0; r < rings; r++) {
+    const refs: number[] = refsOf[r] = []
+    if (start[r + 1] - start[r] > walk.length) walk = new Int32Array((start[r + 1] - start[r]) * 2)
+    let m = 0
+    for (let o = start[r]; o < start[r + 1]; o++) if (edge[o] >= 0) walk[m++] = o
+    if (!m) continue
+    let origin = -1
+    for (let i = 0; i < m && origin < 0; i++) if (junction[vertex[walk[i]]]) origin = i
+    if (origin < 0) {
+      // A free loop starts at its first-seen vertex, so every ring and layer that uses it agrees.
+      origin = 0
+      for (let i = 1; i < m; i++) if (vertex[walk[i]] < vertex[walk[origin]]) origin = i
+    }
+    let i = origin
+    do {
+      let j = i, length = 0
+      do {j = j + 1 === m ? 0 : j + 1; length++} while (j !== origin && !junction[vertex[walk[j]]])
+      const first = walk[i], last = walk[j === 0 ? m - 1 : j - 1], endVertex = vertex[walk[j]]
+      const code = edge[first] * 2 + (vertex[first] === table.lo[edge[first]] ? 0 : 1)
+      let ref = arcOf[code]
+      if (ref) {
+        // The same first edge means the same arc, unless an invalid ring turns back on itself.
+        const xy = arcs[ref > 0 ? ref - 1 : -ref - 1]
+        let same = xy.length === (length + 1) * 2
+        for (let k = 0, w = i; same && k <= length; k++, w = w + 1 === m ? 0 : w + 1) {
+          const v = vertex[walk[w]], at = (ref > 0 ? k : length - k) * 2
+          same = xy[at] === vx[v] && xy[at + 1] === vy[v]
+        }
+        if (!same) ref = 0
+      }
+      if (!ref) {
+        const xy = new Float64Array((length + 1) * 2)
+        for (let k = 0, w = i; k <= length; k++, w = w + 1 === m ? 0 : w + 1) {
+          const v = vertex[walk[w]]
+          xy[k * 2] = vx[v]; xy[k * 2 + 1] = vy[v]
+        }
+        arcs.push(xy)
+        ref = arcs.length
+        if (!arcOf[code]) {
+          arcOf[code] = ref
+          const back = edge[last] * 2 + (endVertex === table.lo[edge[last]] ? 0 : 1)
+          if (!arcOf[back]) arcOf[back] = -ref
+        }
+      }
+      refs.push(ref > 0 ? ref - 1 : ~(-ref - 1))
+      i = j
+    } while (i !== origin)
+  }
+  let ring = 0
+  return {format: REGION_TOPOLOGY_FORMAT, tolerance, arcs, layers: layers.map(layer => ({...layer, regions: layer.regions.map(region => {
+    const {geometry, ...info} = region
+    return {...info, type: geometry.type, arcs: polygonsOf(region).map(polygon => polygon.map(() => refsOf[ring++]))}
+  })}))}
+}
+
+/** Coordinates of a chain of arcs; each arc starts where the one before it ends. */
+export function arcCoordinates(arcs: readonly Float64Array[], refs: readonly number[]): Position[] {
+  let total = refs.length ? 1 : 0
+  for (const ref of refs) total += (arcs[ref < 0 ? ~ref : ref].length >> 1) - 1
+  const out: Position[] = new Array(total)
+  let at = 0
+  for (const ref of refs) {
+    const xy = arcs[ref < 0 ? ~ref : ref], n = xy.length >> 1
+    if (ref >= 0) for (let k = at ? 1 : 0; k < n; k++) out[at++] = [xy[k * 2], xy[k * 2 + 1]]
+    else for (let k = at ? n - 2 : n - 1; k >= 0; k--) out[at++] = [xy[k * 2], xy[k * 2 + 1]]
+  }
+  return out
+}
+/** Coordinates of one region of a topology. */
+export function topologyGeometry(topology: Pick<RegionTopology, 'arcs'>, region: Pick<TopologyRegion, 'type' | 'arcs'>): Polygon | MultiPolygon {
+  const polygons = region.arcs.map(polygon => polygon.map(refs => arcCoordinates(topology.arcs, refs)))
+  return region.type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons}
+}
+/**
+ * Layers with coordinates again. For a topology built with the default `ringStarts` from closed
+ * rings without repeated vertices this is the source geometry, ring for ring and point for point.
+ */
+export function topologyToLayers(topology: RegionTopology): RegionLayer[] {
+  return topology.layers.map(layer => ({...layer, regions: layer.regions.map(region => {
+    const {type, arcs, ...info} = region
+    return {...info, geometry: topologyGeometry(topology, {type, arcs})}
+  })}))
+}
+
+export interface TopologyStats {layers: number; regions: number; rings: number; arcs: number; points: number; references: number; referencedPoints: number}
+/** Size of a topology: `points` are stored once; `referencedPoints` is what plain polygons would hold. */
+export function topologyStats(topology: RegionTopology): TopologyStats {
+  const stats: TopologyStats = {layers: topology.layers.length, regions: 0, rings: 0, arcs: topology.arcs.length, points: 0, references: 0, referencedPoints: 0}
+  for (const arc of topology.arcs) stats.points += arc.length >> 1
+  for (const layer of topology.layers) for (const region of layer.regions) {
+    stats.regions++
+    for (const polygon of region.arcs) for (const refs of polygon) {
+      stats.rings++; stats.references += refs.length
+      for (const ref of refs) stats.referencedPoints += (topology.arcs[ref < 0 ? ~ref : ref].length >> 1) - 1
+    }
+  }
+  return stats
+}
+
+/** Depth of every region in the parent hierarchy of its layer (0 = top level). */
+export function regionDepths(regions: readonly Pick<Region, 'id' | 'parent'>[]): Int32Array {
+  const byId = new Map<string, number>()
+  for (let i = 0; i < regions.length; i++) if (!byId.has(regions[i].id)) byId.set(regions[i].id, i)
+  const out = new Int32Array(regions.length).fill(-1)
+  const chain: number[] = []
+  for (let i = 0; i < regions.length; i++) {
+    if (out[i] >= 0) continue
+    chain.length = 0
+    let at = i, base = 0
+    // Walk up until a region with a known depth, a top-level region or a cycle.
+    for (;;) {
+      chain.push(at)
+      out[at] = -2
+      const parent = regions[at].parent === undefined ? undefined : byId.get(regions[at].parent!)
+      if (parent === undefined || out[parent] === -2) break
+      if (out[parent] >= 0) {base = out[parent] + 1; break}
+      at = parent
+    }
+    for (let k = chain.length - 1; k >= 0; k--) out[chain[k]] = base++
+  }
+  return out
+}
+/** Regions that take part in borders: those at `depth`, or by default those without children. */
+function participants(regions: readonly RegionInfo[], depth: number | undefined): Uint8Array {
+  const out = new Uint8Array(regions.length)
+  if (depth === undefined) {
+    const parents = new Set<string>()
+    for (const region of regions) if (region.parent !== undefined) parents.add(region.parent)
+    for (let i = 0; i < regions.length; i++) out[i] = parents.has(regions[i].id) ? 0 : 1
+  } else {
+    const level = regionDepths(regions)
+    for (let i = 0; i < regions.length; i++) out[i] = level[i] === depth ? 1 : 0
+  }
+  return out
+}
+
+export interface BorderOptions {
+  /** Regions at this depth of the parent hierarchy take part. Default: the regions without children (the finest partition). */
+  depth?: number
+  /** Keep the border between two regions? `b` is null where a region meets no other region (coast, map edge). Default keeps every border. */
+  filter?: (a: RegionInfo, b: RegionInfo | null) => boolean
+}
+/** Arcs that are borders of a layer, each once, in ascending order. */
+export function topologyBorders(topology: RegionTopology, layer = 0, options: BorderOptions = {}): number[] {
+  const regions = topology.layers[layer]?.regions ?? []
+  const takes = participants(regions, options.depth)
+  const first = new Int32Array(topology.arcs.length).fill(-1), second = new Int32Array(topology.arcs.length).fill(-1)
+  for (let i = 0; i < regions.length; i++) if (takes[i]) for (const polygon of regions[i].arcs) for (const refs of polygon) for (const ref of refs) {
+    const arc = ref < 0 ? ~ref : ref
+    if (first[arc] < 0) first[arc] = i
+    else if (first[arc] !== i && second[arc] < 0) second[arc] = i
+  }
+  const out: number[] = []
+  for (let arc = 0; arc < first.length; arc++) {
+    if (first[arc] < 0) continue
+    if (!options.filter || options.filter(regions[first[arc]], second[arc] < 0 ? null : regions[second[arc]])) out.push(arc)
+  }
+  return out
+}
+
+/** Vertex id of both ends of every arc: arcs that meet share an id. */
+function arcEnds(topology: RegionTopology): Int32Array {
+  const table = new VertexTable(topology.tolerance, topology.arcs.length)
+  const ends = new Int32Array(topology.arcs.length * 2)
+  for (let a = 0; a < topology.arcs.length; a++) {
+    const xy = topology.arcs[a]
+    ends[a * 2] = table.add(xy[0], xy[1])
+    ends[a * 2 + 1] = table.add(xy[xy.length - 2], xy[xy.length - 1])
+  }
+  return ends
+}
+
+/**
+ * Joins arcs into lines as long as possible: two arcs are joined where they are the only chosen
+ * arcs that meet. Closed lines repeat their first point.
+ */
+export function stitchArcs(topology: RegionTopology, arcs: readonly number[]): Position[][] {
+  const ends = arcEnds(topology)
+  const at = new Map<number, number[]>()
+  for (const arc of arcs) for (let side = 0; side < 2; side++) {
+    const list = at.get(ends[arc * 2 + side])
+    if (list) list.push(arc); else at.set(ends[arc * 2 + side], [arc])
+  }
+  // A closed arc lists its vertex twice; only two different arcs continue a line.
+  const joins = (v: number) => {const meeting = at.get(v)!; return meeting.length === 2 && meeting[0] !== meeting[1]}
+  const used = new Set<number>(), lines: Position[][] = []
+  const follow = (arc: number, from: number) => {
+    const refs: number[] = []
+    for (;;) {
+      used.add(arc)
+      const forward = ends[arc * 2] === from
+      refs.push(forward ? arc : ~arc)
+      const to = forward ? ends[arc * 2 + 1] : ends[arc * 2]
+      if (!joins(to)) break
+      const meeting = at.get(to)!, next = meeting[0] === arc ? meeting[1] : meeting[0]
+      if (used.has(next)) break
+      arc = next; from = to
+    }
+    lines.push(arcCoordinates(topology.arcs, refs))
+  }
+  // Lines first start where they must (an end or a branch), then the remaining closed loops.
+  for (const arc of arcs) if (!used.has(arc)) {
+    if (!joins(ends[arc * 2])) follow(arc, ends[arc * 2])
+    else if (!joins(ends[arc * 2 + 1])) follow(arc, ends[arc * 2 + 1])
+  }
+  for (const arc of arcs) if (!used.has(arc)) follow(arc, ends[arc * 2])
+  return lines
+}
+
+/**
+ * Border lines of a partition, each drawn once: stroking them instead of every polygon outline
+ * draws shared borders a single time. The filter chooses by the two regions a border separates.
+ */
+export function regionBorders(layer: RegionLayer, options: BorderOptions & TopologyOptions = {}): Position[][] {
+  const topology = buildRegionTopology(layer, {tolerance: options.tolerance, ringStarts: false})
+  return stitchArcs(topology, topologyBorders(topology, 0, options))
+}
+
+export interface DissolveOptions {
+  /** Group of a region; regions of one group are merged. Null or undefined leaves the region out. */
+  group: (region: RegionInfo, index: number) => string | null | undefined
+  /** Properties of a merged region. Default: the group as id and English name. */
+  describe?: (group: string, members: readonly RegionInfo[]) => Partial<RegionInfo>
+}
+/**
+ * Merges the regions of each group of one layer into a region bounded by the arcs that separate
+ * the group from everything else. The result refers to the same arcs, so merged regions stay
+ * seamless with each other and with the source regions. Parts that only touch at a point become
+ * separate polygons, and a gap that touches the outline at a point becomes a hole.
+ */
+export function dissolveTopologyLayer(topology: RegionTopology, layer: number, options: DissolveOptions): TopologyLayer {
+  const source = topology.layers[layer]
+  if (!source) throw new RangeError(`topology has no layer ${layer}`)
+  const arcs = topology.arcs
+  const ends = arcEnds(topology)
+  // Twice the signed area swept by each arc; twice a ring's area is the sum over its arcs.
+  const sweep = new Float64Array(arcs.length).fill(NaN)
+  const sweepOf = (ref: number) => {
+    const arc = ref < 0 ? ~ref : ref
+    if (sweep[arc] !== sweep[arc]) {
+      const xy = arcs[arc]
+      let s = 0
+      for (let k = 0; k + 3 < xy.length; k += 2) s += xy[k] * xy[k + 3] - xy[k + 2] * xy[k + 1]
+      sweep[arc] = s
+    }
+    return ref < 0 ? -sweep[arc] : sweep[arc]
+  }
+  const startOf = (ref: number) => ref < 0 ? ends[~ref * 2 + 1] : ends[ref * 2]
+  const endOf = (ref: number) => ref < 0 ? ends[~ref * 2] : ends[ref * 2 + 1]
+  /** Angle of the first step of a directed arc, or with `back` of the step that returns from its end. */
+  const heading = (ref: number, back: boolean) => {
+    const xy = arcs[ref < 0 ? ~ref : ref], n = xy.length
+    return (ref >= 0) !== back ? Math.atan2(xy[3] - xy[1], xy[2] - xy[0]) : Math.atan2(xy[n - 3] - xy[n - 1], xy[n - 4] - xy[n - 2])
+  }
+  /** Splits a closed walk into rings that pass no vertex twice. */
+  const simpleRings = (walk: readonly number[]): number[][] => {
+    const rings: number[][] = [], stack: number[] = [], position = new Map<number, number>()
+    for (const ref of walk) {
+      position.set(startOf(ref), stack.length)
+      stack.push(ref)
+      const from = position.get(endOf(ref))
+      if (from !== undefined) {
+        const ring = stack.splice(from)
+        for (const part of ring) position.delete(startOf(part))
+        rings.push(ring)
+      }
+    }
+    return rings
+  }
+
+  const groups = new Map<string, number[]>()
+  source.regions.forEach((region, index) => {
+    const group = options.group(region, index)
+    if (group === null || group === undefined) return
+    const list = groups.get(group)
+    if (list) list.push(index); else groups.set(group, [index])
+  })
+  const net = new Int32Array(arcs.length), seen = new Uint8Array(arcs.length), touched: number[] = []
+  const regions: TopologyRegion[] = []
+  for (const [group, members] of groups) {
+    // Arcs used once in each direction are inside the group and cancel.
+    touched.length = 0
+    for (const member of members) for (const polygon of source.regions[member].arcs) for (let hole = 0; hole < polygon.length; hole++) {
+      const refs = polygon[hole]
+      let area = 0
+      for (const ref of refs) area += sweepOf(ref)
+      // Exteriors counter-clockwise and holes clockwise put the region on the left of every arc.
+      const reverse = hole === 0 ? area < 0 : area > 0
+      for (const ref of refs) {
+        const arc = ref < 0 ? ~ref : ref
+        if (!seen[arc]) {seen[arc] = 1; touched.push(arc)}
+        net[arc] += (ref >= 0) !== reverse ? 1 : -1
+      }
+    }
+    const kept: number[] = []
+    for (const arc of touched) {
+      if (net[arc] > 0) kept.push(arc); else if (net[arc] < 0) kept.push(~arc)
+      net[arc] = 0; seen[arc] = 0
+    }
+    kept.sort((a, b) => (a < 0 ? ~a : a) - (b < 0 ? ~b : b))
+    const leaving = new Map<number, number[]>()
+    for (const ref of kept) {
+      const list = leaving.get(startOf(ref))
+      if (list) list.push(ref); else leaving.set(startOf(ref), [ref])
+    }
+    const used = new Set<number>()
+    const outers: {refs: number[]; area: number; holes: number[][]; ring?: Position[]}[] = [], holes: number[][] = []
+    for (const seed of kept) {
+      if (used.has(seed)) continue
+      const walk = [seed]
+      used.add(seed)
+      let closed = false
+      for (let current = seed; ;) {
+        const candidates = leaving.get(endOf(current))
+        let next: number | undefined, open = 0
+        if (candidates) for (const ref of candidates) if (ref === seed || !used.has(ref)) {open++; next = ref}
+        if (open > 1) {
+          // Where the outline touches itself the region continues with the first arc clockwise from the way back.
+          const back = heading(current, true)
+          let best = Infinity
+          for (const ref of candidates!) if (ref === seed || !used.has(ref)) {
+            let turn = back - heading(ref, false)
+            while (turn <= 0) turn += 2 * Math.PI
+            while (turn > 2 * Math.PI) turn -= 2 * Math.PI
+            if (turn < best) {best = turn; next = ref}
+          }
+        }
+        if (next === undefined) break
+        if (next === seed) {closed = true; break}
+        walk.push(next); used.add(next); current = next
+      }
+      if (!closed) continue
+      for (const refs of simpleRings(walk)) {
+        let area = 0
+        for (const ref of refs) area += sweepOf(ref)
+        if (area > 0) outers.push({refs, area, holes: []}); else if (area < 0) holes.push(refs)
+      }
+    }
+    if (!outers.length) continue
+    for (const refs of holes) {
+      let owner = outers.length === 1 ? outers[0] : undefined
+      if (!owner) {
+        // The smallest outline that contains a point of the hole.
+        const inside = scanPoint([arcCoordinates(arcs, refs)])
+        if (inside) for (const outer of outers) {
+          if (owner && outer.area >= owner.area) continue
+          const ring = outer.ring ??= arcCoordinates(arcs, outer.refs)
+          let within = false
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            if ((ring[i][1] > inside[1]) !== (ring[j][1] > inside[1]) && inside[0] < (ring[j][0] - ring[i][0]) * (inside[1] - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) within = !within
+          }
+          if (within) owner = outer
+        }
+      }
+      owner?.holes.push(refs)
+    }
+    regions.push({id: group, name: {en: group}, ...options.describe?.(group, members.map(member => source.regions[member])),
+      type: outers.length === 1 ? 'Polygon' : 'MultiPolygon', arcs: outers.map(outer => [outer.refs, ...outer.holes])})
+  }
+  const {adjacency: _adjacency, regions: _regions, ...rest} = source
+  return {...rest, regions}
+}
+
+/**
+ * Merges the regions of each group into one region: provinces into the realm that holds them,
+ * cells into zones, zones into continents. Interior borders disappear, the outline keeps every
+ * source vertex, and neighbouring merged regions still share their boundary exactly.
+ */
+export function dissolveRegions(layer: RegionLayer, options: DissolveOptions & TopologyOptions): RegionLayer {
+  const topology = buildRegionTopology(layer, {tolerance: options.tolerance, ringStarts: false})
+  return topologyToLayers({...topology, layers: [dissolveTopologyLayer(topology, 0, options)]})[0]
+}
