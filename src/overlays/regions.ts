@@ -22,8 +22,10 @@ export function planeFrameProjection(frame: Pick<WorldFrame, 'extent'>, size: [n
 }
 
 export interface RegionStyle {
-  fill?: (region: Region) => string | null
+  /** Fill colour of a region. Undefined uses the default for its kind; null leaves it unfilled. */
+  fill?: (region: Region) => string | null | undefined
   stroke?: string
+  /** Width of the outlines. Default 0.8; zero draws none. */
   strokeWidth?: number
   fillOpacity?: number
   selected?: string | null
@@ -359,11 +361,15 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
     const path = drawnPath(cache, i, region, projection, spherical, window)
     drawn.push({region, path})
     if (path === nothing || path === unseen) continue
-    const fill = style.fill?.(region) ?? (region.kind === 'water' ? '#28506e' : '#6f8f6a')
+    const asked = style.fill ? style.fill(region) : undefined
+    const fill = asked === undefined ? (region.kind === 'water' ? '#28506e' : '#6f8f6a') : asked
     if (fill) {ctx.globalAlpha = style.fillOpacity ?? 0.75; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
     const emphasis = region.id === style.selected ? 2.5 : region.id === style.hovered ? 1.6 : 1
+    // A canvas ignores a line width of zero and keeps the one it had: no outline is drawn then.
+    const width = (style.strokeWidth ?? 0.8) * emphasis
+    if (!(width > 0)) continue
     ctx.globalAlpha = 1; ctx.strokeStyle = region.id === style.selected ? '#ffd166' : style.stroke ?? 'rgba(20,25,30,.75)'
-    ctx.lineWidth = (style.strokeWidth ?? 0.8) * emphasis
+    ctx.lineWidth = width
     ctx.stroke(path)
   }
   if (style.label) {

@@ -327,3 +327,27 @@ test('a map kept as a bitmap shows nothing it does not hold when the projection 
     await server.close()
   }
 })
+
+test('drawRegions leaves a region unfilled when its fill is null and draws no outline with a pen of no width', async ({page}) => {
+  const {server, errors} = await open(page)
+  try {
+    const out = await page.evaluate(() => window.regionPainter.plainStyles())
+    console.log('fills and outlines left out:', JSON.stringify(out))
+    // Two squares of 80 by 80, filled, with outlines of 3 that cover two pixels of each edge.
+    expect(out.both.green).toBe(2 * 76 * 76)
+    expect(out.both.white).toBeGreaterThan(2 * 4 * 76 * 2)
+    expect(out.both.red).toBe(0)
+    // No outline: the squares are filled to their edges and nothing else is drawn, with the pen the canvas came with neither.
+    expect(out.noPen).toEqual({green: 2 * 80 * 80, white: 0, land: 0, water: 0, red: 0, lit: 2 * 80 * 80})
+    // Null leaves the left square unfilled, undefined gives the right one the colour of water; both are outlined.
+    expect(out.unfilled.green).toBe(0)
+    expect(out.unfilled.land).toBe(0)
+    expect(out.unfilled.water).toBe(76 * 76)
+    expect(out.unfilled.white).toBeGreaterThan(2 * 4 * 76 * 2)
+    expect(out.neither.lit).toBe(0)
+    expect(out.kinds).toEqual({green: 0, white: 0, land: 80 * 80, water: 80 * 80, red: 0, lit: 2 * 80 * 80})
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})

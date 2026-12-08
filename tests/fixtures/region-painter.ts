@@ -1028,8 +1028,53 @@ function rasterClip() {
   return out
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip}}
+/**
+ * What `drawRegions` leaves out on request: the fill of a region whose `fill` is null, and the
+ * outlines when the pen has no width. The canvas comes with a wide red pen, which a line width of
+ * zero would leave in place.
+ */
+function plainStyles() {
+  const layer = {id: 'two', regions: [
+    {id: 'left', name: {en: 'left'}, kind: 'land', geometry: {type: 'Polygon', coordinates: [[[10, 10], [90, 10], [90, 90], [10, 90], [10, 10]]]}},
+    {id: 'right', name: {en: 'right'}, kind: 'water', geometry: {type: 'Polygon', coordinates: [[[110, 10], [190, 10], [190, 90], [110, 90], [110, 10]]]}},
+  ]}
+  const projection = () => geoIdentity() as unknown as GeoProjection
+  const count = (style: Record<string, unknown>) => {
+    const ctx = canvasOf(200, 100)
+    clear(ctx)
+    ctx.lineWidth = 9; ctx.strokeStyle = '#ff0000'
+    drawRegions(ctx, projection(), layer as never, style as never)
+    const p = ctx.getImageData(0, 0, 200, 100).data
+    // Pixels of each colour: the fill asked for, the outline asked for, the default fills, and anything of the pen the canvas came with.
+    const seen = {green: 0, white: 0, land: 0, water: 0, red: 0, lit: 0}
+    for (let k = 0; k < p.length; k += 4) {
+      const r = p[k], g = p[k + 1], b = p[k + 2]
+      if (r || g || b) seen.lit++
+      if (r === 0x33 && g === 0xaa && b === 0x66) seen.green++
+      else if (r > 200 && g > 200 && b > 200) seen.white++
+      else if (r === 0x6f && g === 0x8f && b === 0x6a) seen.land++
+      else if (r === 0x28 && g === 0x50 && b === 0x6e) seen.water++
+      else if (r > 120 && g < 60 && b < 60) seen.red++
+    }
+    ctx.canvas.remove()
+    return seen
+  }
+  return {
+    // Filled and outlined, as asked.
+    both: count({fill: () => '#33aa66', fillOpacity: 1, stroke: '#ffffff', strokeWidth: 3}),
+    // A pen without width draws no outline, for the selected region neither.
+    noPen: count({fill: () => '#33aa66', fillOpacity: 1, stroke: '#ffffff', strokeWidth: 0, selected: 'left'}),
+    // Null leaves a region unfilled; undefined gives it the colour of its kind.
+    unfilled: count({fill: (region: {id: string}) => region.id === 'left' ? null : undefined, fillOpacity: 1, stroke: '#ffffff', strokeWidth: 3}),
+    // Neither: nothing is drawn.
+    neither: count({fill: () => null, fillOpacity: 1, strokeWidth: 0}),
+    // No fill function at all: the colours of the kinds.
+    kinds: count({fillOpacity: 1, strokeWidth: 0}),
+  }
 }
-window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge, rasterClip}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost; planeCulled: typeof planeCulled; planeCost: typeof planeCost; painterEdge: typeof painterEdge; rasterClip: typeof rasterClip; plainStyles: typeof plainStyles}}
+}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost, planeCulled, planeCost, painterEdge, rasterClip, plainStyles}
 document.body.dataset.ready = 'true'
