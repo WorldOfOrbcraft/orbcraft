@@ -23,3 +23,5 @@ export function useDebouncedCallback<A extends readonly unknown[]>(fn: (...args:
   useEffect(() => () => debounced.cancel(), [debounced])
   return debounced
 }
+
+export {useProgressiveCount, type ProgressiveOptions} from './progressive'

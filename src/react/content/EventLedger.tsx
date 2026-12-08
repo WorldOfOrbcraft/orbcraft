@@ -3,6 +3,7 @@ import {buildLedger, ledgerComparisons, measureKey, summarizeCauses, type Ledger
 import {formatInterval} from '../../content/time'
 import {localized} from '../../content/evidence'
 import type {ContentEvent, EventKind, LocalizedText, Measure, TimeAxis} from '../../content/types'
+import {useProgressiveCount} from '../progressive'
 
 export interface EventLedgerLabels {
   sortAge: string; sortSeverity: string; sortDuration: string; comparison: string; none: string
@@ -17,6 +18,8 @@ export const eventLedgerLabels: Record<'en' | 'zh', EventLedgerLabels> = {
     status: {leading: '主流', contributing: '促成', contested: '有争议', rejected: '已否定'}},
 }
 
+/** What a reader can change in the ledger. `comparison` is null when nothing is compared. */
+export interface EventLedgerState {sort: LedgerSort; comparison: string | null; view: 'cards' | 'table'}
 export interface EventLedgerProps {
   events: readonly ContentEvent[]
   kinds?: readonly EventKind[]
@@ -27,6 +30,23 @@ export interface EventLedgerProps {
   initialSort?: LedgerSort
   initialComparison?: string
   initialView?: 'cards' | 'table'
+  /**
+   * Sort order, comparison (null for none) and view when the host keeps them, in a URL for
+   * example. A value that is given is shown as it is; the reader's change then reaches the
+   * host only through `onStateChange`. Values left out stay the ledger's own, starting from
+   * the `initial…` props.
+   */
+  sort?: LedgerSort
+  comparison?: string | null
+  view?: 'cards' | 'table'
+  /** Called with the whole state when the reader changes the sort order, the comparison or the view. */
+  onStateChange?: (state: EventLedgerState) => void
+  /**
+   * Rows rendered at once; the rest follow, as many again on every frame, and the selected row
+   * is rendered from the start. For long ledgers that would block a frame with their layout.
+   * Leave out to render every row at once, which a server render that wants all rows must do.
+   */
+  progressive?: number
   selected?: string | null
   onSelect?: (event: ContentEvent) => void
   /** Extra content per event (links to map, tree or reading page). */
@@ -123,12 +143,20 @@ function useSameItems<T>(items: readonly T[] | undefined): readonly T[] | undefi
 export function EventLedger(props: EventLedgerProps) {
   const language = props.language ?? 'en'
   const labels = useMemo(() => ({...eventLedgerLabels[language === 'zh' ? 'zh' : 'en'], ...props.labels}), [language, props.labels])
-  const [sort, setSort] = useState<LedgerSort>(props.initialSort ?? 'age')
-  const [view, setView] = useState<'cards' | 'table'>(props.initialView ?? 'cards')
+  const [ownSort, setSort] = useState<LedgerSort>(props.initialSort ?? 'age')
+  const [ownView, setView] = useState<'cards' | 'table'>(props.initialView ?? 'cards')
   const kinds = useSameItems(props.kinds)
   const filtered = useMemo(() => props.events.filter(e => !kinds || kinds.includes(e.kind)), [props.events, kinds])
   const comparisons = useMemo(() => ledgerComparisons(filtered), [filtered])
-  const [comparison, setComparison] = useState<string | undefined>(props.initialComparison ?? comparisons[0]?.key)
+  const [ownComparison, setComparison] = useState<string | undefined>(props.initialComparison ?? comparisons[0]?.key)
+  const sort = props.sort ?? ownSort, view = props.view ?? ownView
+  const comparison = props.comparison === undefined ? ownComparison : props.comparison ?? undefined
+  const change = (next: Partial<EventLedgerState>) => {
+    if (next.sort !== undefined && props.sort === undefined) setSort(next.sort)
+    if (next.view !== undefined && props.view === undefined) setView(next.view)
+    if (next.comparison !== undefined && props.comparison === undefined) setComparison(next.comparison ?? undefined)
+    props.onStateChange?.({sort, comparison: comparison ?? null, view, ...next})
+  }
   const windowOlder = props.window?.older, windowYounger = props.window?.younger, hasWindow = !!props.window
   const rows = useMemo(() => buildLedger(filtered, {comparison, sort, window: hasWindow ? {older: windowOlder!, younger: windowYounger!} : undefined}), [filtered, comparison, sort, hasWindow, windowOlder, windowYounger])
   const max = useMemo(() => {
@@ -143,26 +171,29 @@ export function EventLedger(props: EventLedgerProps) {
   const selectable = !!props.onSelect
   const context = useMemo<RowContext>(() => ({language, labels, axis: props.axis, comparison, max, selectable, select, renderActions: props.renderActions, renderClaim: props.renderClaim}),
     [language, labels, props.axis, comparison, max, selectable, select, props.renderActions, props.renderClaim])
+  const selectedAt = useMemo(() => props.progressive === undefined || props.selected == null ? -1 : rows.findIndex(row => row.event.id === props.selected), [rows, props.selected, props.progressive])
+  const count = useProgressiveCount(rows.length, {initial: props.progressive, include: selectedAt < 0 ? undefined : selectedAt})
+  const shown = count < rows.length ? rows.slice(0, count) : rows
 
-  return <section className={`oc-ledger ${props.className ?? ''}`} style={props.style}>
+  return <section className={`oc-ledger ${props.className ?? ''}`} style={props.style} aria-busy={count < rows.length || undefined}>
     <div className="oc-ledger-controls" style={{display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
       <div role="group">
-        {(['age', 'severity', 'duration'] as const).map(s => <button type="button" key={s} aria-pressed={sort === s} onClick={() => setSort(s)}>{s === 'age' ? labels.sortAge : s === 'severity' ? labels.sortSeverity : labels.sortDuration}</button>)}
+        {(['age', 'severity', 'duration'] as const).map(s => <button type="button" key={s} aria-pressed={sort === s} onClick={() => change({sort: s})}>{s === 'age' ? labels.sortAge : s === 'severity' ? labels.sortSeverity : labels.sortDuration}</button>)}
       </div>
-      <label>{labels.comparison} <select value={comparison ?? ''} onChange={e => setComparison(e.target.value || undefined)}>
+      <label>{labels.comparison} <select value={comparison ?? ''} onChange={e => change({comparison: e.target.value || null})}>
         <option value="">{labels.none}</option>
         {comparisons.map(c => <option key={c.key} value={c.key}>{`${c.metric} · ${localized(c.scope, language)} (${c.count})`}</option>)}
       </select></label>
       <div role="group">
-        <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}>{labels.cards}</button>
-        <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>{labels.table}</button>
+        <button type="button" aria-pressed={view === 'cards'} onClick={() => change({view: 'cards'})}>{labels.cards}</button>
+        <button type="button" aria-pressed={view === 'table'} onClick={() => change({view: 'table'})}>{labels.table}</button>
       </div>
     </div>
     {view === 'table' ? <div style={{overflowX: 'auto'}}><table className="oc-ledger-table">
       <thead><tr><th>#</th><th></th><th>{labels.sortAge}</th><th>{comparisons.find(c => c.key === comparison)?.metric ?? labels.measures}</th><th>{labels.causes}</th></tr></thead>
-      <tbody>{rows.map(row => <TableRow key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}</tbody>
+      <tbody>{shown.map(row => <TableRow key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}</tbody>
     </table></div> : <ol className="oc-ledger-cards" style={{listStyle: 'none', padding: 0, display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))'}}>
-      {rows.map(row => <Card key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}
+      {shown.map(row => <Card key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}
     </ol>}
   </section>
 }

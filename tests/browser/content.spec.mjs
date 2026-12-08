@@ -67,3 +67,73 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
     await server.close()
   }
 })
+
+test('long ledgers arrive over frames, hosts keep ledger state, tick labels do not run into each other', async ({page}) => {
+  const server = await createServer({configFile: false, publicDir: false,
+    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client']},
+    server: {host: '127.0.0.1', port: 0}})
+  try {
+    await server.listen()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+    const url = new URL('/content-long', server.resolvedUrls.local[0]).href
+    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
+      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/content-long.tsx"></script>'}))
+    await page.goto(url)
+
+    // Twenty rows at first, twenty more on every frame, all 240 in the end.
+    const plain = page.getByTestId('plain')
+    await expect(plain.locator('.oc-ledger-card')).toHaveCount(240)
+    await expect(plain.locator('.oc-ledger')).not.toHaveAttribute('aria-busy', /.*/)
+    const counts = await page.evaluate(() => window.plain)
+    expect(counts).toEqual(Array.from({length: 12}, (_, i) => 20 * (i + 1)))
+    // A selected row far down is there from the first frame on.
+    await expect(page.getByTestId('linked').locator('.oc-ledger-card')).toHaveCount(240)
+    const linked = await page.evaluate(() => window.linked)
+    expect(linked[0]).toBe(151)
+    expect(linked.at(-1)).toBe(240)
+    expect(linked).toEqual([151, 171, 191, 211, 231, 240])
+    await expect(page.getByTestId('linked').locator('[aria-current=true]')).toContainText('Event 150')
+
+    // The host keeps the state: a click reports the whole state and shows what the host then passes.
+    const hosted = page.getByTestId('hosted')
+    await expect(hosted.locator('.oc-ledger-card')).toHaveCount(6)
+    await expect(hosted.locator('.oc-ledger-rank')).toHaveCount(0)
+    await hosted.getByRole('button', {name: 'Table'}).click()
+    await expect(hosted.locator('table')).toBeVisible()
+    await hosted.getByRole('combobox').selectOption({index: 1})
+    await hosted.getByRole('button', {name: 'Age'}).click()
+    await hosted.getByRole('combobox').selectOption({index: 0})
+    expect(await page.evaluate(() => window.hostedCalls)).toEqual([
+      {sort: 'severity', comparison: null, view: 'table'},
+      {sort: 'severity', comparison: 'genus-loss|%|marine genera', view: 'table'},
+      {sort: 'age', comparison: 'genus-loss|%|marine genera', view: 'table'},
+      {sort: 'age', comparison: null, view: 'table'},
+    ])
+    expect(JSON.parse(await hosted.getAttribute('data-state'))).toEqual({sort: 'age', comparison: null, view: 'table'})
+    // A host that does not follow keeps what it passes; the other values stay the ledger's own.
+    const pinned = page.getByTestId('pinned')
+    await pinned.getByRole('button', {name: 'Table'}).click()
+    await pinned.getByRole('button', {name: 'Duration'}).click()
+    await expect(pinned.locator('.oc-ledger-card')).toHaveCount(6)
+    await expect(pinned.locator('table')).toHaveCount(0)
+    await expect(pinned.getByRole('button', {name: 'Duration'})).toHaveAttribute('aria-pressed', 'true')
+    expect(await page.evaluate(() => window.pinnedCalls)).toEqual([
+      {sort: 'age', comparison: 'genus-loss|%|marine genera', view: 'table'},
+      {sort: 'duration', comparison: 'genus-loss|%|marine genera', view: 'cards'},
+    ])
+
+    // Tick labels as the browser lays them out: none touches the next, and short ones are all there.
+    const boxes = name => page.evaluate(id => [...document.querySelectorAll(`[data-testid=${id}] text[font-size="10"]`)]
+      .map(text => {const box = text.getBoundingClientRect(); return [box.left, box.right, text.textContent]}).sort((a, b) => a[0] - b[0]), name)
+    const long = await boxes('long-axis'), short = await boxes('short-axis')
+    expect(short.length).toBe(4)
+    expect(long.length).toBeGreaterThan(0)
+    expect(long.length).toBeLessThan(4)
+    for (const list of [long, short]) for (let i = 1; i < list.length; i++) expect(list[i][0]).toBeGreaterThan(list[i - 1][1])
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
