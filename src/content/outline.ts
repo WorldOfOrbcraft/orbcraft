@@ -35,7 +35,8 @@ const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefine
  * The outline of a pack: every item as a list, a search box, a map or a time axis needs it,
  * without its evidence and long text. Left out are the sources and claims, every reference to
  * them (each `claims` list is emptied), what cannot stand without them (datings, measures,
- * recovery and causes of events), entity `body` and relation `explanation`. Names, aliases,
+ * recovery and causes of events), entity `body`, the notes of name records and relation
+ * `explanation`. Names, aliases, name records (text, language, standing and edition),
  * summaries, types, times, places, regions, attributes, participants, phases, outcomes, routes,
  * lineage nodes, frames, scales and ephemeris references stay.
  *
@@ -77,6 +78,7 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
   if (pack.entities) out.entities = pack.entities.map(entity => {
     const item = unclaimed(entity, ['body', 'datings', ...summary])
     if (entity.places) item.places = bare(entity.places)
+    if (entity.names) item.names = entity.names.map(name => unclaimed(name, ['note']))
     return item
   })
   if (pack.relations) out.relations = pack.relations.map(relation => unclaimed(relation, ['explanation']))

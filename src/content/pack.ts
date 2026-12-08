@@ -1,6 +1,7 @@
 import {sha256Hex} from '../data/sha256'
 import {checkLeg} from './dispersal'
 import {checkLineage} from './lineage'
+import {LANGUAGE_TAG, NAME_STANDINGS} from './names'
 import {checkChronoScale} from './scale'
 import {checkRegionTopology, type TopologyOptions} from './regions'
 import {checkAttribute, checkRelation, entityAttributes, type ContentRegistry} from './registry'
@@ -117,6 +118,18 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
     intervalProblems(`${base}/time`, entity.time, problems)
     entity.claims.forEach(id => claimRef(base, id))
     for (const dating of entity.datings ?? []) {intervalProblems(`${base}/datings/${dating.id}`, dating.time, problems); dating.claims.forEach(id => claimRef(`${base}/datings/${dating.id}`, id))}
+    for (const [i, name] of (entity.names ?? []).entries()) {
+      const at = `${base}/names/${i}`
+      if (typeof name.text !== 'string' || !name.text.trim()) problems.push({path: at, message: 'name text is required'})
+      if (typeof name.language !== 'string' || !LANGUAGE_TAG.test(name.language)) problems.push({path: at, message: `language ${name.language} is not a language tag`})
+      if (!NAME_STANDINGS.includes(name.standing)) problems.push({path: at, message: `unknown name standing ${name.standing}`})
+      if (!Array.isArray(name.claims)) problems.push({path: at, message: 'claims is required'})
+      else {
+        name.claims.forEach(id => claimRef(at, id))
+        // A name said to stand in a publication must point at it; an outline carries no evidence.
+        if (!outlined && (name.standing === 'official' || name.standing === 'published') && !name.claims.length) problems.push({path: at, message: `${name.standing} name needs a claim that attests it`})
+      }
+    }
     for (const [i, place] of (entity.places ?? []).entries()) {
       frameRef(`${base}/places/${i}`, place.frame)
       place.claims?.forEach(id => claimRef(`${base}/places/${i}`, id))

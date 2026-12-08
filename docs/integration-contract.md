@@ -316,7 +316,7 @@ Added in 0.10.12:
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
-real packs; see `docs/shared-content-design.md` §11):
+real packs; name records; see `docs/shared-content-design.md` §11):
 
 - **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
   `pause`, to be called between units of work: it returns `undefined` while the slice
@@ -366,6 +366,25 @@ real packs; see `docs/shared-content-design.md` §11):
   when nothing carries it; `undefined` still homes the item in the default chunk. On
   a real atlas pack, sources and claims homed in the default chunk made that chunk
   212 KB after Brotli; with `null` the largest of 33 chunks is 31 KB.
+- **Name records** (`/content`). `ContentEntity.names` lists names by language and
+  origin beside the display `name`: `{text, language, standing, edition?, note?,
+  claims}`. `language` is a BCP 47 tag (`zh-Hans`, `zh-Hant`, `qya`); `standing` is
+  `original` (the language the work was written in), `official` (the rights
+  holder's own translation or localisation), `published` (another published
+  translation), `customary` (in common use without one source) or `editorial`
+  (coined by the site's editors, found in no published source). An `official` or
+  `published` name needs a claim that attests it; an outline keeps the records
+  without claims and notes and is excused. `namesIn(entity, 'zh')` gives the names
+  of a language and its narrower forms, best attested first;
+  `displayNameStanding(entity, 'zh')` tells how the displayed name is attested, so
+  a page can mark a coined name without a list of its own; `editorialNames(entities,
+  language)` lists the entities shown under a coined name. The audit lists every
+  coined name (`editorial-name`, info) and every display name that none of the
+  entity's records of that language spells (`name-unrecorded`), and reports
+  `entities.names` and `entities.name.<language>.recorded` once a pack has records.
+  Search finds an entity by any recorded name; chunks carry the claims of the
+  records. `<NameList>` (`/react/content`) renders them, each name with its own
+  `lang`.
 - `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
   reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
   for a consumer that does not shake the tree.

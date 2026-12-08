@@ -380,7 +380,7 @@ const texts = (...values: (LocalizedText | undefined)[]): string[] => {
 /**
  * Searchable documents of a pack, in pack order: entities (`entity:<type>`), events,
  * dispersals, lineage trees and nodes, region layers and regions. Fields hold every language:
- * `name`, `alias`, `summary`, `body`. A document's `ref` is the item's ContentRef, or its pack
+ * `name`, `alias` (aliases and the names of every name record), `summary`, `body`. A document's `ref` is the item's ContentRef, or its pack
  * path (`trees/<tree>/<node>`, `regionLayers/<layer>`, `regionLayers/<layer>/<region>`) when it has none.
  * `fields` keeps only some fields (e.g. without `body` for a small first-load index).
  */
@@ -391,7 +391,7 @@ export function searchDocumentsOf(pack: ContentPack, options: {fields?: readonly
     if (keep) for (const key of Object.keys(doc.fields)) if (!keep.includes(key as never)) delete doc.fields[key]
     docs.push(doc)
   }
-  for (const e of pack.entities ?? []) push({ref: e.ref, kind: `entity:${e.type}`, fields: {name: texts(e.name), alias: texts(...(e.aliases ?? [])), summary: texts(e.summary), body: texts(e.body)}})
+  for (const e of pack.entities ?? []) push({ref: e.ref, kind: `entity:${e.type}`, fields: {name: texts(e.name), alias: e.names ? [...texts(...(e.aliases ?? [])), ...e.names.map(n => n.text)] : texts(...(e.aliases ?? [])), summary: texts(e.summary), body: texts(e.body)}})
   for (const e of pack.events ?? []) push({ref: e.ref, kind: 'event', fields: {name: texts(e.title), alias: texts(...(e.phases ?? []).map(p => p.label)), summary: texts(e.summary)}})
   for (const d of pack.dispersals ?? []) push({ref: d.ref, kind: 'dispersal', fields: {name: texts(d.title)}})
   for (const t of pack.trees ?? []) {
