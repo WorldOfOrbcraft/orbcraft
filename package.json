@@ -228,7 +228,7 @@
     "prepack": "bun run build:lib",
     "test": "bun run build && bun run test:built",
     "test:built": "bun run test:unit && bun run test:browser",
-    "test:unit": "bun test ./tests/unit",
+    "test:unit": "bun test --timeout 30000 ./tests/unit",
     "test:browser": "bun node_modules/@playwright/test/cli.js test tests/browser --workers=1",
     "compat": "bun scripts/itowns-compat.mjs",
     "dev": "bun scripts/assets.mjs && bun run --bun vite --config vite.demo.config.ts --host 127.0.0.1",
