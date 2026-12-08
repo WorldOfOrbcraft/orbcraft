@@ -5,6 +5,7 @@ import {timeSlicer, type SliceOptions} from '../data/slices'
 import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
+import {capInView, capOfLine, capOfPolygons, sphereView, type Cap, type SphereView} from './caps'
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 type Matrix = [number, number, number, number, number, number]
@@ -149,7 +150,25 @@ function parentDepths(regions: readonly Region[]): Int32Array {
   }
   return out
 }
-interface DrawnCache {key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]}
+const sphereCaps = new WeakMap<Polygon | MultiPolygon, Cap | null>()
+/** A cap of the sphere that holds a geometry as d3 draws it, or null when there is none to vouch for; kept per geometry object. */
+function sphereCapOf(geometry: Polygon | MultiPolygon): Cap | null {
+  let cap = sphereCaps.get(geometry)
+  if (cap === undefined) {
+    const wound = woundForSphere(geometry)
+    sphereCaps.set(geometry, cap = capOfPolygons(wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates))
+  }
+  return cap
+}
+/** The path of every region that is out of view, and where its label goes. */
+let nothing: Path2D | undefined
+const NOWHERE: [number, number] = [NaN, NaN]
+
+interface DrawnCache {
+  key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]
+  /** What can be seen under the projection of `key`: null when that cannot be told, undefined until asked. */
+  view?: SphereView | null
+}
 const drawnCache = new WeakMap<RegionLayer, DrawnCache>()
 /** The paths kept for a layer under a projection: those of the last draw when the projection is as it was, else none yet. */
 function drawnFor(layer: RegionLayer, projection: GeoProjection): DrawnCache {
@@ -157,15 +176,28 @@ function drawnFor(layer: RegionLayer, projection: GeoProjection): DrawnCache {
   let cache = drawnCache.get(layer)
   if (!cache || cache.paths.length !== count) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(count), paths: new Array(count), centroids: new Array(count)})
   const key = projectionKey(projection, cache.box)
-  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count)}
+  if (cache.key !== key) {cache.key = key; cache.paths = new Array(count); cache.centroids = new Array(count); cache.view = undefined}
   return cache
 }
+/**
+ * The path of a region under the cache's projection. Under a projection of a sphere, a region
+ * that lies wholly outside what the projection shows gets the empty path d3 would produce for
+ * it, without being projected.
+ */
 function drawnPath(cache: DrawnCache, i: number, region: Region, projection: GeoProjection, spherical: boolean): Path2D {
   let path = cache.paths[i]
   if (!path || cache.geometry[i] !== region.geometry) {
-    path = cache.paths[i] = new Path2D()
     cache.geometry[i] = region.geometry
     cache.centroids[i] = undefined
+    if (spherical) {
+      const view = cache.view === undefined ? cache.view = sphereView(projection) : cache.view
+      const cap = view && sphereCapOf(region.geometry)
+      if (view && cap && !capInView(view, cap)) {
+        cache.centroids[i] = NOWHERE
+        return cache.paths[i] = nothing ??= new Path2D()
+      }
+    }
+    path = cache.paths[i] = new Path2D()
     geoPath(projection, path as unknown as CanvasRenderingContext2D)(spherical ? woundForSphere(region.geometry) : region.geometry)
   }
   return path
@@ -191,8 +223,10 @@ function layerBox(layer: RegionLayer): number[] | null {
  * redrawing for a hover or a selection costs no projection work. Replace a region's geometry
  * object to change its shape; coordinates edited in place are not noticed. Under projections
  * of a sphere, rings are wound for d3 on a copy, so a region is the area inside its outline
- * whichever way its rings run. For maps that are panned and zoomed, `createRegionPainter`
- * avoids rebuilding paths altogether.
+ * whichever way its rings run; and a region that lies wholly outside the projection's clip
+ * rectangle (`clipExtent`) or clip circle is not projected at all: it is returned with an
+ * empty path, as it would come out of the clipping, so the picture is the same. For maps that
+ * are panned and zoomed, `createRegionPainter` avoids rebuilding paths altogether.
  */
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
   const regions = layer.regions
@@ -206,6 +240,7 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
     if (depths && depths[i] !== style.depth) continue
     const path = drawnPath(cache, i, region, projection, spherical)
     drawn.push({region, path})
+    if (path === nothing) continue
     const fill = style.fill?.(region) ?? (region.kind === 'water' ? '#28506e' : '#6f8f6a')
     if (fill) {ctx.globalAlpha = style.fillOpacity ?? 0.75; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
     const emphasis = region.id === style.selected ? 2.5 : region.id === style.hovered ? 1.6 : 1
@@ -367,6 +402,14 @@ function arcBoxesOf(topology: RegionTopology): Float64Array {
   }
   return boxes
 }
+const arcCaps = new WeakMap<RegionTopology, (Cap | null | undefined)[]>()
+/** A cap of the sphere that holds an arc at every level of detail, or null when its points are too far apart; shared like the boxes. */
+function arcCapOf(topology: RegionTopology, arc: number): Cap | null {
+  let caps = arcCaps.get(topology)
+  if (!caps) arcCaps.set(topology, caps = new Array(topology.arcs.length))
+  const cap = caps[arc]
+  return cap === undefined ? caps[arc] = capOfLine(topology.arcs[arc]) : cap
+}
 const rankings = new WeakMap<RegionTopology, Map<string, DetailLevels>>()
 function rankingOf(topology: RegionTopology, tolerances: readonly number[]): DetailLevels {
   let known = rankings.get(topology)
@@ -385,8 +428,8 @@ interface View {
   pixelsPerUnit: number
   /** The canvas rectangle in the projection's output, or null. */
   window: readonly number[] | null
-  /** Whether the box of four numbers at `at` (frame coordinates) can be in view. */
-  sees(boxes: Float64Array, at: number): boolean
+  /** Whether a region can be in view. */
+  sees(i: number): boolean
   path(i: number): Path2D
   /** Border paths in view for the regions at a depth. */
   borders(depth: number | undefined): Path2D[]
@@ -401,9 +444,10 @@ interface View {
  * coordinates and panning or zooming only changes the canvas transform; regions outside the
  * view are skipped and the level of detail follows the zoom. Projections of a sphere are
  * projected again only when they change, with rings wound for d3 whichever way they run in the
- * source. Borders are drawn once each instead of once per region. Picking uses the spatial
- * index of the source geometry, so it needs no canvas and does not depend on what was drawn.
- * The source must not change afterwards.
+ * source, and only the regions and borders that the projection's clip circle and clip
+ * rectangle (`clipExtent`) can show. Borders are drawn once each instead of once per region.
+ * Picking uses the spatial index of the source geometry, so it needs no canvas and does not
+ * depend on what was drawn. The source must not change afterwards.
  */
 export function createRegionPainter(source: RegionLayer | RegionTopology, options: RegionPainterOptions = {}): RegionPainter {
   const plain = 'regions' in source ? source : null
@@ -517,9 +561,15 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
   }
 
   // For projections that are not planes: geometry per level, and paths in pixels kept while the projection stays as it is.
-  let projected: {key: string; paths: (Path2D | undefined)[]; meshes: Map<string, Path2D>} = {key: '', paths: [], meshes: new Map()}
+  interface Projected {
+    key: string; paths: (Path2D | undefined)[]; meshes: Map<string, Path2D>
+    /** What the projection can show, and per region whether it was found in view (1), out of view (-1) or not asked yet (0). */
+    view: SphereView | null; seen: Int8Array
+  }
+  const nowhere = (): Projected => ({key: '', paths: [], meshes: new Map(), view: null, seen: new Int8Array(0)})
+  let projected = nowhere()
   let geometries: ((Polygon | MultiPolygon) | undefined)[][] = []
-  let meshLines = new Map<string, Position[][]>()
+  let meshLines = new Map<string, {arcs: number[]; lines: Position[][]}>()
   const geometryAt = (level: number, i: number): Polygon | MultiPolygon => {
     const list = geometries[level] ??= new Array(count)
     return list[i] ??= (() => {
@@ -532,15 +582,18 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       return woundForSphere<Polygon | MultiPolygon>(regions[i].type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons})
     })()
   }
-  const linesAt = (level: number, depth: number | undefined): Position[][] => {
+  const linesAt = (level: number, depth: number | undefined): {arcs: number[]; lines: Position[][]} => {
     const key = `${level}/${depth ?? '*'}`
-    let lines = meshLines.get(key)
-    if (!lines) meshLines.set(key, lines = borderArcs(depth).map(arc => {
-      const line: Position[] = []
-      walk([arc], level, (x, y) => {line.push([x, y])})
-      return line
-    }))
-    return lines
+    let mesh = meshLines.get(key)
+    if (!mesh) {
+      const list = borderArcs(depth)
+      meshLines.set(key, mesh = {arcs: list, lines: list.map(arc => {
+        const line: Position[] = []
+        walk([arc], level, (x, y) => {line.push([x, y])})
+        return line
+      })})
+    }
+    return mesh
   }
 
   // The source geometry, for picking and label points.
@@ -577,17 +630,17 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           if (y > vy1) vy1 = y
         }
       }
-      const sees = (boxes: Float64Array, at: number) => boxes[at] <= vx1 && boxes[at + 2] >= vx0 && boxes[at + 1] <= vy1 && boxes[at + 3] >= vy0
+      const seesBox = (boxes: Float64Array, at: number) => boxes[at] <= vx1 && boxes[at + 2] >= vx0 && boxes[at + 1] <= vy1 && boxes[at + 3] >= vy0
       // A pen drawn through the transform keeps its width only when the transform scales both axes alike.
       const sizes = a * a + b * b + c * c + d * d
       const alike = Math.abs(a * a + b * b - c * c - d * d) <= 1e-9 * sizes && Math.abs(a * c + b * d) <= 1e-9 * sizes
       const pen = alike ? null : new DOMMatrix([a, b, c, d, e, f])
       return {
-        level, transformed: true, pixelsPerUnit: scale, window, sees,
+        level, transformed: true, pixelsPerUnit: scale, window, sees: i => seesBox(regionBox, i * 4),
         path: i => framePath(level, i),
         borders(depth) {
           const mesh = frameMesh(level, depth), out: Path2D[] = []
-          for (let t = 0; t < mesh.paths.length; t++) if (sees(mesh.boxes, t * 4)) out.push(mesh.paths[t])
+          for (let t = 0; t < mesh.paths.length; t++) if (seesBox(mesh.boxes, t * 4)) out.push(mesh.paths[t])
           return out
         },
         enter() {
@@ -611,10 +664,19 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const pixelsPerUnit = typeof radians === 'function' ? Math.abs(radians.call(projection)) * Math.PI / 180 || 1 : 1
     const level = levelFor(pixelTolerance / (pixelsPerUnit * deviceScale))
     const key = `${projectionKey(projection, bounds)}/${level}`
-    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map()}
-    const kept = projected
+    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map(), view: isSpherical(projection) ? sphereView(projection) : null, seen: new Int8Array(count)}
+    const kept = projected, shown = kept.view
     return {
-      level, transformed: false, pixelsPerUnit, window, sees: () => true,
+      level, transformed: false, pixelsPerUnit, window,
+      // A region that lies wholly outside what the projection shows would come out of d3's clipping empty.
+      sees(i) {
+        if (!shown) return true
+        if (!kept.seen[i]) {
+          const cap = sphereCapOf(geometryAt(level, i))
+          kept.seen[i] = !cap || capInView(shown, cap) ? 1 : -1
+        }
+        return kept.seen[i] > 0
+      },
       path: i => kept.paths[i] ??= (() => {
         const path = new Path2D()
         geoPath(projection, path as unknown as CanvasRenderingContext2D)(geometryAt(level, i))
@@ -625,7 +687,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         let mesh = kept.meshes.get(name)
         if (!mesh) {
           mesh = new Path2D()
-          geoPath(projection, mesh as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: linesAt(level, depth)})
+          const all = linesAt(level, depth)
+          let lines = all.lines
+          if (shown) lines = lines.filter((_, k) => {
+            const cap = arcCapOf(topology, all.arcs[k])
+            return !cap || capInView(shown, cap, false)
+          })
+          geoPath(projection, mesh as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: lines})
           kept.meshes.set(name, mesh)
         }
         return [mesh]
@@ -633,7 +701,14 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       enter() {ctx.save(); ctx.lineJoin = 'round'},
       stroke(path, width) {ctx.lineWidth = width; ctx.stroke(path)},
       leave() {ctx.restore()},
-      toPixel: typeof projection === 'function' ? point => projection(point as [number, number]) : () => null,
+      toPixel: typeof projection !== 'function' ? () => null : point => {
+        // A label point behind the globe or off the clip rectangle has no place in the picture.
+        if (shown) {
+          const lon = point[0] * Math.PI / 180, lat = point[1] * Math.PI / 180, c = Math.cos(lat)
+          if (!capInView(shown, Float64Array.of(c * Math.cos(lon), c * Math.sin(lon), Math.sin(lat), 0, 1, 0), false)) return null
+        }
+        return projection(point as [number, number])
+      },
     }
   }
 
@@ -691,7 +766,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       ctx.globalAlpha = style.fillOpacity ?? 0.75
       for (let i = 0; i < count; i++) {
         if (depth !== undefined && depths[i] !== depth) continue
-        if (!view.sees(regionBox, i * 4)) continue
+        if (!view.sees(i)) continue
         visible.push(i)
         const fill = fillOf(style, regions[i])
         if (!fill) continue
@@ -722,7 +797,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       const width = style.strokeWidth ?? 2
       for (const id of ids) {
         const i = id === null || id === undefined ? undefined : byId.get(id)
-        if (i === undefined || !view.sees(regionBox, i * 4)) continue
+        if (i === undefined || !view.sees(i)) continue
         if (style.fill) {ctx.globalAlpha = style.fillOpacity ?? 0.25; ctx.fillStyle = style.fill; ctx.fill(view.path(i), 'evenodd')}
         if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? '#ffd166'; view.stroke(view.path(i), width)}
       }
@@ -735,7 +810,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     },
     clear() {
       framePaths = []; frameMeshes = new Map(); geometries = []; meshLines = new Map()
-      projected = {key: '', paths: [], meshes: new Map()}
+      projected = nowhere()
     },
   }
 }
