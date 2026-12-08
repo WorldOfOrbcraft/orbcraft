@@ -317,7 +317,8 @@ Added in 0.10.12:
 
 Added in 0.14.2 (regions off the canvas not projected under plane frames; a map
 kept as a bitmap shown only where it holds a picture; one file for each source
-module in the package; see `docs/shared-content-design.md` §12 to §14):
+module in the package; smaller outlines, whole years without a number formatter
+and a faster scan search; see `docs/shared-content-design.md` §12 to §15):
 
 - **Regions off the canvas are not projected under a plane frame** (`/overlays`).
   0.14.1 left out what a projection of a sphere cannot show. A plane frame
@@ -465,6 +466,59 @@ module in the package; see `docs/shared-content-design.md` §12 to §14):
   a whole entry without a bundler reads more files: `/content` takes 27 ms where
   it took 17 in a fresh Node process, and 10.6 where it took 9.2 under Bun. The
   tarball is 754 kB where it was 734.
+- **An outline without the places of entities and without relations**
+  (`/content`). `outlineContentPack(pack, {places: false, relations: false})`
+  leaves out two more things a list, a search box and a time axis do not read;
+  `summaries` and `regions` are as before, and each is kept unless it is `false`.
+  On a real atlas pack (893 entities with their histories, 2,554 relations;
+  5.2 MB, 570 kB after gzip) the outline with `regions: false` is 1,453 kB
+  (207 kB after gzip, 127 kB after Brotli); without relations 903 kB (168, 101);
+  without places as well 534 kB (135, 87); and without summaries 406 kB (79, 52).
+  An outline still validates. `fillContentOutline` puts the full entities in
+  place, places and all, and adds the relations of the chunks it is given after
+  the outline's own items, in the order of the chunks; with every chunk the pack
+  is whole again. Without relations an outline cannot say what an item is related
+  to, and without places it cannot put an entity on a map: leave out what the
+  first view does not show.
+- **Whole years without a number formatter** (`/content`). `formatAgeValue`,
+  `formatInCalendar` and what is built on them group the digits of a year
+  ("12,000 BCE") as the `en-US` and `zh-CN` formatters do. For a whole number that
+  is not negative the digits are now grouped directly; the formatter is made only
+  for a year with a fraction. The text is the same (4.8 million values compared
+  for both locales, under V8 and JavaScriptCore). A page that shows only whole
+  years makes no `Intl.NumberFormat` any more: a site measured the first one at
+  about 30 ms on a throttled phone. Formatting takes a quarter to an eighth of
+  the time.
+- **Scan search looks for a word once in all of the text** (`/content`).
+  `createScanSearch` kept the folded values of every document apart and looked
+  for each word in each value, which costs a call for every value whether it
+  holds the word or not; three sites found it slower than the loops it replaced.
+  The folded values now stand end to end in one string (two: values with
+  characters beyond Latin-1 apart from the others, as an engine stores them in
+  two bytes a character) and a word is looked for once, from one value that
+  holds it to the next. Hits, scores, fields and order are the same: 308,686
+  searches compared with the previous version on texts made to break it (line
+  feeds in values and in folded words, weights of zero and below, eight folds),
+  and the suite compares every hit with a search written value by value. On a
+  catalogue of 1,800 entries (9,600 values, 242,000 characters), in microseconds
+  a query under V8, before and now: a word nothing holds 192 and 46; a word 45
+  documents hold 254 and 154; a CJK word 250 and 134; names as they are typed 376
+  and 262; one letter that every document holds 551 and 475. Under
+  JavaScriptCore: 162 and 28, 175 and 60, 227 and 81, 273 and 164, 525 and 485.
+  With bodies (3.3 million characters) the gains are 1.2 to 1.9 times, since
+  reading the text is what takes the time there. The first search, which folds
+  everything, takes about half a millisecond more for 10,000 values (5.4 to
+  6.0 ms on the catalogue above; `warm` does it ahead as before). A search holds
+  443 kB where it held 1,291 for that catalogue.
+- **Two notes on delivering encoded regions**, from sites that met them. A file
+  written by `encodeRegionLayers` is binary: a static host compresses text types
+  and sends `application/octet-stream` as stored (one site shipped 395 kB where
+  110 kB would do). Compress the file when building and read it with
+  `readMaybeGzip` (`/data/stream`), which decodes a gzip body and passes on one
+  the host has already decoded. And the default form is version 2 whenever a
+  record or a shape belongs to more than one region, which 0.14.0 cannot read:
+  pass `{version: 1}` when the files must stay as they were or older readers are
+  about.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
