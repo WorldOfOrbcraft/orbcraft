@@ -113,3 +113,50 @@ test('region painter on geographic projections: projected once per view, straigh
     await server.close()
   }
 })
+
+test('paths prepared in slices: no long task, then the picture of a plain draw', async ({page}) => {
+  test.setTimeout(180000)
+  const {server, errors} = await open(page)
+  try {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setCPUThrottlingRate', {rate: 4})
+    const out = await page.evaluate(() => window.regionPainter.warm())
+    console.log('prepared paths:', JSON.stringify(out))
+    expect(out.cells).toBe(576)
+    expect(out.vertices).toBeGreaterThan(50000)
+    // Drawn at once, the projection work is one long task and nothing else gets a turn.
+    expect(out.whole.ms).toBeGreaterThan(150)
+    expect(out.whole.longTasks).toBe(1)
+    expect(out.whole.longest).toBeGreaterThanOrEqual(out.whole.ms * 0.9)
+    expect(out.whole.frames).toBeLessThanOrEqual(1)
+    // Prepared in slices: frames and timers keep running, and no task comes near the whole draw.
+    expect(out.prepared.result).toBe(true)
+    expect(out.prepared.frames).toBeGreaterThanOrEqual(out.prepared.ms / 16.7 * 0.2)
+    expect(out.prepared.timers).toBeGreaterThanOrEqual(3)
+    expect(out.prepared.ms).toBeLessThan(out.whole.ms * 3)
+    expect(out.prepared.longest).toBeLessThan(out.whole.longest / 2)
+    expect(out.prepared.blocking).toBeLessThanOrEqual(out.whole.blocking * 0.25)
+    // The draw that follows only fills, strokes and letters, and the picture is the one of a plain draw.
+    expect(out.draw.ms).toBeLessThan(out.whole.ms / 2)
+    expect(out.identical).toBe(true)
+    expect(out.again.result).toBe(true)
+    expect(out.again.ms).toBeLessThan(out.prepared.ms / 4)
+    expect(out.outer).toBe(true)
+    expect(out.partIdentical).toBe(true)
+    // A draw under another view, or a projection moved in place, discards what was being prepared;
+    // a draw under the same view shares it.
+    expect(out.staleResult).toBe(false)
+    expect(out.sharedResult).toBe(true)
+    expect(out.sharedIdentical).toBe(true)
+    expect(out.movedResult).toBe(false)
+    expect(out.movedIdentical).toBe(true)
+    expect(out.abortedName).toBe('AbortError')
+    expect(out.refused).toBe('AbortError')
+    expect(out.flatReady).toBe(true)
+    expect(out.flatIdentical).toBe(true)
+    expect(out.empty).toBe(true)
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
