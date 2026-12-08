@@ -98,8 +98,10 @@ describe('region index', () => {
       for (let g = 0; g < layer.regions.length; g++) expect(index.boundsOf(g)).toEqual(bounds[g])
       const rand = rng(99)
       const vertices = layer.regions.flatMap(r => polygons(r).flat(1))
+      // A naive scan visits every vertex of the layer, so the refined layer gets fewer points.
+      const points = layer === refined ? 1500 : 10000
       let hits = 0, deep = 0
-      for (let k = 0; k < 10000; k++) {
+      for (let k = 0; k < points; k++) {
         // Random points over and around the layer, and some exact vertices (boundary cases).
         const p = k % 10 === 9 ? vertices[Math.floor(rand() * vertices.length)] : [rand() * 130 - 5, rand() * 130 - 5]
         const expected = layer.regions.map((r, g) => naiveContains(r, p) ? g : -1).filter(g => g >= 0)
@@ -110,8 +112,8 @@ describe('region index', () => {
         if (expected.length) hits++
         if (expected.length >= 3 && depths[expected.at(-1)] === 3) deep++
       }
-      expect(hits).toBeGreaterThan(5000)
-      expect(deep).toBeGreaterThan(50)
+      expect(hits).toBeGreaterThan(points / 2)
+      expect(deep).toBeGreaterThan(points / 200)
       for (let k = 0; k < 10000; k++) {
         const x = rand() * 140 - 10, y = rand() * 140 - 10, w = rand() * (k % 3 ? 8 : 60), h = rand() * (k % 3 ? 8 : 60)
         const box = [x, y, x + w, y + h]
