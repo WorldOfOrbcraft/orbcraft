@@ -220,6 +220,7 @@
     "stellaris:local": "python scripts/stellaris-library.py serve .local/stellaris-assets/stellaris-complete.zip",
     "perf": "bun run build:lib && bun tools/perf/library.mjs",
     "perf:check": "bun tools/perf/library.mjs --baseline artifacts/perf/baseline.jsonl",
+    "perf:sites": "bun tools/perf/site.mjs",
     "build:graph": "bun native/build-graph.mjs build",
     "build:packs": "bun scripts/project-directory.mjs && bun run build:pack-pages",
     "build:pack-pages": "bun tools/pack-pages/build.mjs",
