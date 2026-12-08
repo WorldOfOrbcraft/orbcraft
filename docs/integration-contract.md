@@ -317,7 +317,8 @@ Added in 0.10.12:
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
 real packs; name records; region encoding for time slices; search inside words;
-region paths prepared in slices; see `docs/shared-content-design.md` §11):
+region paths prepared in slices; regions out of view not projected; see
+`docs/shared-content-design.md` §11):
 
 - **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
   `pause`, to be called between units of work: it returns `undefined` while the slice
@@ -444,6 +445,32 @@ region paths prepared in slices; see `docs/shared-content-design.md` §11):
   This is for the first frame of a view and the frame after a gesture on a turning
   projection, where every path is projected again; a plane frame drawn through
   `createRegionPainter` projects once and has no such frame.
+- **Regions out of view are not projected** (`/overlays`). Under a projection of a
+  sphere, `drawRegions`, `warmRegionPaths` and `createRegionPainter` no longer
+  project a region that lies wholly outside what the projection shows: outside its
+  clip circle (the far side of a globe), or outside its clip rectangle
+  (`clipExtent`) when the whole rectangle lies on the map. Such a region comes out
+  of d3's clipping as an empty path, so the picture is the same pixel for pixel:
+  checked on 16,200 random views of nine d3 projections (1 to 60 times the whole
+  globe, any rotation about three axes, with `angle`, `reflectX` and clip rectangles
+  smaller than the canvas) over a partition with regions that try every rule
+  (around a pole, across the antimeridian, holes inside and outside, figures of
+  eight, points and lines), and for the painter's fills and borders on 900 views
+  at five levels of detail. `drawRegions` returns such a region with an empty path;
+  the painter leaves it out of `regions`, leaves out the borders that cannot be
+  seen, and no longer places a label whose point is behind the globe (it used to
+  draw it mirrored on the front). On a layer of 576 regions with 76,524 ring
+  vertices, a frame under a new view takes 39 ms with all of it in view (as
+  before) and 20, 3.9 and 1.2 ms at 4, 12 and 40 times that zoom, where it took 35,
+  32 and 32 ms; the caps cost about 6 ms once per layer. A region is still handed
+  to d3 whenever d3 would have to cut it (it crosses the clip circle, or the
+  antimeridian of the turned sphere) or decides its inside from a point the region
+  may hold, so that what d3 draws there, right or wrong, is drawn as before.
+  Nothing is left out when the clip rectangle reaches off the map (a whole world
+  map in a wider canvas), when there is neither `clipExtent` nor a clip circle, or
+  when the projection clips in a way of its own (`preclip`, `postclip`). Set
+  `clipExtent` to the canvas, as `createProjection` does. A site that culls before
+  drawing can pass the whole layer instead and keep its paths cached per layer.
 - `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
   reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
   for a consumer that does not shake the tree.

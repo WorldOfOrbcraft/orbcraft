@@ -160,3 +160,44 @@ test('paths prepared in slices: no long task, then the picture of a plain draw',
     await server.close()
   }
 })
+
+test('regions out of view are not projected: the picture of projecting them all', async ({page}) => {
+  test.setTimeout(240000)
+  const {server, errors} = await open(page)
+  try {
+    // Forty views of each of nine projections; ORBCRAFT_CULL_VIEWS asks for more and ORBCRAFT_CULL_SEED for other ones.
+    const each = Number(process.env.ORBCRAFT_CULL_VIEWS) || 40, seed = Number(process.env.ORBCRAFT_CULL_SEED) || undefined
+    const out = await page.evaluate(([count, from]) => window.regionPainter.culled(count, from), [each, seed])
+    console.log('regions out of view:', JSON.stringify(out))
+    expect(out.failures).toEqual([])
+    expect(out.views).toBe(each * 9)
+    // Most views leave regions out, and some nearly all of them.
+    expect(out.told).toBeGreaterThan(out.views * 0.5)
+    expect(out.most).toBeGreaterThan(out.regions * 0.75)
+    // The painter leaves out regions and borders by the same rule.
+    const painted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count, from), [Math.ceil(each / 4), seed])
+    console.log('painter, regions out of view:', JSON.stringify(painted))
+    expect(painted.failures).toEqual([])
+    expect(painted.told).toBeGreaterThan(painted.views * 0.5)
+    expect(painted.fewest).toBeLessThan(60)
+    expect(painted.levels.length).toBeGreaterThan(1)
+    // Half the globe is behind it: no fills and no labels there.
+    expect(painted.front.regions).toBeLessThan(225 * 0.7)
+    expect(painted.front.labels).toBeLessThanOrEqual(painted.front.regions)
+    const cost = await page.evaluate(() => window.regionPainter.culledCost())
+    console.log('cost of a frame:', JSON.stringify(cost))
+    for (const run of cost) expect(run.identical).toBe(true)
+    // The whole layer in view: nothing to leave out, and no slower for asking.
+    expect(cost[0].seen).toBe(cost[0].of)
+    expect(cost[0].culledMs).toBeLessThan(cost[0].allMs * 1.25 + 2)
+    // From close by, a frame costs what the regions in view cost.
+    expect(cost[1].seen).toBeLessThan(cost[1].of * 0.7)
+    expect(cost[2].seen).toBeLessThan(cost[2].of * 0.15)
+    expect(cost[2].culledMs).toBeLessThan(cost[2].allMs * 0.4)
+    expect(cost[3].seen).toBeLessThan(cost[3].of * 0.05)
+    expect(cost[3].culledMs).toBeLessThan(cost[3].allMs * 0.25)
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})

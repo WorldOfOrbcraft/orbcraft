@@ -1,4 +1,4 @@
-import {geoEqualEarth, geoEquirectangular, geoOrthographic, type GeoProjection} from 'd3-geo'
+import {geoAzimuthalEqualArea, geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoStereographic, type GeoProjection} from 'd3-geo'
 import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelPoint} from '../../dist/content.js'
 import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
 
@@ -378,8 +378,189 @@ async function warm() {
     abortedName, refused, flatReady, flatIdentical: same(cold, warmed), empty}
 }
 
-declare global {
-  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm}}
+/** A projection that draws as the given one and tells nothing about its clipping, so that no region is left out. */
+function untold(projection: GeoProjection): GeoProjection {
+  const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
+  return Object.assign(draw, {stream: (sink: never) => projection.stream(sink), rotate: () => projection.rotate(), scale: () => projection.scale()})
 }
-window.regionPainter = {plane, globe, warm}
+type Shape = {type: 'Polygon'; coordinates: Ring[]} | {type: 'MultiPolygon'; coordinates: Ring[][]}
+const circle = (lon: number, lat: number, radius: number, steps: number, clockwise: boolean): Ring => {
+  const ring: Ring = []
+  for (let k = 0; k < steps; k++) {
+    const a = (clockwise ? -1 : 1) * k / steps * 2 * Math.PI
+    ring.push([lon + radius * Math.cos(a) / Math.max(0.2, Math.cos(lat * Math.PI / 180)), lat + radius * Math.sin(a)])
+  }
+  ring.push(ring[0])
+  return ring
+}
+/** Regions that try the rules for leaving a region out: every way d3 can read a ring. */
+function oddRegions(): {id: string; name: {en: string}; geometry: Shape}[] {
+  const shapes: [string, Shape][] = [
+    // Rings around a pole, one each way: one of them is the rest of the globe to d3.
+    ['pole-east', {type: 'Polygon', coordinates: [Array.from({length: 37}, (_, k) => [-180 + k * 10, 84] as [number, number])]}],
+    ['pole-west', {type: 'Polygon', coordinates: [Array.from({length: 37}, (_, k) => [180 - k * 10, -84] as [number, number])]}],
+    // A band around the globe and a region wider than a hemisphere.
+    ['band', {type: 'Polygon', coordinates: [[[-170, -8], [-60, -8], [60, -8], [170, -8], [170, 8], [60, 8], [-60, 8], [-170, 8], [-170, -8]]]}],
+    ['wide', {type: 'Polygon', coordinates: [[[-100, 30], [0, 20], [100, 30], [100, 70], [0, 75], [-100, 70], [-100, 30]]]}],
+    // Long edges far north: the great circle between the first two points passes north of the third.
+    ['long-edges', {type: 'Polygon', coordinates: [[[-50, 60], [50, 60], [0, 62], [-50, 60]]]}],
+    ['long-edges-back', {type: 'Polygon', coordinates: [[[-50, -60], [0, -62], [50, -60], [-50, -60]]]}],
+    // Across the antimeridian: with longitudes that run on, and with a jump.
+    ['runs-on', {type: 'Polygon', coordinates: [[[170, 10], [190, 10], [190, 25], [170, 25], [170, 10]]]}],
+    ['jumps', {type: 'Polygon', coordinates: [[[175, -30], [-175, -30], [-175, -20], [175, -20], [175, -30]]]}],
+    // Holes, several parts near and far, both ways round.
+    ['holed', {type: 'Polygon', coordinates: [circle(40, 35, 9, 40, true), circle(40, 35, 4, 24, false)]}],
+    ['holed-back', {type: 'Polygon', coordinates: [circle(-70, -30, 9, 40, false), circle(-70, -30, 4, 24, true)]}],
+    ['hole-outside', {type: 'Polygon', coordinates: [circle(-120, 40, 5, 24, true), circle(-100, 40, 3, 24, false)]}],
+    ['hole-larger', {type: 'Polygon', coordinates: [circle(130, -45, 3, 24, true), circle(130, -45, 8, 24, false)]}],
+    ['parts-near', {type: 'MultiPolygon', coordinates: [[circle(10, -50, 4, 24, true)], [circle(25, -55, 3, 24, false)], [circle(18, -62, 2, 12, true)]]}],
+    ['parts-far', {type: 'MultiPolygon', coordinates: [[circle(-150, 20, 5, 24, true)], [circle(20, -15, 5, 24, true)]]}],
+    ['parts-opposite', {type: 'MultiPolygon', coordinates: [[circle(-90, 0, 4, 24, true)], [circle(90, 0, 4, 24, true)]]}],
+    // A figure of eight, very small regions, and shapes that are no area at all.
+    ['eight', {type: 'Polygon', coordinates: [[[60, -40], [70, -30], [70, -40], [60, -30], [60, -40]]]}],
+    ['tiny', {type: 'Polygon', coordinates: [circle(-20, 48, 0.0004, 8, true)]}],
+    ['tiny-back', {type: 'Polygon', coordinates: [circle(-21, 48, 0.0004, 8, false)]}],
+    ['two-points', {type: 'Polygon', coordinates: [[[100, 10], [110, 12], [100, 10]]]}],
+    ['one-point', {type: 'Polygon', coordinates: [[[100, 20], [100, 20], [100, 20], [100, 20]]]}],
+    ['flat', {type: 'Polygon', coordinates: [[[80, 40], [90, 40], [100, 40], [90, 40], [80, 40]]]}],
+    ['empty', {type: 'Polygon', coordinates: []}],
+    ['no-parts', {type: 'MultiPolygon', coordinates: []}],
+    ['at-pole', {type: 'Polygon', coordinates: [[[0, 90], [-30, 80], [30, 80], [0, 90]]]}],
+    ['over-pole', {type: 'Polygon', coordinates: [[[0, 80], [90, 80], [180, 80], [-90, 80], [0, 80]]]}],
+    ['over-pole-back', {type: 'Polygon', coordinates: [[[0, -80], [-90, -80], [180, -80], [90, -80], [0, -80]]]}],
+  ]
+  return shapes.map(([id, geometry]) => ({id, name: {en: id}, geometry}))
+}
+const kinds: Record<string, () => GeoProjection> = {
+  equalEarth: geoEqualEarth, mercator: geoMercator, orthographic: geoOrthographic, equirectangular: geoEquirectangular, naturalEarth: geoNaturalEarth1,
+  azimuthalEqualArea: geoAzimuthalEqualArea, stereographic: geoStereographic, gnomonic: geoGnomonic, conicEqualArea: geoConicEqualArea,
+}
+/** The v-th view of a kind: from the whole globe to sixty times that, anywhere, turned about the view axis now and then. */
+function randomView(r: () => number, kind: string, v: number, w: number, h: number) {
+  const extents: ([[number, number], [number, number]] | null)[] = [[[0, 0], [w, h]], [[0, 0], [w, h]], [[0, 0], [w, h]], [[90.5, 40.25], [500, 330.75]], null]
+  const zoom = v < 2 ? 1 : Math.exp(r() * Math.log(60))
+  const lon = r() * 360 - 180, lat = v % 5 === 4 ? (r() < 0.5 ? -1 : 1) * (82 + r() * 8) : Math.asin(r() * 2 - 1) * 180 / Math.PI
+  const gamma = v % 3 === 2 ? r() * 360 - 180 : 0, extent = extents[v % extents.length]
+  const settings = {kind, zoom, rotate: [-lon, -lat, gamma], extent, angle: v % 7 === 6 ? r() * 60 - 30 : 0, mirrored: v % 11 === 10}
+  const build = () => {
+    const projection = kinds[kind]().translate([w / 2, h / 2]).rotate(settings.rotate as [number, number, number]).precision(0.5)
+    projection.scale(projection.scale() * (kind === 'gnomonic' || kind === 'stereographic' ? 0.6 : 0.75) * zoom)
+    if (settings.angle) projection.angle(settings.angle)
+    if (settings.mirrored) projection.reflectX(true)
+    if (extent) projection.clipExtent(extent)
+    return projection
+  }
+  return {settings, build}
+}
+/** Regions wholly out of view are not projected: the picture, the labels and the picked regions of drawing every one. */
+function culled(viewsPerKind: number, seed = 20261208) {
+  const w = 640, h = 420
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
+  const odd = oddRegions()
+  const layer = {...partition, regions: [...odd, ...partition.regions] as never[]}
+  const style = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: Cell) => region.parent ? null : region.name.en}
+  const a = canvasOf(w, h), b = canvasOf(w, h)
+  const r = rng(seed), failures: unknown[] = []
+  let views = 0, told = 0, left = 0, most = 0, picks = 0
+  for (const kind of Object.keys(kinds)) for (let v = 0; v < viewsPerKind; v++) {
+    const {settings, build} = randomView(r, kind, v, w, h)
+    clear(a); clear(b)
+    const drawn = drawRegions(a, build(), layer as never, style as never)
+    const all = drawRegions(b, untold(build()), {...layer} as never, style as never)
+    views++
+    const paths = new Set(drawn.map(item => item.path)).size
+    // Every region left out shares one empty path.
+    const out = drawn.length - paths + (paths < drawn.length ? 1 : 0)
+    if (out) told++
+    left += out
+    if (out > most) most = out
+    let wrong = drawn.length === all.length && drawn.every((item, i) => item.region === all[i].region) ? '' : 'regions returned'
+    if (!wrong && !same(a, b)) wrong = `${Math.round(difference(a, b) * w * h)} pixels`
+    for (let k = 0; !wrong && k < 6; k++) {
+      const pixel: [number, number] = [Math.floor(r() * w), Math.floor(r() * h)]
+      picks++
+      if (pickRegion(a, drawn, pixel)?.id !== pickRegion(b, all, pixel)?.id) wrong = `pick at ${pixel}`
+    }
+    if (wrong && failures.length < 12) {
+      // Which of the regions left out would have shown.
+      const uses = new Map<Path2D, number>()
+      for (const item of drawn) uses.set(item.path, (uses.get(item.path) ?? 0) + 1)
+      const blamed: unknown[] = []
+      for (const item of drawn) if (uses.get(item.path)! > 1 || uses.size === drawn.length) {
+        clear(b)
+        drawRegions(b, untold(build()), {id: 'one', regions: [item.region]} as never, style as never)
+        const data = b.getImageData(0, 0, w, h).data
+        let lit = 0, x0 = w, y0 = h, x1 = -1, y1 = -1
+        for (let k = 0; k < data.length; k += 4) if (data[k] || data[k + 1] || data[k + 2]) {
+          const x = (k >> 2) % w, y = Math.floor((k >> 2) / w)
+          lit++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)
+        }
+        if (lit && blamed.length < 6) blamed.push({id: item.region.id, lit, box: [x0, y0, x1, y1]})
+      }
+      failures.push({...settings, wrong, out, blamed})
+    }
+  }
+  return {views, regions: layer.regions.length, told, left, most, picks, failures}
+}
+/** The painter leaves out regions and borders the same way: fills and borders as when it projects them all. */
+function painterCulled(viewsPerKind: number, seed = 20261208) {
+  const w = 640, h = 420
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
+  const painter = createRegionPainter(partition as never, {detail: [0.02, 0.05, 0.1, 0.2]})
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, hovered: 'c7_7', selected: 'c3_11'}
+  const a = canvasOf(w, h), b = canvasOf(w, h)
+  const r = rng(seed), failures: unknown[] = [], levels = new Set<number>()
+  let views = 0, told = 0, fewest = Infinity
+  for (const kind of Object.keys(kinds)) for (let v = 0; v < viewsPerKind; v++) {
+    const {settings, build} = randomView(r, kind, v, w, h)
+    clear(a); clear(b)
+    const drawn = painter.draw(a, build(), style)
+    const all = painter.draw(b, untold(build()), style)
+    views++
+    levels.add(drawn.level)
+    if (drawn.regions < all.regions) told++
+    if (drawn.regions < fewest) fewest = drawn.regions
+    const wrong = drawn.level !== all.level ? 'level' : drawn.regions > all.regions ? 'regions' : same(a, b) ? '' : `${Math.round(difference(a, b) * w * h)} pixels`
+    if (wrong && failures.length < 12) failures.push({...settings, wrong, regions: [drawn.regions, all.regions]})
+  }
+  // Labels: none for a region behind the globe.
+  const globe = geoOrthographic().scale(190).translate([w / 2, h / 2]).rotate([-150, 0]).clipExtent([[0, 0], [w, h]])
+  clear(a)
+  const front = painter.draw(a, globe, {...style, label: (region: {name: {en: string}}) => region.name.en} as never)
+  return {views, told, fewest, levels: [...levels].sort(), failures, front}
+}
+/** What leaving regions out saves on a detailed layer seen from close by, each frame under a view of its own. */
+function culledCost() {
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1}
+  const ctx = canvasOf(W, H), reference = canvasOf(W, H)
+  const view = (k: number, zoom: number) => geoEqualEarth().scale(230 * zoom).translate([W / 2, H / 2]).rotate([-12 - k * 0.4, -9 - k * 0.2]).precision(0.5).clipExtent([[0, 0], [W, H]])
+  const run = (zoom: number) => {
+    const times = {culled: [] as number[], all: [] as number[]}
+    let seen = 0, identical = true
+    for (let k = 0; k < 8; k++) {
+      clear(ctx); clear(reference)
+      let start = performance.now()
+      const drawn = drawRegions(ctx, view(k, zoom), layer as never, style as never)
+      ctx.getImageData(0, 0, 1, 1)
+      times.culled.push(performance.now() - start)
+      start = performance.now()
+      drawRegions(reference, untold(view(k, zoom)), layer as never, style as never)
+      reference.getImageData(0, 0, 1, 1)
+      times.all.push(performance.now() - start)
+      // Every region left out shares one empty path.
+      const paths = new Set(drawn.map(item => item.path)).size
+      seen = paths < drawn.length ? paths - 1 : paths
+      identical &&= same(ctx, reference)
+    }
+    const median = (list: number[]) => Number(list.slice().sort((p, q) => p - q)[list.length >> 1].toFixed(1))
+    return {zoom, seen, of: layer.regions.filter(region => region.parent).length, culledMs: median(times.culled), allMs: median(times.all), firstMs: Number(times.culled[0].toFixed(1)), identical}
+  }
+  return [run(1), run(4), run(12), run(40)]
+}
+
+declare global {
+  interface Window {regionPainter: {plane: typeof plane; globe: typeof globe; warm: typeof warm; culled: typeof culled; painterCulled: typeof painterCulled; culledCost: typeof culledCost}}
+}
+window.regionPainter = {plane, globe, warm, culled, painterCulled, culledCost}
 document.body.dataset.ready = 'true'
