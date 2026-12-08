@@ -138,11 +138,16 @@ export function topologyGeometry(topology: Pick<RegionTopology, 'arcs'>, region:
 /**
  * Layers with coordinates again. For a topology built with the default `ringStarts` from closed
  * rings without repeated vertices this is the source geometry, ring for ring and point for point.
+ * Regions that refer to one `arcs` array (a shape that several layers repeat, as a version 2
+ * file decodes it) get one geometry object between them.
  */
 export function topologyToLayers(topology: RegionTopology): RegionLayer[] {
+  const built = new Map<number[][][], Polygon | MultiPolygon>()
   return topology.layers.map(layer => ({...layer, regions: layer.regions.map(region => {
     const {type, arcs, ...info} = region
-    return {...info, geometry: topologyGeometry(topology, {type, arcs})}
+    let geometry = built.get(arcs)
+    if (!geometry || geometry.type !== type) built.set(arcs, geometry = topologyGeometry(topology, {type, arcs}))
+    return {...info, geometry}
   })}))
 }
 

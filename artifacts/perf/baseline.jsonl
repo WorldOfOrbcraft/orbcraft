@@ -53,3 +53,5 @@
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: decode the topology with its levels","medianMs":0.6341999999999643,"hash":"748278bdbe6152116c49d59f2cd3ae179c39d84ad60c8e55fd67f2f01dce5a55"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: borders of the cells, each once","medianMs":5.758299999999963,"hash":"e3c0ce85acaccb74bee4d166eb390cc069e8a692c234c78372534152297e6a31"}
 {"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: dissolve the cells into their blocks","medianMs":4.898400000000038,"hash":"5867f6c2ed15f0ac0d4079681b02cc8923672f184e1557f6d85b2cf5375e179c"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: encode 40 time slices of 441 cells","medianMs":124.27070000000094,"hash":"ff0e51220e0c8fdc7d304f2e34d103b70ce8809ce385de74fb2fc63930012819"}
+{"runtime":"bun","version":"1.4.4","platform":"win32","arch":"x64","name":"regions: decode 40 time slices of 441 cells","medianMs":1.449399999999514,"hash":"6ddf2288083820e21fbf23ee082abefeafd1ffe68d327b9b0086c3ddd727d64e"}

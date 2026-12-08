@@ -308,7 +308,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 // --- regions: refinement, topology, levels of detail, encoding (0.14.0) ---
 {
   const {
-    buildRegionTopology, checkRegionTopology, createEdgeRefiner, decodeRegionTopology, dissolveRegions, encodeRegionTopology, rankRegionTopology,
+    buildRegionTopology, checkRegionTopology, createEdgeRefiner, decodeRegionLayers, decodeRegionTopology, dissolveRegions, encodeRegionLayers, encodeRegionTopology, rankRegionTopology,
     refineRegionLayer, regionAdjacency, regionBorders, snapRegionLayer, topologyAtLevel, topologyStats, topologyToLayers,
   } = await import('@dajiaohuang/orbcraft/content')
   // A jittered 21x21 quad mesh in 3x3 parent blocks: 441 cells and 49 blocks that share their vertices exactly.
@@ -350,6 +350,15 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   const bytes = encodeRegionTopology(topology, {detail})
   measure('regions: decode the topology with its levels', () => { const out = decodeRegionTopology(bytes); return [out.topology.arcs.length, out.topology.arcs[5][3], out.detail.ranks[5][2]] })
   measure('regions: borders of the cells, each once', () => { const lines = regionBorders(refined); return [lines.length, lines[3].length] })
+  // Forty time slices of the refined cells: every slice keeps the shapes, and a twentieth of the cells change hands in each.
+  const holders = Array.from({length: n * n}, (_, k) => `h${k % 9}`)
+  const slices = Array.from({length: 40}, (_, t) => {
+    for (let k = t; k < holders.length; k += 20) holders[k] = `h${(k + t) % 9}`
+    return {id: `slice-${t}`, title: {en: `Slice ${t}`}, claims: [], time: {older: 4000 - t * 100, younger: 3900 - t * 100}, regions: refined.regions.filter(region => region.parent).map((region, k) => ({...region, properties: {holder: holders[k]}}))}
+  })
+  measure('regions: encode 40 time slices of 441 cells', () => { const out = encodeRegionLayers(slices); return [out[4], out.length, out[5000], out[out.length - 1]] })
+  const sliced = encodeRegionLayers(slices)
+  measure('regions: decode 40 time slices of 441 cells', () => { const out = decodeRegionLayers(sliced); return [out.length, out[39].regions.length, out[39].regions[200].properties.holder, out[39].regions[200].geometry.coordinates[0][7], out[0].regions[200].geometry === out[39].regions[200].geometry] })
   const cells = {...refined, regions: refined.regions.filter(region => region.parent)}
   measure('regions: dissolve the cells into their blocks', () => { const merged = dissolveRegions(cells, {group: region => region.parent}); return [merged.regions.length, merged.regions[10].geometry.coordinates[0].length, merged.regions[10].geometry.coordinates[0][5]] })
 }

@@ -316,7 +316,8 @@ Added in 0.10.12:
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
 Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
-real packs; name records; see `docs/shared-content-design.md` §11):
+real packs; name records; region encoding for time slices; see
+`docs/shared-content-design.md` §11):
 
 - **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
   `pause`, to be called between units of work: it returns `undefined` while the slice
@@ -385,6 +386,25 @@ real packs; name records; see `docs/shared-content-design.md` §11):
   Search finds an entity by any recorded name; chunks carry the claims of the
   records. `<NameList>` (`/react/content`) renders them, each name with its own
   `lang`.
+- **Region encoding for time slices** (`/content`). `encodeRegionLayers` and
+  `encodeRegionTopology` write `orbcraft.regions/v2` when a record or a shape
+  belongs to more than one region: each distinct record (a region without its
+  rings) and each distinct shape (its arc references and geometry type) is stored
+  once, and every region of every layer is two numbers. Layers that repeat nothing
+  are written as `orbcraft.regions/v1`, byte for byte as before; `{version: 1}` or
+  `{version: 2}` asks for one form. `decodeRegionLayers` and `decodeRegionTopology`
+  read both. From a version 2 file the regions written with one shape share one
+  `geometry` object (one `arcs` array in a topology), and regions written with one
+  record share its `name`, `properties` and `claims`: copy what you change.
+  `topologyToLayers` gives one geometry to the regions that share an `arcs` array.
+  On the 66 time slices of a real atlas (12,888 regions, of which 889 records and
+  830 shapes are distinct; 951,729 ring vertices): 3,460 → 369 KB, 383 → 108 KB
+  after gzip, `decodeRegionLayers` about 20 → 2 ms, and 830 geometry objects in
+  memory instead of 12,888. After Brotli both forms take 97 KB: Brotli finds
+  repeats that far apart, gzip does not, so the gain is decoding time, memory and
+  gzip size. The site's own hand-written codec for these slices, whose file also
+  holds their adjacency lists: 691 KB, 122 KB after gzip, 96.5 KB after Brotli,
+  6.7 ms. 0.14.0 refuses a version 2 file (`unsupported region encoding version 2`).
 - `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
   reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
   for a consumer that does not shake the tree.
@@ -443,7 +463,8 @@ Added in 0.14.0 (region partitions end to end, pack tooling, delivery; see
   are marked `simplification: {nature: 'display', method, tolerance, source}`; the
   source layer stays the record.
 - **Compact encoding.** `encodeRegionLayers(layers, {digits})` /
-  `decodeRegionLayers(bytes)` (`orbcraft.regions/v1`, magic `ORBT`) store the arcs
+  `decodeRegionLayers(bytes)` (`orbcraft.regions/v1`, magic `ORBT`; from 0.14.1
+  `orbcraft.regions/v2` when layers repeat regions, see above) store the arcs
   once as variable-length integer steps, region properties as JSON and, through
   `encodeRegionTopology(topology, {detail})`, the detail ranks. Without `digits` the
   round trip is exact. `digits` rounds to that many decimal places of the frame
