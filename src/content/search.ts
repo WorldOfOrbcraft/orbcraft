@@ -1,0 +1,355 @@
+import type {ContentPack, LocalizedText} from './types'
+
+export const SEARCH_INDEX_FORMAT = 'orbcraft.search/v1'
+
+/** One searchable item. Field values are plain text in any language; arrays hold several values. */
+export interface SearchDocument {ref: string; kind?: string; fields: Record<string, string | readonly string[] | undefined>}
+export interface SearchOptions {
+  /** Field weights, e.g. `{name: 8, alias: 6, summary: 2, body: 1}` (the default); unlisted fields weigh 1. */
+  weights?: Record<string, number>
+  /** Fields whose whole value ranks an exact or prefix match first. Default `['name', 'alias']`. */
+  labelFields?: readonly string[]
+}
+/**
+ * A compact, JSON-safe full-text index. `terms` is sorted by UTF-16 code units; `counts[t]` is
+ * the number of documents holding term `t`. A frequency word packs per-field term frequencies
+ * (two bits per field, capped at 3; non-zero bits form the field mask); `codes` lists the
+ * distinct words, most frequent first. `postings` holds, term after term, one number per
+ * document: `delta * codes.length + code`, where `delta` is the document-index difference from
+ * the previous posting of the term. `labels[d]` holds the folded labels of document `d`, one per line.
+ */
+export interface SearchIndex {
+  format: typeof SEARCH_INDEX_FORMAT
+  fields: string[]
+  weights: number[]
+  refs: string[]
+  /** Distinct kinds; `kindOf[d]` indexes it, or is -1. */
+  kinds: string[]
+  kindOf: number[]
+  labels: string[]
+  terms: string[]
+  counts: number[]
+  codes: number[]
+  postings: number[]
+}
+export interface SearchHit {ref: string; kind?: string; score: number; fields: string[]}
+export interface SearchQueryOptions {
+  /** Default 20. */
+  limit?: number
+  /** Kinds to keep; `entity` also matches `entity:person`. */
+  kinds?: readonly string[]
+}
+
+const DEFAULT_WEIGHTS: Record<string, number> = {name: 8, alias: 6, summary: 2, body: 1}
+const EXACT_BONUS = 10000, PREFIX_BONUS = 1000
+const MAX_FIELDS = 15
+
+/** Han, kana, Hangul and their extensions: indexed as single characters and adjacent pairs. */
+function isCjk(c: number): boolean {
+  return (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <= 0x4dbf) || (c >= 0x3040 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af)
+    || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x1100 && c <= 0x11ff) || (c >= 0x3130 && c <= 0x318f) || (c >= 0x31f0 && c <= 0x31ff)
+    || (c >= 0x20000 && c <= 0x3134f)
+}
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u
+const MARKS = /\p{M}/gu
+const NON_WORD = /[^\p{L}\p{N}]+/u
+function isWordChar(c: number, ch: string): boolean {
+  if (c < 128) return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+  return WORD_CHAR.test(ch)
+}
+function foldWord(raw: string, emit: (word: string) => void) {
+  let ascii = true
+  for (let i = 0; i < raw.length; i++) if (raw.charCodeAt(i) >= 128) {ascii = false; break}
+  if (ascii) {emit(raw.toLowerCase()); return}
+  const folded = raw.normalize('NFKD').replace(MARKS, '').toLowerCase()
+  for (const part of folded.split(NON_WORD)) if (part) emit(part)
+}
+
+/**
+ * Splits text into folded words and CJK runs. Words: NFKD, combining marks removed, lower
+ * case, split at anything that is not a letter or digit. CJK runs are passed whole.
+ */
+function segment(text: string, word: (w: string) => void, cjk: (run: string) => void) {
+  let start = -1, mode = 0 // 0 none, 1 word, 2 cjk
+  const flush = (end: number) => {
+    if (mode === 1) foldWord(text.slice(start, end), word)
+    else if (mode === 2) cjk(text.slice(start, end))
+    mode = 0
+  }
+  for (let i = 0; i < text.length;) {
+    const c = text.codePointAt(i)!
+    const size = c > 0xffff ? 2 : 1
+    const m = isCjk(c) ? 2 : isWordChar(c, size === 1 ? text[i] : text.slice(i, i + 2)) ? 1 : 0
+    if (m !== mode) {flush(i); if (m) {mode = m; start = i}}
+    i += size
+  }
+  flush(text.length)
+}
+function cjkChars(run: string): string[] {return Array.from(run)}
+
+/** Folded form used to compare a query with a label: words and CJK runs joined by spaces. */
+function foldLabel(text: string): string {
+  let out = ''
+  const add = (s: string) => {out = out ? `${out} ${s}` : s}
+  segment(text, add, add)
+  return out
+}
+
+/** Index tokens of a text: folded words, CJK characters and adjacent CJK pairs. */
+function indexTokens(text: string, emit: (term: string) => void) {
+  segment(text, emit, run => {
+    const chars = cjkChars(run)
+    for (let i = 0; i < chars.length; i++) {
+      emit(chars[i])
+      if (i + 1 < chars.length) emit(chars[i] + chars[i + 1])
+    }
+  })
+}
+
+/** Query tokens: words (the last one is a prefix when `prefix`), CJK pairs, or a single CJK character. */
+function queryTokens(text: string): {term: string; word: boolean}[] {
+  const out: {term: string; word: boolean}[] = []
+  segment(text, w => {out.push({term: w, word: true})}, run => {
+    const chars = cjkChars(run)
+    if (chars.length === 1) out.push({term: chars[0], word: false})
+    else for (let i = 0; i + 1 < chars.length; i++) out.push({term: chars[i] + chars[i + 1], word: false})
+  })
+  return out
+}
+
+const valuesOf = (value: string | readonly string[] | undefined): readonly string[] => value === undefined ? [] : typeof value === 'string' ? [value] : value
+
+/**
+ * Builds a full-text index. Documents keep their order (ties in results break by `ref`, then
+ * order); the input is not modified. At most 15 distinct field names.
+ */
+export function buildSearchIndex(documents: readonly SearchDocument[], options: SearchOptions = {}): SearchIndex {
+  const weightsBy = options.weights ?? DEFAULT_WEIGHTS
+  const labelFields = new Set(options.labelFields ?? ['name', 'alias'])
+  const fields: string[] = [], fieldIndex = new Map<string, number>()
+  for (const doc of documents) for (const key in doc.fields) if (!fieldIndex.has(key)) {
+    if (fields.length === MAX_FIELDS) throw new RangeError(`A search index holds at most ${MAX_FIELDS} fields`)
+    fieldIndex.set(key, fields.length); fields.push(key)
+  }
+  const termIds = new Map<string, number>(), termText: string[] = []
+  const docsOf: number[][] = [] // per term: doc, packed, doc, packed...
+  let packedOf = new Int32Array(1024) // per term, for the current document
+  const touched: number[] = []
+  const refs: string[] = [], kinds: string[] = [], kindIndex = new Map<string, number>(), kindOf: number[] = [], labels: string[] = []
+  for (let d = 0; d < documents.length; d++) {
+    const doc = documents[d]
+    refs.push(doc.ref)
+    if (doc.kind === undefined) kindOf.push(-1)
+    else {
+      let k = kindIndex.get(doc.kind)
+      if (k === undefined) {k = kinds.length; kindIndex.set(doc.kind, k); kinds.push(doc.kind)}
+      kindOf.push(k)
+    }
+    const docLabels: string[] = []
+    for (const key in doc.fields) {
+      const shift = fieldIndex.get(key)! * 2
+      for (const value of valuesOf(doc.fields[key])) {
+        if (labelFields.has(key)) {const l = foldLabel(value); if (l && !docLabels.includes(l)) docLabels.push(l)}
+        indexTokens(value, term => {
+          let id = termIds.get(term)
+          if (id === undefined) {
+            id = termText.length; termIds.set(term, id); termText.push(term); docsOf.push([])
+            if (id >= packedOf.length) {const grown = new Int32Array(packedOf.length * 2); grown.set(packedOf); packedOf = grown}
+          }
+          const packed = packedOf[id]
+          if (packed === 0) touched.push(id)
+          if (((packed >>> shift) & 3) < 3) packedOf[id] = packed + (1 << shift)
+        })
+      }
+    }
+    for (const id of touched) {docsOf[id].push(d, packedOf[id]); packedOf[id] = 0}
+    touched.length = 0
+    labels.push(docLabels.join('\n'))
+  }
+  const order = termText.map((_, i) => i).sort((a, b) => termText[a] < termText[b] ? -1 : termText[a] > termText[b] ? 1 : 0)
+  // Frequency words by use, most used first (ties by value), so common words get small codes.
+  const uses = new Map<number, number>()
+  for (const list of docsOf) for (let i = 1; i < list.length; i += 2) uses.set(list[i], (uses.get(list[i]) ?? 0) + 1)
+  const codes = [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || a - b)
+  const codeOf = new Map(codes.map((word, i) => [word, i]))
+  const K = codes.length
+  const terms: string[] = [], counts: number[] = [], postings: number[] = []
+  for (const id of order) {
+    terms.push(termText[id])
+    const list = docsOf[id]
+    counts.push(list.length / 2)
+    let last = 0
+    for (let i = 0; i < list.length; i += 2) {postings.push((list[i] - last) * K + codeOf.get(list[i + 1])!); last = list[i]}
+  }
+  return {format: SEARCH_INDEX_FORMAT, fields, weights: fields.map(f => weightsBy[f] ?? 1), refs, kinds, kindOf, labels, terms, counts, codes, postings}
+}
+
+interface Prepared {
+  starts: Int32Array
+  /** Score and field mask of each code. */
+  codeScore: Float64Array
+  codeMask: Int32Array
+  labels: string[][]
+  hits: Int32Array
+  score: Float64Array
+  tokenScore: Float64Array
+  mask: Int32Array
+  candidates: Int32Array
+}
+const prepared = new WeakMap<SearchIndex, Prepared>()
+function prepare(index: SearchIndex): Prepared {
+  let p = prepared.get(index)
+  if (p) return p
+  if (index.format !== SEARCH_INDEX_FORMAT) throw new TypeError(`Expected ${SEARCH_INDEX_FORMAT}`)
+  const starts = new Int32Array(index.terms.length + 1)
+  for (let t = 0; t < index.terms.length; t++) starts[t + 1] = starts[t] + index.counts[t]
+  const n = index.refs.length, F = index.fields.length
+  const codeScore = new Float64Array(index.codes.length), codeMask = new Int32Array(index.codes.length)
+  index.codes.forEach((word, i) => {codeScore[i] = packedScore(word, index.weights); codeMask[i] = packedMask(word, F)})
+  p = {
+    starts, codeScore, codeMask, labels: index.labels.map(l => l ? l.split('\n') : []),
+    hits: new Int32Array(n), score: new Float64Array(n), tokenScore: new Float64Array(n), mask: new Int32Array(n), candidates: new Int32Array(n),
+  }
+  prepared.set(index, p)
+  return p
+}
+function packedScore(packed: number, weights: readonly number[]): number {
+  let s = 0
+  for (let f = 0; f < weights.length; f++) s += weights[f] * ((packed >>> (2 * f)) & 3)
+  return s
+}
+function packedMask(packed: number, fields: number): number {
+  let m = 0
+  for (let f = 0; f < fields; f++) if ((packed >>> (2 * f)) & 3) m |= 1 << f
+  return m
+}
+function lowerBound(terms: readonly string[], term: string): number {
+  let lo = 0, hi = terms.length
+  while (lo < hi) {const mid = (lo + hi) >>> 1; if (terms[mid] < term) lo = mid + 1; else hi = mid}
+  return lo
+}
+
+/**
+ * Searches an index (also one read back from JSON). Every query word must match ("and"); the
+ * last word also matches as a prefix of longer terms. Score: field weight times term frequency
+ * (capped at 3) per field, plus a large bonus when a label (name, alias) equals the query or
+ * starts with it. Ties break by `ref`, then document order. Runs synchronously; scratch arrays
+ * are reused between calls.
+ */
+export function searchContent(index: SearchIndex, query: string, options: SearchQueryOptions = {}): SearchHit[] {
+  const tokens = queryTokens(query)
+  if (!tokens.length) return []
+  const p = prepare(index)
+  const {terms, postings} = index, F = index.fields.length, K = index.codes.length
+  const prefixLast = tokens[tokens.length - 1].word && !/[\s\p{P}]$/u.test(query)
+  // Term ranges per token; a token without terms ends the search.
+  const ranges: {lo: number; hi: number; size: number}[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const term = tokens[i].term
+    const lo = lowerBound(terms, term)
+    let hi = lo
+    if (i === tokens.length - 1 && prefixLast) {while (hi < terms.length && terms[hi].startsWith(term)) hi++}
+    else if (lo < terms.length && terms[lo] === term) hi = lo + 1
+    if (hi === lo) return []
+    ranges.push({lo, hi, size: i === tokens.length - 1 && prefixLast ? Infinity : p.starts[hi] - p.starts[lo]})
+  }
+  // Rarest exact tokens first, the prefix token last.
+  ranges.sort((a, b) => a.size - b.size)
+  const {hits, score, tokenScore, mask, candidates, codeScore, codeMask, starts} = p
+  let candidateCount = 0
+  for (let i = 0; i < ranges.length; i++) {
+    let advanced = 0
+    for (let t = ranges[i].lo; t < ranges[i].hi; t++) {
+      let doc = 0
+      for (let q = starts[t]; q < starts[t + 1]; q++) {
+        const v = postings[q], code = v % K
+        doc += (v - code) / K
+        const h = hits[doc]
+        if (h === i) {
+          const s = codeScore[code]
+          hits[doc] = i + 1; tokenScore[doc] = s; advanced++
+          if (i === 0) {score[doc] = s; mask[doc] = codeMask[code]; candidates[candidateCount++] = doc}
+          else {score[doc] += s; mask[doc] |= codeMask[code]}
+        } else if (h === i + 1) {
+          const s = codeScore[code]
+          if (s > tokenScore[doc]) {score[doc] += s - tokenScore[doc]; tokenScore[doc] = s}
+          mask[doc] |= codeMask[code]
+        }
+      }
+    }
+    if (!advanced) break
+  }
+  const n = ranges.length
+  const keep = options.kinds
+  const folded = foldLabel(query)
+  const found: number[] = []
+  for (let c = 0; c < candidateCount; c++) {
+    const doc = candidates[c]
+    if (hits[doc] === n) {
+      hits[doc] = 0
+      if (keep) {
+        const k = index.kindOf[doc]
+        if (k < 0) continue
+        const kind = index.kinds[k]
+        let ok = false
+        for (const want of keep) if (kind === want || (kind.length > want.length && kind.startsWith(want) && kind.charCodeAt(want.length) === 58)) {ok = true; break}
+        if (!ok) continue
+      }
+      let bonus = 0
+      for (const label of p.labels[doc]) {
+        if (label === folded) {bonus = EXACT_BONUS; break}
+        if (bonus === 0 && label.startsWith(folded)) bonus = PREFIX_BONUS
+      }
+      score[doc] += bonus
+      found.push(doc)
+    } else hits[doc] = 0
+  }
+  const refs = index.refs
+  found.sort((a, b) => score[b] - score[a] || (refs[a] < refs[b] ? -1 : refs[a] > refs[b] ? 1 : a - b))
+  const limit = options.limit ?? 20
+  const out: SearchHit[] = []
+  for (let i = 0; i < found.length && i < limit; i++) {
+    const doc = found[i], fields: string[] = []
+    for (let f = 0; f < F; f++) if (mask[doc] & (1 << f)) fields.push(index.fields[f])
+    const k = index.kindOf[doc]
+    out.push(k < 0 ? {ref: refs[doc], score: score[doc], fields} : {ref: refs[doc], kind: index.kinds[k], score: score[doc], fields})
+  }
+  return out
+}
+
+const texts = (...values: (LocalizedText | undefined)[]): string[] => {
+  const out: string[] = []
+  for (const value of values) if (value) for (const key in value) {
+    const v = (value as unknown as Record<string, string | undefined>)[key]
+    if (v) out.push(v)
+  }
+  return out
+}
+
+/**
+ * Searchable documents of a pack, in pack order: entities (`entity:<type>`), events,
+ * dispersals, lineage trees and nodes, region layers and regions. Fields hold every language:
+ * `name`, `alias`, `summary`, `body`. A document's `ref` is the item's ContentRef, or its pack
+ * path (`trees/<tree>/<node>`, `regionLayers/<layer>`, `regionLayers/<layer>/<region>`) when it has none.
+ * `fields` keeps only some fields (e.g. without `body` for a small first-load index).
+ */
+export function searchDocumentsOf(pack: ContentPack, options: {fields?: readonly ('name' | 'alias' | 'summary' | 'body')[]} = {}): SearchDocument[] {
+  const docs: SearchDocument[] = []
+  const keep = options.fields
+  const push = (doc: SearchDocument) => {
+    if (keep) for (const key of Object.keys(doc.fields)) if (!keep.includes(key as never)) delete doc.fields[key]
+    docs.push(doc)
+  }
+  for (const e of pack.entities ?? []) push({ref: e.ref, kind: `entity:${e.type}`, fields: {name: texts(e.name), alias: texts(...(e.aliases ?? [])), summary: texts(e.summary), body: texts(e.body)}})
+  for (const e of pack.events ?? []) push({ref: e.ref, kind: 'event', fields: {name: texts(e.title), alias: texts(...(e.phases ?? []).map(p => p.label)), summary: texts(e.summary)}})
+  for (const d of pack.dispersals ?? []) push({ref: d.ref, kind: 'dispersal', fields: {name: texts(d.title)}})
+  for (const t of pack.trees ?? []) {
+    push({ref: t.ref, kind: 'tree', fields: {name: texts(t.title)}})
+    for (const n of t.nodes) push({ref: n.ref ?? `trees/${t.id}/${n.id}`, kind: 'lineage-node', fields: {name: texts(n.name), alias: [n.label]}})
+  }
+  for (const l of pack.regionLayers ?? []) {
+    push({ref: `regionLayers/${l.id}`, kind: 'region-layer', fields: {name: texts(l.title)}})
+    for (const r of l.regions) push({ref: r.ref ?? `regionLayers/${l.id}/${r.id}`, kind: 'region', fields: {name: texts(r.name)}})
+  }
+  return docs
+}
