@@ -315,6 +315,136 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.0 (region partitions end to end, pack tooling, delivery; see
+`docs/shared-content-design.md` §10):
+
+- **Same results, new kernel.** `refineRegionLayer`, `refineLine`, `refineSegment`,
+  `checkRegionTopology`, `regionAdjacency` and `snapRegionLayer` run on numeric
+  vertex and edge tables. A single layer refines to exactly the vertices of 0.13.0.
+  The arithmetic uses only exactly rounded operations, so every JavaScript engine
+  produces the same vertices. Measured against 0.13.0: refinement 2.9–5.6×, topology
+  check 6–9× (451,000 ring vertices: 577 → 67 ms), adjacency 5.7×, snapping 37×; on
+  the 206 layers of a real atlas snapping fell from 1,086 to 30 ms.
+- **Layers refined together.** `refineRegionLayers(layers, options)` decides every
+  edge once for all layers: an edge whose detail had to be softened or left
+  straight for one layer is so in every layer, which changes results for inputs
+  where 0.13.0 let slices disagree. Each result carries `recipe`
+  (`orbcraft.refinement/v1`: the generator settings and the edges that deviate from
+  them). `createEdgeRefiner(recipe)` replays it: `layer`, `geometry`, `ring`, `line`
+  and `between` regenerate the same vertices, so a site may ship the unrefined
+  layers and a recipe of a few kilobytes and refine where it draws.
+- **Arc topology** (`/content`). `buildRegionTopology(layers)` stores every shared
+  boundary once as an arc (`i` forward, `~i` reversed) for all regions, hierarchy
+  levels and time slices; `topologyToLayers` gives the layers back, with rings that
+  start where the source rings start unless `ringStarts: false`. `regionBorders`
+  and `topologyBorders` list each border once (`depth`, and `filter(a, b)` with
+  `b === null` on a coast), `stitchArcs` joins them into lines, `dissolveRegions`
+  and `dissolveTopologyLayer` merge regions by group along the same arcs,
+  `regionDepths` gives the depth of every region in the parent hierarchy, and
+  `topologyStats` counts arcs and points.
+- **Display simplification with levels of detail.** `rankRegionTopology(topology,
+  tolerances)` ranks every point once (per-arc Douglas–Peucker; points are removed,
+  never moved); `topologyAtLevel` builds a level and `detailLevelFor` picks the one
+  for a tolerance. Every level is a valid partition with the neighbours of its
+  source and no boundary farther than the tolerance from it; where thinning would
+  make boundaries cross or pass a vertex on the wrong side, points are kept.
+  `simplifyRegionLayer(s)` and `regionLayerLevels` are the one-call forms. Results
+  are marked `simplification: {nature: 'display', method, tolerance, source}`; the
+  source layer stays the record.
+- **Compact encoding.** `encodeRegionLayers(layers, {digits})` /
+  `decodeRegionLayers(bytes)` (`orbcraft.regions/v1`, magic `ORBT`) store the arcs
+  once as variable-length integer steps, region properties as JSON and, through
+  `encodeRegionTopology(topology, {detail})`, the detail ranks. Without `digits` the
+  round trip is exact. `digits` rounds to that many decimal places of the frame
+  unit: check the decoded layers with `checkRegionTopology`. On the 206 layers of a
+  real atlas (63,397 ring vertices; JSON 2,146 KB, 223 KB as Brotli) the geometry
+  takes 96 KB at four digits and the whole file 442 KB (88 KB as Brotli). The exact
+  form of full-precision coordinates is smaller in memory (620 KB) but not on the
+  wire (215 KB as Brotli); a partition of many straight-edged cells gains nothing
+  over compressed JSON, so measure before adopting it.
+- **Spatial queries.** `createRegionIndex(layer)` / `regionIndexOf(layer)` answer
+  `at(point, {depth})`, `allAt`, `inBox` and `boundsOf` from a lazily built grid;
+  `regionAt`, `regionBounds`, `regionLayerBounds`, `regionArea`,
+  `regionSphericalArea(region, radiusM)`, `regionLabelPoint` (pole of
+  inaccessibility) and `regionLayerStats`.
+- **Region painter** (`/overlays`). `createRegionPainter(layerOrTopology, {detail,
+  pixelTolerance, straightEdges})` keeps one path per region and level of detail in
+  frame coordinates and draws them through the canvas transform: `draw(ctx,
+  projection, style)` culls to the view, picks the level whose error stays below
+  `pixelTolerance` device pixels, strokes every border once and places labels at
+  label points, widest regions first; `outline(ctx, projection, ids, style)` draws a
+  hover or selection alone; `pick(projection, pixel)` needs no canvas. In `style`,
+  `fill` returning `undefined` means the default colour and `null` means unfilled.
+  Spherical projections are projected by d3 once per view and cached. 1200 × 800
+  software canvas, 900 cells with 198,624 ring vertices: a pan costs 21 ms with
+  `drawRegions`, 9 ms with the painter and 0.8 ms zoomed in twelve times (was
+  6.3 ms); on the layers of two real atlases a redraw is 2–7× faster. The first
+  draw computes the label points (about 0.1 ms per region).
+- **View raster.** `createViewRaster({margin, maxStretch}).draw(ctx, projection,
+  paint, {moving, key})` keeps what `paint` drew as a bitmap with a margin, copies it
+  when the view and `key` are unchanged and, while `moving`, moves and scales it
+  until it no longer covers the canvas. It follows any d3 projection whose rotation
+  and clipping stay the same. Draw what follows the pointer after it (the painter's
+  `outline`); put everything else `paint` depends on into `key`; draw once more with
+  `moving: false` when the gesture ends. Same canvas: a pan 1.8 ms, a hover redraw
+  0.3 ms.
+- **`drawRegions`** keeps its paths per layer object between calls (they are
+  rebuilt when the projection settings or a region's `geometry` object change, so
+  replace geometry instead of editing it in place) and, under spherical
+  projections, winds rings the way d3 expects, so counter-clockwise (GeoJSON) rings
+  are no longer filled as their complement.
+- **Pack tooling** (`/content`). `auditContentPack(pack)` reports completeness
+  (translation and text coverage, items without evidence, unused sources and
+  claims, dangling refs, orphan entities, duplicate names, blank text);
+  `buildSearchIndex(searchDocumentsOf(pack))` / `searchContent(index, query)` give a
+  JSON-safe bilingual full-text index (accent and case folding, CJK characters and
+  pairs, prefix on the last word); `createTimeIndex` and `eventTimeIndex`,
+  `entityTimeIndex`, `relationTimeIndex`, `assignmentTimeIndex`, `layerTimeIndex`,
+  `legTimeIndex`, `holdersAt` answer "what exists at this age" without a scan;
+  `splitContentPack(pack, {chunkOf})` cuts a pack into chunks that each validate on
+  their own, `comparePackContents` proves a merge gives the pack back, and
+  `contentPackManifest(chunks, {index})` lists them with sizes, SHA-256 digests and
+  a ref-to-chunk index for content-addressed delivery.
+- **Outlines.** `outlineContentPack(pack, {summaries, regions})` is the pack as a
+  first view needs it: every item without sources, claims, datings, measures,
+  causes, entity `body` and relation `explanation`, marked `outline: {of}`. On four
+  real packs it is 14–41% of the compressed pack (region layers left out, to travel
+  encoded). `fillContentOutline(outline,
+  chunks)` puts the full items of the chunks fetched so far in place and reports
+  how many items are still in outline form. An outline shows that something
+  exists, never how well it is supported: an empty `claims` list there means "not
+  carried". `validateContentPack` waives only the rule that a leg needs claims for
+  it; `auditContentPack` notes it once; `mergeContentPacks` keeps the mark.
+- **Vocabulary.** `sibling-of` (symmetric, between persons); `located-in` now
+  accepts persons, so validation no longer rejects a character located in a place;
+  `spaceProfile` (bodies, spacecraft, missions, surface features, discoverers, their
+  relations and exploration event kinds). `checkRelation(registry, relation,
+  typeOf)` applies the relation rules of `validateContentPack` to one relation.
+- `journeyFrames(dispersal, fraction)` replays one dispersal leg after leg in
+  proportion to drawn length, for journeys told on their own clock. The even pace
+  is a display convention.
+- `lineageDescendants` lists each node once and ends on trees whose parents form a
+  cycle. Date formatting, instant conversion, pack merging and serialization,
+  dispersal frames and lineage checks are 1.2–43× faster with identical results;
+  `EventLedger` and `TimeAxis` memoize rows and groups with identical markup.
+- Entry points: `/overlays` now includes the region topology, simplification and
+  spatial modules of `/content` (no new dependency). Small modules were split so
+  that `/content`, `/react/content` and `/react/hooks` no longer load code they do
+  not use.
+- iTowns hosts pin `@itowns/geographic` 2.46.0 in `overrides`: iTowns 2.46.0
+  accepts 2.47.0, which the compatibility patch does not cover.
+
+Delivering a partition. Three ways, from least to most bytes on the wire:
+
+1. Ship the unrefined layers and the `RefinementRecipe`; call
+   `createEdgeRefiner(recipe).layer(layer)` in the browser (about 4 ms for 96,000
+   vertices). The detail costs no bytes and is identical on every engine.
+2. Ship `encodeRegionTopology(topology, {digits, detail})` of the refined layers
+   with four to six digits and the detail ranks; decode once and hand the topology
+   and `detail` to `createRegionPainter`.
+3. Ship one file per level (`regionLayerLevels` or `topologyAtLevel`, each
+   encoded) and fetch the level the zoom needs.
+
 Added in 0.13.0:
 
 - `refineRegionLayer(layer, {maxSegment, roughness, seed, maxDeviation, lock})`
