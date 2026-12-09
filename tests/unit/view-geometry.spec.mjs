@@ -948,3 +948,52 @@ describe('under a plane frame', () => {
     expect(inView({type: 'FeatureCollection', features: [feature, {type: 'Feature', properties: null, geometry: lineOf([[10, 10], [20, 20]])}]}).features.length).toBe(1)
   })
 })
+
+describe('planeGeometry', () => {
+  test('gives of a plane frame what viewGeometry gives, and loads nothing of the sphere', async () => {
+    const {planeGeometry} = await import('../../src/overlays/planeGeometry.ts')
+    const {readFileSync} = await import('node:fs')
+    const source = name => readFileSync(new URL(`../../src/overlays/${name}.ts`, import.meta.url), 'utf8')
+    // The module and the one it rests on name no other module of the library.
+    expect([...source('planeGeometry').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual(['./plane'])
+    expect([...source('plane').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual([])
+    let s = 77
+    const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+    const wander = (count, step) => {
+      const out = [[random() * 4000 - 1000, random() * 3000 - 1000]]
+      for (let i = 1; i < count; i++) out.push([out[i - 1][0] + (random() - 0.5) * step, out[i - 1][1] + (random() - 0.5) * step])
+      return out
+    }
+    const ring = () => {const x = random() * 4000 - 1000, y = random() * 3000 - 1000, r = 5 + random() * 300; return [[x, y], [x, y + r], [x + r, y + r], [x + r, y], [x, y]]}
+    let left = 0, parted = 0, asked = 0
+    for (let k = 0; k < 400; k++) {
+      const frame = geoIdentity().reflectY(true).scale(0.5 + random() * 3).translate([random() * 400 - 200, 500 + random() * 400 - 200])
+      if (k % 2) frame.clipExtent([[0, 0], [800, 500]])
+      const options = k % 4 < 2 ? {} : {view: [0, 0, 800, 500], room: k % 3 ? undefined : 8, cut: k % 8 >= 4}
+      const whole = viewGeometry(frame, options), plane = planeGeometry(frame, options)
+      const geometries = [
+        {type: 'LineString', coordinates: wander(300, 60)},
+        {type: 'MultiLineString', coordinates: [wander(12, 40), wander(200, 80), wander(3, 20)]},
+        {type: 'Polygon', coordinates: [ring()]},
+        {type: 'MultiPolygon', coordinates: [[ring()], [ring()], [ring()]]},
+        {type: 'Point', coordinates: [1, 2]},
+      ]
+      for (const geometry of geometries) {
+        const a = whole(geometry), b = plane(geometry)
+        asked++
+        expect(JSON.stringify(b)).toBe(JSON.stringify(a))
+        expect(b === geometry).toBe(a === geometry)
+        if (b === null) left++
+        else if (b !== geometry) parted++
+      }
+      const collection = {type: 'FeatureCollection', features: geometries.map(geometry => ({type: 'Feature', properties: {}, geometry}))}
+      expect(JSON.stringify(plane(collection))).toBe(JSON.stringify(whole(collection)))
+    }
+    // Enough of both answers to tell the two apart: geometries left out, and geometries given in part.
+    expect([asked, left, parted]).toEqual([2000, 1110, 67])
+    // A projection of a sphere is not its to judge.
+    const far = lineOf([[170, -60], [171, -61], [172, -62]])
+    expect(planeGeometry(mercator(0, 50, 6))(far)).toBe(far)
+    expect(viewGeometry(mercator(0, 50, 6))(far)).toBe(null)
+  })
+})
