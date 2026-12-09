@@ -113,8 +113,8 @@ export interface CachedBody {
    * How `body` is encoded, when it is. `gzip` says what `gzip: true` says. `br` is for the Brotli
    * copy a build makes once at its best quality, which a CDN that compresses an answer by itself
    * does not come near: the bytes are passed through to clients that accept Brotli and decoded for
-   * the rest. A Brotli answer carries the entity tag with `-br` appended, so that it is not taken
-   * for the gzip or plain answer of the same URL.
+   * the rest. An answer passed through in its coding carries the entity tag with `-br` or `-gzip`
+   * appended, so that it is not taken for another answer of the same URL.
    */
   readonly encoding?: 'gzip' | 'br'
   readonly contentType?: string
@@ -127,7 +127,7 @@ export function sendCached(request: RequestLike, response: ResponseLike, cached:
   // The bytes go out as they are to a client that reads their coding.
   const through = coding !== undefined && acceptsEncoding(request, coding)
   const plain = cached.etag.startsWith('"') ? cached.etag : `"${cached.etag}"`
-  const etag = through && coding === 'br' ? `${plain.endsWith('"') ? plain.slice(0, -1) : plain}-br"` : plain
+  const etag = through ? `${plain.endsWith('"') ? plain.slice(0, -1) : plain}-${coding}"` : plain
   response.setHeader('ETag', etag)
   response.setHeader('Cache-Control', cached.cacheControl ?? MUTABLE_CONTENT)
   response.setHeader('X-Content-Type-Options', 'nosniff')

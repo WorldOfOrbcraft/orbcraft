@@ -126,14 +126,20 @@ test('readOnlyHandler guards methods and turns errors into a JSON envelope', asy
   expect(boom.body).not.toContain('secret')
 })
 
-test('sendCached answers 304, passes gzip through and decodes for clients without gzip', () => {
+test('sendCached answers 304, passes gzip through under an entity tag of its own and decodes for clients without gzip', () => {
   const body = gzipSync(Buffer.from('{"ok":true}'))
-  const fresh = fakeResponse(); sendCached({headers: {'accept-encoding': 'gzip, br'}}, fresh, {etag: 'abc', body, gzip: true})
-  expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag]).toEqual([200, 'gzip', '"abc"'])
-  const plain = fakeResponse(); sendCached({headers: {}}, plain, {etag: 'abc', body, gzip: true})
-  expect(plain.body.toString()).toBe('{"ok":true}')
-  const same = fakeResponse(); sendCached({headers: {'if-none-match': 'W/"abc"'}}, same, {etag: 'abc', body, gzip: true})
-  expect(same.statusCode).toBe(304)
+  const send = headers => {const response = fakeResponse(); sendCached({headers}, response, {etag: 'abc', body, gzip: true}); return response}
+  const fresh = send({'accept-encoding': 'gzip, br'})
+  expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag, fresh.headers.vary]).toEqual([200, 'gzip', '"abc-gzip"', 'Accept-Encoding'])
+  expect(fresh.body).toBe(body)
+  const plain = send({})
+  expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, plain.body.toString()]).toEqual([200, undefined, '"abc"', '{"ok":true}'])
+  // Each tag is matched only for a client that would get the answer it names.
+  expect(send({'accept-encoding': 'gzip', 'if-none-match': 'W/"abc-gzip"'}).statusCode).toBe(304)
+  expect(send({'if-none-match': '"abc"'}).statusCode).toBe(304)
+  const other = send({'accept-encoding': 'gzip;q=0, identity', 'if-none-match': '"abc-gzip"'})
+  expect([other.statusCode, other.headers['content-encoding'], other.body.toString()]).toEqual([200, undefined, '{"ok":true}'])
+  expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc"'}).statusCode).toBe(200)
 })
 
 test('sendCached passes a Brotli body through under an entity tag of its own and decodes it for the rest', () => {
@@ -157,10 +163,10 @@ test('sendCached passes a Brotli body through under an entity tag of its own and
   expect(send({'accept-encoding': 'br', 'if-none-match': '"abc"'}).statusCode).toBe(200)
   expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc-br"'}).statusCode).toBe(200)
   expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc"'}).statusCode).toBe(304)
-  // gzip named as the encoding is the gzip of before, under the plain tag; a weight of zero is not taken for acceptance.
+  // gzip named as the encoding is the gzip of before, under its own tag; a weight of zero is not taken for acceptance.
   const zip = gzipSync(Buffer.from(text))
   const zipped = send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body: zip, encoding: 'gzip'})
-  expect([zipped.headers['content-encoding'], zipped.headers.etag, zipped.body]).toEqual(['gzip', '"abc"', zip])
+  expect([zipped.headers['content-encoding'], zipped.headers.etag, zipped.body]).toEqual(['gzip', '"abc-gzip"', zip])
   const refused = send({'accept-encoding': 'gzip;q=0, br'}, {etag: 'abc', body: zip, gzip: true})
   expect([refused.headers['content-encoding'], refused.body.toString()]).toEqual([undefined, text])
   expect(send({'accept-encoding': 'x-gzip'}, {etag: 'abc', body: zip, gzip: true}).headers['content-encoding']).toBe('gzip')
