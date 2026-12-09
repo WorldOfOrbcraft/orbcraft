@@ -2,15 +2,18 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {test, expect} from '@playwright/test'
 
-// PersistentByteStore against a real IndexedDB: budget eviction, namespaces,
-// obsolescence, write-behind and validation through `load`.
-test('PersistentByteStore persists, evicts and invalidates in IndexedDB', async ({page}) => {
+test.beforeEach(async ({page}) => {
   await page.route('http://orbcraft.test/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><title>t</title>'})
     return route.fulfill({contentType: 'text/javascript', body: await readFile(join('dist', path.slice(1)))})
   })
   await page.goto('http://orbcraft.test/')
+})
+
+// PersistentByteStore against a real IndexedDB: budget eviction, namespaces,
+// obsolescence, write-behind and validation through `load`.
+test('PersistentByteStore persists, evicts and invalidates in IndexedDB', async ({page}) => {
   const result = await page.evaluate(async () => {
     const {PersistentByteStore} = await import('/data-persistent.js')
     const bytes = (n, fill = 1) => new Uint8Array(n).fill(fill).buffer
@@ -64,4 +67,42 @@ test('PersistentByteStore persists, evicts and invalidates in IndexedDB', async 
   expect(result.deleted).toBeNull()
   expect(result.cleared).toBeNull()
   expect(result.diagnostics.pendingWrites).toBe(0)
+})
+
+test('PersistentByteStore invalidates scheduled writes and recovers their budget', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const {PersistentByteStore} = await import('/data-persistent.js')
+    const store = new PersistentByteStore({database: 'orbcraft-invalidation', maxPendingBytes: 24})
+    const active = store.schedule('active', new ArrayBuffer(8))
+    const queued = store.schedule('queued', new ArrayBuffer(16))
+    await store.delete('queued')
+    await store.flush()
+    const retainedAfterDelete = store.diagnostics.retainedBytes
+    const queuedAfterDelete = (await store.read('queued'))?.byteLength ?? null
+    const fitsAfterDelete = store.schedule('next', new ArrayBuffer(16))
+    await store.flush()
+
+    const deletingActive = store.schedule('delete-me', new ArrayBuffer(8))
+    await store.delete('delete-me')
+    await store.flush()
+    const activeAfterDelete = (await store.read('delete-me'))?.byteLength ?? null
+    store.schedule('clear-me', new ArrayBuffer(8))
+    await store.clear()
+    await store.flush()
+    const activeAfterClear = (await store.read('clear-me'))?.byteLength ?? null
+
+    store.schedule('replace', new Uint8Array([1]).buffer)
+    const deleting = store.delete('replace')
+    const replacementAccepted = store.schedule('replace', new Uint8Array([2]).buffer)
+    await deleting
+    await store.flush()
+    const replacement = new Uint8Array(await store.read('replace') ?? new ArrayBuffer(0))[0]
+    return {active, queued, retainedAfterDelete, queuedAfterDelete, fitsAfterDelete, deletingActive, activeAfterDelete,
+      activeAfterClear, replacementAccepted, replacement}
+  })
+
+  expect(result).toEqual({
+    active: true, queued: true, retainedAfterDelete: 0, queuedAfterDelete: null, fitsAfterDelete: true,
+    deletingActive: true, activeAfterDelete: null, activeAfterClear: null, replacementAccepted: true, replacement: 2,
+  })
 })
