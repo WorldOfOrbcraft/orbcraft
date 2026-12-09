@@ -12,9 +12,9 @@ The lockfile verifies package integrity during a clean install.
 | root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
-| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints |
-| /content | Shared content model: events with comparable measures, dispersals, lineages, claims and sources, chrono scales, Earth and fictional time axes, content packs |
-| /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge and DispersalLegend for /content data |
+| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
+| /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
+| /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
 | /react/popup | MapPopup alone, for hosts that draw their own canvas and do not need the terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
@@ -29,7 +29,7 @@ The lockfile verifies package integrity during a clean install.
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
 | /render/worker | Serial latest-request worker scheduler and retained worker scene codec |
-| /server | Node only: read-only JSON handlers, ETag/304 and gzip passthrough, offset cursors, bbox parsing |
+| /server | Node only: read-only JSON handlers, ETag/304 with gzip and Brotli passthrough, offset cursors, bbox parsing |
 | /editor | WorldProject, JSON, history, geodesic brush |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
 | /worlds | authored example packs and provenance |
@@ -315,6 +315,980 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.3 (three corrections to what a view of a sphere leaves out, found
+while the same rules were being prepared for lines; those rules for lines and
+any other geometry a host draws, as `viewGeometry`; and five smaller things the
+sites reported; see `docs/shared-content-design.md` §17 to §20):
+
+- **A clip rectangle is asked only of a projection that draws arcs where they
+  lie** (`/overlays`). d3 cuts at a clip rectangle after it has drawn: what it
+  cuts are straight lines on the map between the points it projected. A
+  projection that resamples puts points on every arc until those lines lie within
+  its `precision()` of the arc. One set to `precision(0)` does not, and the line
+  between two projected points then runs wherever the map puts it: on a Mercator
+  map the arc from 30° east, 20° south to 170° west, 60° south goes by way of the
+  far south, and the straight line between the two crosses a view at 40° south
+  that the arc keeps clear of. 0.14.1 and 0.14.2 judged what a clip rectangle
+  shows by caps on the sphere, which hold the arcs and not those lines, so under
+  such a projection `drawRegions`, `warmRegionPaths` and `createRegionPainter`
+  could leave out a region that d3 draws: a ring round the south pole with one
+  long edge, seen from the far side of the pole, fills the whole canvas (378,201
+  of 400,000 pixels in the test) and was not drawn at all.
+  - **How often.** With shapes made for it (3 to 7 points on circles of up to 70°,
+    placed so that the view lies near their rim, as polygons and as lines, eleven
+    projections): at `precision(0)` d3 draws something of 99 of the 51,621 that
+    were left out (lines under five projections; polygons at the cut of the map
+    under Mercator, 20, and conic conformal, 2); at d3's own precision of 0.707
+    none of 51,621; at 0.001, 2, 5, 20 and 100 none of 35,639 each; at 1,000, 12 of
+    35,639. It takes edges long enough to stray. No site hands the library a
+    projection without resampling (one sets `precision(0)` for coastlines that
+    it draws itself).
+  - **Now** the rectangle is asked only when `projection.precision()` exists and
+    returns more than 0 and no more than 4 pixels or a thirty-second of the
+    shorter side of the rectangle, whichever is less, and what is told is told
+    of the rectangle made wider by twice that precision on every side (the
+    third correction, below). Otherwise nothing is told of the rectangle. A
+    clip circle is still used, at any precision: d3 cuts along it on the sphere,
+    arc by arc, so what lies behind a globe is left out as before. Under a map
+    projection without resampling every region is projected for every view
+    again, as before 0.14.1, and the picture is d3's.
+  - d3's default (0.707) and `createProjection` (0.5) are far inside the bound,
+    so nothing changes for them. The check against d3 at the bound itself, on
+    canvases down to 40 pixels, is among those listed below.
+- **A point that d3 may take for the one before it stays, with its neighbours**
+  (`/overlays`). The clip circle of d3, which every azimuthal projection has,
+  leaves out a point that lies within a millionth of a radian of the point
+  before it in both turned coordinates, and measures the next point against the
+  one it left out. Of a chain of such points only the first is drawn, however far
+  the chain goes: in the case found, 1,488 points over 36 pixels became one
+  straight line. What d3 draws of a ring that dense therefore depends on which of
+  its points are neighbours, and thinning gives the two ends of a run new ones.
+  One of 14,700 thinned shapes differed for it in a path (one number, 0.94
+  pixels along the edge of the canvas) once canvases down to 40 pixels were among
+  the views; with rings made 25 times as dense, 12 of 3,843 did, all under clip
+  circles. The 90,000 views checked for 0.14.2 had not met one.
+  - **Now** an edge shorter than 1.5 millionths of a radian is given to d3 with
+    both its ends and with the point after it, and where the last point of a run
+    would get the first for a neighbour and lies that close to it, the point
+    before the last stays too. d3 then draws both ends of every run as it would
+    have drawn them among all the points. Rings without such edges are thinned as
+    before: on the political map of an atlas (146,000 ring points) d3 is given the
+    same 20,234, 1,552 and 192 points at three zooms, and finding them takes 0.75,
+    0.27 and 0.21 ms a frame where it took 0.68, 0.24 and 0.19.
+  - **For a host:** under a globe, d3 itself draws a chain of points closer than a
+    millionth of a radian (6.4 m on a body the size of the Earth) as a straight
+    line from the first of them, whatever the library does. Give it a level of
+    detail that suits the scale (`createRegionPainter` picks one by pixel
+    tolerance; `drawRegions` draws the geometry it is given).
+- **How far a view reaches is read off its rectangle more carefully**
+  (`/overlays`). What a clip rectangle shows is told by a cap round the middle
+  of 64 points on its border. 0.14.1 and 0.14.2 made that cap as wide as the
+  farthest of the points and twice the largest gap between two neighbours, which
+  holds a border that turns little from one point to the next.
+  - **Where that failed.** With the whole globe a few pixels wide and the middle
+    of the map next to the edge of the rectangle, the border runs most of the
+    way round the globe between two of the points. Of 34,000 views made that way
+    (twelve projections, 4 to 2,048 pixels round the equator), 2,665 were told
+    of, and in 94 of those the border reached beyond the cap, by up to 114°. So
+    it did in 16 of 28,789 views taken at the smallest scale at which their
+    rectangle was still told of, and in none of 25,693 views taken at random. A
+    region out there could be left out though the canvas shows it. No site draws
+    such a view and none reported one: it was found by measuring the rule
+    against the border itself, 1,536 points of it a view.
+  - **Now** the border is taken for an arc from each point to the next, whose
+    farthest reach is exact (it lies beyond both its ends only where the view
+    reaches more than a quarter turn from its middle), and a slack for what the
+    border strays from those arcs. The slack is read off the points: at each,
+    the angle by which the border turns there times the longer of the two steps
+    to its neighbours; the largest of these, and a sixteenth of the largest gap
+    at the least. A border that turns evenly strays by an eighth of that, one
+    that turns all at once by no more than that. Where it comes to more than a
+    quarter of the largest gap, 64 points are too few to say where the border
+    runs, and nothing is told of the rectangle. The points are taken on the
+    rectangle made wider by twice the precision of the projection, because d3
+    draws into the rectangle what passes that close to it: it keeps the middle
+    of each straight line within the precision of the arc, and the rest within
+    1.56 times that while the arc bends one way.
+  - **What it gives.** A tighter view: the cap is 1.017 times as wide as the
+    farthest point of the border on the views taken at random, where it was
+    1.238 times, and more views have sides (11,616 of 12,079 told, where 11,190
+    of 12,090 had). In the browser suite d3 is given 54%, 30% and 36% of the
+    ring points of the regions in view at 12, 40 and 160 times the whole map,
+    where it was given 67%, 32% and 36%; on the political map of an atlas
+    (146,000 ring points) it is given 13,837, 1,069 and 160 points at three
+    zooms, of which it draws 13,400, 954 and 71, where it was given 20,234,
+    1,552 and 192.
+  - **What it costs.** A view that shows most of the globe on a map is no
+    longer told of by its rectangle where its border turns too much: an
+    equirectangular map 800 by 420 pixels at 170 pixels a radian (270° of
+    longitude) is the nearest case found, a hair over the limit. Such a view
+    left out next to nothing before; every region is now given to d3 for it.
+    Reading a view takes 13 µs for a Mercator map and 19 µs for a globe.
+- **Checked against d3**, in what d3 writes to a canvas, with the rules as they
+  are now. The border: 66,000 views of twelve projections (a third at random, a
+  third at the smallest scale that is told of, a third with globes of a few
+  pixels), 27,231 told of: none whose border, or what d3 may draw beside it,
+  reaches beyond the cap or one of the sides. Polygons: 108,000 random views
+  (canvases down to 40 pixels, precisions up to the bound, rings up to 25 times
+  as dense, the middle of the map on and off the canvas), 499,536 shapes, 130,435
+  thinned, 19,245 left out by thinning and 76,292 by their caps: every command of
+  every path is the same, and every label point. At the cut of the map: 20,000
+  views, 18,394 polygons left out and 48,825 judged to close inside their caps,
+  of none of which d3 draws anything. Lines are listed under `viewGeometry`.
+  Each rule was weakened in turn, 78 in all with those of 0.14.2, and a
+  unit test fails for each. For the three corrections: the rectangle asked
+  whatever the resampling, at `precision(0)`, at any precision, without the
+  bound of 4 pixels, without regard to its size, by its longer side, of a
+  projection that does not tell its precision; a close point let go, close
+  taken as a third of a millionth of a radian, the point before a close one let
+  go, the point after it, the point after one that d3 may have left out, a run
+  going on through a close point, a run starting at one, the end of a run next
+  to its start; the rectangle not widened, or by once or three times the
+  precision; the slack without its floor, with half or twice the floor, without
+  the turns; a border let turn twice or half as much, or as it likes; the turn
+  taken with the shorter step, the one before or the one after, between chords,
+  to one hand only, from the way back, or at a corner of the rectangle; an arc
+  taken for its ends, for more than its ends at any distance, at twice or half
+  its length; the gap taken straight through the globe; the last of the points
+  left out; the point opposite the middle of the view not looked for. In a
+  browser, `drawRegions`, paths made by `warmRegionPaths` and the painter draw
+  the ring round the pole as d3 does at both precisions, pixel for pixel, and
+  180 views of nine projections as before.
+- **What the thinning keeps in memory** (not said in 0.14.2): the ring points of
+  a region as unit vectors, 24 bytes a point, from the first view that shows a
+  region of 64 ring points or more in part, or that has any region beyond it at
+  the cut of the map, until the geometry object of that region is dropped. For a
+  layer of 146,000 ring points that is 3.5 MB once every region has been judged
+  that way.
+- **`viewGeometry(projection, {view, room, cut})`** (`/overlays`) gives a host
+  the same for what it draws itself with `geoPath`: coastlines, rivers, borders,
+  graticules, routes. It returns a function for the projection as it stands,
+  which returns of a geometry, a feature or a list of features what d3 needs for
+  the picture it would draw of all of it: the argument itself when nothing can
+  be left out, `null` when nothing of it is drawn, and otherwise a copy that
+  shares the positions of the argument and holds fewer of them. Nothing in the
+  argument is changed. Make the function again when the projection has changed.
+
+  ```ts
+  import {viewGeometry} from '@dajiaohuang/orbcraft/overlays'
+
+  const needed = viewGeometry(projection)       // once a frame, or once a view
+  for (const line of coastlines) {
+    const left = needed(line)                   // the line, parts of it, or null
+    if (left) path(left)                        // path = geoPath(projection, context)
+  }
+  ```
+
+  - **On a sphere, lines.** A line is kept as stretches of up to 32 points
+    within 15° of the first, each with a cap and the length of its longest edge.
+    d3 is given the parts that are left when every stretch is taken out of which
+    it draws nothing: those behind a clip circle, those beyond what the clip
+    rectangle shows, and those beyond one side of that in edges short enough to
+    be drawn where they lie (the rules of 0.14.2 for the ring points of a
+    region). A part runs from the first point of a stretch to the last point of
+    a later one, so every edge that crosses the rectangle keeps both its ends.
+    d3 ends a subpath where a line leaves its clip rectangle anyway: the path is
+    the same, command for command, and a dashed stroke keeps its dashes. A line
+    that comes back in several parts is a `MultiLineString`.
+  - **Clip circles.** Under half a globe (`clipAngle(90)`) a stretch that the
+    edge of the globe cuts through goes like any other when the view does not
+    show it and both its ends lie more than two millionths of a radian clear of
+    the edge. Under any other circle such a stretch is always given to d3,
+    which may draw along the circle what the line itself does not hold. No
+    stretch ends at a point that d3 would take for the one before it.
+  - **On a sphere, the rest.** A polygon is left out when nothing of it is
+    drawn, and of 64 ring points or more it comes without the runs of ring
+    points beyond one side of the view, as `drawRegions` gives it. Each polygon
+    of a `MultiPolygon` is judged by itself; rings are read as d3 reads them,
+    clockwise for an outline, and one that d3 takes for the rest of the globe is
+    given as it is. Points are returned as they are. A feature keeps its id and
+    properties, a list its other members.
+  - **Under a plane frame** (`planeFrameProjection`, any `geoIdentity`), whole
+    lines and whole polygons are left out, each line of a `MultiLineString` and
+    each polygon of a `MultiPolygon` by itself: those that the clip rectangle of
+    the projection cuts away, and, when `view: [x0, y0, x1, y1]` is given in the
+    coordinates the projection puts out, those that lie more than `room` (64 by
+    default, for the width of a stroke or a shadow) clear of it. A line of more
+    than 64 edges also comes without its runs of 32 edges that the clip
+    rectangle cuts away, with the same path for d3 to draw. Without a clip
+    rectangle d3 draws all of a line, and a part of it would start its dashes
+    elsewhere; there a long line is cut at `view` only with `cut: true`, which
+    is for lines drawn without dashes. A browser may then shade the edge of a
+    stroke a little otherwise, for the path is another one: in Chromium up to 7
+    levels of 255, in 154 of the 5,851 pixels a test draws on.
+  - **What it does not do.** A projection whose clip rectangle cannot be
+    judged leaves only what its clip circle hides to be told, and without a
+    circle everything is returned: no clip rectangle, `precision(0)` or a
+    precision above the bound of the first correction, a view that shows most of
+    the globe, and a canvas with a corner off the map. The last is every globe
+    whose edge crosses the canvas: only the far side of it goes then (61,085 of
+    120,001 points of a line round the world are still given at a scale of 326
+    pixels a radian on a canvas of 390 by 700, where 26,922 are in view; at 494
+    pixels a radian, with the canvas inside the globe, 14,334 are given for
+    12,875 in view). A view of the rectangle and the globe together is not made
+    yet.
+  - **Measured** (Bun, a canvas of 390 by 700, d3 writing to a context that
+    counts; median of 41 runs, with the judging): one line of 120,001 points
+    round the world on a Mercator map at 163, 326 and 652 pixels a radian, 8.2 →
+    6.0, 8.7 → 1.5 and 11.0 → 0.6 ms (87,287, 23,173 and 6,483 points given); on
+    a globe at 81 and 652, 8.5 → 5.5 and 12.0 → 0.9 ms. A coast of 300 lines of
+    500 points: Mercator at zooms 3, 5 and 7, 10.3 → 1.8, 17.4 → 0.4 and 20.5 →
+    0.1 ms (31,095, 3,934 and 499 of 150,000 points given); a graticule of 2,573
+    points at zooms 5 and 9, 0.45 → 0.05 and 1.26 → 0.04 ms. A map that shows
+    everything gets everything, at the cost of the judging (0.03 ms). The first
+    call makes the stretches: 3.0 ms for 150,000 points, and they take 4.7 bytes
+    a point until the array of positions is dropped. In Chromium, 382,616 points
+    of lines on a canvas of 800 by 500: a close view of a map 77.8 → 0.7 ms a
+    frame (2,620 points given), of a globe 92.8 → 1.5 (4,320), a stereographic
+    map 122.3 → 8.9 (26,568), each with the same pixels.
+  - **Checked against d3**: 128,000 random views of twelve projections (clip
+    circles of half the globe and others, none, dense lines, lines along the
+    edge of the globe, canvases down to 40 pixels, the middle of the map on and
+    off the canvas), 665,340 lines, 414,425 given in part and 68,975 not at
+    all, 1,245 million points made 281 million: the same path from d3, command
+    for command, for every one. (For 174 of them d3 itself fails on the whole
+    line, and on what is left of it alike.) Plane frames: 4,000 views, 24,000
+    shapes, the same paths. Of 102 rules weakened in turn a unit test fails for
+    100; the other two change no result (a line of one point, and making the
+    runs of a line that is not cut).
+- **`mountViewport` reads the size of its host when it has changed** (`/view`).
+  It read `getBoundingClientRect()` for every frame, which makes the browser lay
+  the page out there and then: a frame that follows a change to the page paid for
+  that layout inside the drawing (an atlas reported the read). The size is now
+  read when it is first needed and after a `ResizeObserver` has told of a
+  change; the frames between use it as read (20 frames without a read in the
+  browser test, one read after a resize). New `frame()` returns the frame from
+  the size as last read;
+  `measure()` and `flush()` read it anew, for a host whose box changed in a way
+  the observer does not tell of (a CSS transform) or within the same task.
+  `mountMapView` pans and zooms with `frame()`.
+- **`localeNumber(value, locale)`** is exported from `/content`: the digits of
+  a number in groups of three, as `Intl.NumberFormat` of `en-US` or `zh-CN`
+  writes them, without making a formatter for a whole number that is not
+  negative (0.14.2) or, new, for a positive number with one to three digits
+  after the point, as the edge of a window of years has (4,031.5; an atlas
+  measured 25 to 54 ms at a quarter of the processor's speed for the first
+  formatter its home page made for such a label). The same text as the
+  formatter for 320,000 numbers of each of the two locales; everything else
+  goes to the formatter as before.
+- **`sendCached` passes Brotli through** (`/server`). `{etag, body, encoding:
+  'br'}` sends the Brotli copy a build made as it is to a client that accepts
+  `br`, under the entity tag with `-br` appended and `Vary: Accept-Encoding`,
+  and decoded under the plain tag to the rest; `encoding: 'gzip'` says what
+  `gzip: true` says. A CDN compresses an answer itself, and much less than a
+  build does at quality 11 (a site measured 56.0 kB instead of 34.6 for its
+  largest document). `acceptsEncoding(request, 'br' | 'gzip')` tells before the
+  bytes are fetched: a coding counts when Accept-Encoding names it with a
+  weight above zero, which now holds for gzip too (`gzip;q=0` used to be taken
+  for acceptance).
+- **Telling the legs of a journey apart no longer brings their routes along**
+  (`/content`). `isEndpointLeg`, `isCrossFrameLeg`, `legProgress` and
+  `anchorFrame` shared a module with the code that draws routes, and a bundler
+  puts a module in one chunk: a first screen that used one of them got the
+  routes and what they take of d3-geo. They are in a module of their own now,
+  without d3; `anchorPosition` and `portalEndpoints` in another, with d3's
+  centroid of an area only. The names are imported from `/content` as before.
+  For a page that tells legs apart at once and draws routes later, the first
+  chunk falls from 10.5 kB (4.4 gzip) to 2.2 (1.1); with `portalEndpoints` on
+  the first screen, from 10.7 (4.4) to 7.8 (3.3).
+- **No narrow entries for names of the root entry**: with one file for each
+  module, one name imported from the root brings only what it needs (`wrapAngle`
+  0.09 kB, `wrapSigned` 0.09, `definePlanet` 0.25, `LatestRequest` 0.31,
+  `mapDisplayDetail` 5.5, `createProjection` 19.7 with d3's projections;
+  minified by Vite 8).
+- **`createViewRaster`, two things not said before**: `draw` puts its bitmap
+  on the canvas over what is there, so clear the canvas first when the picture
+  does not cover all of it; and `paint` draws on a larger canvas with the
+  transform of the context moved by the margin, so it may add to that transform
+  but not replace it (`setTransform`, `resetTransform`).
+
+Added in 0.14.2 (regions off the canvas not projected under plane frames; of a
+region partly in view on a sphere, only the points the view needs; a map kept as
+a bitmap shown only where it holds a picture; one file for each source module in
+the package; smaller outlines, whole years without a number formatter and a
+faster scan search; see `docs/shared-content-design.md` §12 to §16):
+
+- **Regions off the canvas are not projected under a plane frame** (`/overlays`).
+  0.14.1 left out what a projection of a sphere cannot show. A plane frame
+  (`planeFrameProjection`, any `geoIdentity`) clips nothing by itself, so
+  `drawRegions` still built the path of every region for each new view. It now
+  reads the canvas off the context it draws on (its size through the current
+  transform, so a device-pixel scale and the offset of a bitmap with a margin
+  count) and does not project a region whose shape cannot leave a mark there: its
+  box, placed by the projection, lies clear of the canvas grown by half the widest
+  stroke (the selected region's, times `miterLimit` when the context joins with
+  mitres) and two device pixels. A region wholly outside the projection's
+  `clipExtent` gets the empty path d3 would produce, as under a sphere; a region
+  that the clip rectangle cuts is always projected. Nothing is remembered about
+  the canvas: each draw judges again, so one layer object can be drawn on canvases
+  of several sizes, and a region left out by one draw gets its path from the next
+  that shows it. Until then it is returned with an empty path, so `pickRegion`
+  finds what is on the canvas.
+- **Labels of regions left out.** A label stands where d3 puts the centroid of the
+  projected rings, and that need not be on the region: parts that run opposite
+  ways, a ring that crosses itself or a hole outside its outline put it beside the
+  region, and rings whose areas cancel put it wherever rounding does. The label of
+  a region that is left out is therefore judged on its own. Its point is the
+  centroid of the plane carried over by the projection, with a bound on what
+  rounding does to d3's sums far from the origin; the text is measured with the
+  context's font as it is at that draw. When the point cannot be told that way
+  (areas that all but cancel, a speck far from the origin, a clip rectangle that
+  cuts the region), d3 works it out as before and the label is drawn if it shows.
+- **When nothing is left out.** The context has a shadow or a filter, composites
+  with an operation that paints outside a shape (`copy`, `source-in`,
+  `source-out`, `destination-in`, `destination-atop`), has no `getTransform`, or
+  the projection clips in a way of its own (`postclip`) or is not callable. And on
+  request: `unculled: true` in the style builds every path, for returned paths
+  that are used on another canvas or picked from off the canvas.
+- `warmRegionPaths(projection, layer, {view: [x0, y0, x1, y1]})` prepares only
+  what a view needs, in the units of the projection's output (for a canvas drawn
+  on at its own size, `[0, 0, width, height]`), with 64 units of room; the draw
+  builds what it shows beyond that. Without `view` it prepares every region.
+- The picture is the same pixel for pixel. Checked against a draw under a
+  projection that nothing can be read off, on 19,800 random views besides the 360
+  of the test suite: 1 to 60 times the whole map and up to 18,000 times, mirrored
+  and turned frames, contexts scaled by 0.5 to 3, moved and turned, pens of 0.3 to
+  9 with mitre limits of 1 to 10 and round and bevel joins, selected and hovered
+  regions, labels in two fonts, clip rectangles smaller than, equal to and three
+  times the canvas, over a partition with regions that try each rule (spikes
+  whose mitre reaches the canvas from outside, long names, label points off the
+  region, rings without area, positions that are no number). The same draws
+  return the same regions and pick the same region at 112,000 points. Each rule
+  was then weakened in turn (no room for the pen, for mitres, for a label's
+  width; the label point taken to lie in the box; the clip rectangle off by six
+  pixels; regions cut by it left out; an omission kept for the next canvas; the
+  context's transform ignored) and the test fails for each. The two device pixels
+  for antialiasing are a margin of safety that no test shows to be needed. The
+  rules about d3 are tested against d3 directly (`tests/unit/plane-cull.spec.mjs`):
+  a box clear of the clip rectangle produces nothing, a box inside it is passed on
+  as it is, and the label point lies within the stated bound on 44,000 shapes and
+  views up to 1e9 pixels from the origin, where the largest error is 0.07% of the
+  bound.
+- Cost of a frame under a new view, 576 regions with 76,524 ring vertices: 14.4 ms
+  with all of it in view (14.7 ms when every path is built); 3.2, 1.0 and 0.6 ms
+  at 4, 12 and 40 times that zoom, where building every path takes 6.1, 3.7 and
+  3.4 ms; with a label on every region 3.8, 1.5 and 0.9 ms, where it takes 9.7,
+  8.2 and 7.6 ms. A site that filters regions by its own view box before drawing
+  can pass the whole layer instead: the paths are then kept per layer object, and
+  `warmRegionPaths` has something to prepare.
+- **The painter leaves room for the pen under a plane frame.** `createRegionPainter`
+  already skipped what lies off the canvas there, judging borders and outlines by
+  their boxes alone: a border, or a region outlined with `outline`, up to half the
+  pen's width outside the canvas was skipped although that half of its stroke
+  shows (on a pen of 6, a band of three pixels along the edge of the canvas). They
+  are now kept when the pen brings them into view (half its width and two device
+  pixels). Which regions count as in view, and so which are filled, labelled and
+  counted in `regions`, is as before.
+- **Of a region partly in view on a sphere, d3 is given the points the view
+  needs** (`/overlays`). 0.14.1 left out a region that lies wholly outside the
+  view and handed every other one to d3 with all its points: a landmass of 20,000
+  points cost the same whether the canvas showed all of it or one bay, since d3
+  turns, cuts and resamples every point before the clip rectangle drops it.
+  `drawRegions`, `warmRegionPaths` and `createRegionPainter` now give d3, of a
+  region of 64 ring points or more, the points in and near the view. A view gets
+  eight sides: for each of eight directions round its centre, 45° apart, the part
+  of the globe that lies farther that way than any point of the view (measured on
+  the 64 border points that already bound the view, with the same slack). Of ring
+  points that lie beyond one side in a row, only the first and the last stay; a
+  hole that lies beyond one side altogether is left out, and so is a region all
+  of whose rings do. The arc between two points beyond a side stays beyond it,
+  and so does everything between that arc and the points it stands for, so the
+  edges that enter the view are the ones the region had: d3 cuts them where it
+  did, and the path comes out the same command for command, as does the label
+  point (the centroid d3 makes of what it is given). Nothing changes for a host.
+  - **Only short edges are kept from d3.** d3 draws an arc as a few straight
+    lines, and where the middle of an arc falls on the line between its ends it
+    draws that line, up to 30° long, wherever the rest of the arc runs. An edge
+    across the equator of a map bends one way and then the other, so this is the
+    rule there and not the exception: of 734 such edges of 4° to 30°, each of four
+    map projections drew every one as a single line, up to 0.05° off its arc. On a
+    canvas that shows 0.008° of a Mercator map, an edge of 28° is drawn through
+    the view although its arc passes 1,600 pixels outside it. A point
+    therefore goes only when it is near the first point of its arc: no farther
+    than half the radius of the view, or than a quarter of the way from the centre
+    of the view to the nearer of the two, and never farther than 10°. A longer
+    edge is given to d3 with both its ends, whichever side it lies beyond, and a
+    ring that has one is not left out. The cap tests are not touched by this: a
+    cap is at most 80° wide, and the lines d3 drew for those 734 edges stay inside
+    every cap of 80° through their two ends.
+  - **At the cut of the map.** 0.14.1 handed a region to d3 whenever its cap
+    touched the antimeridian of the turned sphere or held one of its poles,
+    however far from the view that was: on a map of a whole world seen from close
+    by, the regions on its far side were projected in full for every frame.
+    Whether d3 draws anything of such a region outside its cap follows from its
+    rings alone: how often they cross the cut each way, and whether the pole that
+    d3 then closes them round lies in the cap. A region whose cap lies beyond the
+    view is now asked that, and left out when d3 keeps to the cap. A region with a
+    ring that passes within 0.006° of a pole of the turned sphere, crosses the cut
+    more than once on balance or goes round the other pole is left to d3 as
+    before, and so is every region under a clip circle.
+  - **A projection that turns the sphere otherwise than its `rotate()` says is not
+    judged at all.** `geoTransverseMercator` applies a quarter turn of its own, so
+    the cut and the poles are not where the library would look for them; under it
+    nothing is left out any more, where 0.14.1 judged by the rotation it was told.
+  - **What is not thinned.** A region of fewer than 64 ring points; a view that
+    reaches more than 87° from its centre, which may hold the middle of a side; a
+    projection with `precision(0)`, under which d3 joins the ends of an arc by a
+    straight line that runs elsewhere than the points it would stand for; a region
+    whose cap comes within 10° of a pole of the turned sphere, where a map bends
+    arcs most, or touches the cut while it is in view; a region that would no
+    longer enclose its area clockwise on balance (d3 would read what is left as
+    the rest of the globe), which is given whole.
+  - **Checked against d3**, in what d3 writes to a canvas. Paths: 90,000 random
+    views of eleven projections (the nine of 0.14.1, conic conformal and azimuthal
+    equidistant; web-map zoom levels 0 to 11, any centre, now and then a third
+    turn or another precision, canvases of 200 to 1,600 pixels) with 375,000
+    shapes (outlines of 6 to 1,800 points, bands and strips with a few long edges,
+    spirals, holes, up to forty parts, regions round the view), of which 88,000
+    came out thinned and 11,700 were left out: every command of every path is the
+    same, and every label point. Polygons at the cut: 24,000 views under fourteen projection
+    settings, 57,400 polygons left out, and d3 draws nothing of any of them. Arcs:
+    1.1 million arcs as long and as near the view as the rules allow, and 875,000
+    edges of the kind that goes with a run; d3 draws none into the view, and the
+    nearest stays 11.8% of the shorter side of the canvas away from it. Each of 38
+    rules was then weakened in turn (the slack of the sides, runs that change
+    sides, arcs of any length, the two long-edge rules, the edge that closes a
+    ring, the balance, each rule about the cut and the poles), and the unit tests
+    fail for each. In a browser the suite draws 180 views of nine projections of a
+    partition whose regions have 325 points on average, with the regions that try
+    every rule of 0.14.1: the pixels, the labels and 1,080 picks are those of
+    projecting every point. It also counts the points d3 is given: all of them
+    with the whole layer in view, and 67%, 32% and 36% of those of the regions
+    that show at 12, 40 and 160 times that zoom.
+  - **Measured** on the political map of one of the atlases (74 regions, 146,000
+    ring points, equal-earth, 390 by 520 at a pixel ratio of 2, a new camera for
+    every frame), in Chromium with fills and strokes, 0.14.1 and now: 27.4 and
+    7.0 ms a frame at the zoom where the map first shows its full detail, 19.0 and
+    1.1 ms two levels nearer, 16.2 and 1.3 ms four levels nearer; on a processor
+    slowed four times 128.7 and 34.7, 87.2 and 4.7, 79.0 and 2.2 ms. With the
+    site's own filter in front of 0.14.1 (the boxes of regions against the
+    inverted view) those frames took 16.6, 7.2 and 5.3 ms; in front of this version
+    the filter changes nothing, so it can go. The two builds paint the same pixels
+    on 36 frames. d3 is given 20,200 points a frame instead of 83,100 at the first
+    zoom (it draws 13,400), 1,550 instead of 48,100 two levels nearer (950 drawn)
+    and 190 instead of 42,500 four levels nearer (70 drawn); finding them takes
+    0.6, 0.2 and 0.2 ms of the frame. On the layer of the earlier measurements (576
+    regions, 76,524 ring vertices) a frame at 4, 12 and 40 times the zoom takes
+    16.1, 2.3 and 0.9 ms where 0.14.1 took 20, 3.9 and 1.2, and a frame with all of
+    it in view takes what it took. What is left at the first zoom is the room the
+    rules keep: 20,200 points given for 13,400 drawn.
+- **Two smaller costs, with the same results.** `selectCubeLod` (`/terrain`, run by
+  the 3D planet for each frame drawn under `lod: 'quadtree'`) scored every node
+  again before every split; a node's score does not change, so it is now worked
+  out once: 116 to 15 microseconds at the default budget of 96 chunks, 1.0 ms to
+  48 microseconds at 384. The nodes and their order are the same on 24,042 cameras
+  and budgets, cameras on axes where scores tie among them. `invertPoint`, run
+  once per pixel by the raster painters, measured its round trip with
+  `Math.hypot`, which takes ten times as long as the root of the squares: a scan
+  takes 4 to 7% less, and keeps the same pixels on 25.8 million of them over seven
+  projections (the round trip nearest to the threshold of 0.1 pixel misses it by
+  0.00016).
+- **A map kept as a bitmap is shown only where it holds a picture**
+  (`createViewRaster`). A projection with a clip rectangle draws nothing beyond
+  it, and `createProjection` puts that rectangle on the edge of the canvas, as a
+  site may do for a plane frame: the margin of the bitmap of such a view is empty.
+  It was shown moved and reduced all the same. A drag of a plane frame clipped at
+  the canvas left the strips that came into view empty (16% of a canvas of 420 by
+  300 after 40 by 24 pixels, 24% after 100 by 4), and a map that was zoomed out
+  showed its reduced picture in an empty band (26% of the canvas at 85% of the
+  size, 42% at 75%), until the gesture ended. Now:
+  - the bitmap is shown moved or scaled only when what was painted of it, within
+    the clip rectangle it was painted under, covers what the canvas has to show;
+  - a moving view that has to be painted and follows the last painted one by a
+    move in the plane (a drag of a plane frame, a zoom about the centre of a
+    rotated projection) is painted with room around the canvas, for the views that
+    follow: on the sides where the clip rectangle lies on the edge of the canvas or
+    beyond, it is moved out past the edge of the bitmap. `projection.clipExtent` is
+    set for the time `paint` runs and put back, also when `paint` throws, so
+    `paint` has to draw with the projection that `draw` was given. Views that are
+    turned from one frame to the next (a drag under a rotation) are painted
+    without room, as before: no bitmap can follow them;
+  - a view at rest is always the picture `paint` draws under the projection as it
+    was given, the line included that a pen draws along the edge of the canvas
+    where the clip rectangle cuts a region; a bitmap painted with room is not
+    copied for it. While a gesture lasts, that line is out of sight;
+  - a clip rectangle inside the canvas (a map in a frame of its own) is never moved
+    out, and a bitmap shown moved or enlarged is cut to it, so that nothing shows
+    beyond the frame.
+  Nothing changes for projections without a clip rectangle
+  (`planeFrameProjection` as it comes), nor for a site that widens the clip
+  rectangle itself. A drag of 30 frames of 8 by 3 pixels on a plane frame clipped
+  at the canvas paints 3 of them and moves the bitmap for the others, with no
+  empty pixel in any; zooming out to half the size in twenty views paints two. The first moving view
+  after a view at rest is now painted (it was a copy with empty strips).
+- **`drawRegions` leaves out what it is asked to leave out**, as
+  `createRegionPainter` does. A `fill` that returns `null` leaves the region
+  unfilled, which is what its type said; it was given the default colour of its
+  kind, which `undefined` still asks for. A `strokeWidth` of zero draws no outline,
+  for the selected and the hovered region neither: a canvas ignores a line width
+  of zero, so the outlines were drawn with whatever width the context came with.
+- **One file for each source module in the package.** The entries keep their
+  names and what they export; nothing changes in an application's imports. `dist`
+  now holds a file for each module behind the entries (141 scripts where there
+  were 77) instead of one file for an entry and a few shared ones. A bundler puts
+  a file in one place, so with one file for an entry whatever an application
+  loaded later from an entry came with the first name it imported from it. Three
+  sites met it: search meant to load later landed in the first screen, and
+  importing `createScanSearch` in the first screen brought the rest of `/content`
+  along (21 KiB after gzip). Measured on small applications, minified, as script
+  of the first screen with its size after gzip in brackets:
+
+  | first screen, then loaded later | Vite 8 (Rolldown) | Vite 7 (Rollup) |
+  | --- | --- | --- |
+  | a world and its frames, then search, audit, topology, refinement | 45.4 (17.7) to 13.3 (5.4) kB | 45.2 (18.3) to 12.8 (5.3) kB |
+  | `createScanSearch`, then pack and region tools | 73.4 (27.0) to 4.9 (2.4) kB | 72.8 (28.1) to 4.5 (2.3) kB |
+  | text, time and relations, then search and the ledger | 7.1 (3.1) to 5.9 (2.6) kB | 17.5 (8.0) to 5.4 (2.5) kB |
+
+  What left the first screen is in the part loaded later; the two together are
+  the same size or a little smaller. An application gets this by being built
+  again with the new package, provided its bundler honours `"sideEffects": false`,
+  which the package declares. The files beside the entries are not interface:
+  import what `exports` in `package.json` names, as before. A process that imports
+  a whole entry without a bundler reads more files: `/content` takes 27 ms where
+  it took 17 in a fresh Node process, and 10.6 where it took 9.2 under Bun. The
+  tarball grew by 20 kB with this; that of 0.14.2 as a whole is 773 kB where that
+  of 0.14.1 was 734.
+- **An outline without the places of entities and without relations**
+  (`/content`). `outlineContentPack(pack, {places: false, relations: false})`
+  leaves out two more things a list, a search box and a time axis do not read;
+  `summaries` and `regions` are as before, and each is kept unless it is `false`.
+  On a real atlas pack (893 entities with their histories, 2,554 relations;
+  5.2 MB, 570 kB after gzip) the outline with `regions: false` is 1,453 kB
+  (207 kB after gzip, 127 kB after Brotli); without relations 903 kB (168, 101);
+  without places as well 534 kB (135, 87); and without summaries 406 kB (79, 52).
+  An outline still validates. `fillContentOutline` puts the full entities in
+  place, places and all, and adds the relations of the chunks it is given after
+  the outline's own items, in the order of the chunks; with every chunk the pack
+  is whole again. Without relations an outline cannot say what an item is related
+  to, and without places it cannot put an entity on a map: leave out what the
+  first view does not show.
+- **Whole years without a number formatter** (`/content`). `formatAgeValue`,
+  `formatInCalendar` and what is built on them group the digits of a year
+  ("12,000 BCE") as the `en-US` and `zh-CN` formatters do. For a whole number that
+  is not negative the digits are now grouped directly; the formatter is made only
+  for a year with a fraction. The text is the same (4.8 million values compared
+  for both locales, under V8 and JavaScriptCore). A page that shows only whole
+  years makes no `Intl.NumberFormat` any more: a site measured the first one at
+  about 30 ms on a throttled phone. Formatting takes a quarter to an eighth of
+  the time.
+- **Scan search looks for a word once in all of the text** (`/content`).
+  `createScanSearch` kept the folded values of every document apart and looked
+  for each word in each value, which costs a call for every value whether it
+  holds the word or not; three sites found it slower than the loops it replaced.
+  The folded values now stand end to end in one string (two: values with
+  characters beyond Latin-1 apart from the others, as an engine stores them in
+  two bytes a character) and a word is looked for once, from one value that
+  holds it to the next. Hits, scores, fields and order are the same: 308,686
+  searches compared with the previous version on texts made to break it (line
+  feeds in values and in folded words, weights of zero and below, eight folds),
+  and the suite compares every hit with a search written value by value. On a
+  catalogue of 1,800 entries (9,600 values, 242,000 characters), in microseconds
+  a query under V8, before and now: a word nothing holds 192 and 46; a word 45
+  documents hold 254 and 154; a CJK word 250 and 134; names as they are typed 376
+  and 262; one letter that every document holds 551 and 475. Under
+  JavaScriptCore: 162 and 28, 175 and 60, 227 and 81, 273 and 164, 525 and 485.
+  With bodies (3.3 million characters) the gains are 1.2 to 1.9 times, since
+  reading the text is what takes the time there. The first search, which folds
+  everything, takes about half a millisecond more for 10,000 values (5.4 to
+  6.0 ms on the catalogue above; `warm` does it ahead as before). A search holds
+  443 kB where it held 1,291 for that catalogue.
+- **A scan search for a phrase** (`/content`). `search(query, {phrase: true})`
+  looks for the query as one text instead of for each of its words anywhere:
+  "old town" then finds only a value that has the two words together, in that
+  order. The query is trimmed and folded as a whole, white space inside it has to
+  stand in the value as the fold leaves it, and the phrase is scored as one word.
+  A site whose search had always matched the whole query kept that by moving
+  white space out of the way of the splitting; it can pass the option instead.
+- **Two notes on delivering encoded regions**, from sites that met them. A file
+  written by `encodeRegionLayers` is binary: a static host compresses text types
+  and sends `application/octet-stream` as stored (one site shipped 395 kB where
+  110 kB would do). Compress the file when building and read it with
+  `readMaybeGzip` (`/data/stream`), which decodes a gzip body and passes on one
+  the host has already decoded. And the default form is version 2 whenever a
+  record or a shape belongs to more than one region, which 0.14.0 cannot read:
+  pass `{version: 1}` when the files must stay as they were or older readers are
+  about.
+
+Added in 0.14.1 (long lists and long builds without long tasks; delivery measured on
+real packs; name records; region encoding for time slices; search inside words;
+region paths prepared in slices; regions out of view not projected; see
+`docs/shared-content-design.md` §11):
+
+- **Time slices** (`/data/concurrency`). `timeSlicer({budgetMs, signal})` returns
+  `pause`, to be called between units of work: it returns `undefined` while the slice
+  (default 8 ms) has time left and otherwise a promise that resolves once the event
+  loop has had a turn, so `const turn = pause(); if (turn) await turn` costs nothing
+  inside a slice. `eachInSlices(items, visit, options)` is a loop written that way.
+  `runInSlices(generator, options)` runs work written once as a generator that
+  yields between units, and `runToEnd(generator)` runs the same work whole.
+  Aborting `signal` rejects at the next pause and closes the generator.
+  `yieldToEventLoop()` is the turn itself: a message on a channel in a browser,
+  `setImmediate` in Node and Bun. Measured in Chromium over 1.2 s of work in 8 ms
+  slices: the message channel kept 60 frames per second and timers running for 1%
+  more time; `scheduler.yield()` runs its continuation ahead of frames and timers
+  (9 frames per second, no timer served); a zero timer waits about 4 ms each time
+  (57% more time, 232% with 2 ms slices). A unit longer than the budget still runs
+  whole.
+- **`buildSearchIndexAsync(documents, {weights, labelFields, budgetMs, signal})`**
+  (`/content`) builds the index of `buildSearchIndex`, equal value for value, in
+  slices. On a processor slowed four times, an index that takes 307–578 ms to build
+  whole (one long task, no frame drawn) is built in about the same time with no long
+  task, at 60 frames per second. Do not change `documents` before it settles.
+- **Ship documents, not a prebuilt full-text index.** On three real packs the index
+  as JSON is 150–291 KB after Brotli and its documents 93–193 KB; building takes
+  50–80 ms on a desktop (2,231, 1,394 and 3,529 documents) and a parsed index saves
+  only that. An index of names and aliases alone builds in 7–14 ms and is 43–71 KB,
+  so a page can answer name searches at once and add the full text in slices.
+- **Search without an index** (`/content`). `createScanSearch(documents, {weights,
+  labelFields, fold})` returns `{search(query, {limit, kinds}), warm(slices)}` for a
+  catalogue of up to a few thousand items: every word of the query must occur in a
+  document as a substring, anywhere in a word ("rhoud" finds "Irhoud"), in any field
+  and either script. Nothing is built or shipped. Text is folded once (NFKD,
+  combining marks removed, lower case; `fold` replaces that), on the first search or
+  ahead of it by `warm()` in time slices. A hit is a `SearchHit` with `index`, the
+  position of its document. Score per query word: field weight × 4 when a value is
+  the word, × 3 when a value starts with it, × 2 when a word of a value starts with
+  it, × 1 inside a word; plus the label bonus of `searchContent` for the whole query.
+  Ties keep document order. On four real packs (981–3,529 documents, 0.03–0.96 MB
+  of text) and 1,700 queries cut from their names, the results were those of a
+  plain substring test for every query; a query took 0.05–0.30 ms (median; worst
+  1.4 ms) and the first one, which folds the text, 0.3–5.4 ms. This is the search
+  five sites had each written by hand; use the index when the text is many
+  megabytes.
+- **Index search inside words.** `searchContent(index, query, {within: true})` lets
+  every query word match anywhere inside a term, at half the score of a term that
+  starts with it, for one pass over the term list per word (0.02–0.19 ms on the same
+  packs against 0.001–0.005 ms without). Without it the index search found 37–54% of
+  what the substring test finds on those queries, because it matches whole words and
+  the beginning of the last one; with it, all of it.
+- **`EventLedger` state kept by the host.** `sort`, `comparison` (`null` compares
+  nothing) and `view`, when given, are what the ledger shows; `onStateChange(state)`
+  is called with the whole `EventLedgerState` on every change, also for the parts the
+  ledger keeps itself. Without these props nothing changes. `progressive={n}` renders
+  the first `n` rows and `n` more per frame until all are there (`aria-busy`
+  meanwhile); the row of `selected` is rendered from the start wherever it is.
+- **`useProgressiveCount(total, {initial, step, include})`** (`/react/hooks`,
+  `/react`) is the hook behind it, for any long list: it returns how many items to
+  render now. Without `initial` it returns `total`. `content-visibility: auto` with
+  `contain-intrinsic-size` on the rows saves layout and paint of rows off screen and
+  needs no script; progressive rendering saves the first commit. They combine.
+- **`TimeAxis`** leaves out tick labels that would run into a neighbour, judged by
+  an estimate of the text width; the first and last labels are kept before the ones
+  between, and every tick keeps its mark. Axes whose labels fit are unchanged.
+- **Region painter.** With `labelMinSize`, a region whose box cannot hold a label
+  of that size is passed over before its label point is computed, so the first draw
+  of many small regions no longer pays about 0.1 ms for each of them. The labels
+  drawn are the same.
+- **`splitContentPack`**: `chunkOf` may return `null`, "no chunk of its own". Such
+  an item travels with the items that reference it and reaches the default chunk only
+  when nothing carries it; `undefined` still homes the item in the default chunk. On
+  a real atlas pack, sources and claims homed in the default chunk made that chunk
+  212 KB after Brotli; with `null` the largest of 33 chunks is 31 KB.
+- **Name records** (`/content`). `ContentEntity.names` lists names by language and
+  origin beside the display `name`: `{text, language, standing, edition?, note?,
+  claims}`. `language` is a BCP 47 tag (`zh-Hans`, `zh-Hant`, `qya`); `standing` is
+  `original` (the language the work was written in), `official` (the rights
+  holder's own translation or localisation), `published` (another published
+  translation), `customary` (in common use without one source) or `editorial`
+  (coined by the site's editors, found in no published source). An `official` or
+  `published` name needs a claim that attests it; an outline keeps the records
+  without claims and notes and is excused. `namesIn(entity, 'zh')` gives the names
+  of a language and its narrower forms, best attested first;
+  `displayNameStanding(entity, 'zh')` tells how the displayed name is attested, so
+  a page can mark a coined name without a list of its own; `editorialNames(entities,
+  language)` lists the entities shown under a coined name. The audit lists every
+  coined name (`editorial-name`, info) and every display name that none of the
+  entity's records of that language spells (`name-unrecorded`), and reports
+  `entities.names` and `entities.name.<language>.recorded` once a pack has records.
+  Search finds an entity by any recorded name; chunks carry the claims of the
+  records. `<NameList>` (`/react/content`) renders them, each name with its own
+  `lang`.
+- **Region encoding for time slices** (`/content`). `encodeRegionLayers` and
+  `encodeRegionTopology` write `orbcraft.regions/v2` when a record or a shape
+  belongs to more than one region: each distinct record (a region without its
+  rings) and each distinct shape (its arc references and geometry type) is stored
+  once, and every region of every layer is two numbers. Layers that repeat nothing
+  are written as `orbcraft.regions/v1`, byte for byte as before; `{version: 1}` or
+  `{version: 2}` asks for one form. `decodeRegionLayers` and `decodeRegionTopology`
+  read both. From a version 2 file the regions written with one shape share one
+  `geometry` object (one `arcs` array in a topology), and regions written with one
+  record share its `name`, `properties` and `claims`: copy what you change.
+  `topologyToLayers` gives one geometry to the regions that share an `arcs` array.
+  On the 66 time slices of a real atlas (12,888 regions, of which 889 records and
+  830 shapes are distinct; 951,729 ring vertices): 3,460 → 369 KB, 383 → 108 KB
+  after gzip, `decodeRegionLayers` about 20 → 2 ms, and 830 geometry objects in
+  memory instead of 12,888. After Brotli both forms take 97 KB: Brotli finds
+  repeats that far apart, gzip does not, so the gain is decoding time, memory and
+  gzip size. The site's own hand-written codec for these slices, whose file also
+  holds their adjacency lists: 691 KB, 122 KB after gzip, 96.5 KB after Brotli,
+  6.7 ms. 0.14.0 refuses a version 2 file (`unsupported region encoding version 2`).
+- **Region paths prepared in slices** (`/overlays`). `warmRegionPaths(projection,
+  layer, {depth, labels, budgetMs, signal})` builds, in time slices, the paths (and
+  with `labels` the label points) that `drawRegions` keeps per layer and projection,
+  so the draw that follows only fills, strokes and letters. It resolves `true` when
+  they are all there and `false` when they were discarded meanwhile, by a draw of
+  that layer under another projection or by a change of the projection in place;
+  prepare again for the new view then. A draw of the layer under the same projection
+  meanwhile shares the paths. Aborting `signal` rejects. Pass the layer object that
+  will be drawn (paths are kept per layer object) and keep the earlier picture on
+  screen until it resolves. The picture is that of `drawRegions` alone, pixel for
+  pixel. On a layer of 576 regions with 76,524 ring vertices under a turned
+  equal-earth projection, on a processor slowed four times: drawn at once, one task
+  of 326–374 ms in which no frame is drawn; prepared first, the same work takes
+  326–362 ms over 22–24 frames with no long task, and the draw then takes 57 ms.
+  This is for the first frame of a view and the frame after a gesture on a turning
+  projection, where every path is projected again; a plane frame drawn through
+  `createRegionPainter` projects once and has no such frame.
+- **Regions out of view are not projected** (`/overlays`). Under a projection of a
+  sphere, `drawRegions`, `warmRegionPaths` and `createRegionPainter` no longer
+  project a region that lies wholly outside what the projection shows: outside its
+  clip circle (the far side of a globe), or outside its clip rectangle
+  (`clipExtent`) when the whole rectangle lies on the map. Such a region comes out
+  of d3's clipping as an empty path, so the picture is the same pixel for pixel:
+  checked on 16,200 random views of nine d3 projections (1 to 60 times the whole
+  globe, any rotation about three axes, with `angle`, `reflectX` and clip rectangles
+  smaller than the canvas) over a partition with regions that try every rule
+  (around a pole, across the antimeridian, holes inside and outside, figures of
+  eight, points and lines), and for the painter's fills and borders on 900 views
+  at five levels of detail. `drawRegions` returns such a region with an empty path;
+  the painter leaves it out of `regions`, leaves out the borders that cannot be
+  seen, and no longer places a label whose point is behind the globe (it used to
+  draw it mirrored on the front). On a layer of 576 regions with 76,524 ring
+  vertices, a frame under a new view takes 39 ms with all of it in view (as
+  before) and 20, 3.9 and 1.2 ms at 4, 12 and 40 times that zoom, where it took 35,
+  32 and 32 ms; the caps cost about 6 ms once per layer. A region is still handed
+  to d3 whenever d3 would have to cut it (it crosses the clip circle, or the
+  antimeridian of the turned sphere) or decides its inside from a point the region
+  may hold, so that what d3 draws there, right or wrong, is drawn as before.
+  Nothing is left out when the clip rectangle reaches off the map (a whole world
+  map in a wider canvas), when there is neither `clipExtent` nor a clip circle, or
+  when the projection clips in a way of its own (`preclip`, `postclip`). Set
+  `clipExtent` to the canvas, as `createProjection` does. A site that culls before
+  drawing can pass the whole layer instead and keep its paths cached per layer.
+- **References defined elsewhere.** `auditContentPack(pack, {external})` takes a
+  test for references that are defined in another pack or a catalogue on purpose:
+  they are counted in `totals.externalRefs` and not listed as `dangling-ref`, so
+  that packs which link to each other (an event pack to an entity pack) audit
+  clean. Without it the audit is as before.
+- **Draft rules for one relation.** `checkRelation(registry, relation, typeOf,
+  {knownEnds, distinctEnds})` reports an end `typeOf` does not know and a relation
+  from an entity to itself. Both are off by default and no part of pack validation:
+  without them an end that is not at hand is not judged, so `checkRelation` alone
+  does not tell whether the ends exist.
+- `/content` no longer loads the verified-fetch, stream and concurrency chunks (it
+  reached `sha256Hex` through `/data/verified`): 34 KB of script (11 KB gzip) fewer
+  for a consumer that does not shake the tree.
+
+Delivering a pack, as measured on four real packs (86–609 KB after Brotli whole):
+
+1. First view: `outlineContentPack(pack, {regions: false})`, 35–124 KB after Brotli,
+   with the region layers encoded beside it.
+2. `contentPackManifest(chunks, {index: true})`, 6.5–13 KB after Brotli, tells which
+   chunk holds a ref.
+3. Chunks: entities and events hashed by ref into about 32 buckets, relations with
+   their `from`, sources and claims `null`. Median chunk 6–22 KB, largest 23–31 KB.
+   On the largest pack all chunks together are 1.17 times the whole, because a
+   source cited in several chunks travels in each. Fetch the chunk of the entry
+   being opened and `fillContentOutline`.
+4. Search: `searchDocumentsOf` the outline for names at once, the full text built
+   with `buildSearchIndexAsync` when the search box opens.
+
+Added in 0.14.0 (region partitions end to end, pack tooling, delivery; see
+`docs/shared-content-design.md` §10):
+
+- **Same results, new kernel.** `refineRegionLayer`, `refineLine`, `refineSegment`,
+  `checkRegionTopology`, `regionAdjacency` and `snapRegionLayer` run on numeric
+  vertex and edge tables. A single layer refines to exactly the vertices of 0.13.0.
+  The arithmetic uses only exactly rounded operations, so every JavaScript engine
+  produces the same vertices. Measured against 0.13.0: refinement 2.9–5.6×, topology
+  check 6–9× (451,000 ring vertices: 577 → 67 ms), adjacency 5.7×, snapping 37×; on
+  the 206 layers of a real atlas snapping fell from 1,086 to 30 ms. One result
+  differs on purpose: `checkRegionTopology` now treats vertices closer than its
+  tolerance as one vertex everywhere, so neighbours whose shared vertices differ by
+  less than the tolerance (default 1e-9) no longer report overlaps.
+- **Layers refined together.** `refineRegionLayers(layers, options)` decides every
+  edge once for all layers: an edge whose detail had to be softened or left
+  straight for one layer is so in every layer, which changes results for inputs
+  where 0.13.0 let slices disagree. Each result carries `recipe`
+  (`orbcraft.refinement/v1`: the generator settings and the edges that deviate from
+  them). `createEdgeRefiner(recipe)` replays it: `layer`, `geometry`, `ring`, `line`
+  and `between` regenerate the same vertices, so a site may ship the unrefined
+  layers and a recipe of a few kilobytes and refine where it draws.
+- **Arc topology** (`/content`). `buildRegionTopology(layers)` stores every shared
+  boundary once as an arc (`i` forward, `~i` reversed) for all regions, hierarchy
+  levels and time slices; `topologyToLayers` gives the layers back, with rings that
+  start where the source rings start unless `ringStarts: false`. `regionBorders`
+  and `topologyBorders` list each border once (`depth`, and `filter(a, b)` with
+  `b === null` on a coast), `stitchArcs` joins them into lines, `dissolveRegions`
+  and `dissolveTopologyLayer` merge regions by group along the same arcs,
+  `regionDepths` gives the depth of every region in the parent hierarchy, and
+  `topologyStats` counts arcs and points.
+- **Display simplification with levels of detail.** `rankRegionTopology(topology,
+  tolerances)` ranks every point once (per-arc Douglas–Peucker; points are removed,
+  never moved); `topologyAtLevel` builds a level and `detailLevelFor` picks the one
+  for a tolerance. Every level is a valid partition with the neighbours of its
+  source and no boundary farther than the tolerance from it; where thinning would
+  make boundaries cross or pass a vertex on the wrong side, points are kept.
+  `simplifyRegionLayer(s)` and `regionLayerLevels` are the one-call forms. Results
+  are marked `simplification: {nature: 'display', method, tolerance, source}`; the
+  source layer stays the record.
+- **Compact encoding.** `encodeRegionLayers(layers, {digits})` /
+  `decodeRegionLayers(bytes)` (`orbcraft.regions/v1`, magic `ORBT`; from 0.14.1
+  `orbcraft.regions/v2` when layers repeat regions, see above) store the arcs
+  once as variable-length integer steps, region properties as JSON and, through
+  `encodeRegionTopology(topology, {detail})`, the detail ranks. Without `digits` the
+  round trip is exact. `digits` rounds to that many decimal places of the frame
+  unit: check the decoded layers with `checkRegionTopology`. On the 206 layers of a
+  real atlas (63,397 ring vertices; JSON 2,146 KB, 223 KB as Brotli) the geometry
+  takes 96 KB at four digits and the whole file 442 KB (88 KB as Brotli). The exact
+  form of full-precision coordinates is smaller in memory (620 KB) but not on the
+  wire (215 KB as Brotli); a partition of many straight-edged cells gains nothing
+  over compressed JSON, so measure before adopting it.
+- **Spatial queries.** `createRegionIndex(layer)` / `regionIndexOf(layer)` answer
+  `at(point, {depth})`, `allAt`, `inBox` and `boundsOf` from a lazily built grid;
+  `regionAt`, `regionBounds`, `regionLayerBounds`, `regionArea`,
+  `regionSphericalArea(region, radiusM)`, `regionLabelPoint` (pole of
+  inaccessibility) and `regionLayerStats`.
+- **Region painter** (`/overlays`). `createRegionPainter(layerOrTopology, {detail,
+  pixelTolerance, straightEdges})` keeps one path per region and level of detail in
+  frame coordinates and draws them through the canvas transform: `draw(ctx,
+  projection, style)` culls to the view, picks the level whose error stays below
+  `pixelTolerance` device pixels, strokes every border once and places labels at
+  label points, widest regions first; `outline(ctx, projection, ids, style)` draws a
+  hover or selection alone; `pick(projection, pixel)` needs no canvas. In `style`,
+  `fill` returning `undefined` means the default colour and `null` means unfilled.
+  Spherical projections are projected by d3 once per view and cached. 1200 × 800
+  software canvas, 900 cells with 198,624 ring vertices: a pan costs 21 ms with
+  `drawRegions`, 9 ms with the painter and 0.8 ms zoomed in twelve times (was
+  6.3 ms); on the layers of two real atlases a redraw is 2–7× faster. The first
+  draw computes the label points (about 0.1 ms per region).
+- **View raster.** `createViewRaster({margin, maxStretch}).draw(ctx, projection,
+  paint, {moving, key})` keeps what `paint` drew as a bitmap with a margin, copies it
+  when the view and `key` are unchanged and, while `moving`, moves and scales it
+  until it no longer covers the canvas. It follows any d3 projection whose rotation
+  and clipping stay the same. Draw what follows the pointer after it (the painter's
+  `outline`); put everything else `paint` depends on into `key`; draw once more with
+  `moving: false` when the gesture ends. Same canvas: a pan 1.8 ms, a hover redraw
+  0.3 ms.
+- **`drawRegions`** keeps its paths per layer object between calls (they are
+  rebuilt when the projection settings or a region's `geometry` object change, so
+  replace geometry instead of editing it in place) and, under spherical
+  projections, winds rings the way d3 expects, so counter-clockwise (GeoJSON) rings
+  are no longer filled as their complement.
+- **Pack tooling** (`/content`). `auditContentPack(pack)` reports completeness
+  (translation and text coverage, items without evidence, unused sources and
+  claims, dangling refs, orphan entities, duplicate names, blank text);
+  `buildSearchIndex(searchDocumentsOf(pack))` / `searchContent(index, query)` give a
+  JSON-safe bilingual full-text index (accent and case folding, CJK characters and
+  pairs, prefix on the last word); `createTimeIndex` and `eventTimeIndex`,
+  `entityTimeIndex`, `relationTimeIndex`, `assignmentTimeIndex`, `layerTimeIndex`,
+  `legTimeIndex`, `holdersAt` answer "what exists at this age" without a scan;
+  `splitContentPack(pack, {chunkOf})` cuts a pack into chunks that each validate on
+  their own, `comparePackContents` proves a merge gives the pack back, and
+  `contentPackManifest(chunks, {index})` lists them with sizes, SHA-256 digests and
+  a ref-to-chunk index for content-addressed delivery.
+- **Outlines.** `outlineContentPack(pack, {summaries, regions})` is the pack as a
+  first view needs it: every item without sources, claims, datings, measures,
+  causes, entity `body` and relation `explanation`, marked `outline: {of}`. On four
+  real packs it is 14–41% of the compressed pack (region layers left out, to travel
+  encoded). `fillContentOutline(outline,
+  chunks)` puts the full items of the chunks fetched so far in place and reports
+  how many items are still in outline form. An outline shows that something
+  exists, never how well it is supported: an empty `claims` list there means "not
+  carried". `validateContentPack` waives only the rule that a leg needs claims for
+  it; `auditContentPack` notes it once; `mergeContentPacks` keeps the mark.
+- **Vocabulary.** `sibling-of` (symmetric, between persons); `located-in` now
+  accepts persons, so validation no longer rejects a character located in a place;
+  `spaceProfile` (bodies, spacecraft, missions, surface features, discoverers, their
+  relations and exploration event kinds). `checkRelation(registry, relation,
+  typeOf)` applies the relation rules of `validateContentPack` to one relation.
+- `journeyFrames(dispersal, fraction)` replays one dispersal leg after leg in
+  proportion to drawn length, for journeys told on their own clock. The even pace
+  is a display convention.
+- `lineageDescendants` lists each node once and ends on trees whose parents form a
+  cycle. Date formatting, instant conversion, pack merging and serialization,
+  dispersal frames and lineage checks are 1.2–43× faster with identical results;
+  `EventLedger` and `TimeAxis` memoize rows and groups with identical markup.
+- Entry points: `/overlays` now includes the region topology, simplification and
+  spatial modules of `/content` (no new dependency). Small modules were split so
+  that `/content`, `/react/content` and `/react/hooks` no longer load code they do
+  not use.
+- iTowns hosts pin `@itowns/geographic` 2.46.0 in `overrides`: iTowns 2.46.0
+  accepts 2.47.0, which the compatibility patch does not cover.
+
+Delivering a partition. Three ways, from least to most bytes on the wire:
+
+1. Ship the unrefined layers and the `RefinementRecipe`; call
+   `createEdgeRefiner(recipe).layer(layer)` in the browser (about 4 ms for 96,000
+   vertices). The detail costs no bytes and is identical on every engine.
+2. Ship `encodeRegionTopology(topology, {digits, detail})` of the refined layers
+   with four to six digits and the detail ranks; decode once and hand the topology
+   and `detail` to `createRegionPainter`.
+3. Ship one file per level (`regionLayerLevels` or `topologyAtLevel`, each
+   encoded) and fetch the level the zoom needs.
+
+Added in 0.13.0:
+
+- `refineRegionLayer(layer, {maxSegment, roughness, seed, maxDeviation, lock})`
+  densifies every distinct boundary edge by seeded midpoint displacement. Edges are
+  keyed independently of direction, so both sides of a shared boundary, parent and
+  child regions and every time slice refined with the same seed get identical
+  vertices and stay seamless. Displacement per step is capped by `maxDeviation`
+  (default 6 × `maxSegment`), so long edges keep their course. Edges that would
+  cross another edge or themselves are retried with less deviation and finally
+  left straight; `lock` keeps traced edges untouched; `roughness` may depend on
+  the edge (coasts versus internal borders). The result carries
+  `refinement: {nature: 'illustrative', source, seed, maxSegment}`: added vertices
+  are display detail, not evidence. `refineRegionLayers` refines several slices;
+  `refineLine(line, {edges})` refines rivers, ridges and roads and reuses a refined
+  layer's edges where a line runs along a boundary. Inputs are not modified.
+  `checkRegionTopology` is much faster on large layers (bounding-box containment).
+- `routeStatus: 'endpoints-only'`: departure and arrival are evidenced, the path
+  is not; such legs are listed by `portalEndpoints` and never drawn as lines.
+- Sphere frames may declare `radiusStatus: 'unknown'` (body-centred directions
+  without a reliable radius); `frameRadiusM` and `frameDistanceM` refuse distances
+  there. `shape: 'inertial'` frames (`center`, `axes` such as ICRF or ECLIPJ2000)
+  hold trajectories, not places.
+- `EphemerisRef` (pack `ephemerides`, leg `ephemeris`) records an SPK, Horizons or
+  TLE reference with its target, centre, inertial frame and coverage window; the
+  library validates the reference but does not read kernels.
+- `convertInstant` converts ISO instants between UTC, TAI, TT and TDB
+  (leap-second table `LEAP_SECONDS`, overridable; TDB by the standard periodic
+  approximation); `julianDate` and `ephemerisCovers` help with coverage checks.
+
+Added in 0.12.0 (worlds as instances; see `docs/shared-content-design.md` §8):
+
+- `defineWorld({frames, time, profiles})` makes a world: frames (spheres with a
+  radius, or planes with an extent, optionally nested), a time system and a
+  vocabulary registry. `earthWorld()` is the Earth instance used by Homo and Evo;
+  fictional settings use the same call. `worldPackFields(world)` makes packs
+  self-describing; `validateContentPack(pack, {world})` checks against it.
+- Time systems hold several calendars over one "larger is older" axis: scaled
+  (Ga/Ma/ka) and year-count (CE/BCE without year 0, IC, TA...). `formatTime`
+  honours `qualifier` (approximate, before, after, disputed, undated), open
+  bounds and verbatim ISO dates (`fromDate`, day precision); `Datings` shows
+  competing published datings and all calendars side by side.
+- Registries compose profiles (`coreProfile`, `deepTimeProfile`,
+  `humanHistoryProfile`, `settingProfile`, `releaseProfile`, or your own) into
+  entity types with inheritance and attribute schemas, relation types with
+  inverses, symmetric flags and allowed end types, event kinds, roles, metrics and
+  extra validators. Closed registries report unknown vocabulary; `open: true`
+  accepts it. `extendRegistry` adds a site profile.
+- `ContentEntity` and `ContentRelation` are the open record model;
+  `relationsOf` reads both directions with inverse labels and time filtering.
+- Region partitions (`RegionLayer`): `regionAdjacency` from shared edges,
+  `checkRegionTopology` (degenerate rings, self-intersections, crossings,
+  same-side shared edges, containment, T-junctions, parents, declared adjacency),
+  `snapRegionLayer` to repair near-misses without touching the input, and
+  `RegionAssignment` holders over time. `/overlays` adds `drawRegions`,
+  `pickRegion` and `planeFrameProjection`.
+- Dispersal legs may sit in a world frame (`frame: {world}`), use `planarMetric`
+  on plane frames, and cross frames (portals); cross-frame legs have no route and
+  are listed by `portalEndpoints`.
+- Event kinds and roles are open strings (war, battle, siege, treaty, attacker,
+  defender, victor... are built in); events gain `datings`, `outcome` and
+  participant `side`.
+
 Added in 0.11.0 (design and rules: `docs/shared-content-design.md`):
 
 - `/content` holds no data. Producers (Evo, Homo, setting atlases) own their
@@ -433,10 +1407,10 @@ cache header on errors. `parseOffsetPage` takes `cursorParam` and `limitParam`
 for an existing protocol, and `nextOffset(rows, kept)` gives a numeric next offset, counting only the rows
 kept when the host trims a page by size. `limitParam: null` fixes the page size,
 and `invalidCursorMessage` keeps the application's message.
-`sendCached` negotiates gzip and identity for a gzip-stored body. The variants
-have separate strong ETags and share `Vary: Accept-Encoding`. If-None-Match
-is evaluated against the chosen variant. If neither variant is acceptable,
-the response is 406.
+`sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
+with 304 and passes stored gzip or Brotli (`encoding: 'br'`) through to clients
+that accept it, under the tag with `-gzip` or `-br` appended, decoding for the rest;
+`acceptsEncoding(request, coding)` tells which a request takes.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next
 cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
 one for content pinned to a release, one for content a database write changes.

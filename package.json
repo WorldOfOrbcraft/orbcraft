@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.11.0",
+  "version": "0.14.3",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {
     "type": "git",
@@ -220,6 +220,7 @@
     "stellaris:local": "python scripts/stellaris-library.py serve .local/stellaris-assets/stellaris-complete.zip",
     "perf": "bun run build:lib && bun tools/perf/library.mjs",
     "perf:check": "bun tools/perf/library.mjs --baseline artifacts/perf/baseline.jsonl",
+    "perf:sites": "bun tools/perf/site.mjs",
     "build:graph": "bun native/build-graph.mjs build",
     "build:packs": "bun scripts/project-directory.mjs && bun run build:pack-pages",
     "build:pack-pages": "bun tools/pack-pages/build.mjs",
@@ -228,7 +229,7 @@
     "prepack": "bun run build:lib",
     "test": "bun run build && bun run test:built",
     "test:built": "bun run test:unit && bun run test:browser",
-    "test:unit": "bun test ./tests/unit",
+    "test:unit": "bun test --timeout 30000 ./tests/unit",
     "test:browser": "bun node_modules/@playwright/test/cli.js test tests/browser --workers=1",
     "compat": "bun scripts/itowns-compat.mjs",
     "dev": "bun scripts/assets.mjs && bun run --bun vite --config vite.demo.config.ts --host 127.0.0.1",

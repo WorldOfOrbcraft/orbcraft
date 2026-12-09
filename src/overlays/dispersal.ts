@@ -3,7 +3,10 @@ import type {Geometry} from 'geojson'
 import {visiblePointProjector} from '../core/projection'
 import type {LonLat} from '../core/types'
 import type {DispersalFrame} from '../content/dispersal'
-import type {RouteStatus} from '../content/types'
+import {routeDash, routeOpacity} from './routeStyle'
+
+// The styles live in their own module so the React legend does not pull in canvas drawing.
+export {routeDash, routeOpacity}
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
@@ -17,13 +20,6 @@ export interface DispersalStyle {
   arrowSize?: number
   selected?: string | null
 }
-export const routeDash: Readonly<Record<RouteStatus, readonly number[]>> = {
-  'evidenced-waypoints': [],
-  inferred: [8, 5],
-  schematic: [2, 5],
-}
-export const routeOpacity: Readonly<Record<RouteStatus, number>> = {'evidenced-waypoints': 1, inferred: 0.8, schematic: 0.6}
-
 function line(points: readonly LonLat[]) {return {type: 'LineString' as const, coordinates: points as LonLat[]}}
 
 /**

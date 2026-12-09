@@ -1,6 +1,6 @@
 import {useMemo, useRef, type CSSProperties, type PointerEvent, type WheelEvent} from 'react'
 import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type TimeAxisMapping, type TimeWindow} from '../../content/time'
-import {visibleChronoBands, type ChronoIndex} from '../../content/scale'
+import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
 
@@ -30,6 +30,20 @@ export interface TimeAxisProps {
 }
 
 /**
+ * Width of a 10 px tick label, estimated without a canvas (the server renders these too):
+ * full-width characters 10 px, capitals 7, digits 5.8, other letters 5.6, spaces and small
+ * punctuation 3, a hyphen 4, anything else 6.
+ */
+function tickLabelWidth(text: string): number {
+  let w = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0)!
+    w += c >= 0x2e80 ? 10 : c >= 48 && c <= 57 ? 5.8 : c >= 65 && c <= 90 ? 7 : c >= 97 && c <= 122 ? 5.6 : c === 32 || c === 0xa0 || c === 46 || c === 44 || c === 58 || c === 59 || c === 39 ? 3 : c === 45 ? 4 : 6
+  }
+  return w
+}
+
+/**
  * Multi-scale time axis: hierarchical bands that reveal finer ranks as you zoom, marker lanes
  * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor.
  * Colours come from CSS variables (`--oc-axis-*`) or unit colours.
@@ -38,13 +52,25 @@ export function TimeAxis(props: TimeAxisProps) {
   const {window, width, mapping = {}, language = 'en'} = props
   const bandHeight = props.bandHeight ?? 18, laneHeight = props.laneHeight ?? 14
   const drag = useRef<{x: number; window: TimeWindow; moved: boolean} | null>(null)
-  const groups = useMemo(() => (props.scales ?? []).map(index => ({index, ...visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})})),
-    [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
-  const lanes = useMemo(() => {
-    const names: string[] = []
-    for (const m of props.markers ?? []) if (!names.includes(m.lane ?? '')) names.push(m.lane ?? '')
-    return names
+  const groups = useMemo(() => (props.scales ?? []).map(index => {
+    const visible = visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})
+    // Bands of each row in their original order, instead of filtering all bands once per row.
+    const rows: ChronoBand[][] = visible.ranks.map(() => [])
+    for (const band of visible.bands) rows[band.row]?.push(band)
+    return {index, ...visible, rows}
+  }), [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
+  // Lanes in order of first appearance, each with its markers in input order.
+  const laneMarkers = useMemo(() => {
+    const byLane = new Map<string, TimeAxisMarker[]>()
+    for (const m of props.markers ?? []) {
+      const lane = m.lane ?? ''
+      const list = byLane.get(lane)
+      if (list) list.push(m)
+      else byLane.set(lane, [m])
+    }
+    return byLane
   }, [props.markers])
+  const lanes = useMemo(() => [...laneMarkers.keys()], [laneMarkers])
   const bandRows = groups.reduce((n, g) => n + g.ranks.length, 0)
   const ticksTop = bandRows * bandHeight + lanes.length * laneHeight
   const height = ticksTop + 22
@@ -54,6 +80,23 @@ export function TimeAxis(props: TimeAxisProps) {
     const count = Math.max(2, Math.floor(width / 110))
     return Array.from({length: count + 1}, (_, i): number => unitToTime(i / count, window, mapping))
   }, [window, width, mapping.mode, mapping.knee, mapping.origin])
+  // Tick labels; null where a label would run into its neighbour (long calendar labels, narrow
+  // axes). The two end labels are placed first. Widths are estimated for the 10 px text.
+  const tickLabels = useMemo(() => {
+    const texts = ticks.map(t => formatAxisValue(props.axis, t, language))
+    const boxes = texts.map((text, i) => {
+      const w = tickLabelWidth(text)
+      const at = Math.min(width - 2, Math.max(2, timeToUnit(ticks[i], window, mapping) * width))
+      return i === 0 ? [at, at + w] : i === texts.length - 1 ? [at - w, at] : [at - w / 2, at + w / 2]
+    })
+    const kept = [0]
+    for (let i = 1; i < texts.length; i++) {
+      const free = () => boxes[i][0] >= boxes[kept[kept.length - 1]][1] + 6
+      if (i === texts.length - 1) while (kept.length > 1 && !free()) kept.pop()
+      if (free()) kept.push(i)
+    }
+    return texts.map((text, i) => kept.includes(i) ? text : null)
+  }, [ticks, props.axis, language, width, window, mapping.mode, mapping.knee, mapping.origin])
 
   const onWheel = (event: WheelEvent<SVGSVGElement>) => {
     if (!props.onWindowChange) return
@@ -95,7 +138,7 @@ export function TimeAxis(props: TimeAxisProps) {
       {groups.map(group => group.ranks.map((rank, r) => {
         const y = (row++) * bandHeight
         return <g key={`${group.index.scale.id}/${rank}`} data-scale={group.index.scale.id} data-rank={rank}>
-          {group.bands.filter(b => b.row === r).map(band => {
+          {(group.rows[r] ?? []).map(band => {
             const w = Math.max(0, band.end - band.start)
             const name = localized(band.unit.name, language)
             const label = w > name.length * 6.5 + 6 ? name : band.unit.abbreviation && w > band.unit.abbreviation.length * 7 + 4 ? band.unit.abbreviation : ''
@@ -109,7 +152,7 @@ export function TimeAxis(props: TimeAxisProps) {
       {lanes.map((lane, i) => {
         const y = bandRows * bandHeight + i * laneHeight
         return <g key={lane || 'markers'} data-lane={lane}>
-          {(props.markers ?? []).filter(m => (m.lane ?? '') === lane && m.older >= window.younger && m.younger <= window.older).map(m => {
+          {laneMarkers.get(lane)!.filter(m => m.older >= window.younger && m.younger <= window.older).map(m => {
             const a = Math.max(0, x(Math.min(m.older, window.older))), b = Math.min(width, x(Math.max(m.younger, window.younger)))
             const selected = props.selectedMarker === m.id
             return <rect key={m.id} x={a} y={y + 2} width={Math.max(3, b - a)} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
@@ -121,7 +164,7 @@ export function TimeAxis(props: TimeAxisProps) {
       <line x1={0} x2={width} y1={ticksTop + 0.5} y2={ticksTop + 0.5} stroke="var(--oc-axis-line, #8aa0b0)" />
       {ticks.map((t, i) => <g key={i}>
         <line x1={x(t)} x2={x(t)} y1={ticksTop} y2={ticksTop + 4} stroke="var(--oc-axis-line, #8aa0b0)" />
-        <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'} fill="var(--oc-axis-text, #c8d3db)">{formatAxisValue(props.axis, t, language)}</text>
+        {tickLabels[i] !== null && <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'} fill="var(--oc-axis-text, #c8d3db)">{tickLabels[i]}</text>}
       </g>)}
       {props.cursor !== undefined && props.cursor <= window.older && props.cursor >= window.younger &&
         <line x1={x(props.cursor)} x2={x(props.cursor)} y1={0} y2={height} stroke="var(--oc-axis-cursor, #ffd166)" strokeWidth={2} pointerEvents="none" />}

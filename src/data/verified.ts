@@ -1,5 +1,9 @@
 import {ByteLimitError, decodeGzipBytes, readBoundedStream} from './stream'
 import {abortableDelay, deadlineSignal} from './concurrency'
+import {sha256Hex} from './sha256'
+
+// Kept in its own module so `orbcraft/content` can hash packs without the stream and retry code.
+export {sha256Hex}
 
 /** A published file whose bytes are pinned by content hashes.
  * `sha256` covers the bytes as transmitted. When the file is gzip encoded,
@@ -127,16 +131,6 @@ async function checkContentType(response: Response, label: string, options: Pick
 export function isGzip(bytes: ArrayBuffer | Uint8Array): boolean {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
   return view.byteLength >= 2 && view[0] === 0x1f && view[1] === 0x8b
-}
-
-/** Lower-case hex SHA-256 through WebCrypto (browsers, workers, Node 20+, Bun). */
-export async function sha256Hex(data: ArrayBuffer | ArrayBufferView | string): Promise<string> {
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data)
-    : data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))
-  let hex = ''
-  for (const byte of digest) hex += byte.toString(16).padStart(2, '0')
-  return hex
 }
 
 export class IntegrityError extends Error {

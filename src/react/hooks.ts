@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {debounce, type Debounced} from '../data/concurrency'
+import {debounce, type Debounced} from '../data/timing'
 
 /** `value` once it has stayed unchanged for `waitMs` (e.g. a search box). */
 export function useDebouncedValue<T>(value: T, waitMs: number): T {
@@ -23,3 +23,5 @@ export function useDebouncedCallback<A extends readonly unknown[]>(fn: (...args:
   useEffect(() => () => debounced.cancel(), [debounced])
   return debounced
 }
+
+export {useProgressiveCount, type ProgressiveOptions} from './progressive'
