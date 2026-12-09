@@ -1408,8 +1408,8 @@ for an existing protocol, and `nextOffset(rows, kept)` gives a numeric next offs
 kept when the host trims a page by size. `limitParam: null` fixes the page size,
 and `invalidCursorMessage` keeps the application's message.
 `sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
-with 304 and passes stored gzip or Brotli (`encoding: 'br'`, under the tag with
-`-br` appended) through to clients that accept it, decoding for the rest;
+with 304 and passes stored gzip or Brotli (`encoding: 'br'`) through to clients
+that accept it, under the tag with `-gzip` or `-br` appended, decoding for the rest;
 `acceptsEncoding(request, coding)` tells which a request takes.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next
 cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
