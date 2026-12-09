@@ -35,6 +35,12 @@ export interface ViewRaster {
    * moved out past the edge of the bitmap, for the views that follow: the projection's
    * `clipExtent` is set for the time `paint` runs and put back. A view at rest is always the
    * picture `paint` draws under the projection as it was given.
+   *
+   * The bitmap is put on `ctx` over what is there, as `drawImage` puts it: clear the canvas
+   * first when the picture does not cover all of it. And `paint` draws on a larger canvas, with
+   * the transform of `ctx` moved by the margin: it may add to that transform (`save`,
+   * `translate`, `scale`, `restore`) but not replace it, for after `setTransform` or
+   * `resetTransform` it would draw out of place.
    */
   draw(ctx: Painter, projection: GeoProjection, paint: (target: Painter) => void, state?: ViewRasterState): 'painted' | 'reused'
   /** Drops the bitmap. */
