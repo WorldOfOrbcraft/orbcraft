@@ -520,17 +520,34 @@ sites reported; see `docs/shared-content-design.md` §17 to §20):
     cut})` instead, which does this and nothing for a sphere, and does not load
     what a view of a sphere takes: bundled by itself and minified it is 5.5 kB
     (2.4 gzip) where `viewGeometry` is 19.0 (7.8), d3-geo left out of both.
-  - **What it does not do.** A projection whose clip rectangle cannot be
-    judged leaves only what its clip circle hides to be told, and without a
-    circle everything is returned: no clip rectangle, `precision(0)` or a
-    precision above the bound of the first correction, a view that shows most of
-    the globe, and a canvas with a corner off the map. The last is every globe
-    whose edge crosses the canvas: only the far side of it goes then (61,085 of
-    120,001 points of a line round the world are still given at a scale of 326
-    pixels a radian on a canvas of 390 by 700, where 26,922 are in view; at 494
-    pixels a radian, with the canvas inside the globe, 14,334 are given for
-    12,875 in view). A view of the rectangle and the globe together is not made
-    yet.
+  - **Maps known by their formula (0.14.4).** On the orthographic map of a
+    globe and on Mercator and equirectangular maps, however the sphere is
+    turned, a stretch of a line or a polygon also goes when the map itself puts
+    all of it beyond one side of the clip rectangle. Every point d3 passes to
+    the rectangle is then the map of a point beyond that side, and d3 has only
+    straight lines between such points to draw, so this holds at any precision,
+    at `precision(0)` too, and where a corner of the canvas lies off the map.
+    The map is known by what it does (ten points are compared with the
+    formula), so one that is turned on the canvas or mirrored is not taken for
+    it. Of a line of 120,001 points round the world on a canvas of 390 by 700:
+    a globe of 326 pixels a radian, whose edge crosses the canvas, is given
+    24,801 points where it was given 60,048 (d3 takes 1.9 ms instead of 5.5,
+    and 8.1 for the whole line); a globe of 494 pixels a radian at
+    `precision(0)` 16,462 instead of 60,048; a Mercator map at zoom 4 at
+    `precision(0)` 11,534 instead of all of them (0.4 ms instead of 5.8). In
+    Chromium a globe whose edge crosses the canvas is given 15,134 of 382,616
+    line points instead of 195,837 and takes 5.0 ms a frame, where all of them
+    take 86.9, with the same pixels.
+  - **What it does not do.** Under any other projection, a clip rectangle that
+    cannot be judged leaves only what its clip circle hides to be told, and
+    without a circle everything is returned: no clip rectangle, `precision(0)`
+    or a precision above the bound of the first correction, a view that shows
+    most of the globe, and a canvas with a corner off the map. Under a clip
+    circle that is not half the globe, a line that touches a pole of the turned
+    sphere is always given whole, and so is, under a circle wider than a
+    quarter turn, a line that touches the half circle along which a map is cut:
+    d3 draws things of its own there (0.14.3 left such lines out on a Mercator
+    or equirectangular map that was given a clip circle by hand).
   - **Measured** (Bun, a canvas of 390 by 700, d3 writing to a context that
     counts; median of 41 runs, with the judging): one line of 120,001 points
     round the world on a Mercator map at 163, 326 and 652 pixels a radian, 8.2 →

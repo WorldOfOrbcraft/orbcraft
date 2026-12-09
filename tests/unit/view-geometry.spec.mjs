@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import {geoAzimuthalEquidistant, geoClipRectangle, geoEqualEarth, geoGnomonic, geoGraticule, geoIdentity, geoMercator, geoOrthographic, geoPath, geoStereographic, geoTransform, geoTransverseMercator} from 'd3-geo'
+import {geoAzimuthalEquidistant, geoClipRectangle, geoEqualEarth, geoEquirectangular, geoGnomonic, geoGraticule, geoIdentity, geoMercator, geoOrthographic, geoPath, geoStereographic, geoTransform, geoTransverseMercator} from 'd3-geo'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {TIGHT, capBeyondSide, capOfPolygons, capOfUnits, capState, clearOfCircle, sphereView, stretchUnseen, unitsOf} from '../../src/overlays/caps.ts'
 
@@ -110,7 +110,7 @@ describe('a line under a view of a sphere', () => {
     expect(viewGeometry(mercator(45, 10, 3))(geometry)).toBe(geometry)
     // The whole world in a canvas wider than the map: nothing is told of such a view.
     const world = mercator(45, 10, 1)
-    expect(sphereView(world)).toBeNull()
+    expect(sphereView(world)).toMatchObject({shown: null, sides: null})
     expect(viewGeometry(world)(geometry)).toBe(geometry)
     const far = mercator(-100, -40, 7)
     expect(viewGeometry(far)(geometry)).toBeNull()
@@ -179,7 +179,8 @@ describe('a line under a view of a sphere', () => {
   })
 
   test('a stretch with one long edge among short ones is judged by the long one', () => {
-    const projection = mercator(45, 10, 7), view = sphereView(projection)
+    // As for a map that is not known by its formula, which tells this of a Mercator map whatever the edges.
+    const projection = mercator(45, 10, 7), view = {...sphereView(projection), frame: null}
     // North of the view: a tenth of a degree, then nine degrees on. d3 may draw so long an arc off its course.
     const long = [[44, 16.5], [44.1, 16.5], [46, 25.4]], short = [[44, 14], [44.1, 14], [44.3, 14.2], [44.4, 14.5]]
     for (const points of [long, short]) expect(capState(view, capOfUnits(unitsOf(points), points.length), false)).toBe(2)
@@ -192,16 +193,25 @@ describe('a line under a view of a sphere', () => {
     expect(capBeyondSide(view.sides, cap, edge(3))).toBe(false)
     expect(stretchUnseen(view, cap, edge(0))).toBe(1)
     expect(stretchUnseen(view, cap, edge(3))).toBe(0)
+    // A map that is not known by its formula keeps the line with the long edge: the same view on a Mercator map turned
+    // a quarter on the canvas, which d3 draws the same way.
+    const unknown = mercator(45, 10, 7).angle(90).clipExtent([[150, -150], [650, 650]])
+    expect(sphereView(unknown).frame).toBeNull()
     const geometry = lineOf(long)
-    expect(viewGeometry(projection)(geometry)).toBe(geometry)
-    expect(viewGeometry(projection)(lineOf(short))).toBeNull()
+    expect(viewGeometry(unknown)(geometry)).toBe(geometry)
+    expect(viewGeometry(unknown)(lineOf(short))).toBeNull()
     // The long edge first, or last: the same.
     const turned = lineOf([[46, 25.4], [44.1, 16.5], [44, 16.5]])
-    expect(viewGeometry(projection)(turned)).toBe(turned)
+    expect(viewGeometry(unknown)(turned)).toBe(turned)
+    // The Mercator map itself puts every point of both lines above the rectangle, and d3 draws nothing of either.
+    for (const line of [geometry, turned, lineOf(short)]) {
+      expect(drawn(projection, line)).toEqual([])
+      expect(viewGeometry(projection)(line)).toBeNull()
+    }
     // And between short ones, where a cap round them all still reaches what the view shows.
     const points = [[43.8, 16.5], [43.9, 16.5], [44, 16.5], [46, 25.4], [46.1, 25.4]], between = lineOf(points)
     expect(capState(view, capOfUnits(unitsOf(points), 5), false)).toBe(2)
-    expect(viewGeometry(projection)(between)).toBe(between)
+    expect(viewGeometry(unknown)(between)).toBe(between)
     // With as many points at either end the cap is narrower and lies clear of the view: nothing of it is drawn.
     const clear = [[43.9, 16.5], [44, 16.5], [46, 25.4], [46.1, 25.4]]
     expect(capState(view, capOfUnits(unitsOf(clear), 4), false)).toBe(0)
@@ -386,7 +396,7 @@ describe('what a view makes of a stretch of a line', () => {
   })
 
   test('beyond one side of a map view: short edges go, long ones only from far off', () => {
-    const projection = mercator(45, 10, 7), view = sphereView(projection), sides = view.sides
+    const projection = mercator(45, 10, 7), view = {...sphereView(projection), frame: null}, sides = view.sides
     expect(view.half).toBe(false)
     expect(view.rim).toBeNull()
     // The view reaches about 4.4 degrees east and west of its centre and 2.7 north and south; an arc of up to half its radius is short.
@@ -438,7 +448,7 @@ describe('what a view makes of a stretch of a line', () => {
   })
 
   test('within ten degrees of a pole of the turned sphere a stretch beyond a side stays', () => {
-    const projection = mercator(0, 75, 4), view = sphereView(projection)
+    const projection = mercator(0, 75, 4), view = {...sphereView(projection), frame: null}
     const north = capOf(row(-2, 85.5, 12, 0.3)), south = capOf(row(-2, 62.5, 12, 0.3))
     expect(capBeyondSide(view.sides, north, short)).toBe(true)
     expect(capState(view, north, false)).toBe(1)
@@ -639,11 +649,18 @@ describe('polygons, points and what holds them, under a view of a sphere', () =>
   test('a projection that tells nothing of its view gets everything', () => {
     const away = lineOf([[120, -30], [121, -31], [122, -30]])
     // Without resampling d3 joins the points it projects by straight lines on the map, which run elsewhere than the arcs.
-    const straight = mercator(45, 10, 7).precision(0)
+    const equalEarth = () => geoEqualEarth().rotate([-45, 0]).center([0, 10]).scale(20000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    const straight = equalEarth().precision(0)
     expect(drawn(straight, away)).toEqual([])
     expect(viewGeometry(straight)(away)).toBe(away)
+    expect(viewGeometry(equalEarth())(away)).toBeNull()
     // Resampled too coarsely for the size of the clip rectangle, no clip rectangle, a turn of the sphere that rotate() does not tell.
-    expect(viewGeometry(mercator(45, 10, 7).precision(20))(away)).toBe(away)
+    expect(viewGeometry(equalEarth().precision(20))(away)).toBe(away)
+    // A Mercator map is known by its formula, and a line that it puts beyond one side of the rectangle is drawn at no precision.
+    for (const precision of [0, 20]) {
+      expect(drawn(mercator(45, 10, 7).precision(precision), away)).toEqual([])
+      expect(viewGeometry(mercator(45, 10, 7).precision(precision))(away)).toBeNull()
+    }
     expect(viewGeometry(geoMercator().rotate([-45, 0]).scale(5000))(away)).toBe(away)
     expect(viewGeometry(geoTransverseMercator().rotate([-45, 0]).scale(5000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))(away)).toBe(away)
     // The same view at the precision d3 starts with.
@@ -995,5 +1012,150 @@ describe('planeGeometry', () => {
     const far = lineOf([[170, -60], [171, -61], [172, -62]])
     expect(planeGeometry(mercator(0, 50, 6))(far)).toBe(far)
     expect(viewGeometry(mercator(0, 50, 6))(far)).toBe(null)
+  })
+})
+
+describe('a clip rectangle on a map whose formula is known', () => {
+  const equirectangular = (lon, lat, scale, width = 800, height = 500) =>
+    geoEquirectangular().rotate([-lon, 0]).center([0, lat]).scale(scale).translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
+  const points = geometry => !geometry ? 0 : geometry.type === 'LineString' ? geometry.coordinates.length : geometry.coordinates.reduce((sum, line) => sum + line.length, 0)
+  // A line round the world that wanders about the equator.
+  const round = lineOf(Array.from({length: 12001}, (_, i) => [i / 12000 * 360 - 180, 20 * Math.sin(i / 12000 * 2 * Math.PI * 7)]))
+
+  test('the three maps are known by what they do, and no other', () => {
+    expect(sphereView(mercator(45, 10, 7)).frame.cylindrical).toBe(true)
+    expect(sphereView(equirectangular(45, 10, 5000)).frame.cylindrical).toBe(true)
+    expect(sphereView(globe(45, 10, 3000)).frame.cylindrical).toBe(false)
+    // Turned on the sphere any way: the formula is that of the turned sphere.
+    expect(sphereView(mercator(45, 10, 7).rotate([-45, 20, 30])).frame).not.toBeNull()
+    expect(sphereView(globe(45, 10, 3000).rotate([10, 20, 30])).frame).not.toBeNull()
+    // Turned on the canvas, mirrored, another map, no clip rectangle, a globe without its clip circle.
+    expect(sphereView(mercator(45, 10, 7).angle(1e-3)).frame).toBeNull()
+    expect(sphereView(mercator(45, 10, 7).reflectX(true)).frame).toBeNull()
+    expect(sphereView(globe(45, 10, 3000).reflectY(true)).frame).toBeNull()
+    expect(sphereView(geoStereographic().rotate([-45, -10]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
+    expect(sphereView(geoEqualEarth().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
+    expect(sphereView(geoTransverseMercator().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))?.frame ?? null).toBeNull()
+    expect(sphereView(globe(45, 10, 3000).clipExtent(null)).frame).toBeNull()
+    expect(sphereView(globe(45, 10, 3000).clipAngle(null))?.frame ?? null).toBeNull()
+    // The sides of the rectangle on the turned sphere: a globe of 3000 pixels a radian shows 400 of them either way.
+    const frame = sphereView(globe(45, 10, 3000)).frame
+    expect(frame.right).toBeCloseTo(400 / 3000, 6)
+    expect(frame.left).toBeCloseTo(-400 / 3000, 6)
+    expect(frame.top).toBeCloseTo(250 / 3000, 6)
+    expect(frame.bottom).toBeCloseTo(-250 / 3000, 6)
+    // A Mercator map of 256 * 128 pixels round: 400 pixels are 4.39 degrees of longitude, and 250 pixels reach from 10 to 12.7 degrees north.
+    const flat = sphereView(mercator(45, 10, 7)).frame
+    expect(flat.right / RAD).toBeCloseTo(400 * 360 / (256 * 128), 3)
+    expect(Math.asin(flat.top) / RAD).toBeCloseTo(12.70, 1)
+    expect(Math.asin(flat.bottom) / RAD).toBeCloseTo(7.28, 1)
+  })
+
+  test('without resampling a line goes without its stretches beyond one side of the rectangle', () => {
+    for (const [make, most] of [[() => mercator(10, 5, 4, 390, 700), 1242], [() => equirectangular(10, 5, 600, 390, 700), 1335], [() => globe(10, 5, 494, 390, 700), 1675], [() => globe(10, 5, 3000, 390, 700), 0]]) {
+      for (const precision of [0, Math.SQRT1_2, 3, 20]) {
+        const projection = make().precision(precision), left = viewGeometry(projection)(round)
+        expect(same(drawn(projection, round), drawn(projection, left))).toBe(true)
+        expect(points(left)).toBeLessThanOrEqual(most)
+      }
+    }
+    // A long edge whose arc keeps clear of the view and whose straight line crosses it stays; the edge before it, which
+    // the map puts west of the view from end to end, goes.
+    const across = lineOf([[-50, 0], [30, -20], [-170, -60]])
+    const south = geoMercator().rotate([-100, 0]).center([0, -40]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]).precision(0)
+    expect(drawn(south, across).length).toBe(6)
+    expect(viewGeometry(south)(across).coordinates).toEqual([[30, -20], [-170, -60]])
+    expect(same(drawn(south, across), drawn(south, viewGeometry(south)(across)))).toBe(true)
+  })
+
+  test('a globe whose edge crosses the canvas gives the stretches beyond the sides of the canvas too', () => {
+    // A globe of 326 pixels a radian on a canvas of 390 by 700: no cap holds what the rectangle shows.
+    const projection = globe(10, 5, 326, 390, 700), view = sphereView(projection)
+    expect([view.shown, view.sides]).toEqual([null, null])
+    const left = viewGeometry(projection)(round), far = points(viewGeometry(globe(10, 5, 326, 390, 700).clipExtent([[-2000, -2000], [2000, 2000]]))(round))
+    expect(same(drawn(projection, round), drawn(projection, left))).toBe(true)
+    // Half the line lies on the far side; of the near half the canvas shows the middle.
+    expect(far).toBeGreaterThan(5900)
+    expect(far).toBeLessThan(6200)
+    expect(points(left)).toBeLessThan(2600)
+    let seen = 0
+    for (const point of round.coordinates) {const at = projection(point); if (at[0] >= 0 && at[0] <= 390 && at[1] >= 0 && at[1] <= 700 && Math.cos((point[0] - 10) * RAD) * Math.cos(point[1] * RAD) > 0) seen++}
+    expect(points(left)).toBeGreaterThanOrEqual(seen)
+  })
+
+  test('what d3 does of its own under a clip circle on these maps stays its own', () => {
+    // An edge that ends at a pole with another longitude, wholly outside a clip circle of 75 degrees: d3 draws a chord of the circle for it.
+    const polar = geoEquirectangular().rotate([-137.34582572244108, 0]).center([0, 61.48995678615757]).scale(476.5650386361501).translate([751.8687253659591, 129]).clipExtent([[4, 4], [819, 254]]).clipAngle(75.51704179029912).precision(2)
+    const pole = lineOf([[89.14327040633975, 73.49042097985874], [90.37934566836225, 90], [88.78491236400066, 90]])
+    expect(drawn(polar, pole).length).toBe(9)
+    expect(viewGeometry(polar)(pole)).toBe(pole)
+    // Under a clip circle wider than a quarter turn d3 no longer cuts a Mercator map at its edge: an edge across the cut is a line right across the map.
+    const wide = mercator(45, 10, 7).clipAngle(170)
+    const cut = lineOf([[-134.9, 10], [-135.1, 10]])
+    expect(drawn(wide, cut).length).toBeGreaterThan(0)
+    expect(viewGeometry(wide)(cut)).toBe(cut)
+    expect(viewGeometry(mercator(45, 10, 7))(cut)).toBeNull()
+  })
+
+  test('d3 draws the same of what is left, on every such map', () => {
+    let s = 9
+    const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+    const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
+    const line = near => {
+      const count = 2 + Math.floor(random() * (random() < 0.2 ? 400 : 80)), step = 10 ** (random() * 3.5 - 2.5), out = []
+      let lon = random() < 0.6 ? near[0] + (random() - 0.5) * 60 * random() : random() * 360 - 180, lat = random() < 0.6 ? near[1] + (random() - 0.5) * 40 * random() : random() * 180 - 90
+      if (random() < 0.08) lat = (random() < 0.5 ? -1 : 1) * (90 - random() * 0.01)
+      for (let i = 0; i < count; i++) {
+        out.push([wrap(lon), bound(lat)])
+        const jump = random() < 0.01 ? 60 : 1
+        lon += (random() - 0.5) * step * jump * 2; lat += (random() - 0.5) * step * jump * 2
+        if (random() < 0.002) lat = random() < 0.5 ? 90 : -90
+      }
+      return out
+    }
+    const ring = near => {
+      const lon = random() < 0.7 ? near[0] + (random() - 0.5) * 80 * random() : random() * 360 - 180, lat = random() < 0.7 ? near[1] + (random() - 0.5) * 50 * random() : random() * 170 - 85
+      const r = 10 ** (random() * 2.7 - 1.5), count = 4 + Math.floor(random() * 90), out = [], turn = random() < 0.9 ? -1 : 1
+      for (let i = 0; i < count; i++) {
+        const a = turn * i / count * 2 * Math.PI, reach = r * (0.6 + 0.4 * random())
+        out.push([wrap(lon + reach * Math.cos(a) / Math.max(0.2, Math.cos(lat * RAD))), bound(lat + reach * Math.sin(a))])
+      }
+      out.push(out[0])
+      return out
+    }
+    let lines = 0, gone = 0, parted = 0, polygons = 0, left = 0, wrong = 0, given = 0, all = 0
+    for (let v = 0; v < 900; v++) {
+      const kind = v % 3, w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
+      const lon = random() * 360 - 180, lat = kind === 1 ? random() * 180 - 90 : random() * 170 - 85
+      const precision = [0, 0, Math.SQRT1_2, 2, 4, 20, 0.1][Math.floor(random() * 7)]
+      const projection = kind === 0 ? geoMercator().rotate([-lon, random() < 0.2 ? random() * 60 - 30 : 0, random() < 0.1 ? random() * 40 : 0]).center([0, random() < 0.5 ? lat : 0]).scale(40 * 2 ** (random() * 14))
+        : kind === 1 ? geoOrthographic().rotate([-lon, -lat, random() < 0.2 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 10 - 2))
+          : geoEquirectangular().rotate([-lon, random() < 0.2 ? random() * 60 - 30 : 0]).center([0, random() < 0.5 ? lat * 0.9 : 0]).scale(40 * 2 ** (random() * 14))
+      projection.translate([w / 2 + (random() < 0.3 ? (random() - 0.5) * w : 0), h / 2 + (random() < 0.3 ? (random() - 0.5) * h : 0)])
+      const inset = random() < 0.3 ? Math.floor(random() * 60) : 0
+      projection.clipExtent([[inset, inset], [w - inset, h - inset]]).precision(precision)
+      if (random() < (kind === 1 ? 0.15 : 0.08)) projection.clipAngle(30 + random() * 130)
+      const inView = viewGeometry(projection), centre = projection.invert([w / 2, h / 2])
+      const near = centre && Number.isFinite(centre[0]) && Number.isFinite(centre[1]) ? centre : [lon, lat]
+      for (let k = 0; k < 12; k++) {
+        const several = random() < 0.3, polygon = k % 3 === 2
+        const geometry = polygon ? several ? {type: 'MultiPolygon', coordinates: [[ring(near)], [ring(near)], [ring(near)]]} : {type: 'Polygon', coordinates: [ring(near)]}
+          : several ? {type: 'MultiLineString', coordinates: [line(near), line(near), line(near)]} : lineOf(line(near))
+        let whole
+        // d3 itself fails on a few lines under a wide clip circle.
+        try {whole = drawn(projection, geometry)} catch {continue}
+        const viewed = inView(geometry)
+        if (!same(whole, drawn(projection, viewed))) wrong++
+        if (polygon) {polygons++; if (viewed === null) left++}
+        else {lines++; all += points(geometry); given += points(viewed); if (viewed === null) gone++; else if (viewed !== geometry) parted++}
+      }
+    }
+    expect(wrong).toBe(0)
+    expect([lines, polygons]).toEqual([7199, 3600])
+    // Half the lines go altogether and a quarter in part, with two thirds of the points; half the polygons go.
+    expect(gone).toBeGreaterThan(3300)
+    expect(parted).toBeGreaterThan(2000)
+    expect(given / all).toBeLessThan(0.34)
+    expect(left).toBeGreaterThan(1700)
   })
 })
