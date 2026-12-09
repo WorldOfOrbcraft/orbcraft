@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.9.2 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.9.2.tgz
+gh release download v0.14.3 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.14.3.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -20,7 +20,11 @@ bun add ./dajiaohuang-orbcraft-0.9.2.tgz
 | `/render/worker` | 无额外依赖。合并待绘制帧，按请求版本发布结果。 |
 | `/data/cache` | 无额外依赖。提供按字节计量的缓存、请求共享与分段读取。 |
 | `/data/stream` | 无额外依赖。控制分片预取数量，顺序消费结果并支持取消。 |
-| `/view`、`/canvas`、`/overlays` | 无额外依赖。分别提供视口与手势、矢量绘制、点聚合及气泡拾取、标签避让和浮窗定位。 |
+| `/data/concurrency` | 无额外依赖。并发准入、请求去重、截止时间、重试、轮询和逐帧循环，以及把长任务切成不阻塞主线程的时间片。 |
+| `/view`、`/canvas`、`/overlays` | 无额外依赖。分别提供视口与手势、矢量绘制、点聚合及气泡拾取、标签避让和浮窗定位。`/overlays` 还提供分区绘制，以及只把当前视图需要的几何交给 d3 的 `viewGeometry`。 |
+| `/content` | 无额外依赖。世界模型（坐标框、纪年、词汇表）、内容包及其校验与审计、事件、扩散路线、谱系、分区多边形的细化、拓扑、简化与编码、全文与时间索引（全文索引可分片构建）、目录包与分片交付。 |
+| `/react/content` | `react`。时间轴、事件台账、证据列表、译名列表等内容组件。 |
+| `/react/hooks` | `react`。防抖和长列表逐帧挂载的钩子，不带画布与地形引擎。 |
 | `/react` | `react` |
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
 | `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |
@@ -36,9 +40,9 @@ bun add ./dajiaohuang-orbcraft-0.9.2.tgz
 
 按上表选择单独的外部引擎入口可隔离打包依赖。`/integrations` 继续提供全部桥接及同步 3D Tiles API，`/integrations/engines` 汇总外部引擎挂载函数。
 
-iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，宿主需要固定双方共用的 Three 版本。
+iTowns 由宿主显式安装。它声明的 Three 版本与 Orbcraft 不同，宿主需要固定双方共用的 Three 版本。iTowns 对 `@itowns/geographic` 只声明了版本范围，而兼容补丁针对 2.46.0，所以这个包也要固定。
 
-使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"three": "0.184.0"}`，然后运行：
+使用 iTowns 时，先在宿主的 `package.json` 设置 `"overrides": {"three": "0.184.0", "@itowns/geographic": "2.46.0"}`，然后运行：
 
 ```sh
 bun add --exact three@0.184.0 itowns@2.46.0 3d-tiles-renderer@0.5.4
@@ -83,6 +87,10 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 魔兽和战锤各有四块原创示意陆地、地点与可编辑地形。[世设包来源](docs/fantasy-worlds.md)
 群星图鉴覆盖 Stellaris 4.5.2 的 67 类天体，包含 14 个恒星类条目。[类别清单](docs/stellaris.md)
 
+内容层（`/content`、`/react/content`、`/overlays` 的区域与路线绘制）让地球史、深时和虚构设定共用一个世界模型，各站点通过内容包交换数据。分区多边形可以细化、按弧段拓扑简化成多级细节、紧凑编码（时间切片之间相同的区域只存一次），并由带缓存的绘制器绘制；球面投影下视野之外的区域不参与投影，路径可以分片预备，画面逐像素不变；内容包可以切成按需加载的分片，首屏只下发不含出处与长正文的目录包。细化与简化得到的顶点是显示细节，结果带标记，源数据不变。设计见[共用内容层](docs/shared-content-design.md)，各版本新增的接口见[集成契约](docs/integration-contract.md)。
+
 专题图 `/thematic.html` 可切换分级设色、航线与流场。OrbisEarth 图层类型和 23 个开源参考项目的实现范围见[调研记录](docs/research.md)。
 
-`bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签及地形基准。
+`bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签、地形、内容包与分区基准；`bun run perf:check` 把结果与 `artifacts/perf/baseline.jsonl` 对比，结果不一致或明显变慢时失败。
+
+`bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。

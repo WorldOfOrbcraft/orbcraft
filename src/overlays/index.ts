@@ -3,6 +3,9 @@ import type {Pixel, LonLat} from '../core/types'
 import {visiblePointProjector} from '../core/projection'
 export * from './layout'
 export * from './dispersal'
+export * from './regions'
+export * from './viewRaster'
+export * from './viewGeometry'
 
 interface XY {x:number; y:number}
 export function projectMapPoints<T extends {position:LonLat}>(projection:GeoProjection, points:readonly T[]) {

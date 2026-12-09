@@ -39,13 +39,15 @@ test('linkSignals follows any input and unlinks', () => {
 })
 
 test('throttle runs leading and one trailing call with the latest arguments', async () => {
-  const calls = []
-  const fn = throttle(v => calls.push(v), 20)
+  const calls = [], at = []
+  const fn = throttle(v => {calls.push(v); at.push(Date.now())}, 20)
   fn(1); fn(2); fn(3)
   expect(calls).toEqual([1])
   expect(fn.pending).toBe(true)
   await sleep(60)
   expect(calls).toEqual([1, 3])
+  // On a busy machine the trailing call may have run late: let the interval pass since it did.
+  while (Date.now() - at[1] < 25) await sleep(5)
   fn(4); fn(5); fn.flush()
   expect(calls).toEqual([1, 3, 4, 5])
   fn(6); fn(7); fn.cancel()

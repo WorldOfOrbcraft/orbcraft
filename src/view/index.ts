@@ -96,13 +96,13 @@ export function mountMapView(host: HTMLElement, options: MapViewOptions) {
   }
   function pan(dx: number, dy: number) {
     const state = options.getState()
-    camera = panCamera(camera, state.projection, view.measure().viewport, dx, dy, state.zoomLimits)
+    camera = panCamera(camera, state.projection, view.frame().viewport, dx, dy, state.zoomLimits)
     changed = true
     view.invalidate()
   }
   function zoom(delta: number, anchor: Pixel) {
     const state = options.getState()
-    camera = zoomCamera(camera, state.projection, view.measure().viewport, camera.zoom + delta, anchor, state.zoomLimits)
+    camera = zoomCamera(camera, state.projection, view.frame().viewport, camera.zoom + delta, anchor, state.zoomLimits)
     changed = true
     view.invalidate()
   }

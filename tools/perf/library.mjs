@@ -192,4 +192,197 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   return (await readBoundedStream(stream, 64 * 1024 * 1024)).byteLength
 })
 
+// --- spatial: region index, label points ---
+{
+  const content = await import('@dajiaohuang/orbcraft/content')
+  const spatial = content
+  const cell = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
+  const cells = []
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 25; j++) cells.push({id: `r${i}_${j}`, name: {en: `R${i}_${j}`}, geometry: cell(i, j)})
+  const spatialLayer = content.refineRegionLayer({id: 'perf', title: {en: 'Perf'}, claims: [], regions: cells}, {maxSegment: 0.03, roughness: 0.3, seed: 'perf'}).layer
+  const queries = Array.from({length: 10000}, (_, k) => [((k * 7919) % 10007) / 10007 * 40, ((k * 104729) % 10009) / 10009 * 25])
+  const pick = index => { let sum = 0; for (const p of queries) { const region = index.at(p); if (region) sum += region.id.length } return sum }
+  measure('index a 1000-region layer of 256000 ring vertices', () => spatial.createRegionIndex(spatialLayer).inBox([10, 10, 12, 12]))
+  measure('10000 point queries on a fresh 1000-region index', () => pick(spatial.createRegionIndex(spatialLayer)))
+  const warm = spatial.createRegionIndex(spatialLayer)
+  pick(warm)
+  measure('10000 point queries on a warm 1000-region index', () => pick(warm))
+  measure('label points of 100 regions of 256 vertices', () => {
+    const out = []
+    for (let g = 0; g < 100; g++) { const label = spatial.regionLabelPoint(spatialLayer.regions[g * 10]); out.push(label.point[0], label.point[1], label.distance) }
+    return out
+  })
+}
+// --- spatial ---
+
+// --- content-tooling ---
+{
+  const {auditContentPack, buildSearchIndex, searchContent, createTimeIndex, splitContentPack, mergeContentPacks, outlineContentPack, fillContentOutline} = await import('@dajiaohuang/orbcraft/content')
+  const {makePack, rng, word, sentence, han} = await import('../../tests/unit/content-tooling-fixture.mjs')
+
+  const pack = makePack({entities: 10000, seed: 2, bodyWords: 20})
+  measure('audit a content pack with 10000 entities and 36000 claims', () => {
+    const audit = auditContentPack(pack)
+    return [audit.issueCounts, audit.coverage.map(c => c.have)]
+  })
+
+  const r = rng(13)
+  const documents = Array.from({length: 1300}, (_, i) => ({ref: `x:entity:e${i}`, kind: i % 3 ? 'entity:person' : 'event', fields: {
+    name: [`${word(r)} ${word(r)}`, han(r, 3)], alias: [word(r)], summary: [sentence(r, 25), han(r, 60)], body: [sentence(r, 160), han(r, 800)]}}))
+  measure('build a search index over 1300 bilingual 2000-character documents', () => {
+    const index = buildSearchIndex(documents)
+    return [index.terms.length, index.postings.length, index.postings[12345]]
+  })
+  const index = JSON.parse(JSON.stringify(buildSearchIndex(documents)))
+  const q = rng(99)
+  const queries = Array.from({length: 1000}, (_, i) => i % 4 === 0 ? word(q).slice(0, 2) : i % 4 === 1 ? `${word(q)} ${word(q).slice(0, 3)}` : i % 4 === 2 ? han(q, 2) : word(q))
+  measure('1000 search queries over 1300 bilingual documents', () => {
+    let hits = 0, first = ''
+    for (const query of queries) {const found = searchContent(index, query); hits += found.length; if (found.length) first += found[0].ref.length}
+    return [hits, first.length]
+  })
+
+  const t = rng(3)
+  const spans = Array.from({length: 10000}, () => {const younger = t() * 1e6; return {older: younger + t() * t() * 5e4, younger}})
+  const ages = Array.from({length: 10000}, () => t() * 1e6)
+  measure('time index over 10000 intervals with 10000 age queries', () => {
+    const timeIndex = createTimeIndex(spans, s => s)
+    let hits = 0, sum = 0
+    for (const bp of ages) {const live = timeIndex.overlappingIndices(bp, bp); hits += live.length; if (live.length) sum += live[0]}
+    return [hits, sum]
+  })
+
+  const chunkOf = item => item.kind === 'entity' ? item.value.type : item.kind === 'event' ? 'events' : undefined
+  measure('split a 10000-entity pack into chunks and merge them back', () => {
+    const chunks = splitContentPack(pack, {chunkOf})
+    const merged = mergeContentPacks('m', [...chunks.values()], 'fixed').pack
+    return [chunks.size, merged.entities.length, merged.claims.length, merged.sources.length]
+  })
+
+  measure('outline a content pack with 10000 entities and 36000 claims', () => {
+    const outline = outlineContentPack(pack)
+    return [outline.entities.length, outline.claims.length, outline.relations.length, outline.events.length, outline.entities.filter(e => e.body || e.claims.length).length, Object.keys(outline.entities[17]).join()]
+  })
+  const outline = outlineContentPack(pack)
+  const chunks = [...splitContentPack(pack, {chunkOf: item => item.kind === 'entity' ? item.value.type : item.kind}).values()]
+  measure('fill an outline of 10000 entities from two chunks, then from all of them', () => {
+    const some = fillContentOutline(outline, chunks.slice(0, 2)), all = fillContentOutline(outline, chunks)
+    return [chunks.length, some.outlined, some.pack.claims.length, all.outlined, all.pack.claims.length, all.conflicts.length]
+  })
+}
+// --- content-tooling ---
+
+// --- library-hotspot-optimization (0.14.0) ---
+// Content model paths the sites run at build time (validate, serialize, merge) and on every
+// time-slider frame (dispersal frames, date formatting), on a synthetic pack shaped like the
+// site packs: 20000 claims, 3000 events, 3000 entities, 6000 relations, 1200 legs, 5000 nodes.
+{
+  const {syntheticPack} = await import('./content-fixtures.mjs')
+  const content = await import('@dajiaohuang/orbcraft/content')
+  const pack = syntheticPack()
+  const canonicalPack = JSON.parse(content.serializeContentPack(pack))
+  const parsedCopy = JSON.parse(JSON.stringify(pack))
+  const textHash = text => createHash('sha256').update(text).digest('hex')
+  measure('validate a synthetic 20000-claim content pack', () => content.validateContentPack(pack, {topology: false, world: content.earthWorld()}).map(p => `${p.path}: ${p.message}`))
+  measure('serialize a synthetic content pack with unsorted keys', () => textHash(content.serializeContentPack(pack)))
+  measure('serialize an already canonical content pack', () => textHash(content.serializeContentPack(canonicalPack)))
+  measure('merge a content pack with a parsed copy of itself', () => {
+    const merged = content.mergeContentPacks('merged', [pack, parsedCopy], '2026-12-08T00:00:00Z')
+    return [merged.conflicts, merged.pack.claims.length, merged.pack.events.length]
+  })
+  measure('check a 5000-node lineage tree', () => content.checkLineage(pack.trees[0]))
+  const ages = Array.from({length: 30}, (_, i) => 1.2e6 - i * 40000)
+  measure('dispersal frames for 1200 legs at 30 ages', () => ages.map(age => {
+    let points = 0, sum = 0
+    const frames = content.dispersalFrames(pack.dispersals, age)
+    for (const frame of frames) { points += frame.line.length + frame.travelled.length; sum += frame.head[0] * 3 + frame.head[1] }
+    return [frames.length, points, sum]
+  }))
+  const intervals = Array.from({length: 3000}, (_, i) => ({older: 12000 - i * 3, younger: 11000 - i * 3.5, basis: 'historical'}))
+  measure('format 3000 calendar-year intervals in two languages', () => intervals.map((interval, i) => content.formatInterval(undefined, interval, i % 2 ? 'zh' : 'en') + content.formatTime(interval, undefined, {language: i % 2 ? 'en' : 'zh'})))
+  const instants = Array.from({length: 2000}, (_, i) => new Date(Date.UTC(1975 + i % 50, i % 12, 1 + i % 28, i % 24)).toISOString())
+  measure('convert 2000 instants UTC to TDB and back', () => instants.map(iso => content.convertInstant(content.convertInstant(iso, 'UTC', 'TDB'), 'TDB', 'UTC')))
+}
+// --- end library-hotspot-optimization ---
+
+// --- search without an index (0.14.1) ---
+{
+  const {buildSearchIndex, createScanSearch, searchContent} = await import('@dajiaohuang/orbcraft/content')
+  // 3000 documents of made-up words with accents, in two scripts: about 0.5 MB of text.
+  const random = (() => { let s = 31; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const syllables = ['ka', 'ran', 'do', 'el', 'mir', 'tha', 'ost', 'un', 'gar', 'eny', 'lo', 'sse', 'bar', 'ad', 'ur', 'in', 'is', 'ael', 'gon', 'dol', 'ith', 'mor'], han = ['山', '河', '城', '王', '国', '北', '南', '海', '林', '关', '道', '州', '东', '西']
+  const pick = list => list[Math.floor(random() * list.length)]
+  const word = () => Array.from({length: 1 + Math.floor(random() * 3)}, () => pick(syllables)).join('')
+  const cjk = () => Array.from({length: 2 + Math.floor(random() * 3)}, () => pick(han)).join('')
+  const documents = Array.from({length: 3000}, (_, i) => ({ref: `d:${i}`, kind: i % 3 ? 'entity:place' : 'event', fields: {
+    name: [`${word()} ${word()}`.replace(/^./, c => c.toUpperCase()), cjk()], alias: i % 4 ? undefined : [`${word()}-${word()}`],
+    summary: Array.from({length: 12}, () => word()).join(' ') + '. ' + Array.from({length: 6}, () => cjk()).join('，') + '。'}}))
+  const queries = ['ran', 'gondol', 'ith mor', 'ostun', '山河', 'ae', 'kaka do', 'zz']
+  measure('search: fold 3000 documents and scan them for one word', () => createScanSearch(documents).search('mir', {limit: 5}).map(hit => [hit.ref, hit.score]))
+  const scan = createScanSearch(documents)
+  measure('search: scan 3000 documents for eight queries', () => queries.map(query => { const hits = scan.search(query, {limit: Infinity}); return [hits.length, hits[0]?.ref, hits[0]?.score] }))
+  const index = buildSearchIndex(documents)
+  measure('search: eight queries inside the words of an index', () => queries.map(query => { const hits = searchContent(index, query, {limit: Infinity, within: true}); return [hits.length, hits[0]?.ref, hits[0]?.score] }))
+}
+// --- search without an index ---
+
+// --- regions: refinement, topology, levels of detail, encoding (0.14.0) ---
+{
+  const {
+    buildRegionTopology, checkRegionTopology, createEdgeRefiner, decodeRegionLayers, decodeRegionTopology, dissolveRegions, encodeRegionLayers, encodeRegionTopology, rankRegionTopology,
+    refineRegionLayer, regionAdjacency, regionBorders, snapRegionLayer, topologyAtLevel, topologyStats, topologyToLayers,
+  } = await import('@dajiaohuang/orbcraft/content')
+  // A jittered 21x21 quad mesh in 3x3 parent blocks: 441 cells and 49 blocks that share their vertices exactly.
+  const random = (() => { let s = 7; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const n = 21, pts = []
+  for (let i = 0; i <= n; i++) { pts.push([]); for (let j = 0; j <= n; j++) { const edge = i === 0 || j === 0 || i === n || j === n; pts[i].push([Number((i * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6)), Number((j * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6))]) } }
+  const regions = []
+  for (let bi = 0; bi < n; bi += 3) for (let bj = 0; bj < n; bj += 3) {
+    const ring = []
+    for (let i = bi; i < bi + 3; i++) ring.push(pts[i][bj])
+    for (let j = bj; j < bj + 3; j++) ring.push(pts[bi + 3][j])
+    for (let i = bi + 3; i > bi; i--) ring.push(pts[i][bj + 3])
+    for (let j = bj + 3; j > bj; j--) ring.push(pts[bi][j])
+    ring.push(ring[0])
+    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon', coordinates: [ring]}})
+  }
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) regions.push({id: `c${i}_${j}`, parent: `b${i - i % 3}_${j - j % 3}`, name: {en: 'C'}, kind: (i + j) % 7 === 0 ? 'water' : 'land',
+    geometry: {type: 'Polygon', coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
+  const source = {id: 'perf-mesh', title: {en: 'Mesh'}, claims: [], regions}
+  const options = {maxSegment: 0.4, roughness: 0.25, seed: 'perf'}
+  const sample = layer => [layer.regions.length, layer.regions[100].geometry.coordinates[0].length, layer.regions[100].geometry.coordinates[0][7]]
+
+  measure('regions: refine 490 regions to 96240 ring vertices', () => { const {layer, stats} = refineRegionLayer(source, options); return [stats.verticesAfter, stats.softened, sample(layer)] })
+  const {layer: refined, recipe} = refineRegionLayer(source, options)
+  measure('regions: replay the refinement from its recipe', () => sample(createEdgeRefiner(recipe).layer(source)))
+  measure('regions: check the topology of the refined partition', () => checkRegionTopology(refined).length)
+  measure('regions: adjacency of the refined partition', () => { const pairs = regionAdjacency(refined); return [pairs.size, pairs.get('c10_10')] })
+  measure('regions: snap the refined partition', () => sample(snapRegionLayer(refined, 1e-7)))
+  measure('regions: build the arc topology', () => topologyStats(buildRegionTopology(refined, {ringStarts: false})))
+  const topology = buildRegionTopology(refined, {ringStarts: false})
+  const tolerances = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2]
+  measure('regions: rank eight levels of detail', () => rankRegionTopology(topology, tolerances).stats.map(level => [level.points, level.repairs]))
+  const detail = rankRegionTopology(topology, tolerances)
+  // Straight-edged cells and tolerances several cells wide: nothing can be thinned, and finding that out must stay cheap.
+  const plain = buildRegionTopology({...source, regions: source.regions.filter(region => region.parent)}, {ringStarts: false})
+  measure('regions: rank coarse levels of 441 straight-edged cells', () => rankRegionTopology(plain, [20, 60, 180]).stats.map(level => [level.points, level.repairs]))
+  measure('regions: one level of detail as a layer', () => sample(topologyToLayers(topologyAtLevel(topology, detail, 4))[0]))
+  measure('regions: encode the topology with its levels', () => { const bytes = encodeRegionTopology(topology, {detail}); return [bytes.length, bytes[1000], bytes[bytes.length - 1]] })
+  const bytes = encodeRegionTopology(topology, {detail})
+  measure('regions: decode the topology with its levels', () => { const out = decodeRegionTopology(bytes); return [out.topology.arcs.length, out.topology.arcs[5][3], out.detail.ranks[5][2]] })
+  measure('regions: borders of the cells, each once', () => { const lines = regionBorders(refined); return [lines.length, lines[3].length] })
+  // Forty time slices of the refined cells: every slice keeps the shapes, and a twentieth of the cells change hands in each.
+  const holders = Array.from({length: n * n}, (_, k) => `h${k % 9}`)
+  const slices = Array.from({length: 40}, (_, t) => {
+    for (let k = t; k < holders.length; k += 20) holders[k] = `h${(k + t) % 9}`
+    return {id: `slice-${t}`, title: {en: `Slice ${t}`}, claims: [], time: {older: 4000 - t * 100, younger: 3900 - t * 100}, regions: refined.regions.filter(region => region.parent).map((region, k) => ({...region, properties: {holder: holders[k]}}))}
+  })
+  measure('regions: encode 40 time slices of 441 cells', () => { const out = encodeRegionLayers(slices); return [out[4], out.length, out[5000], out[out.length - 1]] })
+  const sliced = encodeRegionLayers(slices)
+  measure('regions: decode 40 time slices of 441 cells', () => { const out = decodeRegionLayers(sliced); return [out.length, out[39].regions.length, out[39].regions[200].properties.holder, out[39].regions[200].geometry.coordinates[0][7], out[0].regions[200].geometry === out[39].regions[200].geometry] })
+  const cells = {...refined, regions: refined.regions.filter(region => region.parent)}
+  measure('regions: dissolve the cells into their blocks', () => { const merged = dissolveRegions(cells, {group: region => region.parent}); return [merged.regions.length, merged.regions[10].geometry.coordinates[0].length, merged.regions[10].geometry.coordinates[0][5]] })
+}
+// --- regions ---
+
 if (failures.length) throw Error(failures.join('; '))

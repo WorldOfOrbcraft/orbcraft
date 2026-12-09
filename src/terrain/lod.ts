@@ -10,12 +10,18 @@ export function nodeId(node: CubeNode): string {return `${node.face}/${node.leve
 export function selectCubeLod(camera: Vec3, viewportHeight: number, maxLevel = 6, maxChunks = 96, targetPixels = 190): CubeNode[] {
   const nodes: CubeNode[] = Array.from({length: 6}, (_, face) => ({face, level: 0, x: 0, y: 0}))
   function score(node: CubeNode) {const size = 2 ** -node.level, p = cubeDirection(node.face, (node.x + .5) * size, (node.y + .5) * size); const distance = Math.hypot(p[0] - camera[0], p[1] - camera[1], p[2] - camera[2]); return viewportHeight * size / Math.max(.01, distance)}
+  // The score of a node stays what it is while others are split: it is worked out once, when the node is made.
+  const scores = nodes.map(score)
   while (nodes.length + 3 <= maxChunks) {
     let best = -1, maximum = targetPixels
-    for (let i = 0; i < nodes.length; i++) {const value = score(nodes[i]); if (nodes[i].level < maxLevel && value > maximum) {maximum = value; best = i}}
+    for (let i = 0; i < nodes.length; i++) if (scores[i] > maximum && nodes[i].level < maxLevel) {maximum = scores[i]; best = i}
     if (best < 0) break
     const node = nodes.splice(best, 1)[0]
-    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) nodes.push({face: node.face, level: node.level + 1, x: 2 * node.x + x, y: 2 * node.y + y})
+    scores.splice(best, 1)
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+      const child = {face: node.face, level: node.level + 1, x: 2 * node.x + x, y: 2 * node.y + y}
+      nodes.push(child); scores.push(score(child))
+    }
   }
   return nodes
 }
