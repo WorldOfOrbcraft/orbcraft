@@ -1,4 +1,4 @@
-import {gunzipSync} from 'node:zlib'
+import {brotliDecompressSync, gunzipSync} from 'node:zlib'
 import type {IncomingMessage, ServerResponse} from 'node:http'
 
 // Node-only helpers for read-only JSON HTTP endpoints (Vercel functions, node:http).
@@ -84,33 +84,63 @@ function matchesEtag(request: RequestLike, etag: string): boolean {
   return value.split(',').some(tag => { const trimmed = tag.trim(); return trimmed === '*' || trimmed.replace(/^W\//, '') === etag })
 }
 
+/**
+ * Whether a request takes an answer in a content coding (`gzip`, `br`): its Accept-Encoding names
+ * the coding, and not with a weight of zero. A request that names none, or only `*`, is answered
+ * without a coding, which every client reads.
+ */
+export function acceptsEncoding(request: Pick<RequestLike, 'headers'>, coding: 'gzip' | 'br'): boolean {
+  const header = request.headers['accept-encoding']
+  for (const part of String(Array.isArray(header) ? header.join(',') : header ?? '').split(',')) {
+    const [name, ...parameters] = part.split(';'), named = name.trim().toLowerCase()
+    if (named !== coding && !(coding === 'gzip' && named === 'x-gzip')) continue
+    for (const parameter of parameters) {
+      const weight = /^\s*q\s*=\s*(\S+)\s*$/i.exec(parameter)
+      if (weight) return Number(weight[1]) > 0
+    }
+    return true
+  }
+  return false
+}
+
 export interface CachedBody {
   /** Strong validator, quoted or not; usually a content hash. */
   readonly etag: string
   readonly body: Uint8Array
   /** `body` is gzip encoded; it is passed through to clients that accept gzip and decoded for the rest. */
   readonly gzip?: boolean
+  /**
+   * How `body` is encoded, when it is. `gzip` says what `gzip: true` says. `br` is for the Brotli
+   * copy a build makes once at its best quality, which a CDN that compresses an answer by itself
+   * does not come near: the bytes are passed through to clients that accept Brotli and decoded for
+   * the rest. A Brotli answer carries the entity tag with `-br` appended, so that it is not taken
+   * for the gzip or plain answer of the same URL.
+   */
+  readonly encoding?: 'gzip' | 'br'
   readonly contentType?: string
   readonly cacheControl?: string
 }
 
 /** Send bytes with an ETag, answering a matching If-None-Match with 304. */
 export function sendCached(request: RequestLike, response: ResponseLike, cached: CachedBody): void {
-  const etag = cached.etag.startsWith('"') ? cached.etag : `"${cached.etag}"`
+  const coding = cached.encoding ?? (cached.gzip ? 'gzip' : undefined)
+  // The bytes go out as they are to a client that reads their coding.
+  const through = coding !== undefined && acceptsEncoding(request, coding)
+  const plain = cached.etag.startsWith('"') ? cached.etag : `"${cached.etag}"`
+  const etag = through && coding === 'br' ? `${plain.endsWith('"') ? plain.slice(0, -1) : plain}-br"` : plain
   response.setHeader('ETag', etag)
   response.setHeader('Cache-Control', cached.cacheControl ?? MUTABLE_CONTENT)
   response.setHeader('X-Content-Type-Options', 'nosniff')
-  if (cached.gzip) response.setHeader('Vary', 'Accept-Encoding')
+  if (coding) response.setHeader('Vary', 'Accept-Encoding')
   if (matchesEtag(request, etag)) {
     response.statusCode = 304
     response.end()
     return
   }
-  const acceptsGzip = /\bgzip\b/.test(String(request.headers['accept-encoding'] ?? ''))
   response.statusCode = 200
   response.setHeader('Content-Type', cached.contentType ?? 'application/json; charset=utf-8')
-  if (cached.gzip && acceptsGzip) response.setHeader('Content-Encoding', 'gzip')
-  response.end(cached.gzip && !acceptsGzip ? gunzipSync(cached.body) : cached.body)
+  if (through) response.setHeader('Content-Encoding', coding)
+  response.end(through || !coding ? cached.body : coding === 'br' ? brotliDecompressSync(cached.body) : gunzipSync(cached.body))
 }
 
 export interface OffsetPage {

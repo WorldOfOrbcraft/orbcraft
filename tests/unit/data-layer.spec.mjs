@@ -1,12 +1,12 @@
 import {test, expect} from 'bun:test'
-import {gzipSync} from 'node:zlib'
+import {brotliCompressSync, gzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {fetchVerified, fetchVerifiedJson, verifyResponse, sha256Hex, assertSha256, isGzip, IntegrityError, resolveFileUrl} from '../../dist/data-verified.js'
 import {Admission, mapBounded, raceAbort, abortableDelay, lazyOnce, SharedFlights} from '../../dist/data-concurrency.js'
 import {ByteLimitError, readBoundedStream} from '../../dist/data-stream.js'
 import {hashShardPrefix, prefixShardKey, findRangeShard, nearestIndex} from '../../dist/data-shards.js'
 import {LatestFrameScheduler, NewestResultGate} from '../../dist/render-worker.js'
-import {readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
+import {acceptsEncoding, readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
 
 const hex = bytes => createHash('sha256').update(bytes).digest('hex')
 const respond = body => async () => new Response(body)
@@ -134,6 +134,43 @@ test('sendCached answers 304, passes gzip through and decodes for clients withou
   expect(plain.body.toString()).toBe('{"ok":true}')
   const same = fakeResponse(); sendCached({headers: {'if-none-match': 'W/"abc"'}}, same, {etag: 'abc', body, gzip: true})
   expect(same.statusCode).toBe(304)
+})
+
+test('sendCached passes a Brotli body through under an entity tag of its own and decodes it for the rest', () => {
+  const text = JSON.stringify({ok: true, rows: Array.from({length: 40}, (_, i) => i)}), body = brotliCompressSync(Buffer.from(text))
+  const send = (headers, cached = {etag: 'abc', body, encoding: 'br'}) => {const response = fakeResponse(); sendCached({headers}, response, cached); return response}
+  const fresh = send({'accept-encoding': 'gzip, deflate, br'})
+  expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag, fresh.headers.vary]).toEqual([200, 'br', '"abc-br"', 'Accept-Encoding'])
+  expect(fresh.body).toBe(body)
+  // A tag that comes quoted keeps its quotes.
+  expect(send({'accept-encoding': 'br'}, {etag: '"abc"', body, encoding: 'br'}).headers.etag).toBe('"abc-br"')
+  // A client that does not read Brotli gets the content itself under the plain tag, and is still told that the answer varies.
+  for (const accept of [undefined, 'gzip', 'gzip, deflate', 'br;q=0, gzip', 'br; q=0.0', 'br;q=none', '*', 'brotli', 'x-br']) {
+    const plain = send(accept === undefined ? {} : {'accept-encoding': accept})
+    expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, plain.headers.vary, plain.body.toString()]).toEqual([200, undefined, '"abc"', 'Accept-Encoding', text])
+  }
+  for (const accept of ['br', 'BR', 'gzip;q=0.5, br;q=1', 'gzip, br; q=0.001', ' br ', 'br;level=4']) expect(send({'accept-encoding': accept}).headers['content-encoding']).toBe('br')
+  // The tag of the Brotli answer is matched for a client that would get that answer, and for no other.
+  const unchanged = send({'accept-encoding': 'br', 'if-none-match': '"abc-br"'})
+  expect([unchanged.statusCode, unchanged.body, unchanged.headers['content-encoding'], unchanged.headers.etag]).toEqual([304, undefined, undefined, '"abc-br"'])
+  expect(send({'accept-encoding': 'br', 'if-none-match': 'W/"abc-br", "other"'}).statusCode).toBe(304)
+  expect(send({'accept-encoding': 'br', 'if-none-match': '"abc"'}).statusCode).toBe(200)
+  expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc-br"'}).statusCode).toBe(200)
+  expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc"'}).statusCode).toBe(304)
+  // gzip named as the encoding is the gzip of before, under the plain tag; a weight of zero is not taken for acceptance.
+  const zip = gzipSync(Buffer.from(text))
+  const zipped = send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body: zip, encoding: 'gzip'})
+  expect([zipped.headers['content-encoding'], zipped.headers.etag, zipped.body]).toEqual(['gzip', '"abc"', zip])
+  const refused = send({'accept-encoding': 'gzip;q=0, br'}, {etag: 'abc', body: zip, gzip: true})
+  expect([refused.headers['content-encoding'], refused.body.toString()]).toEqual([undefined, text])
+  expect(send({'accept-encoding': 'x-gzip'}, {etag: 'abc', body: zip, gzip: true}).headers['content-encoding']).toBe('gzip')
+  // What `encoding` says of the body counts where both are given.
+  expect(send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body, gzip: true, encoding: 'br'}).headers['content-encoding']).toBe('br')
+  // A body without a coding is sent as it is, and the answer does not vary.
+  const bare = send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body: Buffer.from(text)})
+  expect([bare.headers['content-encoding'], bare.headers.vary, bare.headers.etag, bare.body.toString()]).toEqual([undefined, undefined, '"abc"', text])
+  expect([acceptsEncoding({headers: {'accept-encoding': 'gzip, br'}}, 'br'), acceptsEncoding({headers: {'accept-encoding': 'gzip'}}, 'br'), acceptsEncoding({headers: {}}, 'gzip'),
+    acceptsEncoding({headers: {'accept-encoding': ['gzip', 'br']}}, 'br'), acceptsEncoding({headers: {'accept-encoding': 'br'}}, 'gzip')]).toEqual([true, false, false, true, false])
 })
 
 test('parseOffsetPage and parseBbox validate query parameters', () => {

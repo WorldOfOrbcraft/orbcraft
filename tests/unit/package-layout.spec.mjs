@@ -108,6 +108,16 @@ test('what an application needs for one name of an entry leaves out what it take
     const set = needs(first)
     for (const name of ['searchContent', 'validateContentPack', 'buildRegionTopology', 'refineRegionLayer']) expect(set.has(fileOf(name)), `${first} without ${name}`).toBe(false)
   }
+  // Telling the legs of a journey apart for the first screen; their routes, and the great circles they are drawn
+  // along, later. Nothing of d3 comes with the first, and only the centroid of an area with where a leg starts and ends.
+  const takesD3 = file => /from\s*["']d3-geo["']/.test(readFileSync(file, 'utf8'))
+  for (const first of ['isEndpointLeg', 'isCrossFrameLeg', 'legProgress', 'anchorFrame']) {
+    const set = needs(first)
+    for (const name of ['dispersalFrames', 'legLine', 'portalEndpoints']) expect(set.has(fileOf(name)), `${first} without ${name}`).toBe(false)
+    expect([...set].filter(takesD3).map(named), first).toEqual([])
+  }
+  expect(needs('portalEndpoints').has(fileOf('dispersalFrames'))).toBe(false)
+  expect(takesD3(fileOf('dispersalFrames'))).toBe(true)
   // The entry is small beside what it passes on: it holds none of it.
   const reach = [...needed(entryFile)].reduce((sum, file) => sum + statSync(file).size, 0)
   expect(statSync(entryFile).size).toBeLessThan(reach / 8)

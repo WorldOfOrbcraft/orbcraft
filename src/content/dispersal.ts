@@ -1,11 +1,9 @@
-import {geoCentroid, geoDistance, geoInterpolate} from 'd3-geo'
+import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {Feature, LineString, MultiLineString} from 'geojson'
 import type {LonLat} from '../core/types'
-import type {AreaRef, Dispersal, DispersalLeg, PlaceRef, RouteStatus} from './types'
-
-export function anchorPosition(anchor: PlaceRef | AreaRef): LonLat {
-  return anchor.kind === 'place' ? anchor.position : geoCentroid(anchor.geometry) as LonLat
-}
+import type {Dispersal, DispersalLeg, RouteStatus} from './types'
+import {anchorFrame, isCrossFrameLeg, isEndpointLeg, legProgress} from './legs'
+import {anchorPosition} from './portals'
 
 /** Distance and interpolation of a frame: great circles on spheres, straight lines on planes. */
 export interface FrameMetric {distance(a: LonLat, b: LonLat): number; interpolate(a: LonLat, b: LonLat): (t: number) => LonLat; stepUnits: number}
@@ -103,26 +101,6 @@ export function alongLine(points: readonly LonLat[], fraction: number, metric: F
   return {position, travelled: [...points.slice(0, i), position]}
 }
 
-/**
- * Progress of a leg at an age (a BP): 0 before it starts, 1 after it ends, linear between.
- * The linear clock is a display convention, not a claim about travel speed.
- */
-export function legProgress(leg: DispersalLeg, bp: number): number {
-  const {older, younger} = leg.time
-  if (bp >= older) return older === younger && bp === older ? 1 : 0
-  if (bp <= younger) return 1
-  return (older - bp) / (older - younger)
-}
-
-/** Frame id of an anchor: its own, else the leg's world frame, else undefined (the primary frame). */
-export function anchorFrame(leg: DispersalLeg, anchor: PlaceRef | AreaRef): string | undefined {
-  return anchor.frame ?? (typeof leg.frame === 'object' && 'world' in leg.frame ? leg.frame.world : undefined)
-}
-/** Legs whose ends lie in different frames (portals, interplanetary travel) have no drawable route. */
-export function isCrossFrameLeg(leg: DispersalLeg): boolean {return anchorFrame(leg, leg.from) !== anchorFrame(leg, leg.to)}
-/** Legs drawn only as departure and arrival markers: cross-frame legs and `endpoints-only` legs. */
-export function isEndpointLeg(leg: DispersalLeg): boolean {return leg.routeStatus === 'endpoints-only' || isCrossFrameLeg(leg)}
-
 export interface DispersalFrame {
   dispersal: Dispersal
   leg: DispersalLeg
@@ -191,14 +169,6 @@ export function journeyFrames(dispersal: Dispersal, fraction: number, options: {
     frames.push({dispersal, leg: legs[k], status: legs[k].routeStatus, progress, line: lines[k], travelled, head: position})
   }
   return frames
-}
-
-/** Cross-frame and endpoints-only legs active at an age, as departure and arrival markers for each frame. */
-export function portalEndpoints(dispersals: readonly Dispersal[], bp: number): {dispersal: Dispersal; leg: DispersalLeg; progress: number; from: {frame?: string; position: LonLat}; to: {frame?: string; position: LonLat}}[] {
-  return dispersals.flatMap(dispersal => dispersal.legs.filter(isEndpointLeg).flatMap(leg => {
-    const progress = legProgress(leg, bp)
-    return progress === 0 ? [] : [{dispersal, leg, progress, from: {frame: anchorFrame(leg, leg.from), position: anchorPosition(leg.from)}, to: {frame: anchorFrame(leg, leg.to), position: anchorPosition(leg.to)}}]
-  }))
 }
 
 /** GeoJSON features for map engines that draw their own lines (MapLibre, Cesium). */
