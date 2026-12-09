@@ -327,6 +327,40 @@ export interface SphereView {
   shown: Cap | null
   /** What lies beyond the view on each side, when there is such a cap and the view is narrow enough for its sides to be told. */
   sides: ViewSides | null
+  /** The clip rectangle as half spaces of the turned sphere, when the map is one whose formula is known (`frameOf`). */
+  frame: ViewFrame | null
+}
+
+/**
+ * A clip rectangle under a map whose formula is known, so that a cap can be told to lie beyond
+ * one side of the rectangle on the map itself: the orthographic map of a globe, on which the map
+ * coordinates of a point are two of the coordinates of its turned unit vector, and the Mercator
+ * and equirectangular maps, on which x follows the turned longitude alone and y the turned
+ * latitude alone.
+ *
+ * Everything d3 passes to the clip rectangle of a line or ring whose points a cap holds is the
+ * map of a point of that cap: the points themselves, the points it puts on the arcs between them
+ * when it resamples, and the points where it cuts those arcs at a clip circle or at the edge of
+ * the map, all of which lie on arcs that the cap holds. When the map puts every point of the cap
+ * beyond one side of the rectangle, d3 has only straight lines to draw between points beyond
+ * that side, and none of those enters the rectangle. That holds whatever the precision, with
+ * `precision(0)` too, where d3 draws the straight line between two points however far the arc
+ * between them strays from it, and it holds where a corner of the rectangle lies off the map, as
+ * with a globe whose edge crosses the canvas.
+ */
+export interface ViewFrame {
+  /** The turned x, y and z of a point as three rows of three numbers. */
+  rows: Float64Array
+  /** True for a map on which x follows the turned longitude and y the turned latitude. */
+  cylindrical: boolean
+  /** Beyond the left side: the turned y (orthographic) or the turned longitude in radians (cylindrical) of every point is less. */
+  left: number
+  /** Beyond the right side: it is greater. */
+  right: number
+  /** Beyond the top: the turned z of every point is greater. */
+  top: number
+  /** Beyond the bottom: it is less. */
+  bottom: number
 }
 
 function unitOf(point: readonly number[], into: Float64Array, at: number): void {
@@ -375,7 +409,8 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider)
     if (held) {shown = held.cap; sides = held.sides}
   }
-  if (!circle && !shown) return null
+  const frame = extent ? frameOf(projection, turned, extent, circle) : null
+  if (!circle && !shown && !frame) return null
   // Where d3's clipping starts from, and the poles it measures a polygon against, in turned coordinates.
   const starts: [number, number][] = [[0, -90], [0, 90]]
   if (angle > 0) starts.push(angle < 90 ? [0, -angle] : [-180, angle - 180])
@@ -388,7 +423,75 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
   }
-  return {marks, inner, outer, rim, half, seam, shown, sides}
+  return {marks, inner, outer, rim, half, seam, shown, sides, frame}
+}
+
+/** Points of the turned sphere at which a map is compared with a formula: longitude and latitude in degrees. */
+const PROBES = [[-170, -80], [-95, 45], [-20, -5], [65, 30], [140, -70], [179, 84], [-140, 60], [100, -40], [30, 75], [-60, -25]]
+/** How near a pole of the turned sphere, as the cosine of the angle, a cap may come under a cylindrical map: d3 puts the pole itself on an edge that passes it within a millionth of a radian or so. */
+const POLE_CLEAR = Math.cos(1e-4)
+
+/**
+ * The clip rectangle as a `ViewFrame`, or null when the map is none of the three it knows. The
+ * map is known by what it does: ten points are projected and compared with the formula, taken
+ * with the scale the projection reports and with the place it gives the middle of the turned
+ * sphere, so a projection that is turned on the canvas, mirrored or made otherwise does not
+ * pass. The orthographic map is taken only with a clip circle, as d3 makes it.
+ */
+function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotation>, extent: [[number, number], [number, number]], circle: boolean): ViewFrame | null {
+  const scale = (projection as unknown as {scale?: () => number}).scale
+  if (typeof scale !== 'function') return null
+  const k = scale.call(projection)
+  const x0 = extent[0][0], y0 = extent[0][1], x1 = extent[1][0], y1 = extent[1][1]
+  if (!(k > 0) || !Number.isFinite(k) || !(x1 >= x0 && y1 >= y0) || !Number.isFinite(x0 + y0 + x1 + y1)) return null
+  const origin = projection(turned.invert([0, 0]))
+  if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null
+  const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
+  // 0 orthographic, 1 Mercator, 2 equirectangular.
+  let map = -1
+  for (let candidate = circle ? 0 : 1; candidate < 3 && map < 0; candidate++) {
+    let fits = true
+    for (let i = 0; fits && i < PROBES.length; i++) {
+      const lon = PROBES[i][0] * RAD, lat = PROBES[i][1] * RAD
+      const at = projection(turned.invert(PROBES[i] as [number, number]))
+      const x = candidate === 0 ? Math.cos(lat) * Math.sin(lon) : lon
+      const y = candidate === 0 ? Math.sin(lat) : candidate === 1 ? Math.log(Math.tan(Math.PI / 4 + lat / 2)) : lat
+      fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
+    }
+    if (fits) map = candidate
+  }
+  if (map < 0) return null
+  const axes = new Float64Array(9)
+  unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
+  const rows = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8])
+  // A point counts as beyond a side only when it lies clear of it by this much, in pixels.
+  const clear = 1e-3 + 1e-9 * k
+  const left = (x0 - clear - tx) / k, right = (x1 + clear - tx) / k, up = (ty - (y0 - clear)) / k, down = (ty - (y1 + clear)) / k
+  if (map === 0) return {rows, cylindrical: false, left, right, top: up, bottom: down}
+  // The sine of the latitude that the map puts at a height.
+  const sine = (y: number) => map === 1 ? Math.tanh(y) : Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, y)))
+  return {rows, cylindrical: true, left, right, top: sine(up), bottom: sine(down)}
+}
+
+/** True when the map puts every point of a cap beyond one side of the clip rectangle (`ViewFrame`). */
+function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
+  const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
+  // The most and the least of the turned z over the cap: at its edge, unless it holds the pole on that side.
+  const dz = rows[6] * x + rows[7] * y + rows[8] * z, sz = Math.sqrt(Math.max(0, 1 - dz * dz))
+  const most = dz >= cos ? 1 : dz * cos + sz * sin, least = -dz >= cos ? -1 : dz * cos - sz * sin
+  if (frame.cylindrical && !(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
+  if (least > frame.top + 1e-12 || most < frame.bottom - 1e-12) return true
+  const dy = rows[3] * x + rows[4] * y + rows[5] * z
+  if (!frame.cylindrical) {
+    const sy = Math.sqrt(Math.max(0, 1 - dy * dy))
+    return (dy >= cos ? 1 : dy * cos + sy * sin) < frame.left - 1e-12 || (-dy >= cos ? -1 : dy * cos - sy * sin) > frame.right + 1e-12
+  }
+  // The longitudes a cap spans that holds no pole: those of its centre, give or take the angle whose sine is
+  // the sine of its radius over the cosine of the latitude of its centre. It has to keep clear of the cut.
+  if (!(sz > sin)) return false
+  const lon = Math.atan2(dy, rows[0] * x + rows[1] * y + rows[2] * z), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
+  if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false
+  return lon + half < frame.left || lon - half > frame.right
 }
 
 /**
@@ -479,6 +582,8 @@ export function capInView(view: SphereView, cap: Cap, polygon = true): boolean {
   return capState(view, cap, polygon) !== 0
 }
 
+/** The cosine and sine of how near a pole of the turned sphere a line may come under a clip circle that is not half the globe. */
+const POLE_NEAR_COS = Math.cos(1e-4), POLE_NEAR_SIN = Math.sin(1e-4)
 /** How near a pole of the turned sphere a shape may come and still be thinned: there a map bends arcs most. */
 const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
 /**
@@ -505,9 +610,20 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   }
   const outer = view.outer
   if (outer) {
+    // Under a clip circle that is not half the globe d3 looks along every edge for a passage through the circle, and
+    // takes the longitudes of the two ends for where the edge runs. An end at a pole of the turned sphere has
+    // whatever longitude it was given: d3 then draws a chord of the circle for an edge that keeps clear of it. A line
+    // that comes within a ten-thousandth of a radian of such a pole is d3's.
+    if (!polygon && !view.half) {
+      const near = cap[4] * POLE_NEAR_COS - cap[5] * POLE_NEAR_SIN
+      for (let k = 0; k < 6; k += 3) if (!(cap[3] + 1e-4 < Math.PI) || x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > near) return 1
+    }
     const d = x * outer[0] + y * outer[1] + z * outer[2]
     // Wholly outside the circle: farther from its centre than the two radii together.
     if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return 0
+    // A circle wider than a quarter turn leaves the half circle in view along which a map may be cut, and d3 no
+    // longer cuts lines there: it draws an edge across the cut as a line from one edge of the map to the other.
+    if (!polygon && whole) return 1
     // A shape that is not wholly inside it either is cut by it.
     const inner = view.inner!
     if (!(inner[3] > cap[3] && d > cap[4] * inner[4] + cap[5] * inner[5])) {
@@ -517,6 +633,10 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   }
   const shown = view.shown
   if (shown && cap[3] + shown[3] < Math.PI && x * shown[0] + y * shown[1] + z * shown[2] < cap[4] * shown[4] - cap[5] * shown[5] - 1e-12) return asked ? 3 : 0
+  // On a map whose formula is known: beyond one side of the clip rectangle on the map itself. A polygon that d3 cuts
+  // along the edge of the map is joined along that edge, by points that the cap does not hold.
+  const frame = view.frame
+  if (frame && !asked && !(polygon && whole) && beyondFrame(frame, cap)) return 0
   if (asked || whole || !view.sides) return 1
   // The two poles come first among the marks.
   const near = cap[4] * POLE_COS - cap[5] * POLE_SIN

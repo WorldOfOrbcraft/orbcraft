@@ -351,7 +351,8 @@ describe('how far a view of a sphere reaches', () => {
   })
 
   test('the rectangle is taken wider by twice the precision of the projection', () => {
-    const at = precision => sphereView(framed(geoMercator().rotate([-45, 0]).center([0, 10]).scale(256 * 2 ** 7 / (2 * Math.PI)).translate([400, 250]).precision(precision), 800, 500))
+    // Without what is known of a Mercator map by its formula, which needs no such room: as for a map that is not known.
+    const at = precision => ({...sphereView(framed(geoMercator().rotate([-45, 0]).center([0, 10]).scale(256 * 2 ** 7 / (2 * Math.PI)).translate([400, 250]).precision(precision), 800, 500)), frame: null})
     const fine = at(0.5), coarse = at(4)
     // How far east of its middle the view reaches, in pixels of a map that is 256 * 128 pixels round the equator. The
     // rectangle ends 400 pixels east of the middle and is taken a pixel wider at a precision of half a pixel; seen from
@@ -403,8 +404,9 @@ describe('how far a view of a sphere reaches', () => {
       expect(reference.stray).toBeGreaterThan(reference.gap / 4 * 1.15)
       expect(reference.stray).toBeLessThan(reference.gap / 2 * 0.7)
       expect(reference.radius).toBeNull()
-      // A map without a clip circle: there is nothing else to tell of it, and no view at all.
-      expect(sphereView(projection)).toBeNull()
+      // A map without a clip circle: there is nothing else to tell of it but what its formula tells.
+      expect(sphereView(projection)).toMatchObject({shown: null, sides: null, outer: null})
+      expect(sphereView(projection).frame.cylindrical).toBe(true)
     }
     // The first of them from closer and closer by: told from where the border turns little enough, and then right.
     const outcomes = []
@@ -652,7 +654,11 @@ describe('what a view of a sphere needs of a shape', () => {
     const straight = commands(mercator(-40, 3000).precision(0), {type: 'LineString', coordinates: line})
     expect(straight.length).toBe(6)
     expect([straight[1], straight[4]]).toEqual([0, 800])
-    expect(sphereView(mercator(-40, 3000).precision(0))).toBeNull()
+    // Nothing is told of the rectangle by a cap then; what the formula of the map tells is told at any precision, and
+    // it does not tell this line to lie beyond a side.
+    const unsampled = sphereView(mercator(-40, 3000).precision(0))
+    expect(unsampled).toMatchObject({shown: null, sides: null})
+    expect(capState(unsampled, capOfLine(line.flat()), false)).toBe(1)
     // A ring round the south pole with one long edge, seen from the far side of the pole: the arc of that edge passes
     // south of the view and the straight line north of it, so that d3 fills the view.
     const round = [[[[-20, -60], [10, -60], [40, -65], [70, -78], [-130, -82], [-90, -74], [-55, -64], [-20, -60]]]]
@@ -661,7 +667,8 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(seamHeld(polar, cap, unitsIn(round))).toBe(true)
     expect(commands(mercator(-80, 20000), {type: 'MultiPolygon', coordinates: round}).length).toBe(0)
     expect(commands(mercator(-80, 20000).precision(0), {type: 'MultiPolygon', coordinates: round})).toEqual(['M', 0, 0, 'L', 800, 0, 'L', 800, 500, 'L', 0, 500, 'Z'])
-    expect(sphereView(mercator(-80, 20000).precision(0))).toBeNull()
+    // The ring holds a pole of the turned sphere, so the formula of the map is not asked about it.
+    expect(capState(sphereView(mercator(-80, 20000).precision(0)), cap)).toBe(1)
     // Resampling may be coarse: up to 4 pixels, and up to a thirty-second of the shorter side of the rectangle.
     expect(sphereView(make().precision(4)).sides).not.toBeNull()
     expect(sphereView(make().precision(4.01))).toBeNull()
@@ -679,7 +686,11 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(globe.shown).toBeNull()
     expect(globe.sides).toBeNull()
     expect(capState(globe, capOfPolygons([[ring(-160, -10, 5)]]))).toBe(0)
-    expect(capState(globe, capOfPolygons([[ring(60, 20, 5)]]))).toBe(1)
+    // A ring on the near side, far off the canvas: the formula of the globe's map puts it beyond the right side, which
+    // no cap tells at this precision.
+    expect(capState({...globe, frame: null}, capOfPolygons([[ring(60, 20, 5)]]))).toBe(1)
+    expect(capState(globe, capOfPolygons([[ring(60, 20, 5)]]))).toBe(0)
+    expect(capState(globe, capOfPolygons([[ring(10, 5, 2)]]))).toBe(1)
     expect(capState(globe, capOfPolygons([[ring(12, 6, 2)]]))).toBe(1)
   })
 

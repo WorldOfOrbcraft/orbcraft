@@ -205,9 +205,12 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * out when nothing of it is drawn, and of 64 ring points or more it is given without the runs
  * of ring points that lie beyond one side of the view, as `drawRegions` gives it; each polygon
  * of a MultiPolygon is judged by itself, and rings are read as d3 reads them, clockwise for an
- * outline. A projection whose clip rectangle cannot be judged (none, `precision(0)` or a coarse
- * precision, most of the globe shown) leaves only what its clip circle hides to be told, and
- * one without a circle then returns everything.
+ * outline. On the orthographic map of a globe and on Mercator and equirectangular maps a stretch
+ * or a polygon also goes when the map itself puts all of it beyond one side of the clip
+ * rectangle, at any precision and with `precision(0)` (`ViewFrame`). Any other projection whose
+ * clip rectangle cannot be judged (none, `precision(0)` or a coarse precision, most of the globe
+ * shown) leaves only what its clip circle hides to be told, and one without a circle then
+ * returns everything.
  *
  * Under a plane frame, whole lines and whole polygons are left out, each line of a
  * MultiLineString and each polygon of a MultiPolygon by itself: those that the clip rectangle

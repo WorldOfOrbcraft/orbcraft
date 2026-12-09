@@ -40,15 +40,17 @@ test('viewGeometry under views of a sphere: the same pixels from the positions t
       expect(views[name].given).toBeLessThan(out.total / 60)
       expect(views[name].givenMs).toBeLessThan(views[name].wholeMs / 5)
     }
-    // A map of most of the globe has nothing to leave out; a whole globe has its far side.
-    expect(views['map, far'].given).toBe(out.total)
+    // A map of most of the globe leaves out what its formula puts beyond one side of the canvas; a whole globe has its far side.
+    expect(views['map, far'].given).toBeLessThan(out.total * 0.8)
+    expect(views['map, far'].given).toBeGreaterThan(out.total * 0.6)
     expect(views['globe, whole'].given).toBeLessThan(out.total * 0.7)
     expect(views['globe, whole'].given).toBeGreaterThan(out.total * 0.4)
     // Without a clip rectangle the clip circle still tells what is hidden.
     expect(views['globe without a clip rectangle'].given).toBeLessThan(out.total * 0.7)
-    // Where a corner of the canvas lies off the globe, nothing is told of the clip rectangle: the far side goes, as it
-    // does of a whole globe, and no more.
-    expect(views['globe, its edge'].given).toBe(views['globe, whole'].given)
+    // Where a corner of the canvas lies off the globe, no cap holds what the clip rectangle shows; the formula of the
+    // globe's map still tells what lies beyond each side of it, besides the far side.
+    expect(views['globe, its edge'].given).toBeLessThan(views['globe, whole'].given / 10)
+    expect(views['globe, its edge'].givenMs).toBeLessThan(views['globe, its edge'].wholeMs / 5)
     // A circle that is not half the globe: what it cuts stays, what the rectangle does not show goes.
     expect(views.stereographic.given).toBeLessThan(out.total / 10)
     expect(errors).toEqual([])
