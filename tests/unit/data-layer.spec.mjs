@@ -148,6 +148,11 @@ test('sendCached passes a Brotli body through under an entity tag of its own and
   const fresh = send({'accept-encoding': 'gzip, deflate, br'})
   expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag, fresh.headers.vary]).toEqual([200, 'br', '"abc-br"', 'Accept-Encoding'])
   expect(fresh.body).toBe(body)
+  // The answer says how many bytes it sends, which Node leaves out of an answer to HEAD: the coded ones passed
+  // through, the decoded ones for the rest, and none with a 304.
+  expect(fresh.headers['content-length']).toBe(String(body.byteLength))
+  expect(send({'accept-encoding': 'gzip'}).headers['content-length']).toBe(String(Buffer.byteLength(text)))
+  expect(send({'accept-encoding': 'br', 'if-none-match': '"abc-br"'}).headers['content-length']).toBe(undefined)
   // A tag that comes quoted keeps its quotes.
   expect(send({'accept-encoding': 'br'}, {etag: '"abc"', body, encoding: 'br'}).headers.etag).toBe('"abc-br"')
   // A client that does not read Brotli gets the content itself under the plain tag, and is still told that the answer varies.

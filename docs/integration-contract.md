@@ -590,7 +590,11 @@ sites reported; see `docs/shared-content-design.md` §17 to §20):
   centroid of an area only. The names are imported from `/content` as before.
   For a page that tells legs apart at once and draws routes later, the first
   chunk falls from 10.5 kB (4.4 gzip) to 2.2 (1.1); with `portalEndpoints` on
-  the first screen, from 10.7 (4.4) to 7.8 (3.3).
+  the first screen, from 10.7 (4.4) to 7.8 (3.3). The second figure holds for
+  a page that takes nothing else of d3-geo: d3-geo is one module file, so
+  where a later chunk draws a map with it, a bundler that finds it wanted on
+  the first screen too puts all of it there (an atlas measured 10.2 kB more
+  in its entry and kept `portalEndpoints` out of it).
 - **No narrow entries for names of the root entry**: with one file for each
   module, one name imported from the root brings only what it needs (`wrapAngle`
   0.09 kB, `wrapSigned` 0.09, `definePlanet` 0.25, `LatestRequest` 0.31,

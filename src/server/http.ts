@@ -140,7 +140,11 @@ export function sendCached(request: RequestLike, response: ResponseLike, cached:
   response.statusCode = 200
   response.setHeader('Content-Type', cached.contentType ?? 'application/json; charset=utf-8')
   if (through) response.setHeader('Content-Encoding', coding)
-  response.end(through || !coding ? cached.body : coding === 'br' ? brotliDecompressSync(cached.body) : gunzipSync(cached.body))
+  const body = through || !coding ? cached.body : coding === 'br' ? brotliDecompressSync(cached.body) : gunzipSync(cached.body)
+  // Node counts the bytes of an answer to GET by itself and leaves the header out of an answer to HEAD, which
+  // is to carry the same one.
+  response.setHeader('Content-Length', String(body.byteLength))
+  response.end(body)
 }
 
 export interface OffsetPage {
