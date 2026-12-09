@@ -515,7 +515,11 @@ sites reported; see `docs/shared-content-design.md` §17 to §20):
     elsewhere; there a long line is cut at `view` only with `cut: true`, which
     is for lines drawn without dashes. A browser may then shade the edge of a
     stroke a little otherwise, for the path is another one: in Chromium up to 7
-    levels of 255, in 154 of the 5,851 pixels a test draws on.
+    levels of 255, in 154 of the 5,851 pixels a test draws on. A page that
+    draws only plane frames takes `planeGeometry(projection, {view, room,
+    cut})` instead, which does this and nothing for a sphere, and does not load
+    what a view of a sphere takes: bundled by itself and minified it is 5.5 kB
+    (2.4 gzip) where `viewGeometry` is 19.0 (7.8), d3-geo left out of both.
   - **What it does not do.** A projection whose clip rectangle cannot be
     judged leaves only what its clip circle hides to be told, and without a
     circle everything is returned: no clip rectangle, `precision(0)` or a
