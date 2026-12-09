@@ -315,6 +315,36 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.14.4 (what the sites reported after taking 0.14.3; see
+`docs/shared-content-design.md` §21):
+
+- **What lies beyond one side of a clip rectangle is told from the formula of
+  the map** (`/overlays`: `viewGeometry`, `drawRegions`) on the orthographic
+  map of a globe and on Mercator and equirectangular maps: at any precision, at
+  `precision(0)` too, and for a globe whose edge crosses the canvas. A host
+  that draws coastlines at `precision(0)` makes `viewGeometry(projection)` of
+  the projection as it draws with it. Described under `viewGeometry` below,
+  "Maps known by their formula".
+- **`planeGeometry(projection, {view, room, cut})`** (`/overlays`):
+  `viewGeometry` for plane frames alone, in a module that does not load what a
+  view of a sphere takes (5.5 kB minified, 2.4 gzip, where `viewGeometry` is
+  19.0 and 7.8).
+- **`localeNumber` writes negative numbers without a formatter** too, for
+  `en-US` and `zh-CN`: the grouped digits after a hyphen-minus, which is the
+  text of `Intl.NumberFormat`. The negative zero stays the formatter's.
+- **`sendCached` sets `Content-Length`** (`/server`) to the bytes it sends,
+  which Node leaves out of an answer to HEAD.
+- **Changed: `sendCached` gives a gzip body that it passes through an entity
+  tag of its own**, `"abc-gzip"` for `etag: 'abc'`, as it does for Brotli. A
+  client that holds the plain tag of such an answer gets a 200 once after the
+  upgrade and a 304 from then on.
+- **`PersistentByteStore.delete` and `clear` wait for the writes they touch**
+  (`/data`), hold back writes that come meanwhile, and give back the byte
+  budget of queued entries they remove.
+- **Two lines that 0.14.3 left out wrongly** on a Mercator or equirectangular
+  map with a clip circle set by hand are given to d3 whole again; see "What it
+  does not do" under `viewGeometry`.
+
 Added in 0.14.3 (three corrections to what a view of a sphere leaves out, found
 while the same rules were being prepared for lines; those rules for lines and
 any other geometry a host draws, as `viewGeometry`; and five smaller things the
