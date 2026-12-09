@@ -12,7 +12,7 @@ The lockfile verifies package integrity during a clean install.
 | root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
-| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints |
+| /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
@@ -29,7 +29,7 @@ The lockfile verifies package integrity during a clean install.
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
 | /render/worker | Serial latest-request worker scheduler and retained worker scene codec |
-| /server | Node only: read-only JSON handlers, ETag/304 and gzip passthrough, offset cursors, bbox parsing |
+| /server | Node only: read-only JSON handlers, ETag/304 with gzip and Brotli passthrough, offset cursors, bbox parsing |
 | /editor | WorldProject, JSON, history, geodesic brush |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
 | /worlds | authored example packs and provenance |
@@ -315,9 +315,10 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
-Added in 0.14.3 (two corrections to what a view of a sphere leaves out, found
-while the same rules were being prepared for lines; see
-`docs/shared-content-design.md` §17):
+Added in 0.14.3 (three corrections to what a view of a sphere leaves out, found
+while the same rules were being prepared for lines; those rules for lines and
+any other geometry a host draws, as `viewGeometry`; and five smaller things the
+sites reported; see `docs/shared-content-design.md` §17 to §20):
 
 - **A clip rectangle is asked only of a projection that draws arcs where they
   lie** (`/overlays`). d3 cuts at a clip rectangle after it has drawn: what it
@@ -344,20 +345,16 @@ while the same rules were being prepared for lines; see
     it draws itself).
   - **Now** the rectangle is asked only when `projection.precision()` exists and
     returns more than 0 and no more than 4 pixels or a thirty-second of the
-    shorter side of the rectangle, whichever is less. The cap that holds a view is
-    wider than the view by twice the largest gap between the 64 points taken on
-    its border: an eighth of that side or more where the scale is even, four
-    times the bound. Otherwise nothing is told of the rectangle. A clip circle
-    is still used, at any precision: d3 cuts along it on the sphere, arc by arc,
-    so what lies behind a globe is left out as before. Under a map projection
-    without resampling every region is projected for every view again, as
-    before 0.14.1, and the picture is d3's.
+    shorter side of the rectangle, whichever is less, and what is told is told
+    of the rectangle made wider by twice that precision on every side (the
+    third correction, below). Otherwise nothing is told of the rectangle. A
+    clip circle is still used, at any precision: d3 cuts along it on the sphere,
+    arc by arc, so what lies behind a globe is left out as before. Under a map
+    projection without resampling every region is projected for every view
+    again, as before 0.14.1, and the picture is d3's.
   - d3's default (0.707) and `createProjection` (0.5) are far inside the bound,
-    so nothing changes for them. At the bound itself, and at precisions from a
-    twentieth of it upwards, on canvases down to 40 pixels: 60,000 views, 73,600
-    shapes thinned, 9,900 left out by thinning and 48,800 by their caps, every
-    path and label point as d3 makes it of the whole shape; and of 52,500 sparse
-    shapes left out at a precision of 4, d3 draws none.
+    so nothing changes for them. The check against d3 at the bound itself, on
+    canvases down to 40 pixels, is among those listed below.
 - **A point that d3 may take for the one before it stays, with its neighbours**
   (`/overlays`). The clip circle of d3, which every azimuthal projection has,
   leaves out a point that lies within a millionth of a radian of the point
@@ -383,28 +380,227 @@ while the same rules were being prepared for lines; see
     line from the first of them, whatever the library does. Give it a level of
     detail that suits the scale (`createRegionPainter` picks one by pixel
     tolerance; `drawRegions` draws the geometry it is given).
+- **How far a view reaches is read off its rectangle more carefully**
+  (`/overlays`). What a clip rectangle shows is told by a cap round the middle
+  of 64 points on its border. 0.14.1 and 0.14.2 made that cap as wide as the
+  farthest of the points and twice the largest gap between two neighbours, which
+  holds a border that turns little from one point to the next.
+  - **Where that failed.** With the whole globe a few pixels wide and the middle
+    of the map next to the edge of the rectangle, the border runs most of the
+    way round the globe between two of the points. Of 34,000 views made that way
+    (twelve projections, 4 to 2,048 pixels round the equator), 2,665 were told
+    of, and in 94 of those the border reached beyond the cap, by up to 114°. So
+    it did in 16 of 28,789 views taken at the smallest scale at which their
+    rectangle was still told of, and in none of 25,693 views taken at random. A
+    region out there could be left out though the canvas shows it. No site draws
+    such a view and none reported one: it was found by measuring the rule
+    against the border itself, 1,536 points of it a view.
+  - **Now** the border is taken for an arc from each point to the next, whose
+    farthest reach is exact (it lies beyond both its ends only where the view
+    reaches more than a quarter turn from its middle), and a slack for what the
+    border strays from those arcs. The slack is read off the points: at each,
+    the angle by which the border turns there times the longer of the two steps
+    to its neighbours; the largest of these, and a sixteenth of the largest gap
+    at the least. A border that turns evenly strays by an eighth of that, one
+    that turns all at once by no more than that. Where it comes to more than a
+    quarter of the largest gap, 64 points are too few to say where the border
+    runs, and nothing is told of the rectangle. The points are taken on the
+    rectangle made wider by twice the precision of the projection, because d3
+    draws into the rectangle what passes that close to it: it keeps the middle
+    of each straight line within the precision of the arc, and the rest within
+    1.56 times that while the arc bends one way.
+  - **What it gives.** A tighter view: the cap is 1.017 times as wide as the
+    farthest point of the border on the views taken at random, where it was
+    1.238 times, and more views have sides (11,616 of 12,079 told, where 11,190
+    of 12,090 had). In the browser suite d3 is given 54%, 30% and 36% of the
+    ring points of the regions in view at 12, 40 and 160 times the whole map,
+    where it was given 67%, 32% and 36%; on the political map of an atlas
+    (146,000 ring points) it is given 13,837, 1,069 and 160 points at three
+    zooms, of which it draws 13,400, 954 and 71, where it was given 20,234,
+    1,552 and 192.
+  - **What it costs.** A view that shows most of the globe on a map is no
+    longer told of by its rectangle where its border turns too much: an
+    equirectangular map 800 by 420 pixels at 170 pixels a radian (270° of
+    longitude) is the nearest case found, a hair over the limit. Such a view
+    left out next to nothing before; every region is now given to d3 for it.
+    Reading a view takes 13 µs for a Mercator map and 19 µs for a globe.
 - **Checked against d3**, in what d3 writes to a canvas, with the rules as they
-  are now: 94,000 random views of the eleven projections (60,000 of them at
-  precisions up to the bound and on canvases down to 40 pixels, 10,000 with the
-  dense rings), 112,000 shapes thinned, 15,000 left out by thinning and 72,000 by
-  their caps: every command of every path is the same, and every label point, and
-  d3 draws nothing of what was left out. Each of the 15 new rules was weakened in
-  turn (the rectangle asked whatever the resampling, at `precision(0)`, at any
-  precision, without the bound of 4 pixels, without regard to its size, by its
-  longer side, of a projection that does not tell its precision; a close point
-  let go, close taken as a third of a millionth of a radian, the point before a
-  close one let go, the point after it, the point after one that d3 may have
-  left out, a run going on through a close point, a run starting at one, the end
-  of a run next to its start), 52 with those of 0.14.2, and a unit test fails
-  for each. In a browser, `drawRegions`, paths made by `warmRegionPaths` and the
-  painter draw the ring round the pole as d3 does at both precisions, pixel for
-  pixel.
+  are now. The border: 66,000 views of twelve projections (a third at random, a
+  third at the smallest scale that is told of, a third with globes of a few
+  pixels), 27,231 told of: none whose border, or what d3 may draw beside it,
+  reaches beyond the cap or one of the sides. Polygons: 108,000 random views
+  (canvases down to 40 pixels, precisions up to the bound, rings up to 25 times
+  as dense, the middle of the map on and off the canvas), 499,536 shapes, 130,435
+  thinned, 19,245 left out by thinning and 76,292 by their caps: every command of
+  every path is the same, and every label point. At the cut of the map: 20,000
+  views, 18,394 polygons left out and 48,825 judged to close inside their caps,
+  of none of which d3 draws anything. Lines are listed under `viewGeometry`.
+  Each rule was weakened in turn, 78 in all with those of 0.14.2, and a
+  unit test fails for each. For the three corrections: the rectangle asked
+  whatever the resampling, at `precision(0)`, at any precision, without the
+  bound of 4 pixels, without regard to its size, by its longer side, of a
+  projection that does not tell its precision; a close point let go, close
+  taken as a third of a millionth of a radian, the point before a close one let
+  go, the point after it, the point after one that d3 may have left out, a run
+  going on through a close point, a run starting at one, the end of a run next
+  to its start; the rectangle not widened, or by once or three times the
+  precision; the slack without its floor, with half or twice the floor, without
+  the turns; a border let turn twice or half as much, or as it likes; the turn
+  taken with the shorter step, the one before or the one after, between chords,
+  to one hand only, from the way back, or at a corner of the rectangle; an arc
+  taken for its ends, for more than its ends at any distance, at twice or half
+  its length; the gap taken straight through the globe; the last of the points
+  left out; the point opposite the middle of the view not looked for. In a
+  browser, `drawRegions`, paths made by `warmRegionPaths` and the painter draw
+  the ring round the pole as d3 does at both precisions, pixel for pixel, and
+  180 views of nine projections as before.
 - **What the thinning keeps in memory** (not said in 0.14.2): the ring points of
   a region as unit vectors, 24 bytes a point, from the first view that shows a
   region of 64 ring points or more in part, or that has any region beyond it at
   the cut of the map, until the geometry object of that region is dropped. For a
   layer of 146,000 ring points that is 3.5 MB once every region has been judged
   that way.
+- **`viewGeometry(projection, {view, room, cut})`** (`/overlays`) gives a host
+  the same for what it draws itself with `geoPath`: coastlines, rivers, borders,
+  graticules, routes. It returns a function for the projection as it stands,
+  which returns of a geometry, a feature or a list of features what d3 needs for
+  the picture it would draw of all of it: the argument itself when nothing can
+  be left out, `null` when nothing of it is drawn, and otherwise a copy that
+  shares the positions of the argument and holds fewer of them. Nothing in the
+  argument is changed. Make the function again when the projection has changed.
+
+  ```ts
+  import {viewGeometry} from '@dajiaohuang/orbcraft/overlays'
+
+  const needed = viewGeometry(projection)       // once a frame, or once a view
+  for (const line of coastlines) {
+    const left = needed(line)                   // the line, parts of it, or null
+    if (left) path(left)                        // path = geoPath(projection, context)
+  }
+  ```
+
+  - **On a sphere, lines.** A line is kept as stretches of up to 32 points
+    within 15° of the first, each with a cap and the length of its longest edge.
+    d3 is given the parts that are left when every stretch is taken out of which
+    it draws nothing: those behind a clip circle, those beyond what the clip
+    rectangle shows, and those beyond one side of that in edges short enough to
+    be drawn where they lie (the rules of 0.14.2 for the ring points of a
+    region). A part runs from the first point of a stretch to the last point of
+    a later one, so every edge that crosses the rectangle keeps both its ends.
+    d3 ends a subpath where a line leaves its clip rectangle anyway: the path is
+    the same, command for command, and a dashed stroke keeps its dashes. A line
+    that comes back in several parts is a `MultiLineString`.
+  - **Clip circles.** Under half a globe (`clipAngle(90)`) a stretch that the
+    edge of the globe cuts through goes like any other when the view does not
+    show it and both its ends lie more than two millionths of a radian clear of
+    the edge. Under any other circle such a stretch is always given to d3,
+    which may draw along the circle what the line itself does not hold. No
+    stretch ends at a point that d3 would take for the one before it.
+  - **On a sphere, the rest.** A polygon is left out when nothing of it is
+    drawn, and of 64 ring points or more it comes without the runs of ring
+    points beyond one side of the view, as `drawRegions` gives it. Each polygon
+    of a `MultiPolygon` is judged by itself; rings are read as d3 reads them,
+    clockwise for an outline, and one that d3 takes for the rest of the globe is
+    given as it is. Points are returned as they are. A feature keeps its id and
+    properties, a list its other members.
+  - **Under a plane frame** (`planeFrameProjection`, any `geoIdentity`), whole
+    lines and whole polygons are left out, each line of a `MultiLineString` and
+    each polygon of a `MultiPolygon` by itself: those that the clip rectangle of
+    the projection cuts away, and, when `view: [x0, y0, x1, y1]` is given in the
+    coordinates the projection puts out, those that lie more than `room` (64 by
+    default, for the width of a stroke or a shadow) clear of it. A line of more
+    than 64 edges also comes without its runs of 32 edges that the clip
+    rectangle cuts away, with the same path for d3 to draw. Without a clip
+    rectangle d3 draws all of a line, and a part of it would start its dashes
+    elsewhere; there a long line is cut at `view` only with `cut: true`, which
+    is for lines drawn without dashes. A browser may then shade the edge of a
+    stroke a little otherwise, for the path is another one: in Chromium up to 7
+    levels of 255, in 154 of the 5,851 pixels a test draws on.
+  - **What it does not do.** A projection whose clip rectangle cannot be
+    judged leaves only what its clip circle hides to be told, and without a
+    circle everything is returned: no clip rectangle, `precision(0)` or a
+    precision above the bound of the first correction, a view that shows most of
+    the globe, and a canvas with a corner off the map. The last is every globe
+    whose edge crosses the canvas: only the far side of it goes then (61,085 of
+    120,001 points of a line round the world are still given at a scale of 326
+    pixels a radian on a canvas of 390 by 700, where 26,922 are in view; at 494
+    pixels a radian, with the canvas inside the globe, 14,334 are given for
+    12,875 in view). A view of the rectangle and the globe together is not made
+    yet.
+  - **Measured** (Bun, a canvas of 390 by 700, d3 writing to a context that
+    counts; median of 41 runs, with the judging): one line of 120,001 points
+    round the world on a Mercator map at 163, 326 and 652 pixels a radian, 8.2 →
+    6.0, 8.7 → 1.5 and 11.0 → 0.6 ms (87,287, 23,173 and 6,483 points given); on
+    a globe at 81 and 652, 8.5 → 5.5 and 12.0 → 0.9 ms. A coast of 300 lines of
+    500 points: Mercator at zooms 3, 5 and 7, 10.3 → 1.8, 17.4 → 0.4 and 20.5 →
+    0.1 ms (31,095, 3,934 and 499 of 150,000 points given); a graticule of 2,573
+    points at zooms 5 and 9, 0.45 → 0.05 and 1.26 → 0.04 ms. A map that shows
+    everything gets everything, at the cost of the judging (0.03 ms). The first
+    call makes the stretches: 3.0 ms for 150,000 points, and they take 4.7 bytes
+    a point until the array of positions is dropped. In Chromium, 382,616 points
+    of lines on a canvas of 800 by 500: a close view of a map 77.8 → 0.7 ms a
+    frame (2,620 points given), of a globe 92.8 → 1.5 (4,320), a stereographic
+    map 122.3 → 8.9 (26,568), each with the same pixels.
+  - **Checked against d3**: 128,000 random views of twelve projections (clip
+    circles of half the globe and others, none, dense lines, lines along the
+    edge of the globe, canvases down to 40 pixels, the middle of the map on and
+    off the canvas), 665,340 lines, 414,425 given in part and 68,975 not at
+    all, 1,245 million points made 281 million: the same path from d3, command
+    for command, for every one. (For 174 of them d3 itself fails on the whole
+    line, and on what is left of it alike.) Plane frames: 4,000 views, 24,000
+    shapes, the same paths. Of 102 rules weakened in turn a unit test fails for
+    100; the other two change no result (a line of one point, and making the
+    runs of a line that is not cut).
+- **`mountViewport` reads the size of its host when it has changed** (`/view`).
+  It read `getBoundingClientRect()` for every frame, which makes the browser lay
+  the page out there and then: a frame that follows a change to the page paid for
+  that layout inside the drawing (an atlas reported the read). The size is now
+  read when it is first needed and after a `ResizeObserver` has told of a
+  change; the frames between use it as read (20 frames without a read in the
+  browser test, one read after a resize). New `frame()` returns the frame from
+  the size as last read;
+  `measure()` and `flush()` read it anew, for a host whose box changed in a way
+  the observer does not tell of (a CSS transform) or within the same task.
+  `mountMapView` pans and zooms with `frame()`.
+- **`localeNumber(value, locale)`** is exported from `/content`: the digits of
+  a number in groups of three, as `Intl.NumberFormat` of `en-US` or `zh-CN`
+  writes them, without making a formatter for a whole number that is not
+  negative (0.14.2) or, new, for a positive number with one to three digits
+  after the point, as the edge of a window of years has (4,031.5; an atlas
+  measured 25 to 54 ms at a quarter of the processor's speed for the first
+  formatter its home page made for such a label). The same text as the
+  formatter for 320,000 numbers of each of the two locales; everything else
+  goes to the formatter as before.
+- **`sendCached` passes Brotli through** (`/server`). `{etag, body, encoding:
+  'br'}` sends the Brotli copy a build made as it is to a client that accepts
+  `br`, under the entity tag with `-br` appended and `Vary: Accept-Encoding`,
+  and decoded under the plain tag to the rest; `encoding: 'gzip'` says what
+  `gzip: true` says. A CDN compresses an answer itself, and much less than a
+  build does at quality 11 (a site measured 56.0 kB instead of 34.6 for its
+  largest document). `acceptsEncoding(request, 'br' | 'gzip')` tells before the
+  bytes are fetched: a coding counts when Accept-Encoding names it with a
+  weight above zero, which now holds for gzip too (`gzip;q=0` used to be taken
+  for acceptance).
+- **Telling the legs of a journey apart no longer brings their routes along**
+  (`/content`). `isEndpointLeg`, `isCrossFrameLeg`, `legProgress` and
+  `anchorFrame` shared a module with the code that draws routes, and a bundler
+  puts a module in one chunk: a first screen that used one of them got the
+  routes and what they take of d3-geo. They are in a module of their own now,
+  without d3; `anchorPosition` and `portalEndpoints` in another, with d3's
+  centroid of an area only. The names are imported from `/content` as before.
+  For a page that tells legs apart at once and draws routes later, the first
+  chunk falls from 10.5 kB (4.4 gzip) to 2.2 (1.1); with `portalEndpoints` on
+  the first screen, from 10.7 (4.4) to 7.8 (3.3).
+- **No narrow entries for names of the root entry**: with one file for each
+  module, one name imported from the root brings only what it needs (`wrapAngle`
+  0.09 kB, `wrapSigned` 0.09, `definePlanet` 0.25, `LatestRequest` 0.31,
+  `mapDisplayDetail` 5.5, `createProjection` 19.7 with d3's projections;
+  minified by Vite 8).
+- **`createViewRaster`, two things not said before**: `draw` puts its bitmap
+  on the canvas over what is there, so clear the canvas first when the picture
+  does not cover all of it; and `paint` draws on a larger canvas with the
+  transform of the context moved by the margin, so it may add to that transform
+  but not replace it (`setTransform`, `resetTransform`).
 
 Added in 0.14.2 (regions off the canvas not projected under plane frames; of a
 region partly in view on a sphere, only the points the view needs; a map kept as
@@ -1212,7 +1408,9 @@ for an existing protocol, and `nextOffset(rows, kept)` gives a numeric next offs
 kept when the host trims a page by size. `limitParam: null` fixes the page size,
 and `invalidCursorMessage` keeps the application's message.
 `sendCached` sends bytes with a strong ETag, answers a matching If-None-Match
-with 304 and passes stored gzip through to clients that accept it.
+with 304 and passes stored gzip or Brotli (`encoding: 'br'`, under the tag with
+`-br` appended) through to clients that accept it, decoding for the rest;
+`acceptsEncoding(request, coding)` tells which a request takes.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next
 cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
 one for content pinned to a release, one for content a database write changes.

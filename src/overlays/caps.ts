@@ -91,14 +91,31 @@ export function capOfLine(xy: ArrayLike<number>): Cap | null {
   }
   const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
   if (!(length > 1e-9)) return null
-  const cx = sx / length, cy = sy / length, cz = sz / length
+  return capAround(unit, count, sx / length, sy / length, sz / length)
+}
+
+/** The cap round a centre that holds the first `count` points of `unit`, or null when one of them lies more than 80° from it. */
+function capAround(unit: Float64Array, count: number, cx: number, cy: number, cz: number): Cap | null {
   let least = 1
-  for (let k = 0; k < count; k++) {
-    const d = unit[k * 3] * cx + unit[k * 3 + 1] * cy + unit[k * 3 + 2] * cz
+  for (let j = 0, end = count * 3; j < end; j += 3) {
+    const d = unit[j] * cx + unit[j + 1] * cy + unit[j + 2] * cz
     if (!(d > WIDEST)) return null
     if (d < least) least = d
   }
   return capOf(cx, cy, cz, Math.acos(Math.min(1, least)) + 1e-9)
+}
+
+/**
+ * A cap that holds the first `count` points of `unit`, three numbers a point, and so the
+ * great-circle arcs between them; null when they spread over more than 80° from their mean
+ * direction.
+ */
+export function capOfUnits(unit: Float64Array, count: number): Cap | null {
+  let sx = 0, sy = 0, sz = 0
+  for (let j = 0, end = count * 3; j < end; j += 3) {sx += unit[j]; sy += unit[j + 1]; sz += unit[j + 2]}
+  const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
+  if (!(length > 1e-9)) return null
+  return capAround(unit, count, sx / length, sy / length, sz / length)
 }
 
 interface Settings {
@@ -120,6 +137,8 @@ export interface ViewSides {
   m: Float64Array
   /** A point p lies beyond side k when the product of p and centre k is greater than entry k. */
   t: Float64Array
+  /** The sine of the angle of which entry k of `t` is the cosine: how wide side k is. */
+  w: Float64Array
   /** Unit vector of the centre of the view. */
   centre: Float64Array
   /** Cosine of the longest arc that may stand in for a run of points. */
@@ -137,10 +156,12 @@ const LONGEST_CHORD = 10 * RAD
 /**
  * The sides of a view that a cap with the given centre and radius holds, from the points of its
  * border as unit vectors. Seen from a direction at right angles to the centre, the point of the
- * view that lies farthest that way is on its border; `slack` is the angle the border may stray
- * from the points taken on it.
+ * view that lies farthest that way is on its border. `slack` is the angle the border may stray
+ * from the arcs between the points taken on it, and `arc` the cosine of half the longest of
+ * those arcs: an arc reaches farther towards the centre of a side than both its ends by no more
+ * than that cosine tells.
  */
-function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: number, radius: number, slack: number): ViewSides | null {
+function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: number, radius: number, slack: number, arc: number): ViewSides | null {
   if (!(radius < WIDEST_SIDED)) return null
   // A direction along the view, at right angles to its centre: from the middle of its left side to the middle of its right side.
   const right = (SIDE + (SIDE >> 1)) * 3, left = (3 * SIDE + (SIDE >> 1)) * 3
@@ -158,7 +179,7 @@ function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: 
   }
   ex /= length; ey /= length; ez /= length
   const fx = cy * ez - cz * ey, fy = cz * ex - cx * ez, fz = cx * ey - cy * ex
-  const m = new Float64Array(SIDES * 3), t = new Float64Array(SIDES)
+  const m = new Float64Array(SIDES * 3), t = new Float64Array(SIDES), wide = new Float64Array(SIDES)
   for (let k = 0; k < SIDES; k++) {
     const turn = k * Math.PI / 4, c = Math.cos(turn), s = Math.sin(turn)
     const mx = m[k * 3] = c * ex + s * fx, my = m[k * 3 + 1] = c * ey + s * fy, mz = m[k * 3 + 2] = c * ez + s * fz
@@ -167,22 +188,36 @@ function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: 
       const d = mx * unit[i] + my * unit[i + 1] + mz * unit[i + 2]
       if (d > most) most = d
     }
-    // Never wider than half the globe, whatever the border does.
-    t[k] = Math.max(1e-6, most + slack)
+    // Never wider than half the globe, whatever the border does. The centre is the mean of the points, so some point lies this way of it.
+    t[k] = Math.max(1e-6, most / arc + slack)
+    wide[k] = Math.sqrt(Math.max(0, 1 - t[k] * t[k]))
   }
-  return {m, t, centre: Float64Array.of(cx, cy, cz), chord: Math.cos(Math.min(radius / 2, LONGEST_CHORD))}
+  return {m, t, w: wide, centre: Float64Array.of(cx, cy, cz), chord: Math.cos(Math.min(radius / 2, LONGEST_CHORD))}
 }
 
 /**
- * A cap that holds everything the clip rectangle of a projection shows, with the sides of that
- * view, or null when that cannot be told: part of the rectangle lies off the map, or it shows
- * most of the globe.
+ * A cap that holds everything a rectangle of the map shows, with the sides of that view, or
+ * null when that cannot be told: part of the rectangle lies off the map, it shows most of the
+ * globe, or its border turns too much between the points taken on it.
  *
  * The rectangle's border is carried back to the sphere at 64 points, each checked by projecting
  * it again. Seen from any centre, the farthest point of what the rectangle shows lies on that
- * border unless the point opposite the centre is shown too, which is checked. The radius is the
- * distance to the farthest border point, widened by twice the largest gap between neighbouring
- * points for what the border does between them.
+ * border unless the point opposite the centre is shown too, which is checked. Between two
+ * neighbouring points the border is taken to run along the great-circle arc that joins them,
+ * give or take a slack. Such an arc reaches farther from the centre than both its ends only
+ * beyond a quarter turn from the centre, and then by no more than the cosine of half the arc
+ * tells, which is allowed for.
+ *
+ * The slack is read off the points themselves. At a point the border turns by the angle between
+ * the arcs to its two neighbours on the same side of the rectangle, and it strays from those
+ * arcs by no more than that angle times the longer of the two: a border that turns evenly
+ * strays by an eighth of that, and one that turns all at once, at whatever place between two
+ * points, by no more than that. A corner of the rectangle is a point taken, and the border may
+ * turn there as it likes. The largest such amount is the slack, and a sixteenth of the largest
+ * gap between neighbours at the least, for a border that turns one way and then the other
+ * between two points. A slack of more than a quarter of the largest gap says that the points
+ * lie too far apart to tell where the border runs, as when the whole globe is drawn a few
+ * pixels across and the rectangle passes close by it; nothing is told then.
  */
 function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number, y1: number): {cap: Cap; sides: ViewSides | null} | null {
   const invert = projection.invert
@@ -205,16 +240,24 @@ function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number
   const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
   if (!(length > 1e-6)) return null
   const cx = sx / length, cy = sy / length, cz = sz / length
-  let far = 1, gap = 1
+  // The largest gap between neighbours, and the most the border may stray from the arc between two of them.
+  let far = 1, gap = 0, stray = 0, before = 0
   for (let i = 0; i < count; i++) {
     const a = i * 3, b = (i + 1) % count * 3
     const d = unit[a] * cx + unit[a + 1] * cy + unit[a + 2] * cz
     if (d < far) far = d
-    const g = unit[a] * unit[b] + unit[a + 1] * unit[b + 1] + unit[a + 2] * unit[b + 2]
-    if (g < gap) gap = g
+    const g = apart(unit, a, b)
+    if (g > gap) gap = g
+    // A corner of the rectangle is a point of its own: the border turns there.
+    if (i % SIDE !== 0) {
+      const by = turnAt(unit, a - 3, a, b) * Math.max(before, g)
+      if (by > stray) stray = by
+    }
+    before = g
   }
-  const slack = 2 * Math.acos(Math.max(-1, Math.min(1, gap))) + 1e-6
-  const radius = Math.acos(Math.max(-1, Math.min(1, far))) + slack
+  if (!(stray <= gap / 4)) return null
+  const slack = Math.max(gap / 16, stray) + 1e-6, arc = Math.cos(gap / 2)
+  const radius = Math.acos(Math.max(-1, Math.min(1, far < 0 ? far / arc : far))) + slack
   if (!(radius < Math.PI)) return null
   // The point opposite the centre: shown when it projects into the rectangle and comes back as itself.
   const opposite = projection([Math.atan2(-cy, -cx) / RAD, Math.asin(Math.max(-1, Math.min(1, -cz))) / RAD])
@@ -224,7 +267,29 @@ function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number
     const lon = back[0] * RAD, lat = back[1] * RAD, c = Math.cos(lat)
     if (-(c * Math.cos(lon) * cx + c * Math.sin(lon) * cy + Math.sin(lat) * cz) > 1 - 1e-8) return null
   }
-  return {cap: capOf(cx, cy, cz, radius), sides: sidesOf(unit, count, cx, cy, cz, radius, slack)}
+  return {cap: capOf(cx, cy, cz, radius), sides: sidesOf(unit, count, cx, cy, cz, radius, slack, arc)}
+}
+
+/**
+ * The angle by which a line turns at point `a` of an array of unit vectors, from the arc that
+ * comes from `p` to the arc that goes on to `b`: 0 when the three lie along one great circle
+ * in that order, a half turn when the line goes back the way it came.
+ */
+function turnAt(unit: Float64Array, p: number, a: number, b: number): number {
+  const ax = unit[a], ay = unit[a + 1], az = unit[a + 2]
+  // The two neighbours as seen from the point, in the plane that touches the sphere there.
+  let ux = unit[b] - ax, uy = unit[b + 1] - ay, uz = unit[b + 2] - az
+  let vx = unit[p] - ax, vy = unit[p + 1] - ay, vz = unit[p + 2] - az
+  const ua = ux * ax + uy * ay + uz * az, va = vx * ax + vy * ay + vz * az
+  ux -= ua * ax; uy -= ua * ay; uz -= ua * az
+  vx -= va * ax; vy -= va * ay; vz -= va * az
+  return Math.atan2(Math.abs(ax * (uy * vz - uz * vy) + ay * (uz * vx - ux * vz) + az * (ux * vy - uy * vx)), -(ux * vx + uy * vy + uz * vz))
+}
+
+/** The angle between two unit vectors of an array, from the distance between them: exact for points close together. */
+function apart(unit: Float64Array, a: number, b: number): number {
+  const dx = unit[a] - unit[b], dy = unit[a + 1] - unit[b + 1], dz = unit[a + 2] - unit[b + 2]
+  return 2 * Math.asin(Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2))
 }
 
 /** What a projection of a sphere can show, for leaving out what it cannot. */
@@ -239,12 +304,26 @@ export interface SphereView {
   inner: Cap | null
   outer: Cap | null
   /**
+   * When the projection has a clip circle: the cosines of the angles two millionths of a radian
+   * short of the circle and as far beyond it, then the first of those angles and its sine. A
+   * point nearer the centre than the first angle or farther than the second is one that d3
+   * cannot take for a point of the circle (`clearOfCircle`).
+   */
+  rim: Float64Array | null
+  /**
+   * True when the clip circle is half the globe, as d3 takes it (the cosine of its angle within a
+   * millionth of 0). d3 then cuts an edge only where one of its ends is hidden. Under any other
+   * circle it also looks at each edge whose ends lie on the same side for a passage through the
+   * circle, and is not to be relied on there for a point on the circle itself.
+   */
+  half: boolean
+  /**
    * The turned x and y of a point as two rows of three numbers, when polygons have to keep
    * clear of the half circle where the projection is cut; null when the clip circle keeps
    * everything clear of it.
    */
   seam: Float64Array | null
-  /** A cap that holds what the clip rectangle shows, when that can be told and the projection draws arcs where they lie (`resampled`). */
+  /** A cap that holds what the clip rectangle shows, when that can be told and the projection draws arcs where they lie (`resampling`). */
   shown: Cap | null
   /** What lies beyond the view on each side, when there is such a cap and the view is narrow enough for its sides to be told. */
   sides: ViewSides | null
@@ -275,18 +354,25 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (!(angle >= 0 && angle <= 180)) return null
   const circle = angle > 0 && angle < 180
   const turned = geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])
-  let inner: Cap | null = null, outer: Cap | null = null
+  let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null
+  // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
+  const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
   if (circle) {
     // The circle is centred on the point that the rotation brings to longitude 0, latitude 0.
     const centre = new Float64Array(3)
     unitOf(turned.invert([0, 0]), centre, 0)
     inner = capOf(centre[0], centre[1], centre[2], Math.max(0, angle * RAD - 1e-6))
     outer = capOf(centre[0], centre[1], centre[2], Math.min(Math.PI, angle * RAD + 1e-6))
+    const within = Math.max(0, angle * RAD - RIM)
+    rim = Float64Array.of(Math.cos(within), Math.cos(Math.min(Math.PI, angle * RAD + RIM)), within, Math.sin(within))
   }
   let shown: Cap | null = null, sides: ViewSides | null = null
   const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
-  if (extent && resampled(projection, extent) && trusted(projection, turned, angle)) {
-    const held = extentCap(projection, extent[0][0], extent[0][1], extent[1][0], extent[1][1])
+  const precision = resampling(projection, extent)
+  if (extent && precision > 0 && trusted(projection, turned, angle)) {
+    // What d3 may draw into the rectangle: the arcs that pass within twice the precision of it.
+    const wider = 2 * precision
+    const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider)
     if (held) {shown = held.cap; sides = held.sides}
   }
   if (!circle && !shown) return null
@@ -302,29 +388,49 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
   }
-  return {marks, inner, outer, seam, shown, sides}
+  return {marks, inner, outer, rim, half, seam, shown, sides}
+}
+
+/**
+ * How near the clip circle a point has to lie for d3 to take it for the point where an edge
+ * crosses the circle, with room: within a millionth of a radian in both turned coordinates is
+ * within 1.42 millionths, whatever the turn.
+ */
+const RIM = 2e-6
+/**
+ * True when a point, as a unit vector, lies more than two millionths of a radian from the clip
+ * circle of the view, or the view has none. Where an edge enters its clip circle d3 starts from
+ * the point on the circle, and leaves out the end of the edge when it takes the two for one.
+ */
+export function clearOfCircle(view: SphereView, x: number, y: number, z: number): boolean {
+  const rim = view.rim, outer = view.outer
+  if (!rim || !outer) return true
+  const d = x * outer[0] + y * outer[1] + z * outer[2]
+  return d > rim[0] || d < rim[1]
 }
 
 /** The coarsest resampling, in pixels, under which a clip rectangle is taken to cut arcs where they lie. */
 const COARSEST = 4
 /**
- * True when d3 draws arcs where they lie, as far as the clip rectangle can tell: the projection
- * resamples them, to a precision that is small against the rectangle (a thirty-second of its
- * shorter side, and never more than 4 pixels).
+ * The precision, in pixels, to which d3 draws arcs where they lie, as far as the clip rectangle
+ * can tell, and 0 when it does not: the projection has to resample them, to a precision that is
+ * small against the rectangle (a thirty-second of its shorter side, and never more than 4
+ * pixels).
  *
  * The clip rectangle cuts what d3 has drawn on the map, which is straight lines between the
- * points it projected. Resampling keeps those lines within the precision of the arcs, and the
- * cap that holds a view is wider than the view by more than that. Without resampling
- * (`precision(0)`) the line between two projected points runs wherever the map puts it, however
- * far from the arc: across a view that the arc keeps clear of, when the two points are far
- * apart. A clip circle is another matter: d3 cuts along it on the sphere, arc by arc, whatever
- * the precision.
+ * points it projected. Resampling keeps the middle of each of those lines within the precision
+ * of the arc, and the rest of it within half as much again as long as the arc bends one way;
+ * the view is therefore taken of a rectangle that is wider by twice the precision on every
+ * side. Without resampling (`precision(0)`) the line between two projected points runs wherever
+ * the map puts it, however far from the arc: across a view that the arc keeps clear of, when
+ * the two points are far apart. A clip circle is another matter: d3 cuts along it on the
+ * sphere, arc by arc, whatever the precision.
  */
-function resampled(projection: GeoProjection, extent: [[number, number], [number, number]]): boolean {
+function resampling(projection: GeoProjection, extent: [[number, number], [number, number]] | null): number {
   const precision = (projection as unknown as {precision?: () => number}).precision
-  if (typeof precision !== 'function') return false
+  if (!extent || typeof precision !== 'function') return 0
   const value = precision.call(projection)
-  return value > 0 && value <= Math.min(COARSEST, Math.min(extent[1][0] - extent[0][0], extent[1][1] - extent[0][1]) / 32)
+  return value > 0 && value <= Math.min(COARSEST, Math.min(extent[1][0] - extent[0][0], extent[1][1] - extent[0][1]) / 32) ? value : 0
 }
 
 /** True when the projection brings some points of what it shows back to where they came from. */
@@ -517,13 +623,77 @@ function shortArc(chord: number, cx: number, cy: number, cz: number, ax: number,
 }
 
 /**
+ * True when d3 draws nothing into a view of a line whose points a cap holds, because the cap
+ * lies beyond one side of the view and every edge of the line is one that d3 draws where it
+ * lies. `longest` is the cosine of the longest of those edges. The edges are judged as
+ * `shortArc` judges an arc, with the cap standing for their ends: no longer than `chord` tells,
+ * or no longer than 10° with the whole cap four times that length from the centre of the view.
+ */
+export function capBeyondSide(sides: ViewSides, cap: Cap, longest: number): boolean {
+  const x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
+  if (!(longest >= sides.chord)) {
+    if (!(longest >= LONGEST_COS)) return false
+    const centre = sides.centre, d = x * centre[0] + y * centre[1] + z * centre[2]
+    // The cosine of the angle from the centre of the view to the nearest point of the cap, which does not hold that centre.
+    if (!(d < cos)) return false
+    if (!(d * cos + Math.sqrt(1 - d * d) * sin <= 8 * longest * longest * (longest * longest - 1) + 1)) return false
+  }
+  const m = sides.m, t = sides.t, wide = sides.w
+  // Beyond side k: nearer to its centre than the side is wide, by more than its own radius.
+  for (let k = 0, j = 0; k < SIDES; k++, j += 3) if (cos > t[k] && m[j] * x + m[j + 1] * y + m[j + 2] * z > t[k] * cos + wide[k] * sin + 1e-12) return true
+  return false
+}
+
+/**
+ * What a view makes of a stretch of a line: 1 when d3 draws nothing of it and the line may be
+ * cut at the two ends of the stretch without a change to what d3 draws of the rest, 2 when that
+ * is so as long as both ends of the stretch are clear of the clip circle (`clearOfCircle`), and
+ * 0 when d3 has to be given the stretch. `cap` holds the points of the stretch, its first and
+ * its last among them, and `longest` is the cosine of its longest edge.
+ *
+ * Nothing of it is drawn when `capState` says so of the cap, or when the cap lies beyond one
+ * side of the view in edges short enough for d3 to draw them where they lie (`capBeyondSide`).
+ * Its two ends are then points that the view does not show either, and what d3 makes of the
+ * edges on from them depends on nothing but those points: its clipping carries the point before
+ * from one point to the next, and no more. Two things are left out of what it carries. A point
+ * that d3 takes for the one before it (`TIGHT`) is not passed on at all, so the caller lets no
+ * stretch end at such a point. And where an edge enters a clip circle d3 starts from the point
+ * on the circle and leaves out the end of the edge when it takes the two for one, so that what
+ * comes after starts from another point than the end of the edge: neither end of a stretch may
+ * be such a point. That is sure of a stretch that lies outside the circle altogether, where d3
+ * passes nothing on, and of one that lies inside it altogether by two millionths of a radian;
+ * of any other the two ends have to be looked at.
+ *
+ * The two ends settle it only where the circle is half the globe (`half`). Under any other
+ * circle d3 also looks for a passage through the circle between two points on the same side of
+ * it, and draws things then that no end of a stretch tells of. Under a circle narrower than half
+ * the globe it takes a point on the circle itself, between two hidden points, for such a passage
+ * and draws the chord of the circle along that edge. Under a wider one it asks the edge from the
+ * last point of a chain it left out (`TIGHT`) whether it passes through what is hidden, and then
+ * draws the arc from the first point of the chain, which may pass through it where that edge
+ * does not: a line across the middle of the map. A stretch that such a circle cuts is always
+ * given to d3, which then draws of the parts what it draws of the whole line.
+ */
+export function stretchUnseen(view: SphereView, cap: Cap, longest: number): 0 | 1 | 2 {
+  const state = capState(view, cap, false)
+  if (state === 2) return capBeyondSide(view.sides!, cap, longest) ? 1 : 0
+  if (state !== 0) return 0
+  const outer = view.outer, rim = view.rim
+  if (!outer || !rim) return 1
+  const d = cap[0] * outer[0] + cap[1] * outer[1] + cap[2] * outer[2]
+  if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return 1
+  if (rim[2] > cap[3] && d > cap[4] * rim[0] + cap[5] * rim[3]) return 1
+  return view.half ? 2 : 0
+}
+
+/**
  * The square of the arc under which d3 may take a point for the one before it. Its clip circle,
  * which every azimuthal projection has, leaves out a point that lies within a millionth of a
  * radian of the point before it in both turned coordinates: within 1.42 millionths of it, that
  * is, whatever the turn. A chain of such points is left out but for its first, however far the
  * chain goes.
  */
-const TIGHT = 1.5e-6 ** 2
+export const TIGHT = 1.5e-6 ** 2
 /**
  * Writes the last point of a stretch to `stay`, after the point before it when d3 may take the
  * last point for the first one, which becomes its neighbour: with its own neighbour kept, d3

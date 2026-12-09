@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'bun:test'
-import {geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoInterpolate, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
-import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
+import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoInterpolate, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
+import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, stretchUnseen, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
 
 const RAD = Math.PI / 180
 const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
@@ -215,6 +215,261 @@ const someShape = (random, eye, view) => {
   }
 }
 
+/** The border of a rectangle of a map on the sphere, `each` points to a side from each corner on, in the order the library takes them; null when one of them is off the map. */
+const borderOf = (projection, x0, y0, x1, y1, each) => {
+  const points = []
+  for (let side = 0; side < 4; side++) for (let k = 0; k < each; k++) {
+    const f = k / each
+    const at = side === 0 ? [x0 + (x1 - x0) * f, y0] : side === 1 ? [x1, y0 + (y1 - y0) * f] : side === 2 ? [x1 - (x1 - x0) * f, y1] : [x0, y1 - (y1 - y0) * f]
+    const point = projection.invert(at)
+    if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null
+    const back = projection(point)
+    if (!back || Math.abs(back[0] - at[0]) > 1e-3 || Math.abs(back[1] - at[1]) > 1e-3) return null
+    points.push(point)
+  }
+  return points
+}
+/**
+ * What is to be told of the clip rectangle of a projection, worked out another way than the library does it: from
+ * longitudes and latitudes, the distance between two points by the haversine and the turn at a point from two bearings.
+ * `radius` is null where the border turns too much between the points for anything to be told.
+ */
+const told = projection => {
+  const [[x0, y0], [x1, y1]] = projection.clipExtent(), wider = 2 * projection.precision()
+  const points = borderOf(projection, x0 - wider, y0 - wider, x1 + wider, y1 + wider, 16)
+  if (!points) return null
+  const units = points.map(unit)
+  const sum = units.reduce((total, u) => [total[0] + u[0], total[1] + u[1], total[2] + u[2]], [0, 0, 0]), length = Math.hypot(...sum), centre = sum.map(value => value / length)
+  const apart = ([l1, p1], [l2, p2]) => 2 * Math.asin(Math.min(1, Math.sqrt(Math.sin((p2 - p1) * RAD / 2) ** 2 + Math.cos(p1 * RAD) * Math.cos(p2 * RAD) * Math.sin((l2 - l1) * RAD / 2) ** 2)))
+  const bearing = ([l1, p1], [l2, p2]) => Math.atan2(Math.sin((l2 - l1) * RAD) * Math.cos(p2 * RAD), Math.cos(p1 * RAD) * Math.sin(p2 * RAD) - Math.sin(p1 * RAD) * Math.cos(p2 * RAD) * Math.cos((l2 - l1) * RAD))
+  let far = 1, gap = 0, stray = 0, gapAt = -1, strayAt = -1, steps = null
+  for (let i = 0; i < 64; i++) {
+    far = Math.min(far, units[i][0] * centre[0] + units[i][1] * centre[1] + units[i][2] * centre[2])
+    const next = points[(i + 1) % 64], step = apart(points[i], next)
+    if (step > gap) {gap = step; gapAt = i}
+    // A corner of the rectangle: the border may turn there as it likes.
+    if (i % 16 === 0) continue
+    let between = Math.abs(bearing(points[i], next) - bearing(points[i], points[i - 1]))
+    if (between > Math.PI) between = 2 * Math.PI - between
+    const before = apart(points[i - 1], points[i]), by = (Math.PI - between) * Math.max(before, step)
+    if (by > stray) {stray = by; strayAt = i; steps = [before, step]}
+  }
+  const slack = Math.max(gap / 16, stray) + 1e-6, arc = Math.cos(gap / 2)
+  const most = (m, k) => Math.max(...units.map(u => m[k * 3] * u[0] + m[k * 3 + 1] * u[1] + m[k * 3 + 2] * u[2]))
+  return {
+    centre, far, gap, stray, slack, arc,
+    // Which of the 64 points the largest gap follows, at which of them the border strays most, and the steps to and from that one.
+    gapAt, strayAt, steps,
+    radius: stray > gap / 4 ? null : Math.acos(Math.max(-1, Math.min(1, far < 0 ? far / arc : far))) + slack,
+    side: (m, k) => Math.max(1e-6, most(m, k) / arc + slack),
+  }
+}
+/** How far beyond a cap or a side of a view the points reach: an angle in radians for the cap, a difference of cosines for a side; negative when all of them are held. */
+const beyondView = (view, points) => {
+  let over = -Infinity
+  for (const point of points) {
+    const [x, y, z] = unit(point)
+    over = Math.max(over, Math.acos(Math.max(-1, Math.min(1, view.shown[0] * x + view.shown[1] * y + view.shown[2] * z))) - view.shown[3])
+    if (view.sides) for (let k = 0; k < 8; k++) over = Math.max(over, view.sides.m[k * 3] * x + view.sides.m[k * 3 + 1] * y + view.sides.m[k * 3 + 2] * z - view.sides.t[k])
+  }
+  return over
+}
+
+describe('how far a view of a sphere reaches', () => {
+  const framed = (projection, width, height) => projection.clipExtent([[0, 0], [width, height]])
+
+  test('a view is told from 64 points of the border of its rectangle: the farthest of them, the arcs between them, and what the border turns', () => {
+    const views = {
+      // Great circles are straight lines on a gnomonic map: the border of its rectangle does not turn.
+      straight: framed(geoGnomonic().rotate([-30, -20, 15]).scale(1500).translate([400, 250]), 800, 500),
+      // A parallel far north turns as it goes: 10° of longitude from one point to the next, at latitudes 39 to 70.
+      turning: framed(geoMercator().rotate([-20, 0]).center([0, 58]).scale(210).translate([400, 250]), 800, 400),
+      // The same farther north and from closer by: the border turns by more than half of what is let pass.
+      sharp: framed(geoMercator().rotate([-20, 0]).center([0, 62]).scale(260).translate([400, 250]), 800, 300),
+      // A globe whose edge is not far outside the corners: the border covers more ground a pixel, and turns more, the nearer the edge.
+      uneven: framed(geoOrthographic().rotate([-10, -5]).scale(520).translate([400, 250]), 800, 500),
+      // More than a quarter turn from the middle to the corners.
+      wide: framed(geoAzimuthalEqualArea().rotate([-30, -40]).scale(330).translate([400, 250]), 800, 500),
+      plain: framed(geoEqualEarth().rotate([-100, 0]).scale(2000).translate([400, 250]), 800, 500),
+      // Coarser than d3 draws by itself.
+      coarse: framed(geoEqualEarth().rotate([-100, 0]).scale(2000).translate([400, 250]).precision(2.5), 800, 500),
+      // The middle of the map well off the middle of the rectangle.
+      aside: framed(geoStereographic().rotate([60, 10, 40]).scale(900).translate([-150, 620]), 640, 480),
+      // A globe whose edge is nearest the top left corner of the rectangle, where the 64 points begin: the step that
+      // leaves the corner along the top is the longest of them, and the border turns most at the point it leads to.
+      leaving: framed(geoOrthographic().rotate([-10, -5]).scale(700).translate([460, 420]), 800, 500),
+      // The same of a tall rectangle whose left side runs out towards the edge of the globe: the longest step is the
+      // last one, back up to that corner from the last of the 64 points, and the border turns most at that point.
+      closing: framed(geoOrthographic().rotate([-10, -5]).scale(660).translate([300, 560]), 500, 800),
+    }
+    for (const projection of Object.values(views)) {
+      const view = sphereView(projection), reference = told(projection)
+      for (let k = 0; k < 3; k++) expect(view.shown[k]).toBeCloseTo(reference.centre[k], 12)
+      expect(view.shown[3]).toBeCloseTo(reference.radius, 12)
+      // No side holds anything of a view that reaches a quarter turn from its middle.
+      expect(view.sides !== null).toBe(reference.radius < Math.PI / 2 - 0.05)
+      if (view.sides) for (let k = 0; k < 8; k++) expect(view.sides.t[k]).toBeCloseTo(reference.side(view.sides.m, k), 12)
+    }
+    // Where the border does not turn, a sixteenth of the largest gap between two points is allowed.
+    const straight = told(views.straight)
+    expect(straight.stray).toBeLessThan(1e-9)
+    expect(straight.gap / RAD).toBeGreaterThan(1.5)
+    expect(sphereView(views.straight).shown[3] - Math.acos(straight.far)).toBeCloseTo(straight.gap / 16 + 1e-6, 12)
+    // Where it turns, the turn at a point times the longer of the two steps there: more than a sixteenth of the largest
+    // gap in these two, and less than the quarter of it at which nothing is told.
+    for (const name of ['turning', 'sharp', 'uneven']) {
+      const reference = told(views[name])
+      expect(reference.stray).toBeGreaterThan(reference.gap / 16 * 1.3)
+      expect(reference.stray).toBeLessThan(reference.gap / 4)
+      expect(sphereView(views[name]).shown[3] - Math.acos(reference.far)).toBeCloseTo(reference.stray + 1e-6, 12)
+    }
+    expect(told(views.sharp).stray).toBeGreaterThan(told(views.sharp).gap / 8 * 1.2)
+    // The turn at a point counts with the longer of the steps to it and from it, whichever of the two that is: the one
+    // to it where the border leaves the corner nearest the edge of the globe, and the one from it where it comes back there.
+    const leaving = told(views.leaving), closing = told(views.closing)
+    expect([leaving.gapAt, leaving.strayAt]).toEqual([0, 1])
+    expect(leaving.steps[0]).toBeGreaterThan(leaving.steps[1] * 1.1)
+    expect(leaving.stray).toBeGreaterThan(leaving.gap / 16 * 1.2)
+    expect(sphereView(views.leaving).shown[3] - Math.acos(leaving.far)).toBeCloseTo(leaving.stray + 1e-6, 12)
+    // The last of the 64 points counts like the others, with the step from it back to the first.
+    expect([closing.gapAt, closing.strayAt]).toEqual([63, 63])
+    expect(closing.steps[1]).toBeGreaterThan(closing.steps[0] * 1.1)
+    expect(closing.stray).toBeGreaterThan(closing.gap / 16 * 1.2)
+    expect(sphereView(views.closing).shown[3] - Math.acos(closing.far)).toBeCloseTo(closing.stray + 1e-6, 12)
+    // Beyond a quarter turn from the middle an arc between two points reaches farther than both: by the cosine of half the arc.
+    const wide = told(views.wide)
+    expect(wide.far).toBeLessThan(0)
+    expect(wide.radius - (Math.acos(wide.far) + wide.slack)).toBeGreaterThan(1e-4)
+    expect(sphereView(views.wide).sides).toBeNull()
+    // Nearer than that it does not, and the farthest point is the farthest of those taken.
+    expect(told(views.plain).far).toBeGreaterThan(0)
+    // The plain view once more: what its sides are, to the hundredth of a degree. The rectangle shows 13.30° to the east
+    // and 6.18° to the north of its middle, and its corners lie 14.68° from it.
+    const plain = sphereView(views.plain)
+    expect(Array.from(plain.sides.t, limit => Math.round(Math.asin(limit) / RAD * 100) / 100)).toEqual([13.46, 13.95, 6.32, 13.95, 13.46, 13.95, 6.32, 13.95])
+    expect(Math.round(plain.shown[3] / RAD * 100) / 100).toBe(14.84)
+  })
+
+  test('the rectangle is taken wider by twice the precision of the projection', () => {
+    const at = precision => sphereView(framed(geoMercator().rotate([-45, 0]).center([0, 10]).scale(256 * 2 ** 7 / (2 * Math.PI)).translate([400, 250]).precision(precision), 800, 500))
+    const fine = at(0.5), coarse = at(4)
+    // How far east of its middle the view reaches, in pixels of a map that is 256 * 128 pixels round the equator. The
+    // rectangle ends 400 pixels east of the middle and is taken a pixel wider at a precision of half a pixel; seen from
+    // the middle of the view that is farthest east where the border is nearest the equator, at 7.285° north. To that
+    // comes a sixteenth of the largest gap between two points, which is a sixteenth of the rectangle's width.
+    const pixel = 360 / (256 * 2 ** 7), east = view => Math.asin(view.sides.t[0]) / RAD / pixel
+    const edge = Math.asin(Math.cos(7.285 * RAD) * Math.sin(401 * pixel * RAD)) / RAD / pixel
+    expect(edge).toBeCloseTo(397.76, 1)
+    expect(east(fine) - edge).toBeGreaterThan(802 / 16 / 16 - 0.1)
+    expect(east(fine) - edge).toBeLessThan(802 / 16 / 16 + 0.1)
+    // 3.5 pixels more of precision are 7 pixels more of the map.
+    expect(east(coarse) - east(fine)).toBeGreaterThan(6.9)
+    expect(east(coarse) - east(fine)).toBeLessThan(7.2)
+    // A line of one pixel that passes 6 pixels east of the rectangle, where the border is nearest the equator: at a
+    // precision of 4 pixels d3 may draw into the rectangle what passes 8 pixels from it, and at half a pixel it may not.
+    const beside = distance => capOfLine([49.395 + distance * pixel, 7.3, 49.395 + distance * pixel, 7.3 + pixel])
+    expect(stretchUnseen(coarse, beside(6), Math.cos(2 * pixel * RAD))).toBe(0)
+    expect(stretchUnseen(fine, beside(6), Math.cos(2 * pixel * RAD))).toBe(1)
+    expect(stretchUnseen(coarse, beside(30), Math.cos(2 * pixel * RAD))).toBe(1)
+    expect(stretchUnseen(fine, beside(1), Math.cos(2 * pixel * RAD))).toBe(0)
+  })
+
+  test('nothing is told of a rectangle whose border turns too much between the points taken on it', () => {
+    // The whole globe a few pixels across, and the rectangle passing close by its middle: between two of the 64 points
+    // the border runs most of the way round the globe. These are views that 0.14.1 and 0.14.2 told too small a cap for.
+    const small = [
+      framed(geoStereographic().rotate([-93.82, 57.41, 0]).scale(8.82).translate([978.88, -2.59]).precision(3.98), 1485, 252),
+      framed(geoStereographic().rotate([153.78, -45.25, 148.75]).scale(5.32).translate([40, -2.24]).precision(0.89), 1290, 1090),
+      framed(geoConicConformal().parallels([30, 30]).rotate([-147.51, 47.1, 0]).scale(3.9).translate([1163, -1.24]).precision(2.98), 1405, 825),
+    ]
+    for (const projection of small) {
+      const [[x0, y0], [x1, y1]] = projection.clipExtent(), reference = told(projection)
+      expect(reference.radius).toBeNull()
+      expect(reference.stray).toBeGreaterThan(reference.gap / 2)
+      // A clip circle is still told of, where the projection has one.
+      const view = sphereView(projection)
+      if (projection.clipAngle()) expect(view.outer).not.toBeNull()
+      expect(view?.shown ?? null).toBeNull()
+      expect(view?.sides ?? null).toBeNull()
+      // What the 64 points alone would have told: the border reaches tens of degrees farther from their middle than any of them.
+      const reach = points => Math.max(...points.map(point => Math.acos(Math.max(-1, Math.min(1, unit(point).reduce((total, value, k) => total + value * reference.centre[k], 0)))) / RAD))
+      expect(reach(borderOf(projection, x0, y0, x1, y1, 16 * 64)) - reach(borderOf(projection, x0, y0, x1, y1, 16))).toBeGreaterThan(30)
+    }
+    // A strip along a parallel far north, from farther off than in the first test: the border turns by three tenths to a
+    // third of the largest gap between two points, more than the quarter that is let pass, and nothing is told of it
+    // although the points by themselves would tell a cap of 35° to 53°.
+    for (const [latitude, scale] of [[62, 130], [66, 130], [70, 130], [70, 150]]) {
+      const projection = framed(geoMercator().rotate([-20, 0]).center([0, latitude]).scale(scale).translate([400, 250]), 800, 300), reference = told(projection)
+      expect(reference.stray).toBeGreaterThan(reference.gap / 4 * 1.15)
+      expect(reference.stray).toBeLessThan(reference.gap / 2 * 0.7)
+      expect(reference.radius).toBeNull()
+      // A map without a clip circle: there is nothing else to tell of it, and no view at all.
+      expect(sphereView(projection)).toBeNull()
+    }
+    // The first of them from closer and closer by: told from where the border turns little enough, and then right.
+    const outcomes = []
+    for (let doubling = 0; doubling <= 8; doubling++) {
+      const projection = framed(geoStereographic().rotate([-93.82, 57.41, 0]).scale(8.82 * 2 ** doubling).translate([978.88, -2.59]).precision(3.98), 1485, 252)
+      const view = sphereView(projection), reference = told(projection)
+      outcomes.push(view.shown !== null)
+      // Nothing is told either of a view that shows the point opposite its middle, which the other way does not look at.
+      if (reference.radius === null) expect(view.shown).toBeNull()
+      if (!view.shown) continue
+      expect(view.shown[3]).toBeCloseTo(reference.radius, 12)
+      expect(beyondView(view, borderOf(projection, -6.3, -6.3, 1491.3, 258.3, 16 * 24))).toBeLessThanOrEqual(1e-9)
+    }
+    expect(outcomes).toEqual([false, false, false, false, false, true, true, true, true])
+  })
+
+  test('what is told holds the border of the rectangle, and what d3 may draw beside it', () => {
+    const makers = [geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, geoStereographic, geoAzimuthalEqualArea, geoConicEqualArea, () => geoGnomonic().clipAngle(60), geoAzimuthalEquidistant, geoConicConformal, geoConicEquidistant]
+    const random = seeded(23), scaleAt = zoom => 256 * 2 ** zoom / (2 * Math.PI)
+    const counts = {told: 0, sided: 0, brink: 0, small: 0, aside: 0}
+    for (let round = 0; round < 480; round++) {
+      const how = round % 3, width = Math.round(40 + random() * 1500), height = Math.round(40 + random() * 1100)
+      const projection = makers[Math.floor(round / 3) % makers.length]().rotate([random() * 360 - 180, (random() * 2 - 1) * 85, random() < 0.3 ? random() * 360 : 0])
+      // The middle of the map anywhere in the rectangle or a little way out of it; for a globe of a few pixels, close to its border.
+      const close = () => (random() < 0.5 ? -1 : 1) * Math.exp(random() * 6 - 2)
+      projection.translate(how === 2 ? [random() * width, random() < 0.5 ? close() : height + close()] : random() < 0.4 ? [width / 2, height / 2] : [width * (random() * 1.6 - 0.3), height * (random() * 1.6 - 0.3)])
+      if (projection.parallels && random() < 0.6) projection.parallels([random() * 160 - 80, random() * 160 - 80])
+      const precision = random() < 0.4 ? Math.SQRT1_2 : Math.min(4, Math.min(width, height) / 32) * (0.02 + 0.98 * random())
+      framed(projection.precision(precision), width, height)
+      let zoom = how === 2 ? -6 + random() * 9 : random() * 11
+      const shows = at => sphereView(projection.scale(scaleAt(at)))?.shown != null
+      if (how === 1) {
+        // Out to where the rectangle is about to leave the map, or its border to turn too much: the largest view that is told.
+        while (zoom < 14 && !shows(zoom)) zoom += 0.5
+        let low = zoom
+        while (low > -3 && shows(low)) low -= 0.5
+        if (low > -3) for (let step = 0; step < 30; step++) {
+          const middle = (low + zoom) / 2
+          if (shows(middle)) zoom = middle
+          else low = middle
+        }
+      }
+      const view = sphereView(projection.scale(scaleAt(zoom)))
+      if (!view?.shown) continue
+      counts.told++
+      if (view.sides) counts.sided++
+      if (how === 1) counts.brink++
+      if (how === 2) counts.small++
+      const [cx, cy] = projection.translate()
+      if (cx < 0 || cx > width || cy < 0 || cy > height) counts.aside++
+      // The border itself, and the border of what d3 may draw into the rectangle: an arc as far beside it as its
+      // precision, and half as much again where the arc bends between two of the points d3 takes on it.
+      for (const beside of [0, precision, 1.56 * precision]) {
+        const points = borderOf(projection, -beside, -beside, width + beside, height + beside, 16 * 12)
+        if (points) expect(beyondView(view, points)).toBeLessThanOrEqual(1e-9)
+      }
+    }
+    expect(counts.told).toBeGreaterThan(200)
+    expect(counts.sided).toBeGreaterThan(120)
+    expect(counts.brink).toBeGreaterThan(60)
+    expect(counts.small).toBeGreaterThan(8)
+    expect(counts.aside).toBeGreaterThan(40)
+  })
+})
+
 describe('what a view of a sphere needs of a shape', () => {
   const make = (scale = 2000) => geoEqualEarth().rotate([-100, 0]).scale(scale).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
 
@@ -279,7 +534,7 @@ describe('what a view of a sphere needs of a shape', () => {
     // A line across the cut that a wider view shows a part of: all of it.
     const wider = sphereView(make(600))
     expect(wider.sides).not.toBeNull()
-    expect(capState(wider, capOfLine([150, 0, 180, 0, -150, 0]), false)).toBe(2)
+    expect(capState(wider, capOfLine([146, 0, 180, 0, -150, 0]), false)).toBe(2)
     expect(capState(wider, capOfLine([140, 0, 180, 0, -140, 0, -100, 0, -70, 0]), false)).toBe(1)
     // On the cut and in view, as a cap round a pole that reaches the equator is: all of it.
     const wide = [[Array.from({length: 49}, (_, i) => offset([100, 50], (i % 48) * 7.5, 45))]]
@@ -486,17 +741,17 @@ describe('what a view of a sphere needs of a shape', () => {
     // A band most of the way round a point at the eastern edge of the view, open towards the view: an outer wall of many
     // points and an inner wall of three edges. Beyond the view the outer wall would become one arc across the band, and
     // with the inner wall as it is, what is left would enclose its area the other way round.
-    const turnedOver = [[band([118, 0], 3, 0.5, 290, 320, 400, 3)]]
+    const turnedOver = [[band([115.8, 0], 3, 0.5, 290, 320, 400, 3)]]
     expect(capState(view, capOfPolygons(turnedOver))).toBe(2)
     expect(thinPolygons(turnedOver, unitsIn(turnedOver), view.sides)).toBe(turnedOver)
     // With as many points on both walls, both become arcs: the band keeps its balance and most of its points go.
-    const kept = [[band([118, 0], 3, 0.5, 290, 320, 400, 400)]]
+    const kept = [[band([115.8, 0], 3, 0.5, 290, 320, 400, 400)]]
     const left = thinPolygons(kept, unitsIn(kept), view.sides)
     expect(left).not.toBe(kept)
     expect(pointsIn(left ?? [])).toBeLessThan(pointsIn(kept) / 3)
     expect(same(commands(projection, {type: 'MultiPolygon', coordinates: kept}), commands(projection, left && {type: 'MultiPolygon', coordinates: left}))).toBe(true)
     // Nothing beyond the view: the list itself. All of it beyond one side: nothing.
-    const inside = [[ring(101, 1, 2, 200)]], outside = [[ring(119.5, 1, 2, 200)]]
+    const inside = [[ring(101, 1, 2, 200)]], outside = [[ring(116, 1, 2, 200)]]
     expect(thinPolygons(inside, unitsIn(inside), view.sides)).toBe(inside)
     expect(capState(view, capOfPolygons(outside))).toBe(2)
     expect(thinPolygons(outside, unitsIn(outside), view.sides)).toBeNull()
@@ -550,7 +805,7 @@ describe('what a view of a sphere needs of a shape', () => {
     }
     // Past the north-eastern corner of the view: from beyond its eastern side to beyond its northern side, by way of a
     // point beyond both. The two ends are near enough for one arc, and that arc would cross the corner of the view.
-    const a = [112.6, 4.8], corner = [112.6, 9.97], b = [107.36, 9.97], far = [135, 30]
+    const a = [110.3, 3], corner = [110.15, 7.7], b = [106.5, 7.7], far = [135, 30]
     expect(sidesOf(a)).toEqual([0])
     expect(sidesOf(b)).toEqual([2])
     expect(sidesOf(corner)).toEqual([1, 2])
@@ -678,7 +933,7 @@ describe('what a view of a sphere needs of a shape', () => {
     // Two points that close together among points far apart, beyond the eastern side of a map: the two stay, and the
     // point after them, because d3 would measure it against the one it may have left out.
     const projection = make(), view = sphereView(projection)
-    const east = Array.from({length: 81}, (_, i) => [100 + i / 4, 0]), west = Array.from({length: 81}, (_, i) => [120 - i / 4, 5])
+    const east = Array.from({length: 81}, (_, i) => [100 + i / 4, 0]), west = Array.from({length: 81}, (_, i) => [120 - i / 4, 3])
     const plain = [...east, ...west], twin = [117.5 + 3e-5, 0]
     const paired = [...east.slice(0, 71), twin, ...east.slice(71), ...west]
     const kept = thinLine(plain, unitsOf(plain), view.sides), held = thinLine(paired, unitsOf(paired), view.sides)
