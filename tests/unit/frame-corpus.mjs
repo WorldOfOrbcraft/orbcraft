@@ -1,14 +1,17 @@
 // Seeded views of the maps whose formula is known (`ViewFrame`), with lines and polygons near them, for comparing
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
 // views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar] [sharpness] [meridians]` runs as many as asked and prints the counts.
-// The thirteen maps of 0.15.3 are the default; the monotone Winkel tripel (`MONOTONE`) is run by name, so that the
+// The thirteen maps of 0.15.3 are the default; the monotone Winkel tripel (`MONOTONE`), the three conic maps (`CONIC`,
+// with standard parallels drawn for each view) and transverse Mercator (`TRANSVERSE`) are run by name, so that the
 // counts of the thirteen stay those of 0.15.3.
-import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic} from 'd3-geo'
+import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
 import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal, geoWinkel3} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
-import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame} from '../../src/core/frames.ts'
+import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/overlays/frames/conic.ts'
+import {transverseMercatorFrame} from '../../src/overlays/frames/transverse.ts'
 import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
 
 const RAD = Math.PI / 180
@@ -16,6 +19,8 @@ const RAD = Math.PI / 180
 export const PSEUDOCYLINDRICAL = {geoEqualEarth, geoNaturalEarth1, geoMollweide, geoSinusoidal, geoEckert4, geoRobinson, geoMercator, geoEquirectangular}
 export const AZIMUTHAL = {geoOrthographic, geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoGnomonic}
 export const MONOTONE = {geoWinkel3}
+export const CONIC = {geoConicConformal, geoConicEqualArea, geoConicEquidistant}
+export const TRANSVERSE = {geoTransverseMercator}
 /** The frames of the fourteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
 export const FRAMES = {
   geoEqualEarth: equalEarthFrame, geoNaturalEarth1: naturalEarthFrame, geoMollweide: mollweideFrame, geoSinusoidal: sinusoidalFrame, geoEckert4: eckert4Frame,
@@ -23,8 +28,29 @@ export const FRAMES = {
   geoStereographic: stereographicFrame, geoAzimuthalEqualArea: azimuthalEqualAreaFrame, geoAzimuthalEquidistant: azimuthalEquidistantFrame, geoGnomonic: gnomonicFrame,
   geoWinkel3: winkelTripelFrame,
 }
+/**
+ * The frames that read their own bounds (`FrameReading`), of the conic maps and transverse Mercator. They are registered
+ * only while a corpus of those maps runs (`withReading`): Bun runs the unit tests in one realm, and other tests take
+ * these maps for maps whose formula is not known.
+ */
+export const READING = {geoConicConformal: conicConformalFrame, geoConicEqualArea: conicEqualAreaFrame, geoConicEquidistant: conicEquidistantFrame, geoTransverseMercator: transverseMercatorFrame}
 // FRAMELESS=1 runs the corpus with no frame registered: every map is culled without its formula.
 if (!process.env.FRAMELESS) registerProjectionFrame(...Object.values(FRAMES))
+/** Registers the frames of READING (unless FRAMELESS), runs `run`, and takes them out of the registry again. */
+export function withReading(run) {
+  const added = process.env.FRAMELESS ? [] : Object.values(READING).filter(frame => !projectionFrames.includes(frame))
+  registerProjectionFrame(...added)
+  try {return run()} finally {for (const frame of added) projectionFrames.splice(projectionFrames.indexOf(frame), 1)}
+}
+
+/** The turn d3 applies to the sphere of a projection: transverse Mercator adds a quarter turn to the third angle it reports. */
+export const turnOf = projection => {const r = projection.rotate(); return TRANSVERSE_MAKERS.has(projection) ? [r[0], r[1], r[2] + 90] : r}
+const TRANSVERSE_MAKERS = new WeakSet()
+/** Standard parallels for a conic view: d3's defaults now and then, a single one, or two in either hemisphere. */
+const parallelsOf = random => {
+  const pick = random(), a = random() * 170 - 85
+  return pick < 0.15 ? null : pick < 0.3 ? [a, a] : [a, Math.max(-89, Math.min(89, a + (random() - 0.5) * 120))]
+}
 
 /** What d3 draws of a geometry: the calls it makes on a canvas, one after the other. */
 export const drawn = (projection, geometry) => {
@@ -49,7 +75,7 @@ export const pointsOf = geometry => !geometry ? 0 : geometry.type === 'LineStrin
  * that many edges run along a meridian, as borders along 0° do on a globe centred on 0°.
  */
 export function meridional(random, projection, count) {
-  const rotation = geoRotation(projection.rotate()), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
+  const rotation = geoRotation(turnOf(projection)), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
   const turned = random() < 0.6, base = turned ? [0, 180, -180, 90, -90, random() * 360 - 180][Math.floor(random() * 6)] : [-projection.rotate()[0], 0, 180, -180][Math.floor(random() * 4)]
   const latitude = () => random() < 0.3 ? (random() < 0.5 ? -1 : 1) * 90 * (1 - random() * random() * 0.2) : random() * 180 - 90
   const out = []
@@ -94,7 +120,7 @@ export function runCorpus(options) {
   // Lines are judged on every view, also where the view shows most of the sphere and lines would go to d3 as they are.
   const before = viewRuns.whole
   viewRuns.whole = options.whole ?? false
-  try {return corpus(options)} finally {viewRuns.whole = before}
+  try {return options.maps?.some(name => name in READING) ? withReading(() => corpus(options)) : corpus(options)} finally {viewRuns.whole = before}
 }
 function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}) {
   let s = seed
@@ -157,13 +183,15 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
   }
   const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
-    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name]
+    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
     const precision = [0, 0, Math.SQRT1_2, 0.7, 2, 4, 20, 0.1][Math.floor(random() * 8)]
     const projection = azimuthal ? make().rotate([-lon, -lat, random() < 0.2 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 10 - 2))
       : make().rotate([-lon, random() < 0.2 ? random() * 60 - 30 : 0, random() < 0.1 ? random() * 40 : 0]).center([0, random() < 0.5 ? lat * 0.9 : 0]).scale(40 * 2 ** (random() * 13))
     projection.translate([w / 2 + (random() < 0.3 ? (random() - 0.5) * w : 0), h / 2 + (random() < 0.3 ? (random() - 0.5) * h : 0)])
+    if (name in CONIC) {const parallels = parallelsOf(random); if (parallels) projection.parallels(parallels)}
+    if (name in TRANSVERSE) TRANSVERSE_MAKERS.add(projection)
     const inset = random() < 0.3 ? Math.floor(random() * 60) : 0
     projection.clipExtent([[inset, inset], [w - inset, h - inset]]).precision(precision)
     if (random() < 0.12) projection.clipAngle(name === 'geoGnomonic' ? 20 + random() * 69 : 30 + random() * 130)
@@ -215,7 +243,10 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
  * A share `cylinderShare` of the views are of one of `cylinders` (names of PSEUDOCYLINDRICAL and MONOTONE) under a
  * clip circle.
  */
-export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}) {
+export function runPolarCorpus(options) {
+  return options.cylinders?.some(name => name in READING) ? withReading(() => polarCorpus(options)) : polarCorpus(options)
+}
+function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
@@ -231,14 +262,16 @@ export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, me
   for (let v = 0; v < views; v++) {
     // Now and then a pseudocylindrical map under a clip circle: what lies wholly outside the circle never reaches the map.
     const cylinder = random() < cylinderShare ? cylinders[Math.floor(random() * cylinders.length)] : null
-    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] : AZIMUTHAL[name]
+    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] ?? CONIC[cylinder] ?? TRANSVERSE[cylinder] : AZIMUTHAL[name]
     const w = 200 + Math.floor(random() * 1000), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = random() * 180 - 90
     const projection = make().rotate([-lon, -lat, random() < 0.3 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 6 - 2))
     projection.translate([w / 2 + (random() - 0.5) * w * random(), h / 2 + (random() - 0.5) * h * random()])
+    if (cylinder in CONIC) {const parallels = parallelsOf(random); if (parallels) projection.parallels(parallels)}
+    if (cylinder in TRANSVERSE) TRANSVERSE_MAKERS.add(projection)
     projection.clipExtent([[0, 0], [w, h]]).precision([0, Math.SQRT1_2, 0.7, 2][Math.floor(random() * 4)])
     if (cylinder || random() < 0.4 + sharpness / 2) projection.clipAngle(name === 'geoGnomonic' ? 5 + random() * 84 : 5 + random() * 165)
-    const rotation = geoRotation(projection.rotate()), angle = projection.clipAngle()
+    const rotation = geoRotation(turnOf(projection)), angle = projection.clipAngle()
     // Poles of the turned sphere, the geographic poles, and points on, inside and outside the circle.
     const centres = () => {
       const pick = random()

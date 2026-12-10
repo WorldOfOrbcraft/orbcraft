@@ -8,7 +8,7 @@
 // unit tests of the culling are run (`SPECS`; --all-tests runs tests/unit whole). A weakening passes when the tests
 // fail with it; the copy without any weakening (`none`) has to pass them. The text to replace has to occur exactly
 // once, so that a change to the sources that moves a rule makes this script fail rather than test nothing.
-// docs/frames-0154.md lists the weakenings and the tests that catch each.
+// docs/frames-0154.md and docs/frames-more-0155.md list the weakenings and the tests that catch each.
 import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -19,10 +19,11 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
+const conic = 'src/overlays/frames/conic.ts', transverse = 'src/overlays/frames/transverse.ts', view = 'src/overlays/viewGeometry.ts'
 /** [name, rule, file, text, weakened text]. */
 export const WEAKENINGS = [
   // How a map is known by its formula (`frameOf`).
@@ -62,6 +63,25 @@ export const WEAKENINGS = [
   ['winkel-formula', "the Winkel tripel frame is d3-geo-projection's formula", 'src/projections/by-id/winkel-tripel.ts', 'c = cosy * Math.cos(half)', 'c = cosy * Math.sin(HALF_PI - half)'],
   ['winkel-shape', 'the Winkel tripel frame is monotone', 'src/projections/by-id/winkel-tripel.ts', "shape: 'monotone'", "shape: 'pseudocylindrical'"],
   ['gnomonic-shape', 'the gnomonic frame is azimuthal', 'src/projections/by-id/gnomonic.ts', "shape: 'azimuthal'", "shape: 'pseudocylindrical'"],
+  // Frames that read their own bounds: the conic maps and transverse Mercator (0.15.5, docs/frames-more-0155.md).
+  ['conic-centred', 'the formula of a cone is moved to put the middle of the turned sphere at 0', conic, 'readingOf(centred(cone))', 'readingOf(cone)'],
+  ['reading-dispatch', 'beyondFrame asks a frame that reads its own bounds', caps, '  if (reading) return reading.beyond(frame, west, east, least, most)\n', ''],
+  ['roll-turn', 'a frame with a roll is tried on the sphere turned by it', caps, 'geoRotation([rotate[0], rotate[1], (rotate[2] ?? 0) + roll])', 'geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])'],
+  ['roll-marks', 'the turn of a rolled map is the one d3 applies, for its marks and seam too', caps, '  if (frame) turned = frame.turned!\n', ''],
+  ['conic-parallels', 'a conic frame reads the parallels of the projection', conic, 'const cone = make(p[0] * RAD, p[1] * RAD)', 'const cone = make(30 * RAD, 30 * RAD)'],
+  ['conic-room', 'a relative room of 1e-12 on the box of a cone', conic, 'EPSILON = 1e-6, BANDS = 64, ROOM = 1e-12', 'EPSILON = 1e-6, BANDS = 64, ROOM = 0'],
+  ['conic-sin-peak', 'sin nλ is 1 where a quarter turn lies inside the box', conic, '      if (holds(lo, hi, HALF_PI)) s1 = 1\n', ''],
+  ['conic-sin-trough', 'sin nλ is -1 where minus a quarter turn lies inside the box', conic, '      if (holds(lo, hi, -HALF_PI)) s0 = -1\n', ''],
+  ['conic-cos-peak', 'cos nλ is 1 where the middle meridian lies inside the box', conic, '      if (holds(lo, hi, 0)) c1 = 1\n', ''],
+  ['conic-rho-ends', 'ρ is read at both the least and the most latitude', conic, 'const ra = Math.min(r0, r1), rb = Math.max(r0, r1)', 'const ra = r0, rb = r0'],
+  ['transverse-room', 'a relative room of 1e-12 on the box of transverse Mercator', transverse, 'BANDS = 64, ROOM = 1e-12', 'BANDS = 64, ROOM = 0'],
+  ['transverse-y', 'y of transverse Mercator is minus the turned longitude', transverse, '-west + ry < frame.bottom || -east - ry > frame.top', 'east + ry < frame.bottom || west - ry > frame.top'],
+  // Runs and groups of lines under a clip circle that is not half the globe (#11).
+  ['chord-clearance', 'a run or a group goes as one only when its cap keeps 3e-6 rad clear of where d3 draws chords', caps, 'Math.sqrt(Math.max(0, 1 - d * d)) * cap[5] > 3e-6', 'Math.sqrt(Math.max(0, 1 - d * d)) * cap[5] > -2'],
+  ['chord-runs', 'runs and groups ask capChordFree', view, 'return stretchUnseen(view, cap, longest) === 1 && capChordFree(view, cap)', 'return stretchUnseen(view, cap, longest) === 1'],
+  // The scheduler of the preparation in a realm without requestIdleCallback (#35).
+  ['idle-host', 'a scheduler set by the host is used', view, 'const idle = hostIdle ?? (globalThis', 'const idle = (globalThis'],
+  ['idle-slice', 'a period of sliceIdle lasts its slice', view, 'const until = performance.now() + slice', 'const until = performance.now() + 1000'],
 ]
 
 const only = args.filter(arg => !arg.startsWith('--'))
