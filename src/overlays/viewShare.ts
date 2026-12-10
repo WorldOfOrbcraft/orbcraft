@@ -70,3 +70,9 @@ let turns: Float64Array | undefined
  * without judging them (`docs/view-cost.md`).
  */
 export const LINES_WHOLE_FROM = 0.55
+/**
+ * The share of the sphere from which `viewGeometry` gives a line it has not prepared yet to d3 as
+ * it is, where the realm has `requestIdleCallback`, and prepares it in idle time for the views
+ * after (`docs/frames-0154.md`): judging a line the first time costs more than drawing it whole.
+ */
+export const LINES_WHOLE_FIRST = 0.4

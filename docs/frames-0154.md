@@ -280,3 +280,153 @@ on the equirectangular map at the zoom it was matched from.
 
 Contract: `matchZoom(from: ProjectionId, to: ProjectionId, camera: Camera): number`, new; it throws
 for a projection that is not registered, as `fitZoom` does.
+
+## What the first views of a geometry cost
+
+Two measurements from the sites asked for this:
+
+- Homo (round 10): on a phone at 4× slowdown, Mercator at zoom 1.6, a view that shows 0.50 of the
+  sphere, so below `LINES_WHOLE_FROM` = 0.55, the first frame of new coast arrays cost 17.1 ms
+  with the culling against 7.2 ms drawn whole (every one of ten rounds slower, by 8.6–16.6 ms). The
+  second frame was level and steady frames were faster with the culling. Homo kept its own rule for
+  Mercator, drawing coasts whole there, because of this.
+- Azeroth: the first pan of a mid-zoom Equal Earth view was about 15 ms slower at 4×, because the
+  second view builds the runs and groups of the lines.
+
+The first view of a line makes the unit vector of every point and the caps of its stretches. That
+costs about as much per point as d3 spends drawing the point, so judging a line the first time
+costs more than giving it to d3 whole, unless the view leaves most of it out. The second view makes
+the caps of its runs and the groups of a MultiLineString. From the third view on, only caps are
+read.
+
+### Measured in Chromium
+
+`.local/chromium` (not committed) takes Homo's coast frames as Homo's worker makes them, from
+Homo's GSHHG files (read only). That is the overview below zoom 4 and the five-degree tiles from
+zoom 4, simplified at 0.45 px, centred on 30° E, 20° N. It draws them in headless Chromium at 4×
+CPU slowdown (`Emulation.setCPUThrottlingRate`), each frame timed through `viewGeometry`, d3's
+path and the stroke. For each frame the arrays are fresh copies, as a worker's are. Then comes a
+pause of 300 ms in which the reader looks at the map. Then a second frame half a pixel over, and
+twenty steady frames. The three versions alternate, and each cell is the median of 7 rounds, in ms
+(first / second / steady):
+
+| View | share | whole | 0.15.3 | this branch |
+| --- | ---: | --- | --- | --- |
+| phone Mercator 1.2 | 0.663 | 4.1 / 4.5 / 4.1 | 6.2 / 4.6 / 4.2 | 4.6 / 4.5 / 4.2 |
+| phone Mercator 1.4 | 0.577 | 4.7 / 5.0 / 5.0 | 5.2 / 5.3 / 5.1 | 4.6 / 5.3 / 4.8 |
+| phone Mercator 1.6 | 0.503 | 6.2 / 7.3 / 5.5 | **11.2** / 5.3 / 3.8 | **5.8** / 5.0 / 3.8 |
+| phone Mercator 1.8 | 0.437 | 6.3 / 7.3 / 6.5 | **13.3** / 5.7 / 3.5 | **6.7** / 4.4 / 3.5 |
+| phone Mercator 2.2 | 0.326 | 8.5 / 8.9 / 8.5 | 16.1 / 5.6 / 3.3 | 16.7 / 4.9 / 3.5 |
+| phone Equal Earth 1.2 | 0.750 | 5.8 / 5.9 / 5.7 | 5.9 / 6.1 / 5.8 | 6.2 / 6.5 / 5.8 |
+| phone Equal Earth 1.4 | 0.655 | 7.0 / 7.0 / 6.8 | 7.3 / 7.4 / 7.0 | 7.5 / 7.1 / 7.0 |
+| phone Equal Earth 1.6 | 0.570 | 8.2 / 8.1 / 8.2 | 8.2 / 8.5 / 8.3 | 8.4 / 8.6 / 8.2 |
+| phone Equal Earth 1.8 | 0.496 | 10.8 / 9.5 / 9.5 | **13.8** / 7.8 / 6.9 | **11.1** / 7.9 / 6.8 |
+| phone Equal Earth 2.2 | 0.376 | 13.5 / 14.3 / 13.5 | 15.6 / 9.3 / 7.7 | 16.8 / 8.6 / 7.5 |
+| desktop Mercator 2.2 | 0.984 | 10.5 / 9.8 / 8.7 | 10.6 / 9.2 / 9.0 | 9.5 / 9.3 / 8.8 |
+| desktop Mercator 2.6 | 0.870 | 11.3 / 11.5 / 11.4 | 11.4 / 12.5 / 11.3 | 11.4 / 11.0 / 11.2 |
+| desktop Mercator 3 | 0.604 | 13.9 / 13.5 / 13.3 | 14.9 / 14.4 / 14.0 | 14.4 / 14.9 / 14.0 |
+| desktop Mercator 3.4 | 0.391 | 17.8 / 17.1 / 16.4 | 27.7 / **13.3** / 8.3 | 28.8 / **10.2** / 8.3 |
+| desktop Equal Earth 2.2 | 1.000 | 13.6 / 13.9 / 13.0 | 13.9 / 13.3 / 13.3 | 12.7 / 15.4 / 13.0 |
+| desktop Equal Earth 2.6 | 0.974 | 17.7 / 19.1 / 18.6 | 18.8 / 17.9 / 18.0 | 18.5 / 20.1 / 18.2 |
+| desktop Equal Earth 3 | 0.729 | 24.9 / 26.0 / 24.8 | 26.0 / 26.6 / 25.8 | 25.3 / 25.6 / 24.5 |
+| desktop Equal Earth 3.4 | 0.422 | 32.9 / 34.5 / 33.4 | 35.7 / **21.0** / 17.5 | 33.9 / **19.4** / 18.6 |
+
+Rounds of the same version differ by about 1 ms on the phone and 1–2 ms on the desktop; the cells
+where the versions do the same work (shares of 0.55 and more, and the steady frames) show that
+noise. The overview drawn at deeper zooms (0.03–0.29 of the sphere, 45,000–49,000 points) gives
+where judging the first time stops costing more than drawing whole:
+
+- On Mercator, drawing whole stays cheaper at every share measured, down to 0.04 (16.6 ms whole
+  against 24.4 ms judged on the phone).
+- On Equal Earth, d3 costs more per point. Judging is cheaper below a share of about 0.35 (at
+  0.285, 39.5 ms whole against 37.7 ms judged; at 0.376, 13.5–14.5 against 15.4–15.6).
+
+### What was done: the first sight given whole, and the rest prepared in idle time
+
+Two options were weighed.
+
+- **(b) A threshold set from the first frame and the steady frames together.** Rejected. Below
+  0.55 it would give the steady frames to d3 whole as well, and those are the frames of a drag. At
+  phone Mercator 1.6 that is 5.5 ms against 3.8 ms, about 45% slower, on every frame a reader
+  moves the map.
+- **(a) The first sight given whole near the threshold, judged from the second.** Done, together
+  with preparation in idle time. Without that preparation the second view would make the stretches
+  itself and only move the cost of the first frame to the start of the next drag.
+
+What `viewGeometry` does now:
+
+- Where the realm has `requestIdleCallback` (a page's main thread), a view that shows
+  `LINES_WHOLE_FIRST` = 0.4 of the sphere or more, and less than 0.55, gives to d3 as it is a
+  LineString or MultiLineString it has not prepared yet, and queues it.
+- In idle time it makes, for a queued geometry, what the views after would make:
+  - for a LineString, the stretches of the line and the caps of its runs;
+  - for a MultiLineString, the stretches of each line, sixteen lines between looks at the clock,
+    and then its groups.
+- The next view judges the prepared geometry with groups and runs already made, so it costs what a
+  steady view costs. A view that comes before the preparation is done gives the geometry whole
+  again.
+- A geometry judged on its first view (below 0.4, or with no idle callback) has its groups and runs
+  made in idle time too, so its second view no longer makes them. This is the Azeroth case: the
+  desktop rows of 0.391 and 0.422 above, 13.3 → 10.2 ms and 21.0 → 19.4 ms on the second frame.
+- Each geometry is queued once (a `WeakSet`). The work is the same functions the views call, so a
+  view after the preparation gives what a view after a judged view gives. Polygons are judged as
+  before.
+- Without `requestIdleCallback` (Node, Bun, a worker) nothing changes from 0.15.3.
+
+The threshold of 0.4 lies above Equal Earth's crossover of about 0.35, so on no map measured does
+giving the first sight whole cost more than judging it. Below 0.4 the first frame is judged as
+before. Mercator would gain from a lower threshold (8.5 against 16.1 ms at 0.326), but one
+threshold serves every map and Equal Earth would lose. A threshold per frame shape is left for
+when a site asks.
+
+In the table, the bold cells are the ones that changed beyond the noise:
+
+| View | First frame | Second frame |
+| --- | --- | --- |
+| phone Mercator 1.6 | 11.2 → 5.8 ms (whole: 6.2) | 5.3 → 5.0 ms |
+| phone Mercator 1.8 | 13.3 → 6.7 ms | 5.7 → 4.4 ms |
+| phone Equal Earth 1.8 | 13.8 → 11.1 ms | — |
+
+No view is slower than 0.15.3 beyond the noise. Homo can delete its Mercator exception, because
+the branch's first frame at 0.50 is that of drawing whole and its steady frames are those of the
+culling.
+
+An unprepared geometry near the threshold costs what drawing it whole costs on every view until it
+is prepared. The same run without the pause and with every frame in one task, so that Chromium never
+idles, shows how much that is:
+
+| View | 0.15.3 | this branch, never idle |
+| --- | --- | --- |
+| phone Mercator 1.6 | 11.7 / 4.8 / 3.9 ms | 7.2 / 6.0 / 5.7 ms |
+| desktop Equal Earth 3.4 | 39.9 / 20.2 / 19.1 ms | 35.9 / 34.7 / 33.5 ms |
+
+Chromium gives an idle period at the end of every frame that finishes early, so a drag at 60 fps
+prepares a coast within a few frames. To bound the case of a page that leaves no idle time at all,
+the callback is asked for with a timeout of 200 ms (`WAIT`). Called on that timeout, it takes 2 ms
+of the busy frame (`FORCED`) and asks again.
+
+### Proof
+
+`tests/unit/view-idle.spec.mjs` lends Bun a `requestIdleCallback` whose callbacks run when told,
+and checks four things:
+
+- Near the rule, both kinds of line are given whole and queued once. After idle time they are
+  judged with groups, and d3 draws the same command for command.
+- Below 0.4, the first view judges and the groups are made in idle time.
+- A period that runs out leaves the rest for the next one: 2,000 lines take 125 periods of sixteen.
+  A view in between still gives the line whole.
+- With no idle callback, or with `viewRuns.idle` false, every view judges as before.
+
+It also runs the corpus on twenty seeds with `whole` on. Between the first and second views of
+each geometry it gives no idle time, partial periods of 0–3 ms, or idle time until done. d3 draws
+the same of every geometry, and more than a thousand geometries are prepared. Three weakenings
+(`idle-first`, `idle-groups`, `idle-prepared`) are caught by it.
+
+Contract:
+
+- `viewGeometry` gives a line it has not prepared yet to d3 as it is, on a view that shows 0.4 to
+  0.55 of the sphere, where the realm has `requestIdleCallback`. It then calls
+  `requestIdleCallback` itself, to prepare lines for the views after.
+- What d3 draws is the same as before, command for command; only the arguments it is given differ.
+
+Size: this costs Azeroth's map chunk 1,025 bytes minified, 436 gzip (44,974 / 17,455 → 45,999 / 17,891, d3 external).

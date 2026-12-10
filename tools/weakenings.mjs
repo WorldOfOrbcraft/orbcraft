@@ -19,7 +19,7 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
@@ -45,6 +45,10 @@ export const WEAKENINGS = [
   ['monotone-y-corner', 'y is largest north of the equator at the longitude farthest from the middle', caps, 'boxSize(frame, reading, wide, most, BOX, true)', 'boxSize(frame, reading, narrow, most, BOX, true)'],
   ['monotone-longitude-cell', 'x and y are read at the side of the longitude cell their bound asks', caps, '(up ? Math.ceil(i) : Math.floor(i))', 'Math.round(i)'],
   ['monotone-latitude-cell', 'x and y are read at the side of the latitude cell their bound asks', caps, '(up === (at > 0) ? Math.ceil(j) : Math.floor(j))', 'Math.floor(j)'],
+  // Lines given whole before they are prepared, and prepared in idle time (`viewGeometry`).
+  ['idle-first', 'a line is given whole before it is prepared only from LINES_WHOLE_FIRST', 'src/overlays/viewShare.ts', 'LINES_WHOLE_FIRST = 0.4', 'LINES_WHOLE_FIRST = 0'],
+  ['idle-groups', 'idle time makes the groups of a geometry of several', 'src/overlays/viewGeometry.ts', 'if (known === undefined || Array.isArray(known)) groupsOf(', 'if (false) groupsOf('],
+  ['idle-prepared', 'a prepared geometry is judged, not given whole', 'src/overlays/viewGeometry.ts', 'if (early && groupsByLines.get(geometry.coordinates) === undefined)', 'if (early)'],
   // The registry (`src/core/frames.ts`) and what registers in it.
   ['registry-order', 'registeredProjectionFrames lists the azimuthal frames first', frames, "return [...registered.filter(frame => frame.shape === 'azimuthal'), ...registered.filter(frame => frame.shape !== 'azimuthal')]", 'return [...registered]'],
   ['registry-once', 'a frame is registered once', frames, 'if (!registered.includes(frame)) registered.push(frame)', 'registered.push(frame)'],
