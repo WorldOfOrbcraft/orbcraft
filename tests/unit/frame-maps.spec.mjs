@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'bun:test'
 import {geoAzimuthalEqualArea, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistant, geoAzimuthalEquidistantRaw, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEqualEarthRaw, geoEquirectangular, geoEquirectangularRaw, geoGnomonic, geoGnomonicRaw, geoMercatorRaw, geoNaturalEarth1, geoNaturalEarth1Raw, geoOrthographic, geoOrthographicRaw, geoProjection, geoStereographic, geoStereographicRaw, geoTransverseMercator} from 'd3-geo'
 import {geoAitoff, geoBromley, geoEckert4, geoEckert4Raw, geoHammer, geoMollweide, geoMollweideRaw, geoNaturalEarth2, geoRobinson, geoRobinsonRaw, geoSinusoidal, geoSinusoidalRaw, geoWinkel3} from 'd3-geo-projection'
-import {beyondFrame, capOfPolygons, capOfUnits, sphereView} from '../../src/overlays/caps.ts'
+import {beyondFrame, capOfPolygons, capOfUnits, capState, sphereView, thinFramed, unitsOf} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
 
@@ -230,6 +230,51 @@ describe('what a frame tells of a cap, to the last digits and over the whole cap
     }
     expect(wrong).toBe(0)
     expect(beyond).toBeGreaterThan(3000)
+  })
+})
+
+describe('rings thinned against a frame', () => {
+  test('a run of ring points beyond one side becomes its two ends, and d3 draws the same', () => {
+    // An Equal Earth map without sides: precision(0).
+    const projection = framed(geoEqualEarth().rotate([-10, -20]).scale(700).precision(0), 390, 700), view = sphereView(projection)
+    expect(view.sides).toBeNull()
+    const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big])
+    expect(capState(view, shape)).toBe(4)
+    const left = thinFramed([big], [big.map(r => unitsOf(r, true))], view.frame)
+    expect(left).not.toEqual([big])
+    expect(pointsOf({type: 'MultiPolygon', coordinates: left})).toBeLessThan(1000)
+    expect(same(drawn(projection, {type: 'Polygon', coordinates: big}), drawn(projection, {type: 'MultiPolygon', coordinates: left}))).toBe(true)
+    // So does viewGeometry, and the input is as it was.
+    const viewed = viewGeometry(projection)({type: 'Polygon', coordinates: big})
+    expect(pointsOf(viewed)).toBe(pointsOf({type: 'MultiPolygon', coordinates: left}))
+    expect(big[0].length).toBe(2001)
+  })
+
+  test('only without a clip circle, and never round a pole, across the cut or under a frame that is not known', () => {
+    const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big])
+    expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).scale(700).precision(0).clipAngle(120), 390, 700)), shape)).toBe(1)
+    expect(capState(sphereView(framed(geoStereographic().rotate([-10, -20]).scale(700).precision(0), 390, 700)), shape)).toBe(1)
+    expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).angle(1e-4).scale(700).precision(0), 390, 700)) ?? {marks: new Float64Array(0), seam: null, frame: null}, shape)).not.toBe(4)
+    // Within ten degrees of a pole of the turned sphere.
+    const polar = [ring(10, 79, 4, 2000)], near = sphereView(framed(geoEqualEarth().rotate([-10, 0]).center([0, 75]).scale(700).precision(0), 390, 700))
+    expect(capState(near, capOfPolygons([polar]))).toBe(1)
+    expect(capState(near, capOfPolygons([[ring(10, 70, 4, 2000)]]))).toBe(4)
+  })
+
+  test('a polygon whose rings would lose their balance is given whole', () => {
+    // A band most of the way round a point east of the view, open towards it: an outer wall of many points and an
+    // inner wall of three edges. Beyond the view the outer wall would become arcs across the band, and what is left
+    // would enclose its area the other way round.
+    const projection = geoEqualEarth().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]).precision(0)
+    const view = sphereView(projection)
+    const turnedOver = [band([115.8, 0], 3, 0.5, 290, 320, 400, 3)], units = [turnedOver.map(r => unitsOf(r, true))]
+    expect(capState(view, capOfPolygons([turnedOver]))).toBe(4)
+    expect(thinFramed([turnedOver], units, view.frame)[0]).toBe(turnedOver)
+    // With as many points on both walls, both become arcs: the band keeps its balance and most of its points go.
+    const kept = [band([115.8, 0], 3, 0.5, 290, 320, 400, 400)]
+    const left = thinFramed([kept], [kept.map(r => unitsOf(r, true))], view.frame)
+    expect(pointsOf({type: 'MultiPolygon', coordinates: left})).toBeLessThan(pointsOf({type: 'Polygon', coordinates: kept}) / 3)
+    expect(same(drawn(projection, {type: 'Polygon', coordinates: kept}), drawn(projection, {type: 'MultiPolygon', coordinates: left}))).toBe(true)
   })
 })
 
