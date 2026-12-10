@@ -323,11 +323,12 @@ Added in 0.10.12:
 
 Added in 0.15.0 (seven lines of work: projections, geodesy and guides, data
 adapters, vector editing, drainage and illustrative climate, culling on more
-maps, and polygons round a pole; the line documents keep the proofs, the
+maps, and polygons round a pole, with the fixes that keep culled geometry
+drawn as d3 draws the whole; the line documents keep the proofs, the
 algorithms and the measurements: `docs/projections.md`, `docs/geodesy.md`,
 `docs/adapters.md`, `docs/editing.md`, `docs/simulation.md`, `docs/cull.md`,
-`docs/cull-poles.md`; sizes of every entry against 0.14.4 are in
-`docs/entry-sizes.md`):
+`docs/cull-poles.md`, `docs/cull-exact.md`; sizes of every entry against
+0.14.4 are in `docs/entry-sizes.md`):
 
 - **Changed: projections are a registry.** `createProjection`,
   `normalizeCamera`, `invertPoint`, `panCamera`, `zoomCamera`, the canvas
@@ -437,16 +438,91 @@ algorithms and the measurements: `docs/projections.md`, `docs/geodesy.md`,
   without `onWindowChange` leave the page to scroll. `onWindowChange` is no
   longer called with an unchanged window.
 - **Culling on more maps** (`/overlays` `viewGeometry`, `drawRegions`;
-  `/canvas` `paintMapGeometry(…, {view})`): *to be filled in from
-  `docs/cull.md` once its fixes are merged.*
-- **Polygons round a pole under a clip circle; `drawPlaneRegions` and
-  `warmPlaneRegionPaths`** (`/overlays`): *to be filled in from
-  `docs/cull-poles.md` once the fixes to the cull line are merged.*
+  `/canvas` `paintMapGeometry(…, {view})`; `docs/cull.md`):
+  - `sphereView(projection).frame` (`ViewFrame`) knows thirteen maps by their
+    formula, not three: the azimuthal orthographic, stereographic, azimuthal
+    equal-area, azimuthal equidistant and gnomonic maps of d3-geo, taken only
+    under a clip circle (the gnomonic map only under one narrower than a
+    quarter turn); and the pseudocylindrical Mercator, equirectangular, Equal
+    Earth and Natural Earth 1 of d3-geo and sinusoidal, Mollweide, Eckert IV
+    and Robinson as d3-geo-projection 4.0.0 computes them, always. A map is
+    known by what it does: ten points of the turned sphere are projected and
+    compared with the formula. A projection turned on the canvas (`angle`),
+    mirrored, made with other parameters or another formula, transverse
+    Mercator, the conic maps, Winkel Tripel, Aitoff, Hammer and Natural
+    Earth 2 are judged as before. orbcraft does not import
+    d3-geo-projection for this; the formulae are written out as it has them.
+  - On such a map a stretch of a line, or a polygon, whose cap the map puts
+    wholly beyond one side of the clip rectangle is left out at any precision,
+    `precision(0)` included: everything d3 passes to the rectangle is then the
+    map of a point of the cap.
+  - Under a view without sides (`precision(0)`, or a view that shows most of
+    the globe) on a known map without a clip circle, a polygon of 64 ring
+    points or more is given without the runs of ring points whose cap lies
+    beyond one side; each run is replaced by its two ends, so d3 cuts and
+    closes the outline as before and `geoPath.centroid` is the same. Not done
+    under a clip circle, within 10° of a pole of the turned sphere, for a
+    polygon that the cut or a pole asks about, or where what is left would
+    wind the other way. `drawRegions` does the same.
+  - `paintMapGeometry(…, cache, {view})` (`/canvas`) takes an optional ninth
+    argument. With `{view: viewGeometry}` from `/overlays` each shape's
+    geometry (after the preview detail) is given to d3 as `view(projection)`
+    gives it; `/canvas` does not import `/overlays` itself. A shape of which
+    nothing is drawn is neither painted nor returned as a hit; hits keep the
+    index of the shape in `shapes`; the result counts `culledPaths`. A shared
+    `MapGeometryPathCache` keeps that nothing was drawn of a geometry, so pass
+    the option on every paint that shares a cache, or on none.
+- **Polygons round a pole under a clip circle** (`/overlays` `viewGeometry`,
+  `drawRegions`; `docs/cull-poles.md`): a polygon whose cap holds a pole of
+  the turned sphere or reaches the cut of the map was given to d3 whole under
+  any clip circle, and so was every polygon that crossed the circle; on an
+  orthographic globe the poles of the turned sphere lie on its edge, so the
+  regions round them always were. Now such a polygon is left out when its cap
+  lies wholly outside the circle, or beyond one side of the clip rectangle of
+  a known map while it lies wholly inside the circle or crosses a circle that
+  is half the globe (the orthographic default among them), and `circleHeld`
+  finds, following d3's `clipCircle` and `clipRejoin`, that everything d3
+  draws of it is the map of a point of its cap. Nothing is told where the last
+  digits could change d3's reading (points near a pole, the start's meridian,
+  the circle, or coinciding crossings). `SphereView` gains `turn`, and a cap
+  of polygons a seventh number, the least area one of its polygons encloses
+  clockwise. On Warhammer's zoomed globe the region points given to d3 a
+  frame fall from 40,629 to 6,690 and `drawRegions` from 7.6 to 2.1 ms, with
+  the same 4,754 points written.
+- **`drawPlaneRegions` and `warmPlaneRegionPaths`** (`/overlays`): the
+  arguments of `drawRegions` and `warmRegionPaths`, without `caps.ts` or the
+  sphere view (9.0 kB minified, 4.0 gzip, where `drawRegions` is 28.8 and
+  11.9). On plane frames they draw, label, hit and cache as `drawRegions`
+  does, call for call over 30,000 seeded views; under a sphere projection
+  they draw geometry unwound and keep their cache entries apart (`'|plain'`).
+- **Culled geometry is drawn as d3 draws the whole** (`docs/cull-exact.md`):
+  - On a map without a clip circle (Mercator among them) a part of a line no
+    longer starts at a point d3 may take for one on the cut of the map: within
+    2·10⁻⁶ rad of the turned antimeridian or of a pole of the turned sphere.
+    A line from a point to a south pole on the antimeridian and on to the
+    north pole was drawn down the map in 0.14.4; the stretch before such a
+    point is kept now.
+  - Under a clip circle that is not half the globe, an edge whose two ends lie
+    within 2·10⁻⁶ rad of the great circle through the centre of the circle and
+    the poles of the turned sphere is one for which d3 may draw a chord of the
+    circle. `viewGeometry` keeps a stretch of a line with such an edge, gives a
+    polygon with one whole where it would have left it out or thinned it, and
+    `drawRegions` and `createRegionPainter` do the same; the painter keeps a
+    border arc with one. This is data on the meridian a globe is centred on
+    (a border along 0° on a globe centred at 0°) under a stereographic,
+    equal-area or equidistant map with its default circle.
+  - Under a circle of half the globe, every point of a ring must lie more than
+    2·10⁻⁶ rad from the circle before `circleHeld` leaves the polygon out; a
+    point at 90° to the last digit under `clipAngle(90.000001)` is shown by d3.
+  - Checked against every command d3 writes: 1.28 million views of the cull
+    corpus and 4 million of the pole corpus, a fifth of the geometries on exact
+    meridians and poles, and 600,000 plane views, without a difference.
 - **Sizes**: the core registry adds about 0.7 kB gzip to `.` and to the
   entries that create projections (`/view`, `/canvas`, `/terrain`, `/three`,
   `/react`, `/adapters`); `drawRegions` and `viewGeometry` grow by about
-  2.2 and 2.0 kB gzip, about 1.1 and 1.0 of it from the culling on more maps
-  and 1.0 from polygons round a pole. The whole table is in
+  2.4 and 2.5 kB gzip: about 1.1 and 1.0 of it from the culling on more maps,
+  1.0 from polygons round a pole and 0.25 and 0.5 from the parity fixes.
+  All of `/overlays` grows by 3.3 kB gzip. The whole table is in
   `docs/entry-sizes.md`.
 - **Tooling**: `bun tools/bun-cache.mjs [--fix]` finds and removes patched
   dependencies whose unpatched copy in Bun's global cache already holds the
