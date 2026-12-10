@@ -62,7 +62,8 @@ bundles the package that way). Vite's dev server writes `"development"` in but g
 leaves `import.meta.env` out of the dependencies it pre-bundles: `nodeEnvWritten()` reads NODE_ENV in a `try` there and
 finds the string, so the browser warns (the first cut tested `typeof process` alone and never warned under `vite dev`,
 found before the release). A page loaded without a bundler has no `process` and nothing written in: the read throws, is
-caught, and there is no warning. `tests/unit/view-dev-env-0156.spec.mjs` runs the three bundles in a realm without
+caught, and there is no warning. The call is marked `/* @__PURE__ */`, so a production build drops it with the rest of
+the test (Bun kept it otherwise, 22 B). `tests/unit/view-dev-env-0156.spec.mjs` runs the three bundles in a realm without
 `process`; by hand, a Vite 8.3 project with the tarball warned under `vite dev` (pre-bundled and with
 `optimizeDeps.exclude`), and its `vite build` held no text of the warning. Tests run under `NODE_ENV=test` (Bun,
 Vitest) and get it. Plane projections never warn: a plane without a clip rectangle or `view` is

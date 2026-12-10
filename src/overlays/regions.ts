@@ -121,7 +121,7 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
  * `sphereView`; in a build for development, a view that is not culled says so once (`cullingState`,
  * docs/cull-dev-0156.md). A build for production takes `sphereView` itself.
  */
-const viewOfSphere = (typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
+const viewOfSphere = (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
   const view = sphereView(projection)
   if (!view) warnUnculled(projection)
   return view
