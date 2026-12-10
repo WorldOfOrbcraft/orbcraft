@@ -390,6 +390,22 @@ With 0.15.6:
   next to `splitModules()` (and to `worker.plugins` where a worker loads maps): choosing Mollweide or
   Robinson is one request.
 
+With 0.15.7:
+
+- **Evo, Azeroth, Arda.** `scripts/precompress-assets.*` becomes `precompressAssets({dir})` (Arda: once
+  for `dist/assets` and once for `dist/content`); the rules in vercel.json are those of
+  `vercelBrotliRoutes({path})`, the same header pattern. Keep the files moved and the rules' extensions
+  in step: the defaults of both take `.svg`, `.map` and `.txt` too, so a vercel.json written for
+  `js|css|json` alone needs `include: /\.(?:js|css|json)$/` (a moved file no rule rewrites is a 404).
+- **Arda, Warhammer and any site with `copySharedChunks()`.** Nothing to change: the changed chunks now
+  get new names, so the plugin can be turned on or off with assets cached `immutable`.
+- **Homo.** `allow: /^\0/` in `firstScreenGuard()` can go; the guard may sit in `worker.plugins` with
+  Vite's default `iife` worker. **Warhammer** on Vite 8.4 no longer needs an `allow` for Rolldown's runtime.
+- **A site that loads several maps on demand** and draws one on the first screen (Solar, Warhammer, the
+  atlas sites' map pickers) saves about 100 B gzip per map with `registerProjection(m.definition)` in the
+  `import()` callback instead of `m.register()`, for about 50 B once in the first chunk
+  (`docs/bundler-0157.md`, #64). Evo's workers keep `register()`.
+
 ## How to repeat
 
 `.local/lazy-d3` holds the repro and is not committed (`.local/` is ignored):
