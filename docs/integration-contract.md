@@ -424,8 +424,9 @@ catalogue.
   `'monotone'` (x odd in the turned longitude and even in the latitude, y the
   other way round; x rising with the longitude and its size falling away from
   the equator; y rising with the latitude and its size away from the middle
-  meridian); `ViewFrame` (`sphereView(projection).frame`) gains `monotone:
-  boolean`, and `cylindrical` stays true for pseudocylindrical maps only.
+  meridian). Internally the culling's view frame (`sphereView(projection).frame`
+  in `overlays/caps`, not exported) gains `monotone`, and `cylindrical` stays
+  true for pseudocylindrical maps only.
   `winkelTripelFrame` (`/projections` and `/projections/winkel-tripel`) is
   d3-geo-projection 4.0.0's `winkel3Raw` step for step, and the definition of
   `winkel-tripel` carries it, so `createProjection`, `registerProjection`,
