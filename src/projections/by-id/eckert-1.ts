@@ -1,14 +1,25 @@
 // Eckert I alone: the entry `@dajiaohuang/orbcraft/projections/eckert-1`.
 import {geoEckert1} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {registerProjection} from '../../core/projectionRegistry'
+import {forgetRange, registered} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.8944050183, -1.4472025092], [2.8944050183, 1.4472025092]]
+// centreScale: the scale at [0, 0] as matchZoom measured it on the d3 projection until 0.15.5, in the fewest digits
+// that keep its zoom within 5e-13 (docs/proj-0156.md).
 /** The definition `/projections` holds for 'eckert-1' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'eckert-1', name: {en: 'Eckert I', zh: '埃克特 I'}, family: 'pseudocylindrical', properties: [],
-  create: geoEckert1, camera: 'rotate', bounds: () => bounds,
+  create: geoEckert1, camera: 'rotate', centreScale: .9213177319236, bounds: () => bounds,
 }
-/** Makes 'eckert-1' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
-export function register(): void {registerProjection(definition)}
+/**
+ * Makes 'eckert-1' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
+ * What registerProjection does for it, written here so that a page that may register it carries none of that code
+ * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
+ */
+export function register(): void {
+  const existing = registered.get('eckert-1')
+  if (existing && existing !== definition) throw Error('Projection eckert-1 is already registered')
+  registered.set('eckert-1', definition)
+  forgetRange()
+}
