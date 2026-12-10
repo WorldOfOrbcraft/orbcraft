@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.14.4 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.14.4.tgz
+gh release download v0.15.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -104,14 +104,21 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 
 ## 版本说明
 
-### 0.15.0（草稿，尚未发布）
+### 0.15.0
 
 新增入口：`/projections`、`/geodesy`、`/guides`、`/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points`、`/react/editor`；`/editor` 增加矢量编辑，`/simulation` 增加示意性的汇流、气候与生物群系，`/overlays` 增加 `drawPlaneRegions` 与 `warmPlaneRegionPaths`。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.0」，各入口体积见[入口体积](docs/entry-sizes.md)。
+
+剔除：
+
+- **更多地图按公式剔除**：`viewGeometry`、`drawRegions` 认得的地图从三种增至十三种（五种方位投影、Mercator、等距圆柱、Equal Earth、Natural Earth 1、正弦、Mollweide、Eckert IV、Robinson），任何精度下（含 `precision(0)`）都剔除整体落在裁剪矩形一侧之外的线段与多边形；无裁剪圆时，64 个点以上的多边形还会去掉落在一侧之外的环点段。`/canvas` 的 `paintMapGeometry` 新增可选的第九个参数 `{view: viewGeometry}`，传入后同样剔除，命中索引不变。
+- **裁剪圆下极点周围的多边形**：正射地球边缘上的极区不再整块交给 d3；Warhammer 放大地球每帧交给 d3 的区域点由 40,629 降到 6,690，`drawRegions` 由 7.6 ms 降到 2.1 ms，写出的像素不变。
+- **`drawPlaneRegions`、`warmPlaneRegionPaths`**：与 `drawRegions`、`warmRegionPaths` 同参数，不加载球面视图，只画平面框的页面用它（4.0 kB gzip，`drawRegions` 为 11.9 kB）。
+- **剔除结果与 d3 画整体时逐条命令一致**（发布前的一致性修正）：无裁剪圆的地图（如 Mercator）上，线段不再从 d3 可能当作反子午线或极点上的点起笔，0.14.4 会把这种线竖着画穿地图；不是半球的裁剪圆下，两端都在圆心经线（及其对面经线）上的边，d3 会画一条圆的弦，含这种边的线段、多边形保留不剔，`createRegionPainter` 也保留含这种边的边界网格弧；`clipAngle` 恰比 90° 稍大时，离圆不足 2·10⁻⁶ rad 的点使多边形不再被剔除。
 
 行为变化：
 
 - **`createProjection` 与 `normalizeCamera` 对未注册的投影 id 抛错**，错误信息提示注册；0.14 里未知 id 会悄悄画成等距圆柱。`invertPoint` 对未知 id 仍按整个球面处理。用 `/projections` 里的投影前先调用 `registerExtendedProjections()`。
 - **`ProjectionId` 联合扩大**为核心五种、`/projections` 的 45 种和 `custom:<名称>`。对它写了穷尽 `switch` 的代码不再穷尽；自己列出五种投影的代码改用 `projections` 或 `registeredProjections()`。`builtInBackends` 仍只列核心五种。
-- **球面区域绘制约增大 2 kB gzip**：`drawRegions`、`viewGeometry` 各约 +1 kB 来自更多地图的剔除公式，约 +1 kB 来自极点周围多边形的规则；只画平面框的页面可改用 `drawPlaneRegions`。创建投影的入口（`.`、`/view`、`/canvas`、`/terrain`、`/three`、`/react`）因投影注册表各约 +0.7 kB gzip。
+- **球面区域绘制约增大 2.5 kB gzip**：`drawRegions`、`viewGeometry` 分别 +2.4、+2.5 kB，其中约 1 kB 来自更多地图的剔除公式，约 1 kB 来自极点周围多边形的规则，0.25 与 0.5 kB 来自一致性修正；整个 `/overlays` +3.3 kB。只画平面框的页面可改用 `drawPlaneRegions`。创建投影的入口（`.`、`/view`、`/canvas`、`/terrain`、`/three`、`/react`、`/adapters`）因投影注册表各约 +0.7 kB gzip。
 - **`TimeAxis` 缩放时不再滚动页面**：滚轮确实改变时间窗时阻止默认行为；横向滚动、在 `limits` 处继续缩小、没有 `onWindowChange` 时仍交给页面滚动，且不再以未变的时间窗调用 `onWindowChange`。
 - **`decodeProject` 接受目录里的全部投影 id 和 `custom:` id**，无论读入的页面是否已注册。

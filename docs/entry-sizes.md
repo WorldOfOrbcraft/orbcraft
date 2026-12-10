@@ -1,7 +1,7 @@
 # Entry sizes: 0.14.4 and 0.15.0
 
 Every entry of `package.json` and a few imports that sites make, bundled on 9dc971d (0.14.4) and on
-the release-preparation branch (next at a0822ee with the `TimeAxis` wheel change), with
+0.15.0 (next at 28060ce, after the cull parity fixes of `docs/cull-exact.md`), with
 `bun tools/perf/entry-sizes.mjs <checkout>` on each checkout's own `vite build`:
 
 - each entry bundled alone as `export * from '<entry>'`, an import as `export {…} from '<entry>'`;
@@ -13,10 +13,9 @@ the release-preparation branch (next at a0822ee with the `TimeAxis` wheel change
 
 Sizes are kB minified / kB gzip (1 kB = 1,000 bytes); the difference is in gzip bytes. Where an
 entry grew, the growth was split between the lines by measuring at 7381896 (the five merges before
-the cull line) and 620c9a8 (after it). The cull line's fixes are still being merged; `/overlays`,
-`/canvas` and the two `/overlays` imports are to be measured again after them.
+the cull line), 620c9a8 (after it) and c705f53 (before the cull parity fixes).
 
-| Entry | 0.14.4 | this branch | Δ gzip, bytes | Why |
+| Entry | 0.14.4 | 0.15.0 | Δ gzip, bytes | Why |
 | --- | ---: | ---: | ---: | --- |
 | `.` | 12.7 / 5.3 | 14.1 / 6.0 | +738 | projection registry and the core definitions (names, families, properties) |
 | `./graph/kernel` | 253.5 / 97.5 | 253.5 / 97.5 | 0 |  |
@@ -51,7 +50,7 @@ the cull line) and 620c9a8 (after it). The cull line's fixes are still being mer
 | `./data/stream` | 6.7 / 2.6 | 6.7 / 2.6 | 0 |  |
 | `./render/worker` | 7.8 / 2.6 | 7.8 / 2.6 | 0 |  |
 | `./view` | 8.7 / 3.6 | 10.0 / 4.3 | +681 | projection registry, through createProjection |
-| `./overlays` | 74.8 / 30.0 | 81.4 / 32.7 | +2746 | projection registry 0.59 kB, culling on more maps 1.07 kB, polygons round a pole and drawPlaneRegions 1.09 kB (gzip) |
+| `./overlays` | 74.8 / 30.0 | 83.0 / 33.3 | +3336 | projection registry 0.59 kB, culling on more maps 1.07 kB, polygons round a pole and drawPlaneRegions 1.09 kB, cull parity fixes 0.59 kB (gzip) |
 | `./canvas` | 5.4 / 2.4 | 6.5 / 3.0 | +628 | projection registry 0.55 kB, the view option of paintMapGeometry 0.08 kB (gzip) |
 | `./three/planet` | 19.1 / 7.4 | 19.1 / 7.4 | 0 |  |
 | `./three/stellar` | 7.6 / 2.9 | 7.6 / 2.9 | 0 |  |
@@ -76,11 +75,11 @@ the cull line) and 620c9a8 (after it). The cull line's fixes are still being mer
 | `./geodesy` | new | 14.1 / 6.5 |  | new |
 | `./guides` | new | 6.5 / 2.9 |  | new |
 
-| Import | 0.14.4 | this branch | Δ gzip, bytes | Why |
+| Import | 0.14.4 | 0.15.0 | Δ gzip, bytes | Why |
 | --- | ---: | ---: | ---: | --- |
 | `.` createProjection, normalizeCamera, invertPoint | 1.6 / 0.8 | 3.0 / 1.5 | +687 | projection registry |
-| `/overlays` drawRegions | 22.5 / 9.5 | 28.2 / 11.7 | +2184 | culling on more maps 1.15 kB, polygons round a pole 1.04 kB (gzip) |
-| `/overlays` viewGeometry | 21.1 / 8.6 | 26.2 / 10.6 | +1994 | culling on more maps 1.04 kB, polygons round a pole 0.96 kB (gzip) |
+| `/overlays` drawRegions | 22.5 / 9.5 | 28.8 / 11.9 | +2430 | culling on more maps 1.15 kB, polygons round a pole 1.04 kB, cull parity fixes 0.25 kB (gzip) |
+| `/overlays` viewGeometry | 21.1 / 8.6 | 27.6 / 11.1 | +2491 | culling on more maps 1.04 kB, polygons round a pole 0.96 kB, cull parity fixes 0.50 kB (gzip) |
 | `/overlays` planeGeometry | 5.5 / 2.4 | 5.5 / 2.4 | 0 |  |
 | `/overlays` drawPlaneRegions | new | 9.0 / 4.0 |  | new |
 | `/canvas` paintMapGeometry | 3.1 / 1.5 | 3.2 / 1.6 | +74 | view option |
@@ -103,6 +102,10 @@ the cull line) and 620c9a8 (after it). The cull line's fixes are still being mer
 - **Polygons round a pole under a clip circle** (about 1.0 kB gzip on the same imports):
   `circleHeld`, which follows d3's `clipCircle` and `clipRejoin`. A page that draws regions on
   plane frames only can import `drawPlaneRegions` (9.0 / 4.0), which leaves the sphere out.
+- **The cull parity fixes** (0.25 kB gzip on `drawRegions`, 0.50 on `viewGeometry`, 0.59 on all
+  of `/overlays`): `onCut` where a part of a line would start, `chordFree` and `lineChordFree` for
+  edges along the meridian of the centre of a clip circle, the border arcs of
+  `createRegionPainter`, and the clearance of every point in `circleHeld`.
 - **`/editor` and `/simulation`** grew by whole new modules; the imports sites made from them in
   0.14.4 are the same size, except `decodeProject`, which now knows the 50 catalogue ids (+0.35 kB
   gzip).
