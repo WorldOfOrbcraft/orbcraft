@@ -1,5 +1,5 @@
 import {geoRotation, type GeoProjection} from 'd3-geo'
-import {projectionFrames} from '../core/frames'
+import {projectionFrames, type FrameReading} from '../core/frames'
 import type {Position} from 'geojson'
 
 const RAD = Math.PI / 180
@@ -435,33 +435,13 @@ export interface ViewFrame {
   bounds?: FrameBounds
   /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of `/overlays`), what it reads. */
   reading?: FrameReading | null
-  /** The turn of the sphere the map is the formula on: `rotate()`'s, or that turned by the frame's roll (`FrameFamily`). */
+  /** The turn of the sphere the map is the formula on: `rotate()`'s, or that turned by the frame's roll (`ProjectionFrame.roll`). */
   turned?: Rotation
 }
 type Rotation = ReturnType<typeof geoRotation>
 
-/**
- * What a frame that reads its own bounds (a conic or the transverse Mercator frame, `frames/conic.ts` and
- * `frames/transverse.ts`) reads of the map a projection draws: the formula, in units of the scale with y up, of the
- * turned longitude and latitude in radians; whether every point of a box of turned longitudes from `west` to `east`
- * and sines of latitude from `least` to `most` lies beyond a side of the frame (`beyondFrame` gives it the box of a cap
- * that keeps clear of the poles and of the cut, as under a pseudocylindrical map); and the share of the sphere the
- * frame shows (`shownShare`). The code of such a frame comes into a bundle with the frame, not with the culling.
- */
-export interface FrameReading {
-  raw: Raw
-  beyond(frame: ViewFrame, west: number, east: number, least: number, most: number): boolean
-  share(frame: ViewFrame): number
-}
-/**
- * The parts of a registered frame (`ProjectionFrame`) that a frame reading its own bounds adds: `read` gives the
- * reading for a projection (null when the frame is not the projection's), and `roll` is the angle, in degrees, that the
- * map turns the sphere about the middle of the map beyond the third angle `rotate()` reports.
- */
-interface FrameFamily {
-  read?(projection: GeoProjection): FrameReading | null
-  roll?: number
-}
+// What a frame that reads its own bounds reads (`FrameReading` of `core/frames`), as the culling knew it in 0.15.5.
+export type {FrameReading}
 
 function unitOf(point: readonly number[], into: Float64Array, at: number): void {
   const lon = point[0] * RAD, lat = point[1] * RAD, c = Math.cos(lat)
@@ -482,6 +462,10 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   const settings = projection as unknown as Settings
   if (typeof projection !== 'function' || typeof settings.rotate !== 'function') return null
   const rotate = settings.rotate.call(projection)
+  // d3 keeps the stream it made for a sink and gives it again for the same sink. A projection that makes a stream of its
+  // own each time (d3-geo-projection's polyhedral, interrupted and Gilbert maps) clips in a way of its own.
+  const none = () => {}, sink = {point: none, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none}
+  if (typeof projection.stream === 'function' && projection.stream(sink) !== projection.stream(sink)) return null
   if (!rotate || !Number.isFinite(rotate[0]) || !Number.isFinite(rotate[1]) || !Number.isFinite(rotate[2] ?? 0)) return null
   // d3 reports 0 for no clip circle and NaN for clipping that was set by hand.
   const angle = typeof settings.clipAngle === 'function' ? settings.clipAngle.call(projection) ?? 0 : NaN
@@ -491,8 +475,16 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   let turned = geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])
   const frame = extent ? frameOf(projection, rotate, turned, extent, angle) : null
   // A map that turns the sphere about its middle more than `rotate()` says (d3's transverse Mercator, a quarter turn):
-  // when the frame of such a map is the projection's, the turn is the one d3 applies, and all below rests on it.
+  // when the frame of such a map is the projection's, the turn is the one d3 applies, and all below rests on it. d3's
+  // transverse Mercator is the one map of d3-geo that does so, and it is known by its formula with no frame registered.
   if (frame) turned = frame.turned!
+  else {
+    const rolled = geoRotation([rotate[0], rotate[1], (rotate[2] ?? 0) + 90])
+    if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled
+  }
+  // A map that clips to a circle about another point than its rotation says (d3-geo-projection's Gilbert and Hammer
+  // retroazimuthal maps): nothing can be told of it.
+  if (circle && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null
   let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
@@ -557,7 +549,7 @@ function frameOf(projection: GeoProjection, rotate: [number, number, number?], t
   if (!(k > 0) || !Number.isFinite(k) || !(x1 >= x0 && y1 >= y0) || !Number.isFinite(x0 + y0 + x1 + y1)) return null
   const origin = projection(turned.invert([0, 0]))
   if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null
-  const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
+  const tx = origin[0], ty = origin[1]
   const circle = angle > 0 && angle < 180
   let raw: Raw | null = null, shape = '', reading: FrameReading | null = null, turn = turned
   // The registered frames (`registerProjectionFrame`), azimuthal ones first and only under a clip circle.
@@ -566,14 +558,9 @@ function frameOf(projection: GeoProjection, rotate: [number, number, number?], t
       if (frame.shape === 'azimuthal' === pass > 0) continue
       // A frame that reads its own bounds reads them for this projection, and one with a roll is tried on the sphere
       // turned by it (which leaves the middle of the map where it was).
-      const {read, roll} = frame as FrameFamily, found = read ? read(projection) : null, candidate = read ? found?.raw : frame.raw
+      const {read, roll} = frame, found = read ? read(projection) : null, candidate = read ? found?.raw : frame.raw
       const t = roll ? geoRotation([rotate[0], rotate[1], (rotate[2] ?? 0) + roll]) : turned
-      let fits = !!candidate
-      for (let i = 0; fits && i < PROBES.length; i++) {
-        const at = projection(t.invert(PROBES[i] as [number, number])), [x, y] = candidate!(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
-        fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
-      }
-      if (fits) {raw = candidate!; shape = frame.shape; reading = found; turn = t; break}
+      if (candidate && probed(projection, t, candidate, k, tx, ty)) {raw = candidate!; shape = frame.shape; reading = found; turn = t; break}
     }
   }
   if (!raw) return null
@@ -587,6 +574,74 @@ function frameOf(projection: GeoProjection, rotate: [number, number, number?], t
   // A point counts as beyond a side only when it lies clear of it by this much, in pixels.
   const clear = 1e-3 + 1e-9 * k
   return {rows, cylindrical, monotone, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k, reading, turned: turn}
+}
+
+/**
+ * True when the ten probes of the turned sphere `t` go where the formula puts them, taken with the scale `k` the
+ * projection reports and with the middle of the turned sphere at (tx, ty).
+ */
+function probed(projection: GeoProjection, t: Rotation, raw: Raw, k: number, tx: number, ty: number): boolean {
+  const tolerance = 1e-6 + 1e-9 * k
+  for (let i = 0; i < PROBES.length; i++) {
+    const at = projection(t.invert(PROBES[i] as [number, number])), [x, y] = raw(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
+    if (!(at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance)) return false
+  }
+  return true
+}
+/** True when the projection is the formula on the turned sphere `t` (`probed`), at the scale it reports. */
+function fitsFormula(projection: GeoProjection, t: Rotation, raw: Raw): boolean {
+  const scale = (projection as unknown as {scale?: () => number}).scale
+  const k = typeof scale === 'function' ? scale.call(projection) : NaN, origin = k > 0 && Number.isFinite(k) ? projection(t.invert([0, 0])) : null
+  return !!origin && Number.isFinite(origin[0]) && Number.isFinite(origin[1]) && probed(projection, t, raw, k, origin[0], origin[1])
+}
+/**
+ * d3-geo's transverse Mercator formula (transverseMercatorRaw): Mercator with x and y exchanged. d3 applies it on the
+ * sphere turned a quarter turn more about the middle of the map than `rotate()` reports.
+ */
+function transverseRaw(lambda: number, phi: number): [number, number] {
+  return [Math.log(Math.tan((Math.PI / 2 + phi) / 2)), -lambda]
+}
+
+/**
+ * False when the projection clips to another circle than that of `turned` and `angle`: a point a ten-thousandth of a
+ * radian inside or outside the circle, at sixteen bearings, its middle, or a point at one of 25 places of the clip
+ * rectangle, whose pixel lies inside the rectangle is drawn by d3 exactly when it lies inside the circle, and a point d3
+ * draws is drawn where the projection puts it. A point on its own goes through d3's clipping as any point does, so
+ * this asks d3 itself. It is a check, not a proof: where the rectangle shows no place that tells the two circles apart,
+ * it passes. A map that turns the sphere about the middle of the circle more than it says (transverse Mercator without
+ * its turn) clips to the same circle; `fitsFormula` knows that one.
+ */
+function circleHolds(projection: GeoProjection, turned: Rotation, angle: number, extent: [[number, number], [number, number]] | null): boolean {
+  let seen = false, sx = 0, sy = 0
+  const none = () => {}
+  const stream = projection.stream({point(x, y) {seen = true; sx = x; sy = y}, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none})
+  const x0 = extent ? extent[0][0] + 1 : -Infinity, y0 = extent ? extent[0][1] + 1 : -Infinity, x1 = extent ? extent[1][0] - 1 : Infinity, y1 = extent ? extent[1][1] - 1 : Infinity
+  const radius = angle * RAD, centre = new Float64Array(6)
+  unitOf(turned.invert([0, 0]), centre, 0)
+  const holds = (point: [number, number], inside: boolean) => {
+    const pixel = projection(point)
+    seen = false
+    stream.point(point[0], point[1])
+    // A map that draws a point elsewhere than it projects it (Gilbert's, turned) is not what it says either.
+    if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false
+    return !pixel || !(pixel[0] > x0 && pixel[0] < x1 && pixel[1] > y0 && pixel[1] < y1) || seen === inside
+  }
+  if (!holds(turned.invert([0, 0]), true)) return false
+  for (let k = 0; k < 32; k++) {
+    const reach = radius + (k & 1 ? 1e-4 : -1e-4), bearing = (k >> 1) / 16 * 2 * Math.PI
+    if (!(reach > 0 && reach < Math.PI)) continue
+    const y = Math.sin(reach) * Math.cos(bearing), z = Math.sin(reach) * Math.sin(bearing)
+    if (!holds(turned.invert([Math.atan2(y, Math.cos(reach)) / RAD, Math.asin(z) / RAD]), !(k & 1))) return false
+  }
+  const invert = projection.invert
+  if (extent && typeof invert === 'function') for (let i = 0; i < 25; i++) {
+    const point = invert.call(projection, [x0 + (x1 - x0) * ((i % 5) + 0.5) / 5, y0 + (y1 - y0) * (Math.floor(i / 5) + 0.5) / 5])
+    if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue
+    unitOf(point, centre, 3)
+    const off = Math.acos(Math.max(-1, Math.min(1, centre[0] * centre[3] + centre[1] * centre[4] + centre[2] * centre[5])))
+    if (Math.abs(off - radius) > 1e-4 && !holds(point, off < radius)) return false
+  }
+  return true
 }
 
 /** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */

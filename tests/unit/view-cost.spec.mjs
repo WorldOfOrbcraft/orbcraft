@@ -5,7 +5,7 @@ import {createProjection} from '../../src/core/projection.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {LINES_WHOLE_FROM, shownShare} from '../../src/overlays/viewShare.ts'
-import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
+import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same, withoutReading} from './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
@@ -164,7 +164,7 @@ describe('the cost of viewGeometry', () => {
     expect(compared).toBeGreaterThan(300)
     expect(most).toBeGreaterThan(40)
     // A projection that is not known by its formula.
-    expect(Number.isNaN(shownShare(sphereView(geoConicEqualArea().translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.5)) ?? {frame: null}))).toBe(true)
+    expect(withoutReading(() => Number.isNaN(shownShare(sphereView(geoConicEqualArea().translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.5)) ?? {frame: null})))).toBe(true)
   })
 
   test('where a view shows LINES_WHOLE_FROM of the sphere or more, lines go to d3 as they are and polygons are judged; below it lines are judged', () => {
