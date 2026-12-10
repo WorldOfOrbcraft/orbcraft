@@ -626,7 +626,7 @@ export function viewGeometry(projection: GeoProjection, options: ViewGeometryOpt
     if (view) each = sphereJudge(view)
     // In a build for development, a view that is not culled says so once (`cullingState`, docs/cull-dev-0156.md;
     // `nodeEnvWritten`: Vite's dev server writes NODE_ENV in where the browser has no `process`).
-    else if ((typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production') warnUnculled(projection)
+    else if ((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production') warnUnculled(projection)
   } else each = planeJudge(projection, options)
   const judge = each
   return (judge ? (object: Viewable) => viewed(object, judge) : (object: Viewable) => object) as GeometryView
