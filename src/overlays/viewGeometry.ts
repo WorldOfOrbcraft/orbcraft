@@ -1,6 +1,6 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
-import {TIGHT, capOfPolygons, capOfUnits, capState, clearOfCircle, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {TIGHT, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
@@ -91,22 +91,59 @@ function clear(view: SphereView, point: Position): boolean {
   return clearOfCircle(view, end[0], end[1], end[2])
 }
 
+/** How far from the cut of a map, in radians, d3 moves a point that a crossing edge ends at, and a little more. */
+const CUT_NUDGE = 2e-6
+/**
+ * True when d3 may take a point for one on the cut of a map without a clip circle (the turned
+ * antimeridian, or a pole of the turned sphere, where the turned longitude says nothing). After
+ * an edge that crosses the cut, d3's clipAntimeridian moves an end within a millionth of a radian
+ * of the cut off it and keeps the moved longitude for the next edge, which it may then read as
+ * passing a pole, or not crossing, where a line that starts at that point reads otherwise.
+ */
+function onCut(view: SphereView, point: Position): boolean {
+  const seam = view.seam
+  if (view.outer || !seam) return false
+  unitInto(point, end, 0)
+  const x = end[0] * seam[0] + end[1] * seam[1] + end[2] * seam[2], y = end[0] * seam[3] + end[1] * seam[4] + end[2] * seam[5]
+  const across = Math.hypot(x, y)
+  return across < CUT_NUDGE || x <= 0 && Math.abs(y) <= CUT_NUDGE * across
+}
+
+let keep = new Uint8Array(64), stretchUnits = new Float64Array(3 * 64)
+/** False when d3 may draw a chord of a clip circle that is not half the globe for an edge of the stretch from `first` to `last` (`chordFree`). */
+function chordless(view: SphereView, line: Position[], first: number, last: number): boolean {
+  if (!view.turn || view.half) return true
+  if (stretchUnits.length < (last - first + 1) * 3) stretchUnits = new Float64Array((last - first + 1) * 6)
+  for (let i = first; i <= last; i++) unitInto(line[i], stretchUnits, (i - first) * 3)
+  return lineChordFree(view, stretchUnits, 0, last - first)
+}
 /**
  * Writes to `into`, as lines of their own, the parts of a line that are left when every stretch
  * of which d3 draws nothing is taken out, and returns false; returns true, and writes nothing,
  * when that is the whole line. A part runs from the first point of a stretch to the last point
- * of a later one, so d3 is given the edges it draws with the ends they had.
+ * of a later one, so d3 is given the edges it draws with the ends they had. A part never starts
+ * at a point d3 may take for one on the cut of the map (`onCut`): the stretch before it is kept.
  */
 function cutLine(line: Position[], view: SphereView, into: Position[][]): boolean {
   const made = stretchesOf(line)
   if (!made) return true
-  const {starts, caps, longest} = made
-  // The first point of the part being followed, or -1 after a stretch that went.
-  let from = 0, cut = false
-  for (let k = 0; k < caps.length; k++) {
+  const {starts, caps, longest} = made, count = caps.length
+  if (keep.length < count) keep = new Uint8Array(count * 2)
+  let cut = false
+  for (let k = 0; k < count; k++) {
     const cap = caps[k], unseen = cap === null ? 0 : stretchUnseen(view, cap, longest[k])
     // A stretch that the clip circle cuts goes when d3 can take neither of its ends for a point of the circle.
-    if (unseen === 1 || unseen === 2 && clear(view, line[starts[k]]) && clear(view, line[starts[k + 1]])) {
+    const gone = (unseen === 1 || unseen === 2 && clear(view, line[starts[k]]) && clear(view, line[starts[k + 1]])) && chordless(view, line, starts[k], starts[k + 1])
+    keep[k] = gone ? 0 : 1
+    if (gone) cut = true
+  }
+  if (!cut) return true
+  for (let k = count - 1; k > 0; k--) if (keep[k] && !keep[k - 1] && onCut(view, line[starts[k]])) keep[k - 1] = 1
+  // The first point of the part being followed, or -1 after a stretch that went.
+  let from = 0
+  cut = false
+  for (let k = 0; k < count; k++) {
+    if (!keep[k]) {
       if (from >= 0 && starts[k] > from) into.push(line.slice(from, starts[k] + 1))
       from = -1
       cut = true
@@ -148,14 +185,23 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
   const cap = shape.cap
   if (!cap) return polygon
   const state = capState(view, cap)
-  if (state === 0) return null
-  if (state === 1 || state !== 3 && shape.points < THIN_FROM) return polygon
+  // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian, wherever
+  // the edge lies (`chordFree`): the rings have to be looked at before anything of them is left out.
+  const chords = view.turn !== null && !view.half
+  if (state === 0 && !chords) return null
+  if (state === 1 || (state === 2 || state === 4) && shape.points < THIN_FROM) return polygon
   one[0] = polygon
   oneUnits[0] = shape.units ??= polygon.map(ring => unitsOf(ring, true))
+  if (chords && !chordFree(view, oneUnits)) return polygon
+  if (state === 0) return null
   if (state === 3) return seamHeld(view, cap, oneUnits) ? null : polygon
   if (state === 4) return thinFramed(one, oneUnits, view.frame!)[0]
   const left = thinPolygons(one, oneUnits, view.sides!)
-  return left === one ? polygon : left ? left[0] : null
+  if (left === one) return polygon
+  if (!left) return null
+  // Thinning joins points that lay apart: d3 must not find a chord along the edges it makes either.
+  if (!chords) return left[0]
+  return chordFree(view, [left[0].map(ring => unitsOf(ring, true))]) ? left[0] : polygon
 }
 
 

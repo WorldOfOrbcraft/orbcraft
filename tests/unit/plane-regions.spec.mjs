@@ -77,8 +77,8 @@ function planeViews(count, seed) {
 describe('drawPlaneRegions', () => {
   test('under plane frames draws, returns and keeps what drawRegions does, call for call', async () => {
     let calls = 0, culled = 0
-    // PLANE_VIEWS runs more of them.
-    for (const {regions, width, height, projection, matrix, style} of planeViews(Number(process.env.PLANE_VIEWS ?? 1500), 7)) {
+    // PLANE_VIEWS runs more of them, PLANE_SEED others.
+    for (const {regions, width, height, projection, matrix, style} of planeViews(Number(process.env.PLANE_VIEWS ?? 1500), Number(process.env.PLANE_SEED ?? 7))) {
       // Layer objects of their own, so that each keeps its own paths.
       const sphere = {regions}, plane = {regions}
       for (let pass = 0; pass < 2; pass++) {

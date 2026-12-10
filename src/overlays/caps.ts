@@ -850,8 +850,9 @@ export function seamHeld(view: SphereView, cap: Cap, units: readonly (readonly F
  * measure, and flips that for each crossing of the meridian of the start between it and that
  * pole. Its sorting is followed likewise. Both are taken only where they cannot come out
  * otherwise for the last digits of the points: no point within a ten-thousandth of a radian of
- * a pole, within 10⁻⁹ of the meridian of the start or its antimeridian, or, when the ring
- * crosses the circle, within two millionths of a radian of the circle, where d3 takes the
+ * a pole, within 10⁻⁹ of the meridian of the start or its antimeridian, or, under half the globe,
+ * within two millionths of a radian of the circle, where d3 may take the point for the other side
+ * (it shows what lies within the cosine of the angle, which may lie a little either side of 0) or take the
  * crossing for the point itself; no edge that crosses the plane of that meridian within 10⁻⁹
  * of a pole, or within 10⁻⁷ of the latitude of the start; no area within 10⁻¹² and 10⁻¹⁵ a
  * point of nothing when the rings do not go round; no crossing of the circle within 10⁻⁹ of the meridian of the
@@ -878,6 +879,60 @@ export function circleHeld(view: SphereView, cap: Cap, units: readonly (readonly
   for (const polygon of units) for (const unit of polygon) count += unit.length / 3
   const margin = 1e-12 + 1e-15 * count, clockwise = cap.length > 6 && cap[6] > margin
   for (const polygon of units) if (startInside(t, polygon, view.half, gap, clockwise, margin) !== false) return false
+  return true
+}
+
+/**
+ * True when d3 may draw a chord of the clip circle for an edge from (x0, y0) to (x, y), turned x
+ * and y of its ends, under a circle that is not half the globe: both ends lie within two
+ * millionths of a radian of the meridian of the centre of the circle or the one opposite (the
+ * great circle through the centre and the poles of the turned sphere). d3's clipCircle asks an
+ * edge whose ends are on the same side of the circle for a passage through it unless the codes
+ * of the two ends share a bit; on that great circle the last digits put the two ends on either
+ * side of it, their codes then share none, and d3 reads the edge by the latitudes of its ends
+ * alone, on whichever half of the meridian the passage lies, or by longitudes that run the other
+ * way round: it draws a chord of the circle that need not be the map of any point of the edge.
+ * On any other meridian the two ends share a bit of their code, or the passage lies on their own
+ * half and is a point of the edge. An edge across a pole of the turned sphere, between two
+ * opposite meridians, is left to the rules for poles (`capState`, `circleHeld`), and so is an
+ * end at a pole.
+ */
+function chordEdge(x0: number, y0: number, x: number, y: number): boolean {
+  return y0 * y0 < 4e-12 * (x0 * x0 + y0 * y0) && y * y < 4e-12 * (x * x + y * y)
+}
+
+/**
+ * False when the view has a clip circle that is not half the globe and d3 may draw a chord of it
+ * for an edge of the rings (`chordEdge`), wherever the rings lie: what d3 draws of them is then
+ * not told by their cap. True otherwise. Pass the rings as `unitsOf(ring, true)` gives them.
+ */
+export function chordFree(view: SphereView, units: readonly (readonly Float64Array[])[]): boolean {
+  const t = view.turn
+  if (!t || view.half) return true
+  for (const polygon of units) for (const unit of polygon) if (!unitsChordFree(t, unit, 0, unit.length, true)) return false
+  return true
+}
+
+/**
+ * As `chordFree`, for the points of a line from `first` to `last` (indices of points, both
+ * included), as unit vectors three numbers each; with `closed`, from the first point to the end
+ * of `unit` and back to the first.
+ */
+export function lineChordFree(view: SphereView, unit: Float64Array, first: number, last: number): boolean {
+  const t = view.turn
+  if (!t || view.half) return true
+  return unitsChordFree(t, unit, first * 3, last * 3 + 3, false)
+}
+
+function unitsChordFree(t: Float64Array, unit: Float64Array, from: number, to: number, closed: boolean): boolean {
+  if (to - from < 6) return true
+  let a = closed ? to - 3 : from
+  let x0 = t[0] * unit[a] + t[1] * unit[a + 1] + t[2] * unit[a + 2], y0 = t[3] * unit[a] + t[4] * unit[a + 1] + t[5] * unit[a + 2]
+  for (let j = closed ? from : from + 3; j < to; j += 3) {
+    const x = t[0] * unit[j] + t[1] * unit[j + 1] + t[2] * unit[j + 2], y = t[3] * unit[j] + t[4] * unit[j + 1] + t[5] * unit[j + 2]
+    if (!(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2]) && chordEdge(x0, y0, x, y)) return false
+    a = j; x0 = x; y0 = y
+  }
   return true
 }
 
@@ -913,9 +968,11 @@ function startInside(t: Float64Array, polygon: readonly Float64Array[], half: bo
       // Clear of the poles, and of the meridian of the start and its antimeridian.
       if (!(Math.abs(z) < POLE_NEAR_COS) || !(y * y > 1e-18 * (x * x + y * y))) return null
       if (half) {
+        // Clear of the circle, every point: d3 takes a point as shown when its x is above the cosine of the angle of the
+        // circle, which may lie a little either side of 0, and a point that it takes for the other side crosses there.
+        if (!(Math.abs(x) > RIM)) return null
         if (x > 0 !== x0 > 0) {
-          // A crossing of the circle: clear of it at both ends, and where it lies along the circle.
-          if (!(Math.abs(x) > RIM && Math.abs(x0) > RIM)) return null
+          // A crossing of the circle, and where it lies along the circle.
           const qy = (x * y0 - x0 * y) / (x - x0), qz = (x * z0 - x0 * z) / (x - x0), length = Math.sqrt(qy * qy + qz * qz)
           if (!(Math.abs(qy) > 1e-9 * length)) return null
           const key = sortKey(qy, qz / length)
