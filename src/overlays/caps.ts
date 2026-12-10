@@ -395,7 +395,12 @@ export interface SphereView {
  *   from the equator, and y rises with the latitude and its size away from the middle meridian:
  *   over a cap that keeps clear of the poles and of the cut, the largest x is that of its
  *   easternmost longitude at the latitude nearest the equator when that longitude is east of the
- *   middle, and at the farthest latitude when it is west, and so on for the least x and for y.
+ *   middle, and at the farthest latitude when it is west, and so on for the least x and for y;
+ * - frames that read their own bounds (`FrameReading`, registered from `/overlays`): d3's conic
+ *   maps with any parallels, x = ρ(φ) sin nλ and y = ρ0 - ρ(φ) cos nλ with ρ monotone and |n|
+ *   at most 1, bounded by the product of the ranges of ρ and of the sine and cosine of nλ; and
+ *   transverse Mercator, which d3 makes by rolling the sphere a quarter turn more, x rising with
+ *   the rolled latitude and y = -λ of the rolled longitude.
  *
  * Everything d3 passes to the clip rectangle of a line or ring whose points a cap holds is the
  * map of a point of that cap: the points themselves, the points it puts on the arcs between them
@@ -428,6 +433,34 @@ export interface ViewFrame {
   bottom: number
   /** What `beyondFrame` reads of the frame without the formula, from its first call on. */
   bounds?: FrameBounds
+  /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of `/overlays`), what it reads. */
+  reading?: FrameReading | null
+  /** The turn of the sphere the map is the formula on: `rotate()`'s, or that turned by the frame's roll (`FrameFamily`). */
+  turned?: Rotation
+}
+type Rotation = ReturnType<typeof geoRotation>
+
+/**
+ * What a frame that reads its own bounds (a conic or the transverse Mercator frame, `frames/conic.ts` and
+ * `frames/transverse.ts`) reads of the map a projection draws: the formula, in units of the scale with y up, of the
+ * turned longitude and latitude in radians; whether every point of a box of turned longitudes from `west` to `east`
+ * and sines of latitude from `least` to `most` lies beyond a side of the frame (`beyondFrame` gives it the box of a cap
+ * that keeps clear of the poles and of the cut, as under a pseudocylindrical map); and the share of the sphere the
+ * frame shows (`shownShare`). The code of such a frame comes into a bundle with the frame, not with the culling.
+ */
+export interface FrameReading {
+  raw: Raw
+  beyond(frame: ViewFrame, west: number, east: number, least: number, most: number): boolean
+  share(frame: ViewFrame): number
+}
+/**
+ * The parts of a registered frame (`ProjectionFrame`) that a frame reading its own bounds adds: `read` gives the
+ * reading for a projection (null when the frame is not the projection's), and `roll` is the angle, in degrees, that the
+ * map turns the sphere about the middle of the map beyond the third angle `rotate()` reports.
+ */
+interface FrameFamily {
+  read?(projection: GeoProjection): FrameReading | null
+  roll?: number
 }
 
 function unitOf(point: readonly number[], into: Float64Array, at: number): void {
@@ -454,7 +487,12 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   const angle = typeof settings.clipAngle === 'function' ? settings.clipAngle.call(projection) ?? 0 : NaN
   if (!(angle >= 0 && angle <= 180)) return null
   const circle = angle > 0 && angle < 180
-  const turned = geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])
+  const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
+  let turned = geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])
+  const frame = extent ? frameOf(projection, rotate, turned, extent, angle) : null
+  // A map that turns the sphere about its middle more than `rotate()` says (d3's transverse Mercator, a quarter turn):
+  // when the frame of such a map is the projection's, the turn is the one d3 applies, and all below rests on it.
+  if (frame) turned = frame.turned!
   let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
@@ -473,7 +511,6 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     turn = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8], small ? 0 : -Math.PI, small ? -angle * RAD : angle * RAD - Math.PI)
   }
   let shown: Cap | null = null, sides: ViewSides | null = null
-  const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
   const precision = resampling(projection, extent)
   if (extent && precision > 0 && trusted(projection, turned, angle)) {
     // What d3 may draw into the rectangle: the arcs that pass within twice the precision of it.
@@ -481,7 +518,6 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider)
     if (held) {shown = held.cap; sides = held.sides}
   }
-  const frame = extent ? frameOf(projection, turned, extent, angle) : null
   if (!circle && !shown && !frame) return null
   // Where d3's clipping starts from, and the poles it measures a polygon against, in turned coordinates.
   const starts: [number, number][] = [[0, -90], [0, 90]]
@@ -513,7 +549,7 @@ type Raw = (lambda: number, phi: number) => [number, number]
  * azimuthal map is taken only with a clip circle, as d3 makes it, and the gnomonic one only with
  * a circle narrower than a quarter turn.
  */
-function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotation>, extent: [[number, number], [number, number]], angle: number): ViewFrame | null {
+function frameOf(projection: GeoProjection, rotate: [number, number, number?], turned: Rotation, extent: [[number, number], [number, number]], angle: number): ViewFrame | null {
   const scale = (projection as unknown as {scale?: () => number}).scale
   if (typeof scale !== 'function') return null
   const k = scale.call(projection)
@@ -523,18 +559,21 @@ function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
   if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null
   const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
   const circle = angle > 0 && angle < 180
-  let raw: Raw | null = null, shape = ''
+  let raw: Raw | null = null, shape = '', reading: FrameReading | null = null, turn = turned
   // The registered frames (`registerProjectionFrame`), azimuthal ones first and only under a clip circle.
   for (let pass = circle ? 0 : 1; !raw && pass < 2; pass++) {
     for (const frame of projectionFrames) {
       if (frame.shape === 'azimuthal' === pass > 0) continue
-      const candidate = frame.raw
-      let fits = true
+      // A frame that reads its own bounds reads them for this projection, and one with a roll is tried on the sphere
+      // turned by it (which leaves the middle of the map where it was).
+      const {read, roll} = frame as FrameFamily, found = read ? read(projection) : null, candidate = read ? found?.raw : frame.raw
+      const t = roll ? geoRotation([rotate[0], rotate[1], (rotate[2] ?? 0) + roll]) : turned
+      let fits = !!candidate
       for (let i = 0; fits && i < PROBES.length; i++) {
-        const at = projection(turned.invert(PROBES[i] as [number, number])), [x, y] = candidate(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
+        const at = projection(t.invert(PROBES[i] as [number, number])), [x, y] = candidate!(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
         fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
       }
-      if (fits) {raw = candidate; shape = frame.shape; break}
+      if (fits) {raw = candidate!; shape = frame.shape; reading = found; turn = t; break}
     }
   }
   if (!raw) return null
@@ -543,11 +582,11 @@ function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
   const azimuthal = shape === 'azimuthal', reach = azimuthal ? Math.cos(Math.min(Math.PI, angle * RAD + 1e-6)) : -1
   if (azimuthal && !(spread(raw, reach) > 0 && Number.isFinite(spread(raw, reach)))) return null
   const axes = new Float64Array(9)
-  unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
+  unitOf(turn([0, 0]), axes, 0); unitOf(turn([90, 0]), axes, 3); unitOf(turn([0, 90]), axes, 6)
   const rows = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8])
   // A point counts as beyond a side only when it lies clear of it by this much, in pixels.
   const clear = 1e-3 + 1e-9 * k
-  return {rows, cylindrical, monotone, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k}
+  return {rows, cylindrical, monotone, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k, reading, turned: turn}
 }
 
 /** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */
@@ -655,11 +694,12 @@ export function frameBounds(frame: ViewFrame): FrameBounds {
  * not), and from the formula at the cap itself.
  */
 export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
-  const bounds = frameBounds(frame), grid = bounds.grid, raw = frame.raw
+  const raw = frame.raw, reading = frame.reading
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
   const dz = rows[6] * x + rows[7] * y + rows[8] * z, sz = Math.sqrt(Math.max(0, 1 - dz * dz))
   const least = -dz >= cos ? -1 : dz * cos - sz * sin, most = dz >= cos ? 1 : dz * cos + sz * sin
-  const dy = rows[3] * x + rows[4] * y + rows[5] * z, monotone = frame.monotone
+  const dy = rows[3] * x + rows[4] * y + rows[5] * z, monotone = frame.monotone || !!reading
+  const bounds = reading ? null : frameBounds(frame), grid = bounds?.grid as Float64Array
   if (!frame.cylindrical && !monotone) {
     const dx = rows[0] * x + rows[1] * y + rows[2] * z, sx = Math.sqrt(Math.max(0, 1 - dx * dx)), reach = frame.reach
     const high = dx >= cos ? 1 : dx * cos + sx * sin, from = Math.max(-dx >= cos ? -1 : dx * cos - sx * sin, reach)
@@ -673,9 +713,9 @@ export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
   }
   if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
   if (!monotone) {
-    if (least >= bounds.top1 || most <= bounds.bottom0) return true
+    if (least >= bounds!.top1 || most <= bounds!.bottom0) return true
     // Between the brackets: y of the formula at the least and the most latitude.
-    if (!(least <= bounds.top0 && most >= bounds.bottom1) && (raw(0, Math.asin(least))[1] > frame.top + 1e-12 || raw(0, Math.asin(most))[1] < frame.bottom - 1e-12)) return true
+    if (!(least <= bounds!.top0 && most >= bounds!.bottom1) && (raw(0, Math.asin(least))[1] > frame.top + 1e-12 || raw(0, Math.asin(most))[1] < frame.bottom - 1e-12)) return true
   }
   // The longitudes a cap spans that holds no pole: those of its centre, give or take the angle whose sine is the sine
   // of its radius over the cosine of the latitude of its centre. It has to keep clear of the cut.
@@ -686,6 +726,8 @@ export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
   // values on either side.
   const near = least > 0 ? least : most < 0 ? -most : 0, far = Math.max(-least, most)
   const west = lon - half, east = lon + half
+  // A frame that reads its own bounds reads them over the same box (`FrameReading`).
+  if (reading) return reading.beyond(frame, west, east, least, most)
   if (monotone) {
     // x and y over the box of longitudes and latitudes, read as f is: off the grid twice, then from the formula.
     if (boxBeyond(frame, 0, west, east, least, most, near, far)) return true
@@ -1052,6 +1094,21 @@ export function chordFree(view: SphereView, units: readonly (readonly Float64Arr
   if (!t || view.half) return true
   for (const polygon of units) for (const unit of polygon) if (!unitsChordFree(t, unit, 0, unit.length, true)) return false
   return true
+}
+
+/**
+ * True when no edge between two points of a cap can be one for which d3 draws a chord of the clip circle
+ * (`chordEdge`): the view has no clip circle, or one half the globe, or every point of the cap lies more than three
+ * millionths of a radian from the great circle through the centre of the circle and the poles of the turned sphere
+ * (turned y is 0 on it), where an end of such an edge lies within two millionths. Lets a run of stretches, a whole line
+ * or a group of lines go as one under any clip circle, without looking at their points.
+ */
+export function capChordFree(view: SphereView, cap: Cap): boolean {
+  const t = view.turn
+  if (!t || view.half) return true
+  // The sine of the angle from that great circle to the centre of the cap, and of the least angle to a point of it.
+  const d = Math.abs(t[3] * cap[0] + t[4] * cap[1] + t[5] * cap[2])
+  return d * cap[4] - Math.sqrt(Math.max(0, 1 - d * d)) * cap[5] > 3e-6
 }
 
 /**
