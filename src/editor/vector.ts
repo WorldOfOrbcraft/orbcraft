@@ -4,6 +4,7 @@ import type {Geometry, Position} from 'geojson'
 import type {LonLat, VectorFeature} from '../core/types'
 import {fixWinding, checkPosition} from './validate'
 import {cross, dot, toLonLat, toVector, type Vec} from './sphere'
+import type {EditSurface} from './plane'
 
 /** A vertex of a geometry: `part` of a multi geometry (0 otherwise), `ring` of a polygon (0 otherwise) and `index`
  * among the distinct positions of that ring or line (a polygon ring's closing repeat has no index of its own). */
@@ -21,7 +22,7 @@ export type VectorCommand =
   | {type: 'insert-vertex'; featureId: string; vertex: VertexRef; at: LonLat}
   | {type: 'delete-vertex'; featureId: string; vertex: VertexRef}
   /** Turns every vertex by the rotation of the sphere about its centre that takes `from` to `to`, so shape and size
-   * are kept on the sphere wherever the feature goes. */
+   * are kept on the sphere wherever the feature goes. On a plane: moves every vertex by `to` − `from`. */
   | {type: 'move-feature'; featureId: string; from: LonLat; to: LonLat}
   | {type: 'set-properties'; featureId: string; properties: FeatureProperties}
   /** Splits a LineString at an interior vertex; the first half keeps the id, the second becomes `newId`. */
@@ -41,15 +42,18 @@ export interface VectorEditState {
   readonly past: readonly HistoryStep[]
   readonly future: readonly HistoryStep[]
   readonly historyLimit: number
+  /** What the positions lie on; absent means the sphere (states made by 0.15.2 have none). On a plane positions
+   * are [x, y] in the host's units, not longitude and latitude. */
+  readonly surface?: EditSurface
 }
 
-export function createEditState(features: readonly VectorFeature[] = [], options: {tool?: VectorTool; historyLimit?: number} = {}): VectorEditState {
-  return {features, selection: null, tool: options.tool ?? 'select', draft: [], past: [], future: [], historyLimit: options.historyLimit ?? 100}
+export function createEditState(features: readonly VectorFeature[] = [], options: {tool?: VectorTool; historyLimit?: number; surface?: EditSurface} = {}): VectorEditState {
+  return {features, selection: null, tool: options.tool ?? 'select', draft: [], past: [], future: [], historyLimit: options.historyLimit ?? 100, surface: options.surface ?? 'sphere'}
 }
 
 /** Applies a command to a state and records it for undo; the redo stack is cleared. */
 export function execute(state: VectorEditState, command: VectorCommand): VectorEditState {
-  const features = applyCommand(state.features, command)
+  const features = applyCommand(state.features, command, state.surface)
   const past = [...state.past, {command, before: state.features}]
   if (past.length > state.historyLimit) past.splice(0, past.length - state.historyLimit)
   return {...state, features, past, future: [], selection: keepSelection(state.selection, features)}
@@ -62,7 +66,7 @@ export function undo(state: VectorEditState): VectorEditState {
 export function redo(state: VectorEditState): VectorEditState {
   const step = state.future.at(-1)
   if (!step) return state
-  const features = applyCommand(step.before, step.command)
+  const features = applyCommand(step.before, step.command, state.surface)
   return {...state, features, future: state.future.slice(0, -1), past: [...state.past, step], selection: keepSelection(state.selection, features)}
 }
 function keepSelection(selection: VectorSelection | null, features: readonly VectorFeature[]): VectorSelection | null {
@@ -74,13 +78,13 @@ function keepSelection(selection: VectorSelection | null, features: readonly Vec
 }
 
 /** The features after one command. Untouched features (and untouched parts and rings) are the same objects. */
-export function applyCommand(features: readonly VectorFeature[], command: VectorCommand): readonly VectorFeature[] {
+export function applyCommand(features: readonly VectorFeature[], command: VectorCommand, surface: EditSurface = 'sphere'): readonly VectorFeature[] {
   switch (command.type) {
-    case 'batch': return command.commands.reduce(applyCommand, features)
+    case 'batch': return command.commands.reduce((next, each) => applyCommand(next, each, surface), features)
     case 'add-feature': {
       if (features.some(f => f.id === command.feature.id)) throw Error(`Duplicate feature id ${command.feature.id}`)
-      checkGeometry(command.feature.geometry)
-      return [...features, {...command.feature, geometry: fixWinding(command.feature.geometry)}]
+      checkGeometry(command.feature.geometry, surface)
+      return [...features, {...command.feature, geometry: fixWinding(command.feature.geometry, surface)}]
     }
     case 'delete-feature': indexOf(features, command.featureId); return features.filter(f => f.id !== command.featureId)
     case 'set-properties': return replace(features, command.featureId, feature => {
@@ -92,23 +96,23 @@ export function applyCommand(features: readonly VectorFeature[], command: Vector
       }
       return next
     })
-    case 'move-vertex': checkPosition(command.to); return editRing(features, command.featureId, command.vertex, (ring, i) => {
+    case 'move-vertex': checkPosition(command.to, surface); return editRing(features, command.featureId, command.vertex, surface, (ring, i) => {
       if (i >= ring.length) throw RangeError('No such vertex')
       const next = ring.slice(); next[i] = [command.to[0], command.to[1]]; return next
     })
-    case 'insert-vertex': checkPosition(command.at); return editRing(features, command.featureId, command.vertex, (ring, i, kind) => {
+    case 'insert-vertex': checkPosition(command.at, surface); return editRing(features, command.featureId, command.vertex, surface, (ring, i, kind) => {
       if (kind === 'point') throw Error('A point has no vertices to insert between')
       if (i > ring.length) throw RangeError('No such vertex')
       const next = ring.slice(); next.splice(i, 0, [command.at[0], command.at[1]]); return next
     })
-    case 'delete-vertex': return editRing(features, command.featureId, command.vertex, (ring, i, kind) => {
+    case 'delete-vertex': return editRing(features, command.featureId, command.vertex, surface, (ring, i, kind) => {
       if (i >= ring.length) throw RangeError('No such vertex')
       if (ring.length - 1 < MINIMUM[kind]) throw Error(`A ${kind} needs at least ${MINIMUM[kind]} vertices`)
       const next = ring.slice(); next.splice(i, 1); return next
     })
     case 'move-feature': {
-      checkPosition(command.from); checkPosition(command.to)
-      const turn = rotationBetween(command.from, command.to)
+      checkPosition(command.from, surface); checkPosition(command.to, surface)
+      const turn = surface === 'plane' ? translationBetween(command.from, command.to) : rotationBetween(command.from, command.to)
       return replace(features, command.featureId, feature => ({...feature, geometry: mapPositions(feature.geometry, turn)}))
     }
     case 'split-line': {
@@ -185,7 +189,7 @@ export function vertexAt(geometry: Geometry, vertex: VertexRef): LonLat | undefi
   const count = kindOf(geometry) === 'polygon' ? ring.length - 1 : ring.length
   return vertex.index >= 0 && vertex.index < count ? ring[vertex.index] as LonLat : undefined
 }
-function editRing(features: readonly VectorFeature[], id: string, vertex: VertexRef, change: (ring: Position[], index: number, kind: Kind) => Position[]) {
+function editRing(features: readonly VectorFeature[], id: string, vertex: VertexRef, surface: EditSurface, change: (ring: Position[], index: number, kind: Kind) => Position[]) {
   return replace(features, id, feature => {
     const kind = kindOf(feature.geometry), parts = partsOf(feature.geometry)
     const rings = parts[vertex.part], ring = rings?.[vertex.ring]
@@ -195,17 +199,17 @@ function editRing(features: readonly VectorFeature[], id: string, vertex: Vertex
     const nextRings = rings.slice(); nextRings[vertex.ring] = kind === 'polygon' ? [...changed, changed[0]] : changed
     const nextParts = parts.slice(); nextParts[vertex.part] = nextRings
     const geometry = withParts(feature.geometry, nextParts)
-    return {...feature, geometry: kind === 'polygon' ? fixWinding(geometry) : geometry}
+    return {...feature, geometry: kind === 'polygon' ? fixWinding(geometry, surface) : geometry}
   })
 }
 function mapPositions(geometry: Geometry, f: (p: LonLat) => LonLat): Geometry {
   return withParts(geometry, partsOf(geometry).map(rings => rings.map(ring => ring.map(p => f(p as LonLat)))))
 }
-function checkGeometry(geometry: Geometry) {
+function checkGeometry(geometry: Geometry, surface: EditSurface) {
   const kind = kindOf(geometry)
   for (const {positions} of ringsOf(geometry)) {
     if (positions.length < MINIMUM[kind]) throw Error(`A ${kind} needs at least ${MINIMUM[kind]} vertices`)
-    positions.forEach(p => checkPosition(p as LonLat))
+    positions.forEach(p => checkPosition(p as LonLat, surface))
   }
   if (kind === 'polygon') for (const rings of partsOf(geometry)) for (const ring of rings) {
     const first = ring[0], last = ring.at(-1)!
@@ -227,6 +231,12 @@ function mergeGeometries(a: Geometry, b: Geometry): Geometry {
     if (same(x[0], y[0])) return {type: 'LineString', coordinates: [...y.slice().reverse(), ...x.slice(1)]}
   }
   return {type: 'MultiLineString', coordinates: [...pa, ...pb].map(p => p[0])}
+}
+
+/** On a plane: the translation that takes `from` to `to`, so shape, size and orientation are kept. */
+export function translationBetween(from: LonLat, to: LonLat): (p: LonLat) => LonLat {
+  const dx = to[0] - from[0], dy = to[1] - from[1]
+  return p => [p[0] + dx, p[1] + dy]
 }
 
 /** The rotation about the centre of the sphere, about the axis normal to both points, that takes `from` to `to`. */

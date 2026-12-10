@@ -1,62 +1,60 @@
 // The projection catalogue beyond the core five: d3-geo's own and the stable, invertible ones of d3-geo-projection.
-import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoGnomonic, geoStereographic, geoTransverseMercator, type GeoProjection} from 'd3-geo'
-import {
-  geoAitoff, geoBoggs, geoBonne, geoCraster, geoCylindricalEqualArea, geoCylindricalStereographic, geoEckert1, geoEckert2, geoEckert3, geoEckert4, geoEckert5, geoEckert6,
-  geoFoucaut, geoHammer, geoKavrayskiy7, geoLoximuthal, geoMiller, geoMollweide, geoMtFlatPolarParabolic, geoMtFlatPolarQuartic, geoMtFlatPolarSinusoidal, geoNaturalEarth2,
-  geoNellHammer, geoPatterson, geoPolyconic, geoRobinson, geoSatellite, geoSinusoidal, geoTimes, geoVanDerGrinten, geoWagner, geoWagner4, geoWagner6, geoWagner7, geoWinkel3,
-} from 'd3-geo-projection'
-import {coreProjectionDefinitions, registerProjection, visiblePointProjector, type ProjectionDefinition, type ProjectionFamily, type ProjectionProperty, type UnitBounds} from '../core/projection'
-import type {LonLat} from '../core/types'
+// Each definition is a module of its own (`by-id/<id>.ts`), also published as `/projections/<id>` for a page that
+// loads one or two of them on demand; this entry holds them all.
+import {coreProjectionDefinitions, registerProjection, type ProjectionDefinition} from '../core/projection'
 import type {ExtendedProjectionId} from '../core/types'
-import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame} from './frames'
+import {definition as azimuthalEqualArea} from './by-id/azimuthal-equal-area'
+import {definition as azimuthalEquidistant} from './by-id/azimuthal-equidistant'
+import {definition as stereographic} from './by-id/stereographic'
+import {definition as gnomonic} from './by-id/gnomonic'
+import {definition as satellite} from './by-id/satellite'
+import {definition as conicConformal} from './by-id/conic-conformal'
+import {definition as conicEqualArea} from './by-id/conic-equal-area'
+import {definition as conicEquidistant} from './by-id/conic-equidistant'
+import {definition as transverseMercator} from './by-id/transverse-mercator'
+import {definition as miller} from './by-id/miller'
+import {definition as gallStereographic} from './by-id/gall-stereographic'
+import {definition as lambertCylindricalEqualArea} from './by-id/lambert-cylindrical-equal-area'
+import {definition as behrmann} from './by-id/behrmann'
+import {definition as gallPeters} from './by-id/gall-peters'
+import {definition as mollweide} from './by-id/mollweide'
+import {definition as robinson} from './by-id/robinson'
+import {definition as winkelTripel} from './by-id/winkel-tripel'
+import {definition as eckert1} from './by-id/eckert-1'
+import {definition as eckert2} from './by-id/eckert-2'
+import {definition as eckert3} from './by-id/eckert-3'
+import {definition as eckert4} from './by-id/eckert-4'
+import {definition as eckert5} from './by-id/eckert-5'
+import {definition as eckert6} from './by-id/eckert-6'
+import {definition as hammer} from './by-id/hammer'
+import {definition as aitoff} from './by-id/aitoff'
+import {definition as sinusoidal} from './by-id/sinusoidal'
+import {definition as wagner4} from './by-id/wagner-4'
+import {definition as wagner6} from './by-id/wagner-6'
+import {definition as wagner7} from './by-id/wagner-7'
+import {definition as wagner8} from './by-id/wagner-8'
+import {definition as kavrayskiy7} from './by-id/kavrayskiy-7'
+import {definition as naturalEarth2} from './by-id/natural-earth-2'
+import {definition as patterson} from './by-id/patterson'
+import {definition as times} from './by-id/times'
+import {definition as crasterParabolic} from './by-id/craster-parabolic'
+import {definition as boggsEumorphic} from './by-id/boggs-eumorphic'
+import {definition as foucaut} from './by-id/foucaut'
+import {definition as loximuthal} from './by-id/loximuthal'
+import {definition as mtFlatPolarParabolic} from './by-id/mt-flat-polar-parabolic'
+import {definition as mtFlatPolarQuartic} from './by-id/mt-flat-polar-quartic'
+import {definition as mtFlatPolarSinusoidal} from './by-id/mt-flat-polar-sinusoidal'
+import {definition as nellHammer} from './by-id/nell-hammer'
+import {definition as vanDerGrinten} from './by-id/van-der-grinten'
+import {definition as bonne} from './by-id/bonne'
+import {definition as polyconic} from './by-id/polyconic'
 
 export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
-export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions} from '../core/projection'
+export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom} from '../core/projection'
+export {projectionNames, type ProjectionName} from '../core/projectionNames'
+export {measureUnitBounds, measuredBounds} from './define'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from '../core/frames'
 export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame} from './frames'
-
-function destination(distance: number, azimuth: number): LonLat {
-  const r = distance * Math.PI / 180, a = azimuth * Math.PI / 180
-  return [Math.atan2(Math.sin(a) * Math.sin(r), Math.cos(r)) * 180 / Math.PI, Math.asin(Math.sin(r) * Math.cos(a)) * 180 / Math.PI]
-}
-/**
- * The bounds of the world a projection draws at scale 1, translate [0, 0], no rotation and centre [0, 0], measured
- * by projecting every whole degree of the latitude range (and the edge of its clip circle) through d3's clipping.
- */
-export function measureUnitBounds(create: () => GeoProjection, latitudeRange: readonly [number, number] = [-90, 90]): UnitBounds {
-  const projection = create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0]).clipExtent(null)
-  const visible = visiblePointProjector(projection)
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  const add = (point: LonLat) => {
-    const pixel = visible(point)
-    if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) return
-    if (pixel[0] < x0) x0 = pixel[0]
-    if (pixel[0] > x1) x1 = pixel[0]
-    if (pixel[1] < y0) y0 = pixel[1]
-    if (pixel[1] > y1) y1 = pixel[1]
-  }
-  const [south, north] = latitudeRange
-  for (let lon = -180; lon <= 180; lon++) {
-    for (let lat = Math.ceil(south); lat <= north; lat++) add([lon, lat])
-    add([lon, south]); add([lon, north])
-  }
-  const angle = projection.clipAngle()
-  if (angle) for (let azimuth = 0; azimuth < 360; azimuth += .25) add(destination(angle - 1e-6, azimuth))
-  if (!(x1 > x0 && y1 > y0)) throw Error('The projection draws no measurable world')
-  return [[x0, y0], [x1, y1]]
-}
-/** Bounds measured once, when first asked for. */
-export function measuredBounds(create: () => GeoProjection, latitudeRange?: readonly [number, number]): () => UnitBounds {
-  let bounds: UnitBounds | undefined
-  return () => bounds ??= measureUnitBounds(create, latitudeRange)
-}
-
-type Options = Partial<Pick<ProjectionDefinition, 'camera' | 'latitudeRange' | 'frame'>> & {window?: UnitBounds}
-const define = (id: ExtendedProjectionId, en: string, zh: string, family: ProjectionFamily, properties: ProjectionProperty[], create: () => GeoProjection, {window, ...options}: Options = {}): ProjectionDefinition =>
-  ({id, name: {en, zh}, family, properties, create, camera: 'rotate', ...options, bounds: window ? () => window : measuredBounds(create, options.latitudeRange)})
-const normal = {camera: 'longitude'} as const
-// π written out: Bun keeps `-Math.PI` in a bundle as if it could run code, and the call around it.
-const PI = 3.141592653589793
 
 /**
  * Every projection here has an inverse, so it can be panned, zoomed about a point, picked and drawn as a terrain
@@ -64,52 +62,12 @@ const PI = 3.141592653589793
  * Gall–Peters, Gall's stereographic); the conic ones keep d3's default standard parallels.
  */
 export const extendedProjections: readonly ProjectionDefinition[] = [
-  /*#__PURE__*/ define('azimuthal-equal-area', 'Lambert azimuthal equal-area', '兰伯特方位等积', 'azimuthal', ['equal-area'], geoAzimuthalEqualArea, {frame: azimuthalEqualAreaFrame}),
-  /*#__PURE__*/ define('azimuthal-equidistant', 'Azimuthal equidistant', '方位等距', 'azimuthal', ['equidistant'], geoAzimuthalEquidistant, {frame: azimuthalEquidistantFrame}),
-  /*#__PURE__*/ define('stereographic', 'Stereographic', '球面投影（立体）', 'azimuthal', ['conformal'], geoStereographic, {frame: stereographicFrame}),
-  /*#__PURE__*/ define('gnomonic', 'Gnomonic', '心射', 'azimuthal', [], geoGnomonic, {frame: gnomonicFrame}),
-  /*#__PURE__*/ define('satellite', 'Satellite (vertical perspective, distance 2)', '卫星（透视，距离 2 倍半径）', 'azimuthal', [], geoSatellite),
-  /*#__PURE__*/ define('conic-conformal', 'Lambert conformal conic', '兰伯特等角圆锥', 'conic', ['conformal'], geoConicConformal, {camera: 'longitude', latitudeRange: [-60, 85]}),
-  /*#__PURE__*/ define('conic-equal-area', 'Albers equal-area conic', '阿尔伯斯等积圆锥', 'conic', ['equal-area'], geoConicEqualArea, normal),
-  /*#__PURE__*/ define('conic-equidistant', 'Equidistant conic', '等距圆锥', 'conic', ['equidistant'], geoConicEquidistant, normal),
-  // Unbounded across the central meridian's quarter circle: kept to a square of a whole turn, as Mercator is.
-  /*#__PURE__*/ define('transverse-mercator', 'Transverse Mercator', '横轴墨卡托', 'cylindrical', ['conformal'], geoTransverseMercator, {window: [[-PI, -PI], [PI, PI]]}),
-  /*#__PURE__*/ define('miller', 'Miller cylindrical', '米勒圆柱', 'cylindrical', ['compromise'], geoMiller, normal),
-  /*#__PURE__*/ define('gall-stereographic', 'Gall stereographic', '高尔立体圆柱', 'cylindrical', ['compromise'], () => geoCylindricalStereographic().parallel(45), normal),
-  /*#__PURE__*/ define('lambert-cylindrical-equal-area', 'Lambert cylindrical equal-area', '兰伯特等积圆柱', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(0), normal),
-  /*#__PURE__*/ define('behrmann', 'Behrmann (equal-area cylindrical, 30°)', '贝尔曼等积圆柱（30°）', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(30), normal),
-  /*#__PURE__*/ define('gall-peters', 'Gall–Peters (equal-area cylindrical, 45°)', '高尔-彼得斯等积圆柱（45°）', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(45), normal),
-  /*#__PURE__*/ define('mollweide', 'Mollweide', '摩尔威德', 'pseudocylindrical', ['equal-area'], geoMollweide, {frame: mollweideFrame}),
-  /*#__PURE__*/ define('robinson', 'Robinson', '罗宾森', 'pseudocylindrical', ['compromise'], geoRobinson, {frame: robinsonFrame}),
-  /*#__PURE__*/ define('winkel-tripel', 'Winkel tripel', '温克尔三重', 'miscellaneous', ['compromise'], geoWinkel3),
-  /*#__PURE__*/ define('eckert-1', 'Eckert I', '埃克特 I', 'pseudocylindrical', [], geoEckert1),
-  /*#__PURE__*/ define('eckert-2', 'Eckert II', '埃克特 II', 'pseudocylindrical', ['equal-area'], geoEckert2),
-  /*#__PURE__*/ define('eckert-3', 'Eckert III', '埃克特 III', 'pseudocylindrical', [], geoEckert3),
-  /*#__PURE__*/ define('eckert-4', 'Eckert IV', '埃克特 IV', 'pseudocylindrical', ['equal-area'], geoEckert4, {frame: eckert4Frame}),
-  /*#__PURE__*/ define('eckert-5', 'Eckert V', '埃克特 V', 'pseudocylindrical', [], geoEckert5),
-  /*#__PURE__*/ define('eckert-6', 'Eckert VI', '埃克特 VI', 'pseudocylindrical', ['equal-area'], geoEckert6),
-  /*#__PURE__*/ define('hammer', 'Hammer', '哈默', 'miscellaneous', ['equal-area'], geoHammer),
-  /*#__PURE__*/ define('aitoff', 'Aitoff', '艾托夫', 'miscellaneous', [], geoAitoff),
-  /*#__PURE__*/ define('sinusoidal', 'Sinusoidal', '正弦', 'pseudocylindrical', ['equal-area'], geoSinusoidal, {frame: sinusoidalFrame}),
-  /*#__PURE__*/ define('wagner-4', 'Wagner IV', '瓦格纳 IV', 'pseudocylindrical', ['equal-area'], geoWagner4),
-  /*#__PURE__*/ define('wagner-6', 'Wagner VI', '瓦格纳 VI', 'pseudocylindrical', [], geoWagner6),
-  /*#__PURE__*/ define('wagner-7', 'Wagner VII', '瓦格纳 VII', 'miscellaneous', ['equal-area'], geoWagner7),
-  /*#__PURE__*/ define('wagner-8', 'Wagner VIII', '瓦格纳 VIII', 'miscellaneous', [], geoWagner),
-  /*#__PURE__*/ define('kavrayskiy-7', 'Kavrayskiy VII', '卡夫赖斯基 VII', 'pseudocylindrical', [], geoKavrayskiy7),
-  /*#__PURE__*/ define('natural-earth-2', 'Natural Earth II', '自然地球 II', 'pseudocylindrical', ['compromise'], geoNaturalEarth2),
-  /*#__PURE__*/ define('patterson', 'Patterson', '帕特森', 'cylindrical', ['compromise'], geoPatterson, normal),
-  /*#__PURE__*/ define('times', 'Times', '泰晤士', 'pseudocylindrical', [], geoTimes),
-  /*#__PURE__*/ define('craster-parabolic', 'Craster parabolic', '克拉斯特抛物线', 'pseudocylindrical', ['equal-area'], geoCraster),
-  /*#__PURE__*/ define('boggs-eumorphic', 'Boggs eumorphic', '博格斯等积', 'pseudocylindrical', ['equal-area'], geoBoggs),
-  /*#__PURE__*/ define('foucaut', 'Foucaut stereographic equivalent', '富科等积', 'pseudocylindrical', ['equal-area'], geoFoucaut),
-  /*#__PURE__*/ define('loximuthal', 'Loximuthal', '等斜航向', 'pseudocylindrical', [], geoLoximuthal),
-  /*#__PURE__*/ define('mt-flat-polar-parabolic', 'McBryde–Thomas flat-polar parabolic', '麦克布赖德-托马斯平极抛物线', 'pseudocylindrical', ['equal-area'], geoMtFlatPolarParabolic),
-  /*#__PURE__*/ define('mt-flat-polar-quartic', 'McBryde–Thomas flat-polar quartic', '麦克布赖德-托马斯平极四次', 'pseudocylindrical', ['equal-area'], geoMtFlatPolarQuartic),
-  /*#__PURE__*/ define('mt-flat-polar-sinusoidal', 'McBryde–Thomas flat-polar sinusoidal', '麦克布赖德-托马斯平极正弦', 'pseudocylindrical', ['equal-area'], geoMtFlatPolarSinusoidal),
-  /*#__PURE__*/ define('nell-hammer', 'Nell–Hammer', '内尔-哈默', 'pseudocylindrical', ['equal-area'], geoNellHammer),
-  /*#__PURE__*/ define('van-der-grinten', 'Van der Grinten', '范德格林滕', 'polyconic', [], geoVanDerGrinten),
-  /*#__PURE__*/ define('bonne', 'Bonne (standard parallel 45°)', '彭纳（标准纬线 45°）', 'pseudoconic', ['equal-area'], geoBonne),
-  /*#__PURE__*/ define('polyconic', 'American polyconic', '美国多圆锥', 'polyconic', [], geoPolyconic),
+  azimuthalEqualArea, azimuthalEquidistant, stereographic, gnomonic, satellite, conicConformal, conicEqualArea,
+  conicEquidistant, transverseMercator, miller, gallStereographic, lambertCylindricalEqualArea, behrmann, gallPeters,
+  mollweide, robinson, winkelTripel, eckert1, eckert2, eckert3, eckert4, eckert5, eckert6, hammer, aitoff,
+  sinusoidal, wagner4, wagner6, wagner7, wagner8, kavrayskiy7, naturalEarth2, patterson, times, crasterParabolic,
+  boggsEumorphic, foucaut, loximuthal, mtFlatPolarParabolic, mtFlatPolarQuartic, mtFlatPolarSinusoidal, nellHammer,
+  vanDerGrinten, bonne, polyconic,
 ]
 
 /** Register the catalogue (or the given ids of it) with createProjection; registering twice is harmless. */

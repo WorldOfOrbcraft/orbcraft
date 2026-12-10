@@ -84,13 +84,27 @@ describe('maps whose formula is known', () => {
       }
       expect(bad).toBe(0)
     }
-    const azimuthal = frames.filter(frame => frame.shape === 'azimuthal').map(frame => frame.raw)
-    expect(azimuthal).toEqual([geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw])
+    // The orthographic frame is d3's formula; those of the four azimuthal maps of the catalogue are the library's own,
+    // written on geoProjection (src/projections/azimuthal.ts), and give d3's numbers to the bit.
+    const framed4 = frames.filter(frame => frame.shape === 'azimuthal').map(frame => frame.raw)
+    const d3s = [geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw]
+    expect(framed4[0]).toBe(geoOrthographicRaw)
+    for (const [i, raw] of framed4.entries()) {
+      let differ = 0
+      for (let j = 0; j < 20000; j++) {
+        const lambda = (j * 0.61803398875 % 1 * 2 - 1) * Math.PI, phi = (j * 0.7548776662 % 1 * 2 - 1) * Math.PI / 2
+        const [a, b] = raw(lambda, phi), [c, d] = d3s[i](lambda, phi)
+        if (!Object.is(a, c) || !Object.is(b, d)) differ++
+      }
+      expect([i, differ]).toEqual([i, 0])
+    }
+    const gnomonics = new Set([geoGnomonicRaw, framed4[4]])
+    const azimuthal = [...framed4, ...d3s.slice(1)]
     for (const raw of azimuthal) {
       let s0 = 0, bad = 0
       for (let i = 1; i <= 200000; i++) {
         // From the middle of the map out to 179.9 degrees (the gnomonic map to 89.9).
-        const c = i / 200000 * (raw === geoGnomonicRaw ? 89.9 : 179.9) * RAD, [x, y] = raw(c, 0), s = x / Math.sin(c)
+        const c = i / 200000 * (gnomonics.has(raw) ? 89.9 : 179.9) * RAD, [x, y] = raw(c, 0), s = x / Math.sin(c)
         if (s < s0 * (1 - 1e-12) || y !== 0) bad++
         s0 = s
         // Off the equator: s times the turned y and z.

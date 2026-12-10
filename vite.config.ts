@@ -1,13 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import {existsSync} from 'node:fs'
+import {existsSync, readdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import pkg from './package.json' with {type:'json'}
 
-const entries = Object.fromEntries(Object.values(pkg.exports).map(target => {
+// An export with a `*` (`./projections/*`) is one entry for each module of its folder.
+const entries = Object.fromEntries(Object.values(pkg.exports).flatMap(target => {
   const stem = target.types.replace('./dist/types/', 'src/').replace(/\.d\.ts$/, '')
   const name = target.import.slice('./dist/'.length, -'.js'.length)
-  return [name, existsSync(stem + '.ts') ? stem + '.ts' : stem + '.tsx']
+  if (stem.includes('*')) {
+    const folder = stem.slice(0, stem.indexOf('*'))
+    return readdirSync(folder).filter(file => file.endsWith('.ts')).map(file => [name.replace('*', file.slice(0, -3)), folder + file])
+  }
+  return [[name, existsSync(stem + '.ts') ? stem + '.ts' : stem + '.tsx']]
 }))
 const externals = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies), 'itowns']
 export default defineConfig({

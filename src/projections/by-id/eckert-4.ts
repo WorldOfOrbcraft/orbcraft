@@ -1,0 +1,25 @@
+// Eckert IV alone: the entry `@dajiaohuang/orbcraft/projections/eckert-4`.
+import {geoEckert4} from 'd3-geo-projection'
+import {registerProjection} from '../../core/projection'
+import {define} from '../define'
+import type {ProjectionFrame} from '../../core/frames'
+
+// As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
+// 2 + π / 2, 2 / √(π (4 + π)) and 2 √(π / (4 + π)), as JavaScript computes them.
+const ECKERT4_K = 3.5707963267948966, ECKERT4_X = 0.42223820031577125, ECKERT4_Y = 1.3265004281770023
+function eckert4Raw(lambda: number, phi: number): [number, number] {
+  const k = ECKERT4_K * Math.sin(phi)
+  phi /= 2
+  for (let i = 0, delta = Infinity; i < 10 && Math.abs(delta) > 1e-6; i++) {
+    const cosPhi = Math.cos(phi)
+    phi -= delta = (phi + Math.sin(phi) * (cosPhi + 2) - k) / (2 * cosPhi * (1 + cosPhi))
+  }
+  return [ECKERT4_X * lambda * (1 + Math.cos(phi)), ECKERT4_Y * Math.sin(phi)]
+}
+/** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
+export const eckert4Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: eckert4Raw}
+
+/** The definition `/projections` holds for 'eckert-4' (the same object). */
+export const definition = /*#__PURE__*/ define('eckert-4', 'Eckert IV', '埃克特 IV', 'pseudocylindrical', ['equal-area'], geoEckert4, {frame: eckert4Frame})
+/** Makes 'eckert-4' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
+export function register(): void {registerProjection(definition)}

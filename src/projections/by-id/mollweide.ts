@@ -1,0 +1,24 @@
+// Mollweide alone: the entry `@dajiaohuang/orbcraft/projections/mollweide`.
+import {geoMollweide} from 'd3-geo-projection'
+import {registerProjection} from '../../core/projection'
+import {define} from '../define'
+import type {ProjectionFrame} from '../../core/frames'
+
+// As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
+// √2 / (π / 2) and √2, as JavaScript computes them.
+const MOLLWEIDE_X = 0.9003163161571062, SQRT2 = 1.4142135623730951, PI = 3.141592653589793
+function mollweideRaw(lambda: number, phi: number): [number, number] {
+  const p = PI * Math.sin(phi)
+  let i = 30, delta
+  do phi -= delta = (phi + Math.sin(phi) - p) / (1 + Math.cos(phi))
+  while (Math.abs(delta) > 1e-6 && --i > 0)
+  phi /= 2
+  return [MOLLWEIDE_X * lambda * Math.cos(phi), SQRT2 * Math.sin(phi)]
+}
+/** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
+export const mollweideFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: mollweideRaw}
+
+/** The definition `/projections` holds for 'mollweide' (the same object). */
+export const definition = /*#__PURE__*/ define('mollweide', 'Mollweide', '摩尔威德', 'pseudocylindrical', ['equal-area'], geoMollweide, {frame: mollweideFrame})
+/** Makes 'mollweide' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
+export function register(): void {registerProjection(definition)}

@@ -1,4 +1,95 @@
-# Entry sizes: 0.15.2 and the split frames
+# Entry sizes
+
+## 0.15.2, next and the editor and projection APIs merged
+
+The split frames (`docs/cull-split.md`, next at 54d1110) and the editor and projection APIs
+(`docs/editor-api.md`, `t3/editor-projection-apis` at f2814ba) merged, with the eight catalogue frames
+moved into the definitions of `/projections/<id>`. Measured with `bun tools/perf/entry-sizes.mjs
+<package root>` (and `--d3`) on 0.15.2 (25a56b3), next (54d1110) and the merge, each `bun run
+build:lib`. kB minified / kB gzip; the differences are the merge's, in gzip bytes. Rows within 3
+bytes of both columns are left out.
+
+d3 and every other dependency external:
+
+| Entry or import | 0.15.2 | next (split frames) | merged | Δ gzip vs 0.15.2 | Δ gzip vs next |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.` | 14.5 / 6.1 | 15.2 / 6.3 | 22.2 / 8.1 | +2003 | +1774 |
+| `./react` | 77.7 / 33.8 | 78.2 / 33.9 | 78.2 / 33.9 | +166 | +1 |
+| `./react/editor` | 17.3 / 6.2 | 17.3 / 6.3 | 20.2 / 7.2 | +967 | +961 |
+| `./terrain` | 69.1 / 31.2 | 69.6 / 31.4 | 69.6 / 31.3 | +180 | −1 |
+| `./view` | 10.5 / 4.4 | 11.0 / 4.6 | 11.0 / 4.6 | +156 | +0 |
+| `./overlays` | 84.5 / 33.7 | 83.4 / 33.2 | 83.4 / 33.2 | −514 | −5 |
+| `./editor` | 26.3 / 9.7 | 26.3 / 9.7 | 29.5 / 10.7 | +1025 | +1025 |
+| `./projections` | 8.1 / 3.2 | 10.8 / 4.3 | 20.3 / 6.1 | +2938 | +1852 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.3 / 1.6 | 3.8 / 1.7 | 3.8 / 1.7 | +164 | +1 |
+| `/projections measureUnitBounds` | 1.9 / 1.0 | 1.9 / 1.0 | 1.0 / 0.6 | −378 | −377 |
+| `/overlays drawRegions` | 28.8 / 11.9 | 27.8 / 11.4 | 27.8 / 11.4 | −523 | +0 |
+| `/overlays viewGeometry` | 29.9 / 12.0 | 28.8 / 11.5 | 28.8 / 11.5 | −516 | +0 |
+| `/overlays createRegionPainter` | 55.0 / 22.5 | 53.9 / 22.0 | 53.9 / 22.0 | −507 | +0 |
+| `/view mountMapView` | 7.9 / 3.4 | 8.4 / 3.6 | 8.4 / 3.6 | +154 | −1 |
+| `/editor createEditState, execute, undo, redo` | 7.4 / 2.7 | 7.4 / 2.7 | 7.8 / 2.8 | +162 | +162 |
+| `/editor VectorEditor` | 17.0 / 6.1 | 17.0 / 6.1 | 19.8 / 7.1 | +944 | +944 |
+| `. projectionNames` | new | new | 6.0 / 1.5 |  |  |
+| `. fitZoom` | new | new | 1.4 / 0.7 |  |  |
+| `/projections registerExtendedProjections` | 7.8 / 3.1 | 10.0 / 4.0 | 12.4 / 4.6 | +1590 | +633 |
+| `/projections/azimuthal-equal-area register` | new | new | 3.7 / 1.8 |  |  |
+| `/projections/mollweide register` | new | new | 3.4 / 1.6 |  |  |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 28.8 / 11.9 | 27.9 / 11.5 | 27.9 / 11.5 | −443 | +0 |
+| `/overlays drawRegions, frames: equirectangular` | 28.8 / 11.9 | 27.9 / 11.4 | 27.9 / 11.4 | −453 | +1 |
+| `/overlays drawRegions, frames: all thirteen` | 28.8 / 11.9 | 30.7 / 12.7 | 30.6 / 12.7 | +752 | −12 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 29.9 / 12.0 | 29.0 / 11.5 | 29.0 / 11.5 | −443 | +1 |
+| `/overlays viewGeometry, frames: equirectangular` | 29.9 / 12.0 | 28.9 / 11.5 | 28.9 / 11.5 | −449 | +2 |
+| `/overlays viewGeometry, frames: all thirteen` | 29.9 / 12.0 | 31.8 / 12.8 | 31.6 / 12.7 | +760 | −7 |
+
+d3-geo and d3-geo-projection bundled as a site bundles them (`--d3`):
+
+| Entry or import | 0.15.2 | next (split frames) | merged | Δ gzip vs 0.15.2 | Δ gzip vs next |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `.` | 37.0 / 14.8 | 37.6 / 15.0 | 44.6 / 16.8 | +2012 | +1832 |
+| `./react` | 105.2 / 44.0 | 105.5 / 44.1 | 105.5 / 44.1 | +125 | +0 |
+| `./react/editor` | 31.0 / 11.3 | 31.0 / 11.3 | 33.9 / 12.2 | +968 | +967 |
+| `./terrain` | 90.7 / 39.6 | 91.1 / 39.7 | 91.1 / 39.7 | +125 | +0 |
+| `./view` | 35.5 / 13.9 | 35.9 / 14.0 | 35.9 / 14.0 | +110 | −2 |
+| `./overlays` | 104.4 / 41.0 | 103.4 / 40.5 | 103.4 / 40.5 | −471 | +0 |
+| `./three/react` | 39.3 / 15.4 | 39.3 / 15.3 | 39.3 / 15.3 | −18 | +0 |
+| `./editor` | 39.9 / 14.7 | 39.9 / 14.7 | 43.1 / 15.7 | +1031 | +1030 |
+| `./projections` | 42.6 / 16.5 | 45.0 / 17.4 | 53.2 / 19.2 | +2642 | +1756 |
+| `. createProjection, normalizeCamera, invertPoint` | 24.9 / 9.9 | 25.2 / 10.0 | 25.2 / 10.0 | +112 | +0 |
+| `/overlays drawRegions` | 44.6 / 17.7 | 43.6 / 17.3 | 43.6 / 17.3 | −452 | +0 |
+| `/overlays viewGeometry` | 40.9 / 16.3 | 39.9 / 15.8 | 39.9 / 15.8 | −452 | +0 |
+| `/overlays createRegionPainter` | 70.9 / 28.3 | 69.9 / 27.8 | 69.9 / 27.8 | −431 | +0 |
+| `/view mountMapView` | 29.5 / 11.8 | 29.8 / 11.9 | 29.8 / 11.9 | +108 | +0 |
+| `/editor createEditState, execute, undo, redo` | 19.4 / 7.3 | 19.4 / 7.3 | 19.8 / 7.4 | +143 | +143 |
+| `/editor VectorEditor` | 30.6 / 11.1 | 30.6 / 11.1 | 33.5 / 12.1 | +950 | +952 |
+| `. projectionNames` | new | new | 6.0 / 1.5 |  |  |
+| `. fitZoom` | new | new | 1.2 / 0.7 |  |  |
+| `/projections registerExtendedProjections` | 42.2 / 16.4 | 44.2 / 17.2 | 45.3 / 17.7 | +1279 | +531 |
+| `/projections/azimuthal-equal-area register` | new | new | 25.1 / 10.1 |  |  |
+| `/projections/mollweide register` | new | new | 25.4 / 10.2 |  |  |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 44.6 / 17.7 | 43.7 / 17.3 | 43.7 / 17.3 | −385 | +0 |
+| `/overlays drawRegions, frames: equirectangular` | 44.6 / 17.7 | 43.7 / 17.3 | 43.7 / 17.3 | −399 | +0 |
+| `/overlays drawRegions, frames: all thirteen` | 44.6 / 17.7 | 45.5 / 18.1 | 46.2 / 18.4 | +682 | +278 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 40.9 / 16.3 | 40.1 / 15.9 | 40.1 / 15.9 | −377 | +0 |
+| `/overlays viewGeometry, frames: equirectangular` | 40.9 / 16.3 | 40.1 / 15.9 | 40.1 / 15.9 | −394 | +0 |
+| `/overlays viewGeometry, frames: all thirteen` | 40.9 / 16.3 | 41.8 / 16.7 | 42.6 / 17.0 | +694 | +291 |
+
+- `.` grows by `projectionNames` (1.5 kB gzip) and `fitZoom`, which `export *` takes. A site that
+  imports names does not carry them: under Vite 8 with d3 bundled, `createProjection, wrapSigned,
+  normalizeCamera, invertPoint` from `.` is 31,220 / 10,295 bytes (0.15.2 31,210 / 10,243, next
+  31,664 / 10,388) and holds none of the names; `import * as orbcraft` using `createProjection` only
+  is 30,430 / 10,038 and holds none either; `createProjection, projectionNames` is 37,517 / 11,400.
+- The frames of the four azimuthal maps are the raw functions the catalogue draws them with
+  (`src/projections/azimuthal.ts`), not d3-geo's, so that a lazy `/projections/<id>` takes none of
+  d3's azimuthal code into the importer. A bundle that registers all thirteen frames and bundles d3
+  carries those four formulas beside d3's own azimuthal helpers: +278 bytes for `drawRegions`, +291
+  for `viewGeometry` against next. With d3 external the same bundle is 7 to 12 bytes smaller, since
+  the frames no longer come with the names of every d3-geo-projection import of `/projections`.
+- `/projections/<id>` entries carry their frame: `azimuthal-equal-area` grows from 1.6 to 1.8 kB
+  gzip and `mollweide` from 1.3 to 1.6 (the formula and `core/frames.js`, which createProjection
+  registers in), and under Vite a map page that loads two azimuthal maps later still adds at most
+  200 bytes to its first chunk (`tests/unit/projection-apis.spec.mjs`).
+
+## 0.15.2 and the split frames
 
 The formulas by which the view culling knows a map, registered one map at a time
 (`docs/cull-split.md`), measured on 0.15.2 (its `dist`, built at 25a56b3) and on the branch
@@ -45,6 +136,92 @@ Entries that change (d3 external; with d3 bundled in brackets):
 Every other entry and import is the same size to the byte. `tests/unit/frame-split.spec.mjs`
 bundles `drawRegions` with the Equal Earth and orthographic frames and fails if another formula
 comes with it.
+
+## 0.15.2 and the editor and projection APIs
+
+The entries and probes as in the section below, from 0.15.2 (25a56b3) and from the branch
+`t3/editor-projection-apis` with the editor and projection APIs of `docs/editor-api.md` (a4ca20a), with `bun tools/perf/entry-sizes.mjs <package root>`: d3 and every other
+dependency external, kB minified / kB gzip, the difference in gzip bytes. The probes `/editor VectorEditor`,
+`. projectionNames`, `. fitZoom`, `/projections registerExtendedProjections` and two of the 45 entries
+`/projections/<id>` were added to the tool; the pattern export `./projections/*` itself is measured through them.
+
+| Entry or import | 0.15.2 | editor branch | Δ gzip, bytes | Why |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 14.5 / 6.1 | 21.5 / 7.9 | +1773 | `projectionNames` (the data, 1.5 kB gzip) and `fitZoom`; `export *` takes both |
+| `./projections` | 8.1 / 3.2 | 17.7 / 5.0 | +1828 | the same re-exported, and the four azimuthal maps written on `geoProjection` (d3's code before, external here) |
+| `./editor` | 26.3 / 9.7 | 29.5 / 10.7 | +1027 | the plane, click to add, hover notifications |
+| `./react/editor` | 17.3 / 6.2 | 20.2 / 7.2 | +967 | the same, through `VectorEditor` |
+| `/editor VectorEditor` | 17.0 / 6.1 | 19.8 / 7.1 | +943 | the same |
+| `/editor createEditState, execute, undo, redo` | 7.4 / 2.7 | 7.8 / 2.8 | +162 | the surface of a state: translation, plane winding, straight segments |
+| `/projections registerExtendedProjections` | 7.8 / 3.1 | 10.2 / 3.7 | +627 | the azimuthal maps' own code (d3's before), one module a definition |
+| `/projections measureUnitBounds` | 1.9 / 1.0 | 1.0 / 0.6 | −378 | its own module, without the catalogue's names |
+| `. projectionNames` | new | 6.0 / 1.5 | | the data |
+| `. fitZoom` | new | 1.4 / 0.7 | | extents of the core five as numbers, the registry |
+| `/projections/azimuthal-equal-area register` | new | 3.1 / 1.6 | | the definition, the shared `define` module, the registry |
+| `/projections/mollweide register` | new | 2.7 / 1.3 | | the same, d3-geo-projection external |
+
+Every other entry and import is within 3 bytes.
+
+With d3 bundled, as an application bundles it (`tools/perf/lazy-projections.mjs`, Vite 8.3.6, gzip / brotli
+bytes): a map page that loads the two azimuthal maps later gains 841 / 761 bytes on its first screen with
+`registerExtendedProjections` in 0.15.2, 721 / 654 now, and 133 / 154 with the entries `/projections/<id>`, whose
+lazy chunks are 1,234 / 1,108 bytes against the catalogue's 7,202 / 6,273 (`docs/editor-api.md`).
+
+### d3-geo functions of lazy chunks land on the first screen under Vite
+
+d3-geo is published as one module (`dist/d3-geo.mjs`). Rollup and Rolldown put a module in one chunk, and every
+binding that any chunk takes from it is emitted there. A page that draws a map on its first screen holds d3-geo in its
+first chunk; when it later imports `/projections` or `/editor` lazily, the d3-geo functions only those use
+(d3's conic and transverse projections, `projectionMutator` and the raw functions of d3-geo-projection's parents;
+`VectorEditor`'s `geoContains` and `geoArea` and what they need) are emitted in the first chunk too. The
+lazy chunk then imports them from it.
+
+Measured with `bun tools/perf/lazy-projections.mjs` on the page above (first screen = main chunk and what it imports
+statically; gzip / brotli bytes):
+
+| Lazy import | First screen grows by | Lazy chunks |
+| --- | ---: | ---: |
+| `/projections` `registerExtendedProjections` | 721 / 654 | 7,202 / 6,273 |
+| the same, d3-geo in `manualChunks` | 719 / 556 (against the same page with that chunk) | 7,223 / 6,268 |
+| the same, a copy of d3-geo for the lazy modules | 121 / 156 | 14,010 / 12,275 |
+| `/projections/<id>` (two azimuthal maps) | 133 / 154 | 1,234 / 1,108 |
+| `/editor` `VectorEditor` | 701 / 675 | 6,774 / 6,106 |
+| the same, d3-geo in `manualChunks` | 718 / 631 (against the same page with that chunk) | 6,775 / 6,106 |
+| the same, a copy of d3-geo for the lazy modules | 47 / 107 | 8,594 / 7,807 |
+
+What helps:
+
+1. **Projections: the entries `/projections/<id>`.** A page that offers a few projections of the catalogue loads
+   each from its own entry. The azimuthal four take nothing from d3-geo that a core projection does not already use.
+2. **A copy of d3-geo for the lazy modules.** d3-geo keeps no state, so two copies behave as one. Resolving
+   `d3-geo` imported from the lazy modules to a second module id gives the lazy chunk its own copy of what it uses;
+   the first screen keeps only what the page itself uses, and a reader pays the copy only on opening the lazy part
+   (Azeroth's `vite.config.ts` does this):
+
+   ```ts
+   import {defineConfig, type Plugin} from 'vite'
+   // Modules loaded only lazily: orbcraft's /projections and /editor, and your own lazy modules that import d3-geo.
+   const lazyOnly = /[\\/](@dajiaohuang[\\/]orbcraft[\\/]dist[\\/](projections|editor)|src[\\/]my-lazy-module\.ts)/
+   const lazyD3: Plugin = {
+     name: 'lazy-d3-geo-copy', enforce: 'pre',
+     async resolveId(source, importer, options) {
+       if (source !== 'd3-geo' || !importer || !lazyOnly.test(importer)) return null
+       const resolved = await this.resolve(source, importer, {...options, skipSelf: true})
+       return resolved && {...resolved, id: resolved.id + '?lazy'}
+     },
+   }
+   export default defineConfig({plugins: [lazyD3]})
+   ```
+
+   Match only modules that the first screen never imports: a module both load would carry the copy to the first
+   screen as well.
+3. **`manualChunks` alone does not help.** Putting d3-geo in a chunk of its own
+   (`manualChunks: id => /[\\/]d3-geo[\\/]/.test(id) ? 'd3-geo' : undefined`) moves the same bytes into that chunk,
+   which the first screen still loads, as the table shows. It is worth doing for caching (d3-geo changes less often than
+   the page) but not for the size of the first screen.
+
+`tests/unit/projection-apis.spec.mjs` builds these pages and holds the first and third observations: a lazy
+`/editor` adds more than 500 B gzip to the first screen with or without a d3-geo chunk, and under 150 B with the copy.
 
 ## 0.15.1 and 0.15.2
 
