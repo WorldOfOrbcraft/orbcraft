@@ -91,6 +91,9 @@ other encodings (Mapbox Terrain-DEM v1 uses the Terrain-RGB formula and is reada
 
 Polygon windings of GPX and KML are kept as written.
 
+Writers for these formats (`writeDelimited`, `writePointTable`, `writeKml`, `writeGpx`, `writeGeoJSON`), which the
+readers above read back, are described in [misc-apis.md](misc-apis.md#point-writers-datapoints).
+
 ## Not done
 
 FlatGeobuf (optional in the brief) is not implemented.

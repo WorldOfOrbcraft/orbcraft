@@ -2,9 +2,12 @@ import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, 
 import {child, childText, childrenNamed, parseXml, type XmlElement} from './xml'
 
 export {parseXml, XmlError, type XmlElement} from './xml'
+export {writeDelimited, writePointTable, writeKml, writeGpx, writeGeoJSON} from './pointWriters'
+export type {WrittenValue, DelimitedWriteOptions, PointTableWriteOptions, KmlWriteOptions, GpxWriteOptions} from './pointWriters'
 
 /**
- * Points and tracks from text formats: delimited tables with coordinate columns, GPX 1.0/1.1 and KML 2.2.
+ * Points and tracks from text formats: delimited tables with coordinate columns, GPX 1.0/1.1 and KML 2.2, and
+ * writers for each (pointWriters.ts) that these readers read back.
  * Longitude is east-positive and latitude north-positive in degrees; heights are metres as the formats store them.
  */
 export class PointFormatError extends Error {override name = 'PointFormatError'}
