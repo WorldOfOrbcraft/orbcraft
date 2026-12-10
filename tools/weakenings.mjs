@@ -1,0 +1,106 @@
+#!/usr/bin/env bun
+// Weakens the rules of the view culling one at a time and runs the unit tests that are to catch each.
+//
+//   bun tools/weakenings.mjs [name ...] [--jobs=4] [--all-tests] [--keep] [--json]
+//
+// Each weakening is one text replacement in one source file, made in a copy of src/ and tests/ under
+// .local/weaken/<name>/ (inside the checkout, so that dependencies resolve as they do for the sources), where the
+// unit tests of the culling are run (`SPECS`; --all-tests runs tests/unit whole). A weakening passes when the tests
+// fail with it; the copy without any weakening (`none`) has to pass them. The text to replace has to occur exactly
+// once, so that a change to the sources that moves a rule makes this script fail rather than test nothing.
+// docs/frames-0154.md lists the weakenings and the tests that catch each.
+import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {join, resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const args = process.argv.slice(2)
+const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
+const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
+
+/** The unit tests of the culling, of the frames and of their registration. */
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
+  .map(name => `tests/unit/${name}.spec.mjs`)
+
+const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
+/** [name, rule, file, text, weakened text]. */
+export const WEAKENINGS = [
+  // How a map is known by its formula (`frameOf`).
+  ['frame-shape', 'a frame is tried only in the pass of its shape', caps, "      if (frame.shape === 'azimuthal' === pass > 0) continue\n", ''],
+  ['azimuthal-circle', 'azimuthal frames are tried only under a clip circle', caps, 'for (let pass = circle ? 0 : 1; !raw && pass < 2; pass++)', 'for (let pass = 0; !raw && pass < 2; pass++)'],
+  ['probe-tolerance', 'the ten points match to a millionth of a pixel and a billionth of the scale', caps, 'tolerance = 1e-6 + 1e-9 * k', 'tolerance = 1e-6 + 1e-6 * k'],
+  ['side-margin', 'a point is beyond a side only a thousandth of a pixel clear of it', caps, 'const clear = 1e-3 + 1e-9 * k', 'const clear = 0'],
+  ['reach-margin', 'the azimuthal reach lies a millionth of a radian beyond the clip circle', caps, 'Math.cos(Math.min(Math.PI, angle * RAD + 1e-6))', 'Math.cos(Math.min(Math.PI, angle * RAD))'],
+  // What the formula says of a cap (`beyondFrame`).
+  ['reach-clamp', 'nothing from beyond the reach counts (from = low)', caps, 'from = Math.max(-dx >= cos ? -1 : dx * cos - sx * sin, reach)', 'from = -dx >= cos ? -1 : dx * cos - sx * sin'],
+  ['room', 'a relative room of 1e-12 on s and f (ROOM)', caps, 'const ROOM = 1e-12', 'const ROOM = 0'],
+  ['pole-clearance', 'a pseudocylindrical cap keeps 1e-4 rad clear of the poles', caps, 'const POLE_CLEAR = Math.cos(1e-4)', 'const POLE_CLEAR = Math.cos(1e-8)'],
+  ['cut-clearance', 'a pseudocylindrical cap keeps a millionth of a radian clear of the cut', caps, 'if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false', 'if (!(lon - half > -Math.PI && lon + half < Math.PI)) return false'],
+  ['top-bracket', 'the bracket of the top is found at the top, with room', caps, 'crossing(raw, frame.top + 1e-12)', 'crossing(raw, frame.top - 1e-9)'],
+  ['f-grid-side', 'f at the farthest latitude is read at the far side of its grid cell', caps, 'grid[Math.ceil(far * GRID)] * (1 - ROOM), grid[Math.floor(near * GRID)]', 'grid[Math.floor(far * GRID)] * (1 - ROOM), grid[Math.floor(near * GRID)]'],
+  ['s-grid-side', 's at the innermost x is read at the inner side of its grid cell', caps, 'grid[Math.min(GRID, Math.ceil(h))], grid[Math.max(0, Math.floor(f))])) return true', 'grid[Math.max(0, Math.floor(h))], grid[Math.max(0, Math.floor(f))])) return true'],
+  // What a monotone frame says of a cap (`boxBeyond`, `boxSize`).
+  ['monotone-branch', 'a monotone frame is not read as an azimuthal one', caps, 'if (!frame.cylindrical && !monotone) {', 'if (!frame.cylindrical) {'],
+  ['monotone-x-corner', 'x is largest east of the middle at the latitude nearest the equator', caps, 'boxSize(frame, reading, east, near, 0, true)', 'boxSize(frame, reading, east, far, 0, true)'],
+  ['monotone-y-corner', 'y is largest north of the equator at the longitude farthest from the middle', caps, 'boxSize(frame, reading, wide, most, BOX, true)', 'boxSize(frame, reading, narrow, most, BOX, true)'],
+  ['monotone-longitude-cell', 'x and y are read at the side of the longitude cell their bound asks', caps, '(up ? Math.ceil(i) : Math.floor(i))', 'Math.round(i)'],
+  ['monotone-latitude-cell', 'x and y are read at the side of the latitude cell their bound asks', caps, '(up === (at > 0) ? Math.ceil(j) : Math.floor(j))', 'Math.floor(j)'],
+  // Lines given whole before they are prepared, and prepared in idle time (`viewGeometry`).
+  ['idle-first', 'a line is given whole before it is prepared only from LINES_WHOLE_FIRST', 'src/overlays/viewShare.ts', 'LINES_WHOLE_FIRST = 0.4', 'LINES_WHOLE_FIRST = 0'],
+  ['idle-groups', 'idle time makes the groups of a geometry of several', 'src/overlays/viewGeometry.ts', 'if (known === undefined || Array.isArray(known)) groupsOf(', 'if (false) groupsOf('],
+  ['idle-prepared', 'a prepared geometry is judged, not given whole', 'src/overlays/viewGeometry.ts', 'if (early && groupsByLines.get(geometry.coordinates) === undefined)', 'if (early)'],
+  // The registry (`src/core/frames.ts`) and what registers in it.
+  ['registry-order', 'registeredProjectionFrames lists the azimuthal frames first', frames, "return [...registered.filter(frame => frame.shape === 'azimuthal'), ...registered.filter(frame => frame.shape !== 'azimuthal')]", 'return [...registered]'],
+  ['registry-once', 'a frame is registered once', frames, 'if (!registered.includes(frame)) registered.push(frame)', 'registered.push(frame)'],
+  ['create-registers', 'createProjection registers the frame of its map', projection, '  // The view culling knows a map that has been made here by its formula.\n  if (definition.frame) registerProjectionFrame(definition.frame)\n', ''],
+  ['define-registers', 'registerProjection registers the frame of a definition', projection, "  if (definition.frame) registerProjectionFrame(definition.frame)\n  rangeKind = ''", "  rangeKind = ''"],
+  ['equal-earth-frame', 'the Equal Earth definition carries its frame', projection, 'unitWidth: 5.413259967393, frame: equalEarthFrame}', 'unitWidth: 5.413259967393}'],
+  ['other-frame', 'a definition carries the frame of its own map', projection, 'unitWidth: 5.413259967393, frame: equalEarthFrame}', 'unitWidth: 5.413259967393, frame: naturalEarthFrame}'],
+  // The formulas of the catalogue's frames.
+  ['robinson-table', "the Robinson frame's table is d3-geo-projection's", 'src/projections/by-id/robinson.ts', '0.9216, 0.7900155506159884', '0.9217, 0.7900155506159884'],
+  ['mollweide-iteration', "the Mollweide frame iterates as d3-geo-projection does", 'src/projections/by-id/mollweide.ts', 'while (Math.abs(delta) > 1e-6 && --i > 0)', 'while (Math.abs(delta) > 1e-3 && --i > 0)'],
+  ['winkel-formula', "the Winkel tripel frame is d3-geo-projection's formula", 'src/projections/by-id/winkel-tripel.ts', 'c = cosy * Math.cos(half)', 'c = cosy * Math.sin(HALF_PI - half)'],
+  ['winkel-shape', 'the Winkel tripel frame is monotone', 'src/projections/by-id/winkel-tripel.ts', "shape: 'monotone'", "shape: 'pseudocylindrical'"],
+  ['gnomonic-shape', 'the gnomonic frame is azimuthal', 'src/projections/by-id/gnomonic.ts', "shape: 'azimuthal'", "shape: 'pseudocylindrical'"],
+]
+
+const only = args.filter(arg => !arg.startsWith('--'))
+const chosen = [['none', 'nothing weakened', null, '', ''], ...WEAKENINGS.filter(([name]) => !only.length || only.includes(name))]
+if (only.some(name => !WEAKENINGS.some(([known]) => known === name))) throw Error(`Unknown weakening: ${only.filter(name => !WEAKENINGS.some(([known]) => known === name)).join(', ')}`)
+
+function prepare([name, , file, text, weakened]) {
+  const dir = join(root, '.local', 'weaken', name)
+  rmSync(dir, {recursive: true, force: true})
+  mkdirSync(dir, {recursive: true})
+  for (const part of ['src', 'tests', 'bunfig.toml', 'package.json']) cpSync(join(root, part), join(dir, part), {recursive: true})
+  if (file) {
+    const path = join(dir, file), source = readFileSync(path, 'utf8').replace(/\r\n/g, '\n'), times = source.split(text).length - 1
+    if (times !== 1) throw Error(`${name}: the text to weaken occurs ${times} times in ${file}`)
+    writeFileSync(path, source.replace(text, weakened))
+  }
+  return dir
+}
+
+async function run(weakening) {
+  const dir = prepare(weakening), started = performance.now()
+  const test = Bun.spawn([process.execPath, 'test', '--timeout', '120000', ...(allTests ? ['./tests/unit'] : SPECS.filter(spec => existsSync(join(dir, spec))).map(spec => './' + spec))], {cwd: dir, stdout: 'pipe', stderr: 'pipe'})
+  const [out, err] = await Promise.all([new Response(test.stdout).text(), new Response(test.stderr).text()])
+  const code = await test.exited
+  if (!keep) rmSync(dir, {recursive: true, force: true})
+  const failed = [...new Set((out + err).split('\n').filter(line => line.startsWith('(fail)')).map(line => line.slice(7).replace(/ \[[\d.]+m?s\]$/, '')))]
+  return {name: weakening[0], rule: weakening[1], failed: code !== 0, tests: failed, seconds: Math.round((performance.now() - started) / 1000)}
+}
+
+const results = [], queue = [...chosen]
+await Promise.all(Array.from({length: Math.max(1, jobs)}, async () => {
+  for (let next; (next = queue.shift());) {
+    const result = await run(next)
+    results.push(result)
+    if (!json) console.log(`${result.name === 'none' ? (result.failed ? 'FAIL' : 'ok  ') : result.failed ? 'ok  ' : 'MISS'} ${result.name.padEnd(20)} ${result.seconds}s  ${result.tests.slice(0, 3).join(' | ')}${result.tests.length > 3 ? ` (+${result.tests.length - 3})` : ''}`)
+  }
+}))
+results.sort((a, b) => chosen.findIndex(([name]) => name === a.name) - chosen.findIndex(([name]) => name === b.name))
+if (json) console.log(JSON.stringify(results))
+const control = results.find(result => result.name === 'none'), missed = results.filter(result => result.name !== 'none' && !result.failed)
+if (!json) console.log(`${results.length - 1} weakenings, ${results.length - 1 - missed.length} caught${missed.length ? `, missed: ${missed.map(result => result.name).join(', ')}` : ''}; without a weakening the tests ${control.failed ? 'FAIL' : 'pass'}`)
+process.exitCode = control.failed || missed.length ? 1 : 0

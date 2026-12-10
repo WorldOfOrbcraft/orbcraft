@@ -34,6 +34,22 @@ difference in gzip bytes; rows within 3 bytes are left out. The probes `. equalE
 - `./bundler` grows by `minPartSize`, `isSplitPart`, `splitSource`, the hook filters and the cache; it runs at
   build time only.
 
+## 0.15.3 and the culling made smaller
+
+The view culling takes 0.9 kB minified back from what 0.15.3 added to a map chunk
+(`docs/frames-0154.md`, measured module by module with `tools/perf/chunk-modules.mjs`). With
+`bun tools/perf/entry-sizes.mjs`, d3 external, 0.15.3 against this branch (bytes minified / gzip):
+
+| Entry or import | 0.15.3 | this branch | Δ |
+| --- | ---: | ---: | ---: |
+| `./overlays` | 87,790 / 34,844 | 86,949 / 34,620 | −841 / −224 |
+| `/overlays drawRegions` | 29,791 / 12,103 | 29,074 / 11,895 | −717 / −208 |
+| `/overlays viewGeometry` | 33,168 / 13,015 | 32,330 / 12,782 | −838 / −233 |
+| `/overlays createRegionPainter` | 55,948 / 22,688 | 55,227 / 22,476 | −721 / −212 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 33,348 / 13,094 | 32,480 / 12,871 | −868 / −223 |
+| `/overlays viewGeometry, frames: all thirteen` | 36,013 / 14,311 | 35,094 / 14,073 | −919 / −238 |
+| `. createProjection, normalizeCamera, invertPoint` | 3,768 / 1,726 | 3,679 / 1,710 | −89 / −16 |
+
 ## 0.15.2 and 0.15.3
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs`, bundled from

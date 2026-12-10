@@ -2,7 +2,7 @@ import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
 import {TIGHT, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {viewRuns} from './viewRuns'
-import {LINES_WHOLE_FROM, shownShare} from './viewShare'
+import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
@@ -264,13 +264,10 @@ function groupsOf(lines: Position[][], noted: readonly (Stretches | null)[]): Li
     if (!stretches) continue
     const one = stretches.caps.length === 1, runs = one ? null : runsOf(stretches), cap = one ? stretches.caps[0] : runs!.whole
     if (!cap || !(cap[3] <= GROUP_RADIUS)) continue
-    const x = cap[0], y = cap[1], z = cap[2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z)
-    // The face, and the two other coordinates over the largest one, each in [-1, 1].
-    let face: number, u: number, v: number
-    if (ax >= ay && ax >= az) {face = x > 0 ? 0 : 1; u = y / ax; v = z / ax}
-    else if (ay >= az) {face = y > 0 ? 2 : 3; u = x / ay; v = z / ay}
-    else {face = z > 0 ? 4 : 5; u = x / az; v = y / az}
-    const cell = (face * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((u + 1) * GROUP_SIDE / 2))) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((v + 1) * GROUP_SIDE / 2))
+    const ax = Math.abs(cap[0]), ay = Math.abs(cap[1]), az = Math.abs(cap[2])
+    // The axis the centre leans on most, its face of the cube, and the two other coordinates over that one, each in [-1, 1].
+    const m = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2, d = Math.abs(cap[m]), u = cap[m ? 0 : 1] / d, v = cap[m > 1 ? 1 : 2] / d
+    const cell = ((2 * m + (cap[m] > 0 ? 0 : 1)) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((u + 1) * GROUP_SIDE / 2))) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((v + 1) * GROUP_SIDE / 2))
     if (!(cell >= 0 && cell < GROUP_CELLS)) continue
     cellOf[i] = cell; lineCaps[i] = cap; lineLongest[i] = one ? stretches.longest[0] : runs!.wholeLongest
     cellCount[cell + 1]++
@@ -344,6 +341,8 @@ function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: S
     let at = 0
     const left = linesViewed(geometry, (line, into) => {const kept = cut(line, into); noted[at++] = lastMade; return kept})
     groupsByLines.set(lines, noted)
+    // Its groups are made in idle time, where the realm has it, and on the next view otherwise.
+    later(null, lines)
     return left
   }
   const groups = Array.isArray(known) ? groupsOf(lines, known) : known
@@ -361,6 +360,61 @@ function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: S
   if (!any) return linesViewed(geometry, cut)
   const gone = goneLines
   return linesViewed(geometry, cut, index => gone[index] === 1)
+}
+
+/**
+ * Lines prepared in idle time for the views after: the positions of a LineString, whose stretches and runs are made,
+ * or the lines of a MultiLineString, whose lines' stretches are made one by one (`at` of them so far) and then its
+ * groups. A geometry is queued once, when a view gives it whole before it is prepared or judges it the first time.
+ */
+const pending: {line: Position[] | null; lines: Position[][] | null; at: number}[] = []
+const queued = new WeakSet<object>()
+let scheduled = false
+type Deadline = {timeRemaining(): number; didTimeout?: boolean}
+type Idle = (callback: (deadline: Deadline) => void, options?: {timeout: number}) => unknown
+/** How long a queued preparation waits for idle time before it takes `FORCED` milliseconds of a busy frame. */
+const WAIT = 200, FORCED = 2
+
+/** The realm's `requestIdleCallback`, or null where it has none or the preparation is turned off (`viewRuns.idle`). */
+function idleOf(): Idle | null {
+  const idle = (globalThis as {requestIdleCallback?: Idle}).requestIdleCallback
+  return viewRuns.idle && typeof idle === 'function' ? idle : null
+}
+/** Queues the positions of a line, or the lines of a geometry of several, to be prepared in idle time. */
+function later(line: Position[] | null, lines: Position[][] | null): void {
+  const idle = idleOf(), key = (line ?? lines)!
+  if (!idle || queued.has(key)) return
+  queued.add(key)
+  pending.push({line, lines, at: 0})
+  if (!scheduled) {scheduled = true; idle(prepare, {timeout: WAIT})}
+}
+/**
+ * Prepares what is queued while the idle period lasts, line by line, and asks for another period for the rest. A page
+ * that leaves no idle time gets the callback after `WAIT` milliseconds anyway, which then works for `FORCED`.
+ */
+function prepare(deadline: Deadline): void {
+  scheduled = false
+  const until = deadline.didTimeout ? performance.now() + FORCED : 0
+  while (pending.length && (deadline.timeRemaining() > 0 || performance.now() < until)) {
+    const item = pending[0], line = item.line
+    if (line) {
+      const made = stretchesByLine.get(line) ?? (stretchesByLine.has(line) ? null : stretchesOf(line))
+      if (made && made.caps.length > 1) runsOf(made)
+    } else {
+      const lines = item.lines!
+      if (groupsByLines.get(lines) === undefined) {
+        // Sixteen lines at a time between looks at the clock.
+        for (const stop = Math.min(lines.length, item.at + 16); item.at < stop; item.at++) if (!stretchesByLine.has(lines[item.at])) stretchesOf(lines[item.at])
+        if (item.at < lines.length) continue
+      }
+      const known = groupsByLines.get(lines)
+      if (known === undefined || Array.isArray(known)) groupsOf(lines, known ?? lines.map(one => stretchesByLine.get(one) ?? null))
+    }
+    pending.shift()
+    viewRuns.prepared++
+  }
+  const idle = idleOf()
+  if (pending.length && idle) {scheduled = true; idle(prepare, {timeout: WAIT})}
 }
 
 /** What is kept of a polygon for judging it on a sphere, per array of rings. */
@@ -421,12 +475,25 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
  */
 function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null {
   const cut: Cut = (line, into) => cutLine(line, view, into)
-  const whole = viewRuns.whole && shownShare(view) >= LINES_WHOLE_FROM
+  const share = viewRuns.whole ? shownShare(view) : NaN, whole = share >= LINES_WHOLE_FROM
   if (whole) viewRuns.wholeViews++
+  // Near the rule, a line seen for the first time is given as it is and prepared in idle time for the views after.
+  const early = !whole && share >= LINES_WHOLE_FIRST && idleOf() !== null
   return geometry => {
     switch (geometry.type) {
-      case 'LineString': return whole ? geometry : linesViewed(geometry, cut)
-      case 'MultiLineString': return whole ? geometry : multiLineInView(geometry, view, cut)
+      case 'LineString': {
+        if (whole) return geometry
+        const line = geometry.coordinates, fresh = !stretchesByLine.has(line)
+        if (fresh && early) {later(line, null); return geometry}
+        const left = linesViewed(geometry, cut)
+        if (fresh) later(line, null)
+        return left
+      }
+      case 'MultiLineString': {
+        if (whole) return geometry
+        if (early && groupsByLines.get(geometry.coordinates) === undefined) {later(null, geometry.coordinates); return geometry}
+        return multiLineInView(geometry, view, cut)
+      }
       case 'Polygon': {
         const left = polygonInView(geometry.coordinates, view)
         return left === geometry.coordinates ? geometry : left ? {type: 'Polygon', coordinates: left} : null
