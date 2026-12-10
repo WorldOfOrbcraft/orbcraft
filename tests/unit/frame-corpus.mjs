@@ -87,7 +87,8 @@ export function meridionalRing(random, projection) {
  * which d3 draws another path when `viewGeometry` judges every stretch by itself (`viewRuns.on` false). Each
  * geometry is viewed twice, and both are counted in `wrong`: the first view makes no runs or groups of lines, the
  * second one judges them. Lines are judged on views that show most of the sphere too, unless `whole` is true
- * (`LINES_WHOLE_FROM`).
+ * (`LINES_WHOLE_FROM`). `between` is called between the two views of each geometry (a test of the preparation in
+ * idle time runs the idle callbacks there).
  */
 export function runCorpus(options) {
   // Lines are judged on every view, also where the view shows most of the sphere and lines would go to d3 as they are.
@@ -95,7 +96,7 @@ export function runCorpus(options) {
   viewRuns.whole = options.whole ?? false
   try {return corpus(options)} finally {viewRuns.whole = before}
 }
-function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, onWrong}) {
+function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
@@ -185,6 +186,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
       // The first view of a geometry judges its lines stretch by stretch; the second one also judges runs and groups.
       const first = inView(geometry)
       if (!same(whole, drawn(projection, first))) {stats.wrong++; onWrong?.({projection, geometry, viewed: first, name})}
+      between?.()
       const viewed = inView(geometry)
       if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
       if (crowd > 0) {
