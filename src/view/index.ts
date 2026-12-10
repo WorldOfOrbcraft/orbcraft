@@ -1,4 +1,4 @@
-import {geoPath, type GeoProjection} from 'd3-geo'
+import {geoPath, type GeoPath, type GeoProjection} from 'd3-geo'
 import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/projection'
 import type {Camera, Pixel, ProjectionId, ZoomLimits} from '../core/types'
 import {mountViewport, resizeViewportCanvas, type ViewportFrame} from './viewport'
@@ -36,7 +36,15 @@ export interface MapViewOptions {
   onPick?(pixel: Pixel, event: PointerEvent): void
   onHover?(pixel: Pixel | null, event: PointerEvent): void
 }
-export function mapPath(frame: Pick<MapViewFrame, 'projection'>, context?: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) {
+/**
+ * d3's path generator, whose `digits` also takes null: d3-geo 3.1 then writes SVG path text at full precision, though
+ * its types take a number only. The getter is typed as d3's (a number); after `digits(null)` it returns null.
+ */
+export interface MapPath extends GeoPath {
+  digits(): number
+  digits(digits: number | null): this
+}
+export function mapPath(frame: Pick<MapViewFrame, 'projection'>, context?: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): MapPath {
   return geoPath(frame.projection, context)
 }
 export function prepareMapCanvas(canvas: HTMLCanvasElement, frame: ViewportFrame) {
