@@ -2,7 +2,7 @@ import {describe, expect, test} from 'bun:test'
 import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoInterpolate, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
 import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, stretchUnseen, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
 // The frames of the thirteen maps, registered as createProjection or a site registers them.
-import './frame-corpus.mjs'
+import {withoutReading} from './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
@@ -652,9 +652,13 @@ describe('what a view of a sphere needs of a shape', () => {
     expect(filled).toBeGreaterThan(3)
   })
 
-  test('a projection that turns the sphere otherwise than it reports is not judged', () => {
+  test('a projection that turns the sphere otherwise than it reports is judged on the turn d3 applies (transverse Mercator, 0.15.5)', () => {
     const transverse = geoTransverseMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
-    expect(sphereView(transverse)).toBeNull()
+    // With no frame registered: the poles it measures against are those of the sphere turned a quarter turn more.
+    const view = withoutReading(() => sphereView(transverse)), turned = geoRotation([-100, 0, 90])
+    expect(view.frame).toBeNull()
+    const pole = turned.invert([0, -90]), lon = pole[0] * Math.PI / 180, lat = pole[1] * Math.PI / 180
+    for (const [i, v] of [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)].entries()) expect(view.marks[i]).toBeCloseTo(v, 12)
     expect(sphereView(geoMercator().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))).not.toBeNull()
   })
 

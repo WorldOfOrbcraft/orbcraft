@@ -54,8 +54,26 @@ describe('frames are registered one map at a time', () => {
       catalogue.registerExtendedProjections()
       out.push(frames.registeredProjectionFrames().length)
       out.push(catalogue.projectionCatalog.filter(d => d.frame).map(d => d.id))`))
-      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 9,
-        ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide', 'robinson', 'winkel-tripel', 'eckert-4', 'sinusoidal']])
+      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 13,
+        ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic',
+          'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator', 'mollweide', 'robinson', 'winkel-tripel', 'eckert-4', 'sinusoidal']])
+  })
+  test('/projections/<id> of the conic maps and transverse Mercator: register() registers a frame that reads its own bounds, and createProjection then knows the map (0.15.5)', () => {
+    const ids = ['conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator']
+    const urls = Object.fromEntries(ids.map(id => [id, JSON.parse(source(`src/projections/by-id/${id}.ts`))]))
+    expect(fresh(`
+      const ids = ${JSON.stringify(ids)}, urls = ${JSON.stringify(urls)}
+      for (const id of ids) {
+        const entry = await import(urls[id])
+        const before = frames.registeredProjectionFrames().length
+        entry.register(); entry.register()
+        const after = frames.registeredProjectionFrames(), frame = entry.definition.frame
+        const made = core.createProjection(id, {longitude: 30, latitude: 40, zoom: 3}, {width: 800, height: 500})
+        const view = sphereView(made)
+        // The culling takes the formula the frame reads for the projection, with its parallels and its turn.
+        out.push([id, after.length - before, after.includes(frame), frame.shape, typeof frame.read, frame === catalogue[id.replace(/-(.)/g, (_, c) => c.toUpperCase()) + 'Frame'],
+          !!view?.frame?.reading, view?.frame?.raw === frame.read(made)?.raw])
+      }`)).toEqual(ids.map(id => [id, 1, true, id === 'transverse-mercator' ? 'transverse' : 'conic', 'function', true, true, true]))
   })
   test('/projections/<id>: register() registers the frame of its map, and createProjection then knows the map', () => {
     const ids = ['stereographic', 'azimuthal-equal-area', 'azimuthal-equidistant', 'gnomonic', 'sinusoidal', 'mollweide', 'eckert-4', 'robinson', 'winkel-tripel']
@@ -127,7 +145,8 @@ describe('a bundle carries the formulas of the frames it registers', () => {
       `import {registerProjectionFrame, equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame} from ${file('src/index.ts')}\n` +
       `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\n`)
     for (const mark of Object.values(marks)) expect(code).toContain(mark)
-    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(14)
+    // Fourteen frames written out, and since 0.15.5 the conic family (one place for three frames) and transverse Mercator.
+    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(16)
     const alone = await bundle(`export {drawRegions} from ${file('src/overlays/index.ts')}\n`)
     expect(gzipSync(code).length - gzipSync(alone).length).toBeGreaterThan(500)
   })
@@ -140,7 +159,9 @@ test('every definition with a frame is the map of that frame', async () => {
   const {registerProjectionFrame} = await import('../../src/core/frames.ts')
   for (const definition of projectionCatalog.filter(d => d.frame)) {
     registerProjectionFrame(definition.frame)
-    const frame = sphereView(definition.create().rotate([-20, -10]).scale(700).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))?.frame
-    expect([definition.id, frame?.raw === definition.frame.raw, frame?.cylindrical]).toEqual([definition.id, true, definition.frame.shape === 'pseudocylindrical'])
+    const projection = definition.create().rotate([-20, -10]).scale(700).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), frame = sphereView(projection)?.frame
+    // A frame that reads its own bounds (the conic maps, transverse Mercator) gives the formula of the projection.
+    const raw = definition.frame.read ? definition.frame.read(projection)?.raw : definition.frame.raw
+    expect([definition.id, !!raw && frame?.raw === raw, frame?.cylindrical]).toEqual([definition.id, true, definition.frame.shape === 'pseudocylindrical'])
   }
 })

@@ -1,8 +1,7 @@
 // The frame of d3-geo's transverse Mercator map (`docs/frames-more-0155.md`): a frame that reads its own bounds
 // (`FrameReading`), so that the code below comes into a bundle with the frame and not with the culling. Nothing is
 // imported but types.
-import type {ProjectionFrame} from '../../core/frames'
-import type {FrameReading, ViewFrame} from '../caps'
+import type {FrameBox as ViewFrame, FrameReading, ProjectionFrame} from '../../core/frames'
 
 // π / 2 and 2π as JavaScript computes them, the bands of the share of the sphere, and the relative room on x.
 const HALF_PI = 1.5707963267948966, TAU = 6.283185307179586, BANDS = 64, ROOM = 1e-12
@@ -19,6 +18,9 @@ function transverseMercatorRaw(lambda: number, phi: number): [number, number] {
  */
 const reading: FrameReading = {
   raw: transverseMercatorRaw,
+  // Judging a line the first time costs less than drawing it whole below about a fifth of the sphere
+  // (docs/frames-core-0155.md).
+  first: 0.2,
   beyond(frame: ViewFrame, west: number, east: number, least: number, most: number): boolean {
     const x0 = transverseMercatorRaw(0, Math.asin(least))[0], x1 = transverseMercatorRaw(0, Math.asin(most))[0]
     const rx = ROOM * Math.max(Math.abs(x0), Math.abs(x1)) + 1e-12, ry = ROOM * Math.max(Math.abs(west), Math.abs(east)) + 1e-12
@@ -43,4 +45,4 @@ const reading: FrameReading = {
  * the sphere turned so. Register it (`registerProjectionFrame`) to have such maps culled; until then they are not culled
  * at all, since they do not turn the sphere as they say.
  */
-export const transverseMercatorFrame: ProjectionFrame = {shape: 'transverse', raw: transverseMercatorRaw, roll: 90, read: () => reading} as unknown as ProjectionFrame
+export const transverseMercatorFrame: ProjectionFrame = {shape: 'transverse', raw: transverseMercatorRaw, roll: 90, read: () => reading}

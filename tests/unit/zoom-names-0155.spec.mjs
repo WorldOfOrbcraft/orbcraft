@@ -125,7 +125,8 @@ describe('registering a map bundles no core definition', () => {
   test.each([
     ['./projections/azimuthal-equal-area', ['register'], 800],
     ['./projections/mollweide', ['register'], 750],
-    ['./projections/conic-conformal', ['register'], 650],
+    // Since 0.15.5 the definition carries the frame of the cone, which reads its own bounds (docs/frames-core-0155.md).
+    ['./projections/conic-conformal', ['register'], 1800],
     ['.', ['registerProjection'], 400],
     ['.', ['registerProjection', 'normalizeCamera', 'invertPoint'], 900],
   ])('%s %p', async (entry, symbols, most) => {
