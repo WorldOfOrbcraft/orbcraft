@@ -22,6 +22,9 @@ const external = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.pee
 /** What sites import from the entries they share; a probe is skipped where a symbol does not exist. */
 const probes = [
   ['. createProjection, normalizeCamera, invertPoint', '.', ['createProjection', 'normalizeCamera', 'invertPoint']],
+  ['. wrapSigned', '.', ['wrapSigned']],
+  ['. normalizeCamera, invertPoint', '.', ['normalizeCamera', 'invertPoint']],
+  ['/projections measureUnitBounds', './projections', ['measureUnitBounds']],
   ['/overlays drawRegions', './overlays', ['drawRegions']],
   ['/overlays viewGeometry', './overlays', ['viewGeometry']],
   ['/overlays planeGeometry', './overlays', ['planeGeometry']],

@@ -1,6 +1,6 @@
 import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {FeatureCollection, MultiPolygon, Polygon} from 'geojson'
-import {wrapLongitude} from '../core/projection'
+import {wrapLongitude} from '../core/angles'
 import type {LonLat, Planet, VectorFeature, VectorLayer} from '../core/types'
 import {sphericalMapCollection} from '../geometry/projectionGeometry'
 import {sampleElevation, type ElevationGridView} from '../terrain/grid'

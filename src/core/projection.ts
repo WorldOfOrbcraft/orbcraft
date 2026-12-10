@@ -1,15 +1,13 @@
 // Derived from Homo shared/map.ts and Evo src/utils/mapProjection.ts.
 import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection} from 'd3-geo'
+import {wrapLongitude} from './angles'
 import {coreProjectionIds} from './projectionIds'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type ProjectionId, type Viewport, type ZoomLimits} from './types'
 
 export const projections: readonly ProjectionId[] = coreProjectionIds
 export const MERCATOR_LATITUDE_LIMIT = 85.0511287798066
-/** Wrap an angle into [start, start + period), e.g. `wrapAngle(-10)` is 350 and `wrapAngle(x, 2 * Math.PI)` wraps radians. */
-export function wrapAngle(value: number, period = 360, start = 0): number {const r = (value - start) % period; const wrapped = (r < 0 ? r + period : r) + start; return wrapped >= start + period ? start : wrapped}
-/** Wrap an angle into (-period / 2, period / 2], e.g. a signed anomaly or heading difference. */
-export function wrapSigned(value: number, period = 360): number {const half = period / 2; const r = value % period; const wrapped = r > half ? r - period : r <= -half ? r + period : r; return wrapped === 0 ? 0 : wrapped}
-export function wrapLongitude(value: number): number {return ((value + 180) % 360 + 360) % 360 - 180}
+// The angle functions lived here until 0.15.1; they stay exported from here for the paths that imported them.
+export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset} from './angles'
 
 export type ProjectionFamily = 'cylindrical' | 'pseudocylindrical' | 'azimuthal' | 'conic' | 'pseudoconic' | 'polyconic' | 'miscellaneous'
 /** Only the properties that hold for the whole map and are commonly stated for it. */
@@ -42,22 +40,29 @@ export interface ProjectionDefinition {
   finish?(projection: GeoProjection, camera: Camera, viewport: Viewport, worldWidth: number): void
 }
 
-const definitions = new Map<string, ProjectionDefinition>()
+// The core five are looked up in coreProjectionDefinitions on first use, and only what is registered beyond them is
+// kept here: a bundle of normalizeCamera, invertPoint or registeredProjections carries no d3 projection.
+const registered = new Map<string, ProjectionDefinition>()
+let core: Map<string, ProjectionDefinition> | undefined
+function coreDefinition(id: string): ProjectionDefinition | undefined {
+  core ??= new Map(coreProjectionDefinitions.map(definition => [definition.id, definition]))
+  return core.get(id)
+}
 // The range of the last kind asked for: invertPoint runs once per raster pixel. An unregistered kind keeps the
 // whole sphere, as any kind but Mercator did before the catalogue.
 let rangeKind = '', rangeSouth = -90, rangeNorth = 90
 /** Make a projection known to createProjection and the functions that take a ProjectionId. */
 export function registerProjection(definition: ProjectionDefinition): void {
-  const existing = definitions.get(definition.id)
+  const inCore = coreDefinition(definition.id), existing = inCore ?? registered.get(definition.id)
   if (existing && existing !== definition) throw Error(`Projection ${definition.id} is already registered`)
-  definitions.set(definition.id, definition)
+  if (!inCore) registered.set(definition.id, definition)
   rangeKind = ''
 }
-export function projectionDefinition(id: ProjectionId): ProjectionDefinition | undefined {return definitions.get(id)}
+export function projectionDefinition(id: ProjectionId): ProjectionDefinition | undefined {return coreDefinition(id) ?? registered.get(id)}
 /** The ids createProjection takes now: the core five and whatever has been registered since. */
-export function registeredProjections(): ProjectionId[] {return [...definitions.keys()] as ProjectionId[]}
+export function registeredProjections(): ProjectionId[] {return [...coreProjectionIds, ...registered.keys()] as ProjectionId[]}
 function definitionOf(id: ProjectionId): ProjectionDefinition {
-  const definition = definitions.get(id)
+  const definition = projectionDefinition(id)
   if (!definition) throw Error(`Unknown projection ${id}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
   return definition
 }
@@ -73,21 +78,26 @@ function finishMercator(projection: GeoProjection, camera: Camera, viewport: Vie
   const north = projection([camera.longitude, MERCATOR_LATITUDE_LIMIT])!, south = projection([camera.longitude, -MERCATOR_LATITUDE_LIMIT])!
   projection.clipExtent([[Math.max(0, viewport.width / 2 - worldWidth / 2), Math.max(0, north[1])], [Math.min(viewport.width, viewport.width / 2 + worldWidth / 2), Math.min(viewport.height, south[1])]])
 }
-const core = (id: ProjectionId, en: string, zh: string, family: ProjectionFamily, properties: ProjectionProperty[], create: () => GeoProjection, width: number, extra: Partial<ProjectionDefinition> = {}): ProjectionDefinition =>
-  ({id, name: {en, zh}, family, properties, create, camera: 'rotate', unitWidth: width, ...extra})
+const mercatorRange = [-MERCATOR_LATITUDE_LIMIT, MERCATOR_LATITUDE_LIMIT] as const
+// 2π written out: Bun keeps `2 * Math.PI` in a bundle as if it could run code, and the array with it.
+const TAU = 6.283185307179586
+// Plain literals rather than calls, so that a bundler leaves them out where nothing reads them.
 /** The five projections of 0.14, with the scale divisors and clipping they had then. */
 export const coreProjectionDefinitions: readonly ProjectionDefinition[] = [
-  core('equal-earth', 'Equal Earth', '等积地球', 'pseudocylindrical', ['equal-area'], geoEqualEarth, 5.413259967393),
-  core('mercator', 'Mercator', '墨卡托', 'cylindrical', ['conformal'], geoMercator, 2 * Math.PI,
-    {camera: 'longitude', latitudeRange: [-MERCATOR_LATITUDE_LIMIT, MERCATOR_LATITUDE_LIMIT], finish: finishMercator}),
-  core('orthographic', 'Orthographic', '正射', 'azimuthal', [], () => geoOrthographic().clipAngle(90), Math.PI),
-  core('equirectangular', 'Equirectangular', '等距圆柱', 'cylindrical', ['equidistant'], geoEquirectangular, 2 * Math.PI),
-  core('natural-earth', 'Natural Earth', '自然地球', 'pseudocylindrical', ['compromise'], geoNaturalEarth1, 5.471),
+  {id: 'equal-earth', name: {en: 'Equal Earth', zh: '等积地球'}, family: 'pseudocylindrical', properties: ['equal-area'], create: geoEqualEarth, camera: 'rotate', unitWidth: 5.413259967393},
+  {id: 'mercator', name: {en: 'Mercator', zh: '墨卡托'}, family: 'cylindrical', properties: ['conformal'], create: geoMercator, camera: 'longitude', unitWidth: TAU,
+    latitudeRange: mercatorRange, finish: finishMercator},
+  {id: 'orthographic', name: {en: 'Orthographic', zh: '正射'}, family: 'azimuthal', properties: [], create: () => geoOrthographic().clipAngle(90), camera: 'rotate', unitWidth: Math.PI},
+  {id: 'equirectangular', name: {en: 'Equirectangular', zh: '等距圆柱'}, family: 'cylindrical', properties: ['equidistant'], create: geoEquirectangular, camera: 'rotate', unitWidth: TAU},
+  {id: 'natural-earth', name: {en: 'Natural Earth', zh: '自然地球'}, family: 'pseudocylindrical', properties: ['compromise'], create: geoNaturalEarth1, camera: 'rotate', unitWidth: 5.471},
 ]
-for (const definition of coreProjectionDefinitions) registerProjection(definition)
 
 function latitudeRange(kind: ProjectionId) {
-  if (kind !== rangeKind) {const range = definitions.get(kind)?.latitudeRange ?? [-90, 90]; rangeKind = kind; rangeSouth = range[0]; rangeNorth = range[1]}
+  if (kind === rangeKind) return
+  // The core ranges without their definitions, so that the camera functions bring no projection to a bundle; of the
+  // core five only Mercator has a range of its own (a unit test holds this to coreProjectionDefinitions).
+  const range = kind === 'mercator' ? mercatorRange : (coreProjectionIds as readonly string[]).includes(kind) ? undefined : registered.get(kind)?.latitudeRange
+  rangeKind = kind; rangeSouth = range?.[0] ?? -90; rangeNorth = range?.[1] ?? 90
 }
 export function normalizeCamera(camera: Camera, kind: ProjectionId, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   latitudeRange(kind)
@@ -160,19 +170,3 @@ export function zoomCamera(camera: Camera, kind: ProjectionId, viewport: Viewpor
   return next
 }
 
-/** `longitude` shifted by whole turns to lie within 180 degrees of `reference`
- * (a difference of exactly ±180 is kept), e.g. to unwrap points near a camera centre.
- */
-export function nearestLongitude(longitude: number, reference: number): number {
-  const difference = longitude - reference
-  if (difference > 180) return longitude - 360 * Math.ceil((difference - 180) / 360)
-  if (difference < -180) return longitude + 360 * Math.ceil((-180 - difference) / 360)
-  return longitude
-}
-
-/** Degrees east of the antimeridian in [0, 360): `((longitude + 180) % 360 + 360) % 360`,
- * e.g. to index a global grid whose first column starts at -180.
- */
-export function antimeridianOffset(longitude: number): number {
-  return ((longitude + 180) % 360 + 360) % 360
-}
