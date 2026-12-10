@@ -1,7 +1,7 @@
 import {afterEach, beforeEach, describe, expect, test} from 'bun:test'
 import {geoEqualEarth, geoMercator} from 'd3-geo'
 import {sphereView} from '../../src/overlays/caps.ts'
-import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
+import {setViewIdle, sliceIdle, viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from '../../src/overlays/viewShare.ts'
 import {drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
@@ -25,7 +25,7 @@ function drain(budget = Infinity) {
   }
 }
 beforeEach(() => {callbacks = []; globalThis.requestIdleCallback = callback => callbacks.push(callback)})
-afterEach(() => {delete globalThis.requestIdleCallback; viewRuns.idle = true; viewRuns.whole = true; viewRuns.on = true})
+afterEach(() => {delete globalThis.requestIdleCallback; setViewIdle(null); viewRuns.idle = true; viewRuns.whole = true; viewRuns.on = true})
 
 /** Short lines all over the world, as a coast is: a MultiLineString of a few hundred lines. */
 function coast(seed, count = 300) {
@@ -122,6 +122,114 @@ describe('lines prepared in idle time', () => {
       wrong += stats.wrong; lines += stats.lines
     }
     drain()
+    expect(wrong).toBe(0)
+    expect(lines).toBeGreaterThan(3000)
+    expect(viewRuns.prepared - prepared).toBeGreaterThan(1000)
+  }, 60000)
+})
+
+// #35: a worker has no requestIdleCallback. The host can set a scheduler (setViewIdle); sliceIdle() is one made of
+// setTimeout with periods of 2 ms. Without one, every view judges as in 0.15.4.
+describe('lines prepared in a realm without requestIdleCallback', () => {
+  const phone = () => framed(geoMercator().rotate([-30, 0]).center([0, 20]).scale(256 * 2 ** 1.6 / (2 * Math.PI)), 390, 844)
+  /** Timeouts asked for, run when told, as a worker's event loop runs them between messages. */
+  let timeouts = []
+  const realTimeout = globalThis.setTimeout
+  const lendTimeout = () => {timeouts = []; globalThis.setTimeout = (callback, delay) => timeouts.push([callback, delay])}
+  const runTimeouts = (count = Infinity) => {
+    for (let n = 0; timeouts.length && n < count; n++) {const now = timeouts; timeouts = []; for (const [callback] of now) callback()}
+  }
+  afterEach(() => {globalThis.setTimeout = realTimeout})
+
+  test('without a scheduler nothing is queued and the first view judges, as in 0.15.4; with one set by the host, as on a page', () => {
+    delete globalThis.requestIdleCallback
+    const projection = phone(), prepared = viewRuns.prepared
+    const a = coast(21)
+    expect(viewGeometry(projection)(a)).not.toBe(a)
+    expect(viewRuns.prepared).toBe(prepared)
+    // A scheduler of the host's: queued once, prepared when it runs, then judged with groups.
+    const queue = []
+    setViewIdle(callback => queue.push(callback))
+    const b = coast(23)
+    expect(viewGeometry(projection)(b)).toBe(b)
+    expect(viewGeometry(projection)(b)).toBe(b)
+    expect(queue.length).toBe(1)
+    queue.shift()({timeRemaining: () => Infinity})
+    expect(viewRuns.prepared - prepared).toBe(1)
+    const lines = viewRuns.lines, left = viewGeometry(projection)(b)
+    expect(left).not.toBe(b)
+    expect(viewRuns.lines).toBeGreaterThan(lines)
+    expect(same(drawn(projection, b), drawn(projection, left))).toBe(true)
+    // The host's scheduler is used where the realm has requestIdleCallback too, and null goes back to the realm's.
+    globalThis.requestIdleCallback = callback => callbacks.push(callback)
+    const c = coast(25)
+    viewGeometry(projection)(c)
+    expect([queue.length, callbacks.length]).toEqual([1, 0])
+    // Null goes back to the realm's, which then prepares what is queued.
+    setViewIdle(null)
+    const d = coast(27)
+    viewGeometry(projection)(d)
+    expect(callbacks.length).toBe(1)
+    const before = viewRuns.prepared
+    drain()
+    expect(viewRuns.prepared - before).toBe(2)
+  })
+
+  test('sliceIdle: each period is a setTimeout of 2 ms of time remaining, and a long queue takes many', () => {
+    delete globalThis.requestIdleCallback
+    lendTimeout()
+    setViewIdle(sliceIdle())
+    let remaining = null
+    sliceIdle()(deadline => {remaining = deadline.timeRemaining()})
+    expect(timeouts.length).toBe(1)
+    expect(timeouts[0][1]).toBe(0)
+    runTimeouts()
+    expect(remaining).toBeGreaterThan(0)
+    expect(remaining).toBeLessThanOrEqual(2)
+    const several = coast(29, 4000), prepared = viewRuns.prepared, projection = phone()
+    expect(viewGeometry(projection)(several)).toBe(several)
+    let periods = 0
+    while (timeouts.length) {
+      const started = performance.now()
+      runTimeouts(1)
+      periods++
+      // A period ends within its 2 ms and the sixteen lines it started on.
+      expect(performance.now() - started).toBeLessThan(50)
+    }
+    expect(periods).toBeGreaterThan(1)
+    expect(viewRuns.prepared - prepared).toBe(1)
+    const left = viewGeometry(projection)(several)
+    expect(left).not.toBe(several)
+    expect(same(drawn(projection, several), drawn(projection, left))).toBe(true)
+  })
+
+  test('sliceIdle with the real setTimeout: the line is prepared a few periods later, and the view after judges it', async () => {
+    delete globalThis.requestIdleCallback
+    setViewIdle(sliceIdle())
+    const projection = phone(), several = coast(31, 1500), prepared = viewRuns.prepared
+    expect(viewGeometry(projection)(several)).toBe(several)
+    for (let wait = 0; viewRuns.prepared === prepared && wait < 400; wait++) await new Promise(resolve => realTimeout(resolve, 5))
+    expect(viewRuns.prepared - prepared).toBe(1)
+    const left = viewGeometry(projection)(several)
+    expect(left).not.toBe(several)
+    expect(same(drawn(projection, several), drawn(projection, left))).toBe(true)
+  })
+
+  test('corpus: sliceIdle in a realm without requestIdleCallback, any number of periods between the two views, d3 draws the same, on twenty seeds', () => {
+    delete globalThis.requestIdleCallback
+    lendTimeout()
+    setViewIdle(sliceIdle())
+    let wrong = 0, lines = 0
+    const prepared = viewRuns.prepared, random = generator(73)
+    for (let seed = 1; seed <= 20; seed++) {
+      const stats = runCorpus({views: 26, seed: 20261211 + seed, crowd: 0.5, meridians: 0.2, whole: true, between: () => {
+        const pick = random()
+        if (pick < 0.3) runTimeouts()
+        else if (pick < 0.8) runTimeouts(Math.floor(random() * 4))
+      }})
+      wrong += stats.wrong; lines += stats.lines
+    }
+    runTimeouts()
     expect(wrong).toBe(0)
     expect(lines).toBeGreaterThan(3000)
     expect(viewRuns.prepared - prepared).toBeGreaterThan(1000)

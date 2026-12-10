@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, test} from 'bun:test'
 import {createProjection} from '../../src/core/projection.ts'
-import {capOfCaps} from '../../src/overlays/caps.ts'
+import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoOrthographic, geoRotation, geoStereographic} from 'd3-geo'
+import {capChordFree, capOfCaps, capOfLine, capState, sphereView} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
@@ -111,12 +112,58 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     expect(JSON.stringify(coast)).toBe(before)
   })
 
-  test('under a clip circle that is not half the globe, every stretch is judged by itself', () => {
-    const coast = coastline(5)
-    const projection = createProjection('orthographic', {longitude: 20, latitude: 30, zoom: 3}, {width: 800, height: 600}).clipAngle(60).precision(0)
-    viewRuns.stretches = viewRuns.lines = 0
-    const viewed = viewGeometry(projection)(coast)
-    expect(viewRuns.stretches + viewRuns.lines).toBe(0)
-    expect(same(drawn(projection, viewed), drawn(projection, coast))).toBe(true)
+  test('under a clip circle that is not half the globe (#11): runs and groups go as one where their cap keeps clear of chords, and d3 draws the same', () => {
+    const coast = coastline(5), long = {type: 'LineString', coordinates: coast.coordinates.filter(line => line.length >= 300)[0]}
+    let settled = 0, lines = 0
+    for (const [make, angle] of [[geoOrthographic, 60], [geoStereographic, 120], [geoAzimuthalEquidistant, 170], [geoAzimuthalEqualArea, 150]]) {
+      for (let i = 0; i < 6; i++) {
+        const projection = make().rotate([150 - i * 53, 50 - i * 21]).scale(256 * 2 ** (2 + (i % 3) * 0.8) / (2 * Math.PI)).translate([450, 350]).clipExtent([[0, 0], [900, 700]]).clipAngle(angle).precision(i % 2 ? 0 : 0.7)
+        expect(sphereView(projection).half).toBe(false)
+        // The first view judges every stretch; the second one has the runs and groups.
+        viewGeometry(projection)(coast); viewGeometry(projection)(long)
+        viewRuns.stretches = viewRuns.lines = 0
+        const viewed = viewGeometry(projection)(coast), part = viewGeometry(projection)(long)
+        settled += viewRuns.stretches; lines += viewRuns.lines
+        viewRuns.on = false
+        const one = viewGeometry(projection)(coast)
+        viewRuns.on = true
+        expect(same(drawn(projection, viewed), drawn(projection, coast))).toBe(true)
+        expect(same(drawn(projection, viewed), drawn(projection, one))).toBe(true)
+        expect(same(drawn(projection, part), drawn(projection, long))).toBe(true)
+      }
+    }
+    expect(lines).toBeGreaterThan(10000)
+    expect(settled).toBeGreaterThan(100)
+  })
+
+  test('a run or a group on the meridian of the centre of such a circle, where d3 draws a chord of it, is still given to d3', () => {
+    // Under a circle of 142° (cull-exact.spec.mjs), an edge along the turned meridian of 0° whose ends lie on either side
+    // of it in the last digits and whose latitudes span -38°, far below the view: d3 asks it for a passage through the
+    // circle by latitude alone, finds one on the other half of the meridian, and draws a line across the view.
+    const projection = geoStereographic().rotate([-20, -10]).clipAngle(142).scale(20000).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7)
+    const view = sphereView(projection), turned = geoRotation([-20, -10])
+    expect(view.half).toBe(false)
+    const along = (from, to, count, off = 0) => Array.from({length: count}, (_, i) => turned.invert([off + (i % 2 ? 1e-13 : -1e-13), from + (to - from) * i / (count - 1)]))
+    const line = {type: 'LineString', coordinates: along(-60, -20, 400)}
+    const crowd = {type: 'MultiLineString', coordinates: Array.from({length: 40}, (_, i) => along(-40 + i * 0.01, -36 - i * 0.01, 3))}
+    for (const geometry of [line, crowd]) {
+      const whole = drawn(projection, geometry)
+      expect(whole.length).toBeGreaterThan(0)
+      viewGeometry(projection)(geometry)
+      // The second view: the caps of the line, of its runs and of the group lie wholly beyond the view, on that meridian.
+      const viewed = viewGeometry(projection)(geometry)
+      expect(same(whole, drawn(projection, viewed))).toBe(true)
+    }
+    const cap = capOfLine(line.coordinates.flat())
+    expect(capState(view, cap, false)).toBe(0)
+    expect(capChordFree(view, cap)).toBe(false)
+    // Sixty degrees off that meridian, the line keeps clear of chords and goes as one, from its second view on.
+    const aside = {type: 'LineString', coordinates: along(-60, -20, 400, 60)}
+    expect(capChordFree(view, capOfLine(aside.coordinates.flat()))).toBe(true)
+    expect(drawn(projection, aside)).toEqual([])
+    viewGeometry(projection)(aside)
+    viewRuns.stretches = 0
+    expect(viewGeometry(projection)(aside)).toBeNull()
+    expect(viewRuns.stretches).toBeGreaterThan(0)
   })
 })

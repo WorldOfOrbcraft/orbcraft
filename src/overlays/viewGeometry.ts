@@ -1,6 +1,6 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
-import {TIGHT, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {TIGHT, capChordFree, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {viewRuns} from './viewRuns'
 import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
@@ -178,10 +178,11 @@ function cutLine(line: Position[], view: SphereView, into: Position[][]): boolea
   lastMade = made
   if (!made) return true
   const {starts, caps, longest} = made, count = caps.length
-  // Where `chordless` holds of every stretch, a run of stretches that the view does not show goes as one; from the
-  // second view of the line on, which makes the caps of its runs.
-  const runs = viewRuns.on && seen !== undefined && count > 1 && (!view.turn || view.half) ? runsOf(made) : null
-  if (runs && runs.whole && stretchUnseen(view, runs.whole, runs.wholeLongest) === 1) {
+  // A run of stretches that the view does not show goes as one, from the second view of the line on, which makes the
+  // caps of its runs; under a clip circle that is not half the globe, only when `chordless` holds of every stretch of
+  // it because its cap keeps clear of where d3 draws chords (`capChordFree`).
+  const runs = viewRuns.on && seen !== undefined && count > 1 ? runsOf(made) : null
+  if (runs && runs.whole && runGone(view, runs.whole, runs.wholeLongest)) {
     viewRuns.stretches += count
     return false
   }
@@ -192,7 +193,7 @@ function cutLine(line: Position[], view: SphereView, into: Position[][]): boolea
     const e = Math.min(count, b + BLOCK)
     if (blocks) {
       const cap = blocks[n]
-      if (cap && stretchUnseen(view, cap, blockLongest![n]) === 1) {
+      if (cap && runGone(view, cap, blockLongest![n])) {
         keep.fill(0, b, e)
         viewRuns.stretches += e - b
         cut = true
@@ -328,12 +329,21 @@ function groupCap(caps: readonly (Cap | null)[], members: Int32Array, from: numb
 /** How far from its centre the cap of a group may reach. */
 const GROUP_REACH = 40 * RAD
 
+/**
+ * True when d3 draws nothing of a run of stretches, a whole line or a group of lines whose points a cap holds and whose
+ * longest edge has the cosine given, and the line may be cut at the ends of the run: as `stretchUnseen` says of a
+ * stretch, and, under a clip circle that is not half the globe, when no point of the cap lies where d3 may draw a chord
+ * of the circle for an edge (`capChordFree`), so that `chordless` holds of every stretch of it.
+ */
+function runGone(view: SphereView, cap: Cap, longest: number): boolean {
+  return stretchUnseen(view, cap, longest) === 1 && capChordFree(view, cap)
+}
+
 let goneLines = new Uint8Array(64)
 /** The lines of a geometry of several under a view of a sphere, with the groups of them that the view does not show left out at once. */
 function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: SphereView, cut: Cut): Geometry | null {
   const lines = geometry.coordinates
-  // Only where `chordless` holds of every stretch does a stretch go on what `stretchUnseen` says of it alone.
-  if (!viewRuns.on || view.turn && !view.half) return linesViewed(geometry, cut)
+  if (!viewRuns.on) return linesViewed(geometry, cut)
   const known = groupsByLines.get(lines)
   if (known === undefined) {
     // The first view judges the lines one by one, as they are, and notes the stretches it finds of each.
@@ -352,7 +362,7 @@ function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: S
   const {members, starts, caps, longest} = groups
   let any = false
   for (let g = 0; g < caps.length; g++) {
-    if (stretchUnseen(view, caps[g], longest[g]) !== 1) continue
+    if (!runGone(view, caps[g], longest[g])) continue
     any = true
     viewRuns.lines += starts[g + 1] - starts[g]
     for (let k = starts[g]; k < starts[g + 1]; k++) goneLines[members[k]] = 1
@@ -370,14 +380,43 @@ function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: S
 const pending: {line: Position[] | null; lines: Position[][] | null; at: number}[] = []
 const queued = new WeakSet<object>()
 let scheduled = false
-type Deadline = {timeRemaining(): number; didTimeout?: boolean}
-type Idle = (callback: (deadline: Deadline) => void, options?: {timeout: number}) => unknown
+/** What an idle callback is given: how many milliseconds of the period are left, and whether it was called on its timeout. */
+export type IdleDeadline = {timeRemaining(): number; didTimeout?: boolean}
+/** A scheduler of work in idle time, as `requestIdleCallback` is one (`setViewIdle`). */
+export type IdleScheduler = (callback: (deadline: IdleDeadline) => void, options?: {timeout: number}) => unknown
+type Idle = IdleScheduler
 /** How long a queued preparation waits for idle time before it takes `FORCED` milliseconds of a busy frame. */
 const WAIT = 200, FORCED = 2
 
-/** The realm's `requestIdleCallback`, or null where it has none or the preparation is turned off (`viewRuns.idle`). */
+let hostIdle: Idle | null = null
+/**
+ * Sets the scheduler by which `viewGeometry` prepares lines in idle time (`docs/frames-0154.md`), in place of the
+ * realm's `requestIdleCallback`; null goes back to that. A worker has no `requestIdleCallback`: there, without a
+ * scheduler, every view judges every line as 0.15.4 does, and with one (`sliceIdle()`) a view that shows 0.4 to 0.55 of
+ * the sphere gives a line it has not prepared to d3 as it is and has the scheduler prepare it, as on a page.
+ */
+export function setViewIdle(idle: IdleScheduler | null): void {
+  hostIdle = idle
+  // What is queued goes on with the new scheduler; a period the old one still gives finds the queue as it is.
+  scheduled = false
+  const next = idleOf()
+  if (pending.length && next) {scheduled = true; next(prepare, {timeout: WAIT})}
+}
+/**
+ * A scheduler for a realm without `requestIdleCallback`, such as a worker (`setViewIdle`): each callback runs after a
+ * `setTimeout` of `delay` milliseconds with a period of `slice` milliseconds (2 by default, as a page gives a busy frame),
+ * and asks again for the rest, so that the messages of the worker are answered between periods.
+ */
+export function sliceIdle(slice = FORCED, delay = 0): IdleScheduler {
+  return callback => setTimeout(() => {
+    const until = performance.now() + slice
+    callback({timeRemaining: () => Math.max(0, until - performance.now()), didTimeout: false})
+  }, delay)
+}
+
+/** The scheduler set by the host, or the realm's `requestIdleCallback`; null where there is none or the preparation is turned off (`viewRuns.idle`). */
 function idleOf(): Idle | null {
-  const idle = (globalThis as {requestIdleCallback?: Idle}).requestIdleCallback
+  const idle = hostIdle ?? (globalThis as {requestIdleCallback?: Idle}).requestIdleCallback
   return viewRuns.idle && typeof idle === 'function' ? idle : null
 }
 /** Queues the positions of a line, or the lines of a geometry of several, to be prepared in idle time. */
@@ -392,7 +431,7 @@ function later(line: Position[] | null, lines: Position[][] | null): void {
  * Prepares what is queued while the idle period lasts, line by line, and asks for another period for the rest. A page
  * that leaves no idle time gets the callback after `WAIT` milliseconds anyway, which then works for `FORCED`.
  */
-function prepare(deadline: Deadline): void {
+function prepare(deadline: IdleDeadline): void {
   scheduled = false
   const until = deadline.didTimeout ? performance.now() + FORCED : 0
   while (pending.length && (deadline.timeRemaining() > 0 || performance.now() < until)) {
@@ -537,7 +576,9 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * of a MultiPolygon is judged by itself, and rings are read as d3 reads them, clockwise for an
  * outline. On a map whose formula is known (`ViewFrame`: five azimuthal maps under their clip
  * circle, and Mercator, equirectangular, Equal Earth, Natural Earth, sinusoidal, Mollweide,
- * Eckert IV and Robinson maps) a stretch or a polygon also goes when the map itself puts all of
+ * Eckert IV and Robinson maps; with `conicConformalFrame`, `conicEqualAreaFrame`,
+ * `conicEquidistantFrame` and `transverseMercatorFrame` registered, d3's three conic maps with any
+ * parallels and transverse Mercator) a stretch or a polygon also goes when the map itself puts all of
  * it beyond one side of the clip rectangle, at any precision and with `precision(0)`, and on
  * such a map without a clip circle a polygon of 64 ring points or more is given without the runs
  * of them that it puts beyond one side where the view has no sides (`thinFramed`). Any other projection whose
@@ -560,15 +601,19 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * polygon what `drawRegions` keeps of a region. Of a MultiLineString on a sphere, its lines are
  * kept, from the second view of the geometry on, in groups of those that lie in the same cell of
  * a cube round the globe (9 by 9 on each face, 10° across or less), with a cap that holds each
- * group. Where a stretch goes on what its cap tells alone (without a clip circle, or under one of
- * half the globe), a group, a whole line and a run of 8 stretches that the view does not show go
- * at once, and only the rest is judged stretch by stretch. The first view of a geometry makes
+ * group. Where a stretch goes on what its cap tells alone (without a clip circle, under one of
+ * half the globe, or, under another circle, for a cap that keeps clear of the great circle d3
+ * may join cut ends along: `capChordFree`), a group, a whole line and a run of 8 stretches that
+ * the view does not show go at once, and only the rest is judged stretch by stretch. The first view of a geometry makes
  * only the caps of its stretches, as it did before runs and groups were judged.
  *
  * A view of a map whose formula is known that shows 55% of the sphere or more (`shownShare`,
  * `docs/view-cost.md`) gives every LineString and MultiLineString to d3 as it is: there d3 draws
  * nearly all of a line anyway, and judging it costs more than the points it would leave out.
- * Polygons are judged there as anywhere.
+ * Polygons are judged there as anywhere. A view that shows 40% to 55% gives a line it has not
+ * prepared to d3 as it is too, and prepares it in idle time, where there is a scheduler of it:
+ * the realm's `requestIdleCallback`, or one the host sets (`setViewIdle`; in a worker,
+ * `setViewIdle(sliceIdle())`). Without one, the first view judges the line, as 0.15.4 does there.
  */
 export function viewGeometry(projection: GeoProjection, options: ViewGeometryOptions = {}): GeometryView {
   let each: ((geometry: Geometry) => Geometry | null) | null = null

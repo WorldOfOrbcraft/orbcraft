@@ -13,10 +13,14 @@ import {BANDS, BOX, frameBounds, type SphereView} from './caps'
  * each counted with the share of 32 points round it that the rectangle holds. On a monotone map
  * the same bands are counted with the share of 129 longitudes, a 64th of a half turn apart (the
  * two at the cut each half), at which the rectangle holds the point at the middle of the band.
+ * A frame that reads its own bounds (`FrameReading`: the conic maps and transverse Mercator)
+ * gives its own share, NaN under a clip circle.
  */
 export function shownShare(view: SphereView): number {
   const frame = view.frame
   if (!frame) return NaN
+  // A frame that reads its own bounds sums its own share (`FrameReading`), with no clip circle.
+  if (frame.reading) return view.outer ? NaN : frame.reading.share(frame)
   let sum = 0
   if (frame.monotone) {
     if (view.outer) return NaN
