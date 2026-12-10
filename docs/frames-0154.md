@@ -89,8 +89,8 @@ once `beyondFrameExact` was gone, the millionth of a radian it keeps from the cu
 `bun tools/weakenings.mjs [name ...] [--jobs=4] [--all-tests]` makes each weakening, one text
 replacement in one source file, in a copy of `src/` and `tests/` under `.local/weaken/<name>/`, and
 runs the unit tests of the culling there (`SPECS`: `circle-poles`, `cull-exact`, `frame-maps`,
-`frame-margins`, `frame-split`, `paint-view`, `sphere-caps`, `view-cost`, `view-geometry`,
-`view-runs`; `--all-tests` runs all of `tests/unit`). The copy without a weakening has to pass, and
+`frame-margins`, `frame-monotone`, `frame-split`, `paint-view`, `sphere-caps`, `view-cost`,
+`view-geometry`, `view-idle`, `view-runs`; `--all-tests` runs all of `tests/unit`). The copy without a weakening has to pass, and
 each weakening has to make the tests fail. A text that no longer occurs exactly once stops the
 script, so that a rule moved in the sources is not silently left untested. It takes about four
 minutes with six jobs.
@@ -109,32 +109,42 @@ an edge d3 takes through a pole holds the pole, so the corpus cannot tell these 
   a millionth of a radian out, and a cap across the circle is not beyond a left side that lies
   between its largest y times s at the circle and times s at the reach.
 
-The weakenings, and what catches each (all 21 caught, the copy without one passes; run on this
-branch after the change above):
+The weakenings, and how many tests fail with each (all 31 caught, the copy without one passes; run on this
+branch at its last commit, with `frame-monotone` and `view-idle` among `SPECS`):
 
-| Weakening | Rule | Tests failed | In |
-| --- | --- | ---: | --- |
-| `frame-shape` | a frame is tried only in the pass of its shape | 9 | frame-maps, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
-| `azimuthal-circle` | azimuthal frames only under a clip circle | 2 | frame-maps, view-geometry |
-| `probe-tolerance` | ten points to a millionth of a pixel and a billionth of the scale | 1 | frame-maps |
-| `side-margin` | beyond a side only a thousandth of a pixel clear of it | 1 | frame-maps |
-| `reach-margin` | the reach a millionth of a radian beyond the circle | 4 | frame-maps, frame-margins |
-| `reach-clamp` | nothing from beyond the reach counts (`from = low`); s of the gnomonic map is negative beyond a quarter turn | 1 | view-cost |
-| `room` | `ROOM`, 10⁻¹² on s and f | 2 | frame-margins |
-| `pole-clearance` | a pseudocylindrical cap 10⁻⁴ clear of the poles | 1 | frame-margins |
-| `cut-clearance` | and 10⁻⁶ clear of the cut | 1 | frame-margins |
-| `top-bracket` | the bracket of the top at the top, with room | 2 | view-cost |
-| `f-grid-side` | f at the farthest latitude off the far side of its cell | 6 | view-cost, cull-exact, view-runs |
-| `s-grid-side` | s at the innermost x off the inner side of its cell | 8 | frame-maps, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
-| `registry-order` | the azimuthal frames listed first | 1 | frame-split |
-| `registry-once` | a frame registered once | 4 | frame-split |
-| `create-registers` | `createProjection` registers its map's frame | 1 | frame-split |
-| `define-registers` | `registerProjection` registers a definition's frame | 2 | frame-split |
-| `equal-earth-frame` | the Equal Earth definition carries its frame | 2 | frame-split |
-| `other-frame` | a definition carries its own map's frame | 2 | frame-split |
-| `robinson-table` | the Robinson table is d3-geo-projection's | 6 | frame-maps, frame-split |
-| `mollweide-iteration` | Mollweide iterates as d3-geo-projection does | 6 | frame-maps, frame-split |
-| `gnomonic-shape` | the gnomonic frame is azimuthal | 12 | frame-maps, frame-split, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
+| Weakening | Rule | Tests failed |
+| --- | --- | ---: |
+| `frame-shape` | a frame is tried only in the pass of its shape | 2 |
+| `azimuthal-circle` | azimuthal frames are tried only under a clip circle | 2 |
+| `probe-tolerance` | the ten points match to a millionth of a pixel and a billionth of the scale | 1 |
+| `side-margin` | a point is beyond a side only a thousandth of a pixel clear of it | 2 |
+| `reach-margin` | the azimuthal reach lies a millionth of a radian beyond the clip circle | 4 |
+| `reach-clamp` | nothing from beyond the reach counts (from = low) | 1 |
+| `room` | a relative room of 1e-12 on s and f (ROOM) | 3 |
+| `pole-clearance` | a pseudocylindrical cap keeps 1e-4 rad clear of the poles | 1 |
+| `cut-clearance` | a pseudocylindrical cap keeps a millionth of a radian clear of the cut | 1 |
+| `top-bracket` | the bracket of the top is found at the top, with room | 2 |
+| `f-grid-side` | f at the farthest latitude is read at the far side of its grid cell | 7 |
+| `s-grid-side` | s at the innermost x is read at the inner side of its grid cell | 9 |
+| `monotone-branch` | a monotone frame is not read as an azimuthal one | 4 |
+| `monotone-x-corner` | x is largest east of the middle at the latitude nearest the equator | 1 |
+| `monotone-y-corner` | y is largest north of the equator at the longitude farthest from the middle | 1 |
+| `monotone-longitude-cell` | x and y are read at the side of the longitude cell their bound asks | 4 |
+| `monotone-latitude-cell` | x and y are read at the side of the latitude cell their bound asks | 4 |
+| `idle-first` | a line is given whole before it is prepared only from LINES_WHOLE_FIRST | 1 |
+| `idle-groups` | idle time makes the groups of a geometry of several | 2 |
+| `idle-prepared` | a prepared geometry is judged, not given whole | 2 |
+| `registry-order` | registeredProjectionFrames lists the azimuthal frames first | 1 |
+| `registry-once` | a frame is registered once | 4 |
+| `create-registers` | createProjection registers the frame of its map | 1 |
+| `define-registers` | registerProjection registers the frame of a definition | 2 |
+| `equal-earth-frame` | the Equal Earth definition carries its frame | 2 |
+| `other-frame` | a definition carries the frame of its own map | 2 |
+| `robinson-table` | the Robinson frame's table is d3-geo-projection's | 6 |
+| `mollweide-iteration` | the Mollweide frame iterates as d3-geo-projection does | 6 |
+| `winkel-formula` | the Winkel tripel frame is d3-geo-projection's formula | 1 |
+| `winkel-shape` | the Winkel tripel frame is monotone | 8 |
+| `gnomonic-shape` | the gnomonic frame is azimuthal | 13 |
 
 ## Winkel tripel: a third shape of frame
 
@@ -430,3 +440,5 @@ Contract:
 - What d3 draws is the same as before, command for command; only the arguments it is given differ.
 
 Size: this costs Azeroth's map chunk 1,025 bytes minified, 436 gzip (44,974 / 17,455 → 45,999 / 17,891, d3 external).
+With d3 bundled (`bun tools/perf/chunk-modules.mjs --d3`) the chunk is 63,998 / 24,593 in 0.15.2, 67,312 / 25,692 in
+0.15.3 and 68,683 / 26,325 on this branch.
