@@ -87,9 +87,8 @@ function manualChunks(id: string) {
 }
 ```
 
-After a build, check that no module imported only with `import()` sits in a first-screen chunk: the
-`moduleIds` of each chunk in the bundle (`generateBundle`, or Vite's `build.manifest` with its
-`dynamicImports`) list them.
+`firstScreenGuard()` (0.15.6, below) fails the build when a module imported only with `import()` sits in a
+first-screen chunk, and lists the modules.
 
 ### What the split keeps
 
@@ -111,6 +110,97 @@ After a build, check that no module imported only with `import()` sits in a firs
 `tests/unit/bundler-split.spec.mjs` covers this. Under both Rollup and Vite 8, it calls every
 export of d3-geo, d3-array and d3-geo-projection on fixed input (all 110 projection factories
 that need no arguments drawn through `geoPath`, inverted and measured) with and without the parts, and the results are equal.
+
+## One request for a map chosen later: `copySharedChunks()` (0.15.6)
+
+A bundler puts a module in one chunk. A module that two chunks loaded on demand import, and the first
+screen does not, gets a chunk of its own. d3-geo-projection's `src/math.js` (constants and one-line
+helpers, 488 bytes minified) is such a chunk beside `/projections/mollweide`, `/projections/robinson` and
+`/projections/aitoff`: choosing any of them costs two requests, the map and `math-….js`. Neither Rollup
+nor Rolldown copies a module into two chunks, and a plugin cannot decide to before the module graph is
+complete. `copySharedChunks()` therefore works on the rendered chunks (`generateBundle`):
+
+```ts
+import {copySharedChunks, firstScreenGuard, splitModules} from '@dajiaohuang/orbcraft/bundler'
+export default defineConfig({plugins: [splitModules(), copySharedChunks(), firstScreenGuard()]})
+```
+
+- **Which chunks.** A chunk that no entry loads statically, that is not itself loaded with `import()`,
+  whose rendered code (minified, if the build minifies) is at most `maxBytes` (default
+  `DEFAULT_COPY_MAX_BYTES`, 1024) and that passes the checks below. `include(moduleIds)` narrows it.
+- **What happens.** Each importer gets the statements it needs (what it imports and what they read),
+  renamed apart (`$oc…`, or the importer's own name for a binding), in place of its import of the chunk;
+  the chunk's own imports come with them. The chunk is removed when every importer has its copy.
+  `chunk.imports`, `modules` and `moduleIds` of the importers are updated, so Vite's preload lists, its
+  manifest and `firstScreenGuard()` see the result.
+- **The first screen is not touched.** No chunk an entry loads statically is copied or copied into.
+  Under Vite the entry's list of what each `import()` preloads loses the removed chunk, so it gets smaller.
+- **Only code without state is copied**, because each importer gets its own set of the bindings:
+  function declarations; `const`/`let`/`var` bound to a literal, arithmetic, a function, `Math.x(…)` or a
+  call of one of the chunk's functions that only computes (no nested function, `new`, object, array or
+  RegExp literal, no property set, calls only to Math and such functions); statements that set
+  properties of its functions (`raw.invert = …`). No binding is assigned after its declaration and no
+  property of an object of the chunk (or one it imports) is set, updated or deleted anywhere in it. No
+  class, `new`, object, array or RegExp literal at the top level, no dynamic import, `import.meta`, bare
+  import or re-export.
+- **Not checked.** That code elsewhere compares a function of the chunk by identity across chunks
+  (each copy is a different function object). This is why copying is a plugin a site adds and not
+  something `splitModules()` does by default.
+- **Left alone.** A chunk with a source map (`build.sourcemap`), or one an importer reaches again
+  through the chunk's own imports (a cycle); an importer whose import of the chunk is a re-export.
+- **File names.** An importer keeps its name. Its hash already depended on the copied chunk: its code
+  named the chunk's hashed file.
+
+Rollup puts a module that only one module imports into that module's chunk, so the part of #58 about
+a d3 part "statically referenced by one module" needs nothing more: a part or module ends in a chunk of
+its own only when two or more chunks share it, and that is the case `copySharedChunks()` handles.
+
+Measured on this worktree's `dist` (d3-geo 3.1.2, d3-geo-projection 4.0.0) with `splitModules()` in both
+columns; first screen: `createProjection('equal-earth')` and `drawRegions`, each map its own `import()`;
+gzip level 9 of the map's chunk and what it imports that the first screen has not loaded:
+
+| Bundler | Maps loaded on demand | Requests to choose a map | Bytes to choose a map (sum) | First screen | All chunks |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Rollup 4.70.2 | Mollweide, Robinson, Aitoff | 2 → **1** each | 4,421 → 3,573 | 29,038 → 29,038 | 32,713 → 32,611 |
+| Vite 8.3.6 (Rolldown), minified | Mollweide, Robinson, Aitoff | 2 → **1** each | 3,329 → 2,700 | 22,878 → 22,728 | 25,651 → 25,428 |
+| Rollup 4.70.2 | all 45 `/projections/<id>` | 103 → 92 | 59,326 → 57,759 | 29,997 → 29,997 | 64,005 → 64,504 |
+| Vite 8.3.6, minified | all 45 `/projections/<id>` | 103 → 53 | 44,556 → 32,498 | 25,160 → 25,053 | 51,887 → 53,809 |
+
+With all 45 maps the copies cost 0.5 kB (Rollup) and 1.9 kB (Vite) more over all chunks, which no
+page loads together; each map chosen costs fewer bytes and requests. Under Rollup unminified, math.js
+renders over 1024 characters when all of it is used, so it is copied only into the three-map page;
+`maxBytes` decides. What is left shared under Vite: d3-geo-projection's `wagner.js` (1,450 characters,
+over `maxBytes`), d3-geo's conic part (2,758) and d3-geo-projection's `mollweide.js` (650), whose
+`mollweideRaw` is the function `mollweideBromleyRaw()` returns, a call this does not prove free of state.
+
+`tests/unit/bundler-copy-guard-0156.spec.mjs` checks the three-map page under Rollup and Vite 8 (2 → 1
+request each, the Rollup first screen byte for byte, the Vite one not larger, the maps projecting and
+inverting as the unbundled modules), every refusal above on small bundles, and that each export of
+`/bundler` carries only its own code.
+
+## The first-screen guard: `firstScreenGuard()` (0.15.6)
+
+A chunk group (`manualChunks`, Rolldown's `codeSplitting`/`advancedChunks` groups) that matches a module
+the site loads with `import()` takes it into the first screen without a warning ("Chunk groups that match
+a file name" above). `firstScreenGuard()` fails the build when a chunk that an entry loads statically
+holds a module that no entry reaches through static imports, and lists them, `chunk: module id`:
+
+```
+[plugin orbcraft-first-screen-guard] modules that only import() reaches are in first-screen chunks:
+  map-Xc3S4GK4.js: …/dist/projections/by-id/mollweide.js
+```
+
+- `entries` (RegExp or function of the entry module's id): which entries are the first screen; the
+  default is every entry chunk of the output. Vite's HTML entry is the `.html` file.
+- `allow` (RegExp or function of a module id): modules allowed there anyway.
+- `level: 'warn'` reports and lets the build finish. `onReport(modules)` is told the list.
+- `misplacedModules(bundle, importedIds, options)` is the check alone, for a script of its own.
+- It reads the bundler's graph (`getModuleInfo(id).importedIds`) in `generateBundle`, after other plugins
+  (`order: 'post'`). Under Vite, add it to `worker.plugins` too for a worker's chunks.
+- It does not judge size: a module the entry reaches statically is never reported, wherever it sits.
+
+Homo's own 22-line `firstScreenStaysStatic` plugin does the same for its one entry; the tests run it on
+Rollup and Vite 8 (Rolldown) builds where a group by file name takes the three maps into the entry's chunk.
 
 ## Measured
 
@@ -214,6 +304,14 @@ The lazy chunks it produces are 3.1–9.1 kB smaller than with their plugin. Ard
 - **Arda.** It can load `/projections` on demand again, with `splitModules()`.
 
 All three need an orbcraft release with `/bundler`.
+
+With 0.15.6:
+
+- **Homo.** Its `firstScreenStaysStatic` plugin in `vite.config.ts` can be replaced by
+  `firstScreenGuard()`.
+- **Solar, Warhammer and any site that loads `/projections/<id>` one by one.** Add `copySharedChunks()`
+  next to `splitModules()` (and to `worker.plugins` where a worker loads maps): choosing Mollweide or
+  Robinson is one request.
 
 ## How to repeat
 
