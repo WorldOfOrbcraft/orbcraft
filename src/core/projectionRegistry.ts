@@ -1,0 +1,42 @@
+// The registry of projections beyond the core five, apart from createProjection and the core definitions: a module that
+// only registers a projection (`register()` of `/projections/<id>`, a worker that registers one) bundles this and
+// none of the core five. The core definitions mark themselves as such (`markCore`, a pure call that a bundler drops
+// with them where nothing reads them), so that registering a core id here needs no table of them: whoever holds a core
+// definition has evaluated that table.
+import {registerProjectionFrame} from './frames'
+import {coreProjectionIds} from './projectionIds'
+import type {ProjectionDefinition} from './projection'
+import type {ProjectionId} from './types'
+
+/** The definitions registered beyond the core five, by id (internal: the package exports no way to it but these functions). */
+export const registered = new Map<string, ProjectionDefinition>()
+let core: readonly ProjectionDefinition[] = []
+/** The core definitions, marked as such; `coreProjectionDefinitions` is made by this. */
+export function markCore(definitions: readonly ProjectionDefinition[]): readonly ProjectionDefinition[] {return core = definitions}
+const isCoreId = (id: string) => (coreProjectionIds as readonly string[]).includes(id)
+
+// The range of the last kind asked for: invertPoint runs once per raster pixel. An unregistered kind keeps the
+// whole sphere, as any kind but Mercator did before the catalogue.
+let rangeKind = ''
+export let rangeSouth = -90, rangeNorth = 90
+export const MERCATOR_LATITUDE_LIMIT = 85.0511287798066
+/** The latitude range of a core kind (only Mercator has one; a unit test holds this to coreProjectionDefinitions). */
+export const mercatorRange = [-MERCATOR_LATITUDE_LIMIT, MERCATOR_LATITUDE_LIMIT] as const
+/** Sets `rangeSouth` and `rangeNorth` to the camera latitudes of a kind. */
+export function latitudeRange(kind: ProjectionId): void {
+  if (kind === rangeKind) return
+  // The core ranges without their definitions, so that the camera functions bring no projection to a bundle.
+  const range = kind === 'mercator' ? mercatorRange : isCoreId(kind) ? undefined : registered.get(kind)?.latitudeRange
+  rangeKind = kind; rangeSouth = range?.[0] ?? -90; rangeNorth = range?.[1] ?? 90
+}
+
+/** Make a projection known to createProjection and the functions that take a ProjectionId. */
+export function registerProjection(definition: ProjectionDefinition): void {
+  const id = definition.id, inCore = isCoreId(id), existing = registered.get(id)
+  if (inCore ? !core.includes(definition) : existing && existing !== definition) throw Error(`Projection ${id} is already registered`)
+  if (!inCore) registered.set(id, definition)
+  if (definition.frame) registerProjectionFrame(definition.frame)
+  rangeKind = ''
+}
+/** The ids createProjection takes now: the core five and whatever has been registered since. */
+export function registeredProjections(): ProjectionId[] {return [...coreProjectionIds, ...registered.keys()] as ProjectionId[]}

@@ -1,6 +1,7 @@
 // Wagner VIII alone: the entry `@dajiaohuang/orbcraft/projections/wagner-8`.
 import {geoWagner} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.8114810947, -1.5234277634], [2.8114810947, 1.5234277634]]

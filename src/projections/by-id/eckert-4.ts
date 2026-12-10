@@ -1,6 +1,7 @@
 // Eckert IV alone: the entry `@dajiaohuang/orbcraft/projections/eckert-4`.
 import {geoEckert4} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.

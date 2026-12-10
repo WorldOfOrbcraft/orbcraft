@@ -3,10 +3,12 @@ import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNatu
 import {wrapLongitude} from './angles'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
+import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, registered} from './projectionRegistry'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type ProjectionId, type Viewport, type ZoomLimits} from './types'
 
 export const projections: readonly ProjectionId[] = coreProjectionIds
-export const MERCATOR_LATITUDE_LIMIT = 85.0511287798066
+// The registry lives in ./projectionRegistry since 0.15.5; it stays exported from here.
+export {registerProjection, registeredProjections, MERCATOR_LATITUDE_LIMIT} from './projectionRegistry'
 // The angle functions lived here until 0.15.1; they stay exported from here for the paths that imported them.
 export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset} from './angles'
 
@@ -47,27 +49,14 @@ export interface ProjectionDefinition {
 }
 
 // The core five are looked up in coreProjectionDefinitions on first use, and only what is registered beyond them is
-// kept here: a bundle of normalizeCamera, invertPoint or registeredProjections carries no d3 projection.
-const registered = new Map<string, ProjectionDefinition>()
+// kept by the registry (`./projectionRegistry`): a bundle of normalizeCamera, invertPoint, registerProjection or
+// registeredProjections carries no d3 projection.
 let core: Map<string, ProjectionDefinition> | undefined
 function coreDefinition(id: string): ProjectionDefinition | undefined {
   core ??= new Map(coreProjectionDefinitions.map(definition => [definition.id, definition]))
   return core.get(id)
 }
-// The range of the last kind asked for: invertPoint runs once per raster pixel. An unregistered kind keeps the
-// whole sphere, as any kind but Mercator did before the catalogue.
-let rangeKind = '', rangeSouth = -90, rangeNorth = 90
-/** Make a projection known to createProjection and the functions that take a ProjectionId. */
-export function registerProjection(definition: ProjectionDefinition): void {
-  const inCore = coreDefinition(definition.id), existing = inCore ?? registered.get(definition.id)
-  if (existing && existing !== definition) throw Error(`Projection ${definition.id} is already registered`)
-  if (!inCore) registered.set(definition.id, definition)
-  if (definition.frame) registerProjectionFrame(definition.frame)
-  rangeKind = ''
-}
 export function projectionDefinition(id: ProjectionId): ProjectionDefinition | undefined {return coreDefinition(id) ?? registered.get(id)}
-/** The ids createProjection takes now: the core five and whatever has been registered since. */
-export function registeredProjections(): ProjectionId[] {return [...coreProjectionIds, ...registered.keys()] as ProjectionId[]}
 function definitionOf(id: ProjectionId): ProjectionDefinition {
   const definition = projectionDefinition(id)
   if (!definition) throw Error(`Unknown projection ${id}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
@@ -85,27 +74,20 @@ function finishMercator(projection: GeoProjection, camera: Camera, viewport: Vie
   const north = projection([camera.longitude, MERCATOR_LATITUDE_LIMIT])!, south = projection([camera.longitude, -MERCATOR_LATITUDE_LIMIT])!
   projection.clipExtent([[Math.max(0, viewport.width / 2 - worldWidth / 2), Math.max(0, north[1])], [Math.min(viewport.width, viewport.width / 2 + worldWidth / 2), Math.min(viewport.height, south[1])]])
 }
-const mercatorRange = [-MERCATOR_LATITUDE_LIMIT, MERCATOR_LATITUDE_LIMIT] as const
 // 2π written out: Bun keeps `2 * Math.PI` in a bundle as if it could run code, and the array with it.
 const TAU = 6.283185307179586
-// Plain literals rather than calls, so that a bundler leaves them out where nothing reads them.
+// Plain literals in a pure call (marking them as the core's for registerProjection), so that a bundler leaves them out
+// where nothing reads them.
 /** The five projections of 0.14, with the scale divisors and clipping they had then. */
-export const coreProjectionDefinitions: readonly ProjectionDefinition[] = [
+export const coreProjectionDefinitions: readonly ProjectionDefinition[] = /*#__PURE__*/ markCore([
   {id: 'equal-earth', name: {en: 'Equal Earth', zh: '等积地球'}, family: 'pseudocylindrical', properties: ['equal-area'], create: geoEqualEarth, camera: 'rotate', unitWidth: 5.413259967393, frame: equalEarthFrame},
   {id: 'mercator', name: {en: 'Mercator', zh: '墨卡托'}, family: 'cylindrical', properties: ['conformal'], create: geoMercator, camera: 'longitude', unitWidth: TAU,
     latitudeRange: mercatorRange, finish: finishMercator, frame: mercatorFrame},
   {id: 'orthographic', name: {en: 'Orthographic', zh: '正射'}, family: 'azimuthal', properties: [], create: () => geoOrthographic().clipAngle(90), camera: 'rotate', unitWidth: Math.PI, frame: orthographicFrame},
   {id: 'equirectangular', name: {en: 'Equirectangular', zh: '等距圆柱'}, family: 'cylindrical', properties: ['equidistant'], create: geoEquirectangular, camera: 'rotate', unitWidth: TAU, frame: equirectangularFrame},
   {id: 'natural-earth', name: {en: 'Natural Earth', zh: '自然地球'}, family: 'pseudocylindrical', properties: ['compromise'], create: geoNaturalEarth1, camera: 'rotate', unitWidth: 5.471, frame: naturalEarthFrame},
-]
+])
 
-function latitudeRange(kind: ProjectionId) {
-  if (kind === rangeKind) return
-  // The core ranges without their definitions, so that the camera functions bring no projection to a bundle; of the
-  // core five only Mercator has a range of its own (a unit test holds this to coreProjectionDefinitions).
-  const range = kind === 'mercator' ? mercatorRange : (coreProjectionIds as readonly string[]).includes(kind) ? undefined : registered.get(kind)?.latitudeRange
-  rangeKind = kind; rangeSouth = range?.[0] ?? -90; rangeNorth = range?.[1] ?? 90
-}
 export function normalizeCamera(camera: Camera, kind: ProjectionId, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   latitudeRange(kind)
   return {longitude: wrapLongitude(camera.longitude), latitude: Math.max(rangeSouth, Math.min(rangeNorth, camera.latitude)), zoom: Math.max(limits.min, Math.min(limits.max, camera.zoom))}
@@ -180,7 +162,7 @@ const coreUnitWidths: Readonly<Record<string, number>> = {'equal-earth': 5.41325
 export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): number {
   let world = coreWorlds[kind], width = coreUnitWidths[kind]
   if (!world) {
-    const definition = registeredDefinition(kind)
+    const definition = registeredOf(kind)
     if (!definition.bounds) throw Error(`Projection ${kind} gives no bounds to fit`)
     world = definition.bounds()
     width = unitWidth(definition)
@@ -193,31 +175,37 @@ export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): num
   return Math.log2(fit)
 }
 /** A definition registered beyond the core five, or the error of an unknown projection. */
-function registeredDefinition(kind: ProjectionId): ProjectionDefinition {
+function registeredOf(kind: ProjectionId): ProjectionDefinition {
   const definition = registered.get(kind)
   if (!definition) throw Error(`Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
   return definition
 }
 
-// The scale at the middle of the map of each of the core five but Mercator, in units of the projection per radian
-// (`centreScale`): Equal Earth is equal-area, the orthographic and equirectangular maps keep the scale there, and
-// Natural Earth's is the root of the product of the first terms of its polynomials, 0.8707 along the equator and
-// 1.007226 along the meridian.
-const coreCentreScales: Readonly<Record<string, number>> = {'equal-earth': 1, orthographic: 1, equirectangular: 1, 'natural-earth': 0.936478338350653}
+// The scale at the middle of the map in units of the projection per radian (`centreScale`) and the width of the world
+// at scale 1 (`unitWidth`) of the core five but Mercator and of the four azimuthal maps of the catalogue whose scale
+// there has a closed form, so that matchZoom knows these without their definitions: a site may match the zoom of an
+// azimuthal map before its module `/projections/<id>` has come. Equal Earth is equal-area, the orthographic and
+// equirectangular maps keep the scale at their middle, and Natural Earth's is the root of the product of the first
+// terms of its polynomials, 0.8707 along the equator and 1.007226 along the meridian. Of the azimuthal maps (the
+// radius at the angle c from the centre: 2 sin(c/2), c, tan(c/2), tan c) the equal-area, equidistant and gnomonic
+// maps keep the scale at their middle and the stereographic map halves it; their discs are clipped at 180° (4 and 2π
+// wide), 142° (2 tan 71°) and 60° (2√3). A unit test holds these to the definitions and to the measured scales.
+const zoomScales: Readonly<Record<string, readonly [number, number]>> = {
+  'equal-earth': [1, 5.413259967393], orthographic: [1, Math.PI], equirectangular: [1, TAU], 'natural-earth': [0.936478338350653, 5.471],
+  'azimuthal-equal-area': [1, 4], 'azimuthal-equidistant': [1, TAU], stereographic: [.5, 5.808421755351644], gnomonic: [1, 3.4641016151377544],
+}
 const RAD = Math.PI / 180
 /**
  * The scale of a map at the point a camera puts in the middle of the viewport, in units of the projection per radian
  * of the sphere: the root of the product of the two principal scales there, the ratio of an area on the map to the
  * area it maps, which is the scale itself where the map is conformal and 1 where it is equal-area. The camera puts the
  * middle of the map there, but on a map that keeps the normal aspect (`camera: 'longitude'`), where it is the point of
- * the central meridian at the camera's latitude. Mercator's is sec φ; that of a map registered beyond the core five is
- * measured on its d3 projection, by central differences a ten-thousandth of a degree wide (good to about 10⁻¹⁰).
+ * the central meridian at the camera's latitude. Mercator's is sec φ, and the maps of `zoomScales` have theirs
+ * written out; that of any other map is measured on its d3 projection, by central differences a ten-thousandth of a
+ * degree wide (good to about 10⁻¹⁰).
  */
-function centreScale(kind: ProjectionId, latitude: number): number {
-  if (kind === 'mercator') return 1 / Math.cos(latitude * RAD)
-  const core = coreCentreScales[kind]
-  if (core !== undefined) return core
-  const definition = registeredDefinition(kind), phi = definition.camera === 'longitude' ? Math.max(-89.99, Math.min(89.99, latitude)) : 0, h = 1e-4
+function centreScale(definition: ProjectionDefinition, latitude: number): number {
+  const phi = definition.camera === 'longitude' ? Math.max(-89.99, Math.min(89.99, latitude)) : 0, h = 1e-4
   const projection = definition.create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0])
   const east = projection([h, phi])!, west = projection([-h, phi])!, north = projection([0, phi + h])!, south = projection([0, phi - h])!
   const area = Math.abs((east[0] - west[0]) * (north[1] - south[1]) - (east[1] - west[1]) * (north[0] - south[0])) / (4 * h * h * RAD * RAD)
@@ -233,9 +221,21 @@ function centreScale(kind: ProjectionId, latitude: number): number {
  * middle, by log2(4 / 2π), a zoom out of log2(π / 2). The latitude is taken as `normalizeCamera` takes it on each
  * map; the zoom is `camera.zoom` as given, and what is returned is not clamped to any zoom limits. The viewport
  * changes nothing: createProjection scales a map by the zoom alone.
+ *
+ * Either map is an id or a definition. An id must be registered, except those of the core five and of the azimuthal
+ * equal-area, azimuthal equidistant, stereographic and gnomonic maps, which are known without their definitions (a
+ * site may match the zoom of one before `/projections/<id>` has loaded); a definition (`definition` of
+ * `/projections/<id>`, or one made by the site) need not be registered, and its latitude range is its own.
  */
-export function matchZoom(from: ProjectionId, to: ProjectionId, camera: Camera): number {
-  const scale = (kind: ProjectionId) => centreScale(kind, normalizeCamera(camera, kind).latitude) / (coreUnitWidths[kind] ?? unitWidth(registeredDefinition(kind)))
+export function matchZoom(from: ProjectionId | ProjectionDefinition, to: ProjectionId | ProjectionDefinition, camera: Camera): number {
+  const scale = (map: ProjectionId | ProjectionDefinition) => {
+    const kind = typeof map === 'string' ? map : map.id, known = zoomScales[kind]
+    // sec φ, φ within Mercator's band as normalizeCamera takes it.
+    if (kind === 'mercator') return 1 / Math.cos(Math.min(MERCATOR_LATITUDE_LIMIT, Math.abs(camera.latitude)) * RAD) / TAU
+    if (known) return known[0] / known[1]
+    const definition = typeof map === 'string' ? registeredOf(map) : map, [south, north] = definition.latitudeRange ?? [-90, 90]
+    return centreScale(definition, Math.max(south, Math.min(north, camera.latitude))) / unitWidth(definition)
+  }
   return camera.zoom + Math.log2(scale(from) / scale(to))
 }
 export function panCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
