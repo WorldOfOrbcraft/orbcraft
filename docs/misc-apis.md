@@ -148,3 +148,54 @@ Warhammer (`src/AtlasMap.tsx`, `prepareDetail`) makes these paths itself as SVG 
 call `warmFeaturePaths(projection, shownGeometries)` instead and `featurePaths(projection)` in the frame. Its SVG
 text draws a point as two SVG arcs rather than d3's canvas `arc`, so its points are not guaranteed the pixels of
 drawing through d3; the Path2D written by d3 is.
+
+## A bitmap prepared without a canvas (`createViewRaster().prepare`, `/overlays`)
+
+```ts
+interface ViewRaster {
+  draw(ctx, projection, paint, state?): 'painted' | 'reused'
+  prepare(projection: GeoProjection, paint: (target: Painter) => void, view: ViewRasterPrepare): 'painted' | 'reused'
+  clear(): void
+}
+interface ViewRasterPrepare {
+  width: number; height: number                                       // the canvas `draw` will be given, in pixels
+  transform?: {a: number; b: number; c: number; d: number; e: number; f: number}  // its transform; default the identity
+  key?: unknown                                                       // as ViewRasterState.key
+}
+```
+
+`prepare` paints the bitmap that `draw` would paint for a context of `width` × `height` pixels with that transform
+(the canvas's `width` and `height` attributes and `ctx.getTransform()`), and keeps it, without a canvas and without
+putting it anywhere. `paint` is called as `draw` calls it, on the bitmap's context with the transform moved by the
+margin. The view is taken to be at rest, as `draw` without `moving`. It returns 'reused' when the bitmap kept is
+already that one and 'painted' otherwise. A later `draw` with a context of that size and transform, the same
+projection (or another that draws the same) and the same key then puts the bitmap on the canvas without painting
+and returns 'reused'; the pixels are those of a `draw` that painted (checked in Chromium, below). Another size,
+transform, key or projection paints again, as with `draw`.
+
+The transform is compared number for number, so pass the numbers the context will be given by `setTransform`
+(for a plain pixel-ratio scale, `[dpr, 0, 0, dpr, 0, 0]`), or the matrix `ctx.getTransform()` returns.
+
+Use it to paint a settled map in idle time or ahead of a frame, while the canvas shows something else:
+
+```ts
+const raster = createViewRaster()
+// When the view settles: paint ahead, off the frame that shows it.
+requestIdleCallback(() => raster.prepare(projection, paint, {key, width: canvas.width, height: canvas.height, transform: new DOMMatrix([dpr, 0, 0, dpr, 0, 0])}))
+// In the frame: shown without painting when prepared for this view.
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+raster.draw(ctx, projection, paint, {key})
+```
+
+Stellaris (`src/GalaxyCanvas.tsx`) gets this today by calling `draw` with a stand-in context (`bitmapOnly`: a
+canvas size, a `getTransform` and no-op `save`, `restore`, `resetTransform`, `setTransform`, `drawImage`,
+`beginPath`, `rect`, `clip`); it can call `raster.prepare(projection, paint, {key: paintKey, width: canvas.width,
+height: canvas.height, transform: new DOMMatrix([scale, 0, 0, scale, 0, 0])})` and delete `bitmapOnly`.
+
+Proof (`tests/browser/feature-paths.spec.mjs`): under two transforms (pixel ratio 2, and turned with fractional
+offsets) a prepared bitmap shown by `draw` is identical pixel for pixel to a `draw` that painted (over 10,000 inked
+pixels each); a second `prepare` and the `draw` reuse it without calling `paint`; another key or size paints again;
+without `transform` the identity is used. The existing browser tests of `createViewRaster` (`regions.spec.mjs`)
+pass unchanged.
+
+Size: `createViewRaster` 2,152 to 2,214 B (+62 B; `prepare` is a method of the object it returns).

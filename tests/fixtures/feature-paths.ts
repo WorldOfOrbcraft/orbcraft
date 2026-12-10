@@ -1,5 +1,5 @@
 import {geoConicConformal, geoEqualEarth, geoMercator, geoOrthographic, geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
-import {featurePaths, planeFrameProjection, warmFeaturePaths} from '../../dist/overlays.js'
+import {createViewRaster, featurePaths, planeFrameProjection, warmFeaturePaths} from '../../dist/overlays.js'
 
 type Painter = CanvasRenderingContext2D
 const W = 300, H = 200
@@ -128,6 +128,40 @@ async function caching() {
   return {ready, keptAfterWarm, newAfterTurn, newRadius, interrupted, aborted, empty}
 }
 
+/** `createViewRaster().prepare` paints the bitmap `draw` would, without a canvas; `draw` then puts it on unchanged. */
+function prepare() {
+  const projection = geoOrthographic().rotate([-20, -25]).scale(90).translate([W / 2, H / 2])
+  const objects = geometries().map(g => g.object)
+  let paints = 0
+  const paint = (target: Painter | OffscreenCanvasRenderingContext2D) => {
+    paints++
+    const path = geoPath(projection, target as Painter)
+    for (const object of objects) {target.beginPath(); path(object); target.fillStyle = 'rgba(40,120,200,.7)'; target.fill(); target.strokeStyle = '#d42'; target.stroke()}
+  }
+  const results: Record<string, unknown> = {}
+  for (const [name, transform] of transforms) {
+    const fresh = canvas(); transform(fresh)
+    const plain = createViewRaster()
+    plain.draw(fresh, projection, paint, {key: 'k'})
+    const raster = createViewRaster(), m = (() => {const c = canvas(); transform(c); return c.getTransform()})()
+    paints = 0
+    const prepared = raster.prepare(projection, paint, {key: 'k', width: W * 2, height: H * 2, transform: m})
+    const preparedAgain = raster.prepare(projection, paint, {key: 'k', width: W * 2, height: H * 2, transform: m})
+    const paintsBefore = paints
+    const shown = canvas(); transform(shown)
+    const drawn = raster.draw(shown, projection, paint, {key: 'k'})
+    // Another key or size paints again.
+    const otherKey = raster.prepare(projection, paint, {key: 'other', width: W * 2, height: H * 2, transform: m})
+    const otherSize = raster.prepare(projection, paint, {key: 'other', width: W, height: H, transform: m})
+    results[name] = {prepared, preparedAgain, paintsBefore, drawn, paintsAfter: paints, otherKey, otherSize, ...same(fresh, shown)}
+  }
+  // No transform given: the identity.
+  const raster = createViewRaster(), shown = canvas()
+  raster.prepare(projection, paint, {key: 1, width: W * 2, height: H * 2})
+  results.identity = raster.draw(shown, projection, paint, {key: 1})
+  return results
+}
+
 declare global {interface Window {featurePathsFixture: unknown}}
-window.featurePathsFixture = {pixels, caching}
+window.featurePathsFixture = {pixels, caching, prepare}
 document.body.dataset.ready = 'true'

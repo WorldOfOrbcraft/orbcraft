@@ -40,3 +40,16 @@ test('featurePaths and warmFeaturePaths: paths kept per object and projection, w
     expect(errors).toEqual([])
   } finally {await server.close()}
 })
+
+test('createViewRaster().prepare paints the bitmap draw would paint, without a canvas, and draw then shows it unchanged', async ({page}) => {
+  const {server, errors} = await open(page)
+  try {
+    const out = await page.evaluate(() => window.featurePathsFixture.prepare())
+    for (const name of ['pixel ratio 2', 'turned and moved']) {
+      expect(out[name]).toEqual({prepared: 'painted', preparedAgain: 'reused', paintsBefore: 1, drawn: 'reused', paintsAfter: 3, otherKey: 'painted', otherSize: 'painted', differ: 0, inked: out[name].inked})
+      expect(out[name].inked).toBeGreaterThan(10000)
+    }
+    expect(out.identity).toBe('reused')
+    expect(errors).toEqual([])
+  } finally {await server.close()}
+})
