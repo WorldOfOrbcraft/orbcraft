@@ -103,6 +103,10 @@
       "types": "./dist/types/data/topojson.d.ts",
       "import": "./dist/data-topojson.js"
     },
+    "./data/terrain-tiles": {
+      "types": "./dist/types/data/terrainTiles.d.ts",
+      "import": "./dist/data-terrain-tiles.js"
+    },
     "./data/cache": {
       "types": "./dist/types/data/cache.d.ts",
       "import": "./dist/data-cache.js"
