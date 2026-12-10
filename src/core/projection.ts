@@ -35,6 +35,15 @@ export interface ProjectionDefinition {
   /** Width of the world at scale 1; the width of `bounds` when absent. */
   unitWidth?: number
   /**
+   * The scale of the map at the point a camera puts in the middle of the viewport, in units of the projection (at
+   * scale 1) per radian of the sphere, as the root of the product of the two principal scales there: 1 where the map
+   * is equal-area, the scale itself where it is conformal. A number where the camera turns the sphere (`camera:
+   * 'rotate'`: the scale at [0, 0]); for a map that keeps the normal aspect, a function of the camera's latitude in
+   * degrees (within `latitudeRange` and ±89.99°). `matchZoom` reads it; `measureCentreScale` of `./projections`
+   * measures it for a definition made elsewhere. Added in 0.15.6.
+   */
+  centreScale?: number | ((latitude: number) => number)
+  /**
    * The world at scale 1, translate [0, 0], no rotation and centre [0, 0]; when given, the map is clipped to it as
    * well as to the viewport. `measureUnitBounds` of `./projections` measures it from the projection.
    */
@@ -57,11 +66,9 @@ function coreDefinition(id: string): ProjectionDefinition | undefined {
   return core.get(id)
 }
 export function projectionDefinition(id: ProjectionId): ProjectionDefinition | undefined {return coreDefinition(id) ?? registered.get(id)}
-function definitionOf(id: ProjectionId): ProjectionDefinition {
-  const definition = projectionDefinition(id)
-  if (!definition) throw Error(`Unknown projection ${id}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
-  return definition
-}
+// The message of an unknown projection is written once (`registeredOf`), so that a bundle of createProjection and
+// matchZoom or fitZoom carries it once.
+const definitionOf = (id: ProjectionId): ProjectionDefinition => coreDefinition(id) ?? registeredOf(id)
 
 function unitWidth(definition: ProjectionDefinition): number {
   if (definition.unitWidth !== undefined) return definition.unitWidth
@@ -196,26 +203,10 @@ const zoomScales: Readonly<Record<string, readonly [number, number]>> = {
 }
 const RAD = Math.PI / 180
 /**
- * The scale of a map at the point a camera puts in the middle of the viewport, in units of the projection per radian
- * of the sphere: the root of the product of the two principal scales there, the ratio of an area on the map to the
- * area it maps, which is the scale itself where the map is conformal and 1 where it is equal-area. The camera puts the
- * middle of the map there, but on a map that keeps the normal aspect (`camera: 'longitude'`), where it is the point of
- * the central meridian at the camera's latitude. Mercator's is sec φ, and the maps of `zoomScales` have theirs
- * written out; that of any other map is measured on its d3 projection, by central differences a ten-thousandth of a
- * degree wide (good to about 10⁻¹⁰).
- */
-function centreScale(definition: ProjectionDefinition, latitude: number): number {
-  const phi = definition.camera === 'longitude' ? Math.max(-89.99, Math.min(89.99, latitude)) : 0, h = 1e-4
-  const projection = definition.create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0])
-  const east = projection([h, phi])!, west = projection([-h, phi])!, north = projection([0, phi + h])!, south = projection([0, phi - h])!
-  const area = Math.abs((east[0] - west[0]) * (north[1] - south[1]) - (east[1] - west[1]) * (north[0] - south[0])) / (4 * h * h * RAD * RAD)
-  return Math.sqrt(area / Math.cos(phi * RAD))
-}
-/**
  * The zoom at which a camera on the projection `to` shows the point in the middle of the viewport at the scale that
  * the camera shows it at on `from`, so that a site that changes the map keeps the scale of what the reader looks at.
- * The scale is that of an area (`centreScale`): where a map is not conformal it is not the same in every direction,
- * and the root of the product of the two is what matches. At zoom z a unit of a projection is 256 · 2^z / width
+ * The scale is that of an area (`ProjectionDefinition.centreScale`): where a map is not conformal it is not the same in
+ * every direction, and the root of the product of the two is what matches. At zoom z a unit of a projection is 256 · 2^z / width
  * pixels (`unitWidth`), so the zoom changes by the log2 of the ratio of the widths over the ratio of the scales: from
  * an equirectangular map to the Lambert azimuthal equal-area map, which is 4 units wide and keeps the scale at its
  * middle, by log2(4 / 2π), a zoom out of log2(π / 2). The latitude is taken as `normalizeCamera` takes it on each
@@ -225,7 +216,10 @@ function centreScale(definition: ProjectionDefinition, latitude: number): number
  * Either map is an id or a definition. An id must be registered, except those of the core five and of the azimuthal
  * equal-area, azimuthal equidistant, stereographic and gnomonic maps, which are known without their definitions (a
  * site may match the zoom of one before `/projections/<id>` has loaded); a definition (`definition` of
- * `/projections/<id>`, or one made by the site) need not be registered, and its latitude range is its own.
+ * `/projections/<id>`, or one made by the site) need not be registered, and its latitude range is its own. Every
+ * other map gives its scale as `centreScale` (since 0.15.6: the catalogue's carry it, the scales 0.15.5 measured on the
+ * d3 projection at each call, and a definition made by a site without it is refused; `measureCentreScale` of
+ * `/projections` measures it as 0.15.5 did).
  */
 export function matchZoom(from: ProjectionId | ProjectionDefinition, to: ProjectionId | ProjectionDefinition, camera: Camera): number {
   const scale = (map: ProjectionId | ProjectionDefinition) => {
@@ -233,8 +227,9 @@ export function matchZoom(from: ProjectionId | ProjectionDefinition, to: Project
     // sec φ, φ within Mercator's band as normalizeCamera takes it.
     if (kind === 'mercator') return 1 / Math.cos(Math.min(MERCATOR_LATITUDE_LIMIT, Math.abs(camera.latitude)) * RAD) / TAU
     if (known) return known[0] / known[1]
-    const definition = typeof map === 'string' ? registeredOf(map) : map, [south, north] = definition.latitudeRange ?? [-90, 90]
-    return centreScale(definition, Math.max(south, Math.min(north, camera.latitude))) / unitWidth(definition)
+    const definition = typeof map === 'string' ? registeredOf(map) : map, centre = definition.centreScale, [south, north] = definition.latitudeRange ?? [-90, 90]
+    if (centre === undefined) throw Error(`Projection ${kind} gives no centreScale`)
+    return (typeof centre === 'number' ? centre : centre(Math.max(south, -89.99, Math.min(north, 89.99, camera.latitude)))) / unitWidth(definition)
   }
   return camera.zoom + Math.log2(scale(from) / scale(to))
 }

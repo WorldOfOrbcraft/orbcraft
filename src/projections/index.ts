@@ -54,6 +54,7 @@ export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBou
 export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom, matchZoom} from '../core/projection'
 export * from '../core/projectionNames'
 export {measureUnitBounds, measuredBounds} from './bounds'
+export {measureCentreScale} from './centreScale'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame, type FrameReading, type FrameBox} from '../core/frames'
 export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame, winkelTripelFrame, conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame, transverseMercatorFrame} from './frames'
 

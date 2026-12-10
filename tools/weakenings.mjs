@@ -92,8 +92,8 @@ export const WEAKENINGS = [
   ['circle-where', 'a point d3 draws is drawn where the projection puts it', caps, 'if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false', 'if (false) return false'],
   ['own-stream', 'a projection that makes a stream of its own each time is not culled', caps, 'projection.stream(sink) !== projection.stream(sink)', 'false'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
-  ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), "camera: 'longitude', frame: conicConformalFrame", "camera: 'longitude'"],
-  ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), "camera: 'rotate', frame: transverseMercatorFrame", "camera: 'rotate'"],
+  ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), " frame: conicConformalFrame, latitudeRange", " latitudeRange"],
+  ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), " frame: transverseMercatorFrame, bounds", " bounds"],
   ['reading-first', 'a frame that reads its own bounds says from what share a line goes whole before it is prepared', view, 'share >= (view.frame?.reading?.first ?? LINES_WHOLE_FIRST)', 'share >= LINES_WHOLE_FIRST'],
   ['conic-first', 'a line on a cone goes whole before it is prepared at any share', conic, '    first: 0,\n', '    first: 0.4,\n'],
   ['transverse-first', 'a line on transverse Mercator goes whole before it is prepared from a fifth of the sphere', transverse, '  first: 0.2,\n', '  first: 0.4,\n'],

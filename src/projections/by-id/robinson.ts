@@ -1,8 +1,8 @@
 // Robinson alone: the entry `@dajiaohuang/orbcraft/projections/robinson`.
 import {geoRobinson} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {registerProjection} from '../../core/projectionRegistry'
-import type {ProjectionFrame} from '../../core/frames'
+import {forgetRange, registered} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
 const PI = 3.141592653589793
@@ -28,10 +28,22 @@ export const robinsonFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: 
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -1.593415794], [3.1415926536, 1.593415794]]
+// centreScale: the scale at [0, 0] as matchZoom measured it on the d3 projection until 0.15.5, in the fewest digits
+// that keep its zoom within 5e-13 (docs/proj-0156.md).
 /** The definition `/projections` holds for 'robinson' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'robinson', name: {en: 'Robinson', zh: '罗宾森'}, family: 'pseudocylindrical', properties: ['compromise'],
-  create: geoRobinson, camera: 'rotate', frame: robinsonFrame, bounds: () => bounds,
+  create: geoRobinson, camera: 'rotate', centreScale: 1.063987969857, frame: robinsonFrame, bounds: () => bounds,
 }
-/** Makes 'robinson' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
-export function register(): void {registerProjection(definition)}
+/**
+ * Makes 'robinson' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
+ * What registerProjection does for it, written here so that a page that may register it carries none of that code
+ * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
+ */
+export function register(): void {
+  const existing = registered.get('robinson')
+  if (existing && existing !== definition) throw Error('Projection robinson is already registered')
+  registered.set('robinson', definition)
+  forgetRange()
+  registerProjectionFrame(definition.frame!)
+}
