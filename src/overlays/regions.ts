@@ -6,6 +6,7 @@ import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
 import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clipExtentOf, type Matrix} from './plane'
+import {warnUnculled} from './culling'
 import type {MapKeepOut} from './layout'
 import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
@@ -115,7 +116,16 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   if (chords && !chordFree(view, left.map(polygon => polygon.map(ring => unitsOf(ring, true))))) return wound
   return {type: 'MultiPolygon', coordinates: left as Position[][][]}
 }
-const SPHERE: RegionSphere = {view: sphereView, geometry: sphereGeometry, shape: sphereShapeOf}
+/**
+ * `sphereView`; in a build for development, a view that is not culled says so once (`cullingState`,
+ * docs/cull-dev-0156.md). A build for production takes `sphereView` itself.
+ */
+const viewOfSphere = typeof process !== 'undefined' && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
+  const view = sphereView(projection)
+  if (!view) warnUnculled(projection)
+  return view
+} : sphereView
+const SPHERE: RegionSphere = {view: viewOfSphere, geometry: sphereGeometry, shape: sphereShapeOf}
 
 /**
  * Fills and outlines a region partition; the selected and hovered regions are emphasised. Returns the drawn paths for picking.
@@ -526,7 +536,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const pixelsPerUnit = typeof radians === 'function' ? Math.abs(radians.call(projection)) * Math.PI / 180 || 1 : 1
     const level = levelFor(pixelTolerance / (pixelsPerUnit * deviceScale))
     const key = `${projectionKey(projection, bounds)}/${level}`
-    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map(), view: isSpherical(projection) ? sphereView(projection) : null, seen: new Int8Array(count)}
+    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map(), view: isSpherical(projection) ? viewOfSphere(projection) : null, seen: new Int8Array(count)}
     const kept = projected, shown = kept.view
     return {
       level, transformed: false, pixelsPerUnit, window,

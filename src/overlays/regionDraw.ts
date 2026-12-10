@@ -14,11 +14,27 @@ export type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext
  * A d3 projection for a plane frame: x east, y north, fitted to the frame extent. Sphere frames
  * keep using the map projections from the core; this one makes flat maps and galaxies drawable
  * with the same overlay functions.
+ *
+ * `{type: 'Sphere'}` is the whole frame: its stream draws the outline of the extent for it, so
+ * `geoPath(projection)` draws, measures and bounds the Sphere as that rectangle (d3's
+ * `geoIdentity` passes the Sphere on to a path, whose bounds and context have no `sphere` and
+ * throw). The stream is the one d3 keeps per sink, with that `sphere` (0.15.6).
  */
 export function planeFrameProjection(frame: Pick<WorldFrame, 'extent'>, size: [number, number], padding = 0): GeoProjection {
   const [w, s, e, n] = frame.extent ?? [0, 0, 1, 1]
   const outline = {type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]]} as GeoPermissibleObjects
-  return geoIdentity().reflectY(true).fitExtent([[padding, padding], [size[0] - padding, size[1] - padding]], outline) as unknown as GeoProjection
+  const projection = geoIdentity().reflectY(true).fitExtent([[padding, padding], [size[0] - padding, size[1] - padding]], outline) as unknown as GeoProjection
+  const stream = projection.stream
+  projection.stream = sink => {
+    const made = stream.call(projection, sink)
+    made.sphere = () => {
+      made.polygonStart(); made.lineStart()
+      made.point(w, s); made.point(e, s); made.point(e, n); made.point(w, n)
+      made.lineEnd(); made.polygonEnd()
+    }
+    return made
+  }
+  return projection
 }
 
 export interface RegionStyle {
