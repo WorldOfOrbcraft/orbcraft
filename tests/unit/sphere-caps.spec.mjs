@@ -1,6 +1,8 @@
 import {describe, expect, test} from 'bun:test'
 import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoInterpolate, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
 import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, stretchUnseen, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
+// The frames of the thirteen maps, registered as createProjection or a site registers them.
+import './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]

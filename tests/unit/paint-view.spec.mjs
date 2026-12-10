@@ -2,6 +2,8 @@ import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoEqualEarth, geoPath} from 'd3-geo'
 import {drawRegions} from '../../src/overlays/regions.ts'
 import {capOfPolygons, capState, sphereView, thinFramed, unitsOf} from '../../src/overlays/caps.ts'
+// The frames of the thirteen maps, registered as createProjection or a site registers them.
+import './frame-corpus.mjs'
 import {MapGeometryPathCache, paintMapGeometry} from '../../src/render/geometry.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 

@@ -1,4 +1,5 @@
-import {geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoEqualEarthRaw, geoEquirectangularRaw, geoGnomonicRaw, geoMercatorRaw, geoNaturalEarth1Raw, geoOrthographicRaw, geoRotation, geoStereographicRaw, type GeoProjection} from 'd3-geo'
+import {geoRotation, type GeoProjection} from 'd3-geo'
+import {projectionFramesOf} from '../core/frames'
 import type {Position} from 'geojson'
 
 const RAD = Math.PI / 180
@@ -358,7 +359,10 @@ export interface SphereView {
   shown: Cap | null
   /** What lies beyond the view on each side, when there is such a cap and the view is narrow enough for its sides to be told. */
   sides: ViewSides | null
-  /** The clip rectangle as half spaces of the turned sphere, when the map is one whose formula is known (`frameOf`). */
+  /**
+   * The clip rectangle as half spaces of the turned sphere, when the map is one whose formula is registered
+   * (`registerProjectionFrame`, `frameOf`); null for any other map, which is culled without it.
+   */
   frame: ViewFrame | null
   /**
    * When the projection has a clip circle: the turned x, y and z of a point as three rows of
@@ -370,7 +374,8 @@ export interface SphereView {
 
 /**
  * A clip rectangle under a map whose formula is known, so that a cap can be told to lie beyond
- * one side of the rectangle on the map itself. Two kinds of map are known (`MAPS`):
+ * one side of the rectangle on the map itself. The maps known are those whose frame is registered
+ * (`ProjectionFrame`, `registerProjectionFrame`); the library has frames of thirteen, of two kinds:
  *
  * - azimuthal maps under their clip circle (orthographic, stereographic, equal-area,
  *   equidistant, gnomonic), on which a point whose turned unit vector is (X, Y, Z) goes to
@@ -489,49 +494,9 @@ const PROBES = [[-170, -80], [-95, 45], [-20, -5], [65, 30], [140, -70], [179, 8
 const POLE_CLEAR = Math.cos(1e-4)
 
 type Raw = (lambda: number, phi: number) => [number, number]
-const HALF_PI = Math.PI / 2, SQRT2 = Math.SQRT2
-
-/** As d3-geo-projection 4.0.0 has them, step for step, so that a map made with it is known by its numbers. */
-function sinusoidalRaw(lambda: number, phi: number): [number, number] {
-  return [lambda * Math.cos(phi), phi]
-}
-function mollweideRaw(lambda: number, phi: number): [number, number] {
-  const p = Math.PI * Math.sin(phi)
-  let i = 30, delta
-  do phi -= delta = (phi + Math.sin(phi) - p) / (1 + Math.cos(phi))
-  while (Math.abs(delta) > 1e-6 && --i > 0)
-  phi /= 2
-  return [SQRT2 / HALF_PI * lambda * Math.cos(phi), SQRT2 * Math.sin(phi)]
-}
-function eckert4Raw(lambda: number, phi: number): [number, number] {
-  const k = (2 + HALF_PI) * Math.sin(phi)
-  phi /= 2
-  for (let i = 0, delta = Infinity; i < 10 && Math.abs(delta) > 1e-6; i++) {
-    const cosPhi = Math.cos(phi)
-    phi -= delta = (phi + Math.sin(phi) * (cosPhi + 2) - k) / (2 * cosPhi * (1 + cosPhi))
-  }
-  return [2 / Math.sqrt(Math.PI * (4 + Math.PI)) * lambda * (1 + Math.cos(phi)), 2 * Math.sqrt(Math.PI / (4 + Math.PI)) * Math.sin(phi)]
-}
-const ROBINSON = [
-  0.9986, -0.062, 1, 0, 0.9986, 0.062, 0.9954, 0.124, 0.99, 0.186, 0.9822, 0.248, 0.973, 0.31, 0.96, 0.372, 0.9427, 0.434,
-  0.9216, 0.4958, 0.8962, 0.5571, 0.8679, 0.6176, 0.835, 0.6769, 0.7986, 0.7346, 0.7597, 0.7903, 0.7186, 0.8435, 0.6732, 0.8936,
-  0.6213, 0.9394, 0.5722, 0.9761, 0.5322, 1,
-].map((value, i) => i & 1 ? value * 1.593415793900743 : value)
-function robinsonRaw(lambda: number, phi: number): [number, number] {
-  const i = Math.min(18, Math.abs(phi) * 36 / Math.PI), i0 = Math.floor(i), di = i - i0
-  const ax = ROBINSON[i0 * 2], ay = ROBINSON[i0 * 2 + 1], bx = ROBINSON[i0 * 2 + 2], by = ROBINSON[i0 * 2 + 3]
-  const c = Math.min(19, i0 + 2) * 2, cx = ROBINSON[c], cy = ROBINSON[c + 1]
-  return [
-    lambda * (bx + di * (cx - ax) / 2 + di * di * (cx - 2 * bx + ax) / 2),
-    Math.sign(phi) * (by + di * (cy - ay) / 2 + di * di * (cy - 2 * by + ay) / 2),
-  ]
-}
-/** The maps that are known, azimuthal ones first: those are taken only under a clip circle. */
-const AZIMUTHAL: readonly Raw[] = [geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw]
-const PSEUDOCYLINDRICAL: readonly Raw[] = [geoMercatorRaw, geoEquirectangularRaw, geoEqualEarthRaw, geoNaturalEarth1Raw, sinusoidalRaw, mollweideRaw, eckert4Raw, robinsonRaw]
 
 /**
- * The clip rectangle as a `ViewFrame`, or null when the map is none of those it knows. The map
+ * The clip rectangle as a `ViewFrame`, or null when the map is none of those registered. The map
  * is known by what it does: ten points are projected and compared with the formula, taken with
  * the scale the projection reports and with the place it gives the middle of the turned sphere,
  * so a projection that is turned on the canvas, mirrored or made otherwise does not pass. An
@@ -549,13 +514,17 @@ function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
   const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
   const circle = angle > 0 && angle < 180
   let raw: Raw | null = null, cylindrical = false
-  for (const candidate of circle ? [...AZIMUTHAL, ...PSEUDOCYLINDRICAL] : PSEUDOCYLINDRICAL) {
-    let fits = true
-    for (let i = 0; fits && i < PROBES.length; i++) {
-      const at = projection(turned.invert(PROBES[i] as [number, number])), [x, y] = candidate(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
-      fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
+  // The registered frames (`registerProjectionFrame`), azimuthal ones first and only under a clip circle.
+  for (let pass = circle ? 0 : 1; !raw && pass < 2; pass++) {
+    for (const frame of projectionFramesOf(pass ? 'pseudocylindrical' : 'azimuthal')) {
+      const candidate = frame.raw
+      let fits = true
+      for (let i = 0; fits && i < PROBES.length; i++) {
+        const at = projection(turned.invert(PROBES[i] as [number, number])), [x, y] = candidate(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
+        fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
+      }
+      if (fits) {raw = candidate; cylindrical = pass === 1; break}
     }
-    if (fits) {raw = candidate; cylindrical = !AZIMUTHAL.includes(candidate); break}
   }
   if (!raw) return null
   // The least turned x that d3 passes under the clip circle: a millionth of a radian beyond it.
