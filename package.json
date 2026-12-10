@@ -250,6 +250,10 @@
     "./guides": {
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"
+    },
+    "./bundler": {
+      "types": "./dist/types/bundler/index.d.ts",
+      "import": "./dist/bundler.js"
     }
   },
   "scripts": {
@@ -350,6 +354,7 @@
     "procedural-planets": "0.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "rollup": "4.70.2",
     "three": "^0.184.0",
     "three-globe": "^2.45.6",
     "topojson-client": "3.1.0",
