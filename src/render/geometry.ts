@@ -1,6 +1,7 @@
 import { geoGraticule10, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Viewport as MapViewport } from '../core/types'
 import { mapDisplayDetail } from '../geometry/mapDisplayDetail'
+import type { viewGeometry } from '../overlays/viewGeometry'
 
 export interface MapShape {
   geometry: GeoPermissibleObjects
@@ -36,12 +37,26 @@ export class MapGeometryPathCache {
   }
 }
 const sphere = {type:'Sphere'} as const
+/** The path that stands, in every cache, for a geometry of which a view draws nothing. Nothing is drawn into it. */
+let nothing: Path2D | undefined
+
+export interface PaintMapGeometryOptions {
+  /**
+   * `viewGeometry` from `/overlays`, passed in so that a page that does not use it does not
+   * load it. When given, each shape's geometry (after the preview detail) is handed to d3 as
+   * `view(projection)` gives it: without what the view does not show, with the same path. A
+   * shape of which nothing is drawn is not painted and leaves no hit; the hits keep the indices
+   * of `shapes`. The sphere and the graticule are drawn as they are. Pass it on every paint that
+   * shares a `MapGeometryPathCache`, or on none: the cache keeps what was drawn of a geometry.
+   */
+  view?: typeof viewGeometry
+}
 
 /** Identical geographic projection in the worker and the Canvas fallback. */
 export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   shapes: readonly MapShape[], projection: GeoProjection, size: MapViewport, ratio: number,
   previewZoom: number | null, style: {ocean?: string; outline?: string; grid?: string; gridOpacity?: number; gridWidth?: number},
-  cache?: MapGeometryPathCache) {
+  cache?: MapGeometryPathCache, options: PaintMapGeometryOptions = {}) {
   const started = performance.now()
   const canvas = context.canvas
   const width = Math.round(size.width * ratio), height = Math.round(size.height * ratio)
@@ -51,12 +66,24 @@ export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCa
   context.clearRect(0, 0, size.width, size.height)
   const path = geoPath(projection)
   const paths = cache?.forProjection(projection)
-  let reusedPaths = 0, projectedPaths = 0
-  function getPath(geometry: GeoPermissibleObjects) {
+  let reusedPaths = 0, projectedPaths = 0, culledPaths = 0
+  let shown: ((geometry: GeoPermissibleObjects) => GeoPermissibleObjects | null) | undefined
+  function getPath(geometry: GeoPermissibleObjects, viewed = false) {
     const cached = paths?.get(geometry)
     if (cached) { reusedPaths++; return cached }
+    let drawn: GeoPermissibleObjects | null = geometry
+    if (viewed && options.view) {
+      shown ??= options.view(projection) as unknown as (geometry: GeoPermissibleObjects) => GeoPermissibleObjects | null
+      drawn = shown(geometry)
+    }
+    if (drawn === null) {
+      culledPaths++
+      nothing ??= projectionPath()
+      paths?.set(geometry, nothing)
+      return nothing
+    }
     const shape = projectionPath()
-    path.context(shape)(geometry)
+    path.context(shape)(drawn)
     paths?.set(geometry, shape)
     projectedPaths++
     return shape
@@ -75,9 +102,10 @@ export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCa
     const shape = shapes[index]
     const geometry = previewZoom === null ? shape.geometry : mapDisplayDetail(shape.geometry, previewZoom + (shape.fill ? 1 : 0))
     const begin = performance.now()
-    const outline = getPath(geometry)
+    const outline = getPath(geometry, true)
     const draw = performance.now()
     geometryMs += draw - begin
+    if (nothing && outline === nothing) continue
     if (shape.fill) {
       context.fillStyle = shape.fill; context.globalAlpha = shape.fillOpacity ?? 1; context.fill(outline)
     }
@@ -89,5 +117,5 @@ export function paintMapGeometry(context: CanvasRenderingContext2D | OffscreenCa
     drawingMs += performance.now() - draw
   }
   context.setLineDash([]); context.globalAlpha = 1
-  return { hits, gridMs, geometryMs, drawingMs, shapeMs: performance.now() - started - gridMs, reusedPaths, projectedPaths }
+  return { hits, gridMs, geometryMs, drawingMs, shapeMs: performance.now() - started - gridMs, reusedPaths, projectedPaths, culledPaths }
 }
