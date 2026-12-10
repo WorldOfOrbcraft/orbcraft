@@ -108,3 +108,28 @@ against `next`'s (Bun, unthrottled, medians of 21 alternating rounds):
 | `drawRegions` a frame | 7.59 ms | 2.05 ms |
 
 Not giving those regions at all takes 1.24 ms a frame; the rest is `circleHeld` reading the rings.
+
+## Plane-only region drawing
+
+`drawPlaneRegions` and `warmPlaneRegionPaths` (from `/overlays`) take the same
+arguments as `drawRegions` and `warmRegionPaths`, but they import nothing from
+`caps.ts` or the sphere view. The shared code lives in `regionDraw.ts`, which
+takes an injected `RegionSphere` adapter. `drawRegions` passes the sphere
+adapter. The plane functions pass `null`.
+
+On plane frames they behave like `drawRegions`: draw calls, labels, hits and
+caches were compared call for call over 30,000 seeded views
+(`tests/unit/plane-regions.spec.mjs`). Under a sphere projection they draw
+geometry unwound and keep their cache entries separate (`'|plain'` key).
+
+Bundle (bun --minify, d3 bundled), with the symbol set Stellaris imports:
+
+| build | min | gzip |
+| --- | --- | --- |
+| 0.14.4 | 49,284 | 19,458 |
+| next before this line | 52,013 | 20,461 |
+| drawRegions after both tasks | 54,750 | 21,502 |
+| drawPlaneRegions | 34,897 | 13,801 |
+
+Sphere users (`viewGeometry` + `drawRegions`) grow by about 0.1 kB gzip from
+the split. Task 1's pole rules add about 1.0 kB gzip.

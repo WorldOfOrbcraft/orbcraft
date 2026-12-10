@@ -7,6 +7,7 @@ export * from './regions'
 export * from './viewRaster'
 export * from './viewGeometry'
 export {planeGeometry} from './planeGeometry'
+export {drawPlaneRegions, warmPlaneRegionPaths} from './regionDraw'
 
 interface XY {x:number; y:number}
 export function projectMapPoints<T extends {position:LonLat}>(projection:GeoProjection, points:readonly T[]) {
