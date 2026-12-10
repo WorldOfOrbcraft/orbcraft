@@ -1,9 +1,13 @@
 // Craster parabolic alone: the entry `@dajiaohuang/orbcraft/projections/craster-parabolic`.
 import {geoCraster} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-3.0699801239, -1.534990062], [3.0699801239, 1.534990062]]
 /** The definition `/projections` holds for 'craster-parabolic' (the same object). */
-export const definition = /*#__PURE__*/ define('craster-parabolic', 'Craster parabolic', '克拉斯特抛物线', 'pseudocylindrical', ['equal-area'], geoCraster)
+export const definition: ProjectionDefinition = {
+  id: 'craster-parabolic', name: {en: 'Craster parabolic', zh: '克拉斯特抛物线'}, family: 'pseudocylindrical', properties: ['equal-area'],
+  create: geoCraster, camera: 'rotate', bounds: () => bounds,
+}
 /** Makes 'craster-parabolic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

@@ -1,9 +1,13 @@
 // Lambert conformal conic alone: the entry `@dajiaohuang/orbcraft/projections/conic-conformal`.
 import {geoConicConformal} from 'd3-geo'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 
+// measureUnitBounds(create, latitudeRange) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-4.4036694751, -2.279507057], [4.4036694751, 2.1241624181]]
 /** The definition `/projections` holds for 'conic-conformal' (the same object). */
-export const definition = /*#__PURE__*/ define('conic-conformal', 'Lambert conformal conic', '兰伯特等角圆锥', 'conic', ['conformal'], geoConicConformal, {camera: 'longitude', latitudeRange: [-60, 85]})
+export const definition: ProjectionDefinition = {
+  id: 'conic-conformal', name: {en: 'Lambert conformal conic', zh: '兰伯特等角圆锥'}, family: 'conic', properties: ['conformal'],
+  create: geoConicConformal, camera: 'longitude', latitudeRange: [-60, 85], bounds: () => bounds,
+}
 /** Makes 'conic-conformal' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}
