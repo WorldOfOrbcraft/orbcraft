@@ -91,7 +91,8 @@ circle, which happens for data on the meridian a globe is centred on (for exampl
 0° on a globe centred at 0°) under a stereographic, equal-area or equidistant map with its default
 circle. `runPolarCorpus` keeps points off exact meridians under such circles for that reason. Also
 from the cull line: `runCorpus` finds one Mercator view in 20,000 at seeds 3 and 7 (precision 4, no
-clip circle) where what is left draws otherwise than the whole; unchanged here.
+clip circle) where what is left draws otherwise than the whole; unchanged here. Both are fixed since
+(`docs/cull-exact.md`), and the corpus now puts points on exact meridians.
 
 ### Gain
 
