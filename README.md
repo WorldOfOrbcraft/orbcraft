@@ -34,6 +34,8 @@ bun add ./dajiaohuang-orbcraft-0.14.4.tgz
 | `/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points` | 无额外依赖。分别读取 Mapbox 矢量瓦片（含按视图取瓦片）、TopoJSON（要素与边界网）、Terrarium/Terrain-RGB 地形瓦片的编解码与拼成 `ElevationGrid`、CSV/TSV 坐标表与 GPX、KML。能力与限制见 `docs/adapters.md`。 |
 | `/data` | GeoTIFF/COG 使用 `geotiff`，PMTiles 使用 `pmtiles`。普通 XYZ 无需额外依赖。 |
 | `/projections` | `d3-geo-projection@4.0.0`（随包安装）。45 种可反投影的投影，注册后 `createProjection` 等函数即可使用；见 `docs/projections.md`。 |
+| `/editor` | 无额外依赖。世界项目文件、撤销重做、地形笔刷，以及点线面的矢量编辑（命令、校验、吸附、指针控制器），见 `docs/editing.md`。 |
+| `/simulation` | 无额外依赖。板块漂移、地形扩散，以及示意性的汇流、湖泊、气候与生物群系（结果带 `illustrative: true`；日照是物理公式），见 `docs/simulation.md`。 |
 | `/procedural`、`/integrations/procedural` | `three`、`procedural-planets@0.5.1` |
 | `/integrations/maplibre` | `maplibre-gl` |
 | `/integrations/cesium` | `cesium` |
@@ -62,6 +64,7 @@ bun run --bun orbcraft-compat itowns
 构建库和示例，并验证画布交互、模块释放以及独立宿主从 tarball 安装和启动 iTowns。
 已有当前构建产物时可以运行 `bun run test:built`。单元测试用 `bun run test:unit`，浏览器测试用 `bun run test:browser`，两者均读取当前构建产物。发布包测试需要 Node 24、Chromium 和 npm registry，同时验证 Bun 与 Node 宿主。
 仓库安装时由 Bun 应用 `patches/` 下的固定版本补丁；外部宿主的兼容命令读取发布包中的同一组补丁。
+与 Bun 缓存同盘的检出里，`node_modules` 的文件是缓存的硬链接，就地改写会改坏缓存中未打补丁的副本，此后每次安装都报 `failed applying patch file`。运行 `bun tools/bun-cache.mjs` 检查，`bun tools/bun-cache.mjs --fix` 删掉损坏的副本，下次安装重新下载。
 
 地形扩散、板块栅格重建和可见像素的高程采样、晕渲与着色使用 Rust/WASM。
 发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
@@ -74,7 +77,7 @@ bun run --bun orbcraft-compat itowns
 Studio 位于 `/studio.html`，外部引擎 `/engines.html`，气态巨星
 `/gas.html`，群星天体图鉴 `/stellaris.html`，宿主组合 `/host.html`。
 
-Canvas/D3 提供五种投影与 Worker 精绘；Three 提供球面位移、四叉树
+Canvas/D3 内置五种投影，`/projections` 另有 45 种（注册后可用），并有 Worker 精绘；Three 提供球面位移、四叉树
 LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由宿主控制。
 性能、均衡、高画质三档及自定义预算控制像素倍率、细分、LOD、标签和精绘。
 调整显示画质不改变源数据分辨率。
@@ -98,3 +101,17 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run build` 生成库和展示站，内容包独立发布。`bun run build:standalone` 会将本地 `public/packs` 一并复制到展示站目录。`bun run perf` 使用生产构建运行可重复的内核、地图标签、地形、内容包与分区基准；`bun run perf:check` 把结果与 `artifacts/perf/baseline.jsonl` 对比，结果不一致或明显变慢时失败。
 
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
+
+## 版本说明
+
+### 0.15.0（草稿，尚未发布）
+
+新增入口：`/projections`、`/geodesy`、`/guides`、`/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points`、`/react/editor`；`/editor` 增加矢量编辑，`/simulation` 增加示意性的汇流、气候与生物群系，`/overlays` 增加 `drawPlaneRegions` 与 `warmPlaneRegionPaths`。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.0」，各入口体积见[入口体积](docs/entry-sizes.md)。
+
+行为变化：
+
+- **`createProjection` 与 `normalizeCamera` 对未注册的投影 id 抛错**，错误信息提示注册；0.14 里未知 id 会悄悄画成等距圆柱。`invertPoint` 对未知 id 仍按整个球面处理。用 `/projections` 里的投影前先调用 `registerExtendedProjections()`。
+- **`ProjectionId` 联合扩大**为核心五种、`/projections` 的 45 种和 `custom:<名称>`。对它写了穷尽 `switch` 的代码不再穷尽；自己列出五种投影的代码改用 `projections` 或 `registeredProjections()`。`builtInBackends` 仍只列核心五种。
+- **球面区域绘制约增大 2 kB gzip**：`drawRegions`、`viewGeometry` 各约 +1 kB 来自更多地图的剔除公式，约 +1 kB 来自极点周围多边形的规则；只画平面框的页面可改用 `drawPlaneRegions`。创建投影的入口（`.`、`/view`、`/canvas`、`/terrain`、`/three`、`/react`）因投影注册表各约 +0.7 kB gzip。
+- **`TimeAxis` 缩放时不再滚动页面**：滚轮确实改变时间窗时阻止默认行为；横向滚动、在 `limits` 处继续缩小、没有 `onWindowChange` 时仍交给页面滚动，且不再以未变的时间窗调用 `onWindowChange`。
+- **`decodeProject` 接受目录里的全部投影 id 和 `custom:` id**，无论读入的页面是否已注册。

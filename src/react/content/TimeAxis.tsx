@@ -1,4 +1,4 @@
-import {useMemo, useRef, type CSSProperties, type PointerEvent, type WheelEvent} from 'react'
+import {useEffect, useMemo, useRef, type CSSProperties, type PointerEvent} from 'react'
 import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type TimeAxisMapping, type TimeWindow} from '../../content/time'
 import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
@@ -45,7 +45,9 @@ function tickLabelWidth(text: string): number {
 
 /**
  * Multi-scale time axis: hierarchical bands that reveal finer ranks as you zoom, marker lanes
- * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor.
+ * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor. A wheel turn
+ * that zooms the axis does not scroll the page; one that leaves the window as it is (no
+ * `onWindowChange`, a horizontal turn, a zoom held at `limits`) does.
  * Colours come from CSS variables (`--oc-axis-*`) or unit colours.
  */
 export function TimeAxis(props: TimeAxisProps) {
@@ -98,11 +100,26 @@ export function TimeAxis(props: TimeAxisProps) {
     return texts.map((text, i) => kept.includes(i) ? text : null)
   }, [ticks, props.axis, language, width, window, mapping.mode, mapping.knee, mapping.origin])
 
-  const onWheel = (event: WheelEvent<SVGSVGElement>) => {
+  // React attaches wheel listeners as passive, so preventDefault there cannot keep the page from
+  // scrolling; the listener goes on the element itself, reading this render's values.
+  const svg = useRef<SVGSVGElement>(null)
+  const onWheel = (event: WheelEvent) => {
     if (!props.onWindowChange) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    props.onWindowChange(zoomWindow(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), mapping, props.limits))
+    const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect()
+    const next = zoomWindow(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), mapping, props.limits)
+    if (next.older === window.older && next.younger === window.younger) return
+    event.preventDefault()
+    props.onWindowChange(next)
   }
+  const wheel = useRef(onWheel)
+  wheel.current = onWheel
+  useEffect(() => {
+    const element = svg.current
+    if (!element) return
+    const listener = (event: WheelEvent) => wheel.current(event)
+    element.addEventListener('wheel', listener, {passive: false})
+    return () => element.removeEventListener('wheel', listener)
+  }, [])
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = {x: event.clientX, window, moved: false}
@@ -125,9 +142,9 @@ export function TimeAxis(props: TimeAxisProps) {
 
   let row = 0
   return (
-    <svg className={props.className} style={{display: 'block', touchAction: 'none', userSelect: 'none', ...props.style}} width={width} height={height}
+    <svg ref={svg} className={props.className} style={{display: 'block', touchAction: 'none', userSelect: 'none', ...props.style}} width={width} height={height}
       role="slider" aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={props.cursor} aria-valuetext={props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)}
-      tabIndex={0} onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
+      tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
       onKeyDown={event => {
         if (!props.onWindowChange) return
         if (event.key === 'ArrowLeft') props.onWindowChange(panWindow(window, -0.1, mapping, props.limits))
