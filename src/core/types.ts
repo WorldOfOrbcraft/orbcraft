@@ -4,7 +4,10 @@ export type LonLat = [longitude: number, latitude: number]
 export type Pixel = [x: number, y: number]
 export type Bounds = [west: number, south: number, east: number, north: number]
 export interface Viewport {width: number; height: number}
-export type ProjectionId = 'equal-earth' | 'mercator' | 'orthographic' | 'equirectangular' | 'natural-earth'
+export type CoreProjectionId = typeof import('./projectionIds').coreProjectionIds[number]
+export type ExtendedProjectionId = typeof import('./projectionIds').extendedProjectionIds[number]
+/** A core projection, one of `./projections` (usable once registered) or one an application registers as `custom:<name>`. */
+export type ProjectionId = CoreProjectionId | ExtendedProjectionId | `custom:${string}`
 export interface Camera {longitude: number; latitude: number; zoom: number}
 export interface ZoomLimits {min: number; max: number}
 export const DEFAULT_ZOOM_LIMITS: Readonly<ZoomLimits> = {min: 0, max: 14}
