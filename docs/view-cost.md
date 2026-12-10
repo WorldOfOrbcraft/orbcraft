@@ -221,7 +221,8 @@ Measured with `bun run build:lib` at 0.15.2 (25a56b3) and on this branch with
 ## Merging with the split of caps.ts
 
 `src/overlays/caps.ts` changes in one place: `beyondFrame` becomes the grid-and-bracket reading
-above, with the 0.15.2 body kept unchanged as `beyondFrameExact` for the cases in between, and
+above, with the 0.15.2 body kept unchanged as `beyondFrameExact` for the cases in between (since
+merged into `beyondFrame` as its third reading, `docs/frames-0154.md`), and
 `ViewFrame` gains an optional `bounds` that `beyondFrame` fills on its first call. `frameOf`, the
 formulas and every other function are untouched. Where the split moves `beyondFrame` per map, the
 grid and the brackets go with it: they need only `raw`, `cylindrical`, `reach`, `top` and `bottom`

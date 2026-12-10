@@ -1,5 +1,5 @@
 import {geoRotation, type GeoProjection} from 'd3-geo'
-import {projectionFramesOf} from '../core/frames'
+import {projectionFrames} from '../core/frames'
 import type {Position} from 'geojson'
 
 const RAD = Math.PI / 180
@@ -375,7 +375,7 @@ export interface SphereView {
 /**
  * A clip rectangle under a map whose formula is known, so that a cap can be told to lie beyond
  * one side of the rectangle on the map itself. The maps known are those whose frame is registered
- * (`ProjectionFrame`, `registerProjectionFrame`); the library has frames of thirteen, of two kinds:
+ * (`ProjectionFrame`, `registerProjectionFrame`); the library has frames of fourteen, of three kinds:
  *
  * - azimuthal maps under their clip circle (orthographic, stereographic, equal-area,
  *   equidistant, gnomonic), on which a point whose turned unit vector is (X, Y, Z) goes to
@@ -389,7 +389,13 @@ export interface SphereView {
  *   equator: over a cap that keeps clear of the poles and of the cut of the map, y lies
  *   between g of its least and its most latitude, and x between its least and its most
  *   longitude times the largest or the smallest f over its latitudes, as the sign of the
- *   longitude asks.
+ *   longitude asks;
+ * - monotone maps (Winkel tripel), on which x is odd in the turned longitude and even in the
+ *   turned latitude and y the other way round, x rises with the longitude and its size falls away
+ *   from the equator, and y rises with the latitude and its size away from the middle meridian:
+ *   over a cap that keeps clear of the poles and of the cut, the largest x is that of its
+ *   easternmost longitude at the latitude nearest the equator when that longitude is east of the
+ *   middle, and at the farthest latitude when it is west, and so on for the least x and for y.
  *
  * Everything d3 passes to the clip rectangle of a line or ring whose points a cap holds is the
  * map of a point of that cap: the points themselves, the points it puts on the arcs between them
@@ -404,8 +410,10 @@ export interface SphereView {
 export interface ViewFrame {
   /** The turned x, y and z of a point as three rows of three numbers. */
   rows: Float64Array
-  /** True for a pseudocylindrical map, false for an azimuthal one. */
+  /** True for a pseudocylindrical map, false for an azimuthal or a monotone one. */
   cylindrical: boolean
+  /** True for a monotone map (`ProjectionFrame`), false for the others. */
+  monotone: boolean
   /** The formula of the map, in units of its scale, y up; of the turned longitude and latitude in radians. */
   raw: (lambda: number, phi: number) => [number, number]
   /** Azimuthal: the least turned x of a point that d3 passes, a little beyond the clip circle. */
@@ -515,29 +523,31 @@ function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
   if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null
   const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
   const circle = angle > 0 && angle < 180
-  let raw: Raw | null = null, cylindrical = false
+  let raw: Raw | null = null, shape = ''
   // The registered frames (`registerProjectionFrame`), azimuthal ones first and only under a clip circle.
   for (let pass = circle ? 0 : 1; !raw && pass < 2; pass++) {
-    for (const frame of projectionFramesOf(pass ? 'pseudocylindrical' : 'azimuthal')) {
+    for (const frame of projectionFrames) {
+      if (frame.shape === 'azimuthal' === pass > 0) continue
       const candidate = frame.raw
       let fits = true
       for (let i = 0; fits && i < PROBES.length; i++) {
         const at = projection(turned.invert(PROBES[i] as [number, number])), [x, y] = candidate(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
         fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
       }
-      if (fits) {raw = candidate; cylindrical = pass === 1; break}
+      if (fits) {raw = candidate; shape = frame.shape; break}
     }
   }
   if (!raw) return null
+  const cylindrical = shape === 'pseudocylindrical', monotone = shape === 'monotone'
   // The least turned x that d3 passes under the clip circle: a millionth of a radian beyond it.
-  const reach = cylindrical ? -1 : Math.cos(Math.min(Math.PI, angle * RAD + 1e-6))
-  if (!cylindrical && !(spread(raw, reach) > 0 && Number.isFinite(spread(raw, reach)))) return null
+  const azimuthal = shape === 'azimuthal', reach = azimuthal ? Math.cos(Math.min(Math.PI, angle * RAD + 1e-6)) : -1
+  if (azimuthal && !(spread(raw, reach) > 0 && Number.isFinite(spread(raw, reach)))) return null
   const axes = new Float64Array(9)
   unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
   const rows = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8])
   // A point counts as beyond a side only when it lies clear of it by this much, in pixels.
   const clear = 1e-3 + 1e-9 * k
-  return {rows, cylindrical, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k}
+  return {rows, cylindrical, monotone, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k}
 }
 
 /** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */
@@ -548,12 +558,6 @@ function spread(raw: Raw, x: number): number {
 
 /** Relative room on s and f, for the last digits of the formula. */
 const ROOM = 1e-12
-
-/** The least and the most of a turned coordinate over a cap, with `d` that coordinate of its centre. */
-function rangeOf(d: number, cos: number, sin: number): [number, number] {
-  const s = Math.sqrt(Math.max(0, 1 - d * d))
-  return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]
-}
 
 /** True when a value a times b lies wholly beyond `low` or `high`, with a in [a0, a1] and b > 0 in [b0, b1]. */
 function productBeyond(a0: number, a1: number, b0: number, b1: number, low: number, high: number): boolean {
@@ -575,10 +579,19 @@ interface FrameBounds {
   top1: number
   bottom0: number
   bottom1: number
-  /** f at the latitudes whose sines are i / GRID (pseudocylindrical), or s at the turned x that lies i / GRID of the way from `reach` to 1 (azimuthal). */
+  /**
+   * f at the latitudes whose sines are i / GRID (pseudocylindrical), then y at the latitudes whose sines are
+   * (2i + 1) / BANDS - 1, the middles of the bands of `shownShare`; or s at the turned x that lies i / GRID of the way
+   * from `reach` to 1 (azimuthal); or x, then y, at the turned longitude i / BANDS of a half turn and the latitude
+   * whose sine is j / BANDS, at i (BANDS + 1) + j (monotone).
+   */
   grid: Float64Array
 }
 const GRID = 128
+/** The bands of latitude, of equal area, over which the share of the sphere a pseudocylindrical map shows is summed (`shownShare`). */
+export const BANDS = 64
+/** The points of the grid of a monotone map, and where its y begins. */
+export const BOX = (BANDS + 1) * (BANDS + 1)
 const gridsByRaw = new Map<Raw, Float64Array>()
 let azimuthalGrid: {raw: Raw; reach: number; grid: Float64Array} | null = null
 
@@ -595,8 +608,24 @@ function crossing(raw: Raw, limit: number): [number, number] {
   return [low, high]
 }
 
-function boundsOf(frame: ViewFrame): FrameBounds {
+/** What `beyondFrame` and `shownShare` read of a frame, made on the first call for it (`FrameBounds`). */
+export function frameBounds(frame: ViewFrame): FrameBounds {
+  if (frame.bounds) return frame.bounds
   const raw = frame.raw
+  if (frame.monotone) {
+    let grid = gridsByRaw.get(raw)
+    if (!grid) {
+      grid = new Float64Array(2 * BOX)
+      for (let i = 0; i <= BANDS; i++) {
+        for (let j = 0; j <= BANDS; j++) {
+          const [x, y] = raw(i / BANDS * Math.PI, Math.asin(j / BANDS))
+          grid[i * (BANDS + 1) + j] = x; grid[BOX + i * (BANDS + 1) + j] = y
+        }
+      }
+      gridsByRaw.set(raw, grid)
+    }
+    return frame.bounds = {top0: 0, top1: 0, bottom0: 0, bottom1: 0, grid}
+  }
   if (!frame.cylindrical) {
     let made = azimuthalGrid
     if (!made || made.raw !== raw || made.reach !== frame.reach) {
@@ -604,80 +633,102 @@ function boundsOf(frame: ViewFrame): FrameBounds {
       for (let i = 0; i <= GRID; i++) grid[i] = spread(raw, i === GRID ? 1 : reach + (1 - reach) * i / GRID)
       azimuthalGrid = made = {raw, reach, grid}
     }
-    return {top0: 0, top1: 0, bottom0: 0, bottom1: 0, grid: made.grid}
+    return frame.bounds = {top0: 0, top1: 0, bottom0: 0, bottom1: 0, grid: made.grid}
   }
   let grid = gridsByRaw.get(raw)
   if (!grid) {
-    grid = new Float64Array(GRID + 1)
+    grid = new Float64Array(GRID + 1 + BANDS)
     for (let i = 0; i <= GRID; i++) grid[i] = raw(1, Math.asin(i / GRID))[0]
+    for (let i = 0; i < BANDS; i++) grid[GRID + 1 + i] = raw(0, Math.asin((2 * i + 1) / BANDS - 1))[1]
     gridsByRaw.set(raw, grid)
   }
   const [top0, top1] = crossing(raw, frame.top + 1e-12)
   // y below the bottom: the sine of latitude at or below `bottom0` surely, above `bottom1` surely not.
-  const [below, above] = crossing(raw, frame.bottom - 1e-12)
-  return {top0, top1, bottom0: below, bottom1: above, grid}
+  const [bottom0, bottom1] = crossing(raw, frame.bottom - 1e-12)
+  return frame.bounds = {top0, top1, bottom0, bottom1, grid}
 }
 
-/** True when the map puts every point of a cap beyond one side of the clip rectangle (`ViewFrame`). */
+/**
+ * True when the map puts every point of a cap beyond one side of the clip rectangle (`ViewFrame`).
+ * s or f is read three times: off the grid at the side of each bracket that favours the cap (yes
+ * is the answer when that puts the cap beyond), at the other side (no is the answer when that does
+ * not), and from the formula at the cap itself.
+ */
 export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
-  const bounds = frame.bounds ??= boundsOf(frame), grid = bounds.grid
+  const bounds = frameBounds(frame), grid = bounds.grid, raw = frame.raw
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
   const dz = rows[6] * x + rows[7] * y + rows[8] * z, sz = Math.sqrt(Math.max(0, 1 - dz * dz))
   const least = -dz >= cos ? -1 : dz * cos - sz * sin, most = dz >= cos ? 1 : dz * cos + sz * sin
-  const dy = rows[3] * x + rows[4] * y + rows[5] * z
-  if (!frame.cylindrical) {
-    const dx = rows[0] * x + rows[1] * y + rows[2] * z, sx = Math.sqrt(Math.max(0, 1 - dx * dx))
-    const high = dx >= cos ? 1 : dx * cos + sx * sin, from = Math.max(-dx >= cos ? -1 : dx * cos - sx * sin, frame.reach)
+  const dy = rows[3] * x + rows[4] * y + rows[5] * z, monotone = frame.monotone
+  if (!frame.cylindrical && !monotone) {
+    const dx = rows[0] * x + rows[1] * y + rows[2] * z, sx = Math.sqrt(Math.max(0, 1 - dx * dx)), reach = frame.reach
+    const high = dx >= cos ? 1 : dx * cos + sx * sin, from = Math.max(-dx >= cos ? -1 : dx * cos - sx * sin, reach)
     if (!(from <= high)) return false
     // s falls as the turned x grows: s(high) and s(from) lie between the grid values on either side.
-    const span = GRID / (1 - frame.reach), h = (high - frame.reach) * span, f = (from - frame.reach) * span
+    const span = GRID / (1 - reach), h = (high - reach) * span, f = (from - reach) * span
     const sy = Math.sqrt(Math.max(0, 1 - dy * dy)), west = -dy >= cos ? -1 : dy * cos - sy * sin, east = dy >= cos ? 1 : dy * cos + sy * sin
-    const s0 = grid[Math.min(GRID, Math.ceil(h))] * (1 - ROOM), s1 = grid[Math.max(0, Math.floor(f))] * (1 + ROOM)
-    if (productBeyond(least, most, s0, s1, frame.bottom, frame.top) || productBeyond(west, east, s0, s1, frame.left, frame.right)) return true
-    const t0 = grid[Math.max(0, Math.floor(h))] * (1 - ROOM), t1 = grid[Math.min(GRID, Math.ceil(f))] * (1 + ROOM)
-    if (!productBeyond(least, most, t0, t1, frame.bottom, frame.top) && !productBeyond(west, east, t0, t1, frame.left, frame.right)) return false
-    return beyondFrameExact(frame, cap)
+    if (sidesBeyond(frame, least, most, west, east, grid[Math.min(GRID, Math.ceil(h))], grid[Math.max(0, Math.floor(f))])) return true
+    if (!sidesBeyond(frame, least, most, west, east, grid[Math.max(0, Math.floor(h))], grid[Math.min(GRID, Math.ceil(f))])) return false
+    return sidesBeyond(frame, least, most, west, east, spread(raw, high), spread(raw, from))
   }
   if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
-  if (least >= bounds.top1 || most <= bounds.bottom0) return true
-  if (!(least <= bounds.top0 && most >= bounds.bottom1)) return beyondFrameExact(frame, cap)
+  if (!monotone) {
+    if (least >= bounds.top1 || most <= bounds.bottom0) return true
+    // Between the brackets: y of the formula at the least and the most latitude.
+    if (!(least <= bounds.top0 && most >= bounds.bottom1) && (raw(0, Math.asin(least))[1] > frame.top + 1e-12 || raw(0, Math.asin(most))[1] < frame.bottom - 1e-12)) return true
+  }
+  // The longitudes a cap spans that holds no pole: those of its centre, give or take the angle whose sine is the sine
+  // of its radius over the cosine of the latitude of its centre. It has to keep clear of the cut.
   if (!(sz > sin)) return false
   const lon = Math.atan2(dy, rows[0] * x + rows[1] * y + rows[2] * z), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
   if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false
-  // f falls away from the equator: f of the nearest and the farthest latitude lie between the grid values on either side.
-  const near = (least > 0 ? least : most < 0 ? -most : 0) * GRID, far = Math.max(-least, most) * GRID
-  if (productBeyond(lon - half, lon + half, grid[Math.ceil(far)] * (1 - ROOM), grid[Math.floor(near)] * (1 + ROOM), frame.left, frame.right)) return true
-  if (!productBeyond(lon - half, lon + half, grid[Math.floor(far)] * (1 - ROOM), grid[Math.ceil(near)] * (1 + ROOM), frame.left, frame.right)) return false
-  return beyondFrameExact(frame, cap)
+  // f falls away from the equator: the sines of the nearest and the farthest latitude, f of which lie between the grid
+  // values on either side.
+  const near = least > 0 ? least : most < 0 ? -most : 0, far = Math.max(-least, most)
+  const west = lon - half, east = lon + half
+  if (monotone) {
+    // x and y over the box of longitudes and latitudes, read as f is: off the grid twice, then from the formula.
+    if (boxBeyond(frame, 0, west, east, least, most, near, far)) return true
+    return boxBeyond(frame, 1, west, east, least, most, near, far) && boxBeyond(frame, 2, west, east, least, most, near, far)
+  }
+  if (productBeyond(west, east, grid[Math.ceil(far * GRID)] * (1 - ROOM), grid[Math.floor(near * GRID)] * (1 + ROOM), frame.left, frame.right)) return true
+  if (!productBeyond(west, east, grid[Math.floor(far * GRID)] * (1 - ROOM), grid[Math.ceil(near * GRID)] * (1 + ROOM), frame.left, frame.right)) return false
+  return productBeyond(west, east, raw(1, Math.asin(far))[0] * (1 - ROOM), raw(1, Math.asin(near))[0] * (1 + ROOM), frame.left, frame.right)
 }
 
-/** `beyondFrame` with the formula evaluated at the cap itself. */
-function beyondFrameExact(frame: ViewFrame, cap: Cap): boolean {
-  const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
-  const raw = frame.raw
-  const dz = rows[6] * x + rows[7] * y + rows[8] * z, [least, most] = rangeOf(dz, cos, sin)
-  const dy = rows[3] * x + rows[4] * y + rows[5] * z
-  if (!frame.cylindrical) {
-    const [low, high] = rangeOf(rows[0] * x + rows[1] * y + rows[2] * z, cos, sin)
-    const from = Math.max(low, frame.reach)
-    if (!(from <= high)) return false
-    const s0 = spread(raw, high) * (1 - ROOM), s1 = spread(raw, from) * (1 + ROOM)
-    if (productBeyond(least, most, s0, s1, frame.bottom, frame.top)) return true
-    const [west, east] = rangeOf(dy, cos, sin)
-    return productBeyond(west, east, s0, s1, frame.left, frame.right)
-  }
-  if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
-  const south = Math.asin(least), north = Math.asin(most)
-  if (raw(0, south)[1] > frame.top + 1e-12 || raw(0, north)[1] < frame.bottom - 1e-12) return true
-  // The longitudes a cap spans that holds no pole: those of its centre, give or take the angle whose sine is
-  // the sine of its radius over the cosine of the latitude of its centre. It has to keep clear of the cut.
-  const sz = Math.sqrt(Math.max(0, 1 - dz * dz))
-  if (!(sz > sin)) return false
-  const lon = Math.atan2(dy, rows[0] * x + rows[1] * y + rows[2] * z), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
-  if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false
-  // f over the latitudes of the cap: largest nearest the equator, smallest farthest from it.
-  const nearest = south > 0 ? south : north < 0 ? -north : 0, farthest = Math.max(-south, north)
-  return productBeyond(lon - half, lon + half, raw(1, farthest)[0] * (1 - ROOM), raw(1, nearest)[0] * (1 + ROOM), frame.left, frame.right)
+/**
+ * Of a monotone map: true when x or y over a box of turned longitudes from `west` to `east` and sines of latitude from
+ * `least` to `most` (`near` and `far` the least and the most size of those) lies beyond a side, each read as
+ * `boxSize` reads it. x is largest at the eastern end, at the latitude nearest the equator when that end lies east
+ * of the middle and at the farthest when it lies west; y is largest at the northern end, at the longitude farthest
+ * from the middle when that end lies north of the equator and at the nearest when it lies south; and the least of
+ * each the other way round.
+ */
+function boxBeyond(frame: ViewFrame, reading: number, west: number, east: number, least: number, most: number, near: number, far: number): boolean {
+  const wide = Math.max(-west, east), narrow = west > 0 ? west : east < 0 ? -east : 0
+  return (east >= 0 ? boxSize(frame, reading, east, near, 0, true) : -boxSize(frame, reading, -east, far, 0, false)) < frame.left - 1e-12
+    || (west <= 0 ? -boxSize(frame, reading, -west, near, 0, true) : boxSize(frame, reading, west, far, 0, false)) > frame.right + 1e-12
+    || (most >= 0 ? boxSize(frame, reading, wide, most, BOX, true) : -boxSize(frame, reading, narrow, -most, BOX, false)) < frame.bottom - 1e-12
+    || (least <= 0 ? -boxSize(frame, reading, wide, -least, BOX, true) : boxSize(frame, reading, narrow, least, BOX, false)) > frame.top + 1e-12
+}
+
+/**
+ * Of a monotone map: the size of x (`at` 0) or y (`at` BOX) at a turned longitude `a` from 0 to π and a sine of
+ * latitude `s` from 0 to 1, with room, larger (`away`) or smaller than the formula's: reading 0 takes the grid value
+ * on the side of `away`, 1 the one on the other side, and 2 the formula. The size of x rises with the longitude and
+ * falls with the latitude, that of y rises with both.
+ */
+function boxSize(frame: ViewFrame, reading: number, a: number, s: number, at: number, away: boolean): number {
+  const room = away ? 1 + ROOM : 1 - ROOM
+  if (reading > 1) return frame.raw(a, Math.asin(s))[at ? 1 : 0] * room
+  const up = away === !reading, i = a * (BANDS / Math.PI), j = s * BANDS
+  return frame.bounds!.grid[at + (up ? Math.ceil(i) : Math.floor(i)) * (BANDS + 1) + (up === (at > 0) ? Math.ceil(j) : Math.floor(j))] * room
+}
+
+/** Of an azimuthal map: true when s between `s0` and `s1`, with room, puts a cap beyond a side, its turned y and z in the ranges given. */
+function sidesBeyond(frame: ViewFrame, least: number, most: number, west: number, east: number, s0: number, s1: number): boolean {
+  s0 *= 1 - ROOM; s1 *= 1 + ROOM
+  return productBeyond(least, most, s0, s1, frame.bottom, frame.top) || productBeyond(west, east, s0, s1, frame.left, frame.right)
 }
 
 /**
