@@ -7,6 +7,7 @@ import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, ty
 import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {warnUnculled} from './culling'
+import {nodeEnvWritten} from './nodeEnv'
 import type {MapKeepOut} from './layout'
 import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
@@ -120,7 +121,7 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
  * `sphereView`; in a build for development, a view that is not culled says so once (`cullingState`,
  * docs/cull-dev-0156.md). A build for production takes `sphereView` itself.
  */
-const viewOfSphere = typeof process !== 'undefined' && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
+const viewOfSphere = (typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
   const view = sphereView(projection)
   if (!view) warnUnculled(projection)
   return view

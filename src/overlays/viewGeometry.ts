@@ -3,6 +3,7 @@ import type {Geometry, Position} from 'geojson'
 import {TIGHT, capChordFree, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {viewRuns} from './viewRuns'
 import {warnUnculled} from './culling'
+import {nodeEnvWritten} from './nodeEnv'
 import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
@@ -623,8 +624,9 @@ export function viewGeometry(projection: GeoProjection, options: ViewGeometryOpt
   if (typeof (projection as unknown as {rotate?: unknown}).rotate === 'function') {
     const view = sphereView(projection)
     if (view) each = sphereJudge(view)
-    // In a build for development, a view that is not culled says so once (`cullingState`, docs/cull-dev-0156.md).
-    else if (typeof process !== 'undefined' && process.env.NODE_ENV !== 'production') warnUnculled(projection)
+    // In a build for development, a view that is not culled says so once (`cullingState`, docs/cull-dev-0156.md;
+    // `nodeEnvWritten`: Vite's dev server writes NODE_ENV in where the browser has no `process`).
+    else if ((typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production') warnUnculled(projection)
   } else each = planeJudge(projection, options)
   const judge = each
   return (judge ? (object: Viewable) => viewed(object, judge) : (object: Viewable) => object) as GeometryView
