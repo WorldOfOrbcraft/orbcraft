@@ -135,10 +135,17 @@ writes itself.
 site that registers Equal Earth and orthographic bundles 823 bytes (385 gzip) less with
 `drawRegions` than 0.15.2, one that registers equirectangular alone 860 (399) less, and one that
 registers all thirteen 879 (404) more: the frame objects, the registry and the call that registers
-them. `createProjection`, `drawRegions` and `viewGeometry` together, as Azeroth imports them, are
-655 bytes (362 gzip) smaller. `createProjection` without the culling (`/view`, `/terrain`,
-`/react`) grows by 108 to 125 bytes gzip with d3 bundled: the five core frames and the registry it
-registers them in.
+them. `createProjection` without the culling (`/view`, `/terrain`, `/react`) grows by 108 to 125
+bytes gzip with d3 bundled: the five core frames and the registry it registers them in.
+
+These are the numbers of the split alone, on 0.15.2's culling. The split and the cost work of
+`docs/view-cost.md` were merged afterwards, and the merge is larger than either: `createProjection`,
+`drawRegions` and `viewGeometry` together, as Azeroth imports them, were said here to be 655 bytes
+(362 gzip) smaller than 0.15.2, and are in 0.15.3 3,372 bytes (1,134 gzip) larger, which is what
+Azeroth measured in its map chunk (`viewGeometry` +1,223, `caps` +993, `viewShare` 760, `frames`
+336 bytes minified). The tables and the share of the sphere that the cost work added to
+`viewGeometry` are most of it. `docs/frames-0154.md` measures it module by module
+(`tools/perf/chunk-modules.mjs`) and takes 0.9 kB of it back.
 
 ## Speed
 

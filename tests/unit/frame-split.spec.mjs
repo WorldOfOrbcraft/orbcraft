@@ -119,14 +119,14 @@ describe('a bundle carries the formulas of the frames it registers', () => {
       `registerProjectionFrame(equalEarthFrame, orthographicFrame)\nexport {drawRegions}\n`)
     for (const mark of Object.values(marks)) expect(code).not.toContain(mark)
     // Two frames and no other (Bun keeps the names of unused imports from an external module, not what used them).
-    expect(code.match(/shape:"/g)?.length).toBe(2)
+    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(2)
   })
   test('the thirteen frames registered carry them all', async () => {
     const code = await bundle(`import {drawRegions} from ${file('src/overlays/index.ts')}\nimport * as frames from ${file('src/projections/frames.ts')}\n` +
       `import {registerProjectionFrame, equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame} from ${file('src/index.ts')}\n` +
       `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\n`)
     for (const mark of Object.values(marks)) expect(code).toContain(mark)
-    expect(code.match(/shape:"/g)?.length).toBe(13)
+    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(13)
     const alone = await bundle(`export {drawRegions} from ${file('src/overlays/index.ts')}\n`)
     expect(gzipSync(code).length - gzipSync(alone).length).toBeGreaterThan(500)
   })

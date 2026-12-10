@@ -264,13 +264,10 @@ function groupsOf(lines: Position[][], noted: readonly (Stretches | null)[]): Li
     if (!stretches) continue
     const one = stretches.caps.length === 1, runs = one ? null : runsOf(stretches), cap = one ? stretches.caps[0] : runs!.whole
     if (!cap || !(cap[3] <= GROUP_RADIUS)) continue
-    const x = cap[0], y = cap[1], z = cap[2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z)
-    // The face, and the two other coordinates over the largest one, each in [-1, 1].
-    let face: number, u: number, v: number
-    if (ax >= ay && ax >= az) {face = x > 0 ? 0 : 1; u = y / ax; v = z / ax}
-    else if (ay >= az) {face = y > 0 ? 2 : 3; u = x / ay; v = z / ay}
-    else {face = z > 0 ? 4 : 5; u = x / az; v = y / az}
-    const cell = (face * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((u + 1) * GROUP_SIDE / 2))) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((v + 1) * GROUP_SIDE / 2))
+    const ax = Math.abs(cap[0]), ay = Math.abs(cap[1]), az = Math.abs(cap[2])
+    // The axis the centre leans on most, its face of the cube, and the two other coordinates over that one, each in [-1, 1].
+    const m = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2, d = Math.abs(cap[m]), u = cap[m ? 0 : 1] / d, v = cap[m > 1 ? 1 : 2] / d
+    const cell = ((2 * m + (cap[m] > 0 ? 0 : 1)) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((u + 1) * GROUP_SIDE / 2))) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((v + 1) * GROUP_SIDE / 2))
     if (!(cell >= 0 && cell < GROUP_CELLS)) continue
     cellOf[i] = cell; lineCaps[i] = cap; lineLongest[i] = one ? stretches.longest[0] : runs!.wholeLongest
     cellCount[cell + 1]++
