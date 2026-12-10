@@ -214,6 +214,10 @@
     "./procedural": {
       "types": "./dist/types/procedural/index.d.ts",
       "import": "./dist/procedural.js"
+    },
+    "./geodesy": {
+      "types": "./dist/types/geodesy/index.d.ts",
+      "import": "./dist/geodesy.js"
     }
   },
   "scripts": {
