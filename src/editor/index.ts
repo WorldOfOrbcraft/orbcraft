@@ -1,2 +1,7 @@
 export * from './project'
 export * from './brush'
+export * from './vector'
+export * from './validate'
+export * from './interact'
+export * from './controller'
+export {slerp, angleBetween, arcsMeet} from './sphere'
