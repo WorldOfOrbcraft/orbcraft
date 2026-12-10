@@ -1,3 +1,5 @@
 export * from './tectonics'
 export * from './erosion'
 export * from './worker'
+export * from './sphereGrid'
+export * from './hydrology'
