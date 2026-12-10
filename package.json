@@ -95,6 +95,10 @@
       "types": "./dist/types/data/xyz.d.ts",
       "import": "./dist/data-xyz.js"
     },
+    "./data/mvt": {
+      "types": "./dist/types/data/mvt.d.ts",
+      "import": "./dist/data-mvt.js"
+    },
     "./data/cache": {
       "types": "./dist/types/data/cache.d.ts",
       "import": "./dist/data-cache.js"
@@ -294,6 +298,7 @@
     }
   },
   "devDependencies": {
+    "@mapbox/vector-tile": "2.0.5",
     "@openglobus/og": "^0.28.7",
     "@playwright/test": "^1.65.1",
     "@types/earcut": "^3.0.0",
@@ -307,6 +312,7 @@
     "geotiff": "^3.0.5",
     "itowns": "2.46.0",
     "maplibre-gl": "^6.19.0",
+    "pbf": "4.0.2",
     "pmtiles": "^4.5.0",
     "procedural-planets": "0.5.1",
     "react": "19.3.1",
