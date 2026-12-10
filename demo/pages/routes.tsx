@@ -5,6 +5,12 @@ import { HostPage } from "./host";
 import { StellarisPage } from "./stellaris";
 
 export const pages = {
+  editing: {
+    title: "Orbcraft · 矢量编辑",
+    lang: "zh-CN",
+    entry: "/demo/editing.ts",
+    body: <div />,
+  },
   engines: {
     title: "Orbcraft · Engine Modules",
     lang: "zh-CN",
