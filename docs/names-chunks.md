@@ -264,7 +264,7 @@ What the branch changes:
   is unchanged), and it is what keeps the shared path code off a 16th request; the merge of small parts does not
   replace it. It may be written with `splitSource` from `/bundler` instead of the query in the pattern.
 
-All of this needs a release with this branch.
+All of this is released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.15.4").
 
 ## Tests
 

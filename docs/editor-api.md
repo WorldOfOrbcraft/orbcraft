@@ -115,7 +115,7 @@ state, exactly as before: a moving pointer never wakes them. `editor.hover` stil
 import {projectionNames, type ProjectionName} from '@dajiaohuang/orbcraft' // also from /projections
 type ProjectionName = Pick<ProjectionDefinition, 'id' | 'name' | 'family' | 'properties'>
 const projectionNames: readonly ProjectionName[] // 50: the core five, then the 45 of /projections, catalogue order
-const mollweideName: ProjectionName // after 0.15.3: one constant for each id, the table's own objects
+const mollweideName: ProjectionName // 0.15.4: one constant for each id, the table's own objects
 ```
 
 Plain data: bundled alone (Bun or Vite, d3 within reach) it is the names and nothing else, 1.5 kB gzip, no d3
