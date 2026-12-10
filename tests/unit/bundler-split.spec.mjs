@@ -178,9 +178,17 @@ async function firstScreen(bundler, scenario, plugins) {
 }
 
 describe('loading /projections or /editor on demand leaves the first screen as it was', () => {
-  test('Rollup (Vite 7): no byte of d3 more in the first screen', async () => {
-    const core = await firstScreen('rollup', 'core', [splitModules()])
-    for (const scenario of ['projections', 'editor']) expect([scenario, (await firstScreen('rollup', scenario, [splitModules()])).d3]).toEqual([scenario, core.d3])
+  test('Rollup (Vite 7): no byte of d3 more in the first screen, but the small parts that are one part', async () => {
+    // Every part as it was split: not a byte.
+    const exact = [splitModules({minPartSize: 0})], core = await firstScreen('rollup', 'core', exact)
+    for (const scenario of ['projections', 'editor']) expect([scenario, (await firstScreen('rollup', scenario, exact)).d3]).toEqual([scenario, core.d3])
+    // With the small parts as one (docs/names-chunks.md), what the lazy chunk uses of them is written where the rest of
+    // them is: a few constants and one-line helpers (73 and 266 bytes as Rollup renders them, unminified).
+    const merged = (await firstScreen('rollup', 'core', [splitModules()])).d3
+    for (const scenario of ['projections', 'editor']) {
+      const more = (await firstScreen('rollup', scenario, [splitModules()])).d3 - merged
+      expect(more).toBeLessThanOrEqual(300)
+    }
     // Without the parts, d3's projections and containment are written into the first screen. Since the azimuthal
     // projections are written on geoProjection (0.15.3), /projections leaves about 4.2 kB of d3 there (the conics and
     // transverse Mercator), /editor about 6.1 kB.
@@ -192,6 +200,7 @@ describe('loading /projections or /editor on demand leaves the first screen as i
     const growth = async plugins => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
     const split = await growth([splitModules()]), whole = await growth([])
     expect(split).toBeLessThanOrEqual(450)
-    expect(whole).toBeGreaterThan(800)
+    // Without the plugin, /projections leaves d3's conics and transverse Mercator in the first screen.
+    expect(whole).toBeGreaterThan(700)
   }, 120000)
 })

@@ -45,10 +45,14 @@ const probes = [
   ['/editor decodeProject, encodeProject', './editor', ['decodeProject', 'encodeProject']],
   ['/editor VectorEditor', './editor', ['VectorEditor']],
   ['. projectionNames', '.', ['projectionNames']],
+  ['. equalEarthName … robinsonName (six names)', '.', ['equalEarthName', 'mercatorName', 'orthographicName', 'azimuthalEqualAreaName', 'mollweideName', 'robinsonName']],
+  ['. mollweideName', '.', ['mollweideName']],
   ['. fitZoom', '.', ['fitZoom']],
   ['/projections registerExtendedProjections', './projections', ['registerExtendedProjections']],
   ['/projections/azimuthal-equal-area register', './projections/azimuthal-equal-area', ['register']],
   ['/projections/mollweide register', './projections/mollweide', ['register']],
+  ['/projections/conic-conformal register', './projections/conic-conformal', ['register']],
+  ['/projections/stereographic definition', './projections/stereographic', ['definition']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */

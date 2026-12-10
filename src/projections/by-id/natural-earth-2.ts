@@ -1,9 +1,13 @@
 // Natural Earth II alone: the entry `@dajiaohuang/orbcraft/projections/natural-earth-2`.
 import {geoNaturalEarth2} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-2.6615258802, -1.4242291688], [2.6615258802, 1.4242291688]]
 /** The definition `/projections` holds for 'natural-earth-2' (the same object). */
-export const definition = /*#__PURE__*/ define('natural-earth-2', 'Natural Earth II', '自然地球 II', 'pseudocylindrical', ['compromise'], geoNaturalEarth2)
+export const definition: ProjectionDefinition = {
+  id: 'natural-earth-2', name: {en: 'Natural Earth II', zh: '自然地球 II'}, family: 'pseudocylindrical', properties: ['compromise'],
+  create: geoNaturalEarth2, camera: 'rotate', bounds: () => bounds,
+}
 /** Makes 'natural-earth-2' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

@@ -1,9 +1,13 @@
 // Wagner VII alone: the entry `@dajiaohuang/orbcraft/projections/wagner-7`.
 import {geoWagner7} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-2.6672334515, -1.4452658064], [2.6672334515, 1.4452658064]]
 /** The definition `/projections` holds for 'wagner-7' (the same object). */
-export const definition = /*#__PURE__*/ define('wagner-7', 'Wagner VII', '瓦格纳 VII', 'miscellaneous', ['equal-area'], geoWagner7)
+export const definition: ProjectionDefinition = {
+  id: 'wagner-7', name: {en: 'Wagner VII', zh: '瓦格纳 VII'}, family: 'miscellaneous', properties: ['equal-area'],
+  create: geoWagner7, camera: 'rotate', bounds: () => bounds,
+}
 /** Makes 'wagner-7' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}
