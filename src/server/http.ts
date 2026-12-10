@@ -121,7 +121,13 @@ export interface CachedBody {
   readonly cacheControl?: string
 }
 
-/** Send bytes with an ETag, answering a matching If-None-Match with 304. */
+/**
+ * Send bytes with an ETag, answering a matching If-None-Match with 304.
+ *
+ * The answer carries `Content-Length` of the bytes it sends. A caller that compresses the answer after
+ * this call (a compression middleware wrapping `response`) must drop that header, or a client waits for
+ * bytes that never come; give a compressed body through `encoding` instead.
+ */
 export function sendCached(request: RequestLike, response: ResponseLike, cached: CachedBody): void {
   const coding = cached.encoding ?? (cached.gzip ? 'gzip' : undefined)
   // The bytes go out as they are to a client that reads their coding.
