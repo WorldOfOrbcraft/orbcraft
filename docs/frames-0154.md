@@ -77,3 +77,61 @@ Proof:
   | Equal Earth 6 | 5.47 / 0.91 / 0.361 | 5.41 / 0.87 / 0.361 | 5.58 / 0.91 / 0.363 |
 
   The branch is within what two runs of 0.15.3 differ by.
+
+## Every rule of the frames fails a test when it is weakened
+
+`docs/cull-split.md` found two rules that the unit tests did not hold since 0.15.2: the relative
+room `ROOM` that `beyondFrame` keeps on s and f, and the reach of an azimuthal map a millionth of a
+radian beyond its clip circle. Weakening the rules again with a script found a third, the
+clearance of 10⁻⁴ that a pseudocylindrical cap keeps from a pole of the turned sphere, and a fourth
+once `beyondFrameExact` was gone, the millionth of a radian it keeps from the cut.
+
+`bun tools/weakenings.mjs [name ...] [--jobs=4] [--all-tests]` makes each weakening, one text
+replacement in one source file, in a copy of `src/` and `tests/` under `.local/weaken/<name>/`, and
+runs the unit tests of the culling there (`SPECS`: `circle-poles`, `cull-exact`, `frame-maps`,
+`frame-margins`, `frame-split`, `paint-view`, `sphere-caps`, `view-cost`, `view-geometry`,
+`view-runs`; `--all-tests` runs all of `tests/unit`). The copy without a weakening has to pass, and
+each weakening has to make the tests fail. A text that no longer occurs exactly once stops the
+script, so that a rule moved in the sources is not silently left untested. It takes about four
+minutes with six jobs.
+
+`tests/unit/frame-margins.spec.mjs` holds the four margins to what they say, on frames made by hand:
+on the maps and views the corpus makes, the clearance of a thousandth of a pixel and a billionth of
+the scale round the clip rectangle covers the last digits of a formula as well, and a cap that holds
+an edge d3 takes through a pole holds the pole, so the corpus cannot tell these margins from none.
+
+- `ROOM`: a cap whose x lies beyond the right side of an equirectangular or orthographic frame by
+  less than a part in 10¹² of it (f and s are 1 there) is not beyond, and one beyond by two parts is.
+- Pole: under Equal Earth, caps that lie wholly right of the right side are beyond while they keep
+  1.2 × 10⁻⁴ or more clear of the pole, and not when they come within 7 × 10⁻⁵ or 3 × 10⁻⁵ of it.
+- Cut: such caps are beyond 2 × 10⁻⁶ from the cut, and not 5 × 10⁻⁷ from it or at it.
+- Reach: under a stereographic map with a clip circle of 170°, `reach` is the cosine of the circle
+  a millionth of a radian out, and a cap across the circle is not beyond a left side that lies
+  between its largest y times s at the circle and times s at the reach.
+
+The weakenings, and what catches each (all 21 caught, the copy without one passes; run on this
+branch after the change above):
+
+| Weakening | Rule | Tests failed | In |
+| --- | --- | ---: | --- |
+| `frame-shape` | a frame is tried only in the pass of its shape | 9 | frame-maps, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
+| `azimuthal-circle` | azimuthal frames only under a clip circle | 2 | frame-maps, view-geometry |
+| `probe-tolerance` | ten points to a millionth of a pixel and a billionth of the scale | 1 | frame-maps |
+| `side-margin` | beyond a side only a thousandth of a pixel clear of it | 1 | frame-maps |
+| `reach-margin` | the reach a millionth of a radian beyond the circle | 4 | frame-maps, frame-margins |
+| `reach-clamp` | nothing from beyond the reach counts (`from = low`); s of the gnomonic map is negative beyond a quarter turn | 1 | view-cost |
+| `room` | `ROOM`, 10⁻¹² on s and f | 2 | frame-margins |
+| `pole-clearance` | a pseudocylindrical cap 10⁻⁴ clear of the poles | 1 | frame-margins |
+| `cut-clearance` | and 10⁻⁶ clear of the cut | 1 | frame-margins |
+| `top-bracket` | the bracket of the top at the top, with room | 2 | view-cost |
+| `f-grid-side` | f at the farthest latitude off the far side of its cell | 6 | view-cost, cull-exact, view-runs |
+| `s-grid-side` | s at the innermost x off the inner side of its cell | 8 | frame-maps, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
+| `registry-order` | the azimuthal frames listed first | 1 | frame-split |
+| `registry-once` | a frame registered once | 4 | frame-split |
+| `create-registers` | `createProjection` registers its map's frame | 1 | frame-split |
+| `define-registers` | `registerProjection` registers a definition's frame | 2 | frame-split |
+| `equal-earth-frame` | the Equal Earth definition carries its frame | 2 | frame-split |
+| `other-frame` | a definition carries its own map's frame | 2 | frame-split |
+| `robinson-table` | the Robinson table is d3-geo-projection's | 6 | frame-maps, frame-split |
+| `mollweide-iteration` | Mollweide iterates as d3-geo-projection does | 6 | frame-maps, frame-split |
+| `gnomonic-shape` | the gnomonic frame is azimuthal | 12 | frame-maps, frame-split, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
