@@ -199,3 +199,43 @@ without `transform` the identity is used. The existing browser tests of `createV
 pass unchanged.
 
 Size: `createViewRaster` 2,152 to 2,214 B (+62 B; `prepare` is a method of the object it returns).
+
+## Graticule labels thinned by spacing (`graticuleLabels`, `/guides`)
+
+```ts
+graticuleLabels(lines: readonly GraticuleLine[], options?: GraticuleLabelOptions): GraticuleLabel[]
+interface GraticuleLabelOptions {
+  meridianLatitude?: number; parallelLongitude?: number                      // as before
+  minSpacingPx?: number                                                      // new
+  projection?: (point: [number, number]) => [number, number] | null          // new: a d3 projection or any such function
+}
+```
+
+Without `minSpacingPx` the labels are those of 0.15.3, one per line. With it (and a `projection`, else a
+`RangeError`; a negative spacing is refused too), labels whose anchors would crowd on the map are left out, by a
+rule that depends only on the lines, the options and where the projection puts each anchor:
+
+1. Labels are taken roundest value first. A label's rank is the first of 90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5,
+   0.25, 0.2, 0.1, 0.05, 0.02, 0.01 degrees that its value is a multiple of (0 and 180 rank with 90; a value that
+   is a multiple of none ranks last). Labels of the same rank are taken in the order of `lines` (`graticule` gives
+   meridians west to east, then parallels south to north), so between a meridian and a parallel of the same rank
+   the meridian wins.
+2. A label is kept when its projected anchor lies at least `minSpacingPx` pixels (Euclidean distance between
+   anchors, not between text boxes) from the anchor of every label kept before it. Meridian and parallel labels
+   are judged together.
+3. A label the projection puts nowhere (null, or a coordinate that is not finite) is kept and takes no room; a page
+   drops the labels its projection hides, as before.
+4. The labels kept are returned in the order of `lines`.
+
+Proof (`tests/unit/guides-labels.spec.mjs`): a hand-worked plane case (one pixel per degree) where the equator's
+label sits on the −30° meridian's anchor and that meridian's label is left out; the boundary (10 px kept at
+`minSpacingPx: 10`, left out at 10.001); an orthographic globe of radius 100 px where x = 100 sin λ gives the
+expected kept set at 15° steps and every pair kept is at least 20 px apart; hidden anchors; refusals; the lines
+are not changed.
+
+Size: `graticuleLabels` 289 to 589 B (+300 B); `/guides` (`export *`) 2,912 to 3,152 B.
+
+Stellaris (`src/GalaxyCanvas.tsx`) thins its own labels on a phone, keeping parallels and the meridians at
+multiples of 60° (`mark.value % 60 === 0`); it can instead call `graticuleLabels(lines, {meridianLatitude: 0,
+parallelLongitude: 0, minSpacingPx, projection})` with the projection of the frame and draw what it returns. The set
+differs from its rule: spacing is judged on the map, and ±90° (a multiple of 90) outranks ±60°.
