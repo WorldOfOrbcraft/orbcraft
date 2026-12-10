@@ -205,11 +205,18 @@ holds a module that no entry reaches through static imports, and lists them, `ch
 
 - `entries` (RegExp or function of the entry module's id): which entries are the first screen; the
   default is every entry chunk of the output. Vite's HTML entry is the `.html` file.
-- `allow` (RegExp or function of a module id): modules allowed there anyway.
+- `allow` (RegExp or function of a module id): modules allowed there anyway. The bundler's and
+  plugins' own modules, whose ids start with `\0` (`BUNDLER_MODULES`: Rolldown's `\0rolldown/runtime.js`,
+  which Vite 8.4 puts in the first chunk of a site with a CommonJS dependency, Vite's
+  `\0vite/preload-helper.js`, Rollup's `\0commonjsHelpers.js`), are always allowed since 0.15.7 (#66);
+  `allow: /^\0/` is no longer needed.
 - `level: 'warn'` reports and lets the build finish. `onReport(modules)` is told the list.
 - `misplacedModules(bundle, importedIds, options)` is the check alone, for a script of its own.
 - It reads the bundler's graph (`getModuleInfo(id).importedIds`) in `generateBundle`, after other plugins
-  (`order: 'post'`). Under Vite, add it to `worker.plugins` too for a worker's chunks.
+  (`order: 'post'`). Under Vite, add it to `worker.plugins` too for a worker's chunks. An output that
+  inlines what `import()` loads (`inlineDynamicImports`, `codeSplitting: false`, or the `iife`/`umd`
+  format in which Vite builds a worker by default) is one file by design and is not checked (#66); a
+  worker built with `worker.format: 'es'` is.
 - It does not judge size: a module the entry reaches statically is never reported, wherever it sits.
 
 Homo's own 22-line `firstScreenStaysStatic` plugin does the same for its one entry; the tests run it on

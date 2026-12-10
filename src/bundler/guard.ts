@@ -20,7 +20,11 @@ export interface FirstScreenGuardOptions {
    * path; Vite's HTML entry is the .html file). The default is every entry chunk of the output.
    */
   entries?: RegExp | ((id: string) => boolean)
-  /** Modules allowed in the first screen although only import() reaches them, by id. */
+  /**
+   * Modules allowed in the first screen although only import() reaches them, by id. The bundler's and plugins' own
+   * modules (`BUNDLER_MODULES`: an id that starts with `\0`, such as Rolldown's `\0rolldown/runtime.js` and Vite's
+   * `\0vite/preload-helper.js`) are always allowed: no import of the site's places them.
+   */
   allow?: RegExp | ((id: string) => boolean)
   /** 'error' (the default) fails the build; 'warn' reports the modules and lets it finish. */
   level?: 'error' | 'warn'
@@ -33,8 +37,11 @@ export interface FirstScreenModule {chunk: string; id: string}
 export interface FirstScreenGuardPlugin {
   name: string
   apply: 'build'
-  generateBundle: {order: 'post'; handler: (this: Context, options: unknown, bundle: Record<string, {type: string}>) => void}
+  generateBundle: {order: 'post'; handler: (this: Context, options: {format?: string; inlineDynamicImports?: boolean; codeSplitting?: unknown}, bundle: Record<string, {type: string}>) => void}
 }
+
+/** The ids of the bundler's and plugins' own modules (virtual, `\0…`), which no import of the site places. */
+export const BUNDLER_MODULES = /^\0|^rolldown:runtime$/
 
 const test = (filter: RegExp | ((id: string) => boolean) | undefined, id: string, fallback: boolean) =>
   filter === undefined ? fallback : typeof filter === 'function' ? filter(id) : filter.test(id)
@@ -55,14 +62,16 @@ export function misplacedModules(bundle: Record<string, {type: string}>, importe
   for (const file of [...first].sort()) {
     const chunk = chunks.get(file)
     if (!chunk) continue
-    for (const id of chunk.moduleIds ?? Object.keys(chunk.modules)) if (!reached.has(id) && !test(options.allow, id, false)) misplaced.push({chunk: file, id})
+    for (const id of chunk.moduleIds ?? Object.keys(chunk.modules)) if (!reached.has(id) && !BUNDLER_MODULES.test(id) && !test(options.allow, id, false)) misplaced.push({chunk: file, id})
   }
   return misplaced
 }
 
 /**
  * Fails the build when a chunk the first screen loads holds a module that the entries reach only through import().
- * Builds only; the module graph is the bundler's (`getModuleInfo(id).importedIds`).
+ * Builds only; the module graph is the bundler's (`getModuleInfo(id).importedIds`). An output that inlines what
+ * import() loads (`inlineDynamicImports`, `codeSplitting: false`, or an `iife` or `umd` format, as Vite builds a
+ * worker by default) has one chunk by design and is not checked: its report is empty.
  *
  * ```ts
  * import {firstScreenGuard, splitModules} from '@dajiaohuang/orbcraft/bundler'
@@ -73,8 +82,9 @@ export function firstScreenGuard(options: FirstScreenGuardOptions = {}): FirstSc
   return {
     name: 'orbcraft-first-screen-guard',
     apply: 'build',
-    generateBundle: {order: 'post', handler(_, bundle) {
-      const misplaced = misplacedModules(bundle, id => this.getModuleInfo(id)?.importedIds, options)
+    generateBundle: {order: 'post', handler(output, bundle) {
+      const inlined = !!output && (output.inlineDynamicImports === true || output.codeSplitting === false || output.format === 'iife' || output.format === 'umd')
+      const misplaced = inlined ? [] : misplacedModules(bundle, id => this.getModuleInfo(id)?.importedIds, options)
       options.onReport?.(misplaced)
       if (!misplaced.length) return
       const message = `modules that only import() reaches are in first-screen chunks:\n${misplaced.map(({chunk, id}) => `  ${chunk}: ${id}`).join('\n')}`
