@@ -1,10 +1,10 @@
 // Seeded views of the maps whose formula is known (`ViewFrame`), with lines and polygons near them, for comparing
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
 // views of it; `bun tests/unit/frame-corpus.mjs <views> <seed>` runs as many as asked and prints the counts.
-import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoStereographic} from 'd3-geo'
+import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic} from 'd3-geo'
 import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
-import {sphereView} from '../../src/overlays/caps.ts'
+import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 
 const RAD = Math.PI / 180
 
@@ -107,10 +107,98 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
   return stats
 }
 
+/**
+ * Seeded views under a clip circle with polygons round the poles of the turned sphere and across the circle: rings
+ * round a pole either way, wound twice, with a point on the pole or an edge across it, with holes, crossing the
+ * circle or lying wholly outside or inside it. Counts as `runCorpus` does, and `held` the polygons that lie round a
+ * pole and of which nothing is given to d3.
+ */
+export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, onWrong}) {
+  let s = seed
+  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
+  // A point at a distance and bearing from a centre, in degrees.
+  const offset = ([lon, lat], bearing, distance) => {
+    const p = lat * RAD, d = distance * RAD, b = bearing * RAD
+    const q = Math.asin(Math.max(-1, Math.min(1, Math.sin(p) * Math.cos(d) + Math.cos(p) * Math.sin(d) * Math.cos(b))))
+    const l = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p), Math.cos(d) - Math.sin(p) * Math.sin(q))
+    return [wrap(l / RAD), q / RAD]
+  }
+  const names = Object.keys(AZIMUTHAL)
+  const stats = {views: 0, polygons: 0, left: 0, held: 0, poled: 0, wrong: 0, ringGiven: 0, ringAll: 0}
+  for (let v = 0; v < views; v++) {
+    // Now and then a pseudocylindrical map under a clip circle: what lies wholly outside the circle never reaches the map.
+    const cylinder = random() < 0.1 ? Object.keys(PSEUDOCYLINDRICAL)[Math.floor(random() * 8)] : null
+    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] : AZIMUTHAL[name]
+    const w = 200 + Math.floor(random() * 1000), h = 200 + Math.floor(random() * 900)
+    const lon = random() * 360 - 180, lat = random() * 180 - 90
+    const projection = make().rotate([-lon, -lat, random() < 0.3 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 6 - 2))
+    projection.translate([w / 2 + (random() - 0.5) * w * random(), h / 2 + (random() - 0.5) * h * random()])
+    projection.clipExtent([[0, 0], [w, h]]).precision([0, Math.SQRT1_2, 0.7, 2][Math.floor(random() * 4)])
+    if (cylinder || random() < 0.4 + sharpness / 2) projection.clipAngle(name === 'geoGnomonic' ? 5 + random() * 84 : 5 + random() * 165)
+    const rotation = geoRotation(projection.rotate()), angle = projection.clipAngle(), half = Math.abs(angle - 90) < 1e-9
+    // Poles of the turned sphere, the geographic poles, and points on, inside and outside the circle.
+    const centres = () => {
+      const pick = random()
+      if (pick < 0.35) return rotation.invert([random() * 360 - 180, (random() < 0.5 ? -1 : 1) * (90 - random() * random() * 30)])
+      if (pick < 0.5) return [random() * 360 - 180, (random() < 0.5 ? -1 : 1) * (90 - random() * random() * 30)]
+      return offset(rotation.invert([0, 0]), random() * 360, (angle || 90) * (0.5 + random()))
+    }
+    const ring = () => {
+      const centre = centres(), r = 0.5 + random() * random() * 60, count = 4 + Math.floor(random() * (random() < 0.5 ? 60 : 600))
+      const turn = random() < 0.85 ? 1 : -1, twice = random() < 0.04 ? 2 : 1, wobble = random() < 0.5 ? 0.3 : 0.02
+      const out = []
+      for (let i = 0; i < count; i++) out.push(offset(centre, turn * twice * i / count * 360, r * (1 - wobble + wobble * random())))
+      // A point on a pole, or on a pole of the turned sphere.
+      if (random() < 0.05) out.splice(Math.floor(random() * out.length), 0, random() < 0.5 ? [random() * 360 - 180, random() < 0.5 ? 90 : -90] : rotation.invert([random() * 360 - 180, random() < 0.5 ? 90 : -90]))
+      out.push(out[0])
+      return out
+    }
+    // A few points of the turned sphere, some of them at a pole, on the meridian d3 clips from or its antimeridian.
+    const sharp = () => {
+      const count = 3 + Math.floor(random() * 6), out = [], pole = random() < 0.5 ? 90 : -90
+      const base = random() * 360, spread = 20 + random() * 200
+      for (let i = 0; i < count; i++) {
+        const pick = random()
+        // Under a circle that is not half the globe, d3 draws chords for edges along a meridian (`circleHeld`); views
+        // cull polygons that lie wholly beyond them without asking, so those are kept off exact meridians here.
+        const exact = pick < 0.15 ? [0, 180, -180][Math.floor(random() * 3)] : pick < 0.25 ? Math.round(base / 90) * 90 + 180 : NaN
+        const lon = Number.isNaN(exact) ? base - i * spread / count : half ? exact : exact + (random() - 0.5) * 0.01
+        const lat = pick > 0.85 ? pole : pole * (0.2 + random() * 0.8)
+        out.push(rotation.invert([wrap(lon), lat]))
+      }
+      if (random() < 0.5) out.reverse()
+      out.push(out[0])
+      return out
+    }
+    const shape = () => random() < sharpness ? sharp() : ring()
+    const inView = viewGeometry(projection), view = sphereView(projection)
+    stats.views++
+    for (let k = 0; k < perView; k++) {
+      const outer = shape(), parts = random()
+      const coordinates = parts < 0.15 ? [outer, shape()] : [outer]
+      const geometry = random() < 0.2 ? {type: 'MultiPolygon', coordinates: [coordinates, [shape()]]} : {type: 'Polygon', coordinates}
+      let whole
+      try {whole = drawn(projection, geometry)} catch {continue}
+      const viewed = inView(geometry)
+      if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
+      stats.polygons++
+      stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed)
+      const poled = view && [0, 3].some(j => {
+        const c = capOfPolygons(geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
+        return c && c[0] * view.marks[j] + c[1] * view.marks[j + 1] + c[2] * view.marks[j + 2] > c[4] - 1e-9
+      })
+      if (poled) stats.poled++
+      if (viewed === null) {stats.left++; if (poled) stats.held++}
+    }
+  }
+  return stats
+}
+
 if (import.meta.main) {
   const views = Number(process.argv[2] ?? 1000), seed = Number(process.argv[3] ?? 1)
-  const only = process.argv[4] ? process.argv[4].split(',') : undefined
+  const only = process.argv[4] && process.argv[4] !== 'polar' ? process.argv[4].split(',') : undefined
   const started = performance.now()
-  const stats = runCorpus({views, seed, maps: only, onWrong: ({name, projection}) => console.log('wrong', name, projection.rotate(), projection.scale(), projection.precision(), projection.clipAngle(), projection.clipExtent())})
+  const stats = (process.argv[4] === 'polar' ? runPolarCorpus : runCorpus)({views, seed, maps: only, sharpness: Number(process.argv[5] ?? 0), onWrong: ({name, projection}) => console.log('wrong', name, projection.rotate(), projection.scale(), projection.precision(), projection.clipAngle(), projection.clipExtent())})
   console.log(JSON.stringify({...stats, seconds: Math.round((performance.now() - started) / 1000)}))
 }
