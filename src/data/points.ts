@@ -2,8 +2,8 @@ import type {Feature, FeatureCollection, Geometry, LineString, MultiLineString, 
 import {child, childText, childrenNamed, parseXml, type XmlElement} from './xml'
 
 export {parseXml, XmlError, type XmlElement} from './xml'
-export {writeDelimited, writePointTable, writeKml, writeGpx, writeGeoJSON} from './pointWriters'
-export type {WrittenValue, DelimitedWriteOptions, PointTableWriteOptions, KmlWriteOptions, GpxWriteOptions} from './pointWriters'
+export {writeDelimited, writePointTable, writeKml, writeKmlPoints, writeGpx, writeGpxWaypoints, writeGeoJSON} from './pointWriters'
+export type {WrittenValue, DelimitedWriteOptions, PointTableWriteOptions, XmlWriteOptions, KmlWriteOptions, GpxWriteOptions} from './pointWriters'
 
 /**
  * Points and tracks from text formats: delimited tables with coordinate columns, GPX 1.0/1.1 and KML 2.2, and
