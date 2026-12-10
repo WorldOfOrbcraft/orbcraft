@@ -74,7 +74,9 @@ with `precision(0)`, a frame's `viewGeometry` call took, in Node 24 (V8), 1.24 �
 Mercator, 0.78 → 0.22 ms on the orthographic globe and 1.43 → 0.37 ms on Equal Earth (medians of
 21 alternating rounds over 40 views). The first frame of a new geometry, which makes the caps,
 takes as long as before (6.15 → 6.07 ms), and the caps kept for the overview grow from 5.67 to
-6.07 MB.
+6.07 MB. In Chromium (Playwright, 20 views, medians of 15 alternating rounds) the same call
+took 1.11 → 0.26 ms on Mercator and 0.78 → 0.23 ms on the globe, and with the CPU slowed 4×, as a
+phone is profiled, 8.01 → 1.73 ms and 4.81 → 1.31 ms.
 
 `drawRegions` and `createRegionPainter` already keep the view-free parts of a region (its cap,
 units and, per projection, its path) and test whole regions against the view; their border mesh
