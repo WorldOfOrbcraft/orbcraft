@@ -5,6 +5,7 @@ import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquire
 import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
+import {viewRuns} from '../../src/overlays/viewRuns.ts'
 
 const RAD = Math.PI / 180
 
@@ -67,9 +68,11 @@ export function meridionalRing(random, projection) {
  * Runs `views` seeded views, cycling through `maps` (names of PSEUDOCYLINDRICAL and AZIMUTHAL), 12 geometries a
  * view, a third of them polygons, and counts what is left out. `wrong` counts geometries of which d3 draws another
  * path than of the whole. A share `meridians` of the geometries are made of points on exact meridians and the poles
- * (`meridional`, `meridionalRing`).
+ * (`meridional`, `meridionalRing`). A share `crowd` of the lines are crowds: a MultiLineString of many short lines
+ * in a few clusters, as a coastline is, and now and then a long line (`crowdOf`). `differs` counts geometries of
+ * which d3 draws another path when `viewGeometry` judges every stretch by itself (`viewRuns.on` false).
  */
-export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, onWrong}) {
+export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
@@ -105,7 +108,30 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
     hole.push(hole[0])
     return [outer, hole]
   }
-  const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0}
+  // Short lines in clusters of a few degrees, some at a pole or at the antimeridian, and now and then a long line.
+  const crowdOf = near => {
+    const out = []
+    for (let c = 1 + Math.floor(random() * 6); c > 0; c--) {
+      const pick = random()
+      const lon = pick < 0.6 ? near[0] + (random() - 0.5) * 60 * random() : pick < 0.7 ? (random() < 0.5 ? -1 : 1) * (180 - random() * 2) : random() * 360 - 180
+      const lat = pick < 0.6 ? near[1] + (random() - 0.5) * 40 * random() : pick < 0.8 ? (random() < 0.5 ? -1 : 1) * (90 - random() * 3) : random() * 180 - 90
+      const spread = 10 ** (random() * 2 - 1), step = 10 ** (random() * 2.5 - 3)
+      for (let n = 5 + Math.floor(random() * 150); n > 0; n--) {
+        const count = 2 + Math.floor(random() * 30), line = []
+        let x = lon + (random() - 0.5) * spread * 2, y = lat + (random() - 0.5) * spread * 2
+        for (let i = 0; i < count; i++) {line.push([wrap(x), bound(y)]); x += (random() - 0.5) * step * 2; y += (random() - 0.5) * step * 2}
+        out.push(line)
+      }
+    }
+    if (random() < 0.5) {
+      const count = 300 + Math.floor(random() * 3000), step = 10 ** (random() * 2 - 2.5), line = []
+      let x = random() < 0.7 ? near[0] + (random() - 0.5) * 40 : random() * 360 - 180, y = random() < 0.7 ? near[1] + (random() - 0.5) * 30 : random() * 180 - 90
+      for (let i = 0; i < count; i++) {line.push([wrap(x), bound(y)]); x += (random() - 0.5) * step * 2; y += (random() - 0.5) * step * 2}
+      out.splice(Math.floor(random() * (out.length + 1)), 0, line)
+    }
+    return out
+  }
+  const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
     const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
@@ -124,7 +150,9 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
     for (let k = 0; k < perView; k++) {
       const several = random() < 0.3, polygon = k % 3 === 2
       const exact = () => polygon ? meridionalRing(random, projection) : meridional(random, projection, 2 + Math.floor(random() * (random() < 0.5 ? 6 : 40)))
-      const geometry = meridians > 0 && random() < meridians ? polygon ? {type: several ? 'MultiPolygon' : 'Polygon', coordinates: several ? [[exact()], [ring(near), exact()]] : [exact()]}
+      const crowded = !polygon && crowd > 0 && random() < crowd
+      if (crowded) stats.crowds++
+      const geometry = crowded ? {type: 'MultiLineString', coordinates: crowdOf(near)} : meridians > 0 && random() < meridians ? polygon ? {type: several ? 'MultiPolygon' : 'Polygon', coordinates: several ? [[exact()], [ring(near), exact()]] : [exact()]}
         : {type: several ? 'MultiLineString' : 'LineString', coordinates: several ? [exact(), line(near), exact()] : exact()}
         : polygon ? several ? {type: 'MultiPolygon', coordinates: [[ring(near)], holed(near), [ring(near)]]} : {type: 'Polygon', coordinates: random() < 0.3 ? holed(near) : [ring(near)]}
         : several ? {type: 'MultiLineString', coordinates: [line(near), line(near), line(near)]} : {type: 'LineString', coordinates: line(near)}
@@ -133,6 +161,10 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
       try {whole = drawn(projection, geometry)} catch {continue}
       const viewed = inView(geometry)
       if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
+      if (crowd > 0) {
+        viewRuns.on = false
+        try {if (!same(drawn(projection, viewed), drawn(projection, inView(geometry)))) stats.differs++} finally {viewRuns.on = true}
+      }
       if (polygon) {
         stats.polygons++
         stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed)
