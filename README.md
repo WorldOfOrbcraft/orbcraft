@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.1 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.1.tgz
+gh release download v0.15.2 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.2.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -103,6 +103,16 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.2
+
+修复 0.15.0 起的摇树回退，接口与行为不变。接口见[集成契约](docs/integration-contract.md)「Fixed in 0.15.2」。
+
+- **只导入角度函数不再带上投影**：0.15.0 在 `wrapSigned` 所在的模块顶层注册五种核心投影，只导入 `wrapSigned`（或 `wrapAngle`、`wrapLongitude`、`nearestLongitude`、`antimeridianOffset`、`MERCATOR_LATITUDE_LIMIT`、`projections`）的代码也会打包 d3-geo 的投影。Vite 打包只导入 `wrapSigned` 的入口（d3 一并打包）：0.14.4 与 0.15.2 均为 122 B brotli，0.15.1 为 8,155 B。角度函数移到 `src/core/angles.ts`，根入口照旧导出；核心投影的定义只在用到时读取，模块顶层不再有副作用。
+- **同类问题一并修复**：`normalizeCamera`、`invertPoint`、`visiblePointProjector`、`registeredProjections` 只导入时也不再带上投影（`normalizeCamera` 与 `invertPoint` 一起：Vite brotli 0.14.4 为 483 B，0.15.1 为 8,481 B，0.15.2 为 617 B）；`/projections` 的 `measureUnitBounds`、`registeredProjections` 不再带上整个目录，`/editor` 的 `encodeProject` 不再带上投影 id 列表。`/overlays`、`/canvas`、`/three`、`/editor`、`/adapters` 等不创建投影的入口各小约 0.5 kB gzip。
+- **注册表行为不变**：五种核心投影始终排在 `registeredProjections()` 最前，之后按注册顺序；重复 id 与未知 id 的报错文字相同；在任何调用之前先 `registerProjection` 或 `registerExtendedProjections` 时与 0.15.1 相同。与 0.15.1 的 dist 对照四种注册顺序，50 种投影在四个相机下的 `createProjection`、`invertPoint`、`normalizeCamera`、`panCamera`、`zoomCamera` 输出逐字节相同。
+
+体积（gzip，对 0.15.1）：`.` wrapSigned −645 B，`/projections` measureUnitBounds −1,955 B，`/adapters` −596 B，`/overlays` −579 B，`/canvas` −548 B，`/editor` −513 B；`.` +70 B，`/projections` +127 B。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.1
 

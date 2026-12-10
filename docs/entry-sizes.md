@@ -1,4 +1,50 @@
-# Entry sizes: 0.15.0 and 0.15.1
+# Entry sizes: 0.15.1 and 0.15.2
+
+Every entry of `package.json` and the imports below, bundled from 0.15.1 as installed from its
+release tarball (`dajiaohuang-orbcraft-0.15.1.tgz`, built at 0d79e97) and from 0.15.2 (next at
+e770445, `bun run build:lib`), with `bun tools/perf/entry-sizes.mjs <package root>` and the method
+of the section "0.14.4 and 0.15.0" below. The probes `wrapSigned`, `normalizeCamera, invertPoint`
+and `/projections measureUnitBounds` were added to the tool for this release; the 0.14.4 column is
+the 0.14.4 tarball measured the same way. kB minified / kB gzip; the difference is 0.15.2 − 0.15.1
+in gzip bytes.
+
+| Entry or import | 0.14.4 | 0.15.1 | 0.15.2 | Δ gzip, bytes | Why |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `.` | 12.7 / 5.3 | 14.1 / 6.0 | 14.5 / 6.1 | +70 | core definitions written as plain literals, Mercator's range written out |
+| `./react` | 76.0 / 33.0 | 77.4 / 33.7 | 77.7 / 33.8 | +36 | the same, through createProjection |
+| `./react/editor` | new | 18.3 / 6.8 | 17.3 / 6.2 | −564 | no core definitions where no projection is created |
+| `./terrain` | 67.5 / 30.3 | 68.8 / 31.1 | 69.1 / 31.2 | +50 | the same as `.`, through the terrain raster |
+| `./three` | 36.2 / 13.6 | 37.3 / 14.2 | 36.5 / 13.8 | −446 | no core definitions (normalizeCamera only) |
+| `./view` | 8.7 / 3.6 | 10.2 / 4.4 | 10.5 / 4.4 | +41 | the same as `.`, through createProjection |
+| `./overlays` | 74.8 / 30.0 | 85.6 / 34.3 | 84.5 / 33.7 | −579 | no core definitions (visiblePointProjector only) |
+| `./canvas` | 5.4 / 2.4 | 6.5 / 3.0 | 5.5 / 2.5 | −548 | the same |
+| `./three/react` | 26.8 / 10.5 | 27.9 / 11.0 | 27.1 / 10.6 | −454 | the same as `./three` |
+| `./editor` | 7.5 / 3.2 | 27.3 / 10.2 | 26.3 / 9.7 | −513 | the same as `./overlays` |
+| `./adapters` | 4.2 / 2.0 | 5.2 / 2.5 | 4.0 / 1.9 | −596 | wrapLongitude from the angle module |
+| `./projections` | new | 7.7 / 3.1 | 8.1 / 3.2 | +127 | `/*#__PURE__*/` marks kept in the output for the application's bundler |
+| `.` createProjection, normalizeCamera, invertPoint | 1.6 / 0.8 | 3.0 / 1.5 | 3.3 / 1.6 | +44 | as `.` |
+| `.` wrapSigned | 0.2 / 0.2 | 1.2 / 0.8 | 0.1 / 0.1 | −645 | the angle module, with nothing at its top that runs |
+| `.` normalizeCamera, invertPoint | 1.0 / 0.5 | 2.0 / 1.1 | 1.2 / 0.6 | −456 | latitude ranges of the core five without their definitions |
+| `/projections` measureUnitBounds | new | 7.4 / 2.9 | 1.9 / 1.0 | −1955 | the catalogue no longer built where nothing reads it |
+| `/view` mountMapView | 6.3 / 2.7 | 7.6 / 3.4 | 7.9 / 3.4 | +46 | as `.` |
+| `/editor` decodeProject, encodeProject | 4.0 / 1.7 | 4.7 / 2.0 | 4.7 / 2.0 | +4 | catalogue ids built on first use |
+
+Every other entry and import is the same size to the byte.
+
+These numbers keep d3-geo and d3-geo-projection external, so they understate what the regression
+cost an application, whose bundle takes d3 in. Bundled as an application bundles it (Vite 8.3.6, `build.lib`,
+minified, d3 bundled, peers external, the comments naming each module's path removed; brotli at its
+default quality; each version installed from its release tarball):
+
+| Import | 0.14.4 | 0.15.1 | 0.15.2 |
+| --- | ---: | ---: | ---: |
+| `.` wrapSigned | 122 B | 8,155 B | 122 B |
+| `.` normalizeCamera, invertPoint | 483 B | 8,481 B | 617 B |
+
+`tests/unit/shaking-0152.spec.mjs` bundles these and other imports from `dist` with Bun and Vite,
+d3 bundled, and fails if one of them carries a d3 projection or outgrows its bound.
+
+## 0.15.0 and 0.15.1
 
 Every entry of `package.json` and the imports below, bundled from 0.15.0 as installed from its
 release tarball (`dajiaohuang-orbcraft-0.15.0.tgz`, built at f1cc5a5) and from 0.15.1 (next at
