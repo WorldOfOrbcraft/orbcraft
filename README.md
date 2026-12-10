@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.5 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.5.tgz
+gh release download v0.15.6 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.6.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,21 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.6
+
+四条工作线在 `next` 上从 0.15.5 合并。新选项不传时与 0.15.5 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.6」，细节见 [labels](docs/labels-0156.md)、[bundler](docs/bundler-0156.md)、[proj](docs/proj-0156.md)、[cull-dev](docs/cull-dev-0156.md)。
+
+- **经纬网标注与选择工具**：`graticuleLabels` 新增 `order: 'parallels-first'`（纬线先占位，Evo 的规则）与 `step: [经度步长, 纬度步长]`（只标步长倍数上的线）；接缝两侧成对的标签带 `side: 'left' | 'right'`。`VectorEditor({keepSelection: true})` 或单次 `pointerDown(..., {keepSelection: true})`：选择工具点空处不清除选中。
+- **投影**：`ProjectionDefinition.centreScale`，`matchZoom` 直接读取，不再每次测量；`/projections` 新增 `measureCentreScale(create, camera)`（与 0.15.5 的测量逐位相同）。
+- **视图筛选**：`/overlays` 新增 `cullingState(projection)`，返回 `{mode, reason}`，说明视图是否被筛选及原因。
+- **/bundler**（构建期，Node）：`copySharedChunks()` 把只被懒加载分块共享的无状态小分块复制进各导入方（经 `/projections/<id>` 选的地图从 2 个请求变 1 个）；`firstScreenGuard()` 在首屏分块含有只由 `import()` 到达的模块时让构建失败，`misplacedModules()` 是单独的检查。
+- **行为变化：经纬网标注**。`seamLabels: 'both'` 下，锚点要投影给出有限像素且被 `stream` 保留（裁剪角、裁剪框都算）才算存在：带 `clipAngle` 的方位图不再在圆盘外多标一个 180°（#54）；线性平面框两端都标 180°（#56）。给了 `measure` 时，间距恰为 0 的两个框算重叠，后者省略（#55；0.15.5 两个都留）。
+- **行为变化：投影边界细化到度之间**（#43）。loximuthal、Bonne、polyconic 的边界略向外（缩放移动 ≤ 1.3e-5）；站点自建 definition 用 `measuredBounds` 的会向外扩，一般 ≤ 3.7e-5，d3 横轴墨卡托最多 3.2e-3。
+- **行为变化：`matchZoom` 拒绝既不在内置表中也没有 `centreScale` 的自建 definition**（提示 `Projection <id> gives no centreScale`，加 `centreScale: measureCentreScale(create, camera)` 即与 0.15.5 相同）。九种圆锥/圆柱（`camera: 'longitude'`）中心比例改为解析式，缩放差 ≤ 5.3e-10（±85° 内），极点附近 ≤ 6.3e-7；其余 32 种 ≤ 5e-13。
+- **行为变化：`/projections/<id>` 的 `register()` 不再经过 `registerProjection`**（#51），自己注册本 id、帧并清缓存；用 `createProjection` 并 `import()` 地图的 Worker 首块不再带 `registerProjection`（Evo −54 B gzip）。
+- **行为变化：筛选**。开发构建在球面视图无法筛选时在控制台警告一次（例如宿主每次调用都新包一层 `projection.stream`；按 sink 用 `WeakMap` 缓存包装即可恢复）。Vite 开发服务器下浏览器会警告，Vite/Rollup/webpack/Bun 的生产构建不含警告代码，不打包直接加载不报错也不警告（#48）。已注册帧的地图不再向裁剪圆发检查点（计数流每视图少 38–58 点，#49）。Ginzburg VI/IX、Van der Grinten IV 无帧时筛选正确（#46）。`planeFrameProjection` 能画 Sphere（#56）。
+- **行为变化：体积**（gzip，对 0.15.5 发布包，生产构建）：`graticuleLabels` +336 B，`registerExtendedProjections` +409 B，`./projections` 整体 +835 B，`viewGeometry` +191 B（`drawRegions` +205 B），`matchZoom` −114 B，各 `register()` 约 −53 B；`./bundler` +3.8 kB（构建期）。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.5
 
