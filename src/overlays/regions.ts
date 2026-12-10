@@ -6,6 +6,7 @@ import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
 import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clipExtentOf, type Matrix} from './plane'
+import type {MapKeepOut} from './layout'
 import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
 export {pickRegion, planeFrameProjection} from './regionDraw'
@@ -186,6 +187,12 @@ export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
   label?: (region: RegionInfo) => string | null | undefined
   /** A region is labelled when the widest circle that fits inside it is at least this many pixels across. Default 0. */
   labelMinSize?: number
+  /**
+   * Rectangles in the canvas's CSS pixels that no label may meet, such as the map's own
+   * controls: a label whose box meets one is left out, as one that would cover a label placed
+   * before it is.
+   */
+  labelKeepOut?: readonly MapKeepOut[]
 }
 export interface RegionOutlineStyle {
   stroke?: string
@@ -595,6 +602,9 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const height = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 11) * 1.25
     if (widths.size > 20000) widths.clear()
     const window = view.window, placed: number[] = []
+    const keepOut = style.labelKeepOut ?? []
+    for (const [left, top, right, bottom] of keepOut) placed.push(left, top, right, bottom)
+    const kept = placed.length
     for (const {i, text} of wanted) {
       const pixel = view.toPixel(anchors[i]!.point)
       if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) continue
@@ -611,7 +621,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       ctx.fillText(text, pixel[0], pixel[1])
     }
     ctx.restore()
-    return placed.length / 4
+    return (placed.length - kept) / 4
   }
 
   return {

@@ -121,6 +121,34 @@ export function capOfUnits(unit: Float64Array, count: number): Cap | null {
   return capAround(unit, count, sx / length, sy / length, sz / length)
 }
 
+/**
+ * A cap that holds the caps at `members` (indices into `caps`), and so everything they hold; null
+ * when one of them is null or the cap would reach more than 80° from its centre. The angle from
+ * its centre to the centre of each member is taken with atan2, which keeps its digits for small
+ * angles, and the radius has a nanoradian to spare over the farthest reach of a member.
+ */
+export function capOfCaps(caps: readonly (Cap | null)[], members: ArrayLike<number>, from = 0, to = members.length): Cap | null {
+  let sx = 0, sy = 0, sz = 0
+  for (let k = from; k < to; k++) {
+    const cap = caps[members[k]]
+    if (!cap) return null
+    sx += cap[0]; sy += cap[1]; sz += cap[2]
+  }
+  const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
+  if (!(length > 1e-9)) return null
+  const cx = sx / length, cy = sy / length, cz = sz / length
+  let reach = 0
+  for (let k = from; k < to; k++) {
+    const cap = caps[members[k]]!, x = cap[0], y = cap[1], z = cap[2]
+    const across = Math.hypot(cy * z - cz * y, cz * x - cx * z, cx * y - cy * x)
+    const angle = Math.atan2(across, cx * x + cy * y + cz * z) + cap[3]
+    if (angle > reach) reach = angle
+  }
+  const radius = reach + 1e-9
+  if (!(radius < 80 * RAD)) return null
+  return capOf(cx, cy, cz, radius)
+}
+
 interface Settings {
   clipAngle?: () => number | null
   clipExtent?: () => [[number, number], [number, number]] | null
