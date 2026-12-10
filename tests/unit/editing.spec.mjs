@@ -284,3 +284,15 @@ describe('VectorEditor', () => {
     expect(editor.issues()).toEqual([])
   })
 })
+
+describe('useVectorEditor', () => {
+  test('gives one editor and its state', async () => {
+    const {createElement} = await import('react')
+    const {renderToString} = await import('react-dom/server')
+    const {useVectorEditor} = await import('../../src/react/editor.ts')
+    let seen
+    const Probe = () => {const {editor, state} = useVectorEditor({features: fixture()}); seen = editor; return createElement('i', null, state.features.length)}
+    expect(renderToString(createElement(Probe))).toBe('<i>4</i>')
+    expect(seen.state.features).toHaveLength(4)
+  })
+})

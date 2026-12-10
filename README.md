@@ -25,6 +25,7 @@ bun add ./dajiaohuang-orbcraft-0.14.4.tgz
 | `/content` | 无额外依赖。世界模型（坐标框、纪年、词汇表）、内容包及其校验与审计、事件、扩散路线、谱系、分区多边形的细化、拓扑、简化与编码、全文与时间索引（全文索引可分片构建）、目录包与分片交付。 |
 | `/react/content` | `react`。时间轴、事件台账、证据列表、译名列表等内容组件。 |
 | `/react/hooks` | `react`。防抖和长列表逐帧挂载的钩子，不带画布与地形引擎。 |
+| `/react/editor` | `react`。矢量编辑器的 `useVectorEditor` 钩子；编辑核心在 `/editor`，见 `docs/editing.md`。 |
 | `/react` | `react` |
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
 | `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |
