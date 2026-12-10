@@ -1,0 +1,201 @@
+# Bundling: d3 in chunks loaded on demand
+
+A site that loads `/projections` or `/editor` on demand found the d3 functions only those use in
+the chunk its first screen loads: Stellaris +4.9 kB gzip in the galaxy page's shared chunk,
+Azeroth +2.0 kB brotli in the map chunk, Arda +779 B in the importer's chunk. Each site wrote a
+Vite plugin that gives the lazy importers a copy of d3-geo of their own. `/bundler` replaces those
+plugins with one line of configuration. It will be folded into `docs/integration-contract.md` at
+the next release.
+
+## Why
+
+- **d3-geo 3.1.2 and d3-array 3.2.5 are one file each.** Their `package.json` sends `import` and
+  `module` to `dist/d3-geo.mjs` and `dist/d3-array.mjs` (89 kB and 38 kB, `sideEffects: false`),
+  and the package has no `src`. Releases before 3.1.2 pointed at `src/index.js`, a module for each
+  source file. d3-geo-projection 4.0.0 still points at `src/index.js`, a file for each projection,
+  and imports `d3-geo` and `d3-array` by name.
+- **orbcraft's `dist` imports them by name.** It has one file for each source module
+  (`preserveModules`), and those files import named bindings from `d3-geo` and `d3-geo-projection`
+  (26 files, for example `import {geoContains} from "d3-geo"` in `editor/validate.js`). The import
+  form does not matter. Whatever the import form, a bundler resolves `d3-geo` to the one file.
+- **A bundler assigns modules, not statements, to chunks.** Rollup (Vite 7) and Rolldown
+  (Vite 8) tree-shake within a module. They still place each module in exactly one chunk, together
+  with every statement that any chunk uses. A module that both the first screen and a lazy chunk
+  import lands in the first-screen chunk, because that chunk has already loaded by the time the
+  lazy one runs. So when `/projections` is loaded on demand, d3-geo's conic, azimuthal and
+  transverse Mercator projections are written into the first chunk, because `drawRegions` also
+  uses d3-geo. When `/editor` is loaded on demand, `geoContains`, `geoArea`, `geoLength`,
+  `geoBounds` and `geoCentroid` are. That is the bundler's correct behaviour for one module. The
+  cost comes from the module being one file.
+- **What should be shared is shared.** `geoPath`, `geoProjection`, the clipping and the stream
+  that both sides call belong in the first chunk either way. With d3's sources split into modules,
+  what only the lazy chunk calls is the part that can stay out.
+
+`manualChunks` cannot fix this. It also places whole modules, so d3 in a chunk of its own is a
+chunk that the first screen imports, carrying everything every chunk uses from d3-geo *and*
+d3-geo-projection. Measured below, it costs the first screen +5.6 kB gzip when `/projections` is
+loaded on demand.
+
+## The configuration
+
+```ts
+// vite.config.ts
+import {defineConfig} from 'vite'
+import {splitModules} from '@dajiaohuang/orbcraft/bundler'
+
+export default defineConfig({plugins: [splitModules()]})
+```
+
+`splitModules()` splits d3-geo's and d3-array's published files into a module for each group of
+declarations, about as their sources are split (154 and 112 modules). The facade module re-exports
+every export under its name, so `import {geoPath} from 'd3-geo'` works unchanged in the site, in
+orbcraft and in d3-geo-projection. It runs in `vite build` only (`apply: 'build'`); the dev server
+is unchanged. The same plugin object also works in Rollup's or Rolldown's own `plugins`.
+
+- With the plugin, do not put `d3-` modules in a `manualChunks` group. A group puts them back
+  into one chunk.
+- A worker that imports d3 and loads parts of it on demand needs the plugin in `worker.plugins`
+  too.
+- `splitModules({include})` takes a RegExp or a function of the resolved id, for other single-file
+  ES modules. The default is `DEFAULT_SPLIT_MODULES`.
+
+### What the split keeps
+
+- Each binding is declared once and in one part, so every object and function is the same in every
+  chunk. The sites' copies of d3-geo instead had two `geoPath`s and two `geoProjection`s.
+- The groups follow these rules:
+  - A statement that assigns a top-level binding is in the part that declares the binding.
+  - A statement that only sets properties of top-level bindings (`stereographicRaw.invert = …`) is
+    in their part.
+  - Parts that read one another in a cycle are one part.
+  - Any other statement that declares nothing runs with what it reads, or from the facade.
+- Scopes are resolved, so a parameter or local named like a top-level binding is not that binding.
+- The parts take the module's `moduleSideEffects` (the `sideEffects: false` of d3's
+  `package.json`).
+- The plugin leaves a module whole if it cannot split it exactly: default or star exports,
+  `export … from`, a bare `import 'x'`, `import.meta`, top-level `await`, `eval`, `with`, or parser
+  offsets that do not match the code.
+
+`tests/unit/bundler-split.spec.mjs` covers this. Under both Rollup and Vite 8, it calls every
+export of d3-geo, d3-array and d3-geo-projection on fixed input (all 110 projection factories
+that need no arguments drawn through `geoPath`, inverted and measured) with and without the parts, and the results are equal.
+
+## Measured
+
+The repro lives in `.local/lazy-d3`; it is not committed (see "How to repeat" below).
+
+- **The page.** The first screen is a site map: `createProjection('equal-earth')`, `drawRegions`
+  and d3's `geoPath`, plus one unrelated lazy chunk, so the dynamic-import helper is part of the
+  baseline.
+- **The scenarios.** They add a lazy `import('@dajiaohuang/orbcraft/projections')` that calls
+  `registerExtendedProjections()`, a lazy `/editor` import (`VectorEditor`, `pickFeature`), or both.
+  The galaxy scenario is Stellaris's shape: the first screen draws with d3-geo alone, and a lazy
+  kit imports `drawRegions`, `warmRegionPaths`, `extendedProjections`, `projectionDefinition`,
+  `graticule` and `graticuleLabels`.
+- **How it is counted.** "First" is the entry and every chunk it imports statically, minified by
+  each Vite's default, gzip level 9 and brotli 11. "Δ" is the growth of First over the same page
+  without the lazy import. Orbcraft is the worktree's packed tarball at 54d1110 plus `/bundler`.
+  d3-geo 3.1.2, d3-array 3.2.5 and d3-geo-projection 4.0.0.
+
+Vite 8.4.2 (Rolldown 1.4.0), gzip bytes:
+
+| Scenario | No plugin: first / Δ / lazy | `splitModules()`: first / Δ / lazy | Copy of d3-geo (the sites' plugin): first / Δ / lazy | `manualChunks` d3: first / Δ / lazy |
+| --- | ---: | ---: | ---: | ---: |
+| first screen alone | 21,620 / — / 85 | 21,272 / — / 85 | 21,620 / — / 85 | 21,898 / — / 85 |
+| + lazy `/projections` | 22,570 / **+950** / 7,769 | 21,585 / **+313** / 8,691 | 21,914 / +294 / 14,761 | 27,514 / +5,616 / 3,312 |
+| + lazy `/editor` | 22,427 / **+807** / 5,924 | 21,453 / **+181** / 6,768 | 21,756 / +136 / 7,767 | 22,733 / +835 / 5,930 |
+| + both | 23,309 / **+1,689** / 13,600 | 21,660 / **+388** / 15,361 | 21,970 / +350 / 21,511 | 28,273 / +6,375 / 9,163 |
+| galaxy alone | 8,914 / — / 85 | 8,514 / — / 85 | 8,914 / — / 85 | 9,018 / — / 85 |
+| galaxy + lazy sphere kit | 10,527 / **+1,613** / 20,409 | 8,644 / **+130** / 21,957 | 9,853 / +939 / 27,228 | 15,228 / +6,210 / 15,884 |
+
+Vite 7.3.8 (Rollup 4.70.2), gzip bytes:
+
+| Scenario | No plugin: first / Δ / lazy | `splitModules()`: first / Δ / lazy | Copy of d3-geo: first / Δ / lazy | `manualChunks` d3: first / Δ / lazy |
+| --- | ---: | ---: | ---: | ---: |
+| first screen alone | 21,986 / — / 88 | 21,754 / — / 88 | 21,986 / — / 88 | 22,279 / — / 88 |
+| + lazy `/projections` | 23,107 / **+1,121** / 7,987 | 22,088 / **+334** / 8,877 | 22,375 / +389 / 15,263 | 28,078 / +5,799 / 3,541 |
+| + lazy `/editor` | 22,820 / **+834** / 6,245 | 21,954 / **+200** / 7,108 | 22,121 / +135 / 7,970 | 23,150 / +871 / 6,263 |
+| + both | 23,879 / **+1,893** / 14,140 | 22,178 / **+424** / 15,901 | 22,435 / +449 / 22,300 | 28,855 / +6,576 / 9,715 |
+| galaxy alone | 8,769 / — / 88 | 8,551 / — / 88 | 8,769 / — / 88 | 8,856 / — / 88 |
+| galaxy + lazy sphere kit | 10,602 / **+1,833** / 20,877 | 8,674 / **+123** / 22,449 | 9,880 / +1,111 / 27,922 | 15,329 / +6,473 / 16,325 |
+
+Brotli follows gzip. Lazy `/projections`, for example: Vite 8 +858 → +306 B, Vite 7 +1,081 → +240 B.
+
+What is left of Δ with the plugin, by module (Rollup's rendered bytes):
+
+- No byte of d3.
+- The site's own click handler and dynamic import.
+- 429 bytes (`/projections`) or 230 bytes (`/editor`) of orbcraft's `core/projection.js`:
+  `registerProjection` and `visiblePointProjector`, which share a module with `createProjection`.
+
+`registerProjection` resets the camera range cache of that module, so it cannot be split off
+without changing `core/projection.ts`; that file belongs to the projection-entry work.
+
+The cost:
+
+- **Lazy chunks.** They grow by 0.7–0.9 kB gzip in these tables. The d3 code is the same, but it
+  is spread over more modules and imports more bindings from the first chunk.
+- **First screen.** It shrinks by 230–400 B. The parts the page does not import are dropped whole.
+- **Build.** Splitting takes about 30 ms for d3-geo and 5 ms for d3-array.
+
+The sites' copy keeps a few more bytes out of the first chunk in some cases, but its lazy chunks
+carry a second d3-geo (+7 kB gzip for `/projections`).
+
+### The sites, built with each configuration
+
+These are copies of the sites' working trees at their installed 0.15.2 tarball, built by their own
+Vite with three configurations:
+
+- **theirs**: their `vite.config.ts`.
+- **none**: without their d3-geo plugin.
+- **split**: without it, with `splitModules()` from this worktree's `dist`.
+
+The route figures count the entry, the route's chunks and their static imports. The lazy figures
+count what a lazy module adds to that route. All figures are gzip bytes.
+
+| Site, route or lazy module | theirs | none | split |
+| --- | ---: | ---: | ---: |
+| Azeroth (Vite 7.3.8), `/map` | 275,222 | 276,232 | **275,138** |
+| Azeroth, + annotations (`/editor`) | 18,150 | 8,637 | **9,006** |
+| Azeroth, + extra projections (`/projections`) | 16,524 | 7,009 | **7,767** |
+| Stellaris (Vite 8.4.2), galaxy page | 131,239 | 136,248 | **131,082** |
+| Stellaris, planet page | 171,510 | 176,516 | **170,588** |
+| Stellaris, + sphere kit (`/projections`, `/guides`) on the galaxy page | 28,443 | 20,013 | **25,222** |
+| Stellaris, + sphere kit on the planet page | 24,384 | 15,952 | **21,305** |
+
+On both sites, `splitModules()` makes the route smaller than the sites' own plugin does:
+
+- Azeroth's `/map`: −1,094 B against none, where their plugin gives −1,010.
+- Stellaris's galaxy page: −5,166 B against none, where their plugin gives −5,009.
+
+The lazy chunks it produces are 3.1–9.1 kB smaller than with their plugin. Arda no longer loads
+`/projections`; its case is the "+ lazy `/projections`" row above.
+
+## What the sites can remove
+
+- **Stellaris.** Remove the `surface-d3-geo` plugin and its `lazyD3` pattern from
+  `vite.config.ts`, and add `splitModules()`.
+- **Azeroth.** Remove the `lazy-d3-geo-copy` plugin and its `lazyOnly` pattern, and add
+  `splitModules()`. Keep its `manualChunks` for article metadata, which does not group d3.
+- **Arda.** It can load `/projections` on demand again, with `splitModules()`.
+
+All three need an orbcraft release with `/bundler`.
+
+## How to repeat
+
+`.local/lazy-d3` holds the repro and is not committed (`.local/` is ignored):
+
+- `app/` holds the scenarios.
+- `configs/` holds the configurations.
+- `measure.mjs [--bundler vite,vite7] [--config none|split|copy|manual] [--scenarios …]` prints
+  the tables.
+- `attribute.mjs <bundler> <scenario> <config> [baseline]` prints the rendered bytes of each module.
+- `repack.sh` builds and packs the worktree and installs the tarball.
+
+`package.json` pins `vite@8.4.2` and `vite7` as `npm:vite@7.3.8`.
+
+In the unit tests, `tests/unit/bundler-split.spec.mjs` has two size checks:
+
+- Under Rollup, lazy `/projections` or `/editor` adds no byte of d3 to the first screen.
+- Under Vite 8, minified, lazy `/projections` adds at most 450 B gzip, and more than 800 B without
+  the plugin.

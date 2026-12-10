@@ -1,5 +1,8 @@
 # Entry sizes: 0.15.2 and the split frames
 
+What a site's chunks loaded on demand put into its first chunk (d3-geo and d3-array are one file
+each) is measured in `docs/bundling.md`, with the configuration that keeps it out (`/bundler`).
+
 The formulas by which the view culling knows a map, registered one map at a time
 (`docs/cull-split.md`), measured on 0.15.2 (its `dist`, built at 25a56b3) and on the branch
 `t3/split-projection-frames` (`bun run build:lib`) with `bun tools/perf/entry-sizes.mjs <package root>`
