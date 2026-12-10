@@ -30,6 +30,17 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     for (const dep of ['react', 'three', 'itowns']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
+    // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
+    // entry has to be placed in one of these lists.
+    const bare = ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
+      'content', 'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards',
+      'render/worker', 'server', 'projections', 'geodesy', 'guides',
+      'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe']
+    const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/popup', 'react/editor', 'three', 'three/react', 'data/geotiff', 'procedural']
+    const withTiles = ['integrations', 'integrations/tiles']
+    expect(Object.keys(pkg.exports).filter(name => name !== '.').map(name => name.slice(2)).sort())
+      .toEqual([...bare, ...withThree, ...withReact, ...withTiles].sort())
     const importSubpaths = (runtime, paths) => execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})
     for (const runtime of ['node', 'bun']) {
@@ -42,8 +53,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
       `], {cwd: root})
-      importSubpaths(runtime, ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
-        'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'render/worker'])
+      importSubpaths(runtime, bare)
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'
         import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
@@ -71,13 +81,17 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     host.dependencies.three = '0.184.0'
     await install()
     await assert.rejects(access(join(root, 'node_modules/react')), {code: 'ENOENT'})
-    for (const runtime of ['node', 'bun']) importSubpaths(runtime, ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere'])
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, withThree)
+    Object.assign(host.dependencies, {react: '19.3.1', geotiff: '3.0.5', 'procedural-planets': '0.5.1'})
+    await install()
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, withReact)
     host.dependencies.itowns = '2.46.0'
     host.dependencies['3d-tiles-renderer'] = '0.5.4'
     // iTowns asks for a range of its geographic package; the patch is for this version.
     host.overrides = {three: '0.184.0', '@itowns/geographic': '2.46.0'}
     await install()
     execFileSync(process.execPath, [join(root, 'node_modules/@dajiaohuang/orbcraft/scripts/itowns-compat.mjs'), 'itowns'], {cwd: root})
+    for (const runtime of ['node', 'bun']) importSubpaths(runtime, withTiles)
     await writeFile(join(root, 'index.html'), '<div id="host" style="width:600px;height:400px"></div><script type="module" src="/main.js"></script>')
     await writeFile(join(root, 'main.js'), `
       import {mountITowns} from '@dajiaohuang/orbcraft/integrations/itowns'
