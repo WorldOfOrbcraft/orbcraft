@@ -2,6 +2,7 @@ import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
 import {TIGHT, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {viewRuns} from './viewRuns'
+import {LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
@@ -23,6 +24,15 @@ interface Stretches {
   caps: (Cap | null)[]
   /** The cosine of the longest edge of each stretch. */
   longest: Float64Array
+  /**
+   * The caps of the whole line and of its runs of stretches (`Runs`): undefined until a view
+   * has judged the line once, so that the first view of a line makes no more than its
+   * stretches, and made by the next view that judges it.
+   */
+  runs?: Runs
+}
+/** What is kept of a line for judging runs of its stretches as one. */
+interface Runs {
   /** A cap that holds the whole line, or null; the cap of its stretch when it has one. */
   whole: Cap | null
   /** The cosine of the longest edge of the line. */
@@ -51,13 +61,11 @@ function unitInto(point: Position, into: Float64Array, at: number): void {
  * points. A stretch ends where it holds 32 points or where the next point lies more than 15°
  * from its first, and a single edge longer than that is a stretch of its own. It never ends at
  * a point that d3 may take for the one before it (`TIGHT`): a line that is cut there would
- * start with a point that d3 left out of the whole line.
+ * start with a point that d3 left out of the whole line. Made for a line that has none kept yet.
  */
 function stretchesOf(line: readonly Position[]): Stretches | null {
-  let made = stretchesByLine.get(line)
-  if (made !== undefined) return made
   const count = line.length
-  made = null
+  let made: Stretches | null = null
   if (count >= 2) {
     const starts: number[] = [0], caps: (Cap | null)[] = [], longest: number[] = []
     // The points of the stretch being made, as unit vectors from its first point on.
@@ -93,26 +101,33 @@ function stretchesOf(line: readonly Position[]): Stretches | null {
       first = last
     }
     held = unit
-    const runs = caps.length
-    let blocks: (Cap | null)[] | null = null, blockLongest: Float64Array | null = null, whole: Cap | null = caps[0], wholeLongest = longest[0]
-    if (runs > 1) {
-      const all = new Int32Array(runs)
-      for (let k = 0; k < runs; k++) {all[k] = k; if (longest[k] < wholeLongest) wholeLongest = longest[k]}
-      whole = capOfCaps(caps, all)
-      if (runs > BLOCK) {
-        blocks = []; blockLongest = new Float64Array(Math.ceil(runs / BLOCK))
-        for (let b = 0, n = 0; b < runs; b += BLOCK, n++) {
-          const e = Math.min(runs, b + BLOCK)
-          let least = longest[b]
-          for (let k = b + 1; k < e; k++) if (longest[k] < least) least = longest[k]
-          blocks.push(capOfCaps(caps, all, b, e)); blockLongest[n] = least
-        }
-      }
-    }
-    made = {starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest), whole, wholeLongest, blocks, blockLongest}
+    made = {starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest)}
   }
   stretchesByLine.set(line, made)
   return made
+}
+
+let everyStretch = new Int32Array(0)
+/** The caps of the whole line and of its runs of stretches, made on the first call for the line. */
+function runsOf(made: Stretches): Runs {
+  if (made.runs) return made.runs
+  const {caps, longest} = made, count = caps.length
+  let blocks: (Cap | null)[] | null = null, blockLongest: Float64Array | null = null, whole: Cap | null = caps[0], wholeLongest = longest[0]
+  if (count > 1) {
+    if (everyStretch.length < count) {everyStretch = new Int32Array(count * 2); for (let k = 0; k < everyStretch.length; k++) everyStretch[k] = k}
+    for (let k = 1; k < count; k++) if (longest[k] < wholeLongest) wholeLongest = longest[k]
+    whole = capOfCaps(caps, everyStretch, 0, count)
+    if (count > BLOCK) {
+      blocks = []; blockLongest = new Float64Array(Math.ceil(count / BLOCK))
+      for (let b = 0, n = 0; b < count; b += BLOCK, n++) {
+        const e = Math.min(count, b + BLOCK)
+        let least = longest[b]
+        for (let k = b + 1; k < e; k++) if (longest[k] < least) least = longest[k]
+        blocks.push(capOfCaps(caps, everyStretch, b, e)); blockLongest[n] = least
+      }
+    }
+  }
+  return made.runs = {whole, wholeLongest, blocks, blockLongest}
 }
 
 const end = new Float64Array(3)
@@ -155,21 +170,27 @@ function chordless(view: SphereView, line: Position[], first: number, last: numb
  * of a later one, so d3 is given the edges it draws with the ends they had. A part never starts
  * at a point d3 may take for one on the cut of the map (`onCut`): the stretch before it is kept.
  */
+/** The stretches of the line `cutLine` was last given, or null for one of fewer than two points. */
+let lastMade: Stretches | null = null
 function cutLine(line: Position[], view: SphereView, into: Position[][]): boolean {
-  const made = stretchesOf(line)
+  const seen = stretchesByLine.get(line)
+  const made = seen === undefined ? stretchesOf(line) : seen
+  lastMade = made
   if (!made) return true
-  const {starts, caps, longest, blocks, blockLongest} = made, count = caps.length
-  // Where `chordless` holds of every stretch, a run of stretches that the view does not show goes as one.
-  const runs = viewRuns.on && (!view.turn || view.half)
-  if (runs && count > 1 && made.whole && stretchUnseen(view, made.whole, made.wholeLongest) === 1) {
+  const {starts, caps, longest} = made, count = caps.length
+  // Where `chordless` holds of every stretch, a run of stretches that the view does not show goes as one; from the
+  // second view of the line on, which makes the caps of its runs.
+  const runs = viewRuns.on && seen !== undefined && count > 1 && (!view.turn || view.half) ? runsOf(made) : null
+  if (runs && runs.whole && stretchUnseen(view, runs.whole, runs.wholeLongest) === 1) {
     viewRuns.stretches += count
     return false
   }
+  const blocks = runs?.blocks, blockLongest = runs?.blockLongest
   if (keep.length < count) keep = new Uint8Array(count * 2)
   let cut = false
   for (let b = 0, n = 0; b < count; b += BLOCK, n++) {
     const e = Math.min(count, b + BLOCK)
-    if (runs && blocks) {
+    if (blocks) {
       const cap = blocks[n]
       if (cap && stretchUnseen(view, cap, blockLongest![n]) === 1) {
         keep.fill(0, b, e)
@@ -205,10 +226,13 @@ function cutLine(line: Position[], view: SphereView, into: Position[][]): boolea
 
 /**
  * The lines of a geometry of several, gathered by where they lie: lines whose cap is no wider
- * than `GROUP_RADIUS` fall into cells of `GROUP_CELL` degrees by the centre of their cap, and a
- * cell of two lines or more is a group with a cap that holds the caps of its lines and the
- * cosine of their longest edge. A view that shows nothing of a group (`stretchUnseen`) shows
- * nothing of any of its lines, which d3 draws one by one, so none of them is judged.
+ * than `GROUP_RADIUS` fall into cells by the centre of their cap, and a cell of two lines or
+ * more is a group with a cap that holds the caps of its lines and the cosine of their longest
+ * edge. A view that shows nothing of a group (`stretchUnseen`) shows nothing of any of its
+ * lines, which d3 draws one by one, so none of them is judged. The cells are those of a cube
+ * round the globe, `GROUP_SIDE` by `GROUP_SIDE` on each face, 10° across or less: the centre of
+ * a cap falls into the cell of the face its largest coordinate points to, by the other two
+ * coordinates over that one.
  */
 interface LineGroups {
   /** The indices of the lines of each group, one group after the other. */
@@ -218,35 +242,61 @@ interface LineGroups {
   caps: Cap[]
   longest: Float64Array
 }
-const GROUP_CELL = 10, GROUP_RADIUS = 10 * RAD
-const groupsByLines = new WeakMap<readonly (readonly Position[])[], LineGroups | null>()
+const GROUP_SIDE = 9, GROUP_RADIUS = 10 * RAD, GROUP_CELLS = 6 * GROUP_SIDE * GROUP_SIDE
+/**
+ * The groups of the lines of a geometry, per array of lines: after the first view of the
+ * geometry, which judges its lines one by one as they are, the stretches it found of each line
+ * (an array), and from the second view on the groups, or null when there are none.
+ */
+const groupsByLines = new WeakMap<readonly (readonly Position[])[], LineGroups | null | (Stretches | null)[]>()
+let cellOf = new Int32Array(64), cellCount = new Int32Array(GROUP_CELLS + 1), lineLongest = new Float64Array(64)
+const lineCaps: (Cap | null)[] = []
 
-function groupsOf(lines: Position[][]): LineGroups | null {
-  let made = groupsByLines.get(lines)
-  if (made !== undefined) return made
-  made = null
-  const cells = new Map<number, number[]>(), lineCaps: (Cap | null)[] = new Array(lines.length).fill(null), lineLongest = new Float64Array(lines.length)
-  for (let i = 0; i < lines.length; i++) {
-    const stretches = stretchesOf(lines[i]), cap = stretches?.whole
+/** The groups of lines whose stretches the first view of their geometry found (`noted`), kept for the views after. */
+function groupsOf(lines: Position[][], noted: readonly (Stretches | null)[]): LineGroups | null {
+  const count = lines.length
+  if (cellOf.length < count) {cellOf = new Int32Array(count * 2); lineLongest = new Float64Array(count * 2)}
+  cellCount.fill(0)
+  while (lineCaps.length < count) lineCaps.push(null)
+  for (let i = 0; i < count; i++) {
+    cellOf[i] = -1; lineCaps[i] = null
+    const stretches = noted[i]
+    if (!stretches) continue
+    const one = stretches.caps.length === 1, runs = one ? null : runsOf(stretches), cap = one ? stretches.caps[0] : runs!.whole
     if (!cap || !(cap[3] <= GROUP_RADIUS)) continue
-    lineCaps[i] = cap; lineLongest[i] = stretches!.wholeLongest
-    const lat = Math.asin(Math.max(-1, Math.min(1, cap[2]))) / RAD, lon = Math.atan2(cap[1], cap[0]) / RAD
-    const key = Math.min(17, Math.floor((lat + 90) / GROUP_CELL)) * 36 + Math.min(35, Math.floor((lon + 180) / GROUP_CELL))
-    const cell = cells.get(key)
-    if (cell) cell.push(i)
-    else cells.set(key, [i])
+    const x = cap[0], y = cap[1], z = cap[2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z)
+    // The face, and the two other coordinates over the largest one, each in [-1, 1].
+    let face: number, u: number, v: number
+    if (ax >= ay && ax >= az) {face = x > 0 ? 0 : 1; u = y / ax; v = z / ax}
+    else if (ay >= az) {face = y > 0 ? 2 : 3; u = x / ay; v = z / ay}
+    else {face = z > 0 ? 4 : 5; u = x / az; v = y / az}
+    const cell = (face * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((u + 1) * GROUP_SIDE / 2))) * GROUP_SIDE + Math.min(GROUP_SIDE - 1, Math.floor((v + 1) * GROUP_SIDE / 2))
+    if (!(cell >= 0 && cell < GROUP_CELLS)) continue
+    cellOf[i] = cell; lineCaps[i] = cap; lineLongest[i] = one ? stretches.longest[0] : runs!.wholeLongest
+    cellCount[cell + 1]++
   }
+  // The lines by cell, in the order they come within each.
+  for (let c = 0; c < GROUP_CELLS; c++) cellCount[c + 1] += cellCount[c]
+  const sorted = new Int32Array(cellCount[GROUP_CELLS])
+  for (let i = 0; i < count; i++) if (cellOf[i] >= 0) sorted[cellCount[cellOf[i]]++] = i
   const members: number[] = [], starts: number[] = [], caps: Cap[] = [], longest: number[] = []
-  for (const cell of cells.values()) {
-    if (cell.length < 2) continue
-    const cap = capOfCaps(lineCaps, cell)
-    if (!cap) continue
-    let least = 1
-    for (const i of cell) if (lineLongest[i] < least) least = lineLongest[i]
-    starts.push(members.length)
-    for (const i of cell) members.push(i)
-    caps.push(cap); longest.push(least)
+  for (let c = 0, from = 0; c < GROUP_CELLS; c++) {
+    // After the pass above, cellCount[c] is where cell c ends.
+    const to = cellCount[c]
+    if (to - from >= 2) {
+      const cap = groupCap(lineCaps, sorted, from, to)
+      if (cap) {
+        let least = 1
+        for (let k = from; k < to; k++) if (lineLongest[sorted[k]] < least) least = lineLongest[sorted[k]]
+        starts.push(members.length)
+        for (let k = from; k < to; k++) members.push(sorted[k])
+        caps.push(cap); longest.push(least)
+      }
+    }
+    from = to
   }
+  lineCaps.fill(null, 0, count)
+  let made: LineGroups | null = null
   if (caps.length) {
     starts.push(members.length)
     made = {members: Int32Array.from(members), starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest)}
@@ -255,12 +305,48 @@ function groupsOf(lines: Position[][]): LineGroups | null {
   return made
 }
 
+/**
+ * A cap that holds the caps of the lines at `members` from `from` to `to`, as `capOfCaps` makes
+ * one but without a trigonometric function: the angle from its centre to the centre of a member
+ * is taken no smaller than the chord d between them over the square root of 1 - d² / 4, which
+ * is the tangent of half the angle doubled, and is larger than the angle. Null when the members
+ * cancel out or the cap would reach more than `GROUP_REACH` from its centre.
+ */
+function groupCap(caps: readonly (Cap | null)[], members: Int32Array, from: number, to: number): Cap | null {
+  let sx = 0, sy = 0, sz = 0
+  for (let k = from; k < to; k++) {const cap = caps[members[k]]!; sx += cap[0]; sy += cap[1]; sz += cap[2]}
+  const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
+  if (!(length > 1e-9)) return null
+  const cx = sx / length, cy = sy / length, cz = sz / length
+  let reach = 0
+  for (let k = from; k < to; k++) {
+    const cap = caps[members[k]]!, dx = cap[0] - cx, dy = cap[1] - cy, dz = cap[2] - cz, chord = dx * dx + dy * dy + dz * dz
+    const angle = Math.sqrt(chord / Math.max(1e-300, 1 - chord / 4)) + cap[3]
+    if (angle > reach) reach = angle
+  }
+  const radius = reach * (1 + 1e-12) + 1e-9
+  if (!(radius < GROUP_REACH)) return null
+  return Float64Array.of(cx, cy, cz, radius, Math.cos(radius), Math.sin(radius))
+}
+/** How far from its centre the cap of a group may reach. */
+const GROUP_REACH = 40 * RAD
+
 let goneLines = new Uint8Array(64)
 /** The lines of a geometry of several under a view of a sphere, with the groups of them that the view does not show left out at once. */
 function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: SphereView, cut: Cut): Geometry | null {
   const lines = geometry.coordinates
   // Only where `chordless` holds of every stretch does a stretch go on what `stretchUnseen` says of it alone.
-  const groups = viewRuns.on && (!view.turn || view.half) ? groupsOf(lines) : null
+  if (!viewRuns.on || view.turn && !view.half) return linesViewed(geometry, cut)
+  const known = groupsByLines.get(lines)
+  if (known === undefined) {
+    // The first view judges the lines one by one, as they are, and notes the stretches it finds of each.
+    const noted: (Stretches | null)[] = new Array(lines.length)
+    let at = 0
+    const left = linesViewed(geometry, (line, into) => {const kept = cut(line, into); noted[at++] = lastMade; return kept})
+    groupsByLines.set(lines, noted)
+    return left
+  }
+  const groups = Array.isArray(known) ? groupsOf(lines, known) : known
   if (!groups) return linesViewed(geometry, cut)
   if (goneLines.length < lines.length) goneLines = new Uint8Array(lines.length * 2)
   goneLines.fill(0, 0, lines.length)
@@ -328,13 +414,19 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
 }
 
 
-/** What a view of a sphere leaves out of a geometry. */
+/**
+ * What a view of a sphere leaves out of a geometry. Where it shows `LINES_WHOLE_FROM` of the
+ * sphere or more (`shownShare`), lines are given to d3 as they are: what judging them would
+ * leave out is not worth the judging, nor the parts it would make of them.
+ */
 function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null {
   const cut: Cut = (line, into) => cutLine(line, view, into)
+  const whole = viewRuns.whole && shownShare(view) >= LINES_WHOLE_FROM
+  if (whole) viewRuns.wholeViews++
   return geometry => {
     switch (geometry.type) {
-      case 'LineString': return linesViewed(geometry, cut)
-      case 'MultiLineString': return multiLineInView(geometry, view, cut)
+      case 'LineString': return whole ? geometry : linesViewed(geometry, cut)
+      case 'MultiLineString': return whole ? geometry : multiLineInView(geometry, view, cut)
       case 'Polygon': {
         const left = polygonInView(geometry.coordinates, view)
         return left === geometry.coordinates ? geometry : left ? {type: 'Polygon', coordinates: left} : null
@@ -396,13 +488,20 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  *
  * Points are returned as they are. What is kept between calls is kept per array of positions
  * and goes with it: a cap and the length of the longest edge for every 32 points of a line or
- * fewer on a sphere, and for the whole line and every 8 such stretches of it, a box for every 32
- * edges of a long line on a plane, and for a polygon what `drawRegions` keeps of a region. Of a
- * MultiLineString on a sphere, its lines are kept in groups of those that lie in the same 10°
- * cell, with a cap that holds each group. Where a stretch goes on what its cap tells alone
- * (without a clip circle, or under one of half the globe), a group, a whole line and a run of 8
- * stretches that the view does not show go at once, and only the rest is judged stretch by
- * stretch.
+ * fewer on a sphere, and, from the second view that judges the line on, for the whole line and
+ * every 8 such stretches of it, a box for every 32 edges of a long line on a plane, and for a
+ * polygon what `drawRegions` keeps of a region. Of a MultiLineString on a sphere, its lines are
+ * kept, from the second view of the geometry on, in groups of those that lie in the same cell of
+ * a cube round the globe (9 by 9 on each face, 10° across or less), with a cap that holds each
+ * group. Where a stretch goes on what its cap tells alone (without a clip circle, or under one of
+ * half the globe), a group, a whole line and a run of 8 stretches that the view does not show go
+ * at once, and only the rest is judged stretch by stretch. The first view of a geometry makes
+ * only the caps of its stretches, as it did before runs and groups were judged.
+ *
+ * A view of a map whose formula is known that shows 55% of the sphere or more (`shownShare`,
+ * `docs/view-cost.md`) gives every LineString and MultiLineString to d3 as it is: there d3 draws
+ * nearly all of a line anyway, and judging it costs more than the points it would leave out.
+ * Polygons are judged there as anywhere.
  */
 export function viewGeometry(projection: GeoProjection, options: ViewGeometryOptions = {}): GeometryView {
   let each: ((geometry: Geometry) => Geometry | null) | null = null
