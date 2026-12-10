@@ -9,7 +9,8 @@
 // unit tests of the culling are run (`SPECS`; --all-tests runs tests/unit whole). A weakening passes when the tests
 // fail with it; the copy without any weakening (`none`) has to pass them. The text to replace has to occur exactly
 // once, so that a change to the sources that moves a rule makes this script fail rather than test nothing.
-// docs/frames-0154.md and docs/frames-more-0155.md list the weakenings and the tests that catch each.
+// docs/frames-0154.md, docs/frames-more-0155.md, docs/frames-core-0155.md and docs/cull-dev-0156.md list the weakenings and
+// the tests that catch each.
 import {spawn} from 'node:child_process'
 import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
@@ -21,12 +22,13 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
 const conic = 'src/overlays/frames/conic.ts', transverse = 'src/overlays/frames/transverse.ts', view = 'src/overlays/viewGeometry.ts'
 const byId = id => `src/projections/by-id/${id}.ts`
+const regions = 'src/overlays/regions.ts', regionDraw = 'src/overlays/regionDraw.ts'
 /** [name, rule, file, text, weakened text]. */
 export const WEAKENINGS = [
   // How a map is known by its formula (`frameOf`).
@@ -87,7 +89,7 @@ export const WEAKENINGS = [
   ['idle-slice', 'a period of sliceIdle lasts its slice', view, 'const until = performance.now() + slice', 'const until = performance.now() + 1000'],
   // Maps that turn or clip otherwise than they say, with no frame registered (0.15.5, docs/frames-core-0155.md).
   ['unframed-roll', 'transverse Mercator without its frame is culled on the turn d3 applies', caps, 'if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled', 'if (false) turned = rolled'],
-  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null\n", ''],
+  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null\n", ''],
   ['circle-inside', 'a point inside the rectangle is drawn exactly when it lies inside the circle', caps, '|| seen === inside\n', '|| true\n'],
   ['circle-where', 'a point d3 draws is drawn where the projection puts it', caps, 'if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false', 'if (false) return false'],
   ['own-stream', 'a projection that makes a stream of its own each time is not culled', caps, 'projection.stream(sink) !== projection.stream(sink)', 'false'],
@@ -97,6 +99,15 @@ export const WEAKENINGS = [
   ['reading-first', 'a frame that reads its own bounds says from what share a line goes whole before it is prepared', view, 'share >= (view.frame?.reading?.first ?? LINES_WHOLE_FIRST)', 'share >= LINES_WHOLE_FIRST'],
   ['conic-first', 'a line on a cone goes whole before it is prepared at any share', conic, '    first: 0,\n', '    first: 0.4,\n'],
   ['transverse-first', 'a line on transverse Mercator goes whole before it is prepared from a fifth of the sphere', transverse, '  first: 0.2,\n', '  first: 0.4,\n'],
+  // 0.15.6 (docs/cull-dev-0156.md): the opposite point of the rectangle's cap, the circle of a framed map, the warning and
+  // the Sphere of a plane frame.
+  ['opposite-shown', 'the point opposite the cap, shown in the rectangle, tells no cap', caps, 'if (!at || at[0] < x0 - 1', 'if (true || at[0] < x0 - 1'],
+  ['opposite-drawn', 'the point opposite the cap tells no cap when d3 draws it there, though it does not come back as itself', caps, '    if (!(circle && (px * circle[0] + py * circle[1] + pz * circle[2]) / pl < circle[4])) return null\n', ''],
+  ['opposite-around', 'four points round the opposite one are looked at too', caps, 'for (let k = 0; k < 5; k++) {', 'for (let k = 0; k < 1; k++) {'],
+  ['framed-circle', 'a map whose frame fits is not asked points of its clip circle', caps, 'if (circle && !frame && typeof projection.stream', 'if (circle && typeof projection.stream'],
+  ['warn-view', 'viewGeometry warns in development when a view of a sphere is not culled', view, "process.env.NODE_ENV !== 'production') warnUnculled(projection)", "process.env.NODE_ENV === 'never') warnUnculled(projection)"],
+  ['warn-regions', 'drawRegions warns in development when a view of a sphere is not culled', regions, '  if (!view) warnUnculled(projection)\n', ''],
+  ['plane-sphere', 'a plane frame draws the Sphere as its outline', regionDraw, '    made.sphere = () => {', '    made.sphere ??= () => {'],
 ]
 
 const only = args.filter(arg => !arg.startsWith('--'))

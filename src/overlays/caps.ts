@@ -234,7 +234,10 @@ function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: 
  *
  * The rectangle's border is carried back to the sphere at 64 points, each checked by projecting
  * it again. Seen from any centre, the farthest point of what the rectangle shows lies on that
- * border unless the point opposite the centre is shown too, which is checked. Between two
+ * border unless the point opposite the centre is shown too, which is checked: it is, when the map
+ * puts it, or one of four points round it, into the rectangle and it comes back as itself, or d3
+ * draws it there (without a clip circle, or inside `circle`, the clip circle a hair wider). A clip
+ * circle that runs through the rectangle takes from what it shows, never adds. Between two
  * neighbouring points the border is taken to run along the great-circle arc that joins them,
  * give or take a slack. Such an arc reaches farther from the centre than both its ends only
  * beyond a quarter turn from the centre, and then by no more than the cosine of half the arc
@@ -251,7 +254,7 @@ function sidesOf(unit: Float64Array, count: number, cx: number, cy: number, cz: 
  * lie too far apart to tell where the border runs, as when the whole globe is drawn a few
  * pixels across and the rectangle passes close by it; nothing is told then.
  */
-function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number, y1: number): {cap: Cap; sides: ViewSides | null} | null {
+function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number, y1: number, circle: Cap | null): {cap: Cap; sides: ViewSides | null} | null {
   const invert = projection.invert
   if (typeof projection !== 'function' || typeof invert !== 'function') return null
   if (!(x1 > x0 && y1 > y0) || !Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return null
@@ -291,13 +294,22 @@ function extentCap(projection: GeoProjection, x0: number, y0: number, x1: number
   const slack = Math.max(gap / 16, stray) + 1e-6, arc = Math.cos(gap / 2)
   const radius = Math.acos(Math.max(-1, Math.min(1, far < 0 ? far / arc : far))) + slack
   if (!(radius < Math.PI)) return null
-  // The point opposite the centre: shown when it projects into the rectangle and comes back as itself.
-  const opposite = projection([Math.atan2(-cy, -cx) / RAD, Math.asin(Math.max(-1, Math.min(1, -cz))) / RAD])
-  if (opposite && opposite[0] >= x0 - 1 && opposite[0] <= x1 + 1 && opposite[1] >= y0 - 1 && opposite[1] <= y1 + 1) {
-    const back = invert.call(projection, opposite)
+  // The point opposite the centre, and four points a thousandth of a radian round it (a formula may be singular at the
+  // middle of the map, as Van der Grinten IV's is): shown when the map puts one of them into the rectangle and either it
+  // comes back as itself or d3 draws it there, which it does without a clip circle and inside one (Ginzburg IX's
+  // inverse misses the middle of the map).
+  const ex = Math.abs(cz) < 0.9 ? -cy : 0, ey = Math.abs(cz) < 0.9 ? cx : -cz, ez = Math.abs(cz) < 0.9 ? 0 : cy, el = Math.sqrt(ex * ex + ey * ey + ez * ez)
+  const fx = ey * cz - ez * cy, fy = ez * cx - ex * cz, fz = ex * cy - ey * cx
+  for (let k = 0; k < 5; k++) {
+    const a = k ? 1e-3 * (k & 1 ? 1 : -1) / el : 0, b = k ? 1e-3 * (k & 2 ? 1 : -1) / el : 0
+    const px = -cx + a * ex + b * fx, py = -cy + a * ey + b * fy, pz = -cz + a * ez + b * fz, pl = Math.sqrt(px * px + py * py + pz * pz)
+    const at = projection([Math.atan2(py, px) / RAD, Math.asin(Math.max(-1, Math.min(1, pz / pl))) / RAD])
+    if (!at || at[0] < x0 - 1 || at[0] > x1 + 1 || at[1] < y0 - 1 || at[1] > y1 + 1) continue
+    if (!(circle && (px * circle[0] + py * circle[1] + pz * circle[2]) / pl < circle[4])) return null
+    const back = invert.call(projection, at)
     if (!back || !Number.isFinite(back[0]) || !Number.isFinite(back[1])) return null
     const lon = back[0] * RAD, lat = back[1] * RAD, c = Math.cos(lat)
-    if (-(c * Math.cos(lon) * cx + c * Math.sin(lon) * cy + Math.sin(lat) * cz) > 1 - 1e-8) return null
+    if ((c * Math.cos(lon) * px + c * Math.sin(lon) * py + Math.sin(lat) * pz) / pl > 1 - 1e-8) return null
   }
   return {cap: capOf(cx, cy, cz, radius), sides: sidesOf(unit, count, cx, cy, cz, radius, slack, arc)}
 }
@@ -483,8 +495,11 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled
   }
   // A map that clips to a circle about another point than its rotation says (d3-geo-projection's Gilbert and Hammer
-  // retroazimuthal maps): nothing can be told of it.
-  if (circle && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null
+  // retroazimuthal maps): nothing can be told of it. A map whose registered frame fits puts ten points where its formula
+  // on `turned` does, so it turns the sphere as `turned` says, and d3 clips a stream of such a map to the circle about
+  // the middle of that turn: it is not asked again point by point, whose points a host that counts what its stream is
+  // given would count as drawn (0.15.6).
+  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null
   let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
@@ -507,7 +522,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (extent && precision > 0 && trusted(projection, turned, angle)) {
     // What d3 may draw into the rectangle: the arcs that pass within twice the precision of it.
     const wider = 2 * precision
-    const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider)
+    const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider, outer)
     if (held) {shown = held.cap; sides = held.sides}
   }
   if (!circle && !shown && !frame) return null
