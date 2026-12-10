@@ -22,7 +22,7 @@ bun add ./dajiaohuang-orbcraft-0.15.3.tgz
 | `/data/stream` | 无额外依赖。控制分片预取数量，顺序消费结果并支持取消。 |
 | `/data/concurrency` | 无额外依赖。并发准入、请求去重、截止时间、重试、轮询和逐帧循环，以及把长任务切成不阻塞主线程的时间片。 |
 | `/view`、`/canvas`、`/overlays` | 无额外依赖。分别提供视口与手势、矢量绘制、点聚合及气泡拾取、标签避让和浮窗定位。`/overlays` 还提供分区绘制，以及只把当前视图需要的几何交给 d3 的 `viewGeometry`。 |
-| `/geodesy`、`/guides` | 无额外依赖。`/geodesy`：显式半径的球面测地（大圆、等角航线、面积、长度、测地圆等）和显式长半轴与扁率的椭球测地线（Karney 正反解与多边形面积）。`/guides`：经纬网与标签位置、按投影局部比例的比例尺、Tissot 指示线与变形量、任意天体的晨昏线与夜半球、在反经线处断开的大圆与等角航线。 |
+| `/geodesy`、`/guides` | 无额外依赖。`/geodesy`：显式半径的球面测地（大圆、等角航线、面积、长度、测地圆等）和显式长半轴与扁率的椭球测地线（Karney 正反解与多边形面积）。`/guides`：经纬网与标签位置、按投影局部比例的比例尺、Tissot 指示线与变形量、任意天体的晨昏线与夜半球（比例尺与夜半球也支持调用方给出半径的三轴椭球）、在反经线处断开的大圆与等角航线。 |
 | `/bundler` | 构建时使用，不进浏览器包。`splitModules()` 是 Vite、Rollup、Rolldown 通用的插件，把 d3-geo 与 d3-array 的单文件发布版拆成按声明分组的模块，使按需加载的分块只带走自己用的 d3，首屏分块不因按需功能变大；用法与实测见 `docs/bundling.md`。 |
 | `/content` | 无额外依赖。世界模型（坐标框、纪年、词汇表）、内容包及其校验与审计、事件、扩散路线、谱系、分区多边形的细化、拓扑、简化与编码、全文与时间索引（全文索引可分片构建）、目录包与分片交付。 |
 | `/react/content` | `react`。时间轴、事件台账、证据列表、译名列表等内容组件。 |
@@ -32,7 +32,7 @@ bun add ./dajiaohuang-orbcraft-0.15.3.tgz
 | `/three` | `three`、`react`。使用 TypeScript 时加装 `@types/three`、`@types/react`。 |
 | `/three/planet`、`/three/stellar`、`/three/geometry`、`/three/atmosphere` | 仅需 `three`。React 组件另有 `/three/react` 入口。 |
 | `/data/geotiff`、`/data/pmtiles`、`/data/xyz` | 分别加载对应解码器；XYZ 和高程像素解码无需额外依赖。 |
-| `/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points` | 无额外依赖。分别读取 Mapbox 矢量瓦片（含按视图取瓦片）、TopoJSON（要素与边界网）、Terrarium/Terrain-RGB 地形瓦片的编解码与拼成 `ElevationGrid`、CSV/TSV 坐标表与 GPX、KML。能力与限制见 `docs/adapters.md`。 |
+| `/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points` | 无额外依赖。分别读取 Mapbox 矢量瓦片（含按视图取瓦片）、TopoJSON（要素与边界网）、Terrarium/Terrain-RGB 地形瓦片的编解码与拼成 `ElevationGrid`、CSV/TSV 坐标表与 GPX、KML（及其写出器，见 `docs/misc-apis.md`）。能力与限制见 `docs/adapters.md`。 |
 | `/data` | GeoTIFF/COG 使用 `geotiff`，PMTiles 使用 `pmtiles`。普通 XYZ 无需额外依赖。 |
 | `/projections` | `d3-geo-projection@4.0.0`（随包安装）。45 种可反投影的投影，注册后 `createProjection` 等函数即可使用；见 `docs/projections.md`。 |
 | `/projections/<id>` | 同上，每种投影一个入口（45 个），导出 `definition` 与 `register()`，适合按需懒加载；见 `docs/editor-api.md`。 |

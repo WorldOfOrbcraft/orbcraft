@@ -60,12 +60,13 @@ Measured against 1,000 lines (every tenth) of GeographicLib's `GeodTest-short.da
 | Function | Purpose |
 | --- | --- |
 | `graticule({step, extent, precision, poleGap})` | Meridians and parallels as GeoJSON `LineString` features with `{kind, value}`, densified to `precision` degrees; extents across the antimeridian (west > east) work |
-| `graticuleLabels(lines, {meridianLatitude, parallelLongitude})`, `graticuleText(kind, value)` | Label anchors on the sphere and their text (`30°E`, `15°S`, `0°`, `180°`) |
+| `graticuleLabels(lines, {meridianLatitude, parallelLongitude, minSpacingPx, projection})`, `graticuleText(kind, value)` | Label anchors on the sphere and their text (`30°E`, `15°S`, `0°`, `180°`); with `minSpacingPx`, labels whose projected anchors crowd are left out, roundest kept (see [misc-apis.md](misc-apis.md#graticule-labels-thinned-by-spacing-graticulelabels-guides)) |
 | `distortion(projection, at)` | Tissot's indicatrix at a position: `h`, `k`, `a`, `b`, `areaScale`, `angularDistortion` (2ω, degrees) and the drawn `ellipse` in pixels; null where the projection does not show the point (clipped, far side of a globe, poles) |
 | `localFrame(projection, at)` | Pixels per radian of arc east and north |
-| `scaleBar(projection, at, planetRadius, {maxPixels, direction})` | A round distance (1, 2, 5 × 10ⁿ m) and its length in pixels at the position; `isotropic` says whether it holds in every direction |
+| `scaleBar(projection, at, planetRadius \| body, {maxPixels, direction})` | A round distance (1, 2, 5 × 10ⁿ m) and its length in pixels at the position; `isotropic` says whether it holds in every direction; a `triaxialEllipsoid` in place of the radius |
 | `tissotIndicatrices(projection, centers, {radius, steps})` | Small circles as polygons, carrying `distortion` at their centres |
-| `nightHemisphere(subsolar, {depression, precision})`, `terminator(...)`, `solarAltitude(subsolar, at)` | Night (or twilight beyond `depression` degrees) for any body from its subsolar point; the body is a sphere, the star a point at infinity, no refraction |
+| `nightHemisphere(subsolar, {depression, precision, body})`, `terminator(...)`, `solarAltitude(subsolar, at, body)` | Night (or twilight beyond `depression` degrees) for any body from its subsolar point; the body is a sphere or a `triaxialEllipsoid`, the star a point at infinity, no refraction |
+| `triaxialEllipsoid({a, b, c, latitude})` | A triaxial body with the caller's radii, planetocentric or planetographic; see [misc-apis.md](misc-apis.md#night-and-scale-bars-on-a-triaxial-ellipsoid-guides) for the method and its error |
 | `greatCircleRoute(a, b, {precision})`, `rhumbRoute(a, b, {precision})` | Routes as `MultiLineString`, cut at the antimeridian at the exact crossing latitude, for consumers that draw plain lon/lat (d3 itself needs no cut) |
 
 Distortion is taken numerically: central differences of the full projection (rotation and translation included) with
@@ -77,5 +78,7 @@ cos c on the central meridian; to 1e-6.
 ## Not supported
 
 - Prolate ellipsoids (f < 0); rhumb lines and geodesic circles on the ellipsoid (sphere only).
-- Distortion and scale bars of a map of an ellipsoid: `/guides` takes the map to be of a sphere.
+- Distortion and indicatrices of a map of an ellipsoid: `/guides` measures them against a sphere. Scale bars and
+  night take a triaxial ellipsoid (oblate and prolate spheroids among them); geodesics on a triaxial body are not
+  supported.
 - Placing graticule labels on the edge of a projected frame: labels are anchors on the sphere.

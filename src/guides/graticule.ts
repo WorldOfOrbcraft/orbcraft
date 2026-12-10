@@ -69,15 +69,54 @@ export function graticuleText(kind:'meridian'|'parallel', value:number) {
   if (magnitude === 0 || (kind === 'meridian' && magnitude === 180)) return `${magnitude}°`
   return `${magnitude}°${kind === 'meridian' ? (value > 0 ? 'E' : 'W') : (value > 0 ? 'N' : 'S')}`
 }
+export interface GraticuleLabelOptions {
+  /** Latitude of the meridians' labels; default each meridian's first position (the extent's southern edge). */
+  meridianLatitude?:number
+  /** Longitude of the parallels' labels; default each parallel's first position (the extent's western edge). */
+  parallelLongitude?:number
+  /**
+   * Leave out a label whose anchor, projected by `projection`, lies less than this many pixels from that of a label
+   * kept before it (see `graticuleLabels` for the order). Needs `projection`.
+   */
+  minSpacingPx?:number
+  /** Where an anchor goes on the map, in pixels: a d3 projection or any function like one. */
+  projection?:(point:[number, number]) => [number, number]|null
+}
+/** Round values first: a label's rank is the first of these that its value is a multiple of (0 is one of all). */
+const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
+const rank = (value:number) => {
+  const k = ROUND.findIndex(m => Math.abs(value / m - Math.round(value / m)) < 1e-9)
+  return k < 0 ? ROUND.length : k
+}
 /**
  * Where to put the labels of a graticule: each meridian's at latitude `meridianLatitude` (default the extent's
  * southern edge) and each parallel's at longitude `parallelLongitude` (default the western edge). Positions are on
  * the sphere; a page projects them and may drop the ones its projection hides.
+ *
+ * With `minSpacingPx` and `projection`, labels whose projected anchors would crowd are left out. Labels are taken
+ * roundest value first: by the first of 90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01
+ * degrees that the value is a multiple of (0 with 90), and among values as round in the order of `lines`
+ * (meridians and parallels both count; `graticule` gives meridians west to east, then parallels south to north). A
+ * label is kept when its anchor lies at least `minSpacingPx` pixels (Euclidean distance) from every label kept
+ * before it. A label the projection puts nowhere (null or not finite) is kept and takes no room. The labels kept
+ * are returned in the order of `lines`. The result depends only on the lines, the options and where the projection
+ * puts the anchors.
  */
-export function graticuleLabels(lines:readonly GraticuleLine[], options:{meridianLatitude?:number; parallelLongitude?:number} = {}):GraticuleLabel[] {
-  return lines.map(line => {
+export function graticuleLabels(lines:readonly GraticuleLine[], options:GraticuleLabelOptions = {}):GraticuleLabel[] {
+  const labels = lines.map(line => {
     const {kind, value} = line.properties, first = line.geometry.coordinates[0]
     const position:LonLat = kind === 'meridian' ? [value, options.meridianLatitude ?? first[1]] : [options.parallelLongitude ?? first[0], value]
     return {kind, value, position, text: graticuleText(kind, value)}
   })
+  const spacing = options.minSpacingPx, project = options.projection
+  if (spacing === undefined) return labels
+  if (!(spacing >= 0) || !project) throw new RangeError('minSpacingPx needs a projection')
+  const kept:number[][] = [], keep = new Set<GraticuleLabel>()
+  for (const label of labels.slice().sort((a, b) => rank(a.value) - rank(b.value))) {
+    const at = project(label.position)
+    // A label the projection puts nowhere takes no room.
+    if (!(at && isFinite(at[0] + at[1]))) keep.add(label)
+    else if (kept.every(p => Math.hypot(at[0] - p[0], at[1] - p[1]) >= spacing)) {kept.push(at); keep.add(label)}
+  }
+  return labels.filter(label => keep.has(label))
 }
