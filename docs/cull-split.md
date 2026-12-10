@@ -28,8 +28,9 @@ import {mollweideFrame} from '@dajiaohuang/orbcraft/projections'
 registerProjectionFrame(equalEarthFrame, orthographicFrame, mollweideFrame)
 ```
 
-`registerExtendedProjections` (and `registerProjection` of any definition with a `frame`)
-registers the frames of the definitions it registers.
+`registerExtendedProjections`, `register()` of an entry `/projections/<id>` (and
+`registerProjection` of any definition with a `frame`) register the frames of the definitions they
+register.
 
 ## Interface
 
@@ -56,9 +57,20 @@ registers the frames of the definitions it registers.
     `stereographicFrame`, `azimuthalEqualAreaFrame`, `azimuthalEquidistantFrame`,
     `gnomonicFrame`, `sinusoidalFrame`, `mollweideFrame`, `eckert4Frame`, `robinsonFrame`.
 
-  The d3 formulas are d3-geo's own raw projections; sinusoidal, Mollweide, Eckert IV and Robinson
-  are written as d3-geo-projection 4.0.0 has them, step for step, with their constants written out
-  (bit for bit the same as 0.15.2's and as d3-geo-projection's over a million samples each).
+  The formulas of the core five are d3-geo's own raw projections. Those of the four azimuthal maps
+  of the catalogue are the raw functions on which the catalogue writes those maps with d3's
+  `geoProjection` (`src/projections/azimuthal.ts`, d3-geo 3.1.2 operation for operation, so d3's
+  numbers to the bit: `tests/unit/frame-maps.spec.mjs` compares them with d3's raw projections),
+  not d3's functions, so that a lazy `/projections/<id>` takes none of d3's azimuthal code into
+  the importer's chunk of d3-geo; a map d3 makes itself is known by them all the same, since a
+  map is known by the points it gives, not by the identity of its formula. Sinusoidal, Mollweide,
+  Eckert IV and Robinson are written as d3-geo-projection 4.0.0 has them, step for step, with
+  their constants written out (bit for bit the same as 0.15.2's and as d3-geo-projection's over a
+  million samples each).
+
+  Each of the eight lives with the definition that carries it, in `src/projections/by-id/<id>.ts`,
+  so `register()` of `/projections/<id>` registers that map's frame and its bundle carries that
+  formula and no other (`tests/unit/frame-split.spec.mjs`).
 
 ## What the culling does
 

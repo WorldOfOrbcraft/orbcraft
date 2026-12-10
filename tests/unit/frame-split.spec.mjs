@@ -57,6 +57,27 @@ describe('frames are registered one map at a time', () => {
       .toEqual([[['azimuthal', true], ['pseudocylindrical', true]], true, null, 8,
         ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide', 'robinson', 'eckert-4', 'sinusoidal']])
   })
+  test('/projections/<id>: register() registers the frame of its map, and createProjection then knows the map', () => {
+    const ids = ['stereographic', 'azimuthal-equal-area', 'azimuthal-equidistant', 'gnomonic', 'sinusoidal', 'mollweide', 'eckert-4', 'robinson']
+    const urls = Object.fromEntries([...ids, 'winkel-tripel'].map(id => [id, JSON.parse(source(`src/projections/by-id/${id}.ts`))]))
+    expect(fresh(`
+      const ids = ${JSON.stringify(ids)}, urls = ${JSON.stringify(urls)}
+      // A map without a frame registers none.
+      const winkel = await import(urls['winkel-tripel'])
+      winkel.register()
+      out.push(frames.registeredProjectionFrames().length)
+      for (const id of ids) {
+        const entry = await import(urls[id])
+        const before = frames.registeredProjectionFrames().length
+        entry.register(); entry.register()
+        const after = frames.registeredProjectionFrames()
+        // One frame more, the one the definition carries, which is the definition /projections holds.
+        const made = core.createProjection(id, {longitude: 30, latitude: 20, zoom: 2}, {width: 800, height: 500})
+        const view = sphereView(made)
+        out.push([id, after.length - before, after.includes(entry.definition.frame), entry.definition === catalogue.extendedProjections.find(d => d.id === id),
+          view?.frame?.raw === entry.definition.frame.raw, view?.frame?.cylindrical === (entry.definition.frame.shape === 'pseudocylindrical')])
+      }`)).toEqual([0, ...ids.map(id => [id, 1, true, true, true, true])])
+  })
   test('a site that makes its d3 maps itself registers their frames, once however often', () => {
     expect(fresh(`
       frames.registerProjectionFrame(catalogue.robinsonFrame, catalogue.robinsonFrame, frames.orthographicFrame)

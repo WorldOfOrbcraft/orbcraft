@@ -17,6 +17,17 @@ const projection = createProjection('mollweide', camera, viewport)
 const choices = projectionCatalog.map(d => ({id: d.id, label: `${d.name.zh} · ${d.name.en}`}))
 ```
 
+A page that offers only a few of them can load each from its own entry, which keeps the importer's chunk small when
+they are loaded later (`docs/editor-api.md`):
+
+```ts
+const {register} = await import('@dajiaohuang/orbcraft/projections/azimuthal-equal-area')
+register()
+```
+
+A menu needs only `projectionNames` (`.` and `/projections`): the names, families and properties of all 50 without
+any d3 projection. `fitZoom(id, viewport, margin)` gives the zoom at which a whole world fits the viewport.
+
 An id that is not registered makes `createProjection` and `normalizeCamera` throw an error that says to register
 it. `invertPoint` keeps its old behaviour for an unknown id (the whole sphere, no latitude limit).
 
@@ -50,7 +61,8 @@ Transverse Mercator is unbounded; its world is the square of a whole turn about 
 The Lambert conformal conic keeps d3's standard parallels (30°, 30°) and its range stops at −60° and 85° because
 the far pole lies at infinity. The other conics keep d3's default standard parallels (0°, 60°); Bonne its 45°;
 satellite d3's distance of 2 radii and no tilt; the azimuthal maps d3's clip angles (stereographic 142°,
-gnomonic 60°, the equal-area and equidistant ones almost 180°).
+gnomonic 60°, the equal-area and equidistant ones almost 180°). Those four are written on d3's `geoProjection` with
+d3-geo 3.1.2's raw functions and scales, equal to d3's own to the bit (`src/projections/azimuthal.ts`).
 
 ## Registering a custom projection
 

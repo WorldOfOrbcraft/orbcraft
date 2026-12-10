@@ -157,6 +157,42 @@ export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel
   point[0] = wrapLongitude(longitude)
   return point as LonLat
 }
+// The world each of the core five draws at scale 1 and centre [0, 0], as [[x0, y0], [x1, y1]]: d3's outline of the
+// sphere (Mercator's clipped to its square band), written out so that fitZoom brings no projection to a bundle. A
+// unit test holds these to the closed forms (Equal Earth 2π / (√3 A1) by the height at l = π/3, Natural Earth
+// π · 0.8707 by its polynomial at φ = π/2, Mercator π, the orthographic disc 1, equirectangular π by π/2).
+const coreWorlds: Readonly<Record<string, UnitBounds>> = {
+  'equal-earth': [[-2.7066299836960748, -1.3173627591574133], [2.7066299836960748, 1.3173627591574133]],
+  mercator: [[-3.141592653589793, -3.141592653589793], [3.141592653589793, 3.141592653589793]],
+  orthographic: [[-1, -1], [1, 1]],
+  equirectangular: [[-3.141592653589793, -1.5707963267948966], [3.141592653589793, 1.5707963267948966]],
+  'natural-earth': [[-2.735384723480633, -1.422390506730596], [2.735384723480633, 1.422390506730596]],
+}
+const coreUnitWidths: Readonly<Record<string, number>> = {'equal-earth': 5.413259967393, mercator: TAU, orthographic: Math.PI, equirectangular: TAU, 'natural-earth': 5.471}
+/**
+ * The zoom at which the whole world of a projection fits the viewport, `margin` CSS pixels clear of every edge, with
+ * the camera at longitude 0, latitude 0 (the centre of the viewport is the projection of [0, 0]). A world that does
+ * not lie evenly about that point (the conics, Bonne) is fitted by its farther side, so it fits but may not fill the
+ * viewport. The world is what createProjection draws: d3's outline of the sphere for the core five (Mercator its
+ * square), `bounds()` for the rest; at zoom z it is 256 · 2^z pixels wide when `bounds` sets the width. Not clamped to
+ * any zoom limits: normalizeCamera does that.
+ */
+export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): number {
+  let world = coreWorlds[kind], width = coreUnitWidths[kind]
+  if (!world) {
+    const definition = registered.get(kind)
+    if (!definition) throw Error(`Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
+    if (!definition.bounds) throw Error(`Projection ${kind} gives no bounds to fit`)
+    world = definition.bounds()
+    width = unitWidth(definition)
+  }
+  const [[x0, y0], [x1, y1]] = world
+  const halfWidth = viewport.width / 2 - margin, halfHeight = viewport.height / 2 - margin
+  if (!(halfWidth > 0 && halfHeight > 0)) throw RangeError('The margin leaves no room in the viewport')
+  // At zoom z a unit of the projection is 256 · 2^z / width pixels.
+  const fit = Math.min(halfWidth / Math.max(-x0, x1), halfHeight / Math.max(-y0, y1)) * width / 256
+  return Math.log2(fit)
+}
 export function panCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   let next = camera
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 24))
