@@ -1,6 +1,6 @@
 // Seeded views of the maps whose formula is known (`ViewFrame`), with lines and polygons near them, for comparing
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
-// views of it; `bun tests/unit/frame-corpus.mjs <views> <seed>` runs as many as asked and prints the counts.
+// views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar] [sharpness] [meridians]` runs as many as asked and prints the counts.
 import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic} from 'd3-geo'
 import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
@@ -28,11 +28,48 @@ export const pointsOf = geometry => !geometry ? 0 : geometry.type === 'LineStrin
     : geometry.coordinates.reduce((sum, polygon) => sum + polygon.reduce((total, ring) => total + ring.length, 0), 0)
 
 /**
+ * Points on exact meridians: the geographic meridian of the centre of a view and the one opposite, meridians of the
+ * turned sphere (through the poles d3 measures against, the meridian of the centre of its clip circle among them) and
+ * the meridians opposite, and the poles of both. `count` points, most of them on one meridian or its opposite, so
+ * that many edges run along a meridian, as borders along 0° do on a globe centred on 0°.
+ */
+export function meridional(random, projection, count) {
+  const rotation = geoRotation(projection.rotate()), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
+  const turned = random() < 0.6, base = turned ? [0, 180, -180, 90, -90, random() * 360 - 180][Math.floor(random() * 6)] : [-projection.rotate()[0], 0, 180, -180][Math.floor(random() * 4)]
+  const latitude = () => random() < 0.3 ? (random() < 0.5 ? -1 : 1) * 90 * (1 - random() * random() * 0.2) : random() * 180 - 90
+  const out = []
+  for (let i = 0; i < count; i++) {
+    const pick = random()
+    const lon = pick < 0.7 ? base : pick < 0.85 ? base + 180 : NaN
+    if (pick < 0.85) out.push(turned ? rotation.invert([wrap(lon), latitude()]) : [wrap(lon) === -180 && random() < 0.5 ? 180 : wrap(lon), latitude()])
+    else if (pick < 0.95) out.push(random() < 0.5 ? [random() * 360 - 180, random() < 0.5 ? 90 : -90] : rotation.invert([random() * 360 - 180, random() < 0.5 ? 90 : -90]))
+    else out.push([random() * 360 - 180, random() * 180 - 90])
+  }
+  return out
+}
+
+/**
+ * A closed ring on exact meridians (`meridional`): half the time a sliver of two such points and a third a little off
+ * the meridian of one of them, wound either way, so that an edge along a meridian is all a small polygon holds.
+ */
+export function meridionalRing(random, projection) {
+  let out
+  if (random() < 0.5) {
+    const [a, b] = meridional(random, projection, 2), off = 10 ** (random() * 3 - 3) * (random() < 0.5 ? -1 : 1), by = random() < 0.5 ? b : a
+    const c = [Math.max(-180, Math.min(180, by[0] + off)), random() < 0.3 ? (a[1] + b[1]) / 2 : by[1]]
+    out = random() < 0.5 ? [a, b, c] : [a, c, b]
+  } else out = meridional(random, projection, 3 + Math.floor(random() * (random() < 0.5 ? 6 : 40)))
+  out.push(out[0])
+  return out
+}
+
+/**
  * Runs `views` seeded views, cycling through `maps` (names of PSEUDOCYLINDRICAL and AZIMUTHAL), 12 geometries a
  * view, a third of them polygons, and counts what is left out. `wrong` counts geometries of which d3 draws another
- * path than of the whole.
+ * path than of the whole. A share `meridians` of the geometries are made of points on exact meridians and the poles
+ * (`meridional`, `meridionalRing`).
  */
-export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, onWrong}) {
+export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
@@ -86,7 +123,10 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
     if (sphereView(projection)?.frame) stats.framed++
     for (let k = 0; k < perView; k++) {
       const several = random() < 0.3, polygon = k % 3 === 2
-      const geometry = polygon ? several ? {type: 'MultiPolygon', coordinates: [[ring(near)], holed(near), [ring(near)]]} : {type: 'Polygon', coordinates: random() < 0.3 ? holed(near) : [ring(near)]}
+      const exact = () => polygon ? meridionalRing(random, projection) : meridional(random, projection, 2 + Math.floor(random() * (random() < 0.5 ? 6 : 40)))
+      const geometry = meridians > 0 && random() < meridians ? polygon ? {type: several ? 'MultiPolygon' : 'Polygon', coordinates: several ? [[exact()], [ring(near), exact()]] : [exact()]}
+        : {type: several ? 'MultiLineString' : 'LineString', coordinates: several ? [exact(), line(near), exact()] : exact()}
+        : polygon ? several ? {type: 'MultiPolygon', coordinates: [[ring(near)], holed(near), [ring(near)]]} : {type: 'Polygon', coordinates: random() < 0.3 ? holed(near) : [ring(near)]}
         : several ? {type: 'MultiLineString', coordinates: [line(near), line(near), line(near)]} : {type: 'LineString', coordinates: line(near)}
       let whole
       // d3 itself fails on a few lines under a wide clip circle.
@@ -111,9 +151,9 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
  * Seeded views under a clip circle with polygons round the poles of the turned sphere and across the circle: rings
  * round a pole either way, wound twice, with a point on the pole or an edge across it, with holes, crossing the
  * circle or lying wholly outside or inside it. Counts as `runCorpus` does, and `held` the polygons that lie round a
- * pole and of which nothing is given to d3.
+ * pole and of which nothing is given to d3. A share `meridians` of the rings lie on exact meridians (`meridionalRing`).
  */
-export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, onWrong}) {
+export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
@@ -136,7 +176,7 @@ export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, on
     projection.translate([w / 2 + (random() - 0.5) * w * random(), h / 2 + (random() - 0.5) * h * random()])
     projection.clipExtent([[0, 0], [w, h]]).precision([0, Math.SQRT1_2, 0.7, 2][Math.floor(random() * 4)])
     if (cylinder || random() < 0.4 + sharpness / 2) projection.clipAngle(name === 'geoGnomonic' ? 5 + random() * 84 : 5 + random() * 165)
-    const rotation = geoRotation(projection.rotate()), angle = projection.clipAngle(), half = Math.abs(angle - 90) < 1e-9
+    const rotation = geoRotation(projection.rotate()), angle = projection.clipAngle()
     // Poles of the turned sphere, the geographic poles, and points on, inside and outside the circle.
     const centres = () => {
       const pick = random()
@@ -160,10 +200,8 @@ export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, on
       const base = random() * 360, spread = 20 + random() * 200
       for (let i = 0; i < count; i++) {
         const pick = random()
-        // Under a circle that is not half the globe, d3 draws chords for edges along a meridian (`circleHeld`); views
-        // cull polygons that lie wholly beyond them without asking, so those are kept off exact meridians here.
         const exact = pick < 0.15 ? [0, 180, -180][Math.floor(random() * 3)] : pick < 0.25 ? Math.round(base / 90) * 90 + 180 : NaN
-        const lon = Number.isNaN(exact) ? base - i * spread / count : half ? exact : exact + (random() - 0.5) * 0.01
+        const lon = Number.isNaN(exact) ? base - i * spread / count : exact
         const lat = pick > 0.85 ? pole : pole * (0.2 + random() * 0.8)
         out.push(rotation.invert([wrap(lon), lat]))
       }
@@ -171,7 +209,8 @@ export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, on
       out.push(out[0])
       return out
     }
-    const shape = () => random() < sharpness ? sharp() : ring()
+    // Rings on exact meridians and the poles (`meridionalRing`).
+    const shape = () => meridians > 0 && random() < meridians ? meridionalRing(random, projection) : random() < sharpness ? sharp() : ring()
     const inView = viewGeometry(projection), view = sphereView(projection)
     stats.views++
     for (let k = 0; k < perView; k++) {
@@ -199,6 +238,6 @@ if (import.meta.main) {
   const views = Number(process.argv[2] ?? 1000), seed = Number(process.argv[3] ?? 1)
   const only = process.argv[4] && process.argv[4] !== 'polar' ? process.argv[4].split(',') : undefined
   const started = performance.now()
-  const stats = (process.argv[4] === 'polar' ? runPolarCorpus : runCorpus)({views, seed, maps: only, sharpness: Number(process.argv[5] ?? 0), onWrong: ({name, projection}) => console.log('wrong', name, projection.rotate(), projection.scale(), projection.precision(), projection.clipAngle(), projection.clipExtent())})
+  const stats = (process.argv[4] === 'polar' ? runPolarCorpus : runCorpus)({views, seed, maps: only, sharpness: Number(process.argv[5] ?? 0), meridians: Number(process.argv[6] ?? 0), onWrong: ({name, projection}) => console.log('wrong', name, projection.rotate(), projection.scale(), projection.precision(), projection.clipAngle(), projection.clipExtent())})
   console.log(JSON.stringify({...stats, seconds: Math.round((performance.now() - started) / 1000)}))
 }
