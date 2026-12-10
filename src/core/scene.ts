@@ -1,3 +1,4 @@
+import {coreProjectionIds} from './projectionIds'
 import type {Bounds, Camera, ElevationGrid, Planet, VectorLayer} from './types'
 export interface ScalarLayer {id: string; kind: 'scalar'; grid: ElevationGrid; blend?: {grid: ElevationGrid; mix: number}; domain: [number, number]; palette: readonly string[]; opacity: number}
 export interface ClassLayer {id: string; kind: 'classes'; grid: ElevationGrid; colors: Readonly<Record<number, string>>; opacity: number}
@@ -40,6 +41,6 @@ export function temporalScalarLayer(style: Omit<ScalarLayer, 'grid' | 'blend'>, 
 }
 export interface BackendCapabilities {id: string; label: string; projections: readonly string[]; terrain: boolean; editing: boolean; hostScene: boolean}
 export const builtInBackends: readonly BackendCapabilities[] = [
-  {id: 'canvas', label: 'Canvas / D3', projections: ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'], terrain: true, editing: true, hostScene: false},
+  {id: 'canvas', label: 'Canvas / D3', projections: coreProjectionIds, terrain: true, editing: true, hostScene: false},
   {id: 'three', label: 'Three.js / WebGL2', projections: ['globe'], terrain: true, editing: true, hostScene: true},
 ]

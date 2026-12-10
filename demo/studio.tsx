@@ -2,13 +2,16 @@ import {StrictMode, useEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {PlanetCanvas} from '../src/react'
 import {ThreeCanvas} from '../src/three'
-import {projections, resolveQuality, type QualityOptions, type QualityPreset, type LonLat, type MapSelection, type ProjectionId, type SurfaceLayer} from '../src/index'
+import {resolveQuality, type QualityOptions, type QualityPreset, type LonLat, type MapSelection, type ProjectionId, type SurfaceLayer} from '../src/index'
+import {projectionCatalog, registerExtendedProjections} from '../src/projections'
 import {EditHistory, decodeProject, encodeProject, draftFeature, TerrainStroke, replayStroke, type WorldProject} from '../src/editor'
 import {worldPacks, stellarisClasses, stellarisSurfaceLayer} from '../src/worlds'
 import {generateTerrain} from '../src/terrain/procedural'
 import {runSimulation, type KinematicPlate, type PlateDriftResult} from '../src/simulation'
 import './style.css'
 import './studio.css'
+registerExtendedProjections()
+const projections = projectionCatalog.map(d => d.id)
 type Tool = 'navigate' | 'point' | 'line' | 'polygon' | 'raise' | 'lower' | 'flatten'
 const referencePlates: readonly KinematicPlate[] = [
   {id: 'western', center: [-110, 20], pole: [-65, 71], degreesPerMyr: -.42},

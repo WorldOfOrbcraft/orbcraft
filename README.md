@@ -33,6 +33,7 @@ bun add ./dajiaohuang-orbcraft-0.14.4.tgz
 | `/data/geotiff`、`/data/pmtiles`、`/data/xyz` | 分别加载对应解码器；XYZ 和高程像素解码无需额外依赖。 |
 | `/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points` | 无额外依赖。分别读取 Mapbox 矢量瓦片（含按视图取瓦片）、TopoJSON（要素与边界网）、Terrarium/Terrain-RGB 地形瓦片的编解码与拼成 `ElevationGrid`、CSV/TSV 坐标表与 GPX、KML。能力与限制见 `docs/adapters.md`。 |
 | `/data` | GeoTIFF/COG 使用 `geotiff`，PMTiles 使用 `pmtiles`。普通 XYZ 无需额外依赖。 |
+| `/projections` | `d3-geo-projection@4.0.0`（随包安装）。45 种可反投影的投影，注册后 `createProjection` 等函数即可使用；见 `docs/projections.md`。 |
 | `/procedural`、`/integrations/procedural` | `three`、`procedural-planets@0.5.1` |
 | `/integrations/maplibre` | `maplibre-gl` |
 | `/integrations/cesium` | `cesium` |

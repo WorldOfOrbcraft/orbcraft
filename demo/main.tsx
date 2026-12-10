@@ -1,10 +1,14 @@
 import {StrictMode, useMemo, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {PlanetCanvas} from '../src/react'
-import {projections, surfaceDistanceM, type Camera, type MapSelection, type ProjectionId} from '../src/index'
+import {surfaceDistanceM, type Camera, type MapSelection, type ProjectionId} from '../src/index'
+import {projectionCatalog, registerExtendedProjections} from '../src/projections'
 import {planet, layers, makeTerrain} from './planet'
 import './style.css'
-const names: Record<ProjectionId, string> = {'orthographic': '球面 · Orthographic', 'equal-earth': '等积 · Equal Earth', 'mercator': '墨卡托 · Mercator', 'equirectangular': '等距圆柱 · Equirectangular', 'natural-earth': '自然地球 · Natural Earth'}
+registerExtendedProjections()
+const legacyNames: Partial<Record<ProjectionId, string>> = {'orthographic': '球面 · Orthographic', 'equal-earth': '等积 · Equal Earth', 'mercator': '墨卡托 · Mercator', 'equirectangular': '等距圆柱 · Equirectangular', 'natural-earth': '自然地球 · Natural Earth'}
+const names = Object.fromEntries(projectionCatalog.map(d => [d.id, legacyNames[d.id] ?? `${d.name.zh} · ${d.name.en}`])) as Record<ProjectionId, string>
+const projections = projectionCatalog.map(d => d.id)
 function App() {
   const [camera, setCamera] = useState<Camera>({longitude: 0, latitude: 0, zoom: 1.7})
   const [projection, setProjection] = useState<ProjectionId>('orthographic')
