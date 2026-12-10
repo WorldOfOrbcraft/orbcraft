@@ -23,9 +23,11 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     await install()
     const packageDir = join(root, 'node_modules/@dajiaohuang/orbcraft')
     const pkg = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'))
-    for (const target of Object.values(pkg.exports)) {
-      await access(join(packageDir, target.types))
-      await access(join(packageDir, target.import))
+    // `./projections/*` stands for each projection of the catalogue; two of them are tried here.
+    const ids = ['azimuthal-equal-area', 'mollweide']
+    for (const [name, target] of Object.entries(pkg.exports)) for (const id of name.includes('*') ? ids : ['']) {
+      await access(join(packageDir, target.types.replace('*', id)))
+      await access(join(packageDir, target.import.replace('*', id)))
     }
     for (const dep of ['react', 'three', 'itowns']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
@@ -34,7 +36,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // entry has to be placed in one of these lists.
     const bare = ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
       'content', 'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards',
-      'render/worker', 'server', 'projections', 'geodesy', 'guides',
+      'render/worker', 'server', 'projections', 'projections/*', 'geodesy', 'guides',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/popup', 'react/editor', 'three', 'three/react', 'data/geotiff', 'procedural']
@@ -53,7 +55,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
       `], {cwd: root})
-      importSubpaths(runtime, bare)
+      importSubpaths(runtime, bare.flatMap(path => path.includes('*') ? ids.map(id => path.replace('*', id)) : [path]))
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'
         import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'

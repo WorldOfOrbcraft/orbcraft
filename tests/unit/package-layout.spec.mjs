@@ -39,12 +39,40 @@ function needed(file) {
   return seen
 }
 
+// An export with a `*` stands for one entry for each projection of the catalogue.
+const {extendedProjectionIds} = await import(pathToFileURL(join(root, 'src/core/projectionIds.ts')).href)
+const expanded = Object.entries(pkg.exports).flatMap(([name, target]) => name.includes('*')
+  ? extendedProjectionIds.map(id => [name.replace('*', id), {types: target.types.replace('*', id), import: target.import.replace('*', id)}])
+  : [[name, target]])
+
 test('every export of package.json has its script and its types', () => {
   const missing = []
-  for (const [name, target] of Object.entries(pkg.exports)) {
+  for (const [name, target] of expanded) {
     for (const path of [target.import, target.types]) if (!existsSync(join(root, path))) missing.push(`${name}: ${path}`)
   }
   expect(missing).toEqual([])
+})
+
+test('./projections/* names the 45 projections of the catalogue and nothing else of the package', async () => {
+  const pattern = pkg.exports['./projections/*']
+  expect(pattern).toEqual({types: './dist/types/projections/by-id/*.d.ts', import: './dist/projections/by-id/*.js'})
+  // The only pattern: every other export names one file.
+  expect(Object.keys(pkg.exports).filter(name => name.includes('*'))).toEqual(['./projections/*'])
+  const folder = join(dist, 'projections/by-id')
+  expect(readdirSync(folder).filter(name => name.endsWith('.js')).map(name => name.slice(0, -3)).sort()).toEqual([...extendedProjectionIds].sort())
+  expect(readdirSync(join(dist, 'types/projections/by-id')).map(name => name.replace(/\.d\.ts$/, '')).sort()).toEqual([...extendedProjectionIds].sort())
+  // Each holds the very definition /projections holds, so registering both ways is the same registration.
+  const catalogue = await import(pathToFileURL(join(dist, 'projections.js')).href)
+  for (const [i, id] of extendedProjectionIds.entries()) {
+    const entry = await import(pathToFileURL(join(folder, id + '.js')).href)
+    expect(Object.keys(entry).sort()).toEqual(['definition', 'register'])
+    expect(entry.definition).toBe(catalogue.extendedProjections[i])
+  }
+  // A file of one projection takes nothing of the others.
+  const others = file => [...needed(file)].map(named).filter(path => path.startsWith('projections/by-id/'))
+  expect(others(join(folder, 'mollweide.js'))).toEqual(['projections/by-id/mollweide.js'])
+  expect([...needed(join(folder, 'azimuthal-equal-area.js'))].map(named).sort()).toEqual(
+    ['core/angles.js', 'core/projection.js', 'core/projectionIds.js', 'core/types.js', 'projections/azimuthal.js', 'projections/by-id/azimuthal-equal-area.js', 'projections/define.js'])
 })
 
 test('no file of the package sits in a folder called node_modules, which npm leaves out of a package', () => {

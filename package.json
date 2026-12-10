@@ -235,6 +235,10 @@
       "types": "./dist/types/projections/index.d.ts",
       "import": "./dist/projections.js"
     },
+    "./projections/*": {
+      "types": "./dist/types/projections/by-id/*.d.ts",
+      "import": "./dist/projections/by-id/*.js"
+    },
     "./procedural": {
       "types": "./dist/types/procedural/index.d.ts",
       "import": "./dist/procedural.js"

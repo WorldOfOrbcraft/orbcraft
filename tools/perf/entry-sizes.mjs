@@ -37,6 +37,12 @@ const probes = [
   ['/react/content TimeAxis', './react/content', ['TimeAxis']],
   ['/editor createEditState, execute, undo, redo', './editor', ['createEditState', 'execute', 'undo', 'redo']],
   ['/editor decodeProject, encodeProject', './editor', ['decodeProject', 'encodeProject']],
+  ['/editor VectorEditor', './editor', ['VectorEditor']],
+  ['. projectionNames', '.', ['projectionNames']],
+  ['. fitZoom', '.', ['fitZoom']],
+  ['/projections registerExtendedProjections', './projections', ['registerExtendedProjections']],
+  ['/projections/azimuthal-equal-area register', './projections/azimuthal-equal-area', ['register']],
+  ['/projections/mollweide register', './projections/mollweide', ['register']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
 ]
 
@@ -56,13 +62,26 @@ async function measure(name, code, target = 'browser') {
   return {bytes, gzip}
 }
 
+/** The target of an entry, an export with a `*` (`./projections/*`) standing for each name it matches. */
+function targetOf(entry) {
+  if (pkg.exports[entry]) return pkg.exports[entry]
+  for (const [pattern, target] of Object.entries(pkg.exports)) {
+    const [head, tail] = pattern.split('*')
+    if (tail === undefined || !entry.startsWith(head) || !entry.endsWith(tail)) continue
+    const name = entry.slice(head.length, entry.length - tail.length)
+    return {types: target.types.replace('*', name), import: target.import.replace('*', name)}
+  }
+}
+
 const rows = []
 try {
   for (const [entry, target] of Object.entries(pkg.exports)) {
+    // A pattern stands for many entries; the probes take some of them.
+    if (entry.includes('*')) continue
     rows.push({name: entry, ...await measure('entry' + entry, `export * from ${JSON.stringify(join(root, target.import))}\n`, entry === './server' ? 'node' : 'browser')})
   }
   for (const [name, entry, symbols] of probes) {
-    const target = pkg.exports[entry]
+    const target = targetOf(entry)
     if (!target) continue
     const exported = await import(join(root, target.import)).catch(() => null)
     if (exported && symbols.some(symbol => !(symbol in exported))) continue
