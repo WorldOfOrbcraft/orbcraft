@@ -62,8 +62,9 @@ export class EditHistory<T> {
   get canRedo() {return this.redoStack.length > 0}
 }
 
-const knownIds: ReadonlySet<string> = new Set([...coreProjectionIds, ...extendedProjectionIds])
+// Built on first use: a spread at the top of the module stays in every bundle that imports from it.
+let knownIds: ReadonlySet<string> | undefined
 /** Whether a value names a projection of the catalogue or a custom one (`custom:<name>`); it need not be registered yet. */
 export function isProjectionId(value: unknown): value is import('../core/types').ProjectionId {
-  return typeof value === 'string' && (knownIds.has(value) || /^custom:.+/.test(value))
+  return typeof value === 'string' && ((knownIds ??= new Set([...coreProjectionIds, ...extendedProjectionIds])).has(value) || /^custom:.+/.test(value))
 }
