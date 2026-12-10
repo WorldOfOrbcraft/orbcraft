@@ -54,6 +54,20 @@ const probes = [
   ['/projections/conic-conformal register', './projections/conic-conformal', ['register']],
   ['/projections/stereographic definition', './projections/stereographic', ['definition']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
+  ['. createProjection', '.', ['createProjection']],
+  ['. matchZoom', '.', ['matchZoom']],
+  ['. registerProjection', '.', ['registerProjection']],
+  ['. mollweideLabel', '.', ['mollweideLabel']],
+  ['/projections/conic-equal-area register', './projections/conic-equal-area', ['register']],
+  ['/projections/transverse-mercator register', './projections/transverse-mercator', ['register']],
+  ['/data/points readGpx, readKml, readPointTable', './data/points', ['readGpx', 'readKml', 'readPointTable']],
+  ['/data/points writeDelimited, writeKml, writeGpx', './data/points', ['writeDelimited', 'writeKml', 'writeGpx']],
+  ['/data/points writeDelimited, writeKmlPoints, writeGpxWaypoints', './data/points', ['writeDelimited', 'writeKmlPoints', 'writeGpxWaypoints']],
+  ['/guides graticuleLabels', './guides', ['graticuleLabels']],
+  ['/guides triaxialDistortion, groundFrame', './guides', ['triaxialDistortion', 'groundFrame']],
+  ['/geodesy Ellipsoid', './geodesy', ['Ellipsoid']],
+  ['/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse', './geodesy', ['triaxialGeodesicDirect', 'triaxialGeodesicInverse']],
+  ['/overlays viewGeometry, setViewIdle, sliceIdle', './overlays', ['viewGeometry', 'setViewIdle', 'sliceIdle']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
