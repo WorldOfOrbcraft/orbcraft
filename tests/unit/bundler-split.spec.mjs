@@ -181,8 +181,12 @@ describe('loading /projections or /editor on demand leaves the first screen as i
   test('Rollup (Vite 7): no byte of d3 more in the first screen', async () => {
     const core = await firstScreen('rollup', 'core', [splitModules()])
     for (const scenario of ['projections', 'editor']) expect([scenario, (await firstScreen('rollup', scenario, [splitModules()])).d3]).toEqual([scenario, core.d3])
-    // Without the parts, d3's projections and containment are written into the first screen.
-    expect((await firstScreen('rollup', 'projections', [])).d3 - (await firstScreen('rollup', 'core', [])).d3).toBeGreaterThan(5000)
+    // Without the parts, d3's projections and containment are written into the first screen. Since the azimuthal
+    // projections are written on geoProjection (0.15.3), /projections leaves about 4.2 kB of d3 there (the conics and
+    // transverse Mercator), /editor about 6.1 kB.
+    const bare = (await firstScreen('rollup', 'core', [])).d3
+    expect((await firstScreen('rollup', 'projections', [])).d3 - bare).toBeGreaterThan(3000)
+    expect((await firstScreen('rollup', 'editor', [])).d3 - bare).toBeGreaterThan(5000)
   }, 120000)
   test('Vite 8 (Rolldown), minified: /projections adds at most 450 B gzip to the first screen (the import itself)', async () => {
     const growth = async plugins => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
