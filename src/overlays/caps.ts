@@ -675,9 +675,11 @@ const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
  * cuts it or may read it as the rest of the globe, it comes within 10° of a pole of the turned
  * sphere, or the view has no sides. 3 is for a polygon whose cap lies beyond the view but
  * reaches the cut of the map or holds a pole of the turned sphere: nothing of it is drawn when
- * `seamHeld` says so of its rings, and d3 has to be given all of it otherwise.
+ * `seamHeld` says so of its rings, and d3 has to be given all of it otherwise. 4 is for a polygon
+ * under a view without sides on a map whose formula is known and that has no clip circle: it is
+ * drawn, and its ring points may be thinned with `thinFramed`.
  */
-export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 {
+export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 | 4 {
   const x = cap[0], y = cap[1], z = cap[2]
   const marks = view.marks, seam = view.seam
   // What d3 has to see whole, when it is drawn at all.
@@ -719,11 +721,13 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   // along the edge of the map is joined along that edge, by points that the cap does not hold.
   const frame = view.frame
   if (frame && !asked && !(polygon && whole) && beyondFrame(frame, cap)) return 0
-  if (asked || whole || !view.sides) return 1
+  if (asked || whole) return 1
+  // Without sides, the rings of a polygon may still be thinned against the formula of a map that has no clip circle.
+  if (!view.sides && !(polygon && frame && !view.outer)) return 1
   // The two poles come first among the marks.
   const near = cap[4] * POLE_COS - cap[5] * POLE_SIN
   for (let k = 0; k < 6; k += 3) if (x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > near) return 1
-  return 2
+  return view.sides ? 2 : 4
 }
 
 /**
@@ -1089,3 +1093,74 @@ export function thinLine(line: readonly Position[], unit: Float64Array, sides: V
   return left
 }
 
+/** The fewest edges of a ring that are tried as a run beyond one side of the clip rectangle, and the step to the next try when they are not. */
+const FRAME_RUN = 32, FRAME_STEP = 16
+
+/**
+ * The polygons as a clip rectangle on a map whose formula is known needs them: every run of
+ * ring points whose cap the map puts beyond one side of the rectangle (`beyondFrame`) is
+ * replaced by its two ends. Returns the list it was given when nothing can be left out. Pass the
+ * rings wound as they will be drawn, their points as `unitsOf(ring, true)` gives them, and the
+ * frame of a view under which `capState` answers 4 for a cap that holds the polygons.
+ *
+ * A run is tried from 32 edges on, and while its cap lies beyond a side it is doubled. What d3
+ * draws inside the rectangle is the same. The arc that stands for a run lies in the cap of the
+ * run, which is narrower than a hemisphere, so every point that d3 passes to the rectangle of
+ * the run or of the arc is the map of a point of that cap, and lies beyond the same side: the
+ * edges that enter the rectangle are the ones the polygon had, with the same ends, so d3 cuts
+ * them at the same places, and the path beyond the side that it leaves out is replaced by
+ * another between the same two points within the half plane beyond that side, which neither
+ * crosses the rectangle nor winds otherwise round any of its corners, so d3 closes the outline
+ * along the same stretch of the border. There is no clip circle, so d3 takes no point for the
+ * one before it. A polygon is given whole when what would be left of it does not enclose an
+ * area clockwise on balance: d3 would read that as the rest of the globe.
+ */
+export function thinFramed(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], frame: ViewFrame): readonly Position[][][] {
+  let out: Position[][][] | null = null
+  for (let a = 0; a < polygons.length; a++) {
+    const polygon = polygons[a], unit = units[a]
+    let total = 0
+    for (const ring of polygon) total += ring.length
+    if (stay.length < total) stay = new Int32Array(total * 2)
+    counts.length = 0
+    let at = 0, changed = false
+    for (let h = 0; h < polygon.length; h++) {
+      const count = polygon[h].length - 1, points = unit[h], start = at
+      if (count > 0) {
+        for (let s = 0; s < count - 1;) {
+          // The farthest end of a run from s whose cap lies beyond one side.
+          let size = FRAME_RUN, e = Math.min(count - 1, s + size), gone = -1
+          while (e - s >= 2) {
+            const cap = capOfUnits(points.subarray(s * 3, e * 3 + 3), e - s + 1)
+            if (!cap || !beyondFrame(frame, cap)) break
+            gone = e
+            if (e === count - 1) break
+            size *= 2; e = Math.min(count - 1, s + size)
+          }
+          if (gone > 0) {stay[at++] = s; s = gone; changed = true; continue}
+          const stop = Math.min(count - 1, s + FRAME_STEP)
+          for (; s < stop; s++) stay[at++] = s
+        }
+        stay[at++] = count - 1
+      }
+      counts.push(at - start)
+    }
+    if (!changed || !clockwise(unit, counts)) {out?.push(polygon); continue}
+    const rings: Position[][] = []
+    at = 0
+    for (let h = 0; h < polygon.length; h++) {
+      const n = counts[h], ring = polygon[h]
+      if (n >= ring.length - 1) rings.push(ring)
+      else {
+        const left: Position[] = new Array(n + 1)
+        for (let k = 0; k < n; k++) left[k] = ring[stay[at + k]]
+        // The point d3 leaves out.
+        left[n] = ring[ring.length - 1]
+        rings.push(left)
+      }
+      at += n
+    }
+    (out ??= polygons.slice(0, a)).push(rings)
+  }
+  return out === null ? polygons : out
+}

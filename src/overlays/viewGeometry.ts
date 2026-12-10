@@ -1,6 +1,6 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
-import {TIGHT, capOfPolygons, capOfUnits, capState, clearOfCircle, seamHeld, sphereView, stretchUnseen, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {TIGHT, capOfPolygons, capOfUnits, capState, clearOfCircle, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
@@ -149,10 +149,11 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
   if (!cap) return polygon
   const state = capState(view, cap)
   if (state === 0) return null
-  if (state === 1 || state === 2 && shape.points < THIN_FROM) return polygon
+  if (state === 1 || state !== 3 && shape.points < THIN_FROM) return polygon
   one[0] = polygon
   oneUnits[0] = shape.units ??= polygon.map(ring => unitsOf(ring, true))
   if (state === 3) return seamHeld(view, cap, oneUnits) ? null : polygon
+  if (state === 4) return thinFramed(one, oneUnits, view.frame!)[0]
   const left = thinPolygons(one, oneUnits, view.sides!)
   return left === one ? polygon : left ? left[0] : null
 }
@@ -208,7 +209,9 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * outline. On a map whose formula is known (`ViewFrame`: five azimuthal maps under their clip
  * circle, and Mercator, equirectangular, Equal Earth, Natural Earth, sinusoidal, Mollweide,
  * Eckert IV and Robinson maps) a stretch or a polygon also goes when the map itself puts all of
- * it beyond one side of the clip rectangle, at any precision and with `precision(0)`. Any other projection whose
+ * it beyond one side of the clip rectangle, at any precision and with `precision(0)`, and on
+ * such a map without a clip circle a polygon of 64 ring points or more is given without the runs
+ * of them that it puts beyond one side where the view has no sides (`thinFramed`). Any other projection whose
  * clip rectangle cannot be judged (none, `precision(0)` or a coarse precision, most of the globe
  * shown) leaves only what its clip circle hides to be told, and one without a circle then
  * returns everything.
