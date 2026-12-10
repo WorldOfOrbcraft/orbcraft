@@ -38,6 +38,7 @@ The lockfile verifies package integrity during a clean install.
 | /projections | 45 more invertible projections for the core registry, the catalogue of all 50, bounds measurement for custom ones |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
+| /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
 | /worlds | authored example packs and provenance |
 | /procedural | procedural gas planet instances, host renderer, settings and baking |
 | /integrations | optional independent engine bridges and 3D Tiles module |
