@@ -322,6 +322,148 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.6 (four lines of work merged on `next` from 0.15.5: graticule
+labels and the select tool, the `/bundler` plugins, projection bounds and
+centre scales, and the view culling in development; the write-ups are
+`docs/labels-0156.md`, `docs/bundler-0156.md`, `docs/proj-0156.md` and
+`docs/cull-dev-0156.md`; sizes against 0.15.5: `docs/entry-sizes.md`). Every
+new option left out behaves as 0.15.5 did, with the changes of behaviour marked
+**Changed** below: graticule labels under `seamLabels: 'both'` and under
+`measure`, the bounds of three maps and of a site's measured bounds, the
+centre scales `matchZoom` reads and the definitions it refuses, `register()`,
+the development warning and the points the culling asks of a framed map, and
+the sizes.
+
+New exports, by entry:
+
+- `/overlays`: `cullingState` and the types `CullingState`, `CullingMode`,
+  `CullingReason`.
+- `/projections`: `measureCentreScale`.
+- `/editor`: the type `PointerDownOptions`.
+- `/bundler`: `copySharedChunks`, `copyChunks`, `DEFAULT_COPY_MAX_BYTES`,
+  `firstScreenGuard`, `misplacedModules` and the types `CopiedChunk`,
+  `CopyChunksOptions`, `CopySharedChunksOptions`, `CopySharedChunksPlugin`,
+  `FirstScreenGuardOptions`, `FirstScreenGuardPlugin`, `FirstScreenModule`.
+
+New fields and options on existing exports: `ProjectionDefinition.centreScale`
+(`.` and `/projections`); `GraticuleLabelOptions.order` and `.step`, and
+`GraticuleLabel.side` (`/guides`); `VectorEditorOptions.keepSelection` and
+`pointerDown(pixel, projection, {keepSelection})` (`/editor`, and
+`useVectorEditor` of `/react/editor` passes it on).
+
+No entry is added or removed; the new functions are in the entries that hold
+their kind (`/bundler` is build-time and runs in Node), and a page that does
+not import them carries none of their code (the shaking tests of each line hold
+this).
+
+- **`graticuleLabels`** (`/guides`): `order: 'roundest' | 'parallels-first'`
+  (default `roundest`, 0.15.5's; `parallels-first` lets every parallel claim
+  its room before every meridian, Evo's rule) and `step: [lonDeg, latDeg]`
+  (only lines on multiples of the steps are labelled; others take no room).
+  The result is still in the order of `lines`.
+  **Changed under `seamLabels: 'both'` (#54):** an anchor is somewhere only if
+  the projection gives a finite pixel and its `stream` keeps the point (d3's
+  clip angle and clip extent both count): an azimuthal map with `clipAngle`
+  (Stellaris, 179.999°) no longer gets a second 180° off its disc; a label
+  whose anchor is nowhere is left out. **Changed (#56):** a linear plane frame
+  (`planeFrameProjection`, d3's `geoIdentity`) has no seam, and a ±180°
+  meridian there is now labelled at both ends. **Changed under `measure`
+  (#55):** two boxes whose gap is exactly 0 crowd (the later is left out;
+  0.15.5 kept both); with `minSpacingPx` a gap equal to it is still enough.
+  Each label of a meridian labelled at both edges carries `side: 'left' |
+  'right'` (others have no `side`, so their JSON is 0.15.5's). Without these
+  options the result is 0.15.5's to the byte.
+- **`VectorEditor` `keepSelection`** (#52): `new VectorEditor({keepSelection:
+  true})`, or for one press `pointerDown(pixel, projection, {keepSelection:
+  true})`: a press of the select tool on nothing leaves the selection and
+  reports `{action: 'deselect', dragging: false, hit: null}`. Default false
+  (clears, as before).
+- **Changed: projection bounds measured between whole degrees** (#43).
+  `measureUnitBounds` climbs from the farthest whole-degree points to 1e-9°,
+  so bounds only move outward and stay points d3 draws. The catalogue's
+  carried bounds change for three maps: loximuthal (x 2.9393051376 →
+  2.9393222956), Bonne (x 2.1354150924 → 2.1354346034, south y −2.4833550566 →
+  −2.4834477608) and polyconic (y 2.4076245433 → 2.4076333597); the other 37
+  measured maps are unchanged to 11 digits. A camera on loximuthal is
+  8.4e-6 of a zoom smaller, on Bonne 1.3e-5; `fitZoom`/`matchZoom` move by
+  the same (polyconic's `fitZoom` by 5.3e-6). A site's own definition with
+  `bounds: measuredBounds(create)` gets bounds larger by what whole degrees
+  missed: 0 to 3.7e-5 of the extent for maps like the catalogue's, up to
+  3.2e-3 for d3's transverse Mercator (x 3.1316 → π). One measure takes
+  3–30 ms (2–15 before).
+- **`ProjectionDefinition.centreScale`** (#59): `number | ((latitude) =>
+  number)`, the scale at the middle of the map in projection units per radian.
+  `matchZoom` reads it instead of measuring the d3 projection at each call;
+  every map of the catalogue carries it, and the core five and the four
+  azimuthal maps stay in its table (known before their modules load).
+  `measureCentreScale(create, camera)` (`/projections`) measures it as 0.15.5
+  did. **Changed:** `matchZoom` refuses a site's own definition with neither a
+  table entry nor `centreScale` (`Projection <id> gives no centreScale`); pass
+  `centreScale: measureCentreScale(create, camera)` to keep 0.15.5's result to
+  the bit. **Changed:** the nine maps of `camera: 'longitude'` (Lambert
+  cylindrical, Behrmann, Gall–Peters, Albers' conic, Miller, Gall's
+  stereographic, Patterson, the conformal and equidistant conics) use closed
+  forms: their zooms move by at most 5.3e-10 to ±85° and 6.3e-7 near the poles
+  (the error of 0.15.5's central differences); the 32 maps of `camera:
+  'rotate'` are within 5e-13 of 0.15.5; the core five and the four azimuthal
+  maps take the same code as before.
+- **Changed: `register()` of `/projections/<id>` no longer calls
+  `registerProjection`** (#51): it registers its own id (refusing another
+  definition under it, `Projection <id> is already registered`), its frame and
+  clears the latitude range cache. A worker that uses `createProjection` and
+  `import()`s maps no longer keeps `registerProjection` in its first chunk
+  (Evo: −54 B gzip); each map's chunk carries its registration (+80 B).
+  `registerProjection` itself is unchanged; registering twice is harmless.
+- **`cullingState(projection, options?)`** (`/overlays`, #48): `{mode,
+  reason}` for how `viewGeometry` and `drawRegions` judge a view (`'frame' |
+  'caps' | 'plane' | 'off'`; `reason` for `'off'`: `'own-stream' | 'rotation' |
+  'clip' | 'circle' | 'unjudged' | 'not-a-projection'`). Meant for development
+  and tests. **Changed: a development build warns once per reason** in the
+  console when `viewGeometry`, `drawRegions` or the region painter meet a
+  view of a sphere they cannot cull (a host that wraps `projection.stream`
+  anew on each call: keep one wrapper per sink in a `WeakMap`). The test is
+  `(typeof process !== 'undefined' || nodeEnvWritten()) &&
+  process.env.NODE_ENV !== 'production'`: Vite's dev server warns in the
+  browser; a production build of Vite, Rollup with `@rollup/plugin-replace`,
+  webpack, Next or Bun with `--define` carries neither the warning nor
+  `cullingState`'s module; a page without a bundler gets no warning and no
+  error; tests under `NODE_ENV=test` get it.
+- **Changed: a framed map is not asked points of its clip circle** (#49): a
+  map whose registered frame fits no longer sends up to 58 probe points through
+  `projection.stream` per view (a host counting its stream counts 38–58 fewer
+  on globes and azimuthal maps; the picture is the same). Maps without a frame
+  under a clip circle are still probed.
+- **Changed: Ginzburg VI, IX and Van der Grinten IV culled right without a
+  frame** (#46): the point opposite the rectangle's cap counts as shown when d3
+  draws it where the map puts it (and four points round it are checked), so a
+  formula or inverse that misses the middle of the map no longer hides lines
+  there (0.15.5: 2–4 of 250 views wrong).
+- **`planeFrameProjection` draws the Sphere** (#56): its stream draws the Sphere
+  as the outline of the frame's extent, so `geoPath(projection).bounds({type:
+  'Sphere'})` and fitting work (they threw).
+- **`/bundler`** (build time, Node): `copySharedChunks({maxBytes, include,
+  onCopy})` copies small stateless chunks that only lazy chunks share into each
+  importer (`DEFAULT_COPY_MAX_BYTES` 1024; a map chosen through
+  `/projections/<id>` is one request, not two; the first-screen chunks are not
+  changed); `copyChunks(bundle, parse, options)` is the same on a bundle
+  object. `firstScreenGuard({entries, allow, level, onReport})` fails a build
+  whose statically loaded chunks hold a module reached only through `import()`
+  (`level: 'warn'` reports); `misplacedModules(bundle, importedIds, options)` is
+  the check alone. `splitModules()` is unchanged in behaviour (+7 B gzip
+  imported alone, a shared scope walker; build time only).
+- **Changed: sizes** (gzip, against the 0.15.5 tarball, d3 external,
+  production builds): `/guides graticuleLabels` +336 B (`./guides` +313);
+  `/projections registerExtendedProjections` +409 B and `./projections`
+  (`export *`) +835 B (45 centre scales, the longer measures);
+  `measureUnitBounds` +319 B; `viewGeometry` +191 B, `drawRegions` +205 B,
+  `createRegionPainter` +102 B (the #46/#49 fixes and `cullingState`'s hook;
+  the warning is not in a production build); `./overlays` +384 B;
+  `planeFrameProjection` +82 B; `. matchZoom` −114 B and Homo's
+  `createProjection, normalizeCamera, registeredProjections, matchZoom` −83 B;
+  `register()` of Mollweide, the azimuthal equal-area map, transverse
+  Mercator and Albers' conic about −53 B each, of the conformal conic +7 B;
+  `/editor VectorEditor` +21 B; `./bundler` +3.8 kB (the two plugins).
+
 Added in 0.15.5 (five lines of work merged on `next` from 0.15.4: what a press
 of the editor did and graticule labels kept apart by their boxes, zoom and
 names of the projections, point writers and triaxial bodies, and two lines of

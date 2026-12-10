@@ -1,5 +1,84 @@
 # Entry sizes
 
+## 0.15.5 and 0.15.6
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+d3-geo-projection bundled as a site bundles them), bundled from 0.15.5 as installed from its release tarball
+(`dajiaohuang-orbcraft-0.15.5.tgz`, ca94858) and from 0.15.6 (`bun run build:lib` at the release commit; the same
+`dist` as the 0.15.6 tarball). kB minified / kB gzip; the difference is 0.15.6 − 0.15.5 in gzip bytes; rows within 3
+bytes both ways are left out, and every other entry is the same size (`./geodesy`, `./canvas`, `./data` and every
+`./data/*`, `./three` and its subentries, `./simulation`, `./worlds`, `./integrations/*`, ...; among the probes
+`. fitZoom`, `. registerProjection`, the names and labels, `/overlays planeGeometry`, `drawPlaneRegions`,
+`placeMapLabels`, the `/data/points` readers and writers, `/guides triaxialDistortion, groundFrame` and `/geodesy`).
+**Since this release the tool bundles with `process.env.NODE_ENV` set to `"production"`**, as a site's production build
+does, so the development warning of the culling (`docs/cull-dev-0156.md`, about 0.8 kB gzip) is not counted; 0.15.5 is
+measured the same way (it has no such code, so its numbers equal those of the section below). The probes from
+`/overlays viewGeometry, cullingState` to `/bundler firstScreenGuard` are new in this release's tool, and measured on
+0.15.5 where the names exist.
+
+| Entry or import | 0.15.5 | 0.15.6 | Δ gzip, bytes | `--d3`: 0.15.5 | `--d3`: 0.15.6 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 28.3 / 9.8 | 27.9 / 9.7 | −64 | 50.7 / 18.5 | 50.4 / 18.4 | −61 |
+| `./react` | 78.2 / 33.9 | 78.2 / 34.0 | +7 | 105.5 / 44.1 | 105.5 / 44.1 | +2 |
+| `./react/editor` | 20.6 / 7.4 | 20.6 / 7.4 | +26 | 34.3 / 12.4 | 34.3 / 12.4 | +23 |
+| `./terrain` | 69.6 / 31.4 | 69.6 / 31.4 | +5 | 91.1 / 39.7 | 91.1 / 39.7 | ±0 |
+| `./view` | 11.0 / 4.6 | 10.9 / 4.6 | +9 | 35.9 / 14.0 | 35.8 / 14.0 | +3 |
+| `./overlays` | 95.7 / 37.9 | 97.1 / 38.3 | +384 | 115.6 / 45.2 | 117.0 / 45.6 | +373 |
+| `./editor` | 29.9 / 10.9 | 29.9 / 10.9 | +18 | 43.5 / 15.9 | 43.6 / 15.9 | +19 |
+| `./projections` | 36.5 / 9.7 | 38.7 / 10.6 | +835 | 69.3 / 22.8 | 71.4 / 23.6 | +825 |
+| `./guides` | 11.1 / 4.7 | 11.8 / 5.1 | +313 | 22.9 / 9.4 | 23.6 / 9.7 | +303 |
+| `./bundler` | 9.2 / 3.6 | 20.3 / 7.4 | +3825 | 9.2 / 3.6 | 20.3 / 7.4 | +3825 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.7 / 1.7 | 3.7 / 1.8 | +9 | 25.2 / 10.1 | 25.2 / 10.1 | +3 |
+| `/projections measureUnitBounds` | 1.0 / 0.6 | 1.6 / 0.9 | +319 | 0.9 / 0.5 | 1.5 / 0.8 | +315 |
+| `/overlays drawRegions` | 31.9 / 13.0 | 32.3 / 13.2 | +205 | 47.7 / 18.8 | 48.1 / 19.0 | +210 |
+| `/overlays viewGeometry` | 36.7 / 14.5 | 37.1 / 14.7 | +191 | 47.8 / 18.8 | 48.2 / 19.0 | +207 |
+| `/overlays createRegionPainter` | 58.0 / 23.5 | 58.5 / 23.6 | +102 | 74.0 / 29.3 | 74.4 / 29.4 | +126 |
+| `/view mountMapView` | 8.4 / 3.6 | 8.4 / 3.6 | +7 | 29.8 / 11.9 | 29.8 / 11.9 | +5 |
+| `/editor VectorEditor` | 20.2 / 7.2 | 20.3 / 7.2 | +21 | 33.9 / 12.2 | 34.0 / 12.2 | +25 |
+| `/projections registerExtendedProjections` | 20.0 / 6.3 | 21.4 / 6.7 | +409 | 52.7 / 19.3 | 54.0 / 19.7 | +382 |
+| `/projections/azimuthal-equal-area register` | 1.2 / 0.7 | 1.1 / 0.7 | −54 | 21.6 / 8.8 | 21.5 / 8.7 | −84 |
+| `/projections/mollweide register` | 1.1 / 0.7 | 1.0 / 0.6 | −55 | 22.1 / 8.9 | 21.9 / 8.8 | −78 |
+| `/projections/conic-conformal register` | 3.4 / 1.7 | 3.4 / 1.7 | +7 | 24.4 / 9.9 | 24.4 / 9.9 | −15 |
+| `/projections/stereographic definition` | 0.7 / 0.5 | 0.7 / 0.5 | +9 | 21.2 / 8.5 | 21.2 / 8.5 | +9 |
+| `. createProjection` | 3.2 / 1.5 | 3.2 / 1.5 | +8 | 24.7 / 9.8 | 24.6 / 9.8 | +2 |
+| `. matchZoom` | 1.5 / 0.8 | 1.3 / 0.7 | −114 | 1.3 / 0.8 | 1.1 / 0.7 | −118 |
+| `/projections/conic-equal-area register` | 3.4 / 1.7 | 3.3 / 1.6 | −52 | 24.4 / 9.9 | 24.3 / 9.8 | −73 |
+| `/projections/transverse-mercator register` | 1.4 / 0.8 | 1.4 / 0.8 | −53 | 23.0 / 9.2 | 22.9 / 9.2 | −78 |
+| `/guides graticuleLabels` | 1.7 / 1.0 | 2.4 / 1.3 | +336 | 1.7 / 1.0 | 2.4 / 1.3 | +336 |
+| `/overlays viewGeometry, setViewIdle, sliceIdle` | 36.9 / 14.6 | 37.3 / 14.8 | +202 | 48.1 / 18.9 | 48.5 / 19.1 | +206 |
+| `/overlays viewGeometry, cullingState` | new | 37.8 / 14.9 | new | new | 49.0 / 19.3 | new |
+| `/overlays planeFrameProjection` | 0.3 / 0.2 | 0.4 / 0.3 | +82 | 16.1 / 6.3 | 16.2 / 6.4 | +62 |
+| `. createProjection, normalizeCamera, registeredProjections, matchZoom` | 4.4 / 1.9 | 4.0 / 1.8 | −83 | 25.8 / 10.3 | 25.5 / 10.2 | −78 |
+| `/projections measureCentreScale` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `/bundler splitModules` | 8.9 / 3.5 | 9.0 / 3.5 | −10 | 8.9 / 3.5 | 9.0 / 3.5 | −10 |
+| `/bundler copySharedChunks` | new | 13.5 / 4.9 | new | new | 13.5 / 4.9 | new |
+| `/bundler firstScreenGuard` | new | 1.1 / 0.6 | new | new | 1.1 / 0.6 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 32.0 / 13.0 | 32.4 / 13.2 | +208 | 47.8 / 18.9 | 48.3 / 19.1 | +214 |
+| `/overlays drawRegions, frames: equirectangular` | 32.0 / 13.0 | 32.4 / 13.2 | +199 | 47.8 / 18.9 | 48.2 / 19.1 | +216 |
+| `/overlays drawRegions, frames: all thirteen` | 35.4 / 14.2 | 35.8 / 14.4 | +219 | 50.9 / 19.9 | 51.3 / 20.2 | +234 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 36.8 / 14.5 | 37.2 / 14.7 | +200 | 48.0 / 18.8 | 48.4 / 19.0 | +191 |
+| `/overlays viewGeometry, frames: equirectangular` | 36.8 / 14.5 | 37.2 / 14.7 | +202 | 47.9 / 18.8 | 48.3 / 19.0 | +202 |
+| `/overlays viewGeometry, frames: all thirteen` | 40.2 / 15.8 | 40.6 / 15.9 | +193 | 51.0 / 20.0 | 51.4 / 20.2 | +197 |
+
+Where the differences come from, one line of work at a time (the write-ups have each line's own table against
+0.15.5):
+
+- **The culling** (`docs/cull-dev-0156.md`): `viewGeometry` +191 B gzip, `drawRegions` +205 B, `createRegionPainter`
+  +102 B, the same with any frames registered: the opposite point of the rectangle's cap (#46), the check that skips
+  the circle probes of a framed map (#49) and the hook that would warn. `cullingState` beside `viewGeometry` adds
+  0.2 kB. The warning itself is in development builds only (`viewGeometry` about 15.5 kB gzip there).
+  `planeFrameProjection` +82 B draws the Sphere (#56). `./overlays` (`export *`) +0.4 kB.
+- **`/projections`** (`docs/proj-0156.md`): `./projections` (`export *`) +0.8 kB and `registerExtendedProjections`
+  +0.4 kB carry the 45 centre scales and the longer measures; `measureUnitBounds` +0.3 kB (#43); `register()` no longer
+  calls `registerProjection` and is about 53 B smaller for Mollweide, the azimuthal equal-area map, transverse Mercator
+  and Albers' conic (+7 B for the conformal conic, whose centre scale is a closed form of the parallels); `. matchZoom`
+  −114 B reads the centre scale instead of measuring, Homo's import −83 B, `.` (`export *`) −64 B.
+- **`/guides`** (`docs/labels-0156.md`): `graticuleLabels` +336 B (`order`, `step`, the clipped anchors, the plane
+  frame's 180°, `side`); `./guides` +313 B. **`/editor`** `VectorEditor` +21 B and `/react/editor` +26 B
+  (`keepSelection`).
+- **`/bundler`** (`docs/bundler-0156.md`, build time only): +3.8 kB for `copySharedChunks` (4.9 kB gzip alone) and
+  `firstScreenGuard` (0.6 kB); `splitModules` alone −10 B.
+
 ## 0.15.4 and 0.15.5
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and

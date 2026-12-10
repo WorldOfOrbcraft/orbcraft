@@ -8,7 +8,8 @@
 // for the browser (`/server` for Node); dependencies and peer dependencies stay external, so the
 // numbers are the package's own code. With --d3, d3-geo and d3-geo-projection are bundled as a
 // site bundles them. gzip is zlib level 9. Workers, WASM and other assets an entry points at by
-// URL are not counted; WASM inlined in a script is.
+// URL are not counted; WASM inlined in a script is. `process.env.NODE_ENV` is "production", as a site's
+// production build defines it (since 0.15.6: the development warning of the culling is not counted).
 //
 // The frame probes import a culling function and register the frames of some maps
 // (`registerProjectionFrame`), as a site that draws those maps does; a package from before 0.15.3
@@ -68,6 +69,13 @@ const probes = [
   ['/geodesy Ellipsoid', './geodesy', ['Ellipsoid']],
   ['/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse', './geodesy', ['triaxialGeodesicDirect', 'triaxialGeodesicInverse']],
   ['/overlays viewGeometry, setViewIdle, sliceIdle', './overlays', ['viewGeometry', 'setViewIdle', 'sliceIdle']],
+  ['/overlays viewGeometry, cullingState', './overlays', ['viewGeometry', 'cullingState']],
+  ['/overlays planeFrameProjection', './overlays', ['planeFrameProjection']],
+  ['. createProjection, normalizeCamera, registeredProjections, matchZoom', '.', ['createProjection', 'normalizeCamera', 'registeredProjections', 'matchZoom']],
+  ['/projections measureCentreScale', './projections', ['measureCentreScale']],
+  ['/bundler splitModules', './bundler', ['splitModules']],
+  ['/bundler copySharedChunks', './bundler', ['copySharedChunks']],
+  ['/bundler firstScreenGuard', './bundler', ['firstScreenGuard']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
@@ -79,7 +87,7 @@ const work = mkdtempSync(join(tmpdir(), 'orbcraft-sizes-'))
 async function measure(name, code, target = 'browser') {
   const file = join(work, name.replace(/[^a-z0-9]+/gi, '_') + '.mjs')
   writeFileSync(file, code)
-  const result = await Bun.build({entrypoints: [file], minify: true, target, format: 'esm', external, throw: false})
+  const result = await Bun.build({entrypoints: [file], minify: true, target, format: 'esm', external, throw: false, define: {'process.env.NODE_ENV': '"production"'}})
   if (!result.success) return {error: result.logs.map(log => log.message).join('; ')}
   let bytes = 0, gzip = 0
   for (const output of result.outputs) {
