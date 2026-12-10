@@ -3,7 +3,8 @@
 // They are written here and not shared with the other azimuthal maps, so that a page that loads this entry on demand
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
@@ -23,8 +24,9 @@ const azimuthalEqualAreaRaw: GeoRawProjection = /*#__PURE__*/ Object.assign(forw
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const azimuthalEqualAreaFrame: ProjectionFrame = {shape: 'azimuthal', raw: azimuthalEqualAreaRaw}
 
-// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
-const bounds: UnitBounds = [[-2.0000000144, -2.0000000144], [2.0000000144, 2.0000000144]]
+// The disc of radius 2 sin(180° / 2) = 2, as a closed form: d3 clips the map at 180° − 0.001°, and measureUnitBounds
+// measures 2.0000000144 (the error of its sampling of the clip circle); a unit test holds the two together.
+const bounds: UnitBounds = [[-2, -2], [2, 2]]
 /** The definition `/projections` holds for 'azimuthal-equal-area' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'azimuthal-equal-area', name: {en: 'Lambert azimuthal equal-area', zh: '兰伯特方位等积'}, family: 'azimuthal', properties: ['equal-area'],

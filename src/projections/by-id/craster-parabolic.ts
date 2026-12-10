@@ -1,6 +1,7 @@
 // Craster parabolic alone: the entry `@dajiaohuang/orbcraft/projections/craster-parabolic`.
 import {geoCraster} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.0699801239, -1.534990062], [3.0699801239, 1.534990062]]

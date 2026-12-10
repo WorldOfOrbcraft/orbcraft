@@ -1,7 +1,8 @@
 // The projection catalogue beyond the core five: d3-geo's own and the stable, invertible ones of d3-geo-projection.
 // Each definition is a module of its own (`by-id/<id>.ts`), also published as `/projections/<id>` for a page that
 // loads one or two of them on demand; this entry holds them all.
-import {coreProjectionDefinitions, registerProjection, type ProjectionDefinition} from '../core/projection'
+import {coreProjectionDefinitions, type ProjectionDefinition} from '../core/projection'
+import {registerProjection} from '../core/projectionRegistry'
 import type {ExtendedProjectionId} from '../core/types'
 import {definition as azimuthalEqualArea} from './by-id/azimuthal-equal-area'
 import {definition as azimuthalEquidistant} from './by-id/azimuthal-equidistant'

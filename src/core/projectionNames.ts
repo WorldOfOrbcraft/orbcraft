@@ -5,58 +5,113 @@ import type {ProjectionDefinition} from './projection'
 
 /** What a menu needs to name a projection: no `create`, no bounds. */
 export type ProjectionName = Pick<ProjectionDefinition, 'id' | 'name' | 'family' | 'properties'>
+/** The name of a projection alone, in English and Chinese: the `name` of its ProjectionName. */
+export type ProjectionLabel = ProjectionDefinition['name']
 
-// One constant for each projection, its id in camel case and `Name` (`equal-earth` → `equalEarthName`): a page that
-// names a few projections imports those and its bundle carries those alone; the table below holds the same objects.
+// Two constants for each projection, its id in camel case and `Label`, then `Name` (`equal-earth` → `equalEarthLabel`,
+// `equalEarthName`): a page that names a few projections imports those and its bundle carries those alone; the table
+// below holds the same objects. A `Label` is the name alone ({en, zh}, no id, family or properties), for a page that
+// knows its ids and shows only the names; it equals the `name` of the `Name` (a literal of its own, so that neither
+// constant brings the other to a bundle).
+export const equalEarthLabel: ProjectionLabel = {en: 'Equal Earth', zh: '等积地球'}
 export const equalEarthName: ProjectionName = {id: 'equal-earth', name: {en: 'Equal Earth', zh: '等积地球'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const mercatorLabel: ProjectionLabel = {en: 'Mercator', zh: '墨卡托'}
 export const mercatorName: ProjectionName = {id: 'mercator', name: {en: 'Mercator', zh: '墨卡托'}, family: 'cylindrical', properties: ['conformal']}
+export const orthographicLabel: ProjectionLabel = {en: 'Orthographic', zh: '正射'}
 export const orthographicName: ProjectionName = {id: 'orthographic', name: {en: 'Orthographic', zh: '正射'}, family: 'azimuthal', properties: []}
+export const equirectangularLabel: ProjectionLabel = {en: 'Equirectangular', zh: '等距圆柱'}
 export const equirectangularName: ProjectionName = {id: 'equirectangular', name: {en: 'Equirectangular', zh: '等距圆柱'}, family: 'cylindrical', properties: ['equidistant']}
+export const naturalEarthLabel: ProjectionLabel = {en: 'Natural Earth', zh: '自然地球'}
 export const naturalEarthName: ProjectionName = {id: 'natural-earth', name: {en: 'Natural Earth', zh: '自然地球'}, family: 'pseudocylindrical', properties: ['compromise']}
+export const azimuthalEqualAreaLabel: ProjectionLabel = {en: 'Lambert azimuthal equal-area', zh: '兰伯特方位等积'}
 export const azimuthalEqualAreaName: ProjectionName = {id: 'azimuthal-equal-area', name: {en: 'Lambert azimuthal equal-area', zh: '兰伯特方位等积'}, family: 'azimuthal', properties: ['equal-area']}
+export const azimuthalEquidistantLabel: ProjectionLabel = {en: 'Azimuthal equidistant', zh: '方位等距'}
 export const azimuthalEquidistantName: ProjectionName = {id: 'azimuthal-equidistant', name: {en: 'Azimuthal equidistant', zh: '方位等距'}, family: 'azimuthal', properties: ['equidistant']}
+export const stereographicLabel: ProjectionLabel = {en: 'Stereographic', zh: '球面投影（立体）'}
 export const stereographicName: ProjectionName = {id: 'stereographic', name: {en: 'Stereographic', zh: '球面投影（立体）'}, family: 'azimuthal', properties: ['conformal']}
+export const gnomonicLabel: ProjectionLabel = {en: 'Gnomonic', zh: '心射'}
 export const gnomonicName: ProjectionName = {id: 'gnomonic', name: {en: 'Gnomonic', zh: '心射'}, family: 'azimuthal', properties: []}
+export const satelliteLabel: ProjectionLabel = {en: 'Satellite (vertical perspective, distance 2)', zh: '卫星（透视，距离 2 倍半径）'}
 export const satelliteName: ProjectionName = {id: 'satellite', name: {en: 'Satellite (vertical perspective, distance 2)', zh: '卫星（透视，距离 2 倍半径）'}, family: 'azimuthal', properties: []}
+export const conicConformalLabel: ProjectionLabel = {en: 'Lambert conformal conic', zh: '兰伯特等角圆锥'}
 export const conicConformalName: ProjectionName = {id: 'conic-conformal', name: {en: 'Lambert conformal conic', zh: '兰伯特等角圆锥'}, family: 'conic', properties: ['conformal']}
+export const conicEqualAreaLabel: ProjectionLabel = {en: 'Albers equal-area conic', zh: '阿尔伯斯等积圆锥'}
 export const conicEqualAreaName: ProjectionName = {id: 'conic-equal-area', name: {en: 'Albers equal-area conic', zh: '阿尔伯斯等积圆锥'}, family: 'conic', properties: ['equal-area']}
+export const conicEquidistantLabel: ProjectionLabel = {en: 'Equidistant conic', zh: '等距圆锥'}
 export const conicEquidistantName: ProjectionName = {id: 'conic-equidistant', name: {en: 'Equidistant conic', zh: '等距圆锥'}, family: 'conic', properties: ['equidistant']}
+export const transverseMercatorLabel: ProjectionLabel = {en: 'Transverse Mercator', zh: '横轴墨卡托'}
 export const transverseMercatorName: ProjectionName = {id: 'transverse-mercator', name: {en: 'Transverse Mercator', zh: '横轴墨卡托'}, family: 'cylindrical', properties: ['conformal']}
+export const millerLabel: ProjectionLabel = {en: 'Miller cylindrical', zh: '米勒圆柱'}
 export const millerName: ProjectionName = {id: 'miller', name: {en: 'Miller cylindrical', zh: '米勒圆柱'}, family: 'cylindrical', properties: ['compromise']}
+export const gallStereographicLabel: ProjectionLabel = {en: 'Gall stereographic', zh: '高尔立体圆柱'}
 export const gallStereographicName: ProjectionName = {id: 'gall-stereographic', name: {en: 'Gall stereographic', zh: '高尔立体圆柱'}, family: 'cylindrical', properties: ['compromise']}
+export const lambertCylindricalEqualAreaLabel: ProjectionLabel = {en: 'Lambert cylindrical equal-area', zh: '兰伯特等积圆柱'}
 export const lambertCylindricalEqualAreaName: ProjectionName = {id: 'lambert-cylindrical-equal-area', name: {en: 'Lambert cylindrical equal-area', zh: '兰伯特等积圆柱'}, family: 'cylindrical', properties: ['equal-area']}
+export const behrmannLabel: ProjectionLabel = {en: 'Behrmann (equal-area cylindrical, 30°)', zh: '贝尔曼等积圆柱（30°）'}
 export const behrmannName: ProjectionName = {id: 'behrmann', name: {en: 'Behrmann (equal-area cylindrical, 30°)', zh: '贝尔曼等积圆柱（30°）'}, family: 'cylindrical', properties: ['equal-area']}
+export const gallPetersLabel: ProjectionLabel = {en: 'Gall–Peters (equal-area cylindrical, 45°)', zh: '高尔-彼得斯等积圆柱（45°）'}
 export const gallPetersName: ProjectionName = {id: 'gall-peters', name: {en: 'Gall–Peters (equal-area cylindrical, 45°)', zh: '高尔-彼得斯等积圆柱（45°）'}, family: 'cylindrical', properties: ['equal-area']}
+export const mollweideLabel: ProjectionLabel = {en: 'Mollweide', zh: '摩尔威德'}
 export const mollweideName: ProjectionName = {id: 'mollweide', name: {en: 'Mollweide', zh: '摩尔威德'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const robinsonLabel: ProjectionLabel = {en: 'Robinson', zh: '罗宾森'}
 export const robinsonName: ProjectionName = {id: 'robinson', name: {en: 'Robinson', zh: '罗宾森'}, family: 'pseudocylindrical', properties: ['compromise']}
+export const winkelTripelLabel: ProjectionLabel = {en: 'Winkel tripel', zh: '温克尔三重'}
 export const winkelTripelName: ProjectionName = {id: 'winkel-tripel', name: {en: 'Winkel tripel', zh: '温克尔三重'}, family: 'miscellaneous', properties: ['compromise']}
+export const eckert1Label: ProjectionLabel = {en: 'Eckert I', zh: '埃克特 I'}
 export const eckert1Name: ProjectionName = {id: 'eckert-1', name: {en: 'Eckert I', zh: '埃克特 I'}, family: 'pseudocylindrical', properties: []}
+export const eckert2Label: ProjectionLabel = {en: 'Eckert II', zh: '埃克特 II'}
 export const eckert2Name: ProjectionName = {id: 'eckert-2', name: {en: 'Eckert II', zh: '埃克特 II'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const eckert3Label: ProjectionLabel = {en: 'Eckert III', zh: '埃克特 III'}
 export const eckert3Name: ProjectionName = {id: 'eckert-3', name: {en: 'Eckert III', zh: '埃克特 III'}, family: 'pseudocylindrical', properties: []}
+export const eckert4Label: ProjectionLabel = {en: 'Eckert IV', zh: '埃克特 IV'}
 export const eckert4Name: ProjectionName = {id: 'eckert-4', name: {en: 'Eckert IV', zh: '埃克特 IV'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const eckert5Label: ProjectionLabel = {en: 'Eckert V', zh: '埃克特 V'}
 export const eckert5Name: ProjectionName = {id: 'eckert-5', name: {en: 'Eckert V', zh: '埃克特 V'}, family: 'pseudocylindrical', properties: []}
+export const eckert6Label: ProjectionLabel = {en: 'Eckert VI', zh: '埃克特 VI'}
 export const eckert6Name: ProjectionName = {id: 'eckert-6', name: {en: 'Eckert VI', zh: '埃克特 VI'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const hammerLabel: ProjectionLabel = {en: 'Hammer', zh: '哈默'}
 export const hammerName: ProjectionName = {id: 'hammer', name: {en: 'Hammer', zh: '哈默'}, family: 'miscellaneous', properties: ['equal-area']}
+export const aitoffLabel: ProjectionLabel = {en: 'Aitoff', zh: '艾托夫'}
 export const aitoffName: ProjectionName = {id: 'aitoff', name: {en: 'Aitoff', zh: '艾托夫'}, family: 'miscellaneous', properties: []}
+export const sinusoidalLabel: ProjectionLabel = {en: 'Sinusoidal', zh: '正弦'}
 export const sinusoidalName: ProjectionName = {id: 'sinusoidal', name: {en: 'Sinusoidal', zh: '正弦'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const wagner4Label: ProjectionLabel = {en: 'Wagner IV', zh: '瓦格纳 IV'}
 export const wagner4Name: ProjectionName = {id: 'wagner-4', name: {en: 'Wagner IV', zh: '瓦格纳 IV'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const wagner6Label: ProjectionLabel = {en: 'Wagner VI', zh: '瓦格纳 VI'}
 export const wagner6Name: ProjectionName = {id: 'wagner-6', name: {en: 'Wagner VI', zh: '瓦格纳 VI'}, family: 'pseudocylindrical', properties: []}
+export const wagner7Label: ProjectionLabel = {en: 'Wagner VII', zh: '瓦格纳 VII'}
 export const wagner7Name: ProjectionName = {id: 'wagner-7', name: {en: 'Wagner VII', zh: '瓦格纳 VII'}, family: 'miscellaneous', properties: ['equal-area']}
+export const wagner8Label: ProjectionLabel = {en: 'Wagner VIII', zh: '瓦格纳 VIII'}
 export const wagner8Name: ProjectionName = {id: 'wagner-8', name: {en: 'Wagner VIII', zh: '瓦格纳 VIII'}, family: 'miscellaneous', properties: []}
+export const kavrayskiy7Label: ProjectionLabel = {en: 'Kavrayskiy VII', zh: '卡夫赖斯基 VII'}
 export const kavrayskiy7Name: ProjectionName = {id: 'kavrayskiy-7', name: {en: 'Kavrayskiy VII', zh: '卡夫赖斯基 VII'}, family: 'pseudocylindrical', properties: []}
+export const naturalEarth2Label: ProjectionLabel = {en: 'Natural Earth II', zh: '自然地球 II'}
 export const naturalEarth2Name: ProjectionName = {id: 'natural-earth-2', name: {en: 'Natural Earth II', zh: '自然地球 II'}, family: 'pseudocylindrical', properties: ['compromise']}
+export const pattersonLabel: ProjectionLabel = {en: 'Patterson', zh: '帕特森'}
 export const pattersonName: ProjectionName = {id: 'patterson', name: {en: 'Patterson', zh: '帕特森'}, family: 'cylindrical', properties: ['compromise']}
+export const timesLabel: ProjectionLabel = {en: 'Times', zh: '泰晤士'}
 export const timesName: ProjectionName = {id: 'times', name: {en: 'Times', zh: '泰晤士'}, family: 'pseudocylindrical', properties: []}
+export const crasterParabolicLabel: ProjectionLabel = {en: 'Craster parabolic', zh: '克拉斯特抛物线'}
 export const crasterParabolicName: ProjectionName = {id: 'craster-parabolic', name: {en: 'Craster parabolic', zh: '克拉斯特抛物线'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const boggsEumorphicLabel: ProjectionLabel = {en: 'Boggs eumorphic', zh: '博格斯等积'}
 export const boggsEumorphicName: ProjectionName = {id: 'boggs-eumorphic', name: {en: 'Boggs eumorphic', zh: '博格斯等积'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const foucautLabel: ProjectionLabel = {en: 'Foucaut stereographic equivalent', zh: '富科等积'}
 export const foucautName: ProjectionName = {id: 'foucaut', name: {en: 'Foucaut stereographic equivalent', zh: '富科等积'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const loximuthalLabel: ProjectionLabel = {en: 'Loximuthal', zh: '等斜航向'}
 export const loximuthalName: ProjectionName = {id: 'loximuthal', name: {en: 'Loximuthal', zh: '等斜航向'}, family: 'pseudocylindrical', properties: []}
+export const mtFlatPolarParabolicLabel: ProjectionLabel = {en: 'McBryde–Thomas flat-polar parabolic', zh: '麦克布赖德-托马斯平极抛物线'}
 export const mtFlatPolarParabolicName: ProjectionName = {id: 'mt-flat-polar-parabolic', name: {en: 'McBryde–Thomas flat-polar parabolic', zh: '麦克布赖德-托马斯平极抛物线'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const mtFlatPolarQuarticLabel: ProjectionLabel = {en: 'McBryde–Thomas flat-polar quartic', zh: '麦克布赖德-托马斯平极四次'}
 export const mtFlatPolarQuarticName: ProjectionName = {id: 'mt-flat-polar-quartic', name: {en: 'McBryde–Thomas flat-polar quartic', zh: '麦克布赖德-托马斯平极四次'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const mtFlatPolarSinusoidalLabel: ProjectionLabel = {en: 'McBryde–Thomas flat-polar sinusoidal', zh: '麦克布赖德-托马斯平极正弦'}
 export const mtFlatPolarSinusoidalName: ProjectionName = {id: 'mt-flat-polar-sinusoidal', name: {en: 'McBryde–Thomas flat-polar sinusoidal', zh: '麦克布赖德-托马斯平极正弦'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const nellHammerLabel: ProjectionLabel = {en: 'Nell–Hammer', zh: '内尔-哈默'}
 export const nellHammerName: ProjectionName = {id: 'nell-hammer', name: {en: 'Nell–Hammer', zh: '内尔-哈默'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const vanDerGrintenLabel: ProjectionLabel = {en: 'Van der Grinten', zh: '范德格林滕'}
 export const vanDerGrintenName: ProjectionName = {id: 'van-der-grinten', name: {en: 'Van der Grinten', zh: '范德格林滕'}, family: 'polyconic', properties: []}
+export const bonneLabel: ProjectionLabel = {en: 'Bonne (standard parallel 45°)', zh: '彭纳（标准纬线 45°）'}
 export const bonneName: ProjectionName = {id: 'bonne', name: {en: 'Bonne (standard parallel 45°)', zh: '彭纳（标准纬线 45°）'}, family: 'pseudoconic', properties: ['equal-area']}
+export const polyconicLabel: ProjectionLabel = {en: 'American polyconic', zh: '美国多圆锥'}
 export const polyconicName: ProjectionName = {id: 'polyconic', name: {en: 'American polyconic', zh: '美国多圆锥'}, family: 'polyconic', properties: []}
 
 /** The core five, then the 45 of `/projections`, in the order of `projectionCatalog`: the objects above. */

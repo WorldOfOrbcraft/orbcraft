@@ -1,6 +1,7 @@
 // Albers equal-area conic alone: the entry `@dajiaohuang/orbcraft/projections/conic-equal-area`.
 import {geoConicEqualArea} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.0851005145, -2.1328206678], [3.0851005145, 0.84529946163]]

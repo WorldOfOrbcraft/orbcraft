@@ -1,6 +1,7 @@
 // Equidistant conic alone: the entry `@dajiaohuang/orbcraft/projections/conic-equidistant`.
 import {geoConicEquidistant} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.6560100756, -2.0573571903], [3.6560100756, 1.5707963268]]

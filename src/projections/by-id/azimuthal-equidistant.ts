@@ -3,7 +3,8 @@
 // They are written here and not shared with the other azimuthal maps, so that a page that loads this entry on demand
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
@@ -25,8 +26,9 @@ const azimuthalEquidistantRaw: GeoRawProjection = /*#__PURE__*/ Object.assign(fo
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const azimuthalEquidistantFrame: ProjectionFrame = {shape: 'azimuthal', raw: azimuthalEquidistantRaw}
 
-// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
-const bounds: UnitBounds = [[-3.1415752056, -3.1415752056], [3.1415752056, 3.1415752056]]
+// The disc of radius π (the antipode, 180° from the centre), as a closed form: d3 clips the map at 180° − 0.001°, and
+// measureUnitBounds measures 3.1415752056, the radius of that clip circle; a unit test holds the two together.
+const bounds: UnitBounds = [[-3.141592653589793, -3.141592653589793], [3.141592653589793, 3.141592653589793]]
 /** The definition `/projections` holds for 'azimuthal-equidistant' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'azimuthal-equidistant', name: {en: 'Azimuthal equidistant', zh: '方位等距'}, family: 'azimuthal', properties: ['equidistant'],
