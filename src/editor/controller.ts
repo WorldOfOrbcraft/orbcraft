@@ -1,55 +1,96 @@
-// A framework-free editor around the pure state: it turns pointer events on any d3 projection into commands, and
-// lets a view subscribe to changes. A whole drag is one step of the history.
+// A framework-free editor around the pure state: it turns pointer events on any d3 projection (or, on a plane, any
+// PlaneView) into commands, and lets a view subscribe to changes. A whole drag is one step of the history.
 import type {GeoProjection} from 'd3-geo'
 import type {LonLat, Pixel, VectorFeature} from '../core/types'
 import {applyCommand, createEditState, execute, redo, undo, type VectorCommand, type VectorEditState, type VectorSelection, type VectorTool} from './vector'
-import {pickFeature, pointerToLonLat, segmentPath, snapPointer, type SegmentMode, type SnapOptions, type SnapResult} from './interact'
+import {pickFeature, pointerToLonLat, segmentPath, snapPointer, type EditorProjection, type SegmentMode, type SnapOptions, type SnapResult} from './interact'
 import {validateFeature, type ValidationIssue} from './validate'
+import type {EditSurface} from './plane'
 
 export interface VectorEditorOptions {
   features?: readonly VectorFeature[]
   tool?: VectorTool
   historyLimit?: number
+  /** What the features lie on, fixed for the life of the editor. `sphere` (default): longitude and latitude in degrees,
+   * great-circle edges, the pointer functions take a d3 projection. `plane`: [x, y] in units the host chooses (not
+   * degrees, and not checked against any range), straight edges, moving a feature translates it, and the pointer
+   * functions take a PlaneView such as d3's geoIdentity. */
+  surface?: EditSurface
   snap?: SnapOptions
+  /** How segments between clicks run on the sphere (see SegmentMode); on a plane they are straight and this is not read. */
   segments?: SegmentMode
+  /** When a draw tool (point, line, polygon) adds its vertex. `press` (default, as in 0.15.2): on pointer down.
+   * `click`: on pointer up, and only if the pointer moved no more than `clickTolerancePx` in between, so a host can
+   * pan the map with a drag that starts on it while a tool is chosen. The select tool grabs on press either way. */
+  addOn?: 'press' | 'click'
+  /** How far, in CSS pixels, the pointer may move between down and up and still be a click. Default 4. */
+  clickTolerancePx?: number
   /** Ids for drawn features. The default counts up from `feature-1`, skipping ids in use. */
   newId?: (features: readonly VectorFeature[]) => string
   /** Style given to drawn features. */
   style?: (kind: 'point' | 'line' | 'polygon') => Omit<VectorFeature, 'id' | 'geometry'>
 }
 type Drag = {base: VectorEditState; lead: VectorCommand[]; make: (at: LonLat) => VectorCommand; moved: boolean; exclude: SnapOptions['exclude']; target?: LonLat}
+/** A press of a draw tool under `addOn: 'click'`, not yet a click. */
+type Press = {pixel: Pixel; moved: boolean}
+const sameHover = (a: SnapResult | null, b: SnapResult | null) => a === b || (!!a && !!b && a.kind === b.kind && a.featureId === b.featureId &&
+  a.position[0] === b.position[0] && a.position[1] === b.position[1] && a.vertex?.part === b.vertex?.part && a.vertex?.ring === b.vertex?.ring && a.vertex?.index === b.vertex?.index)
 
 export class VectorEditor {
   private value: VectorEditState
   private listeners = new Set<() => void>()
+  private hoverListeners = new Set<(hover: SnapResult | null) => void>()
   private drag: Drag | null = null
-  /** The snap under the pointer while drawing, for a view to show; null otherwise. */
+  private press: Press | null = null
+  /** The snap under the pointer while drawing, for a view to show; null otherwise. `subscribeHover` tells when it
+   * changes. */
   hover: SnapResult | null = null
   constructor(private options: VectorEditorOptions = {}) {
-    this.value = createEditState(options.features, {tool: options.tool, historyLimit: options.historyLimit})
+    this.value = createEditState(options.features, {tool: options.tool, historyLimit: options.historyLimit, surface: options.surface})
   }
+  /** What the features lie on (see VectorEditorOptions.surface). */
+  get surface(): EditSurface {return this.value.surface ?? 'sphere'}
   get state(): VectorEditState {return this.value}
   getState = (): VectorEditState => this.value
   subscribe = (listener: () => void): (() => void) => {this.listeners.add(listener); return () => this.listeners.delete(listener)}
+  /** Calls `listener` with the new hover whenever it changes (another snap target or position, or none), for a view
+   * that draws the next segment as the pointer moves. Separate from `subscribe`, whose listeners hear only changes of
+   * the state, as before. */
+  subscribeHover = (listener: (hover: SnapResult | null) => void): (() => void) => {this.hoverListeners.add(listener); return () => this.hoverListeners.delete(listener)}
+  private setHover(next: SnapResult | null) {
+    if (sameHover(this.hover, next)) {this.hover = next; return}
+    this.hover = next
+    for (const listener of this.hoverListeners) listener(next)
+  }
   private set(next: VectorEditState) {
     if (next === this.value) return
     this.value = next
     for (const listener of this.listeners) listener()
   }
+  /** Changes options after construction; `surface`, `features`, `tool` and `historyLimit` are read only then. */
   setOptions(options: Partial<VectorEditorOptions>) {this.options = {...this.options, ...options}}
-  setTool(tool: VectorTool) {this.drag = null; this.set({...this.value, tool, draft: [], selection: tool === 'select' ? this.value.selection : null})}
+  setTool(tool: VectorTool) {
+    this.drag = null; this.press = null
+    if (tool === 'select') this.setHover(null)
+    this.set({...this.value, tool, draft: [], selection: tool === 'select' ? this.value.selection : null})
+  }
   select(selection: VectorSelection | null) {this.set({...this.value, selection})}
   execute(command: VectorCommand) {this.set(execute(this.value, command))}
   undo() {this.drag = null; this.set(undo(this.value))}
   redo() {this.drag = null; this.set(redo(this.value))}
   get canUndo() {return this.value.past.length > 0}
   get canRedo() {return this.value.future.length > 0}
-  issues(): ValidationIssue[] {return this.value.features.flatMap(validateFeature)}
+  issues(): ValidationIssue[] {return this.value.features.flatMap(feature => validateFeature(feature, this.surface))}
 
-  private snap(projection: GeoProjection, pixel: Pixel, exclude?: SnapOptions['exclude']) {
-    return snapPointer(this.value.features, projection, pixel, {...this.options.snap, exclude})
+  private snap(projection: EditorProjection, pixel: Pixel, exclude?: SnapOptions['exclude']) {
+    return snapPointer(this.value.features, projection, pixel, {...this.options.snap, exclude, surface: this.surface})
   }
-  pointerDown(pixel: Pixel, projection: GeoProjection): void {
+  /** A press of the pointer. On the sphere `projection` is the d3 projection shown now; on a plane, the PlaneView. */
+  pointerDown(pixel: Pixel, projection: EditorProjection): void {
+    if (this.value.tool !== 'select' && this.options.addOn === 'click') {this.press = {pixel, moved: false}; return}
+    this.add(pixel, projection)
+  }
+  private add(pixel: Pixel, projection: EditorProjection): void {
     const {tool} = this.value, tolerance = this.options.snap?.tolerancePx ?? 10
     if (tool === 'point') {
       const at = this.snap(projection, pixel)
@@ -66,7 +107,7 @@ export class VectorEditor {
       if (at) this.set({...this.value, draft: [...draft, at.position]})
       return
     }
-    const hit = pickFeature(this.value.features, projection, pixel, tolerance)
+    const hit = pickFeature(this.value.features, projection, pixel, tolerance, this.surface)
     if (!hit) return this.select(null)
     const featureId = hit.featureId
     if (hit.vertex) {
@@ -77,26 +118,36 @@ export class VectorEditor {
       // On an edge of the selected feature: insert a vertex there and drag it.
       const vertex = hit.edge, insert: VectorCommand = {type: 'insert-vertex', featureId, vertex, at: hit.position}
       const base = this.value
-      this.set({...base, features: applyCommand(base.features, insert), selection: {featureId, vertex}})
+      this.set({...base, features: applyCommand(base.features, insert, this.surface), selection: {featureId, vertex}})
       this.drag = {base, lead: [insert], moved: true, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
     } else {
       this.select({featureId})
-      const from = hit.position ?? pointerToLonLat(projection, pixel)
+      const from = hit.position ?? this.free(projection, pixel)
       if (from) this.drag = {base: this.value, lead: [], moved: false, exclude: {featureId}, make: to => ({type: 'move-feature', featureId, from, to})}
     }
   }
-  pointerMove(pixel: Pixel, projection: GeoProjection): void {
-    const drag = this.drag
+  private free(projection: EditorProjection, pixel: Pixel) {return pointerToLonLat(projection, pixel, undefined, this.surface)}
+  pointerMove(pixel: Pixel, projection: EditorProjection): void {
+    const drag = this.drag, press = this.press
+    if (press && !press.moved) press.moved = this.beyondClick(press.pixel, pixel)
     if (!drag) {
-      this.hover = this.value.tool === 'select' ? null : this.snap(projection, pixel)
+      this.setHover(this.value.tool === 'select' ? null : this.snap(projection, pixel))
       return
     }
-    const at = drag.exclude?.vertex ? this.snap(projection, pixel, drag.exclude)?.position : pointerToLonLat(projection, pixel)
+    const at = drag.exclude?.vertex ? this.snap(projection, pixel, drag.exclude)?.position : this.free(projection, pixel)
     if (!at) return
     drag.moved = true
-    this.set({...this.value, features: applyCommand(drag.base.features, this.dragCommand(drag, at))})
+    this.set({...this.value, features: applyCommand(drag.base.features, this.dragCommand(drag, at), this.surface)})
   }
-  pointerUp(pixel: Pixel, projection: GeoProjection): void {
+  private beyondClick(a: Pixel, b: Pixel) {return Math.hypot(a[0] - b[0], a[1] - b[1]) > (this.options.clickTolerancePx ?? 4)}
+  pointerUp(pixel: Pixel, projection: EditorProjection): void {
+    const press = this.press
+    if (press) {
+      // A click adds where the pointer is let go; a drag was the host's.
+      this.press = null
+      if (!press.moved && !this.beyondClick(press.pixel, pixel)) this.add(pixel, projection)
+      return
+    }
     const drag = this.drag
     if (!drag) return
     this.pointerMove(pixel, projection)
@@ -110,16 +161,27 @@ export class VectorEditor {
     const move = drag.make(at)
     return drag.lead.length ? {type: 'batch', commands: [...drag.lead, move]} : move
   }
+  /** Drops a press or drag in progress (the pointer was cancelled or captured elsewhere): a drag's changes are taken
+   * back, and nothing enters the history. */
+  pointerCancel(): void {
+    const drag = this.drag
+    this.press = null; this.drag = null
+    if (drag) this.set({...this.value, features: drag.base.features})
+  }
+  /** The pointer left the view: no hover. */
+  pointerLeave(): void {this.setHover(null)}
   /** Ends the line or polygon being drawn and adds it as one step of the history. Returns false (and keeps the draft)
    * when it has too few vertices or its segments cannot be made. */
-  finishDraft(projection?: GeoProjection): boolean {
+  finishDraft(projection?: EditorProjection): boolean {
     const {tool} = this.value
     // A double click lands two clicks on one place.
     const draft = this.value.draft.filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
     if (tool !== 'line' && tool !== 'polygon') return false
     if (draft.length < (tool === 'line' ? 2 : 3)) return false
     let points: LonLat[]
-    try {points = segmentPath(draft, this.options.segments ?? 'great-circle', projection, tool === 'polygon')} catch {return false}
+    // On a plane an edge is straight between its ends whatever the view: the clicks are the vertices.
+    if (this.surface === 'plane') points = draft.map(p => [p[0], p[1]])
+    else try {points = segmentPath(draft, this.options.segments ?? 'great-circle', projection as GeoProjection | undefined, tool === 'polygon')} catch {return false}
     const geometry = tool === 'line' ? {type: 'LineString' as const, coordinates: points} : {type: 'Polygon' as const, coordinates: [[...points, points[0]]]}
     this.set({...execute(this.value, {type: 'add-feature', feature: this.make(tool, geometry)}), draft: []})
     return true
@@ -134,18 +196,22 @@ export class VectorEditor {
   }
 }
 
-/** Wires pointer events of an element to an editor. `projection()` gives the projection the element shows now; pixels
- * are CSS pixels from the element's top left corner. Returns a function that removes the listeners. */
-export function attachVectorEditor(element: HTMLElement, editor: VectorEditor, projection: () => GeoProjection): () => void {
+/** Wires pointer events of an element to an editor. `projection()` gives the projection (on a plane, the PlaneView) the
+ * element shows now; pixels are CSS pixels from the element's top left corner. Returns a function that removes the
+ * listeners. */
+export function attachVectorEditor(element: HTMLElement, editor: VectorEditor, projection: () => EditorProjection): () => void {
   const at = (event: PointerEvent): Pixel => {const box = element.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top]}
   const down = (event: PointerEvent) => {if (event.button !== 0) return; element.setPointerCapture?.(event.pointerId); editor.pointerDown(at(event), projection())}
   const move = (event: PointerEvent) => editor.pointerMove(at(event), projection())
   const up = (event: PointerEvent) => editor.pointerUp(at(event), projection())
   const dbl = () => editor.finishDraft(projection())
+  const cancel = () => editor.pointerCancel(), leave = () => editor.pointerLeave()
   element.addEventListener('pointerdown', down); element.addEventListener('pointermove', move)
   element.addEventListener('pointerup', up); element.addEventListener('dblclick', dbl)
+  element.addEventListener('pointercancel', cancel); element.addEventListener('pointerleave', leave)
   return () => {
     element.removeEventListener('pointerdown', down); element.removeEventListener('pointermove', move)
     element.removeEventListener('pointerup', up); element.removeEventListener('dblclick', dbl)
+    element.removeEventListener('pointercancel', cancel); element.removeEventListener('pointerleave', leave)
   }
 }
