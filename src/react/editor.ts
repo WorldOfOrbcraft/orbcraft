@@ -8,7 +8,8 @@ import type {VectorEditState} from '../editor/vector'
 export function useVectorEditor(options: VectorEditorOptions = {}): {editor: VectorEditor; state: VectorEditState} {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const editor = useMemo(() => new VectorEditor(options), [])
-  useEffect(() => {editor.setOptions({snap: options.snap, segments: options.segments, newId: options.newId, style: options.style})}, [editor, options.snap, options.segments, options.newId, options.style])
+  useEffect(() => {editor.setOptions({snap: options.snap, segments: options.segments, newId: options.newId, style: options.style, addOn: options.addOn, clickTolerancePx: options.clickTolerancePx})},
+    [editor, options.snap, options.segments, options.newId, options.style, options.addOn, options.clickTolerancePx])
   const state = useSyncExternalStore(editor.subscribe, editor.getState, editor.getState)
   return {editor, state}
 }
