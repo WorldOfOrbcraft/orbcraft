@@ -1,4 +1,25 @@
-# Entry sizes: 0.14.4 and 0.15.0
+# Entry sizes: 0.15.0 and 0.15.1
+
+Every entry of `package.json` and the imports below, bundled from 0.15.0 as installed from its
+release tarball (`dajiaohuang-orbcraft-0.15.0.tgz`, built at f1cc5a5) and from 0.15.1 (next at
+3e1f2ff, `bun run build:lib`), with `bun tools/perf/entry-sizes.mjs <package root>` and the method
+of the section below. The two probes `placeMapLabels` and `createRegionPainter` were added to the
+tool for this release. kB minified / kB gzip; the difference is in gzip bytes.
+
+| Entry or import | 0.15.0 | 0.15.1 | Δ gzip, bytes | Why |
+| --- | ---: | ---: | ---: | --- |
+| `./overlays` | 83.0 / 33.3 | 85.6 / 34.3 | +990 | runs and groups of lines in `viewGeometry`, keep-outs |
+| `./view` | 10.0 / 4.3 | 10.2 / 4.4 | +84 | `keepOut` in `placeMapLabels`, which `/view` re-exports |
+| `/overlays` viewGeometry | 27.6 / 11.1 | 29.9 / 12.0 | +860 | caps of lines, runs of 8 stretches and 10° groups (`capOfCaps`) |
+| `/overlays` placeMapLabels | 0.5 / 0.3 | 0.7 / 0.4 | +77 | `keepOut` |
+| `/overlays` createRegionPainter | 54.9 / 22.5 | 55.0 / 22.5 | +36 | `labelKeepOut` |
+| `/overlays` drawRegions | 28.8 / 11.9 | 28.8 / 11.9 | −2 | same bytes minified |
+| `./react` | 77.4 / 33.7 | 77.4 / 33.7 | +1 | same bytes minified |
+
+Every other entry and import is the same size to the byte. `drawRegions` does not judge stretches
+of lines, so it carries none of the new caps.
+
+## 0.14.4 and 0.15.0
 
 Every entry of `package.json` and a few imports that sites make, bundled on 9dc971d (0.14.4) and on
 0.15.0 (next at 28060ce, after the cull parity fixes of `docs/cull-exact.md`), with
@@ -90,7 +111,7 @@ the cull line), 620c9a8 (after it) and c705f53 (before the cull parity fixes).
 | `/editor` decodeProject, encodeProject | 4.0 / 1.7 | 4.7 / 2.0 | +350 | catalogue ids in isProjectionId |
 | `/simulation` diffuseTerrain, runSimulation | 53.2 / 23.7 | 53.2 / 23.7 | -1 |  |
 
-## Where the growth comes from
+### Where the growth from 0.14.4 to 0.15.0 comes from
 
 - **The projection registry** (about 0.7 kB gzip). `createProjection` now looks a definition up in
   a registry that holds the five core definitions with their names in English and Chinese,

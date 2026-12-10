@@ -1,6 +1,6 @@
 # Label keep-out rectangles and judged runs of lines
 
-Notes for the integration contract (to be merged into `docs/integration-contract.md` at release).
+Released in 0.15.1; the contract is in `docs/integration-contract.md`, "Added in 0.15.1".
 
 ## Label keep-out rectangles
 
