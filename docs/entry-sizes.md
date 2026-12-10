@@ -1,5 +1,94 @@
 # Entry sizes
 
+## 0.15.4 and 0.15.5
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+d3-geo-projection bundled as a site bundles them), bundled from 0.15.4 as installed from its release tarball
+(`dajiaohuang-orbcraft-0.15.4.tgz`, fb961e9) and from 0.15.5 (`bun run build:lib` at the release commit; the same
+`dist` as the 0.15.5 tarball). kB minified / kB gzip; the difference is 0.15.5 − 0.15.4 in gzip bytes; rows within 3
+bytes both ways are left out, and every other entry is the same size (`./bundler`, `./canvas`, `./data` and the other
+`./data/*`, `./simulation`, `./worlds`, `./integrations/*`, ...; among the probes `. fitZoom`, the name constants,
+`/projections measureUnitBounds`, `/editor createEditState, execute, undo, redo`, `/data/points readGpx, readKml,
+readPointTable` and `/geodesy Ellipsoid`). The probes from `. createProjection` to `/overlays viewGeometry,
+setViewIdle, sliceIdle` are new in this release's tool, and measured on 0.15.4 where the names exist.
+
+| Entry or import | 0.15.4 | 0.15.5 | Δ gzip, bytes | `--d3`: 0.15.4 | `--d3`: 0.15.5 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 24.3 / 9.0 | 28.3 / 9.8 | +819 | 46.7 / 17.7 | 50.7 / 18.5 | +824 |
+| `./react` | 78.2 / 33.9 | 78.2 / 33.9 | +21 | 105.5 / 44.1 | 105.5 / 44.1 | +3 |
+| `./react/editor` | 20.2 / 7.2 | 20.6 / 7.4 | +135 | 33.9 / 12.2 | 34.3 / 12.4 | +141 |
+| `./terrain` | 69.6 / 31.3 | 69.6 / 31.4 | +13 | 91.0 / 39.7 | 91.1 / 39.7 | +10 |
+| `./three` | 36.5 / 13.8 | 36.5 / 13.8 | ±0 | 48.7 / 18.5 | 48.7 / 18.6 | +15 |
+| `./data/points` | 17.5 / 6.6 | 18.3 / 6.9 | +241 | 17.5 / 6.6 | 18.3 / 6.9 | +241 |
+| `./view` | 10.9 / 4.6 | 11.0 / 4.6 | +18 | 35.8 / 14.0 | 35.9 / 14.0 | +18 |
+| `./overlays` | 90.1 / 35.8 | 95.7 / 37.9 | +2140 | 110.0 / 43.1 | 115.6 / 45.2 | +2134 |
+| `./three/react` | 27.1 / 10.6 | 27.1 / 10.6 | +12 | 39.3 / 15.3 | 39.4 / 15.4 | +26 |
+| `./editor` | 29.5 / 10.8 | 29.9 / 10.9 | +129 | 43.1 / 15.7 | 43.5 / 15.9 | +133 |
+| `./projections` | 29.5 / 7.8 | 36.5 / 9.7 | +1934 | 62.2 / 20.9 | 69.3 / 22.8 | +1920 |
+| `./geodesy` | 14.1 / 6.5 | 18.3 / 8.0 | +1513 | 32.8 / 13.5 | 37.0 / 15.0 | +1513 |
+| `./guides` | 9.2 / 4.0 | 11.1 / 4.7 | +723 | 21.1 / 8.7 | 22.9 / 9.4 | +718 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.7 / 1.7 | 3.7 / 1.7 | +20 | 25.2 / 10.0 | 25.2 / 10.1 | +21 |
+| `. normalizeCamera, invertPoint` | 1.2 / 0.7 | 1.2 / 0.7 | +10 | 1.1 / 0.6 | 1.1 / 0.6 | +7 |
+| `/overlays drawRegions` | 30.1 / 12.2 | 31.9 / 13.0 | +723 | 45.9 / 18.1 | 47.7 / 18.8 | +663 |
+| `/overlays viewGeometry` | 34.6 / 13.7 | 36.7 / 14.5 | +810 | 45.8 / 18.0 | 47.8 / 18.8 | +767 |
+| `/overlays createRegionPainter` | 56.2 / 22.8 | 58.0 / 23.5 | +707 | 72.2 / 28.7 | 74.0 / 29.3 | +668 |
+| `/view mountMapView` | 8.3 / 3.6 | 8.4 / 3.6 | +16 | 29.7 / 11.9 | 29.8 / 11.9 | +13 |
+| `/editor VectorEditor` | 19.8 / 7.1 | 20.2 / 7.2 | +135 | 33.5 / 12.1 | 33.9 / 12.2 | +138 |
+| `. projectionNames` | 6.2 / 1.7 | 6.4 / 1.7 | +11 | 6.2 / 1.7 | 6.4 / 1.7 | +11 |
+| `/projections registerExtendedProjections` | 18.1 / 5.3 | 20.0 / 6.3 | +972 | 50.8 / 18.4 | 52.7 / 19.3 | +851 |
+| `/projections/azimuthal-equal-area register` | 2.5 / 1.2 | 1.2 / 0.7 | −497 | 24.0 / 9.6 | 21.6 / 8.8 | −825 |
+| `/projections/mollweide register` | 2.4 / 1.2 | 1.1 / 0.7 | −500 | 24.4 / 9.7 | 22.1 / 8.9 | −818 |
+| `/projections/conic-conformal register` | 2.2 / 1.1 | 3.4 / 1.7 | +633 | 24.1 / 9.7 | 24.4 / 9.9 | +234 |
+| `/projections/stereographic definition` | 0.7 / 0.5 | 0.7 / 0.5 | +7 | 21.2 / 8.5 | 21.2 / 8.5 | +7 |
+| `. createProjection` | 3.2 / 1.5 | 3.2 / 1.5 | +20 | 24.6 / 9.8 | 24.7 / 9.8 | +4 |
+| `. matchZoom` | 1.7 / 0.9 | 1.5 / 0.8 | −78 | 1.6 / 0.9 | 1.3 / 0.8 | −78 |
+| `. registerProjection` | 1.8 / 0.9 | 0.5 / 0.3 | −573 | 23.3 / 9.3 | 0.4 / 0.3 | −9013 |
+| `. mollweideLabel` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `/projections/conic-equal-area register` | 2.1 / 1.0 | 3.4 / 1.7 | +633 | 24.1 / 9.7 | 24.4 / 9.9 | +228 |
+| `/projections/transverse-mercator register` | 2.1 / 1.0 | 1.4 / 0.8 | −166 | 23.8 / 9.5 | 23.0 / 9.2 | −237 |
+| `/data/points writeDelimited, writeKml, writeGpx` | 6.8 / 2.9 | 7.1 / 3.0 | +125 | 6.8 / 2.9 | 7.1 / 3.0 | +125 |
+| `/data/points writeDelimited, writeKmlPoints, writeGpxWaypoints` | new | 5.4 / 2.4 | new | new | 5.4 / 2.4 | new |
+| `/guides graticuleLabels` | 0.9 / 0.6 | 1.7 / 1.0 | +369 | 0.9 / 0.6 | 1.7 / 1.0 | +369 |
+| `/guides triaxialDistortion, groundFrame` | new | 1.6 / 0.8 | new | new | 1.6 / 0.8 | new |
+| `/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse` | new | 4.2 / 1.7 | new | new | 4.2 / 1.7 | new |
+| `/overlays viewGeometry, setViewIdle, sliceIdle` | new | 36.9 / 14.6 | new | new | 48.1 / 18.9 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 30.2 / 12.3 | 32.0 / 13.0 | +710 | 46.0 / 18.2 | 47.8 / 18.9 | +658 |
+| `/overlays drawRegions, frames: equirectangular` | 30.2 / 12.3 | 32.0 / 13.0 | +711 | 46.0 / 18.2 | 47.8 / 18.9 | +655 |
+| `/overlays drawRegions, frames: all thirteen` | 33.6 / 13.5 | 35.4 / 14.2 | +727 | 49.1 / 19.3 | 50.9 / 19.9 | +671 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 34.8 / 13.7 | 36.8 / 14.5 | +807 | 45.9 / 18.1 | 48.0 / 18.8 | +762 |
+| `/overlays viewGeometry, frames: equirectangular` | 34.7 / 13.7 | 36.8 / 14.5 | +800 | 45.9 / 18.1 | 47.9 / 18.8 | +766 |
+
+Where the differences come from, one line of work at a time (the write-ups have each line's own table against
+0.15.4):
+
+- **The culling** (`viewGeometry` +0.8 kB gzip, `drawRegions` and `createRegionPainter` +0.7 kB; every import that
+  judges views): +0.26 kB for the dispatch to frames that read their own bounds, the roll, `capChordFree` and the idle
+  hooks (`docs/frames-more-0155.md`), then +0.55 kB for the fix of maps that turn or clip otherwise than they say
+  (the stream check, transverse Mercator's formula on d3's hidden turn, `circleHolds`; `docs/frames-core-0155.md`).
+  None of it is frame code: `tests/unit/frame-shaking-0155.spec.mjs` holds that these imports carry no conic or
+  transverse reading.
+- **`/overlays`** (+2.1 kB through `export *`) adds the four frames, `setViewIdle` and `sliceIdle`;
+  `setViewIdle, sliceIdle` beside `viewGeometry` cost about 0.1 kB.
+- **`/projections`** (+1.9 kB) and `registerExtendedProjections` (+1.0 kB) carry the four frames on their definitions
+  and the 50 labels (`export *` only); `register()` of a map without a frame is about 0.5 kB smaller, since the
+  registry is a module of its own (`docs/zoom-names-0155.md`). The conic entries carry the cone reading: +0.6 kB
+  against 0.15.4 (+1.1 kB against the registry split alone); transverse Mercator's entry is still 0.17 kB smaller.
+  `. registerProjection` alone no longer brings the core table (−0.6 kB, −9.0 kB with d3); `. createProjection`
+  +20 B for the registry boundary.
+- **`.`** (+0.8 kB through `export *`): the 50 labels; named imports carry only those they name.
+- **`/geodesy`** (+1.5 kB) and **`/guides`** (+0.7 kB): the triaxial geodesics and `triaxialDistortion`,
+  `groundFrame`; `graticuleLabels` (+0.37 kB) carries `measure`, paired spacing and the seam labels
+  (`docs/writers-triaxial-0155.md`, `docs/edit-labels-0155.md`). `distortion`, `localFrame`, `scaleBar`,
+  `tissotIndicatrices`, `Ellipsoid` and the other guides imported by name are unchanged.
+- **`/data/points`** (+0.24 kB): the point writers and `quoteEntities`; the full writers grow by 125 B, the point
+  writers alone are 0.42 kB gzip smaller than them, and the readers alone are unchanged.
+- **`/editor`**, `/react/editor` (+0.13 kB): `pointerDown`'s result and the still click.
+
+Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.mjs`,
+rolldown, minified, d3 external; bytes minified / gzip): 0.15.4 45,999 / 17,891, 0.15.5 48,080 / 18,746
+(+2,081 / +855); `viewGeometry` alone 33,985 / 13,226 → 36,033 / 14,024, `createProjection` 3,124 / 1,444 →
+3,163 / 1,461.
+
 ## 0.15.3 and 0.15.4
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and

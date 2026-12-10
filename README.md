@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.4 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.4.tgz
+gh release download v0.15.5 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.5.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,21 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.5
+
+五条工作线在 `next` 上从 0.15.4 合并。新选项不传时与 0.15.4 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.5」，细节见 [edit-labels](docs/edit-labels-0155.md)、[zoom-names](docs/zoom-names-0155.md)、[writers-triaxial](docs/writers-triaxial-0155.md)、[frames-more](docs/frames-more-0155.md)、[frames-core](docs/frames-core-0155.md)。
+
+- **编辑与经纬网标注**：`VectorEditor.pointerDown` 返回 `PointerDownResult`（`action`、`dragging`、`hit`），宿主按 `dragging` 决定是否平移地图，不必先调 `pickFeature`。`graticuleLabels` 新增 `measure`（按文字框避让）、成对的 `minSpacingPx: [x, y]` 与 `seamLabels: 'both'`（接缝两侧都标）；不传时与 0.15.4 逐字节相同。
+- **缩放与投影名**：`matchZoom` 接受 `ProjectionDefinition`，四种方位投影不必先加载即可匹配缩放；注册表拆成独立模块，`/projections/<id>` 的 `register()` 不再带核心表（约小 0.5 kB gzip）。每种投影新增只含名字的 `xxxLabel` 常量（`ProjectionLabel`）。
+- **点写出器与三轴天体**：`/data/points` 新增 `writeKmlPoints`、`writeGpxWaypoints`（只写点，比完整写出器小 0.42 kB gzip）和 `quoteEntities` 选项。`/guides` 新增 `groundFrame`、`triaxialDistortion`；`/geodesy` 新增 `triaxialGeodesicDirect`、`triaxialGeodesicInverse`。
+- **视图筛选的帧**：`/overlays` 与 `/projections` 导出 `conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`transverseMercatorFrame`（类型 `FrameReading`、`FrameBox`）；方位投影在非半球裁剪圆下也按连段与分组筛选长线；Worker 用 `setViewIdle(sliceIdle())` 获得空闲准备。
+- **行为变化：`pointerDown` 有返回值；静止单击不再移动线**、不再产生撤销记录（0.15.4 在边上单击会把整条线移动约 0.07°并记一步）。移动一个像素仍会移动。
+- **行为变化：KML/GPX 坐标 −0 写成 `0`**（`writePointTable`、`writeKml`、`writeGpx` 与点写出器；属性值与 `writeDelimited` 单元格保留 −0）。
+- **行为变化：`matchZoom`/`fitZoom` 对四种方位投影改用闭式边界与比例**，结果移动 ≤ 8e-6 级缩放（等距 8.0e-6，其余 ≤ 6e-8）；其他投影对之间与 0.15.4 逐位相同。
+- **行为变化：筛选的修正与自动带帧**。横轴墨卡托在未注册帧时 0.15.4 按 `rotate()` 筛选，在裁剪圆下画错（极区语料 20 种子 39 处），现按 d3 隐藏的 90° 转动筛选，wrong 0。`/projections` 的三种圆锥投影与横轴墨卡托的定义自动带帧，`createProjection`、`register()` 等会注册；首次可见阈值按实测（`FrameReading.first`：圆锥 0、横轴墨卡托 0.2，其余仍为 0.4），首帧与 0.15.4 相当，稳定帧快 26–80%。Gilbert、多面体、Armadillo、Berghaus、Gingery、HEALPix 等自带裁剪流的投影，以及裁剪圆与假设不符的视图，不再筛选，全部交给 d3。
+- **行为变化：体积**（gzip，对 0.15.4 发布包）：`viewGeometry` +810 B，其中 +549 B 是上一条的修正本身（所有筛选入口都带，`drawRegions` +723 B）；只用 `createProjection` +20 B；完整 `writeKml`/`writeGpx` +125 B；`/projections/conic-*` 的 `register` 带帧，比注册表拆分后 +1.1 kB（比 0.15.4 +0.6 kB）。Azeroth 地图分块 17,891 → 18,746 B。见[入口体积](docs/entry-sizes.md)。
+- **未证明：三轴天体的反算测地线不保证最短**。旋转椭球上与 Karney 最短解一致（0.7 µm 内），3:2:1 测试体上 360 条扇形测地线未找到更短的，但没有对所有点对的证明；近对跖点可能返回 null。
 
 ### 0.15.4
 

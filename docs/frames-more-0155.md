@@ -3,7 +3,7 @@
 Notes from the `lib-frames-more` line on `/overlays`. It adds frames for d3's three conic maps and
 transverse Mercator, lets long lines go in runs and groups on azimuthal maps under clip circles
 that are not half the globe (#11), and gives a worker a scheduler for idle preparation (#35). It
-also records where #12 stands. Not released: nothing here is in `docs/integration-contract.md` yet.
+also records where #12 stands. Released in 0.15.5 (`docs/integration-contract.md`, "Added in 0.15.5").
 
 ## Frames that read their own bounds
 
@@ -297,6 +297,6 @@ The three items left to the maintainer above were done on `lib-frames-core` (`do
 - **#12 and the weakenings.** `tools/weakenings.mjs` also runs under Node, starting `bun test` from the PATH.
   `define-registers` named `src/core/projection.ts`, where the line had left with the registry split
   (`src/core/projectionRegistry.ts`): under `next` the script stopped there; it names the registry now.
-- **`docs/integration-contract.md`** is still to be written at the release: the four frames (now also exported from
+- **`docs/integration-contract.md`** names, since 0.15.5 ("Added in 0.15.5"), the four frames (now also exported from
   `/projections` and from each of the four `/projections/<id>`), `setViewIdle`, `sliceIdle`, `FrameReading.first`,
   and the maps that `sphereView` no longer culls.

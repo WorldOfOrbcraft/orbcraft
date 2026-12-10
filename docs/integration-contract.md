@@ -322,6 +322,175 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.5 (five lines of work merged on `next` from 0.15.4: what a press
+of the editor did and graticule labels kept apart by their boxes, zoom and
+names of the projections, point writers and triaxial bodies, and two lines of
+frames for the view culling; the write-ups are `docs/edit-labels-0155.md`,
+`docs/zoom-names-0155.md`, `docs/writers-triaxial-0155.md`,
+`docs/frames-more-0155.md` and `docs/frames-core-0155.md`; sizes against
+0.15.4: `docs/entry-sizes.md`). Every new option left out behaves as 0.15.4
+did, with the changes of behaviour marked **Changed** below: `pointerDown`'s
+result and the still click, -0 in the KML and GPX writers, `matchZoom` and
+`fitZoom` on the four azimuthal maps, the culling of maps that turn or clip
+otherwise than they say and of the four maps whose definitions now carry
+frames, the sizes, and an inverse triaxial geodesic that is not proved the
+shortest.
+
+New exports, by entry:
+
+- `.`: `ProjectionLabel` and one label per projection (`mollweideLabel`,
+  `equalEarthLabel`, ... `winkelTripelLabel`; 50).
+- `/projections`: the same 50 labels and `ProjectionLabel`; the frames
+  `conicConformalFrame`, `conicEqualAreaFrame`, `conicEquidistantFrame`,
+  `transverseMercatorFrame`; the types `FrameReading` and `FrameBox`.
+  `/projections/conic-conformal`, `conic-equal-area`, `conic-equidistant` and
+  `transverse-mercator` each export their frame as well.
+- `/overlays`: the four frames, `setViewIdle`, `sliceIdle`, and the types
+  `IdleScheduler` and `IdleDeadline`.
+- `/editor`: the types `PointerDownResult` and `PointerDownAction`.
+- `/data/points`: `writeKmlPoints`, `writeGpxWaypoints` and the type
+  `XmlWriteOptions`.
+- `/guides`: `groundFrame` and `triaxialDistortion`.
+- `/geodesy`: `triaxialGeodesicDirect`, `triaxialGeodesicInverse` and the
+  types `TriaxialBody`, `TriaxialGeodesicDirect`, `TriaxialGeodesicInverse`.
+
+No entry is added or removed; the new functions are in the entries that hold
+their kind, and a page that does not import them carries none of their code
+(the shaking tests of each line hold this).
+
+- **Changed: `VectorEditor.pointerDown(pixel, projection)` returns a
+  `PointerDownResult`** `{action, dragging, hit}`: `action` is one of
+  `'drag-vertex' | 'insert-vertex' | 'drag-feature' | 'select' | 'deselect' |
+  'add' | 'finish' | 'pending' | 'none'`; `dragging` is true when the press
+  grabbed something that follows the pointer until `pointerUp` or
+  `pointerCancel` (a host that pans the map on drag pans only when it is
+  false, and need not call `pickFeature` first); `hit` is what the select
+  tool picked. It returned `undefined` before; callers that ignore it are
+  unaffected. **A still click moves nothing**: a drag moves nothing until the
+  pointer leaves the pixel it was pressed at, so pressing and releasing a
+  vertex, a point or an edge without moving leaves the features the same
+  objects and adds no history step (0.15.4 moved the line, by 0.07° on an
+  edge at Mercator zoom 2, and recorded an undo step). A move of one pixel
+  still moves; pressing an edge of the selected feature still inserts a
+  vertex (one step).
+- **`graticuleLabels`** (`/guides`) takes, each with `projection`:
+  `measure(text, label) => [width, height]` or `[width, height, dx, dy]`
+  (labels whose boxes overlap, or lie closer than `minSpacingPx` across and
+  down, are left out; roundest values first); `minSpacingPx: [x, y]` (paired
+  spacing; a number keeps 0.15.4's distance between anchors without
+  `measure`); `seamLabels: 'both'` (a meridian on the map's seam is labelled
+  on both edges; globes get nothing added). Without these options the result
+  is 0.15.4's to the byte.
+- **`matchZoom(from, to, camera)`** takes a `ProjectionDefinition` for either
+  map (the `definition` of `/projections/<id>`, or a site's own, registered or
+  not), and knows the core five and the four azimuthal maps (equal-area,
+  equidistant, stereographic, gnomonic) without their definitions: a site can
+  match the zoom of an azimuthal map before its module has loaded.
+  **Changed:** the four azimuthal maps' centre scale and width are written as
+  closed forms (stereographic's centre scale is 0.5; widths 4, 2π, 2 tan 71°,
+  2√3; their bounds π, 2, tan 71°, √3), so `matchZoom` and `fitZoom` to or
+  from them move by at most 8e-6 of a zoom (equidistant 8.0e-6,
+  gnomonic 5.8e-8, stereographic 4.1e-8, equal-area 1.0e-8); every other pair
+  of maps gives 0.15.4's result to the bit.
+- **The registry is its own module** (`core/projectionRegistry.ts`);
+  `core/projection.ts` re-exports its functions, so every import path of
+  0.15.4 works. `register()` of a `/projections/<id>` imports the registry
+  alone and no longer carries the core table (about 0.5 kB gzip less;
+  `. registerProjection` −0.6 kB, −9.0 kB with d3 bundled). `createProjection`
+  carries the module boundary: +20 B gzip for a page that imports only it.
+- **Labels** (`.` and `/projections`): `mollweideLabel: ProjectionLabel =
+  {en, zh}` and one per projection, the `name` of the matching `Name`
+  constant as a literal of its own, so neither brings the other (a label is
+  about 64 B gzip smaller than its name). The `Name` constants and
+  `projectionNames` are unchanged.
+- **Point writers** (`/data/points`): `writeKmlPoints(features, options)` and
+  `writeGpxWaypoints(features, options)` write Point features (and, for KML,
+  placemarks without a geometry) with the bytes of `writeKml` and `writeGpx`,
+  and refuse any other geometry with a `TypeError` naming the full writer; a
+  bundle of them carries no code for lines, polygons, routes or tracks
+  (`writeDelimited, writeKmlPoints, writeGpxWaypoints` is 0.42 kB gzip
+  smaller than `writeDelimited, writeKml, writeGpx`). `XmlWriteOptions.
+  quoteEntities: true` (all four XML writers) writes `"` as `&quot;` and `'`
+  as `&apos;` in text and attributes; the readers give back the same
+  features; default off, 0.15.4's bytes. **Changed: a coordinate or height of
+  -0 is written as `0`** by `writePointTable`, `writeKml`, `writeGpx` and the
+  point writers (0.15.4 wrote `-0`); property values and `writeDelimited`
+  cells keep -0. **Changed:** the full `writeKml`/`writeGpx` grow by 125 B
+  gzip.
+- **Triaxial bodies.** `/guides`: `groundFrame(projection, at, body, step?)`
+  is `localFrame` in pixels per metre of ground (`north` along the meridian,
+  `east` at right angles to it in the tangent plane); `triaxialDistortion(
+  projection, at, body, radius)` is Tissot's indicatrix of a map of the body
+  at a nominal scale of `projection.scale()` pixels per `radius` metres (`h`,
+  `k`, extremes `a`, `b`). `body` is `triaxialEllipsoid({a, b, c,
+  latitude})`. `distortion`, `localFrame`, `scaleBar` and
+  `tissotIndicatrices` are unchanged. `/geodesy`:
+  `triaxialGeodesicDirect(body, start, azimuth, distance)` gives the end
+  `{position, finalAzimuth}` (RK4 on the geodesic equation, steps of at most
+  1/1024 of the least radius); `triaxialGeodesicInverse(body, a, b)` gives
+  `{distance, initialAzimuth, finalAzimuth}` or null where it does not
+  converge (near the antipode), and refuses poles as ends. **Not claimed: the
+  inverse geodesic on a triaxial body is not proved to be the shortest**; on
+  ellipsoids of revolution every answer equals Karney's shortest within
+  0.7 µm, and a fan of 360 geodesics finds none shorter on the 3:2:1 test
+  body, but there is no proof for all pairs. A WGS84 inverse takes about
+  5 ms, the direct problem about 0.3 ms. No polygon areas, rhumb lines or
+  circles on a triaxial body.
+- **Frames that read their own bounds** (`/overlays` and `/projections`):
+  `ProjectionFrame.shape` takes `'conic' | 'transverse'`, with the optional
+  fields `read(projection)` (a `FrameReading`: `raw`, `beyond`, `share`,
+  `first?`) and `roll` (degrees the map turns the sphere about its middle
+  beyond the third angle of `rotate()`). `conicConformalFrame`,
+  `conicEqualAreaFrame` and `conicEquidistantFrame` know d3's conic maps
+  with any parallels that make a cone, any rotation, scale and translate
+  (not `angle()` or reflections); `transverseMercatorFrame` knows
+  `geoTransverseMercator` with any rotation (`roll: 90`). **Changed: the
+  definitions of `conic-conformal`, `conic-equal-area`, `conic-equidistant`
+  and `transverse-mercator` carry these frames**, so `createProjection`,
+  `registerProjection`, `registerExtendedProjections` and `register()` of
+  their `/projections/<id>` register them: these maps are now culled by their
+  formula (steady frames 26–80% faster from zoom 3.6 in the write-up's
+  measure). To keep their first frame at 0.15.4's cost, a reading says from
+  what share of the sphere a line seen the first time goes to d3 whole and
+  is prepared in idle time (`FrameReading.first`, measured): 0 on the cones
+  (always whole first), 0.2 on transverse Mercator; every other map keeps
+  `LINES_WHOLE_FIRST` = 0.4. As in 0.15.4 this needs an idle callback; with
+  none every first view is judged.
+- **Changed: maps that turn or clip otherwise than they say.** Transverse
+  Mercator **without** a registered frame was culled on `rotate()`, a quarter
+  turn off what d3 applies, and drew wrong under a clip circle in 0.15.4
+  (39 views in the 20-seed polar corpus): the culling now recognises d3's
+  transverse Mercator formula on the hidden turn and takes that turn for the
+  marks, seam, poles and circle, with no formula bounds. A projection that
+  makes a new stream for each sink (the polyhedral, interrupted and Gilbert
+  maps, Armadillo, Berghaus, Gingery, HEALPix), and a view whose clip circle
+  d3 does not draw where the culling assumes (`circleHolds`, a check of a few
+  points: Hammer retroazimuthal under circles up to 100°), are no longer
+  culled: everything goes to d3, as for an unknown map. `geoGinzburg6`, `geoGinzburg9` and `geoVanDerGrinten4` (not in
+  the catalogue) still draw wrong in 2–4 of 250 frameless views, as in
+  0.15.4.
+- **Long lines under any azimuthal clip circle** (#11): runs and groups of
+  lines go at once under clip circles other than a hemisphere when their cap
+  keeps 3e-6 rad clear of d3's chord (`capChordFree`); d3 draws the same.
+- **Idle preparation in a worker** (`/overlays`): `setViewIdle(scheduler |
+  null)` sets the scheduler the culling uses in place of the realm's
+  `requestIdleCallback` (null reverts; what is queued moves over);
+  `sliceIdle(slice = 2, delay = 0)` is one built on `setTimeout`, giving each
+  callback `slice` ms. In a worker: `setViewIdle(sliceIdle())`. With neither
+  nothing changes from 0.15.4.
+- **Changed: sizes** (gzip, against the 0.15.4 tarball, d3 external):
+  `viewGeometry` +810 B, of which +549 B is the fix of maps that turn or clip
+  otherwise than they say (every import that judges views carries it;
+  `drawRegions` +723, `createRegionPainter` +707; no frame code); Azeroth's
+  map chunk 17,891 → 18,746 B. `. createProjection` alone +20 B. `writeKml`,
+  `writeGpx` (with `writeDelimited`) +125 B. Each `/projections/conic-*`
+  `register` carries its frame: +1.1 kB over the registry split alone,
+  +0.6 kB against 0.15.4 (1.7 kB); `/projections/transverse-mercator`
+  `register` is still 0.17 kB smaller than in 0.15.4. `/projections`
+  (`export *`) +1.9 kB, `registerExtendedProjections` +1.0 kB, `.`
+  (`export *`, the labels) +0.8 kB, `/overlays` +2.1 kB, `/geodesy` +1.5 kB,
+  `/guides` +0.7 kB, `/editor` +0.13 kB.
+
 Added in 0.15.4 (three lines of work, each cut from 0.15.3: smaller APIs the
 sites asked for, names and chunks of the projections, and frames, zoom and
 first views of the view culling; the write-ups are `docs/misc-apis.md`,

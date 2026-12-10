@@ -1,7 +1,7 @@
 # Frames in the core (0.15.5)
 
-Notes from the `lib-frames-core` line, which finishes what `docs/frames-more-0155.md` left to the maintainer. Not
-released: `docs/integration-contract.md` is written at the release.
+Notes from the `lib-frames-core` line, which finishes what `docs/frames-more-0155.md` left to the maintainer. Released
+in 0.15.5: `docs/integration-contract.md`, "Added in 0.15.5".
 
 ## 1. Types
 
