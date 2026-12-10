@@ -58,6 +58,9 @@ is unchanged. The same plugin object also works in Rollup's or Rolldown's own `p
   too.
 - `splitModules({include})` takes a RegExp or a function of the resolved id, for other single-file
   ES modules. The default is `DEFAULT_SPLIT_MODULES`.
+- `splitModules({minPartSize})` (after 0.15.3): small parts that read only small parts become one part, so that
+  no chunk is made of d3's constants alone; the default is `DEFAULT_MIN_PART_SIZE` (100 bytes of source), 0 splits
+  as 0.15.3 did. `isSplitPart(id)` and `splitSource(id)` match the parts' ids (`docs/names-chunks.md`).
 
 ### What the split keeps
 
@@ -136,7 +139,9 @@ The cost:
 - **Lazy chunks.** They grow by 0.7–0.9 kB gzip in these tables. The d3 code is the same, but it
   is spread over more modules and imports more bindings from the first chunk.
 - **First screen.** It shrinks by 230–400 B. The parts the page does not import are dropped whole.
-- **Build.** Splitting takes about 30 ms for d3-geo and 5 ms for d3-array.
+- **Build.** Splitting took about 30 ms for d3-geo and 5 ms for d3-array in a warm process. A cold `vite build`
+  measured on the sites' copies took 45–70 ms more with 0.15.3's plugin (Stellaris, Solar), the parse and split
+  (34 ms) and the bundler's 266 more modules; after 0.15.3 it is 21–24 ms (`docs/names-chunks.md`, "Build time").
 
 The sites' copy keeps a few more bytes out of the first chunk in some cases, but its lazy chunks
 carry a second d3-geo (+7 kB gzip for `/projections`).

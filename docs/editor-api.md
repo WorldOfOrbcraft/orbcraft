@@ -115,10 +115,13 @@ state, exactly as before: a moving pointer never wakes them. `editor.hover` stil
 import {projectionNames, type ProjectionName} from '@dajiaohuang/orbcraft' // also from /projections
 type ProjectionName = Pick<ProjectionDefinition, 'id' | 'name' | 'family' | 'properties'>
 const projectionNames: readonly ProjectionName[] // 50: the core five, then the 45 of /projections, catalogue order
+const mollweideName: ProjectionName // after 0.15.3: one constant for each id, the table's own objects
 ```
 
 Plain data: bundled alone (Bun or Vite, d3 within reach) it is the names and nothing else, 1.5 kB gzip, no d3
-(`tests/unit/projection-apis.spec.mjs` holds it to the size of the data as JSON plus 120 bytes and to no `Math.`).
+(`tests/unit/projection-apis.spec.mjs` holds it to the size of the data as JSON plus 120 bytes under Vite, 260 under
+Bun, which names each constant, and to no `Math.`). A page that names a few projections imports their constants
+(`equalEarthName`, `mollweideName`, …) and carries those alone (`docs/names-chunks.md`).
 A unit test holds it equal to `projectionCatalog`. The sites' own lists (Azeroth's `projectionChoices`, Arda's) can
 take `name.zh`, `name.en`, `family` and `properties` from it; where a site shortens a name for its toolbar
 ("Globe", "方位等积") it keeps its own label.

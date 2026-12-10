@@ -1,5 +1,39 @@
 # Entry sizes
 
+## 0.15.3 and names by id, one chunk for each projection
+
+The entries and probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.3 as installed from its
+tarball (0fa567f) and from the branch of `docs/names-chunks.md` (`bun run build:lib`). kB minified / kB gzip; the
+difference in gzip bytes; rows within 3 bytes are left out. The probes `. equalEarthName … robinsonName (six names)`,
+`. mollweideName`, `/projections/conic-conformal register` and `/projections/stereographic definition` were added.
+
+| Entry or import | 0.15.3 | branch | Δ gzip, bytes | `--d3`: 0.15.3 | `--d3`: branch | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 22.2 / 8.1 | 23.6 / 8.7 | +617 | 44.6 / 16.8 | 46.0 / 17.4 | +603 |
+| `./projections` | 20.3 / 6.1 | 28.2 / 7.2 | +1127 | 53.2 / 19.2 | 60.9 / 20.4 | +1174 |
+| `./bundler` | 8.0 / 3.1 | 9.2 / 3.6 | +448 | 8.0 / 3.1 | 9.2 / 3.6 | +448 |
+| `. projectionNames` | 6.0 / 1.5 | 6.2 / 1.7 | +195 | 6.0 / 1.5 | 6.2 / 1.7 | +195 |
+| `. equalEarthName … robinsonName (six names)` | new | 0.8 / 0.4 | new | new | 0.8 / 0.4 | new |
+| `. mollweideName` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `/projections registerExtendedProjections` | 12.4 / 4.6 | 17.9 / 5.2 | +591 | 45.3 / 17.7 | 50.6 / 18.3 | +651 |
+| `/projections/azimuthal-equal-area register` | 3.7 / 1.8 | 2.6 / 1.2 | −540 | 25.1 / 10.1 | 24.0 / 9.6 | −473 |
+| `/projections/mollweide register` | 3.4 / 1.6 | 2.5 / 1.2 | −471 | 25.4 / 10.2 | 24.4 / 9.7 | −416 |
+| `/projections/conic-conformal register` | 3.2 / 1.5 | 2.2 / 1.1 | −468 | 25.2 / 10.1 | 24.2 / 9.7 | −410 |
+| `/projections/stereographic definition` | 1.8 / 1.1 | 0.7 / 0.5 | −606 | 22.2 / 9.0 | 21.2 / 8.5 | −472 |
+| `/overlays drawRegions, frames: all thirteen` | 32.6 / 13.4 | 33.4 / 13.3 | −22 | 48.2 / 19.1 | 48.9 / 19.2 | +19 |
+
+- `.` and `./projections` export the 50 constants: a probe that takes everything (`export *`) carries their names
+  (+0.6 kB gzip); a site that imports what it uses does not (`docs/names-chunks.md`).
+- `. projectionNames` under Bun: each object is a constant of its own, so Bun names each and lists the names
+  (+195 B); Rolldown writes the table as before (Vite 8: the same bytes as 0.15.3), Rollup +249 B.
+- An entry `/projections/<id>` carries its bounds as numbers and imports no other module of `/projections`:
+  0.5–0.6 kB gzip less alone, and one chunk in a site (`docs/names-chunks.md`).
+- The catalogue (`./projections`, `registerExtendedProjections`) carries 180 numbers instead of the measuring code
+  of the bounds, and four copies of the azimuthal inverse: +0.6 kB gzip, +1.1 kB through `export *`, which also
+  takes the names. `measureUnitBounds` alone is unchanged.
+- `./bundler` grows by `minPartSize`, `isSplitPart`, `splitSource`, the hook filters and the cache; it runs at
+  build time only.
+
 ## 0.15.2 and 0.15.3
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs`, bundled from
