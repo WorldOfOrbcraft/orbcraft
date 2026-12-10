@@ -2,6 +2,8 @@ import {describe, expect, test} from 'bun:test'
 import {geoAzimuthalEquidistant, geoClipRectangle, geoEqualEarth, geoEquirectangular, geoGnomonic, geoGraticule, geoIdentity, geoMercator, geoOrthographic, geoPath, geoStereographic, geoTransform, geoTransverseMercator} from 'd3-geo'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {TIGHT, capBeyondSide, capOfPolygons, capOfUnits, capState, clearOfCircle, sphereView, stretchUnseen, unitsOf} from '../../src/overlays/caps.ts'
+// The frames of the thirteen maps, registered as createProjection or a site registers them.
+import './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 /** A point `distance` degrees from `centre` in the direction `bearing`: degrees, clockwise from north. */

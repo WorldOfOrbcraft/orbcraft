@@ -3,7 +3,7 @@ import {geoAzimuthalEqualArea, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistant
 import {geoAitoff, geoBromley, geoEckert4, geoEckert4Raw, geoHammer, geoMollweide, geoMollweideRaw, geoNaturalEarth2, geoRobinson, geoRobinsonRaw, geoSinusoidal, geoSinusoidalRaw, geoWinkel3} from 'd3-geo-projection'
 import {beyondFrame, capOfPolygons, capOfUnits, capState, sphereView, thinFramed, unitsOf} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
-import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
+import {AZIMUTHAL, FRAMES, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 const framed = (projection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
@@ -65,8 +65,11 @@ describe('maps whose formula is known', () => {
   })
 
   test('the formulae do as the frame takes them to: y rises with latitude, x is longitude times f, f falls away from the equator, s falls with x', () => {
-    // Every map d3 and d3-geo-projection make of these, sampled every 0.0045 arc seconds or so.
-    const pseudo = [geoMercatorRaw, geoEquirectangularRaw, geoEqualEarthRaw, geoNaturalEarth1Raw, geoSinusoidalRaw, geoMollweideRaw, geoEckert4Raw, geoRobinsonRaw]
+    // The formulas of the thirteen frames, and every map d3 and d3-geo-projection make of these, sampled every 0.0045 arc seconds or so.
+    const frames = Object.values(FRAMES)
+    expect(frames.length).toBe(13)
+    const pseudo = [...frames.filter(frame => frame.shape === 'pseudocylindrical').map(frame => frame.raw), geoSinusoidalRaw, geoMollweideRaw, geoEckert4Raw, geoRobinsonRaw]
+    expect(pseudo.length).toBe(12)
     for (const raw of pseudo) {
       let f0 = 0, g0 = -Infinity, bad = 0
       for (let i = -400000; i <= 400000; i++) {
@@ -81,7 +84,9 @@ describe('maps whose formula is known', () => {
       }
       expect(bad).toBe(0)
     }
-    for (const raw of [geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw]) {
+    const azimuthal = frames.filter(frame => frame.shape === 'azimuthal').map(frame => frame.raw)
+    expect(azimuthal).toEqual([geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw])
+    for (const raw of azimuthal) {
       let s0 = 0, bad = 0
       for (let i = 1; i <= 200000; i++) {
         // From the middle of the map out to 179.9 degrees (the gnomonic map to 89.9).

@@ -1,6 +1,7 @@
 // Derived from Homo shared/map.ts and Evo src/utils/mapProjection.ts.
 import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection} from 'd3-geo'
 import {wrapLongitude} from './angles'
+import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type ProjectionId, type Viewport, type ZoomLimits} from './types'
 
@@ -38,6 +39,11 @@ export interface ProjectionDefinition {
   bounds?(): UnitBounds
   /** Sets the clip extent itself after the common settings (the Mercator band of 0.14). */
   finish?(projection: GeoProjection, camera: Camera, viewport: Viewport, worldWidth: number): void
+  /**
+   * The formula by which the view culling of `/overlays` knows this map (`ProjectionFrame`), when it has the shape
+   * the culling asks for. `registerProjection` and `createProjection` register it (`registerProjectionFrame`).
+   */
+  frame?: ProjectionFrame
 }
 
 // The core five are looked up in coreProjectionDefinitions on first use, and only what is registered beyond them is
@@ -56,6 +62,7 @@ export function registerProjection(definition: ProjectionDefinition): void {
   const inCore = coreDefinition(definition.id), existing = inCore ?? registered.get(definition.id)
   if (existing && existing !== definition) throw Error(`Projection ${definition.id} is already registered`)
   if (!inCore) registered.set(definition.id, definition)
+  if (definition.frame) registerProjectionFrame(definition.frame)
   rangeKind = ''
 }
 export function projectionDefinition(id: ProjectionId): ProjectionDefinition | undefined {return coreDefinition(id) ?? registered.get(id)}
@@ -84,12 +91,12 @@ const TAU = 6.283185307179586
 // Plain literals rather than calls, so that a bundler leaves them out where nothing reads them.
 /** The five projections of 0.14, with the scale divisors and clipping they had then. */
 export const coreProjectionDefinitions: readonly ProjectionDefinition[] = [
-  {id: 'equal-earth', name: {en: 'Equal Earth', zh: '等积地球'}, family: 'pseudocylindrical', properties: ['equal-area'], create: geoEqualEarth, camera: 'rotate', unitWidth: 5.413259967393},
+  {id: 'equal-earth', name: {en: 'Equal Earth', zh: '等积地球'}, family: 'pseudocylindrical', properties: ['equal-area'], create: geoEqualEarth, camera: 'rotate', unitWidth: 5.413259967393, frame: equalEarthFrame},
   {id: 'mercator', name: {en: 'Mercator', zh: '墨卡托'}, family: 'cylindrical', properties: ['conformal'], create: geoMercator, camera: 'longitude', unitWidth: TAU,
-    latitudeRange: mercatorRange, finish: finishMercator},
-  {id: 'orthographic', name: {en: 'Orthographic', zh: '正射'}, family: 'azimuthal', properties: [], create: () => geoOrthographic().clipAngle(90), camera: 'rotate', unitWidth: Math.PI},
-  {id: 'equirectangular', name: {en: 'Equirectangular', zh: '等距圆柱'}, family: 'cylindrical', properties: ['equidistant'], create: geoEquirectangular, camera: 'rotate', unitWidth: TAU},
-  {id: 'natural-earth', name: {en: 'Natural Earth', zh: '自然地球'}, family: 'pseudocylindrical', properties: ['compromise'], create: geoNaturalEarth1, camera: 'rotate', unitWidth: 5.471},
+    latitudeRange: mercatorRange, finish: finishMercator, frame: mercatorFrame},
+  {id: 'orthographic', name: {en: 'Orthographic', zh: '正射'}, family: 'azimuthal', properties: [], create: () => geoOrthographic().clipAngle(90), camera: 'rotate', unitWidth: Math.PI, frame: orthographicFrame},
+  {id: 'equirectangular', name: {en: 'Equirectangular', zh: '等距圆柱'}, family: 'cylindrical', properties: ['equidistant'], create: geoEquirectangular, camera: 'rotate', unitWidth: TAU, frame: equirectangularFrame},
+  {id: 'natural-earth', name: {en: 'Natural Earth', zh: '自然地球'}, family: 'pseudocylindrical', properties: ['compromise'], create: geoNaturalEarth1, camera: 'rotate', unitWidth: 5.471, frame: naturalEarthFrame},
 ]
 
 function latitudeRange(kind: ProjectionId) {
@@ -105,6 +112,8 @@ export function normalizeCamera(camera: Camera, kind: ProjectionId, limits: Zoom
 }
 export function createProjection(kind: ProjectionId, camera: Camera, viewport: Viewport): GeoProjection {
   const definition = definitionOf(kind)
+  // The view culling knows a map that has been made here by its formula.
+  if (definition.frame) registerProjectionFrame(definition.frame)
   const normal = normalizeCamera(camera, kind), {longitude, latitude, zoom} = normal
   const worldWidth = 256 * 2 ** zoom
   const projection = definition.create()
