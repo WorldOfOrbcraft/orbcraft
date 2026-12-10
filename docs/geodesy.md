@@ -60,7 +60,7 @@ Measured against 1,000 lines (every tenth) of GeographicLib's `GeodTest-short.da
 | Function | Purpose |
 | --- | --- |
 | `graticule({step, extent, precision, poleGap})` | Meridians and parallels as GeoJSON `LineString` features with `{kind, value}`, densified to `precision` degrees; extents across the antimeridian (west > east) work |
-| `graticuleLabels(lines, {meridianLatitude, parallelLongitude})`, `graticuleText(kind, value)` | Label anchors on the sphere and their text (`30°E`, `15°S`, `0°`, `180°`) |
+| `graticuleLabels(lines, {meridianLatitude, parallelLongitude, minSpacingPx, projection})`, `graticuleText(kind, value)` | Label anchors on the sphere and their text (`30°E`, `15°S`, `0°`, `180°`); with `minSpacingPx`, labels whose projected anchors crowd are left out, roundest kept (see [misc-apis.md](misc-apis.md#graticule-labels-thinned-by-spacing-graticulelabels-guides)) |
 | `distortion(projection, at)` | Tissot's indicatrix at a position: `h`, `k`, `a`, `b`, `areaScale`, `angularDistortion` (2ω, degrees) and the drawn `ellipse` in pixels; null where the projection does not show the point (clipped, far side of a globe, poles) |
 | `localFrame(projection, at)` | Pixels per radian of arc east and north |
 | `scaleBar(projection, at, planetRadius, {maxPixels, direction})` | A round distance (1, 2, 5 × 10ⁿ m) and its length in pixels at the position; `isotropic` says whether it holds in every direction |
