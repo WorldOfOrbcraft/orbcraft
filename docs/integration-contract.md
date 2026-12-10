@@ -321,6 +321,47 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Fixed in 0.15.2 (tree shaking of the core projection module; no export and no
+behaviour changed; sizes against 0.15.1: `docs/entry-sizes.md`):
+
+- **Importing an angle function brings no projection.** 0.15.0 and 0.15.1
+  registered the core five at the top of the module that also held
+  `wrapAngle`, `wrapSigned` and `wrapLongitude`, so an application that
+  imported only one of them bundled d3-geo's five projections: under Vite, with
+  d3 bundled, `wrapSigned` alone took 122 B brotli in 0.14.4, 8,155 B in 0.15.1
+  and takes 122 B again in 0.15.2. The angle functions (`wrapAngle`, `wrapSigned`,
+  `wrapLongitude`, `nearestLongitude`, `antimeridianOffset`) now live in
+  `src/core/angles.ts` and are exported from the same entries under the same
+  names.
+- **The core definitions are read when first needed.** The module has no
+  statement at its top that runs code: `coreProjectionDefinitions` is a list of
+  plain literals, and the registry looks the core five up there on first use
+  and keeps only what is registered beyond them. `normalizeCamera` and
+  `invertPoint` know the latitude range of the core five without their
+  definitions (only Mercator has one), so `normalizeCamera`, `invertPoint`,
+  `visiblePointProjector` and `registeredProjections` bundle no projection
+  either; `createProjection`, `panCamera`, `zoomCamera`, `projectionDefinition`
+  and `registerProjection` bring the core five, as before.
+- **The registry behaves as in 0.15.1.** `registeredProjections()` lists the
+  core five first and then every registered id in the order of registration,
+  also when `registerProjection` or `registerExtendedProjections` is the first
+  call into the module; an id that is taken by another definition, a core id
+  included, throws `Projection <id> is already registered`, and registering a
+  definition again is harmless; an unknown id throws the same `Unknown
+  projection` error. On four orders of registration, the outputs of
+  `createProjection`, `invertPoint`, `normalizeCamera`, `panCamera` and
+  `zoomCamera` for all 50 projections under four cameras are byte for byte
+  those of the 0.15.1 package; `tests/unit/shaking-0152.spec.mjs` bundles the
+  imports with Bun and Vite and runs each order in a fresh process.
+- **Same kind, fixed too.** `/projections`: `measureUnitBounds`,
+  `measuredBounds` and the re-exported `registeredProjections` no longer bring
+  the 45 further projections (`extendedProjections` is built of calls marked
+  `/*#__PURE__*/`, and `projectionCatalog` of a marked `concat`). `/editor`:
+  `encodeProject` no longer carries the list of catalogue ids, which
+  `isProjectionId` builds on first use. Entries that create no projection
+  (`/overlays`, `/canvas`, `/three`, `/three/react`, `/editor`,
+  `/react/editor`, `/adapters`) are each about 0.5 kB gzip smaller.
+
 Added in 0.15.1 (label keep-outs and judged runs of long lines; every new
 option is additive and, left out, gives exactly what 0.15.0 gave; proofs and
 measurements: `docs/label-keepout-geometry-cache.md`; sizes against 0.15.0:
