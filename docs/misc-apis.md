@@ -239,3 +239,89 @@ Stellaris (`src/GalaxyCanvas.tsx`) thins its own labels on a phone, keeping para
 multiples of 60° (`mark.value % 60 === 0`); it can instead call `graticuleLabels(lines, {meridianLatitude: 0,
 parallelLongitude: 0, minSpacingPx, projection})` with the projection of the frame and draw what it returns. The set
 differs from its rule: spacing is judged on the map, and ±90° (a multiple of 90) outranks ±60°.
+
+## Night and scale bars on a triaxial ellipsoid (`/guides`)
+
+```ts
+triaxialEllipsoid(shape: {a: number; b: number; c: number; latitude: 'planetocentric' | 'planetographic'}): TriaxialEllipsoid
+nightHemisphere(subsolar, {depression?, precision?, body?: TriaxialEllipsoid}): GeoJSON.Polygon
+terminator(subsolar, {depression?, precision?, body?}): GeoJSON.LineString
+solarAltitude(subsolar, at, body?: TriaxialEllipsoid): number
+scaleBar(projection, at, planetRadius: number | TriaxialEllipsoid, {maxPixels?, direction?}): ScaleBar | null
+```
+
+The library holds no body's radii: the caller passes `a`, `b` and `c` in metres along its body-fixed axes (`a`
+toward 0° E on the equator, `b` toward 90° E, `c` toward the north pole), and says which kind of coordinates its
+positions are:
+
+- `planetocentric`: longitude and latitude of the direction from the centre to the point;
+- `planetographic`: longitude and latitude of the outward normal at the point. On a triaxial body the normal's
+  longitude differs from the point's, so both are the normal's. IAU planetographic longitudes that grow westward
+  must be made east-positive first.
+
+`a = b = c` gives the spherical answers (tested to 1e-9° and 1e-9 relative). The body object also exposes
+`surfacePoint`, `normal`, `position`, `tangents`, `altitude`, `nightRing` and `pixelScale`, which the guides call.
+
+**Night.** `subsolar` is the direction of the star in body-fixed coordinates, as a longitude and latitude. For a
+planetocentric body that is the planetocentric position of the point where the line from the centre to the star
+meets the surface (SPICE `subslr` with `INTERCEPT/ELLIPSOID`), not the point where the star stands at the zenith
+(`NEAR POINT/ELLIPSOID`); for a planetographic body it is the planetographic position of the zenith point, which
+is the same direction. The star is a point at infinity; refraction and its disc are left to `depression`, as on a
+sphere.
+
+A place sees the star at altitude h with sin h = n·s, n the outward unit normal and s the star's direction. A
+convex body does not shadow itself, so night (below `depression`) is exactly where n·s < −sin(depression): the
+places whose normals lie in a cap of angular radius 90° − depression round −s. Each normal belongs to one surface
+point, so the edge of the night is the image of a small circle of normals. The function takes `geoCircle`'s
+vertices of that circle (one every `precision` degrees), carries each to its surface point,
+p = (a²n_x, b²n_y, c²n_z)/√(a²n_x² + b²n_y² + c²n_z²), and returns the point's position. So:
+
+- **Vertices are exact** (to rounding: every vertex's altitude, recomputed from the gradient of the surface, is
+  −depression to 1e-9°).
+- **Planetographic**: the polygon is the spherical one exactly; on such a map the twilight lines are small circles.
+- **Planetocentric, depression 0**: the terminator is the plane x s_x/a² + y s_y/b² + z s_z/c² = 0 through the
+  centre (the diameter plane conjugate to s), so seen from the centre it is a great circle, but not the one 90°
+  from the subsolar point: on Mimas with the star over 30° E on the equator it crosses the equator 2.9° from where a
+  sphere's would. d3's great-circle edges then follow it exactly (measured offset under 4e-13°).
+- **Planetocentric, other depressions**: the twilight line is neither a great nor a small circle. Between vertices
+  d3 draws great-circle arcs, which stand off the true line by at most (measured over four star directions, the
+  mid-edge point of the line against the arc's great circle): at precision 2°, 0.0011°, 0.0021° and 0.0029° on
+  Mimas for depressions 6°, 12° and 18° (Miranda 0.0010°, 0.0019°, 0.0027°); at precision 0.5°, a sixteenth of that
+  (0.00018° on Mimas at 18°). That is within 1.2 times the offset of the chords of the sphere's own twilight circle
+  at the same precision (0.0026° at 18°, 2°), and about 10 m on Mimas. Halving `precision` quarters it.
+
+**Scale bars.** With a body, the map is taken to be of that body in its coordinates. The bar along `east` measures
+the ground along the parallel, |∂p/∂λ|, and along `north` along the meridian, |∂p/∂φ| (metres per radian), divided
+by the map's pixels per radian of longitude or latitude at the position (from `localFrame`); on a triaxial body the
+two directions are not perpendicular in general. `isotropic` is true where the map is a similarity of the ground
+there: the same scale both ways (within 0.1%) and the same angle between them (cosines within 1e-3). As on a
+sphere, the bar holds to first order at the position.
+
+**Not supported:** `distortion`, `localFrame` and `tissotIndicatrices` still measure against a unit sphere;
+geodesic distances, areas, routes and circles on a triaxial body (`/geodesy` has the sphere and oblate ellipsoids);
+shadows of terrain or of anything but the ellipsoid itself; a star at finite distance; and converting between
+planetocentric and planetographic coordinates (use `surfacePoint` and `position` of two bodies of the same radii).
+
+Proof (`tests/unit/guides-triaxial.spec.mjs`; radii of Mimas 207.8 × 196.7 × 190.6 km and Miranda 240.4 × 234.2 ×
+232.9 km are inputs of the test):
+
+- a sphere as an ellipsoid gives the spherical polygon, altitude and bar;
+- planetographic night equals the spherical cap;
+- planetocentric terminator vertices satisfy the conjugate-plane equation to 1e-12 (analytic), and cross the
+  equator where tan λ = −(b²/a²) cot λs (analytic, to 1e-6° by interpolation at 0.05° spacing);
+- every vertex, both kinds, both bodies, five depressions: the altitude computed independently from the gradient
+  (x/a², y/b², z/c²) at the surface point, which is reached from the position by the ray or the normal rather than
+  through the library's construction, is −depression to 1e-9°;
+- 4,000 random places: `geoContains(night)` agrees with the sign of the independent altitude away from the edge;
+- scale bars against closed forms: at the ends of the a and b axes the principal radii of curvature b²/a, c²/a,
+  a²/b, c²/b (planetographic) and the radii a, b (planetocentric); on an oblate spheroid in geodetic latitude
+  N cos φ and M with N = a/√(1 − e² sin²φ), M = a(1 − e²)/(1 − e² sin²φ)^{3/2}; in planetocentric latitude ρ cos φ
+  and √(ρ² + ρ′²) with ρ = (cos²φ/a² + sin²φ/c²)^{−1/2}; all to 1e-7 relative on a plate carrée;
+- the offsets between vertices above (logged by the test and bounded there).
+
+Sizes: `triaxialEllipsoid` 1,004 B; `nightHemisphere` 262 to 305 B, `scaleBar` 618 to 682 B, `terminator,
+solarAltitude` 393 to 441 B (the ellipsoid's code is not loaded unless `triaxialEllipsoid` is imported);
+`/guides` (`export *`) 3,152 to 4,018 B.
+
+Solar can pass `body: triaxialEllipsoid({a, b, c, latitude})` with its own radii for Mimas, Miranda and the other
+triaxial moons, and the same object to `scaleBar` in place of the radius.
