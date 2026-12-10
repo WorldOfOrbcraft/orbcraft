@@ -126,7 +126,8 @@ writes itself.
   gnomonic frame declared pseudocylindrical and the Equal Earth definition without its frame. Two
   survive, as they survive on 0.15.2's sources: the relative room `ROOM` on s and f, and the
   azimuthal reach a millionth of a radian beyond the clip circle (`from = low`). Neither rule
-  changed here.
+  changed here. Since then each is held by a test, and `bun tools/weakenings.mjs` makes these
+  weakenings and four more again (`docs/frames-0154.md`).
 
 ## Sizes
 
