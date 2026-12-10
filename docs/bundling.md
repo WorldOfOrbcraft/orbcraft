@@ -222,6 +222,63 @@ holds a module that no entry reaches through static imports, and lists them, `ch
 Homo's own 22-line `firstScreenStaysStatic` plugin does the same for its one entry; the tests run it on
 Rollup and Vite 8 (Rolldown) builds where a group by file name takes the three maps into the entry's chunk.
 
+## Brotli at quality 11 on Vercel: `precompressAssets()` (0.15.7)
+
+Vercel compresses static files itself, with Brotli at quality 3: Arda found every probed file at exactly
+that quality (2026-12-11), Azeroth within 14 bytes per file of a local quality 3, and on scripts that is
+larger than the CDN's own gzip (Evo's 58 kB chunk: 58,456 B br, 57,460 gzip, 49,311 at quality 11). It
+serves no precompressed copies, and a rewrite does not apply where a file exists. Evo, Azeroth and Arda
+each wrote the same answer; `/bundler` now has it (#61):
+
+```ts
+// scripts/precompress.mjs, run after the build: "buildCommand": "vite build && node scripts/precompress.mjs"
+import {precompressAssets} from '@dajiaohuang/orbcraft/bundler'
+const {files, bytes, brotli} = await precompressAssets({dir: 'dist/assets'})
+console.log(`precompress: ${files.length} files, ${bytes} → ${brotli} bytes`)
+```
+
+```ts
+// vercel.json is JSON: write the rules once (or from a script) and put them before the project's own.
+import {vercelBrotliRoutes} from '@dajiaohuang/orbcraft/bundler'
+const {rewrites, headers} = vercelBrotliRoutes({path: '/assets'})   // Evo: {path: '/evo/assets'}
+```
+
+- **`precompressAssets({dir, out, quality, include, concurrency})`** compresses each file of `dir` that
+  `include` takes (default `PRECOMPRESS_FILES`: scripts, stylesheets, JSON, source maps, SVG, text, XML)
+  at `quality` (default 11) with Node's zlib, checks that each copy decodes to the built bytes (or
+  throws), and places them as `out` says: `'vercel'` (default) moves each file to `<dir>-identity/` and
+  writes its copy to `<dir>-br/` under the same path, so that `dir` keeps only the files not taken (the
+  atlas `.bin`, images); `{br, identity}` names the two directories; `'sibling'` writes `<file>.br`
+  beside each file, for nginx `brotli_static` or Caddy `precompressed`. Run it once, on Vercel's build
+  only: a local build and its measurements keep `dist/assets` as built. It returns each file's bytes as
+  built and at the quality.
+- **`vercelBrotliRoutes({path, br, identity, extensions, cacheControl})`** gives the `rewrites` and
+  `headers` the three sites carry: `/<path>/<file>` to `<path>-br/` with `Content-Encoding: br` when
+  `Accept-Encoding` accepts Brotli (`ACCEPTS_BROTLI`), to `<path>-identity/` for the rest, `Vary:
+  Accept-Encoding` on both, and `Cache-Control: public, max-age=31536000, immutable` on the path (for
+  hashed names; `cacheControl: false` leaves it out). The identity branch is compressed by the CDN as
+  before.
+- **`br;q=0`.** `ACCEPTS_BROTLI` takes `br` as a coding of its own and refuses it with `q=0`
+  (`br;q=0`, `br; q=0.000`), so such a client gets the identity file. Evo saw that the CDN then
+  compresses it with its own Brotli anyway (13th round), and that a request whose `Accept-Encoding` is
+  `br` or `br;q=0` alone arrives at a function rewritten by the CDN; only a header that also names gzip,
+  as a browser sends, arrives as sent (14th round). Browsers do not send `br;q=0`.
+
+What the sites measured live (each site's `docs/performance.md`):
+
+| Site | What | Vercel (quality 3) | Quality 11 |
+| --- | --- | ---: | ---: |
+| Azeroth | entry `index-*.js` (458,111 B as built) | 165,854 | 135,091 (−18.5 %) |
+| Azeroth | `/map` first screen, scripts and stylesheet | 290,872 | 235,224 (−19 %) |
+| Arda | home page HTML, scripts and stylesheet | 130.3 KB | 109.0 KB (−16 %) |
+| Arda | delivered content and two data files | 63.3 KB | 48.5 KB (−23 %) |
+| Evo | first screen and the map's chunks | 192 kB | 161 kB (−16 %), LCP −0.23 s |
+
+Arda's phone profile: the home page's first still frame 3,246 → 2,869 ms and interactive 3,331 →
+2,970 ms against quality 3. `tests/unit/bundler-precompress-0157.spec.mjs` checks the layouts, the
+decoding, quality 11 against 3 on a real script, the rules and which `Accept-Encoding` values take the
+Brotli branch.
+
 ## Measured
 
 The repro lives in `.local/lazy-d3`; it is not committed (see "How to repeat" below).
