@@ -12,7 +12,15 @@ export interface GraticuleOptions {
   poleGap?:number
 }
 export type GraticuleLine = GeoJSON.Feature<GeoJSON.LineString, {kind:'meridian'|'parallel'; value:number}>
-export interface GraticuleLabel {kind:'meridian'|'parallel'; value:number; position:LonLat; text:string}
+export interface GraticuleLabel {
+  kind:'meridian'|'parallel'; value:number; position:LonLat; text:string
+  /**
+   * Added in 0.15.6, only on the two labels of a meridian that `seamLabels: 'both'` labels at both edges of the map: the
+   * edge this one stands at, by its anchor's x against its partner's. A page runs the text inwards from it: from the
+   * anchor rightwards at `left` (text-anchor start), leftwards at `right` (text-anchor end).
+   */
+  side?:'left'|'right'
+}
 
 const eps = 1e-9
 const wrap = (lon:number) => {
@@ -81,13 +89,17 @@ export interface GraticuleLabelOptions {
    * down. With `measure` it is the least gap between the labels' boxes instead.
    */
   minSpacingPx?:number|readonly [x:number, y:number]
-  /** Where an anchor goes on the map, in pixels: a d3 projection or any function like one. */
+  /**
+   * Where an anchor goes on the map, in pixels: a d3 projection or any function like one. Under `seamLabels: 'both'`
+   * an anchor that the projection's `stream` clips away (a d3 projection's clip angle or clip extent) is put nowhere.
+   */
   projection?:(point:[number, number]) => [number, number]|null
   /**
    * Added in 0.15.5: the size of a label's text on the map, in pixels, `[width, height]` with the box centred on the
    * projected anchor, or `[width, height, dx, dy]` with its centre `dx` across and `dy` down from the anchor. Labels
-   * are then left out when their boxes overlap, or lie closer than `minSpacingPx` (default 0) across and down, to the
-   * box of a label kept before. Needs `projection`; called once for each label the projection puts somewhere.
+   * are then left out when their boxes overlap or touch (since 0.15.6; 0.15.5 let boxes that touch both stay), or lie
+   * closer than `minSpacingPx` (default 0) across and down, to the box of a label kept before. Needs `projection`;
+   * called once for each label the projection puts somewhere, after the label's `side` is known.
    */
   measure?:(text:string, label:GraticuleLabel) => readonly [width:number, height:number]|readonly [width:number, height:number, dx:number, dy:number]
   /**
@@ -97,16 +109,42 @@ export interface GraticuleLabelOptions {
    * more than half a pixel away. The second label carries the same value and text, and a position the projection puts
    * on the other edge: the value ± 360° (180° for -180°), or where rounding at ±180° tips that back, the value moved
    * by that millionth of a degree. It follows its first in the result. Needs `projection`. Default `one`, as 0.15.4.
+   *
+   * Since 0.15.6: a map with no seam that still puts -180° and 180° apart (a linear plane frame such as an
+   * equirectangular author's frame, d3's geoIdentity) labels the ±180° meridian at both ends as well. Both labels of a
+   * pair carry `side`. And a label whose anchor the projection puts nowhere, or d3 clips away, is left out (0.15.5 kept
+   * it, and on an azimuthal map with a clip angle put a second 180° off the disc).
    */
   seamLabels?:'one'|'both'
+  /**
+   * Added in 0.15.6: the order in which labels claim their room (see `graticuleLabels`). `roundest` (default): roundest
+   * value first. `parallels-first`: every parallel before every meridian, each in the order of `lines`, as a page that
+   * keeps the latitudes along its edge before the longitudes along its foot does.
+   */
+  order?:'roundest'|'parallels-first'
+  /**
+   * Added in 0.15.6: label only the meridians whose value is a multiple of the first (degrees of longitude) and the
+   * parallels whose value is a multiple of the second (degrees of latitude), as a page whose label spacing follows its
+   * zoom does over one fine graticule. Other lines get no label and take no room. Needs no projection.
+   */
+  step?:readonly [longitude:number, latitude:number]
 }
 /** Round values first: a label's rank is the first of these that its value is a multiple of (0 is one of all). */
 const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
 /** How far, in degrees, a meridian's anchor is moved to find whether it lies on the map's seam. */
 const SEAM_NUDGE = 1e-6
+const multiple = (value:number, m:number) => Math.abs(value / m - Math.round(value / m)) < 1e-9
 const rank = (value:number) => {
-  const k = ROUND.findIndex(m => Math.abs(value / m - Math.round(value / m)) < 1e-9)
+  const k = ROUND.findIndex(m => multiple(value, m))
   return k < 0 ? ROUND.length : k
+}
+type Projector = NonNullable<GraticuleLabelOptions['projection']> & {stream?:(sink:object) => {point(x:number, y:number):void}}
+/** Whether the projection's stream keeps a point (what d3 draws of it); always true without a stream. */
+function shownBy(projection:Projector) {
+  if (typeof projection.stream !== 'function') return () => true
+  let shown = false
+  const noop = () => {}, stream = projection.stream({point() {shown = true}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop})
+  return (p:LonLat) => {shown = false; stream.point(p[0], p[1]); return shown}
 }
 /**
  * Where to put the labels of a graticule: each meridian's at latitude `meridianLatitude` (default the extent's
@@ -125,38 +163,63 @@ const rank = (value:number) => {
  * Added in 0.15.5: with `measure` the labels' boxes, not their anchors, must keep apart; a pair `minSpacingPx`
  * spaces across and down separately; `seamLabels: 'both'` labels a meridian on both edges of the map where the
  * projection splits it. Without these the result is 0.15.4's.
+ *
+ * Added in 0.15.6: `order` and `step`; under `seamLabels: 'both'` the ±180° of a linear plane frame at both ends, a
+ * `side` on each label of a pair and no label where the projection puts or d3 clips its anchor nowhere; boxes that
+ * touch crowd. Without `order` and `step` the result is 0.15.5's, but for those three changes under `seamLabels:
+ * 'both'` and labels whose boxes touch exactly under `measure`.
  */
 export function graticuleLabels(lines:readonly GraticuleLine[], options:GraticuleLabelOptions = {}):GraticuleLabel[] {
-  const labels = lines.map(line => {
+  const steps = options.step
+  if (steps && !(steps[0] > 0 && steps[1] > 0)) throw new RangeError('Label steps must be positive')
+  const labels:GraticuleLabel[] = []
+  for (const line of lines) {
     const {kind, value} = line.properties, first = line.geometry.coordinates[0]
+    if (steps && !multiple(value, steps[kind === 'meridian' ? 0 : 1])) continue
     const position:LonLat = kind === 'meridian' ? [value, options.meridianLatitude ?? first[1]] : [options.parallelLongitude ?? first[0], value]
-    return {kind, value, position, text: graticuleText(kind, value)}
-  })
-  const spacing = options.minSpacingPx, project = options.projection, measure = options.measure, both = options.seamLabels === 'both'
+    labels.push({kind, value, position, text: graticuleText(kind, value)})
+  }
+  const spacing = options.minSpacingPx, project = options.projection as Projector|undefined, measure = options.measure, both = options.seamLabels === 'both'
   if (spacing === undefined && !measure && !both) return labels
   const [sx, sy] = typeof spacing === 'object' ? spacing : [spacing ?? 0, spacing ?? 0]
   if (!(sx >= 0 && sy >= 0) || !project) throw new RangeError('minSpacingPx needs a projection')
+  // Under seamLabels 'both', what d3 clips away is nowhere (0.15.5 saw the rim of an azimuthal map there).
+  const shown = both ? shownBy(project) : () => true
   const where = (position:LonLat) => {
     const at = project(position)
-    return at && isFinite(at[0] + at[1]) ? at : null
+    return at && isFinite(at[0] + at[1]) && shown(position) ? at : null
   }
+  const apart = (a:[number, number], b:[number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.5
   // Each label with its anchor on the map; a seam meridian's second label follows its first.
   const candidates:{label:GraticuleLabel; at:[number, number]|null}[] = []
   for (const label of labels) {
     const at = where(label.position)
+    if (both && !at) continue
     candidates.push({label, at})
     if (!(both && at && label.kind === 'meridian')) continue
     // A seam meridian: a nudge of its longitude one way lands on the other edge. The second label takes the value
     // ± 360° there when the projection puts that on the same edge (it does unless rounding at ±180° tips it back).
     const lat = label.position[1]
+    let second:{label:GraticuleLabel; at:[number, number]}|null = null
     for (const side of [-1, 1]) {
       const nudged:LonLat = [label.value + side * SEAM_NUDGE, lat], other = where(nudged)
-      if (!other || Math.hypot(other[0] - at[0], other[1] - at[1]) <= 0.5) continue
+      if (!other || !apart(other, at)) continue
       const clean:LonLat = [label.value - side * 360, lat], there = where(clean)
-      const position = there && Math.hypot(there[0] - other[0], there[1] - other[1]) <= 0.5 ? clean : nudged
-      candidates.push({label: {...label, position}, at: there && position === clean ? there : other})
+      const position = there && !apart(there, other) ? clean : nudged
+      second = {label: {...label, position}, at: there && position === clean ? there : other}
       break
     }
+    // No seam, but -180° and 180° lie apart: a linear plane frame, whose two ends are the one meridian.
+    if (!second && Math.abs(label.value) === 180) {
+      const end:LonLat = [-label.value, lat], there = where(end)
+      if (there && apart(there, at)) second = {label: {...label, position: end}, at: there}
+    }
+    if (!second) continue
+    // The edge each stands on, so that a page runs its text inwards from it.
+    const leftFirst = at[0] < second.at[0]
+    candidates[candidates.length - 1].label = {...label, side: leftFirst ? 'left' : 'right'}
+    second.label.side = leftFirst ? 'right' : 'left'
+    candidates.push(second)
   }
   // Without measure or a pair, the distance between anchors decides, as in 0.15.4; otherwise boxes [x, y, half width, half height].
   const euclidean = typeof spacing === 'number' && !measure
@@ -165,10 +228,15 @@ export function graticuleLabels(lines:readonly GraticuleLine[], options:Graticul
     const [width, height, dx = 0, dy = 0] = measure(label.text, label)
     return [at[0] + dx, at[1] + dy, width / 2, height / 2]
   }
+  // Boxes that touch crowd (gap 0 with spacing 0); anchors as in 0.15.5.
+  const fits = (gap:number, least:number) => gap >= least && (!measure || gap > 0)
   const clear = (a:number[], b:number[]) => euclidean ? Math.hypot(a[0] - b[0], a[1] - b[1]) >= sx
-    : Math.abs(a[0] - b[0]) - a[2] - b[2] >= sx || Math.abs(a[1] - b[1]) - a[3] - b[3] >= sy
+    : fits(Math.abs(a[0] - b[0]) - a[2] - b[2], sx) || fits(Math.abs(a[1] - b[1]) - a[3] - b[3], sy)
+  const first = options.order === 'parallels-first'
+    ? (c:{label:GraticuleLabel}) => c.label.kind === 'parallel' ? 0 : 1
+    : (c:{label:GraticuleLabel}) => rank(c.label.value)
   const kept:number[][] = [], keep = new Set<GraticuleLabel>()
-  for (const {label, at} of candidates.slice().sort((a, b) => rank(a.label.value) - rank(b.label.value))) {
+  for (const {label, at} of candidates.slice().sort((a, b) => first(a) - first(b))) {
     // A label the projection puts nowhere takes no room.
     if (!at) {keep.add(label); continue}
     const room = box(label, at)

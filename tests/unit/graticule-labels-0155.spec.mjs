@@ -65,8 +65,10 @@ describe('measure: labels kept apart by their boxes', () => {
     // 12 px wide: neighbours overlap by 2 px. Order m0 (90), m±30 (30), m±20 (20), m±10 (10): 0 and ±30 kept, ±20
     // touches ±30 at 2 px overlap (out), ±10 out next to 0.
     expect(names(graticuleLabels(lines, {projection: flat, measure: () => [12, 4]}))).toEqual(['m-30', 'm0', 'm30'])
-    // 10 px wide: boxes touch, a gap of 0 is no overlap; with minSpacingPx 1 the gap must be 1 px.
-    expect(graticuleLabels(lines, {projection: flat, measure: () => [10, 4]})).toHaveLength(7)
+    // 10 px wide: boxes touch. 0.15.5 let a gap of 0 pass; since 0.15.6 (#55) boxes that touch crowd. With
+    // minSpacingPx 1 the gap must be 1 px; 9 px wide leaves a gap of 1 px, which passes.
+    expect(names(graticuleLabels(lines, {projection: flat, measure: () => [10, 4]}))).toEqual(['m-30', 'm0', 'm30'])
+    expect(graticuleLabels(lines, {projection: flat, measure: () => [9, 4]})).toHaveLength(7)
     expect(names(graticuleLabels(lines, {projection: flat, measure: () => [10, 4], minSpacingPx: 1}))).toEqual(['m-30', 'm0', 'm30'])
     // Boxes side by side do not crowd however close their anchors are when they lie apart down: the offset moves them.
     const twoRows = (text, label) => [12, 4, 0, label.value % 20 === 0 ? 0 : 6]
@@ -93,7 +95,8 @@ describe('measure: labels kept apart by their boxes', () => {
     const frozen = JSON.stringify(lines), measured = []
     const hidden = ([lon, lat]) => lon < 0 ? null : [lon, -lat]
     const kept = graticuleLabels(lines, {projection: hidden, measure: text => {measured.push(text); return [30, 4]}})
-    expect(names(kept)).toEqual(['m-30', 'm-20', 'm-10', 'm0', 'm30', 'p0'])
+    // m0 and m30 lie 30 px apart, their 30 px boxes touch: kept both in 0.15.5, m30 crowds since 0.15.6 (#55).
+    expect(names(kept)).toEqual(['m-30', 'm-20', 'm-10', 'm0', 'p0'])
     expect(measured).not.toContain('10°W')
     expect(JSON.stringify(lines)).toBe(frozen)
   })
@@ -118,10 +121,11 @@ describe('seamLabels: both edges of the map', () => {
     const ends = turned.filter(label => label.value === -150)
     expect(ends.map(label => Math.abs(Math.round(rotated(label.position)[0])))).toEqual([0, width])
     expect(ends.every(label => Math.abs(label.position[0] + 150) < 1e-5 || Math.abs(label.position[0] - 210) < 1e-9)).toBe(true)
-    // A globe: no meridian lies on a seam, so nothing is added.
+    // A globe: no meridian lies on a seam, so nothing is added. Since 0.15.6 (#54) the labels on its far side, which
+    // the projection puts nowhere, are left out under 'both'.
     const globe = views.orthographic(1)
     expect(graticuleLabels(stellarisLines, {...stellarisOptions, projection: globe, seamLabels: 'both'}))
-      .toEqual(graticuleLabels(stellarisLines, {...stellarisOptions, projection: globe, minSpacingPx: 0}))
+      .toEqual(graticuleLabels(stellarisLines, {...stellarisOptions, projection: globe, minSpacingPx: 0}).filter(label => globe(label.position)))
   })
 
   test('the 150°E Stellaris saw alone on the right edge now has 180° beside it', () => {
