@@ -2,13 +2,17 @@
 import {geoConicEqualArea} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerProjection} from '../../core/projectionRegistry'
+import {conicEqualAreaFrame} from '../../overlays/frames/conic'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`, a frame that reads its own bounds); the definition carries it. */
+export {conicEqualAreaFrame}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.0851005145, -2.1328206678], [3.0851005145, 0.84529946163]]
 /** The definition `/projections` holds for 'conic-equal-area' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'conic-equal-area', name: {en: 'Albers equal-area conic', zh: '阿尔伯斯等积圆锥'}, family: 'conic', properties: ['equal-area'],
-  create: geoConicEqualArea, camera: 'longitude', bounds: () => bounds,
+  create: geoConicEqualArea, camera: 'longitude', frame: conicEqualAreaFrame, bounds: () => bounds,
 }
 /** Makes 'conic-equal-area' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

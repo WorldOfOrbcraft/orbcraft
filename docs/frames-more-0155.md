@@ -276,3 +276,27 @@ d3 turns it a quarter more, so the caps and the circle disagree. Registering
 `transverseMercatorFrame` fixes it (wrong 0). The unregistered case needs `sphereView` to know the
 roll of the map without a frame, a change of `src/core/projection.ts` or of the culling's turn for
 every unknown map. It is left for the maintainer.
+
+## State after the merge (next, 588e25c, then lib-frames-core)
+
+The three items left to the maintainer above were done on `lib-frames-core` (`docs/frames-core-0155.md`):
+
+- **Types.** `ProjectionFrame.shape` takes `'conic' | 'transverse'`, and `read?` and `roll?` are fields of it;
+  `FrameReading` and `FrameBox` are core types. The frames no longer cast through `unknown`, and `FrameFamily` is gone.
+- **For the projection side.** The definitions of `conic-conformal`, `conic-equal-area`, `conic-equidistant` and
+  `transverse-mercator` carry their frames, so `createProjection`, `registerProjection` and `register()` of
+  `/projections/<id>` register them. To keep the first frame of such a view at 0.15.4's cost, each reading says from
+  what share a line seen the first time goes to d3 whole and is prepared in idle time (`FrameReading.first`): 0 on the
+  cones, 0.2 on transverse Mercator, measured; 0.4 (`LINES_WHOLE_FIRST`) on every other map. The 13.2 ms first frame of
+  the table under "Gain" is now 7.7 ms against 0.15.4's 6.6 where idle time exists.
+- **Found and not fixed (transverse Mercator under a clip circle with no frame).** Fixed: the culling knows d3's
+  transverse Mercator by its formula on the sphere turned the hidden quarter turn more, with no frame registered, and
+  uses that turn. Looking for other maps that turn or clip otherwise than they say found Hammer retroazimuthal, Gilbert,
+  the polyhedral maps, Armadillo, Berghaus, Gingery and HEALPix of d3-geo-projection, wrong in 0.15.4 too; they are no
+  longer culled. Three others (Ginzburg VI and IX, Van der Grinten IV) remain, see `docs/frames-core-0155.md`.
+- **#12 and the weakenings.** `tools/weakenings.mjs` also runs under Node, starting `bun test` from the PATH.
+  `define-registers` named `src/core/projection.ts`, where the line had left with the registry split
+  (`src/core/projectionRegistry.ts`): under `next` the script stopped there; it names the registry now.
+- **`docs/integration-contract.md`** is still to be written at the release: the four frames (now also exported from
+  `/projections` and from each of the four `/projections/<id>`), `setViewIdle`, `sliceIdle`, `FrameReading.first`,
+  and the maps that `sphereView` no longer culls.

@@ -1,6 +1,6 @@
 // The formulas by which the view culling knows a map (`sphereView(...).frame` of `/overlays`), one unit a map, so that
 // a bundle carries the formulas of the maps it registers and no other. Nothing here runs at the top of the module.
-import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth1Raw, geoOrthographicRaw} from 'd3-geo'
+import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth1Raw, geoOrthographicRaw, type GeoProjection} from 'd3-geo'
 
 /**
  * The formula of a map, of the turned longitude and latitude in radians, in units of its scale with y up, as d3 writes
@@ -14,13 +14,49 @@ import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth
  *   and its size falls away from the equator, and y rises with the latitude and its size away from the middle
  *   meridian (Winkel tripel, Aitoff, Hammer). Pseudocylindrical maps have this shape too, and are read faster as such.
  *
+ * - `conic` and `transverse`: frames that read their own bounds (`read`, a `FrameReading` for a projection): d3's three
+ *   conic maps with any standard parallels, and transverse Mercator, which d3 makes on the sphere turned a quarter turn
+ *   more than `rotate()` reports (`roll`). `raw` is then the formula for d3's default settings; the culling takes the
+ *   formula of the reading.
+ *
  * Registering a frame asserts that shape: the culling leaves out what the formula puts beyond the clip rectangle, so
  * a formula that does not have it can leave out what d3 draws. `tests/unit/frame-maps.spec.mjs` samples the
- * fourteen frames of the library for it.
+ * fourteen frames of the library for it, and `tests/unit/frame-conic.spec.mjs` the four that read their own bounds.
  */
 export interface ProjectionFrame {
-  shape: 'azimuthal' | 'pseudocylindrical' | 'monotone'
+  shape: 'azimuthal' | 'pseudocylindrical' | 'monotone' | 'conic' | 'transverse'
   raw(lambda: number, phi: number): [number, number]
+  /** The reading of this frame for a projection, or null when the frame is not the projection's (`FrameReading`). */
+  read?(projection: GeoProjection): FrameReading | null
+  /** Degrees by which the map turns the sphere about the middle of the map beyond the third angle `rotate()` reports. */
+  roll?: number
+}
+
+/** The clip rectangle as the culling gives it to a reading: x and y beyond which a point lies off it, in units of the scale with y up. */
+export interface FrameBox {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+/**
+ * What a frame that reads its own bounds reads of the map a projection draws: the formula, in units of the scale with
+ * y up, of the turned longitude and latitude in radians; whether every point of a box of turned longitudes from
+ * `west` to `east` and sines of latitude from `least` to `most` lies beyond a side of the rectangle (the culling gives
+ * it the box of a cap that keeps clear of the poles and of the cut); and the share of the sphere the rectangle shows.
+ * The code of such a frame comes into a bundle with the frame, not with the culling.
+ */
+export interface FrameReading {
+  raw(lambda: number, phi: number): [number, number]
+  beyond(frame: FrameBox, west: number, east: number, least: number, most: number): boolean
+  share(frame: FrameBox): number
+  /**
+   * The share of the sphere from which a view gives a line it has not prepared yet to d3 as it is, where it can
+   * prepare it in idle time (`LINES_WHOLE_FIRST` of `/overlays`, 0.4, when absent): measured per map, as the share
+   * below which judging a line the first time costs less than drawing it whole (`docs/frames-core-0155.md`).
+   */
+  first?: number
 }
 
 // The frames of the core five, which their definitions carry (`ProjectionDefinition.frame`). The shape is written once.

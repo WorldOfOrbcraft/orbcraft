@@ -2,8 +2,7 @@
 // (`FrameReading`), so that the code below comes into a bundle with the frame and not with the culling. Nothing is
 // imported but types, and the three frames made at the top of the module are pure.
 import type {GeoProjection} from 'd3-geo'
-import type {ProjectionFrame} from '../../core/frames'
-import type {FrameReading, ViewFrame} from '../caps'
+import type {FrameBox as ViewFrame, FrameReading, ProjectionFrame} from '../../core/frames'
 
 type Raw = (lambda: number, phi: number) => [number, number]
 /**
@@ -72,6 +71,9 @@ function readingOf(cone: Cone): FrameReading {
   let bands: Float64Array | null = null
   return {
     raw,
+    // d3 draws a point of a cone about as cheaply as one of Mercator: judging a line the first time cost more than
+    // drawing it whole at every share measured, down to 0.045 (docs/frames-core-0155.md).
+    first: 0,
     beyond(frame: ViewFrame, west: number, east: number, least: number, most: number): boolean {
       const a = n * west, b = n * east, lo = Math.min(a, b), hi = Math.max(a, b)
       const r0 = rho(Math.asin(least)), r1 = rho(Math.asin(most))
@@ -136,7 +138,7 @@ function conicFamily(make: (y0: number, y1: number) => Cone | null, y0: number, 
     }
     return reading
   }
-  return {shape: 'conic', raw: make(y0, y1)!.raw, read} as unknown as ProjectionFrame
+  return {shape: 'conic', raw: make(y0, y1)!.raw, read}
 }
 /** Internal, for the tests: the cone d3 makes of the parallels, in radians, of each kind, its formula as d3 writes it. */
 export const cones = {conformal, equalArea, equidistant}

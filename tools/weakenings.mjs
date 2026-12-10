@@ -2,6 +2,7 @@
 // Weakens the rules of the view culling one at a time and runs the unit tests that are to catch each.
 //
 //   bun tools/weakenings.mjs [name ...] [--jobs=4] [--all-tests] [--keep] [--json]
+//   node tools/weakenings.mjs ...   (the same: the tests are run by `bun test`, found on the PATH)
 //
 // Each weakening is one text replacement in one source file, made in a copy of src/ and tests/ under
 // .local/weaken/<name>/ (inside the checkout, so that dependencies resolve as they do for the sources), where the
@@ -9,6 +10,7 @@
 // fail with it; the copy without any weakening (`none`) has to pass them. The text to replace has to occur exactly
 // once, so that a change to the sources that moves a rule makes this script fail rather than test nothing.
 // docs/frames-0154.md and docs/frames-more-0155.md list the weakenings and the tests that catch each.
+import {spawn} from 'node:child_process'
 import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -19,11 +21,12 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-idle', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
 const conic = 'src/overlays/frames/conic.ts', transverse = 'src/overlays/frames/transverse.ts', view = 'src/overlays/viewGeometry.ts'
+const byId = id => `src/projections/by-id/${id}.ts`
 /** [name, rule, file, text, weakened text]. */
 export const WEAKENINGS = [
   // How a map is known by its formula (`frameOf`).
@@ -54,7 +57,7 @@ export const WEAKENINGS = [
   ['registry-order', 'registeredProjectionFrames lists the azimuthal frames first', frames, "return [...registered.filter(frame => frame.shape === 'azimuthal'), ...registered.filter(frame => frame.shape !== 'azimuthal')]", 'return [...registered]'],
   ['registry-once', 'a frame is registered once', frames, 'if (!registered.includes(frame)) registered.push(frame)', 'registered.push(frame)'],
   ['create-registers', 'createProjection registers the frame of its map', projection, '  // The view culling knows a map that has been made here by its formula.\n  if (definition.frame) registerProjectionFrame(definition.frame)\n', ''],
-  ['define-registers', 'registerProjection registers the frame of a definition', projection, "  if (definition.frame) registerProjectionFrame(definition.frame)\n  rangeKind = ''", "  rangeKind = ''"],
+  ['define-registers', 'registerProjection registers the frame of a definition', 'src/core/projectionRegistry.ts', "  if (definition.frame) registerProjectionFrame(definition.frame)\n  rangeKind = ''", "  rangeKind = ''"],
   ['equal-earth-frame', 'the Equal Earth definition carries its frame', projection, 'unitWidth: 5.413259967393, frame: equalEarthFrame}', 'unitWidth: 5.413259967393}'],
   ['other-frame', 'a definition carries the frame of its own map', projection, 'unitWidth: 5.413259967393, frame: equalEarthFrame}', 'unitWidth: 5.413259967393, frame: naturalEarthFrame}'],
   // The formulas of the catalogue's frames.
@@ -67,7 +70,7 @@ export const WEAKENINGS = [
   ['conic-centred', 'the formula of a cone is moved to put the middle of the turned sphere at 0', conic, 'readingOf(centred(cone))', 'readingOf(cone)'],
   ['reading-dispatch', 'beyondFrame asks a frame that reads its own bounds', caps, '  if (reading) return reading.beyond(frame, west, east, least, most)\n', ''],
   ['roll-turn', 'a frame with a roll is tried on the sphere turned by it', caps, 'geoRotation([rotate[0], rotate[1], (rotate[2] ?? 0) + roll])', 'geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])'],
-  ['roll-marks', 'the turn of a rolled map is the one d3 applies, for its marks and seam too', caps, '  if (frame) turned = frame.turned!\n', ''],
+  ['roll-marks', 'the turn of a rolled map is the one d3 applies, for its marks and seam too', caps, '  if (frame) turned = frame.turned!\n', '  if (frame) {}\n'],
   ['conic-parallels', 'a conic frame reads the parallels of the projection', conic, 'const cone = make(p[0] * RAD, p[1] * RAD)', 'const cone = make(30 * RAD, 30 * RAD)'],
   ['conic-room', 'a relative room of 1e-12 on the box of a cone', conic, 'EPSILON = 1e-6, BANDS = 64, ROOM = 1e-12', 'EPSILON = 1e-6, BANDS = 64, ROOM = 0'],
   ['conic-sin-peak', 'sin nλ is 1 where a quarter turn lies inside the box', conic, '      if (holds(lo, hi, HALF_PI)) s1 = 1\n', ''],
@@ -82,6 +85,18 @@ export const WEAKENINGS = [
   // The scheduler of the preparation in a realm without requestIdleCallback (#35).
   ['idle-host', 'a scheduler set by the host is used', view, 'const idle = hostIdle ?? (globalThis', 'const idle = (globalThis'],
   ['idle-slice', 'a period of sliceIdle lasts its slice', view, 'const until = performance.now() + slice', 'const until = performance.now() + 1000'],
+  // Maps that turn or clip otherwise than they say, with no frame registered (0.15.5, docs/frames-core-0155.md).
+  ['unframed-roll', 'transverse Mercator without its frame is culled on the turn d3 applies', caps, 'if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled', 'if (false) turned = rolled'],
+  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null\n", ''],
+  ['circle-inside', 'a point inside the rectangle is drawn exactly when it lies inside the circle', caps, '|| seen === inside\n', '|| true\n'],
+  ['circle-where', 'a point d3 draws is drawn where the projection puts it', caps, 'if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false', 'if (false) return false'],
+  ['own-stream', 'a projection that makes a stream of its own each time is not culled', caps, 'projection.stream(sink) !== projection.stream(sink)', 'false'],
+  // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
+  ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), "camera: 'longitude', frame: conicConformalFrame", "camera: 'longitude'"],
+  ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), "camera: 'rotate', frame: transverseMercatorFrame", "camera: 'rotate'"],
+  ['reading-first', 'a frame that reads its own bounds says from what share a line goes whole before it is prepared', view, 'share >= (view.frame?.reading?.first ?? LINES_WHOLE_FIRST)', 'share >= LINES_WHOLE_FIRST'],
+  ['conic-first', 'a line on a cone goes whole before it is prepared at any share', conic, '    first: 0,\n', '    first: 0.4,\n'],
+  ['transverse-first', 'a line on transverse Mercator goes whole before it is prepared from a fifth of the sphere', transverse, '  first: 0.2,\n', '  first: 0.4,\n'],
 ]
 
 const only = args.filter(arg => !arg.startsWith('--'))
@@ -101,11 +116,23 @@ function prepare([name, , file, text, weakened]) {
   return dir
 }
 
+/** Bun itself under Bun, and `bun` from the PATH under Node, which has no test runner of the kind the specs are written for. */
+const bun = typeof globalThis.Bun !== 'undefined' ? process.execPath : 'bun'
+function bunTest(cwd, argv) {
+  return new Promise((done, fail) => {
+    const child = spawn(bun, argv, {cwd, stdio: ['ignore', 'pipe', 'pipe']})
+    let out = '', err = ''
+    child.stdout.setEncoding('utf8').on('data', chunk => {out += chunk})
+    child.stderr.setEncoding('utf8').on('data', chunk => {err += chunk})
+    child.on('error', error => fail(error.code === 'ENOENT' ? Error('tools/weakenings.mjs runs the specs with `bun test`: install Bun (bun.sh) and put it on the PATH, or run this script with bun') : error))
+    child.on('close', code => done({out, err, code}))
+  })
+}
+
 async function run(weakening) {
   const dir = prepare(weakening), started = performance.now()
-  const test = Bun.spawn([process.execPath, 'test', '--timeout', '120000', ...(allTests ? ['./tests/unit'] : SPECS.filter(spec => existsSync(join(dir, spec))).map(spec => './' + spec))], {cwd: dir, stdout: 'pipe', stderr: 'pipe'})
-  const [out, err] = await Promise.all([new Response(test.stdout).text(), new Response(test.stderr).text()])
-  const code = await test.exited
+  const specs = allTests ? ['./tests/unit'] : SPECS.filter(spec => existsSync(join(dir, spec))).map(spec => './' + spec)
+  const {out, err, code} = await bunTest(dir, ['test', '--timeout', '120000', ...specs])
   if (!keep) rmSync(dir, {recursive: true, force: true})
   const failed = [...new Set((out + err).split('\n').filter(line => line.startsWith('(fail)')).map(line => line.slice(7).replace(/ \[[\d.]+m?s\]$/, '')))]
   return {name: weakening[0], rule: weakening[1], failed: code !== 0, tests: failed, seconds: Math.round((performance.now() - started) / 1000)}

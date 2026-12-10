@@ -516,8 +516,9 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
   const cut: Cut = (line, into) => cutLine(line, view, into)
   const share = viewRuns.whole ? shownShare(view) : NaN, whole = share >= LINES_WHOLE_FROM
   if (whole) viewRuns.wholeViews++
-  // Near the rule, a line seen for the first time is given as it is and prepared in idle time for the views after.
-  const early = !whole && share >= LINES_WHOLE_FIRST && idleOf() !== null
+  // Near the rule, a line seen for the first time is given as it is and prepared in idle time for the views after; a
+  // frame that reads its own bounds says from what share (`FrameReading.first`).
+  const early = !whole && share >= (view.frame?.reading?.first ?? LINES_WHOLE_FIRST) && idleOf() !== null
   return geometry => {
     switch (geometry.type) {
       case 'LineString': {
