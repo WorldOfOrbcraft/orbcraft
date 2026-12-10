@@ -2,6 +2,7 @@ import type {Camera, Planet, VectorLayer} from '../core/types'
 import {definePlanet} from '../core/types'
 import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
 import {resolveQuality, type QualityOptions} from '../core/quality'
+import {coreProjectionIds, extendedProjectionIds} from '../core/projectionIds'
 export interface StudioSettings {backend: 'three' | 'canvas'; projection: import('../core/types').ProjectionId; lod: 'sphere' | 'quadtree'; seaLevelM: number; exaggeration: number; seed: number; scalar: boolean; classes: boolean; timeMyr: number; drift: boolean; quality?: QualityOptions}
 export interface WorldProject {version: 1; name: string; planet: Planet; camera: Camera; layers: VectorLayer[]; terrain: ElevationGrid; notes: string; referenceUrls: string[]; settings?: StudioSettings}
 export function encodeProject(project: WorldProject): string {return JSON.stringify({...project, terrain: {...project.terrain, values: Array.from(project.terrain.values, value => Number.isFinite(value) ? value : null)}}, null, 2)}
@@ -18,7 +19,7 @@ export function decodeProject(text: string): WorldProject {
     }
   }
   if (value.terrain.values.some((v: unknown) => v !== null && (typeof v !== 'number' || !Number.isFinite(v)))) throw Error('Invalid terrain values')
-  if (value.settings) {const s = value.settings; if (!['three', 'canvas'].includes(s.backend) || !['sphere', 'quadtree'].includes(s.lod) || !['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'].includes(s.projection) || !['seaLevelM', 'exaggeration', 'seed', 'timeMyr'].every(key => Number.isFinite(s[key])) || !['scalar', 'classes', 'drift'].every(key => typeof s[key] === 'boolean') || s.exaggeration < 0) throw Error('Invalid studio settings')}
+  if (value.settings) {const s = value.settings; if (!['three', 'canvas'].includes(s.backend) || !['sphere', 'quadtree'].includes(s.lod) || !isProjectionId(s.projection) || !['seaLevelM', 'exaggeration', 'seed', 'timeMyr'].every(key => Number.isFinite(s[key])) || !['scalar', 'classes', 'drift'].every(key => typeof s[key] === 'boolean') || s.exaggeration < 0) throw Error('Invalid studio settings')}
   if (value.settings?.quality) resolveQuality(value.settings.quality)
   return {...value, planet: definePlanet(value.planet), terrain: defineElevationGrid({...value.terrain, values: Float32Array.from(value.terrain.values, (v: number | null) => v === null ? NaN : v)})}
 }
@@ -59,4 +60,10 @@ export class EditHistory<T> {
   redo() {return this.move(this.redoStack, this.undoStack)}
   get canUndo() {return this.undoStack.length > 0}
   get canRedo() {return this.redoStack.length > 0}
+}
+
+const knownIds: ReadonlySet<string> = new Set([...coreProjectionIds, ...extendedProjectionIds])
+/** Whether a value names a projection of the catalogue or a custom one (`custom:<name>`); it need not be registered yet. */
+export function isProjectionId(value: unknown): value is import('../core/types').ProjectionId {
+  return typeof value === 'string' && (knownIds.has(value) || /^custom:.+/.test(value))
 }

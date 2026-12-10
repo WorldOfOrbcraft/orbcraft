@@ -4,6 +4,8 @@ import {RasterProjectionCache} from '../terrain/projectedPixels'
 import type {SurfaceLayer} from '../core/scene'
 import type {TerrainMessage} from './terrainEngine'
 import {layerGrids} from '../core/scene'
+import {projectionDefinition} from '../core/projection'
+import {extendedProjectionIds} from '../core/projectionIds'
 let grid: ElevationGrid | undefined
 let pendingRuns: GridRun[] = []
 let layers: readonly SurfaceLayer[] = []
@@ -33,6 +35,16 @@ self.onmessage = (event: MessageEvent<TerrainMessage>) => {
     return
   }
   const {frame} = message
+  // The worker has its own registry: a projection of /projections is loaded here when a frame first asks for it,
+  // so that only pages that draw one fetch the catalogue. A custom projection is unknown here and fails the frame.
+  if (!projectionDefinition(frame.projection) && (extendedProjectionIds as readonly string[]).includes(frame.projection)) {
+    import('../projections/index').then(({registerExtendedProjections}) => {registerExtendedProjections(); render(frame)},
+      error => self.postMessage({type: 'error', id: frame.id, message: String(error)}))
+    return
+  }
+  render(frame)
+}
+function render(frame: Extract<TerrainMessage, {type: 'render'}>['frame']) {
   try {
     if (pendingRuns.length) {
       grid = recordGridEdit({...grid!}, grid!, pendingRuns)

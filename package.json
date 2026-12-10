@@ -231,6 +231,10 @@
       "types": "./dist/types/adapters/index.d.ts",
       "import": "./dist/adapters.js"
     },
+    "./projections": {
+      "types": "./dist/types/projections/index.d.ts",
+      "import": "./dist/projections.js"
+    },
     "./procedural": {
       "types": "./dist/types/procedural/index.d.ts",
       "import": "./dist/procedural.js"
@@ -270,6 +274,7 @@
     "@types/d3-geo": "^3.1.0",
     "@types/geojson": "^7946.0.16",
     "d3-geo": "3.1.2",
+    "d3-geo-projection": "4.0.0",
     "diff": "^9.0.0",
     "earcut": "^3.2.4"
   },

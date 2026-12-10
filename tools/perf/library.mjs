@@ -8,6 +8,7 @@ import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
 import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'
 import {renderTerrain, paintSurfaceLayers, RasterProjectionCache, unpackBitmask, decodeInt16Grid, countSetBits} from '@dajiaohuang/orbcraft/terrain'
 import {mapDisplayDetail, panCamera, zoomCamera} from '@dajiaohuang/orbcraft'
+import {extendedProjections, registerExtendedProjections} from '@dajiaohuang/orbcraft/projections'
 import {reconstructPlateDrift} from '@dajiaohuang/orbcraft/simulation'
 import {WorkerSceneEncoder, WorkerSceneDecoder} from '@dajiaohuang/orbcraft/render/worker'
 import {ByteCache} from '@dajiaohuang/orbcraft/data/cache'
@@ -129,6 +130,17 @@ measure('pan and zoom a camera in five projections', () => {
   }
   return out
 })
+
+// The catalogue of /projections: run once to show that every projection draws a terrain frame and pans and zooms
+// (no baseline is kept for them).
+registerExtendedProjections()
+for (const {id} of extendedProjections) {
+  const rgba = renderTerrain(terrainGrid, frameOf(id))
+  assert.ok(rgba.some((value, i) => i % 4 === 3 && value), `${id} paints no pixel`)
+  const camera = zoomCamera(panCamera({longitude: 10, latitude: 20, zoom: 2}, id, {width: 1200, height: 800}, 180, -90), id, {width: 1200, height: 800}, 3.5, [600, 400])
+  assert.ok(Number.isFinite(camera.longitude) && Number.isFinite(camera.latitude), `${id} loses the camera`)
+}
+console.log(`checked ${extendedProjections.length} projections of /projections once`)
 
 // Display simplification: a fresh 200k-vertex coastline every run (the cache keys by identity).
 const ring = n => { const points = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; const r = 30 + 4 * Math.sin(a * 37) + 2 * Math.sin(a * 211); points.push([r * Math.cos(a), r * Math.sin(a) * .8]) } points.push(points[0]); return points }
