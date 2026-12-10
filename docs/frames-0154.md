@@ -237,3 +237,46 @@ Contract:
   conformal map's ρ that grows without bound at a pole to be handled. Feasible, but a new shape of
   frame with parameters and its own tests and corpus, for maps that no site draws today; left for
   when one does.
+
+## Keeping the scale when the map changes: `matchZoom`
+
+A site that offers several maps of one world changes the projection under a camera that stays where
+it is. The zoom of a camera does not mean the same scale on two maps: at zoom z a unit of a
+projection is 256 · 2^z / width pixels (`unitWidth`, or the width of `bounds`), and a unit is not the
+same length of the sphere on two formulas. Arda zooms out by log2(π / 2) by hand when it changes to
+the Lambert azimuthal equal-area map.
+
+`matchZoom(from, to, camera)` (`.` and `/projections`) is the zoom at which `camera` on `to` shows the
+point in the middle of the viewport at the scale that `camera` shows it at on `from`:
+
+    matchZoom(from, to, camera) = camera.zoom + log2((c_from / w_from) / (c_to / w_to))
+
+with w the width of each map at scale 1 and c its scale at the point in the middle, in units of the
+projection per radian of the sphere. Where a map is not conformal its scale is not the same in every
+direction; c is the root of the product of the two principal scales, the ratio of an area on the map
+to the area of the sphere it maps, which is the scale itself where the map is conformal and 1 where
+it is equal-area. The point in the middle is the middle of the map (the camera turns the sphere
+there), or, on a map that keeps the normal aspect (`camera: 'longitude'`: Mercator, the conics, the
+cylinders of the catalogue), the point of the central meridian at the camera's latitude.
+
+- The core five from their formulas: Equal Earth, the orthographic and the equirectangular maps 1,
+  Natural Earth √(0.8707 · 1.007226) (the first terms of its polynomials), Mercator sec φ. They bring
+  no d3 projection to a bundle, as `fitZoom` does not.
+- A map registered beyond the core five is measured on its d3 projection at scale 1, unturned: the
+  area of the map of a square a ten-thousandth of a degree wide, by central differences (good to
+  about 10⁻¹⁰), over the cosine of the latitude.
+- The latitude is taken as `normalizeCamera` takes it on each map (Mercator's within 85.0511°);
+  `camera.zoom` as given, and the result is not clamped, as `fitZoom`'s is not. The viewport changes
+  nothing, since `createProjection` scales a map by the zoom alone, so it is not an argument.
+
+From an equirectangular map to the azimuthal equal-area one, 4 wide and keeping the scale at its
+middle, the zoom changes by log2(4 / 2π), Arda's log2(π / 2) out; from Mercator at 60° to an
+equirectangular map it goes one zoom in. `tests/unit/match-zoom.spec.mjs` holds it to the formulas
+(Mercator's sec φ, the widths, Natural Earth's terms, Mollweide's 4√2, the stereographic map's half
+scale at its middle, the conformal conic's n ρ / cos φ for d3's standard parallel of 30°, Winkel
+tripel's √((1 + 2/π) / 2)), and on eleven maps at three cameras each, that a square of a
+ten-thousandth of a degree at the camera's point is drawn as large, within a part in a thousand, as
+on the equirectangular map at the zoom it was matched from.
+
+Contract: `matchZoom(from: ProjectionId, to: ProjectionId, camera: Camera): number`, new; it throws
+for a projection that is not registered, as `fitZoom` does.
