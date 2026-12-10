@@ -4,8 +4,8 @@
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {registerProjection} from '../../core/projectionRegistry'
-import type {ProjectionFrame} from '../../core/frames'
+import {forgetRange, registered} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
 const asin = (x: number) => x > 1 ? halfPi : x < -1 ? -halfPi : Math.asin(x)
@@ -27,10 +27,21 @@ export const azimuthalEqualAreaFrame: ProjectionFrame = {shape: 'azimuthal', raw
 // The disc of radius 2 sin(180° / 2) = 2, as a closed form: d3 clips the map at 180° − 0.001°, and measureUnitBounds
 // measures 2.0000000144 (the error of its sampling of the clip circle); a unit test holds the two together.
 const bounds: UnitBounds = [[-2, -2], [2, 2]]
+// centreScale: the scale at the middle of the disc, as matchZoom's table has it (src/core/projection.ts).
 /** The definition `/projections` holds for 'azimuthal-equal-area' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'azimuthal-equal-area', name: {en: 'Lambert azimuthal equal-area', zh: '兰伯特方位等积'}, family: 'azimuthal', properties: ['equal-area'],
-  create: () => geoProjection(azimuthalEqualAreaRaw).scale(124.75).clipAngle(180 - 1e-3), camera: 'rotate', frame: azimuthalEqualAreaFrame, bounds: () => bounds,
+  create: () => geoProjection(azimuthalEqualAreaRaw).scale(124.75).clipAngle(180 - 1e-3), camera: 'rotate', centreScale: 1, frame: azimuthalEqualAreaFrame, bounds: () => bounds,
 }
-/** Makes 'azimuthal-equal-area' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
-export function register(): void {registerProjection(definition)}
+/**
+ * Makes 'azimuthal-equal-area' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
+ * What registerProjection does for it, written here so that a page that may register it carries none of that code
+ * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
+ */
+export function register(): void {
+  const existing = registered.get('azimuthal-equal-area')
+  if (existing && existing !== definition) throw Error('Projection azimuthal-equal-area is already registered')
+  registered.set('azimuthal-equal-area', definition)
+  forgetRange()
+  registerProjectionFrame(definition.frame!)
+}

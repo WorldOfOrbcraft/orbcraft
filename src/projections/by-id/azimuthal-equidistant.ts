@@ -4,8 +4,8 @@
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {registerProjection} from '../../core/projectionRegistry'
-import type {ProjectionFrame} from '../../core/frames'
+import {forgetRange, registered} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
 const asin = (x: number) => x > 1 ? halfPi : x < -1 ? -halfPi : Math.asin(x)
@@ -29,10 +29,21 @@ export const azimuthalEquidistantFrame: ProjectionFrame = {shape: 'azimuthal', r
 // The disc of radius π (the antipode, 180° from the centre), as a closed form: d3 clips the map at 180° − 0.001°, and
 // measureUnitBounds measures 3.1415752056, the radius of that clip circle; a unit test holds the two together.
 const bounds: UnitBounds = [[-3.141592653589793, -3.141592653589793], [3.141592653589793, 3.141592653589793]]
+// centreScale: the scale at the middle of the disc, as matchZoom's table has it (src/core/projection.ts).
 /** The definition `/projections` holds for 'azimuthal-equidistant' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'azimuthal-equidistant', name: {en: 'Azimuthal equidistant', zh: '方位等距'}, family: 'azimuthal', properties: ['equidistant'],
-  create: () => geoProjection(azimuthalEquidistantRaw).scale(79.4188).clipAngle(180 - 1e-3), camera: 'rotate', frame: azimuthalEquidistantFrame, bounds: () => bounds,
+  create: () => geoProjection(azimuthalEquidistantRaw).scale(79.4188).clipAngle(180 - 1e-3), camera: 'rotate', centreScale: 1, frame: azimuthalEquidistantFrame, bounds: () => bounds,
 }
-/** Makes 'azimuthal-equidistant' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
-export function register(): void {registerProjection(definition)}
+/**
+ * Makes 'azimuthal-equidistant' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
+ * What registerProjection does for it, written here so that a page that may register it carries none of that code
+ * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
+ */
+export function register(): void {
+  const existing = registered.get('azimuthal-equidistant')
+  if (existing && existing !== definition) throw Error('Projection azimuthal-equidistant is already registered')
+  registered.set('azimuthal-equidistant', definition)
+  forgetRange()
+  registerProjectionFrame(definition.frame!)
+}

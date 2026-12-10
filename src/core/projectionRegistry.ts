@@ -8,7 +8,11 @@ import {coreProjectionIds} from './projectionIds'
 import type {ProjectionDefinition} from './projection'
 import type {ProjectionId} from './types'
 
-/** The definitions registered beyond the core five, by id (internal: the package exports no way to it but these functions). */
+/**
+ * The definitions registered beyond the core five, by id (internal: the package exports no way to it but these functions
+ * and the `register()` of each `/projections/<id>`, which sets its own entry here as registerProjection would). Entries
+ * are only ever added.
+ */
 export const registered = new Map<string, ProjectionDefinition>()
 let core: readonly ProjectionDefinition[] = []
 /** The core definitions, marked as such; `coreProjectionDefinitions` is made by this. */
@@ -38,5 +42,7 @@ export function registerProjection(definition: ProjectionDefinition): void {
   if (definition.frame) registerProjectionFrame(definition.frame)
   rangeKind = ''
 }
+/** Forgets the range of the last kind asked for, after a registration (the `register()` of `/projections/<id>`). */
+export function forgetRange(): void {rangeKind = ''}
 /** The ids createProjection takes now: the core five and whatever has been registered since. */
 export function registeredProjections(): ProjectionId[] {return [...coreProjectionIds, ...registered.keys()] as ProjectionId[]}

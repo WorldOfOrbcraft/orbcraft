@@ -4,8 +4,8 @@
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {registerProjection} from '../../core/projectionRegistry'
-import type {ProjectionFrame} from '../../core/frames'
+import {forgetRange, registered} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
 const asin = (x: number) => x > 1 ? halfPi : x < -1 ? -halfPi : Math.asin(x)
@@ -23,10 +23,21 @@ export const gnomonicFrame: ProjectionFrame = {shape: 'azimuthal', raw: gnomonic
 // The disc of radius tan 60° = √3, as a closed form, out to the clip angle (measureUnitBounds measures 1.7320507378,
 // inside it); a unit test holds the two together.
 const bounds: UnitBounds = [[-1.7320508075688772, -1.7320508075688772], [1.7320508075688772, 1.7320508075688772]]
+// centreScale: the scale at the middle of the disc, as matchZoom's table has it (src/core/projection.ts).
 /** The definition `/projections` holds for 'gnomonic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'gnomonic', name: {en: 'Gnomonic', zh: '心射'}, family: 'azimuthal', properties: [],
-  create: () => geoProjection(gnomonicRaw).scale(144.049).clipAngle(60), camera: 'rotate', frame: gnomonicFrame, bounds: () => bounds,
+  create: () => geoProjection(gnomonicRaw).scale(144.049).clipAngle(60), camera: 'rotate', centreScale: 1, frame: gnomonicFrame, bounds: () => bounds,
 }
-/** Makes 'gnomonic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
-export function register(): void {registerProjection(definition)}
+/**
+ * Makes 'gnomonic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
+ * What registerProjection does for it, written here so that a page that may register it carries none of that code
+ * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
+ */
+export function register(): void {
+  const existing = registered.get('gnomonic')
+  if (existing && existing !== definition) throw Error('Projection gnomonic is already registered')
+  registered.set('gnomonic', definition)
+  forgetRange()
+  registerProjectionFrame(definition.frame!)
+}
