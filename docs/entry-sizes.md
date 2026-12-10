@@ -1,11 +1,92 @@
 # Entry sizes
 
-## 0.15.3 and names by id, one chunk for each projection
+## 0.15.3 and 0.15.4
 
-The entries and probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.3 as installed from its
-tarball (0fa567f) and from the branch of `docs/names-chunks.md` (`bun run build:lib`). kB minified / kB gzip; the
-difference in gzip bytes; rows within 3 bytes are left out. The probes `. equalEarthName … robinsonName (six names)`,
-`. mollweideName`, `/projections/conic-conformal register` and `/projections/stereographic definition` were added.
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+d3-geo-projection bundled as a site bundles them), bundled from 0.15.3 as installed from its release tarball
+(`dajiaohuang-orbcraft-0.15.3.tgz`, 0fa567f) and from 0.15.4 (`bun run build:lib` at the release commit; the same
+`dist` as the 0.15.4 tarball). kB minified / kB gzip; the difference is 0.15.4 − 0.15.3 in gzip bytes; rows within 3
+bytes both ways are left out, and every other entry is the same size. The probes `. equalEarthName … robinsonName
+(six names)`, `. mollweideName`, `/projections/conic-conformal register` and `/projections/stereographic definition`
+are new in this release's tool, and measured on 0.15.3 as well.
+
+| Entry or import | 0.15.3 | 0.15.4 | Δ gzip, bytes | `--d3`: 0.15.3 | `--d3`: 0.15.4 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 22.2 / 8.1 | 24.3 / 9.0 | +858 | 44.6 / 16.8 | 46.7 / 17.7 | +861 |
+| `./react` | 78.2 / 33.9 | 78.2 / 33.9 | −8 | 105.5 / 44.1 | 105.5 / 44.1 | +12 |
+| `./react/editor` | 20.2 / 7.2 | 20.2 / 7.2 | +4 | 33.9 / 12.2 | 33.9 / 12.2 | +7 |
+| `./terrain` | 69.6 / 31.3 | 69.6 / 31.3 | −6 | 91.1 / 39.7 | 91.0 / 39.7 | −14 |
+| `./three` | 36.5 / 13.8 | 36.5 / 13.8 | +5 | 48.7 / 18.5 | 48.7 / 18.5 | +6 |
+| `./data/points` | 9.4 / 3.8 | 17.5 / 6.6 | +2826 | 9.4 / 3.8 | 17.5 / 6.6 | +2826 |
+| `./view` | 11.0 / 4.6 | 10.9 / 4.6 | ±0 | 35.9 / 14.0 | 35.8 / 14.0 | +5 |
+| `./overlays` | 87.8 / 34.8 | 90.1 / 35.8 | +947 | 107.8 / 42.1 | 110.0 / 43.1 | +919 |
+| `./canvas` | 5.5 / 2.5 | 5.5 / 2.5 | +10 | 22.8 / 8.8 | 22.8 / 8.8 | +8 |
+| `./three/react` | 27.1 / 10.6 | 27.1 / 10.6 | +10 | 39.3 / 15.3 | 39.3 / 15.3 | −13 |
+| `./editor` | 29.5 / 10.7 | 29.5 / 10.8 | +5 | 43.1 / 15.7 | 43.1 / 15.7 | +6 |
+| `./projections` | 20.3 / 6.1 | 29.5 / 7.8 | +1665 | 53.2 / 19.2 | 62.2 / 20.9 | +1697 |
+| `./guides` | 6.5 / 2.9 | 9.2 / 4.0 | +1106 | 18.4 / 7.6 | 21.1 / 8.7 | +1108 |
+| `./bundler` | 8.0 / 3.1 | 9.2 / 3.6 | +448 | 8.0 / 3.1 | 9.2 / 3.6 | +448 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.8 / 1.7 | 3.7 / 1.7 | −5 | 25.2 / 10.0 | 25.2 / 10.0 | −5 |
+| `. normalizeCamera, invertPoint` | 1.2 / 0.6 | 1.2 / 0.7 | +15 | 1.0 / 0.6 | 1.1 / 0.6 | +12 |
+| `/projections measureUnitBounds` | 1.0 / 0.6 | 1.0 / 0.6 | +9 | 0.9 / 0.5 | 0.9 / 0.5 | +9 |
+| `/overlays drawRegions` | 29.8 / 12.1 | 30.1 / 12.2 | +125 | 45.6 / 18.0 | 45.9 / 18.1 | +141 |
+| `/overlays viewGeometry` | 33.2 / 13.0 | 34.6 / 13.7 | +644 | 44.3 / 17.4 | 45.8 / 18.0 | +644 |
+| `/overlays createRegionPainter` | 55.9 / 22.7 | 56.2 / 22.8 | +128 | 71.9 / 28.5 | 72.2 / 28.7 | +135 |
+| `/view mountMapView` | 8.4 / 3.6 | 8.3 / 3.6 | −2 | 29.8 / 11.9 | 29.7 / 11.9 | −5 |
+| `/editor VectorEditor` | 19.8 / 7.1 | 19.8 / 7.1 | +5 | 33.5 / 12.1 | 33.5 / 12.1 | +5 |
+| `. projectionNames` | 6.0 / 1.5 | 6.2 / 1.7 | +195 | 6.0 / 1.5 | 6.2 / 1.7 | +195 |
+| `. equalEarthName … robinsonName (six names)` | new | 0.8 / 0.4 | new | new | 0.8 / 0.4 | new |
+| `. mollweideName` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `. fitZoom` | 1.4 / 0.7 | 1.4 / 0.7 | +22 | 1.2 / 0.7 | 1.3 / 0.7 | +24 |
+| `/projections registerExtendedProjections` | 12.4 / 4.6 | 18.1 / 5.3 | +678 | 45.3 / 17.7 | 50.8 / 18.4 | +749 |
+| `/projections/azimuthal-equal-area register` | 3.7 / 1.8 | 2.5 / 1.2 | −543 | 25.1 / 10.1 | 24.0 / 9.6 | −474 |
+| `/projections/mollweide register` | 3.4 / 1.6 | 2.4 / 1.2 | −468 | 25.4 / 10.2 | 24.4 / 9.7 | −419 |
+| `/projections/conic-conformal register` | 3.2 / 1.5 | 2.2 / 1.1 | −474 | 25.2 / 10.1 | 24.1 / 9.7 | −415 |
+| `/projections/stereographic definition` | 1.8 / 1.1 | 0.7 / 0.5 | −606 | 22.2 / 9.0 | 21.2 / 8.5 | −472 |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 30.0 / 12.2 | 30.2 / 12.3 | +139 | 45.8 / 18.1 | 46.0 / 18.2 | +135 |
+| `/overlays drawRegions, frames: equirectangular` | 29.9 / 12.2 | 30.2 / 12.3 | +142 | 45.8 / 18.1 | 46.0 / 18.2 | +139 |
+| `/overlays drawRegions, frames: all thirteen` | 32.6 / 13.4 | 33.6 / 13.5 | +114 | 48.2 / 19.1 | 49.1 / 19.3 | +142 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 33.3 / 13.1 | 34.8 / 13.7 | +641 | 44.5 / 17.5 | 45.9 / 18.1 | +633 |
+| `/overlays viewGeometry, frames: equirectangular` | 33.3 / 13.1 | 34.7 / 13.7 | +638 | 44.5 / 17.4 | 45.9 / 18.1 | +625 |
+| `/overlays viewGeometry, frames: all thirteen` | 36.0 / 14.3 | 38.2 / 15.0 | +644 | 46.9 / 18.6 | 49.0 / 19.2 | +614 |
+
+Where the differences come from, one line of work at a time:
+
+- **`/data/points`** (+2.8 kB gzip through `export *`) carries the five writers (`docs/misc-apis.md`); a page that
+  imports only the readers loads the same bytes as 0.15.3.
+- **`/guides`** (+1.1 kB) carries `triaxialEllipsoid` and `minSpacingPx`; `nightHemisphere`, `terminator`,
+  `solarAltitude` and `scaleBar` imported by name grow by 43–64 B, and the ellipsoid's code (1.0 kB) is loaded only
+  with `triaxialEllipsoid`.
+- **`.`** (+0.9 kB through `export *`) exports the 50 name constants and `matchZoom`; named imports carry neither
+  (`. createProjection, normalizeCamera, invertPoint` −5 B). Under Bun each constant is named in
+  `. projectionNames` (+195 B); Rolldown writes the table as 0.15.3 did.
+- **`/projections`** (+1.7 kB) and `registerExtendedProjections` (+0.7 kB) carry 180 numbers of bounds and four copies
+  of the azimuthal inverse instead of the measuring code, besides the names, `matchZoom` and `winkelTripelFrame`.
+  Each `/projections/<id>` entry imports nothing else of `/projections`: 0.5–0.6 kB gzip less alone, and one chunk
+  in a site (`docs/names-chunks.md`).
+- **`/overlays`** (+0.9 kB) and `viewGeometry` (+0.6 kB): the culling has 0.9 kB minified less code for the same
+  work, then gains the monotone shape (+1.2 kB minified, +0.43 kB gzip, in every bundle of the culling) and the idle
+  preparation of `viewGeometry` (+1.0 kB, +0.44 kB) (`docs/frames-0154.md`); `/overlays` also carries
+  `featurePaths`, `warmFeaturePaths` and `ViewRaster.prepare` (+0.2 kB). `drawRegions` and `createRegionPainter`,
+  which take the shape but not the idle preparation, grow by 0.1 kB.
+- **`/bundler`** (+0.4 kB, build time only) carries `minPartSize`, `isSplitPart`, `splitSource`, the hook filters
+  and the cache.
+
+Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.mjs`,
+rolldown, minified; bytes minified / gzip):
+
+| Import set | 0.15.2 | 0.15.3 | 0.15.4 | Δ vs 0.15.3 |
+| --- | ---: | ---: | ---: | ---: |
+| Azeroth's map chunk, d3 external | 41,261 / 16,130 | 44,633 / 17,264 | 45,999 / 17,891 | +1,366 / +627 |
+| Azeroth's map chunk, d3 bundled | 63,998 / 24,593 | 67,312 / 25,692 | 68,683 / 26,325 | +1,371 / +633 |
+
+### The lines of work measured on their branches
+
+Before the merge, each branch measured itself against 0.15.3. These rows are those of the branch alone, and the
+table above supersedes them.
+
+**Names by id, one chunk for each projection** (`docs/names-chunks.md`), the entries and probes of
+`bun tools/perf/entry-sizes.mjs` (and `--d3`); kB minified / kB gzip:
 
 | Entry or import | 0.15.3 | branch | Δ gzip, bytes | `--d3`: 0.15.3 | `--d3`: branch | Δ gzip, bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,23 +103,8 @@ difference in gzip bytes; rows within 3 bytes are left out. The probes `. equalE
 | `/projections/stereographic definition` | 1.8 / 1.1 | 0.7 / 0.5 | −606 | 22.2 / 9.0 | 21.2 / 8.5 | −472 |
 | `/overlays drawRegions, frames: all thirteen` | 32.6 / 13.4 | 33.4 / 13.3 | −22 | 48.2 / 19.1 | 48.9 / 19.2 | +19 |
 
-- `.` and `./projections` export the 50 constants: a probe that takes everything (`export *`) carries their names
-  (+0.6 kB gzip); a site that imports what it uses does not (`docs/names-chunks.md`).
-- `. projectionNames` under Bun: each object is a constant of its own, so Bun names each and lists the names
-  (+195 B); Rolldown writes the table as before (Vite 8: the same bytes as 0.15.3), Rollup +249 B.
-- An entry `/projections/<id>` carries its bounds as numbers and imports no other module of `/projections`:
-  0.5–0.6 kB gzip less alone, and one chunk in a site (`docs/names-chunks.md`).
-- The catalogue (`./projections`, `registerExtendedProjections`) carries 180 numbers instead of the measuring code
-  of the bounds, and four copies of the azimuthal inverse: +0.6 kB gzip, +1.1 kB through `export *`, which also
-  takes the names. `measureUnitBounds` alone is unchanged.
-- `./bundler` grows by `minPartSize`, `isSplitPart`, `splitSource`, the hook filters and the cache; it runs at
-  build time only.
-
-## 0.15.3 and the culling made smaller
-
-The view culling takes 0.9 kB minified back from what 0.15.3 added to a map chunk
-(`docs/frames-0154.md`, measured module by module with `tools/perf/chunk-modules.mjs`). With
-`bun tools/perf/entry-sizes.mjs`, d3 external, 0.15.3 against this branch (bytes minified / gzip):
+**The culling made smaller** (`docs/frames-0154.md`), `bun tools/perf/entry-sizes.mjs`, d3 external, at the branch's
+commit before the monotone shape and the idle preparation were added (bytes minified / gzip):
 
 | Entry or import | 0.15.3 | this branch | Δ |
 | --- | ---: | ---: | ---: |

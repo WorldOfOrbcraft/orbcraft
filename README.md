@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.3 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.3.tgz
+gh release download v0.15.4 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.4.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,19 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.4
+
+三条工作线，各自从 0.15.3 切出后合并。新选项不传时与 0.15.3 行为相同，下面标「行为变化」的三处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.4」，细节见 [misc-apis](docs/misc-apis.md)、[names-chunks](docs/names-chunks.md)、[frames-0154](docs/frames-0154.md)。
+
+- **站点要的小接口**：`/data/points` 新增写出器 `writeDelimited`、`writePointTable`、`writeKml`、`writeGpx`、`writeGeoJSON`，各自是对应读取函数的逆运算，写不回原样的值一律报错，不会静默丢弃；只写调用方传入的内容，不加声明或来源行。`/overlays` 新增 `featurePaths` 与 `warmFeaturePaths`（任意 GeoJSON 的 `Path2D`，按对象与投影缓存，像素与经 d3 直接绘制一致）和 `createViewRaster().prepare`（不经画布预先绘好位图，之后的 `draw` 直接复用）。`/guides` 的 `graticuleLabels` 新增 `minSpacingPx`（按地图上的像素间距筛掉过密的标注，取整度优先）；晨昏线、`solarAltitude` 与 `scaleBar` 接受 `triaxialEllipsoid({a, b, c, latitude})` 构造的三轴椭球，半径由调用方提供。
+- **投影名与分块**：`.` 与 `/projections` 为 50 种投影各导出一个名字常量（`equalEarthName`、`mollweideName` 等，与 `projectionNames` 中是同一对象），只导入用到的名字时只打包这些名字。每个 `/projections/<id>` 在站点里只成一个分块：边界写成数字，四种方位投影各自写 d3-geo 3.1.2 的公式。`/bundler` 新增 `isSplitPart` 与 `splitSource`，用来匹配拆出的部件 id。
+- **视图筛选**：Winkel tripel 按公式识别（`ProjectionFrame.shape` 新增 `'monotone'`，`winkelTripelFrame`），交给 d3 的线点数从 59% 降到 35%，画面不变；`createProjection`、`register()` 等自动注册。新增 `matchZoom(from, to, camera)`：换投影时保持视口中心的比例尺，核心五种按公式计算，不带入 d3 投影。
+- **行为变化：首次见到的线近 55% 时整条交给 d3**。运行环境有 `requestIdleCallback`（页面主线程）时，显示球面 0.4 到 0.55 的视图把尚未准备的 LineString、MultiLineString 原样交给 d3，并在空闲时准备分段、连段与分组，下一次视图按稳定帧的开销判断；首次视图已判断的几何也在空闲时建好连段与分组。d3 绘出的命令与之前逐条相同。没有 `requestIdleCallback`（Node、Bun、Worker）时与 0.15.3 完全相同。Homo 在墨卡托下为海岸线整条绘制的例外可以删掉。
+- **行为变化：`splitModules()` 默认合并小于 100 B 的部件**（`minPartSize`，默认 `DEFAULT_MIN_PART_SIZE` = 100）：d3 的常量、别名与单行辅助函数合成一个部件，不再生成几十字节的分块（Solar 的 34 B、Stellaris 的 139 B）。`minPartSize: 0` 时拆分结果与 0.15.3 逐字节相同。冷启动 `vite build` 的额外开销从 45–70 ms 降到 21–24 ms。
+- **行为变化：整个投影目录变大**：`/projections` 与 `registerExtendedProjections` 带上 180 个数字边界和四份方位投影反算，取代测量边界的代码，`registerExtendedProjections` +678 B gzip，`/projections`（`export *`）+1,665 B。只提供几种投影的页面可以改用各自的 `/projections/<id>`，每个比 0.15.3 小 0.5–0.6 kB gzip。
+
+体积（gzip，对 0.15.3 发布包，依赖外置）：`/data/points` +2,826 B（写出器，只导入读取函数时不变），`/projections` +1,665 B，`/guides` +1,106 B，`/overlays` +947 B，`.` +858 B（名字常量与 `matchZoom`，按名导入时不带），`viewGeometry` +644 B，`/bundler` +448 B，`drawRegions` +125 B；`/projections/<id>` 的 `register` −468 至 −543 B，六个名字常量 0.4 kB（`projectionNames` 整表 1.7 kB）。Azeroth 的地图分块 44,633 / 17,264 → 45,999 / 17,891 B（压缩 / gzip）：筛选代码先省 0.9 kB，再加上 monotone 形状（+1.2 kB）与空闲准备（+1.0 kB）。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.3
 

@@ -1,6 +1,6 @@
 # The view culling after 0.15.3
 
-Notes for the contract of the next release (`docs/integration-contract.md`), from the work on the
+Released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.15.4"). Notes from the work on the
 view culling of `/overlays` that followed 0.15.3: what it costs in a site's bundle, the tests that
 hold each of its rules, the maps it knows by their formula, keeping the scale at the centre when a
 site changes the map, and what the first views of a geometry cost.
@@ -442,3 +442,49 @@ Contract:
 Size: this costs Azeroth's map chunk 1,025 bytes minified, 436 gzip (44,974 / 17,455 → 45,999 / 17,891, d3 external).
 With d3 bundled (`bun tools/perf/chunk-modules.mjs --d3`) the chunk is 63,998 / 24,593 in 0.15.2, 67,312 / 25,692 in
 0.15.3 and 68,683 / 26,325 on this branch.
+
+## On the merged code (0.15.4)
+
+The three lines of work were proved again after the merge, on `next` at acfba03:
+
+- The frame of each of the fourteen definitions with one is d3's raw function to the bit (20,000 points each, and
+  the inverse where the frame has one); the maps `createProjection` makes of them and those d3's own makers make
+  are known by it, `sphereView(...).frame.raw === definition.frame.raw` (40 cameras each).
+- `runCorpus` on 20 seeds (650 views a seed, meridians and crowds 0.3, lines judged and given whole, every geometry
+  viewed twice) and `runPolarCorpus` (600 views a seed): wrong 0 and differs 0, and every count of the thirteen maps
+  the same as 0.15.3's to the point (given 61,287,532 and 62,746,580 of 179,353,747 points). Winkel tripel alone on
+  the same seeds (130 views a seed, whole off and on; 60 polar views a seed): wrong 0, differs 0, d3 given
+  12,171,484 of 35,604,975 points judged (34%).
+- `beyondFrame` against the formula at the cap on 824,673 caps of 5,600 views over 28 makers (d3's and the
+  library's, Winkel tripel's among them): no mismatch.
+- `bun tools/weakenings.mjs`: 31 weakenings, 31 caught; the copy without one passes.
+- 914 unit tests and 34 browser tests pass.
+
+Chromium at 4×, Homo's coast frames as above, the three versions alternating, the median of 7 rounds in ms
+(first / second / steady):
+
+| View | share | whole | 0.15.3 | 0.15.4 |
+| --- | ---: | --- | --- | --- |
+| phone Mercator 1.2 | 0.663 | 5.6 / 4.4 / 4.2 | 5.7 / 4.4 / 4.3 | 4.9 / 4.9 / 4.3 |
+| phone Mercator 1.4 | 0.577 | 4.8 / 5.1 / 5.0 | 5.7 / 5.2 / 4.8 | 4.8 / 5.1 / 4.9 |
+| phone Mercator 1.6 | 0.503 | 5.4 / 5.6 / 5.5 | **11.1** / 5.8 / 3.7 | **5.6** / 5.1 / 3.8 |
+| phone Mercator 1.8 | 0.437 | 7.6 / 6.7 / 6.4 | **12.1** / 5.4 / 3.5 | **6.5** / 4.6 / 3.4 |
+| phone Mercator 2.2 | 0.326 | 9.5 / 8.7 / 8.2 | 15.1 / 5.4 / 3.3 | 14.7 / 4.6 / 3.4 |
+| phone Equal Earth 1.2 | 0.750 | 5.5 / 5.8 / 5.5 | 5.6 / 5.8 / 5.7 | 5.7 / 6.1 / 5.5 |
+| phone Equal Earth 1.4 | 0.655 | 6.5 / 7.5 / 6.7 | 7.2 / 6.9 / 6.7 | 6.8 / 7.3 / 6.6 |
+| phone Equal Earth 1.6 | 0.570 | 8.4 / 8.1 / 7.8 | 8.3 / 8.9 / 8.0 | 8.2 / 8.7 / 7.8 |
+| phone Equal Earth 1.8 | 0.496 | 9.4 / 9.9 / 9.4 | **11.5** / 7.6 / 6.5 | **9.7** / 7.3 / 6.5 |
+| phone Equal Earth 2.2 | 0.376 | 14.2 / 13.7 / 13.1 | 16.0 / 8.6 / 7.0 | 15.4 / 8.6 / 7.0 |
+| desktop Mercator 2.2 | 0.984 | 8.5 / 8.6 / 8.5 | 9.6 / 9.1 / 8.6 | 9.3 / 9.0 / 8.5 |
+| desktop Mercator 2.6 | 0.870 | 12.2 / 11.3 / 10.7 | 11.0 / 11.2 / 10.9 | 11.4 / 11.5 / 11.2 |
+| desktop Mercator 3 | 0.604 | 14.3 / 14.5 / 13.4 | 13.1 / 13.5 / 13.4 | 13.7 / 13.7 / 13.1 |
+| desktop Mercator 3.4 | 0.391 | 16.3 / 15.9 / 15.4 | 27.4 / **12.5** / 7.4 | 28.1 / **10.8** / 7.6 |
+| desktop Equal Earth 2.2 | 1.000 | 12.6 / 14.2 / 12.8 | 13.0 / 13.5 / 13.0 | 12.7 / 13.8 / 13.2 |
+| desktop Equal Earth 2.6 | 0.974 | 17.0 / 18.0 / 17.6 | 17.5 / 17.9 / 17.7 | 18.4 / 18.9 / 17.8 |
+| desktop Equal Earth 3 | 0.729 | 24.2 / 24.7 / 24.2 | 24.8 / 24.6 / 24.8 | 25.0 / 25.1 / 24.1 |
+| desktop Equal Earth 3.4 | 0.422 | 35.6 / 34.0 / 33.0 | 34.0 / 19.1 / 16.8 | 33.4 / 19.3 / 17.4 |
+
+The first frames near the rule hold what the branch measured: phone Mercator 1.6 is 11.1 → 5.6 ms against 5.4 ms
+whole, 1.8 is 12.1 → 6.5 ms, Equal Earth 1.8 11.5 → 9.7 ms. Of the desktop second frames, Mercator 3.4 is
+12.5 → 10.8 ms; Equal Earth 3.4 is 19.1 → 19.3 ms, within the noise of 1–2 ms, where the branch's run had 21.0 →
+19.4 ms against a slower 0.15.3. No view is slower than 0.15.3 beyond the noise.

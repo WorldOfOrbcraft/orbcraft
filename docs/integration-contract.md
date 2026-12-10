@@ -322,6 +322,149 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.4 (three lines of work, each cut from 0.15.3: smaller APIs the
+sites asked for, names and chunks of the projections, and frames, zoom and
+first views of the view culling; the write-ups are `docs/misc-apis.md`,
+`docs/names-chunks.md` and `docs/frames-0154.md`; sizes against 0.15.3:
+`docs/entry-sizes.md`). Every new option left out behaves as 0.15.3 did, with
+three changes of behaviour, each marked **Changed** below: lines seen the first
+time near the 55% rule, `splitModules()`'s default, and the size of the
+catalogue.
+
+- **Point writers** (`/data/points`): `writeDelimited`, `writePointTable`,
+  `writeKml`, `writeGpx` and `writeGeoJSON`, the inverses of
+  `parseDelimited`, `readPointTable`, `readKml` and `readGpx`, plus GeoJSON
+  text. A writer writes what the caller passes and nothing else (no notice,
+  licence or source line; a site passes its own as a name, description,
+  metadata, property or row). What a writer cannot write so that its reader
+  gives it back is refused (`TypeError` for a wrong kind of value or geometry,
+  `RangeError` for a value out of range: NaN, ±Infinity, a longitude outside
+  −180…180 or a latitude outside −90…90, characters XML 1.0 does not allow),
+  never dropped or changed silently; `writeGpx` takes `unwritable: 'skip'` to
+  leave out what GPX has no element for (ids, polygons, other properties).
+  Numbers are written as the shortest text that gives back the same double.
+  `writeDelimited` writes RFC 4180 records (CRLF by default, `bom`,
+  `formulaGuard` for spreadsheet formulas); `writePointTable` writes Point
+  features without a height as `longitude`, `latitude`, the id and one column
+  per property; `writeKml` writes KML 2.2 with `folders`, ExtendedData and
+  Multi geometries as MultiGeometry (read back as GeometryCollection);
+  `writeGpx` writes GPX 1.1 (`creator` required) with waypoints, routes and
+  tracks. None changes its input. A page that imports only the readers loads
+  the same bytes as before.
+- **Paths of any feature** (`/overlays`): `featurePaths(projection,
+  {pointRadius})` returns a function that gives the `Path2D` of any GeoJSON
+  object under the projection as it is when called, written by d3 into the
+  Path2D, so `ctx.fill(path)` and `ctx.stroke(path)` draw the pixels of
+  drawing through d3 into the context. Paths are kept per object (by
+  identity, weakly), one projection at a time (by `projectionKey`): call
+  `featurePaths` again after the projection changes, and do not change an
+  object after its path is made. `warmFeaturePaths(projection, objects,
+  {pointRadius, budgetMs = 8, signal})` builds them in time slices and
+  resolves true when they are ready for the projection as it is at the end,
+  false when it changed meanwhile; an aborted `signal` rejects. `mapPath`
+  (`/view`) is typed `MapPath`, whose `digits` also takes null, as d3-geo 3.1.
+- **`createViewRaster().prepare(projection, paint, {width, height,
+  transform?, key?})`** (`/overlays`) paints and keeps the bitmap that `draw`
+  would paint for a context of that size and transform, without a canvas;
+  a later `draw` with that size, transform (compared number for number),
+  projection and key shows it without painting and returns `'reused'`.
+- **`graticuleLabels(lines, {minSpacingPx, projection})`** (`/guides`) leaves
+  out labels whose projected anchors lie closer than `minSpacingPx` to a label
+  kept before them, taking the roundest values first (90, 60, 45, 30, ... of a
+  degree; meridians before parallels of the same rank); a label the projection
+  puts nowhere is kept. Without `minSpacingPx` the labels are 0.15.3's;
+  `minSpacingPx` without `projection`, or negative, is a `RangeError`.
+- **Triaxial ellipsoids** (`/guides`): `triaxialEllipsoid({a, b, c, latitude:
+  'planetocentric' | 'planetographic'})` with the caller's radii in metres
+  (the library holds none); `nightHemisphere`, `terminator` and
+  `solarAltitude` take it as `body`, and `scaleBar` in place of the radius.
+  The night's vertices are exact; on a planetographic body the polygon is the
+  sphere's; on a planetocentric body at depression 0 the terminator is a
+  great circle, at other depressions d3's great-circle edges stand off the
+  true line by at most 0.003° at the default precision of 2°. `a = b = c`
+  gives the spherical answers. `distortion`, `localFrame`,
+  `tissotIndicatrices` and the geodesy of `/geodesy` still use the sphere or
+  an oblate ellipsoid.
+- **Names by id** (`.` and `/projections`): one constant for each of the 50
+  projections, its id in camel case with `Name` (`equalEarthName`,
+  `eckert4Name`, `mtFlatPolarQuarticName`, ...), the very objects
+  `projectionNames` lists, in the same order. A page carries the constants it
+  imports and no other; one that imports `projectionNames` carries all 50.
+- **`/projections/<id>` is one chunk.** Each definition carries its bounds as
+  numbers (`measureUnitBounds` rounded outward to 11 significant digits, within
+  1e-9 of the measure; transverse Mercator keeps its square of 2π), and the
+  four azimuthal maps write their d3-geo 3.1.2 formulas each in its own
+  module (every point and inverse equal to d3's, to the bit). An entry imports
+  only `core/projection.js`, `core/frames.js` where it has a frame, and d3,
+  which a map page has on its first screen already. A map of
+  d3-geo-projection still brings that package's `math.js` (214–250 B gzip)
+  beside the first such map a page loads. `measureUnitBounds` and
+  `measuredBounds` stay exported from `/projections`; the module that holds
+  them is `projections/bounds.js` (it was `define.js`, which no entry
+  exports).
+- **Changed: the catalogue is larger.** `/projections` and
+  `registerExtendedProjections` carry 180 numbers of bounds and four copies
+  of the azimuthal inverse instead of the code that measured the bounds:
+  `registerExtendedProjections` +678 B gzip, `/projections` (`export *`, with
+  the names and `matchZoom`) +1,665 B. A page that offers a few maps can load
+  their `/projections/<id>` entries instead, each 0.5–0.6 kB gzip smaller
+  than in 0.15.3.
+- **`/bundler`**: `splitModules({include?, minPartSize?})`,
+  `DEFAULT_MIN_PART_SIZE` (100), `isSplitPart(id)` and `splitSource(id)`.
+  **Changed:** after the split, parts under `minPartSize` bytes of source that
+  read only such parts (d3's constants, aliases and one-line helpers) become
+  one part, so they no longer make chunks of a few bytes (Solar's 34 B of
+  `Math.abs`, Stellaris's 139 B). `minPartSize: 0` splits byte for byte as
+  0.15.3. A part's id stays the module's id with `?orbcraft-split=` and a
+  number; the number is not part of the interface, `isSplitPart` and
+  `splitSource` are. The hooks carry filters and splits are cached by id and
+  code for the process: a cold `vite build` of Stellaris or Solar costs
+  21–24 ms more than without the plugin instead of 45–70 ms.
+- **Winkel tripel is known by its formula.** `ProjectionFrame.shape` gains
+  `'monotone'` (x odd in the turned longitude and even in the latitude, y the
+  other way round; x rising with the longitude and its size falling away from
+  the equator; y rising with the latitude and its size away from the middle
+  meridian); `ViewFrame` (`sphereView(projection).frame`) gains `monotone:
+  boolean`, and `cylindrical` stays true for pseudocylindrical maps only.
+  `winkelTripelFrame` (`/projections` and `/projections/winkel-tripel`) is
+  d3-geo-projection 4.0.0's `winkel3Raw` step for step, and the definition of
+  `winkel-tripel` carries it, so `createProjection`, `registerProjection`,
+  `registerExtendedProjections` and `register()` register it; a map made with
+  `geoWinkel3()` is known by it once registered. Fourteen definitions of
+  `projectionCatalog` now carry a frame. d3 draws the same picture; it is
+  given 35% of the points of lines instead of 59%. Registering a `monotone`
+  frame asserts that shape. Aitoff and Hammer have it and are not given
+  frames; transverse Mercator and the conic maps are not culled by a frame.
+- **`matchZoom(from, to, camera)`** (`.` and `/projections`): the zoom at
+  which `camera` on `to` shows the point in the middle of the viewport at the
+  scale it has on `from` (the root of the product of the two principal
+  scales there; on a map with `camera: 'longitude'` the point of the central
+  meridian at the camera's latitude). The core five come from their formulas
+  and bring no d3 projection; other registered maps are measured on their d3
+  projection. Not clamped; an unregistered id throws, as `fitZoom` does.
+  Equirectangular to azimuthal equal-area is log2(π / 2) out.
+- **Changed: lines seen the first time near the 55% rule go to d3 whole.**
+  Where the realm has `requestIdleCallback` (a page's main thread), a view
+  that shows `LINES_WHOLE_FIRST` = 0.4 of the sphere or more and less than
+  0.55 returns a LineString or MultiLineString it has not prepared as it is
+  (the argument itself) and queues it; idle time then makes its stretches,
+  runs and groups (sixteen lines between looks at the clock), so the next view
+  judges it at the cost of a steady view. A geometry judged on its first view
+  has its runs and groups made in idle time too. `viewGeometry` asks for the
+  callback itself, with a timeout of 200 ms, after which it takes 2 ms of a
+  busy frame. What d3 draws is the same, command for command; only what it is
+  given differs. **Without `requestIdleCallback` (Node, Bun, a worker)
+  nothing changes from 0.15.3.** Below 0.4 the first view is judged as before.
+  On Homo's coasts at 4× CPU slowdown, phone Mercator at zoom 1.6 (0.503 of
+  the sphere) draws its first frame as fast as drawing whole, so Homo's
+  Mercator exception can go.
+- **Sizes of the culling.** `viewGeometry` returns the same as 0.15.3 with
+  0.9 kB minified less code for the same work; the monotone shape (+1.2 kB
+  minified, +0.43 kB gzip, in every bundle of the culling) and the idle
+  preparation (+1.0 kB, +0.44 kB) are added on top, so Azeroth's map chunk
+  is 45,999 / 17,891 B minified / gzip against 44,633 / 17,264 in 0.15.3
+  (d3 external). The formula of Winkel tripel is in its entry only.
+
 Added in 0.15.3 (four lines of work: map formulas registered one map at a
 time, editor and projection APIs, `/bundler`, and the cost of `viewGeometry`;
 every new option left out behaves as 0.15.2 did; the full write-ups are
