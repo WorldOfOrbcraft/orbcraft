@@ -43,6 +43,16 @@ export function withReading(run) {
   try {return run()} finally {for (const frame of added) projectionFrames.splice(projectionFrames.indexOf(frame), 1)}
 }
 
+/**
+ * Runs `run` with the frames of READING out of the registry, and puts back those it took: since 0.15.5 the definitions
+ * of `/projections` carry them, so a test that registers the catalogue registers them for the realm.
+ */
+export function withoutReading(run) {
+  const out = Object.values(READING).filter(frame => projectionFrames.includes(frame))
+  for (const frame of out) projectionFrames.splice(projectionFrames.indexOf(frame), 1)
+  try {return run()} finally {registerProjectionFrame(...out)}
+}
+
 /** The turn d3 applies to the sphere of a projection: transverse Mercator adds a quarter turn to the third angle it reports. */
 export const turnOf = projection => {const r = projection.rotate(); return TRANSVERSE_MAKERS.has(projection) ? [r[0], r[1], r[2] + 90] : r}
 const TRANSVERSE_MAKERS = new WeakSet()

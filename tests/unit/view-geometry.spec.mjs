@@ -3,7 +3,7 @@ import {geoAzimuthalEquidistant, geoClipRectangle, geoEqualEarth, geoEquirectang
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {TIGHT, capBeyondSide, capOfPolygons, capOfUnits, capState, clearOfCircle, sphereView, stretchUnseen, unitsOf} from '../../src/overlays/caps.ts'
 // The frames of the thirteen maps, registered as createProjection or a site registers them.
-import './frame-corpus.mjs'
+import {withoutReading} from './frame-corpus.mjs'
 
 const RAD = Math.PI / 180
 /** A point `distance` degrees from `centre` in the direction `bearing`: degrees, clockwise from north. */
@@ -665,7 +665,10 @@ describe('polygons, points and what holds them, under a view of a sphere', () =>
       expect(viewGeometry(mercator(45, 10, 7).precision(precision))(away)).toBeNull()
     }
     expect(viewGeometry(geoMercator().rotate([-45, 0]).scale(5000))(away)).toBe(away)
-    expect(viewGeometry(geoTransverseMercator().rotate([-45, 0]).scale(5000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))(away)).toBe(away)
+    // Transverse Mercator, which turns the sphere a quarter turn more than rotate() says, is judged on that turn (0.15.5).
+    const transverse = geoTransverseMercator().rotate([-45, 0]).scale(5000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    expect(drawn(transverse, away)).toEqual([])
+    expect(withoutReading(() => viewGeometry(transverse)(away))).toBeNull()
     // The same view at the precision d3 starts with.
     expect(viewGeometry(mercator(45, 10, 7))(away)).toBeNull()
     expect(viewGeometry(geoEqualEarth().rotate([-45, 0]).center([0, 10]).scale(5000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))(away)).toBeNull()
@@ -1037,7 +1040,7 @@ describe('a clip rectangle on a map whose formula is known', () => {
     expect(sphereView(mercator(45, 10, 7).reflectX(true)).frame).toBeNull()
     expect(sphereView(globe(45, 10, 3000).reflectY(true)).frame).toBeNull()
     expect(sphereView(geoEqualEarth().rotate([-45, 0]).angle(1e-4).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
-    expect(sphereView(geoTransverseMercator().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))?.frame ?? null).toBeNull()
+    expect(withoutReading(() => sphereView(geoTransverseMercator().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))?.frame ?? null)).toBeNull()
     expect(sphereView(globe(45, 10, 3000).clipExtent(null)).frame).toBeNull()
     expect(sphereView(globe(45, 10, 3000).clipAngle(null))?.frame ?? null).toBeNull()
     // The sides of the rectangle on the turned sphere: a globe of 3000 pixels a radian shows 400 of them either way.
