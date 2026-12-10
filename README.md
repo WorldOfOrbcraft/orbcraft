@@ -62,6 +62,7 @@ bun run --bun orbcraft-compat itowns
 构建库和示例，并验证画布交互、模块释放以及独立宿主从 tarball 安装和启动 iTowns。
 已有当前构建产物时可以运行 `bun run test:built`。单元测试用 `bun run test:unit`，浏览器测试用 `bun run test:browser`，两者均读取当前构建产物。发布包测试需要 Node 24、Chromium 和 npm registry，同时验证 Bun 与 Node 宿主。
 仓库安装时由 Bun 应用 `patches/` 下的固定版本补丁；外部宿主的兼容命令读取发布包中的同一组补丁。
+与 Bun 缓存同盘的检出里，`node_modules` 的文件是缓存的硬链接，就地改写会改坏缓存中未打补丁的副本，此后每次安装都报 `failed applying patch file`。运行 `bun tools/bun-cache.mjs` 检查，`bun tools/bun-cache.mjs --fix` 删掉损坏的副本，下次安装重新下载。
 
 地形扩散、板块栅格重建和可见像素的高程采样、晕渲与着色使用 Rust/WASM。
 发布包内嵌内核，浏览器、Worker 和 Node 共用原有入口。修改 `native/kernels.rs` 后，
