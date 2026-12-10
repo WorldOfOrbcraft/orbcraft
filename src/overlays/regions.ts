@@ -4,7 +4,7 @@ import type {Region, RegionLayer} from '../content/types'
 import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
-import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
@@ -81,7 +81,10 @@ function sphereUnits(shape: SphereShape): Float64Array[][] {
 function sphereSeen(shape: SphereShape, view: SphereView): boolean {
   if (!shape.cap) return true
   const state = capState(view, shape.cap)
-  return state === 3 ? !seamHeld(view, shape.cap, sphereUnits(shape)) : state !== 0
+  if (state !== 0 && state !== 3) return true
+  // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian (`chordFree`).
+  if (view.turn && !view.half && !chordFree(view, sphereUnits(shape))) return true
+  return state === 3 ? !seamHeld(view, shape.cap, sphereUnits(shape)) : false
 }
 /** A geometry of fewer ring points is given to d3 as it is: there is too little to leave out. */
 const THIN_FROM = 64
@@ -95,12 +98,21 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   const shape = sphereShapeOf(geometry)
   if (!view || !shape.cap) return shape.wound
   const state = capState(view, shape.cap)
+  // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian, wherever
+  // the edge lies (`chordFree`): the rings have to be looked at before anything of them is left out.
+  const chords = view.turn !== null && !view.half
+  if (state === 0 && !chords) return null
+  if (state === 1 || (state === 2 || state === 4) && shape.points < THIN_FROM) return shape.wound
+  if (chords && !chordFree(view, sphereUnits(shape))) return shape.wound
   if (state === 0) return null
   if (state === 3) return seamHeld(view, shape.cap, sphereUnits(shape)) ? null : shape.wound
-  if (state === 1 || shape.points < THIN_FROM) return shape.wound
   const wound = shape.wound, polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
   const left = state === 4 ? thinFramed(polygons, sphereUnits(shape), view.frame!) : thinPolygons(polygons, sphereUnits(shape), view.sides!)
-  return left === polygons ? wound : left ? {type: 'MultiPolygon', coordinates: left as Position[][][]} : null
+  if (left === polygons) return wound
+  if (!left) return null
+  // Thinning joins points that lay apart: d3 must not find a chord along the edges it makes either.
+  if (chords && !chordFree(view, left.map(polygon => polygon.map(ring => unitsOf(ring, true))))) return wound
+  return {type: 'MultiPolygon', coordinates: left as Position[][][]}
 }
 const SPHERE: RegionSphere = {view: sphereView, geometry: sphereGeometry, shape: sphereShapeOf}
 
@@ -535,7 +547,8 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           let lines = all.lines
           if (shown) lines = lines.filter((_, k) => {
             const cap = arcCapOf(topology, all.arcs[k])
-            return !cap || capInView(shown, cap, false)
+            // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian (`chordFree`).
+            return !cap || capInView(shown, cap, false) || shown.turn !== null && !shown.half && !lineChordFree(shown, unitsOf(all.lines[k]), 0, all.lines[k].length - 1)
           })
           geoPath(projection, mesh as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: lines})
           kept.meshes.set(name, mesh)
