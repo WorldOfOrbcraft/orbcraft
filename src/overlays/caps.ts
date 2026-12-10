@@ -413,6 +413,8 @@ export interface ViewFrame {
   top: number
   /** Beyond the bottom: it is less. */
   bottom: number
+  /** What `beyondFrame` reads of the frame without the formula, from its first call on. */
+  bounds?: FrameBounds
 }
 
 function unitOf(point: readonly number[], into: Float64Array, at: number): void {
@@ -589,8 +591,99 @@ function productBeyond(a0: number, a1: number, b0: number, b1: number, low: numb
   return a1 * (a1 >= 0 ? b1 : b0) < low - 1e-12 || a0 * (a0 >= 0 ? b0 : b1) > high + 1e-12
 }
 
+/**
+ * What `beyondFrame` reads of a frame without the formula, made on its first call for the frame.
+ * The formula is evaluated at points of a grid and at the ends of brackets found by bisection,
+ * and each answer is read off the bracket that holds the cap: yes when even the side of it that
+ * favours the cap puts the cap beyond the rectangle, no when even the other side does not, and
+ * the formula itself between the two. f and s change one way only (`ViewFrame`), so the grid
+ * values bound them on each side; the answer is that of the formula, and the formula is
+ * evaluated only for a cap that lies within a few millionths of a side.
+ */
+interface FrameBounds {
+  /** Pseudocylindrical: the sines of the latitude below which y is surely not above the top and above which it surely is; the same for the bottom, the other way round. */
+  top0: number
+  top1: number
+  bottom0: number
+  bottom1: number
+  /** f at the latitudes whose sines are i / GRID (pseudocylindrical), or s at the turned x that lies i / GRID of the way from `reach` to 1 (azimuthal). */
+  grid: Float64Array
+}
+const GRID = 128
+const gridsByRaw = new Map<Raw, Float64Array>()
+let azimuthalGrid: {raw: Raw; reach: number; grid: Float64Array} | null = null
+
+/** The sines of latitude between which y of the map first exceeds `limit`: [below, at or above]; both ±Infinity at the ends. */
+function crossing(raw: Raw, limit: number): [number, number] {
+  let low = -POLE_CLEAR, high = POLE_CLEAR
+  if (raw(0, Math.asin(low))[1] > limit) return [-Infinity, low]
+  if (!(raw(0, Math.asin(high))[1] > limit)) return [Infinity, Infinity]
+  for (let i = 0; i < 32; i++) {
+    const middle = (low + high) / 2
+    if (raw(0, Math.asin(middle))[1] > limit) high = middle
+    else low = middle
+  }
+  return [low, high]
+}
+
+function boundsOf(frame: ViewFrame): FrameBounds {
+  const raw = frame.raw
+  if (!frame.cylindrical) {
+    let made = azimuthalGrid
+    if (!made || made.raw !== raw || made.reach !== frame.reach) {
+      const grid = new Float64Array(GRID + 1), reach = frame.reach
+      for (let i = 0; i <= GRID; i++) grid[i] = spread(raw, i === GRID ? 1 : reach + (1 - reach) * i / GRID)
+      azimuthalGrid = made = {raw, reach, grid}
+    }
+    return {top0: 0, top1: 0, bottom0: 0, bottom1: 0, grid: made.grid}
+  }
+  let grid = gridsByRaw.get(raw)
+  if (!grid) {
+    grid = new Float64Array(GRID + 1)
+    for (let i = 0; i <= GRID; i++) grid[i] = raw(1, Math.asin(i / GRID))[0]
+    gridsByRaw.set(raw, grid)
+  }
+  const [top0, top1] = crossing(raw, frame.top + 1e-12)
+  // y below the bottom: the sine of latitude at or below `bottom0` surely, above `bottom1` surely not.
+  const [below, above] = crossing(raw, frame.bottom - 1e-12)
+  return {top0, top1, bottom0: below, bottom1: above, grid}
+}
+
 /** True when the map puts every point of a cap beyond one side of the clip rectangle (`ViewFrame`). */
 export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
+  const bounds = frame.bounds ??= boundsOf(frame), grid = bounds.grid
+  const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
+  const dz = rows[6] * x + rows[7] * y + rows[8] * z, sz = Math.sqrt(Math.max(0, 1 - dz * dz))
+  const least = -dz >= cos ? -1 : dz * cos - sz * sin, most = dz >= cos ? 1 : dz * cos + sz * sin
+  const dy = rows[3] * x + rows[4] * y + rows[5] * z
+  if (!frame.cylindrical) {
+    const dx = rows[0] * x + rows[1] * y + rows[2] * z, sx = Math.sqrt(Math.max(0, 1 - dx * dx))
+    const high = dx >= cos ? 1 : dx * cos + sx * sin, from = Math.max(-dx >= cos ? -1 : dx * cos - sx * sin, frame.reach)
+    if (!(from <= high)) return false
+    // s falls as the turned x grows: s(high) and s(from) lie between the grid values on either side.
+    const span = GRID / (1 - frame.reach), h = (high - frame.reach) * span, f = (from - frame.reach) * span
+    const sy = Math.sqrt(Math.max(0, 1 - dy * dy)), west = -dy >= cos ? -1 : dy * cos - sy * sin, east = dy >= cos ? 1 : dy * cos + sy * sin
+    const s0 = grid[Math.min(GRID, Math.ceil(h))] * (1 - ROOM), s1 = grid[Math.max(0, Math.floor(f))] * (1 + ROOM)
+    if (productBeyond(least, most, s0, s1, frame.bottom, frame.top) || productBeyond(west, east, s0, s1, frame.left, frame.right)) return true
+    const t0 = grid[Math.max(0, Math.floor(h))] * (1 - ROOM), t1 = grid[Math.min(GRID, Math.ceil(f))] * (1 + ROOM)
+    if (!productBeyond(least, most, t0, t1, frame.bottom, frame.top) && !productBeyond(west, east, t0, t1, frame.left, frame.right)) return false
+    return beyondFrameExact(frame, cap)
+  }
+  if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
+  if (least >= bounds.top1 || most <= bounds.bottom0) return true
+  if (!(least <= bounds.top0 && most >= bounds.bottom1)) return beyondFrameExact(frame, cap)
+  if (!(sz > sin)) return false
+  const lon = Math.atan2(dy, rows[0] * x + rows[1] * y + rows[2] * z), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
+  if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false
+  // f falls away from the equator: f of the nearest and the farthest latitude lie between the grid values on either side.
+  const near = (least > 0 ? least : most < 0 ? -most : 0) * GRID, far = Math.max(-least, most) * GRID
+  if (productBeyond(lon - half, lon + half, grid[Math.ceil(far)] * (1 - ROOM), grid[Math.floor(near)] * (1 + ROOM), frame.left, frame.right)) return true
+  if (!productBeyond(lon - half, lon + half, grid[Math.floor(far)] * (1 - ROOM), grid[Math.ceil(near)] * (1 + ROOM), frame.left, frame.right)) return false
+  return beyondFrameExact(frame, cap)
+}
+
+/** `beyondFrame` with the formula evaluated at the cap itself. */
+function beyondFrameExact(frame: ViewFrame, cap: Cap): boolean {
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
   const raw = frame.raw
   const dz = rows[6] * x + rows[7] * y + rows[8] * z, [least, most] = rangeOf(dz, cos, sin)
