@@ -36,7 +36,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // entry has to be placed in one of these lists.
     const bare = ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
       'content', 'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards',
-      'render/worker', 'server', 'projections', 'projections/*', 'geodesy', 'guides',
+      'render/worker', 'server', 'projections', 'projections/*', 'geodesy', 'guides', 'bundler',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/popup', 'react/editor', 'three', 'three/react', 'data/geotiff', 'procedural']
