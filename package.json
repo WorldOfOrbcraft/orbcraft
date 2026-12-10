@@ -107,6 +107,10 @@
       "types": "./dist/types/data/terrainTiles.d.ts",
       "import": "./dist/data-terrain-tiles.js"
     },
+    "./data/points": {
+      "types": "./dist/types/data/points.d.ts",
+      "import": "./dist/data-points.js"
+    },
     "./data/cache": {
       "types": "./dist/types/data/cache.d.ts",
       "import": "./dist/data-cache.js"
