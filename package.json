@@ -47,6 +47,10 @@
       "types": "./dist/types/react/MapPopup.d.ts",
       "import": "./dist/react-popup.js"
     },
+    "./react/editor": {
+      "types": "./dist/types/react/editor.d.ts",
+      "import": "./dist/react-editor.js"
+    },
     "./worlds/fantasy": {
       "types": "./dist/types/worlds/fantasy.d.ts",
       "import": "./dist/worlds-fantasy.js"
