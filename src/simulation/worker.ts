@@ -1,11 +1,15 @@
 import type {ElevationGrid} from '../terrain/grid'
 import type {VectorLayer} from '../core/types'
 import type {KinematicPlate, PlateDriftResult, PlateMotion} from './tectonics'
+import type {DrainageAnalysis, DrainageOptions} from './hydrology'
+import type {IllustrativeClimate, IllustrativeClimateOptions} from './climate'
 export type SimulationJob =
   | {kind: 'diffusion'; grid: ElevationGrid; iterations: number; rate: number}
   | {kind: 'tectonics'; layers: readonly VectorLayer[]; motions: Record<string, PlateMotion>; timeMyr: number}
   | {kind: 'plate-drift'; grid: ElevationGrid; layers: VectorLayer[]; model: readonly KinematicPlate[]; timeMyr: number}
-type Results = {diffusion: ElevationGrid; tectonics: VectorLayer[]; 'plate-drift': PlateDriftResult}
+  | {kind: 'drainage'; grid: ElevationGrid; options: DrainageOptions}
+  | {kind: 'climate'; grid: ElevationGrid; options: IllustrativeClimateOptions}
+type Results = {diffusion: ElevationGrid; tectonics: VectorLayer[]; 'plate-drift': PlateDriftResult; drainage: DrainageAnalysis; climate: IllustrativeClimate}
 export type SimulationResult = Results[keyof Results]
 /** A cancellable isolated computation; simulation never runs in the render loop. */
 export function runSimulation<J extends SimulationJob>(job: J, signal?: AbortSignal): Promise<Results[J['kind']]> {
