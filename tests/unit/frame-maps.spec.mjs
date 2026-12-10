@@ -54,7 +54,7 @@ describe('maps whose formula is known', () => {
     const others = [
       geoEqualEarth().angle(1e-4), geoNaturalEarth1().reflectX(true), geoMollweide().reflectY(true), geoStereographic().angle(-1e-4),
       geoTransverseMercator(), geoConicEqualArea(), geoConicConformal().parallels([30, 60]), geoConicEquidistant(),
-      geoWinkel3(), geoAitoff(), geoHammer(), geoBromley(), geoNaturalEarth2(),
+      geoWinkel3().reflectX(true), geoAitoff(), geoHammer(), geoBromley(), geoNaturalEarth2(),
       // An azimuthal map without its clip circle, and a gnomonic one whose circle reaches a quarter turn.
       geoStereographic().clipAngle(null), geoAzimuthalEqualArea().clipAngle(null), geoGnomonic().clipAngle(90), geoGnomonic().clipAngle(120),
       // Another scale of y than of x, and the formula of one map under another.
@@ -65,8 +65,9 @@ describe('maps whose formula is known', () => {
   })
 
   test('the formulae do as the frame takes them to: y rises with latitude, x is longitude times f, f falls away from the equator, s falls with x', () => {
-    // The formulas of the thirteen frames, and every map d3 and d3-geo-projection make of these, sampled every 0.0045 arc seconds or so.
-    const frames = Object.values(FRAMES)
+    // The formulas of the thirteen frames of 0.15.3, and every map d3 and d3-geo-projection make of these, sampled every
+    // 0.0045 arc seconds or so. The monotone Winkel tripel is sampled in frame-monotone.spec.mjs.
+    const frames = Object.values(FRAMES).filter(frame => frame.shape !== 'monotone')
     expect(frames.length).toBe(13)
     const pseudo = [...frames.filter(frame => frame.shape === 'pseudocylindrical').map(frame => frame.raw), geoSinusoidalRaw, geoMollweideRaw, geoEckert4Raw, geoRobinsonRaw]
     expect(pseudo.length).toBe(12)

@@ -1,21 +1,37 @@
-import {BANDS, frameBounds, type SphereView} from './caps'
+import {BANDS, BOX, frameBounds, type SphereView} from './caps'
 
 /**
  * Internal to `viewGeometry`, and exported from no entry: the share of the surface of the sphere
  * that the clip rectangle of a map whose formula is known shows (`ViewFrame`), from 0 to 1; NaN
- * for any other projection, and for a pseudocylindrical map under a clip circle.
+ * for any other projection, and for a pseudocylindrical or monotone map under a clip circle.
  *
  * On a pseudocylindrical map it is summed over 64 bands of latitude of equal area (equal steps
  * of its sine), each counted with the longitudes whose x the rectangle holds at the middle of the
  * band when the rectangle holds its y there, out of the 2π a band spans. On an azimuthal map,
  * which shows what lies inside its clip circle, it is summed over 32 rings of equal area round
  * the middle of the map (equal steps of the cosine of the angle from it, out to the circle),
- * each counted with the share of 32 points round it that the rectangle holds.
+ * each counted with the share of 32 points round it that the rectangle holds. On a monotone map
+ * the same bands are counted with the share of 129 longitudes, a 64th of a half turn apart (the
+ * two at the cut each half), at which the rectangle holds the point at the middle of the band.
  */
 export function shownShare(view: SphereView): number {
   const frame = view.frame
   if (!frame) return NaN
   let sum = 0
+  if (frame.monotone) {
+    if (view.outer) return NaN
+    // x and y off the grid of the map (`frameBounds`), which holds the middles of the bands: x is odd in the longitude
+    // and y even, y odd in the latitude.
+    const grid = frameBounds(frame).grid
+    for (let i = 0; i < BANDS; i++) {
+      const j = 2 * i + 1 - BANDS, row = Math.abs(j)
+      for (let k = 0; k <= BANDS; k++) {
+        const x = grid[k * (BANDS + 1) + row], y = grid[BOX + k * (BANDS + 1) + row] * Math.sign(j)
+        if (y >= frame.bottom && y <= frame.top) sum += ((x >= frame.left && x <= frame.right ? 1 : 0) + (-x >= frame.left && -x <= frame.right ? 1 : 0)) * (k % BANDS ? 1 : 0.5)
+      }
+    }
+    return sum / (2 * BANDS * BANDS)
+  }
   if (frame.cylindrical) {
     if (view.outer) return NaN
     // f and y at the middles of the bands, as the formula gives them (`frameBounds`): f is even, so f at a sine of

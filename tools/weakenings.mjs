@@ -19,7 +19,7 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-geometry', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
@@ -39,6 +39,12 @@ export const WEAKENINGS = [
   ['top-bracket', 'the bracket of the top is found at the top, with room', caps, 'crossing(raw, frame.top + 1e-12)', 'crossing(raw, frame.top - 1e-9)'],
   ['f-grid-side', 'f at the farthest latitude is read at the far side of its grid cell', caps, 'grid[Math.ceil(far * GRID)] * (1 - ROOM), grid[Math.floor(near * GRID)]', 'grid[Math.floor(far * GRID)] * (1 - ROOM), grid[Math.floor(near * GRID)]'],
   ['s-grid-side', 's at the innermost x is read at the inner side of its grid cell', caps, 'grid[Math.min(GRID, Math.ceil(h))], grid[Math.max(0, Math.floor(f))])) return true', 'grid[Math.max(0, Math.floor(h))], grid[Math.max(0, Math.floor(f))])) return true'],
+  // What a monotone frame says of a cap (`boxBeyond`, `boxSize`).
+  ['monotone-branch', 'a monotone frame is not read as an azimuthal one', caps, 'if (!frame.cylindrical && !monotone) {', 'if (!frame.cylindrical) {'],
+  ['monotone-x-corner', 'x is largest east of the middle at the latitude nearest the equator', caps, 'boxSize(frame, reading, east, near, 0, true)', 'boxSize(frame, reading, east, far, 0, true)'],
+  ['monotone-y-corner', 'y is largest north of the equator at the longitude farthest from the middle', caps, 'boxSize(frame, reading, wide, most, BOX, true)', 'boxSize(frame, reading, narrow, most, BOX, true)'],
+  ['monotone-longitude-cell', 'x and y are read at the side of the longitude cell their bound asks', caps, '(up ? Math.ceil(i) : Math.floor(i))', 'Math.round(i)'],
+  ['monotone-latitude-cell', 'x and y are read at the side of the latitude cell their bound asks', caps, '(up === (at > 0) ? Math.ceil(j) : Math.floor(j))', 'Math.floor(j)'],
   // The registry (`src/core/frames.ts`) and what registers in it.
   ['registry-order', 'registeredProjectionFrames lists the azimuthal frames first', frames, "return [...registered.filter(frame => frame.shape === 'azimuthal'), ...registered.filter(frame => frame.shape !== 'azimuthal')]", 'return [...registered]'],
   ['registry-once', 'a frame is registered once', frames, 'if (!registered.includes(frame)) registered.push(frame)', 'registered.push(frame)'],
@@ -49,6 +55,8 @@ export const WEAKENINGS = [
   // The formulas of the catalogue's frames.
   ['robinson-table', "the Robinson frame's table is d3-geo-projection's", 'src/projections/by-id/robinson.ts', '0.9216, 0.7900155506159884', '0.9217, 0.7900155506159884'],
   ['mollweide-iteration', "the Mollweide frame iterates as d3-geo-projection does", 'src/projections/by-id/mollweide.ts', 'while (Math.abs(delta) > 1e-6 && --i > 0)', 'while (Math.abs(delta) > 1e-3 && --i > 0)'],
+  ['winkel-formula', "the Winkel tripel frame is d3-geo-projection's formula", 'src/projections/by-id/winkel-tripel.ts', 'c = cosy * Math.cos(half)', 'c = cosy * Math.sin(HALF_PI - half)'],
+  ['winkel-shape', 'the Winkel tripel frame is monotone', 'src/projections/by-id/winkel-tripel.ts', "shape: 'monotone'", "shape: 'pseudocylindrical'"],
   ['gnomonic-shape', 'the gnomonic frame is azimuthal', 'src/projections/by-id/gnomonic.ts', "shape: 'azimuthal'", "shape: 'pseudocylindrical'"],
 ]
 

@@ -1,23 +1,27 @@
 // Seeded views of the maps whose formula is known (`ViewFrame`), with lines and polygons near them, for comparing
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
 // views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar] [sharpness] [meridians]` runs as many as asked and prints the counts.
+// The thirteen maps of 0.15.3 are the default; the monotone Winkel tripel (`MONOTONE`) is run by name, so that the
+// counts of the thirteen stay those of 0.15.3.
 import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic} from 'd3-geo'
-import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal} from 'd3-geo-projection'
+import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal, geoWinkel3} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame} from '../../src/core/frames.ts'
-import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame} from '../../src/projections/frames.ts'
+import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
 
 const RAD = Math.PI / 180
 
 export const PSEUDOCYLINDRICAL = {geoEqualEarth, geoNaturalEarth1, geoMollweide, geoSinusoidal, geoEckert4, geoRobinson, geoMercator, geoEquirectangular}
 export const AZIMUTHAL = {geoOrthographic, geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoGnomonic}
-/** The frames of the thirteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
+export const MONOTONE = {geoWinkel3}
+/** The frames of the fourteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
 export const FRAMES = {
   geoEqualEarth: equalEarthFrame, geoNaturalEarth1: naturalEarthFrame, geoMollweide: mollweideFrame, geoSinusoidal: sinusoidalFrame, geoEckert4: eckert4Frame,
   geoRobinson: robinsonFrame, geoMercator: mercatorFrame, geoEquirectangular: equirectangularFrame, geoOrthographic: orthographicFrame,
   geoStereographic: stereographicFrame, geoAzimuthalEqualArea: azimuthalEqualAreaFrame, geoAzimuthalEquidistant: azimuthalEquidistantFrame, geoGnomonic: gnomonicFrame,
+  geoWinkel3: winkelTripelFrame,
 }
 // FRAMELESS=1 runs the corpus with no frame registered: every map is culled without its formula.
 if (!process.env.FRAMELESS) registerProjectionFrame(...Object.values(FRAMES))
@@ -152,7 +156,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
   }
   const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
-    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name]
+    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
     const precision = [0, 0, Math.SQRT1_2, 0.7, 2, 4, 20, 0.1][Math.floor(random() * 8)]
@@ -206,8 +210,10 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
  * round a pole either way, wound twice, with a point on the pole or an edge across it, with holes, crossing the
  * circle or lying wholly outside or inside it. Counts as `runCorpus` does, and `held` the polygons that lie round a
  * pole and of which nothing is given to d3. A share `meridians` of the rings lie on exact meridians (`meridionalRing`).
+ * A share `cylinderShare` of the views are of one of `cylinders` (names of PSEUDOCYLINDRICAL and MONOTONE) under a
+ * clip circle.
  */
-export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, onWrong}) {
+export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
@@ -222,8 +228,8 @@ export function runPolarCorpus({views, seed = 1, perView = 12, sharpness = 0, me
   const stats = {views: 0, polygons: 0, left: 0, held: 0, poled: 0, wrong: 0, ringGiven: 0, ringAll: 0}
   for (let v = 0; v < views; v++) {
     // Now and then a pseudocylindrical map under a clip circle: what lies wholly outside the circle never reaches the map.
-    const cylinder = random() < 0.1 ? Object.keys(PSEUDOCYLINDRICAL)[Math.floor(random() * 8)] : null
-    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] : AZIMUTHAL[name]
+    const cylinder = random() < cylinderShare ? cylinders[Math.floor(random() * cylinders.length)] : null
+    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] : AZIMUTHAL[name]
     const w = 200 + Math.floor(random() * 1000), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = random() * 180 - 90
     const projection = make().rotate([-lon, -lat, random() < 0.3 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 6 - 2))
