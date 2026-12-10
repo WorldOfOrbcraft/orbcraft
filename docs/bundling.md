@@ -4,8 +4,8 @@ A site that loads `/projections` or `/editor` on demand found the d3 functions o
 the chunk its first screen loads: Stellaris +4.9 kB gzip in the galaxy page's shared chunk,
 Azeroth +2.0 kB brotli in the map chunk, Arda +779 B in the importer's chunk. Each site wrote a
 Vite plugin that gives the lazy importers a copy of d3-geo of their own. `/bundler` replaces those
-plugins with one line of configuration. It will be folded into `docs/integration-contract.md` at
-the next release.
+plugins with one line of configuration. Released in 0.15.3; its contract is in
+`docs/integration-contract.md`, "Added in 0.15.3".
 
 ## Why
 

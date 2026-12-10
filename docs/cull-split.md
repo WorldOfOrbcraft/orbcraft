@@ -7,8 +7,8 @@ one side of the clip rectangle, which is most of what lies off a map drawn at `p
 the ring points of polygons on a map without sides. Until this change all thirteen formulas were
 written into `overlays/caps.ts`, so every bundle of the culling carried them, whatever maps the
 site draws. Now each formula is a unit of its own, a `ProjectionFrame`, and the culling knows the
-maps whose frame has been registered. This section is the contract for it, to be merged into
-`docs/integration-contract.md` at the next release.
+maps whose frame has been registered. Released in 0.15.3; the contract is in
+`docs/integration-contract.md`, "Added in 0.15.3".
 
 ## What a site does
 

@@ -1,6 +1,6 @@
 # The cost of viewGeometry under a view of a sphere
 
-Unreleased; collected on `next` after 0.15.2. Nothing that `viewGeometry` returns changes but where
+Released in 0.15.3 (`docs/integration-contract.md`, "Added in 0.15.3"). Nothing that `viewGeometry` returns changes but where
 a view shows most of the sphere, and there d3 draws the same path, command for command.
 
 Homo reported (phone profile, CPU slowed 4×, 0.14.4 against 0.15.1) that a steady frame's
@@ -165,6 +165,44 @@ there steps by 0.1 ms):
   above it on the globe and on near Mercator views. Over the first two frames together this
   branch is within 6% of 0.15.0 on the globe and on near Mercator views, and below it on the rest.
 - What d3 is given is the same as in 0.15.2 on every view below the share, point for point.
+
+## On the merged code (0.15.3)
+
+The split of the frames (`docs/cull-split.md`) and this work were branched from 0.15.2 apart and
+merged without a conflict. Proved again on `next` at f420a0d, with every frame registered as the
+library registers it:
+
+- `runCorpus` on 20 seeds of 650 views (13 maps, meridians 0.3, crowds 0.3, every geometry viewed
+  twice), with lines judged on every view and again with the 55% rule: 13,000 views each, `framed`
+  13,000, 103,998 lines and 52,000 polygons, `wrong` 0 and `differs` 0 both ways.
+  `runPolarCorpus` on the same 20 seeds of 600 views (sharpness 0.3, meridians 0.3): `wrong` 0 over
+  144,000 polygons.
+- `beyondFrame` against the formula at the cap itself (as `tests/unit/view-cost.spec.mjs` has it)
+  on 5,200 views, interleaved so that the one-entry azimuthal table changes map all the time, of the
+  thirteen maps made by d3's own makers and of the library's 13 definitions (the core five and the
+  eight of `/projections/<id>`, the four azimuthal ones on the library's raw functions), half of the
+  latter through `createProjection`: every view framed by the frame of its map, 764,216 caps at and
+  across the sides and the top and bottom crossings, no answer different.
+- `bun run test:unit` (849) and `bun run test:browser` (31) pass.
+
+Timings as above, 0.15.2 against the merged code (phone, three centres, ms):
+
+| View | Node, 31 rounds: 0.15.2 first / second / steady | merged | Chromium 4×, 11 rounds: 0.15.2 | merged |
+| --- | --- | --- | --- | --- |
+| Mercator 1.2 | 5.28 / 0.97 / 0.90 | 0.03 / 0.04 / 0.03 (whole) | 49.9 / 9.8 / 9.4 | 0.7 / 0.3 / 0.3 (whole) |
+| Mercator 3.6 | 18.2 / 1.23 / 0.98 | 14.9 / 2.25 / 0.50 | 119.1 / 9.4 / 7.2 | 105.6 / 19.4 / 4.6 |
+| Mercator 6 | 3.37 / 0.56 / 0.48 | 2.92 / 0.47 / 0.19 | 20.6 / 3.8 / 2.5 | 19.7 / 4.0 / 1.6 |
+| Orthographic 1.2 | 4.21 / 0.41 / 0.32 | 3.51 / 0.69 / 0.24 | 46.4 / 7.6 / 6.2 | 31.3 / 10.0 / 3.9 |
+| Orthographic 3.6 | 16.7 / 0.93 / 0.60 | 14.5 / 2.23 / 0.52 | 120.0 / 9.5 / 6.4 | 91.3 / 22.7 / 5.3 |
+| Orthographic 6 | 3.48 / 0.36 / 0.29 | 3.15 / 0.49 / 0.21 | 24.2 / 3.3 / 2.6 | 20.0 / 4.8 / 1.8 |
+| Equal Earth 1.2 | 3.82 / 0.89 / 0.82 | 0.05 / 0.05 / 0.04 (whole) | 24.2 / 5.7 / 5.8 | 0.4 / 0.2 / 0.1 (whole) |
+| Equal Earth 3.6 | 17.5 / 1.42 / 1.19 | 14.3 / 2.19 / 0.58 | 108.5 / 12.2 / 11.8 | 87.9 / 17.6 / 4.7 |
+| Equal Earth 6 | 6.30 / 1.03 / 0.86 | 5.32 / 0.87 / 0.35 | 43.9 / 9.8 / 7.7 | 36.5 / 6.9 / 2.7 |
+
+The first and the steady frame are below 0.15.2 on every view, the far Mercator and Equal Earth
+views cost nothing, and the second frame pays for the runs and groups as before. Below the share
+the points given to d3 are 0.15.2's on every view. The Chromium numbers of this run are higher for
+both builds than those above (another load on the machine); the comparison is within each run.
 
 ## Sizes
 

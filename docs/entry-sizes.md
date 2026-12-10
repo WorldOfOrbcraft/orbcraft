@@ -1,5 +1,91 @@
 # Entry sizes
 
+## 0.15.2 and 0.15.3
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs`, bundled from
+0.15.2 as installed from its release tarball (`dajiaohuang-orbcraft-0.15.2.tgz`, built at 25a56b3)
+and from 0.15.3 (next at f420a0d, `bun run build:lib`; the same bytes as the installed 0.15.3
+tarball). kB minified / kB gzip; the difference is 0.15.3 − 0.15.2 in gzip bytes; rows within 3
+bytes are left out, and every other entry is the same size. The sections below take the four lines
+of work one at a time.
+
+d3 and every other dependency external:
+
+| Entry or import | 0.15.2 | 0.15.3 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: |
+| `.` | 14.5 / 6.1 | 22.2 / 8.1 | +2003 |
+| `./react` | 77.7 / 33.8 | 78.2 / 33.9 | +166 |
+| `./react/editor` | 17.3 / 6.2 | 20.2 / 7.2 | +967 |
+| `./terrain` | 69.1 / 31.2 | 69.6 / 31.3 | +180 |
+| `./view` | 10.5 / 4.4 | 11.0 / 4.6 | +156 |
+| `./overlays` | 84.5 / 33.7 | 87.8 / 34.8 | +1101 |
+| `./editor` | 26.3 / 9.7 | 29.5 / 10.7 | +1025 |
+| `./projections` | 8.1 / 3.2 | 20.3 / 6.1 | +2938 |
+| `./bundler` | new | 8.0 / 3.1 | new |
+| `. createProjection, normalizeCamera, invertPoint` | 3.3 / 1.6 | 3.8 / 1.7 | +164 |
+| `/projections measureUnitBounds` | 1.9 / 1.0 | 1.0 / 0.6 | −378 |
+| `/overlays drawRegions` | 28.8 / 11.9 | 29.8 / 12.1 | +204 |
+| `/overlays viewGeometry` | 29.9 / 12.0 | 33.2 / 13.0 | +1032 |
+| `/overlays createRegionPainter` | 55.0 / 22.5 | 55.9 / 22.7 | +193 |
+| `/view mountMapView` | 7.9 / 3.4 | 8.4 / 3.6 | +154 |
+| `/editor createEditState, execute, undo, redo` | 7.4 / 2.7 | 7.8 / 2.8 | +162 |
+| `/editor VectorEditor` | 17.0 / 6.1 | 19.8 / 7.1 | +944 |
+| `. projectionNames` | new | 6.0 / 1.5 | new |
+| `. fitZoom` | new | 1.4 / 0.7 | new |
+| `/projections registerExtendedProjections` | 7.8 / 3.1 | 12.4 / 4.6 | +1590 |
+| `/projections/azimuthal-equal-area register` | new | 3.7 / 1.8 | new |
+| `/projections/mollweide register` | new | 3.4 / 1.6 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 28.8 / 11.9 | 30.0 / 12.2 | +273 |
+| `/overlays drawRegions, frames: equirectangular` | 28.8 / 11.9 | 29.9 / 12.2 | +262 |
+| `/overlays drawRegions, frames: all thirteen` | 28.8 / 11.9 | 32.6 / 13.4 | +1465 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 29.9 / 12.0 | 33.3 / 13.1 | +1111 |
+| `/overlays viewGeometry, frames: equirectangular` | 29.9 / 12.0 | 33.3 / 13.1 | +1109 |
+| `/overlays viewGeometry, frames: all thirteen` | 29.9 / 12.0 | 36.0 / 14.3 | +2328 |
+
+d3-geo and d3-geo-projection bundled as a site bundles them (`--d3`):
+
+| Entry or import | 0.15.2 | 0.15.3 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: |
+| `.` | 37.0 / 14.8 | 44.6 / 16.8 | +2012 |
+| `./react` | 105.2 / 44.0 | 105.5 / 44.1 | +125 |
+| `./react/editor` | 31.0 / 11.3 | 33.9 / 12.2 | +968 |
+| `./terrain` | 90.7 / 39.6 | 91.1 / 39.7 | +125 |
+| `./view` | 35.5 / 13.9 | 35.9 / 14.0 | +110 |
+| `./overlays` | 104.4 / 41.0 | 107.8 / 42.1 | +1180 |
+| `./three/react` | 39.3 / 15.4 | 39.3 / 15.3 | −18 |
+| `./editor` | 39.9 / 14.7 | 43.1 / 15.7 | +1031 |
+| `./projections` | 42.6 / 16.5 | 53.2 / 19.2 | +2642 |
+| `./bundler` | new | 8.0 / 3.1 | new |
+| `. createProjection, normalizeCamera, invertPoint` | 24.9 / 9.9 | 25.2 / 10.0 | +112 |
+| `/overlays drawRegions` | 44.6 / 17.7 | 45.6 / 18.0 | +257 |
+| `/overlays viewGeometry` | 40.9 / 16.3 | 44.3 / 17.4 | +1085 |
+| `/overlays createRegionPainter` | 70.9 / 28.3 | 71.9 / 28.5 | +252 |
+| `/view mountMapView` | 29.5 / 11.8 | 29.8 / 11.9 | +108 |
+| `/editor createEditState, execute, undo, redo` | 19.4 / 7.3 | 19.8 / 7.4 | +143 |
+| `/editor VectorEditor` | 30.6 / 11.1 | 33.5 / 12.1 | +950 |
+| `. projectionNames` | new | 6.0 / 1.5 | new |
+| `. fitZoom` | new | 1.2 / 0.7 | new |
+| `/projections registerExtendedProjections` | 42.2 / 16.4 | 45.3 / 17.7 | +1279 |
+| `/projections/azimuthal-equal-area register` | new | 25.1 / 10.1 | new |
+| `/projections/mollweide register` | new | 25.4 / 10.2 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 44.6 / 17.7 | 45.8 / 18.1 | +341 |
+| `/overlays drawRegions, frames: equirectangular` | 44.6 / 17.7 | 45.8 / 18.1 | +327 |
+| `/overlays drawRegions, frames: all thirteen` | 44.6 / 17.7 | 48.2 / 19.1 | +1401 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 40.9 / 16.3 | 44.5 / 17.5 | +1166 |
+| `/overlays viewGeometry, frames: equirectangular` | 40.9 / 16.3 | 44.5 / 17.4 | +1162 |
+| `/overlays viewGeometry, frames: all thirteen` | 40.9 / 16.3 | 46.9 / 18.6 | +2301 |
+
+- `.` grows by `projectionNames` (1.5 kB gzip) and `fitZoom`, which `export *` takes; a site that
+  imports names carries neither (section "0.15.2, next and the editor and projection APIs merged").
+- `/overlays`, `viewGeometry` and the frame probes carry the tables of `beyondFrame` and the share
+  of the sphere a view shows (`docs/view-cost.md`), about +1.5 kB gzip on `viewGeometry` and +0.7 kB
+  on `drawRegions` and `createRegionPainter`; the split of the frames takes about 0.5 kB off each
+  where a site registers the frames of the maps it draws (`docs/cull-split.md`).
+- `/editor` and `/react/editor` carry the plane surface, click adding and hover (`docs/editor-api.md`).
+- `/projections` carries the eight frames, `projectionNames` and `fitZoom`; `measureUnitBounds`
+  alone no longer carries the definitions.
+- `/bundler` is new and runs at build time only.
+
 ## 0.15.2, next and the editor and projection APIs merged
 
 The split frames (`docs/cull-split.md`, next at 54d1110) and the editor and projection APIs
