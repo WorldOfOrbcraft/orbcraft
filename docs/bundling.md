@@ -129,8 +129,12 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   whose rendered code (minified, if the build minifies) is at most `maxBytes` (default
   `DEFAULT_COPY_MAX_BYTES`, 1024) and that passes the checks below. `include(moduleIds)` narrows it.
 - **What happens.** Each importer gets the statements it needs (what it imports and what they read),
-  renamed apart (`$oc…`, or the importer's own name for a binding), in place of its import of the chunk;
-  the chunk's own imports come with them. The chunk is removed when every importer has its copy.
+  renamed apart, in place of its import of the chunk; the chunk's own imports come with them. Since
+  0.15.7 (#63) a minified chunk (one line) is copied as a minifier would write it: the shortest names
+  that neither code has (`a`, `c`, …), declarations of one kind in a row joined, no empty statement, and
+  where the importer's name for a binding is a word of the chunk (a minifier's `e`), the importer's
+  references take the copy's name instead of an alias. `names: 'readable'` keeps `$oc0`, `$oc1`…, the
+  default for code on several lines. The chunk is removed when every importer has its copy.
   `chunk.imports`, `modules` and `moduleIds` of the importers are updated, so Vite's preload lists, its
   manifest and `firstScreenGuard()` see the result.
 - **The first screen is not touched.** No chunk an entry loads statically is copied or copied into.
@@ -148,8 +152,17 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   something `splitModules()` does by default.
 - **Left alone.** A chunk with a source map (`build.sourcemap`), or one an importer reaches again
   through the chunk's own imports (a cycle); an importer whose import of the chunk is a re-export.
-- **File names.** An importer keeps its name. Its hash already depended on the copied chunk: its code
-  named the chunk's hashed file.
+- **File names (0.15.7, #65).** The importers change after the bundler hashed their names. 0.15.6 kept
+  the names, so one name could mean two contents, with the plugin and without, and a cache that keeps
+  hashed files for good (`immutable`) could serve the old one: Warhammer's build had 8 such files,
+  among them the first-screen entry, whose preload lists Vite rewrites. Now each changed chunk, and
+  each chunk whose code names a renamed one (the entry that `import()`s a map, and so on up), gets a new
+  hash of its final code and of the code of every chunk it names, directly or through others
+  (`renameChanged`, exported). The hash keeps its length and characters (`output.hashCharacters`), so
+  source map columns stay true. The code, `imports` and `dynamicImports` of every chunk and the text of
+  every asset that named an old name are rewritten; Vite, which writes its preload lists, its manifest
+  and the HTML after this, reads the new names. A name without a hash (`[name].js`) is kept. `onRename`
+  is told what was renamed.
 
 Rollup puts a module that only one module imports into that module's chunk, so the part of #58 about
 a d3 part "statically referenced by one module" needs nothing more: a part or module ends in a chunk of
@@ -192,15 +205,79 @@ holds a module that no entry reaches through static imports, and lists them, `ch
 
 - `entries` (RegExp or function of the entry module's id): which entries are the first screen; the
   default is every entry chunk of the output. Vite's HTML entry is the `.html` file.
-- `allow` (RegExp or function of a module id): modules allowed there anyway.
+- `allow` (RegExp or function of a module id): modules allowed there anyway. The bundler's and
+  plugins' own modules, whose ids start with `\0` (`BUNDLER_MODULES`: Rolldown's `\0rolldown/runtime.js`,
+  which Vite 8.4 puts in the first chunk of a site with a CommonJS dependency, Vite's
+  `\0vite/preload-helper.js`, Rollup's `\0commonjsHelpers.js`), are always allowed since 0.15.7 (#66);
+  `allow: /^\0/` is no longer needed.
 - `level: 'warn'` reports and lets the build finish. `onReport(modules)` is told the list.
 - `misplacedModules(bundle, importedIds, options)` is the check alone, for a script of its own.
 - It reads the bundler's graph (`getModuleInfo(id).importedIds`) in `generateBundle`, after other plugins
-  (`order: 'post'`). Under Vite, add it to `worker.plugins` too for a worker's chunks.
+  (`order: 'post'`). Under Vite, add it to `worker.plugins` too for a worker's chunks. An output that
+  inlines what `import()` loads (`inlineDynamicImports`, `codeSplitting: false`, or the `iife`/`umd`
+  format in which Vite builds a worker by default) is one file by design and is not checked (#66); a
+  worker built with `worker.format: 'es'` is.
 - It does not judge size: a module the entry reaches statically is never reported, wherever it sits.
 
 Homo's own 22-line `firstScreenStaysStatic` plugin does the same for its one entry; the tests run it on
 Rollup and Vite 8 (Rolldown) builds where a group by file name takes the three maps into the entry's chunk.
+
+## Brotli at quality 11 on Vercel: `precompressAssets()` (0.15.7)
+
+Vercel compresses static files itself, with Brotli at quality 3: Arda found every probed file at exactly
+that quality (2026-12-11), Azeroth within 14 bytes per file of a local quality 3, and on scripts that is
+larger than the CDN's own gzip (Evo's 58 kB chunk: 58,456 B br, 57,460 gzip, 49,311 at quality 11). It
+serves no precompressed copies, and a rewrite does not apply where a file exists. Evo, Azeroth and Arda
+each wrote the same answer; `/bundler` now has it (#61):
+
+```ts
+// scripts/precompress.mjs, run after the build: "buildCommand": "vite build && node scripts/precompress.mjs"
+import {precompressAssets} from '@dajiaohuang/orbcraft/bundler'
+const {files, bytes, brotli} = await precompressAssets({dir: 'dist/assets'})
+console.log(`precompress: ${files.length} files, ${bytes} → ${brotli} bytes`)
+```
+
+```ts
+// vercel.json is JSON: write the rules once (or from a script) and put them before the project's own.
+import {vercelBrotliRoutes} from '@dajiaohuang/orbcraft/bundler'
+const {rewrites, headers} = vercelBrotliRoutes({path: '/assets'})   // Evo: {path: '/evo/assets'}
+```
+
+- **`precompressAssets({dir, out, quality, include, concurrency})`** compresses each file of `dir` that
+  `include` takes (default `PRECOMPRESS_FILES`: scripts, stylesheets, JSON, source maps, SVG, text, XML)
+  at `quality` (default 11) with Node's zlib, checks that each copy decodes to the built bytes (or
+  throws), and places them as `out` says: `'vercel'` (default) moves each file to `<dir>-identity/` and
+  writes its copy to `<dir>-br/` under the same path, so that `dir` keeps only the files not taken (the
+  atlas `.bin`, images); `{br, identity}` names the two directories; `'sibling'` writes `<file>.br`
+  beside each file, for nginx `brotli_static` or Caddy `precompressed`. Run it once, on Vercel's build
+  only: a local build and its measurements keep `dist/assets` as built. It returns each file's bytes as
+  built and at the quality.
+- **`vercelBrotliRoutes({path, br, identity, extensions, cacheControl})`** gives the `rewrites` and
+  `headers` the three sites carry: `/<path>/<file>` to `<path>-br/` with `Content-Encoding: br` when
+  `Accept-Encoding` accepts Brotli (`ACCEPTS_BROTLI`), to `<path>-identity/` for the rest, `Vary:
+  Accept-Encoding` on both, and `Cache-Control: public, max-age=31536000, immutable` on the path (for
+  hashed names; `cacheControl: false` leaves it out). The identity branch is compressed by the CDN as
+  before.
+- **`br;q=0`.** `ACCEPTS_BROTLI` takes `br` as a coding of its own and refuses it with `q=0`
+  (`br;q=0`, `br; q=0.000`), so such a client gets the identity file. Evo saw that the CDN then
+  compresses it with its own Brotli anyway (13th round), and that a request whose `Accept-Encoding` is
+  `br` or `br;q=0` alone arrives at a function rewritten by the CDN; only a header that also names gzip,
+  as a browser sends, arrives as sent (14th round). Browsers do not send `br;q=0`.
+
+What the sites measured live (each site's `docs/performance.md`):
+
+| Site | What | Vercel (quality 3) | Quality 11 |
+| --- | --- | ---: | ---: |
+| Azeroth | entry `index-*.js` (458,111 B as built) | 165,854 | 135,091 (−18.5 %) |
+| Azeroth | `/map` first screen, scripts and stylesheet | 290,872 | 235,224 (−19 %) |
+| Arda | home page HTML, scripts and stylesheet | 130.3 KB | 109.0 KB (−16 %) |
+| Arda | delivered content and two data files | 63.3 KB | 48.5 KB (−23 %) |
+| Evo | first screen and the map's chunks | 192 kB | 161 kB (−16 %), LCP −0.23 s |
+
+Arda's phone profile: the home page's first still frame 3,246 → 2,869 ms and interactive 3,331 →
+2,970 ms against quality 3. `tests/unit/bundler-precompress-0157.spec.mjs` checks the layouts, the
+decoding, quality 11 against 3 on a real script, the rules and which `Accept-Encoding` values take the
+Brotli branch.
 
 ## Measured
 
@@ -312,6 +389,22 @@ With 0.15.6:
 - **Solar, Warhammer and any site that loads `/projections/<id>` one by one.** Add `copySharedChunks()`
   next to `splitModules()` (and to `worker.plugins` where a worker loads maps): choosing Mollweide or
   Robinson is one request.
+
+With 0.15.7:
+
+- **Evo, Azeroth, Arda.** `scripts/precompress-assets.*` becomes `precompressAssets({dir})` (Arda: once
+  for `dist/assets` and once for `dist/content`); the rules in vercel.json are those of
+  `vercelBrotliRoutes({path})`, the same header pattern. Keep the files moved and the rules' extensions
+  in step: the defaults of both take `.svg`, `.map` and `.txt` too, so a vercel.json written for
+  `js|css|json` alone needs `include: /\.(?:js|css|json)$/` (a moved file no rule rewrites is a 404).
+- **Arda, Warhammer and any site with `copySharedChunks()`.** Nothing to change: the changed chunks now
+  get new names, so the plugin can be turned on or off with assets cached `immutable`.
+- **Homo.** `allow: /^\0/` in `firstScreenGuard()` can go; the guard may sit in `worker.plugins` with
+  Vite's default `iife` worker. **Warhammer** on Vite 8.4 no longer needs an `allow` for Rolldown's runtime.
+- **A site that loads several maps on demand** and draws one on the first screen (Solar, Warhammer, the
+  atlas sites' map pickers) saves about 100 B gzip per map with `registerProjection(m.definition)` in the
+  `import()` callback instead of `m.register()`, for about 50 B once in the first chunk
+  (`docs/bundler-0157.md`, #64). Evo's workers keep `register()`.
 
 ## How to repeat
 

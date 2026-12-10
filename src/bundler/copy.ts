@@ -20,12 +20,25 @@
 // function); for that reason copying is a plugin a site adds, not something splitModules() does.
 
 import {declaredNames, propertyTargets, references, type Node} from './ast'
+import {renameChanged, type RenamedFile, type RenameOptions} from './rename'
+
+export type {RenamedFile} from './rename'
 
 export interface CopyChunksOptions {
   /** The largest chunk copied, in characters of its rendered (minified, when the build minifies) code. */
   maxBytes?: number
   /** Which chunks may be copied, by the ids of the modules in them; the default takes every chunk that passes the checks. */
   include?: (moduleIds: readonly string[]) => boolean
+  /**
+   * The names given to the copied chunk's bindings: `'short'`, the shortest names that neither the importer nor the
+   * chunk has, as a minifier would; `'readable'`, `$oc0`, `$oc1`…; `'auto'` (the default) short when the chunk's code
+   * is on one line (the build minified it), readable otherwise.
+   */
+  names?: 'auto' | 'short' | 'readable'
+  /** `output.hashCharacters`, for the new hash of a changed chunk (see `renameChanged`). */
+  hashCharacters?: RenameOptions['hashCharacters']
+  /** Told of each chunk renamed because its code changed, or named one that was (see `renameChanged`). */
+  onRename?: (renamed: RenamedFile[]) => void
 }
 /** The default `maxBytes`: d3-geo-projection's math.js is 488 characters minified, 838 unminified. */
 export const DEFAULT_COPY_MAX_BYTES = 1024
@@ -42,9 +55,11 @@ export interface Chunk {
   dynamicImports: string[]
   modules: Record<string, unknown>
   moduleIds?: string[]
+  preliminaryFileName?: string
+  sourcemapFileName?: string | null
   viteMetadata?: {importedCss?: Set<string>; importedAssets?: Set<string>}
 }
-type Bundle = Record<string, Chunk | {type: 'asset'}>
+type Bundle = Record<string, Chunk | {type: 'asset'; fileName: string; source: string | Uint8Array}>
 
 const isChunk = (file: Bundle[string] | undefined): file is Chunk => file?.type === 'chunk'
 const relative = (from: string, to: string) => {
@@ -285,11 +300,15 @@ export interface CopiedChunk {fileName: string; into: string[]; dropped: boolean
  * Copies into its importers each chunk that only chunks loaded on demand import, is at most `maxBytes` long and passes
  * the checks of the head of this file, and drops it once every importer has it. The chunks the entries load
  * statically are not touched. Chunks with a source map are neither copied nor copied into.
+ *
+ * An importer's code changes after the bundler hashed its name, so each importer whose name has a hash, and each
+ * chunk whose code names a renamed one, is renamed after its final code (`renameChanged`); the names in the result
+ * are the final ones. `moveKeys`: whether the bundle's keys follow the names (Rollup; Rolldown reads `fileName`).
  */
-export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, options: CopyChunksOptions = {}): CopiedChunk[] {
+export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, options: CopyChunksOptions = {}, moveKeys = true): CopiedChunk[] {
   const maxBytes = options.maxBytes ?? DEFAULT_COPY_MAX_BYTES
   const done: CopiedChunk[] = []
-  let counter = 0
+  const edited = new Set<string>()
   for (let changed = true; changed;) {
     changed = false
     const chunks = Object.values(bundle).filter(isChunk).sort((a, b) => a.fileName < b.fileName ? -1 : 1)
@@ -321,13 +340,14 @@ export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, opt
       for (const importer of importers) {
         // An importer that its own imports reach again through this chunk would run the copy too late.
         if (importer.map || pieces.imports.some(({file, bare}) => !bare && (file === importer.fileName || reaches(file, importer.fileName)))) continue
-        const copy = copyInto(importer, chunk, pieces, parse, () => counter++)
+        const copy = copyInto(importer, chunk, pieces, parse, options.names ?? 'auto')
         if (copy === null) continue
         importer.code = copy.code
         importer.imports = [...new Set([...importer.imports.filter(name => name !== chunk.fileName), ...copy.imports])]
         importer.modules = {...importer.modules, ...chunk.modules}
         if (importer.moduleIds) importer.moduleIds = [...importer.moduleIds, ...ids]
         into.push(importer.fileName)
+        edited.add(importer.fileName)
       }
       if (!into.length) continue
       const dropped = importers.every(importer => into.includes(importer.fileName))
@@ -337,11 +357,17 @@ export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, opt
       break
     }
   }
+  if (edited.size) {
+    const {renamed} = renameChanged(bundle, edited, {hashCharacters: options.hashCharacters, moveKeys})
+    const to = new Map(renamed.map(({from, to}) => [from, to]))
+    for (const copied of done) { copied.fileName = to.get(copied.fileName) ?? copied.fileName; copied.into = copied.into.map(name => to.get(name) ?? name) }
+    if (renamed.length) options.onRename?.(renamed)
+  }
   return done
 }
 
 /** The importer's code with the chunk copied in, or null when its import of the chunk is not one this rewrites. */
-function copyInto(importer: Chunk, chunk: Chunk, pieces: Copyable, parse: (code: string) => unknown, next: () => number): {code: string; imports: string[]} | null {
+function copyInto(importer: Chunk, chunk: Chunk, pieces: Copyable, parse: (code: string) => unknown, names: 'auto' | 'short' | 'readable'): {code: string; imports: string[]} | null {
   const code = importer.code
   let program: Node
   try { program = parse(code) as Node } catch { return null }
@@ -372,10 +398,41 @@ function copyInto(importer: Chunk, chunk: Chunk, pieces: Copyable, parse: (code:
   // A name for each binding of the chunk: the importer's own name for it where the chunk's code has no such word, so
   // that no scope of the chunk hides it, otherwise a fresh one that neither code has.
   const rename = new Map<string, string>(), aliases: [string, string][] = []
-  const fresh = () => { let name; do name = `$oc${next().toString(36)}`; while (occurs(code, name) || occurs(chunk.code, name)); return name }
+  // A fresh name is no word of either code, so that no scope of either hides it or is hidden by it, nor a global
+  // either reads. Short names, as a minifier gives, when the chunk was minified (#63); the sequence starts again for
+  // each importer, so that an importer's code does not depend on the other chunks of the build.
+  const short = names === 'short' || (names === 'auto' && !chunk.code.trim().includes('\n'))
+  const words = new Set([...code.matchAll(WORD), ...chunk.code.matchAll(WORD)].map(match => match[0]))
+  let counter = 0
+  const fresh = () => {
+    let name
+    do name = short ? shortName(counter++) : `$oc${(counter++).toString(36)}`; while (words.has(name) || RESERVED.has(name))
+    words.add(name)
+    return name
+  }
+  // An importer's name for a binding that the chunk's code has as a word (a minifier's `e`, `t`, almost always) cannot
+  // be the copy's: the importer's references to it are renamed to the copy's fresh name instead, unless it exports
+  // the binding under that name or holds a form whose bindings cannot be known; then `const local=fresh` stands in.
+  const exported = new Set<string>()
+  for (const node of body) if (node.type === 'ExportNamedDeclaration' && !node.source) for (const specifier of (node.specifiers as Node[] | undefined) ?? []) exported.add(((specifier.local as Node).name ?? (specifier.local as Node).value) as string)
+  const referencesTo = (local: string) => {
+    const found: {start: number; end: number; shorthand: boolean}[] = []
+    for (const node of body) {
+      if (node.type === 'ImportDeclaration') continue
+      const walked = references(node, new Set([local]), (identifier, parent, key) => found.push({start: identifier.start, end: identifier.end,
+        shorthand: !!parent && parent.type === 'Property' && key === 'value' && !!parent.shorthand}))
+      if (walked.unsafe) return null
+    }
+    return found.every(site => code.slice(site.start, site.end) === local) ? found : null
+  }
+  const edits: {start: number; end: number; text: string}[] = []
   for (const [local, binding] of wanted) {
-    if (!rename.has(binding) && !occurs(chunk.code, local)) rename.set(binding, local)
-    else aliases.push([local, binding])
+    if (!rename.has(binding) && !occurs(chunk.code, local)) { rename.set(binding, local); continue }
+    const sites = exported.has(local) ? null : referencesTo(local)
+    if (!sites) { aliases.push([local, binding]); continue }
+    if (!rename.has(binding)) rename.set(binding, fresh())
+    const to = rename.get(binding)!
+    for (const site of sites) edits.push({start: site.start, end: site.end, text: site.shorthand ? `${local}:${to}` : to})
   }
   // The statements the importer needs: those that declare what it imports and what they read, and the setters of them.
   const needed = new Set<string>(wanted.map(([, binding]) => binding)), taken = new Set<number>()
@@ -410,15 +467,42 @@ function copyInto(importer: Chunk, chunk: Chunk, pieces: Copyable, parse: (code:
     return (named.length ? `import{${named.map(([local, imported]) => `${name(imported)} as ${rename.get(local)}`).join(',')}}from${from};` : '') +
       star.map(([local]) => `import*as ${rename.get(local)} from${from};`).join('')
   }).join('')
-  const copied = ';' + pieces.statements.filter((_, index) => taken.has(index)).map(statement => statement.prefix + text(statement.node)).join(';') + ';' +
-    (aliases.length ? `const ${aliases.map(([local, binding]) => `${local}=${rename.get(binding)}`).join(',')};` : '')
+  // The statements, declarations of one kind in a row joined (`var a=…,b=…`), a function declaration without a `;`.
+  let copied = '', kind = '', open = false
+  for (const statement of pieces.statements.filter((_, index) => taken.has(index))) {
+    const body = text(statement.node)
+    if (statement.prefix && statement.prefix === kind) { copied += ',' + body; continue }
+    if (open) copied += ';'
+    copied += statement.prefix + body
+    kind = statement.prefix
+    open = statement.node.type !== 'FunctionDeclaration' && !body.endsWith(';')
+  }
+  if (open) copied += ';'
+  if (aliases.length) copied += `const ${aliases.map(([local, binding]) => `${local}=${rename.get(binding)}`).join(',')};`
   // The imports of the chunk where the importer imported it, its code after the importer's last import.
-  const edits = ofChunk.map((node, index) => ({start: node.start, end: node.end, text: index ? '' : imports}))
-  edits.push({start: lastImport, end: lastImport, text: copied})
-  edits.sort((a, b) => b.start - a.start || b.end - a.end)
-  let out = code
-  for (const edit of edits) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
-  return {code: out, imports: files}
+  edits.push(...ofChunk.map((node, index) => ({start: node.start, end: node.end, text: index ? '' : imports})))
+  edits.sort((a, b) => b.start - a.start)
+  let out = code, at = lastImport
+  for (const edit of edits) {
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
+    if (edit.end <= lastImport) at += edit.text.length - (edit.end - edit.start)
+  }
+  // A `;` before the copy only where the code before it does not end a statement already.
+  const before = out.slice(0, at).trimEnd()
+  if (before && !before.endsWith(';')) copied = ';' + copied
+  return {code: out.slice(0, at) + copied + out.slice(at), imports: files}
+}
+
+const WORD = /[\p{L}\p{N}_$]+/gu
+const RESERVED = new Set(('do if in for let new try var case else enum eval null this true void with await break catch class const false super ' +
+  'throw while yield delete export import public return static switch typeof default extends finally package private continue debugger ' +
+  'function arguments interface protected implements instanceof undefined NaN Infinity').split(' '))
+const FIRST = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$', REST = FIRST + '0123456789'
+/** The n-th identifier of the shortest first: a…$, then aa, ba…, as a minifier names. */
+function shortName(n: number) {
+  let name = FIRST[n % FIRST.length]
+  for (n = Math.floor(n / FIRST.length); n > 0; n = Math.floor(n / REST.length)) name += REST[--n % REST.length]
+  return name
 }
 
 export interface CopySharedChunksOptions extends CopyChunksOptions {
@@ -430,7 +514,7 @@ export interface CopySharedChunksPlugin {
   name: string
   enforce: 'pre'
   apply: 'build'
-  generateBundle: {order: 'pre'; handler: (this: {parse(code: string): unknown}, options: unknown, bundle: Record<string, {type: string}>) => void}
+  generateBundle: {order: 'pre'; handler: (this: {parse(code: string): unknown; meta?: {rolldownVersion?: string}}, options: {hashCharacters?: string}, bundle: Record<string, {type: string}>) => void}
 }
 
 /**
@@ -449,8 +533,10 @@ export function copySharedChunks(options: CopySharedChunksOptions = {}): CopySha
     name: 'orbcraft-copy-shared-chunks',
     enforce: 'pre',
     apply: 'build',
-    generateBundle: {order: 'pre', handler(_, bundle) {
-      const copied = copyChunks(bundle as Bundle, code => this.parse(code), options)
+    generateBundle: {order: 'pre', handler(output, bundle) {
+      const hashCharacters = output?.hashCharacters as CopyChunksOptions['hashCharacters']
+      // Rolldown ignores assignments to the bundle and takes each chunk's new fileName; Rollup writes by the keys.
+      const copied = copyChunks(bundle as Bundle, code => this.parse(code), {hashCharacters, ...options}, !this.meta?.rolldownVersion)
       options.onCopy?.(copied)
     }},
   }

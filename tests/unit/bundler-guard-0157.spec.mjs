@@ -1,0 +1,59 @@
+import {describe, expect, test} from 'bun:test'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+
+// 0.15.7 (#66). firstScreenGuard() reported the bundler's own modules (Rolldown's `\0rolldown/runtime.js`, which Vite
+// 8.4 puts in the first chunk of a site with a CommonJS dependency) and, in a worker built as one file, every module
+// that the worker's import() had inlined. Both are allowed now; Homo's `allow: /^\0/` is no longer needed.
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const {firstScreenGuard, misplacedModules, BUNDLER_MODULES, splitModules} = await import(pathToFileURL(entryFile('./bundler')).href)
+
+test('misplacedModules leaves out the bundler\'s and plugins\' own modules', () => {
+  const bundle = {
+    'main.js': {type: 'chunk', fileName: 'main.js', isEntry: true, facadeModuleId: '/main', imports: [], modules: {'\0rolldown/runtime.js': {}, '\0vite/preload-helper.js': {}, '/main': {}, '/lazy': {}}},
+  }
+  expect(misplacedModules(bundle, id => ({'/main': []})[id])).toEqual([{chunk: 'main.js', id: '/lazy'}])
+  expect(BUNDLER_MODULES.test('\0commonjsHelpers.js')).toBe(true)
+  expect(BUNDLER_MODULES.test('/src/rolldown/runtime.js')).toBe(false)
+})
+
+// The Vite this repository builds with, and 8.4 where `bun add vite@8.4.2` was run in .local/vite-8.4 (or
+// ORBCRAFT_VITE_84 names its dist/node/index.js): 8.4 is the release whose runtime module the guard reported.
+const vite84 = process.env.ORBCRAFT_VITE_84 ?? join(root, '.local/vite-8.4/node_modules/vite/dist/node/index.js')
+const vites = [['installed', () => import('vite')], ['8.4', () => import(pathToFileURL(vite84).href), !existsSync(vite84)]]
+
+function site() {
+  mkdirSync(join(root, '.local'), {recursive: true})
+  const dir = mkdtempSync(join(root, '.local', 'bundler-guard-0157-'))
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
+  // A CommonJS module makes Rolldown add its runtime to the first chunk; the worker loads a module with import().
+  writeFileSync(join(dir, 'legacy.cjs'), 'module.exports = {k: 1}')
+  writeFileSync(join(dir, 'heavy.js'), 'export const twice = x => x * 2')
+  writeFileSync(join(dir, 'worker.js'), 'self.onmessage = async e => { const {twice} = await import("./heavy.js"); self.postMessage(twice(e.data)) }')
+  writeFileSync(join(dir, 'main.js'), `import legacy from './legacy.cjs'
+import {createProjection} from '${entryFile('.')}'
+globalThis.legacy = legacy
+globalThis.first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
+globalThis.maps = {mollweide: () => import('${entryFile('mollweide')}')}
+globalThis.worker = new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})
+`)
+  return dir
+}
+
+describe('firstScreenGuard under Vite 8: a CommonJS dependency and a worker build without a report', () => {
+  for (const [name, load, missing] of vites) for (const format of ['iife', 'es']) test.skipIf(!!missing)(`Vite ${name}, worker format ${format}`, async () => {
+    const {build, version} = await load()
+    const dir = site(), reports = []
+    try {
+      const guard = where => firstScreenGuard({onReport: report => reports.push([where, report])})
+      await build({root: dir, logLevel: 'silent', configFile: false, plugins: [splitModules(), guard('page')],
+        worker: {format, plugins: () => [guard('worker')]}, build: {write: false}})
+      expect(reports.map(([where]) => where).sort()).toEqual(['page', 'worker'])
+      expect(reports).toEqual(reports.map(([where]) => [where, []]))
+      if (name === '8.4') expect(version).toMatch(/^8\.4\./)
+    } finally {rmSync(dir, {recursive: true, force: true})}
+  }, 120000)
+})
