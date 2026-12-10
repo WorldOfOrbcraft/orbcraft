@@ -109,11 +109,12 @@ describe('caps of what d3 draws on a sphere', () => {
   })
 
   test('what a world map shows, and when nothing can be told', () => {
-    const make = (scale, extent = [[0, 0], [800, 500]]) => geoEqualEarth().rotate([-100, 0]).scale(scale).translate([400, 250]).clipExtent(extent)
+    // Turned on the canvas by a hair, so that the formula of the map is not known and what follows rests on the rectangle alone.
+    const make = (scale, extent = [[0, 0], [800, 500]]) => geoEqualEarth().rotate([-100, 0]).angle(1e-4).scale(scale).translate([400, 250]).clipExtent(extent)
     // The whole world in a canvas wider than the map: the rectangle reaches off the map.
     expect(sphereView(make(150))).toBeNull()
     // No clip rectangle and no clip circle.
-    expect(sphereView(geoEqualEarth().scale(2000))).toBeNull()
+    expect(sphereView(geoEqualEarth().angle(1e-4).scale(2000))).toBeNull()
     const close = sphereView(make(2000))
     expect(close.inner).toBeNull()
     expect(close.outer).toBeNull()
@@ -473,7 +474,8 @@ describe('how far a view of a sphere reaches', () => {
 })
 
 describe('what a view of a sphere needs of a shape', () => {
-  const make = (scale = 2000) => geoEqualEarth().rotate([-100, 0]).scale(scale).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+  // Turned on the canvas by a hair: the formula of the map is not known (see `beyondFrame` for maps whose formula is).
+  const make = (scale = 2000) => geoEqualEarth().rotate([-100, 0]).angle(1e-4).scale(scale).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
 
   test('no side of a view holds a point the view shows', () => {
     const random = seeded(7)

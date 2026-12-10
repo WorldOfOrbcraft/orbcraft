@@ -338,6 +338,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "3d-tiles-renderer": "^0.5.4",
     "cesium": "^1.147.0",
+    "d3-geo-projection": "4.0.0",
     "geotiff": "^3.0.5",
     "itowns": "2.46.0",
     "maplibre-gl": "^6.19.0",

@@ -5,7 +5,7 @@ import {timeSlicer, type SliceOptions} from '../data/slices'
 import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
-import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clearOfClip, clipExtentOf, clippedAway, labelSpot, placeBox, planeBoxOf, planeOf, trustOf, type Matrix, type Plane} from './plane'
 
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -187,7 +187,7 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   if (state === 3) return seamHeld(view, shape.cap, sphereUnits(shape)) ? null : shape.wound
   if (state === 1 || shape.points < THIN_FROM) return shape.wound
   const wound = shape.wound, polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
-  const left = thinPolygons(polygons, sphereUnits(shape), view.sides!)
+  const left = state === 4 ? thinFramed(polygons, sphereUnits(shape), view.frame!) : thinPolygons(polygons, sphereUnits(shape), view.sides!)
   return left === polygons ? wound : left ? {type: 'MultiPolygon', coordinates: left as Position[][][]} : null
 }
 /** The path of every region that the projection itself cuts away, and where its label goes. */
