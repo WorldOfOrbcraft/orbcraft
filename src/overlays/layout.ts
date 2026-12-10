@@ -44,9 +44,23 @@ export interface MapLabel {id:string; x:number; y:number; width:number}
 export function anchorMapElement(element:HTMLElement,[x,y]:Pixel) {
   Object.assign(element.style,{position:'absolute',left:x+'px',top:y+'px'})
 }
-/** Inputs are in priority order. Try both sides before dropping a label. */
-export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:number, height:number) {
+/** A rectangle in the map's CSS pixels: left, top, right, bottom. */
+export type MapKeepOut = readonly [left: number, top: number, right: number, bottom: number]
+export interface MapLabelOptions {
+  /**
+   * Rectangles no label may meet, such as the map's own controls, with whatever gap they want
+   * round them. A position whose 14 px tall box meets one is passed over for the next.
+   */
+  keepOut?: readonly MapKeepOut[]
+}
+/**
+ * Inputs are in priority order. Each label is tried right/above, right/below, left/above and
+ * left/below its point, and dropped when no position keeps clear of the edges (2 px), of the
+ * labels placed before it (4 px) and of the `keepOut` rectangles.
+ */
+export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:number, height:number, options: MapLabelOptions = {}) {
   const placed:T[] = []
+  const keepOut = options.keepOut ?? [], keepOuts = keepOut.length
   // Labels are 14px tall with a 4px gap. Only adjacent rows can overlap.
   const rows = new Map<number,T[]>()
   const overlapsRow = (bucket: T[] | undefined, x: number, y: number, w: number) => {
@@ -63,6 +77,7 @@ export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:n
       // Right/above, right/below, left/above, left/below.
       const x = label.x + (attempt < 2 ? 7 : -w-7), y = label.y + (attempt & 1 ? 10 : -8)
       if (x<2 || y<2 || x+w>width-2 || y+14>height-2) continue
+      if (keepOuts && covered(keepOut, x, y, w)) continue
       const row = Math.floor(y/18)
       if (overlapsRow(rows.get(row), x, y, w) || overlapsRow(rows.get(row-1), x, y, w) || overlapsRow(rows.get(row+1), x, y, w)) continue
       const candidate = {...label,x,y}
@@ -74,4 +89,12 @@ export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:n
     }
   }
   return placed
+}
+/** True when a label box at x, y, `w` wide and 14 px tall, meets one of the rectangles. */
+function covered(keepOut: readonly MapKeepOut[], x: number, y: number, w: number) {
+  for (let i = 0; i < keepOut.length; i++) {
+    const [left, top, right, bottom] = keepOut[i]
+    if (x < right && x + w > left && y < bottom && y + 14 > top) return true
+  }
+  return false
 }

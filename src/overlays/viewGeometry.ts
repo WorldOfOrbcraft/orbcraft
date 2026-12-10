@@ -1,6 +1,7 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
-import {TIGHT, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {TIGHT, capOfCaps, capOfPolygons, capOfUnits, capState, chordFree, clearOfCircle, lineChordFree, seamHeld, sphereView, stretchUnseen, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
+import {viewRuns} from './viewRuns'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
@@ -22,7 +23,21 @@ interface Stretches {
   caps: (Cap | null)[]
   /** The cosine of the longest edge of each stretch. */
   longest: Float64Array
+  /** A cap that holds the whole line, or null; the cap of its stretch when it has one. */
+  whole: Cap | null
+  /** The cosine of the longest edge of the line. */
+  wholeLongest: number
+  /** For a line of more than `BLOCK` stretches: a cap that holds each run of `BLOCK` stretches (the last may be shorter), or null. */
+  blocks: (Cap | null)[] | null
+  /** The cosine of the longest edge of each run. */
+  blockLongest: Float64Array | null
 }
+/**
+ * The stretches judged as one before they are judged one by one. A run of stretches is a stretch
+ * as `stretchUnseen` reads one: a cap that holds its points and the cosine of its longest edge,
+ * with ends that are ends of stretches.
+ */
+const BLOCK = 8
 const stretchesByLine = new WeakMap<readonly Position[], Stretches | null>()
 let held = new Float64Array(3 * 64)
 
@@ -78,7 +93,23 @@ function stretchesOf(line: readonly Position[]): Stretches | null {
       first = last
     }
     held = unit
-    made = {starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest)}
+    const runs = caps.length
+    let blocks: (Cap | null)[] | null = null, blockLongest: Float64Array | null = null, whole: Cap | null = caps[0], wholeLongest = longest[0]
+    if (runs > 1) {
+      const all = new Int32Array(runs)
+      for (let k = 0; k < runs; k++) {all[k] = k; if (longest[k] < wholeLongest) wholeLongest = longest[k]}
+      whole = capOfCaps(caps, all)
+      if (runs > BLOCK) {
+        blocks = []; blockLongest = new Float64Array(Math.ceil(runs / BLOCK))
+        for (let b = 0, n = 0; b < runs; b += BLOCK, n++) {
+          const e = Math.min(runs, b + BLOCK)
+          let least = longest[b]
+          for (let k = b + 1; k < e; k++) if (longest[k] < least) least = longest[k]
+          blocks.push(capOfCaps(caps, all, b, e)); blockLongest[n] = least
+        }
+      }
+    }
+    made = {starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest), whole, wholeLongest, blocks, blockLongest}
   }
   stretchesByLine.set(line, made)
   return made
@@ -127,15 +158,33 @@ function chordless(view: SphereView, line: Position[], first: number, last: numb
 function cutLine(line: Position[], view: SphereView, into: Position[][]): boolean {
   const made = stretchesOf(line)
   if (!made) return true
-  const {starts, caps, longest} = made, count = caps.length
+  const {starts, caps, longest, blocks, blockLongest} = made, count = caps.length
+  // Where `chordless` holds of every stretch, a run of stretches that the view does not show goes as one.
+  const runs = viewRuns.on && (!view.turn || view.half)
+  if (runs && count > 1 && made.whole && stretchUnseen(view, made.whole, made.wholeLongest) === 1) {
+    viewRuns.stretches += count
+    return false
+  }
   if (keep.length < count) keep = new Uint8Array(count * 2)
   let cut = false
-  for (let k = 0; k < count; k++) {
-    const cap = caps[k], unseen = cap === null ? 0 : stretchUnseen(view, cap, longest[k])
-    // A stretch that the clip circle cuts goes when d3 can take neither of its ends for a point of the circle.
-    const gone = (unseen === 1 || unseen === 2 && clear(view, line[starts[k]]) && clear(view, line[starts[k + 1]])) && chordless(view, line, starts[k], starts[k + 1])
-    keep[k] = gone ? 0 : 1
-    if (gone) cut = true
+  for (let b = 0, n = 0; b < count; b += BLOCK, n++) {
+    const e = Math.min(count, b + BLOCK)
+    if (runs && blocks) {
+      const cap = blocks[n]
+      if (cap && stretchUnseen(view, cap, blockLongest![n]) === 1) {
+        keep.fill(0, b, e)
+        viewRuns.stretches += e - b
+        cut = true
+        continue
+      }
+    }
+    for (let k = b; k < e; k++) {
+      const cap = caps[k], unseen = cap === null ? 0 : stretchUnseen(view, cap, longest[k])
+      // A stretch that the clip circle cuts goes when d3 can take neither of its ends for a point of the circle.
+      const gone = (unseen === 1 || unseen === 2 && clear(view, line[starts[k]]) && clear(view, line[starts[k + 1]])) && chordless(view, line, starts[k], starts[k + 1])
+      keep[k] = gone ? 0 : 1
+      if (gone) cut = true
+    }
   }
   if (!cut) return true
   for (let k = count - 1; k > 0; k--) if (keep[k] && !keep[k - 1] && onCut(view, line[starts[k]])) keep[k - 1] = 1
@@ -152,6 +201,80 @@ function cutLine(line: Position[], view: SphereView, into: Position[][]): boolea
   if (!cut) return true
   if (from >= 0) into.push(line.slice(from))
   return false
+}
+
+/**
+ * The lines of a geometry of several, gathered by where they lie: lines whose cap is no wider
+ * than `GROUP_RADIUS` fall into cells of `GROUP_CELL` degrees by the centre of their cap, and a
+ * cell of two lines or more is a group with a cap that holds the caps of its lines and the
+ * cosine of their longest edge. A view that shows nothing of a group (`stretchUnseen`) shows
+ * nothing of any of its lines, which d3 draws one by one, so none of them is judged.
+ */
+interface LineGroups {
+  /** The indices of the lines of each group, one group after the other. */
+  members: Int32Array
+  /** Where the members of each group start in `members`, and after them the length of `members`. */
+  starts: Int32Array
+  caps: Cap[]
+  longest: Float64Array
+}
+const GROUP_CELL = 10, GROUP_RADIUS = 10 * RAD
+const groupsByLines = new WeakMap<readonly (readonly Position[])[], LineGroups | null>()
+
+function groupsOf(lines: Position[][]): LineGroups | null {
+  let made = groupsByLines.get(lines)
+  if (made !== undefined) return made
+  made = null
+  const cells = new Map<number, number[]>(), lineCaps: (Cap | null)[] = new Array(lines.length).fill(null), lineLongest = new Float64Array(lines.length)
+  for (let i = 0; i < lines.length; i++) {
+    const stretches = stretchesOf(lines[i]), cap = stretches?.whole
+    if (!cap || !(cap[3] <= GROUP_RADIUS)) continue
+    lineCaps[i] = cap; lineLongest[i] = stretches!.wholeLongest
+    const lat = Math.asin(Math.max(-1, Math.min(1, cap[2]))) / RAD, lon = Math.atan2(cap[1], cap[0]) / RAD
+    const key = Math.min(17, Math.floor((lat + 90) / GROUP_CELL)) * 36 + Math.min(35, Math.floor((lon + 180) / GROUP_CELL))
+    const cell = cells.get(key)
+    if (cell) cell.push(i)
+    else cells.set(key, [i])
+  }
+  const members: number[] = [], starts: number[] = [], caps: Cap[] = [], longest: number[] = []
+  for (const cell of cells.values()) {
+    if (cell.length < 2) continue
+    const cap = capOfCaps(lineCaps, cell)
+    if (!cap) continue
+    let least = 1
+    for (const i of cell) if (lineLongest[i] < least) least = lineLongest[i]
+    starts.push(members.length)
+    for (const i of cell) members.push(i)
+    caps.push(cap); longest.push(least)
+  }
+  if (caps.length) {
+    starts.push(members.length)
+    made = {members: Int32Array.from(members), starts: Int32Array.from(starts), caps, longest: Float64Array.from(longest)}
+  }
+  groupsByLines.set(lines, made)
+  return made
+}
+
+let goneLines = new Uint8Array(64)
+/** The lines of a geometry of several under a view of a sphere, with the groups of them that the view does not show left out at once. */
+function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: SphereView, cut: Cut): Geometry | null {
+  const lines = geometry.coordinates
+  // Only where `chordless` holds of every stretch does a stretch go on what `stretchUnseen` says of it alone.
+  const groups = viewRuns.on && (!view.turn || view.half) ? groupsOf(lines) : null
+  if (!groups) return linesViewed(geometry, cut)
+  if (goneLines.length < lines.length) goneLines = new Uint8Array(lines.length * 2)
+  goneLines.fill(0, 0, lines.length)
+  const {members, starts, caps, longest} = groups
+  let any = false
+  for (let g = 0; g < caps.length; g++) {
+    if (stretchUnseen(view, caps[g], longest[g]) !== 1) continue
+    any = true
+    viewRuns.lines += starts[g + 1] - starts[g]
+    for (let k = starts[g]; k < starts[g + 1]; k++) goneLines[members[k]] = 1
+  }
+  if (!any) return linesViewed(geometry, cut)
+  const gone = goneLines
+  return linesViewed(geometry, cut, index => gone[index] === 1)
 }
 
 /** What is kept of a polygon for judging it on a sphere, per array of rings. */
@@ -210,7 +333,8 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
   const cut: Cut = (line, into) => cutLine(line, view, into)
   return geometry => {
     switch (geometry.type) {
-      case 'LineString': case 'MultiLineString': return linesViewed(geometry, cut)
+      case 'LineString': return linesViewed(geometry, cut)
+      case 'MultiLineString': return multiLineInView(geometry, view, cut)
       case 'Polygon': {
         const left = polygonInView(geometry.coordinates, view)
         return left === geometry.coordinates ? geometry : left ? {type: 'Polygon', coordinates: left} : null
@@ -272,8 +396,13 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  *
  * Points are returned as they are. What is kept between calls is kept per array of positions
  * and goes with it: a cap and the length of the longest edge for every 32 points of a line or
- * fewer on a sphere, a box for every 32 edges of a long line on a plane, and for a polygon what
- * `drawRegions` keeps of a region.
+ * fewer on a sphere, and for the whole line and every 8 such stretches of it, a box for every 32
+ * edges of a long line on a plane, and for a polygon what `drawRegions` keeps of a region. Of a
+ * MultiLineString on a sphere, its lines are kept in groups of those that lie in the same 10°
+ * cell, with a cap that holds each group. Where a stretch goes on what its cap tells alone
+ * (without a clip circle, or under one of half the globe), a group, a whole line and a run of 8
+ * stretches that the view does not show go at once, and only the rest is judged stretch by
+ * stretch.
  */
 export function viewGeometry(projection: GeoProjection, options: ViewGeometryOptions = {}): GeometryView {
   let each: ((geometry: Geometry) => Geometry | null) | null = null
