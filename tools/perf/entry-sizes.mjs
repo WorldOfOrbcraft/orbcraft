@@ -26,6 +26,8 @@ const probes = [
   ['/overlays viewGeometry', './overlays', ['viewGeometry']],
   ['/overlays planeGeometry', './overlays', ['planeGeometry']],
   ['/overlays drawPlaneRegions', './overlays', ['drawPlaneRegions']],
+  ['/overlays placeMapLabels', './overlays', ['placeMapLabels']],
+  ['/overlays createRegionPainter', './overlays', ['createRegionPainter']],
   ['/canvas paintMapGeometry', './canvas', ['paintMapGeometry']],
   ['/view mountMapView', './view', ['mountMapView']],
   ['/content parseContentPack, indexChronoScale', './content', ['parseContentPack', 'indexChronoScale']],

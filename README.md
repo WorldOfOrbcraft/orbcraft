@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.0.tgz
+gh release download v0.15.1 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.1.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -103,6 +103,16 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.1
+
+在 0.15.0 上增加的选项均为可选，不传时与 0.15.0 的结果逐项相同。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.1」，证明与测量见 [docs/label-keepout-geometry-cache.md](docs/label-keepout-geometry-cache.md)。
+
+- **标签避让矩形**（`/overlays`，`/view` 同样导出）：`placeMapLabels(labels, width, height, {keepOut})` 接受 `MapKeepOut` 矩形（地图 CSS 像素中的 `[left, top, right, bottom]`，如地图控件的框），与矩形相交的候选位置跳过，四个位置都不可用的标签丢弃；只碰到边不算相交。`createRegionPainter(...).draw(ctx, projection, style)` 接受 `style.labelKeepOut`，与矩形相交的区域标签不画，结果里的 `labels` 只计画出的标签。不传或传空列表时标签位置与 0.15.0 逐个相同；传入时与 Arda 图集自带的 `placeLabelsClear` 逐个相同，Arda 可改用 `placeMapLabels(…, {keepOut: controlKeepOuts(width, height)})` 并删去自己的副本。`drawRegions` 与 canvas、three.js 后端的要素标签不接受矩形。
+- **`viewGeometry` 先整体判断长线**：球面视图下，对每条线保存整条线的球冠和每 8 段一组的球冠，对 MultiLineString 按 10° 格把短线分组并保存每组的球冠，每帧先判断组、整线和段组，视图看不到的一次略去，剩下的仍逐段判断。返回结果不变，输入不被修改；只在无裁剪圆或半球裁剪圆下启用，其他裁剪圆仍逐段判断。Homo 海岸线总览（5,748 条线，57,767 个点，390 × 844，zoom 3.6，`precision(0)`）每帧的调用：Node 24 中 Mercator 1.24 → 0.27 ms、正射地球 0.78 → 0.22 ms、Equal Earth 1.43 → 0.37 ms；Chromium 处理器四倍降速时 Mercator 8.01 → 1.73 ms、地球 4.81 → 1.31 ms。新几何的第一帧耗时不变，总览缓存的球冠由 5.67 增至 6.07 MB。d3 画出的路径与逐段判断时逐条命令一致（20 个种子的 `runCorpus` 与 `tests/unit/view-runs.spec.mjs`）。
+- **`sendCached` 的说明**（`/server`）：它的回答带 `Content-Length`，在它之后压缩回答的调用方（如包在 `response` 外的压缩中间件）须去掉这个头，否则客户端会等待不会到来的字节；要压缩，改为通过 `encoding` 传入压缩好的正文。行为与 0.15.0 相同。
+
+体积（gzip，对 0.15.0）：`/overlays` +990 B，`viewGeometry` +860 B，`placeMapLabels` +77 B，`createRegionPainter` +36 B，`/view` +84 B（它再导出 `placeMapLabels`）；`drawRegions` 与其余入口不变。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.0
 

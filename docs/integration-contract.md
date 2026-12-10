@@ -321,6 +321,64 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.1 (label keep-outs and judged runs of long lines; every new
+option is additive and, left out, gives exactly what 0.15.0 gave; proofs and
+measurements: `docs/label-keepout-geometry-cache.md`; sizes against 0.15.0:
+`docs/entry-sizes.md`):
+
+- **`placeMapLabels(labels, width, height, {keepOut})`** (`/overlays`, also
+  re-exported by `/view`): `keepOut` is a list of `MapKeepOut` rectangles,
+  `[left, top, right, bottom]` in the map's CSS pixels, such as the boxes of
+  the map's own controls with whatever gap the host wants round them. A
+  candidate position whose 14 px tall box meets a rectangle is passed over for
+  the next of the four positions (right/above, right/below, left/above,
+  left/below), and a label with no position left is dropped, as one that
+  collides with a label placed before it is. Touching an edge is not meeting
+  it. Without `keepOut`, or with an empty list, every label is placed as
+  0.15.0 placed it (`tests/unit/labels-keepout.spec.mjs`, 400 random sets);
+  with rectangles, as the Arda atlas's own `placeLabelsClear` places them.
+  New types: `MapKeepOut`, `MapLabelOptions`.
+- **`createRegionPainter(...).draw(ctx, projection, style)`** takes
+  `style.labelKeepOut`, the same rectangles: a region label whose box meets one
+  is left out, as one that would cover a label placed before it is, and
+  `labels` in the result counts only the labels drawn. `drawRegions` takes no
+  rectangles, and the canvas and three.js backends place their own feature
+  labels without them.
+- **Migration, Arda**: replace `placeLabelsClear(labels, width, height,
+  controlKeepOuts(width, height))` with `placeMapLabels(labels, width, height,
+  {keepOut: controlKeepOuts(width, height)})`, type `controlKeepOuts` with
+  `MapKeepOut`, and remove `placeLabelsClear`.
+- **`viewGeometry` judges runs of a line and groups of lines first**
+  (`/overlays`), with no change to what it returns. Under a view of a sphere
+  it keeps, besides the cap of each stretch of up to 32 points, a cap of each
+  line of more than one stretch, a cap of each run of 8 stretches of a line
+  of more than 8, and, per MultiLineString, groups of its lines (no wider than
+  10°) in 10° cells with a cap of each group. Each frame asks the view about a
+  group, a line or a run first and leaves out at once what it does not show;
+  the rest is judged stretch by stretch as before. Runs and groups are judged
+  only without a clip circle or under one of half the globe. Their caps are
+  made from the caps of their members, are not used beyond 80° from their
+  centre, and are kept in WeakMaps keyed by the line and by the array of lines;
+  nothing in the input is changed. d3 draws the same path as when every
+  stretch is judged by itself (`runCorpus` with `crowd`, 20 seeds of 400 views
+  of 13 maps; `tests/unit/view-runs.spec.mjs`). On Homo's coastline overview
+  (5,748 lines, 57,767 points, 390 × 844, zoom 3.6, `precision(0)`) a frame's
+  call takes 1.24 → 0.27 ms on Mercator, 0.78 → 0.22 ms on the orthographic
+  globe and 1.43 → 0.37 ms on Equal Earth in Node 24; in Chromium with the CPU
+  slowed 4×, 8.01 → 1.73 ms and 4.81 → 1.31 ms. The first frame of a new
+  geometry takes as long as before, and the overview's kept caps grow from
+  5.67 to 6.07 MB.
+- **`sendCached`** (`/server`) is documented as it behaves since 0.14.4: its
+  answer carries `Content-Length` for the bytes it sends, so a caller that
+  compresses the answer after this call (a compression middleware wrapping
+  `response`) must drop that header, or a client waits for bytes that never
+  come; give a compressed body through `encoding` instead. Nothing changed in
+  what it does.
+- **Sizes** (gzip, against 0.15.0): `viewGeometry` +860 B, `placeMapLabels`
+  +77 B, `createRegionPainter` +36 B, all of `/overlays` +990 B, `/view` +84 B
+  (it re-exports `placeMapLabels`); `drawRegions` and every other entry are
+  the same size.
+
 Added in 0.15.0 (seven lines of work: projections, geodesy and guides, data
 adapters, vector editing, drainage and illustrative climate, culling on more
 maps, and polygons round a pole, with the fixes that keep culled geometry
@@ -1679,6 +1737,8 @@ and `invalidCursorMessage` keeps the application's message.
 with 304 and passes stored gzip or Brotli (`encoding: 'br'`) through to clients
 that accept it, under the tag with `-gzip` or `-br` appended, decoding for the rest;
 `acceptsEncoding(request, coding)` tells which a request takes.
+The answer carries `Content-Length`; a caller that compresses it afterwards
+must drop that header or pass a compressed body through `encoding`.
 `parseOffsetPage` returns the probe size for a `limit + 1` query and the next
 cursor. `IMMUTABLE_RELEASE` and `MUTABLE_CONTENT` are the two cache policies:
 one for content pinned to a release, one for content a database write changes.
@@ -1692,7 +1752,8 @@ styles. `groupMapPoints` uses a stable representative per cell and places the
 selected record on top. Pass those same groups to `drawPointBubbles` and
 `pickMapPoint` so pointer hits match the visible drawing order.
 
-Use `placeMapLabels` for collision-aware labels in priority order.
+Use `placeMapLabels` for collision-aware labels in priority order; pass
+`{keepOut}` rectangles to keep labels clear of the map's own controls.
 `anchorMapElement` places an exact tick or scientific annotation.
 `applyMapOverlay` measures a DOM element and fits its popup to the viewport;
 React applications can pass their content as children of `MapPopup`. A fixed
