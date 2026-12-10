@@ -1,6 +1,7 @@
 // McBryde–Thomas flat-polar sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-sinusoidal`.
 import {geoMtFlatPolarSinusoidal} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.8795721221, -1.4397860611], [2.8795721221, 1.4397860611]]

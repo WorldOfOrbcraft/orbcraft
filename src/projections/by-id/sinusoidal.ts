@@ -1,6 +1,7 @@
 // Sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/sinusoidal`.
 import {geoSinusoidal} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
 
 function sinusoidalRaw(lambda: number, phi: number): [number, number] {

@@ -3,7 +3,8 @@
 // They are written here and not shared with the other azimuthal maps, so that a page that loads this entry on demand
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
@@ -19,8 +20,9 @@ const gnomonicRaw: GeoRawProjection = /*#__PURE__*/ Object.assign(forward, {inve
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const gnomonicFrame: ProjectionFrame = {shape: 'azimuthal', raw: gnomonicRaw}
 
-// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
-const bounds: UnitBounds = [[-1.7320507378, -1.7320507378], [1.7320507378, 1.7320507378]]
+// The disc of radius tan 60° = √3, as a closed form, out to the clip angle (measureUnitBounds measures 1.7320507378,
+// inside it); a unit test holds the two together.
+const bounds: UnitBounds = [[-1.7320508075688772, -1.7320508075688772], [1.7320508075688772, 1.7320508075688772]]
 /** The definition `/projections` holds for 'gnomonic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'gnomonic', name: {en: 'Gnomonic', zh: '心射'}, family: 'azimuthal', properties: [],

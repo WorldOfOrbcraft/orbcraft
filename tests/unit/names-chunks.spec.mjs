@@ -90,6 +90,8 @@ describe('/projections/<id> loaded on demand', () => {
   test('the bounds a definition carries hold those measureUnitBounds measures, to 11 significant digits', () => {
     for (const definition of extendedProjections) {
       if (definition.id === 'transverse-mercator') continue // a square of 2π, by definition
+      // Discs written as closed forms since 0.15.5 (zoom-names-0155.spec.mjs holds them to the measure).
+      if (['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic'].includes(definition.id)) continue
       const measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds()
       expect(definition.bounds()).toBe(carried)
       for (const axis of [0, 1]) {

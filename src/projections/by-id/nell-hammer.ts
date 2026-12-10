@@ -1,6 +1,7 @@
 // Nell–Hammer alone: the entry `@dajiaohuang/orbcraft/projections/nell-hammer`.
 import {geoNellHammer} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -1.1415926536], [3.1415926536, 1.1415926536]]
