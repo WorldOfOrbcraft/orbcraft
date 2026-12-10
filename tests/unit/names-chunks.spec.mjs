@@ -10,13 +10,13 @@ import {projectionNames} from '../../src/index.ts'
 import * as projections from '../../src/projections/index.ts'
 import {extendedProjections, measureUnitBounds} from '../../src/projections/index.ts'
 
-// Names by id, and one chunk for each /projections/<id>.
+// docs/names-chunks.md: names by id, one chunk for each /projections/<id>, and no chunk made of d3's small parts alone.
 // The package as a site's bundler meets it: dist, with d3 bundled from node_modules.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const entryFile = entry => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
 const byId = id => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
-const {splitModules} = await import(pathToFileURL(entryFile('./bundler')).href)
+const {splitModules, isSplitPart, splitSource} = await import(pathToFileURL(entryFile('./bundler')).href)
 const gzip = text => gzipSync(text, {level: 9}).length
 const camel = id => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase()) + 'Name'
 
@@ -115,4 +115,38 @@ describe('/projections/<id> loaded on demand', () => {
     const first = built.chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.code).join('')
     expect(first).not.toMatch(/124\.75|79\.4188|measurable world/)
   }, 60000)
+})
+
+describe('splitModules(): no chunk of small parts alone', () => {
+  // Solar's 34 B chunk of `Math.abs`, Stellaris's 139 B of halfPi, asin and epsilon²: parts that chunks share in
+  // different ways. Here the first screen uses no d3 and three features loaded on demand use different parts of it.
+  const files = {
+    // Each feature behind an import() of its own.
+    'main.js': `document.body.onclick = async event => { globalThis.loaded = await ({a: () => import('./a.js'), b: () => import('./b.js'), c: () => import('./c.js')})[event.target.id]() }\n`,
+    'a.js': `import {geoArea} from 'd3-geo'\nexport const a = g => geoArea(g)\n`,
+    'b.js': `import {geoPath, geoMercator} from 'd3-geo'\nexport const b = g => geoPath(geoMercator())(g)\n`,
+    'c.js': `import {geoDistance, geoInterpolate} from 'd3-geo'\nexport const c = (p, q) => [geoDistance(p, q), geoInterpolate(p, q)(.5)]\n`,
+  }
+  const partsAlone = built => built.chunks.filter(chunk => Object.keys(chunk.modules).length && Object.keys(chunk.modules).every(isSplitPart))
+  for (const bundler of ['vite', 'rollup']) test(bundler, async () => {
+    const [exact, merged] = await Promise.all([page(files, [splitModules({minPartSize: 0})], bundler), page(files, [splitModules()], bundler)])
+    // Every part as split: two chunks of a few constants and helpers (79 and 168 B gzip under Vite 8), 3–4 requests.
+    expect(partsAlone(exact).filter(chunk => gzip(chunk.code) < 300).length).toBeGreaterThan(0)
+    // The small parts as one: none, and each feature loads its chunk and d3's shared part.
+    expect(partsAlone(merged).filter(chunk => gzip(chunk.code) < 300)).toEqual([])
+    for (const name of ['a', 'b', 'c']) expect([name, merged.lazy[name].requests]).toEqual([name, 2])
+    expect(merged.chunks.length).toBeLessThan(exact.chunks.length)
+  }, 60000)
+  test('the id of a part is an interface: isSplitPart and splitSource', () => {
+    const id = '/site/node_modules/d3-geo/dist/d3-geo.mjs'
+    expect(isSplitPart(id + '?orbcraft-split=12')).toBe(true)
+    expect(splitSource(id + '?orbcraft-split=12')).toBe(id)
+    expect(splitSource('C:\\site\\node_modules\\d3-geo\\dist\\d3-geo.mjs?orbcraft-split=0')).toBe('C:\\site\\node_modules\\d3-geo\\dist\\d3-geo.mjs')
+    for (const other of [id, id + '?orbcraft-split=', id + '?orbcraft-split=1&x', '/a.js?other=1']) {
+      expect(isSplitPart(other)).toBe(false)
+      expect(splitSource(other)).toBeNull()
+    }
+    // Evo's codeSplitting group matches the parts of d3-geo by this pattern; it must keep matching them.
+    expect(/[\\/]d3-geo[\\/]dist[\\/]d3-geo\.mjs(\?orbcraft-split=\d+)?$/.test(id + '?orbcraft-split=12')).toBe(true)
+  })
 })
