@@ -218,6 +218,10 @@
     "./geodesy": {
       "types": "./dist/types/geodesy/index.d.ts",
       "import": "./dist/geodesy.js"
+    },
+    "./guides": {
+      "types": "./dist/types/guides/index.d.ts",
+      "import": "./dist/guides.js"
     }
   },
   "scripts": {
