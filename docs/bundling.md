@@ -62,6 +62,35 @@ is unchanged. The same plugin object also works in Rollup's or Rolldown's own `p
   no chunk is made of d3's constants alone; the default is `DEFAULT_MIN_PART_SIZE` (100 bytes of source), 0 splits
   as 0.15.3 did. `isSplitPart(id)` and `splitSource(id)` match the parts' ids (`docs/names-chunks.md`).
 
+### Chunk groups that match a file name
+
+A `manualChunks` function or a Rolldown `advancedChunks` group that tests a bare file name also
+matches the library's files, whose names are those of its entries: `/points/` or `/data/` matches
+`node_modules/@dajiaohuang/orbcraft/dist/data-points.js` as well as the site's own `src/data/points.ts`.
+The library module then joins the site's group, and when that group is on the first screen, a module
+the site imports with `import()` (`/data/points` for an export tool, say) is loaded with the first screen
+instead of on demand. Nothing warns: the build succeeds and only the first chunk grows. Test the
+module's path, anchored on the directory that owns it, and give parts made by `splitModules()` the
+group of the module they come from, or none:
+
+```ts
+import {isSplitPart, splitSource} from '@dajiaohuang/orbcraft/bundler'
+
+const own = /[\\/]src[\\/]data[\\/]/            // the site's directory, not a file name
+const library = /[\\/]node_modules[\\/]@dajiaohuang[\\/]orbcraft[\\/]/
+
+function manualChunks(id: string) {
+  const path = splitSource(id) ?? id            // a part of d3-geo is judged as d3-geo itself
+  if (library.test(path)) return undefined     // the library's entries keep their own chunks
+  if (isSplitPart(id)) return undefined        // parts go where their importers need them
+  if (own.test(path)) return 'site-data'
+}
+```
+
+After a build, check that no module imported only with `import()` sits in a first-screen chunk: the
+`moduleIds` of each chunk in the bundle (`generateBundle`, or Vite's `build.manifest` with its
+`dynamicImports`) list them.
+
 ### What the split keeps
 
 - Each binding is declared once and in one part, so every object and function is the same in every
