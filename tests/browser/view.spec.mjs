@@ -40,9 +40,10 @@ test('viewGeometry under views of a sphere: the same pixels from the positions t
       expect(views[name].given).toBeLessThan(out.total / 60)
       expect(views[name].givenMs).toBeLessThan(views[name].wholeMs / 5)
     }
-    // A map of most of the globe leaves out what its formula puts beyond one side of the canvas; a whole globe has its far side.
-    expect(views['map, far'].given).toBeLessThan(out.total * 0.8)
-    expect(views['map, far'].given).toBeGreaterThan(out.total * 0.6)
+    // A map that shows most of the sphere gives its lines to d3 as they are and judges its polygons (docs/view-cost.md);
+    // a whole globe has its far side.
+    expect(views['map, far'].given).toBeLessThan(out.total)
+    expect(views['map, far'].given).toBeGreaterThan(out.total * 0.95)
     expect(views['globe, whole'].given).toBeLessThan(out.total * 0.7)
     expect(views['globe, whole'].given).toBeGreaterThan(out.total * 0.4)
     // Without a clip rectangle the clip circle still tells what is hidden.

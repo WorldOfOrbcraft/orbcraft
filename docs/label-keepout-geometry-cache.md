@@ -73,7 +73,8 @@ On the Homo coastline overview (5,748 lines, 57,767 points), on a 390 × 844 can
 with `precision(0)`, a frame's `viewGeometry` call took, in Node 24 (V8), 1.24 → 0.27 ms on
 Mercator, 0.78 → 0.22 ms on the orthographic globe and 1.43 → 0.37 ms on Equal Earth (medians of
 21 alternating rounds over 40 views). The first frame of a new geometry, which makes the caps,
-takes as long as before (6.15 → 6.07 ms), and the caps kept for the overview grow from 5.67 to
+takes as long as before (6.15 → 6.07 ms; on Homo's own coastlines it took 10–55% longer, and
+after 0.15.2 the first view makes no runs or groups: `docs/view-cost.md`), and the caps kept for the overview grow from 5.67 to
 6.07 MB. In Chromium (Playwright, 20 views, medians of 15 alternating rounds) the same call
 took 1.11 → 0.26 ms on Mercator and 0.78 → 0.23 ms on the globe, and with the CPU slowed 4×, as a
 phone is profiled, 8.01 → 1.73 ms and 4.81 → 1.31 ms.
