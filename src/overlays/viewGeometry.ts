@@ -61,13 +61,11 @@ function unitInto(point: Position, into: Float64Array, at: number): void {
  * points. A stretch ends where it holds 32 points or where the next point lies more than 15°
  * from its first, and a single edge longer than that is a stretch of its own. It never ends at
  * a point that d3 may take for the one before it (`TIGHT`): a line that is cut there would
- * start with a point that d3 left out of the whole line.
+ * start with a point that d3 left out of the whole line. Made for a line that has none kept yet.
  */
 function stretchesOf(line: readonly Position[]): Stretches | null {
-  let made = stretchesByLine.get(line)
-  if (made !== undefined) return made
   const count = line.length
-  made = null
+  let made: Stretches | null = null
   if (count >= 2) {
     const starts: number[] = [0], caps: (Cap | null)[] = [], longest: number[] = []
     // The points of the stretch being made, as unit vectors from its first point on.
@@ -172,9 +170,12 @@ function chordless(view: SphereView, line: Position[], first: number, last: numb
  * of a later one, so d3 is given the edges it draws with the ends they had. A part never starts
  * at a point d3 may take for one on the cut of the map (`onCut`): the stretch before it is kept.
  */
+/** The stretches of the line `cutLine` was last given, or null for one of fewer than two points. */
+let lastMade: Stretches | null = null
 function cutLine(line: Position[], view: SphereView, into: Position[][]): boolean {
   const seen = stretchesByLine.get(line)
   const made = seen === undefined ? stretchesOf(line) : seen
+  lastMade = made
   if (!made) return true
   const {starts, caps, longest} = made, count = caps.length
   // Where `chordless` holds of every stretch, a run of stretches that the view does not show goes as one; from the
@@ -243,25 +244,23 @@ interface LineGroups {
 }
 const GROUP_SIDE = 9, GROUP_RADIUS = 10 * RAD, GROUP_CELLS = 6 * GROUP_SIDE * GROUP_SIDE
 /**
- * The groups of the lines of a geometry, per array of lines: false after the first view of the
- * geometry, which judges its lines one by one as they are, and the groups, or null when there
- * are none, from the second view on.
+ * The groups of the lines of a geometry, per array of lines: after the first view of the
+ * geometry, which judges its lines one by one as they are, the stretches it found of each line
+ * (an array), and from the second view on the groups, or null when there are none.
  */
-const groupsByLines = new WeakMap<readonly (readonly Position[])[], LineGroups | null | false>()
+const groupsByLines = new WeakMap<readonly (readonly Position[])[], LineGroups | null | (Stretches | null)[]>()
 let cellOf = new Int32Array(64), cellCount = new Int32Array(GROUP_CELLS + 1), lineLongest = new Float64Array(64)
 const lineCaps: (Cap | null)[] = []
 
-function groupsOf(lines: Position[][]): LineGroups | null {
-  const known = groupsByLines.get(lines)
-  if (known === undefined) {groupsByLines.set(lines, false); return null}
-  if (known !== false) return known
+/** The groups of lines whose stretches the first view of their geometry found (`noted`), kept for the views after. */
+function groupsOf(lines: Position[][], noted: readonly (Stretches | null)[]): LineGroups | null {
   const count = lines.length
   if (cellOf.length < count) {cellOf = new Int32Array(count * 2); lineLongest = new Float64Array(count * 2)}
   cellCount.fill(0)
-  lineCaps.length = count
+  while (lineCaps.length < count) lineCaps.push(null)
   for (let i = 0; i < count; i++) {
     cellOf[i] = -1; lineCaps[i] = null
-    const stretches = stretchesOf(lines[i])
+    const stretches = noted[i]
     if (!stretches) continue
     const one = stretches.caps.length === 1, runs = one ? null : runsOf(stretches), cap = one ? stretches.caps[0] : runs!.whole
     if (!cap || !(cap[3] <= GROUP_RADIUS)) continue
@@ -296,7 +295,7 @@ function groupsOf(lines: Position[][]): LineGroups | null {
     }
     from = to
   }
-  lineCaps.length = 0
+  lineCaps.fill(null, 0, count)
   let made: LineGroups | null = null
   if (caps.length) {
     starts.push(members.length)
@@ -337,7 +336,17 @@ let goneLines = new Uint8Array(64)
 function multiLineInView(geometry: Geometry & {type: 'MultiLineString'}, view: SphereView, cut: Cut): Geometry | null {
   const lines = geometry.coordinates
   // Only where `chordless` holds of every stretch does a stretch go on what `stretchUnseen` says of it alone.
-  const groups = viewRuns.on && (!view.turn || view.half) ? groupsOf(lines) : null
+  if (!viewRuns.on || view.turn && !view.half) return linesViewed(geometry, cut)
+  const known = groupsByLines.get(lines)
+  if (known === undefined) {
+    // The first view judges the lines one by one, as they are, and notes the stretches it finds of each.
+    const noted: (Stretches | null)[] = new Array(lines.length)
+    let at = 0
+    const left = linesViewed(geometry, (line, into) => {const kept = cut(line, into); noted[at++] = lastMade; return kept})
+    groupsByLines.set(lines, noted)
+    return left
+  }
+  const groups = Array.isArray(known) ? groupsOf(lines, known) : known
   if (!groups) return linesViewed(geometry, cut)
   if (goneLines.length < lines.length) goneLines = new Uint8Array(lines.length * 2)
   goneLines.fill(0, 0, lines.length)
