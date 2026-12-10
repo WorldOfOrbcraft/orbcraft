@@ -17,6 +17,7 @@
 import {declaredNames, propertyTargets, references, type Context, type Node} from './ast'
 
 export {copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, type CopiedChunk, type CopyChunksOptions, type CopySharedChunksOptions, type CopySharedChunksPlugin} from './copy'
+export {renameChanged, hashIn, type HashedChunk, type RenamedFile, type RenameOptions, type RenameResult} from './rename'
 export {firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 
 export interface SplitModulesOptions {

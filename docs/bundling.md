@@ -129,8 +129,12 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   whose rendered code (minified, if the build minifies) is at most `maxBytes` (default
   `DEFAULT_COPY_MAX_BYTES`, 1024) and that passes the checks below. `include(moduleIds)` narrows it.
 - **What happens.** Each importer gets the statements it needs (what it imports and what they read),
-  renamed apart (`$oc…`, or the importer's own name for a binding), in place of its import of the chunk;
-  the chunk's own imports come with them. The chunk is removed when every importer has its copy.
+  renamed apart, in place of its import of the chunk; the chunk's own imports come with them. Since
+  0.15.7 (#63) a minified chunk (one line) is copied as a minifier would write it: the shortest names
+  that neither code has (`a`, `c`, …), declarations of one kind in a row joined, no empty statement, and
+  where the importer's name for a binding is a word of the chunk (a minifier's `e`), the importer's
+  references take the copy's name instead of an alias. `names: 'readable'` keeps `$oc0`, `$oc1`…, the
+  default for code on several lines. The chunk is removed when every importer has its copy.
   `chunk.imports`, `modules` and `moduleIds` of the importers are updated, so Vite's preload lists, its
   manifest and `firstScreenGuard()` see the result.
 - **The first screen is not touched.** No chunk an entry loads statically is copied or copied into.
@@ -148,8 +152,17 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   something `splitModules()` does by default.
 - **Left alone.** A chunk with a source map (`build.sourcemap`), or one an importer reaches again
   through the chunk's own imports (a cycle); an importer whose import of the chunk is a re-export.
-- **File names.** An importer keeps its name. Its hash already depended on the copied chunk: its code
-  named the chunk's hashed file.
+- **File names (0.15.7, #65).** The importers change after the bundler hashed their names. 0.15.6 kept
+  the names, so one name could mean two contents, with the plugin and without, and a cache that keeps
+  hashed files for good (`immutable`) could serve the old one: Warhammer's build had 8 such files,
+  among them the first-screen entry, whose preload lists Vite rewrites. Now each changed chunk, and
+  each chunk whose code names a renamed one (the entry that `import()`s a map, and so on up), gets a new
+  hash of its final code and of the code of every chunk it names, directly or through others
+  (`renameChanged`, exported). The hash keeps its length and characters (`output.hashCharacters`), so
+  source map columns stay true. The code, `imports` and `dynamicImports` of every chunk and the text of
+  every asset that named an old name are rewritten; Vite, which writes its preload lists, its manifest
+  and the HTML after this, reads the new names. A name without a hash (`[name].js`) is kept. `onRename`
+  is told what was renamed.
 
 Rollup puts a module that only one module imports into that module's chunk, so the part of #58 about
 a d3 part "statically referenced by one module" needs nothing more: a part or module ends in a chunk of
