@@ -1,8 +1,9 @@
-// What the definitions of the catalogue share: measured bounds and the shape of a definition. Each definition lives in
-// a module of its own (`by-id/<id>.ts`, the entry `/projections/<id>`), so a page can load one without the rest.
+// Bounds of a projection measured through d3's clipping, for a definition made outside the catalogue. The catalogue's
+// definitions (`by-id/<id>.ts`) carry theirs written out, measured by this (a unit test measures them again), so that an
+// entry `/projections/<id>` shares no module with another and a page that loads one on demand loads one chunk.
 import type {GeoProjection} from 'd3-geo'
-import {visiblePointProjector, type ProjectionDefinition, type ProjectionFamily, type ProjectionProperty, type UnitBounds} from '../core/projection'
-import type {ExtendedProjectionId, LonLat} from '../core/types'
+import {visiblePointProjector, type UnitBounds} from '../core/projection'
+import type {LonLat} from '../core/types'
 
 function destination(distance: number, azimuth: number): LonLat {
   const r = distance * Math.PI / 180, a = azimuth * Math.PI / 180
@@ -40,9 +41,3 @@ export function measuredBounds(create: () => GeoProjection, latitudeRange?: read
   return () => bounds ??= measureUnitBounds(create, latitudeRange)
 }
 
-type Options = Partial<Pick<ProjectionDefinition, 'camera' | 'latitudeRange' | 'frame'>> & {window?: UnitBounds}
-export const define = (id: ExtendedProjectionId, en: string, zh: string, family: ProjectionFamily, properties: ProjectionProperty[], create: () => GeoProjection, {window, ...options}: Options = {}): ProjectionDefinition =>
-  ({id, name: {en, zh}, family, properties, create, camera: 'rotate', ...options, bounds: window ? () => window : measuredBounds(create, options.latitudeRange)})
-export const normal = {camera: 'longitude'} as const
-// π written out: Bun keeps `-Math.PI` in a bundle as if it could run code, and the call around it.
-export const PI = 3.141592653589793

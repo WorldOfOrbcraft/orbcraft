@@ -8,12 +8,14 @@ import {build} from 'vite'
 import * as names from '../../src/core/projectionNames.ts'
 import {projectionNames} from '../../src/index.ts'
 import * as projections from '../../src/projections/index.ts'
+import {extendedProjections, measureUnitBounds} from '../../src/projections/index.ts'
 
-// Names by id: a page that names a few projections carries those names alone.
+// Names by id, and one chunk for each /projections/<id>.
 // The package as a site's bundler meets it: dist, with d3 bundled from node_modules.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const entryFile = entry => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
+const byId = id => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
 const {splitModules} = await import(pathToFileURL(entryFile('./bundler')).href)
 const gzip = text => gzipSync(text, {level: 9}).length
 const camel = id => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase()) + 'Name'
@@ -81,5 +83,36 @@ describe('names by id', () => {
     // 191 B gzip in this page against 319 B for the six as JSON alone (docs/names-chunks.md).
     expect(named.first.gzip - bare.first.gzip).toBeLessThanOrEqual(data)
     expect(table.first.gzip - bare.first.gzip).toBeGreaterThan(1200)
+  }, 60000)
+})
+
+describe('/projections/<id> loaded on demand', () => {
+  test('the bounds a definition carries hold those measureUnitBounds measures, to 11 significant digits', () => {
+    for (const definition of extendedProjections) {
+      if (definition.id === 'transverse-mercator') continue // a square of 2π, by definition
+      const measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds()
+      expect(definition.bounds()).toBe(carried)
+      for (const axis of [0, 1]) {
+        expect(carried[0][axis]).toBeLessThanOrEqual(measured[0][axis])
+        expect(carried[1][axis]).toBeGreaterThanOrEqual(measured[1][axis])
+        for (const corner of [0, 1]) expect(Math.abs(carried[corner][axis] - measured[corner][axis])).toBeLessThanOrEqual(1e-9 * Math.abs(measured[corner][axis]))
+      }
+    }
+  })
+  // Solar: every first use of a map of the catalogue took 2 requests (535 B of definitions shared by all, 421 B by the
+  // azimuthal ones).
+  for (const bundler of ['vite', 'rollup']) test(`${bundler}: a map of d3-geo is one chunk; one of d3-geo-projection takes d3-geo-projection's math.js beside it`, async () => {
+    const ids = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'conic-conformal', 'transverse-mercator', 'mollweide', 'robinson']
+    const loads = ids.map(id => `  '${id}': () => import('${byId(id)}'),`).join('\n')
+    const built = await page({'main.js': `${map}const loads = {\n${loads}\n}\nglobalThis.use = id => loads[id]().then(m => m.register())\n`}, [splitModules()], bundler)
+    for (const id of ids.slice(0, 6)) expect([id, built.lazy[id].requests]).toEqual([id, 1])
+    for (const id of ids.slice(6)) {
+      expect([id, built.lazy[id].requests]).toEqual([id, 2])
+      const other = built.lazy[id].chunks.find(chunk => !chunk.facadeModuleId?.endsWith(id + '.js'))
+      expect(Object.keys(other.modules).map(module => module.replaceAll('\\', '/').replace(/.*node_modules\//, ''))).toEqual(['d3-geo-projection/src/math.js'])
+    }
+    // No definition code of /projections in the first screen: the scales of the azimuthal maps, the measuring of bounds.
+    const first = built.chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.code).join('')
+    expect(first).not.toMatch(/124\.75|79\.4188|measurable world/)
   }, 60000)
 })

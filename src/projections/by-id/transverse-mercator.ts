@@ -1,9 +1,14 @@
 // Transverse Mercator alone: the entry `@dajiaohuang/orbcraft/projections/transverse-mercator`.
 import {geoTransverseMercator} from 'd3-geo'
-import {registerProjection} from '../../core/projection'
-import {define, PI} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+// π written out: Bun keeps `-Math.PI` in a bundle as if it could run code, and the call around it.
+const PI = 3.141592653589793
 
+const bounds: UnitBounds = [[-PI, -PI], [PI, PI]]
 /** The definition `/projections` holds for 'transverse-mercator' (the same object). */
-export const definition = /*#__PURE__*/ define('transverse-mercator', 'Transverse Mercator', '横轴墨卡托', 'cylindrical', ['conformal'], geoTransverseMercator, {window: [[-PI, -PI], [PI, PI]]})
+export const definition: ProjectionDefinition = {
+  id: 'transverse-mercator', name: {en: 'Transverse Mercator', zh: '横轴墨卡托'}, family: 'cylindrical', properties: ['conformal'],
+  create: geoTransverseMercator, camera: 'rotate', bounds: () => bounds,
+}
 /** Makes 'transverse-mercator' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

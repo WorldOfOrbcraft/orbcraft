@@ -72,11 +72,12 @@ test('./projections/* names the 45 projections of the catalogue and nothing else
     expect(frames.map(name => entry[name])).toEqual(entry.definition.frame ? [entry.definition.frame] : [])
     for (const name of frames) expect(catalogue[name]).toBe(entry.definition.frame)
   }
-  // A file of one projection takes nothing of the others (core/frames.js is the registry createProjection registers in).
+  // A file of one projection takes nothing of the others, and no module of /projections but itself: an application's
+  // bundler then puts it in one chunk of its own (core/frames.js is the registry createProjection registers in).
   const others = file => [...needed(file)].map(named).filter(path => path.startsWith('projections/by-id/'))
   expect(others(join(folder, 'mollweide.js'))).toEqual(['projections/by-id/mollweide.js'])
   expect([...needed(join(folder, 'azimuthal-equal-area.js'))].map(named).sort()).toEqual(
-    ['core/angles.js', 'core/frames.js', 'core/projection.js', 'core/projectionIds.js', 'core/types.js', 'projections/azimuthal.js', 'projections/by-id/azimuthal-equal-area.js', 'projections/define.js'])
+    ['core/angles.js', 'core/frames.js', 'core/projection.js', 'core/projectionIds.js', 'core/types.js', 'projections/by-id/azimuthal-equal-area.js'])
 })
 
 test('no file of the package sits in a folder called node_modules, which npm leaves out of a package', () => {
