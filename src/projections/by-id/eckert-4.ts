@@ -1,7 +1,6 @@
 // Eckert IV alone: the entry `@dajiaohuang/orbcraft/projections/eckert-4`.
 import {geoEckert4} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 import type {ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
@@ -19,7 +18,12 @@ function eckert4Raw(lambda: number, phi: number): [number, number] {
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const eckert4Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: eckert4Raw}
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-2.6530008564, -1.3264997374], [2.6530008564, 1.3264997374]]
 /** The definition `/projections` holds for 'eckert-4' (the same object). */
-export const definition = /*#__PURE__*/ define('eckert-4', 'Eckert IV', '埃克特 IV', 'pseudocylindrical', ['equal-area'], geoEckert4, {frame: eckert4Frame})
+export const definition: ProjectionDefinition = {
+  id: 'eckert-4', name: {en: 'Eckert IV', zh: '埃克特 IV'}, family: 'pseudocylindrical', properties: ['equal-area'],
+  create: geoEckert4, camera: 'rotate', frame: eckert4Frame, bounds: () => bounds,
+}
 /** Makes 'eckert-4' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

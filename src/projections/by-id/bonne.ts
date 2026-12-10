@@ -1,9 +1,13 @@
 // Bonne (standard parallel 45°) alone: the entry `@dajiaohuang/orbcraft/projections/bonne`.
 import {geoBonne} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-2.1354150924, -2.4833550566], [2.1354150924, 1.5707963268]]
 /** The definition `/projections` holds for 'bonne' (the same object). */
-export const definition = /*#__PURE__*/ define('bonne', 'Bonne (standard parallel 45°)', '彭纳（标准纬线 45°）', 'pseudoconic', ['equal-area'], geoBonne)
+export const definition: ProjectionDefinition = {
+  id: 'bonne', name: {en: 'Bonne (standard parallel 45°)', zh: '彭纳（标准纬线 45°）'}, family: 'pseudoconic', properties: ['equal-area'],
+  create: geoBonne, camera: 'rotate', bounds: () => bounds,
+}
 /** Makes 'bonne' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

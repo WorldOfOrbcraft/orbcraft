@@ -192,6 +192,7 @@ describe('loading /projections or /editor on demand leaves the first screen as i
     const growth = async plugins => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
     const split = await growth([splitModules()]), whole = await growth([])
     expect(split).toBeLessThanOrEqual(450)
-    expect(whole).toBeGreaterThan(800)
+    // Without the plugin, /projections leaves d3's conics and transverse Mercator in the first screen.
+    expect(whole).toBeGreaterThan(700)
   }, 120000)
 })

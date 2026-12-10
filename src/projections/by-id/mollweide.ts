@@ -1,7 +1,6 @@
 // Mollweide alone: the entry `@dajiaohuang/orbcraft/projections/mollweide`.
 import {geoMollweide} from 'd3-geo-projection'
-import {registerProjection} from '../../core/projection'
-import {define} from '../define'
+import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
 import type {ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
@@ -18,7 +17,12 @@ function mollweideRaw(lambda: number, phi: number): [number, number] {
 /** The formula by which the view culling knows the map (`ProjectionFrame`); the definition carries it. */
 export const mollweideFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: mollweideRaw}
 
+// measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
+const bounds: UnitBounds = [[-2.8284271248, -1.4142135624], [2.8284271248, 1.4142135624]]
 /** The definition `/projections` holds for 'mollweide' (the same object). */
-export const definition = /*#__PURE__*/ define('mollweide', 'Mollweide', '摩尔威德', 'pseudocylindrical', ['equal-area'], geoMollweide, {frame: mollweideFrame})
+export const definition: ProjectionDefinition = {
+  id: 'mollweide', name: {en: 'Mollweide', zh: '摩尔威德'}, family: 'pseudocylindrical', properties: ['equal-area'],
+  create: geoMollweide, camera: 'rotate', frame: mollweideFrame, bounds: () => bounds,
+}
 /** Makes 'mollweide' known to createProjection and the functions that take a ProjectionId; registering twice is harmless. */
 export function register(): void {registerProjection(definition)}

@@ -52,7 +52,7 @@ import {definition as polyconic} from './by-id/polyconic'
 export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
 export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom} from '../core/projection'
 export * from '../core/projectionNames'
-export {measureUnitBounds, measuredBounds} from './define'
+export {measureUnitBounds, measuredBounds} from './bounds'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from '../core/frames'
 export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame} from './frames'
 
