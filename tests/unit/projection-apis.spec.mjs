@@ -10,7 +10,7 @@ import {createProjection, fitZoom, projectionNames, registeredProjections} from 
 import {extendedProjections, projectionCatalog, registerExtendedProjections} from '../../src/projections/index.ts'
 import {azimuthalEqualArea, azimuthalEquidistant, gnomonic, stereographic} from '../../src/projections/azimuthal.ts'
 import {extendedProjectionIds} from '../../src/core/projectionIds.ts'
-import {buildPage, sizes, variants} from '../../tools/perf/lazy-projections.mjs'
+import {buildPage, sizes, split, variants} from '../../tools/perf/lazy-projections.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
@@ -141,7 +141,7 @@ describe('/projections/<id>', () => {
   })
   // Arda: loading the two azimuthal maps from /projections later kept 779 B gzip in its map chunk.
   test('loaded later under Vite, the two azimuthal maps leave none of their code in the importer', async () => {
-    const [none, catalogue, byId] = await Promise.all(Object.values(variants).map(buildPage))
+    const [none, catalogue, byId] = await Promise.all(Object.values(variants).slice(0, 3).map(buildPage))
     const importer = chunks => sizes(chunks[0].text).gzip
     const added = {catalogue: importer(catalogue) - importer(none), byId: importer(byId) - importer(none)}
     // d3's scales of the two (124.75, 79.4188) and its azimuthal raw functions stay out of the importer.
@@ -152,5 +152,15 @@ describe('/projections/<id>', () => {
     // The lazy chunks of both together are a fraction of the catalogue's.
     const lazyOf = chunks => chunks.filter(chunk => !['main.js', 'a.js', 'b.js', 'c.js'].includes(chunk.file)).reduce((sum, chunk) => sum + sizes(chunk.text).gzip, 0)
     expect(lazyOf(byId)).toBeLessThan(lazyOf(catalogue) / 4)
+  }, 60000)
+  // docs/entry-sizes.md: d3-geo is one module, so a lazy chunk's d3 functions sit in the first screen; d3-geo in a
+  // chunk of its own moves them but keeps them on the first screen, a copy of d3-geo for the lazy modules takes them out.
+  test('what d3-geo functions of a lazy /editor cost the first screen, and the two ways docs/entry-sizes.md weighs', async () => {
+    const first = async name => split(await buildPage(variants[name])).firstScreen.gzip
+    const [none, editor, chunked, chunkedNone, copied] = await Promise.all(['no lazy import', '/editor VectorEditor', '/editor, d3-geo in manualChunks',
+      'no lazy import, d3-geo in manualChunks', '/editor, a copy of d3-geo for lazy modules'].map(first))
+    expect(editor - none).toBeGreaterThan(500)
+    expect(chunked - chunkedNone).toBeGreaterThan(500)
+    expect(copied - none).toBeLessThan(150)
   }, 60000)
 })

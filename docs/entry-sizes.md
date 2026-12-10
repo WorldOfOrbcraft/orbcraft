@@ -1,4 +1,92 @@
-# Entry sizes: 0.15.1 and 0.15.2
+# Entry sizes
+
+## 0.15.2 and next (editor and projection APIs)
+
+The entries and probes as in the section below, from 0.15.2 (25a56b3) and from next with the editor and projection
+APIs of `docs/editor-api.md` (a4ca20a), with `bun tools/perf/entry-sizes.mjs <package root>`: d3 and every other
+dependency external, kB minified / kB gzip, the difference in gzip bytes. The probes `/editor VectorEditor`,
+`. projectionNames`, `. fitZoom`, `/projections registerExtendedProjections` and two of the 45 entries
+`/projections/<id>` were added to the tool; the pattern export `./projections/*` itself is measured through them.
+
+| Entry or import | 0.15.2 | next | Δ gzip, bytes | Why |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 14.5 / 6.1 | 21.5 / 7.9 | +1773 | `projectionNames` (the data, 1.5 kB gzip) and `fitZoom`; `export *` takes both |
+| `./projections` | 8.1 / 3.2 | 17.7 / 5.0 | +1828 | the same re-exported, and the four azimuthal maps written on `geoProjection` (d3's code before, external here) |
+| `./editor` | 26.3 / 9.7 | 29.5 / 10.7 | +1027 | the plane, click to add, hover notifications |
+| `./react/editor` | 17.3 / 6.2 | 20.2 / 7.2 | +967 | the same, through `VectorEditor` |
+| `/editor VectorEditor` | 17.0 / 6.1 | 19.8 / 7.1 | +943 | the same |
+| `/editor createEditState, execute, undo, redo` | 7.4 / 2.7 | 7.8 / 2.8 | +162 | the surface of a state: translation, plane winding, straight segments |
+| `/projections registerExtendedProjections` | 7.8 / 3.1 | 10.2 / 3.7 | +627 | the azimuthal maps' own code (d3's before), one module a definition |
+| `/projections measureUnitBounds` | 1.9 / 1.0 | 1.0 / 0.6 | −378 | its own module, without the catalogue's names |
+| `. projectionNames` | new | 6.0 / 1.5 | | the data |
+| `. fitZoom` | new | 1.4 / 0.7 | | extents of the core five as numbers, the registry |
+| `/projections/azimuthal-equal-area register` | new | 3.1 / 1.6 | | the definition, the shared `define` module, the registry |
+| `/projections/mollweide register` | new | 2.7 / 1.3 | | the same, d3-geo-projection external |
+
+Every other entry and import is within 3 bytes.
+
+With d3 bundled, as an application bundles it (`tools/perf/lazy-projections.mjs`, Vite 8.3.6, gzip / brotli
+bytes): a map page that loads the two azimuthal maps later gains 841 / 761 bytes on its first screen with
+`registerExtendedProjections` in 0.15.2, 721 / 654 now, and 133 / 154 with the entries `/projections/<id>`, whose
+lazy chunks are 1,234 / 1,108 bytes against the catalogue's 7,202 / 6,273 (`docs/editor-api.md`).
+
+### d3-geo functions of lazy chunks land on the first screen under Vite
+
+d3-geo is published as one module (`dist/d3-geo.mjs`). Rollup and Rolldown put a module in one chunk, and every
+binding that any chunk takes from it is emitted there. A page that draws a map on its first screen holds d3-geo in its
+first chunk; when it later imports `/projections` or `/editor` lazily, the d3-geo functions only those use
+(d3's conic and transverse projections, `projectionMutator` and the raw functions of d3-geo-projection's parents;
+`VectorEditor`'s `geoContains` and `geoArea` and what they need) are emitted in the first chunk too. The
+lazy chunk then imports them from it.
+
+Measured with `bun tools/perf/lazy-projections.mjs` on the page above (first screen = main chunk and what it imports
+statically; gzip / brotli bytes):
+
+| Lazy import | First screen grows by | Lazy chunks |
+| --- | ---: | ---: |
+| `/projections` `registerExtendedProjections` | 721 / 654 | 7,202 / 6,273 |
+| the same, d3-geo in `manualChunks` | 719 / 556 (against the same page with that chunk) | 7,223 / 6,268 |
+| the same, a copy of d3-geo for the lazy modules | 121 / 156 | 14,010 / 12,275 |
+| `/projections/<id>` (two azimuthal maps) | 133 / 154 | 1,234 / 1,108 |
+| `/editor` `VectorEditor` | 701 / 675 | 6,774 / 6,106 |
+| the same, d3-geo in `manualChunks` | 718 / 631 (against the same page with that chunk) | 6,775 / 6,106 |
+| the same, a copy of d3-geo for the lazy modules | 47 / 107 | 8,594 / 7,807 |
+
+What helps:
+
+1. **Projections: the entries `/projections/<id>`.** A page that offers a few projections of the catalogue loads
+   each from its own entry. The azimuthal four take nothing from d3-geo that a core projection does not already use.
+2. **A copy of d3-geo for the lazy modules.** d3-geo keeps no state, so two copies behave as one. Resolving
+   `d3-geo` imported from the lazy modules to a second module id gives the lazy chunk its own copy of what it uses;
+   the first screen keeps only what the page itself uses, and a reader pays the copy only on opening the lazy part
+   (Azeroth's `vite.config.ts` does this):
+
+   ```ts
+   import {defineConfig, type Plugin} from 'vite'
+   // Modules loaded only lazily: orbcraft's /projections and /editor, and your own lazy modules that import d3-geo.
+   const lazyOnly = /[\\/](@dajiaohuang[\\/]orbcraft[\\/]dist[\\/](projections|editor)|src[\\/]my-lazy-module\.ts)/
+   const lazyD3: Plugin = {
+     name: 'lazy-d3-geo-copy', enforce: 'pre',
+     async resolveId(source, importer, options) {
+       if (source !== 'd3-geo' || !importer || !lazyOnly.test(importer)) return null
+       const resolved = await this.resolve(source, importer, {...options, skipSelf: true})
+       return resolved && {...resolved, id: resolved.id + '?lazy'}
+     },
+   }
+   export default defineConfig({plugins: [lazyD3]})
+   ```
+
+   Match only modules that the first screen never imports: a module both load would carry the copy to the first
+   screen as well.
+3. **`manualChunks` alone does not help.** Putting d3-geo in a chunk of its own
+   (`manualChunks: id => /[\\/]d3-geo[\\/]/.test(id) ? 'd3-geo' : undefined`) moves the same bytes into that chunk,
+   which the first screen still loads, as the table shows. It is worth doing for caching (d3-geo changes less often than
+   the page) but not for the size of the first screen.
+
+`tests/unit/projection-apis.spec.mjs` builds these pages and holds the first and third observations: a lazy
+`/editor` adds more than 500 B gzip to the first screen with or without a d3-geo chunk, and under 150 B with the copy.
+
+## 0.15.1 and 0.15.2
 
 Every entry of `package.json` and the imports below, bundled from 0.15.1 as installed from its
 release tarball (`dajiaohuang-orbcraft-0.15.1.tgz`, built at 0d79e97) and from 0.15.2 (next at

@@ -5,6 +5,10 @@ whose projection has `invert`. The editor knows positions (body-fixed east-posit
 latitude, degrees) and pixels; it holds no planet, no dataset and no renderer. `/react/editor` is a thin hook over
 it, kept out of `/react`.
 
+It also edits on a plane (`surface: 'plane'`: [x, y] in the host's units, straight edges, moves by translation,
+shown through a PlaneView such as d3's geoIdentity), adds on click rather than on press (`addOn: 'click'`) and tells
+hover changes (`subscribeHover`); `docs/editor-api.md` is the contract of those.
+
 ## Entries
 
 | Entry | What | Size, minified (gzip), d3-geo and React external |
@@ -90,7 +94,10 @@ hemisphere (by `geoArea`), a hole is wound the other way. It returns the same ob
   one history step.
 
 `subscribe`/`getState` fit `useSyncExternalStore`. `attachVectorEditor(element, editor, () => projection)` wires
-DOM pointer events.
+DOM pointer events (and `pointercancel`, `pointerleave`).
+
+With `addOn: 'click'` the draw tools add on release, and only when the pointer moved no more than `clickTolerancePx`;
+`subscribeHover` tells each change of `editor.hover` (see `docs/editor-api.md`).
 
 ## Proof
 
@@ -99,16 +106,22 @@ DOM pointer events.
   quarter turn about the pole and against d3's `geoDistance` and `geoArea`; arc intersection against analytic
   cases (the great circle through (±60, 60) reaches 73.9° at longitude 0); winding against `geoArea`; snapping on
   Mercator and a globe (an arc's middle at atan(tan 50° / cos 40°)); the far side of a globe not picked.
-- `tests/browser/editing.spec.mjs` (3 tests) drive `demo/editing.ts` with real mouse events: on Mercator and on a
-  globe, draw a line and a polygon, drag a vertex, undo (exact), redo, undo everything; and a point on the far side
-  of a globe cannot be selected but can on Mercator.
+- `tests/browser/editing.spec.mjs` (6 tests) drive `demo/editing.ts` with real mouse events: on Mercator and on a
+  globe, draw a line and a polygon, drag a vertex, undo (exact), redo, undo everything; a point on the far side
+  of a globe cannot be selected but can on Mercator; on a plan (`?surface=plane`) a polygon and a line in plan units
+  with no vertex added along the edges, a point snapped onto a straight edge, a polygon dragged by translation and
+  undone exactly; with `?addOn=click`, on the sphere and on the plane, a drag pans the view and adds nothing, clicks
+  (one with 2 px of jitter) add vertices where they are let go, and the hover is told.
+- `tests/unit/editing-plane.spec.mjs` (13 tests): every command on a plane with undo and redo, translation, no range
+  but finite, winding as the sphere's for a small ring, straight self-intersection, snapping and picking through
+  geoIdentity, the editor on a plane, click versus drag, cancel, hover notifications apart from `subscribe`.
 
 ## Known limits
 
 - Polygons larger than a hemisphere are rewound as small ones; the editor does not draw them.
 - `merge` of polygons does not dissolve shared edges (no boolean union).
 - `split-line` takes LineStrings only. GeometryCollection is not editable.
-- Plane worlds (`shape: 'plane'` frames) are not covered: `move-feature` turns a sphere.
+- On a plane the view should be affine (`geoIdentity`): edges are snapped and picked as straight on the screen.
 - No lengths or areas are computed here; when needed, take them from the geodesy functions with an explicit planet
   radius.
 - `attachVectorEditor` handles one pointer; pinch and pan are the host's.
