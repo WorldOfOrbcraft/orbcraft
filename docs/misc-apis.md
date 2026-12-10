@@ -97,3 +97,54 @@ refusals.
 Sizes: `writePointTable` 1,183 B, `writeKml` 1,599 B, `writeGpx` 1,720 B, `writeDelimited` 561 B, `writeGeoJSON`
 229 B. A page that imports only the readers loads the same bytes as before (`readPointTable` 1,353 B,
 `readPointTable, readGpx, readKml` 3,768 B); the whole entry (`export *`) grows from 3,809 to 6,635 B.
+
+## Paths of any feature (`/overlays`)
+
+`warmRegionPaths` prepares the paths of a region partition; these do the same for any GeoJSON object: Point,
+LineString, Polygon and their Multi types, GeometryCollection, Feature and FeatureCollection.
+
+```ts
+featurePaths(projection: GeoProjection, options?: {pointRadius?: number}): (object: GeoPermissibleObjects) => Path2D
+warmFeaturePaths(projection: GeoProjection, objects: Iterable<GeoPermissibleObjects>,
+  options?: {pointRadius?: number; budgetMs?: number; signal?: AbortSignal}): Promise<boolean>
+```
+
+`featurePaths(projection)` returns a function that gives the Path2D of an object under the projection as it is
+when `featurePaths` is called. d3 builds it by writing into the Path2D the calls it would write into a canvas
+context (`moveTo`, `lineTo`, `arc` for points of radius `pointRadius`, default 4.5 as in d3, `closePath`), so
+`ctx.fill(path)` and `ctx.stroke(path)` draw exactly the pixels of `ctx.beginPath(); geoPath(projection, ctx)
+.pointRadius(r)(object); ctx.fill(); ctx.stroke()` under the same transform and styles. What the projection clips
+away entirely gives an empty path. Fill a path with the rule the site draws with (d3's own drawing fills with the
+context's default, `nonzero`).
+
+Paths are kept per object, by identity and weakly, one projection at a time: the same object under a projection
+that draws the same (its settings and where it puts some fixed points, as `projectionKey` tells it; another
+projection object with the same settings counts as the same) gives back the same Path2D. A projection moved,
+turned, zoomed or clipped otherwise, or another `pointRadius`, makes new ones. Call `featurePaths` again after
+the projection changes, each frame for instance: the function it returned gives the paths of the projection as it
+was. An object must not be changed after its path is made, for the path is found by the object, not by its
+coordinates. An object drawn under two projections in turn (a main map and an inset) is built again each time.
+
+`warmFeaturePaths` builds the same paths in time slices of `budgetMs` (default 8) and resolves to true when all
+of them are ready for the projection as it is at the end, false when the projection changed meanwhile; aborting
+`signal` rejects with its reason. A frame that follows calls `featurePaths(projection)` and only fills and strokes.
+
+`mapPath` (`/view`) is now typed `MapPath`, d3's `GeoPath` whose `digits` also takes `null`, as d3-geo 3.1 does
+(SVG text at full precision); the getter keeps d3's type, a number, and returns null after `digits(null)`.
+
+Proof (`tests/browser/feature-paths.spec.mjs`, Chromium): 400 drawings (5 projections: orthographic, clipped
+Mercator, rotated Equal Earth, conformal conic, a plane frame; 2 canvas transforms, pixel ratio 2 and turned with
+fractional offsets; 10 objects of every type, lines across the antimeridian, a polygon round a pole, holes; fill,
+stroke, and both at point radius 4.5 and 7), each compared pixel for pixel with the same drawing through d3 into
+the canvas, all 400 identical (392 leave ink); paths kept after warming and found by another projection object,
+new after a turn and for another radius, warming stopped by a change (false) and by an abort (rejected), and an
+empty path for a polygon on the far side of a globe.
+
+Sizes: `featurePaths, warmFeaturePaths` 858 B; `/overlays` (`export *`) 34,844 to 35,077 B; `drawRegions`,
+`warmRegionPaths`, `createViewRaster` and `mapPath` imported by name unchanged.
+
+Warhammer (`src/AtlasMap.tsx`, `prepareDetail`) makes these paths itself as SVG text
+(`mapPath({projection}).digits(null as unknown as number)` then `new Path2D(text)`), one feature a slice; it can
+call `warmFeaturePaths(projection, shownGeometries)` instead and `featurePaths(projection)` in the frame. Its SVG
+text draws a point as two SVG arcs rather than d3's canvas `arc`, so its points are not guaranteed the pixels of
+drawing through d3; the Path2D written by d3 is.
