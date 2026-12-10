@@ -7,7 +7,8 @@ const WIDEST = Math.cos(80 * RAD)
 
 /**
  * A cap of the sphere: the unit vector of its centre, its angular radius in radians, and the
- * cosine and sine of that radius.
+ * cosine and sine of that radius. A cap of polygons (`capOfPolygons`) has a seventh number: the
+ * least area, in steradians, that one of the polygons encloses clockwise on balance.
  */
 export type Cap = Float64Array
 
@@ -50,7 +51,7 @@ export function capOfPolygons(polygons: readonly (readonly (readonly Position[])
   const length = Math.sqrt(sx * sx + sy * sy + sz * sz)
   if (!(length > 1e-9)) return null
   const cx = sx / length, cy = sy / length, cz = sz / length
-  let least = 1
+  let least = 1, area = Infinity
   at = 0
   for (const polygon of polygons) {
     // The area the rings enclose, counter-clockwise positive, and the sum of the sizes of its parts.
@@ -74,8 +75,10 @@ export function capOfPolygons(polygons: readonly (readonly (readonly Position[])
       }
     }
     if (!(net < -1e-6 * gross)) return null
+    if (-net < area) area = -net
   }
-  return capOf(cx, cy, cz, Math.acos(Math.min(1, least)) + 1e-9)
+  const radius = Math.acos(Math.min(1, least)) + 1e-9
+  return Float64Array.of(cx, cy, cz, radius, Math.cos(radius), Math.sin(radius), area)
 }
 
 /** A cap that holds a line of great-circle arcs given as x, y, x, y… in degrees, or null when its points spread over more than 80°. */
@@ -329,6 +332,12 @@ export interface SphereView {
   sides: ViewSides | null
   /** The clip rectangle as half spaces of the turned sphere, when the map is one whose formula is known (`frameOf`). */
   frame: ViewFrame | null
+  /**
+   * When the projection has a clip circle: the turned x, y and z of a point as three rows of
+   * three numbers, then the turned longitude and latitude, in radians, of the point of the circle
+   * from which d3 clips a polygon (`circleHeld`).
+   */
+  turn: Float64Array | null
 }
 
 /**
@@ -403,7 +412,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (!(angle >= 0 && angle <= 180)) return null
   const circle = angle > 0 && angle < 180
   const turned = geoRotation([rotate[0], rotate[1], rotate[2] ?? 0])
-  let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null
+  let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
   if (circle) {
@@ -414,6 +423,11 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     outer = capOf(centre[0], centre[1], centre[2], Math.min(Math.PI, angle * RAD + 1e-6))
     const within = Math.max(0, angle * RAD - RIM)
     rim = Float64Array.of(Math.cos(within), Math.cos(Math.min(Math.PI, angle * RAD + RIM)), within, Math.sin(within))
+    const axes = new Float64Array(9)
+    unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
+    // As d3's clipCircle has it: the start of its clipping, [0, -radius] or [-pi, radius - pi].
+    const small = Math.cos(angle * RAD) > 0
+    turn = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8], small ? 0 : -Math.PI, small ? -angle * RAD : angle * RAD - Math.PI)
   }
   let shown: Cap | null = null, sides: ViewSides | null = null
   const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
@@ -438,7 +452,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
   }
-  return {marks, inner, outer, rim, half, seam, shown, sides, frame}
+  return {marks, inner, outer, rim, half, seam, shown, sides, frame, turn}
 }
 
 /** Points of the turned sphere at which a map is compared with a formula: longitude and latitude in degrees. */
@@ -675,7 +689,11 @@ const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
  * cuts it or may read it as the rest of the globe, it comes within 10° of a pole of the turned
  * sphere, or the view has no sides. 3 is for a polygon whose cap lies beyond the view but
  * reaches the cut of the map or holds a pole of the turned sphere: nothing of it is drawn when
- * `seamHeld` says so of its rings, and d3 has to be given all of it otherwise. 4 is for a polygon
+ * `seamHeld` says so of its rings, and d3 has to be given all of it otherwise. Under a clip
+ * circle, 3 is for a polygon whose cap lies wholly outside the circle and holds a pole or
+ * reaches the cut, or lies beyond one side of the clip rectangle of a known map and holds a pole
+ * or reaches the cut while it lies wholly inside the circle, or crosses a circle half the globe
+ * (`circleHeld`). 4 is for a polygon
  * under a view without sides on a map whose formula is known and that has no clip circle: it is
  * drawn, and its ring points may be thinned with `thinFramed`.
  */
@@ -689,8 +707,7 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   if (polygon) {
     asked = whole
     for (let k = 0; !asked && k < marks.length; k += 3) asked = x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > cap[4] - 1e-9
-    // Under a clip circle d3 starts from a point of the circle, and nothing is told of that.
-    if (asked && (view.outer || !seam)) return 1
+    if (asked && !view.outer && !seam) return 1
   }
   const outer = view.outer
   if (outer) {
@@ -704,15 +721,22 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
     }
     const d = x * outer[0] + y * outer[1] + z * outer[2]
     // Wholly outside the circle: farther from its centre than the two radii together.
-    if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return 0
+    if (cap[3] + outer[3] < Math.PI && d < cap[4] * outer[4] - cap[5] * outer[5]) return asked ? 3 : 0
     // A circle wider than a quarter turn leaves the half circle in view along which a map may be cut, and d3 no
     // longer cuts lines there: it draws an edge across the cut as a line from one edge of the map to the other.
     if (!polygon && whole) return 1
     // A shape that is not wholly inside it either is cut by it.
     const inner = view.inner!
     if (!(inner[3] > cap[3] && d > cap[4] * inner[4] + cap[5] * inner[5])) {
-      if (polygon) return 1
+      // Under half the globe d3 joins what it cuts along the circle, within the cap unless across the gap (`circleHeld`).
+      if (polygon) return view.half && view.frame && beyondFrame(view.frame, cap) ? 3 : 1
       whole = true
+    }
+    // Wholly inside: d3 cuts nothing. Under a pseudocylindrical map the frame tells nothing of a cap that holds a pole
+    // or reaches the cut, where the map would join the ring across the map.
+    if (asked) {
+      const frame = view.frame
+      return frame && beyondFrame(frame, cap) ? 3 : 1
     }
   }
   const shown = view.shown
@@ -758,7 +782,8 @@ const POLE_MARGIN = 1e-4
  */
 export function seamHeld(view: SphereView, cap: Cap, units: readonly (readonly Float64Array[])[]): boolean {
   const seam = view.seam, marks = view.marks
-  if (!seam || view.outer) return false
+  if (view.outer) return circleHeld(view, cap, units)
+  if (!seam) return false
   const x0 = seam[0], x1 = seam[1], x2 = seam[2], y0 = seam[3], y1 = seam[4], y2 = seam[5]
   for (const polygon of units) {
     // Crossings of the cut to the east less those to the west.
@@ -793,6 +818,170 @@ export function seamHeld(view: SphereView, cap: Cap, units: readonly (readonly F
     if (pole < 0 || !(cap[0] * marks[pole] + cap[1] * marks[pole + 1] + cap[2] * marks[pole + 2] > cap[4])) return false
   }
   return true
+}
+
+/**
+ * Under a clip circle, for polygons for which `capState` answers 3: true when everything d3
+ * draws of them is the map of a point of their cap, so that nothing of them is drawn, and false
+ * when d3 has to be given all of them. Their cap lies wholly outside the circle, or it lies
+ * beyond one side of the clip rectangle and either lies wholly inside the circle or the circle
+ * is half the globe. Pass the cap and the points of their rings as `unitsOf(ring, true)` gives
+ * them.
+ *
+ * What d3's clipCircle makes of a polygon. A ring wholly inside the circle is written as it is.
+ * Of a ring wholly outside it every point is hidden; under a circle half the globe or wider d3
+ * then writes nothing of it, and under a narrower one it asks each edge for a passage through
+ * the circle, which it finds where the great circle of the edge meets the clip circle at a
+ * longitude between those of its ends: a point of the edge, which the cap holds, so none, as
+ * long as no end lies at a pole, where its longitude says nothing. Under half the globe, a ring
+ * that crosses the circle is cut where an edge passes from a shown point to a hidden one, at a
+ * point of the edge. d3 then sorts those crossings along the circle from the point it starts
+ * from (`turn`), takes the first for the polygon going out when it reads that start as inside
+ * the polygon (`polygonContains`) and in otherwise, and joins each crossing out to the next one
+ * along the circle by the arc between them; with no crossing at all, it draws the whole disc
+ * when it reads the start as inside. The circle and the cap share one arc: the cap holds every
+ * crossing, and every arc that d3 joins along unless it is the one across the gap, the stretch
+ * of the circle outside the cap. d3 joins across the gap when it reads the gap as inside: when
+ * it reads the start as inside, flipped for each crossing that it sorts before the gap.
+ *
+ * d3's reading of the start is followed here from the turned points: it reads the southern
+ * pole of the turned sphere as inside when the rings go round the axis to the east on balance,
+ * or when they do not go round and enclose an area anticlockwise on balance by its own
+ * measure, and flips that for each crossing of the meridian of the start between it and that
+ * pole. Its sorting is followed likewise. Both are taken only where they cannot come out
+ * otherwise for the last digits of the points: no point within a ten-thousandth of a radian of
+ * a pole, within 10⁻⁹ of the meridian of the start or its antimeridian, or, when the ring
+ * crosses the circle, within two millionths of a radian of the circle, where d3 takes the
+ * crossing for the point itself; no edge that crosses the plane of that meridian within 10⁻⁹
+ * of a pole, or within 10⁻⁷ of the latitude of the start; no area within 10⁻¹² and 10⁻¹⁵ a
+ * point of nothing when the rings do not go round; no crossing of the circle within 10⁻⁹ of the meridian of the
+ * start, and no two within 10⁻⁹ of each other along the circle, which d3 tells apart by moving
+ * one of them. Under a circle that is not half the globe, no edge between two different points
+ * runs within two millionths of a meridian, or of two opposite ones: d3 asks such an edge for a
+ * passage through the circle by the latitudes of its ends alone, on whichever half of the
+ * meridian the passage lies, and draws a chord of the circle for it.
+ */
+export function circleHeld(view: SphereView, cap: Cap, units: readonly (readonly Float64Array[])[]): boolean {
+  const t = view.turn
+  if (!t) return false
+  // Where the gap lies along the circle, as d3 sorts points of it: the point of the circle farthest from the cap.
+  let gap = 0
+  if (view.half) {
+    const y = -(t[3] * cap[0] + t[4] * cap[1] + t[5] * cap[2]), z = -(t[6] * cap[0] + t[7] * cap[1] + t[8] * cap[2])
+    // A cap that crosses the circle has its centre well away from the middle of the circle and the point opposite.
+    const length = Math.sqrt(y * y + z * z)
+    if (length > 0) gap = sortKey(y, z / length)
+  }
+  // d3 reads an area as anticlockwise below -10⁻¹², and its measure strays from the area by a few parts in 10¹⁶ a
+  // point: polygons that enclose more than this clockwise, it measures as clockwise whatever the turn.
+  let count = 0
+  for (const polygon of units) for (const unit of polygon) count += unit.length / 3
+  const margin = 1e-12 + 1e-15 * count, clockwise = cap.length > 6 && cap[6] > margin
+  for (const polygon of units) if (startInside(t, polygon, view.half, gap, clockwise, margin) !== false) return false
+  return true
+}
+
+const crossings: number[] = []
+
+/** Where d3 sorts a point of a clip circle half the globe, from its turned y and the sine of its turned latitude. */
+function sortKey(y: number, z: number): number {
+  const phi = Math.asin(Math.max(-1, Math.min(1, z)))
+  return y < 0 ? phi - Math.PI / 2 : Math.PI / 2 - phi
+}
+
+/**
+ * Whether d3 joins across the gap of the circle (`circleHeld`): its reading of the start, flipped
+ * for each crossing of the circle sorted before `gap`; null when the last digits might change it.
+ *
+ * d3 counts an edge whose longitudes lie on either side of that of the start, unless it passes
+ * the other way round, and adds up the longitudes the rings turn through; both come down to the
+ * edges that cross the half of the meridian plane on the side of the start, and which way they
+ * cross it, which the turned points tell without their longitudes.
+ */
+function startInside(t: Float64Array, polygon: readonly Float64Array[], half: boolean, gap: number, clockwise: boolean, margin: number): boolean | null {
+  // The start lies at longitude 0 or -180, at this latitude.
+  const east = t[9] === 0, phi = t[10]
+  let turns = 0, winding = 0, before = 0
+  crossings.length = 0
+  for (const unit of polygon) {
+    const end = unit.length
+    if (!end) continue
+    let a = end - 3
+    let x0 = t[0] * unit[a] + t[1] * unit[a + 1] + t[2] * unit[a + 2], y0 = t[3] * unit[a] + t[4] * unit[a + 1] + t[5] * unit[a + 2], z0 = t[6] * unit[a] + t[7] * unit[a + 1] + t[8] * unit[a + 2]
+    for (let j = 0; j < end; j += 3) {
+      const x = t[0] * unit[j] + t[1] * unit[j + 1] + t[2] * unit[j + 2], y = t[3] * unit[j] + t[4] * unit[j + 1] + t[5] * unit[j + 2], z = t[6] * unit[j] + t[7] * unit[j + 1] + t[8] * unit[j + 2]
+      // Clear of the poles, and of the meridian of the start and its antimeridian.
+      if (!(Math.abs(z) < POLE_NEAR_COS) || !(y * y > 1e-18 * (x * x + y * y))) return null
+      if (half) {
+        if (x > 0 !== x0 > 0) {
+          // A crossing of the circle: clear of it at both ends, and where it lies along the circle.
+          if (!(Math.abs(x) > RIM && Math.abs(x0) > RIM)) return null
+          const qy = (x * y0 - x0 * y) / (x - x0), qz = (x * z0 - x0 * z) / (x - x0), length = Math.sqrt(qy * qy + qz * qz)
+          if (!(Math.abs(qy) > 1e-9 * length)) return null
+          const key = sortKey(qy, qz / length)
+          crossings.push(key)
+          if (key < gap) before++
+        }
+      } else if (Math.abs(x0 * y - y0 * x) < 2e-6 * Math.sqrt((x0 * x0 + y0 * y0) * (x * x + y * y))
+        && !(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2])) {
+        // Under a circle that is not half the globe, d3 looks along each edge for a passage through the circle, and for
+        // an edge whose ends share a meridian, or lie on opposite ones, it asks only the latitudes, on either half of it.
+        return null
+      }
+      a = j
+      if (y > 0 !== y0 > 0) {
+        // Where the edge crosses the meridian plane: on the half of the start, clear of the poles, or on the other half.
+        const qx = (y * x0 - y0 * x) / (y - y0), qz = (y * z0 - y0 * z) / (y - y0)
+        if (!(Math.abs(qx) > 1e-9 * Math.sqrt(qx * qx + qz * qz))) return null
+        if (qx > 0 === east) {
+          // To the east: from y below 0 to above on the half of longitude 0, the other way on that of -180.
+          turns += y > 0 === east ? 1 : -1
+          // Between the start and the southern pole: below the latitude of the start, clear of it.
+          const latitude = Math.atan2(qz, Math.abs(qx))
+          if (!(Math.abs(latitude - phi) > 1e-7)) return null
+          if (latitude < phi) winding++
+        }
+      }
+      x0 = x; y0 = y; z0 = z
+    }
+  }
+  // Two crossings at one point of the circle are sorted as d3 sorts what it moves to tell them apart.
+  if (crossings.length > 1) {
+    crossings.sort((p, q) => p - q)
+    for (let i = 1; i < crossings.length; i++) if (!(crossings[i] - crossings[i - 1] > 1e-9)) return null
+  }
+  // d3 reads the southern pole as inside when the rings go round the axis to the east on balance (it adds up the
+  // longitudes they turn through, with a sign of its own across the antimeridian), and when they do not go round but
+  // enclose an area anticlockwise on balance by its own measure: the area on the sphere, whatever the turn, to the
+  // last digits.
+  let south = turns > 0
+  if (turns === 0 && !clockwise) {
+    const sum = areaOf(t, polygon)
+    if (!(Math.abs(sum) > margin)) return null
+    south = sum < 0
+  }
+  return south !== ((winding & 1) === 1) !== ((before & 1) === 1)
+}
+
+/** The area of the turned rings as d3's polygonContains measures it: positive for rings that enclose it clockwise. */
+function areaOf(t: Float64Array, polygon: readonly Float64Array[]): number {
+  let sum = 0
+  for (const unit of polygon) {
+    const end = unit.length
+    if (!end) continue
+    let lambda0 = 0, sin0 = 0, cos0 = 0
+    for (let j = end - 3, first = true; ; j = first ? 0 : j + 3, first = false) {
+      if (!first && j >= end) break
+      const x = t[0] * unit[j] + t[1] * unit[j + 1] + t[2] * unit[j + 2], y = t[3] * unit[j] + t[4] * unit[j + 1] + t[5] * unit[j + 2], z = t[6] * unit[j] + t[7] * unit[j + 1] + t[8] * unit[j + 2]
+      const lambda = Math.atan2(y, x), half = Math.asin(Math.max(-1, Math.min(1, z))) / 2 + Math.PI / 4, sin1 = Math.sin(half), cos1 = Math.cos(half)
+      if (!first) {
+        const delta = lambda - lambda0, sign = delta >= 0 ? 1 : -1, absDelta = sign * delta, k = sin0 * sin1
+        sum += Math.atan2(k * sign * Math.sin(absDelta), cos0 * cos1 + k * Math.cos(absDelta))
+      }
+      lambda0 = lambda; sin0 = sin1; cos0 = cos1
+    }
+  }
+  return sum
 }
 
 /** The points of a line as unit vectors, three numbers each; without the last point when `closed`, as d3 reads the ring of a polygon. */
