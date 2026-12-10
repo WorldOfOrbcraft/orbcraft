@@ -3,7 +3,7 @@
 import type {GeoProjection} from 'd3-geo'
 import type {LonLat, Pixel, VectorFeature} from '../core/types'
 import {applyCommand, createEditState, execute, redo, undo, type VectorCommand, type VectorEditState, type VectorSelection, type VectorTool} from './vector'
-import {pickFeature, pointerToLonLat, segmentPath, snapPointer, type EditorProjection, type SegmentMode, type SnapOptions, type SnapResult} from './interact'
+import {pickFeature, pointerToLonLat, segmentPath, snapPointer, type EditorProjection, type PickResult, type SegmentMode, type SnapOptions, type SnapResult} from './interact'
 import {validateFeature, type ValidationIssue} from './validate'
 import type {EditSurface} from './plane'
 
@@ -30,7 +30,29 @@ export interface VectorEditorOptions {
   /** Style given to drawn features. */
   style?: (kind: 'point' | 'line' | 'polygon') => Omit<VectorFeature, 'id' | 'geometry'>
 }
-type Drag = {base: VectorEditState; lead: VectorCommand[]; make: (at: LonLat) => VectorCommand; moved: boolean; exclude: SnapOptions['exclude']; target?: LonLat}
+/** What a press did (see `VectorEditor.pointerDown`):
+ * - `drag-vertex`: the select tool grabbed a vertex (or a point), which now follows the pointer.
+ * - `insert-vertex`: the select tool pressed an edge of the selected feature; a vertex went in there and follows the pointer.
+ * - `drag-feature`: the select tool grabbed a feature (an edge of one not selected, or the inside of a polygon), which
+ *   now moves with the pointer.
+ * - `select`: the select tool picked a feature but no position lies under the pointer to drag it from.
+ * - `deselect`: the select tool pressed nothing; the selection is cleared.
+ * - `add`: a draw tool added a point or a draft vertex. `finish`: a press closed a polygon or ended a line.
+ * - `pending`: under `addOn: 'click'` a draw tool waits for the release to tell a click from a drag.
+ * - `none`: a draw tool found no position under the pointer, or the draft could not be finished. */
+export type PointerDownAction = 'drag-vertex' | 'insert-vertex' | 'drag-feature' | 'select' | 'deselect' | 'add' | 'finish' | 'pending' | 'none'
+export interface PointerDownResult {
+  action: PointerDownAction
+  /** True when the press grabbed something that now follows the pointer until `pointerUp` or `pointerCancel`: a host
+   * that pans the map on drag should not pan this one. */
+  dragging: boolean
+  /** What the select tool found under the pointer, the same as `pickFeature` with the editor's tolerance and surface
+   * would; null when it found nothing and for the draw tools. */
+  hit: PickResult | null
+}
+const DRAGS: readonly PointerDownAction[] = ['drag-vertex', 'insert-vertex', 'drag-feature']
+/** `pixel`: where the press was; the drag moves nothing until the pointer leaves it. */
+type Drag = {pixel: Pixel; base: VectorEditState; lead: VectorCommand[]; make: (at: LonLat) => VectorCommand; moved: boolean; exclude: SnapOptions['exclude']; target?: LonLat}
 /** A press of a draw tool under `addOn: 'click'`, not yet a click. */
 type Press = {pixel: Pixel; moved: boolean}
 const sameHover = (a: SnapResult | null, b: SnapResult | null) => a === b || (!!a && !!b && a.kind === b.kind && a.featureId === b.featureId &&
@@ -85,45 +107,51 @@ export class VectorEditor {
   private snap(projection: EditorProjection, pixel: Pixel, exclude?: SnapOptions['exclude']) {
     return snapPointer(this.value.features, projection, pixel, {...this.options.snap, exclude, surface: this.surface})
   }
-  /** A press of the pointer. On the sphere `projection` is the d3 projection shown now; on a plane, the PlaneView. */
-  pointerDown(pixel: Pixel, projection: EditorProjection): void {
-    if (this.value.tool !== 'select' && this.options.addOn === 'click') {this.press = {pixel, moved: false}; return}
-    this.add(pixel, projection)
+  /** A press of the pointer. On the sphere `projection` is the d3 projection shown now; on a plane, the PlaneView.
+   * Returns what the press did, so that a host can tell whether the editor took the gesture (`dragging`) without
+   * calling `pickFeature` first; callers that ignore the result see the editor behave as in 0.15.4. */
+  pointerDown(pixel: Pixel, projection: EditorProjection): PointerDownResult {
+    if (this.value.tool !== 'select' && this.options.addOn === 'click') {this.press = {pixel, moved: false}; return {action: 'pending', dragging: false, hit: null}}
+    return this.add(pixel, projection)
   }
-  private add(pixel: Pixel, projection: EditorProjection): void {
+  private add(pixel: Pixel, projection: EditorProjection): PointerDownResult {
     const {tool} = this.value, tolerance = this.options.snap?.tolerancePx ?? 10
+    const done = (action: PointerDownAction, hit: PickResult | null = null): PointerDownResult => ({action, dragging: DRAGS.includes(action), hit})
     if (tool === 'point') {
       const at = this.snap(projection, pixel)
       if (at) this.execute({type: 'add-feature', feature: this.make('point', {type: 'Point', coordinates: at.position})})
-      return
+      return done(at ? 'add' : 'none')
     }
     if (tool === 'line' || tool === 'polygon') {
       const draft = this.value.draft
       // A click on the first vertex closes a polygon, a click on the last ends a line.
       const first = draft.length ? projection(draft[0]) : null, last = draft.length ? projection(draft.at(-1)!) : null
-      if (tool === 'polygon' && draft.length >= 3 && first && Math.hypot(first[0] - pixel[0], first[1] - pixel[1]) <= tolerance) return void this.finishDraft(projection)
-      if (tool === 'line' && draft.length >= 2 && last && Math.hypot(last[0] - pixel[0], last[1] - pixel[1]) <= tolerance) return void this.finishDraft(projection)
+      if (tool === 'polygon' && draft.length >= 3 && first && Math.hypot(first[0] - pixel[0], first[1] - pixel[1]) <= tolerance) return done(this.finishDraft(projection) ? 'finish' : 'none')
+      if (tool === 'line' && draft.length >= 2 && last && Math.hypot(last[0] - pixel[0], last[1] - pixel[1]) <= tolerance) return done(this.finishDraft(projection) ? 'finish' : 'none')
       const at = this.snap(projection, pixel)
       if (at) this.set({...this.value, draft: [...draft, at.position]})
-      return
+      return done(at ? 'add' : 'none')
     }
     const hit = pickFeature(this.value.features, projection, pixel, tolerance, this.surface)
-    if (!hit) return this.select(null)
+    if (!hit) {this.select(null); return done('deselect')}
     const featureId = hit.featureId
     if (hit.vertex) {
       const vertex = hit.vertex
       this.select({featureId, vertex})
-      this.drag = {base: this.value, lead: [], moved: false, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      this.drag = {pixel, base: this.value, lead: [], moved: false, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      return done('drag-vertex', hit)
     } else if (hit.edge && hit.position && this.value.selection?.featureId === featureId) {
       // On an edge of the selected feature: insert a vertex there and drag it.
       const vertex = hit.edge, insert: VectorCommand = {type: 'insert-vertex', featureId, vertex, at: hit.position}
       const base = this.value
       this.set({...base, features: applyCommand(base.features, insert, this.surface), selection: {featureId, vertex}})
-      this.drag = {base, lead: [insert], moved: true, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      this.drag = {pixel, base, lead: [insert], moved: true, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      return done('insert-vertex', hit)
     } else {
       this.select({featureId})
       const from = hit.position ?? this.free(projection, pixel)
-      if (from) this.drag = {base: this.value, lead: [], moved: false, exclude: {featureId}, make: to => ({type: 'move-feature', featureId, from, to})}
+      if (from) this.drag = {pixel, base: this.value, lead: [], moved: false, exclude: {featureId}, make: to => ({type: 'move-feature', featureId, from, to})}
+      return done(from ? 'drag-feature' : 'select', hit)
     }
   }
   private free(projection: EditorProjection, pixel: Pixel) {return pointerToLonLat(projection, pixel, undefined, this.surface)}
@@ -134,6 +162,9 @@ export class VectorEditor {
       this.setHover(this.value.tool === 'select' ? null : this.snap(projection, pixel))
       return
     }
+    // A press let go where it was made is a click: it selects (or inserts) and moves nothing. Until 0.15.4 a still click
+    // on an edge moved the feature from the place on the edge to the place under the pointer, a step of the history.
+    if (!drag.moved && pixel[0] === drag.pixel[0] && pixel[1] === drag.pixel[1]) return
     const at = drag.exclude?.vertex ? this.snap(projection, pixel, drag.exclude)?.position : this.free(projection, pixel)
     if (!at) return
     drag.moved = true
