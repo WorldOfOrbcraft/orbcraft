@@ -8,9 +8,12 @@ import {
 import {coreProjectionDefinitions, registerProjection, visiblePointProjector, type ProjectionDefinition, type ProjectionFamily, type ProjectionProperty, type UnitBounds} from '../core/projection'
 import type {LonLat} from '../core/types'
 import type {ExtendedProjectionId} from '../core/types'
+import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame} from './frames'
 
 export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
 export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions} from '../core/projection'
+export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from '../core/frames'
+export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame} from './frames'
 
 function destination(distance: number, azimuth: number): LonLat {
   const r = distance * Math.PI / 180, a = azimuth * Math.PI / 180
@@ -48,7 +51,7 @@ export function measuredBounds(create: () => GeoProjection, latitudeRange?: read
   return () => bounds ??= measureUnitBounds(create, latitudeRange)
 }
 
-type Options = Partial<Pick<ProjectionDefinition, 'camera' | 'latitudeRange'>> & {window?: UnitBounds}
+type Options = Partial<Pick<ProjectionDefinition, 'camera' | 'latitudeRange' | 'frame'>> & {window?: UnitBounds}
 const define = (id: ExtendedProjectionId, en: string, zh: string, family: ProjectionFamily, properties: ProjectionProperty[], create: () => GeoProjection, {window, ...options}: Options = {}): ProjectionDefinition =>
   ({id, name: {en, zh}, family, properties, create, camera: 'rotate', ...options, bounds: window ? () => window : measuredBounds(create, options.latitudeRange)})
 const normal = {camera: 'longitude'} as const
@@ -61,10 +64,10 @@ const PI = 3.141592653589793
  * Gall–Peters, Gall's stereographic); the conic ones keep d3's default standard parallels.
  */
 export const extendedProjections: readonly ProjectionDefinition[] = [
-  /*#__PURE__*/ define('azimuthal-equal-area', 'Lambert azimuthal equal-area', '兰伯特方位等积', 'azimuthal', ['equal-area'], geoAzimuthalEqualArea),
-  /*#__PURE__*/ define('azimuthal-equidistant', 'Azimuthal equidistant', '方位等距', 'azimuthal', ['equidistant'], geoAzimuthalEquidistant),
-  /*#__PURE__*/ define('stereographic', 'Stereographic', '球面投影（立体）', 'azimuthal', ['conformal'], geoStereographic),
-  /*#__PURE__*/ define('gnomonic', 'Gnomonic', '心射', 'azimuthal', [], geoGnomonic),
+  /*#__PURE__*/ define('azimuthal-equal-area', 'Lambert azimuthal equal-area', '兰伯特方位等积', 'azimuthal', ['equal-area'], geoAzimuthalEqualArea, {frame: azimuthalEqualAreaFrame}),
+  /*#__PURE__*/ define('azimuthal-equidistant', 'Azimuthal equidistant', '方位等距', 'azimuthal', ['equidistant'], geoAzimuthalEquidistant, {frame: azimuthalEquidistantFrame}),
+  /*#__PURE__*/ define('stereographic', 'Stereographic', '球面投影（立体）', 'azimuthal', ['conformal'], geoStereographic, {frame: stereographicFrame}),
+  /*#__PURE__*/ define('gnomonic', 'Gnomonic', '心射', 'azimuthal', [], geoGnomonic, {frame: gnomonicFrame}),
   /*#__PURE__*/ define('satellite', 'Satellite (vertical perspective, distance 2)', '卫星（透视，距离 2 倍半径）', 'azimuthal', [], geoSatellite),
   /*#__PURE__*/ define('conic-conformal', 'Lambert conformal conic', '兰伯特等角圆锥', 'conic', ['conformal'], geoConicConformal, {camera: 'longitude', latitudeRange: [-60, 85]}),
   /*#__PURE__*/ define('conic-equal-area', 'Albers equal-area conic', '阿尔伯斯等积圆锥', 'conic', ['equal-area'], geoConicEqualArea, normal),
@@ -76,18 +79,18 @@ export const extendedProjections: readonly ProjectionDefinition[] = [
   /*#__PURE__*/ define('lambert-cylindrical-equal-area', 'Lambert cylindrical equal-area', '兰伯特等积圆柱', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(0), normal),
   /*#__PURE__*/ define('behrmann', 'Behrmann (equal-area cylindrical, 30°)', '贝尔曼等积圆柱（30°）', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(30), normal),
   /*#__PURE__*/ define('gall-peters', 'Gall–Peters (equal-area cylindrical, 45°)', '高尔-彼得斯等积圆柱（45°）', 'cylindrical', ['equal-area'], () => geoCylindricalEqualArea().parallel(45), normal),
-  /*#__PURE__*/ define('mollweide', 'Mollweide', '摩尔威德', 'pseudocylindrical', ['equal-area'], geoMollweide),
-  /*#__PURE__*/ define('robinson', 'Robinson', '罗宾森', 'pseudocylindrical', ['compromise'], geoRobinson),
+  /*#__PURE__*/ define('mollweide', 'Mollweide', '摩尔威德', 'pseudocylindrical', ['equal-area'], geoMollweide, {frame: mollweideFrame}),
+  /*#__PURE__*/ define('robinson', 'Robinson', '罗宾森', 'pseudocylindrical', ['compromise'], geoRobinson, {frame: robinsonFrame}),
   /*#__PURE__*/ define('winkel-tripel', 'Winkel tripel', '温克尔三重', 'miscellaneous', ['compromise'], geoWinkel3),
   /*#__PURE__*/ define('eckert-1', 'Eckert I', '埃克特 I', 'pseudocylindrical', [], geoEckert1),
   /*#__PURE__*/ define('eckert-2', 'Eckert II', '埃克特 II', 'pseudocylindrical', ['equal-area'], geoEckert2),
   /*#__PURE__*/ define('eckert-3', 'Eckert III', '埃克特 III', 'pseudocylindrical', [], geoEckert3),
-  /*#__PURE__*/ define('eckert-4', 'Eckert IV', '埃克特 IV', 'pseudocylindrical', ['equal-area'], geoEckert4),
+  /*#__PURE__*/ define('eckert-4', 'Eckert IV', '埃克特 IV', 'pseudocylindrical', ['equal-area'], geoEckert4, {frame: eckert4Frame}),
   /*#__PURE__*/ define('eckert-5', 'Eckert V', '埃克特 V', 'pseudocylindrical', [], geoEckert5),
   /*#__PURE__*/ define('eckert-6', 'Eckert VI', '埃克特 VI', 'pseudocylindrical', ['equal-area'], geoEckert6),
   /*#__PURE__*/ define('hammer', 'Hammer', '哈默', 'miscellaneous', ['equal-area'], geoHammer),
   /*#__PURE__*/ define('aitoff', 'Aitoff', '艾托夫', 'miscellaneous', [], geoAitoff),
-  /*#__PURE__*/ define('sinusoidal', 'Sinusoidal', '正弦', 'pseudocylindrical', ['equal-area'], geoSinusoidal),
+  /*#__PURE__*/ define('sinusoidal', 'Sinusoidal', '正弦', 'pseudocylindrical', ['equal-area'], geoSinusoidal, {frame: sinusoidalFrame}),
   /*#__PURE__*/ define('wagner-4', 'Wagner IV', '瓦格纳 IV', 'pseudocylindrical', ['equal-area'], geoWagner4),
   /*#__PURE__*/ define('wagner-6', 'Wagner VI', '瓦格纳 VI', 'pseudocylindrical', [], geoWagner6),
   /*#__PURE__*/ define('wagner-7', 'Wagner VII', '瓦格纳 VII', 'miscellaneous', ['equal-area'], geoWagner7),

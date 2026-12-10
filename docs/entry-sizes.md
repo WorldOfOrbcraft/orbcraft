@@ -1,4 +1,52 @@
-# Entry sizes: 0.15.1 and 0.15.2
+# Entry sizes: 0.15.2 and the split frames
+
+The formulas by which the view culling knows a map, registered one map at a time
+(`docs/cull-split.md`), measured on 0.15.2 (its `dist`, built at 25a56b3) and on the branch
+`t3/split-projection-frames` (`bun run build:lib`) with `bun tools/perf/entry-sizes.mjs <package root>`
+as in the sections below, and again with `--d3`, which bundles d3-geo and d3-geo-projection as a
+site bundles them. The frame probes import `drawRegions` or `viewGeometry` from `/overlays` and
+register the frames of some maps (`registerProjectionFrame`, the core frames from `.` and the
+others from `/projections`); 0.15.2 has nothing to register and carries all thirteen formulas, so
+its column is the function alone. Bytes minified / gzip; the difference is in gzip bytes.
+
+| Import | 0.15.2 | split | Δ gzip | 0.15.2, d3 bundled | split, d3 bundled | Δ gzip |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `drawRegions`, frames: Equal Earth + orthographic | 28,847 / 11,899 | 27,939 / 11,456 | −443 | 44,572 / 17,732 | 43,749 / 17,347 | −385 |
+| `drawRegions`, frames: equirectangular | 28,847 / 11,899 | 27,902 / 11,445 | −454 | 44,572 / 17,732 | 43,712 / 17,333 | −399 |
+| `drawRegions`, frames: all thirteen | 28,847 / 11,899 | 30,709 / 12,663 | +764 | 44,572 / 17,732 | 45,451 / 18,136 | +404 |
+| `viewGeometry`, frames: Equal Earth + orthographic | 29,899 / 11,983 | 28,987 / 11,539 | −444 | 40,945 / 16,286 | 40,122 / 15,909 | −377 |
+| `viewGeometry`, frames: equirectangular | 29,899 / 11,983 | 28,950 / 11,532 | −451 | 40,945 / 16,286 | 40,085 / 15,892 | −394 |
+| `viewGeometry`, frames: all thirteen | 29,899 / 11,983 | 31,759 / 12,750 | +767 | 40,945 / 16,286 | 41,822 / 16,689 | +403 |
+| `drawRegions`, no frame | 28,847 / 11,899 | 27,759 / 11,376 | −523 | 44,572 / 17,732 | 43,569 / 17,280 | −452 |
+| `.` createProjection, `/overlays` drawRegions, viewGeometry (as Azeroth imports them) | 41,421 / 16,577 | 40,676 / 16,156 | −421 | 66,202 / 25,825 | 65,547 / 25,463 | −362 |
+
+With d3 external, an import of the frames from `/projections` keeps the names of every
+d3-geo-projection import of that entry (Bun leaves an unused import of an external module in
+place), which is most of the +764 of all thirteen; with d3 bundled the cost of registering all
+thirteen is the thirteen frame objects, the registry and the call, +404. The formulas themselves
+were about 1.0 kB minified, 0.45 kB gzip of `drawRegions` with d3 bundled; the rest of the growth
+of `/overlays` since 0.14.4 is the culling, not the formulas.
+
+Entries that change (d3 external; with d3 bundled in brackets):
+
+| Entry or import | 0.15.2 | split | Δ gzip | Why |
+| --- | ---: | ---: | ---: | --- |
+| `.` | 14,474 / 6,097 | 15,213 / 6,326 | +229 (+180) | the five core frames, the registry |
+| `./projections` | 8,147 / 3,184 | 10,811 / 4,270 | +1,086 (+886) | the eight catalogue frames, with the four formulas written here |
+| `./overlays` | 84,505 / 33,743 | 83,413 / 33,234 | −509 (−471) | no formula |
+| `./react` | 77,717 / 33,770 | 78,222 / 33,935 | +165 (+125) | createProjection registers the frame of its map |
+| `./terrain` | 69,140 / 31,169 | 69,648 / 31,350 | +181 (+125) | the same |
+| `./view` | 10,478 / 4,410 | 10,985 / 4,566 | +156 (+112) | the same |
+| `.` createProjection, normalizeCamera, invertPoint | 3,273 / 1,562 | 3,768 / 1,725 | +163 (+112) | the same |
+| `/view` mountMapView | 7,910 / 3,417 | 8,415 / 3,572 | +155 (+108) | the same |
+| `/overlays` viewGeometry | 29,899 / 11,983 | 28,809 / 11,467 | −516 (−452) | no formula |
+| `/overlays` createRegionPainter | 54,994 / 22,495 | 53,902 / 21,988 | −507 (−431) | no formula |
+
+Every other entry and import is the same size to the byte. `tests/unit/frame-split.spec.mjs`
+bundles `drawRegions` with the Equal Earth and orthographic frames and fails if another formula
+comes with it.
+
+## 0.15.1 and 0.15.2
 
 Every entry of `package.json` and the imports below, bundled from 0.15.1 as installed from its
 release tarball (`dajiaohuang-orbcraft-0.15.1.tgz`, built at 0d79e97) and from 0.15.2 (next at
