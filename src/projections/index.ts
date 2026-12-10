@@ -50,7 +50,7 @@ import {definition as bonne} from './by-id/bonne'
 import {definition as polyconic} from './by-id/polyconic'
 
 export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
-export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom} from '../core/projection'
+export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom, matchZoom} from '../core/projection'
 export {projectionNames, type ProjectionName} from '../core/projectionNames'
 export {measureUnitBounds, measuredBounds} from './define'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from '../core/frames'

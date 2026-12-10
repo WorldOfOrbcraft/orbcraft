@@ -180,8 +180,7 @@ const coreUnitWidths: Readonly<Record<string, number>> = {'equal-earth': 5.41325
 export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): number {
   let world = coreWorlds[kind], width = coreUnitWidths[kind]
   if (!world) {
-    const definition = registered.get(kind)
-    if (!definition) throw Error(`Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
+    const definition = registeredDefinition(kind)
     if (!definition.bounds) throw Error(`Projection ${kind} gives no bounds to fit`)
     world = definition.bounds()
     width = unitWidth(definition)
@@ -192,6 +191,52 @@ export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): num
   // At zoom z a unit of the projection is 256 · 2^z / width pixels.
   const fit = Math.min(halfWidth / Math.max(-x0, x1), halfHeight / Math.max(-y0, y1)) * width / 256
   return Math.log2(fit)
+}
+/** A definition registered beyond the core five, or the error of an unknown projection. */
+function registeredDefinition(kind: ProjectionId): ProjectionDefinition {
+  const definition = registered.get(kind)
+  if (!definition) throw Error(`Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
+  return definition
+}
+
+// The scale at the middle of the map of each of the core five but Mercator, in units of the projection per radian
+// (`centreScale`): Equal Earth is equal-area, the orthographic and equirectangular maps keep the scale there, and
+// Natural Earth's is the root of the product of the first terms of its polynomials, 0.8707 along the equator and
+// 1.007226 along the meridian.
+const coreCentreScales: Readonly<Record<string, number>> = {'equal-earth': 1, orthographic: 1, equirectangular: 1, 'natural-earth': 0.936478338350653}
+const RAD = Math.PI / 180
+/**
+ * The scale of a map at the point a camera puts in the middle of the viewport, in units of the projection per radian
+ * of the sphere: the root of the product of the two principal scales there, the ratio of an area on the map to the
+ * area it maps, which is the scale itself where the map is conformal and 1 where it is equal-area. The camera puts the
+ * middle of the map there, but on a map that keeps the normal aspect (`camera: 'longitude'`), where it is the point of
+ * the central meridian at the camera's latitude. Mercator's is sec φ; that of a map registered beyond the core five is
+ * measured on its d3 projection, by central differences a ten-thousandth of a degree wide (good to about 10⁻¹⁰).
+ */
+function centreScale(kind: ProjectionId, latitude: number): number {
+  if (kind === 'mercator') return 1 / Math.cos(latitude * RAD)
+  const core = coreCentreScales[kind]
+  if (core !== undefined) return core
+  const definition = registeredDefinition(kind), phi = definition.camera === 'longitude' ? Math.max(-89.99, Math.min(89.99, latitude)) : 0, h = 1e-4
+  const projection = definition.create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0])
+  const east = projection([h, phi])!, west = projection([-h, phi])!, north = projection([0, phi + h])!, south = projection([0, phi - h])!
+  const area = Math.abs((east[0] - west[0]) * (north[1] - south[1]) - (east[1] - west[1]) * (north[0] - south[0])) / (4 * h * h * RAD * RAD)
+  return Math.sqrt(area / Math.cos(phi * RAD))
+}
+/**
+ * The zoom at which a camera on the projection `to` shows the point in the middle of the viewport at the scale that
+ * the camera shows it at on `from`, so that a site that changes the map keeps the scale of what the reader looks at.
+ * The scale is that of an area (`centreScale`): where a map is not conformal it is not the same in every direction,
+ * and the root of the product of the two is what matches. At zoom z a unit of a projection is 256 · 2^z / width
+ * pixels (`unitWidth`), so the zoom changes by the log2 of the ratio of the widths over the ratio of the scales: from
+ * an equirectangular map to the Lambert azimuthal equal-area map, which is 4 units wide and keeps the scale at its
+ * middle, by log2(4 / 2π), a zoom out of log2(π / 2). The latitude is taken as `normalizeCamera` takes it on each
+ * map; the zoom is `camera.zoom` as given, and what is returned is not clamped to any zoom limits. The viewport
+ * changes nothing: createProjection scales a map by the zoom alone.
+ */
+export function matchZoom(from: ProjectionId, to: ProjectionId, camera: Camera): number {
+  const scale = (kind: ProjectionId) => centreScale(kind, normalizeCamera(camera, kind).latitude) / (coreUnitWidths[kind] ?? unitWidth(registeredDefinition(kind)))
+  return camera.zoom + Math.log2(scale(from) / scale(to))
 }
 export function panCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
   let next = camera
