@@ -16,6 +16,8 @@ function number(rand) {
 }
 const lonLat = rand => [rand() < .05 ? 180 : rand() < .05 ? -180 : rand() * 360 - 180, rand() < .05 ? 90 : rand() < .05 ? -0 : rand() * 180 - 90]
 const trimmed = value => value.trim()
+// Since 0.15.5 a coordinate of -0 is written as 0, and reads back as 0.
+const asWritten = geometry => geometry && JSON.parse(JSON.stringify(geometry))
 
 test('writeDelimited is read back by parseDelimited as the same strings: 500 random tables, both delimiters, both line ends, with a BOM', () => {
   const rand = random(11)
@@ -53,7 +55,7 @@ test('writePointTable is read back by readPointTable field for field: 300 random
     read.features.forEach((feature, k) => {
       const given = features[k]
       expect(feature.id).toBe(given.id)
-      expect(Object.is(feature.geometry.coordinates[0], given.geometry.coordinates[0]) && Object.is(feature.geometry.coordinates[1], given.geometry.coordinates[1])).toBe(true)
+      expect(Object.is(feature.geometry.coordinates[0], given.geometry.coordinates[0] || 0) && Object.is(feature.geometry.coordinates[1], given.geometry.coordinates[1] || 0)).toBe(true)
       expect(feature.properties.name).toBe(given.properties.name)
       expect(feature.properties.note).toBe(given.properties.note)
       expect(Object.is(feature.properties.count, given.properties.count)).toBe(true)
@@ -104,7 +106,7 @@ function asKml(g) {
     default: return g
   }
 }
-// toEqual tells -0 from 0 (Object.is), so the coordinates below are compared exactly.
+// toEqual tells -0 from 0 (Object.is), so the coordinates below are compared exactly (with -0 as written: 0).
 
 test('writeKml is read back by readKml: 300 random documents with every geometry, folders, ids and ExtendedData', () => {
   const rand = random(17)
@@ -123,14 +125,14 @@ test('writeKml is read back by readKml: 300 random documents with every geometry
       return feature
     })
     const read = readKml(writeKml({type: 'FeatureCollection', features}, {name: text(rand), description: text(rand)}))
-    expect(read.features).toEqual(features.map(f => ({...f, geometry: asKml(f.geometry)})))
+    expect(read.features).toEqual(features.map(f => ({...f, geometry: asKml(asWritten(f.geometry))})))
   }
 })
 
 test('writeKml writes the given text and nothing else, and refuses what KML cannot hold', () => {
   const kml = writeKml([{type: 'Feature', id: 'x1', geometry: {type: 'Point', coordinates: [116.4, 39.9, -0]}, properties: {name: 'Zhoukoudian 周口店', older_bp: 780000, dated: true, empty: null}}], {name: 'Homo export', description: 'WGS84 lon/lat.'})
   expect(kml).toBe('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Homo export</name><description>WGS84 lon/lat.</description>\n'
-    + '<Placemark id="x1"><name>Zhoukoudian 周口店</name><ExtendedData><Data name="older_bp"><value>780000</value></Data><Data name="dated"><value>true</value></Data><Data name="empty"><value></value></Data></ExtendedData><Point><coordinates>116.4,39.9,-0</coordinates></Point></Placemark>\n</Document></kml>\n')
+    + '<Placemark id="x1"><name>Zhoukoudian 周口店</name><ExtendedData><Data name="older_bp"><value>780000</value></Data><Data name="dated"><value>true</value></Data><Data name="empty"><value></value></Data></ExtendedData><Point><coordinates>116.4,39.9,0</coordinates></Point></Placemark>\n</Document></kml>\n')
   // KML text is text: numbers and booleans come back as their text, null as an empty string.
   expect(readKml(kml).features[0].properties).toEqual({name: 'Zhoukoudian 周口店', older_bp: '780000', dated: 'true', empty: ''})
   expect(writeKml([])).toBe('<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>\n</Document></kml>\n')
@@ -172,7 +174,7 @@ test('writeGpx is read back by readGpx: 300 random files of waypoints, routes an
     const read = readGpx(written).features
     expect(read.length).toBe(features.length)
     read.forEach((feature, k) => {
-      expect(feature.geometry).toEqual(features[k].geometry)
+      expect(feature.geometry).toEqual(asWritten(features[k].geometry))
       expect(feature.properties).toEqual(features[k].properties)
     })
   }

@@ -3,3 +3,5 @@
 export * from './sphere'
 export {Ellipsoid, WGS84, geodesicPolygonArea} from './ellipsoid'
 export type {EllipsoidShape, GeodesicInverse, GeodesicDirect} from './ellipsoid'
+export {triaxialGeodesicDirect, triaxialGeodesicInverse} from './triaxial'
+export type {TriaxialBody, TriaxialGeodesicDirect, TriaxialGeodesicInverse} from './triaxial'

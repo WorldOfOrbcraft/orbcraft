@@ -1,4 +1,4 @@
-import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
+import type {Feature, FeatureCollection, Geometry, Point, Position} from 'geojson'
 
 // Writers for the formats that points.ts reads. Each writes what the caller passes and nothing else: no notice,
 // licence or source line is added (pass one as a document name or description, or as a property). What a writer
@@ -14,6 +14,11 @@ function numberText(value: number, where: string): string {
   if (!Number.isFinite(value)) throw new RangeError(`${where}: ${value} cannot be written; the readers take decimal numbers only`)
   return Object.is(value, -0) ? '-0' : String(value)
 }
+/**
+ * A coordinate (longitude, latitude or height) as written: as `numberText`, but -0 is written as 0, which reads back
+ * as 0. Since 0.15.5; 0.15.4 wrote `-0`. Property values keep `-0`.
+ */
+const coordinateText = (value: number, where: string) => value === 0 ? '0' : numberText(value, where)
 function positionCheck(position: Position, where: string) {
   const [x, y] = position
   if (position.length < 2 || position.length > 3) throw new RangeError(`${where}: a position is [longitude, latitude] or [longitude, latitude, height]`)
@@ -107,7 +112,8 @@ export function writePointTable(input: Features, options: PointTableWriteOptions
     positionCheck(geometry.coordinates, where)
     if (geometry.coordinates.length > 2) throw new RangeError(`${where}: a point table has no height column; write the height as a property`)
     const properties = feature.properties ?? {}
-    const row: WrittenValue[] = [geometry.coordinates[0], geometry.coordinates[1]]
+    // -0 is written as 0 (`|| 0` changes nothing else: the position is checked to be finite).
+    const row: WrittenValue[] = [geometry.coordinates[0] || 0, geometry.coordinates[1] || 0]
     if (id !== undefined) row.push(feature.id as WrittenValue)
     for (const name of columns) {
       const value = properties[name]
@@ -122,13 +128,27 @@ export function writePointTable(input: Features, options: PointTableWriteOptions
 // ---------------------------------------------------------------------------------------------------------------
 // XML
 
+/** Options the KML and GPX writers share. */
+export interface XmlWriteOptions {
+  /**
+   * Write `"` as `&quot;` and `'` as `&apos;` in text and in attribute values, as many hand-written exporters do.
+   * The parsed text is the same either way (`readKml` and `readGpx` give back the same features); only the bytes
+   * differ. Default false: quotes are written as they are in text, and `"` as `&quot;` in attributes.
+   */
+  quoteEntities?: boolean
+}
+const ENTITIES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'}
+/** `quoteEntities` of the document being written: the writers are synchronous, and each sets it before it writes. */
+let quotes = false
 /**
  * Text as XML character data or an attribute value. `\r` and, in attributes, tabs and line breaks are written as
  * references, which XML parsers do not normalise away. Characters XML 1.0 does not allow are refused.
  */
 function xml(value: string, where: string, attribute = false): string {
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]/.test(value)) throw new RangeError(`${where}: the text holds a character XML 1.0 does not allow`)
-  return value.replace(attribute ? /[&<>"\t\n\r]/g : /[&<>\r]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : `&#${c.charCodeAt(0)};`)
+  const out = value.replace(attribute ? /[&<>"\t\n\r]/g : /[&<>\r]/g, c => ENTITIES[c] ?? `&#${c.charCodeAt(0)};`)
+  // An attribute value holds no " by now.
+  return quotes ? out.replace(/["']/g, c => ENTITIES[c]) : out
 }
 function propertyText(value: unknown, where: string): string {
   if (value === null || value === undefined) return ''
@@ -142,7 +162,7 @@ const element = (name: string, value: unknown, where: string) => `<${name}>${xml
 // ---------------------------------------------------------------------------------------------------------------
 // KML
 
-export interface KmlWriteOptions {
+export interface KmlWriteOptions extends XmlWriteOptions {
   /** Name of the Document. */
   name?: string
   /** Description of the Document. */
@@ -152,7 +172,7 @@ const KML_ELEMENTS = ['name', 'description', 'styleUrl']
 function kmlCoordinates(positions: readonly Position[], where: string): string {
   return `<coordinates>${positions.map(position => {
     positionCheck(position, where)
-    return position.map(v => numberText(v, where)).join(',')
+    return position.map(v => coordinateText(v, where)).join(',')
   }).join(' ')}</coordinates>`
 }
 function kmlRing(ring: readonly Position[], where: string): string {
@@ -160,9 +180,15 @@ function kmlRing(ring: readonly Position[], where: string): string {
   if (ring.length < 4 || first[0] !== last[0] || first[1] !== last[1]) throw new RangeError(`${where}: a ring is closed and has four positions or more`)
   return `<LinearRing>${kmlCoordinates(ring, where)}</LinearRing>`
 }
+const kmlPointElement = (coordinates: Position, where: string) => `<Point>${kmlCoordinates([coordinates], where)}</Point>`
+/** The geometry of `writeKmlPoints`: a Point, or an error that names `writeKml`. */
+function kmlPoint(geometry: Geometry, where: string): string {
+  if (geometry.type !== 'Point') throw new TypeError(`${where}: writeKmlPoints writes Point geometries only; writeKml writes a ${geometry.type}`)
+  return kmlPointElement(geometry.coordinates, where)
+}
 function kmlGeometry(geometry: Geometry, where: string): string {
   switch (geometry.type) {
-    case 'Point': return `<Point>${kmlCoordinates([geometry.coordinates], where)}</Point>`
+    case 'Point': return kmlPointElement(geometry.coordinates, where)
     case 'LineString':
       if (geometry.coordinates.length < 2) throw new RangeError(`${where}: a LineString has two positions or more`)
       return `<LineString>${kmlCoordinates(geometry.coordinates, where)}</LineString>`
@@ -171,27 +197,16 @@ function kmlGeometry(geometry: Geometry, where: string): string {
       if (!outer) throw new RangeError(`${where}: a Polygon without rings`)
       return `<Polygon><outerBoundaryIs>${kmlRing(outer, where)}</outerBoundaryIs>${inner.map(ring => `<innerBoundaryIs>${kmlRing(ring, where)}</innerBoundaryIs>`).join('')}</Polygon>`
     }
-    case 'MultiPoint': return `<MultiGeometry>${geometry.coordinates.map(coordinates => kmlGeometry({type: 'Point', coordinates}, where)).join('')}</MultiGeometry>`
+    case 'MultiPoint': return `<MultiGeometry>${geometry.coordinates.map(coordinates => kmlPointElement(coordinates, where)).join('')}</MultiGeometry>`
     case 'MultiLineString': return `<MultiGeometry>${geometry.coordinates.map(coordinates => kmlGeometry({type: 'LineString', coordinates}, where)).join('')}</MultiGeometry>`
     case 'MultiPolygon': return `<MultiGeometry>${geometry.coordinates.map(coordinates => kmlGeometry({type: 'Polygon', coordinates}, where)).join('')}</MultiGeometry>`
     case 'GeometryCollection': return `<MultiGeometry>${geometry.geometries.map(member => kmlGeometry(member, where)).join('')}</MultiGeometry>`
     default: throw new TypeError(`${where}: unknown geometry type`)
   }
 }
-/**
- * KML 2.2: a Document with one Placemark per feature. The properties `name`, `description` and `styleUrl` become
- * those elements, `folders` (names, outermost first) puts the Placemark in nested Folders, and every other property
- * becomes an ExtendedData `Data` element; `feature.id` becomes the Placemark's `id`. Geometries: Point, LineString,
- * Polygon with holes, and the Multi types and GeometryCollection as MultiGeometry; a null geometry writes a
- * Placemark without one. Heights are written as altitudes.
- *
- * `readKml` gives back the same features, with these differences that KML itself makes: ExtendedData values and ids
- * are text (a number or boolean reads back as its text, null as an empty string); a Multi geometry reads back as a
- * GeometryCollection of its parts; and the reader trims space at both ends of text elements. Folders are opened and
- * closed in feature order, so a feature list read back keeps its order.
- */
-export function writeKml(input: Features, options: KmlWriteOptions = {}): string {
+function kmlDocument(input: Features, options: KmlWriteOptions, geometryText: (geometry: Geometry, where: string) => string): string {
   const features = featuresOf(input)
+  quotes = !!options.quoteEntities
   let body = '', open: string[] = []
   features.forEach((feature, n) => {
     const where = `Feature ${n + 1}`, properties = feature.properties ?? {}
@@ -206,18 +221,44 @@ export function writeKml(input: Features, options: KmlWriteOptions = {}): string
     for (const name of KML_ELEMENTS) if (properties[name] !== undefined) mark += element(name, properties[name], `${where} ${name}`)
     const data = Object.keys(properties).filter(name => name !== 'folders' && !KML_ELEMENTS.includes(name) && properties[name] !== undefined)
     if (data.length) mark += `<ExtendedData>${data.map(name => `<Data name="${xml(name, where, true)}"><value>${xml(propertyText(properties[name], `${where} ${name}`), where)}</value></Data>`).join('')}</ExtendedData>`
-    if (feature.geometry) mark += kmlGeometry(feature.geometry, where)
+    if (feature.geometry) mark += geometryText(feature.geometry, where)
     body += mark + '</Placemark>\n'
   })
   body += '</Folder>'.repeat(open.length)
   const head = (options.name === undefined ? '' : element('name', options.name, 'Document name')) + (options.description === undefined ? '' : element('description', options.description, 'Document description'))
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${head}\n${body}</Document></kml>\n`
 }
+/**
+ * KML 2.2: a Document with one Placemark per feature. The properties `name`, `description` and `styleUrl` become
+ * those elements, `folders` (names, outermost first) puts the Placemark in nested Folders, and every other property
+ * becomes an ExtendedData `Data` element; `feature.id` becomes the Placemark's `id`. Geometries: Point, LineString,
+ * Polygon with holes, and the Multi types and GeometryCollection as MultiGeometry; a null geometry writes a
+ * Placemark without one. Heights are written as altitudes. A coordinate of -0 is written as 0 (since 0.15.5).
+ *
+ * `readKml` gives back the same features, with these differences that KML itself makes: ExtendedData values and ids
+ * are text (a number or boolean reads back as its text, null as an empty string); a Multi geometry reads back as a
+ * GeometryCollection of its parts; and the reader trims space at both ends of text elements. Folders are opened and
+ * closed in feature order, so a feature list read back keeps its order.
+ *
+ * A page that writes points only can import `writeKmlPoints`, which leaves the other geometries' code out of its
+ * bundle.
+ */
+export function writeKml(input: Features, options: KmlWriteOptions = {}): string {
+  return kmlDocument(input, options, kmlGeometry)
+}
+/**
+ * `writeKml` for features whose geometry is a Point or null, with the same output byte for byte; any other
+ * geometry is refused with a TypeError. It does not bring the code for lines, polygons and Multi geometries into
+ * a bundle that imports it by name.
+ */
+export function writeKmlPoints(input: Features, options: KmlWriteOptions = {}): string {
+  return kmlDocument(input, options, kmlPoint)
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // GPX
 
-export interface GpxWriteOptions {
+export interface GpxWriteOptions extends XmlWriteOptions {
   /** The `creator` attribute, which GPX 1.1 requires: the program or site that writes the file. */
   creator: string
   /** The metadata element: a name, a description, links (hrefs) and a time (xsd:dateTime text), as given. */
@@ -236,9 +277,57 @@ const linksOf = (value: unknown, where: string): string => {
 }
 function gpxPoint(tag: string, position: Position, time: unknown, inner: string, where: string): string {
   positionCheck(position, where)
-  const ele = position.length > 2 ? `<ele>${numberText(position[2], where)}</ele>` : ''
+  const ele = position.length > 2 ? `<ele>${coordinateText(position[2], where)}</ele>` : ''
   const at = time === null || time === undefined ? '' : element('time', time, `${where} time`)
-  return `<${tag} lat="${numberText(position[1], where)}" lon="${numberText(position[0], where)}">${ele}${at}${inner}</${tag}>`
+  return `<${tag} lat="${coordinateText(position[1], where)}" lon="${coordinateText(position[0], where)}">${ele}${at}${inner}</${tag}>`
+}
+/** The elements a waypoint, route or track takes before its points, after checking its properties. */
+function gpxInner(feature: Feature, tag: 'wpt' | 'rte' | 'trk', where: string, skip: boolean): string {
+  const properties = feature.properties ?? {}, type = feature.geometry?.type
+  const kind = tag === 'wpt' ? 'waypoint' : tag === 'rte' ? 'route' : 'track'
+  if (properties.kind !== undefined && properties.kind !== kind) throw new RangeError(`${where}: kind ${String(properties.kind)} does not fit a ${type}`)
+  const known = new Set(['kind', ...GPX_TEXT, 'links', 'type', ...(tag === 'wpt' ? ['sym', 'time'] : ['times'])])
+  for (const name of Object.keys(properties)) if (!known.has(name) && !skip) throw new RangeError(`${where}: GPX has no element for property ${name} of a ${tag}`)
+  if (feature.id !== undefined && !skip) throw new RangeError(`${where}: GPX has no element for a feature id`)
+  let inner = ''
+  for (const name of GPX_TEXT) if (properties[name] !== undefined) inner += element(name, properties[name], `${where} ${name}`)
+  inner += linksOf(properties.links, where)
+  if (tag === 'wpt' && properties.sym !== undefined) inner += element('sym', properties.sym, `${where} sym`)
+  if (properties.type !== undefined) inner += element('type', properties.type, `${where} type`)
+  return inner
+}
+type GpxFeature = (feature: Feature, where: string, skip: boolean) => string
+/** A Point feature as a waypoint. */
+const gpxWpt: GpxFeature = (feature, where, skip) =>
+  gpxPoint('wpt', (feature.geometry as Point).coordinates, feature.properties?.time, gpxInner(feature, 'wpt', where, skip), where)
+/** The feature of `writeGpxWaypoints`: a waypoint, or an error that names `writeGpx`. */
+const gpxWaypoint: GpxFeature = (feature, where, skip) => {
+  if (feature.geometry?.type !== 'Point') throw new TypeError(`${where}: writeGpxWaypoints writes Point features only; writeGpx writes lines as routes and tracks`)
+  return gpxWpt(feature, where, skip)
+}
+const gpxFeature: GpxFeature = (feature, where, skip) => {
+  const properties = feature.properties ?? {}, geometry = feature.geometry, type = geometry?.type
+  const tag = type === 'Point' ? 'wpt' : type === 'MultiLineString' || (type === 'LineString' && properties.kind !== 'route') ? 'trk' : type === 'LineString' ? 'rte' : null
+  if (!tag) throw new TypeError(`${where}: GPX holds points and lines only`)
+  if (tag === 'wpt') return gpxWpt(feature, where, skip)
+  const inner = gpxInner(feature, tag, where, skip)
+  const lines = geometry!.type === 'LineString' ? [geometry!.coordinates] : (geometry as {coordinates: Position[][]}).coordinates
+  const times = properties.times
+  if (times !== undefined && (!Array.isArray(times) || times.length !== lines.length || times.some((list, k) => !Array.isArray(list) || list.length !== lines[k].length))) throw new RangeError(`${where}: times has one list per line and one entry per point`)
+  const points = (line: Position[], k: number, pointTag: string) => {
+    if (line.length < 2) throw new RangeError(`${where}: a GPX line has two points or more`)
+    return line.map((position, j) => gpxPoint(pointTag, position, (times as unknown[][] | undefined)?.[k][j], '', `${where} point ${j + 1}`)).join('')
+  }
+  return tag === 'rte' ? `<rte>${inner}${points(lines[0], 0, 'rtept')}</rte>` : `<trk>${inner}${lines.map((line, k) => `<trkseg>${points(line, k, 'trkpt')}</trkseg>`).join('')}</trk>`
+}
+function gpxDocument(input: Features, options: GpxWriteOptions, write: GpxFeature): string {
+  if (typeof options?.creator !== 'string') throw new TypeError('GPX 1.1 requires a creator')
+  const features = featuresOf(input), skip = options.unwritable === 'skip'
+  quotes = !!options.quoteEntities
+  const parts = features.map((feature, n) => write(feature, `Feature ${n + 1}`, skip))
+  const meta = options.metadata
+  const head = meta ? `<metadata>${meta.name === undefined ? '' : element('name', meta.name, 'Metadata name')}${meta.desc === undefined ? '' : element('desc', meta.desc, 'Metadata desc')}${linksOf(meta.links, 'Metadata')}${meta.time === undefined ? '' : element('time', meta.time, 'Metadata time')}</metadata>` : ''
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="${xml(options.creator, 'creator', true)}" xmlns="http://www.topografix.com/GPX/1/1">${head}\n${parts.join('\n')}${parts.length ? '\n' : ''}</gpx>\n`
 }
 /**
  * GPX 1.1. A Point feature becomes a waypoint (`wpt`), a LineString a route (`rte`) when its `kind` is `route` and
@@ -246,43 +335,25 @@ function gpxPoint(tag: string, position: Position, time: unknown, inner: string,
  * given, must agree (`waypoint`, `route`, `track`). The properties `name`, `cmt`, `desc`, `src` and `type`, and
  * `links` (hrefs), become those elements; a waypoint also takes `sym` and `time`, and a line's `times` (one list per
  * line, null where a point has none, as `readGpx` gives them) become the times of its points. Heights are written
- * as `ele`. GPX has no element for other properties (see `unwritable`), for a Polygon or for a feature id.
+ * as `ele`. GPX has no element for other properties (see `unwritable`), for a Polygon or for a feature id. A
+ * coordinate or height of -0 is written as 0 (since 0.15.5).
  *
  * `readGpx` gives back the same features: coordinates and heights exactly, text unchanged but for space at either
  * end (the reader trims text elements), and `kind` set as above.
+ *
+ * A page that writes waypoints only can import `writeGpxWaypoints`, which leaves the routes' and tracks' code out
+ * of its bundle.
  */
 export function writeGpx(input: Features, options: GpxWriteOptions): string {
-  if (typeof options?.creator !== 'string') throw new TypeError('GPX 1.1 requires a creator')
-  const features = featuresOf(input), skip = options.unwritable === 'skip'
-  const parts: string[] = []
-  features.forEach((feature, n) => {
-    const where = `Feature ${n + 1}`, properties = feature.properties ?? {}, geometry = feature.geometry
-    const type = geometry?.type
-    const tag = type === 'Point' ? 'wpt' : type === 'MultiLineString' || (type === 'LineString' && properties.kind !== 'route') ? 'trk' : type === 'LineString' ? 'rte' : null
-    if (!tag) throw new TypeError(`${where}: GPX holds points and lines only`)
-    const kind = tag === 'wpt' ? 'waypoint' : tag === 'rte' ? 'route' : 'track'
-    if (properties.kind !== undefined && properties.kind !== kind) throw new RangeError(`${where}: kind ${String(properties.kind)} does not fit a ${type}`)
-    const known = new Set(['kind', ...GPX_TEXT, 'links', 'type', ...(tag === 'wpt' ? ['sym', 'time'] : ['times'])])
-    for (const name of Object.keys(properties)) if (!known.has(name) && !skip) throw new RangeError(`${where}: GPX has no element for property ${name} of a ${tag}`)
-    if (feature.id !== undefined && !skip) throw new RangeError(`${where}: GPX has no element for a feature id`)
-    let inner = ''
-    for (const name of GPX_TEXT) if (properties[name] !== undefined) inner += element(name, properties[name], `${where} ${name}`)
-    inner += linksOf(properties.links, where)
-    if (tag === 'wpt' && properties.sym !== undefined) inner += element('sym', properties.sym, `${where} sym`)
-    if (properties.type !== undefined) inner += element('type', properties.type, `${where} type`)
-    if (geometry!.type === 'Point') {parts.push(gpxPoint('wpt', geometry!.coordinates, properties.time, inner, where)); return}
-    const lines = geometry!.type === 'LineString' ? [geometry!.coordinates] : (geometry as {coordinates: Position[][]}).coordinates
-    const times = properties.times
-    if (times !== undefined && (!Array.isArray(times) || times.length !== lines.length || times.some((list, k) => !Array.isArray(list) || list.length !== lines[k].length))) throw new RangeError(`${where}: times has one list per line and one entry per point`)
-    const points = (line: Position[], k: number, pointTag: string) => {
-      if (line.length < 2) throw new RangeError(`${where}: a GPX line has two points or more`)
-      return line.map((position, j) => gpxPoint(pointTag, position, (times as unknown[][] | undefined)?.[k][j], '', `${where} point ${j + 1}`)).join('')
-    }
-    parts.push(tag === 'rte' ? `<rte>${inner}${points(lines[0], 0, 'rtept')}</rte>` : `<trk>${inner}${lines.map((line, k) => `<trkseg>${points(line, k, 'trkpt')}</trkseg>`).join('')}</trk>`)
-  })
-  const meta = options.metadata
-  const head = meta ? `<metadata>${meta.name === undefined ? '' : element('name', meta.name, 'Metadata name')}${meta.desc === undefined ? '' : element('desc', meta.desc, 'Metadata desc')}${linksOf(meta.links, 'Metadata')}${meta.time === undefined ? '' : element('time', meta.time, 'Metadata time')}</metadata>` : ''
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="${xml(options.creator, 'creator', true)}" xmlns="http://www.topografix.com/GPX/1/1">${head}\n${parts.join('\n')}${parts.length ? '\n' : ''}</gpx>\n`
+  return gpxDocument(input, options, gpxFeature)
+}
+/**
+ * `writeGpx` for Point features (waypoints), with the same output byte for byte; a feature of any other geometry,
+ * or none, is refused with a TypeError. It does not bring the code for routes and tracks into a bundle that
+ * imports it by name.
+ */
+export function writeGpxWaypoints(input: Features, options: GpxWriteOptions): string {
+  return gpxDocument(input, options, gpxWaypoint)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
