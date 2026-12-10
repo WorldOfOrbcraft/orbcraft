@@ -9,13 +9,15 @@ The lockfile verifies package integrity during a clean install.
 
 | Entry | Contract |
 |---|---|
-| root | definePlanet, named Camera, projections, quality presets, geometry, module composition |
+| root | definePlanet, named Camera, the projection registry and its five core projections, quality presets, geometry, module composition |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
-| /react | PlanetCanvas: controlled camera, five projections, vector picking, terrain Worker |
+| /react | PlanetCanvas: controlled camera, every registered projection, vector picking, terrain Worker |
+| /react/hooks | Debounce and frame-sliced mounting hooks without the canvas and terrain engine |
+| /react/editor | useVectorEditor over the /editor vector editor |
 | /react/popup | MapPopup alone, for hosts that draw their own canvas and do not need the terrain Worker |
 | /three | ThreeCanvas and embeddable PlanetObject; unit radius, Y north, prime meridian +Z |
 | /three/planet, /three/geometry, /three/stellar, /three/atmosphere | Independent Three.js modules for an existing renderer |
@@ -24,14 +26,18 @@ The lockfile verifies package integrity during a clean install.
 | /terrain | ElevationGrid, sampling, procedural terrain, coast/terrain detail, RTIN |
 | /data | COG/GeoTIFF, PMTiles, XYZ, Terrain-RGB/Terrarium |
 | /data/geotiff, /data/pmtiles, /data/xyz | Individual raster and tile adapters |
+| /data/mvt, /data/topojson, /data/terrain-tiles, /data/points | Mapbox vector tiles, TopoJSON, Terrarium/Terrain-RGB tiles and mosaics, CSV/TSV, GPX and KML; no dependency |
 | /data/cache, /data/stream | Byte-budgeted LRU with shared cancellable loads, HTTP range reader, bounded and gzip streams, shard prefetch window |
 | /data/verified | SHA-256 helpers and hash-pinned file fetch with gzip detection and a Cache Storage refetch |
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
 | /render/worker | Serial latest-request worker scheduler and retained worker scene codec |
 | /server | Node only: read-only JSON handlers, ETag/304 with gzip and Brotli passthrough, offset cursors, bbox parsing |
-| /editor | WorldProject, JSON, history, geodesic brush |
-| /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion |
+| /editor | WorldProject, JSON, history, geodesic brush; vector editing state, commands, validation, snapping and pointer controller |
+| /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion; illustrative drainage, climate and biomes, physical insolation |
+| /projections | 45 more invertible projections for the core registry, the catalogue of all 50, bounds measurement for custom ones |
+| /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
+| /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
 | /worlds | authored example packs and provenance |
 | /procedural | procedural gas planet instances, host renderer, settings and baking |
 | /integrations | optional independent engine bridges and 3D Tiles module |
@@ -314,6 +320,137 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.15.0 (seven lines of work: projections, geodesy and guides, data
+adapters, vector editing, drainage and illustrative climate, culling on more
+maps, and polygons round a pole; the line documents keep the proofs, the
+algorithms and the measurements: `docs/projections.md`, `docs/geodesy.md`,
+`docs/adapters.md`, `docs/editing.md`, `docs/simulation.md`, `docs/cull.md`,
+`docs/cull-poles.md`; sizes of every entry against 0.14.4 are in
+`docs/entry-sizes.md`):
+
+- **Changed: projections are a registry.** `createProjection`,
+  `normalizeCamera`, `invertPoint`, `panCamera`, `zoomCamera`, the canvas
+  renderer and the terrain raster take any registered `ProjectionDefinition`.
+  The core registers the five of 0.14 with the scale divisors and clipping
+  they had (the values of 9dc971d are a unit-test fixture).
+  - **`createProjection` and `normalizeCamera` throw** for an id that is not
+    registered, with a message that says to register it. Before, an unknown
+    id silently gave an equirectangular map. `invertPoint` keeps its old
+    answer for an unknown id (the whole sphere, no latitude limit).
+  - **`ProjectionId` is wider**: `CoreProjectionId | ExtendedProjectionId |
+    \`custom:${string}\``. A `switch` over it that was exhaustive over the five
+    is not any more; code that lists the five itself should take
+    `projections` (the core five, as before) or `registeredProjections()`.
+  - Root: `registerProjection(definition)`, `projectionDefinition(id)`,
+    `registeredProjections()`, `coreProjectionDefinitions`, the types
+    `ProjectionDefinition`, `ProjectionFamily`, `ProjectionProperty`,
+    `UnitBounds`, `CoreProjectionId`, `ExtendedProjectionId`. Registering a
+    second, different definition under a taken id throws; custom ids start
+    with `custom:`.
+  - `builtInBackends` still lists the core five for the canvas backend: it is
+    a constant and cannot know what a page registers.
+- **`/projections`** (depends on `d3-geo-projection@4.0.0`, installed with the
+  package): `registerExtendedProjections(ids?)`, `extendedProjections`,
+  `projectionCatalog` (all 50 definitions with English and Chinese names,
+  family and whole-map properties), `measureUnitBounds(create, latitudeRange)`
+  and `measuredBounds(create)` for custom definitions. 45 projections, all
+  invertible; interrupted, polyhedral and non-invertible projections are not
+  in the catalogue. `PlanetCanvas`'s terrain worker imports `/projections` by
+  itself (one lazy chunk) when a frame asks for a catalogue projection it does
+  not know; a `custom:` projection is unknown to the worker, so its terrain
+  frames fail while its vector layers draw.
+- **`/editor` accepts every catalogue id and any `custom:<name>`** in a project
+  file (`isProjectionId`, used by `decodeProject`), registered or not.
+- **`/geodesy`**: measures on a sphere of an explicit radius
+  (`sphereDistance`, `centralAngle`, `initialBearing`, `finalBearing`,
+  `sphereDestination`, `interpolateGreatCircle`, `greatCircleLatitudeAt`,
+  `greatCircleLongitudesAt`, `rhumbDistance`, `rhumbBearing`,
+  `rhumbDestination`, `sphereArea`, `sphereLength`, `sphereContains`,
+  `sphereCentroid`, `sphereBounds`, `geodesicCircle`, `wrapLongitude`) and
+  Karney's geodesics on an ellipsoid of an explicit equatorial radius and
+  flattening (`new Ellipsoid(a, f)` with `inverse`, `direct`, `edgeArea`,
+  `ringArea`, `c2`; `geodesicPolygonArea`). Nothing defaults to the Earth;
+  `WGS84` is exported as plain `{a, f}`. Metres, square metres, degrees,
+  bearings clockwise from north; rings in d3's orientation. Prolate
+  ellipsoids throw; rhumb lines and circles are sphere only.
+- **`/guides`**: `graticule`, `graticuleLabels`, `graticuleText`,
+  `distortion(projection, at)` (Tissot: `h`, `k`, `a`, `b`, `areaScale`,
+  `angularDistortion`, the drawn ellipse; null where the map does not show
+  the point), `localFrame`, `scaleBar(projection, at, planetRadius)`,
+  `tissotIndicatrices`, `nightHemisphere`, `terminator`, `solarAltitude` (any
+  body, from its subsolar point; spherical body, point star, no refraction),
+  `greatCircleRoute`, `rhumbRoute` (cut at the antimeridian at the exact
+  crossing latitude). Distortion takes the map to be of a sphere.
+- **`/data/mvt`**: `decodeMvt(bytes, z, x, y, {layers})`, `readMvt(source,
+  z, x, y)` (gunzips gzip bodies with `DecompressionStream`),
+  `mvtFeaturesInView(source, bounds, z, {layers, maxTiles, concurrency,
+  signal})`, `tilesInBounds`, `MvtFormatError`. Winding as d3 draws it (the
+  opposite of RFC 7946); buffer points keep positions past ±180°; 64-bit
+  values outside the safe integers are exact decimal strings; a feature that
+  spans tiles comes once per tile, clipped by it.
+- **`/data/topojson`**: `topoFeature`, `topoMesh`, `TopoJsonError`, the
+  results of `topojson-client`'s `feature` and `mesh`; no writing, `merge` or
+  neighbours.
+- **`/data/terrain-tiles`**: `decodeTerrainPixel`, `decodeTerrainRgba`,
+  `encodeTerrainRgba` (Terrarium and Terrain-RGB; alpha 0 is NaN both ways;
+  out-of-range heights throw unless `outOfRange: 'clamp'`),
+  `mosaicTerrainTiles` (tiles of one zoom onto an equal-angle
+  `ElevationGrid`; bilinear or nearest; nodes without coverage or beyond
+  ±85.0511° are NaN) and `terrainTilesFor`. Pixels come in as RGBA; image
+  files are not decoded.
+- **`/data/points`**: `readPointTable` (RFC 4180 CSV/TSV, strict numbers,
+  coordinate ranges checked, `invalid: 'skip'` lists rejected rows),
+  `readGpx`, `readKml` (KML 2.2 placemarks; overlays, models, tracks and
+  network links throw; KMZ must be unzipped), `parseDelimited`,
+  `strictNumber`, `parseXml`, `PointFormatError`, `XmlError`.
+- **`/editor` vector editing** (new modules; a page that imports only the
+  terrain brush and project file bundles what it did): plain-data
+  `VectorEditState` with `createEditState`, `execute`, `undo`, `redo`,
+  `applyCommand`; commands `add-feature`, `delete-feature`, `move-vertex`,
+  `insert-vertex`, `delete-vertex`, `move-feature` (a rotation of the sphere,
+  shape and area kept), `set-properties`, `split-line`, `merge` (no boolean
+  union), `batch`; `validateGeometry`, `validateFeature`, `fixWinding` (d3's
+  winding); `pointerToLonLat`, `snapPointer`, `pickFeature`, `straightOnMap`,
+  `segmentPath`; `VectorEditor` (fits `useSyncExternalStore`) and
+  `attachVectorEditor(element, editor, () => projection)`. Inputs are never
+  mutated; untouched features are shared between states. Plane frames are not
+  covered; one pointer only.
+- **`/react/editor`**: `useVectorEditor(options) → {editor, state}`, kept out
+  of `/react`.
+- **`/simulation`, illustrative** (results carry `illustrative: true`; new
+  modules, so `diffuseTerrain`, `reconstructPlateDrift` and `runSimulation`
+  bundle what they did): `sphereGridGeometry(grid, radiusM)`; drainage
+  (`fillDepressions`, `flowDirectionsD8`, `flowDirectionsDInf`,
+  `flowAccumulationD8`, `flowAccumulationDInf`, `extractRivers`, `riverLayer`,
+  `drainageBasins`, `extractLakes`, `analyzeDrainage`; `radiusM` required,
+  `seaLevelM`, `sinks`, `openEdges`); insolation, the one physical part
+  (`dailyInsolation`, `solarLongitudeAt`, `periodInsolation`,
+  `annualMeanInsolation`, with every `OrbitalParameters` field explicit);
+  `illustrativeClimate(grid, options)`; `koppenType`, `koppenLayer`,
+  `whittakerBiome` and their `ClassLayer`s. `runSimulation` takes
+  `{kind: 'drainage'}` and `{kind: 'climate'}` jobs. A grid spanning 360° wraps
+  and copies column 0 into its last column.
+- **`TimeAxis` (`/react/content`) holds the page still while it zooms**: its
+  wheel listener is not passive and calls `preventDefault` when the turn
+  changes the window. A horizontal turn, a zoom held at `limits` and an axis
+  without `onWindowChange` leave the page to scroll. `onWindowChange` is no
+  longer called with an unchanged window.
+- **Culling on more maps** (`/overlays` `viewGeometry`, `drawRegions`;
+  `/canvas` `paintMapGeometry(…, {view})`): *to be filled in from
+  `docs/cull.md` once its fixes are merged.*
+- **Polygons round a pole under a clip circle; `drawPlaneRegions` and
+  `warmPlaneRegionPaths`** (`/overlays`): *to be filled in from
+  `docs/cull-poles.md` once the fixes to the cull line are merged.*
+- **Sizes**: the core registry adds about 0.7 kB gzip to `.` and to the
+  entries that create projections (`/view`, `/canvas`, `/terrain`, `/three`,
+  `/react`, `/adapters`); `drawRegions` and `viewGeometry` grow by about
+  2.2 and 2.0 kB gzip, about 1.1 and 1.0 of it from the culling on more maps
+  and 1.0 from polygons round a pole. The whole table is in
+  `docs/entry-sizes.md`.
+- **Tooling**: `bun tools/bun-cache.mjs [--fix]` finds and removes patched
+  dependencies whose unpatched copy in Bun's global cache already holds the
+  patch, which makes every `bun install` of a checkout fail on that patch.
 
 Added in 0.14.4 (what the sites reported after taking 0.14.3; see
 `docs/shared-content-design.md` §21):

@@ -137,3 +137,58 @@ test('long ledgers arrive over frames, hosts keep ledger state, tick labels do n
     await server.close()
   }
 })
+
+test('a wheel turn that zooms the axis does not scroll the page; one that leaves the window as it is does', async ({page}) => {
+  const server = await createServer({configFile: false, publicDir: false,
+    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client']},
+    server: {host: '127.0.0.1', port: 0}})
+  try {
+    await server.listen()
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+    const url = new URL('/time-axis-wheel', server.resolvedUrls.local[0]).href
+    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
+      '<!doctype html><body style="margin:0"><div id="host"></div><script type="module" src="/tests/fixtures/time-axis-wheel.tsx"></script>'}))
+    await page.goto(url)
+    const scrollY = () => page.evaluate(() => scrollY)
+    const centre = async name => {
+      const box = await page.getByRole('slider', {name}).boundingBox()
+      return [box.x + box.width / 2, box.y + box.height / 2]
+    }
+
+    // Twelve turns over an axis that follows: all twelve zoom it, none scrolls the page.
+    await page.mouse.move(...await centre('zoom'))
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, i % 2 ? 120 : -240)
+      await page.waitForFunction(n => window.wheels.length === n, i + 1)
+    }
+    expect(await page.evaluate(() => window.calls.zoom)).toBe(12)
+    expect(await page.evaluate(() => window.wheels)).toEqual(Array(12).fill(true))
+    expect(await scrollY()).toBe(0)
+    expect(JSON.parse(await page.getByTestId('zoom').getAttribute('data-window'))).not.toEqual({older: 800, younger: 200})
+
+    // A horizontal turn changes nothing and is left to the page.
+    await page.mouse.wheel(120, 0)
+    await page.waitForFunction(() => window.wheels.length === 13)
+    expect(await page.evaluate(() => window.wheels[12])).toBe(false)
+    expect(await page.evaluate(() => window.calls.zoom)).toBe(12)
+
+    // Zooming out an axis already at its limits changes nothing: the page scrolls.
+    await page.mouse.move(...await centre('full'))
+    await page.mouse.wheel(0, 240)
+    await page.waitForFunction(() => window.wheels.length === 14)
+    expect(await page.evaluate(() => [window.wheels[13], window.calls.full])).toEqual([false, 0])
+    await expect.poll(scrollY).toBeGreaterThan(0)
+
+    // An axis without onWindowChange never holds the page.
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.mouse.move(...await centre('still'))
+    await page.mouse.wheel(0, -240)
+    await page.waitForFunction(() => window.wheels.length === 15)
+    expect(await page.evaluate(() => window.wheels[14])).toBe(false)
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
