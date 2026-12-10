@@ -1,4 +1,4 @@
-import {geoRotation, type GeoProjection} from 'd3-geo'
+import {geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoEqualEarthRaw, geoEquirectangularRaw, geoGnomonicRaw, geoMercatorRaw, geoNaturalEarth1Raw, geoOrthographicRaw, geoRotation, geoStereographicRaw, type GeoProjection} from 'd3-geo'
 import type {Position} from 'geojson'
 
 const RAD = Math.PI / 180
@@ -333,10 +333,21 @@ export interface SphereView {
 
 /**
  * A clip rectangle under a map whose formula is known, so that a cap can be told to lie beyond
- * one side of the rectangle on the map itself: the orthographic map of a globe, on which the map
- * coordinates of a point are two of the coordinates of its turned unit vector, and the Mercator
- * and equirectangular maps, on which x follows the turned longitude alone and y the turned
- * latitude alone.
+ * one side of the rectangle on the map itself. Two kinds of map are known (`MAPS`):
+ *
+ * - azimuthal maps under their clip circle (orthographic, stereographic, equal-area,
+ *   equidistant, gnomonic), on which a point whose turned unit vector is (X, Y, Z) goes to
+ *   s(X) times (Y, Z), with s positive and falling as X grows: over a cap, x lies between
+ *   the least Y times the largest or the smallest s, as the sign of Y asks, and the most Y
+ *   likewise, and so does y with Z. d3 passes nothing of a line or ring from beyond its clip
+ *   circle, so the smallest X that counts is that of the circle;
+ * - pseudocylindrical maps (Mercator, equirectangular, Equal Earth, Natural Earth, sinusoidal,
+ *   Mollweide, Eckert IV, Robinson), on which x is the turned longitude times f of the turned
+ *   latitude and y is g of that latitude, with g rising and f even and falling away from the
+ *   equator: over a cap that keeps clear of the poles and of the cut of the map, y lies
+ *   between g of its least and its most latitude, and x between its least and its most
+ *   longitude times the largest or the smallest f over its latitudes, as the sign of the
+ *   longitude asks.
  *
  * Everything d3 passes to the clip rectangle of a line or ring whose points a cap holds is the
  * map of a point of that cap: the points themselves, the points it puts on the arcs between them
@@ -351,13 +362,17 @@ export interface SphereView {
 export interface ViewFrame {
   /** The turned x, y and z of a point as three rows of three numbers. */
   rows: Float64Array
-  /** True for a map on which x follows the turned longitude and y the turned latitude. */
+  /** True for a pseudocylindrical map, false for an azimuthal one. */
   cylindrical: boolean
-  /** Beyond the left side: the turned y (orthographic) or the turned longitude in radians (cylindrical) of every point is less. */
+  /** The formula of the map, in units of its scale, y up; of the turned longitude and latitude in radians. */
+  raw: (lambda: number, phi: number) => [number, number]
+  /** Azimuthal: the least turned x of a point that d3 passes, a little beyond the clip circle. */
+  reach: number
+  /** Beyond the left side: x of every point, in units of the scale from the middle of the turned sphere, is less. */
   left: number
   /** Beyond the right side: it is greater. */
   right: number
-  /** Beyond the top: the turned z of every point is greater. */
+  /** Beyond the top: y of every point, in units of the scale and up, is greater. */
   top: number
   /** Beyond the bottom: it is less. */
   bottom: number
@@ -409,7 +424,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
     const held = extentCap(projection, extent[0][0] - wider, extent[0][1] - wider, extent[1][0] + wider, extent[1][1] + wider)
     if (held) {shown = held.cap; sides = held.sides}
   }
-  const frame = extent ? frameOf(projection, turned, extent, circle) : null
+  const frame = extent ? frameOf(projection, turned, extent, angle) : null
   if (!circle && !shown && !frame) return null
   // Where d3's clipping starts from, and the poles it measures a polygon against, in turned coordinates.
   const starts: [number, number][] = [[0, -90], [0, 90]]
@@ -428,17 +443,60 @@ export function sphereView(projection: GeoProjection): SphereView | null {
 
 /** Points of the turned sphere at which a map is compared with a formula: longitude and latitude in degrees. */
 const PROBES = [[-170, -80], [-95, 45], [-20, -5], [65, 30], [140, -70], [179, 84], [-140, 60], [100, -40], [30, 75], [-60, -25]]
-/** How near a pole of the turned sphere, as the cosine of the angle, a cap may come under a cylindrical map: d3 puts the pole itself on an edge that passes it within a millionth of a radian or so. */
+/** How near a pole of the turned sphere, as the cosine of the angle, a cap may come under a pseudocylindrical map: d3 puts the pole itself on an edge that passes it within a millionth of a radian or so. */
 const POLE_CLEAR = Math.cos(1e-4)
 
+type Raw = (lambda: number, phi: number) => [number, number]
+const HALF_PI = Math.PI / 2, SQRT2 = Math.SQRT2
+
+/** As d3-geo-projection 4.0.0 has them, step for step, so that a map made with it is known by its numbers. */
+function sinusoidalRaw(lambda: number, phi: number): [number, number] {
+  return [lambda * Math.cos(phi), phi]
+}
+function mollweideRaw(lambda: number, phi: number): [number, number] {
+  const p = Math.PI * Math.sin(phi)
+  let i = 30, delta
+  do phi -= delta = (phi + Math.sin(phi) - p) / (1 + Math.cos(phi))
+  while (Math.abs(delta) > 1e-6 && --i > 0)
+  phi /= 2
+  return [SQRT2 / HALF_PI * lambda * Math.cos(phi), SQRT2 * Math.sin(phi)]
+}
+function eckert4Raw(lambda: number, phi: number): [number, number] {
+  const k = (2 + HALF_PI) * Math.sin(phi)
+  phi /= 2
+  for (let i = 0, delta = Infinity; i < 10 && Math.abs(delta) > 1e-6; i++) {
+    const cosPhi = Math.cos(phi)
+    phi -= delta = (phi + Math.sin(phi) * (cosPhi + 2) - k) / (2 * cosPhi * (1 + cosPhi))
+  }
+  return [2 / Math.sqrt(Math.PI * (4 + Math.PI)) * lambda * (1 + Math.cos(phi)), 2 * Math.sqrt(Math.PI / (4 + Math.PI)) * Math.sin(phi)]
+}
+const ROBINSON = [
+  0.9986, -0.062, 1, 0, 0.9986, 0.062, 0.9954, 0.124, 0.99, 0.186, 0.9822, 0.248, 0.973, 0.31, 0.96, 0.372, 0.9427, 0.434,
+  0.9216, 0.4958, 0.8962, 0.5571, 0.8679, 0.6176, 0.835, 0.6769, 0.7986, 0.7346, 0.7597, 0.7903, 0.7186, 0.8435, 0.6732, 0.8936,
+  0.6213, 0.9394, 0.5722, 0.9761, 0.5322, 1,
+].map((value, i) => i & 1 ? value * 1.593415793900743 : value)
+function robinsonRaw(lambda: number, phi: number): [number, number] {
+  const i = Math.min(18, Math.abs(phi) * 36 / Math.PI), i0 = Math.floor(i), di = i - i0
+  const ax = ROBINSON[i0 * 2], ay = ROBINSON[i0 * 2 + 1], bx = ROBINSON[i0 * 2 + 2], by = ROBINSON[i0 * 2 + 3]
+  const c = Math.min(19, i0 + 2) * 2, cx = ROBINSON[c], cy = ROBINSON[c + 1]
+  return [
+    lambda * (bx + di * (cx - ax) / 2 + di * di * (cx - 2 * bx + ax) / 2),
+    Math.sign(phi) * (by + di * (cy - ay) / 2 + di * di * (cy - 2 * by + ay) / 2),
+  ]
+}
+/** The maps that are known, azimuthal ones first: those are taken only under a clip circle. */
+const AZIMUTHAL: readonly Raw[] = [geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw]
+const PSEUDOCYLINDRICAL: readonly Raw[] = [geoMercatorRaw, geoEquirectangularRaw, geoEqualEarthRaw, geoNaturalEarth1Raw, sinusoidalRaw, mollweideRaw, eckert4Raw, robinsonRaw]
+
 /**
- * The clip rectangle as a `ViewFrame`, or null when the map is none of the three it knows. The
- * map is known by what it does: ten points are projected and compared with the formula, taken
- * with the scale the projection reports and with the place it gives the middle of the turned
- * sphere, so a projection that is turned on the canvas, mirrored or made otherwise does not
- * pass. The orthographic map is taken only with a clip circle, as d3 makes it.
+ * The clip rectangle as a `ViewFrame`, or null when the map is none of those it knows. The map
+ * is known by what it does: ten points are projected and compared with the formula, taken with
+ * the scale the projection reports and with the place it gives the middle of the turned sphere,
+ * so a projection that is turned on the canvas, mirrored or made otherwise does not pass. An
+ * azimuthal map is taken only with a clip circle, as d3 makes it, and the gnomonic one only with
+ * a circle narrower than a quarter turn.
  */
-function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotation>, extent: [[number, number], [number, number]], circle: boolean): ViewFrame | null {
+function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotation>, extent: [[number, number], [number, number]], angle: number): ViewFrame | null {
   const scale = (projection as unknown as {scale?: () => number}).scale
   if (typeof scale !== 'function') return null
   const k = scale.call(projection)
@@ -447,51 +505,75 @@ function frameOf(projection: GeoProjection, turned: ReturnType<typeof geoRotatio
   const origin = projection(turned.invert([0, 0]))
   if (!origin || !Number.isFinite(origin[0]) || !Number.isFinite(origin[1])) return null
   const tx = origin[0], ty = origin[1], tolerance = 1e-6 + 1e-9 * k
-  // 0 orthographic, 1 Mercator, 2 equirectangular.
-  let map = -1
-  for (let candidate = circle ? 0 : 1; candidate < 3 && map < 0; candidate++) {
+  const circle = angle > 0 && angle < 180
+  let raw: Raw | null = null, cylindrical = false
+  for (const candidate of circle ? [...AZIMUTHAL, ...PSEUDOCYLINDRICAL] : PSEUDOCYLINDRICAL) {
     let fits = true
     for (let i = 0; fits && i < PROBES.length; i++) {
-      const lon = PROBES[i][0] * RAD, lat = PROBES[i][1] * RAD
-      const at = projection(turned.invert(PROBES[i] as [number, number]))
-      const x = candidate === 0 ? Math.cos(lat) * Math.sin(lon) : lon
-      const y = candidate === 0 ? Math.sin(lat) : candidate === 1 ? Math.log(Math.tan(Math.PI / 4 + lat / 2)) : lat
+      const at = projection(turned.invert(PROBES[i] as [number, number])), [x, y] = candidate(PROBES[i][0] * RAD, PROBES[i][1] * RAD)
       fits = at !== null && Math.abs(at[0] - (tx + k * x)) <= tolerance && Math.abs(at[1] - (ty - k * y)) <= tolerance
     }
-    if (fits) map = candidate
+    if (fits) {raw = candidate; cylindrical = !AZIMUTHAL.includes(candidate); break}
   }
-  if (map < 0) return null
+  if (!raw) return null
+  // The least turned x that d3 passes under the clip circle: a millionth of a radian beyond it.
+  const reach = cylindrical ? -1 : Math.cos(Math.min(Math.PI, angle * RAD + 1e-6))
+  if (!cylindrical && !(spread(raw, reach) > 0 && Number.isFinite(spread(raw, reach)))) return null
   const axes = new Float64Array(9)
   unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
   const rows = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7], axes[2], axes[5], axes[8])
   // A point counts as beyond a side only when it lies clear of it by this much, in pixels.
   const clear = 1e-3 + 1e-9 * k
-  const left = (x0 - clear - tx) / k, right = (x1 + clear - tx) / k, up = (ty - (y0 - clear)) / k, down = (ty - (y1 + clear)) / k
-  if (map === 0) return {rows, cylindrical: false, left, right, top: up, bottom: down}
-  // The sine of the latitude that the map puts at a height.
-  const sine = (y: number) => map === 1 ? Math.tanh(y) : Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, y)))
-  return {rows, cylindrical: true, left, right, top: sine(up), bottom: sine(down)}
+  return {rows, cylindrical, raw, reach, left: (x0 - clear - tx) / k, right: (x1 + clear - tx) / k, top: (ty - (y0 - clear)) / k, bottom: (ty - (y1 + clear)) / k}
+}
+
+/** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */
+function spread(raw: Raw, x: number): number {
+  const angle = Math.max(1e-8, Math.acos(Math.max(-1, Math.min(1, x))))
+  return raw(angle, 0)[0] / Math.sin(angle)
+}
+
+/** Relative room on s and f, for the last digits of the formula. */
+const ROOM = 1e-12
+
+/** The least and the most of a turned coordinate over a cap, with `d` that coordinate of its centre. */
+function rangeOf(d: number, cos: number, sin: number): [number, number] {
+  const s = Math.sqrt(Math.max(0, 1 - d * d))
+  return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]
+}
+
+/** True when a value a times b lies wholly beyond `low` or `high`, with a in [a0, a1] and b > 0 in [b0, b1]. */
+function productBeyond(a0: number, a1: number, b0: number, b1: number, low: number, high: number): boolean {
+  return a1 * (a1 >= 0 ? b1 : b0) < low - 1e-12 || a0 * (a0 >= 0 ? b0 : b1) > high + 1e-12
 }
 
 /** True when the map puts every point of a cap beyond one side of the clip rectangle (`ViewFrame`). */
-function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
+export function beyondFrame(frame: ViewFrame, cap: Cap): boolean {
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5]
-  // The most and the least of the turned z over the cap: at its edge, unless it holds the pole on that side.
-  const dz = rows[6] * x + rows[7] * y + rows[8] * z, sz = Math.sqrt(Math.max(0, 1 - dz * dz))
-  const most = dz >= cos ? 1 : dz * cos + sz * sin, least = -dz >= cos ? -1 : dz * cos - sz * sin
-  if (frame.cylindrical && !(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
-  if (least > frame.top + 1e-12 || most < frame.bottom - 1e-12) return true
+  const raw = frame.raw
+  const dz = rows[6] * x + rows[7] * y + rows[8] * z, [least, most] = rangeOf(dz, cos, sin)
   const dy = rows[3] * x + rows[4] * y + rows[5] * z
   if (!frame.cylindrical) {
-    const sy = Math.sqrt(Math.max(0, 1 - dy * dy))
-    return (dy >= cos ? 1 : dy * cos + sy * sin) < frame.left - 1e-12 || (-dy >= cos ? -1 : dy * cos - sy * sin) > frame.right + 1e-12
+    const [low, high] = rangeOf(rows[0] * x + rows[1] * y + rows[2] * z, cos, sin)
+    const from = Math.max(low, frame.reach)
+    if (!(from <= high)) return false
+    const s0 = spread(raw, high) * (1 - ROOM), s1 = spread(raw, from) * (1 + ROOM)
+    if (productBeyond(least, most, s0, s1, frame.bottom, frame.top)) return true
+    const [west, east] = rangeOf(dy, cos, sin)
+    return productBeyond(west, east, s0, s1, frame.left, frame.right)
   }
+  if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
+  const south = Math.asin(least), north = Math.asin(most)
+  if (raw(0, south)[1] > frame.top + 1e-12 || raw(0, north)[1] < frame.bottom - 1e-12) return true
   // The longitudes a cap spans that holds no pole: those of its centre, give or take the angle whose sine is
   // the sine of its radius over the cosine of the latitude of its centre. It has to keep clear of the cut.
+  const sz = Math.sqrt(Math.max(0, 1 - dz * dz))
   if (!(sz > sin)) return false
   const lon = Math.atan2(dy, rows[0] * x + rows[1] * y + rows[2] * z), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
   if (!(lon - half > -Math.PI + 1e-6 && lon + half < Math.PI - 1e-6)) return false
-  return lon + half < frame.left || lon - half > frame.right
+  // f over the latitudes of the cap: largest nearest the equator, smallest farthest from it.
+  const nearest = south > 0 ? south : north < 0 ? -north : 0, farthest = Math.max(-south, north)
+  return productBeyond(lon - half, lon + half, raw(1, farthest)[0] * (1 - ROOM), raw(1, nearest)[0] * (1 + ROOM), frame.left, frame.right)
 }
 
 /**
@@ -1006,3 +1088,4 @@ export function thinLine(line: readonly Position[], unit: Float64Array, sides: V
   for (let k = 0; k < end; k++) left[k] = line[stay[k]]
   return left
 }
+

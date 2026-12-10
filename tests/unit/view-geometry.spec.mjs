@@ -649,7 +649,8 @@ describe('polygons, points and what holds them, under a view of a sphere', () =>
   test('a projection that tells nothing of its view gets everything', () => {
     const away = lineOf([[120, -30], [121, -31], [122, -30]])
     // Without resampling d3 joins the points it projects by straight lines on the map, which run elsewhere than the arcs.
-    const equalEarth = () => geoEqualEarth().rotate([-45, 0]).center([0, 10]).scale(20000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    // Turned on the canvas by a hair, so that its formula is not known.
+    const equalEarth = () => geoEqualEarth().rotate([-45, 0]).angle(1e-4).center([0, 10]).scale(20000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
     const straight = equalEarth().precision(0)
     expect(drawn(straight, away)).toEqual([])
     expect(viewGeometry(straight)(away)).toBe(away)
@@ -1033,8 +1034,7 @@ describe('a clip rectangle on a map whose formula is known', () => {
     expect(sphereView(mercator(45, 10, 7).angle(1e-3)).frame).toBeNull()
     expect(sphereView(mercator(45, 10, 7).reflectX(true)).frame).toBeNull()
     expect(sphereView(globe(45, 10, 3000).reflectY(true)).frame).toBeNull()
-    expect(sphereView(geoStereographic().rotate([-45, -10]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
-    expect(sphereView(geoEqualEarth().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
+    expect(sphereView(geoEqualEarth().rotate([-45, 0]).angle(1e-4).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])).frame).toBeNull()
     expect(sphereView(geoTransverseMercator().rotate([-45, 0]).scale(3000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))?.frame ?? null).toBeNull()
     expect(sphereView(globe(45, 10, 3000).clipExtent(null)).frame).toBeNull()
     expect(sphereView(globe(45, 10, 3000).clipAngle(null))?.frame ?? null).toBeNull()
@@ -1047,8 +1047,8 @@ describe('a clip rectangle on a map whose formula is known', () => {
     // A Mercator map of 256 * 128 pixels round: 400 pixels are 4.39 degrees of longitude, and 250 pixels reach from 10 to 12.7 degrees north.
     const flat = sphereView(mercator(45, 10, 7)).frame
     expect(flat.right / RAD).toBeCloseTo(400 * 360 / (256 * 128), 3)
-    expect(Math.asin(flat.top) / RAD).toBeCloseTo(12.70, 1)
-    expect(Math.asin(flat.bottom) / RAD).toBeCloseTo(7.28, 1)
+    expect(Math.atan(Math.sinh(flat.top)) / RAD).toBeCloseTo(12.70, 1)
+    expect(Math.atan(Math.sinh(flat.bottom)) / RAD).toBeCloseTo(7.28, 1)
   })
 
   test('without resampling a line goes without its stretches beyond one side of the rectangle', () => {
