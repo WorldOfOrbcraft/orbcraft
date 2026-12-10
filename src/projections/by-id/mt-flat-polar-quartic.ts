@@ -1,6 +1,7 @@
 // McBryde–Thomas flat-polar quartic alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-quartic`.
 import {geoMtFlatPolarQuartic} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.2214414691, -1.3256542962], [2.2214414691, 1.3256542962]]

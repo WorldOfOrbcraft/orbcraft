@@ -1,6 +1,7 @@
 // Bonne (standard parallel 45°) alone: the entry `@dajiaohuang/orbcraft/projections/bonne`.
 import {geoBonne} from 'd3-geo-projection'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.1354150924, -2.4833550566], [2.1354150924, 1.5707963268]]

@@ -1,6 +1,7 @@
 // Transverse Mercator alone: the entry `@dajiaohuang/orbcraft/projections/transverse-mercator`.
 import {geoTransverseMercator} from 'd3-geo'
-import {registerProjection, type ProjectionDefinition, type UnitBounds} from '../../core/projection'
+import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
+import {registerProjection} from '../../core/projectionRegistry'
 // π written out: Bun keeps `-Math.PI` in a bundle as if it could run code, and the call around it.
 const PI = 3.141592653589793
 
