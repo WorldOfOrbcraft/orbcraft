@@ -96,8 +96,9 @@ describe('matchZoom of the four azimuthal maps, written out', () => {
 describe('the bounds of the azimuthal maps as closed forms', () => {
   // docs/zoom-names-0155.md: measureUnitBounds samples d3's clip circle, inside the closed form by the clip margin of d3
   // (180° − 0.001° for the equal-area and equidistant discs) or by its sampling (tan 71°, tan 60°: 3e-8 and 4e-8), and 7e-9 outside
-  // it for the equal-area disc, where d3's formula is noisy next to the antipode.
-  const closed = {'azimuthal-equal-area': [2, 1e-8], 'azimuthal-equidistant': [Math.PI, 6e-6], stereographic: [Math.tan(71 * Math.PI / 180), 1e-7], gnomonic: [Math.sqrt(3), 1e-7]}
+  // it for the equal-area disc, where d3's formula is noisy next to the antipode. Since 0.15.6 the measure climbs between
+  // its samples (docs/proj-0156.md) and finds more of that noise: 1.8e-7 outside the disc.
+  const closed = {'azimuthal-equal-area': [2, 2e-7], 'azimuthal-equidistant': [Math.PI, 6e-6], stereographic: [Math.tan(71 * Math.PI / 180), 1e-7], gnomonic: [Math.sqrt(3), 1e-7]}
   test.each(Object.keys(closed))('%s', id => {
     const [radius, tolerance] = closed[id], definition = byId(id), measured = measureUnitBounds(definition.create)
     expect(definition.bounds()).toEqual([[-radius, -radius], [radius, radius]])
