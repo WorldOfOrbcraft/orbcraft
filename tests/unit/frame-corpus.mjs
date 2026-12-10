@@ -70,9 +70,18 @@ export function meridionalRing(random, projection) {
  * path than of the whole. A share `meridians` of the geometries are made of points on exact meridians and the poles
  * (`meridional`, `meridionalRing`). A share `crowd` of the lines are crowds: a MultiLineString of many short lines
  * in a few clusters, as a coastline is, and now and then a long line (`crowdOf`). `differs` counts geometries of
- * which d3 draws another path when `viewGeometry` judges every stretch by itself (`viewRuns.on` false).
+ * which d3 draws another path when `viewGeometry` judges every stretch by itself (`viewRuns.on` false). Each
+ * geometry is viewed twice, and both are counted in `wrong`: the first view makes no runs or groups of lines, the
+ * second one judges them. Lines are judged on views that show most of the sphere too, unless `whole` is true
+ * (`LINES_WHOLE_FROM`).
  */
-export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, onWrong}) {
+export function runCorpus(options) {
+  // Lines are judged on every view, also where the view shows most of the sphere and lines would go to d3 as they are.
+  const before = viewRuns.whole
+  viewRuns.whole = options.whole ?? false
+  try {return corpus(options)} finally {viewRuns.whole = before}
+}
+function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, onWrong}) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
   const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
@@ -159,6 +168,9 @@ export function runCorpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDR
       let whole
       // d3 itself fails on a few lines under a wide clip circle.
       try {whole = drawn(projection, geometry)} catch {continue}
+      // The first view of a geometry judges its lines stretch by stretch; the second one also judges runs and groups.
+      const first = inView(geometry)
+      if (!same(whole, drawn(projection, first))) {stats.wrong++; onWrong?.({projection, geometry, viewed: first, name})}
       const viewed = inView(geometry)
       if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
       if (crowd > 0) {
