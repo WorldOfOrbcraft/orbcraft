@@ -1,23 +1,29 @@
 #!/usr/bin/env bun
 // Bundled size of every entry of a built package, and of a few imports that sites make.
 //
-//   bun tools/perf/entry-sizes.mjs [packageRoot] [--json]
+//   bun tools/perf/entry-sizes.mjs [packageRoot] [--json] [--d3]
 //
 // packageRoot is a checkout whose dist/ is built (default: this one). Each entry is bundled
 // alone as `export * from '<entry>'` (the probes import named symbols) with Bun.build, minified,
 // for the browser (`/server` for Node); dependencies and peer dependencies stay external, so the
-// numbers are the package's own code. gzip is zlib level 9. Workers, WASM and other assets an entry points at by
+// numbers are the package's own code. With --d3, d3-geo and d3-geo-projection are bundled as a
+// site bundles them. gzip is zlib level 9. Workers, WASM and other assets an entry points at by
 // URL are not counted; WASM inlined in a script is.
+//
+// The frame probes import a culling function and register the frames of some maps
+// (`registerProjectionFrame`), as a site that draws those maps does; a package from before 0.15.3
+// has no frames to register and carries the formulas of all thirteen maps, so there the probe is
+// the function alone.
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {gzipSync} from 'node:zlib'
 
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
-const json = process.argv.includes('--json')
+const json = process.argv.includes('--json'), withD3 = process.argv.includes('--d3')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})]
-  .flatMap(name => [name, name + '/*'])
+  .filter(name => !withD3 || !name.startsWith('d3-')).flatMap(name => [name, name + '/*'])
 
 /** What sites import from the entries they share; a probe is skipped where a symbol does not exist. */
 const probes = [
@@ -39,6 +45,11 @@ const probes = [
   ['/editor decodeProject, encodeProject', './editor', ['decodeProject', 'encodeProject']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
 ]
+/** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
+const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
+const CATALOGUE_FRAMES = ['stereographicFrame', 'azimuthalEqualAreaFrame', 'azimuthalEquidistantFrame', 'gnomonicFrame', 'sinusoidalFrame', 'mollweideFrame', 'eckert4Frame', 'robinsonFrame']
+const frameSets = [['Equal Earth + orthographic', ['equalEarthFrame', 'orthographicFrame']], ['equirectangular', ['equirectangularFrame']], ['all thirteen', [...CORE_FRAMES, ...CATALOGUE_FRAMES]]]
+const frameProbes = ['drawRegions', 'viewGeometry'].flatMap(symbol => frameSets.map(([label, frames]) => [`/overlays ${symbol}, frames: ${label}`, symbol, frames]))
 
 const work = mkdtempSync(join(tmpdir(), 'orbcraft-sizes-'))
 async function measure(name, code, target = 'browser') {
@@ -67,6 +78,16 @@ try {
     const exported = await import(join(root, target.import)).catch(() => null)
     if (exported && symbols.some(symbol => !(symbol in exported))) continue
     rows.push({name, probe: true, ...await measure('probe ' + name, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, target.import))}\n`)})
+  }
+  const at = entry => JSON.stringify(join(root, pkg.exports[entry].import))
+  const registers = 'registerProjectionFrame' in (await import(join(root, pkg.exports['.'].import)).catch(() => ({})))
+  for (const [name, symbol, frames] of frameProbes) {
+    const core = frames.filter(frame => CORE_FRAMES.includes(frame)), catalogue = frames.filter(frame => CATALOGUE_FRAMES.includes(frame))
+    const code = `import {${symbol}} from ${at('./overlays')}\n` + (!registers ? '' :
+      `import {registerProjectionFrame${core.map(frame => ', ' + frame).join('')}} from ${at('.')}\n` +
+      (catalogue.length ? `import {${catalogue.join(', ')}} from ${at('./projections')}\n` : '') +
+      `registerProjectionFrame(${frames.join(', ')})\n`) + `export {${symbol}}\n`
+    rows.push({name, probe: true, ...await measure('frames ' + name, code)})
   }
 } finally {
   rmSync(join(work), {recursive: true, force: true})
