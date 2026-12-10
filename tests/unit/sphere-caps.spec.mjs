@@ -543,10 +543,21 @@ describe('what a view of a sphere needs of a shape', () => {
     // On the cut and in view, as a cap round a pole that reaches the equator is: all of it.
     const wide = [[Array.from({length: 49}, (_, i) => offset([100, 50], (i % 48) * 7.5, 45))]]
     expect(capState(view, capOfPolygons(wide))).toBe(1)
-    // Under a clip circle wider than a quarter turn nothing is told of the cut.
-    const stereographic = sphereView(geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))
-    expect(capState(stereographic, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(1)
+    // Under a clip circle wider than a quarter turn, on the cut but wholly outside the circle: asked of d3's start of the circle.
+    const behind = geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), stereographic = sphereView(behind)
+    expect(capState(stereographic, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(3)
+    // It lies on the meridian of that start, where the last digits might tell otherwise: all of it.
     expect(seamHeld(stereographic, capOfPolygons([[ring(-80, 30, 3)]]), unitsIn([[ring(-80, 30, 3)]]))).toBe(false)
+    // Round a pole of the turned sphere, wholly outside the circle: nothing, as d3 draws.
+    const tilted = geoStereographic().rotate([-100, -60]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), southern = sphereView(tilted)
+    const cap = [[ring(10, -87, 4)]]
+    expect(capState(southern, capOfPolygons(cap))).toBe(3)
+    expect(seamHeld(southern, capOfPolygons(cap), unitsIn(cap))).toBe(true)
+    expect(commands(tilted, {type: 'Polygon', coordinates: cap[0]})).toEqual([])
+    // Wound the other way, d3 reads it as the rest of the globe and draws the whole disc: all of it.
+    const rest = [[ring(10, -87, 4, 24, false)]]
+    expect(capOfPolygons(rest)).toBeNull()
+    expect(commands(tilted, {type: 'Polygon', coordinates: rest[0]}).length).toBeGreaterThan(0)
   })
 
   test('at the cut of the map: nothing is drawn of rings that d3 joins inside their cap', () => {
