@@ -135,3 +135,105 @@ branch after the change above):
 | `robinson-table` | the Robinson table is d3-geo-projection's | 6 | frame-maps, frame-split |
 | `mollweide-iteration` | Mollweide iterates as d3-geo-projection does | 6 | frame-maps, frame-split |
 | `gnomonic-shape` | the gnomonic frame is azimuthal | 12 | frame-maps, frame-split, circle-poles, cull-exact, view-cost, view-geometry, view-runs |
+
+## Winkel tripel: a third shape of frame
+
+Azeroth and Stellaris draw Winkel tripel, which the culling did not know by its formula: its maps
+were culled by the cap of what the clip rectangle shows, as any unknown map. Neither shape of 0.15.3
+describes it. It is not pseudocylindrical: its parallels are curves, so y depends on the longitude as
+well as the latitude, and x is not the longitude times a function of the latitude (the Aitoff half of
+it is not linear in the longitude). Nor is it azimuthal: there is no middle about which a point goes
+to s(X) times (Y, Z). It has a shape that the bounds of a cap can still be read from, and that Aitoff
+and Hammer have too:
+
+- **`monotone`** (`ProjectionFrame.shape`): x is odd in the turned longitude and even in the turned
+  latitude, y the other way round; x rises with the longitude and its size falls away from the
+  equator; y rises with the latitude and its size away from the middle meridian.
+
+Over a cap that keeps clear of the poles and of the cut, as under a pseudocylindrical map, the turned
+longitudes lie between `west` and `east` and the sines of latitude between `least` and `most`, and
+in that box x is largest at `east`, at the latitude nearest the equator when `east` lies east of the
+middle meridian and at the farthest when it lies west; y is largest at `most`, at the longitude
+farthest from the middle when `most` lies north of the equator and at the nearest when it lies south;
+the least x and y the other way round. Everything d3 passes to the clip rectangle of what the cap
+holds is the map of a point of the cap, so the cap lies beyond a side when that corner does.
+
+`beyondFrame` reads the four corners as it reads f of a pseudocylindrical map: x and y of the formula
+at 65 × 65 points (the longitudes i / 64 of a half turn, the latitudes whose sines are j / 64), made on
+the first call for the formula and kept by it; a value is read off the grid point on the side of its
+cell that its bound asks for (the size of x rises with the longitude and falls with the latitude, the
+size of y rises with both), with the relative room `ROOM`, and the answer is yes when the corners
+taken on the side that favours the cap put it beyond a side, no when those on the other side do not,
+and the formula's at the four corners themselves otherwise. `shownShare` sums the 64 bands of
+latitude of equal area, each with the share of 129 longitudes, a 64th of a half turn apart, at which
+the rectangle holds the middle of the band, off the same grid (the middles of the bands are its rows
+of odd j). Under a clip circle it is NaN, as for a pseudocylindrical map.
+
+The frame is d3-geo-projection 4.0.0's `winkel3Raw` on its `aitoffRaw`, written out step for step in
+`src/projections/by-id/winkel-tripel.ts` (`winkelTripelFrame`, from `/projections` and from
+`/projections/winkel-tripel`; the definition of `winkel-tripel` carries it, so `createProjection`,
+`registerProjection`, `registerExtendedProjections` and `register()` register it). A map made with
+d3-geo-projection's `geoWinkel3()` is known by it, turned as the sphere is turned; one turned on the
+canvas or mirrored is not.
+
+Proof (`tests/unit/frame-monotone.spec.mjs`, and the corpus run by name so that the counts of the
+thirteen maps stay those of 0.15.3):
+
+- the formula is `geoWinkel3Raw`'s to the bit at 20,000 points, and has the shape at 1,608,402
+  points along 201 meridians and 201 parallels;
+- `beyondFrame` answers as the formula does at the corners of the box on over 60,000 caps at and
+  across the sides of 400 seeded views, and on 12,000 caps whose box has a corner on a grid point or
+  a ten-billionth of a radian beside it, with a side through the map of that corner a
+  hundred-billionth of it either way (about half of them beyond);
+- no point of a cap it puts beyond a side is drawn into the rectangle (200 views, 300 points of each
+  of over 2,000 caps);
+- `shownShare` lies within 0.03 of the share of 40,000 points of the sphere on 200 views;
+- the corpus of `frame-corpus.mjs` on Winkel tripel alone (`maps: ['geoWinkel3']`), twenty seeds of
+  26 views, with crowds and lines on meridians, lines judged and given whole: d3 draws the same of
+  every geometry, first and second view, command for command; and so it does under clip circles with
+  polygons round the poles (`runPolarCorpus` with `cylinders: ['geoWinkel3']`, 600 views).
+
+On a larger run (twenty seeds of 130 views, whole on and off: 5,200 views, 62,400 geometries, each
+viewed twice; and 1,200 polar views) not one geometry differs, and d3 is given 40.4 million of the
+115.2 million points of the lines (35 %) instead of 68.1 million (59 %) with the frame unregistered;
+6,138 polygons are left out instead of 3,842, and of the polar corpus 1.34 million ring points are
+given instead of 1.40 million. The corpus of the thirteen maps gives the same counts as 0.15.3, to
+the point (3,000 views and 2,000 polar views of seed 7; and the twenty seeds of `view-cost`).
+
+The shape costs a bundle that does not draw Winkel tripel about 1.2 kB minified, 0.43 kB gzip
+(`caps` +966 bytes, `viewShare` +289, `frames` +30, Azeroth's map chunk measured as above); the
+formula itself is in the Winkel tripel entry only.
+
+Contract:
+
+- `ProjectionFrame.shape` is `'azimuthal' | 'pseudocylindrical' | 'monotone'`. A frame a site writes
+  itself with `monotone` asserts that shape: the culling leaves out what the formula puts beyond a
+  side by its corners.
+- `ViewFrame` (`sphereView(projection).frame`) has `monotone: boolean`; `cylindrical` stays true for a
+  pseudocylindrical map only.
+- `winkelTripelFrame` from `/projections` and `/projections/winkel-tripel`; the definition of
+  `winkel-tripel` carries it (`ProjectionDefinition.frame`), and `projectionCatalog` has fourteen
+  definitions with a frame.
+- Aitoff and Hammer have the shape (sampled as above), and are not given frames here: each would be
+  its formula written out in its `by-id` module and a run of the corpus.
+
+### Conic and transverse Mercator maps: not done
+
+- **Transverse Mercator.** d3's `geoTransverseMercator` turns the sphere a quarter turn more about
+  the axis through the middle of the map than its `rotate()` reports (it adds 90° to the third
+  angle and takes it off again when asked). `sphereView` takes the turn from `rotate()`, finds that
+  the projection does not bring its points back, and trusts nothing of it: such a map is not culled
+  at all, frame or no frame. A frame would need `sphereView` to find the hidden quarter turn (by
+  probing with it) and take its marks, its seam and its frame from the turn d3 applies, and the
+  frame itself is Mercator with x and y exchanged (x of the latitude alone, y the longitude), which
+  is neither shape: a fourth reading of the box, or a transposed pseudocylindrical one. That is a
+  change to the trust of `sphereView`, which all of the culling stands on, and not cheap.
+- **Conic maps.** A conic map puts a point at ρ(φ) times (sin nλ, cos nλ) about the apex, with n
+  and ρ fixed by the standard parallels: each pair of parallels is another formula, so a frame would
+  be made per pair (a `conicFrame(parallels)` that a site calls with the parallels it draws, and
+  that `frameOf` can know only to the bit of d3's raw function for them). The bound of a cap is the
+  box of an annular sector (the angles nλ between `west` and `east`, ρ between its values at the
+  latitudes), read off the corners and the axis crossings of the sector, with the sign of n and the
+  conformal map's ρ that grows without bound at a pole to be handled. Feasible, but a new shape of
+  frame with parameters and its own tests and corpus, for maps that no site draws today; left for
+  when one does.

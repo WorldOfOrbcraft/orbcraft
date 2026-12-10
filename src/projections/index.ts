@@ -54,7 +54,7 @@ export {registerProjection, registeredProjections, projectionDefinition, corePro
 export {projectionNames, type ProjectionName} from '../core/projectionNames'
 export {measureUnitBounds, measuredBounds} from './define'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from '../core/frames'
-export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame} from './frames'
+export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame, winkelTripelFrame} from './frames'
 
 /**
  * Every projection here has an inverse, so it can be panned, zoomed about a point, picked and drawn as a terrain

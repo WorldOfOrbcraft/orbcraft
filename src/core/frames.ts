@@ -9,14 +9,17 @@ import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth
  * - `azimuthal`: a point whose turned unit vector is (X, Y, Z) goes to s(X) times (Y, Z), with s positive and falling
  *   as X grows. Known only under a clip circle, as d3 makes such a map;
  * - `pseudocylindrical`: x is the longitude times f of the latitude and y is g of the latitude, with g rising and f
- *   even and falling away from the equator.
+ *   even and falling away from the equator;
+ * - `monotone`: x is odd in the longitude and even in the latitude, y the other way round; x rises with the longitude
+ *   and its size falls away from the equator, and y rises with the latitude and its size away from the middle
+ *   meridian (Winkel tripel, Aitoff, Hammer). Pseudocylindrical maps have this shape too, and are read faster as such.
  *
  * Registering a frame asserts that shape: the culling leaves out what the formula puts beyond the clip rectangle, so
  * a formula that does not have it can leave out what d3 draws. `tests/unit/frame-maps.spec.mjs` samples the
- * thirteen frames of the library for it.
+ * fourteen frames of the library for it.
  */
 export interface ProjectionFrame {
-  shape: 'azimuthal' | 'pseudocylindrical'
+  shape: 'azimuthal' | 'pseudocylindrical' | 'monotone'
   raw(lambda: number, phi: number): [number, number]
 }
 

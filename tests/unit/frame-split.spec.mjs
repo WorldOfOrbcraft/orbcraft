@@ -49,22 +49,22 @@ describe('frames are registered one map at a time', () => {
   test('registerProjection and registerExtendedProjections register the frames of the definitions that have one', () => {
     expect(fresh(`
       catalogue.registerExtendedProjections(['mollweide', 'winkel-tripel', 'gnomonic'])
-      out.push(frames.registeredProjectionFrames().map(f => [f.shape, f === catalogue.mollweideFrame || f === catalogue.gnomonicFrame]))
-      out.push(sphereView(framed(d3p.geoMollweide().scale(900))).frame.cylindrical, sphereView(framed(d3p.geoWinkel3().scale(900)))?.frame ?? null)
+      out.push(frames.registeredProjectionFrames().map(f => [f.shape, f === catalogue.mollweideFrame || f === catalogue.gnomonicFrame || f === catalogue.winkelTripelFrame]))
+      out.push(sphereView(framed(d3p.geoMollweide().scale(900))).frame.cylindrical, sphereView(framed(d3p.geoWinkel3().scale(900))).frame.monotone, sphereView(framed(d3p.geoAitoff().scale(900)))?.frame ?? null)
       catalogue.registerExtendedProjections()
       out.push(frames.registeredProjectionFrames().length)
       out.push(catalogue.projectionCatalog.filter(d => d.frame).map(d => d.id))`))
-      .toEqual([[['azimuthal', true], ['pseudocylindrical', true]], true, null, 8,
-        ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide', 'robinson', 'eckert-4', 'sinusoidal']])
+      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 9,
+        ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide', 'robinson', 'winkel-tripel', 'eckert-4', 'sinusoidal']])
   })
   test('/projections/<id>: register() registers the frame of its map, and createProjection then knows the map', () => {
-    const ids = ['stereographic', 'azimuthal-equal-area', 'azimuthal-equidistant', 'gnomonic', 'sinusoidal', 'mollweide', 'eckert-4', 'robinson']
-    const urls = Object.fromEntries([...ids, 'winkel-tripel'].map(id => [id, JSON.parse(source(`src/projections/by-id/${id}.ts`))]))
+    const ids = ['stereographic', 'azimuthal-equal-area', 'azimuthal-equidistant', 'gnomonic', 'sinusoidal', 'mollweide', 'eckert-4', 'robinson', 'winkel-tripel']
+    const urls = Object.fromEntries([...ids, 'aitoff'].map(id => [id, JSON.parse(source(`src/projections/by-id/${id}.ts`))]))
     expect(fresh(`
       const ids = ${JSON.stringify(ids)}, urls = ${JSON.stringify(urls)}
       // A map without a frame registers none.
-      const winkel = await import(urls['winkel-tripel'])
-      winkel.register()
+      const aitoff = await import(urls['aitoff'])
+      aitoff.register()
       out.push(frames.registeredProjectionFrames().length)
       for (const id of ids) {
         const entry = await import(urls[id])
@@ -75,8 +75,9 @@ describe('frames are registered one map at a time', () => {
         const made = core.createProjection(id, {longitude: 30, latitude: 20, zoom: 2}, {width: 800, height: 500})
         const view = sphereView(made)
         out.push([id, after.length - before, after.includes(entry.definition.frame), entry.definition === catalogue.extendedProjections.find(d => d.id === id),
-          view?.frame?.raw === entry.definition.frame.raw, view?.frame?.cylindrical === (entry.definition.frame.shape === 'pseudocylindrical')])
-      }`)).toEqual([0, ...ids.map(id => [id, 1, true, true, true, true])])
+          view?.frame?.raw === entry.definition.frame.raw, view?.frame?.cylindrical === (entry.definition.frame.shape === 'pseudocylindrical'),
+          view?.frame?.monotone === (entry.definition.frame.shape === 'monotone')])
+      }`)).toEqual([0, ...ids.map(id => [id, 1, true, true, true, true, true])])
   })
   test('a site that makes its d3 maps itself registers their frames, once however often', () => {
     expect(fresh(`
@@ -121,12 +122,12 @@ describe('a bundle carries the formulas of the frames it registers', () => {
     // Two frames and no other (Bun keeps the names of unused imports from an external module, not what used them).
     expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(2)
   })
-  test('the thirteen frames registered carry them all', async () => {
+  test('the fourteen frames registered carry them all', async () => {
     const code = await bundle(`import {drawRegions} from ${file('src/overlays/index.ts')}\nimport * as frames from ${file('src/projections/frames.ts')}\n` +
       `import {registerProjectionFrame, equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame} from ${file('src/index.ts')}\n` +
       `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\n`)
     for (const mark of Object.values(marks)) expect(code).toContain(mark)
-    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(13)
+    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(14)
     const alone = await bundle(`export {drawRegions} from ${file('src/overlays/index.ts')}\n`)
     expect(gzipSync(code).length - gzipSync(alone).length).toBeGreaterThan(500)
   })
