@@ -1,7 +1,7 @@
 export * from './tectonics'
 export * from './erosion'
 export * from './worker'
-export * from './sphereGrid'
+export {sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
 export * from './hydrology'
 export * from './climate'
 export * from './biomes'
