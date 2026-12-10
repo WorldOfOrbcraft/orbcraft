@@ -6,11 +6,21 @@ import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal} from 'd3-geo-proje
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
+import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame} from '../../src/core/frames.ts'
+import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame} from '../../src/projections/frames.ts'
 
 const RAD = Math.PI / 180
 
 export const PSEUDOCYLINDRICAL = {geoEqualEarth, geoNaturalEarth1, geoMollweide, geoSinusoidal, geoEckert4, geoRobinson, geoMercator, geoEquirectangular}
 export const AZIMUTHAL = {geoOrthographic, geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoGnomonic}
+/** The frames of the thirteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
+export const FRAMES = {
+  geoEqualEarth: equalEarthFrame, geoNaturalEarth1: naturalEarthFrame, geoMollweide: mollweideFrame, geoSinusoidal: sinusoidalFrame, geoEckert4: eckert4Frame,
+  geoRobinson: robinsonFrame, geoMercator: mercatorFrame, geoEquirectangular: equirectangularFrame, geoOrthographic: orthographicFrame,
+  geoStereographic: stereographicFrame, geoAzimuthalEqualArea: azimuthalEqualAreaFrame, geoAzimuthalEquidistant: azimuthalEquidistantFrame, geoGnomonic: gnomonicFrame,
+}
+// FRAMELESS=1 runs the corpus with no frame registered: every map is culled without its formula.
+if (!process.env.FRAMELESS) registerProjectionFrame(...Object.values(FRAMES))
 
 /** What d3 draws of a geometry: the calls it makes on a canvas, one after the other. */
 export const drawn = (projection, geometry) => {
