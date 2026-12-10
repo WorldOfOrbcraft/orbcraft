@@ -1,5 +1,10 @@
 import {geoIdentity, geoMercator, geoOrthographic, geoPath, geoStereographic, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
 import {viewGeometry} from '../../dist/overlays.js'
+import {mercatorFrame, orthographicFrame, registerProjectionFrame} from '../../dist/orbcraft.js'
+import {stereographicFrame} from '../../dist/projections.js'
+
+// The maps here are made with d3 itself, not with createProjection: the culling knows them by the frames registered.
+registerProjectionFrame(mercatorFrame, orthographicFrame, stereographicFrame)
 
 type Position = [number, number]
 type Shape = GeoPermissibleObjects
