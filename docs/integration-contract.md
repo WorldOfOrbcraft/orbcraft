@@ -322,6 +322,127 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.3 (four lines of work: map formulas registered one map at a
+time, editor and projection APIs, `/bundler`, and the cost of `viewGeometry`;
+every new option left out behaves as 0.15.2 did; the full write-ups are
+`docs/cull-split.md`, `docs/editor-api.md`, `docs/bundling.md` and
+`docs/view-cost.md`; sizes against 0.15.2: `docs/entry-sizes.md`):
+
+- **The view culling knows a map by a registered frame.** Since 0.15.0 the
+  culling of `/overlays` (`viewGeometry`, `drawRegions`, `warmRegionPaths`,
+  `createRegionPainter` and what is built on them) knows thirteen maps by their
+  formula (`sphereView(projection).frame`). In 0.15.3 each formula is a
+  `ProjectionFrame`, `{shape: 'azimuthal' | 'pseudocylindrical', raw(lambda,
+  phi)}`, and the culling knows only the maps whose frame is registered:
+  - `createProjection(id, ...)` (directly or through `mountMapView`) registers
+    the frame of every map it makes, in the realm where it makes it (a worker
+    that makes its own projection registers in that worker);
+    `registerProjection(definition)`, `registerExtendedProjections` and
+    `register()` of `/projections/<id>` register the frames of the definitions
+    they register (`ProjectionDefinition.frame?: ProjectionFrame`).
+  - **A site that makes its d3 projections itself** (`geoOrthographic()`,
+    `geoEqualEarth()`, ... handed to `viewGeometry` or `drawRegions`) must
+    register the frames of the maps it draws, once, before drawing:
+    `registerProjectionFrame(equalEarthFrame, orthographicFrame, ...)`. Without
+    that, such a map is culled by its clip circle and the cap of what its clip
+    rectangle shows, as any unknown map: d3 draws the same picture, but is
+    given more of what lies off the map, so the frame is slower (with no frame
+    registered the thirteen-map corpus gives d3 23.4 million of 35.0 million
+    points instead of 16.9 million). Nothing warns about a missing frame.
+  - `registerProjectionFrame(...frames)` and `registeredProjectionFrames()`
+    (`.` and `/projections`); registering twice changes nothing, registration
+    is global to the realm and cannot be undone, and the order changes only
+    how many formulas are tried (at most one matches a projection, at ten
+    points, azimuthal ones only under a clip circle).
+  - The thirteen frames: `equalEarthFrame`, `mercatorFrame`,
+    `orthographicFrame`, `equirectangularFrame`, `naturalEarthFrame` from `.`
+    (also re-exported by `/projections`); `stereographicFrame`,
+    `azimuthalEqualAreaFrame`, `azimuthalEquidistantFrame`, `gnomonicFrame`,
+    `sinusoidalFrame`, `mollweideFrame`, `eckert4Frame`, `robinsonFrame` from
+    `/projections`, each also from its own `/projections/<id>`. A bundle carries
+    the formulas it registers and no other. The four azimuthal frames are the
+    raw functions on which the catalogue draws those maps (d3-geo 3.1.2's, to
+    the bit); a map d3 makes itself is known by them all the same.
+  - Registering a frame asserts that the formula has its shape (azimuthal:
+    s(X)·(Y, Z) with s positive and falling; pseudocylindrical: x = λ·f(φ),
+    y = g(φ), g rising, f even and falling away from the equator). The
+    library's thirteen are sampled for it by the unit tests; nothing checks a
+    frame a site writes itself.
+- **`viewGeometry` costs less, and gives lines whole on far views.**
+  - `beyondFrame` reads a frame from tables made on its first call (f or s at
+    129 grid points, and the latitudes where the map crosses the top and the
+    bottom) and evaluates the formula only for a cap within a few millionths
+    of a side; every answer is the formula's.
+  - The first view of a geometry makes only the caps of its stretches, as
+    0.15.0 did; the caps of whole lines and runs, and the groups of a
+    MultiLineString, are made by its second view. What is returned is the
+    same on both.
+  - **The 55% rule.** Where the view's clip rectangle shows 55% of the
+    sphere's surface or more (`LINES_WHOLE_FROM`, internal; measured for maps
+    whose frame is known), every LineString and MultiLineString is returned as
+    it is (the argument itself), so d3 strokes it whole. Polygons are still
+    judged. The orthographic globe never shows more than half the sphere, so it
+    always judges; plane frames are not affected; a map without a registered
+    frame never takes the rule. Homo's phone views reach 0.55 at the zooms
+    where its own exceptions (a canvas over half the map's box) gave lines to
+    d3 whole, so those exceptions can go.
+  - The kept caps live in WeakMaps keyed by the input arrays; nothing in the
+    input is changed.
+- **`VectorEditor` on a plane, on click, with hover** (`/editor`, and
+  `useVectorEditor` of `/react/editor`):
+  - `surface: 'plane'` (default `'sphere'`, fixed for the editor's life):
+    positions are `[x, y]` in the host's units, never wrapped, clamped or
+    checked against degrees, only NaN and ±Infinity refused; edges are straight;
+    `move-feature` translates; the outer ring is clockwise with y up; picking
+    uses the even-odd rule; the pointer functions take a `PlaneView` (an affine
+    `[x, y] → pixel` with `invert`, `geoIdentity` is one). `VectorEditState`
+    gains an optional `surface`; `applyCommand`, `checkPosition`, `fixWinding`,
+    `validateGeometry`, `validateFeature`, `selfIntersection`, `snapPointer`,
+    `pickFeature` and `pointerToLonLat` take an optional surface; new
+    `pointerToPlane`, `segmentsMeet`, `ringsContain`, `ringArea2`, `lerp`,
+    `translationBetween`. A 0.15.2 state has no `surface` and stays on the
+    sphere.
+  - `addOn: 'click'` (default `'press'`, as 0.15.2) with `clickTolerancePx`
+    (default 4 CSS px): a draw tool adds at pointer up, only if the pointer
+    never moved farther than the tolerance, so a host can pan on drag while a
+    draw tool is chosen. The select tool grabs on press either way.
+    `pointerCancel()` drops a pending click and takes back a drag without a
+    history step.
+  - `subscribeHover(listener)` tells each change of the hover snap (null on the
+    select tool and on `pointerLeave()`); `subscribe` listeners still hear only
+    state changes.
+- **Projection names and fitting** (`.` and `/projections`):
+  `projectionNames`, the id, name, family and properties of all 50 as plain
+  data (1.5 kB gzip alone, no d3); `fitZoom(kind, viewport, margin = 0)`, the
+  zoom at which the whole world of a registered projection fits the viewport
+  `margin` px clear of every edge with the camera at 0°, 0°, not clamped (an
+  unregistered id throws the unknown-projection error, a custom projection
+  without `bounds` throws, a margin that leaves no room is a `RangeError`).
+- **`/projections/<id>`**: one entry per catalogue id (the pattern export
+  `./projections/*`, exactly the 45 ids of `extendedProjectionIds`), exporting
+  `definition` (the very object `/projections` holds) and `register()`, and
+  for the eight maps with a frame, that frame. The four azimuthal maps
+  (`azimuthal-equal-area`, `azimuthal-equidistant`, `stereographic`,
+  `gnomonic`) are now written on d3-geo's public `geoProjection` with d3-geo
+  3.1.2's raw functions, scales and clip angles (every point, inverse and
+  outline equal to d3's, to the bit), so a lazy entry leaves none of d3's
+  azimuthal code in the importer's chunk. Under Vite a page that loads two
+  azimuthal maps later grows by 133 B gzip with the entries, against 721 B with
+  `registerExtendedProjections`.
+- **`/bundler`** (build time only, nothing reaches a browser bundle):
+  `splitModules({include?})`, a Vite, Rollup and Rolldown plugin (`enforce:
+  'pre'`, `apply: 'build'`) that splits d3-geo's and d3-array's single
+  published files (`DEFAULT_SPLIT_MODULES`) into a module for each group of
+  declarations, so a chunk loaded on demand carries the d3 only it uses
+  instead of putting it in the first screen's chunk. Each binding is declared
+  once, so every function is the same object in every chunk; a module it
+  cannot split exactly is left whole. Do not put `d3-` modules in a
+  `manualChunks` group with it; a worker that loads d3 parts on demand needs
+  it in `worker.plugins` too. It replaces the sites' own d3-geo copy plugins
+  (Stellaris `surface-d3-geo`, Azeroth `lazy-d3-geo-copy`). Under Vite 8 a lazy
+  `/projections` adds 313 B gzip to the first screen instead of 950 B, a lazy
+  `/editor` 181 B instead of 807 B.
+
 Fixed in 0.15.2 (tree shaking of the core projection module; no export and no
 behaviour changed; sizes against 0.15.1: `docs/entry-sizes.md`):
 

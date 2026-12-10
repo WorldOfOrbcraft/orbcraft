@@ -1,6 +1,6 @@
 # Editor and projection APIs asked for by the sites
 
-Contract of what was added on `next` after 0.15.2 for the atlas sites (Azeroth: plane maps, click versus drag, a
+Contract of what was added in 0.15.3 (`docs/integration-contract.md`, "Added in 0.15.3") for the atlas sites (Azeroth: plane maps, click versus drag, a
 preview of the next segment, projection menus, fitting the world; Arda: loading two azimuthal maps on demand). Every
 option left out behaves as 0.15.2 did. The rest of the editor is in `docs/editing.md`, the catalogue in
 `docs/projections.md`, the sizes in `docs/entry-sizes.md`.

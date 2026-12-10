@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.2 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.2.tgz
+gh release download v0.15.3 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.3.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,17 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.3
+
+在 0.15.2 上增加四项，新选项不传时与 0.15.2 行为相同。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.3」，细节见 [cull-split](docs/cull-split.md)、[editor-api](docs/editor-api.md)、[bundling](docs/bundling.md)、[view-cost](docs/view-cost.md)。
+
+- **视图筛选按投影注册公式**：`/overlays` 的视图筛选（`viewGeometry`、`drawRegions`、`createRegionPainter` 等）只认识已注册 `ProjectionFrame` 的投影，打包时只带上注册了的公式。`createProjection`（含 `mountMapView`）、`registerProjection`、`registerExtendedProjections` 与 `/projections/<id>` 的 `register()` 会自动注册。**自己用 d3 创建投影（如 `geoOrthographic()`）再交给筛选的站点，必须在绘制前调用 `registerProjectionFrame(orthographicFrame, ...)`**；不注册时画面仍与 d3 一致，只是筛不掉画布外的部分，更慢，也没有警告。十三种 frame：`.` 导出核心五种，`/projections` 与各 `/projections/<id>` 导出另外八种。
+- **viewGeometry 开销修复**：`beyondFrame` 改为查首次调用时建好的格点表，只在离边缘百万分之几以内才算公式；几何第一次出现时只建分段的球冠，第二次才建整线、连段和分组。**55% 规则**：投影公式已知、裁剪矩形显示的球面达到 55% 或以上时，线（LineString、MultiLineString）原样返回给 d3，多边形照常判断；正射地球最多显示一半球面，总是判断；平面不受影响。Homo 在 `AtlasMap.tsx` 里为海岸线跳过 `viewGeometry` 的两处例外可以删掉。
+- **编辑器与投影 API**：`VectorEditor` 新增 `surface: 'plane'`（平面坐标，直线边）、`addOn: 'click'`（松开且未拖动才加点，拖动可平移地图）与 `subscribeHover`；新增 `projectionNames`（50 种投影的名称数据，不带 d3）与 `fitZoom`；每种投影一个入口 `/projections/<id>`，四种方位投影改写在 d3 的 `geoProjection` 上，按需加载时不再把 d3 的方位投影代码留在首屏分块。
+- **`/bundler`**：`splitModules()` 是 Vite、Rollup、Rolldown 通用的构建插件，把 d3-geo 与 d3-array 拆成按声明分组的模块。Vite 8 下按需加载 `/projections` 让首屏增加 313 B gzip（不用插件为 950 B），`/editor` 为 181 B（807 B）。Stellaris 的 `surface-d3-geo` 与 Azeroth 的 `lazy-d3-geo-copy` 插件可以换成它。
+
+体积（gzip，对 0.15.2，依赖外置）：`.` +2,003 B（`projectionNames` 与 `fitZoom`，按名导入时不带），`/projections` +2,938 B，`/overlays` +1,101 B，`viewGeometry` +1,032 B，`drawRegions` +204 B，`/editor` +1,025 B，`/react/editor` +967 B，`/projections` 的 `measureUnitBounds` −378 B；`/bundler` 为新入口，只在构建时运行。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.2
 
