@@ -29,6 +29,15 @@ export interface VectorEditorOptions {
   newId?: (features: readonly VectorFeature[]) => string
   /** Style given to drawn features. */
   style?: (kind: 'point' | 'line' | 'polygon') => Omit<VectorFeature, 'id' | 'geometry'>
+  /** Added in 0.15.6: a press of the select tool on nothing leaves the selection as it is and only reports
+   * `action: 'deselect'`, for a host that clears the selection itself (or not, when the press starts a pan). Default
+   * false: the press clears it, as before. `pointerDown`'s own `keepSelection` overrides this for one press. */
+  keepSelection?: boolean
+}
+/** Added in 0.15.6: options of one press (see `VectorEditor.pointerDown`). */
+export interface PointerDownOptions {
+  /** Whether a press of the select tool on nothing keeps the selection; default the editor's `keepSelection`. */
+  keepSelection?: boolean
 }
 /** What a press did (see `VectorEditor.pointerDown`):
  * - `drag-vertex`: the select tool grabbed a vertex (or a point), which now follows the pointer.
@@ -36,7 +45,7 @@ export interface VectorEditorOptions {
  * - `drag-feature`: the select tool grabbed a feature (an edge of one not selected, or the inside of a polygon), which
  *   now moves with the pointer.
  * - `select`: the select tool picked a feature but no position lies under the pointer to drag it from.
- * - `deselect`: the select tool pressed nothing; the selection is cleared.
+ * - `deselect`: the select tool pressed nothing; the selection is cleared, unless `keepSelection` (0.15.6) keeps it.
  * - `add`: a draw tool added a point or a draft vertex. `finish`: a press closed a polygon or ended a line.
  * - `pending`: under `addOn: 'click'` a draw tool waits for the release to tell a click from a drag.
  * - `none`: a draw tool found no position under the pointer, or the draft could not be finished. */
@@ -110,11 +119,11 @@ export class VectorEditor {
   /** A press of the pointer. On the sphere `projection` is the d3 projection shown now; on a plane, the PlaneView.
    * Returns what the press did, so that a host can tell whether the editor took the gesture (`dragging`) without
    * calling `pickFeature` first; callers that ignore the result see the editor behave as in 0.15.4. */
-  pointerDown(pixel: Pixel, projection: EditorProjection): PointerDownResult {
+  pointerDown(pixel: Pixel, projection: EditorProjection, options?: PointerDownOptions): PointerDownResult {
     if (this.value.tool !== 'select' && this.options.addOn === 'click') {this.press = {pixel, moved: false}; return {action: 'pending', dragging: false, hit: null}}
-    return this.add(pixel, projection)
+    return this.add(pixel, projection, options?.keepSelection)
   }
-  private add(pixel: Pixel, projection: EditorProjection): PointerDownResult {
+  private add(pixel: Pixel, projection: EditorProjection, keep?: boolean): PointerDownResult {
     const {tool} = this.value, tolerance = this.options.snap?.tolerancePx ?? 10
     const done = (action: PointerDownAction, hit: PickResult | null = null): PointerDownResult => ({action, dragging: DRAGS.includes(action), hit})
     if (tool === 'point') {
@@ -133,7 +142,10 @@ export class VectorEditor {
       return done(at ? 'add' : 'none')
     }
     const hit = pickFeature(this.value.features, projection, pixel, tolerance, this.surface)
-    if (!hit) {this.select(null); return done('deselect')}
+    if (!hit) {
+      if (!(keep ?? this.options.keepSelection)) this.select(null)
+      return done('deselect')
+    }
     const featureId = hit.featureId
     if (hit.vertex) {
       const vertex = hit.vertex
