@@ -66,5 +66,6 @@ test('the new entries and functions carry only themselves', async () => {
   expect(sizes.groups).toBeLessThan(600)
   expect(sizes.describe).toBeLessThan(1500)
   expect(sizes.pointers).toBeLessThan(2200)
-  expect(sizes.profile).toBeLessThan(6000)
+  // 0.20.0: placement precision, frames without distances, open far ends (docs/model-0200.md).
+  expect(sizes.profile).toBeLessThan(6500)
 }, 60000)

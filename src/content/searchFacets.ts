@@ -95,6 +95,40 @@ export const natureFacet: FacetDefinition = /* @__PURE__ */ claimFacet('nature',
 /** `realm`: `realm` for entities that are realms off the map. */
 export const realmFacet: FacetDefinition = {name: 'realm', entity: e => e.realm ? ['realm'] : undefined}
 
+function* precisions(...placements: (Placement | undefined)[]): Generator<string> {
+  for (const placement of placements) if (placement && typeof placement.precision === 'string') yield placement.precision
+}
+/**
+ * `precision` (0.20.0, optional: not in `PROVENANCE_FACETS`): how finely an item's placements
+ * were placed (`city`, `country`, …; a region without its own placement takes its layer's).
+ */
+export const precisionFacet: FacetDefinition = {
+  name: 'precision',
+  entity: e => precisions(...(e.places ?? []).map(p => p.placement)),
+  event: e => precisions(e.placement),
+  dispersal: d => precisions(...d.legs.flatMap(l => [l.from, l.to, ...(l.via ?? [])].map(a => a.placement))),
+  regionLayer: l => precisions(l.placement),
+  region: (r, l) => precisions(r.placement ?? l.placement),
+}
+function* pointed(entity: ContentEntity): Generator<string> {
+  for (const p of entity.cites ?? []) if (typeof p?.source === 'string') yield p.source
+  for (const n of entity.names ?? []) for (const p of n.cites ?? []) if (typeof p?.source === 'string') yield p.source
+}
+/**
+ * `cites` (0.20.0, optional): the source ids an entity's pointers name (its own `cites` and its
+ * names'), to filter by "found in this work" without putting pointers in the reader's text.
+ */
+export const citesFacet: FacetDefinition = {name: 'cites', entity: e => pointed(e)}
+/**
+ * `source` (0.20.0, optional): every source id behind an item: its claims' links and, for an
+ * entity, its pointers (`cites`). Wider than `cites`; pick one of the two.
+ */
+export const sourceFacet: FacetDefinition = /* @__PURE__ */ (() => {
+  const links = (claims: readonly Claim[]) => claims.flatMap(c => c.links.map(l => l.sourceId))
+  const base = claimFacet('source', links)
+  return {...base, entity: (e: ContentEntity, c: FacetContext) => [...links(c.claimsOf(e)), ...pointed(e)]}
+})()
+
 /** The provenance facets: placement, verification, locator, checked, nature, realm. */
 export const PROVENANCE_FACETS: readonly FacetDefinition[] = [placementFacet, verificationFacet, locatorFacet, checkedFacet, natureFacet, realmFacet]
 

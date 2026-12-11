@@ -199,7 +199,7 @@ describe('#135 placing from descriptions', () => {
     expect(places.get('e').position[1]).toBeCloseTo(0.5, 9)
     expect(bearingOf('ese')).toBe(112.5)
     expect(Number.isNaN(bearingOf('up'))).toBe(true)
-    expect(Object.keys(PLACE_DESCRIBERS).sort()).toEqual(['at', 'beside', 'between', 'centre', 'stacked', 'tenths'])
+    expect(Object.keys(PLACE_DESCRIBERS).sort()).toEqual(['at', 'beside', 'between', 'centre', 'stacked', 'tenths', 'toward'])
   })
   test('the same points as rune-world-atlas scripts/placing.ts', () => {
     const {regions, places: described, unitKm} = syntheticWorld(6, 20)
