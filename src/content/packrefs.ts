@@ -33,6 +33,7 @@ export function visitEvent(event: ContentEvent, v: PackRefVisitor): void {
   claims(event.outcome?.claims, v)
   for (const cause of event.causes ?? []) for (const link of cause.claims) v.source(link.sourceId)
   if (event.frame !== undefined) v.frame(event.frame)
+  claims(event.placement?.claims, v)
 }
 
 export function visitEntity(entity: ContentEntity, v: PackRefVisitor): void {
@@ -42,7 +43,9 @@ export function visitEntity(entity: ContentEntity, v: PackRefVisitor): void {
   for (const place of entity.places ?? []) {
     claims(place.claims, v)
     if (place.frame !== undefined) v.frame(place.frame)
+    claims(place.placement?.claims, v)
   }
+  if (entity.realm?.frame !== undefined) v.frame(entity.realm.frame)
 }
 
 export function visitRelation(relation: ContentRelation, v: PackRefVisitor): void {
@@ -56,6 +59,8 @@ export function visitDispersal(dispersal: Dispersal, v: PackRefVisitor): void {
     if (leg.from.frame !== undefined) v.frame(leg.from.frame)
     if (leg.to.frame !== undefined) v.frame(leg.to.frame)
     for (const via of leg.via ?? []) if (via.frame !== undefined) v.frame(via.frame)
+    claims(leg.from.placement?.claims, v); claims(leg.to.placement?.claims, v)
+    for (const via of leg.via ?? []) claims(via.placement?.claims, v)
     if (typeof leg.frame === 'object' && 'world' in leg.frame) v.frame(leg.frame.world)
     if (leg.ephemeris !== undefined) v.ephemeris(leg.ephemeris)
   }
@@ -68,7 +73,8 @@ export function visitTree(tree: LineageTree, v: PackRefVisitor): void {
 
 export function visitLayer(layer: RegionLayer, v: PackRefVisitor): void {
   claims(layer.claims, v)
-  for (const region of layer.regions) claims(region.claims, v)
+  claims(layer.placement?.claims, v)
+  for (const region of layer.regions) {claims(region.claims, v); claims(region.placement?.claims, v)}
   if (layer.frame !== undefined) v.frame(layer.frame)
 }
 

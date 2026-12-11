@@ -1,4 +1,4 @@
-import type {AgeInterval, Calendar, LocalizedText, TimeAxis, TimeSystem} from './types'
+import type {AgeInterval, Calendar, LocalizedText, OrdinalCalendar, OrdinalEra, TimeAxis, TimeSystem} from './types'
 import {localeNumber} from './numberFormat'
 
 /**
@@ -56,9 +56,24 @@ export function axisToYear(calendar: Extract<Calendar, {kind: 'year-count'}>, va
   const year = calendar.epochOffset - value
   return calendar.noYearZero && year <= 0 ? year - 1 : year
 }
-/** Values in a calendar's own units to the axis. */
+/** Values in a calendar's own units to the axis. An ordinal calendar has no units: use `eraInterval`. */
 export function toAxis(calendar: Calendar, value: number): number {
+  if (calendar.kind === 'ordinal') throw new RangeError(`${calendar.id} is ordinal: it has eras, not units`)
   return calendar.kind === 'scaled' ? Number((value * calendar.factor).toPrecision(15)) : yearToAxis(calendar, value)
+}
+
+/**
+ * The era of an ordinal calendar that holds an axis value. Bounds are closed and the older era
+ * wins a bound two eras share, unless `bound` says the value ends an interval (`older`: the era
+ * it closes from above, i.e. the younger of the two) or starts one (`younger`: the older of the two).
+ */
+export function eraAt(calendar: OrdinalCalendar, value: number, bound?: 'older' | 'younger'): OrdinalEra | undefined {
+  let found: OrdinalEra | undefined
+  for (const era of calendar.eras) if (value <= era.older && value >= era.younger) {
+    if (bound !== 'older' || value > era.younger) return era
+    found = era
+  }
+  return found
 }
 
 function isLeap(year: number) {return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0}
@@ -86,6 +101,7 @@ function formatIsoDate(iso: string, language: Lang): string {
 
 /** One axis value in a calendar. */
 export function formatInCalendar(calendar: Calendar, value: number, language: Lang = 'en'): string {
+  if (calendar.kind === 'ordinal') {const era = eraAt(calendar, value); return era ? text(era.name, language) : '?'}
   if (calendar.kind === 'scaled') return `${trim(value / calendar.factor, calendar.digits ?? 3)} ${text(calendar.unit, language)}`
   const year = axisToYear(calendar, value)
   const before = year < 0
@@ -121,7 +137,11 @@ export function formatTime(interval: AgeInterval, system: TimeSystem | TimeAxis 
   }
   const unit = calendar.kind === 'scaled' ? ` ${text(calendar.unit, language)}` : ''
   let body: string
-  if (interval.older === interval.younger && !interval.openOlder && !interval.openYounger) body = one(interval.older, interval.dates?.older, interval.olderUncertainty) + unit
+  if (calendar.kind === 'ordinal') {
+    const name = (value: number, bound: 'older' | 'younger') => {const era = eraAt(calendar, value, bound); return era ? text(era.name, language) : '?'}
+    const older = interval.openOlder ? '?' : name(interval.older, 'older'), younger = interval.openYounger ? '?' : name(interval.younger, 'younger')
+    body = older === younger ? older : `${older}–${younger}`
+  } else if (interval.older === interval.younger && !interval.openOlder && !interval.openYounger) body = one(interval.older, interval.dates?.older, interval.olderUncertainty) + unit
   else {
     const older = interval.openOlder ? '?' : one(interval.older, interval.dates?.older, interval.olderUncertainty)
     const younger = interval.openYounger ? '?' : one(interval.younger, interval.dates?.younger, interval.youngerUncertainty)

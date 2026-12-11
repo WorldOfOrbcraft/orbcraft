@@ -35,7 +35,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
     // entry has to be placed in one of these lists.
     const bare = ['graph', 'graph/kernel', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'worlds',
-      'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'perf', 'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours',
+      'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'perf', 'data', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours',
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'guides', 'labels', 'bundler', 'site',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',

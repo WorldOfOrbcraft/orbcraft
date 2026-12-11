@@ -1,0 +1,594 @@
+import {localeNumber} from './numberFormat'
+import {locatorField, locatorKind, locatorProblems, placementBasis, textPolicyProblems} from './provenance'
+import {eraAt, timeSystemOf} from './calendar'
+import {nestingTree, type NestNode} from './frames'
+import {MODEL_PROFILE, type PackProblem} from './pack'
+import type {AuditCoverage, AuditRule} from './audit'
+import type {ContentProfile, ContentRegistry, FieldValidator} from './registry'
+import type {WorldDefinition} from './world'
+import type {
+  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceRef, Region, RegionLayer, RelativeTime, WorldFrame,
+} from './types'
+
+export {
+  PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems,
+} from './provenance'
+export {MODEL_PROFILE}
+
+/**
+ * `/content/model` (0.17.0): the provenance, time and nesting fields of the content model. The
+ * fields are types of `/content` (`Placement`, `CitationLocator`, `PackTextPolicy`,
+ * `RelativeTime`, ordinal calendars, `RealmInfo`, `PlaceLevel`, `NameRecord.verification`,
+ * schematic frames), and outlines, chunks, merges and the audit's reference checks carry them;
+ * this entry checks them (`modelProblems`, `modelProfile`, `modelRules`), resolves, formats and
+ * arranges them. A site that does not use them pays nothing for this entry. Nothing here
+ * modifies its input.
+ *
+ * Extension points, all without changing the library: placement bases and locator kinds
+ * (`ContentProfile.placementBases`, `.locatorKinds`, with their own `format`), field validators
+ * (`ContentProfile.fieldValidators`, run by `modelProblems`), audit rules (`AuditRule`, in
+ * `AuditOptions.rules` or `ContentProfile.auditRules`), and any `PackValidator`.
+ */
+
+export type {NestNode}
+type Lang = keyof LocalizedText
+
+// ---------------------------------------------------------------------------------------------
+// Validation and audit
+
+const near = (a: number, b: number) => a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+
+/**
+ * Problems with the 0.17.0 fields of a pack, beside `validateContentPack`'s: text policy,
+ * placements (known basis; a scientific basis only in a measured frame; only schematic ones in
+ * schematic frames; their claims exist), citation locators (by kind), name verification, ordinal
+ * calendars and intervals, relative times (well formed; bounds equal to their resolution when
+ * the anchor is in the pack), realms (their places off the map frames), place levels, and the
+ * registry's field validators. `world` adds its frames and primary frame. The pack is not modified.
+ */
+export function modelProblems(pack: ContentPack, options: {registry?: ContentRegistry; world?: WorldDefinition} = {}): PackProblem[] {
+  const registry = options.registry ?? options.world?.registry
+  const problems: PackProblem[] = []
+  const frames = new Map<string, WorldFrame>([...(options.world?.frames ?? []), ...(pack.frames ?? [])].map(f => [f.id, f]))
+  const frameOf = (id: string | undefined) => frames.get(id ?? options.world?.primaryFrame ?? '')
+  const claimIds = new Set((pack.claims ?? []).map(c => c.id))
+  if (pack.textPolicy !== undefined) problems.push(...textPolicyProblems(pack))
+  for (const claim of pack.claims ?? []) for (const link of claim.links ?? []) if (link.locator !== undefined) {
+    for (const message of locatorProblems(link.locator, registry)) problems.push({path: `claims/${claim.id}`, message})
+  }
+  let ordinals: OrdinalCalendar[] | undefined
+  for (const calendar of timeSystemOf(pack.timeAxis).calendars) if (calendar.kind === 'ordinal') {
+    (ordinals ??= []).push(calendar)
+    for (const message of checkOrdinalCalendar(calendar)) problems.push({path: 'timeAxis', message})
+  }
+  let anchors: Map<string, AgeInterval | undefined> | undefined
+  const interval = (path: string, value: AgeInterval | undefined) => {
+    if (!value) return
+    if (value.basis === 'ordinal') {
+      if (!ordinals) problems.push({path, message: 'an ordinal interval needs an ordinal calendar in the time system'})
+      else for (const bound of [value.older, value.younger]) if (!ordinals.some(calendar => eraAt(calendar, bound))) problems.push({path, message: `${bound} lies in no era of an ordinal calendar`})
+    }
+    const relative = value.relative
+    if (relative === undefined) return
+    const at = `${path}/relative`
+    let anchor: {older: number; younger: number} | undefined
+    if (typeof relative?.anchor === 'string') {
+      if (!anchors) {
+        anchors = new Map()
+        for (const event of pack.events ?? []) anchors.set(event.ref, event.time)
+        for (const entity of pack.entities ?? []) if (!anchors.has(entity.ref)) anchors.set(entity.ref, entity.time)
+      }
+      anchor = anchors.get(relative.anchor)
+    } else if (Number.isFinite(relative?.anchor?.value)) anchor = {older: relative.anchor.value, younger: relative.anchor.value}
+    else {problems.push({path: at, message: 'anchor must be a ref or a finite value'}); return}
+    const bounds = relativeInterval(relative, anchor ?? {older: 0, younger: 0})
+    if (!bounds) problems.push({path: at, message: 'malformed relative time (direction, amount, approx, tolerance or upTo)'})
+    else if (anchor && (!near(bounds.older, value.older) || !near(bounds.younger, value.younger) || !bounds.openOlder !== !value.openOlder || !bounds.openYounger !== !value.openYounger))
+      problems.push({path: at, message: 'the bounds differ from those of the relative statement: resolve them again (resolveRelativeTimes)'})
+  }
+  const placed = (path: string, placement: Placement | undefined, frameId: string | undefined) => {
+    if (placement === undefined) return
+    const at = `${path}/placement`
+    const frame = frameOf(frameId)
+    const basis = typeof placement?.basis === 'string' ? placementBasis(placement.basis, registry) : undefined
+    if (!basis) {if (!registry?.open) problems.push({path: at, message: `unknown placement basis ${placement?.basis}`})}
+    else if (frame && basis.nature === 'scientific' && frame.nature !== 'measured') problems.push({path: at, message: `a ${basis.id} placement needs a measured frame; ${frame.id} is ${frame.nature}`})
+    if (frame?.shape === 'schematic' && basis?.nature !== 'illustrative') problems.push({path: at, message: `positions in schematic frame ${frame.id} are schematic`})
+    for (const id of placement?.claims ?? []) if (!claimIds.has(id)) problems.push({path: at, message: `unknown claim ${id}`})
+  }
+  for (const entity of pack.entities ?? []) {
+    const base = `entities/${entity.ref}`
+    interval(`${base}/time`, entity.time)
+    entity.datings?.forEach(d => interval(`${base}/datings/${d.id}`, d.time))
+    entity.names?.forEach((name, i) => {
+      if (name.verification !== undefined && name.verification !== 'verified' && name.verification !== 'unverified') problems.push({path: `${base}/names/${i}`, message: `unknown name verification ${name.verification}`})
+    })
+    const realm = entity.realm
+    if (realm !== undefined && (!realm || typeof realm !== 'object')) problems.push({path: `${base}/realm`, message: 'realm must be an object'})
+    else if (realm?.frame !== undefined && frames.size && !frames.has(realm.frame)) problems.push({path: `${base}/realm`, message: `unknown frame ${realm.frame}`})
+    entity.places?.forEach((place, i) => {
+      const at = `${base}/places/${i}`
+      interval(`${at}/time`, place.time)
+      placed(at, place.placement, place.frame)
+      if (place.level !== undefined && !Number.isInteger(place.level?.index)) problems.push({path: `${at}/level`, message: 'level index must be an integer'})
+      // A realm is off the map: its places are in its own frame or in schematic frames.
+      const frame = frameOf(place.frame)
+      if (realm && frame && frame.shape !== 'schematic' && frame.id !== realm.frame) problems.push({path: at, message: `realm ${entity.ref} is off the map, but this place is in ${frame.shape} frame ${frame.id}`})
+    })
+  }
+  for (const event of pack.events ?? []) {
+    const base = `events/${event.id}`
+    interval(`${base}/time`, event.time)
+    event.datings?.forEach(d => interval(`${base}/datings/${d.id}`, d.time))
+    event.phases?.forEach(p => interval(`${base}/phases/${p.id}`, p.time))
+    placed(base, event.placement, event.frame)
+  }
+  for (const relation of pack.relations ?? []) interval(`relations/${relation.id}/time`, relation.time)
+  for (const dispersal of pack.dispersals ?? []) for (const leg of dispersal.legs ?? []) {
+    const base = `dispersals/${dispersal.id}/legs/${leg.id}`
+    interval(base, leg.time)
+    const legFrame = typeof leg.frame === 'object' && 'world' in leg.frame ? leg.frame.world : leg.from?.frame
+    for (const anchor of [leg.from, leg.to, ...(leg.via ?? [])]) placed(base, anchor?.placement, anchor?.frame ?? legFrame)
+  }
+  for (const layer of pack.regionLayers ?? []) {
+    const base = `regionLayers/${layer.id}`
+    interval(`${base}/time`, layer.time)
+    placed(base, layer.placement, layer.frame)
+    for (const region of layer.regions ?? []) placed(`${base}/${region.id}`, region.placement, layer.frame)
+  }
+  for (const a of pack.regionAssignments ?? []) interval(`regionAssignments/${a.id}/time`, a.time)
+  if (registry?.fieldValidators?.length) runFieldValidators(pack, registry, problems)
+  return problems
+}
+
+/** Runs the registry's field validators over the items they target, in pack order. */
+function runFieldValidators(pack: ContentPack, registry: ContentRegistry, problems: PackProblem[]) {
+  const byTarget = new Map<string, FieldValidator[]>()
+  for (const v of registry.fieldValidators!) {const list = byTarget.get(v.target); if (list) list.push(v); else byTarget.set(v.target, [v])}
+  const run = (target: string, item: object, path: string) => {
+    for (const v of byTarget.get(target) ?? []) {
+      const attribute = v.field.startsWith('attributes.') ? v.field.slice(11) : undefined
+      const value = attribute !== undefined ? (item as {attributes?: Record<string, unknown>}).attributes?.[attribute] : (item as Record<string, unknown>)[v.field]
+      if (value === undefined) {if (v.required) problems.push({path, message: `${v.field} is required`}); continue}
+      for (const message of v.check(value, item, {pack, registry, path}) ?? []) problems.push({path, message})
+    }
+  }
+  const each = <T extends object>(target: string, items: readonly T[] | undefined, path: (item: T) => string) => {
+    if (byTarget.has(target)) for (const item of items ?? []) run(target, item, path(item))
+  }
+  each('source', pack.sources, s => `sources/${s.id}`)
+  each('claim', pack.claims, c => `claims/${c.id}`)
+  each('entity', pack.entities, e => `entities/${e.ref}`)
+  if (byTarget.has('place')) for (const e of pack.entities ?? []) e.places?.forEach((place, i) => run('place', place, `entities/${e.ref}/places/${i}`))
+  each('event', pack.events, e => `events/${e.id}`)
+  each('relation', pack.relations, r => `relations/${r.id}`)
+  each('dispersal', pack.dispersals, d => `dispersals/${d.id}`)
+  each('regionLayer', pack.regionLayers, l => `regionLayers/${l.id}`)
+  if (byTarget.has('region')) for (const l of pack.regionLayers ?? []) for (const r of l.regions) run('region', r, `regionLayers/${l.id}/${r.id}`)
+  each('frame', pack.frames, f => `frames/${f.id}`)
+}
+
+/** Every placement of a pack with its path and ref, in pack order. */
+function* placementsOf(pack: ContentPack): Generator<{placement: Placement; path: string; ref?: string}> {
+  for (const e of pack.entities ?? []) for (const [i, p] of (e.places ?? []).entries()) if (p.placement) yield {placement: p.placement, path: `entities/${e.ref}/places/${i}`, ref: e.ref}
+  for (const e of pack.events ?? []) if (e.placement) yield {placement: e.placement, path: `events/${e.id}`, ref: e.ref}
+  for (const d of pack.dispersals ?? []) for (const l of d.legs) for (const a of [l.from, l.to, ...(l.via ?? [])]) if (a.placement) yield {placement: a.placement, path: `dispersals/${d.id}/legs/${l.id}`, ref: d.ref}
+  for (const l of pack.regionLayers ?? []) {
+    if (l.placement) yield {placement: l.placement, path: `regionLayers/${l.id}`, ref: l.ref}
+    for (const r of l.regions) if (r.placement) yield {placement: r.placement, path: `regionLayers/${l.id}/${r.id}`, ref: r.ref}
+  }
+}
+/**
+ * Audit rules for the 0.17.0 fields, each reporting only what a pack uses: `names-only`
+ * (error: what the text policy forbids), `unverified-placement` (info, with totals
+ * `placement:<basis>`), `unverified-name` (info), `locators` (coverage `locators.checked`) and
+ * `model-counts` (totals `realms`, `relativeTimes`, `levels`).
+ */
+export const modelRules: readonly AuditRule[] = [
+  {code: 'names-only', severity: 'error', check: pack => pack.textPolicy === undefined ? [] : textPolicyProblems(pack)},
+  {
+    code: 'unverified-placement', severity: 'info',
+    check: function* (pack) {for (const p of placementsOf(pack)) if (p.placement.basis === 'unverified') yield {ref: p.ref, path: `${p.path}/placement`, message: 'placed, not yet checked'}},
+    totals: pack => {
+      const out: Record<string, number> = {}
+      for (const {placement} of placementsOf(pack)) out[`placement:${placement.basis}`] = (out[`placement:${placement.basis}`] ?? 0) + 1
+      return out
+    },
+  },
+  {
+    code: 'unverified-name', severity: 'info',
+    check: function* (pack) {
+      for (const e of pack.entities ?? []) for (const [i, n] of (e.names ?? []).entries()) if (n.verification === 'unverified') yield {ref: e.ref, path: `entities/${e.ref}/names/${i}`, message: `"${n.text}" (${n.language}) is to be checked against its source`}
+    },
+  },
+  {
+    code: 'locators', severity: 'info',
+    coverage: pack => {
+      let of = 0, have = 0
+      for (const c of pack.claims ?? []) for (const l of c.links) if (l.locator) {of++; if (l.locator.checked) have++}
+      return of ? [{metric: 'locators.checked', have, of} satisfies AuditCoverage] : []
+    },
+  },
+  {
+    code: 'model-counts', severity: 'info',
+    totals: pack => {
+      let realms = 0, levels = 0, relativeTimes = 0
+      const count = (t: AgeInterval | undefined) => {if (t?.relative) relativeTimes++}
+      for (const e of pack.entities ?? []) {
+        if (e.realm) realms++
+        count(e.time); e.datings?.forEach(d => count(d.time))
+        for (const p of e.places ?? []) {if (p.level) levels++; count(p.time)}
+      }
+      for (const e of pack.events ?? []) {count(e.time); e.datings?.forEach(d => count(d.time)); e.phases?.forEach(p => count(p.time))}
+      for (const r of pack.relations ?? []) count(r.time)
+      for (const d of pack.dispersals ?? []) for (const l of d.legs) count(l.time)
+      for (const l of pack.regionLayers ?? []) count(l.time)
+      for (const a of pack.regionAssignments ?? []) count(a.time)
+      const out: Record<string, number> = {}
+      if (realms) out.realms = realms
+      if (levels) out.levels = levels
+      if (relativeTimes) out.relativeTimes = relativeTimes
+      return out
+    },
+  },
+]
+
+/**
+ * The profile of the 0.17.0 model fields (id `orbcraft.model`): its validator is `modelProblems`
+ * (which also runs the registry's field validators) and its audit rules `modelRules`. Compose it
+ * into a world's profiles (`defineWorld({profiles: [coreProfile, modelProfile, ...]})`) so that
+ * `validateContentPack` and `auditContentPack(pack, {registry})` check the new fields; a pack that
+ * declares a text policy fails validation without it.
+ */
+export const modelProfile: ContentProfile = {
+  id: MODEL_PROFILE, label: {en: 'Content model 0.17', zh: '内容模型 0.17'},
+  validators: [(pack, registry, options) => modelProblems(pack, {registry, world: options?.world})],
+  auditRules: modelRules,
+}
+
+const say = (t: LocalizedText | undefined, language: Lang) => t ? (language === 'zh' ? t.zh : undefined) ?? t.en : undefined
+
+// ---------------------------------------------------------------------------------------------
+// Relative times
+
+export interface ResolvedTimes {
+  /** The pack with every relative interval set to its resolution; unchanged items are shared. */
+  pack: ContentPack
+  /** Paths of the intervals whose bounds changed. */
+  changed: string[]
+  /** Anchors that are not in the pack or have no time, cycles of anchors and malformed statements. */
+  problems: {path: string; message: string}[]
+}
+/**
+ * Sets every interval stated relative to an anchor (`AgeInterval.relative`) to the bounds the
+ * statement gives (`relativeInterval`), after resolving its anchor if that is relative too: a
+ * re-dated event carries through to everything dated from it. Anchors are events and entities
+ * of the pack (their `time`), or `resolveAnchor` for refs defined elsewhere. Intervals of entities
+ * (time, datings, places), events (time, datings, phases), relations, legs, region layers and
+ * assignments are resolved. Copy-on-write; O(items + relative intervals).
+ */
+export function resolveRelativeTimes(pack: ContentPack, options: {resolveAnchor?: (ref: ContentRef) => {older: number; younger: number} | undefined} = {}): ResolvedTimes {
+  const changed: string[] = [], problems: ResolvedTimes['problems'] = []
+  const owners = new Map<ContentRef, {time: AgeInterval | undefined; path: string}>()
+  for (const e of pack.events ?? []) owners.set(e.ref, {time: e.time, path: `events/${e.id}/time`})
+  for (const e of pack.entities ?? []) if (!owners.has(e.ref)) owners.set(e.ref, {time: e.time, path: `entities/${e.ref}/time`})
+  const done = new Map<ContentRef, AgeInterval | undefined>(), active = new Set<ContentRef>()
+  const anchorOf = (ref: ContentRef, path: string): {older: number; younger: number} | undefined => {
+    if (done.has(ref)) return done.get(ref)
+    const owner = owners.get(ref)
+    if (!owner) {
+      const outside = options.resolveAnchor?.(ref)
+      if (!outside) problems.push({path, message: `anchor ${ref} is not in the pack`})
+      return outside
+    }
+    if (active.has(ref)) {problems.push({path, message: `anchors form a cycle through ${ref}`}); return undefined}
+    active.add(ref)
+    const time = fix(owner.time, owner.path, false)
+    active.delete(ref)
+    if (!time) problems.push({path, message: `anchor ${ref} has no time`})
+    done.set(ref, time)
+    return time
+  }
+  const seen = new Set<string>()
+  function fix(value: AgeInterval | undefined, path: string, record = true): AgeInterval | undefined {
+    const r = value?.relative
+    if (!value || !r) return value
+    const anchor = typeof r.anchor === 'string' ? anchorOf(r.anchor, `${path}/relative`) : r.anchor && Number.isFinite(r.anchor.value) ? {older: r.anchor.value, younger: r.anchor.value} : undefined
+    if (!anchor) {if (typeof r.anchor !== 'string') problems.push({path: `${path}/relative`, message: 'anchor must be a ref or a finite value'}); return value}
+    const b = relativeInterval(r, anchor)
+    if (!b) {problems.push({path: `${path}/relative`, message: 'malformed relative time'}); return value}
+    if (b.older === value.older && b.younger === value.younger && !b.openOlder === !value.openOlder && !b.openYounger === !value.openYounger) return value
+    const next: AgeInterval = {...value, older: b.older, younger: b.younger}
+    delete next.openOlder; delete next.openYounger
+    if (b.openOlder) next.openOlder = true
+    if (b.openYounger) next.openYounger = true
+    if (record && !seen.has(path)) {seen.add(path); changed.push(path)}
+    return next
+  }
+  // An owner's own time is resolved once (as an anchor) and reused.
+  const ownTime = (ref: ContentRef, value: AgeInterval | undefined, path: string) => {
+    if (!value?.relative) return value
+    const out = (owners.get(ref)?.time === value ? anchorOf(ref, path) as AgeInterval | undefined : fix(value, path, false)) ?? value
+    if (out !== value && !seen.has(path)) {seen.add(path); changed.push(path)}
+    return out
+  }
+  const list = <T>(items: readonly T[] | undefined, each: (item: T, index: number) => T): T[] | undefined => {
+    if (!items) return undefined
+    let out: T[] | undefined
+    for (let i = 0; i < items.length; i++) {const next = each(items[i], i); if (next !== items[i]) (out ??= items.slice())[i] = next}
+    return out ?? (items as T[])
+  }
+  const timed = <T extends {time?: AgeInterval}>(item: T, path: string): T => {
+    const time = fix(item.time, path)
+    return time === item.time ? item : {...item, time}
+  }
+  const out: ContentPack = {...pack}
+  if (pack.events) out.events = list(pack.events, e => {
+    const base = `events/${e.id}`
+    const time = ownTime(e.ref, e.time, `${base}/time`)!
+    const datings = list(e.datings, d => timed(d, `${base}/datings/${d.id}`))
+    const phases = list(e.phases, p => timed(p, `${base}/phases/${p.id}`))
+    return time === e.time && datings === e.datings && phases === e.phases ? e : {...e, time, ...(datings ? {datings} : {}), ...(phases ? {phases} : {})}
+  })
+  if (pack.entities) out.entities = list(pack.entities, e => {
+    const base = `entities/${e.ref}`
+    const time = ownTime(e.ref, e.time, `${base}/time`)
+    const datings = list(e.datings, d => timed(d, `${base}/datings/${d.id}`))
+    const places = list(e.places, (p, i) => p.time?.relative ? timed(p, `${base}/places/${i}/time`) : p)
+    return time === e.time && datings === e.datings && places === e.places ? e : {...e, ...(time ? {time} : {}), ...(datings ? {datings} : {}), ...(places ? {places} : {})}
+  })
+  if (pack.relations) out.relations = list(pack.relations, r => timed(r, `relations/${r.id}/time`))
+  if (pack.dispersals) out.dispersals = list(pack.dispersals, d => {
+    const legs = list(d.legs, l => timed(l, `dispersals/${d.id}/legs/${l.id}/time`))!
+    return legs === d.legs ? d : {...d, legs}
+  })
+  if (pack.regionLayers) out.regionLayers = list(pack.regionLayers, l => timed(l, `regionLayers/${l.id}/time`))
+  if (pack.regionAssignments) out.regionAssignments = list(pack.regionAssignments, a => timed(a, `regionAssignments/${a.id}/time`))
+  return {pack: changed.length ? out : pack, changed, problems}
+}
+
+const APPROX: Record<RelativeTime['approx'], {en: [string, string]; zh: [string, string]}> = {
+  exact: {en: ['', ''], zh: ['', '']},
+  about: {en: ['about ', ''], zh: ['约', '']},
+  'more-than': {en: ['more than ', ''], zh: ['', '多']},
+  'less-than': {en: ['less than ', ''], zh: ['不到', '']},
+}
+/**
+ * A relative time for a reader: the source's `wording` when there is one in the language,
+ * otherwise built from the statement ("more than 1,000 years before the Sundering",
+ * 「大分裂之前1,000多年」). `anchor` names the anchor; without it the
+ * phrase is "… years ago" / 「…年前」 (the anchor taken as the present of the narrative).
+ */
+export function formatRelativeTime(relative: RelativeTime, options: {language?: Lang; anchor?: string; unit?: LocalizedText} = {}): string {
+  const language = options.language ?? 'en'
+  const own = say(relative.wording, language)
+  if (own && (language === 'en' || relative.wording?.[language])) return own
+  const words = APPROX[relative.approx] ?? APPROX.exact
+  const n = localeNumber(relative.amount, language === 'zh' ? 'zh-CN' : 'en-US')
+  if (language === 'zh') {
+    const [pre, post] = words.zh, unit = say(options.unit, 'zh') ?? '年'
+    const span = `${pre}${n}${post}${unit}`
+    const dir = relative.direction === 'before' ? '前' : '后'
+    return options.anchor ? `${options.anchor}之${dir}${span}` : `${span}${dir}`
+  }
+  const [pre] = words.en, unit = say(options.unit, 'en') ?? (relative.amount === 1 ? 'year' : 'years')
+  const span = `${pre}${n} ${unit}`
+  return options.anchor ? `${span} ${relative.direction} ${options.anchor}` : `${span} ${relative.direction === 'before' ? 'ago' : 'later'}`
+}
+
+// ---------------------------------------------------------------------------------------------
+// Citation locators
+
+const FIELD_WORDS: Record<string, {en: string; zh: string}> = {
+  volume: {en: 'vol. ', zh: '卷'}, part: {en: 'part ', zh: '部'}, chapter: {en: 'ch. ', zh: '章'}, section: {en: '§', zh: '节'}, page: {en: 'p. ', zh: '页'},
+  area: {en: '', zh: ''}, quest: {en: 'quest ', zh: '任务'}, item: {en: 'item ', zh: '物品'}, version: {en: 'v', zh: '版本'},
+  title: {en: '', zh: ''}, revision: {en: 'rev. ', zh: '修订'}, anchor: {en: '#', zh: '#'}, url: {en: '', zh: ''}, accessed: {en: 'accessed ', zh: '访问于'},
+  sheet: {en: 'sheet ', zh: '图幅'}, grid: {en: 'grid ', zh: '网格'},
+}
+const ORDER = ['volume', 'part', 'chapter', 'section', 'page', 'area', 'quest', 'item', 'version', 'title', 'revision', 'anchor', 'url', 'accessed', 'sheet', 'grid']
+/**
+ * A locator for a reader, e.g. "vol. 2, ch. 7, p. 113", "Mondstadt, quest Prologue", "World
+ * map". A kind's own `format` (registered on a profile) wins; otherwise the free `text` comes
+ * first and the set fields follow in a fixed order, then `extra` in its order.
+ */
+export function formatLocator(locator: CitationLocator, options: {language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds'>} = {}): string {
+  const language = options.language ?? 'en'
+  const kind = locatorKind(locator.kind, options.registry)
+  if (kind?.format) return kind.format(locator, language)
+  const parts: string[] = []
+  const text = say(locator.text, language)
+  if (text) parts.push(text)
+  for (const field of ORDER) {
+    const value = (locator as unknown as Record<string, unknown>)[field]
+    if (typeof value === 'string' && value) {
+      const word = FIELD_WORDS[field][language === 'zh' ? 'zh' : 'en']
+      parts.push(language === 'zh' && ['volume', 'part', 'chapter', 'section', 'page'].includes(field) ? `第${value}${word}` : `${word}${value}`)
+    }
+  }
+  for (const key of Object.keys(locator.extra ?? {})) {const v = locatorField(locator, key); if (v) parts.push(`${key} ${v}`)}
+  return parts.join(language === 'zh' ? '，' : ', ')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Placements
+
+/** The placement of a region: its own, else its layer's. */
+export function regionPlacement(layer: Pick<RegionLayer, 'placement'>, region: Pick<Region, 'placement'>): Placement | undefined {
+  return region.placement ?? layer.placement
+}
+/**
+ * How placements compare (0.17.0): negative when `a` is better founded than `b`, by the rank of
+ * their bases (registry first, then built-in); an unknown basis or none ranks last.
+ */
+export function comparePlacements(a: Placement | undefined, b: Placement | undefined, registry?: Pick<ContentRegistry, 'placementBases'>): number {
+  const rank = (p: Placement | undefined) => p ? placementBasis(p.basis, registry)?.rank ?? Infinity : Infinity
+  const x = rank(a), y = rank(b)
+  return x === y ? 0 : x < y ? -1 : 1
+}
+/** The label of a placement basis in a language, or the id when it is not defined. */
+export function placementLabel(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string {
+  return say(placementBasis(basis, registry)?.label, language) ?? basis
+}
+
+// ---------------------------------------------------------------------------------------------
+// Realms and stacked places
+
+/**
+ * Realms of a pack as a nesting tree (0.17.0): entities with `realm`, under the entity their
+ * `within` names; a parent that is not a realm (a city the spirit world lies above) is in the
+ * tree too, as the root of its realms. Lay it out with `nestedLayout` of `/content/frames`.
+ */
+export function realmTree(pack: Pick<ContentPack, 'entities'>): NestNode<ContentEntity>[] {
+  const entities = pack.entities ?? []
+  const byRef = new Map(entities.map(e => [e.ref, e]))
+  const wanted = new Set<ContentEntity>()
+  for (const e of entities) if (e.realm) {
+    wanted.add(e)
+    // Every ancestor up the `within` chain joins (a visited set stops cycles).
+    for (let up = e.realm.within === undefined ? undefined : byRef.get(e.realm.within); up && !wanted.has(up); up = up.realm?.within === undefined ? undefined : byRef.get(up.realm.within)) wanted.add(up)
+  }
+  return nestingTree(entities.filter(e => wanted.has(e)), e => e.ref, e => e.realm?.within)
+}
+
+/** Places at one position of one frame, lowest level first (0.17.0). */
+export interface PlaceStack {frame: string | undefined; position: readonly [number, number]; places: {entity: ContentEntity; place: PlaceRef; index: number}[]}
+/**
+ * Places that share a position (within `epsilon` frame units, default 1e-9) in the same frame and
+ * of which one at least declares a `level`: an undercity below a city, a sky city above it.
+ * Places without a level count as level 0. Stacks keep the order of their first place. A map
+ * draws one marker per stack and lists the levels; a search hit on any of them shows the stack.
+ */
+export function placeStacks(entities: readonly ContentEntity[], options: {epsilon?: number} = {}): PlaceStack[] {
+  const eps = options.epsilon ?? 1e-9
+  const cells = new Map<string, PlaceStack>()
+  const key = (frame: string | undefined, x: number, y: number) => `${frame ?? ''}\u0000${Math.round(x / eps)}\u0000${Math.round(y / eps)}`
+  const out: PlaceStack[] = []
+  for (const entity of entities) entity.places?.forEach((place, index) => {
+    const k = key(place.frame, place.position[0], place.position[1])
+    let stack = cells.get(k)
+    if (!stack) {stack = {frame: place.frame, position: [place.position[0], place.position[1]], places: []}; cells.set(k, stack); out.push(stack)}
+    stack.places.push({entity, place, index})
+  })
+  const level = (p: PlaceRef) => p.level?.index ?? 0
+  return out.filter(s => s.places.length > 1 && s.places.some(p => p.place.level)).map(s => {s.places.sort((a, b) => level(a.place) - level(b.place)); return s})
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ordinal eras
+
+/**
+ * The interval of an era, or from the start of one era to the end of a younger one, of an
+ * ordinal calendar (0.17.0): `basis: 'ordinal'` and the calendar as `display`. Throws for an
+ * unknown era or a younger era that comes before the older one.
+ */
+export function eraInterval(calendar: OrdinalCalendar, olderEra: string, youngerEra = olderEra): AgeInterval {
+  const i = calendar.eras.findIndex(era => era.id === olderEra), j = calendar.eras.findIndex(era => era.id === youngerEra)
+  if (i < 0 || j < 0) throw new RangeError(`${calendar.id} has no era ${i < 0 ? olderEra : youngerEra}`)
+  if (j < i) throw new RangeError(`${youngerEra} comes before ${olderEra}`)
+  return {older: calendar.eras[i].older, younger: calendar.eras[j].younger, basis: 'ordinal', display: calendar.id}
+}
+/** Problems of an ordinal calendar: eras oldest first, each with `older >= younger`, none overlapping. */
+export function checkOrdinalCalendar(calendar: OrdinalCalendar): string[] {
+  const out: string[] = [], ids = new Set<string>()
+  if (!calendar.eras?.length) return [`${calendar.id} has no eras`]
+  calendar.eras.forEach((era, i) => {
+    if (ids.has(era.id)) out.push(`${calendar.id}: duplicate era ${era.id}`)
+    ids.add(era.id)
+    if (!Number.isFinite(era.older) || !Number.isFinite(era.younger) || era.older < era.younger) out.push(`${calendar.id}: era ${era.id} needs finite bounds with older >= younger`)
+    else if (i && era.older > calendar.eras[i - 1].younger) out.push(`${calendar.id}: era ${era.id} is not younger than ${calendar.eras[i - 1].id}`)
+  })
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Relative time bounds
+
+/** Bounds of a relative time statement (0.17.0); `openOlder`/`openYounger` are set only when true. */
+export interface RelativeBounds {older: number; younger: number; openOlder?: true; openYounger?: true}
+/**
+ * The interval a relative statement gives (`RelativeTime`), from the anchor's interval (or one
+ * value). "Before" adds the distance to the anchor's bounds, "after" subtracts it; the widest
+ * reading is taken (the older bound from the anchor's older bound and the larger distance).
+ * `more-than` without `upTo` leaves the far bound open and stores its known limit, as
+ * `AgeInterval.openOlder` says. Returns null for a malformed statement.
+ */
+export function relativeInterval(relative: RelativeTime, anchor: {older: number; younger: number}): RelativeBounds | null {
+  const a = relative.amount
+  if (!(a >= 0) || !Number.isFinite(a) || !(anchor.older >= anchor.younger)) return null
+  let near: number, far: number, open = false
+  switch (relative.approx) {
+    case 'exact': near = far = a; break
+    case 'about': {const t = relative.tolerance ?? a / 10; if (!(t >= 0)) return null; near = Math.max(0, a - t); far = a + t; break}
+    case 'more-than': near = a; if (relative.upTo === undefined) {far = a; open = true} else if (relative.upTo >= a) far = relative.upTo; else return null; break
+    case 'less-than': near = 0; far = a; break
+    default: return null
+  }
+  if (relative.direction === 'before') return open ? {older: anchor.older + far, younger: anchor.younger + near, openOlder: true} : {older: anchor.older + far, younger: anchor.younger + near}
+  if (relative.direction === 'after') return open ? {older: anchor.older - near, younger: anchor.younger - far, openYounger: true} : {older: anchor.older - near, younger: anchor.younger - far}
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------
+// Name tables
+
+/** One name of a name table (0.17.0): the text, or the text with what differs from the table's defaults. */
+export interface NameTableEntry {
+  text: string
+  standing?: NameStanding
+  verification?: NameVerification
+  /** Source of the attesting claim (else `NameTableOptions.source`). */
+  source?: string
+  locator?: CitationLocator
+  edition?: LocalizedText
+}
+export interface NameTableOptions {
+  /** Standing of a language's names when an entry gives none: `{en: 'original', 'zh-Hans': 'official', ja: 'editorial'}`. */
+  standing: Readonly<Record<string, NameStanding>>
+  /** Source of the attesting claims; an `official` or `published` name without one is a problem. */
+  source?: string
+  /** Id of the claim that attests a name. Default `name:<ref>:<language>`. */
+  claimId?: (ref: ContentRef, language: string) => string
+  /** Standings whose names get an attesting claim. Default official and published (those validation requires one for). */
+  attest?: readonly NameStanding[]
+}
+/**
+ * Name records and their attesting claims from a table of names by entity and language
+ * (0.17.0): `{'teyvat:place:mondstadt': {en: 'Mondstadt', 'zh-Hans': '蒙德', ja: {text: 'モンド', verification: 'unverified'}}}`.
+ * Each name takes its language's standing unless its entry gives one; official and published
+ * names (or the standings in `attest`) get one claim each, linking the source with the entry's
+ * locator, so that validation's rule that they be attested holds by construction. A name that
+ * needs a claim and has no source is reported and gets none. Input order is kept; the table is
+ * not modified.
+ */
+export function nameRecordsFrom(table: Readonly<Record<ContentRef, Readonly<Record<string, string | NameTableEntry>>>>, options: NameTableOptions): {names: Map<ContentRef, NameRecord[]>; claims: Claim[]; problems: string[]} {
+  const names = new Map<ContentRef, NameRecord[]>(), claims: Claim[] = [], problems: string[] = []
+  const attest = options.attest ?? ['official', 'published']
+  for (const ref of Object.keys(table)) {
+    const records: NameRecord[] = []
+    for (const language of Object.keys(table[ref])) {
+      const raw = table[ref][language]
+      const entry: NameTableEntry = typeof raw === 'string' ? {text: raw} : raw
+      const standing = entry.standing ?? options.standing[language]
+      if (!standing) {problems.push(`${ref}: no standing for ${language}`); continue}
+      const record: NameRecord = {text: entry.text, language, standing, claims: []}
+      if (entry.edition) record.edition = entry.edition
+      if (entry.verification) record.verification = entry.verification
+      const source = entry.source ?? options.source
+      if (attest.includes(standing)) {
+        if (!source) problems.push(`${ref}: ${standing} name "${entry.text}" (${language}) has no source`)
+        else {
+          const id = options.claimId ? options.claimId(ref, language) : `name:${ref}:${language}`
+          claims.push({
+            id, subject: ref, nature: 'editorial', confidence: entry.verification === 'unverified' ? 'low' : 'medium',
+            statement: {en: `Named "${entry.text}" (${language}).`, zh: `名称「${entry.text}」（${language}）。`},
+            links: [entry.locator ? {sourceId: source, relation: 'supports', locator: entry.locator} : {sourceId: source, relation: 'supports'}],
+          })
+          record.claims.push(id)
+        }
+      }
+      records.push(record)
+    }
+    names.set(ref, records)
+  }
+  return {names, claims, problems}
+}
