@@ -14,6 +14,8 @@ import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth
  *   and its size falls away from the equator, and y rises with the latitude and its size away from the middle
  *   meridian (Winkel tripel, Aitoff, Hammer). Pseudocylindrical maps have this shape too, and are read faster as such.
  *
+ * - `interrupted`: a map cut into lobes along meridians as well (`lobeClip` of `/projections`, since 0.18.0), whose
+ *   frame reads the projections whose preclip is its clip (`read`), and judges a box lobe by lobe;
  * - `conic` and `transverse`: frames that read their own bounds (`read`, a `FrameReading` for a projection): d3's three
  *   conic maps with any standard parallels, and transverse Mercator, which d3 makes on the sphere turned a quarter turn
  *   more than `rotate()` reports (`roll`). `raw` is then the formula for d3's default settings; the culling takes the
@@ -24,7 +26,7 @@ import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth
  * fourteen frames of the library for it, and `tests/unit/frame-conic.spec.mjs` the four that read their own bounds.
  */
 export interface ProjectionFrame {
-  shape: 'azimuthal' | 'pseudocylindrical' | 'monotone' | 'conic' | 'transverse'
+  shape: 'azimuthal' | 'pseudocylindrical' | 'monotone' | 'conic' | 'transverse' | 'interrupted'
   raw(lambda: number, phi: number): [number, number]
   /** The reading of this frame for a projection, or null when the frame is not the projection's (`FrameReading`). */
   read?(projection: GeoProjection): FrameReading | null
