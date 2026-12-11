@@ -147,6 +147,11 @@ export interface RegionCandidateOptions {
   around?: number
   /** Added to the cost of a candidate round an anchor (default 0.5). */
   aroundCost?: number
+  /**
+   * 0.20.0 (#170): an anchor that only the projection's clip rectangle cuts away (just off the canvas) still gets its
+   * candidates, so that those `around` it on the canvas are found; the layout passes over the ones off it. Default false.
+   */
+  offCanvas?: boolean
 }
 
 /**
@@ -156,7 +161,7 @@ export interface RegionCandidateOptions {
  */
 export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], project: LabelProjection | LabelProjector,
   width: number, height: number, options: RegionCandidateOptions = {}): Float64Array {
-  const to = 'stream' in project && typeof project.stream === 'function' ? labelProjector(project as LabelProjection) : project as LabelProjector
+  const to = 'stream' in project && typeof project.stream === 'function' ? labelProjector(project as LabelProjection, {offCanvas: options.offCanvas}) : project as LabelProjector
   const minSize = options.minSize ?? 0, weight = options.overflow ?? 4, base = options.cost ?? 0
   const half = Math.hypot(width, height) / 2, around = Math.max(0, Math.floor(options.around ?? 0)), aroundCost = options.aroundCost ?? 0.5
   const out = new Float64Array(anchors.length * 3 * (1 + around))
