@@ -724,8 +724,9 @@ describe('what a view of a sphere needs of a shape', () => {
     // no cap tells at this precision.
     expect(capState({...globe, frame: null}, capOfPolygons([[ring(60, 20, 5)]]))).toBe(1)
     expect(capState(globe, capOfPolygons([[ring(60, 20, 5)]]))).toBe(0)
-    expect(capState(globe, capOfPolygons([[ring(10, 5, 2)]]))).toBe(1)
-    expect(capState(globe, capOfPolygons([[ring(12, 6, 2)]]))).toBe(1)
+    // In view: its ring points may be thinned against the formula, the circle holding all of it (0.15.9, #9; 1 until 0.15.8).
+    expect(capState(globe, capOfPolygons([[ring(10, 5, 2)]]))).toBe(4)
+    expect(capState(globe, capOfPolygons([[ring(12, 6, 2)]]))).toBe(4)
   })
 
   test('thinning beyond the view leaves every command of the path and the label point as they were', () => {

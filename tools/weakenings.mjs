@@ -102,7 +102,9 @@ export const WEAKENINGS = [
   ['azimuthal-seam', 'an azimuthal map whose formula is known has no cut at the turned antimeridian', caps, ' && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {', ') {'],
   ['passage-asked', 'an edge along a turned meridian holds back the start only where d3 looks along it', caps, ' && passageAsked(t, x0, y0, z0, x, y, z)) {', ') {'],
   ['passage-box', 'd3 looks along an edge only when the codes of its ends share no bit', caps, ' || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))\n', ' || true\n'],
-  // 0.15.9 (#9): a point beyond the view, told without d3.
+  // 0.15.9 (#9): ring points thinned against the formula under a clip circle, and a point beyond the view.
+  ['circle-thinned', 'rings are thinned against the formula of a map under its clip circle', caps, '  if (!view.sides && !(polygon && frame)) return 1', '  if (!view.sides && !(polygon && frame && !view.outer)) return 1'],
+  ['circle-tight', 'under a clip circle a run stays whole when its end lies as close to the point before it as d3 tells apart', caps, ' && !(circle && (near(points, gone, gone - 1) || near(points, gone, s)))', ''],
   ['point-state', 'a point is unseen where the caps of the view tell it of a cap of no width', 'src/overlays/pointInView.ts', '    return state !== 0 && ', '    return '],
   ['point-sides', 'a point beyond a side of the view is unseen', 'src/overlays/pointInView.ts', 'capBeyondSide(view.sides!, cap, 1)', 'capBeyondSide(view.sides!, cap, 0)'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.

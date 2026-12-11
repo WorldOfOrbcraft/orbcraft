@@ -270,10 +270,54 @@ describe('rings thinned against a frame', () => {
     expect(big[0].length).toBe(2001)
   })
 
-  test('only without a clip circle, and never round a pole, across the cut or under a frame that is not known', () => {
+  test('under a clip circle too, where d3 keeps or leaves out the points it did (0.15.9, #9), and the views draw the same', () => {
+    // A ring of 2000 points inside the circle, and one that crosses it, which is given whole.
+    const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big]), across = [ring(40, 0, 70, 2000)]
+    // With points that d3 takes for the one before them at the ends of runs and in between.
+    const tight = [[...big[0].slice(0, 1500).flatMap((p, i) => i % 97 === 0 ? [p, [p[0] + 3e-5, p[1]]] : [p]), ...big[0].slice(1500)]]
+    for (const make of [() => geoEqualEarth().clipAngle(120), () => geoStereographic(), () => geoAzimuthalEqualArea().clipAngle(100), () => geoOrthographic()]) {
+      const projection = framed(make().rotate([-10, -20]).scale(700).precision(0), 390, 700), view = sphereView(projection)
+      expect(view.sides).toBeNull()
+      expect(capState(view, shape)).toBe(4)
+      const inView = viewGeometry(projection)
+      for (const rings of [big, tight]) {
+        const left = inView({type: 'Polygon', coordinates: rings})
+        // 456 to 1112 of 2001 or 2017 points left; with the points d3 takes for the one before, sixteen more.
+        expect(pointsOf(left)).toBeLessThan(0.6 * pointsOf({type: 'Polygon', coordinates: rings}))
+        expect(same(drawn(projection, {type: 'Polygon', coordinates: rings}), drawn(projection, left))).toBe(true)
+      }
+      expect(capState(view, capOfPolygons([across]))).toBe(1)
+      expect(inView({type: 'Polygon', coordinates: across}).coordinates).toBe(across)
+    }
+  })
+
+  test('under a clip circle a run does not end at a point d3 takes for the one before it', () => {
+    // Points 0 to 32 beyond the right side, the last two of them a hundred-thousandth of a degree apart, point 33 in
+    // the view: a run from 0 would end at 32, which d3 leaves out after 31, and the edge into the view would start
+    // from 32 instead of 31.
+    const w = 390, h = 700, projection = framed(geoOrthographic().rotate([-10, -20]).scale(700).precision(0), w, h), view = sphereView(projection)
+    const at = (x, y) => projection.invert([x, y])
+    const ringOf = last => {
+      const points = []
+      for (let i = 0; i < 32; i++) points.push(at(w + 150 + (i % 2) * 10, 300 + i * 2))
+      points.push(last(points[31]))
+      for (let i = 0; i < 40; i++) points.push(at(w - 60 - i * 3, 600 - i * 12))
+      return [[...points, points[0]]]
+    }
+    const inView = viewGeometry(projection)
+    // Point 32 a hundred-thousandth of a degree from 31: the run is not taken, and the ring goes as it is.
+    const tight = ringOf(p => [p[0] + 1e-5, p[1]]), loose = ringOf(() => at(w + 155, 370))
+    expect(capOfPolygons([tight])).not.toBeNull()
+    expect(capState(view, capOfPolygons([tight]))).toBe(4)
+    expect(inView({type: 'Polygon', coordinates: tight}).coordinates).toBe(tight)
+    // Point 32 clear of 31: the run from 0 to 32 becomes its two ends.
+    const left = inView({type: 'Polygon', coordinates: loose})
+    expect(pointsOf(left)).toBe(pointsOf({type: 'Polygon', coordinates: loose}) - 31)
+    expect(same(drawn(projection, {type: 'Polygon', coordinates: loose}), drawn(projection, left))).toBe(true)
+  })
+
+  test('never round a pole, across the cut or under a frame that is not known', () => {
     const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big])
-    expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).scale(700).precision(0).clipAngle(120), 390, 700)), shape)).toBe(1)
-    expect(capState(sphereView(framed(geoStereographic().rotate([-10, -20]).scale(700).precision(0), 390, 700)), shape)).toBe(1)
     expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).angle(1e-4).scale(700).precision(0), 390, 700)) ?? {marks: new Float64Array(0), seam: null, frame: null}, shape)).not.toBe(4)
     // Within ten degrees of a pole of the turned sphere.
     const polar = [ring(10, 79, 4, 2000)], near = sphereView(framed(geoEqualEarth().rotate([-10, 0]).center([0, 75]).scale(700).precision(0), 390, 700))
