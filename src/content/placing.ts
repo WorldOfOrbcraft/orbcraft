@@ -14,7 +14,10 @@ import type {ContentRef, LocalizedText, Placement, PlacementBasis, PlaceRef, Reg
  * (`{shape: 'sphere', radiusM}`: east-positive longitude, north-positive latitude in degrees, an
  * explicit radius) are both supported. Distances are metres. Region tests are planar in the
  * frame's coordinates (on a sphere: in longitude and latitude, as regions are stored after
- * `splitAtAntimeridian`; rings around a pole are not supported).
+ * `splitAtAntimeridian`; rings around a pole are not supported). Since 0.20.0 a `relative` frame
+ * (`{shape: 'relative', step}`, for a `WorldFrame` with `metric: false`) keeps directions and no
+ * distances: places go `toward` a compass point of another by `step` units, and `beside` (which
+ * needs metres) is refused.
  *
  * Extension point: `describers` add description kinds (`{kind: 'coast', ...}`) without changing
  * the library; a describer resolves a description to a point through the context (regions,
@@ -42,6 +45,11 @@ export type BuiltInPlaceDescription =
   | {kind: 'stacked'; on: string; level?: number}
   /** A position the work itself gives (basis `stated`). */
   | {kind: 'at'; position: readonly [number, number]}
+  /**
+   * 0.20.0: in a direction from a place, with no distance given ("north of Ulthar"): `steps`
+   * (default 1) steps of the frame (`step` units of a relative frame, `stepM` metres otherwise).
+   */
+  | {kind: 'toward'; of: string; bearing: Compass | number; steps?: number}
 /** A description: a built-in one or a kind a describer adds. */
 export type PlaceDescription = BuiltInPlaceDescription | {kind: string; [field: string]: unknown}
 
@@ -56,7 +64,7 @@ export interface DescribedPlace {
   claims?: string[]
 }
 
-export type PlacingFrame = {shape: 'plane'; unitM: number} | {shape: 'sphere'; radiusM: number}
+export type PlacingFrame = {shape: 'plane'; unitM: number} | {shape: 'sphere'; radiusM: number} | {shape: 'relative'; step?: number}
 
 /** What a describer sees. */
 export interface DescribeContext {
@@ -73,8 +81,10 @@ export interface DescribeContext {
   placed(id: string): PlacedPoint
   /** The point at a distance (metres) and bearing (degrees clockwise from north) from another. */
   destination(from: readonly [number, number], bearing: number, distanceM: number): [number, number]
-  /** Distance in metres between two points of the frame. */
+  /** Distance in metres between two points of the frame (in frame units in a relative frame). */
   distance(a: readonly [number, number], b: readonly [number, number]): number
+  /** 0.20.0: the point `steps` steps from another in a bearing (degrees clockwise from north), for directions without distances. */
+  step(from: readonly [number, number], bearing: number, steps: number): [number, number]
 }
 /** One description kind (0.19.0 extension point). */
 export interface PlaceDescriber {
@@ -106,8 +116,12 @@ export interface PlacingOptions {
   nameOf?: (id: string, language: 'en' | 'zh') => string | undefined
   /** Moving a point that falls outside its region towards its centre: share of the way per step and steps. Default 0.15 and 40; false reports it instead. */
   pullIn?: {step?: number; maxSteps?: number} | false
-  /** Two places closer than this (metres) that are not stacked are reported. Default 0 (never). */
+  /** Two places closer than this (metres) that are not stacked are reported. Default 0 (never). Not in a relative frame. */
   minSeparationM?: number
+  /** 0.20.0: the same in frame units, for a relative frame. */
+  minSeparation?: number
+  /** 0.20.0: metres of one step of `toward` in a plane or sphere frame (a relative frame has its own `step`). */
+  stepM?: number
   /** Decimals of the positions (plane units or degrees), rounded as `toFixed` does; default none (unrounded). */
   round?: number
 }
@@ -184,6 +198,7 @@ export const PLACE_DESCRIBERS: Readonly<Record<BuiltInPlaceDescription['kind'], 
       const b = bearingOf(bearing)
       if (Number.isNaN(b)) throw Error(`unknown bearing ${bearing}`)
       if (!(distanceM >= 0 && Number.isFinite(distanceM))) throw Error('distanceM must be a finite distance in metres')
+      if (c.frame.shape === 'relative') throw Error('a relative frame has no distances: describe the place with toward')
       const from = c.placed(of).position
       const main = typeof bearing === 'string' ? MAIN[bearing] : undefined
       if (main && c.frame.shape === 'plane') {const r = distanceM / c.frame.unitM; return {position: [from[0] + main[0] * r, from[1] + main[1] * r]}}
@@ -199,7 +214,7 @@ export const PLACE_DESCRIBERS: Readonly<Record<BuiltInPlaceDescription['kind'], 
       const {a, b, t = 0.5} = where as {a: string; b: string; t?: number}
       if (!(t >= 0 && t <= 1)) throw Error('t is a share from 0 to 1')
       const p = c.placed(a).position, q = c.placed(b).position
-      if (c.frame.shape === 'plane') return {position: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]}
+      if (c.frame.shape !== 'sphere') return {position: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]}
       return {position: interpolate(p, q, t)}
     },
     describe: (where, language, name) => {
@@ -229,6 +244,19 @@ export const PLACE_DESCRIBERS: Readonly<Record<BuiltInPlaceDescription['kind'], 
       return {position: [p[0], p[1]], basis: 'stated'}
     },
     describe: (_, language) => language === 'zh' ? '原作给出的位置' : 'at the position the work gives',
+  },
+  toward: {
+    resolve: (where, c) => {
+      const {of, bearing, steps = 1} = where as {of: string; bearing: Compass | number; steps?: number}
+      const b = bearingOf(bearing)
+      if (Number.isNaN(b)) throw Error(`unknown bearing ${bearing}`)
+      if (!(steps > 0 && Number.isFinite(steps))) throw Error('steps must be a positive number')
+      return {position: c.step(c.placed(of).position, b, steps)}
+    },
+    describe: (where, language, name) => {
+      const {of, bearing} = where as {of: string; bearing: Compass | number}
+      return language === 'zh' ? `${name(of)}${direction(bearing, 'zh')}方` : `${direction(bearing, 'en')} of ${name(of)}`
+    },
   },
 }
 
@@ -268,7 +296,10 @@ function sphereMetres(a: readonly [number, number], b: readonly [number, number]
  */
 export function placeDescribed(items: readonly DescribedPlace[], options: PlacingOptions): PlacingResult {
   const frame = options.frame
-  if (frame.shape === 'plane' ? !(frame.unitM > 0) : !(frame.radiusM > 0)) throw new RangeError('placeDescribed: the frame needs a positive unitM or radiusM')
+  const relative = frame.shape === 'relative'
+  if (relative ? !((frame.step ?? 1) > 0) : frame.shape === 'plane' ? !(frame.unitM > 0) : !(frame.radiusM > 0)) throw new RangeError('placeDescribed: the frame needs a positive unitM, radiusM or step')
+  if (relative && options.minSeparationM) throw new RangeError('placeDescribed: a relative frame has no metres; give minSeparation in frame units')
+  if (options.stepM !== undefined && !(options.stepM > 0)) throw new RangeError('placeDescribed: stepM must be positive')
   const regionList = Array.isArray(options.regions) ? options.regions as readonly Region[] : (options.regions as RegionLayer).regions
   const regionById = new Map<string, Region>()
   for (const region of regionList) if (!regionById.has(region.id)) regionById.set(region.id, region)
@@ -283,12 +314,20 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
   const step = options.pullIn === false ? 0 : options.pullIn?.step ?? 0.15, maxSteps = options.pullIn === false ? 0 : options.pullIn?.maxSteps ?? 40
   const digits = options.round
   if (digits !== undefined && !(Number.isInteger(digits) && digits >= 0 && digits <= 100)) throw new RangeError('placeDescribed: round is a whole number of decimals')
-  const distance = frame.shape === 'plane'
-    ? (a: readonly [number, number], b: readonly [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]) * frame.unitM
-    : (a: readonly [number, number], b: readonly [number, number]) => sphereMetres(a, b, frame.radiusM)
-  const toward = frame.shape === 'plane'
-    ? (from: readonly [number, number], bearing: number, m: number): [number, number] => {const r = m / frame.unitM; return [from[0] + Math.sin(bearing * RAD) * r, from[1] + Math.cos(bearing * RAD) * r]}
-    : (from: readonly [number, number], bearing: number, m: number) => destination(from, bearing, m, frame.radiusM)
+  const distance = frame.shape === 'sphere'
+    ? (a: readonly [number, number], b: readonly [number, number]) => sphereMetres(a, b, frame.radiusM)
+    : (a: readonly [number, number], b: readonly [number, number]) => Math.hypot(b[0] - a[0], b[1] - a[1]) * (frame.shape === 'plane' ? frame.unitM : 1)
+  const planeStep = (from: readonly [number, number], bearing: number, r: number): [number, number] => [from[0] + Math.sin(bearing * RAD) * r, from[1] + Math.cos(bearing * RAD) * r]
+  const toward = frame.shape === 'relative'
+    ? () => {throw Error('a relative frame has no distances')}
+    : frame.shape === 'plane'
+      ? (from: readonly [number, number], bearing: number, m: number): [number, number] => planeStep(from, bearing, m / frame.unitM)
+      : (from: readonly [number, number], bearing: number, m: number) => destination(from, bearing, m, frame.radiusM)
+  const stepper = (from: readonly [number, number], bearing: number, steps: number): [number, number] => {
+    if (frame.shape === 'relative') return planeStep(from, bearing, steps * (frame.step ?? 1))
+    if (options.stepM === undefined) throw Error('toward needs stepM (metres of a step) in a frame with distances')
+    return toward(from, bearing, steps * options.stepM)
+  }
   const nameOf = (language: 'en' | 'zh') => (id: string) => {
     const own = options.nameOf?.(id, language)
     if (own !== undefined) return own
@@ -322,7 +361,7 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
         placed: ref => {
           try {return place(ref)} catch (error) {throw Error(`through ${ref}: ${error instanceof Error ? error.message : error}`)}
         },
-        destination: toward, distance,
+        destination: toward, distance, step: stepper,
       }
       const resolved = describer.resolve(item.where, context)
       let [x, y] = resolved.position
@@ -349,16 +388,16 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
     } finally {visiting.delete(id)}
   }
   for (const item of items) try {place(item.id)} catch {/* reported */}
-  const min = options.minSeparationM ?? 0
+  const min = (relative ? options.minSeparation : options.minSeparationM) ?? 0
   if (min > 0) {
     // Grid of cells of the separation (in frame units on a plane, degrees of latitude on a sphere): neighbours only.
-    const cell = frame.shape === 'plane' ? min / frame.unitM : min / frame.radiusM / RAD
+    const cell = frame.shape === 'relative' ? min : frame.shape === 'plane' ? min / frame.unitM : min / frame.radiusM / RAD
     const grid = new Map<number, PlacedPoint[]>()
     const key = (gx: number, gy: number) => gx * 0x4000000 + gy
     const list = [...places.values()]
     for (const p of list) {
       // On a sphere a row of latitude is one cell: degrees of longitude shrink towards the poles.
-      const gx = frame.shape === 'plane' ? Math.floor(p.position[0] / cell) : 0, gy = Math.floor(p.position[1] / cell)
+      const gx = frame.shape !== 'sphere' ? Math.floor(p.position[0] / cell) : 0, gy = Math.floor(p.position[1] / cell)
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const q of grid.get(key(gx + dx, gy + dy)) ?? []) {
         if (p.level === undefined && q.level === undefined && distance(p.position, q.position) < min) problems.push({id: p.id, message: `${q.id} and ${p.id} fall on one spot; describe one beside the other`})
       }

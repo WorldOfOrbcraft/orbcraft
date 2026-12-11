@@ -18,6 +18,8 @@ import {CONTENT_PACK_FORMAT, type Claim, type ContentPack, type ContentRef, type
  */
 
 export const EVIDENCE_MANIFEST_FORMAT = 'orbcraft.evidence-manifest/v1'
+/** Id of the chunk of shared sources (0.20.0). */
+const SOURCES_CHUNK = 'sources'
 
 export interface EvidenceSplitOptions {
   /** Buckets of the hash scheme; default enough for `targetClaims` claims each (at least 1). */
@@ -28,6 +30,13 @@ export interface EvidenceSplitOptions {
   chunkOf?: (claim: Claim) => string
   /** With true, the manifest carries `subjects`: for each subject ref, the chunks with claims about it. */
   subjects?: boolean
+  /**
+   * 0.20.0: `inline` (default) repeats in each chunk the sources its claims cite, so that each
+   * validates alone; `shared` writes the cited sources once, in a chunk of their own
+   * (`manifest.sources`, id `sources`), and the claim chunks carry none: the chunks together are
+   * no larger than one evidence file, and a page fetches the sources chunk once.
+   */
+  sources?: 'inline' | 'shared'
 }
 export interface EvidenceChunkEntry {
   id: string
@@ -46,6 +55,8 @@ export interface EvidenceManifest {
   chunks: EvidenceChunkEntry[]
   claims?: Record<string, string>
   subjects?: Record<ContentRef, string[]>
+  /** 0.20.0: the chunk of the sources, when they are shared (`sources: 'shared'`). */
+  sources?: EvidenceChunkEntry
 }
 
 /** FNV-1a (32 bits) of a string's UTF-16 code units, modulo `buckets`: the chunk of a claim id in the hash scheme. */
@@ -79,13 +90,12 @@ export async function splitEvidence(pack: ContentPack, options: EvidenceSplitOpt
   const ids = [...groups.keys()].sort(buckets ? (a, b) => +a - +b : (a, b) => a < b ? -1 : a > b ? 1 : 0)
   const sourceAt = new Map<string, number>()
   ;(pack.sources ?? []).forEach((s, i) => {if (!sourceAt.has(s.id)) sourceAt.set(s.id, i)})
+  const shared = options.sources === 'shared'
+  if (shared && groups.has(SOURCES_CHUNK)) throw new RangeError(`splitEvidence: chunk id ${SOURCES_CHUNK} is kept for the shared sources`)
   const chunks = new Map<string, ContentPack>(), entries: EvidenceChunkEntry[] = []
   const encoder = new TextEncoder()
-  for (const id of ids) {
-    const list = groups.get(id)!
-    const wanted = new Set<number>()
-    for (const claim of list) for (const link of claim.links) {const at = sourceAt.get(link.sourceId); if (at !== undefined) wanted.add(at)}
-    const sources = [...wanted].sort((a, b) => a - b).map(i => pack.sources[i])
+  const all = shared ? new Set<number>() : undefined
+  const write = async (id: string, sources: SourceRecord[], list: Claim[]) => {
     const chunk: ContentPack = {
       format: CONTENT_PACK_FORMAT, id: `${pack.outline?.of ?? pack.id}#evidence-${id}`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
       ...(pack.world !== undefined ? {world: pack.world} : {}), ...(pack.license !== undefined ? {license: pack.license} : {}),
@@ -93,11 +103,19 @@ export async function splitEvidence(pack: ContentPack, options: EvidenceSplitOpt
     }
     chunks.set(id, chunk)
     const bytes = encoder.encode(serializeContentPack(chunk))
-    entries.push({id, claims: list.length, sources: sources.length, bytes: bytes.length, sha256: await sha256Hex(bytes)})
+    return {id, claims: list.length, sources: sources.length, bytes: bytes.length, sha256: await sha256Hex(bytes)}
   }
+  for (const id of ids) {
+    const list = groups.get(id)!
+    const wanted = all ?? new Set<number>()
+    for (const claim of list) for (const link of claim.links) {const at = sourceAt.get(link.sourceId); if (at !== undefined) wanted.add(at)}
+    entries.push(await write(id, shared ? [] : [...wanted].sort((a, b) => a - b).map(i => pack.sources[i]), list))
+  }
+  const sourcesEntry = all ? await write(SOURCES_CHUNK, [...all].sort((a, b) => a - b).map(i => pack.sources[i]), []) : undefined
   const manifest: EvidenceManifest = {format: EVIDENCE_MANIFEST_FORMAT, pack: {id: pack.outline?.of ?? pack.id, version: pack.version}, scheme: buckets ? 'hash' : 'index', chunks: entries}
   if (buckets) manifest.buckets = buckets
   if (index) manifest.claims = index
+  if (sourcesEntry) manifest.sources = sourcesEntry
   if (subjects) {
     const record: Record<string, string[]> = {}
     for (const ref of [...subjects.keys()].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)) own(record, ref, [...subjects.get(ref)!].sort((a, b) => buckets ? +a - +b : a < b ? -1 : a > b ? 1 : 0))
@@ -136,11 +154,15 @@ export interface EvidenceLoader {
 export function createEvidenceLoader(manifest: EvidenceManifest, fetchChunk: (entry: EvidenceChunkEntry) => Promise<ContentPack>): EvidenceLoader {
   if (manifest?.format !== EVIDENCE_MANIFEST_FORMAT) throw new TypeError(`not an evidence manifest: ${manifest?.format}`)
   const pending = new Map<string, Promise<ContentPack>>(), loaded = new Map<string, ContentPack>()
-  const byId = new Map<string, Map<string, Claim>>()
+  const byId = new Map<string, Map<string, Claim>>(), sourceById = new Map<string, SourceRecord>()
   const chunk = (entry: EvidenceChunkEntry) => {
     let p = pending.get(entry.id)
     if (!p) {
-      p = fetchChunk(entry).then(pack => {loaded.set(entry.id, pack); byId.set(entry.id, new Map(pack.claims.map(c => [c.id, c]))); return pack})
+      p = fetchChunk(entry).then(pack => {
+        loaded.set(entry.id, pack); byId.set(entry.id, new Map(pack.claims.map(c => [c.id, c])))
+        for (const s of pack.sources) if (!sourceById.has(s.id)) sourceById.set(s.id, s)
+        return pack
+      })
       p.catch(() => pending.delete(entry.id))
       pending.set(entry.id, p)
     }
@@ -151,7 +173,8 @@ export function createEvidenceLoader(manifest: EvidenceManifest, fetchChunk: (en
     for (const claim of claims) for (const link of claim.links) {
       if (seen.has(link.sourceId)) continue
       seen.add(link.sourceId)
-      for (const pack of loaded.values()) {const s = pack.sources.find(x => x.id === link.sourceId); if (s) {sources.push(s); break}}
+      const s = sourceById.get(link.sourceId)
+      if (s) sources.push(s)
     }
     return {claims, sources, missing}
   }
@@ -159,7 +182,9 @@ export function createEvidenceLoader(manifest: EvidenceManifest, fetchChunk: (en
     loaded,
     async claims(ids) {
       const where = ids.map(id => ({id, entry: evidenceChunkOf(manifest, id)}))
-      await Promise.all([...new Set(where.flatMap(w => w.entry ? [w.entry] : []))].map(chunk))
+      const entries = new Set(where.flatMap(w => w.entry ? [w.entry] : []))
+      if (manifest.sources && entries.size) entries.add(manifest.sources)
+      await Promise.all([...entries].map(chunk))
       const claims: Claim[] = [], missing: string[] = []
       for (const {id, entry} of where) {const c = entry && byId.get(entry.id)?.get(id); if (c) claims.push(c); else missing.push(id)}
       return collect(claims, missing)
@@ -169,6 +194,7 @@ export function createEvidenceLoader(manifest: EvidenceManifest, fetchChunk: (en
       const ids = Object.hasOwn(manifest.subjects, ref) ? manifest.subjects[ref] : []
       const entries = ids.flatMap(id => manifest.chunks.filter(c => c.id === id))
       const packs = await Promise.all(entries.map(chunk))
+      if (manifest.sources && entries.length) await chunk(manifest.sources)
       return collect(packs.flatMap(p => p.claims.filter(c => c.subject === ref)), [])
     },
   }

@@ -15,7 +15,7 @@ const RAD = Math.PI / 180
 const wrap = (lon: number) => {const out = ((lon + 180) % 360 + 360) % 360 - 180; return out === -180 && lon > 0 ? 180 : out}
 
 function radiusOf(parent: WorldFrame, child: WorldFrame): number {
-  const r = parent.shape === 'sphere' && parent.radiusStatus !== 'unknown' ? parent.radiusM : undefined
+  const r = parent.shape === 'sphere' && parent.radiusStatus !== 'unknown' && parent.metric !== false ? parent.radiusM : undefined
   if (!(r! > 0)) throw new RangeError(`Frame ${child.id}: a local plane needs a sphere parent with a known radiusM (${parent.id})`)
   return r!
 }
@@ -128,6 +128,21 @@ export function parentToFrame(child: WorldFrame, parent: WorldFrame, point: LonL
   if (!Number.isFinite(rho)) return null
   const bearing = Math.atan2(Math.sin(dl) * Math.cos(f), Math.cos(f0) * Math.sin(f) - Math.sin(f0) * Math.cos(f) * Math.cos(dl)) - (link.rotation ?? 0) * RAD
   return [ox + rho * Math.sin(bearing) / link.metresPerUnit, oy + rho * Math.cos(bearing) / link.metresPerUnit]
+}
+
+/**
+ * What positions of a frame can be measured by (0.20.0): `distances` (sphere with a known radius,
+ * metric plane, inertial frame), `directions` (a frame that keeps relative directions, order and
+ * adjacency only: `metric: false`, or a sphere whose radius is unknown, where angles still hold)
+ * or `arrangement` (a `schematic` diagram: only the arrangement means something). Scale bars,
+ * distance readouts and distance-based placing ask this before measuring.
+ */
+export type FrameMetric = 'distances' | 'directions' | 'arrangement'
+export function frameMetric(frame: Pick<WorldFrame, 'shape' | 'metric' | 'radiusM' | 'radiusStatus'>): FrameMetric {
+  if (frame.shape === 'schematic') return 'arrangement'
+  if (frame.metric === false) return 'directions'
+  if (frame.shape === 'sphere' && (frame.radiusStatus === 'unknown' || !(frame.radiusM! > 0))) return 'directions'
+  return 'distances'
 }
 
 /** Ids from a frame up to its root (the frame first). Throws on an unknown frame or a cycle. */

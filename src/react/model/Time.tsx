@@ -1,6 +1,6 @@
 import type {CSSProperties, KeyboardEvent} from 'react'
-import {eraAt, formatTime, timeSystemOf} from '../../content/calendar'
-import {formatRelativeTime} from '../../content/model'
+import {eraAt, formatTime, formatTimeValue, timeSystemOf} from '../../content/calendar'
+import {formatRelativeSpan, formatRelativeTime} from '../../content/model'
 import type {AgeInterval, ContentRef, LocalizedText, OrdinalCalendar, TimeAxis, TimeSystem} from '../../content/types'
 import {cx, say, type Lang} from './shared'
 
@@ -31,9 +31,14 @@ export interface TimeTextProps {
 export function TimeText({time, system, language = 'en', calendar, anchorName, unit, relative = 'beside', className, style}: TimeTextProps) {
   const interval = formatTime(time, system, {language, calendar})
   const r = time.relative && relative !== 'hide' ? time.relative : undefined
-  const phrase = r ? formatRelativeTime(r, {language, unit, anchor: typeof r.anchor === 'string' ? anchorName?.(r.anchor) : undefined}) : undefined
+  // 0.20.0: a span whose ends are stated each relative to an anchor (`relativeOlder` / `relativeYounger`).
+  const two = !time.relative && (time.relativeOlder || time.relativeYounger) && relative !== 'hide'
+  const nameOf = (x: AgeInterval['relative']) => x && typeof x.anchor === 'string' ? anchorName?.(x.anchor) : undefined
+  const phrase = r ? formatRelativeTime(r, {language, unit, anchor: nameOf(r)})
+    : two ? formatRelativeSpan(time, {language, unit, anchors: {older: nameOf(time.relativeOlder), younger: nameOf(time.relativeYounger)}, fallback: end => formatTimeValue(time[end], system, {language, calendar})})
+    : undefined
   const open = language === 'zh' ? '（' : ' (', close = language === 'zh' ? '）' : ')'
-  return <span className={cx('oc-time', className)} data-basis={time.basis} data-relative={r ? r.approx : undefined} style={style} title={phrase && relative === 'replace' ? interval : undefined}>
+  return <span className={cx('oc-time', className)} data-basis={time.basis} data-relative={r ? r.approx : two ? 'span' : undefined} style={style} title={phrase && relative === 'replace' ? interval : undefined}>
     {phrase && relative === 'replace' ? phrase : interval}
     {phrase && relative === 'beside' && <span className="oc-time-relative">{open}{phrase}{close}</span>}
   </span>
