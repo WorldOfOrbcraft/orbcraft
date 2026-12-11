@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.8 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.8.tgz
+gh release download v0.15.9 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.9.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,19 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.9
+
+四条工作线在 `next` 上从 0.15.8 合并（geodesy、bundle、view、content）。新选项不传时与 0.15.8 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.9」，细节见 [geodesy-0159](docs/geodesy-0159.md)、[bundle-0159](docs/bundle-0159.md)、[view-0159](docs/view-0159.md)、[content-0159](docs/content-0159.md)。
+
+- **新入口 `/geodesy/triaxial`**（#44、#45）：`triaxialPolygonArea`、`triaxialSurfaceArea`、`triaxialLength`、`triaxialGeodesicLine`、`triaxialGeodesicCircle`（越过割迹仍按最短路径取圆）、`triaxialRhumbDestination`、`triaxialRhumbInverse`，另含 `/geodesy` 已有的三个测地函数（同一函数对象）。新代码只在这个入口，整个 `/geodesy` 不带它。**三轴恒向线的定义**：与机体坐标的每条经线以同一方位角相交的曲线；旋转椭球上即通常的等角航线。三轴体上经纬线不正交（方位 90° 是经线的正交轨线而不是纬线）、没有把所有恒向线画成直线的地图、曲线随纬度种类（行星中心 / 行星图形）而变。要地图上的直线用 `/guides` 的 `rhumbRoute`，要最短路径用测地线。
+- **行为变化：`sphereLength` 补上多边形每个环的闭合边**（`/geodesy`）。d3 `geoLength` 漏算闭合边，多边形周长因此变大（变正确）；LineString 不变。
+- **行为变化：投影报错在生产构建只带 id**（#59、#64）。`registerProjection`、各 `/projections/<id>` 的 `register()`、未知 id 的 `createProjection` / `fitZoom` 等在 `NODE_ENV=production` 时抛 `Error(id)`，完整消息只在开发构建与 Node。**按消息文字匹配错误的站点改按 id 匹配。** `createProjection`、`matchZoom`、`fitZoom` 因此小 70–96 B gzip。
+- **`projectionLabels`**（`.`、`/projections`，#37）：按 id 只给名字的 50 个标签。
+- **行为变化：`/bundler` `copySharedChunks`**（#53、#58）：有状态的顶层值移进唯一需要它的 importer；默认 `maxBytes` 按块定，d3 与本库 dist 的块 4096、其余 1024（新导出 `defaultCopyMaxBytes`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`isLibraryModule`）。首次选用的扩展投影各只要 1 个请求（45 张图 53 → 45 个请求）。首屏只有 d3 而无注册表又用 `m.register()` 的站点仍是每图 2–3 个请求，建议改用 `registerProjection(m.definition)`；Worker 要按需加载地图须设 `worker.format: 'es'`。
+- **`/overlays`**：新增 `pointInView(projection)`（#9），对 d3 肯定不画的点返回 false。锥面与横轴墨卡托的 frame 挪进 core，公开接口不变（`src/overlays/frames` 深路径删除，它从来不是包导出）。无 frame 地图的裁剪圆向 d3 询问时先去掉裁剪矩形（#46、#49）；放大的方位投影上画面外的区域被剔除（#67），裁剪圆下也削减环上的点：交给 d3 的点更少，画面逐命令一致。
+- **`/content`：`orbcraft.records/v1`**（#9）：`encodeRecords`、`decodeRecords`、`encodeRecordLayers`、`decodeRecordLayers`，把非分区记录（重叠区域、线、点）编码成可转移的字节，从 Worker 传回无须复制。v1/v2 区域编码字节不变。**解码后的几何不再与其他图层共享对象，需要时按 id 比较。**
+- **体积**（gzip，对照 0.15.8）：剔除视图的导入（`drawRegions`、`viewGeometry`、`createRegionPainter` 等）+157…195 B；`.` +169、`./projections` +147（不导入 `projectionLabels` 的页面不变）；`./geodesy` +153；`./content` +1,586（不用记录编码的导入不变）；`/bundler` +1,494（构建期）。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.8
 

@@ -37,6 +37,7 @@ The lockfile verifies package integrity during a clean install.
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion; illustrative drainage, climate and biomes, physical insolation |
 | /projections | 45 more invertible projections for the core registry, the catalogue of all 50, bounds measurement for custom ones |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
+| /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
 | /worlds | authored example packs and provenance |
@@ -321,6 +322,122 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.15.9 (four lines of work merged on `next` from 0.15.8: triaxial
+measures and their entry, chunks and projection messages, view culling, and
+the encoding of records that are not a partition; the write-ups are
+`docs/geodesy-0159.md`, `docs/bundle-0159.md`, `docs/view-0159.md` and
+`docs/content-0159.md`; sizes against 0.15.8: `docs/entry-sizes.md`). Every
+new option left out behaves as 0.15.8 did, with the changes of behaviour
+marked **Changed** below: `sphereLength` of polygons, the messages of the
+projection errors in a production build, what `copySharedChunks` moves and its
+default limit, and the decoded geometry of records no longer shared with other
+layers.
+
+New entry: `./geodesy/triaxial` (`dist/geodesy-triaxial.js`, with its types),
+in `package.json` `exports`; `tests/unit/package-layout.spec.mjs` checks every
+entry.
+
+New exports, by entry:
+
+- `/geodesy/triaxial`: `triaxialPolygonArea`, `triaxialSurfaceArea`,
+  `triaxialLength`, `triaxialGeodesicLine`, `triaxialGeodesicCircle`,
+  `triaxialRhumbDestination`, `triaxialRhumbInverse`, and the geodesics of
+  `/geodesy` (`triaxialGeodesicDirect`, `triaxialGeodesicInverse`,
+  `triaxialGeodesicCut`, the same function objects); the types
+  `TriaxialMeasure`, `TriaxialRhumb`, `TriaxialBody`, `TriaxialGeodesicCut`,
+  `TriaxialGeodesicDirect`, `TriaxialGeodesicInverse`.
+- `.` and `/projections`: `projectionLabels`.
+- `/overlays`: `pointInView`.
+- `/bundler`: `defaultCopyMaxBytes`, `DEFAULT_LIBRARY_COPY_MAX_BYTES` (4096),
+  `isLibraryModule`.
+- `/content`: `encodeRecords`, `decodeRecords`, `encodeRecordLayers`,
+  `decodeRecordLayers`, `RECORD_ENCODING_FORMAT` (`'orbcraft.records/v1'`) and
+  the types `GeometryRecord`, `RecordGeometry`, `RecordEncodeOptions`.
+
+- **Triaxial measures** (#44, #45; docs/geodesy-0159.md). Only in the new
+  entry, so an import of all of `/geodesy` carries none of them; `/geodesy`
+  keeps every export it had. The body is `triaxialEllipsoid` from `/guides`.
+  `triaxialPolygonArea(body, polygon | multiPolygon | feature)` and
+  `triaxialLength(body, geojson)` give `{value, shortest}` (square metres,
+  metres; d3's orientation and ring summing; polygon rings closed;
+  `shortest` true when every edge's geodesic was certified shortest by
+  `triaxialGeodesicInverse`; null where an edge has no geodesic).
+  `triaxialSurfaceArea(body)` is the whole surface.
+  `triaxialGeodesicLine(body, a, b, {steps})` gives `{line, distance,
+  shortest}`, a LineString of `steps` + 1 equally spaced positions.
+  `triaxialGeodesicCircle(body, center, radius, {steps})` gives a Polygon of
+  the points at the radius by the shortest path, correct beyond the cut locus
+  (null when the disc covers the whole body); azimuth sampling can miss an
+  excluded range narrower than its spacing.
+  `triaxialRhumbDestination(body, start, azimuth, distance)` and
+  `triaxialRhumbInverse(body, a, b)` (`{distance, azimuth}`, null where
+  Newton's method does not converge): **a rhumb line on a triaxial body is
+  defined as a curve that crosses every meridian of the body's coordinates at
+  the same azimuth** (clockwise from north, in the tangent plane). On an
+  ellipsoid of revolution it is the ordinary loxodrome. On a triaxial body the
+  parallels are not at right angles to the meridians (azimuth 90° is the
+  orthogonal trajectory of the meridians, not a parallel), no map draws every
+  rhumb line straight, and the curve depends on the kind of latitude
+  (planetocentric or planetographic). A line straight on a map of the body's
+  coordinates is `rhumbRoute` of `/guides`; the shortest path is the
+  geodesic. A line that reaches a pole stops there.
+- **Changed: `sphereLength` closes polygon rings** (`/geodesy`). d3's
+  `geoLength` leaves out the closing edge of every ring of a polygon;
+  `sphereLength` now adds it, so a polygon measures as its closed LineString
+  and polygon perimeters are larger (correct). LineStrings are unchanged.
+- **Changed: projection errors carry the id alone in a production build**
+  (#59, #64; docs/bundle-0159.md). `registerProjection`, `register()` of each
+  `/projections/<id>`, `createProjection` and `fitZoom` of an unknown id,
+  `matchZoom` of a definition without `centreScale`, `fitZoom` of one without
+  bounds, and a definition without `unitWidth` or bounds throw `Error(id)`
+  when `process.env.NODE_ENV` is `'production'` (and in a browser loading
+  `dist` without a bundler); a development build and Node keep the full
+  message. **A site that matches these errors by their text must match the
+  id.** The `RangeError` of a margin that leaves no room is unchanged.
+  matchZoom's table holds one number per map, the same zoom to the bit.
+- **`projectionLabels`** (#37): the 50 labels by id (the same objects as the
+  `Label` constants), names alone, without families or properties.
+- **Changed: `/bundler` `copySharedChunks`** (#53, #58, #26, #28, #29). A
+  top-level value with state (a `new Map()`, a literal, the result of a call of
+  a chunk function that only makes things) is moved into the one importer that
+  needs it; a chunk with such a value is copied only when no two importers
+  need the same one and every importer takes its copy. The default `maxBytes`
+  is per chunk (`defaultCopyMaxBytes`): 4,096 characters for a chunk made only
+  of d3's modules and this package's `dist`, 1,024 (`DEFAULT_COPY_MAX_BYTES`)
+  for any other; a number or function given as `maxBytes` decides as in
+  0.15.8. Each map chosen later is one request (45 maps: 53 → 45 requests). A
+  first screen that holds d3 but not the registry and registers with
+  `m.register()` still takes 2–3 requests a map: register with
+  `registerProjection(m.definition)` there (`docs/bundling.md`). A worker
+  that loads maps on demand needs `worker.format: 'es'` (an `iife` worker
+  inlines every `import()`).
+- **`/overlays` `pointInView(projection)`** (#9): a function of a position that
+  is false only where d3 surely draws nothing of a Point; true for a plane, a
+  view that cannot be told, and a position that is not finite. Not bundled
+  without the import.
+- **View culling** (#46, #47, #49, #67, #9; docs/view-0159.md). The conic and
+  transverse Mercator frames moved into the core; `/overlays` exports the
+  same names, and the deep paths `src/overlays/frames/*` (never package
+  exports) are gone. The clip circle of a map without a frame is asked of d3
+  with the clip rectangle taken off (32 points; 0.15.8 up to 58). Regions
+  beyond a zoomed azimuthal view are culled, and ring points are thinned under
+  a clip circle too: d3 is given fewer points, and what it draws is the same,
+  command for command.
+- **`/content`: `orbcraft.records/v1`** (#9; docs/content-0159.md).
+  `encodeRecords(records, {digits})` → `Uint8Array`, `decodeRecords(bytes |
+  ArrayBuffer)`, and `encodeRecordLayers` / `decodeRecordLayers` for region
+  layers that overlap or leave gaps. A record is any object with a GeoJSON
+  `geometry` (Point … MultiPolygon, or null). The bytes own their whole
+  `ArrayBuffer` (transfer with `postMessage(bytes, [bytes.buffer])`); without
+  `digits` every coordinate comes back bit for bit. A geometry object held by
+  several records in one call is decoded as one object; position arrays are
+  not shared. `GeometryCollection`, `bbox` and mixed position lengths are
+  refused with a `RangeError`. The region encodings (`orbcraft.regions/v1`,
+  `/v2`) are unchanged byte for byte. **Changed for a site that packed records
+  itself and moves to this**: decoded records share no geometry object with
+  another layer or file, and lane ends no longer share the systems' point
+  arrays; compare by id, not by identity.
 
 Added in 0.15.8 (four lines of work merged on `next` from 0.15.7: `/bundler`
 limits per chunk, GLSL inverses of the projections, certified triaxial

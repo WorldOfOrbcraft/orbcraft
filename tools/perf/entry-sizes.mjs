@@ -90,6 +90,19 @@ const probes = [
   ['/guides graticuleLabels, graticuleLabelBoxes', './guides', ['graticuleLabels', 'graticuleLabelBoxes']],
   ['/geodesy triaxialGeodesicCut', './geodesy', ['triaxialGeodesicCut']],
   ['/geodesy triaxialGeodesicDirect', './geodesy', ['triaxialGeodesicDirect']],
+  ['/geodesy sphereLength', './geodesy', ['sphereLength']],
+  ['/geodesy/triaxial triaxialGeodesicInverse', './geodesy/triaxial', ['triaxialGeodesicInverse']],
+  ['/geodesy/triaxial triaxialPolygonArea', './geodesy/triaxial', ['triaxialPolygonArea']],
+  ['/geodesy/triaxial triaxialLength', './geodesy/triaxial', ['triaxialLength']],
+  ['/geodesy/triaxial triaxialSurfaceArea', './geodesy/triaxial', ['triaxialSurfaceArea']],
+  ['/geodesy/triaxial triaxialGeodesicCircle', './geodesy/triaxial', ['triaxialGeodesicCircle']],
+  ['/geodesy/triaxial triaxialRhumbDestination, triaxialRhumbInverse', './geodesy/triaxial', ['triaxialRhumbDestination', 'triaxialRhumbInverse']],
+  ['/overlays pointInView', './overlays', ['pointInView']],
+  ['/overlays viewGeometry, pointInView', './overlays', ['viewGeometry', 'pointInView']],
+  ['. projectionLabels', '.', ['projectionLabels']],
+  ['/content encodeRecords, decodeRecords', './content', ['encodeRecords', 'decodeRecords']],
+  ['/content decodeRecords', './content', ['decodeRecords']],
+  ['/content encodeRegionLayers, decodeRegionLayers', './content', ['encodeRegionLayers', 'decodeRegionLayers']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
