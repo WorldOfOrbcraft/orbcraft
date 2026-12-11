@@ -188,6 +188,11 @@ const probes = [
   ['/site runSiteChecks', './site', ['runSiteChecks']],
   ['/site measureFirstScreen', './site', ['measureFirstScreen']],
   ['/site measureSite', './site', ['measureSite']],
+  // 0.19.0 lib-sitekit (docs/sitekit-0190.md).
+  ['/site mapInteraction', './site', ['mapInteraction']],
+  ['/site checkNamesOnly', './site', ['checkNamesOnly']],
+  ['/site precompressState', './site', ['precompressState']],
+  ['/bundler routePreload', './bundler', ['routePreload']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
