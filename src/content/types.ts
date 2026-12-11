@@ -69,6 +69,14 @@ export interface RelativeTime {
   approx: 'exact' | 'about' | 'more-than' | 'less-than'
   tolerance?: number
   upTo?: number
+  /**
+   * 0.20.0: the far end (the older for `before`, the younger for `after`) is open: the reading's
+   * far bound is the latest known limit, as `AgeInterval.openOlder` / `openYounger` say ("when the
+   * world was young, some twelve thousand years before": `about` 11,500 ± 500 with `openFar`
+   * gives 12,000–11,000 before the anchor, the older end open). With `more-than` and `upTo` the
+   * known limit is `upTo`; `more-than` without `upTo` is open already. Not with `less-than`.
+   */
+  openFar?: boolean
   /** The source's own words, kept verbatim for display ("一千多年前"). */
   wording?: LocalizedText
 }
@@ -290,7 +298,21 @@ export interface Placement {
   basis: PlacementBasis
   note?: LocalizedText
   claims?: string[]
+  /**
+   * 0.20.0: how fine the placing is (`site`, `city`, `county`, `region`, `country`, `sea`,
+   * `continent`, or a precision a profile adds: `ContentProfile.placementPrecisions`), beside how
+   * it was arrived at (`basis`): fiction set in our world placed "somewhere in Arkham" is a city.
+   */
+  precision?: PlacementPrecision
+  /**
+   * 0.20.0: radius in metres of the area the position stands for (a coarse point drawn as a disc),
+   * when it is known better than the precision's typical radius (`placementRadiusM`).
+   */
+  radiusM?: number
 }
+/** Built-in placement precisions, the finest first (0.20.0). */
+export type KnownPlacementPrecision = 'site' | 'city' | 'county' | 'region' | 'country' | 'sea' | 'continent'
+export type PlacementPrecision = KnownPlacementPrecision | (string & {})
 /** A level of a place stacked on others at one position (0.17.0): 0 the ground, below negative, above positive. */
 export interface PlaceLevel {index: number; label?: LocalizedText}
 /** `frame` names a world frame (planet, plane, galaxy); omitted means the leg's or world's primary frame. */
@@ -350,6 +372,14 @@ export interface WorldFrame {
   extent?: [number, number, number, number]
   unit?: string
   nature: 'measured' | 'editorial' | 'illustrative'
+  /**
+   * 0.20.0: `false` for a sphere or plane that keeps only relative directions, order and adjacency
+   * (a dream-world sheet laid out from "north of", "in the valley of", "beyond"): positions may be
+   * stated or inferred from the work (unlike a `schematic` frame, which takes schematic placements
+   * only), but distances, areas and scales mean nothing there (`frameMetric` of `/content/frames`
+   * says `directions`). Its nature is not `measured`, and it has no metric link to its parent.
+   */
+  metric?: boolean
   /**
    * Parent frame for nested frames (a planet inside a galaxy plane), with its position there and,
    * since 0.16.0, how positions of this frame map into the parent (`frameToParent` of

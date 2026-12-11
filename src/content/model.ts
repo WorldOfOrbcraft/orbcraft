@@ -1,5 +1,5 @@
 import {localeNumber} from './numberFormat'
-import {locatorField, locatorKind, locatorProblems, placementBasis, textPolicyProblems} from './provenance'
+import {locatorField, locatorKind, locatorProblems, placementBasis, placementPrecision, PLACEMENT_PRECISIONS, textPolicyProblems} from './provenance'
 import {eraAt, timeSystemOf} from './calendar'
 import {nestingTree, type NestNode} from './frames'
 import {MODEL_PROFILE, type PackProblem} from './pack'
@@ -9,10 +9,11 @@ import type {WorldDefinition} from './world'
 import type {
   AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceRef, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
 } from './types'
-import type {PlacementBasisDefinition} from './registry'
+import type {PlacementBasisDefinition, PlacementPrecisionDefinition} from './registry'
 
 export {
   PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems,
+  PLACEMENT_PRECISIONS, placementPrecision,
 } from './provenance'
 export {MODEL_PROFILE}
 
@@ -37,6 +38,7 @@ type Lang = keyof LocalizedText
 // ---------------------------------------------------------------------------------------------
 // Validation and audit
 
+const PRECISION_IDS = ['site', 'city', 'county', 'region', 'country', 'sea', 'continent']
 const near = (a: number, b: number) => a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
 
 /**
@@ -124,6 +126,25 @@ export function modelProblems(pack: ContentPack, options: {registry?: ContentReg
     else if (frame && basis.nature === 'scientific' && frame.nature !== 'measured') problems.push({path: at, message: `a ${basis.id} placement needs a measured frame; ${frame.id} is ${frame.nature}`})
     if (frame?.shape === 'schematic' && basis?.nature !== 'illustrative') problems.push({path: at, message: `positions in schematic frame ${frame.id} are schematic`})
     for (const id of placement?.claims ?? []) if (!claimIds.has(id)) problems.push({path: at, message: `unknown claim ${id}`})
+    const precision = placement?.precision
+    // Built-in ids only (not the table of labels), so that checking does not carry the reader text.
+    if (precision !== undefined && (typeof precision !== 'string' || (!PRECISION_IDS.includes(precision) && !registry?.placementPrecisions?.has(precision) && !registry?.open))) problems.push({path: at, message: `unknown placement precision ${precision}`})
+    if (placement?.radiusM !== undefined && !(placement.radiusM > 0 && Number.isFinite(placement.radiusM))) problems.push({path: at, message: 'radiusM must be a positive number of metres'})
+  }
+  // 0.20.0: frames that keep directions but no distances.
+  for (const frame of pack.frames ?? []) {
+    const at = `frames/${frame.id}`
+    if (frame.metric === undefined) {
+      const parent = frame.parent && frames.get(frame.parent.frame)
+      if (parent?.metric === false && frame.parent?.link?.kind === 'local-plane') problems.push({path: at, message: `a local-plane link needs distances, and parent ${parent.id} has none (metric: false)`})
+      continue
+    }
+    if (typeof frame.metric !== 'boolean') {problems.push({path: at, message: 'metric must be true or false'}); continue}
+    if (frame.metric) continue
+    if (frame.shape !== 'plane' && frame.shape !== 'sphere') problems.push({path: at, message: `metric: false is for plane and sphere frames, not ${frame.shape}`})
+    if (frame.nature === 'measured') problems.push({path: at, message: 'a frame without distances cannot be measured'})
+    const link = frame.parent?.link?.kind
+    if (link === 'local-plane' || link === 'cylindrical') problems.push({path: at, message: `a frame without distances has no ${link} link to its parent: use affine or none`})
   }
   for (const entity of pack.entities ?? []) {
     const base = `entities/${entity.ref}`
@@ -223,7 +244,10 @@ export const modelRules: readonly AuditRule[] = [
     check: function* (pack) {for (const p of placementsOf(pack)) if (p.placement.basis === 'unverified') yield {ref: p.ref, path: `${p.path}/placement`, message: 'placed, not yet checked'}},
     totals: pack => {
       const out: Record<string, number> = {}
-      for (const {placement} of placementsOf(pack)) out[`placement:${placement.basis}`] = (out[`placement:${placement.basis}`] ?? 0) + 1
+      for (const {placement} of placementsOf(pack)) {
+        out[`placement:${placement.basis}`] = (out[`placement:${placement.basis}`] ?? 0) + 1
+        if (placement.precision !== undefined) out[`precision:${placement.precision}`] = (out[`precision:${placement.precision}`] ?? 0) + 1
+      }
       return out
     },
   },
@@ -403,14 +427,16 @@ export function formatRelativeTime(relative: RelativeTime, options: {language?: 
   if (own && (language === 'en' || relative.wording?.[language])) return own
   const words = APPROX[relative.approx] ?? APPROX.exact
   const n = localeNumber(relative.amount, language === 'zh' ? 'zh-CN' : 'en-US')
+  // An open far end on a reading that is not open already: "or more" / 「以上」 (0.20.0).
+  const more = relative.openFar && relative.approx !== 'more-than'
   if (language === 'zh') {
     const [pre, post] = words.zh, unit = say(options.unit, 'zh') ?? '年'
-    const span = `${pre}${n}${post}${unit}`
+    const span = `${pre}${n}${post}${unit}${more ? '以上' : ''}`
     const dir = relative.direction === 'before' ? '前' : '后'
     return options.anchor ? `${options.anchor}之${dir}${span}` : `${span}${dir}`
   }
   const [pre] = words.en, unit = say(options.unit, 'en') ?? (relative.amount === 1 ? 'year' : 'years')
-  const span = `${pre}${n} ${unit}`
+  const span = `${pre}${n} ${unit}${more ? ' or more' : ''}`
   return options.anchor ? `${span} ${relative.direction} ${options.anchor}` : `${span} ${relative.direction === 'before' ? 'ago' : 'later'}`
 }
 
@@ -482,6 +508,47 @@ export function placementDescription(basis: string, language: Lang = 'en', regis
 /** The label of a placement basis in a language, or the id when it is not defined. */
 export function placementLabel(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string {
   return say(placementBasis(basis, registry)?.label, language) ?? basis
+}
+/** The label of a placement precision in a language (0.20.0), or the id when it is not defined. */
+export function precisionLabel(precision: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementPrecisions'>): string {
+  return say(placementPrecision(precision, registry)?.label, language) ?? precision
+}
+/**
+ * The radius in metres of the area a placed point stands for (0.20.0): the placement's own
+ * `radiusM`, else its precision's typical radius (registry, then built-in); undefined when
+ * neither is known. A map draws a coarse point as a disc of this radius.
+ */
+export function placementRadiusM(placement: Pick<Placement, 'precision' | 'radiusM'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions'>): number | undefined {
+  if (!placement) return undefined
+  if (placement.radiusM !== undefined) return placement.radiusM
+  return placement.precision === undefined ? undefined : placementPrecision(placement.precision, registry)?.radiusM
+}
+/**
+ * How precisions compare (0.20.0): negative when `a` is finer than `b`, by rank; an unknown
+ * precision or none ranks last.
+ */
+export function comparePrecisions(a: Pick<Placement, 'precision'> | undefined, b: Pick<Placement, 'precision'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions'>): number {
+  const rank = (p: Pick<Placement, 'precision'> | undefined) => p?.precision === undefined ? Infinity : placementPrecision(p.precision, registry)?.rank ?? Infinity
+  const x = rank(a), y = rank(b)
+  return x === y ? 0 : x < y ? -1 : 1
+}
+/**
+ * A placement for a reader in one line (0.20.0): the basis label, then the precision's
+ * ("Inferred, city" / 「推定，城市级」).
+ */
+export function formatPlacement(placement: Pick<Placement, 'basis' | 'precision'>, options: {language?: Lang; registry?: Pick<ContentRegistry, 'placementBases' | 'placementPrecisions'>} = {}): string {
+  const language = options.language ?? 'en'
+  const basis = placementLabel(placement.basis, language, options.registry)
+  if (placement.precision === undefined) return basis
+  const precision = precisionLabel(placement.precision, language, options.registry)
+  return language === 'zh' ? `${basis}，${precision}` : `${basis}, ${precision.toLowerCase()}`
+}
+/** Every precision, the built-in ones and a registry's, finest first (by rank; ties keep their order). */
+export function placementPrecisions(registry?: Pick<ContentRegistry, 'placementPrecisions'>): PlacementPrecisionDefinition[] {
+  const all = new Map<string, PlacementPrecisionDefinition>()
+  for (const p of PLACEMENT_PRECISIONS) all.set(p.id, p)
+  for (const p of registry?.placementPrecisions?.values() ?? []) all.set(p.id, p)
+  return [...all.values()].sort((a, b) => a.rank - b.rank)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -648,7 +715,8 @@ export interface RelativeBounds {older: number; younger: number; openOlder?: tru
  * value). "Before" adds the distance to the anchor's bounds, "after" subtracts it; the widest
  * reading is taken (the older bound from the anchor's older bound and the larger distance).
  * `more-than` without `upTo` leaves the far bound open and stores its known limit, as
- * `AgeInterval.openOlder` says. Returns null for a malformed statement.
+ * `AgeInterval.openOlder` says; since 0.20.0 `openFar` does so for any reading but `less-than`
+ * (an approximate amount with an open far end). Returns null for a malformed statement.
  */
 export function relativeInterval(relative: RelativeTime, anchor: {older: number; younger: number}): RelativeBounds | null {
   const a = relative.amount
@@ -658,9 +726,11 @@ export function relativeInterval(relative: RelativeTime, anchor: {older: number;
     case 'exact': near = far = a; break
     case 'about': {const t = relative.tolerance ?? a / 10; if (!(t >= 0)) return null; near = Math.max(0, a - t); far = a + t; break}
     case 'more-than': near = a; if (relative.upTo === undefined) {far = a; open = true} else if (relative.upTo >= a) far = relative.upTo; else return null; break
-    case 'less-than': near = 0; far = a; break
+    case 'less-than': if (relative.openFar) return null; near = 0; far = a; break
     default: return null
   }
+  // 0.20.0: an open far end keeps its known limit (the reading's far bound).
+  if (relative.openFar !== undefined) {if (typeof relative.openFar !== 'boolean') return null; if (relative.openFar) open = true}
   if (relative.direction === 'before') return open ? {older: anchor.older + far, younger: anchor.younger + near, openOlder: true} : {older: anchor.older + far, younger: anchor.younger + near}
   if (relative.direction === 'after') return open ? {older: anchor.older - near, younger: anchor.younger - far, openYounger: true} : {older: anchor.older - near, younger: anchor.younger - far}
   return null
