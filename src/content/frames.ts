@@ -138,3 +138,137 @@ export function frameConverter(frames: readonly WorldFrame[], from: string, to: 
   Object.defineProperty(convert, 'path', {value: [...rise, ...fall], enumerable: true})
   return convert
 }
+
+/** One node of a nesting tree (0.17.0): an item, its depth (roots 0) and its children in input order. */
+export interface NestNode<T> {id: string; item: T; depth: number; children: NestNode<T>[]}
+/**
+ * Nesting of items by their parent ids (0.17.0): frames by `parent.frame`, realms by `within`,
+ * anything with an id and a parent id. Roots and children keep input order. An item whose parent
+ * is missing is a root; items caught in a cycle are cut at the first of them in input order,
+ * which becomes a root. Duplicate ids after the first are left out. O(n); the input is not modified.
+ */
+export function nestingTree<T>(items: readonly T[], idOf: (item: T) => string, parentOf: (item: T) => string | undefined): NestNode<T>[] {
+  const nodes = new Map<string, NestNode<T>>()
+  const order: NestNode<T>[] = []
+  for (const item of items) {
+    const id = idOf(item)
+    if (nodes.has(id)) continue
+    const node: NestNode<T> = {id, item, depth: 0, children: []}
+    nodes.set(id, node); order.push(node)
+  }
+  const parent = new Map<NestNode<T>, NestNode<T>>()
+  for (const node of order) {
+    const p = parentOf(node.item), up = p === undefined ? undefined : nodes.get(p)
+    if (up && up !== node) parent.set(node, up)
+  }
+  // Cut cycles: walk up from each node; a node met twice on one walk loses its parent link.
+  const state = new Map<NestNode<T>, 1 | 2>()
+  for (const start of order) {
+    const path: NestNode<T>[] = []
+    let at: NestNode<T> | undefined = start
+    while (at && !state.has(at)) {state.set(at, 1); path.push(at); at = parent.get(at)}
+    if (at && state.get(at) === 1) {
+      // `at` is on this walk: the cycle is path[path.indexOf(at)...]; cut the first in input order.
+      const cycle = path.slice(path.indexOf(at))
+      let first = cycle[0]
+      for (const node of cycle) if (order.indexOf(node) < order.indexOf(first)) first = node
+      parent.delete(first)
+    }
+    for (const node of path) state.set(node, 2)
+  }
+  const roots: NestNode<T>[] = []
+  for (const node of order) {
+    const up = parent.get(node)
+    if (up) up.children.push(node); else roots.push(node)
+  }
+  const stack = roots.slice()
+  while (stack.length) {const node = stack.pop()!; for (const child of node.children) {child.depth = node.depth + 1; stack.push(child)}}
+  return roots
+}
+/** The frames of a world as a nesting tree by `parent.frame` (0.17.0). */
+export function frameTree(frames: readonly WorldFrame[]): NestNode<WorldFrame>[] {
+  return nestingTree(frames, f => f.id, f => f.parent?.frame)
+}
+
+/** A laid-out node: `rings` gives an annulus sector, `boxes` a rectangle. Units are those of `size`. */
+export interface NestCell<T> {
+  node: NestNode<T>
+  /** rings: radii from the centre and angles in radians, clockwise from the top. */
+  r0?: number
+  r1?: number
+  a0?: number
+  a1?: number
+  /** boxes: top-left corner, width and height (y down). */
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+}
+export interface NestLayoutOptions<T> {
+  /** `rings`: a sunburst, each depth one ring, the roots innermost; `boxes`: nested rectangles. Default `boxes`. */
+  layout?: 'rings' | 'boxes'
+  /** rings: outer radius; boxes: [width, height]. Default 1 and [1, 1]. */
+  size?: number | readonly [number, number]
+  /** boxes: inset of children in a box, and height kept for the box's own label at its top. Default 0.02 and 0.06 of the box's smaller side. */
+  padding?: number
+  header?: number
+  /** Share of space of a node among its siblings; default the number of leaves under it. */
+  weight?: (node: NestNode<T>) => number
+}
+/**
+ * Layout data for a nesting diagram (0.17.0): the realms of a cosmology as rings or nested boxes,
+ * nested frames as boxes. Cells come in pre-order (a parent before its children); drawing them in
+ * that order paints children over their parents. Boxes split a parent's inner box among its
+ * children along its longer side. No rendering: draw the cells with any canvas or SVG code.
+ */
+export function nestedLayout<T>(roots: readonly NestNode<T>[], options: NestLayoutOptions<T> = {}): NestCell<T>[] {
+  const leaves = new Map<NestNode<T>, number>()
+  const count = (node: NestNode<T>): number => {
+    let n = 0
+    for (const child of node.children) n += count(child)
+    leaves.set(node, n || 1)
+    return n || 1
+  }
+  for (const root of roots) count(root)
+  const weight = (node: NestNode<T>) => Math.max(0, options.weight ? options.weight(node) : leaves.get(node)!)
+  const share = (nodes: readonly NestNode<T>[]) => {let total = 0; for (const n of nodes) total += weight(n); return total}
+  const out: NestCell<T>[] = []
+  if (options.layout === 'rings') {
+    const radius = typeof options.size === 'number' ? options.size : 1
+    let depth = 0
+    const deepest = (node: NestNode<T>, d: number) => {depth = Math.max(depth, d); for (const c of node.children) deepest(c, d + 1)}
+    for (const root of roots) deepest(root, 0)
+    const ring = radius / (depth + 1)
+    const place = (nodes: readonly NestNode<T>[], a0: number, a1: number, d: number) => {
+      const total = share(nodes)
+      let at = a0
+      for (const node of nodes) {
+        const span = total > 0 ? (a1 - a0) * weight(node) / total : (a1 - a0) / nodes.length
+        out.push({node, r0: d * ring, r1: (d + 1) * ring, a0: at, a1: at + span})
+        place(node.children, at, at + span, d + 1)
+        at += span
+      }
+    }
+    place(roots, 0, 2 * Math.PI, 0)
+    return out
+  }
+  const [W, H] = Array.isArray(options.size) ? options.size : [1, 1]
+  const place = (nodes: readonly NestNode<T>[], x: number, y: number, w: number, h: number) => {
+    const total = share(nodes)
+    const across = w >= h
+    let at = across ? x : y
+    for (const node of nodes) {
+      const f = total > 0 ? weight(node) / total : 1 / nodes.length
+      const cw = across ? w * f : w, ch = across ? h : h * f
+      const cx = across ? at : x, cy = across ? y : at
+      out.push({node, x: cx, y: cy, width: cw, height: ch})
+      if (node.children.length) {
+        const side = Math.min(cw, ch), pad = side * (options.padding ?? 0.02), head = side * (options.header ?? 0.06)
+        place(node.children, cx + pad, cy + pad + head, Math.max(0, cw - 2 * pad), Math.max(0, ch - 2 * pad - head))
+      }
+      at += across ? cw : ch
+    }
+  }
+  place(roots, 0, 0, W, H)
+  return out
+}

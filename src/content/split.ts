@@ -122,7 +122,7 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
       format: CONTENT_PACK_FORMAT, id: `${pack.id}#${chunkIds[k]}`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
       ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
       ...(pack.timeAxis !== undefined ? {timeAxis: pack.timeAxis} : {}), ...(pack.world !== undefined ? {world: pack.world} : {}),
-      ...(pack.outline !== undefined ? {outline: pack.outline} : {}),
+      ...(pack.outline !== undefined ? {outline: pack.outline} : {}), ...(pack.textPolicy !== undefined ? {textPolicy: pack.textPolicy} : {}),
       sources: [], claims: [],
     }
     for (let c = 0; c < COLLECTIONS.length; c++) {

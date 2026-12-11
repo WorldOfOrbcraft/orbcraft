@@ -47,6 +47,7 @@ export function defineWorld(options: WorldOptions): WorldDefinition {
     if (frame.shape === 'sphere' && frame.radiusStatus === 'unknown' && frame.radiusM !== undefined) throw new RangeError(`Sphere frame ${frame.id} has radiusStatus 'unknown' but a radiusM`)
     if (frame.shape === 'inertial' && !(frame.center && frame.axes)) throw new RangeError(`Inertial frame ${frame.id} needs a center and axes`)
     if (frame.shape === 'plane' && !(frame.extent && frame.extent[2] > frame.extent[0] && frame.extent[3] > frame.extent[1])) throw new RangeError(`Plane frame ${frame.id} needs an extent [west, south, east, north]`)
+    if (frame.shape === 'schematic' && (frame.nature !== 'illustrative' || frame.radiusM !== undefined)) throw new RangeError(`Schematic frame ${frame.id} is illustrative and has no radiusM`)
   }
   for (const frame of options.frames) if (frame.parent && !ids.has(frame.parent.frame)) throw new RangeError(`Frame ${frame.id} names unknown parent ${frame.parent.frame}`)
   const primaryFrame = options.primaryFrame ?? options.frames[0].id
@@ -83,6 +84,7 @@ export function frameRadiusM(frame: WorldFrame): number | undefined {
 }
 /** Ground distance in metres between two positions of a frame; throws when the frame has no metric scale. */
 export function frameDistanceM(frame: WorldFrame, a: LonLat, b: LonLat, metresPerUnit?: number): number {
+  if (frame.shape === 'schematic') throw new RangeError(`Frame ${frame.id} is schematic: it has no distances`)
   if (frame.shape === 'plane') {
     if (!(metresPerUnit! > 0)) throw new RangeError(`Plane frame ${frame.id}: pass metresPerUnit for distances`)
     return Math.hypot(b[0] - a[0], b[1] - a[1]) * metresPerUnit!

@@ -4,7 +4,8 @@ import {
   type PackRefVisitor,
 } from './packrefs'
 import {displayNameStanding, languageMatches} from './names'
-import type {ContentEntity, ContentPack, ContentRef, LocalizedText} from './types'
+import type {ContentRegistry} from './registry'
+import type {AgeInterval, ContentEntity, ContentPack, ContentRef, LocalizedText} from './types'
 
 /** One completeness finding. `code` is a lower-case slug such as `missing-translation`. */
 export interface AuditIssue {code: string; severity: 'error' | 'warning' | 'info'; ref?: string; path?: string; message: string}
@@ -19,7 +20,24 @@ export interface ContentAudit {
   /** Number of issues per code, including those not listed. */
   issueCounts: Record<string, number>
 }
+/**
+ * An audit rule plugin (0.17.0). Its findings take its `code` and, unless a finding says
+ * otherwise, its `severity`, and share the per-code limit; `totals` and `coverage` add counts and
+ * metrics to the report. Pass rules in `AuditOptions.rules`, or register them on a profile
+ * (`ContentProfile.auditRules`) and pass the registry. `modelRules` of `/content/model` are rules.
+ */
+export interface AuditRule {
+  code: string
+  severity: AuditIssue['severity']
+  check?: (pack: ContentPack, context: {registry?: ContentRegistry}) => Iterable<{ref?: string; path?: string; message: string; severity?: AuditIssue['severity']}>
+  totals?: (pack: ContentPack, context: {registry?: ContentRegistry}) => Record<string, number>
+  coverage?: (pack: ContentPack, context: {registry?: ContentRegistry}) => AuditCoverage[]
+}
 export interface AuditOptions {
+  /** 0.17.0: audit rule plugins, run after `checks`. */
+  rules?: readonly AuditRule[]
+  /** 0.17.0: a registry whose `auditRules` run after `rules`. */
+  registry?: ContentRegistry
   /** Languages every reader text should have. Default `['en', 'zh']`. */
   languages?: readonly string[]
   /** Extra checks; their issues follow the built-in ones and share the per-code limit. */
@@ -192,8 +210,8 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   measure('regionAssignments.claims', assignments, a => a.claims.length > 0)
   measure('lineageNodes.claims', allNodes, n => n.claims.length > 0)
   const sourceById = new Map(sources.map(s => [s.id, s]))
-  // A claim is located when every link names pages, a table or a figure, or its source has a locator.
-  measure('claims.located', claimList, c => c.links.length > 0 && c.links.every(l => !!(l.pages || l.table || l.figure || sourceById.get(l.sourceId)?.locator)))
+  // A claim is located when every link names pages, a table, a figure or (0.17.0) a locator, or its source has a locator.
+  measure('claims.located', claimList, c => c.links.length > 0 && c.links.every(l => !!(l.pages || l.table || l.figure || l.locator || sourceById.get(l.sourceId)?.locator)))
   measure('sources.cited', sources, s => usedSources.has(s.id))
   measure('claims.used', claimList, c => usedClaims.has(c.id))
 
@@ -245,6 +263,10 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
       listed('empty-text') && issues.push({code: 'empty-text', severity: 'warning', ref, path: `${path}/${field}`, message: `${field}.${key} is blank`})
     }
   }
+  const anchor = (value: AgeInterval | undefined, path: string) => {
+    const ref = value?.relative?.anchor
+    if (typeof ref === 'string') dangling(ref, `${path}/time`, 'time anchor')
+  }
   const noClaims = (claims: readonly string[], path: string, ref: string | undefined, what: string, severity: AuditIssue['severity'] = 'warning') => {
     if (!claims.length && !outlined) listed('no-claims') && issues.push({code: 'no-claims', severity, ref, path, message: `${what} has no claims`})
   }
@@ -288,6 +310,10 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
       else listed('duplicate-name') && issues.push({code: 'duplicate-name', severity: 'warning', ref, path: `${path}/name`, message: `${entity.type} name "${name}" (${language}) is also used by ${prior}`})
     }
     for (const [i, place] of (entity.places ?? []).entries()) if (place.ref) dangling(place.ref, `${path}/places/${i}`, 'place')
+    // 0.17.0: a realm inside another links both (it is part of the nesting, not an orphan); relative times name anchors.
+    const within = entity.realm?.within
+    if (within !== undefined) {linked.add(ref); dangling(within, `${path}/realm`, 'realm parent')}
+    anchor(entity.time, path); entity.datings?.forEach(d => anchor(d.time, `${path}/datings/${d.id}`))
     for (const key in entity.attributes ?? {}) attributeRefs(entity.attributes![key], ref)
   }
   function attributeRefs(value: unknown, self: ContentRef) {
@@ -307,6 +333,7 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     translation(event.title, path, ref, 'title', true); translation(event.summary, path, ref, 'summary', false)
     noClaims(event.claims, path, ref, 'event')
     for (const p of event.participants ?? []) dangling(p.ref, `${path}/participants`, 'participant')
+    anchor(event.time, path); event.datings?.forEach(d => anchor(d.time, `${path}/datings/${d.id}`))
   }
   for (const dispersal of dispersals) {
     const path = `dispersals/${dispersal.id}`, ref = dispersal.ref
@@ -354,5 +381,16 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   if (nonEntity) totals.nonEntityRefs = siteObjects
   if (verbatim || verbatimTexts) totals.verbatimTexts = verbatimTexts
   for (const check of options.checks ?? []) for (const issue of check(pack)) if (listed(issue.code)) issues.push(issue)
+  const context = {registry: options.registry}
+  for (const rule of [...(options.rules ?? []), ...(options.registry?.auditRules ?? [])]) {
+    for (const finding of rule.check?.(pack, context) ?? []) if (listed(rule.code)) {
+      const issue: AuditIssue = {code: rule.code, severity: finding.severity ?? rule.severity, message: finding.message}
+      if (finding.ref !== undefined) issue.ref = finding.ref
+      if (finding.path !== undefined) issue.path = finding.path
+      issues.push(issue)
+    }
+    Object.assign(totals, rule.totals?.(pack, context))
+    coverage.push(...rule.coverage?.(pack, context) ?? [])
+  }
   return {totals, coverage, issues, issueCounts}
 }
