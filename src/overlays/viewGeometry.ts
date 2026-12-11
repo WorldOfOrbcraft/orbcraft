@@ -322,7 +322,9 @@ function groupCap(caps: readonly (Cap | null)[], members: Int32Array, from: numb
   let reach = 0
   for (let k = from; k < to; k++) {
     const cap = caps[members[k]]!, dx = cap[0] - cx, dy = cap[1] - cy, dz = cap[2] - cz, chord = dx * dx + dy * dy + dz * dz
-    const angle = Math.sqrt(chord / Math.max(1e-300, 1 - chord / 4)) + cap[3]
+    // At the opposite point the angle is infinite, and there is no group (a floor of 1e-300 until 0.15.8, which minifiers
+    // write out in full: 300 bytes).
+    const angle = Math.sqrt(chord / Math.max(0, 1 - chord / 4)) + cap[3]
     if (angle > reach) reach = angle
   }
   const radius = reach * (1 + 1e-12) + 1e-9
