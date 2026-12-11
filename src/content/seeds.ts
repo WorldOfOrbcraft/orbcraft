@@ -30,11 +30,29 @@ export interface PartitionMask {
   /** `kind` of the regions grown in this mask (`land`, `water`). */
   kind?: string
 }
+/**
+ * A piece kept whole (#83): an island, a city state, a region drawn by hand. It owns all of its
+ * geometry that lies in its mask; no seed's cell cuts it, and the cells around it give way.
+ */
+export interface PartitionBlock {
+  id: string
+  /** Rings in frame coordinates, any orientation, as a mask's. */
+  geometry: Polygon | MultiPolygon
+  /** Region the block belongs to (it may also have seeds, in the same mask). Default: the block's id. */
+  region?: string
+  /** Mask the block lies in (an id of `masks`); what of it lies outside is left out. Needed when there is more than one mask. */
+  mask?: string
+}
 export interface SeedPartitionOptions {
   surface: 'plane' | 'sphere'
   seeds: readonly PartitionSeed[]
   /** Where masks overlap, the first in this order owns the overlap. Masks are taken as valid polygons. */
   masks: readonly PartitionMask[]
+  /**
+   * Pieces kept whole (see `PartitionBlock`); where blocks overlap, the first owns the overlap. A mask needs seeds
+   * or blocks: of a mask with blocks and no seeds, what the blocks leave is a gap.
+   */
+  fixed?: readonly PartitionBlock[]
   /** Fields of the layer besides its regions. */
   layer: Omit<RegionLayer, 'regions'>
   /** Fields of each region besides its id and geometry; `name` defaults to `{en: id}`, `kind` to the mask's. */
@@ -57,7 +75,7 @@ const RAD = Math.PI / 180
 /** Gnomonic half-width of the square a sphere cell is cut from: 89° from the seed. */
 const GNOMONIC_LIMIT = Math.tan(89 * RAD)
 
-type Origin = {type: 0; mask: number} | {type: 1; mask: number; left: number; right: number} | {type: 2}
+type Origin = {type: 0; mask: number} | {type: 1; mask: number; left: number; right: number} | {type: 2} | {type: 3; block: number}
 
 /** Vertices merged within a tolerance; a vertex joins the first one found within it. */
 class Snapper {
@@ -185,15 +203,28 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     seedMask[i] = m; seedRegion[i] = r
     perMask[m].push(i)
   })
-  masks.forEach((m, i) => {if (!perMask[i].length) throw new RangeError(`seedPartition: mask ${m.id} has no seeds`)})
+  // Fixed blocks, their masks and their regions.
+  const blocks = options.fixed ?? [], blockMask = new Int32Array(blocks.length), blockRegion = new Int32Array(blocks.length), blockIds = new Set<string>()
+  blocks.forEach((block, b) => {
+    if (blockIds.has(block.id)) throw new RangeError(`seedPartition: duplicate block id ${block.id}`)
+    blockIds.add(block.id)
+    const m = block.mask === undefined ? (masks.length === 1 ? 0 : -1) : maskIndex.get(block.mask) ?? -1
+    if (m < 0) throw new RangeError(`seedPartition: block ${block.id} ${block.mask === undefined ? 'names no mask' : `names unknown mask ${block.mask}`}`)
+    const id = block.region ?? block.id
+    let r = regionOf.get(id)
+    if (r === undefined) {r = regionIds.length; regionOf.set(id, r); regionIds.push(id); regionMask.push(m)}
+    else if (regionMask[r] !== m) throw new RangeError(`seedPartition: region ${id} has seeds or blocks in two masks`)
+    blockMask[b] = m; blockRegion[b] = r
+  })
+  masks.forEach((m, i) => {if (!perMask[i].length && !blockMask.includes(i)) throw new RangeError(`seedPartition: mask ${m.id} has no seeds`)})
 
-  const rings = masks.map(m => maskRings(m.geometry))
+  const rings = masks.map(m => maskRings(m.geometry)), blockRings = blocks.map(block => maskRings(block.geometry))
   // The box every segment lies in: the plane's extent with a margin, or the whole sphere in lon/lat.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   if (sphere) {x0 = -180; y0 = -90; x1 = 180; y1 = 90}
   else {
     const grow = (p: Position) => {x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1])}
-    for (const list of rings) for (const ring of list) ring.forEach(grow)
+    for (const list of [...rings, ...blockRings]) for (const ring of list) ring.forEach(grow)
     for (const seed of seeds) grow(seed.point)
     const margin = Math.max(x1 - x0, y1 - y0) / 8 || 1
     x0 -= margin; y0 -= margin; x1 += margin; y1 += margin
@@ -202,7 +233,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   if (!(tolerance > 0)) throw new RangeError('seedPartition: tolerance must be positive')
   const maxSegment = options.maxSegment ?? 1
   if (sphere && !(maxSegment > 0)) throw new RangeError('seedPartition: maxSegment must be positive')
-  if (sphere) for (const list of rings) for (const ring of list) for (const p of ring) {
+  if (sphere) for (const list of [...rings, ...blockRings]) for (const ring of list) for (const p of ring) {
     if (Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90) throw new RangeError('seedPartition: a mask leaves the lon/lat rectangle; split it at the antimeridian')
   }
 
@@ -219,6 +250,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     }
   }
   rings.forEach((list, m) => {for (const ring of list) addPath(ring, true, {type: 0, mask: m})})
+  blockRings.forEach((list, block) => {for (const ring of list) addPath(ring, true, {type: 3, block})})
   addPath([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true, {type: 2})
   const boxCorner = snap.add(x0, y0, 1)
 
@@ -226,6 +258,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   const vectors = sphere ? seeds.map(s => toVector(s.point[0], s.point[1])) : []
   for (let m = 0; m < masks.length; m++) {
     const list = perMask[m]
+    if (!list.length) continue
     const points = list.map(i => sphere ? vectors[i] : [seeds[i].point[0], seeds[i].point[1]])
     const around = seedGrid(points, sphere ? 3 : 2)
     const cells: {us: number[]; vs: number[]; tags: number[]; basis?: number[][]}[] = []
@@ -418,8 +451,8 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   for (let h = 0; h < H; h++) edgesOfFace[root(faceOf[h])].push(h)
 
   // Labels by walking from the outside in: each crossing of a mask ring or a cell border says what lies beyond it.
-  const M = masks.length
-  const inMask = new Uint8Array(F * M), cellOf = new Int32Array(F * M).fill(-1), labelled = new Uint8Array(F)
+  const M = masks.length, B = blocks.length
+  const inMask = new Uint8Array(F * M), cellOf = new Int32Array(F * M).fill(-1), inBlock = new Uint8Array(F * B), labelled = new Uint8Array(F)
   const outside = root(outerOfPiece.get(boxPiece)!)
   labelled[outside] = 1
   const queue = [outside]
@@ -449,6 +482,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       labelled[g] = 1
       inMask.copyWithin(g * M, f * M, f * M + M)
       cellOf.copyWithin(g * M, f * M, f * M + M)
+      inBlock.copyWithin(g * B, f * B, f * B + B)
       const e = h >> 1, along = (h & 1) === 0
       for (const signed of edgeOrigins[e]) {
         const origin = origins[Math.abs(signed) - 1]
@@ -456,6 +490,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
         const leftIsG = (signed > 0) !== along
         if (origin.type === 0) inMask[g * M + origin.mask] = leftIsG ? 1 : 0
         else if (origin.type === 1) cellOf[g * M + origin.mask] = leftIsG ? origin.left : origin.right
+        else if (origin.type === 3) inBlock[g * B + origin.block] = leftIsG ? 1 : 0
         else if (f === outside) {
           const a = from(h), b = to(h), mx = (snap.x[a] + snap.x[b]) / 2, my = (snap.y[a] + snap.y[b]) / 2
           for (let m = 0; m < M; m++) cellOf[g * M + m] = nearest(m, mx, my)
@@ -469,6 +504,10 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     const r = root(f)
     if (r === outside) continue
     if (!labelled[r] && faceArea[f] > 0) throw new Error('seedPartition: internal error: a face was not reached')
+    // A block owns what of it lies in its mask, before any cell.
+    let b = 0
+    while (b < B && !(inBlock[r * B + b] && inMask[r * M + blockMask[b]])) b++
+    if (b < B) {owner[f] = blockRegion[b]; continue}
     for (let m = 0; m < M; m++) if (inMask[r * M + m]) {
       const seed = cellOf[r * M + m]
       owner[f] = seed >= 0 ? seedRegion[seed] : -1

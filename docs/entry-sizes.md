@@ -1,5 +1,37 @@
 # Entry sizes
 
+## 0.16.0 (unreleased): lib-worlds-0160 and lib-worlds2-0160
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from `next` at
+497727f (0.15.9 with lib-worlds-0160 merged, which added `./content/seeds`, `./content/days` and `./content/frames`)
+and from lib-worlds2-0160 (`bun run build:lib` on each). kB minified / kB gzip; the difference is lib-worlds2-0160 −
+497727f in gzip bytes. Rows within 3 B both ways are left out except the three entries of lib-worlds-0160: 144 of
+157 rows are the same to the byte, `drawPlaneRegions` the same minified (9,002 B) and within 1 B gzip,
+`warmRegionPaths` within 6 B minified (its chunk is minified anew). Why each grows: `docs/worlds2-0160.md`, "Sizes".
+
+| Entry or probe | 497727f | lib-worlds2-0160 | gzip Δ | 497727f `--d3` | lib-worlds2-0160 `--d3` | gzip Δ |
+|---|---:|---:|---:|---:|---:|---:|
+| `./content` | 152.1 / 56.5 | 152.2 / 56.6 | +32 | 165.8 / 62.0 | 166.0 / 62.0 | +29 |
+| `./content/seeds` | 15.7 / 6.9 | 16.6 / 7.1 | +199 | 15.7 / 6.9 | 16.6 / 7.1 | +199 |
+| `./content/days` | 5.1 / 2.2 | 5.1 / 2.2 | +0 | 5.1 / 2.2 | 5.1 / 2.2 | +0 |
+| `./content/frames` | 3.9 / 1.5 | 3.9 / 1.5 | +0 | 3.9 / 1.5 | 3.9 / 1.5 | +0 |
+| `./content/antimeridian` | new | 4.4 / 2.0 | new | new | 4.4 / 2.0 | new |
+| `./content/nearest` | new | 8.0 / 3.4 | new | new | 8.0 / 3.4 | new |
+| `./content/transform` | new | 1.2 / 0.6 | new | new | 1.2 / 0.6 | new |
+| `./overlays` | 98.9 / 39.2 | 100.1 / 39.7 | +520 | 118.8 / 46.5 | 120.1 / 47.0 | +509 |
+| `/overlays drawRegions` | 33.4 / 13.6 | 34.0 / 13.9 | +270 | 49.2 / 19.5 | 49.8 / 19.7 | +253 |
+| `/overlays createRegionPainter` | 59.7 / 24.2 | 60.3 / 24.4 | +237 | 75.6 / 30.0 | 76.3 / 30.2 | +197 |
+| `/overlays warmRegionPaths` | 32.0 / 13.0 | 32.0 / 13.0 | −5 | 47.8 / 18.8 | 47.8 / 18.8 | +12 |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 33.5 / 13.7 | 34.2 / 14.0 | +268 | 49.4 / 19.6 | 50.0 / 19.8 | +246 |
+| `/overlays drawRegions, frames: equirectangular` | 33.5 / 13.7 | 34.1 / 14.0 | +262 | 49.4 / 19.5 | 50.0 / 19.8 | +263 |
+| `/overlays drawRegions, frames: all thirteen` | 36.9 / 14.9 | 37.6 / 15.2 | +264 | 52.4 / 20.7 | 53.0 / 20.9 | +273 |
+
+- `./content/seeds`, `./content/days` and `./content/frames` (lib-worlds-0160) are entries of their own: `./content`
+  does not re-export them, nor the three entries of lib-worlds2-0160 (`tests/unit/shaking-0160-worlds2.spec.mjs`).
+- `./content` +32: the `datings` option of `outlineContentPack`. `/overlays` +520: `seams` and `labelBoxes` of the
+  region painter (+237) and `seams` of `drawRegions` (+270). `drawPlaneRegions` is the same to the byte: the outlines
+  without seams are drawn by `drawRegions` alone, and what it shares with `drawPlaneRegions` is as it was.
+
 ## 0.15.8 and 0.15.9
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8 as
