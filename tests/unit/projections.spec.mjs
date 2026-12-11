@@ -68,7 +68,7 @@ describe('registration', () => {
     const settings = {backend: 'canvas', lod: 'sphere', seaLevelM: 0, exaggeration: 1, seed: 1, scalar: false, classes: false, timeMyr: 0, drift: false}
     const project = projection => ({version: 1, name: 'x', planet: {id: 'p', name: 'p', radiusM: 1e6, coordinates: 'body-fixed-east-north-degrees'}, camera: {longitude: 0, latitude: 0, zoom: 0}, layers: [], terrain: {width: 2, height: 2, bounds: [-180, -90, 180, 90], values: [0, 0, 0, 0]}, notes: '', referenceUrls: [], settings: {...settings, projection}})
     for (const id of [...coreProjectionIds, ...extendedProjectionIds, 'custom:mine']) expect(decodeProject(JSON.stringify(project(id))).settings.projection).toBe(id)
-    expect(() => decodeProject(JSON.stringify(project('peirce-quincuncial')))).toThrow(/studio settings/)
+    expect(() => decodeProject(JSON.stringify(project('craig')))).toThrow(/studio settings/)
   })
 })
 
@@ -125,10 +125,12 @@ describe.each(projectionCatalog.map(d => [d.id, d]))('%s', (id, definition) => {
       const middle = invertPoint(createProjection(id, moved, viewport), id, [viewport.width / 2, viewport.height / 2])
       expect(Math.abs(middle[1] - target[1])).toBeLessThan(1e-6)
       expect(Math.abs(((middle[0] - target[0]) % 360 + 540) % 360 - 180)).toBeLessThan(1e-6)
+      // A long drag moves the map, unless a map cut into lobes (0.18.0) has a gap between them under the pointer, where
+      // panCamera finds no point and leaves the camera.
       const long = createProjection(id, panCamera(start, id, viewport, 60, -40), viewport)(centre)
-      expect(Math.hypot(long[0] - viewport.width / 2, long[1] - viewport.height / 2)).toBeGreaterThan(40)
+      if (!p.preclip().lobes) expect(Math.hypot(long[0] - viewport.width / 2, long[1] - viewport.height / 2)).toBeGreaterThan(40)
       // The first of a few anchors that lies on the map (the fan of a conic map leaves corners empty).
-      const anchor = [[40, 30], [-40, -30], [40, -30], [-40, 30]].map(([dx, dy]) => [viewport.width / 2 + dx, viewport.height / 2 + dy]).find(pixel => invertPoint(p, id, pixel))
+      const anchor = [[40, 30], [-40, -30], [40, -30], [-40, 30], [12, 8], [-12, -8]].map(([dx, dy]) => [viewport.width / 2 + dx, viewport.height / 2 + dy]).find(pixel => invertPoint(p, id, pixel))
       const point = invertPoint(p, id, anchor)
       const zoomed = zoomCamera(start, id, viewport, start.zoom + 1, anchor)
       expect(zoomed.zoom).toBe(start.zoom + 1)

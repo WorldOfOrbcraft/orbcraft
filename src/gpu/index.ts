@@ -9,9 +9,12 @@ export {inverseShader, inverseUniforms, type GlslInverseNames, type GlslInverseU
 
 /**
  * The projections with a GLSL inverse (`/gpu/<id>`): the core five, the four azimuthal maps of `/projections` and
- * Mollweide. Only these: an inverse is listed when it has been measured against d3 to the accuracy its module states.
+ * Mollweide, and since 0.18.0 seven world maps the camera turns (sinusoidal, Wagner VI, Kavrayskiy VII, Eckert IV and
+ * VI, Natural Earth II, Hammer). Only these: an inverse is listed when it has been measured against d3 to the accuracy
+ * its module states.
  */
-export const glslInverseIds = ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide'] as const
+export const glslInverseIds = ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic', 'mollweide',
+  'sinusoidal', 'wagner-6', 'kavrayskiy-7', 'eckert-4', 'eckert-6', 'natural-earth-2', 'hammer'] as const
 export type GlslInverseId = typeof glslInverseIds[number]
 
 /** Whether a projection has a GLSL inverse here. */
@@ -36,6 +39,13 @@ export async function loadGlslInverse(id: ProjectionId): Promise<GlslInverse | u
     case 'stereographic': return (await import('./by-id/stereographic')).inverse
     case 'gnomonic': return (await import('./by-id/gnomonic')).inverse
     case 'mollweide': return (await import('./by-id/mollweide')).inverse
+    case 'sinusoidal': return (await import('./by-id/sinusoidal')).inverse
+    case 'wagner-6': return (await import('./by-id/wagner-6')).inverse
+    case 'kavrayskiy-7': return (await import('./by-id/kavrayskiy-7')).inverse
+    case 'eckert-4': return (await import('./by-id/eckert-4')).inverse
+    case 'eckert-6': return (await import('./by-id/eckert-6')).inverse
+    case 'natural-earth-2': return (await import('./by-id/natural-earth-2')).inverse
+    case 'hammer': return (await import('./by-id/hammer')).inverse
     default: return undefined
   }
 }

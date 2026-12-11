@@ -27,7 +27,7 @@ const gzip = text => gzipSync(text, {level: 9}).length
 describe('projectionNames', () => {
   test('are the names, families and properties of the catalogue, in its order', () => {
     expect(projectionNames).toEqual(projectionCatalog.map(({id, name, family, properties}) => ({id, name, family, properties})))
-    expect(projectionNames).toHaveLength(50)
+    expect(projectionNames).toHaveLength(79)
   })
   // Peer dependencies stay out; d3 goes in, as it does in a site's bundle.
   const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies).filter(name => !name.startsWith('d3-'))]
@@ -41,8 +41,9 @@ describe('projectionNames', () => {
       const code = (await Promise.all(result.outputs.map(output => output.text()))).join('')
       expect(code).not.toMatch(/preclip|postclip|Math\./)
       expect(code).toContain('McBryde')
-      // Each object is a constant of its own (`equalEarthName`, …), so Bun writes a name for each and lists them: 0.2 kB.
-      expect(gzip(code)).toBeLessThanOrEqual(data + 260)
+      // Each object is a constant of its own (`equalEarthName`, …), so Bun writes a name for each and lists them: 0.2 kB,
+      // and 0.1 kB more for the 29 names of 0.18.0.
+      expect(gzip(code)).toBeLessThanOrEqual(data + 350)
     } finally {rmSync(work, {recursive: true, force: true})}
   })
   test('bundled alone with Vite, d3 in reach, are the data and nothing else', async () => {

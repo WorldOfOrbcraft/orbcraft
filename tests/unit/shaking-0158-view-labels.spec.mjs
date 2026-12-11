@@ -28,7 +28,8 @@ const probes = [
   ['./overlays', ['drawPlaneRegions', 'warmPlaneRegionPaths', 'planeFrameProjection'], 10716, CANVAS],
   ['./overlays', ['placeMapLabels'], 671, CANVAS],
   ['./view', ['placeMapLabels'], 704, CANVAS],
-  ['./overlays', ['viewGeometry'], 38650, CANVAS],
+  // 0.18.0: +268 B, the lobed maps' branch of sphereView and capState and the probes off whole degrees (docs/proj-0180.md).
+  ['./overlays', ['viewGeometry'], 38918, CANVAS],
   ['./guides', ['graticule', 'graticuleText'], 1262, BOXES],
   ['./guides', ['scaleBar'], 1182, BOXES],
 ]

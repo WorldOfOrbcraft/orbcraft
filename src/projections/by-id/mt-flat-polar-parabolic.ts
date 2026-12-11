@@ -1,7 +1,11 @@
 // McBryde–Thomas flat-polar parabolic alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-parabolic`.
-import {geoMtFlatPolarParabolic} from 'd3-geo-projection'
+import {geoMtFlatPolarParabolic, geoMtFlatPolarParabolicRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
+export const mtFlatPolarParabolicFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoMtFlatPolarParabolicRaw}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.908549624, -1.3887301497], [2.908549624, 1.3887301497]]
@@ -10,7 +14,7 @@ const bounds: UnitBounds = [[-2.908549624, -1.3887301497], [2.908549624, 1.38873
 /** The definition `/projections` holds for 'mt-flat-polar-parabolic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'mt-flat-polar-parabolic', name: {en: 'McBryde–Thomas flat-polar parabolic', zh: '麦克布赖德-托马斯平极抛物线'}, family: 'pseudocylindrical', properties: ['equal-area'],
-  create: geoMtFlatPolarParabolic, camera: 'rotate', centreScale: 1, bounds: () => bounds,
+  create: geoMtFlatPolarParabolic, camera: 'rotate', centreScale: 1, frame: mtFlatPolarParabolicFrame, bounds: () => bounds,
 }
 /**
  * Makes 'mt-flat-polar-parabolic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
@@ -22,4 +26,5 @@ export function register(): void {
   if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection mt-flat-polar-parabolic is already registered' : 'mt-flat-polar-parabolic')
   registered.set('mt-flat-polar-parabolic', definition)
   forgetRange()
+  registerProjectionFrame(definition.frame!)
 }

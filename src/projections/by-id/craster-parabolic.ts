@@ -1,7 +1,11 @@
 // Craster parabolic alone: the entry `@dajiaohuang/orbcraft/projections/craster-parabolic`.
-import {geoCraster} from 'd3-geo-projection'
+import {geoCraster, geoCrasterRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
+export const crasterParabolicFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoCrasterRaw}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.0699801239, -1.534990062], [3.0699801239, 1.534990062]]
@@ -10,7 +14,7 @@ const bounds: UnitBounds = [[-3.0699801239, -1.534990062], [3.0699801239, 1.5349
 /** The definition `/projections` holds for 'craster-parabolic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'craster-parabolic', name: {en: 'Craster parabolic', zh: '克拉斯特抛物线'}, family: 'pseudocylindrical', properties: ['equal-area'],
-  create: geoCraster, camera: 'rotate', centreScale: 1, bounds: () => bounds,
+  create: geoCraster, camera: 'rotate', centreScale: 1, frame: crasterParabolicFrame, bounds: () => bounds,
 }
 /**
  * Makes 'craster-parabolic' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
@@ -22,4 +26,5 @@ export function register(): void {
   if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection craster-parabolic is already registered' : 'craster-parabolic')
   registered.set('craster-parabolic', definition)
   forgetRange()
+  registerProjectionFrame(definition.frame!)
 }

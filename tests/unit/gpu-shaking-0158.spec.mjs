@@ -13,6 +13,9 @@ const marks = {
   'equal-earth': '.866025404', mercator: 'exp(p.y)', orthographic: 'vec3(sqrt(1.-r),p)', equirectangular: 'c*cos(p.x)',
   'natural-earth': '.8707+', 'azimuthal-equal-area': '1.-.25*r', 'azimuthal-equidistant': '3.1415752', stereographic: '8.43444082',
   gnomonic: 'normalize(vec3(1.,p))', mollweide: '.900316316',
+  // Since 0.18.0 (docs/proj-0180.md).
+  sinusoidal: 'c0>0.?p.x/c0', 'wagner-6': '.303963551', 'kavrayskiy-7': '3.28986813', 'eckert-4': '.753863307', 'eckert-6': '1.13375401',
+  'natural-earth-2': '1.01183+', hammer: 'p.x*p.x*.125',
 }
 const entry = name => join(root, pkg.exports[name].import)
 async function bundle(code, splitting = false) {

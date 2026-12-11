@@ -74,6 +74,8 @@ describe('renameChanged: a chunk changed after hashing gets a hash of its final 
   test('where the hash is, by the preliminary name', () => {
     expect(hashIn({fileName: 'assets/a-0a1b2c3d.js', preliminaryFileName: 'assets/a-!~{001}~.js'})).toEqual({parts: ['assets/a-', '.js'], hash: '0a1b2c3d'})
     expect(hashIn({fileName: 'x/Ab_-12/a-Ab_-12.js', preliminaryFileName: 'x/!~{00a}~/a-!~{00a}~.js'})).toEqual({parts: ['x/', '/a-', '.js'], hash: 'Ab_-12'})
+    // Rollup and Rolldown count placeholders in base 64 with `$` (0.18.0: the 63rd chunk of a site went unrenamed).
+    expect(hashIn({fileName: 'assets/satellite-ByAkkKLu.js', preliminaryFileName: 'assets/satellite-!~{00$}~.js'})).toEqual({parts: ['assets/satellite-', '.js'], hash: 'ByAkkKLu'})
     expect(hashIn({fileName: 'a.js', preliminaryFileName: 'a.js'})).toBeNull()
     expect(hashIn({fileName: 'a.js'})).toBeNull()
   })

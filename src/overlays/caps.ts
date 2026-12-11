@@ -152,6 +152,7 @@ export function capOfCaps(caps: readonly (Cap | null)[], members: ArrayLike<numb
 
 interface Settings {
   clipAngle?: () => number | null
+  preclip?: () => unknown
   clipExtent?: () => [[number, number], [number, number]] | null
   rotate?: () => [number, number, number?]
 }
@@ -382,6 +383,12 @@ export interface SphereView {
    * from which d3 clips a polygon (`circleHeld`).
    */
   turn: Float64Array | null
+  /**
+   * True for a map cut into lobes (`lobeClip` of `/projections`, since 0.18.0): it is culled by its frame alone (a cap
+   * beyond one side of the clip rectangle in every lobe it overlaps is left out), and everything else is given to d3,
+   * which cuts it at the seams. Absent for other maps.
+   */
+  lobed?: boolean
 }
 
 /**
@@ -480,7 +487,11 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (typeof projection.stream === 'function' && projection.stream(sink) !== projection.stream(sink)) return null
   if (!rotate || !Number.isFinite(rotate[0]) || !Number.isFinite(rotate[1]) || !Number.isFinite(rotate[2] ?? 0)) return null
   // d3 reports 0 for no clip circle and NaN for clipping that was set by hand.
-  const angle = typeof settings.clipAngle === 'function' ? settings.clipAngle.call(projection) ?? 0 : NaN
+  let angle = typeof settings.clipAngle === 'function' ? settings.clipAngle.call(projection) ?? 0 : NaN
+  // A map cut into lobes (`lobeClip`): its preclip carries its seams. It has no clip circle.
+  const preclip = typeof settings.preclip === 'function' && !(angle >= 0) ? settings.preclip.call(projection) : null
+  const lobed = typeof preclip === 'function' && typeof (preclip as {lobes?: unknown}).lobes === 'object'
+  if (lobed) angle = 0
   if (!(angle >= 0 && angle <= 180)) return null
   const circle = angle > 0 && angle < 180
   const extent = typeof settings.clipExtent === 'function' ? settings.clipExtent.call(projection) : null
@@ -519,6 +530,8 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   }
   let shown: Cap | null = null, sides: ViewSides | null = null
   const precision = resampling(projection, extent)
+  // A lobed map is culled by its frame alone: what its rectangle shows on the sphere is not bounded by the border.
+  if (lobed) return frame ? {marks: new Float64Array(0), inner: null, outer: null, rim: null, half: false, seam: null, shown: null, sides: null, frame, turn: null, lobed} : null
   if (extent && precision > 0 && trusted(projection, turned, angle)) {
     // What d3 may draw into the rectangle: the arcs that pass within twice the precision of it.
     const wider = 2 * precision
@@ -544,8 +557,12 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   return {marks, inner, outer, rim, half, seam, shown, sides, frame, turn}
 }
 
-/** Points of the turned sphere at which a map is compared with a formula: longitude and latitude in degrees. */
-const PROBES = [[-170, -80], [-95, 45], [-20, -5], [65, 30], [140, -70], [179, 84], [-140, 60], [100, -40], [30, 75], [-60, -25]]
+/**
+ * Points of the turned sphere at which a map is compared with a formula: longitude and latitude in degrees. Off whole
+ * degrees since 0.18.0: a map cut into lobes puts a point on a seam into the lobe west of it, and a turn of the sphere
+ * that brings a point back to a seam to the last bit or not decides between two places far apart (Goode's seam at −20°).
+ */
+const PROBES = [[-170.37, -80.21], [-95.13, 45.29], [-20.71, -5.17], [65.43, 30.11], [140.29, -70.33], [179.07, 84.19], [-140.53, 60.41], [100.61, -40.23], [30.17, 75.37], [-60.47, -25.13]]
 /** How near a pole of the turned sphere, as the cosine of the angle, a cap may come under a pseudocylindrical map: d3 puts the pole itself on an edge that passes it within a millionth of a radian or so. */
 const POLE_CLEAR = Math.cos(1e-4)
 
@@ -964,6 +981,9 @@ const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
  * one: it is drawn, and its ring points may be thinned with `thinFramed`.
  */
 export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 | 4 {
+  // A lobed map: beyond a side in every lobe (`FrameReading` of its frame, which holds no pole and keeps clear of the
+  // antimeridian), or given to d3 whole, which cuts it at the seams.
+  if (view.lobed) return beyondFrame(view.frame!, cap) ? 0 : 1
   const x = cap[0], y = cap[1], z = cap[2]
   const marks = view.marks, seam = view.seam
   // What d3 has to see whole, when it is drawn at all.
