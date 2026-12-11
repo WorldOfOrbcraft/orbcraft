@@ -392,6 +392,34 @@
       "types": "./dist/types/gpu/by-id/mollweide.d.ts",
       "import": "./dist/gpu/by-id/mollweide.js"
     },
+    "./gpu/sinusoidal": {
+      "types": "./dist/types/gpu/by-id/sinusoidal.d.ts",
+      "import": "./dist/gpu/by-id/sinusoidal.js"
+    },
+    "./gpu/wagner-6": {
+      "types": "./dist/types/gpu/by-id/wagner-6.d.ts",
+      "import": "./dist/gpu/by-id/wagner-6.js"
+    },
+    "./gpu/kavrayskiy-7": {
+      "types": "./dist/types/gpu/by-id/kavrayskiy-7.d.ts",
+      "import": "./dist/gpu/by-id/kavrayskiy-7.js"
+    },
+    "./gpu/eckert-4": {
+      "types": "./dist/types/gpu/by-id/eckert-4.d.ts",
+      "import": "./dist/gpu/by-id/eckert-4.js"
+    },
+    "./gpu/eckert-6": {
+      "types": "./dist/types/gpu/by-id/eckert-6.d.ts",
+      "import": "./dist/gpu/by-id/eckert-6.js"
+    },
+    "./gpu/natural-earth-2": {
+      "types": "./dist/types/gpu/by-id/natural-earth-2.d.ts",
+      "import": "./dist/gpu/by-id/natural-earth-2.js"
+    },
+    "./gpu/hammer": {
+      "types": "./dist/types/gpu/by-id/hammer.d.ts",
+      "import": "./dist/gpu/by-id/hammer.js"
+    },
     "./bundler": {
       "types": "./dist/types/bundler/index.d.ts",
       "import": "./dist/bundler.js"

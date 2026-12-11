@@ -53,7 +53,7 @@ test('every export of package.json has its script and its types', () => {
   expect(missing).toEqual([])
 })
 
-test('./projections/* names the 45 projections of the catalogue and nothing else of the package', async () => {
+test('./projections/* names the 74 projections of the catalogue and nothing else of the package', async () => {
   const pattern = pkg.exports['./projections/*']
   expect(pattern).toEqual({types: './dist/types/projections/by-id/*.d.ts', import: './dist/projections/by-id/*.js'})
   // The only pattern: every other export names one file.

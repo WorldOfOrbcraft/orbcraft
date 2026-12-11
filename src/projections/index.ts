@@ -49,6 +49,35 @@ import {definition as nellHammer} from './by-id/nell-hammer'
 import {definition as vanDerGrinten} from './by-id/van-der-grinten'
 import {definition as bonne} from './by-id/bonne'
 import {definition as polyconic} from './by-id/polyconic'
+import {definition as august} from './by-id/august'
+import {definition as baker} from './by-id/baker'
+import {definition as bottomley} from './by-id/bottomley'
+import {definition as bromley} from './by-id/bromley'
+import {definition as collignon} from './by-id/collignon'
+import {definition as eisenlohr} from './by-id/eisenlohr'
+import {definition as fahey} from './by-id/fahey'
+import {definition as foucautSinusoidal} from './by-id/foucaut-sinusoidal'
+import {definition as ginzburg4} from './by-id/ginzburg-4'
+import {definition as ginzburg5} from './by-id/ginzburg-5'
+import {definition as ginzburg8} from './by-id/ginzburg-8'
+import {definition as guyou} from './by-id/guyou'
+import {definition as hill} from './by-id/hill'
+import {definition as homolosine} from './by-id/homolosine'
+import {definition as hufnagel} from './by-id/hufnagel'
+import {definition as hyperelliptical} from './by-id/hyperelliptical'
+import {definition as lagrange} from './by-id/lagrange'
+import {definition as larrivee} from './by-id/larrivee'
+import {definition as laskowski} from './by-id/laskowski'
+import {definition as rectangularPolyconic} from './by-id/rectangular-polyconic'
+import {definition as vanDerGrinten2} from './by-id/van-der-grinten-2'
+import {definition as vanDerGrinten3} from './by-id/van-der-grinten-3'
+import {definition as interruptedHomolosine} from './by-id/interrupted-homolosine'
+import {definition as interruptedMollweide} from './by-id/interrupted-mollweide'
+import {definition as interruptedBoggs} from './by-id/interrupted-boggs'
+import {definition as interruptedSinusoidal} from './by-id/interrupted-sinusoidal'
+import {definition as berghaus} from './by-id/berghaus'
+import {definition as peirceQuincuncial} from './by-id/peirce-quincuncial'
+import {definition as gringortenQuincuncial} from './by-id/gringorten-quincuncial'
 
 export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
 export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom, matchZoom} from '../core/projection'
@@ -56,7 +85,10 @@ export * from '../core/projectionNames'
 export {measureUnitBounds, measuredBounds} from './bounds'
 export {measureCentreScale} from './centreScale'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame, type FrameReading, type FrameBox} from '../core/frames'
-export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame, winkelTripelFrame, conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame, transverseMercatorFrame} from './frames'
+export {stereographicFrame, azimuthalEqualAreaFrame, azimuthalEquidistantFrame, gnomonicFrame, sinusoidalFrame, mollweideFrame, eckert4Frame, robinsonFrame, winkelTripelFrame, conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame, transverseMercatorFrame,
+  bakerFrame, bromleyFrame, faheyFrame, homolosineFrame, interruptedHomolosineFrame, interruptedMollweideFrame, interruptedBoggsFrame, interruptedSinusoidalFrame, eckert1Frame, eckert2Frame, eckert3Frame, eckert5Frame, eckert6Frame, wagner4Frame, wagner6Frame, kavrayskiy7Frame, naturalEarth2Frame, pattersonFrame, timesFrame, crasterParabolicFrame, boggsEumorphicFrame, foucautFrame, mtFlatPolarParabolicFrame, mtFlatPolarQuarticFrame, mtFlatPolarSinusoidalFrame, nellHammerFrame, millerFrame} from './frames'
+export {lobeClip, lobeOf, seamsOfLobes, interruptedRaw, lobedProjection, lobeReading, interruptedFrame, defineInterruptedProjection, type SeamLayout, type Lobe, type Lobes, type LobeClip, type InterruptedOptions} from './lobes'
+export {quincuncialStar, quincuncialSeams, berghausStar, berghausSeams} from './star'
 
 /**
  * Every projection here has an inverse, so it can be panned, zoomed about a point, picked and drawn as a terrain
@@ -70,6 +102,10 @@ export const extendedProjections: readonly ProjectionDefinition[] = [
   sinusoidal, wagner4, wagner6, wagner7, wagner8, kavrayskiy7, naturalEarth2, patterson, times, crasterParabolic,
   boggsEumorphic, foucaut, loximuthal, mtFlatPolarParabolic, mtFlatPolarQuartic, mtFlatPolarSinusoidal, nellHammer,
   vanDerGrinten, bonne, polyconic,
+  august, baker, bottomley, bromley, collignon, eisenlohr, fahey, foucautSinusoidal,
+  ginzburg4, ginzburg5, ginzburg8, guyou, hill, homolosine, hufnagel,
+  hyperelliptical, lagrange, larrivee, laskowski, rectangularPolyconic, vanDerGrinten2, vanDerGrinten3, interruptedHomolosine,
+  interruptedMollweide, interruptedBoggs, interruptedSinusoidal, berghaus, peirceQuincuncial, gringortenQuincuncial,
 ]
 
 /** Register the catalogue (or the given ids of it) with createProjection; registering twice is harmless. */

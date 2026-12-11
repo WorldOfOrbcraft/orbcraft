@@ -68,11 +68,14 @@ describe('#43: measureUnitBounds between whole degrees', () => {
   })
   test('every map of the catalogue: the measure never falls inside the whole degrees, and moves at most by what was missed', () => {
     for (const definition of extendedProjections) {
+      // The star maps of 0.18.0: see names-chunks.spec.mjs.
+      if (['berghaus', 'peirce-quincuncial', 'gringorten-quincuncial'].includes(definition.id)) continue
       const measured = measureUnitBounds(definition.create, definition.latitudeRange), old = wholeDegrees(definition.create, definition.latitudeRange)
       for (const axis of [0, 1]) {
         expect([definition.id, measured[0][axis] <= old[0][axis], measured[1][axis] >= old[1][axis]]).toEqual([definition.id, true, true])
         // Bonne's southern edge moved most, by 9.3e-5; transverse Mercator's x by 0.01 (its carried square is 2π).
-        const most = definition.id === 'transverse-mercator' ? .011 : 1e-4
+        // Of the maps of 0.18.0, August's edge lies 4.3e-4 beyond the whole degrees, Bottomley's and Laskowski's 1.2e-4.
+        const most = definition.id === 'transverse-mercator' ? .011 : definition.id === 'august' ? 5e-4 : ['bottomley', 'laskowski'].includes(definition.id) ? 2e-4 : 1e-4
         expect(old[0][axis] - measured[0][axis]).toBeLessThan(most)
         expect(measured[1][axis] - old[1][axis]).toBeLessThan(most)
       }
@@ -98,15 +101,18 @@ describe('#59: matchZoom reads centreScale', () => {
     }
   })
   test('maps that keep the normal aspect: closed forms, within 5e-10 of 0.15.5 to ±60° and 2e-9 to ±85°, the measure\'s own error', () => {
-    const longitude = extendedProjections.filter(definition => definition.camera === 'longitude')
-    expect(longitude.map(definition => definition.id).sort()).toEqual(['behrmann', 'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'gall-peters', 'gall-stereographic', 'lambert-cylindrical-equal-area', 'miller', 'patterson'])
+    // The maps cut into lobes (0.18.0) keep their lobes as the camera turns the globe about its axis. Gringorten's
+    // quincuncial map is left out: its closed form √(2/π) is exact, and d3's raw projection is too rough at 10⁻⁴° to measure it.
+    const longitude = extendedProjections.filter(definition => definition.camera === 'longitude' && definition.id !== 'gringorten-quincuncial')
+    expect(longitude.map(definition => definition.id).sort()).toEqual(['behrmann', 'berghaus', 'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'gall-peters', 'gall-stereographic', 'interrupted-boggs', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-sinusoidal', 'lambert-cylindrical-equal-area', 'miller', 'patterson', 'peirce-quincuncial'])
     for (const definition of longitude) {
       const [south, north] = definition.latitudeRange ?? [-90, 90]
       for (const latitude of latitudes) {
         const phi = Math.max(south, Math.min(north, latitude)), camera = {longitude: 0, latitude, zoom: 2}
         const old = 2 + Math.log2(1 / (2 * Math.PI) / (measuredScale(definition, phi) / widthOf(definition)))
         // The central differences of 0.15.5 lose digits towards the poles on the equal-area maps (docs/proj-0156.md).
-        const tolerance = Math.abs(phi) <= 60 ? 5e-10 : Math.abs(phi) <= 85 ? 2e-9 : 1e-6
+        // Within 5° of a pole of Mollweide's lobes (0.18.0), whose centreScale is the exact 1, they lose 2.7e-6.
+        const tolerance = Math.abs(phi) <= 60 ? 5e-10 : Math.abs(phi) <= 85 ? 2e-9 : /interrupted-(homolosine|mollweide)/.test(definition.id) ? 3e-6 : 1e-6
         expect([definition.id, latitude, Math.abs(matchZoom('equirectangular', definition, camera) - old) < tolerance]).toEqual([definition.id, latitude, true])
       }
     }
@@ -221,7 +227,8 @@ describe('sizes against 0.15.5', () => {
     ['./projections/azimuthal-equal-area', ['register'], 727 - 40],
     ['./projections/conic-conformal', ['register'], 1683 + 10],
     ['./projections/conic-equal-area', ['register'], 1678 - 40],
-    ['./projections/miller', ['register'], 512 - 100],
+    // 0.18.0: Miller carries its frame (#9): registerProjectionFrame and the formula, +111 B (docs/proj-0180.md).
+    ['./projections/miller', ['register'], 512 - 100 + 111],
   ])('%s %p', async (entry, symbols, most) => {
     expect(await shaken(entry, symbols)).toBeLessThanOrEqual(most)
   }, 60000)

@@ -13,6 +13,12 @@ import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame,
 import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/core/framesConic.ts'
 import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
+import {definition as interruptedHomolosine} from '../../src/projections/by-id/interrupted-homolosine.ts'
+import {definition as interruptedMollweide} from '../../src/projections/by-id/interrupted-mollweide.ts'
+import {definition as interruptedBoggs} from '../../src/projections/by-id/interrupted-boggs.ts'
+import {definition as interruptedSinusoidal} from '../../src/projections/by-id/interrupted-sinusoidal.ts'
+import {definition as berghaus} from '../../src/projections/by-id/berghaus.ts'
+import {definition as peirceQuincuncial} from '../../src/projections/by-id/peirce-quincuncial.ts'
 
 const RAD = Math.PI / 180
 
@@ -23,6 +29,19 @@ export const CONIC = {geoConicConformal, geoConicEqualArea, geoConicEquidistant}
 export const TRANSVERSE = {geoTransverseMercator}
 /** Maps outside the catalogue that no frame knows, run by name: those 0.15.5 found drawn wrong without a frame (#46). */
 export const OUTSIDE = {geoGinzburg6, geoGinzburg9, geoVanDerGrinten4}
+/**
+ * Maps cut into lobes (0.18.0, `lobeClip`), run by name: the four interrupted maps of the catalogue, culled by their
+ * frames (`LOBED_FRAMES`, registered while they run), and two star maps, which no frame knows (given to d3 whole).
+ */
+export const LOBED = {interruptedHomolosine: interruptedHomolosine.create, interruptedMollweide: interruptedMollweide.create, interruptedBoggs: interruptedBoggs.create, interruptedSinusoidal: interruptedSinusoidal.create, berghaus: berghaus.create, peirceQuincuncial: peirceQuincuncial.create}
+export const LOBED_FRAMES = [interruptedHomolosine.frame, interruptedMollweide.frame, interruptedBoggs.frame, interruptedSinusoidal.frame]
+/** The pseudocylindrical maps that have a frame since 0.18.0 (#9), by id, run by name with their frames registered. */
+export const FRAMED_0180 = {}
+const FRAMED_0180_FRAMES = []
+for (const id of ['eckert-1', 'eckert-2', 'eckert-3', 'eckert-5', 'eckert-6', 'wagner-4', 'wagner-6', 'kavrayskiy-7', 'natural-earth-2', 'patterson', 'times', 'craster-parabolic', 'boggs-eumorphic', 'foucaut', 'mt-flat-polar-parabolic', 'mt-flat-polar-quartic', 'mt-flat-polar-sinusoidal', 'nell-hammer', 'miller', 'baker', 'bromley', 'fahey', 'homolosine']) {
+  const {definition} = await import(`../../src/projections/by-id/${id}.ts`)
+  FRAMED_0180[id] = definition.create; FRAMED_0180_FRAMES.push(definition.frame)
+}
 /** The frames of the fourteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
 export const FRAMES = {
   geoEqualEarth: equalEarthFrame, geoNaturalEarth1: naturalEarthFrame, geoMollweide: mollweideFrame, geoSinusoidal: sinusoidalFrame, geoEckert4: eckert4Frame,
@@ -132,7 +151,12 @@ export function runCorpus(options) {
   // Lines are judged on every view, also where the view shows most of the sphere and lines would go to d3 as they are.
   const before = viewRuns.whole
   viewRuns.whole = options.whole ?? false
-  try {return options.maps?.some(name => name in READING) ? withReading(() => corpus(options)) : corpus(options)} finally {viewRuns.whole = before}
+  const lobed = process.env.FRAMELESS ? [] : [...options.maps?.some(name => name in LOBED) ? LOBED_FRAMES : [], ...options.maps?.some(name => name in FRAMED_0180) ? FRAMED_0180_FRAMES : []].filter(frame => !projectionFrames.includes(frame))
+  registerProjectionFrame(...lobed)
+  try {return options.maps?.some(name => name in READING) ? withReading(() => corpus(options)) : corpus(options)} finally {
+    viewRuns.whole = before
+    for (const frame of lobed) projectionFrames.splice(projectionFrames.indexOf(frame), 1)
+  }
 }
 function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}) {
   let s = seed
@@ -195,7 +219,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
   }
   const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
-    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name] ?? OUTSIDE[name]
+    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name] ?? OUTSIDE[name] ?? LOBED[name] ?? FRAMED_0180[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
     const precision = [0, 0, Math.SQRT1_2, 0.7, 2, 4, 20, 0.1][Math.floor(random() * 8)]

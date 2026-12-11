@@ -92,6 +92,9 @@ describe('/projections/<id> loaded on demand', () => {
       if (definition.id === 'transverse-mercator') continue // a square of 2π, by definition
       // Discs written as closed forms since 0.15.5 (zoom-names-0155.spec.mjs holds them to the measure).
       if (['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic'].includes(definition.id)) continue
+      // The star maps of 0.18.0 carry d3's outline and every quarter degree: measureUnitBounds climbs along their straight
+      // edges for minutes (proj-0180.spec.mjs holds them).
+      if (['berghaus', 'peirce-quincuncial', 'gringorten-quincuncial'].includes(definition.id)) continue
       const measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds()
       expect(definition.bounds()).toBe(carried)
       for (const axis of [0, 1]) {

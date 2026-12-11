@@ -11,6 +11,8 @@ import {definition as gnomonic} from '../../src/projections/by-id/gnomonic.ts'
 import {definition as mollweide} from '../../src/projections/by-id/mollweide.ts'
 
 for (const definition of [azimuthalEqualArea, azimuthalEquidistant, stereographic, gnomonic, mollweide]) registerProjection(definition)
+// The maps of 0.18.0 (docs/proj-0180.md), each from its own module.
+for (const id of glslInverseIds.slice(10)) registerProjection((await import(`../../src/projections/by-id/${id}.ts`)).definition)
 
 export {glslInverseIds}
 const RAD = Math.PI / 180
@@ -19,8 +21,10 @@ const page = `<!doctype html><canvas id=c></canvas><script>
 const gl = document.getElementById('c').getContext('webgl2')
 if (!gl.getExtension('EXT_color_buffer_float')) throw Error('No float render target')
 // Whether a fragment shader of the source compiles and links in WebGL 1 (GLSL ES 1.00) or 2 (3.00); the log if not.
+// One WebGL 1 context for every call: Chromium keeps 16 at most and loses the oldest, gl, beyond (seventeen maps since 0.18.0).
+let gl1 = null
 window.compiles = (source, version) => {
-  const context = version === 1 ? document.createElement('canvas').getContext('webgl') : gl
+  const context = version === 1 ? gl1 ??= document.createElement('canvas').getContext('webgl') : gl
   const head = version === 1 ? 'precision highp float;\\n' : '#version 300 es\\nprecision highp float;\\nout vec4 o;\\n'
   const vertex = version === 1 ? 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}' : '#version 300 es\\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'
   const fragment = head + 'uniform vec3 screen;uniform vec2 origin;uniform mat3 rotation;\\n' + source.text + 'void main(){vec2 l;vec3 d;bool b=' + source.calls + ';' + (version === 1 ? 'gl_FragColor' : 'o') + '=vec4(b?1.:0.);}'

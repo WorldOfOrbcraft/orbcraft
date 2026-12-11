@@ -1,7 +1,11 @@
 // Patterson alone: the entry `@dajiaohuang/orbcraft/projections/patterson`.
-import {geoPatterson} from 'd3-geo-projection'
+import {geoPatterson, geoPattersonRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
+export const pattersonFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoPattersonRaw}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -1.7908571833], [3.1415926536, 1.7908571833]]
@@ -12,7 +16,7 @@ const RAD = Math.PI / 180
 /** The definition `/projections` holds for 'patterson' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'patterson', name: {en: 'Patterson', zh: '帕特森'}, family: 'cylindrical', properties: ['compromise'],
-  create: geoPatterson, camera: 'longitude', centreScale: latitude => {const p = latitude * RAD, p2 = p * p; return Math.sqrt((1.0148 + p2 * p2 * (1.15925 + p2 * (-1.01493 + .21654 * p2))) / Math.cos(p))}, bounds: () => bounds,
+  create: geoPatterson, camera: 'longitude', centreScale: latitude => {const p = latitude * RAD, p2 = p * p; return Math.sqrt((1.0148 + p2 * p2 * (1.15925 + p2 * (-1.01493 + .21654 * p2))) / Math.cos(p))}, frame: pattersonFrame, bounds: () => bounds,
 }
 /**
  * Makes 'patterson' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
@@ -24,4 +28,5 @@ export function register(): void {
   if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection patterson is already registered' : 'patterson')
   registered.set('patterson', definition)
   forgetRange()
+  registerProjectionFrame(definition.frame!)
 }

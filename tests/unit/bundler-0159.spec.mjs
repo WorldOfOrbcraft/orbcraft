@@ -157,6 +157,8 @@ function requests(out) {
   const dynamic = [...out[entry].matchAll(/import\(["'`]\.\/([^"'`]+\.js)["'`]\)/g)].map(m => join(dirname(entry), m[1]).replaceAll('\\', '/'))
   return dynamic.map(name => [name, [...closure(name)].filter(n => !first.has(n)).length])
 }
+/** The chunks of the maps cut into lobes, of 0.18.0. */
+const LOBED = /(^|\/)(interrupted-[\w-]+|berghaus|peirce-quincuncial|gringorten-quincuncial)(-[\w-]+)?\.js$/
 const points = []
 for (let lon = -180; lon <= 180; lon += 30) for (let lat = -90; lat <= 90; lat += 15) points.push([lon, lat])
 const boxes = [{left: -0.5, right: 0.5, bottom: -0.5, top: 0.5}, {left: 0.2, right: 3, bottom: -1, top: 2}, {left: -9, right: 9, bottom: -9, top: 9}]
@@ -179,7 +181,9 @@ describe('every map of /projections chosen later is one request, and computes wh
         // 0.15.8 left eight maps two requests (mollweide.js, the conic part with the frames, wagner.js); none now.
         const counts = requests(on)
         expect(counts.length).toBe(ids.length)
-        expect(counts.filter(([, n]) => n !== 1)).toEqual([])
+        // The maps cut into lobes (0.18.0) share `lobes` (13 kB, too large to copy into each): two requests, the second
+        // cached for the next of them.
+        expect(counts.filter(([name, n]) => n !== (LOBED.test(name) ? 2 : 1))).toEqual([])
         expect(requests(off).filter(([, n]) => n > 1).length).toBeGreaterThan(8)
         // #65: a name in both builds holds one content.
         const hashed = Object.keys(on).filter(name => /-[\w-]{8}\.js$/.test(name) && name in off)
@@ -199,7 +203,9 @@ describe('every map of /projections chosen later is one request, and computes wh
       const copied = []
       const on = await site('rollup', 'register', [splitModules(), copySharedChunks({onCopy: list => copied.push(...list)})], dir)
       expect(copied.length).toBeGreaterThan(0)
-      expect(requests(on).filter(([, n]) => n !== 1).length).toBeLessThanOrEqual(8)
+      expect(requests(on).filter(([name, n]) => !LOBED.test(name) && n !== 1).length).toBeLessThanOrEqual(8)
+      // Unminified, Rollup leaves Peirce's quincuncial map a third: d3's Guyou modules, shared with 'guyou'.
+      expect(requests(on).filter(([name, n]) => LOBED.test(name) && n > 3)).toEqual([])
       const main = await import(pathToFileURL(join(dir, 'out', 'main.js')).href)
       for (const id of ids) expect([id, sample((await main.maps[id]()).definition)]).toEqual([id, sample((await import(pathToFileURL(entryFile(id)).href)).definition)])
     } finally {rmSync(dir, {recursive: true, force: true})}

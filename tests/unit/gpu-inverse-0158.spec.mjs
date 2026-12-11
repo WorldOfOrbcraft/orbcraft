@@ -71,8 +71,8 @@ describe('inverseUniforms', () => {
   })
 })
 
-test('ids: the ten with an inverse, and none else', async () => {
-  expect([...glslInverseIds].sort()).toEqual(['azimuthal-equal-area', 'azimuthal-equidistant', 'equal-earth', 'equirectangular', 'gnomonic', 'mercator', 'mollweide', 'natural-earth', 'orthographic', 'stereographic'])
+test('ids: the seventeen with an inverse (seven since 0.18.0), and none else', async () => {
+  expect([...glslInverseIds].sort()).toEqual(['azimuthal-equal-area', 'azimuthal-equidistant', 'eckert-4', 'eckert-6', 'equal-earth', 'equirectangular', 'gnomonic', 'hammer', 'kavrayskiy-7', 'mercator', 'mollweide', 'natural-earth', 'natural-earth-2', 'orthographic', 'sinusoidal', 'stereographic', 'wagner-6'])
   expect(hasGlslInverse('mollweide')).toBe(true)
   expect(hasGlslInverse('robinson')).toBe(false)
   expect(await loadGlslInverse('robinson')).toBeUndefined()
