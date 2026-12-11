@@ -1,5 +1,87 @@
 # Entry sizes
 
+## 0.15.8 and 0.15.9
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.15.8.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.15.9) and from 0.15.9 (`bun run build:lib` at the release commit, the four lines merged; the same
+`dist` as the 0.15.9 tarball). kB minified / kB gzip; the difference is 0.15.9 − 0.15.8 in gzip bytes. Rows within 3
+bytes both ways are left out: the other 102 entries and probes (`./guides`, `./canvas`, `./editor`, `./gpu` and its ten
+maps, `./three*`, `./data*`, `./integrations*`, `./simulation`, `/geodesy Ellipsoid`, `triaxialGeodesicDirect` and
+`triaxialGeodesicCut`, `/overlays planeGeometry`, `drawPlaneRegions`, `placeMapLabels`, `mapLabelBoxes`, the other
+`/bundler` functions, `/content encodeRegionLayers, decodeRegionLayers`, `. projectionNames` and the `Name` and `Label`
+probes, ...) are the same to within 3 B gzip, most of them to the byte. The probes from `/geodesy sphereLength` to
+`/content encodeRegionLayers, decodeRegionLayers` are new in this release's tool.
+
+The sections below this one measured each line of work on its own branch (lib-bundle and lib-view against 0.15.8,
+lib-geodesy in `docs/geodesy-0159.md`, lib-content against 9fd4fb6). Merged, every row is what its line measured, to
+within 2 B gzip (`./overlays` +275, lib-view alone +277; `/overlays viewGeometry, frames: all thirteen` +157, lib-view
+alone +155), so the numbers of those sections and of the four write-ups stand.
+
+- **Smaller**: `createProjection`, `matchZoom`, `fitZoom` and the entries that import them (`./view`, `./react`,
+  `./terrain`, `mountMapView`), 70–96 B: the projection functions' error messages are written for development only
+  (`docs/bundle-0159.md`, #59). `cullingState` −91: the clip circle of a frameless map is asked of d3 (§2 of
+  `docs/view-0159.md`).
+- **Larger**: every import that culls a view of a sphere, 157–195 B (`docs/view-0159.md`, "Sizes"); `.` and
+  `./projections` +169 and +147 for `projectionLabels` (a page that does not import it is unchanged); `./geodesy` +153
+  and `sphereLength` +155 for the closing edges of polygon rings (`docs/geodesy-0159.md`; the new triaxial measures are
+  only in `./geodesy/triaxial`); `./content` +1,586 for the record encoding (imports that do not name it are unchanged);
+  `/bundler` +1,494 at build time in Node.
+- `pointInView` alone is 5.7 kB gzip (it rests on the frames and caps of the culling); beside `viewGeometry` it adds
+  124 B (14,823 → 14,947).
+
+| Entry or import | 0.15.8 | 0.15.9 | Δ gzip, bytes | `--d3`: 0.15.8 | `--d3`: 0.15.9 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 27.9 / 9.7 | 28.6 / 9.9 | +169 | 50.4 / 18.4 | 51.0 / 18.6 | +167 |
+| `./react` | 78.2 / 34.0 | 78.1 / 33.9 | −70 | 105.5 / 44.1 | 105.4 / 44.0 | −80 |
+| `./terrain` | 69.6 / 31.4 | 69.5 / 31.3 | −96 | 91.1 / 39.7 | 90.9 / 39.7 | −77 |
+| `./content` | 147.4 / 54.9 | 152.1 / 56.5 | +1586 | 161.1 / 60.4 | 165.8 / 62.0 | +1559 |
+| `./view` | 11.0 / 4.6 | 10.9 / 4.6 | −72 | 35.9 / 14.1 | 35.8 / 14.0 | −73 |
+| `./overlays` | 98.6 / 38.9 | 98.9 / 39.2 | +275 | 118.6 / 46.2 | 118.8 / 46.5 | +295 |
+| `./projections` | 38.7 / 10.6 | 39.3 / 10.7 | +147 | 71.4 / 23.6 | 72.1 / 23.8 | +145 |
+| `./geodesy` | 21.4 / 9.3 | 21.7 / 9.4 | +153 | 40.0 / 16.2 | 40.4 / 16.3 | +121 |
+| `./geodesy/triaxial` | new | 14.9 / 6.1 | new | new | 14.8 / 6.0 | new |
+| `./bundler` | 28.0 / 10.7 | 33.7 / 12.2 | +1499 | 28.0 / 10.7 | 33.7 / 12.2 | +1499 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.7 / 1.7 | 3.6 / 1.7 | −74 | 25.2 / 10.1 | 25.1 / 10.0 | −73 |
+| `/overlays drawRegions` | 33.2 / 13.5 | 33.4 / 13.6 | +182 | 49.0 / 19.3 | 49.2 / 19.5 | +191 |
+| `/overlays viewGeometry` | 37.1 / 14.6 | 37.0 / 14.8 | +177 | 48.2 / 19.0 | 48.1 / 19.1 | +161 |
+| `/overlays createRegionPainter` | 59.5 / 24.0 | 59.7 / 24.2 | +194 | 75.4 / 29.8 | 75.6 / 30.0 | +190 |
+| `/view mountMapView` | 8.4 / 3.6 | 8.3 / 3.5 | −72 | 29.8 / 11.9 | 29.7 / 11.8 | −76 |
+| `/content parseContentPack, indexChronoScale` | 32.6 / 12.2 | 32.6 / 12.2 | −4 | 46.3 / 17.6 | 46.3 / 17.6 | −11 |
+| `. fitZoom` | 1.4 / 0.7 | 1.3 / 0.7 | −81 | 1.3 / 0.7 | 1.1 / 0.6 | −81 |
+| `/projections/mollweide register` | 1.0 / 0.6 | 1.0 / 0.6 | +2 | 21.9 / 8.8 | 22.0 / 8.8 | −6 |
+| `/projections/conic-conformal register` | 3.4 / 1.7 | 3.5 / 1.7 | −5 | 24.4 / 9.9 | 24.4 / 9.9 | −4 |
+| `. createProjection` | 3.2 / 1.5 | 3.1 / 1.4 | −70 | 24.6 / 9.8 | 24.5 / 9.8 | −74 |
+| `. matchZoom` | 1.3 / 0.7 | 1.1 / 0.7 | −76 | 1.1 / 0.7 | 1.0 / 0.6 | −72 |
+| `. registerProjection` | 0.5 / 0.3 | 0.5 / 0.3 | +5 | 0.4 / 0.3 | 0.4 / 0.3 | +4 |
+| `/projections/conic-equal-area register` | 3.3 / 1.6 | 3.3 / 1.6 | −4 | 24.3 / 9.8 | 24.3 / 9.8 | −2 |
+| `/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse` | 6.3 / 2.6 | 6.3 / 2.6 | +9 | 6.3 / 2.6 | 6.3 / 2.6 | +9 |
+| `/overlays viewGeometry, setViewIdle, sliceIdle` | 37.3 / 14.7 | 37.2 / 14.9 | +162 | 48.5 / 19.1 | 48.4 / 19.2 | +168 |
+| `/overlays viewGeometry, cullingState` | 38.2 / 15.1 | 38.2 / 15.3 | +164 | 49.4 / 19.4 | 49.3 / 19.6 | +164 |
+| `. createProjection, normalizeCamera, registeredProjections, matchZoom` | 4.0 / 1.8 | 3.8 / 1.8 | −54 | 25.5 / 10.2 | 25.3 / 10.1 | −60 |
+| `/bundler copySharedChunks` | 18.1 / 6.8 | 23.7 / 8.3 | +1494 | 18.1 / 6.8 | 23.7 / 8.3 | +1494 |
+| `/bundler copySharedChunks, DEFAULT_COPY_MAX_BYTES` | 18.2 / 6.9 | 23.8 / 8.3 | +1494 | 18.2 / 6.9 | 23.8 / 8.3 | +1494 |
+| `/overlays warmRegionPaths` | 31.8 / 12.8 | 32.0 / 13.0 | +179 | 47.6 / 18.6 | 47.8 / 18.8 | +174 |
+| `/overlays cullingState` | 10.5 / 4.3 | 10.2 / 4.2 | −91 | 21.6 / 8.7 | 21.3 / 8.6 | −98 |
+| `/geodesy sphereLength` | 0.3 / 0.3 | 0.7 / 0.4 | +155 | 12.0 / 4.8 | 12.4 / 5.0 | +118 |
+| `/geodesy/triaxial triaxialGeodesicInverse` | new | 6.1 / 2.5 | new | new | 6.1 / 2.5 | new |
+| `/geodesy/triaxial triaxialPolygonArea` | new | 9.5 / 4.1 | new | new | 9.5 / 4.1 | new |
+| `/geodesy/triaxial triaxialLength` | new | 6.7 / 2.8 | new | new | 6.7 / 2.8 | new |
+| `/geodesy/triaxial triaxialSurfaceArea` | new | 0.5 / 0.3 | new | new | 0.5 / 0.3 | new |
+| `/geodesy/triaxial triaxialGeodesicCircle` | new | 3.9 / 2.0 | new | new | 3.9 / 2.0 | new |
+| `/geodesy/triaxial triaxialRhumbDestination, triaxialRhumbInverse` | new | 3.8 / 1.6 | new | new | 3.7 / 1.5 | new |
+| `/overlays pointInView` | new | 13.9 / 5.7 | new | new | 25.0 / 10.1 | new |
+| `/overlays viewGeometry, pointInView` | new | 37.3 / 14.9 | new | new | 48.4 / 19.3 | new |
+| `. projectionLabels` | new | 3.5 / 1.5 | new | new | 3.5 / 1.5 | new |
+| `/content encodeRecords, decodeRecords` | new | 5.9 / 2.4 | new | new | 5.9 / 2.4 | new |
+| `/content decodeRecords` | new | 2.5 / 1.1 | new | new | 2.5 / 1.1 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 33.3 / 13.5 | 33.5 / 13.7 | +186 | 49.2 / 19.4 | 49.4 / 19.6 | +192 |
+| `/overlays drawRegions, frames: equirectangular` | 33.3 / 13.5 | 33.5 / 13.7 | +195 | 49.1 / 19.4 | 49.4 / 19.5 | +181 |
+| `/overlays drawRegions, frames: all thirteen` | 36.7 / 14.7 | 36.9 / 14.9 | +177 | 52.2 / 20.5 | 52.4 / 20.7 | +181 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 37.2 / 14.7 | 37.1 / 14.9 | +164 | 48.4 / 19.0 | 48.3 / 19.2 | +177 |
+| `/overlays viewGeometry, frames: equirectangular` | 37.2 / 14.7 | 37.1 / 14.9 | +161 | 48.3 / 19.0 | 48.2 / 19.2 | +159 |
+| `/overlays viewGeometry, frames: all thirteen` | 40.6 / 15.9 | 40.5 / 16.1 | +157 | 51.4 / 20.1 | 51.3 / 20.3 | +167 |
+
 ## 0.15.9, lib-content: `/content`
 
 `./content` and its probes (the probe method of `tools/perf/entry-sizes.mjs`: Bun.build, minified, dependencies external,
