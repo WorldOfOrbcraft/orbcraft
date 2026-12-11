@@ -1,5 +1,22 @@
 # Entry sizes
 
+## 0.15.9, lib-content: `/content`
+
+`./content` and its probes (the probe method of `tools/perf/entry-sizes.mjs`: Bun.build, minified, dependencies external,
+gzip level 9), bundled from `bun run build:lib` at 9fd4fb6 (next with lib-bundle, lib-geodesy and lib-view merged) and
+from lib-content-0159 (`docs/content-0159.md`). kB minified / kB gzip. Imports that do not name the record encoding are
+byte-identical, minified; `parseContentPack, indexChronoScale` gzips 4 B smaller at the same minified size.
+
+| Entry or import | 9fd4fb6 | lib-content | Δ gzip, bytes |
+| --- | ---: | ---: | ---: |
+| `./content` | 147.4 / 54.9 | 152.1 / 56.5 | +1586 |
+| `/content parseContentPack, indexChronoScale` | 32.6 / 12.2 | 32.6 / 12.2 | −4 |
+| `/content encodeRegionLayers, decodeRegionLayers` | 13.5 / 4.9 | 13.5 / 4.9 | 0 |
+| `/content decodeRegionLayers` | 4.1 / 1.6 | 4.1 / 1.6 | 0 |
+| `/content encodeRegionTopology, decodeRegionTopology` | 7.4 / 2.8 | 7.4 / 2.8 | 0 |
+| `/content encodeRecords, decodeRecords` | — | 5.9 / 2.4 | new |
+| `/content decodeRecords` | — | 2.5 / 1.1 | new |
+
 ## 0.15.8 and 0.15.9, lib-bundle
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8

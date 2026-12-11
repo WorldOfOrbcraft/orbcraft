@@ -24,7 +24,12 @@ export * from './regions'
 export * from './refine'
 export * from './topology'
 export * from './simplify'
-export * from './encode'
+// Named, so that the byte writer and reader encode.ts shares with encodeRecords stay internal.
+export {
+  REGION_ENCODING_FORMAT, SHARED_REGION_ENCODING_FORMAT, encodeRegionTopology, decodeRegionTopology, encodeRegionLayers, decodeRegionLayers,
+  type EncodeOptions, type DecodedRegions,
+} from './encode'
+export * from './encodeRecords'
 export * from './spatial'
 export {edgeKey, vertexKey} from './kernel'
 export * from './timescales'

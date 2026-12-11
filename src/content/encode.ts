@@ -45,9 +45,10 @@ export interface DecodedRegions {
 const MAGIC = [0x4f, 0x52, 0x42, 0x54]
 const RAW = 1, RANKS = 2
 /** Largest integer whose doubled value and differences stay exact. */
-const LIMIT = 2 ** 50
+export const LIMIT = 2 ** 50
 
-class Writer {
+/** The byte writer of the binary forms, shared with `encodeRecords`. Internal: `/content` does not export it. */
+export class Writer {
   bytes = new Uint8Array(1 << 16)
   at = 0
   reserve(more: number) {
@@ -71,7 +72,8 @@ class Writer {
   raw(part: Uint8Array) {this.reserve(part.length); this.bytes.set(part, this.at); this.at += part.length}
   done(): Uint8Array {return this.bytes.slice(0, this.at)}
 }
-class Reader {
+/** The byte reader, shared with `decodeRecords` (which rewords its errors). Internal. */
+export class Reader {
   at = 0
   constructor(readonly bytes: Uint8Array) {}
   byte(): number {
@@ -114,7 +116,7 @@ class Reader {
 }
 
 /** Decimal places that reproduce every coordinate exactly, or -1 when there are none within reach. */
-function exactDigits(arcs: readonly Float64Array[]): number {
+export function exactDigits(arcs: readonly ArrayLike<number>[]): number {
   let digits = 0, scale = 1
   for (const xy of arcs) for (let k = 0; k < xy.length; k++) {
     const c = xy[k]
