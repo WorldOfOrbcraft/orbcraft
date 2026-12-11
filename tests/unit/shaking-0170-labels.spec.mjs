@@ -58,7 +58,9 @@ test('/labels takes only what it needs', async () => {
   expect(sizes.points).toBeLessThan(2000)
   // The region anchors bring the pole search of /content (regionLabelPoint) and nothing else of /content.
   expect(regions).not.toContain('checkRegionTopology')
-  expect(sizes.regions).toBeLessThan(4500)
-  expect(sizes.graticule).toBeLessThan(3500)
-  expect(sizes.all).toBeLessThan(7000)
+  // 0.19.0 (docs/labels-0190.md): `around` and Region/Feature sources add about 120 B to the regions; edges,
+  // convergence, limb and the projection cache about 900 B to the graticule.
+  expect(sizes.regions).toBeLessThan(4700)
+  expect(sizes.graticule).toBeLessThan(4500)
+  expect(sizes.all).toBeLessThan(8000)
 }, 60000)
