@@ -53,8 +53,9 @@ export interface RegionStyle {
   labelColor?: string
   /**
    * Build the path of every region, also of those that lie wholly outside the canvas. Under a
-   * plane frame `drawRegions` leaves those out; set this when the returned paths are meant for
-   * another canvas than the one drawn on.
+   * plane frame, and since 0.15.8 under a projection of a sphere without a clip rectangle,
+   * `drawRegions` leaves those out; set this when the returned paths are meant for another
+   * canvas than the one drawn on.
    */
   unculled?: boolean
 }
@@ -147,7 +148,7 @@ function fontsNow(): string {
  * The canvas as a plane frame's regions meet it: the rectangle a shape must reach to leave a
  * mark (the canvas grown by what a stroke adds), and the one a label must reach.
  */
-interface CanvasWindow {
+export interface CanvasWindow {
   x0: number; y0: number; x1: number; y1: number
   lx0: number; ly0: number; lx1: number; ly1: number
   label: ((region: Region) => string | null) | undefined
@@ -156,7 +157,7 @@ interface CanvasWindow {
   fonts: string
 }
 /** The window of a context for a style, or null when it cannot be told what would reach the canvas. */
-function windowOf(ctx: Painter, style: RegionStyle): CanvasWindow | null {
+export function windowOf(ctx: Painter, style: RegionStyle): CanvasWindow | null {
   if (typeof ctx.getTransform !== 'function' || !ctx.canvas) return null
   // Shadows and filters paint beyond the shapes, by amounts that are not worked out here.
   if (ctx.shadowBlur || ctx.shadowOffsetX || ctx.shadowOffsetY) return null
@@ -221,21 +222,23 @@ function labelOutOfWindow(window: CanvasWindow, plane: Plane, at: Float64Array, 
 }
 
 /**
- * What `drawRegions` does for a projection of a sphere (regions.ts): what can be seen under the
- * projection, what d3 is given of a geometry under that (null for nothing), and what is kept of
- * a geometry, the geometry wound as d3 reads polygons on a sphere among it, for label points.
+ * What `drawRegions` does for a projection of a sphere (regions.ts): what d3 is given of a
+ * geometry under what can be seen (null for nothing; undefined, since 0.15.8, for a region that
+ * d3 draws but that leaves no mark on the canvas being drawn on, #68), and what a label point
+ * is worked out from.
  */
 export interface RegionSphere {
-  view(projection: GeoProjection): unknown
-  geometry(geometry: Polygon | MultiPolygon, view: never): Polygon | MultiPolygon | null
-  shape(geometry: Polygon | MultiPolygon): {wound: Polygon | MultiPolygon}
+  /** What d3 is given of region `i` under the cache's projection; it keeps what it needs in the cache (`view`, `given`). */
+  given(cache: DrawnCache, i: number, geometry: Polygon | MultiPolygon, projection: GeoProjection): Polygon | MultiPolygon | null | undefined
+  /** What the label point of region `i` is worked out from: what d3 was given of it, or the geometry wound for d3. */
+  label(cache: DrawnCache, i: number, geometry: Polygon | MultiPolygon): Polygon | MultiPolygon
 }
 
-interface DrawnCache {
+export interface DrawnCache {
   key: string; box: number[] | null; geometry: unknown[]; paths: (Path2D | undefined)[]; centroids: ([number, number] | undefined)[]
   /** Under a projection of a sphere: what d3 was given of each region for its path, which is what its label point is worked out from. */
   given?: ((Polygon | MultiPolygon) | undefined)[]
-  /** What can be seen under the projection of `key` (`RegionSphere.view`), undefined until asked. */
+  /** What can be seen under the projection of `key` (`sphereView`), undefined until asked. */
   view?: unknown
   /** The projection of `key` as a plane: null when it is none, undefined until asked. */
   plane?: Plane | null
@@ -262,10 +265,12 @@ function drawnFor(layer: RegionLayer, projection: GeoProjection, sphere: RegionS
  * the projection shows (the clip circle or clip rectangle of a projection of a sphere, the clip
  * rectangle of a plane frame) gets the empty path d3 would produce for it, without being
  * projected; of a region of a sphere that is partly in view, d3 is given what the view needs
- * (`RegionSphere.geometry`), which makes the same path. Under a plane frame, a region whose shape can leave no mark in `window`, and which
+ * (`RegionSphere.given`), which makes the same path. Under a plane frame, a region whose shape can leave no mark in `window`, and which
  * the clip rectangle does not cut, is not projected either and gets the `unseen` path, until a
  * call with another window, or none, finds it in view; its label point is ruled out only when
- * the label cannot reach the window, and is left for d3 to work out otherwise.
+ * the label cannot reach the window, and is left for d3 to work out otherwise. Under a
+ * projection of a sphere, a region that `RegionSphere.given` finds off the canvas gets the
+ * `unseen` path the same way, and its label point is left for d3 (#68).
  */
 function drawnPath(cache: DrawnCache, i: number, region: Region, projection: GeoProjection, sphere: RegionSphere | null, spherical: boolean, window: CanvasWindow | null): Path2D {
   let path = cache.paths[i]
@@ -274,16 +279,16 @@ function drawnPath(cache: DrawnCache, i: number, region: Region, projection: Geo
   // A label point that d3 worked out holds while the projection and the geometry do; one that was ruled out is judged again.
   if (!same || cache.centroids[i] === NOWHERE) cache.centroids[i] = undefined
   cache.geometry[i] = region.geometry
-  let given: Polygon | MultiPolygon | null = region.geometry
+  let given: Polygon | MultiPolygon | null | undefined = region.geometry
   if (spherical) {
     // Without the sphere's part, d3 is given every region as it is.
     if (sphere) {
-      given = sphere.geometry(given, (cache.view === undefined ? cache.view = sphere.view(projection) : cache.view) as never)
+      given = sphere.given(cache, i, given, projection)
+      if (given === undefined) return cache.paths[i] = unseen ??= new Path2D()
       if (!given) {
         cache.centroids[i] = NOWHERE
         return cache.paths[i] = nothing ??= new Path2D()
       }
-      (cache.given ??= new Array(cache.paths.length))[i] = given
     }
   } else {
     const plane = cache.plane === undefined ? cache.plane = planeOf(projection, cache.box) : cache.plane
@@ -359,7 +364,7 @@ export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, proje
       const text = style.label(region)
       if (!text) continue
       // Of what d3 was given for the path: what it shows of the region is the same, and so is its label point.
-      const [x, y] = cache.centroids[i] ??= centroid(sphere && spherical ? cache.given?.[i] ?? sphere.shape(region.geometry).wound : region.geometry)
+      const [x, y] = cache.centroids[i] ??= centroid(sphere && spherical ? sphere.label(cache, i, region.geometry) : region.geometry)
       if (Number.isFinite(x) && Number.isFinite(y)) ctx.fillText(text, x, y)
     }
   }
@@ -382,9 +387,10 @@ export interface WarmRegionOptions extends SliceOptions {
   /** Prepare the label points too, for a draw with `label`. */
   labels?: boolean
   /**
-   * Under a plane frame: the rectangle the draw will show, `[x0, y0, x1, y1]` in the pixels of
-   * the projection's output (for a canvas drawn on at its own size, `[0, 0, width, height]`).
-   * Regions well outside it are not prepared; the draw builds what it shows of them after all.
+   * The rectangle the draw will show, `[x0, y0, x1, y1]` in the pixels of the projection's
+   * output (for a canvas drawn on at its own size, `[0, 0, width, height]`), under a plane frame
+   * and, since 0.15.8, under a projection of a sphere without a clip rectangle. Regions well
+   * outside it are not prepared; the draw builds what it shows of them after all.
    */
   view?: readonly [number, number, number, number]
 }
@@ -407,7 +413,7 @@ export async function warmRegionPathsWith(sphere: RegionSphere | null, projectio
     if (depths && depths[i] !== options.depth) continue
     if (paths[i] && paths[i] !== unseen && cache.geometry[i] === region.geometry && (!centroid || cache.centroids[i])) continue
     drawnPath(cache, i, region, projection, sphere, spherical, window)
-    if (centroid && cache.paths[i] !== unseen) cache.centroids[i] ??= centroid(sphere && spherical ? cache.given?.[i] ?? sphere.shape(region.geometry).wound : region.geometry)
+    if (centroid && cache.paths[i] !== unseen) cache.centroids[i] ??= centroid(sphere && spherical ? sphere.label(cache, i, region.geometry) : region.geometry)
     const turn = pause()
     if (turn) {
       await turn
