@@ -100,7 +100,7 @@ describe('maps that clip otherwise than they say are not culled', () => {
   test('a projection that draws a point elsewhere than it projects it is not culled', () => {
     // An orthographic map whose own call is turned 30° from what its stream draws, as Gilbert's turned map is.
     const inner = at(geoOrthographic(), 80), shifted = point => inner([point[0] + 30, point[1]])
-    for (const name of ['rotate', 'clipAngle', 'clipExtent', 'scale', 'precision', 'translate', 'stream']) shifted[name] = (...args) => inner[name](...args)
+    for (const name of ['rotate', 'clipAngle', 'clipExtent', 'postclip', 'scale', 'precision', 'translate', 'stream']) shifted[name] = (...args) => inner[name](...args)
     shifted.invert = pixel => {const point = inner.invert(pixel); return point && [point[0] - 30, point[1]]}
     expect(sphereView(inner)).not.toBeNull()
     expect(sphereView(shifted)).toBeNull()
