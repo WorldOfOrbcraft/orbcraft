@@ -10,8 +10,8 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
-import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/overlays/frames/conic.ts'
-import {transverseMercatorFrame} from '../../src/overlays/frames/transverse.ts'
+import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/core/framesConic.ts'
+import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
 
 const RAD = Math.PI / 180

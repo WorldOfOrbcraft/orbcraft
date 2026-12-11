@@ -1,8 +1,8 @@
-// The frames of d3-geo's three conic maps (`docs/frames-more-0155.md`): frames that read their own bounds
+// The frames of d3-geo's three conic maps (`docs/frames-more-0155.md`; in the core since 0.15.9, `docs/view-0159.md`): frames that read their own bounds
 // (`FrameReading`), so that the code below comes into a bundle with the frame and not with the culling. Nothing is
 // imported but types, and the three frames made at the top of the module are pure.
 import type {GeoProjection} from 'd3-geo'
-import type {FrameBox as ViewFrame, FrameReading, ProjectionFrame} from '../../core/frames'
+import type {FrameBox as ViewFrame, FrameReading, ProjectionFrame} from './frames'
 
 type Raw = (lambda: number, phi: number) => [number, number]
 /**

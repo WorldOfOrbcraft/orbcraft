@@ -26,7 +26,7 @@ export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
-const conic = 'src/overlays/frames/conic.ts', transverse = 'src/overlays/frames/transverse.ts', view = 'src/overlays/viewGeometry.ts'
+const conic = 'src/core/framesConic.ts', transverse = 'src/core/framesTransverse.ts', view = 'src/overlays/viewGeometry.ts'
 const byId = id => `src/projections/by-id/${id}.ts`
 const regions = 'src/overlays/regions.ts', regionDraw = 'src/overlays/regionDraw.ts', culling = 'src/overlays/culling.ts'
 /** [name, rule, file, text, weakened text]. */

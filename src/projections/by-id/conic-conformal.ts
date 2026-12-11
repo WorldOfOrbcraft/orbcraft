@@ -3,7 +3,7 @@ import {geoConicConformal} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered} from '../../core/projectionRegistry'
 import {registerProjectionFrame} from '../../core/frames'
-import {conicConformalFrame} from '../../overlays/frames/conic'
+import {conicConformalFrame} from '../../core/framesConic'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`, a frame that reads its own bounds); the definition carries it. */
 export {conicConformalFrame}
