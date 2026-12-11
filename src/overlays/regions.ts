@@ -6,7 +6,7 @@ import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
 import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
 import {affineOf, clipExtentOf, type Matrix} from './plane'
-import {warnUnculled} from './culling'
+import {canvasView, warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
 import type {MapKeepOut} from './layout'
 import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
@@ -118,33 +118,9 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   return {type: 'MultiPolygon', coordinates: left as Position[][][]}
 }
 /**
- * What can be seen of the sphere on a canvas, `rect` (x0, y0, x1, y1 in the projection's output),
- * under a projection of a sphere that has no clip rectangle of its own: the view `sphereView`
- * makes of the projection with `rect` for its clip rectangle, as d3 would clip to it (#68). Null
- * when the projection has a clip rectangle or a clipping of its own (`postclip`), when it cannot
- * be given one and have it taken back, or when nothing can be told of that view. The projection
- * is given the rectangle only while its view is made: then its own clipping is put back as it was.
- */
-function canvasView(projection: GeoProjection, rect: readonly number[]): SphereView | null {
-  const settings = projection as unknown as {clipExtent?: (extent?: [[number, number], [number, number]] | null) => unknown; postclip?: (clip?: unknown) => unknown}
-  if (typeof settings.clipExtent !== 'function' || typeof settings.postclip !== 'function' || settings.clipExtent() != null) return null
-  if (!(rect[2] > rect[0] && rect[3] > rect[1] && rect[0] - rect[0] === 0 && rect[1] - rect[1] === 0 && rect[2] - rect[2] === 0 && rect[3] - rect[3] === 0)) return null
-  const before = settings.postclip()
-  // Without clipping, d3 hands a stream on as it is; a clipping of its own is not looked into.
-  const probe = {}
-  if (typeof before !== 'function' || (before as (stream: unknown) => unknown)(probe) !== probe) return null
-  try {
-    settings.clipExtent([[rect[0], rect[1]], [rect[2], rect[3]]])
-    return sphereView(projection)
-  } catch {
-    return null
-  } finally {
-    settings.postclip(before)
-  }
-}
-/**
  * `canvasView` of a canvas rectangle, or null for none. In a build for development, a projection of which nothing is
- * culled, neither by its own view (`sphereView`) nor by the canvas, says so once (`cullingState`, docs/cull-dev-0156.md).
+ * culled, neither by its own view (`sphereView`) nor by the canvas, says so once (`cullingState` with `canvas`,
+ * docs/cull-dev-0156.md).
  * A build for production takes no view of its own here.
  */
 const canvasOfSphere = (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection, rect: readonly number[] | null): SphereView | null => {

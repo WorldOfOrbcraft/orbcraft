@@ -1,6 +1,9 @@
 # Every 1,250th line (lines 1, 1251, 2501, ...) of Geod3Test-v1.txt, C. F. F. Karney's test set of 500,000 shortest
 # geodesics on the triaxial ellipsoid a = √2, b = 1, c = 1/√2 (https://zenodo.org/records/12510796, July 2024;
 # sha256 of the whole file edc59c2d473d90c11b6376d53776f6f9a43b4cf041fb3e80a7bf229cd7c579d8).
+# License: CC0 1.0 Universal (public domain dedication), as the Zenodo record states (license id cc-zero, checked
+# 2026-12-11; DOI 10.5281/zenodo.12510796). Attribution, not required by CC0: Charles F. F. Karney, "Test set of
+# geodesics on a triaxial ellipsoid", Zenodo, 2024. The lines are copied unchanged.
 # Fields: beta1 omega1 alpha1 beta2 omega2 alpha2 s12 m12 M12 M21 (ellipsoidal latitude, longitude and azimuth in
 # degrees; lengths in the units of the radii). X = a cos ω √(a² − b² sin² β − c² cos² β)/√(a² − c²), Y = b cos β sin ω,
 # Z = c sin β √(a² sin² ω + b² cos² ω − c²)/√(a² − c²); the azimuth is clockwise from β increasing at constant ω.

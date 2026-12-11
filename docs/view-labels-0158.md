@@ -34,8 +34,10 @@ out by d3 from what it would have been given, so a label that reaches the canvas
 - A projection with a clip rectangle is culled by it as before; the canvas is not read then.
 - A development build still warns once when nothing is culled: now when neither the projection's own view nor the
   canvas tells anything (a draw with `unculled` on such a map, a projection that clips its own way).
-- `cullingState` (src/overlays/culling.ts, not changed here) still reports `off`/`unjudged` for such a projection: it
-  is asked of the projection alone, with no canvas.
+- `cullingState(projection, {canvas: [x0, y0, x1, y1]})` tells the culling of a region draw on that canvas: such a map
+  is then `'canvas'` (a new `CullingMode`, with `CullingStateOptions`). Without `canvas` it is asked of the projection
+  alone, as `viewGeometry` judges it, and still says `off`/`unjudged`. The development warning names the `canvas`
+  option. (`canvasView` moved from regions.ts to culling.ts to be shared; it is not exported from the package.)
 
 ### Proof
 
@@ -62,7 +64,8 @@ wrong 0 and differs 0 in all nine runs (49,600 views).
 
 ### Weakenings
 
-`tools/weakenings.mjs` has eight more, each caught by tests/unit/view-labels-0158.spec.mjs (now one of its `SPECS`):
+`tools/weakenings.mjs` has nine more, each caught by tests/unit/view-labels-0158.spec.mjs (now one of its `SPECS`) or, for
+`state-canvas`, by tests/unit/view-cull-dev-0156.spec.mjs:
 
 | Weakening | Rule |
 | --- | --- |
@@ -74,8 +77,9 @@ wrong 0 and differs 0 in all nine runs (49,600 views).
 | `painter-reach` | the canvas of the painter is grown by half the pen and two pixels |
 | `painter-off` | the painter leaves out only the regions its view of the canvas does not show |
 | `painter-borders` | the painter leaves out only the borders its view of the canvas does not show |
+| `state-canvas` | `cullingState` with a canvas tells the culling by the canvas that `drawRegions` makes |
 
-`warn-regions` now weakens the warning where it moved. All 72 weakenings are caught, and the tests pass without one (`node tools/weakenings.mjs`).
+`warn-regions` now weakens the warning where it moved. All 73 weakenings are caught, and the tests pass without one (`node tools/weakenings.mjs`).
 
 ### What it gains: a Stellaris-like view zoomed 1.78 times
 

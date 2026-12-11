@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, test} from 'bun:test'
-import {geoAzimuthalEquidistant, geoClipCircle, geoDistance, geoEquirectangular, geoMercator, geoOrthographic, geoPath} from 'd3-geo'
+import {geoAzimuthalEquidistant, geoClipCircle, geoDistance, geoEqualEarth, geoEquirectangular, geoMercator, geoOrthographic, geoPath} from 'd3-geo'
 import {geoAitoff, geoGilbert, geoGinzburg6, geoGinzburg9, geoHammerRetroazimuthal, geoVanDerGrinten4} from 'd3-geo-projection'
 import {sphereView} from '../../src/overlays/caps.ts'
 import {cullingState, culledWarnings} from '../../src/overlays/culling.ts'
@@ -100,6 +100,43 @@ describe('a development build warns once per reason (#48)', () => {
     viewGeometry(globe())
     viewGeometry(planeFrameProjection({extent: [0, 0, 1, 1]}, [10, 10]))
     expect(warnings.length).toBe(2)
+  })
+})
+
+// 0.15.8 (docs/view-labels-0158.md, #68): a world map without a clip rectangle is culled by the canvas a region draw is
+// made on. `cullingState` tells it when given that canvas, and a development build does not warn of it.
+describe('cullingState with a canvas (#68)', () => {
+  // Equal Earth zoomed four times about the middle of an 800 × 600 canvas, without a clip rectangle.
+  const zoomed = () => geoEqualEarth().scale(600).translate([400, 300]).precision(0.7)
+  const warnings = []
+  const original = console.warn
+  afterEach(() => {console.warn = original; warnings.length = 0})
+  test('a map of a sphere that tells nothing by itself is judged by the canvas', () => {
+    expect(cullingState(zoomed())).toEqual({mode: 'off', reason: 'unjudged'})
+    expect(cullingState(zoomed(), {canvas: [0, 0, 800, 600]})).toEqual({mode: 'canvas', reason: null})
+    // The canvas is not read where the projection tells by itself, or cannot be given a rectangle.
+    expect(cullingState(zoomed().clipExtent([[0, 0], [800, 600]]), {canvas: [0, 0, 800, 600]}).mode).not.toBe('canvas')
+    expect(cullingState(globe(), {canvas: [0, 0, 1280, 860]})).toEqual({mode: 'frame', reason: null})
+    expect(cullingState(at(geoGilbert(), 60), {canvas: [0, 0, 800, 600]})).toEqual({mode: 'off', reason: 'own-stream'})
+    expect(cullingState(zoomed(), {canvas: [0, 0, 0, 600]})).toEqual({mode: 'off', reason: 'unjudged'})
+    // Asking leaves the projection as it was.
+    const projection = zoomed()
+    cullingState(projection, {canvas: [0, 0, 800, 600]})
+    expect(projection.clipExtent()).toBeNull()
+  })
+  test('drawRegions on such a map does not warn; with unculled it does, and cullingState agrees', () => {
+    culledWarnings.clear()
+    console.warn = message => warnings.push(String(message))
+    const layer = {regions: [{id: 'a', name: 'a', geometry: {type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 0]]]}}]}
+    const ctx = {canvas: {width: 800, height: 600}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}), save: none, restore: none, beginPath: none, fill: none, stroke: none, moveTo: none, lineTo: none, closePath: none, setLineDash: none, fillText: none, measureText: () => ({width: 1})}
+    drawRegions(ctx, zoomed(), layer, {})
+    expect(cullingState(zoomed(), {canvas: [0, 0, 800, 600]}).mode).toBe('canvas')
+    expect(warnings).toEqual([])
+    drawRegions(ctx, zoomed(), {regions: layer.regions}, {unculled: true})
+    expect(warnings.length).toBe(1)
+    expect(warnings[0]).toContain('(unjudged)')
+    expect(warnings[0]).toContain('{canvas}')
+    expect(cullingState(zoomed())).toEqual({mode: 'off', reason: 'unjudged'})
   })
 })
 
