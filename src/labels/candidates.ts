@@ -1,0 +1,110 @@
+// Candidate generators for labels at points and along lines, and the projector they share with the region and
+// graticule generators. A generator is any function that returns `LabelCandidates`: a page adds its own without
+// changing the library.
+import type {LabelCandidates} from './layout'
+
+/** Where a position goes on the canvas, in pixels, or null where it is not drawn. A d3 projection is one. */
+export type LabelProjection = ((point: [number, number]) => [number, number] | null) & {
+  stream?: (sink: object) => {point(x: number, y: number): void}
+}
+
+/**
+ * The pixel of a position as it is drawn: a projection with a `stream` (a d3 projection) puts a position its clipping
+ * cuts away (the far side of a globe, beyond a clip angle or clip extent) nowhere; any other function as it says.
+ * Non-finite pixels are nowhere. Positions are longitude, latitude in degrees, or the plane's own units.
+ */
+export function labelProjector(project: LabelProjection): (point: readonly [number, number]) => [number, number] | null {
+  if (typeof project.stream === 'function') {
+    let x = NaN, y = NaN
+    const noop = () => {}
+    const stream = project.stream({point(px: number, py: number) {x = px; y = py}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop})
+    return point => {
+      x = y = NaN
+      stream.point(point[0], point[1])
+      return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
+    }
+  }
+  return point => {
+    const at = project(point as [number, number])
+    return at && Number.isFinite(at[0]) && Number.isFinite(at[1]) ? at : null
+  }
+}
+
+/** The eight places round a point, in the order cartographers prefer them: up right first, straight below last. */
+export type PointLabelPosition = 'ne' | 'se' | 'nw' | 'sw' | 'e' | 'w' | 'n' | 's'
+export const POINT_LABEL_POSITIONS: readonly PointLabelPosition[] = ['ne', 'se', 'nw', 'sw', 'e', 'w', 'n', 's']
+
+export interface PointLabelOptions {
+  /** Distance from the point to the nearest edge of the box, in pixels (default 6: a 3 px marker and a 3 px gap). */
+  offset?: number
+  /** The places to try, cheapest first (default all eight in `POINT_LABEL_POSITIONS` order); each costs its rank. */
+  positions?: readonly PointLabelPosition[]
+  /** Added to every cost, so that a page can rank points against one another's fallbacks (default 0). */
+  cost?: number
+}
+
+/** Candidates for a label of `width` × `height` pixels beside the point at `x`, `y` (pixels). */
+export function pointLabelCandidates(x: number, y: number, width: number, height: number, options: PointLabelOptions = {}): Float64Array {
+  const d = options.offset ?? 6, positions = options.positions ?? POINT_LABEL_POSITIONS, base = options.cost ?? 0
+  const w = width / 2, h = height / 2, diagonal = d * Math.SQRT1_2
+  const out = new Float64Array(positions.length * 3)
+  for (let k = 0; k < positions.length; k++) {
+    const p = positions[k]
+    let cx = x, cy = y
+    switch (p) {
+      case 'ne': cx = x + diagonal + w; cy = y - diagonal - h; break
+      case 'se': cx = x + diagonal + w; cy = y + diagonal + h; break
+      case 'nw': cx = x - diagonal - w; cy = y - diagonal - h; break
+      case 'sw': cx = x - diagonal - w; cy = y + diagonal + h; break
+      case 'e': cx = x + d + w; break
+      case 'w': cx = x - d - w; break
+      case 'n': cy = y - d - h; break
+      case 's': cy = y + d + h; break
+      default: throw new RangeError(`pointLabelCandidates: unknown position ${String(p)}`)
+    }
+    out[3 * k] = cx; out[3 * k + 1] = cy; out[3 * k + 2] = base + k
+  }
+  return out
+}
+
+export interface LineLabelOptions {
+  /** Pixels along the line between candidates (default the label's width, at least 16). */
+  spacing?: number
+  /** `on` (default): the box centred on the line; `above`/`below`: the box beside it, this side up on the canvas. */
+  side?: 'on' | 'above' | 'below'
+  /** Gap between the line and a box beside it (default 2). */
+  offset?: number
+  /** Added to every cost (default 0). */
+  cost?: number
+}
+
+/**
+ * Candidates for a label of `width` × `height` pixels along a line on the canvas, `[x0, y0, x1, y1, ...]` in pixels:
+ * spaced `spacing` apart along it, the middle of the line cheapest (cost 0 there, 1 at its ends). A line shorter than
+ * the label has none.
+ */
+export function lineLabelCandidates(line: ArrayLike<number>, width: number, height: number, options: LineLabelOptions = {}): Float64Array {
+  const n = Math.floor(line.length / 2)
+  let length = 0
+  for (let i = 1; i < n; i++) length += Math.hypot(line[2 * i] - line[2 * i - 2], line[2 * i + 1] - line[2 * i - 1])
+  if (!(length >= width) || n < 2) return new Float64Array(0)
+  const spacing = Math.max(1, options.spacing ?? Math.max(16, width)), base = options.cost ?? 0
+  const side = options.side ?? 'on', dy = side === 'on' ? 0 : (height / 2 + (options.offset ?? 2)) * (side === 'above' ? -1 : 1)
+  // Positions from half a label in from each end, centred so the middle of the line is one of them.
+  const half = width / 2, room = length - width, steps = Math.floor(room / 2 / spacing)
+  const count = 2 * steps + 1, out = new Float64Array(count * 3)
+  let segment = 1, start = 0, segmentLength = Math.hypot(line[2] - line[0], line[3] - line[1])
+  for (let k = 0; k < count; k++) {
+    const s = length / 2 + (k - steps) * spacing
+    while (segment < n - 1 && start + segmentLength < s) {
+      start += segmentLength; segment++
+      segmentLength = Math.hypot(line[2 * segment] - line[2 * segment - 2], line[2 * segment + 1] - line[2 * segment - 1])
+    }
+    const t = segmentLength > 0 ? (s - start) / segmentLength : 0
+    const x = line[2 * segment - 2] + (line[2 * segment] - line[2 * segment - 2]) * t
+    const y = line[2 * segment - 1] + (line[2 * segment + 1] - line[2 * segment - 1]) * t
+    out[3 * k] = x; out[3 * k + 1] = y + dy
+    out[3 * k + 2] = base + (room > 0 ? Math.abs(s - length / 2) / (length / 2 - half) : 0)
+  }
+  return out
+}
