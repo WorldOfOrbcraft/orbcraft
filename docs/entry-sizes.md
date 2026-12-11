@@ -1,5 +1,107 @@
 # Entry sizes
 
+## 0.16.0 and 0.17.0
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.16.0 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.16.0.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.17.0) and from 0.17.0 (`bun run build:lib` at the release commit, the five lines merged; the same
+`dist` as the 0.17.0 tarball). kB minified / kB gzip; the difference is 0.17.0 − 0.16.0 in gzip bytes. Rows within 3
+bytes both ways are left out: the other 160 of 215 rows (every entry of 0.16.0 but `.`, `./content`, `/seeds`,
+`/frames`, `/antimeridian`, `/repair`, `./react/content`, `./raster`, `./raster/worker`, `./view`, `./overlays`,
+`./geodesy` and `./bundler`; `/view mountMapView`, `/overlays drawRegions` and `featurePaths`, the frame probes,
+`/content/repair repairRegionLayer`, `/geodesy sphereArea, sphereCentroid` and every projection, `/gpu`, `/guides` and
+`/geodesy/triaxial` probe). The probes from `/view/interact createCameraController` to `/overlays borderClasses,
+borderKinds` came with lib-interact-0170; those from `. ringWinding` to `/bundler precompressAssets,
+PRECOMPRESS_DATA_EXTENSIONS` are new in this release's tool, for the other four lines, which measured with probes of
+their own (`tests/unit/shaking-0170-*.spec.mjs`) and committed none. After the merge the tool has no probe twice and
+none of the lines lost one (215 rows, every one of 0.16.0's 198 among them).
+
+The lines measured on their own branches against ad5df2f (`docs/labels-0170.md`, `sitekit-0170.md`,
+`interact-0170.md`, `model-0170.md`, `geometry-0170.md`). Merged, every row is what one line measured or the sum of two:
+`./content` +1,223 is lib-model +981 and lib-geometry +244; `./overlays` +1,356, `createRegionPainter` +208,
+`planeCameras` +158 and `serveMapRaster` +91 are lib-interact's; `./bundler` +152 lib-sitekit's; `.` +354,
+`ringWinding` +186, `./geodesy` +600, `./content/repair` +4,809, `/seeds` +326, `encodeRegionLayers` +73 and
+`refineRegionLayer` +66 lib-geometry's; `parseContentPack` +96, `auditContentPack` +324, `outlineContentPack` +165,
+`TimeAxis` +77 and `./content/frames` +786 lib-model's. lib-labels changed no row.
+
+- **Changed without being used**: `ringWinding` +186 and `rewindForD3` +315 (rings round a pole and bands, #111; no
+  line measured `rewindForD3`, which uses `ringWinding`); `seedPartition` +328 (composite masks, block kinds);
+  `encodeRegionLayers` +73 (the `verify` hook); `refineRegionLayer` +66 (the `surface` hook); `splitAtAntimeridian`
+  +31 and `splitLayerAtAntimeridian` +32 (`caps`); `createRegionPainter` +208 (the groups of `borders`);
+  `planeCameras` +158 (`fit`); `serveMapRaster` +91 (picking lines in the Worker); `parseContentPack` +96,
+  `auditContentPack` +324, `outlineContentPack` +165 and `TimeAxis` +77 (the model fields); `precompressAssets` +145
+  and `vercelBrotliRoutes` +20 (the shared list of extensions). `mountMapView` is unchanged to the byte, and so are
+  `repairRegionLayer` (10.5 kB gzip), `sphereArea` and `sphereCentroid`.
+- **Larger by what they export** (`export *`): `./content/repair` +4,809 (`roundingGuard`; a named import of
+  `repairRegionLayer` takes none of it), `./overlays` +1,356 (`borderClasses` and the pickers of `./overlays/pick`),
+  `./content` +1,223 (`eraAt`, `MODEL_PROFILE`, the registry's new maps), `./content/frames` +786 (`nestingTree`,
+  `frameTree`, `nestedLayout`), `./geodesy` +600 (`windForSphere`), `.` +354 and `./bundler` +152
+  (`PRECOMPRESS_DATA_EXTENSIONS`, `PRECOMPRESS_EXTENSIONS`, `extensionPattern`).
+- **New entries**: `./labels`, `./view/interact`, `./overlays/pick`, `./content/model`, `./content/levels`,
+  `./content/sphere-surface` in the browser and `./site` in Node (measured for Node, as `./server` and `./bundler`).
+  None is re-exported by `.`, `./content`, `./view` or `./geodesy`; `./overlays` re-exports `./overlays/pick`.
+  `./site` loads `scripts/phone-perf.mjs` (`./perf`) at run time only for a smoke test that launches a browser; the bin
+  `orbcraft-site` (`scripts/site.mjs`) is outside `dist` and not measured, as `./perf` is not.
+
+| Entry or import | 0.16.0 | 0.17.0 | Δ gzip, bytes | `--d3`: 0.16.0 | `--d3`: 0.17.0 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 28.6 / 9.9 | 29.3 / 10.2 | +354 | 51.0 / 18.6 | 51.7 / 19.0 | +353 |
+| `./react/content` | 27.6 / 10.8 | 28.0 / 10.9 | +157 | 27.6 / 10.8 | 28.0 / 10.9 | +157 |
+| `./content` | 152.8 / 56.8 | 156.6 / 58.0 | +1223 | 166.6 / 62.2 | 170.3 / 63.5 | +1247 |
+| `./content/seeds` | 16.6 / 7.1 | 17.4 / 7.4 | +326 | 16.6 / 7.1 | 17.4 / 7.4 | +326 |
+| `./content/frames` | 3.9 / 1.5 | 5.6 / 2.3 | +786 | 3.9 / 1.5 | 5.6 / 2.3 | +786 |
+| `./content/antimeridian` | 4.4 / 2.0 | 4.4 / 2.0 | +30 | 4.4 / 2.0 | 4.4 / 2.0 | +30 |
+| `./content/repair` | 26.1 / 10.5 | 38.2 / 15.4 | +4809 | 26.1 / 10.5 | 38.2 / 15.4 | +4809 |
+| `./content/model` | new | 22.8 / 8.4 | new | new | 22.8 / 8.4 | new |
+| `./content/levels` | new | 24.3 / 9.8 | new | new | 24.3 / 9.8 | new |
+| `./content/sphere-surface` | new | 2.2 / 1.1 | new | new | 2.2 / 1.1 | new |
+| `./raster` | 3.3 / 1.6 | 3.4 / 1.6 | +15 | 3.3 / 1.6 | 3.4 / 1.6 | +15 |
+| `./raster/worker` | 5.5 / 2.6 | 5.7 / 2.6 | +91 | 28.1 / 11.2 | 28.3 / 11.3 | +80 |
+| `./view` | 16.1 / 6.4 | 16.1 / 6.4 | +11 | 42.1 / 16.2 | 42.2 / 16.2 | +12 |
+| `./view/interact` | new | 16.5 / 6.8 | new | new | 39.1 / 15.4 | new |
+| `./overlays/pick` | new | 2.2 / 1.1 | new | new | 13.6 / 5.5 | new |
+| `./overlays` | 100.6 / 39.9 | 104.0 / 41.3 | +1356 | 120.6 / 47.2 | 124.0 / 48.5 | +1337 |
+| `./geodesy` | 21.7 / 9.4 | 23.3 / 10.0 | +600 | 40.4 / 16.3 | 42.0 / 16.9 | +613 |
+| `./labels` | new | 13.8 / 6.3 | new | new | 13.8 / 6.3 | new |
+| `./bundler` | 33.7 / 12.2 | 34.1 / 12.4 | +152 | 33.7 / 12.2 | 34.1 / 12.4 | +152 |
+| `./site` | new | 27.6 / 11.2 | new | new | 27.6 / 11.2 | new |
+| `/overlays createRegionPainter` | 60.3 / 24.4 | 60.6 / 24.6 | +208 | 76.3 / 30.2 | 76.5 / 30.4 | +154 |
+| `/content parseContentPack, indexChronoScale` | 32.6 / 12.2 | 32.9 / 12.3 | +96 | 46.3 / 17.6 | 46.5 / 17.7 | +104 |
+| `/react/content TimeAxis` | 9.8 / 4.2 | 10.0 / 4.2 | +77 | 9.8 / 4.2 | 10.0 / 4.2 | +77 |
+| `/bundler precompressAssets` | 1.9 / 1.0 | 2.3 / 1.2 | +145 | 1.9 / 1.0 | 2.3 / 1.2 | +145 |
+| `/bundler vercelBrotliRoutes` | 0.8 / 0.5 | 0.9 / 0.5 | +20 | 0.8 / 0.5 | 0.9 / 0.5 | +20 |
+| `/overlays cullingState` | 10.2 / 4.2 | 10.2 / 4.2 | −4 | 21.3 / 8.6 | 21.3 / 8.6 | 0 |
+| `/content encodeRegionLayers, decodeRegionLayers` | 13.5 / 4.9 | 13.6 / 5.0 | +73 | 13.5 / 4.9 | 13.6 / 5.0 | +73 |
+| `/view planeCameras` | 1.4 / 0.7 | 1.7 / 0.8 | +158 | 17.2 / 6.7 | 17.5 / 6.9 | +157 |
+| `/raster createMapRaster` | 2.0 / 1.0 | 2.0 / 1.0 | +13 | 2.0 / 1.0 | 2.0 / 1.0 | +13 |
+| `/raster/worker serveMapRaster` | 5.5 / 2.6 | 5.7 / 2.6 | +91 | 28.1 / 11.2 | 28.3 / 11.3 | +82 |
+| `/view/interact createCameraController` | new | 3.4 / 1.7 | new | new | 3.4 / 1.7 | new |
+| `/view/interact mountCameraView` | new | 8.9 / 3.8 | new | new | 8.9 / 3.8 | new |
+| `/view/interact mapCameras` | new | 5.3 / 2.4 | new | new | 26.8 / 10.7 | new |
+| `/view/interact attachGestures, dragPan, pinchZoom, wheelZoom` | new | 3.5 / 1.5 | new | new | 3.5 / 1.5 | new |
+| `/overlays/pick pickLine, pickPoint` | new | 1.1 / 0.6 | new | new | 1.0 / 0.6 | new |
+| `/overlays/pick screenLines` | new | 0.3 / 0.2 | new | new | 11.6 / 4.6 | new |
+| `/overlays borderClasses, borderKinds` | new | 0.9 / 0.5 | new | new | 0.9 / 0.5 | new |
+| `. ringWinding` | 0.3 / 0.2 | 0.6 / 0.4 | +186 | 0.3 / 0.2 | 0.6 / 0.4 | +186 |
+| `. rewindForD3` | 0.6 / 0.3 | 1.1 / 0.7 | +315 | 0.6 / 0.3 | 1.1 / 0.7 | +315 |
+| `/geodesy windForSphere` | new | 1.7 / 0.9 | new | new | 1.6 / 0.8 | new |
+| `/content refineRegionLayer` | 13.5 / 5.6 | 13.6 / 5.7 | +66 | 13.5 / 5.6 | 13.6 / 5.7 | +66 |
+| `/content/seeds seedPartition` | 16.6 / 7.1 | 17.4 / 7.4 | +328 | 16.6 / 7.1 | 17.4 / 7.4 | +328 |
+| `/content/antimeridian splitAtAntimeridian` | 4.1 / 1.8 | 4.1 / 1.9 | +31 | 4.1 / 1.8 | 4.1 / 1.9 | +31 |
+| `/content/repair roundingGuard` | new | 38.2 / 15.3 | new | new | 38.2 / 15.3 | new |
+| `/content/levels createDetailLoader` | new | 0.9 / 0.5 | new | new | 0.9 / 0.5 | new |
+| `/content/levels encodeDetailSet, regionDetailEncoder` | new | 18.9 / 7.8 | new | new | 18.9 / 7.8 | new |
+| `/content/model modelProfile` | new | 14.3 / 5.2 | new | new | 14.3 / 5.2 | new |
+| `/labels layoutLabels, gridLabelIndex` | new | 2.5 / 1.3 | new | new | 2.5 / 1.3 | new |
+| `/labels layoutLabels, regionLabelAnchors, regionLabelCandidates` | new | 9.1 / 4.2 | new | new | 9.1 / 4.2 | new |
+| `/site routeVercel, lintVercelConfig` | new | 5.7 / 2.6 | new | new | 5.7 / 2.6 | new |
+| `/site runSmoke` | new | 9.3 / 4.1 | new | new | 9.3 / 4.1 | new |
+| `/bundler precompressAssets, PRECOMPRESS_DATA_EXTENSIONS` | new | 2.4 / 1.2 | new | new | 2.4 / 1.2 | new |
+| `/content auditContentPack` | 11.0 / 3.8 | 11.9 / 4.1 | +324 | 11.0 / 3.8 | 11.9 / 4.1 | +324 |
+| `/content outlineContentPack` | 2.1 / 0.9 | 2.6 / 1.0 | +165 | 2.1 / 0.9 | 2.6 / 1.0 | +165 |
+| `/content/antimeridian splitLayerAtAntimeridian` | 4.2 / 1.9 | 4.2 / 1.9 | +32 | 4.2 / 1.9 | 4.2 / 1.9 | +32 |
+
+
 ## 0.15.9 and 0.16.0
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.9 as
