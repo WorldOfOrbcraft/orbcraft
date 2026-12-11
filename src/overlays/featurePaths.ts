@@ -2,7 +2,7 @@ import {geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
 import type {Polygon} from 'geojson'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import {isSpherical, projectionKey} from './regionDraw'
-import {woundForSphere} from './regions'
+import {woundForSphere, type PolarRings} from './regions'
 
 // Paths of arbitrary features (points, lines, polygons and their Multi types, features and collections of them) as
 // Path2D objects, built by d3 writing into the Path2D as it would write into a canvas: the same moveTo, lineTo, arc
@@ -19,6 +19,11 @@ export interface FeaturePathOptions {
    * the rest of the globe. Set this for a polygon that is meant to cover more than half the globe, wound for d3.
    */
   asWound?: boolean
+  /**
+   * How a ring that winds round a pole is read (0.18.0, `PolarRings`): default `nearer`, the cap round the nearer pole
+   * or the band between two such rings; `d3` as d3 reads it; false by its planar turn, as before 0.18.0.
+   */
+  polar?: PolarRings
 }
 export interface WarmFeatureOptions extends FeaturePathOptions, SliceOptions {}
 
@@ -28,31 +33,31 @@ const kept = new WeakMap<object, Kept>()
 /** Points spread over the globe (and over a plane frame near its origin) whose place tells one projection from another. */
 const BOX = [-150, -60, 150, 60]
 
-function keyOf(projection: GeoProjection, radius: number, asWound: boolean | undefined) {
-  return projectionKey(projection, BOX) + '|r' + radius + (asWound ? '|w' : '')
+function keyOf(projection: GeoProjection, radius: number, asWound: boolean | undefined, polar: PolarRings = 'nearer') {
+  return projectionKey(projection, BOX) + '|r' + radius + (asWound ? '|w' : polar === 'nearer' ? '' : '|' + polar)
 }
 type Any = {type?: string; geometry?: Any; features?: Any[]; geometries?: Any[]}
 /** An object with its polygons wound for d3 on a sphere (`woundForSphere`); the object itself when nothing changes. */
-function wound(object: Any): Any {
+function wound(object: Any, polar?: PolarRings): Any {
   if (!object || typeof object !== 'object') return object
   switch (object.type) {
-    case 'Polygon': case 'MultiPolygon': return woundForSphere(object as Polygon)
+    case 'Polygon': case 'MultiPolygon': return woundForSphere(object as Polygon, polar)
     case 'Feature': {
-      const geometry = object.geometry && wound(object.geometry)
+      const geometry = object.geometry && wound(object.geometry, polar)
       return geometry === object.geometry ? object : {...object, geometry}
     }
     case 'FeatureCollection': case 'GeometryCollection': {
       const key = object.type === 'FeatureCollection' ? 'features' : 'geometries', list = object[key] ?? []
       let changed = false
-      const out = list.map(item => {const next = wound(item); if (next !== item) changed = true; return next})
+      const out = list.map(item => {const next = wound(item, polar); if (next !== item) changed = true; return next})
       return changed ? {...object, [key]: out} : object
     }
   }
   return object
 }
-function build(projection: GeoProjection, radius: number, asWound: boolean | undefined, object: GeoPermissibleObjects): Path2D {
+function build(projection: GeoProjection, radius: number, asWound: boolean | undefined, object: GeoPermissibleObjects, polar?: PolarRings): Path2D {
   const path = new Path2D()
-  geoPath(projection, path as unknown as CanvasRenderingContext2D).pointRadius(radius)(asWound || !isSpherical(projection) ? object : wound(object as Any) as GeoPermissibleObjects)
+  geoPath(projection, path as unknown as CanvasRenderingContext2D).pointRadius(radius)(asWound || !isSpherical(projection) ? object : wound(object as Any, polar) as GeoPermissibleObjects)
   return path
 }
 
@@ -70,11 +75,11 @@ function build(projection: GeoProjection, radius: number, asWound: boolean | und
  * Do not change an object after its path is made: the path is found by the object, not by its coordinates.
  */
 export function featurePaths(projection: GeoProjection, options: FeaturePathOptions = {}): (object: GeoPermissibleObjects) => Path2D {
-  const radius = options.pointRadius ?? 4.5, asWound = options.asWound, key = keyOf(projection, radius, asWound)
+  const radius = options.pointRadius ?? 4.5, asWound = options.asWound, polar = options.polar, key = keyOf(projection, radius, asWound, polar)
   return object => {
     const found = kept.get(object)
     if (found && found.key === key) return found.path
-    const path = build(projection, radius, asWound, object)
+    const path = build(projection, radius, asWound, object, polar)
     kept.set(object, {key, path})
     return path
   }
@@ -87,16 +92,16 @@ export function featurePaths(projection: GeoProjection, options: FeaturePathOpti
  * reason.
  */
 export async function warmFeaturePaths(projection: GeoProjection, objects: Iterable<GeoPermissibleObjects>, options: WarmFeatureOptions = {}): Promise<boolean> {
-  const radius = options.pointRadius ?? 4.5, asWound = options.asWound, key = keyOf(projection, radius, asWound)
+  const radius = options.pointRadius ?? 4.5, asWound = options.asWound, polar = options.polar, key = keyOf(projection, radius, asWound, polar)
   const pause = timeSlicer(options)
   for (const object of objects) {
     const found = kept.get(object)
-    if (!found || found.key !== key) kept.set(object, {key, path: build(projection, radius, asWound, object)})
+    if (!found || found.key !== key) kept.set(object, {key, path: build(projection, radius, asWound, object, polar)})
     const turn = pause()
     if (turn) {
       await turn
-      if (keyOf(projection, radius, asWound) !== key) return false
+      if (keyOf(projection, radius, asWound, polar) !== key) return false
     }
   }
-  return keyOf(projection, radius, asWound) === key
+  return keyOf(projection, radius, asWound, polar) === key
 }

@@ -22,6 +22,8 @@ export interface RasterFrame<P = unknown> {
   /** Milliseconds the Worker spent drawing it, and decoding data for it (data that arrived since the frame before). */
   ms: number
   decodeMs: number
+  /** The boxes of the labels the Worker drew, when its `draw` returned them (0.18.0): `keepOut` for labels placed here. */
+  labels?: readonly (readonly [left: number, top: number, right: number, bottom: number])[]
 }
 
 export interface MapRaster<P = unknown> {
@@ -93,7 +95,7 @@ export function createMapRaster<P = unknown>(worker: RasterPort): MapRaster<P> {
     if (message.t === 'frame') {
       if (disposed) {message.bitmap.close(); return}
       last?.bitmap.close()
-      last = {frame: message.id, bitmap: message.bitmap, request: call.request!, ms: message.ms, decodeMs: message.decodeMs}
+      last = {frame: message.id, bitmap: message.bitmap, request: call.request!, ms: message.ms, decodeMs: message.decodeMs, labels: message.labels}
       call.resolve(last)
     } else if (message.error !== undefined) call.reject(new Error(message.error))
     else call.resolve(message.value)

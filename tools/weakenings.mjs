@@ -123,13 +123,13 @@ export const WEAKENINGS = [
   ['warn-regions', 'drawRegions warns in development when a view of a sphere is not culled', regions, '  if (!canvas && !sphereView(projection)) warnUnculled(projection)\n', ''],
   ['plane-sphere', 'a plane frame draws the Sphere as its outline', regionDraw, '    made.sphere = () => {', '    made.sphere ??= () => {'],
   // 0.15.8 (docs/view-labels-0158.md, #68): regions off the canvas of a map of a sphere without a clip rectangle.
-  ['canvas-off', 'drawRegions leaves out only the regions that its view of the canvas does not show', regions, 'return given && canvas && !sphereSeen(sphereShapeOf(geometry), canvas) ? undefined : given', 'return given && canvas ? undefined : given'],
+  ['canvas-off', 'drawRegions leaves out only the regions that its view of the canvas does not show', regions, 'return given && canvas && !sphereSeen(sphereShapeOf(geometry, polar), canvas) ? undefined : given', 'return given && canvas ? undefined : given'],
   ['canvas-unseen', 'a region off the canvas is judged again by the next draw', regionDraw, 'if (given === undefined) return cache.paths[i] = unseen ??= new Path2D()', 'if (given === undefined) return cache.paths[i] = nothing ??= new Path2D()'],
   ['canvas-pen', 'the canvas of drawRegions is grown by the widest stroke', regions, 'seen && [seen.x0, seen.y0, seen.x1, seen.y1]', 'seen && [seen.lx0, seen.ly0, seen.lx1, seen.ly1]'],
   ['canvas-restore', 'the projection gets its own clipping back after the view of the canvas is made', culling, '  } finally {\n    settings.postclip(before)\n  }', '  } finally {\n  }'],
   ['canvas-own-clip', 'a projection with a clipping of its own gets no view of the canvas', culling, '(before as (stream: unknown) => unknown)(probe) !== probe', 'false'],
   ['painter-reach', 'the canvas of the painter is grown by half the pen and two pixels', regions, 'const room = width / 2 + soft,', 'const room = 0,'],
-  ['painter-off', 'the painter leaves out only the regions that its view of the canvas does not show', regions, 'canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), canvas.view) ? 1 : -1', 'canvas.seen[i] = -1'],
+  ['painter-off', 'the painter leaves out only the regions that its view of the canvas does not show', regions, 'canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i), polar), canvas.view) ? 1 : -1', 'canvas.seen[i] = -1'],
   ['state-canvas', 'cullingState with a canvas tells the culling by the canvas that drawRegions makes', culling, "options.canvas && canvasView(projection, options.canvas) ? {mode: 'canvas', reason: null}", "false ? {mode: 'canvas', reason: null}"],
   ['painter-borders', 'the painter leaves out only the borders that its view of the canvas does not show', regions, '(!canvas || lineSeen(canvas, all, k))', '(!canvas)'],
 ]
