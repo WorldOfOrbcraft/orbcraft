@@ -309,7 +309,7 @@ describe('geodesics on a triaxial ellipsoid', () => {
 
   test('coincident points, poles, antipodes on a sphere and missing bodies', () => {
     const body = triaxialEllipsoid({...MIMAS, latitude: 'planetocentric'})
-    expect(triaxialGeodesicInverse(body, [10, 20], [10, 20])).toEqual({distance: 0, initialAzimuth: 0, finalAzimuth: 0})
+    expect(triaxialGeodesicInverse(body, [10, 20], [10, 20])).toEqual({distance: 0, initialAzimuth: 0, finalAzimuth: 0, shortest: true})
     expect(() => triaxialGeodesicDirect(body, [0, 90], 0, 1)).toThrow(RangeError)
     expect(() => triaxialGeodesicInverse(body, [0, 0], [0, -90])).toThrow(RangeError)
     expect(() => triaxialGeodesicDirect(undefined, [0, 0], 0, 1)).toThrow(TypeError)
@@ -336,6 +336,7 @@ describe('the triaxial functions stay out of bundles that do not import them', (
     ['guides.js', ['distortion'], 'nominal scale must be'],
     ['guides.js', ['localFrame', 'scaleBar', 'tissotIndicatrices'], 'nominal scale must be'],
     ['geodesy.js', ['Ellipsoid', 'sphereDistance', 'geodesicPolygonArea'], 'triaxialEllipsoid from /guides'],
+    ['geodesy.js', ['Ellipsoid', 'WGS84'], 'triaxialEllipsoid from /guides'],
   ])('%s %p', async (file, symbols, word) => {
     expect(await bundle(file, symbols)).not.toContain(word)
     expect(await bundle(file, [...symbols, file === 'guides.js' ? 'triaxialDistortion' : 'triaxialGeodesicInverse'])).toContain(word)
