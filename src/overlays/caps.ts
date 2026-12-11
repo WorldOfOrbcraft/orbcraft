@@ -499,7 +499,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   // on `turned` does, so it turns the sphere as `turned` says, and d3 clips a stream of such a map to the circle about
   // the middle of that turn: it is not asked again point by point, whose points a host that counts what its stream is
   // given would count as drawn (0.15.6).
-  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null
+  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle)) return null
   let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
@@ -617,46 +617,56 @@ function transverseRaw(lambda: number, phi: number): [number, number] {
   return [Math.log(Math.tan((Math.PI / 2 + phi) / 2)), -lambda]
 }
 
+/** How far inside and outside the clip circle `circleHolds` asks d3 about points, in radians, at the most. */
+const CIRCLE_PROBE = 1e-8
+type Clips = {postclip?: (clip?: unknown) => unknown; clipExtent?: (extent?: [[number, number], [number, number]] | null) => unknown}
+const unclipped = (stream: unknown) => stream
+
 /**
- * False when the projection clips to another circle than that of `turned` and `angle`: a point a ten-thousandth of a
- * radian inside or outside the circle, at sixteen bearings, its middle, or a point at one of 25 places of the clip
- * rectangle, whose pixel lies inside the rectangle is drawn by d3 exactly when it lies inside the circle, and a point d3
- * draws is drawn where the projection puts it. A point on its own goes through d3's clipping as any point does, so
- * this asks d3 itself. It is a check, not a proof: where the rectangle shows no place that tells the two circles apart,
- * it passes. A map that turns the sphere about the middle of the circle more than it says (transverse Mercator without
- * its turn) clips to the same circle; `fitsFormula` knows that one.
+ * False when the projection clips to another circle than that of `turned` and `angle`, or draws a point elsewhere than
+ * it projects it: of 32 points at sixteen bearings, d = 1e-8 rad (less for a circle within 4e-8 of a point or of the
+ * whole sphere: a quarter of what is left) inside and outside the circle, those inside are drawn, where the projection
+ * puts them, and those outside are not (0.15.9, docs/view-0159.md). A point on its own goes through
+ * d3's clipping as any point does, so this asks d3 itself, with the clip rectangle taken off while it asks (and put back
+ * as it was): a point the rectangle would cut away answers too, wherever the view is. A circle whose middle lies ε from
+ * the one assumed draws a point at distance a and bearing β from the assumed middle exactly when
+ * cos a cos ε + sin a sin ε cos(β - β0) > cos r; some point of the sixteen at r + d lies within π/16 of β0 and is drawn
+ * once ε > d / cos(π/16) (to first order; `tests/unit/view-0159.spec.mjs` checks every ε up to π over a grid of radii
+ * and bearings). So the circle d3 clips to is the one assumed within ~1e-8 rad,
+ * far inside the millionth of a radian the culling keeps from it. A map that turns the sphere about the middle of the
+ * circle more than it says (transverse Mercator without its turn) clips to the same circle; `fitsFormula` knows that
+ * one. A projection without d3's `postclip` is not asked, and gets no view.
  */
-function circleHolds(projection: GeoProjection, turned: Rotation, angle: number, extent: [[number, number], [number, number]] | null): boolean {
+function circleHolds(projection: GeoProjection, turned: Rotation, angle: number): boolean {
+  const clips = projection as unknown as Clips
+  if (typeof clips.postclip !== 'function') return false
   let seen = false, sx = 0, sy = 0
-  const none = () => {}
-  const stream = projection.stream({point(x, y) {seen = true; sx = x; sy = y}, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none})
-  const x0 = extent ? extent[0][0] + 1 : -Infinity, y0 = extent ? extent[0][1] + 1 : -Infinity, x1 = extent ? extent[1][0] - 1 : Infinity, y1 = extent ? extent[1][1] - 1 : Infinity
-  const radius = angle * RAD, centre = new Float64Array(6)
-  unitOf(turned.invert([0, 0]), centre, 0)
-  const holds = (point: [number, number], inside: boolean) => {
-    const pixel = projection(point)
-    seen = false
-    stream.point(point[0], point[1])
-    // A map that draws a point elsewhere than it projects it (Gilbert's, turned) is not what it says either.
-    if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false
-    return !pixel || !(pixel[0] > x0 && pixel[0] < x1 && pixel[1] > y0 && pixel[1] < y1) || seen === inside
+  const none = () => {}, before = clips.postclip(), extent = typeof clips.clipExtent === 'function' ? clips.clipExtent() as [[number, number], [number, number]] | null : null
+  try {
+    clips.postclip(unclipped)
+    const stream = projection.stream({point(x, y) {seen = true; sx = x; sy = y}, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none})
+    const holds = (point: [number, number], inside: boolean) => {
+      const pixel = projection(point)
+      seen = false
+      stream.point(point[0], point[1])
+      // A map that draws a point elsewhere than it projects it (Gilbert's, turned) is not what it says either.
+      if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false
+      return seen === inside
+    }
+    const radius = angle * RAD, d = Math.min(CIRCLE_PROBE, radius / 4, (Math.PI - radius) / 4)
+    for (let k = 0; k < 32; k++) {
+      // Bearings half a step off the turned meridians, so that no point comes within 5.6° of a turned pole, where d3's
+      // rotation (an arcsine) keeps a hundred-millionth of a radian at best.
+      const reach = radius + (k & 1 ? d : -d), bearing = ((k >> 1) + 0.5) / 16 * 2 * Math.PI
+      // The point at that distance and bearing from the middle of the turned sphere.
+      const x = Math.cos(reach), y = Math.sin(reach) * Math.cos(bearing), z = Math.sin(reach) * Math.sin(bearing)
+      if (!holds(turned.invert([Math.atan2(y, x) / RAD, Math.atan2(z, Math.sqrt(x * x + y * y)) / RAD]), !(k & 1))) return false
+    }
+    return true
+  } finally {
+    if (extent) clips.clipExtent!(extent)
+    else clips.postclip(before)
   }
-  if (!holds(turned.invert([0, 0]), true)) return false
-  for (let k = 0; k < 32; k++) {
-    const reach = radius + (k & 1 ? 1e-4 : -1e-4), bearing = (k >> 1) / 16 * 2 * Math.PI
-    if (!(reach > 0 && reach < Math.PI)) continue
-    const y = Math.sin(reach) * Math.cos(bearing), z = Math.sin(reach) * Math.sin(bearing)
-    if (!holds(turned.invert([Math.atan2(y, Math.cos(reach)) / RAD, Math.asin(z) / RAD]), !(k & 1))) return false
-  }
-  const invert = projection.invert
-  if (extent && typeof invert === 'function') for (let i = 0; i < 25; i++) {
-    const point = invert.call(projection, [x0 + (x1 - x0) * ((i % 5) + 0.5) / 5, y0 + (y1 - y0) * (Math.floor(i / 5) + 0.5) / 5])
-    if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue
-    unitOf(point, centre, 3)
-    const off = Math.acos(Math.max(-1, Math.min(1, centre[0] * centre[3] + centre[1] * centre[4] + centre[2] * centre[5])))
-    if (Math.abs(off - radius) > 1e-4 && !holds(point, off < radius)) return false
-  }
-  return true
 }
 
 /** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */

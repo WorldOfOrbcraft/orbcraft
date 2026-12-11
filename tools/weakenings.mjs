@@ -22,7 +22,7 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-labels-0158', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-labels-0158', 'view-runs', 'view-0159']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
@@ -89,10 +89,15 @@ export const WEAKENINGS = [
   ['idle-slice', 'a period of sliceIdle lasts its slice', view, 'const until = performance.now() + slice', 'const until = performance.now() + 1000'],
   // Maps that turn or clip otherwise than they say, with no frame registered (0.15.5, docs/frames-core-0155.md).
   ['unframed-roll', 'transverse Mercator without its frame is culled on the turn d3 applies', caps, 'if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled', 'if (false) turned = rolled'],
-  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null\n", ''],
-  ['circle-inside', 'a point inside the rectangle is drawn exactly when it lies inside the circle', caps, '|| seen === inside\n', '|| true\n'],
+  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle)) return null\n", ''],
+  ['circle-inside', 'a point near the circle is drawn exactly when it lies inside it', caps, '      return seen === inside\n', '      return true\n'],
   ['circle-where', 'a point d3 draws is drawn where the projection puts it', caps, 'if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false', 'if (false) return false'],
   ['own-stream', 'a projection that makes a stream of its own each time is not culled', caps, 'projection.stream(sink) !== projection.stream(sink)', 'false'],
+  // 0.15.9 (docs/view-0159.md, #46): the clip circle of a map without a frame is asked of d3 without the rectangle, a
+  // hundred-millionth of a radian either side of it.
+  ['circle-unclipped', 'the circle is asked of d3 with the clip rectangle taken off', caps, '    clips.postclip(unclipped)\n', ''],
+  ['circle-probe-distance', 'the points asked lie 1e-8 rad either side of the circle', caps, 'const CIRCLE_PROBE = 1e-8', 'const CIRCLE_PROBE = 1e-4'],
+  ['circle-restore', 'the clip rectangle is put back after the circle is asked', caps, '    if (extent) clips.clipExtent!(extent)\n    else clips.postclip(before)\n', '    clips.postclip(before)\n'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
   ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), " frame: conicConformalFrame, latitudeRange", " latitudeRange"],
   ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), " frame: transverseMercatorFrame, bounds", " bounds"],
