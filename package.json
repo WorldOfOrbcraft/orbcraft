@@ -308,6 +308,10 @@
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"
     },
+    "./labels": {
+      "types": "./dist/types/labels/index.d.ts",
+      "import": "./dist/labels.js"
+    },
     "./gpu": {
       "types": "./dist/types/gpu/index.d.ts",
       "import": "./dist/gpu.js"

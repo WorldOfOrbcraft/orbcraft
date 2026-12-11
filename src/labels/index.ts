@@ -1,0 +1,12 @@
+// Label layout (0.17.0): one collision set for region, point, line and graticule labels, each with candidate
+// positions ranked by cost, placed by category and priority over a grid index. Extension points: any function that
+// returns candidates is a generator, `cost` re-ranks them, `index` replaces the collision index, `order`/`compare` the
+// ranking. The older label functions (`placeMapLabels`, `graticuleLabels`, the region painter's labels) are unchanged.
+export {layoutLabels, gridLabelIndex, listLabelIndex, placedLabelBoxes, REGIONS_FIRST, POINTS_FIRST,
+  type LabelBox, type LabelCandidates, type LabelRequest, type PlacedLabel, type LabelIndex, type LabelIndexFactory,
+  type LabelCost, type LabelLayoutOptions} from './layout'
+export {labelProjector, pointLabelCandidates, lineLabelCandidates, POINT_LABEL_POSITIONS,
+  type LabelProjection, type PointLabelPosition, type PointLabelOptions, type LineLabelOptions} from './candidates'
+export {regionLabelAnchors, regionLabelCandidates,
+  type RegionLabelAnchor, type RegionAnchorGenerator, type RegionAnchorOptions, type RegionCandidateOptions} from './regions'
+export {graticuleLabelRequests, graticuleRuns, type GraticuleLabelData, type GraticuleRequestOptions} from './graticule'
