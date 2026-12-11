@@ -3,16 +3,18 @@
 // licensing record and content guards — written once, configured by a site.config.mjs and run by `orbcraft-site`.
 // Node only; nothing here reaches a browser bundle. See docs/sitekit-0170.md.
 
-export {compileVercelSource, formatVercelJson, HASHED_NAME, IMMUTABLE, lintVercelConfig, matchVercelSource, NO_CACHE, precompressedFolders, implicitRedirect, routeVercel, VERCEL_SCHEMA, vercelSiteConfig,
+export {compileVercelSource, formatVercelJson, HASHED_NAME, IMMUTABLE, lintVercelConfig, matchVercelSource, NO_CACHE, precompressedFolders, precompressState, brotliFolders, type PrecompressState, implicitRedirect, routeVercel, VERCEL_SCHEMA, vercelSiteConfig,
   type CompiledSource, type LintVercelOptions, type PrecompressedFolder, type SiteIssue, type VercelConfig, type VercelHas, type VercelHeaderRule, type VercelRedirect,
   type VercelRequest, type VercelResponse, type VercelRewrite, type VercelSiteOptions} from './vercel'
-export {checkVercelIgnore, ignoredBy, parseIgnore, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
+export {buildInputs, checkVercelIgnore, ignoredBy, parseIgnore, type BuildInput, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
 export {CONTENT_TYPES, serveVercel, type ServedSite, type ServeVercelOptions} from './serve'
 export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeCheck, type SmokeOptions, type SmokePage, type SmokePageResult, type SmokeReport,
-  type SmokeRoute, type SmokeViewport, type SmokeVisit} from './smoke'
+  type SmokeRoute, type SmokeShot, type SmokeViewport, type SmokeVisit} from './smoke'
+export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} from './interact'
+export {checkNamesOnly, NAMES_ONLY_FIELDS, namesOnlyAudit, type NamesOnlyOptions} from './names'
 export {checkLicensing, licensingTemplate, type LicensingCheckOptions, type LicensingRecord, type LicensingSource, type RobotsResult} from './licensing'
 export {contentGuard, defineSite, forbiddenFields, listOutput, precompressSite, registerSiteChecker, runSiteChecks, SITE_CHECKERS, SITE_PRECOMPRESS_EXTENSIONS,
-  siteVercelConfig, unregisterSiteChecker, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
+  siteServeConfig, siteVercelConfig, unregisterSiteChecker, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
   type SiteContext} from './checks'
 export {extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets} from '../bundler/precompress'
 export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports, type FirstScreenBudget, type FirstScreenFile, type FirstScreenKind, type FirstScreenOptions,

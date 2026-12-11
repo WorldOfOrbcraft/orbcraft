@@ -345,6 +345,40 @@ export interface LintVercelOptions {
   data?: readonly string[]
   /** A file name with a content hash; default: `-` or `.` and 8 or more letters, digits, `_` or `-` before the extension. */
   hashedName?: RegExp
+  /**
+   * 0.19.0 (#143): the folders whose Brotli copies the rules serve (`/assets`); default those the rewrites name (a
+   * rewrite to `<dir>-br/:file`). A folder of the build with no copies yet (built, not precompressed) is one warning —
+   * run `orbcraft-site precompress` — and its files are linted for everything but their encoding.
+   */
+  precompressed?: readonly string[]
+}
+
+/** How far a precompressed folder of a build is (0.19.0): copies of every file, of none, or of some. */
+export type PrecompressState = 'precompressed' | 'plain' | 'partial' | 'absent'
+/**
+ * The state of each folder in a build's file list (URL paths): `precompressed` when its files are in `<dir>-br` and
+ * `<dir>-identity` and none is left in `<dir>`, `plain` when they are only in `<dir>` (built, not precompressed),
+ * `partial` when both, `absent` when neither. `compressed(path)` says which files of `<dir>` precompression moves (the
+ * extensions the rules serve; default all): others (images, fonts) stay in `<dir>` and do not count.
+ */
+export function precompressState(files: Iterable<string>, folders: readonly string[], compressed: (path: string) => boolean = () => true): Record<string, PrecompressState> {
+  const out: Record<string, PrecompressState> = {}
+  const counts = folders.map(folder => ({folder: trim(folder), plain: 0, copies: 0}))
+  for (const file of files) for (const count of counts) {
+    if (file.startsWith(count.folder + '/')) { if (compressed(file)) count.plain++ }
+    else if (file.startsWith(count.folder + '-br/') || file.startsWith(count.folder + '-identity/')) count.copies++
+  }
+  for (const {folder, plain, copies} of counts) out[folder] = copies ? plain ? 'partial' : 'precompressed' : plain ? 'plain' : 'absent'
+  return out
+}
+/** The folders whose Brotli copies a configuration's rewrites serve (`<dir>/:file(…)` → `<dir>-br/:file`). */
+export function brotliFolders(config: VercelConfig): string[] {
+  const out = new Set<string>()
+  for (const rewrite of config.rewrites ?? []) {
+    const match = /^(\/.*?)\/:file\b/.exec(rewrite.source)
+    if (match && rewrite.destination === `${match[1]}-br/:file`) out.add(match[1])
+  }
+  return [...out]
 }
 export const HASHED_NAME = /[-.][A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/
 
@@ -393,6 +427,15 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
   const copies = [...new Set(moved.values())].flatMap(dir => [dir + '-br/', dir + '-identity/'])
   const asked = new Set<string>(moved.keys())
   for (const file of files) if (!copies.some(prefix => file.startsWith(prefix))) asked.add(file)
+  // Folders built but not yet precompressed: said once; their files' encoding is not linted (#143).
+  // The files precompression moves: those a Brotli rewrite of the configuration serves.
+  const brotliSources = (config.rewrites ?? []).filter(rewrite => /-br\/:file$/.test(rewrite.destination)).map(rewrite => rewrite.source)
+  const state = precompressState(files, options.precompressed ?? brotliFolders(config), path => brotliSources.some(source => matchVercelSource(source, path) !== null))
+  const unpacked = Object.keys(state).filter(folder => state[folder] === 'plain').map(folder => folder + '/')
+  for (const folder of unpacked) add('warning', `${folder.slice(0, -1)} is not precompressed: run orbcraft-site precompress (or precompressSite) after the build; until then its Brotli rules are not checked`)
+  for (const folder of Object.keys(state).filter(folder => state[folder] === 'partial')) {
+    add('error', `${folder} is partly precompressed: files are both in ${folder} and in ${folder}-br/${folder}-identity (precompress a fresh build once)`)
+  }
   // Per file, grouped by folder and kind, so that a build not yet precompressed is one issue, not hundreds.
   const groups = new Map<string, {message: string; paths: string[]}>()
   const fail = (path: string, kind: string, message: string) => {
@@ -412,7 +455,7 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
       const dir = moved.get(path)!
       if (withBr.file !== `${dir}-br${path.slice(dir.length)}` || withBr.headers['content-encoding'] !== 'br') fail(path, 'br', `not served from ${dir}-br with Content-Encoding: br to a client that accepts Brotli`)
       if (without.file !== `${dir}-identity${path.slice(dir.length)}` || without.headers['content-encoding']) fail(path, 'identity', `not served as built (from ${dir}-identity, without Content-Encoding) to a client without Brotli`)
-    } else if (withBr.headers['content-encoding']) {
+    } else if (withBr.headers['content-encoding'] && !unpacked.some(prefix => path.startsWith(prefix))) {
       fail(path, 'encoding', `sent with Content-Encoding: ${withBr.headers['content-encoding']} but not compressed (is the build precompressed? run precompressSite / orbcraft-site precompress before checking)`)
     }
     const cache = withBr.headers['cache-control'] ?? ''

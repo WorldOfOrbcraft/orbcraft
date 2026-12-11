@@ -34,6 +34,13 @@ export interface FirstScreenOptions {
    * come too.
    */
   include?: readonly (string | RegExp)[]
+  /**
+   * 0.19.0: the route whose preloads count (a URL path, `/`): read from the table ./bundler's routePreload writes
+   * (`preloads`); its modules and stylesheets come with the first screen, as the inline script starts them.
+   */
+  route?: string
+  /** The route preload table; default `/.vite/route-preload.json`. */
+  preloads?: string
   /** More URL paths from the site's own data (an inline preload table); their static imports come too. */
   extra?: (context: {dist: string; html: string | null}) => Iterable<string>
   /** Kinds counted; default js and css. `html` counts the page itself. */
@@ -138,6 +145,16 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
         for (const name of readdirSync(dir)) if (matches(name, `${folder}/${name}`)) wanted.add(`${folder}/${name}`)
       }
     }
+  }
+  if (options.route !== undefined) {
+    const table = options.preloads ?? '/.vite/route-preload.json'
+    let rows: {test: string; modules?: string[]; styles?: string[]}[] | null = null
+    try { rows = JSON.parse(readFileSync(join(dist, table.slice(1)), 'utf8')) } catch (error) {
+      issues.push({checker: 'first-screen', severity: 'error', file: table, message: `route ${options.route}: the preload table cannot be read (${(error as Error).message}); build with ./bundler's routePreload`})
+    }
+    const row = rows?.find(each => new RegExp(each.test).test(options.route!))
+    if (rows && !row) issues.push({checker: 'first-screen', severity: 'warning', file: table, message: `no preload row matches ${options.route}`})
+    for (const url of [...row?.modules ?? [], ...row?.styles ?? []]) wanted.add(clean(url))
   }
   for (const url of options.extra?.({dist, html}) ?? []) wanted.add(url.startsWith('/') ? clean(url) : '/' + clean(url))
   // The static imports of every script, read from the files (the manifest lists them already; the html way does not).
