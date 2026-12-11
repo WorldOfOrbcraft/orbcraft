@@ -1,5 +1,122 @@
 # Entry sizes
 
+## 0.18.0 and 0.19.0
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.18.0 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.18.0.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.19.0) and from 0.19.0 (`bun run build:lib` at the release commit, the five lines merged; the same
+`dist` as the 0.19.0 tarball), both with the 0.19.0 tool. kB minified / kB gzip; the difference is 0.19.0 − 0.18.0 in
+gzip bytes. Rows within 3 bytes both ways are left out: the other 246 of 321 rows (every entry of 0.18.0 but
+`./react/model`, `./content`, `/seeds`, `/frames`, `/antimeridian`, `/union`, `/model`, `./raster/worker`,
+`./view/interact`, `./overlays/pick`, `./overlays`, `./labels`, `./bundler` and `./site`; `.` and every core
+projection probe, `viewGeometry` and the culling probes, `createMapRaster`, `layoutLabels, gridLabelIndex`, every
+`/geodesy`, `/projections/<id>` and `/gpu` probe). The 0.18.0 tool had 290 rows; all are here, none twice. The five
+lines added 26 probes (lib-model 7, lib-labels 4, lib-geometry 3, lib-interact 8, lib-sitekit 4; merged as their
+union) and there are five new entries (`./react/camera`, `./content/seed-distance`, `./content/placing`,
+`./content/evidence-chunks`, `./raster/regions`).
+
+The lines measured on their own branches against 72473b7 (`docs/model-0190.md`, `interact-0190.md`, `labels-0190.md`,
+`sitekit-0190.md`, `geometry-0190.md`); the numbers here are the merged `next`. The painters' rows (`drawRegions`
++69, `featurePaths` +79, `warmRegionPaths` +78, `woundForSphere` +33) are lib-geometry's `polar: 'north' | 'south' |
+function`.
+
+- **Changed without being used** (gzip; minified in brackets): `mountCameraView` +243 (+541; `tapPick` added with
+  `onPick`, `cameraViewGestures`), `rotatingCameras, mapCameras` +404 (+849; fit keeps the bearing), the gesture set
+  `attachGestures, dragPan, pinchZoom, wheelZoom` +160 and `wheelZoom` alone +174 (+321; wheel inertia),
+  `createCameraController` +18; `outlineContentPack` +383 (+893; `cites`), `modelProfile` +767 (+2,533; source
+  pointers, place shapes, relative spans), `NestingDiagram` +320 (+723; checked lengths, `{abs: n}`),
+  `auditContentPack` +47; `graticuleLabelRequests` +913 (+2,001; `edges`, `convergence`, `limb`), `layoutLabels,
+  regionLabelAnchors, regionLabelCandidates` +122; `seedPartition` +353 (+752; `cells`, seed fields, the nesting of
+  #130), `frameConverter` +480 (+1,658; the cylindrical link kinds are data and are not shaken out),
+  `splitAtAntimeridian` +13; `routeVercel, lintVercelConfig` +421, `runSmoke` +288, `runSiteChecks` +3,145,
+  `measureFirstScreen` +163, `measureSite` +82 (Node only); `serveMapRaster` +38 (`pick`). `createRegionPainter` −65.
+- **Larger by what they export** (`export *`): `./labels` 7.7 → 14.3 kB gzip (+6,597: the layout cache, fallbacks,
+  visible-part candidates, the graticule projection cache), `./site` +4,594 and `./bundler` +918 (Node), `./content/model`
+  +1,872, `./content/frames` +1,265 (`sectionLayout`), `./overlays/pick` +858 (`pickAll`, `mapPicker`, `shapePicker`,
+  `domPicker`, `areaPicker`), `./content/union` +733 (`nestRings`), `./overlays` +709, `./view/interact` +620,
+  `./content` +417, `./react/model` +402, `./content/seeds` +348.
+- **New**: `./react/camera` 5.0 kB gzip, `./content/placing` 5.7, `./content/evidence-chunks` 2.1,
+  `./content/seed-distance` 2.1, `./raster/regions` 29.4 (a Worker module: the region painter and the culling; 39.3
+  with d3).
+
+| Entry or probe | 0.18.0 | 0.19.0 | gzip Δ | 0.18.0, d3 | 0.19.0, d3 | gzip Δ, d3 |
+|---|---|---|---|---|---|---|
+| `./react/model` | 19.1 / 8.1 | 20.0 / 8.5 | +402 | 19.1 / 8.1 | 20.0 / 8.5 | +402 |
+| `./react/camera` | new | 12.2 / 5.0 | new | new | 12.2 / 5.0 | new |
+| `./content` | 156.7 / 58.0 | 157.8 / 58.5 | +417 | 170.5 / 63.5 | 171.5 / 64.0 | +417 |
+| `./content/seeds` | 19.2 / 8.1 | 19.9 / 8.4 | +348 | 19.2 / 8.1 | 19.9 / 8.4 | +348 |
+| `./content/frames` | 5.6 / 2.3 | 9.3 / 3.5 | +1265 | 5.6 / 2.3 | 9.3 / 3.5 | +1265 |
+| `./content/antimeridian` | 4.4 / 2.0 | 4.5 / 2.0 | +11 | 4.4 / 2.0 | 4.5 / 2.0 | +11 |
+| `./content/union` | 9.5 / 3.9 | 11.2 / 4.6 | +733 | 9.5 / 3.9 | 11.2 / 4.6 | +733 |
+| `./content/seed-distance` | new | 4.5 / 2.1 | new | new | 4.5 / 2.1 | new |
+| `./content/model` | 22.8 / 8.4 | 28.1 / 10.3 | +1872 | 22.8 / 8.4 | 28.1 / 10.3 | +1872 |
+| `./content/placing` | new | 13.1 / 5.7 | new | new | 13.1 / 5.7 | new |
+| `./content/evidence-chunks` | new | 4.5 / 2.1 | new | new | 4.5 / 2.1 | new |
+| `./raster/worker` | 5.8 / 2.7 | 5.9 / 2.7 | +38 | 28.4 / 11.4 | 28.5 / 11.4 | +47 |
+| `./raster/regions` | new | 72.9 / 29.4 | new | new | 99.1 / 39.3 | new |
+| `./view/interact` | 19.9 / 8.0 | 21.3 / 8.6 | +620 | 42.5 / 16.7 | 44.0 / 17.3 | +598 |
+| `./overlays/pick` | 2.2 / 1.1 | 4.6 / 1.9 | +858 | 13.6 / 5.5 | 16.0 / 6.3 | +842 |
+| `./overlays` | 106.0 / 42.1 | 108.6 / 42.8 | +709 | 125.9 / 49.3 | 128.5 / 50.1 | +750 |
+| `./labels` | 16.9 / 7.7 | 33.1 / 14.3 | +6597 | 16.9 / 7.7 | 33.1 / 14.3 | +6597 |
+| `./bundler` | 34.1 / 12.4 | 36.6 / 13.3 | +918 | 34.1 / 12.4 | 36.6 / 13.3 | +918 |
+| `./site` | 34.7 / 13.8 | 48.0 / 18.4 | +4594 | 34.7 / 13.8 | 48.0 / 18.4 | +4594 |
+| `/overlays drawRegions` | 35.3 / 14.5 | 35.6 / 14.6 | +69 | 51.2 / 20.4 | 51.4 / 20.4 | +72 |
+| `/overlays createRegionPainter` | 62.3 / 25.4 | 62.3 / 25.3 | −65 | 78.2 / 31.2 | 78.3 / 31.1 | −33 |
+| `/overlays warmRegionPaths` | 33.3 / 13.6 | 33.5 / 13.7 | +78 | 49.2 / 19.4 | 49.4 / 19.5 | +75 |
+| `/overlays featurePaths` | 2.7 / 1.3 | 2.9 / 1.4 | +79 | 17.7 / 7.0 | 17.9 / 7.0 | +70 |
+| `/raster/worker serveMapRaster` | 5.8 / 2.7 | 5.9 / 2.7 | +38 | 28.4 / 11.4 | 28.5 / 11.4 | +47 |
+| `/raster/regions serveRegionRaster` | new | 72.9 / 29.4 | new | new | 99.1 / 39.3 | new |
+| `/view/interact createCameraController` | 4.4 / 2.0 | 4.5 / 2.1 | +18 | 4.4 / 2.0 | 4.5 / 2.1 | +18 |
+| `/view/interact mountCameraView` | 9.9 / 4.1 | 10.4 / 4.4 | +243 | 9.9 / 4.1 | 10.4 / 4.4 | +243 |
+| `/view/interact rotatingCameras, mapCameras` | 6.3 / 2.8 | 7.1 / 3.2 | +404 | 27.7 / 11.1 | 28.6 / 11.4 | +383 |
+| `/view/interact attachGestures, dragPan, pinchZoom, wheelZoom` | 3.5 / 1.5 | 3.8 / 1.6 | +160 | 3.5 / 1.5 | 3.8 / 1.6 | +160 |
+| `/content/seeds seedPartition` | 19.2 / 8.1 | 19.9 / 8.4 | +353 | 19.2 / 8.1 | 19.9 / 8.4 | +353 |
+| `/content/antimeridian splitAtAntimeridian` | 4.1 / 1.9 | 4.1 / 1.9 | +13 | 4.1 / 1.9 | 4.1 / 1.9 | +13 |
+| `/content/model modelProfile` | 14.3 / 5.2 | 16.8 / 5.9 | +767 | 14.3 / 5.2 | 16.8 / 5.9 | +767 |
+| `/content/placing placeDescribed, placedRef` | new | 12.6 / 5.5 | new | new | 12.6 / 5.5 | new |
+| `/content/evidence-chunks createEvidenceLoader, evidenceChunkOf` | new | 1.5 / 0.8 | new | new | 1.5 / 0.8 | new |
+| `/content/evidence-chunks splitEvidence` | new | 3.1 / 1.5 | new | new | 3.1 / 1.5 | new |
+| `/content/frames sectionLayout` | new | 2.1 / 1.0 | new | new | 2.1 / 1.0 | new |
+| `/content/model placeGroups` | new | 0.7 / 0.4 | new | new | 0.7 / 0.4 | new |
+| `/content/model placementDescription` | new | 1.0 / 0.7 | new | new | 1.0 / 0.7 | new |
+| `/content/model sourcePointers, formatSourcePointer` | new | 2.5 / 1.2 | new | new | 2.5 / 1.2 | new |
+| `/labels layoutLabels, regionLabelAnchors, regionLabelCandidates` | 9.7 / 4.4 | 10.0 / 4.6 | +122 | 9.7 / 4.4 | 10.0 / 4.6 | +122 |
+| `/site routeVercel, lintVercelConfig` | 6.5 / 2.8 | 7.6 / 3.2 | +421 | 6.5 / 2.8 | 7.6 / 3.2 | +421 |
+| `/site runSmoke` | 10.1 / 4.4 | 11.0 / 4.6 | +288 | 10.1 / 4.4 | 11.0 / 4.6 | +288 |
+| `/overlays woundForSphere` | 1.3 / 0.7 | 1.4 / 0.7 | +33 | 1.3 / 0.7 | 1.3 / 0.7 | +35 |
+| `/labels graticuleLabelRequests` | 3.5 / 1.9 | 5.5 / 2.8 | +913 | 3.5 / 1.9 | 5.5 / 2.8 | +913 |
+| `/labels createLabelLayoutCache` | new | 11.0 / 4.8 | new | new | 11.0 / 4.8 | new |
+| `/labels withFallbacks, shrinkOrShift, labelVariant` | new | 1.7 / 0.9 | new | new | 1.7 / 0.9 | new |
+| `/labels visibleRegionLabelCandidates` | new | 3.5 / 1.8 | new | new | 3.5 / 1.8 | new |
+| `/labels graticuleLabelRequests, graticuleProjectionCache` | new | 6.0 / 3.0 | new | new | 6.0 / 3.0 | new |
+| `/overlays createRegionPainter, drawPlaneRegions` | 69.8 / 28.1 | 69.8 / 28.0 | −87 | 85.7 / 33.9 | 85.8 / 33.8 | −92 |
+| `/overlays drawRegions, drawPlaneRegions` | 35.4 / 14.5 | 35.6 / 14.6 | +67 | 51.2 / 20.4 | 51.5 / 20.4 | +63 |
+| `/content auditContentPack` | 11.9 / 4.1 | 12.1 / 4.1 | +47 | 11.9 / 4.1 | 12.1 / 4.1 | +47 |
+| `/content outlineContentPack` | 2.6 / 1.0 | 3.5 / 1.4 | +383 | 2.6 / 1.0 | 3.5 / 1.4 | +383 |
+| `/content/frames frameConverter` | 3.8 / 1.5 | 5.5 / 1.9 | +480 | 3.8 / 1.5 | 5.5 / 1.9 | +480 |
+| `/content/antimeridian splitLayerAtAntimeridian` | 4.2 / 1.9 | 4.3 / 2.0 | +12 | 4.2 / 1.9 | 4.3 / 2.0 | +12 |
+| `/content/union unionRegions` | 9.4 / 3.8 | 9.4 / 3.8 | +25 | 9.4 / 3.8 | 9.4 / 3.8 | +25 |
+| `/content/union nestRings` | new | 1.7 / 0.9 | new | new | 1.7 / 0.9 | new |
+| `/content/seed-distance distanceCells` | new | 4.5 / 2.1 | new | new | 4.5 / 2.1 | new |
+| `/react/model NestingDiagram` | 4.4 / 2.3 | 5.1 / 2.6 | +320 | 4.4 / 2.3 | 5.1 / 2.6 | +320 |
+| `/site runSiteChecks` | 19.5 / 8.0 | 28.6 / 11.1 | +3145 | 19.5 / 8.0 | 28.6 / 11.1 | +3145 |
+| `/site measureFirstScreen` | 4.0 / 1.9 | 4.5 / 2.1 | +163 | 4.0 / 1.9 | 4.5 / 2.1 | +163 |
+| `/site measureSite` | 7.4 / 3.2 | 7.6 / 3.3 | +82 | 7.4 / 3.2 | 7.6 / 3.3 | +82 |
+| `/overlays/pick mapPicker, pickAll` | new | 0.3 / 0.2 | new | new | 0.3 / 0.2 | new |
+| `/overlays/pick shapePicker` | new | 2.5 / 1.1 | new | new | 13.9 / 5.5 | new |
+| `/overlays/pick areaPicker, screenShape` | new | 1.1 / 0.6 | new | new | 12.4 / 5.0 | new |
+| `/overlays/pick domPicker` | new | 0.6 / 0.4 | new | new | 0.5 / 0.4 | new |
+| `/view/interact wheelZoom` | 0.3 / 0.3 | 0.7 / 0.4 | +174 | 0.3 / 0.3 | 0.7 / 0.4 | +174 |
+| `/react/camera useCameraView` | new | 11.7 / 4.8 | new | new | 11.7 / 4.8 | new |
+| `/react/camera CameraView` | new | 12.2 / 5.0 | new | new | 12.2 / 5.0 | new |
+| `/site mapInteraction` | new | 3.3 / 1.5 | new | new | 3.3 / 1.5 | new |
+| `/site checkNamesOnly` | new | 5.0 / 2.1 | new | new | 5.0 / 2.1 | new |
+| `/site precompressState` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `/bundler routePreload` | new | 2.4 / 1.2 | new | new | 2.4 / 1.2 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 35.5 / 14.6 | 35.7 / 14.7 | +78 | 51.3 / 20.4 | 51.5 / 20.5 | +65 |
+| `/overlays drawRegions, frames: equirectangular` | 35.5 / 14.6 | 35.7 / 14.7 | +66 | 51.3 / 20.4 | 51.5 / 20.5 | +62 |
+| `/overlays drawRegions, frames: all thirteen` | 38.9 / 15.8 | 39.1 / 15.9 | +74 | 54.4 / 21.5 | 54.6 / 21.6 | +78 |
+
 ## 0.17.0 and 0.18.0
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.17.0 as

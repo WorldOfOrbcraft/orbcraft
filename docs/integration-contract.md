@@ -18,9 +18,11 @@ The lockfile verifies package integrity during a clean install.
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
 | /content/seeds, /days, /frames, /antimeridian, /nearest, /transform, /repair, /union | Region layers from seeds and fixed blocks, day calendars, nested frames and their converters, cutting at the antimeridian, nearest region, moving a layer into another frame, repair after rounding, union of chosen regions (0.16.0; none re-exported by /content) |
 | /content/model, /levels, /sphere-surface | Checks, resolvers and formatters of the content model's provenance, time and nesting fields (`modelProfile`), files per level of detail and their loader, refinement on the sphere (0.17.0; none re-exported by /content) |
+| /content/placing, /evidence-chunks, /seed-distance | Points placed from descriptions in words with their placement written out, evidence split into chunks beside an outline and its loader, seed cells under any distance (0.19.0; none re-exported by /content or /content/seeds) |
 | /content/search-facets | Provenance facets beside the search index (placement, verification, locator, checked, nature, realm) and the `where` filter they make (0.18.0; not re-exported by /content) |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react/model | PlacementBadge, PlacementLegend, LocatorCite, VerificationMark, NameCard, TimeText, EraList and NestingDiagram for the fields of /content/model (0.18.0) |
+| /react/camera | useCameraView and CameraView over `mountCameraView` (0.19.0; not re-exported by /react) |
 | /react | PlanetCanvas: controlled camera, every registered projection, vector picking, terrain Worker |
 | /react/hooks | Debounce and frame-sliced mounting hooks without the canvas and terrain engine |
 | /react/editor | useVectorEditor over the /editor vector editor |
@@ -50,6 +52,7 @@ The lockfile verifies package integrity during a clean install.
 | /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |
 | /geodesy/bodies | Radii of 38 real bodies from NAIF pck00011, apart from authored bodies; `bodyShape` for `triaxialEllipsoid` (0.18.0) |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
+| /raster/regions | A Worker service that decodes, draws and picks region layers whole (`serveRegionRaster`, 0.19.0) |
 | /labels | One label layout for region, point, line and graticule labels: candidates, ranking, a collision index, all replaceable (0.17.0) |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
 | /perf | Node only, outside `dist`: `orbcraft-phone-perf` and `measurePages`, phone-like page measurement in Chromium with the site's own Playwright (0.16.0) |
@@ -336,6 +339,178 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.19.0 (five lines of work merged on `next` from 0.18.0: the content
+model and map-only tools; picking and camera views; labels in gestures and
+placement quality; the site kit; partitions and region geometry; the
+write-ups are `docs/model-0190.md`, `docs/interact-0190.md`,
+`docs/labels-0190.md`, `docs/sitekit-0190.md` and `docs/geometry-0190.md`;
+sizes against the 0.18.0 tarball: `docs/entry-sizes.md`). Every new option
+and field left out behaves as 0.18.0 did, except the correctness fix and the
+changes of default marked **Fixed** and **Changed** below: holes regrouped by
+containment (#130), `tapPick` added whenever `onPick`/`onHover` is given,
+`fit` keeping a turned map's bearing, the graticule's `convergence` and
+`limb` rules on by default, `nestedLayout` refusing lengths that leave no
+room, and what some imports weigh without their new options.
+
+New entries (each in `package.json` `exports` with its types;
+`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+check every entry): `./react/camera` (peer React), `./content/placing`,
+`./content/evidence-chunks`, `./content/seed-distance` and `./raster/regions`,
+all in `dist`. `./content` re-exports none of them, `./content/seeds` none of
+`./content/seed-distance`, `./raster` and `./raster/worker` none of
+`./raster/regions` (types only: `RegionRasterParams`, `RegionRasterLayer`),
+`./react` none of `./react/camera`.
+
+New exports, by entry:
+
+- `/content/placing`: `placeDescribed`, `placedRef`, `PLACE_DESCRIBERS`,
+  `bearingOf`, `lineAnchor`; the types `BuiltInPlaceDescription`, `Compass`,
+  `DescribeContext`, `DescribedPlace`, `PlaceDescriber`, `PlaceDescription`,
+  `PlacedPoint`, `PlacingFrame`, `PlacingOptions`, `PlacingResult`.
+- `/content/evidence-chunks`: `splitEvidence`, `createEvidenceLoader`,
+  `evidenceChunkOf`, `evidenceBucket`, `EVIDENCE_MANIFEST_FORMAT`; the types
+  `Evidence`, `EvidenceChunkEntry`, `EvidenceLoader`, `EvidenceManifest`,
+  `EvidenceSplitOptions`.
+- `/content/model`: `sourcePointers`, `formatSourcePointer`, `placeGroups`,
+  `placementDescription`, `PLACEMENT_DESCRIPTIONS`, `placeGeometryProblem`,
+  `relativeBounds`, `formatRelativeSpan`; the type `FoundPointer`.
+- `/content` (types and fields): `SourcePointer`, `ContentEntity.cites`,
+  `NameRecord.cites`; `PlaceGeometry`, `PlaceRef.geometry` (a line or area
+  place, `position` stays its anchor); `AgeInterval.relativeOlder` and
+  `relativeYounger`; `PlacementBasisDefinition.description`;
+  `outlineContentPack(pack, {locators: true})` keeps located links as `cites`.
+- `/content/frames`: `sectionLayout`; the types `NestLength` (`padding` and
+  `header` as a share or `{abs: n}`), `SectionLayoutOptions`; cells carry
+  `side`.
+- `/content/union`: `nestRings`.
+- `/content/seeds`: `SeedPartitionOptions.cells` (types `PartitionCells`,
+  `PartitionCellsInput`, `PartitionCellPath`); `PartitionSeed.kind`,
+  `weight`, `props`; `PartitionBlock.props`.
+- `/content/seed-distance`: `distanceCells`, `weightedDistance`,
+  `warpedDistance`, `barrierDistance`; the types `DistanceCellsOptions`,
+  `PartitionDistance`.
+- `/content/frames` `FrameLink` `{kind: 'cylindrical', projection:
+  'equirectangular' | 'mercator' | 'equal-area' | 'miller',
+  standardParallel, centralMeridian, origin, unitsPerDegree}`, chained by
+  `frameConverter`.
+- `/overlays/pick` (also from `/overlays`): `pickAll`, `mapPicker`,
+  `shapePicker`, `screenShape`, `insideRings`, `pickArea`, `areaPicker`,
+  `domPicker`; the types `PickedItem`, `ScreenShape`, `ScreenArea`,
+  `ShapePickerOptions`, `DomPickerOptions`; `pickFirst` and `pickNearest`
+  take pickers of different items (the union of their items).
+- `/overlays`: `polarKey`; `PolarRings` (type `PolarMode`) gains `'north'`,
+  `'south'` and `(geometry) => mode`.
+- `/view/interact`: `cameraViewGestures`, `isTapPick`;
+  `mountCameraView({pick: {travelLimit}})`; `controller.fit(bounds, {margin,
+  bearing})` and `CameraModel.fit(…, bearing)`; `wheelZoom({inertia: true |
+  {durationMs}})` (default off).
+- `/react/camera`: `useCameraView`, `CameraView`; the types
+  `CameraViewProps`, `UseCameraView`, `UseCameraViewOptions`.
+- `/labels`: `createLabelLayoutCache`, `graticuleProjectionCache`,
+  `withFallbacks`, `shrinkOrShift`, `labelVariant`,
+  `visibleRegionLabelCandidates`, `visibleRegionPieces`, `piecePole`; the
+  types `GraticuleEdge`, `GraticuleProjectionCache`, `LabelFallbackOptions`,
+  `LabelInteraction`, `LabelLayoutCache`, `LabelLayoutCacheCall`,
+  `LabelLayoutCacheOptions`, `LabelLayoutCacheStats`, `LabelLayoutMode`,
+  `LabelProjector`, `LabelStreamSink`, `LabelVariant`, `RegionLabelGeometry`,
+  `RegionLabelSource`, `VisibleRegionOptions`;
+  `graticuleLabelRequests({edges, convergence, limb, cache})`;
+  `regionLabelCandidates({around, aroundCost})`. `LabelProjection` is an
+  interface a d3 `GeoProjection` satisfies; `regionLabelAnchors` takes a
+  `RegionLabelSource` (readonly coordinates, or anything with a `geometry`).
+- `/raster/regions`: `serveRegionRaster`; the types `RegionRasterData`,
+  `RegionRasterLayer`, `RegionRasterOptions`, `RegionRasterParams` (the last
+  two also from `/raster`); `MapRasterService.pick` (optional).
+- `/site`: `mapInteraction`, `buildInputs`, `brotliFolders`,
+  `precompressState`, `checkNamesOnly`, `namesOnlyAudit`,
+  `NAMES_ONLY_FIELDS`, `siteServeConfig`; the types `BuildInput`,
+  `MapInteractionContext`, `MapInteractionOptions`, `NamesOnlyOptions`,
+  `PrecompressState`, `SmokeShot`; `SmokeOptions.mark` and `screenshotAt`,
+  `SmokeRoute.screenshot`, `SmokeCheck.interacts`,
+  `SmokePageResult.screenshots`; site.config `namesOnly` and `deploy: false`;
+  `checkVercelIgnore({buildCommand})`.
+- `/perf`: `pagePaths` (reads page paths MSYS rewrote), `browserPid`; failed
+  runs recorded as samples `{error}` (`onFailure`, rows `failed`).
+- `/bundler`: `routePreload`, `routePreloadTable`, `routePreloadScript`,
+  `routeTest`; the types `RoutePreload`, `RoutePreloadOptions`,
+  `RoutePreloadPlugin`, `RoutePreloadRow`; `measureFirstScreen({route})`
+  reads `.vite/route-preload.json`.
+
+- **Fixed: holes nested by containment (#130)** (docs/geometry-0190.md).
+  `dissolveTopologyLayer` and so `dissolveRegions`, `unionRegions` and
+  `unionRegionGroups` gave a hole to the smallest outline holding a point of
+  the hole; with an island in a lake on land that point could be on the
+  island, which then took the lake as its hole (d3 filled the sphere round
+  it). A hole now belongs to the smallest outline **larger than the hole**
+  that holds it, at any depth, on the plane and in lon/lat. `seedPartition`
+  and `splitAtAntimeridian`, right in practice, take the same size test.
+  `nestRings(geometry | rings)` (`/content/union`) nests rings from elsewhere
+  by containment whatever their winding. Not changed: the drainage basins of
+  `src/simulation/hydrology.ts` can still give a pond on an island to the
+  wrong ring.
+- **Changed: `mountCameraView` adds `tapPick` whenever `onPick` or `onHover`
+  is given** (#117), also after a listed `gestures` (after `doubleTapZoom`);
+  `gestures: []` with `onPick` is picking only. A list that already holds a
+  `tapPick` together with `onPick` answers a tap twice and gets a
+  development warning. `mountCameraView` +243 B gzip (+541 minified).
+- **Changed: `fit` keeps a turned map's bearing**: `rotatingCameras(model).fit`
+  fits the turned outline (64 samples per edge, two passes on a sphere);
+  `bearing: 0` turns north up first, as 0.18.0 did. `rotatingCameras,
+  mapCameras` +404 B gzip (+849 minified).
+- **Changed: graticule labels refuse more candidates by default**:
+  `graticuleLabelRequests` drops a meridian candidate where a neighbouring
+  meridian passes nearer than `convergence` × the label's width (default 1)
+  and, with a clip angle, candidates beyond `clipAngle − limb` degrees from
+  the centre (default `limb: 15`). **`convergence: false, limb: false` is
+  0.17.0's and 0.18.0's behaviour.** `edges: 'split'` or a list sets the
+  edges per kind (default `any`, as before). `graticuleLabelRequests` +913 B
+  gzip (+2,001 minified).
+- **Changed: `nestedLayout` refuses lengths that leave no room**: a share of
+  padding ≥ 0.5, header ≥ 1, both ≥ 1 or negative throws a `RangeError`
+  naming `{abs: n}`; valid options lay out the same cells. `NestingDiagram`
+  takes cells laid out beforehand; +320 B gzip (+723 minified).
+- **Placing from descriptions** (`/content/placing`, #135): centre, tenths of
+  a region, beside (distance and bearing), between, stacked, or stated; each
+  point gets a `Placement` with the description written out in English and
+  Chinese, problems are returned rather than thrown; describers are
+  pluggable. **Evidence chunks** (`/content/evidence-chunks`, #119): claims
+  and sources split into packs by an FNV-1a bucket (or `chunkOf`) with a
+  manifest of sizes and SHA-256; the loader fetches each chunk once.
+- **Model**: `cites` on entities and names (#131, #139), place shapes (#141),
+  `placeGroups` (#137), placement descriptions for readers (#129), two-ended
+  relative spans (#153), `sectionLayout` (#115). `modelProfile` +767 B gzip
+  (+2,533 minified), `outlineContentPack` +383 (+893).
+- **Picking and camera views**: pickers of mixed items, `pickAll`,
+  `mapPicker` (#114); `shapePicker`/`areaPicker` answer as the canvas's
+  even-odd test without a canvas, `domPicker` uses the browser's hit test
+  (#126); `./react/camera` (#127); wheel inertia (`wheelZoom({inertia})`,
+  off by default; `wheelZoom` +174 B gzip, +321 minified).
+- **Labels**: `createLabelLayoutCache` (`full`, `incremental`, `sticky`; at
+  rest exactly `layoutLabels`), `graticuleProjectionCache` (#122, #148);
+  `withFallbacks`/`shrinkOrShift` (#118); `visibleRegionLabelCandidates`
+  (#152); d3 projections type-check as `LabelProjection` (#116, #136).
+  `layoutLabels` is unchanged; `./labels` whole 7.7 → 14.3 kB gzip.
+- **Site kit**: the smoke canvas check waits for the first frame (#120),
+  screenshot timing (#146), `mapInteraction` (#128); `check` follows the
+  build's inputs (#124), knows unprecompressed builds (#143), checks
+  names-only over the build (#138) and sites with `deploy: false` (#147);
+  `./perf` records crashed pages (#121) and reads Git Bash paths (#134);
+  `./bundler` `routePreload` (#132). Node only: `./site` +4,594 B gzip,
+  `./bundler` +918.
+- **Geometry**: seed cells under any distance (`cells`, `distanceCells` and
+  its hooks, #150); seed fields into regions (#142); polar caps by pole or by
+  a function (#125); region maps drawn whole in a Worker
+  (`serveRegionRaster`, #154); cylindrical `FrameLink` (#149).
+  `seedPartition` +353 B gzip (+752 minified); `frameConverter` +480 (+1,658:
+  the cylindrical link kinds are data and are not shaken out); the painters
+  +33 to +79 (`polar` modes).
+- **Known limits**: no pitch (docs/interact-0190.md says why); the incremental
+  label layout recognises only a common offset (a turn or a zoom lays out in
+  full); `distanceCells` costs about 32 times a plain Voronoi partition, so
+  use it only for a distance hook; hydrology's basin holes as above; search
+  does not index `cites`; `useCameraView` does not follow `gestures`,
+  `inertia` or `camera` after mount.
 
 Added in 0.18.0 (five lines of work merged on `next` from 0.17.0: bodies,
 spherical seed partitions and portable refinement; React model components,
