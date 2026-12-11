@@ -1,8 +1,8 @@
 import type {MultiPolygon, Polygon} from 'geojson'
 import type {RegionLayer} from './types'
-import type {TopologyOptions} from './regions'
 import type {DetailLevels} from './simplify'
-import {buildRegionTopology, REGION_TOPOLOGY_FORMAT, topologyGeometry, topologyToLayers, type RegionInfo, type RegionTopology, type TopologyLayer, type TopologyRegion} from './topology'
+import type {TopologyProblem} from './regions'
+import {buildRegionTopology, REGION_TOPOLOGY_FORMAT, topologyGeometry, topologyToLayers, type BuildTopologyOptions, type RegionInfo, type RegionTopology, type TopologyLayer, type TopologyRegion} from './topology'
 
 /**
  * Compact binary form of region partitions. Arcs are stored once, as integer steps between
@@ -45,6 +45,24 @@ export interface EncodeOptions {
    * the same tolerances. Exact encodings (no `digits`) are not checked.
    */
   verify?: EncodingCheck
+}
+/** One problem an encoding check found, with where (#175): the layer's index in the topology and the level of detail (0 = full). */
+export interface EncodingProblem<P = TopologyProblem> {problem: P; layer: number; level: number}
+/**
+ * What an encoding check (`roundingGuard`, `roundingGuardWith` of `/content/repair`, or a third party's) throws when
+ * rounding leaves problems (0.20.0, #175). It is a `RangeError` as before; `problems` lists what the check returned
+ * (the old untyped property, kept), `found` the same with the layer and the level each was found at.
+ */
+export class EncodingCheckError<P = TopologyProblem> extends RangeError {
+  override readonly name = 'EncodingCheckError'
+  constructor(message: string, readonly found: readonly EncodingProblem<P>[], readonly digits: number, readonly repaired: boolean) {
+    super(message)
+  }
+  get problems(): P[] {return this.found.map(entry => entry.problem)}
+}
+/** True for an `EncodingCheckError`, also one made by another copy of the library (checked by name and shape). */
+export function isEncodingCheckError<P = TopologyProblem>(error: unknown): error is EncodingCheckError<P> {
+  return error instanceof EncodingCheckError || (error instanceof Error && error.name === 'EncodingCheckError' && Array.isArray((error as {found?: unknown}).found))
 }
 /** The hook of `EncodeOptions.verify`. */
 export type EncodingCheck = (bytes: Uint8Array, context: {topology: RegionTopology; digits: number; detail?: DetailLevels; encode(topology: RegionTopology, detail?: DetailLevels): Uint8Array}) => Uint8Array
@@ -407,11 +425,13 @@ export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
 /**
  * Encodes layers (time slices, hierarchy levels) together: boundaries they share are stored
  * once, and so are the records and the shapes of regions that several layers repeat. Decoding
- * gives back the same rings, starting at the same vertices, provided the rings are closed and
- * repeat no vertex. `tolerance` is the distance below which vertices are the same.
+ * gives back the same rings (closed, without repeated vertices), each starting at one of its
+ * junctions (#161: the bytes do not depend on where the source rings start); `ringStarts: true`
+ * keeps the source's starting vertices at the cost of an arc end at each. `tolerance` is the
+ * distance below which vertices are the same.
  */
-export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version' | 'verify'> & TopologyOptions = {}): Uint8Array {
-  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance}), {digits: options.digits, version: options.version, verify: options.verify})
+export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version' | 'verify'> & BuildTopologyOptions = {}): Uint8Array {
+  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance, ringStarts: options.ringStarts}), {digits: options.digits, version: options.version, verify: options.verify})
 }
 /**
  * The layers of `encodeRegionLayers` or `encodeRegionTopology` output. Regions of different

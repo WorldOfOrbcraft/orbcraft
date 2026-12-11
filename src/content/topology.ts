@@ -30,9 +30,11 @@ export interface RegionTopology {
 }
 export interface BuildTopologyOptions extends TopologyOptions {
   /**
-   * Keep the first vertex of every ring as an arc end, so layers rebuilt from the topology have
-   * their rings start where the source rings start. Without it arcs are as long as possible and
-   * a ring starts at one of its junctions. Default true.
+   * true: keep the first vertex of every ring as an arc end, so layers rebuilt from the topology have their rings
+   * start where the source rings start (the default before 0.20.0). Default false (0.20.0, #161): arcs break only at
+   * junctions (where the boundary network branches or ends), so the arcs, and the bytes of an encoding, do not depend
+   * on where each ring starts; a rebuilt ring starts at one of its junctions (a ring without junctions, an island,
+   * at its first-seen vertex) and keeps its vertices, their order and its direction.
    */
   ringStarts?: boolean
 }
@@ -55,7 +57,7 @@ export function buildRegionTopology(input: RegionLayer | readonly RegionLayer[],
     if (degree[table.hi[e]] < 3) degree[table.hi[e]]++
   }
   for (let v = 0; v < vertices.count; v++) junction[v] = degree[v] === 2 ? 0 : 1
-  if (options.ringStarts !== false) for (let r = 0; r < rings; r++) if (start[r + 1] > start[r]) junction[vertex[start[r]]] = 1
+  if (options.ringStarts === true) for (let r = 0; r < rings; r++) if (start[r + 1] > start[r]) junction[vertex[start[r]]] = 1
 
   // Arc that starts with a directed edge: index + 1 when followed forwards, -(index + 1) backwards.
   const arcOf = new Int32Array(table.count * 2)
@@ -136,8 +138,9 @@ export function topologyGeometry(topology: Pick<RegionTopology, 'arcs'>, region:
   return region.type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons}
 }
 /**
- * Layers with coordinates again. For a topology built with the default `ringStarts` from closed
- * rings without repeated vertices this is the source geometry, ring for ring and point for point.
+ * Layers with coordinates again. For a topology built with `ringStarts: true` from closed rings without repeated
+ * vertices this is the source geometry, ring for ring and point for point; with the default it is the same rings,
+ * each possibly starting at another of its vertices.
  * Regions that refer to one `arcs` array (a shape that several layers repeat, as a version 2
  * file decodes it) get one geometry object between them.
  */
@@ -164,6 +167,50 @@ export function topologyStats(topology: RegionTopology): TopologyStats {
     }
   }
   return stats
+}
+
+/** minX, minY, maxX, maxY in frame units (`Box` of `regionBounds`). */
+type TopologyBox = [number, number, number, number]
+export interface TopologyBounds {
+  /** Box of everything asked for, or null when it has no coordinates. */
+  bounds: TopologyBox | null
+  /** Per layer asked for (in the order asked), the box of each region (in layer order), null for a region without coordinates. */
+  layers: (TopologyBox | null)[][]
+}
+/**
+ * Bounds of a topology's regions (#165) without rebuilding their rings: each arc's box is found once and a region's
+ * box is that of the arcs of its exteriors, the same box `regionBounds` gives the region `topologyToLayers` makes.
+ * `layers`: one layer's index, several, or (default) every layer.
+ */
+export function topologyBounds(topology: RegionTopology, layers?: number | readonly number[]): TopologyBounds {
+  const arcs = topology.arcs, box = new Float64Array(arcs.length * 4).fill(NaN)
+  const which = layers === undefined ? topology.layers.map((_, i) => i) : typeof layers === 'number' ? [layers] : layers
+  let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity
+  const out = which.map(index => {
+    const layer = topology.layers[index]
+    if (!layer) throw new RangeError(`topology has no layer ${index}`)
+    return layer.regions.map((region): TopologyBox | null => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+      for (const polygon of region.arcs) if (polygon.length) for (const ref of polygon[0]) {
+        const a = ref < 0 ? ~ref : ref, at = a * 4
+        if (box[at] !== box[at]) {
+          const xy = arcs[a]
+          let p = Infinity, q = Infinity, r = -Infinity, t = -Infinity
+          for (let k = 0; k < xy.length; k += 2) {
+            const x = xy[k], y = xy[k + 1]
+            if (x < p) p = x; if (x > r) r = x; if (y < q) q = y; if (y > t) t = y
+          }
+          box[at] = p; box[at + 1] = q; box[at + 2] = r; box[at + 3] = t
+        }
+        if (box[at] < x0) x0 = box[at]; if (box[at + 1] < y0) y0 = box[at + 1]
+        if (box[at + 2] > x1) x1 = box[at + 2]; if (box[at + 3] > y1) y1 = box[at + 3]
+      }
+      if (!(x0 <= x1 && y0 <= y1)) return null
+      if (x0 < ax) ax = x0; if (y0 < ay) ay = y0; if (x1 > bx) bx = x1; if (y1 > by) by = y1
+      return [x0, y0, x1, y1]
+    })
+  })
+  return {bounds: ax <= bx && ay <= by ? [ax, ay, bx, by] : null, layers: out}
 }
 
 /** Depth of every region in the parent hierarchy of its layer (0 = top level). */

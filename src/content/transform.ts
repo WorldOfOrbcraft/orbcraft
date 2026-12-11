@@ -19,8 +19,11 @@ import type {Region, RegionLayer} from './types'
  * antimeridian is cut with `splitLayerAtAntimeridian` (`/content/antimeridian`) afterwards.
  */
 export interface TransformRegionOptions {
-  /** Longest step of an edge before the transform, in frame units of the source. */
-  maxSegment: number
+  /**
+   * Longest step of an edge before the transform, in frame units of the source. Left out (0.20.0, #164) or Infinity:
+   * no points are added, every vertex is only moved (a layer that is dense already).
+   */
+  maxSegment?: number
   /** Layer fields to set on the result (`frame` of the target, a new `id`). */
   layer?: Partial<Omit<RegionLayer, 'regions'>>
 }
@@ -52,8 +55,8 @@ export function densifyGeometry<G extends Polygon | MultiPolygon>(geometry: G, m
 }
 
 /** The layer with every edge densified and every point transformed (see above). */
-export function transformRegionLayer(layer: RegionLayer, transform: (point: Position) => Position | null | undefined, options: TransformRegionOptions): RegionLayer {
-  const step = options.maxSegment
+export function transformRegionLayer(layer: RegionLayer, transform: (point: Position) => Position | null | undefined, options: TransformRegionOptions = {}): RegionLayer {
+  const step = options.maxSegment ?? Infinity
   if (!(step > 0)) throw new RangeError('transformRegionLayer: maxSegment must be positive')
   const move = (p: Position): Position => {
     const q = transform(p)
@@ -61,7 +64,7 @@ export function transformRegionLayer(layer: RegionLayer, transform: (point: Posi
     return q
   }
   const regions = layer.regions.map((region): Region => {
-    const dense = densifyGeometry(region.geometry, step)
+    const dense = step === Infinity ? region.geometry : densifyGeometry(region.geometry, step)
     const ring = (points: Position[]) => points.map(move)
     return {...region, geometry: dense.type === 'Polygon'
       ? {type: 'Polygon', coordinates: dense.coordinates.map(ring)}
