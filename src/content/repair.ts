@@ -1,8 +1,8 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
-import {decodeRegionTopology, type EncodingCheck} from './encode'
-import {rankRegionTopology, topologyAtLevel} from './simplify'
-import {buildRegionTopology, topologyToLayers} from './topology'
+import {decodeRegionTopology, EncodingCheckError, type EncodingCheck, type EncodingProblem} from './encode'
+import {rankRegionTopology, topologyAtLevel, type DetailLevels} from './simplify'
+import {buildRegionTopology, topologyToLayers, type RegionTopology} from './topology'
 import {checkRegionTopology, snapRegionLayer, type TopologyProblem} from './regions'
 import {groupBy, indexRings, openLength, polygonsOf, SegmentGrid, type Ring} from './kernel'
 
@@ -479,8 +479,10 @@ export function repairRegionLayer(layer: RegionLayer, options: RepairOptions = {
  * layers the bytes decode to (at every level of detail, with `detail`) are checked with `checkRegionTopology`; when it
  * finds anything, every layer of the source is repaired with `repairRegionLayer(layer, {digits})` (which rounds it
  * itself), the layers are encoded again from a topology rebuilt from them (ranked again at the same tolerances), and
- * checked once more. What is still found throws a `RangeError` whose `problems` lists
- * it. When nothing is found the bytes are those of the plain encoding.
+ * checked once more. What is still found throws an `EncodingCheckError` (`/content`, a `RangeError`) whose `found`
+ * says the layer and level of each problem (#175). When nothing is found the bytes are those of the plain encoding.
+ * A region whose `parent` is a region of another layer of the topology (towns under the counties of the next layer)
+ * is not reported as having an unknown parent (#155).
  */
 export const roundingGuard: EncodingCheck = /* @__PURE__ */ roundingGuardWith()
 export interface RoundingGuardOptions extends Omit<RepairOptions, 'digits'> {
@@ -488,25 +490,75 @@ export interface RoundingGuardOptions extends Omit<RepairOptions, 'digits'> {
   check?: (layer: RegionLayer) => readonly unknown[]
   /** false: throw on what the check finds without trying a repair. Default true. */
   repair?: boolean
+  /**
+   * Where a region's `parent` is looked for (#155): `topology` (default) in every layer of the topology, so a
+   * `parent` problem (`kind: 'parent'`, unknown parent) about a parent in another layer is dropped; `layer` reports
+   * it as the check does (before 0.20.0).
+   */
+  parents?: 'topology' | 'layer'
+  /**
+   * true: fail only on what rounding introduced (#155). The source topology (exact, at every level of `detail`) is
+   * checked the same way first, and a problem found there (same layer, level, kind, region and other region) is not
+   * counted in the encoding, as many times as the source has it. Default false: every problem counts.
+   */
+  baseline?: boolean
 }
-/** A `roundingGuard` with another check, other repair options, or no repair. */
+type Found = EncodingProblem<unknown>
+/** Key of a problem for the baseline: its layer, level and, for a `TopologyProblem`, kind and regions. */
+function problemKey(entry: Found): string {
+  const p = entry.problem as Partial<TopologyProblem> | null
+  const what = p && typeof p === 'object' && typeof p.kind === 'string' ? `${p.kind}|${p.region}|${p.other ?? ''}` : JSON.stringify(entry.problem)
+  return `${entry.layer}|${entry.level}|${what}`
+}
+/** A `roundingGuard` with another check, other repair options, no repair, parents per layer, or a baseline. */
 export function roundingGuardWith(options: RoundingGuardOptions = {}): EncodingCheck {
   const check = options.check ?? ((layer: RegionLayer) => checkRegionTopology(layer, {tolerance: options.checkTolerance}))
+  const across = options.parents !== 'layer'
+  /** Problems of a topology's layers at every level. */
+  const problemsIn = (topology: RegionTopology, detail: DetailLevels | undefined): Found[] => {
+    const levels = detail?.tolerances.length ?? 1, found: Found[] = []
+    let ids: Set<string> | undefined
+    for (let k = 0; k < levels; k++) topologyToLayers(k ? topologyAtLevel(topology, detail!, k) : topology).forEach((layer, l) => {
+      const parentOf = across ? new Map<string, string | undefined>() : undefined
+      if (parentOf) for (const region of layer.regions) parentOf.set(region.id, region.parent)
+      for (const problem of check(layer)) {
+        const p = problem as Partial<TopologyProblem> | null
+        if (parentOf && p && typeof p === 'object' && p.kind === 'parent' && p.message?.startsWith('unknown parent') && p.region !== undefined) {
+          ids ??= new Set(topology.layers.flatMap(other => other.regions.map(region => region.id)))
+          const parent = parentOf.get(p.region)
+          if (parent !== undefined && ids.has(parent)) continue
+        }
+        found.push({problem, layer: l, level: k})
+      }
+    })
+    return found
+  }
   return (bytes, {topology, digits, detail, encode}) => {
+    let base: Map<string, number> | undefined
     const problemsOf = (encoded: Uint8Array) => {
-      const decoded = decodeRegionTopology(encoded), levels = decoded.detail?.tolerances.length ?? 1
-      const found: unknown[] = []
-      for (let k = 0; k < levels; k++) for (const layer of topologyToLayers(k ? topologyAtLevel(decoded.topology, decoded.detail!, k) : decoded.topology)) found.push(...check(layer))
-      return found
+      const decoded = decodeRegionTopology(encoded)
+      const found = problemsIn(decoded.topology, decoded.detail)
+      if (!options.baseline) return found
+      if (!base) {
+        base = new Map()
+        for (const entry of problemsIn(topology, detail)) {const key = problemKey(entry); base.set(key, (base.get(key) ?? 0) + 1)}
+      }
+      const left = new Map(base)
+      return found.filter(entry => {
+        const key = problemKey(entry), n = left.get(key) ?? 0
+        if (n > 0) {left.set(key, n - 1); return false}
+        return true
+      })
     }
     let problems = problemsOf(bytes)
     if (!problems.length) return bytes
-    if (options.repair !== false) {
+    const repair = options.repair !== false
+    if (repair) {
       const next = buildRegionTopology(topologyToLayers(topology).map(layer => repairRegionLayer(layer, {...options, digits}).layer), {tolerance: topology.tolerance})
       const again = encode(next, detail && rankRegionTopology(next, detail.tolerances.slice(1)))
       problems = problemsOf(again)
       if (!problems.length) return again
     }
-    throw Object.assign(new RangeError(`rounding to ${digits} digits leaves ${problems.length} topology problem${problems.length === 1 ? '' : 's'}${options.repair !== false ? ' after repair' : ''}`), {problems})
+    throw new EncodingCheckError(`rounding to ${digits} digits leaves ${problems.length} topology problem${problems.length === 1 ? '' : 's'}${repair ? ' after repair' : ''}`, problems, digits, repair)
   }
 }

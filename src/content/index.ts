@@ -27,7 +27,8 @@ export * from './simplify'
 // Named, so that the byte writer and reader encode.ts shares with encodeRecords stay internal.
 export {
   REGION_ENCODING_FORMAT, SHARED_REGION_ENCODING_FORMAT, encodeRegionTopology, decodeRegionTopology, encodeRegionLayers, decodeRegionLayers,
-  type EncodeOptions, type DecodedRegions,
+  EncodingCheckError, isEncodingCheckError,
+  type EncodeOptions, type DecodedRegions, type EncodingCheck, type EncodingProblem,
 } from './encode'
 export * from './encodeRecords'
 export * from './spatial'
@@ -40,3 +41,13 @@ export * from './search'
 export * from './timeindex'
 export * from './split'
 export * from './outline'
+// Types of the subpath entries, from the main entry too (0.20.0, #180): type-only, so no importer's bytes change.
+export type {
+  PartitionSeed, PartitionCellPath, PartitionCellsInput, PartitionCells, ShapeStep, PartitionShape, PartitionMask, PartitionBlock,
+  SeedPartitionOptions, SeedPartition,
+} from './seeds'
+export type {PartitionDistance, DistanceCellsOptions} from './seedDistance'
+export type {SplitOptions as AntimeridianSplitOptions, PoleSnap} from './antimeridian'
+export type {TransformRegionOptions} from './transform'
+export type {RepairOptions, RepairAction, RepairReport, RoundingGuardOptions} from './repair'
+export type {UnionOptions} from './union'
