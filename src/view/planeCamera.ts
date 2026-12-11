@@ -94,8 +94,10 @@ export interface CameraModel {
   /**
    * The camera that shows a rectangle ([west, south, east, north]: degrees on a map of a sphere, frame units on a
    * plane) `margin` pixels clear of the edges (0.17.0): `fitCamera` / `fitPlaneCamera`. Optional for models of one's own.
+   * 0.19.0: `bearing` is the bearing the view will have; a model that turns (`rotatingCameras`) fits the rectangle as
+   * it is turned on the screen and returns that bearing, others leave it unread.
    */
-  fit?(bounds: readonly [number, number, number, number], viewport: Viewport, margin?: number, limits?: ZoomLimits): Camera
+  fit?(bounds: readonly [number, number, number, number], viewport: Viewport, margin?: number, limits?: ZoomLimits, bearing?: number): Camera
   /**
    * The camera a transition shows at `t` (0…1, already eased) between two cameras (0.17.0). Optional: without it a
    * controller interpolates linearly, longitude by the shorter way round when `wraps` is true.

@@ -90,8 +90,12 @@ export interface CameraController {
   animateTo(camera: Camera, transition?: CameraTransition): Promise<boolean>
   /** An animated zoom by `delta` that keeps the point under `anchor` exactly in place at every frame. */
   animateZoom(delta: number, anchor?: Pixel, transition?: CameraTransition): Promise<boolean>
-  /** Shows a rectangle (`CameraModel.fit`), animated when a transition is given. */
-  fit(bounds: readonly [number, number, number, number], options?: CameraTransition & {margin?: number}): Promise<boolean>
+  /**
+   * Shows a rectangle (`CameraModel.fit`), animated when a transition is given. 0.19.0: under a model that turns
+   * (`rotatingCameras`) the rectangle is fitted as it shows at `bearing` (default: the camera's), so a turned map keeps
+   * its bearing and the rectangle fills the view; `bearing: 0` turns north up and fits.
+   */
+  fit(bounds: readonly [number, number, number, number], options?: CameraTransition & {margin?: number; bearing?: number}): Promise<boolean>
   /** Starts a fling at a velocity in CSS pixels per millisecond. */
   fling(vx: number, vy: number): void
   /** Stops a transition or a fling where it is. */
@@ -282,9 +286,10 @@ export function createCameraController(options: CameraControllerOptions): Camera
       const from = camera, at = anchor ?? middle(), viewport = options.viewport()
       return transition(t => model.zoom(from, viewport, from.zoom + delta * t, at, limits), how)
     },
-    fit(bounds: readonly [number, number, number, number], how: CameraTransition & {margin?: number} = {}): Promise<boolean> {
+    fit(bounds: readonly [number, number, number, number], how: CameraTransition & {margin?: number; bearing?: number} = {}): Promise<boolean> {
       if (!model.fit) throw new TypeError('This camera model cannot fit a rectangle (CameraModel.fit)')
-      const target = model.fit(bounds, options.viewport(), how.margin ?? 0, limits)
+      const bearing = how.bearing ?? camera.bearing
+      const target = bearing === undefined ? model.fit(bounds, options.viewport(), how.margin ?? 0, limits) : model.fit(bounds, options.viewport(), how.margin ?? 0, limits, bearing)
       if (how.durationMs === undefined) {controller.jumpTo(target); options.onSettle?.(camera); return Promise.resolve(true)}
       return controller.animateTo(target, how)
     },

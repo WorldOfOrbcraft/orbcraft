@@ -221,6 +221,15 @@ const probes = [
   ['/site runSiteChecks', './site', ['runSiteChecks']],
   ['/site measureFirstScreen', './site', ['measureFirstScreen']],
   ['/site measureSite', './site', ['measureSite']],
+  // 0.19.0 lib-interact (docs/interact-0190.md).
+  ['/overlays/pick pickFirst, pointPicker', './overlays/pick', ['pickFirst', 'pointPicker']],
+  ['/overlays/pick mapPicker, pickAll', './overlays/pick', ['mapPicker', 'pickAll']],
+  ['/overlays/pick shapePicker', './overlays/pick', ['shapePicker']],
+  ['/overlays/pick areaPicker, screenShape', './overlays/pick', ['areaPicker', 'screenShape']],
+  ['/overlays/pick domPicker', './overlays/pick', ['domPicker']],
+  ['/view/interact wheelZoom', './view/interact', ['wheelZoom']],
+  ['/react/camera useCameraView', './react/camera', ['useCameraView']],
+  ['/react/camera CameraView', './react/camera', ['CameraView']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

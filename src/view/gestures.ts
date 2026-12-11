@@ -1,4 +1,4 @@
-import type {Camera, Pixel} from '../core/types'
+import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel} from '../core/types'
 import type {CameraController, CameraTransition} from './controller'
 
 // Gestures (0.17.0, #107): DOM events turned into calls on a `CameraController`, apart from any drawing. A gesture is a
@@ -161,17 +161,40 @@ export interface WheelZoomOptions {
   maxDelta?: number
   /** The camera settles this long after the last wheel event. Default 120. */
   settleMs?: number
+  /**
+   * 0.19.0: a mouse wheel's steps glide rather than jump: every step adds to a target zoom, and the camera eases to it
+   * about the pointer (an animated zoom, decelerating; the point under the pointer stays exactly in place). Steps that
+   * come while it moves add to where it is going. True for a glide of 220 ms; `{durationMs}` for another. Off by
+   * default (each step zooms at once, as before). Under reduced motion it zooms at once. A trackpad's wheel events,
+   * which come with their own inertia, are many small steps and glide the same.
+   */
+  inertia?: boolean | {durationMs?: number}
 }
+const easeOut = (t: number) => 1 - (1 - t) ** 3
 /** The wheel (and a trackpad pinch) zooms about the pointer. */
 export function wheelZoom(options: WheelZoomOptions = {}): Gesture {
+  const glide = options.inertia ? (options.inertia === true ? 220 : options.inertia.durationMs ?? 220) : 0
+  // The zoom a glide is going to, and the number of the glide (a glide that ends or is stopped clears `target` only
+  // when it is still the latest).
+  let target = NaN, glides = 0
   return {
     wheel(event, context) {
       event.preventDefault()
-      context.hold(options.settleMs ?? 120)
       const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? context.input.clientHeight : 1
       const limit = options.maxDelta ?? 200
       const sensitivity = (event.ctrlKey ? options.pinchSensitivity : undefined) ?? options.sensitivity ?? 1 / 450
-      context.controller.zoomBy(-Math.max(-limit, Math.min(limit, event.deltaY * units)) * sensitivity, context.local(event), 'gesture')
+      const delta = -Math.max(-limit, Math.min(limit, event.deltaY * units)) * sensitivity, controller = context.controller
+      if (!glide) {
+        context.hold(options.settleMs ?? 120)
+        controller.zoomBy(delta, context.local(event), 'gesture')
+        return
+      }
+      const limits = controller.limits ?? DEFAULT_ZOOM_LIMITS, from = target === target ? target : controller.camera.zoom
+      target = Math.max(limits.min, Math.min(limits.max, from + delta))
+      const glideNumber = ++glides
+      void controller.animateZoom(target - controller.camera.zoom, context.local(event), {durationMs: glide, easing: easeOut}).then(() => {
+        if (glideNumber === glides) target = NaN
+      })
     },
   }
 }
@@ -241,9 +264,15 @@ export interface PickGestureOptions {
   /** Default 5 CSS pixels. */
   travelLimit?: number
 }
+const TAP_PICK = /* @__PURE__ */ Symbol.for('orbcraft.tapPick')
+/** 0.19.0: whether a gesture was made by `tapPick` (`mountCameraView` warns in development when one is listed and `onPick` is given too). */
+export function isTapPick(gesture: Gesture): boolean {
+  return (gesture as {[TAP_PICK]?: true})[TAP_PICK] === true
+}
 /** Taps and hovers, for picking (`./overlays/pick`). After `doubleTapZoom`, the second tap of a double tap zooms and is not picked (the first is). */
 export function tapPick(options: PickGestureOptions): Gesture {
-  return {
+  const gesture: Gesture & {[TAP_PICK]: true} = {
+    [TAP_PICK]: true,
     move(event, context) {if (!context.pointers.size && options.onHover) options.onHover(context.local(event), event)},
     leave(event) {options.onHover?.(null, event)},
     up(event, context) {
@@ -251,6 +280,7 @@ export function tapPick(options: PickGestureOptions): Gesture {
       options.onPick?.(context.local(event), event)
     },
   }
+  return gesture
 }
 
 /** Drag, pinch, wheel and keys: what `mountMapView` does, as gestures. Add `doubleTapZoom()` and `tapPick()` as wanted. */
