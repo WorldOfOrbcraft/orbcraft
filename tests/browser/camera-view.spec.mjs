@@ -1,0 +1,114 @@
+import {test, expect} from '@playwright/test'
+import {createServer} from 'vite'
+
+// 0.19.0 lib-interact (docs/interact-0190.md): the React binding of mountCameraView (#127) renders once per frame
+// with frameState, not at all with frameState: false; follows a new model; picks with onPick and a list of gestures
+// (#117); domPicker answers as the browser's hit test, and shapePicker (no canvas, no DOM) answers the same (#126).
+// Uses dist (bun run build:lib).
+async function open(page, search = '') {
+  const server = await createServer({configFile: false, publicDir: false,
+    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'd3-geo']},
+    server: {host: '127.0.0.1', port: 0}})
+  await server.listen()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()))
+  const url = new URL('/camera-view' + search, server.resolvedUrls.local[0]).href
+  await page.route(url, route => route.fulfill({contentType: 'text/html', body:
+    '<!doctype html><body style="margin:0"><div id="host"></div><script type="module" src="/tests/fixtures/camera-view.tsx"></script></body>'}))
+  await page.goto(url)
+  await page.waitForFunction(() => window.stats?.frames.a > 0 && window.stats.frames.b > 0 && window.stats.frames.c > 0)
+  return {server, errors}
+}
+const stats = page => page.evaluate(() => JSON.parse(JSON.stringify(window.stats)))
+async function drag(page, selector, steps = 40) {
+  const box = await page.locator(selector).boundingBox()
+  await page.mouse.move(box.x + 100, box.y + 150)
+  await page.mouse.down()
+  for (let i = 1; i <= steps; i++) {
+    await page.mouse.move(box.x + 100 + i * 4, box.y + 150 + i)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+  }
+  await page.mouse.up()
+  // Let a fling end.
+  await page.waitForTimeout(1200)
+}
+
+test('renders per frame: CameraView, useCameraView without frame state, and the hand-written binding', async ({page}) => {
+  const {server, errors} = await open(page)
+  try {
+    const counts = {}
+    for (const id of ['a', 'b', 'c']) {
+      const before = await stats(page)
+      await drag(page, '#' + id)
+      const after = await stats(page)
+      counts[id] = {renders: after.renders[id] - before.renders[id], frames: after.frames[id] - before.frames[id]}
+      if (id === 'a') counts.page = {renders: after.renders.page - before.renders.page}
+    }
+    console.log('renders and frames during a 40-step drag and its fling:', JSON.stringify(counts))
+    for (const id of ['a', 'b', 'c']) expect(counts[id].frames).toBeGreaterThan(30)
+    // One render per frame drawn (React may fold two frames into one render, never more renders than frames + 1).
+    expect(counts.a.renders).toBeLessThanOrEqual(counts.a.frames + 1)
+    expect(counts.a.renders).toBeGreaterThan(counts.a.frames * 0.8)
+    // frameState: false: the component does not render as the camera moves.
+    expect(counts.b.renders).toBe(0)
+    // The hand-written binding renders as CameraView does.
+    expect(counts.c.renders).toBeLessThanOrEqual(counts.c.frames + 1)
+    // The page around CameraView holds no frame state: it did not render for the frames.
+    expect(counts.page.renders).toBe(0)
+    expect(errors).toEqual([])
+  } finally {await server.close()}
+})
+
+test('a tap picks through domPicker (onPick with a list of gestures); a new model is followed; shapePicker answers as the browser', async ({page}) => {
+  const {server, errors} = await open(page, '?strict')
+  try {
+    const box = await page.locator('#a').boundingBox()
+    await page.mouse.click(box.x + 200, box.y + 150)
+    await expect(page.locator('#selected')).not.toHaveText('')
+    const picked = await page.locator('#selected').textContent()
+    // The cell under the middle of a globe at 10°E 20°N.
+    expect(picked).toBe('0_0')
+    expect((await stats(page)).picks.length).toBe(1)
+    await expect(page.locator('#a path[fill="#c33"]')).toHaveCount(1)
+
+    // The browser's hit test and shapePicker of the same cells under the same projection.
+    const agreement = await page.evaluate(() => {
+      const svg = document.querySelector('#a svg'), box = svg.getBoundingClientRect()
+      const projection = window.lastA.projection
+      const picker = window.shapePicker(window.cells, projection, {geometry: cell => cell.geometry})
+      // The drawn edges (closed rings), and the outline of the globe.
+      const edges = [...window.cells, {geometry: {type: 'Sphere'}}].map(cell => ({lines: window.screenShape(projection, cell.geometry).rings.map(ring => Float64Array.from([...ring, ring[0], ring[1]]))}))
+      let same = 0, differ = 0, offEdge = 0
+      for (let x = 2; x < 400; x += 7) for (let y = 2; y < 300; y += 7) {
+        const top = document.elementFromPoint(box.left + x, box.top + y)
+        const browser = top?.getAttribute('data-id') ?? null
+        const shape = picker([x, y], 0)?.item.id ?? null
+        if (browser === shape) same++
+        else {differ++; if (!window.pickLine(edges, [x, y], 1.5)) offEdge++}
+      }
+      return {same, differ, offEdge}
+    })
+    console.log('shapePicker against the browser hit test, 57 × 43 pixels:', JSON.stringify(agreement))
+    // They differ only on the drawn edges (a 1 px stroke over the boundary, which the browser's hit test counts as the
+    // path on top): none farther than 1.5 px from one.
+    expect(agreement.offEdge).toBe(0)
+    expect(agreement.differ / (agreement.same + agreement.differ)).toBeLessThan(0.03)
+
+    const models = (await stats(page)).models, frames = (await stats(page)).frames.a
+    const camera = await page.evaluate(() => window.lastA.camera)
+    await page.click('#switch')
+    await page.waitForFunction(([m, f]) => window.stats.models > m && window.stats.frames.a > f, [models, frames])
+    expect(await page.evaluate(() => window.viewA.controller.model.kind)).toBe('equirectangular')
+    // setModel keeps the camera (normalized by the new model).
+    const now = await page.evaluate(() => window.lastA.camera)
+    expect(Math.abs(now.longitude - camera.longitude)).toBeLessThan(1e-9)
+    expect(now.zoom).toBe(camera.zoom)
+    const before = await stats(page)
+    await page.waitForTimeout(300)
+    const after = await stats(page)
+    // No loop of renders after the switch: the camera view is at rest.
+    expect(after.renders.a - before.renders.a).toBeLessThanOrEqual(1)
+    expect(errors).toEqual([])
+  } finally {await server.close()}
+})

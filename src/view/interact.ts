@@ -1,7 +1,8 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Camera, Pixel, ZoomLimits} from '../core/types'
 import {createCameraController, type CameraController, type CameraControllerOptions} from './controller'
-import {attachGestures, defaultGestures, tapPick, type Gesture} from './gestures'
+import {attachGestures, defaultGestures, isTapPick, tapPick, type Gesture, type PickGestureOptions} from './gestures'
+import {nodeEnvWritten} from '../overlays/nodeEnv'
 import type {CameraModel} from './planeCamera'
 import {mountViewport, type ViewportFrame} from './viewport'
 
@@ -31,8 +32,15 @@ export interface CameraViewOptions {
   render(frame: CameraViewFrame): void
   /** The element that takes the events. Default: the host. */
   input?: HTMLElement
-  /** Default `defaultGestures()`, with `tapPick` when `onPick` or `onHover` is given; [] for none. */
+  /**
+   * Default `defaultGestures()`; [] for none. 0.19.0 (#117): when `onPick` or `onHover` is given, a `tapPick` for them
+   * is added after these gestures, whether the list is given or not (it used to be added to the default list only, so
+   * a page that listed its gestures and passed `onPick` got no picking). A page that puts its own `tapPick` in the list
+   * passes neither `onPick` nor `onHover` (in development a warning says so when both are there).
+   */
   gestures?: readonly Gesture[]
+  /** 0.19.0: options of the `tapPick` added for `onPick` / `onHover` (its travel limit). */
+  pick?: Omit<PickGestureOptions, 'onPick' | 'onHover'>
   inertia?: CameraControllerOptions['inertia']
   reducedMotion?: CameraControllerOptions['reducedMotion']
   frames?: CameraControllerOptions['frames']
@@ -71,11 +79,24 @@ export function mountCameraView(host: HTMLElement, options: CameraViewOptions) {
     onSettle: camera => options.onCameraCommit?.(camera),
     onActive(active) {interacting = active; options.onInteractionChange?.(active); view.invalidate()},
   })
-  const gestures = options.gestures ?? (options.onPick || options.onHover ? [...defaultGestures(), tapPick({onPick: options.onPick, onHover: options.onHover})] : defaultGestures())
+  const gestures = cameraViewGestures(options)
   const detach = gestures.length ? attachGestures(options.input ?? host, controller, gestures, {host, onInput: time => {inputTime = time}}) : () => {}
   return {...view, controller, dispose() {
     detach()
     controller.dispose()
     view.dispose()
   }}
+}
+
+/**
+ * The gestures `mountCameraView` attaches (0.19.0, #117): `options.gestures` (default `defaultGestures()`), then a
+ * `tapPick` for `onPick` / `onHover` when either is given. Merged rather than warned about: a page that passes
+ * `onPick` asks for picking, and a warning in development only would leave production silently without it.
+ */
+export function cameraViewGestures(options: Pick<CameraViewOptions, 'gestures' | 'onPick' | 'onHover' | 'pick'>): readonly Gesture[] {
+  const listed = options.gestures ?? defaultGestures()
+  if (!options.onPick && !options.onHover) return listed
+  if (options.gestures && (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' && options.gestures.some(isTapPick))
+    console.warn('mountCameraView: gestures has a tapPick and onPick/onHover are given too; both will answer a tap. Pass the callbacks to one of them.')
+  return [...listed, tapPick({...options.pick, onPick: options.onPick, onHover: options.onHover})]
 }
