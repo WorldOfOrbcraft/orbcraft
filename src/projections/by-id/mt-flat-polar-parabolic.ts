@@ -1,7 +1,7 @@
 // McBryde–Thomas flat-polar parabolic alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-parabolic`.
 import {geoMtFlatPolarParabolic} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.908549624, -1.3887301497], [2.908549624, 1.3887301497]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('mt-flat-polar-parabolic')
-  if (existing && existing !== definition) throw Error('Projection mt-flat-polar-parabolic is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection mt-flat-polar-parabolic is already registered' : 'mt-flat-polar-parabolic')
   registered.set('mt-flat-polar-parabolic', definition)
   forgetRange()
 }

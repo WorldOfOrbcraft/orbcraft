@@ -195,13 +195,16 @@ describe('#51: register() of /projections/<id> does what registerProjection did'
 })
 
 // Bun.build, minified, d3 external, gzip level 9, as `tools/perf/entry-sizes.mjs`; the numbers are 0.15.5's (docs/proj-0156.md).
+// Since 0.15.9 (#59) the messages of the errors are written for development only, so the probe is a production build
+// (NODE_ENV "production", as the tool has built since 0.15.6); Bun keeps the 40 characters of nodeEnvWritten that the
+// folded test no longer calls, which Vite and Rollup drop (docs/bundle-0159.md).
 async function shaken(entry, symbols) {
   const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].flatMap(name => [name, name + '/*'])
   const file0 = pkg.exports[entry] ? join(root, pkg.exports[entry].import) : byIdFile(entry.slice('./projections/'.length))
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-proj-0156-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(file0)}\n`)
-    const result = await Bun.build({entrypoints: [file], minify: true, target: 'browser', format: 'esm', external})
+    const result = await Bun.build({entrypoints: [file], minify: true, target: 'browser', format: 'esm', external, define: {'process.env.NODE_ENV': '"production"'}})
     return gzip((await Promise.all(result.outputs.map(output => output.text()))).join(''))
   } finally {rmSync(work, {recursive: true, force: true})}
 }
@@ -212,7 +215,8 @@ describe('sizes against 0.15.5', () => {
     // createProjection alone: 10 B smaller minified, within 10 B gzip.
     ['.', ['createProjection'], 1490 + 10],
     ['.', ['normalizeCamera', 'invertPoint'], 674],
-    ['.', ['registerProjection'], 336],
+    // Bun: +5 B for nodeEnvWritten, which it keeps (above); under Vite 8.4.2 registerProjection is 39 B smaller than in 0.15.8.
+    ['.', ['registerProjection'], 336 + 5],
     ['./projections/mollweide', ['register'], 669 - 40],
     ['./projections/azimuthal-equal-area', ['register'], 727 - 40],
     ['./projections/conic-conformal', ['register'], 1683 + 10],

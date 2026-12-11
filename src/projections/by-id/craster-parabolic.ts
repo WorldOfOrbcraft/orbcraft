@@ -1,7 +1,7 @@
 // Craster parabolic alone: the entry `@dajiaohuang/orbcraft/projections/craster-parabolic`.
 import {geoCraster} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.0699801239, -1.534990062], [3.0699801239, 1.534990062]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('craster-parabolic')
-  if (existing && existing !== definition) throw Error('Projection craster-parabolic is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection craster-parabolic is already registered' : 'craster-parabolic')
   registered.set('craster-parabolic', definition)
   forgetRange()
 }

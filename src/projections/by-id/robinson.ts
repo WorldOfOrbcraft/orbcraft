@@ -1,7 +1,7 @@
 // Robinson alone: the entry `@dajiaohuang/orbcraft/projections/robinson`.
 import {geoRobinson} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
@@ -42,7 +42,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('robinson')
-  if (existing && existing !== definition) throw Error('Projection robinson is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection robinson is already registered' : 'robinson')
   registered.set('robinson', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

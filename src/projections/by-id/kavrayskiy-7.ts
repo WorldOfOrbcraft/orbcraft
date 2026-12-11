@@ -1,7 +1,7 @@
 // Kavrayskiy VII alone: the entry `@dajiaohuang/orbcraft/projections/kavrayskiy-7`.
 import {geoKavrayskiy7} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.7206990464, -1.5707963268], [2.7206990464, 1.5707963268]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('kavrayskiy-7')
-  if (existing && existing !== definition) throw Error('Projection kavrayskiy-7 is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection kavrayskiy-7 is already registered' : 'kavrayskiy-7')
   registered.set('kavrayskiy-7', definition)
   forgetRange()
 }
