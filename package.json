@@ -172,6 +172,14 @@
       "types": "./dist/types/render/frameScheduler.d.ts",
       "import": "./dist/render-worker.js"
     },
+    "./raster": {
+      "types": "./dist/types/raster/index.d.ts",
+      "import": "./dist/raster.js"
+    },
+    "./raster/worker": {
+      "types": "./dist/types/raster/worker.d.ts",
+      "import": "./dist/raster-worker.js"
+    },
     "./view": {
       "types": "./dist/types/view/index.d.ts",
       "import": "./dist/view.js"
