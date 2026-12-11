@@ -100,6 +100,18 @@
       "types": "./dist/types/content/frames.d.ts",
       "import": "./dist/content-frames.js"
     },
+    "./content/antimeridian": {
+      "types": "./dist/types/content/antimeridian.d.ts",
+      "import": "./dist/content-antimeridian.js"
+    },
+    "./content/nearest": {
+      "types": "./dist/types/content/nearest.d.ts",
+      "import": "./dist/content-nearest.js"
+    },
+    "./content/transform": {
+      "types": "./dist/types/content/transform.d.ts",
+      "import": "./dist/content-transform.js"
+    },
     "./data/geotiff": {
       "types": "./dist/types/data/geotiff.d.ts",
       "import": "./dist/data-geotiff.js"
