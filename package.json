@@ -112,6 +112,14 @@
       "types": "./dist/types/content/transform.d.ts",
       "import": "./dist/content-transform.js"
     },
+    "./content/repair": {
+      "types": "./dist/types/content/repair.d.ts",
+      "import": "./dist/content-repair.js"
+    },
+    "./content/union": {
+      "types": "./dist/types/content/union.d.ts",
+      "import": "./dist/content-union.js"
+    },
     "./data/geotiff": {
       "types": "./dist/types/data/geotiff.d.ts",
       "import": "./dist/data-geotiff.js"
@@ -159,6 +167,14 @@
     "./data/shards": {
       "types": "./dist/types/data/shards.d.ts",
       "import": "./dist/data-shards.js"
+    },
+    "./data/shapefile": {
+      "types": "./dist/types/data/shapefile.d.ts",
+      "import": "./dist/data-shapefile.js"
+    },
+    "./data/contours": {
+      "types": "./dist/types/data/contours.d.ts",
+      "import": "./dist/data-contours.js"
     },
     "./server": {
       "types": "./dist/types/server/http.d.ts",
@@ -275,6 +291,10 @@
     "./geodesy/triaxial": {
       "types": "./dist/types/geodesy/triaxialEntry.d.ts",
       "import": "./dist/geodesy-triaxial.js"
+    },
+    "./geodesy/locate": {
+      "types": "./dist/types/geodesy/locate.d.ts",
+      "import": "./dist/geodesy-locate.js"
     },
     "./guides": {
       "types": "./dist/types/guides/index.d.ts",
