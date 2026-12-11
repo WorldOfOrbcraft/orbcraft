@@ -1,7 +1,7 @@
 // McBryde–Thomas flat-polar sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-sinusoidal`.
 import {geoMtFlatPolarSinusoidal} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.8795721221, -1.4397860611], [2.8795721221, 1.4397860611]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('mt-flat-polar-sinusoidal')
-  if (existing && existing !== definition) throw Error('Projection mt-flat-polar-sinusoidal is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection mt-flat-polar-sinusoidal is already registered' : 'mt-flat-polar-sinusoidal')
   registered.set('mt-flat-polar-sinusoidal', definition)
   forgetRange()
 }

@@ -1,7 +1,7 @@
 // Patterson alone: the entry `@dajiaohuang/orbcraft/projections/patterson`.
 import {geoPatterson} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -1.7908571833], [3.1415926536, 1.7908571833]]
@@ -21,7 +21,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('patterson')
-  if (existing && existing !== definition) throw Error('Projection patterson is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection patterson is already registered' : 'patterson')
   registered.set('patterson', definition)
   forgetRange()
 }

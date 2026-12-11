@@ -1,7 +1,7 @@
 // Eckert VI alone: the entry `@dajiaohuang/orbcraft/projections/eckert-6`.
 import {geoEckert6} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.7709649676, -1.3854824838], [2.7709649676, 1.3854824838]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('eckert-6')
-  if (existing && existing !== definition) throw Error('Projection eckert-6 is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection eckert-6 is already registered' : 'eckert-6')
   registered.set('eckert-6', definition)
   forgetRange()
 }

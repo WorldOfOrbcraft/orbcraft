@@ -3,7 +3,7 @@ import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNatu
 import {wrapLongitude} from './angles'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
-import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, registered} from './projectionRegistry'
+import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, nodeEnvWritten, registered} from './projectionRegistry'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type ProjectionId, type Viewport, type ZoomLimits} from './types'
 
 export const projections: readonly ProjectionId[] = coreProjectionIds
@@ -72,7 +72,7 @@ const definitionOf = (id: ProjectionId): ProjectionDefinition => coreDefinition(
 
 function unitWidth(definition: ProjectionDefinition): number {
   if (definition.unitWidth !== undefined) return definition.unitWidth
-  if (!definition.bounds) throw Error(`Projection ${definition.id} gives neither unitWidth nor bounds`)
+  if (!definition.bounds) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${definition.id} gives neither unitWidth nor bounds` : definition.id)
   const [[x0], [x1]] = definition.bounds()
   return x1 - x0
 }
@@ -170,7 +170,7 @@ export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): num
   let world = coreWorlds[kind], width = coreUnitWidths[kind]
   if (!world) {
     const definition = registeredOf(kind)
-    if (!definition.bounds) throw Error(`Projection ${kind} gives no bounds to fit`)
+    if (!definition.bounds) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${kind} gives no bounds to fit` : kind)
     world = definition.bounds()
     width = unitWidth(definition)
   }
@@ -184,22 +184,24 @@ export function fitZoom(kind: ProjectionId, viewport: Viewport, margin = 0): num
 /** A definition registered beyond the core five, or the error of an unknown projection. */
 function registeredOf(kind: ProjectionId): ProjectionDefinition {
   const definition = registered.get(kind)
-  if (!definition) throw Error(`Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections`)
+  if (!definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Unknown projection ${kind}: register it, e.g. registerExtendedProjections() from @dajiaohuang/orbcraft/projections` : kind)
   return definition
 }
 
-// The scale at the middle of the map in units of the projection per radian (`centreScale`) and the width of the world
-// at scale 1 (`unitWidth`) of the core five but Mercator and of the four azimuthal maps of the catalogue whose scale
+// The scale at the middle of the map in units of the projection per radian (`centreScale`) over the width of the world
+// at scale 1 (`unitWidth`), of the core five but Mercator and of the four azimuthal maps of the catalogue whose scale
 // there has a closed form, so that matchZoom knows these without their definitions: a site may match the zoom of an
 // azimuthal map before its module `/projections/<id>` has come. Equal Earth is equal-area, the orthographic and
 // equirectangular maps keep the scale at their middle, and Natural Earth's is the root of the product of the first
 // terms of its polynomials, 0.8707 along the equator and 1.007226 along the meridian. Of the azimuthal maps (the
 // radius at the angle c from the centre: 2 sin(c/2), c, tan(c/2), tan c) the equal-area, equidistant and gnomonic
 // maps keep the scale at their middle and the stereographic map halves it; their discs are clipped at 180° (4 and 2π
-// wide), 142° (2 tan 71°) and 60° (2√3). A unit test holds these to the definitions and to the measured scales.
-const zoomScales: Readonly<Record<string, readonly [number, number]>> = {
-  'equal-earth': [1, 5.413259967393], orthographic: [1, Math.PI], equirectangular: [1, TAU], 'natural-earth': [0.936478338350653, 5.471],
-  'azimuthal-equal-area': [1, 4], 'azimuthal-equidistant': [1, TAU], stereographic: [.5, 5.808421755351644], gnomonic: [1, 3.4641016151377544],
+// wide), 142° (2 tan 71°) and 60° (2√3). Each number is the quotient as JavaScript computes it (since 0.15.9 written
+// as one number, #59: 1 / 5.413259967393, 1 / π, 1 / 2π, 0.936478338350653 / 5.471, 1 / 4, 1 / 2π, 0.5 / 5.808421755351644,
+// 1 / 2√3); a unit test holds these to the quotients, the definitions and the measured scales.
+const zoomScales: Readonly<Record<string, number>> = {
+  'equal-earth': 0.18473156767336912, orthographic: 0.3183098861837907, equirectangular: 0.15915494309189535, 'natural-earth': 0.17117132852324127,
+  'azimuthal-equal-area': 0.25, 'azimuthal-equidistant': 0.15915494309189535, stereographic: 0.08608190332241633, gnomonic: 0.2886751345948129,
 }
 const RAD = Math.PI / 180
 /**
@@ -226,9 +228,9 @@ export function matchZoom(from: ProjectionId | ProjectionDefinition, to: Project
     const kind = typeof map === 'string' ? map : map.id, known = zoomScales[kind]
     // sec φ, φ within Mercator's band as normalizeCamera takes it.
     if (kind === 'mercator') return 1 / Math.cos(Math.min(MERCATOR_LATITUDE_LIMIT, Math.abs(camera.latitude)) * RAD) / TAU
-    if (known) return known[0] / known[1]
+    if (known) return known
     const definition = typeof map === 'string' ? registeredOf(map) : map, centre = definition.centreScale, [south, north] = definition.latitudeRange ?? [-90, 90]
-    if (centre === undefined) throw Error(`Projection ${kind} gives no centreScale`)
+    if (centre === undefined) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${kind} gives no centreScale` : kind)
     return (typeof centre === 'number' ? centre : centre(Math.max(south, -89.99, Math.min(north, 89.99, camera.latitude)))) / unitWidth(definition)
   }
   return camera.zoom + Math.log2(scale(from) / scale(to))

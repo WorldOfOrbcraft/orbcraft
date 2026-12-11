@@ -2,6 +2,7 @@
 // lists the projections a reader may choose (a menu, a legend) takes these without any d3 projection. Kept equal to
 // the definitions by a unit test.
 import type {ProjectionDefinition} from './projection'
+import type {CoreProjectionId, ExtendedProjectionId} from './types'
 
 /** What a menu needs to name a projection: no `create`, no bounds. */
 export type ProjectionName = Pick<ProjectionDefinition, 'id' | 'name' | 'family' | 'properties'>
@@ -126,3 +127,30 @@ export const projectionNames: readonly ProjectionName[] = [
   loximuthalName, mtFlatPolarParabolicName, mtFlatPolarQuarticName, mtFlatPolarSinusoidalName, nellHammerName, vanDerGrintenName,
   bonneName, polyconicName,
 ]
+
+/**
+ * The name of every projection by its id, names alone (the `Label` constants, the same objects): for a page that looks a
+ * name up by id at run time and needs no family or properties (0.15.9, #37). Its bundle is the 50 labels and their ids,
+ * about 200 B gzip smaller than `projectionNames` (the strings are most of either); a page that names a few projections
+ * imports their `Label` constants instead.
+ */
+export const projectionLabels: Readonly<Record<CoreProjectionId | ExtendedProjectionId, ProjectionLabel>> = {
+  'equal-earth': equalEarthLabel, mercator: mercatorLabel, orthographic: orthographicLabel,
+  equirectangular: equirectangularLabel, 'natural-earth': naturalEarthLabel,
+  'azimuthal-equal-area': azimuthalEqualAreaLabel, 'azimuthal-equidistant': azimuthalEquidistantLabel,
+  stereographic: stereographicLabel, gnomonic: gnomonicLabel, satellite: satelliteLabel,
+  'conic-conformal': conicConformalLabel, 'conic-equal-area': conicEqualAreaLabel,
+  'conic-equidistant': conicEquidistantLabel, 'transverse-mercator': transverseMercatorLabel, miller: millerLabel,
+  'gall-stereographic': gallStereographicLabel, 'lambert-cylindrical-equal-area': lambertCylindricalEqualAreaLabel,
+  behrmann: behrmannLabel, 'gall-peters': gallPetersLabel, mollweide: mollweideLabel, robinson: robinsonLabel,
+  'winkel-tripel': winkelTripelLabel, 'eckert-1': eckert1Label, 'eckert-2': eckert2Label, 'eckert-3': eckert3Label,
+  'eckert-4': eckert4Label, 'eckert-5': eckert5Label, 'eckert-6': eckert6Label, hammer: hammerLabel,
+  aitoff: aitoffLabel, sinusoidal: sinusoidalLabel, 'wagner-4': wagner4Label, 'wagner-6': wagner6Label,
+  'wagner-7': wagner7Label, 'wagner-8': wagner8Label, 'kavrayskiy-7': kavrayskiy7Label,
+  'natural-earth-2': naturalEarth2Label, patterson: pattersonLabel, times: timesLabel,
+  'craster-parabolic': crasterParabolicLabel, 'boggs-eumorphic': boggsEumorphicLabel, foucaut: foucautLabel,
+  loximuthal: loximuthalLabel, 'mt-flat-polar-parabolic': mtFlatPolarParabolicLabel,
+  'mt-flat-polar-quartic': mtFlatPolarQuarticLabel, 'mt-flat-polar-sinusoidal': mtFlatPolarSinusoidalLabel,
+  'nell-hammer': nellHammerLabel, 'van-der-grinten': vanDerGrintenLabel, bonne: bonneLabel,
+  polyconic: polyconicLabel,
+}
