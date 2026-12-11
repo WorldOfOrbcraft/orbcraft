@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.19.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.19.0.tgz
+gh release download v0.20.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.20.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,18 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.20.0
+
+四条工作线在 `next` 上从 0.19.0 合并（topology、view、model、tooling）。新选项、新字段不传时与 0.19.0 行为相同，下面标「行为变化」「修复」的几处除外。细节见 [topology-0200](docs/topology-0200.md)、[view-0200](docs/view-0200.md)、[model-0200](docs/model-0200.md)、[tooling-0200](docs/tooling-0200.md)。
+
+- **行为变化：`buildRegionTopology` / `encodeRegionLayers` 的 `ringStarts` 默认 false**（#161）：分弧与环起点无关，输出普遍变小（lovecraft −12.3 KB），格式不变、旧文件照常解码；解码出的环起点可能不同，要逐点比对源数据的传 `ringStarts: true`。
+- **修复**：`seedPartition` 固定块只占所属掩膜实际拥有的地面（#166）；水文流域洞归属改用 `nestRings`（#181）。
+- **拓扑**：`roundingGuardWith` 的 `parents`（跨层解析父引用）与 `baseline`（#155）；`splitAtAntimeridian` 的 `poleSnap`（#172）；`topologyBounds`（#165）；`EncodingCheckError` / `isEncodingCheckError`（#175）；`transformRegionLayer` 的 `maxSegment` 可省略（#164）；seeds 等类型可从 `/content` 导入（#180，antimeridian 的选项类型名为 `AntimeridianSplitOptions`）。
+- **视图**：`viewExtent`（`./view`，#178）、`viewGraticule`（`./guides`）；`graticuleLabelRequests` 只看视图附近、在画布边缘出候选、2° 网格约快 5–10 倍（#162 #170）；`labelProjector` / `regionLabelCandidates` 的 `offCanvas`。`graticuleLabelRequests` gzip +2.1 kB；`stride: 1, within: false, offCanvas: false` 与 0.19.0 逐位相同。
+- **内容模型**：`WorldFrame.metric: false` 只有方位的坐标系与 `toward` 描述（#158）；`RelativeTime.openFar`（#159）；`Placement.precision`（#173，可扩展等级，半径为示意值）；`citesFacet` / `sourceFacet` / `precisionFacet`；`yearSlots`；`TimeText` 显示相对时间；`splitEvidence({sources: 'shared'})`。
+- **工具**：`orbcraft-phone-perf --dist/--site` 服务预压缩构建（#157）；新入口 **`./perf/steps`** 与 `measurePages({interactions})`（#163）；各 CLI 一致的 `--help`（#176）；`gzipFallback`、上传体积 `orbcraft-site upload`、`storeCompressed` 打包插件与新入口 **`./data/bytes`**（`fetchBytes`，#169 #177）。
+- **未做**（见各线文档）：标签软障碍、画笔区域标注锚点、聚合点成员、相机 insets、滚轮每格步长、平面多呈现、触摸步骤。
 
 ### 0.19.0
 

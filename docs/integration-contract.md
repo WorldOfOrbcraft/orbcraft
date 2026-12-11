@@ -37,6 +37,7 @@ The lockfile verifies package integrity during a clean install.
 | /data/mvt, /data/topojson, /data/terrain-tiles, /data/points | Mapbox vector tiles, TopoJSON, Terrarium/Terrain-RGB tiles and mosaics, CSV/TSV, GPX and KML; no dependency |
 | /data/cache, /data/stream | Byte-budgeted LRU with shared cancellable loads, HTTP range reader, bounded and gzip streams, shard prefetch window |
 | /data/verified | SHA-256 helpers and hash-pinned file fetch with gzip detection and a Cache Storage refetch |
+| /data/bytes | `fetchBytes`: fetch a stored binary and decompress it when the store compressed it, by its leading bytes; `registerStoredDecoder` adds formats (0.20.0) |
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
 | /data/shapefile, /data/contours | Shapefile reader (.shp, .dbf, .prj reported and never applied, .cpg); contour lines, areas and bands of an elevation grid; no dependency (0.16.0) |
@@ -56,6 +57,7 @@ The lockfile verifies package integrity during a clean install.
 | /labels | One label layout for region, point, line and graticule labels: candidates, ranking, a collision index, all replaceable (0.17.0) |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
 | /perf | Node only, outside `dist`: `orbcraft-phone-perf` and `measurePages`, phone-like page measurement in Chromium with the site's own Playwright (0.16.0) |
+| /perf/steps | Interaction steps (press, drag, wheel, select, key, click, wait, function) shared by `measurePages({interactions})` and sitekit smoke `mapInteraction`; `registerInteractionStep` adds kinds (0.20.0) |
 | /site | Node only: vercel.json written, routed and linted, .vercelignore and licensing checks, precompression with the routed extensions, serving and smoke tests; the bin `orbcraft-site` (0.17.0) |
 | /worlds | authored example packs and provenance |
 | /procedural | procedural gas planet instances, host renderer, settings and baking |
