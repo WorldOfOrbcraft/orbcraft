@@ -26,16 +26,36 @@ export interface LabelProjection {
 /** A position to its pixel as drawn, or null: what `labelProjector` returns. */
 export type LabelProjector = (point: readonly [number, number]) => [number, number] | null
 
+/** Options of `labelProjector` (0.20.0). */
+export interface LabelProjectorOptions {
+  /**
+   * True (#170): a position that only the clip rectangle (`clipExtent`) cuts away still gets its pixel, off the canvas;
+   * hidden means beyond the clip angle, on the far side or outside the projection's own clipping only. Projections
+   * made for a viewport (`createProjection`, camera models) clip to the canvas, so without this a line is never seen
+   * leaving it. The projection's clip rectangle is taken off while the stream is made and put back (the projection is
+   * left as it was). Default false, as 0.19.0.
+   */
+  offCanvas?: boolean
+}
+
 /**
  * The pixel of a position as it is drawn: a projection with a `stream` (a d3 projection) puts a position its clipping
- * cuts away (the far side of a globe, beyond a clip angle or clip extent) nowhere; any other function as it says.
- * Non-finite pixels are nowhere. Positions are longitude, latitude in degrees, or the plane's own units.
+ * cuts away (the far side of a globe, beyond a clip angle or clip extent; with `offCanvas`, not the clip extent) nowhere;
+ * any other function as it says. Non-finite pixels are nowhere. Positions are longitude, latitude in degrees, or the
+ * plane's own units.
  */
-export function labelProjector(project: LabelProjection): LabelProjector {
+export function labelProjector(project: LabelProjection, options: LabelProjectorOptions = {}): LabelProjector {
   if (typeof project.stream === 'function') {
     let x = NaN, y = NaN
-    const noop = () => {}
-    const stream = project.stream({point(px: number, py: number) {x = px; y = py}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop})
+    const noop = () => {}, sink = {point(px: number, py: number) {x = px; y = py}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop}
+    // Off the canvas (0.20.0, #170): the stream is made without the clip rectangle, which is put back at once.
+    const d3 = project as unknown as {clipExtent?: (extent?: unknown) => unknown}, clip = options.offCanvas && typeof d3.clipExtent === 'function' ? d3.clipExtent() : null
+    let stream: {point(x: number, y: number): void}
+    if (clip == null) stream = project.stream(sink)
+    else {
+      d3.clipExtent!(null)
+      try {stream = project.stream(sink)} finally {d3.clipExtent!(clip)}
+    }
     return point => {
       x = y = NaN
       stream.point(point[0], point[1])

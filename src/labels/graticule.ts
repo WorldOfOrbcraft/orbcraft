@@ -5,6 +5,7 @@ import type {GraticuleLine} from '../guides/graticule'
 import {graticuleText} from '../guides/graticule'
 import type {LabelProjection} from './candidates'
 import {labelProjector} from './candidates'
+import {longitudeInExtent, viewExtent, type ViewExtent} from '../view/extent'
 import type {LabelRequest} from './layout'
 
 /** What a graticule label request carries back: the line's kind and value, its text, and each candidate's position. */
@@ -91,6 +92,29 @@ export interface GraticuleRequestOptions {
    * Made by `graticuleProjectionCache()`, one per map.
    */
   cache?: GraticuleProjectionCache
+  /**
+   * Which positions of a line are projected (0.20.0, #162). `auto` (default): about 32 along each line, evenly by index;
+   * a stretch between two of them whose ends differ (one on the canvas and one off, one drawn and one not; both on it
+   * but farther apart than a quarter of the canvas's width and height, as across a seam; or both off
+   * the canvas, not beyond the same edge, with the middle on it or the three round a corner) is halved until the two
+   * positions on either side of each crossing are found, so edge candidates are those every position gives unless a
+   * line leaves the canvas and comes back between two positions on it, or comes onto it and goes back between two
+   * beyond the same edge. Candidates on the line are taken from the 32. A number: every
+   * that-many-th, refined alike. 1: every position, as 0.19.0 (results to the bit). A number: every that-many-th. 1: every position, as 0.19.0 (results to the bit).
+   */
+  stride?: 'auto' | number
+  /**
+   * Lines to look at (0.20.0, #178): only meridians whose longitude, and parallels whose latitude, lies in this
+   * longitude-latitude rectangle (`viewExtent` of ./view). `auto` (default): `viewExtent(project, extent)` when
+   * `extent` is given and the projection has an `invert`; `false` every line, as 0.19.0.
+   */
+  within?: ViewExtent | 'auto' | false
+  /**
+   * With `extent` (0.20.0, #170): positions that only the projection's clip rectangle cuts away (a projection made for a
+   * viewport clips to the canvas) are still projected, off the canvas, so a line is seen leaving it and gets its edge
+   * candidates (`labelProjector`'s `offCanvas`). Default true with `extent`; false as 0.19.0.
+   */
+  offCanvas?: boolean
 }
 
 /**
@@ -108,21 +132,22 @@ export interface GraticuleProjectionCache {
 }
 
 interface CacheState extends GraticuleProjectionCache {
-  signatureOf: (project: LabelProjection) => unknown
+  signatureOf: (project: LabelProjection, offCanvas?: boolean) => unknown
   lines: readonly GraticuleLine[] | null
   signature: unknown
   tx: number
   ty: number
-  store: Map<string, {xs: Float64Array; ys: Float64Array}>
+  store: Map<string, {xs: Float64Array; ys: Float64Array; done: Uint8Array}>
   reused: number
   projected: number
 }
 
 /** The default signature of a projection for `graticuleProjectionCache`, or null when it cannot be reused. */
-function d3Signature(project: LabelProjection): unknown {
+function d3Signature(project: LabelProjection, offCanvas = false): unknown {
   const d = project as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>
   if (typeof d.translate !== 'function' || typeof d.scale !== 'function') return null
-  if (typeof d.clipExtent === 'function' && d.clipExtent() != null) return null
+  // Off the canvas (0.20.0) the clip rectangle is not used, so it does not stop the pixels being moved.
+  if (!offCanvas && typeof d.clipExtent === 'function' && d.clipExtent() != null) return null
   const read = (name: string) => typeof d[name] === 'function' ? d[name]!() : undefined
   return JSON.stringify([read('scale'), read('rotate'), read('center'), read('clipAngle'), read('precision'), read('angle'), read('reflectX'), read('reflectY')])
 }
@@ -155,6 +180,9 @@ const SEAM_NUDGE = 1e-6
 const wrapLon = (lon: number) => lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
 const EDGE_CODE: Record<GraticuleEdge, number> = {bottom: BOTTOM, top: TOP, left: LEFT, right: RIGHT}
 const RADIANS = Math.PI / 180
+/** Positions projected along each line before any stretch is filled in (`stride: 'auto'`). */
+const COARSE = 32
+let scratchX = new Float64Array(1024), scratchY = new Float64Array(1024), scratchDone = new Uint32Array(1024), generation = 0
 /** Cost of each edge (index by code), or -1 where it is not used. */
 function edgeCosts(list: readonly GraticuleEdge[]): Float64Array {
   const out = new Float64Array(5).fill(-1)
@@ -175,7 +203,17 @@ function edgeCosts(list: readonly GraticuleEdge[]): Float64Array {
  */
 export function graticuleLabelRequests(lines: readonly GraticuleLine[], project: LabelProjection, options: GraticuleRequestOptions):
   LabelRequest<GraticuleLabelData>[] {
-  const to = labelProjector(project), extent = options.extent, inset = options.inset ?? 2, steps = options.step
+  const extent = options.extent, offCanvas = !!extent && options.offCanvas !== false
+  const to = labelProjector(project, {offCanvas}), inset = options.inset ?? 2, steps = options.step
+  const stride = options.stride === undefined || options.stride === 'auto' ? 'auto' : Math.max(1, Math.floor(options.stride))
+  if (stride !== 'auto' && !(stride >= 1)) throw new RangeError('graticuleLabelRequests: stride must be at least 1')
+  // The lines near the view (#178): from the canvas taken back to the map.
+  const withinOption = options.within ?? 'auto'
+  const within = withinOption === 'auto'
+    ? extent && typeof (project as {invert?: unknown}).invert === 'function' ? viewExtent(project as Parameters<typeof viewExtent>[0], extent, {samples: 8}) : null
+    : withinOption || null
+  // A plane chart's lines (a projection without `rotate`): no wrap of longitude.
+  const planar = typeof (project as {rotate?: unknown}).rotate !== 'function' && !!within && within[0][0] <= within[1][0]
   const samples = Math.max(1, options.samples ?? 16), kind = options.kind ?? 'graticule', bonus = options.priority ?? 0
   const lineCost = options.lineCost ?? 1, seams = options.seamLabels === 'both', spacing = options.minSpacingPx
   if (steps && !(steps[0] > 0 && steps[1] > 0)) throw new RangeError('graticuleLabelRequests: steps must be positive')
@@ -214,7 +252,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
   const cache = options.cache as CacheState | undefined
   let reuse = false, offsetX = 0, offsetY = 0
   if (cache) {
-    const signature = cache.signatureOf(project), translate = (project as unknown as {translate?: () => [number, number]}).translate
+    const signature = cache.signatureOf(project, offCanvas), translate = (project as unknown as {translate?: () => [number, number]}).translate
     const t = signature !== null && typeof translate === 'function' ? translate() : null
     if (t && cache.lines === lines && cache.signature === signature) {reuse = true; offsetX = t[0] - cache.tx; offsetY = t[1] - cache.ty; cache.reused++}
     else {
@@ -233,6 +271,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
   for (let l = 0; l < lines.length; l++) {
     const line = lines[l], {kind: lineKind, value} = line.properties, meridian = lineKind === 'meridian'
     if (steps && !multiple(value, steps[meridian ? 0 : 1])) continue
+    if (within && (meridian ? planar ? value < within[0][0] || value > within[1][0] : !longitudeInExtent(within, value) : value < within[0][1] || value > within[1][1])) continue
     const text = graticuleText(lineKind, value), [width, height] = options.measure(text, line)
     const w = width / 2, h = height / 2, edgeCost = meridian ? meridianEdges : parallelEdges
     // A candidate on a meridian whose neighbour passes nearer than the label's width times `convergence`.
@@ -248,25 +287,70 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
     // One request from the line's positions as given, or (on a seam) one from each side.
     const build = (coords: readonly number[][], tag: string, side?: 'left' | 'right'): void => {
       // A side of a seam: the line moved in from the seam by half the label and the inset, so the label stands beside it.
-      const n = coords.length, xs = new Float64Array(n), ys = new Float64Array(n), shift = side ? (side === 'left' ? 1 : -1) * (w + inset) : 0
-      const kept = reuse ? keep!.get(l + tag) : undefined
-      if (kept && kept.xs.length === n) {
-        for (let i = 0; i < n; i++) {xs[i] = kept.xs[i] + offsetX + shift; ys[i] = kept.ys[i] + offsetY}
-      } else {
-        for (let i = 0; i < n; i++) {
-          const at = to(coords[i] as [number, number])
-          xs[i] = at ? at[0] : NaN; ys[i] = at ? at[1] : NaN
-        }
-        if (keep) keep.set(l + tag, {xs: xs.slice(), ys: ys.slice()})
-        if (shift) for (let i = 0; i < n; i++) xs[i] += shift
+      const n = coords.length, shift = side ? (side === 'left' ? 1 : -1) * (w + inset) : 0
+      // Scratch arrays shared by every line and call (no allocation per line); a position is projected when its stamp is this line's.
+      if (scratchX.length < n) {scratchX = new Float64Array(2 * n); scratchY = new Float64Array(2 * n); scratchDone = new Uint32Array(2 * n)}
+      const xs = scratchX, ys = scratchY, done = scratchDone, stamp = ++generation
+      if (generation >= 0xfffffff0) {scratchDone.fill(0); generation = 1}
+      // Pixels kept from the last call are moved, not projected again; the positions used are those this call needs.
+      const found = reuse ? keep!.get(l + tag) : undefined, kept = found && found.xs.length === n ? found : undefined
+      const store = keep ? kept ?? {xs: new Float64Array(n).fill(NaN), ys: new Float64Array(n), done: new Uint8Array(n)} : undefined
+      // Positions are projected when needed (0.20.0, #162): every `step`-th, then all of a stretch only where the line
+      // may cross the canvas's edge or come into view between two of them.
+      const at = (i: number) => {
+        if (done[i] === stamp) return
+        done[i] = stamp
+        if (kept && kept.done[i]) {xs[i] = kept.xs[i] + offsetX; ys[i] = kept.ys[i] + offsetY; return}
+        const p = to(coords[i] as [number, number])
+        xs[i] = p ? p[0] : NaN; ys[i] = p ? p[1] : NaN
+        // Kept as at the translate the cache was started with.
+        if (store) {store.xs[i] = xs[i] - offsetX; store.ys[i] = ys[i] - offsetY; store.done[i] = 1}
       }
+      const step = stride === 'auto' ? Math.max(1, Math.ceil((n - 1) / COARSE)) : stride
+      const coarse: number[] = []
+      for (let i = 0; i < n; i += step) coarse.push(i)
+      if (n && coarse[coarse.length - 1] !== n - 1) coarse.push(n - 1)
+      for (const i of coarse) at(i)
+      // 0 not drawn, 1 drawn off the canvas, 2 drawn on it (anywhere, without `extent`).
+      const status = (i: number) => xs[i] !== xs[i] ? 0 : !extent || inside(xs[i] + shift, ys[i]) ? 2 : 1
+      // A stretch between two projected positions: halved where its ends differ (a crossing of the canvas's edge or of
+      // what is drawn lies in one half or both), so the positions on either side of each crossing end up projected.
+      const longChord = extent ? (x1 - x0 + y1 - y0) / 8 : Infinity
+      const refine = (a: number, b: number): void => {
+        if (b - a < 2) return
+        const sa = status(a), sb = status(b)
+        // Both on the canvas: done, unless the stretch is long on it (a jump across a seam hides where the line left).
+        if (sa === 2 && sb === 2 && (!extent || Math.abs(xs[a] - xs[b]) + Math.abs(ys[a] - ys[b]) < longChord)) return
+        // Both beyond the same edge of the canvas: the stretch is taken to stay there (no projection of its middle).
+        if (sa === 1 && sb === 1) {
+          const ax = xs[a] + shift, bx = xs[b] + shift
+          if (ax < x0 && bx < x0 || ax > x1 && bx > x1 || ys[a] < y0 && ys[b] < y0 || ys[a] > y1 && ys[b] > y1) return
+        }
+        const m = (a + b) >> 1
+        at(m)
+        if (sa === sb) {
+          const sm = status(m)
+          // Off the canvas at both ends and the middle: only a stretch round a corner of the canvas may cross it.
+          if (sm === sa && (sa === 0 || !(Math.max(xs[a], xs[b], xs[m]) + shift >= x0 && Math.min(xs[a], xs[b], xs[m]) + shift <= x1 &&
+            Math.max(ys[a], ys[b], ys[m]) >= y0 && Math.min(ys[a], ys[b], ys[m]) <= y1))) return
+        }
+        refine(a, m); refine(m, b)
+      }
+      if (step > 1) for (let k = 1; k < coarse.length; k++) refine(coarse[k - 1], coarse[k])
+      if (keep && store && !kept) keep.set(l + tag, store)
+      if (shift) for (let i = 0; i < n; i++) xs[i] += shift
       const cand: number[] = [], pos: number[] = [], edge: number[] = []
       const push = (x: number, y: number, cost: number, lon: number, lat: number, side: number) => {
         cand.push(x, y, cost); pos.push(lon, lat); edge.push(side)
       }
       // Where the line crosses the canvas's edge: a candidate just inside it.
-      if (extent) for (let i = 1; i < n; i++) {
-        const ax = xs[i - 1], ay = ys[i - 1], bx = xs[i], by = ys[i]
+      let prev = -1
+      if (extent) for (let i = 0; i < n; i++) {
+        if (done[i] !== stamp) continue
+        const before = prev
+        prev = i
+        if (before < 0) continue
+        const ax = xs[before], ay = ys[before], bx = xs[i], by = ys[i]
         if (!(ax === ax && bx === bx)) continue
         const a = inside(ax, ay), b = inside(bx, by)
         if (a === b) continue
@@ -280,7 +364,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
         if (dx > 0 && (x1 - ix) / dx < t) {t = (x1 - ix) / dx; side = RIGHT}
         if (!side || t > 1 + 1e-9) continue
         const cx = ix + dx * t, cy = iy + dy * t
-        const [lonA, latA] = coords[a ? i - 1 : i], [lonB, latB] = coords[a ? i : i - 1]
+        const [lonA, latA] = coords[a ? before : i], [lonB, latB] = coords[a ? i : before]
         const lon = lonA + (lonB - lonA) * t, lat = latA + (latB - latA) * t
         const clampX = (x: number) => Math.min(Math.max(x, x0 + inset + w), x1 - inset - w)
         const clampY = (y: number) => Math.min(Math.max(y, y0 + inset + h), y1 - inset - h)
@@ -293,15 +377,15 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
       }
       // On the line: at most `samples` of its drawn positions on the canvas, cheapest nearest the preferred one.
       let shown = 0
-      for (let i = 0; i < n; i++) if (xs[i] === xs[i] && inside(xs[i] - w, ys[i] - h) && inside(xs[i] + w, ys[i] + h)) shown++
+      for (const i of coarse) if (xs[i] === xs[i] && inside(xs[i] - w, ys[i] - h) && inside(xs[i] + w, ys[i] + h)) shown++
       if (shown) {
         const stride = Math.max(1, Math.ceil(shown / samples)), span = extent ? [x1 - x0, y1 - y0] : null
         let lowY = -Infinity, leftX = Infinity, highY = Infinity, rightX = -Infinity
-        if (!span) for (let i = 0; i < n; i++) if (xs[i] === xs[i]) {
+        if (!span) for (const i of coarse) if (xs[i] === xs[i]) {
           lowY = Math.max(lowY, ys[i]); highY = Math.min(highY, ys[i]); leftX = Math.min(leftX, xs[i]); rightX = Math.max(rightX, xs[i])
         }
         let seen = 0
-        for (let i = 0; i < n; i++) {
+        for (const i of coarse) {
           const x = xs[i], y = ys[i]
           if (!(x === x && inside(x - w, y - h) && inside(x + w, y + h))) continue
           if (seen++ % stride) continue
