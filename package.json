@@ -16,6 +16,7 @@
     "NOTICE.md",
     "LICENSE",
     "scripts/*.mjs",
+    "scripts/phone-perf.d.mts",
     "patches"
   ],
   "exports": {
@@ -86,6 +87,18 @@
     "./content": {
       "types": "./dist/types/content/index.d.ts",
       "import": "./dist/content.js"
+    },
+    "./content/seeds": {
+      "types": "./dist/types/content/seeds.d.ts",
+      "import": "./dist/content-seeds.js"
+    },
+    "./content/days": {
+      "types": "./dist/types/content/days.d.ts",
+      "import": "./dist/content-days.js"
+    },
+    "./content/frames": {
+      "types": "./dist/types/content/frames.d.ts",
+      "import": "./dist/content-frames.js"
     },
     "./data/geotiff": {
       "types": "./dist/types/data/geotiff.d.ts",
@@ -302,6 +315,10 @@
     "./bundler": {
       "types": "./dist/types/bundler/index.d.ts",
       "import": "./dist/bundler.js"
+    },
+    "./perf": {
+      "types": "./scripts/phone-perf.d.mts",
+      "import": "./scripts/phone-perf.mjs"
     }
   },
   "scripts": {
@@ -419,6 +436,7 @@
   },
   "bin": {
     "orbcraft-compat": "scripts/itowns-compat.mjs",
-    "orbcraft-assets": "scripts/assets.mjs"
+    "orbcraft-assets": "scripts/assets.mjs",
+    "orbcraft-phone-perf": "scripts/phone-perf.mjs"
   }
 }

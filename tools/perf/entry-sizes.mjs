@@ -144,6 +144,8 @@ try {
   for (const [entry, target] of Object.entries(pkg.exports)) {
     // A pattern stands for many entries; the probes take some of them.
     if (entry.includes('*')) continue
+    // `./perf` is a Node script that drives a browser, not code a site bundles.
+    if (!target.import.startsWith('./dist/')) continue
     rows.push({name: entry, ...await measure('entry' + entry, `export * from ${JSON.stringify(join(root, target.import))}\n`, nodeEntry(entry) ? 'node' : 'browser')})
   }
   for (const [name, entry, symbols] of probes) {
