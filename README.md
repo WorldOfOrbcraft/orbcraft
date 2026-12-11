@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.18.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.18.0.tgz
+gh release download v0.19.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.19.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,23 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.19.0
+
+五条工作线在 `next` 上从 0.18.0 合并（model、interact、labels、sitekit、geometry）。新选项、新字段不传时与 0.18.0 行为相同，下面标「修复」「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.19.0」，细节见 [model-0190](docs/model-0190.md)、[interact-0190](docs/interact-0190.md)、[labels-0190](docs/labels-0190.md)、[sitekit-0190](docs/sitekit-0190.md)、[geometry-0190](docs/geometry-0190.md)，体积见[入口体积](docs/entry-sizes.md)（对照 0.18.0 tarball）。
+
+- **正确性修复（#130）：洞按包含关系归属**。`dissolveRegions`、`unionRegions`、`unionRegionGroups`（经 `dissolveTopologyLayer`）把洞挂到「比洞大且包含它的最小外环」，任意层数（陆、湖、岛、池……），平面与经纬度皆然；以前岛在湖中、湖在陆上时洞会挂到岛上（d3 把岛外整个球面填满）。`seedPartition`、`splitAtAntimeridian` 加同样的大小约束；新增 `nestRings`（`./content/union`）按包含关系整理任意来源的环。
+- **行为变化：`mountCameraView` 传了 `onPick` / `onHover` 时总会补一个 `tapPick`**（#117），列了 `gestures` 也补（排在 `doubleTapZoom` 之后）；列表里已有 `tapPick` 又传 `onPick` 时，开发期警告（一次点按会回答两次）。
+- **行为变化：`rotatingCameras` 的 `fit` 保持当前朝向**，按旋转后的轮廓适配；要转回正北传 `bearing: 0`。
+- **行为变化：`graticuleLabelRequests` 默认 `convergence: 1`、`limb: 15`**：经线汇聚处与球面边缘附近的候选位被拒，候选位变少；**要 0.17/0.18 的行为设 `convergence: false, limb: false`**。新选项 `edges: 'split'` 或按种类列边。
+- **行为变化：`nestedLayout` 的 `padding` / `header` 比例不合理时抛 `RangeError`**（提示改用 `{abs: n}`）；合理的值布局不变。
+- **内容模型**：新入口 **`./content/placing`**（`placeDescribed`：按文字描述——区域中心、十分位、某地某方位多远、两地之间、叠放、明示——定点，`Placement.note` 写出中英文推定说明，描述器可插拔）、**`./content/evidence-chunks`**（证据按桶切块，清单含 SHA-256，加载器每块只取一次）；实体与名称的 `cites`（#131 #139）、线/面地点 `PlaceRef.geometry`（#141）、`placeGroups`（#137）、`placementDescription`（#129）、`relativeOlder` / `relativeYounger` 两端相对时间（#153）、`sectionLayout`（#115）。
+- **拾取与相机**：`pickAll`、`mapPicker`，混合拾取器（#114）；无画布的 `shapePicker` / `areaPicker` 与浏览器命中测试的 `domPicker`（#126）；新入口 **`./react/camera`**（`useCameraView`、`CameraView`，#127）；`wheelZoom({inertia})` 滚轮惯性（默认关）。
+- **标签**：`createLabelLayoutCache`（手势中增量布局，静止时与 `layoutLabels` 一致）与 `graticuleProjectionCache`（#122 #148）；`withFallbacks` / `shrinkOrShift`（#118）；`edges: 'split'`（#145）；`visibleRegionLabelCandidates`（按可见部分放区域名，#152）；d3 投影可直接作 `LabelProjection`（#116 #136）。`layoutLabels` 本身逐字节不变。
+- **站点工具**：smoke 等首帧再查画布（#120）、截图时机（#146）、`mapInteraction`（#128）；`check` 识别构建输入（#124）、未预压缩的构建（`precompressState`，#143）、构建产物上的 names-only（`namesOnly`，#138）、`deploy: false`（#147）；`./perf` 记录崩溃页样本（#121）、还原被 MSYS 改写的路径（#134）；`./bundler` 的 `routePreload`（#132）。
+- **几何**：`seedPartition` 的 `cells` 与新入口 **`./content/seed-distance`**（任意距离下的种子单元：加权、扭曲、屏障，#150）；种子属性带入区域（#142）；`polar` 可为 `'north'` / `'south'` / 函数（#125）；新入口 **`./raster/regions`**（`serveRegionRaster`，Worker 中整图绘制与拾取区域图层，#154）；`FrameLink` 新增 `cylindrical`（#149）。
+- **体积**（gzip，括号内为压缩前 min，不用新选项也付）：`mountCameraView` +243 B（+541）、`rotatingCameras` +404（+849）、`wheelZoom` +174（+321）、`outlineContentPack` +383（+893）、`modelProfile` +767（+2,533）、`NestingDiagram` +320（+723）、`graticuleLabelRequests` +913（+2,001）、`seedPartition` +353（+752）、`frameConverter` +480（+1,658，cylindrical 链接种类是数据，摇不掉）；`./labels` 整体 7.7 → 14.3 kB；`./site` +4,594、`./bundler` +918（只在 Node）。新入口：`./react/camera` 5.0 kB、`./content/placing` 5.7、`./content/evidence-chunks` 2.1、`./content/seed-distance` 2.1、`./raster/regions` 29.4（Worker 模块）。
+- **已知局限**：不做俯仰（理由见 interact-0190）；增量标签缓存只识别纯平移（旋转、缩放退回全量）；`distanceCells` 比普通 Voronoi 贵约 32 倍，只在需要距离钩子时用；水文流域的洞归属与 #130 同病，未修；搜索不索引 `cites`。
 
 ### 0.18.0
 
