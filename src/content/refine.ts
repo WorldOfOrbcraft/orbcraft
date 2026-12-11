@@ -46,6 +46,29 @@ export interface RefineOptions {
    * and gain fine detail instead of large bulges. Default 6 × maxSegment.
    */
   maxDeviation?: number
+  /**
+   * Where the detail is made (#111). Default: the frame's plane, as before; on a sphere frame that is the plane of
+   * longitude and latitude, where a step of longitude near a pole is short on the ground and detail is squeezed
+   * east–west. `sphereSurface` (`/content/sphere-surface`) makes it along great circles on the sphere. Any
+   * `RefineSurface` will do: a surface is a length and a displacement of one edge.
+   */
+  surface?: RefineSurface
+}
+/**
+ * A surface refinement works on (`RefineOptions.surface`): how long an edge is and what points a displaced edge
+ * gets. Both sides of a shared edge are asked with the same, canonical ends, so they get the same points.
+ */
+export interface RefineSurface {
+  /** Written into the recipe (`RefinementRecipe.surface`), so that a replay can ask for the same surface. */
+  name: string
+  /** The length of the edge, in the units of `maxSegment` (`EdgeInfo.length`). */
+  length(a: Position, b: Position): number
+  /**
+   * The interior points of the edge from a to b as x, y pairs, at most `limit` of them: subdivided until no step is
+   * longer than `maxSegment` and displaced by up to `roughness` of a step, no step of the displacement larger than
+   * `cap`, deterministic for `hash` (the plane does this with `displace`).
+   */
+  displace(a: Position, b: Position, maxSegment: number, roughness: number, hash: number, limit: number, cap: number): Float64Array
 }
 export interface RefineStats {
   edges: number
@@ -78,6 +101,8 @@ export interface RefinementRecipe {
    * (locked, or left straight because its detail crossed another edge).
    */
   overrides: ([string, number] | [string, number, number])[]
+  /** The `name` of the surface the detail was made on (`RefineOptions.surface`); absent for the plane. */
+  surface?: string
 }
 export interface RefinedLayer {
   layer: RegionLayer
@@ -106,6 +131,7 @@ export function refineSegment(a: Position, b: Position, options: {maxSegment: nu
 }
 
 const NONE = new Float64Array(0)
+const planeLength = (a: Position, b: Position) => {const dx = b[0] - a[0], dy = b[1] - a[1]; return Math.sqrt(dx * dx + dy * dy)}
 interface EdgeState extends EdgeInfo {
   /** Vertex id of `a`. */
   from: number
@@ -131,6 +157,7 @@ function refine(layers: readonly RegionLayer[], options: RefineOptions): Refined
   const roughnessOf = typeof options.roughness === 'function' ? options.roughness : () => (options.roughness as number | undefined) ?? 0.22
   const deviation = options.maxDeviation ?? options.maxSegment * 6
   const limit = options.maxPointsPerEdge ?? 4096
+  const surface = options.surface
   const vertices = new VertexTable(tolerance), table = new EdgeTable()
   const edges: EdgeState[] = []
   const stamp: number[] = []
@@ -155,8 +182,8 @@ function refine(layers: readonly RegionLayer[], options: RefineOptions): Refined
         if (!edge) {
           const ku = vertices.key(u), kv = vertices.key(v), ordered = ku < kv
           const a = ordered ? p : q, b = ordered ? q : p
-          const dx = b[0] - a[0], dy = b[1] - a[1], key = ordered ? `${ku}|${kv}` : `${kv}|${ku}`
-          edge = edges[e] = {key, a, b, length: Math.sqrt(dx * dx + dy * dy), regions: [region.id], from: ordered ? u : v, layer: layerIndex,
+          const key = ordered ? `${ku}|${kv}` : `${kv}|${ku}`
+          edge = edges[e] = {key, a, b, length: surface ? surface.length(a, b) : planeLength(a, b), regions: [region.id], from: ordered ? u : v, layer: layerIndex,
             hash: fnv1a(`${seed}|${key}`), locked: false, roughness: 0, initial: 0, attempt: 0, xy: NONE}
         } else if (edge.layer === layerIndex && !edge.regions.includes(region.id)) edge.regions.push(region.id)
         if (stamp[e] !== layerIndex) {stamp[e] = layerIndex; ids.push(e)}
@@ -174,6 +201,7 @@ function refine(layers: readonly RegionLayer[], options: RefineOptions): Refined
     const edge = edges[e]
     edge.points = undefined
     const xy = edge.xy = edge.locked || edge.roughness <= 0 ? NONE
+      : surface ? surface.displace(edge.a, edge.b, options.maxSegment, edge.roughness, edge.hash, limit, deviation / 2 ** edge.attempt)
       : displace(edge.a[0], edge.a[1], edge.b[0], edge.b[1], options.maxSegment, edge.roughness, edge.hash, limit, deviation / 2 ** edge.attempt)
     let x0 = edge.a[0], x1 = edge.b[0], y0 = edge.a[1], y1 = edge.b[1]
     if (x0 > x1) {const t = x0; x0 = x1; x1 = t}
@@ -338,7 +366,7 @@ function refine(layers: readonly RegionLayer[], options: RefineOptions): Refined
     else if (edge.roughness !== common) overrides.push([edge.key, edge.attempt, edge.roughness])
     else if (edge.attempt) overrides.push([edge.key, edge.attempt])
   }
-  const recipe: RefinementRecipe = {format: REFINEMENT_RECIPE_FORMAT, seed, maxSegment: options.maxSegment, roughness: common, maxDeviation: deviation, maxPointsPerEdge: limit, tolerance, overrides}
+  const recipe: RefinementRecipe = {format: REFINEMENT_RECIPE_FORMAT, seed, maxSegment: options.maxSegment, roughness: common, maxDeviation: deviation, maxPointsPerEdge: limit, tolerance, overrides, ...(surface ? {surface: surface.name} : {})}
 
   const pointsOf = (edge: EdgeState) => edge.points ??= toPositions(edge.xy)
   return layers.map((layer, layerIndex) => {
@@ -420,9 +448,12 @@ export function refineLine(line: readonly Position[], options: RefineOptions & {
     if (kp !== kq) {
       const id = kp < kq ? `${kp}|${kq}` : `${kq}|${kp}`
       const [a, b] = kp < kq ? [p, q] : [q, p]
-      const dx = b[0] - a[0], dy = b[1] - a[1]
-      const info: EdgeInfo = {key: id, a, b, length: Math.sqrt(dx * dx + dy * dy), regions: []}
-      const points = options.edges?.get(id) ?? (options.lock?.(info) ? [] : refineSegment(a, b, {maxSegment: options.maxSegment, roughness: roughness ?? (options.roughness as (e: EdgeInfo) => number)(info), seed: options.seed, key: id, maxPoints: options.maxPointsPerEdge, maxDeviation: options.maxDeviation}))
+      const surface = options.surface
+      const info: EdgeInfo = {key: id, a, b, length: surface ? surface.length(a, b) : planeLength(a, b), regions: []}
+      const rough = roughness ?? (options.roughness as (e: EdgeInfo) => number)(info)
+      const points = options.edges?.get(id) ?? (options.lock?.(info) ? [] : surface
+        ? toPositions(surface.displace(a, b, options.maxSegment, Math.min(0.45, Math.max(0, rough)), fnv1a(`${options.seed ?? ''}|${id}`), options.maxPointsPerEdge ?? 4096, options.maxDeviation ?? options.maxSegment * 6))
+        : refineSegment(a, b, {maxSegment: options.maxSegment, roughness: rough, seed: options.seed, key: id, maxPoints: options.maxPointsPerEdge, maxDeviation: options.maxDeviation}))
       if (kp < kq) for (const m of points) out.push([m[0], m[1]])
       else for (let k = points.length - 1; k >= 0; k--) out.push([points[k][0], points[k][1]])
     }
@@ -452,8 +483,10 @@ export interface EdgeRefiner {
  * that was not part of that call is refined with the recipe defaults and is not checked for
  * crossings.
  */
-export function createEdgeRefiner(recipe: RefinementRecipe): EdgeRefiner {
+export function createEdgeRefiner(recipe: RefinementRecipe, options: {surface?: RefineSurface} = {}): EdgeRefiner {
   if (recipe.format !== REFINEMENT_RECIPE_FORMAT) throw new TypeError(`expected a ${REFINEMENT_RECIPE_FORMAT} recipe`)
+  const surface = options.surface
+  if ((recipe.surface ?? '') !== (surface?.name ?? '')) throw new TypeError(`pass the surface ${recipe.surface ?? '(none)'} of the recipe`)
   const overrides = new Map(recipe.overrides.map(([key, attempt, roughness]) => [key, {attempt, roughness: roughness ?? recipe.roughness}]))
   const vertices = new VertexTable(recipe.tolerance), table = new EdgeTable()
   const cache: {xy: Float64Array; from: number}[] = []
@@ -465,8 +498,10 @@ export function createEdgeRefiner(recipe: RefinementRecipe): EdgeRefiner {
       const ku = vertices.key(u), kv = vertices.key(v), ordered = ku < kv
       const key = ordered ? `${ku}|${kv}` : `${kv}|${ku}`, a = ordered ? p : q, b = ordered ? q : p
       const override = overrides.get(key)
+      const rough = override?.roughness ?? recipe.roughness, hash = fnv1a(`${recipe.seed}|${key}`), cap = recipe.maxDeviation / 2 ** (override?.attempt ?? 0)
       entry = cache[e] = {from: ordered ? u : v, xy: override?.attempt === -1 ? NONE
-        : displace(a[0], a[1], b[0], b[1], recipe.maxSegment, override?.roughness ?? recipe.roughness, fnv1a(`${recipe.seed}|${key}`), recipe.maxPointsPerEdge, recipe.maxDeviation / 2 ** (override?.attempt ?? 0))}
+        : surface ? surface.displace(a, b, recipe.maxSegment, rough, hash, recipe.maxPointsPerEdge, cap)
+        : displace(a[0], a[1], b[0], b[1], recipe.maxSegment, rough, hash, recipe.maxPointsPerEdge, cap)}
     }
     return entry
   }

@@ -36,7 +36,18 @@ export interface EncodeOptions {
    * time slices, and 1 otherwise, so layers that repeat nothing are written as before.
    */
   version?: 1 | 2
+  /**
+   * What rounding to `digits` may not break (#110): called with the bytes when `digits` is given, it returns the
+   * bytes to keep (the same, or a re-encoding from `context.encode`) or throws. `roundingGuard` from
+   * `/content/repair` decodes the bytes, checks them with `checkRegionTopology` and, when that finds anything,
+   * repairs every layer of the source with `repairRegionLayer` and encodes again; `roundingGuardWith` makes others
+   * (another check, no repair). With `detail` every level is checked and the repaired topology is ranked again at
+   * the same tolerances. Exact encodings (no `digits`) are not checked.
+   */
+  verify?: EncodingCheck
 }
+/** The hook of `EncodeOptions.verify`. */
+export type EncodingCheck = (bytes: Uint8Array, context: {topology: RegionTopology; digits: number; detail?: DetailLevels; encode(topology: RegionTopology, detail?: DetailLevels): Uint8Array}) => Uint8Array
 export interface DecodedRegions {
   topology: RegionTopology
   detail?: DetailLevels
@@ -139,6 +150,11 @@ export function exactDigits(arcs: readonly ArrayLike<number>[]): number {
  * file serves every level of detail (`topologyAtLevel` after decoding).
  */
 export function encodeRegionTopology(topology: RegionTopology, options: EncodeOptions = {}): Uint8Array {
+  const bytes = encodeOnce(topology, options), verify = options.verify, digits = options.digits
+  if (!verify || digits === undefined) return bytes
+  return verify(bytes, {topology, digits, detail: options.detail, encode: (next, detail) => encodeOnce(next, {...options, detail})})
+}
+function encodeOnce(topology: RegionTopology, options: EncodeOptions): Uint8Array {
   const {arcs} = topology, detail = options.detail
   if (detail && detail.ranks.length !== arcs.length) throw new RangeError('detail levels belong to a different topology')
   let digits = options.digits
@@ -394,8 +410,8 @@ export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
  * gives back the same rings, starting at the same vertices, provided the rings are closed and
  * repeat no vertex. `tolerance` is the distance below which vertices are the same.
  */
-export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version'> & TopologyOptions = {}): Uint8Array {
-  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance}), {digits: options.digits, version: options.version})
+export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version' | 'verify'> & TopologyOptions = {}): Uint8Array {
+  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance}), {digits: options.digits, version: options.version, verify: options.verify})
 }
 /**
  * The layers of `encodeRegionLayers` or `encodeRegionTopology` output. Regions of different
