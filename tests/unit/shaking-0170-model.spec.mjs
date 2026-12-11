@@ -55,6 +55,8 @@ test('/content/model and the nesting helpers take only what they need', async ()
   }
   expect(sizes.profile).toBeLessThan(6000)
   expect(sizes.format).toBeLessThan(1700)
-  expect(sizes.layout).toBeLessThan(1100)
-  expect(sizes.all).toBeLessThan(9000)
+  // 0.19.0: +141 B for the padding and header checks (#144, docs/model-0190.md).
+  expect(sizes.layout).toBeLessThan(1300)
+  // 0.19.0: two-ended relative spans, source pointers and place shapes in the checks and the resolver (docs/model-0190.md).
+  expect(sizes.all).toBeLessThan(9500)
 }, 60000)
