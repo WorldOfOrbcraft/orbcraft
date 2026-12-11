@@ -1,8 +1,7 @@
 # Records that are not a partition in 0.15.9
 
 The last part of backlog #9 (asked by Stellaris): a compact binary form for records that are not a partition, which a
-Worker hands to the main thread without a copy. Not released: the version stays 0.15.8 until the release notes are
-written.
+Worker hands to the main thread without a copy. Released in 0.15.9.
 
 ## What there was
 

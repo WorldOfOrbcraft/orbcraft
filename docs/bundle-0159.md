@@ -132,8 +132,9 @@ are in `docs/entry-sizes.md`.
 
 0.15.5 gave each projection a `Label` constant (`mollweideLabel`, the name alone). A page that looks names up by id
 at run time and needs no family or properties (Stellaris generates its table at build time for that) now has
-`projectionLabels` (`.` and `/projections`): the 50 labels by id, the same objects. Bundled alone 3,001 / 1,528 B
-against `projectionNames` 5,835 / 1,724 (Bun; Vite 1,347 against 1,573): the strings are most of either. A named
+`projectionLabels` (`.` and `/projections`): the 50 labels by id, the same objects. Bundled alone 3,525 / 1,528 B
+against `projectionNames` 6,359 / 1,724 (Bun, `tools/perf/entry-sizes.mjs`; 3,001 and 5,835 characters, the names
+not in ASCII taking more bytes than characters; Vite 1,347 against 1,573): the strings are most of either. A named
 `Label` import is unchanged (85 B). `tests/unit/proj-0159.spec.mjs` holds the keys to `projectionNames` and the
 definitions, each value to its `Label` constant, and the size.
 
