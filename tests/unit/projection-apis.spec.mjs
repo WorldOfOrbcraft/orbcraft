@@ -1,6 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import {mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gzipSync} from 'node:zlib'
@@ -18,6 +17,11 @@ import {buildPage, sizes, split, variants} from '../../tools/perf/lazy-projectio
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+// Scratch files live inside the checkout (node_modules/.cache, ignored by git), so that a bare 'd3-geo' in them
+// resolves to this package's node_modules whatever TEMP is: the system temporary directory has no node_modules above it.
+const scratch = join(root, 'node_modules', '.cache', 'orbcraft-tests')
+mkdirSync(scratch, {recursive: true})
+const tmpdir = () => scratch
 const gzip = text => gzipSync(text, {level: 9}).length
 
 describe('projectionNames', () => {
