@@ -8,7 +8,17 @@ export type CoreProjectionId = typeof import('./projectionIds').coreProjectionId
 export type ExtendedProjectionId = typeof import('./projectionIds').extendedProjectionIds[number]
 /** A core projection, one of `./projections` (usable once registered) or one an application registers as `custom:<name>`. */
 export type ProjectionId = CoreProjectionId | ExtendedProjectionId | `custom:${string}`
-export interface Camera {longitude: number; latitude: number; zoom: number}
+export interface Camera {
+  longitude: number
+  latitude: number
+  zoom: number
+  /**
+   * 0.18.0: the compass direction, in degrees clockwise from north, that points up on the screen (0 or absent: north
+   * up; 90: east up, the map turned a quarter turn anticlockwise). Read only by camera models that turn the view
+   * (`rotatingCameras` of `./view/interact`); every other function ignores it, as before. On a plane frame "north" is +y.
+   */
+  bearing?: number
+}
 export interface ZoomLimits {min: number; max: number}
 export const DEFAULT_ZOOM_LIMITS: Readonly<ZoomLimits> = {min: 0, max: 14}
 export interface Planet {
