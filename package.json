@@ -200,6 +200,14 @@
       "types": "./dist/types/view/index.d.ts",
       "import": "./dist/view.js"
     },
+    "./view/interact": {
+      "types": "./dist/types/view/interact.d.ts",
+      "import": "./dist/view-interact.js"
+    },
+    "./overlays/pick": {
+      "types": "./dist/types/overlays/pick.d.ts",
+      "import": "./dist/overlays-pick.js"
+    },
     "./overlays": {
       "types": "./dist/types/overlays/index.d.ts",
       "import": "./dist/overlays.js"

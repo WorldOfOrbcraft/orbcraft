@@ -274,6 +274,11 @@ export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
    * placed afterwards can keep clear of them (`placeMapLabels(points, w, h, {keepOut: boxes})`).
    */
   labelBoxes?: MapKeepOut[]
+  /**
+   * Borders stroked by class (0.17.0, #109): `borderClasses(classify, styles)` of `./overlays`, or one's own
+   * `RegionBorderClasses`. Without it every border is stroked with `stroke` and `strokeWidth`, as before.
+   */
+  borderClasses?: RegionBorderClasses
 }
 export interface RegionOutlineStyle {
   stroke?: string
@@ -352,6 +357,23 @@ function rankingOf(topology: RegionTopology, tolerances: readonly number[]): Det
 }
 
 /** What one call needs to draw a view: the level of detail, the paths and how to stroke them. */
+/**
+ * The borders of one class: the arcs whose entry in `of` is `index`, stroked with `stroke` and `strokeWidth` (unset:
+ * the style's). `key` names the group in the painter's caches: unique to the classes and the depth it was made for.
+ */
+export interface RegionBorderGroup {key: string; of: Int32Array; index: number; stroke?: string; strokeWidth?: number}
+type BorderGroup = RegionBorderGroup
+/**
+ * Classes of borders (`RegionPaintStyle.borderClasses`): given the regions of a layer as arcs of its topology (the
+ * arc indices of each ring, ~i for an arc run backwards), the number of arcs, the depth of each region and the depth
+ * drawn, the groups to stroke, each with its pen. Called on every draw: keep the answer per regions array and depth.
+ * `borderClasses` of `./overlays` makes one from a function of the two regions an edge parts; write one of your own to
+ * class borders by anything else (the arcs' lengths, a table of disputed borders).
+ */
+export interface RegionBorderClasses {
+  groups(regions: readonly TopologyRegion[], arcCount: number, depths: Int32Array, depth: number | undefined): readonly RegionBorderGroup[]
+}
+
 interface View {
   level: number
   transformed: boolean
@@ -366,8 +388,8 @@ interface View {
   path(i: number): Path2D
   /** The outline of a region without its seams (`seams`). */
   edge(i: number): Path2D
-  /** Border paths that a pen of this width brings into view, for the regions at a depth. */
-  borders(depth: number | undefined, width: number): Path2D[]
+  /** Border paths that a pen of this width brings into view, for the regions at a depth (of one class, with `group`). */
+  borders(depth: number | undefined, width: number, group?: BorderGroup): Path2D[]
   enter(): void
   stroke(path: Path2D, width: number): void
   leave(): void
@@ -452,14 +474,14 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     for (const polygon of regions[i].arcs) for (const refs of polygon) trace(refs, level, (x, y) => {out.push([[x, y]])}, (x, y) => {out[out.length - 1].push([x, y])})
     return out
   }
-  /** Arcs that bound the regions drawn at a depth (or all regions), each once. */
-  const borderArcs = (depth: number | undefined): number[] => {
+  /** Arcs that bound the regions drawn at a depth (or all regions), each once; of one class with `group`. */
+  const borderArcs = (depth: number | undefined, group?: BorderGroup): number[] => {
     const used = new Uint8Array(arcs.length)
     for (let i = 0; i < count; i++) if (depth === undefined || depths[i] === depth) {
       for (const polygon of regions[i].arcs) for (const refs of polygon) for (const ref of refs) used[ref < 0 ? ~ref : ref] = 1
     }
     const out: number[] = []
-    for (let a = 0; a < used.length; a++) if (used[a]) out.push(a)
+    for (let a = 0; a < used.length; a++) if (used[a] && (!group || group.of[a] === group.index)) out.push(a)
     return out
   }
 
@@ -478,11 +500,11 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     }
     return path
   }
-  const frameMesh = (level: number, depth: number | undefined): {paths: Path2D[]; boxes: Float64Array} => {
-    const key = `${level}/${depth ?? '*'}`
+  const frameMesh = (level: number, depth: number | undefined, group?: BorderGroup): {paths: Path2D[]; boxes: Float64Array} => {
+    const key = `${level}/${depth ?? '*'}${group ? '/' + group.key : ''}`
     let mesh = frameMeshes.get(key)
     if (!mesh) {
-      const list = borderArcs(depth), box = bounds!
+      const list = borderArcs(depth, group), box = bounds!
       // Tiles let a zoomed-in view stroke only the borders near it.
       const side = Math.max(1, Math.min(24, Math.round(Math.sqrt(list.length / 48))))
       const paths: Path2D[] = [], boxes = new Float64Array(side * side * 4), slot = new Int32Array(side * side).fill(-1)
@@ -535,11 +557,11 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       return woundForSphere<Polygon | MultiPolygon>(regions[i].type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons})
     })()
   }
-  const linesAt = (level: number, depth: number | undefined): {arcs: number[]; lines: Position[][]} => {
-    const key = `${level}/${depth ?? '*'}`
+  const linesAt = (level: number, depth: number | undefined, group?: BorderGroup): {arcs: number[]; lines: Position[][]} => {
+    const key = `${level}/${depth ?? '*'}${group ? '/' + group.key : ''}`
     let mesh = meshLines.get(key)
     if (!mesh) {
-      const list = borderArcs(depth)
+      const list = borderArcs(depth, group)
       // A line for each piece of an arc between its seams, with the arc beside it.
       const out: number[] = [], lines: Position[][] = []
       for (const arc of list) trace([arc], level, (x, y) => {out.push(arc); lines.push([[x, y]])}, (x, y) => {lines[lines.length - 1].push([x, y])})
@@ -604,8 +626,8 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           for (const polygon of regions[i].arcs) for (const refs of polygon) trace(refs, level, (x, y) => path.moveTo(x, y), (x, y) => path.lineTo(x, y))
           return path
         },
-        borders(depth, width) {
-          const mesh = frameMesh(level, depth), out: Path2D[] = [], view = penned(width)
+        borders(depth, width, group) {
+          const mesh = frameMesh(level, depth, group), out: Path2D[] = [], view = penned(width)
           for (let t = 0; t < mesh.paths.length; t++) if (within(view, mesh.boxes, t * 4)) out.push(mesh.paths[t])
           return out
         },
@@ -679,13 +701,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         geoPath(projection, path as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: pieces(i, level)})
         return path
       },
-      borders(depth, width) {
+      borders(depth, width, group) {
         const seen = canvasFor(width), canvas = seen.view
-        const name = `${depth ?? '*'}${canvas ? `/${seen.name}` : ''}`
+        const name = `${depth ?? '*'}${canvas ? `/${seen.name}` : ''}${group ? '/' + group.key : ''}`
         let mesh = kept.meshes.get(name)
         if (!mesh) {
           mesh = new Path2D()
-          const all = linesAt(level, depth)
+          const all = linesAt(level, depth, group)
           let lines = all.lines
           // A border that d3 clips away or that leaves no mark on the canvas: each line of a MultiLineString is drawn by itself.
           if (shown || canvas) lines = lines.filter((_, k) => (!shown || lineSeen(shown, all, k)) && (!canvas || lineSeen(canvas, all, k)))
@@ -776,8 +798,16 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       ctx.globalAlpha = 1
       const width = style.strokeWidth ?? 0.8
       if (width > 0) {
-        ctx.strokeStyle = style.stroke ?? 'rgba(20,25,30,.75)'
-        for (const path of view.borders(depth, width)) view.stroke(path, width)
+        const stroke = style.stroke ?? 'rgba(20,25,30,.75)', classes = style.borderClasses
+        ctx.strokeStyle = stroke
+        if (!classes) for (const path of view.borders(depth, width)) view.stroke(path, width)
+        // Each class of borders with its own pen.
+        else for (const group of classes.groups(regions, arcs.length, depths, depth)) {
+          const pen = group.strokeWidth ?? width
+          if (!(pen > 0)) continue
+          ctx.strokeStyle = group.stroke ?? stroke
+          for (const path of view.borders(depth, pen, group)) view.stroke(path, pen)
+        }
         // The hovered outline, then the selected one on top.
         const marks: [string | null | undefined, number, string][] = [[style.hovered, 1.6, style.stroke ?? 'rgba(20,25,30,.75)'], [style.selected, 2.5, style.selectedStroke ?? '#ffd166']]
         for (const [id, factor, colour] of marks) {

@@ -378,7 +378,12 @@ export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, proje
   return drawn
 }
 
-/** Topmost drawn region under a pixel. */
+/**
+ * Topmost drawn region under a pixel. The pixel is in CSS pixels of the projection's output, measured from the top
+ * left of the canvas (`event.offsetX`, `clientX - rect.left`): the units the paths of `drawRegions` are built in. The
+ * context's transform is reset for the test, so a canvas scaled by its device pixel ratio answers the same; never pass
+ * device pixels. `pathPicker` of `./overlays/pick` (0.17.0) does the same with lines and a tolerance.
+ */
 export function pickRegion(ctx: Painter, drawn: readonly {region: Region; path: Path2D}[], [x, y]: [number, number]): Region | null {
   ctx.save(); ctx.resetTransform()
   try {
