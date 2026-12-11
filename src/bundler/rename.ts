@@ -47,7 +47,7 @@ export interface RenameOptions {
 }
 
 const ALPHABETS = {hex: '0123456789abcdef', base36: '0123456789abcdefghijklmnopqrstuvwxyz', base64: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'}
-const PLACEHOLDER = /!~\{[\w]+\}~/g
+const PLACEHOLDER = /!~\{[\w$]+\}~/g
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const base = (fileName: string) => fileName.slice(fileName.lastIndexOf('/') + 1)
 /** A file name in code: not part of a longer word or name. */

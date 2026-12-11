@@ -39,6 +39,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'guides', 'labels', 'bundler', 'site',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
+      'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/editor', 'three', 'three/react', 'data/geotiff', 'procedural']

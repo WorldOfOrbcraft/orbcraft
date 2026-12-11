@@ -10,4 +10,11 @@ export const extendedProjectionIds = [
   'natural-earth-2', 'patterson', 'times', 'craster-parabolic', 'boggs-eumorphic', 'foucaut', 'loximuthal',
   'mt-flat-polar-parabolic', 'mt-flat-polar-quartic', 'mt-flat-polar-sinusoidal', 'nell-hammer',
   'van-der-grinten', 'bonne', 'polyconic',
+  // Since 0.18.0 (docs/proj-0180.md): more of d3-geo-projection, its interrupted maps and its star maps, cut at their seams.
+  'august', 'baker', 'bottomley', 'bromley', 'collignon', 'eisenlohr',
+  'fahey', 'foucaut-sinusoidal', 'ginzburg-4', 'ginzburg-5', 'ginzburg-8',
+  'guyou', 'hill', 'homolosine', 'hufnagel', 'hyperelliptical', 'lagrange',
+  'larrivee', 'laskowski', 'rectangular-polyconic', 'van-der-grinten-2', 'van-der-grinten-3', 'interrupted-homolosine',
+  'interrupted-mollweide', 'interrupted-boggs', 'interrupted-sinusoidal', 'berghaus',
+  'peirce-quincuncial', 'gringorten-quincuncial',
 ] as const

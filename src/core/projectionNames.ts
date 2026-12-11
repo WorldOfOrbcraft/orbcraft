@@ -114,8 +114,66 @@ export const bonneLabel: ProjectionLabel = {en: 'Bonne (standard parallel 45°)'
 export const bonneName: ProjectionName = {id: 'bonne', name: {en: 'Bonne (standard parallel 45°)', zh: '彭纳（标准纬线 45°）'}, family: 'pseudoconic', properties: ['equal-area']}
 export const polyconicLabel: ProjectionLabel = {en: 'American polyconic', zh: '美国多圆锥'}
 export const polyconicName: ProjectionName = {id: 'polyconic', name: {en: 'American polyconic', zh: '美国多圆锥'}, family: 'polyconic', properties: []}
+export const augustLabel: ProjectionLabel = {en: 'August epicycloidal', zh: '奥古斯特外摆线'}
+export const augustName: ProjectionName = {id: 'august', name: {en: 'August epicycloidal', zh: '奥古斯特外摆线'}, family: 'miscellaneous', properties: ['conformal']}
+export const bakerLabel: ProjectionLabel = {en: 'Baker dinomic', zh: '贝克双模'}
+export const bakerName: ProjectionName = {id: 'baker', name: {en: 'Baker dinomic', zh: '贝克双模'}, family: 'pseudocylindrical', properties: []}
+export const bottomleyLabel: ProjectionLabel = {en: 'Bottomley', zh: '博顿利'}
+export const bottomleyName: ProjectionName = {id: 'bottomley', name: {en: 'Bottomley', zh: '博顿利'}, family: 'pseudoconic', properties: ['equal-area']}
+export const bromleyLabel: ProjectionLabel = {en: 'Bromley', zh: '布罗姆利'}
+export const bromleyName: ProjectionName = {id: 'bromley', name: {en: 'Bromley', zh: '布罗姆利'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const collignonLabel: ProjectionLabel = {en: 'Collignon', zh: '科利尼翁'}
+export const collignonName: ProjectionName = {id: 'collignon', name: {en: 'Collignon', zh: '科利尼翁'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const eisenlohrLabel: ProjectionLabel = {en: 'Eisenlohr', zh: '艾森洛尔'}
+export const eisenlohrName: ProjectionName = {id: 'eisenlohr', name: {en: 'Eisenlohr', zh: '艾森洛尔'}, family: 'miscellaneous', properties: ['conformal']}
+export const faheyLabel: ProjectionLabel = {en: 'Fahey', zh: '费伊'}
+export const faheyName: ProjectionName = {id: 'fahey', name: {en: 'Fahey', zh: '费伊'}, family: 'pseudocylindrical', properties: []}
+export const foucautSinusoidalLabel: ProjectionLabel = {en: 'Foucaut sinusoidal', zh: '富科正弦'}
+export const foucautSinusoidalName: ProjectionName = {id: 'foucaut-sinusoidal', name: {en: 'Foucaut sinusoidal', zh: '富科正弦'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const ginzburg4Label: ProjectionLabel = {en: 'Ginzburg IV', zh: '金兹堡 IV'}
+export const ginzburg4Name: ProjectionName = {id: 'ginzburg-4', name: {en: 'Ginzburg IV', zh: '金兹堡 IV'}, family: 'polyconic', properties: []}
+export const ginzburg5Label: ProjectionLabel = {en: 'Ginzburg V', zh: '金兹堡 V'}
+export const ginzburg5Name: ProjectionName = {id: 'ginzburg-5', name: {en: 'Ginzburg V', zh: '金兹堡 V'}, family: 'polyconic', properties: []}
+export const ginzburg8Label: ProjectionLabel = {en: 'Ginzburg VIII', zh: '金兹堡 VIII'}
+export const ginzburg8Name: ProjectionName = {id: 'ginzburg-8', name: {en: 'Ginzburg VIII', zh: '金兹堡 VIII'}, family: 'polyconic', properties: []}
+export const guyouLabel: ProjectionLabel = {en: 'Guyou', zh: '居尤'}
+export const guyouName: ProjectionName = {id: 'guyou', name: {en: 'Guyou', zh: '居尤'}, family: 'miscellaneous', properties: ['conformal']}
+export const hillLabel: ProjectionLabel = {en: 'Hill eucyclic', zh: '希尔'}
+export const hillName: ProjectionName = {id: 'hill', name: {en: 'Hill eucyclic', zh: '希尔'}, family: 'pseudoconic', properties: ['equal-area']}
+export const homolosineLabel: ProjectionLabel = {en: 'Goode homolosine', zh: '古德等积'}
+export const homolosineName: ProjectionName = {id: 'homolosine', name: {en: 'Goode homolosine', zh: '古德等积'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const hufnagelLabel: ProjectionLabel = {en: 'Hufnagel', zh: '胡夫纳格尔'}
+export const hufnagelName: ProjectionName = {id: 'hufnagel', name: {en: 'Hufnagel', zh: '胡夫纳格尔'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const hyperellipticalLabel: ProjectionLabel = {en: 'Tobler hyperelliptical', zh: '托布勒超椭圆'}
+export const hyperellipticalName: ProjectionName = {id: 'hyperelliptical', name: {en: 'Tobler hyperelliptical', zh: '托布勒超椭圆'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const lagrangeLabel: ProjectionLabel = {en: 'Lagrange', zh: '拉格朗日'}
+export const lagrangeName: ProjectionName = {id: 'lagrange', name: {en: 'Lagrange', zh: '拉格朗日'}, family: 'polyconic', properties: ['conformal']}
+export const larriveeLabel: ProjectionLabel = {en: 'Larrivée', zh: '拉里韦'}
+export const larriveeName: ProjectionName = {id: 'larrivee', name: {en: 'Larrivée', zh: '拉里韦'}, family: 'miscellaneous', properties: []}
+export const laskowskiLabel: ProjectionLabel = {en: 'Laskowski tri-optimal', zh: '拉斯科夫斯基三优'}
+export const laskowskiName: ProjectionName = {id: 'laskowski', name: {en: 'Laskowski tri-optimal', zh: '拉斯科夫斯基三优'}, family: 'miscellaneous', properties: ['compromise']}
+export const rectangularPolyconicLabel: ProjectionLabel = {en: 'Rectangular polyconic', zh: '矩形多圆锥'}
+export const rectangularPolyconicName: ProjectionName = {id: 'rectangular-polyconic', name: {en: 'Rectangular polyconic', zh: '矩形多圆锥'}, family: 'polyconic', properties: []}
+export const vanDerGrinten2Label: ProjectionLabel = {en: 'Van der Grinten II', zh: '范德格林滕 II'}
+export const vanDerGrinten2Name: ProjectionName = {id: 'van-der-grinten-2', name: {en: 'Van der Grinten II', zh: '范德格林滕 II'}, family: 'polyconic', properties: []}
+export const vanDerGrinten3Label: ProjectionLabel = {en: 'Van der Grinten III', zh: '范德格林滕 III'}
+export const vanDerGrinten3Name: ProjectionName = {id: 'van-der-grinten-3', name: {en: 'Van der Grinten III', zh: '范德格林滕 III'}, family: 'polyconic', properties: []}
+export const interruptedHomolosineLabel: ProjectionLabel = {en: 'Goode homolosine (interrupted)', zh: '古德等积（分瓣）'}
+export const interruptedHomolosineName: ProjectionName = {id: 'interrupted-homolosine', name: {en: 'Goode homolosine (interrupted)', zh: '古德等积（分瓣）'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const interruptedMollweideLabel: ProjectionLabel = {en: 'Mollweide (interrupted)', zh: '摩尔威德（分瓣）'}
+export const interruptedMollweideName: ProjectionName = {id: 'interrupted-mollweide', name: {en: 'Mollweide (interrupted)', zh: '摩尔威德（分瓣）'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const interruptedBoggsLabel: ProjectionLabel = {en: 'Boggs eumorphic (interrupted)', zh: '博格斯等积（分瓣）'}
+export const interruptedBoggsName: ProjectionName = {id: 'interrupted-boggs', name: {en: 'Boggs eumorphic (interrupted)', zh: '博格斯等积（分瓣）'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const interruptedSinusoidalLabel: ProjectionLabel = {en: 'Sinusoidal (interrupted)', zh: '正弦（分瓣）'}
+export const interruptedSinusoidalName: ProjectionName = {id: 'interrupted-sinusoidal', name: {en: 'Sinusoidal (interrupted)', zh: '正弦（分瓣）'}, family: 'pseudocylindrical', properties: ['equal-area']}
+export const berghausLabel: ProjectionLabel = {en: 'Berghaus star', zh: '贝格豪斯星形'}
+export const berghausName: ProjectionName = {id: 'berghaus', name: {en: 'Berghaus star', zh: '贝格豪斯星形'}, family: 'azimuthal', properties: []}
+export const peirceQuincuncialLabel: ProjectionLabel = {en: 'Peirce quincuncial', zh: '皮尔斯五点形'}
+export const peirceQuincuncialName: ProjectionName = {id: 'peirce-quincuncial', name: {en: 'Peirce quincuncial', zh: '皮尔斯五点形'}, family: 'miscellaneous', properties: ['conformal']}
+export const gringortenQuincuncialLabel: ProjectionLabel = {en: 'Gringorten quincuncial', zh: '格林戈滕五点形'}
+export const gringortenQuincuncialName: ProjectionName = {id: 'gringorten-quincuncial', name: {en: 'Gringorten quincuncial', zh: '格林戈滕五点形'}, family: 'miscellaneous', properties: ['equal-area']}
 
-/** The core five, then the 45 of `/projections`, in the order of `projectionCatalog`: the objects above. */
+/** The core five, then the 74 of `/projections`, in the order of `projectionCatalog`: the objects above. */
 export const projectionNames: readonly ProjectionName[] = [
   equalEarthName, mercatorName, orthographicName, equirectangularName, naturalEarthName, azimuthalEqualAreaName,
   azimuthalEquidistantName, stereographicName, gnomonicName, satelliteName, conicConformalName, conicEqualAreaName,
@@ -126,11 +184,17 @@ export const projectionNames: readonly ProjectionName[] = [
   naturalEarth2Name, pattersonName, timesName, crasterParabolicName, boggsEumorphicName, foucautName,
   loximuthalName, mtFlatPolarParabolicName, mtFlatPolarQuarticName, mtFlatPolarSinusoidalName, nellHammerName, vanDerGrintenName,
   bonneName, polyconicName,
+  augustName, bakerName, bottomleyName, bromleyName, collignonName, eisenlohrName,
+  faheyName, foucautSinusoidalName, ginzburg4Name, ginzburg5Name, ginzburg8Name,
+  guyouName, hillName, homolosineName, hufnagelName, hyperellipticalName, lagrangeName,
+  larriveeName, laskowskiName, rectangularPolyconicName, vanDerGrinten2Name, vanDerGrinten3Name, interruptedHomolosineName,
+  interruptedMollweideName, interruptedBoggsName, interruptedSinusoidalName, berghausName,
+  peirceQuincuncialName, gringortenQuincuncialName,
 ]
 
 /**
  * The name of every projection by its id, names alone (the `Label` constants, the same objects): for a page that looks a
- * name up by id at run time and needs no family or properties (0.15.9, #37). Its bundle is the 50 labels and their ids,
+ * name up by id at run time and needs no family or properties (0.15.9, #37). Its bundle is the 79 labels and their ids,
  * about 200 B gzip smaller than `projectionNames` (the strings are most of either); a page that names a few projections
  * imports their `Label` constants instead.
  */
@@ -153,4 +217,12 @@ export const projectionLabels: Readonly<Record<CoreProjectionId | ExtendedProjec
   'mt-flat-polar-quartic': mtFlatPolarQuarticLabel, 'mt-flat-polar-sinusoidal': mtFlatPolarSinusoidalLabel,
   'nell-hammer': nellHammerLabel, 'van-der-grinten': vanDerGrintenLabel, bonne: bonneLabel,
   polyconic: polyconicLabel,
+  august: augustLabel, baker: bakerLabel, bottomley: bottomleyLabel, bromley: bromleyLabel,
+  collignon: collignonLabel, eisenlohr: eisenlohrLabel, fahey: faheyLabel, 'foucaut-sinusoidal': foucautSinusoidalLabel,
+  'ginzburg-4': ginzburg4Label, 'ginzburg-5': ginzburg5Label, 'ginzburg-8': ginzburg8Label,
+  guyou: guyouLabel, hill: hillLabel, homolosine: homolosineLabel, hufnagel: hufnagelLabel,
+  hyperelliptical: hyperellipticalLabel, lagrange: lagrangeLabel, larrivee: larriveeLabel, laskowski: laskowskiLabel,
+  'rectangular-polyconic': rectangularPolyconicLabel, 'van-der-grinten-2': vanDerGrinten2Label, 'van-der-grinten-3': vanDerGrinten3Label, 'interrupted-homolosine': interruptedHomolosineLabel,
+  'interrupted-mollweide': interruptedMollweideLabel, 'interrupted-boggs': interruptedBoggsLabel, 'interrupted-sinusoidal': interruptedSinusoidalLabel,
+  berghaus: berghausLabel, 'peirce-quincuncial': peirceQuincuncialLabel, 'gringorten-quincuncial': gringortenQuincuncialLabel,
 }

@@ -1,7 +1,11 @@
 // Wagner IV alone: the entry `@dajiaohuang/orbcraft/projections/wagner-4`.
-import {geoWagner4} from 'd3-geo-projection'
+import {geoWagner4, geoWagner4Raw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
+export const wagner4Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoWagner4Raw}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.7114933509, -1.3557466755], [2.7114933509, 1.3557466755]]
@@ -10,7 +14,7 @@ const bounds: UnitBounds = [[-2.7114933509, -1.3557466755], [2.7114933509, 1.355
 /** The definition `/projections` holds for 'wagner-4' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'wagner-4', name: {en: 'Wagner IV', zh: '瓦格纳 IV'}, family: 'pseudocylindrical', properties: ['equal-area'],
-  create: geoWagner4, camera: 'rotate', centreScale: 1, bounds: () => bounds,
+  create: geoWagner4, camera: 'rotate', centreScale: 1, frame: wagner4Frame, bounds: () => bounds,
 }
 /**
  * Makes 'wagner-4' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
@@ -22,4 +26,5 @@ export function register(): void {
   if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection wagner-4 is already registered' : 'wagner-4')
   registered.set('wagner-4', definition)
   forgetRange()
+  registerProjectionFrame(definition.frame!)
 }

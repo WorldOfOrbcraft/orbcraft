@@ -101,7 +101,7 @@ describe('the registry, filled on first use, behaves as 0.15.1 did', () => {
       out.push(core.registeredProjections())
       catalogue.registerExtendedProjections()
       out.push(core.registeredProjections().length, core.registeredProjections().slice(0, 7))`))
-      .toEqual([[...core, 'bonne', 'polyconic'], 50, [...core, 'bonne', 'polyconic']])
+      .toEqual([[...core, 'bonne', 'polyconic'], 79, [...core, 'bonne', 'polyconic']])
   })
   test('a core id cannot be taken by another definition, before or after first use, and its own definition registers again', () => {
     expect(fresh(`

@@ -1,7 +1,11 @@
 // Eckert I alone: the entry `@dajiaohuang/orbcraft/projections/eckert-1`.
-import {geoEckert1} from 'd3-geo-projection'
+import {geoEckert1, geoEckert1Raw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+
+/** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
+export const eckert1Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoEckert1Raw}
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.8944050183, -1.4472025092], [2.8944050183, 1.4472025092]]
@@ -10,7 +14,7 @@ const bounds: UnitBounds = [[-2.8944050183, -1.4472025092], [2.8944050183, 1.447
 /** The definition `/projections` holds for 'eckert-1' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'eckert-1', name: {en: 'Eckert I', zh: '埃克特 I'}, family: 'pseudocylindrical', properties: [],
-  create: geoEckert1, camera: 'rotate', centreScale: .9213177319236, bounds: () => bounds,
+  create: geoEckert1, camera: 'rotate', centreScale: .9213177319236, frame: eckert1Frame, bounds: () => bounds,
 }
 /**
  * Makes 'eckert-1' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
@@ -22,4 +26,5 @@ export function register(): void {
   if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection eckert-1 is already registered' : 'eckert-1')
   registered.set('eckert-1', definition)
   forgetRange()
+  registerProjectionFrame(definition.frame!)
 }
