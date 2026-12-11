@@ -133,5 +133,5 @@ export function warnUnculled(projection: GeoProjection): void {
   const reason = offReason(projection)
   if (culledWarnings.has(reason)) return
   culledWarnings.add(reason)
-  console.warn(`orbcraft: view culling is off for this projection (${reason}): ${MESSAGES[reason]}. d3 is given every point; the picture is the same. cullingState(projection, {canvas}) tells the state; see docs/cull-dev-0156.md in the package. Shown once per reason, in development builds only.`)
+  console.warn(`orbcraft: view culling is off for this projection (${reason}): ${MESSAGES[reason]}. d3 is given every point; the picture is the same. cullingState(projection, {canvas}) tells the state; see docs/cull-dev-0156.md. Shown once per reason, in development builds only.`)
 }
