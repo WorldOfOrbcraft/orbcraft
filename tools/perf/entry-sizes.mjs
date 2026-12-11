@@ -171,7 +171,6 @@ const probes = [
   ['/simulation analyzeDrainage', './simulation', ['analyzeDrainage']],
   ['/content/antimeridian splitAtAntimeridian', './content/antimeridian', ['splitAtAntimeridian']],
   ['/content/repair repairRegionLayer', './content/repair', ['repairRegionLayer']],
-  ['/content/repair roundingGuard', './content/repair', ['roundingGuard']],
   ['/content/levels createDetailLoader', './content/levels', ['createDetailLoader']],
   ['/content/levels encodeDetailSet, regionDetailEncoder', './content/levels', ['encodeDetailSet', 'regionDetailEncoder']],
   ['/content/model modelProfile', './content/model', ['modelProfile']],
