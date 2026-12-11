@@ -13,7 +13,7 @@ import {build} from 'vite'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
-const {splitModules, copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES} = await import(pathToFileURL(entryFile('./bundler')).href)
+const {splitModules, copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, DEFAULT_LIBRARY_COPY_MAX_BYTES, defaultCopyMaxBytes} = await import(pathToFileURL(entryFile('./bundler')).href)
 const external = id => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
 const resolver = {name: 'resolve', resolveId(source, importer) {
   if (source.startsWith('\0') || source.includes('?') || /^[./]|^[a-z]:/i.test(source)) return null
@@ -44,7 +44,9 @@ describe('maxBytes per chunk (#70)', () => {
   const copiedNames = (options) => { const b = make(); return copyChunks(b, parse, options).map(c => c.fileName).sort() }
   test('a number applies to every chunk; a function gives each its own, told its name, modules and length', () => {
     expect(make()['large.js'].code.length).toBeGreaterThan(DEFAULT_COPY_MAX_BYTES)
-    expect(copiedNames()).toEqual(['small.js'])
+    // Since 0.15.9 the default gives a chunk of d3 alone DEFAULT_LIBRARY_COPY_MAX_BYTES: large.js is copied.
+    expect(copiedNames()).toEqual(['large.js', 'small.js'])
+    expect(copiedNames({maxBytes: DEFAULT_COPY_MAX_BYTES})).toEqual(['small.js'])
     expect(copiedNames({maxBytes: 4096})).toEqual(['large.js', 'small.js'])
     expect(copiedNames({maxBytes: 10})).toEqual([])
     const told = []
@@ -56,14 +58,16 @@ describe('maxBytes per chunk (#70)', () => {
     // A limit that is not a number copies nothing.
     expect(copiedNames({maxBytes: () => NaN})).toEqual([])
   })
-  test('the default, the number and a function giving the default write the same code', () => {
-    const outputs = [undefined, {maxBytes: DEFAULT_COPY_MAX_BYTES}, {maxBytes: () => DEFAULT_COPY_MAX_BYTES}].map(options => {
+  test('the default and the function it is write the same code; a number and a function giving it too', () => {
+    expect(DEFAULT_LIBRARY_COPY_MAX_BYTES).toBe(4096)
+    const write = options => {
       const b = make()
       copyChunks(b, parse, options)
       return Object.fromEntries(Object.entries(b).map(([name, chunk]) => [name, chunk.code]))
-    })
-    expect(outputs[1]).toEqual(outputs[0])
-    expect(outputs[2]).toEqual(outputs[0])
+    }
+    expect(write({maxBytes: defaultCopyMaxBytes})).toEqual(write(undefined))
+    expect(write({maxBytes: () => DEFAULT_COPY_MAX_BYTES})).toEqual(write({maxBytes: DEFAULT_COPY_MAX_BYTES}))
+    expect(write({maxBytes: DEFAULT_COPY_MAX_BYTES})).not.toEqual(write(undefined))
   })
 })
 
@@ -88,11 +92,9 @@ describe('a d3 chunk over the default is copied by one plugin with a limit per c
     const dir = work('bundler-copy-limit-')
     try {
       const told = []
-      const base = await allMaps(bundler, {}, dir)
-      const number = await allMaps(bundler, {maxBytes: DEFAULT_COPY_MAX_BYTES}, dir)
+      // 0.15.8's default, as a number or a function, writes the same files (0.15.9's default is wider: bundler-0159).
+      const base = await allMaps(bundler, {maxBytes: DEFAULT_COPY_MAX_BYTES}, dir)
       const same = await allMaps(bundler, {maxBytes: () => DEFAULT_COPY_MAX_BYTES}, dir)
-      // The default, as a number or a function, writes the same files.
-      expect(number.out).toEqual(base.out)
       expect(same.out).toEqual(base.out)
       const wide = await allMaps(bundler, {maxBytes: chunk => { told.push(chunk); return d3Only(chunk) }}, dir)
       // Chunks of d3 over 1,024 characters are copied now, and only those besides what the default copied.
