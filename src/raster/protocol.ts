@@ -29,3 +29,40 @@ export type ToWorker =
 export type FromWorker =
   | {t: 'done'; id: number; value?: unknown; error?: string}
   | {t: 'frame'; id: number; bitmap: ImageBitmap; ms: number; decodeMs: number; labels?: [number, number, number, number][]}
+
+/**
+ * One layer of regions in a frame of `serveRegionRaster` (`./raster/regions`, 0.19.0, #154): plain data, so that the
+ * page can send it with each request. Colours and texts that need functions come from the Worker's `style` hook.
+ */
+export interface RegionRasterLayer {
+  /** Name of the loaded file (a region topology, `encodeRegionTopology`) to draw. */
+  data: string
+  /** Layer of the topology. Default 0. */
+  layer?: number
+  /** Draw only regions at this depth of the parent hierarchy. */
+  depth?: number
+  /** One fill colour, or a colour per region id (others take the default of their kind); null leaves regions unfilled. */
+  fill?: string | Readonly<Record<string, string>> | null
+  fillOpacity?: number
+  stroke?: string
+  strokeWidth?: number
+  selected?: string | null
+  hovered?: string | null
+  selectedStroke?: string
+  /** Label regions by their English name (or by this map of id → text); the Worker's `style` may label otherwise. */
+  labels?: boolean | Readonly<Record<string, string>>
+  labelMinSize?: number
+  font?: string
+  labelColor?: string
+  /** False: `pick` skips this layer. Default true. */
+  pickable?: boolean
+}
+/** What a request of `serveRegionRaster` carries in `params`. */
+export interface RegionRasterParams {
+  /** Layers bottom first. */
+  layers: readonly RegionRasterLayer[]
+  /** Fill of the whole frame before the layers. Default none (transparent). */
+  background?: string
+  /** Rectangles in CSS pixels no label may meet (the page's controls). */
+  labelKeepOut?: readonly (readonly [number, number, number, number])[]
+}

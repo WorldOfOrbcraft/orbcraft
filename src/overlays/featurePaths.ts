@@ -2,7 +2,7 @@ import {geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
 import type {Polygon} from 'geojson'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import {isSpherical, projectionKey} from './regionDraw'
-import {woundForSphere, type PolarRings} from './regions'
+import {polarKey, woundForSphere, type PolarRings} from './regions'
 
 // Paths of arbitrary features (points, lines, polygons and their Multi types, features and collections of them) as
 // Path2D objects, built by d3 writing into the Path2D as it would write into a canvas: the same moveTo, lineTo, arc
@@ -21,7 +21,8 @@ export interface FeaturePathOptions {
   asWound?: boolean
   /**
    * How a ring that winds round a pole is read (0.18.0, `PolarRings`): default `nearer`, the cap round the nearer pole
-   * or the band between two such rings; `d3` as d3 reads it; false by its planar turn, as before 0.18.0.
+   * or the band between two such rings; `d3` as d3 reads it; `north` or `south` the cap round that pole, or a function
+   * that chooses per geometry (0.19.0, #125); false by its planar turn, as before 0.18.0.
    */
   polar?: PolarRings
 }
@@ -34,7 +35,7 @@ const kept = new WeakMap<object, Kept>()
 const BOX = [-150, -60, 150, 60]
 
 function keyOf(projection: GeoProjection, radius: number, asWound: boolean | undefined, polar: PolarRings = 'nearer') {
-  return projectionKey(projection, BOX) + '|r' + radius + (asWound ? '|w' : polar === 'nearer' ? '' : '|' + polar)
+  return projectionKey(projection, BOX) + '|r' + radius + (asWound ? '|w' : polarKey(polar))
 }
 type Any = {type?: string; geometry?: Any; features?: Any[]; geometries?: Any[]}
 /** An object with its polygons wound for d3 on a sphere (`woundForSphere`); the object itself when nothing changes. */

@@ -373,7 +373,7 @@ export function dissolveTopologyLayer(topology: RegionTopology, layer: number, o
       if (list) list.push(ref); else leaving.set(startOf(ref), [ref])
     }
     const used = new Set<number>()
-    const outers: {refs: number[]; area: number; holes: number[][]; ring?: Position[]}[] = [], holes: number[][] = []
+    const outers: {refs: number[]; area: number; holes: number[][]; ring?: Position[]}[] = [], holes: {refs: number[]; area: number}[] = []
     for (const seed of kept) {
       if (used.has(seed)) continue
       const walk = [seed]
@@ -402,17 +402,19 @@ export function dissolveTopologyLayer(topology: RegionTopology, layer: number, o
       for (const refs of simpleRings(walk)) {
         let area = 0
         for (const ref of refs) area += sweepOf(ref)
-        if (area > 0) outers.push({refs, area, holes: []}); else if (area < 0) holes.push(refs)
+        if (area > 0) outers.push({refs, area, holes: []}); else if (area < 0) holes.push({refs, area: -area})
       }
     }
     if (!outers.length) continue
-    for (const refs of holes) {
+    for (const {refs, area} of holes) {
       let owner = outers.length === 1 ? outers[0] : undefined
       if (!owner) {
-        // The smallest outline that contains a point of the hole.
+        // The smallest outline larger than the hole that contains a point of it (#130): an island of the group inside
+        // the hole may hold that point too, and is smaller than the hole, so a lake in land with an island in the
+        // lake stays a hole of the land, at any depth of nesting.
         const inside = scanPoint([arcCoordinates(arcs, refs)])
         if (inside) for (const outer of outers) {
-          if (owner && outer.area >= owner.area) continue
+          if (!(outer.area > area) || (owner && outer.area >= owner.area)) continue
           const ring = outer.ring ??= arcCoordinates(arcs, outer.refs)
           let within = false
           for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {

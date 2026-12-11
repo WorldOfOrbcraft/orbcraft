@@ -36,7 +36,7 @@ function ringTurn(ring: readonly Position[]): number {
  * winds it (in fewer bytes): one such ring bounds the cap round the nearer pole (the one whose cap is smaller, measured
  * on the sphere), two bound the band between them; other rings are wound by their planar turn, as by `woundForSphere`.
  */
-function windPolar(polygon: Position[][]): Position[][] {
+function windPolar(polygon: Position[][], pole: 'nearer' | 'north' | 'south' = 'nearer'): Position[][] {
   const n = polygon.length, sense: number[] = [], south: number[] = [], lat: number[] = [], plane: number[] = []
   let round = 0, upper = -1
   for (let h = 0; h < n; h++) {
@@ -56,7 +56,8 @@ function windPolar(polygon: Position[][]): Position[][] {
   for (let h = 0; h < n; h++) {
     // Running east a ring has the south on its right: east round the southern cap, west round the northern; a band
     // runs east along its upper ring and west along its lower one.
-    const want = !sense[h] ? 0 : round === 2 && n > 1 ? (h === upper ? 1 : -1) : (south[h] <= 360 ? 1 : -1) * (h ? -1 : 1)
+    const want = !sense[h] ? 0 : round === 2 && n > 1 ? (h === upper ? 1 : -1)
+      : (pole === 'nearer' ? south[h] <= 360 : pole === 'south' ? true : false) ? (h ? -1 : 1) : (h ? 1 : -1)
     if (want ? sense[h] !== want : h === 0 ? plane[h] > 0 : plane[h] < 0) (out ??= polygon.slice())[h] = polygon[h].slice().reverse()
   }
   return out ?? polygon
@@ -65,11 +66,29 @@ function windPolar(polygon: Position[][]): Position[][] {
  * How the painters read a ring that winds round the pole axis, which has no planar figure (0.18.0): `nearer` (default)
  * the cap round the nearer pole, or the band between two such rings of one polygon, whichever way they run, as
  * `rewindForD3` and `ringWinding` read them; `d3` as d3 reads it, the cap on its right (north when it runs west), so a
- * cap larger than a hemisphere stays one, as `splitAtAntimeridian(…, {caps: 'd3'})` reads it; false by its planar turn,
- * as before 0.18.0 (which fills most such caps and bands wrongly). Rings that do not wind round a pole are read by
- * their planar turn in every case.
+ * cap larger than a hemisphere stays one, as `splitAtAntimeridian(…, {caps: 'd3'})` reads it; `north` or `south`
+ * (0.19.0, #125) the cap round that pole whichever is nearer and whichever way the ring runs (a polar sea reaching past
+ * the equator, an ice cap drawn from the wrong side), bands of two rings read as by `nearer`; false by its planar
+ * turn, as before 0.18.0 (which fills most such caps and bands wrongly). Rings that do not wind round a pole are read
+ * by their planar turn in every case.
  */
-export type PolarRings = 'nearer' | 'd3' | false
+export type PolarMode = 'nearer' | 'd3' | 'north' | 'south' | false
+/**
+ * A `PolarMode` for every geometry, or a function that chooses one per geometry (0.19.0, #125): `(geometry) =>
+ * geometry === antarctica ? 'south' : 'nearer'`. The function must give one geometry the same answer every time (the
+ * painters keep what they wound per geometry and function).
+ */
+export type PolarRings = PolarMode | ((geometry: Polygon | MultiPolygon) => PolarMode)
+const polarIds = new WeakMap<object, number>()
+let polarCount = 0
+/** A text that tells one `PolarRings` from another, '' for the default. @internal */
+export function polarKey(polar: PolarRings | undefined): string {
+  if (polar === undefined || polar === 'nearer') return ''
+  if (typeof polar !== 'function') return `|${polar}`
+  let id = polarIds.get(polar)
+  if (id === undefined) polarIds.set(polar, id = ++polarCount)
+  return `|f${id}`
+}
 /**
  * The geometry wound the way d3 reads polygons on a sphere (outlines clockwise, holes
  * counter-clockwise), so that each polygon is the area inside its outline and not the rest of
@@ -77,14 +96,15 @@ export type PolarRings = 'nearer' | 'd3' | false
  * with a ring round a pole is read as `polar` says (since 0.18.0; default `nearer`). Returns
  * the input when it is wound that way already; the input is never changed.
  */
-export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G, polar: PolarRings = 'nearer'): G {
+export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G, rings: PolarRings = 'nearer'): G {
+  const polar = typeof rings === 'function' ? rings(geometry) : rings
   const wind = (polygon: Position[][]): Position[][] => {
     let out: Position[][] | null = null
     for (let h = 0; h < polygon.length; h++) {
       const turn = ringTurn(polygon[h])
       // Once round a pole: the whole polygon is read by its figure on the sphere (`nearer`), or such rings as they run (`d3`).
       if (polar && (travel > 180 || travel < -180)) {
-        if (polar === 'nearer') return windPolar(polygon)
+        if (polar !== 'd3') return windPolar(polygon, polar)
         continue
       }
       if (h === 0 ? turn > 0 : turn < 0) (out ??= polygon.slice())[h] = polygon[h].slice().reverse()
@@ -208,7 +228,7 @@ const sphereEdges = new WeakMap<Path2D, [NonNullable<RegionStyle['seams']>, Path
 const spheres = new Map<PolarRings, RegionSphere>()
 const sphereOf = (polar: PolarRings): RegionSphere => {
   let sphere = spheres.get(polar)
-  if (!sphere) spheres.set(polar, sphere = {given: sphereGiven(null, polar), label: sphereLabel(polar), key: polar === 'nearer' ? '' : `|${polar}`})
+  if (!sphere) spheres.set(polar, sphere = {given: sphereGiven(null, polar), label: sphereLabel(polar), key: polarKey(polar)})
   return sphere
 }
 /** What each layer's canvas was last made of, by the projection's settings and the rectangle, and what was seen of it. */

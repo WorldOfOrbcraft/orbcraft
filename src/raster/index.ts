@@ -9,7 +9,7 @@ import type {FromWorker, RasterRequest, ToWorker} from './protocol'
 //
 // This entry has no d3 and no projection in it: only the messages, a few hundred bytes.
 
-export type {RasterProjection, RasterRequest} from './protocol'
+export type {RasterProjection, RasterRequest, RegionRasterLayer, RegionRasterParams} from './protocol'
 export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
 
 /** A frame drawn by the Worker. */

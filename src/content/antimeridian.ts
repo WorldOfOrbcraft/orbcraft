@@ -200,8 +200,10 @@ function splitPolygon(polygon: readonly Position[][], caps: SplitOptions['caps']
   }
   for (const hole of holes) {
     let owner: (typeof outers)[number] | undefined
+    // The smallest exterior larger than the hole (#130: an island inside the hole is smaller than it).
+    const size = -area(hole.slice(0, -1))
     for (const outer of outers) {
-      if (owner && outer.area >= owner.area) continue
+      if (!(outer.area > size) || (owner && outer.area >= owner.area)) continue
       const corners = new Set(outer.ring.map(p => `${p[0]},${p[1]}`))
       const probe = hole.find(p => !corners.has(`${p[0]},${p[1]}`)) ?? hole[0]
       if (inRing(probe, outer.ring)) owner = outer
