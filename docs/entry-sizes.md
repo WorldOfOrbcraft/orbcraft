@@ -1,5 +1,44 @@
 # Entry sizes
 
+## 0.15.8 and 0.15.9, lib-bundle
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8
+(`bun run build:lib` at b15097e, kept with its `package.json` outside `dist`) and from the branch lib-bundle-0159.
+kB minified / kB gzip; the difference is lib-bundle − 0.15.8 in gzip bytes. Rows within 3 bytes both ways are left
+out: every other entry and probe, `splitModules`, `firstScreenGuard`, `precompressAssets` and `vercelBrotliRoutes`
+among them, is the same size to within 3 B gzip.
+
+- **Smaller**: the projection functions' error messages are written for development only (`docs/bundle-0159.md`,
+  #59) and matchZoom's table holds one number per map: `createProjection` −70, `matchZoom` −76, `fitZoom` −81, and
+  the entries that import them (`./view`, `./react`, `./terrain`, `mountMapView`) by as much. The tool bundles with
+  Bun, which keeps the 40 characters of `nodeEnvWritten` where the development test folded; that is the +5 of
+  `registerProjection` and the +2 of `/projections/mollweide register`. Vite 8.4.2 for production drops it:
+  `registerProjection` 374 → 335, `/projections/mollweide register` 657 → 626, `createProjection` 1,694 → 1,593.
+- **Larger**: `.` and `./projections` export `projectionLabels` (#37; a page that does not import it is unchanged,
+  a `Label` import still 85 B), +169 and +147 when the whole entry is bundled. `/bundler`'s `copySharedChunks` runs
+  at build time in Node: +1,494 B for moving values with state and the default limit per chunk (#53, #58).
+
+| Entry or import | 0.15.8 | lib-bundle | Δ gzip, bytes | `--d3`: 0.15.8 | `--d3`: lib-bundle | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 27.9 / 9.7 | 28.6 / 9.9 | +169 | 50.4 / 18.4 | 51.0 / 18.6 | +167 |
+| `./react` | 78.2 / 34.0 | 78.1 / 33.9 | −70 | 105.5 / 44.1 | 105.4 / 44.0 | −80 |
+| `./terrain` | 69.6 / 31.4 | 69.5 / 31.3 | −96 | 91.1 / 39.7 | 90.9 / 39.7 | −77 |
+| `./view` | 11.0 / 4.6 | 10.9 / 4.6 | −72 | 35.9 / 14.1 | 35.8 / 14.0 | −73 |
+| `./projections` | 38.7 / 10.6 | 39.3 / 10.7 | +147 | 71.4 / 23.6 | 72.1 / 23.8 | +145 |
+| `./bundler` | 28.0 / 10.7 | 33.7 / 12.2 | +1499 | 28.0 / 10.7 | 33.7 / 12.2 | +1499 |
+| `. createProjection, normalizeCamera, invertPoint` | 3.7 / 1.7 | 3.6 / 1.7 | −74 | 25.2 / 10.1 | 25.1 / 10.0 | −73 |
+| `/view mountMapView` | 8.4 / 3.6 | 8.3 / 3.5 | −72 | 29.8 / 11.9 | 29.7 / 11.8 | −76 |
+| `. fitZoom` | 1.4 / 0.7 | 1.3 / 0.7 | −81 | 1.3 / 0.7 | 1.1 / 0.6 | −81 |
+| `/projections/mollweide register` | 1.0 / 0.6 | 1.0 / 0.6 | +2 | 21.9 / 8.8 | 22.0 / 8.8 | −6 |
+| `/projections/conic-conformal register` | 3.4 / 1.7 | 3.5 / 1.7 | −5 | 24.4 / 9.9 | 24.4 / 9.9 | −4 |
+| `. createProjection` | 3.2 / 1.5 | 3.1 / 1.4 | −70 | 24.6 / 9.8 | 24.5 / 9.8 | −74 |
+| `. matchZoom` | 1.3 / 0.7 | 1.1 / 0.7 | −76 | 1.1 / 0.7 | 1.0 / 0.6 | −72 |
+| `. registerProjection` | 0.5 / 0.3 | 0.5 / 0.3 | +5 | 0.4 / 0.3 | 0.4 / 0.3 | +4 |
+| `/projections/conic-equal-area register` | 3.3 / 1.6 | 3.3 / 1.6 | −4 | 24.3 / 9.8 | 24.3 / 9.8 | −2 |
+| `. createProjection, normalizeCamera, registeredProjections, matchZoom` | 4.0 / 1.8 | 3.8 / 1.8 | −54 | 25.5 / 10.2 | 25.3 / 10.1 | −60 |
+| `/bundler copySharedChunks` | 18.1 / 6.8 | 23.7 / 8.3 | +1494 | 18.1 / 6.8 | 23.7 / 8.3 | +1494 |
+| `/bundler copySharedChunks, DEFAULT_COPY_MAX_BYTES` | 18.2 / 6.9 | 23.8 / 8.3 | +1494 | 18.2 / 6.9 | 23.8 / 8.3 | +1494 |
+
 ## 0.15.7 and 0.15.8
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.7 as
@@ -612,6 +651,12 @@ bytes): a map page that loads the two azimuthal maps later gains 841 / 761 bytes
 lazy chunks are 1,234 / 1,108 bytes against the catalogue's 7,202 / 6,273 (`docs/editor-api.md`).
 
 ### d3-geo functions of lazy chunks land on the first screen under Vite
+
+What follows is the state of 0.15.2. Since 0.15.3 `splitModules()` (`/bundler`, `docs/bundling.md`) splits d3-geo,
+d3-array and d3-geo-projection into parts so that the functions only a lazy chunk uses stay out of the first one, and
+since 0.15.6 `copySharedChunks()` puts the small chunks shared by maps loaded on demand into each map (in 0.15.9
+every map is one request). The copy of d3-geo described below is no longer needed; `manualChunks` for d3 remains
+only a choice for caching (it moves d3 to the first screen).
 
 d3-geo is published as one module (`dist/d3-geo.mjs`). Rollup and Rolldown put a module in one chunk, and every
 binding that any chunk takes from it is emitted there. A page that draws a map on its first screen holds d3-geo in its
