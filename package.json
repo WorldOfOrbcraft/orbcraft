@@ -251,6 +251,50 @@
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"
     },
+    "./gpu": {
+      "types": "./dist/types/gpu/index.d.ts",
+      "import": "./dist/gpu.js"
+    },
+    "./gpu/equal-earth": {
+      "types": "./dist/types/gpu/by-id/equal-earth.d.ts",
+      "import": "./dist/gpu/by-id/equal-earth.js"
+    },
+    "./gpu/mercator": {
+      "types": "./dist/types/gpu/by-id/mercator.d.ts",
+      "import": "./dist/gpu/by-id/mercator.js"
+    },
+    "./gpu/orthographic": {
+      "types": "./dist/types/gpu/by-id/orthographic.d.ts",
+      "import": "./dist/gpu/by-id/orthographic.js"
+    },
+    "./gpu/equirectangular": {
+      "types": "./dist/types/gpu/by-id/equirectangular.d.ts",
+      "import": "./dist/gpu/by-id/equirectangular.js"
+    },
+    "./gpu/natural-earth": {
+      "types": "./dist/types/gpu/by-id/natural-earth.d.ts",
+      "import": "./dist/gpu/by-id/natural-earth.js"
+    },
+    "./gpu/azimuthal-equal-area": {
+      "types": "./dist/types/gpu/by-id/azimuthal-equal-area.d.ts",
+      "import": "./dist/gpu/by-id/azimuthal-equal-area.js"
+    },
+    "./gpu/azimuthal-equidistant": {
+      "types": "./dist/types/gpu/by-id/azimuthal-equidistant.d.ts",
+      "import": "./dist/gpu/by-id/azimuthal-equidistant.js"
+    },
+    "./gpu/stereographic": {
+      "types": "./dist/types/gpu/by-id/stereographic.d.ts",
+      "import": "./dist/gpu/by-id/stereographic.js"
+    },
+    "./gpu/gnomonic": {
+      "types": "./dist/types/gpu/by-id/gnomonic.d.ts",
+      "import": "./dist/gpu/by-id/gnomonic.js"
+    },
+    "./gpu/mollweide": {
+      "types": "./dist/types/gpu/by-id/mollweide.d.ts",
+      "import": "./dist/gpu/by-id/mollweide.js"
+    },
     "./bundler": {
       "types": "./dist/types/bundler/index.d.ts",
       "import": "./dist/bundler.js"
