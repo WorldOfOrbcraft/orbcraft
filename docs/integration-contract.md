@@ -322,6 +322,102 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.7 (a release of corrections to `/bundler`, one line of work
+merged on `next` from 0.15.6; the write-up is `docs/bundler-0157.md`, the use
+`docs/bundling.md`; sizes against 0.15.6: `docs/entry-sizes.md`). Only
+`/bundler` changed; it runs at build time in Node. **No browser entry changed
+in code** (the library is now built with Vite 8.4.2, whose minifier moves every
+browser entry by −12 … +7 B gzip). Every new option left out behaves as 0.15.6
+did, with the changes of behaviour marked **Changed** below: the names
+`copySharedChunks()` writes, the text of its copies, and what
+`firstScreenGuard()` reports.
+
+New exports, by entry:
+
+- `/bundler`: `renameChanged`, `hashIn`, `precompressAssets`,
+  `vercelBrotliRoutes`, `ACCEPTS_BROTLI`, `PRECOMPRESS_FILES`,
+  `BUNDLER_MODULES` and the types `HashedChunk`, `RenamedFile`,
+  `RenameOptions`, `RenameResult`, `PrecompressOptions`, `PrecompressResult`,
+  `PrecompressedFile`, `VercelBrotliOptions`, `VercelRoutes`.
+
+New options on existing exports: `CopyChunksOptions.names` (`'auto' | 'short'
+| 'readable'`), `.hashCharacters` and `.onRename` (`copySharedChunks` and
+`copyChunks`).
+
+No entry is added or removed: `package.json` `exports` has `./bundler` (with
+its types, `dist/types/bundler/index.d.ts`, which declares every new export)
+since 0.15.3, and `tests/unit/package-layout.spec.mjs` checks every entry of
+`exports`.
+
+- **Changed: `copySharedChunks()` renames what it changes** (#65). It changes
+  the importers of a copied chunk after Rollup or Rolldown hashed their names;
+  0.15.6 kept the names, so one name could hold two contents (with and without
+  the plugin; Warhammer: 8 files, the first-screen entry among them) and a cache
+  that keeps hashed files `immutable` could serve the old bytes. Now each
+  changed chunk whose name has a hash, and each chunk whose code names a renamed
+  one (up to the entry), gets a new hash from its final code and that of every
+  chunk it names (SHA-256, the same characters and length as the bundler's).
+  Under Rollup the bundle's keys move; under Rolldown (Vite 8) the chunk's
+  `fileName` changes and Vite's HTML, manifest and preload lists name the new
+  file. The code, `imports`, `dynamicImports` and every asset that named an old
+  name are rewritten; `onRename(list)` is told `{from, to}`. **A name without a
+  hash keeps its name** (Rollup's `[name].js` entries such as `main.js`, and
+  `index.html`): its content still differs with and without the plugin, so do
+  not cache such files `immutable`. `renameChanged(bundle, changed, options)` and
+  `hashIn(chunk)` are the step alone. Checked at the release on two sites built
+  with the plugin and without: Warhammer (Vite 8.4.2) 0 of 429 names in both,
+  Arda (Vite 7.3.8) 0 of 27; `index.html` differs in both, as it should.
+- **Changed: the copies are written as a minifier would** (#63). For a minified
+  (one-line) chunk the copied bindings take the shortest names free in both
+  codes (0.15.6: `$oc0`, `$oc1`, …, an alias where the importer's name was a
+  word of the chunk, and `;;`). All 45 maps under Vite, each map's chunk and
+  what it loads beyond the first screen, gzip summed: 36,461 → 35,146 B
+  (Mollweide 937 → 905, Winkel tripel 1,195 → 1,141). `names: 'readable'` keeps
+  `$oc…` (the default for code on several lines, as Rollup without a minifier
+  writes it).
+- **Changed: `firstScreenGuard()` passes the bundler's own modules** (#66): an
+  id that starts with `\0` (`BUNDLER_MODULES`: Rolldown's
+  `\0rolldown/runtime.js`, which Vite 8.4 puts in the first chunk of a site with
+  a CommonJS dependency, Vite's preload helper, Rollup's CommonJS helpers) is
+  always allowed, also by `misplacedModules`. An `allow: /^\0/` (Homo) or
+  `allow: /^\0?rolldown\/runtime\.js$/` (Warhammer) can go. **An output built as
+  one file is not checked**: under `inlineDynamicImports`, `codeSplitting:
+  false`, or the `iife` or `umd` format (Vite's default for a worker) the
+  report is empty. A worker built with `worker.format: 'es'` is checked as
+  before.
+- **`precompressAssets({dir, out, quality, include, concurrency})`** (#61)
+  compresses each file of `dir` that `include` takes at Brotli quality 11 (Node's
+  zlib), checks that each copy decodes to the built bytes (or throws), and
+  places the copies: `out: 'vercel'` (default) moves each file to
+  `<dir>-identity/` and writes its copy to `<dir>-br/`; `{br, identity}` names
+  the two; `'sibling'` writes `<file>.br` beside each file (nginx
+  `brotli_static`, Caddy). The default `include` is `PRECOMPRESS_FILES`: `.js`,
+  `.mjs`, `.cjs`, `.css`, `.json`, **`.map`, `.svg`, `.txt`**, `.xml`, `.wat`.
+  `vercelBrotliRoutes({path, br, identity, extensions, cacheControl})` gives
+  the vercel.json `rewrites` and `headers` that serve them (put them before the
+  project's own), and `ACCEPTS_BROTLI` is the `Accept-Encoding` pattern of the
+  sites' rules (refuses `br;q=0`).
+  **⚠ A site that keeps its own vercel.json rules for `js|css|json` only must
+  pass `include` with the same extensions** (`include: /\.(?:js|css|json)$/`):
+  with the default, its `.svg`, `.map` and `.txt` files are moved out of `dir`
+  and no rule of the site sends their URLs to the new directories, so they
+  answer **404**. Rules from `vercelBrotliRoutes()` with its default
+  `extensions` cover the default `include`; pass the same list to both.
+- **Two ways to register a map loaded on demand** (#64; nothing changed in the
+  library): `import('…/projections/<id>').then(m => m.register())` puts
+  nothing in the first chunk and the registration in each map's chunk;
+  `registerProjection(m.definition)` puts the registration once in the first
+  chunk and only the definition in each map's chunk (about −100 B gzip per map,
+  +50 B once). A page that loads maps on demand often takes the second; a page
+  that should carry nothing for maps it may never load (Evo's workers) keeps
+  `register()`. Both give the same registry.
+- **Sizes**: `/bundler` is build time only and is measured for Node: the entry
+  20.3 → 27.9 kB minified, 7.4 → 10.7 kB gzip (+3,244 B); `copySharedChunks`
+  +1,873 B gzip (with `renameChanged`), `firstScreenGuard` +80 B,
+  `splitModules` +3 B; `precompressAssets` 1.0 kB, `vercelBrotliRoutes` 0.5 kB,
+  `renameChanged` 1.3 kB gzip. No plugin import carries the precompression or
+  zlib. **Browser entries: unchanged.**
+
 Added in 0.15.6 (four lines of work merged on `next` from 0.15.5: graticule
 labels and the select tool, the `/bundler` plugins, projection bounds and
 centre scales, and the view culling in development; the write-ups are
