@@ -47,7 +47,8 @@ test('each new entry takes only what it needs', async () => {
   expect(frames).not.toMatch(/from\s*"/)
   // Small enough to ship on a first screen: gzip sizes of these probes stay under these bounds.
   const sizes = Object.fromEntries([['seeds', seeds], ['days', days], ['frames', frames]].map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))
-  expect(sizes.seeds).toBeLessThan(8000)
+  // 0.18.0: +0.7 kB for cells past a hemisphere (docs/bodies-0180.md).
+  expect(sizes.seeds).toBeLessThan(8500)
   expect(sizes.days).toBeLessThan(2500)
   expect(sizes.frames).toBeLessThan(2000)
 }, 60000)
