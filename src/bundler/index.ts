@@ -16,7 +16,7 @@
 
 import {declaredNames, propertyTargets, references, type Context, type Node} from './ast'
 
-export {copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, type CopiedChunk, type CopyChunksOptions, type CopySharedChunksOptions, type CopySharedChunksPlugin} from './copy'
+export {copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, type CopiedChunk, type CopyCandidate, type CopyChunksOptions, type CopySharedChunksOptions, type CopySharedChunksPlugin} from './copy'
 export {renameChanged, hashIn, type HashedChunk, type RenamedFile, type RenameOptions, type RenameResult} from './rename'
 export {ACCEPTS_BROTLI, PRECOMPRESS_FILES, precompressAssets, vercelBrotliRoutes, type PrecompressedFile, type PrecompressOptions, type PrecompressResult, type VercelBrotliOptions, type VercelRoutes} from './precompress'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'

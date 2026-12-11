@@ -128,6 +128,17 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
 - **Which chunks.** A chunk that no entry loads statically, that is not itself loaded with `import()`,
   whose rendered code (minified, if the build minifies) is at most `maxBytes` (default
   `DEFAULT_COPY_MAX_BYTES`, 1024) and that passes the checks below. `include(moduleIds)` narrows it.
+  Since 0.15.8 (#70) `maxBytes` may also be a function that gives each chunk its own limit, told the
+  chunk's `fileName`, `moduleIds` and `bytes` (the length compared); a site that wants a larger d3
+  chunk copied raises the limit for d3 alone, with one plugin instead of two:
+
+  ```ts
+  copySharedChunks({maxBytes: ({moduleIds}) =>
+    moduleIds.every(id => /[\\/]node_modules[\\/]d3-/.test(id)) ? 2048 : DEFAULT_COPY_MAX_BYTES})
+  ```
+
+  A function that returns something other than a number copies nothing; the default and a number
+  copy as 0.15.7 did, byte for byte.
 - **What happens.** Each importer gets the statements it needs (what it imports and what they read),
   renamed apart, in place of its import of the chunk; the chunk's own imports come with them. Since
   0.15.7 (#63) a minified chunk (one line) is copied as a minifier would write it: the shortest names
@@ -163,6 +174,16 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   every asset that named an old name are rewritten; Vite, which writes its preload lists, its manifest
   and the HTML after this, reads the new names. A name without a hash (`[name].js`) is kept. `onRename`
   is told what was renamed.
+- **An entry without a hash (0.15.8 review).** Rollup's `entryFileNames: '[name].js'` or Vite's
+  `output.entryFileNames: 'main.js'` keeps its name while its code names the renamed chunks: `main.js`
+  has one content with the plugin and another without, the one name that does (checked under Rollup and
+  Vite 8.4.2: every hashed name in both builds holds one content, `main.js` differs, and every chunk
+  the new `main.js` names exists). A browser that keeps an old `main.js` asks for the chunks it names;
+  if the deploy that removed them is live, they are 404s. This is so for any unhashed entry whose chunks
+  are hashed, with or without the plugin, but turning the plugin on or off is such a change. Either give
+  the entry a hash (Vite's default `assets/[name]-[hash].js`, loaded by the HTML, which is then the only
+  file without one) or serve every unhashed file with `Cache-Control: no-cache` (it may be stored, but is
+  checked each time) and keep hashed files `immutable`. The HTML is such a file in every Vite site.
 
 Rollup puts a module that only one module imports into that module's chunk, so the part of #58 about
 a d3 part "statically referenced by one module" needs nothing more: a part or module ends in a chunk of
@@ -405,6 +426,14 @@ With 0.15.7:
   atlas sites' map pickers) saves about 100 B gzip per map with `registerProjection(m.definition)` in the
   `import()` callback instead of `m.register()`, for about 50 B once in the first chunk
   (`docs/bundler-0157.md`, #64). Evo's workers keep `register()`.
+
+With 0.15.8:
+
+- **Solar.** Its d3 chunk of 1,274 B is over the default 1,024: drop the second `copySharedChunks()`
+  instance and give the one plugin `maxBytes: ({moduleIds}) => moduleIds.every(isD3) ? 2048 :
+  DEFAULT_COPY_MAX_BYTES` (`docs/bundler-0158.md`, #70).
+- **Any site with an entry or worker named without a hash** (`main.js`, `sw.js`): serve it with
+  `Cache-Control: no-cache`, or name it with a hash, before turning `copySharedChunks()` on or off.
 
 ## How to repeat
 

@@ -25,8 +25,13 @@ import {renameChanged, type RenamedFile, type RenameOptions} from './rename'
 export type {RenamedFile} from './rename'
 
 export interface CopyChunksOptions {
-  /** The largest chunk copied, in characters of its rendered (minified, when the build minifies) code. */
-  maxBytes?: number
+  /**
+   * The largest chunk copied, in characters of its rendered (minified, when the build minifies) code: one number for
+   * every chunk, or a function that gives each chunk its own (#70), from its name, the ids of its modules and its
+   * length, for instance a larger one for a chunk of d3 modules only:
+   * `maxBytes: ({moduleIds}) => moduleIds.every(id => /[\\/]node_modules[\\/]d3-/.test(id)) ? 2048 : DEFAULT_COPY_MAX_BYTES`.
+   */
+  maxBytes?: number | ((chunk: CopyCandidate) => number)
   /** Which chunks may be copied, by the ids of the modules in them; the default takes every chunk that passes the checks. */
   include?: (moduleIds: readonly string[]) => boolean
   /**
@@ -39,6 +44,13 @@ export interface CopyChunksOptions {
   hashCharacters?: RenameOptions['hashCharacters']
   /** Told of each chunk renamed because its code changed, or named one that was (see `renameChanged`). */
   onRename?: (renamed: RenamedFile[]) => void
+}
+/** What a `maxBytes` function is told of a chunk that could be copied. */
+export interface CopyCandidate {
+  fileName: string
+  moduleIds: readonly string[]
+  /** The length of its rendered code, in characters: what is compared with the limit. */
+  bytes: number
 }
 /** The default `maxBytes`: d3-geo-projection's math.js is 488 characters minified, 838 unminified. */
 export const DEFAULT_COPY_MAX_BYTES = 1024
@@ -307,6 +319,8 @@ export interface CopiedChunk {fileName: string; into: string[]; dropped: boolean
  */
 export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, options: CopyChunksOptions = {}, moveKeys = true): CopiedChunk[] {
   const maxBytes = options.maxBytes ?? DEFAULT_COPY_MAX_BYTES
+  const limit = typeof maxBytes === 'number' ? () => maxBytes
+    : (chunk: Chunk, moduleIds: readonly string[]) => maxBytes({fileName: chunk.fileName, moduleIds, bytes: chunk.code.length})
   const done: CopiedChunk[] = []
   const edited = new Set<string>()
   for (let changed = true; changed;) {
@@ -326,11 +340,12 @@ export function copyChunks(bundle: Bundle, parse: (code: string) => unknown, opt
       return false
     }
     for (const chunk of chunks) {
-      if (chunk.isEntry || chunk.isDynamicEntry || first.has(chunk.fileName) || chunk.map || chunk.code.length > maxBytes) continue
+      if (chunk.isEntry || chunk.isDynamicEntry || first.has(chunk.fileName) || chunk.map) continue
       if (chunk.dynamicImports.length || chunk.viteMetadata?.importedCss?.size || chunk.viteMetadata?.importedAssets?.size) continue
       const importers = chunks.filter(other => other !== chunk && other.imports.includes(chunk.fileName))
       if (!importers.length || chunks.some(other => other.dynamicImports.includes(chunk.fileName))) continue
       const ids = chunk.moduleIds ?? Object.keys(chunk.modules)
+      if (!(chunk.code.length <= limit(chunk, ids))) continue
       if (options.include && !options.include(ids)) continue
       let program: Node
       try { program = parse(chunk.code) as Node } catch { continue }
