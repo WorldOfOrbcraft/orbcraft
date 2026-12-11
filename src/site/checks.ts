@@ -12,7 +12,9 @@ import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {join, relative} from 'node:path'
 import {PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets, type PrecompressResult} from '../bundler/precompress'
 import {checkVercelIgnore, type VercelIgnoreOptions} from './ignore'
+import {measureFirstScreen, type FirstScreenOptions} from './budget'
 import {checkLicensing, type LicensingCheckOptions} from './licensing'
+import type {SitePerfOptions} from './perf'
 import type {SmokeOptions} from './smoke'
 import {formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
 
@@ -32,6 +34,10 @@ export interface SiteConfig {
   vercelignore?: Omit<VercelIgnoreOptions, 'root'> | false
   /** docs/licensing.md (path relative to the root, default `docs/licensing.md`); false to skip. */
   licensing?: (LicensingCheckOptions & {path?: string}) | false
+  /** 0.18.0: the first-screen size budget (`first-screen` checker, `orbcraft-site size`); unset or false: not checked. */
+  firstScreen?: FirstScreenOptions | false
+  /** 0.18.0: pages measured by `orbcraft-site perf`, with their budgets; pages default to `routes`. */
+  perf?: SitePerfOptions
   /** The site's own checkers, run after the built-in and registered ones. */
   checks?: readonly SiteChecker[]
 }
@@ -56,6 +62,8 @@ export interface SiteChecker {
   name: string
   /** Default true; false runs it only when asked for by name. */
   default?: boolean
+  /** 0.18.0: false when the configuration does not use it (no budget set): then it is not run, even by name, and not listed as run. */
+  applies?(config: SiteConfig): boolean
   run(context: SiteContext): readonly SiteIssue[] | Promise<readonly SiteIssue[]>
 }
 
@@ -89,7 +97,7 @@ export function siteVercelConfig(config: SiteConfig): VercelConfig | null {
   return vercelSiteConfig({...options, extensions: options.extensions ?? SITE_PRECOMPRESS_EXTENSIONS})
 }
 
-/** The built-in checkers: vercel-json, vercelignore, licensing. */
+/** The built-in checkers: vercel-json, vercelignore, licensing, first-screen (0.18.0). */
 export const SITE_CHECKERS: readonly SiteChecker[] = [
   {name: 'vercel-json', run(context) {
     const expected = siteVercelConfig(context.config)
@@ -115,6 +123,11 @@ export const SITE_CHECKERS: readonly SiteChecker[] = [
     if (text === null) return [{checker: 'licensing', severity: 'error', file: path, message: `${path} is missing`}]
     return checkLicensing(text, {...options, file: path})
   }},
+  {name: 'first-screen', applies: config => !!config.firstScreen, run(context) {
+    // A build checker: nothing to measure before a build.
+    if (!context.config.firstScreen || !context.built) return []
+    return measureFirstScreen(context.dist, {precompressed: context.config.vercel === false ? undefined : precompressedFolders(context.config.vercel ?? {}).map(f => f.path), ...context.config.firstScreen}).issues
+  }},
 ]
 
 export interface SiteCheckReport {ok: boolean; issues: SiteIssue[]; ran: string[]}
@@ -137,7 +150,7 @@ export async function runSiteChecks(config: SiteConfig, options: {only?: readonl
     const checker = all.get(name)
     if (!checker) throw new RangeError(`runSiteChecks: no checker ${JSON.stringify(name)} (known: ${[...all.keys()].join(', ')})`)
     return checker
-  }) : [...all.values()].filter(checker => checker.default !== false)
+  }).filter(checker => checker.applies?.(config) !== false) : [...all.values()].filter(checker => checker.default !== false && checker.applies?.(config) !== false)
   const issues: SiteIssue[] = []
   for (const checker of chosen) {
     try { issues.push(...await checker.run(context)) } catch (error) {
