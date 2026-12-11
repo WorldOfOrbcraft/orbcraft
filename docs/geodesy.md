@@ -19,7 +19,7 @@ north; distances in metres, areas in square metres. Nothing changes its inputs.
 | `greatCircleLatitudeAt(a, b, lon)`, `greatCircleLongitudesAt(a, b, lat)` | Crossings with a meridian (its half at `lon`) or a parallel | plane of the circle intersected with the meridian plane or the cone of the parallel; checked against tan φ = tan φ2 sin(λ − λ1) / sin(λ2 − λ1) |
 | `rhumbDistance`, `rhumbBearing`, `rhumbDestination` | Loxodromes, the shorter way round in longitude | isometric latitude ψ = ln tan(π/4 + φ/2), with the cos φ limit along a parallel; a destination past a pole stops at the pole |
 | `sphereArea(object, radius)` | Area of GeoJSON polygons | `d3.geoArea` × R²; agrees with the ellipsoid code at f = 0 to 1e-9 for 300 polygons round poles and across the antimeridian |
-| `sphereLength`, `sphereContains`, `sphereCentroid`, `sphereBounds` | Length, containment, centroid, lon/lat box | d3-geo (`geoLength`, `geoContains`, `geoCentroid`, `geoBounds`); a box across the antimeridian has west > east |
+| `sphereLength`, `sphereContains`, `sphereCentroid`, `sphereBounds` | Length, containment, centroid, lon/lat box | d3-geo (`geoLength`, `geoContains`, `geoCentroid`, `geoBounds`); a box across the antimeridian has west > east; since 0.15.9 `sphereLength` adds the closing edge of each polygon ring, which `geoLength` leaves out |
 | `geodesicCircle(center, radiusMetres, radius, {steps})` | Circle as a polygon | `d3.geoCircle`; every vertex at the radius to 1 mm |
 | `wrapLongitude(lon)` | Longitude into [-180, 180) (180 stays 180) | |
 
@@ -55,6 +55,23 @@ Measured against 1,000 lines (every tenth) of GeographicLib's `GeodTest-short.da
   bearing's ill-conditioning;
 - `c2` matches a 20,000-strip Simpson integral of the ellipsoid's area to 1e-12; an octant is one eighth of it.
 
+## `@dajiaohuang/orbcraft/geodesy/triaxial` (0.15.9)
+
+The triaxial geodesy for the body `triaxialEllipsoid({a, b, c, latitude})` of `/guides` (the one `nightHemisphere`,
+`scaleBar` and `triaxialDistortion` take), in one entry; `/geodesy` keeps its three triaxial geodesic functions, and
+what is new in 0.15.9 is only here, so importing all of `/geodesy` carries none of it. Method, sources and measured errors:
+[geodesy-0159.md](geodesy-0159.md).
+
+| Function | Purpose | Method and accuracy |
+| --- | --- | --- |
+| `triaxialGeodesicDirect`, `triaxialGeodesicInverse`, `triaxialGeodesicCut` | Geodesics (as in `/geodesy`) | integrated; the inverse certified shortest by the cut point ([geodesy-0158.md](geodesy-0158.md)) |
+| `triaxialPolygonArea(body, polygon)` | Area of geodesic polygons, d3 orientation | Gauss map, closed form per radian of the normal's longitude, Green's theorem along the integrated geodesics; 1e-13 against d3 on a sphere, 1e-12 against Karney on spheroids, Legendre's formula for the whole surface |
+| `triaxialLength(body, geojson)` | Length along inverse geodesics | sum of the inverse; Karney's triaxial test set to 1e-13 |
+| `triaxialSurfaceArea(body)` | Whole surface | trapezoidal rule on the closed form; Legendre's formula to 2e-16 |
+| `triaxialGeodesicLine(body, a, b, {steps})` | The inverse geodesic as a LineString | |
+| `triaxialGeodesicCircle(body, center, radius, {steps})` | Geodesic circle | correct beyond the cut locus: every vertex at the radius by the shortest path |
+| `triaxialRhumbDestination`, `triaxialRhumbInverse` | Rhumb lines: constant azimuth to the body's meridians | Runge-Kutta on the direction field, Newton for the inverse; the ellipsoid's loxodrome on a spheroid to µm; not a straight line on any map of a triaxial body |
+
 ## `@dajiaohuang/orbcraft/guides`
 
 | Function | Purpose |
@@ -77,12 +94,14 @@ cos c on the central meridian; to 1e-6.
 
 ## Not supported
 
-- Prolate ellipsoids (f < 0); rhumb lines and geodesic circles on the ellipsoid (sphere only).
-- Distortion and indicatrices of a map of an ellipsoid: `/guides` measures them against a sphere. Scale bars and
-  night take a triaxial ellipsoid (oblate and prolate spheroids among them). Geodesics on a triaxial body
-  (`triaxialGeodesicDirect`, `triaxialGeodesicInverse`, `triaxialGeodesicCut`) are integrated, not Karney's elliptic
-  solution, and have no polygon areas, rhumb lines or circles. Since 0.15.8 the inverse is **certified the shortest by
-  the cut-point criterion** (Itoh–Kiyohara 2004, Jacobi): the code checks the criterion along the geodesic it
-  computed; the theorem is cited, not proved in code. Where it cannot certify, the answer has `shortest: false`
-  (docs/geodesy-0158.md).
+- Prolate ellipsoids (f < 0) in `Ellipsoid`; rhumb lines and geodesic circles on an ellipsoid of revolution go through the
+  triaxial entry (a = b), not `Ellipsoid`.
+- `distortion` and `tissotIndicatrices` measure against a sphere; for a triaxial body (oblate and prolate spheroids
+  among them) use `triaxialDistortion` and `groundFrame`, and for indicatrices `triaxialGeodesicCircle` with them (recipe in
+  [geodesy-0159.md](geodesy-0159.md)). Scale bars and night take the
+  body directly. Geodesics on a triaxial body are integrated, not Karney's elliptic solution; since 0.15.8 the inverse
+  is **certified the shortest by the cut-point criterion** (Itoh–Kiyohara 2004, Jacobi): the code checks the criterion
+  along the geodesic it computed; the theorem is cited, not proved in code. Where it cannot certify, the answer has
+  `shortest: false` (docs/geodesy-0158.md). Containment, centroid and bounds have no triaxial version
+  (docs/geodesy-0159.md).
 - Placing graticule labels on the edge of a projected frame: labels are anchors on the sphere.

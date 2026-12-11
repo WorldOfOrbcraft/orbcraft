@@ -247,6 +247,10 @@
       "types": "./dist/types/geodesy/index.d.ts",
       "import": "./dist/geodesy.js"
     },
+    "./geodesy/triaxial": {
+      "types": "./dist/types/geodesy/triaxialEntry.d.ts",
+      "import": "./dist/geodesy-triaxial.js"
+    },
     "./guides": {
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"
