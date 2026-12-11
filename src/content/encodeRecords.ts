@@ -72,7 +72,7 @@ function geometryIndex(geometry: RecordGeometry | null | undefined, into: Collec
   return g
 }
 
-function writeRecords(groups: Record<string, unknown>[] | null, lists: readonly (readonly GeometryRecord[])[], options: RecordEncodeOptions): Uint8Array {
+function writeRecords(groups: Record<string, unknown>[] | null, lists: readonly (readonly GeometryRecord[])[], options: RecordEncodeOptions): Uint8Array<ArrayBuffer> {
   let digits = options.digits
   if (digits !== undefined && (!Number.isInteger(digits) || digits < 0 || digits > 15)) throw new RangeError('digits must be an integer from 0 to 15')
   const collected: Collected = {geometries: [], indexOf: new Map(), coords: []}
@@ -128,7 +128,8 @@ function writeRecords(groups: Record<string, unknown>[] | null, lists: readonly 
     if (type === 0) position(three)
     else nested(geometry.coordinates as unknown[], DEPTH[type], three)
   }
-  return out.done()
+  // `done` slices a fresh array, so the bytes own an ArrayBuffer of their own: typed so, for `decodeRecords(bytes.buffer)`.
+  return out.done() as Uint8Array<ArrayBuffer>
 }
 
 /**
@@ -136,7 +137,7 @@ function writeRecords(groups: Record<string, unknown>[] | null, lists: readonly 
  * that several records hold is written once and decoded as one object. Records are written with `JSON.stringify`
  * (functions, `undefined` and class instances do not survive it); inputs are not changed.
  */
-export function encodeRecords(records: readonly GeometryRecord[], options: RecordEncodeOptions = {}): Uint8Array {
+export function encodeRecords(records: readonly GeometryRecord[], options: RecordEncodeOptions = {}): Uint8Array<ArrayBuffer> {
   return writeRecords(null, [records], options)
 }
 
@@ -144,7 +145,7 @@ export function encodeRecords(records: readonly GeometryRecord[], options: Recor
  * Encodes region layers whose regions may overlap or leave gaps (special areas, zones of influence), with every
  * field of a layer kept. For a partition `encodeRegionLayers` is smaller: it stores each shared edge once.
  */
-export function encodeRecordLayers(layers: RegionLayer | readonly RegionLayer[], options: RecordEncodeOptions = {}): Uint8Array {
+export function encodeRecordLayers(layers: RegionLayer | readonly RegionLayer[], options: RecordEncodeOptions = {}): Uint8Array<ArrayBuffer> {
   const list: readonly RegionLayer[] = Array.isArray(layers) ? layers : [layers as RegionLayer]
   return writeRecords(list as unknown as Record<string, unknown>[], list.map(layer => layer.regions), options)
 }
