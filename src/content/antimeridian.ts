@@ -134,16 +134,55 @@ export interface SplitOptions {
    * as d3 draws it (#108: a layer moved from a polar plane and wound for d3).
    */
   caps?: 'nearer' | 'd3'
+  /**
+   * Degrees (0.20.0, #172): of a polygon's two rings round the pole axis, one whose every point lies within this of
+   * one pole (world-atlas's Antarctica: a ring at -89.999° with the coastline as its hole) is read as that pole, so
+   * the polygon reaches the pole (the cap between the other ring and it) instead of stopping short of it, and its
+   * edge along the pole is a seam (`isSeamStep`). Each such ring is reported to `onPoleSnap`. Default 0: off.
+   */
+  poleSnap?: number
+  /** Called for every ring `poleSnap` read as a pole. */
+  onPoleSnap?: (snap: PoleSnap) => void
+}
+/** A ring read as a pole (`SplitOptions.poleSnap`). */
+export interface PoleSnap {
+  /** The region's id (from `splitLayerAtAntimeridian`). */
+  region?: string
+  /** Index of the polygon in the geometry, and of the ring in the polygon. */
+  polygon: number
+  ring: number
+  pole: 90 | -90
+  /** The ring's latitude farthest from the pole: how much ground the snap gave the polygon. */
+  latitude: number
 }
 
 /** Parts of one polygon of the sphere as polygons of the plane, or null when it needs no cut. */
-function splitPolygon(polygon: readonly Position[][], caps: SplitOptions['caps']): Position[][][] | null {
-  const rings = polygon.map(openRing).filter(ring => ring.length >= 3)
+function splitPolygon(polygon: readonly Position[][], options: SplitOptions, index: number): Position[][][] | null {
+  const caps = options.caps
+  const source: number[] = [], rings: Position[][] = []
+  polygon.forEach((input, k) => {const ring = openRing(input); if (ring.length >= 3) {rings.push(ring); source.push(k)}})
   if (!rings.some(ring => ring.some((p, i) => Math.abs(p[0] - ring[i ? i - 1 : ring.length - 1][0]) > 180))) return null
   const unwrapped = rings.map(unwrap)
-  const around = unwrapped.filter(r => r.turns !== 0), plain = unwrapped.filter(r => r.turns === 0)
+  let around = unwrapped.filter(r => r.turns !== 0)
+  const plain = unwrapped.filter(r => r.turns === 0)
   if (unwrapped.some(r => Math.abs(r.turns) > 1)) throw new RangeError('splitAtAntimeridian: a ring winds more than once around the pole axis')
   if (around.length > 2) throw new RangeError('splitAtAntimeridian: a polygon has more than two rings around the pole axis')
+  let snapPole: 90 | -90 | undefined
+  const snap = options.poleSnap ?? 0
+  if (snap > 0 && around.length === 2) {
+    // A ring hugging one pole is that pole: the polygon is the cap between the other ring and it (#172).
+    const near = around.map(r => {
+      let lo = Infinity, hi = -Infinity
+      for (const p of r.points) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
+      return lo >= 90 - snap ? {pole: 90 as const, latitude: lo} : hi <= -90 + snap ? {pole: -90 as const, latitude: hi} : null
+    })
+    const k = near[0] && !near[1] ? 0 : near[1] && !near[0] ? 1 : -1
+    if (k >= 0) {
+      snapPole = near[k]!.pole
+      options.onPoleSnap?.({polygon: index, ring: source[unwrapped.indexOf(around[k])], pole: snapPole, latitude: near[k]!.latitude})
+      around = [around[1 - k]]
+    }
+  }
   const input: P[][] = []
   const orient = (ring: P[], exterior: boolean) => (area(ring) > 0) === exterior ? ring : ring.slice().reverse()
   if (around.length) {
@@ -161,7 +200,7 @@ function splitPolygon(polygon: readonly Position[][], caps: SplitOptions['caps']
       // The smaller cap: the pole on the side of most of the curve, measured on the sphere.
       let south = 0
       for (let i = 0; i + 1 < curve.length; i++) south += (curve[i + 1][0] - curve[i][0]) * (1 + Math.sin((curve[i][1] + curve[i + 1][1]) * Math.PI / 360))
-      const pole = caps === 'd3' ? (around[0].turns > 0 ? -90 : 90) : south <= 2 * (curve[curve.length - 1][0] - curve[0][0]) - south ? -90 : 90
+      const pole = snapPole ?? (caps === 'd3' ? (around[0].turns > 0 ? -90 : 90) : south <= 2 * (curve[curve.length - 1][0] - curve[0][0]) - south ? -90 : 90)
       ring = [...curve, [curve[curve.length - 1][0], pole, NaN], [curve[0][0], pole, NaN]]
     } else {
       // The band between two rings: the lower one east, the upper one back west.
@@ -230,8 +269,8 @@ export function splitAtAntimeridian(geometry: Polygon | MultiPolygon, options: S
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
   let changed = false
   const out: Position[][][] = []
-  for (const polygon of polygons) {
-    const parts = splitPolygon(polygon, options.caps)
+  for (let k = 0; k < polygons.length; k++) {
+    const polygon = polygons[k], parts = splitPolygon(polygon, options, k)
     if (parts) {changed = true; out.push(...parts)} else out.push(polygon)
   }
   if (!changed) return geometry
@@ -241,7 +280,8 @@ export function splitAtAntimeridian(geometry: Polygon | MultiPolygon, options: S
 /** Every region of a layer through `splitAtAntimeridian`; regions that need no cut are the same objects. */
 export function splitLayerAtAntimeridian(layer: RegionLayer, options: SplitOptions = {}): RegionLayer {
   return {...layer, regions: layer.regions.map((region): Region => {
-    const geometry = splitAtAntimeridian(region.geometry, options)
+    const report = options.onPoleSnap
+    const geometry = splitAtAntimeridian(region.geometry, report ? {...options, onPoleSnap: snap => report({...snap, region: region.id})} : options)
     return geometry === region.geometry ? region : {...region, geometry}
   })}
 }

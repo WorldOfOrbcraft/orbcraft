@@ -1,8 +1,12 @@
 import {describe, expect, test} from 'bun:test'
 import {
-  buildRegionTopology, checkRegionTopology, decodeRegionLayers, decodeRegionTopology, encodeRegionLayers, encodeRegionTopology,
+  buildRegionTopology as buildTopology, checkRegionTopology, decodeRegionLayers, decodeRegionTopology, encodeRegionLayers as encodeLayers, encodeRegionTopology,
   rankRegionTopology, topologyAtLevel, topologyToLayers, REGION_ENCODING_FORMAT, SHARED_REGION_ENCODING_FORMAT,
 } from '../../src/content/index.ts'
+
+// These check the format with the source's ring starts kept: 0.20.0 made junction starts the default (#161).
+const buildRegionTopology = (layers, options = {}) => buildTopology(layers, {ringStarts: true, ...options})
+const encodeRegionLayers = (layers, options = {}) => encodeLayers(layers, {ringStarts: true, ...options})
 
 const SIZE = 5
 /** The corners of a SIZE×SIZE grid of unit cells, moved a little off the lattice; neighbours share them exactly. */

@@ -414,12 +414,14 @@ describe('#104 coarse and full files', () => {
     expect(set.levels.map(l => l.tolerance)).toEqual([0.2, 0.02, 0])
     expect(set.levels.map(l => l.file)).toEqual(['regions-0.bin', 'regions-1.bin', 'regions-2.bin'])
     expect(set.levels.map(l => l.bytes)).toEqual(files.map(f => f.length))
-    for (const file of files) {
+    files.forEach((file, k) => {
       const [decoded] = decodeRegionLayers(file)
       expect(checkRegionTopology(decoded)).toEqual([])
-      expect(Math.abs(decoded.regions.reduce((s, r) => s + regionArea(r), 0) - 200)).toBeLessThan(200 * 1e-9)
+      // The full file is the box exactly; a coarse one within its tolerance along the box's perimeter (60): since 0.20.0
+      // (#161) the box's corners are no arc ends unless a ring happens to start there, and simplification may cut them.
+      expect(Math.abs(decoded.regions.reduce((s, r) => s + regionArea(r), 0) - 200)).toBeLessThan(200 * 1e-9 + set.levels[k].tolerance * 60)
       expect(decoded.regions.map(r => r.id)).toEqual(fine.regions.map(r => r.id))
-    }
+    })
     expect(files[2]).toEqual(encodeRegionLayers(fine))
     expect(files[0].length * 5).toBeLessThan(files[2].length)
     console.log(`#104 regions: ${fine.regions.length} regions, levels ${set.levels.map(l => `${l.tolerance}:${l.bytes} B`).join(', ')} in ${ms.toFixed(0)} ms`)
