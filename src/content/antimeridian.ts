@@ -126,8 +126,18 @@ function unwrap(ring: readonly Position[]): {points: P[]; turns: number} {
 const moved = (ring: readonly P[], k: number): P[] => ring.map(p => [p[0] + 360 * k, p[1], p[2]])
 const COPIES = [-2, -1, 0, 1, 2]
 
+export interface SplitOptions {
+  /**
+   * Which cap a ring alone round the pole axis bounds. `nearer` (default): the smaller of the two, whichever way the
+   * ring runs. `d3`: the cap on the ring's right, as d3 reads a sphere (a ring running west bounds the northern cap,
+   * one running east the southern), so a polygon wound for d3 that covers more than a hemisphere round a pole is cut
+   * as d3 draws it (#108: a layer moved from a polar plane and wound for d3).
+   */
+  caps?: 'nearer' | 'd3'
+}
+
 /** Parts of one polygon of the sphere as polygons of the plane, or null when it needs no cut. */
-function splitPolygon(polygon: readonly Position[][]): Position[][][] | null {
+function splitPolygon(polygon: readonly Position[][], caps: SplitOptions['caps']): Position[][][] | null {
   const rings = polygon.map(openRing).filter(ring => ring.length >= 3)
   if (!rings.some(ring => ring.some((p, i) => Math.abs(p[0] - ring[i ? i - 1 : ring.length - 1][0]) > 180))) return null
   const unwrapped = rings.map(unwrap)
@@ -151,7 +161,7 @@ function splitPolygon(polygon: readonly Position[][]): Position[][][] | null {
       // The smaller cap: the pole on the side of most of the curve, measured on the sphere.
       let south = 0
       for (let i = 0; i + 1 < curve.length; i++) south += (curve[i + 1][0] - curve[i][0]) * (1 + Math.sin((curve[i][1] + curve[i + 1][1]) * Math.PI / 360))
-      const pole = south <= 2 * (curve[curve.length - 1][0] - curve[0][0]) - south ? -90 : 90
+      const pole = caps === 'd3' ? (around[0].turns > 0 ? -90 : 90) : south <= 2 * (curve[curve.length - 1][0] - curve[0][0]) - south ? -90 : 90
       ring = [...curve, [curve[curve.length - 1][0], pole, NaN], [curve[0][0], pole, NaN]]
     } else {
       // The band between two rings: the lower one east, the upper one back west.
@@ -214,12 +224,12 @@ function inRing(p: Position, ring: readonly Position[]): boolean {
  * cut parts run counter-clockwise and their holes clockwise; polygons that need no cut are kept
  * as they are (the same arrays). Returns the input itself when nothing needs a cut.
  */
-export function splitAtAntimeridian(geometry: Polygon | MultiPolygon): Polygon | MultiPolygon {
+export function splitAtAntimeridian(geometry: Polygon | MultiPolygon, options: SplitOptions = {}): Polygon | MultiPolygon {
   const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
   let changed = false
   const out: Position[][][] = []
   for (const polygon of polygons) {
-    const parts = splitPolygon(polygon)
+    const parts = splitPolygon(polygon, options.caps)
     if (parts) {changed = true; out.push(...parts)} else out.push(polygon)
   }
   if (!changed) return geometry
@@ -227,9 +237,9 @@ export function splitAtAntimeridian(geometry: Polygon | MultiPolygon): Polygon |
 }
 
 /** Every region of a layer through `splitAtAntimeridian`; regions that need no cut are the same objects. */
-export function splitLayerAtAntimeridian(layer: RegionLayer): RegionLayer {
+export function splitLayerAtAntimeridian(layer: RegionLayer, options: SplitOptions = {}): RegionLayer {
   return {...layer, regions: layer.regions.map((region): Region => {
-    const geometry = splitAtAntimeridian(region.geometry)
+    const geometry = splitAtAntimeridian(region.geometry, options)
     return geometry === region.geometry ? region : {...region, geometry}
   })}
 }

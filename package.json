@@ -120,6 +120,14 @@
       "types": "./dist/types/content/union.d.ts",
       "import": "./dist/content-union.js"
     },
+    "./content/levels": {
+      "types": "./dist/types/content/levels.d.ts",
+      "import": "./dist/content-levels.js"
+    },
+    "./content/sphere-surface": {
+      "types": "./dist/types/content/sphereSurface.d.ts",
+      "import": "./dist/content-sphere-surface.js"
+    },
     "./data/geotiff": {
       "types": "./dist/types/data/geotiff.d.ts",
       "import": "./dist/data-geotiff.js"
