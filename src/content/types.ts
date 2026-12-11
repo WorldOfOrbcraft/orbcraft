@@ -1,4 +1,4 @@
-import type {Geometry, LineString} from 'geojson'
+import type {Geometry, LineString, MultiLineString, MultiPolygon, Polygon} from 'geojson'
 import type {LonLat} from '../core/types'
 
 /** Bilingual reader text. Applications choose the language; English is required. */
@@ -46,6 +46,14 @@ export interface AgeInterval {
    * can be carried through (`resolveRelativeTimes`).
    */
   relative?: RelativeTime
+  /**
+   * 0.19.0: a span whose two ends are stated each relative to its own anchor ("from five hundred
+   * years after the Cataclysm to the fall of Acheron"). `older` is the older bound of the reading
+   * of `relativeOlder`, `younger` the younger bound of `relativeYounger` (widest readings; an open
+   * far bound stays open). Either may be given alone; neither goes with `relative`.
+   */
+  relativeOlder?: RelativeTime
+  relativeYounger?: RelativeTime
 }
 /**
  * How a source words a time relative to an anchor (0.17.0). `amount` is in axis units (years on
@@ -128,6 +136,16 @@ export interface ClaimLink {
   figure?: string
   quote?: string
   /** 0.17.0: where in the source, for sources that have no pages (a game, a wiki page, a map sheet). */
+  locator?: CitationLocator
+}
+/**
+ * Where a thing is found in a source, without a claim (0.19.0): the one-line pointer of a
+ * names-only site ("Universe page Piltover", "world map, sheet 3"). It says where to look, not
+ * what the source supports: evidence stays in claims. On `ContentEntity.cites` and
+ * `NameRecord.cites`; `source` is the id of a `SourceRecord` of the pack.
+ */
+export interface SourcePointer {
+  source: string
   locator?: CitationLocator
 }
 /** Built-in locator kinds (0.17.0); profiles add others (`ContentProfile.locatorKinds`). */
@@ -286,7 +304,15 @@ export interface PlaceRef {
   placement?: Placement
   /** 0.17.0: which level of a stacked place (an undercity below, a sky city above the same point). */
   level?: PlaceLevel
+  /**
+   * 0.19.0: the drawn shape of a place that is not a point (a mountain range, a river, a marsh),
+   * in the coordinates of `frame`; `position` stays its anchor (where a marker or label goes) and
+   * one `placement` covers the whole shape.
+   */
+  geometry?: PlaceGeometry
 }
+/** Shapes a place may have beside its anchor point (0.19.0). */
+export type PlaceGeometry = LineString | MultiLineString | Polygon | MultiPolygon
 export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef; frame?: string; placement?: Placement}
 /**
  * How much a leg's drawn path is worth: waypoints from evidence, an inferred path, a schematic
@@ -374,6 +400,8 @@ export interface NameRecord {
   claims: string[]
   /** 0.17.0: checked against the source or not; unset says nothing. */
   verification?: NameVerification
+  /** 0.19.0: where the name is found, without a claim (see `SourcePointer`). */
+  cites?: SourcePointer[]
 }
 
 /**
@@ -408,6 +436,8 @@ export interface ContentEntity {
   places?: (PlaceRef & {time?: AgeInterval; claims?: string[]})[]
   /** 0.17.0: the entity is a realm off the map. */
   realm?: RealmInfo
+  /** 0.19.0: where the entity is found in sources, without one claim per entity (see `SourcePointer`). */
+  cites?: SourcePointer[]
   regions?: string[]
   attributes?: Record<string, AttributeValue>
   claims: string[]
