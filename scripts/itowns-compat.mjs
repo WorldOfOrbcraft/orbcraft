@@ -11,10 +11,11 @@ async function exactDependency(name, version, parent) {
   return root
 }
 
+// --help as every orbcraft command takes it (0.20.0, #176): usage on stdout, exit 0; anything else unknown: usage on stderr, exit 2.
+const USAGE = 'Usage: orbcraft-compat [itowns|procedural-planets]\n  applies the patches the library needs to the pinned dependency (default both)\n  --help  this text'
 const target = process.argv[2]
-if (target && !['itowns', 'procedural-planets'].includes(target)) {
-  throw Error('Usage: orbcraft-compat [itowns|procedural-planets]')
-}
+if (['--help', '-h'].includes(target)) {console.log(USAGE); process.exit(0)}
+if (target && !['itowns', 'procedural-planets'].includes(target)) {console.error(USAGE); process.exit(2)}
 const edits = []
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 for (const [spec, file] of Object.entries(manifest.patchedDependencies)) {

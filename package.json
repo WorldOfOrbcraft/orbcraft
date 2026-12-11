@@ -216,6 +216,10 @@
       "types": "./dist/types/server/http.d.ts",
       "import": "./dist/server.js"
     },
+    "./data/bytes": {
+      "types": "./dist/types/data/bytes.d.ts",
+      "import": "./dist/data-bytes.js"
+    },
     "./data/stream": {
       "types": "./dist/types/data/stream.d.ts",
       "import": "./dist/data-stream.js"
@@ -451,6 +455,10 @@
     "./perf": {
       "types": "./scripts/phone-perf.d.mts",
       "import": "./scripts/phone-perf.mjs"
+    },
+    "./perf/steps": {
+      "types": "./dist/types/perf/steps.d.ts",
+      "import": "./dist/perf-steps.js"
     }
   },
   "scripts": {

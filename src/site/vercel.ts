@@ -57,6 +57,12 @@ export interface VercelSiteOptions {
    * add `PRECOMPRESS_DATA_EXTENSIONS` for `.bin`, `.pbf` and `.wasm` (#105).
    */
   extensions?: readonly string[]
+  /**
+   * 0.20.0 (#177): extensions whose fallback copy precompression stores gzip-compressed and the rules send with
+   * `Content-Encoding: gzip` (precompressAssets and vercelBrotliRoutes `gzipFallback`): binary data such as `bin`, so
+   * that the upload holds no uncompressed copy. A subset of `extensions`. Default none.
+   */
+  gzipFallback?: readonly string[]
   /** Other folders of hashed files, served as they are and cached immutable (`/fonts`). */
   hashed?: readonly string[]
   /**
@@ -113,7 +119,7 @@ export function vercelSiteConfig(options: VercelSiteOptions = {}): VercelConfig 
   const page = options.page ?? '/index.html'
   const rewrites: VercelRewrite[] = [], headers: VercelHeaderRule[] = []
   for (const folder of folders) {
-    const routes = vercelBrotliRoutes({path: folder.path, extensions, cacheControl: folder.hashed ? IMMUTABLE : NO_CACHE})
+    const routes = vercelBrotliRoutes({path: folder.path, extensions, cacheControl: folder.hashed ? IMMUTABLE : NO_CACHE, gzipFallback: options.gzipFallback})
     rewrites.push(...routes.rewrites)
     headers.push(...routes.headers)
   }
@@ -351,6 +357,12 @@ export interface LintVercelOptions {
    * run `orbcraft-site precompress` — and its files are linted for everything but their encoding.
    */
   precompressed?: readonly string[]
+  /**
+   * 0.20.0 (#177): the first bytes of a built file (by URL path), to check that a fallback sent with
+   * `Content-Encoding: gzip` is stored gzip-compressed and one sent without is not. Without it, a gzip fallback is
+   * accepted on the rules' word.
+   */
+  head?: (path: string) => Uint8Array | null
 }
 
 /** How far a precompressed folder of a build is (0.19.0): copies of every file, of none, or of some. */
@@ -454,7 +466,13 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
     if (moved.has(path)) {
       const dir = moved.get(path)!
       if (withBr.file !== `${dir}-br${path.slice(dir.length)}` || withBr.headers['content-encoding'] !== 'br') fail(path, 'br', `not served from ${dir}-br with Content-Encoding: br to a client that accepts Brotli`)
-      if (without.file !== `${dir}-identity${path.slice(dir.length)}` || without.headers['content-encoding']) fail(path, 'identity', `not served as built (from ${dir}-identity, without Content-Encoding) to a client without Brotli`)
+      const fallback = without.headers['content-encoding']
+      if (without.file !== `${dir}-identity${path.slice(dir.length)}` || (fallback && fallback !== 'gzip')) fail(path, 'identity', `not served as built (from ${dir}-identity, without Content-Encoding or stored gzip) to a client without Brotli`)
+      else if (options.head) {
+        const head = options.head(without.file), zipped = !!head && head[0] === 0x1f && head[1] === 0x8b
+        if (fallback === 'gzip' && !zipped) fail(path, 'gzip', `sent with Content-Encoding: gzip from ${dir}-identity, but not stored gzip-compressed (precompress with the same gzipFallback)`)
+        if (!fallback && zipped && !/\.(?:gz|tgz)$/i.test(path)) fail(path, 'gzip', `stored gzip-compressed in ${dir}-identity, but sent without Content-Encoding (pass the same gzipFallback to the rules)`)
+      }
     } else if (withBr.headers['content-encoding'] && !unpacked.some(prefix => path.startsWith(prefix))) {
       fail(path, 'encoding', `sent with Content-Encoding: ${withBr.headers['content-encoding']} but not compressed (is the build precompressed? run precompressSite / orbcraft-site precompress before checking)`)
     }
