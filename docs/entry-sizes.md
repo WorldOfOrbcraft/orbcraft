@@ -1,5 +1,32 @@
 # Entry sizes
 
+## 0.15.6 and 0.15.7
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.6 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.15.6.tgz`, 722123e, unpacked inside this checkout so that
+`--d3` resolves d3 as for 0.15.7) and from 0.15.7 (`bun run build:lib` at the release commit; the same `dist` as the
+0.15.7 tarball). kB minified / kB gzip; the difference is 0.15.7 − 0.15.6 in gzip bytes. Only `src/bundler` changed
+in the sources: **no browser entry changed in code**. The library is now built with Vite 8.4.2 (0.15.6: 8.3.6), whose
+minifier writes a few bytes differently: every browser entry and probe is within −12 … +7 B gzip (`--d3`: within
+−70 … +6 B, `./three` −70, `./integrations*` −23 … −35, `./three/planet` −30), so those rows are left out.
+**`/bundler` is now bundled for Node** (`target: 'node'`, as `/server`): it runs at build time, and since this release it
+imports `node:zlib` for `precompressAssets`, which a browser bundle cannot resolve; 0.15.6 is measured the same way
+(its numbers equal those of the section below). The probes `/bundler precompressAssets`, `vercelBrotliRoutes` and
+`renameChanged` are new in this release's tool.
+
+| Entry or import | 0.15.6 | 0.15.7 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: |
+| `./bundler` | 20.3 / 7.4 | 27.9 / 10.7 | +3244 |
+| `/bundler splitModules` | 9.0 / 3.5 | 9.0 / 3.5 | +3 |
+| `/bundler copySharedChunks` (with `renameChanged`) | 13.5 / 4.9 | 18.0 / 6.8 | +1873 |
+| `/bundler firstScreenGuard` | 1.1 / 0.6 | 1.2 / 0.7 | +80 |
+| `/bundler precompressAssets` | new | 1.9 / 1.0 | new |
+| `/bundler vercelBrotliRoutes` | new | 0.8 / 0.5 | new |
+| `/bundler renameChanged` | new | 2.6 / 1.3 | new |
+
+`--d3` gives the same `/bundler` rows (it imports no d3). No plugin import carries the precompression or zlib
+(`tests/unit/bundler-precompress-0157.spec.mjs`); a page's build never imports `/bundler`.
+
 ## 0.15.5 and 0.15.6
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and

@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.6 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.6.tgz
+gh release download v0.15.7 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.7.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,18 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.7
+
+正确性修复版：一条工作线（/bundler）在 `next` 上从 0.15.6 合并。只有构建期的 `/bundler` 有改动，**浏览器入口代码不变**。新选项不传时与 0.15.6 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.7」，细节见 [bundler-0157](docs/bundler-0157.md)。**用了 0.15.6 `copySharedChunks()` 且对带哈希文件设 `immutable` 缓存的站点应升级。**
+
+- **行为变化：`copySharedChunks()` 给改过的分块改名**（#65）。0.15.6 在打包器算完哈希后改写分块却不改文件名，同名文件开关插件时内容不同（Warhammer 8 个，含首屏入口），`immutable` 缓存会给浏览器旧文件。现在被改的分块及引用它的上游分块按最终内容重算哈希（Rollup 改 bundle 键，Rolldown/Vite 8 改 `fileName`；HTML、manifest、预加载列表随之更新），`onRename` 报告改名；单独的步骤导出为 `renameChanged`、`hashIn`。发版时用真实站点核对：Warhammer 与 Arda 开/关插件各构建一次，同名异内容的带哈希文件均为 0。不带哈希的文件（Rollup 的 `main.js` 这类入口、`index.html`）仍同名，内容随插件变化，不要对它们设 `immutable`。
+- **行为变化：复制的代码按压缩器方式写出**（#63）：最短的空闲名字，不再有 `$oc0` 与别名、`;;`。45 种地图懒加载部分 gzip 合计 36,461 → 35,146 B。`names: 'readable'` 保留旧写法。
+- **行为变化：`firstScreenGuard()` 默认放行 `\0` 开头的打包器模块**（导出 `BUNDLER_MODULES`，如 Vite 8.4 放进首块的 `\0rolldown/runtime.js`），站点的 `allow: /^\0/` 可以删；`inlineDynamicImports`、`iife`、`umd` 单文件输出（Vite 默认的 Worker）不检查，报告为空（#66）。
+- **新增 `precompressAssets()`、`vercelBrotliRoutes()`、`ACCEPTS_BROTLI`**（#61）：构建后以 Brotli 11 预压缩并生成 vercel.json 规则，替代各站自写的脚本。**注意：默认 `include` 含 `.svg`、`.map`、`.txt`（`PRECOMPRESS_FILES`）；vercel.json 只改写 `js|css|json` 的站必须传 `include: /\.(?:js|css|json)$/`，否则这些文件被移走而无规则指向，返回 404。**用 `vercelBrotliRoutes()` 生成规则时两边传同一扩展名列表。
+- **注册懒加载地图的两种写法**（#64，库未改）：`m.register()` 首块不带注册代码；`registerProjection(m.definition)` 首块多约 50 B，每张地图的块少约 100 B gzip。常按需加载地图的页面用后者，Evo 的 Worker 这类保持前者。
+- **体积**：`/bundler` 只在构建期（Node）使用，整体 gzip +3.2 kB（`copySharedChunks` +1.9 kB）；浏览器入口不变（库改用 Vite 8.4.2 构建，各入口 gzip 在 −12 … +7 B 内浮动）。见[入口体积](docs/entry-sizes.md)。
+- 仓库开发依赖 Vite 升到 8.4.2，`test:unit` 默认跑 Vite 8.4 下的守卫测试，不再有跳过的测试。
 
 ### 0.15.6
 

@@ -31,6 +31,15 @@ it). A name without a hash (`[name].js`) is kept; its code is rewritten. `onRena
 | the same, 0.15.7 | 1 (`main.js`, the entry, no hash) | 0 |
 | two builds with the plugin, file for file | equal | equal |
 
+**At the release** (Vite 8.4.2): two real sites built from this release's tarball in temporary worktrees, once with
+`copySharedChunks()` and once without, in the same directory: Warhammer (Vite 8.4.2; 0.15.6 gave 8 names with two
+contents, among them the first-screen entry) 0 of 429 names in both; Arda (Vite 7.3.8) 0 of 27. In both the only
+file in both builds that differs is `index.html`, which has no hash and names the entry and, in Arda, its route
+preload lists; every script it names exists. From Vite 8.4 (Rolldown 1.4) a chunk's hash also follows the
+project's root: the same code built in two directories gets two names. The test below therefore builds its three
+pages in one directory (in three, "two builds with the plugin are the same" failed under 8.4 and the comparison of
+names in both builds compared none); `copySharedChunks()` itself gives the same names for the same build.
+
 `tests/unit/bundler-copy-0157.spec.mjs` builds the three-map page with an HTML entry under Rollup and Vite 8 with
 the plugin on, off and on again: every hashed name in both holds the same bytes; the copied-into chunks and the
 entry have names the build without the plugin does not have; under Vite the entry's preload lists no longer
@@ -84,10 +93,9 @@ design and is not checked; its report is empty. A worker built with `worker.form
 **Evidence.** With the 0.15.6 guard, Vite 8.4.2 reports `\0rolldown/runtime.js` on the page and, in the `iife`
 worker, the runtime and `heavy.js`; with this one both reports are empty. `tests/unit/bundler-guard-0157.spec.mjs`
 builds that page (a CommonJS module, a lazy map, a worker that `import()`s a module) with the guard on the page
-and in `worker.plugins`, worker format `iife` and `es`, under the installed Vite 8.3.6 and under 8.4.2 when it is
-installed in `.local/vite-8.4` (`bun add vite@8.4.2` there) or `ORBCRAFT_VITE_84` names its `dist/node/index.js`.
-The repository's devDependency stays 8.3.6 (package.json is not this line's file); bumping it to 8.4.2 would
-make that test run everywhere.
+and in `worker.plugins`, worker format `iife` and `es`, under the installed Vite, which is 8.4.2 since the release
+(the devDependency moved from 8.3.6; the test checks the version), so it runs in every `test:unit` and nothing is
+skipped. `ORBCRAFT_VITE_84` may name another Vite's `dist/node/index.js` to run the same builds under it too.
 
 ## #61: `precompressAssets()` and `vercelBrotliRoutes()`
 
@@ -154,3 +162,11 @@ as `docs/entry-sizes.md`.
 `splitModules` keeps its minified size (8,958 B, the bundle's text differs slightly, +3 B gzip); no plugin import carries
 the precompression or zlib, and `splitModules` and `firstScreenGuard` carry no `node:crypto` (tests). No browser
 entry changed.
+
+## Proof at the release
+
+On the release commit (Vite 8.4.2): `bun run check`, `bun run build:lib` and `bun run test:unit` exit 0 (1110 tests,
+0 skipped, 0 failed). The 20-seed corpus with every map, framed and with `FRAMELESS=1` (`runCorpus` 650 views a seed
+with meridians and crowds 0.3, and again with `whole`; Winkel tripel 100; the conic maps and transverse Mercator 130;
+`runPolarCorpus` 600, and 60 each with the four and with Winkel tripel as cylinders under clip circles): wrong 0 and
+differs 0 in every run. `node tools/weakenings.mjs`: 64 of 64 weakenings caught, and the tests pass without one.

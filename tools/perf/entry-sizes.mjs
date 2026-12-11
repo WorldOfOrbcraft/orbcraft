@@ -5,7 +5,7 @@
 //
 // packageRoot is a checkout whose dist/ is built (default: this one). Each entry is bundled
 // alone as `export * from '<entry>'` (the probes import named symbols) with Bun.build, minified,
-// for the browser (`/server` for Node); dependencies and peer dependencies stay external, so the
+// for the browser (`/server` and `/bundler`, which run in Node, for Node; since 0.15.7 `/bundler` imports node:zlib); dependencies and peer dependencies stay external, so the
 // numbers are the package's own code. With --d3, d3-geo and d3-geo-projection are bundled as a
 // site bundles them. gzip is zlib level 9. Workers, WASM and other assets an entry points at by
 // URL are not counted; WASM inlined in a script is. `process.env.NODE_ENV` is "production", as a site's
@@ -76,6 +76,9 @@ const probes = [
   ['/bundler splitModules', './bundler', ['splitModules']],
   ['/bundler copySharedChunks', './bundler', ['copySharedChunks']],
   ['/bundler firstScreenGuard', './bundler', ['firstScreenGuard']],
+  ['/bundler precompressAssets', './bundler', ['precompressAssets']],
+  ['/bundler vercelBrotliRoutes', './bundler', ['vercelBrotliRoutes']],
+  ['/bundler renameChanged', './bundler', ['renameChanged']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
@@ -111,18 +114,20 @@ function targetOf(entry) {
 }
 
 const rows = []
+/** Entries that run in Node. */
+const nodeEntry = entry => entry === './server' || entry === './bundler'
 try {
   for (const [entry, target] of Object.entries(pkg.exports)) {
     // A pattern stands for many entries; the probes take some of them.
     if (entry.includes('*')) continue
-    rows.push({name: entry, ...await measure('entry' + entry, `export * from ${JSON.stringify(join(root, target.import))}\n`, entry === './server' ? 'node' : 'browser')})
+    rows.push({name: entry, ...await measure('entry' + entry, `export * from ${JSON.stringify(join(root, target.import))}\n`, nodeEntry(entry) ? 'node' : 'browser')})
   }
   for (const [name, entry, symbols] of probes) {
     const target = targetOf(entry)
     if (!target) continue
     const exported = await import(join(root, target.import)).catch(() => null)
     if (exported && symbols.some(symbol => !(symbol in exported))) continue
-    rows.push({name, probe: true, ...await measure('probe ' + name, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, target.import))}\n`)})
+    rows.push({name, probe: true, ...await measure('probe ' + name, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, target.import))}\n`, nodeEntry(entry) ? 'node' : 'browser')})
   }
   const at = entry => JSON.stringify(join(root, pkg.exports[entry].import))
   const registers = 'registerProjectionFrame' in (await import(join(root, pkg.exports['.'].import)).catch(() => ({})))
