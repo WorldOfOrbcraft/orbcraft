@@ -4,7 +4,7 @@ import {
   type PackRefVisitor,
 } from './packrefs'
 import {displayNameStanding, languageMatches} from './names'
-import type {ContentPack, ContentRef, LocalizedText} from './types'
+import type {ContentEntity, ContentPack, ContentRef, LocalizedText} from './types'
 
 /** One completeness finding. `code` is a lower-case slug such as `missing-translation`. */
 export interface AuditIssue {code: string; severity: 'error' | 'warning' | 'info'; ref?: string; path?: string; message: string}
@@ -32,6 +32,27 @@ export interface AuditOptions {
    * (`totals.externalRefs`, each place it occurs) and not reported as `dangling-ref`.
    */
   external?: (ref: ContentRef) => boolean
+  /**
+   * Texts that are verbatim quotations in the language they were written in (an inscription, a
+   * line of the story) and so have no translation: true for such a text, by the path of its item
+   * (`entities/<ref>`, `events/<id>`) and its field (`name`, `summary`, `body`, `title`...). They are not reported
+   * as `missing-translation` and are counted in `totals.verbatimTexts`. Claims say so themselves
+   * (`Claim.verbatim`), whatever this answers. Default: none (0.16.0).
+   */
+  verbatim?: (text: LocalizedText, path: string, field: string) => boolean
+  /**
+   * References to objects of the site that are not entities of any pack (`map`, `turf`, a page):
+   * claims about how the map was drawn name them as their subject. A list of such refs, or true
+   * for one. They are counted (`totals.nonEntityRefs`, each place one occurs) and not reported as
+   * `dangling-ref`. Default: none (0.16.0).
+   */
+  nonEntityRefs?: readonly ContentRef[] | ((ref: ContentRef) => boolean)
+  /**
+   * Which entities that nothing links to are reported as `orphan-entity`: true (the default:
+   * all), false (none), or a function that is true for an entity to report (works and people
+   * stand on their own; a place should be linked). Default true (0.16.0).
+   */
+  orphans?: boolean | ((entity: ContentEntity) => boolean)
 }
 
 const text = (value: LocalizedText | undefined, language: string): string | undefined =>
@@ -183,13 +204,19 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   for (const d of dispersals) defined.add(d.ref)
   for (const t of trees) defined.add(t.ref)
   for (const r of allRegions) if (r.ref) defined.add(r.ref)
+  // A claim about a whole layer names the layer's ref, or `regionLayers/<id>` (`regionLayerRef`).
+  for (const l of layers) {defined.add(`regionLayers/${l.id}`); if (l.ref) defined.add(l.ref)}
   const entityRefs = new Set(entities.map(e => e.ref))
   const linked = new Set<ContentRef>()
   const external = options.external
-  let elsewhere = 0
+  const listedRefs = Array.isArray(options.nonEntityRefs) ? new Set<ContentRef>(options.nonEntityRefs) : undefined
+  const nonEntity = options.nonEntityRefs === undefined ? undefined
+    : listedRefs ? (ref: ContentRef) => listedRefs.has(ref) : options.nonEntityRefs as (ref: ContentRef) => boolean
+  let elsewhere = 0, siteObjects = 0, verbatimTexts = 0
   const dangling = (ref: ContentRef, path: string, what: string, links = true) => {
     if (links && entityRefs.has(ref)) linked.add(ref)
     if (defined.has(ref)) return
+    if (nonEntity?.(ref)) {siteObjects++; return}
     if (external?.(ref)) {elsewhere++; return}
     const producer = parseRef(ref)?.producer
     const own = producer === undefined || producer === pack.producer
@@ -197,8 +224,10 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
   }
 
   // Issues, collection by collection in pack order.
-  const translation = (value: LocalizedText | undefined, path: string, ref: string | undefined, field: string, required: boolean) => {
+  const verbatim = options.verbatim
+  const translation = (value: LocalizedText | undefined, path: string, ref: string | undefined, field: string, required: boolean, quoted = false) => {
     if (!value ? !required : !hasAny(value)) return
+    if (quoted || (verbatim && value && verbatim(value, path, field))) {verbatimTexts++; return}
     for (const language of languages) if (!filled(text(value, language)) && !blank(value, language)) {
       listed('missing-translation') && issues.push({code: 'missing-translation', severity: 'warning', ref, path: `${path}/${field}`, message: `${field} has no ${language} text`})
     }
@@ -226,7 +255,7 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     const path = `claims/${claim.id}`
     if (!usedClaims.has(claim.id)) listed('unused-claim') && issues.push({code: 'unused-claim', severity: 'warning', ref: claim.subject, path, message: `claim ${claim.id} is referenced by no item`})
     empty(claim.statement, path, claim.subject, 'statement', true)
-    translation(claim.statement, path, claim.subject, 'statement', true)
+    translation(claim.statement, path, claim.subject, 'statement', true, claim.verbatim === true)
     dangling(claim.subject, path, 'subject', false)
   }
   const names = new Map<string, ContentRef>()
@@ -317,10 +346,13 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     noClaims(a.claims, path, a.holder, 'region assignment')
     dangling(a.holder, path, 'holder')
   }
-  for (const entity of entities) if (!linked.has(entity.ref)) {
+  const orphans = options.orphans ?? true
+  if (orphans !== false) for (const entity of entities) if (!linked.has(entity.ref) && (orphans === true || orphans(entity))) {
     listed('orphan-entity') && issues.push({code: 'orphan-entity', severity: 'info', ref: entity.ref, path: `entities/${entity.ref}`, message: `entity ${entity.ref} is linked by no relation, event, dispersal, lineage, region or attribute`})
   }
   if (external) totals.externalRefs = elsewhere
+  if (nonEntity) totals.nonEntityRefs = siteObjects
+  if (verbatim || verbatimTexts) totals.verbatimTexts = verbatimTexts
   for (const check of options.checks ?? []) for (const issue of check(pack)) if (listed(issue.code)) issues.push(issue)
   return {totals, coverage, issues, issueCounts}
 }
