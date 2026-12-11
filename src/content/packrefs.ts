@@ -39,7 +39,12 @@ export function visitEvent(event: ContentEvent, v: PackRefVisitor): void {
 export function visitEntity(entity: ContentEntity, v: PackRefVisitor): void {
   claims(entity.claims, v)
   for (const dating of entity.datings ?? []) claims(dating.claims, v)
-  for (const name of entity.names ?? []) claims(name.claims, v)
+  for (const name of entity.names ?? []) {
+    claims(name.claims, v)
+    // 0.19.0: source pointers without a claim.
+    if (name.cites) for (const pointer of name.cites) v.source(pointer.source)
+  }
+  if (entity.cites) for (const pointer of entity.cites) v.source(pointer.source)
   for (const place of entity.places ?? []) {
     claims(place.claims, v)
     if (place.frame !== undefined) v.frame(place.frame)

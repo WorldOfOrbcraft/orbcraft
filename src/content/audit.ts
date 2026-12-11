@@ -264,8 +264,12 @@ export function auditContentPack(pack: ContentPack, options: AuditOptions = {}):
     }
   }
   const anchor = (value: AgeInterval | undefined, path: string) => {
-    const ref = value?.relative?.anchor
-    if (typeof ref === 'string') dangling(ref, `${path}/time`, 'time anchor')
+    if (!value) return
+    // 0.19.0: each end of a span may name its own anchor.
+    for (const r of [value.relative, value.relativeOlder, value.relativeYounger]) {
+      const ref = r?.anchor
+      if (typeof ref === 'string') dangling(ref, `${path}/time`, 'time anchor')
+    }
   }
   const noClaims = (claims: readonly string[], path: string, ref: string | undefined, what: string, severity: AuditIssue['severity'] = 'warning') => {
     if (!claims.length && !outlined) listed('no-claims') && issues.push({code: 'no-claims', severity, ref, path, message: `${what} has no claims`})

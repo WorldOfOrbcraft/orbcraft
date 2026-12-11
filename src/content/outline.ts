@@ -1,5 +1,5 @@
 import {mergeContentPacks} from './pack'
-import {CONTENT_PACK_FORMAT, type ContentPack} from './types'
+import {CONTENT_PACK_FORMAT, type ContentPack, type SourcePointer} from './types'
 
 export interface OutlineOptions {
   /** Entity and event summaries stay in the outline unless this is false. */
@@ -26,6 +26,16 @@ export interface OutlineOptions {
    * Default false, which leaves them out as before.
    */
   datings?: boolean
+  /**
+   * 0.19.0: with true, where in a source each entity and name record is found stays in the
+   * outline although its claims go: the located links (`ClaimLink.locator`) of the claims an
+   * entity names (its own, its places') are added to its `cites`, those of a name record's claims
+   * to the record's `cites` (each pointer once, after the item's own). A names-only site shows
+   * its one-line "where in the source" from the outline. Default false.
+   *
+   * Either way, the sources that `cites` point at stay in the outline (pointers, not evidence).
+   */
+  locators?: boolean
 }
 
 type Fields = Record<string, unknown>
@@ -125,6 +135,7 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
     if (entity.names) item.names = entity.names.map(name => unclaimed(name, ['note']))
     return item
   })
+  if (out.entities && (options.locators || pack.entities?.some(e => e.cites || e.names?.some(n => n.cites)))) citeSources(pack, out, options.locators === true)
   if (pack.relations && options.relations !== false) out.relations = pack.relations.map(relation => unclaimed(relation, ['explanation']))
   if (pack.frames) out.frames = bare(pack.frames)
   if (pack.ephemerides) out.ephemerides = pack.ephemerides.map(ephemeris => unclaimed(ephemeris))
@@ -138,6 +149,34 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
     if (pack.regionAssignments) out.regionAssignments = pack.regionAssignments.map(assignment => unclaimed(assignment))
   }
   return out
+}
+
+/**
+ * 0.19.0: adds the located links of the claims of each entity and name record to their `cites`
+ * (with `locators`), and keeps the sources that the outline's `cites` point at.
+ */
+function citeSources(pack: ContentPack, out: ContentPack, locators: boolean) {
+  const claims = locators ? new Map((pack.claims ?? []).map(c => [c.id, c])) : undefined
+  const cited = new Set<string>()
+  // Own pointers, then those of the claims, each source and locator once; the own list when nothing is added.
+  const cites = (own: SourcePointer[] | undefined, ids: readonly string[]) => {
+    let list = own
+    if (claims) {
+      const seen = new Set(own?.map(p => p.source + JSON.stringify(p.locator)))
+      for (const id of ids) for (const {sourceId, locator} of claims.get(id)?.links ?? []) {
+        if (locator && !seen.has(sourceId + JSON.stringify(locator))) {seen.add(sourceId + JSON.stringify(locator)); (list = list === own ? [...own ?? []] : list)!.push({source: sourceId, locator})}
+      }
+    }
+    for (const p of list ?? []) cited.add(p.source)
+    return list
+  }
+  out.entities = out.entities!.map((item, k) => {
+    const entity = pack.entities![k]
+    const own = cites(entity.cites, [...entity.claims, ...(entity.places ?? []).flatMap(p => p.claims ?? [])])
+    const names = item.names?.map((name, i) => {const c = cites(name.cites, entity.names![i].claims); return c === name.cites ? name : {...name, cites: c}})
+    return own === item.cites && names?.every((n, i) => n === item.names![i]) !== false ? item : {...item, ...(own ? {cites: own} : {}), ...(names ? {names} : {})}
+  })
+  if (cited.size) out.sources = (pack.sources ?? []).filter(s => cited.has(s.id))
 }
 
 const COLLECTIONS = ['sources', 'claims', 'events', 'dispersals', 'trees', 'scales', 'entities', 'relations', 'frames', 'ephemerides', 'regionLayers', 'regionAssignments'] as const

@@ -128,6 +128,14 @@
       "types": "./dist/types/content/model.d.ts",
       "import": "./dist/content-model.js"
     },
+    "./content/placing": {
+      "types": "./dist/types/content/placing.d.ts",
+      "import": "./dist/content-placing.js"
+    },
+    "./content/evidence-chunks": {
+      "types": "./dist/types/content/evidenceChunks.d.ts",
+      "import": "./dist/content-evidence-chunks.js"
+    },
     "./content/levels": {
       "types": "./dist/types/content/levels.d.ts",
       "import": "./dist/content-levels.js"

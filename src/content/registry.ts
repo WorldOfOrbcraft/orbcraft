@@ -47,7 +47,14 @@ export type PackValidator = (pack: ContentPack, registry: ContentRegistry, optio
  * a `scientific` basis may only stand in a frame whose nature is `measured`. `rank` orders bases
  * from the best founded (0) down; a basis a profile adds takes any rank.
  */
-export interface PlacementBasisDefinition {id: string; label: LocalizedText; nature: ClaimNature; rank: number}
+export interface PlacementBasisDefinition {
+  id: string
+  label: LocalizedText
+  nature: ClaimNature
+  rank: number
+  /** 0.19.0: one or two sentences for readers on what the basis means ("placed from the work's relative wording"). */
+  description?: LocalizedText
+}
 /**
  * A citation locator kind (0.17.0, `ClaimLink.locator`). `anyOf`: at least one of these fields
  * (or `text`) is given; `required`: all of them are. `format` writes it for a reader;
