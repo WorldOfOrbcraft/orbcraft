@@ -1,7 +1,7 @@
 // Wagner IV alone: the entry `@dajiaohuang/orbcraft/projections/wagner-4`.
 import {geoWagner4} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.7114933509, -1.3557466755], [2.7114933509, 1.3557466755]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('wagner-4')
-  if (existing && existing !== definition) throw Error('Projection wagner-4 is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection wagner-4 is already registered' : 'wagner-4')
   registered.set('wagner-4', definition)
   forgetRange()
 }

@@ -1,7 +1,7 @@
 // Van der Grinten alone: the entry `@dajiaohuang/orbcraft/projections/van-der-grinten`.
 import {geoVanDerGrinten} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -3.1415926536], [3.1415926536, 3.1415926536]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('van-der-grinten')
-  if (existing && existing !== definition) throw Error('Projection van-der-grinten is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection van-der-grinten is already registered' : 'van-der-grinten')
   registered.set('van-der-grinten', definition)
   forgetRange()
 }

@@ -1,7 +1,7 @@
 // Equidistant conic alone: the entry `@dajiaohuang/orbcraft/projections/conic-equidistant`.
 import {geoConicEquidistant} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame} from '../../core/frames'
 import {conicEquidistantFrame} from '../../overlays/frames/conic'
 
@@ -26,7 +26,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('conic-equidistant')
-  if (existing && existing !== definition) throw Error('Projection conic-equidistant is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection conic-equidistant is already registered' : 'conic-equidistant')
   registered.set('conic-equidistant', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

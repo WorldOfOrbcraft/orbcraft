@@ -34,10 +34,27 @@ export function latitudeRange(kind: ProjectionId): void {
   rangeKind = kind; rangeSouth = range?.[0] ?? -90; rangeNorth = range?.[1] ?? 90
 }
 
+/**
+ * Whether a bundler wrote `process.env.NODE_ENV` where the realm has no `process` (Vite's dev server in the browser);
+ * the same function as `/overlays`'s nodeEnvWritten (docs/cull-dev-0156.md), internal to the projection functions.
+ */
+export function nodeEnvWritten(): boolean {
+  try {
+    return typeof process.env.NODE_ENV === 'string'
+  } catch {
+    return false
+  }
+}
+
 /** Make a projection known to createProjection and the functions that take a ProjectionId. */
+// The messages of the errors of the projection functions are written for a build for development only (0.15.9, #59): the
+// test `(typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production'` of the culling's
+// warning (docs/cull-dev-0156.md), which a production build folds to false with the message and the call of
+// nodeEnvWritten; there, and without a bundler, the message is the id alone. nodeEnvWritten is written here, not
+// imported from /overlays, so that core depends on no overlay and `register()` of a map brings no module more.
 export function registerProjection(definition: ProjectionDefinition): void {
   const id = definition.id, inCore = isCoreId(id), existing = registered.get(id)
-  if (inCore ? !core.includes(definition) : existing && existing !== definition) throw Error(`Projection ${id} is already registered`)
+  if (inCore ? !core.includes(definition) : existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${id} is already registered` : id)
   if (!inCore) registered.set(id, definition)
   if (definition.frame) registerProjectionFrame(definition.frame)
   rangeKind = ''

@@ -1,7 +1,7 @@
 // Gall–Peters (equal-area cylindrical, 45°) alone: the entry `@dajiaohuang/orbcraft/projections/gall-peters`.
 import {geoCylindricalEqualArea} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.2214414691, -1.4142135624], [2.2214414691, 1.4142135624]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('gall-peters')
-  if (existing && existing !== definition) throw Error('Projection gall-peters is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection gall-peters is already registered' : 'gall-peters')
   registered.set('gall-peters', definition)
   forgetRange()
 }

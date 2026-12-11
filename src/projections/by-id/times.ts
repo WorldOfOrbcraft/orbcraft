@@ -1,7 +1,7 @@
 // Times alone: the entry `@dajiaohuang/orbcraft/projections/times`.
 import {geoTimes} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.3399210403, -1.70711], [2.3399210403, 1.70711]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('times')
-  if (existing && existing !== definition) throw Error('Projection times is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection times is already registered' : 'times')
   registered.set('times', definition)
   forgetRange()
 }
