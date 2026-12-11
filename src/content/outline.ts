@@ -20,6 +20,12 @@ export interface OutlineOptions {
    * related to: `fillContentOutline` brings the relations of the chunks it is given.
    */
   relations?: boolean
+  /**
+   * With true, the datings of events and entities (other published years, side by side) stay, without their claims,
+   * so that a chronicle can show disputed years from the outline. They name no evidence there: the full item does.
+   * Default false, which leaves them out as before.
+   */
+  datings?: boolean
 }
 
 type Fields = Record<string, unknown>
@@ -46,7 +52,7 @@ const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefine
  * The outline of a pack: every item as a list, a search box, a map or a time axis needs it,
  * without its evidence and long text. Left out are the sources and claims, every reference to
  * them (each `claims` list is emptied), what cannot stand without them (datings, measures,
- * recovery and causes of events), entity `body`, the notes of name records and relation
+ * recovery and causes of events; datings stay with `datings: true`), entity `body`, the notes of name records and relation
  * `explanation`. Names, aliases, name records (text, language, standing and edition),
  * summaries, types, times, places, regions, attributes, participants, phases, outcomes, routes,
  * lineage nodes, frames, scales and ephemeris references stay.
@@ -63,6 +69,7 @@ const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefine
 export function outlineContentPack(pack: ContentPack, options: OutlineOptions = {}): ContentPack {
   const summary = options.summaries === false ? ['summary'] : []
   const places = options.places === false ? ['places'] : []
+  const datings = options.datings ? [] : ['datings']
   const out: ContentPack = {
     format: CONTENT_PACK_FORMAT, id: `${pack.outline?.of ?? pack.id}#outline`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
     ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
@@ -71,7 +78,8 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
     sources: [], claims: [],
   }
   if (pack.events) out.events = pack.events.map(event => {
-    const item = unclaimed(event, ['datings', 'measures', 'causes', 'recovery', ...summary])
+    const item = unclaimed(event, [...datings, 'measures', 'causes', 'recovery', ...summary])
+    if (event.datings && !datings.length) item.datings = event.datings.map(dating => unclaimed(dating))
     if (event.phases) item.phases = event.phases.map(phase => phase.measures ? without(phase, ['measures']) : phase)
     if (event.participants) item.participants = bare(event.participants)
     if (event.outcome?.claims) item.outcome = without(event.outcome, ['claims'])
@@ -90,7 +98,8 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
   })
   if (pack.scales) out.scales = pack.scales.slice()
   if (pack.entities) out.entities = pack.entities.map(entity => {
-    const item = unclaimed(entity, ['body', 'datings', ...summary, ...places])
+    const item = unclaimed(entity, ['body', ...datings, ...summary, ...places])
+    if (entity.datings && !datings.length) item.datings = entity.datings.map(dating => unclaimed(dating))
     if (entity.places && options.places !== false) item.places = bare(entity.places)
     if (entity.names) item.names = entity.names.map(name => unclaimed(name, ['note']))
     return item
