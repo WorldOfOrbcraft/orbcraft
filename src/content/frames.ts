@@ -27,6 +27,11 @@ function linkOf(child: WorldFrame, parent: WorldFrame): FrameLink {
     if (!(link.metresPerUnit > 0)) throw new RangeError(`Frame ${child.id}: metresPerUnit must be positive`)
   }
   if (link.kind === 'affine' && (child.shape !== 'plane' || parent.shape !== 'plane' || !(link.scale > 0))) throw new RangeError(`Frame ${child.id}: an affine link joins two planes with a positive scale`)
+  if (link.kind === 'cylindrical') {
+    if (child.shape !== 'plane' || parent.shape !== 'sphere') throw new RangeError(`Frame ${child.id}: a cylindrical link puts a plane on a sphere`)
+    if (!((link.unitsPerDegree ?? 1) > 0) || !(Math.abs(link.standardParallel ?? 0) < 90)) throw new RangeError(`Frame ${child.id}: a cylindrical link needs unitsPerDegree > 0 and a standard parallel within ±90°`)
+    if (!CYLINDRICAL.has(link.projection)) throw new RangeError(`Frame ${child.id}: unknown cylindrical projection ${link.projection}`)
+  }
   return link
 }
 
@@ -51,10 +56,38 @@ function radiusAt(projection: Extract<FrameLink, {kind: 'local-plane'}>['project
   }
 }
 
+type Cylindrical = Extract<FrameLink, {kind: 'cylindrical'}>
+const CYLINDRICAL = new Set<Cylindrical['projection']>(['equirectangular', 'mercator', 'equal-area', 'miller'])
+/** Northing (in degrees of arc at the equator) of latitude f (radians), or NaN where the projection does not reach. */
+function northing(projection: Cylindrical['projection'], f: number, k: number): number {
+  switch (projection) {
+    case 'equirectangular': return f / RAD
+    case 'mercator': return Math.abs(f) < Math.PI / 2 ? k * Math.log(Math.tan(Math.PI / 4 + f / 2)) / RAD : NaN
+    case 'equal-area': return Math.sin(f) / k / RAD
+    case 'miller': return k * 1.25 * Math.log(Math.tan(Math.PI / 4 + 0.4 * f)) / RAD
+  }
+}
+/** Latitude (radians) of a northing, or NaN beyond the projection. */
+function latitudeAt(projection: Cylindrical['projection'], y: number, k: number): number {
+  const v = y * RAD
+  switch (projection) {
+    case 'equirectangular': return Math.abs(v) <= Math.PI / 2 + 1e-12 ? Math.max(-Math.PI / 2, Math.min(Math.PI / 2, v)) : NaN
+    case 'mercator': return 2 * Math.atan(Math.exp(v / k)) - Math.PI / 2
+    case 'equal-area': {const s = v * k; return Math.abs(s) <= 1 + 1e-12 ? Math.asin(Math.max(-1, Math.min(1, s))) : NaN}
+    case 'miller': {const f = 2.5 * Math.atan(Math.exp(v / k / 1.25)) - 0.625 * Math.PI; return Math.abs(f) <= Math.PI / 2 + 1e-12 ? f : NaN}
+  }
+}
+
 /** A position of `child` in `parent` (the frame its `parent.frame` names). */
 export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null {
   const link = linkOf(child, parent)
   if (link.kind === 'body') return [child.parent!.position[0], child.parent!.position[1]]
+  if (link.kind === 'cylindrical') {
+    const k = Math.cos((link.standardParallel ?? 0) * RAD), u = link.unitsPerDegree ?? 1, [ox, oy] = link.origin ?? [0, 0]
+    const dl = (point[0] - ox) / u / k, f = latitudeAt(link.projection, (point[1] - oy) / u, k)
+    if (!Number.isFinite(f) || !Number.isFinite(dl)) return null
+    return [wrap((link.centralMeridian ?? 0) + dl), f / RAD]
+  }
   if (link.kind === 'affine') {
     const a = (link.rotation ?? 0) * RAD, x = point[0] * link.scale, y = point[1] * link.scale
     return [link.origin[0] + x * Math.cos(a) - y * Math.sin(a), link.origin[1] + x * Math.sin(a) + y * Math.cos(a)]
@@ -76,6 +109,12 @@ export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonL
 export function parentToFrame(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null {
   const link = linkOf(child, parent)
   if (link.kind === 'body') return null
+  if (link.kind === 'cylindrical') {
+    const k = Math.cos((link.standardParallel ?? 0) * RAD), u = link.unitsPerDegree ?? 1, [ox, oy] = link.origin ?? [0, 0]
+    const y = northing(link.projection, point[1] * RAD, k)
+    if (!Number.isFinite(y)) return null
+    return [ox + wrap(point[0] - (link.centralMeridian ?? 0)) * k * u, oy + y * u]
+  }
   if (link.kind === 'affine') {
     const a = (link.rotation ?? 0) * RAD, x = (point[0] - link.origin[0]) / link.scale, y = (point[1] - link.origin[1]) / link.scale
     return [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)]

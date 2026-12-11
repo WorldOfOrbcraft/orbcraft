@@ -124,6 +124,10 @@
       "types": "./dist/types/content/union.d.ts",
       "import": "./dist/content-union.js"
     },
+    "./content/seed-distance": {
+      "types": "./dist/types/content/seedDistance.d.ts",
+      "import": "./dist/content-seed-distance.js"
+    },
     "./content/model": {
       "types": "./dist/types/content/model.d.ts",
       "import": "./dist/content-model.js"
@@ -215,6 +219,10 @@
     "./raster/worker": {
       "types": "./dist/types/raster/worker.d.ts",
       "import": "./dist/raster-worker.js"
+    },
+    "./raster/regions": {
+      "types": "./dist/types/raster/regions.d.ts",
+      "import": "./dist/raster-regions.js"
     },
     "./view": {
       "types": "./dist/types/view/index.d.ts",

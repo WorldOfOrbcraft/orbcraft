@@ -22,6 +22,43 @@ export interface PartitionSeed {
   region?: string
   /** Mask the seed grows in (an id of `masks`). Needed when there is more than one mask. */
   mask?: string
+  /** `kind` of its region (#142): a block's `kind` goes first, then the seeds' (`props.kind`, then this), then the mask's. */
+  kind?: string
+  /** Relative reach of the seed for `weightedDistance` of `/content/seed-distance`; unused without it. Default 1. */
+  weight?: number
+  /**
+   * Fields its region takes (#142): name, ref, attributes, placement, claims… Seeds of one region are merged in seed
+   * order, the first seed that gives a field winning (attributes key by key), then the region's blocks' `props`;
+   * `SeedPartitionOptions.region` overrides them all.
+   */
+  props?: Partial<Omit<Region, 'id' | 'geometry'>>
+}
+/** One border of the cells of a mask's seeds: a path with the seed on each side (an index of `seeds`, or -1 for none). */
+export interface PartitionCellPath {points: Position[]; left: number; right: number}
+/** What a `PartitionCells` strategy is given for one mask. */
+export interface PartitionCellsInput {
+  surface: 'plane' | 'sphere'
+  /** Every seed of the partition; `list` are the indices of this mask's. */
+  seeds: readonly PartitionSeed[]
+  list: readonly number[]
+  /** The seeds as unit vectors on the sphere (by index of `seeds`); empty on the plane. */
+  vectors: readonly (readonly number[])[]
+  /** The box every border must stay in: the plane's extent with a margin, or [-180, -90, 180, 90]. */
+  box: readonly [number, number, number, number]
+  /** The box of the mask's ground (the whole `box` for a mask without geometry). */
+  maskBox: readonly [number, number, number, number]
+}
+/**
+ * How the cells of a mask's seeds are drawn (0.19.0, #150), when they are not exact Voronoi cells: a strategy that
+ * returns their borders as paths with the seed on each side. The paths must be a clean subdivision (paths meet only
+ * at their ends, the seeds on the two sides of a path agree with every neighbouring path) of a rectangle that holds the
+ * mask's box, whose outline is among the paths with the seed inside on its left and -1 outside. `distanceCells` of
+ * `/content/seed-distance` is one (any distance function, through a grid); a third party's own (an exact power
+ * diagram, cells from a raster) needs nothing of the library but this shape. Everything after the cells (masks,
+ * blocks, rings, holes) is the same for every strategy.
+ */
+export interface PartitionCells {
+  borders(input: PartitionCellsInput): Iterable<PartitionCellPath>
 }
 /** One step of a composite shape: ground added to, or taken from, what the steps before it made. */
 export type ShapeStep = {add: Polygon | MultiPolygon} | {subtract: Polygon | MultiPolygon}
@@ -58,6 +95,8 @@ export interface PartitionBlock {
   region?: string
   /** Mask the block lies in (an id of `masks`); what of it lies outside is left out. Needed when there is more than one mask. */
   mask?: string
+  /** Fields its region takes, after its seeds' (see `PartitionSeed.props`). */
+  props?: Partial<Omit<Region, 'id' | 'geometry'>>
 }
 export interface SeedPartitionOptions {
   surface: 'plane' | 'sphere'
@@ -80,6 +119,11 @@ export interface SeedPartitionOptions {
   tolerance?: number
   /** Sphere only: longest step, in degrees of arc and of longitude, of a border between two cells. Default 1. */
   maxSegment?: number
+  /**
+   * How the cells are drawn (0.19.0, #150): `distanceCells(distance)` of `/content/seed-distance` for weighted cells,
+   * warped borders, barriers or any distance function, or one's own `PartitionCells`. Default: exact Voronoi cells.
+   */
+  cells?: PartitionCells
 }
 export interface SeedPartition {
   layer: RegionLayer
@@ -302,9 +346,23 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
 
   // Voronoi cells of each mask's seeds, as convex polygons with the neighbouring seed on each edge.
   const vectors = sphere ? seeds.map(s => toVector(s.point[0], s.point[1])) : []
+  const metric = options.cells
   for (let m = 0; m < masks.length; m++) {
     const list = perMask[m]
     if (!list.length) continue
+    if (metric) {
+      // The box of the mask's ground (or the whole box).
+      let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity
+      const steps = shapes[m]
+      if (steps) for (const step of steps) if (step.add) for (const ring of step.rings) for (const p of ring) {
+        if (p[0] < gx0) gx0 = p[0]; if (p[0] > gx1) gx1 = p[0]; if (p[1] < gy0) gy0 = p[1]; if (p[1] > gy1) gy1 = p[1]
+      }
+      if (!(gx1 > gx0 && gy1 > gy0)) {gx0 = x0; gy0 = y0; gx1 = x1; gy1 = y1}
+      for (const path of metric.borders({surface, seeds, list, vectors, box: [x0, y0, x1, y1], maskBox: [gx0, gy0, gx1, gy1]})) {
+        addPath(path.points, false, {type: 1, mask: m, left: path.left, right: path.right})
+      }
+      continue
+    }
     const points = list.map(i => sphere ? vectors[i] : [seeds[i].point[0], seeds[i].point[1]])
     const around = seedGrid(points, sphere ? 3 : 2)
     const cells: {us: number[]; vs: number[]; tags: number[]; basis?: number[][]; corners?: number[][]}[] = []
@@ -544,7 +602,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
         else if (origin.type === 1) cellOf[g * M + origin.mask] = leftIsG ? origin.left : origin.right
         else if (f === outside) {
           const a = from(h), b = to(h), mx = (snap.x[a] + snap.x[b]) / 2, my = (snap.y[a] + snap.y[b]) / 2
-          for (let m = 0; m < M; m++) cellOf[g * M + m] = nearest(m, mx, my)
+          if (!metric) for (let m = 0; m < M; m++) cellOf[g * M + m] = nearest(m, mx, my)
         }
       }
       queue.push(g)
@@ -617,14 +675,17 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     for (const hole of holes) {
       const p: Position = [(hole.ring[0][0] + hole.ring[1][0]) / 2, (hole.ring[0][1] + hole.ring[1][1]) / 2]
       let best = -1
-      outer.forEach((x, k) => {if ((best < 0 || x.area < outer[best].area) && contains(x.ring, p)) best = k})
+      // The smallest exterior larger than the hole (an island of the region inside the hole is smaller, #130).
+      outer.forEach((x, k) => {if (x.area > -hole.area && (best < 0 || x.area < outer[best].area) && contains(x.ring, p)) best = k})
       if (best < 0) throw new Error(`seedPartition: internal error: a hole of ${id} lies in none of its rings`)
       polygons[best].push(hole.ring)
     }
     const own = seeds.filter((_, i) => seedRegion[i] === r), mask = masks[regionMask[r]]
+    const props = mergeProps([...own.map(s => s.kind === undefined ? s.props : {kind: s.kind, ...s.props}), ...blocks.filter((_, b) => blockRegion[b] === r).map(b => b.props)])
     const extra = options.region?.(id, own, mask) ?? {}
+    const kind = regionKind[r] ?? props.kind ?? mask.kind
     regions.push({
-      name: {en: id}, ...((regionKind[r] ?? mask.kind) !== undefined ? {kind: regionKind[r] ?? mask.kind} : {}), ...extra, id,
+      name: {en: id}, ...props, ...(kind !== undefined ? {kind} : {}), ...extra, id,
       geometry: polygons.length === 1 ? {type: 'Polygon', coordinates: polygons[0]} : {type: 'MultiPolygon', coordinates: polygons},
     })
   })
@@ -742,3 +803,19 @@ function arcPaths(a: number[], b: number[], maxSegment: number): Position[][] {
   paths.push(path)
   return paths.filter(p => p.length > 1)
 }
+
+/** Fields of several sources, the first that gives a field winning; attributes are merged key by key the same way. */
+function mergeProps(list: readonly (Partial<Omit<Region, 'id' | 'geometry'>> | undefined)[]): Partial<Omit<Region, 'id' | 'geometry'>> {
+  const out: Record<string, unknown> = {}
+  let attributes: Record<string, unknown> | undefined
+  for (const props of list) if (props) for (const key in props) {
+    const value = (props as Record<string, unknown>)[key]
+    if (value === undefined || key === 'id' || key === 'geometry') continue
+    if (key === 'attributes') {attributes ??= {}; for (const k in value as object) if (!(k in attributes)) attributes[k] = (value as Record<string, unknown>)[k]}
+    else if (!(key in out)) out[key] = value
+  }
+  if (attributes) out.attributes = attributes
+  return out as Partial<Omit<Region, 'id' | 'geometry'>>
+}
+
+
