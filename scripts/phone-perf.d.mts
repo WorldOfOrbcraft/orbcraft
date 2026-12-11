@@ -1,4 +1,6 @@
 // Types of scripts/phone-perf.mjs (the `./perf` export, Node only).
+import type {InteractionStep, InteractionTiming} from '../dist/types/perf/steps'
+export type {InteractionStep, InteractionTiming}
 export interface PhonePreset {
   viewport: {width: number; height: number}
   deviceScaleFactor: number
@@ -14,7 +16,38 @@ export interface PhonePreset {
 }
 export declare const PRESETS: {mobile: PhonePreset; 'mobile-devtools': PhonePreset; desktop: PhonePreset; none: PhonePreset}
 export declare function median(values: readonly (number | null | undefined)[]): number | null
+/**
+ * Serves a folder: a path without an extension falls back to `.html`, `/index.html` and the root page; `.br`/`.gz`
+ * beside a file are sent compressed; since 0.20.0 (#157) the layout of precompressAssets (`assets-br/`,
+ * `assets-identity/` for `/assets/…`) is served too.
+ */
 export declare function serveStatic(dir: string, options?: {port?: number}): Promise<{origin: string; close(): Promise<void>}>
+/** 0.20.0 (#157): the precompressed copy of a URL path missing from the build as such, or null. */
+export declare function precompressedCopy(root: string, path: string, brotli: boolean, isFile?: (file: string) => boolean): {file: string; encoding: 'br' | null} | null
+/**
+ * 0.20.0 (#157): serves a build for measuring: `site` (a site.config's build as deployed, ./site `siteServeConfig`),
+ * `vercel` (a vercel.json applied to `dist`) or `static`; without `serve`, `site` or `vercel`, looks beside `dist` for a
+ * site.config.* whose build it is, then a vercel.json. Needs the built package (dist) for `site` and `vercel`.
+ */
+export declare function serveBuild(options: {dist?: string; site?: string | true; vercel?: string; serve?: 'static' | 'vercel' | 'site'; port?: number}):
+  Promise<{origin: string; close(): Promise<void>; how: 'static' | 'vercel' | 'site'; dir: string; config?: string}>
+/** 0.20.0 (#176): the command's usage, printed by --help. */
+export declare const USAGE: string
+/** 0.20.0 (#176): the command's flags; throws on an unknown argument or without one of --url, --dist, --site (unless --help). */
+export declare function parseArgs(argv: readonly string[]): Record<string, string | true>
+/** 0.20.0 (#163): each step's medians over the samples that timed it. */
+export declare function interactionMedians(samples: readonly Visit[]): InteractionMedian[]
+export interface InteractionMedian {
+  name: string
+  runs: number
+  failed: number
+  inputs: number | null
+  latencyP95: number | null
+  latencyMax: number | null
+  frameGapP95: number | null
+  blockingMs: number | null
+  error?: string
+}
 /** How long a close may take before the process tree is ended, milliseconds (10000). */
 export declare const CLOSE_TIMEOUT_MS: number
 /** True while a process with this id runs. */
@@ -52,6 +85,11 @@ export interface VisitOptions {
   timeoutMs?: number
   /** How long closing a context or the browser may take before the browser's process tree is ended. Default 10000. */
   closeTimeoutMs?: number
+  /**
+   * 0.20.0 (#163): steps timed after the mark and settling (./perf/steps): true for the default ones (a tap, a drag, a
+   * wheel turn on the canvas), the steps, or `{map, steps, settleMs}`.
+   */
+  interactions?: boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number}
 }
 export interface Visit {
   /** 0.19.0: set on a failed sample (a crashed page, a time limit, a browser gone), which has no measures. */
@@ -65,6 +103,8 @@ export interface Visit {
   kb: number
   scriptKb: number
   requests: number
+  /** 0.20.0: with `interactions`, each step's timing in this visit. */
+  interactions?: InteractionTiming[]
 }
 export declare function visit(browser: any, url: string, options?: VisitOptions): Promise<Visit>
 export interface PageMeasure {
@@ -83,6 +123,8 @@ export interface PageMeasure {
   kb: number | null
   scriptKb: number | null
   requests: number | null
+  /** 0.20.0: with `interactions`, each step's medians over the runs. */
+  interactions?: InteractionMedian[]
   samples: Visit[]
 }
 export declare function measurePages(options: VisitOptions & {

@@ -13,7 +13,7 @@
 import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises'
 import {dirname, join, relative} from 'node:path'
 import {promisify} from 'node:util'
-import {brotliCompress, brotliDecompressSync, constants} from 'node:zlib'
+import {brotliCompress, brotliDecompressSync, constants, gunzipSync, gzip} from 'node:zlib'
 
 export interface PrecompressOptions {
   /** The directory whose files to compress, such as `dist/assets`. */
@@ -36,6 +36,13 @@ export interface PrecompressOptions {
   extensions?: readonly string[]
   /** Files compressed at once; the default is 4. */
   concurrency?: number
+  /**
+   * 0.20.0 (#177): the extensions (without the dot) whose fallback copy in `<dir>-identity` is stored gzip-compressed
+   * (level 9) instead of as built, for a client that does not accept Brotli; `vercelBrotliRoutes({gzipFallback})` with
+   * the same list sends it with `Content-Encoding: gzip`. For binary data the host does not compress itself (`bin`,
+   * `pbf`): the upload then holds no uncompressed copy of them. Not for the `'sibling'` layout. Default none.
+   */
+  gzipFallback?: readonly string[]
 }
 /** The files compressed by default: scripts, stylesheets, JSON, source maps, SVG and WebAssembly text. */
 export const PRECOMPRESS_FILES = /\.(?:[cm]?js|css|json|map|svg|txt|xml|wat)$/i
@@ -56,12 +63,25 @@ export function extensionPattern(extensions: readonly string[]): RegExp {
   return new RegExp(`\\.(?:${extensions.map(extension => escapeRegExp(extension.replace(/^\./, ''))).join('|')})$`, 'i')
 }
 
-export interface PrecompressedFile {path: string; bytes: number; brotli: number}
+export interface PrecompressedFile {
+  path: string
+  bytes: number
+  brotli: number
+  /** 0.20.0: bytes of the fallback copy (`bytes` as built, or its gzip size with `gzipFallback`); 0 for `'sibling'`. */
+  fallback: number
+  /** 0.20.0: `gzip` when the fallback is stored gzip-compressed, else null. */
+  fallbackEncoding: 'gzip' | null
+}
 export interface PrecompressResult {
   files: PrecompressedFile[]
   /** Bytes as built and at the chosen quality, summed. */
   bytes: number
   brotli: number
+  /**
+   * 0.20.0 (#177): what these files add to the upload: the Brotli copies and the fallbacks (the `'sibling'` layout: the
+   * files as built and their `.br`). Compare with `bytes`, the build as it was.
+   */
+  upload: number
   /** The directories written (none for `'sibling'`). */
   br: string | null
   identity: string | null
@@ -97,6 +117,9 @@ export async function precompressAssets(options: PrecompressOptions): Promise<Pr
   const layout = options.out ?? 'vercel'
   const trimmed = dir.replace(/[\\/]+$/, '')
   const target = layout === 'sibling' ? null : layout === 'vercel' ? {br: `${trimmed}-br`, identity: `${trimmed}-identity`} : layout
+  const fallbackGzip = options.gzipFallback?.length ? extensionPattern(options.gzipFallback) : null
+  if (fallbackGzip && layout === 'sibling') throw new TypeError("precompressAssets: gzipFallback needs the '-identity' layout, not 'sibling'")
+  const deflate = promisify(gzip)
   const paths = (await walk(dir)).filter(taken).sort()
   if (!paths.length) throw new Error(`precompressAssets: no file to compress in ${dir}`)
   if (target) for (const side of [target.br, target.identity]) await rm(side, {recursive: true, force: true})
@@ -108,19 +131,28 @@ export async function precompressAssets(options: PrecompressOptions): Promise<Pr
       const bytes = await readFile(source)
       const encoded = await compress(bytes, {params: {[constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length}})
       if (!brotliDecompressSync(encoded).equals(bytes)) throw new Error(`precompressAssets: ${path} does not decode to its bytes`)
+      let fallback = bytes.length, fallbackEncoding: 'gzip' | null = null
       if (target) {
         await mkdir(dirname(join(target.br, path)), {recursive: true})
         await mkdir(dirname(join(target.identity, path)), {recursive: true})
         await writeFile(join(target.br, path), encoded)
-        await rename(source, join(target.identity, path))
+        if (fallbackGzip?.test(path)) {
+          const zipped = await deflate(bytes, {level: 9})
+          if (!gunzipSync(zipped).equals(bytes)) throw new Error(`precompressAssets: ${path} does not decode to its bytes (gzip)`)
+          await writeFile(join(target.identity, path), zipped)
+          await rm(source)
+          fallback = zipped.length; fallbackEncoding = 'gzip'
+        } else await rename(source, join(target.identity, path))
       } else await writeFile(source + '.br', encoded)
-      files[index] = {path, bytes: bytes.length, brotli: encoded.length}
+      files[index] = {path, bytes: bytes.length, brotli: encoded.length, fallback: target ? fallback : 0, fallbackEncoding}
     }
   }
   await Promise.all(Array.from({length: Math.max(1, Math.min(concurrency, paths.length))}, work))
   // The directories the default layout emptied go; a file not taken keeps its directory.
   if (target) await removeEmpty(dir)
-  return {files, bytes: files.reduce((sum, file) => sum + file.bytes, 0), brotli: files.reduce((sum, file) => sum + file.brotli, 0), br: target?.br ?? null, identity: target?.identity ?? null}
+  const sum = (of: (file: PrecompressedFile) => number) => files.reduce((total, file) => total + of(file), 0)
+  return {files, bytes: sum(file => file.bytes), brotli: sum(file => file.brotli), upload: target ? sum(file => file.brotli + file.fallback) : sum(file => file.bytes + file.brotli),
+    br: target?.br ?? null, identity: target?.identity ?? null}
 }
 async function removeEmpty(dir: string): Promise<boolean> {
   let empty = true
@@ -150,6 +182,11 @@ export interface VercelBrotliOptions {
    * `public, max-age=31536000, immutable` is for hashed file names only.
    */
   cacheControl?: string | false
+  /**
+   * 0.20.0 (#177): the extensions whose `-identity` copy precompressAssets({gzipFallback}) stored gzip-compressed: they
+   * are sent with `Content-Encoding: gzip` to a client without Brotli (the Brotli rule, later, wins for the others).
+   */
+  gzipFallback?: readonly string[]
 }
 export interface VercelRoutes {
   rewrites: {source: string; has?: {type: 'header'; key: string; value: string}[]; destination: string}[]
@@ -174,6 +211,8 @@ export function vercelBrotliRoutes(options: VercelBrotliOptions): VercelRoutes {
     headers: [
       ...(cacheControl ? [{source: `${path}/(.*)`, headers: [{key: 'Cache-Control', value: cacheControl}]}] : []),
       {source: `${path}/(${file})`, headers: [{key: 'Vary', value: 'Accept-Encoding'}]},
+      ...(options.gzipFallback?.length ? [{source: `${path}/(.+\\.(?:${options.gzipFallback.map(extension => escapeRegExp(extension.replace(/^\./, ''))).join('|')}))`,
+        headers: [{key: 'Content-Encoding', value: 'gzip'}]}] : []),
       {source: `${path}/(${file})`, has, headers: [{key: 'Content-Encoding', value: 'br'}]},
     ],
   }

@@ -14,9 +14,10 @@ export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} 
 export {checkNamesOnly, NAMES_ONLY_FIELDS, namesOnlyAudit, type NamesOnlyOptions} from './names'
 export {checkLicensing, licensingTemplate, type LicensingCheckOptions, type LicensingRecord, type LicensingSource, type RobotsResult} from './licensing'
 export {contentGuard, defineSite, forbiddenFields, listOutput, precompressSite, registerSiteChecker, runSiteChecks, SITE_CHECKERS, SITE_PRECOMPRESS_EXTENSIONS,
-  siteServeConfig, siteVercelConfig, unregisterSiteChecker, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
+  siteServeConfig, siteVercelConfig, unregisterSiteChecker, uploadSize, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
   type SiteContext} from './checks'
 export {extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets} from '../bundler/precompress'
 export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports, type FirstScreenBudget, type FirstScreenFile, type FirstScreenKind, type FirstScreenOptions,
   type FirstScreenReport} from './budget'
-export {checkPerfBudgets, measureSite, type PerfBudget, type PerfMeasure, type PerfMeasureModule, type SitePerfOptions} from './perf'
+export {findSiteConfig, loadSiteConfig, siteConfigFiles, siteOutputDir} from './config'
+export {checkPerfBudgets, measureSite, type InteractionMeasure, type PerfInteractions, type PerfBudget, type PerfMeasure, type PerfMeasureModule, type SitePerfOptions} from './perf'
