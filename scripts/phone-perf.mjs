@@ -5,8 +5,11 @@
 // page's own first-frame mark (a `performance.mark`, `map-drawn` by default), blocking time and bytes.
 //
 //   npx orbcraft-phone-perf --url https://example.org --pages /,/map [--runs 5] [--mark map-drawn] [--preset mobile]
-//   npx orbcraft-phone-perf --dist dist --pages /                     (serves the folder itself, .br/.gz beside files)
+//   npx orbcraft-phone-perf --dist dist --pages /                     (serves the build; see "Serving" below)
+//   npx orbcraft-phone-perf --site [site.config.mjs] --pages /        (serves the site's build as its configuration says)
 //   other flags: --json out.json  --browser path/to/chrome  --settle 1500  --timeout 60000  --close-timeout 10000
+//   --vercel path/vercel.json  --serve static|vercel|site  --interact default|steps.json|'[{"kind":"wheel","deltaY":-120}]'
+//   --map canvas  --help
 //   pages may be written without their slash (`--pages map,about`; `,` alone or `''` is the home page) and as
 //   `--pages=/map`; under Git Bash, whose MSYS layer rewrites `/map` into `C:/Program Files/Git/map`, the rewritten
 //   form is recognised and turned back (#134).
@@ -18,6 +21,19 @@
 // Several sites measured at once (0.19.0): each run serves on a free port of its own (port 0) and starts a browser of
 // its own (a new profile each time); a script that must end one ends it by the process id it was given
 // (`browserPid(browser)`, `killProcessTree(pid)`), never by a command-line pattern, which would end other runs too.
+//
+// Serving (0.20.0, #157): `--site` reads site.config.mjs (./site's loadSiteConfig) and serves its build as deployed
+// (`siteServeConfig`: vercel.json, or the configuration's rules when not deployed); `--vercel` applies that vercel.json
+// to `--dist`. `--dist` alone looks beside the folder for a site.config.* whose build it is, then a vercel.json, and
+// serves by it; otherwise it serves the folder itself: files with `.br`/`.gz` copies beside them compressed, and the
+// layout of precompressAssets (`assets-br/`, `assets-identity/` for `/assets/…`) by the Brotli copy to a browser that
+// accepts Brotli. `--serve static|vercel|site` chooses instead of looking. The way chosen is printed to stderr.
+//
+// Interactions (0.20.0, #163): `--interact` (or `measurePages({interactions})`) times steps on each page after its mark
+// and settling — a tap, a drag, a wheel turn, a `<select>` choice, a key, a click; the descriptions of ./perf/steps,
+// which the smoke test's mapInteraction also takes — from each input to the end of the next painted frame, under the
+// preset's throttling. Each row gets `interactions`: per step the median over runs of the latency p95 and max, the
+// frame gap p95 and the blocking time. `default` is a tap in the middle, a drag and a wheel turn on `--map` (canvas).
 //
 // Node only. It drives Chromium through Playwright (`playwright-core`, `playwright` or `@playwright/test`, whichever the
 // site has; the library adds no dependency) and the Chrome DevTools Protocol. The browser is Playwright's Chromium, or
@@ -68,15 +84,18 @@ export function serveStatic(dir, {port = 0} = {}) {
     let file = normalize(join(root, path))
     if (file !== root && !file.startsWith(root + sep)) {response.writeHead(403).end(); return}
     const isFile = f => existsSync(f) && statSync(f).isFile()
+    const accepts = String(request.headers['accept-encoding'] ?? '')
+    let moved = null
     if (!isFile(file)) {
-      const candidates = extname(path) ? [] : [file + '.html', join(file, 'index.html'), join(root, 'index.html')]
+      moved = precompressedCopy(root, path, /\bbr\b/.test(accepts), isFile)
+      const candidates = moved ? [moved.file] : extname(path) ? [] : [file + '.html', join(file, 'index.html'), join(root, 'index.html')]
       file = candidates.find(isFile)
       if (!file) {response.writeHead(404).end(); return}
     }
-    const accepts = String(request.headers['accept-encoding'] ?? '')
     const headers = {'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store', vary: 'accept-encoding'}
     let body = file
-    if (/\bbr\b/.test(accepts) && isFile(file + '.br')) {body = file + '.br'; headers['content-encoding'] = 'br'}
+    if (moved) {if (moved.encoding) headers['content-encoding'] = moved.encoding}
+    else if (/\bbr\b/.test(accepts) && isFile(file + '.br')) {body = file + '.br'; headers['content-encoding'] = 'br'}
     else if (/\bgzip\b/.test(accepts) && isFile(file + '.gz')) {body = file + '.gz'; headers['content-encoding'] = 'gzip'}
     headers['content-length'] = statSync(body).size
     response.writeHead(200, headers)
@@ -86,6 +105,66 @@ export function serveStatic(dir, {port = 0} = {}) {
     server.once('error', failed)
     server.listen(port, '127.0.0.1', () => done({origin: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(end => server.close(() => end()))}))
   })
+}
+
+/**
+ * The copy precompressAssets() made of a URL path that is not in the build as such: for `/assets/a/b.js`,
+ * `assets-br/a/b.js` (sent with Content-Encoding: br, when `brotli`) or `assets-identity/a/b.js`, trying each folder of
+ * the path from the top. Null when there is none.
+ */
+export function precompressedCopy(root, path, brotli, isFile = f => existsSync(f) && statSync(f).isFile()) {
+  const parts = path.split('/').filter(Boolean)
+  for (let k = 1; k < parts.length; k++) {
+    const folder = parts.slice(0, k).join('/'), rest = parts.slice(k)
+    if (brotli && isFile(join(root, folder + '-br', ...rest))) return {file: join(root, folder + '-br', ...rest), encoding: 'br'}
+    if (isFile(join(root, folder + '-identity', ...rest))) return {file: join(root, folder + '-identity', ...rest), encoding: null}
+  }
+  return null
+}
+
+const CONFIG_FILES = ['site.config.mjs', 'site.config.js', ...(process.versions.bun ? ['site.config.ts'] : [])]
+/** ./site from the built package beside this script (only `--site`, `--vercel` and their automatic choice need it). */
+const loadSite = () => import(new URL('../dist/site.js', import.meta.url).href)
+
+/**
+ * Serves a build for measuring (0.20.0, #157) and says how: `site` (a site.config's build, as deployed), `vercel` (a
+ * vercel.json applied to `dist`) or `static` (serveStatic). With neither `site` nor `vercel` nor `serve`, looks beside
+ * `dist` for a site.config.* whose output it is, then a vercel.json whose outputDirectory it is. Resolves to
+ * {origin, close(), how, dir, config?}.
+ */
+export async function serveBuild(options = {}) {
+  let {dist, site, vercel, serve} = options
+  const fs = await import('node:fs')
+  if (!serve && !site && !vercel && dist) {
+    const dir = resolve(dist), parent = resolve(dir, '..')
+    const config = CONFIG_FILES.map(file => join(parent, file)).find(file => existsSync(file))
+    if (config) {
+      const loaded = await (await loadSite()).loadSiteConfig(config)
+      if (resolve(loaded.root, (loaded.vercel && loaded.vercel.outputDirectory) || 'dist') === dir) {site = config; serve = 'site'}
+    }
+    if (!serve && existsSync(join(parent, 'vercel.json'))) {
+      const json = JSON.parse(fs.readFileSync(join(parent, 'vercel.json'), 'utf8'))
+      if (resolve(parent, json.outputDirectory ?? 'dist') === dir) {vercel = join(parent, 'vercel.json'); serve = 'vercel'}
+    }
+    serve ??= 'static'
+  }
+  serve ??= site ? 'site' : vercel ? 'vercel' : 'static'
+  if (serve === 'site') {
+    const kit = await loadSite()
+    const config = await kit.loadSiteConfig(site === true ? undefined : site)
+    const dir = kit.siteOutputDir(config)
+    const served = await kit.serveVercel({dir, config: kit.siteServeConfig(config) ?? undefined, port: options.port ?? 0})
+    return {...served, how: 'site', dir, config: config.configFile}
+  }
+  if (!dist) throw new Error('orbcraft-phone-perf: pass --dist with --serve static or --vercel')
+  if (serve === 'vercel') {
+    const kit = await loadSite()
+    const file = typeof vercel === 'string' ? vercel : join(resolve(dist), '..', 'vercel.json')
+    const served = await kit.serveVercel({dir: resolve(dist), config: JSON.parse(fs.readFileSync(file, 'utf8')), port: options.port ?? 0})
+    return {...served, how: 'vercel', dir: resolve(dist), config: file}
+  }
+  if (serve !== 'static') throw new Error(`orbcraft-phone-perf: --serve ${serve} is not static, vercel or site`)
+  return {...await serveStatic(dist, {port: options.port}), how: 'static', dir: resolve(dist)}
 }
 
 async function playwright() {
@@ -281,12 +360,18 @@ async function measure(page, context, url, options, preset, mark) {
     }
     await page.waitForTimeout(options.settleMs ?? 1500)
     const seen = await page.evaluate(() => window.__phonePerf)
+    let interactions
+    if (options.interactions) {
+      const steps = await import(new URL('../dist/perf-steps.js', import.meta.url).href)
+      const spec = options.interactions === true ? {} : Array.isArray(options.interactions) ? {steps: options.interactions} : options.interactions
+      interactions = await steps.measureInteractions(page, spec)
+    }
     let tbt = 0
     for (const [start, duration] of seen.longTasks) {
       const from = Math.max(start, seen.fcp ?? 0)
       if (start + duration - from > 50) tbt += start + duration - from - 50
     }
-    return {fcp: seen.fcp, lcp: seen.lcp, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests}
+    return {fcp: seen.fcp, lcp: seen.lcp, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests, ...(interactions ? {interactions} : {})}
 }
 
 /**
@@ -319,7 +404,8 @@ export async function measurePages(options) {
       rows.push({
         page: path, preset: typeof options.preset === 'string' ? options.preset : options.preset ? 'custom' : 'mobile', runs,
         fcp: round(of('fcp')), lcp: round(of('lcp')), mark: round(of('mark')), markName: options.mark === undefined ? 'map-drawn' : options.mark,
-        marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'), samples,
+        marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'),
+        ...(options.interactions ? {interactions: interactionMedians(samples)} : {}), samples,
       })
     }
   } finally {
@@ -328,24 +414,89 @@ export async function measurePages(options) {
   return rows
 }
 
-function parse(argv) {
+/**
+ * Each step's medians over the runs that timed it: of the latency p95 and max, the frame gap p95 and the blocking time
+ * (0.20.0, #163). `failed` counts the runs in which the step threw or the map was missing.
+ */
+export function interactionMedians(samples) {
+  const byName = new Map()
+  for (const sample of samples) for (const timing of sample.interactions ?? []) {
+    const list = byName.get(timing.name) ?? byName.set(timing.name, []).get(timing.name)
+    list.push(timing)
+  }
+  return [...byName].map(([name, list]) => {
+    const ok = list.filter(timing => timing.error === undefined)
+    return {name, runs: list.length, failed: list.length - ok.length, inputs: median(ok.map(t => t.inputs)),
+      latencyP95: median(ok.map(t => t.latency?.p95)), latencyMax: median(ok.map(t => t.latency?.max)),
+      frameGapP95: median(ok.map(t => t.frameGap?.p95)), blockingMs: median(ok.map(t => t.blockingMs)),
+      ...(ok.length < list.length ? {error: list.find(t => t.error !== undefined).error} : {})}
+  })
+}
+
+/** The usage, printed by --help and with an argument error: the lines of this file's header that show the command. */
+export const USAGE = `Usage: orbcraft-phone-perf (--url <origin> | --dist <folder> | --site [site.config.mjs]) [options]
+  --pages /,/map       pages to measure (also written map,about; default /)
+  --runs 5             visits per page; the medians are reported
+  --mark map-drawn     the page's first-frame performance.mark ('none' for none)
+  --preset mobile      mobile, mobile-devtools, desktop or none
+  --json out.json      write the rows with their samples
+  --dist <folder>      serve a build: by the site.config.* or vercel.json beside it, else the folder itself
+  --site [config]      serve the site's build as its configuration says (default site.config.mjs here)
+  --vercel <file>      serve --dist as this vercel.json says
+  --serve <how>        static, vercel or site, instead of looking beside --dist
+  --interact <steps>   time interactions after the mark: default, a JSON file or JSON of ./perf/steps
+  --map <selector>     the map the steps act on (default canvas)
+  --settle 1500  --timeout 60000  --close-timeout 10000  --browser <chrome>
+  --help               this text`
+
+const FLAGS = new Set(['help', 'h'])
+const VALUES = new Set(['url', 'dist', 'site', 'vercel', 'serve', 'pages', 'runs', 'mark', 'preset', 'json', 'browser', 'settle', 'timeout', 'close-timeout', 'interact', 'map'])
+const OPTIONAL = new Set(['site'])
+/** The command's flags: `--name value`, `--name=value`, `--help`/`-h`, `--site` with or without a file. Throws on others. */
+export function parseArgs(argv) {
   const out = {}
   for (let i = 0; i < argv.length; i++) {
-    const equals = argv[i].indexOf('=')
-    if (argv[i].startsWith('--') && equals > 2) {out[argv[i].slice(2, equals)] = argv[i].slice(equals + 1); continue}
-    if (!argv[i].startsWith('--') || i + 1 >= argv.length) throw new Error(`Unexpected argument ${argv[i]}`)
-    out[argv[i].slice(2)] = argv[++i]
+    const arg = argv[i]
+    if (arg === '-h') {out.help = true; continue}
+    const equals = arg.indexOf('=')
+    if (!arg.startsWith('--')) throw new Error(`Unexpected argument ${arg}`)
+    const key = arg.slice(2, equals > 2 ? equals : undefined)
+    if (!FLAGS.has(key) && !VALUES.has(key)) throw new Error(`Unknown flag --${key}`)
+    if (equals > 2) {out[key] = arg.slice(equals + 1); continue}
+    if (FLAGS.has(key)) {out[key === 'h' ? 'help' : key] = true; continue}
+    if (OPTIONAL.has(key) && (i + 1 >= argv.length || argv[i + 1].startsWith('--'))) {out[key] = true; continue}
+    if (i + 1 >= argv.length) throw new Error(`--${key} needs a value`)
+    out[key] = argv[++i]
   }
-  if (!out.url === !out.dist) throw new Error('Usage: orbcraft-phone-perf (--url <origin> | --dist <folder>) [--pages /,/map] [--runs 5] [--mark map-drawn] [--preset mobile] [--json out.json]')
+  if (!out.help && [out.url, out.dist, out.site].filter(value => value !== undefined).length !== 1) throw new Error('pass one of --url, --dist or --site')
   return out
+}
+/** `--interact`: `default`, JSON of steps (an array, or {map, steps, settleMs}), or a file holding it. */
+async function interactions(value, map) {
+  if (value === undefined) return undefined
+  let spec
+  if (value === 'default' || value === 'true') spec = {}
+  else {
+    const text = /^\s*[\[{]/.test(value) ? value : (await import('node:fs')).readFileSync(value, 'utf8')
+    const parsed = JSON.parse(text)
+    spec = Array.isArray(parsed) ? {steps: parsed} : parsed
+  }
+  return map ? {...spec, map} : spec
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const args = parse(process.argv.slice(2))
-  const server = args.dist ? await serveStatic(args.dist) : null
+  let args
+  try {args = parseArgs(process.argv.slice(2))} catch (error) {
+    console.error(`orbcraft-phone-perf: ${error.message}\n${USAGE}`)
+    process.exit(2)
+  }
+  if (args.help) {console.log(USAGE); process.exit(0)}
+  let server = null
   try {
+    server = args.url ? null : await serveBuild({dist: args.dist, site: args.site, vercel: args.vercel, serve: args.serve})
+    if (server) console.error(`serving ${server.dir} (${server.how}${server.config ? `: ${server.config}` : ''}) on ${server.origin}`)
     const rows = await measurePages({
-      origin: server ? server.origin : args.url, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5),
+      origin: server ? server.origin : args.url, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5), interactions: await interactions(args.interact, args.map),
       mark: args.mark === 'none' ? null : args.mark, preset: args.preset ?? 'mobile', executablePath: args.browser,
       settleMs: args.settle ? Number(args.settle) : undefined, timeoutMs: args.timeout ? Number(args.timeout) : undefined,
       closeTimeoutMs: args['close-timeout'] ? Number(args['close-timeout']) : undefined,

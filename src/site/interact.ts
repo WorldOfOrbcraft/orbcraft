@@ -9,6 +9,7 @@
 // `steps` adds the site's own steps, run in order after the built-in ones.
 
 import type {SmokeCheck, SmokePage, SmokeVisit} from './smoke'
+import {interactionStepName, runInteractionStep, type InteractionPage, type InteractionStep} from '../perf/steps'
 
 export interface MapInteractionOptions {
   /** The map: a canvas, an SVG or an element holding one (its canvas is read when it has one). Default `canvas`. */
@@ -40,8 +41,12 @@ export interface MapInteractionOptions {
   projection?: {select: string; values: readonly string[]}
   /** Time for inertia, animated zoom and redraws after each step, milliseconds. Default 500. */
   settleMs?: number
-  /** Further steps of the site's own, after the built-in ones; they return problems or throw. */
-  steps?: readonly ((page: SmokePage, context: MapInteractionContext) => Promise<readonly string[] | void> | readonly string[] | void)[]
+  /**
+   * Further steps of the site's own, after the built-in ones: functions that return problems or throw, or (0.20.0)
+   * step descriptions of ./perf/steps (`{kind: 'wheel', deltaY: -120, ticks: 3}`), each of which must change the map
+   * (and keep the selection, as a drag does) — the same descriptions `measurePages({interactions})` times.
+   */
+  steps?: readonly (((page: SmokePage, context: MapInteractionContext) => Promise<readonly string[] | void> | readonly string[] | void) | InteractionStep)[]
 }
 
 export interface MapInteractionContext {
@@ -157,30 +162,28 @@ export function mapInteraction(options: MapInteractionOptions = {}): SmokeCheck 
       if (await fingerprint() === before) problems.push(`${label} did not change the map`)
       if (keep && options.selection && await selected() !== selection) problems.push(`${label} changed the selection`)
     }
-    const middle = [box.x + box.width / 2, box.y + box.height / 2] as const
+    const page_ = page as unknown as InteractionPage, stepContext = {box}
     const drag = options.drag === undefined ? {dx: 120, dy: 40} : options.drag
-    if (drag) await moved('a drag', async () => {
-      await page.mouse.move(middle[0], middle[1])
-      await page.mouse.down()
-      await page.mouse.move(middle[0] + drag.dx, middle[1] + drag.dy, {steps: 8})
-      await page.mouse.up()
-    })
+    if (drag) await moved('a drag', () => runInteractionStep(page_, {kind: 'drag', by: drag}, stepContext))
     const wheel = options.wheel === undefined ? -400 : options.wheel
-    if (wheel !== false) await moved('a wheel turn', async () => {
-      await page.mouse.move(middle[0], middle[1])
-      await page.mouse.wheel(0, wheel)
-    })
+    if (wheel !== false) await moved('a wheel turn', () => runInteractionStep(page_, {kind: 'wheel', deltaY: wheel}, stepContext))
     if (options.projection) {
       for (const value of options.projection.values) {
         const before = await fingerprint()
-        try { await page.locator(options.projection.select).first().selectOption(value, {timeout: 2000}) } catch (error) {
+        try { await runInteractionStep(page_, {kind: 'select', select: options.projection.select, value}, stepContext) } catch (error) {
           problems.push(`projection ${value}: ${String((error as Error)?.message ?? error).split('\n')[0]}`); continue
         }
         await settle()
         if (await fingerprint() === before) problems.push(`projection ${value} did not redraw the map`)
       }
     }
-    for (const step of options.steps ?? []) for (const problem of await step(page, context) ?? []) problems.push(problem)
+    for (const step of options.steps ?? []) {
+      if (typeof step === 'function') { for (const problem of await step(page, context) ?? []) problems.push(problem); continue }
+      const name = interactionStepName(step)
+      try { await moved(name, () => runInteractionStep(page_, step, stepContext)) } catch (error) {
+        problems.push(`${name}: ${String((error as Error)?.message ?? error).split('\n')[0]}`)
+      }
+    }
     return problems
   }}
 }
