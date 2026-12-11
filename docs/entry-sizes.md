@@ -1,6 +1,87 @@
 # Entry sizes
 
-## 0.16.0 (unreleased): lib-render-0160
+## 0.15.9 and 0.16.0
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.9 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.15.9.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.16.0) and from 0.16.0 (`bun run build:lib` at the release commit, the four lines merged; the same
+`dist` as the 0.16.0 tarball). kB minified / kB gzip; the difference is 0.16.0 − 0.15.9 in gzip bytes. Rows within 3
+bytes both ways are left out: the other 141 of 184 rows (every entry that existed in 0.15.9 but `./content`,
+`./overlays` and `./view`; `./geodesy`, `./data`, `./react`, `./bundler` and `.` to the byte; `/overlays viewGeometry`,
+`planeGeometry`, `drawPlaneRegions` and `placeMapLabels`; `/content parseContentPack, indexChronoScale` and the record
+and region encoders; every projection, `/gpu`, `/guides` and `/geodesy` probe). The probes from `/overlays
+woundForSphere` to `/data/contours contourLines` are new in this release's tool; those from `/overlays featurePaths`
+to `/raster/worker serveMapRaster` came with lib-render-0160.
+
+`./perf` (`scripts/phone-perf.mjs`, the bin `orbcraft-phone-perf`) is not measured: it is a Node script shipped as it
+is, outside `dist`, that drives a browser, never code a site bundles (`vite.config.ts` and the tool leave it out).
+
+The sections below measured each line of work on its own branch (lib-worlds and lib-worlds2 against 497727f,
+lib-data in `docs/data-0160.md`, lib-render against 42ba10f). Merged, every row is the sum of what the lines
+measured, to within 4 B gzip (`./content` +242: lib-worlds2 +32 and lib-data +210; `./overlays` +694: lib-worlds2 +520
+and lib-render +174; `/overlays drawRegions` +269, lib-worlds2 alone +270; `featurePaths` +424 and `mountMapView` +47 as
+lib-render measured), so the numbers of those sections and of the four write-ups stand.
+
+- **Changed without being used**: `featurePaths` +424 (the winding for the sphere of #97, every user of it gets the
+  fix); `drawRegions` +269 and its frame probes +265…270 (the outlines without `seams`, paid without the option);
+  `createRegionPainter` +241 (`seams` and `labelBoxes`); `mountMapView` +47 (the branches for `MapViewState.cameras`);
+  `auditContentPack` +163 and `./content` +242 (the audit options, `regionLayerRef`, and +36 for the `datings` option of
+  `outlineContentPack`). `warmRegionPaths` +7 is the same code minified anew.
+- **Larger by what they export**: `./view` +1,869 (the plane camera, `fitCamera`, `afterFirstPaint`; `export *`
+  bundles everything, a named import takes its own: `tests/unit/shaking-0160-render.spec.mjs`) and `./overlays` +694.
+- **New entries**: eleven in `dist` (`./content/seeds`, `/days`, `/frames`, `/antimeridian`, `/nearest`,
+  `/transform`, `/repair`, `/union`, `./data/shapefile`, `./data/contours`, `./geodesy/locate`) and `./raster`,
+  `./raster/worker`. None is re-exported by `./content`, `./data`, `./geodesy` or `./view`
+  (`tests/unit/shaking-0160-*.spec.mjs`). The page side of the Worker raster, `createMapRaster`, is 1.0 kB gzip and
+  carries no d3. `isSeamStep`, which a painter is handed for `seams`, is 0.1 kB alone.
+
+| Entry or import | 0.15.9 | 0.16.0 | Δ gzip, bytes | `--d3`: 0.15.9 | `--d3`: 0.16.0 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `./content` | 152.1 / 56.5 | 152.8 / 56.8 | +242 | 165.8 / 62.0 | 166.6 / 62.2 | +251 |
+| `./content/seeds` | new | 16.6 / 7.1 | new | new | 16.6 / 7.1 | new |
+| `./content/days` | new | 5.1 / 2.2 | new | new | 5.1 / 2.2 | new |
+| `./content/frames` | new | 3.9 / 1.5 | new | new | 3.9 / 1.5 | new |
+| `./content/antimeridian` | new | 4.4 / 2.0 | new | new | 4.4 / 2.0 | new |
+| `./content/nearest` | new | 8.0 / 3.4 | new | new | 8.0 / 3.4 | new |
+| `./content/transform` | new | 1.2 / 0.6 | new | new | 1.2 / 0.6 | new |
+| `./content/repair` | new | 26.1 / 10.5 | new | new | 26.1 / 10.5 | new |
+| `./content/union` | new | 9.5 / 3.9 | new | new | 9.5 / 3.9 | new |
+| `./data/shapefile` | new | 5.6 / 2.6 | new | new | 5.6 / 2.6 | new |
+| `./data/contours` | new | 5.1 / 2.5 | new | new | 5.1 / 2.5 | new |
+| `./raster` | new | 3.3 / 1.6 | new | new | 3.3 / 1.6 | new |
+| `./raster/worker` | new | 5.5 / 2.6 | new | new | 28.1 / 11.2 | new |
+| `./view` | 10.9 / 4.6 | 16.1 / 6.4 | +1869 | 35.8 / 14.0 | 42.1 / 16.2 | +2193 |
+| `./overlays` | 98.9 / 39.2 | 100.6 / 39.9 | +694 | 118.8 / 46.5 | 120.6 / 47.2 | +676 |
+| `./geodesy/locate` | new | 8.4 / 3.5 | new | new | 8.4 / 3.5 | new |
+| `/overlays drawRegions` | 33.4 / 13.6 | 34.0 / 13.9 | +269 | 49.2 / 19.5 | 49.8 / 19.7 | +251 |
+| `/overlays createRegionPainter` | 59.7 / 24.2 | 60.3 / 24.4 | +241 | 75.6 / 30.0 | 76.3 / 30.2 | +198 |
+| `/view mountMapView` | 8.3 / 3.5 | 8.5 / 3.6 | +47 | 29.7 / 11.8 | 29.9 / 11.9 | +49 |
+| `/overlays warmRegionPaths` | 32.0 / 13.0 | 32.0 / 13.0 | +7 | 47.8 / 18.8 | 47.8 / 18.8 | +10 |
+| `/overlays featurePaths` | 0.8 / 0.5 | 1.8 / 0.9 | +424 | 15.9 / 6.2 | 16.8 / 6.6 | +397 |
+| `/view fitCamera` | new | 4.3 / 1.9 | new | new | 25.7 / 10.3 | new |
+| `/view planeCameras` | new | 1.4 / 0.7 | new | new | 17.2 / 6.7 | new |
+| `/view planeScaleBar` | new | 0.6 / 0.4 | new | new | 0.5 / 0.4 | new |
+| `/view afterFirstPaint` | new | 1.3 / 0.6 | new | new | 1.2 / 0.6 | new |
+| `/raster createMapRaster` | new | 2.0 / 1.0 | new | new | 2.0 / 1.0 | new |
+| `/raster/worker serveMapRaster` | new | 5.5 / 2.6 | new | new | 28.1 / 11.2 | new |
+| `/overlays woundForSphere` | new | 0.5 / 0.3 | new | new | 0.5 / 0.3 | new |
+| `/view createPlaneProjection` | new | 0.6 / 0.4 | new | new | 16.4 / 6.4 | new |
+| `/content regionLayerRef` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `/content auditContentPack` | 10.6 / 3.6 | 11.0 / 3.8 | +163 | 10.6 / 3.6 | 11.0 / 3.8 | +163 |
+| `/content outlineContentPack` | 2.0 / 0.8 | 2.1 / 0.9 | +36 | 2.0 / 0.8 | 2.1 / 0.9 | +36 |
+| `/content/days createDayCalendar, formatDay` | new | 3.8 / 1.7 | new | new | 3.8 / 1.7 | new |
+| `/content/frames frameConverter` | new | 3.8 / 1.5 | new | new | 3.8 / 1.5 | new |
+| `/content/antimeridian isSeamStep` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `/content/antimeridian splitLayerAtAntimeridian` | new | 4.2 / 1.9 | new | new | 4.2 / 1.9 | new |
+| `/content/transform densifyEdge` | new | 0.3 / 0.2 | new | new | 0.3 / 0.2 | new |
+| `/content/union unionRegions` | new | 9.4 / 3.8 | new | new | 9.4 / 3.8 | new |
+| `/data/shapefile readDbf` | new | 1.3 / 0.8 | new | new | 1.3 / 0.8 | new |
+| `/data/contours contourLines` | new | 2.1 / 1.3 | new | new | 2.1 / 1.3 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 33.5 / 13.7 | 34.2 / 14.0 | +270 | 49.4 / 19.6 | 50.0 / 19.8 | +254 |
+| `/overlays drawRegions, frames: equirectangular` | 33.5 / 13.7 | 34.1 / 14.0 | +265 | 49.4 / 19.5 | 50.0 / 19.8 | +269 |
+| `/overlays drawRegions, frames: all thirteen` | 36.9 / 14.9 | 37.6 / 15.2 | +265 | 52.4 / 20.7 | 53.0 / 20.9 | +269 |
+
+## 0.16.0, lib-render-0160
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, seven probes new in
 this line), bundled from `next` at 42ba10f and from lib-render-0160 (`bun run build:lib` on each). kB minified / kB
@@ -25,7 +106,7 @@ anything new; `warmRegionPaths` and the `drawRegions` frame probes are the same 
 | `/raster createMapRaster` | new | 2.0 / 1.0 | new | new | 2.0 / 1.0 | new |
 | `/raster/worker serveMapRaster` | new | 5.5 / 2.6 | new | new | 28.1 / 11.2 | new |
 
-## 0.16.0 (unreleased): lib-worlds-0160 and lib-worlds2-0160
+## 0.16.0, lib-worlds-0160 and lib-worlds2-0160
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from `next` at
 497727f (0.15.9 with lib-worlds-0160 merged, which added `./content/seeds`, `./content/days` and `./content/frames`)

@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.9 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.9.tgz
+gh release download v0.16.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.16.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,27 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.16.0
+
+四条工作线在 `next` 上从 0.15.9 合并（worlds、worlds2、data、render），为新设定站点补库。新选项不传时与 0.15.9 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.16.0」，细节见 [worlds-0160](docs/worlds-0160.md)、[worlds2-0160](docs/worlds2-0160.md)、[data-0160](docs/data-0160.md)、[render-0160](docs/render-0160.md)。
+
+- **行为变化：`featurePaths` 在球面投影下按 `drawRegions` 同样的绕向画多边形**（#97）。按 RFC 7946 绕向（外环逆时针）的 GeoJSON，以及 `decodeRecords` 解出的几何（字节不变），不再被 d3 当作「地球其余部分」填满整个圆盘。所用绕向函数即 `drawRegions` 的那一个，新导出为 `/overlays` 的 `woundForSphere`；平面投影原样不变，输入不被修改。**故意用逆时针外环画补集（超过半个地球）的站点要加 `asWound: true`。** 环按平面环读，跨 ±180° 而未切开的环会读错（先用 `splitLayerAtAntimeridian`）。`featurePaths` +424 B gzip。
+- **行为变化（体积）**：`drawRegions` +270 B gzip（接缝描边 `seams`，不用也付；`drawPlaneRegions` 逐字节不变），`createRegionPainter` +241（`seams` 与 `labelBoxes`），`mountMapView` +47（`cameras` 分支）。
+- **行为变化：`auditContentPack` 把 `regionLayers/<id>` 与 `RegionLayer.ref` 算作已定义**（#86），不再报悬空引用；新函数 `regionLayerRef(layer)`。新选项 `verbatim`（原文引语不算缺译，计入 `totals.verbatimTexts`；`Claim.verbatim` 亦可标注）、`nonEntityRefs`、`orphans`，默认输出除上述一处外与 0.15.9 逐字节相同。
+- **`WorldFrame.parent.link` 新类型 `FrameLink`**（#75）：`local-plane`（球面父坐标系上的方位投影平面）、`affine`、`body`；新入口 **`/content/frames`** 换算：`frameToParent`、`parentToFrame`、`frameConverter`、`frameAncestry`。
+- **`outlineContentPack(pack, {datings: true})`**（#81）保留 datings（claims 清空）；默认不变，大纲逐字节相同。
+- **新入口 `/content/seeds`**（#73、#83）：`seedPartition` 由种子与掩膜生成无缝无叠的分区（平面或球面），`fixed` 固定块优先占有。
+- **新入口 `/content/days`**（#74）：按日历法（月份、闰日、闰年规则、纪元、周）计日，`dayToAxis` 放上世界时间轴，`formatDay` 名称由调用方给。
+- **新入口 `/content/antimeridian`**（#78）：`splitLayerAtAntimeridian` 在 ±180° 切开、绕极环沿极闭合；`isSeamStep` / `isSeamEdge` 交给画家的 `seams` 与精化的 `lock`。**新入口 `/content/nearest`**（#80）`nearestRegion`；**`/content/transform`**（#82）`transformRegionLayer` 把分区移进另一坐标系。
+- **新入口 `/content/repair`**（#94）：`repairRegionLayer` 取整后修复拓扑并报告所做的事。**局限**：它依赖 `checkRegionTopology`，不交叉、同侧重叠（两区域在共享边同一侧而无交叉边）查不出也修不了；New England 取 2 位小数时留下一处零面积重叠，看 `report.remaining`。
+- **新入口 `/content/union`**（#98）：`unionRegions`、`unionRegionGroups`（组可共享区域），需要干净的图层。
+- **新入口 `/data/shapefile`**（#88）：读 .shp/.dbf/.cpg；**.prj 只读出并报告，从不应用**，坐标按文件原样。**新入口 `/data/contours`**（#100）：等值线、等值面与分层带。**新入口 `/geodesy/locate`**（#100）：`locateOnSphere` 由距离、方位等陈述做加权最小二乘定位，是对编写陈述的估计而非测量，展示时带上 `sigma` 与残差。
+- **新入口 `/raster` 与 `/raster/worker`**（#90）：Worker 内解码并在 OffscreenCanvas 上画整帧，以 ImageBitmap 转交页面，拾取也问 Worker；页面侧不带 d3（`createMapRaster` 1.0 kB gzip）。lovecraft 数据在 `mobile` 档下主线程 TBT 1131 → 0 ms（5 次中位数）。**注意 Chrome 的 CPU 降速不作用于 Worker**，真机上帧本身约慢四倍。
+- **`/view`**（#85、#89、#96、#91）：平面相机（`createPlaneProjection`、精确平移与锚定缩放、`fitPlaneCamera`、`planeScaleBar`、`MapViewState.cameras` 配 `planeCameras`）、球面地图的 `fitCamera`、`afterFirstPaint` 与 `runAfterFirstPaint`。
+- **新入口 `/perf` 与命令 `orbcraft-phone-perf`**（#77、#93，仅 Node，不在 dist 内，用站点自己的 Playwright）：按 Lighthouse 移动档在浏览器内测页面。浏览器以已知进程运行，关闭有超时（默认 10 s，`--close-timeout`），超时后结束整个进程树；Windows 上 `taskkill` 按完整路径（`%SystemRoot%\System32`）调用，超长或不含 System32 的 PATH 下也能结束（本次发版修复）。
+- **`/bundler`**（#84）：`copySharedChunks` 等插件的类型同时兼容 Vite 7（Rollup 4）与 Vite 8，不必再强转；代码不变。
+- **体积**（gzip，对照 0.15.9）：上面列出的之外，`./content` +242（审计选项与 datings），`./view` +1,869、`./overlays` +694（`export *` 带上全部新导出，按名导入只带自己的）；其余 141 行在 3 B 以内。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.15.9
 
