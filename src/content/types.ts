@@ -16,6 +16,8 @@ export interface SameAs {wikidata?: string; pbdb?: number; col?: string; isogg?:
 export type AgeBasis =
   | 'radiometric' | 'calibrated-14c' | 'stratigraphic' | 'astrochronologic' | 'molecular-clock'
   | 'modelled' | 'historical' | 'editorial-window' | 'fictional'
+  /** 0.17.0: the bounds only order the interval among eras of an `ordinal` calendar; differences between them mean nothing. */
+  | 'ordinal'
 
 /**
  * Canonical age interval in years before 1950 (a BP). `older >= younger`.
@@ -37,6 +39,30 @@ export interface AgeInterval {
   openYounger?: boolean
   /** Source calendar dates kept verbatim (ISO 8601, e.g. 2024-05-14) when known to the day. */
   dates?: {older?: string; younger?: string}
+  /**
+   * 0.17.0: the interval was stated relative to something else ("more than a thousand years
+   * before the Sundering"). The stored bounds are its resolution (`resolveRelativeTime` of
+   * `/content/model`); this keeps what the source said so that a later re-dating of the anchor
+   * can be carried through (`resolveRelativeTimes`).
+   */
+  relative?: RelativeTime
+}
+/**
+ * How a source words a time relative to an anchor (0.17.0). `amount` is in axis units (years on
+ * every built-in axis). `approx`: `exact` (the amount), `about` (± `tolerance`, default 10 % of
+ * the amount), `more-than` (at least the amount; `upTo` bounds it, otherwise the far bound is
+ * open), `less-than` (between none and the amount).
+ */
+export interface RelativeTime {
+  /** An event or entity ref (its `time`), or an axis value (a narrative present). */
+  anchor: ContentRef | {value: number}
+  direction: 'before' | 'after'
+  amount: number
+  approx: 'exact' | 'about' | 'more-than' | 'less-than'
+  tolerance?: number
+  upTo?: number
+  /** The source's own words, kept verbatim for display ("一千多年前"). */
+  wording?: LocalizedText
 }
 export type AgeUnit = 'Ga' | 'Ma' | 'ka' | 'a BP' | 'BCE/CE'
 export type DateQualifier = 'exact' | 'approximate' | 'before' | 'after' | 'disputed' | 'undated'
@@ -50,6 +76,16 @@ export interface Dating {id: string; label: LocalizedText; time: AgeInterval; ve
 export type Calendar =
   | {id: string; kind: 'scaled'; label: LocalizedText; unit: LocalizedText; factor: number; digits?: number}
   | {id: string; kind: 'year-count'; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset: number; noYearZero?: boolean; gregorianDays?: boolean}
+  | OrdinalCalendar
+/**
+ * Eras that have an order and no years (0.17.0): the five ages of the Gods' Time, "before the
+ * Dawn". Each era takes a span of the axis chosen by the author only to order it (oldest first,
+ * `older >= younger`, spans not overlapping); values show as the era's name, durations are not
+ * shown, and intervals dated in it carry `basis: 'ordinal'`. It sits beside year-count calendars
+ * of the same system (`preferred` picks it for values older than the first year).
+ */
+export interface OrdinalCalendar {id: string; kind: 'ordinal'; label: LocalizedText; eras: readonly OrdinalEra[]}
+export interface OrdinalEra {id: string; name: LocalizedText; older: number; younger: number}
 /** All calendars over one axis. Values are always "larger is older". */
 export interface TimeSystem {
   id: string
@@ -84,7 +120,47 @@ export interface SourceRecord {
   accessed?: string
 }
 export type ClaimRelation = 'supports' | 'contradicts' | 'contextualizes'
-export interface ClaimLink {sourceId: string; relation: ClaimRelation; pages?: string; table?: string; figure?: string; quote?: string}
+export interface ClaimLink {
+  sourceId: string
+  relation: ClaimRelation
+  pages?: string
+  table?: string
+  figure?: string
+  quote?: string
+  /** 0.17.0: where in the source, for sources that have no pages (a game, a wiki page, a map sheet). */
+  locator?: CitationLocator
+}
+/** Built-in locator kinds (0.17.0); profiles add others (`ContentProfile.locatorKinds`). */
+export type KnownLocatorKind = 'book' | 'game' | 'page' | 'url' | 'map'
+/**
+ * Where in a work a claim is found (0.17.0), by kind: `book` volume/part/chapter/section/page,
+ * `game` area/quest/item (and `version`), `page` a web or wiki page `title` with its `revision`
+ * and `anchor`, `url` with `accessed`, `map` sheet and grid. `text` is a free, localised
+ * pointer ("world map", "zone of the same name"); `checked` says the editors looked the place up
+ * in the work (unset: listed, not checked). Custom kinds put their fields in `extra`.
+ */
+export interface CitationLocator {
+  kind: KnownLocatorKind | (string & {})
+  volume?: string
+  part?: string
+  chapter?: string
+  section?: string
+  page?: string
+  area?: string
+  quest?: string
+  item?: string
+  version?: string
+  title?: string
+  revision?: string
+  anchor?: string
+  url?: string
+  accessed?: string
+  sheet?: string
+  grid?: string
+  text?: LocalizedText
+  checked?: boolean
+  extra?: Record<string, string>
+}
 /** Scientific data, authored settings and illustrative material stay distinct. */
 export type ClaimNature = 'scientific' | 'editorial' | 'illustrative'
 export type Confidence = 'high' | 'medium' | 'low' | 'contested'
@@ -169,6 +245,8 @@ export interface ContentEvent {
   footprint?: Geometry
   /** Frame of `footprint`; defaults to the world's primary frame. */
   frame?: string
+  /** 0.17.0: how `footprint` was arrived at. */
+  placement?: Placement
   regions?: string[]
   participants?: Participant[]
   /** Outcome per side or overall, e.g. "decisive victory" with its evidence. */
@@ -180,9 +258,36 @@ export interface ContentEvent {
   sameAs?: SameAs
 }
 
+/**
+ * How a position or boundary was arrived at (0.17.0), the best founded first: `measured`
+ * (surveyed, scientific), `stated` (the work gives it: a map, a coordinate, a description that
+ * fixes it), `inferred` (the editors derived it from what the work says), `schematic` (only the
+ * arrangement means something), `unverified` (placed, not yet checked). Profiles add bases
+ * (`ContentProfile.placementBases`). Kept apart from `ClaimNature` and `WorldFrame.nature`, and
+ * checked against them: a measured position needs a measured frame.
+ */
+export type KnownPlacementBasis = 'measured' | 'stated' | 'inferred' | 'schematic' | 'unverified'
+export type PlacementBasis = KnownPlacementBasis | (string & {})
+export interface Placement {
+  basis: PlacementBasis
+  note?: LocalizedText
+  claims?: string[]
+}
+/** A level of a place stacked on others at one position (0.17.0): 0 the ground, below negative, above positive. */
+export interface PlaceLevel {index: number; label?: LocalizedText}
 /** `frame` names a world frame (planet, plane, galaxy); omitted means the leg's or world's primary frame. */
-export interface PlaceRef {kind: 'place'; position: LonLat; label?: LocalizedText; ref?: ContentRef; frame?: string}
-export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef; frame?: string}
+export interface PlaceRef {
+  kind: 'place'
+  position: LonLat
+  label?: LocalizedText
+  ref?: ContentRef
+  frame?: string
+  /** 0.17.0: how the position was arrived at. */
+  placement?: Placement
+  /** 0.17.0: which level of a stacked place (an undercity below, a sky city above the same point). */
+  level?: PlaceLevel
+}
+export interface AreaRef {kind: 'area'; geometry: Geometry; label?: LocalizedText; ref?: ContentRef; frame?: string; placement?: Placement}
 /**
  * How much a leg's drawn path is worth: waypoints from evidence, an inferred path, a schematic
  * line, or `endpoints-only` (departure and arrival are evidenced, the path between is not drawn).
@@ -204,7 +309,12 @@ export type ContentFrame = 'present-day' | {model: string; ageMa: number} | {wor
 export interface WorldFrame {
   id: string
   label: LocalizedText
-  shape: 'sphere' | 'plane' | 'inertial'
+  /**
+   * 0.17.0 `schematic`: a diagram (the realms of a cosmology, the tiers of the sky). Positions are
+   * [x, y] in diagram units that only arrange things: no distances, no projection, never drawn on
+   * a map; its `nature` is `illustrative` and its positions' placement `schematic`.
+   */
+  shape: 'sphere' | 'plane' | 'inertial' | 'schematic'
   radiusM?: number
   /** `unknown` allows a body-centred sphere without a reliable radius; distances are then unavailable. */
   radiusStatus?: 'known' | 'unknown'
@@ -248,6 +358,8 @@ export type FrameLink =
  * site's editors and found in no published source.
  */
 export type NameStanding = 'original' | 'official' | 'published' | 'customary' | 'editorial'
+/** Whether the editors have checked a name against its source (0.17.0); `unverified` shows as "to be checked" (待核). */
+export type NameVerification = 'verified' | 'unverified'
 /** One name of an entity in one language, with where it comes from. */
 export interface NameRecord {
   /** The name as written. */
@@ -260,6 +372,20 @@ export interface NameRecord {
   note?: LocalizedText
   /** Claims that attest the name. An `official` or `published` name needs at least one. */
   claims: string[]
+  /** 0.17.0: checked against the source or not; unset says nothing. */
+  verification?: NameVerification
+}
+
+/**
+ * A realm (0.17.0): a place that is on no map (the Void, the spirit world, a plane of
+ * Oblivion). `frame` names the frame its inside is drawn in, if any (usually `schematic`);
+ * `within` the realm or place it belongs to, and `relation` how (inside, above, below, beyond,
+ * parallel). Places of a realm entity are only in non-map frames (schematic frames, or none).
+ */
+export interface RealmInfo {
+  frame?: string
+  within?: ContentRef
+  relation?: 'inside' | 'above' | 'below' | 'beyond' | 'parallel' | (string & {})
 }
 
 /** Open entity model: `type` comes from the world registry; `attributes` are validated by it. */
@@ -280,6 +406,8 @@ export interface ContentEntity {
   time?: AgeInterval
   datings?: Dating[]
   places?: (PlaceRef & {time?: AgeInterval; claims?: string[]})[]
+  /** 0.17.0: the entity is a realm off the map. */
+  realm?: RealmInfo
   regions?: string[]
   attributes?: Record<string, AttributeValue>
   claims: string[]
@@ -318,6 +446,8 @@ export interface RegionSimplification {
 }
 export interface RegionLayer {
   id: string
+  /** 0.17.0: how the boundaries were arrived at; a region's own `placement` overrides it. */
+  placement?: Placement
   /**
    * Identity of the partition as a whole (0.16.0), for claims about all of it: a claim whose
    * `subject` is this ref (or, without one, `regionLayers/<id>`: `regionLayerRef`) is about the
@@ -342,6 +472,8 @@ export interface Region {
   parent?: string
   kind?: 'land' | 'water' | 'space' | (string & {})
   geometry: import('geojson').Polygon | import('geojson').MultiPolygon
+  /** 0.17.0: how this region's boundary was arrived at (else the layer's). */
+  placement?: Placement
   attributes?: Record<string, AttributeValue>
   claims?: string[]
 }
@@ -422,7 +554,17 @@ export interface ContentPack {
   world?: string
   /** Set on a pack whose items may be in outline form (see `outlineContentPack`). */
   outline?: PackOutline
+  /** 0.17.0: what reader text the pack may carry; unset, any. */
+  textPolicy?: PackTextPolicy
 }
+/**
+ * A pack that carries names only (0.17.0): a map-only atlas. Validation and the audit report
+ * every reader text (entity `summary` and `body`, event `summary`, relation `explanation`, name
+ * record `note`, placement `note`, quoted claims) and any name, title, label, alias or text
+ * attribute longer than one line of `maxLine` characters (default 80) or with a line break.
+ * Claim statements may be longer (notes on how the map was drawn) but must be one line.
+ */
+export interface PackTextPolicy {mode: 'names-only'; maxLine?: number}
 /**
  * Marks a pack whose items are carried to be listed, searched, placed and dated, without their
  * evidence and long text. Nothing follows from what such an item lacks: an empty `claims` list

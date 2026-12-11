@@ -47,6 +47,21 @@ function unclaimed<T extends object>(item: T, omit: readonly string[] = []): T {
   return out
 }
 const bare = <T extends object>(items: readonly T[] | undefined): T[] | undefined => items?.map(item => 'claims' in item ? without(item, ['claims']) : item)
+/**
+ * 0.17.0: an item whose `placement` names claims or a note, with the placement reduced to its
+ * basis (an outline keeps how a thing was placed, not the evidence for it). Others as they are.
+ */
+function placed<T extends {placement?: import('./types').Placement}>(item: T): T {
+  const placement = item.placement
+  if (!placement || (placement.claims === undefined && placement.note === undefined)) return item
+  const out = without(item, [])
+  out.placement = {basis: placement.basis}
+  return out
+}
+const placedAll = <T extends {placement?: import('./types').Placement}>(items: readonly T[] | undefined): T[] | undefined => {
+  if (!items?.some(item => item.placement)) return items as T[] | undefined
+  return items.map(placed)
+}
 
 /**
  * The outline of a pack: every item as a list, a search box, a map or a time axis needs it,
@@ -74,6 +89,7 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
     format: CONTENT_PACK_FORMAT, id: `${pack.outline?.of ?? pack.id}#outline`, version: pack.version, producer: pack.producer, generatedAt: pack.generatedAt,
     ...(pack.license !== undefined ? {license: pack.license} : {}), ...(pack.title !== undefined ? {title: pack.title} : {}),
     ...(pack.timeAxis !== undefined ? {timeAxis: pack.timeAxis} : {}), ...(pack.world !== undefined ? {world: pack.world} : {}),
+    ...(pack.textPolicy !== undefined ? {textPolicy: pack.textPolicy} : {}),
     outline: {of: pack.outline?.of ?? pack.id},
     sources: [], claims: [],
   }
@@ -83,11 +99,16 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
     if (event.phases) item.phases = event.phases.map(phase => phase.measures ? without(phase, ['measures']) : phase)
     if (event.participants) item.participants = bare(event.participants)
     if (event.outcome?.claims) item.outcome = without(event.outcome, ['claims'])
+    if (event.placement) item.placement = placed(event).placement
     return item
   })
   if (pack.dispersals) out.dispersals = pack.dispersals.map(dispersal => {
     const item = unclaimed(dispersal)
-    item.legs = dispersal.legs.map(leg => unclaimed(leg))
+    item.legs = dispersal.legs.map(leg => {
+      const out = unclaimed(leg)
+      if (leg.from.placement || leg.to.placement || leg.via?.some(v => v.placement)) {out.from = placed(leg.from); out.to = placed(leg.to); if (leg.via) out.via = placedAll(leg.via)}
+      return out
+    })
     return item
   })
   if (pack.trees) out.trees = pack.trees.map(tree => {
@@ -100,7 +121,7 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
   if (pack.entities) out.entities = pack.entities.map(entity => {
     const item = unclaimed(entity, ['body', ...datings, ...summary, ...places])
     if (entity.datings && !datings.length) item.datings = entity.datings.map(dating => unclaimed(dating))
-    if (entity.places && options.places !== false) item.places = bare(entity.places)
+    if (entity.places && options.places !== false) item.places = placedAll(bare(entity.places))
     if (entity.names) item.names = entity.names.map(name => unclaimed(name, ['note']))
     return item
   })
@@ -110,7 +131,8 @@ export function outlineContentPack(pack: ContentPack, options: OutlineOptions = 
   if (options.regions !== false) {
     if (pack.regionLayers) out.regionLayers = pack.regionLayers.map(layer => {
       const item = unclaimed(layer)
-      item.regions = bare(layer.regions)!
+      if (layer.placement) item.placement = placed(layer).placement
+      item.regions = placedAll(bare(layer.regions))!
       return item
     })
     if (pack.regionAssignments) out.regionAssignments = pack.regionAssignments.map(assignment => unclaimed(assignment))
@@ -147,6 +169,7 @@ export function fillContentOutline(outline: ContentPack, chunks: readonly Conten
   const header: ContentPack = {
     format: CONTENT_PACK_FORMAT, id: outline.id, version: outline.version, producer: outline.producer, generatedAt: outline.generatedAt,
     ...(outline.timeAxis !== undefined ? {timeAxis: outline.timeAxis} : {}), ...(outline.world !== undefined ? {world: outline.world} : {}),
+    ...(outline.textPolicy !== undefined ? {textPolicy: outline.textPolicy} : {}),
     sources: [], claims: [],
   }
   const merged = mergeContentPacks(of, [header, ...chunks], outline.generatedAt)
@@ -158,6 +181,7 @@ export function fillContentOutline(outline: ContentPack, chunks: readonly Conten
     format: CONTENT_PACK_FORMAT, id: of, version: outline.version, producer: outline.producer, generatedAt: outline.generatedAt,
     ...(outline.license !== undefined ? {license: outline.license} : {}), ...(outline.title !== undefined ? {title: outline.title} : {}),
     ...(outline.timeAxis !== undefined ? {timeAxis: outline.timeAxis} : {}), ...(outline.world !== undefined ? {world: outline.world} : {}),
+    ...(outline.textPolicy !== undefined ? {textPolicy: outline.textPolicy} : {}),
     sources: [], claims: [],
   }
   let outlined = 0
