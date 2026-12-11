@@ -194,6 +194,9 @@ const probes = [
   ['/labels withFallbacks, shrinkOrShift, labelVariant', './labels', ['withFallbacks', 'shrinkOrShift', 'labelVariant']],
   ['/labels visibleRegionLabelCandidates', './labels', ['visibleRegionLabelCandidates']],
   ['/labels graticuleLabelRequests, graticuleProjectionCache', './labels', ['graticuleLabelRequests', 'graticuleProjectionCache']],
+  // 0.20.0 lib-view (docs/view-0200.md).
+  ['/view viewExtent', './view', ['viewExtent']],
+  ['/guides viewGraticule', './guides', ['viewGraticule']],
   ['/overlays createRegionPainter, drawPlaneRegions', './overlays', ['createRegionPainter', 'drawPlaneRegions']],
   ['/overlays drawRegions, drawPlaneRegions', './overlays', ['drawRegions', 'drawPlaneRegions']],
   ['/view createPlaneProjection', './view', ['createPlaneProjection']],

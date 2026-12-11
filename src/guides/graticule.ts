@@ -292,3 +292,57 @@ export function graticuleLabelBoxes(labels:readonly GraticuleLabel[], options:Pi
   }
   return boxes
 }
+
+/** Options of `viewGraticule` (0.20.0): a graticule's, and how far the extent is rounded out. */
+export interface ViewGraticuleOptions extends Omit<GraticuleOptions, 'extent'> {
+  /**
+   * The extent is rounded out to multiples of this many steps (default 4), so that a view moved a little keeps the
+   * same lines: the same array, which `graticuleProjectionCache` of ./labels needs to reuse its pixels.
+   */
+  snap?: number
+}
+/** The graticule for one view after another: a function of the view's extent, and what it did. */
+export interface ViewGraticule {
+  /** The lines within the extent rounded out (`viewExtent` of ./view; null or undefined: the whole world). */
+  (extent?: readonly [LonLat, LonLat] | null): GraticuleLine[]
+  /** Calls answered with the lines of the call before, and calls that made new lines. */
+  readonly reused: number
+  readonly made: number
+}
+
+/**
+ * A graticule that follows the view (0.20.0, #178): call it with the view's extent each frame (`viewExtent(projection,
+ * viewport)` of ./view) and it returns the meridians and parallels of that extent rounded out to `snap` steps, made
+ * again only when the rounded extent changes: a page draws and labels only the lines near the view (at 2° over the
+ * world, a regional view takes a tenth of the lines), and a drag within the rounded extent gets the same array.
+ * Lines are those `graticule()` makes for the rounded extent (values are multiples of the step from 0, so a line is
+ * the same line in every extent). An extent of 360° of longitude or more is the whole circle. Inputs are not changed.
+ */
+export function viewGraticule(options: ViewGraticuleOptions = {}): ViewGraticule {
+  const [stepLon, stepLat] = options.step ?? [10, 10], snap = Math.max(1, options.snap ?? 4)
+  if (!(stepLon > 0 && stepLat > 0)) throw new RangeError('Graticule steps must be positive')
+  const sx = stepLon * snap, sy = stepLat * snap
+  let key = '', lines: GraticuleLine[] = []
+  const state = {reused: 0, made: 0}
+  const of = (extent?: readonly [LonLat, LonLat] | null): GraticuleLine[] => {
+    let west = -180, east = 180, south = -90, north = 90
+    if (extent) {
+      const w = extent[0][0], e = extent[1][0] >= w ? extent[1][0] : extent[1][0] + 360
+      south = Math.max(-90, Math.floor(extent[0][1] / sy) * sy); north = Math.min(90, Math.ceil(extent[1][1] / sy) * sy)
+      if (e - w < 360) {
+        west = Math.floor(w / sx) * sx; east = Math.ceil(e / sx) * sx
+        if (east - west >= 360) {west = -180; east = 180}
+      }
+    }
+    const next = `${west},${south},${east},${north}`
+    if (next === key) {state.reused++; return lines}
+    key = next; state.made++
+    const full = east - west >= 360
+    lines = graticule({...options, extent: full ? [[-180, south], [180, north]] : [[wrap(west), south], [wrap(east), north]]})
+    return lines
+  }
+  return Object.defineProperties(of, {
+    reused: {get: () => state.reused},
+    made: {get: () => state.made},
+  }) as ViewGraticule
+}
