@@ -23,10 +23,24 @@ export interface PartitionSeed {
   /** Mask the seed grows in (an id of `masks`). Needed when there is more than one mask. */
   mask?: string
 }
+/** One step of a composite shape: ground added to, or taken from, what the steps before it made. */
+export type ShapeStep = {add: Polygon | MultiPolygon} | {subtract: Polygon | MultiPolygon}
+/**
+ * Ground in frame coordinates: polygons, or steps applied in order to nothing (#106, #112). Land with lakes and
+ * islands in the lakes is `[{add: continents}, {add: islands}, {subtract: lakes}, {add: lakeIslands}]`, with no
+ * polygon clipping beforehand. Rings may run either way (exteriors and holes are told apart by their place in the
+ * polygon), and the polygons of one geometry or step may overlap one another: a point is in it when it lies in any
+ * of them (outside their holes).
+ */
+export type PartitionShape = Polygon | MultiPolygon | readonly ShapeStep[]
 export interface PartitionMask {
   id: string
-  /** Rings in frame coordinates; any orientation (exteriors and holes are told apart by their place in the polygon). */
-  geometry: Polygon | MultiPolygon
+  /**
+   * The mask's ground (see `PartitionShape`). On the sphere it may be left out: the mask is the whole sphere, so
+   * after other masks (which own what they overlap) it is what they leave, as the water round several mainlands.
+   * On the plane give the domain (the frame's rectangle) for that.
+   */
+  geometry?: PartitionShape
   /** `kind` of the regions grown in this mask (`land`, `water`). */
   kind?: string
 }
@@ -36,8 +50,10 @@ export interface PartitionMask {
  */
 export interface PartitionBlock {
   id: string
-  /** Rings in frame coordinates, any orientation, as a mask's. */
-  geometry: Polygon | MultiPolygon
+  /** Its ground, as a mask's (`PartitionShape`): a lake with an island in it is `[{add: lake}, {subtract: island}]`. */
+  geometry: PartitionShape
+  /** `kind` of its region (a lake kept whole in the land mask is `water`). Default: the mask's. */
+  kind?: string
   /** Region the block belongs to (it may also have seeds, in the same mask). Default: the block's id. */
   region?: string
   /** Mask the block lies in (an id of `masks`); what of it lies outside is left out. Needed when there is more than one mask. */
@@ -46,7 +62,7 @@ export interface PartitionBlock {
 export interface SeedPartitionOptions {
   surface: 'plane' | 'sphere'
   seeds: readonly PartitionSeed[]
-  /** Where masks overlap, the first in this order owns the overlap. Masks are taken as valid polygons. */
+  /** Where masks overlap, the first in this order owns the overlap. Rings must not cross themselves (see `PartitionShape`). */
   masks: readonly PartitionMask[]
   /**
    * Pieces kept whole (see `PartitionBlock`); where blocks overlap, the first owns the overlap. A mask needs seeds
@@ -75,7 +91,9 @@ const RAD = Math.PI / 180
 /** Gnomonic half-width of the square a sphere cell is cut from: 89° from the seed. */
 const GNOMONIC_LIMIT = Math.tan(89 * RAD)
 
-type Origin = {type: 0; mask: number} | {type: 1; mask: number; left: number; right: number} | {type: 2} | {type: 3; block: number}
+type Origin = {type: 0; step: number} | {type: 1; mask: number; left: number; right: number} | {type: 2}
+/** One step of a shape: its rings (mask on the left of every edge) and whether its ground is added or taken away. */
+interface Step {add: boolean; rings: Position[][]}
 
 /** Vertices merged within a tolerance; a vertex joins the first one found within it. */
 class Snapper {
@@ -115,6 +133,17 @@ function maskRings(geometry: Polygon | MultiPolygon): Position[][] {
     out.push(open)
   })
   return out
+}
+
+/** The steps of a shape, or null for the whole domain. */
+function stepsOf(shape: PartitionShape | undefined, name: string): Step[] | null {
+  if (shape === undefined) return null
+  if (!Array.isArray(shape)) return [{add: true, rings: maskRings(shape as Polygon | MultiPolygon)}]
+  return (shape as readonly ShapeStep[]).map(step => {
+    if (step && 'add' in step) return {add: true, rings: maskRings(step.add)}
+    if (step && 'subtract' in step) return {add: false, rings: maskRings(step.subtract)}
+    throw new RangeError(`seedPartition: ${name} has a step that neither adds nor subtracts`)
+  })
 }
 
 /**
@@ -187,7 +216,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
 
   // Seeds, their masks and their regions.
   const seedMask = new Int32Array(seeds.length), seedRegion = new Int32Array(seeds.length)
-  const regionIds: string[] = [], regionMask: number[] = [], regionOf = new Map<string, number>(), seedIds = new Set<string>()
+  const regionIds: string[] = [], regionMask: number[] = [], regionKind: (string | undefined)[] = [], regionOf = new Map<string, number>(), seedIds = new Set<string>()
   const perMask: number[][] = masks.map(() => [])
   seeds.forEach((seed, i) => {
     if (seedIds.has(seed.id)) throw new RangeError(`seedPartition: duplicate seed id ${seed.id}`)
@@ -198,7 +227,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     if (sphere && (Math.abs(seed.point[1]) > 90 || Math.abs(seed.point[0]) > 180)) throw new RangeError(`seedPartition: seed ${seed.id} is not a longitude and latitude`)
     const id = seed.region ?? seed.id
     let r = regionOf.get(id)
-    if (r === undefined) {r = regionIds.length; regionOf.set(id, r); regionIds.push(id); regionMask.push(m)}
+    if (r === undefined) {r = regionIds.length; regionOf.set(id, r); regionIds.push(id); regionMask.push(m); regionKind.push(undefined)}
     else if (regionMask[r] !== m) throw new RangeError(`seedPartition: region ${id} has seeds in two masks`)
     seedMask[i] = m; seedRegion[i] = r
     perMask[m].push(i)
@@ -212,19 +241,34 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     if (m < 0) throw new RangeError(`seedPartition: block ${block.id} ${block.mask === undefined ? 'names no mask' : `names unknown mask ${block.mask}`}`)
     const id = block.region ?? block.id
     let r = regionOf.get(id)
-    if (r === undefined) {r = regionIds.length; regionOf.set(id, r); regionIds.push(id); regionMask.push(m)}
+    if (r === undefined) {r = regionIds.length; regionOf.set(id, r); regionIds.push(id); regionMask.push(m); regionKind.push(undefined)}
     else if (regionMask[r] !== m) throw new RangeError(`seedPartition: region ${id} has seeds or blocks in two masks`)
+    if (block.kind !== undefined) regionKind[r] ??= block.kind
     blockMask[b] = m; blockRegion[b] = r
   })
   masks.forEach((m, i) => {if (!perMask[i].length && !blockMask.includes(i)) throw new RangeError(`seedPartition: mask ${m.id} has no seeds`)})
 
-  const rings = masks.map(m => maskRings(m.geometry)), blockRings = blocks.map(block => maskRings(block.geometry))
+  // The steps of every mask, then of every block, numbered in one row.
+  const shapes = [...masks.map(m => {
+    const steps = stepsOf(m.geometry, `mask ${m.id}`)
+    if (!steps && !sphere) throw new RangeError(`seedPartition: mask ${m.id} has no geometry; on the plane give its domain`)
+    return steps
+  }), ...blocks.map(block => {
+    const steps = stepsOf(block.geometry, `block ${block.id}`)
+    if (!steps) throw new RangeError(`seedPartition: block ${block.id} has no geometry`)
+    return steps
+  })]
+  const stepBase = new Int32Array(shapes.length + 1)
+  shapes.forEach((steps, k) => {stepBase[k + 1] = stepBase[k] + (steps?.length ?? 0)})
+  const S = stepBase[shapes.length], stepAdds = new Uint8Array(S)
+  shapes.forEach((steps, k) => steps?.forEach((step, i) => {stepAdds[stepBase[k] + i] = step.add ? 1 : 0}))
+  const allRings = shapes.flatMap(steps => steps?.flatMap(step => step.rings) ?? [])
   // The box every segment lies in: the plane's extent with a margin, or the whole sphere in lon/lat.
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   if (sphere) {x0 = -180; y0 = -90; x1 = 180; y1 = 90}
   else {
     const grow = (p: Position) => {x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1])}
-    for (const list of [...rings, ...blockRings]) for (const ring of list) ring.forEach(grow)
+    for (const ring of allRings) ring.forEach(grow)
     for (const seed of seeds) grow(seed.point)
     const margin = Math.max(x1 - x0, y1 - y0) / 8 || 1
     x0 -= margin; y0 -= margin; x1 += margin; y1 += margin
@@ -233,7 +277,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   if (!(tolerance > 0)) throw new RangeError('seedPartition: tolerance must be positive')
   const maxSegment = options.maxSegment ?? 1
   if (sphere && !(maxSegment > 0)) throw new RangeError('seedPartition: maxSegment must be positive')
-  if (sphere) for (const list of [...rings, ...blockRings]) for (const ring of list) for (const p of ring) {
+  if (sphere) for (const ring of allRings) for (const p of ring) {
     if (Math.abs(p[0]) > 180 || Math.abs(p[1]) > 90) throw new RangeError('seedPartition: a mask leaves the lon/lat rectangle; split it at the antimeridian')
   }
 
@@ -249,8 +293,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       if (a !== b) {segA.push(a); segB.push(b); segOrigin.push(o)}
     }
   }
-  rings.forEach((list, m) => {for (const ring of list) addPath(ring, true, {type: 0, mask: m})})
-  blockRings.forEach((list, block) => {for (const ring of list) addPath(ring, true, {type: 3, block})})
+  shapes.forEach((steps, k) => steps?.forEach((step, i) => {for (const ring of step.rings) addPath(ring, true, {type: 0, step: stepBase[k] + i})}))
   addPath([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true, {type: 2})
   const boxCorner = snap.add(x0, y0, 1)
 
@@ -451,8 +494,9 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   for (let h = 0; h < H; h++) edgesOfFace[root(faceOf[h])].push(h)
 
   // Labels by walking from the outside in: each crossing of a mask ring or a cell border says what lies beyond it.
+  // Per face: how many times the rings of each step wind round it (positive inside), and the seed owning it in each mask.
   const M = masks.length, B = blocks.length
-  const inMask = new Uint8Array(F * M), cellOf = new Int32Array(F * M).fill(-1), inBlock = new Uint8Array(F * B), labelled = new Uint8Array(F)
+  const winding = new Int32Array(F * S), cellOf = new Int32Array(F * M).fill(-1), labelled = new Uint8Array(F)
   const outside = root(outerOfPiece.get(boxPiece)!)
   labelled[outside] = 1
   const queue = [outside]
@@ -480,17 +524,15 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       const g = root(faceOf[h ^ 1])
       if (labelled[g]) continue
       labelled[g] = 1
-      inMask.copyWithin(g * M, f * M, f * M + M)
+      winding.copyWithin(g * S, f * S, f * S + S)
       cellOf.copyWithin(g * M, f * M, f * M + M)
-      inBlock.copyWithin(g * B, f * B, f * B + B)
       const e = h >> 1, along = (h & 1) === 0
       for (const signed of edgeOrigins[e]) {
         const origin = origins[Math.abs(signed) - 1]
         // The origin's left side is beyond the edge when it runs against h (h has f on its left).
         const leftIsG = (signed > 0) !== along
-        if (origin.type === 0) inMask[g * M + origin.mask] = leftIsG ? 1 : 0
+        if (origin.type === 0) winding[g * S + origin.step] += leftIsG ? 1 : -1
         else if (origin.type === 1) cellOf[g * M + origin.mask] = leftIsG ? origin.left : origin.right
-        else if (origin.type === 3) inBlock[g * B + origin.block] = leftIsG ? 1 : 0
         else if (f === outside) {
           const a = from(h), b = to(h), mx = (snap.x[a] + snap.x[b]) / 2, my = (snap.y[a] + snap.y[b]) / 2
           for (let m = 0; m < M; m++) cellOf[g * M + m] = nearest(m, mx, my)
@@ -499,6 +541,13 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       queue.push(g)
     }
   }
+  /** Whether face r lies in shape k: its steps in order, from nothing (a shape without steps is everything). */
+  const within = (r: number, k: number) => {
+    if (!shapes[k]) return true
+    let inside = false
+    for (let t = stepBase[k]; t < stepBase[k + 1]; t++) if (winding[r * S + t] > 0) inside = stepAdds[t] === 1
+    return inside
+  }
   const owner = new Int32Array(F).fill(-1)
   for (let f = 0; f < F; f++) {
     const r = root(f)
@@ -506,9 +555,9 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     if (!labelled[r] && faceArea[f] > 0) throw new Error('seedPartition: internal error: a face was not reached')
     // A block owns what of it lies in its mask, before any cell.
     let b = 0
-    while (b < B && !(inBlock[r * B + b] && inMask[r * M + blockMask[b]])) b++
+    while (b < B && !(within(r, M + b) && within(r, blockMask[b]))) b++
     if (b < B) {owner[f] = blockRegion[b]; continue}
-    for (let m = 0; m < M; m++) if (inMask[r * M + m]) {
+    for (let m = 0; m < M; m++) if (within(r, m)) {
       const seed = cellOf[r * M + m]
       owner[f] = seed >= 0 ? seedRegion[seed] : -1
       break
@@ -566,7 +615,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     const own = seeds.filter((_, i) => seedRegion[i] === r), mask = masks[regionMask[r]]
     const extra = options.region?.(id, own, mask) ?? {}
     regions.push({
-      name: {en: id}, ...(mask.kind !== undefined ? {kind: mask.kind} : {}), ...extra, id,
+      name: {en: id}, ...((regionKind[r] ?? mask.kind) !== undefined ? {kind: regionKind[r] ?? mask.kind} : {}), ...extra, id,
       geometry: polygons.length === 1 ? {type: 'Polygon', coordinates: polygons[0]} : {type: 'MultiPolygon', coordinates: polygons},
     })
   })

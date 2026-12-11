@@ -1,6 +1,7 @@
 import {geoArea, geoBounds, geoCentroid, geoCircle, geoContains, geoLength} from 'd3-geo'
 import type {GeoPermissibleObjects} from 'd3-geo'
 import type {LonLat} from '../core/types'
+import {windPolygonForD3} from './sphereWinding'
 
 // Geodesy on a sphere of an explicit radius. Positions are [longitude, latitude] in degrees, east and north positive;
 // bearings are degrees clockwise from north in [0, 360); distances, radii and areas are metres and square metres.
@@ -140,7 +141,33 @@ export function rhumbDestination(start:LonLat, bearing:number, distance:number, 
 // as seen from outside the sphere (looking down on the map with north up), its holes anticlockwise; a ring that
 // runs the other way encloses the rest of the sphere. Rings may cross the antimeridian and enclose a pole.
 
-/** The area in square metres of polygons in the object (d3 orientation: an anticlockwise ring is everything but its inside). */
+/**
+ * The object with every polygon wound for d3 on the sphere by its figure on the longitude/latitude plane, whichever
+ * way its rings run (#103): the first ring of a polygon is its outline and the others its holes. A ring that winds
+ * round the pole axis bounds the cap round the nearer pole, and two such rings in one polygon the band between them.
+ * This is how partitions, regions and RFC 7946 GeoJSON (outlines anticlockwise) are meant, so
+ * `sphereArea(windForSphere(region.geometry), radius)` and `sphereCentroid(windForSphere(…))` measure them whichever
+ * way they were written; a polygon meant to cover more than its planar figure (more than a hemisphere round a point)
+ * must keep d3's orientation and not go through this. Features, collections and multi-polygons are walked; objects
+ * that need no change are returned as they are, and the input is never changed.
+ */
+export function windForSphere<T extends GeoPermissibleObjects>(object:T):T {
+  const o = object as any
+  let next:any = o
+  const list = (items:any[], wind:(item:any) => any) => {
+    const out = items.map(wind)
+    return out.some((item, i) => item !== items[i]) ? out : items
+  }
+  switch (o?.type) {
+    case 'FeatureCollection': {const features = list(o.features, windForSphere); if (features !== o.features) next = {...o, features}; break}
+    case 'Feature': {const geometry = windForSphere(o.geometry); if (geometry !== o.geometry) next = {...o, geometry}; break}
+    case 'GeometryCollection': {const geometries = list(o.geometries, windForSphere); if (geometries !== o.geometries) next = {...o, geometries}; break}
+    case 'Polygon': {const coordinates = windPolygonForD3(o.coordinates); if (coordinates !== o.coordinates) next = {...o, coordinates}; break}
+    case 'MultiPolygon': {const coordinates = list(o.coordinates, p => windPolygonForD3(p)); if (coordinates !== o.coordinates) next = {...o, coordinates}}
+  }
+  return next
+}
+/** The area in square metres of polygons in the object (d3 orientation: an anticlockwise ring is everything but its inside; see `windForSphere`). */
 export function sphereArea(object:GeoPermissibleObjects, radius:number) {
   checkRadius(radius)
   return geoArea(object) * radius * radius
