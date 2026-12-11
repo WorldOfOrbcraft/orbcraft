@@ -14,6 +14,7 @@ The lockfile verifies package integrity during a clean install.
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
+| /content/seeds, /days, /frames, /antimeridian, /nearest, /transform, /repair, /union | Region layers from seeds and fixed blocks, day calendars, nested frames and their converters, cutting at the antimeridian, nearest region, moving a layer into another frame, repair after rounding, union of chosen regions (0.16.0; none re-exported by /content) |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react | PlanetCanvas: controlled camera, every registered projection, vector picking, terrain Worker |
 | /react/hooks | Debounce and frame-sliced mounting hooks without the canvas and terrain engine |
@@ -31,15 +32,19 @@ The lockfile verifies package integrity during a clean install.
 | /data/verified | SHA-256 helpers and hash-pinned file fetch with gzip detection and a Cache Storage refetch |
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
+| /data/shapefile, /data/contours | Shapefile reader (.shp, .dbf, .prj reported and never applied, .cpg); contour lines, areas and bands of an elevation grid; no dependency (0.16.0) |
 | /render/worker | Serial latest-request worker scheduler and retained worker scene codec |
+| /raster, /raster/worker | Maps drawn in a Worker on an OffscreenCanvas and handed to the page as ImageBitmaps, picking asked of the Worker; the page side carries no d3 (0.16.0) |
 | /server | Node only: read-only JSON handlers, ETag/304 with gzip and Brotli passthrough, offset cursors, bbox parsing |
 | /editor | WorldProject, JSON, history, geodesic brush; vector editing state, commands, validation, snapping and pointer controller |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion; illustrative drainage, climate and biomes, physical insolation |
 | /projections | 45 more invertible projections for the core registry, the catalogue of all 50, bounds measurement for custom ones |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
 | /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
+| /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
+| /perf | Node only, outside `dist`: `orbcraft-phone-perf` and `measurePages`, phone-like page measurement in Chromium with the site's own Playwright (0.16.0) |
 | /worlds | authored example packs and provenance |
 | /procedural | procedural gas planet instances, host renderer, settings and baking |
 | /integrations | optional independent engine bridges and 3D Tiles module |
@@ -322,6 +327,224 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.16.0 (four lines of work merged on `next` from 0.15.9: two batches
+of library needs of the new setting sites, data, repair and location, and
+rendering and measuring; the write-ups are `docs/worlds-0160.md`,
+`docs/worlds2-0160.md`, `docs/data-0160.md` and `docs/render-0160.md`; sizes
+against 0.15.9: `docs/entry-sizes.md`). Every new option left out behaves as
+0.15.9 did, with the changes of behaviour marked **Changed** below:
+`featurePaths` winding polygons for the sphere, `auditContentPack` counting
+region-layer refs as defined, and what `drawRegions`, `createRegionPainter`
+and `mountMapView` weigh without their new options.
+
+New entries (each in `package.json` `exports` with its types;
+`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+check every entry): `./content/seeds`, `./content/days`, `./content/frames`,
+`./content/antimeridian`, `./content/nearest`, `./content/transform`,
+`./content/repair`, `./content/union`, `./data/shapefile`, `./data/contours`,
+`./geodesy/locate`, `./raster`, `./raster/worker` (all in `dist`), and
+`./perf` with the bin `orbcraft-phone-perf` (`scripts/phone-perf.mjs` and
+`scripts/phone-perf.d.mts`, Node only, outside `dist`). `./content`, `./data`,
+`./geodesy` and `./view` re-export none of them
+(`tests/unit/shaking-0160-*.spec.mjs`).
+
+New exports, by entry:
+
+- `/content/seeds`: `seedPartition`; the types `PartitionSeed`,
+  `PartitionMask`, `PartitionBlock`, `SeedPartitionOptions`, `SeedPartition`.
+- `/content/days`: `createDayCalendar`, `formatDay`, `dayToAxis`,
+  `axisToDay`, `dayInterval`, `dayEra`, `yearOfEra`, `gregorianDays`; the
+  types `DaySlot`, `LeapRule`, `DayEra`, `DayWeek`, `DayCalendarDefinition`,
+  `DayDate`, `DayDateInput`, `DayCalendar`, `DayNames`, `FormatDayOptions`.
+- `/content/frames`: `frameToParent`, `parentToFrame`, `frameConverter`,
+  `frameAncestry`; the type `FrameConverter`.
+- `/content/antimeridian`: `splitAtAntimeridian`, `splitLayerAtAntimeridian`,
+  `isSeamStep`, `isSeamEdge`.
+- `/content/nearest`: `nearestRegion`; the types `NearestRegionOptions`,
+  `NearestRegion`.
+- `/content/transform`: `transformRegionLayer`, `densifyGeometry`,
+  `densifyEdge`; the type `TransformRegionOptions`.
+- `/content/repair`: `repairRegionLayer`, `linkEdges`; the types
+  `RepairOptions`, `RepairAction`, `RepairReport`.
+- `/content/union`: `unionRegions`, `unionRegionGroups`; the type
+  `UnionOptions`.
+- `/content`: `regionLayerRef`; the type `FrameLink`; the fields
+  `WorldFrame.parent.link`, `RegionLayer.ref` and `Claim.verbatim`.
+- `/data/shapefile`: `readShapefile`, `readDbf`, `readProjection`,
+  `ShapefileError`; the types `ShapefileInput`, `ShapefileOptions`,
+  `ShapefileField`, `ShapefileProjection`, `ShapefileValue`, `Shapefile`.
+- `/data/contours`: `contourLines`, `contourAreas`, `contourBands`; the types
+  `ContourLines`, `ContourArea`, `ContourBand`.
+- `/geodesy/locate`: `locateOnSphere`; the types `LocateConstraint`,
+  `LocateOptions`, `LocateResidual`, `LocateResult`.
+- `/raster`: `createMapRaster`, and `afterFirstPaint`, `runAfterFirstPaint`
+  (the functions of `/view`); the types `RasterFrame`, `MapRaster`,
+  `RasterPort`, `RasterProjection`, `RasterRequest`.
+- `/raster/worker`: `serveMapRaster`; the types `RasterDraw`, `RasterHit`,
+  `MapRasterService`, `RasterScope`.
+- `/view`: `createPlaneProjection`, `panPlaneCamera`, `zoomPlaneCamera`,
+  `normalizePlaneCamera`, `invertPlanePoint`, `planePixelsPerUnit`,
+  `fitPlaneCamera`, `fitPlaneZoom`, `planeCameras`, `planeScaleBar`,
+  `fitCamera`, `afterFirstPaint`, `runAfterFirstPaint`; the types
+  `PlaneCameraFrame`, `CameraModel`, `PlaneScaleBar`, `AfterPaintOptions`; the
+  field `MapViewState.cameras`.
+- `/overlays`: `woundForSphere`; the options `featurePaths(…, {asWound})`
+  (and `warmFeaturePaths`), `seams` of `createRegionPainter` and
+  `drawRegions`, `RegionPaintStyle.labelBoxes`.
+- `/perf`: `measurePages`, `visit`, `serveStatic`, `launchBrowser`,
+  `closeBrowser`, `killProcessTree`, `processAlive`, `median`, `PRESETS`,
+  `CLOSE_TIMEOUT_MS`; the types `PhonePreset`, `VisitOptions`, `Visit`,
+  `PageMeasure`.
+- New options of existing functions: `seedPartition({fixed})`,
+  `outlineContentPack(pack, {datings})`, `auditContentPack(pack, {verbatim,
+  nonEntityRefs, orphans})`.
+
+- **Changed: `featurePaths` winds polygons for the sphere** (#97;
+  docs/render-0160.md). Under a projection of a sphere (one with `rotate`)
+  `featurePaths` and `warmFeaturePaths` draw a copy of each Polygon and
+  MultiPolygon (also inside Features, FeatureCollections and
+  GeometryCollections) wound by the planar turn of its rings, as `drawRegions`
+  has done since 0.14 (`woundForSphere`, now exported, is that same function).
+  GeoJSON wound as RFC 7946 writes it (and `decodeRecords` returns it, bytes
+  unchanged) no longer fills the whole globe. The copy is made once per object;
+  the input is never changed; plane projections get the object as it is.
+  **A site that wound a polygon counter-clockwise on purpose, to draw the
+  complement (more than half the globe), passes `asWound: true`.** Rings are
+  read as plane rings, so one that crosses ±180° without being cut is read
+  wrong (`splitLayerAtAntimeridian` cuts it). `featurePaths` alone is +424 B
+  gzip.
+- **Changed: what imports weigh without the new options**
+  (docs/entry-sizes.md). `drawRegions` +270 B gzip (its outlines without
+  `seams`, drawn by `drawRegions` alone: `drawPlaneRegions` is the same to the
+  byte), `createRegionPainter` +241 (`seams` and `labelBoxes`), `mountMapView`
+  +47 (the branches for `MapViewState.cameras`), whether or not a site uses
+  them.
+- **Changed: `auditContentPack` and region-layer refs** (#86;
+  docs/data-0160.md). A claim about a whole region layer has the ref
+  `regionLayers/<id>`, or the layer's own `RegionLayer.ref`
+  (`regionLayerRef(layer)`); the audit counts both as defined (they were
+  dangling refs before) and the search document of a layer carries the same
+  ref. This is the one change of the audit without options: on five real packs
+  its default output is otherwise byte for byte 0.15.9's. The options:
+  `verbatim(text, path, field)` (texts it accepts are not missing translations,
+  counted in `totals.verbatimTexts`; `Claim.verbatim: true` says so of a
+  claim's statement), `nonEntityRefs` (a list or a function: refs to things
+  that are not entities, not dangling, counted in `totals.nonEntityRefs`),
+  `orphans` (`true` as before, `false`, or a function choosing the entities
+  that count). A site that used a bare layer id as a subject sets
+  `layer.ref` to it.
+- **`WorldFrame.parent.link`** (#75; docs/worlds-0160.md). A new type,
+  `FrameLink`: `{kind: 'local-plane', projection, center, origin?,
+  metresPerUnit, rotation?}` (a plane on a sphere parent, about `center`, true
+  scale there; five azimuthal projections), `{kind: 'affine', origin, scale,
+  rotation?}` (a plane in a plane), `{kind: 'body'}` (the child is one point of
+  its parent; also the meaning of a parent without `link`). Types only in
+  `/content`; `/content/frames` converts: `frameToParent`, `parentToFrame`,
+  `frameConverter(frames, from, to)` (any number of steps through the nearest
+  common ancestor; null where a position has no counterpart),
+  `frameAncestry` (refuses cycles).
+- **`outlineContentPack(pack, {datings: true})`** (#81): keeps the `datings`
+  of events and entities with their `claims` emptied. The default leaves them
+  out: every outline is byte for byte what it was.
+- **`/content/seeds` `seedPartition`** (#73, #83): a `RegionLayer` from
+  seeds in masks, on the plane or the sphere (each seed owns the part of its
+  mask nearer to it than to any other seed of the mask; seeds naming one region
+  merge), with `fixed` blocks that own their geometry before any cell.
+  Neighbours share borders vertex for vertex: `checkRegionTopology` finds
+  nothing, no `snapRegionLayer` needed. On the sphere a cell reaching 89° from
+  its seed is refused (`RangeError`), and masks must not cross the antimeridian.
+- **`/content/days`** (#74): calendars of days as plain data (slots,
+  intercalary and leap days, leap rules, eras, weeks); `dayToAxis` puts a day
+  on the world's time axis as `dateToBP` places Earth's days; `gregorianDays`
+  counts from 1970-01-01. Names are the caller's (`formatDay`). `formatTime`
+  and `Calendar` of `/content` are unchanged.
+- **`/content/antimeridian`** (#78): `splitLayerAtAntimeridian` cuts regions
+  written for the sphere at ±180° and closes rings that wind round a pole
+  along it; every source vertex is kept, added ones lie on ±180° or ±90°,
+  regions that need no cut are the same objects. `isSeamStep` / `isSeamEdge`
+  tell the edges that are no boundary on the sphere: pass `seams: isSeamStep`
+  to the painters and `lock: edge => isSeamEdge(edge.a, edge.b)` to
+  `refineRegionLayer`. More than two pole-winding rings in a polygon, or a ring
+  winding twice, is refused.
+- **`/content/nearest` `nearestRegion(layer, point, {surface, maxDistance,
+  radiusM?, depth?})`** (#80): `{region, distance}` (0 inside; metres on the
+  sphere, frame units on the plane) or null beyond `maxDistance`.
+- **`/content/transform`** (#82): `transformRegionLayer(layer, transform,
+  {maxSegment, layer?})` densifies every edge from its lesser end (both sides
+  of a shared edge alike) and moves every point; a point the transform has no
+  place for is refused.
+- **`/content/repair` `repairRegionLayer(layer, {digits, tolerance?,
+  passes?, overlap?})`** (#94): rounds, snaps, splits crossings, turns loops
+  into holes or removes twists and spikes, and gives overlaps to one side;
+  `{layer, report}` with `before`, `remaining`, `actions`, `rounded`,
+  `changed`, `passes`. The input is not changed. **Limits**: it sees what
+  `checkRegionTopology` sees, so an overlap with no crossing edge, no edge on
+  the same side and no ring inside the other (two regions on the same side of
+  a shared edge without a crossing) is neither found nor repaired; at 2 digits
+  one such overlap of zero area stays in Census New England. Check
+  `report.remaining`.
+- **`/content/union`** (#98): `unionRegions(layer, ids)` and
+  `unionRegionGroups(layer, groups)` (groups may share regions) over one arc
+  topology; null for an empty list, a `RangeError` for an unknown id. They need
+  a clean layer.
+- **`/data/shapefile`** (#88): shape types 1, 3, 5, 8 and their Z and M forms
+  (MultiPatch throws `ShapefileError`); polygons in RFC 7946 order, holes in the
+  smallest larger exterior that contains them (`orphanHoles` counts the rest);
+  the table typed or as text (`values: 'text'`), the encoding from the option,
+  the `.cpg` or UTF-8. **The `.prj` is read and reported (`projection.kind`
+  `geographic`, `projected`, `unknown`), never applied**: coordinates are as
+  stored.
+- **`/data/contours`** (#100): marching squares over an `ElevationGridView`;
+  outside the grid and at `noData` the value is −∞, so areas close along the
+  edge; bands share their boundaries exactly; thresholds must increase.
+- **`/geodesy/locate` `locateOnSphere(constraints, {radius, fixed, robust?,
+  starts?, sequentialStarts?, seed?})`** (#100): Levenberg–Marquardt in each
+  point's tangent plane (Huber weights with `robust`) over `distance`,
+  `bearing`, `longitude-difference`, `same-distance`, `position`, `latitude`
+  and `longitude` statements; positions, residuals, `sigma` (east and north
+  metres), cost, rms. An estimate from authored statements, not a
+  measurement: show `sigma` and the residuals with it.
+- **`/raster` and `/raster/worker`** (#90; docs/render-0160.md). The Worker
+  decodes the site's data (`decode`, the site's own) and draws whole frames on
+  an OffscreenCanvas (`draw`, the site's own, given a projection made in the
+  Worker from `{kind: 'map', id, camera}` or `{kind: 'plane', frame,
+  camera}`), returning hits for picking; the page's `createMapRaster(worker)`
+  has `supported` (false without OffscreenCanvas: draw on the page's thread),
+  `load`, `render` (latest wins; a replaced request resolves to null),
+  `paint(ctx, camera?)`, `pick`, `dispose`. A map of `./projections` must be
+  registered in the Worker. On lovecraft-atlas's data under the `mobile`
+  preset the page's blocking time went from 1,131 to 0 ms (medians of 5);
+  Chrome's CPU throttling does not slow a Worker, so on a phone the frames
+  themselves come about four times later than measured. A frame of a map of a
+  sphere is not reprojected while the next is drawn.
+- **`/view` plane cameras and fits** (#85, #89, #96): a plane frame's camera is
+  the usual `Camera` (`longitude`, `latitude` the frame's x and y; 256 · 2^z
+  pixels across the extent, or `unitWidth`); exact pan, anchored zoom,
+  clamping, inversion, `fitPlaneCamera`, `fitPlaneZoom`, `planeScaleBar`, and
+  `planeCameras(frame)` for `MapViewState.cameras`, so `mountMapView`'s
+  gestures pan and zoom a plane exactly. `fitCamera(kind, [west, south, east,
+  north], …)` fits a rectangle on a map of a sphere (west > east across
+  ±180°).
+- **`afterFirstPaint` and `runAfterFirstPaint`** (#91): after the first
+  contentful paint (or the page's own mark) and idle time, `timeoutMs` where
+  paint timing never reports, at once in a Worker, never inside the caller's
+  task.
+- **`/perf` and `orbcraft-phone-perf`** (#77, #93; docs/worlds-0160.md,
+  docs/render-0160.md). Lighthouse's mobile preset applied in the browser
+  (not Lighthouse; compare numbers of one machine), with the site's own
+  Playwright; presets `mobile`, `mobile-devtools`, `desktop`, `none`. The
+  browser runs as a Playwright browser server whose process is known:
+  `closeBrowser` waits `closeTimeoutMs` (10 s, `--close-timeout`) and then
+  ends the process tree (`killProcessTree`: `taskkill /PID <pid> /T /F` by its
+  full path under `%SystemRoot%\System32` on Windows, so a PATH too long to
+  search or without System32 does not stop it; `pgrep -P` and SIGKILL
+  elsewhere); a visit has a time limit too, and the command exits once it has
+  printed its results.
+- **`/bundler` types** (#84): the hooks of `splitModules()`,
+  `copySharedChunks()` and `firstScreenGuard()` name Rollup's `meta` too, so
+  they type-check in `plugins` of Vite 7 (Rollup 4) as of Vite 8
+  (`tests/types/bundler-plugins.ts`); no cast needed. The code is unchanged.
 
 Added in 0.15.9 (four lines of work merged on `next` from 0.15.8: triaxial
 measures and their entry, chunks and projection messages, view culling, and

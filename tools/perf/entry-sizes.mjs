@@ -110,6 +110,19 @@ const probes = [
   ['/view afterFirstPaint', './view', ['afterFirstPaint']],
   ['/raster createMapRaster', './raster', ['createMapRaster']],
   ['/raster/worker serveMapRaster', './raster/worker', ['serveMapRaster']],
+  ['/overlays woundForSphere', './overlays', ['woundForSphere']],
+  ['/view createPlaneProjection', './view', ['createPlaneProjection']],
+  ['/content regionLayerRef', './content', ['regionLayerRef']],
+  ['/content auditContentPack', './content', ['auditContentPack']],
+  ['/content outlineContentPack', './content', ['outlineContentPack']],
+  ['/content/days createDayCalendar, formatDay', './content/days', ['createDayCalendar', 'formatDay']],
+  ['/content/frames frameConverter', './content/frames', ['frameConverter']],
+  ['/content/antimeridian isSeamStep', './content/antimeridian', ['isSeamStep']],
+  ['/content/antimeridian splitLayerAtAntimeridian', './content/antimeridian', ['splitLayerAtAntimeridian']],
+  ['/content/transform densifyEdge', './content/transform', ['densifyEdge']],
+  ['/content/union unionRegions', './content/union', ['unionRegions']],
+  ['/data/shapefile readDbf', './data/shapefile', ['readDbf']],
+  ['/data/contours contourLines', './data/contours', ['contourLines']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
