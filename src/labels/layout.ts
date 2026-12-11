@@ -23,6 +23,18 @@ export interface LabelRequest<T = unknown> {
   candidates: LabelCandidates
   /** Whatever the page wants back with the label (its text, its feature). */
   data?: T
+  /**
+   * Least gap between this label's box and every label placed before it, in pixels, in place of the layout's `gap`
+   * (0.18.0): a number, or `[across, down]` (`minSpacingPx` of `graticuleLabelRequests`, #16).
+   */
+  gap?: number | readonly [x: number, y: number]
+  /**
+   * The boxes a candidate covers, when one box does not fit it (0.18.0): `[left, top, right, bottom, ...]` in pixels, for
+   * candidate `c`. Each box must stay on the canvas and clear of the others' as a label's box must, and each is kept
+   * as placed; `width` and `height` are then only the label's size for the page. Text along a curve or turned is such a
+   * label: a box round each glyph (`curvedLabelCandidates`). The index sees only upright boxes, so any index serves.
+   */
+  parts?: (candidate: number) => ArrayLike<number>
 }
 
 /** A label that found a place. */
@@ -35,7 +47,7 @@ export interface PlacedLabel<T = unknown> {
   /** Centre of the box. */
   x: number
   y: number
-  /** The box itself. */
+  /** The box itself; with `parts`, the box round them. */
   box: LabelBox
 }
 
@@ -189,7 +201,9 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
   const right = width === undefined ? Infinity : width - padding, bottom = height === undefined ? Infinity : height - padding
   const left = width === undefined ? -Infinity : padding, top = height === undefined ? -Infinity : padding
   for (let r = 0; r < n; r++) {
-    const i = ranked[r], request = requests[i], list = request.candidates, w = request.width / 2, h = request.height / 2
+    const i = ranked[r], request = requests[i], list = request.candidates, parts = request.parts
+    const w = request.width / 2, h = request.height / 2, own = request.gap ?? gap
+    const gx = typeof own === 'number' ? own : own[0], gy = typeof own === 'number' ? own : own[1]
     const m = Math.floor(list.length / 3)
     if (m > costs.length) {costs = new Float64Array(m * 2); order = new Int32Array(m * 2)}
     // Candidates by cost, cheapest first (insertion sort: lists are short and mostly in order already).
@@ -197,7 +211,7 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
     for (let c = 0; c < m; c++) {
       const x = list[3 * c], y = list[3 * c + 1]
       let value = list[3 * c + 2]
-      if (!(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
+      if (parts ? !within(parts(c), left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
       if (cost) value = cost(x, y, value, request, hits)
       if (!(value < Infinity)) continue
       let j = k++
@@ -206,13 +220,34 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
     }
     for (let j = 0; j < k; j++) {
       const c = order[j], x = list[3 * c], y = list[3 * c + 1]
-      if (index.hits(x - w - gap, y - h - gap, x + w + gap, y + h + gap)) continue
-      index.insert(x - w, y - h, x + w, y + h)
-      placed.push({request, index: i, candidate: c, x, y, box: [x - w, y - h, x + w, y + h]})
+      // A label of parts: each part is tested and kept in its place.
+      const boxes = parts ? parts(c) : null
+      if (boxes ? hitsAny(index, boxes, gx, gy) : index.hits(x - w - gx, y - h - gy, x + w + gx, y + h + gy)) continue
+      let box: LabelBox = [x - w, y - h, x + w, y + h]
+      if (boxes) {
+        let l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity
+        for (let o = 0; o + 3 < boxes.length; o += 4) {
+          index.insert(boxes[o], boxes[o + 1], boxes[o + 2], boxes[o + 3])
+          l = Math.min(l, boxes[o]); t = Math.min(t, boxes[o + 1]); rr = Math.max(rr, boxes[o + 2]); b = Math.max(b, boxes[o + 3])
+        }
+        box = [l, t, rr, b]
+      } else index.insert(x - w, y - h, x + w, y + h)
+      placed.push({request, index: i, candidate: c, x, y, box})
       break
     }
   }
   return placed
+}
+
+/** True when every box lies within the canvas less its padding. */
+function within(boxes: ArrayLike<number>, left: number, top: number, right: number, bottom: number): boolean {
+  for (let o = 0; o + 3 < boxes.length; o += 4) if (!(boxes[o] >= left && boxes[o + 2] <= right && boxes[o + 1] >= top && boxes[o + 3] <= bottom)) return false
+  return true
+}
+/** True when any box, grown by the gap, overlaps one in the index. */
+function hitsAny(index: LabelIndex, boxes: ArrayLike<number>, gx: number, gy: number): boolean {
+  for (let o = 0; o + 3 < boxes.length; o += 4) if (index.hits(boxes[o] - gx, boxes[o + 1] - gy, boxes[o + 2] + gx, boxes[o + 3] + gy)) return true
+  return false
 }
 
 /** The boxes of placed labels grown by `gap`, for other layouts to keep clear of (`keepOut`, `labelKeepOut`, `avoid`). */

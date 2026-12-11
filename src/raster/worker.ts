@@ -28,6 +28,12 @@ export interface RasterDraw<D, P> {
  * `pathPicker` of `./overlays/pick` finds it on the page; other paths by their fill (even-odd).
  */
 export interface RasterHit {id: string; path: Path2D; line?: boolean; width?: number}
+/**
+ * What `draw` may return in place of its hits (0.18.0): the hits, and the boxes of the labels it drew (`[left, top,
+ * right, bottom]` in CSS pixels: `labelBoxes` of the region painter, `placedLabelBoxes` of `./labels`), which reach the
+ * page with the frame (`RasterFrame.labels`) so that labels placed there keep clear of them.
+ */
+export interface RasterDrawn {hits?: readonly RasterHit[]; labels?: readonly (readonly number[])[]}
 
 export interface MapRasterService<D, P> {
   /** Turns a data file into what `draw` reads (`decodeRecords`, `decodeRegionTopology` and painters made of it, ...). */
@@ -36,7 +42,7 @@ export interface MapRasterService<D, P> {
    * Draws a frame on the context, which is cleared and scaled by the pixel ratio. Returns what `pick` may find, topmost
    * last (the paths `drawRegions` returns, as {id: region.id, path}), or nothing.
    */
-  draw(ctx: OffscreenCanvasRenderingContext2D, frame: RasterDraw<D, P>): readonly RasterHit[] | void
+  draw(ctx: OffscreenCanvasRenderingContext2D, frame: RasterDraw<D, P>): readonly RasterHit[] | RasterDrawn | void
   /**
    * Makes the projection of a request, when the default does not: `createProjection` for {kind: 'map'} (the map must
    * be registered in the Worker: import `/projections/<id>` and call `register()` here, or do it in this function,
@@ -119,10 +125,11 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
         ctx.save()
         const found = service.draw(ctx, {projection, viewport: request.viewport, pixelRatio: ratio, params: request.params as P, data, request: request as RasterRequest<P>})
         ctx.restore()
-        hits = found ?? []; hitFrame = message.id
+        const drawn = found && !Array.isArray(found) ? found as RasterDrawn : null
+        hits = (drawn ? drawn.hits : found as readonly RasterHit[] | void) ?? []; hitFrame = message.id
         const bitmap = canvas.transferToImageBitmap(), spent = decodeMs
         decodeMs = 0
-        return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent}, [bitmap])
+        return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent, labels: drawn?.labels?.map(box => [box[0], box[1], box[2], box[3]])}, [bitmap])
       }
       case 'pick': {
         let id: string | null = null
