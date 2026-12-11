@@ -88,7 +88,10 @@ export interface SeedPartition {
 }
 
 const RAD = Math.PI / 180
-/** Gnomonic half-width of the square a sphere cell is cut from: 89° from the seed. */
+/**
+ * Gnomonic half-width of the square a sphere cell is first cut from: 89° from the seed. A cell that reaches it (its
+ * seed's neighbours all lie to one side) is cut again on the sphere itself (`wideSphereCell`).
+ */
 const GNOMONIC_LIMIT = Math.tan(89 * RAD)
 
 type Origin = {type: 0; step: number} | {type: 1; mask: number; left: number; right: number} | {type: 2}
@@ -304,8 +307,9 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     if (!list.length) continue
     const points = list.map(i => sphere ? vectors[i] : [seeds[i].point[0], seeds[i].point[1]])
     const around = seedGrid(points, sphere ? 3 : 2)
-    const cells: {us: number[]; vs: number[]; tags: number[]; basis?: number[][]}[] = []
+    const cells: {us: number[]; vs: number[]; tags: number[]; basis?: number[][]; corners?: number[][]}[] = []
     for (let k = 0; k < list.length; k++) {
+      if (sphere && list.length === 1) {cells.push({us: [], vs: [], tags: []}); continue}
       const p = points[k]
       let us: number[], vs: number[], tags: number[], basis: number[][] | undefined
       if (sphere) {
@@ -339,19 +343,24 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
         }
         measure()
       }, distance => sphere ? distance < 2 * Math.sin(Math.min(reach, Math.PI / 2)) + 1e-12 : distance < 2 * reach)
-      if (sphere && tags.includes(-1)) throw new RangeError(`seedPartition: the cell of seed ${seeds[list[k]].id} reaches 89° from it; add seeds so that every cell is smaller than a hemisphere`)
+      if (sphere && tags.includes(-1)) {
+        const wide = wideSphereCell(points, k, j => `${seeds[list[k]].id} and ${seeds[list[j]].id}`)
+        cells.push({us: [], vs: [], tags: wide.tags, corners: wide.corners})
+        continue
+      }
       cells.push({us, vs, tags, basis})
     }
     const neighbours = cells.map(c => new Set(c.tags))
     for (let k = 0; k < cells.length; k++) {
-      const {us, vs, tags, basis} = cells[k]
-      for (let q = 0; q < us.length; q++) {
+      const {us, vs, tags, basis, corners} = cells[k]
+      for (let q = 0; q < tags.length; q++) {
         const j = tags[q]
         // Each border once: from the lower seed, or from the only side that has it.
         if (j < 0 || (j < k && neighbours[j].has(k))) continue
-        const q1 = q + 1 === us.length ? 0 : q + 1
+        const q1 = q + 1 === tags.length ? 0 : q + 1
         const origin: Origin = {type: 1, mask: m, left: list[k], right: list[j]}
         if (!sphere) {addPath([[us[q], vs[q]], [us[q1], vs[q1]]], false, origin); continue}
+        if (corners) {for (const path of arcPaths(corners[q], corners[q1], maxSegment)) addPath(path, false, origin); continue}
         const [s, e1, e2] = basis!
         const at = (u: number, v: number) => normalize([s[0] + u * e1[0] + v * e2[0], s[1] + u * e1[1] + v * e2[1], s[2] + u * e1[2] + v * e2[2]])
         for (const path of arcPaths(at(us[q], vs[q]), at(us[q1], vs[q1]), maxSegment)) addPath(path, false, origin)
@@ -622,15 +631,86 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   return {layer: {...options.layer, regions}, empty}
 }
 
+const cross = (a: readonly number[], b: readonly number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+/**
+ * The Voronoi cell of seed k among unit vectors `points`, cut on the sphere itself: for cells the gnomonic square of
+ * their seed cannot hold (a seed whose neighbours all lie to one side has a cell reaching past 89°, up to the whole
+ * sphere less a lune). The cell is the intersection of the hemispheres x·(p − s) ≥ 0 nearer p than each other seed s.
+ * It starts as the hemisphere of the nearest seed, as six corners on its great circle, and each further seed cuts it
+ * along its own: an edge's crossing is the point of its chord on the plane, put back on the sphere (edges stay below
+ * half a turn, so the chord's point is the arc's). A new edge longer than a quarter turn gets corners at most a
+ * quarter turn apart along its great circle, so that every edge stays well short of half a turn. Corners run
+ * counter-clockwise seen from outside (the cell on their left), as the gnomonic cells' do, and each edge carries the
+ * index of the seed across it. Seeds are taken nearest first and stop where none can reach the cell any more.
+ */
+function wideSphereCell(points: readonly number[][], k: number, pair: (j: number) => string): {corners: number[][]; tags: number[]} {
+  const p = points[k], order: number[] = [], angle: number[] = []
+  for (let j = 0; j < points.length; j++) {
+    if (j === k) continue
+    const c = 1 - dot(p, points[j])
+    if (!(c > 1e-24)) throw new RangeError(`seedPartition: seeds ${pair(j)} are at one place`)
+    order.push(j); angle[j] = Math.acos(Math.max(-1, Math.min(1, 1 - c)))
+  }
+  order.sort((a, b) => angle[a] - angle[b] || a - b)
+  const plane = (j: number) => normalize([p[0] - points[j][0], p[1] - points[j][1], p[2] - points[j][2]])
+  // Along the great circle of plane normal n from u, a turn of t radians in the cell's (counter-clockwise) sense.
+  const turn = (n: number[], u: number[], t: number) => {
+    const d = cross(n, u), c = Math.cos(t), s = Math.sin(t)
+    return normalize([u[0] * c + d[0] * s, u[1] * c + d[1] * s, u[2] * c + d[2] * s])
+  }
+  const first = order[0], n0 = plane(first)
+  const helper = Math.abs(n0[0]) < 0.6 ? [1, 0, 0] : Math.abs(n0[1]) < 0.6 ? [0, 1, 0] : [0, 0, 1]
+  const e1 = normalize(cross(cross(n0, helper), n0))
+  let corners: number[][] = [], tags: number[] = []
+  for (let q = 0; q < 6; q++) {corners.push(turn(n0, e1, q * Math.PI / 3)); tags.push(first)}
+  let reach = Math.PI
+  for (let o = 1; o < order.length; o++) {
+    const j = order[o]
+    if (angle[j] >= 2 * reach) break
+    const n = plane(j), g = corners.map(x => dot(x, n))
+    if (g.every(v => v >= 0)) continue
+    const nc: number[][] = [], nt: number[] = []
+    for (let q = 0; q < corners.length; q++) {
+      const q1 = q + 1 === corners.length ? 0 : q + 1, gp = g[q], gq = g[q1]
+      const at = () => {
+        const t = gp / (gp - gq), a = corners[q], b = corners[q1]
+        return normalize([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t])
+      }
+      if (gp >= 0) {
+        nc.push(corners[q]); nt.push(tags[q])
+        if (gq < 0) {nc.push(at()); nt.push(j)}
+      } else if (gq >= 0) {nc.push(at()); nt.push(tags[q])}
+    }
+    // The new edge (tag j, from its entry corner to its exit corner) gets corners a quarter turn apart at most.
+    const e = nt.indexOf(j)
+    if (e >= 0) {
+      const u = nc[e], w = nc[e + 1 === nc.length ? 0 : e + 1]
+      let span = Math.atan2(dot(cross(n, u), w), dot(u, w))
+      if (span < 0) span += 2 * Math.PI
+      const pieces = Math.ceil(span / (Math.PI / 2) - 1e-12)
+      const extra: number[][] = []
+      for (let i = 1; i < pieces; i++) extra.push(turn(n, u, span * i / pieces))
+      nc.splice(e + 1, 0, ...extra); nt.splice(e + 1, 0, ...extra.map(() => j))
+    }
+    corners = nc; tags = nt
+    reach = 0
+    for (const x of corners) reach = Math.max(reach, Math.acos(Math.max(-1, Math.min(1, dot(p, x)))))
+  }
+  return {corners, tags}
+}
+
 /**
  * The great-circle arc from a to b (unit vectors less than half a turn apart) as lon/lat polylines,
  * no step longer than `maxSegment` degrees of arc or of longitude, cut where it crosses the antimeridian.
  */
 function arcPaths(a: number[], b: number[], maxSegment: number): Position[][] {
   const points: number[][] = [a]
+  // A pole has no longitude: an arc that ends there (where cells of seeds on one great circle meet) is a meridian,
+  // limited by its arc alone, and the pole takes the longitude of its neighbour on the path.
+  const atPole = (x: readonly number[]) => x[0] * x[0] + x[1] * x[1] < 1e-24
   const split = (p: number[], q: number[], depth: number) => {
     const arc = Math.acos(Math.max(-1, Math.min(1, dot(p, q)))) / RAD
-    let dLon = Math.abs(lonOf(q) - lonOf(p))
+    let dLon = atPole(p) || atPole(q) ? 0 : Math.abs(lonOf(q) - lonOf(p))
     if (dLon > 180) dLon = 360 - dLon
     if (depth < 24 && (arc > maxSegment || dLon > maxSegment)) {
       const m = normalize([p[0] + q[0], p[1] + q[1], p[2] + q[2]])
@@ -639,10 +719,12 @@ function arcPaths(a: number[], b: number[], maxSegment: number): Position[][] {
   }
   split(a, b, 0)
   const paths: Position[][] = []
-  let path: Position[] = [[lonOf(a), latOf(a)]]
+  const lons = points.map(lonOf)
+  for (let k = 0; k < points.length; k++) if (atPole(points[k])) lons[k] = k > 0 ? lons[k - 1] : points.length > 1 ? lonOf(points[1]) : 0
+  let path: Position[] = [[lons[0], latOf(a)]]
   for (let k = 1; k < points.length; k++) {
     const p = points[k - 1], q = points[k]
-    const lp = lonOf(p), lq = lonOf(q)
+    const lp = lons[k - 1], lq = lons[k]
     if (Math.abs(lq - lp) > 180) {
       // Where y = 0 with x < 0 between p and q: bisection along the chord, then onto the sphere.
       let s = 0, t = 1

@@ -324,6 +324,10 @@
       "types": "./dist/types/geodesy/locate.d.ts",
       "import": "./dist/geodesy-locate.js"
     },
+    "./geodesy/bodies": {
+      "types": "./dist/types/geodesy/bodies.d.ts",
+      "import": "./dist/geodesy-bodies.js"
+    },
     "./guides": {
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"

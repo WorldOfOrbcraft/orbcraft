@@ -42,7 +42,8 @@ test('no import of the existing entries takes anything of the new code', async (
 test('each new entry takes only what it needs', async () => {
   const surface = await bundle('./content/sphere-surface', ['sphereSurface'])
   expect(surface).not.toMatch(/from\s*"/)
-  expect(gzipSync(surface, {level: 9}).length).toBeLessThan(1200)
+  // 0.18.0: +0.6 kB for trigonometry that is the same on every engine (docs/bodies-0180.md).
+  expect(gzipSync(surface, {level: 9}).length).toBeLessThan(1800)
   // The loader alone carries no encoder: it decodes through the caller's function.
   const loader = await bundle('./content/levels', ['createDetailLoader', 'chooseDetailLevel', 'degreesPerPixel'])
   expect(loader).not.toContain('ORBT')
