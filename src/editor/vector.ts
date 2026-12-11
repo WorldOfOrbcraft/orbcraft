@@ -9,7 +9,8 @@ import type {EditSurface} from './plane'
 /** A vertex of a geometry: `part` of a multi geometry (0 otherwise), `ring` of a polygon (0 otherwise) and `index`
  * among the distinct positions of that ring or line (a polygon ring's closing repeat has no index of its own). */
 export interface VertexRef {part: number; ring: number; index: number}
-export type VectorTool = 'select' | 'point' | 'line' | 'polygon'
+/** The built-in tools, or (0.18.0) the name of a tool of `VectorEditorOptions.tools`. */
+export type VectorTool = 'select' | 'point' | 'line' | 'polygon' | (string & {})
 export interface VectorSelection {featureId: string; vertex?: VertexRef}
 /** Style and label fields a `set-properties` command may change; `undefined` removes a field. */
 export type FeatureProperties = Partial<Omit<VectorFeature, 'id' | 'geometry'>>
@@ -31,6 +32,13 @@ export type VectorCommand =
    * other lines a MultiLineString; polygons a MultiPolygon (parts side by side, no boolean union); points a MultiPoint. */
   | {type: 'merge'; first: string; second: string}
   | {type: 'batch'; commands: readonly VectorCommand[]}
+  /**
+   * 0.18.0: features whole, as an edit worked them out (`./editor` topology edits: `moveSharedVertex`, `splitRegion`,
+   * `dissolveRegions`, a tool of one's own): `replace` takes the place of the feature with its id, `remove` goes, and
+   * each of `add` goes in after the feature `after` (at the end without one). Replaced and added geometries are checked
+   * and wound as `add-feature` does. Applied in that order; the command is plain data, so it redoes and serializes.
+   */
+  | {type: 'replace-features'; replace?: readonly VectorFeature[]; remove?: readonly string[]; add?: readonly {feature: VectorFeature; after?: string}[]}
 
 interface HistoryStep {command: VectorCommand; before: readonly VectorFeature[]}
 export interface VectorEditState {
@@ -81,11 +89,18 @@ function keepSelection(selection: VectorSelection | null, features: readonly Vec
 export function applyCommand(features: readonly VectorFeature[], command: VectorCommand, surface: EditSurface = 'sphere'): readonly VectorFeature[] {
   switch (command.type) {
     case 'batch': return command.commands.reduce((next, each) => applyCommand(next, each, surface), features)
-    case 'add-feature': {
-      if (features.some(f => f.id === command.feature.id)) throw Error(`Duplicate feature id ${command.feature.id}`)
-      checkGeometry(command.feature.geometry, surface)
-      return [...features, {...command.feature, geometry: fixWinding(command.feature.geometry, surface)}]
+    case 'replace-features': {
+      const next = features.slice()
+      const checked = (feature: VectorFeature) => {checkGeometry(feature.geometry, surface); return {...feature, geometry: fixWinding(feature.geometry, surface)}}
+      for (const feature of command.replace ?? []) next[indexOf(next, feature.id)] = checked(feature)
+      for (const id of command.remove ?? []) next.splice(indexOf(next, id), 1)
+      for (const {feature, after} of command.add ?? []) {
+        if (next.some(f => f.id === feature.id)) throw Error(`Duplicate feature id ${feature.id}`)
+        next.splice(after === undefined ? next.length : indexOf(next, after) + 1, 0, checked(feature))
+      }
+      return next
     }
+    case 'add-feature': return applyCommand(features, {type: 'replace-features', add: [{feature: command.feature}]}, surface)
     case 'delete-feature': indexOf(features, command.featureId); return features.filter(f => f.id !== command.featureId)
     case 'set-properties': return replace(features, command.featureId, feature => {
       const next: VectorFeature = {...feature}
@@ -166,7 +181,8 @@ export function partsOf(geometry: Geometry): Parts {
     default: throw Error(`Cannot edit a ${geometry.type}`)
   }
 }
-function withParts(geometry: Geometry, parts: Parts): Geometry {
+/** A geometry of the same type with other parts (the inverse of `partsOf`); its `bbox` is dropped. */
+export function withParts(geometry: Geometry, parts: Position[][][]): Geometry {
   const {bbox: _, ...rest} = geometry as Geometry & {coordinates: unknown}
   switch (geometry.type) {
     case 'Point': return {...rest, type: 'Point', coordinates: parts[0][0][0]}

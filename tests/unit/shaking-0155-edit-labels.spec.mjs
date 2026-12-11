@@ -26,8 +26,10 @@ const probes = [
   ['./guides', ['graticule'], 1102, 'minSpacingPx needs'],
   ['./guides', ['graticule', 'graticuleText'], 1262, 'minSpacingPx needs'],
   ['./guides', ['terminator', 'nightHemisphere'], 500, 'minSpacingPx needs'],
-  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 7786, 'drag-vertex'],
-  ['./editor', ['pickFeature', 'snapPointer'], 4856, 'drag-vertex'],
+  // 0.18.0: +246 for the replace-features command of the topology edits (docs/edit-0180.md)
+  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8032, 'drag-vertex'],
+  // 0.18.0: +190 for a list of exclusions and the snap index's hook (docs/edit-0180.md)
+  ['./editor', ['pickFeature', 'snapPointer'], 5046, 'drag-vertex'],
 ]
 for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.4`, async () => {
   const code = await bundle(entry, symbols)
