@@ -91,6 +91,18 @@ export interface CameraModel {
   normalize(camera: Camera, limits?: ZoomLimits): Camera
   pan(camera: Camera, viewport: Viewport, dx: number, dy: number, limits?: ZoomLimits): Camera
   zoom(camera: Camera, viewport: Viewport, zoom: number, anchor: Pixel, limits?: ZoomLimits): Camera
+  /**
+   * The camera that shows a rectangle ([west, south, east, north]: degrees on a map of a sphere, frame units on a
+   * plane) `margin` pixels clear of the edges (0.17.0): `fitCamera` / `fitPlaneCamera`. Optional for models of one's own.
+   */
+  fit?(bounds: readonly [number, number, number, number], viewport: Viewport, margin?: number, limits?: ZoomLimits): Camera
+  /**
+   * The camera a transition shows at `t` (0…1, already eased) between two cameras (0.17.0). Optional: without it a
+   * controller interpolates linearly, longitude by the shorter way round when `wraps` is true.
+   */
+  interpolate?(from: Camera, to: Camera, t: number): Camera
+  /** True when the longitude wraps at ±180° (a map of a sphere); false or absent on a plane. */
+  wraps?: boolean
 }
 /** The camera model of a plane frame, for `mountMapView` (`MapViewState.cameras`). */
 export function planeCameras(frame: PlaneCameraFrame): CameraModel {
@@ -99,6 +111,7 @@ export function planeCameras(frame: PlaneCameraFrame): CameraModel {
     normalize: (camera, limits) => normalizePlaneCamera(camera, frame, limits),
     pan: (camera, viewport, dx, dy, limits) => panPlaneCamera(camera, frame, viewport, dx, dy, limits),
     zoom: (camera, viewport, zoom, anchor, limits) => zoomPlaneCamera(camera, frame, viewport, zoom, anchor, limits),
+    fit: (bounds, viewport, margin, limits) => fitPlaneCamera(frame, bounds, viewport, margin, limits),
   }
 }
 

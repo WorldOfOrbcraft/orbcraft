@@ -24,7 +24,7 @@ export type ToWorker =
   | {t: 'load'; id: number; name: string; bytes?: ArrayBuffer; url?: string}
   | {t: 'drop'; id: number; name: string}
   | {t: 'render'; id: number; request: RasterRequest}
-  | {t: 'pick'; id: number; frame: number; pixel: [number, number]}
+  | {t: 'pick'; id: number; frame: number; pixel: [number, number]; tolerance?: number}
 
 export type FromWorker =
   | {t: 'done'; id: number; value?: unknown; error?: string}

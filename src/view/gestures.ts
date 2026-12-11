@@ -1,0 +1,258 @@
+import type {Camera, Pixel} from '../core/types'
+import type {CameraController, CameraTransition} from './controller'
+
+// Gestures (0.17.0, #107): DOM events turned into calls on a `CameraController`, apart from any drawing. A gesture is a
+// plain object of event handlers; `attachGestures` keeps the pointers that are down and hands every event to each
+// gesture in order. The built-in ones (drag, pinch, wheel, keys, double tap, pick and hover) are separate functions, so
+// a page takes the ones it wants and adds its own (a rotate, a lasso, a long press) without a change to the library.
+
+/** What every gesture is given with an event. */
+export interface GestureContext {
+  readonly controller: CameraController
+  readonly input: HTMLElement
+  /** Pointers that are down, by id, at their latest position in CSS pixels of the host. Positions are updated in place. */
+  readonly pointers: ReadonlyMap<number, Pixel>
+  /** Pixels travelled by the pointers since the first went down, and whether two were ever down together. */
+  readonly travel: number
+  readonly pinched: boolean
+  /** The move of the pointer of the current `move` event, in CSS pixels (0, 0 for others). */
+  readonly dx: number
+  readonly dy: number
+  /** An event's position in CSS pixels of the host. */
+  local(event: {clientX: number; clientY: number}): Pixel
+  /** Holds the camera as a gesture (wheel, keys) until `release` and the delay after it; calls do not nest. */
+  hold(releaseAfterMs: number): void
+}
+
+/** One gesture: the events it handles. A handler that returns true stops the gestures after it from seeing the event. */
+export interface Gesture {
+  down?(event: PointerEvent, context: GestureContext): boolean | void
+  /** A pointer moved: one that is down (`context.pointers` has it), or one that hovers. */
+  move?(event: PointerEvent, context: GestureContext): boolean | void
+  /** A pointer went up or was cancelled; it has been removed from `context.pointers`. */
+  up?(event: PointerEvent, context: GestureContext): boolean | void
+  wheel?(event: WheelEvent, context: GestureContext): boolean | void
+  /** A key; return true when it was handled (the default action is then prevented). */
+  key?(event: KeyboardEvent, context: GestureContext): boolean | void
+  leave?(event: PointerEvent, context: GestureContext): boolean | void
+  dispose?(): void
+}
+
+export interface AttachGesturesOptions {
+  /** The element whose box the pixels are measured from. Default: the input. */
+  host?: Element
+  /** Called with the time of every input event (performance.now()), for measuring input-to-frame latency. */
+  onInput?(time: number): void
+}
+
+/**
+ * Listens on `input` and runs the gestures (default `defaultGestures()`). Returns a function that removes every
+ * listener, releases captured pointers and disposes the gestures. Set `touch-action: none` on the input (CSS) so that
+ * touch drags and pinches reach it rather than scrolling the page.
+ */
+export function attachGestures(input: HTMLElement, controller: CameraController, gestures: readonly Gesture[] = defaultGestures(), options: AttachGesturesOptions = {}): () => void {
+  const host = options.host ?? input
+  const pointers = new Map<number, Pixel>()
+  const events = new AbortController(), signal = events.signal
+  let timer: ReturnType<typeof setTimeout> | undefined, holding = false
+  const context = {
+    controller, input, pointers, travel: 0, pinched: false, dx: 0, dy: 0,
+    local(event: {clientX: number; clientY: number}): Pixel {
+      const rect = host.getBoundingClientRect()
+      return [event.clientX - rect.left, event.clientY - rect.top]
+    },
+    hold(releaseAfterMs: number) {
+      clearTimeout(timer)
+      if (!holding) {holding = true; controller.beginGesture()}
+      timer = setTimeout(() => {holding = false; controller.endGesture(false)}, releaseAfterMs)
+    },
+  }
+  const run = <E extends Event>(name: 'down' | 'move' | 'up' | 'wheel' | 'leave', event: E) => {
+    for (const gesture of gestures) if ((gesture[name] as ((e: E, c: GestureContext) => boolean | void) | undefined)?.(event, context) === true) return
+  }
+  function down(event: PointerEvent) {
+    if (event.button !== 0 || (!event.isPrimary && event.pointerType !== 'touch')) return
+    options.onInput?.(performance.now())
+    if (!pointers.size) {context.travel = 0; context.pinched = false; controller.beginGesture()}
+    pointers.set(event.pointerId, context.local(event))
+    if (pointers.size > 1) context.pinched = true
+    input.focus({preventScroll: true})
+    input.setPointerCapture?.(event.pointerId)
+    run('down', event)
+  }
+  function move(event: PointerEvent) {
+    const point = pointers.get(event.pointerId)
+    if (point) {
+      options.onInput?.(performance.now())
+      const rect = host.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top
+      context.dx = x - point[0]; context.dy = y - point[1]
+      point[0] = x; point[1] = y
+      context.travel += Math.hypot(context.dx, context.dy)
+    } else {context.dx = 0; context.dy = 0}
+    run('move', event)
+  }
+  function up(event: PointerEvent) {
+    if (!pointers.delete(event.pointerId)) return
+    run('up', event)
+    if (!pointers.size) controller.endGesture(!context.pinched && event.type === 'pointerup', event.timeStamp > 0 && Math.abs(event.timeStamp - performance.now()) < 1000 ? event.timeStamp : undefined)
+  }
+  function wheel(event: WheelEvent) {
+    options.onInput?.(performance.now())
+    run('wheel', event)
+  }
+  function key(event: KeyboardEvent) {
+    options.onInput?.(performance.now())
+    for (const gesture of gestures) if (gesture.key?.(event, context) === true) {event.preventDefault(); return}
+  }
+  input.addEventListener('pointerdown', down, {signal})
+  input.addEventListener('pointermove', move, {signal})
+  input.addEventListener('pointerleave', event => run('leave', event), {signal})
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) input.addEventListener(name, up, {signal})
+  input.addEventListener('wheel', wheel, {passive: false, signal})
+  input.addEventListener('keydown', key, {signal})
+  return () => {
+    events.abort()
+    for (const id of pointers.keys()) if (input.hasPointerCapture?.(id)) input.releasePointerCapture(id)
+    if (pointers.size) controller.endGesture(false)
+    pointers.clear()
+    clearTimeout(timer)
+    if (holding) {holding = false; controller.endGesture(false)}
+    for (const gesture of gestures) gesture.dispose?.()
+  }
+}
+
+/** Drags pan the map with one pointer; the controller flings on release (its `inertia`). */
+export function dragPan(): Gesture {
+  return {
+    move(event, context) {
+      if (context.pointers.size === 1 && context.pointers.has(event.pointerId) && (context.dx || context.dy)) context.controller.drag(context.dx, context.dy, event.timeStamp || undefined)
+    },
+  }
+}
+
+/** Two pointers zoom about their middle and pan as it moves. */
+export function pinchZoom(): Gesture {
+  let distance = 0, cx = 0, cy = 0
+  const measure = (pointers: ReadonlyMap<number, Pixel>) => {
+    const it = pointers.values(), a = it.next().value!, b = it.next().value!
+    distance = Math.hypot(a[0] - b[0], a[1] - b[1]); cx = (a[0] + b[0]) / 2; cy = (a[1] + b[1]) / 2
+  }
+  return {
+    down(_, context) {if (context.pointers.size === 2) measure(context.pointers)},
+    up(_, context) {if (context.pointers.size === 2) measure(context.pointers)},
+    move(event, context) {
+      if (context.pointers.size !== 2 || !context.pointers.has(event.pointerId)) return
+      const before = distance, bx = cx, by = cy
+      measure(context.pointers)
+      const controller = context.controller
+      if (before > 0 && distance > 0) controller.zoomTo(controller.camera.zoom + Math.log2(distance / before), [bx, by], 'gesture')
+      controller.drag(cx - bx, cy - by, event.timeStamp || undefined)
+    },
+  }
+}
+
+export interface WheelZoomOptions {
+  /** Zoom levels per wheel pixel. Default 1/450. */
+  sensitivity?: number
+  /** For a trackpad pinch (a wheel event with ctrlKey). Default: `sensitivity`. */
+  pinchSensitivity?: number
+  /** The largest wheel step taken, in pixels. Default 200. */
+  maxDelta?: number
+  /** The camera settles this long after the last wheel event. Default 120. */
+  settleMs?: number
+}
+/** The wheel (and a trackpad pinch) zooms about the pointer. */
+export function wheelZoom(options: WheelZoomOptions = {}): Gesture {
+  return {
+    wheel(event, context) {
+      event.preventDefault()
+      context.hold(options.settleMs ?? 120)
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? context.input.clientHeight : 1
+      const limit = options.maxDelta ?? 200
+      const sensitivity = (event.ctrlKey ? options.pinchSensitivity : undefined) ?? options.sensitivity ?? 1 / 450
+      context.controller.zoomBy(-Math.max(-limit, Math.min(limit, event.deltaY * units)) * sensitivity, context.local(event), 'gesture')
+    },
+  }
+}
+
+export interface KeyboardOptions {
+  /** Pixels an arrow key pans. Default 40. */
+  panStep?: number
+  /** Zoom levels + and − change. Default 0.3. */
+  zoomStep?: number
+  /** The camera Home goes to; without it Home does nothing. */
+  home?(): Camera
+  /** How Home and the zoom keys move. Default: at once (durationMs 0). */
+  transition?: CameraTransition
+  /** The camera settles this long after the last key. Default 120. */
+  settleMs?: number
+}
+/** Arrow keys pan, + and − zoom about the middle, Home goes home. */
+export function keyboardNav(options: KeyboardOptions = {}): Gesture {
+  return {
+    key(event, context) {
+      const controller = context.controller, step = options.panStep ?? 40, zoom = options.zoomStep ?? 0.3, how = options.transition ?? {durationMs: 0}
+      switch (event.key) {
+        case 'ArrowLeft': context.hold(options.settleMs ?? 120); controller.pan(step, 0, 'gesture'); return true
+        case 'ArrowRight': context.hold(options.settleMs ?? 120); controller.pan(-step, 0, 'gesture'); return true
+        case 'ArrowUp': context.hold(options.settleMs ?? 120); controller.pan(0, step, 'gesture'); return true
+        case 'ArrowDown': context.hold(options.settleMs ?? 120); controller.pan(0, -step, 'gesture'); return true
+        case '+': case '=': void controller.animateZoom(zoom, undefined, how); return true
+        case '-': void controller.animateZoom(-zoom, undefined, how); return true
+        case 'Home': if (!options.home) return; void controller.animateTo(options.home(), how); return true
+      }
+    },
+  }
+}
+
+export interface DoubleTapOptions {
+  /** Zoom levels a double tap adds (with Shift, takes away). Default 1. */
+  step?: number
+  /** Most milliseconds between the taps. Default 300. */
+  withinMs?: number
+  /** Most CSS pixels between the taps, and travelled during each. Default 20 and 5. */
+  distance?: number
+  travel?: number
+  transition?: CameraTransition
+}
+/** A double tap or double click zooms in about it (Shift: out), animated. */
+export function doubleTapZoom(options: DoubleTapOptions = {}): Gesture {
+  let at = -Infinity, x = 0, y = 0
+  return {
+    up(event, context) {
+      if (event.type !== 'pointerup' || context.pinched || context.travel >= (options.travel ?? 5) || context.pointers.size) return
+      const [px, py] = context.local(event), time = event.timeStamp
+      if (time - at <= (options.withinMs ?? 300) && Math.hypot(px - x, py - y) <= (options.distance ?? 20)) {
+        at = -Infinity
+        void context.controller.animateZoom((event.shiftKey ? -1 : 1) * (options.step ?? 1), [px, py], options.transition ?? {durationMs: 250})
+        return true
+      }
+      at = time; x = px; y = py
+    },
+  }
+}
+
+export interface PickGestureOptions {
+  /** A tap or click: the pointer went down and up without travelling `travelLimit` pixels, and with one pointer only. */
+  onPick?(pixel: Pixel, event: PointerEvent): void
+  /** The pointer hovers (no button down) at a pixel, or left the input (null). */
+  onHover?(pixel: Pixel | null, event: PointerEvent): void
+  /** Default 5 CSS pixels. */
+  travelLimit?: number
+}
+/** Taps and hovers, for picking (`./overlays/pick`). After `doubleTapZoom`, the second tap of a double tap zooms and is not picked (the first is). */
+export function tapPick(options: PickGestureOptions): Gesture {
+  return {
+    move(event, context) {if (!context.pointers.size && options.onHover) options.onHover(context.local(event), event)},
+    leave(event) {options.onHover?.(null, event)},
+    up(event, context) {
+      if (context.pointers.size || context.pinched || event.type !== 'pointerup' || context.travel >= (options.travelLimit ?? 5)) return
+      options.onPick?.(context.local(event), event)
+    },
+  }
+}
+
+/** Drag, pinch, wheel and keys: what `mountMapView` does, as gestures. Add `doubleTapZoom()` and `tapPick()` as wanted. */
+export function defaultGestures(options: {wheel?: WheelZoomOptions; keys?: KeyboardOptions} = {}): Gesture[] {
+  return [dragPan(), pinchZoom(), wheelZoom(options.wheel), keyboardNav(options.keys)]
+}
