@@ -29,6 +29,20 @@ export interface InertiaOptions {
   sampleMs?: number
   /** A drag that held still this long before it ended does not fling. Default 60. */
   stillMs?: number
+  /**
+   * 0.18.0: inertia of a zoom gesture (a pinch, `zoomGesture`): the zoom goes on at the speed of its last `sampleMs`
+   * about the last anchor and slows as e^(−t/τ). False for none. Default `{}`.
+   */
+  zoom?: ZoomInertiaOptions | false
+}
+/** 0.18.0: how a flicked zoom (`InertiaOptions.zoom`) goes on. */
+export interface ZoomInertiaOptions {
+  /** Its speed falls to 1/e in this many milliseconds. Default 200 (a flicked pinch goes on by about a fifth of its speed in levels per second). */
+  timeConstantMs?: number
+  /** Slower than this (zoom levels per millisecond) it does not start, and it stops when it slows below. Default 0.001. */
+  minSpeed?: number
+  /** The fastest, in zoom levels per millisecond. Default 0.01. */
+  maxSpeed?: number
 }
 
 export interface CameraTransition {
@@ -86,8 +100,16 @@ export interface CameraController {
   beginGesture(): void
   /** A drag step of a gesture at a time (ms, as the scheduler's `now`): pans and records the speed for a fling. */
   drag(dx: number, dy: number, time?: number): void
-  /** Ends a gesture; when it is the last and `fling` is true, a fling continues the drag's speed. */
-  endGesture(fling?: boolean, time?: number): void
+  /**
+   * 0.18.0: a zoom step of a gesture (a pinch) at a time: zooms to `zoom` keeping `anchor` in place (as `zoomTo`)
+   * and records the speed for a zoom fling (`InertiaOptions.zoom`).
+   */
+  zoomGesture(zoom: number, anchor: Pixel, time?: number): void
+  /**
+   * Ends a gesture; when it is the last and `fling` is true, a fling continues the drag's speed. 0.18.0: when
+   * `zoomFling` (default `fling`) is true and the gesture zoomed fast enough at its end, the zoom goes on instead.
+   */
+  endGesture(fling?: boolean, time?: number, zoomFling?: boolean): void
   /** Another model (a projection switched) and, optionally, another camera and limits; stops any motion. */
   setModel(model: CameraModel, camera?: Camera, limits?: ZoomLimits): void
   setLimits(limits: ZoomLimits | undefined): void
@@ -102,12 +124,20 @@ const browserFrames: FrameScheduler = {
 const easeInOut = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
 const SAMPLES = 8
 
-/** Linear between two cameras, longitude the shorter way round when `wraps`, the zoom raised by `hop` in the middle. */
+/** The shorter turn from one angle to another, in degrees (−180 to 180). */
+const turnTo = (from: number, to: number) => (((to - from) % 360) + 540) % 360 - 180
+/**
+ * Linear between two cameras, longitude the shorter way round when `wraps`, the zoom raised by `hop` in the middle.
+ * 0.18.0: when either camera has a `bearing`, the bearing turns the shorter way round too.
+ */
 export function interpolateCamera(from: Camera, to: Camera, t: number, wraps = false, hop = 0): Camera {
-  if (t === 1) return {longitude: to.longitude, latitude: to.latitude, zoom: to.zoom}
+  const turning = from.bearing !== undefined || to.bearing !== undefined, b0 = from.bearing ?? 0
+  if (t === 1) return turning ? {longitude: to.longitude, latitude: to.latitude, zoom: to.zoom, bearing: to.bearing ?? 0} : {longitude: to.longitude, latitude: to.latitude, zoom: to.zoom}
   let dl = to.longitude - from.longitude
-  if (wraps) dl = ((dl % 360) + 540) % 360 - 180
-  return {longitude: from.longitude + dl * t, latitude: from.latitude + (to.latitude - from.latitude) * t, zoom: from.zoom + (to.zoom - from.zoom) * t + hop * 4 * t * (1 - t)}
+  if (wraps) dl = turnTo(0, dl)
+  const camera: Camera = {longitude: from.longitude + dl * t, latitude: from.latitude + (to.latitude - from.latitude) * t, zoom: from.zoom + (to.zoom - from.zoom) * t + hop * 4 * t * (1 - t)}
+  if (turning) camera.bearing = b0 + turnTo(b0, to.bearing ?? 0) * t
+  return camera
 }
 
 export function createCameraController(options: CameraControllerOptions): CameraController {
@@ -115,19 +145,40 @@ export function createCameraController(options: CameraControllerOptions): Camera
   const inertia = options.inertia === false ? null : options.inertia ?? {}
   const tau = inertia?.timeConstantMs ?? 325, minSpeed = inertia?.minSpeed ?? 0.05, maxSpeed = inertia?.maxSpeed ?? 4
   const sampleMs = inertia?.sampleMs ?? 100, stillMs = inertia?.stillMs ?? 60
+  const zoomInertia = inertia && inertia.zoom !== false ? inertia.zoom ?? {} : null
+  const zoomTau = zoomInertia?.timeConstantMs ?? 200, minZoomSpeed = zoomInertia?.minSpeed ?? 0.001, maxZoomSpeed = zoomInertia?.maxSpeed ?? 0.01
   let model = options.model, limits = options.limits
   let camera = model.normalize(options.camera, limits)
   let handle = -1, disposed = false
-  // 0: at rest, 1: a transition, 2: a fling.
+  // 0: at rest, 1: a transition, 2: a fling, 3: a zoom fling.
   let motion = 0
   let begun = 0, duration = 0, easing = easeInOut
   let frameAt: ((t: number) => Camera) | null = null
   let done: ((arrived: boolean) => void) | null = null
-  let vx = 0, vy = 0, last = 0
+  let vx = 0, vy = 0, vz = 0, last = 0
   let gestures = 0, wasActive = false
-  // Drag samples: time, dx, dy in a ring.
-  const samples = new Float64Array(SAMPLES * 3)
-  let head = 0, held = 0
+  // Drag samples: time, dx, dy in a ring; zoom samples: time, change of zoom, in another (0.18.0), with the last anchor.
+  const samples = new Float64Array(SAMPLES * 3), zooms = new Float64Array(SAMPLES * 3)
+  let head = 0, held = 0, zoomHead = 0, zoomHeld = 0
+  const anchor: Pixel = [0, 0]
+  // The speed of the last `sampleMs` of a ring: the steps after the oldest sample in that window, over the time since
+  // it, in speed[0] and speed[1] (and NaN when there is none, or the gesture held still before `time`).
+  const speed = new Float64Array(2)
+  function speedOf(ring: Float64Array, at: number, count: number, time: number) {
+    let sx = 0, sy = 0, n = 0, newest = -Infinity, oldest = Infinity
+    for (; n < count; n++) {
+      const i = ((at - 1 - n + SAMPLES) % SAMPLES) * 3, t = ring[i]
+      if (time - t > sampleMs) break
+      if (n === 0) newest = t
+      oldest = t
+    }
+    for (let k = 0; k < n - 1; k++) {
+      const i = ((at - 1 - k + SAMPLES) % SAMPLES) * 3
+      sx += ring[i + 1]; sy += ring[i + 2]
+    }
+    const ok = n > 1 && newest > oldest && time - newest <= stillMs
+    speed[0] = ok ? sx / (newest - oldest) : NaN; speed[1] = ok ? sy / (newest - oldest) : NaN
+  }
 
   const reduced = options.reducedMotion ?? (() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
   function activity() {
@@ -169,10 +220,17 @@ export function createCameraController(options: CameraControllerOptions): Camera
       set(next, 'inertia')
       const stuck = next.longitude === before.longitude && next.latitude === before.latitude
       if (stuck || Math.hypot(vx, vy) < minSpeed) {halt(true); activity(); options.onSettle?.(camera); return}
+    } else if (motion === 3) {
+      const dt = Math.min(64, Math.max(0, time - last)), decay = Math.exp(-dt / zoomTau), before = camera
+      last = time
+      const next = model.zoom(camera, options.viewport(), camera.zoom + vz * zoomTau * (1 - decay), anchor, limits)
+      vz *= decay
+      set(next, 'inertia')
+      if (next.zoom === before.zoom || Math.abs(vz) < minZoomSpeed) {halt(true); activity(); options.onSettle?.(camera); return}
     } else return
     handle = frames.request(tick)
   }
-  function start(kind: 1 | 2) {
+  function start(kind: 1 | 2 | 3) {
     motion = kind
     activity()
     if (handle < 0) handle = frames.request(tick)
@@ -241,7 +299,7 @@ export function createCameraController(options: CameraControllerOptions): Camera
     stop,
     beginGesture() {
       halt(false)
-      if (gestures++ === 0) held = 0
+      if (gestures++ === 0) held = zoomHeld = 0
       activity()
     },
     drag(dx: number, dy: number, time = frames.now()) {
@@ -252,23 +310,32 @@ export function createCameraController(options: CameraControllerOptions): Camera
       if (held < SAMPLES) held++
       set(model.pan(camera, options.viewport(), dx, dy, limits), 'gesture')
     },
-    endGesture(fling = true, time = frames.now()) {
+    zoomGesture(zoom: number, at: Pixel, time = frames.now()) {
+      const before = camera.zoom
+      set(model.zoom(camera, options.viewport(), zoom, at, limits), 'gesture')
+      const i = zoomHead * 3
+      zooms[i] = time; zooms[i + 1] = camera.zoom - before; zooms[i + 2] = 0
+      zoomHead = (zoomHead + 1) % SAMPLES
+      if (zoomHeld < SAMPLES) zoomHeld++
+      anchor[0] = at[0]; anchor[1] = at[1]
+    },
+    endGesture(fling = true, time = frames.now(), zoomFling = fling) {
       if (gestures === 0 || --gestures > 0) return
-      // The speed of the last `sampleMs` of the drag: the steps after the oldest sample in that window, over the time since it.
-      let sx = 0, sy = 0, n = 0, newest = -Infinity, oldest = Infinity
-      for (; n < held; n++) {
-        const at = ((head - 1 - n + SAMPLES) % SAMPLES) * 3, t = samples[at]
-        if (time - t > sampleMs) break
-        if (n === 0) newest = t
-        oldest = t
+      if (zoomFling && zoomInertia && zoomHeld > 1) {
+        speedOf(zooms, zoomHead, zoomHeld, time)
+        const v = speed[0]
+        if (Math.abs(v) >= minZoomSpeed) {
+          halt(false)
+          held = zoomHeld = 0
+          vz = Math.max(-maxZoomSpeed, Math.min(maxZoomSpeed, v)); last = frames.now()
+          start(3)
+          return
+        }
       }
-      for (let k = 0; k < n - 1; k++) {
-        const at = ((head - 1 - k + SAMPLES) % SAMPLES) * 3
-        sx += samples[at + 1]; sy += samples[at + 2]
-      }
-      held = 0
-      if (fling && inertia && n > 1 && newest > oldest && time - newest <= stillMs) {
-        controller.fling(sx / (newest - oldest), sy / (newest - oldest))
+      speedOf(samples, head, held, time)
+      held = zoomHeld = 0
+      if (fling && inertia && speed[0] === speed[0]) {
+        controller.fling(speed[0], speed[1])
         if (motion !== 0) return
       }
       activity()

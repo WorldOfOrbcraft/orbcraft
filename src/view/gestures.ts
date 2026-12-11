@@ -94,7 +94,8 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
   function up(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return
     run('up', event)
-    if (!pointers.size) controller.endGesture(!context.pinched && event.type === 'pointerup', event.timeStamp > 0 && Math.abs(event.timeStamp - performance.now()) < 1000 ? event.timeStamp : undefined)
+    // A pinch's pan does not fling (its fingers leave one at a time), but its zoom may (0.18.0).
+    if (!pointers.size) controller.endGesture(!context.pinched && event.type === 'pointerup', event.timeStamp > 0 && Math.abs(event.timeStamp - performance.now()) < 1000 ? event.timeStamp : undefined, event.type === 'pointerup')
   }
   function wheel(event: WheelEvent) {
     options.onInput?.(performance.now())
@@ -130,7 +131,7 @@ export function dragPan(): Gesture {
   }
 }
 
-/** Two pointers zoom about their middle and pan as it moves. */
+/** Two pointers zoom about their middle and pan as it moves. 0.18.0: the zoom goes on when flicked (`InertiaOptions.zoom`). */
 export function pinchZoom(): Gesture {
   let distance = 0, cx = 0, cy = 0
   const measure = (pointers: ReadonlyMap<number, Pixel>) => {
@@ -145,7 +146,7 @@ export function pinchZoom(): Gesture {
       const before = distance, bx = cx, by = cy
       measure(context.pointers)
       const controller = context.controller
-      if (before > 0 && distance > 0) controller.zoomTo(controller.camera.zoom + Math.log2(distance / before), [bx, by], 'gesture')
+      if (before > 0 && distance > 0) controller.zoomGesture(controller.camera.zoom + Math.log2(distance / before), [bx, by], event.timeStamp || undefined)
       controller.drag(cx - bx, cy - by, event.timeStamp || undefined)
     },
   }
@@ -255,4 +256,79 @@ export function tapPick(options: PickGestureOptions): Gesture {
 /** Drag, pinch, wheel and keys: what `mountMapView` does, as gestures. Add `doubleTapZoom()` and `tapPick()` as wanted. */
 export function defaultGestures(options: {wheel?: WheelZoomOptions; keys?: KeyboardOptions} = {}): Gesture[] {
   return [dragPan(), pinchZoom(), wheelZoom(options.wheel), keyboardNav(options.keys)]
+}
+
+export interface RotateGestureOptions {
+  /** Degrees two pointers must turn before the map turns with them, so that a pinch does not turn it. Default 8. */
+  threshold?: number
+  /**
+   * The key held while one pointer drags to turn the map about the middle of the view; null for none. Default
+   * 'altKey'. (Put the gesture before `dragPan` so that such a drag does not also pan.)
+   */
+  dragModifier?: 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey' | null
+  /** Degrees Shift + ← / → turn the map; Shift + ↑ turns north up. 0 for no keys. Default 15. */
+  keyStep?: number
+  /** How the keys turn it. Default: at once. */
+  transition?: CameraTransition
+}
+/**
+ * 0.18.0: turning the map (`Camera.bearing`, under a camera model that turns: `rotatingCameras`). Two pointers that
+ * twist turn it about their middle; a drag with `dragModifier` turns it about the middle of the view; Shift + ← / →
+ * turn it by `keyStep` and Shift + ↑ turns north up. Put it before `dragPan` and `keyboardNav` in the list
+ * (`[rotateGesture(), ...defaultGestures()]`): it takes the events it uses, and the others then do not see them.
+ */
+export function rotateGesture(options: RotateGestureOptions = {}): Gesture {
+  const threshold = options.threshold ?? 8, modifier = options.dragModifier === undefined ? 'altKey' : options.dragModifier
+  let angle = NaN, twisted = 0, turning = false
+  const DEG = 180 / Math.PI
+  const twistOf = (pointers: ReadonlyMap<number, Pixel>) => {
+    const it = pointers.values(), a = it.next().value!, b = it.next().value!
+    return Math.atan2(b[1] - a[1], b[0] - a[0]) * DEG
+  }
+  // Turns the map clockwise on the screen by `delta` degrees about the pixel `about` (y down: clockwise is positive).
+  const turn = (context: GestureContext, delta: number, about: Pixel) => {
+    const controller = context.controller, camera = controller.camera, viewport = context.input.getBoundingClientRect()
+    const cx = viewport.width / 2, cy = viewport.height / 2, r = delta / DEG, c = Math.cos(r), s = Math.sin(r)
+    controller.jumpTo({...camera, bearing: (camera.bearing ?? 0) - delta}, 'gesture')
+    // Turning about the middle took the point at `about` round it; pan it back.
+    const x = about[0] - cx, y = about[1] - cy
+    controller.pan(about[0] - (cx + x * c - y * s), about[1] - (cy + x * s + y * c), 'gesture')
+  }
+  return {
+    down(event, context) {
+      if (context.pointers.size === 2) {angle = twistOf(context.pointers); twisted = 0}
+      turning = context.pointers.size === 1 && !!modifier && event[modifier]
+      return turning
+    },
+    up(_, context) {
+      turning = false
+      angle = context.pointers.size === 2 ? twistOf(context.pointers) : NaN
+    },
+    move(event, context) {
+      const pointers = context.pointers
+      if (turning && pointers.size === 1 && pointers.has(event.pointerId)) {
+        const box = context.input.getBoundingClientRect(), [x, y] = pointers.get(event.pointerId)!, cx = box.width / 2, cy = box.height / 2
+        const delta = (Math.atan2(y - cy, x - cx) - Math.atan2(y - context.dy - cy, x - context.dx - cx)) * DEG
+        turn(context, ((delta % 360) + 540) % 360 - 180, [cx, cy])
+        return true
+      }
+      if (pointers.size !== 2 || !pointers.has(event.pointerId) || angle !== angle) return
+      const now = twistOf(pointers), delta = ((now - angle) % 360 + 540) % 360 - 180
+      angle = now
+      twisted += delta
+      if (Math.abs(twisted) < threshold) return
+      const it = pointers.values(), a = it.next().value!, b = it.next().value!
+      // Past the threshold the map takes up the whole twist at once, then follows it.
+      turn(context, Math.abs(twisted - delta) < threshold ? twisted : delta, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])
+    },
+    key(event, context) {
+      const step = options.keyStep ?? 15
+      if (!step || !event.shiftKey) return
+      const controller = context.controller, camera = controller.camera, how = options.transition ?? {durationMs: 0}
+      const bearing = event.key === 'ArrowLeft' ? (camera.bearing ?? 0) - step : event.key === 'ArrowRight' ? (camera.bearing ?? 0) + step : event.key === 'ArrowUp' ? 0 : NaN
+      if (bearing !== bearing) return
+      void controller.animateTo({...camera, bearing}, how)
+      return true
+    },
+  }
 }

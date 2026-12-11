@@ -260,6 +260,10 @@
       "types": "./dist/types/editor/index.d.ts",
       "import": "./dist/editor.js"
     },
+    "./editor/check": {
+      "types": "./dist/types/editor/check.d.ts",
+      "import": "./dist/editor-check.js"
+    },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
       "import": "./dist/simulation.js"

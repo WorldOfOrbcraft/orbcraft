@@ -34,11 +34,19 @@ export interface SnapOptions {
   edges?: boolean
   /** Spacing of the graticule to snap to, in degrees; 0 or absent for none. */
   graticuleDeg?: number
-  /** A feature, or one of its vertices, that snapping should not see (e.g. the vertex being dragged). */
-  exclude?: {featureId: string; vertex?: VertexRef}
+  /** A feature, or one of its vertices, that snapping should not see (e.g. the vertex being dragged). 0.18.0: or
+   * several (the vertices shared with the one dragged, which move with it); the edges of a ring with an excluded
+   * vertex are not seen either. */
+  exclude?: SnapExclude | readonly SnapExclude[]
   /** The sphere (default) or a plane; on a plane `graticuleDeg` is the spacing of a square grid in the host's units. */
   surface?: EditSurface
+  /**
+   * 0.18.0: an index of the same features under the same projection (`createSnapIndex`): vertices and edges are then
+   * looked up near the pixel rather than all tested; the answer is the same.
+   */
+  index?: SnapIndex
 }
+export interface SnapExclude {featureId: string; vertex?: VertexRef}
 export interface SnapResult {
   position: LonLat
   pixel: Pixel
@@ -113,31 +121,166 @@ function* edgesOf(feature: VectorFeature) {
     for (let i = 0; i < count; i++) yield {vertex: {part, ring, index: i + 1}, a: positions[i] as LonLat, b: positions[(i + 1) % positions.length] as LonLat}
   }
 }
-const sameVertex = (a?: VertexRef, b?: VertexRef) => !!a && !!b && a.part === b.part && a.ring === b.ring && a.index === b.index
+/** Whether exclusions hide a vertex of a feature (`edge` false), or the edges of its ring (`edge` true: they move with an
+ * excluded vertex). A feature excluded without a vertex hides all of it. */
+const hides = (list: readonly SnapExclude[], featureId: string, v: VertexRef, edge: boolean) =>
+  list.some(e => e.featureId === featureId && (!e.vertex || (e.vertex.part === v.part && e.vertex.ring === v.ring && (edge || e.vertex.index === v.index))))
+
+/**
+ * 0.18.0: the vertices and edges of features as one projection shows them, in cells of the screen, so that snapping
+ * and picking look only near the pointer. Made once for a set of features and a projection (a drag, the hover of a draw
+ * tool) it answers `snapPointer` in microseconds where testing every vertex and edge takes milliseconds on 10,000
+ * vertices; `VectorEditor` makes and keeps one. Build: one projection of every vertex and edge sample.
+ */
+export interface SnapIndex {
+  readonly features: readonly VectorFeature[]
+  readonly projection: EditorProjection
+  readonly surface: EditSurface
+}
+interface Index extends SnapIndex {
+  vertex(pixel: Pixel, tolerance: number, list: readonly SnapExclude[]): SnapResult | null
+  edge(pixel: Pixel, tolerance: number, list: readonly SnapExclude[], project: (p: LonLat) => Pixel | null, space: Space): SnapResult | null
+}
+interface IndexData extends SnapIndex {
+  cell: number
+  /** Per vertex: feature, part, ring, index; and its pixel. */
+  vertexRefs: Int32Array
+  vertexAt: Float64Array
+  vertexCells: Map<number, number[]>
+  /** Per edge: feature, part, ring, index (of the vertex a snap there would insert); its samples' pixels from `edgeStart`, NaN where hidden. */
+  edgeRefs: Int32Array
+  edgeStart: Int32Array
+  edgeAt: Float64Array
+  edgeCells: Map<number, number[]>
+  edgeEnds: LonLat[]
+  stamp: Int32Array
+  query: number
+}
+const cellKey = (x: number, y: number) => (x + 32768) * 65536 + (y + 32768)
+function addCell(cells: Map<number, number[]>, key: number, id: number) {
+  const list = cells.get(key)
+  if (list) {if (list[list.length - 1] !== id) list.push(id)} else cells.set(key, [id])
+}
+/** Makes the index of `features` under `projection` (`cellPx`: the side of a cell, default 32 CSS pixels). */
+export function createSnapIndex(features: readonly VectorFeature[], projection: EditorProjection, surface: EditSurface = 'sphere', cellPx = 32): SnapIndex {
+  const project = visibleOf(projection), space = spaceOf(surface), refs: number[] = [], at: number[] = [], vertexCells = new Map<number, number[]>()
+  const edgeRefs: number[] = [], edgeStart: number[] = [0], edgeAt: number[] = [], edgeCells = new Map<number, number[]>(), edgeEnds: LonLat[] = []
+  const LIMIT = 32767 * cellPx
+  features.forEach((feature, f) => {
+    for (const {part, ring, positions, closed} of ringsOf(feature.geometry)) {
+      positions.forEach((p, index) => {
+        const pixel = project(p as LonLat)
+        if (!pixel || Math.abs(pixel[0]) > LIMIT || Math.abs(pixel[1]) > LIMIT) return
+        const id = refs.length / 4
+        refs.push(f, part, ring, index); at.push(pixel[0], pixel[1])
+        addCell(vertexCells, cellKey(Math.floor(pixel[0] / cellPx), Math.floor(pixel[1] / cellPx)), id)
+      })
+      const count = closed ? positions.length : positions.length - 1
+      for (let i = 0; i < count; i++) {
+        const a = positions[i] as LonLat, b = positions[(i + 1) % positions.length] as LonLat, n = space.samples(a, b), id = edgeRefs.length / 4
+        edgeRefs.push(f, part, ring, i + 1); edgeEnds.push(a, b)
+        let px = NaN, py = NaN
+        for (let k = 0; k < n; k++) {
+          const here = project(k === 0 ? a : k === n - 1 ? b : space.along(a, b, k / (n - 1)))
+          const x = here ? here[0] : NaN, y = here ? here[1] : NaN
+          edgeAt.push(x, y)
+          if (x === x && px === px && Math.abs(x) <= LIMIT && Math.abs(y) <= LIMIT && Math.abs(px) <= LIMIT && Math.abs(py) <= LIMIT) {
+            const x0 = Math.floor(Math.min(x, px) / cellPx), x1 = Math.floor(Math.max(x, px) / cellPx), y0 = Math.floor(Math.min(y, py) / cellPx), y1 = Math.floor(Math.max(y, py) / cellPx)
+            for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) addCell(edgeCells, cellKey(cx, cy), id)
+          }
+          px = x; py = y
+        }
+        edgeStart.push(edgeAt.length / 2)
+      }
+    }
+  })
+  const data: IndexData = {features, projection, surface, cell: cellPx, vertexRefs: Int32Array.from(refs), vertexAt: Float64Array.from(at), vertexCells,
+    edgeRefs: Int32Array.from(edgeRefs), edgeStart: Int32Array.from(edgeStart), edgeAt: Float64Array.from(edgeAt), edgeCells, edgeEnds, stamp: new Int32Array(edgeRefs.length / 4), query: 0}
+  // The searches go with the index, so that snapPointer without one carries none of them.
+  const index: Index = {features, projection, surface,
+    vertex: (pixel, tolerance, list) => indexedVertex(data, pixel, tolerance, list),
+    edge: (pixel, tolerance, list, project, space) => indexedEdge(data, pixel, tolerance, list, project, space)}
+  return index
+}
+/** Ids in the cells within `reach` of a pixel, in ascending order, each once. */
+function near(index: IndexData, cells: Map<number, number[]>, pixel: Pixel, reach: number, stamp: Int32Array | null): number[] {
+  const c = index.cell, x0 = Math.floor((pixel[0] - reach) / c), x1 = Math.floor((pixel[0] + reach) / c), y0 = Math.floor((pixel[1] - reach) / c), y1 = Math.floor((pixel[1] + reach) / c)
+  const out: number[] = [], mark = stamp ? ++index.query : 0
+  for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+    const list = cells.get(cellKey(cx, cy))
+    if (list) for (const id of list) {
+      if (stamp) {if (stamp[id] === mark) continue; stamp[id] = mark}
+      out.push(id)
+    }
+  }
+  return out.sort((a, b) => a - b)
+}
+function indexedVertex(index: IndexData, pixel: Pixel, tolerance: number, list: readonly SnapExclude[]): SnapResult | null {
+  let best: SnapResult | null = null, bestD = tolerance
+  for (const id of near(index, index.vertexCells, pixel, tolerance, null)) {
+    const r = index.vertexRefs, feature = index.features[r[id * 4]], vertex = {part: r[id * 4 + 1], ring: r[id * 4 + 2], index: r[id * 4 + 3]}
+    if (list.length && hides(list, feature.id, vertex, false)) continue
+    const at: Pixel = [index.vertexAt[id * 2], index.vertexAt[id * 2 + 1]], d = distance(at, pixel)
+    if (d <= bestD) {
+      const p = partsOf(feature.geometry)[vertex.part][vertex.ring][vertex.index]
+      bestD = d; best = {position: [p[0], p[1]], pixel: at, kind: 'vertex', featureId: feature.id, vertex}
+    }
+  }
+  return best
+}
+function indexedEdge(index: IndexData, pixel: Pixel, tolerance: number, list: readonly SnapExclude[], project: (p: LonLat) => Pixel | null, space: Space): SnapResult | null {
+  let best: SnapResult | null = null, bestD = tolerance
+  const r = index.edgeRefs, xy = index.edgeAt
+  for (const id of near(index, index.edgeCells, pixel, tolerance, index.stamp)) {
+    const feature = index.features[r[id * 4]], vertex = {part: r[id * 4 + 1], ring: r[id * 4 + 2], index: r[id * 4 + 3]}
+    if (list.length && hides(list, feature.id, vertex, true)) continue
+    // As nearestOnEdge, on the samples kept.
+    const from = index.edgeStart[id], n = index.edgeStart[id + 1] - from
+    let hit: EdgeHit | null = null
+    for (let k = 1; k < n; k++) {
+      const x = xy[(from + k) * 2], y = xy[(from + k) * 2 + 1], qx = xy[(from + k - 1) * 2], qy = xy[(from + k - 1) * 2 + 1]
+      if (x !== x || qx !== qx) continue
+      const dx = x - qx, dy = y - qy, length = dx * dx + dy * dy
+      const u = length ? Math.max(0, Math.min(1, ((pixel[0] - qx) * dx + (pixel[1] - qy) * dy) / length)) : 0
+      const d = distance(pixel, [qx + u * dx, qy + u * dy])
+      if (!hit || d < hit.d) hit = {t: (k - 1 + u) / (n - 1), d}
+    }
+    if (!hit || hit.d > bestD) continue
+    const position = space.along(index.edgeEnds[id * 2], index.edgeEnds[id * 2 + 1], hit.t), at = project(position)
+    if (!at || distance(at, pixel) > tolerance) continue
+    bestD = hit.d; best = {position, pixel: at, kind: 'edge', featureId: feature.id, vertex}
+  }
+  return best
+}
 
 /** Where a pointer lands once snapped: to a vertex, else an edge, else the graticule, else where it is. Null where
  * the projection shows no position under the pointer and no snap target is in reach. */
 export function snapPointer(features: readonly VectorFeature[], projection: EditorProjection, pixel: Pixel, options: SnapOptions = {}): SnapResult | null {
-  const tolerance = options.tolerancePx ?? 10, project = visibleOf(projection), exclude = options.exclude, space = spaceOf(options.surface)
+  const tolerance = options.tolerancePx ?? 10, project = visibleOf(projection), list = ([] as SnapExclude[]).concat(options.exclude ?? []), space = spaceOf(options.surface)
+  const index = options.index as Index | undefined
+  if (index && (index.features !== features || index.projection !== projection || index.surface !== space.surface)) throw Error('Snap index of other features or view')
   if (options.vertices !== false) {
+    if (index) {const best = index.vertex(pixel, tolerance, list); if (best) return best}
+    else {
     let best: SnapResult | null = null, bestD = tolerance
     for (const feature of features) for (const {part, ring, positions} of ringsOf(feature.geometry)) positions.forEach((p, index) => {
       const vertex = {part, ring, index}
-      if (exclude?.featureId === feature.id && (!exclude.vertex || sameVertex(exclude.vertex, vertex))) return
+      if (list.length && hides(list, feature.id, vertex, false)) return
       const at = project(p as LonLat)
       if (!at) return
       const d = distance(at, pixel)
       if (d <= bestD) {bestD = d; best = {position: [p[0], p[1]], pixel: at, kind: 'vertex', featureId: feature.id, vertex}}
     })
     if (best) return best
+    }
   }
   if (options.edges !== false) {
+    if (index) {const best = index.edge(pixel, tolerance, list, project, space); if (best) return best}
+    else {
     let best: SnapResult | null = null, bestD = tolerance
     for (const feature of features) {
-      if (exclude?.featureId === feature.id && !exclude.vertex) continue
       for (const {vertex, a, b} of edgesOf(feature)) {
-        // Edges next to the excluded vertex move with it.
-        if (exclude?.featureId === feature.id && exclude.vertex && exclude.vertex.part === vertex.part && exclude.vertex.ring === vertex.ring) continue
+        if (list.length && hides(list, feature.id, vertex, true)) continue
         const hit = nearestOnEdge(a, b, pixel, project, space)
         if (!hit || hit.d > bestD) continue
         const position = space.along(a, b, hit.t), at = project(position)
@@ -146,6 +289,7 @@ export function snapPointer(features: readonly VectorFeature[], projection: Edit
       }
     }
     if (best) return best
+    }
   }
   const free = pointerToLonLat(projection, pixel, project, space.surface)
   const step = options.graticuleDeg

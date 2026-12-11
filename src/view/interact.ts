@@ -12,7 +12,7 @@ import {mountViewport, type ViewportFrame} from './viewport'
 
 export * from './controller'
 export * from './gestures'
-export {mapCameras} from './mapCameras'
+export {mapCameras, rotatingCameras} from './mapCameras'
 export {planeCameras, type CameraModel, type PlaneCameraFrame} from './planeCamera'
 
 export interface CameraViewFrame extends ViewportFrame {
