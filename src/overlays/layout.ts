@@ -90,6 +90,14 @@ export function placeMapLabels<T extends MapLabel>(labels: readonly T[], width:n
   }
   return placed
 }
+/**
+ * Added in 0.15.8 (#57): the boxes of labels that `placeMapLabels` placed, as rectangles for other labels to keep
+ * clear of (`avoid` of `graticuleLabels`, `labelKeepOut` of a region painter, `keepOut` of another `placeMapLabels`),
+ * grown by `gap` pixels on every side.
+ */
+export function mapLabelBoxes(placed: readonly MapLabel[], gap = 0): MapKeepOut[] {
+  return placed.map(({x, y, width}) => [x - gap, y - gap, x + width + gap, y + 14 + gap] as const)
+}
 /** True when a label box at x, y, `w` wide and 14 px tall, meets one of the rectangles. */
 function covered(keepOut: readonly MapKeepOut[], x: number, y: number, w: number) {
   for (let i = 0; i < keepOut.length; i++) {

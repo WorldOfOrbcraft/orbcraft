@@ -9,7 +9,7 @@
 // unit tests of the culling are run (`SPECS`; --all-tests runs tests/unit whole). A weakening passes when the tests
 // fail with it; the copy without any weakening (`none`) has to pass them. The text to replace has to occur exactly
 // once, so that a change to the sources that moves a rule makes this script fail rather than test nothing.
-// docs/frames-0154.md, docs/frames-more-0155.md, docs/frames-core-0155.md and docs/cull-dev-0156.md list the weakenings and
+// docs/frames-0154.md, docs/frames-more-0155.md, docs/frames-core-0155.md, docs/cull-dev-0156.md and docs/view-labels-0158.md list the weakenings and
 // the tests that catch each.
 import {spawn} from 'node:child_process'
 import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
@@ -22,7 +22,7 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-labels-0158', 'view-runs']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
@@ -106,8 +106,17 @@ export const WEAKENINGS = [
   ['opposite-around', 'four points round the opposite one are looked at too', caps, 'for (let k = 0; k < 5; k++) {', 'for (let k = 0; k < 1; k++) {'],
   ['framed-circle', 'a map whose frame fits is not asked points of its clip circle', caps, 'if (circle && !frame && typeof projection.stream', 'if (circle && typeof projection.stream'],
   ['warn-view', 'viewGeometry warns in development when a view of a sphere is not culled', view, "process.env.NODE_ENV !== 'production') warnUnculled(projection)", "process.env.NODE_ENV === 'never') warnUnculled(projection)"],
-  ['warn-regions', 'drawRegions warns in development when a view of a sphere is not culled', regions, '  if (!view) warnUnculled(projection)\n', ''],
+  ['warn-regions', 'drawRegions warns in development when a view of a sphere is not culled', regions, '  if (!canvas && !sphereView(projection)) warnUnculled(projection)\n', ''],
   ['plane-sphere', 'a plane frame draws the Sphere as its outline', regionDraw, '    made.sphere = () => {', '    made.sphere ??= () => {'],
+  // 0.15.8 (docs/view-labels-0158.md, #68): regions off the canvas of a map of a sphere without a clip rectangle.
+  ['canvas-off', 'drawRegions leaves out only the regions that its view of the canvas does not show', regions, 'return given && canvas && !sphereSeen(sphereShapeOf(geometry), canvas) ? undefined : given', 'return given && canvas ? undefined : given'],
+  ['canvas-unseen', 'a region off the canvas is judged again by the next draw', regionDraw, 'if (given === undefined) return cache.paths[i] = unseen ??= new Path2D()', 'if (given === undefined) return cache.paths[i] = nothing ??= new Path2D()'],
+  ['canvas-pen', 'the canvas of drawRegions is grown by the widest stroke', regions, 'seen && [seen.x0, seen.y0, seen.x1, seen.y1]', 'seen && [seen.lx0, seen.ly0, seen.lx1, seen.ly1]'],
+  ['canvas-restore', 'the projection gets its own clipping back after the view of the canvas is made', regions, '  } finally {\n    settings.postclip(before)\n  }', '  } finally {\n  }'],
+  ['canvas-own-clip', 'a projection with a clipping of its own gets no view of the canvas', regions, '(before as (stream: unknown) => unknown)(probe) !== probe', 'false'],
+  ['painter-reach', 'the canvas of the painter is grown by half the pen and two pixels', regions, 'const room = width / 2 + soft,', 'const room = 0,'],
+  ['painter-off', 'the painter leaves out only the regions that its view of the canvas does not show', regions, 'canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), canvas.view) ? 1 : -1', 'canvas.seen[i] = -1'],
+  ['painter-borders', 'the painter leaves out only the borders that its view of the canvas does not show', regions, '(!canvas || lineSeen(canvas, all, k))', '(!canvas)'],
 ]
 
 const only = args.filter(arg => !arg.startsWith('--'))
