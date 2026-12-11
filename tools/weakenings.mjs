@@ -22,11 +22,11 @@ const jobs = Number(args.find(arg => arg.startsWith('--jobs='))?.slice(7) ?? 4)
 const keep = args.includes('--keep'), json = args.includes('--json'), allTests = args.includes('--all-tests')
 
 /** The unit tests of the culling, of the frames and of their registration. */
-export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-labels-0158', 'view-runs']
+export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0155', 'frame-maps', 'frame-margins', 'frame-monotone', 'frame-split', 'paint-view', 'sphere-caps', 'view-cost', 'view-cull-dev-0156', 'view-geometry', 'view-idle', 'view-labels-0158', 'view-runs', 'view-0159']
   .map(name => `tests/unit/${name}.spec.mjs`)
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
-const conic = 'src/overlays/frames/conic.ts', transverse = 'src/overlays/frames/transverse.ts', view = 'src/overlays/viewGeometry.ts'
+const conic = 'src/core/framesConic.ts', transverse = 'src/core/framesTransverse.ts', view = 'src/overlays/viewGeometry.ts'
 const byId = id => `src/projections/by-id/${id}.ts`
 const regions = 'src/overlays/regions.ts', regionDraw = 'src/overlays/regionDraw.ts', culling = 'src/overlays/culling.ts'
 /** [name, rule, file, text, weakened text]. */
@@ -89,10 +89,24 @@ export const WEAKENINGS = [
   ['idle-slice', 'a period of sliceIdle lasts its slice', view, 'const until = performance.now() + slice', 'const until = performance.now() + 1000'],
   // Maps that turn or clip otherwise than they say, with no frame registered (0.15.5, docs/frames-core-0155.md).
   ['unframed-roll', 'transverse Mercator without its frame is culled on the turn d3 applies', caps, 'if (fitsFormula(projection, rolled, transverseRaw)) turned = rolled', 'if (false) turned = rolled'],
-  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null\n", ''],
-  ['circle-inside', 'a point inside the rectangle is drawn exactly when it lies inside the circle', caps, '|| seen === inside\n', '|| true\n'],
+  ['circle-holds', 'a map that clips to another circle than its rotation says is not culled', caps, "  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle)) return null\n", ''],
+  ['circle-inside', 'a point near the circle is drawn exactly when it lies inside it', caps, '      return seen === inside\n', '      return true\n'],
   ['circle-where', 'a point d3 draws is drawn where the projection puts it', caps, 'if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false', 'if (false) return false'],
   ['own-stream', 'a projection that makes a stream of its own each time is not culled', caps, 'projection.stream(sink) !== projection.stream(sink)', 'false'],
+  // 0.15.9 (docs/view-0159.md, #46): the clip circle of a map without a frame is asked of d3 without the rectangle, a
+  // hundred-millionth of a radian either side of it.
+  ['circle-unclipped', 'the circle is asked of d3 with the clip rectangle taken off', caps, '    clips.postclip(unclipped)\n', ''],
+  ['circle-probe-distance', 'the points asked lie 1e-8 rad either side of the circle', caps, 'const CIRCLE_PROBE = 1e-8', 'const CIRCLE_PROBE = 1e-4'],
+  ['circle-restore', 'the clip rectangle is put back after the circle is asked', caps, '    if (extent) clips.clipExtent!(extent)\n    else clips.postclip(before)\n', '    clips.postclip(before)\n'],
+  // 0.15.9 (#67): an azimuthal map has no seam, and an edge along a turned meridian holds back the start only where d3 asks.
+  ['azimuthal-seam', 'an azimuthal map whose formula is known has no cut at the turned antimeridian', caps, ' && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {', ') {'],
+  ['passage-asked', 'an edge along a turned meridian holds back the start only where d3 looks along it', caps, ' && passageAsked(t, x0, y0, z0, x, y, z)) {', ') {'],
+  ['passage-box', 'd3 looks along an edge only when the codes of its ends share no bit', caps, ' || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))\n', ' || true\n'],
+  // 0.15.9 (#9): ring points thinned against the formula under a clip circle, and a point beyond the view.
+  ['circle-thinned', 'rings are thinned against the formula of a map under its clip circle', caps, '  if (!view.sides && !(polygon && frame)) return 1', '  if (!view.sides && !(polygon && frame && !view.outer)) return 1'],
+  ['circle-tight', 'under a clip circle a run stays whole when its end lies as close to the point before it as d3 tells apart', caps, ' && !(circle && (near(points, gone, gone - 1) || near(points, gone, s)))', ''],
+  ['point-state', 'a point is unseen where the caps of the view tell it of a cap of no width', 'src/overlays/pointInView.ts', '    return state !== 0 && ', '    return '],
+  ['point-sides', 'a point beyond a side of the view is unseen', 'src/overlays/pointInView.ts', 'capBeyondSide(view.sides!, cap, 1)', 'capBeyondSide(view.sides!, cap, 0)'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
   ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), " frame: conicConformalFrame, latitudeRange", " latitudeRange"],
   ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), " frame: transverseMercatorFrame, bounds", " bounds"],

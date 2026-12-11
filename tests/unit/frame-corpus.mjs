@@ -2,16 +2,16 @@
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
 // views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar|canvas] [sharpness] [meridians]` runs as many as asked and prints the counts.
 // The thirteen maps of 0.15.3 are the default; the monotone Winkel tripel (`MONOTONE`), the three conic maps (`CONIC`,
-// with standard parallels drawn for each view) and transverse Mercator (`TRANSVERSE`) are run by name, so that the
-// counts of the thirteen stay those of 0.15.3.
+// with standard parallels drawn for each view), transverse Mercator (`TRANSVERSE`) and three maps no frame knows
+// (`OUTSIDE`, #46) are run by name, so that the counts of the thirteen stay those of 0.15.3.
 import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoConicEqualArea, geoConicEquidistant, geoEqualEarth, geoEquirectangular, geoGnomonic, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoRotation, geoStereographic, geoTransverseMercator} from 'd3-geo'
-import {geoEckert4, geoMollweide, geoRobinson, geoSinusoidal, geoWinkel3} from 'd3-geo-projection'
+import {geoEckert4, geoGinzburg6, geoGinzburg9, geoMollweide, geoRobinson, geoSinusoidal, geoVanDerGrinten4, geoWinkel3} from 'd3-geo-projection'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
-import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/overlays/frames/conic.ts'
-import {transverseMercatorFrame} from '../../src/overlays/frames/transverse.ts'
+import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/core/framesConic.ts'
+import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
 
 const RAD = Math.PI / 180
@@ -21,6 +21,8 @@ export const AZIMUTHAL = {geoOrthographic, geoStereographic, geoAzimuthalEqualAr
 export const MONOTONE = {geoWinkel3}
 export const CONIC = {geoConicConformal, geoConicEqualArea, geoConicEquidistant}
 export const TRANSVERSE = {geoTransverseMercator}
+/** Maps outside the catalogue that no frame knows, run by name: those 0.15.5 found drawn wrong without a frame (#46). */
+export const OUTSIDE = {geoGinzburg6, geoGinzburg9, geoVanDerGrinten4}
 /** The frames of the fourteen maps, by the names above; the corpus registers them all (`registerProjectionFrame`). */
 export const FRAMES = {
   geoEqualEarth: equalEarthFrame, geoNaturalEarth1: naturalEarthFrame, geoMollweide: mollweideFrame, geoSinusoidal: sinusoidalFrame, geoEckert4: eckert4Frame,
@@ -193,7 +195,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
   }
   const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
-    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name]
+    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name] ?? OUTSIDE[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
     const precision = [0, 0, Math.SQRT1_2, 0.7, 2, 4, 20, 0.1][Math.floor(random() * 8)]
@@ -272,7 +274,7 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
   for (let v = 0; v < views; v++) {
     // Now and then a pseudocylindrical map under a clip circle: what lies wholly outside the circle never reaches the map.
     const cylinder = random() < cylinderShare ? cylinders[Math.floor(random() * cylinders.length)] : null
-    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] ?? CONIC[cylinder] ?? TRANSVERSE[cylinder] : AZIMUTHAL[name]
+    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] ?? CONIC[cylinder] ?? TRANSVERSE[cylinder] ?? OUTSIDE[cylinder] : AZIMUTHAL[name]
     const w = 200 + Math.floor(random() * 1000), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = random() * 180 - 90
     const projection = make().rotate([-lon, -lat, random() < 0.3 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 6 - 2))
@@ -429,7 +431,7 @@ export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, ci
   try {
     for (let v = 0; v < views; v++) {
       const circle = random() < circles, name = circle ? Object.keys(AZIMUTHAL)[Math.floor(random() * 4)] : maps[v % maps.length]
-      const make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name]
+      const make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? OUTSIDE[name]
       const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
       // A world map fitted to the canvas, zoomed in 1 to 64 times about a point of it.
       const projection = make().rotate([random() < 0.7 ? 0 : random() * 360 - 180, circle ? random() * 180 - 90 : 0, 0]).precision([0.7, Math.SQRT1_2, 2, 0.1][Math.floor(random() * 4)])

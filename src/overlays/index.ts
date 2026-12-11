@@ -7,10 +7,11 @@ export * from './regions'
 export * from './viewRaster'
 export * from './viewGeometry'
 export {planeGeometry} from './planeGeometry'
+export {pointInView} from './pointInView'
 export {drawPlaneRegions, warmPlaneRegionPaths} from './regionDraw'
 export {featurePaths, warmFeaturePaths, type FeaturePathOptions, type WarmFeatureOptions} from './featurePaths'
-export {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from './frames/conic'
-export {transverseMercatorFrame} from './frames/transverse'
+export {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../core/framesConic'
+export {transverseMercatorFrame} from '../core/framesTransverse'
 
 interface XY {x:number; y:number}
 export function projectMapPoints<T extends {position:LonLat}>(projection:GeoProjection, points:readonly T[]) {

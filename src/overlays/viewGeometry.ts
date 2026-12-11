@@ -322,7 +322,9 @@ function groupCap(caps: readonly (Cap | null)[], members: Int32Array, from: numb
   let reach = 0
   for (let k = from; k < to; k++) {
     const cap = caps[members[k]]!, dx = cap[0] - cx, dy = cap[1] - cy, dz = cap[2] - cz, chord = dx * dx + dy * dy + dz * dz
-    const angle = Math.sqrt(chord / Math.max(1e-300, 1 - chord / 4)) + cap[3]
+    // At the opposite point the angle is infinite, and there is no group (a floor of 1e-300 until 0.15.8, which minifiers
+    // write out in full: 300 bytes).
+    const angle = Math.sqrt(chord / Math.max(0, 1 - chord / 4)) + cap[3]
     if (angle > reach) reach = angle
   }
   const radius = reach * (1 + 1e-12) + 1e-9
@@ -500,8 +502,7 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
   if (chords && !chordFree(view, oneUnits)) return polygon
   if (state === 0) return null
   if (state === 3) return seamHeld(view, cap, oneUnits) ? null : polygon
-  if (state === 4) return thinFramed(one, oneUnits, view.frame!)[0]
-  const left = thinPolygons(one, oneUnits, view.sides!)
+  const left = state === 4 ? thinFramed(one, oneUnits, view.frame!, view.outer !== null) : thinPolygons(one, oneUnits, view.sides!)
   if (left === one) return polygon
   if (!left) return null
   // Thinning joins points that lay apart: d3 must not find a chord along the edges it makes either.
@@ -598,7 +599,7 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * for d3 to draw. Without a clip rectangle d3 draws all of a line, and a part of it would start
  * its dashes elsewhere, so there a line is cut at the view only when `cut` is set.
  *
- * Points are returned as they are. What is kept between calls is kept per array of positions
+ * Points are returned as they are; `pointInView` tells of a point whether d3 draws it. What is kept between calls is kept per array of positions
  * and goes with it: a cap and the length of the longest edge for every 32 points of a line or
  * fewer on a sphere, and, from the second view that judges the line on, for the whole line and
  * every 8 such stretches of it, a box for every 32 edges of a long line on a plane, and for a

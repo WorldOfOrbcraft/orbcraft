@@ -211,8 +211,10 @@ describe('the rectangle of a map without a frame (#46)', () => {
       // opposite the middle of the map; and an inverse that misses within 5° of the middle, as Ginzburg IX's does at it.
       const inner = geoAzimuthalEquidistant().rotate([-20, -10]).scale(95).translate([400, 300]).clipAngle(176).clipExtent([[200, 100], [600, 500]]).precision(0.7)
       const projection = point => inner(point)
-      for (const name of ['rotate', 'clipAngle', 'clipExtent', 'scale', 'precision', 'translate', 'stream', 'center']) projection[name] = (...args) => {const out = inner[name](...args); return out === inner ? projection : out}
+      for (const name of ['rotate', 'clipAngle', 'clipExtent', 'postclip', 'scale', 'precision', 'translate', 'stream', 'center']) projection[name] = (...args) => {const out = inner[name](...args); return out === inner ? projection : out}
       projection.invert = pixel => {const point = inner.invert(pixel); return point && geoDistance(point, [20, 10]) < 5 * Math.PI / 180 ? [point[0] + 40, point[1]] : point}
+      // The wrapper passes d3's postclip on, without which a map without a frame gets no view (0.15.9, #46).
+      expect(cullingState(projection).mode).toBe('caps')
       const line = {type: 'LineString', coordinates: Array.from({length: 20}, (_, i) => [18 + i * 0.2, 10])}
       expect(same(drawn(projection, line), drawn(projection, viewGeometry(projection)(line)))).toBe(true)
     })

@@ -89,9 +89,12 @@ describe('polygons round a pole of the turned sphere under a clip circle', () =>
     expect(held(narrow, [clockwise([...around(70), [180, 72]].sort((a, b) => b[0] - a[0]))])).toBe(false)
     // A point within a ten-thousandth of a radian of a pole.
     expect(held(narrow, [clockwise([...around(70).slice(0, 6), [-5, 89.997], ...around(70).slice(6)])])).toBe(false)
-    // Two ends on one meridian, under a circle that is not half the globe; under half the globe that is told.
+    // Two ends on one meridian, under a circle that is not half the globe, where d3 looks along the edge for a passage
+    // through the circle: the codes of the ends share no side of the box of half-width 40° round its middle. Where they
+    // share one, d3 does not look, and that is told (0.15.9, #67); under half the globe it is told too.
+    expect(held(narrow, [clockwise([[30, 35], [30, 45], [-20, 70], [-100, 70], [-170, 70], [120, 70]])])).toBe(false)
     const meridian = clockwise([[120, 60], [120, 75], [60, 72], [-20, 70], [-100, 70], [-170, 70]])
-    expect(held(narrow, [meridian])).toBe(false)
+    expect(held(narrow, [meridian])).toBe(true)
     // Across the edge of the globe: a point within two millionths of a radian of the edge, and a crossing at the pole.
     const crossing = [[175, 70], [120, 70], [60, 70], [10, 70], [-60, 70], [-120, 70]]
     expect(held(wide, [clockwise(crossing)])).toBe(true)
