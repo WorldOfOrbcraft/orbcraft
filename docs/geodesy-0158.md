@@ -54,7 +54,9 @@ The independent high-precision reference is **Karney's own test set**: 500,000 s
 ellipsoid a = √2, b = 1, c = 1/√2, computed by high-precision inverse calculations, with lengths accurate to 1e-20
 (Zenodo record 12510796, file `Geod3Test-v1.txt`, sha256 `edc59c2d…7c579d8`). Every 1,250th line (400 lines, all of
 its sections: umbilics, principal ellipses, near-umbilic, general) is committed as
-`tests/fixtures/geodesy/geod3test-sample.dat`.
+`tests/fixtures/geodesy/geod3test-sample.dat`. The record is released under CC0 1.0 (checked on the Zenodo record,
+2026-12-11), so the sample may be redistributed; its header credits Karney all the same. It is a test fixture and is
+not in the package (`files` holds no `tests/`).
 
 | Check | Measured | Test bound |
 | --- | ---: | ---: |

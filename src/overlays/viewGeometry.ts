@@ -8,7 +8,7 @@ import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
-export {cullingState, type CullingMode, type CullingReason, type CullingState} from './culling'
+export {cullingState, type CullingMode, type CullingReason, type CullingState, type CullingStateOptions} from './culling'
 
 const RAD = Math.PI / 180
 

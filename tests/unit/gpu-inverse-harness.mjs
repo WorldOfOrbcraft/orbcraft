@@ -64,9 +64,17 @@ window.render = (source, width, height, cases) => {
 }
 </script>`
 
-/** A browser with the page of `render`; close it with `.close()`. */
+/**
+ * A browser with the page of `render`; close it with `.close()`. Without a headless Chromium that Playwright can launch
+ * this throws, and the spec fails: it is never skipped (docs/glsl-0158.md, "Without a browser").
+ */
 export async function openRenderer() {
-  const browser = await chromium.launch()
+  let browser
+  try {
+    browser = await chromium.launch()
+  } catch (error) {
+    throw new Error(`gpu-inverse tests need headless Chromium with WebGL 2 (Playwright's chromium-headless-shell); install it with \`bunx playwright install chromium-headless-shell\`. These tests fail rather than skip without it (docs/glsl-0158.md). Playwright said: ${String(error?.message ?? error).split('\n')[0]}`)
+  }
   const tab = await browser.newPage()
   await tab.setContent(page)
   return {
