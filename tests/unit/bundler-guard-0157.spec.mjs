@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 
@@ -20,10 +20,11 @@ test('misplacedModules leaves out the bundler\'s and plugins\' own modules', () 
   expect(BUNDLER_MODULES.test('/src/rolldown/runtime.js')).toBe(false)
 })
 
-// The Vite this repository builds with, and 8.4 where `bun add vite@8.4.2` was run in .local/vite-8.4 (or
-// ORBCRAFT_VITE_84 names its dist/node/index.js): 8.4 is the release whose runtime module the guard reported.
-const vite84 = process.env.ORBCRAFT_VITE_84 ?? join(root, '.local/vite-8.4/node_modules/vite/dist/node/index.js')
-const vites = [['installed', () => import('vite')], ['8.4', () => import(pathToFileURL(vite84).href), !existsSync(vite84)]]
+// The Vite this repository builds with is 8.4 (devDependency vite 8.4.2), the release whose runtime module the guard
+// reported, so the installed Vite runs in every test:unit. ORBCRAFT_VITE_84 may name another Vite's
+// dist/node/index.js to run the same builds under it as well; without it nothing is skipped.
+const vites = [['installed', () => import('vite'), /^8\.4\./]]
+if (process.env.ORBCRAFT_VITE_84) vites.push(['ORBCRAFT_VITE_84', () => import(pathToFileURL(process.env.ORBCRAFT_VITE_84).href), /^8\./])
 
 function site() {
   mkdirSync(join(root, '.local'), {recursive: true})
@@ -44,7 +45,7 @@ globalThis.worker = new Worker(new URL('./worker.js', import.meta.url), {type: '
 }
 
 describe('firstScreenGuard under Vite 8: a CommonJS dependency and a worker build without a report', () => {
-  for (const [name, load, missing] of vites) for (const format of ['iife', 'es']) test.skipIf(!!missing)(`Vite ${name}, worker format ${format}`, async () => {
+  for (const [name, load, release] of vites) for (const format of ['iife', 'es']) test(`Vite ${name}, worker format ${format}`, async () => {
     const {build, version} = await load()
     const dir = site(), reports = []
     try {
@@ -53,7 +54,7 @@ describe('firstScreenGuard under Vite 8: a CommonJS dependency and a worker buil
         worker: {format, plugins: () => [guard('worker')]}, build: {write: false}})
       expect(reports.map(([where]) => where).sort()).toEqual(['page', 'worker'])
       expect(reports).toEqual(reports.map(([where]) => [where, []]))
-      if (name === '8.4') expect(version).toMatch(/^8\.4\./)
+      expect(version).toMatch(release)
     } finally {rmSync(dir, {recursive: true, force: true})}
   }, 120000)
 })
