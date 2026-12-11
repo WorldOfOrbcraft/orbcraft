@@ -1,6 +1,6 @@
 // Seeded views of the maps whose formula is known (`ViewFrame`), with lines and polygons near them, for comparing
 // what d3 draws of all of a geometry with what it draws of what viewGeometry leaves. The unit tests run a few hundred
-// views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar] [sharpness] [meridians]` runs as many as asked and prints the counts.
+// views of it; `bun tests/unit/frame-corpus.mjs <views> <seed> [maps|polar|canvas] [sharpness] [meridians]` runs as many as asked and prints the counts.
 // The thirteen maps of 0.15.3 are the default; the monotone Winkel tripel (`MONOTONE`), the three conic maps (`CONIC`,
 // with standard parallels drawn for each view) and transverse Mercator (`TRANSVERSE`) are run by name, so that the
 // counts of the thirteen stay those of 0.15.3.
@@ -339,10 +339,156 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
   return stats
 }
 
+/** A Path2D that keeps the calls d3 makes on it, as `drawn` keeps them. */
+class Recorded {
+  constructor() {this.calls = []}
+  moveTo(x, y) {this.calls.push('M', x, y)}
+  lineTo(x, y) {this.calls.push('L', x, y)}
+  closePath() {this.calls.push('Z')}
+  arc(x, y, r) {this.calls.push('A', x, y, r)}
+  rect(x, y, w, h) {this.calls.push('R', x, y, w, h)}
+}
+/**
+ * True when the calls of a path can leave a mark in the rectangle [x0, y0, x1, y1]: a point of it lies in the
+ * rectangle, an edge passes through it, or the rectangle lies inside the area the path fills (even-odd, every
+ * subpath closed). An arc or a rectangle is taken to leave one.
+ */
+export function marks(calls, [x0, y0, x1, y1]) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+  const inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1
+  // Whether the segment from p to q meets the rectangle (Liang-Barsky).
+  const meets = (px, py, qx, qy) => {
+    let t0 = 0, t1 = 1
+    const dx = qx - px, dy = qy - py
+    for (const [p, q] of [[-dx, px - x0], [dx, x1 - px], [-dy, py - y0], [dy, y1 - py]]) {
+      if (p === 0) {if (q < 0) return false; continue}
+      const r = q / p
+      if (p < 0) {if (r > t1) return false; if (r > t0) t0 = r} else {if (r < t0) return false; if (r < t1) t1 = r}
+    }
+    return true
+  }
+  let crossings = 0, sx = NaN, sy = NaN, px = NaN, py = NaN
+  const edge = (qx, qy) => {
+    if (meets(px, py, qx, qy)) return true
+    if ((py > cy) !== (qy > cy) && cx < px + (cy - py) * (qx - px) / (qy - py)) crossings++
+    return false
+  }
+  for (let k = 0; k < calls.length;) {
+    const op = calls[k]
+    if (op === 'A' || op === 'R') return true
+    if (op === 'Z') {
+      if (px === px && edge(sx, sy)) return true
+      px = sx; py = sy; k++; continue
+    }
+    const x = calls[k + 1], y = calls[k + 2]
+    if (inside(x, y)) return true
+    if (op === 'M') {
+      if (px === px && sx === sx && edge(sx, sy)) return true
+      sx = px = x; sy = py = y
+    } else {
+      if (edge(x, y)) return true
+      px = x; py = y
+    }
+    k += 3
+  }
+  if (px === px && sx === sx && edge(sx, sy)) return true
+  return crossings % 2 === 1
+}
+
+/** The maps of a world without a clip rectangle that the canvas corpus runs by default (#68). */
+export const WORLD = ['geoEqualEarth', 'geoNaturalEarth1', 'geoMollweide', 'geoWinkel3', 'geoRobinson', 'geoEckert4', 'geoSinusoidal', 'geoEquirectangular', 'geoMercator']
+
+/**
+ * Seeded views of world maps without a clip rectangle, zoomed in so that the canvas shows a part of the map, with a
+ * layer of regions near and away from the canvas, drawn with `drawRegions` (`draw`) as it culls by the canvas (#68)
+ * and with `unculled`. `wrong` counts regions whose culled path is another than d3's path of all of the region while
+ * it is not empty, and regions left out (an empty path where d3 draws one) whose path d3 draws can leave a mark on the
+ * canvas grown by the widest stroke and two pixels; `clear` counts the regions of which d3 draws a path that leaves
+ * no mark there, which could all be left out; `labels` counts views whose labels are put elsewhere. A share
+ * `circles` of the views are of an azimuthal map under a clip circle. Each layer is drawn twice, the second time on a
+ * canvas moved by a transform, so that regions left out are judged again.
+ */
+export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, circles = 0.1, meridians = 0.2, draw, onWrong}) {
+  let s = seed
+  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
+  const ring = near => {
+    const lon = random() < 0.7 ? near[0] + (random() - 0.5) * 60 * random() : random() * 360 - 180, lat = random() < 0.7 ? near[1] + (random() - 0.5) * 40 * random() : random() * 170 - 85
+    const r = 10 ** (random() * 2.7 - 1.7), count = 4 + Math.floor(random() * (random() < 0.5 ? 90 : 600)), out = [], turn = random() < 0.9 ? -1 : 1
+    const wobble = random() < 0.5 ? 0.4 : 0.05
+    for (let i = 0; i < count; i++) {
+      const a = turn * i / count * 2 * Math.PI, reach = r * (1 - wobble + wobble * random())
+      out.push([wrap(lon + reach * Math.cos(a) / Math.max(0.2, Math.cos(lat * RAD))), bound(lat + reach * Math.sin(a))])
+    }
+    out.push(out[0])
+    return out
+  }
+  const before = globalThis.Path2D
+  globalThis.Path2D = Recorded
+  const stats = {views: 0, regions: 0, clear: 0, off: 0, wrong: 0, labels: 0}
+  try {
+    for (let v = 0; v < views; v++) {
+      const circle = random() < circles, name = circle ? Object.keys(AZIMUTHAL)[Math.floor(random() * 4)] : maps[v % maps.length]
+      const make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name]
+      const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
+      // A world map fitted to the canvas, zoomed in 1 to 64 times about a point of it.
+      const projection = make().rotate([random() < 0.7 ? 0 : random() * 360 - 180, circle ? random() * 180 - 90 : 0, 0]).precision([0.7, Math.SQRT1_2, 2, 0.1][Math.floor(random() * 4)])
+      if (circle) projection.clipAngle(30 + random() * 120)
+      projection.fitSize([w, h], {type: 'Sphere'})
+      const zoom = 2 ** (random() * 6), [tx, ty] = projection.translate(), px = random() * w, py = random() * h
+      projection.scale(projection.scale() * zoom).translate([px + (tx - px) * zoom, py + (ty - py) * zoom])
+      const centre = projection.invert([w / 2, h / 2])
+      const near = centre && Number.isFinite(centre[0]) && Number.isFinite(centre[1]) ? centre : [0, 0]
+      const regions = []
+      for (let k = 0; k < perView; k++) {
+        const exact = random() < meridians, pick = random()
+        const geometry = exact ? {type: 'Polygon', coordinates: [meridionalRing(random, projection)]}
+          : pick < 0.6 ? {type: 'Polygon', coordinates: [ring(near)]}
+            : pick < 0.8 ? {type: 'MultiPolygon', coordinates: [[ring(near)], [ring(near)]]}
+              : {type: 'Polygon', coordinates: [ring(near), ring(near).reverse()]}
+        regions.push({id: `r${k}`, name: `r${k}`, geometry})
+      }
+      stats.views++
+      const texts = []
+      const context = (e = 0, f = 0) => ({
+        canvas: {width: w, height: h}, font: '', lineJoin: 'round', miterLimit: 10, globalCompositeOperation: 'source-over',
+        getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e, f}),
+        save() {}, restore() {}, fill() {}, stroke() {}, measureText: text => ({width: text.length * 6}), fillText(text, x, y) {texts.push(text, x, y)},
+      })
+      const style = {label: region => region.name}
+      const whole = draw(context(), projection, {id: 'w', title: 'w', claims: [], regions}, {...style, unculled: true}).map(entry => entry.path.calls)
+      const wholeTexts = texts.splice(0)
+      const layer = {id: 'c', title: 'c', claims: [], regions}
+      // The canvas, then the canvas moved by a transform: [-e, -f] is its top left corner in the projection's output.
+      for (const [e, f] of [[0, 0], [Math.round((random() - 0.5) * w), Math.round((random() - 0.5) * h)]]) {
+        const culled = draw(context(e, f), projection, layer, style)
+        const rect = [-e - 3.5, -f - 3.5, -e + w + 3.5, -f + h + 3.5]
+        culled.forEach(({path}, i) => {
+          stats.regions++
+          const calls = path.calls
+          if (whole[i].length && !marks(whole[i], rect)) stats.clear++
+          if (!calls.length && whole[i].length) {
+            stats.off++
+            if (marks(whole[i], rect)) {stats.wrong++; onWrong?.({name, projection, region: regions[i], rect, kind: 'left out'})}
+          } else if (!same(calls, whole[i])) {stats.wrong++; onWrong?.({name, projection, region: regions[i], rect, kind: 'path'})}
+        })
+        if (!same(texts.splice(0), wholeTexts)) stats.labels++
+      }
+    }
+  } finally {globalThis.Path2D = before}
+  return stats
+}
+
 if (import.meta.main) {
   const views = Number(process.argv[2] ?? 1000), seed = Number(process.argv[3] ?? 1)
   const only = process.argv[4] && process.argv[4] !== 'polar' ? process.argv[4].split(',') : undefined
   const started = performance.now()
+  if (process.argv[4] === 'canvas') {
+    const {drawRegions} = await import('../../src/overlays/regions.ts')
+    const stats = runCanvasCorpus({views, seed, draw: drawRegions, onWrong: ({name, kind, projection}) => console.log('wrong', kind, name, projection.rotate(), projection.scale(), projection.translate())})
+    console.log(JSON.stringify({...stats, seconds: Math.round((performance.now() - started) / 1000)}))
+    process.exit(stats.wrong || stats.labels ? 1 : 0)
+  }
   const stats = (process.argv[4] === 'polar' ? runPolarCorpus : runCorpus)({views, seed, maps: only, sharpness: Number(process.argv[5] ?? 0), meridians: Number(process.argv[6] ?? 0), onWrong: ({name, projection}) => console.log('wrong', name, projection.rotate(), projection.scale(), projection.precision(), projection.clipAngle(), projection.clipExtent())})
   console.log(JSON.stringify({...stats, seconds: Math.round((performance.now() - started) / 1000)}))
 }

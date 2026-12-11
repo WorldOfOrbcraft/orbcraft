@@ -9,7 +9,7 @@ import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
 import type {MapKeepOut} from './layout'
-import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
+import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
 export {pickRegion, planeFrameProjection} from './regionDraw'
 export type {RegionStyle, WarmRegionOptions} from './regionDraw'
@@ -118,15 +118,64 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   return {type: 'MultiPolygon', coordinates: left as Position[][][]}
 }
 /**
- * `sphereView`; in a build for development, a view that is not culled says so once (`cullingState`,
- * docs/cull-dev-0156.md). A build for production takes `sphereView` itself.
+ * What can be seen of the sphere on a canvas, `rect` (x0, y0, x1, y1 in the projection's output),
+ * under a projection of a sphere that has no clip rectangle of its own: the view `sphereView`
+ * makes of the projection with `rect` for its clip rectangle, as d3 would clip to it (#68). Null
+ * when the projection has a clip rectangle or a clipping of its own (`postclip`), when it cannot
+ * be given one and have it taken back, or when nothing can be told of that view. The projection
+ * is given the rectangle only while its view is made: then its own clipping is put back as it was.
  */
-const viewOfSphere = (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection): SphereView | null => {
-  const view = sphereView(projection)
-  if (!view) warnUnculled(projection)
-  return view
-} : sphereView
-const SPHERE: RegionSphere = {view: viewOfSphere, geometry: sphereGeometry, shape: sphereShapeOf}
+function canvasView(projection: GeoProjection, rect: readonly number[]): SphereView | null {
+  const settings = projection as unknown as {clipExtent?: (extent?: [[number, number], [number, number]] | null) => unknown; postclip?: (clip?: unknown) => unknown}
+  if (typeof settings.clipExtent !== 'function' || typeof settings.postclip !== 'function' || settings.clipExtent() != null) return null
+  if (!(rect[2] > rect[0] && rect[3] > rect[1] && rect[0] - rect[0] === 0 && rect[1] - rect[1] === 0 && rect[2] - rect[2] === 0 && rect[3] - rect[3] === 0)) return null
+  const before = settings.postclip()
+  // Without clipping, d3 hands a stream on as it is; a clipping of its own is not looked into.
+  const probe = {}
+  if (typeof before !== 'function' || (before as (stream: unknown) => unknown)(probe) !== probe) return null
+  try {
+    settings.clipExtent([[rect[0], rect[1]], [rect[2], rect[3]]])
+    return sphereView(projection)
+  } catch {
+    return null
+  } finally {
+    settings.postclip(before)
+  }
+}
+/**
+ * `canvasView` of a canvas rectangle, or null for none. In a build for development, a projection of which nothing is
+ * culled, neither by its own view (`sphereView`) nor by the canvas, says so once (`cullingState`, docs/cull-dev-0156.md).
+ * A build for production takes no view of its own here.
+ */
+const canvasOfSphere = (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? (projection: GeoProjection, rect: readonly number[] | null): SphereView | null => {
+  const canvas = rect ? canvasView(projection, rect) : null
+  if (!canvas && !sphereView(projection)) warnUnculled(projection)
+  return canvas
+} : (projection: GeoProjection, rect: readonly number[] | null): SphereView | null => rect ? canvasView(projection, rect) : null
+/**
+ * What d3 is given of a region (`sphereGeometry`), kept in the layer's cache for its label point; undefined for one
+ * that leaves no mark on `canvas`, when there is one (#68).
+ */
+const sphereGiven = (canvas: SphereView | null): RegionSphere['given'] => (cache, i, geometry, projection) => {
+  const given = sphereGeometry(geometry, (cache.view === undefined ? cache.view = sphereView(projection) : cache.view) as SphereView | null)
+  if (given) (cache.given ??= new Array(cache.paths.length))[i] = given
+  return given && canvas && !sphereSeen(sphereShapeOf(geometry), canvas) ? undefined : given
+}
+const sphereLabel: RegionSphere['label'] = (cache, i, geometry) => cache.given?.[i] ?? sphereShapeOf(geometry).wound
+const SPHERE: RegionSphere = {given: /* @__PURE__ */ sphereGiven(null), label: sphereLabel}
+/** What each layer's canvas was last made of, by the projection's settings and the rectangle, and what was seen of it. */
+const canvases = new WeakMap<RegionLayer, {key: string; view: SphereView | null}>()
+/**
+ * The sphere's part of `drawRegions` for a draw on the canvas `rect` (null for none): `SPHERE`, and, when the canvas
+ * tells something (`canvasView`), what d3 is given of a region that leaves no mark on it is undefined (#68).
+ */
+function sphereOn(projection: GeoProjection, layer: RegionLayer, rect: readonly number[] | null): RegionSphere {
+  if (!isSpherical(projection)) return SPHERE
+  const key = `${projectionKey(projection, null)}|${rect}`
+  let kept = canvases.get(layer)
+  if (kept?.key !== key) canvases.set(layer, kept = {key, view: canvasOfSphere(projection, rect)})
+  return kept.view ? {given: sphereGiven(kept.view), label: sphereLabel} : SPHERE
+}
 
 /**
  * Fills and outlines a region partition; the selected and hovered regions are emphasised. Returns the drawn paths for picking.
@@ -150,7 +199,9 @@ const SPHERE: RegionSphere = {view: viewOfSphere, geometry: sphereGeometry, shap
  * For maps that are panned and zoomed, `createRegionPainter` avoids rebuilding paths altogether.
  */
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
-  return drawRegionsWith(SPHERE, ctx, projection, layer, style)
+  // What reaches the canvas, with the widest stroke (#68).
+  const seen = style.unculled || !isSpherical(projection) ? null : windowOf(ctx, style)
+  return drawRegionsWith(sphereOn(projection, layer, seen && [seen.x0, seen.y0, seen.x1, seen.y1]), ctx, projection, layer, style)
 }
 
 /**
@@ -167,7 +218,9 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
  * one of the draw will.
  */
 export function warmRegionPaths(projection: GeoProjection, layer: RegionLayer, options: WarmRegionOptions = {}): Promise<boolean> {
-  return warmRegionPathsWith(SPHERE, projection, layer, options)
+  // Room for strokes and labels that the draw will measure exactly, as under a plane frame.
+  const view = options.view, room = 64
+  return warmRegionPathsWith(view ? sphereOn(projection, layer, [view[0] - room, view[1] - room, view[2] + room, view[3] + room]) : SPHERE, projection, layer, options)
 }
 
 export interface RegionPainterOptions {
@@ -291,7 +344,7 @@ interface View {
   window: readonly number[] | null
   /** Whether a region can be in view. */
   sees(i: number): boolean
-  /** Whether the outline of a region, drawn with a pen of this width, can reach the view. */
+  /** Whether a region, filled or outlined with a pen of this width, can reach the view. */
   reaches(i: number, width: number): boolean
   path(i: number): Path2D
   /** Border paths that a pen of this width brings into view, for the regions at a depth. */
@@ -429,8 +482,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     key: string; paths: (Path2D | undefined)[]; meshes: Map<string, Path2D>
     /** What the projection can show, and per region whether it was found in view (1), out of view (-1) or not asked yet (0). */
     view: SphereView | null; seen: Int8Array
+    /**
+     * Without a clip rectangle: what the canvas shows, grown by what a pen adds, by its rectangle (`canvasView`), and
+     * per region whether it reaches it (1), leaves no mark on it (-1) or was not asked yet (0) (#68).
+     */
+    canvases: Map<string, {name: string; view: SphereView | null; seen: Int8Array}>
   }
-  const nowhere = (): Projected => ({key: '', paths: [], meshes: new Map(), view: null, seen: new Int8Array(0)})
+  const nowhere = (): Projected => ({key: '', paths: [], meshes: new Map(), view: null, seen: new Int8Array(0), canvases: new Map()})
   let projected = nowhere()
   let geometries: ((Polygon | MultiPolygon) | undefined)[][] = []
   let meshLines = new Map<string, {arcs: number[]; lines: Position[][]}>()
@@ -537,8 +595,27 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const pixelsPerUnit = typeof radians === 'function' ? Math.abs(radians.call(projection)) * Math.PI / 180 || 1 : 1
     const level = levelFor(pixelTolerance / (pixelsPerUnit * deviceScale))
     const key = `${projectionKey(projection, bounds)}/${level}`
-    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map(), view: isSpherical(projection) ? viewOfSphere(projection) : null, seen: new Int8Array(count)}
+    const spherical = isSpherical(projection)
+    if (projected.key !== key) projected = {key, paths: new Array(count), meshes: new Map(), view: spherical ? sphereView(projection) : null, seen: new Int8Array(count), canvases: new Map()}
     const kept = projected, shown = kept.view
+    // Two device pixels for antialiasing, in the context's units.
+    const least = Math.abs(base.a * base.d - base.b * base.c) / Math.sqrt(base.a * base.a + base.b * base.b + base.c * base.c + base.d * base.d)
+    const soft = least > 0 ? 2 / Math.min(1, least) : Infinity
+    /** What the canvas shows to a pen of this width, when the projection has no clip rectangle (#68). */
+    const canvasFor = (width: number) => {
+      const room = width / 2 + soft, rect = window && spherical && room - room === 0 ? [window[0] - room, window[1] - room, window[2] + room, window[3] + room] : null
+      const name = rect ? rect.join(',') : ''
+      let canvas = kept.canvases.get(name)
+      if (!canvas) kept.canvases.set(name, canvas = {name, view: spherical ? canvasOfSphere(projection, rect) : null, seen: new Int8Array(count)})
+      return canvas
+    }
+    // The first view of a projection of a sphere is judged, and says so in development when nothing is culled.
+    if (spherical) canvasFor(0)
+    const lineSeen = (view: SphereView, all: {arcs: number[]; lines: Position[][]}, k: number) => {
+      const cap = arcCapOf(topology, all.arcs[k])
+      // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian (`chordFree`).
+      return !cap || capInView(view, cap, false) || view.turn !== null && !view.half && !lineChordFree(view, unitsOf(all.lines[k]), 0, all.lines[k].length - 1)
+    }
     return {
       level, transformed: false, pixelsPerUnit, window,
       // A region that lies wholly outside what the projection shows would come out of d3's clipping empty.
@@ -547,8 +624,14 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (!kept.seen[i]) kept.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), shown) ? 1 : -1
         return kept.seen[i] > 0
       },
-      // What d3 leaves of a region is all a pen can draw of it.
-      reaches(i) {return this.sees(i)},
+      // What d3 leaves of a region is all a pen can draw of it, and of that only what reaches the canvas leaves a mark.
+      reaches(i, width) {
+        if (!this.sees(i)) return false
+        const canvas = canvasFor(width)
+        if (!canvas.view) return true
+        if (!canvas.seen[i]) canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), canvas.view) ? 1 : -1
+        return canvas.seen[i] > 0
+      },
       path: i => kept.paths[i] ??= (() => {
         const path = new Path2D()
         // Without the ring points beyond the view, where d3 draws the same of the region without them.
@@ -556,18 +639,16 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (given) geoPath(projection, path as unknown as CanvasRenderingContext2D)(given)
         return path
       })(),
-      borders(depth) {
-        const name = `${depth ?? '*'}`
+      borders(depth, width) {
+        const seen = canvasFor(width), canvas = seen.view
+        const name = `${depth ?? '*'}${canvas ? `/${seen.name}` : ''}`
         let mesh = kept.meshes.get(name)
         if (!mesh) {
           mesh = new Path2D()
           const all = linesAt(level, depth)
           let lines = all.lines
-          if (shown) lines = lines.filter((_, k) => {
-            const cap = arcCapOf(topology, all.arcs[k])
-            // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian (`chordFree`).
-            return !cap || capInView(shown, cap, false) || shown.turn !== null && !shown.half && !lineChordFree(shown, unitsOf(all.lines[k]), 0, all.lines[k].length - 1)
-          })
+          // A border that d3 clips away or that leaves no mark on the canvas: each line of a MultiLineString is drawn by itself.
+          if (shown || canvas) lines = lines.filter((_, k) => (!shown || lineSeen(shown, all, k)) && (!canvas || lineSeen(canvas, all, k)))
           geoPath(projection, mesh as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: lines})
           kept.meshes.set(name, mesh)
         }
@@ -647,7 +728,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (!view.sees(i)) continue
         visible.push(i)
         const fill = fillOf(style, regions[i])
-        if (!fill) continue
+        if (!fill || !view.reaches(i, 0)) continue
         ctx.fillStyle = fill
         ctx.fill(view.path(i), 'evenodd')
       }
@@ -660,7 +741,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         const marks: [string | null | undefined, number, string][] = [[style.hovered, 1.6, style.stroke ?? 'rgba(20,25,30,.75)'], [style.selected, 2.5, style.selectedStroke ?? '#ffd166']]
         for (const [id, factor, colour] of marks) {
           const i = id === null || id === undefined ? undefined : byId.get(id)
-          if (i === undefined || (depth !== undefined && depths[i] !== depth)) continue
+          if (i === undefined || (depth !== undefined && depths[i] !== depth) || !view.reaches(i, width * factor)) continue
           ctx.strokeStyle = colour
           view.stroke(view.path(i), width * factor)
         }

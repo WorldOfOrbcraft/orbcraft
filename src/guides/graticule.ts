@@ -1,5 +1,8 @@
 import type {LonLat} from '../core/types'
 
+/** A rectangle in pixels, `[left, top, right, bottom]`: the same as `MapKeepOut` of /overlays, which guides do not import. */
+export type GraticuleLabelBox = readonly [left:number, top:number, right:number, bottom:number]
+
 /** Options of a graticule. Steps and bounds in degrees. */
 export interface GraticuleOptions {
   /** Spacing of meridians and of parallels (default 10 and 10). */
@@ -128,6 +131,21 @@ export interface GraticuleLabelOptions {
    * zoom does over one fine graticule. Other lines get no label and take no room. Needs no projection.
    */
   step?:readonly [longitude:number, latitude:number]
+  /**
+   * Added in 0.15.8 (#69): the canvas, `[[x0, y0], [x1, y1]]` in the pixels of `projection`. A label whose anchor lies
+   * outside it is left out and takes no room. Under `seamLabels: 'both'`, an anchor that the projection's stream clips
+   * away outside it (a clip rectangle no larger than the canvas) is taken to be off the canvas, not nowhere, so that a
+   * seam meridian whose other label lies off the canvas is still known for one and its label on the canvas gets its
+   * `side`. Needs `projection`. Without it the result is 0.15.7's.
+   */
+  extent?:readonly [readonly [number, number], readonly [number, number]]
+  /**
+   * Added in 0.15.8 (#57): rectangles `[left, top, right, bottom]` in the pixels of `projection` that labels keep
+   * clear of as they keep clear of each other (`minSpacingPx`, `measure`): the boxes of labels placed before, such as
+   * those of regions or places (`mapLabelBoxes`), or the map's controls. A label whose box, or without `measure` its
+   * anchor, meets one is left out. Needs `projection`. Without it the result is 0.15.7's.
+   */
+  avoid?:readonly GraticuleLabelBox[]
 }
 /** Round values first: a label's rank is the first of these that its value is a multiple of (0 is one of all). */
 const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
@@ -180,14 +198,18 @@ export function graticuleLabels(lines:readonly GraticuleLine[], options:Graticul
     labels.push({kind, value, position, text: graticuleText(kind, value)})
   }
   const spacing = options.minSpacingPx, project = options.projection as Projector|undefined, measure = options.measure, both = options.seamLabels === 'both'
-  if (spacing === undefined && !measure && !both) return labels
+  const extent = options.extent, avoid = options.avoid?.length ? options.avoid : null
+  if (spacing === undefined && !measure && !both && !extent && !avoid) return labels
   const [sx, sy] = typeof spacing === 'object' ? spacing : [spacing ?? 0, spacing ?? 0]
   if (!(sx >= 0 && sy >= 0) || !project) throw new RangeError('minSpacingPx needs a projection')
-  // Under seamLabels 'both', what d3 clips away is nowhere (0.15.5 saw the rim of an azimuthal map there).
+  if (extent && !(extent[1][0] >= extent[0][0] && extent[1][1] >= extent[0][1])) throw new RangeError('extent must be [[x0, y0], [x1, y1]]')
+  const onCanvas = (at:[number, number]) => !extent || at[0] >= extent[0][0] && at[0] <= extent[1][0] && at[1] >= extent[0][1] && at[1] <= extent[1][1]
+  // Under seamLabels 'both', what d3 clips away is nowhere (0.15.5 saw the rim of an azimuthal map there), unless it is
+  // clipped off the canvas (#69).
   const shown = both ? shownBy(project) : () => true
   const where = (position:LonLat) => {
     const at = project(position)
-    return at && isFinite(at[0] + at[1]) && shown(position) ? at : null
+    return at && isFinite(at[0] + at[1]) && (shown(position) || !onCanvas(at)) ? at : null
   }
   const apart = (a:[number, number], b:[number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.5
   // Each label with its anchor on the map; a seam meridian's second label follows its first.
@@ -235,12 +257,38 @@ export function graticuleLabels(lines:readonly GraticuleLine[], options:Graticul
   const first = options.order === 'parallels-first'
     ? (c:{label:GraticuleLabel}) => c.label.kind === 'parallel' ? 0 : 1
     : (c:{label:GraticuleLabel}) => rank(c.label.value)
+  // The rectangles to avoid, as boxes [x, y, half width, half height], are kept clear of across or down (#57).
+  const avoided = avoid ? avoid.map(([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2]) : []
+  const meets = (room:number[]) => avoided.some(other => !(fits(Math.abs(room[0] - other[0]) - room[2] - other[2], sx) || fits(Math.abs(room[1] - other[1]) - room[3] - other[3], sy)))
   const kept:number[][] = [], keep = new Set<GraticuleLabel>()
   for (const {label, at} of candidates.slice().sort((a, b) => first(a) - first(b))) {
-    // A label the projection puts nowhere takes no room.
+    // A label the projection puts nowhere takes no room; one off the canvas is left out (#69).
     if (!at) {keep.add(label); continue}
+    if (!onCanvas(at)) continue
     const room = box(label, at)
+    if (avoided.length && meets(room)) continue
     if (kept.every(other => clear(room, other))) {kept.push(room); keep.add(label)}
   }
   return candidates.map(c => c.label).filter(label => keep.has(label))
+}
+
+/**
+ * Added in 0.15.8 (#57): the boxes of graticule labels on the map, `[left, top, right, bottom]` in the pixels of
+ * `projection`, for other labels to keep clear of (`labelKeepOut` of a region painter, `keepOut` of `placeMapLabels`,
+ * `avoid` of another `graticuleLabels`). With `measure` a label's box is the one `graticuleLabels` keeps apart; without
+ * it, its anchor as a box of no size. A label the projection puts nowhere has none.
+ */
+export function graticuleLabelBoxes(labels:readonly GraticuleLabel[], options:Pick<GraticuleLabelOptions, 'projection'|'measure'>):GraticuleLabelBox[] {
+  const project = options.projection, measure = options.measure
+  if (!project) throw new RangeError('graticuleLabelBoxes needs a projection')
+  const boxes:GraticuleLabelBox[] = []
+  for (const label of labels) {
+    const at = project(label.position)
+    if (!at || !isFinite(at[0] + at[1])) continue
+    if (!measure) {boxes.push([at[0], at[1], at[0], at[1]]); continue}
+    const [width, height, dx = 0, dy = 0] = measure(label.text, label)
+    const x = at[0] + dx, y = at[1] + dy
+    boxes.push([x - width / 2, y - height / 2, x + width / 2, y + height / 2])
+  }
+  return boxes
 }
