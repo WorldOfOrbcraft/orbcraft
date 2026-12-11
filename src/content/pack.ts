@@ -41,6 +41,10 @@ export interface ValidateOptions {
 /**
  * Structural and evidence checks: unique ids, valid intervals, every measure and leg tied to an
  * existing claim, every claim tied to an existing source, and scales and trees well formed.
+ * The 0.17.0 fields (placements, citation locators, relative times, ordinal eras, realms, levels,
+ * name verification, text policies) and registered field validators are checked by the validator
+ * of `modelProfile` (`/content/model`) when the registry includes it; a pack that declares a text
+ * policy is reported without it.
  * In an outline (`outlineContentPack`) the rules that demand evidence for a leg are waived;
  * every other rule applies. The pack is not modified.
  */
@@ -209,7 +213,10 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
     for (const anchor of [leg.from, leg.to, ...(leg.via ?? [])]) frameRef(`dispersals/${dispersal.id}/legs/${leg.id}`, anchor.frame)
     if (typeof leg.frame === 'object' && 'world' in leg.frame) frameRef(`dispersals/${dispersal.id}/legs/${leg.id}`, leg.frame.world)
   }
-  for (const validator of registry?.validators ?? []) problems.push(...validator(pack, registry!))
+  for (const validator of registry?.validators ?? []) problems.push(...validator(pack, registry!, options))
+  // 0.17.0: the fields of `/content/model` are checked by its `modelProfile`; a text policy is a
+  // promise about the whole pack, so it is not left unchecked.
+  if (pack.textPolicy !== undefined && !registry?.profiles.includes(MODEL_PROFILE)) problems.push({path: 'textPolicy', message: `checked only with ${MODEL_PROFILE} (modelProfile of /content/model) in the registry`})
   for (const tree of pack.trees ?? []) {
     for (const message of checkLineage(tree)) problems.push({path: `trees/${tree.id}`, message})
     for (const node of tree.nodes) node.claims.forEach(id => claimRef(`trees/${tree.id}/${node.id}`, id))
@@ -218,13 +225,17 @@ export function validateContentPack(pack: ContentPack, options: ValidateOptions 
   return problems
 }
 
+/** Id of the profile of `/content/model` (0.17.0) that checks the model's newer fields. */
+export const MODEL_PROFILE = 'orbcraft.model'
+
 function checkPosition(path: string, position: readonly number[], frame: WorldFrame | undefined, problems: PackProblem[]) {
   if (!Number.isFinite(position[0]) || !Number.isFinite(position[1])) {problems.push({path, message: 'position must be finite'}); return}
   if (frame?.shape === 'inertial') {problems.push({path, message: `frame ${frame.id} is inertial: reference trajectories through ephemerides, not places`}); return}
-  if (frame?.shape === 'plane' && frame.extent) {
+  // A schematic frame (0.17.0) has diagram units, not longitude and latitude.
+  if ((frame?.shape === 'plane' || frame?.shape === 'schematic') && frame.extent) {
     const [w, s, e, n] = frame.extent
     if (position[0] < w || position[0] > e || position[1] < s || position[1] > n) problems.push({path, message: `position lies outside frame ${frame.id}`})
-  } else if (Math.abs(position[1]) > 90 || Math.abs(position[0]) > 540) problems.push({path, message: 'longitude/latitude out of range'})
+  } else if (frame?.shape !== 'schematic' && (Math.abs(position[1]) > 90 || Math.abs(position[0]) > 540)) problems.push({path, message: 'longitude/latitude out of range'})
 }
 
 export class ContentPackError extends Error {
@@ -380,10 +391,14 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
   const worlds = new Set(packs.map(p => p.world).filter(Boolean))
   if (worlds.size > 1) conflicts.push('world: packs belong to different worlds')
   const outlines = [...new Set(packs.flatMap(p => p.outline ? [p.outline.of] : []))]
+  // 0.17.0: a text policy holds for the merge only when every pack declares the same one.
+  const policies = new Set(packs.map(p => p.textPolicy && serializeContentPack(p.textPolicy as never)))
+  if (policies.size > 1) conflicts.push('textPolicy: packs declare different text policies')
   return {conflicts, pack: {
     format: CONTENT_PACK_FORMAT, id, version: packs.map(p => `${p.id}@${p.version}`).join('+'), producer: 'merge', generatedAt,
     ...(packs[0]?.timeAxis ? {timeAxis: packs[0].timeAxis} : {}),
     ...(outlines.length ? {outline: {of: outlines.join('+')}} : {}),
+    ...(policies.size === 1 && packs[0]?.textPolicy ? {textPolicy: packs[0].textPolicy} : {}),
     sources: collect<SourceRecord>('sources', p => p.sources),
     claims: collect<Claim>('claims', p => p.claims),
     events: collect('events', p => p.events),

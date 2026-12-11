@@ -1,5 +1,6 @@
-import type {AttributeValue, ContentPack, ContentRelation, LocalizedText} from './types'
+import type {AttributeValue, ClaimNature, CitationLocator, ContentPack, ContentRelation, LocalizedText} from './types'
 import type {PackProblem} from './pack'
+import type {AuditRule} from './audit'
 
 /**
  * Vocabulary of a world: entity types with attribute schemas, relation types, event kinds,
@@ -38,7 +39,44 @@ export interface RelationTypeDefinition {
 }
 export interface LabelledDefinition {id: string; label: LocalizedText; group?: string}
 export interface MetricDefinition extends LabelledDefinition {unit: string; higherIsSevere?: boolean}
-export type PackValidator = (pack: ContentPack, registry: ContentRegistry) => PackProblem[]
+/** A whole-pack check; since 0.17.0 it also gets the options `validateContentPack` was given (its `world`). */
+export type PackValidator = (pack: ContentPack, registry: ContentRegistry, options?: {world?: import('./world').WorldDefinition}) => PackProblem[]
+
+/**
+ * A placement basis (0.17.0, `Placement.basis`). `nature` ties it to the layers of the model:
+ * a `scientific` basis may only stand in a frame whose nature is `measured`. `rank` orders bases
+ * from the best founded (0) down; a basis a profile adds takes any rank.
+ */
+export interface PlacementBasisDefinition {id: string; label: LocalizedText; nature: ClaimNature; rank: number}
+/**
+ * A citation locator kind (0.17.0, `ClaimLink.locator`). `anyOf`: at least one of these fields
+ * (or `text`) is given; `required`: all of them are. `format` writes it for a reader;
+ * `formatLocator` of `/content/model` falls back to the fields in their order.
+ */
+export interface LocatorKindDefinition {
+  id: string
+  label: LocalizedText
+  anyOf?: readonly string[]
+  required?: readonly string[]
+  format?: (locator: CitationLocator, language: keyof LocalizedText) => string
+}
+/** Items a `FieldValidator` can be attached to, and the path its problems carry. */
+export type FieldTarget = 'entity' | 'event' | 'relation' | 'claim' | 'source' | 'dispersal' | 'regionLayer' | 'region' | 'frame' | 'place'
+/**
+ * A check of one field of one kind of item (0.17.0), registered through a profile
+ * (`ContentProfile.fieldValidators`) and run, when the registry also includes `modelProfile` of
+ * `/content/model`, by `validateContentPack` after the built-in rules (`modelProblems`).
+ * `field` names an own field of the item; `attributes.<name>` reaches an attribute. The check runs
+ * where the field is set, and where it is not only if `required` (then a missing field is
+ * reported without calling it). Paths: `entities/<ref>`, `entities/<ref>/places/<i>`,
+ * `events/<id>`, `regionLayers/<id>/<region>`... as validation's own.
+ */
+export interface FieldValidator {
+  target: FieldTarget
+  field: string
+  required?: boolean
+  check: (value: unknown, item: object, context: {pack: ContentPack; registry: ContentRegistry; path: string}) => readonly string[] | undefined | void
+}
 
 export interface ContentProfile {
   id: string
@@ -49,6 +87,11 @@ export interface ContentProfile {
   roles?: readonly LabelledDefinition[]
   metrics?: readonly MetricDefinition[]
   validators?: readonly PackValidator[]
+  /** 0.17.0 extension points: placement bases, locator kinds, field checks and audit rules. */
+  placementBases?: readonly PlacementBasisDefinition[]
+  locatorKinds?: readonly LocatorKindDefinition[]
+  fieldValidators?: readonly FieldValidator[]
+  auditRules?: readonly AuditRule[]
   /** Profiles this one builds on. */
   uses?: readonly ContentProfile[]
 }
@@ -63,6 +106,11 @@ export interface ContentRegistry {
   readonly validators: readonly PackValidator[]
   /** When false, unknown types, kinds and roles are reported. */
   readonly open: boolean
+  /** 0.17.0, set by `createRegistry` (optional for registries written by hand). Built-in bases and kinds are not listed. */
+  readonly placementBases?: ReadonlyMap<string, PlacementBasisDefinition>
+  readonly locatorKinds?: ReadonlyMap<string, LocatorKindDefinition>
+  readonly fieldValidators?: readonly FieldValidator[]
+  readonly auditRules?: readonly AuditRule[]
 }
 
 /** Composes profiles in order; later definitions with the same id replace earlier ones. */
@@ -86,6 +134,10 @@ export function createRegistry(profiles: readonly ContentProfile[], options: {op
     metrics: collect(p => p.metrics),
     validators: ordered.flatMap(p => p.validators ?? []),
     open: options.open ?? false,
+    placementBases: collect(p => p.placementBases),
+    locatorKinds: collect(p => p.locatorKinds),
+    fieldValidators: ordered.flatMap(p => p.fieldValidators ?? []),
+    auditRules: ordered.flatMap(p => p.auditRules ?? []),
   }
   for (const type of registry.entityTypes.values()) {
     const chain = new Set<string>()
@@ -99,7 +151,9 @@ export function createRegistry(profiles: readonly ContentProfile[], options: {op
 export function extendRegistry(registry: ContentRegistry, profile: ContentProfile): ContentRegistry {
   const base: ContentProfile = {id: '__base', label: {en: 'base'},
     entityTypes: [...registry.entityTypes.values()], relationTypes: [...registry.relationTypes.values()], eventKinds: [...registry.eventKinds.values()],
-    roles: [...registry.roles.values()], metrics: [...registry.metrics.values()], validators: registry.validators}
+    roles: [...registry.roles.values()], metrics: [...registry.metrics.values()], validators: registry.validators,
+    placementBases: [...registry.placementBases?.values() ?? []], locatorKinds: [...registry.locatorKinds?.values() ?? []],
+    fieldValidators: registry.fieldValidators, auditRules: registry.auditRules}
   const next = createRegistry([base, profile], {open: registry.open})
   return {...next, profiles: [...registry.profiles, ...next.profiles.filter(p => p !== '__base')]}
 }

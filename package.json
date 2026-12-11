@@ -120,6 +120,10 @@
       "types": "./dist/types/content/union.d.ts",
       "import": "./dist/content-union.js"
     },
+    "./content/model": {
+      "types": "./dist/types/content/model.d.ts",
+      "import": "./dist/content-model.js"
+    },
     "./data/geotiff": {
       "types": "./dist/types/data/geotiff.d.ts",
       "import": "./dist/data-geotiff.js"
