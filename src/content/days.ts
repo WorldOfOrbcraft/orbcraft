@@ -196,6 +196,33 @@ export function createDayCalendar(definition: DayCalendarDefinition): DayCalenda
   return calendar
 }
 
+/** One slot of a year (0.20.0): its index and id, day number and day of year of its first day, its length. */
+export interface YearSlot {
+  slot: number
+  id: string
+  /** Day number of the slot's first day. */
+  first: number
+  /** Day of the year of its first day, from 1. */
+  dayOfYear: number
+  days: number
+  intercalary: boolean
+}
+/**
+ * The slots of a year in order (0.20.0), for a calendar page: months and festival days with their
+ * first day and length in that year. Slots without days that year (a leap day in a common year)
+ * are left out unless `empty`. O(slots).
+ */
+export function yearSlots(calendar: DayCalendar, year: number, options: {empty?: boolean} = {}): YearSlot[] {
+  const start = calendar.yearStart(year), slots = calendar.definition.slots, out: YearSlot[] = []
+  let offset = 0
+  for (let i = 0; i < slots.length; i++) {
+    const days = calendar.slotDays(year, i)
+    if (days || options.empty) out.push({slot: i, id: slots[i].id, first: start + offset, dayOfYear: offset + 1, days, intercalary: !!slots[i].intercalary})
+    offset += days
+  }
+  return out
+}
+
 /** The era a year is written in: `era` by id, or the first whose range holds the year. Undefined without eras. */
 export function dayEra(calendar: DayCalendar, year: number, era?: string): {era: DayEra; year: number} | undefined {
   const eras = calendar.definition.eras ?? []

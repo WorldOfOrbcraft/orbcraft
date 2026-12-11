@@ -29,6 +29,11 @@ export interface PlacementBadgeProps {
   showNote?: boolean
   /** The claims behind the placement, after the label (each id once). */
   renderClaim?: (claimId: string) => ReactNode
+  /**
+   * 0.20.0: the placement's precision after the label, e.g. `p => precisionLabel(p, language, registry)` of
+   * `/content/model` ("city", 「城市级」). The precision is always in `data-precision`; without this it is not shown.
+   */
+  renderPrecision?: (precision: string) => ReactNode
   className?: string
   style?: CSSProperties
 }
@@ -41,17 +46,18 @@ const glyphOf = (id: string, nature: ClaimNature | undefined, glyphs: Readonly<R
  * or a basis a profile adds. A glyph and the label, with `data-basis`, `data-nature` and `data-rank` for styling; the
  * colour is the text colour, so it keeps the contrast of the text around it. Nothing for no placement.
  */
-export function PlacementBadge({placement, basis, language = 'en', registry, glyphs, compact, showNote, renderClaim, className, style}: PlacementBadgeProps) {
+export function PlacementBadge({placement, basis, language = 'en', registry, glyphs, compact, showNote, renderClaim, renderPrecision, className, style}: PlacementBadgeProps) {
   const id = placement?.basis ?? basis
   if (!id) return null
   const definition = placementBasis(id, registry)
   const label = say(definition?.label, language) ?? id
   const note = say(placement?.note, language)
   const glyph = glyphOf(id, definition?.nature, glyphs)
-  return <span className={cx('oc-placement', className)} data-basis={id} data-nature={definition?.nature} data-rank={definition?.rank}
+  return <span className={cx('oc-placement', className)} data-basis={id} data-nature={definition?.nature} data-rank={definition?.rank} data-precision={placement?.precision}
     title={note ? `${label}: ${note}` : label} style={style}>
     {glyph && <span className="oc-placement-glyph" aria-hidden="true">{glyph}</span>}
     {compact ? <span style={SR_ONLY}>{label}</span> : <>{glyph ? ' ' : ''}<span className="oc-placement-label">{label}</span></>}
+    {renderPrecision && placement?.precision && <span className="oc-placement-precision">{language === 'zh' ? '，' : ', '}{renderPrecision(placement.precision)}</span>}
     {showNote && note && <small className="oc-placement-note"> {note}</small>}
     {renderClaim && placement?.claims?.map(claim => <span key={claim}>{renderClaim(claim)}</span>)}
   </span>

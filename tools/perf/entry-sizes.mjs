@@ -183,6 +183,11 @@ const probes = [
   ['/content/model placeGroups', './content/model', ['placeGroups']],
   ['/content/model placementDescription', './content/model', ['placementDescription']],
   ['/content/model sourcePointers, formatSourcePointer', './content/model', ['sourcePointers', 'formatSourcePointer']],
+  // 0.20.0 lib-model (docs/model-0200.md).
+  ['/content/model formatPlacement, placementRadiusM', './content/model', ['formatPlacement', 'placementRadiusM']],
+  ['/content/frames frameMetric', './content/frames', ['frameMetric']],
+  ['/content/search-facets citesFacet, sourceFacet, precisionFacet', './content/search-facets', ['citesFacet', 'sourceFacet', 'precisionFacet']],
+  ['/content/days yearSlots', './content/days', ['yearSlots']],
   ['/labels layoutLabels, gridLabelIndex', './labels', ['layoutLabels', 'gridLabelIndex']],
   ['/labels layoutLabels, regionLabelAnchors, regionLabelCandidates', './labels', ['layoutLabels', 'regionLabelAnchors', 'regionLabelCandidates']],
   ['/site routeVercel, lintVercelConfig', './site', ['routeVercel', 'lintVercelConfig']],

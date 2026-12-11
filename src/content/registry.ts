@@ -56,6 +56,19 @@ export interface PlacementBasisDefinition {
   description?: LocalizedText
 }
 /**
+ * A placement precision (0.20.0, `Placement.precision`): how fine a placing is. `rank` orders
+ * precisions from the finest (0) up; `radiusM` is the typical radius in metres of the area a
+ * point of this precision stands for (for drawing a coarse point as a disc), an illustrative
+ * default that `Placement.radiusM` overrides.
+ */
+export interface PlacementPrecisionDefinition {
+  id: string
+  label: LocalizedText
+  rank: number
+  radiusM?: number
+  description?: LocalizedText
+}
+/**
  * A citation locator kind (0.17.0, `ClaimLink.locator`). `anyOf`: at least one of these fields
  * (or `text`) is given; `required`: all of them are. `format` writes it for a reader;
  * `formatLocator` of `/content/model` falls back to the fields in their order.
@@ -99,6 +112,8 @@ export interface ContentProfile {
   locatorKinds?: readonly LocatorKindDefinition[]
   fieldValidators?: readonly FieldValidator[]
   auditRules?: readonly AuditRule[]
+  /** 0.20.0: placement precisions beside the built-in ones. */
+  placementPrecisions?: readonly PlacementPrecisionDefinition[]
   /** Profiles this one builds on. */
   uses?: readonly ContentProfile[]
 }
@@ -118,6 +133,8 @@ export interface ContentRegistry {
   readonly locatorKinds?: ReadonlyMap<string, LocatorKindDefinition>
   readonly fieldValidators?: readonly FieldValidator[]
   readonly auditRules?: readonly AuditRule[]
+  /** 0.20.0, set by `createRegistry`; built-in precisions are not listed. */
+  readonly placementPrecisions?: ReadonlyMap<string, PlacementPrecisionDefinition>
 }
 
 /** Composes profiles in order; later definitions with the same id replace earlier ones. */
@@ -145,6 +162,7 @@ export function createRegistry(profiles: readonly ContentProfile[], options: {op
     locatorKinds: collect(p => p.locatorKinds),
     fieldValidators: ordered.flatMap(p => p.fieldValidators ?? []),
     auditRules: ordered.flatMap(p => p.auditRules ?? []),
+    placementPrecisions: collect(p => p.placementPrecisions),
   }
   for (const type of registry.entityTypes.values()) {
     const chain = new Set<string>()
@@ -160,7 +178,7 @@ export function extendRegistry(registry: ContentRegistry, profile: ContentProfil
     entityTypes: [...registry.entityTypes.values()], relationTypes: [...registry.relationTypes.values()], eventKinds: [...registry.eventKinds.values()],
     roles: [...registry.roles.values()], metrics: [...registry.metrics.values()], validators: registry.validators,
     placementBases: [...registry.placementBases?.values() ?? []], locatorKinds: [...registry.locatorKinds?.values() ?? []],
-    fieldValidators: registry.fieldValidators, auditRules: registry.auditRules}
+    fieldValidators: registry.fieldValidators, auditRules: registry.auditRules, placementPrecisions: [...registry.placementPrecisions?.values() ?? []]}
   const next = createRegistry([base, profile], {open: registry.open})
   return {...next, profiles: [...registry.profiles, ...next.profiles.filter(p => p !== '__base')]}
 }

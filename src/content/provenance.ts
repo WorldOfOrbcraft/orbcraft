@@ -1,5 +1,5 @@
 import type {PackProblem} from './pack'
-import type {ContentRegistry, LocatorKindDefinition, PlacementBasisDefinition} from './registry'
+import type {ContentRegistry, LocatorKindDefinition, PlacementBasisDefinition, PlacementPrecisionDefinition} from './registry'
 import type {CitationLocator, ContentPack, LocalizedText, PackTextPolicy} from './types'
 
 /**
@@ -20,6 +20,25 @@ export const PLACEMENT_BASES: readonly PlacementBasisDefinition[] = [
 /** A placement basis by id: the registry's, else the built-in one. */
 export function placementBasis(id: string, registry?: Pick<ContentRegistry, 'placementBases'>): PlacementBasisDefinition | undefined {
   return registry?.placementBases?.get(id) ?? PLACEMENT_BASES.find(basis => basis.id === id)
+}
+
+/**
+ * Built-in placement precisions (0.20.0), the finest first. The radii are illustrative typical
+ * sizes for drawing a coarse point (a disc), not measurements: `Placement.radiusM` or a profile's
+ * definition of the same id gives a better one.
+ */
+export const PLACEMENT_PRECISIONS: readonly PlacementPrecisionDefinition[] = [
+  {id: 'site', label: {en: 'Site', zh: '地点级'}, rank: 0, radiusM: 500},
+  {id: 'city', label: {en: 'City', zh: '城市级'}, rank: 1, radiusM: 10_000},
+  {id: 'county', label: {en: 'County', zh: '县级'}, rank: 2, radiusM: 40_000},
+  {id: 'region', label: {en: 'Region', zh: '地区级'}, rank: 3, radiusM: 200_000},
+  {id: 'country', label: {en: 'Country', zh: '国家级'}, rank: 4, radiusM: 500_000},
+  {id: 'sea', label: {en: 'Sea', zh: '海域级'}, rank: 4, radiusM: 500_000},
+  {id: 'continent', label: {en: 'Continent', zh: '大洲级'}, rank: 5, radiusM: 2_000_000},
+]
+/** A placement precision by id: the registry's, else the built-in one. */
+export function placementPrecision(id: string, registry?: Pick<ContentRegistry, 'placementPrecisions'>): PlacementPrecisionDefinition | undefined {
+  return registry?.placementPrecisions?.get(id) ?? PLACEMENT_PRECISIONS.find(p => p.id === id)
 }
 
 /** Built-in citation locator kinds. */
