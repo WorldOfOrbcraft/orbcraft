@@ -1,0 +1,165 @@
+import {describe, expect, test} from 'bun:test'
+import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEquirectangular, geoOrthographic, geoRotation, geoStereographic} from 'd3-geo'
+import {geoHammerRetroazimuthal} from 'd3-geo-projection'
+import {sphereView} from '../../src/overlays/caps.ts'
+import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
+import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {drawn, same} from './frame-corpus.mjs'
+
+// 0.15.9 (docs/view-0159.md): the clip circle a map without a frame is culled under is asked of d3 with the clip
+// rectangle taken off and at a hundred-millionth of a radian (#46: Hammer retroazimuthal, whose clip circle lies about
+// another point than rotate() says, was drawn wrong on views that showed a short stretch of the assumed circle).
+
+const RAD = Math.PI / 180
+/** The probes of `circleHolds`, as distance from the assumed middle and bearing (radians) and whether d3 is to draw them. */
+function probes(r) {
+  const d = Math.min(1e-8, r / 4, (Math.PI - r) / 4), out = []
+  for (let k = 0; k < 32; k++) out.push([r + (k & 1 ? d : -d), ((k >> 1) + 0.5) / 16 * 2 * Math.PI, !(k & 1)])
+  return {d, out}
+}
+const unframed = run => {
+  const saved = projectionFrames.splice(0)
+  try {return run()} finally {registerProjectionFrame(...saved)}
+}
+const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+
+describe('the clip circle of a map without a frame (#46)', () => {
+  test('the probes tell every circle whose middle lies more than 1.02 d from the assumed one, d the probes\' distance from it', () => {
+    // A circle of radius r about a middle ε from the assumed one, at bearing b0, draws a point at distance a and bearing
+    // b from the assumed middle when cos a cos ε + sin a sin ε cos(b - b0) > cos r (d3's clipCircle: cos λ cos φ > cos r).
+    const radii = [1e-7, 1e-6, 1e-4, 0.01, 0.1, 0.5, 1, Math.PI / 2, 2, 2.5, 3, Math.PI - 0.01, Math.PI - 1e-4, Math.PI - 1.7453e-5, Math.PI - 1e-6, Math.PI - 1e-7]
+    let worst = 0, cases = 0
+    for (const r of radii) {
+      const {d, out} = probes(r), cosR = Math.cos(r)
+      for (let e = d / 2; e < Math.PI; e *= 1.07) {
+        const ce = Math.cos(e), se = Math.sin(e)
+        for (let b = 0; b < 240; b++) {
+          const b0 = b / 240 * 2 * Math.PI
+          cases++
+          if (out.some(([a, beta, inside]) => (Math.cos(a) * ce + Math.sin(a) * se * Math.cos(beta - b0) > cosR) !== inside)) continue
+          if (e / d > worst) worst = e / d
+        }
+      }
+    }
+    expect(cases).toBeGreaterThan(500000)
+    // 1 / cos(π/16) = 1.0196: a probe lies within π/16 of every bearing.
+    expect(worst).toBeLessThan(1.0196)
+  })
+
+  test('d3 maps that report another rotation than they clip by get no view, from an offset of 1.03e-8 rad up; their own rotation does', () => {
+    unframed(() => {
+      let told = 0
+      for (const make of [geoOrthographic, geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEquirectangular]) {
+        for (const angle of [5, 60, 90, 120, 150, 179.999]) {
+          for (const gamma of [0, 37, 90, 211, 300]) {
+            const real = [-40, -30, 0]
+            const at = rotation => {
+              const projection = make().rotate(rotation).scale(300).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7).clipAngle(make === geoStereographic ? Math.min(angle, 170) : angle)
+              return projection
+            }
+            expect(sphereView(at(real))).not.toBeNull()
+            for (let e = 1.03e-8; e < Math.PI; e *= 3) {
+              // The map clips about the middle of `real`; it says it is turned so that its middle lies e farther south,
+              // and turned by gamma about that middle.
+              const projection = at(real), reported = [real[0], real[1] + e / RAD, gamma]
+              const told2 = new Proxy(projection, {get: (target, key) => key === 'rotate' ? (...args) => args.length ? target.rotate(...args) : reported : Reflect.get(target, key)})
+              if (sphereView(told2) === null) told++
+              else throw Error(`${make.name} ${angle} ${gamma} ${e}: a view`)
+            }
+          }
+        }
+      }
+      expect(told).toBeGreaterThan(1000)
+    })
+  })
+
+  test('a host counting what its stream is given counts 32 points for a view of a map without a frame under a clip circle (#49: 58 until 0.15.8)', () => {
+    unframed(() => {
+      const projection = geoOrthographic().rotate([-40, -30, 10]).scale(250).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7).clipAngle(80)
+      const original = projection.stream, made = new WeakMap(), tally = {n: 0}
+      projection.stream = out => {
+        if (made.has(out)) return made.get(out)
+        const inner = original.call(projection, out)
+        const counting = {point(x, y, z) {tally.n++; inner.point(x, y, z)}, lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(), sphere: () => inner.sphere()}
+        made.set(out, counting)
+        return counting
+      }
+      expect(sphereView(projection)).not.toBeNull()
+      expect(tally.n).toBe(32)
+    })
+  })
+
+  test('a map whose stream draws a point elsewhere than its call puts it gets no view', () => {
+    // An orthographic map whose own call is turned 30° from what its stream draws, as Gilbert's turned map is, with
+    // d3's postclip and the rest of the projection.
+    const inner = geoOrthographic().rotate([-40, -30, 10]).scale(250).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7).clipAngle(80)
+    const shifted = new Proxy(inner, {apply: (target, self, [point]) => target([point[0] + 30, point[1]]), get: (target, key) => key === 'invert' ? pixel => {const point = target.invert(pixel); return point && [point[0] - 30, point[1]]} : Reflect.get(target, key)})
+    expect(sphereView(inner)).not.toBeNull()
+    expect(sphereView(shifted)).toBeNull()
+    unframed(() => {
+      expect(sphereView(inner)).not.toBeNull()
+      expect(sphereView(shifted)).toBeNull()
+    })
+  })
+
+  test('the clip rectangle, or a clipping of the host\'s own, is put back after the circle is asked', () => {
+    unframed(() => {
+      const projection = geoOrthographic().rotate([10, -20, 5]).scale(400).translate([300, 200]).clipExtent([[10, 20], [590, 380]]).clipAngle(80)
+      const line = {type: 'LineString', coordinates: [[-30, 10], [40, 30], [100, 20]]}, before = drawn(projection, line)
+      expect(sphereView(projection)).not.toBeNull()
+      expect(projection.clipExtent()).toEqual([[10, 20], [590, 380]])
+      expect(same(drawn(projection, line), before)).toBe(true)
+      const own = stream => stream
+      projection.postclip(own)
+      expect(sphereView(projection)).not.toBeNull()
+      expect(projection.postclip()).toBe(own)
+      expect(projection.clipExtent()).toBeNull()
+    })
+  })
+
+  test('Hammer retroazimuthal: no view under any parallel but 0, and views zoomed onto the circle with parallel 0 draw the same', () => {
+    unframed(() => {
+      const random = generator(46)
+      let views = 0, viewed = 0, wrong = 0, geometries = 0
+      for (const parallel of [45, 1, 0.01, 1e-4, -30, 0]) {
+        for (const angle of [10, 45, 90, 100, 135, 170, 179.999]) {
+          for (let v = 0; v < 12; v++) {
+            const projection = geoHammerRetroazimuthal().parallel(parallel).rotate([random() * 360 - 180, random() * 180 - 90, v % 3 ? 0 : random() * 360]).clipAngle(angle)
+            const w = 300 + Math.floor(random() * 700), h = 300 + Math.floor(random() * 500)
+            // A view onto a point of the circle rotate() and clipAngle() say, a little inside or outside it.
+            const turned = geoRotation(projection.rotate()), b = random() * 2 * Math.PI, r = angle * RAD + (random() - 0.5) * 0.02
+            const x = Math.cos(r), y = Math.sin(r) * Math.cos(b), z = Math.sin(r) * Math.sin(b)
+            const on = turned.invert([Math.atan2(y, x) / RAD, Math.atan2(z, Math.hypot(x, y)) / RAD])
+            projection.scale(100 * 2 ** (random() * 9)).translate([w / 2, h / 2])
+            const pixel = projection(on), [tx, ty] = projection.translate()
+            if (pixel && Number.isFinite(pixel[0]) && Number.isFinite(pixel[1])) projection.translate([tx + w / 2 - pixel[0], ty + h / 2 - pixel[1]])
+            projection.clipExtent([[0, 0], [w, h]]).precision([0, 0.7, 2][v % 3])
+            views++
+            const view = sphereView(projection)
+            if (parallel !== 0) {expect(view).toBeNull(); continue}
+            if (!view) continue
+            viewed++
+            const inView = viewGeometry(projection)
+            for (let k = 0; k < 12; k++) {
+              const centre = random() < 0.7 ? on : [random() * 360 - 180, random() * 180 - 90], size = 10 ** (random() * 3 - 2.5), count = 4 + Math.floor(random() * 150), points = []
+              for (let i = 0; i < count; i++) {
+                const a = i / count * 2 * Math.PI, reach = size * (0.7 + 0.3 * random())
+                points.push([((centre[0] + reach * Math.cos(a) / Math.max(0.2, Math.cos(centre[1] * RAD)) + 540) % 360) - 180, Math.max(-90, Math.min(90, centre[1] + reach * Math.sin(a)))])
+              }
+              const geometry = k % 2 ? {type: 'LineString', coordinates: points} : {type: 'Polygon', coordinates: [[...points, points[0]]]}
+              let whole
+              try {whole = drawn(projection, geometry)} catch {continue}
+              geometries++
+              // Twice: the second view of a line judges its runs.
+              for (let t = 0; t < 2; t++) if (!same(whole, drawn(projection, inView(geometry)))) wrong++
+            }
+          }
+        }
+      }
+      expect(views).toBe(504)
+      expect(viewed).toBeGreaterThan(40)
+      expect(geometries).toBeGreaterThan(500)
+      expect(wrong).toBe(0)
+    })
+  })
+})
