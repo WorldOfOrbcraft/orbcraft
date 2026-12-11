@@ -11,10 +11,13 @@ The lockfile verifies package integrity during a clean install.
 |---|---|
 | root | definePlanet, named Camera, the projection registry and its five core projections, quality presets, geometry, module composition |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
+| /view/interact | Camera controller over any camera model (maps of a sphere, plane frames, a site's own), transitions and inertia, gestures as a list, `mountCameraView` (0.17.0) |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
+| /overlays/pick | Points, lines, drawn paths and region painters picked in CSS pixels, in order of priority or nearest; no canvas for points and lines (0.17.0; also from /overlays) |
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
 | /content/seeds, /days, /frames, /antimeridian, /nearest, /transform, /repair, /union | Region layers from seeds and fixed blocks, day calendars, nested frames and their converters, cutting at the antimeridian, nearest region, moving a layer into another frame, repair after rounding, union of chosen regions (0.16.0; none re-exported by /content) |
+| /content/model, /levels, /sphere-surface | Checks, resolvers and formatters of the content model's provenance, time and nesting fields (`modelProfile`), files per level of detail and their loader, refinement on the sphere (0.17.0; none re-exported by /content) |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
 | /react | PlanetCanvas: controlled camera, every registered projection, vector picking, terrain Worker |
 | /react/hooks | Debounce and frame-sliced mounting hooks without the canvas and terrain engine |
@@ -43,8 +46,10 @@ The lockfile verifies package integrity during a clean install.
 | /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
 | /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
+| /labels | One label layout for region, point, line and graticule labels: candidates, ranking, a collision index, all replaceable (0.17.0) |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
 | /perf | Node only, outside `dist`: `orbcraft-phone-perf` and `measurePages`, phone-like page measurement in Chromium with the site's own Playwright (0.16.0) |
+| /site | Node only: vercel.json written, routed and linted, .vercelignore and licensing checks, precompression with the routed extensions, serving and smoke tests; the bin `orbcraft-site` (0.17.0) |
 | /worlds | authored example packs and provenance |
 | /procedural | procedural gas planet instances, host renderer, settings and baking |
 | /integrations | optional independent engine bridges and 3D Tiles module |
@@ -327,6 +332,244 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.17.0 (five lines of work merged on `next` from 0.16.0: one label
+layout engine, the site kit, cameras, gestures and picking, the content model's
+provenance, time and nesting, and spherical geometry, masks, encodings and
+levels of detail; the write-ups are `docs/labels-0170.md`,
+`docs/sitekit-0170.md`, `docs/interact-0170.md`, `docs/model-0170.md` and
+`docs/geometry-0170.md`; sizes against 0.16.0: `docs/entry-sizes.md`). Every
+new option and field left out behaves as 0.16.0 did, with the changes of
+behaviour marked **Changed** below: `ringWinding` and `rewindForD3` on rings
+round a pole, a pack that declares a text policy validated without
+`modelProfile`, and what some imports weigh without their new options.
+
+New entries (each in `package.json` `exports` with its types;
+`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+check every entry): `./labels`, `./view/interact`, `./overlays/pick`,
+`./content/model`, `./content/levels`, `./content/sphere-surface` (browser)
+and `./site` (Node only), all in `dist`, and the bin `orbcraft-site`
+(`scripts/site.mjs`, Node or Bun, outside `dist`; it loads `dist/site.js`).
+`.`, `./content`, `./view` and `./geodesy` re-export none of them;
+`./overlays` re-exports `./overlays/pick` (`tests/unit/shaking-0170-*.spec.mjs`).
+
+New exports, by entry:
+
+- `/labels`: `layoutLabels`, `gridLabelIndex`, `listLabelIndex`,
+  `placedLabelBoxes`, `labelProjector`, `pointLabelCandidates`,
+  `lineLabelCandidates`, `regionLabelAnchors`, `regionLabelCandidates`,
+  `graticuleLabelRequests`, `graticuleRuns`, `REGIONS_FIRST`, `POINTS_FIRST`,
+  `POINT_LABEL_POSITIONS`; the types `LabelBox`, `LabelCandidates`,
+  `LabelRequest`, `PlacedLabel`, `LabelIndex`, `LabelIndexFactory`,
+  `LabelCost`, `LabelLayoutOptions`, `LabelProjection`, `PointLabelPosition`,
+  `PointLabelOptions`, `LineLabelOptions`, `RegionLabelAnchor`,
+  `RegionAnchorGenerator`, `RegionAnchorOptions`, `RegionCandidateOptions`,
+  `GraticuleLabelData`, `GraticuleRequestOptions`.
+- `/view/interact`: `createCameraController`, `mountCameraView`,
+  `mapCameras`, `planeCameras` (the function of `/view`),
+  `interpolateCamera`, `attachGestures`, `defaultGestures`, `dragPan`,
+  `pinchZoom`, `wheelZoom`, `keyboardNav`, `doubleTapZoom`, `tapPick`; the
+  types `CameraChangeSource`, `FrameScheduler`, `InertiaOptions`,
+  `CameraTransition`, `CameraControllerOptions`, `CameraController`,
+  `GestureContext`, `Gesture`, `AttachGesturesOptions`, `WheelZoomOptions`,
+  `KeyboardOptions`, `DoubleTapOptions`, `PickGestureOptions`,
+  `CameraViewFrame`, `CameraViewOptions`; `CameraModel` (of `/view`) gains the
+  optional `fit`, `interpolate` and `wraps`.
+- `/overlays/pick` (and `/overlays`): `pickPoint`, `pickLine`, `screenLines`,
+  `pathPicker`, `regionPicker`, `pointPicker`, `linePicker`, `pickFirst`,
+  `pickNearest`, `hitPath`; the types `PickKind`, `PickHit`, `Picker`,
+  `ScreenPoint`, `ScreenLine`, `PathHit`.
+- `/overlays`: `borderClasses`, `borderKinds`; the types `RegionBorderStyle`,
+  `RegionBorderGroup`, `RegionBorderClasses`; the style
+  `RegionPaintStyle.borderClasses` of `createRegionPainter`.
+- `/raster`, `/raster/worker`: `RasterHit.line` and `width`,
+  `MapRaster.pick(pixel, {tolerance})`.
+- `/content/model`: `modelProfile`, `modelProblems`, `modelRules`,
+  `MODEL_PROFILE`, `textPolicyProblems`, `NAMES_ONLY_MAX_LINE`,
+  `resolveRelativeTimes`, `relativeInterval`, `formatRelativeTime`,
+  `eraInterval`, `checkOrdinalCalendar`, `formatLocator`, `locatorField`,
+  `locatorKind`, `locatorProblems`, `LOCATOR_KINDS`, `regionPlacement`,
+  `comparePlacements`, `placementLabel`, `placementBasis`,
+  `PLACEMENT_BASES`, `realmTree`, `placeStacks`, `nameRecordsFrom`; the types
+  `ResolvedTimes`, `PlaceStack`, `RelativeBounds`, `NameTableEntry`,
+  `NameTableOptions`.
+- `/content`: `eraAt`, `MODEL_PROFILE`; the types `Placement`,
+  `PlacementBasis`, `KnownPlacementBasis`, `CitationLocator`,
+  `KnownLocatorKind`, `PlaceLevel`, `NameVerification`, `RealmInfo`,
+  `PackTextPolicy`, `RelativeTime`, `OrdinalCalendar`, `OrdinalEra`,
+  `AuditRule`, `PlacementBasisDefinition`, `LocatorKindDefinition`,
+  `FieldTarget`, `FieldValidator`, `EncodingCheck`, `RefineSurface`; the
+  fields `placement` (of `PlaceRef`, `AreaRef`, `ContentEvent`, `RegionLayer`
+  and `Region`), `ClaimLink.locator`, `ContentPack.textPolicy`,
+  `NameRecord.verification`, `AgeInterval.relative`, `Calendar` kind
+  `ordinal` (and `AgeBasis` `ordinal`), `WorldFrame.shape: 'schematic'`,
+  `ContentEntity.realm`, `PlaceRef.level`; `ContentProfile.placementBases`,
+  `locatorKinds`, `fieldValidators` and `auditRules`; `AuditOptions.rules` and
+  `registry`; `PackValidator` is given the validation options;
+  `EncodeOptions.verify`; `RefineOptions.surface` (and of
+  `createEdgeRefiner` and `refineLine`).
+- `/content/frames`: `nestingTree`, `frameTree`, `nestedLayout`; the types
+  `NestNode`, `NestCell`, `NestLayoutOptions`.
+- `/content/levels`: `encodeDetailSet`, `regionDetailEncoder`,
+  `recordDetailEncoder`, `chooseDetailLevel`, `createDetailLoader`,
+  `degreesPerPixel`, `DETAIL_SET_FORMAT`; the types `DetailLevelSpec`,
+  `DetailSetLevel`, `DetailSet`, `DetailEncoder`, `DetailSetOptions`,
+  `DetailLoader`, `DetailLoaderOptions`, `RegionDetailOptions`.
+- `/content/sphere-surface`: `sphereSurface` (a `RefineSurface`).
+- `/content/repair`: `roundingGuard`, `roundingGuardWith`; the type
+  `RoundingGuardOptions`.
+- `/content/seeds`: the types `ShapeStep`, `PartitionShape`; a mask's or a
+  block's `geometry` may be steps, a block takes `kind`.
+- `/content/antimeridian`: the type `SplitOptions`, `caps: 'd3'`.
+- `/geodesy`: `windForSphere`.
+- `/bundler`: `PRECOMPRESS_EXTENSIONS`, `PRECOMPRESS_DATA_EXTENSIONS`,
+  `extensionPattern`; `precompressAssets({extensions})`.
+- `/site`: `defineSite`, `vercelSiteConfig`, `siteVercelConfig`,
+  `writeSiteVercelJson`, `formatVercelJson`, `routeVercel`,
+  `compileVercelSource`, `matchVercelSource`, `lintVercelConfig`,
+  `VERCEL_SCHEMA`, `parseIgnore`, `ignoredBy`, `checkVercelIgnore`,
+  `precompressSite`, `precompressedFolders`, `precompressAssets`,
+  `extensionPattern`, `PRECOMPRESS_EXTENSIONS`, `PRECOMPRESS_DATA_EXTENSIONS`,
+  `SITE_PRECOMPRESS_EXTENSIONS`, `serveVercel`, `CONTENT_TYPES`,
+  `HASHED_NAME`, `IMMUTABLE`, `NO_CACHE`, `runSmoke`, `smokeName`,
+  `SMOKE_CHECKS`, `SMOKE_VIEWPORTS`, `licensingTemplate`, `checkLicensing`,
+  `runSiteChecks`, `registerSiteChecker`, `unregisterSiteChecker`,
+  `SITE_CHECKERS`, `contentGuard`, `forbiddenFields`, `listOutput`; the types
+  `SiteConfig`, `SiteContext`, `SiteChecker`, `SiteCheckReport`,
+  `GuardFinding`, `ContentGuardOptions`, `IgnoreRule`, `VercelIgnoreOptions`,
+  `RobotsResult`, `LicensingSource`, `LicensingRecord`,
+  `LicensingCheckOptions`, `ServeVercelOptions`, `ServedSite`, `SmokePage`,
+  `SmokeViewport`, `SmokeRoute`, `SmokeVisit`, `SmokeCheck`, `SmokeOptions`,
+  `PerfModule`, `SmokePageResult`, `SmokeReport`, `VercelHas`,
+  `VercelRewrite`, `VercelRedirect`, `VercelHeaderRule`, `VercelConfig`,
+  `PrecompressedFolder`, `VercelSiteOptions`, `CompiledSource`,
+  `VercelRequest`, `VercelResponse`, `SiteIssue`, `LintVercelOptions`. The bin
+  `orbcraft-site vercel [--check] | precompress | check [name …] | serve |
+  smoke [--shots dir] | licensing-template record.json`.
+
+- **Changed: `ringWinding` and `rewindForD3` on rings round a pole** (#111;
+  docs/geometry-0170.md). `ringWinding` no longer throws for a ring that winds
+  once round the pole axis: it reads it as bounding the cap round the nearer
+  pole (running east it turns counter-clockwise round a northern cap and
+  clockwise round a southern one). `rewindForD3` winds such caps, and bands
+  between two such rings, as d3 reads them. Both still throw for a ring with
+  no area or one that winds twice. Both serve from the same core as
+  `windForSphere`. `ringWinding` alone +186 B gzip, `rewindForD3` +315.
+- **`splitAtAntimeridian` and `splitLayerAtAntimeridian` take `caps: 'd3'`**
+  (#108, #111): a lone ring round a pole is read as d3 reads it (the cap on its
+  right) instead of closing along the nearer pole, so a polar cap larger than a
+  hemisphere is no longer turned into its complement. The default is
+  unchanged. The painters fill polar caps and bands right once the layer is
+  split; they do not split it themselves.
+- **`windForSphere`** (`/geodesy`, #103): any GeoJSON object with every polygon
+  wound for d3 by its figure on the longitude/latitude plane, whichever way its
+  rings run (poles and bands as above); objects needing no change are the same
+  objects, the input is never changed. `sphereArea` and `sphereCentroid` keep
+  d3's reading and their bytes: measure `sphereArea(windForSphere(g), radius)`.
+  A polygon meant to cover more than its planar figure must not go through it.
+- **`seedPartition` masks** (#106, #112, #83): a `geometry` is polygons, which
+  may now overlap, or steps (`{add}` / `{subtract}`) applied in order; on the
+  sphere a mask without `geometry` is the whole sphere (what the masks before
+  it leave); a fixed block takes `kind`. Without them the output is 0.16.0's to
+  the bit; `seedPartition` +326 B gzip. **Limit** (unchanged): on the sphere a
+  cell reaching 89° from its seed is refused (`RangeError`); a mask whose seeds
+  all sit on one side of the globe can meet it.
+- **`RefineOptions.surface` and `/content/sphere-surface`** (#111): edges
+  subdivided along great circles and displaced on the sphere; the recipe
+  records the surface's name and `createEdgeRefiner` refuses a recipe whose
+  surface it is not given. A `RefineSurface` is `{name, length, displace}`.
+  `sphereSurface` uses trigonometry: its points are reproducible on one engine
+  and **may differ in the last bits between engines** (the plane, the default,
+  uses exactly rounded operations only). `refineRegionLayer` +66 B gzip.
+- **`EncodeOptions.verify` and `roundingGuard`** (#110): with `digits`, the
+  encoders hand their bytes to `verify`, which keeps them or throws.
+  `roundingGuard` (`/content/repair`) decodes and checks every layer at every
+  level of detail and, when anything is found, repairs every source layer
+  with `repairRegionLayer(layer, {digits})`, ranks again, encodes and checks
+  once more; what is still found throws a `RangeError` with `problems`.
+  **A repair changes the geometry: areas move** (on 300 rough regions, total
+  area by 1e-14, 1e-4 and 5e-6 at 1, 2 and 3 digits; the regions keep their
+  neighbours). With nothing found the bytes are those of the plain encoding;
+  without `digits` the hook is not called. `encodeRegionLayers` +72 B gzip;
+  `./content/repair` whole +4,809 (`roundingGuard`); a named import of
+  `repairRegionLayer` is unchanged.
+- **`/content/levels`** (#104): one file per level of detail and a manifest
+  (`orbcraft.detail-set/v1`); the region encoder keeps every level a valid
+  partition (the full level is byte for byte `encodeRegionLayers`), the record
+  encoder thins each line on its own (neighbours may part by the tolerance).
+  The loader imports no decoder (the caller's `load`). A `DetailEncoder` is
+  `{format, encode(input, levels)}`.
+- **Changed: validation of the content model's fields needs `modelProfile`**
+  (#101, #102, #106, #108, #109, #111, #112; docs/model-0170.md). The new
+  fields are types of `/content`; what checks, resolves and formats them is
+  `/content/model`, reached through profiles: compose `modelProfile` into the
+  world or registry (`defineWorld({profiles: [coreProfile, modelProfile,
+  …]})`) and `validateContentPack` checks them; `modelRules` are the audit's
+  (`AuditOptions.rules` or `ContentProfile.auditRules`). A pack validated
+  without it is checked as before, **except that a pack that declares
+  `textPolicy` is reported when `modelProfile` is not composed** (`textPolicy:
+  checked only with orbcraft.model …`): a policy is a promise that must not
+  pass unchecked. This is on purpose. Without the new fields every function of
+  `/content` gives 0.16.0's output to the byte (22 outputs on two packs).
+  Also in `/content` itself: outlines strip a placement to its basis and
+  carry `textPolicy`, as chunks and fills do; a merge keeps a policy only when
+  all packs agree; the audit treats realm parents and relative-time anchors as
+  references and counts a link with a locator as located; `checkPosition`
+  does not demand longitude and latitude in a schematic frame; `defineWorld`
+  requires a schematic frame to be illustrative and `frameDistanceM` refuses
+  one; `formatTime` writes ordinal eras by name. Weights:
+  `parseContentPack` +96 B gzip, `auditContentPack` +324,
+  `outlineContentPack` +165, `TimeAxis` +77, `./content/frames` whole +786.
+- **`/labels`** (#76, #87, #108, #110, #112, #113; docs/labels-0170.md): one
+  layout for region, point, line and graticule labels: requests of a kind,
+  priority, size and candidates (flat `[x, y, cost]` triples), ranked by
+  `order` and `priority`, each taking its cheapest candidate on the canvas,
+  clear of `keepOut` and of the labels before it. Generators, cost, the
+  collision index and the ranking are plain functions a site can replace.
+  `labelProjector` puts a position clipped away by a d3 projection nowhere, so
+  graticule and region labels stay off the hidden hemisphere by default. The
+  older label functions (`placeMapLabels`, `mapLabelBoxes`, `graticuleLabels`,
+  `graticuleLabelBoxes`, the painter's labels, `regionLabelPoint`) are
+  unchanged to the byte. **Limits**: `graticuleLabelRequests` makes no second
+  label for the same meridian at the seam of a plane map (`graticuleLabels`'s
+  `seamLabels` and `side` have no counterpart); line labels are upright boxes.
+- **`/view/interact`** (#107; docs/interact-0170.md): a camera controller over
+  any `CameraModel` (`mapCameras(kind)` for a map of a sphere, `planeCameras`
+  for a plane frame, a site's own): jumps, pans, anchored zooms, eased and
+  interrupted transitions (`animateTo`, `animateZoom`, `fit`), inertia for pans,
+  `prefers-reduced-motion`, `onChange` with its source, `onSettle`,
+  `onActive`. Gestures are objects in a list (`defaultGestures()` is what
+  `mountMapView` does: drag, pinch, wheel, keys); `mountCameraView` puts a
+  viewport, a controller and gestures together. **`mountMapView` is unchanged
+  to the byte.** `planeCameras` gains `fit` (+158 B gzip). **Limits**: no
+  rotation or tilt gesture (no `Camera` has a bearing), no inertia for zooms.
+- **`/overlays/pick`** (#108, #112): in CSS pixels of the projection's output
+  from the top left of the canvas (hit tests reset the context's transform);
+  `pickRegion` now says so. `pickLine` measures exact distance to segments with
+  no canvas; `screenLines` gives the runs d3 draws of a geometry on a map of a
+  sphere; `pickFirst` asks pickers in order, `pickNearest` takes the closest.
+  A picker is `(pixel, tolerance) => {item, kind, distance} | null`. `./raster`
+  picks lines in the Worker with the same `hitPath` (`serveMapRaster` +91 B
+  gzip); answers for areas are as before. `./overlays` whole +1,356 (`export
+  *` takes the pickers and `borderClasses`).
+- **`borderClasses`** (#109): `RegionPaintStyle.borderClasses` strokes each
+  class of borders with its own pen; `borderClasses(classify, styles)` makes
+  one, `borderKinds` names a class by the kinds of both sides. The classifying
+  is a separate export; `createRegionPainter` +208 B gzip without classes.
+  `drawRegions` has no per-edge pens.
+- **`/site` and `orbcraft-site`** (#105, #110; docs/sitekit-0170.md, Node
+  only): vercel.json written from a `site.config.mjs`, read as Vercel reads it
+  (`routeVercel`) and linted against the build; `.vercelignore` checked;
+  precompression with exactly the extensions the generated rules route; the
+  build served by its own vercel.json (`serveVercel`); smoke tests in the
+  site's Playwright through `./perf`'s browser (closed with
+  `closeBrowser`'s process-tree kill); licensing records written and checked;
+  checkers and content guards as extension points. `routeVercel` models
+  neither `cleanUrls` nor `trailingSlash` nor the legacy `routes`.
+- **`/bundler` precompression** (#105): `precompressAssets({extensions})`
+  takes the list `vercelBrotliRoutes({extensions})` takes (with `include` it
+  throws); `PRECOMPRESS_DATA_EXTENSIONS` (`bin`, `pbf`, `wasm`, `geojson`,
+  `topojson`). The defaults of both are unchanged. `./bundler` +152 B gzip.
 
 Added in 0.16.0 (four lines of work merged on `next` from 0.15.9: two batches
 of library needs of the new setting sites, data, repair and location, and

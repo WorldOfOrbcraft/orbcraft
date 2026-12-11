@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.16.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.16.0.tgz
+gh release download v0.17.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.17.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,26 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.17.0
+
+五条工作线在 `next` 上从 0.16.0 合并（labels、sitekit、interact、model、geometry），把各设定站点各写一遍的需求收成通用、可组合的库能力。新选项、新字段不传时与 0.16.0 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.17.0」，细节见 [labels-0170](docs/labels-0170.md)、[sitekit-0170](docs/sitekit-0170.md)、[interact-0170](docs/interact-0170.md)、[model-0170](docs/model-0170.md)、[geometry-0170](docs/geometry-0170.md)。
+
+- **行为变化：`ringWinding` 遇绕极环不再抛错**（#111），按较近极冠处理（向东走时绕北极冠为逆时针、绕南极冠为顺时针）；**`rewindForD3` 正确处理极冠与赤道带**（两条绕极环之间）。零面积环、绕两圈的环仍抛错。`ringWinding` +186 B gzip，`rewindForD3` +315。
+- **`splitAtAntimeridian` / `splitLayerAtAntimeridian` 新选项 `caps: 'd3'`**（#108、#111）：单独的绕极环按 d3 的读法取右侧极冠，大于半球的极区不再变成补集；默认不变。画家（`createRegionPainter`、`drawRegions`、`featurePaths`）在先切开的图层上填极冠与赤道带正确，但不会自己切。
+- **`/geodesy` 新函数 `windForSphere`**（#103）：不论环的方向，按经纬平面上的图形为 d3 重绕多边形（极冠、赤道带同上），无需改动的对象原样返回，输入不被修改。`sphereArea`、`sphereCentroid` 保持 d3 读法与字节不变，量面积用 `sphereArea(windForSphere(g), radius)`。
+- **`seedPartition` 掩膜**（#106、#112、#83）：`geometry` 可为可相互重叠的多边形，或按顺序执行的 `{add}` / `{subtract}` 步骤；球面上省略 `geometry` 的掩膜即整球（前面掩膜剩下的部分）；固定块带 `kind`。不用时输出与 0.16.0 逐位相同；`seedPartition` +326 B gzip。**局限（未变）**：球面上单元离种子达 89° 时拒绝（`RangeError`），种子都在地球一侧的掩膜可能碰到。
+- **精化的 `surface` 与新入口 `/content/sphere-surface`**（#111）：沿大圆细分、在球面上位移；recipe 记下曲面名，`createEdgeRefiner` 拒绝没给对应曲面的 recipe。**`sphereSurface` 用三角函数，同一引擎可复现，跨引擎末位可能不同**（默认的平面只用精确取整运算）。`refineRegionLayer` +66 B gzip（`surface` 钩子）。
+- **编码的 `verify` 钩子与 `/content/repair` 的 `roundingGuard`**（#110）：给 `digits` 时编码交给 `verify` 检查；`roundingGuard` 解码后逐层逐细节级检查拓扑，有问题就对每个源图层 `repairRegionLayer(layer, {digits})`、重新排序编码再查一次，仍有问题抛 `RangeError`。**修复会改变几何与面积**（300 个粗糙区域取 2 位小数时总面积变化约 1e-4，1 位 1e-14、3 位 5e-6），无问题时字节与普通编码相同。`encodeRegionLayers` +72 B gzip；`./content/repair` 整体 +4,809（`roundingGuard`），单独导入 `repairRegionLayer` 不变。
+- **新入口 `/content/levels`**（#104）：每个细节级一个文件加清单（`orbcraft.detail-set/v1`），区域编码器保证每级都是有效分区（最细一级与 `encodeRegionLayers` 逐字节相同），记录编码器逐线简化；加载器按缩放选级、先显示粗级，不带解码器。
+- **行为变化：内容模型新字段的校验须把 `modelProfile` 组合进 registry**（#101、#102、#106、#108、#109、#111、#112）。新字段（`placement` 定位依据、`ClaimLink.locator` 引文位置、`ContentPack.textPolicy` 仅名称包、`NameRecord.verification`、`AgeInterval.relative` 相对年代、`ordinal` 纪元日历、`WorldFrame.shape: 'schematic'`、`ContentEntity.realm`、`PlaceRef.level`）是 `/content` 的类型；检查、解析与格式化在新入口 **`/content/model`**，经 `defineWorld({profiles: [coreProfile, modelProfile, …]})` 或 registry 接入，审计规则为 `modelRules`。不组合时按旧规则校验，**唯独包声明了 `textPolicy` 却没组合 `modelProfile` 时报错（故意：声明的政策不能不经检查放行）**。不用新字段时 `/content` 各函数输出与 0.16.0 逐字节相同。体积：`parseContentPack` +96 B gzip，`auditContentPack` +324，`outlineContentPack` +165，`TimeAxis` +77；`/content/frames` 新增 `nestingTree`、`frameTree`、`nestedLayout`（整体 +786）。
+- **新入口 `/labels`**（#76、#87、#108、#110、#112、#113）：区域、点、线与经纬网标注共用一个布局引擎，按种类与优先级排序，候选位置、代价、碰撞索引与排序都可替换；被 d3 投影裁掉的位置不放标注，经纬网与区域标注默认不上背面半球。旧标注函数逐字节不变。**局限**：`graticuleLabelRequests` 在平面图接缝处不为同一经线做两侧标注；线标注为直立框。
+- **新入口 `/view/interact`**（#107）：任意相机模型（`mapCameras(kind)` 球面地图、`planeCameras` 平面、站点自定义）上的相机控制器：跳转、平移、锚定缩放、可打断的缓动过渡、`fit`、平移惯性、`prefers-reduced-motion`；手势是列表里的对象（`defaultGestures()` 即 `mountMapView` 的拖、捏、滚轮、键盘），`mountCameraView` 组合视口、控制器与手势。**`mountMapView` 字节不变。** `planeCameras` +158 B gzip（`fit`）。**局限**：无旋转/倾斜手势，缩放无惯性。
+- **新入口 `/overlays/pick`（`/overlays` 也导出）**（#108、#112）：以投影输出的 CSS 像素拾取点、线、已画路径与区域画家，`pickFirst` 按优先级、`pickNearest` 取最近；`pickLine` 不用 canvas。`/raster` 的 Worker 用同一 `hitPath` 拾取线（`serveMapRaster` +91 B gzip），面的结果不变。`./overlays` 整体 +1,356（`export *` 带上新拾取导出）。
+- **`borderClasses`**（#109）：区域画家按边界类别分别描边，`borderKinds` 按两侧种类命名；分类代码是独立导出，`createRegionPainter` 不用类别也 +208 B gzip。
+- **新入口 `/site` 与命令 `orbcraft-site`**（#105、#110，仅 Node）：由 `site.config.mjs` 生成 vercel.json，按 Vercel 规则路由（`routeVercel`）并对照构建产物检查；检查 .vercelignore 与授权记录；按路由的扩展名预压缩；按自己的 vercel.json 本地服务；用站点自己的 Playwright 做冒烟测试（经 `./perf` 启停浏览器）；检查器与内容守卫可扩展。`routeVercel` 不模拟 `cleanUrls`、`trailingSlash` 与旧 `routes`。
+- **`/bundler`**（#105）：`precompressAssets` 新选项 `extensions`（与 `vercelBrotliRoutes` 同一列表，与 `include` 同给时抛错），新导出 `PRECOMPRESS_DATA_EXTENSIONS`（`bin`、`pbf`、`wasm`、`geojson`、`topojson`）、`PRECOMPRESS_EXTENSIONS`、`extensionPattern`；两者默认行为不变。`./bundler` +152 B gzip。
+- **体积**（gzip，对照 0.16.0 tarball）：上面列出的之外，`.` +354、`./geodesy` +600、`./content` +1,223（`export *` 带上新导出，按名导入只带自己的）；其余 160 行在 3 B 以内。见[入口体积](docs/entry-sizes.md)。
 
 ### 0.16.0
 
