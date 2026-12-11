@@ -114,7 +114,9 @@ describe('vercelSiteConfig and lintVercelConfig', () => {
     const files = [...Array(50).keys()].map(i => `/assets/chunk${i}-AbCdEf12.js`).concat('/index.html')
     const issues = site.lintVercelConfig(site.vercelSiteConfig(), {files})
     expect(issues).toHaveLength(1)
-    expect(issues[0].message).toMatch(/^50 files: sent with Content-Encoding: br but not compressed \(is the build precompressed\?/)
+    // 0.19.0 (#143): a folder not yet precompressed is one warning that says what to run, not an error.
+    expect(issues[0]).toMatchObject({severity: 'warning'})
+    expect(issues[0].message).toMatch(/^\/assets is not precompressed: run orbcraft-site precompress/)
   })
   test('options: spa routes, hashed and data folders, extra keys', () => {
     const config = site.vercelSiteConfig({spa: ['/entries/:id'], hashed: ['/fonts'], data: ['/data', '/tiles'], framework: null, extra: {cleanUrls: false}})
@@ -255,7 +257,7 @@ describe('checkers and content guards', () => {
       let report = await site.runSiteChecks(config)
       expect(report.ran).toEqual(['vercel-json', 'vercelignore', 'licensing', 'names-only'])
       expect(report.issues.map(issue => `${issue.checker} ${issue.file} ${issue.message}`)).toEqual([
-        'vercel-json vercel.json vercel.json is missing: run orbcraft-site vercel',
+        'vercel-json vercel.json vercel.json is missing: run orbcraft-site vercel (or set deploy: false for a site that is never deployed)',
         'names-only content/pack.json entities[1].body: field body is not allowed',
       ])
       expect(site.writeSiteVercelJson(config)).toBe(false)
@@ -285,8 +287,9 @@ describe('orbcraft-site', () => {
       expect(run('vercel').stdout).toContain('vercel.json written')
       expect(run('vercel', '--check').status).toBe(0)
       const before = run('check')
-      expect(before.status).toBe(1)
-      expect(before.stderr).toMatch(/files: sent with Content-Encoding: br but not compressed/)
+      // 0.19.0 (#143): before precompression, one warning that says to run it; the check passes.
+      expect(before.status).toBe(0)
+      expect(before.stderr).toMatch(/\/assets is not precompressed: run orbcraft-site precompress/)
       expect(run('precompress').stdout).toContain('/assets: 3 files')
       const after = run('check')
       expect(after.stdout).toContain('checks vercel-json, vercelignore, licensing: ok')

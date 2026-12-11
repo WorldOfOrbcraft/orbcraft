@@ -7,6 +7,17 @@
 //   npx orbcraft-phone-perf --url https://example.org --pages /,/map [--runs 5] [--mark map-drawn] [--preset mobile]
 //   npx orbcraft-phone-perf --dist dist --pages /                     (serves the folder itself, .br/.gz beside files)
 //   other flags: --json out.json  --browser path/to/chrome  --settle 1500  --timeout 60000  --close-timeout 10000
+//   pages may be written without their slash (`--pages map,about`; `,` alone or `''` is the home page) and as
+//   `--pages=/map`; under Git Bash, whose MSYS layer rewrites `/map` into `C:/Program Files/Git/map`, the rewritten
+//   form is recognised and turned back (#134).
+//
+// A page that crashes, or a run that fails, is a failed sample (0.19.0, #121): it is recorded with its error, the
+// browser is started again if it went with it, and the other runs and pages go on; the medians are of the runs that
+// finished, `failed` counts the others, and the command exits 1 when any sample failed.
+//
+// Several sites measured at once (0.19.0): each run serves on a free port of its own (port 0) and starts a browser of
+// its own (a new profile each time); a script that must end one ends it by the process id it was given
+// (`browserPid(browser)`, `killProcessTree(pid)`), never by a command-line pattern, which would end other runs too.
 //
 // Node only. It drives Chromium through Playwright (`playwright-core`, `playwright` or `@playwright/test`, whichever the
 // site has; the library adds no dependency) and the Chrome DevTools Protocol. The browser is Playwright's Chromium, or
@@ -170,6 +181,33 @@ export async function closeBrowser(browser, {timeoutMs = CLOSE_TIMEOUT_MS, pid} 
   return {closed, killed}
 }
 
+/** The process id of a browser that launchBrowser started (undefined for others): what to end, and only that. */
+export function browserPid(browser) {
+  return launched.get(browser)?.pid
+}
+
+/**
+ * The page paths of a `--pages` value: split at `,` (and `;`, which MSYS writes between rewritten paths), each given
+ * its leading `/` when written without, an empty one being the home page. A path that Git Bash's MSYS layer rewrote
+ * (`/map` → `C:/Program Files/Git/map`) is turned back: the MSYS root is taken from EXEPATH (its `bin` stripped) or
+ * found as a `Git`, `msys64`, `msys32` or `cygwin64` folder. Another drive path is an error that says so (#134).
+ */
+export function pagePaths(value, env = process.env) {
+  const roots = []
+  if (env.EXEPATH) roots.push(String(env.EXEPATH).replace(/\\/g, '/').replace(/\/+$/, '').replace(/\/(?:usr\/)?bin$/i, ''))
+  if (env.MSYS_ROOT) roots.push(String(env.MSYS_ROOT).replace(/\\/g, '/').replace(/\/+$/, ''))
+  return String(value).split(/[,;]/).map(raw => {
+    let path = raw.trim().replace(/\\/g, '/')
+    if (/^[A-Za-z]:\//.test(path)) {
+      const root = roots.find(root => root && (path.toLowerCase().startsWith(root.toLowerCase() + '/') || path.toLowerCase() === root.toLowerCase()))
+      const found = root ? path.slice(root.length) : /^[A-Za-z]:\/(?:.*?\/)?(?:Git|msys64|msys32|cygwin64)(\/.*)?$/i.exec(path)?.[1]
+      if (found === undefined && !root) throw new Error(`orbcraft-phone-perf: page ${raw} is a Windows path; Git Bash rewrites /paths (write the pages without their slash, or set MSYS_NO_PATHCONV=1)`)
+      path = found ?? ''
+    }
+    return path.startsWith('/') ? path : '/' + path
+  })
+}
+
 /** Runs in the page before its scripts. */
 function observe() {
   const seen = window.__phonePerf = {fcp: null, lcp: null, longTasks: []}
@@ -197,9 +235,25 @@ async function visitPage(browser, url, options) {
   if (!preset) throw new Error(`Unknown preset ${options.preset}`)
   const mark = options.mark === undefined ? 'map-drawn' : options.mark
   const context = await browser.newContext({viewport: preset.viewport, deviceScaleFactor: preset.deviceScaleFactor, isMobile: preset.isMobile, hasTouch: preset.hasTouch})
+  let gone
   try {
     await context.addInitScript(observe)
     const page = await context.newPage()
+    // A crashed page answers nothing more: every wait below would last its whole time limit (#121).
+    let crashed
+    const crash = new Promise((_, fail) => {crashed = fail})
+    crash.catch(() => {})
+    page.once('crash', () => crashed(new Error(`orbcraft-phone-perf: the page crashed (${url})`)))
+    gone = () => crashed(new Error('orbcraft-phone-perf: the browser went away'))
+    browser.on?.('disconnected', gone)
+    return await Promise.race([measure(page, context, url, options, preset, mark), crash])
+  } finally {
+    if (gone) browser.off?.('disconnected', gone)
+    // A context that does not close goes with the browser.
+    await within(context.close(), options.closeTimeoutMs ?? CLOSE_TIMEOUT_MS)
+  }
+}
+async function measure(page, context, url, options, preset, mark) {
     const cdp = await context.newCDPSession(page)
     await cdp.send('Network.enable')
     await cdp.send('Network.setCacheDisabled', {cacheDisabled: true})
@@ -233,10 +287,6 @@ async function visitPage(browser, url, options) {
       if (start + duration - from > 50) tbt += start + duration - from - 50
     }
     return {fcp: seen.fcp, lcp: seen.lcp, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests}
-  } finally {
-    // A context that does not close goes with the browser.
-    await within(context.close(), options.closeTimeoutMs ?? CLOSE_TIMEOUT_MS)
-  }
 }
 
 /**
@@ -246,19 +296,30 @@ async function visitPage(browser, url, options) {
  */
 export async function measurePages(options) {
   const runs = Math.max(1, options.runs ?? 5)
-  const browser = options.browser ?? await launchBrowser(options.executablePath, {closeTimeoutMs: options.closeTimeoutMs})
+  const launch = () => launchBrowser(options.executablePath, {closeTimeoutMs: options.closeTimeoutMs})
+  let browser = options.browser ?? await launch()
   const rows = []
   try {
     for (const path of options.pages ?? ['/']) {
       const url = new URL(path, options.origin).href
       const samples = []
-      for (let run = 0; run < runs; run++) samples.push(await visit(browser, url, options))
+      for (let run = 0; run < runs; run++) {
+        // A failed run is a sample with its error; the rest go on (#121).
+        try {samples.push(await visit(browser, url, options))} catch (error) {
+          samples.push({error: String(error?.message ?? error).split('\n')[0]})
+          options.onFailure?.({page: path, run, error})
+          if (!options.browser && browser.isConnected?.() === false) {
+            await browser.close().catch(() => {})
+            browser = await launch()
+          }
+        }
+      }
       const of = key => median(samples.map(s => s[key]))
       const round = (value, digits = 0) => value === null ? null : +value.toFixed(digits)
       rows.push({
         page: path, preset: typeof options.preset === 'string' ? options.preset : options.preset ? 'custom' : 'mobile', runs,
         fcp: round(of('fcp')), lcp: round(of('lcp')), mark: round(of('mark')), markName: options.mark === undefined ? 'map-drawn' : options.mark,
-        marked: samples.filter(s => s.mark !== null).length, tbt: round(of('tbt')), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'), samples,
+        marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'), samples,
       })
     }
   } finally {
@@ -270,6 +331,8 @@ export async function measurePages(options) {
 function parse(argv) {
   const out = {}
   for (let i = 0; i < argv.length; i++) {
+    const equals = argv[i].indexOf('=')
+    if (argv[i].startsWith('--') && equals > 2) {out[argv[i].slice(2, equals)] = argv[i].slice(equals + 1); continue}
     if (!argv[i].startsWith('--') || i + 1 >= argv.length) throw new Error(`Unexpected argument ${argv[i]}`)
     out[argv[i].slice(2)] = argv[++i]
   }
@@ -282,12 +345,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const server = args.dist ? await serveStatic(args.dist) : null
   try {
     const rows = await measurePages({
-      origin: server ? server.origin : args.url, pages: (args.pages ?? '/').split(','), runs: Number(args.runs ?? 5),
+      origin: server ? server.origin : args.url, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5),
       mark: args.mark === 'none' ? null : args.mark, preset: args.preset ?? 'mobile', executablePath: args.browser,
       settleMs: args.settle ? Number(args.settle) : undefined, timeoutMs: args.timeout ? Number(args.timeout) : undefined,
       closeTimeoutMs: args['close-timeout'] ? Number(args['close-timeout']) : undefined,
+      onFailure: ({page, run, error}) => console.error(`${page} run ${run + 1}: ${String(error?.message ?? error).split('\n')[0]}`),
     })
     for (const {samples, ...row} of rows) console.log(JSON.stringify(row))
+    if (rows.some(row => row.failed)) process.exitCode = 1
     if (args.json) (await import('node:fs')).writeFileSync(args.json, JSON.stringify(rows, null, 2) + '\n')
   } catch (error) {
     console.error(error)

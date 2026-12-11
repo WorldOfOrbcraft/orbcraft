@@ -235,6 +235,11 @@ const probes = [
   ['/view/interact wheelZoom', './view/interact', ['wheelZoom']],
   ['/react/camera useCameraView', './react/camera', ['useCameraView']],
   ['/react/camera CameraView', './react/camera', ['CameraView']],
+  // 0.19.0 lib-sitekit (docs/sitekit-0190.md).
+  ['/site mapInteraction', './site', ['mapInteraction']],
+  ['/site checkNamesOnly', './site', ['checkNamesOnly']],
+  ['/site precompressState', './site', ['precompressState']],
+  ['/bundler routePreload', './bundler', ['routePreload']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

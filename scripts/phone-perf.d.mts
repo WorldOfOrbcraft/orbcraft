@@ -34,6 +34,13 @@ export declare function launchBrowser(executablePath?: string, options?: {closeT
  * launchBrowser, or any object with `close()` and the `pid` of its process.
  */
 export declare function closeBrowser(browser: {close(): Promise<unknown>}, options?: {timeoutMs?: number; pid?: number}): Promise<{closed: boolean; killed: boolean}>
+/** The process id of a browser that launchBrowser started; undefined for others (0.19.0). */
+export declare function browserPid(browser: unknown): number | undefined
+/**
+ * The page paths of a `--pages` value (0.19.0, #134): split at `,` and `;`, a missing leading `/` added, and a path
+ * that Git Bash's MSYS layer rewrote (`C:/Program Files/Git/map`) turned back into `/map`. Throws on another drive path.
+ */
+export declare function pagePaths(value: string, env?: Record<string, string | undefined>): string[]
 export interface VisitOptions {
   /** Default 'mobile'. */
   preset?: keyof typeof PRESETS | PhonePreset
@@ -47,6 +54,8 @@ export interface VisitOptions {
   closeTimeoutMs?: number
 }
 export interface Visit {
+  /** 0.19.0: set on a failed sample (a crashed page, a time limit, a browser gone), which has no measures. */
+  error?: string
   fcp: number | null
   lcp: number | null
   /** Start time of the mark, or null when the page did not set it in time. */
@@ -68,6 +77,8 @@ export interface PageMeasure {
   markName: string | null
   /** Runs in which the mark was set. */
   marked: number
+  /** 0.19.0 (#121): runs that failed (their samples carry `error`); the medians are of the others. */
+  failed: number
   tbt: number | null
   kb: number | null
   scriptKb: number | null
@@ -81,4 +92,6 @@ export declare function measurePages(options: VisitOptions & {
   runs?: number
   browser?: any
   executablePath?: string
+  /** 0.19.0: told of each failed run, which is recorded and passed over. */
+  onFailure?: (failure: {page: string; run: number; error: unknown}) => void
 }): Promise<PageMeasure[]>
