@@ -1,0 +1,250 @@
+import type {Claim, ContentEntity, ContentEvent, ContentPack, Dispersal, Placement, Region, RegionLayer} from './types'
+
+/**
+ * Search facets (0.18.0, `/content/search-facets`): values to filter search results by that are not reader text —
+ * how an item was placed, whether its names were checked, where its claims are found in their sources, the nature of
+ * its claims. They stay out of the full-text index (a reader typing "unverified" finds no 待核 place); a site builds
+ * them beside the index, saves them as JSON if it likes, and passes `facetFilter(...)` as a query's `where`.
+ *
+ * Extension point: a `FacetDefinition` is a name and functions from items to values; pass your own beside or instead
+ * of `PROVENANCE_FACETS`. The library is not changed to add one.
+ */
+
+export const SEARCH_FACETS_FORMAT = 'orbcraft.facets/v1'
+
+/**
+ * Facet values of a pack's items, JSON-safe and compact: `refs` lists each item with a value once, in pack order;
+ * `facets[name][value]` the positions in `refs` of the items that have the value, ascending.
+ */
+export interface SearchFacets {
+  format: typeof SEARCH_FACETS_FORMAT
+  refs: string[]
+  facets: Record<string, Record<string, number[]>>
+}
+/** The refs that have a value of a facet, in pack order. */
+export function facetRefs(facets: SearchFacets, facet: string, value: string): string[] {
+  return (facets.facets[facet]?.[value] ?? []).map(i => facets.refs[i])
+}
+
+/** What a facet's functions get besides the item. */
+export interface FacetContext {
+  pack: ContentPack
+  /** The pack's claims by id. */
+  claim(id: string): Claim | undefined
+  /** Claims whose `subject` is the ref. */
+  about(ref: string): readonly Claim[]
+  /**
+   * The claims of an item: those it lists (its own, its places', placements' and names', its legs') and those about
+   * its ref; computed once per item and shared by every facet.
+   */
+  claimsOf(item: ContentEntity | ContentEvent | Dispersal | RegionLayer, layer?: undefined): readonly Claim[]
+  claimsOf(item: Region, layer: RegionLayer): readonly Claim[]
+}
+type Values = Iterable<string> | undefined
+/**
+ * A facet: its name and, for each kind of item it covers, the values of an item. Items are those that
+ * `searchDocumentsOf` makes documents of, with the same refs (a layer or region without `ref` is
+ * `regionLayers/<layer>` or `regionLayers/<layer>/<region>`). Return nothing for an item without a value.
+ */
+export interface FacetDefinition {
+  name: string
+  entity?(entity: ContentEntity, context: FacetContext): Values
+  event?(event: ContentEvent, context: FacetContext): Values
+  dispersal?(dispersal: Dispersal, context: FacetContext): Values
+  regionLayer?(layer: RegionLayer, context: FacetContext): Values
+  region?(region: Region, layer: RegionLayer, context: FacetContext): Values
+}
+
+function* bases(...placements: (Placement | undefined)[]): Generator<string> {
+  for (const placement of placements) if (placement && typeof placement.basis === 'string') yield placement.basis
+}
+const regionRef = (layer: RegionLayer, region: Region) => region.ref ?? `regionLayers/${layer.id}/${region.id}`
+const layerRef = (layer: RegionLayer) => layer.ref ?? `regionLayers/${layer.id}`
+/** A facet over the claims of every item. */
+function claimFacet(name: string, values: (claims: readonly Claim[]) => Values): FacetDefinition {
+  return {
+    name,
+    entity: (e, c) => values(c.claimsOf(e)),
+    event: (e, c) => values(c.claimsOf(e)),
+    dispersal: (d, c) => values(c.claimsOf(d)),
+    regionLayer: (l, c) => values(c.claimsOf(l)),
+    region: (r, l, c) => values(c.claimsOf(r, l)),
+  }
+}
+
+/** `placement`: the bases of an item's placements (a region without its own takes its layer's). */
+export const placementFacet: FacetDefinition = {
+  name: 'placement',
+  entity: e => bases(...(e.places ?? []).map(p => p.placement)),
+  event: e => bases(e.placement),
+  dispersal: d => bases(...d.legs.flatMap(l => [l.from, l.to, ...(l.via ?? [])].map(a => a.placement))),
+  regionLayer: l => bases(l.placement),
+  region: (r, l) => bases(r.placement ?? l.placement),
+}
+/** `verification`: the verification states of an entity's names (`verified`, `unverified`); unset names add nothing. */
+export const verificationFacet: FacetDefinition = {
+  name: 'verification',
+  entity: e => (e.names ?? []).map(n => n.verification).filter((v): v is NonNullable<typeof v> => typeof v === 'string'),
+}
+/** `locator`: the locator kinds of the links of an item's claims (`book`, `game`, `page`, …). */
+export const locatorFacet: FacetDefinition = /* @__PURE__ */ claimFacet('locator', claims => claims.flatMap(c => c.links.map(l => l.locator?.kind).filter((k): k is string => typeof k === 'string')))
+/** `checked`: `yes` when a locator of the item's claims was checked in the source, `no` when one was listed and not checked. */
+export const checkedFacet: FacetDefinition = /* @__PURE__ */ claimFacet('checked', claims => claims.flatMap(c => c.links.flatMap(l => l.locator?.checked === undefined ? [] : [l.locator.checked ? 'yes' : 'no'])))
+/** `nature`: the natures of an item's claims (`scientific`, `editorial`, `illustrative`), kept apart as the model keeps them. */
+export const natureFacet: FacetDefinition = /* @__PURE__ */ claimFacet('nature', claims => claims.map(c => c.nature))
+/** `realm`: `realm` for entities that are realms off the map. */
+export const realmFacet: FacetDefinition = {name: 'realm', entity: e => e.realm ? ['realm'] : undefined}
+
+/** The provenance facets: placement, verification, locator, checked, nature, realm. */
+export const PROVENANCE_FACETS: readonly FacetDefinition[] = [placementFacet, verificationFacet, locatorFacet, checkedFacet, natureFacet, realmFacet]
+
+/** The claim ids an item lists. */
+function listed(item: ContentEntity | ContentEvent | Dispersal | RegionLayer | Region): (readonly string[] | undefined)[] {
+  const out: (readonly string[] | undefined)[] = [item.claims, (item as {placement?: Placement}).placement?.claims]
+  const e = item as ContentEntity
+  if (e.places) for (const p of e.places) out.push(p.claims, p.placement?.claims)
+  if (e.names) for (const n of e.names) out.push(n.claims)
+  const d = item as Dispersal
+  if (Array.isArray(d.legs)) for (const l of d.legs) out.push(l.claims)
+  return out
+}
+
+/**
+ * Facets of a pack's items (0.18.0), by the definitions given (default `PROVENANCE_FACETS`). Refs keep pack order and
+ * values the order they are first met. O(items + claims); the pack is not modified.
+ */
+export function searchFacetsOf(pack: ContentPack, definitions: readonly FacetDefinition[] = PROVENANCE_FACETS): SearchFacets {
+  const claims = new Map<string, Claim>(), about = new Map<string, Claim[]>()
+  for (const claim of pack.claims ?? []) {
+    claims.set(claim.id, claim)
+    const list = about.get(claim.subject)
+    if (list) list.push(claim); else about.set(claim.subject, [claim])
+  }
+  const memo = new Map<object, readonly Claim[]>()
+  const context: FacetContext = {
+    pack, claim: id => claims.get(id), about: ref => about.get(ref) ?? [],
+    claimsOf(item: ContentEntity | ContentEvent | Dispersal | RegionLayer | Region, layer?: RegionLayer) {
+      let out = memo.get(item)
+      if (out) return out
+      const found = new Set<Claim>()
+      for (const list of listed(item)) if (list) for (const id of list) {const claim = claims.get(id); if (claim) found.add(claim)}
+      const ref = layer ? regionRef(layer, item as Region) : 'regions' in item ? layerRef(item as RegionLayer) : (item as {ref?: string}).ref
+      if (ref) for (const claim of about.get(ref) ?? []) found.add(claim)
+      memo.set(item, out = [...found])
+      return out
+    },
+  }
+  const refs: string[] = [], position = new Map<string, number>()
+  const at = (ref: string) => {let i = position.get(ref); if (i === undefined) {position.set(ref, i = refs.length); refs.push(ref)} return i}
+  const facets: SearchFacets['facets'] = {}
+  for (const definition of definitions) {
+    const table: Record<string, number[]> = facets[definition.name] ??= {}
+    const add = (ref: string, values: Values) => {
+      if (!values) return
+      let i = -1
+      for (const value of values) {
+        const list = table[value] ??= []
+        if (i < 0) i = at(ref)
+        if (list[list.length - 1] !== i) list.push(i)
+      }
+    }
+    if (definition.entity) for (const e of pack.entities ?? []) add(e.ref, definition.entity(e, context))
+    if (definition.event) for (const e of pack.events ?? []) add(e.ref, definition.event(e, context))
+    if (definition.dispersal) for (const d of pack.dispersals ?? []) add(d.ref, definition.dispersal(d, context))
+    if (definition.regionLayer || definition.region) for (const l of pack.regionLayers ?? []) {
+      if (definition.regionLayer) add(layerRef(l), definition.regionLayer(l, context))
+      if (definition.region) for (const r of l.regions) add(regionRef(l, r), definition.region(r, l, context))
+    }
+  }
+  // Refs are numbered as first met, facet after facet: renumber in pack order (the order of every items' loop).
+  const order = new Map<string, number>()
+  const visit = (ref: string) => {if (position.has(ref) && !order.has(ref)) order.set(ref, order.size)}
+  for (const e of pack.entities ?? []) visit(e.ref)
+  for (const e of pack.events ?? []) visit(e.ref)
+  for (const d of pack.dispersals ?? []) visit(d.ref)
+  for (const l of pack.regionLayers ?? []) {visit(layerRef(l)); for (const r of l.regions) visit(regionRef(l, r))}
+  const sorted: string[] = new Array(refs.length)
+  const renumber = refs.map(ref => order.get(ref)!)
+  refs.forEach((ref, i) => {sorted[renumber[i]] = ref})
+  for (const table of Object.values(facets)) for (const value of Object.keys(table)) table[value] = table[value].map(i => renumber[i]).sort((a, b) => a - b)
+  return {format: SEARCH_FACETS_FORMAT, refs: sorted, facets}
+}
+
+/** Several facet tables as one (packs of a site): refs and values in the order given. */
+export function mergeSearchFacets(...tables: readonly SearchFacets[]): SearchFacets {
+  const refs: string[] = [], position = new Map<string, number>()
+  const facets: SearchFacets['facets'] = {}
+  for (const table of tables) {
+    const map = table.refs.map(ref => {let i = position.get(ref); if (i === undefined) {position.set(ref, i = refs.length); refs.push(ref)} return i})
+    for (const [name, values] of Object.entries(table.facets)) {
+      const into = facets[name] ??= {}
+      for (const [value, list] of Object.entries(values)) {
+        const merged = new Set(into[value] ?? [])
+        for (const i of list) merged.add(map[i])
+        into[value] = [...merged].sort((a, b) => a - b)
+      }
+    }
+  }
+  return {format: SEARCH_FACETS_FORMAT, refs, facets}
+}
+
+/** Wanted values by facet: any of a facet's values ("or"), every facet given ("and"). An empty list or none: no condition. */
+export type FacetSelection = Readonly<Record<string, readonly string[] | undefined>>
+
+/**
+ * A query's `where` for a selection (0.18.0): true for documents whose ref has, for every facet of the selection, one
+ * of its wanted values. `refs` are the index's (`index.refs`) or the documents' refs in the order given to
+ * `createScanSearch`. One pass over the selected refs and one Uint8Array of the documents, built here; the test
+ * itself allocates nothing. A facet the table does not have matches nothing.
+ */
+export function facetFilter(facets: SearchFacets, refs: readonly string[], selection: FacetSelection): ((doc: number) => boolean) | undefined {
+  const wanted = Object.entries(selection).filter(([, values]) => values && values.length) as [string, readonly string[]][]
+  if (!wanted.length) return undefined
+  // Documents of each facet ref: most refs are one document, so a second table holds only the repeats.
+  const first = new Int32Array(facets.refs.length).fill(-1), more = new Map<number, number[]>()
+  const position = new Map<string, number>()
+  facets.refs.forEach((ref, i) => position.set(ref, i))
+  refs.forEach((ref, d) => {
+    const i = position.get(ref)
+    if (i === undefined) return
+    if (first[i] < 0) first[i] = d
+    else {const list = more.get(i); if (list) list.push(d); else more.set(i, [d])}
+  })
+  // count[d]: the facets document d satisfies so far; each facet counts once per document.
+  const count = new Uint8Array(refs.length), seen = new Int32Array(refs.length).fill(-1)
+  const hit = (d: number, f: number) => {if (seen[d] !== f) {seen[d] = f; count[d]++}}
+  wanted.forEach(([name, values], f) => {
+    const table = facets.facets[name]
+    if (table) for (const value of values) for (const i of table[value] ?? []) {
+      if (first[i] >= 0) hit(first[i], f)
+      const list = more.get(i)
+      if (list) for (const d of list) hit(d, f)
+    }
+  })
+  const n = wanted.length
+  return doc => count[doc] === n
+}
+
+/**
+ * How many of the refs have each value of each facet (0.18.0): the numbers beside filter options, for every document
+ * or for the hits of a query. O(listed refs).
+ */
+export function facetCounts(facets: SearchFacets, refs?: Iterable<string>): Record<string, Record<string, number>> {
+  let only: Uint8Array | undefined
+  if (refs) {
+    const position = new Map<string, number>()
+    facets.refs.forEach((ref, i) => position.set(ref, i))
+    only = new Uint8Array(facets.refs.length)
+    for (const ref of refs) {const i = position.get(ref); if (i !== undefined) only[i] = 1}
+  }
+  const out: Record<string, Record<string, number>> = {}
+  for (const [name, values] of Object.entries(facets.facets)) {
+    const counts: Record<string, number> = out[name] = {}
+    for (const [value, list] of Object.entries(values)) {
+      let n = 0
+      if (only) {for (const i of list) n += only[i]} else n = list.length
+      counts[value] = n
+    }
+  }
+  return out
+}

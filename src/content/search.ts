@@ -39,6 +39,12 @@ export interface SearchQueryOptions {
   limit?: number
   /** Kinds to keep; `entity` also matches `entity:person`. */
   kinds?: readonly string[]
+  /**
+   * 0.18.0: keeps a document only when this returns true, given its position (in the index, or in the list given to
+   * `createScanSearch`) and ref. Filters that are not reader text (placement, verification: `facetFilter` of
+   * `/content/search-facets`) go here instead of into the index. A scan search asks before it reads a document.
+   */
+  where?: (doc: number, ref: string) => boolean
 }
 export interface IndexQueryOptions extends SearchQueryOptions {
   /**
@@ -366,6 +372,7 @@ export function searchContent(index: SearchIndex, query: string, options: IndexQ
         for (const want of keep) if (kind === want || (kind.length > want.length && kind.startsWith(want) && kind.charCodeAt(want.length) === 58)) {ok = true; break}
         if (!ok) continue
       }
+      if (options.where && !options.where(doc, index.refs[doc])) continue
       let bonus = 0
       for (const label of p.labels[doc]) {
         if (label === folded) {bonus = EXACT_BONUS; break}
@@ -554,6 +561,8 @@ export function createScanSearch(documents: readonly SearchDocument[], options: 
       // state[d]: the number of words found in document d so far, in order; -1 for a document that is not looked at.
       const state = new Int32Array(count), scores = new Float64Array(count), masks = new Int32Array(count), best = new Float64Array(count)
       if (keep) for (let d = 0; d < count; d++) if (!keeps(documents[d].kind, keep)) state[d] = -1
+      const where = queryOptions.where
+      if (where) for (let d = 0; d < count; d++) if (state[d] === 0 && !where(d, documents[d].ref)) state[d] = -1
       for (let w = 0; w < words.length; w++) {
         const word = words[w], length = word.length, wideWord = isWide(word)
         best.fill(-1)
