@@ -58,6 +58,12 @@ export interface RegionStyle {
    * canvas than the one drawn on.
    */
   unculled?: boolean
+  /**
+   * Tells the steps of a ring that are no boundary, which are then left out of the outlines (fills are unchanged):
+   * `isSeamStep` of `/content/antimeridian` for a layer cut there (`splitLayerAtAntimeridian`). `drawRegions` only:
+   * `drawPlaneRegions` draws plane frames, which have no seams.
+   */
+  seams?: (ax: number, ay: number, bx: number, by: number) => boolean
 }
 
 const SETTINGS = ['scale', 'translate', 'rotate', 'center', 'angle', 'parallels', 'precision', 'clipAngle', 'clipExtent', 'reflectX', 'reflectY'] as const
@@ -252,7 +258,7 @@ function drawnKey(projection: GeoProjection, box: readonly number[] | null, sphe
   return projectionKey(projection, box) + (sphere || !isSpherical(projection) ? '' : '|plain')
 }
 /** The paths kept for a layer under a projection: those of the last draw when the projection is as it was, else none yet. */
-function drawnFor(layer: RegionLayer, projection: GeoProjection, sphere: RegionSphere | null): DrawnCache {
+export function drawnFor(layer: RegionLayer, projection: GeoProjection, sphere: RegionSphere | null): DrawnCache {
   const count = layer.regions.length
   let cache = drawnCache.get(layer)
   if (!cache || cache.paths.length !== count) drawnCache.set(layer, cache = {key: '', box: layerBox(layer), geometry: new Array(count), paths: new Array(count), centroids: new Array(count)})

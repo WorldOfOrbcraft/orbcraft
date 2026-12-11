@@ -9,7 +9,7 @@ import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {canvasView, warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
 import type {MapKeepOut} from './layout'
-import {drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
+import {drawnFor, drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
 export {pickRegion, planeFrameProjection} from './regionDraw'
 export type {RegionStyle, WarmRegionOptions} from './regionDraw'
@@ -138,6 +138,17 @@ const sphereGiven = (canvas: SphereView | null): RegionSphere['given'] => (cache
   return given && canvas && !sphereSeen(sphereShapeOf(geometry), canvas) ? undefined : given
 }
 const sphereLabel: RegionSphere['label'] = (cache, i, geometry) => cache.given?.[i] ?? sphereShapeOf(geometry).wound
+/** The rings of `geometry` as lines broken at the steps `seams` tells. */
+function sphereEdge(geometry: Polygon | MultiPolygon, projection: GeoProjection, seams: NonNullable<RegionStyle['seams']>): Path2D {
+  const lines: Position[][] = [], edge = new Path2D()
+  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) for (const ring of polygon) {
+    ring.forEach((q, k) => {if (k && !seams(ring[k - 1][0], ring[k - 1][1], q[0], q[1])) lines[lines.length - 1].push(q); else lines.push([q])})
+  }
+  geoPath(projection, edge as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: lines})
+  return edge
+}
+/** The outline drawn for a region's path under `seams`: kept while the path is (a path is made for one projection). */
+const sphereEdges = new WeakMap<Path2D, [NonNullable<RegionStyle['seams']>, Path2D]>()
 const SPHERE: RegionSphere = {given: /* @__PURE__ */ sphereGiven(null), label: sphereLabel}
 /** What each layer's canvas was last made of, by the projection's settings and the rectangle, and what was seen of it. */
 const canvases = new WeakMap<RegionLayer, {key: string; view: SphereView | null}>()
@@ -177,7 +188,26 @@ function sphereOn(projection: GeoProjection, layer: RegionLayer, rect: readonly 
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
   // What reaches the canvas, with the widest stroke (#68).
   const seen = style.unculled || !isSpherical(projection) ? null : windowOf(ctx, style)
-  return drawRegionsWith(sphereOn(projection, layer, seen && [seen.x0, seen.y0, seen.x1, seen.y1]), ctx, projection, layer, style)
+  const sphere = sphereOn(projection, layer, seen && [seen.x0, seen.y0, seen.x1, seen.y1]), seams = style.seams
+  if (seams) {
+    // The outlines without seams are drawn in place of the paths' outlines: what draws the paths, shared with
+    // drawPlaneRegions, is left as it was. The paths are stroked in the order of the regions.
+    const given = ctx, paths = drawnFor(layer, projection, sphere).paths, regions = layer.regions
+    let j = 0
+    const stroke = (path: Path2D) => {
+      let kept = sphereEdges.get(path)
+      if (kept?.[0] !== seams) {
+        for (let n = 0; n < paths.length && paths[j] !== path; n++) j = (j + 1) % paths.length
+        sphereEdges.set(path, kept = [seams, paths[j] === path ? sphereEdge(regions[j].geometry, projection, seams) : path])
+      }
+      given.stroke(kept[1])
+    }
+    ctx = new Proxy(given as unknown as Record<PropertyKey, unknown>, {
+      get: (painter, key) => key === 'stroke' ? stroke : typeof painter[key] === 'function' ? (painter[key] as Function).bind(painter) : painter[key],
+      set: (painter, key, value) => (painter[key] = value, true),
+    }) as unknown as Painter
+  }
+  return drawRegionsWith(sphere, ctx, projection, layer, style)
 }
 
 /**
@@ -218,6 +248,12 @@ export interface RegionPainterOptions {
    * without projecting again. Plane frames never need it.
    */
   straightEdges?: boolean
+  /**
+   * Tells the steps of a ring that are no boundary, which are then not stroked, neither as borders nor in the hovered,
+   * selected and outlined regions (fills are unchanged): `isSeamStep` of `/content/antimeridian` for a layer cut there
+   * (`splitLayerAtAntimeridian`), whose parts meet along the antimeridian and the poles.
+   */
+  seams?: (ax: number, ay: number, bx: number, by: number) => boolean
 }
 export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
   /** Fill colour of a region. Undefined uses the default for its kind; null leaves it unfilled. */
@@ -233,6 +269,11 @@ export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
    * before it is.
    */
   labelKeepOut?: readonly MapKeepOut[]
+  /**
+   * An array the boxes of the labels placed are appended to, in the units of `labelKeepOut`, so that point labels
+   * placed afterwards can keep clear of them (`placeMapLabels(points, w, h, {keepOut: boxes})`).
+   */
+  labelBoxes?: MapKeepOut[]
 }
 export interface RegionOutlineStyle {
   stroke?: string
@@ -323,6 +364,8 @@ interface View {
   /** Whether a region, filled or outlined with a pen of this width, can reach the view. */
   reaches(i: number, width: number): boolean
   path(i: number): Path2D
+  /** The outline of a region without its seams (`seams`). */
+  edge(i: number): Path2D
   /** Border paths that a pen of this width brings into view, for the regions at a depth. */
   borders(depth: number | undefined, width: number): Path2D[]
   enter(): void
@@ -397,6 +440,18 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       }
     }
   }
+  const seams = options.seams
+  /** Calls `move` for the first point of a chain and after each seam (`seams`), and `line` for the other points. */
+  const trace = (refs: readonly number[], level: number, move: (x: number, y: number) => void, line: (x: number, y: number) => void) => {
+    let px = NaN, py = NaN
+    walk(refs, level, (x, y, first) => {(first || seams && seams(px, py, x, y) ? move : line)(x, y); px = x; py = y})
+  }
+  /** A region's rings at a level as lines broken at its seams. */
+  const pieces = (i: number, level: number): Position[][] => {
+    const out: Position[][] = []
+    for (const polygon of regions[i].arcs) for (const refs of polygon) trace(refs, level, (x, y) => {out.push([[x, y]])}, (x, y) => {out[out.length - 1].push([x, y])})
+    return out
+  }
   /** Arcs that bound the regions drawn at a depth (or all regions), each once. */
   const borderArcs = (depth: number | undefined): number[] => {
     const used = new Uint8Array(arcs.length)
@@ -442,7 +497,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           boxes[at * 4] = boxes[at * 4 + 1] = Infinity; boxes[at * 4 + 2] = boxes[at * 4 + 3] = -Infinity
         }
         const path = paths[at]
-        walk([a], level, (x, y, first) => first ? path.moveTo(x, y) : path.lineTo(x, y))
+        trace([a], level, (x, y) => path.moveTo(x, y), (x, y) => path.lineTo(x, y))
         if (arcBox[a * 4] < boxes[at * 4]) boxes[at * 4] = arcBox[a * 4]
         if (arcBox[a * 4 + 1] < boxes[at * 4 + 1]) boxes[at * 4 + 1] = arcBox[a * 4 + 1]
         if (arcBox[a * 4 + 2] > boxes[at * 4 + 2]) boxes[at * 4 + 2] = arcBox[a * 4 + 2]
@@ -485,11 +540,10 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     let mesh = meshLines.get(key)
     if (!mesh) {
       const list = borderArcs(depth)
-      meshLines.set(key, mesh = {arcs: list, lines: list.map(arc => {
-        const line: Position[] = []
-        walk([arc], level, (x, y) => {line.push([x, y])})
-        return line
-      })})
+      // A line for each piece of an arc between its seams, with the arc beside it.
+      const out: number[] = [], lines: Position[][] = []
+      for (const arc of list) trace([arc], level, (x, y) => {out.push(arc); lines.push([[x, y]])}, (x, y) => {lines[lines.length - 1].push([x, y])})
+      meshLines.set(key, mesh = {arcs: out, lines})
     }
     return mesh
   }
@@ -545,6 +599,11 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         level, transformed: true, pixelsPerUnit: scale, window, sees: i => within(strict, regionBox, i * 4),
         reaches: (i, width) => within(penned(width), regionBox, i * 4),
         path: i => framePath(level, i),
+        edge(i) {
+          const path = new Path2D()
+          for (const polygon of regions[i].arcs) for (const refs of polygon) trace(refs, level, (x, y) => path.moveTo(x, y), (x, y) => path.lineTo(x, y))
+          return path
+        },
         borders(depth, width) {
           const mesh = frameMesh(level, depth), out: Path2D[] = [], view = penned(width)
           for (let t = 0; t < mesh.paths.length; t++) if (within(view, mesh.boxes, t * 4)) out.push(mesh.paths[t])
@@ -615,6 +674,11 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (given) geoPath(projection, path as unknown as CanvasRenderingContext2D)(given)
         return path
       })(),
+      edge(i) {
+        const path = new Path2D()
+        geoPath(projection, path as unknown as CanvasRenderingContext2D)({type: 'MultiLineString', coordinates: pieces(i, level)})
+        return path
+      },
       borders(depth, width) {
         const seen = canvasFor(width), canvas = seen.view
         const name = `${depth ?? '*'}${canvas ? `/${seen.name}` : ''}`
@@ -686,6 +750,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       for (let k = 0; free && k < placed.length; k += 4) free = x0 >= placed[k + 2] || x1 <= placed[k] || y0 >= placed[k + 3] || y1 <= placed[k + 1]
       if (!free) continue
       placed.push(x0, y0, x1, y1)
+      style.labelBoxes?.push([x0, y0, x1, y1])
       ctx.fillText(text, pixel[0], pixel[1])
     }
     ctx.restore()
@@ -719,7 +784,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           const i = id === null || id === undefined ? undefined : byId.get(id)
           if (i === undefined || (depth !== undefined && depths[i] !== depth) || !view.reaches(i, width * factor)) continue
           ctx.strokeStyle = colour
-          view.stroke(view.path(i), width * factor)
+          view.stroke(seams ? view.edge(i) : view.path(i), width * factor)
         }
       }
       view.leave()
@@ -734,7 +799,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         const i = id === null || id === undefined ? undefined : byId.get(id)
         if (i === undefined || !view.reaches(i, width)) continue
         if (style.fill) {ctx.globalAlpha = style.fillOpacity ?? 0.25; ctx.fillStyle = style.fill; ctx.fill(view.path(i), 'evenodd')}
-        if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? '#ffd166'; view.stroke(view.path(i), width)}
+        if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? '#ffd166'; view.stroke(seams ? view.edge(i) : view.path(i), width)}
       }
       view.leave()
     },
