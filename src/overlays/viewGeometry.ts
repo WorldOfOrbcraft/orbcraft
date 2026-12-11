@@ -600,7 +600,7 @@ function sphereJudge(view: SphereView): (geometry: Geometry) => Geometry | null 
  * for d3 to draw. Without a clip rectangle d3 draws all of a line, and a part of it would start
  * its dashes elsewhere, so there a line is cut at the view only when `cut` is set.
  *
- * Points are returned as they are. What is kept between calls is kept per array of positions
+ * Points are returned as they are; `pointInView` tells of a point whether d3 draws it. What is kept between calls is kept per array of positions
  * and goes with it: a cap and the length of the longest edge for every 32 points of a line or
  * fewer on a sphere, and, from the second view that judges the line on, for the whole line and
  * every 8 such stretches of it, a box for every 32 edges of a long line on a plane, and for a
