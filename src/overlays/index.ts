@@ -10,6 +10,8 @@ export {planeGeometry} from './planeGeometry'
 export {pointInView} from './pointInView'
 export {drawPlaneRegions, warmPlaneRegionPaths} from './regionDraw'
 export {featurePaths, warmFeaturePaths, type FeaturePathOptions, type WarmFeatureOptions} from './featurePaths'
+export * from './pick'
+export {borderClasses, borderKinds, type RegionBorderStyle} from './borderClasses'
 export {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../core/framesConic'
 export {transverseMercatorFrame} from '../core/framesTransverse'
 
