@@ -360,6 +360,10 @@
       "types": "./dist/types/bundler/index.d.ts",
       "import": "./dist/bundler.js"
     },
+    "./site": {
+      "types": "./dist/types/site/index.d.ts",
+      "import": "./dist/site.js"
+    },
     "./perf": {
       "types": "./scripts/phone-perf.d.mts",
       "import": "./scripts/phone-perf.mjs"
@@ -481,6 +485,7 @@
   "bin": {
     "orbcraft-compat": "scripts/itowns-compat.mjs",
     "orbcraft-assets": "scripts/assets.mjs",
-    "orbcraft-phone-perf": "scripts/phone-perf.mjs"
+    "orbcraft-phone-perf": "scripts/phone-perf.mjs",
+    "orbcraft-site": "scripts/site.mjs"
   }
 }
