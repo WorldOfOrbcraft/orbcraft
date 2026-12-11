@@ -102,6 +102,9 @@ export const WEAKENINGS = [
   ['azimuthal-seam', 'an azimuthal map whose formula is known has no cut at the turned antimeridian', caps, ' && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {', ') {'],
   ['passage-asked', 'an edge along a turned meridian holds back the start only where d3 looks along it', caps, ' && passageAsked(t, x0, y0, z0, x, y, z)) {', ') {'],
   ['passage-box', 'd3 looks along an edge only when the codes of its ends share no bit', caps, ' || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))\n', ' || true\n'],
+  // 0.15.9 (#9): a point beyond the view, told without d3.
+  ['point-state', 'a point is unseen where the caps of the view tell it of a cap of no width', 'src/overlays/pointInView.ts', '    return state !== 0 && ', '    return '],
+  ['point-sides', 'a point beyond a side of the view is unseen', 'src/overlays/pointInView.ts', 'capBeyondSide(view.sides!, cap, 1)', 'capBeyondSide(view.sides!, cap, 0)'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
   ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), " frame: conicConformalFrame, latitudeRange", " latitudeRange"],
   ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), " frame: transverseMercatorFrame, bounds", " bounds"],

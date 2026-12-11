@@ -4,7 +4,8 @@ import {geoHammerRetroazimuthal} from 'd3-geo-projection'
 import {sphereView} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
-import {drawn, pointsOf, same} from './frame-corpus.mjs'
+import {AZIMUTHAL, CONIC, MONOTONE, OUTSIDE, PSEUDOCYLINDRICAL, TRANSVERSE, drawn, pointsOf, same} from './frame-corpus.mjs'
+import {pointInView} from '../../src/overlays/pointInView.ts'
 
 // 0.15.9 (docs/view-0159.md): the clip circle a map without a frame is culled under is asked of d3 with the clip
 // rectangle taken off and at a hundred-millionth of a radian (#46: Hammer retroazimuthal, whose clip circle lies about
@@ -219,5 +220,67 @@ describe('regions beyond a zoomed azimuthal view (#67)', () => {
     // along a turned meridian wherever it lay (1128 culled and 5338 given with that alone undone).
     expect(culled).toBeGreaterThanOrEqual(1130)
     expect(given).toBeLessThan(5100)
+  })
+})
+
+// #9: a Point d3 draws nothing of, told without d3 (pointInView, an export of its own: viewGeometry returns points as
+// they are and does not grow).
+describe('points beyond the view (#9)', () => {
+  const MAKERS = {...PSEUDOCYLINDRICAL, ...AZIMUTHAL, ...MONOTONE, ...CONIC, ...TRANSVERSE, ...OUTSIDE}
+  const run = framed => {
+    const random = generator(framed ? 9 : 90)
+    let points = 0, unseen = 0, told = 0, wrong = 0
+    for (const [name, make] of Object.entries(MAKERS)) {
+      for (let v = 0; v < 16; v++) {
+        const w = 200 + Math.floor(random() * 800), h = 200 + Math.floor(random() * 600)
+        const projection = make().rotate([random() * 360 - 180, random() * 160 - 80, v % 4 ? 0 : random() * 60 - 30])
+        if (name in AZIMUTHAL && v % 3 === 0) projection.clipAngle(20 + random() * 150)
+        projection.scale(80 * 2 ** (random() * 7)).translate([w * random(), h * random()]).clipExtent([[0, 0], [w, h]]).precision([0, 0.7, 2][v % 3])
+        const inView = framed ? pointInView(projection) : unframed(() => pointInView(projection))
+        for (let k = 0; k < 300; k++) {
+          let at
+          if (k % 2) at = [random() * 360 - 180, Math.asin(random() * 2 - 1) / RAD]
+          else {
+            // Near the view: a pixel up to half the view beyond it.
+            at = projection.invert?.([w * (random() * 2 - 0.5), h * (random() * 2 - 0.5)])
+            if (!at || !Number.isFinite(at[0]) || !Number.isFinite(at[1])) continue
+          }
+          points++
+          const shown = inView(at), marks = drawn(projection, {type: 'Point', coordinates: at})
+          if (!shown && marks.length) wrong++
+          if (!marks.length) {unseen++; if (!shown) told++}
+        }
+      }
+    }
+    return {points, unseen, told, wrong}
+  }
+  test('of points on 21 maps with their frames, none that d3 draws is told unseen, and four in five it does not draw are', () => {
+    const {points, unseen, told, wrong} = run(true)
+    expect(wrong).toBe(0)
+    expect(points).toBeGreaterThan(9000)
+    // 100800 points, 78008 that d3 draws nothing of, 63946 told (62243 without the sides of the view).
+    expect(unseen).toBe(78008)
+    expect(told).toBeGreaterThanOrEqual(63900)
+  })
+  test('without frames: none wrong either, and more than half told', () => {
+    const {unseen, told, wrong} = run(false)
+    expect(wrong).toBe(0)
+    // 78824 that d3 draws nothing of, 44206 told (38830 without the sides of the view).
+    expect(unseen).toBe(78824)
+    expect(told).toBeGreaterThanOrEqual(44100)
+  })
+  test('a plane, a view that cannot be told and a position that is not finite: true', () => {
+    const plane = {invert: () => [0, 0]}
+    expect(pointInView(plane)([500, 500])).toBe(true)
+    const own = geoEquirectangular().clipExtent([[0, 0], [10, 10]])
+    own.preclip(own.preclip())
+    expect(pointInView(own)([150, 0])).toBe(true)
+    const globe = geoOrthographic().rotate([0, 0]).clipExtent([[0, 0], [500, 500]])
+    for (const make of Object.values(MAKERS)) for (const scale of [100, 1000, 10000]) {
+      const inView = pointInView(make().rotate([30, 20]).scale(scale).translate([300, 200]).clipExtent([[0, 0], [600, 400]]))
+      for (const at of [[NaN, 0], [0, NaN], [Infinity, 0], [0, -Infinity], [NaN, NaN]]) expect(inView(at)).toBe(true)
+    }
+    expect(pointInView(globe)([180, 0])).toBe(false)
+    expect(pointInView(globe)([0, 0])).toBe(true)
   })
 })
