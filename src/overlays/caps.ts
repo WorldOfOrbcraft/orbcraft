@@ -408,7 +408,7 @@ export interface SphereView {
  *   over a cap that keeps clear of the poles and of the cut, the largest x is that of its
  *   easternmost longitude at the latitude nearest the equator when that longitude is east of the
  *   middle, and at the farthest latitude when it is west, and so on for the least x and for y;
- * - frames that read their own bounds (`FrameReading`, registered from `/overlays`): d3's conic
+ * - frames that read their own bounds (`FrameReading`: the conic and transverse frames of the core, which their definitions carry): d3's conic
  *   maps with any parallels, x = ρ(φ) sin nλ and y = ρ0 - ρ(φ) cos nλ with ρ monotone and |n|
  *   at most 1, bounded by the product of the ranges of ρ and of the sine and cosine of nλ; and
  *   transverse Mercator, which d3 makes by rolling the sphere a quarter turn more, x rising with
@@ -445,7 +445,7 @@ export interface ViewFrame {
   bottom: number
   /** What `beyondFrame` reads of the frame without the formula, from its first call on. */
   bounds?: FrameBounds
-  /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of `/overlays`), what it reads. */
+  /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of the core), what it reads. */
   reading?: FrameReading | null
   /** The turn of the sphere the map is the formula on: `rotate()`'s, or that turned by the frame's roll (`ProjectionFrame.roll`). */
   turned?: Rotation
