@@ -171,7 +171,9 @@ describe('seedPartition on a sphere', () => {
     expect(count(fine.layer)).toBeGreaterThan(count(result.layer) * 2)
   })
 
-  test('a cell larger than a hemisphere is refused, not cut short', () => {
-    expect(() => seedPartition({surface: 'sphere', seeds: [{id: 'a', point: [0, 0]}, {id: 'b', point: [90, 0]}], masks: [{id: 'w', geometry: world}], layer})).toThrow('smaller than a hemisphere')
+  test('a cell larger than a hemisphere is cut on the sphere (0.18.0; 0.16.0 refused it), not cut short', () => {
+    const {layer: two} = seedPartition({surface: 'sphere', seeds: [{id: 'a', point: [0, 0]}, {id: 'b', point: [90, 0]}], masks: [{id: 'w', geometry: world}], layer})
+    expect(checkRegionTopology(two)).toEqual([])
+    for (const r of two.regions) expect(regionSphericalArea(r, 1)).toBeCloseTo(2 * Math.PI, 9)
   })
 })

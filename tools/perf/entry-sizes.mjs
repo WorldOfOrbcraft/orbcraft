@@ -148,6 +148,11 @@ const probes = [
   ['/content/union unionRegions', './content/union', ['unionRegions']],
   ['/data/shapefile readDbf', './data/shapefile', ['readDbf']],
   ['/data/contours contourLines', './data/contours', ['contourLines']],
+  ['/guides nightHemisphere, scaleBar', './guides', ['nightHemisphere', 'scaleBar']],
+  ['/guides subsolarPoint, starDirection', './guides', ['subsolarPoint', 'starDirection']],
+  ['/geodesy/bodies bodyShape', './geodesy/bodies', ['bodyShape']],
+  ['/content/seeds seedPartition', './content/seeds', ['seedPartition']],
+  ['/content/sphere-surface sphereSurface', './content/sphere-surface', ['sphereSurface']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
