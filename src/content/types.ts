@@ -208,10 +208,32 @@ export interface WorldFrame {
   extent?: [number, number, number, number]
   unit?: string
   nature: 'measured' | 'editorial' | 'illustrative'
-  /** Parent frame for nested frames (a planet inside a galaxy plane), with its position there. */
-  parent?: {frame: string; position: LonLat}
+  /**
+   * Parent frame for nested frames (a planet inside a galaxy plane), with its position there and,
+   * since 0.16.0, how positions of this frame map into the parent (`frameToParent` of
+   * `/content/frames`). Without `link` the frame is a point of its parent at `position`.
+   */
+  parent?: {frame: string; position: LonLat; link?: FrameLink}
   claims?: string[]
 }
+/**
+ * How a child frame lies in its parent frame (0.16.0, `/content/frames`).
+ *
+ * - `local-plane`: a plane child is an azimuthal projection of a sphere parent about `center`
+ *   ([lon, lat] degrees on the parent): plane point `origin` (default [0, 0]) is the centre, a
+ *   plane unit is `metresPerUnit` metres on the ground at the centre (the scale), and the plane's
+ *   +y axis points at `rotation` degrees clockwise from north (default 0). Distances use the
+ *   parent's `radiusM`.
+ * - `affine`: a plane child in a plane parent: the child's [0, 0] is at `origin` of the parent, a
+ *   child unit is `scale` parent units, and the child's axes are turned `rotation` degrees
+ *   counter-clockwise (default 0).
+ * - `body`: the child is a body (a planet in a system plane) that is one point of the parent, at
+ *   `position`; positions on it go up to that point and nothing comes down.
+ */
+export type FrameLink =
+  | {kind: 'local-plane'; projection: 'azimuthal-equidistant' | 'orthographic' | 'azimuthal-equal-area' | 'stereographic' | 'gnomonic'; center: LonLat; origin?: LonLat; metresPerUnit: number; rotation?: number}
+  | {kind: 'affine'; origin: LonLat; scale: number; rotation?: number}
+  | {kind: 'body'}
 
 /**
  * Where a name comes from: `original` in the language the work was written in; `official` from
