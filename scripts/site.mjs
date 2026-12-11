@@ -9,12 +9,11 @@
 //   orbcraft-site smoke [--shots dir] [--origin url]   open every route in headless Chromium, fail on errors
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
 //   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget
-//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json]   measure pages (./perf) against perf.budgets
-//   common: --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
+//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json]   measure pages (./perf) against perf.budgets
+//   orbcraft-site upload [--json]           what the build uploads, in all and by top folder (after precompress)
+//   common: --help (or -h, also after a command), --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
 //   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
-import {existsSync, readFileSync} from 'node:fs'
-import {basename, dirname, join, resolve} from 'node:path'
-import {pathToFileURL} from 'node:url'
+import {readFileSync} from 'node:fs'
 
 const site = await import(new URL('../dist/site.js', import.meta.url).href)
 
@@ -22,6 +21,7 @@ function parse(argv) {
   const args = {_: []}
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
+    if (arg === '-h' || arg === '--help') { args.help = true; continue }
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
@@ -32,27 +32,29 @@ function parse(argv) {
   return args
 }
 
-async function loadConfig(path) {
-  const candidates = path ? [path] : ['site.config.mjs', 'site.config.js', ...(process.versions.bun ? ['site.config.ts'] : [])]
-  const found = candidates.map(file => resolve(file)).find(file => existsSync(file))
-  if (!found) throw new Error(`orbcraft-site: no ${candidates.join(', ')} here (pass --config)`)
-  const module = await import(pathToFileURL(found).href)
-  const config = module.default ?? module.config
-  if (!config || typeof config !== 'object') throw new Error(`orbcraft-site: ${found} has no default export`)
-  return {root: dirname(found), configFile: basename(found), ...config}
-}
+// The usage: the header's lines that show the commands; one command's lines for `orbcraft-site <command> --help`.
+const HEADER = readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1)
+const USAGE = HEADER.slice(0, HEADER.findIndex(line => !line.startsWith('//'))).slice(3).map(line => line.slice(3))
+const COMMON = USAGE.findIndex(line => line.trim().startsWith('common:'))
+const usage = command => 'Usage: orbcraft-site <command> [options]\n' + (command ? [...USAGE.filter(line => line.trim().startsWith(`orbcraft-site ${command} `)), ...USAGE.slice(COMMON)] : USAGE).join('\n')
 
 const print = issues => {
   for (const issue of issues) console[issue.severity === 'error' ? 'error' : 'warn'](`${issue.severity} ${issue.checker}${issue.file ? ` ${issue.file}` : ''}: ${issue.message}`)
 }
 
-const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf']
+const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf', 'upload']
+const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact'])
+const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 
 async function main() {
   const args = parse(process.argv.slice(2))
   const [command, ...rest] = args._
+  const unknown = Object.keys(args).filter(key => key !== '_' && !FLAGS.has(key))
+  if (unknown.length) { console.error(`orbcraft-site: unknown flag --${unknown[0]}\n${usage(COMMANDS.includes(command) ? command : undefined)}`); return 2 }
+  // --help prints to stdout and succeeds; no command or an unknown one prints to stderr (2 for an unknown one).
+  if (args.help) { console.log(usage(COMMANDS.includes(command) ? command : undefined)); return 0 }
   if (!COMMANDS.includes(command)) {
-    console.error(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('//')).slice(1, 15).map(line => line.slice(3)).join('\n'))
+    console.error(command ? `orbcraft-site: unknown command ${command}\n${usage()}` : usage())
     return command ? 2 : 0
   }
   if (command === 'licensing-template') {
@@ -60,7 +62,7 @@ async function main() {
     process.stdout.write(site.licensingTemplate(JSON.parse(readFileSync(rest[0], 'utf8'))))
     return 0
   }
-  const config = await loadConfig(args.config)
+  const config = await site.loadSiteConfig(typeof args.config === 'string' ? args.config : undefined)
   if (command === 'vercel') {
     if (config.deploy === false && !args.write) {
       console.log('deploy: false — no vercel.json is written; serve, smoke, perf and check use the rules in the configuration (--write writes it anyway)')
@@ -78,7 +80,13 @@ async function main() {
       // Already compressed (a packed .bin): Brotli gains nothing; another extension or folder keeps such files out.
       const flat = result?.files.filter(file => file.bytes >= 1024 && file.brotli >= file.bytes * 0.98) ?? []
       if (flat.length) console.warn(`${path}: ${flat.length} files do not shrink (already compressed?): ${flat.slice(0, 3).map(file => file.path).join(', ')}${flat.length > 3 ? ', …' : ''}`)
+      if (result) {
+        const zipped = result.files.filter(file => file.fallbackEncoding === 'gzip')
+        console.log(`${path}: uploads ${kib(result.upload)} for ${kib(result.bytes)} as built${zipped.length ? ` (${zipped.length} fallbacks stored gzip)` : ''}`)
+      }
     }
+    const upload = site.uploadSize(site.siteOutputDir(config))
+    console.log(`upload: ${upload.files} files, ${kib(upload.bytes)}`)
     return 0
   }
   if (command === 'check') {
@@ -89,13 +97,21 @@ async function main() {
   }
   // As deployed: the committed vercel.json; a site never deployed (deploy: false) or without one: the configuration's rules.
   const vercel = site.siteServeConfig(config) ?? undefined
-  const dir = join(config.root, (config.vercel && config.vercel.outputDirectory) || 'dist')
+  const dir = site.siteOutputDir(config)
+  if (command === 'upload') {
+    const upload = site.uploadSize(dir)
+    if (args.json) console.log(JSON.stringify(upload, null, 2))
+    else {
+      for (const [folder, bytes] of Object.entries(upload.byFolder).sort((a, b) => b[1] - a[1])) console.log(`${kib(bytes).padStart(12)}  ${folder}`)
+      console.log(`upload: ${upload.files} files, ${kib(upload.bytes)}`)
+    }
+    return 0
+  }
   if (command === 'size') {
     const precompressed = config.vercel === false ? undefined : site.precompressedFolders(config.vercel ?? {}).map(folder => folder.path)
     const report = site.measureFirstScreen(dir, {precompressed, ...(config.firstScreen || {})})
     if (args.json) console.log(JSON.stringify(report, null, 2))
     else {
-      const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
       for (const file of report.files) console.log(`${kib(file.size).padStart(10)}  ${kib(file.raw).padStart(10)} raw  ${file.path}`)
       print(report.issues)
       const limit = report.budget.total === undefined ? '' : ` of ${kib(report.budget.total)}`
@@ -107,9 +123,13 @@ async function main() {
     const options = config.perf ?? {}
     const {pagePaths} = await import('./phone-perf.mjs')
     const pages = args.pages !== undefined ? pagePaths(args.pages === true ? '/' : String(args.pages)) : options.pages ?? config.routes
-    const report = await site.measureSite({...options, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
+    const interactions = args.interact === undefined ? options.interactions
+      : args.interact === true || args.interact === 'default' ? {...(options.interactions && !Array.isArray(options.interactions) && typeof options.interactions === 'object' ? options.interactions : {})}
+      : JSON.parse(/^\s*[[{]/.test(String(args.interact)) ? String(args.interact) : readFileSync(String(args.interact), 'utf8'))
+    const report = await site.measureSite({...options, interactions, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
       ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel}),
-      onPage: row => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests`)})
+      onPage: row => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests${
+        row.interactions ? row.interactions.map(step => `\n  ${step.name}: latency p95 ${step.latencyP95} ms (max ${step.latencyMax}), frame gap p95 ${step.frameGapP95} ms, blocking ${step.blockingMs} ms${step.failed ? `, ${step.failed} failed: ${step.error}` : ''}`).join('') : ''}`)})
     print(report.issues)
     if (typeof args.json === 'string') (await import('node:fs')).writeFileSync(args.json, JSON.stringify(report.measures, null, 2) + '\n')
     console.log(`perf: ${report.measures.length} pages, ${report.issues.length} issues`)

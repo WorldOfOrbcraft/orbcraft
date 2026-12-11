@@ -19,6 +19,7 @@ import {declaredNames, propertyTargets, references, type Context, type Node} fro
 export {copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, DEFAULT_LIBRARY_COPY_MAX_BYTES, defaultCopyMaxBytes, isLibraryModule, type CopiedChunk, type CopyCandidate, type CopyChunksOptions, type CopySharedChunksOptions, type CopySharedChunksPlugin} from './copy'
 export {renameChanged, hashIn, type HashedChunk, type RenamedFile, type RenameOptions, type RenameResult} from './rename'
 export {ACCEPTS_BROTLI, extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, PRECOMPRESS_FILES, precompressAssets, vercelBrotliRoutes, type PrecompressedFile, type PrecompressOptions, type PrecompressResult, type VercelBrotliOptions, type VercelRoutes} from './precompress'
+export {compressStored, storeCompressed, type StoreCompressedOptions, type StoreCompressedPlugin, type StoredFile} from './stored'
 export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 

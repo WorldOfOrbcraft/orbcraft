@@ -4,12 +4,25 @@
 // runs use. It stands in for the sites' Lighthouse scripts, without Lighthouse: there is no score and no CLS, and the
 // numbers are comparable between sites and versions because the preset and the median are fixed. Node only.
 
+import type {InteractionStep} from '../perf/steps'
 import type {SiteIssue, VercelConfig} from './vercel'
 
 /** Upper limits of a page's medians; any unset is not checked. Milliseconds, kB (1,000 bytes as ./perf counts) and counts. */
-export interface PerfBudget {fcp?: number; lcp?: number; mark?: number; tbt?: number; kb?: number; scriptKb?: number; requests?: number}
+export interface PerfBudget {
+  fcp?: number; lcp?: number; mark?: number; tbt?: number; kb?: number; scriptKb?: number; requests?: number
+  /** 0.20.0 (#163): each timed step's latency p95 (input to the end of the next frame), milliseconds. */
+  interaction?: number
+  /** 0.20.0: each timed step's frame gap p95, milliseconds. */
+  frameGap?: number
+}
+/** 0.20.0 (#163): one step's medians over the runs, as ./perf's measurePages gives them with `interactions`. */
+export interface InteractionMeasure {name: string; runs: number; failed: number; inputs: number | null; latencyP95: number | null; latencyMax: number | null; frameGapP95: number | null; blockingMs: number | null; error?: string}
+/** What to time on each page: true for the default steps, the steps, or the map they act on with them. */
+export type PerfInteractions = boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number}
 /** One page's medians, as ./perf's measurePages gives them. */
-export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; /** 0.19.0: runs that failed (a crashed page); the medians are of the others. */ failed?: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null}
+export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; /** 0.19.0: runs that failed (a crashed page); the medians are of the others. */ failed?: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null
+  /** 0.20.0: with `interactions`, each step's medians. */
+  interactions?: InteractionMeasure[]}
 export interface SitePerfOptions {
   /** Paths to measure; default the configuration's routes, else `/`. */
   pages?: readonly string[]
@@ -23,6 +36,12 @@ export interface SitePerfOptions {
   timeoutMs?: number
   /** One budget for every page, or budgets by page path (`'*'` for the rest). */
   budgets?: PerfBudget | Readonly<Record<string, PerfBudget>>
+  /**
+   * 0.20.0 (#163): steps timed on each page after its mark (./perf/steps: tap, drag, wheel, select, press, click, wait,
+   * or a function of the site's own), the same descriptions mapInteraction takes; checked against `interaction` and
+   * `frameGap` budgets.
+   */
+  interactions?: PerfInteractions
   /** A page whose mark was not set in every run is an error. Default true when `mark` names one (./perf looks for `map-drawn` otherwise, not required). */
   requireMark?: boolean
 }
@@ -33,8 +52,8 @@ export interface PerfMeasureModule {
   closeBrowser(browser: unknown): Promise<unknown>
 }
 
-const METRICS: readonly (keyof PerfBudget)[] = ['fcp', 'lcp', 'mark', 'tbt', 'kb', 'scriptKb', 'requests']
-const UNITS: Record<keyof PerfBudget, string> = {fcp: 'ms', lcp: 'ms', mark: 'ms', tbt: 'ms', kb: 'kB', scriptKb: 'kB', requests: ''}
+const METRICS = ['fcp', 'lcp', 'mark', 'tbt', 'kb', 'scriptKb', 'requests'] as const
+const UNITS: Record<(typeof METRICS)[number], string> = {fcp: 'ms', lcp: 'ms', mark: 'ms', tbt: 'ms', kb: 'kB', scriptKb: 'kB', requests: ''}
 const isByPage = (budgets: SitePerfOptions['budgets']): budgets is Readonly<Record<string, PerfBudget>> =>
   !!budgets && Object.keys(budgets).some(key => key.startsWith('/') || key === '*')
 
@@ -52,6 +71,12 @@ export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: Site
       if (limit === undefined) continue
       if (value === null) issues.push({checker: 'perf', severity: 'warning', file: row.page, message: `${metric} was not measured`})
       else if (value > limit) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `${metric} ${value}${UNITS[metric]} > budget ${limit}${UNITS[metric]} (${row.preset}, median of ${row.runs})`})
+    }
+    for (const step of row.interactions ?? []) {
+      if (step.failed) issues.push({checker: 'perf', severity: step.failed >= step.runs ? 'error' : 'warning', file: row.page, message: `${step.name}: failed in ${step.failed} of ${step.runs} runs (${step.error})`})
+      for (const [limit, value, what] of [[budget.interaction, step.latencyP95, 'latency p95'], [budget.frameGap, step.frameGapP95, 'frame gap p95']] as const) {
+        if (limit !== undefined && value !== null && value > limit) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `${step.name}: ${what} ${value}ms > budget ${limit}ms (${row.preset}, median of ${step.runs})`})
+      }
     }
   }
   return issues
@@ -82,7 +107,8 @@ export async function measureSite(options: SitePerfOptions & {dist?: string; ver
     // One page at a time, so each is reported as soon as it is measured.
     for (const page of pages) {
       const [row] = await perf.measurePages({origin: options.origin ?? served!.origin, pages: [page], runs: options.runs ?? 5, preset: options.preset ?? 'mobile',
-        ...(options.mark !== undefined ? {mark: options.mark} : {}), settleMs: options.settleMs, timeoutMs: options.timeoutMs, browser})
+        ...(options.mark !== undefined ? {mark: options.mark} : {}), settleMs: options.settleMs, timeoutMs: options.timeoutMs, browser,
+        ...(options.interactions ? {interactions: options.interactions} : {})})
       const {samples: _, ...measure} = row
       measures.push(measure)
       options.onPage?.(measure)

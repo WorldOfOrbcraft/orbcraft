@@ -8,7 +8,7 @@
 //   mode of ./content, or any site's own rule, is one line of configuration;
 // - the smoke test takes checks of its own (./smoke `SmokeCheck`).
 
-import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs'
+import {closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync} from 'node:fs'
 import {join, relative} from 'node:path'
 import {PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets, type PrecompressResult} from '../bundler/precompress'
 import {checkVercelIgnore, type VercelIgnoreOptions} from './ignore'
@@ -107,6 +107,38 @@ export function listOutput(dir: string): string[] {
   return out.sort()
 }
 
+/** The first two bytes of a file, or null. */
+function fileHead(file: string): Uint8Array | null {
+  let fd: number | undefined
+  try {
+    fd = openSync(file, 'r')
+    const head = new Uint8Array(2)
+    return readSync(fd, head, 0, 2, 0) === 2 ? head : null
+  } catch { return null } finally { if (fd !== undefined) closeSync(fd) }
+}
+
+/**
+ * What a build uploads (0.20.0, #177): its files' bytes, in all and by top folder (`/assets-br`, `/assets-identity`,
+ * `/` for the files at the top). For host limits on upload size; precompression adds the Brotli copies.
+ */
+export function uploadSize(dir: string): {bytes: number; files: number; byFolder: Record<string, number>} {
+  const byFolder: Record<string, number> = {}
+  let bytes = 0, files = 0
+  const walk = (at: string, folder: string | null) => {
+    for (const entry of readdirSync(at, {withFileTypes: true})) {
+      const path = join(at, entry.name)
+      if (entry.isDirectory()) walk(path, folder ?? '/' + entry.name)
+      else if (entry.isFile()) {
+        const size = statSync(path).size
+        bytes += size; files++
+        byFolder[folder ?? '/'] = (byFolder[folder ?? '/'] ?? 0) + size
+      }
+    }
+  }
+  if (existsSync(dir)) walk(dir, null)
+  return {bytes, files, byFolder}
+}
+
 /** The vercel.json a configuration writes, or null for `vercel: false`. */
 export function siteVercelConfig(config: SiteConfig): VercelConfig | null {
   if (config.vercel === false) return null
@@ -134,7 +166,7 @@ export const SITE_CHECKERS: readonly SiteChecker[] = [
     const issues: SiteIssue[] = []
     const options = context.config.vercel || {}
     const lint = (config: VercelConfig) => lintVercelConfig(config, {routes: context.config.routes, data: options.data, files: context.built ? context.files() : undefined,
-      precompressed: precompressedFolders(options).map(folder => folder.path)})
+      precompressed: precompressedFolders(options).map(folder => folder.path), head: context.built ? path => fileHead(join(context.dist, path.slice(1))) : undefined})
     const text = context.read('vercel.json')
     if (context.config.deploy === false) {
       // Never deployed: the rules live in the configuration; a file left beside it must not say otherwise (#147).
@@ -234,7 +266,7 @@ export async function precompressSite(config: SiteConfig, options: {quality?: nu
     const dir = join(dist, folder.path.slice(1))
     // A folder with no file to compress (a site with no JSON content yet) is passed over, not an error.
     const has = existsSync(dir) && listOutput(dir).some(path => extensions.some(extension => path.toLowerCase().endsWith('.' + extension.toLowerCase())))
-    out.push({path: folder.path, result: has ? await precompressAssets({dir, extensions, ...options}) : null})
+    out.push({path: folder.path, result: has ? await precompressAssets({dir, extensions, gzipFallback: vercel.gzipFallback, ...options}) : null})
   }
   return out
 }

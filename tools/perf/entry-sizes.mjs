@@ -243,6 +243,13 @@ const probes = [
   ['/site checkNamesOnly', './site', ['checkNamesOnly']],
   ['/site precompressState', './site', ['precompressState']],
   ['/bundler routePreload', './bundler', ['routePreload']],
+  // 0.20.0 lib-tooling-0200: interaction steps (#163), the stored-binary loader and plugin (#169), the upload size (#177).
+  ['/perf/steps runInteractionStep', './perf/steps', ['runInteractionStep']],
+  ['/perf/steps measureInteractions', './perf/steps', ['measureInteractions']],
+  ['/data/bytes fetchBytes', './data/bytes', ['fetchBytes']],
+  ['/bundler storeCompressed', './bundler', ['storeCompressed']],
+  ['/site uploadSize', './site', ['uploadSize']],
+  ['/site loadSiteConfig', './site', ['loadSiteConfig']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
