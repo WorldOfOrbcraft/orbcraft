@@ -52,8 +52,12 @@ export interface MapRaster<P = unknown> {
    * the next one comes. A frame of a map of a sphere is drawn as it is.
    */
   paint(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, camera?: Camera): boolean
-  /** The id of what is drawn topmost under a pixel (CSS pixels) of the last frame, as the Worker's `draw` returned its hits; null for none. */
-  pick(pixel: Pixel): Promise<string | null>
+  /**
+   * The id of what is drawn topmost under a pixel (CSS pixels from the canvas's top left) of the last frame, as the
+   * Worker's `draw` returned its hits; null for none. Lines (`RasterHit.line`) are found within `tolerance` CSS pixels
+   * of their stroke (default 0), as `pathPicker` of `./overlays/pick` finds them on the page.
+   */
+  pick(pixel: Pixel, options?: {tolerance?: number}): Promise<string | null>
   /** Closes the last frame's bitmap and stops answering; the Worker is the page's to terminate. */
   dispose(): void
 }
@@ -145,7 +149,7 @@ export function createMapRaster<P = unknown>(worker: RasterPort): MapRaster<P> {
       } else ctx.drawImage(bitmap, 0, 0, width, height)
       return true
     },
-    pick: pixel => last ? ask<string | null>({t: 'pick', id: ++next, frame: last.frame, pixel: [pixel[0], pixel[1]]}) : Promise.resolve(null),
+    pick: (pixel, options) => last ? ask<string | null>({t: 'pick', id: ++next, frame: last.frame, pixel: [pixel[0], pixel[1]], tolerance: options?.tolerance}) : Promise.resolve(null),
     dispose() {
       if (disposed) return
       disposed = true

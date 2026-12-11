@@ -2,6 +2,7 @@ import type {GeoProjection} from 'd3-geo'
 import {createProjection} from '../core/projection'
 import type {Viewport} from '../core/types'
 import {createPlaneProjection} from '../view/planeCamera'
+import {hitPath} from '../overlays/pickPath'
 import type {FromWorker, RasterProjection, RasterRequest, ToWorker} from './protocol'
 
 // The Worker's side of `./raster` (0.16.0, #90): decodes the page's data files with the page's own `decode`, draws
@@ -21,8 +22,12 @@ export interface RasterDraw<D, P> {
   data: ReadonlyMap<string, D>
   request: RasterRequest<P>
 }
-/** A thing drawn that `pick` may find: its id and its path in CSS pixels, as `drawRegions` returns paths. */
-export interface RasterHit {id: string; path: Path2D}
+/**
+ * A thing drawn that `pick` may find: its id and its path in CSS pixels, as `drawRegions` returns paths. Since 0.17.0 a
+ * line (`line: true`, drawn `width` CSS pixels wide) is found within the pick's tolerance of its stroke, as
+ * `pathPicker` of `./overlays/pick` finds it on the page; other paths by their fill (even-odd).
+ */
+export interface RasterHit {id: string; path: Path2D; line?: boolean; width?: number}
 
 export interface MapRasterService<D, P> {
   /** Turns a data file into what `draw` reads (`decodeRecords`, `decodeRegionTopology` and painters made of it, ...). */
@@ -69,7 +74,7 @@ const makeProjection = (spec: RasterProjection, viewport: Viewport): GeoProjecti
 export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, scope: RasterScope = globalThis as unknown as RasterScope): void {
   const data = new Map<string, D>()
   let canvas: OffscreenCanvas | null = null, ctx: OffscreenCanvasRenderingContext2D | null = null
-  let hits: readonly RasterHit[] = [], hitFrame = 0, hitRatio = 1, decodeMs = 0
+  let hits: readonly RasterHit[] = [], hitFrame = 0, decodeMs = 0
   const reply = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer)
   // One message at a time, in order: a load finishes decoding before the render after it draws.
   let chain: Promise<unknown> = Promise.resolve()
@@ -114,7 +119,7 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
         ctx.save()
         const found = service.draw(ctx, {projection, viewport: request.viewport, pixelRatio: ratio, params: request.params as P, data, request: request as RasterRequest<P>})
         ctx.restore()
-        hits = found ?? []; hitFrame = message.id; hitRatio = ratio
+        hits = found ?? []; hitFrame = message.id
         const bitmap = canvas.transferToImageBitmap(), spent = decodeMs
         decodeMs = 0
         return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent}, [bitmap])
@@ -122,11 +127,9 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
       case 'pick': {
         let id: string | null = null
         if (ctx && message.frame === hitFrame) {
-          ctx.save()
-          ctx.setTransform(hitRatio, 0, 0, hitRatio, 0, 0)
-          const x = message.pixel[0] * hitRatio, y = message.pixel[1] * hitRatio
-          for (let i = hits.length - 1; i >= 0; i--) if (ctx.isPointInPath(hits[i].path, x, y, 'evenodd')) {id = hits[i].id; break}
-          ctx.restore()
+          // CSS pixels against paths in CSS pixels, the transform reset: as `hitPath` does on the page.
+          const i = hitPath(ctx, hits, message.pixel[0], message.pixel[1], message.tolerance ?? 0)
+          if (i >= 0) id = hits[i].id
         }
         return reply({t: 'done', id: message.id, value: id})
       }

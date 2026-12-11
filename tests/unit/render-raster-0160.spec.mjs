@@ -33,12 +33,21 @@ class Points {
   closePath() {}
 }
 function context(canvas) {
-  const calls = []
+  const calls = [], saved = []
   let m = [1, 0, 0, 1, 0, 0]
   return new Proxy({
     canvas, calls,
     getTransform: () => ({a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5]}),
     setTransform: (...t) => {m = t; calls.push(['setTransform', ...t])},
+    // As a canvas: the transform is part of the saved state (0.17.0: picking resets it and tests CSS pixels).
+    resetTransform: () => {m = [1, 0, 0, 1, 0, 0]},
+    save() {saved.push(m)}, restore() {m = saved.pop() ?? m},
+    // Within half the line width of a horizontal line through the path's points (enough for the line picked below).
+    isPointInStroke(path, x, y) {
+      const py = (y - m[5]) / m[3], px = (x - m[4]) / m[0], xs = path.points.map(p => p[0])
+      return path.points.some(p => Math.abs(p[1] - py) <= this.lineWidth / 2) && px >= Math.min(...xs) && px <= Math.max(...xs)
+    },
+    lineWidth: 1,
     isPointInPath(path, x, y) {
       const px = (x - m[4]) / m[0], py = (y - m[5]) / m[3], xs = path.points.map(p => p[0]), ys = path.points.map(p => p[1])
       return px >= Math.min(...xs) && px <= Math.max(...xs) && py >= Math.min(...ys) && py <= Math.max(...ys)
@@ -76,6 +85,24 @@ const regions = [{id: 'a', name: {en: 'A'}, geometry: square(-71, 42, 1)}, {id: 
 const request = (camera, params) => ({projection: {kind: 'map', id: 'orthographic', camera}, viewport: {width: 400, height: 300}, pixelRatio: 2, params})
 
 describe('createMapRaster and serveMapRaster', () => {
+  test('0.17.0: a line is picked within the tolerance of its stroke, in CSS pixels whatever the pixel ratio', async () => {
+    const [page, worker] = pair()
+    serveMapRaster({
+      decode: () => null,
+      draw() {
+        const road = new Path2D(); road.moveTo(100, 150); road.lineTo(300, 150)
+        return [{id: 'road', path: road, line: true, width: 2}]
+      },
+    }, worker)
+    const raster = createMapRaster(page)
+    await raster.render(request({longitude: 0, latitude: 0, zoom: 1}))
+    expect(await raster.pick([200, 151])).toBe('road')
+    expect(await raster.pick([200, 155])).toBeNull()
+    expect(await raster.pick([200, 155], {tolerance: 4})).toBe('road')
+    expect(page.posted.at(-1).message.tolerance).toBe(4)
+    raster.dispose()
+  })
+
   test('the Worker says it can draw, decodes moved bytes, draws at the pixel ratio and picks', async () => {
     const {page, raster} = setup()
     expect(await raster.supported).toBe(true)
