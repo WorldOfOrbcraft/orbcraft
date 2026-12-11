@@ -127,30 +127,30 @@ globalThis.orbcraftMaps = {
   aitoff: () => import('${entryFile('aitoff')}'),
 }
 `
-async function site(bundler, plugins) {
-  const dir = work('bundler-copy-names-')
-  try {
-    const input = join(dir, 'main.js'), out = join(dir, 'out')
-    writeFileSync(input, app)
-    writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
-    if (bundler === 'rollup') {
-      const bundle = await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}})
-      await bundle.write({dir: out, format: 'es', entryFileNames: '[name]-[hash].js', chunkFileNames: '[name]-[hash].js'})
-    } else {
-      await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {outDir: out, emptyOutDir: true, minify: true, manifest: true}})
-    }
-    return {out: Object.fromEntries(files(out).map(name => [name, readFileSync(join(out, name), 'utf8')])), dir}
-  } catch (error) { rmSync(dir, {recursive: true, force: true}); throw error }
+// All builds of one test share a directory: from Vite 8.4 (Rolldown 1.4) a chunk's hash also follows the project's
+// root, so the same code built in two directories has two names, and a comparison of names across them would be empty.
+async function site(bundler, plugins, dir) {
+  const input = join(dir, 'main.js'), out = join(dir, 'out')
+  rmSync(out, {recursive: true, force: true})
+  writeFileSync(input, app)
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><script type="module" src="./main.js"></script>')
+  if (bundler === 'rollup') {
+    const bundle = await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}})
+    await bundle.write({dir: out, format: 'es', entryFileNames: '[name]-[hash].js', chunkFileNames: '[name]-[hash].js'})
+  } else {
+    await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {outDir: out, emptyOutDir: true, minify: true, manifest: true}})
+  }
+  return {out: Object.fromEntries(files(out).map(name => [name, readFileSync(join(out, name), 'utf8')])), dir}
 }
 const hashed = name => /-[\w-]{8}\.js$/.test(name)
 
 describe('a file name means one content, with copySharedChunks() and without (#65)', () => {
   for (const bundler of ['rollup', 'vite']) test(bundler === 'rollup' ? 'Rollup' : 'Vite 8 (Rolldown), minified, with its HTML, manifest and preload lists', async () => {
-    const copied = [], renamed = []
-    const off = await site(bundler, [splitModules()])
-    const on = await site(bundler, [splitModules(), copySharedChunks({onCopy: list => copied.push(...list), onRename: list => renamed.push(...list)})])
-    const again = await site(bundler, [splitModules(), copySharedChunks()])
+    const copied = [], renamed = [], dir = work('bundler-copy-names-')
     try {
+      const off = await site(bundler, [splitModules()], dir)
+      const again = await site(bundler, [splitModules(), copySharedChunks()], dir)
+      const on = await site(bundler, [splitModules(), copySharedChunks({onCopy: list => copied.push(...list), onRename: list => renamed.push(...list)})], dir)
       expect(copied.flatMap(c => c.into).length).toBe(3)
       // Every changed chunk has a name the build without the plugin does not have.
       for (const name of copied.flatMap(c => c.into)) {
@@ -185,7 +185,7 @@ describe('a file name means one content, with copySharedChunks() and without (#6
         expect(manifest['main.js']?.dynamicImports ?? Object.values(manifest).find(e => e.isEntry).dynamicImports).toHaveLength(3)
       }
     } finally {
-      for (const run of [off, on, again]) rmSync(run.dir, {recursive: true, force: true})
+      rmSync(dir, {recursive: true, force: true})
     }
   }, 180000)
 })
