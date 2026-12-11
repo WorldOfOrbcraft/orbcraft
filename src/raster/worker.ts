@@ -1,0 +1,135 @@
+import type {GeoProjection} from 'd3-geo'
+import {createProjection} from '../core/projection'
+import type {Viewport} from '../core/types'
+import {createPlaneProjection} from '../view/planeCamera'
+import type {FromWorker, RasterProjection, RasterRequest, ToWorker} from './protocol'
+
+// The Worker's side of `./raster` (0.16.0, #90): decodes the page's data files with the page's own `decode`, draws
+// frames with the page's own `draw` on an OffscreenCanvas, and sends each frame to the page as an ImageBitmap,
+// transferred. What `draw` returns as hits ({id, path}) answers `pick`.
+
+export type {RasterProjection, RasterRequest} from './protocol'
+
+/** What the Worker's `draw` is given. */
+export interface RasterDraw<D, P> {
+  /** The projection of the request, made in the Worker; it draws in CSS pixels (the context is scaled by pixelRatio). */
+  projection: GeoProjection
+  viewport: Viewport
+  pixelRatio: number
+  params: P
+  /** The decoded data files, by name. */
+  data: ReadonlyMap<string, D>
+  request: RasterRequest<P>
+}
+/** A thing drawn that `pick` may find: its id and its path in CSS pixels, as `drawRegions` returns paths. */
+export interface RasterHit {id: string; path: Path2D}
+
+export interface MapRasterService<D, P> {
+  /** Turns a data file into what `draw` reads (`decodeRecords`, `decodeRegionTopology` and painters made of it, ...). */
+  decode(name: string, bytes: Uint8Array): D | Promise<D>
+  /**
+   * Draws a frame on the context, which is cleared and scaled by the pixel ratio. Returns what `pick` may find, topmost
+   * last (the paths `drawRegions` returns, as {id: region.id, path}), or nothing.
+   */
+  draw(ctx: OffscreenCanvasRenderingContext2D, frame: RasterDraw<D, P>): readonly RasterHit[] | void
+  /**
+   * Makes the projection of a request, when the default does not: `createProjection` for {kind: 'map'} (the map must
+   * be registered in the Worker: import `/projections/<id>` and call `register()` here, or do it in this function,
+   * which may be async) and `createPlaneProjection` for {kind: 'plane'}.
+   */
+  projection?(spec: RasterProjection, viewport: Viewport): GeoProjection | Promise<GeoProjection>
+}
+/** The Worker's global scope, or a port. */
+export interface RasterScope {
+  postMessage(message: unknown, transfer: Transferable[]): void
+  addEventListener(type: 'message', listener: (event: MessageEvent) => void): void
+}
+
+const makeProjection = (spec: RasterProjection, viewport: Viewport): GeoProjection =>
+  spec.kind === 'plane' ? createPlaneProjection(spec.frame, spec.camera, viewport) : createProjection(spec.id, spec.camera, viewport)
+
+/**
+ * Serves `createMapRaster` of `./raster` from this Worker. Messages are answered in order; `decode` and `draw` run
+ * here, off the page's thread.
+ *
+ * ```ts
+ * // map.worker.ts
+ * import {serveMapRaster} from '@dajiaohuang/orbcraft/raster/worker'
+ * import {decodeRecords} from '@dajiaohuang/orbcraft/content'
+ * import {geoPath} from 'd3-geo'
+ * serveMapRaster({
+ *   decode: (name, bytes) => decodeRecords(bytes),
+ *   draw(ctx, {projection, data}) {
+ *     const path = geoPath(projection, ctx)
+ *     ctx.beginPath(); for (const record of data.get('world') ?? []) path(record.geometry); ctx.fill()
+ *   },
+ * })
+ * ```
+ */
+export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, scope: RasterScope = globalThis as unknown as RasterScope): void {
+  const data = new Map<string, D>()
+  let canvas: OffscreenCanvas | null = null, ctx: OffscreenCanvasRenderingContext2D | null = null
+  let hits: readonly RasterHit[] = [], hitFrame = 0, hitRatio = 1, decodeMs = 0
+  const reply = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer)
+  // One message at a time, in order: a load finishes decoding before the render after it draws.
+  let chain: Promise<unknown> = Promise.resolve()
+  scope.addEventListener('message', event => {
+    const message = event.data as ToWorker
+    if (!message || typeof message !== 'object' || typeof message.id !== 'number') return
+    chain = chain.then(() => handle(message)).catch(error => reply({t: 'done', id: message.id, error: String(error?.stack ?? error)}))
+  })
+  async function handle(message: ToWorker) {
+    switch (message.t) {
+      case 'hello': {
+        let ok = false
+        try {ok = typeof OffscreenCanvas === 'function' && !!new OffscreenCanvas(1, 1).getContext('2d')} catch {}
+        return reply({t: 'done', id: message.id, value: ok})
+      }
+      case 'load': {
+        let bytes = message.bytes
+        if (!bytes) {
+          const response = await fetch(message.url!)
+          if (!response.ok) throw new Error(`${message.url}: HTTP ${response.status}`)
+          bytes = await response.arrayBuffer()
+        }
+        const start = performance.now()
+        data.set(message.name, await service.decode(message.name, new Uint8Array(bytes)))
+        decodeMs += performance.now() - start
+        return reply({t: 'done', id: message.id})
+      }
+      case 'drop':
+        data.delete(message.name)
+        return reply({t: 'done', id: message.id})
+      case 'render': {
+        const request = message.request, ratio = request.pixelRatio ?? 1, {width, height} = request.viewport
+        const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio))
+        const projection = await (service.projection ?? makeProjection)(request.projection, request.viewport)
+        const start = performance.now()
+        if (!canvas) {canvas = new OffscreenCanvas(w, h); ctx = canvas.getContext('2d')}
+        if (!ctx) throw new Error('No 2D context on an OffscreenCanvas in this Worker')
+        if (canvas.width !== w || canvas.height !== h) {canvas.width = w; canvas.height = h}
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.clearRect(0, 0, w, h)
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+        ctx.save()
+        const found = service.draw(ctx, {projection, viewport: request.viewport, pixelRatio: ratio, params: request.params as P, data, request: request as RasterRequest<P>})
+        ctx.restore()
+        hits = found ?? []; hitFrame = message.id; hitRatio = ratio
+        const bitmap = canvas.transferToImageBitmap(), spent = decodeMs
+        decodeMs = 0
+        return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent}, [bitmap])
+      }
+      case 'pick': {
+        let id: string | null = null
+        if (ctx && message.frame === hitFrame) {
+          ctx.save()
+          ctx.setTransform(hitRatio, 0, 0, hitRatio, 0, 0)
+          const x = message.pixel[0] * hitRatio, y = message.pixel[1] * hitRatio
+          for (let i = hits.length - 1; i >= 0; i--) if (ctx.isPointInPath(hits[i].path, x, y, 'evenodd')) {id = hits[i].id; break}
+          ctx.restore()
+        }
+        return reply({t: 'done', id: message.id, value: id})
+      }
+    }
+  }
+}

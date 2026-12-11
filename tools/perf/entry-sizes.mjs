@@ -103,6 +103,13 @@ const probes = [
   ['/content encodeRecords, decodeRecords', './content', ['encodeRecords', 'decodeRecords']],
   ['/content decodeRecords', './content', ['decodeRecords']],
   ['/content encodeRegionLayers, decodeRegionLayers', './content', ['encodeRegionLayers', 'decodeRegionLayers']],
+  ['/overlays featurePaths', './overlays', ['featurePaths']],
+  ['/view fitCamera', './view', ['fitCamera']],
+  ['/view planeCameras', './view', ['planeCameras']],
+  ['/view planeScaleBar', './view', ['planeScaleBar']],
+  ['/view afterFirstPaint', './view', ['afterFirstPaint']],
+  ['/raster createMapRaster', './raster', ['createMapRaster']],
+  ['/raster/worker serveMapRaster', './raster/worker', ['serveMapRaster']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

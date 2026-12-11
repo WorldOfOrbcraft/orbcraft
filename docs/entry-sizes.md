@@ -1,5 +1,30 @@
 # Entry sizes
 
+## 0.16.0 (unreleased): lib-render-0160
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, seven probes new in
+this line), bundled from `next` at 42ba10f and from lib-render-0160 (`bun run build:lib` on each). kB minified / kB
+gzip; the difference is lib-render-0160 − 42ba10f in gzip bytes. 152 of 166 rows (external d3) are the same to within
+3 B. Why each grows: `docs/render-0160.md`, "Sizes" (`mountMapView` +47 is the one import that grows without using
+anything new; `warmRegionPaths` and the `drawRegions` frame probes are the same minified to the byte).
+
+| Entry or probe | 42ba10f | lib-render-0160 | gzip Δ | `--d3` 42ba10f | `--d3` lib-render-0160 | gzip Δ |
+|---|---:|---:|---:|---:|---:|---:|
+| `./raster` | new | 3.3 / 1.6 | new | new | 3.3 / 1.6 | new |
+| `./raster/worker` | new | 5.5 / 2.6 | new | new | 28.1 / 11.2 | new |
+| `./view` | 10.9 / 4.6 | 16.1 / 6.4 | +1869 | 35.8 / 14.0 | 42.1 / 16.2 | +2193 |
+| `./overlays` | 100.1 / 39.7 | 100.6 / 39.9 | +174 | 120.1 / 47.0 | 120.6 / 47.2 | +167 |
+| `/overlays featurePaths` | 0.8 / 0.5 | 1.8 / 0.9 | +424 | 15.9 / 6.2 | 16.8 / 6.6 | +397 |
+| `/view mountMapView` | 8.3 / 3.5 | 8.5 / 3.6 | +47 | 29.7 / 11.8 | 29.9 / 11.9 | +49 |
+| `/overlays warmRegionPaths` | 32.0 / 13.0 | 32.0 / 13.0 | +12 | 47.8 / 18.8 | 47.8 / 18.8 | ±3 |
+| `/overlays drawRegions, frames: …` | 50.0 / 19.8 | 50.0 / 19.8 | ±3 | 50.0 / 19.8 | 50.0 / 19.8 | +8, +6, −4 |
+| `/view fitCamera` | new | 4.3 / 1.9 | new | new | 25.7 / 10.3 | new |
+| `/view planeCameras` | new | 1.4 / 0.7 | new | new | 17.2 / 6.7 | new |
+| `/view planeScaleBar` | new | 0.6 / 0.4 | new | new | 0.5 / 0.4 | new |
+| `/view afterFirstPaint` | new | 1.3 / 0.6 | new | new | 1.2 / 0.6 | new |
+| `/raster createMapRaster` | new | 2.0 / 1.0 | new | new | 2.0 / 1.0 | new |
+| `/raster/worker serveMapRaster` | new | 5.5 / 2.6 | new | new | 28.1 / 11.2 | new |
+
 ## 0.16.0 (unreleased): lib-worlds-0160 and lib-worlds2-0160
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from `next` at
