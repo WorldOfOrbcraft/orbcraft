@@ -322,6 +322,121 @@ Added in 0.10.12:
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
 
+Added in 0.15.8 (four lines of work merged on `next` from 0.15.7: `/bundler`
+limits per chunk, GLSL inverses of the projections, certified triaxial
+geodesics, and regions and graticule labels on the canvas; the write-ups are
+`docs/bundler-0158.md`, `docs/glsl-0158.md`, `docs/geodesy-0158.md` and
+`docs/view-labels-0158.md`; sizes against 0.15.7: `docs/entry-sizes.md`). Every
+new option left out behaves as 0.15.7 did, with the changes of behaviour
+marked **Changed** below: the triaxial inverse's answer, the regions left out
+on world maps without a clip rectangle, and the bytes of three functions.
+
+New entries: `./gpu` and ten `./gpu/<id>` (`equal-earth`, `mercator`,
+`orthographic`, `equirectangular`, `natural-earth`, `azimuthal-equal-area`,
+`azimuthal-equidistant`, `stereographic`, `gnomonic`, `mollweide`), each in
+`package.json` `exports` with its types; `tests/unit/package-layout.spec.mjs`
+checks every entry.
+
+New exports, by entry:
+
+- `/gpu`: `inverseShader`, `inverseUniforms`, `glslInverseIds`,
+  `hasGlslInverse`, `loadGlslInverse` and the types `GlslInverse`,
+  `GlslInverseAccuracy`, `GlslInverseNames`, `GlslInverseUniforms`,
+  `GlslInverseId`.
+- `/gpu/<id>`: `inverse` (a `GlslInverse`).
+- `/geodesy`: `triaxialGeodesicCut` and the type `TriaxialGeodesicCut`.
+- `/guides`: `graticuleLabelBoxes` and the type `GraticuleLabelBox`.
+- `/overlays`: `mapLabelBoxes` and the type `CullingStateOptions`.
+- `/view`: `mapLabelBoxes`.
+- `/bundler`: the type `CopyCandidate`.
+
+New options and results on existing exports: `CopyChunksOptions.maxBytes`
+takes a function; `triaxialGeodesicInverse(...)` returns `shortest`;
+`RegionStyle.unculled`; `warmRegionPaths(projection, layer, {view})` reads
+`view` under a projection of a sphere too; `GraticuleLabelOptions.extent` and
+`.avoid`; `cullingState(projection, {canvas})` and the `CullingMode`
+`'canvas'`.
+
+- **`/gpu`: GLSL inverses of ten projections** (docs/glsl-0158.md).
+  `inverseShader(inverse, {name})` writes `<name>Raw`, `<name>Direction` and
+  `<name>` (default `orbcraftInverse`) for GLSL ES 1.00 and 3.00; each returns
+  false where d3's map shows nothing. `inverseUniforms(inverse, camera,
+  viewport)` places the camera as `createProjection` does (zoom 0 … 14), in
+  doubles. `loadGlslInverse(id)` loads one map's module on demand (undefined
+  for a map without one); `hasGlslInverse(id)`, `glslInverseIds`. Each module
+  states `accuracy: {maxZoom: 14, pixels, degrees}`, the largest error
+  measured against d3's `invertPoint` at zoom 0 … 14, rounded up: equal-earth
+  0.3 px / 0.04°, mercator 1 / 0.006, orthographic 0.6 / 0.0003,
+  equirectangular 0.3 / 0.006, natural-earth 0.3 / 0.006,
+  azimuthal-equal-area 0.5 / 0.0003, azimuthal-equidistant 0.3 / 0.0012,
+  stereographic 0.15 / 0.00003, gnomonic 0.5 / 0.00003, mollweide 0.3 /
+  0.006. **Measured on SwiftShader only (32-bit floats, headless Chromium):
+  GLSL leaves the precision of `sin`, `cos`, `atan`, `asin` and `exp` to the
+  GPU, and a real GPU's built-in trigonometry may be coarser; no real GPU was
+  measured.** The other projections have no GLSL inverse (`hasGlslInverse`
+  false). The unit tests of `/gpu` need headless Chromium and fail, never
+  skip, without it.
+- **Changed: `triaxialGeodesicInverse` is certified the shortest** (#44).
+  It returns `{distance, initialAzimuth, finalAzimuth, shortest}`.
+  `shortest: true` means certified by the cut-point criterion (Itoh–Kiyohara
+  2004, Jacobi's separation): the end comes no later than the cut point of
+  the geodesic's start, checked by the code along the geodesic it computed;
+  the theorem is cited, not proved in code. Where it cannot certify, the
+  shorter geodesic found comes back with `shortest: false`. On Karney's test
+  set (Zenodo 12510796, CC0) 0.15.7's inverse returned 6 of 4,998 answers
+  that were not the shortest (up to 6% longer); 0.15.8 gives the shortest,
+  2 of 4,998 left uncertified (on the cut locus, β₁ + β₂ = 0). **Changed: the
+  end tolerance is relative**: a micrometre, or 1e-12 of the longest radius
+  on a smaller body (0.15.7: an absolute 1e-6, coarse on a body of radius 1).
+  `triaxialGeodesicCut(body, start, azimuth)` gives `{distance, position,
+  kind: 'meeting' | 'conjugate'}`; a geodesic is the shortest to its end
+  exactly when its length is at most `distance`. No new entry: named imports
+  already shake the triaxial code out (#45).
+- **Changed: regions off the canvas of a world map without a clip rectangle**
+  (#68). `drawRegions`, `warmRegionPaths({view})` and `createRegionPainter`,
+  under a projection of a sphere with no `clipExtent` and no clipping of its
+  own (`postclip`), leave out the regions that cannot reach the canvas (grown
+  by the widest stroke and two device pixels): such a region gets an empty
+  path and is judged again by the next draw. Every other path is d3's path
+  of all of the region, call for call; labels are placed as before.
+  `style.unculled: true` builds every path. `cullingState(projection,
+  {canvas: [x0, y0, x1, y1]})` reports such a map as `'canvas'`; without
+  `canvas` it reports what `viewGeometry` does (`off`, `unjudged`). The
+  development warning names the option.
+- **Graticule labels on the canvas and beside other labels** (#69, #57).
+  `graticuleLabels(lines, {extent: [[x0, y0], [x1, y1]]})` leaves out labels
+  whose anchor is off the canvas (under `seamLabels: 'both'` a seam label on
+  the canvas then gets its `side`); `avoid: boxes` keeps labels clear of
+  rectangles `[left, top, right, bottom]` in the projection's pixels.
+  `graticuleLabelBoxes(labels, {projection, measure})` and
+  `mapLabelBoxes(placed, gap)` give the boxes to pass between
+  `graticuleLabels`, `placeMapLabels` (`keepOut`) and the region painter
+  (`labelKeepOut`). Without `extent` and `avoid` the labels are 0.15.7's to
+  the byte.
+- **`/bundler`: `maxBytes` per chunk** (#70). `copySharedChunks({maxBytes})`
+  takes `number | ((chunk: CopyCandidate) => number)`; `CopyCandidate` is
+  `{fileName, moduleIds, bytes}`. A number, or none, writes what 0.15.7
+  wrote. **An entry named without a hash** (`main.js`, `sw.js`) keeps its
+  name while its content changes with the plugin on or off: serve it with
+  `Cache-Control: no-cache` or give it a hash; keep only hashed files
+  `immutable`.
+- **Registering a map loaded on demand**: `registerProjection(definition)`
+  saves first-chunk bytes only when the callback takes the definition alone,
+  `import('…/projections/<id>').then(m => m.definition)`; keeping the whole
+  module gains nothing (measured on Warhammer).
+- **Downstream builds**: the library's `dist` is built with Vite 8.4.2 since
+  0.15.7, which moves a site's file names and contents without changing
+  behaviour; compare a site's upgrade by pixels, not bytes.
+- **Sizes** (gzip, against the 0.15.7 tarball): `drawRegions` +327 B,
+  `createRegionPainter` +368 B, `warmRegionPaths` +313 B and
+  `graticuleLabels` +169 B, **paid also by a page that uses none of the new
+  options**; `cullingState` +147 B; `./overlays` +628 B, `./guides` +306 B,
+  `./view` +51 B; `./geodesy` +1,228 B (`Ellipsoid` alone unchanged;
+  `triaxialGeodesicDirect, triaxialGeodesicInverse` +906 B);
+  `copySharedChunks` +56 B (build time). `drawPlaneRegions` −29 B;
+  `viewGeometry` alone no larger than in 0.15.7. New: `./gpu` 2.3 kB, each
+  `./gpu/<id>` 0.2 … 0.4 kB.
+
 Added in 0.15.7 (a release of corrections to `/bundler`, one line of work
 merged on `next` from 0.15.6; the write-up is `docs/bundler-0157.md`, the use
 `docs/bundling.md`; sizes against 0.15.6: `docs/entry-sizes.md`). Only
@@ -667,8 +782,10 @@ their kind, and a page that does not import them carries none of their code
   `{position, finalAzimuth}` (RK4 on the geodesic equation, steps of at most
   1/1024 of the least radius); `triaxialGeodesicInverse(body, a, b)` gives
   `{distance, initialAzimuth, finalAzimuth}` or null where it does not
-  converge (near the antipode), and refuses poles as ends. **Not claimed: the
-  inverse geodesic on a triaxial body is not proved to be the shortest**; on
+  converge (near the antipode), and refuses poles as ends. **Not claimed (in
+  0.15.5; since 0.15.8 the inverse is certified by the cut-point criterion
+  and returns `shortest`, see "Added in 0.15.8"): the inverse geodesic on a
+  triaxial body is not proved to be the shortest**; on
   ellipsoids of revolution every answer equals Karney's shortest within
   0.7 µm, and a fan of 360 geodesics finds none shorter on the 3:2:1 test
   body, but there is no proof for all pairs. A WGS84 inverse takes about

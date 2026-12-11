@@ -79,6 +79,17 @@ const probes = [
   ['/bundler precompressAssets', './bundler', ['precompressAssets']],
   ['/bundler vercelBrotliRoutes', './bundler', ['vercelBrotliRoutes']],
   ['/bundler renameChanged', './bundler', ['renameChanged']],
+  ['/bundler copySharedChunks, DEFAULT_COPY_MAX_BYTES', './bundler', ['copySharedChunks', 'DEFAULT_COPY_MAX_BYTES']],
+  ['/gpu inverseShader, inverseUniforms', './gpu', ['inverseShader', 'inverseUniforms']],
+  ['/gpu loadGlslInverse, hasGlslInverse', './gpu', ['loadGlslInverse', 'hasGlslInverse']],
+  ['/gpu/mollweide inverse', './gpu/mollweide', ['inverse']],
+  ['/gpu/equal-earth inverse', './gpu/equal-earth', ['inverse']],
+  ['/overlays warmRegionPaths', './overlays', ['warmRegionPaths']],
+  ['/overlays cullingState', './overlays', ['cullingState']],
+  ['/overlays mapLabelBoxes', './overlays', ['mapLabelBoxes']],
+  ['/guides graticuleLabels, graticuleLabelBoxes', './guides', ['graticuleLabels', 'graticuleLabelBoxes']],
+  ['/geodesy triaxialGeodesicCut', './geodesy', ['triaxialGeodesicCut']],
+  ['/geodesy triaxialGeodesicDirect', './geodesy', ['triaxialGeodesicDirect']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

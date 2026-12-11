@@ -1,5 +1,49 @@
 # Entry sizes
 
+## 0.15.7 and 0.15.8
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.7 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.15.7.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.15.8) and from 0.15.8 (`bun run build:lib` at the release commit; the same `dist` as the 0.15.8
+tarball). kB minified / kB gzip; the difference is 0.15.8 − 0.15.7 in gzip bytes. Rows within 3 bytes both ways
+(`--d3` too) are left out: every other entry and probe is the same size to within 1 B gzip, `--d3` within 3 B (`.`, `./react`,
+`./terrain`, `./editor`, `./projections` and every `./projections/<id>`, `./canvas`, `./data*`, `./three*`,
+`./integrations*`, `./simulation`, `./content`, `/overlays viewGeometry`, `planeGeometry`, `placeMapLabels`,
+`/geodesy Ellipsoid`, ...). The probes from `/bundler copySharedChunks, DEFAULT_COPY_MAX_BYTES` to
+`/geodesy triaxialGeodesicDirect` are new in this release's tool, and measured on 0.15.7 where the names exist.
+`drawRegions`, `createRegionPainter`, `warmRegionPaths` and `graticuleLabels` carry the new code also for a page that
+uses none of the new options. The ten `./gpu/<id>` entries are 0.2 … 0.6 kB minified, 0.2 … 0.4 kB gzip each.
+
+| Entry or import | 0.15.7 | 0.15.8 | Δ gzip, bytes | `--d3`: 0.15.7 | `--d3`: 0.15.8 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `./view` | 10.9 / 4.6 | 11.0 / 4.6 | +51 | 35.8 / 14.0 | 35.9 / 14.1 | +48 |
+| `./overlays` | 97.0 / 38.3 | 98.6 / 38.9 | +628 | 117.0 / 45.5 | 118.6 / 46.2 | +649 |
+| `./geodesy` | 18.3 / 8.0 | 21.4 / 9.3 | +1228 | 37.0 / 15.0 | 40.0 / 16.2 | +1218 |
+| `./guides` | 11.8 / 5.1 | 12.6 / 5.4 | +306 | 23.6 / 9.7 | 24.4 / 10.0 | +313 |
+| `./gpu` | new | 6.1 / 2.3 | new | new | 6.1 / 2.3 | new |
+| `./bundler` | 27.9 / 10.7 | 28.0 / 10.7 | +52 | 27.9 / 10.7 | 28.0 / 10.7 | +52 |
+| `/overlays drawRegions` | 32.3 / 13.1 | 33.2 / 13.5 | +327 | 48.1 / 19.0 | 49.0 / 19.3 | +311 |
+| `/overlays drawPlaneRegions` | 9.0 / 4.0 | 9.0 / 4.0 | −29 | 24.2 / 9.7 | 24.1 / 9.7 | −29 |
+| `/overlays createRegionPainter` | 58.4 / 23.6 | 59.5 / 24.0 | +368 | 74.4 / 29.4 | 75.4 / 29.8 | +377 |
+| `/guides graticuleLabels` | 2.4 / 1.3 | 2.8 / 1.5 | +169 | 2.4 / 1.3 | 2.8 / 1.5 | +169 |
+| `/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse` | 4.2 / 1.7 | 6.3 / 2.6 | +906 | 4.2 / 1.7 | 6.3 / 2.6 | +906 |
+| `/overlays viewGeometry, cullingState` | 37.8 / 14.9 | 38.2 / 15.1 | +200 | 49.0 / 19.3 | 49.4 / 19.4 | +157 |
+| `/bundler copySharedChunks` | 18.0 / 6.8 | 18.1 / 6.8 | +56 | 18.0 / 6.8 | 18.1 / 6.8 | +56 |
+| `/bundler copySharedChunks, DEFAULT_COPY_MAX_BYTES` | 18.1 / 6.8 | 18.2 / 6.9 | +55 | 18.1 / 6.8 | 18.2 / 6.9 | +55 |
+| `/gpu inverseShader, inverseUniforms` | new | 1.2 / 0.7 | new | new | 1.2 / 0.7 | new |
+| `/gpu loadGlslInverse, hasGlslInverse` | new | 4.9 / 1.7 | new | new | 4.9 / 1.7 | new |
+| `/gpu/mollweide inverse` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `/gpu/equal-earth inverse` | new | 0.6 / 0.4 | new | new | 0.6 / 0.4 | new |
+| `/overlays warmRegionPaths` | 30.9 / 12.5 | 31.8 / 12.8 | +313 | 46.7 / 18.3 | 47.6 / 18.6 | +316 |
+| `/overlays cullingState` | 10.1 / 4.2 | 10.5 / 4.3 | +147 | 21.2 / 8.5 | 21.6 / 8.7 | +146 |
+| `/overlays mapLabelBoxes` | new | 0.1 / 0.1 | new | new | 0.1 / 0.1 | new |
+| `/guides graticuleLabels, graticuleLabelBoxes` | new | 3.1 / 1.6 | new | new | 3.1 / 1.6 | new |
+| `/geodesy triaxialGeodesicCut` | new | 3.5 / 1.8 | new | new | 3.5 / 1.8 | new |
+| `/geodesy triaxialGeodesicDirect` | 1.7 / 0.9 | 2.0 / 1.1 | +158 | 1.7 / 0.9 | 2.0 / 1.1 | +158 |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 32.4 / 13.2 | 33.3 / 13.5 | +322 | 48.2 / 19.1 | 49.2 / 19.4 | +316 |
+| `/overlays drawRegions, frames: equirectangular` | 32.4 / 13.2 | 33.3 / 13.5 | +321 | 48.2 / 19.1 | 49.1 / 19.4 | +317 |
+| `/overlays drawRegions, frames: all thirteen` | 35.8 / 14.4 | 36.7 / 14.7 | +337 | 51.3 / 20.2 | 52.2 / 20.5 | +323 |
+
 ## 0.15.6 and 0.15.7
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.6 as
