@@ -626,7 +626,8 @@ const texts = (...values: (LocalizedText | undefined)[]): string[] => {
  * Searchable documents of a pack, in pack order: entities (`entity:<type>`), events,
  * dispersals, lineage trees and nodes, region layers and regions. Fields hold every language:
  * `name`, `alias` (aliases and the names of every name record), `summary`, `body`. A document's `ref` is the item's ContentRef, or its pack
- * path (`trees/<tree>/<node>`, `regionLayers/<layer>`, `regionLayers/<layer>/<region>`) when it has none.
+ * path (`trees/<tree>/<node>`, `regionLayers/<layer>`, `regionLayers/<layer>/<region>`) when it has none
+ * (a layer's `ref` since 0.16.0).
  * `fields` keeps only some fields (e.g. without `body` for a small first-load index).
  */
 export function searchDocumentsOf(pack: ContentPack, options: {fields?: readonly ('name' | 'alias' | 'summary' | 'body')[]} = {}): SearchDocument[] {
@@ -644,7 +645,7 @@ export function searchDocumentsOf(pack: ContentPack, options: {fields?: readonly
     for (const n of t.nodes) push({ref: n.ref ?? `trees/${t.id}/${n.id}`, kind: 'lineage-node', fields: {name: texts(n.name), alias: [n.label]}})
   }
   for (const l of pack.regionLayers ?? []) {
-    push({ref: `regionLayers/${l.id}`, kind: 'region-layer', fields: {name: texts(l.title)}})
+    push({ref: l.ref ?? `regionLayers/${l.id}`, kind: 'region-layer', fields: {name: texts(l.title)}})
     for (const r of l.regions) push({ref: r.ref ?? `regionLayers/${l.id}/${r.id}`, kind: 'region', fields: {name: texts(r.name)}})
   }
   return docs
