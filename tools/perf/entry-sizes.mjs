@@ -159,7 +159,7 @@ function targetOf(entry) {
 
 const rows = []
 /** Entries that run in Node. */
-const nodeEntry = entry => entry === './server' || entry === './bundler'
+const nodeEntry = entry => entry === './server' || entry === './bundler' || entry === './site'
 try {
   for (const [entry, target] of Object.entries(pkg.exports)) {
     // A pattern stands for many entries; the probes take some of them.
