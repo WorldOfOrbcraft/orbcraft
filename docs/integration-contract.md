@@ -425,8 +425,8 @@ New exports, by entry:
   a clip circle too: d3 is given fewer points, and what it draws is the same,
   command for command.
 - **`/content`: `orbcraft.records/v1`** (#9; docs/content-0159.md).
-  `encodeRecords(records, {digits})` → `Uint8Array`, `decodeRecords(bytes |
-  ArrayBuffer)`, and `encodeRecordLayers` / `decodeRecordLayers` for region
+  `encodeRecords(records, {digits})` → `Uint8Array<ArrayBuffer>`,
+  `decodeRecords(bytes | ArrayBuffer)`, and `encodeRecordLayers` / `decodeRecordLayers` for region
   layers that overlap or leave gaps. A record is any object with a GeoJSON
   `geometry` (Point … MultiPolygon, or null). The bytes own their whole
   `ArrayBuffer` (transfer with `postMessage(bytes, [bytes.buffer])`); without
