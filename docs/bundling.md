@@ -434,6 +434,13 @@ With 0.15.8:
   DEFAULT_COPY_MAX_BYTES` (`docs/bundler-0158.md`, #70).
 - **Any site with an entry or worker named without a hash** (`main.js`, `sw.js`): serve it with
   `Cache-Control: no-cache`, or name it with a hash, before turning `copySharedChunks()` on or off.
+- **`registerProjection(definition)` saves bytes only when the callback takes the definition alone**:
+  `import('…/projections/<id>').then(m => m.definition)` and register that. A callback that keeps the whole
+  module (`then(m => registerProjection(m.definition))` written so that `m` escapes, or `m.register` kept
+  alongside) gains nothing over `m.register()`: Warhammer measured no saving that way.
+- **Downstream builds are compared by pixels, not bytes.** The library's `dist` has been built with Vite 8.4.2 since
+  0.15.7 (0.15.6: 8.3.6); its minifier writes the same code a little differently, so a site's hashed file names
+  and contents move between those versions with no change in behaviour. Check a site's upgrade by what it draws.
 
 ## How to repeat
 

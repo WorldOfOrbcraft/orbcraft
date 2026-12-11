@@ -62,6 +62,11 @@ draw that culls nothing (a canvas whose transform cannot be inverted) on Equal E
 zoomed 1.78 times. The 20-seed corpus of `viewGeometry` (`.local/corpus20.mjs`, as frames-core-0155.md) is unchanged:
 wrong 0 and differs 0 in all nine runs (49,600 views).
 
+At the 0.15.8 release, on the merged code (`.local/canvas20.mjs`, seeds 20261212 … 20261231, 450 views each): 9,000
+views, 216,000 regions, 112,707 clear, 45,017 left out, wrong 0, labels 0. The 20-seed corpus of `viewGeometry`, with
+and without frames: 49,600 views each, wrong 0 and differs 0. `bun run check`, `bun run build:lib` and
+`bun run test:unit` (1,187 tests, none skipped) exit 0; `node tools/weakenings.mjs`: 73 of 73 caught.
+
 ### Weakenings
 
 `tools/weakenings.mjs` has nine more, each caught by tests/unit/view-labels-0158.spec.mjs (now one of its `SPECS`) or, for

@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.15.7 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.15.7.tgz
+gh release download v0.15.8 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.15.8.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,18 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.15.8
+
+四条工作线在 `next` 上从 0.15.7 合并（bundler、glsl、geodesy、view-labels）。新选项不传时与 0.15.7 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.15.8」，细节见 [bundler-0158](docs/bundler-0158.md)、[glsl-0158](docs/glsl-0158.md)、[geodesy-0158](docs/geodesy-0158.md)、[view-labels-0158](docs/view-labels-0158.md)。
+
+- **新入口 `/gpu` 与 `/gpu/<id>`（十个）**：投影反解的 GLSL（GLSL ES 1.00 与 3.00），`inverseShader`、`inverseUniforms`、`glslInverseIds`、`hasGlslInverse`、`loadGlslInverse`；覆盖 equal-earth、mercator、orthographic、equirectangular、natural-earth、四种方位投影与 mollweide，与 d3 逐像素比对。**只在 SwiftShader（float32）上验证**，各投影写明的误差上界（缩放 0…14，像素 / 度）：equal-earth 0.3 / 0.04、mercator 1 / 0.006、orthographic 0.6 / 0.0003、equirectangular 0.3 / 0.006、natural-earth 0.3 / 0.006、azimuthal-equal-area 0.5 / 0.0003、azimuthal-equidistant 0.3 / 0.0012、stereographic 0.15 / 0.00003、gnomonic 0.5 / 0.00003、mollweide 0.3 / 0.006。真实 GPU 的内建三角函数可能更粗，未测。测试需要 headless Chromium，没有时 `test:unit` 明确失败而不是跳过。
+- **行为变化：三轴测地反解认证最短**（#44）。`triaxialGeodesicInverse` 返回 `shortest`：按割点判据（Itoh–Kiyohara 2004、Jacobi）认证；判据由代码沿算出的测地线检查，定理未在代码中证明；不能认证时 `shortest: false`。旧版在 Karney 测试集 4,998 条中有 6 条不是最短（最多长 6%），现在会换成更短的一条。末端容差改为相对（1 µm，或小天体最长半径的 1e-12）。新增 `triaxialGeodesicCut`（割点）。WGS84 反解约 6.5 → 4.6 ms。
+- **行为变化：无 `clipExtent` 的世界图按画布筛选区域**（#68）。`drawRegions`、`warmRegionPaths({view})`、`createRegionPainter` 在 Equal Earth、Mollweide 等不带裁剪矩形的地图上只投影能到达画布的区域，路径与 d3 全量绘制逐调用相同；放大 1.78 倍时 d3 调用约少 60%、快 2.4–3 倍。`style.unculled: true` 关闭。`cullingState(projection, {canvas})` 报告新模式 `'canvas'`（不带 `canvas` 时仍是 `viewGeometry` 的 `off`/`unjudged`）。
+- **经纬网标签**：`graticuleLabels` 新增 `extent`（画布外的锚点不出标签，#69）与 `avoid`（与其他标签框互让，#57）；新增 `graticuleLabelBoxes`、`mapLabelBoxes`（`/overlays`、`/view`）。不传新选项时与 0.15.7 逐字节相同。
+- **`/bundler`**：`copySharedChunks({maxBytes})` 可为按块函数（导出类型 `CopyCandidate`），不必再为 d3 另开插件实例（#70）。**不带哈希的入口（`main.js`、`sw.js`）在开关插件时内容不同，须设 `Cache-Control: no-cache` 或改带哈希名**，带哈希文件才可 `immutable`。
+- **体积**（gzip）：`drawRegions` +327 B、`createRegionPainter` +368 B、`graticuleLabels` +169 B，不用新选项也要付；`./geodesy` 整体 +1.2 kB（只取 `Ellipsoid` 不变）；`./overlays` 整体 +628 B；`copySharedChunks` +56 B。见[入口体积](docs/entry-sizes.md)。
+- **文档补充**：`registerProjection` 想省首块字节须写 `import(...).then(m => m.definition)` 再注册，拿整个模块无收益（Warhammer 实测）。库的 dist 自 0.15.7 起由 Vite 8.4.2 构建，下游站点的文件名与内容会随之变化，核对时看像素，不看逐字节。
 
 ### 0.15.7
 

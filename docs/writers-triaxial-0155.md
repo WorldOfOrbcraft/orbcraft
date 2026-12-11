@@ -100,7 +100,12 @@ The error is that of the projection's central differences (`localFrame`, step 1e
 | Triaxial inverse, 120 pairs: the geodesic's end against b; the length both ways | 0.95 µm; equal | 10 µm; 1e-9 |
 | Triaxial inverse, 8 pairs on the 3:2:1 body: a fan of 360 geodesics from a (an independent integrator) never passes within ε = 1.5·L·1° of b sooner than the found length − 2ε | none | — |
 
-What is **not** claimed: on a triaxial body the inverse geodesic is not proved to be the shortest. The fan check finds
+**Superseded in 0.15.8** (docs/geodesy-0158.md): the inverse now returns `shortest`, certified by the cut-point
+criterion (Itoh–Kiyohara 2004, Jacobi; the criterion is checked by the code, the theorem is not proved in code;
+`shortest: false` where it cannot certify), and `triaxialGeodesicCut` gives the cut point. On Karney's test set, 6 of
+4,998 answers of this 0.15.5 inverse were not the shortest. The 0.15.5 text follows.
+
+What is **not** claimed (0.15.5): on a triaxial body the inverse geodesic is not proved to be the shortest. The fan check finds
 no shorter geodesic at its resolution, and on ellipsoids of revolution every answer equalled Karney's shortest, but
 there is no proof for all pairs; before the guides on the great ellipse and the two ends, plain shooting from the
 great-circle guess gave different geodesics from a to b and from b to a (so one of them was not the shortest) for 7

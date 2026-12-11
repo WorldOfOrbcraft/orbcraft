@@ -79,6 +79,10 @@ cos c on the central meridian; to 1e-6.
 
 - Prolate ellipsoids (f < 0); rhumb lines and geodesic circles on the ellipsoid (sphere only).
 - Distortion and indicatrices of a map of an ellipsoid: `/guides` measures them against a sphere. Scale bars and
-  night take a triaxial ellipsoid (oblate and prolate spheroids among them); geodesics on a triaxial body are not
-  supported.
+  night take a triaxial ellipsoid (oblate and prolate spheroids among them). Geodesics on a triaxial body
+  (`triaxialGeodesicDirect`, `triaxialGeodesicInverse`, `triaxialGeodesicCut`) are integrated, not Karney's elliptic
+  solution, and have no polygon areas, rhumb lines or circles. Since 0.15.8 the inverse is **certified the shortest by
+  the cut-point criterion** (Itoh–Kiyohara 2004, Jacobi): the code checks the criterion along the geodesic it
+  computed; the theorem is cited, not proved in code. Where it cannot certify, the answer has `shortest: false`
+  (docs/geodesy-0158.md).
 - Placing graticule labels on the edge of a projected frame: labels are anchors on the sphere.
