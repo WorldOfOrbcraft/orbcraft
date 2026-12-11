@@ -1,5 +1,5 @@
 import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/projection'
-import type {Camera, Pixel, ProjectionId, Viewport} from '../core/types'
+import type {Camera, Pixel, ProjectionId, Viewport, ZoomLimits} from '../core/types'
 import {fitCamera} from './fit'
 import type {CameraModel} from './planeCamera'
 
@@ -26,7 +26,9 @@ export function mapCameras(kind: ProjectionId): CameraModel {
  * sphere, `rotatingCameras(planeCameras(frame))` for a plane frame, or one's own. The map is turned on the screen about
  * the middle of the view (d3's `angle`), after the model has made its projection, so its shape is the model's; a pan
  * and a zoom are the model's, with the pixels turned back. A camera without a bearing is the model's to the byte;
- * `normalize` keeps a bearing between −180 and 180; `fit` shows the rectangle north up (it returns no bearing).
+ * `normalize` keeps a bearing between −180 and 180. `fit` shows the rectangle north up when no bearing is asked for
+ * (it then returns no bearing); 0.19.0: with a bearing (`controller.fit` passes the camera's) it fits the rectangle
+ * as it shows turned, and returns the bearing.
  *
  * The view culling knows a turned map as any other it does not know by its formula (it compares the formula at ten
  * points, and a turned map does not pass): by what its clip rectangle shows. When the view is turned the clip rectangle
@@ -63,7 +65,13 @@ export function rotatingCameras(model: CameraModel): CameraModel {
     },
     zoom: (camera, viewport, zoom, anchor, limits) => keep(model.zoom(camera, viewport, zoom, back(camera, viewport, anchor[0], anchor[1], true), limits), camera.bearing),
   }
-  if (model.fit) turned.fit = model.fit
+  const fit = model.fit
+  if (fit) turned.fit = (bounds, viewport, margin = 0, limits, bearing) => {
+    const plain = fit(bounds, viewport, margin, limits)
+    // North up (or no bearing asked for): the model's fit, as before 0.19.0.
+    if (!bearing) return bearing === undefined ? plain : {...plain, bearing: 0}
+    return keep(fitTurned(model, plain, bounds, viewport, margin, limits, bearing * RAD), bearing)
+  }
   const between = model.interpolate
   if (between) turned.interpolate = (from, to, t) => {
     const camera = between(from, to, t)
@@ -72,4 +80,44 @@ export function rotatingCameras(model: CameraModel): CameraModel {
     return {...camera, bearing: b0 + ((((to.bearing ?? 0) - b0) % 360) + 540) % 360 * t - 180 * t}
   }
   return turned
+}
+
+/**
+ * The camera that shows `bounds` turned by `angle` (radians, the bearing) as large as it fits: the rectangle's edges
+ * are put on screen by the model north up (sampled, so a map of a sphere gives the curved outline its projection
+ * draws), turned about the middle of the view as the turned map shows them, and the camera is moved to the middle of
+ * their box and zoomed by how much that box fits (a zoom of one level doubles every length on screen, on a plane and
+ * on any map of `createProjection`). Exact on a plane in one pass; on a map of a sphere the move changes the outline's
+ * shape a little, so a second pass measures again (the outline is then within a fraction of a pixel of the margin).
+ */
+function fitTurned(model: CameraModel, plain: Camera, bounds: readonly [number, number, number, number], viewport: Viewport, margin: number, limits: ZoomLimits | undefined, angle: number): Camera {
+  const [w, s, e0, n] = bounds, e = model.wraps && e0 < w ? e0 + 360 : e0
+  const cx = viewport.width / 2, cy = viewport.height / 2, c = Math.cos(angle), sn = Math.sin(angle)
+  const STEPS = 16
+  let camera = plain
+  for (let pass = 0; pass < (model.wraps ? 2 : 1); pass++) {
+    const projection = model.project(camera, viewport)
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+    for (let i = 0; i < 4 * STEPS; i++) {
+      const side = i / STEPS | 0, t = (i % STEPS) / STEPS
+      const lon = side === 0 ? w + (e - w) * t : side === 1 ? e : side === 2 ? e - (e - w) * t : w
+      const lat = side === 0 ? s : side === 1 ? s + (n - s) * t : side === 2 ? n : n - (n - s) * t
+      const p = projection([lon, lat])
+      if (!p || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) continue
+      // Where the turned map shows it (the inverse of rotatingCameras' turning back).
+      const dx = p[0] - cx, dy = p[1] - cy, x = cx + dx * c + dy * sn, y = cy - dx * sn + dy * c
+      if (x < x0) x0 = x
+      if (x > x1) x1 = x
+      if (y < y0) y0 = y
+      if (y > y1) y1 = y
+    }
+    if (!(x1 >= x0 && y1 >= y0)) return camera
+    // The middle of the turned box, on the unturned view: pan it to the middle.
+    const mx = (x0 + x1) / 2 - cx, my = (y0 + y1) / 2 - cy
+    camera = model.pan(camera, viewport, -(mx * c - my * sn), -(mx * sn + my * c), limits)
+    const width = x1 - x0, height = y1 - y0
+    const scale = Math.min(width > 0 ? (viewport.width - 2 * margin) / width : Infinity, height > 0 ? (viewport.height - 2 * margin) / height : Infinity)
+    if (Number.isFinite(scale) && scale > 0) camera = model.zoom(camera, viewport, camera.zoom + Math.log2(scale), [cx, cy], limits)
+  }
+  return camera
 }

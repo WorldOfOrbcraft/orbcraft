@@ -56,6 +56,10 @@
       "types": "./dist/types/react/editor.d.ts",
       "import": "./dist/react-editor.js"
     },
+    "./react/camera": {
+      "types": "./dist/types/react/camera.d.ts",
+      "import": "./dist/react-camera.js"
+    },
     "./worlds/fantasy": {
       "types": "./dist/types/worlds/fantasy.d.ts",
       "import": "./dist/worlds-fantasy.js"

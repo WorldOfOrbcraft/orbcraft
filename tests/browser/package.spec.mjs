@@ -42,7 +42,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
-    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/editor', 'three', 'three/react', 'data/geotiff', 'procedural']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/editor', 'react/camera', 'three', 'three/react', 'data/geotiff', 'procedural']
     const withTiles = ['integrations', 'integrations/tiles']
     expect(Object.keys(pkg.exports).filter(name => name !== '.').map(name => name.slice(2)).sort())
       .toEqual([...bare, ...withThree, ...withReact, ...withTiles].sort())
