@@ -32,7 +32,8 @@ import type {LonLat} from '../core/types'
 // cut point of a is reached by exactly one geodesic that ends before its cut point, so the search finds it unless
 // its fan is too coarse. Karney's algorithm (elliptic integrals in Jacobi's coordinates) is not implemented here.
 
-type Vec = [number, number, number]
+/** @internal */
+export type Vec = [number, number, number]
 /**
  * What these functions use of a body: the shape of `triaxialEllipsoid` from /guides, which is the one to pass.
  * Stated here so that /geodesy depends on nothing but d3-geo and the core types.
@@ -52,7 +53,8 @@ const cross = (u: Vec, v: Vec): Vec => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] -
 const sub = (u: Vec, v: Vec): Vec => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
 const scaled = (u: Vec, k: number): Vec => [u[0] * k, u[1] * k, u[2] * k]
 const unitOf = (u: Vec): Vec => scaled(u, 1 / Math.sqrt(dot(u, u)))
-const gap = (u: Vec, v: Vec) => Math.sqrt(dot(sub(u, v), sub(u, v)))
+/** @internal */
+export const gap = (u: Vec, v: Vec) => Math.sqrt(dot(sub(u, v), sub(u, v)))
 
 /** The end of a geodesic. */
 export interface TriaxialGeodesicDirect {
@@ -88,25 +90,27 @@ export interface TriaxialGeodesicCut {
 }
 
 /** North and east unit vectors of the tangent plane at a position (east = north × up). */
-function frameAt(body: TriaxialBody, at: LonLat): {north: Vec; east: Vec} {
+export function frameAt(body: TriaxialBody, at: LonLat): {north: Vec; east: Vec} {
   const north = unitOf(body.tangents(at).north)
   return {north, east: unitOf(cross(north, body.normal(at)))}
 }
-const along = (f: {north: Vec; east: Vec}, z: number): Vec => [0, 1, 2].map(k => f.north[k] * Math.cos(z) + f.east[k] * Math.sin(z)) as Vec
-function check(body: TriaxialBody, at: LonLat, where: string) {
+/** @internal */
+export const along = (f: {north: Vec; east: Vec}, z: number): Vec => [0, 1, 2].map(k => f.north[k] * Math.cos(z) + f.east[k] * Math.sin(z)) as Vec
+/** @internal */
+export function check(body: TriaxialBody, at: LonLat, where: string) {
   if (!body || typeof body.surfacePoint !== 'function') throw new TypeError('A triaxial ellipsoid (triaxialEllipsoid from /guides) is required')
   const [lon, lat] = at
   if (!Number.isFinite(lon) || !(Math.abs(lat) < 90)) throw new RangeError(`${where}: a position with a finite longitude and a latitude strictly between the poles`)
 }
 
 /** Called after every step with the point, the velocity, the reduced length m and the distance run; true stops. */
-type Watch = (x: Vec, v: Vec, m: number, t: number) => boolean
+export type Watch = (x: Vec, v: Vec, m: number, t: number) => boolean
 /**
  * Integrate from a surface point along a unit tangent velocity for a length; returns the end point and velocity.
  * With a watch, the Jacobi equation m″ = −K m (K the Gaussian curvature, m(0) = 0, m′(0) = 1) is integrated
  * alongside, and the run stops after the first step the watch accepts (`t` says where).
  */
-function integrate(body: TriaxialBody, x0: Vec, v0: Vec, length: number, fineness = 1024, watch?: Watch): {x: Vec; v: Vec; t: number} {
+export function integrate(body: TriaxialBody, x0: Vec, v0: Vec, length: number, fineness = 1024, watch?: Watch): {x: Vec; v: Vec; t: number} {
   const D: Vec = [1 / (body.a * body.a), 1 / (body.b * body.b), 1 / (body.c * body.c)], abc2 = (body.a * body.b * body.c) ** 2
   // The acceleration, and the curvature K = 1 / (a²b²c² |Dx|⁴) in its fourth place.
   const accel = (x: Vec, v: Vec): number[] => {
@@ -166,7 +170,7 @@ function sinBeta(body: TriaxialBody): ((p: Vec) => number) | null {
  * turn, reaches −sin β₁, or when the reduced length m is no longer positive. Its `cut` says whether it stopped, and
  * `kind` why; `strict` whether the last value went past the condition rather than onto it.
  */
-function cutWatch(body: TriaxialBody, x0: Vec, scale: number) {
+export function cutWatch(body: TriaxialBody, x0: Vec, scale: number) {
   const sin = sinBeta(body), s1 = sin ? sin(x0) : 0
   // A start on the umbilic segment (|β₁| = 90°) has turned already: every geodesic leaves it towards −s1.
   // g = sin β + sin β₁ at the last two points: the side of β = −β₁ from which the arrival after the turn is awaited
@@ -261,16 +265,16 @@ export function triaxialGeodesicDirect(body: TriaxialBody, start: LonLat, azimut
 }
 
 /** How near b the end of an answer must come: a micrometre, or 1e-12 of the longest radius on a smaller body. */
-const hit = (body: TriaxialBody) => Math.min(1e-6, 1e-12 * Math.max(body.a, body.b, body.c))
+export const hit = (body: TriaxialBody) => Math.min(1e-6, 1e-12 * Math.max(body.a, body.b, body.c))
 /** An azimuth in degrees in (-180, 180]. */
 const wrap = (azimuth: number) => {const z = ((azimuth % 360) + 540) % 360 - 180; return z === -180 ? 180 : z}
-interface Shot {distance: number; z: number; v: Vec}
+/** @internal */
+export interface Shot {distance: number; z: number; v: Vec}
 /**
- * Newton's method (least squares on the 3-D miss) on the azimuth z and the length s of the geodesic from pa (frame
- * fa) until it ends within tol of the target. Null where it does not converge.
+ * Newton's method (least squares on the 3-D miss) on the azimuth z and the length s of a curve from a fixed start,
+ * traced by `shoot`, until it ends within tol of the target. Null where it does not converge. @internal
  */
-function aim(body: TriaxialBody, pa: Vec, fa: {north: Vec; east: Vec}, target: Vec, z: number, s: number, fineness: number, tol: number): Shot | null {
-  const shoot = (zz: number, ss: number) => integrate(body, pa, along(fa, zz), ss, fineness)
+export function aim(shoot: (z: number, s: number) => {x: Vec; v: Vec}, target: Vec, z: number, s: number, tol: number): Shot | null {
   for (let iteration = 0; iteration < 30; iteration++) {
     const end = shoot(z, s), r = sub(end.x, target)
     if (Math.sqrt(dot(r, r)) < tol) return s > 0 ? {distance: s, z, v: end.v} : null
@@ -286,6 +290,8 @@ function aim(body: TriaxialBody, pa: Vec, fa: {north: Vec; east: Vec}, target: V
   }
   return null
 }
+/** A shooter for `aim`: the geodesic from pa (frame fa) at azimuth z for a length s. */
+const geodesicShot = (body: TriaxialBody, pa: Vec, fa: {north: Vec; east: Vec}, fineness: number) => (z: number, s: number) => integrate(body, pa, along(fa, z), s, fineness)
 /**
  * Shooting from a towards b, carried from a to b through targets spaced at most 10° apart on the great ellipse (the
  * section through the centre, a and b), each solution the guess for the next. Null where it does not converge.
@@ -303,7 +309,7 @@ function shootTo(body: TriaxialBody, a: LonLat, b: LonLat): Shot | null {
   for (let step = 1; step <= steps && shot; step++) {
     const t = angle * step / steps, last = step === steps, target = last ? pb : onRay([0, 1, 2].map(k => Math.cos(t) * ua[k] + Math.sin(t) * w[k]) as Vec)
     // The targets on the way are guides only: steps of 1/64 of the least radius and a miss of 1e-4 of the chord to them.
-    shot = aim(body, pa, fa, target, shot.z, step === 1 ? gap(target, pa) : shot.distance, last ? 1024 : 64, last ? hit(body) : 1e-4 * gap(target, pa))
+    shot = aim(geodesicShot(body, pa, fa, last ? 1024 : 64), target, shot.z, step === 1 ? gap(target, pa) : shot.distance, last ? hit(body) : 1e-4 * gap(target, pa))
   }
   return shot
 }
@@ -327,7 +333,7 @@ function search(body: TriaxialBody, a: LonLat, pb: Vec): Shot | null {
   const minima = near.filter((n, i) => n.best <= near[(i + N - 1) % N].best && n.best <= near[(i + 1) % N].best).sort((p, q) => p.best - q.best).slice(0, 6)
   let found: Shot | null = null
   for (const n of minima) {
-    const shot = aim(body, pa, fa, pb, n.z, Math.max(n.at, 1e-9 * scale), 1024, hit(body))
+    const shot = aim(geodesicShot(body, pa, fa, 1024), pb, n.z, Math.max(n.at, 1e-9 * scale), hit(body))
     if (shot && (!found || shot.distance < found.distance) && certified(body, pa, along(fa, shot.z), shot.distance)) found = shot
   }
   return found

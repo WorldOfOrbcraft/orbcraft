@@ -145,10 +145,26 @@ export function sphereArea(object:GeoPermissibleObjects, radius:number) {
   checkRadius(radius)
   return geoArea(object) * radius * radius
 }
-/** The length in metres of the lines in the object (the perimeters of polygons included), along great circles. */
+/**
+ * The length in metres of the lines in the object (the perimeters of polygons included), along great circles.
+ * d3's geoLength leaves out the closing edge of every ring of a polygon (it streams a ring without its last
+ * position); since 0.15.9 it is added back, so a polygon measures its whole perimeter, as a closed LineString does.
+ */
 export function sphereLength(object:GeoPermissibleObjects, radius:number) {
   checkRadius(radius)
-  return geoLength(object) * radius
+  let closing = 0
+  const ring = (r:GeoJSON.Position[]) => {closing += geoLength({type: 'LineString', coordinates: r.slice(-2)})}
+  const visit = (o:any):void => {
+    switch (o?.type) {
+      case 'FeatureCollection': o.features.forEach(visit); break
+      case 'Feature': visit(o.geometry); break
+      case 'GeometryCollection': o.geometries.forEach(visit); break
+      case 'Polygon': o.coordinates.forEach(ring); break
+      case 'MultiPolygon': o.coordinates.forEach((rings:GeoJSON.Position[][]) => rings.forEach(ring))
+    }
+  }
+  visit(object)
+  return (geoLength(object) + closing) * radius
 }
 /** Whether the position lies in the polygons of the object, with d3's orientation. */
 export function sphereContains(object:GeoPermissibleObjects, point:LonLat) {
