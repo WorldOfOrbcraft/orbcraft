@@ -136,7 +136,8 @@ describe('#108 whole-sphere fills of caps and bands', () => {
       ]) {
         n++
         const want = geoArea(source)
-        if (Math.abs(geoArea(woundForSphere(source)) - want) > 1e-3) wrong++
+        // The painters' reading of 0.17.0 (`polar: false`); since 0.18.0 they read polar rings themselves (render-polar-0180).
+        if (Math.abs(geoArea(woundForSphere(source, false)) - want) > 1e-3) wrong++
         const split = splitAtAntimeridian(source)
         if (Math.abs(geoArea(woundForSphere(split)) - want) > 1e-4 * want) splitWrong++
         for (const projection of projections) {

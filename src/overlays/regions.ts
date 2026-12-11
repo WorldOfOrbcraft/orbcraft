@@ -14,26 +14,79 @@ import {drawnFor, drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegio
 export {pickRegion, planeFrameProjection} from './regionDraw'
 export type {RegionStyle, WarmRegionOptions} from './regionDraw'
 
+/**
+ * Longitude the last ring given to `ringTurn` travelled, steps across ±180° taken the short way: ±360 once round a
+ * pole. A step from -180° to 180° (or back) along a pole is taken as it is written: it is how `splitAtAntimeridian`
+ * closes a cut cap, which is a figure of the plane.
+ */
+let travel = 0
 /** Twice the planar area of a ring, closed or open: positive when it runs counter-clockwise with north up. */
 function ringTurn(ring: readonly Position[]): number {
   let sum = 0
+  travel = 0
   for (let i = 0, n = ring.length; i < n; i++) {
-    const p = ring[i], q = ring[i + 1 === n ? 0 : i + 1]
+    const p = ring[i], q = ring[i + 1 === n ? 0 : i + 1], d = q[0] - p[0]
     sum += p[0] * q[1] - q[0] * p[1]
+    travel += d > 180 || d < -180 ? (d === 360 || d === -360) && (p[1] === 90 || p[1] === -90) && q[1] === p[1] ? d : d > 0 ? d - 360 : d + 360 : d
   }
   return sum
 }
 /**
+ * A polygon with a ring round a pole wound for d3 by its figure on the sphere, as `windPolygonForD3` of `/geodesy`
+ * winds it (in fewer bytes): one such ring bounds the cap round the nearer pole (the one whose cap is smaller, measured
+ * on the sphere), two bound the band between them; other rings are wound by their planar turn, as by `woundForSphere`.
+ */
+function windPolar(polygon: Position[][]): Position[][] {
+  const n = polygon.length, sense: number[] = [], south: number[] = [], lat: number[] = [], plane: number[] = []
+  let round = 0, upper = -1
+  for (let h = 0; h < n; h++) {
+    const ring = polygon[h]
+    let t = 0, s = 0, mid = 0, span = 0
+    plane[h] = ringTurn(ring)
+    for (let i = 0, m = ring.length; i < m; i++) {
+      const p = ring[i], q = ring[i + 1 === m ? 0 : i + 1]
+      let d = q[0] - p[0]
+      if (d > 180) d -= 360; else if (d < -180) d += 360
+      t += d; s += d * (1 + Math.sin((p[1] + q[1]) * Math.PI / 360)); mid += Math.abs(d) * (p[1] + q[1]); span += Math.abs(d)
+    }
+    sense[h] = t > 180 ? 1 : t < -180 ? -1 : 0
+    if (sense[h]) {round++; south[h] = sense[h] * s; lat[h] = mid / span; if (upper < 0 || lat[h] > lat[upper]) upper = h}
+  }
+  let out: Position[][] | null = null
+  for (let h = 0; h < n; h++) {
+    // Running east a ring has the south on its right: east round the southern cap, west round the northern; a band
+    // runs east along its upper ring and west along its lower one.
+    const want = !sense[h] ? 0 : round === 2 && n > 1 ? (h === upper ? 1 : -1) : (south[h] <= 360 ? 1 : -1) * (h ? -1 : 1)
+    if (want ? sense[h] !== want : h === 0 ? plane[h] > 0 : plane[h] < 0) (out ??= polygon.slice())[h] = polygon[h].slice().reverse()
+  }
+  return out ?? polygon
+}
+/**
+ * How the painters read a ring that winds round the pole axis, which has no planar figure (0.18.0): `nearer` (default)
+ * the cap round the nearer pole, or the band between two such rings of one polygon, whichever way they run, as
+ * `rewindForD3` and `ringWinding` read them; `d3` as d3 reads it, the cap on its right (north when it runs west), so a
+ * cap larger than a hemisphere stays one, as `splitAtAntimeridian(…, {caps: 'd3'})` reads it; false by its planar turn,
+ * as before 0.18.0 (which fills most such caps and bands wrongly). Rings that do not wind round a pole are read by
+ * their planar turn in every case.
+ */
+export type PolarRings = 'nearer' | 'd3' | false
+/**
  * The geometry wound the way d3 reads polygons on a sphere (outlines clockwise, holes
  * counter-clockwise), so that each polygon is the area inside its outline and not the rest of
- * the globe. Regions are areas of the frame's own plane, so the planar turn decides. Returns
+ * the globe. Regions are areas of the frame's own plane, so the planar turn decides; a polygon
+ * with a ring round a pole is read as `polar` says (since 0.18.0; default `nearer`). Returns
  * the input when it is wound that way already; the input is never changed.
  */
-export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G): G {
+export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G, polar: PolarRings = 'nearer'): G {
   const wind = (polygon: Position[][]): Position[][] => {
     let out: Position[][] | null = null
     for (let h = 0; h < polygon.length; h++) {
       const turn = ringTurn(polygon[h])
+      // Once round a pole: the whole polygon is read by its figure on the sphere (`nearer`), or such rings as they run (`d3`).
+      if (polar && (travel > 180 || travel < -180)) {
+        if (polar === 'nearer') return windPolar(polygon)
+        continue
+      }
       if (h === 0 ? turn > 0 : turn < 0) (out ??= polygon.slice())[h] = polygon[h].slice().reverse()
     }
     return out ?? polygon
@@ -62,16 +115,18 @@ interface SphereShape {
   /** Its ring points as unit vectors, from the first view that has to look at them. */
   units?: Float64Array[][]
 }
-const sphereShapes = new WeakMap<Polygon | MultiPolygon, SphereShape>()
-/** The wound copy and the cap of a geometry; kept per geometry object. */
-function sphereShapeOf(geometry: Polygon | MultiPolygon): SphereShape {
-  let shape = sphereShapes.get(geometry)
+const sphereShapes = new Map<PolarRings, WeakMap<Polygon | MultiPolygon, SphereShape>>()
+/** The wound copy and the cap of a geometry, its rings round a pole read as `polar` says; kept per geometry object. */
+function sphereShapeOf(geometry: Polygon | MultiPolygon, polar: PolarRings): SphereShape {
+  let shapes = sphereShapes.get(polar)
+  if (!shapes) sphereShapes.set(polar, shapes = new WeakMap())
+  let shape = shapes.get(geometry)
   if (!shape) {
-    const wound = woundForSphere(geometry)
+    const wound = woundForSphere(geometry, polar)
     const polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
     let points = 0
     for (const polygon of polygons) for (const ring of polygon) points += ring.length
-    sphereShapes.set(geometry, shape = {wound, cap: capOfPolygons(polygons), points})
+    shapes.set(geometry, shape = {wound, cap: capOfPolygons(polygons), points})
   }
   return shape
 }
@@ -97,8 +152,8 @@ const THIN_FROM = 64
  * runs of ring points that lie beyond one side of the view where the view allows that (see
  * `thinPolygons`). A view of null leaves nothing out.
  */
-function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | null): Polygon | MultiPolygon | null {
-  const shape = sphereShapeOf(geometry)
+function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | null, polar: PolarRings): Polygon | MultiPolygon | null {
+  const shape = sphereShapeOf(geometry, polar)
   if (!view || !shape.cap) return shape.wound
   const state = capState(view, shape.cap)
   // Under a clip circle that is not half the globe, d3 may draw a chord of it for an edge along a meridian, wherever
@@ -132,12 +187,12 @@ const canvasOfSphere = (typeof process !== 'undefined' || /* @__PURE__ */ nodeEn
  * What d3 is given of a region (`sphereGeometry`), kept in the layer's cache for its label point; undefined for one
  * that leaves no mark on `canvas`, when there is one (#68).
  */
-const sphereGiven = (canvas: SphereView | null): RegionSphere['given'] => (cache, i, geometry, projection) => {
-  const given = sphereGeometry(geometry, (cache.view === undefined ? cache.view = sphereView(projection) : cache.view) as SphereView | null)
+const sphereGiven = (canvas: SphereView | null, polar: PolarRings): RegionSphere['given'] => (cache, i, geometry, projection) => {
+  const given = sphereGeometry(geometry, (cache.view === undefined ? cache.view = sphereView(projection) : cache.view) as SphereView | null, polar)
   if (given) (cache.given ??= new Array(cache.paths.length))[i] = given
-  return given && canvas && !sphereSeen(sphereShapeOf(geometry), canvas) ? undefined : given
+  return given && canvas && !sphereSeen(sphereShapeOf(geometry, polar), canvas) ? undefined : given
 }
-const sphereLabel: RegionSphere['label'] = (cache, i, geometry) => cache.given?.[i] ?? sphereShapeOf(geometry).wound
+const sphereLabel = (polar: PolarRings): RegionSphere['label'] => (cache, i, geometry) => cache.given?.[i] ?? sphereShapeOf(geometry, polar).wound
 /** The rings of `geometry` as lines broken at the steps `seams` tells. */
 function sphereEdge(geometry: Polygon | MultiPolygon, projection: GeoProjection, seams: NonNullable<RegionStyle['seams']>): Path2D {
   const lines: Position[][] = [], edge = new Path2D()
@@ -149,19 +204,26 @@ function sphereEdge(geometry: Polygon | MultiPolygon, projection: GeoProjection,
 }
 /** The outline drawn for a region's path under `seams`: kept while the path is (a path is made for one projection). */
 const sphereEdges = new WeakMap<Path2D, [NonNullable<RegionStyle['seams']>, Path2D]>()
-const SPHERE: RegionSphere = {given: /* @__PURE__ */ sphereGiven(null), label: sphereLabel}
+/** The sphere's part without a canvas, by how rings round a pole are read; its `key` keeps the paths of each apart. */
+const spheres = new Map<PolarRings, RegionSphere>()
+const sphereOf = (polar: PolarRings): RegionSphere => {
+  let sphere = spheres.get(polar)
+  if (!sphere) spheres.set(polar, sphere = {given: sphereGiven(null, polar), label: sphereLabel(polar), key: polar === 'nearer' ? '' : `|${polar}`})
+  return sphere
+}
 /** What each layer's canvas was last made of, by the projection's settings and the rectangle, and what was seen of it. */
 const canvases = new WeakMap<RegionLayer, {key: string; view: SphereView | null}>()
 /**
  * The sphere's part of `drawRegions` for a draw on the canvas `rect` (null for none): `SPHERE`, and, when the canvas
  * tells something (`canvasView`), what d3 is given of a region that leaves no mark on it is undefined (#68).
  */
-function sphereOn(projection: GeoProjection, layer: RegionLayer, rect: readonly number[] | null): RegionSphere {
-  if (!isSpherical(projection)) return SPHERE
+function sphereOn(projection: GeoProjection, layer: RegionLayer, rect: readonly number[] | null, polar: PolarRings = 'nearer'): RegionSphere {
+  const sphere = sphereOf(polar)
+  if (!isSpherical(projection)) return sphere
   const key = `${projectionKey(projection, null)}|${rect}`
   let kept = canvases.get(layer)
   if (kept?.key !== key) canvases.set(layer, kept = {key, view: canvasOfSphere(projection, rect)})
-  return kept.view ? {given: sphereGiven(kept.view), label: sphereLabel} : SPHERE
+  return kept.view ? {given: sphereGiven(kept.view, polar), label: sphereLabel(polar), key: sphere.key} : sphere
 }
 
 /**
@@ -188,7 +250,7 @@ function sphereOn(projection: GeoProjection, layer: RegionLayer, rect: readonly 
 export function drawRegions(ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
   // What reaches the canvas, with the widest stroke (#68).
   const seen = style.unculled || !isSpherical(projection) ? null : windowOf(ctx, style)
-  const sphere = sphereOn(projection, layer, seen && [seen.x0, seen.y0, seen.x1, seen.y1]), seams = style.seams
+  const sphere = sphereOn(projection, layer, seen && [seen.x0, seen.y0, seen.x1, seen.y1], style.polar), seams = style.seams
   if (seams) {
     // The outlines without seams are drawn in place of the paths' outlines: what draws the paths, shared with
     // drawPlaneRegions, is left as it was. The paths are stroked in the order of the regions.
@@ -226,7 +288,7 @@ export function drawRegions(ctx: Painter, projection: GeoProjection, layer: Regi
 export function warmRegionPaths(projection: GeoProjection, layer: RegionLayer, options: WarmRegionOptions = {}): Promise<boolean> {
   // Room for strokes and labels that the draw will measure exactly, as under a plane frame.
   const view = options.view, room = 64
-  return warmRegionPathsWith(view ? sphereOn(projection, layer, [view[0] - room, view[1] - room, view[2] + room, view[3] + room]) : SPHERE, projection, layer, options)
+  return warmRegionPathsWith(view ? sphereOn(projection, layer, [view[0] - room, view[1] - room, view[2] + room, view[3] + room], options.polar) : sphereOf(options.polar ?? 'nearer'), projection, layer, options)
 }
 
 export interface RegionPainterOptions {
@@ -254,6 +316,11 @@ export interface RegionPainterOptions {
    * (`splitLayerAtAntimeridian`), whose parts meet along the antimeridian and the poles.
    */
   seams?: (ax: number, ay: number, bx: number, by: number) => boolean
+  /**
+   * How rings that wind round a pole are read under projections of a sphere (0.18.0, `PolarRings`): default `nearer`,
+   * `d3` for caps larger than a hemisphere wound as d3 reads them, false for the reading of 0.17.0.
+   */
+  polar?: PolarRings
 }
 export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
   /** Fill colour of a region. Undefined uses the default for its kind; null leaves it unfilled. */
@@ -279,6 +346,27 @@ export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
    * `RegionBorderClasses`. Without it every border is stroked with `stroke` and `strokeWidth`, as before.
    */
   borderClasses?: RegionBorderClasses
+  /**
+   * Hands the labels to a layout instead of the painter's own (0.18.0): called once per draw with a request for each
+   * label that has a place on the canvas (its box, `width` × `height` pixels, centred on the region's label point, the
+   * one candidate; `priority` the room the region gives, in pixels; `data` the region and its text), `keepOut`
+   * (`labelKeepOut`) and, when the canvas starts at 0, 0 in the projection's output, its `width` and `height`. The
+   * painter draws the labels the layout returns that are its own requests, where the layout puts them, and appends
+   * their boxes to `labelBoxes`. `layoutLabels` of `./labels` is one: `(requests, options) => layoutLabels([...requests,
+   * ...pointRequests], {...options, order: REGIONS_FIRST})` places region and point labels in one collision set (the
+   * page draws the point labels it gets back). Any function of this shape is another: give requests more candidates,
+   * or place them with a solver of one's own. Without it the painter places labels itself, as before.
+   */
+  labelLayout?: (requests: RegionLabelRequest[], options: {keepOut: readonly MapKeepOut[]; width?: number; height?: number}) => Iterable<{request: unknown; x: number; y: number}>
+}
+/** A label the region painter hands to `labelLayout`: a `LabelRequest` of `./labels`. */
+export interface RegionLabelRequest {
+  kind: 'region'
+  priority: number
+  width: number
+  height: number
+  candidates: Float64Array
+  data: {region: RegionInfo; text: string}
 }
 export interface RegionOutlineStyle {
   stroke?: string
@@ -462,7 +550,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       }
     }
   }
-  const seams = options.seams
+  const seams = options.seams, polar = options.polar ?? 'nearer'
   /** Calls `move` for the first point of a chain and after each seam (`seams`), and `line` for the other points. */
   const trace = (refs: readonly number[], level: number, move: (x: number, y: number) => void, line: (x: number, y: number) => void) => {
     let px = NaN, py = NaN
@@ -548,13 +636,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
   const geometryAt = (level: number, i: number): Polygon | MultiPolygon => {
     const list = geometries[level] ??= new Array(count)
     return list[i] ??= (() => {
-      if (!level && plain) return woundForSphere(plain.regions[i].geometry)
+      if (!level && plain) return woundForSphere(plain.regions[i].geometry, polar)
       const polygons = regions[i].arcs.map(polygon => polygon.map(refs => {
         const ring: Position[] = []
         walk(refs, level, (x, y) => {ring.push([x, y])})
         return ring
       }))
-      return woundForSphere<Polygon | MultiPolygon>(regions[i].type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons})
+      return woundForSphere<Polygon | MultiPolygon>(regions[i].type === 'Polygon' ? {type: 'Polygon', coordinates: polygons[0] ?? []} : {type: 'MultiPolygon', coordinates: polygons}, polar)
     })()
   }
   const linesAt = (level: number, depth: number | undefined, group?: BorderGroup): {arcs: number[]; lines: Position[][]} => {
@@ -678,7 +766,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       // A region that lies wholly outside what the projection shows would come out of d3's clipping empty.
       sees(i) {
         if (!shown) return true
-        if (!kept.seen[i]) kept.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), shown) ? 1 : -1
+        if (!kept.seen[i]) kept.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i), polar), shown) ? 1 : -1
         return kept.seen[i] > 0
       },
       // What d3 leaves of a region is all a pen can draw of it, and of that only what reaches the canvas leaves a mark.
@@ -686,13 +774,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (!this.sees(i)) return false
         const canvas = canvasFor(width)
         if (!canvas.view) return true
-        if (!canvas.seen[i]) canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i)), canvas.view) ? 1 : -1
+        if (!canvas.seen[i]) canvas.seen[i] = sphereSeen(sphereShapeOf(geometryAt(level, i), polar), canvas.view) ? 1 : -1
         return canvas.seen[i] > 0
       },
       path: i => kept.paths[i] ??= (() => {
         const path = new Path2D()
         // Without the ring points beyond the view, where d3 draws the same of the region without them.
-        const given = shown ? sphereGeometry(geometryAt(level, i), shown) : geometryAt(level, i)
+        const given = shown ? sphereGeometry(geometryAt(level, i), shown, polar) : geometryAt(level, i)
         if (given) geoPath(projection, path as unknown as CanvasRenderingContext2D)(given)
         return path
       })(),
@@ -758,13 +846,15 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const window = view.window, placed: number[] = []
     const keepOut = style.labelKeepOut ?? []
     for (const [left, top, right, bottom] of keepOut) placed.push(left, top, right, bottom)
-    const kept = placed.length
-    for (const {i, text} of wanted) {
+    const kept = placed.length, layout = style.labelLayout, requests: RegionLabelRequest[] = []
+    for (const {i, text, room} of wanted) {
       const pixel = view.toPixel(anchors[i]!.point)
       if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) continue
       const name = `${font}\n${text}`
       let width = widths.get(name)
       if (width === undefined) widths.set(name, width = ctx.measureText(text).width)
+      // Handed to the page's layout, with the room the region gives as its priority (#57, #76).
+      if (layout) {requests.push({kind: 'region', priority: room * view.pixelsPerUnit, width: width + 4, height, candidates: Float64Array.of(pixel[0], pixel[1], 0), data: {region: regions[i], text}}); continue}
       const x0 = pixel[0] - width / 2 - 2, y0 = pixel[1] - height / 2, x1 = pixel[0] + width / 2 + 2, y1 = pixel[1] + height / 2
       if (window && (x1 < window[0] || y1 < window[1] || x0 > window[2] || y0 > window[3])) continue
       // A label that would cover one already placed is left out.
@@ -775,8 +865,20 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       style.labelBoxes?.push([x0, y0, x1, y1])
       ctx.fillText(text, pixel[0], pixel[1])
     }
+    let count = (placed.length - kept) / 4
+    if (layout && requests.length) {
+      const window = view.window, mine = new Set(requests)
+      for (const {request, x, y} of layout(requests, window && !window[0] && !window[1] ? {keepOut, width: window[2], height: window[3]} : {keepOut})) {
+        const own = request as RegionLabelRequest
+        if (!mine.has(own)) continue
+        const w = own.width / 2, h = own.height / 2
+        style.labelBoxes?.push([x - w, y - h, x + w, y + h])
+        ctx.fillText(own.data.text, x, y)
+        count++
+      }
+    }
     ctx.restore()
-    return (placed.length - kept) / 4
+    return count
   }
 
   return {

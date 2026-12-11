@@ -28,4 +28,4 @@ export type ToWorker =
 
 export type FromWorker =
   | {t: 'done'; id: number; value?: unknown; error?: string}
-  | {t: 'frame'; id: number; bitmap: ImageBitmap; ms: number; decodeMs: number}
+  | {t: 'frame'; id: number; bitmap: ImageBitmap; ms: number; decodeMs: number; labels?: [number, number, number, number][]}

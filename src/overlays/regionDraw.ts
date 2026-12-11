@@ -64,6 +64,12 @@ export interface RegionStyle {
    * `drawPlaneRegions` draws plane frames, which have no seams.
    */
   seams?: (ax: number, ay: number, bx: number, by: number) => boolean
+  /**
+   * How rings that wind round a pole are read under a projection of a sphere (0.18.0, `PolarRings` of `./overlays`):
+   * default `nearer`, `d3` for caps larger than a hemisphere wound as d3 reads them, false as before 0.18.0.
+   * `drawRegions` only.
+   */
+  polar?: 'nearer' | 'd3' | false
 }
 
 const SETTINGS = ['scale', 'translate', 'rotate', 'center', 'angle', 'parallels', 'precision', 'clipAngle', 'clipExtent', 'reflectX', 'reflectY'] as const
@@ -238,6 +244,8 @@ export interface RegionSphere {
   given(cache: DrawnCache, i: number, geometry: Polygon | MultiPolygon, projection: GeoProjection): Polygon | MultiPolygon | null | undefined
   /** What the label point of region `i` is worked out from: what d3 was given of it, or the geometry wound for d3. */
   label(cache: DrawnCache, i: number, geometry: Polygon | MultiPolygon): Polygon | MultiPolygon
+  /** Added to the key of the paths kept: draws that read rings otherwise keep theirs apart (0.18.0). */
+  key?: string
 }
 
 export interface DrawnCache {
@@ -255,7 +263,7 @@ const drawnCache = new WeakMap<RegionLayer, DrawnCache>()
  * sphere's part makes other paths than one with it, and keeps them apart.
  */
 function drawnKey(projection: GeoProjection, box: readonly number[] | null, sphere: RegionSphere | null): string {
-  return projectionKey(projection, box) + (sphere || !isSpherical(projection) ? '' : '|plain')
+  return projectionKey(projection, box) + (sphere ? sphere.key ?? '' : isSpherical(projection) ? '|plain' : '')
 }
 /** The paths kept for a layer under a projection: those of the last draw when the projection is as it was, else none yet. */
 export function drawnFor(layer: RegionLayer, projection: GeoProjection, sphere: RegionSphere | null): DrawnCache {
@@ -404,6 +412,8 @@ export interface WarmRegionOptions extends SliceOptions {
    * outside it are not prepared; the draw builds what it shows of them after all.
    */
   view?: readonly [number, number, number, number]
+  /** As `RegionStyle.polar`, for `warmRegionPaths`: pass what the draw will. */
+  polar?: RegionStyle['polar']
 }
 /** `warmRegionPaths` and `warmPlaneRegionPaths`: with the sphere's part, or without it. */
 export async function warmRegionPathsWith(sphere: RegionSphere | null, projection: GeoProjection, layer: RegionLayer, options: WarmRegionOptions = {}): Promise<boolean> {
