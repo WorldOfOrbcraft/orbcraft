@@ -8,6 +8,8 @@
 //   orbcraft-site serve [--port 0]          serve the build as vercel.json says
 //   orbcraft-site smoke [--shots dir] [--origin url]   open every route in headless Chromium, fail on errors
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
+//   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget
+//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json]   measure pages (./perf) against perf.budgets
 //   common: --config path (default site.config.mjs, .js or .ts in the working directory)
 import {existsSync, readFileSync} from 'node:fs'
 import {dirname, join, resolve} from 'node:path'
@@ -22,7 +24,7 @@ function parse(argv) {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
-      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['check', 'json'].includes(key)) args[key] = argv[++i]
+      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
       else args[key] = true
     } else args._.push(arg)
   }
@@ -43,13 +45,13 @@ const print = issues => {
   for (const issue of issues) console[issue.severity === 'error' ? 'error' : 'warn'](`${issue.severity} ${issue.checker}${issue.file ? ` ${issue.file}` : ''}: ${issue.message}`)
 }
 
-const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template']
+const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf']
 
 async function main() {
   const args = parse(process.argv.slice(2))
   const [command, ...rest] = args._
   if (!COMMANDS.includes(command)) {
-    console.error(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('//')).slice(1, 10).map(line => line.slice(3)).join('\n'))
+    console.error(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('//')).slice(1, 12).map(line => line.slice(3)).join('\n'))
     return command ? 2 : 0
   }
   if (command === 'licensing-template') {
@@ -82,6 +84,30 @@ async function main() {
   }
   const vercel = existsSync(join(config.root, 'vercel.json')) ? JSON.parse(readFileSync(join(config.root, 'vercel.json'), 'utf8')) : site.siteVercelConfig(config) ?? undefined
   const dir = join(config.root, (config.vercel && config.vercel.outputDirectory) || 'dist')
+  if (command === 'size') {
+    const precompressed = config.vercel === false ? undefined : site.precompressedFolders(config.vercel ?? {}).map(folder => folder.path)
+    const report = site.measureFirstScreen(dir, {precompressed, ...(config.firstScreen || {})})
+    if (args.json) console.log(JSON.stringify(report, null, 2))
+    else {
+      const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
+      for (const file of report.files) console.log(`${kib(file.size).padStart(10)}  ${kib(file.raw).padStart(10)} raw  ${file.path}`)
+      print(report.issues)
+      const limit = report.budget.total === undefined ? '' : ` of ${kib(report.budget.total)}`
+      console.log(`first screen (${report.from}, ${report.encoding}): ${report.files.length} files, ${kib(report.total)}${limit} — js ${kib(report.byKind.js)}, css ${kib(report.byKind.css)}${report.ok ? '' : ' — over budget'}`)
+    }
+    return report.ok ? 0 : 1
+  }
+  if (command === 'perf') {
+    const options = config.perf ?? {}
+    const pages = args.pages ? String(args.pages).split(',') : options.pages ?? config.routes
+    const report = await site.measureSite({...options, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
+      ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel}),
+      onPage: row => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests`)})
+    print(report.issues)
+    if (typeof args.json === 'string') (await import('node:fs')).writeFileSync(args.json, JSON.stringify(report.measures, null, 2) + '\n')
+    console.log(`perf: ${report.measures.length} pages, ${report.issues.length} issues`)
+    return report.ok ? 0 : 1
+  }
   if (command === 'serve') {
     const served = await site.serveVercel({dir, config: vercel, port: Number(args.port ?? 0)})
     console.log(`serving ${dir} as vercel.json says on ${served.origin}`)

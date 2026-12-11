@@ -44,6 +44,10 @@
       "types": "./dist/types/react/content/index.d.ts",
       "import": "./dist/react-content.js"
     },
+    "./react/model": {
+      "types": "./dist/types/react/model/index.d.ts",
+      "import": "./dist/react-model.js"
+    },
     "./react/popup": {
       "types": "./dist/types/react/MapPopup.d.ts",
       "import": "./dist/react-popup.js"
@@ -127,6 +131,10 @@
     "./content/levels": {
       "types": "./dist/types/content/levels.d.ts",
       "import": "./dist/content-levels.js"
+    },
+    "./content/search-facets": {
+      "types": "./dist/types/content/searchFacets.d.ts",
+      "import": "./dist/content-search-facets.js"
     },
     "./content/sphere-surface": {
       "types": "./dist/types/content/sphereSurface.d.ts",
