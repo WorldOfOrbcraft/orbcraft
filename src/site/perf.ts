@@ -9,7 +9,7 @@ import type {SiteIssue, VercelConfig} from './vercel'
 /** Upper limits of a page's medians; any unset is not checked. Milliseconds, kB (1,000 bytes as ./perf counts) and counts. */
 export interface PerfBudget {fcp?: number; lcp?: number; mark?: number; tbt?: number; kb?: number; scriptKb?: number; requests?: number}
 /** One page's medians, as ./perf's measurePages gives them. */
-export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null}
+export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; /** 0.19.0: runs that failed (a crashed page); the medians are of the others. */ failed?: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null}
 export interface SitePerfOptions {
   /** Paths to measure; default the configuration's routes, else `/`. */
   pages?: readonly string[]
@@ -43,7 +43,9 @@ export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: Site
   const issues: SiteIssue[] = []
   for (const row of measures) {
     const budget = isByPage(budgets) ? budgets[row.page] ?? budgets['*'] : budgets
-    if (options.requireMark && row.markName && row.marked < row.runs) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `mark ${row.markName} set in ${row.marked} of ${row.runs} runs`})
+    const failed = row.failed ?? 0
+    if (failed) issues.push({checker: 'perf', severity: failed >= row.runs ? 'error' : 'warning', file: row.page, message: `${failed} of ${row.runs} runs failed (a crashed page or a time limit)${failed >= row.runs ? '' : '; the medians are of the others'}`})
+    if (options.requireMark && row.markName && row.marked < row.runs - failed) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `mark ${row.markName} set in ${row.marked} of ${row.runs - failed} runs`})
     if (!budget) continue
     for (const metric of METRICS) {
       const limit = budget[metric], value = row[metric]

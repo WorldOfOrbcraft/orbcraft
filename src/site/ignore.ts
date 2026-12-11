@@ -100,6 +100,60 @@ export interface VercelIgnoreOptions {
    * to the root: not reported.
    */
   allow?: readonly string[]
+  /**
+   * 0.19.0 (#124): the build's own inputs are needed too: the files its commands name (`bun scripts/build-content.ts`),
+   * found by following `buildCommand` (default the package's `vercel-build` or `build` script), `installCommand` and
+   * the package scripts they run; and the site configuration when a command runs `orbcraft-site` (the build's
+   * `orbcraft-site precompress` reads it). False: only `keep`.
+   */
+  buildCommand?: string | false
+  /** Vercel's install command, followed as `buildCommand`. */
+  installCommand?: string
+  /** The site configuration file, relative to the root; default the site.config.mjs, .js or .ts that exists. */
+  configFile?: string
+}
+
+export interface BuildInput {
+  /** Relative to the root, with `/`. */
+  path: string
+  /** Why it is needed: the command that names it. */
+  reason: string
+}
+
+const RUNNERS = /^(?:bun|bunx|node|npx|tsx|ts-node|deno|python3?|sh|bash|pnpm|yarn|npm)$/
+/**
+ * The files a build reads because its commands name them (0.19.0, #124): each `&&`/`;`/`||` part of the commands, the
+ * package scripts they run (`bun run x`, `npm run x`, `pnpm x`, `yarn x`; followed, at most 8 deep), every argument
+ * that is a file or folder of the root, the package's scripts folder file of a `bun x.ts`, and the site configuration
+ * when one of them runs `orbcraft-site`. Read only; the commands are not run.
+ */
+export function buildInputs(root: string, commands: readonly string[], options: {configFile?: string} = {}): BuildInput[] {
+  let scripts: Record<string, string> = {}
+  try { scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {} } catch {}
+  const found = new Map<string, string>()
+  const seen = new Set<string>()
+  const follow = (command: string, depth: number) => {
+    if (depth > 8 || seen.has(command)) return
+    seen.add(command)
+    for (const part of command.split(/&&|\|\||;/)) {
+      const words = part.trim().split(/\s+/).filter(Boolean).filter(word => !/^[A-Z_][A-Z0-9_]*=/.test(word))
+      if (!words.length) continue
+      // `npm run x`, `bun run x`, `pnpm x`, `yarn x`: the package script x.
+      const run = words[1] === 'run' ? words[2] : /^(?:pnpm|yarn)$/.test(words[0]) ? words[1] : words[0] === 'bun' && scripts[words[1]] !== undefined ? words[1] : undefined
+      if (run && /^(?:bun|npm|pnpm|yarn)$/.test(words[0]) && scripts[run] !== undefined) follow(scripts[run], depth + 1)
+      if (words.includes('orbcraft-site')) {
+        const config = options.configFile ?? ['site.config.mjs', 'site.config.js', 'site.config.ts'].find(file => existsSync(join(root, file)))
+        if (config && !found.has(config)) found.set(config, `${part.trim()} reads it`)
+      }
+      for (const word of words.slice(RUNNERS.test(words[0]) ? 1 : 0)) {
+        const path = word.replace(/^['"]|['"]$/g, '').replace(/^\.\//, '').replace(/\\/g, '/').replace(/\/+$/, '')
+        if (!path || path.startsWith('-') || path.startsWith('/') || path.includes('..') || /[*?$`]/.test(path) || !/[/.]/.test(path)) continue
+        if (existsSync(join(root, path)) && !found.has(path)) found.set(path, `${part.trim()} names it`)
+      }
+    }
+  }
+  for (const command of commands) if (command) follow(command, 0)
+  return [...found].map(([path, reason]) => ({path, reason}))
 }
 
 /**
@@ -117,6 +171,17 @@ export function checkVercelIgnore(options: VercelIgnoreOptions = {}): SiteIssue[
   for (const path of keep) {
     const rule = ignoredBy(rules, path, safeIsDirectory(join(root, path)))
     if (rule) issues.push({checker: 'vercelignore', severity: 'error', file, message: `${path} is needed by the build but line ${rule.line} (${rule.text}) leaves it out`})
+  }
+  if (options.buildCommand !== false) {
+    let command = options.buildCommand
+    if (command === undefined) {
+      try { const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {}; command = scripts['vercel-build'] ?? scripts.build } catch {}
+    }
+    for (const input of buildInputs(root, [command ?? '', options.installCommand ?? ''], {configFile: options.configFile})) {
+      if (keep.includes(input.path)) continue
+      const rule = ignoredBy(rules, input.path, safeIsDirectory(join(root, input.path)))
+      if (rule) issues.push({checker: 'vercelignore', severity: 'error', file, message: `${input.path} is needed by the build (${input.reason}) but line ${rule.line} (${rule.text}) leaves it out`})
+    }
   }
   const skip = new Set(options.skip ?? ['node_modules', '.git', 'dist', '.vercel'])
   const reported = new Set<IgnoreRule>()

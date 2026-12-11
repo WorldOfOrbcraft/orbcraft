@@ -2,7 +2,7 @@
 // orbcraft-site: the site kit (`@dajiaohuang/orbcraft/site`) from the command line, configured by the site's
 // site.config.mjs (or .js; .ts under Bun), `export default defineSite({...})`. Node or Bun.
 //
-//   orbcraft-site vercel [--check]          write vercel.json from the configuration (or fail when it differs)
+//   orbcraft-site vercel [--check]          write vercel.json from the configuration (or fail when it differs; deploy: false writes none)
 //   orbcraft-site precompress [--quality 11] compress the build's precompressed folders, with the extensions vercel.json serves
 //   orbcraft-site check [name …] [--json]   run the checkers (vercel-json, vercelignore, licensing, the site's own)
 //   orbcraft-site serve [--port 0]          serve the build as vercel.json says
@@ -10,9 +10,10 @@
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
 //   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget
 //   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json]   measure pages (./perf) against perf.budgets
-//   common: --config path (default site.config.mjs, .js or .ts in the working directory)
+//   common: --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
+//   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
 import {existsSync, readFileSync} from 'node:fs'
-import {dirname, join, resolve} from 'node:path'
+import {basename, dirname, join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 const site = await import(new URL('../dist/site.js', import.meta.url).href)
@@ -24,7 +25,7 @@ function parse(argv) {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
-      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
+      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
       else args[key] = true
     } else args._.push(arg)
   }
@@ -38,7 +39,7 @@ async function loadConfig(path) {
   const module = await import(pathToFileURL(found).href)
   const config = module.default ?? module.config
   if (!config || typeof config !== 'object') throw new Error(`orbcraft-site: ${found} has no default export`)
-  return {root: dirname(found), ...config}
+  return {root: dirname(found), configFile: basename(found), ...config}
 }
 
 const print = issues => {
@@ -51,7 +52,7 @@ async function main() {
   const args = parse(process.argv.slice(2))
   const [command, ...rest] = args._
   if (!COMMANDS.includes(command)) {
-    console.error(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('//')).slice(1, 12).map(line => line.slice(3)).join('\n'))
+    console.error(readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(line => line.startsWith('//')).slice(1, 15).map(line => line.slice(3)).join('\n'))
     return command ? 2 : 0
   }
   if (command === 'licensing-template') {
@@ -61,6 +62,10 @@ async function main() {
   }
   const config = await loadConfig(args.config)
   if (command === 'vercel') {
+    if (config.deploy === false && !args.write) {
+      console.log('deploy: false — no vercel.json is written; serve, smoke, perf and check use the rules in the configuration (--write writes it anyway)')
+      return 0
+    }
     const fresh = site.writeSiteVercelJson(config, {check: Boolean(args.check)})
     if (args.check && !fresh) { console.error('vercel.json differs from site.config: run orbcraft-site vercel'); return 1 }
     console.log(fresh ? 'vercel.json: up to date' : 'vercel.json written')
@@ -82,7 +87,8 @@ async function main() {
     else { print(report.issues); console.log(`checks ${report.ran.join(', ')}: ${report.ok ? 'ok' : 'failed'} (${report.issues.length} issues)`) }
     return report.ok ? 0 : 1
   }
-  const vercel = existsSync(join(config.root, 'vercel.json')) ? JSON.parse(readFileSync(join(config.root, 'vercel.json'), 'utf8')) : site.siteVercelConfig(config) ?? undefined
+  // As deployed: the committed vercel.json; a site never deployed (deploy: false) or without one: the configuration's rules.
+  const vercel = site.siteServeConfig(config) ?? undefined
   const dir = join(config.root, (config.vercel && config.vercel.outputDirectory) || 'dist')
   if (command === 'size') {
     const precompressed = config.vercel === false ? undefined : site.precompressedFolders(config.vercel ?? {}).map(folder => folder.path)
@@ -99,7 +105,8 @@ async function main() {
   }
   if (command === 'perf') {
     const options = config.perf ?? {}
-    const pages = args.pages ? String(args.pages).split(',') : options.pages ?? config.routes
+    const {pagePaths} = await import('./phone-perf.mjs')
+    const pages = args.pages !== undefined ? pagePaths(args.pages === true ? '/' : String(args.pages)) : options.pages ?? config.routes
     const report = await site.measureSite({...options, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
       ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel}),
       onPage: row => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests`)})

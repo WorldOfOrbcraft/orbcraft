@@ -15,8 +15,11 @@ import {checkVercelIgnore, type VercelIgnoreOptions} from './ignore'
 import {measureFirstScreen, type FirstScreenOptions} from './budget'
 import {checkLicensing, type LicensingCheckOptions} from './licensing'
 import type {SitePerfOptions} from './perf'
+import type {GuardFinding, NamesOnlyOptions} from './names'
 import type {SmokeOptions} from './smoke'
 import {formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
+
+export {forbiddenFields, type GuardFinding} from './names'
 
 /** The extensions a site compresses by default: scripts, stylesheets, JSON … and binary data (`.bin`, #105). */
 export const SITE_PRECOMPRESS_EXTENSIONS: readonly string[] = [...PRECOMPRESS_EXTENSIONS, ...PRECOMPRESS_DATA_EXTENSIONS]
@@ -26,6 +29,20 @@ export interface SiteConfig {
   root?: string
   /** vercel.json, written by `orbcraft-site vercel` and compared by the `vercel-json` checker. False: none. */
   vercel?: VercelSiteOptions | false
+  /**
+   * 0.19.0 (#147): false for a site that is never deployed. Its hosting rules (`vercel`) stay in the configuration —
+   * `serve`, `smoke` and `perf` use them and `check` lints them against the build — but no vercel.json is written or
+   * required (one left in the repository is reported when it differs), and .vercelignore is checked only when
+   * `vercelignore` is configured. Default true.
+   */
+  deploy?: boolean
+  /**
+   * 0.19.0 (#138): the built output keeps the names-only rule of ./content/model (no summary, body or quotation):
+   * the `names-only` checker. True for every JSON file of the build, or options (folders, scripts, fields).
+   */
+  namesOnly?: boolean | NamesOnlyOptions
+  /** The configuration's file, relative to the root; `orbcraft-site` sets it (the vercelignore checker needs it kept). */
+  configFile?: string
   /** The routes of the app that must answer with the page (vercel-json checker) and that the smoke test opens. */
   routes?: readonly string[]
   /** The smoke test; routes default to `routes`. */
@@ -97,23 +114,47 @@ export function siteVercelConfig(config: SiteConfig): VercelConfig | null {
   return vercelSiteConfig({...options, extensions: options.extensions ?? SITE_PRECOMPRESS_EXTENSIONS})
 }
 
-/** The built-in checkers: vercel-json, vercelignore, licensing, first-screen (0.18.0). */
+/**
+ * The rules a site is served by locally (serve, smoke, perf): the configuration's own when the site is not deployed
+ * (`deploy: false`) or has no vercel.json, else the vercel.json at the root, as deployed. Null for `vercel: false`
+ * without a file.
+ */
+export function siteServeConfig(config: SiteConfig): VercelConfig | null {
+  if (config.deploy !== false) {
+    try { return JSON.parse(readFileSync(join(config.root ?? process.cwd(), 'vercel.json'), 'utf8')) } catch {}
+  }
+  return siteVercelConfig(config)
+}
+
+/** The built-in checkers: vercel-json, vercelignore, licensing, first-screen (0.18.0), names-only (0.19.0). */
 export const SITE_CHECKERS: readonly SiteChecker[] = [
   {name: 'vercel-json', run(context) {
     const expected = siteVercelConfig(context.config)
     if (!expected) return []
     const issues: SiteIssue[] = []
+    const options = context.config.vercel || {}
+    const lint = (config: VercelConfig) => lintVercelConfig(config, {routes: context.config.routes, data: options.data, files: context.built ? context.files() : undefined,
+      precompressed: precompressedFolders(options).map(folder => folder.path)})
     const text = context.read('vercel.json')
-    if (text === null) return [{checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: 'vercel.json is missing: run orbcraft-site vercel'}]
+    if (context.config.deploy === false) {
+      // Never deployed: the rules live in the configuration; a file left beside it must not say otherwise (#147).
+      if (text !== null && text.replace(/\r\n/g, '\n') !== formatVercelJson(expected)) {
+        issues.push({checker: 'vercel-json', severity: 'warning', file: 'vercel.json', message: 'deploy: false, and vercel.json differs from the configuration (which serve, smoke and perf use): delete it or run orbcraft-site vercel --write'})
+      }
+      return [...issues, ...lint(expected)]
+    }
+    if (text === null) return [{checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: 'vercel.json is missing: run orbcraft-site vercel (or set deploy: false for a site that is never deployed)'}]
     if (text.replace(/\r\n/g, '\n') !== formatVercelJson(expected)) issues.push({checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: 'vercel.json differs from the configuration: run orbcraft-site vercel'})
     let actual: VercelConfig
     try { actual = JSON.parse(text) } catch (error) { return [...issues, {checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: `not JSON: ${(error as Error).message}`}] }
-    const options = context.config.vercel || {}
-    issues.push(...lintVercelConfig(actual, {routes: context.config.routes, data: options.data, files: context.built ? context.files() : undefined}))
+    issues.push(...lint(actual))
     return issues
   }},
-  {name: 'vercelignore', run(context) {
-    return context.config.vercelignore === false ? [] : checkVercelIgnore({...context.config.vercelignore, root: context.root})
+  {name: 'vercelignore', applies: config => config.vercelignore !== false && (config.deploy !== false || !!config.vercelignore), run(context) {
+    const {config} = context
+    if (config.vercelignore === false) return []
+    const vercel = config.vercel || {}
+    return checkVercelIgnore({buildCommand: vercel.buildCommand, installCommand: vercel.installCommand, configFile: config.configFile, ...config.vercelignore, root: context.root})
   }},
   {name: 'licensing', run(context) {
     if (context.config.licensing === false) return []
@@ -127,6 +168,11 @@ export const SITE_CHECKERS: readonly SiteChecker[] = [
     // A build checker: nothing to measure before a build.
     if (!context.config.firstScreen || !context.built) return []
     return measureFirstScreen(context.dist, {precompressed: context.config.vercel === false ? undefined : precompressedFolders(context.config.vercel ?? {}).map(f => f.path), ...context.config.firstScreen}).issues
+  }},
+  {name: 'names-only', applies: config => !!config.namesOnly, async run(context) {
+    // Loaded only by sites that use it: the text policy of ./content/model comes with it.
+    const {checkNamesOnly} = await import('./names')
+    return checkNamesOnly(context.dist, context.built ? context.files() : null, context.config.namesOnly === true ? {} : context.config.namesOnly || {})
   }},
 ]
 
@@ -196,8 +242,6 @@ export async function precompressSite(config: SiteConfig, options: {quality?: nu
 // ---------------------------------------------------------------------------------------------------------------
 // Content guards
 
-/** What an audit returns: messages, issues, or objects with a message (and a severity or level). */
-export type GuardFinding = string | {message: string; severity?: string; level?: string; path?: string}
 export interface ContentGuardOptions {
   name?: string
   /** The files to audit, relative to the root: paths, or a folder and a pattern. */
@@ -236,28 +280,4 @@ export function contentGuard(options: ContentGuardOptions): SiteChecker {
     }
     return issues
   }}
-}
-
-/**
- * An audit for contentGuard(): reports every field of these names that holds text, at any depth (the map-only
- * sites' rule: no body, summary or narrative). An interim, generic guard; the names-only pack mode of ./content
- * knows which fields are prose and is preferred once released.
- */
-export function forbiddenFields(fields: readonly string[], {allowEmpty = true}: {allowEmpty?: boolean} = {}): (pack: unknown) => GuardFinding[] {
-  const names = new Set(fields)
-  return pack => {
-    const findings: GuardFinding[] = []
-    const visit = (value: unknown, path: string) => {
-      if (Array.isArray(value)) { value.forEach((item, index) => visit(item, `${path}[${index}]`)); return }
-      if (!value || typeof value !== 'object') return
-      for (const [key, child] of Object.entries(value)) {
-        const at = path ? `${path}.${key}` : key
-        if (names.has(key) && !(allowEmpty && (child === '' || child === null || child === undefined || (Array.isArray(child) && !child.length)))) {
-          findings.push({message: `field ${key} is not allowed`, path: at})
-        } else visit(child, at)
-      }
-    }
-    visit(pack, '')
-    return findings
-  }
 }
