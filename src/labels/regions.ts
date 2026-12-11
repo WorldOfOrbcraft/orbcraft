@@ -2,7 +2,7 @@
 // frame's own units (`regionLabelAnchors`), then put on the canvas each frame (`regionLabelCandidates`).
 import type {Polygon, MultiPolygon, Position} from 'geojson'
 import {regionLabelPoint} from '../content/spatial'
-import type {LabelProjection} from './candidates'
+import type {LabelProjection, LabelProjector} from './candidates'
 import {labelProjector} from './candidates'
 
 /**
@@ -34,20 +34,34 @@ export interface RegionAnchorOptions {
   parts?: number
 }
 
-type Ring = Position[]
+/** A ring's positions; readonly coordinates are welcome (0.19.0). */
+type Ring = readonly (readonly number[])[]
+
+/**
+ * A polygon or multipolygon as `regionLabelAnchors` reads it (0.19.0, #136): a GeoJSON `Polygon` or `MultiPolygon`,
+ * readonly or not.
+ */
+export type RegionLabelGeometry =
+  | {readonly type: 'Polygon'; readonly coordinates: readonly Ring[]}
+  | {readonly type: 'MultiPolygon'; readonly coordinates: readonly (readonly Ring[])[]}
+/**
+ * What `regionLabelAnchors` takes: a geometry, or anything that carries one in `geometry` (a `Region` of /content, a
+ * GeoJSON `Feature`). A feature without geometry has no anchor.
+ */
+export type RegionLabelSource = RegionLabelGeometry | {readonly geometry: RegionLabelGeometry | null}
 function ringArea(ring: Ring): number {
   let a = 0
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1])
   return Math.abs(a) / 2
 }
-function polygonArea(polygon: Ring[]): number {
+function polygonArea(polygon: readonly Ring[]): number {
   if (!polygon.length) return 0
   let a = ringArea(polygon[0])
   for (let h = 1; h < polygon.length; h++) a -= ringArea(polygon[h])
   return a > 0 ? a : 0
 }
 /** Distance from a point to a polygon's outline, positive inside (even-odd, holes outside). */
-function signedDistance(polygon: Ring[], px: number, py: number): number {
+function signedDistance(polygon: readonly Ring[], px: number, py: number): number {
   let inside = false, min = Infinity
   for (const ring of polygon) {
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -80,14 +94,17 @@ function centroid(ring: Ring): [number, number] | null {
  * Where a region's label may go, cheapest first (see `RegionLabelAnchor.source`): the pole of inaccessibility of its
  * largest polygon (#113: inside a non-convex region, where its centre of area may lie outside), its centre of area
  * when inside, the seed when inside, and the poles of its next largest polygons. Work it out once for a region and
- * keep it: it does not depend on the view. The geometry is not changed.
+ * keep it: it does not depend on the view. `source` is a polygon or multipolygon, or a `Region` or `Feature` that
+ * carries one (0.19.0, #136). The geometry is not changed.
  */
-export function regionLabelAnchors(geometry: Polygon | MultiPolygon, options: RegionAnchorOptions = {}): RegionLabelAnchor[] {
+export function regionLabelAnchors(source: RegionLabelSource, options: RegionAnchorOptions = {}): RegionLabelAnchor[] {
+  const geometry = 'coordinates' in source ? source : source.geometry
+  if (!geometry) return []
   const polygons = (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates).filter(p => p.length && p[0].length >= 3)
   if (!polygons.length) return []
   const areas = polygons.map(polygonArea), byArea = polygons.map((_, k) => k).sort((a, b) => areas[b] - areas[a] || a - b)
   const largest = polygons[byArea[0]], out: RegionLabelAnchor[] = []
-  const pole = (polygon: Ring[]) => regionLabelPoint({geometry: {type: 'Polygon', coordinates: polygon}} as Parameters<typeof regionLabelPoint>[0], {precision: options.precision})
+  const pole = (polygon: readonly Ring[]) => regionLabelPoint({geometry: {type: 'Polygon', coordinates: polygon}} as unknown as Parameters<typeof regionLabelPoint>[0], {precision: options.precision})
   const first = pole(largest)
   if (first) out.push({point: first.point, distance: first.distance, cost: 0, source: 'pole'})
   const centre = centroid(largest[0])
@@ -122,6 +139,14 @@ export interface RegionCandidateOptions {
   overflow?: number
   /** Added to every cost (default 0). */
   cost?: number
+  /**
+   * Candidates round each anchor besides the anchor itself (0.19.0, #118: move inside the region before giving up):
+   * this many, evenly spaced from the east, as far from the anchor as the label still fits in its circle (half the
+   * circle's radius when it does not fit at all), each costing the anchor's cost plus `aroundCost`. Default 0.
+   */
+  around?: number
+  /** Added to the cost of a candidate round an anchor (default 0.5). */
+  aroundCost?: number
 }
 
 /**
@@ -129,12 +154,12 @@ export interface RegionCandidateOptions {
  * `project` (a d3 projection's clipping hides the far side of a globe; see `labelProjector`), its circle's radius
  * measured on the canvas north-south. An anchor put nowhere has no candidate.
  */
-export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], project: LabelProjection | ReturnType<typeof labelProjector>,
+export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], project: LabelProjection | LabelProjector,
   width: number, height: number, options: RegionCandidateOptions = {}): Float64Array {
-  const to = 'stream' in project && typeof project.stream === 'function' ? labelProjector(project as LabelProjection) : project as ReturnType<typeof labelProjector>
+  const to = 'stream' in project && typeof project.stream === 'function' ? labelProjector(project as LabelProjection) : project as LabelProjector
   const minSize = options.minSize ?? 0, weight = options.overflow ?? 4, base = options.cost ?? 0
-  const half = Math.hypot(width, height) / 2
-  const out = new Float64Array(anchors.length * 3)
+  const half = Math.hypot(width, height) / 2, around = Math.max(0, Math.floor(options.around ?? 0)), aroundCost = options.aroundCost ?? 0.5
+  const out = new Float64Array(anchors.length * 3 * (1 + around))
   let k = 0
   for (const anchor of anchors) {
     const [x, y] = anchor.point, at = to([x, y])
@@ -143,9 +168,15 @@ export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], pro
     const edge = to([x, y + anchor.distance]) ?? to([x, y - anchor.distance])
     const radius = edge ? Math.hypot(edge[0] - at[0], edge[1] - at[1]) : 0
     if (minSize > 0 && 2 * radius < minSize) continue
-    out[3 * k] = at[0]; out[3 * k + 1] = at[1]
-    out[3 * k + 2] = base + anchor.cost + (half > radius ? weight * (half - radius) / half : 0)
+    const cost = base + anchor.cost + (half > radius ? weight * (half - radius) / half : 0)
+    out[3 * k] = at[0]; out[3 * k + 1] = at[1]; out[3 * k + 2] = cost
     k++
+    const reach = radius > half ? radius - half : radius / 2
+    if (reach > 0) for (let a = 0; a < around; a++) {
+      const angle = 2 * Math.PI * a / around
+      out[3 * k] = at[0] + reach * Math.cos(angle); out[3 * k + 1] = at[1] - reach * Math.sin(angle); out[3 * k + 2] = cost + aroundCost
+      k++
+    }
   }
-  return k === anchors.length ? out : out.slice(0, 3 * k)
+  return 3 * k === out.length ? out : out.slice(0, 3 * k)
 }

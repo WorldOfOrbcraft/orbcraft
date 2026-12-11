@@ -188,6 +188,11 @@ const probes = [
   ['/labels gridLabelIndex', './labels', ['gridLabelIndex']],
   ['/labels graticuleLabelRequests', './labels', ['graticuleLabelRequests']],
   ['/labels curvedLabelCandidates, glyphAdvances, drawGlyphs', './labels', ['curvedLabelCandidates', 'glyphAdvances', 'drawGlyphs']],
+  // 0.19.0 lib-labels (docs/labels-0190.md).
+  ['/labels createLabelLayoutCache', './labels', ['createLabelLayoutCache']],
+  ['/labels withFallbacks, shrinkOrShift, labelVariant', './labels', ['withFallbacks', 'shrinkOrShift', 'labelVariant']],
+  ['/labels visibleRegionLabelCandidates', './labels', ['visibleRegionLabelCandidates']],
+  ['/labels graticuleLabelRequests, graticuleProjectionCache', './labels', ['graticuleLabelRequests', 'graticuleProjectionCache']],
   ['/overlays createRegionPainter, drawPlaneRegions', './overlays', ['createRegionPainter', 'drawPlaneRegions']],
   ['/overlays drawRegions, drawPlaneRegions', './overlays', ['drawRegions', 'drawPlaneRegions']],
   ['/view createPlaneProjection', './view', ['createPlaneProjection']],

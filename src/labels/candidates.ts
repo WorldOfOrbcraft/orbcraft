@@ -3,17 +3,35 @@
 // changing the library.
 import type {LabelCandidates} from './layout'
 
-/** Where a position goes on the canvas, in pixels, or null where it is not drawn. A d3 projection is one. */
-export type LabelProjection = ((point: [number, number]) => [number, number] | null) & {
-  stream?: (sink: object) => {point(x: number, y: number): void}
+/** What `LabelProjection.stream` is handed: the part of a d3 `GeoStream` that the labels use. */
+export interface LabelStreamSink {
+  point(x: number, y: number, z?: number): void
+  lineStart(): void
+  lineEnd(): void
+  polygonStart(): void
+  polygonEnd(): void
+  sphere?(): void
 }
+
+/**
+ * Where a position goes on the canvas, in pixels, or null where it is not drawn. A d3 `GeoProjection` is one, and
+ * type-checks as one (0.19.0, #116: `stream` is a method, so its parameter is compared both ways). Any function of longitude and latitude (or the plane's units) to pixels is one too.
+ */
+export interface LabelProjection {
+  (point: [number, number]): [number, number] | null
+  /** A d3 projection's stream: positions its clipping cuts away reach the sink nowhere. */
+  stream?(sink: LabelStreamSink): {point(x: number, y: number, z?: number): void}
+}
+
+/** A position to its pixel as drawn, or null: what `labelProjector` returns. */
+export type LabelProjector = (point: readonly [number, number]) => [number, number] | null
 
 /**
  * The pixel of a position as it is drawn: a projection with a `stream` (a d3 projection) puts a position its clipping
  * cuts away (the far side of a globe, beyond a clip angle or clip extent) nowhere; any other function as it says.
  * Non-finite pixels are nowhere. Positions are longitude, latitude in degrees, or the plane's own units.
  */
-export function labelProjector(project: LabelProjection): (point: readonly [number, number]) => [number, number] | null {
+export function labelProjector(project: LabelProjection): LabelProjector {
   if (typeof project.stream === 'function') {
     let x = NaN, y = NaN
     const noop = () => {}

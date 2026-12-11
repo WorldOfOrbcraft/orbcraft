@@ -6,9 +6,17 @@ export {layoutLabels, gridLabelIndex, listLabelIndex, placedLabelBoxes, REGIONS_
   type LabelBox, type LabelCandidates, type LabelRequest, type PlacedLabel, type LabelIndex, type LabelIndexFactory,
   type LabelCost, type LabelLayoutOptions} from './layout'
 export {labelProjector, pointLabelCandidates, lineLabelCandidates, POINT_LABEL_POSITIONS,
-  type LabelProjection, type PointLabelPosition, type PointLabelOptions, type LineLabelOptions} from './candidates'
+  type LabelProjection, type LabelProjector, type LabelStreamSink, type PointLabelPosition, type PointLabelOptions, type LineLabelOptions} from './candidates'
 export {regionLabelAnchors, regionLabelCandidates,
-  type RegionLabelAnchor, type RegionAnchorGenerator, type RegionAnchorOptions, type RegionCandidateOptions} from './regions'
-export {graticuleLabelRequests, graticuleRuns, type GraticuleLabelData, type GraticuleRequestOptions} from './graticule'
+  type RegionLabelAnchor, type RegionLabelGeometry, type RegionLabelSource, type RegionAnchorGenerator, type RegionAnchorOptions, type RegionCandidateOptions} from './regions'
+export {graticuleLabelRequests, graticuleRuns, graticuleProjectionCache, type GraticuleLabelData, type GraticuleRequestOptions, type GraticuleEdge,
+  type GraticuleProjectionCache} from './graticule'
 // Text along curves and turned text (0.18.0): a box round each glyph (`LabelRequest.parts`), so the grid index serves.
 export {curvedLabelCandidates, glyphAdvances, drawGlyphs, type CurvedLabelCandidates, type CurvedLabelOptions} from './curved'
+// Labels across the frames of a gesture (0.19.0, #122, #148): the last layout kept, only what moved in, out or changed
+// laid out again; cheaper modes while interacting. Fallbacks before a label is given up (#118). Region names from the
+// part of a region on the canvas (#152).
+export {createLabelLayoutCache, type LabelLayoutCache, type LabelLayoutCacheOptions, type LabelLayoutCacheCall, type LabelLayoutCacheStats,
+  type LabelLayoutMode, type LabelInteraction} from './cache'
+export {withFallbacks, shrinkOrShift, labelVariant, type LabelVariant, type LabelFallbackOptions} from './fallback'
+export {visibleRegionLabelCandidates, visibleRegionPieces, piecePole, type VisibleRegionOptions} from './visible'
