@@ -4,10 +4,13 @@
 // since 0.15.9 (docs/view-0159.md) the three maps no frame knows that 0.15.5 found drawn wrong (Ginzburg VI and IX, Van
 // der Grinten IV: `OUTSIDE`, #46) run in each.
 //
-//   bun tools/frame-corpus.mjs [maps|canvas] [from] [to]      (FRAMELESS=1 for the run without frames)
+//   bun tools/frame-corpus.mjs [maps|canvas|lobed|framed] [from] [to]      (FRAMELESS=1 for the run without frames)
+//
+// Since 0.18.0 (docs/proj-0180.md) `lobed` runs the six interrupted and star maps and `framed` the 23 maps given a
+// pseudocylindrical frame in 0.18.0, both with their frames registered for the run.
 //
 // Prints the totals as JSON and exits 1 when anything is drawn otherwise than d3 draws all of it.
-import {runCanvasCorpus, runCorpus, runPolarCorpus, CONIC, OUTSIDE, TRANSVERSE, WORLD} from '../tests/unit/frame-corpus.mjs'
+import {runCanvasCorpus, runCorpus, runPolarCorpus, CONIC, FRAMED_0180, LOBED, OUTSIDE, TRANSVERSE, WORLD} from '../tests/unit/frame-corpus.mjs'
 
 const kind = process.argv[2] ?? 'maps', from = Number(process.argv[3] ?? 1), to = Number(process.argv[4] ?? 20)
 const four = [...Object.keys(CONIC), ...Object.keys(TRANSVERSE)], outside = Object.keys(OUTSIDE)
@@ -22,6 +25,10 @@ for (let seed = from; seed <= to; seed++) {
   if (kind === 'canvas') {
     add('canvas', runCanvasCorpus({views: 450, seed: base, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}) => console.error('wrong', seed, kind, name)}))
     add('canvas outside', runCanvasCorpus({views: 90, seed: base, maps: outside, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}) => console.error('wrong', seed, kind, name)}))
+  } else if (kind === 'lobed' || kind === 'framed') {
+    const onWrong = ({name, projection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
+    const maps = Object.keys(kind === 'lobed' ? LOBED : FRAMED_0180), views = kind === 'lobed' ? 300 : 500
+    for (const whole of [false, true]) add(`${kind} whole=${whole}`, runCorpus({views, seed: base, maps, meridians: 0.3, crowd: 0.3, whole, onWrong}))
   } else {
     const onWrong = ({name, projection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
     for (const whole of [false, true]) {
