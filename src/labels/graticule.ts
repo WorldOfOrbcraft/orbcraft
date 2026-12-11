@@ -63,7 +63,85 @@ export interface GraticuleRequestOptions {
    * (0.18.0, #16): the requests' `gap`, in place of the layout's.
    */
   minSpacingPx?: number | readonly [x: number, y: number]
+  /**
+   * The canvas edges each kind of line may be labelled at, in order of preference (0.19.0, #145): `split` keeps
+   * meridians to the bottom and top and parallels to the left and right, so that one edge does not mix 70°W with
+   * 30°N; or `{meridian, parallel}` lists of `bottom`, `top`, `left`, `right`. Edges not listed get no candidate. Default
+   * `any`: every edge, meridians bottom, top, then the sides; parallels left, right, then top and bottom (0.17.0).
+   */
+  edges?: 'any' | 'split' | {readonly meridian?: readonly GraticuleEdge[]; readonly parallel?: readonly GraticuleEdge[]}
+  /**
+   * Where meridians converge (the poles of Mollweide, of a polar chart, of a globe), a label on a meridian sits where
+   * its neighbours almost meet it and reads as theirs (0.19.0, #140). A candidate on a meridian is refused when a
+   * neighbouring meridian (the next labelled one, by `step` or by the spacing of the lines given) passes nearer it on
+   * the canvas, at that latitude, than this many times the label's width (default 1). 0 or `false`: no test, as 0.17.0.
+   */
+  convergence?: number | false
+  /**
+   * Keep labels off the limb of a globe (0.19.0, #151), where the lines crowd together: a candidate whose position lies
+   * more than the clip angle less `limb` degrees from the centre of the view is refused. The clip angle and the centre
+   * come from a d3 projection (`clipAngle()`, `rotate()`); a projection without a clip angle is not affected. Or give
+   * them: `{centre: [lon, lat], radius, margin}` in degrees, for a globe drawn by a plain function. Default 15; 0 or
+   * `false`: no test, as 0.17.0.
+   */
+  limb?: number | false | {readonly centre: readonly [number, number]; readonly radius: number; readonly margin: number}
+  /**
+   * Keeps the lines as projected from call to call (0.19.0, #122): with the same `lines` and a d3 projection that
+   * changed only its `translate` (a plane map dragged), the pixels of last time are moved instead of projected again.
+   * Made by `graticuleProjectionCache()`, one per map.
+   */
+  cache?: GraticuleProjectionCache
 }
+
+/**
+ * Projected graticule lines kept between calls of `graticuleLabelRequests` (its `cache`). They are reused while the
+ * lines are the same array and the projection's `signature` is unchanged; by default that is a d3 projection's scale,
+ * rotate, center, clip angle, precision, angle and reflections, with no clip extent (a clip extent cuts differently
+ * once the map moves). A projection with other parameters (a conic's parallels, an interrupted map's lobes) gives its
+ * own `signature`, or the page calls `clear()` when it changes them. Any other function is projected every call.
+ */
+export interface GraticuleProjectionCache {
+  clear(): void
+  /** Calls that moved kept pixels, and calls that projected. */
+  readonly reused: number
+  readonly projected: number
+}
+
+interface CacheState extends GraticuleProjectionCache {
+  signatureOf: (project: LabelProjection) => unknown
+  lines: readonly GraticuleLine[] | null
+  signature: unknown
+  tx: number
+  ty: number
+  store: Map<string, {xs: Float64Array; ys: Float64Array}>
+  reused: number
+  projected: number
+}
+
+/** The default signature of a projection for `graticuleProjectionCache`, or null when it cannot be reused. */
+function d3Signature(project: LabelProjection): unknown {
+  const d = project as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>
+  if (typeof d.translate !== 'function' || typeof d.scale !== 'function') return null
+  if (typeof d.clipExtent === 'function' && d.clipExtent() != null) return null
+  const read = (name: string) => typeof d[name] === 'function' ? d[name]!() : undefined
+  return JSON.stringify([read('scale'), read('rotate'), read('center'), read('clipAngle'), read('precision'), read('angle'), read('reflectX'), read('reflectY')])
+}
+
+/**
+ * A cache of projected graticule lines for `graticuleLabelRequests` (`cache`). `signature` says what of a projection
+ * other than its `translate` must stay the same for the pixels to be reused (default: see `GraticuleProjectionCache`);
+ * null means never reuse.
+ */
+export function graticuleProjectionCache(options: {signature?: (project: LabelProjection) => unknown} = {}): GraticuleProjectionCache {
+  const state: CacheState = {
+    signatureOf: options.signature ?? d3Signature, lines: null, signature: null, tx: 0, ty: 0, store: new Map(), reused: 0, projected: 0,
+    clear() {state.store.clear(); state.lines = null; state.signature = null},
+  }
+  return state
+}
+
+/** An edge of the canvas. */
+export type GraticuleEdge = 'bottom' | 'top' | 'left' | 'right'
 
 const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
 const multiple = (value: number, m: number) => Math.abs(value / m - Math.round(value / m)) < 1e-9
@@ -75,6 +153,18 @@ const BOTTOM = 1, TOP = 2, LEFT = 3, RIGHT = 4
 /** How far a meridian is moved to find whether it lies on the map's seam (as `graticuleLabels` does). */
 const SEAM_NUDGE = 1e-6
 const wrapLon = (lon: number) => lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
+const EDGE_CODE: Record<GraticuleEdge, number> = {bottom: BOTTOM, top: TOP, left: LEFT, right: RIGHT}
+const RADIANS = Math.PI / 180
+/** Cost of each edge (index by code), or -1 where it is not used. */
+function edgeCosts(list: readonly GraticuleEdge[]): Float64Array {
+  const out = new Float64Array(5).fill(-1)
+  list.forEach((edge, k) => {
+    const code = EDGE_CODE[edge]
+    if (!code) throw new RangeError(`graticuleLabelRequests: unknown edge ${String(edge)}`)
+    if (out[code] < 0) out[code] = Math.min(0.75, k * 0.25)
+  })
+  return out
+}
 
 /**
  * One layout request for each line of a graticule (`graticule()` of /guides), with candidates only where the line is
@@ -89,21 +179,86 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
   const samples = Math.max(1, options.samples ?? 16), kind = options.kind ?? 'graticule', bonus = options.priority ?? 0
   const lineCost = options.lineCost ?? 1, seams = options.seamLabels === 'both', spacing = options.minSpacingPx
   if (steps && !(steps[0] > 0 && steps[1] > 0)) throw new RangeError('graticuleLabelRequests: steps must be positive')
+  // Edges by kind (#145): costs 0, 0.25, 0.5 in order of preference; -1 not used.
+  const edges = options.edges ?? 'any'
+  const meridianEdges = edgeCosts(edges === 'any' ? ['bottom', 'top', 'left', 'right'] : edges === 'split' ? ['bottom', 'top'] : edges.meridian ?? ['bottom', 'top', 'left', 'right'])
+  const parallelEdges = edgeCosts(edges === 'any' ? ['left', 'right', 'top', 'bottom'] : edges === 'split' ? ['left', 'right'] : edges.parallel ?? ['left', 'right', 'top', 'bottom'])
+  if (edges === 'any') {meridianEdges[RIGHT] = 0.5; parallelEdges[BOTTOM] = 0.5}
+  // Convergence (#140): the spacing of neighbouring meridians, from `step` or the lines.
+  const convergence = options.convergence === false ? 0 : options.convergence ?? 1
+  let neighbour = steps ? steps[0] : Infinity
+  if (!steps && convergence > 0) {
+    const values = [...new Set(lines.filter(line => line.properties.kind === 'meridian').map(line => line.properties.value))].sort((a, b) => a - b)
+    for (let k = 1; k < values.length; k++) if (values[k] - values[k - 1] > 1e-9) neighbour = Math.min(neighbour, values[k] - values[k - 1])
+  }
+  // The limb (#151): centre and angle of the visible cap, less the margin; cos of it, or 2 (no test).
+  const limbOption = options.limb ?? 15
+  let limbCos = 2, centreLon = 0, centreLat = 0
+  if (limbOption !== false) {
+    if (typeof limbOption === 'object') {
+      centreLon = limbOption.centre[0]; centreLat = limbOption.centre[1]
+      const angle = limbOption.radius - limbOption.margin
+      limbCos = angle > 0 ? Math.cos(Math.min(180, angle) * RADIANS) : 2
+    } else if (limbOption > 0) {
+      const d3 = project as unknown as {clipAngle?: () => number | null; rotate?: () => number[]}
+      const clip = typeof d3.clipAngle === 'function' ? d3.clipAngle() : null
+      if (clip && typeof d3.rotate === 'function') {
+        const rotate = d3.rotate()
+        centreLon = -rotate[0]; centreLat = -rotate[1]
+        const angle = clip - limbOption
+        limbCos = angle > 0 ? Math.cos(angle * RADIANS) : 2
+      }
+    }
+  }
+  // Projected lines kept from the last call (#122): moved by the change of translate when nothing else changed.
+  const cache = options.cache as CacheState | undefined
+  let reuse = false, offsetX = 0, offsetY = 0
+  if (cache) {
+    const signature = cache.signatureOf(project), translate = (project as unknown as {translate?: () => [number, number]}).translate
+    const t = signature !== null && typeof translate === 'function' ? translate() : null
+    if (t && cache.lines === lines && cache.signature === signature) {reuse = true; offsetX = t[0] - cache.tx; offsetY = t[1] - cache.ty; cache.reused++}
+    else {
+      cache.store.clear(); cache.lines = t ? lines : null; cache.signature = t ? signature : null
+      if (t) {cache.tx = t[0]; cache.ty = t[1]}
+      cache.projected++
+    }
+  }
+  const keep = cache && cache.lines === lines ? cache.store : null
+  const sinC = Math.sin(centreLat * RADIANS), cosC = Math.cos(centreLat * RADIANS)
+  const offLimb = (lon: number, lat: number) => limbCos <= 1 &&
+    sinC * Math.sin(lat * RADIANS) + cosC * Math.cos(lat * RADIANS) * Math.cos((lon - centreLon) * RADIANS) < limbCos
   const [x0, y0] = extent ? extent[0] : [-Infinity, -Infinity], [x1, y1] = extent ? extent[1] : [Infinity, Infinity]
   const inside = (x: number, y: number) => x > x0 + 0.5 && x < x1 - 0.5 && y > y0 + 0.5 && y < y1 - 0.5
   const requests: LabelRequest<GraticuleLabelData>[] = []
-  for (const line of lines) {
-    const {kind: lineKind, value} = line.properties, meridian = lineKind === 'meridian'
+  for (let l = 0; l < lines.length; l++) {
+    const line = lines[l], {kind: lineKind, value} = line.properties, meridian = lineKind === 'meridian'
     if (steps && !multiple(value, steps[meridian ? 0 : 1])) continue
     const text = graticuleText(lineKind, value), [width, height] = options.measure(text, line)
-    const w = width / 2, h = height / 2
+    const w = width / 2, h = height / 2, edgeCost = meridian ? meridianEdges : parallelEdges
+    // A candidate on a meridian whose neighbour passes nearer than the label's width times `convergence`.
+    const crowded = (lon: number, lat: number, x: number, y: number) => {
+      if (!meridian || !(convergence > 0) || !(neighbour < Infinity)) return false
+      const least = convergence * width
+      for (const side of [-1, 1]) {
+        const at = to([wrapLon(lon + side * neighbour), lat])
+        if (at && Math.hypot(at[0] - x, at[1] - y) < least) return true
+      }
+      return false
+    }
     // One request from the line's positions as given, or (on a seam) one from each side.
-    const build = (coords: readonly number[][], side?: 'left' | 'right'): void => {
+    const build = (coords: readonly number[][], tag: string, side?: 'left' | 'right'): void => {
       // A side of a seam: the line moved in from the seam by half the label and the inset, so the label stands beside it.
       const n = coords.length, xs = new Float64Array(n), ys = new Float64Array(n), shift = side ? (side === 'left' ? 1 : -1) * (w + inset) : 0
-      for (let i = 0; i < n; i++) {
-        const at = to(coords[i] as [number, number])
-        xs[i] = at ? at[0] + shift : NaN; ys[i] = at ? at[1] : NaN
+      const kept = reuse ? keep!.get(l + tag) : undefined
+      if (kept && kept.xs.length === n) {
+        for (let i = 0; i < n; i++) {xs[i] = kept.xs[i] + offsetX + shift; ys[i] = kept.ys[i] + offsetY}
+      } else {
+        for (let i = 0; i < n; i++) {
+          const at = to(coords[i] as [number, number])
+          xs[i] = at ? at[0] : NaN; ys[i] = at ? at[1] : NaN
+        }
+        if (keep) keep.set(l + tag, {xs: xs.slice(), ys: ys.slice()})
+        if (shift) for (let i = 0; i < n; i++) xs[i] += shift
       }
       const cand: number[] = [], pos: number[] = [], edge: number[] = []
       const push = (x: number, y: number, cost: number, lon: number, lat: number, side: number) => {
@@ -129,7 +284,8 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
         const lon = lonA + (lonB - lonA) * t, lat = latA + (latB - latA) * t
         const clampX = (x: number) => Math.min(Math.max(x, x0 + inset + w), x1 - inset - w)
         const clampY = (y: number) => Math.min(Math.max(y, y0 + inset + h), y1 - inset - h)
-        const preferred = meridian ? (side === BOTTOM ? 0 : side === TOP ? 0.25 : 0.5) : (side === LEFT ? 0 : side === RIGHT ? 0.25 : 0.5)
+        const preferred = edgeCost[side]
+        if (preferred < 0 || offLimb(lon, lat)) continue
         if (side === BOTTOM) push(clampX(cx), y1 - inset - h, preferred, lon, lat, side)
         else if (side === TOP) push(clampX(cx), y0 + inset + h, preferred, lon, lat, side)
         else if (side === LEFT) push(x0 + inset + w, clampY(cy), preferred, lon, lat, side)
@@ -150,6 +306,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
           if (!(x === x && inside(x - w, y - h) && inside(x + w, y + h))) continue
           if (seen++ % stride) continue
           const [lon, lat] = coords[i]
+          if (offLimb(lon, lat) || crowded(lon, lat, x - shift, y)) continue
           let away: number
           if (meridian && options.meridianLatitude !== undefined) away = Math.abs(lat - options.meridianLatitude) / 180
           else if (!meridian && options.parallelLongitude !== undefined) away = Math.abs(((lon - options.parallelLongitude) % 360 + 540) % 360 - 180) / 180
@@ -177,11 +334,11 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
       }
       if (split > 0) {
         // Each side as the map puts it: the line just west of the seam stands right of the one just east, unless mirrored.
-        build(west, westX > eastX ? 'right' : 'left'); build(east, westX > eastX ? 'left' : 'right')
+        build(west, 'w', westX > eastX ? 'right' : 'left'); build(east, 'e', westX > eastX ? 'left' : 'right')
         continue
       }
     }
-    build(coords)
+    build(coords, '')
   }
   return requests
 }
