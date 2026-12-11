@@ -98,6 +98,10 @@ export const WEAKENINGS = [
   ['circle-unclipped', 'the circle is asked of d3 with the clip rectangle taken off', caps, '    clips.postclip(unclipped)\n', ''],
   ['circle-probe-distance', 'the points asked lie 1e-8 rad either side of the circle', caps, 'const CIRCLE_PROBE = 1e-8', 'const CIRCLE_PROBE = 1e-4'],
   ['circle-restore', 'the clip rectangle is put back after the circle is asked', caps, '    if (extent) clips.clipExtent!(extent)\n    else clips.postclip(before)\n', '    clips.postclip(before)\n'],
+  // 0.15.9 (#67): an azimuthal map has no seam, and an edge along a turned meridian holds back the start only where d3 asks.
+  ['azimuthal-seam', 'an azimuthal map whose formula is known has no cut at the turned antimeridian', caps, ' && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {', ') {'],
+  ['passage-asked', 'an edge along a turned meridian holds back the start only where d3 looks along it', caps, ' && passageAsked(t, x0, y0, z0, x, y, z)) {', ') {'],
+  ['passage-box', 'd3 looks along an edge only when the codes of its ends share no bit', caps, ' || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))\n', ' || true\n'],
   // The frames the definitions carry, and the first sight of a line on a map whose frame reads its own bounds.
   ['conic-definition', 'the conformal conic definition carries its frame', byId('conic-conformal'), " frame: conicConformalFrame, latitudeRange", " latitudeRange"],
   ['transverse-definition', 'the transverse Mercator definition carries its frame', byId('transverse-mercator'), " frame: transverseMercatorFrame, bounds", " bounds"],

@@ -531,9 +531,12 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (angle > 0) starts.push(angle < 90 ? [0, -angle] : [-180, angle - 180])
   const marks = new Float64Array(starts.length * 3)
   for (let k = 0; k < starts.length; k++) unitOf(turned.invert(starts[k]), marks, k * 3)
-  // A clip circle of up to a quarter turn keeps everything clear of the cut on the far side.
+  // A clip circle of up to a quarter turn keeps everything clear of the cut on the far side. An azimuthal map whose
+  // formula is known has no cut there: s(X) (Y, Z) runs on across the turned antimeridian, and d3 clips it to its circle
+  // alone (0.15.9, #67: the regions beyond a stereographic or azimuthal equal-area map's view that reached that half
+  // circle were given to d3 whole).
   let seam: Float64Array | null = null
-  if (!(angle > 0 && angle <= 90.01)) {
+  if (!(angle > 0 && angle <= 90.01) && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {
     const axes = new Float64Array(9)
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
@@ -1223,6 +1226,34 @@ function sortKey(y: number, z: number): number {
 }
 
 /**
+ * Under a clip circle that is not half the globe, false when d3 surely does not look along the edge between two turned
+ * points for a passage through the circle; true when it may. d3's clipCircle looks only along an edge whose ends are
+ * both hidden under a circle narrower than a hemisphere, or both shown under a wider one (an edge that crosses the
+ * circle is taken as asked here, which it is not), and only when the codes of
+ * the ends share no bit: a code tells on which sides of the box of half-width r round the middle of the circle (r its
+ * angle), or round the point opposite it for a wider circle (r = π less its angle), the turned longitude and latitude
+ * lie. Each test keeps 10⁻⁹ clear of what it compares, so that the last digits of d3's own turn cannot answer otherwise
+ * (0.15.9, #67: a ring of thousands of points almost always has an edge along some meridian, and was given whole).
+ */
+function passageAsked(t: Float64Array, x0: number, y0: number, z0: number, x: number, y: number, z: number): boolean {
+  const small = t[9] === 0, angle = small ? -t[10] : t[10] + Math.PI, cr = Math.cos(angle), r = (small ? angle : Math.PI - angle) + CLEAR
+  // How far each end lies on the side where d3 looks: hidden under a narrow circle, shown under a wide one. An edge with
+  // an end on the other side, a crossing, is taken as asked: it is rare along a meridian.
+  const a = small ? cr - x0 : x0 - cr, b = small ? cr - x : x - cr
+  return a <= CLEAR || b <= CLEAR || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))
+}
+
+/** The bits of d3's code of a point of the turned sphere (`passageAsked`) that hold with 10⁻⁹ to spare (in r); 0 for none. */
+function boxSide(x: number, y: number, z: number, small: boolean, r: number): number {
+  // Round the point opposite the middle for a wide circle: d3 shifts the longitude by half a turn.
+  const lambda = small ? Math.atan2(y, x) : Math.atan2(-y, -x), phi = Math.asin(z)
+  return (lambda < -r ? 1 : lambda > r ? 2 : 0) | (phi < -r ? 4 : phi > r ? 8 : 0)
+}
+
+/** What passageAsked keeps clear of what it compares. */
+const CLEAR = 1e-9
+
+/**
  * Whether d3 joins across the gap of the circle (`circleHeld`): its reading of the start, flipped
  * for each crossing of the circle sorted before `gap`; null when the last digits might change it.
  *
@@ -1258,8 +1289,8 @@ function startInside(t: Float64Array, polygon: readonly Float64Array[], half: bo
           if (key < gap) before++
         }
       } else if (Math.abs(x0 * y - y0 * x) < 2e-6 * Math.sqrt((x0 * x0 + y0 * y0) * (x * x + y * y))
-        && !(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2])) {
-        // Under a circle that is not half the globe, d3 looks along each edge for a passage through the circle, and for
+        && !(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2]) && passageAsked(t, x0, y0, z0, x, y, z)) {
+        // Under a circle that is not half the globe, d3 looks along an edge for a passage through the circle, and for
         // an edge whose ends share a meridian, or lie on opposite ones, it asks only the latitudes, on either half of it.
         return null
       }

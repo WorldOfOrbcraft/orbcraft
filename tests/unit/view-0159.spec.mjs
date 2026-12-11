@@ -4,7 +4,7 @@ import {geoHammerRetroazimuthal} from 'd3-geo-projection'
 import {sphereView} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
-import {drawn, same} from './frame-corpus.mjs'
+import {drawn, pointsOf, same} from './frame-corpus.mjs'
 
 // 0.15.9 (docs/view-0159.md): the clip circle a map without a frame is culled under is asked of d3 with the clip
 // rectangle taken off and at a hundred-millionth of a radian (#46: Hammer retroazimuthal, whose clip circle lies about
@@ -161,5 +161,63 @@ describe('the clip circle of a map without a frame (#46)', () => {
       expect(geometries).toBeGreaterThan(500)
       expect(wrong).toBe(0)
     })
+  })
+})
+
+// #67: an azimuthal map has no cut at the turned antimeridian, and a ring whose start d3 never asks about the circle is
+// not given to d3 for that alone. Regions beyond the circle of a zoomed stereographic, azimuthal equal-area or
+// equidistant view are culled as on Equal Earth.
+describe('regions beyond a zoomed azimuthal view (#67)', () => {
+  const MAPS = {geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant}
+  test('an azimuthal map with a frame has no seam under a circle wider than a quarter turn; the same circle without one does', () => {
+    for (const make of Object.values(MAPS)) {
+      const projection = make().rotate([-20, -30]).clipAngle(150).scale(800).translate([200, 260]).clipExtent([[0, 0], [390, 520]])
+      const view = sphereView(projection)
+      expect(view?.frame).toBeTruthy()
+      expect(view.seam).toBeNull()
+      const bare = unframed(() => sphereView(projection))
+      if (bare) expect(bare.seam).not.toBeNull()
+    }
+  })
+  test('rings beyond the view are culled, everywhere on the far side, and every view draws the same', () => {
+    const random = generator(67)
+    let rings = 0, unseen = 0, culled = 0, given = 0, wrong = 0
+    for (const [name, make] of Object.entries(MAPS)) {
+      for (let v = 0; v < 24; v++) {
+        const centre = [random() * 360 - 180, random() * 160 - 80], w = 390, h = 520
+        const projection = make().rotate([-centre[0], -centre[1], random() * 40 - 20]).scale(200 * 2 ** (random() * 5)).translate([w / 2, h / 2]).clipExtent([[0, 0], [w, h]])
+        if (name === 'geoStereographic' && v % 2) projection.clipAngle(100 + random() * 70)
+        const inView = viewGeometry(projection)
+        for (let k = 0; k < 20; k++) {
+          // Half the rings about the far side, the turned antipode within 60°; half beside the view, within the circle
+          // but outside the clip rectangle, where d3 never asks of their start whether the circle holds it.
+          const far = k % 2 === 0, reach = 260 / projection.scale() / RAD * (1 + 3 * random()), bearing = random() * 2 * Math.PI
+          const lon = far ? centre[0] + 180 + (random() - 0.5) * 120 : centre[0] + reach * Math.cos(bearing) / Math.max(0.2, Math.cos(centre[1] * RAD))
+          const lat = far ? -centre[1] + (random() - 0.5) * 120 : centre[1] + reach * Math.sin(bearing)
+          const size = far ? 0.5 + random() * 8 : reach * (0.05 + 0.2 * random())
+          const c = [((lon + 540) % 360) - 180, Math.max(-85, Math.min(85, lat))], count = 8 + Math.floor(random() * 120), points = []
+          for (let i = 0; i < count; i++) {
+            const a = -i / count * 2 * Math.PI
+            const point = [c[0] + size * Math.cos(a) / Math.max(0.2, Math.cos(c[1] * RAD)), Math.max(-89, Math.min(89, c[1] + size * Math.sin(a)))]
+            points.push(point)
+            // Edges of a ten-thousandth of a degree, as densified coastlines have, which d3 may look along.
+            if (!far && random() < 0.2) points.push([point[0] + 1e-4 * Math.cos(a + 2), point[1] + 1e-4 * Math.sin(a + 2)])
+          }
+          const ring = {type: 'Polygon', coordinates: [[...points, points[0]]]}
+          const whole = drawn(projection, ring), seen = inView(ring)
+          rings++
+          if (!same(whole, drawn(projection, seen))) wrong++
+          if (whole.length === 0) {unseen++; if (!seen) culled++; else given += pointsOf(seen)}
+        }
+      }
+    }
+    expect(rings).toBe(1440)
+    expect(wrong).toBe(0)
+    expect(unseen).toBe(1202)
+    // Of 1202 rings d3 draws nothing of, 1134 are culled and the rest give d3 4933 points. 0.15.8 culled 1101 and gave
+    // 7425: a ring reaching the turned antimeridian went whole (6009 with that alone undone), as did one with an edge
+    // along a turned meridian wherever it lay (1128 culled and 5338 given with that alone undone).
+    expect(culled).toBeGreaterThanOrEqual(1130)
+    expect(given).toBeLessThan(5100)
   })
 })

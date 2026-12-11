@@ -3,8 +3,14 @@ import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoConicConformal, geoCo
 import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, stretchUnseen, thinLine, thinPolygons, unitsOf} from '../../src/overlays/caps.ts'
 // The frames of the thirteen maps, registered as createProjection or a site registers them.
 import {withoutReading} from './frame-corpus.mjs'
+import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
 
 const RAD = Math.PI / 180
+/** A view as of a map without a frame: d3's own clip circle, with the cut of an unknown formula behind it. */
+const unframed = projection => {
+  const saved = projectionFrames.splice(0)
+  try {return sphereView(projection)} finally {registerProjectionFrame(...saved)}
+}
 const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
 /** Angle in degrees between a cap's centre and a point. */
 const away = (cap, point) => {
@@ -144,12 +150,16 @@ describe('caps of what d3 draws on a sphere', () => {
     // Without a way back from pixels there is no telling what a rectangle shows.
     const oneWay = Object.assign(point => make(2000)(point), {rotate: () => [-100, 0, 0], clipAngle: () => 0, clipExtent: () => [[0, 0], [800, 500]]})
     expect(sphereView(oneWay)).toBeNull()
-    // A clip circle wider than a quarter turn does not keep polygons clear of the cut.
-    const wide = sphereView(geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))
+    // A clip circle wider than a quarter turn does not keep polygons clear of the cut of a map without a frame. An
+    // azimuthal map with a known formula has no cut there (0.15.9, #67).
+    const stereographic = geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]])
+    const wide = unframed(stereographic), framed = sphereView(stereographic)
     expect(wide.outer[3] / RAD).toBeCloseTo(142, 3)
     expect(wide.seam).not.toBeNull()
     expect(capInView(wide, capOfPolygons([[ring(150, 3, 2)]]))).toBe(false)
     expect(capInView(wide, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(true)
+    expect(framed.seam).toBeNull()
+    expect(capInView(framed, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(false)
   })
 })
 
@@ -545,16 +555,21 @@ describe('what a view of a sphere needs of a shape', () => {
     // On the cut and in view, as a cap round a pole that reaches the equator is: all of it.
     const wide = [[Array.from({length: 49}, (_, i) => offset([100, 50], (i % 48) * 7.5, 45))]]
     expect(capState(view, capOfPolygons(wide))).toBe(1)
-    // Under a clip circle wider than a quarter turn, on the cut but wholly outside the circle: asked of d3's start of the circle.
-    const behind = geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), stereographic = sphereView(behind)
+    // Under a clip circle wider than a quarter turn, on the cut of a map without a frame but wholly outside the circle:
+    // asked of d3's start of the circle. An azimuthal map with a known formula has no cut there, and it is nothing, as d3
+    // draws (0.15.9, #67; asked until 0.15.8).
+    const behind = geoStereographic().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), stereographic = unframed(behind)
     expect(capState(stereographic, capOfPolygons([[ring(-80, 30, 3)]]))).toBe(3)
+    expect(capState(sphereView(behind), capOfPolygons([[ring(-80, 30, 3)]]))).toBe(0)
+    expect(commands(behind, {type: 'Polygon', coordinates: [ring(-80, 30, 3)]})).toEqual([])
     // It lies on the meridian of that start, where the last digits might tell otherwise: all of it.
     expect(seamHeld(stereographic, capOfPolygons([[ring(-80, 30, 3)]]), unitsIn([[ring(-80, 30, 3)]]))).toBe(false)
     // Round a pole of the turned sphere, wholly outside the circle: nothing, as d3 draws.
-    const tilted = geoStereographic().rotate([-100, -60]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), southern = sphereView(tilted)
+    const tilted = geoStereographic().rotate([-100, -60]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), southern = unframed(tilted)
     const cap = [[ring(10, -87, 4)]]
     expect(capState(southern, capOfPolygons(cap))).toBe(3)
     expect(seamHeld(southern, capOfPolygons(cap), unitsIn(cap))).toBe(true)
+    expect(capState(sphereView(tilted), capOfPolygons(cap))).toBe(0)
     expect(commands(tilted, {type: 'Polygon', coordinates: cap[0]})).toEqual([])
     // Wound the other way, d3 reads it as the rest of the globe and draws the whole disc: all of it.
     const rest = [[ring(10, -87, 4, 24, false)]]
