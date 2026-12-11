@@ -6,6 +6,7 @@ import {
   REFINEMENT_RECIPE_FORMAT, REGION_ENCODING_FORMAT, REGION_TOPOLOGY_FORMAT,
   checkRelation, coreProfile, createRegistry, deepTimeProfile, journeyFrames, planarMetric, settingProfile, spaceProfile, validateContentPack,
 } from '../../src/content/index.ts'
+import {encodeRegionLayers as encodeLayers} from '../../src/content/index.ts'
 
 function rng(seed) {
   let s = seed >>> 0
@@ -118,7 +119,8 @@ describe('arc topology', () => {
 
   test('layers round trip exactly and shared boundaries are stored once', () => {
     const before = JSON.stringify(layer)
-    const topology = buildRegionTopology(layer)
+    // Exact ring starts (0.20.0: no longer the default, #161).
+    const topology = buildRegionTopology(layer, {ringStarts: true})
     expect(topology.format).toBe(REGION_TOPOLOGY_FORMAT)
     expect(JSON.stringify(layer)).toBe(before)
     expect(JSON.stringify(topologyToLayers(topology)[0])).toBe(before)
@@ -167,10 +169,10 @@ describe('arc topology', () => {
     const a = mesh(6, 'a'), b = mesh(6, 'b')
     b.regions = b.regions.map((region, i) => i === 20 ? {...region, kind: 'changed'} : region)
     const refined = refineRegionLayers([a, b], {maxSegment: 0.5, roughness: 0.2, seed: 's'}).map(r => r.layer)
-    const both = topologyStats(buildRegionTopology(refined)), one = topologyStats(buildRegionTopology(refined[0]))
+    const both = topologyStats(buildRegionTopology(refined, {ringStarts: true})), one = topologyStats(buildRegionTopology(refined[0], {ringStarts: true}))
     expect(both.points).toBe(one.points)
     expect(both.arcs).toBe(one.arcs)
-    expect(JSON.stringify(topologyToLayers(buildRegionTopology(refined)))).toBe(JSON.stringify(refined))
+    expect(JSON.stringify(topologyToLayers(buildRegionTopology(refined, {ringStarts: true})))).toBe(JSON.stringify(refined))
   })
 
   test('dissolving cells gives their blocks, one landmass, or regions by kind', () => {
@@ -368,6 +370,8 @@ describe('display simplification with levels of detail', () => {
 })
 
 describe('compact region encoding', () => {
+  // These check the format with the source's ring starts kept (#161 made junction starts the default in 0.20.0).
+  const encodeRegionLayers = (layers, options = {}) => encodeLayers(layers, {ringStarts: true, ...options})
   const {layer} = refineRegionLayer(mesh(9), {maxSegment: 0.4, roughness: 0.22, seed: 't'})
   const json = JSON.stringify(layer)
 

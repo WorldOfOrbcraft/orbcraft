@@ -83,7 +83,7 @@ export interface PartitionMask {
 }
 /**
  * A piece kept whole (#83): an island, a city state, a region drawn by hand. It owns all of its
- * geometry that lies in its mask; no seed's cell cuts it, and the cells around it give way.
+ * geometry that lies in the ground its mask owns; no seed's cell cuts it, and the cells around it give way.
  */
 export interface PartitionBlock {
   id: string
@@ -93,7 +93,11 @@ export interface PartitionBlock {
   kind?: string
   /** Region the block belongs to (it may also have seeds, in the same mask). Default: the block's id. */
   region?: string
-  /** Mask the block lies in (an id of `masks`); what of it lies outside is left out. Needed when there is more than one mask. */
+  /**
+   * Mask the block lies in (an id of `masks`). Needed when there is more than one mask. The block owns only ground that
+   * its mask owns (0.20.0, #166): what lies outside the mask, or in an earlier mask where masks overlap, is left out,
+   * so a block may be drawn larger than its ground (a sea block as the whole extent, with the land mask first).
+   */
   mask?: string
   /** Fields its region takes, after its seeds' (see `PartitionSeed.props`). */
   props?: Partial<Omit<Region, 'id' | 'geometry'>>
@@ -620,15 +624,17 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     const r = root(f)
     if (r === outside) continue
     if (!labelled[r] && faceArea[f] > 0) throw new Error('seedPartition: internal error: a face was not reached')
-    // A block owns what of it lies in its mask, before any cell.
+    // The mask that owns the face (the first that holds it), then a block of that mask before any cell (#166: a block
+    // takes only ground its mask owns, so a sea block drawn as the whole extent leaves the land, which an earlier mask
+    // owns, to the land's seeds).
+    let m = 0
+    while (m < M && !within(r, m)) m++
+    if (m === M) continue
     let b = 0
-    while (b < B && !(within(r, M + b) && within(r, blockMask[b]))) b++
+    while (b < B && !(blockMask[b] === m && within(r, M + b))) b++
     if (b < B) {owner[f] = blockRegion[b]; continue}
-    for (let m = 0; m < M; m++) if (within(r, m)) {
-      const seed = cellOf[r * M + m]
-      owner[f] = seed >= 0 ? seedRegion[seed] : -1
-      break
-    }
+    const seed = cellOf[r * M + m]
+    owner[f] = seed >= 0 ? seedRegion[seed] : -1
   }
   const left = (h: number) => owner[faceOf[h]]
   const border = (h: number) => left(h) >= 0 && left(h) !== left(h ^ 1)

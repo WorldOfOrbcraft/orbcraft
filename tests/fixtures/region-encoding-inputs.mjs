@@ -2,7 +2,11 @@
  * Inputs whose encodings were hashed on 0.15.9's lib-view merge (9fd4fb6), before encodeRecords came to share
  * the byte writer of src/content/encode.ts: region-encoding-bytes-0159.spec.mjs checks that every hash still holds.
  */
-import {buildRegionTopology, encodeRegionLayers, encodeRegionTopology, rankRegionTopology} from '../../src/content/index.ts'
+import {buildRegionTopology, encodeRegionLayers as encodeLayers, encodeRegionTopology, rankRegionTopology} from '../../src/content/index.ts'
+
+// The hashes were taken when rings kept their starts by default; 0.20.0 made junction starts the default (#161), so the
+// inputs ask for the old starts and the hashes still say that the byte writer is unchanged.
+const encodeRegionLayers = (layers, options = {}) => encodeLayers(layers, {ringStarts: true, ...options})
 
 const SIZE = 5
 const corners = Array.from({length: SIZE + 1}, (_, i) => Array.from({length: SIZE + 1}, (_, j) => {

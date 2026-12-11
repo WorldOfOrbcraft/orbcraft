@@ -1,5 +1,6 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
+import {nestRings} from '../content/union'
 import {BEARING, DX, DY, fillAliasColumn, neighbour, NodeHeap, sphereGridGeometry, stepM, type SphereGridGeometry} from './sphereGrid'
 
 /** Illustrative drainage of an authored elevation grid: depression filling, flow routing,
@@ -398,13 +399,16 @@ function outline(g: SphereGridGeometry, cells: readonly number[], member: (i: nu
   const area = (ring: Position[]) => {let a = 0; for (let i = 1; i < ring.length; i++) a += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1]; return a / 2}
   // In lon/lat with north up the traced exteriors are counterclockwise (cy grows southward flips the sense).
   const exteriors = rings.filter(r => area(r) > 0), holes = rings.filter(r => area(r) <= 0)
-  const polygons = exteriors.map(r => [r])
-  for (const hole of holes) {
+  if (!holes.length) return exteriors.length === 1 ? {type: 'Polygon', coordinates: [exteriors[0]]} : {type: 'MultiPolygon', coordinates: exteriors.map(r => [r])}
+  // Holes go to the smallest ring round them, at any depth (#181, as #130): a pond on an island in a lake is a hole of
+  // the island, not of the land round the lake. On a wrapping grid a hole is first moved by a turn (±360°) into the
+  // unwrapped longitudes of an outline that holds it, so the hole lies inside its polygon in the plane too.
+  const aligned = g.wrap ? holes.map(hole => {
     const [hx, hy] = hole[0]
-    const owner = polygons.find(([outer]) => contains(outer, hx, hy) || contains(outer, hx + 360, hy) || contains(outer, hx - 360, hy))
-    if (owner) owner.push(hole)
-  }
-  return polygons.length === 1 ? {type: 'Polygon', coordinates: polygons[0]} : {type: 'MultiPolygon', coordinates: polygons}
+    for (const shift of [0, 360, -360]) if (exteriors.some(outer => contains(outer, hx + shift, hy))) return shift ? hole.map(([x, y]) => [x + shift, y]) : hole
+    return hole
+  }) : holes
+  return nestRings([...exteriors, ...aligned]) ?? {type: 'MultiPolygon', coordinates: []}
 }
 
 function contains(ring: Position[], x: number, y: number) {
