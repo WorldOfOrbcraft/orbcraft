@@ -6,8 +6,8 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {LINES_WHOLE_FIRST, shownShare} from '../../src/overlays/viewShare.ts'
 import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
-import {conicConformalFrame, conicEqualAreaFrame} from '../../src/overlays/frames/conic.ts'
-import {transverseMercatorFrame} from '../../src/overlays/frames/transverse.ts'
+import {conicConformalFrame, conicEqualAreaFrame} from '../../src/core/framesConic.ts'
+import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {drawn, runPolarCorpus, same} from './frame-corpus.mjs'
 
 // 0.15.5 (docs/frames-core-0155.md): maps that turn or clip otherwise than `rotate()` and `clipAngle()` say are culled
@@ -100,7 +100,7 @@ describe('maps that clip otherwise than they say are not culled', () => {
   test('a projection that draws a point elsewhere than it projects it is not culled', () => {
     // An orthographic map whose own call is turned 30° from what its stream draws, as Gilbert's turned map is.
     const inner = at(geoOrthographic(), 80), shifted = point => inner([point[0] + 30, point[1]])
-    for (const name of ['rotate', 'clipAngle', 'clipExtent', 'scale', 'precision', 'translate', 'stream']) shifted[name] = (...args) => inner[name](...args)
+    for (const name of ['rotate', 'clipAngle', 'clipExtent', 'postclip', 'scale', 'precision', 'translate', 'stream']) shifted[name] = (...args) => inner[name](...args)
     shifted.invert = pixel => {const point = inner.invert(pixel); return point && [point[0] - 30, point[1]]}
     expect(sphereView(inner)).not.toBeNull()
     expect(sphereView(shifted)).toBeNull()

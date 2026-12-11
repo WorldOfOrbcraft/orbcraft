@@ -408,7 +408,7 @@ export interface SphereView {
  *   over a cap that keeps clear of the poles and of the cut, the largest x is that of its
  *   easternmost longitude at the latitude nearest the equator when that longitude is east of the
  *   middle, and at the farthest latitude when it is west, and so on for the least x and for y;
- * - frames that read their own bounds (`FrameReading`, registered from `/overlays`): d3's conic
+ * - frames that read their own bounds (`FrameReading`: the conic and transverse frames of the core, which their definitions carry): d3's conic
  *   maps with any parallels, x = ρ(φ) sin nλ and y = ρ0 - ρ(φ) cos nλ with ρ monotone and |n|
  *   at most 1, bounded by the product of the ranges of ρ and of the sine and cosine of nλ; and
  *   transverse Mercator, which d3 makes by rolling the sphere a quarter turn more, x rising with
@@ -445,7 +445,7 @@ export interface ViewFrame {
   bottom: number
   /** What `beyondFrame` reads of the frame without the formula, from its first call on. */
   bounds?: FrameBounds
-  /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of `/overlays`), what it reads. */
+  /** Of a frame that reads its own bounds (`FrameReading`: the conic and transverse frames of the core), what it reads. */
   reading?: FrameReading | null
   /** The turn of the sphere the map is the formula on: `rotate()`'s, or that turned by the frame's roll (`ProjectionFrame.roll`). */
   turned?: Rotation
@@ -499,7 +499,7 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   // on `turned` does, so it turns the sphere as `turned` says, and d3 clips a stream of such a map to the circle about
   // the middle of that turn: it is not asked again point by point, whose points a host that counts what its stream is
   // given would count as drawn (0.15.6).
-  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle, extent)) return null
+  if (circle && !frame && typeof projection.stream === 'function' && !circleHolds(projection, turned, angle)) return null
   let inner: Cap | null = null, outer: Cap | null = null, rim: Float64Array | null = null, turn: Float64Array | null = null
   // d3 asks for more than a millionth; half of that leaves no doubt about what it was given.
   const half = circle && Math.abs(Math.cos(angle * RAD)) < 5e-7
@@ -531,9 +531,12 @@ export function sphereView(projection: GeoProjection): SphereView | null {
   if (angle > 0) starts.push(angle < 90 ? [0, -angle] : [-180, angle - 180])
   const marks = new Float64Array(starts.length * 3)
   for (let k = 0; k < starts.length; k++) unitOf(turned.invert(starts[k]), marks, k * 3)
-  // A clip circle of up to a quarter turn keeps everything clear of the cut on the far side.
+  // A clip circle of up to a quarter turn keeps everything clear of the cut on the far side. An azimuthal map whose
+  // formula is known has no cut there: s(X) (Y, Z) runs on across the turned antimeridian, and d3 clips it to its circle
+  // alone (0.15.9, #67: the regions beyond a stereographic or azimuthal equal-area map's view that reached that half
+  // circle were given to d3 whole).
   let seam: Float64Array | null = null
-  if (!(angle > 0 && angle <= 90.01)) {
+  if (!(angle > 0 && angle <= 90.01) && !(frame && !frame.cylindrical && !frame.monotone && !frame.reading)) {
     const axes = new Float64Array(9)
     unitOf(turned([0, 0]), axes, 0); unitOf(turned([90, 0]), axes, 3); unitOf(turned([0, 90]), axes, 6)
     seam = Float64Array.of(axes[0], axes[3], axes[6], axes[1], axes[4], axes[7])
@@ -617,46 +620,56 @@ function transverseRaw(lambda: number, phi: number): [number, number] {
   return [Math.log(Math.tan((Math.PI / 2 + phi) / 2)), -lambda]
 }
 
+/** How far inside and outside the clip circle `circleHolds` asks d3 about points, in radians, at the most. */
+const CIRCLE_PROBE = 1e-8
+type Clips = {postclip?: (clip?: unknown) => unknown; clipExtent?: (extent?: [[number, number], [number, number]] | null) => unknown}
+const unclipped = (stream: unknown) => stream
+
 /**
- * False when the projection clips to another circle than that of `turned` and `angle`: a point a ten-thousandth of a
- * radian inside or outside the circle, at sixteen bearings, its middle, or a point at one of 25 places of the clip
- * rectangle, whose pixel lies inside the rectangle is drawn by d3 exactly when it lies inside the circle, and a point d3
- * draws is drawn where the projection puts it. A point on its own goes through d3's clipping as any point does, so
- * this asks d3 itself. It is a check, not a proof: where the rectangle shows no place that tells the two circles apart,
- * it passes. A map that turns the sphere about the middle of the circle more than it says (transverse Mercator without
- * its turn) clips to the same circle; `fitsFormula` knows that one.
+ * False when the projection clips to another circle than that of `turned` and `angle`, or draws a point elsewhere than
+ * it projects it: of 32 points at sixteen bearings, d = 1e-8 rad (less for a circle within 4e-8 of a point or of the
+ * whole sphere: a quarter of what is left) inside and outside the circle, those inside are drawn, where the projection
+ * puts them, and those outside are not (0.15.9, docs/view-0159.md). A point on its own goes through
+ * d3's clipping as any point does, so this asks d3 itself, with the clip rectangle taken off while it asks (and put back
+ * as it was): a point the rectangle would cut away answers too, wherever the view is. A circle whose middle lies ε from
+ * the one assumed draws a point at distance a and bearing β from the assumed middle exactly when
+ * cos a cos ε + sin a sin ε cos(β - β0) > cos r; some point of the sixteen at r + d lies within π/16 of β0 and is drawn
+ * once ε > d / cos(π/16) (to first order; `tests/unit/view-0159.spec.mjs` checks every ε up to π over a grid of radii
+ * and bearings). So the circle d3 clips to is the one assumed within ~1e-8 rad,
+ * far inside the millionth of a radian the culling keeps from it. A map that turns the sphere about the middle of the
+ * circle more than it says (transverse Mercator without its turn) clips to the same circle; `fitsFormula` knows that
+ * one. A projection without d3's `postclip` is not asked, and gets no view.
  */
-function circleHolds(projection: GeoProjection, turned: Rotation, angle: number, extent: [[number, number], [number, number]] | null): boolean {
+function circleHolds(projection: GeoProjection, turned: Rotation, angle: number): boolean {
+  const clips = projection as unknown as Clips
+  if (typeof clips.postclip !== 'function') return false
   let seen = false, sx = 0, sy = 0
-  const none = () => {}
-  const stream = projection.stream({point(x, y) {seen = true; sx = x; sy = y}, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none})
-  const x0 = extent ? extent[0][0] + 1 : -Infinity, y0 = extent ? extent[0][1] + 1 : -Infinity, x1 = extent ? extent[1][0] - 1 : Infinity, y1 = extent ? extent[1][1] - 1 : Infinity
-  const radius = angle * RAD, centre = new Float64Array(6)
-  unitOf(turned.invert([0, 0]), centre, 0)
-  const holds = (point: [number, number], inside: boolean) => {
-    const pixel = projection(point)
-    seen = false
-    stream.point(point[0], point[1])
-    // A map that draws a point elsewhere than it projects it (Gilbert's, turned) is not what it says either.
-    if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false
-    return !pixel || !(pixel[0] > x0 && pixel[0] < x1 && pixel[1] > y0 && pixel[1] < y1) || seen === inside
+  const none = () => {}, before = clips.postclip(), extent = typeof clips.clipExtent === 'function' ? clips.clipExtent() as [[number, number], [number, number]] | null : null
+  try {
+    clips.postclip(unclipped)
+    const stream = projection.stream({point(x, y) {seen = true; sx = x; sy = y}, lineStart: none, lineEnd: none, polygonStart: none, polygonEnd: none, sphere: none})
+    const holds = (point: [number, number], inside: boolean) => {
+      const pixel = projection(point)
+      seen = false
+      stream.point(point[0], point[1])
+      // A map that draws a point elsewhere than it projects it (Gilbert's, turned) is not what it says either.
+      if (seen && !(pixel && Math.abs(sx - pixel[0]) + Math.abs(sy - pixel[1]) < 1e-6)) return false
+      return seen === inside
+    }
+    const radius = angle * RAD, d = Math.min(CIRCLE_PROBE, radius / 4, (Math.PI - radius) / 4)
+    for (let k = 0; k < 32; k++) {
+      // Bearings half a step off the turned meridians, so that no point comes within 5.6° of a turned pole, where d3's
+      // rotation (an arcsine) keeps a hundred-millionth of a radian at best.
+      const reach = radius + (k & 1 ? d : -d), bearing = ((k >> 1) + 0.5) / 16 * 2 * Math.PI
+      // The point at that distance and bearing from the middle of the turned sphere.
+      const x = Math.cos(reach), y = Math.sin(reach) * Math.cos(bearing), z = Math.sin(reach) * Math.sin(bearing)
+      if (!holds(turned.invert([Math.atan2(y, x) / RAD, Math.atan2(z, Math.sqrt(x * x + y * y)) / RAD]), !(k & 1))) return false
+    }
+    return true
+  } finally {
+    if (extent) clips.clipExtent!(extent)
+    else clips.postclip(before)
   }
-  if (!holds(turned.invert([0, 0]), true)) return false
-  for (let k = 0; k < 32; k++) {
-    const reach = radius + (k & 1 ? 1e-4 : -1e-4), bearing = (k >> 1) / 16 * 2 * Math.PI
-    if (!(reach > 0 && reach < Math.PI)) continue
-    const y = Math.sin(reach) * Math.cos(bearing), z = Math.sin(reach) * Math.sin(bearing)
-    if (!holds(turned.invert([Math.atan2(y, Math.cos(reach)) / RAD, Math.asin(z) / RAD]), !(k & 1))) return false
-  }
-  const invert = projection.invert
-  if (extent && typeof invert === 'function') for (let i = 0; i < 25; i++) {
-    const point = invert.call(projection, [x0 + (x1 - x0) * ((i % 5) + 0.5) / 5, y0 + (y1 - y0) * (Math.floor(i / 5) + 0.5) / 5])
-    if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue
-    unitOf(point, centre, 3)
-    const off = Math.acos(Math.max(-1, Math.min(1, centre[0] * centre[3] + centre[1] * centre[4] + centre[2] * centre[5])))
-    if (Math.abs(off - radius) > 1e-4 && !holds(point, off < radius)) return false
-  }
-  return true
 }
 
 /** Of an azimuthal map: s of a turned x, the ratio of the distance from the middle of the map to the distance from the axis. */
@@ -947,8 +960,8 @@ const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
  * reaches the cut, or lies beyond one side of the clip rectangle of a known map and holds a pole
  * or reaches the cut while it lies wholly inside the circle, or crosses a circle half the globe
  * (`circleHeld`). 4 is for a polygon
- * under a view without sides on a map whose formula is known and that has no clip circle: it is
- * drawn, and its ring points may be thinned with `thinFramed`.
+ * under a view without sides on a map whose formula is known, inside its clip circle if it has
+ * one: it is drawn, and its ring points may be thinned with `thinFramed`.
  */
 export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 | 4 {
   const x = cap[0], y = cap[1], z = cap[2]
@@ -999,8 +1012,9 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   const frame = view.frame
   if (frame && !asked && !(polygon && whole) && beyondFrame(frame, cap)) return 0
   if (asked || whole) return 1
-  // Without sides, the rings of a polygon may still be thinned against the formula of a map that has no clip circle.
-  if (!view.sides && !(polygon && frame && !view.outer)) return 1
+  // Without sides, the rings of a polygon may still be thinned against the formula of the map: here a clip circle
+  // holds all of the cap (0.15.9, #9: until 0.15.8 only on a map without one).
+  if (!view.sides && !(polygon && frame)) return 1
   // The two poles come first among the marks.
   const near = cap[4] * POLE_COS - cap[5] * POLE_SIN
   for (let k = 0; k < 6; k += 3) if (x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > near) return 1
@@ -1213,6 +1227,34 @@ function sortKey(y: number, z: number): number {
 }
 
 /**
+ * Under a clip circle that is not half the globe, false when d3 surely does not look along the edge between two turned
+ * points for a passage through the circle; true when it may. d3's clipCircle looks only along an edge whose ends are
+ * both hidden under a circle narrower than a hemisphere, or both shown under a wider one (an edge that crosses the
+ * circle is taken as asked here, which it is not), and only when the codes of
+ * the ends share no bit: a code tells on which sides of the box of half-width r round the middle of the circle (r its
+ * angle), or round the point opposite it for a wider circle (r = π less its angle), the turned longitude and latitude
+ * lie. Each test keeps 10⁻⁹ clear of what it compares, so that the last digits of d3's own turn cannot answer otherwise
+ * (0.15.9, #67: a ring of thousands of points almost always has an edge along some meridian, and was given whole).
+ */
+function passageAsked(t: Float64Array, x0: number, y0: number, z0: number, x: number, y: number, z: number): boolean {
+  const small = t[9] === 0, angle = small ? -t[10] : t[10] + Math.PI, cr = Math.cos(angle), r = (small ? angle : Math.PI - angle) + CLEAR
+  // How far each end lies on the side where d3 looks: hidden under a narrow circle, shown under a wide one. An edge with
+  // an end on the other side, a crossing, is taken as asked: it is rare along a meridian.
+  const a = small ? cr - x0 : x0 - cr, b = small ? cr - x : x - cr
+  return a <= CLEAR || b <= CLEAR || !(boxSide(x0, y0, z0, small, r) & boxSide(x, y, z, small, r))
+}
+
+/** The bits of d3's code of a point of the turned sphere (`passageAsked`) that hold with 10⁻⁹ to spare (in r); 0 for none. */
+function boxSide(x: number, y: number, z: number, small: boolean, r: number): number {
+  // Round the point opposite the middle for a wide circle: d3 shifts the longitude by half a turn.
+  const lambda = small ? Math.atan2(y, x) : Math.atan2(-y, -x), phi = Math.asin(z)
+  return (lambda < -r ? 1 : lambda > r ? 2 : 0) | (phi < -r ? 4 : phi > r ? 8 : 0)
+}
+
+/** What passageAsked keeps clear of what it compares. */
+const CLEAR = 1e-9
+
+/**
  * Whether d3 joins across the gap of the circle (`circleHeld`): its reading of the start, flipped
  * for each crossing of the circle sorted before `gap`; null when the last digits might change it.
  *
@@ -1248,8 +1290,8 @@ function startInside(t: Float64Array, polygon: readonly Float64Array[], half: bo
           if (key < gap) before++
         }
       } else if (Math.abs(x0 * y - y0 * x) < 2e-6 * Math.sqrt((x0 * x0 + y0 * y0) * (x * x + y * y))
-        && !(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2])) {
-        // Under a circle that is not half the globe, d3 looks along each edge for a passage through the circle, and for
+        && !(unit[j] === unit[a] && unit[j + 1] === unit[a + 1] && unit[j + 2] === unit[a + 2]) && passageAsked(t, x0, y0, z0, x, y, z)) {
+        // Under a circle that is not half the globe, d3 looks along an edge for a passage through the circle, and for
         // an edge whose ends share a meridian, or lie on opposite ones, it asks only the latitudes, on either half of it.
         return null
       }
@@ -1625,11 +1667,16 @@ const FRAME_RUN = 32, FRAME_STEP = 16
  * them at the same places, and the path beyond the side that it leaves out is replaced by
  * another between the same two points within the half plane beyond that side, which neither
  * crosses the rectangle nor winds otherwise round any of its corners, so d3 closes the outline
- * along the same stretch of the border. There is no clip circle, so d3 takes no point for the
- * one before it. A polygon is given whole when what would be left of it does not enclose an
- * area clockwise on balance: d3 would read that as the rest of the globe.
+ * along the same stretch of the border. A polygon is given whole when what would be left of it
+ * does not enclose an area clockwise on balance: d3 would read that as the rest of the globe.
+ *
+ * Under a clip circle (`circle`; 0.15.9, #9) the cap of the polygons lies inside the circle, so
+ * the circle cuts none of it, and d3 leaves out a point it takes for the one before it
+ * (`TIGHT`). Of the points that stay, only the end of a run has another point before it, its
+ * start: a run stays whole when the end lies that close to either, so d3 keeps or leaves out
+ * every point as it would have.
  */
-export function thinFramed(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], frame: ViewFrame): readonly Position[][][] {
+export function thinFramed(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], frame: ViewFrame, circle = false): readonly Position[][][] {
   let out: Position[][][] | null = null
   for (let a = 0; a < polygons.length; a++) {
     const polygon = polygons[a], unit = units[a]
@@ -1651,7 +1698,7 @@ export function thinFramed(polygons: readonly Position[][][], units: readonly (r
             if (e === count - 1) break
             size *= 2; e = Math.min(count - 1, s + size)
           }
-          if (gone > 0) {stay[at++] = s; s = gone; changed = true; continue}
+          if (gone > 0 && !(circle && (near(points, gone, gone - 1) || near(points, gone, s)))) {stay[at++] = s; s = gone; changed = true; continue}
           const stop = Math.min(count - 1, s + FRAME_STEP)
           for (; s < stop; s++) stay[at++] = s
         }
@@ -1677,4 +1724,10 @@ export function thinFramed(polygons: readonly Position[][][], units: readonly (r
     (out ??= polygons.slice(0, a)).push(rings)
   }
   return out === null ? polygons : out
+}
+
+/** Whether d3 may take point i of a ring for point j, or j for i (`TIGHT`). */
+function near(unit: Float64Array, i: number, j: number): boolean {
+  const a = i * 3, b = j * 3, dx = unit[a] - unit[b], dy = unit[a + 1] - unit[b + 1], dz = unit[a + 2] - unit[b + 2]
+  return dx * dx + dy * dy + dz * dz < TIGHT
 }
