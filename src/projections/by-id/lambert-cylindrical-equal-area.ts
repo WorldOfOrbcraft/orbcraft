@@ -1,7 +1,7 @@
 // Lambert cylindrical equal-area alone: the entry `@dajiaohuang/orbcraft/projections/lambert-cylindrical-equal-area`.
 import {geoCylindricalEqualArea} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -1], [3.1415926536, 1]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('lambert-cylindrical-equal-area')
-  if (existing && existing !== definition) throw Error('Projection lambert-cylindrical-equal-area is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection lambert-cylindrical-equal-area is already registered' : 'lambert-cylindrical-equal-area')
   registered.set('lambert-cylindrical-equal-area', definition)
   forgetRange()
 }

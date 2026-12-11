@@ -1,7 +1,7 @@
 // Sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/sinusoidal`.
 import {geoSinusoidal} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 function sinusoidalRaw(lambda: number, phi: number): [number, number] {
@@ -26,7 +26,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('sinusoidal')
-  if (existing && existing !== definition) throw Error('Projection sinusoidal is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection sinusoidal is already registered' : 'sinusoidal')
   registered.set('sinusoidal', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

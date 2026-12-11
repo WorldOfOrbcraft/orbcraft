@@ -16,7 +16,7 @@ const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projec
 const ids = ['mollweide', 'robinson', 'aitoff', 'winkel-tripel', 'bonne', 'miller', 'sinusoidal', 'hammer']
 const gzip = text => gzipSync(text, {level: 9}).length
 
-async function page(call) {
+async function page(call, nodeEnv = 'production') {
   mkdirSync(join(root, '.local'), {recursive: true})
   const dir = mkdtempSync(join(root, '.local', 'register-paths-'))
   try {
@@ -24,7 +24,7 @@ async function page(call) {
 globalThis.first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 globalThis.maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}').then(m => ${call})`).join(',\n')}}
 `)
-    const output = [await build({root: dir, logLevel: 'silent', configFile: false, build: {write: false, minify: true,
+    const output = [await build({root: dir, logLevel: 'silent', configFile: false, define: {'process.env.NODE_ENV': JSON.stringify(nodeEnv)}, build: {write: false, minify: true,
       rollupOptions: {input: join(dir, 'main.js'), external: [/^d3-geo-projection/]}}})].flat()[0].output
     const chunks = output.filter(file => file.type === 'chunk'), entry = chunks.find(chunk => chunk.isEntry)
     const lazy = chunks.filter(chunk => chunk !== entry)
@@ -37,16 +37,23 @@ describe('registering a map loaded on demand: register() or registerProjection(d
     const own = await page('m.register()'), shared = await page('registerProjection(m.definition)')
     expect(own.lazy).toHaveLength(ids.length)
     expect(shared.lazy).toHaveLength(ids.length)
-    // register(): each lazy chunk checks and sets its own id; the first chunk has no registration.
-    for (const chunk of own.lazy) expect(chunk.code).toContain('is already registered')
-    expect(own.entry.code).not.toContain('is already registered')
+    // register(): each lazy chunk checks and sets its own id; the first chunk has no registration. Since 0.15.9 (#59,
+    // #64) a production build throws the id alone: the message is written for development only.
+    for (const chunk of own.lazy) expect(chunk.code).toMatch(/throw Error\(["'`][a-z0-9-]+["'`]\)/)
+    for (const chunk of [...own.lazy, own.entry, ...shared.lazy, shared.entry]) expect(chunk.code).not.toContain('already registered')
     // registerProjection(definition): the check once, in the first chunk; the lazy chunks hold their definitions only.
-    for (const chunk of shared.lazy) expect(chunk.code).not.toContain('already registered')
-    expect(shared.entry.code.match(/already registered/g)).toHaveLength(1)
+    for (const chunk of shared.lazy) expect(chunk.code).not.toContain('throw')
+    // A build for development keeps the messages, in the same places.
+    const ownDev = await page('m.register()', 'development'), sharedDev = await page('registerProjection(m.definition)', 'development')
+    for (const chunk of ownDev.lazy) expect(chunk.code).toContain('is already registered')
+    expect(ownDev.entry.code).not.toContain('is already registered')
+    for (const chunk of sharedDev.lazy) expect(chunk.code).not.toContain('already registered')
+    expect(sharedDev.entry.code.match(/already registered/g)).toHaveLength(1)
     // The first chunk pays once (about 50 B gzip), each lazy chunk saves about 100 B gzip (docs/bundler-0157.md).
     expect(shared.firstGzip - own.firstGzip).toBeGreaterThan(0)
     expect(shared.firstGzip - own.firstGzip).toBeLessThan(90)
-    expect((own.lazyGzip - shared.lazyGzip) / ids.length).toBeGreaterThan(60)
+    expect((own.lazyGzip - shared.lazyGzip) / ids.length).toBeGreaterThan(45)
+    globalThis.console.log('register-paths, gzip: first', own.firstGzip, shared.firstGzip, 'lazy per map', ((own.lazyGzip - shared.lazyGzip) / ids.length).toFixed(1))
   }, 120000)
 })
 

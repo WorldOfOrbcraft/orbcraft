@@ -1,7 +1,7 @@
 // Winkel tripel alone: the entry `@dajiaohuang/orbcraft/projections/winkel-tripel`.
 import {geoWinkel3} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it (winkel3Raw on aitoffRaw), step for step, so that a map made with it is known by
@@ -30,7 +30,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('winkel-tripel')
-  if (existing && existing !== definition) throw Error('Projection winkel-tripel is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection winkel-tripel is already registered' : 'winkel-tripel')
   registered.set('winkel-tripel', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

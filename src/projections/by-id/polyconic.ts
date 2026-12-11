@@ -1,7 +1,7 @@
 // American polyconic alone: the entry `@dajiaohuang/orbcraft/projections/polyconic`.
 import {geoPolyconic} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-3.1415926536, -2.4076333597], [3.1415926536, 2.4076333597]]
@@ -19,7 +19,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('polyconic')
-  if (existing && existing !== definition) throw Error('Projection polyconic is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection polyconic is already registered' : 'polyconic')
   registered.set('polyconic', definition)
   forgetRange()
 }

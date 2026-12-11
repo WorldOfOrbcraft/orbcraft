@@ -4,7 +4,7 @@
 // loads one chunk: geoProjection and registerProjection are where a core projection is drawn already.
 import {geoProjection, type GeoRawProjection} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 const halfPi = 1.5707963267948966
@@ -40,7 +40,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('azimuthal-equal-area')
-  if (existing && existing !== definition) throw Error('Projection azimuthal-equal-area is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection azimuthal-equal-area is already registered' : 'azimuthal-equal-area')
   registered.set('azimuthal-equal-area', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

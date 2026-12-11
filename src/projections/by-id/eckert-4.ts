@@ -1,7 +1,7 @@
 // Eckert IV alone: the entry `@dajiaohuang/orbcraft/projections/eckert-4`.
 import {geoEckert4} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it, step for step, so that a map made with it is known by its numbers.
@@ -35,7 +35,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('eckert-4')
-  if (existing && existing !== definition) throw Error('Projection eckert-4 is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection eckert-4 is already registered' : 'eckert-4')
   registered.set('eckert-4', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

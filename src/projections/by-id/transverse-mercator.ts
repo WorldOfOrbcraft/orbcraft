@@ -1,7 +1,7 @@
 // Transverse Mercator alone: the entry `@dajiaohuang/orbcraft/projections/transverse-mercator`.
 import {geoTransverseMercator} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered} from '../../core/projectionRegistry'
+import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame} from '../../core/frames'
 import {transverseMercatorFrame} from '../../overlays/frames/transverse'
 
@@ -25,7 +25,7 @@ export const definition: ProjectionDefinition = {
  */
 export function register(): void {
   const existing = registered.get('transverse-mercator')
-  if (existing && existing !== definition) throw Error('Projection transverse-mercator is already registered')
+  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection transverse-mercator is already registered' : 'transverse-mercator')
   registered.set('transverse-mercator', definition)
   forgetRange()
   registerProjectionFrame(definition.frame!)

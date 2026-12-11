@@ -90,6 +90,11 @@ function manualChunks(id: string) {
 `firstScreenGuard()` (0.15.6, below) fails the build when a module imported only with `import()` sits in a
 first-screen chunk, and lists the modules.
 
+Evo's group (0.15.9, #30) tests the parts' ids with its own pattern on `d3-geo.mjs?orbcraft-split=N`; that
+pattern can go in favour of `splitSource(id)` or `isSplitPart(id)` as above, which follow the ids if they
+change. The group itself stays: it keeps d3's path code, which a map and its lazy guides share and which
+holds classes (not copyable by `copySharedChunks()`), in the map's chunk.
+
 ### What the split keeps
 
 - Each binding is declared once and in one part, so every object and function is the same in every
@@ -127,7 +132,7 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
 
 - **Which chunks.** A chunk that no entry loads statically, that is not itself loaded with `import()`,
   whose rendered code (minified, if the build minifies) is at most `maxBytes` (default
-  `DEFAULT_COPY_MAX_BYTES`, 1024) and that passes the checks below. `include(moduleIds)` narrows it.
+  the default below) and that passes the checks below. `include(moduleIds)` narrows it.
   Since 0.15.8 (#70) `maxBytes` may also be a function that gives each chunk its own limit, told the
   chunk's `fileName`, `moduleIds` and `bytes` (the length compared); a site that wants a larger d3
   chunk copied raises the limit for d3 alone, with one plugin instead of two:
@@ -137,8 +142,11 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
     moduleIds.every(id => /[\\/]node_modules[\\/]d3-/.test(id)) ? 2048 : DEFAULT_COPY_MAX_BYTES})
   ```
 
-  A function that returns something other than a number copies nothing; the default and a number
-  copy as 0.15.7 did, byte for byte.
+  A function that returns something other than a number copies nothing; a number copies as 0.15.7 did,
+  byte for byte. Since 0.15.9 the default is itself such a function, `defaultCopyMaxBytes`: 4,096
+  (`DEFAULT_LIBRARY_COPY_MAX_BYTES`) for a chunk made only of d3's modules (parts of `splitModules()`
+  included) and this package's built files (`isLibraryModule(id)`), 1,024 (`DEFAULT_COPY_MAX_BYTES`) for any
+  chunk with a module of the site. The function above is therefore no longer needed for d3.
 - **What happens.** Each importer gets the statements it needs (what it imports and what they read),
   renamed apart, in place of its import of the chunk; the chunk's own imports come with them. Since
   0.15.7 (#63) a minified chunk (one line) is copied as a minifier would write it: the shortest names
@@ -150,7 +158,8 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   manifest and `firstScreenGuard()` see the result.
 - **The first screen is not touched.** No chunk an entry loads statically is copied or copied into.
   Under Vite the entry's list of what each `import()` preloads loses the removed chunk, so it gets smaller.
-- **Only code without state is copied**, because each importer gets its own set of the bindings:
+- **Only code without state is copied**, because each importer gets its own set of the bindings
+  (a value with state may be *moved*, next item):
   function declarations; `const`/`let`/`var` bound to a literal, arithmetic, a function, `Math.x(…)` or a
   call of one of the chunk's functions that only computes (no nested function, `new`, object, array or
   RegExp literal, no property set, calls only to Math and such functions); statements that set
@@ -158,6 +167,16 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks(), first
   property of an object of the chunk (or one it imports) is set, updated or deleted anywhere in it. No
   class, `new`, object, array or RegExp literal at the top level, no dynamic import, `import.meta`, bare
   import or re-export.
+- **A value with state is moved (0.15.9).** A top-level `const` bound to `new Map()` (or another built-in
+  collection or typed array), an object or array literal of such values, or a call of a chunk function
+  that only *makes* things (as it runs it calls only Math, tests like `Number.isFinite` and chunk functions
+  that compute or make, also through parameters bound to them; constructs only built-ins; assigns only its
+  locals; sets properties only of the functions and literals it made, as `forward.invert = …`) goes to the
+  one importer that needs it. The chunk is then copied only if no two importers need the same such value
+  and every importer takes its copy, so each value still exists once; it is made when that importer runs
+  instead of when the chunk did, which nothing can tell because making it reads nothing that changes.
+  This is what kept d3-geo-projection's `mollweide.js` (`mollweideRaw = mollweideBromleyRaw(…)`) and the
+  conic frames (each holds a `new Map()` cache made by a call) shared until 0.15.8.
 - **Not checked.** That code elsewhere compares a function of the chunk by identity across chunks
   (each copy is a different function object). This is why copying is a plugin a site adds and not
   something `splitModules()` does by default.
@@ -203,9 +222,26 @@ gzip level 9 of the map's chunk and what it imports that the first screen has no
 With all 45 maps the copies cost 0.5 kB (Rollup) and 1.9 kB (Vite) more over all chunks, which no
 page loads together; each map chosen costs fewer bytes and requests. Under Rollup unminified, math.js
 renders over 1024 characters when all of it is used, so it is copied only into the three-map page;
-`maxBytes` decides. What is left shared under Vite: d3-geo-projection's `wagner.js` (1,450 characters,
+`maxBytes` decides. What was left shared under Vite in 0.15.8: d3-geo-projection's `wagner.js` (1,450 characters,
 over `maxBytes`), d3-geo's conic part (2,758) and d3-geo-projection's `mollweide.js` (650), whose
-`mollweideRaw` is the function `mollweideBromleyRaw()` returns, a call this does not prove free of state.
+`mollweideRaw` is the function `mollweideBromleyRaw()` returns, a call 0.15.8 did not prove free of state.
+
+0.15.9 (#53, #58) moves values with state and copies d3 and library chunks up to 4,096 characters, so every
+one of the 45 maps is one request. Vite 8.4.2, first screen `createProjection('equal-earth')`, `drawRegions`,
+`registerProjection`, each map its own `import()`, `splitModules()` and `copySharedChunks()`, gzip of what
+the 45 maps load on demand (`docs/bundle-0159.md`):
+
+| Register with | 0.15.8: requests / bytes | 0.15.9: requests / bytes | First screen |
+| --- | ---: | ---: | ---: |
+| `m.register()` | 53 / 34,527 | **45 / 31,738** | 25,354 → 25,229 |
+| `registerProjection(m.definition)` | 53 / 30,095 | **45 / 28,318** | 25,428 → 25,314 |
+
+A conic map no longer loads the other conic frames, so a reader who opens two conic maps loads their shared
+code twice (about 0.9 kB gzip): the price of one request less on every first choice. Still shared: chunks
+whose state every map needs. A first screen that holds d3 but not the registry (it draws with d3 alone)
+and maps registered with `m.register()` leave `core/projectionRegistry.js` (50 B) and `core/frames.js`
+(76 B) as chunks of their own, 2–3 requests a map; register with `registerProjection(m.definition)` there,
+which puts the registry in the first chunk (+176 B gzip) and makes every map one request again.
 
 `tests/unit/bundler-copy-guard-0156.spec.mjs` checks the three-map page under Rollup and Vite 8 (2 → 1
 request each, the Rollup first screen byte for byte, the Vite one not larger, the maps projecting and
@@ -359,6 +395,10 @@ The cost:
 - **Build.** Splitting took about 30 ms for d3-geo and 5 ms for d3-array in a warm process. A cold `vite build`
   measured on the sites' copies took 45–70 ms more with 0.15.3's plugin (Stellaris, Solar), the parse and split
   (34 ms) and the bundler's 266 more modules; in 0.15.4 it is 21–24 ms (`docs/names-chunks.md`, "Build time").
+  Measured again for 0.15.9 (#29): a cold `vite build` (Vite 8.4.2, a fresh process each, nine runs, the 45-map
+  page with `/editor`) took 59–66 ms without the plugins, 83–90 ms with `splitModules()` (+23 ms median) and
+  82–90 ms with `copySharedChunks()` as well; importing `/bundler` takes 9 ms. Solar measured +87 ms on its
+  own build, which this page does not reproduce (its machine, its modules): count on 20–90 ms.
 
 The sites' copy keeps a few more bytes out of the first chunk in some cases, but its lazy chunks
 carry a second d3-geo (+7 kB gzip for `/projections`).
@@ -441,6 +481,53 @@ With 0.15.8:
 - **Downstream builds are compared by pixels, not bytes.** The library's `dist` has been built with Vite 8.4.2 since
   0.15.7 (0.15.6: 8.3.6); its minifier writes the same code a little differently, so a site's hashed file names
   and contents move between those versions with no change in behaviour. Check a site's upgrade by what it draws.
+
+With 0.15.9:
+
+- **Solar.** The `maxBytes` function of 0.15.8 can go: the default now copies d3 and library chunks up to
+  4,096 characters.
+- **Solar, Warhammer, the atlas sites' map pickers.** Mollweide, Boggs, Wagner IV, VII and VIII and the three
+  conic maps are one request each like the others; a site that preloaded or grouped them to hide the second
+  request can drop that.
+- **A site whose first screen draws with d3 alone** and loads maps on demand (Stellaris's galaxy page)
+  registers them with `registerProjection(m.definition)`, or two shared chunks remain.
+- **Evo.** Its pattern on `?orbcraft-split=` becomes `splitSource(id)` / `isSplitPart(id)`; its workers take
+  `worker.format: 'es'` to load maps on demand. Fetch lazy maps after the first screen, as above.
+- **Homo.** `matchZoom` beside `createProjection` is about 350 B gzip in production (was 0.6 kB brotli).
+- **A site that looks names up by id** without families or properties imports `projectionLabels` instead of
+  `projectionNames` (about 200 B gzip less).
+- **Errors in production** (an unknown id, a map registered twice) throw an `Error` whose message is the id;
+  the full message is written in development (Vite's dev server, Node). A site that matched the message
+  text should match the id or test in development.
+
+## Prefetch after the first screen on HTTP/2 (#62)
+
+Evo measured (0.15.8, Vercel, HTTP/2): its first contentful paint was 0.75 s earlier when the chunks of the
+maps a reader is likely to choose were fetched only after the entry had arrived and run, instead of being
+listed as `<link rel="modulepreload">` in the HTML. On one HTTP/2 connection those requests share the
+bandwidth with the first screen's, so preloading them early delays it. The recipe:
+
+```ts
+// after the first screen has drawn
+const later = () => {
+  import('@dajiaohuang/orbcraft/projections/mollweide')   // the module, not its definition: Vite preloads its imports
+  import('@dajiaohuang/orbcraft/projections/robinson')
+}
+if ('requestIdleCallback' in window) requestIdleCallback(later, {timeout: 3000})
+else setTimeout(later, 1500)
+```
+
+Keep Vite's `build.modulePreload` for what the first screen imports statically; do not add the lazy maps
+to `index.html`. With `copySharedChunks()` each map is one file, so one `import()` fetches all of it.
+
+## Maps in a worker (#31, #51)
+
+A Vite worker that imports `createProjection` and loads maps with `import()` carries no `registerProjection`
+with `m.register()` (each map registers itself); with `registerProjection(m.definition)` the worker carries it
+(+54 B gzip, production). Vite's default worker format, `iife`, inlines every `import()` into the worker
+(+930 B gzip for Mollweide alone); a worker that should load maps on demand takes `worker: {format: 'es'}`
+(and `plugins: () => [splitModules(), copySharedChunks()]`). What a worker still carries beyond this is its
+own code's use.
 
 ## How to repeat
 
