@@ -32,6 +32,19 @@ test('killProcessTree ends a process and the process it started', async () => {
   expect(killProcessTree(undefined)).toBe(false)
 }, 30000)
 
+// 0.16.0 release: taskkill is run by its full path, so a PATH Windows cannot search (too long, or without System32)
+// still ends the tree. Under 0.16.0's lib-render code this run left both processes alive.
+test.if(process.platform === 'win32')('killProcessTree ends the tree under a PATH that does not find taskkill', async () => {
+  const {parent, child} = await hangingTree()
+  const junk = Array.from({length: 1500}, (_, i) => `C:\\nowhere\\x${String(i).padStart(4, '0')}`).join(';')
+  const source = `import {killProcessTree} from ${JSON.stringify(new URL('../../scripts/phone-perf.mjs', import.meta.url).href)}
+console.log(killProcessTree(${parent}))`
+  const run = Bun.spawnSync([process.execPath, '-e', source], {env: {...process.env, PATH: junk, Path: junk}})
+  expect(run.stdout.toString().trim()).toBe('true')
+  expect(await gone(parent)).toBe(true)
+  expect(await gone(child)).toBe(true)
+}, 30000)
+
 test('closeBrowser ends the tree of a browser whose close() never settles, within the time limit', async () => {
   const {parent, child} = await hangingTree()
   const hung = {close: () => new Promise(() => {})}

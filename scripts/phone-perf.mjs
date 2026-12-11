@@ -109,7 +109,12 @@ export function processAlive(pid) {
 export function killProcessTree(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {stdio: 'ignore', windowsHide: true, timeout: 15000})
+    // By its full path: a PATH too long for Windows to search (or one without System32) does not find `taskkill`.
+    // Where it cannot run at all, the process itself is still ended (its children then live on).
+    const root = process.env.SystemRoot ?? process.env.windir
+    const taskkill = root ? join(root, 'System32', 'taskkill.exe') : 'taskkill'
+    const run = spawnSync(taskkill, ['/PID', String(pid), '/T', '/F'], {stdio: 'ignore', windowsHide: true, timeout: 15000})
+    if (run.error && processAlive(pid)) {try {process.kill(pid, 'SIGKILL')} catch {}}
   } else {
     const tree = [], walk = parent => {
       const found = spawnSync('pgrep', ['-P', String(parent)], {encoding: 'utf8', timeout: 5000})
