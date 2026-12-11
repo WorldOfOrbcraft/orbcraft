@@ -148,6 +148,12 @@ Azeroth measured in its map chunk (`viewGeometry` +1,223, `caps` +993, `viewShar
 `viewGeometry` are most of it. `docs/frames-0154.md` measures it module by module
 (`tools/perf/chunk-modules.mjs`) and takes 0.9 kB of it back.
 
+Azeroth's map chunk measured the same way (`bun tools/perf/chunk-modules.mjs --probe='azeroth map'`, minified /
+gzip bytes): 0.15.3 44,633 / 17,264, 0.15.4 45,999 / 17,891, 0.15.5 48,080 / 18,746, 0.15.8 49,345 / 19,229,
+0.15.9 (lib-bundle) 49,182 / 19,132. What grew after 0.15.4 is the culling's fixes and features of each release
+(transverse Mercator +549 B in 0.15.5, the canvas culling of #68 +327 B in 0.15.8); 0.15.9 takes 97 B gzip back
+with the projection functions' messages written for development only (`docs/bundle-0159.md`).
+
 ## Speed
 
 The culling tries the registered formulas only: one to three on a site, where 0.15.2 tried up to
