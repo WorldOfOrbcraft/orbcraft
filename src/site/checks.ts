@@ -1,0 +1,250 @@
+// A site's configuration (site.config.mjs), its checkers, and precompression from the same description as the
+// vercel.json. Node only.
+//
+// Extension points:
+// - a checker is `{name, run(context)}` returning issues; a site lists its own in `checks`, and a package of shared
+//   checks calls `registerSiteChecker()` once, so that every site importing it runs them — the library is not changed;
+// - a content guard is a checker built from an `audit(pack, file)` function (`contentGuard()`), so that the names-only
+//   mode of ./content, or any site's own rule, is one line of configuration;
+// - the smoke test takes checks of its own (./smoke `SmokeCheck`).
+
+import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs'
+import {join, relative} from 'node:path'
+import {PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets, type PrecompressResult} from '../bundler/precompress'
+import {checkVercelIgnore, type VercelIgnoreOptions} from './ignore'
+import {checkLicensing, type LicensingCheckOptions} from './licensing'
+import type {SmokeOptions} from './smoke'
+import {formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
+
+/** The extensions a site compresses by default: scripts, stylesheets, JSON … and binary data (`.bin`, #105). */
+export const SITE_PRECOMPRESS_EXTENSIONS: readonly string[] = [...PRECOMPRESS_EXTENSIONS, ...PRECOMPRESS_DATA_EXTENSIONS]
+
+export interface SiteConfig {
+  /** The site's root; default the folder of the configuration file (or the working directory). */
+  root?: string
+  /** vercel.json, written by `orbcraft-site vercel` and compared by the `vercel-json` checker. False: none. */
+  vercel?: VercelSiteOptions | false
+  /** The routes of the app that must answer with the page (vercel-json checker) and that the smoke test opens. */
+  routes?: readonly string[]
+  /** The smoke test; routes default to `routes`. */
+  smoke?: Omit<SmokeOptions, 'routes' | 'dir' | 'vercel'> & {routes?: SmokeOptions['routes']}
+  /** .vercelignore; false to skip. */
+  vercelignore?: Omit<VercelIgnoreOptions, 'root'> | false
+  /** docs/licensing.md (path relative to the root, default `docs/licensing.md`); false to skip. */
+  licensing?: (LicensingCheckOptions & {path?: string}) | false
+  /** The site's own checkers, run after the built-in and registered ones. */
+  checks?: readonly SiteChecker[]
+}
+/** Types a site.config.mjs: `export default defineSite({...})`. */
+export function defineSite(config: SiteConfig): SiteConfig {
+  return config
+}
+
+export interface SiteContext {
+  root: string
+  config: SiteConfig
+  /** The output folder (`vercel.outputDirectory`, default `dist`), absolute. */
+  dist: string
+  /** Whether the output folder exists (checkers of the build skip without it). */
+  built: boolean
+  /** The output's files as URL paths (`/index.html`), listed once and shared by the checkers. */
+  files(): readonly string[]
+  /** A file of the site, relative to the root, or null. */
+  read(path: string): string | null
+}
+export interface SiteChecker {
+  name: string
+  /** Default true; false runs it only when asked for by name. */
+  default?: boolean
+  run(context: SiteContext): readonly SiteIssue[] | Promise<readonly SiteIssue[]>
+}
+
+const registered = new Map<string, SiteChecker>()
+/** Adds a checker for every site that runs runSiteChecks() in this process; a later one of the same name replaces it. */
+export function registerSiteChecker(checker: SiteChecker): void {
+  registered.set(checker.name, checker)
+}
+export function unregisterSiteChecker(name: string): boolean {
+  return registered.delete(name)
+}
+
+/** Every file under `dir`, as URL paths from it (`/assets/index-abc.js`), sorted. */
+export function listOutput(dir: string): string[] {
+  const out: string[] = []
+  const walk = (at: string) => {
+    for (const entry of readdirSync(at, {withFileTypes: true})) {
+      const path = join(at, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (entry.isFile()) out.push('/' + relative(dir, path).split('\\').join('/'))
+    }
+  }
+  if (existsSync(dir)) walk(dir)
+  return out.sort()
+}
+
+/** The vercel.json a configuration writes, or null for `vercel: false`. */
+export function siteVercelConfig(config: SiteConfig): VercelConfig | null {
+  if (config.vercel === false) return null
+  const options = config.vercel ?? {}
+  return vercelSiteConfig({...options, extensions: options.extensions ?? SITE_PRECOMPRESS_EXTENSIONS})
+}
+
+/** The built-in checkers: vercel-json, vercelignore, licensing. */
+export const SITE_CHECKERS: readonly SiteChecker[] = [
+  {name: 'vercel-json', run(context) {
+    const expected = siteVercelConfig(context.config)
+    if (!expected) return []
+    const issues: SiteIssue[] = []
+    const text = context.read('vercel.json')
+    if (text === null) return [{checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: 'vercel.json is missing: run orbcraft-site vercel'}]
+    if (text.replace(/\r\n/g, '\n') !== formatVercelJson(expected)) issues.push({checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: 'vercel.json differs from the configuration: run orbcraft-site vercel'})
+    let actual: VercelConfig
+    try { actual = JSON.parse(text) } catch (error) { return [...issues, {checker: 'vercel-json', severity: 'error', file: 'vercel.json', message: `not JSON: ${(error as Error).message}`}] }
+    const options = context.config.vercel || {}
+    issues.push(...lintVercelConfig(actual, {routes: context.config.routes, data: options.data, files: context.built ? context.files() : undefined}))
+    return issues
+  }},
+  {name: 'vercelignore', run(context) {
+    return context.config.vercelignore === false ? [] : checkVercelIgnore({...context.config.vercelignore, root: context.root})
+  }},
+  {name: 'licensing', run(context) {
+    if (context.config.licensing === false) return []
+    const options = context.config.licensing ?? {}
+    const path = options.path ?? 'docs/licensing.md'
+    const text = context.read(path)
+    if (text === null) return [{checker: 'licensing', severity: 'error', file: path, message: `${path} is missing`}]
+    return checkLicensing(text, {...options, file: path})
+  }},
+]
+
+export interface SiteCheckReport {ok: boolean; issues: SiteIssue[]; ran: string[]}
+/**
+ * Runs the built-in checkers, the registered ones and the site's own (`only` picks some by name, including those
+ * with `default: false`). `ok` is false when any issue is an error. A checker that throws is an error of its own.
+ */
+export async function runSiteChecks(config: SiteConfig, options: {only?: readonly string[]} = {}): Promise<SiteCheckReport> {
+  const root = config.root ?? process.cwd()
+  const dist = join(root, (config.vercel && config.vercel.outputDirectory) || 'dist')
+  let files: string[] | null = null
+  const context: SiteContext = {
+    root, config, dist, built: existsSync(dist),
+    files: () => files ??= listOutput(dist),
+    read: path => { try { return readFileSync(join(root, path), 'utf8') } catch { return null } },
+  }
+  const all = new Map<string, SiteChecker>()
+  for (const checker of [...SITE_CHECKERS, ...registered.values(), ...(config.checks ?? [])]) all.set(checker.name, checker)
+  const chosen = options.only ? options.only.map(name => {
+    const checker = all.get(name)
+    if (!checker) throw new RangeError(`runSiteChecks: no checker ${JSON.stringify(name)} (known: ${[...all.keys()].join(', ')})`)
+    return checker
+  }) : [...all.values()].filter(checker => checker.default !== false)
+  const issues: SiteIssue[] = []
+  for (const checker of chosen) {
+    try { issues.push(...await checker.run(context)) } catch (error) {
+      issues.push({checker: checker.name, severity: 'error', message: `failed: ${(error as Error)?.stack ?? error}`})
+    }
+  }
+  return {ok: !issues.some(issue => issue.severity === 'error'), issues, ran: chosen.map(checker => checker.name)}
+}
+
+/** Writes (or with `check`, compares) vercel.json at the root; resolves to whether it was up to date. */
+export function writeSiteVercelJson(config: SiteConfig, {check = false}: {check?: boolean} = {}): boolean {
+  const vercel = siteVercelConfig(config)
+  if (!vercel) throw new TypeError('writeSiteVercelJson: the configuration has vercel: false')
+  const path = join(config.root ?? process.cwd(), 'vercel.json')
+  const text = formatVercelJson(vercel)
+  let current: string | null = null
+  try { current = readFileSync(path, 'utf8').replace(/\r\n/g, '\n') } catch {}
+  if (current === text) return true
+  if (!check) writeFileSync(path, text)
+  return false
+}
+
+/**
+ * Compresses every precompressed folder of the configuration's vercel.json with the same extensions its rewrites
+ * serve, so the two cannot differ (#105). Run once on a fresh build.
+ */
+export async function precompressSite(config: SiteConfig, options: {quality?: number; concurrency?: number} = {}): Promise<{path: string; result: PrecompressResult | null}[]> {
+  if (config.vercel === false) return []
+  const vercel = config.vercel ?? {}
+  const root = config.root ?? process.cwd()
+  const dist = join(root, vercel.outputDirectory ?? 'dist')
+  const extensions = vercel.extensions ?? SITE_PRECOMPRESS_EXTENSIONS
+  const out: {path: string; result: PrecompressResult | null}[] = []
+  for (const folder of precompressedFolders(vercel)) {
+    const dir = join(dist, folder.path.slice(1))
+    // A folder with no file to compress (a site with no JSON content yet) is passed over, not an error.
+    const has = existsSync(dir) && listOutput(dir).some(path => extensions.some(extension => path.toLowerCase().endsWith('.' + extension.toLowerCase())))
+    out.push({path: folder.path, result: has ? await precompressAssets({dir, extensions, ...options}) : null})
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Content guards
+
+/** What an audit returns: messages, issues, or objects with a message (and a severity or level). */
+export type GuardFinding = string | {message: string; severity?: string; level?: string; path?: string}
+export interface ContentGuardOptions {
+  name?: string
+  /** The files to audit, relative to the root: paths, or a folder and a pattern. */
+  files: readonly string[] | {dir: string; match?: RegExp}
+  /** Reads a file; default JSON.parse. */
+  load?: (text: string, file: string) => unknown
+  /**
+   * Audits one pack: the names-only mode of ./content (when it lands: pass its audit), forbiddenFields() below, or
+   * any function of the site's own.
+   */
+  audit: (pack: unknown, file: string) => readonly GuardFinding[] | Promise<readonly GuardFinding[]>
+}
+
+/** A checker that audits each content file with `audit`; findings are errors unless they say `warning`. */
+export function contentGuard(options: ContentGuardOptions): SiteChecker {
+  const name = options.name ?? 'content-guard'
+  return {name, async run(context) {
+    const files = Array.isArray(options.files) ? options.files as readonly string[]
+      : (() => {
+        const {dir, match = /\.json$/} = options.files as {dir: string; match?: RegExp}
+        return listOutput(join(context.root, dir)).filter(path => match.test(path)).map(path => dir.replace(/\/+$/, '') + path)
+      })()
+    const issues: SiteIssue[] = []
+    for (const file of files) {
+      const text = context.read(file)
+      if (text === null) { issues.push({checker: name, severity: 'error', file, message: 'missing'}); continue }
+      let pack: unknown
+      try { pack = (options.load ?? (body => JSON.parse(body)))(text, file) } catch (error) {
+        issues.push({checker: name, severity: 'error', file, message: `cannot be read: ${(error as Error).message}`}); continue
+      }
+      for (const finding of await options.audit(pack, file)) {
+        if (typeof finding === 'string') issues.push({checker: name, severity: 'error', file, message: finding})
+        else issues.push({checker: name, severity: /warn/i.test(finding.severity ?? finding.level ?? '') ? 'warning' : 'error', file,
+          message: finding.path ? `${finding.path}: ${finding.message}` : finding.message})
+      }
+    }
+    return issues
+  }}
+}
+
+/**
+ * An audit for contentGuard(): reports every field of these names that holds text, at any depth (the map-only
+ * sites' rule: no body, summary or narrative). An interim, generic guard; the names-only pack mode of ./content
+ * knows which fields are prose and is preferred once released.
+ */
+export function forbiddenFields(fields: readonly string[], {allowEmpty = true}: {allowEmpty?: boolean} = {}): (pack: unknown) => GuardFinding[] {
+  const names = new Set(fields)
+  return pack => {
+    const findings: GuardFinding[] = []
+    const visit = (value: unknown, path: string) => {
+      if (Array.isArray(value)) { value.forEach((item, index) => visit(item, `${path}[${index}]`)); return }
+      if (!value || typeof value !== 'object') return
+      for (const [key, child] of Object.entries(value)) {
+        const at = path ? `${path}.${key}` : key
+        if (names.has(key) && !(allowEmpty && (child === '' || child === null || child === undefined || (Array.isArray(child) && !child.length)))) {
+          findings.push({message: `field ${key} is not allowed`, path: at})
+        } else visit(child, at)
+      }
+    }
+    visit(pack, '')
+    return findings
+  }
+}

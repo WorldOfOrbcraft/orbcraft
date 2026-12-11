@@ -28,11 +28,33 @@ export interface PrecompressOptions {
   quality?: number
   /** The files to compress, by path relative to `dir` with `/`; the default is `PRECOMPRESS_FILES`. */
   include?: RegExp | ((path: string) => boolean)
+  /**
+   * The extensions to compress, without the dot, in place of `include` (since 0.17.0): the same list that
+   * `vercelBrotliRoutes({extensions})` takes, so that the files moved and the rules that serve them cannot differ.
+   * Binary data (`.bin` region files, `.pbf`, `.wasm`) is not compressed by default; add `PRECOMPRESS_DATA_EXTENSIONS`.
+   */
+  extensions?: readonly string[]
   /** Files compressed at once; the default is 4. */
   concurrency?: number
 }
 /** The files compressed by default: scripts, stylesheets, JSON, source maps, SVG and WebAssembly text. */
 export const PRECOMPRESS_FILES = /\.(?:[cm]?js|css|json|map|svg|txt|xml|wat)$/i
+/** The extensions of `PRECOMPRESS_FILES`, and the default of `vercelBrotliRoutes({extensions})` (since 0.17.0). */
+export const PRECOMPRESS_EXTENSIONS: readonly string[] = ['js', 'mjs', 'cjs', 'css', 'json', 'map', 'svg', 'txt', 'xml', 'wat']
+/**
+ * Binary data that Brotli shrinks and that sites build into their assets (since 0.17.0, #105): region and record
+ * files (`.bin`), vector tiles (`.pbf`), WebAssembly and GeoJSON/TopoJSON. Not compressed unless asked for: pass
+ * `[...PRECOMPRESS_EXTENSIONS, ...PRECOMPRESS_DATA_EXTENSIONS]` to both precompressAssets and vercelBrotliRoutes.
+ * Images, fonts and media are compressed already and stay out.
+ */
+export const PRECOMPRESS_DATA_EXTENSIONS: readonly string[] = ['bin', 'pbf', 'wasm', 'geojson', 'topojson']
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** A regular expression for file names that end in one of the extensions (without the dot), ignoring case. */
+export function extensionPattern(extensions: readonly string[]): RegExp {
+  if (!extensions.length) throw new RangeError('extensionPattern: no extension')
+  return new RegExp(`\\.(?:${extensions.map(extension => escapeRegExp(extension.replace(/^\./, ''))).join('|')})$`, 'i')
+}
 
 export interface PrecompressedFile {path: string; bytes: number; brotli: number}
 export interface PrecompressResult {
@@ -69,7 +91,8 @@ export async function precompressAssets(options: PrecompressOptions): Promise<Pr
   const {dir, quality = 11, concurrency = 4} = options
   const compress = promisify(brotliCompress)
   if (!Number.isInteger(quality) || quality < 0 || quality > 11) throw new RangeError(`precompressAssets: quality ${quality} is not an integer from 0 to 11`)
-  const include = options.include ?? PRECOMPRESS_FILES
+  if (options.include && options.extensions) throw new TypeError('precompressAssets: pass include or extensions, not both')
+  const include = options.include ?? (options.extensions ? extensionPattern(options.extensions) : PRECOMPRESS_FILES)
   const taken = (path: string) => typeof include === 'function' ? include(path) : include.test(path)
   const layout = options.out ?? 'vercel'
   const trimmed = dir.replace(/[\\/]+$/, '')
@@ -139,8 +162,8 @@ export interface VercelRoutes {
 export function vercelBrotliRoutes(options: VercelBrotliOptions): VercelRoutes {
   const path = options.path.replace(/\/+$/, '')
   const br = options.br ?? `${path}-br`, identity = options.identity ?? `${path}-identity`
-  const extensions = options.extensions ?? ['js', 'mjs', 'cjs', 'css', 'json', 'map', 'svg', 'txt', 'xml', 'wat']
-  const file = `.+\\.(?:${extensions.map(extension => extension.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`
+  const extensions = options.extensions ?? PRECOMPRESS_EXTENSIONS
+  const file = `.+\\.(?:${extensions.map(extension => escapeRegExp(extension.replace(/^\./, ''))).join('|')})`
   const has = [{type: 'header' as const, key: 'accept-encoding', value: ACCEPTS_BROTLI}]
   const cacheControl = options.cacheControl ?? 'public, max-age=31536000, immutable'
   return {
