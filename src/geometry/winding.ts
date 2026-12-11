@@ -1,32 +1,27 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
+import {windingOf, windPolygonForD3} from '../geodesy/sphereWinding'
 
-/** Sign of a ring's planar area after unwrapping adjacent longitudes across the
- * dateline: 1 counterclockwise, -1 clockwise. Throws for a ring that encircles a
- * pole (no unique unwrapping) or has no area.
+/**
+ * Sign of a ring's planar area after unwrapping adjacent longitudes across the
+ * dateline: 1 counterclockwise, -1 clockwise. A ring that winds once round the pole
+ * axis (#111) is read as the boundary of the cap round the nearer pole (the smaller of
+ * the two caps it bounds, measured on the sphere), closed along that pole, as
+ * `splitAtAntimeridian` closes it: running east it turns counterclockwise round a
+ * northern cap and clockwise round a southern one. Throws for a ring that winds more
+ * than once round the pole axis or has no area.
  */
 export function ringWinding(ring: readonly Position[]): number {
-  let previous = ring[0][0], area = 0
-  const first = previous
-  for (let i = 1; i < ring.length; i++) {
-    let longitude = ring[i][0]
-    while (longitude - previous > 180) longitude -= 360
-    while (longitude - previous < -180) longitude += 360
-    area += previous * ring[i][1] - longitude * ring[i - 1][1]
-    previous = longitude
-  }
-  if (Math.abs(previous - first) > 1e-8 || Math.abs(area) < 1e-12) throw new Error('Ambiguous polygon winding')
-  return Math.sign(area)
+  const sign = windingOf(ring)
+  if (!sign) throw new Error('Ambiguous polygon winding')
+  return sign
 }
-
 /** Copy of a GeoJSON (counterclockwise exterior) polygon with rings wound for d3-geo's
- * spherical convention: exteriors clockwise, holes counterclockwise. Inputs are not mutated.
+ * spherical convention: exteriors clockwise, holes counterclockwise. A ring round a pole
+ * bounds the cap round the nearer pole; two such rings in one polygon bound the band
+ * between them. Inputs are not mutated.
  */
 export function rewindForD3<G extends Polygon | MultiPolygon>(geometry: G): G {
-  const polygon = (rings: Position[][]) => rings.map((ring, index) => {
-    const desired = index === 0 ? -1 : 1
-    return ringWinding(ring) === desired ? ring.map(point => [...point]) : ring.slice().reverse().map(point => [...point])
-  })
   return (geometry.type === 'Polygon'
-    ? {type: 'Polygon', coordinates: polygon(geometry.coordinates)}
-    : {type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon)}) as G
+    ? {type: 'Polygon', coordinates: windPolygonForD3(geometry.coordinates, true)}
+    : {type: 'MultiPolygon', coordinates: geometry.coordinates.map(polygon => windPolygonForD3(polygon, true))}) as G
 }

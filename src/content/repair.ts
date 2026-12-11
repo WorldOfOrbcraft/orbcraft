@@ -1,5 +1,8 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
+import {decodeRegionTopology, type EncodingCheck} from './encode'
+import {rankRegionTopology, topologyAtLevel} from './simplify'
+import {buildRegionTopology, topologyToLayers} from './topology'
 import {checkRegionTopology, snapRegionLayer, type TopologyProblem} from './regions'
 import {groupBy, indexRings, openLength, polygonsOf, SegmentGrid, type Ring} from './kernel'
 
@@ -469,4 +472,41 @@ export function repairRegionLayer(layer: RegionLayer, options: RepairOptions = {
   const changed: string[] = []
   for (let i = 0; i < current.regions.length; i++) if (!sameGeometry(current.regions[i].geometry, start.regions[i].geometry)) changed.push(current.regions[i].id)
   return {layer: current, report: {before, remaining: problems, actions, rounded, addedVertices: added, changed, passes}}
+}
+
+/**
+ * The guard of `encodeRegionTopology(topology, {digits, verify: roundingGuard})` and `encodeRegionLayers` (#110): the
+ * layers the bytes decode to (at every level of detail, with `detail`) are checked with `checkRegionTopology`; when it
+ * finds anything, every layer of the source is repaired with `repairRegionLayer(layer, {digits})` (which rounds it
+ * itself), the layers are encoded again from a topology rebuilt from them (ranked again at the same tolerances), and
+ * checked once more. What is still found throws a `RangeError` whose `problems` lists
+ * it. When nothing is found the bytes are those of the plain encoding.
+ */
+export const roundingGuard: EncodingCheck = /* @__PURE__ */ roundingGuardWith()
+export interface RoundingGuardOptions extends Omit<RepairOptions, 'digits'> {
+  /** The check of each decoded layer. Default `checkRegionTopology` at `checkTolerance`. */
+  check?: (layer: RegionLayer) => readonly unknown[]
+  /** false: throw on what the check finds without trying a repair. Default true. */
+  repair?: boolean
+}
+/** A `roundingGuard` with another check, other repair options, or no repair. */
+export function roundingGuardWith(options: RoundingGuardOptions = {}): EncodingCheck {
+  const check = options.check ?? ((layer: RegionLayer) => checkRegionTopology(layer, {tolerance: options.checkTolerance}))
+  return (bytes, {topology, digits, detail, encode}) => {
+    const problemsOf = (encoded: Uint8Array) => {
+      const decoded = decodeRegionTopology(encoded), levels = decoded.detail?.tolerances.length ?? 1
+      const found: unknown[] = []
+      for (let k = 0; k < levels; k++) for (const layer of topologyToLayers(k ? topologyAtLevel(decoded.topology, decoded.detail!, k) : decoded.topology)) found.push(...check(layer))
+      return found
+    }
+    let problems = problemsOf(bytes)
+    if (!problems.length) return bytes
+    if (options.repair !== false) {
+      const next = buildRegionTopology(topologyToLayers(topology).map(layer => repairRegionLayer(layer, {...options, digits}).layer), {tolerance: topology.tolerance})
+      const again = encode(next, detail && rankRegionTopology(next, detail.tolerances.slice(1)))
+      problems = problemsOf(again)
+      if (!problems.length) return again
+    }
+    throw Object.assign(new RangeError(`rounding to ${digits} digits leaves ${problems.length} topology problem${problems.length === 1 ? '' : 's'}${options.repair !== false ? ' after repair' : ''}`), {problems})
+  }
 }
