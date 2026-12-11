@@ -6,7 +6,7 @@
 //
 //   npx orbcraft-phone-perf --url https://example.org --pages /,/map [--runs 5] [--mark map-drawn] [--preset mobile]
 //   npx orbcraft-phone-perf --dist dist --pages /                     (serves the folder itself, .br/.gz beside files)
-//   other flags: --json out.json  --browser path/to/chrome  --settle 1500  --timeout 60000
+//   other flags: --json out.json  --browser path/to/chrome  --settle 1500  --timeout 60000  --close-timeout 10000
 //
 // Node only. It drives Chromium through Playwright (`playwright-core`, `playwright` or `@playwright/test`, whichever the
 // site has; the library adds no dependency) and the Chrome DevTools Protocol. The browser is Playwright's Chromium, or
@@ -14,6 +14,14 @@
 // simulates the network from a fast load; this applies the throttling in the browser. `mobile-devtools` is the
 // heavier throttling Lighthouse itself uses when it throttles in the browser (562.5 ms, 1.47 Mbit/s, 675 kbit/s), the
 // profile of tools/perf/site.mjs. Compare numbers taken on one machine at rest.
+//
+// Closing (0.16.0, #93): on Windows, Chrome sometimes never answers the request to close, and the command then never
+// ended. Every close (a context, the browser) now has a time limit (--close-timeout, default 10 s); past it the
+// browser's whole process tree is ended (`taskkill /PID <pid> /T /F` on Windows, the children found with `pgrep -P` and
+// then the process on other systems). A visit as a whole has a limit as well, and the command exits once it has
+// written its results, whatever handles are left open. `killProcessTree` and `closeBrowser` are exported for scripts
+// that run Lighthouse or Chrome themselves.
+import {spawnSync} from 'node:child_process'
 import {createReadStream, existsSync, statSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {extname, join, normalize, resolve, sep} from 'node:path'
@@ -78,16 +86,83 @@ async function playwright() {
 const INSTALLED = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
 
-/** Starts Chromium: the given executable, CHROME_PATH, Playwright's own, or an installed Chrome or Edge. */
-export async function launchBrowser(executablePath) {
+/** How long a close may take before the process tree is ended, milliseconds. */
+export const CLOSE_TIMEOUT_MS = 10000
+
+/** Resolves true when the promise settles within `ms`, false when the time runs out first (the promise is left to run). */
+function within(promise, ms) {
+  let timer
+  return Promise.race([
+    Promise.resolve(promise).then(() => true, () => true),
+    new Promise(done => {timer = setTimeout(done, ms, false)}),
+  ]).finally(() => clearTimeout(timer))
+}
+/** True while a process with this id runs. */
+export function processAlive(pid) {
+  try {process.kill(pid, 0); return true} catch (error) {return error?.code === 'EPERM'}
+}
+/**
+ * Ends a process and every process it started, at once and without asking: `taskkill /PID <pid> /T /F` on Windows;
+ * elsewhere the children (found with `pgrep -P`, depth first) and then the process, with SIGKILL. Returns true when
+ * none of them runs afterwards. For a browser or a Lighthouse run that will not close.
+ */
+export function killProcessTree(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {stdio: 'ignore', windowsHide: true, timeout: 15000})
+  } else {
+    const tree = [], walk = parent => {
+      const found = spawnSync('pgrep', ['-P', String(parent)], {encoding: 'utf8', timeout: 5000})
+      for (const line of String(found.stdout ?? '').split('\n')) {
+        const child = Number(line.trim())
+        if (child > 0 && !tree.includes(child)) {walk(child); tree.push(child)}
+      }
+    }
+    walk(pid)
+    for (const each of [...tree, pid]) {try {process.kill(each, 'SIGKILL')} catch {}}
+  }
+  return !processAlive(pid)
+}
+
+/** The process of each browser that launchBrowser started, and how to close it as Playwright would. */
+const launched = new WeakMap()
+/**
+ * Starts Chromium: the given executable, CHROME_PATH, Playwright's own, or an installed Chrome or Edge. The browser
+ * runs as a Playwright browser server whose process id is known, and its `close()` is `closeBrowser`: it ends the
+ * process tree when Chrome does not close within `closeTimeoutMs` (default 10 s).
+ */
+export async function launchBrowser(executablePath, {closeTimeoutMs = CLOSE_TIMEOUT_MS} = {}) {
   const {chromium} = await playwright()
   const tries = [executablePath, process.env.CHROME_PATH].filter(Boolean)
   if (!tries.length) tries.push(undefined, ...INSTALLED.filter(path => existsSync(path)))
   let last
   for (const path of tries) {
-    try {return await chromium.launch(path ? {executablePath: path} : {})} catch (error) {last = error}
+    let server
+    try {
+      server = await chromium.launchServer(path ? {executablePath: path} : {})
+      const browser = await chromium.connect(server.wsEndpoint())
+      const disconnect = browser.close.bind(browser)
+      launched.set(browser, {pid: server.process()?.pid, close: async () => {await disconnect(); await server.close()}})
+      browser.close = () => closeBrowser(browser, {timeoutMs: closeTimeoutMs}).then(() => {})
+      return browser
+    } catch (error) {
+      last = error
+      if (server) killProcessTree(server.process()?.pid)
+    }
   }
   throw last ?? new Error('No Chromium found; pass --browser or set CHROME_PATH')
+}
+/**
+ * Closes a browser within `timeoutMs` (default 10 s), and otherwise ends its process tree (`killProcessTree`). The
+ * browser is one launchBrowser started, or any object with `close()` together with the `pid` of its process. Resolves
+ * to {closed: whether it closed by itself, killed: whether its process tree had to be ended}.
+ */
+export async function closeBrowser(browser, {timeoutMs = CLOSE_TIMEOUT_MS, pid} = {}) {
+  const own = launched.get(browser)
+  const id = pid ?? own?.pid
+  const closed = await within(own ? own.close() : browser.close(), timeoutMs)
+  const killed = !closed && id !== undefined && processAlive(id) ? killProcessTree(id) : false
+  return {closed, killed}
 }
 
 /** Runs in the page before its scripts. */
@@ -99,8 +174,20 @@ function observe() {
   watch('longtask', entry => {seen.longTasks.push([entry.startTime, entry.duration])})
 }
 
-/** One visit: a new context, throttled, with an empty cache. */
+/**
+ * One visit: a new context, throttled, with an empty cache. The visit as a whole may take twice `timeoutMs` and the
+ * settling time; past that it rejects (the browser is then best closed with `closeBrowser`).
+ */
 export async function visit(browser, url, options = {}) {
+  const timeout = options.timeoutMs ?? 60000
+  let timer
+  try {
+    return await Promise.race([visitPage(browser, url, options), new Promise((_, fail) => {
+      timer = setTimeout(() => fail(new Error(`orbcraft-phone-perf: ${url} took longer than ${2 * timeout + (options.settleMs ?? 1500)} ms`)), 2 * timeout + (options.settleMs ?? 1500))
+    })])
+  } finally {clearTimeout(timer)}
+}
+async function visitPage(browser, url, options) {
   const preset = typeof options.preset === 'object' ? options.preset : PRESETS[options.preset ?? 'mobile']
   if (!preset) throw new Error(`Unknown preset ${options.preset}`)
   const mark = options.mark === undefined ? 'map-drawn' : options.mark
@@ -142,7 +229,8 @@ export async function visit(browser, url, options = {}) {
     }
     return {fcp: seen.fcp, lcp: seen.lcp, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests}
   } finally {
-    await context.close()
+    // A context that does not close goes with the browser.
+    await within(context.close(), options.closeTimeoutMs ?? CLOSE_TIMEOUT_MS)
   }
 }
 
@@ -153,7 +241,7 @@ export async function visit(browser, url, options = {}) {
  */
 export async function measurePages(options) {
   const runs = Math.max(1, options.runs ?? 5)
-  const browser = options.browser ?? await launchBrowser(options.executablePath)
+  const browser = options.browser ?? await launchBrowser(options.executablePath, {closeTimeoutMs: options.closeTimeoutMs})
   const rows = []
   try {
     for (const path of options.pages ?? ['/']) {
@@ -192,10 +280,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       origin: server ? server.origin : args.url, pages: (args.pages ?? '/').split(','), runs: Number(args.runs ?? 5),
       mark: args.mark === 'none' ? null : args.mark, preset: args.preset ?? 'mobile', executablePath: args.browser,
       settleMs: args.settle ? Number(args.settle) : undefined, timeoutMs: args.timeout ? Number(args.timeout) : undefined,
+      closeTimeoutMs: args['close-timeout'] ? Number(args['close-timeout']) : undefined,
     })
     for (const {samples, ...row} of rows) console.log(JSON.stringify(row))
     if (args.json) (await import('node:fs')).writeFileSync(args.json, JSON.stringify(rows, null, 2) + '\n')
+  } catch (error) {
+    console.error(error)
+    process.exitCode = 1
   } finally {
-    await server?.close()
+    await within(server?.close(), 5000)
   }
+  // Whatever a browser or a socket left open, the command ends here.
+  process.exit(process.exitCode ?? 0)
 }

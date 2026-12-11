@@ -15,8 +15,25 @@ export interface PhonePreset {
 export declare const PRESETS: {mobile: PhonePreset; 'mobile-devtools': PhonePreset; desktop: PhonePreset; none: PhonePreset}
 export declare function median(values: readonly (number | null | undefined)[]): number | null
 export declare function serveStatic(dir: string, options?: {port?: number}): Promise<{origin: string; close(): Promise<void>}>
-/** A Playwright Chromium browser. */
-export declare function launchBrowser(executablePath?: string): Promise<any>
+/** How long a close may take before the process tree is ended, milliseconds (10000). */
+export declare const CLOSE_TIMEOUT_MS: number
+/** True while a process with this id runs. */
+export declare function processAlive(pid: number): boolean
+/**
+ * Ends a process and every process it started (`taskkill /PID <pid> /T /F` on Windows, `pgrep -P` and SIGKILL
+ * elsewhere). True when the process no longer runs afterwards.
+ */
+export declare function killProcessTree(pid: number | undefined): boolean
+/**
+ * A Playwright Chromium browser, run as a browser server whose process is known; its `close()` is `closeBrowser`
+ * (since 0.16.0, #93).
+ */
+export declare function launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<any>
+/**
+ * Closes a browser within `timeoutMs` (default 10 s) and otherwise ends its process tree: a browser of
+ * launchBrowser, or any object with `close()` and the `pid` of its process.
+ */
+export declare function closeBrowser(browser: {close(): Promise<unknown>}, options?: {timeoutMs?: number; pid?: number}): Promise<{closed: boolean; killed: boolean}>
 export interface VisitOptions {
   /** Default 'mobile'. */
   preset?: keyof typeof PRESETS | PhonePreset
@@ -24,8 +41,10 @@ export interface VisitOptions {
   mark?: string | null
   /** Wait after load (and the mark) for late paints, milliseconds. Default 1500. */
   settleMs?: number
-  /** Default 60000. */
+  /** Default 60000. A visit as a whole may take twice this and `settleMs`. */
   timeoutMs?: number
+  /** How long closing a context or the browser may take before the browser's process tree is ended. Default 10000. */
+  closeTimeoutMs?: number
 }
 export interface Visit {
   fcp: number | null

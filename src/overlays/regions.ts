@@ -29,7 +29,7 @@ function ringTurn(ring: readonly Position[]): number {
  * the globe. Regions are areas of the frame's own plane, so the planar turn decides. Returns
  * the input when it is wound that way already; the input is never changed.
  */
-function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G): G {
+export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G): G {
   const wind = (polygon: Position[][]): Position[][] => {
     let out: Position[][] | null = null
     for (let h = 0; h < polygon.length; h++) {

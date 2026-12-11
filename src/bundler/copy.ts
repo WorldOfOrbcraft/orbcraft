@@ -722,12 +722,17 @@ export interface CopySharedChunksOptions extends CopyChunksOptions {
   /** Told what was copied, for each output. */
   onCopy?: (copied: CopiedChunk[]) => void
 }
-/** A plugin object for Vite (`plugins`, and `worker.plugins` for a worker's chunks), Rollup or Rolldown (`plugins`). */
+/**
+ * A plugin object for Vite (`plugins`, and `worker.plugins` for a worker's chunks), Rollup or Rolldown (`plugins`).
+ * The hook asks of its context only what Vite 7 (Rollup 4), Vite 8 (Rolldown) and Rollup itself all give, so the
+ * object goes into the `plugins` of either Vite without a cast (since 0.16.0, #84: `meta` named only Rolldown's
+ * `rolldownVersion`, and Rollup's `meta`, which has none of it, was refused as having no property in common).
+ */
 export interface CopySharedChunksPlugin {
   name: string
   enforce: 'pre'
   apply: 'build'
-  generateBundle: {order: 'pre'; handler: (this: {parse(code: string): unknown; meta?: {rolldownVersion?: string}}, options: {hashCharacters?: string}, bundle: Record<string, {type: string}>) => void}
+  generateBundle: {order: 'pre'; handler: (this: {parse(code: string): unknown; meta?: {rolldownVersion?: string; rollupVersion?: string}}, options: {hashCharacters?: string}, bundle: Record<string, {type: string}>) => void}
 }
 
 /**

@@ -2,9 +2,13 @@ import {geoPath, type GeoPath, type GeoProjection} from 'd3-geo'
 import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/projection'
 import type {Camera, Pixel, ProjectionId, ZoomLimits} from '../core/types'
 import {mountViewport, resizeViewportCanvas, type ViewportFrame} from './viewport'
+import type {CameraModel} from './planeCamera'
 
 export * from './viewport'
 export * from '../overlays/layout'
+export * from './planeCamera'
+export {fitCamera} from './fit'
+export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
 export interface MapViewState {
   camera: Camera
   projection: ProjectionId
@@ -19,6 +23,11 @@ export interface MapViewState {
   wheelMaxDelta?: number
   pickTravelLimit?: number
   keyboardRefineDelayMs?: number
+  /**
+   * How the camera moves, when not as on a map of a sphere under `projection` (which is then not read): `planeCameras`
+   * of a plane frame (0.16.0, #85/#89). The frame's projection is made by it, and dragging and zooming are exact.
+   */
+  cameras?: CameraModel
 }
 export interface MapViewFrame extends ViewportFrame {
   camera: Camera
@@ -77,14 +86,14 @@ export function mountMapView(host: HTMLElement, options: MapViewOptions) {
     render(frame) {
       publish()
       const state = options.getState()
-      const projection = createProjection(state.projection, camera, frame.viewport)
+      const projection = state.cameras ? state.cameras.project(camera, frame.viewport) : createProjection(state.projection, camera, frame.viewport)
       if (state.precision !== undefined) projection.precision(state.precision)
       options.render({...frame, camera, projection, interacting})
     },
   })
   function setCamera(next: Camera) {
     const state = options.getState()
-    camera = normalizeCamera(next, state.projection, state.zoomLimits)
+    camera = state.cameras ? state.cameras.normalize(next, state.zoomLimits) : normalizeCamera(next, state.projection, state.zoomLimits)
     view.invalidate()
   }
   function begin() {
@@ -104,13 +113,13 @@ export function mountMapView(host: HTMLElement, options: MapViewOptions) {
   }
   function pan(dx: number, dy: number) {
     const state = options.getState()
-    camera = panCamera(camera, state.projection, view.frame().viewport, dx, dy, state.zoomLimits)
+    camera = state.cameras ? state.cameras.pan(camera, view.frame().viewport, dx, dy, state.zoomLimits) : panCamera(camera, state.projection, view.frame().viewport, dx, dy, state.zoomLimits)
     changed = true
     view.invalidate()
   }
   function zoom(delta: number, anchor: Pixel) {
     const state = options.getState()
-    camera = zoomCamera(camera, state.projection, view.frame().viewport, camera.zoom + delta, anchor, state.zoomLimits)
+    camera = state.cameras ? state.cameras.zoom(camera, view.frame().viewport, camera.zoom + delta, anchor, state.zoomLimits) : zoomCamera(camera, state.projection, view.frame().viewport, camera.zoom + delta, anchor, state.zoomLimits)
     changed = true
     view.invalidate()
   }
