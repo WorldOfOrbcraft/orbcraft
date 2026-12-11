@@ -960,8 +960,8 @@ const POLE_COS = Math.cos(10 * RAD), POLE_SIN = Math.sin(10 * RAD)
  * reaches the cut, or lies beyond one side of the clip rectangle of a known map and holds a pole
  * or reaches the cut while it lies wholly inside the circle, or crosses a circle half the globe
  * (`circleHeld`). 4 is for a polygon
- * under a view without sides on a map whose formula is known and that has no clip circle: it is
- * drawn, and its ring points may be thinned with `thinFramed`.
+ * under a view without sides on a map whose formula is known, inside its clip circle if it has
+ * one: it is drawn, and its ring points may be thinned with `thinFramed`.
  */
 export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 | 3 | 4 {
   const x = cap[0], y = cap[1], z = cap[2]
@@ -1012,8 +1012,9 @@ export function capState(view: SphereView, cap: Cap, polygon = true): 0 | 1 | 2 
   const frame = view.frame
   if (frame && !asked && !(polygon && whole) && beyondFrame(frame, cap)) return 0
   if (asked || whole) return 1
-  // Without sides, the rings of a polygon may still be thinned against the formula of a map that has no clip circle.
-  if (!view.sides && !(polygon && frame && !view.outer)) return 1
+  // Without sides, the rings of a polygon may still be thinned against the formula of the map: here a clip circle
+  // holds all of the cap (0.15.9, #9: until 0.15.8 only on a map without one).
+  if (!view.sides && !(polygon && frame)) return 1
   // The two poles come first among the marks.
   const near = cap[4] * POLE_COS - cap[5] * POLE_SIN
   for (let k = 0; k < 6; k += 3) if (x * marks[k] + y * marks[k + 1] + z * marks[k + 2] > near) return 1
@@ -1666,11 +1667,16 @@ const FRAME_RUN = 32, FRAME_STEP = 16
  * them at the same places, and the path beyond the side that it leaves out is replaced by
  * another between the same two points within the half plane beyond that side, which neither
  * crosses the rectangle nor winds otherwise round any of its corners, so d3 closes the outline
- * along the same stretch of the border. There is no clip circle, so d3 takes no point for the
- * one before it. A polygon is given whole when what would be left of it does not enclose an
- * area clockwise on balance: d3 would read that as the rest of the globe.
+ * along the same stretch of the border. A polygon is given whole when what would be left of it
+ * does not enclose an area clockwise on balance: d3 would read that as the rest of the globe.
+ *
+ * Under a clip circle (`circle`; 0.15.9, #9) the cap of the polygons lies inside the circle, so
+ * the circle cuts none of it, and d3 leaves out a point it takes for the one before it
+ * (`TIGHT`). Of the points that stay, only the end of a run has another point before it, its
+ * start: a run stays whole when the end lies that close to either, so d3 keeps or leaves out
+ * every point as it would have.
  */
-export function thinFramed(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], frame: ViewFrame): readonly Position[][][] {
+export function thinFramed(polygons: readonly Position[][][], units: readonly (readonly Float64Array[])[], frame: ViewFrame, circle = false): readonly Position[][][] {
   let out: Position[][][] | null = null
   for (let a = 0; a < polygons.length; a++) {
     const polygon = polygons[a], unit = units[a]
@@ -1692,7 +1698,7 @@ export function thinFramed(polygons: readonly Position[][][], units: readonly (r
             if (e === count - 1) break
             size *= 2; e = Math.min(count - 1, s + size)
           }
-          if (gone > 0) {stay[at++] = s; s = gone; changed = true; continue}
+          if (gone > 0 && !(circle && (near(points, gone, gone - 1) || near(points, gone, s)))) {stay[at++] = s; s = gone; changed = true; continue}
           const stop = Math.min(count - 1, s + FRAME_STEP)
           for (; s < stop; s++) stay[at++] = s
         }
@@ -1718,4 +1724,10 @@ export function thinFramed(polygons: readonly Position[][][], units: readonly (r
     (out ??= polygons.slice(0, a)).push(rings)
   }
   return out === null ? polygons : out
+}
+
+/** Whether d3 may take point i of a ring for point j, or j for i (`TIGHT`). */
+function near(unit: Float64Array, i: number, j: number): boolean {
+  const a = i * 3, b = j * 3, dx = unit[a] - unit[b], dy = unit[a + 1] - unit[b + 1], dz = unit[a + 2] - unit[b + 2]
+  return dx * dx + dy * dy + dz * dz < TIGHT
 }

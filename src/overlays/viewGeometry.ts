@@ -502,8 +502,7 @@ function polygonInView(polygon: Position[][], view: SphereView): Position[][] | 
   if (chords && !chordFree(view, oneUnits)) return polygon
   if (state === 0) return null
   if (state === 3) return seamHeld(view, cap, oneUnits) ? null : polygon
-  if (state === 4) return thinFramed(one, oneUnits, view.frame!)[0]
-  const left = thinPolygons(one, oneUnits, view.sides!)
+  const left = state === 4 ? thinFramed(one, oneUnits, view.frame!, view.outer !== null) : thinPolygons(one, oneUnits, view.sides!)
   if (left === one) return polygon
   if (!left) return null
   // Thinning joins points that lay apart: d3 must not find a chord along the edges it makes either.

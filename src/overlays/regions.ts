@@ -110,7 +110,7 @@ function sphereGeometry(geometry: Polygon | MultiPolygon, view: SphereView | nul
   if (state === 0) return null
   if (state === 3) return seamHeld(view, shape.cap, sphereUnits(shape)) ? null : shape.wound
   const wound = shape.wound, polygons = wound.type === 'Polygon' ? [wound.coordinates] : wound.coordinates
-  const left = state === 4 ? thinFramed(polygons, sphereUnits(shape), view.frame!) : thinPolygons(polygons, sphereUnits(shape), view.sides!)
+  const left = state === 4 ? thinFramed(polygons, sphereUnits(shape), view.frame!, view.outer !== null) : thinPolygons(polygons, sphereUnits(shape), view.sides!)
   if (left === polygons) return wound
   if (!left) return null
   // Thinning joins points that lay apart: d3 must not find a chord along the edges it makes either.
