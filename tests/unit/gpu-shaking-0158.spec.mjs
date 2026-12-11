@@ -1,0 +1,64 @@
+import {describe, expect, test} from 'bun:test'
+import {mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join, relative} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+// The GLSL of a projection comes into a bundle only where it is asked for: the package as a site's bundler meets it
+// (dist, minified, dependencies external). Each inverse is told by a piece of its text that no other has.
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].flatMap(name => [name, name + '/*'])
+const marks = {
+  'equal-earth': '.866025404', mercator: 'exp(p.y)', orthographic: 'vec3(sqrt(1.-r),p)', equirectangular: 'c*cos(p.x)',
+  'natural-earth': '.8707+', 'azimuthal-equal-area': '1.-.25*r', 'azimuthal-equidistant': '3.1415752', stereographic: '8.43444082',
+  gnomonic: 'normalize(vec3(1.,p))', mollweide: '.900316316',
+}
+const entry = name => join(root, pkg.exports[name].import)
+async function bundle(code, splitting = false) {
+  const work = mkdtempSync(join(tmpdir(), 'orbcraft-gpu-')), file = join(work, 'probe.mjs')
+  try {
+    writeFileSync(file, code)
+    const result = await Bun.build({entrypoints: [file], minify: true, splitting, target: 'browser', format: 'esm', external, outdir: join(work, 'out'), define: {'process.env.NODE_ENV': '"production"'}})
+    if (!result.success) throw Error(result.logs.join('\n'))
+    return await Promise.all(result.outputs.map(async output => ({kind: output.kind, text: await output.text()})))
+  } finally {rmSync(work, {recursive: true, force: true})}
+}
+const holds = text => Object.keys(marks).filter(id => text.includes(marks[id]))
+
+test('every mark is in its own module and in no other', () => {
+  for (const id of Object.keys(marks)) expect(holds(readFileSync(entry(`./gpu/${id}`), 'utf8'))).toEqual([id])
+  expect(Object.keys(pkg.exports).filter(name => name.startsWith('./gpu/')).map(name => name.slice(6)).sort()).toEqual(Object.keys(marks).sort())
+})
+
+describe('a page carries the GLSL of the maps it imports, and no other', () => {
+  test.each(Object.keys(marks))('/gpu/%s', async id => {
+    const [output] = await bundle(`export {inverse} from ${JSON.stringify(entry(`./gpu/${id}`))}\n`)
+    expect(holds(output.text)).toEqual([id])
+  })
+  test('/gpu/mollweide and /gpu/equal-earth with inverseShader and inverseUniforms', async () => {
+    const outputs = await bundle(`export {inverseShader, inverseUniforms} from ${JSON.stringify(entry('./gpu'))}\nexport {inverse as a} from ${JSON.stringify(entry('./gpu/mollweide'))}\nexport {inverse as b} from ${JSON.stringify(entry('./gpu/equal-earth'))}\n`)
+    expect(holds(outputs.map(output => output.text).join('')).sort()).toEqual(['equal-earth', 'mollweide'])
+  })
+  test.each([[['inverseShader', 'inverseUniforms']], [['glslInverseIds', 'hasGlslInverse']]])('/gpu %p: none', async symbols => {
+    const [output] = await bundle(`export {${symbols.join(', ')}} from ${JSON.stringify(entry('./gpu'))}\n`)
+    expect(holds(output.text)).toEqual([])
+  })
+  test('/gpu loadGlslInverse: each in a chunk of its own, none in the page\'s', async () => {
+    const outputs = await bundle(`export {loadGlslInverse} from ${JSON.stringify(entry('./gpu'))}\n`, true)
+    expect(holds(outputs.filter(output => output.kind === 'entry-point').map(output => output.text).join(''))).toEqual([])
+    const chunks = outputs.filter(output => output.kind === 'chunk').map(output => holds(output.text))
+    expect(chunks.filter(held => held.length).sort()).toEqual(Object.keys(marks).sort().map(id => [id]))
+  })
+})
+
+test('no other entry of the package reaches /gpu, and /gpu reaches no projection code and no d3', () => {
+  const dist = join(root, 'dist'), files = []
+  const walk = dir => {for (const name of readdirSync(dir)) {const path = join(dir, name); statSync(path).isDirectory() ? walk(path) : path.endsWith('.js') && files.push(path)}}
+  walk(dist)
+  const named = path => relative(dist, path).replaceAll('\\', '/')
+  const reaching = files.filter(file => !named(file).startsWith('gpu') && /["'][./]+(?:gpu\.js|gpu\/)/.test(readFileSync(file, 'utf8')))
+  expect(reaching.map(named)).toEqual([])
+  const imports = files.filter(file => named(file).startsWith('gpu')).flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)].map(match => match[1]))
+  expect([...new Set(imports.filter(path => !path.includes('gpu/')))]).toEqual(['../core/types.js'])
+})
