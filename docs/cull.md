@@ -53,15 +53,20 @@ counts as beyond a side only a thousandth of a pixel (and a billionth of the sca
 
 0.14.4 left a polygon whole or out under the frame. Now, under a view without sides (for
 example `precision(0)`, or a view that shows most of the globe, as Evo's Equal Earth map at
-z2 does) on a known map **without a clip circle**, a polygon of 64 ring points or more is given
+z2 does) on a known map, a polygon of 64 ring points or more is given
 without the runs of ring points whose cap lies beyond one side (`thinFramed`, `capState` 4):
 a run is tried from 32 edges and doubled while its cap stays beyond, and is replaced by its two
 ends. The edges that enter the rectangle are kept with their ends; the stretch d3 leaves beyond
 a side is replaced by another between the same points within the same half plane, so d3 cuts
 and closes the outline the same way and the label point (`geoPath.centroid`) is the same. Not
-done under a clip circle (d3 then drops points it takes for the one before, which a run could
-change), within 10° of a pole of the turned sphere, for a polygon that the cut or a pole asks
+done within 10° of a pole of the turned sphere, for a polygon that the cut or a pole asks
 about, or when what is left would wind the other way. `drawRegions` does the same.
+
+Under a clip circle (since 0.15.9, `docs/view-0159.md` §5) a cap the circle holds whole is
+thinned too. d3 leaves out a point it takes for the one before it under a circle, and of the
+points that stay only the end of a run gets another point before it (the start of the run), so
+a run stays whole when its end lies within `TIGHT` of either: d3 keeps or leaves out every point
+as it would have. 0.14.4 to 0.15.8 did not thin under a clip circle at all.
 
 ## `paintMapGeometry(…, cache, {view})` in `/canvas`
 
