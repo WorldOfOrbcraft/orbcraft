@@ -153,6 +153,21 @@ const probes = [
   ['/geodesy/bodies bodyShape', './geodesy/bodies', ['bodyShape']],
   ['/content/seeds seedPartition', './content/seeds', ['seedPartition']],
   ['/content/sphere-surface sphereSurface', './content/sphere-surface', ['sphereSurface']],
+  ['/content buildSearchIndex, searchContent, searchDocumentsOf', './content', ['buildSearchIndex', 'searchContent', 'searchDocumentsOf']],
+  ['/content createScanSearch', './content', ['createScanSearch']],
+  ['/content/search-facets searchFacetsOf, facetFilter', './content/search-facets', ['searchFacetsOf', 'facetFilter']],
+  ['/content/search-facets facetFilter', './content/search-facets', ['facetFilter']],
+  ['/react/content NameList, EvidenceList', './react/content', ['NameList', 'EvidenceList']],
+  ['/react/model PlacementBadge', './react/model', ['PlacementBadge']],
+  ['/react/model VerificationMark', './react/model', ['VerificationMark']],
+  ['/react/model LocatorCite', './react/model', ['LocatorCite']],
+  ['/react/model NameCard', './react/model', ['NameCard']],
+  ['/react/model TimeText, EraList', './react/model', ['TimeText', 'EraList']],
+  ['/react/model NestingDiagram', './react/model', ['NestingDiagram']],
+  ['/site routeVercel', './site', ['routeVercel']],
+  ['/site runSiteChecks', './site', ['runSiteChecks']],
+  ['/site measureFirstScreen', './site', ['measureFirstScreen']],
+  ['/site measureSite', './site', ['measureSite']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

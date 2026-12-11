@@ -1,0 +1,83 @@
+import type {CSSProperties, ReactNode} from 'react'
+import {NAME_STANDINGS} from '../../content/names'
+import type {ContentRegistry} from '../../content/registry'
+import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from '../../content/types'
+import {PlacementBadge} from './Placement'
+import {cx, say, type Lang} from './shared'
+import {VerificationMark} from './Verification'
+
+export const nameCardLabels = {
+  names: {en: 'Names', zh: '名称'},
+  places: {en: 'Placed', zh: '位置'},
+  realm: {en: 'Realm', zh: '界域'},
+  level: {en: 'level', zh: '层'},
+  standing: {
+    original: {en: 'Original', zh: '原名'}, official: {en: 'Official translation', zh: '官方译名'}, published: {en: 'Published translation', zh: '出版译名'},
+    customary: {en: 'Customary', zh: '通行译名'}, editorial: {en: 'Coined by this site', zh: '本站自拟'},
+  } as Record<NameStanding, LocalizedText>,
+}
+
+export interface NameCardProps {
+  entity: Pick<ContentEntity, 'ref' | 'type' | 'name' | 'names' | 'places' | 'realm'>
+  language?: Lang
+  registry?: Pick<ContentRegistry, 'placementBases'>
+  /** The type's label ("City"); default none. */
+  typeLabel?: ReactNode
+  /** Heading level of the name, 2–6. Default 3. */
+  headingLevel?: 2 | 3 | 4 | 5 | 6
+  /** Link of the heading (the entry's page). */
+  href?: string
+  /** Show the places with their placement and level. Default true. */
+  showPlaces?: boolean
+  labels?: Partial<Omit<typeof nameCardLabels, 'standing'>> & {standing?: Partial<Record<NameStanding, LocalizedText>>}
+  /** The claims behind a name or a placement. */
+  renderClaim?: (claimId: string) => ReactNode
+  /** How the ref a realm lies within shows (a link to its entry); default the ref. */
+  renderRef?: (ref: string) => ReactNode
+  /** Anything else for the card (a map link, a "show on map" button). */
+  children?: ReactNode
+  className?: string
+  style?: CSSProperties
+}
+
+const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standing); return i < 0 ? NAME_STANDINGS.length : i}
+
+/**
+ * The entry card of a names-only pack (0.18.0): the display name, every recorded name with its standing, edition and
+ * whether it was checked (待核 / 已核), the places with how each was placed and its level, and the realm an entity is
+ * if it is one. It never shows `summary` or `body`: a names-only site renders the same card whatever the pack holds.
+ * An `<article>` labelled by its heading; each name carries its own `lang`.
+ */
+export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
+  const words = {...nameCardLabels, ...labels, standing: {...nameCardLabels.standing, ...labels?.standing}}
+  const id = `oc-card-${entity.ref.replace(/[^A-Za-z0-9_-]/g, '_')}`
+  const Heading = `h${headingLevel}` as 'h3'
+  const title = say(entity.name, language) ?? entity.ref
+  const names = (entity.names ?? []).map((name, i) => ({name, i})).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i)
+  const places = showPlaces ? entity.places ?? [] : []
+  return <article className={cx('oc-name-card', className)} aria-labelledby={id} data-ref={entity.ref} data-type={entity.type} style={style}>
+    <Heading id={id} style={{margin: 0}}>{href ? <a href={href}>{title}</a> : title}</Heading>
+    {typeLabel !== undefined && <p className="oc-name-card-type" style={{margin: 0}}>{typeLabel}</p>}
+    {(names.length > 0 || places.length > 0 || entity.realm) && <dl style={{margin: 0}}>
+      {names.length > 0 && <><dt>{say(words.names, language)}</dt>
+        {names.map(({name, i}) => <dd key={i} data-standing={name.standing} data-verification={name.verification} style={{margin: 0}}>
+          <span lang={name.language}>{name.text}</span>{' '}
+          <small>{say(words.standing[name.standing], language) ?? name.standing}{name.edition ? ` · ${say(name.edition, language)}` : ''}</small>
+          {name.verification && <>{' '}<VerificationMark verification={name.verification} language={language} /></>}
+          {renderClaim && name.claims.map(claim => <span key={claim}>{renderClaim(claim)}</span>)}
+        </dd>)}
+      </>}
+      {places.length > 0 && <><dt>{say(words.places, language)}</dt>
+        {places.map((place, i) => <dd key={i} data-frame={place.frame} style={{margin: 0}}>
+          {say(place.label, language) ?? `${place.position[0]}, ${place.position[1]}`}
+          {place.level && <small> · {say(place.level.label, language) ?? `${say(words.level, language)} ${place.level.index}`}</small>}
+          {place.placement && <>{' '}<PlacementBadge placement={place.placement} language={language} registry={registry} renderClaim={renderClaim} /></>}
+        </dd>)}
+      </>}
+      {entity.realm && <><dt>{say(words.realm, language)}</dt><dd style={{margin: 0}} data-relation={entity.realm.relation}>
+        {entity.realm.relation ?? ''}{entity.realm.relation && entity.realm.within ? ' ' : ''}{entity.realm.within && (renderRef ? renderRef(entity.realm.within) : entity.realm.within)}
+        {!entity.realm.relation && !entity.realm.within && '—'}</dd></>}
+    </dl>}
+    {children}
+  </article>
+}

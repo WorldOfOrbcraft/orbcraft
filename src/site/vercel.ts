@@ -250,13 +250,47 @@ export interface VercelResponse {
   /** The rewrite or redirect that answered, by index in its list. */
   rewrite?: number
   redirect?: number
+  /** Set for a redirect that `cleanUrls` or `trailingSlash` makes, not a rule of `redirects` (0.18.0). */
+  implicit?: 'cleanUrls' | 'trailingSlash'
+}
+
+/**
+ * The redirects `cleanUrls` and `trailingSlash` add, before those of `redirects` (0.18.0), as Vercel's routing
+ * utilities write them: with `cleanUrls`, `/a/index.html` and `/a/index` go to `/a` and `/a.html` to `/a`; with
+ * `trailingSlash: true` a path whose last segment has no dot gains a slash and a file path loses one; with `false`
+ * every path but `/` loses its slash. Status 308. Null when none applies.
+ */
+export function implicitRedirect(config: Pick<VercelConfig, 'cleanUrls' | 'trailingSlash'>, path: string): {location: string; kind: 'cleanUrls' | 'trailingSlash'} | null {
+  const slash = config.trailingSlash === true
+  if (config.cleanUrls) {
+    const index = /^\/(?:(.+)\/)?index(?:\.html)?\/?$/.exec(path)
+    if (index) return {location: index[1] ? `/${index[1]}${slash ? '/' : ''}` : '/', kind: 'cleanUrls'}
+    const html = /^\/(.+)\.html\/?$/.exec(path)
+    if (html) return {location: `/${html[1]}${slash ? '/' : ''}`, kind: 'cleanUrls'}
+  }
+  if (slash) {
+    if (/^\/(?:[^/]+\/)*[^/.]+$/.test(path)) return {location: `${path}/`, kind: 'trailingSlash'}
+    if (/^\/(?:[^/]+\/)*[^/]+\.\w+\/$/.test(path)) return {location: path.slice(0, -1), kind: 'trailingSlash'}
+  } else if (config.trailingSlash === false && path.length > 1 && path.endsWith('/')) return {location: path.replace(/\/+$/, '') || '/', kind: 'trailingSlash'}
+  return null
+}
+
+/** The files that may answer a path, in order: the path itself, `<path>.html` with `cleanUrls`, then `<path>/index.html`. */
+function candidates(config: Pick<VercelConfig, 'cleanUrls'>, path: string): string[] {
+  const base = path.replace(/\/+$/, '')
+  const out = path.endsWith('/') ? [] : [path]
+  if (config.cleanUrls && base) out.push(`${base}.html`)
+  out.push(`${base}/index.html`)
+  return out
 }
 
 /**
  * How Vercel answers a request from a static output with this vercel.json: redirects first, then a file at the
  * path (`/` is `/index.html`), then the first rewrite whose source and conditions match (a rewrite never applies
  * where a file exists), else 404. `exists(path)` says whether the output has a file at a URL path. The headers are
- * those of every header rule that matches the requested path. `cleanUrls` and `trailingSlash` are not modelled.
+ * those of every header rule that matches the requested path. Since 0.18.0 `cleanUrls` and `trailingSlash` are
+ * modelled (`implicitRedirect`, before the rules of `redirects`), and a folder's `index.html` answers for it
+ * (`/en/` and `/en` serve `/en/index.html`; with `cleanUrls`, `/about` serves `/about.html`).
  */
 export function routeVercel(config: VercelConfig, request: VercelRequest, exists: (path: string) => boolean): VercelResponse {
   const path = request.path
@@ -266,6 +300,8 @@ export function routeVercel(config: VercelConfig, request: VercelRequest, exists
       for (const {key, value} of rule.headers) headers[key.toLowerCase()] = value
     }
   }
+  const implicit = config.cleanUrls || config.trailingSlash !== undefined ? implicitRedirect(config, path) : null
+  if (implicit) return {status: 308, file: null, headers, location: implicit.location, implicit: implicit.kind}
   const redirects = config.redirects ?? []
   for (let index = 0; index < redirects.length; index++) {
     const rule = redirects[index], params = matchVercelSource(rule.source, path)
@@ -273,8 +309,7 @@ export function routeVercel(config: VercelConfig, request: VercelRequest, exists
       return {status: rule.statusCode ?? (rule.permanent === false ? 307 : 308), file: null, headers, location: substitute(rule.destination, params), redirect: index}
     }
   }
-  const direct = path === '/' ? '/index.html' : path
-  if (exists(direct)) return {status: 200, file: direct, headers}
+  for (const file of candidates(config, path)) if (exists(file)) return {status: 200, file, headers}
   const rewrites = config.rewrites ?? []
   for (let index = 0; index < rewrites.length; index++) {
     const rule = rewrites[index], params = matchVercelSource(rule.source, path)

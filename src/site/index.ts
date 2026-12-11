@@ -3,7 +3,7 @@
 // licensing record and content guards — written once, configured by a site.config.mjs and run by `orbcraft-site`.
 // Node only; nothing here reaches a browser bundle. See docs/sitekit-0170.md.
 
-export {compileVercelSource, formatVercelJson, HASHED_NAME, IMMUTABLE, lintVercelConfig, matchVercelSource, NO_CACHE, precompressedFolders, routeVercel, VERCEL_SCHEMA, vercelSiteConfig,
+export {compileVercelSource, formatVercelJson, HASHED_NAME, IMMUTABLE, lintVercelConfig, matchVercelSource, NO_CACHE, precompressedFolders, implicitRedirect, routeVercel, VERCEL_SCHEMA, vercelSiteConfig,
   type CompiledSource, type LintVercelOptions, type PrecompressedFolder, type SiteIssue, type VercelConfig, type VercelHas, type VercelHeaderRule, type VercelRedirect,
   type VercelRequest, type VercelResponse, type VercelRewrite, type VercelSiteOptions} from './vercel'
 export {checkVercelIgnore, ignoredBy, parseIgnore, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
@@ -15,3 +15,6 @@ export {contentGuard, defineSite, forbiddenFields, listOutput, precompressSite, 
   siteVercelConfig, unregisterSiteChecker, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
   type SiteContext} from './checks'
 export {extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets} from '../bundler/precompress'
+export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports, type FirstScreenBudget, type FirstScreenFile, type FirstScreenKind, type FirstScreenOptions,
+  type FirstScreenReport} from './budget'
+export {checkPerfBudgets, measureSite, type PerfBudget, type PerfMeasure, type PerfMeasureModule, type SitePerfOptions} from './perf'

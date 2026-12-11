@@ -1,0 +1,186 @@
+// The first-screen size budget (0.18.0): what a phone downloads before the first screen can draw, measured on the
+// built output, against a budget. Sites wrote this five ways (index.html tags with or without their static imports,
+// Vite's manifest, an inline preload table, precompressed or recompressed sizes); here it is one function with those
+// as options, a checker (`first-screen`) and `orbcraft-site size`.
+//
+// The first screen is what ./bundler's firstScreenGuard guards at build time: the entry chunks and every chunk they
+// import statically, never what import() loads. The guard fails a build that moves a lazily loaded module into that
+// set; this budget fails a build whose set grew too large. Node only.
+//
+// Extension points: `include` names chunks a page always loads at once (a route chunk), `extra` adds files from the
+// site's own data (an inline preload table), and the budget is per kind and per file.
+
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
+import {join} from 'node:path'
+import {brotliCompressSync, constants, gzipSync} from 'node:zlib'
+import type {SiteIssue} from './vercel'
+
+export type FirstScreenKind = 'js' | 'css' | 'html'
+export interface FirstScreenBudget {total?: number; js?: number; css?: number; html?: number; /** Any one file. */ file?: number}
+export interface FirstScreenOptions {
+  /**
+   * How the first screen is found: `manifest` (Vite's `.vite/manifest.json`, written with `build.manifest: true`:
+   * entries and their `imports`, with their `css`), `html` (the page's script, modulepreload and stylesheet tags, and
+   * the static imports of those scripts, read from the files), or `auto` (the default: the manifest when there is one).
+   */
+  from?: 'auto' | 'manifest' | 'html'
+  /** The page, as a URL path of the output; default `/index.html`. */
+  html?: string
+  /** Default `/.vite/manifest.json`. */
+  manifest?: string
+  /**
+   * Chunks the page always loads with the first screen although import() loads them (the map route of a site whose
+   * map is its first screen): by manifest key, chunk name or file, or a pattern of any of them. Their static imports
+   * come too.
+   */
+  include?: readonly (string | RegExp)[]
+  /** More URL paths from the site's own data (an inline preload table); their static imports come too. */
+  extra?: (context: {dist: string; html: string | null}) => Iterable<string>
+  /** Kinds counted; default js and css. `html` counts the page itself. */
+  kinds?: readonly FirstScreenKind[]
+  /**
+   * Sizes as sent: `br` (the default; a precompressed `<folder>-br` copy when there is one, as Vercel sends it,
+   * else Brotli 11), `gzip` (level 9) or `raw`.
+   */
+  encoding?: 'br' | 'gzip' | 'raw'
+  /** Folders moved by precompression (`/assets` → `/assets-br`, `/assets-identity`); default `['/assets']`. */
+  precompressed?: readonly string[]
+  /** Bytes in `encoding`: a total, or per kind and per file. Default 160 KiB in all, the sites' common budget. */
+  budget?: number | FirstScreenBudget
+}
+export interface FirstScreenFile {path: string; kind: FirstScreenKind; raw: number; size: number}
+export interface FirstScreenReport {
+  from: 'manifest' | 'html'
+  encoding: 'br' | 'gzip' | 'raw'
+  files: FirstScreenFile[]
+  total: number
+  byKind: Record<FirstScreenKind, number>
+  budget: FirstScreenBudget
+  issues: SiteIssue[]
+  ok: boolean
+}
+
+export const FIRST_SCREEN_BUDGET = 160 * 1024
+const kindOf = (path: string): FirstScreenKind | null => /\.m?js$/i.test(path) ? 'js' : /\.css$/i.test(path) ? 'css' : /\.html?$/i.test(path) ? 'html' : null
+const clean = (url: string) => url.split(/[?#]/)[0]
+
+/** The URL paths a page's tags load at once: module scripts, scripts, modulepreloads and stylesheets, in order. */
+export function htmlFirstScreen(html: string, base = '/'): string[] {
+  const out: string[] = []
+  for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+    const attr = (name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag)
+    const value = (name: string) => {const m = attr(name); return m ? m[1] ?? m[2] ?? m[3] : undefined}
+    let url: string | undefined
+    if (/^<script/i.test(tag)) url = value('src')
+    else if (/^(?:modulepreload|stylesheet)$/i.test(value('rel') ?? '')) url = value('href')
+    if (url && !/^(?:[a-z]+:)?\/\//i.test(url) && !url.startsWith('data:')) out.push(resolveUrl(base, clean(url)))
+  }
+  return out
+}
+/** A URL relative to the file at `from` (or a folder ending in `/`), as a URL path. */
+function resolveUrl(from: string, url: string): string {
+  if (url.startsWith('/')) return url
+  return new URL(url, `http://x${from.startsWith('/') ? from : '/' + from}`).pathname
+}
+/** The relative specifiers of a script's static imports and re-exports (not import()). */
+export function staticImports(code: string): string[] {
+  const out: string[] = []
+  for (const m of code.matchAll(/\b(?:import|export)\s*(?:[^'"`();=]*?\bfrom\s*)?["']([^"']+)["']/g)) if (/^\.{0,2}\//.test(m[1])) out.push(m[1])
+  return out
+}
+
+interface Manifest {[key: string]: {file: string; name?: string; src?: string; isEntry?: boolean; imports?: string[]; css?: string[]}}
+
+/** Measures the first screen of a built site; see FirstScreenOptions. The output is only read. */
+export function measureFirstScreen(dist: string, options: FirstScreenOptions = {}): FirstScreenReport {
+  const folders = (options.precompressed ?? ['/assets']).map(f => '/' + f.replace(/^\/+|\/+$/g, ''))
+  const at = (path: string, suffix = '') => {
+    for (const folder of folders) if (path.startsWith(folder + '/')) {
+      const moved = join(dist, folder.slice(1) + suffix, path.slice(folder.length + 1))
+      if (existsSync(moved)) return moved
+    }
+    return null
+  }
+  /** The file of a URL path: as it is, else its precompressed identity copy. */
+  const fileOf = (path: string) => {const plain = join(dist, path.slice(1)); return existsSync(plain) ? plain : at(path, '-identity')}
+  const htmlPath = options.html ?? '/index.html'
+  const htmlFile = fileOf(htmlPath)
+  const html = htmlFile ? readFileSync(htmlFile, 'utf8') : null
+  const manifestFile = join(dist, (options.manifest ?? '/.vite/manifest.json').slice(1))
+  const from = options.from === 'html' || (options.from !== 'manifest' && !existsSync(manifestFile)) ? 'html' : 'manifest'
+  const issues: SiteIssue[] = []
+  const wanted = new Set<string>()
+  const include = options.include ?? []
+  const matches = (...names: (string | undefined)[]) => include.some(p => names.some(n => n !== undefined && (typeof p === 'string' ? n === p : p.test(n))))
+
+  if (from === 'manifest') {
+    let manifest: Manifest = {}
+    try { manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) } catch (error) {
+      issues.push({checker: 'first-screen', severity: 'error', file: options.manifest ?? '/.vite/manifest.json', message: `cannot be read: ${(error as Error).message}`})
+    }
+    const seen = new Set<string>()
+    const walk = (key: string) => {
+      if (seen.has(key)) return
+      seen.add(key)
+      const chunk = manifest[key]
+      if (!chunk) return
+      wanted.add('/' + chunk.file)
+      for (const css of chunk.css ?? []) wanted.add('/' + css)
+      for (const next of chunk.imports ?? []) walk(next)
+    }
+    for (const [key, chunk] of Object.entries(manifest)) if (chunk.isEntry || matches(key, chunk.name, chunk.file, chunk.src)) walk(key)
+  } else {
+    if (html === null) issues.push({checker: 'first-screen', severity: 'error', file: htmlPath, message: 'the page is missing: build first'})
+    else for (const url of htmlFirstScreen(html, htmlPath)) wanted.add(url)
+    if (include.length) for (const folder of folders) {
+      // Chunks named by `include`: their files in the output, by file name.
+      for (const dir of [join(dist, folder.slice(1)), join(dist, folder.slice(1) + '-identity')]) if (existsSync(dir)) {
+        for (const name of readdirSync(dir)) if (matches(name, `${folder}/${name}`)) wanted.add(`${folder}/${name}`)
+      }
+    }
+  }
+  for (const url of options.extra?.({dist, html}) ?? []) wanted.add(url.startsWith('/') ? clean(url) : '/' + clean(url))
+  // The static imports of every script, read from the files (the manifest lists them already; the html way does not).
+  const queue = [...wanted]
+  for (let path; (path = queue.pop()) !== undefined;) {
+    if (kindOf(path) !== 'js') continue
+    const file = fileOf(path)
+    if (!file) continue
+    for (const spec of staticImports(readFileSync(file, 'utf8'))) {
+      const next = resolveUrl(path, spec)
+      if (!wanted.has(next)) {wanted.add(next); queue.push(next)}
+    }
+  }
+  if (html !== null && (options.kinds ?? ['js', 'css']).includes('html')) wanted.add(htmlPath)
+
+  const encoding = options.encoding ?? 'br'
+  const kinds = new Set(options.kinds ?? ['js', 'css'])
+  const files: FirstScreenFile[] = []
+  const byKind: Record<FirstScreenKind, number> = {js: 0, css: 0, html: 0}
+  let total = 0
+  for (const path of [...wanted].sort()) {
+    const kind = kindOf(path)
+    if (!kind || !kinds.has(kind)) continue
+    const file = fileOf(path)
+    if (!file) {issues.push({checker: 'first-screen', severity: 'warning', file: path, message: 'loaded by the first screen but not in the output'}); continue}
+    const raw = statSync(file).size
+    let size = raw
+    if (encoding === 'br') {
+      const br = at(path, '-br')
+      size = br ? statSync(br).size : brotliCompressSync(readFileSync(file), {params: {[constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw}}).length
+    } else if (encoding === 'gzip') size = gzipSync(readFileSync(file), {level: 9}).length
+    files.push({path, kind, raw, size})
+    byKind[kind] += size
+    total += size
+  }
+  const budget: FirstScreenBudget = typeof options.budget === 'number' ? {total: options.budget} : options.budget ?? {total: FIRST_SCREEN_BUDGET}
+  const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`
+  if (budget.total !== undefined && total > budget.total) issues.push({checker: 'first-screen', severity: 'error', message: `first screen ${kb(total)} ${encoding} > budget ${kb(budget.total)}`})
+  for (const kind of ['js', 'css', 'html'] as const) {
+    const limit = budget[kind]
+    if (limit !== undefined && byKind[kind] > limit) issues.push({checker: 'first-screen', severity: 'error', message: `first-screen ${kind} ${kb(byKind[kind])} ${encoding} > budget ${kb(limit)}`})
+  }
+  if (budget.file !== undefined) for (const f of files) if (f.size > budget.file) issues.push({checker: 'first-screen', severity: 'error', file: f.path, message: `${kb(f.size)} ${encoding} > budget per file ${kb(budget.file)}`})
+  if (!files.length && !issues.length) issues.push({checker: 'first-screen', severity: 'error', message: `no first-screen files found (${from})`})
+  return {from, encoding, files, total, byKind, budget, issues, ok: !issues.some(i => i.severity === 'error')}
+}
