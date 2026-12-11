@@ -190,7 +190,7 @@ export function frameTree(frames: readonly WorldFrame[]): NestNode<WorldFrame>[]
   return nestingTree(frames, f => f.id, f => f.parent?.frame)
 }
 
-/** A laid-out node: `rings` gives an annulus sector, `boxes` a rectangle. Units are those of `size`. */
+/** A laid-out node: `rings` gives an annulus sector, `boxes` and `stack` a rectangle. Units are those of `size`. */
 export interface NestCell<T> {
   node: NestNode<T>
   /** rings: radii from the centre and angles in radians, clockwise from the top. */
@@ -198,28 +198,81 @@ export interface NestCell<T> {
   r1?: number
   a0?: number
   a1?: number
-  /** boxes: top-left corner, width and height (y down). */
+  /** boxes and stack: top-left corner, width and height (y down). */
   x?: number
   y?: number
   width?: number
   height?: number
+  /** stack (0.19.0): where the node lies against its parent, `above`, `below` or `inside` (all other relations). */
+  side?: 'above' | 'below' | 'inside'
 }
+/**
+ * A length of `nestedLayout` (0.19.0): a number is a share of a box's smaller side (0 ≤ share; padding below 0.5,
+ * header below 1, and padding on both sides plus the header below 1, or children get no room); `{abs}` is in the
+ * units of `size` (pixels when `size` is in pixels). A share outside those ranges throws instead of laying out
+ * empty boxes.
+ */
+export type NestLength = number | {abs: number}
 export interface NestLayoutOptions<T> {
   /** `rings`: a sunburst, each depth one ring, the roots innermost; `boxes`: nested rectangles. Default `boxes`. */
   layout?: 'rings' | 'boxes'
   /** rings: outer radius; boxes: [width, height]. Default 1 and [1, 1]. */
   size?: number | readonly [number, number]
-  /** boxes: inset of children in a box, and height kept for the box's own label at its top. Default 0.02 and 0.06 of the box's smaller side. */
-  padding?: number
-  header?: number
+  /**
+   * boxes: inset of children in a box, and height kept for the box's own label at its top. Default 0.02 and 0.06 of
+   * the box's smaller side; `{abs: 8}` for 8 units of `size` (see `NestLength`).
+   */
+  padding?: NestLength
+  header?: NestLength
   /** Share of space of a node among its siblings; default the number of leaves under it. */
   weight?: (node: NestNode<T>) => number
 }
+export interface SectionLayoutOptions<T> {
+  /** [width, height]. Default [1, 1]. */
+  size?: readonly [number, number]
+  /** Inset of the boxes inside a band and height kept for the band's label, as in `nestedLayout`. */
+  padding?: NestLength
+  header?: NestLength
+  /** Width share of a node among the nodes side by side, and the height of its band in its column. Default 1 (bands: the tallest column inside it, at least 1). */
+  weight?: (node: NestNode<T>) => number
+  /**
+   * The side of its parent a node lies on: `above`, `below`, anything else (or nothing) inside. Default the item's
+   * `realm.relation` (`realmTree`), so a realm `above` its parent stacks over it. Among nodes on one side the first in
+   * input order lies nearest the parent.
+   */
+  side?: (node: NestNode<T>) => string | undefined
+}
+
+/** Inset of a box: a share of its smaller side or an absolute length, checked once per layout. */
+function nestLength(value: NestLength | undefined, fallback: number, name: string, maxShare: number): {abs?: number; share: number} {
+  if (value === undefined) return {share: fallback}
+  if (typeof value === 'number') {
+    if (!(value >= 0 && value < maxShare)) throw new RangeError(`nesting layout: ${name} ${value} is a share of a box's smaller side (0 to below ${maxShare}); pass {abs: ${value}} for units of size`)
+    return {share: value}
+  }
+  if (!(value && Number.isFinite(value.abs) && value.abs >= 0)) throw new RangeError(`nesting layout: ${name} {abs} must be a finite length of 0 or more`)
+  return {abs: value.abs, share: 0}
+}
+
+/** The inset of a box of a given size, from checked padding and header. */
+function insets(paddingOption: NestLength | undefined, headerOption: NestLength | undefined) {
+  const padding = nestLength(paddingOption, 0.02, 'padding', 0.5), header = nestLength(headerOption, 0.06, 'header', 1)
+  if (padding.abs === undefined && header.abs === undefined && 2 * padding.share + header.share >= 1) {
+    throw new RangeError(`nesting layout: padding ${padding.share} on both sides and header ${header.share} leave children no room`)
+  }
+  return (w: number, h: number) => {
+    const side = Math.min(w, h)
+    return {pad: padding.abs ?? side * padding.share, head: header.abs ?? side * header.share}
+  }
+}
+
 /**
  * Layout data for a nesting diagram (0.17.0): the realms of a cosmology as rings or nested boxes,
- * nested frames as boxes. Cells come in pre-order (a parent before its children); drawing them in
- * that order paints children over their parents. Boxes split a parent's inner box among its
- * children along its longer side. No rendering: draw the cells with any canvas or SVG code.
+ * nested frames as boxes (a cosmology in section: `sectionLayout`). Cells come in pre-order (a
+ * parent before its children); drawing them in that order paints children over their parents. Boxes split a
+ * parent's inner box among its children along its longer side. No rendering: draw the cells with
+ * any canvas or SVG code. Throws a `RangeError` for a padding or header share that leaves children
+ * no room (see `NestLength`).
  */
 export function nestedLayout<T>(roots: readonly NestNode<T>[], options: NestLayoutOptions<T> = {}): NestCell<T>[] {
   const leaves = new Map<NestNode<T>, number>()
@@ -252,6 +305,7 @@ export function nestedLayout<T>(roots: readonly NestNode<T>[], options: NestLayo
     place(roots, 0, 2 * Math.PI, 0)
     return out
   }
+  const inset = insets(options.padding, options.header)
   const [W, H] = Array.isArray(options.size) ? options.size : [1, 1]
   const place = (nodes: readonly NestNode<T>[], x: number, y: number, w: number, h: number) => {
     const total = share(nodes)
@@ -263,12 +317,95 @@ export function nestedLayout<T>(roots: readonly NestNode<T>[], options: NestLayo
       const cx = across ? at : x, cy = across ? y : at
       out.push({node, x: cx, y: cy, width: cw, height: ch})
       if (node.children.length) {
-        const side = Math.min(cw, ch), pad = side * (options.padding ?? 0.02), head = side * (options.header ?? 0.06)
+        const {pad, head} = inset(cw, ch)
         place(node.children, cx + pad, cy + pad + head, Math.max(0, cw - 2 * pad), Math.max(0, ch - 2 * pad - head))
       }
       at += across ? cw : ch
     }
   }
   place(roots, 0, 0, W, H)
+  return out
+}
+
+/**
+ * A cosmology in section (0.19.0): children `above` or `below` their parent (`side`) are bands
+ * over and under its band, the nearest first, and the others are boxes side by side inside it
+ * (the sky over the world, the underworld beneath it, the cities in it). Cells are rectangles
+ * with `side`, in column order: the bands of a column top to bottom, each followed by what lies
+ * inside it. Padding and header are checked as in `nestedLayout` (`NestLength`). Draw the cells
+ * with `NestingDiagram` (`cells`) or any canvas or SVG code.
+ */
+export function sectionLayout<T>(roots: readonly NestNode<T>[], options: SectionLayoutOptions<T> = {}): NestCell<T>[] {
+  const inset = insets(options.padding, options.header)
+  const [W, H] = options.size ?? [1, 1]
+  const out: NestCell<T>[] = []
+  const weight = (node: NestNode<T>) => Math.max(0, options.weight ? options.weight(node) : 1)
+  const share = (nodes: readonly NestNode<T>[]) => {let total = 0; for (const n of nodes) total += weight(n); return total}
+  const sideOf = options.side ?? ((node: NestNode<T>) => (node.item as {realm?: {relation?: string}} | null | undefined)?.realm?.relation)
+  const split = new Map<NestNode<T>, {above: NestNode<T>[]; inside: NestNode<T>[]; below: NestNode<T>[]}>()
+  const none = {above: [], inside: [], below: []}
+  const parts = (node: NestNode<T>) => {
+    if (!node.children.length) return none
+    let p = split.get(node)
+    if (!p) {
+      p = {above: [], inside: [], below: []}
+      for (const child of node.children) {const s = sideOf(child); (s === 'above' ? p.above : s === 'below' ? p.below : p.inside).push(child)}
+      split.set(node, p)
+    }
+    return p
+  }
+  // Height of a node's own band (default: the tallest column inside it, at least 1) and of its column (the bands
+  // above it, its own, the bands below it), each computed once.
+  const bands = new Map<NestNode<T>, number>(), columns = new Map<NestNode<T>, number>()
+  const band = (node: NestNode<T>): number => {
+    if (options.weight) return Math.max(0, options.weight(node))
+    if (!node.children.length) return 1
+    let h = bands.get(node)
+    if (h === undefined) {
+      h = 1
+      for (const child of parts(node).inside) {const c = column(child); if (c > h) h = c}
+      bands.set(node, h)
+    }
+    return h
+  }
+  const column = (node: NestNode<T>): number => {
+    if (!node.children.length) return band(node)
+    let h = columns.get(node)
+    if (h === undefined) {
+      const p = parts(node)
+      h = band(node)
+      for (const child of p.above) h += column(child)
+      for (const child of p.below) h += column(child)
+      columns.set(node, h)
+    }
+    return h
+  }
+  // Emits a column from `top` down, the nearest band above a node last, the nearest below first; returns its bottom.
+  const emit = (node: NestNode<T>, side: NestCell<T>['side'], x: number, w: number, top: number, unit: number): number => {
+    const p = parts(node)
+    for (let i = p.above.length - 1; i >= 0; i--) top = emit(p.above[i], 'above', x, w, top, unit)
+    const bh = band(node) * unit
+    const cell: NestCell<T> = {node, x, y: top, width: w, height: bh}
+    if (side) cell.side = side
+    out.push(cell)
+    if (p.inside.length) {
+      const {pad, head} = inset(w, bh)
+      place(p.inside, 'inside', x + pad, top + pad + head, Math.max(0, w - 2 * pad), Math.max(0, bh - 2 * pad - head))
+    }
+    top += bh
+    for (const child of p.below) top = emit(child, 'below', x, w, top, unit)
+    return top
+  }
+  const place = (nodes: readonly NestNode<T>[], side: NestCell<T>['side'], x: number, y: number, w: number, h: number) => {
+    const total = share(nodes)
+    let at = x
+    for (const node of nodes) {
+      const cw = total > 0 ? w * weight(node) / total : w / nodes.length
+      const sum = column(node)
+      emit(node, side, at, cw, y, sum > 0 ? h / sum : 0)
+      at += cw
+    }
+  }
+  place(roots, undefined, 0, 0, W, H)
   return out
 }

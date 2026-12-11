@@ -7,8 +7,9 @@ import type {AuditCoverage, AuditRule} from './audit'
 import type {ContentProfile, ContentRegistry, FieldValidator} from './registry'
 import type {WorldDefinition} from './world'
 import type {
-  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceRef, Region, RegionLayer, RelativeTime, WorldFrame,
+  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceRef, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
 } from './types'
+import type {PlacementBasisDefinition} from './registry'
 
 export {
   PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems,
@@ -68,23 +69,51 @@ export function modelProblems(pack: ContentPack, options: {registry?: ContentReg
       if (!ordinals) problems.push({path, message: 'an ordinal interval needs an ordinal calendar in the time system'})
       else for (const bound of [value.older, value.younger]) if (!ordinals.some(calendar => eraAt(calendar, bound))) problems.push({path, message: `${bound} lies in no era of an ordinal calendar`})
     }
-    const relative = value.relative
-    if (relative === undefined) return
-    const at = `${path}/relative`
-    let anchor: {older: number; younger: number} | undefined
-    if (typeof relative?.anchor === 'string') {
-      if (!anchors) {
-        anchors = new Map()
-        for (const event of pack.events ?? []) anchors.set(event.ref, event.time)
-        for (const entity of pack.entities ?? []) if (!anchors.has(entity.ref)) anchors.set(entity.ref, entity.time)
+    if (value.relative === undefined && value.relativeOlder === undefined && value.relativeYounger === undefined) return
+    if (value.relative !== undefined && (value.relativeOlder !== undefined || value.relativeYounger !== undefined)) {
+      problems.push({path, message: 'relative states the whole interval; relativeOlder and relativeYounger cannot go with it'})
+      return
+    }
+    let missing = false, malformed = false
+    const anchorOf = (relative: RelativeTime, at: string) => {
+      if (typeof relative?.anchor === 'string') {
+        if (!anchors) {
+          anchors = new Map()
+          for (const event of pack.events ?? []) anchors.set(event.ref, event.time)
+          for (const entity of pack.entities ?? []) if (!anchors.has(entity.ref)) anchors.set(entity.ref, entity.time)
+        }
+        const anchor = anchors.get(relative.anchor)
+        if (!anchor) missing = true
+        return anchor ?? {older: 0, younger: 0}
       }
-      anchor = anchors.get(relative.anchor)
-    } else if (Number.isFinite(relative?.anchor?.value)) anchor = {older: relative.anchor.value, younger: relative.anchor.value}
-    else {problems.push({path: at, message: 'anchor must be a ref or a finite value'}); return}
-    const bounds = relativeInterval(relative, anchor ?? {older: 0, younger: 0})
-    if (!bounds) problems.push({path: at, message: 'malformed relative time (direction, amount, approx, tolerance or upTo)'})
-    else if (anchor && (!near(bounds.older, value.older) || !near(bounds.younger, value.younger) || !bounds.openOlder !== !value.openOlder || !bounds.openYounger !== !value.openYounger))
+      if (Number.isFinite(relative?.anchor?.value)) return {older: relative.anchor.value, younger: relative.anchor.value}
+      problems.push({path: at, message: 'anchor must be a ref or a finite value'})
+      malformed = true
+      return undefined
+    }
+    for (const key of ['relative', 'relativeOlder', 'relativeYounger'] as const) {
+      const relative = value[key]
+      if (relative === undefined) continue
+      const at = `${path}/${key}`
+      const anchor = anchorOf(relative, at)
+      if (anchor && !relativeInterval(relative, anchor)) {problems.push({path: at, message: 'malformed relative time (direction, amount, approx, tolerance or upTo)'}); malformed = true}
+    }
+    if (malformed || missing) return
+    const bounds = relativeBounds(value, r => anchorOf(r, path))
+    const at = value.relative !== undefined ? `${path}/relative` : path
+    if (!bounds) problems.push({path: at, message: 'the relative ends cross: the older end comes after the younger one'})
+    else if ((!near(bounds.older, value.older) || !near(bounds.younger, value.younger) || !bounds.openOlder !== !value.openOlder || !bounds.openYounger !== !value.openYounger))
       problems.push({path: at, message: 'the bounds differ from those of the relative statement: resolve them again (resolveRelativeTimes)'})
+  }
+  const sourceIds = new Set((pack.sources ?? []).map(source => source.id))
+  const cited = (path: string, cites: readonly SourcePointer[] | undefined) => {
+    if (cites === undefined) return
+    if (!Array.isArray(cites)) {problems.push({path: `${path}/cites`, message: 'cites must be a list'}); return}
+    cites.forEach((pointer, i) => {
+      const at = `${path}/cites/${i}`
+      if (typeof pointer?.source !== 'string' || !sourceIds.has(pointer.source)) problems.push({path: at, message: `unknown source ${pointer?.source}`})
+      if (pointer?.locator !== undefined) for (const message of locatorProblems(pointer.locator, registry)) problems.push({path: at, message})
+    })
   }
   const placed = (path: string, placement: Placement | undefined, frameId: string | undefined) => {
     if (placement === undefined) return
@@ -100,8 +129,10 @@ export function modelProblems(pack: ContentPack, options: {registry?: ContentReg
     const base = `entities/${entity.ref}`
     interval(`${base}/time`, entity.time)
     entity.datings?.forEach(d => interval(`${base}/datings/${d.id}`, d.time))
+    cited(base, entity.cites)
     entity.names?.forEach((name, i) => {
       if (name.verification !== undefined && name.verification !== 'verified' && name.verification !== 'unverified') problems.push({path: `${base}/names/${i}`, message: `unknown name verification ${name.verification}`})
+      cited(`${base}/names/${i}`, name.cites)
     })
     const realm = entity.realm
     if (realm !== undefined && (!realm || typeof realm !== 'object')) problems.push({path: `${base}/realm`, message: 'realm must be an object'})
@@ -111,6 +142,7 @@ export function modelProblems(pack: ContentPack, options: {registry?: ContentReg
       interval(`${at}/time`, place.time)
       placed(at, place.placement, place.frame)
       if (place.level !== undefined && !Number.isInteger(place.level?.index)) problems.push({path: `${at}/level`, message: 'level index must be an integer'})
+      if (place.geometry !== undefined) {const message = placeGeometryProblem(place.geometry); if (message) problems.push({path: `${at}/geometry`, message})}
       // A realm is off the map: its places are in its own frame or in schematic frames.
       const frame = frameOf(place.frame)
       if (realm && frame && frame.shape !== 'schematic' && frame.id !== realm.frame) problems.push({path: at, message: `realm ${entity.ref} is off the map, but this place is in ${frame.shape} frame ${frame.id}`})
@@ -213,7 +245,7 @@ export const modelRules: readonly AuditRule[] = [
     code: 'model-counts', severity: 'info',
     totals: pack => {
       let realms = 0, levels = 0, relativeTimes = 0
-      const count = (t: AgeInterval | undefined) => {if (t?.relative) relativeTimes++}
+      const count = (t: AgeInterval | undefined) => {if (t?.relative || t?.relativeOlder || t?.relativeYounger) relativeTimes++}
       for (const e of pack.entities ?? []) {
         if (e.realm) realms++
         count(e.time); e.datings?.forEach(d => count(d.time))
@@ -291,12 +323,18 @@ export function resolveRelativeTimes(pack: ContentPack, options: {resolveAnchor?
   }
   const seen = new Set<string>()
   function fix(value: AgeInterval | undefined, path: string, record = true): AgeInterval | undefined {
-    const r = value?.relative
-    if (!value || !r) return value
-    const anchor = typeof r.anchor === 'string' ? anchorOf(r.anchor, `${path}/relative`) : r.anchor && Number.isFinite(r.anchor.value) ? {older: r.anchor.value, younger: r.anchor.value} : undefined
-    if (!anchor) {if (typeof r.anchor !== 'string') problems.push({path: `${path}/relative`, message: 'anchor must be a ref or a finite value'}); return value}
-    const b = relativeInterval(r, anchor)
-    if (!b) {problems.push({path: `${path}/relative`, message: 'malformed relative time'}); return value}
+    if (!value || !isRelative(value)) return value
+    let failed = false
+    const anchorFor = (r: RelativeTime) => {
+      const at = `${path}/${r === value.relative ? 'relative' : r === value.relativeOlder ? 'relativeOlder' : 'relativeYounger'}`
+      const anchor = typeof r?.anchor === 'string' ? anchorOf(r.anchor, at) : r?.anchor && Number.isFinite(r.anchor.value) ? {older: r.anchor.value, younger: r.anchor.value} : undefined
+      if (!anchor) {failed = true; if (typeof r?.anchor !== 'string') problems.push({path: at, message: 'anchor must be a ref or a finite value'})}
+      else if (!relativeInterval(r, anchor)) {failed = true; problems.push({path: at, message: 'malformed relative time'})}
+      return anchor
+    }
+    const b = relativeBounds(value, anchorFor)
+    if (failed) return value
+    if (!b) {problems.push({path, message: 'the relative ends cross: the older end comes after the younger one'}); return value}
     if (b.older === value.older && b.younger === value.younger && !b.openOlder === !value.openOlder && !b.openYounger === !value.openYounger) return value
     const next: AgeInterval = {...value, older: b.older, younger: b.younger}
     delete next.openOlder; delete next.openYounger
@@ -307,7 +345,7 @@ export function resolveRelativeTimes(pack: ContentPack, options: {resolveAnchor?
   }
   // An owner's own time is resolved once (as an anchor) and reused.
   const ownTime = (ref: ContentRef, value: AgeInterval | undefined, path: string) => {
-    if (!value?.relative) return value
+    if (!value || !isRelative(value)) return value
     const out = (owners.get(ref)?.time === value ? anchorOf(ref, path) as AgeInterval | undefined : fix(value, path, false)) ?? value
     if (out !== value && !seen.has(path)) {seen.add(path); changed.push(path)}
     return out
@@ -334,7 +372,7 @@ export function resolveRelativeTimes(pack: ContentPack, options: {resolveAnchor?
     const base = `entities/${e.ref}`
     const time = ownTime(e.ref, e.time, `${base}/time`)
     const datings = list(e.datings, d => timed(d, `${base}/datings/${d.id}`))
-    const places = list(e.places, (p, i) => p.time?.relative ? timed(p, `${base}/places/${i}/time`) : p)
+    const places = list(e.places, (p, i) => p.time && isRelative(p.time) ? timed(p, `${base}/places/${i}/time`) : p)
     return time === e.time && datings === e.datings && places === e.places ? e : {...e, ...(time ? {time} : {}), ...(datings ? {datings} : {}), ...(places ? {places} : {})}
   })
   if (pack.relations) out.relations = list(pack.relations, r => timed(r, `relations/${r.id}/time`))
@@ -425,9 +463,88 @@ export function comparePlacements(a: Placement | undefined, b: Placement | undef
   const x = rank(a), y = rank(b)
   return x === y ? 0 : x < y ? -1 : 1
 }
+/**
+ * Reader explanations of the built-in placement bases (0.19.0), for a legend or a tooltip; a
+ * profile's `PlacementBasisDefinition.description` wins (`placementDescription`).
+ */
+export const PLACEMENT_DESCRIPTIONS: Readonly<Record<string, LocalizedText>> = {
+  measured: {en: 'Surveyed or observed and measured; the frame is a measured one.', zh: '经测量或观测得到，所在坐标系为实测坐标系。'},
+  stated: {en: 'The work itself gives the position: its map, a coordinate, or a description that fixes it.', zh: '原作直接给出位置：原作地图、坐标或足以确定位置的描述。'},
+  inferred: {en: 'Worked out by the editors from what the work says (relative directions, distances, neighbours); not given by it.', zh: '编者根据原作的说法（相对方位、距离、邻接）推定，原作未直接给出。'},
+  schematic: {en: 'Only the arrangement means something; distances and shapes are not to scale.', zh: '只表示相对关系，距离与形状不按比例。'},
+  unverified: {en: 'Placed but not yet checked against the work.', zh: '已放置，尚未对照原作核实。'},
+}
+/** The reader explanation of a placement basis in a language: the registry's, else the built-in one; undefined when there is none. */
+export function placementDescription(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string | undefined {
+  const own: PlacementBasisDefinition | undefined = registry?.placementBases?.get(basis)
+  return say(own?.description ?? PLACEMENT_DESCRIPTIONS[basis], language)
+}
 /** The label of a placement basis in a language, or the id when it is not defined. */
 export function placementLabel(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string {
   return say(placementBasis(basis, registry)?.label, language) ?? basis
+}
+
+// ---------------------------------------------------------------------------------------------
+// Source pointers
+
+/** A source pointer with where it was found (0.19.0). */
+export interface FoundPointer extends SourcePointer {
+  /** `entity` (the entity's own `cites`), `name` (a name record's, with `language`), or `claim` (a located link of a claim, with `claim`). */
+  from: 'entity' | 'name' | 'claim'
+  language?: string
+  claim?: string
+}
+/**
+ * Where an entity is found in its sources (0.19.0): its own `cites`, those of its name records,
+ * and, when `claims` is given (a claim index, or the pack's claims), the located links of the
+ * claims it names (entity, names, places), each pointer once (same source and locator), in that
+ * order. A names-only site lists them under the name; nothing is copied or modified.
+ */
+export function sourcePointers(entity: Pick<ContentEntity, 'cites' | 'names' | 'claims' | 'places'>, claims?: ReadonlyMap<string, Claim> | readonly Claim[]): FoundPointer[] {
+  const out: FoundPointer[] = [], seen = new Set<string>()
+  const add = (pointer: SourcePointer, from: FoundPointer['from'], extra?: {language?: string; claim?: string}) => {
+    const key = `${pointer.source}\u0000${pointer.locator ? JSON.stringify(pointer.locator) : ''}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({...pointer, from, ...extra})
+  }
+  for (const pointer of entity.cites ?? []) add(pointer, 'entity')
+  for (const name of entity.names ?? []) for (const pointer of name.cites ?? []) add(pointer, 'name', {language: name.language})
+  if (claims) {
+    const byId = Array.isArray(claims) ? new Map((claims as readonly Claim[]).map(c => [c.id, c])) : claims as ReadonlyMap<string, Claim>
+    const ids = [...entity.claims ?? []]
+    for (const name of entity.names ?? []) ids.push(...name.claims)
+    for (const place of entity.places ?? []) if (place.claims) ids.push(...place.claims)
+    for (const id of ids) for (const link of byId.get(id)?.links ?? []) if (link.locator) add({source: link.sourceId, locator: link.locator}, 'claim', {claim: id})
+  }
+  return out
+}
+/**
+ * A source pointer for a reader: the source's title (from `sources`, else its id) and the
+ * locator (`formatLocator`), "League of Legends Universe, Piltover" / 「…，…」.
+ */
+export function formatSourcePointer(pointer: SourcePointer, options: {sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]; language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds'>} = {}): string {
+  const language = options.language ?? 'en'
+  const sources = options.sources
+  const source = !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === pointer.source) : (sources as ReadonlyMap<string, SourceRecord>).get(pointer.source)
+  const where = pointer.locator ? formatLocator(pointer.locator, {language, registry: options.registry}) : ''
+  const title = source?.title ?? pointer.source
+  return where ? `${title}${language === 'zh' ? '，' : ', '}${where}` : title
+}
+
+/** What is wrong with the shape of a place (0.19.0), or undefined. */
+export function placeGeometryProblem(geometry: unknown): string | undefined {
+  const g = geometry as {type?: string; coordinates?: unknown}
+  const point = (p: unknown) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])
+  const line = (l: unknown, min: number) => Array.isArray(l) && l.length >= min && l.every(point)
+  const rings = (r: unknown) => Array.isArray(r) && r.length > 0 && r.every(ring => line(ring, 4))
+  switch (g?.type) {
+    case 'LineString': return line(g.coordinates, 2) ? undefined : 'a LineString needs two or more finite positions'
+    case 'MultiLineString': return Array.isArray(g.coordinates) && g.coordinates.length > 0 && g.coordinates.every(l => line(l, 2)) ? undefined : 'a MultiLineString needs lines of two or more finite positions'
+    case 'Polygon': return rings(g.coordinates) ? undefined : 'a Polygon needs rings of four or more finite positions'
+    case 'MultiPolygon': return Array.isArray(g.coordinates) && g.coordinates.length > 0 && g.coordinates.every(rings) ? undefined : 'a MultiPolygon needs polygons of rings of four or more finite positions'
+    default: return `a place shape is a LineString, MultiLineString, Polygon or MultiPolygon, not ${g?.type}`
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -459,18 +576,39 @@ export interface PlaceStack {frame: string | undefined; position: readonly [numb
  * draws one marker per stack and lists the levels; a search hit on any of them shows the stack.
  */
 export function placeStacks(entities: readonly ContentEntity[], options: {epsilon?: number} = {}): PlaceStack[] {
-  const eps = options.epsilon ?? 1e-9
+  return groupPlaces(entities, options.epsilon, true)
+}
+/**
+ * Every place grouped by position (0.19.0): the stacks of `placeStacks` and every other place as a
+ * group of its own (or with the places that share its point without levels), in the order of
+ * their first place, lowest level first. One group is one marker: what a map draws.
+ * `filter` skips places (another frame, another time).
+ */
+export function placeGroups(entities: readonly ContentEntity[], options: {epsilon?: number; filter?: (place: PlaceRef, entity: ContentEntity) => boolean} = {}): PlaceStack[] {
+  return groupPlaces(entities, options.epsilon, false, options.filter)
+}
+const levelOf = (p: {place: PlaceRef}) => p.place.level?.index ?? 0
+function groupPlaces(entities: readonly ContentEntity[], epsilon = 1e-9, stacksOnly: boolean, filter?: (place: PlaceRef, entity: ContentEntity) => boolean): PlaceStack[] {
   const cells = new Map<string, PlaceStack>()
-  const key = (frame: string | undefined, x: number, y: number) => `${frame ?? ''}\u0000${Math.round(x / eps)}\u0000${Math.round(y / eps)}`
   const out: PlaceStack[] = []
-  for (const entity of entities) entity.places?.forEach((place, index) => {
-    const k = key(place.frame, place.position[0], place.position[1])
-    let stack = cells.get(k)
-    if (!stack) {stack = {frame: place.frame, position: [place.position[0], place.position[1]], places: []}; cells.set(k, stack); out.push(stack)}
-    stack.places.push({entity, place, index})
-  })
-  const level = (p: PlaceRef) => p.level?.index ?? 0
-  return out.filter(s => s.places.length > 1 && s.places.some(p => p.place.level)).map(s => {s.places.sort((a, b) => level(a.place) - level(b.place)); return s})
+  for (const entity of entities) {
+    const places = entity.places
+    if (!places) continue
+    for (let index = 0; index < places.length; index++) {
+      const place = places[index]
+      if (filter && !filter(place, entity)) continue
+      const x = place.position[0], y = place.position[1]
+      const k = `${place.frame ?? ''}\u0000${Math.round(x / epsilon)}\u0000${Math.round(y / epsilon)}`
+      let stack = cells.get(k)
+      if (!stack) {stack = {frame: place.frame, position: [x, y], places: []}; cells.set(k, stack); out.push(stack)}
+      stack.places.push({entity, place, index})
+    }
+  }
+  if (!stacksOnly) {
+    for (const s of out) if (s.places.length > 1) s.places.sort((a, b) => levelOf(a) - levelOf(b))
+    return out
+  }
+  return out.filter(s => s.places.length > 1 && s.places.some(p => p.place.level)).map(s => {s.places.sort((a, b) => levelOf(a) - levelOf(b)); return s})
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -526,6 +664,58 @@ export function relativeInterval(relative: RelativeTime, anchor: {older: number;
   if (relative.direction === 'before') return open ? {older: anchor.older + far, younger: anchor.younger + near, openOlder: true} : {older: anchor.older + far, younger: anchor.younger + near}
   if (relative.direction === 'after') return open ? {older: anchor.older - near, younger: anchor.younger - far, openYounger: true} : {older: anchor.older - near, younger: anchor.younger - far}
   return null
+}
+
+const isRelative = (t: AgeInterval) => t.relative !== undefined || t.relativeOlder !== undefined || t.relativeYounger !== undefined
+
+/**
+ * The bounds an interval's relative statements give (0.19.0): `relative` for the whole interval,
+ * or `relativeOlder` and `relativeYounger` for each end, the older bound from the reading of the
+ * first, the younger from the second (an end without a statement keeps its stored bound and
+ * flag). `anchorOf` gives the interval of a statement's anchor. Undefined when an anchor is not
+ * known; null for a malformed statement or ends that cross (older after younger).
+ */
+export function relativeBounds(time: AgeInterval, anchorOf: (relative: RelativeTime) => {older: number; younger: number} | undefined): RelativeBounds | null | undefined {
+  if (time.relative !== undefined) {
+    const anchor = anchorOf(time.relative)
+    return anchor && relativeInterval(time.relative, anchor)
+  }
+  let older = time.older, younger = time.younger, openOlder = !!time.openOlder, openYounger = !!time.openYounger
+  if (time.relativeOlder !== undefined) {
+    const anchor = anchorOf(time.relativeOlder)
+    if (!anchor) return undefined
+    const b = relativeInterval(time.relativeOlder, anchor)
+    if (!b) return null
+    older = b.older; openOlder = !!b.openOlder
+  }
+  if (time.relativeYounger !== undefined) {
+    const anchor = anchorOf(time.relativeYounger)
+    if (!anchor) return undefined
+    const b = relativeInterval(time.relativeYounger, anchor)
+    if (!b) return null
+    younger = b.younger; openYounger = !!b.openYounger
+  }
+  if (!(older >= younger)) return null
+  const out: RelativeBounds = {older, younger}
+  if (openOlder) out.openOlder = true
+  if (openYounger) out.openYounger = true
+  return out
+}
+
+/**
+ * A span whose ends are stated relative to anchors (0.19.0) for a reader: "500 years after the
+ * Cataclysm – about 1,500 years after the Cataclysm" / 「大灾变之后500年至大灾变之后约1,500年」.
+ * An end without a statement is left to the caller (`fallback`, e.g. `formatTime` of the bound);
+ * `relative` (one statement for the whole interval) is `formatRelativeTime`.
+ */
+export function formatRelativeSpan(time: Pick<AgeInterval, 'relative' | 'relativeOlder' | 'relativeYounger'>, options: {language?: Lang; anchors?: {older?: string; younger?: string}; unit?: LocalizedText; fallback?: (end: 'older' | 'younger') => string} = {}): string {
+  const language = options.language ?? 'en'
+  if (time.relative) return formatRelativeTime(time.relative, {language, anchor: options.anchors?.older, unit: options.unit})
+  const end = (which: 'older' | 'younger') => {
+    const r = which === 'older' ? time.relativeOlder : time.relativeYounger
+    return r ? formatRelativeTime(r, {language, anchor: options.anchors?.[which], unit: options.unit}) : options.fallback?.(which) ?? '?'
+  }
+  return language === 'zh' ? `${end('older')}至${end('younger')}` : `${end('older')} – ${end('younger')}`
 }
 
 // ---------------------------------------------------------------------------------------------

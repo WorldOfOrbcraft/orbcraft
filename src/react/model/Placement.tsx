@@ -73,14 +73,24 @@ export interface PlacementLegendProps {
   glyphs?: Readonly<Record<string, string>>
   /** Counts shown after each label (from `facetCounts`, for example). */
   counts?: Readonly<Record<string, number>>
+  /**
+   * 0.19.0: an explanation after each label, e.g. `basis => placementDescription(basis.id, language, registry)` of
+   * `/content/model` (the built-in texts in English and Chinese, or a profile's `description`). None by default.
+   */
+  describe?: (basis: PlacementBasisDefinition | {id: string}) => ReactNode
   className?: string
   style?: CSSProperties
 }
 /** A legend of placement bases, as a list (screen readers announce the number of items). */
-export function PlacementLegend({bases, language = 'en', registry, glyphs, counts, className, style}: PlacementLegendProps) {
+export function PlacementLegend({bases, language = 'en', registry, glyphs, counts, describe, className, style}: PlacementLegendProps) {
   const ids = bases ?? placementBases(registry).map(basis => basis.id)
   return <ul className={cx('oc-placement-legend', className)} style={{listStyle: 'none', padding: 0, margin: 0, ...style}}>
     {ids.map(id => <li key={id}><PlacementBadge basis={id} language={language} registry={registry} glyphs={glyphs} />
-      {counts?.[id] !== undefined && <span className="oc-placement-count"> ({counts[id]})</span>}</li>)}
+      {counts?.[id] !== undefined && <span className="oc-placement-count"> ({counts[id]})</span>}
+      {describe && <Description text={describe(placementBasis(id, registry) ?? {id})} />}</li>)}
   </ul>
+}
+
+function Description({text}: {text: ReactNode}) {
+  return text === undefined || text === null || text === '' ? null : <span className="oc-placement-description"> — {text}</span>
 }

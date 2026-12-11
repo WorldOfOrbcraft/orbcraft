@@ -8,6 +8,12 @@ export interface NestingDiagramProps<T> {
   roots: readonly NestNode<T>[]
   /** `boxes` (the default): nested rectangles; `rings`: a sunburst, the roots innermost. */
   layout?: 'boxes' | 'rings'
+  /**
+   * 0.19.0: cells laid out beforehand, in the units of `width` and `height`, instead of `nestedLayout`: a section
+   * (`sectionLayout` of `/content/frames`: the sky above, the underworld below) or any layout of your own that gives
+   * rectangles (`x`, `y`, `width`, `height`) or, with `layout: 'rings'`, annulus sectors.
+   */
+  cells?: readonly NestCell<T>[]
   /** Size in CSS pixels; the SVG scales to its box (`viewBox`). Default 480 × 320 (rings: the smaller side). */
   width?: number
   height?: number
@@ -25,9 +31,9 @@ export interface NestingDiagramProps<T> {
   selected?: string
   /** Enter, Space or a click on a cell. */
   onSelect?: (node: NestNode<T>) => void
-  /** Passed to `nestedLayout`. */
-  padding?: number
-  header?: number
+  /** Passed to `nestedLayout`: shares of a box's smaller side, or `{abs}` in CSS pixels. */
+  padding?: NestLayoutOptions<T>['padding']
+  header?: NestLayoutOptions<T>['header']
   weight?: NestLayoutOptions<T>['weight']
   /** Drawn after a cell (an icon, a count); in the cell's coordinates. */
   renderCell?: (cell: NestCell<T>) => ReactNode
@@ -66,11 +72,11 @@ function defaultLabel<T>(node: NestNode<T>, language: Lang): string {
  * itself has no colour meaning: depth is shown by nesting, selection by a thick outline.
  */
 export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height = 320, title, language = 'en', label, describe, fill, textColor = '#111',
-  selected, onSelect, padding, header, weight, renderCell, className, style}: NestingDiagramProps<T>) {
+  selected, onSelect, padding, header, weight, cells: given, renderCell, className, style}: NestingDiagramProps<T>) {
   const rings = layout === 'rings'
   const side = Math.min(width, height)
-  const cells = useMemo(() => nestedLayout(roots, rings ? {layout: 'rings', size: side / 2, weight} : {layout: 'boxes', size: [width, height], padding, header, weight}),
-    [roots, rings, side, width, height, padding, header, weight])
+  const cells = useMemo(() => given ?? nestedLayout(roots, rings ? {layout: 'rings', size: side / 2, weight} : {layout: 'boxes', size: [width, height], padding, header, weight}),
+    [given, roots, rings, side, width, height, padding, header, weight])
   // Parent and siblings for the arrow keys, from the trees.
   const links = useMemo(() => {
     const parent = new Map<string, NestNode<T>>(), siblings = new Map<string, readonly NestNode<T>[]>()
