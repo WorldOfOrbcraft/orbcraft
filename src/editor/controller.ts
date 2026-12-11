@@ -2,10 +2,56 @@
 // PlaneView) into commands, and lets a view subscribe to changes. A whole drag is one step of the history.
 import type {GeoProjection} from 'd3-geo'
 import type {LonLat, Pixel, VectorFeature} from '../core/types'
-import {applyCommand, createEditState, execute, redo, undo, type VectorCommand, type VectorEditState, type VectorSelection, type VectorTool} from './vector'
-import {pickFeature, pointerToLonLat, segmentPath, snapPointer, type EditorProjection, type PickResult, type SegmentMode, type SnapOptions, type SnapResult} from './interact'
+import {applyCommand, createEditState, execute, redo, undo, vertexAt, type VectorCommand, type VectorEditState, type VectorSelection, type VectorTool, type VertexRef} from './vector'
+import {createSnapIndex, pickFeature, pointerToLonLat, segmentPath, snapPointer, type EditorProjection, type PickResult, type SegmentMode, type SnapIndex, type SnapOptions, type SnapResult} from './interact'
 import {validateFeature, type ValidationIssue} from './validate'
 import type {EditSurface} from './plane'
+import type {FeatureVertex} from './topology'
+import type {Position} from 'geojson'
+
+/**
+ * 0.18.0: a tool of one's own (`VectorEditorOptions.tools`), chosen with `setTool(name)`. The editor hands it the
+ * pointer while it is the tool; it changes the features through `context.editor` (`execute`, `setDraft`, `select`)
+ * with commands, so its edits are steps of the history like the built-in tools' and are checked as theirs are
+ * (`check`). `splitTool` and `joinTool` of `./editor` are tools of this kind.
+ */
+export interface EditTool {
+  down?(pixel: Pixel, context: EditToolContext): PointerDownResult | void
+  move?(pixel: Pixel, context: EditToolContext): void
+  up?(pixel: Pixel, context: EditToolContext): void
+  /** `finishDraft` (Enter, a double click): end what is being drawn; true when it was ended. */
+  finish?(context: EditToolContext): boolean
+  /** Another tool was chosen, or the press was cancelled: drop what is in progress. */
+  cancel?(editor: VectorEditor): void
+}
+export interface EditToolContext {
+  readonly editor: VectorEditor
+  readonly projection: EditorProjection
+  readonly surface: EditSurface
+  /** The snap under a pixel with the editor's options (and its snap index). */
+  snap(pixel: Pixel, exclude?: SnapOptions['exclude']): SnapResult | null
+  /** The feature under a pixel, as the select tool finds it. */
+  pick(pixel: Pixel): PickResult | null
+}
+/**
+ * 0.18.0: how edits keep features that share vertices together (`VectorEditorOptions.topology`). `sharedTopology` of
+ * `./editor` keeps exactly coincident vertices together; a host may give its own (a tolerance, only some layers).
+ */
+export interface EditTopology {
+  /** The vertices that move with one at `position` (the one itself among them). */
+  vertices(features: readonly VectorFeature[], position: Position): FeatureVertex[]
+  move(features: readonly VectorFeature[], vertices: readonly FeatureVertex[], to: Position): VectorCommand
+  insert(features: readonly VectorFeature[], featureId: string, edge: VertexRef, at: Position): VectorCommand
+  remove(features: readonly VectorFeature[], vertices: readonly FeatureVertex[]): VectorCommand
+}
+/** 0.18.0: a problem `check` found in an edit. */
+export interface EditProblem {featureId?: string; code: string; message: string; other?: string}
+/**
+ * 0.18.0: checks the features after an edit; `changed` are the ids of the features the edit replaced or added. Run on
+ * every step of the history (not on each step of a drag). `topologyCheck` of `./editor/check` runs `./content`'s
+ * topology checks.
+ */
+export type EditCheck = (features: readonly VectorFeature[], changed: readonly string[]) => readonly EditProblem[]
 
 export interface VectorEditorOptions {
   features?: readonly VectorFeature[]
@@ -33,6 +79,18 @@ export interface VectorEditorOptions {
    * `action: 'deselect'`, for a host that clears the selection itself (or not, when the press starts a pan). Default
    * false: the press clears it, as before. `pointerDown`'s own `keepSelection` overrides this for one press. */
   keepSelection?: boolean
+  /** 0.18.0: tools of one's own by name, chosen with `setTool(name)` (see `EditTool`). */
+  tools?: Readonly<Record<string, EditTool>>
+  /**
+   * 0.18.0: how the select tool keeps shared vertices together: with `sharedTopology` a dragged vertex takes every
+   * vertex at the same place with it, a vertex put into an edge goes into the same edge of the regions across it, and
+   * `deleteSelection` removes a vertex from all of them. Default: none (each feature on its own, as before).
+   */
+  topology?: EditTopology
+  /** 0.18.0: checks each step of the history (see `EditCheck`); what it finds is `problems`. */
+  check?: EditCheck
+  /** 0.18.0: `reject`: a step in which `check` finds a problem is not taken (the features stay as they were). Default `report`. */
+  checkPolicy?: 'report' | 'reject'
 }
 /** Added in 0.15.6: options of one press (see `VectorEditor.pointerDown`). */
 export interface PointerDownOptions {
@@ -60,8 +118,9 @@ export interface PointerDownResult {
   hit: PickResult | null
 }
 const DRAGS: readonly PointerDownAction[] = ['drag-vertex', 'insert-vertex', 'drag-feature']
-/** `pixel`: where the press was; the drag moves nothing until the pointer leaves it. */
-type Drag = {pixel: Pixel; base: VectorEditState; lead: VectorCommand[]; make: (at: LonLat) => VectorCommand; moved: boolean; exclude: SnapOptions['exclude']; target?: LonLat}
+/** `pixel`: where the press was; the drag moves nothing until the pointer leaves it. `snapTo`: the features the drag
+ * snaps to, those of the press (unchanged while it lasts, so one snap index serves the whole drag). */
+type Drag = {pixel: Pixel; base: VectorEditState; lead: VectorCommand[]; make: (at: LonLat) => VectorCommand; moved: boolean; exclude: SnapOptions['exclude']; target?: LonLat; snapTo: readonly VectorFeature[]; vertex: boolean}
 /** A press of a draw tool under `addOn: 'click'`, not yet a click. */
 type Press = {pixel: Pixel; moved: boolean}
 const sameHover = (a: SnapResult | null, b: SnapResult | null) => a === b || (!!a && !!b && a.kind === b.kind && a.featureId === b.featureId &&
@@ -76,6 +135,11 @@ export class VectorEditor {
   /** The snap under the pointer while drawing, for a view to show; null otherwise. `subscribeHover` tells when it
    * changes. */
   hover: SnapResult | null = null
+  /** 0.18.0: what `check` found in the last step it saw (empty without `check`). */
+  problems: readonly EditProblem[] = []
+  /** 0.18.0: the error of the last edit a tool or `deleteSelection` could not make (it was not made); null after one that was. */
+  error: Error | null = null
+  private index: {features: readonly VectorFeature[]; projection: EditorProjection; index?: SnapIndex} | null = null
   constructor(private options: VectorEditorOptions = {}) {
     this.value = createEditState(options.features, {tool: options.tool, historyLimit: options.historyLimit, surface: options.surface})
   }
@@ -96,30 +160,88 @@ export class VectorEditor {
   private set(next: VectorEditState) {
     if (next === this.value) return
     this.value = next
-    for (const listener of this.listeners) listener()
+    this.emit()
   }
+  private emit() {for (const listener of this.listeners) listener()}
+  /**
+   * Takes a step of the history from `base`, checked (`check`): returns false, and leaves the features as in `base`,
+   * when it is rejected (`checkPolicy: 'reject'`).
+   */
+  private commit(base: VectorEditState, command: VectorCommand, extra?: Partial<VectorEditState>): boolean {
+    const next = execute(base, command), check = this.options.check
+    if (check) {
+      const before = new Set(base.features)
+      this.problems = check(next.features, next.features.filter(f => !before.has(f)).map(f => f.id))
+      if (this.problems.length && this.options.checkPolicy === 'reject') {
+        const kept = {...base, selection: this.value.selection, draft: this.value.draft}
+        if (kept.features === this.value.features) this.emit(); else this.set(kept)
+        return false
+      }
+    }
+    this.set({...next, ...extra})
+    return true
+  }
+  /** 0.18.0: reports an edit that could not be made (see `error`); listeners hear it. */
+  fail(error: unknown) {this.error = error instanceof Error ? error : Error(String(error)); this.emit()}
   /** Changes options after construction; `surface`, `features`, `tool` and `historyLimit` are read only then. */
   setOptions(options: Partial<VectorEditorOptions>) {this.options = {...this.options, ...options}}
   setTool(tool: VectorTool) {
+    this.toolOf()?.cancel?.(this)
     this.drag = null; this.press = null
     if (tool === 'select') this.setHover(null)
     this.set({...this.value, tool, draft: [], selection: tool === 'select' ? this.value.selection : null})
   }
   select(selection: VectorSelection | null) {this.set({...this.value, selection})}
-  execute(command: VectorCommand) {this.set(execute(this.value, command))}
+  /** Takes a step of the history. Throws when the command cannot be applied; 0.18.0: returns false when `check` rejects it. */
+  execute(command: VectorCommand): boolean {return this.commit(this.value, command)}
+  /** 0.18.0: the positions of what a tool is drawing (`state.draft`), not a step of the history. */
+  setDraft(draft: readonly LonLat[]) {this.set({...this.value, draft})}
+  /**
+   * 0.18.0: deletes what is selected: a vertex (with `topology`, from every feature that shares it), or else the
+   * feature. Returns false when nothing is selected or the vertex cannot go (too few would be left: see `error`).
+   */
+  deleteSelection(): boolean {
+    const selection = this.value.selection, topology = this.options.topology
+    if (!selection) return false
+    try {
+      const feature = this.value.features.find(f => f.id === selection.featureId)
+      const vertex = selection.vertex, at = feature && vertex ? vertexAt(feature.geometry, vertex) : undefined
+      const command: VectorCommand = !vertex ? {type: 'delete-feature', featureId: selection.featureId}
+        : topology && at && /LineString|Polygon/.test(feature!.geometry.type) ? topology.remove(this.value.features, topology.vertices(this.value.features, at))
+        : {type: 'delete-vertex', featureId: selection.featureId, vertex}
+      const done = this.commit(this.value, command, {selection: vertex ? {featureId: selection.featureId} : null})
+      this.error = null
+      return done
+    } catch (error) {this.fail(error); return false}
+  }
+  private toolOf(): EditTool | undefined {
+    const tool = this.value.tool
+    return tool === 'select' || tool === 'point' || tool === 'line' || tool === 'polygon' ? undefined : this.options.tools?.[tool]
+  }
+  private context(projection: EditorProjection): EditToolContext {
+    return {editor: this, projection, surface: this.surface, snap: (pixel, exclude) => this.snap(projection, pixel, exclude), pick: pixel => pickFeature(this.value.features, projection, pixel, this.options.snap?.tolerancePx ?? 10, this.surface)}
+  }
   undo() {this.drag = null; this.set(undo(this.value))}
   redo() {this.drag = null; this.set(redo(this.value))}
   get canUndo() {return this.value.past.length > 0}
   get canRedo() {return this.value.future.length > 0}
   issues(): ValidationIssue[] {return this.value.features.flatMap(feature => validateFeature(feature, this.surface))}
 
-  private snap(projection: EditorProjection, pixel: Pixel, exclude?: SnapOptions['exclude']) {
-    return snapPointer(this.value.features, projection, pixel, {...this.options.snap, exclude, surface: this.surface})
+  private snap(projection: EditorProjection, pixel: Pixel, exclude?: SnapOptions['exclude'], features = this.value.features) {
+    return snapPointer(features, projection, pixel, {...this.options.snap, exclude, surface: this.surface, index: this.indexFor(features, projection)})
+  }
+  /** A snap index of these features under this projection from their second snap on (one snap alone tests them all). */
+  private indexFor(features: readonly VectorFeature[], projection: EditorProjection): SnapIndex | undefined {
+    const kept = this.index
+    if (!kept || kept.features !== features || kept.projection !== projection) {this.index = {features, projection}; return undefined}
+    return kept.index ??= createSnapIndex(features, projection, this.surface)
   }
   /** A press of the pointer. On the sphere `projection` is the d3 projection shown now; on a plane, the PlaneView.
    * Returns what the press did, so that a host can tell whether the editor took the gesture (`dragging`) without
    * calling `pickFeature` first; callers that ignore the result see the editor behave as in 0.15.4. */
   pointerDown(pixel: Pixel, projection: EditorProjection, options?: PointerDownOptions): PointerDownResult {
+    const tool = this.toolOf()
+    if (tool) return tool.down?.(pixel, this.context(projection)) ?? {action: 'none', dragging: false, hit: null}
     if (this.value.tool !== 'select' && this.options.addOn === 'click') {this.press = {pixel, moved: false}; return {action: 'pending', dragging: false, hit: null}}
     return this.add(pixel, projection, options?.keepSelection)
   }
@@ -128,7 +250,7 @@ export class VectorEditor {
     const done = (action: PointerDownAction, hit: PickResult | null = null): PointerDownResult => ({action, dragging: DRAGS.includes(action), hit})
     if (tool === 'point') {
       const at = this.snap(projection, pixel)
-      if (at) this.execute({type: 'add-feature', feature: this.make('point', {type: 'Point', coordinates: at.position})})
+      if (at) this.commit(this.value, {type: 'add-feature', feature: this.make('point', {type: 'Point', coordinates: at.position})})
       return done(at ? 'add' : 'none')
     }
     if (tool === 'line' || tool === 'polygon') {
@@ -141,33 +263,48 @@ export class VectorEditor {
       if (at) this.set({...this.value, draft: [...draft, at.position]})
       return done(at ? 'add' : 'none')
     }
+    // A tool named but not given (VectorEditorOptions.tools) does nothing.
+    if (tool !== 'select') return done('none')
     const hit = pickFeature(this.value.features, projection, pixel, tolerance, this.surface)
     if (!hit) {
       if (!(keep ?? this.options.keepSelection)) this.select(null)
       return done('deselect')
     }
-    const featureId = hit.featureId
+    const featureId = hit.featureId, topology = this.options.topology
+    // With a topology, a vertex moves with those it shares (lines and polygons; a point is a feature of its own).
+    const shared = (features: readonly VectorFeature[], at: Position | null | undefined) => {
+      if (!topology || !at) return null
+      const found = topology.vertices(features, at)
+      return found.length ? found : null
+    }
     if (hit.vertex) {
-      const vertex = hit.vertex
+      const vertex = hit.vertex, base = this.value, together = /LineString|Polygon/.test(base.features.find(f => f.id === featureId)!.geometry.type) ? shared(base.features, hit.position) : null
       this.select({featureId, vertex})
-      this.drag = {pixel, base: this.value, lead: [], moved: false, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      this.drag = together
+        ? {pixel, base, lead: [], moved: false, exclude: together, snapTo: base.features, vertex: true, make: to => topology!.move(base.features, together, to)}
+        : {pixel, base, lead: [], moved: false, exclude: {featureId, vertex}, snapTo: base.features, vertex: true, make: to => ({type: 'move-vertex', featureId, vertex, to})}
       return done('drag-vertex', hit)
     } else if (hit.edge && hit.position && this.value.selection?.featureId === featureId) {
       // On an edge of the selected feature: insert a vertex there and drag it.
-      const vertex = hit.edge, insert: VectorCommand = {type: 'insert-vertex', featureId, vertex, at: hit.position}
-      const base = this.value
-      this.set({...base, features: applyCommand(base.features, insert, this.surface), selection: {featureId, vertex}})
-      this.drag = {pixel, base, lead: [insert], moved: true, exclude: {featureId, vertex}, make: to => ({type: 'move-vertex', featureId, vertex, to})}
+      const vertex = hit.edge, base = this.value
+      const insert: VectorCommand = topology ? topology.insert(base.features, featureId, vertex, hit.position) : {type: 'insert-vertex', featureId, vertex, at: hit.position}
+      const features = applyCommand(base.features, insert, this.surface), together = shared(features, hit.position)
+      this.set({...base, features, selection: {featureId, vertex}})
+      this.drag = together
+        ? {pixel, base, lead: [insert], moved: true, exclude: together, snapTo: features, vertex: true, make: to => topology!.move(features, together, to)}
+        : {pixel, base, lead: [insert], moved: true, exclude: {featureId, vertex}, snapTo: features, vertex: true, make: to => ({type: 'move-vertex', featureId, vertex, to})}
       return done('insert-vertex', hit)
     } else {
       this.select({featureId})
       const from = hit.position ?? this.free(projection, pixel)
-      if (from) this.drag = {pixel, base: this.value, lead: [], moved: false, exclude: {featureId}, make: to => ({type: 'move-feature', featureId, from, to})}
+      if (from) this.drag = {pixel, base: this.value, lead: [], moved: false, exclude: {featureId}, snapTo: this.value.features, vertex: false, make: to => ({type: 'move-feature', featureId, from, to})}
       return done(from ? 'drag-feature' : 'select', hit)
     }
   }
   private free(projection: EditorProjection, pixel: Pixel) {return pointerToLonLat(projection, pixel, undefined, this.surface)}
   pointerMove(pixel: Pixel, projection: EditorProjection): void {
+    const tool = this.toolOf()
+    if (tool) {tool.move?.(pixel, this.context(projection)); return}
     const drag = this.drag, press = this.press
     if (press && !press.moved) press.moved = this.beyondClick(press.pixel, pixel)
     if (!drag) {
@@ -177,13 +314,15 @@ export class VectorEditor {
     // A press let go where it was made is a click: it selects (or inserts) and moves nothing. Until 0.15.4 a still click
     // on an edge moved the feature from the place on the edge to the place under the pointer, a step of the history.
     if (!drag.moved && pixel[0] === drag.pixel[0] && pixel[1] === drag.pixel[1]) return
-    const at = drag.exclude?.vertex ? this.snap(projection, pixel, drag.exclude)?.position : this.free(projection, pixel)
+    const at = drag.vertex ? this.snap(projection, pixel, drag.exclude, drag.snapTo)?.position : this.free(projection, pixel)
     if (!at) return
     drag.moved = true
     this.set({...this.value, features: applyCommand(drag.base.features, this.dragCommand(drag, at), this.surface)})
   }
   private beyondClick(a: Pixel, b: Pixel) {return Math.hypot(a[0] - b[0], a[1] - b[1]) > (this.options.clickTolerancePx ?? 4)}
   pointerUp(pixel: Pixel, projection: EditorProjection): void {
+    const tool = this.toolOf()
+    if (tool) {tool.up?.(pixel, this.context(projection)); return}
     const press = this.press
     if (press) {
       // A click adds where the pointer is let go; a drag was the host's.
@@ -197,7 +336,7 @@ export class VectorEditor {
     this.drag = null
     if (!drag.moved) return
     const command: VectorCommand = drag.target ? this.dragCommand(drag, drag.target) : {type: 'batch', commands: drag.lead}
-    this.set({...execute(drag.base, command), selection: this.value.selection})
+    if (!this.commit(drag.base, command, {selection: this.value.selection})) this.set({...this.value, features: drag.base.features})
   }
   private dragCommand(drag: Drag, at: LonLat): VectorCommand {
     drag.target = at
@@ -207,6 +346,7 @@ export class VectorEditor {
   /** Drops a press or drag in progress (the pointer was cancelled or captured elsewhere): a drag's changes are taken
    * back, and nothing enters the history. */
   pointerCancel(): void {
+    this.toolOf()?.cancel?.(this)
     const drag = this.drag
     this.press = null; this.drag = null
     if (drag) this.set({...this.value, features: drag.base.features})
@@ -216,6 +356,8 @@ export class VectorEditor {
   /** Ends the line or polygon being drawn and adds it as one step of the history. Returns false (and keeps the draft)
    * when it has too few vertices or its segments cannot be made. */
   finishDraft(projection?: EditorProjection): boolean {
+    const custom = this.toolOf()
+    if (custom) return !!projection && !!custom.finish?.(this.context(projection))
     const {tool} = this.value
     // A double click lands two clicks on one place.
     const draft = this.value.draft.filter((p, i, all) => i === 0 || p[0] !== all[i - 1][0] || p[1] !== all[i - 1][1])
@@ -226,16 +368,18 @@ export class VectorEditor {
     if (this.surface === 'plane') points = draft.map(p => [p[0], p[1]])
     else try {points = segmentPath(draft, this.options.segments ?? 'great-circle', projection as GeoProjection | undefined, tool === 'polygon')} catch {return false}
     const geometry = tool === 'line' ? {type: 'LineString' as const, coordinates: points} : {type: 'Polygon' as const, coordinates: [[...points, points[0]]]}
-    this.set({...execute(this.value, {type: 'add-feature', feature: this.make(tool, geometry)}), draft: []})
-    return true
+    return this.commit(this.value, {type: 'add-feature', feature: this.make(tool === 'line' ? 'line' : 'polygon', geometry)}, {draft: []})
   }
   cancelDraft() {this.set({...this.value, draft: []})}
   private make(kind: 'point' | 'line' | 'polygon', geometry: VectorFeature['geometry']): VectorFeature {
+    return {...this.options.style?.(kind), id: this.newId(), geometry}
+  }
+  /** 0.18.0: an id for a new feature (`VectorEditorOptions.newId`, or the next free `feature-n`). */
+  newId(): string {
     const features = this.value.features
-    let id: string
-    if (this.options.newId) id = this.options.newId(features)
-    else {const used = new Set(features.map(f => f.id)); let n = features.length + 1; while (used.has(`feature-${n}`)) n++; id = `feature-${n}`}
-    return {...this.options.style?.(kind), id, geometry}
+    if (this.options.newId) return this.options.newId(features)
+    const used = new Set(features.map(f => f.id)); let n = features.length + 1; while (used.has(`feature-${n}`)) n++
+    return `feature-${n}`
   }
 }
 
