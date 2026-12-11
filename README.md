@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.17.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.17.0.tgz
+gh release download v0.18.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.18.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,21 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.18.0
+
+五条工作线在 `next` 上从 0.17.0 合并（bodies、ui、edit、render、proj）。新选项、新字段不传时与 0.17.0 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](docs/integration-contract.md)「Added in 0.18.0」，细节见 [bodies-0180](docs/bodies-0180.md)、[ui-0180](docs/ui-0180.md)、[edit-0180](docs/edit-0180.md)、[render-0180](docs/render-0180.md)、[proj-0180](docs/proj-0180.md)，体积见[入口体积](docs/entry-sizes.md)（对照 0.17.0 tarball）。
+
+- **行为变化：画家自己读绕极环**。`drawRegions`、`warmRegionPaths`、`createRegionPainter`、`featurePaths`、`woundForSphere` 新选项 `polar`，**默认 `'nearer'`**：未切分的绕极环按较近极冠画，两条绕极环之间为赤道带，与 0.17.0 的 `ringWinding` / `rewindForD3` / `windForSphere` 读法一致（geometry-0170 的 96 个极区多边形，错 57 → 0）。**要 0.17.0 的读法传 `polar: false`**；大于半球的极冠用 `polar: 'd3'`（按环的走向，右侧为内）。不绕极的环与已在反子午线切开的图层画法不变。体积（gzip，不用也付）：`woundForSphere` +372 B、`featurePaths` +397、`drawRegions` +615、`createRegionPainter` +801（其中约 +160 为下面断裂投影的筛选分支，单线测得 +457 / +626）。
+- **行为变化：球面 `seedPartition` 不再有 89° 限制**：伸出心射方格的单元改在球面上用大圆再切，种子都在一侧的掩膜、只有一两个种子的掩膜、月牙形都能分区（0.17.0 抛 `RangeError`）；放得下的单元逐位不变。`seedPartition` +699 B gzip，只用平面的也付。
+- **行为变化：`sphereSurface` 跨引擎逐字节一致**：三角函数改用只含精确取整运算的可移植实现，Bun 与 Node 重放同一 recipe 字节相同（SHA-256 一致）；与 0.17.0 的点相差不超过 9.7e-13°。400 区球面细化 24 → 36 ms，`sphereSurface` +622 B gzip。
+- **`./labels`**：`LabelRequest.parts`（一个候选占多个框）与 `gap`；曲线标签 `curvedLabelCandidates`、`glyphAdvances`、`drawGlyphs`；`graticuleLabelRequests` 的 `seamLabels: 'both'`（接缝两侧各一）与 `minSpacingPx`（#16）。区域画家新钩子 `labelLayout`，区域标签与点标签共用一个碰撞集（`layoutLabels` 即此形状）。`./raster` 的 Worker `draw` 可返回 `{hits, labels}`，页面得到 `RasterFrame.labels`。`layoutLabels` +282、`graticuleLabelRequests` +287 B gzip。
+- **编辑**：`editorGesture`（编辑器作为 `./view/interact` 的手势，按住要素不平移）；拓扑保持编辑（共享顶点移动/插入/删除、`splitRegion`、`joinRegions` 及其工具，新命令 `replace-features`）；可插拔工具；每步检查 `check` / `checkPolicy`，新入口 **`./editor/check`**（`topologyCheck`、`repairFeatures`，经 `./content` 检查拓扑）；吸附索引 `createSnapIndex`（结果与不用索引相同）。**行为变化**：`checkPolicy: 'reject'` 拒绝的步骤 `execute` 返回 false。`VectorEditor` +2.1 kB gzip（吸附索引与新成员，不用也付）。
+- **相机**：`Camera.bearing?`（类型）、`rotatingCameras` 旋转任何相机模型、`rotateGesture`（双指扭转、修饰键拖动、Shift+方向键）、捏合缩放惯性（`InertiaOptions.zoom`，默认开）。无 bearing 的相机与原模型逐字节相同。
+- **投影**：断裂投影成为普通投影（`interrupted-homolosine`、`interrupted-mollweide`、`interrupted-boggs`、`interrupted-sinusoidal` 四张断裂图，`berghaus`、`peirce-quincuncial`、`gringorten-quincuncial` 三张星形图），`defineInterruptedProjection({lobes})` 以 d3 的数据形式自定义分瓣；共新增 29 个投影（`/projections` 共 74 个，各有 `./projections/<id>` 入口）、23 个伪圆柱 frame（#9，视图筛选能认出），新增 7 个 GPU 逆投影着色器（共 17 个）。体积：`/projections` 整体 10.7 → 22.2 kB gzip，`projectionNames` 1,724 → 2,522 B，`viewGeometry` +161 B，`/gpu` +783 B。`./bundler` 的 `copySharedChunks` 现在也重命名含 `$` 的 Rolldown 占位符。
+- **天体**：`/guides` 新增 `subsolarPoint`、`starDirection`、`solarDeclination`（#18）；新入口 **`./geodesy/bodies`**：NAIF pck00011 的 38 个天体半径（米），`bodyShape` 对预设与自定义天体一视同仁，科学数据与自定义数据分开。Eris、Haumea、Makemake 在该内核中无形状，未给出。
+- **UI**：新入口 **`./react/model`** 七个组件（`PlacementBadge`/`PlacementLegend`、`LocatorCite`、`VerificationMark`、`NameCard`、`TimeText`、`EraList`、`NestingDiagram`），各自单独导出，可访问；新入口 **`./content/search-facets`**（定位依据、核对状态、引文类型等作为搜索旁的分面，不进全文索引），`searchContent` / `createScanSearch` 新选项 `where`；`routeVercel` 支持 `cleanUrls`、`trailingSlash` 与目录索引；`orbcraft-site size`（首屏预算）与 `orbcraft-site perf`（页面测量，**不是 Lighthouse：无评分、无 CLS**）。
+- **已知局限**：无俯仰；滚轮本身无惯性；带 bearing 时 `fit` 按北朝上；旋转后的等积地球等视图不筛选；多面体/蝴蝶图、Cassini、双点等距未做；星形图不参与筛选（整图绘制）；画笔拾取与标签点对极冠仍按平面图形；`joinRegions` 遇两段共享边界拒绝。
 
 ### 0.17.0
 

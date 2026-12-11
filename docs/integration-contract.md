@@ -18,7 +18,9 @@ The lockfile verifies package integrity during a clean install.
 | /content | Shared content model: worlds (frames, time systems, vocabulary registries), entities and relations, events with comparable measures, dispersals, lineages, region partitions, claims and sources, chrono scales, content packs |
 | /content/seeds, /days, /frames, /antimeridian, /nearest, /transform, /repair, /union | Region layers from seeds and fixed blocks, day calendars, nested frames and their converters, cutting at the antimeridian, nearest region, moving a layer into another frame, repair after rounding, union of chosen regions (0.16.0; none re-exported by /content) |
 | /content/model, /levels, /sphere-surface | Checks, resolvers and formatters of the content model's provenance, time and nesting fields (`modelProfile`), files per level of detail and their loader, refinement on the sphere (0.17.0; none re-exported by /content) |
+| /content/search-facets | Provenance facets beside the search index (placement, verification, locator, checked, nature, realm) and the `where` filter they make (0.18.0; not re-exported by /content) |
 | /react/content | TimeAxis, EventLedger, EvidenceList, ClaimBadge, DispersalLegend, Datings and RelationList for /content data |
+| /react/model | PlacementBadge, PlacementLegend, LocatorCite, VerificationMark, NameCard, TimeText, EraList and NestingDiagram for the fields of /content/model (0.18.0) |
 | /react | PlanetCanvas: controlled camera, every registered projection, vector picking, terrain Worker |
 | /react/hooks | Debounce and frame-sliced mounting hooks without the canvas and terrain engine |
 | /react/editor | useVectorEditor over the /editor vector editor |
@@ -40,11 +42,13 @@ The lockfile verifies package integrity during a clean install.
 | /raster, /raster/worker | Maps drawn in a Worker on an OffscreenCanvas and handed to the page as ImageBitmaps, picking asked of the Worker; the page side carries no d3 (0.16.0) |
 | /server | Node only: read-only JSON handlers, ETag/304 with gzip and Brotli passthrough, offset cursors, bbox parsing |
 | /editor | WorldProject, JSON, history, geodesic brush; vector editing state, commands, validation, snapping and pointer controller |
+| /editor/check | Checks of edits by /content: the features read as one partition (`topologyCheck`), repair as one command (0.18.0; not re-exported by /editor) |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion; illustrative drainage, climate and biomes, physical insolation |
-| /projections | 45 more invertible projections for the core registry, the catalogue of all 50, bounds measurement for custom ones |
+| /projections | 74 more invertible projections for the core registry (interrupted and star maps among them, 0.18.0), the catalogue of all 79, maps cut into lobes declared as data (`defineInterruptedProjection`), bounds measurement for custom ones |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
 | /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
 | /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |
+| /geodesy/bodies | Radii of 38 real bodies from NAIF pck00011, apart from authored bodies; `bodyShape` for `triaxialEllipsoid` (0.18.0) |
 | /guides | Graticules and labels, Tissot distortion, scale bars, night hemisphere and terminator, routes cut at the antimeridian |
 | /labels | One label layout for region, point, line and graticule labels: candidates, ranking, a collision index, all replaceable (0.17.0) |
 | /bundler | Build time only: `splitModules()`, a Vite, Rollup and Rolldown plugin that splits d3-geo's and d3-array's single published files into modules, so that a chunk loaded on demand keeps the d3 only it uses (`docs/bundling.md`) |
@@ -332,6 +336,248 @@ Added in 0.10.12:
   until the body is read), `requireContentLength` and `contentType`; new failure
   kinds `length` and `contentType`.
 - `/react/hooks`: the debounce hooks without the canvas and terrain engine.
+
+Added in 0.18.0 (five lines of work merged on `next` from 0.17.0: bodies,
+spherical seed partitions and portable refinement; React model components,
+search facets and the site kit; editing and camera interaction; drawing and
+labels; interrupted and star maps, more projections and GLSL inverses; the
+write-ups are `docs/bodies-0180.md`, `docs/ui-0180.md`, `docs/edit-0180.md`,
+`docs/render-0180.md` and `docs/proj-0180.md`; sizes against the 0.17.0
+tarball: `docs/entry-sizes.md`). Every new option and field left out behaves
+as 0.17.0 did, with the changes of behaviour marked **Changed** below: the
+painters' reading of rings round a pole (`polar` defaults to `'nearer'`),
+spherical `seedPartition` cells past 89°, the bytes of `sphereSurface`,
+`VectorEditor.execute` returning false for a rejected step, and what some
+imports weigh without their new options.
+
+New entries (each in `package.json` `exports` with its types;
+`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+check every entry): `./react/model` (peer React), `./content/search-facets`,
+`./editor/check`, `./geodesy/bodies` and seven GLSL inverses
+`./gpu/sinusoidal`, `./gpu/wagner-6`, `./gpu/kavrayskiy-7`, `./gpu/eckert-4`,
+`./gpu/eckert-6`, `./gpu/natural-earth-2`, `./gpu/hammer` (17 in all), all in
+`dist`; and under the existing `./projections/*` 29 more ids (74 in all):
+`interrupted-homolosine`, `interrupted-mollweide`, `interrupted-boggs`,
+`interrupted-sinusoidal`, `berghaus`, `peirce-quincuncial`,
+`gringorten-quincuncial`, `baker`, `bromley`, `fahey`, `homolosine`, `august`,
+`bottomley`, `collignon`, `eisenlohr`, `foucaut-sinusoidal`, `ginzburg-4`,
+`ginzburg-5`, `ginzburg-8`, `guyou`, `hill`, `hufnagel`, `hyperelliptical`,
+`lagrange`, `larrivee`, `laskowski`, `rectangular-polyconic`,
+`van-der-grinten-2`, `van-der-grinten-3`. `./content` re-exports none of
+`./content/search-facets`, `./editor` none of `./editor/check`, `./geodesy`
+and `./guides` none of `./geodesy/bodies`, `./react/content` none of
+`./react/model` (`tests/unit/shaking-0180-*.spec.mjs`, `bodies-0180.spec.mjs`).
+
+New exports, by entry:
+
+- `.`: the names and labels of the 29 new maps (`augustName`, `augustLabel`,
+  … `vanDerGrinten3Name`, `vanDerGrinten3Label`, one pair per id, the id in
+  camel case); `projectionNames` and `projectionLabels` hold them. The type
+  `Camera` gains the optional `bearing` (degrees clockwise from north of the
+  direction that points up; type only).
+- `/projections`: `defineInterruptedProjection`, `interruptedRaw`,
+  `lobeClip`, `lobedProjection`, `lobeReading`, `lobeOf`, `seamsOfLobes`,
+  `interruptedFrame`, `quincuncialStar`, `quincuncialSeams`, `berghausStar`,
+  `berghausSeams`; the frames `interruptedHomolosineFrame`,
+  `interruptedMollweideFrame`, `interruptedBoggsFrame`,
+  `interruptedSinusoidalFrame` and the 23 pseudocylindrical frames of #9
+  (`bakerFrame`, `boggsEumorphicFrame`, `bromleyFrame`,
+  `crasterParabolicFrame`, `eckert1Frame`, `eckert2Frame`, `eckert3Frame`,
+  `eckert5Frame`, `eckert6Frame`, `faheyFrame`, `foucautFrame`,
+  `homolosineFrame`, `kavrayskiy7Frame`, `millerFrame`,
+  `mtFlatPolarParabolicFrame`, `mtFlatPolarQuarticFrame`,
+  `mtFlatPolarSinusoidalFrame`, `naturalEarth2Frame`, `nellHammerFrame`,
+  `pattersonFrame`, `timesFrame`, `wagner4Frame`, `wagner6Frame`, also from
+  `/projections/frames`), each registered by its map's `register()`; the names
+  and labels as in `.`; the types `InterruptedOptions`, `Lobe`, `Lobes`,
+  `LobeClip`, `SeamLayout`; `ProjectionFrame.shape` may be `'interrupted'`.
+- `/projections/<id>` for each new id: `definition`, `register` (as every
+  `/projections/<id>`).
+- `/gpu`: `glslInverseIds` and `loadGlslInverse` know the seven new ids;
+  `/gpu/<id>`: `inverse` (a `GlslInverse`).
+- `/geodesy/bodies`: `bodyPresets`, `bodyPreset`, `bodyShape`,
+  `volumetricRadius`, `PCK00011`; the types `BodyPreset`, `BodyRadii`.
+- `/guides`: `subsolarPoint`, `starDirection`, `solarDeclination`.
+- `/overlays`: the option `polar` (type `PolarRings`: `'nearer' | 'd3' |
+  false`) of `drawRegions`, `warmRegionPaths`, `createRegionPainter` and
+  `featurePaths`, and `woundForSphere(geometry, polar)`;
+  `RegionPaintStyle.labelLayout`; the type `RegionLabelRequest`.
+- `/labels`: `curvedLabelCandidates`, `glyphAdvances`, `drawGlyphs`; the types
+  `CurvedLabelCandidates`, `CurvedLabelOptions`; `LabelRequest.parts` and
+  `gap`, `PlacedLabel.box`; `graticuleLabelRequests({seamLabels: 'both',
+  minSpacingPx, inset})`.
+- `/raster`, `/raster/worker`: a Worker `draw` may return `{hits, labels}`
+  (type `RasterDrawn`); `RasterFrame.labels`.
+- `/editor`: `sharedVertices`, `moveSharedVertex`, `insertSharedVertex`,
+  `deleteSharedVertex`, `splitRegion`, `joinRegions`, `sharedTopology`,
+  `splitTool`, `joinTool`, `withParts`, `createSnapIndex`, `editorGesture`;
+  the command `replace-features`; the types `EditTopology`, `EditTool`,
+  `EditToolContext`, `EditCheck`, `EditProblem`, `FeatureVertex`,
+  `SnapExclude`, `SnapIndex`, `SplitOptions`, `SplitToolOptions`,
+  `EditorGestureOptions`; `VectorEditorOptions.topology`, `tools`, `check`,
+  `checkPolicy`; `VectorEditor.setTool`, `deleteSelection`, `setDraft`,
+  `newId`, `fail`, `error`, `problems`; `SnapOptions.exclude` takes a list and
+  `snapPointer` an `index`.
+- `/editor/check`: `topologyCheck`, `featuresAsRegions`, `repairFeatures`; the
+  type `TopologyCheckOptions`.
+- `/view/interact`: `rotatingCameras`, `rotateGesture`;
+  `CameraController.zoomGesture`, `endGesture(fling, time, zoomFling)`,
+  `InertiaOptions.zoom`; the types `RotateGestureOptions`,
+  `ZoomInertiaOptions`.
+- `/react/model`: `PlacementBadge`, `PlacementLegend`, `placementBases`,
+  `LocatorCite`, `VerificationMark`, `NameCard`, `TimeText`, `EraList`,
+  `NestingDiagram`, `PLACEMENT_GLYPHS`, `VERIFICATION_GLYPHS`, `SR_ONLY`,
+  `locatorCheckLabels`, `nameCardLabels`, `verificationLabels`; the types
+  `PlacementBadgeProps`, `PlacementLegendProps`, `LocatorCiteProps`,
+  `LocatorFormatter`, `VerificationMarkProps`, `NameCardProps`,
+  `TimeTextProps`, `EraListProps`, `NestingDiagramProps`.
+- `/content/search-facets`: `searchFacetsOf`, `facetFilter`, `facetCounts`,
+  `facetRefs`, `mergeSearchFacets`, `PROVENANCE_FACETS`,
+  `SEARCH_FACETS_FORMAT`, `placementFacet`, `verificationFacet`,
+  `locatorFacet`, `checkedFacet`, `natureFacet`, `realmFacet`; the types
+  `FacetDefinition`, `FacetContext`, `FacetSelection`, `SearchFacets`.
+- `/content`: `SearchQueryOptions.where(doc, ref)` in `searchContent` and
+  `createScanSearch`.
+- `/site`: `implicitRedirect`, `measureFirstScreen`, `htmlFirstScreen`,
+  `staticImports`, `FIRST_SCREEN_BUDGET`, `measureSite`, `checkPerfBudgets`;
+  the types `FirstScreenBudget`, `FirstScreenFile`, `FirstScreenKind`,
+  `FirstScreenOptions`, `FirstScreenReport`, `PerfBudget`, `PerfMeasure`,
+  `PerfMeasureModule`, `SitePerfOptions`; `routeVercel` models `cleanUrls`,
+  `trailingSlash` and folder indexes (`VercelResponse.implicit`);
+  `SiteChecker.applies`; the checker `first-screen`; the bin
+  `orbcraft-site size [--json]` and `orbcraft-site perf [--runs] [--preset]
+  [--pages] [--origin] [--json file]`.
+
+- **Changed: the painters read rings round a pole** (docs/render-0180.md).
+  `drawRegions`, `warmRegionPaths`, `createRegionPainter`, `featurePaths` and
+  `woundForSphere` take `polar`, **default `'nearer'`**: a ring that winds once
+  round the pole axis bounds the cap round the nearer pole, two bound the band
+  between them, whichever way they run (the reading of `ringWinding`,
+  `rewindForD3` and `windForSphere` of 0.17.0). On geometry-0170's 96 polar
+  polygons, drawn unsplit, 57 were filled wrong by 0.17.0's planar reading and
+  0 are now. **`polar: false` is 0.17.0's reading**; `polar: 'd3'` reads such
+  rings as they run (the cap on their right), for polar regions larger than a
+  hemisphere. Rings that do not wind round a pole, and layers already split at
+  the antimeridian, are drawn exactly as before. Each reading keeps its own
+  cached paths. Weight, paid also without the option: `woundForSphere` +372 B
+  gzip, `featurePaths` +397, `drawRegions` +615 and `createRegionPainter` +801
+  (of which +161 is the lobed branch of the view culling, below, and
+  `createRegionPainter`'s also `labelLayout`).
+- **`RegionPaintStyle.labelLayout`**: the region painter hands its labels as
+  `./labels` requests to a layout (`layoutLabels` has that shape), so region
+  and point labels share one collision set; without it the painter places
+  its own labels as before. The painter imports nothing of `./labels`.
+  `drawRegions` labels are still placed without collision.
+- **`./labels`: boxes of several parts, curved labels, graticule seams**:
+  `LabelRequest.parts` gives the boxes a candidate covers (each tested against
+  the canvas and the index, grown by the gap), `gap` a least gap per request;
+  `curvedLabelCandidates` places glyphs along a line of pixels (`maxTurn`,
+  `upright`, `offset`), `glyphAdvances` and `drawGlyphs` measure and draw them.
+  `graticuleLabelRequests({seamLabels: 'both'})` labels a meridian on both
+  sides of a map's seam (`data.side`), `minSpacingPx` (a number or `[across,
+  down]`) sets the requests' gap (#16). Requests without the new fields lay
+  out as before. `layoutLabels` +282 B gzip, `graticuleLabelRequests` +287;
+  the grid index is unchanged.
+- **`./raster`**: a Worker's `draw` may return `{hits, labels}`; the label boxes
+  reach the page as `RasterFrame.labels`, for the page's own layout to keep
+  out. A `draw` that returns hits works as before. `serveMapRaster` +59 B gzip.
+- **Changed: spherical `seedPartition` past 89°** (docs/bodies-0180.md): a cell
+  that reaches past the gnomonic square is cut again on the sphere, so masks
+  whose seeds lie on one side, masks with one or two seeds and lunes are
+  partitioned instead of refused (`RangeError` in 0.17.0). Cells that fit are
+  computed as before, to the bit; a border ending at a pole no longer
+  subdivides on its undefined longitude. `seedPartition` +699 B gzip, paid
+  also by plane-only users (the same module).
+- **Changed: `sphereSurface` gives the same bytes on every engine**: it uses
+  sin, cos, tan, atan2 and acos made of exactly rounded operations only (an
+  internal module), so a refinement made in Bun replays to the same bytes in
+  Node (tested by SHA-256). Its points move from 0.17.0's by at most 9.7e-13°;
+  recipes of 0.17.0 replay within that. 400 regions refined on the sphere at
+  0.5° take 35–38 ms (24–26 ms in 0.17.0); `sphereSurface` +622 B gzip. The
+  plane surface is unchanged.
+- **`subsolarPoint`, `starDirection`, `solarDeclination`** (`/guides`, #18):
+  where a star stands at the zenith on a sphere or triaxial body
+  (planetographic: the star's direction; planetocentric: the point whose
+  normal points at it), its inverse, and sin δ = sin ε sin Ls. `./guides`
+  +220 B gzip; the earlier probes are unchanged.
+- **`/geodesy/bodies`**: radii of 38 bodies from NAIF's pck00011 (the Sun, the
+  planets, Pluto, Ceres, Vesta and 28 moons), in metres, each with `source:
+  'pck00011'`; `bodyShape(idOrBody, latitude)` takes a preset id or an
+  authored `BodyRadii` alike for `triaxialEllipsoid`. Eris, Haumea and
+  Makemake have no shape in the kernel and are not given. Scientific presets
+  and authored bodies stay apart: nothing is added to the table.
+- **Editing** (docs/edit-0180.md): topology-keeping edits on exactly
+  coincident vertices (`sharedTopology` in `VectorEditor`, or the functions on
+  their own), `splitRegion` / `joinRegions` and their tools, pluggable tools
+  (`tools`, `setTool`), checks per step of the history (`check`,
+  `checkPolicy: 'report' | 'reject'`; `./editor/check`'s `topologyCheck` runs
+  `./content`'s region topology on the features), a snap index for drags and
+  hovers that answers exactly as `snapPointer` without it, and
+  `editorGesture(editor)` for `attachGestures` / `mountCameraView` (a press
+  the editor takes does not pan). Every edit is the new plain-data command
+  `replace-features`. **Changed**: `editor.execute(command)` returns false for
+  a step `checkPolicy: 'reject'` refused (it returned nothing). An editor that
+  uses none of these behaves as before. Weight: `VectorEditor` +2.1 kB gzip
+  (the snap index and the new members, also without them; `./react/editor`
+  with it), `execute` and the state functions +112 B (`replace-features`),
+  `decodeProject, encodeProject` +164 (the id list of the 29 new maps).
+- **Camera** (`./view/interact`): `Camera.bearing`, `rotatingCameras(model)`
+  turns any camera model (pan and anchored zoom stay exact; `fit` shows the
+  rectangle north up), `rotateGesture` (twist, modifier drag, Shift + arrows;
+  not in `defaultGestures()`), and zoom inertia after a pinch
+  (`InertiaOptions.zoom`, on by default; `inertia: {zoom: false}` turns it
+  off). A camera without a bearing is the model's to the byte.
+  `createCameraController` +363 B gzip, `mountCameraView` +360.
+- **Interrupted and star maps** (docs/proj-0180.md): seven maps cut into lobes
+  as ordinary projections of the registry, projecting and inverting like
+  d3-geo-projection's (the four interrupted to the bit), cut at their seams by
+  `lobeClip`; `defineInterruptedProjection({id, name, raw, lobes})` declares a
+  layout of one's own as data in d3's form. The view culling knows the four
+  interrupted maps (`sphereView(...).lobed`); the three star maps are drawn
+  whole (`cullingState` `off`). A lobed map's `register()` costs two requests
+  on first use (the lobes chunk is shared). `/overlays viewGeometry` +161 B
+  gzip (the lobed branch), paid by every map.
+- **29 more projections, 74 in all; 23 more frames**: the new ids above, with
+  names, labels, bounds and `centreScale`; baker, bromley, fahey and
+  homolosine have pseudocylindrical frames, 18 are culled by caps, the lobed
+  maps as above. 23 maps of the catalogue that the culling did not recognise
+  (#9) now have frames registered by their `register()`. Weight:
+  `/projections` whole 10.7 → 22.2 kB gzip, `registerExtendedProjections`
+  6.7 → 16.6 kB, `. projectionNames` 1,724 → 2,522 B, `. projectionLabels`
+  +736 B, `.` whole +1,566; a single name or `createProjection` is unchanged.
+- **GLSL inverses: 17** (7 new), each held pixel by pixel to `invertPoint` in
+  headless Chromium within the `accuracy` its module states; `/gpu` +783 B
+  gzip (seven more loaders).
+- **`/bundler` renames Rolldown placeholders with `$`**: `copySharedChunks`
+  (`src/bundler/rename.ts`) matches `[\w$]+`, so a placeholder such as
+  `!~{00$}~` is renamed too.
+- **`/react/model`** (docs/ui-0180.md): one export per component, rendering the
+  fields of `./content/model` with its formatters; no styles beyond layout
+  (`oc-*` classes, `data-*` attributes); shape and text carry every meaning,
+  `NestingDiagram` is a keyboard-operable `tree`. Extension points: bases and
+  locator kinds from a profile, glyphs and labels by id, locator formatters,
+  `renderClaim`, `renderRef`, `renderCell`. `./react/content` is unchanged.
+- **`/content/search-facets` and `where`**: placement, verification, locator
+  kind, checked, claim nature and realm as facets beside the full-text index
+  (`orbcraft.facets/v1`, JSON-safe), never in it; `facetFilter` makes a
+  `where` for `searchContent` and `createScanSearch` (the scan asks before it
+  reads a document). A `FacetDefinition` adds a facet. `searchContent` and
+  `createScanSearch` +19 and +28 B gzip.
+- **`/site`**: `routeVercel` models `cleanUrls`, `trailingSlash` and folder
+  indexes (the 308s of `implicitRedirect`; modelled on Vercel's documentation
+  and routing utilities, not checked against a deployment; legacy `routes`
+  still not); `measureFirstScreen` and the `first-screen` checker hold the
+  entry and its static imports to a budget (default 160 KiB, sizes as sent);
+  `orbcraft-site perf` measures pages with `./perf` (median FCP, LCP, TBT,
+  bytes, requests) against `perf.budgets`. **It is not Lighthouse: no score,
+  no CLS.** `./site` whole +2,583 B gzip, `runSiteChecks` +1,952.
+- **Known limits**: no pitch (tilt); no inertia of the wheel itself; `fit` with
+  a bearing fits the rectangle north up; a turned Equal Earth (a map whose clip
+  rectangle the culling cannot carry back) is not culled; polyhedral and
+  butterfly maps, Cassini and two-point equidistant are not in the catalogue;
+  the star maps take no part in the culling; the painters' picking and label
+  points still read a polar cap as its planar figure; `joinRegions` refuses
+  two regions that share two stretches of border.
 
 Added in 0.17.0 (five lines of work merged on `next` from 0.16.0: one label
 layout engine, the site kit, cameras, gestures and picking, the content model's

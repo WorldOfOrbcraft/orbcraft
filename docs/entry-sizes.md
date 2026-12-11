@@ -1,5 +1,176 @@
 # Entry sizes
 
+## 0.17.0 and 0.18.0
+
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.17.0 as
+installed from its release tarball (`dajiaohuang-orbcraft-0.17.0.tgz`, unpacked inside this checkout so that `--d3`
+resolves d3 as for 0.18.0) and from 0.18.0 (`bun run build:lib` at the release commit, the five lines merged; the same
+`dist` as the 0.18.0 tarball). kB minified / kB gzip; the difference is 0.18.0 − 0.17.0 in gzip bytes. Rows within 3
+bytes both ways are left out: the other 167 of 290 rows (every entry of 0.17.0 but `.`, `./react/editor`,
+`./content`, `/seeds`, `/sphere-surface`, `./raster`, `./raster/worker`, `./view/interact`, `./overlays`,
+`./editor`, `./projections`, `./guides`, `./labels`, `./gpu` and `./site`; `/view mountMapView`, `planeCameras`,
+`fitCamera`, `. mollweideName`, `. createProjection`, `. matchZoom`, `. fitZoom`, every `/geodesy`, `/geodesy/triaxial`
+and `/content/repair` probe, and the existing `/projections/<id> register` and `/gpu/<id>` probes). The 0.17.0 tool
+had 215 rows; all are here, none twice. The lines added 40 probes; this release's tool adds 24 more, one
+`/projections/<id> register` for each new map that had none (the five lib-proj-0180 measured are kept), since those
+entries are under `./projections/*` and have no row of their own.
+
+The lines measured on their own branches against fd2e73c (`docs/bodies-0180.md`, `ui-0180.md`, `edit-0180.md`,
+`render-0180.md`, `proj-0180.md`). Merged, every row is what one line measured or the sum of two: `/overlays
+drawRegions` +615 is lib-render +457 and lib-proj +163 (the lobed branch of `sphereView`, also `viewGeometry` +161);
+`createRegionPainter` +801 lib-render +626 and lib-proj; `./overlays` +852 lib-render +696 and lib-proj;
+`./editor` +5,914 lib-edit +5,740 and lib-proj's id list (`decodeProject, encodeProject` +164); `.` +1,566,
+`./projections` +11,476, `projectionNames` +798, `projectionLabels` +736 and `./gpu` +783 lib-proj's; `seedPartition`
++699, `sphereSurface` +622 and `./guides` +220 lib-bodies'; `./view/interact` +1,247, `VectorEditor` +2,129 and
+`./react/editor` +2,122 lib-edit's; `./labels` +1,427, `woundForSphere` +372, `featurePaths` +397 and `serveMapRaster`
++59 lib-render's; `./site` +2,583, `./content` +51 (`where`) lib-ui's.
+
+- **Changed without being used**: `woundForSphere` +372, `featurePaths` +397, `drawRegions` +615 and
+  `createRegionPainter` +801 (the polar reading, on by default; the painter's `labelLayout`; the lobed branch of the
+  culling); `viewGeometry` +161 and every culling probe about +160 (the lobed branch); `seedPartition` +699 (wide
+  cells, plane users too); `sphereSurface` +622 (portable trigonometry); `layoutLabels` +282 (`parts`, `gap`) and
+  `graticuleLabelRequests` +287 (`seamLabels`, `minSpacingPx`); `VectorEditor` +2,129 (the snap index, the new
+  members); `createCameraController` +363 and `mountCameraView` +360 (zoom inertia, the bearing in
+  `interpolateCamera`); `execute` +112 (`replace-features`); `decodeProject, encodeProject` +164 and `.
+  projectionNames` +798 (29 names); `routeVercel` +271 (`cleanUrls`, `trailingSlash`) and `runSiteChecks` +1,952 (the
+  first-screen checker); `serveMapRaster` +59 (`{hits, labels}`). `mountMapView`, `planeCameras`, `fitCamera`, a
+  single projection name, `createProjection` and `matchZoom` are unchanged to 3 bytes, and so is every `/geodesy`
+  probe (none carries the body table).
+- **Larger by what they export** (`export *`): `./projections` 10.7 → 22.2 kB gzip (+11,476: 29 definitions, lobes,
+  star maps, 23 frames) and `registerExtendedProjections` +9,887; `./editor` +5,914; `./site` +2,583; `.` +1,566 (29
+  names and labels); `./labels` +1,427; `./view/interact` +1,247; `./overlays` +852; `./gpu` +783 (seven more
+  loaders); `./guides` +220 (`subsolarPoint`, `starDirection`, `solarDeclination`).
+- **New entries**: `./react/model`, `./content/search-facets`, `./editor/check`, `./geodesy/bodies` and seven
+  `./gpu/<id>`; 29 more `./projections/<id>` (the probes below). None is re-exported by `.`, `./content`,
+  `./editor`, `./geodesy`, `./guides` or `./react/content`. A lobed map's `register` is 6.6–6.9 kB gzip (the lobes
+  chunk, shared by the six), a star map's 4.8–4.9 kB, any other new map's 0.3–0.8 kB.
+
+| Entry or import | 0.17.0 | 0.18.0 | Δ gzip, bytes | `--d3`: 0.17.0 | `--d3`: 0.18.0 | Δ gzip, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `.` | 29.3 / 10.2 | 36.0 / 11.8 | +1566 | 51.7 / 19.0 | 58.4 / 20.6 | +1600 |
+| `./react/model` | new | 19.1 / 8.1 | new | new | 19.1 / 8.1 | new |
+| `./react/editor` | 20.6 / 7.4 | 26.5 / 9.5 | +2122 | 34.3 / 12.4 | 40.2 / 14.5 | +2095 |
+| `./content` | 156.6 / 58.0 | 156.7 / 58.0 | +51 | 170.3 / 63.5 | 170.5 / 63.5 | +56 |
+| `./content/seeds` | 17.4 / 7.4 | 19.2 / 8.1 | +703 | 17.4 / 7.4 | 19.2 / 8.1 | +703 |
+| `./content/search-facets` | new | 4.4 / 1.8 | new | new | 4.4 / 1.8 | new |
+| `./content/sphere-surface` | 2.2 / 1.1 | 3.6 / 1.7 | +620 | 2.2 / 1.1 | 3.6 / 1.7 | +620 |
+| `./raster` | 3.4 / 1.6 | 3.4 / 1.6 | +8 | 3.4 / 1.6 | 3.4 / 1.6 | +8 |
+| `./raster/worker` | 5.7 / 2.6 | 5.8 / 2.7 | +60 | 28.3 / 11.3 | 28.4 / 11.4 | +53 |
+| `./view/interact` | 16.5 / 6.8 | 19.9 / 8.0 | +1247 | 39.1 / 15.4 | 42.5 / 16.7 | +1267 |
+| `./overlays` | 104.0 / 41.3 | 106.0 / 42.1 | +852 | 124.0 / 48.5 | 125.9 / 49.3 | +814 |
+| `./editor` | 29.9 / 10.9 | 46.6 / 16.8 | +5914 | 43.6 / 15.9 | 60.2 / 21.8 | +5910 |
+| `./editor/check` | new | 27.1 / 11.0 | new | new | 27.1 / 11.0 | new |
+| `./projections` | 39.3 / 10.7 | 72.8 / 22.2 | +11476 | 72.1 / 23.8 | 118.2 / 40.9 | +17126 |
+| `./geodesy/bodies` | new | 2.9 / 1.5 | new | new | 2.9 / 1.5 | new |
+| `./guides` | 12.6 / 5.4 | 13.3 / 5.6 | +220 | 24.4 / 10.0 | 25.2 / 10.2 | +218 |
+| `./labels` | 13.8 / 6.3 | 16.9 / 7.7 | +1427 | 13.8 / 6.3 | 16.9 / 7.7 | +1427 |
+| `./gpu` | 6.1 / 2.3 | 10.0 / 3.0 | +783 | 6.1 / 2.3 | 10.0 / 3.0 | +783 |
+| `./gpu/sinusoidal` | new | 0.3 / 0.3 | new | new | 0.3 / 0.3 | new |
+| `./gpu/wagner-6` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `./gpu/kavrayskiy-7` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `./gpu/eckert-4` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `./gpu/eckert-6` | new | 0.4 / 0.3 | new | new | 0.4 / 0.3 | new |
+| `./gpu/natural-earth-2` | new | 0.6 / 0.4 | new | new | 0.6 / 0.4 | new |
+| `./gpu/hammer` | new | 0.5 / 0.3 | new | new | 0.5 / 0.3 | new |
+| `./site` | 27.6 / 11.2 | 34.7 / 13.8 | +2583 | 27.6 / 11.2 | 34.7 / 13.8 | +2583 |
+| `/overlays drawRegions` | 34.0 / 13.9 | 35.3 / 14.5 | +615 | 49.8 / 19.7 | 51.2 / 20.4 | +618 |
+| `/overlays viewGeometry` | 37.0 / 14.8 | 37.3 / 15.0 | +161 | 48.1 / 19.1 | 48.5 / 19.3 | +162 |
+| `/overlays drawPlaneRegions` | 9.0 / 4.0 | 9.0 / 4.0 | +5 | 24.1 / 9.7 | 24.1 / 9.7 | +5 |
+| `/overlays createRegionPainter` | 60.6 / 24.6 | 62.3 / 25.4 | +801 | 76.5 / 30.4 | 78.2 / 31.2 | +799 |
+| `/editor createEditState, execute, undo, redo` | 7.8 / 2.8 | 8.0 / 2.9 | +112 | 19.8 / 7.4 | 20.1 / 7.5 | +119 |
+| `/editor decodeProject, encodeProject` | 4.7 / 2.0 | 5.0 / 2.2 | +164 | 4.7 / 2.0 | 5.0 / 2.2 | +164 |
+| `/editor VectorEditor` | 20.3 / 7.2 | 26.2 / 9.3 | +2129 | 34.0 / 12.2 | 39.8 / 14.3 | +2093 |
+| `/editor VectorEditor, sharedTopology` | new | 28.5 / 10.1 | new | new | 42.2 / 15.0 | new |
+| `/editor splitTool, joinTool` | new | 11.4 / 4.5 | new | new | 25.2 / 9.6 | new |
+| `/editor editorGesture` | new | 1.6 / 0.8 | new | new | 1.6 / 0.8 | new |
+| `/editor createSnapIndex, snapPointer` | new | 7.4 / 3.2 | new | new | 20.5 / 8.0 | new |
+| `/editor/check topologyCheck` | new | 15.0 / 6.2 | new | new | 15.0 / 6.2 | new |
+| `. projectionNames` | 6.4 / 1.7 | 10.0 / 2.5 | +798 | 6.4 / 1.7 | 10.0 / 2.5 | +798 |
+| `/projections registerExtendedProjections` | 21.4 / 6.7 | 49.2 / 16.6 | +9887 | 54.0 / 19.7 | 94.4 / 35.3 | +15604 |
+| `/overlays viewGeometry, setViewIdle, sliceIdle` | 37.2 / 14.9 | 37.6 / 15.1 | +163 | 48.4 / 19.2 | 48.7 / 19.4 | +157 |
+| `/overlays viewGeometry, cullingState` | 38.2 / 15.3 | 38.5 / 15.4 | +163 | 49.3 / 19.6 | 49.7 / 19.8 | +162 |
+| `. createProjection, normalizeCamera, registeredProjections, matchZoom` | 3.8 / 1.8 | 3.8 / 1.8 | 0 | 25.3 / 10.1 | 25.3 / 10.1 | −4 |
+| `/gpu loadGlslInverse, hasGlslInverse` | 4.9 / 1.7 | 8.8 / 2.5 | +783 | 4.9 / 1.7 | 8.8 / 2.5 | +783 |
+| `/gpu/hammer inverse` | new | 0.5 / 0.3 | new | new | 0.5 / 0.3 | new |
+| `/gpu/natural-earth-2 inverse` | new | 0.6 / 0.4 | new | new | 0.6 / 0.4 | new |
+| `/projections/interrupted-homolosine register` | new | 15.5 / 6.9 | new | new | 35.8 / 14.6 | new |
+| `/projections/interrupted-boggs register` | new | 14.8 / 6.6 | new | new | 36.0 / 14.7 | new |
+| `/projections/peirce-quincuncial register` | new | 11.0 / 4.9 | new | new | 34.0 / 13.8 | new |
+| `/projections/berghaus register` | new | 10.8 / 4.8 | new | new | 32.1 / 13.0 | new |
+| `/projections/van-der-grinten-2 register` | new | 0.5 / 0.4 | new | new | 21.8 / 8.8 | new |
+| `/projections defineInterruptedProjection` | new | 13.9 / 6.2 | new | new | 34.4 / 14.0 | new |
+| `/projections/august register` | new | 0.5 / 0.4 | new | new | 22.0 / 8.9 | new |
+| `/projections/baker register` | new | 0.7 / 0.5 | new | new | 21.8 / 8.8 | new |
+| `/projections/bottomley register` | new | 0.5 / 0.4 | new | new | 21.5 / 8.6 | new |
+| `/projections/bromley register` | new | 0.8 / 0.5 | new | new | 21.7 / 8.8 | new |
+| `/projections/collignon register` | new | 0.5 / 0.4 | new | new | 21.4 / 8.6 | new |
+| `/projections/eisenlohr register` | new | 0.5 / 0.4 | new | new | 22.9 / 9.4 | new |
+| `/projections/fahey register` | new | 0.7 / 0.5 | new | new | 21.5 / 8.6 | new |
+| `/projections/foucaut-sinusoidal register` | new | 0.5 / 0.4 | new | new | 21.8 / 8.8 | new |
+| `/projections/ginzburg-4 register` | new | 0.5 / 0.4 | new | new | 22.1 / 9.0 | new |
+| `/projections/ginzburg-5 register` | new | 0.5 / 0.3 | new | new | 22.1 / 9.0 | new |
+| `/projections/ginzburg-8 register` | new | 0.5 / 0.4 | new | new | 21.6 / 8.7 | new |
+| `/projections/gringorten-quincuncial register` | new | 10.7 / 4.8 | new | new | 33.2 / 13.6 | new |
+| `/projections/guyou register` | new | 0.5 / 0.3 | new | new | 23.6 / 9.6 | new |
+| `/projections/hill register` | new | 0.5 / 0.4 | new | new | 21.9 / 8.9 | new |
+| `/projections/homolosine register` | new | 1.5 / 0.8 | new | new | 21.9 / 8.8 | new |
+| `/projections/hufnagel register` | new | 0.5 / 0.4 | new | new | 22.4 / 9.0 | new |
+| `/projections/hyperelliptical register` | new | 0.6 / 0.4 | new | new | 22.8 / 9.2 | new |
+| `/projections/interrupted-mollweide register` | new | 15.1 / 6.7 | new | new | 35.5 / 14.5 | new |
+| `/projections/interrupted-sinusoidal register` | new | 14.8 / 6.6 | new | new | 35.2 / 14.3 | new |
+| `/projections/lagrange register` | new | 0.4 / 0.3 | new | new | 21.7 / 8.8 | new |
+| `/projections/larrivee register` | new | 0.5 / 0.3 | new | new | 21.8 / 8.8 | new |
+| `/projections/laskowski register` | new | 0.5 / 0.4 | new | new | 22.0 / 8.9 | new |
+| `/projections/rectangular-polyconic register` | new | 0.5 / 0.4 | new | new | 21.9 / 8.8 | new |
+| `/projections/van-der-grinten-3 register` | new | 0.5 / 0.4 | new | new | 21.7 / 8.7 | new |
+| `/overlays warmRegionPaths` | 32.0 / 13.0 | 33.3 / 13.6 | +604 | 47.8 / 18.8 | 49.2 / 19.4 | +617 |
+| `/overlays cullingState` | 10.2 / 4.2 | 10.6 / 4.4 | +144 | 21.3 / 8.6 | 21.7 / 8.7 | +142 |
+| `/overlays pointInView` | 13.9 / 5.7 | 14.2 / 5.9 | +157 | 25.0 / 10.1 | 25.3 / 10.2 | +163 |
+| `/overlays viewGeometry, pointInView` | 37.3 / 14.9 | 37.6 / 15.1 | +165 | 48.4 / 19.3 | 48.8 / 19.4 | +163 |
+| `. projectionLabels` | 3.5 / 1.5 | 5.5 / 2.3 | +736 | 3.5 / 1.5 | 5.5 / 2.3 | +736 |
+| `/overlays featurePaths` | 1.8 / 0.9 | 2.7 / 1.3 | +397 | 16.8 / 6.6 | 17.7 / 7.0 | +391 |
+| `/raster createMapRaster` | 2.0 / 1.0 | 2.0 / 1.0 | +6 | 2.0 / 1.0 | 2.0 / 1.0 | +6 |
+| `/raster/worker serveMapRaster` | 5.7 / 2.6 | 5.8 / 2.7 | +59 | 28.3 / 11.3 | 28.4 / 11.4 | +52 |
+| `/view/interact createCameraController` | 3.4 / 1.7 | 4.4 / 2.0 | +363 | 3.4 / 1.7 | 4.4 / 2.0 | +363 |
+| `/view/interact mountCameraView` | 8.9 / 3.8 | 9.9 / 4.1 | +360 | 8.9 / 3.8 | 9.9 / 4.1 | +360 |
+| `/view/interact rotatingCameras, mapCameras` | new | 6.3 / 2.8 | new | new | 27.7 / 11.1 | new |
+| `/view/interact rotateGesture` | new | 1.4 / 0.7 | new | new | 1.4 / 0.7 | new |
+| `/view/interact attachGestures, dragPan, pinchZoom, wheelZoom` | 3.5 / 1.5 | 3.5 / 1.5 | +7 | 3.5 / 1.5 | 3.5 / 1.5 | +7 |
+| `/content/seeds seedPartition` | 17.4 / 7.4 | 19.2 / 8.1 | +699 | 17.4 / 7.4 | 19.2 / 8.1 | +699 |
+| `/labels layoutLabels, gridLabelIndex` | 2.5 / 1.3 | 3.0 / 1.6 | +280 | 2.5 / 1.3 | 3.0 / 1.6 | +280 |
+| `/labels layoutLabels, regionLabelAnchors, regionLabelCandidates` | 9.1 / 4.2 | 9.7 / 4.4 | +269 | 9.1 / 4.2 | 9.7 / 4.4 | +269 |
+| `/site routeVercel, lintVercelConfig` | 5.7 / 2.6 | 6.5 / 2.8 | +265 | 5.7 / 2.6 | 6.5 / 2.8 | +265 |
+| `/site runSmoke` | 9.3 / 4.1 | 10.1 / 4.4 | +257 | 9.3 / 4.1 | 10.1 / 4.4 | +257 |
+| `/overlays woundForSphere` | 0.5 / 0.3 | 1.3 / 0.7 | +372 | 0.5 / 0.3 | 1.3 / 0.7 | +371 |
+| `/labels layoutLabels` | 2.4 / 1.3 | 3.0 / 1.6 | +282 | 2.4 / 1.3 | 3.0 / 1.6 | +282 |
+| `/labels graticuleLabelRequests` | 2.9 / 1.6 | 3.5 / 1.9 | +287 | 2.9 / 1.6 | 3.5 / 1.9 | +287 |
+| `/labels curvedLabelCandidates, glyphAdvances, drawGlyphs` | new | 2.0 / 1.1 | new | new | 2.0 / 1.1 | new |
+| `/overlays createRegionPainter, drawPlaneRegions` | 68.0 / 27.3 | 69.8 / 28.1 | +741 | 84.0 / 33.1 | 85.7 / 33.9 | +795 |
+| `/overlays drawRegions, drawPlaneRegions` | 34.1 / 13.9 | 35.4 / 14.5 | +612 | 49.9 / 19.8 | 51.2 / 20.4 | +611 |
+| `/guides subsolarPoint, starDirection` | new | 0.7 / 0.4 | new | new | 0.6 / 0.4 | new |
+| `/geodesy/bodies bodyShape` | new | 2.7 / 1.5 | new | new | 2.7 / 1.5 | new |
+| `/content/sphere-surface sphereSurface` | 2.2 / 1.1 | 3.6 / 1.7 | +622 | 2.2 / 1.1 | 3.6 / 1.7 | +622 |
+| `/content buildSearchIndex, searchContent, searchDocumentsOf` | 7.4 / 3.3 | 7.4 / 3.3 | +19 | 7.4 / 3.3 | 7.4 / 3.3 | +19 |
+| `/content createScanSearch` | 4.3 / 2.2 | 4.4 / 2.2 | +28 | 4.3 / 2.2 | 4.4 / 2.2 | +28 |
+| `/content/search-facets searchFacetsOf, facetFilter` | new | 3.5 / 1.4 | new | new | 3.5 / 1.4 | new |
+| `/content/search-facets facetFilter` | new | 0.6 / 0.4 | new | new | 0.6 / 0.4 | new |
+| `/react/model PlacementBadge` | new | 1.7 / 0.9 | new | new | 1.7 / 0.9 | new |
+| `/react/model VerificationMark` | new | 0.9 / 0.5 | new | new | 0.9 / 0.5 | new |
+| `/react/model LocatorCite` | new | 3.2 / 1.6 | new | new | 3.2 / 1.6 | new |
+| `/react/model NameCard` | new | 4.8 / 2.1 | new | new | 4.8 / 2.1 | new |
+| `/react/model TimeText, EraList` | new | 6.5 / 2.9 | new | new | 6.5 / 2.9 | new |
+| `/react/model NestingDiagram` | new | 4.4 / 2.3 | new | new | 4.4 / 2.3 | new |
+| `/site routeVercel` | 2.6 / 1.3 | 3.5 / 1.5 | +271 | 2.6 / 1.3 | 3.5 / 1.5 | +271 |
+| `/site runSiteChecks` | 14.4 / 6.0 | 19.5 / 8.0 | +1952 | 14.4 / 6.0 | 19.5 / 8.0 | +1952 |
+| `/site measureFirstScreen` | new | 4.0 / 1.9 | new | new | 4.0 / 1.9 | new |
+| `/site measureSite` | new | 7.4 / 3.2 | new | new | 7.4 / 3.2 | new |
+| `/overlays drawRegions, frames: Equal Earth + orthographic` | 34.2 / 14.0 | 35.5 / 14.6 | +598 | 50.0 / 19.8 | 51.3 / 20.4 | +618 |
+| `/overlays drawRegions, frames: equirectangular` | 34.1 / 14.0 | 35.5 / 14.6 | +609 | 50.0 / 19.8 | 51.3 / 20.4 | +617 |
+| `/overlays drawRegions, frames: all thirteen` | 37.6 / 15.2 | 38.9 / 15.8 | +599 | 53.0 / 20.9 | 54.4 / 21.5 | +599 |
+| `/overlays viewGeometry, frames: Equal Earth + orthographic` | 37.1 / 14.9 | 37.5 / 15.1 | +166 | 48.3 / 19.2 | 48.6 / 19.4 | +170 |
+| `/overlays viewGeometry, frames: equirectangular` | 37.1 / 14.9 | 37.4 / 15.1 | +173 | 48.2 / 19.2 | 48.6 / 19.4 | +168 |
+| `/overlays viewGeometry, frames: all thirteen` | 40.5 / 16.1 | 40.9 / 16.2 | +154 | 51.3 / 20.3 | 51.7 / 20.5 | +159 |
+
 ## 0.16.0 and 0.17.0
 
 Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.16.0 as
