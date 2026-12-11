@@ -66,10 +66,10 @@ export interface RegionStyle {
   seams?: (ax: number, ay: number, bx: number, by: number) => boolean
   /**
    * How rings that wind round a pole are read under a projection of a sphere (0.18.0, `PolarRings` of `./overlays`):
-   * default `nearer`, `d3` for caps larger than a hemisphere wound as d3 reads them, false as before 0.18.0.
-   * `drawRegions` only.
+   * default `nearer`, `d3` for caps larger than a hemisphere wound as d3 reads them, `north` or `south` for the cap
+   * round that pole (0.19.0), a function to choose per geometry, false as before 0.18.0. `drawRegions` only.
    */
-  polar?: 'nearer' | 'd3' | false
+  polar?: import('./regions').PolarRings
 }
 
 const SETTINGS = ['scale', 'translate', 'rotate', 'center', 'angle', 'parallels', 'precision', 'clipAngle', 'clipExtent', 'reflectX', 'reflectY'] as const

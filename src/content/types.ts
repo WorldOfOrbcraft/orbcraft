@@ -371,9 +371,17 @@ export interface WorldFrame {
  *   counter-clockwise (default 0).
  * - `body`: the child is a body (a planet in a system plane) that is one point of the parent, at
  *   `position`; positions on it go up to that point and nothing comes down.
+ * - `cylindrical` (0.19.0, #149): a plane child is a cylindrical chart of a sphere parent, true to
+ *   scale along `standardParallel` (degrees, default 0): `equirectangular` (plate carrée,
+ *   x = Δλ·cos φ1, y = φ), `mercator`, `equal-area` (Lambert, Behrmann, Gall–Peters by their
+ *   parallel) or `miller`. Plane point `origin` (default [0, 0]) is `centralMeridian` (default 0)
+ *   on the equator, and a plane unit is 1/`unitsPerDegree` of a degree of arc along the standard
+ *   parallel (default 1: units are degrees, as a chart drawn in degrees of latitude); no radius is
+ *   needed. Longitudes wrap round `centralMeridian`; Mercator has no counterpart at the poles.
  */
 export type FrameLink =
   | {kind: 'local-plane'; projection: 'azimuthal-equidistant' | 'orthographic' | 'azimuthal-equal-area' | 'stereographic' | 'gnomonic'; center: LonLat; origin?: LonLat; metresPerUnit: number; rotation?: number}
+  | {kind: 'cylindrical'; projection: 'equirectangular' | 'mercator' | 'equal-area' | 'miller'; standardParallel?: number; centralMeridian?: number; origin?: LonLat; unitsPerDegree?: number}
   | {kind: 'affine'; origin: LonLat; scale: number; rotation?: number}
   | {kind: 'body'}
 

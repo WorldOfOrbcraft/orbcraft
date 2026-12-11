@@ -49,6 +49,11 @@ export interface MapRasterService<D, P> {
    * which may be async) and `createPlaneProjection` for {kind: 'plane'}.
    */
   projection?(spec: RasterProjection, viewport: Viewport): GeoProjection | Promise<GeoProjection>
+  /**
+   * Answers `pick` for the last frame itself (0.19.0), from its projection and data (a region painter's `pick`, an
+   * index of points): the id, or null for nothing. Return undefined to fall back on the hits `draw` returned.
+   */
+  pick?(pixel: [number, number], frame: RasterDraw<D, P>, tolerance: number): string | null | undefined
 }
 /** The Worker's global scope, or a port. */
 export interface RasterScope {
@@ -80,7 +85,7 @@ const makeProjection = (spec: RasterProjection, viewport: Viewport): GeoProjecti
 export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, scope: RasterScope = globalThis as unknown as RasterScope): void {
   const data = new Map<string, D>()
   let canvas: OffscreenCanvas | null = null, ctx: OffscreenCanvasRenderingContext2D | null = null
-  let hits: readonly RasterHit[] = [], hitFrame = 0, decodeMs = 0
+  let hits: readonly RasterHit[] = [], hitFrame = 0, decodeMs = 0, lastDraw: RasterDraw<D, P> | null = null
   const reply = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer)
   // One message at a time, in order: a load finishes decoding before the render after it draws.
   let chain: Promise<unknown> = Promise.resolve()
@@ -123,7 +128,9 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
         ctx.clearRect(0, 0, w, h)
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
         ctx.save()
-        const found = service.draw(ctx, {projection, viewport: request.viewport, pixelRatio: ratio, params: request.params as P, data, request: request as RasterRequest<P>})
+        const frame: RasterDraw<D, P> = {projection, viewport: request.viewport, pixelRatio: ratio, params: request.params as P, data, request: request as RasterRequest<P>}
+        const found = service.draw(ctx, frame)
+        lastDraw = frame
         ctx.restore()
         const drawn = found && !Array.isArray(found) ? found as RasterDrawn : null
         hits = (drawn ? drawn.hits : found as readonly RasterHit[] | void) ?? []; hitFrame = message.id
@@ -133,7 +140,9 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
       }
       case 'pick': {
         let id: string | null = null
-        if (ctx && message.frame === hitFrame) {
+        const own = service.pick && lastDraw && message.frame === hitFrame ? service.pick(message.pixel, lastDraw, message.tolerance ?? 0) : undefined
+        if (own !== undefined) id = own
+        else if (ctx && message.frame === hitFrame) {
           // CSS pixels against paths in CSS pixels, the transform reset: as `hitPath` does on the page.
           const i = hitPath(ctx, hits, message.pixel[0], message.pixel[1], message.tolerance ?? 0)
           if (i >= 0) id = hits[i].id
