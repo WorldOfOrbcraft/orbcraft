@@ -5,6 +5,13 @@ export function localized(text: LocalizedText | undefined, language: keyof Local
   return (language === 'zh' ? text.zh : undefined) ?? text.en
 }
 
+/**
+ * The ref a claim about a whole region layer names as its `subject`: the layer's own `ref`, or
+ * `regionLayers/<id>` (the path search documents use for a layer) without one (0.16.0).
+ */
+export function regionLayerRef(layer: {id: string; ref?: ContentRef}): ContentRef {
+  return layer.ref ?? `regionLayers/${layer.id}`
+}
 export function makeRef(producer: string, type: string, id: string): ContentRef {
   if (!/^[a-z][a-z0-9-]*$/.test(producer) || !/^[a-z][a-z0-9-]*$/.test(type)) throw new RangeError('Producer and type are lower-case slugs')
   return `${producer}:${type}:${id}`

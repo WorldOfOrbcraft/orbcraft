@@ -90,11 +90,17 @@ export type ClaimNature = 'scientific' | 'editorial' | 'illustrative'
 export type Confidence = 'high' | 'medium' | 'low' | 'contested'
 export interface Claim {
   id: string
+  /** What the claim is about: an entity, event, region... or a region layer as a whole (`regionLayerRef`). */
   subject: ContentRef
   statement: LocalizedText
   nature: ClaimNature
   confidence: Confidence
   links: ClaimLink[]
+  /**
+   * The statement is a verbatim quotation in the language it was written in (a line of the
+   * story): it is not translated, and `auditContentPack` does not ask for a translation (0.16.0).
+   */
+  verbatim?: boolean
 }
 
 export type ChronoRank = 'eon' | 'era' | 'period' | 'subperiod' | 'epoch' | 'subepoch' | 'age' | 'subage'
@@ -312,6 +318,12 @@ export interface RegionSimplification {
 }
 export interface RegionLayer {
   id: string
+  /**
+   * Identity of the partition as a whole (0.16.0), for claims about all of it: a claim whose
+   * `subject` is this ref (or, without one, `regionLayers/<id>`: `regionLayerRef`) is about the
+   * layer, and `auditContentPack` counts it as defined.
+   */
+  ref?: ContentRef
   title: LocalizedText
   frame?: string
   refinement?: RegionRefinement
