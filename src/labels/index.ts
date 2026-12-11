@@ -10,3 +10,5 @@ export {labelProjector, pointLabelCandidates, lineLabelCandidates, POINT_LABEL_P
 export {regionLabelAnchors, regionLabelCandidates,
   type RegionLabelAnchor, type RegionAnchorGenerator, type RegionAnchorOptions, type RegionCandidateOptions} from './regions'
 export {graticuleLabelRequests, graticuleRuns, type GraticuleLabelData, type GraticuleRequestOptions} from './graticule'
+// Text along curves and turned text (0.18.0): a box round each glyph (`LabelRequest.parts`), so the grid index serves.
+export {curvedLabelCandidates, glyphAdvances, drawGlyphs, type CurvedLabelCandidates, type CurvedLabelOptions} from './curved'

@@ -53,7 +53,8 @@ test('/labels takes only what it needs', async () => {
     'lineLabelCandidates', 'regionLabelAnchors', 'regionLabelCandidates', 'graticuleLabelRequests', 'graticuleRuns'])
   const sizes = {layout: gzip(layout), points: gzip(points), regions: gzip(regions), graticule: gzip(graticule), all: gzip(all)}
   console.log(JSON.stringify({gzip: sizes, min: {layout: layout.length, points: points.length, regions: regions.length, graticule: graticule.length, all: all.length}}))
-  expect(sizes.layout).toBeLessThan(1500)
+  // 0.18.0 (docs/render-0180.md): `parts` and per-request `gap` add about 280 B.
+  expect(sizes.layout).toBeLessThan(1600)
   expect(sizes.points).toBeLessThan(2000)
   // The region anchors bring the pole search of /content (regionLabelPoint) and nothing else of /content.
   expect(regions).not.toContain('checkRegionTopology')
