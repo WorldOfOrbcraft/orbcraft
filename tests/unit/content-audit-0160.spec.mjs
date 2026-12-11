@@ -73,7 +73,9 @@ test('regionLayerRef, and the layer ref in search documents', () => {
 // options do what the sites asked for.
 const LOVECRAFT = 'D:/repo/lovecraft-atlas/public/data/lovecraft-atlas.pack.json'
 test.skipIf(!existsSync(LOVECRAFT))('lovecraft-atlas: quotations and works', () => {
-  const p = JSON.parse(readFileSync(LOVECRAFT, 'utf8'))
+  // The site marks its quotations verbatim itself since it took 0.17.0: take the marks off to audit the pack as it was.
+  const read = JSON.parse(readFileSync(LOVECRAFT, 'utf8'))
+  const p = {...read, claims: read.claims.map(({verbatim, ...c}) => c)}
   const before = auditContentPack(p)
   expect(before.issueCounts['missing-translation']).toBeGreaterThan(0)
   const quoted = {...p, claims: p.claims.map(c => /^“/.test(c.statement.en) && !c.statement.zh ? {...c, verbatim: true} : c)}
