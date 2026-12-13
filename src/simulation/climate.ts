@@ -1,3 +1,4 @@
+import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
 import {fillAliasColumn, neighbour, sphereGridGeometry, stepM, type SphereGridGeometry} from './sphereGrid'
 
@@ -47,8 +48,7 @@ export function solarLongitudeAt(fraction: number, orbit: OrbitalParameters): nu
   const e = orbit.eccentricity, varpi = orbit.perihelionLongitudeDeg * rad
   const anomaly = (v: number) => {const E = 2 * Math.atan(Math.sqrt((1 - e) / (1 + e)) * Math.tan(v / 2)); return E - e * Math.sin(E)}
   const M = anomaly(-varpi) + 2 * Math.PI * fraction
-  let E = M
-  for (let k = 0; k < 50; k++) {const step = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= step; if (Math.abs(step) < 1e-14) break}
+  const E = eccentricAnomaly(M,e)
   const v = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2))
   return ((v + varpi) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)
 }
@@ -79,11 +79,11 @@ export interface IllustrativeClimateOptions {
   orbit: OrbitalParameters
   /** Nodes at or below this elevation (and noData/NaN) are ocean. Default 0. */
   seaLevelM?: number
-  /** Number of equal periods per orbit. Default 12; Köppen classification needs 12. */
+  /** Number of equal periods per orbit. Default 12; KÃ¶ppen classification needs 12. */
   periods?: number
   /** Planetary albedo. Default 0.3. */
   albedo?: number
-  /** Outgoing longwave radiation OLR = A + B T(°C), W/m^2. Defaults A = 203.3, B = 2.09 (North, Cahalan & Coakley 1981, Rev. Geophys. 19). */
+  /** Outgoing longwave radiation OLR = A + B T(Â°C), W/m^2. Defaults A = 203.3, B = 2.09 (North, Cahalan & Coakley 1981, Rev. Geophys. 19). */
   olrA?: number
   olrB?: number
   /** 0 keeps each latitude at local radiative balance, 1 makes temperature uniform. Default 0.6. Illustrative stand-in for heat transport. */
@@ -122,7 +122,7 @@ export interface IllustrativeClimate {
   periods: number
   /** 1 for land nodes. */
   land: Uint8Array
-  /** Period-major: value of period p at node i is `[p * width * height + i]`. °C. */
+  /** Period-major: value of period p at node i is `[p * width * height + i]`. Â°C. */
   temperatureC: Float32Array
   /** Period-major precipitation in mm per period. */
   precipitationMm: Float32Array
