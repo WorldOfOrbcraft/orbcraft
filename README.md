@@ -54,6 +54,8 @@ console.log(project([0, 0]), project([180, 0]))
 
 ## 本地开发
 
+**开发版 · 日食观测台**　启动开发服务器后打开 `/orbits.html`。点击「零时刻」，把观测纬度从赤道移到北纬 15°，观察全食转为偏食。用 J 反向播放，K 和 L 改变速度。详见[轨道与地表光照](docs/guides/orbits.md)。此功能尚未包含在上面的 0.22.0 安装包中。
+
 使用 Bun 1.4.4。完整发布包测试还需要 Node 24、Chromium 和 npm registry 访问。
 
 ```sh

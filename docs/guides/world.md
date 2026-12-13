@@ -79,7 +79,9 @@ console.log(state.features.length)
 
 `sphereGridGeometry(grid: Pick<ElevationGridView, "width" | "height" | "bounds">, radiusM: number): SphereGridGeometry`
 
-<details><summary>展开 57 个导出名称</summary>
+开发版新增[轨道、日食和直射辐照度](orbits.md)。以下清单包含这些新增项，0.22.0 安装包仍提供原来的 57 项。
+
+<details><summary>展开 65 个导出名称</summary>
 
 **运行时**
 
@@ -91,7 +93,11 @@ console.log(state.features.length)
 
 `WHITTAKER_BIOMES`、`WHITTAKER_COLORS`、`whittakerBiome`、`whittakerLayer`
 
+`ellipticOrbit`、`surfaceObserver`、`stellarOccultation`、`groundIrradiance`
+
 **仅类型**
+
+`EllipticOrbit`、`OrbitVector`、`UniformSpin`、`ObservedSource`
 
 `ClassLayerStyle`、`DInfinityDirections`、`DrainageAnalysis`、`DrainageBasin`、`DrainageOptions`、`FilledSurface`、`HydrologyOptions`、`IllustrativeClimate`、`IllustrativeClimateOptions`、`KinematicPlate`
 

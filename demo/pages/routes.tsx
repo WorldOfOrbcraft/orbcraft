@@ -5,6 +5,13 @@ import { HostPage } from "./host";
 import { StellarisPage } from "./stellaris";
 
 export const pages = {
+  orbits: {
+    title: "Orbcraft · 日食观测台",
+    lang: "zh-CN",
+    entry: "/demo/orbits.ts",
+    css: "/demo/pages/orbits.css",
+    body: <main id="observatory" />,
+  },
   editing: {
     title: "Orbcraft · 矢量编辑",
     lang: "zh-CN",
