@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.21.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.21.0.tgz
+gh release download v0.22.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.22.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,12 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.22.0
+
+- `painter.labelAnchors(id, regionLabelAnchors)` 按需解码单个区域，与点选共用源几何。按生成函数缓存，返回的锚点只读。使用自定义策略时复用同一个函数，策略变化时换新函数。
+- `./overlays/cloud` 提供 `createPointCloud`。每帧调用 `update` 投影并剔除视野外点。按源索引读取 `screen`，隐藏点写为 NaN。不同样式用 `paint` 保序绘制，同色不透明点用 `fill` 合并路径。`pick` 按屏幕距离选择可见点。
+- `./content/hex` 提供 `hexLattice` 与 `hexPartition`。q 表示平顶列偏移，r 表示尖顶行偏移，odd 或 even 指定偏移的奇偶。size 是外接圆半径，坐标和距离使用调用方的平面单位与格数。多源扩张遇到等距格按种子顺序决定归属，结果是推算分区。
 
 ### 0.21.0
 

@@ -10,6 +10,8 @@ The lockfile verifies package integrity during a clean install.
 | Entry | Contract |
 |---|---|
 | root | definePlanet, named Camera, the projection registry and its five core projections, quality presets, geometry, module composition |
+| /content/hex | Offset hex lattice, exact shared integer corners, planar centre and inverse, neighbours, distance and bounded multi-source partition. |
+| /overlays/cloud | Reusable screen coordinates, visibility, ordered or uniform canvas rendering and nearest visible point picking. Buffers are valid until the next update. |
 | /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup. `createDrawMarker` records the first completed frame per view or page (0.21.0) |
 | /view/interact | Camera controller over any camera model (maps of a sphere, plane frames, a site's own), transitions and inertia, gestures as a list, `mountCameraView` (0.17.0) |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |

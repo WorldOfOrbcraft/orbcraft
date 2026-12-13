@@ -406,6 +406,9 @@ export interface RegionPaintResult {
   transformed: boolean
 }
 export interface RegionPainter {
+  /** Full-resolution label anchors by region id. Pass regionLabelAnchors from ./labels
+   * or another stable generator. Results are shared and must be treated as read-only. */
+  labelAnchors<T>(id: string, generate: (geometry: Polygon | MultiPolygon) => T[]): readonly T[]
   /**
    * Draws the partition: fills, then every border once, then the hovered and selected outlines
    * and the labels that fit, the regions with the most room first. Draws in the coordinates of
@@ -680,12 +683,17 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
 
   // The source geometry, for picking and label points.
   let full: RegionLayer | null = plain
-  const sourceLayer = (): RegionLayer => full ??= {...layer, regions: regions.map(region => {
-    const {type, arcs: refs, ...info} = region
-    return {...info, geometry: topologyGeometry(topology, {type, arcs: refs})}
-  })}
+  const decoded: Region[] = []
+  const sourceRegion = (i: number): Region => {
+    if (full) return full.regions[i]
+    if (decoded[i]) return decoded[i]
+    const {type, arcs: refs, ...info} = regions[i]
+    return decoded[i] = {...info, geometry: topologyGeometry(topology, {type, arcs: refs})}
+  }
+  const sourceLayer = (): RegionLayer => full ??= {...layer, regions: regions.map((_, i) => sourceRegion(i))}
+  const generated = new WeakMap<object, (readonly unknown[] | undefined)[]>()
   const anchors: ({point: Position; distance: number} | null | undefined)[] = new Array(count)
-  const anchorOf = (i: number) => anchors[i] === undefined ? anchors[i] = regionLabelPoint(sourceLayer().regions[i]) : anchors[i]
+  const anchorOf = (i: number) => anchors[i] === undefined ? anchors[i] = regionLabelPoint(sourceRegion(i)) : anchors[i]
   const widths = new Map<string, number>()
 
   const viewFor = (ctx: Painter, projection: GeoProjection): View | null => {
@@ -905,6 +913,13 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
   }
 
   return {
+    labelAnchors<T>(id: string, generate: (geometry: Polygon | MultiPolygon) => T[]): readonly T[] {
+      const i = byId.get(id)
+      if (i === undefined) return []
+      let cache = generated.get(generate)
+      if (!cache) generated.set(generate, cache = [])
+      return (cache[i] ??= generate(sourceRegion(i).geometry)) as readonly T[]
+    },
     draw(ctx, projection, style = {}) {
       const view = viewFor(ctx, projection)
       if (!view) return {level: 0, regions: 0, labels: 0, transformed: false}

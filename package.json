@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {
     "type": "git",
@@ -123,6 +123,14 @@
     "./content/repair": {
       "types": "./dist/types/content/repair.d.ts",
       "import": "./dist/content-repair.js"
+    },
+    "./content/hex": {
+      "types": "./dist/types/content/hex.d.ts",
+      "import": "./dist/content-hex.js"
+    },
+    "./overlays/cloud": {
+      "types": "./dist/types/overlays/cloud.d.ts",
+      "import": "./dist/overlays-cloud.js"
     },
     "./content/union": {
       "types": "./dist/types/content/union.d.ts",
