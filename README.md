@@ -7,8 +7,8 @@
 安装预构建的版本包：
 
 ```sh
-gh release download v0.20.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.20.0.tgz
+gh release download v0.21.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.21.0.tgz
 ```
 
 核心投影、地形计算、编辑和模拟可直接使用。以下功能需要在宿主一并安装对应依赖。
@@ -105,6 +105,14 @@ LOD、批量点与可嵌入 PlanetObject。相机、地形、矢量与图层由�
 `bun run perf:sites --config sites.json` 用同一方法访问各站点的页面（每次访问都是空缓存的新浏览器上下文），报告 LCP、FCP、CLS、阻塞时间、最长任务、请求数和传输量；`mobile` 档按 Lighthouse 在浏览器内施加的慢速 4G 与四倍降速处理器，`desktop` 档为 40 毫秒延迟和 10 Mbit/s。数字以本机处理器为单位，只在同一台空闲机器上的各次运行之间比较。配置写法见 `tools/perf/site.mjs` 开头。
 
 ## 版本说明
+
+### 0.21.0
+
+- 修复直接在浏览器加载 `simulation.js` 的回归。水文计算单独导入环归属算法，不再间接加载三角剖分依赖。原有 `./content/union` 导出保持不变。
+- 无裁剪框的圆锥投影保留完整边界描边，避免高倍缩放时的抗锯齿差异。区域填充仍按视野筛选。
+- `orbcraft-site size` 同时报告首屏和整个输出目录的体积。后者包含压缩副本，不计入首屏预算。**配置变化**：`firstScreen.include` 中任何未命中的项都会报错。HTML 模式可用 `include: ['MapPage']` 匹配 `MapPage-XXXXXXXX.js`，自定义文件名请用正则。manifest 模式继续按键、名称、源路径或文件匹配。
+- `./view` 新增 `createDrawMarker()`。在视图初始化时创建回调，首帧数据就绪后调用。每个视图只记一次 `map-drawn`。多个视图共享首次标记时用 `createDrawMarker('map-drawn', 'page')`。
+- `./data/bytes` 的 `fetchBytes` 可设置 `maximumBytes` 和 `maximumEncodedBytes`。前者限制解码结果，后者限制浏览器交给应用的响应体，默认沿用前者。不传时保持原行为。内置 gzip 在解压时检查上限，第三方解码器需要自行限制中间分配。
 
 ### 0.20.0
 

@@ -110,3 +110,13 @@ export async function runAfterFirstPaint<T>(tasks: readonly (() => T | Promise<T
   }
   return results
 }
+
+/** Call on each complete frame. One mark per callback, optionally shared across this page's views. */
+export function createDrawMarker(name = 'map-drawn', scope: 'view' | 'page' = 'view'): () => void {
+  let done = false
+  return () => {
+    if (done || typeof performance === 'undefined') return
+    if (scope === 'view' || !performance.getEntriesByName(name, 'mark').length) performance.mark(name)
+    done = true
+  }
+}

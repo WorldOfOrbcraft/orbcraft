@@ -110,8 +110,10 @@ async function main() {
   if (command === 'size') {
     const precompressed = config.vercel === false ? undefined : site.precompressedFolders(config.vercel ?? {}).map(folder => folder.path)
     const report = site.measureFirstScreen(dir, {precompressed, ...(config.firstScreen || {})})
-    if (args.json) console.log(JSON.stringify(report, null, 2))
+    const upload = site.uploadSize(dir)
+    if (args.json) console.log(JSON.stringify({...report, upload}, null, 2))
     else {
+      console.log('upload: ' + upload.files + ' files, ' + kib(upload.bytes))
       for (const file of report.files) console.log(`${kib(file.size).padStart(10)}  ${kib(file.raw).padStart(10)} raw  ${file.path}`)
       print(report.issues)
       const limit = report.budget.total === undefined ? '' : ` of ${kib(report.budget.total)}`
