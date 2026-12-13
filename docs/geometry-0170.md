@@ -1,4 +1,19 @@
-# Spherical geometry, masks, encodings and levels (0.17.0)
+# 球面掩膜与多级几何
+
+[当前指南 · 区域拓扑与离散网格](guides/geometry.md) · [手册](README.md)
+
+先裁切掩膜，再为共享边生成细节级别，最后编码。保留最高精度源。
+
+**验收方法**　解码各级数据，检查环方向、洞、共享边和对象 ID。
+
+## 相关入口
+
+[`./content/sphere-surface`](guides/geometry.md#content-sphere-surface) · [`./content/levels`](guides/geometry.md#content-levels) · [`./content`](guides/content.md#content)
+
+<details>
+<summary>历史资料 · Spherical geometry, masks, encodings and levels (0.17.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-geometry-0170`, from `next` at ad5df2f (0.16.0). Backlog #103, #104, #106, #108, #110, #111, #112 and the
 rest of #83, raised by the snaiad, teyvat, dune, hyborian, serina, westeros and continent atlases. The requests were
@@ -262,3 +277,5 @@ New: `src/content/levels.ts`, `src/content/sphereSurface.ts`, `src/geodesy/spher
 `src/content/seeds.ts`, `src/content/antimeridian.ts`, `src/content/refine.ts`, `src/content/encode.ts`,
 `src/content/repair.ts`, `src/geodesy/sphere.ts`, `src/geometry/winding.ts` (now a wrapper of the geodesy core, for
 `ringWinding` of #111), `package.json` (two exports), `tests/browser/package.spec.mjs` (the two entries in its list).
+
+</details>

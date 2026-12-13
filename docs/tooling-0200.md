@@ -1,4 +1,19 @@
-# Measuring and the asset pipeline (0.20.0, lib-tooling-0200)
+# 资源处理与交互测量
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+先固定资源版本，再分别测量首屏和一次完整拖动。记录节流、缓存与视口。
+
+**验收方法**　比较处理前后的传输量和解码成本，单独标出失败或缺失的运行。
+
+## 相关入口
+
+[`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps)
+
+<details>
+<summary>历史资料 · Measuring and the asset pipeline (0.20.0, lib-tooling-0200)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 What the sites reported about `orbcraft-phone-perf`, `./perf` and their binary assets after adopting 0.17.0 (lib-backlog
 #157, #163, #169, #176, #177), made general: one way to serve a build for every command, one description of interaction
@@ -185,3 +200,5 @@ Before this branch none of the three could be measured with `--dist` (their scri
 
 lovecraft's page sets no `map-drawn` mark, so its steps ran 1.5 s after load while the map was still being built (its
 TBT); pass its own mark with `--mark`, or add the mark, before comparing its interaction numbers.
+
+</details>

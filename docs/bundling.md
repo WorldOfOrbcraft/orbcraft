@@ -1,4 +1,19 @@
-# Bundling: d3 in chunks loaded on demand
+# 让可选地图按需加载
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+在构建配置中启用 `splitModules()`，把低频投影移到异步入口。保留一份未拆分的生产构建作基线。
+
+**验收方法**　比较冷启动传输量、首次切换等待时间与重复依赖大小。拆分粒度以实测为准。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./projections`](guides/map.md#projections)
+
+<details>
+<summary>历史资料 · Bundling: d3 in chunks loaded on demand</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 A site that loads `/projections` or `/editor` on demand found the d3 functions only those use in
 the chunk its first screen loads: Stellaris +4.9 kB gzip in the galaxy page's shared chunk,
@@ -547,3 +562,5 @@ In the unit tests, `tests/unit/bundler-split.spec.mjs` has two size checks:
 - Under Rollup, lazy `/projections` or `/editor` adds no byte of d3 to the first screen.
 - Under Vite 8, minified, lazy `/projections` adds at most 450 B gzip, and more than 800 B without
   the plugin.
+
+</details>

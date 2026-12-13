@@ -1,4 +1,19 @@
-# Graticule labels and the select tool in 0.15.6
+# 经纬网文字与选择
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+先确定网线和边框交点，再按可用间距筛选文字。
+
+**验收方法**　使用较长的本地化方向词检查四角重叠，并确认文字不会误触编辑工具。
+
+## 相关入口
+
+[`./labels`](guides/interaction.md#labels) · [`./guides`](guides/map.md#guides) · [`./overlays`](guides/interaction.md#overlays)
+
+<details>
+<summary>历史资料 · Graticule labels and the select tool in 0.15.6</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `labels-0156`, from `next` at ca94858 (0.15.5). Issues #54, #55, the labels of #56, #50 and #52.
 Files: `src/guides/graticule.ts`, `src/editor/controller.ts`; tests `tests/unit/graticule-labels-0156.spec.mjs`,
@@ -110,3 +125,5 @@ redo` and `pickFeature, snapPointer` to their 0.15.5 bytes and proves they carry
   inwards.
 - **Homo**: `linesAt()` and its cache become one `graticule({step: [10, 10]})` and `step: [meridianStep, parallelStep]`.
 - **Azeroth**: the line that restores the selection after an empty press becomes `keepSelection: true`.
+
+</details>

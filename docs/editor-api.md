@@ -1,4 +1,19 @@
-# Editor and projection APIs asked for by the sites
+# 编辑器如何连接投影
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+先用当前相机把屏幕点反算为地理坐标。反算失败时结束预览，保留最后一个有效点。
+
+**验收方法**　在球缘拖出可见范围再返回，检查是否产生跳到零经线的多余顶点。
+
+## 相关入口
+
+[`./editor`](guides/world.md#editor) · [`.`](guides/map.md#core) · [`./view/interact`](guides/interaction.md#view-interact)
+
+<details>
+<summary>历史资料 · Editor and projection APIs asked for by the sites</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Contract of what was added in 0.15.3 (`docs/integration-contract.md`, "Added in 0.15.3") for the atlas sites (Azeroth: plane maps, click versus drag, a
 preview of the next segment, projection menus, fitting the world; Arda: loading two azimuthal maps on demand). Every
@@ -192,3 +207,5 @@ later; gzip / brotli bytes):
 What the importer still gains with the entries is `registerProjection` itself, an export line for
 `geoProjection` and `visiblePointProjector`, and the page's own two `import()` calls; a unit test bounds it by
 200 B gzip and checks that d3's scales of the two (124.75, 79.4188) are not in it.
+
+</details>

@@ -1,4 +1,19 @@
-# /bundler in 0.15.7: names after the copy, short copies, the guard on Vite 8.4, Brotli 11, two ways to register
+# 构建后校验块名
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+复制和压缩结束后，从最终目录读取清单，再沿静态依赖计算首屏。
+
+**验收方法**　换一次构建哈希，检查报告能否找到新文件，并核对 Brotli 产物实际大小。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site)
+
+<details>
+<summary>历史资料 · /bundler in 0.15.7: names after the copy, short copies, the guard on Vite 8.4, Brotli 11, two ways to register</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The use and limits are in `docs/bundling.md`: "One request for a map chosen later", "The first-screen
 guard" and "Brotli at quality 11 on Vercel". This page records what changed and the evidence.
@@ -170,3 +185,5 @@ On the release commit (Vite 8.4.2): `bun run check`, `bun run build:lib` and `bu
 with meridians and crowds 0.3, and again with `whole`; Winkel tripel 100; the conic maps and transverse Mercator 130;
 `runPolarCorpus` 600, and 60 each with the four and with Winkel tripel as cylinders under clip circles): wrong 0 and
 differs 0 in every run. `node tools/weakenings.mjs`: 64 of 64 weakenings caught, and the tests pass without one.
+
+</details>

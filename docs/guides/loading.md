@@ -1,0 +1,188 @@
+# 加载、缓存与并发
+
+[全库手册](../README.md) · [集成契约](../integration-contract.md)
+
+存储层压缩和 HTTP 传输压缩可能同时存在。以下输入已经是原始字节，限制输出最多为 3 字节。
+
+```ts
+import { decodeStoredBytes } from '@dajiaohuang/orbcraft/data/bytes'
+
+const bytes = await decodeStoredBytes(Uint8Array.of(65, 66, 67), {
+  encoding: 'none', maximumBytes: 3
+})
+console.log(new TextDecoder().decode(bytes))
+```
+
+结果为 ABC。读取远端压缩文件时，用 `maximumEncodedBytes` 约束交给解码器的响应体，用 `maximumBytes` 约束解压后的内容。不要只依赖 Content-Length。
+
+一次视口更新创建一个取消信号。把数据集 ID、修订号、字节范围和解码参数放入缓存键。收到结果时再次比较请求版本。若多个视图共享请求，取消一个订阅时需要保留其他订阅的结果。
+
+## 导入参考
+
+以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
+
+<a id="data-bytes"></a>
+
+### `@dajiaohuang/orbcraft/data/bytes`
+
+读取普通或以 gzip 存储的二进制资源。分别限制浏览器响应体和解压结果。
+
+`isGzip(bytes: Uint8Array): boolean`
+
+**运行时**
+
+`decodeStoredBytes`、`fetchBytes`、`inflateBytes`、`isGzip`、`registerStoredDecoder`、`storedEncoding`
+
+**仅类型**
+
+`FetchBytesOptions`、`StoredBytesOptions`、`StoredDecoder`
+
+<a id="data-stream"></a>
+
+### `@dajiaohuang/orbcraft/data/stream`
+
+限量读取字节流、逐行解析 NDJSON 或按窗口调度分片。取消时释放上游读取器。
+
+`decodeGzipBytes(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer>`
+
+<details><summary>展开 15 个导出名称</summary>
+
+**运行时**
+
+`ByteLimitError`、`checkContentLength`、`createShardWindow`、`decodeGzipBytes`、`readBoundedStream`、`readDeclaredBody`、`readMaybeGzip`、`readNdjsonLines`、`readStreamArtifact`
+
+**仅类型**
+
+`DeclaredBodyFailure`、`DeclaredBodyOptions`、`MaybeGzipOptions`、`NdjsonLineOptions`、`ShardWindowDiagnostics`、`StreamArtifactOptions`
+
+</details>
+
+<a id="data-cache"></a>
+
+### `@dajiaohuang/orbcraft/data/cache`
+
+按容量缓存读取结果并合并重复请求。键中包含内容版本、资源和所需范围。
+
+`memoLast<A extends readonly unknown[], R>(compute: (...args: A) => R, equals?: (previous: A, next: A) => boolean): Memo<A, R>`
+
+<details><summary>展开 30 个导出名称</summary>
+
+**运行时**
+
+`ByteBudget`、`ByteCache`、`CacheGroup`、`ConditionalResource`、`HttpRangeReader`、`IdleResource`、`memoLast`、`memoLastAsync`、`memoLastReuse`、`memoMap`
+
+`memoWeak`、`validateRangeResponse`
+
+**仅类型**
+
+`AsyncMemo`、`ByteCacheDiagnostics`、`ByteCacheGetOptions`、`ByteCacheKey`、`ByteCacheOptions`、`ByteReservation`、`CacheGroupOptions`、`CacheKey`、`ClearableCache`、`ConditionalResourceOptions`
+
+`ConditionalResult`、`EvictionReason`、`HttpRange`、`HttpRangeReaderOptions`、`IdleResourceOptions`、`KeyedMemo`、`Memo`、`RangeResponseExpectation`
+
+</details>
+
+<a id="data-persistent"></a>
+
+### `@dajiaohuang/orbcraft/data/persistent`
+
+将可再生成的字节保存在 IndexedDB 等持久层。遇到配额不足时仍应能回源读取。
+
+`cacheStorageAvailable(): boolean`
+
+**运行时**
+
+`cacheStorageAvailable`、`cacheVerified`、`networkFirst`、`PersistentByteStore`、`pruneCacheStorage`
+
+**仅类型**
+
+`CacheVerifiedOptions`、`NetworkFirstOptions`、`PersistentByteStoreDiagnostics`、`PersistentByteStoreOptions`
+
+<a id="data-verified"></a>
+
+### `@dajiaohuang/orbcraft/data/verified`
+
+校验文件摘要和响应，解析可信清单引用的资源。预期摘要由宿主从独立可信记录提供。
+
+`isSha256Hex(value: unknown): value is string`
+
+<details><summary>展开 26 个导出名称</summary>
+
+**运行时**
+
+`assertSha256`、`fetchJson`、`fetchText`、`fetchVerified`、`fetchVerifiedJson`、`fetchWithRetry`、`IntegrityError`、`isGzip`、`isSha256Hex`、`parseVerifiedJson`
+
+`readErrorText`、`resolveFileUrl`、`retryAfterMs`、`safeRelativePath`、`sha256Hex`、`verifyResponse`
+
+**仅类型**
+
+`BoundedFetchOptions`、`FetchRetryOptions`、`JsonFetchFailure`、`JsonFetchOptions`、`TextFetchFailure`、`TextFetchOptions`、`VerificationFailure`、`VerifiedFetchOptions`、`VerifiedFile`、`VerifiedResponse`
+
+</details>
+
+<a id="data-concurrency"></a>
+
+### `@dajiaohuang/orbcraft/data/concurrency`
+
+组合并发限制、取消、截止时间、重试和分时任务。先区分可重试错误与无效输入。
+
+`raceAbort<T>(operation: Promise<T>, signal?: AbortSignal): Promise<T>`
+
+<details><summary>展开 37 个导出名称</summary>
+
+**运行时**
+
+`abortableDelay`、`Admission`、`deadlineSignal`、`debounce`、`eachInSlices`、`frameCoalesce`、`frameLoop`、`lazyOnce`、`linkSignals`、`mapBounded`
+
+`poll`、`raceAbort`、`retry`、`runInSlices`、`runToEnd`、`SharedFlights`、`singleFlight`、`throttle`、`timeSlicer`、`VectorAdmission`
+
+`WeightedAdmission`、`yieldToEventLoop`
+
+**仅类型**
+
+`AdmissionDiagnostics`、`AdmissionOptions`、`Deadline`、`Debounced`、`FrameLoop`、`FrameScheduleOptions`、`Lazy`、`MapBoundedOptions`、`Poller`、`PollOptions`
+
+`RetryOptions`、`SharedFlight`、`SliceOptions`、`Throttled`、`WeightedAdmissionOptions`
+
+</details>
+
+<a id="data-shards"></a>
+
+### `@dajiaohuang/orbcraft/data/shards`
+
+使用散列前缀或有序范围定位分片。查询前确认排序规则和边界包含关系。
+
+`hashShardPrefix(id: string, bytes?: number): Promise<string>`
+
+**运行时**
+
+`compareCodeUnits`、`findRangeShard`、`floorIndex`、`hashShardPrefix`、`lowerBound`、`nearestIndex`、`nearestIndexLinear`、`partitionPoint`、`prefixShardKey`、`upperBound`
+
+**仅类型**
+
+`RangeShard`
+
+<a id="server"></a>
+
+### `@dajiaohuang/orbcraft/server`
+
+解析只读请求、字节范围和缓存头。路由授权、文件范围和错误响应由服务端负责。
+
+`cacheControl(policy: CachePolicy): string`
+
+<details><summary>展开 26 个导出名称</summary>
+
+**运行时**
+
+`abortOnClose`、`acceptsEncoding`、`cacheControl`、`cacheHeaders`、`HttpError`、`IMMUTABLE_RELEASE`、`MUTABLE_CONTENT`、`NO_STORE`、`parseBbox`、`parseByteRange`
+
+`parseOffsetPage`、`rangeRequestHeaders`、`readOnlyHandler`、`relayValidator`、`sendCached`、`sendJson`、`setHeaders`
+
+**仅类型**
+
+`BboxOptions`、`CachedBody`、`CachePolicy`、`OffsetPage`、`OffsetPageOptions`、`ReadOnlyContext`、`ReadOnlyOptions`、`RequestLike`、`ResponseLike`
+
+</details>
+
+## 专题与历史资料
+
+- [数据读入、修复与定位](../data-0160.md)

@@ -1,4 +1,19 @@
-# Cameras, gestures and picking (0.17.0, lib-interact-0170)
+# 手势与相机
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+先将指针坐标换算到画布局部，再把拖动和缩放交给同一相机。
+
+**验收方法**　在不同 DPR 下用相同 CSS 距离拖动，检查位移和命中容差。
+
+## 相关入口
+
+[`./view/interact`](guides/interaction.md#view-interact) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Cameras, gestures and picking (0.17.0, lib-interact-0170)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 From the library backlog (`.local/briefs/2026-12-10/lib-backlog.md`) and the sites' `docs/library-needs.md`:
 #107 (paradox: pan, zoom and pinch on a map of a sphere), with #85/#89/#96 (0.16.0's plane camera and `fitCamera`);
@@ -249,3 +264,5 @@ entries in the list imported in Node and Bun), `tools/perf/entry-sizes.mjs` (sev
 - Inertia for the zoom (a flicked pinch) is not there: pans fling, zooms stop.
 - `mountMapView` was not rebuilt on the controller, which would have changed its bytes for every page that uses it.
 - `drawRegions` has no per-edge pens (see above).
+
+</details>

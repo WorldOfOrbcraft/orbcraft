@@ -1,4 +1,19 @@
-# Polygons round a pole under a clip circle; plane regions (after the cull line)
+# 极区与裁剪圆
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+先判定输入使用平面环还是球面环，再决定如何测试包含关系。
+
+**验收方法**　构造所有顶点都在裁剪圆外、面却覆盖极点的样本，检查填充和洞的方向。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas)
+
+<details>
+<summary>历史资料 · Polygons round a pole under a clip circle; plane regions (after the cull line)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 This note is for merging into `docs/integration-contract.md` at release. It covers what
 `viewGeometry` and `drawRegions` leave out under a clip circle beyond what `docs/cull.md`
@@ -134,3 +149,5 @@ Bundle (bun --minify, d3 bundled), with the symbol set Stellaris imports:
 
 Sphere users (`viewGeometry` + `drawRegions`) grow by about 0.1 kB gzip from
 the split. Task 1's pole rules add about 1.0 kB gzip.
+
+</details>

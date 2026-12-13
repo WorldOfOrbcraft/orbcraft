@@ -1,4 +1,19 @@
-# Zoom and names (0.15.5)
+# 缩放状态与显示名称
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+存储投影 ID、中心、缩放和视口信息。界面名称由当前语言决定。
+
+**验收方法**　切换语言再恢复视图，检查中心不变，并在新尺寸下重新评估缩放。
+
+## 相关入口
+
+[`./projections`](guides/map.md#projections) · [`.`](guides/map.md#core) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Zoom and names (0.15.5)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Five changes to the projection core and the catalogue (`src/core/projection.ts`, `src/core/projectionRegistry.ts`,
 `src/core/projectionNames.ts`, `src/projections/**`). Tests: `tests/unit/zoom-names-0155.spec.mjs`, with the bounds
@@ -115,3 +130,5 @@ edge parallels, the clip circle every 0.01°), against the bounds the definition
   `mollweideName` where only `.name` is read, about 64 B gzip less each.
 - **Sites that match zoom before a map is registered** may pass the module's `definition` instead of waiting to
   register it.
+
+</details>

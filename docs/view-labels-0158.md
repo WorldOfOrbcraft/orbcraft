@@ -1,4 +1,19 @@
-# Regions off the canvas, graticule labels on it (0.15.8)
+# 画布边缘的标签
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+先剔除不可见区域，再按文字框与画布的相交关系排布边缘标注。
+
+**验收方法**　缓慢平移使区域离开画面，检查文字与点击区域是否同步消失。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./guides`](guides/map.md#guides) · [`./labels`](guides/interaction.md#labels)
+
+<details>
+<summary>历史资料 · Regions off the canvas, graticule labels on it (0.15.8)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Three changes: `drawRegions`, `warmRegionPaths` and `createRegionPainter` leave out the regions that do not reach the
 canvas on a world map without a clip rectangle (#68); `graticuleLabels` takes the canvas (`extent`, #69); and graticule
@@ -164,3 +179,5 @@ itself is 418 bytes larger (169 gzip) for everyone who imports it: `extent` and 
   side, can pass `extent`.
 - A site that kept graticule labels from covering region or place labels by its own overlap test can pass `avoid` with
   `mapLabelBoxes` or the painter's keep-outs, or `graticuleLabelBoxes` the other way.
+
+</details>

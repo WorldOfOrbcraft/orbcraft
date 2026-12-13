@@ -1,4 +1,19 @@
-# More frames for the view culling (after 0.15.4)
+# 扩展投影的边界
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+增加公式时同时描述有效域与边界。无法可靠估计的区域保留完整绘制路径。
+
+**验收方法**　对照接缝、极点和轮廓附近的点，检查裁剪是否丢失可见内容。
+
+## 相关入口
+
+[`.`](guides/map.md#core) · [`./projections`](guides/map.md#projections) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · More frames for the view culling (after 0.15.4)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Notes from the `lib-frames-more` line on `/overlays`. It adds frames for d3's three conic maps and
 transverse Mercator, lets long lines go in runs and groups on azimuthal maps under clip circles
@@ -300,3 +315,5 @@ The three items left to the maintainer above were done on `lib-frames-core` (`do
 - **`docs/integration-contract.md`** names, since 0.15.5 ("Added in 0.15.5"), the four frames (now also exported from
   `/projections` and from each of the four `/projections/<id>`), `setViewIdle`, `sliceIdle`, `FrameReading.first`,
   and the maps that `sphereView` no longer culls.
+
+</details>

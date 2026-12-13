@@ -1,4 +1,19 @@
-# Frames in the core (0.15.5)
+# 内置投影的边界
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+核心公式可直接构造。改变视口尺寸后重新计算拟合缩放与投影范围。
+
+**验收方法**　分别检查宽屏、竖屏和偏心相机，确保裁剪没有依赖固定画布比例。
+
+## 相关入口
+
+[`.`](guides/map.md#core) · [`./projections`](guides/map.md#projections) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Frames in the core (0.15.5)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Notes from the `lib-frames-core` line, which finishes what `docs/frames-more-0155.md` left to the maintainer. Released
 in 0.15.5: `docs/integration-contract.md`, "Added in 0.15.5".
@@ -227,3 +242,5 @@ when Bun is missing. New weakenings, each caught (`node tools/weakenings.mjs`, 5
   in the catalogue. A fix would check that the border carried back lies inside the clip circle.
 - The layering: the four definitions import their frames from `src/overlays/frames/*`, which import only types from
   the core. The modules could move under `src/core/` when `/overlays` is next reorganised.
+
+</details>

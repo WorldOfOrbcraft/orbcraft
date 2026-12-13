@@ -1,4 +1,19 @@
-# Labels in gestures and placement quality (`./labels`), 0.19.0 lib-labels
+# 拖动中的标注
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+移动时尽量复用上帧候选，结束后重新测量与排布。
+
+**验收方法**　比较拖动期间的跳动次数和静止后的冲突数，分别判断流畅性与可读性。
+
+## 相关入口
+
+[`./labels`](guides/interaction.md#labels) · [`./guides`](guides/map.md#guides) · [`./overlays`](guides/interaction.md#overlays)
+
+<details>
+<summary>历史资料 · Labels in gestures and placement quality (`./labels`), 0.19.0 lib-labels</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-labels-0190`, from `next` at 72473b7. Everything is in `./labels`, in modules of their own
 (`cache.ts`, `fallback.ts`, `visible.ts`); `layoutLabels` is unchanged byte for byte (see [Sizes](#sizes)).
@@ -188,3 +203,5 @@ cache (inline in the function, which every caller of it now carries). The bounds
 - dune-atlas: per-frame layout cost, the cache with `skip: ['graticule']` while dragging. `graticuleProjectionCache`
   helps only where a d3 projection is moved by its `translate`; a globe turns and its polar chart is a plain function
   (see Not done).
+
+</details>

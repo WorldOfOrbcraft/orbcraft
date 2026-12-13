@@ -1,4 +1,19 @@
-# Names by id, one chunk for each projection, no chunk of d3's small parts
+# 名称与投影分块
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+目录和界面以稳定 ID 关联，本地化名称按需读取。地图公式按子路径导入。
+
+**验收方法**　切换语言时保持投影与选中项不变，检查是否误加载全部公式。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./projections`](guides/map.md#projections) · [`./content`](guides/content.md#content)
+
+<details>
+<summary>历史资料 · Names by id, one chunk for each projection, no chunk of d3's small parts</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Four reports from the sites on 0.15.3, and what this changes:
 
@@ -284,3 +299,5 @@ All of this is released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.1
   - With the default, they add at most 300 rendered bytes.
 - **`tools/perf/entry-sizes.mjs`.** It has the probes `. equalEarthName … robinsonName (six names)`,
   `. mollweideName`, `/projections/conic-conformal register` and `/projections/stereographic definition`.
+
+</details>

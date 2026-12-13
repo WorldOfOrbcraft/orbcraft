@@ -1,4 +1,19 @@
-# Triaxial geodesics: the shortest certified, and the cut point (0.15.8, #44 and #45)
+# 三轴最短线与切点
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+在接近对跖的位置保留多解信息，读取求解器对最短性的判定和误差。
+
+**验收方法**　将端点互换比较长度。未达到要求的求解保留为候选结果。
+
+## 相关入口
+
+[`./geodesy/triaxial`](guides/map.md#geodesy-triaxial) · [`./geodesy`](guides/map.md#geodesy)
+
+<details>
+<summary>历史资料 · Triaxial geodesics: the shortest certified, and the cut point (0.15.8, #44 and #45)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 ## What changed
 
@@ -129,3 +144,5 @@ breaking anyone.
 - The docs that still say "not proved to be the shortest" belong to other files and are not changed by this line:
   `docs/integration-contract.md` (the 0.15.5 paragraph), `docs/writers-triaxial-0155.md` ("What is not claimed"),
   `docs/geodesy.md` and `docs/entry-sizes.md`. Updating them is the release's job.
+
+</details>

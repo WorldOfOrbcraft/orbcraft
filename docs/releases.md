@@ -1,0 +1,234 @@
+# 版本记录
+
+[手册](README.md) · [集成契约](integration-contract.md)
+
+以下各节描述对应版本发布时的变更。
+
+### 0.22.0
+
+- `painter.labelAnchors(id, regionLabelAnchors)` 按需解码单个区域，与点选共用源几何。按生成函数缓存，返回的锚点只读。使用自定义策略时复用同一个函数，策略变化时换新函数。
+- `./overlays/cloud` 提供 `createPointCloud`。每帧调用 `update` 投影并剔除视野外点。按源索引读取 `screen`，隐藏点写为 NaN。不同样式用 `paint` 保序绘制，同色不透明点用 `fill` 合并路径。`pick` 按屏幕距离选择可见点。
+- `./content/hex` 提供 `hexLattice` 与 `hexPartition`。q 表示平顶列偏移，r 表示尖顶行偏移，odd 或 even 指定偏移的奇偶。size 是外接圆半径，坐标和距离使用调用方的平面单位与格数。多源扩张遇到等距格按种子顺序决定归属，结果是推算分区。
+
+### 0.21.0
+
+- 修复直接在浏览器加载 `simulation.js` 的回归。水文计算单独导入环归属算法，不再间接加载三角剖分依赖。原有 `./content/union` 导出保持不变。
+- 无裁剪框的圆锥投影保留完整边界描边，避免高倍缩放时的抗锯齿差异。区域填充仍按视野筛选。
+- `orbcraft-site size` 同时报告首屏和整个输出目录的体积。后者包含压缩副本，不计入首屏预算。**配置变化**：`firstScreen.include` 中任何未命中的项都会报错。HTML 模式可用 `include: ['MapPage']` 匹配 `MapPage-XXXXXXXX.js`，自定义文件名请用正则。manifest 模式继续按键、名称、源路径或文件匹配。
+- `./view` 新增 `createDrawMarker()`。在视图初始化时创建回调，首帧数据就绪后调用。每个视图只记一次 `map-drawn`。多个视图共享首次标记时用 `createDrawMarker('map-drawn', 'page')`。
+- `./data/bytes` 的 `fetchBytes` 可设置 `maximumBytes` 和 `maximumEncodedBytes`。前者限制解码结果，后者限制浏览器交给应用的响应体，默认沿用前者。不传时保持原行为。内置 gzip 在解压时检查上限，第三方解码器需要自行限制中间分配。
+
+### 0.20.0
+
+四条工作线在 `next` 上从 0.19.0 合并（topology、view、model、tooling）。新选项、新字段不传时与 0.19.0 行为相同，下面标「行为变化」「修复」的几处除外。细节见 [topology-0200](topology-0200.md)、[view-0200](view-0200.md)、[model-0200](model-0200.md)、[tooling-0200](tooling-0200.md)。
+
+- **行为变化：`buildRegionTopology` / `encodeRegionLayers` 的 `ringStarts` 默认 false**（#161）：分弧与环起点无关，输出普遍变小（lovecraft −12.3 KB），格式不变、旧文件照常解码；解码出的环起点可能不同，要逐点比对源数据的传 `ringStarts: true`。
+- **修复**：`seedPartition` 固定块只占所属掩膜实际拥有的地面（#166）；水文流域洞归属改用 `nestRings`（#181）。
+- **拓扑**：`roundingGuardWith` 的 `parents`（跨层解析父引用）与 `baseline`（#155）；`splitAtAntimeridian` 的 `poleSnap`（#172）；`topologyBounds`（#165）；`EncodingCheckError` / `isEncodingCheckError`（#175）；`transformRegionLayer` 的 `maxSegment` 可省略（#164）；seeds 等类型可从 `/content` 导入（#180，antimeridian 的选项类型名为 `AntimeridianSplitOptions`）。
+- **视图**：`viewExtent`（`./view`，#178）、`viewGraticule`（`./guides`）；`graticuleLabelRequests` 只看视图附近、在画布边缘出候选、2° 网格约快 5–10 倍（#162 #170）；`labelProjector` / `regionLabelCandidates` 的 `offCanvas`。`graticuleLabelRequests` gzip +2.1 kB；`stride: 1, within: false, offCanvas: false` 与 0.19.0 逐位相同。
+- **内容模型**：`WorldFrame.metric: false` 只有方位的坐标系与 `toward` 描述（#158）；`RelativeTime.openFar`（#159）；`Placement.precision`（#173，可扩展等级，半径为示意值）；`citesFacet` / `sourceFacet` / `precisionFacet`；`yearSlots`；`TimeText` 显示相对时间；`splitEvidence({sources: 'shared'})`。
+- **工具**：`orbcraft-phone-perf --dist/--site` 服务预压缩构建（#157）；新入口 **`./perf/steps`** 与 `measurePages({interactions})`（#163）；各 CLI 一致的 `--help`（#176）；`gzipFallback`、上传体积 `orbcraft-site upload`、`storeCompressed` 打包插件与新入口 **`./data/bytes`**（`fetchBytes`，#169 #177）。
+- **未做**（见各线文档）：标签软障碍、画笔区域标注锚点、聚合点成员、相机 insets、滚轮每格步长、平面多呈现、触摸步骤。
+
+### 0.19.0
+
+五条工作线在 `next` 上从 0.18.0 合并（model、interact、labels、sitekit、geometry）。新选项、新字段不传时与 0.18.0 行为相同，下面标「修复」「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.19.0」，细节见 [model-0190](model-0190.md)、[interact-0190](interact-0190.md)、[labels-0190](labels-0190.md)、[sitekit-0190](sitekit-0190.md)、[geometry-0190](geometry-0190.md)，体积见[入口体积](entry-sizes.md)（对照 0.18.0 tarball）。
+
+- **正确性修复（#130）：洞按包含关系归属**。`dissolveRegions`、`unionRegions`、`unionRegionGroups`（经 `dissolveTopologyLayer`）把洞挂到「比洞大且包含它的最小外环」，任意层数（陆、湖、岛、池……），平面与经纬度皆然；以前岛在湖中、湖在陆上时洞会挂到岛上（d3 把岛外整个球面填满）。`seedPartition`、`splitAtAntimeridian` 加同样的大小约束；新增 `nestRings`（`./content/union`）按包含关系整理任意来源的环。
+- **行为变化：`mountCameraView` 传了 `onPick` / `onHover` 时总会补一个 `tapPick`**（#117），列了 `gestures` 也补（排在 `doubleTapZoom` 之后）；列表里已有 `tapPick` 又传 `onPick` 时，开发期警告（一次点按会回答两次）。
+- **行为变化：`rotatingCameras` 的 `fit` 保持当前朝向**，按旋转后的轮廓适配；要转回正北传 `bearing: 0`。
+- **行为变化：`graticuleLabelRequests` 默认 `convergence: 1`、`limb: 15`**：经线汇聚处与球面边缘附近的候选位被拒，候选位变少；**要 0.17/0.18 的行为设 `convergence: false, limb: false`**。新选项 `edges: 'split'` 或按种类列边。
+- **行为变化：`nestedLayout` 的 `padding` / `header` 比例不合理时抛 `RangeError`**（提示改用 `{abs: n}`）；合理的值布局不变。
+- **内容模型**：新入口 **`./content/placing`**（`placeDescribed`：按文字描述——区域中心、十分位、某地某方位多远、两地之间、叠放、明示——定点，`Placement.note` 写出中英文推定说明，描述器可插拔）、**`./content/evidence-chunks`**（证据按桶切块，清单含 SHA-256，加载器每块只取一次）；实体与名称的 `cites`（#131 #139）、线/面地点 `PlaceRef.geometry`（#141）、`placeGroups`（#137）、`placementDescription`（#129）、`relativeOlder` / `relativeYounger` 两端相对时间（#153）、`sectionLayout`（#115）。
+- **拾取与相机**：`pickAll`、`mapPicker`，混合拾取器（#114）；无画布的 `shapePicker` / `areaPicker` 与浏览器命中测试的 `domPicker`（#126）；新入口 **`./react/camera`**（`useCameraView`、`CameraView`，#127）；`wheelZoom({inertia})` 滚轮惯性（默认关）。
+- **标签**：`createLabelLayoutCache`（手势中增量布局，静止时与 `layoutLabels` 一致）与 `graticuleProjectionCache`（#122 #148）；`withFallbacks` / `shrinkOrShift`（#118）；`edges: 'split'`（#145）；`visibleRegionLabelCandidates`（按可见部分放区域名，#152）；d3 投影可直接作 `LabelProjection`（#116 #136）。`layoutLabels` 本身逐字节不变。
+- **站点工具**：smoke 等首帧再查画布（#120）、截图时机（#146）、`mapInteraction`（#128）；`check` 识别构建输入（#124）、未预压缩的构建（`precompressState`，#143）、构建产物上的 names-only（`namesOnly`，#138）、`deploy: false`（#147）；`./perf` 记录崩溃页样本（#121）、还原被 MSYS 改写的路径（#134）；`./bundler` 的 `routePreload`（#132）。
+- **几何**：`seedPartition` 的 `cells` 与新入口 **`./content/seed-distance`**（任意距离下的种子单元：加权、扭曲、屏障，#150）；种子属性带入区域（#142）；`polar` 可为 `'north'` / `'south'` / 函数（#125）；新入口 **`./raster/regions`**（`serveRegionRaster`，Worker 中整图绘制与拾取区域图层，#154）；`FrameLink` 新增 `cylindrical`（#149）。
+- **体积**（gzip，括号内为压缩前 min，不用新选项也付）：`mountCameraView` +243 B（+541）、`rotatingCameras` +404（+849）、`wheelZoom` +174（+321）、`outlineContentPack` +383（+893）、`modelProfile` +767（+2,533）、`NestingDiagram` +320（+723）、`graticuleLabelRequests` +913（+2,001）、`seedPartition` +353（+752）、`frameConverter` +480（+1,658，cylindrical 链接种类是数据，摇不掉）；`./labels` 整体 7.7 → 14.3 kB；`./site` +4,594、`./bundler` +918（只在 Node）。新入口：`./react/camera` 5.0 kB、`./content/placing` 5.7、`./content/evidence-chunks` 2.1、`./content/seed-distance` 2.1、`./raster/regions` 29.4（Worker 模块）。
+- **已知局限**：不做俯仰（理由见 interact-0190）；增量标签缓存只识别纯平移（旋转、缩放退回全量）；`distanceCells` 比普通 Voronoi 贵约 32 倍，只在需要距离钩子时用；水文流域的洞归属与 #130 同病，未修；搜索不索引 `cites`。
+
+### 0.18.0
+
+五条工作线在 `next` 上从 0.17.0 合并（bodies、ui、edit、render、proj）。新选项、新字段不传时与 0.17.0 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.18.0」，细节见 [bodies-0180](bodies-0180.md)、[ui-0180](ui-0180.md)、[edit-0180](edit-0180.md)、[render-0180](render-0180.md)、[proj-0180](proj-0180.md)，体积见[入口体积](entry-sizes.md)（对照 0.17.0 tarball）。
+
+- **行为变化：画家自己读绕极环**。`drawRegions`、`warmRegionPaths`、`createRegionPainter`、`featurePaths`、`woundForSphere` 新选项 `polar`，**默认 `'nearer'`**：未切分的绕极环按较近极冠画，两条绕极环之间为赤道带，与 0.17.0 的 `ringWinding` / `rewindForD3` / `windForSphere` 读法一致（geometry-0170 的 96 个极区多边形，错 57 → 0）。**要 0.17.0 的读法传 `polar: false`**；大于半球的极冠用 `polar: 'd3'`（按环的走向，右侧为内）。不绕极的环与已在反子午线切开的图层画法不变。体积（gzip，不用也付）：`woundForSphere` +372 B、`featurePaths` +397、`drawRegions` +615、`createRegionPainter` +801（其中约 +160 为下面断裂投影的筛选分支，单线测得 +457 / +626）。
+- **行为变化：球面 `seedPartition` 不再有 89° 限制**：伸出心射方格的单元改在球面上用大圆再切，种子都在一侧的掩膜、只有一两个种子的掩膜、月牙形都能分区（0.17.0 抛 `RangeError`）；放得下的单元逐位不变。`seedPartition` +699 B gzip，只用平面的也付。
+- **行为变化：`sphereSurface` 跨引擎逐字节一致**：三角函数改用只含精确取整运算的可移植实现，Bun 与 Node 重放同一 recipe 字节相同（SHA-256 一致）；与 0.17.0 的点相差不超过 9.7e-13°。400 区球面细化 24 → 36 ms，`sphereSurface` +622 B gzip。
+- **`./labels`**：`LabelRequest.parts`（一个候选占多个框）与 `gap`；曲线标签 `curvedLabelCandidates`、`glyphAdvances`、`drawGlyphs`；`graticuleLabelRequests` 的 `seamLabels: 'both'`（接缝两侧各一）与 `minSpacingPx`（#16）。区域画家新钩子 `labelLayout`，区域标签与点标签共用一个碰撞集（`layoutLabels` 即此形状）。`./raster` 的 Worker `draw` 可返回 `{hits, labels}`，页面得到 `RasterFrame.labels`。`layoutLabels` +282、`graticuleLabelRequests` +287 B gzip。
+- **编辑**：`editorGesture`（编辑器作为 `./view/interact` 的手势，按住要素不平移）；拓扑保持编辑（共享顶点移动/插入/删除、`splitRegion`、`joinRegions` 及其工具，新命令 `replace-features`）；可插拔工具；每步检查 `check` / `checkPolicy`，新入口 **`./editor/check`**（`topologyCheck`、`repairFeatures`，经 `./content` 检查拓扑）；吸附索引 `createSnapIndex`（结果与不用索引相同）。**行为变化**：`checkPolicy: 'reject'` 拒绝的步骤 `execute` 返回 false。`VectorEditor` +2.1 kB gzip（吸附索引与新成员，不用也付）。
+- **相机**：`Camera.bearing?`（类型）、`rotatingCameras` 旋转任何相机模型、`rotateGesture`（双指扭转、修饰键拖动、Shift+方向键）、捏合缩放惯性（`InertiaOptions.zoom`，默认开）。无 bearing 的相机与原模型逐字节相同。
+- **投影**：断裂投影成为普通投影（`interrupted-homolosine`、`interrupted-mollweide`、`interrupted-boggs`、`interrupted-sinusoidal` 四张断裂图，`berghaus`、`peirce-quincuncial`、`gringorten-quincuncial` 三张星形图），`defineInterruptedProjection({lobes})` 以 d3 的数据形式自定义分瓣；共新增 29 个投影（`/projections` 共 74 个，各有 `./projections/<id>` 入口）、23 个伪圆柱 frame（#9，视图筛选能认出），新增 7 个 GPU 逆投影着色器（共 17 个）。体积：`/projections` 整体 10.7 → 22.2 kB gzip，`projectionNames` 1,724 → 2,522 B，`viewGeometry` +161 B，`/gpu` +783 B。`./bundler` 的 `copySharedChunks` 现在也重命名含 `$` 的 Rolldown 占位符。
+- **天体**：`/guides` 新增 `subsolarPoint`、`starDirection`、`solarDeclination`（#18）；新入口 **`./geodesy/bodies`**：NAIF pck00011 的 38 个天体半径（米），`bodyShape` 对预设与自定义天体一视同仁，科学数据与自定义数据分开。Eris、Haumea、Makemake 在该内核中无形状，未给出。
+- **UI**：新入口 **`./react/model`** 七个组件（`PlacementBadge`/`PlacementLegend`、`LocatorCite`、`VerificationMark`、`NameCard`、`TimeText`、`EraList`、`NestingDiagram`），各自单独导出，可访问；新入口 **`./content/search-facets`**（定位依据、核对状态、引文类型等作为搜索旁的分面，不进全文索引），`searchContent` / `createScanSearch` 新选项 `where`；`routeVercel` 支持 `cleanUrls`、`trailingSlash` 与目录索引；`orbcraft-site size`（首屏预算）与 `orbcraft-site perf`（页面测量，**不是 Lighthouse：无评分、无 CLS**）。
+- **已知局限**：无俯仰；滚轮本身无惯性；带 bearing 时 `fit` 按北朝上；旋转后的等积地球等视图不筛选；多面体/蝴蝶图、Cassini、双点等距未做；星形图不参与筛选（整图绘制）；画笔拾取与标签点对极冠仍按平面图形；`joinRegions` 遇两段共享边界拒绝。
+
+### 0.17.0
+
+五条工作线在 `next` 上从 0.16.0 合并（labels、sitekit、interact、model、geometry），把各设定站点各写一遍的需求收成通用、可组合的库能力。新选项、新字段不传时与 0.16.0 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.17.0」，细节见 [labels-0170](labels-0170.md)、[sitekit-0170](sitekit-0170.md)、[interact-0170](interact-0170.md)、[model-0170](model-0170.md)、[geometry-0170](geometry-0170.md)。
+
+- **行为变化：`ringWinding` 遇绕极环不再抛错**（#111），按较近极冠处理（向东走时绕北极冠为逆时针、绕南极冠为顺时针）；**`rewindForD3` 正确处理极冠与赤道带**（两条绕极环之间）。零面积环、绕两圈的环仍抛错。`ringWinding` +186 B gzip，`rewindForD3` +315。
+- **`splitAtAntimeridian` / `splitLayerAtAntimeridian` 新选项 `caps: 'd3'`**（#108、#111）：单独的绕极环按 d3 的读法取右侧极冠，大于半球的极区不再变成补集；默认不变。画家（`createRegionPainter`、`drawRegions`、`featurePaths`）在先切开的图层上填极冠与赤道带正确，但不会自己切。
+- **`/geodesy` 新函数 `windForSphere`**（#103）：不论环的方向，按经纬平面上的图形为 d3 重绕多边形（极冠、赤道带同上），无需改动的对象原样返回，输入不被修改。`sphereArea`、`sphereCentroid` 保持 d3 读法与字节不变，量面积用 `sphereArea(windForSphere(g), radius)`。
+- **`seedPartition` 掩膜**（#106、#112、#83）：`geometry` 可为可相互重叠的多边形，或按顺序执行的 `{add}` / `{subtract}` 步骤；球面上省略 `geometry` 的掩膜即整球（前面掩膜剩下的部分）；固定块带 `kind`。不用时输出与 0.16.0 逐位相同；`seedPartition` +326 B gzip。**局限（未变）**：球面上单元离种子达 89° 时拒绝（`RangeError`），种子都在地球一侧的掩膜可能碰到。
+- **精化的 `surface` 与新入口 `/content/sphere-surface`**（#111）：沿大圆细分、在球面上位移；recipe 记下曲面名，`createEdgeRefiner` 拒绝没给对应曲面的 recipe。**`sphereSurface` 用三角函数，同一引擎可复现，跨引擎末位可能不同**（默认的平面只用精确取整运算）。`refineRegionLayer` +66 B gzip（`surface` 钩子）。
+- **编码的 `verify` 钩子与 `/content/repair` 的 `roundingGuard`**（#110）：给 `digits` 时编码交给 `verify` 检查；`roundingGuard` 解码后逐层逐细节级检查拓扑，有问题就对每个源图层 `repairRegionLayer(layer, {digits})`、重新排序编码再查一次，仍有问题抛 `RangeError`。**修复会改变几何与面积**（300 个粗糙区域取 2 位小数时总面积变化约 1e-4，1 位 1e-14、3 位 5e-6），无问题时字节与普通编码相同。`encodeRegionLayers` +72 B gzip；`./content/repair` 整体 +4,809（`roundingGuard`），单独导入 `repairRegionLayer` 不变。
+- **新入口 `/content/levels`**（#104）：每个细节级一个文件加清单（`orbcraft.detail-set/v1`），区域编码器保证每级都是有效分区（最细一级与 `encodeRegionLayers` 逐字节相同），记录编码器逐线简化；加载器按缩放选级、先显示粗级，不带解码器。
+- **行为变化：内容模型新字段的校验须把 `modelProfile` 组合进 registry**（#101、#102、#106、#108、#109、#111、#112）。新字段（`placement` 定位依据、`ClaimLink.locator` 引文位置、`ContentPack.textPolicy` 仅名称包、`NameRecord.verification`、`AgeInterval.relative` 相对年代、`ordinal` 纪元日历、`WorldFrame.shape: 'schematic'`、`ContentEntity.realm`、`PlaceRef.level`）是 `/content` 的类型；检查、解析与格式化在新入口 **`/content/model`**，经 `defineWorld({profiles: [coreProfile, modelProfile, …]})` 或 registry 接入，审计规则为 `modelRules`。不组合时按旧规则校验，**唯独包声明了 `textPolicy` 却没组合 `modelProfile` 时报错（故意：声明的政策不能不经检查放行）**。不用新字段时 `/content` 各函数输出与 0.16.0 逐字节相同。体积：`parseContentPack` +96 B gzip，`auditContentPack` +324，`outlineContentPack` +165，`TimeAxis` +77；`/content/frames` 新增 `nestingTree`、`frameTree`、`nestedLayout`（整体 +786）。
+- **新入口 `/labels`**（#76、#87、#108、#110、#112、#113）：区域、点、线与经纬网标注共用一个布局引擎，按种类与优先级排序，候选位置、代价、碰撞索引与排序都可替换；被 d3 投影裁掉的位置不放标注，经纬网与区域标注默认不上背面半球。旧标注函数逐字节不变。**局限**：`graticuleLabelRequests` 在平面图接缝处不为同一经线做两侧标注；线标注为直立框。
+- **新入口 `/view/interact`**（#107）：任意相机模型（`mapCameras(kind)` 球面地图、`planeCameras` 平面、站点自定义）上的相机控制器：跳转、平移、锚定缩放、可打断的缓动过渡、`fit`、平移惯性、`prefers-reduced-motion`；手势是列表里的对象（`defaultGestures()` 即 `mountMapView` 的拖、捏、滚轮、键盘），`mountCameraView` 组合视口、控制器与手势。**`mountMapView` 字节不变。** `planeCameras` +158 B gzip（`fit`）。**局限**：无旋转/倾斜手势，缩放无惯性。
+- **新入口 `/overlays/pick`（`/overlays` 也导出）**（#108、#112）：以投影输出的 CSS 像素拾取点、线、已画路径与区域画家，`pickFirst` 按优先级、`pickNearest` 取最近；`pickLine` 不用 canvas。`/raster` 的 Worker 用同一 `hitPath` 拾取线（`serveMapRaster` +91 B gzip），面的结果不变。`./overlays` 整体 +1,356（`export *` 带上新拾取导出）。
+- **`borderClasses`**（#109）：区域画家按边界类别分别描边，`borderKinds` 按两侧种类命名；分类代码是独立导出，`createRegionPainter` 不用类别也 +208 B gzip。
+- **新入口 `/site` 与命令 `orbcraft-site`**（#105、#110，仅 Node）：由 `site.config.mjs` 生成 vercel.json，按 Vercel 规则路由（`routeVercel`）并对照构建产物检查；检查 .vercelignore 与授权记录；按路由的扩展名预压缩；按自己的 vercel.json 本地服务；用站点自己的 Playwright 做冒烟测试（经 `./perf` 启停浏览器）；检查器与内容守卫可扩展。`routeVercel` 不模拟 `cleanUrls`、`trailingSlash` 与旧 `routes`。
+- **`/bundler`**（#105）：`precompressAssets` 新选项 `extensions`（与 `vercelBrotliRoutes` 同一列表，与 `include` 同给时抛错），新导出 `PRECOMPRESS_DATA_EXTENSIONS`（`bin`、`pbf`、`wasm`、`geojson`、`topojson`）、`PRECOMPRESS_EXTENSIONS`、`extensionPattern`；两者默认行为不变。`./bundler` +152 B gzip。
+- **体积**（gzip，对照 0.16.0 tarball）：上面列出的之外，`.` +354、`./geodesy` +600、`./content` +1,223（`export *` 带上新导出，按名导入只带自己的）；其余 160 行在 3 B 以内。见[入口体积](entry-sizes.md)。
+
+### 0.16.0
+
+四条工作线在 `next` 上从 0.15.9 合并（worlds、worlds2、data、render），为新设定站点补库。新选项不传时与 0.15.9 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.16.0」，细节见 [worlds-0160](worlds-0160.md)、[worlds2-0160](worlds2-0160.md)、[data-0160](data-0160.md)、[render-0160](render-0160.md)。
+
+- **行为变化：`featurePaths` 在球面投影下按 `drawRegions` 同样的绕向画多边形**（#97）。按 RFC 7946 绕向（外环逆时针）的 GeoJSON，以及 `decodeRecords` 解出的几何（字节不变），不再被 d3 当作「地球其余部分」填满整个圆盘。所用绕向函数即 `drawRegions` 的那一个，新导出为 `/overlays` 的 `woundForSphere`；平面投影原样不变，输入不被修改。**故意用逆时针外环画补集（超过半个地球）的站点要加 `asWound: true`。** 环按平面环读，跨 ±180° 而未切开的环会读错（先用 `splitLayerAtAntimeridian`）。`featurePaths` +424 B gzip。
+- **行为变化（体积）**：`drawRegions` +270 B gzip（接缝描边 `seams`，不用也付；`drawPlaneRegions` 逐字节不变），`createRegionPainter` +241（`seams` 与 `labelBoxes`），`mountMapView` +47（`cameras` 分支）。
+- **行为变化：`auditContentPack` 把 `regionLayers/<id>` 与 `RegionLayer.ref` 算作已定义**（#86），不再报悬空引用；新函数 `regionLayerRef(layer)`。新选项 `verbatim`（原文引语不算缺译，计入 `totals.verbatimTexts`；`Claim.verbatim` 亦可标注）、`nonEntityRefs`、`orphans`，默认输出除上述一处外与 0.15.9 逐字节相同。
+- **`WorldFrame.parent.link` 新类型 `FrameLink`**（#75）：`local-plane`（球面父坐标系上的方位投影平面）、`affine`、`body`；新入口 **`/content/frames`** 换算：`frameToParent`、`parentToFrame`、`frameConverter`、`frameAncestry`。
+- **`outlineContentPack(pack, {datings: true})`**（#81）保留 datings（claims 清空）；默认不变，大纲逐字节相同。
+- **新入口 `/content/seeds`**（#73、#83）：`seedPartition` 由种子与掩膜生成无缝无叠的分区（平面或球面），`fixed` 固定块优先占有。
+- **新入口 `/content/days`**（#74）：按日历法（月份、闰日、闰年规则、纪元、周）计日，`dayToAxis` 放上世界时间轴，`formatDay` 名称由调用方给。
+- **新入口 `/content/antimeridian`**（#78）：`splitLayerAtAntimeridian` 在 ±180° 切开、绕极环沿极闭合；`isSeamStep` / `isSeamEdge` 交给画家的 `seams` 与精化的 `lock`。**新入口 `/content/nearest`**（#80）`nearestRegion`；**`/content/transform`**（#82）`transformRegionLayer` 把分区移进另一坐标系。
+- **新入口 `/content/repair`**（#94）：`repairRegionLayer` 取整后修复拓扑并报告所做的事。**局限**：它依赖 `checkRegionTopology`，不交叉、同侧重叠（两区域在共享边同一侧而无交叉边）查不出也修不了；New England 取 2 位小数时留下一处零面积重叠，看 `report.remaining`。
+- **新入口 `/content/union`**（#98）：`unionRegions`、`unionRegionGroups`（组可共享区域），需要干净的图层。
+- **新入口 `/data/shapefile`**（#88）：读 .shp/.dbf/.cpg；**.prj 只读出并报告，从不应用**，坐标按文件原样。**新入口 `/data/contours`**（#100）：等值线、等值面与分层带。**新入口 `/geodesy/locate`**（#100）：`locateOnSphere` 由距离、方位等陈述做加权最小二乘定位，是对编写陈述的估计而非测量，展示时带上 `sigma` 与残差。
+- **新入口 `/raster` 与 `/raster/worker`**（#90）：Worker 内解码并在 OffscreenCanvas 上画整帧，以 ImageBitmap 转交页面，拾取也问 Worker；页面侧不带 d3（`createMapRaster` 1.0 kB gzip）。lovecraft 数据在 `mobile` 档下主线程 TBT 1131 → 0 ms（5 次中位数）。**注意 Chrome 的 CPU 降速不作用于 Worker**，真机上帧本身约慢四倍。
+- **`/view`**（#85、#89、#96、#91）：平面相机（`createPlaneProjection`、精确平移与锚定缩放、`fitPlaneCamera`、`planeScaleBar`、`MapViewState.cameras` 配 `planeCameras`）、球面地图的 `fitCamera`、`afterFirstPaint` 与 `runAfterFirstPaint`。
+- **新入口 `/perf` 与命令 `orbcraft-phone-perf`**（#77、#93，仅 Node，不在 dist 内，用站点自己的 Playwright）：按 Lighthouse 移动档在浏览器内测页面。浏览器以已知进程运行，关闭有超时（默认 10 s，`--close-timeout`），超时后结束整个进程树；Windows 上 `taskkill` 按完整路径（`%SystemRoot%\System32`）调用，超长或不含 System32 的 PATH 下也能结束（本次发版修复）。
+- **`/bundler`**（#84）：`copySharedChunks` 等插件的类型同时兼容 Vite 7（Rollup 4）与 Vite 8，不必再强转；代码不变。
+- **体积**（gzip，对照 0.15.9）：上面列出的之外，`./content` +242（审计选项与 datings），`./view` +1,869、`./overlays` +694（`export *` 带上全部新导出，按名导入只带自己的）；其余 141 行在 3 B 以内。见[入口体积](entry-sizes.md)。
+
+### 0.15.9
+
+四条工作线在 `next` 上从 0.15.8 合并（geodesy、bundle、view、content）。新选项不传时与 0.15.8 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.9」，细节见 [geodesy-0159](geodesy-0159.md)、[bundle-0159](bundle-0159.md)、[view-0159](view-0159.md)、[content-0159](content-0159.md)。
+
+- **新入口 `/geodesy/triaxial`**（#44、#45）：`triaxialPolygonArea`、`triaxialSurfaceArea`、`triaxialLength`、`triaxialGeodesicLine`、`triaxialGeodesicCircle`（越过割迹仍按最短路径取圆）、`triaxialRhumbDestination`、`triaxialRhumbInverse`，另含 `/geodesy` 已有的三个测地函数（同一函数对象）。新代码只在这个入口，整个 `/geodesy` 不带它。**三轴恒向线的定义**：与机体坐标的每条经线以同一方位角相交的曲线；旋转椭球上即通常的等角航线。三轴体上经纬线不正交（方位 90° 是经线的正交轨线而不是纬线）、没有把所有恒向线画成直线的地图、曲线随纬度种类（行星中心 / 行星图形）而变。要地图上的直线用 `/guides` 的 `rhumbRoute`，要最短路径用测地线。
+- **行为变化：`sphereLength` 补上多边形每个环的闭合边**（`/geodesy`）。d3 `geoLength` 漏算闭合边，多边形周长因此变大（变正确）；LineString 不变。
+- **行为变化：投影报错在生产构建只带 id**（#59、#64）。`registerProjection`、各 `/projections/<id>` 的 `register()`、未知 id 的 `createProjection` / `fitZoom` 等在 `NODE_ENV=production` 时抛 `Error(id)`，完整消息只在开发构建与 Node。**按消息文字匹配错误的站点改按 id 匹配。** `createProjection`、`matchZoom`、`fitZoom` 因此小 70–96 B gzip。
+- **`projectionLabels`**（`.`、`/projections`，#37）：按 id 只给名字的 50 个标签。
+- **行为变化：`/bundler` `copySharedChunks`**（#53、#58）：有状态的顶层值移进唯一需要它的 importer；默认 `maxBytes` 按块定，d3 与本库 dist 的块 4096、其余 1024（新导出 `defaultCopyMaxBytes`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`isLibraryModule`）。首次选用的扩展投影各只要 1 个请求（45 张图 53 → 45 个请求）。首屏只有 d3 而无注册表又用 `m.register()` 的站点仍是每图 2–3 个请求，建议改用 `registerProjection(m.definition)`；Worker 要按需加载地图须设 `worker.format: 'es'`。
+- **`/overlays`**：新增 `pointInView(projection)`（#9），对 d3 肯定不画的点返回 false。锥面与横轴墨卡托的 frame 挪进 core，公开接口不变（`src/overlays/frames` 深路径删除，它从来不是包导出）。无 frame 地图的裁剪圆向 d3 询问时先去掉裁剪矩形（#46、#49）；放大的方位投影上画面外的区域被剔除（#67），裁剪圆下也削减环上的点：交给 d3 的点更少，画面逐命令一致。
+- **`/content`：`orbcraft.records/v1`**（#9）：`encodeRecords`、`decodeRecords`、`encodeRecordLayers`、`decodeRecordLayers`，把非分区记录（重叠区域、线、点）编码成可转移的字节，从 Worker 传回无须复制。v1/v2 区域编码字节不变。**解码后的几何不再与其他图层共享对象，需要时按 id 比较。**
+- **体积**（gzip，对照 0.15.8）：剔除视图的导入（`drawRegions`、`viewGeometry`、`createRegionPainter` 等）+157…195 B；`.` +169、`./projections` +147（不导入 `projectionLabels` 的页面不变）；`./geodesy` +153；`./content` +1,586（不用记录编码的导入不变）；`/bundler` +1,494（构建期）。见[入口体积](entry-sizes.md)。
+
+### 0.15.8
+
+四条工作线在 `next` 上从 0.15.7 合并（bundler、glsl、geodesy、view-labels）。新选项不传时与 0.15.7 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.8」，细节见 [bundler-0158](bundler-0158.md)、[glsl-0158](glsl-0158.md)、[geodesy-0158](geodesy-0158.md)、[view-labels-0158](view-labels-0158.md)。
+
+- **新入口 `/gpu` 与 `/gpu/<id>`（十个）**：投影反解的 GLSL（GLSL ES 1.00 与 3.00），`inverseShader`、`inverseUniforms`、`glslInverseIds`、`hasGlslInverse`、`loadGlslInverse`；覆盖 equal-earth、mercator、orthographic、equirectangular、natural-earth、四种方位投影与 mollweide，与 d3 逐像素比对。**只在 SwiftShader（float32）上验证**，各投影写明的误差上界（缩放 0…14，像素 / 度）：equal-earth 0.3 / 0.04、mercator 1 / 0.006、orthographic 0.6 / 0.0003、equirectangular 0.3 / 0.006、natural-earth 0.3 / 0.006、azimuthal-equal-area 0.5 / 0.0003、azimuthal-equidistant 0.3 / 0.0012、stereographic 0.15 / 0.00003、gnomonic 0.5 / 0.00003、mollweide 0.3 / 0.006。真实 GPU 的内建三角函数可能更粗，未测。测试需要 headless Chromium，没有时 `test:unit` 明确失败而不是跳过。
+- **行为变化：三轴测地反解认证最短**（#44）。`triaxialGeodesicInverse` 返回 `shortest`：按割点判据（Itoh–Kiyohara 2004、Jacobi）认证；判据由代码沿算出的测地线检查，定理未在代码中证明；不能认证时 `shortest: false`。旧版在 Karney 测试集 4,998 条中有 6 条不是最短（最多长 6%），现在会换成更短的一条。末端容差改为相对（1 µm，或小天体最长半径的 1e-12）。新增 `triaxialGeodesicCut`（割点）。WGS84 反解约 6.5 → 4.6 ms。
+- **行为变化：无 `clipExtent` 的世界图按画布筛选区域**（#68）。`drawRegions`、`warmRegionPaths({view})`、`createRegionPainter` 在 Equal Earth、Mollweide 等不带裁剪矩形的地图上只投影能到达画布的区域，路径与 d3 全量绘制逐调用相同；放大 1.78 倍时 d3 调用约少 60%、快 2.4–3 倍。`style.unculled: true` 关闭。`cullingState(projection, {canvas})` 报告新模式 `'canvas'`（不带 `canvas` 时仍是 `viewGeometry` 的 `off`/`unjudged`）。
+- **经纬网标签**：`graticuleLabels` 新增 `extent`（画布外的锚点不出标签，#69）与 `avoid`（与其他标签框互让，#57）；新增 `graticuleLabelBoxes`、`mapLabelBoxes`（`/overlays`、`/view`）。不传新选项时与 0.15.7 逐字节相同。
+- **`/bundler`**：`copySharedChunks({maxBytes})` 可为按块函数（导出类型 `CopyCandidate`），不必再为 d3 另开插件实例（#70）。**不带哈希的入口（`main.js`、`sw.js`）在开关插件时内容不同，须设 `Cache-Control: no-cache` 或改带哈希名**，带哈希文件才可 `immutable`。
+- **体积**（gzip）：`drawRegions` +327 B、`createRegionPainter` +368 B、`graticuleLabels` +169 B，不用新选项也要付；`./geodesy` 整体 +1.2 kB（只取 `Ellipsoid` 不变）；`./overlays` 整体 +628 B；`copySharedChunks` +56 B。见[入口体积](entry-sizes.md)。
+- **文档补充**：`registerProjection` 想省首块字节须写 `import(...).then(m => m.definition)` 再注册，拿整个模块无收益（Warhammer 实测）。库的 dist 自 0.15.7 起由 Vite 8.4.2 构建，下游站点的文件名与内容会随之变化，核对时看像素，不看逐字节。
+
+### 0.15.7
+
+正确性修复版：一条工作线（/bundler）在 `next` 上从 0.15.6 合并。只有构建期的 `/bundler` 有改动，**浏览器入口代码不变**。新选项不传时与 0.15.6 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.7」，细节见 [bundler-0157](bundler-0157.md)。**用了 0.15.6 `copySharedChunks()` 且对带哈希文件设 `immutable` 缓存的站点应升级。**
+
+- **行为变化：`copySharedChunks()` 给改过的分块改名**（#65）。0.15.6 在打包器算完哈希后改写分块却不改文件名，同名文件开关插件时内容不同（Warhammer 8 个，含首屏入口），`immutable` 缓存会给浏览器旧文件。现在被改的分块及引用它的上游分块按最终内容重算哈希（Rollup 改 bundle 键，Rolldown/Vite 8 改 `fileName`；HTML、manifest、预加载列表随之更新），`onRename` 报告改名；单独的步骤导出为 `renameChanged`、`hashIn`。发版时用真实站点核对：Warhammer 与 Arda 开/关插件各构建一次，同名异内容的带哈希文件均为 0。不带哈希的文件（Rollup 的 `main.js` 这类入口、`index.html`）仍同名，内容随插件变化，不要对它们设 `immutable`。
+- **行为变化：复制的代码按压缩器方式写出**（#63）：最短的空闲名字，不再有 `$oc0` 与别名、`;;`。45 种地图懒加载部分 gzip 合计 36,461 → 35,146 B。`names: 'readable'` 保留旧写法。
+- **行为变化：`firstScreenGuard()` 默认放行 `\0` 开头的打包器模块**（导出 `BUNDLER_MODULES`，如 Vite 8.4 放进首块的 `\0rolldown/runtime.js`），站点的 `allow: /^\0/` 可以删；`inlineDynamicImports`、`iife`、`umd` 单文件输出（Vite 默认的 Worker）不检查，报告为空（#66）。
+- **新增 `precompressAssets()`、`vercelBrotliRoutes()`、`ACCEPTS_BROTLI`**（#61）：构建后以 Brotli 11 预压缩并生成 vercel.json 规则，替代各站自写的脚本。**注意：默认 `include` 含 `.svg`、`.map`、`.txt`（`PRECOMPRESS_FILES`）；vercel.json 只改写 `js|css|json` 的站必须传 `include: /\.(?:js|css|json)$/`，否则这些文件被移走而无规则指向，返回 404。**用 `vercelBrotliRoutes()` 生成规则时两边传同一扩展名列表。
+- **注册懒加载地图的两种写法**（#64，库未改）：`m.register()` 首块不带注册代码；`registerProjection(m.definition)` 首块多约 50 B，每张地图的块少约 100 B gzip。常按需加载地图的页面用后者，Evo 的 Worker 这类保持前者。
+- **体积**：`/bundler` 只在构建期（Node）使用，整体 gzip +3.2 kB（`copySharedChunks` +1.9 kB）；浏览器入口不变（库改用 Vite 8.4.2 构建，各入口 gzip 在 −12 … +7 B 内浮动）。见[入口体积](entry-sizes.md)。
+- 仓库开发依赖 Vite 升到 8.4.2，`test:unit` 默认跑 Vite 8.4 下的守卫测试，不再有跳过的测试。
+
+### 0.15.6
+
+四条工作线在 `next` 上从 0.15.5 合并。新选项不传时与 0.15.5 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.6」，细节见 [labels](labels-0156.md)、[bundler](bundler-0156.md)、[proj](proj-0156.md)、[cull-dev](cull-dev-0156.md)。
+
+- **经纬网标注与选择工具**：`graticuleLabels` 新增 `order: 'parallels-first'`（纬线先占位，Evo 的规则）与 `step: [经度步长, 纬度步长]`（只标步长倍数上的线）；接缝两侧成对的标签带 `side: 'left' | 'right'`。`VectorEditor({keepSelection: true})` 或单次 `pointerDown(..., {keepSelection: true})`：选择工具点空处不清除选中。
+- **投影**：`ProjectionDefinition.centreScale`，`matchZoom` 直接读取，不再每次测量；`/projections` 新增 `measureCentreScale(create, camera)`（与 0.15.5 的测量逐位相同）。
+- **视图筛选**：`/overlays` 新增 `cullingState(projection)`，返回 `{mode, reason}`，说明视图是否被筛选及原因。
+- **/bundler**（构建期，Node）：`copySharedChunks()` 把只被懒加载分块共享的无状态小分块复制进各导入方（经 `/projections/<id>` 选的地图从 2 个请求变 1 个）；`firstScreenGuard()` 在首屏分块含有只由 `import()` 到达的模块时让构建失败，`misplacedModules()` 是单独的检查。
+- **行为变化：经纬网标注**。`seamLabels: 'both'` 下，锚点要投影给出有限像素且被 `stream` 保留（裁剪角、裁剪框都算）才算存在：带 `clipAngle` 的方位图不再在圆盘外多标一个 180°（#54）；线性平面框两端都标 180°（#56）。给了 `measure` 时，间距恰为 0 的两个框算重叠，后者省略（#55；0.15.5 两个都留）。
+- **行为变化：投影边界细化到度之间**（#43）。loximuthal、Bonne、polyconic 的边界略向外（缩放移动 ≤ 1.3e-5）；站点自建 definition 用 `measuredBounds` 的会向外扩，一般 ≤ 3.7e-5，d3 横轴墨卡托最多 3.2e-3。
+- **行为变化：`matchZoom` 拒绝既不在内置表中也没有 `centreScale` 的自建 definition**（提示 `Projection <id> gives no centreScale`，加 `centreScale: measureCentreScale(create, camera)` 即与 0.15.5 相同）。九种圆锥/圆柱（`camera: 'longitude'`）中心比例改为解析式，缩放差 ≤ 5.3e-10（±85° 内），极点附近 ≤ 6.3e-7；其余 32 种 ≤ 5e-13。
+- **行为变化：`/projections/<id>` 的 `register()` 不再经过 `registerProjection`**（#51），自己注册本 id、帧并清缓存；用 `createProjection` 并 `import()` 地图的 Worker 首块不再带 `registerProjection`（Evo −54 B gzip）。
+- **行为变化：筛选**。开发构建在球面视图无法筛选时在控制台警告一次（例如宿主每次调用都新包一层 `projection.stream`；按 sink 用 `WeakMap` 缓存包装即可恢复）。Vite 开发服务器下浏览器会警告，Vite/Rollup/webpack/Bun 的生产构建不含警告代码，不打包直接加载不报错也不警告（#48）。已注册帧的地图不再向裁剪圆发检查点（计数流每视图少 38–58 点，#49）。Ginzburg VI/IX、Van der Grinten IV 无帧时筛选正确（#46）。`planeFrameProjection` 能画 Sphere（#56）。
+- **行为变化：体积**（gzip，对 0.15.5 发布包，生产构建）：`graticuleLabels` +336 B，`registerExtendedProjections` +409 B，`./projections` 整体 +835 B，`viewGeometry` +191 B（`drawRegions` +205 B），`matchZoom` −114 B，各 `register()` 约 −53 B；`./bundler` +3.8 kB（构建期）。见[入口体积](entry-sizes.md)。
+
+### 0.15.5
+
+五条工作线在 `next` 上从 0.15.4 合并。新选项不传时与 0.15.4 行为相同，下面标「行为变化」的几处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.5」，细节见 [edit-labels](edit-labels-0155.md)、[zoom-names](zoom-names-0155.md)、[writers-triaxial](writers-triaxial-0155.md)、[frames-more](frames-more-0155.md)、[frames-core](frames-core-0155.md)。
+
+- **编辑与经纬网标注**：`VectorEditor.pointerDown` 返回 `PointerDownResult`（`action`、`dragging`、`hit`），宿主按 `dragging` 决定是否平移地图，不必先调 `pickFeature`。`graticuleLabels` 新增 `measure`（按文字框避让）、成对的 `minSpacingPx: [x, y]` 与 `seamLabels: 'both'`（接缝两侧都标）；不传时与 0.15.4 逐字节相同。
+- **缩放与投影名**：`matchZoom` 接受 `ProjectionDefinition`，四种方位投影不必先加载即可匹配缩放；注册表拆成独立模块，`/projections/<id>` 的 `register()` 不再带核心表（约小 0.5 kB gzip）。每种投影新增只含名字的 `xxxLabel` 常量（`ProjectionLabel`）。
+- **点写出器与三轴天体**：`/data/points` 新增 `writeKmlPoints`、`writeGpxWaypoints`（只写点，比完整写出器小 0.42 kB gzip）和 `quoteEntities` 选项。`/guides` 新增 `groundFrame`、`triaxialDistortion`；`/geodesy` 新增 `triaxialGeodesicDirect`、`triaxialGeodesicInverse`。
+- **视图筛选的帧**：`/overlays` 与 `/projections` 导出 `conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`transverseMercatorFrame`（类型 `FrameReading`、`FrameBox`）；方位投影在非半球裁剪圆下也按连段与分组筛选长线；Worker 用 `setViewIdle(sliceIdle())` 获得空闲准备。
+- **行为变化：`pointerDown` 有返回值；静止单击不再移动线**、不再产生撤销记录（0.15.4 在边上单击会把整条线移动约 0.07°并记一步）。移动一个像素仍会移动。
+- **行为变化：KML/GPX 坐标 −0 写成 `0`**（`writePointTable`、`writeKml`、`writeGpx` 与点写出器；属性值与 `writeDelimited` 单元格保留 −0）。
+- **行为变化：`matchZoom`/`fitZoom` 对四种方位投影改用闭式边界与比例**，结果移动 ≤ 8e-6 级缩放（等距 8.0e-6，其余 ≤ 6e-8）；其他投影对之间与 0.15.4 逐位相同。
+- **行为变化：筛选的修正与自动带帧**。横轴墨卡托在未注册帧时 0.15.4 按 `rotate()` 筛选，在裁剪圆下画错（极区语料 20 种子 39 处），现按 d3 隐藏的 90° 转动筛选，wrong 0。`/projections` 的三种圆锥投影与横轴墨卡托的定义自动带帧，`createProjection`、`register()` 等会注册；首次可见阈值按实测（`FrameReading.first`：圆锥 0、横轴墨卡托 0.2，其余仍为 0.4），首帧与 0.15.4 相当，稳定帧快 26–80%。Gilbert、多面体、Armadillo、Berghaus、Gingery、HEALPix 等自带裁剪流的投影，以及裁剪圆与假设不符的视图，不再筛选，全部交给 d3。
+- **行为变化：体积**（gzip，对 0.15.4 发布包）：`viewGeometry` +810 B，其中 +549 B 是上一条的修正本身（所有筛选入口都带，`drawRegions` +723 B）；只用 `createProjection` +20 B；完整 `writeKml`/`writeGpx` +125 B；`/projections/conic-*` 的 `register` 带帧，比注册表拆分后 +1.1 kB（比 0.15.4 +0.6 kB）。Azeroth 地图分块 17,891 → 18,746 B。见[入口体积](entry-sizes.md)。
+- **未证明：三轴天体的反算测地线不保证最短**。旋转椭球上与 Karney 最短解一致（0.7 µm 内），3:2:1 测试体上 360 条扇形测地线未找到更短的，但没有对所有点对的证明；近对跖点可能返回 null。
+
+### 0.15.4
+
+三条工作线，各自从 0.15.3 切出后合并。新选项不传时与 0.15.3 行为相同，下面标「行为变化」的三处除外。接口见[集成契约](integration-contract.md)「Added in 0.15.4」，细节见 [misc-apis](misc-apis.md)、[names-chunks](names-chunks.md)、[frames-0154](frames-0154.md)。
+
+- **站点要的小接口**：`/data/points` 新增写出器 `writeDelimited`、`writePointTable`、`writeKml`、`writeGpx`、`writeGeoJSON`，各自是对应读取函数的逆运算，写不回原样的值一律报错，不会静默丢弃；只写调用方传入的内容，不加声明或来源行。`/overlays` 新增 `featurePaths` 与 `warmFeaturePaths`（任意 GeoJSON 的 `Path2D`，按对象与投影缓存，像素与经 d3 直接绘制一致）和 `createViewRaster().prepare`（不经画布预先绘好位图，之后的 `draw` 直接复用）。`/guides` 的 `graticuleLabels` 新增 `minSpacingPx`（按地图上的像素间距筛掉过密的标注，取整度优先）；晨昏线、`solarAltitude` 与 `scaleBar` 接受 `triaxialEllipsoid({a, b, c, latitude})` 构造的三轴椭球，半径由调用方提供。
+- **投影名与分块**：`.` 与 `/projections` 为 50 种投影各导出一个名字常量（`equalEarthName`、`mollweideName` 等，与 `projectionNames` 中是同一对象），只导入用到的名字时只打包这些名字。每个 `/projections/<id>` 在站点里只成一个分块：边界写成数字，四种方位投影各自写 d3-geo 3.1.2 的公式。`/bundler` 新增 `isSplitPart` 与 `splitSource`，用来匹配拆出的部件 id。
+- **视图筛选**：Winkel tripel 按公式识别（`ProjectionFrame.shape` 新增 `'monotone'`，`winkelTripelFrame`），交给 d3 的线点数从 59% 降到 35%，画面不变；`createProjection`、`register()` 等自动注册。新增 `matchZoom(from, to, camera)`：换投影时保持视口中心的比例尺，核心五种按公式计算，不带入 d3 投影。
+- **行为变化：首次见到的线近 55% 时整条交给 d3**。运行环境有 `requestIdleCallback`（页面主线程）时，显示球面 0.4 到 0.55 的视图把尚未准备的 LineString、MultiLineString 原样交给 d3，并在空闲时准备分段、连段与分组，下一次视图按稳定帧的开销判断；首次视图已判断的几何也在空闲时建好连段与分组。d3 绘出的命令与之前逐条相同。没有 `requestIdleCallback`（Node、Bun、Worker）时与 0.15.3 完全相同。Homo 在墨卡托下为海岸线整条绘制的例外可以删掉。
+- **行为变化：`splitModules()` 默认合并小于 100 B 的部件**（`minPartSize`，默认 `DEFAULT_MIN_PART_SIZE` = 100）：d3 的常量、别名与单行辅助函数合成一个部件，不再生成几十字节的分块（Solar 的 34 B、Stellaris 的 139 B）。`minPartSize: 0` 时拆分结果与 0.15.3 逐字节相同。冷启动 `vite build` 的额外开销从 45–70 ms 降到 21–24 ms。
+- **行为变化：整个投影目录变大**：`/projections` 与 `registerExtendedProjections` 带上 180 个数字边界和四份方位投影反算，取代测量边界的代码，`registerExtendedProjections` +678 B gzip，`/projections`（`export *`）+1,665 B。只提供几种投影的页面可以改用各自的 `/projections/<id>`，每个比 0.15.3 小 0.5–0.6 kB gzip。
+
+体积（gzip，对 0.15.3 发布包，依赖外置）：`/data/points` +2,826 B（写出器，只导入读取函数时不变），`/projections` +1,665 B，`/guides` +1,106 B，`/overlays` +947 B，`.` +858 B（名字常量与 `matchZoom`，按名导入时不带），`viewGeometry` +644 B，`/bundler` +448 B，`drawRegions` +125 B；`/projections/<id>` 的 `register` −468 至 −543 B，六个名字常量 0.4 kB（`projectionNames` 整表 1.7 kB）。Azeroth 的地图分块 44,633 / 17,264 → 45,999 / 17,891 B（压缩 / gzip）：筛选代码先省 0.9 kB，再加上 monotone 形状（+1.2 kB）与空闲准备（+1.0 kB）。见[入口体积](entry-sizes.md)。
+
+### 0.15.3
+
+在 0.15.2 上增加四项，新选项不传时与 0.15.2 行为相同。接口见[集成契约](integration-contract.md)「Added in 0.15.3」，细节见 [cull-split](cull-split.md)、[editor-api](editor-api.md)、[bundling](bundling.md)、[view-cost](view-cost.md)。
+
+- **视图筛选按投影注册公式**：`/overlays` 的视图筛选（`viewGeometry`、`drawRegions`、`createRegionPainter` 等）只认识已注册 `ProjectionFrame` 的投影，打包时只带上注册了的公式。`createProjection`（含 `mountMapView`）、`registerProjection`、`registerExtendedProjections` 与 `/projections/<id>` 的 `register()` 会自动注册。**自己用 d3 创建投影（如 `geoOrthographic()`）再交给筛选的站点，必须在绘制前调用 `registerProjectionFrame(orthographicFrame, ...)`**；不注册时画面仍与 d3 一致，只是筛不掉画布外的部分，更慢，也没有警告。十三种 frame：`.` 导出核心五种，`/projections` 与各 `/projections/<id>` 导出另外八种。
+- **viewGeometry 开销修复**：`beyondFrame` 改为查首次调用时建好的格点表，只在离边缘百万分之几以内才算公式；几何第一次出现时只建分段的球冠，第二次才建整线、连段和分组。**55% 规则**：投影公式已知、裁剪矩形显示的球面达到 55% 或以上时，线（LineString、MultiLineString）原样返回给 d3，多边形照常判断；正射地球最多显示一半球面，总是判断；平面不受影响。Homo 在 `AtlasMap.tsx` 里为海岸线跳过 `viewGeometry` 的两处例外可以删掉。
+- **编辑器与投影 API**：`VectorEditor` 新增 `surface: 'plane'`（平面坐标，直线边）、`addOn: 'click'`（松开且未拖动才加点，拖动可平移地图）与 `subscribeHover`；新增 `projectionNames`（50 种投影的名称数据，不带 d3）与 `fitZoom`；每种投影一个入口 `/projections/<id>`，四种方位投影改写在 d3 的 `geoProjection` 上，按需加载时不再把 d3 的方位投影代码留在首屏分块。
+- **`/bundler`**：`splitModules()` 是 Vite、Rollup、Rolldown 通用的构建插件，把 d3-geo 与 d3-array 拆成按声明分组的模块。Vite 8 下按需加载 `/projections` 让首屏增加 313 B gzip（不用插件为 950 B），`/editor` 为 181 B（807 B）。Stellaris 的 `surface-d3-geo` 与 Azeroth 的 `lazy-d3-geo-copy` 插件可以换成它。
+
+体积（gzip，对 0.15.2，依赖外置）：`.` +2,003 B（`projectionNames` 与 `fitZoom`，按名导入时不带），`/projections` +2,938 B，`/overlays` +1,101 B，`viewGeometry` +1,032 B，`drawRegions` +204 B，`/editor` +1,025 B，`/react/editor` +967 B，`/projections` 的 `measureUnitBounds` −378 B；`/bundler` 为新入口，只在构建时运行。见[入口体积](entry-sizes.md)。
+
+### 0.15.2
+
+修复 0.15.0 起的摇树回退，接口与行为不变。接口见[集成契约](integration-contract.md)「Fixed in 0.15.2」。
+
+- **只导入角度函数不再带上投影**：0.15.0 在 `wrapSigned` 所在的模块顶层注册五种核心投影，只导入 `wrapSigned`（或 `wrapAngle`、`wrapLongitude`、`nearestLongitude`、`antimeridianOffset`、`MERCATOR_LATITUDE_LIMIT`、`projections`）的代码也会打包 d3-geo 的投影。Vite 打包只导入 `wrapSigned` 的入口（d3 一并打包）：0.14.4 与 0.15.2 均为 122 B brotli，0.15.1 为 8,155 B。角度函数移到 `src/core/angles.ts`，根入口照旧导出；核心投影的定义只在用到时读取，模块顶层不再有副作用。
+- **同类问题一并修复**：`normalizeCamera`、`invertPoint`、`visiblePointProjector`、`registeredProjections` 只导入时也不再带上投影（`normalizeCamera` 与 `invertPoint` 一起：Vite brotli 0.14.4 为 483 B，0.15.1 为 8,481 B，0.15.2 为 617 B）；`/projections` 的 `measureUnitBounds`、`registeredProjections` 不再带上整个目录，`/editor` 的 `encodeProject` 不再带上投影 id 列表。`/overlays`、`/canvas`、`/three`、`/editor`、`/adapters` 等不创建投影的入口各小约 0.5 kB gzip。
+- **注册表行为不变**：五种核心投影始终排在 `registeredProjections()` 最前，之后按注册顺序；重复 id 与未知 id 的报错文字相同；在任何调用之前先 `registerProjection` 或 `registerExtendedProjections` 时与 0.15.1 相同。与 0.15.1 的 dist 对照四种注册顺序，50 种投影在四个相机下的 `createProjection`、`invertPoint`、`normalizeCamera`、`panCamera`、`zoomCamera` 输出逐字节相同。
+
+体积（gzip，对 0.15.1）：`.` wrapSigned −645 B，`/projections` measureUnitBounds −1,955 B，`/adapters` −596 B，`/overlays` −579 B，`/canvas` −548 B，`/editor` −513 B；`.` +70 B，`/projections` +127 B。见[入口体积](entry-sizes.md)。
+
+### 0.15.1
+
+在 0.15.0 上增加的选项均为可选，不传时与 0.15.0 的结果逐项相同。接口见[集成契约](integration-contract.md)「Added in 0.15.1」，证明与测量见 [docs/label-keepout-geometry-cache.md](label-keepout-geometry-cache.md)。
+
+- **标签避让矩形**（`/overlays`，`/view` 同样导出）：`placeMapLabels(labels, width, height, {keepOut})` 接受 `MapKeepOut` 矩形（地图 CSS 像素中的 `[left, top, right, bottom]`，如地图控件的框），与矩形相交的候选位置跳过，四个位置都不可用的标签丢弃；只碰到边不算相交。`createRegionPainter(...).draw(ctx, projection, style)` 接受 `style.labelKeepOut`，与矩形相交的区域标签不画，结果里的 `labels` 只计画出的标签。不传或传空列表时标签位置与 0.15.0 逐个相同；传入时与 Arda 图集自带的 `placeLabelsClear` 逐个相同，Arda 可改用 `placeMapLabels(…, {keepOut: controlKeepOuts(width, height)})` 并删去自己的副本。`drawRegions` 与 canvas、three.js 后端的要素标签不接受矩形。
+- **`viewGeometry` 先整体判断长线**：球面视图下，对每条线保存整条线的球冠和每 8 段一组的球冠，对 MultiLineString 按 10° 格把短线分组并保存每组的球冠，每帧先判断组、整线和段组，视图看不到的一次略去，剩下的仍逐段判断。返回结果不变，输入不被修改；只在无裁剪圆或半球裁剪圆下启用，其他裁剪圆仍逐段判断。Homo 海岸线总览（5,748 条线，57,767 个点，390 × 844，zoom 3.6，`precision(0)`）每帧的调用：Node 24 中 Mercator 1.24 → 0.27 ms、正射地球 0.78 → 0.22 ms、Equal Earth 1.43 → 0.37 ms；Chromium 处理器四倍降速时 Mercator 8.01 → 1.73 ms、地球 4.81 → 1.31 ms。新几何的第一帧耗时不变，总览缓存的球冠由 5.67 增至 6.07 MB。d3 画出的路径与逐段判断时逐条命令一致（20 个种子的 `runCorpus` 与 `tests/unit/view-runs.spec.mjs`）。
+- **`sendCached` 的说明**（`/server`）：它的回答带 `Content-Length`，在它之后压缩回答的调用方（如包在 `response` 外的压缩中间件）须去掉这个头，否则客户端会等待不会到来的字节；要压缩，改为通过 `encoding` 传入压缩好的正文。行为与 0.15.0 相同。
+
+体积（gzip，对 0.15.0）：`/overlays` +990 B，`viewGeometry` +860 B，`placeMapLabels` +77 B，`createRegionPainter` +36 B，`/view` +84 B（它再导出 `placeMapLabels`）；`drawRegions` 与其余入口不变。见[入口体积](entry-sizes.md)。
+
+### 0.15.0
+
+新增入口：`/projections`、`/geodesy`、`/guides`、`/data/mvt`、`/data/topojson`、`/data/terrain-tiles`、`/data/points`、`/react/editor`；`/editor` 增加矢量编辑，`/simulation` 增加示意性的汇流、气候与生物群系，`/overlays` 增加 `drawPlaneRegions` 与 `warmPlaneRegionPaths`。接口见[集成契约](integration-contract.md)「Added in 0.15.0」，各入口体积见[入口体积](entry-sizes.md)。
+
+剔除：
+
+- **更多地图按公式剔除**：`viewGeometry`、`drawRegions` 认得的地图从三种增至十三种（五种方位投影、Mercator、等距圆柱、Equal Earth、Natural Earth 1、正弦、Mollweide、Eckert IV、Robinson），任何精度下（含 `precision(0)`）都剔除整体落在裁剪矩形一侧之外的线段与多边形；无裁剪圆时，64 个点以上的多边形还会去掉落在一侧之外的环点段。`/canvas` 的 `paintMapGeometry` 新增可选的第九个参数 `{view: viewGeometry}`，传入后同样剔除，命中索引不变。
+- **裁剪圆下极点周围的多边形**：正射地球边缘上的极区不再整块交给 d3；Warhammer 放大地球每帧交给 d3 的区域点由 40,629 降到 6,690，`drawRegions` 由 7.6 ms 降到 2.1 ms，写出的像素不变。
+- **`drawPlaneRegions`、`warmPlaneRegionPaths`**：与 `drawRegions`、`warmRegionPaths` 同参数，不加载球面视图，只画平面框的页面用它（4.0 kB gzip，`drawRegions` 为 11.9 kB）。
+- **剔除结果与 d3 画整体时逐条命令一致**（发布前的一致性修正）：无裁剪圆的地图（如 Mercator）上，线段不再从 d3 可能当作反子午线或极点上的点起笔，0.14.4 会把这种线竖着画穿地图；不是半球的裁剪圆下，两端都在圆心经线（及其对面经线）上的边，d3 会画一条圆的弦，含这种边的线段、多边形保留不剔，`createRegionPainter` 也保留含这种边的边界网格弧；`clipAngle` 恰比 90° 稍大时，离圆不足 2·10⁻⁶ rad 的点使多边形不再被剔除。
+
+行为变化：
+
+- **`createProjection` 与 `normalizeCamera` 对未注册的投影 id 抛错**，错误信息提示注册；0.14 里未知 id 会悄悄画成等距圆柱。`invertPoint` 对未知 id 仍按整个球面处理。用 `/projections` 里的投影前先调用 `registerExtendedProjections()`。
+- **`ProjectionId` 联合扩大**为核心五种、`/projections` 的 45 种和 `custom:<名称>`。对它写了穷尽 `switch` 的代码不再穷尽；自己列出五种投影的代码改用 `projections` 或 `registeredProjections()`。`builtInBackends` 仍只列核心五种。
+- **球面区域绘制约增大 2.5 kB gzip**：`drawRegions`、`viewGeometry` 分别 +2.4、+2.5 kB，其中约 1 kB 来自更多地图的剔除公式，约 1 kB 来自极点周围多边形的规则，0.25 与 0.5 kB 来自一致性修正；整个 `/overlays` +3.3 kB。只画平面框的页面可改用 `drawPlaneRegions`。创建投影的入口（`.`、`/view`、`/canvas`、`/terrain`、`/three`、`/react`、`/adapters`）因投影注册表各约 +0.7 kB gzip。
+- **`TimeAxis` 缩放时不再滚动页面**：滚轮确实改变时间窗时阻止默认行为；横向滚动、在 `limits` 处继续缩小、没有 `onWindowChange` 时仍交给页面滚动，且不再以未变的时间窗调用 `onWindowChange`。
+- **`decodeProject` 接受目录里的全部投影 id 和 `custom:` id**，无论读入的页面是否已注册。

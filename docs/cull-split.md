@@ -1,4 +1,19 @@
-# Map formulas registered one map at a time
+# 按公式注册裁剪规则
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+只加载调用方选中的投影，完成注册后再计算视域。
+
+**验收方法**　从空注册表开始切换两种公式，检查二次切回时边界是否稳定。
+
+## 相关入口
+
+[`.`](guides/map.md#core) · [`./projections`](guides/map.md#projections) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Map formulas registered one map at a time</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Since 0.15.0 the view culling of `/overlays` (`viewGeometry`, `drawRegions`, `warmRegionPaths`,
 `createRegionPainter` and what is built on them) knows thirteen maps by their formula
@@ -171,3 +186,5 @@ full-detail political layers of 2276, the 40 cameras of its `scripts/perf/globe-
 
 Ten pairs of 0.15.2 against itself differ by +0.000 and +0.026 ms in the same way: the split is as
 fast as 0.15.2 within what this measurement can tell.
+
+</details>

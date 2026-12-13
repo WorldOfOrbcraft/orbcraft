@@ -1,4 +1,19 @@
-# The site kit, completed (0.19.0, lib-sitekit-0190)
+# 发布前的站点检查
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+核对托管规则、缓存头、压缩副本与实际上传清单。
+
+**验收方法**　在相同目录执行冒烟与体积检查，确认报告对应即将交付的产物。
+
+## 相关入口
+
+[`./site`](guides/tools.md#site) · [`./bundler`](guides/tools.md#bundler)
+
+<details>
+<summary>历史资料 · The site kit, completed (0.19.0, lib-sitekit-0190)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 What the sites reported about `./site`, `orbcraft-site`, `orbcraft-phone-perf` and `./bundler` after adopting 0.17.0
 (lib-backlog #120, #121, #124, #128, #132, #134, #138, #143, #146, #147), made general: one option or one check each,
@@ -190,3 +205,5 @@ one warning.
 | rune-world, snaiad | the names-only `contentGuard` → `namesOnly: true` (snaiad: `namesOnly: {dirs: ['/data']}`) |
 | snaiad and every site that runs `check` after a plain build | nothing to delete: `check` passes with a warning until `precompress` |
 | other never-deployed map-only sites (lands-between, paradox, glorantha, westeros, sagan4, orions-arm …) | vercel.json → `deploy: false` |
+
+</details>

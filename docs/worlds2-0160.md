@@ -1,4 +1,19 @@
-# Library needs of the new setting sites, second batch (0.16.0)
+# 在多个世界间共享组件
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+让通用组件接收目录、显示名称和位置描述。特殊分类与解释由宿主提供。
+
+**验收方法**　用一个缺少年代或比例尺的世界检查降级显示。
+
+## 相关入口
+
+[`./worlds`](guides/world.md#worlds) · [`./content`](guides/content.md#content) · [`./content/frames`](guides/content.md#content-frames)
+
+<details>
+<summary>历史资料 · Library needs of the new setting sites, second batch (0.16.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-worlds2-0160`, from `next` at 497727f (0.15.9 with lib-worlds-0160). Backlog #76 (the other order), #78–#83,
 raised by the SCP atlas and the Continent atlas. Three new entries, options on four existing functions:
@@ -213,3 +228,5 @@ New: `src/content/antimeridian.ts`, `src/content/nearest.ts`, `src/content/trans
 `src/content/outline.ts` (`datings`), `src/overlays/regions.ts` and `src/overlays/regionDraw.ts` (`seams`,
 `labelBoxes`), `package.json` (three exports), `tests/browser/package.spec.mjs` (the new entries in its list),
 `docs/entry-sizes.md`.
+
+</details>

@@ -1,4 +1,19 @@
-# Content model and map-only tools (0.19.0)
+# 地图中的放置依据
+
+[当前指南 · 内容、出处与检索](guides/content.md) · [手册](README.md)
+
+将记录的精度与地图显示符号分开。文字推断的位置保留原始描述和方法。
+
+**验收方法**　关闭辅助图层后仍应能从详情查看依据，缺少坐标的记录仍可检索。
+
+## 相关入口
+
+[`./content/model`](guides/content.md#content-model) · [`./content`](guides/content.md#content) · [`./react/model`](guides/ui.md#react-model)
+
+<details>
+<summary>历史资料 · Content model and map-only tools (0.19.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-model-0190`, from `next` at 72473b7. Backlog #115, #119, #129, #131, #135, #137, #139, #141, #144, #153 (the
 adoption feedback of glorantha, teyvat, rune-world, snaiad, serina, nirn and hyborian on 0.17.0). Checked against
@@ -208,3 +223,5 @@ load).
 and works", which reads `D:/repo/lovecraft-atlas`'s current pack and fails on HEAD (72473b7) the same way; nothing of
 this line is involved. No view filtering, painter, `featurePaths` or projection detection was touched, so weakenings
 and frame-corpus were not run.
+
+</details>

@@ -1,4 +1,19 @@
-# Stellaris 星球类别包
+# 类别预览与素材边界
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+将类别 ID 关联到预览几何和来源说明。宿主独立管理有权使用的纹理与图标。
+
+**验收方法**　移除本地素材后检查类别索引和缺失提示，避免把占位图当成原作素材。
+
+## 相关入口
+
+[`./worlds/stellaris`](guides/world.md#worlds-stellaris) · [`./three/geometry`](guides/scene.md#three-geometry)
+
+<details>
+<summary>历史资料 · Stellaris 星球类别包</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 ## 使用本机游戏资产
 
@@ -90,3 +105,5 @@ if (ocean.kind === 'terrain') {
 | pt-BR | 67/67 | — |
 | ru | 67/67 | — |
 | es | 67/67 | — |
+
+</details>

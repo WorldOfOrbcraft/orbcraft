@@ -1,4 +1,19 @@
-# Gas planets
+# 复现气态行星外观
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+保存预设、种子和调整后的参数。把视觉纹理的旋转速度与物理自转周期分开。
+
+**验收方法**　重新加载同一参数集，对照云带、颜色和方向。不同 GPU 的细微像素差异单独记录。
+
+## 相关入口
+
+[`./procedural`](guides/world.md#procedural) · [`./integrations/procedural`](guides/scene.md#integrations-procedural)
+
+<details>
+<summary>历史资料 · Gas planets</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Open `/gas.html` in the Orbcraft demo. Drag to orbit and scroll to zoom. The
 controls select one of the five procedural-planets presets, set the seed, change
@@ -65,3 +80,5 @@ time. The host selects render quality separately.
 | performance | 0.5 | 32 | 256 |
 | balanced | 0.75 | 64 | 512 |
 | quality | 1 | 128 | 1024 |
+
+</details>

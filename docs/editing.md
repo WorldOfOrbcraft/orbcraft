@@ -1,4 +1,19 @@
-# Vector editing
+# 矢量编辑与保存
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+从要素副本创建编辑状态。用稳定 ID 保留选择，将一次完整手势作为一个可撤销操作。
+
+**验收方法**　依次撤销、重做、导出、重新打开，核对属性、洞、顶点顺序和坐标单位。
+
+## 相关入口
+
+[`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check)
+
+<details>
+<summary>历史资料 · Vector editing</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 `/editor` edits points, lines and polygons on any d3-geo projection: a Mercator map, a globe, or any other map
 whose projection has `invert`. The editor knows positions (body-fixed east-positive longitude, north-positive
@@ -125,3 +140,5 @@ With `addOn: 'click'` the draw tools add on release, and only when the pointer m
 - No lengths or areas are computed here; when needed, take them from the geodesy functions with an explicit planet
   radius.
 - `attachVectorEditor` handles one pointer; pinch and pan are the host's.
+
+</details>

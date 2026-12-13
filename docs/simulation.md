@@ -1,4 +1,19 @@
-# Simulation: drainage, climate and biomes
+# 如何解释模拟结果
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+保存输入网格、半径、边界条件、迭代次数与参数。将地形预处理和模拟输出分开存储。
+
+**验收方法**　先用平面和单坡面检查流向，再比较真实样本。示意生物群系不能作为观测记录引用。
+
+## 相关入口
+
+[`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./terrain/grid`](guides/terrain.md#terrain-grid)
+
+<details>
+<summary>历史资料 · Simulation: drainage, climate and biomes</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Everything in this document is **illustrative**: a model of an authored world, never a
 measurement of Earth or any real body. Results carry `illustrative: true`. Only the
@@ -111,3 +126,5 @@ Median of 7 rounds in Bun on a shared machine: fill 148 ms, D8 47 ms, D-infinity
 D8 accumulation 32 ms, D-infinity accumulation 45 ms, rivers 35 ms, basins 32 ms, lakes 19 ms,
 climate 707 ms, Köppen layer 93 ms, Whittaker layer 25 ms. Retained typed arrays: about 43 MB for
 `analyzeDrainage` and 113 MB for a 12-period climate; filling holds about 34 MB more while it runs.
+
+</details>

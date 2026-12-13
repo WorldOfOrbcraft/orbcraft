@@ -1,4 +1,19 @@
-# Content model breadth (0.20.0)
+# 组合内容规则
+
+[当前指南 · 内容、出处与检索](guides/content.md) · [手册](README.md)
+
+按数据实际使用的关系注册 profile。扩展类型应说明允许的端点、时间和引用约束。
+
+**验收方法**　用缺失来源、重复 ID 和未解析时间分别检查导入报告。
+
+## 相关入口
+
+[`./content/model`](guides/content.md#content-model) · [`./content`](guides/content.md#content) · [`./react/model`](guides/ui.md#react-model)
+
+<details>
+<summary>历史资料 · Content model breadth (0.20.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-model-0200`, from `next` at e1c9717. Backlog #158, #159, #173 (lovecraft and scp on 0.17.0), the search
 item of the brief (`cites` as a facet), the "Not done" of `docs/model-0190.md` (TimeText of two-ended spans, evidence
@@ -189,3 +204,5 @@ or faster).
 `bun run check` 0, `bun run build:lib` 0, `bun run test:unit` 0 (1,959 pass, 0 fail). No package
 entry was added (entry table unchanged), and no view filtering, painter, `featurePaths` or projection detection was
 touched, so the package spec, weakenings and frame-corpus were not run.
+
+</details>

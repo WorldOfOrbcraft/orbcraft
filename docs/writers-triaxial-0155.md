@@ -1,4 +1,19 @@
-# Point writers and triaxial bodies (0.15.5)
+# 点格式与三轴参数
+
+[当前指南 · 地理格式与瓦片](guides/formats.md) · [手册](README.md)
+
+导出点位时明确经纬度约定。无法写入目标格式的三轴参数随数据另附说明。
+
+**验收方法**　回读经纬值并核对主轴顺序，防止接收方默认为地球。
+
+## 相关入口
+
+[`./data/points`](guides/formats.md#data-points) · [`./geodesy/triaxial`](guides/map.md#geodesy-triaxial)
+
+<details>
+<summary>历史资料 · Point writers and triaxial bodies (0.15.5)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Four requests, from Homo's eleventh performance round and the 0.15.4 notes: point writers that a page writing points
 only can bundle without the rest (#41), quote entities and -0 in the XML writers (#42), distortion, local frames and
@@ -150,3 +165,5 @@ code, and that the new functions bring it.
 also takes `dist/data-points.js`, so a module the site loads with `import()` lands on the first screen. It gives a
 `manualChunks` that tests the module's path anchored on the owning directory, leaves the library's files alone and
 judges parts of `splitModules()` by `splitSource(id)` / `isSplitPart(id)`.
+
+</details>

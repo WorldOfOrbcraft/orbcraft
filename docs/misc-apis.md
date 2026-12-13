@@ -1,4 +1,19 @@
-# Smaller APIs asked for by the sites
+# 点数据导出与辅助图层
+
+[当前指南 · 地理格式与瓦片](guides/formats.md) · [手册](README.md)
+
+导出前确认格式要求的坐标顺序、名称编码和缺失值。比例尺与夜面沿用绘图天体的形状。
+
+**验收方法**　导出后重新读取一个有名称的点，并在高纬位置检查比例尺变化。
+
+## 相关入口
+
+[`./data/points`](guides/formats.md#data-points) · [`./guides`](guides/map.md#guides)
+
+<details>
+<summary>历史资料 · Smaller APIs asked for by the sites</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Contracts of APIs that sites asked for one at a time and that do not fit a larger document. Coordinates are
 body-fixed `[longitude, latitude]` in degrees, east and north positive; distances in metres. Sizes are gzip bytes
@@ -325,3 +340,5 @@ solarAltitude` 393 to 441 B (the ellipsoid's code is not loaded unless `triaxial
 
 Solar can pass `body: triaxialEllipsoid({a, b, c, latitude})` with its own radii for Mimas, Miranda and the other
 triaxial moons, and the same object to `scaleBar` in place of the radius.
+
+</details>

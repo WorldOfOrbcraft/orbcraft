@@ -1,4 +1,19 @@
-# Content model: provenance, time and nesting (0.17.0)
+# 出处、年代与嵌套
+
+[当前指南 · 内容、出处与检索](guides/content.md) · [手册](README.md)
+
+把引文定位绑定到具体声明。相对事件保存其参照，空间包含与分类父子分别建模。
+
+**验收方法**　分别检查悬空引用、时间循环和互相包含。
+
+## 相关入口
+
+[`./content/model`](guides/content.md#content-model) · [`./content`](guides/content.md#content) · [`./react/model`](guides/ui.md#react-model)
+
+<details>
+<summary>历史资料 · Content model: provenance, time and nesting (0.17.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-model-0170`, from `next` at ad5df2f (0.16.0). Backlog #101, #102 (layered places, realms, relative ages),
 #106 (names by language), #108 and #112 (names-only packs), #109 (locators, schematic frames, nesting diagrams),
@@ -195,3 +210,5 @@ instead of every key of every object, and builds paths only for findings.
 - Relative times are resolved into stored bounds; the time indexes do not resolve anchors themselves.
 - Region labels, masks, sea borders, winding and partitions of #102/#106/#108/#109/#111/#112 are the geometry and
   render lines' work.
+
+</details>

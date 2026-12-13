@@ -1,4 +1,19 @@
-# Label keep-out rectangles and judged runs of lines
+# 避让面板与复用几何
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+把控件的局部矩形加入避让区域。对同一数据和生成策略复用锚点。
+
+**验收方法**　只改变面板宽度时更新布局。更换几何或策略时检查旧候选是否失效。
+
+## 相关入口
+
+[`./labels`](guides/interaction.md#labels) · [`./overlays`](guides/interaction.md#overlays)
+
+<details>
+<summary>历史资料 · Label keep-out rectangles and judged runs of lines</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Released in 0.15.1; the contract is in `docs/integration-contract.md`, "Added in 0.15.1".
 
@@ -97,3 +112,5 @@ with d3-geo, d3-geo-projection and earcut external; bytes minified / gzip -9:
 | `drawRegions` | 28,847 / 11,891 | 28,847 / 11,890 | 0 / −1 |
 | `createRegionPainter` | 54,913 / 22,317 | 54,994 / 22,348 | +81 / +31 |
 | `viewGeometry`, `drawRegions`, `placeMapLabels` | 36,815 / 14,849 | 39,290 / 15,759 | +2,475 / +910 |
+
+</details>

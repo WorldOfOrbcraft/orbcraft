@@ -1,4 +1,19 @@
-# Evo × Homo 共用内容层设计（草案）
+# 共享内容层的落地范围
+
+[当前指南 · 内容、出处与检索](guides/content.md) · [手册](README.md)
+
+从 `content` 和 `content/model` 的实际导出开始。通用 ID、关系和校验留在库中，数据源、年代解释和展示策略归应用。
+
+**验收方法**　把设计草案中的需求逐项对应到真实类型和样本。没有导出或测试的设想保留为提案。
+
+## 相关入口
+
+[`./content/model`](guides/content.md#content-model) · [`./content`](guides/content.md#content) · [`./react/model`](guides/ui.md#react-model)
+
+<details>
+<summary>原始设计草案 · Evo × Homo 共用内容层设计（草案）</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 状态：orbcraft 0.11.0 已实现 `/content`、`/react/content` 与 `/overlays` 的 `drawDispersals`/`drawFootprints`；各站点按 §6 接入。
 虚构设定（魔兽、战锤、Stellaris、托尔金）用同一模型，`timeAxis: {kind: 'fictional'}` 声明自己的纪年，内容性质为 `editorial`/`illustrative`。范围：Evo（深时，Ma）与 Homo（人类史，年 BP）共用的事件、迁徙/扩散、谱系、证据与时间轴，
@@ -473,3 +488,5 @@ for (const line of coastlines) {
 未做、留待后续（0.14.4 时）：这三种以外的投影在 `precision(0)` 下仍不按矩形判断；多边形在这条规则下只整个去掉，不削减环点（削减仍要 §16 的侧面）；点状几何的剔除；`/canvas` 的 `paintMapGeometry` 内部接入 `viewGeometry`（Evo）；指针处理里的 `getBoundingClientRect()`（Arda，尚未量过）。
 
 **更新（0.15.0）。** 上面“只认三种地图”的说法已过时：0.15.0 认得出十三种地图的公式——方位类五种（正射、球面立体、方位等积、方位等距，以及裁剪圆窄于四分之一圈时的心射），伪圆柱与圆柱类八种（墨卡托、等距圆柱、Equal Earth、Natural Earth 1，以及按 d3-geo-projection 4.0.0 的算法逐步写出的正弦、摩尔威德、埃克特 IV、罗宾森）。认法不变，仍看投影做了什么而不看名字；横轴墨卡托、各种圆锥投影、温克尔三重、艾托夫、哈默、Natural Earth 2 等仍不认。规则、证明和实测见 `docs/cull.md`；地球仪上围绕转后极点、或跨过裁剪圆的多边形也可以整个去掉，见 `docs/cull-poles.md`。两份文档的契约部分发版时并入集成契约的「Added in 0.15.0」。
+
+</details>
