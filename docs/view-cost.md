@@ -1,4 +1,19 @@
-# The cost of viewGeometry under a view of a sphere
+# 评估几何筛选的收益
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+用同一份源几何分别测整球、小窗口与近距离场景。单列筛选和路径生成耗时。
+
+**验收方法**　同时报告输入顶点数和保留比例。旧样本中的收益不应直接用于新数据集。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas)
+
+<details>
+<summary>历史资料 · The cost of viewGeometry under a view of a sphere</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Released in 0.15.3 (`docs/integration-contract.md`, "Added in 0.15.3"). Nothing that `viewGeometry` returns changes but where
 a view shows most of the sphere, and there d3 draws the same path, command for command.
@@ -227,3 +242,5 @@ merged into `beyondFrame` as its third reading, `docs/frames-0154.md`), and
 formulas and every other function are untouched. Where the split moves `beyondFrame` per map, the
 grid and the brackets go with it: they need only `raw`, `cylindrical`, `reach`, `top` and `bottom`
 of the frame.
+
+</details>

@@ -1,4 +1,19 @@
-# Data format adapters
+# 选择格式适配器
+
+[当前指南 · 地理格式与瓦片](guides/formats.md) · [手册](README.md)
+
+先从文件头和元数据确认格式、坐标系与缺测约定，再选用 data 下的单格式入口。远端影像先读取一个窗口。
+
+**验收方法**　拿源文件中的已知要素对照 ID、位置与属性，检查空值是否被误转为零。
+
+## 相关入口
+
+[`./data`](guides/formats.md#data) · [`./data/geotiff`](guides/formats.md#data-geotiff) · [`./data/pmtiles`](guides/formats.md#data-pmtiles)
+
+<details>
+<summary>历史资料 · Data format adapters</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Four entries read common vector and terrain formats into GeoJSON and `ElevationGrid`. None of them has a runtime
 dependency or ships data; each works in browsers, workers, Node and Bun. Coordinates are body-fixed, east-positive
@@ -112,3 +127,5 @@ FlatGeobuf (optional in the brief) is not implemented.
   exactly; nearest mosaics across the antimeridian with a missing tile and the polar cut-off.
 - Points: hand-written CSV, GPX and KML compared exactly; 300 random tables, 200 GPX and 200 KML documents written by
   writers in the tests round-trip; errors for each kind of bad input.
+
+</details>

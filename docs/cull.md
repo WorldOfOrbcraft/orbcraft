@@ -1,4 +1,19 @@
-# View culling on more maps (cull line, after 0.14.4)
+# 视域裁剪何时值得开启
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+保留完整几何作基线，在相同相机下只替换可见性筛选阶段。
+
+**验收方法**　统计进入绘制的顶点和整帧耗时。若绝大部分几何可见，筛选本身也会占用时间。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas)
+
+<details>
+<summary>历史资料 · View culling on more maps (cull line, after 0.14.4)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 This note is for merging into `docs/integration-contract.md` at release. It covers what
 `viewGeometry`, `drawRegions` and `paintMapGeometry` leave out of a view, beyond what 0.14.4
@@ -103,3 +118,5 @@ result also counts `culledPaths`. A site that wraps `paintMapGeometry` (Evo's
 - Size (bun build --minify, d3-geo bundled / external): `viewGeometry` alone 32.6 → 35.0 kB
   (13.1 → 13.9 gzip) / 21.4 → 24.0 kB (8.6 → 9.7); all of `/overlays` 95.8 → 98.2 kB
   (37.2 → 38.2) / 75.6 → 78.3 kB (29.9 → 31.0); `/canvas` 22.7 → 22.9 kB (8.65 → 8.74).
+
+</details>

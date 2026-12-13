@@ -1,4 +1,19 @@
-# Picking and camera views, easier (0.19.0, lib-interact-0190)
+# 统一拾取顺序
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+按交互目的设置点、线和区域优先级。对同一相机帧执行所有命中测试。
+
+**验收方法**　在重叠位置点击，再平移一帧重复点击，排查使用上一帧索引的情况。
+
+## 相关入口
+
+[`./overlays/pick`](guides/interaction.md#overlays-pick) · [`./view/interact`](guides/interaction.md#view-interact) · [`./react/camera`](guides/ui.md#react-camera)
+
+<details>
+<summary>历史资料 · Picking and camera views, easier (0.19.0, lib-interact-0190)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Sources: lib-backlog #114, #117, #126, #127 (glorantha, nirn, westeros, serina, rune-world after adopting 0.17.0), the
 "Not done" of docs/edit-0180.md (fit on a turned map, wheel inertia, pitch), serina-atlas and nirn-atlas
@@ -207,3 +222,5 @@ new `tools/perf/interact-0190.mjs`, tests `tests/unit/interact-0190.spec.mjs`, `
   which inline arrays would do every render.
 - A `pathPicker` against `shapePicker` timing in Chromium (the bun benchmark compares with the spherical test, as
   Bun has no Path2D).
+
+</details>

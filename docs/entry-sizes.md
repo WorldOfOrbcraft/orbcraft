@@ -1,4 +1,19 @@
-# Entry sizes
+# 怎样读入口体积表
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+先确定应用实际导入的子路径，再核对表中的版本、压缩方式和依赖口径。多个入口可能共享模块。
+
+**验收方法**　在宿主生产包上沿入口依赖图去重统计。历史表不代表当前设备的下载量。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site)
+
+<details>
+<summary>历史资料 · Entry sizes</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 ## 0.18.0 and 0.19.0
 
@@ -1520,3 +1535,5 @@ the cull line), 620c9a8 (after it) and c705f53 (before the cull parity fixes).
 - **`TimeAxis`**: the non-passive wheel listener (+0.1 kB gzip).
 
 Nothing else changed size.
+
+</details>

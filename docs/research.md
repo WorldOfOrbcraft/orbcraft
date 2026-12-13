@@ -1,4 +1,19 @@
-# Planetary rendering research coverage
+# 如何评估外部渲染方案
+
+[当前指南 · Three 场景与外部引擎](guides/scene.md) · [手册](README.md)
+
+列出必须支持的相机、矢量、地形与资源生命周期。先读适配器，再核对目标宿主的运行结果。
+
+**验收方法**　保留设备、引擎版本、交互用例和失败记录。研究候选不能据此标成已集成。
+
+## 相关入口
+
+[`./integrations`](guides/scene.md#integrations) · [`./integrations/engines`](guides/scene.md#integrations-engines) · [`./three`](guides/scene.md#three)
+
+<details>
+<summary>历史资料 · Planetary rendering research coverage</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 This ledger compares Orbcraft source with the 23 public project READMEs and OrbisEarth catalogue captured on 2026-11-25. **Integrated** means Orbcraft calls the dependency. **Reference** means the project informed the comparison, while Orbcraft implements only the capabilities named in the ledger.
 
@@ -21,7 +36,7 @@ The public catalogue lists 388 layers across ten chapters. These are catalogue t
 
 The public client signals are consistent with Three.js/WebGL, instancing, terrain and a render loop that adapts pixel density and refines after movement. The capture does not establish a particular terrain mesh scheme, exact streaming architecture, shader design or per-layer renderer. Catalogue kinds describe data presentation, including terrain, features, classes, continuous rasters, flows, choropleths and arcs.
 
-Orbcraft has an independently implemented [Canvas projection and worker pipeline](../src/react/PlanetCanvas.tsx), [Three globe](../src/three/PlanetObject.ts), [quality controls](../src/core/quality.ts), and [imagery, scalar, categorical and timed surface primitives](../src/core/scene.ts). The terrain renderer supports elevation, bathymetry, hillshade and sea level. The [thematic adapters](../src/adapters/thematic.ts) bin caller-supplied regional values, sample surface great-circle routes, and trace static flows from an east/north velocity field. They emit selectable vector layers for both built-in backends. The [thematic demo](../thematic.html) uses fictional regional values, routes and wind data. Earth data products, the OrbisEarth catalogue and dedicated animated flow rendering are outside this coverage.
+Orbcraft has an independently implemented [Canvas projection and worker pipeline](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/react/PlanetCanvas.tsx), [Three globe](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/three/PlanetObject.ts), [quality controls](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/core/quality.ts), and [imagery, scalar, categorical and timed surface primitives](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/core/scene.ts). The terrain renderer supports elevation, bathymetry, hillshade and sea level. The [thematic adapters](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/adapters/thematic.ts) bin caller-supplied regional values, sample surface great-circle routes, and trace static flows from an east/north velocity field. They emit selectable vector layers for both built-in backends. The [thematic demo](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/demo/thematic.tsx) uses fictional regional values, routes and wind data. Earth data products, the OrbisEarth catalogue and dedicated animated flow rendering are outside this coverage.
 
 ## Public projects
 
@@ -51,4 +66,6 @@ Orbcraft has an independently implemented [Canvas projection and worker pipeline
 | [Celestia](https://github.com/CelestiaProject/Celestia) | Real-time exploration of celestial objects and space | Reference. Orbcraft embeds planet objects with body-fixed cameras. Orbital ephemerides and a browsable star catalogue are outside scope. |
 | [GeoGenesis](https://github.com/nico2525nn/geogenesis) | Rust/Wasm terrain genesis and landscape evolution | Reference. Orbcraft's seeded relief, kinematic drift and diffusion are illustrative. Physics-based landscape evolution is outside scope. |
 
-Implementation entry points are [engine adapters](../src/integrations/), [data readers](../src/data/index.ts), [terrain and LOD](../src/terrain/), [project editor](../src/editor/), and [simulation](../src/simulation/).
+Implementation entry points are [engine adapters](https://github.com/WorldOfOrbcraft/orbcraft/tree/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/integrations/), [data readers](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/data/index.ts), [terrain and LOD](https://github.com/WorldOfOrbcraft/orbcraft/tree/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/terrain/), [project editor](https://github.com/WorldOfOrbcraft/orbcraft/tree/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/editor/), and [simulation](https://github.com/WorldOfOrbcraft/orbcraft/tree/eb55853ecfbfb62182e83d5ff930cb84632f3307/src/simulation/).
+
+</details>

@@ -1,4 +1,19 @@
-# Triaxial measures and their entry (0.15.9: #44, #39, #45; #43 and #18 checked)
+# 三轴测量入口
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+从 `geodesy/triaxial` 导入三轴计算，统一轴长和输出长度的单位。
+
+**验收方法**　把三个半轴设成相同值，与同半径球面结果对照，再逐步增加轴差。
+
+## 相关入口
+
+[`./geodesy/triaxial`](guides/map.md#geodesy-triaxial) · [`./geodesy`](guides/map.md#geodesy)
+
+<details>
+<summary>历史资料 · Triaxial measures and their entry (0.15.9: #44, #39, #45; #43 and #18 checked)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 ## What changed
 
@@ -210,3 +225,5 @@ const indicatrices = centers.map(center => ({type: 'Feature',
 ## Files outside this line
 
 None. `package.json` gains the export `./geodesy/triaxial`; `src/guides` is unchanged.
+
+</details>

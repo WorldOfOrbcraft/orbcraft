@@ -1,4 +1,19 @@
-# Projection catalogue
+# 根据用途选择投影
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+比较面积可从 Equal Earth 开始，观察单个半球可用 Orthographic，规则经纬栅格可先试 Equirectangular。
+
+**验收方法**　先选一个熟悉的控制点，再检查极区、接缝与球背。完整导入表见当前指南。
+
+## 相关入口
+
+[`./projections`](guides/map.md#projections) · [`.`](guides/map.md#core) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Projection catalogue</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Every map projection `createProjection`, `normalizeCamera`, `invertPoint`, `panCamera`, `zoomCamera`, the
 canvas renderer and the terrain raster take is a `ProjectionDefinition` in a registry of the core
@@ -161,3 +176,5 @@ tests for those and the browser test switches the demo to each and waits for its
 
 `tests/browser/projections.spec.mjs` lists the demo's projections and switches to, drags and waits for the
 terrain of each.
+
+</details>

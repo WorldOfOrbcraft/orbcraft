@@ -1,4 +1,19 @@
-# The view culling in development (0.15.6)
+# 在开发环境排查裁剪
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+记录投影 ID、相机、视口和出现问题的要素，并在全新页面复现。
+
+**验收方法**　比较开发和生产构建中公式的注册时机，排除热更新遗留的注册状态。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas)
+
+<details>
+<summary>历史资料 · The view culling in development (0.15.6)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Notes from the `lib-cull-dev` line: #48 (the culling turns off without a word when a host wraps `projection.stream`),
 #49 (points counted per frame since 0.15.5 on globes and azimuthal maps), #46 (Ginzburg VI, IX and Van der Grinten IV
@@ -246,3 +261,5 @@ the copies the script makes have no `dist`.
 - **Warhammer**: `counted` in scripts/perf/globe-regions.ts (and draw-entry.ts if it wraps the same way) makes a new
   stream per call, so those measurements ran unculled; keep one per sink (the six lines of 1) and the warning goes.
 - Every site: a development build warns once when a view of a sphere is not culled, which is how this was missed.
+
+</details>

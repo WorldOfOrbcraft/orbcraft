@@ -1,4 +1,19 @@
-# Foundation extraction and consumer migration
+# 迁移既有地图
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+先把旧中心数组转换成具名经纬字段。保留旧地图以同一视口、中心和控制点进行对照。
+
+**验收方法**　按投影、矢量、文字、拾取的顺序逐层切换。数据库和年代换算继续留在宿主。
+
+## 相关入口
+
+[`.`](guides/map.md#core) · [`./adapters`](guides/interaction.md#adapters) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · Foundation extraction and consumer migration</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 ## Current delivery
 
@@ -69,3 +84,5 @@ Solar read 10,000 live MPCORB rows using a window of four shards. Two shards
 were delivered and three remaining prefetched shards were discarded when the
 row capacity was reached. The positions, appearance, masks and coefficients
 matched the previous reader supplied with the same decoded metadata.
+
+</details>

@@ -1,4 +1,19 @@
-# /bundler in 0.15.8: a copy limit per chunk, entries without a hash
+# 无哈希入口与复制上限
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+为每个目标块分别设置复制预算。入口名固定时也要通过清单追踪它的依赖。
+
+**验收方法**　用一个很大的共享块和两个小入口比较总复制量和单块开销。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site)
+
+<details>
+<summary>历史资料 · /bundler in 0.15.8: a copy limit per chunk, entries without a hash</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The use and limits are in `docs/bundling.md`, "One request for a map chosen later". This page records what
 changed and the evidence.
@@ -69,3 +84,5 @@ minified / gzip. Only `src/bundler` changed; no browser entry changed.
 | `/bundler renameChanged` | 2,634 / 1,308 | 2,634 / 1,308 | 0 |
 
 An import that does not use `copySharedChunks` is unchanged to the byte.
+
+</details>

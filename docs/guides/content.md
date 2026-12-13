@@ -1,0 +1,253 @@
+# 内容、出处与检索
+
+[全库手册](../README.md) · [集成契约](../integration-contract.md)
+
+先选内容规则，再导入记录。只有基础实体时使用 core，增加相对年代、定位依据和引文时组合 model。以下创建可扩展的注册表。
+
+```ts
+import { coreProfile, createRegistry } from '@dajiaohuang/orbcraft/content'
+import { modelProfile } from '@dajiaohuang/orbcraft/content/model'
+
+const registry = createRegistry([coreProfile, modelProfile], { open: true })
+console.log(Object.keys(registry))
+```
+
+1. 给实体、声明和来源分别分配稳定 ID。同一事件的两种年代解释保存为两条声明，分别指向各自的出处。
+2. 解析相对时间前先检查参照事件是否存在、是否成环。保留原文和换算规则。只有方向的记录不能用于距离排序。
+3. 目录只交付摘要与证据键。用户展开条目后按键取正文。换包时连同目录一起切换分片索引，防止旧引文出现在新条目下。
+
+## 导入参考
+
+以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
+
+<a id="content"></a>
+
+### `@dajiaohuang/orbcraft/content`
+
+定义内容包、实体、声明和来源，构建注册表并校验引用。此入口还提供区域拓扑和编解码。
+
+`localeNumber(value: number, locale: string): string`
+
+<details><summary>展开 395 个导出名称</summary>
+
+**运行时**
+
+`alongLine`、`anchorFrame`、`anchorPosition`、`arcCoordinates`、`assignmentTimeIndex`、`auditContentPack`、`axisToFictionalYear`、`axisToYear`、`bpToCalendarYear`、`buildLedger`
+
+`buildRegionTopology`、`buildSearchIndex`、`buildSearchIndexAsync`、`calendarById`、`calendarYearToBP`、`checkAttribute`、`checkChronoScale`、`checkLeg`、`checkLineage`、`checkRegionTopology`
+
+`checkRelation`、`chronoPath`、`chronoRanks`、`claimFromSources`、`comparePackContents`、`containsAge`、`CONTENT_PACK_FORMAT`、`contentPackDigest`、`ContentPackError`、`contentPackManifest`
+
+`convertInstant`、`coreProfile`、`createEdgeRefiner`、`createRegionIndex`、`createRegistry`、`createScanSearch`、`createTimeIndex`、`dateToBP`、`decodeRecordLayers`、`decodeRecords`
+
+`decodeRegionLayers`、`decodeRegionTopology`、`deepTimeProfile`、`DEFAULT_CHUNK`、`defineWorld`、`densifyGreatCircle`、`detailLevelFor`、`dispersalFeatures`、`dispersalFrames`、`displayNameStanding`
+
+`dissolveRegions`、`dissolveTopologyLayer`、`duration`、`EARTH_RADIUS_M`、`earthFrame`、`earthTimeSystem`、`earthWorld`、`edgeKey`、`edgeUses`、`editorialNames`
+
+`encodeRecordLayers`、`encodeRecords`、`encodeRegionLayers`、`encodeRegionTopology`、`EncodingCheckError`、`entityAttributes`、`entityTimeIndex`、`envelope`、`ephemerisCovers`、`eraAt`
+
+`eventMarkers`、`eventTimeIndex`、`extendRegistry`、`fictionalTimeSystem`、`fictionalYearToAxis`、`fillContentOutline`、`finestChronoUnit`、`followRelation`、`formatAge`、`formatAgeValue`
+
+`formatAxisValue`、`formatInAllCalendars`、`formatInCalendar`、`formatInterval`、`formatLocator`、`formatTime`、`formatTimeValue`、`frameDistanceM`、`frameOf`、`frameRadiusM`
+
+`fromBP`、`fromCalendar`、`fromDate`、`fromFictional`、`fromKa`、`fromMa`、`gregorianCalendar`、`holdersAt`、`holdingsAt`、`humanHistoryProfile`
+
+`indexChronoScale`、`indexClaims`、`indexEntities`、`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isTypeOf`
+
+`journeyFrames`、`julianDate`、`LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`
+
+`legProgress`、`legTimeIndex`、`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`makeRef`、`measureKey`
+
+`measureValue`、`mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDINGS`、`namesIn`、`outlineContentPack`、`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`
+
+`parseContentPack`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`、`rankRegionTopology`、`RECORD_ENCODING_FORMAT`、`refineLine`
+
+`REFINEMENT_RECIPE_FORMAT`、`refineRegionLayer`、`refineRegionLayers`、`refineSegment`、`REGION_ENCODING_FORMAT`、`REGION_TOPOLOGY_FORMAT`、`regionAdjacency`、`regionArea`、`regionAt`、`regionBorders`
+
+`regionBounds`、`regionChildren`、`regionDepths`、`regionHoldersAt`、`regionIndexOf`、`regionLabelPoint`、`regionLayerBounds`、`regionLayerLevels`、`regionLayerRef`、`regionLayerStats`
+
+`regionSphericalArea`、`registryLabel`、`relationsOf`、`relationTimeIndex`、`releaseProfile`、`resolveChronoUnits`、`scanPoint`、`SEARCH_INDEX_FORMAT`、`searchContent`、`searchDocumentsOf`
+
+`serializeContentPack`、`settingProfile`、`SHARED_REGION_ENCODING_FORMAT`、`simplifyRegionLayer`、`simplifyRegionLayers`、`simplifyRegionTopology`、`snapRegionLayer`、`spaceProfile`、`sphericalMetric`、`splitContentPack`
+
+`stitchArcs`、`summarizeCauses`、`taiMinusUtc`、`tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`
+
+`topologyBorders`、`topologyBounds`、`topologyGeometry`、`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`vertexKey`、`visibleChronoBands`
+
+`worldPackFields`、`yearToAxis`、`zoomWindow`
+
+**仅类型**
+
+`AgeBasis`、`AgeInterval`、`AgeUnit`、`AntimeridianSplitOptions`、`AreaRef`、`AttributeDefinition`、`AttributeKind`、`AttributeValue`、`AuditCoverage`、`AuditIssue`
+
+`AuditOptions`、`AuditRule`、`BorderOptions`、`Box`、`BuildTopologyOptions`、`Calendar`、`CauseSummary`、`ChronoBand`、`ChronoIndex`、`ChronoRank`
+
+`ChronoScale`、`ChronoUnit`、`CitationLocator`、`Claim`、`ClaimIndex`、`ClaimLink`、`ClaimNature`、`ClaimRelation`、`Confidence`、`ContentAudit`
+
+`ContentEntity`、`ContentEvent`、`ContentFrame`、`ContentPack`、`ContentProfile`、`ContentRef`、`ContentRegistry`、`ContentRelation`、`DateQualifier`、`Dating`
+
+`DecodedRegions`、`DetailLevels`、`Dispersal`、`DispersalFrame`、`DispersalLeg`、`DispersalSubjectKind`、`DissolveOptions`、`DistanceCellsOptions`、`EdgeInfo`、`EdgeRefiner`
+
+`EncodeOptions`、`EncodingCheck`、`EncodingProblem`、`EntityIndex`、`EntityTypeDefinition`、`EphemerisRef`、`EventKind`、`EventPhase`、`EvidenceTally`、`FieldTarget`
+
+`FieldValidator`、`FilledOutline`、`FormatTimeOptions`、`FrameLink`、`FrameMetric`、`GeometryRecord`、`Hypothesis`、`HypothesisStatus`、`IndexQueryOptions`、`InstantScale`
+
+`KnownEventKind`、`KnownLocatorKind`、`KnownParticipantRole`、`KnownPlacementBasis`、`KnownPlacementPrecision`、`LabelledDefinition`、`LedgerComparison`、`LedgerOptions`、`LedgerRow`、`LedgerSort`
+
+`LineageIndex`、`LineageKind`、`LineageNode`、`LineageTree`、`LocalizedText`、`LocatorKindDefinition`、`Measure`、`MergeResult`、`MetricDefinition`、`NameRecord`
+
+`NameStanding`、`NameVerification`、`OrdinalCalendar`、`OrdinalEra`、`OutlineOptions`、`PackItemKind`、`PackManifest`、`PackManifestChunk`、`PackOutline`、`PackProblem`
+
+`PackTextPolicy`、`PackValidator`、`Participant`、`ParticipantRole`、`PartitionBlock`、`PartitionCellPath`、`PartitionCells`、`PartitionCellsInput`、`PartitionDistance`、`PartitionMask`
+
+`PartitionSeed`、`PartitionShape`、`PlaceGeometry`、`PlaceLevel`、`Placement`、`PlacementBasis`、`PlacementBasisDefinition`、`PlacementPrecision`、`PlacementPrecisionDefinition`、`PlaceRef`
+
+`PoleSnap`、`RealmInfo`、`RecordEncodeOptions`、`RecordGeometry`、`RefinedLayer`、`RefinementRecipe`、`RefineOptions`、`RefineStats`、`RefineSurface`、`Region`
+
+`RegionAssignment`、`RegionIndex`、`RegionInfo`、`RegionLayer`、`RegionLayerStats`、`RegionRefinement`、`RegionSimplification`、`RegionTopology`、`RelationCheckOptions`、`RelationTypeDefinition`
+
+`RelationView`、`RelativeTime`、`RepairAction`、`RepairOptions`、`RepairReport`、`RoundingGuardOptions`、`RouteStatus`、`SameAs`、`ScaleOptions`、`ScanHit`
+
+`ScanQueryOptions`、`ScanSearch`、`ScanSearchOptions`、`SearchDocument`、`SearchHit`、`SearchIndex`、`SearchOptions`、`SearchQueryOptions`、`SeedPartition`、`SeedPartitionOptions`
+
+`ShapeStep`、`SourcePointer`、`SourceRecord`、`SplitOptions`、`TimeAxis`、`TimeAxisMapping`、`TimeIndex`、`TimeScaleMode`、`TimeSystem`、`TimeWindow`
+
+`TopologyBounds`、`TopologyLayer`、`TopologyOptions`、`TopologyProblem`、`TopologyRegion`、`TopologyStats`、`TransformRegionOptions`、`UnionOptions`、`ValidateOptions`、`WorldDefinition`
+
+`WorldFrame`、`WorldOptions`
+
+</details>
+
+<a id="content-model"></a>
+
+### `@dajiaohuang/orbcraft/content/model`
+
+组合 modelProfile 校验引文定位、放置依据、嵌套和相对年代。显式保留未核实项。
+
+`modelProblems(pack: ContentPack, options?: { registry?: ContentRegistry; world?: WorldDefinition; }): PackProblem[]`
+
+<details><summary>展开 46 个导出名称</summary>
+
+**运行时**
+
+`checkOrdinalCalendar`、`comparePlacements`、`comparePrecisions`、`eraInterval`、`formatLocator`、`formatPlacement`、`formatRelativeSpan`、`formatRelativeTime`、`formatSourcePointer`、`LOCATOR_KINDS`
+
+`locatorField`、`locatorKind`、`locatorProblems`、`MODEL_PROFILE`、`modelProblems`、`modelProfile`、`modelRules`、`nameRecordsFrom`、`NAMES_ONLY_MAX_LINE`、`placeGeometryProblem`
+
+`placeGroups`、`PLACEMENT_BASES`、`PLACEMENT_DESCRIPTIONS`、`PLACEMENT_PRECISIONS`、`placementBasis`、`placementDescription`、`placementLabel`、`placementPrecision`、`placementPrecisions`、`placementRadiusM`
+
+`placeStacks`、`precisionLabel`、`realmTree`、`regionPlacement`、`relativeBounds`、`relativeInterval`、`resolveRelativeTimes`、`sourcePointers`、`textPolicyProblems`
+
+**仅类型**
+
+`FoundPointer`、`NameTableEntry`、`NameTableOptions`、`NestNode`、`PlaceStack`、`RelativeBounds`、`ResolvedTimes`
+
+</details>
+
+<a id="content-days"></a>
+
+### `@dajiaohuang/orbcraft/content/days`
+
+定义历法和年内日期槽，转换日序与时间轴。闰日或节庆日要按具体年份求值。
+
+`createDayCalendar(definition: DayCalendarDefinition): DayCalendar`
+
+<details><summary>展开 20 个导出名称</summary>
+
+**运行时**
+
+`axisToDay`、`createDayCalendar`、`dayEra`、`dayInterval`、`dayToAxis`、`formatDay`、`gregorianDays`、`yearOfEra`、`yearSlots`
+
+**仅类型**
+
+`DayCalendar`、`DayCalendarDefinition`、`DayDate`、`DayDateInput`、`DayEra`、`DayNames`、`DaySlot`、`DayWeek`、`FormatDayOptions`、`LeapRule`
+
+`YearSlot`
+
+</details>
+
+<a id="content-frames"></a>
+
+### `@dajiaohuang/orbcraft/content/frames`
+
+连接父子坐标系，查询可用的距离度量。仅有方向信息时保留非度量属性。
+
+`frameToParent(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null`
+
+<details><summary>展开 17 个导出名称</summary>
+
+**运行时**
+
+`frameAncestry`、`frameConverter`、`frameMetric`、`frameToParent`、`frameTree`、`nestedLayout`、`nestingTree`、`parentToFrame`、`sectionLayout`
+
+**仅类型**
+
+`FrameConverter`、`FrameLink`、`FrameMetric`、`NestCell`、`NestLayoutOptions`、`NestLength`、`NestNode`、`SectionLayoutOptions`
+
+</details>
+
+<a id="content-placing"></a>
+
+### `@dajiaohuang/orbcraft/content/placing`
+
+根据方向与文字描述生成位置建议。把依据、误差和原始描述一起保存。
+
+`bearingOf(bearing: Compass | number): number`
+
+<details><summary>展开 15 个导出名称</summary>
+
+**运行时**
+
+`bearingOf`、`lineAnchor`、`PLACE_DESCRIBERS`、`placeDescribed`、`placedRef`
+
+**仅类型**
+
+`BuiltInPlaceDescription`、`Compass`、`DescribeContext`、`DescribedPlace`、`PlaceDescriber`、`PlaceDescription`、`PlacedPoint`、`PlacingFrame`、`PlacingOptions`、`PlacingResult`
+
+</details>
+
+<a id="content-evidence-chunks"></a>
+
+### `@dajiaohuang/orbcraft/content/evidence-chunks`
+
+将证据正文从目录中分离。按条目加载并在版本变化后更换清单和缓存。
+
+`evidenceBucket(id: string, buckets: number): number`
+
+**运行时**
+
+`createEvidenceLoader`、`EVIDENCE_MANIFEST_FORMAT`、`evidenceBucket`、`evidenceChunkOf`、`splitEvidence`
+
+**仅类型**
+
+`Evidence`、`EvidenceChunkEntry`、`EvidenceLoader`、`EvidenceManifest`、`EvidenceSplitOptions`
+
+<a id="content-search-facets"></a>
+
+### `@dajiaohuang/orbcraft/content/search-facets`
+
+构建筛选维度、组合过滤器并计算计数。将出处过滤与读者可搜索的正文分开。
+
+`facetRefs(facets: SearchFacets, facet: string, value: string): string[]`
+
+<details><summary>展开 20 个导出名称</summary>
+
+**运行时**
+
+`checkedFacet`、`citesFacet`、`facetCounts`、`facetFilter`、`facetRefs`、`locatorFacet`、`mergeSearchFacets`、`natureFacet`、`placementFacet`、`precisionFacet`
+
+`PROVENANCE_FACETS`、`realmFacet`、`SEARCH_FACETS_FORMAT`、`searchFacetsOf`、`sourceFacet`、`verificationFacet`
+
+**仅类型**
+
+`FacetContext`、`FacetDefinition`、`FacetSelection`、`SearchFacets`
+
+</details>
+
+## 专题与历史资料
+
+- [非分区记录如何建模](../content-0159.md)
+- [出处、年代与嵌套](../model-0170.md)
+- [地图中的放置依据](../model-0190.md)
+- [组合内容规则](../model-0200.md)
+- [共享内容层的落地范围](../shared-content-design.md)

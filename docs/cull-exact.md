@@ -1,4 +1,19 @@
-# Culled geometry drawn as d3 draws the whole (after the poles line)
+# 对照完整路径定位漏绘
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+用同一投影、精度和裁剪范围分别画完整路径与候选路径。
+
+**验收方法**　逐项比较外环、洞和轮廓边缘。保守保留不确定的要素，再缩小差异范围。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas)
+
+<details>
+<summary>历史资料 · Culled geometry drawn as d3 draws the whole (after the poles line)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 This note is for merging into `docs/integration-contract.md` at release. It closes the cases that
 `docs/cull-poles.md` lists under "Found on the way, not changed", and one found since. In each, what
@@ -81,3 +96,5 @@ a ring must lie more than 2·10⁻⁶ rad from the circle.
 Without a clip circle and under half the globe nothing new is asked but `onCut` of a point where a
 part of a line would start. Under other circles the rings of a polygon are read once more where it
 would be left out or thinned.
+
+</details>

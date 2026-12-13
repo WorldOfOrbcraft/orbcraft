@@ -1,4 +1,19 @@
-# Rendering and measuring (0.16.0, lib-render-0160)
+# 衡量渲染成本
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+分别记录数据到达、几何准备、首次完整绘制与交互恢复时刻。
+
+**验收方法**　在相同视口和相机下关闭一个图层，比较多次运行的中位数。
+
+## 相关入口
+
+[`./view`](guides/interaction.md#view) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps)
+
+<details>
+<summary>历史资料 · Rendering and measuring (0.16.0, lib-render-0160)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The third batch of library work asked for by the new setting sites (`.local/briefs/2026-12-10/lib-backlog.md`):
 #97, #90, #91, #93, #85/#89/#96 and #84. Branch `lib-render-0160` from `next` at 42ba10f. None of these were done
@@ -225,3 +240,5 @@ the plane camera; the page side of `./raster` has no d3, no Worker side and no i
 `package.json` (two entries, `./raster` and `./raster/worker`), `tests/browser/package.spec.mjs` (the two entries in
 the list of entries imported in Node and Bun), `tools/perf/entry-sizes.mjs` (seven probes). Nothing under
 `src/content` or `src/data`.
+
+</details>

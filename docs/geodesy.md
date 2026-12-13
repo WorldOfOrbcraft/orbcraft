@@ -1,4 +1,19 @@
-# Geodesy and map guides
+# 选择距离与面积模型
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+球面计算给定半径。椭球计算给定长半轴和扁率。三轴天体还要记录主轴顺序。
+
+**验收方法**　以赤道四分之一圈校验单位，再用跨日界线样本校验路径方向。
+
+## 相关入口
+
+[`./geodesy`](guides/map.md#geodesy) · [`./geodesy/triaxial`](guides/map.md#geodesy-triaxial) · [`./guides`](guides/map.md#guides)
+
+<details>
+<summary>历史资料 · Geodesy and map guides</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Two entries, both with no dependency beyond `d3-geo` and both independent of the Earth: every function takes the
 body explicitly (a sphere by its radius in metres, an ellipsoid by its equatorial radius and flattening).
@@ -105,3 +120,5 @@ cos c on the central meridian; to 1e-6.
   `shortest: false` (docs/geodesy-0158.md). Containment, centroid and bounds have no triaxial version
   (docs/geodesy-0159.md).
 - Placing graticule labels on the edge of a projected frame: labels are anchors on the sphere.
+
+</details>

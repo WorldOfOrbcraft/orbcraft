@@ -1,4 +1,19 @@
-# Library needs of the new setting sites (0.16.0)
+# 设定站点的数据边界
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+用独立世界 ID 隔离同名地点，保留世界自有时间、坐标和来源。
+
+**验收方法**　切换世界后检查选择、时间轴和缓存没有沿用上一份包。
+
+## 相关入口
+
+[`./worlds`](guides/world.md#worlds) · [`./content`](guides/content.md#content) · [`./content/frames`](guides/content.md#content-frames)
+
+<details>
+<summary>历史资料 · Library needs of the new setting sites (0.16.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-worlds-0160`, from `next` at 7c186a6 (0.15.9). Backlog #73–#77, raised by the Toril atlas
 (`docs/library-needs.md` there) and the Traveller atlas. Four new entries, one changed type, no change to any existing
@@ -187,3 +202,5 @@ New: `src/content/seeds.ts`, `src/content/days.ts`, `src/content/frames.ts`, `sc
 `scripts/phone-perf.d.mts`, the six tests above and this file. Changed: `src/content/types.ts` (the `link` type),
 `package.json` (four exports, the bin, `files`), `vite.config.ts` and `tools/perf/entry-sizes.mjs` (leave out the export
 that is not in `dist/`), `tests/browser/package.spec.mjs` (the new entries in its list).
+
+</details>

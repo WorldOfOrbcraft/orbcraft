@@ -1,4 +1,19 @@
-# Drawing and labels, finished (0.18.0, lib-render-0180)
+# 分层绘制与文字
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+先画稳定底图和区域，再更新选择、悬停和文字。共享边只描一次。
+
+**验收方法**　移动鼠标时检查底图是否被重复栅格化。改变相机后核对文字位置。
+
+## 相关入口
+
+[`./overlays`](guides/interaction.md#overlays) · [`./canvas`](guides/interaction.md#canvas) · [`./labels`](guides/interaction.md#labels)
+
+<details>
+<summary>历史资料 · Drawing and labels, finished (0.18.0, lib-render-0180)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-render-0180`, from `next` at fd2e73c (the five 0.17 lines merged). It finishes what 0.17.0 left open in
 drawing and labels (docs/geometry-0170.md "Not done here", docs/labels-0170.md "Not done, and why") and checks
@@ -241,3 +256,5 @@ this file. Changed: `src/overlays/regions.ts`, `src/overlays/regionDraw.ts`, `sr
 `src/raster/protocol.ts`, `src/raster/index.ts`, `tools/perf/entry-sizes.mjs` (six probes), `tools/weakenings.mjs`
 (the search text of two weakenings), and
 `tests/unit/geometry-0170.spec.mjs` (one line: the old reading counted with `polar: false`) and `tests/unit/shaking-0170-labels.spec.mjs` (the layout budget).
+
+</details>

@@ -1,4 +1,19 @@
-# Orbcraft graph viewport
+# 选用图谱视口或内核
+
+[当前指南 · React 与图谱](guides/ui.md) · [手册](README.md)
+
+使用 Canvas 内置手势时选择 `graphViewport`。自绘边、节点和标签时选择 `graph/kernel`。
+
+**验收方法**　切换数据后检查节点 ID、视图复位与拾取，并在卸载时释放各自持有的资源。
+
+## 相关入口
+
+[`./graph`](guides/ui.md#graph) · [`./graph/kernel`](guides/ui.md#graph-kernel)
+
+<details>
+<summary>历史资料 · Orbcraft graph viewport</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The `./graph` entry mounts one Rust/WASM viewport per canvas. Pass a scene to `setScene`, then call `fit` or `focus(id)`. Tree scenes supply unique numeric IDs and parent IDs for a connected visible ancestor closure. Dependency scenes supply coordinates and directed edges as [prerequisite, technology, alternativeGroup]. Zero denotes a required edge. Each positive group identifies alternatives for that technology. Call `dispose` when removing the canvas.
 
@@ -20,3 +35,5 @@ view.setAppearance({ edgeOpacity: 0.5, labelDensity: 1.5 })
 Node radius uses CSS pixels. Edge opacity ranges from zero to one. Label density controls the zoom-dependent label quota. Set it to zero to hide ordinary labels. A four-color palette maps node groups to CSS colors. The showcase saves display settings locally.
 
 Collect research definitions from a Stellaris installation with `go run ./tools/stellaris/main.go GAME_DIR input.json`. Run `cargo run --release --manifest-path native/graph/Cargo.toml --bin technology -- input.json technology.json` to generate the dependency layout. The versioned export includes bilingual names, alternative prerequisites, source files and direct unlock references. The native converter also accepts the older array format. Both public datasets load from /graph-data/ independently of application builds.
+
+</details>

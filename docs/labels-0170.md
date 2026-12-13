@@ -1,4 +1,19 @@
-# Label layout (`./labels`), 0.17.0 lib-labels
+# 组织标注候选
+
+[当前指南 · 视口、矢量绘制与标注](guides/interaction.md) · [手册](README.md)
+
+把点名、区域名和网格标签送入同一轮布局。按业务优先级排序，同级使用稳定 ID。
+
+**验收方法**　将输入顺序反转后复查主要名称的位置，记录因空间不足被隐藏的候选。
+
+## 相关入口
+
+[`./labels`](guides/interaction.md#labels) · [`./guides`](guides/map.md#guides) · [`./overlays`](guides/interaction.md#overlays)
+
+<details>
+<summary>历史资料 · Label layout (`./labels`), 0.17.0 lib-labels</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-labels-0170`, from `next` at ad5df2f. One label layout engine for region, point, line and graticule labels,
 in a new entry. The older label functions (`placeMapLabels`, `mapLabelBoxes`, `graticuleLabels`,
@@ -175,3 +190,5 @@ candidate costs in two typed arrays reused across calls and allocates one object
 `src/labels/{index,layout,candidates,regions,graticule}.ts`, `package.json` (one export), `tests/browser/package.spec.mjs`
 (the entry in its list), `tests/unit/labels-0170.spec.mjs`, `tests/unit/labels-perf-0170.spec.mjs`,
 `tests/unit/shaking-0170-labels.spec.mjs`, this file.
+
+</details>

@@ -1,4 +1,19 @@
-# Bodies, spherical seed partitions and portable refinement (0.18.0)
+# 天体与球面分区
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+先记录所用预设及半径，再把种子和掩膜统一到同一坐标系。跨极区使用球面运算。
+
+**验收方法**　将日界线两侧的站点设为相邻种子，检查扩张是否跨越地图接缝。
+
+## 相关入口
+
+[`./geodesy/bodies`](guides/map.md#geodesy-bodies) · [`./content/seeds`](guides/geometry.md#content-seeds)
+
+<details>
+<summary>历史资料 · Bodies, spherical seed partitions and portable refinement (0.18.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-bodies-0180`, from `next` at fd2e73c. Brief items: #18 and the rest of the guides on ellipsoids, the 89°
 limit of spherical `seedPartition` (geometry-0170, "Limit"), engine-independent `sphereSurface`, and body presets.
@@ -134,3 +149,5 @@ bound 1,200 → 1,800 gzip).
   dummy seeds spread round the globe.
 - Any site that refines on the sphere (`surface: sphereSurface`) at build time and replays the recipe in the browser:
   the replay now gives the build's bytes whatever the engine; points move from 0.17.0's by at most 1e-12°.
+
+</details>

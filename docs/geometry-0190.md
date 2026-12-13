@@ -1,4 +1,19 @@
-# Partitions and region geometry (0.19.0)
+# 从种子生成区域
+
+[当前指南 · 区域拓扑与离散网格](guides/geometry.md) · [手册](README.md)
+
+先固定不可修改的区域，再对可分配空间设置距离和掩膜。明确处理等距情况。
+
+**验收方法**　检查未分配面、重复覆盖和孤立小块，记录生成参数。
+
+## 相关入口
+
+[`./content/seeds`](guides/geometry.md#content-seeds) · [`./content/seed-distance`](guides/geometry.md#content-seed-distance) · [`./content/union`](guides/geometry.md#content-union)
+
+<details>
+<summary>历史资料 · Partitions and region geometry (0.19.0)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `lib-geometry-0190`, from `next` at 72473b7. Backlog #130, #150, #142, #125, #123, #154, #149 (teyvat, hyborian,
 snaiad, serina, dune, westeros), merged into general capabilities:
@@ -200,3 +215,5 @@ without one.
   check the authored shapes) → a `polar` function that returns each shape's pole.
 - dune-atlas: `splitLayerAtAntimeridian` and `seams` in `src/map/sphere.ts` (→ `polar: 'd3'` on the uncut layer).
 - westeros-atlas: `worldToChart`/`chartToWorld` in `src/world/frames.ts` (→ a cylindrical link and `frameConverter`).
+
+</details>

@@ -1,4 +1,19 @@
-# The view culling after 0.15.3
+# 什么是投影视域
+
+[当前指南 · 坐标、投影与测地](guides/map.md) · [手册](README.md)
+
+先求屏幕能看到的地理范围，再选取候选要素。旋转后的可见范围可能横跨日界线。
+
+**验收方法**　比较完整球面和放大局部，检查视口四角不可逆时的回退。
+
+## 相关入口
+
+[`.`](guides/map.md#core) · [`./projections`](guides/map.md#projections) · [`./view`](guides/interaction.md#view)
+
+<details>
+<summary>历史资料 · The view culling after 0.15.3</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.15.4"). Notes from the work on the
 view culling of `/overlays` that followed 0.15.3: what it costs in a site's bundle, the tests that
@@ -488,3 +503,5 @@ The first frames near the rule hold what the branch measured: phone Mercator 1.6
 whole, 1.8 is 12.1 → 6.5 ms, Equal Earth 1.8 11.5 → 9.7 ms. Of the desktop second frames, Mercator 3.4 is
 12.5 → 10.8 ms; Equal Earth 3.4 is 19.1 → 19.3 ms, within the noise of 1–2 ms, where the branch's run had 21.0 →
 19.4 ms against a slower 0.15.3. No view is slower than 0.15.3 beyond the noise.
+
+</details>

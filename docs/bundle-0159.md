@@ -1,4 +1,19 @@
-# Chunks, sizes and the remaining notes in 0.15.9 (lib-bundle)
+# 分块体积的比较口径
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+分别记录入口、首次切换投影、第二次切回时的请求。共享块只计入首次实际下载的那一组。
+
+**验收方法**　同时保留原始和压缩字节数，避免混用两种口径得出性能结论。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site)
+
+<details>
+<summary>历史资料 · Chunks, sizes and the remaining notes in 0.15.9 (lib-bundle)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The use is in `docs/bundling.md` ("One request for a map chosen later") and the sizes in `docs/entry-sizes.md`
 ("0.15.8 and 0.15.9, lib-bundle"). This page records what changed, what was found already done, and the evidence.
@@ -184,3 +199,5 @@ definitions, each value to its `Label` constant, and the size.
 `bun tools/perf/entry-sizes.mjs` (and `--d3`) on 0.15.8 and this line: `docs/entry-sizes.md`, "0.15.8 and 0.15.9,
 lib-bundle". `splitModules`, `firstScreenGuard`, `precompressAssets` and `vercelBrotliRoutes` are unchanged to the
 byte; `copySharedChunks` (build time, Node) is +1,494 B gzip.
+
+</details>

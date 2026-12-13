@@ -1,4 +1,19 @@
-# edit-labels (0.15.5): what a press did, and graticule labels kept apart by their boxes
+# 区分工具按下与文字命中
+
+[当前指南 · 编辑、世界包与模拟](guides/world.md) · [手册](README.md)
+
+按下时记录指针归属。经纬网文字参与避让时使用实际字体量出的包围盒。
+
+**验收方法**　在文字边缘点击和拖动，检查地图平移与顶点编辑不会同时发生。
+
+## 相关入口
+
+[`./editor`](guides/world.md#editor) · [`./labels`](guides/interaction.md#labels) · [`./guides`](guides/map.md#guides)
+
+<details>
+<summary>历史资料 · edit-labels (0.15.5): what a press did, and graticule labels kept apart by their boxes</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Issues #23 and #38. Branch `lib-edit-labels` from `next` at fb961e9 (0.15.4).
 
@@ -131,3 +146,5 @@ they carry none of the new code.
   'both'})` per view, with `measure = text => {const w = ctx.measureText(text).width; return [w, 9, 2 + w / 2, 6.5]}`,
   can replace the phone rule "every other meridian" in `GalaxyCanvas.tsx`; the right edge's 180° wants its text to the
   left of the anchor.
+
+</details>

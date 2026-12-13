@@ -1,4 +1,19 @@
-# /bundler in 0.15.6: one request for a map chosen later, and a first-screen guard
+# 延迟加载与首屏预算
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+把可选投影置于动态导入边界，单独为默认页面设置首屏预算。
+
+**验收方法**　冷启动时观察请求，确认未选择的公式没有通过汇总入口提前进入依赖图。
+
+## 相关入口
+
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site)
+
+<details>
+<summary>历史资料 · /bundler in 0.15.6: one request for a map chosen later, and a first-screen guard</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Two build plugins join `splitModules()`. Their use and limits are in `docs/bundling.md`, "One request
 for a map chosen later" and "The first-screen guard".
@@ -70,3 +85,5 @@ The entry is build-time only and runs in Node. Sizes are bytes minified / gzip, 
 `splitModules` grows by 23 / 7 bytes from source to source. The scope walker it shares with the copy
 moved to `bundler/ast.ts` and now takes an optional callback for each identifier that names a
 top-level binding. The import does not carry the copy or the guard, which a test checks.
+
+</details>

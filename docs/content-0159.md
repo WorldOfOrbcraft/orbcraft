@@ -1,4 +1,19 @@
-# Records that are not a partition in 0.15.9
+# 非分区记录如何建模
+
+[当前指南 · 内容、出处与检索](guides/content.md) · [手册](README.md)
+
+把允许重叠的活动范围和互斥的行政分区分层存储。孤立点和路线分别保留原有几何类型。
+
+**验收方法**　用同一地点、同一时间的两条记录测试检索，确认没有一条被覆盖。
+
+## 相关入口
+
+[`./content`](guides/content.md#content) · [`./content/model`](guides/content.md#content-model)
+
+<details>
+<summary>历史资料 · Records that are not a partition in 0.15.9</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 The last part of backlog #9 (asked by Stellaris): a compact binary form for records that are not a partition, which a
 Worker hands to the main thread without a copy. Released in 0.15.9.
@@ -95,3 +110,5 @@ that `orbcraft.regions/v1` is absent from the records bundle, and that `decodeRe
   needed for drawing; a site that compares by identity must compare by id. Not changed here: the site is read only.
 - Other sites can use it for routes, sites and overlapping zones they send across a Worker; their Workers were not
   surveyed for this line.
+
+</details>

@@ -1,4 +1,19 @@
-# lib-topology-0200: topology and partition correctness
+# 分区拓扑验收
+
+[当前指南 · 区域拓扑与离散网格](guides/geometry.md) · [手册](README.md)
+
+对输入检查交叉、洞和共享边，再做合并、简化与编码。每一步保留可比较的副本。
+
+**验收方法**　用外环、洞中岛和一对共边区域回读验证，检查面积差和裂缝。
+
+## 相关入口
+
+[`./content/repair`](guides/geometry.md#content-repair) · [`./content/union`](guides/geometry.md#content-union) · [`./content/levels`](guides/geometry.md#content-levels)
+
+<details>
+<summary>历史资料 · lib-topology-0200: topology and partition correctness</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Branch `lib-topology-0200` from `next` (e1c9717). Tests: `tests/unit/topology-0200.spec.mjs` (15). Site comparisons
 and benchmarks: `bun tools/perf/topology-0200.mjs` (reads the sites' built region files, writes nothing).
@@ -67,3 +82,5 @@ probe is byte-identical.
   the plain encoding plus `--check`.
 - scp-atlas: the `RangeError` cast for `problems` → `isEncodingCheckError`; Antarctica with `poleSnap`.
 - paradox-atlas: `PartitionShape` from `@dajiaohuang/orbcraft/content`.
+
+</details>

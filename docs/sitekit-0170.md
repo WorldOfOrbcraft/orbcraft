@@ -1,4 +1,19 @@
-# The site kit (0.17.0, lib-sitekit-0170)
+# 站点接入顺序
+
+[当前指南 · 构建、站点与测量](guides/tools.md) · [手册](README.md)
+
+先定义站点与资源目录，再构建并检查首屏入口和资源授权记录。
+
+**验收方法**　用本地生产产物打开主页和深层链接，检查静态资源基址。
+
+## 相关入口
+
+[`./site`](guides/tools.md#site) · [`./bundler`](guides/tools.md#bundler)
+
+<details>
+<summary>历史资料 · The site kit (0.17.0, lib-sitekit-0170)</summary>
+
+以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Twenty-three atlas sites each carry their own `scripts/vercel-json.ts` (or `vercel-config.ts`), `precompress.ts`,
 `serve.ts` and `smoke.ts`: 2,104 lines between them, the same four jobs written again with small differences and
@@ -173,3 +188,5 @@ Once on 0.17.0, with a site.config.mjs and `orbcraft-site` in package.json scrip
 | ochre, sagan4, snaiad, serina | vercel-config.ts / vercel-json.ts, precompress.ts (snaiad: keep its packed .bin out) |
 | dune, lands-between, nirn, paradox, teyvat, westeros, orions-arm | precompress.ts; smoke.ts as config |
 | arda, warhammer | smoke.ts (201 and 189 lines) as config with custom `SmokeCheck`s for their interactions |
+
+</details>
