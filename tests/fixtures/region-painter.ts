@@ -1,5 +1,6 @@
 import {geoAzimuthalEqualArea, geoConicEqualArea, geoEqualEarth, geoEquirectangular, geoGnomonic, geoIdentity, geoMercator, geoNaturalEarth1, geoOrthographic, geoPath, geoStereographic, type GeoProjection} from 'd3-geo'
 import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelPoint} from '../../dist/content.js'
+import {equalEarthFrame, registerProjectionFrame} from '../../dist/orbcraft.js'
 import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
 
 type Ring = [number, number][]
@@ -388,12 +389,19 @@ function untold(projection: GeoProjection): GeoProjection {
 /** A projection that draws as the given one and tells all it tells, and counts the points it is given to draw. */
 function counted(projection: GeoProjection, tally: {points: number}): GeoProjection {
   const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
+  // Keep d3's stream identity. A fresh wrapper for the same stream signals a
+  // custom clip to sphereView and would disable the optimisation being measured.
+  const wrappers = new WeakMap<object, object>()
   return Object.assign(draw, projection, {stream: (sink: never) => {
     const inner = projection.stream(sink) as unknown as {point(x: number, y: number, z?: number): void; sphere(): void; lineStart(): void; lineEnd(): void; polygonStart(): void; polygonEnd(): void}
-    return {
+    const cached = wrappers.get(inner)
+    if (cached) return cached
+    const wrapper = {
       point: (x: number, y: number, z?: number) => {tally.points++; inner.point(x, y, z)},
       sphere: () => inner.sphere(), lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(),
     }
+    wrappers.set(inner, wrapper)
+    return wrapper
   }})
 }
 type Shape = {type: 'Polygon'; coordinates: Ring[]} | {type: 'MultiPolygon'; coordinates: Ring[][]}
@@ -549,6 +557,8 @@ function painterCulled(viewsPerKind: number, seed = 20261208, fine = false) {
 }
 /** What leaving regions out saves on a detailed layer seen from close by, each frame under a view of its own. */
 function culledCost() {
+  // Direct d3 constructors bypass createProjection's automatic frame registration.
+  registerProjectionFrame(equalEarthFrame)
   const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
   const ctx = canvasOf(W, H), reference = canvasOf(W, H)
@@ -578,6 +588,7 @@ function culledCost() {
 }
 /** How many ring points d3 is given for a frame, against those of the regions that show something of themselves. */
 function givenPoints() {
+  registerProjectionFrame(equalEarthFrame)
   const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
   const ctx = canvasOf(W, H), reference = canvasOf(W, H)

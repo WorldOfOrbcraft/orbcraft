@@ -810,7 +810,10 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         return path
       },
       borders(depth, width, group) {
-        const seen = canvasFor(width), canvas = seen.view
+        // On unclipped conic maps removing off-canvas subpaths changes the bounds of
+        // the combined stroke and therefore its antialiasing at high zoom. Keep the
+        // whole border mesh there. Fills and explicit projection clips stay independent.
+        const seen = canvasFor(width), canvas = 'parallels' in projection ? null : seen.view
         const name = `${depth ?? '*'}${canvas ? `/${seen.name}` : ''}${group ? '/' + group.key : ''}`
         let mesh = kept.meshes.get(name)
         if (!mesh) {

@@ -9,7 +9,7 @@ export * from '../overlays/layout'
 export * from './planeCamera'
 export {fitCamera} from './fit'
 export {viewExtent, inViewExtent, longitudeInExtent, type ViewExtent, type ViewExtentOptions, type ViewExtentProjection} from './extent'
-export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
+export {createDrawMarker, afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
 export interface MapViewState {
   camera: Camera
   projection: ProjectionId

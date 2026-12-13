@@ -30,7 +30,8 @@ export interface FirstScreenOptions {
   manifest?: string
   /**
    * Chunks the page always loads with the first screen although import() loads them (the map route of a site whose
-   * map is its first screen): by manifest key, chunk name or file, or a pattern of any of them. Their static imports
+   * map is its first screen): by manifest key, chunk name or file, or a pattern of any of them. HTML also recognises exact
+   * names in Name-HASH.js / Name.js (8-character Vite hash). Unmatched selectors fail. Static imports
    * come too.
    */
   include?: readonly (string | RegExp)[]
@@ -118,7 +119,18 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
   const issues: SiteIssue[] = []
   const wanted = new Set<string>()
   const include = options.include ?? []
-  const matches = (...names: (string | undefined)[]) => include.some(p => names.some(n => n !== undefined && (typeof p === 'string' ? n === p : p.test(n))))
+  const selectors = include.map(p => typeof p === 'string' ? p : new RegExp(p.source, p.flags.replace(/[gy]/g, '')))
+  const matched = new Set<number>()
+  const matches = (...names: (string | undefined)[]) => {
+    let found = false
+    selectors.forEach((p, i) => {
+      if (names.some(n => n !== undefined && (typeof p === 'string' ? n === p : p.test(n)))) {
+        matched.add(i)
+        found = true
+      }
+    })
+    return found
+  }
 
   if (from === 'manifest') {
     let manifest: Manifest = {}
@@ -135,17 +147,27 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
       for (const css of chunk.css ?? []) wanted.add('/' + css)
       for (const next of chunk.imports ?? []) walk(next)
     }
-    for (const [key, chunk] of Object.entries(manifest)) if (chunk.isEntry || matches(key, chunk.name, chunk.file, chunk.src)) walk(key)
+    for (const [key, chunk] of Object.entries(manifest)) if (matches(key, chunk.name, chunk.file, chunk.src) || chunk.isEntry) walk(key)
   } else {
     if (html === null) issues.push({checker: 'first-screen', severity: 'error', file: htmlPath, message: 'the page is missing: build first'})
     else for (const url of htmlFirstScreen(html, htmlPath)) wanted.add(url)
     if (include.length) for (const folder of folders) {
       // Chunks named by `include`: their files in the output, by file name.
       for (const dir of [join(dist, folder.slice(1)), join(dist, folder.slice(1) + '-identity')]) if (existsSync(dir)) {
-        for (const name of readdirSync(dir)) if (matches(name, `${folder}/${name}`)) wanted.add(`${folder}/${name}`)
+        for (const entry of readdirSync(dir, {withFileTypes: true})) {
+          if (!entry.isFile() || !kindOf(entry.name)) continue
+          const name = entry.name
+          const path = folder + '/' + name
+          const stem = name.replace(/\.(?:m?js|css)$/i, '')
+          if (matches(name, path, stem, stem.replace(/-[\w-]{8}$/, ''))) wanted.add(path)
+        }
       }
     }
   }
+  include.forEach((selector, i) => {
+    if (!matched.has(i)) issues.push({checker: 'first-screen', severity: 'error',
+      message: 'unmatched firstScreen.include: ' + String(selector) + ' (' + from + ')'})
+  })
   if (options.route !== undefined) {
     const table = options.preloads ?? '/.vite/route-preload.json'
     let rows: {test: string; modules?: string[]; styles?: string[]}[] | null = null

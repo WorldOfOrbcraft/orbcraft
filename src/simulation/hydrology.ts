@@ -1,6 +1,6 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
-import {nestRings} from '../content/union'
+import {nestRings} from '../content/nestRings'
 import {BEARING, DX, DY, fillAliasColumn, neighbour, NodeHeap, sphereGridGeometry, stepM, type SphereGridGeometry} from './sphereGrid'
 
 /** Illustrative drainage of an authored elevation grid: depression filling, flow routing,

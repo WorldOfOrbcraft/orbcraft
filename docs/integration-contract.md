@@ -10,7 +10,7 @@ The lockfile verifies package integrity during a clean install.
 | Entry | Contract |
 |---|---|
 | root | definePlanet, named Camera, the projection registry and its five core projections, quality presets, geometry, module composition |
-| /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup |
+| /view | Demand-driven viewport, resize and DPR, context lifecycle, controlled map camera, pointer/keyboard navigation and Canvas setup. `createDrawMarker` records the first completed frame per view or page (0.21.0) |
 | /view/interact | Camera controller over any camera model (maps of a sphere, plane frames, a site's own), transitions and inertia, gestures as a list, `mountCameraView` (0.17.0) |
 | /canvas | Projection-aware vector painter for browser and worker canvases, path hit index and draw phase timings |
 | /overlays | Project and cluster records, draw and pick count bubbles, place labels and floating callouts, dispersal routes and event footprints, region partitions, and of any geometry what a view needs (`viewGeometry`) |
@@ -37,7 +37,7 @@ The lockfile verifies package integrity during a clean install.
 | /data/mvt, /data/topojson, /data/terrain-tiles, /data/points | Mapbox vector tiles, TopoJSON, Terrarium/Terrain-RGB tiles and mosaics, CSV/TSV, GPX and KML; no dependency |
 | /data/cache, /data/stream | Byte-budgeted LRU with shared cancellable loads, HTTP range reader, bounded and gzip streams, shard prefetch window |
 | /data/verified | SHA-256 helpers and hash-pinned file fetch with gzip detection and a Cache Storage refetch |
-| /data/bytes | `fetchBytes`: fetch a stored binary and decompress it when the store compressed it, by its leading bytes; `registerStoredDecoder` adds formats (0.20.0) |
+| /data/bytes | `fetchBytes`: fetch a stored binary and decompress it when the store compressed it, by its leading bytes; `registerStoredDecoder` adds formats (0.20.0). Optional `maximumEncodedBytes` caps the response body and `maximumBytes` caps decoded output (0.21.0) |
 | /data/concurrency | FIFO admission slots, bounded ordered map, abort race and abortable delay |
 | /data/shards | Hash-prefix, text-prefix and range shard routing; nearest key in a sorted list |
 | /data/shapefile, /data/contours | Shapefile reader (.shp, .dbf, .prj reported and never applied, .cpg); contour lines, areas and bands of an elevation grid; no dependency (0.16.0) |
