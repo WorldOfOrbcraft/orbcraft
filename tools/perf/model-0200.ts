@@ -20,13 +20,14 @@ import {placeDescribed} from '../../src/content/placing.ts'
 import {PROVENANCE_FACETS, citesFacet, precisionFacet, searchFacetsOf, sourceFacet} from '../../src/content/searchFacets.ts'
 import {createEvidenceLoader, splitEvidence} from '../../src/content/evidenceChunks.ts'
 import {TimeText} from '../../src/react/model/index.ts'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const headAt = process.argv.indexOf('--head')
 const head = headAt > 0 ? resolve(process.argv[headAt + 1]) : undefined
 const headModel = head ? await import(pathToFileURL(join(head, 'src/content/model.ts')).href) : undefined
 const headFacets = head ? await import(pathToFileURL(join(head, 'src/content/searchFacets.ts')).href) : undefined
 
-const median = (values: number[]) => {const s = [...values].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 function race(fns: (() => unknown)[],  rounds = 15, warm = 3) {
   const times = fns.map((): number[] => [])
   for (let r = 0; r < warm + rounds; r++) fns.forEach((fn, i: number) => {const t = performance.now(); fn(); if (r >= warm) times[i].push(performance.now() - t)})

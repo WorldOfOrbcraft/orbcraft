@@ -1,4 +1,5 @@
 import type {LonLat} from '../core/types'
+import {mulberry32} from '../core/random'
 
 /**
  * Places from words (#100, `/geodesy/locate`): positions on a sphere that break a set of stated
@@ -124,10 +125,6 @@ function move(v: V3, de: number, dn: number): V3 {
 function destination(a: V3, bearingDeg: number, c: number): V3 {
   const [e, n] = basis(a), t = bearingDeg * RAD, dir: V3 = [e[0] * Math.sin(t) + n[0] * Math.cos(t), e[1] * Math.sin(t) + n[1] * Math.cos(t), e[2] * Math.sin(t) + n[2] * Math.cos(t)]
   return [a[0] * Math.cos(c) + dir[0] * Math.sin(c), a[1] * Math.cos(c) + dir[1] * Math.sin(c), a[2] * Math.cos(c) + dir[2] * Math.sin(c)]
-}
-function mulberry(seed: number) {
-  let s = seed >>> 0
-  return () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
 }
 /** Solves (A + λ diag A) x = b in place by Gaussian elimination with partial pivoting; null when singular. */
 function solve(A: Float64Array, b: Float64Array, n: number): Float64Array | null {
@@ -272,7 +269,7 @@ export function locateOnSphere(constraints: readonly LocateConstraint[], options
   // Starts: the caller's guess with positions chained from known points; points placed one at a time, each where
   // it best fits the statements that tie it to points already placed (a search over a lattice of the sphere,
   // turned at random for each start); random positions.
-  const random = mulberry(options.seed ?? 1)
+  const random = mulberry32(options.seed ?? 1)
   const randomPoint = (): V3 => {const z = random() * 2 - 1, t = random() * 2 * Math.PI, s = Math.sqrt(1 - z * z); return [s * Math.cos(t), s * Math.sin(t), z]}
   const guided = (): V3[] => {
     const known = new Map<string, V3>(fixedV)

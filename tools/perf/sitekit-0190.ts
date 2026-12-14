@@ -10,6 +10,7 @@ import {spawnSync} from 'node:child_process'
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const args = process.argv.slice(2)
@@ -26,7 +27,7 @@ if (baseline.status !== 0) throw baseline.error ?? new Error(baseline.stderr)
 writeFileSync(oldPerfFile, baseline.stdout)
 const perfOld = await import(pathToFileURL(oldPerfFile).href)
 
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[(values.length - 1) >> 1]
+const median = (values: number[]) => statsMedian(values) ?? 0
 const time = async <T>(n: number, f: () => Promise<T> | T) => {const out = []; let last!: T; for (let i = 0; i < n; i++) {const t = performance.now(); last = await f(); out.push(performance.now() - t)} return {ms: Math.round(median(out)), last}}
 const installed = (dir: string) => join(dir, 'node_modules', '@dajiaohuang', 'orbcraft', 'scripts', 'site.mjs')
 const cli = (dir: string, command: string[]) => {

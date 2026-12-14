@@ -12,7 +12,8 @@
 
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
 import {join} from 'node:path'
-import {brotliCompressSync, constants, gzipSync} from 'node:zlib'
+import {precompressedPathOf, precompressedPaths, type PrecompressedSide} from '../bundler/layout'
+import {compressedSize} from '../bundler/size'
 import type {SiteIssue} from './vercel'
 
 export type FirstScreenKind = 'js' | 'css' | 'html'
@@ -102,15 +103,15 @@ interface Manifest {[key: string]: {file: string; name?: string; src?: string; i
 /** Measures the first screen of a built site; see FirstScreenOptions. The output is only read. */
 export function measureFirstScreen(dist: string, options: FirstScreenOptions = {}): FirstScreenReport {
   const folders = (options.precompressed ?? ['/assets']).map(f => '/' + f.replace(/^\/+|\/+$/g, ''))
-  const at = (path: string, suffix = '') => {
-    for (const folder of folders) if (path.startsWith(folder + '/')) {
-      const moved = join(dist, folder.slice(1) + suffix, path.slice(folder.length + 1))
-      if (existsSync(moved)) return moved
+  const at = (path: string, side: PrecompressedSide) => {
+    for (const folder of folders) {
+      const copy = precompressedPathOf(folder, path, side)
+      if (copy && existsSync(join(dist, copy.slice(1)))) return join(dist, copy.slice(1))
     }
     return null
   }
   /** The file of a URL path: as it is, else its precompressed identity copy. */
-  const fileOf = (path: string) => {const plain = join(dist, path.slice(1)); return existsSync(plain) ? plain : at(path, '-identity')}
+  const fileOf = (path: string) => {const plain = join(dist, path.slice(1)); return existsSync(plain) ? plain : at(path, 'identity')}
   const htmlPath = options.html ?? '/index.html'
   const htmlFile = fileOf(htmlPath)
   const html = htmlFile ? readFileSync(htmlFile, 'utf8') : null
@@ -153,7 +154,7 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     else for (const url of htmlFirstScreen(html, htmlPath)) wanted.add(url)
     if (include.length) for (const folder of folders) {
       // Chunks named by `include`: their files in the output, by file name.
-      for (const dir of [join(dist, folder.slice(1)), join(dist, folder.slice(1) + '-identity')]) if (existsSync(dir)) {
+      for (const dir of [join(dist, folder.slice(1)), join(dist, precompressedPaths(folder).identity.slice(1))]) if (existsSync(dir)) {
         for (const entry of readdirSync(dir, {withFileTypes: true})) {
           if (!entry.isFile() || !kindOf(entry.name)) continue
           const name = entry.name
@@ -205,9 +206,9 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     const raw = statSync(file).size
     let size = raw
     if (encoding === 'br') {
-      const br = at(path, '-br')
-      size = br ? statSync(br).size : brotliCompressSync(readFileSync(file), {params: {[constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw}}).length
-    } else if (encoding === 'gzip') size = gzipSync(readFileSync(file), {level: 9}).length
+      const br = at(path, 'br')
+      size = br ? statSync(br).size : compressedSize(readFileSync(file), {encoding: 'br'})
+    } else if (encoding === 'gzip') size = compressedSize(readFileSync(file), {encoding: 'gzip'})
     files.push({path, kind, raw, size})
     byKind[kind] += size
     total += size

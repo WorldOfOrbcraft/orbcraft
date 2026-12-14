@@ -16,13 +16,14 @@ import {nestedLayout, nestingTree, sectionLayout} from '../../src/content/frames
 import {modelProblems, placeGroups, placeStacks, resolveRelativeTimes} from '../../src/content/model.ts'
 import {placeDescribed} from '../../src/content/placing.ts'
 import {createEvidenceLoader, splitEvidence} from '../../src/content/evidenceChunks.ts'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const headAt = process.argv.indexOf('--head')
 const head = headAt > 0 ? resolve(process.argv[headAt + 1]) : undefined
 const headFrames = head ? await import(pathToFileURL(join(head, 'src/content/frames.ts')).href) : undefined
 const headContent = head ? await import(pathToFileURL(join(head, 'src/content/index.ts')).href) : undefined
 
-const median = (values: number[]) => {const s = [...values].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 /** Interleaved rounds of several functions after warm-up; medians. */
 function race(fns: (() => unknown)[],  rounds = 15, warm = 3) {
   const times = fns.map((): number[] => [])

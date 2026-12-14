@@ -12,6 +12,10 @@
 // that `decodeStoredBytes(…, {encoding: 'auto'})` recognises by its first bytes.
 
 import {ByteLimitError, decodeGzipBytes, readBoundedStream} from './stream'
+import {inflateBytes, isGzip} from './gzip'
+
+// The gzip test and inflation live in ./gzip (the one implementation); re-exported here as they were since 0.20.0.
+export {GZIP_MIN_BYTES, inflateBytes, inflateStream, isGzip, startsAsGzip, type InflateFormat} from './gzip'
 
 export interface StoredDecoder {
   name: string
@@ -20,21 +24,8 @@ export interface StoredDecoder {
   decode(bytes: Uint8Array, maximumBytes?: number): Promise<Uint8Array>
 }
 
-/** Whether bytes start as a gzip member does: `1f 8b` and the deflate method `08`. */
-export function isGzip(bytes: Uint8Array): boolean {
-  return bytes.length >= 18 && bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08
-}
-
-/** Inflates with the platform's DecompressionStream (browsers, Node 18+, Bun, Deno). */
-export async function inflateBytes(bytes: Uint8Array, format: 'gzip' | 'deflate' | 'deflate-raw' = 'gzip'): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'undefined') throw new Error(`inflateBytes: no DecompressionStream to read ${format}`)
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream(format))
-  return new Uint8Array(await new Response(stream).arrayBuffer())
-}
-
 const DECODERS: StoredDecoder[] = [{name: 'gzip', test: isGzip, decode: async (bytes, limit) =>
-  limit === undefined ? inflateBytes(bytes, 'gzip') : new Uint8Array(await decodeGzipBytes(
-    bytes.buffer instanceof ArrayBuffer ? bytes as Uint8Array<ArrayBuffer> : bytes.slice(), limit))}]
+  limit === undefined ? inflateBytes(bytes, 'gzip') : new Uint8Array(await decodeGzipBytes(bytes, limit))}]
 
 /** Adds a stored format, tried before the built-in gzip (a later one of the same name replaces it). */
 export function registerStoredDecoder(decoder: StoredDecoder): void {

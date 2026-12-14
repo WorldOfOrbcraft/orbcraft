@@ -14,10 +14,15 @@
 import {chromium} from '@playwright/test'
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {dirname} from 'node:path'
+import {blockingTime, median as statsMedian} from '../../src/perf/stats'
+import {PRESETS} from '../../scripts/phone-perf.mjs'
 
+// The throttling is orbcraft-phone-perf's presets (0.23.0, audit group 17): `mobile` here is its `mobile-devtools`,
+// `desktop` its `desktop`. What stays here is this tool's own: the visit lasts until the page is quiet (capMs), and
+// bytes are reported by kind.
 const PROFILES = {
-  mobile: {viewport: {width: 412, height: 823}, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true, cpu: 4, latencyMs: 562.5, downKbps: 1474.56, upKbps: 675, capMs: 90000},
-  desktop: {viewport: {width: 1350, height: 940}, deviceScaleFactor: 1, isMobile: false, hasTouch: false, cpu: 1, latencyMs: 40, downKbps: 10240, upKbps: 10240, capMs: 45000},
+  mobile: {...PRESETS['mobile-devtools'], capMs: 90000},
+  desktop: {...PRESETS.desktop, capMs: 45000},
 }
 /** The main thread and the network have been still this long before a visit counts as over. */
 const QUIET_MS = 2500
@@ -73,7 +78,7 @@ async function visit(browser: import('playwright').Browser, url: string, profile
     const page = await context.newPage()
     const cdp = await context.newCDPSession(page)
     await cdp.send('Network.enable')
-    await cdp.send('Network.emulateNetworkConditions', {offline: false, latency: profile.latencyMs, downloadThroughput: profile.downKbps * 1024 / 8, uploadThroughput: profile.upKbps * 1024 / 8})
+    await cdp.send('Network.emulateNetworkConditions', {offline: false, latency: profile.rttMs, downloadThroughput: profile.downKbps * 1024 / 8, uploadThroughput: profile.upKbps * 1024 / 8})
     if (profile.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', {rate: profile.cpu})
 
     const bytes = {total: 0, script: 0, style: 0, font: 0, image: 0, data: 0, document: 0, other: 0}
@@ -117,11 +122,11 @@ async function visit(browser: import('playwright').Browser, url: string, profile
     await Promise.all(sizes)
     const {fcp, lcp, lcpElement, cls, shifts, longTasks} = state.visit
     // Blocking time: what every long task runs beyond 50 ms, counted from first contentful paint.
-    let tbt = 0, longest = 0, longAfterPaint = 0
+    const tbt = blockingTime(longTasks, {from: fcp})
+    let longest = 0, longAfterPaint = 0
     for (const [start, duration] of longTasks) {
       longest = Math.max(longest, duration)
-      const end = start + duration, from = Math.max(start, fcp)
-      if (end - from > 50) {tbt += end - from - 50; longAfterPaint++}
+      if (start + duration - Math.max(start, fcp) > 50) longAfterPaint++
     }
     return {
       navigation, ttfb: state.navigation?.responseStart ?? 0, fcp, lcp, lcpElement, cls, shifts, tbt, longest, longTasks: longAfterPaint,
@@ -135,7 +140,7 @@ async function visit(browser: import('playwright').Browser, url: string, profile
   }
 }
 
-const median = (values: number[]) => {const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[sorted.length >> 1] : 0}
+const median = (values: number[]) => statsMedian(values) ?? 0
 const round = (value: number, digits = 0) => +value.toFixed(digits)
 
 const args = options(process.argv.slice(2))

@@ -4,6 +4,7 @@ import type {Viewport} from '../core/types'
 import {createPlaneProjection} from '../view/planeCamera'
 import {hitPath} from '../overlays/pickPath'
 import type {FromWorker, RasterProjection, RasterRequest, ToWorker} from './protocol'
+import {serveWorkerRpc} from '../render/workerRpc'
 
 // The Worker's side of `./raster` (0.16.0, #90): decodes the page's data files with the page's own `decode`, draws
 // frames with the page's own `draw` on an OffscreenCanvas, and sends each frame to the page as an ImageBitmap,
@@ -86,15 +87,23 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
   const data = new Map<string, D>()
   let canvas: OffscreenCanvas | null = null, ctx: OffscreenCanvasRenderingContext2D | null = null
   let hits: readonly RasterHit[] = [], hitFrame = 0, decodeMs = 0, lastDraw: RasterDraw<D, P> | null = null
-  const reply = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer)
-  // One message at a time, in order: a load finishes decoding before the render after it draws.
-  let chain: Promise<unknown> = Promise.resolve()
-  scope.addEventListener('message', event => {
-    const message = event.data as ToWorker
-    if (!message || typeof message !== 'object' || typeof message.id !== 'number') return
-    chain = chain.then(() => handle(message)).catch(error => reply({t: 'done', id: message.id, error: String(error?.stack ?? error)}))
+  type Reply = {value?: unknown} | Extract<FromWorker, {t: 'frame'}>
+  const reply = (message: FromWorker): Reply => message.t === 'frame' ? message : {value: message.value}
+  // One message at a time, in order: a load finishes decoding before the render after it draws (serveWorkerRpc
+  // `serial`, 0.23.0); the wire format is 0.16.0's.
+  serveWorkerRpc<ToWorker, Reply>(handle, {
+    scope,
+    listen: 'listener', serial: true,
+    decode: data => {
+      const message = data as ToWorker
+      return message && typeof message === 'object' && typeof message.id === 'number' ? {id: message.id, request: message} : undefined
+    },
+    transfer: result => 'bitmap' in (result as object) ? [(result as {bitmap: ImageBitmap}).bitmap] : [],
+    encodeReply: answer => answer.error !== undefined ? {t: 'done', id: answer.id, error: answer.error}
+      : 'bitmap' in (answer.data as object) ? answer.data : {t: 'done', id: answer.id, value: (answer.data as {value?: unknown}).value},
+    errorMessage: error => String((error as Error)?.stack ?? error),
   })
-  async function handle(message: ToWorker) {
+  async function handle(message: ToWorker): Promise<Reply> {
     switch (message.t) {
       case 'hello': {
         let ok = false
@@ -136,7 +145,7 @@ export function serveMapRaster<D, P = unknown>(service: MapRasterService<D, P>, 
         hits = (drawn ? drawn.hits : found as readonly RasterHit[] | void) ?? []; hitFrame = message.id
         const bitmap = canvas.transferToImageBitmap(), spent = decodeMs
         decodeMs = 0
-        return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent, labels: drawn?.labels?.map(box => [box[0], box[1], box[2], box[3]])}, [bitmap])
+        return reply({t: 'frame', id: message.id, bitmap, ms: performance.now() - start, decodeMs: spent, labels: drawn?.labels?.map(box => [box[0], box[1], box[2], box[3]])})
       }
       case 'pick': {
         let id: string | null = null

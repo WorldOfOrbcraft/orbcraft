@@ -9,7 +9,7 @@
 import {existsSync, readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {brotliCompressSync, constants} from 'node:zlib'
+import {compressedSize} from '../../src/bundler/size'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {syntheticPack, random} from './content-fixtures.ts'
@@ -17,10 +17,11 @@ import {nestingTree} from '../../src/content/frames.ts'
 import {buildSearchIndex, createScanSearch, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
 import {facetFilter, facetRefs, searchFacetsOf} from '../../src/content/searchFacets.ts'
 import {NameCard, NestingDiagram, PlacementBadge, LocatorCite} from '../../src/react/model/index.ts'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const root = new URL('../../', import.meta.url)
 const site = await import(pathToFileURL(join(root.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'dist/site.js')).href)
-const median = (values: number[]) => {const s = [...values].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 function time(fn: () => unknown, runs = 15) {
   fn()
   const out = []
@@ -118,7 +119,7 @@ if (sitesAt) for (const name of ['dune', 'westeros', 'scp', 'hyborian', 'nirn', 
     // As the site's script measures: the -br copy, else Brotli 11 of the file (its own scripts differ only in this).
     own = [...files].reduce((sum, f) => {
       const br = join(dist, 'assets-br', f), plain = [join(dist, 'assets', f), join(dist, 'assets-identity', f)].find(existsSync)
-      return sum + (existsSync(br) ? readFileSync(br).length : plain ? brotliCompressSync(readFileSync(plain), {params: {[constants.BROTLI_PARAM_QUALITY]: 11}}).length : 0)
+      return sum + (existsSync(br) ? readFileSync(br).length : plain ? compressedSize(readFileSync(plain)) : 0)
     }, 0)
   }
   row(`measureFirstScreen ${name} (${report!.from})`, ms, `${report!.files.length} files, ${(report!.total / 1024).toFixed(1)} KiB br${own === null ? '' : `; the site's own rule ${(own! / 1024).toFixed(1)} KiB`}`)
