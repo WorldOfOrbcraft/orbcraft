@@ -30,6 +30,9 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 1, .001, 100), object = new PlanetObject(latest.current.planet)
     scene.add(object)
     let quality = resolveQuality(latest.current.quality), budget = new FrameBudget(Math.min(devicePixelRatio, quality.pixelRatio), Math.min(.75, devicePixelRatio, quality.pixelRatio))
+    object.setQuality(quality)
+    const forward = new THREE.Vector3(), projected = new THREE.Vector3()
+    let occupied = new Float64Array(0)
     const raycaster = new THREE.Raycaster(), sphere = new THREE.Sphere(new THREE.Vector3(), 1)
     let frame: number | null = null, visible = true, disposed = false, count = 0, previousWidth = 0, previousHeight = 0, previousRatio = 0
     let lastCamera = '', lastCameraDrawEnd = -Infinity
@@ -51,6 +54,7 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
       const maximumRatio = Math.min(devicePixelRatio, nextQuality.pixelRatio)
       if (maximumRatio !== budget.maximum || JSON.stringify(nextQuality) !== JSON.stringify(quality)) {
         quality = nextQuality
+        object.setQuality(quality)
         budget = new FrameBudget(maximumRatio, Math.min(.75, maximumRatio))
         lastCameraDrawEnd = -Infinity
       }
@@ -62,11 +66,16 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
         budget.settle()
       }
       if (width !== previousWidth || height !== previousHeight || previousRatio !== budget.ratio) {
-        renderer.setPixelRatio(budget.ratio); renderer.setSize(width, height, false); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
-        labels.width = width; labels.height = height; previousWidth = width; previousHeight = height; previousRatio = budget.ratio
+        if (previousRatio !== budget.ratio) renderer.setPixelRatio(budget.ratio)
+        if (width !== previousWidth || height !== previousHeight) {
+          renderer.setSize(width, height, false)
+          labels.width = width; labels.height = height
+          camera.aspect = width / height; camera.updateProjectionMatrix()
+        }
+        renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%'
+        previousWidth = width; previousHeight = height; previousRatio = budget.ratio
       }
-      camera.aspect = width / height; camera.updateProjectionMatrix(); applyCamera(camera, p.camera)
-      object.setQuality(p.quality)
+      if (cameraChanged) applyCamera(camera, p.camera)
       object.updateFrame(p.planet, p.terrain, p.layers ?? EMPTY_LAYERS, p.selection ?? null,
         p.terrainStyle?.seaLevelM ?? 0, p.terrainStyle?.exaggeration ?? 1, p.lighting ?? true)
       if (terrain !== p.terrain) {terrain = p.terrain; p.onTerrainStatus?.('ready')}
@@ -74,17 +83,31 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
       object.setLod(p.lod ?? 'sphere'); object.updateLod(camera.position, height)
       renderer.render(scene, camera)
       labelContext.clearRect(0, 0, width, height); labelContext.font = '12px system-ui'; labelContext.fillStyle = '#fff2d5'
-      const forward = camera.position.clone().normalize(), minDot = 1 / camera.position.length(), occupied = new Map<string, [number, number][]>(), projected = new THREE.Vector3()
       let labelCount = 0
-      for (const label of object.labels) {
-        if (labelCount >= quality.labelLimit) break
-        if (label.position.dot(forward) / label.position.length() <= minDot) continue
-        const position = projected.copy(label.position).project(camera), x = (position.x + 1) * width / 2, y = (1 - position.y) * height / 2
-        if (x < 0 || x > width || y < 0 || y > height) continue
-        const cx = Math.floor(x / 110), cy = Math.floor(y / 20); let collision = false
-        for (let a = cx - 1; a <= cx + 1; a++) for (let b = cy - 1; b <= cy + 1; b++) if (occupied.get(`${a}:${b}`)?.some(([px, py]) => Math.abs(px - x) < 110 && Math.abs(py - y) < 20)) collision = true
-        if (collision) continue
-        const key = `${cx}:${cy}`, cell = occupied.get(key) ?? []; cell.push([x, y]); occupied.set(key, cell); labelCount++; labelContext.fillText(label.text, x + 7, y)
+      if (object.labels.length && quality.labelLimit) {
+        forward.copy(camera.position).normalize()
+        const minDot = 1 / camera.position.length()
+        // A 110×20 cell can hold at most one accepted label. Leave a gutter
+        // on all sides so the nine neighbour lookups need no edge branches.
+        const columns = Math.floor(width / 110) + 3
+        const length = 2 * columns * (Math.floor(height / 20) + 3)
+        if (occupied.length < length) occupied = new Float64Array(length)
+        occupied.fill(NaN, 0, length)
+        labelsLoop: for (const label of object.labels) {
+          if (labelCount >= quality.labelLimit) break
+          if (label.position.dot(forward) / label.position.length() <= minDot) continue
+          const position = projected.copy(label.position).project(camera)
+          const x = (position.x + 1) * width / 2, y = (1 - position.y) * height / 2
+          if (x < 0 || x > width || y < 0 || y > height) continue
+          const cell = (Math.floor(y / 20) + 1) * columns + Math.floor(x / 110) + 1
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const i = 2 * (cell + dy * columns + dx)
+            if (Math.abs(occupied[i] - x) < 110 && Math.abs(occupied[i+1] - y) < 20) continue labelsLoop
+          }
+          occupied[2*cell] = x; occupied[2*cell+1] = y
+          labelCount++
+          labelContext.fillText(label.text, x + 7, y)
+        }
       }
       renderer.domElement.dataset.backend = 'three'; renderer.domElement.dataset.ready = 'true'; renderer.domElement.dataset.renderCount = String(++count)
       renderer.domElement.dataset.camera = cameraKey; renderer.domElement.dataset.drawCalls = String(renderer.info.render.calls)

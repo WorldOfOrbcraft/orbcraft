@@ -3,7 +3,8 @@ export type Vec3 = [number, number, number]
 export function cubeDirection(face: number, u: number, v: number): Vec3 {
   const a = 2 * u - 1, b = 2 * v - 1
   const p: Vec3 = face === 0 ? [1, b, -a] : face === 1 ? [-1, b, a] : face === 2 ? [a, 1, -b] : face === 3 ? [a, -1, b] : face === 4 ? [a, b, 1] : [-a, b, -1]
-  const length = Math.hypot(...p); return p.map(value => value / length) as Vec3
+  const length = Math.hypot(p[0], p[1], p[2])
+  return [p[0] / length, p[1] / length, p[2] / length]
 }
 export function nodeId(node: CubeNode): string {return `${node.face}/${node.level}/${node.x}/${node.y}`}
 /** Complete six-face coverage with a hard chunk budget; nearest nodes split first. */
