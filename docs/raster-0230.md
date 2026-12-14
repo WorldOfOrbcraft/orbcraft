@@ -132,3 +132,104 @@ None added. `sampleTerrain` is kept as a documented variant (different edge sema
 - Homo: hard-coded detail ramps and Earth metres per degree around `detailPixels`; pass `radiusM`.
 - Any site that recoloured Three terrain to match Canvas maps: the default now matches.
 - Sites registering a world palette: `registerElevationPalette` instead of local colour tables.
+
+## Performance
+
+`bun tools/perf/raster-0230.ts [packageRoot] [--json] [--rounds=N --warmup=N --only=text]` times the
+line's hot paths against any built package (0.22 `next` @ 883bdac vs this branch, same script).
+Hardware: Windows 10, x64 desktop shared with other agents running browsers and tests, so every
+number below is the median of three alternating process pairs (base, new, base, new, …), each the
+median of 15 timed rounds after 8 warm-up rounds (steady state). Run-to-run spread on this machine
+was up to 2× for the same build; differences under ~10 % are within noise.
+
+| Path (data size) | 0.22 ms | 0.23 ms | Change |
+| --- | ---: | ---: | ---: |
+| `reconstructPlateDrift` 720×360, 12 plates | 44.2 | 28.3 | −36 % |
+| `sampleElevation` 1 M row-ordered points, 2160×1080 grid | 19.4 | 14.4 | −26 % (7-round run) |
+| `renderTerrain` equirectangular 1280×640, hillshade off | 14.6 | 9.2 | −37 % |
+| `renderTerrain` orthographic 1280×640, hillshade off | 8.5 | 7.0 | −18 % |
+| `renderTerrain` equirectangular, hillshade on (now both slopes: 5 samples, was 3) | 12.4 | 12.7 | +2 % |
+| `renderTerrain` orthographic, hillshade on | 10.7 | 10.9 | +2 % |
+| `diffuseTerrain` 1024×512 ×20 | 45.5 | 39.8 | ≈ (noise) |
+| `detailPixels` 2048×1024 | 56.8 | 65.5 | +15 % |
+| `generateTerrain` 1024×512 | 52.9 | 50.7 | ≈ |
+| `shadeTerrainPoints` 1 M row-ordered points, hillshade (new) | — | WASM 60.1, TS 81.8 | TS fallback 1.4× WASM |
+
+`renderTerrain` with a fixed camera reuses the cached inverse projection, so these numbers time the
+shading; a moving camera adds the d3 inverse of every pixel (projection code, outside this line).
+
+### Profile and targets
+
+Profiled with `bun --cpu-prof --cpu-prof-md` (TypeScript) and kernel-only harnesses calling the WASM
+exports directly (Bun/JSC and Node/V8 agreed within 10 %):
+
+1. `shade` (Canvas terrain): ≈ 60 % grid sampling, ≈ 40 % palette segment search per point; 5 samples
+   with hillshade. Target: hillshade at no cost over 0.22 despite two extra samples → met (+2 %).
+2. `drift`: ≈ 50 % sampling the source (two `atan2`, `hypot`), ≈ 40 % per-plate Rodrigues rotations.
+   Target −30 % → met (−36 %).
+3. `diffuse`: conversion-bound (four dependent f64→f32 roundings per cell, kept for bit-exact results).
+   Target −30 % → not met, see below.
+4. `detailPixels` (TypeScript): flood fill + per-pixel colour/shade. Target: no regression from the
+   palette unification → +15 % remains, see below.
+
+### Changes landed
+
+- **drift**: each plate's rotation is a matrix built once (was Rodrigues per cell and plate), and
+  the source latitude uses `sqrt(x² + y²)` on the unit vector instead of `hypot` (no overflow
+  possible). Output bit-identical to a TypeScript port of the 0.22 kernel on three models (3, 12, 30
+  plates): `tests/unit/native-drift-0230.spec.ts`. Also makes the kernel 1.2 kB smaller.
+- **palette search in TypeScript**: `shadedChannel` (one channel of one palette segment, small enough
+  for JSC to inline). The first unified version wrote through an `out` array and ran `detailPixels`
+  1.6× slower than 0.22 (JSC deoptimises the per-pixel writes); this restores most of it.
+- **`clamp` → `max/min`** in the Rust hillshade: `f64::clamp` panics on reversed bounds and linked
+  float formatting, growing the kernel from 39 kB to 67 kB.
+- `sampleElevation` −26 %: the shared `bilinearAt` (same arithmetic).
+
+### Tried and not landed (gain under 5 %, or exactness lost)
+
+- `diffuse` gather form with a branch-free path for clean rows, scalar and explicit SIMD128 (f32x4
+  loads, two f64x2 halves): bit-identical but 0–5 % faster (V8 and JSC). The scatter form computes each
+  exchange once; the f32 rounding chain dominates either way.
+- `shade`: memoised latitude cosine (0 %), cached palette segment (0–3 %), `x0 + (frac > 0)` instead of
+  `ceil` (0 %), sharing columns and rows among the five hillshade samples (≈ 4 %), multiply by a
+  precomputed scale instead of dividing in `xy` (≈ 9 %, but changes the shared sampling formula by an
+  ulp, so not taken without changing the TypeScript and GLSL contract together).
+- `detailPixels` with the palette interpolation inlined by hand: equal to 0.22, but a second copy of the
+  interpolation; the 15 % (≈ 9 ms per 2 Mpx frame) was kept instead of the duplicate.
+
+### SIMD128, threads and GPU
+
+- SIMD128 builds were measured for `diffuse` (above) and `shade`; neither gained 5 %, so the kernels
+  stay scalar (no capability split needed for engines without SIMD).
+- Multi-threaded WASM needs atomics in `std` (`-Z build-std`, nightly); the pinned stable 1.99.1
+  toolchain cannot build it. A Worker pool for terrain belongs to `src/render/terrainEngine.ts`
+  (runtime line D); `shadeTerrainPoints` is the batch API such a pool can call per tile.
+- GPU: the Three globe now colours and hillshades terrain in the fragment shader under the same
+  contract (`terrain-gpu.spec`), so GPU hosts need no CPU terrain raster at all.
+
+### Entry sizes (gzip, `tools/perf/entry-sizes.ts`, before → after)
+
+| Entry / probe | Before | After | Why |
+| --- | ---: | ---: | --- |
+| `./terrain` (whole) | 58 770 | 59 674 | palette registry, hillshade, TS fallback (+904) |
+| `./terrain/value-noise` (new) | — | 14 523 | production WASM, kept out of `./terrain` |
+| `./native` (new) / `hasWasm` probe | — | 941 / 118 | capability table / probe |
+| `./three`, `./three/planet`, `./three/react` | 14 307 / 7 872 / 11 150 | 15 951 / 9 523 / 12 809 | GLSL palette + hillshade, palette registry (+1.6 kB) |
+| `./simulation` | 128 666 | 127 576 | smaller kernel (−1 090) |
+| `/simulation diffuseTerrain, runSimulation` | 23 690 | 22 666 | smaller kernel |
+| other `compiler()` users (`content/hex`, `data/contours`, `content`, …) | | +36…+45 each | `hasWasm` check with a clear error |
+| `./terrain/grid` | 1 328 | 1 364 | `bilinearAt` |
+
+## Upstream
+
+No dependency bug or bottleneck was found on these paths (d3 projection inverse is cached; the WASM
+costs are in our kernels), so no upstream issue or PR was filed.
+
+## Not done
+
+- `src/production/materials.ts` still holds its palette table (production line's file); a test pins it
+  to the registry. `Recipe.palette` accepting registry names is for the production line.
+- `src/terrain/surface.ts` keeps its own hex colour parser (not in this line's files).
+- `PlanetObject`/`ThreeCanvas` do not yet pass `TerrainStyle.palette`/`hillshadeStyle` to the
+  material (outside this line); hosts call `planet.surface.setTerrainStyle(…)`.
+- Group 10 (production CPU ↔ WebGL2) as briefed.

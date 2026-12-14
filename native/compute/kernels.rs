@@ -91,16 +91,19 @@ struct Plate {
     s: f64,
 }
 impl Plate {
-    fn inverse(&self, p: V3) -> V3 {
+    /// Rodrigues rotation by (axis, angle) as a matrix, built once per plate.
+    fn matrix(&self) -> [V3; 3] {
         let [x, y, z] = self.axis;
-        let cross = [
-            y * p[2] - z * p[1],
-            z * p[0] - x * p[2],
-            x * p[1] - y * p[0],
-        ];
-        let d = dot(self.axis, p) * (1. - self.c);
-        std::array::from_fn(|i| p[i] * self.c + cross[i] * self.s + self.axis[i] * d)
+        let (c, s, t) = (self.c, self.s, 1. - self.c);
+        [
+            [c + x * x * t, x * y * t - z * s, x * z * t + y * s],
+            [y * x * t + z * s, c + y * y * t, y * z * t - x * s],
+            [z * x * t - y * s, z * y * t + x * s, c + z * z * t],
+        ]
     }
+}
+fn apply(m: &[V3; 3], p: V3) -> V3 {
+    [dot(m[0], p), dot(m[1], p), dot(m[2], p)]
 }
 
 #[no_mangle]
@@ -116,11 +119,14 @@ pub extern "C" fn drift(w: usize, h: usize, nodata: f64) -> *const f32 {
         };
         let plates: Vec<_> = b.args[4..]
             .chunks_exact(5)
-            .map(|p| Plate {
-                center: vector(p[0], p[1]),
-                axis: vector(p[2], p[3]),
-                c: p[4].cos(),
-                s: p[4].sin(),
+            .map(|p| {
+                let plate = Plate {
+                    center: vector(p[0], p[1]),
+                    axis: vector(p[2], p[3]),
+                    c: p[4].cos(),
+                    s: p[4].sin(),
+                };
+                (plate.center, plate.matrix())
             })
             .collect();
         let [west, south, east, north] = bounds;
@@ -145,15 +151,15 @@ pub extern "C" fn drift(w: usize, h: usize, nodata: f64) -> *const f32 {
                 // Choose the plate first and sample its source once.
                 let mut best = f64::NEG_INFINITY;
                 let mut chosen: Option<V3> = None;
-                for (i, p) in plates.iter().enumerate() {
-                    let source = p.inverse(point);
-                    let score = dot(source, p.center);
+                for (i, (center, m)) in plates.iter().enumerate() {
+                    let source = apply(m, point);
+                    let score = dot(source, *center);
                     if score <= best {
                         continue;
                     }
                     // Equal scores belong to the first plate in model order.
-                    if plates.iter().enumerate().any(|(j, q)| {
-                        let other = dot(source, q.center);
+                    if plates.iter().enumerate().any(|(j, (c, _))| {
+                        let other = dot(source, *c);
                         other > score || (j < i && other == score)
                     }) {
                         continue;
@@ -164,7 +170,8 @@ pub extern "C" fn drift(w: usize, h: usize, nodata: f64) -> *const f32 {
                 let elevation = chosen.map_or(f64::NAN, |[sx, sy, sz]| {
                     grid.sample(
                         sy.atan2(sx).to_degrees(),
-                        sz.atan2(sx.hypot(sy)).to_degrees(),
+                        // Unit vector: sqrt(x² + y²) cannot overflow (hypot is slower and changed no output).
+                        sz.atan2((sx * sx + sy * sy).sqrt()).to_degrees(),
                     )
                     .unwrap_or(f64::NAN)
                 });

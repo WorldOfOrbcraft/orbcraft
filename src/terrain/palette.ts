@@ -67,37 +67,33 @@ export function elevationColor<T extends {[index: number]: number} = number[]>(p
   return packedElevationColor(packElevationPalette(palette), elevation, out)
 }
 
-let segmentRatio = 0
-/** Offset of the lower stop of `elevation`'s segment in packed stops; the
- * interpolation ratio is left in `segmentRatio` (no allocation). */
-function segment(stops: Float64Array, elevation: number): number {
-  segmentRatio = 0
-  if (!(elevation > stops[0])) return 0
-  const last = stops.length - 4
-  for (let at = 4; at <= last; at += 4) {
-    if (elevation > stops[at]) continue
-    segmentRatio = (elevation - stops[at - 4]) / (stops[at] - stops[at - 4])
-    return at - 4
-  }
-  return last
-}
-
 /** `elevationColor` on packed stops (`packElevationPalette`): flat and monomorphic. */
 export function packedElevationColor<T extends {[index: number]: number}>(stops: Float64Array, elevation: number, out: T): T {
-  const lower = segment(stops, elevation), t = segmentRatio, upper = t ? lower + 4 : lower
-  out[0] = stops[lower + 1] + (stops[upper + 1] - stops[lower + 1]) * t
-  out[1] = stops[lower + 2] + (stops[upper + 2] - stops[lower + 2]) * t
-  out[2] = stops[lower + 3] + (stops[upper + 3] - stops[lower + 3]) * t
+  out[0] = shadedChannel(stops, elevation, 1, 1)
+  out[1] = shadedChannel(stops, elevation, 2, 1)
+  out[2] = shadedChannel(stops, elevation, 3, 1)
   return out
+}
+
+/** One channel (1 red, 2 green, 3 blue) of `elevation`'s colour × `shade`: the
+ * single interpolation of every TypeScript palette path. Small enough for the JIT
+ * to inline into per-pixel loops (JSC kept larger helpers out of line). */
+export function shadedChannel(stops: Float64Array, elevation: number, channel: number, shade: number): number {
+  if (!(elevation > stops[0])) return stops[channel] * shade
+  for (let at = 4; at < stops.length; at += 4) {
+    if (elevation > stops[at]) continue
+    const a = stops[at - 4 + channel]
+    return (a + (stops[at + channel] - a) * ((elevation - stops[at - 4]) / (stops[at] - stops[at - 4]))) * shade
+  }
+  return stops[stops.length - 4 + channel] * shade
 }
 
 /** Colour × `shade`, clamped to 0–255, stored at `out[offset…+2]` and alpha 255.
  * A Uint8ClampedArray rounds half to even (the WASM kernel); a Uint8Array truncates. */
 export function writeShadedElevationColor(stops: Float64Array, elevation: number, shade: number, out: Uint8Array | Uint8ClampedArray, offset: number): void {
-  const lower = segment(stops, elevation), t = segmentRatio, upper = t ? lower + 4 : lower
-  out[offset] = Math.max(0, Math.min(255, (stops[lower + 1] + (stops[upper + 1] - stops[lower + 1]) * t) * shade))
-  out[offset + 1] = Math.max(0, Math.min(255, (stops[lower + 2] + (stops[upper + 2] - stops[lower + 2]) * t) * shade))
-  out[offset + 2] = Math.max(0, Math.min(255, (stops[lower + 3] + (stops[upper + 3] - stops[lower + 3]) * t) * shade))
+  out[offset] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 1, shade)))
+  out[offset + 1] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 2, shade)))
+  out[offset + 2] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 3, shade)))
   out[offset + 3] = 255
 }
 
