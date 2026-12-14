@@ -113,7 +113,7 @@ unless `empty`. Same results as toril's `src/calendar/harptos.ts` adapter on 200
 
 ## Sizes
 
-`tools/perf/entry-sizes.mjs`, HEAD (e1c9717) → this branch, min / gzip B (unchanged probes and entries omitted):
+`tools/perf/entry-sizes.ts`, HEAD (e1c9717) → this branch, min / gzip B (unchanged probes and entries omitted):
 
 | Probe | HEAD | branch | Δ gzip |
 |---|---:|---:|---:|
@@ -145,17 +145,17 @@ plane under a frame without distances. `placeDescribed` +275 is the relative fra
 and the loader +37 are shared sources and the source map. `TimeText` +244 now carries `formatRelativeSpan` and
 `formatTimeValue`; `PlacementBadge` and `NameCard` (which shows badges) +54 are `data-precision` and `renderPrecision`.
 
-`tests/unit/shaking-0200-model.spec.mjs` checks that `parseContentPack`, `createRegistry`, the audit, outlines,
+`tests/unit/shaking-0200-model.spec.ts` checks that `parseContentPack`, `createRegistry`, the audit, outlines,
 `frameConverter`, `nestedLayout`, the model formatters, `placeGroups`, pointers, the default facets, the evidence
 loader, `createDayCalendar`/`formatDay`, `PlacementBadge`, `PlacementLegend` and `NameCard` carry none of the new texts
 they do not use, that `./content` exports none of the new functions, and gzip ceilings for the new probes. Ceilings
 raised: `modelProfile` 6,000 → 6,500 (`shaking-0170-model`, `shaking-0190-model`) and the whole model set 9,500 →
 10,000 (`shaking-0170-model`; it measured 9,503). One assertion updated: the list of built-in describers in
-`content-model-0190.spec.mjs` now includes `toward`.
+`content-model-0190.spec.ts` now includes `toward`.
 
 ## Benchmarks
 
-`bun tools/perf/model-0200.mjs --head <HEAD checkout>`; Bun 1.4.4, Windows; medians of interleaved rounds. Other
+`bun tools/perf/model-0200.ts --head <HEAD checkout>`; Bun 1.4.4, Windows; medians of interleaved rounds. Other
 agents' builds and browsers ran on the machine at the same time; each comparison runs its sides in the same rounds.
 
 | Case | ms (or as said) |

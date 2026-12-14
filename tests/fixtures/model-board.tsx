@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {EraList, NestingDiagram} from '../../dist/react-model.js'
 import {frameTree} from '../../dist/content-frames.js'
 
-// 0.18.0 lib-ui: the nesting diagram and the era list driven by keyboard (tests/browser/model.spec.mjs).
+// 0.18.0 lib-ui: the nesting diagram and the era list driven by keyboard (tests/browser/model.spec.ts).
 const frames = [
   {id: 'space', label: {en: 'Realmspace'}, shape: 'inertial', nature: 'illustrative'},
   {id: 'toril', label: {en: 'Toril'}, shape: 'sphere', radiusM: 6e6, nature: 'illustrative', parent: {frame: 'space', position: [0, 0]}},

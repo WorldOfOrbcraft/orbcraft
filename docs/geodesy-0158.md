@@ -101,7 +101,7 @@ inverse.
 
 ## #45: no separate entry for the triaxial functions
 
-Bundled sizes (`tools/perf/entry-sizes.mjs`, minified / gzip, bytes):
+Bundled sizes (`tools/perf/entry-sizes.ts`, minified / gzip, bytes):
 
 | Import | 0.15.7 | 0.15.8 | Δ gzip |
 | --- | ---: | ---: | ---: |
@@ -113,7 +113,7 @@ Bundled sizes (`tools/perf/entry-sizes.mjs`, minified / gzip, bytes):
 | `/guides`, every other entry | unchanged | unchanged | 0 |
 
 The triaxial code is one module with no side effects. Named imports already shake it out: `Ellipsoid` is the same
-size to the byte. The shaking test in `tests/unit/triaxial-0155.spec.mjs` checks `Ellipsoid, sphereDistance,
+size to the byte. The shaking test in `tests/unit/triaxial-0155.spec.ts` checks `Ellipsoid, sphereDistance,
 geodesicPolygonArea` and, new, `Ellipsoid, WGS84`, and finds no trace of the triaxial module.
 
 A separate `./geodesy/triaxial` entry would help only an importer that takes all of `/geodesy`

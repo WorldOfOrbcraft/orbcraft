@@ -66,7 +66,7 @@ positions have three numbers, are steps from the elevation before.
   coordinates too large for the places asked. Records are written with `JSON.stringify`. Inputs are not changed (the
   tests encode deep-frozen records).
 
-Measured (Bun 1.4.4, desktop, `tests/unit/record-encoding-0159.spec.mjs` data and a 1,500-lane bench of 60 random
+Measured (Bun 1.4.4, desktop, `tests/unit/record-encoding-0159.spec.ts` data and a 1,500-lane bench of 60 random
 points each, 3.9 MB as JSON):
 
 | | bytes | encode | decode |
@@ -84,9 +84,9 @@ The decode is what the main thread pays; the encode runs in the Worker.
 
 `encodeRecords` shares `Writer`, `Reader`, `exactDigits` and `LIMIT` of `src/content/encode.ts`, which now carry
 `export` there and nothing else changed; `/content` lists the names of `encode.ts` it exports, so the four stay internal
-(the shaking test checks they are not exports of the built entry). `tests/fixtures/region-encoding-inputs.mjs` writes
+(the shaking test checks they are not exports of the built entry). `tests/fixtures/region-encoding-inputs.ts` writes
 twelve region files (versions 1 and 2, default and fixed places, detail ranks, 64-bit numbers) and
-`region-encoding-bytes-0159.spec.mjs` checks each one's length and SHA-256 against the values hashed at 9fd4fb6, before
+`region-encoding-bytes-0159.spec.ts` checks each one's length and SHA-256 against the values hashed at 9fd4fb6, before
 this change.
 
 A first version moved the writer and reader to a module of their own; Bun then inlined `2 ** 50` across modules and
@@ -97,7 +97,7 @@ split a `var` statement, +4 B minified / +5 B gzip for `encodeRegionTopology, de
 
 `/content` with everything (`export *`): 147.4 / 54.9 → 152.1 / 56.5 kB (+1,586 B gzip, the new code). Imports that do not
 name the new functions are byte-identical to 9fd4fb6 (`docs/entry-sizes.md`), and
-`tests/unit/shaking-0159-records.spec.mjs` checks that `orbcraft.records/v1` is absent from the region and pack bundles,
+`tests/unit/shaking-0159-records.spec.ts` checks that `orbcraft.records/v1` is absent from the region and pack bundles,
 that `orbcraft.regions/v1` is absent from the records bundle, and that `decodeRecords` alone stays under 3,000 B minified.
 
 ## For sites

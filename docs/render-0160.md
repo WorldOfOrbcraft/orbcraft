@@ -38,7 +38,7 @@ counter-clockwise) is, to d3 on a sphere, the rest of the globe, so `featurePath
 - Behaviour change for the release notes: a site that wound polygons counter-clockwise on purpose, to draw the
   complement, must pass `asWound: true`.
 
-Evidence: `tests/unit/render-winding-0160.spec.mjs` encodes an RFC 7946 square with a hole, decodes it and draws it
+Evidence: `tests/unit/render-winding-0160.spec.ts` encodes an RFC 7946 square with a hole, decodes it and draws it
 under an orthographic map: 14 px wide now, the full 400 px disc with `asWound` (the bug as it was). Collections,
 `warmFeaturePaths`, plane projections and `drawRegions` on decoded record layers are covered too.
 
@@ -64,13 +64,13 @@ which keeps the paths of the last frame.
   a path-command buffer for drawing on the page's thread was not added (one way to get frames across is enough, and
   the bitmap is the one that takes the work off the main thread).
 
-Evidence: `tests/unit/render-raster-0160.spec.mjs` (Worker side on a pair of ports with a stand-in OffscreenCanvas:
+Evidence: `tests/unit/render-raster-0160.spec.ts` (Worker side on a pair of ports with a stand-in OffscreenCanvas:
 moved bytes, the pixel ratio, latest-wins, projections made in the Worker, errors, picking, plane `paint` placement,
-the unsupported case, URLs). `bun tools/perf/raster-tbt.mjs` measures it in Chromium.
+the unsupported case, URLs). `bun tools/perf/raster-tbt.ts` measures it in Chromium.
 
 ### Main-thread blocking time, lovecraft-atlas's data
 
-`tools/perf/raster-tbt.mjs` copies lovecraft-atlas's `world.bin`, `context.bin` and `newengland.bin` (gzipped as the
+`tools/perf/raster-tbt.ts` copies lovecraft-atlas's `world.bin`, `context.bin` and `newengland.bin` (gzipped as the
 site ships them; the site itself was only read) and draws what its map draws on the first screen: land, neighbouring
 states, lakes, rivers, the states and counties of New England through `createRegionPainter`, orthographic at the
 site's home camera (zoom 5.4), after `afterFirstPaint`; then eight frames 120 ms apart as a drag asks for them (the
@@ -132,7 +132,7 @@ after `timeoutMs` where paint timing never reports (a background tab); at once i
 task. `runAfterFirstPaint(tasks)` runs tasks one by one, each in its own idle period. This is lovecraft-atlas's
 function, with the idle step and the fallbacks written once. 0.6 kB gzip.
 
-Evidence: `tests/unit/render-afterpaint-0160.spec.mjs`.
+Evidence: `tests/unit/render-afterpaint-0160.spec.ts`.
 
 ## #93 orbcraft-phone-perf ends when Chrome does not
 
@@ -147,7 +147,7 @@ On Windows Chrome sometimes never answers a close, and the command hung (lovecra
 - `killProcessTree(pid)`, `closeBrowser(browser, {timeoutMs, pid})` and `processAlive(pid)` are exported for scripts
   that start Lighthouse or Chrome themselves (chrome-launcher's `chrome.pid`).
 
-Evidence: `tests/unit/render-perf-close-0160.spec.mjs` starts a Node process that starts a child, both running
+Evidence: `tests/unit/render-perf-close-0160.spec.ts` starts a Node process that starts a child, both running
 forever, and ends both with `killProcessTree`; `closeBrowser` of a browser whose `close()` never settles returns
 within the limit (300 ms) with `{closed: false, killed: true}` and both processes are gone; a real Chromium launches,
 loads a page and closes. The existing `worlds-perf-0160` measurement passes with the new launch. The command itself
@@ -172,7 +172,7 @@ middle of the view, and at zoom z the extent is 256 · 2^z pixels wide, as the w
 - `MapViewState.cameras`: `mountMapView` moves the camera with `planeCameras(frame)` in place of the sphere's
   functions, so dragging, pinching, the wheel and the keys pan and zoom a plane frame exactly.
 
-Evidence: `tests/unit/render-camera-0160.spec.mjs` (the scale at zoom z, exact pan and anchored zoom, clamping, fit
+Evidence: `tests/unit/render-camera-0160.spec.ts` (the scale at zoom z, exact pan and anchored zoom, clamping, fit
 of a rectangle to the margin, the same pixels as `planeFrameProjection`, the camera model, scale bars in both units;
 `fitCamera` of New England on equirectangular, Mercator, orthographic and Equal Earth fills the viewport to the
 margin on one side and is centred to within a pixel; across the antimeridian; the whole world as `fitZoom`).
@@ -187,13 +187,13 @@ The plugin's hook asked for a context whose `meta` named only Rolldown's `rolldo
 (`rollupVersion`, `watchMode`), which Vite 7 passes, has no property in common with it, and tsc refused the plugin in
 `plugins` (open-worlds casts it). The hook now names `rollupVersion` too. `tests/types/bundler-plugins.ts` puts
 `splitModules()`, `copySharedChunks()` and `firstScreenGuard()` into `Plugin[]` of Vite 8 and of Rollup 4 (Vite 7's
-plugin type extends Rollup's); `tests/unit/bundler-types-0160.spec.mjs` compiles it. Before the change: error TS2322
+plugin type extends Rollup's); `tests/unit/bundler-types-0160.spec.ts` compiles it. Before the change: error TS2322
 on the Rollup line. Checked once against Vite 7.3.8 itself (lovecraft-atlas's `node_modules/vite`, read only): passes
 now, TS2322 before. open-worlds can drop `as unknown as Plugin`.
 
 ## Sizes
 
-Every entry and probe of `tools/perf/entry-sizes.mjs`, 42ba10f against this branch (`bun run build:lib` on each).
+Every entry and probe of `tools/perf/entry-sizes.ts`, 42ba10f against this branch (`bun run build:lib` on each).
 152 of 166 rows (external d3) are the same to within 3 B; the rest:
 
 | Entry or probe | 42ba10f | lib-render-0160 | gzip Δ | `--d3` 42ba10f | `--d3` lib-render-0160 | gzip Δ |
@@ -222,7 +222,7 @@ Every entry and probe of `tools/perf/entry-sizes.mjs`, 42ba10f against this bran
   (`woundForSphere` gained `export`; the minifier names differently): no code was added to them.
 - `./view` and `./overlays` grow by what they now export (`export *` bundles everything).
 
-`tests/unit/shaking-0160-render.spec.mjs` proves the separation: `mountMapView`, `prepareMapCanvas` and `mapPath`
+`tests/unit/shaking-0160-render.spec.ts` proves the separation: `mountMapView`, `prepareMapCanvas` and `mapPath`
 carry neither the plane camera, nor the idle wait, nor `./raster`; `fitCamera` carries no plane camera;
 `drawRegions`, `createRegionPainter`, `drawPlaneRegions` and `viewGeometry` carry neither `featurePaths`'s winding nor
 the plane camera; the page side of `./raster` has no d3, no Worker side and no idle wait, and stays under 2.5 kB.
@@ -230,15 +230,15 @@ the plane camera; the page side of `./raster` has no d3, no Worker side and no i
 ## Checks
 
 `bun run check`, `bun run build:lib`, `bun run test:unit` each exit 0 (exit codes recorded one by one).
-`node tools/weakenings.mjs`: 83 weakenings, 83 caught, the tests pass without one. `bun tools/frame-corpus.mjs`
+`node tools/weakenings.ts`: 83 weakenings, 83 caught, the tests pass without one. `bun tools/frame-corpus.ts`
 (maps, `FRAMELESS=1` maps, canvas; seeds 1–20 each; under `node` it cannot resolve the extensionless imports of
-`tests/unit/frame-corpus.mjs`, so bun as its header says): exit 0 each, `wrong` 0 in every row (canvas: 9,000 views,
+`tests/unit/frame-corpus.ts`, so bun as its header says): exit 0 each, `wrong` 0 in every row (canvas: 9,000 views,
 216,000 regions).
 
 ## Files outside this line's own
 
-`package.json` (two entries, `./raster` and `./raster/worker`), `tests/browser/package.spec.mjs` (the two entries in
-the list of entries imported in Node and Bun), `tools/perf/entry-sizes.mjs` (seven probes). Nothing under
+`package.json` (two entries, `./raster` and `./raster/worker`), `tests/browser/package.spec.ts` (the two entries in
+the list of entries imported in Node and Bun), `tools/perf/entry-sizes.ts` (seven probes). Nothing under
 `src/content` or `src/data`.
 
 </details>

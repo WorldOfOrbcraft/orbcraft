@@ -23,8 +23,8 @@
   exporting what it had; **what is new is only in the new entry**, so an import of all of `/geodesy` carries none of
   it (sizes below). The body is still `triaxialEllipsoid` from `/guides`, the one `nightHemisphere`, `scaleBar`,
   `groundFrame` and `triaxialDistortion` take: as all of `/geodesy`, the entry rests on d3-geo and the core types alone
-  (`tests/unit/geodesy.spec.mjs` checks that every module of `src/geodesy` imports nothing else, and
-  `tests/unit/guides.spec.mjs` that `/guides` takes nothing of `/geodesy` but the sphere).
+  (`tests/unit/geodesy.spec.ts` checks that every module of `src/geodesy` imports nothing else, and
+  `tests/unit/guides.spec.ts` that `/guides` takes nothing of `/geodesy` but the sphere).
 - New in that entry (#44):
 
 | Function | Returns |
@@ -108,7 +108,7 @@ stage put back on the surface. Near a pole the steps shrink to a quarter of the 
 reaches the pole stops there. The inverse is Newton's method on azimuth and length (the `aim` of the geodesic inverse),
 started from the sphere's rhumb line between the same coordinates (the shorter way round in longitude).
 
-## Evidence (`tests/unit/geodesy-triaxial-0159.spec.mjs`)
+## Evidence (`tests/unit/geodesy-triaxial-0159.spec.ts`)
 
 | Check | Measured | Test bound |
 | --- | ---: | ---: |
@@ -177,7 +177,7 @@ circle or rhumb; the circle no area or rhumb). The entry's three geodesic functi
   again (docs/proj-0156.md). Nothing to do.
 - **#18 `nightHemisphere`, `scaleBar` on a triaxial body:** done in 0.15.4–0.15.5. Both take a `triaxialEllipsoid`
   (`options.body` in `src/guides/terminator.ts`; the second argument of `scaleBar` in `src/guides/scaleBar.ts`), as do
-  `terminator` and `solarAltitude`, tested in `tests/unit/guides-triaxial.spec.mjs` (docs/misc-apis.md). The same body
+  `terminator` and `solarAltitude`, tested in `tests/unit/guides-triaxial.spec.ts` (docs/misc-apis.md). The same body
   object is the one every function of the new entry takes (#39: "the same ellipsoid"). Nothing to do.
 - **#39** was half done in 0.15.5 (`groundFrame`, `triaxialDistortion` for `localFrame` and `distortion`,
   docs/writers-triaxial-0155.md). This line adds the rest of `/geodesy`'s functions that have a meaning on a triaxial

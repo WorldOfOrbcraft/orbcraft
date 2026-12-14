@@ -362,7 +362,7 @@ containment (#130), `tapPick` added whenever `onPick`/`onHover` is given,
 room, and what some imports weigh without their new options.
 
 New entries (each in `package.json` `exports` with its types;
-`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+`tests/unit/package-layout.spec.ts` and `tests/browser/package.spec.ts`
 check every entry): `./react/camera` (peer React), `./content/placing`,
 `./content/evidence-chunks`, `./content/seed-distance` and `./raster/regions`,
 all in `dist`. `./content` re-exports none of them, `./content/seeds` none of
@@ -534,7 +534,7 @@ spherical `seedPartition` cells past 89°, the bytes of `sphereSurface`,
 imports weigh without their new options.
 
 New entries (each in `package.json` `exports` with its types;
-`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+`tests/unit/package-layout.spec.ts` and `tests/browser/package.spec.ts`
 check every entry): `./react/model` (peer React), `./content/search-facets`,
 `./editor/check`, `./geodesy/bodies` and seven GLSL inverses
 `./gpu/sinusoidal`, `./gpu/wagner-6`, `./gpu/kavrayskiy-7`, `./gpu/eckert-4`,
@@ -549,7 +549,7 @@ check every entry): `./react/model` (peer React), `./content/search-facets`,
 `van-der-grinten-2`, `van-der-grinten-3`. `./content` re-exports none of
 `./content/search-facets`, `./editor` none of `./editor/check`, `./geodesy`
 and `./guides` none of `./geodesy/bodies`, `./react/content` none of
-`./react/model` (`tests/unit/shaking-0180-*.spec.mjs`, `bodies-0180.spec.mjs`).
+`./react/model` (`tests/unit/shaking-0180-*.spec.ts`, `bodies-0180.spec.ts`).
 
 New exports, by entry:
 
@@ -774,13 +774,13 @@ round a pole, a pack that declares a text policy validated without
 `modelProfile`, and what some imports weigh without their new options.
 
 New entries (each in `package.json` `exports` with its types;
-`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+`tests/unit/package-layout.spec.ts` and `tests/browser/package.spec.ts`
 check every entry): `./labels`, `./view/interact`, `./overlays/pick`,
 `./content/model`, `./content/levels`, `./content/sphere-surface` (browser)
 and `./site` (Node only), all in `dist`, and the bin `orbcraft-site`
 (`scripts/site.mjs`, Node or Bun, outside `dist`; it loads `dist/site.js`).
 `.`, `./content`, `./view` and `./geodesy` re-export none of them;
-`./overlays` re-exports `./overlays/pick` (`tests/unit/shaking-0170-*.spec.mjs`).
+`./overlays` re-exports `./overlays/pick` (`tests/unit/shaking-0170-*.spec.ts`).
 
 New exports, by entry:
 
@@ -1011,7 +1011,7 @@ region-layer refs as defined, and what `drawRegions`, `createRegionPainter`
 and `mountMapView` weigh without their new options.
 
 New entries (each in `package.json` `exports` with its types;
-`tests/unit/package-layout.spec.mjs` and `tests/browser/package.spec.mjs`
+`tests/unit/package-layout.spec.ts` and `tests/browser/package.spec.ts`
 check every entry): `./content/seeds`, `./content/days`, `./content/frames`,
 `./content/antimeridian`, `./content/nearest`, `./content/transform`,
 `./content/repair`, `./content/union`, `./data/shapefile`, `./data/contours`,
@@ -1019,7 +1019,7 @@ check every entry): `./content/seeds`, `./content/days`, `./content/frames`,
 `./perf` with the bin `orbcraft-phone-perf` (`scripts/phone-perf.mjs` and
 `scripts/phone-perf.d.mts`, Node only, outside `dist`). `./content`, `./data`,
 `./geodesy` and `./view` re-export none of them
-(`tests/unit/shaking-0160-*.spec.mjs`).
+(`tests/unit/shaking-0160-*.spec.ts`).
 
 New exports, by entry:
 
@@ -1230,7 +1230,7 @@ default limit, and the decoded geometry of records no longer shared with other
 layers.
 
 New entry: `./geodesy/triaxial` (`dist/geodesy-triaxial.js`, with its types),
-in `package.json` `exports`; `tests/unit/package-layout.spec.mjs` checks every
+in `package.json` `exports`; `tests/unit/package-layout.spec.ts` checks every
 entry.
 
 New exports, by entry:
@@ -1346,7 +1346,7 @@ on world maps without a clip rectangle, and the bytes of three functions.
 New entries: `./gpu` and ten `./gpu/<id>` (`equal-earth`, `mercator`,
 `orthographic`, `equirectangular`, `natural-earth`, `azimuthal-equal-area`,
 `azimuthal-equidistant`, `stereographic`, `gnomonic`, `mollweide`), each in
-`package.json` `exports` with its types; `tests/unit/package-layout.spec.mjs`
+`package.json` `exports` with its types; `tests/unit/package-layout.spec.ts`
 checks every entry.
 
 New exports, by entry:
@@ -1473,7 +1473,7 @@ New options on existing exports: `CopyChunksOptions.names` (`'auto' | 'short'
 
 No entry is added or removed: `package.json` `exports` has `./bundler` (with
 its types, `dist/types/bundler/index.d.ts`, which declares every new export)
-since 0.15.3, and `tests/unit/package-layout.spec.mjs` checks every entry of
+since 0.15.3, and `tests/unit/package-layout.spec.ts` checks every entry of
 `exports`.
 
 - **Changed: `copySharedChunks()` renames what it changes** (#65). It changes
@@ -2153,7 +2153,7 @@ behaviour changed; sizes against 0.15.1: `docs/entry-sizes.md`):
   projection` error. On four orders of registration, the outputs of
   `createProjection`, `invertPoint`, `normalizeCamera`, `panCamera` and
   `zoomCamera` for all 50 projections under four cameras are byte for byte
-  those of the 0.15.1 package; `tests/unit/shaking-0152.spec.mjs` bundles the
+  those of the 0.15.1 package; `tests/unit/shaking-0152.spec.ts` bundles the
   imports with Bun and Vite and runs each order in a fresh process.
 - **Same kind, fixed too.** `/projections`: `measureUnitBounds`,
   `measuredBounds` and the re-exported `registeredProjections` no longer bring
@@ -2178,7 +2178,7 @@ measurements: `docs/label-keepout-geometry-cache.md`; sizes against 0.15.0:
   left/below), and a label with no position left is dropped, as one that
   collides with a label placed before it is. Touching an edge is not meeting
   it. Without `keepOut`, or with an empty list, every label is placed as
-  0.15.0 placed it (`tests/unit/labels-keepout.spec.mjs`, 400 random sets);
+  0.15.0 placed it (`tests/unit/labels-keepout.spec.ts`, 400 random sets);
   with rectangles, as the Arda atlas's own `placeLabelsClear` places them.
   New types: `MapKeepOut`, `MapLabelOptions`.
 - **`createRegionPainter(...).draw(ctx, projection, style)`** takes
@@ -2204,7 +2204,7 @@ measurements: `docs/label-keepout-geometry-cache.md`; sizes against 0.15.0:
   centre, and are kept in WeakMaps keyed by the line and by the array of lines;
   nothing in the input is changed. d3 draws the same path as when every
   stretch is judged by itself (`runCorpus` with `crowd`, 20 seeds of 400 views
-  of 13 maps; `tests/unit/view-runs.spec.mjs`). On Homo's coastline overview
+  of 13 maps; `tests/unit/view-runs.spec.ts`). On Homo's coastline overview
   (5,748 lines, 57,767 points, 390 × 844, zoom 3.6, `precision(0)`) a frame's
   call takes 1.24 → 0.27 ms on Mercator, 0.78 → 0.22 ms on the orthographic
   globe and 1.43 → 0.37 ms on Equal Earth in Node 24; in Chromium with the CPU
@@ -2425,7 +2425,7 @@ algorithms and the measurements: `docs/projections.md`, `docs/geodesy.md`,
   1.0 from polygons round a pole and 0.25 and 0.5 from the parity fixes.
   All of `/overlays` grows by 3.3 kB gzip. The whole table is in
   `docs/entry-sizes.md`.
-- **Tooling**: `bun tools/bun-cache.mjs [--fix]` finds and removes patched
+- **Tooling**: `bun tools/bun-cache.ts [--fix]` finds and removes patched
   dependencies whose unpatched copy in Bun's global cache already holds the
   patch, which makes every `bun install` of a checkout fail on that patch.
 
@@ -2828,7 +2828,7 @@ faster scan search; see `docs/shared-content-design.md` §12 to §16):
   pixels; regions cut by it left out; an omission kept for the next canvas; the
   context's transform ignored) and the test fails for each. The two device pixels
   for antialiasing are a margin of safety that no test shows to be needed. The
-  rules about d3 are tested against d3 directly (`tests/unit/plane-cull.spec.mjs`):
+  rules about d3 are tested against d3 directly (`tests/unit/plane-cull.spec.ts`):
   a box clear of the clip rectangle produces nothing, a box inside it is passed on
   as it is, and the label point lies within the stated bound on 44,000 shapes and
   views up to 1e9 pixels from the origin, where the largest error is 0.07% of the

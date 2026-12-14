@@ -162,7 +162,7 @@ tests for those and the browser test switches the demo to each and waits for its
 
 ## Proof
 
-`tests/unit/projections.spec.mjs`:
+`tests/unit/projections.spec.ts`:
 
 - the five of 0.14.4 give the values recorded on 9dc971d (`fixtures/projection-legacy.json`: scale, rotation,
   centre, translate, clip extent and clip angle, 221 projected points, 81 inverted pixels, a pan and a zoom, under
@@ -174,7 +174,7 @@ tests for those and the browser test switches the demo to each and waits for its
   as many pixels as invert to the sphere (within 3%);
 - registration, custom ids, a projection without an inverse, and project files.
 
-`tests/browser/projections.spec.mjs` lists the demo's projections and switches to, drags and waits for the
+`tests/browser/projections.spec.ts` lists the demo's projections and switches to, drags and waits for the
 terrain of each.
 
 </details>

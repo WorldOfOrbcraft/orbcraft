@@ -77,13 +77,13 @@ a chord of the circle.
 ### Proof
 
 - d3 draws the same path, command for command, of every polygon and of what `viewGeometry` leaves of
-  it: 100,000 seeded views (`runPolarCorpus` in `tests/unit/frame-corpus.mjs`, 1.2 million polygons)
+  it: 100,000 seeded views (`runPolarCorpus` in `tests/unit/frame-corpus.ts`, 1.2 million polygons)
   of the five azimuthal maps (40% orthographic) and, one view in ten, a pseudocylindrical map, under
   clip circles of 5° to 170° and the default ones, with rings round the poles of the turned sphere
   and of the globe and across the circle, wound either way or twice, with holes and several parts,
   and with few-point rings that put points on a pole, on the start's meridian or its antimeridian
   (under half circles) and edges across a pole. 64,000 of the cull line's views were run again too.
-  2,400 such views are a unit test (`tests/unit/circle-poles.spec.mjs`).
+  2,400 such views are a unit test (`tests/unit/circle-poles.spec.ts`).
 - Each of 23 rules, weakened in turn, fails a unit test: the pole clearance, the start's meridian,
   the clearance from the circle, a circle crossing on the start's meridian, the crossings before the
   gap, coinciding crossings, meridian edges under a circle not half the globe, a meridian-plane
@@ -135,7 +135,7 @@ adapter. The plane functions pass `null`.
 
 On plane frames they behave like `drawRegions`: draw calls, labels, hits and
 caches were compared call for call over 30,000 seeded views
-(`tests/unit/plane-regions.spec.mjs`). Under a sphere projection they draw
+(`tests/unit/plane-regions.spec.ts`). Under a sphere projection they draw
 geometry unwound and keep their cache entries separate (`'|plain'` key).
 
 Bundle (bun --minify, d3 bundled), with the symbol set Stellaris imports:

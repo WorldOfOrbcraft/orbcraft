@@ -2,7 +2,7 @@
 // NAIF's generic PCK pck00011.tpc (N. Bachman, NAIF, 2022-12-27; sha-256 3dff7b1d…acb310ee28bb1), whose principal
 // source is the IAU WGCCRE report for 2015 (Archinal et al. 2018, Celestial Mechanics and Dynamical Astronomy 130:22).
 // Only the BODYnnn_RADII assignments in the kernel's data blocks are used (not historical values quoted in its
-// comments), converted from kilometres to metres and nothing else; tests/unit/bodies-0180.spec.mjs reads the kernel
+// comments), converted from kilometres to metres and nothing else; tests/unit/bodies-0180.spec.ts reads the kernel
 // when a copy is at hand and compares every row.
 //
 // Scientific data only: a fictional or authored world is not added here; a site gives its own radii (any object with

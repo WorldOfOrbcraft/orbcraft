@@ -128,7 +128,7 @@ after the Cataclysm – about 100 years before the Fall" / 「大灾变之后500
 
 ## Sizes
 
-`tools/perf/entry-sizes.mjs`, HEAD (72473b7) → this branch, min / gzip B:
+`tools/perf/entry-sizes.ts`, HEAD (72473b7) → this branch, min / gzip B:
 
 | Probe | HEAD | branch | Δ gzip |
 |---|---:|---:|---:|
@@ -160,15 +160,15 @@ Why: `/content outlineContentPack` +383 keeps the sources that `cites` point at 
 `cells` prop; `./react/model` +397 adds `PlacementLegend describe`. `./content/frames` +784 is `sectionLayout` and the
 checks. The ±1–2 B of `frameConverter`, `LocatorCite`, `TimeText` are minifier naming (same byte count or same code).
 
-`tests/unit/shaking-0190-model.spec.mjs` checks that `parseContentPack`, outlines, the audit, `splitContentPack`,
+`tests/unit/shaking-0190-model.spec.ts` checks that `parseContentPack`, outlines, the audit, `splitContentPack`,
 `frameConverter`, `nestedLayout`, the model formatters, `NestingDiagram` and `PlacementLegend` carry none of the new code
 they do not use, that `./content` exports none of the new functions, and the gzip ceilings. Two ceilings of
-`shaking-0170-model.spec.mjs` were raised: `nestedLayout, frameTree` 1,100 → 1,300 (the length checks of #144, +141 B)
+`shaking-0170-model.spec.ts` were raised: `nestedLayout, frameTree` 1,100 → 1,300 (the length checks of #144, +141 B)
 and the whole model set 9,000 → 9,500 (two-ended spans, pointers and shapes in checks and resolver).
 
 ## Benchmarks
 
-`bun tools/perf/model-0190.mjs --head <HEAD checkout>`; Bun 1.4.4, Windows; medians of interleaved rounds. Other agents'
+`bun tools/perf/model-0190.ts --head <HEAD checkout>`; Bun 1.4.4, Windows; medians of interleaved rounds. Other agents'
 builds and browsers ran on the machine at the same time; each comparison runs its two sides in the same rounds.
 
 | Case | ms (or as said) |
@@ -218,8 +218,8 @@ load).
 
 ## Checks run
 
-`bun run check` 0, `bun run build:lib` 0, `bun test tests/browser/package.spec.mjs` (Playwright, one worker) 0,
-`bun run test:unit` 1: 1,854 pass, 1 fail, the fail being `content-audit-0160.spec.mjs` "lovecraft-atlas: quotations
+`bun run check` 0, `bun run build:lib` 0, `bun test tests/browser/package.spec.ts` (Playwright, one worker) 0,
+`bun run test:unit` 1: 1,854 pass, 1 fail, the fail being `content-audit-0160.spec.ts` "lovecraft-atlas: quotations
 and works", which reads `D:/repo/lovecraft-atlas`'s current pack and fails on HEAD (72473b7) the same way; nothing of
 this line is involved. No view filtering, painter, `featurePaths` or projection detection was touched, so weakenings
 and frame-corpus were not run.

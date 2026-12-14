@@ -56,7 +56,7 @@ out by d3 from what it would have been given, so a label that reaches the canvas
 
 ### Proof
 
-`runCanvasCorpus` (tests/unit/frame-corpus.mjs; `bun tests/unit/frame-corpus.mjs <views> <seed> canvas`) draws seeded
+`runCanvasCorpus` (tests/unit/frame-corpus.ts; `bun tests/unit/frame-corpus.ts <views> <seed> canvas`) draws seeded
 views of the nine world maps without a clip rectangle (and a share of azimuthal maps under a clip circle), fitted to
 canvases of 200 to 1400 by 200 to 1100 pixels and zoomed 1 to 64 times about a random point, each with a layer of 12
 regions near and away from the canvas (rings of 4 to 600 points, holes, MultiPolygons, rings on exact meridians and
@@ -72,7 +72,7 @@ views whose labels are put elsewhere.
 
 `clear` counts the regions whose d3 path leaves no mark on the canvas, which could all be left out: two in five of them
 are, since a cap is wider than the region it holds and the view of the canvas keeps a margin of twice the precision. The unit test runs 36 views of each map and 60 under a clip circle
-(tests/unit/view-labels-0158.spec.mjs), and checks the painter's fills, border lines and outlines against those of a
+(tests/unit/view-labels-0158.spec.ts), and checks the painter's fills, border lines and outlines against those of a
 draw that culls nothing (a canvas whose transform cannot be inverted) on Equal Earth, Natural Earth and Winkel tripel
 zoomed 1.78 times. The 20-seed corpus of `viewGeometry` (`.local/corpus20.mjs`, as frames-core-0155.md) is unchanged:
 wrong 0 and differs 0 in all nine runs (49,600 views).
@@ -80,12 +80,12 @@ wrong 0 and differs 0 in all nine runs (49,600 views).
 At the 0.15.8 release, on the merged code (`.local/canvas20.mjs`, seeds 20261212 … 20261231, 450 views each): 9,000
 views, 216,000 regions, 112,707 clear, 45,017 left out, wrong 0, labels 0. The 20-seed corpus of `viewGeometry`, with
 and without frames: 49,600 views each, wrong 0 and differs 0. `bun run check`, `bun run build:lib` and
-`bun run test:unit` (1,187 tests, none skipped) exit 0; `node tools/weakenings.mjs`: 73 of 73 caught.
+`bun run test:unit` (1,187 tests, none skipped) exit 0; `node tools/weakenings.ts`: 73 of 73 caught.
 
 ### Weakenings
 
-`tools/weakenings.mjs` has nine more, each caught by tests/unit/view-labels-0158.spec.mjs (now one of its `SPECS`) or, for
-`state-canvas`, by tests/unit/view-cull-dev-0156.spec.mjs:
+`tools/weakenings.ts` has nine more, each caught by tests/unit/view-labels-0158.spec.ts (now one of its `SPECS`) or, for
+`state-canvas`, by tests/unit/view-cull-dev-0156.spec.ts:
 
 | Weakening | Rule |
 | --- | --- |
@@ -99,7 +99,7 @@ and without frames: 49,600 views each, wrong 0 and differs 0. `bun run check`, `
 | `painter-borders` | the painter leaves out only the borders its view of the canvas does not show |
 | `state-canvas` | `cullingState` with a canvas tells the culling by the canvas that `drawRegions` makes |
 
-`warn-regions` now weakens the warning where it moved. All 73 weakenings are caught, and the tests pass without one (`node tools/weakenings.mjs`).
+`warn-regions` now weakens the warning where it moved. All 73 weakenings are caught, and the tests pass without one (`node tools/weakenings.ts`).
 
 ### What it gains: a Stellaris-like view zoomed 1.78 times
 
@@ -147,7 +147,7 @@ pixels when it is drawn at its own size).
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` on 0.15.7 (a7cf5ba) and on this branch, kB minified / kB gzip, d3 external; rows
+`bun tools/perf/entry-sizes.ts` on 0.15.7 (a7cf5ba) and on this branch, kB minified / kB gzip, d3 external; rows
 within 3 bytes gzip and the same minified size are left out (every other entry and probe is unchanged).
 
 | Entry or import | 0.15.7 | 0.15.8 | Δ gzip, bytes |
@@ -163,7 +163,7 @@ within 3 bytes gzip and the same minified size are left out (every other entry a
 
 The culling by the canvas lives in regions.ts; what `drawPlaneRegions` shares with `drawRegions` only asks the sphere's
 part for what d3 is given and what a label point is worked out from, so a page that draws only plane frames is 45 bytes
-smaller than in 0.15.7. tests/unit/shaking-0158-view-labels.spec.mjs bundles the built package and checks that
+smaller than in 0.15.7. tests/unit/shaking-0158-view-labels.spec.ts bundles the built package and checks that
 `drawPlaneRegions` (alone and with `warmPlaneRegionPaths` and `planeFrameProjection`), `placeMapLabels` (from
 `/overlays` and `/view`), `viewGeometry`, `graticule` with `graticuleText`, and `scaleBar` are no larger than in 0.15.7
 and carry none of the new code, and that `graticuleLabels` carries none of `graticuleLabelBoxes`. `graticuleLabels`

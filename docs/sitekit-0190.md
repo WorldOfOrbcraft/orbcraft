@@ -123,7 +123,7 @@ plugins: [routePreload({routes: [
 
 ## Measured on three sites (read only)
 
-`bun tools/perf/sitekit-0190.mjs D:/repo/dune-atlas D:/repo/nirn-atlas D:/repo/teyvat-atlas` (2026-12-11, their builds
+`bun tools/perf/sitekit-0190.ts D:/repo/dune-atlas D:/repo/nirn-atlas D:/repo/teyvat-atlas` (2026-12-11, their builds
 of that evening, each site's own site.config.mjs; nothing written into the sites). "Before" is the site's installed
 0.17.0 `orbcraft-site` as a process (so its time includes starting Node, ~50–70 ms); "after" is this checkout's
 ./site in one process. Check times are medians of 3; perf is two alternating rounds of 3 runs (`mobile`, home page,
@@ -151,7 +151,7 @@ built-in one, so the `namesOnly: true` row ran theirs for those two); the built-
 
 ## Sizes and modularity
 
-`tools/perf/entry-sizes.mjs` against 72473b7: 254 of the 266 earlier rows unchanged to the byte, every browser entry among them.
+`tools/perf/entry-sizes.ts` against 72473b7: 254 of the 266 earlier rows unchanged to the byte, every browser entry among them.
 Changed (gzip, Node entries):
 
 | Row | Before | After | Why |
@@ -166,13 +166,13 @@ Changed (gzip, Node entries):
 | `/site routeVercel` | 1,539 | 1,537 | minifier noise; the other ±1 B rows likewise |
 
 New probes: `/site mapInteraction` 1,532 B, `/site checkNamesOnly` 2,094 B, `/site precompressState` 270 B, `/bundler routePreload` 1,215 B
-(`tests/unit/shaking-0190-site.spec.mjs`): runSmoke, routeVercel and measureFirstScreen take neither the interaction
+(`tests/unit/shaking-0190-site.spec.ts`): runSmoke, routeVercel and measureFirstScreen take neither the interaction
 check nor the names-only rule; the other ./bundler plugins take nothing of routePreload. The inline script is 344
 bytes plus the table. ./site stays Node only; no new dependency.
 
 ## Tests
 
-`tests/unit/site-0190.spec.mjs` (16 tests): precompress states and the lint of a plain and a partial build; build
+`tests/unit/site-0190.spec.ts` (16 tests): precompress states and the lint of a plain and a partial build; build
 inputs and a `*`-then-allow .vercelignore missing site.config.mjs; `deploy: false` (checks, a stale vercel.json,
 serving rules, `orbcraft-site vercel` writing nothing); names-only over a build (pack policy, other JSON, `-identity`
 and `-br`, scripts, no build); `pagePaths`; crashed and disconnected visits with a stand-in browser (failed samples, no
@@ -180,7 +180,7 @@ wait, the rest measured) and a real renderer crash (`chrome://crash`) in Chromiu
 script run in a VM, and a real Vite build (inline script, table file, the first-screen budget of a route); in headless
 Chromium a canvas drawn 1.2 s late without a mark, a marked canvas, `ready`/`both` screenshots around an interacting
 check, `mapInteraction` on a working and a broken SVG map, a wrong pick and a projection that does not redraw, and a
-blank canvas failing after its limit. `tests/unit/site-0170.spec.mjs`: the unprecompressed-build test now expects the
+blank canvas failing after its limit. `tests/unit/site-0170.spec.ts`: the unprecompressed-build test now expects the
 one warning.
 
 ## Not done

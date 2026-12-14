@@ -43,10 +43,10 @@ a line at 20°S on Mercator zoom 2 in the test, and either way left a step in th
 until the pointer leaves the pixel it was pressed at; a move of one pixel still moves. Pressing an edge of the
 selected feature still inserts a vertex (one history step) as before.
 
-Evidence: `tests/unit/editing-pointer-0155.spec.mjs` (11 tests): vertex, point, polygon inside, edge of another
+Evidence: `tests/unit/editing-pointer-0155.spec.ts` (11 tests): vertex, point, polygon inside, edge of another
 feature, edge of the selected feature (insert, undo), nothing, off the map, plane surface, point/line/polygon tools,
 `addOn: 'click'`; press-and-release without moving (no step, features the same object), one pixel of movement (one
-step). `editing.spec.mjs` and `editing-plane.spec.mjs` pass unchanged.
+step). `editing.spec.ts` and `editing-plane.spec.ts` pass unchanged.
 
 ## #38 `graticuleLabels`: boxes, paired spacing and both edges of the seam
 
@@ -65,10 +65,10 @@ Three new options of `GraticuleLabelOptions`, each needing `projection`:
   position is the value ∓ 360° (`[180, lat]` for -180°), or, where d3's rounding at ±π tips that back to the first
   edge (rotated maps), the anchor moved by 1e-6°. Globes and other maps without a seam get nothing added.
 
-Without these options the result is 0.15.4's to the byte: `tests/unit/graticule-labels-0155.spec.mjs` compares the
+Without these options the result is 0.15.4's to the byte: `tests/unit/graticule-labels-0155.spec.ts` compares the
 JSON of 120 calls against the 0.15.4 function (`tests/unit/fixtures/graticule-0154.ts`, copied from fb961e9): four
 graticules (30°, 10°, a 15°×5° box, a box across the antimeridian), three maps at zoom 0.5, 1 and 2, five spacings,
-with and without Stellaris's label latitude and longitude. The old `guides-labels.spec.mjs` passes unchanged.
+with and without Stellaris's label latitude and longitude. The old `guides-labels.spec.ts` passes unchanged.
 
 ### Stellaris's labels before and after
 
@@ -76,7 +76,7 @@ Stellaris labels its surface maps every 30°, meridians on the equator and paral
 text drawn at the anchor + (2, 2) (`GalaxyCanvas.tsx`). Its note says `minSpacingPx` was tried and dropped because at
 rest it left "180°, 90°W, 0°, 90°E and a lone 150°E" and dropped 30°N/S on the plate map. The table counts the label
 boxes on the canvas and the pairs of them that overlap (`boxes / overlapping pairs`), with text 5.5 px a character
-and 9 px high; the globe is centred at 20°E 10°N and hides its far side. `bun tests/unit/graticule-labels-table.mjs`
+and 9 px high; the globe is centred at 20°E 10°N and hides its far side. `bun tests/unit/graticule-labels-table.ts`
 prints it. The measure is `text => [w, 9, 2 + w / 2, 2 + 9 / 2]`, the box as Stellaris draws it.
 
 | map | canvas | zoom | all (0.15.4) | minSpacingPx 30 (0.15.4) | minSpacingPx 120 (0.15.4) | measure (0.15.5) | measure + seamLabels both |
@@ -112,7 +112,7 @@ prints it. The measure is `text => [w, 9, 2 + w / 2, 2 + 9 / 2]`, the box as Ste
 
 ### Tests
 
-`tests/unit/graticule-labels-0155.spec.mjs` (12 tests): byte equality with 0.15.4; boxes worked by hand (touching
+`tests/unit/graticule-labels-0155.spec.ts` (12 tests): byte equality with 0.15.4; boxes worked by hand (touching
 boxes kept, `minSpacingPx` as a gap, offsets that put boxes in two rows); paired spacing; RangeErrors; labels the
 projection puts nowhere are kept and not measured; the lines are not changed; seam labels on an unrotated and a
 rotated equirectangular map and none on a globe; Stellaris's lone 150°E now has 180° beside it; no overlap on the
@@ -120,7 +120,7 @@ three maps at two zooms.
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` on this branch's `dist` against 0.15.4's (`bun run build:lib` at fb961e9), kB
+`bun tools/perf/entry-sizes.ts` on this branch's `dist` against 0.15.4's (`bun run build:lib` at fb961e9), kB
 minified / gzip, Δ gzip in bytes; every other entry and probe within 3 bytes.
 
 | Entry or import | 0.15.4 | 0.15.5 edit-labels | Δ gzip | `--d3` 0.15.4 | `--d3` edit-labels | Δ gzip |
@@ -135,7 +135,7 @@ Imports that do not use the new code are unchanged (Bun, minified bytes / gzip, 
 `/guides graticule` 1102/626 → 1102/627, `graticule, graticuleText` 1262/705 → 1262/705, `terminator,
 nightHemisphere` 500/341 → 500/341, `scaleBar` 1182/682 → 1182/682; `/editor createEditState, execute, undo, redo`
 7786/2824 → 7786/2824, `pickFeature, snapPointer` 4856/2135 → 4856/2135. `graticuleLabels` alone grows 907/589 →
-1665/958. `tests/unit/shaking-0155-edit-labels.spec.mjs` holds the unchanged ones at their 0.15.4 bytes and checks
+1665/958. `tests/unit/shaking-0155-edit-labels.spec.ts` holds the unchanged ones at their 0.15.4 bytes and checks
 they carry none of the new code.
 
 ## For the sites

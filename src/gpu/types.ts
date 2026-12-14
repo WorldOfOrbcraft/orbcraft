@@ -5,7 +5,7 @@ import type {ProjectionId} from '../core/types'
 /**
  * How far the inverse of a projection, compiled and run on a GPU, lands from d3's inverse (`invertPoint` of
  * `createProjection`), as measured pixel by pixel against it in headless Chromium (WebGL 2, ANGLE on SwiftShader,
- * 32-bit floats) by `tests/unit/gpu-inverse-0158.spec.mjs`, at the zooms from 0 to `maxZoom` and several cameras.
+ * 32-bit floats) by `tests/unit/gpu-inverse-0158.spec.ts`, at the zooms from 0 to `maxZoom` and several cameras.
  * `docs/glsl-0158.md` has the table. A GPU whose `sin`, `cos`, `atan`, `asin` or `exp` are coarser than SwiftShader's
  * (GLSL ES leaves their precision open) may be farther off.
  */

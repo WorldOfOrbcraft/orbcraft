@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "runtime",
+    "outDir": ".",
+    "noEmit": false,
+    "noEmitOnError": true,
+    "moduleDetection": "force",
+    "types": ["node"]
+  },
+  "include": ["runtime/**/*.mts", "runtime/**/*.ts"],
+  "exclude": ["node_modules"]
+}

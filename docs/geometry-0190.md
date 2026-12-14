@@ -52,7 +52,7 @@ The same rule was checked in the other functions that regroup rings:
 containment, even depth an exterior, odd a hole of the ring round it, exteriors counter-clockwise and holes clockwise,
 whatever the input winding or grouping. It replaces teyvat-atlas's `nestHoles` (which needed consistent winding).
 
-Evidence (`tests/unit/geometry-0190.spec.mjs`): nested layers 3, 4, 5 and 7 rings deep, `dissolveRegions`,
+Evidence (`tests/unit/geometry-0190.spec.ts`): nested layers 3, 4, 5 and 7 rings deep, `dissolveRegions`,
 `unionRegions` and `unionRegionGroups` give one polygon per member, each with only the ring inside it as its hole,
 areas equal to the members' sum (1e-9); against `next`'s `topology.ts` five of these tests fail. On the sphere a
 continent across the antimeridian with lake, island and pond is drawn by d3 as the land (< 1/10 of the sphere), cut or
@@ -101,7 +101,7 @@ whichever way it runs (a polar sea reaching past the equator). Two such rings st
 function `(geometry) => mode`, to choose per geometry (serina: one region's cap south, the rest `nearer`); the
 painters key their caches per function. Plain rings are wound as before in every mode.
 
-Evidence (`tests/unit/geometry-polar-0190.spec.mjs`): rings at ±60°, ±20° and 0°, both ways, two starts: `north` and
+Evidence (`tests/unit/geometry-polar-0190.spec.ts`): rings at ±60°, ±20° and 0°, both ways, two starts: `north` and
 `south` give the analytic cap areas (1e-2 sr), `nearer` the smaller as before; bands; per-geometry functions; five
 readings give five separate `featurePaths` paths and one function finds its path again.
 
@@ -128,7 +128,7 @@ label boxes, and answers `pick` with the painter's own pick in the topmost picka
 Extension points: `painter(name, layer, topology)` gives painter options (`polar`, `seams`, `detail`); `style(layer,
 base, frame)` gives what needs functions (fills by attribute, border classes, a label layout); `decode` reads other
 files; `projection` registers maps. `MapRasterService.pick` (new, optional) lets any Worker service answer `pick`
-itself. Evidence: `tests/unit/geometry-raster-0190.spec.mjs` (two layers, plain and Worker styles, labels apart,
+itself. Evidence: `tests/unit/geometry-raster-0190.spec.ts` (two layers, plain and Worker styles, labels apart,
 picks by the page's projection, `pickable: false`).
 
 ## #149 Cylindrical FrameLink
@@ -144,7 +144,7 @@ westeros's `worldToChart`/`chartToWorld` reproduced to 1e-12; every projection t
 parallels with origin, central meridian and units (1e-9); Mercator, Miller and plate carrée match d3's shapes; poles
 of Mercator and values outside equal-area give null.
 
-## Benchmarks (`tools/perf/geometry-0190.mjs`, medians, ms)
+## Benchmarks (`tools/perf/geometry-0190.ts`, medians, ms)
 
 Run with `next` at 72473b7 as base; "before" is the site's own code or 0.18.0, "after" this line. The machine ran other
 agents' builds meanwhile: rows were run twice and agree in direction; the second run is shown.
@@ -166,7 +166,7 @@ The grid rows say when not to use `distanceCells`: for plain Voronoi cells the e
 
 ## Sizes
 
-`tools/perf/entry-sizes.mjs`, base `next` 72473b7 built, minified bytes (gzip):
+`tools/perf/entry-sizes.ts`, base `next` 72473b7 built, minified bytes (gzip):
 
 | Entry or probe | Before | After | Why |
 |---|---:|---:|---|
@@ -184,7 +184,7 @@ The grid rows say when not to use `distanceCells`: for plain Voronoi cells the e
 | `/content/antimeridian splitAtAntimeridian` | 4,104 (1,879) | 4,137 (1,892) | the size test of #130 |
 | `./content` | 156,714 (58,043) | 156,754 (58,064) | #130 |
 
-`tests/unit/shaking-0190-geometry.spec.mjs`: `seedPartition` carries nothing of `/content/seed-distance`,
+`tests/unit/shaking-0190-geometry.spec.ts`: `seedPartition` carries nothing of `/content/seed-distance`,
 `unionRegions` nothing of `nestRings`, `serveMapRaster` nothing of the region painter.
 
 ## Checks
@@ -192,8 +192,8 @@ The grid rows say when not to use `distanceCells`: for plain Voronoi cells the e
 `bun run check` 0; `bun run build:lib` 0; `bun run test:unit` 1851 pass, 1 fail: `content-audit-0160` "lovecraft-atlas:
 quotations and works", which reads D:\repo\lovecraft-atlas's pack and fails the same on `next` (the site's data changed;
 not this line). Tests that timed out in a first run under load pass alone. Package entries
-(`tests/browser/package.spec.mjs`) pass. The painters' winding and `featurePaths` keys changed, so: frame corpus, 20
-seeds, maps, `FRAMELESS=1` and canvas: 0 wrong; `node tools/weakenings.mjs`: 83 weakenings, 83 caught, tests pass
+(`tests/browser/package.spec.ts`) pass. The painters' winding and `featurePaths` keys changed, so: frame corpus, 20
+seeds, maps, `FRAMELESS=1` and canvas: 0 wrong; `node tools/weakenings.ts`: 83 weakenings, 83 caught, tests pass
 without one.
 
 ## Not done

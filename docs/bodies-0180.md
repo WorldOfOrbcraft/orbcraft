@@ -17,7 +17,7 @@
 
 Line `lib-bodies-0180`, from `next` at fd2e73c. Brief items: #18 and the rest of the guides on ellipsoids, the 89°
 limit of spherical `seedPartition` (geometry-0170, "Limit"), engine-independent `sphereSurface`, and body presets.
-Proof: `tests/unit/bodies-0180.spec.mjs`.
+Proof: `tests/unit/bodies-0180.spec.ts`.
 
 | Capability | Where |
 |---|---|
@@ -29,7 +29,7 @@ Proof: `tests/unit/bodies-0180.spec.mjs`.
 ## #18: what was already there, and what was added
 
 Checked first against `next`: `nightHemisphere`, `terminator`, `solarAltitude` and `scaleBar` take a triaxial body
-since 0.15.4–0.15.5 (`triaxialEllipsoid`, tests/unit/guides-triaxial.spec.mjs, triaxial-0155.spec.mjs);
+since 0.15.4–0.15.5 (`triaxialEllipsoid`, tests/unit/guides-triaxial.spec.ts, triaxial-0155.spec.ts);
 `distortion`/`localFrame` (#39), lengths, areas, rhumb lines and circles on a triaxial body (#44, `/geodesy/triaxial`)
 since 0.15.9 (geodesy-0159.md); an ellipsoid of revolution is the case a = b of the same code, and Karney's
 `Ellipsoid` covers it independently. What was missing was the subsolar point and published reference values:
@@ -108,7 +108,7 @@ Already covered: `transformRegionLayer` + `densifyEdge` (`/content/transform`, w
 partition with shared edges computed alike from both sides; `sphereSurface` refines it on the sphere afterwards. No gap
 found; nothing added.
 
-## Sizes (min / gzip bytes, tools/perf/entry-sizes.mjs, Bun minify)
+## Sizes (min / gzip bytes, tools/perf/entry-sizes.ts, Bun minify)
 
 | Import | 0.17 (next) | 0.18 line | Δ gzip |
 |---|---|---|---|
@@ -129,8 +129,8 @@ would need a dynamic import in a synchronous function.
 ## Files
 
 src/content/seeds.ts, src/content/sphereSurface.ts, src/content/portableMath.ts (new), src/guides/terminator.ts,
-src/geodesy/bodies.ts (new), tests/unit/bodies-0180.spec.mjs (new), docs/bodies-0180.md; package.json (export
-`./geodesy/bodies`), tests/browser/package.spec.mjs (entry list), tools/perf/entry-sizes.mjs (5 probes). Tests of
+src/geodesy/bodies.ts (new), tests/unit/bodies-0180.spec.ts (new), docs/bodies-0180.md; package.json (export
+`./geodesy/bodies`), tests/browser/package.spec.ts (entry list), tools/perf/entry-sizes.ts (5 probes). Tests of
 earlier lines changed for the new behaviour: worlds-seeds-0160 ("a cell larger than a hemisphere is refused" → now cut,
 two hemispheres of 2π), shaking-0160-worlds (seeds bound 8,000 → 8,500 gzip), shaking-0170-geometry (sphereSurface
 bound 1,200 → 1,800 gzip).

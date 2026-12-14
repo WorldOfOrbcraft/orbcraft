@@ -58,7 +58,7 @@ reaches validation and the audit through extension points that already existed o
   locator, `checkPosition` does not demand longitude and latitude in a schematic frame, `defineWorld` requires a
   schematic frame to be illustrative, `frameDistanceM` refuses it, and `formatTime` shows ordinal eras by name.
 
-Sizes of the probes of `tools/perf/entry-sizes.mjs`, HEAD (ad5df2f) → this branch, min / gzip B:
+Sizes of the probes of `tools/perf/entry-sizes.ts`, HEAD (ad5df2f) → this branch, min / gzip B:
 
 | Probe | HEAD | branch | Δ gzip | Why |
 |---|---:|---:|---:|---|
@@ -71,7 +71,7 @@ Sizes of the probes of `tools/perf/entry-sizes.mjs`, HEAD (ad5df2f) → this bra
 | `./content/frames` (whole) | 3,881 / 1,482 | 5,617 / 2,268 | +786 | `nestingTree`, `frameTree`, `nestedLayout` |
 | every other probe and entry | | | 0 | |
 
-`tests/unit/shaking-0170-model.spec.mjs` checks that `parseContentPack`, `auditContentPack`, outlines, search,
+`tests/unit/shaking-0170-model.spec.ts` checks that `parseContentPack`, `auditContentPack`, outlines, search,
 `formatTime`/`defineWorld` and `frameToParent`/`frameConverter` carry no text of `./content/model`, that `./content`
 exports none of its functions, that `modelProfile` does not bring the resolvers, formatters or name tables, and the
 gzip ceilings above.

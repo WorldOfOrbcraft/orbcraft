@@ -16,8 +16,8 @@
 以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Five changes to the projection core and the catalogue (`src/core/projection.ts`, `src/core/projectionRegistry.ts`,
-`src/core/projectionNames.ts`, `src/projections/**`). Tests: `tests/unit/zoom-names-0155.spec.mjs`, with the bounds
-test of `names-chunks.spec.mjs` and the file list of `package-layout.spec.mjs` brought up to date.
+`src/core/projectionNames.ts`, `src/projections/**`). Tests: `tests/unit/zoom-names-0155.spec.ts`, with the bounds
+test of `names-chunks.spec.ts` and the file list of `package-layout.spec.ts` brought up to date.
 
 ## What changed
 
@@ -57,7 +57,7 @@ test of `names-chunks.spec.mjs` and the file list of `package-layout.spec.mjs` b
   `z + log2(4√2 / 2π)`, equal to the bit to what its id gives once registered. Every map of the catalogue as a
   definition gives what its id gives (to the bit, six cameras); a definition's latitude range clamps the camera as
   `normalizeCamera` does once it is registered (Lambert conformal conic at 89° gives what it gives at 85°).
-- The registry's rules, as 0.15.4's (the fresh-process tests of `shaking-0152.spec.mjs` pass unchanged), and from the
+- The registry's rules, as 0.15.4's (the fresh-process tests of `shaking-0152.spec.ts` pass unchanged), and from the
   registry module alone: a copy of Mercator's definition is refused, its own definition registers again.
 - No core definition in a register: the bundles of `register` of `/projections/azimuthal-equal-area`, `mollweide` and
   `conic-conformal`, of `registerProjection` and of `registerProjection, normalizeCamera, invertPoint` hold neither
@@ -67,7 +67,7 @@ test of `names-chunks.spec.mjs` and the file list of `package-layout.spec.mjs` b
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs`-style probes (Bun.build, minified, gzip level 9), 0.15.4's `dist` (fb961e9) against
+`bun tools/perf/entry-sizes.ts`-style probes (Bun.build, minified, gzip level 9), 0.15.4's `dist` (fb961e9) against
 this branch; kB minified / kB gzip, the difference in gzip bytes. `--d3`: d3-geo and d3-geo-projection bundled.
 
 | Entry or import | 0.15.4 | 0.15.5 | Δ | `--d3`: 0.15.4 | `--d3`: 0.15.5 | Δ |

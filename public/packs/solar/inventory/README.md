@@ -40,12 +40,12 @@ the address Vite prints and click Search. For an HTTPS Orbcraft deployment,
 use an HTTPS inventory-enabled Solar origin reachable by the browser.
 Leave the service URL empty to use the bundled [snapshot selected by the current pointer](snapshot/current.json).
 The [fixed registry](registry.md) also links the mapped bodies to available Studio projects.
-To reproduce the static bundle, install Go 1.24+ and run `bun scripts/solar-inventory/bundle.mjs <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. The packer completes an immutable generation under `versions/` before replacing `current.json`. Readers pin its directory while paging. The original flat snapshot is selected by `{"directory":"."}`. Keep earlier generations while readers may still need them. With no output directory it writes the inventory snapshot beside this README.
+To reproduce the static bundle, install Go 1.24+ and run `bun scripts/solar-inventory/bundle.ts <inventory-dir> [output-dir]` from Orbcraft. The launcher runs the Go packer. The packer completes an immutable generation under `versions/` before replacing `current.json`. Readers pin its directory while paging. The original flat snapshot is selected by `{"directory":"."}`. Keep earlier generations while readers may still need them. With no output directory it writes the inventory snapshot beside this README.
 
 From Orbcraft, verify the service against the inventory it serves:
 
 ```powershell
-rtk bun scripts/solar-inventory/verify.mjs http://127.0.0.1:8787 path/to/body-inventory-1
+rtk bun scripts/solar-inventory/verify.ts http://127.0.0.1:8787 path/to/body-inventory-1
 ```
 
 The verifier compares the first two pages and final page with the verified

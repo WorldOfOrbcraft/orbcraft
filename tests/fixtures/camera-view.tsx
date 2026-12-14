@@ -5,7 +5,7 @@ import {CameraView, useCameraView} from '../../dist/react-camera.js'
 import {defaultGestures, mapCameras, mountCameraView} from '../../dist/view-interact.js'
 import {domPicker, pickLine, screenShape, shapePicker} from '../../dist/overlays-pick.js'
 
-// 0.19.0 lib-interact: the React binding of mountCameraView (tests/browser/camera-view.spec.mjs). Three maps of the
+// 0.19.0 lib-interact: the React binding of mountCameraView (tests/browser/camera-view.spec.ts). Three maps of the
 // same cells: A draws an SVG with React (`CameraView`, a render per frame; its children are counted, and the page
 // around it, which holds no frame state, apart), B draws a canvas outside React
 // (`useCameraView` with frameState: false), C is the hand-written binding serina-atlas's MapView.tsx has (a mount-once

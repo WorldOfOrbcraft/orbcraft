@@ -77,7 +77,7 @@ Worker) mixes with these without a change to the library.
 Checks: unit tests compare `pickArea` with `geoContains(cell, projection.invert(pixel))` on 96 cells under an
 orthographic globe and equirectangular, every pixel of a grid more than 1 px from a drawn edge (no mismatch), with
 holes, a polygon across the antimeridian (two rings, found on both sides) and the far side of a globe (nothing). In
-Chromium (tests/browser/camera-view.spec.mjs), `shapePicker` against `document.elementFromPoint` over an SVG of the
+Chromium (tests/browser/camera-view.spec.ts), `shapePicker` against `document.elementFromPoint` over an SVG of the
 same cells, 57 × 43 pixels: 2 399 the same, 52 different, **0 farther than 1.5 px from a drawn edge** (the 1 px
 stroke of the path on top is the browser's answer there). Picking by tap on that SVG goes through `domPicker`.
 
@@ -122,7 +122,7 @@ Its own entry so `./react` is unchanged (tested: `./react`, `./react/hooks` prob
 
 ## Benchmarks
 
-`bun tools/perf/interact-0190.mjs --rounds 7` (Windows 10, Bun 1.4.4; other agents ran on the machine, so each
+`bun tools/perf/interact-0190.ts --rounds 7` (Windows 10, Bun 1.4.4; other agents ran on the machine, so each
 figure is the median of 7 alternating rounds). µs per call.
 
 | Case | µs |
@@ -142,7 +142,7 @@ hit). `shapePicker` is 35× faster per pick than the spherical test; its build (
 per projection, i.e. it wins from the second pick (a hover) on. The turned fit adds about 45% to a sphere's fit
 (two passes of 64 projected points) and is a one-off per call.
 
-React renders (Chromium, tests/browser/camera-view.spec.mjs, a 40-step drag and its fling, no StrictMode):
+React renders (Chromium, tests/browser/camera-view.spec.ts, a 40-step drag and its fling, no StrictMode):
 
 | Binding | frames | renders |
 |---|---:|---:|
@@ -155,7 +155,7 @@ camera moves; the frame state lives in `CameraView`, so its parent does not rend
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` on next (72473b7) and on this branch, minified bytes (gzip):
+`bun tools/perf/entry-sizes.ts` on next (72473b7) and on this branch, minified bytes (gzip):
 
 | Probe | before | after | why |
 |---|---:|---:|---|
@@ -179,7 +179,7 @@ camera moves; the frame state lives in `CameraView`, so its parent does not rend
 
 The growth of `wheelZoom` and of the turned fit is inside functions a page already imports (an option and a branch);
 splitting them out would need a second gesture or model function for the same thing — not worth 321 / 849 bytes.
-tests/unit/shaking-0190-interact.spec.mjs: points/lines/`pickFirst`/`mapPicker` bundles carry no areas and no DOM
+tests/unit/shaking-0190-interact.spec.ts: points/lines/`pickFirst`/`mapPicker` bundles carry no areas and no DOM
 test; `domPicker` carries no areas; `areaPicker` no d3 stream; the tapPick brand and warning come with
 `mountCameraView` only, the warnings not in production; the turned fit with `rotatingCameras` only; `./react` without
 the binding.
@@ -190,17 +190,17 @@ the binding.
 content-audit-0160's lovecraft test, which reads D:\repo\lovecraft-atlas's working copy of its pack, changed (not yet
 committed) by another agent at the time; the same test on that repo's committed pack (`git show HEAD:…`) passes 4/4.
 Nothing of this line is in its path. The rest:
-`bun node_modules/@playwright/test/cli.js test tests/browser/package.spec.mjs --workers=1` 0 (new entry in its list),
-`tests/browser/camera-view.spec.mjs` 0. View culling, drawRegions, featurePaths and caps are untouched, so the
+`bun node_modules/@playwright/test/cli.js test tests/browser/package.spec.ts --workers=1` 0 (new entry in its list),
+`tests/browser/camera-view.spec.ts` 0. View culling, drawRegions, featurePaths and caps are untouched, so the
 weakenings and frame-corpus runs were not needed.
 
 ## Files
 
 `src/view/interact.ts`, `gestures.ts`, `controller.ts`, `mapCameras.ts`, `planeCamera.ts` (the optional `bearing` of
 `CameraModel.fit`); `src/overlays/pick.ts`, new `pickShape.ts`, `pickDom.ts`; new `src/react/camera.tsx`;
-`package.json` (`./react/camera`), `tests/browser/package.spec.mjs` (its row), `tools/perf/entry-sizes.mjs` (probes),
-new `tools/perf/interact-0190.mjs`, tests `tests/unit/interact-0190.spec.mjs`, `tests/unit/shaking-0190-interact.spec.mjs`,
-`tests/types/pick-mixed.ts`, `tests/browser/camera-view.spec.mjs`, `tests/fixtures/camera-view.tsx`.
+`package.json` (`./react/camera`), `tests/browser/package.spec.ts` (its row), `tools/perf/entry-sizes.ts` (probes),
+new `tools/perf/interact-0190.ts`, tests `tests/unit/interact-0190.spec.ts`, `tests/unit/shaking-0190-interact.spec.ts`,
+`tests/types/pick-mixed.ts`, `tests/browser/camera-view.spec.ts`, `tests/fixtures/camera-view.tsx`.
 
 ## Sites
 

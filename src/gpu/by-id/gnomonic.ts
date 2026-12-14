@@ -6,6 +6,6 @@ import type {GlslInverse} from '../types'
 export const inverse: GlslInverse = {
   id: 'gnomonic', camera: 'rotate', unitWidth: 3.4641016151377544,
   glsl: "if(dot(p,p)>3.)return false;v=normalize(vec3(1.,p));return true;",
-  // Measured in headless Chromium (docs/glsl-0158.md), rounded up; tests/unit/gpu-inverse-0158.spec.mjs holds it.
+  // Measured in headless Chromium (docs/glsl-0158.md), rounded up; tests/unit/gpu-inverse-0158.spec.ts holds it.
   accuracy: {maxZoom: 14, pixels: 0.5, degrees: 3e-05},
 }

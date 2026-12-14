@@ -1,6 +1,6 @@
 // Type test of mixed pickers (0.19.0, #114): pickFirst / pickNearest / pickAll of pickers of different items answer
 // with the union, with no type argument; an explicit item type is still taken; mapPicker maps to one shape.
-// tests/unit/interact-0190.spec.mjs compiles it with tsc.
+// tests/unit/interact-0190.spec.ts compiles it with tsc.
 import {linePicker, mapPicker, pickAll, pickFirst, pickNearest, pointPicker, regionPicker, shapePicker, type PickHit, type Picker} from '../../src/overlays/pick'
 import type {Region} from '../../src/content/types'
 import type {GeoProjection} from 'd3-geo'

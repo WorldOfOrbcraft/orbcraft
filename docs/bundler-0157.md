@@ -55,7 +55,7 @@ project's root: the same code built in two directories gets two names. The test 
 pages in one directory (in three, "two builds with the plugin are the same" failed under 8.4 and the comparison of
 names in both builds compared none); `copySharedChunks()` itself gives the same names for the same build.
 
-`tests/unit/bundler-copy-0157.spec.mjs` builds the three-map page with an HTML entry under Rollup and Vite 8 with
+`tests/unit/bundler-copy-0157.spec.ts` builds the three-map page with an HTML entry under Rollup and Vite 8 with
 the plugin on, off and on again: every hashed name in both holds the same bytes; the copied-into chunks and the
 entry have names the build without the plugin does not have; under Vite the entry's preload lists no longer
 name `math-….js` while the build without the plugin's do; every `./x.js` in every chunk, every preload list
@@ -106,7 +106,7 @@ inlines `import()` (`inlineDynamicImports`, `codeSplitting: false`, or the `iife
 design and is not checked; its report is empty. A worker built with `worker.format: 'es'` is checked as before.
 
 **Evidence.** With the 0.15.6 guard, Vite 8.4.2 reports `\0rolldown/runtime.js` on the page and, in the `iife`
-worker, the runtime and `heavy.js`; with this one both reports are empty. `tests/unit/bundler-guard-0157.spec.mjs`
+worker, the runtime and `heavy.js`; with this one both reports are empty. `tests/unit/bundler-guard-0157.spec.ts`
 builds that page (a CommonJS module, a lazy map, a worker that `import()`s a module) with the guard on the page
 and in `worker.plugins`, worker format `iife` and `es`, under the installed Vite, which is 8.4.2 since the release
 (the devDependency moved from 8.3.6; the test checks the version), so it runs in every `test:unit` and nothing is
@@ -121,7 +121,7 @@ Vercel's CDN compresses at quality 3 and serves no precompressed copies. `/bundl
 built bytes, also a sibling `.br` layout and named directories) and the rules (`vercelBrotliRoutes({path, br,
 identity, extensions, cacheControl})`, with `ACCEPTS_BROTLI`, the sites' header pattern byte for byte, which
 refuses `br;q=0`). The sites' live numbers and the CDN's handling of `br;q=0` are in `docs/bundling.md`.
-`tests/unit/bundler-precompress-0157.spec.mjs` checks both layouts, the decoding, quality 11 against 3 on a real
+`tests/unit/bundler-precompress-0157.spec.ts` checks both layouts, the decoding, quality 11 against 3 on a real
 script, the rules, 16 `Accept-Encoding` values, and that no plugin import carries zlib.
 
 ## #64: two ways to register a map loaded on demand
@@ -154,13 +154,13 @@ maps each with its own `import()`; gzip of the first chunk / of the lazy chunks 
 So: a page that loads a map on demand often (Solar, Warhammer, the atlas sites' map pickers) saves about
 100 B gzip per map with `registerProjection(m.definition)` and pays about 50 B once; a page that should carry
 nothing for maps it may never load (Evo's workers, the reason for #51) keeps `register()`. Nothing in the
-library changed. `tests/unit/register-paths-0157.spec.mjs` builds both pages (where the check sits, the costs
+library changed. `tests/unit/register-paths-0157.spec.ts` builds both pages (where the check sits, the costs
 within bounds) and, in fresh processes, registers eight maps each way and both after each other: the same
 projections and inverses, and no error.
 
 ## Sizes of `/bundler`
 
-Build time only, in Node. Bytes minified / gzip, bundled as `tools/perf/entry-sizes.mjs` bundles (Bun.build,
+Build time only, in Node. Bytes minified / gzip, bundled as `tools/perf/entry-sizes.ts` bundles (Bun.build,
 NODE_ENV production, dependencies external, `target: 'node'`); 0.15.6 from its tag's `dist`, the same numbers
 as `docs/entry-sizes.md`.
 
@@ -184,6 +184,6 @@ On the release commit (Vite 8.4.2): `bun run check`, `bun run build:lib` and `bu
 0 skipped, 0 failed). The 20-seed corpus with every map, framed and with `FRAMELESS=1` (`runCorpus` 650 views a seed
 with meridians and crowds 0.3, and again with `whole`; Winkel tripel 100; the conic maps and transverse Mercator 130;
 `runPolarCorpus` 600, and 60 each with the four and with Winkel tripel as cylinders under clip circles): wrong 0 and
-differs 0 in every run. `node tools/weakenings.mjs`: 64 of 64 weakenings caught, and the tests pass without one.
+differs 0 in every run. `node tools/weakenings.ts`: 64 of 64 weakenings caught, and the tests pass without one.
 
 </details>

@@ -26,10 +26,10 @@ module's code:
 | `./content/frames` | nested frames (#75) | 3,881 | 1,482 |
 | `./perf`, bin `orbcraft-phone-perf` | phone measurement, Node only (#77) | — | — |
 
-Sizes as `tools/perf/entry-sizes.mjs` measures them (each entry alone, minified, dependencies external). The 151
+Sizes as `tools/perf/entry-sizes.ts` measures them (each entry alone, minified, dependencies external). The 151
 other rows of that tool (every existing entry and probe) are byte for byte the 0.15.9 numbers, and every `.js` file
 of `dist/` that 0.15.9 had is byte-identical after the build: the new modules are new files, and `/content` does not
-re-export them (`tests/unit/shaking-0160-worlds.spec.mjs`). The only change to an existing source file is a type:
+re-export them (`tests/unit/shaking-0160-worlds.spec.ts`). The only change to an existing source file is a type:
 `WorldFrame.parent` gains an optional `link` (`FrameLink`), which compiles to nothing.
 
 ## #73 `seedPartition` (`/content/seeds`)
@@ -67,7 +67,7 @@ longitude (default 1), cut at the antimeridian; the cell holding a pole runs alo
 rectangle. A cell reaching 89° from its seed is refused (`RangeError`): add seeds. Masks must not cross the
 antimeridian (split them there, as every partition of the library).
 
-Proof (`tests/unit/worlds-seeds-0160.spec.mjs`): a ragged continent with a lake, an islet in the lake and islands, 74
+Proof (`tests/unit/worlds-seeds-0160.spec.ts`): a ragged continent with a lake, an islet in the lake and islands, 74
 seeds in two masks: the audit finds nothing, the regions add up to the box (and land to the land mask) within 1e-9,
 4,000 random points each lie in the region of the nearest seed of their mask, the layer goes through topology,
 encoding and refinement and is still clean; on the sphere 210 seeds in a continent, an island cut at the antimeridian,
@@ -113,7 +113,7 @@ weekday names and a template), so any language works. `dayToAxis` puts the start
 The time systems of `/content` still count years: `formatTime` and `Calendar` are unchanged (so `/content` is unchanged
 byte for byte); a site shows a day-dated record with `formatDay` and files it on the same axis.
 
-Proof (`tests/unit/worlds-days-0160.spec.mjs`): 100,000 random days within ±10⁸ days of 1970 agree with `Date` in year,
+Proof (`tests/unit/worlds-days-0160.spec.ts`): 100,000 random days within ±10⁸ days of 1970 agree with `Date` in year,
 month, day and weekday, and go back through `dayNumber` and through the axis; `dayToAxis` equals `dateToBP` for six
 dates from -9999 to 2000. Harptos against the Toril atlas's own `src/calendar/harptos.ts` (copied into the test) on
 every day from -10 to 1500 DR: same month or festival, day, tenday; 7,933 festival days. A 367/368-day calendar
@@ -146,7 +146,7 @@ frameConverter(frames, 'faerun', 'toril')([x, y])        // what faerunToToril c
 frameConverter(frames, 'faerun', 'realmspace')([x, y])   // [0, 3]: Toril's place in Realmspace
 ```
 
-Proof (`tests/unit/worlds-frames-0160.spec.mjs`): the Toril atlas's frames with the Faerûn link against its own
+Proof (`tests/unit/worlds-frames-0160.spec.ts`): the Toril atlas's frames with the Faerûn link against its own
 `faerunToToril` (without its 6-decimal rounding) on 16,000+ plane points: within 1e-9°, and back within 1e-9 units;
 each of the five projections against d3's (`rotate`, `scale`, `translate`, y flipped) on 1,000 random positions within
 1e-9 of the plane radius, and back within 1e-9 rad; where each projection stops; affine chains through three planes
@@ -165,7 +165,7 @@ const placed = placeMapLabels(pointLabels, width, height, {keepOut: controls})
 painter.draw(ctx, projection, {label: r => names[r.id], labelKeepOut: [...controls, ...mapLabelBoxes(placed, 2)]})
 ```
 
-Proof (`tests/unit/worlds-labels-0160.spec.mjs`): 40 maps of 30 `seedPartition` regions and 60 points: over 1,500
+Proof (`tests/unit/worlds-labels-0160.spec.ts`): 40 maps of 30 `seedPartition` regions and 60 points: over 1,500
 point labels and 400 region labels, no region label meets a point label; without the keep-out, more than 100 do.
 Not done: the other order (region labels first, point labels keeping clear of them) needs the painter to report the
 boxes it placed (`RegionPaintResult` has only a count); that changes `/overlays`, which this line was to leave as it
@@ -182,14 +182,14 @@ Lighthouse's mobile preset applied in the browser: 412 × 823 at 1.75×, CPU 4×
 down (1,638.4 kbit/s, Lighthouse's figure) and 750 kbit/s up, an empty cache and a new context each run; median of N
 runs of FCP, LCP, the page's first-frame mark (`performance.mark('map-drawn')` by default), blocking time after FCP,
 bytes and script bytes. Presets `mobile-devtools` (562.5 ms, 1,474.56 kbit/s: what Lighthouse uses when it throttles
-in the browser, and `tools/perf/site.mjs`'s profile), `desktop` and `none`. It is not Lighthouse (whose default run
+in the browser, and `tools/perf/site.ts`'s profile), `desktop` and `none`. It is not Lighthouse (whose default run
 simulates the network from a fast load), so compare numbers taken on one machine. Programmatic: `measurePages`,
 `visit`, `serveStatic`, `launchBrowser`, `median`, `PRESETS` from `@dajiaohuang/orbcraft/perf` (types beside it).
 
 Node only. It uses the site's own Playwright (`playwright-core`, `playwright` or `@playwright/test`; the library adds no
 dependency) and Chromium: `--browser`, `CHROME_PATH`, Playwright's own, or an installed Chrome or Edge.
 
-Proof (`tests/unit/worlds-perf-0160.spec.mjs`): the preset numbers; the server (routes fall back to `index.html`,
+Proof (`tests/unit/worlds-perf-0160.spec.ts`): the preset numbers; the server (routes fall back to `index.html`,
 `.gz` when accepted, no way out of the folder); a page with a 200 kB script that marks `map-drawn` measured with
 `none` and `mobile`: under `mobile` the mark comes after more than a second and more than 800 ms later than without.
 The Toril (`scripts/perf/measure.ts`) and Traveller (`scripts/perf.ts`) scripts can be replaced by this command; their
@@ -200,7 +200,7 @@ bit/s).
 
 New: `src/content/seeds.ts`, `src/content/days.ts`, `src/content/frames.ts`, `scripts/phone-perf.mjs`,
 `scripts/phone-perf.d.mts`, the six tests above and this file. Changed: `src/content/types.ts` (the `link` type),
-`package.json` (four exports, the bin, `files`), `vite.config.ts` and `tools/perf/entry-sizes.mjs` (leave out the export
-that is not in `dist/`), `tests/browser/package.spec.mjs` (the new entries in its list).
+`package.json` (four exports, the bin, `files`), `vite.config.ts` and `tools/perf/entry-sizes.ts` (leave out the export
+that is not in `dist/`), `tests/browser/package.spec.ts` (the new entries in its list).
 
 </details>

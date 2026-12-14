@@ -96,7 +96,7 @@ So over a cap, x lies between its values at the least and most latitude, and y b
 
 ### What is recognized, and what is not
 
-The test is `tests/unit/frame-conic.spec.mjs`, "recognition".
+The test is `tests/unit/frame-conic.spec.ts`, "recognition".
 
 - **Known:**
   - any rotation, scale and translate of the four maps;
@@ -125,7 +125,7 @@ d·cos r − √(1 − d²)·sin r > 3e-6. A run, a whole line or a group now go
 are unseen and its cap is chord-free (`runGone` in `viewGeometry.ts`). Lines are given runs and
 groups from their second view on under such circles too.
 
-The tests are in `tests/unit/view-runs.spec.mjs`:
+The tests are in `tests/unit/view-runs.spec.ts`:
 
 - Four azimuthal makers with circles that are not half the globe, six views each: second views use
   runs and groups, and d3 draws the same.
@@ -148,7 +148,7 @@ time) needs `requestIdleCallback`, which a worker lacks. Two exports from `/over
 In a worker: `setViewIdle(sliceIdle())`. With no scheduler set and no `requestIdleCallback`,
 nothing changes from 0.15.4.
 
-The tests are in `tests/unit/view-idle.spec.mjs`:
+The tests are in `tests/unit/view-idle.spec.ts`:
 
 - Without a scheduler nothing is queued.
 - A host scheduler is used, and wins over `requestIdleCallback`.
@@ -158,7 +158,7 @@ The tests are in `tests/unit/view-idle.spec.mjs`:
 
 ## #12
 
-Both weakenings already in `tools/weakenings.mjs` since 0.15.4 are caught by unit tests:
+Both weakenings already in `tools/weakenings.ts` since 0.15.4 are caught by unit tests:
 
 - `room` removes caps' ROOM;
 - `reach-margin` removes the azimuthal reach beyond the clip circle.
@@ -179,13 +179,13 @@ can be closed.
   - points given: 11,464,982 of 35,185,754 (whole 11,795,255), against 24,223,084 without the frames;
   - rings given: 1,951,878 of 3,448,691, against 2,787,582;
   - wrong 0, polar wrong 0.
-- **`tests/unit/frame-conic.spec.mjs`**:
+- **`tests/unit/frame-conic.spec.ts`**:
   - the box test compares `beyondFrame` with a dense sampling of each cap (over 8,000 caps, over
     500 with a peak inside);
   - no point of a cap judged beyond is drawn (over 1,500 caps);
   - the room of each reading is tested;
   - `shownShare` is within 0.03 of a 40,000-point sample.
-- **Weakenings**: `bun tools/weakenings.mjs`. The script uses `Bun.spawn`; under `node` it stops
+- **Weakenings**: `bun tools/weakenings.ts`. The script uses `Bun.spawn`; under `node` it stops
   with `Bun is not defined`, as in 0.15.4. All 47 weakenings are caught (the full run caught 46; `transverse-room` was caught after its test moved to a cap where the relative room exceeds the absolute 1e-12, rerun with `conic-room` and `none`), and `none` passes.
 
   | Weakening | What it removes |
@@ -248,7 +248,7 @@ Notes on the table:
 
 ## Size
 
-Bun, minified, d3 external, bytes minified / gzip. The base is `tools/perf/entry-sizes.mjs` on the
+Bun, minified, d3 external, bytes minified / gzip. The base is `tools/perf/entry-sizes.ts` on the
 0.15.4 worktree; with d3 bundled the deltas are within a few bytes.
 
 | Import set | 0.15.4 | branch | Δ |
@@ -262,7 +262,7 @@ Bun, minified, d3 external, bytes minified / gzip. The base is `tools/perf/entry
 | the same + the three conic frames registered | — | 37,698 / 14,944 | +2,573 / +977 over it |
 | the same + transverse Mercator registered | — | 35,717 / 14,235 | +592 / +268 over it |
 
-- `tests/unit/frame-shaking-0155.spec.mjs` bundles `dist/overlays.js` and checks that:
+- `tests/unit/frame-shaking-0155.spec.ts` bundles `dist/overlays.js` and checks that:
   - `viewGeometry`, `drawRegions`, `createRegionPainter`, and `viewGeometry` with the idle
     schedulers, carry no conic or transverse code;
   - each frame brings only its own code.
@@ -309,7 +309,7 @@ The three items left to the maintainer above were done on `lib-frames-core` (`do
   uses that turn. Looking for other maps that turn or clip otherwise than they say found Hammer retroazimuthal, Gilbert,
   the polyhedral maps, Armadillo, Berghaus, Gingery and HEALPix of d3-geo-projection, wrong in 0.15.4 too; they are no
   longer culled. Three others (Ginzburg VI and IX, Van der Grinten IV) remain, see `docs/frames-core-0155.md`.
-- **#12 and the weakenings.** `tools/weakenings.mjs` also runs under Node, starting `bun test` from the PATH.
+- **#12 and the weakenings.** `tools/weakenings.ts` also runs under Node, starting `bun test` from the PATH.
   `define-registers` named `src/core/projection.ts`, where the line had left with the registry split
   (`src/core/projectionRegistry.ts`): under `next` the script stopped there; it names the registry now.
 - **`docs/integration-contract.md`** names, since 0.15.5 ("Added in 0.15.5"), the four frames (now also exported from

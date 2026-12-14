@@ -651,7 +651,7 @@ const unclipped = (stream: unknown) => stream
  * as it was): a point the rectangle would cut away answers too, wherever the view is. A circle whose middle lies ε from
  * the one assumed draws a point at distance a and bearing β from the assumed middle exactly when
  * cos a cos ε + sin a sin ε cos(β - β0) > cos r; some point of the sixteen at r + d lies within π/16 of β0 and is drawn
- * once ε > d / cos(π/16) (to first order; `tests/unit/view-0159.spec.mjs` checks every ε up to π over a grid of radii
+ * once ε > d / cos(π/16) (to first order; `tests/unit/view-0159.spec.ts` checks every ε up to π over a grid of radii
  * and bearings). So the circle d3 clips to is the one assumed within ~1e-8 rad,
  * far inside the millionth of a radian the culling keeps from it. A map that turns the sphere about the middle of the
  * circle more than it says (transverse Mercator without its turn) clips to the same circle; `fitsFormula` knows that

@@ -11,3 +11,21 @@ artifacts/perf/test-results*/
 /.local/
 /scratchpad/
 /*.tgz
+
+# TypeScript emission for Node CLIs and static browser modules
+/public/packs/browse.mjs
+/public/packs/solar/gaia/catalog.mjs
+/public/packs/solar/inventory/browse.mjs
+/public/packs/solar/inventory/client.mjs
+/public/packs/solar/inventory/search.mjs
+/public/packs/solar/inventory/static.mjs
+/public/packs/solar/mpcorb/browse.mjs
+/public/packs/solar/mpcorb/lookup.js
+/public/packs/solar/sbdb/browse.mjs
+/public/packs/stellaris/gaia-variations.mjs
+/scripts/assets.mjs
+/scripts/dependency-root.mjs
+/scripts/install-data-release.mjs
+/scripts/itowns-compat.mjs
+/scripts/phone-perf.mjs
+/scripts/site.mjs

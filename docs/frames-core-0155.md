@@ -84,7 +84,7 @@ No other map of either library turns the sphere otherwise than `rotate()` says.
   poles of the turned sphere (`runPolarCorpus` 60 views × 20 seeds, sharpness and meridians 0.3), no frame registered:
   0.15.4 wrong 39, branch wrong 0. With the frame registered: wrong 0 both.
 - All 91 makers, 250 views each, no frame: 0.15.4 wrong in eleven, the branch in three (the same three, the same counts).
-- `tests/unit/frame-core-0155.spec.mjs`:
+- `tests/unit/frame-core-0155.spec.ts`:
   - without its frame, transverse Mercator has the marks and the circle turn of the framed view, on three views;
   - the polar corpus above, 4 seeds, wrong 0;
   - Hammer retroazimuthal under eight circles: no view up to 100°, d3 draws the same under all;
@@ -205,18 +205,18 @@ Bun, minified, d3 external, bytes minified / gzip (`.local/sizes.mjs`, not commi
 
 - **The culling (+1.6 kB / +0.55 kB gzip on every import that judges views):** the stream check, `fitsFormula` and the
   transverse formula, and `circleHolds`, most of it. It is the fix of 2 for every site, not a feature to opt into; it
-  brings no frame code (`tests/unit/frame-shaking-0155.spec.mjs` still holds: `viewGeometry`, `drawRegions` and
+  brings no frame code (`tests/unit/frame-shaking-0155.spec.ts` still holds: `viewGeometry`, `drawRegions` and
   `createRegionPainter` carry no conic or transverse code).
 - **The four `/projections/<id>`** now carry their frames: the cone code (+2.6 kB / +1.1 kB) for each conic entry, the
   transverse reading (+0.6 kB / +0.3 kB). An entry of another map is unchanged (stereographic, Mollweide). A site that
   imports only `createProjection` carries nothing more.
-- `tests/unit/zoom-names-0155.spec.mjs` allowed `/projections/conic-conformal` `register` 650 B gzip; it now allows
+- `tests/unit/zoom-names-0155.spec.ts` allowed `/projections/conic-conformal` `register` 650 B gzip; it now allows
   1,800 (1,683 measured).
 
 ## Weakenings
 
-`tools/weakenings.mjs` runs under Node too now: it starts `bun test` from the PATH (`child_process.spawn`) and says so
-when Bun is missing. New weakenings, each caught (`node tools/weakenings.mjs`, 57 weakenings, 57 caught, and without a weakening the tests pass; `define-registers` now names `src/core/projectionRegistry.ts`, where its line has lived since the registry split, so under `next` the script stopped there):
+`tools/weakenings.ts` runs under Node too now: it starts `bun test` from the PATH (`child_process.spawn`) and says so
+when Bun is missing. New weakenings, each caught (`node tools/weakenings.ts`, 57 weakenings, 57 caught, and without a weakening the tests pass; `define-registers` now names `src/core/projectionRegistry.ts`, where its line has lived since the registry split, so under `next` the script stopped there):
 
 | Weakening | What it removes |
 | --- | --- |

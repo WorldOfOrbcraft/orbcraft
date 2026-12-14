@@ -1,5 +1,5 @@
 // The writers of 0.15.4 (src/data/pointWriters.ts at fb961e9), kept unchanged so that
-// tests/unit/data-points-write-0155.spec.mjs can compare 0.15.5's output with theirs byte for byte.
+// tests/unit/data-points-write-0155.spec.ts can compare 0.15.5's output with theirs byte for byte.
 
 import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
 
