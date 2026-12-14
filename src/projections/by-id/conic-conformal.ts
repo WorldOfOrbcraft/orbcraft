@@ -4,6 +4,7 @@ import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame} from '../../core/frames'
 import {conicConformalFrame} from '../../core/framesConic'
+import {RAD} from '../../core/angles'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`, a frame that reads its own bounds); the definition carries it. */
 export {conicConformalFrame}
@@ -13,7 +14,7 @@ const bounds: UnitBounds = [[-4.4036694751, -2.279507057], [4.4036694751, 2.1241
 // The scale at the middle of the map for matchZoom (`centreScale`) at the camera's latitude, as d3 makes the cone of
 // its default parallels (30°, 30°): n = sin 30°, f = cos 30° tan(45° + 15°)^n / n and ρ = f / tan(45° + φ/2)^n; the
 // map is conformal and its scale is n ρ / cos φ.
-const RAD = Math.PI / 180, Y0 = 30 * RAD, N = Math.sin(Y0), tany = (y: number) => Math.tan((Math.PI / 2 + y) / 2), F = Math.cos(Y0) * tany(Y0) ** N / N
+const Y0 = 30 * RAD, N = Math.sin(Y0), tany = (y: number) => Math.tan((Math.PI / 2 + y) / 2), F = Math.cos(Y0) * tany(Y0) ** N / N
 /** The definition `/projections` holds for 'conic-conformal' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'conic-conformal', name: {en: 'Lambert conformal conic', zh: '兰伯特等角圆锥'}, family: 'conic', properties: ['conformal'],

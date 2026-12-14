@@ -191,15 +191,16 @@ describe('loading /projections or /editor on demand leaves the first screen as i
     }
     // Without the parts, d3's projections and containment are written into the first screen. Since the azimuthal
     // projections are written on geoProjection (0.15.3), /projections leaves about 4.2 kB of d3 there (the conics and
-    // transverse Mercator), /editor about 6.1 kB.
+    // transverse Mercator), /editor about 6.1 kB; since 0.23.0 about 4.2 kB, its winding no longer d3's geoArea.
     const bare = (await firstScreen('rollup', 'core', [])).d3
     expect((await firstScreen('rollup', 'projections', [])).d3 - bare).toBeGreaterThan(3000)
-    expect((await firstScreen('rollup', 'editor', [])).d3 - bare).toBeGreaterThan(5000)
+    expect((await firstScreen('rollup', 'editor', [])).d3 - bare).toBeGreaterThan(3000)
   }, 120000)
   test('Vite 8 (Rolldown), minified: /projections adds at most 450 B gzip to the first screen (the import itself)', async () => {
     const growth = async (plugins: ReturnType<typeof splitModules>[]) => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
     const split = await growth([splitModules()]), whole = await growth([])
-    expect(split).toBeLessThanOrEqual(450)
+    // 0.23.0: +14 B for core/sphereMath, which /projections and the core now share (docs/sphere-0230.md).
+    expect(split).toBeLessThanOrEqual(470)
     // Without the plugin, /projections leaves d3's conics and transverse Mercator in the first screen.
     expect(whole).toBeGreaterThan(700)
   }, 120000)

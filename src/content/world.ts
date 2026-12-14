@@ -1,4 +1,4 @@
-import {geoDistance} from 'd3-geo'
+import {centralAngle} from '../core/sphereMath'
 import type {LonLat} from '../core/types'
 import {earthTimeSystem, timeSystemOf} from './calendar'
 import {createRegistry, type ContentProfile, type ContentRegistry} from './registry'
@@ -91,7 +91,7 @@ export function frameDistanceM(frame: WorldFrame, a: LonLat, b: LonLat, metresPe
   }
   const radius = frameRadiusM(frame)
   if (radius === undefined) throw new RangeError(`Frame ${frame.id} has no known surface radius`)
-  return geoDistance(a, b) * radius
+  return centralAngle(a, b) * radius
 }
 
 /** The world's frames and time system as pack fields, so a pack is self-describing. */

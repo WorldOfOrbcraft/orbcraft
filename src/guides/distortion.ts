@@ -1,4 +1,6 @@
 import type {GeoProjection} from 'd3-geo'
+import {RAD as rad} from '../core/angles'
+import {streamPointProbe} from '../core/streamProbe'
 import type {LonLat} from '../core/types'
 import type {TriaxialEllipsoid} from './triaxial'
 
@@ -6,8 +8,6 @@ import type {TriaxialEllipsoid} from './triaxial'
 // differences) at one position. Scales are relative to the projection's nominal scale, projection.scale() pixels
 // per unit of a unit sphere, so h = k = 1 where the map is true to its nominal scale. The derivatives are those of
 // the full projection (its rotation, centre and translation included): rotating a map moves its distortion with it.
-
-const rad = Math.PI / 180
 
 /** Tissot's indicatrix at one position (Snyder, Map Projections: A Working Manual, USGS PP 1395, 1987, pp. 20-26). */
 export interface Distortion {
@@ -32,11 +32,9 @@ export function localFrame(projection:GeoProjection, at:LonLat, step = 1e-5):{ea
   const [lon, lat] = at, cos = Math.cos(lat * rad), d = step / rad
   if (Math.abs(lat) + d >= 90 || cos < 1e-9) return null
   // Through the projection's stream, which clips: projection(point) answers for the far side of a globe too.
-  let out:[number, number]|null = null
-  const stream = projection.stream({point(x, y) {out = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}})
-  const project = (x:number, y:number):[number, number]|null => {out = null; stream.point(x, y); return out}
-  const e1 = project(lon + d, lat), e0 = project(lon - d, lat)
-  const n1 = project(lon, lat + d), n0 = project(lon, lat - d)
+  const project = streamPointProbe(projection).project
+  const e1 = project([lon + d, lat]), e0 = project([lon - d, lat])
+  const n1 = project([lon, lat + d]), n0 = project([lon, lat - d])
   if (!e1 || !e0 || !n1 || !n0) return null
   const east:[number, number] = [(e1[0] - e0[0]) / (2 * step * cos), (e1[1] - e0[1]) / (2 * step * cos)]
   const north:[number, number] = [(n1[0] - n0[0]) / (2 * step), (n1[1] - n0[1]) / (2 * step)]

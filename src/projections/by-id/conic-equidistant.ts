@@ -4,6 +4,7 @@ import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame} from '../../core/frames'
 import {conicEquidistantFrame} from '../../core/framesConic'
+import {RAD} from '../../core/angles'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`, a frame that reads its own bounds); the definition carries it. */
 export {conicEquidistantFrame}
@@ -13,7 +14,7 @@ const bounds: UnitBounds = [[-3.6560100756, -2.0573571903], [3.6560100756, 1.570
 // The scale at the middle of the map for matchZoom (`centreScale`) at the camera's latitude, as d3 makes the cone of
 // its default parallels (0°, 60°): n = (1 − cos 60°) / (π/3) and ρ = 1/n − φ; the scale along the meridian is 1 and
 // along the parallel n ρ / cos φ, and the root of their product is the scale.
-const RAD = Math.PI / 180, Y1 = 60 * RAD, N = (1 - Math.cos(Y1)) / Y1
+const Y1 = 60 * RAD, N = (1 - Math.cos(Y1)) / Y1
 /** The definition `/projections` holds for 'conic-equidistant' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'conic-equidistant', name: {en: 'Equidistant conic', zh: '等距圆锥'}, family: 'conic', properties: ['equidistant'],

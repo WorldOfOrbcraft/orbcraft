@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
+import {RAD} from '../core/angles'
 import type {Camera, LonLat, MapSelection, Planet, VectorFeature, VectorLayer} from '../core/types'
 import type {SurfaceLayer} from '../core/scene'
 import type {ElevationGrid} from '../terrain/grid'
@@ -10,7 +11,7 @@ import {cubeDirection, nodeId, selectCubeLod, type CubeNode} from '../terrain/lo
 import {createSurfaceMaterial} from './material'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
 
-export function unitPosition([lon, lat]: LonLat): THREE.Vector3 {const r = Math.PI / 180; return new THREE.Vector3(Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r), Math.cos(lat * r) * Math.cos(lon * r))}
+export function unitPosition([lon, lat]: LonLat): THREE.Vector3 {const r = RAD; return new THREE.Vector3(Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r), Math.cos(lat * r) * Math.cos(lon * r))}
 export function positionLonLat(position: THREE.Vector3): LonLat {const p = position.clone().normalize(); return [Math.atan2(p.x, p.z) * 180 / Math.PI, Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) * 180 / Math.PI]}
 function disposeGroup(group: THREE.Group) {
   group.traverse(object => {

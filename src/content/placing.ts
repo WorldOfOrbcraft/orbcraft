@@ -1,6 +1,8 @@
 import {polygonsOf} from './kernel'
 import {regionLabelPoint} from './spatial'
 import type {ContentRef, LocalizedText, Placement, PlacementBasis, PlaceRef, Region, RegionLayer} from './types'
+import {RAD} from '../core/angles'
+import {centralAngle, destinationByAngle, interpolateGreatCircle} from '../core/sphereMath'
 
 /**
  * `/content/placing` (0.19.0): points of places from descriptions in words, as the editors of a
@@ -133,7 +135,6 @@ export interface PlacingResult {
   problems: {id: string; message: string}[]
 }
 
-const RAD = Math.PI / 180
 const DIAG = Math.SQRT1_2
 /** Unit vectors (east, north) of the eight main points, exact on the diagonals. */
 const MAIN: Partial<Record<Compass, [number, number]>> = {n: [0, 1], ne: [DIAG, DIAG], e: [1, 0], se: [DIAG, -DIAG], s: [0, -1], sw: [-DIAG, -DIAG], w: [-1, 0], nw: [-DIAG, DIAG]}
@@ -260,30 +261,16 @@ export const PLACE_DESCRIBERS: Readonly<Record<BuiltInPlaceDescription['kind'], 
   },
 }
 
-/** Point on the great circle from a to b at share t, degrees. */
+// Great-circle arithmetic is core/sphereMath's since 0.23.0 (the acos interpolation here returned an end for arcs
+// under ~6 cm and the haversine lost ~1 mm near antipodes).
 function interpolate(a: readonly [number, number], b: readonly [number, number], t: number): [number, number] {
-  const l1 = a[0] * RAD, p1 = a[1] * RAD, l2 = b[0] * RAD, p2 = b[1] * RAD
-  const x1 = Math.cos(p1) * Math.cos(l1), y1 = Math.cos(p1) * Math.sin(l1), z1 = Math.sin(p1)
-  const x2 = Math.cos(p2) * Math.cos(l2), y2 = Math.cos(p2) * Math.sin(l2), z2 = Math.sin(p2)
-  const d = Math.acos(Math.max(-1, Math.min(1, x1 * x2 + y1 * y2 + z1 * z2)))
-  if (d < 1e-12) return [a[0], a[1]]
-  const s = Math.sin(d), f = Math.sin((1 - t) * d) / s, g = Math.sin(t * d) / s
-  const x = f * x1 + g * x2, y = f * y1 + g * y2, z = f * z1 + g * z2
-  return [Math.atan2(y, x) / RAD, Math.atan2(z, Math.hypot(x, y)) / RAD]
+  const at = interpolateGreatCircle(a, b, t)
+  if (Number.isNaN(at[0])) throw Error('the two places are antipodal: no single great circle runs between them')
+  return at
 }
-/** Great-circle destination, degrees and metres. */
-function destination(start: readonly [number, number], bearing: number, distance: number, radius: number): [number, number] {
-  const d = distance / radius, t = bearing * RAD, p1 = start[1] * RAD, l1 = start[0] * RAD
-  const sp = Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t)
-  const p2 = Math.asin(Math.max(-1, Math.min(1, sp)))
-  const l2 = l1 + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * sp)
-  return [((l2 / RAD + 540) % 360) - 180, p2 / RAD]
-}
-function sphereMetres(a: readonly [number, number], b: readonly [number, number], radius: number) {
-  const dp = (b[1] - a[1]) * RAD, dl = (b[0] - a[0]) * RAD
-  const h = Math.sin(dp / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dl / 2) ** 2
-  return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)))
-}
+const destination = (start: readonly [number, number], bearing: number, distance: number, radius: number): [number, number] =>
+  destinationByAngle(start, bearing, distance / radius, 'west')
+const sphereMetres = (a: readonly [number, number], b: readonly [number, number], radius: number) => centralAngle(a, b) * radius
 
 /**
  * Points of places described in words (0.19.0). Places are placed in input order, a place that

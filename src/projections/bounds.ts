@@ -4,11 +4,12 @@
 import type {GeoProjection} from 'd3-geo'
 import {visiblePointProjector, type UnitBounds} from '../core/projection'
 import type {LonLat} from '../core/types'
+import {RAD} from '../core/angles'
+import {destinationByAngle} from '../core/sphereMath'
 
-function destination(distance: number, azimuth: number): LonLat {
-  const r = distance * Math.PI / 180, a = azimuth * Math.PI / 180
-  return [Math.atan2(Math.sin(a) * Math.sin(r), Math.cos(r)) * 180 / Math.PI, Math.asin(Math.sin(r) * Math.cos(a)) * 180 / Math.PI]
-}
+const ORIGIN: LonLat = [0, 0]
+/** The point `distance` degrees from [0, 0] at the azimuth (core/sphereMath). */
+const destination = (distance: number, azimuth: number): LonLat => destinationByAngle(ORIGIN, azimuth, distance * RAD)
 // The eight directions of a step on the grid of longitude and latitude.
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
 /**

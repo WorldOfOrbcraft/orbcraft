@@ -1,4 +1,5 @@
 import type {Camera, Pixel, Viewport, ZoomLimits} from '../core/types'
+import {shorterTurn} from '../core/angles'
 import type {CameraModel} from './planeCamera'
 
 // A camera controller (0.17.0, #107, with #85/#89/#96): the state of a map's camera and every way it moves — pan,
@@ -129,7 +130,7 @@ const easeInOut = (t: number) => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3
 const SAMPLES = 8
 
 /** The shorter turn from one angle to another, in degrees (−180 to 180). */
-const turnTo = (from: number, to: number) => (((to - from) % 360) + 540) % 360 - 180
+const turnTo = shorterTurn
 /**
  * Linear between two cameras, longitude the shorter way round when `wraps`, the zoom raised by `hop` in the middle.
  * 0.18.0: when either camera has a `bearing`, the bearing turns the shorter way round too.

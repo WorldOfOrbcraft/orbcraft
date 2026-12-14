@@ -1,7 +1,7 @@
 import type {LonLat} from '../core/types'
 import {centralAngle, greatCircleLatitudeAt, interpolateGreatCircle} from '../geodesy/sphere'
+import {nearestLongitude, RAD as rad} from '../core/angles'
 
-const rad = Math.PI / 180
 
 /** Options of a route: the greatest spacing of its positions in degrees of arc (default 1). */
 export interface RouteOptions {precision?:number}
@@ -33,10 +33,7 @@ function splitAtAntimeridian(points:LonLat[], latitudeAt:(p:LonLat, q:LonLat, lo
 }
 function unwrap(points:LonLat[]) {
   for (let i = 1; i < points.length; i++) {
-    let lon = points[i][0]
-    while (lon - points[i - 1][0] > 180) lon -= 360
-    while (lon - points[i - 1][0] < -180) lon += 360
-    points[i] = [lon, points[i][1]]
+    points[i] = [nearestLongitude(points[i][0], points[i - 1][0]), points[i][1]]
   }
   return points
 }

@@ -1,6 +1,7 @@
 // Candidate generators for labels at points and along lines, and the projector they share with the region and
 // graticule generators. A generator is any function that returns `LabelCandidates`: a page adds its own without
 // changing the library.
+import {streamProbe, type ProbeProjection} from '../core/streamProbe'
 import type {LabelCandidates} from './layout'
 
 /** What `LabelProjection.stream` is handed: the part of a d3 `GeoStream` that the labels use. */
@@ -45,27 +46,8 @@ export interface LabelProjectorOptions {
  * plane's own units.
  */
 export function labelProjector(project: LabelProjection, options: LabelProjectorOptions = {}): LabelProjector {
-  if (typeof project.stream === 'function') {
-    let x = NaN, y = NaN
-    const noop = () => {}, sink = {point(px: number, py: number) {x = px; y = py}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop}
-    // Off the canvas (0.20.0, #170): the stream is made without the clip rectangle, which is put back at once.
-    const d3 = project as unknown as {clipExtent?: (extent?: unknown) => unknown}, clip = options.offCanvas && typeof d3.clipExtent === 'function' ? d3.clipExtent() : null
-    let stream: {point(x: number, y: number): void}
-    if (clip == null) stream = project.stream(sink)
-    else {
-      d3.clipExtent!(null)
-      try {stream = project.stream(sink)} finally {d3.clipExtent!(clip)}
-    }
-    return point => {
-      x = y = NaN
-      stream.point(point[0], point[1])
-      return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : null
-    }
-  }
-  return point => {
-    const at = project(point as [number, number])
-    return at && Number.isFinite(at[0]) && Number.isFinite(at[1]) ? at : null
-  }
+  // Off the canvas (0.20.0, #170): the stream is made without the clip rectangle, which is put back at once.
+  return streamProbe(project as ProbeProjection, {offCanvas: options.offCanvas}).project as LabelProjector
 }
 
 /** The eight places round a point, in the order cartographers prefer them: up right first, straight below last. */

@@ -1,8 +1,8 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Position} from 'geojson'
 import {capBeyondSide, capState, sphereView} from './caps'
+import {RAD} from '../core/angles'
 
-const RAD = Math.PI / 180
 
 /**
  * For a projection of a sphere as it stands, a function that tells of a position whether d3 may

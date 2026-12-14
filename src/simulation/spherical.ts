@@ -3,6 +3,7 @@ import sky from '../native/skyBinary'
 const trace=/* @__PURE__ */ batch(sky)
 import {skyScattering, type AtmosphereProfile} from './scattering'
 import type {OrbitVector} from './orbits'
+import {RAD} from '../core/angles'
 
 export interface SphericalSkyOptions {
   /** Maximum interactions including Lambertian ground reflections. */
@@ -36,7 +37,7 @@ export function sphericalScattering(profile:AtmosphereProfile,sunAltitudeDeg:num
   byOrder[0]=first.radiance
   const radiance:RGB=[...first.radiance], standardError:RGB=[0,0,0]
   const {radiusM:R,heightM:H,rayleighScaleM:hr,aerosolScaleM:hm,rayleighRGB:beta,aerosolPerM:m,asymmetry:g}=profile
-  const rad=Math.PI/180, a=sunAltitudeDeg*rad,b=viewAltitudeDeg*rad,c=relativeAzimuthDeg*rad
+  const rad = RAD, a=sunAltitudeDeg*rad,b=viewAltitudeDeg*rad,c=relativeAzimuthDeg*rad
   const sun:RGB=[Math.cos(a),0,Math.sin(a)]
   const view:RGB=[Math.cos(b)*Math.cos(c),Math.cos(b)*Math.sin(c),Math.sin(b)]
   const shell=H*(2*R+H)

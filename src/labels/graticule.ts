@@ -3,6 +3,8 @@
 // longitude and latitude, not only by a d3 projection.
 import type {GraticuleLine} from '../guides/graticule'
 import {graticuleText} from '../guides/graticule'
+import {GRATICULE_SEAM_NUDGE as SEAM_NUDGE, graticuleMultiple as multiple, graticuleRank as rank} from '../guides/graticuleRank'
+import {RAD as RADIANS, shorterTurn, wrapLongitude} from '../core/angles'
 import type {LabelProjection} from './candidates'
 import {labelProjector} from './candidates'
 import {longitudeInExtent, viewExtent, type ViewExtent} from '../view/extent'
@@ -168,18 +170,10 @@ export function graticuleProjectionCache(options: {signature?: (project: LabelPr
 /** An edge of the canvas. */
 export type GraticuleEdge = 'bottom' | 'top' | 'left' | 'right'
 
-const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
-const multiple = (value: number, m: number) => Math.abs(value / m - Math.round(value / m)) < 1e-9
-const rank = (value: number) => {
-  const k = ROUND.findIndex(m => multiple(value, m))
-  return k < 0 ? ROUND.length : k
-}
 const BOTTOM = 1, TOP = 2, LEFT = 3, RIGHT = 4
-/** How far a meridian is moved to find whether it lies on the map's seam (as `graticuleLabels` does). */
-const SEAM_NUDGE = 1e-6
-const wrapLon = (lon: number) => lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon
+/** A longitude a step past the seam brought back, keeping ±180 as given. */
+const wrapLon = (lon: number) => wrapLongitude(lon, 'east')
 const EDGE_CODE: Record<GraticuleEdge, number> = {bottom: BOTTOM, top: TOP, left: LEFT, right: RIGHT}
-const RADIANS = Math.PI / 180
 /** Positions projected along each line before any stretch is filled in (`stride: 'auto'`). */
 const COARSE = 32
 let scratchX = new Float64Array(1024), scratchY = new Float64Array(1024), scratchDone = new Uint32Array(1024), generation = 0
@@ -393,7 +387,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
           if (offLimb(lon, lat) || crowded(lon, lat, x - shift, y)) continue
           let away: number
           if (meridian && options.meridianLatitude !== undefined) away = Math.abs(lat - options.meridianLatitude) / 180
-          else if (!meridian && options.parallelLongitude !== undefined) away = Math.abs(((lon - options.parallelLongitude) % 360 + 540) % 360 - 180) / 180
+          else if (!meridian && options.parallelLongitude !== undefined) away = Math.abs(shorterTurn(options.parallelLongitude, lon)) / 180
           else if (meridian) away = span ? (y1 - y) / span[1] : lowY > highY ? (lowY - y) / (lowY - highY) : 0
           else away = span ? (x - x0) / span[0] : rightX > leftX ? (x - leftX) / (rightX - leftX) : 0
           push(x, y, lineCost + Math.min(1, Math.max(0, away)), lon, lat, 0)

@@ -201,6 +201,7 @@ describe('geodesics on an ellipsoid (Karney)', () => {
   })
 })
 
+// 0.23.0: and the two leaf modules of core with no imports, the angles and the unit-sphere arithmetic.
 test('geodesy rests on d3-geo and the core types alone', async () => {
   const {readdirSync, readFileSync: read} = await import('node:fs')
   const importsOf = (dir: string) => {
@@ -210,5 +211,5 @@ test('geodesy rests on d3-geo and the core types alone', async () => {
     }
     return [...found].sort()
   }
-  expect(importsOf('geodesy')).toEqual(['../core/types', 'd3-geo'])
+  expect(importsOf('geodesy')).toEqual(['../core/angles', '../core/sphereMath', '../core/types', 'd3-geo'])
 })

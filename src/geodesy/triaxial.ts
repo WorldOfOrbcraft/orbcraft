@@ -1,4 +1,5 @@
 import type {LonLat} from '../core/types'
+import {RAD as rad, wrapSigned} from '../core/angles'
 
 // Geodesics on a triaxial ellipsoid x²/a² + y²/b² + z²/c² = 1, the body of `triaxialEllipsoid` (from /guides), in its
 // coordinates: positions are planetocentric or planetographic as the body says, azimuths are degrees clockwise from
@@ -47,7 +48,6 @@ export interface TriaxialBody {
   position(point: Vec): LonLat
   tangents(at: LonLat): {east: Vec; north: Vec}
 }
-const rad = Math.PI / 180
 const dot = (u: Vec, v: Vec) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
 const cross = (u: Vec, v: Vec): Vec => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const sub = (u: Vec, v: Vec): Vec => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
@@ -267,7 +267,7 @@ export function triaxialGeodesicDirect(body: TriaxialBody, start: LonLat, azimut
 /** How near b the end of an answer must come: a micrometre, or 1e-12 of the longest radius on a smaller body. */
 export const hit = (body: TriaxialBody) => Math.min(1e-6, 1e-12 * Math.max(body.a, body.b, body.c))
 /** An azimuth in degrees in (-180, 180]. */
-const wrap = (azimuth: number) => {const z = ((azimuth % 360) + 540) % 360 - 180; return z === -180 ? 180 : z}
+const wrap = (azimuth: number) => wrapSigned(azimuth)
 /** @internal */
 export interface Shot {distance: number; z: number; v: Vec}
 /**
