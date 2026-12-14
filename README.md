@@ -10,13 +10,13 @@
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.22.0
+## 安装 0.23.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.22.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.22.0.tgz
+gh release download v0.23.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.23.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -49,8 +49,17 @@ console.log(project([0, 0]), project([180, 0]))
 | [Three 场景与外部引擎](docs/guides/scene.md) | `./three` · `./three/planet` · `./three/stellar` |
 | [React 与图谱](docs/guides/ui.md) | `./react` · `./react/hooks` · `./react/content` |
 | [编辑、世界包与模拟](docs/guides/world.md) | `./editor` · `./editor/check` · `./simulation` |
-| [GPU 投影](docs/guides/gpu.md) | `./gpu` |
+| [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
+| [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.22 升级
+
+0.23.0 把同一概念在不同模块里的多份实现合并为一份，并加上检查防止再分叉。新入口 `./geometry/planar`、`./geometry/simplify`、`./native`、`./terrain/value-noise` 和 `./production/*`。下列行为有变化，旧行为的开关见[版本记录](docs/releases.md)。
+
+- `wrapLongitude` 在主入口和 `./geodesy` 中含义一致。大圆插值在短弧和近对跖点不再退化，绕极多边形在编辑器和标注中取对一侧。
+- Canvas 晕渲同时使用东西和南北两个方向的坡度，`slope: 'east-west'` 恢复旧效果。`detailPixels` 需要传入 `radiusM`。Three 球体的地形默认色与 Canvas 一致，都是 `relief`。
+- `isGzip` 要求至少 18 字节且以 `1f 8b 08` 开头。`readShapefile` 丢弃面积为零的环。GPU 渲染器默认不保留绘图缓冲，事后截图需传 `preserveDrawingBuffer: true`。
 
 ## 从 0.21 升级
 
@@ -60,7 +69,7 @@ console.log(project([0, 0]), project([180, 0]))
 
 ## 本地开发
 
-**开发版 · 日食观测台**　启动开发服务器后打开 `/orbits.html`。点击「零时刻」，把观测纬度从赤道移到北纬 15°，观察全食转为偏食。点击「近黄昏」，切换球面追踪和分层散射，再从表层切到 200–300 米，比较同一时刻的流向和垂直速度。用 J 反向播放，K 和 L 改变速度。详见[轨道、海洋与天空](docs/guides/orbits.md)。此功能尚未包含在上面的 0.22.0 安装包中。
+**开发版 · 日食观测台**　启动开发服务器后打开 `/orbits.html`。点击「零时刻」，把观测纬度从赤道移到北纬 15°，观察全食转为偏食。点击「近黄昏」，切换球面追踪和分层散射，再从表层切到 200–300 米，比较同一时刻的流向和垂直速度。用 J 反向播放，K 和 L 改变速度。详见[轨道、海洋与天空](docs/guides/orbits.md)。
 
 使用 Bun 1.4.4。完整发布包测试还需要 Node 24、Chromium 和 npm registry 访问。
 
