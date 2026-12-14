@@ -12,12 +12,10 @@ import {arcsMeet} from '../../src/editor/sphere.ts'
 import {insideRings} from '../../src/overlays/pickShape.ts'
 import {simplifyCoast} from '../../src/geometry/coast.ts'
 import {mapDisplayDetail} from '../../src/geometry/mapDisplayDetail.ts'
+import {mulberry32} from '../fixtures/random.ts'
 
 // 0.23.0 lib-planar (docs/planar-0230.md).
-function random(seed: number) {
-  let s = seed >>> 0
-  return () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
-}
+const random = mulberry32
 /** A star-shaped ring round cx, cy (counter-clockwise), closed. */
 function star(rand: () => number, n: number, cx = 0, cy = 0, r = 10): Position[] {
   const ring: Position[] = []
