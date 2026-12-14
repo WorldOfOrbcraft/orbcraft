@@ -149,5 +149,6 @@ test('guides rest on d3-geo, the core types and the spherical geodesy alone', as
   for (const name of readdirSync(base)) for (const [, path] of readFileSync(new URL(name, base), 'utf8').matchAll(/from '([^']+)'/g)) {
     if (!path.startsWith('./')) found.add(path)
   }
-  expect([...found].sort()).toEqual(['../core/types', '../geodesy/sphere', 'd3-geo'])
+  // 0.23.0: and core's leaf modules with no imports (angles, unit-sphere arithmetic, the stream probe).
+  expect([...found].sort()).toEqual(['../core/angles', '../core/sphereMath', '../core/streamProbe', '../core/types', '../geodesy/sphere', 'd3-geo'])
 })

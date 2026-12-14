@@ -29,9 +29,12 @@ const probes: [string, string[], number, string][] = [
   ['./overlays', ['placeMapLabels'], 671, CANVAS],
   ['./view', ['placeMapLabels'], 704, CANVAS],
   // 0.18.0: +268 B, the lobed maps' branch of sphereView and capState and the probes off whole degrees (docs/proj-0180.md).
-  ['./overlays', ['viewGeometry'], 38918, CANVAS],
-  ['./guides', ['graticule', 'graticuleText'], 1262, BOXES],
-  ['./guides', ['scaleBar'], 1182, BOXES],
+  // 0.23.0: +64 for the one winding of geodesy/sphereWinding in place of the overlays' shorter copy (docs/sphere-0230.md).
+  ['./overlays', ['viewGeometry'], 38918 + 64, CANVAS],
+  // 0.23.0: +45 for the shared wrapLongitude of core/angles (with its seam argument) (docs/sphere-0230.md).
+  ['./guides', ['graticule', 'graticuleText'], 1262 + 45, BOXES],
+  // 0.23.0: +240 for the shared stream probe of core/streamProbe (point call written out in `project` for speed) (docs/sphere-0230.md).
+  ['./guides', ['scaleBar'], 1182 + 240, BOXES],
 ]
 for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.7`, async () => {
   const code = await bundle(entry, symbols)

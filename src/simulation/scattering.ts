@@ -1,4 +1,5 @@
 import type {OrbitVector} from './orbits'
+import {RAD} from '../core/angles'
 
 export interface AtmosphereProfile {
   radiusM:number
@@ -24,7 +25,7 @@ export function skyScattering(profile:AtmosphereProfile, sunAltitudeDeg:number, 
     !(Math.abs(sunAltitudeDeg)<=90 && viewAltitudeDeg>=0 && viewAltitudeDeg<=90) ||
     !Number.isFinite(relativeAzimuthDeg) || !Number.isInteger(samples) || samples<1 || samples>256)
     throw new RangeError('Invalid atmosphere, angles or quadrature order')
-  const rad=Math.PI/180, a=sunAltitudeDeg*rad, b=viewAltitudeDeg*rad
+  const rad = RAD, a=sunAltitudeDeg*rad, b=viewAltitudeDeg*rad
   const cos=Math.max(-1,Math.min(1,Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(relativeAzimuthDeg*rad)))
   const rayleigh=3*(1+cos*cos)/(16*Math.PI)
   const mie=(1-g*g)/(4*Math.PI*(1+g*g-2*g*cos)**1.5)

@@ -1,0 +1,100 @@
+// One definition per concept (0.23.0): refuses a new copy of the angle constants, the longitude wrap, the unit-sphere
+// arithmetic, the stream probe and the graticule ranking outside the module that owns each. Part of `bun run check`.
+// Usage: bun tools/check-definitions.ts   (exit code 1 and a list of places when a rule is broken)
+import {readdirSync, readFileSync, statSync} from 'node:fs'
+import {join, relative, sep} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+
+interface Rule {
+  name: string
+  /** Matched against each line (comments included; write the pattern so prose does not match). */
+  pattern: RegExp
+  /** The module that owns the concept. */
+  home: readonly string[]
+  /** Files that keep a copy for now, each with the reason (to be emptied, not grown). */
+  allowed?: Readonly<Record<string, string>>
+  hint: string
+}
+
+const otherLine = 'owned by another 0.23.0 line this round; switch to the shared module when that line merges'
+const rules: Rule[] = [
+  {
+    name: 'RAD/DEG constant',
+    pattern: /(?:\b(?:const|let|var)\s+|,\s*)\w+\s*=\s*(?:(?:Math\.)?PI\s*\/\s*180|180\s*\/\s*(?:Math\.)?PI)\b/,
+    home: ['src/core/angles.ts'],
+    allowed: {'src/content/seeds.ts': otherLine, 'src/content/spatial.ts': otherLine, 'src/view/gestures.ts': otherLine},
+    hint: "import {RAD, DEG} from 'core/angles'",
+  },
+  {
+    name: 'longitude wrap formula',
+    pattern: /%\s*360\s*\+\s*(?:360|540)\)\s*%\s*360\s*-\s*180\b/,
+    home: ['src/core/angles.ts'],
+    allowed: {'src/view/gestures.ts': otherLine},
+    hint: "wrapLongitude(value, seam) or shorterTurn(from, to) from 'core/angles'",
+  },
+  {
+    name: 'wrapLongitude definition',
+    pattern: /\b(?:function|const|let|var)\s+wrapLongitude\b/,
+    home: ['src/core/angles.ts', 'src/geodesy/sphere.ts'],
+    hint: "core/angles wrapLongitude; ./geodesy keeps a deprecated alias",
+  },
+  {
+    name: 'great-circle function definition',
+    pattern: /\b(?:function|const|let|var)\s+(?:centralAngle|initialBearing|interpolateGreatCircle|greatCircleInterpolator|destinationByAngle|toUnitVector|fromUnitVector|vectorAngle)\b/,
+    home: ['src/core/sphereMath.ts'],
+    hint: "import it from 'core/sphereMath'",
+  },
+  {
+    name: 'acos of a dot product (loses short arcs)',
+    pattern: /Math\.acos\(Math\.max\(-1,\s*Math\.min\(1,\s*(?:dot\(|\w+\s*\*\s*\w+\s*\+\s*\w+\s*\*\s*\w+\s*\+)/,
+    home: [],
+    allowed: {'src/content/seeds.ts': otherLine},
+    hint: "vectorAngle or centralAngle of 'core/sphereMath' (atan2)",
+  },
+  {
+    name: 'stream point probe',
+    pattern: /\.stream\(\{\s*point\s*\(/,
+    home: ['src/core/streamProbe.ts'],
+    allowed: {'src/overlays/caps.ts': 'probes with the postclip swapped out and compares with projection(point): a different question'},
+    hint: "streamProbe(projection, {offCanvas}) from 'core/streamProbe'",
+  },
+  {
+    name: 'graticule ranking',
+    pattern: /\[90,\s*60,\s*45,\s*30,\s*20,\s*15,\s*10,\s*5,\s*2,\s*1,/,
+    home: ['src/guides/graticuleRank.ts'],
+    hint: "import {graticuleRank} from 'guides/graticuleRank'",
+  },
+]
+
+function* files(dir: string): Generator<string> {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) yield* files(path)
+    else if (/\.(?:ts|tsx|mts)$/.test(name) && !name.endsWith('.d.ts')) yield path
+  }
+}
+
+const problems: string[] = [], used = new Set<string>()
+for (const path of files(join(root, 'src'))) {
+  const file = relative(root, path).split(sep).join('/')
+  const lines = readFileSync(path, 'utf8').split('\n')
+  for (const rule of rules) {
+    if (rule.home.includes(file)) continue
+    lines.forEach((line, i) => {
+      if (!rule.pattern.test(line)) return
+      if (rule.allowed?.[file]) {used.add(`${rule.name}|${file}`); return}
+      problems.push(`${file}:${i + 1}: ${rule.name} outside ${rule.home.join(', ') || 'any module'}; use ${rule.hint}`)
+    })
+  }
+}
+// An exception nobody needs any more is removed, so the list only shrinks.
+for (const rule of rules) for (const file of Object.keys(rule.allowed ?? {})) {
+  if (!used.has(`${rule.name}|${file}`)) problems.push(`tools/check-definitions.ts: ${file} no longer has a ${rule.name}; remove its exception`)
+}
+if (problems.length) {
+  console.error(problems.join('\n'))
+  process.exit(1)
+}
+console.log(`check-definitions: ${rules.length} rules, one definition each`)

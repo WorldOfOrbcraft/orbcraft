@@ -1,9 +1,10 @@
 // Checks for edited geometries. On the sphere edges are great-circle arcs, as d3-geo draws them; on a plane they are
 // straight segments and positions have no range.
-import {geoArea} from 'd3-geo'
+import {windPolygonForD3} from '../geodesy/sphereWinding'
 import type {Geometry, Position} from 'geojson'
 import type {LonLat, VectorFeature} from '../core/types'
 import {arcsMeet} from './sphere'
+import {RAD} from '../core/angles'
 import {ringArea2, segmentsMeet, type EditSurface} from './plane'
 
 export type ValidationCode = 'out-of-range' | 'too-few-points' | 'unclosed-ring' | 'self-intersection' | 'unsupported'
@@ -47,11 +48,14 @@ export function fixWinding(geometry: Geometry, surface: EditSurface = 'sphere'):
   return geometry
 }
 function fixRings(rings: Position[][], surface: EditSurface): Position[][] {
+  // On the sphere: the library's one winding (`windPolygonForD3`, 0.23.0). The planar figure decides, and a ring
+  // round a pole bounds the nearer cap; `geoArea > 2π` flipped polar caps and bands it could not tell.
+  if (surface !== 'plane') return windPolygonForD3(rings)
   let changed = false
   const next = rings.map((ring, i) => {
     if (ring.length < 4) return ring
-    // On the sphere a ring the wrong way round encloses the rest of it; on the plane it turns the other way.
-    const reversed = surface === 'plane' ? ringArea2(ring) > 0 : geoArea({type: 'Polygon', coordinates: [ring]}) > 2 * Math.PI
+    // On the plane a ring the wrong way round turns the other way.
+    const reversed = ringArea2(ring) > 0
     if (reversed === (i > 0)) return ring
     changed = true
     return ring.slice().reverse()
@@ -102,7 +106,6 @@ export function validateGeometry(geometry: Geometry, surface: EditSurface = 'sph
  */
 function edgeBoxes(rings: readonly Position[][], surface: EditSurface, ring: Int32Array, index: Int32Array): {box: Float64Array; axes: number} {
   const axes = surface === 'plane' ? 2 : 3, box = new Float64Array(ring.length * 2 * axes)
-  const RAD = Math.PI / 180
   let e = 0
   for (let r = 0; r < rings.length; r++) {
     const a = rings[r]

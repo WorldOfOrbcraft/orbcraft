@@ -1,6 +1,8 @@
 import {geoCircle} from 'd3-geo'
 import type {LonLat} from '../core/types'
 import type {TriaxialEllipsoid} from './triaxial'
+import {DEG, RAD, wrapLongitude} from '../core/angles'
+import {centralAngle} from '../core/sphereMath'
 
 // Day and night for any body, from the point beneath its star (the subsolar point), which the page computes from
 // whatever ephemeris or authored calendar it has: nothing here knows the Earth. The star is taken to be a point at
@@ -41,9 +43,8 @@ export function terminator(subsolar:LonLat, options:NightOptions = {}):GeoJSON.L
 /** The star's altitude above the horizon at a position, in degrees, for a given subsolar point; on `body` when given. */
 export function solarAltitude(subsolar:LonLat, at:LonLat, body?:TriaxialEllipsoid) {
   if (body) return body.altitude(subsolar, at)
-  const r = Math.PI / 180, p1 = subsolar[1] * r, p2 = at[1] * r, dl = (at[0] - subsolar[0]) * r
-  const c = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl)
-  return 90 - Math.acos(Math.max(-1, Math.min(1, c))) / r
+  // The zenith angle is the central angle (atan2: exact near the zenith and the nadir, where acos lost digits).
+  return 90 - centralAngle(subsolar, at) * DEG
 }
 /**
  * The point beneath the star (the subsolar point): where the star stands at the zenith. `star` is the direction of
@@ -55,7 +56,7 @@ export function solarAltitude(subsolar:LonLat, at:LonLat, body?:TriaxialEllipsoi
  */
 export function subsolarPoint(star:LonLat, body?:TriaxialEllipsoid):LonLat {
   if (!body || body.latitude === 'planetographic') return normalLonLat(star)
-  const r = Math.PI / 180, l = star[0] * r, p = star[1] * r, cp = Math.cos(p)
+  const r = RAD, l = star[0] * r, p = star[1] * r, cp = Math.cos(p)
   const x = body.a * body.a * cp * Math.cos(l), y = body.b * body.b * cp * Math.sin(l), z = body.c * body.c * Math.sin(p)
   return [Math.atan2(y, x) / r, Math.atan2(z, Math.sqrt(x * x + y * y)) / r]
 }
@@ -67,7 +68,7 @@ export function subsolarPoint(star:LonLat, body?:TriaxialEllipsoid):LonLat {
 export function starDirection(subsolar:LonLat, body?:TriaxialEllipsoid):LonLat {
   if (!body || body.latitude === 'planetographic') return normalLonLat(subsolar)
   const [x, y, z] = body.normal(subsolar)
-  return [Math.atan2(y, x) * 180 / Math.PI, Math.atan2(z, Math.sqrt(x * x + y * y)) * 180 / Math.PI]
+  return [Math.atan2(y, x) * DEG, Math.atan2(z, Math.sqrt(x * x + y * y)) * DEG]
 }
 /**
  * The star's declination seen from the body (the latitude of the subsolar point on a sphere, and in planetographic
@@ -76,10 +77,10 @@ export function starDirection(subsolar:LonLat, body?:TriaxialEllipsoid):LonLat {
  * Algorithms, 2nd ed., eq. 13.4 with the star on the orbit plane). Both in degrees; any body, nothing of the Earth.
  */
 export function solarDeclination(obliquity:number, solarLongitude:number) {
-  const r = Math.PI / 180
+  const r = RAD
   return Math.asin(Math.max(-1, Math.min(1, Math.sin(obliquity * r) * Math.sin(solarLongitude * r)))) / r
 }
 function normalLonLat([lon, lat]:LonLat):LonLat {
   if (!(Math.abs(lat) <= 90)) throw new RangeError('A latitude must lie between -90 and 90 degrees')
-  return [lon > 180 || lon < -180 ? ((lon + 180) % 360 + 360) % 360 - 180 : lon, lat]
+  return [lon > 180 || lon < -180 ? wrapLongitude(lon) : lon, lat]
 }

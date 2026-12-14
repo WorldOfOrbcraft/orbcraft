@@ -51,5 +51,6 @@ test('each new entry takes only what it needs', async () => {
   // 0.23.0 (docs/planar-0230.md): holes nested by /content/nestRings instead of an inline copy: +~850 B.
   expect(sizes.seeds).toBeLessThan(9400)
   expect(sizes.days).toBeLessThan(2500)
-  expect(sizes.frames).toBeLessThan(2000)
+  // 0.23.0: +0.1 kB for core/sphereMath's destination, central angle and bearing in place of inline formulas (docs/sphere-0230.md).
+  expect(sizes.frames).toBeLessThan(2150)
 }, 60000)

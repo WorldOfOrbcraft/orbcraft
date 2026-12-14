@@ -3,6 +3,7 @@ import {geoPatterson, geoPattersonRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
 import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {RAD} from '../../core/angles'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
 export const pattersonFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoPattersonRaw}
@@ -12,7 +13,6 @@ const bounds: UnitBounds = [[-3.1415926536, -1.7908571833], [3.1415926536, 1.790
 // The scale at the middle of the map for matchZoom (`centreScale`), the root of the product of the scales along the
 // parallel and the meridian at the camera's latitude: x = λ and y is d3's polynomial in φ, whose derivative is
 // 1.0148 + φ⁴ (5 · 0.23185 + φ² (7 · −0.14499 + 9 · 0.02406 φ²)); the product is that times sec φ.
-const RAD = Math.PI / 180
 /** The definition `/projections` holds for 'patterson' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'patterson', name: {en: 'Patterson', zh: '帕特森'}, family: 'cylindrical', properties: ['compromise'],

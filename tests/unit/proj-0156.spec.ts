@@ -220,15 +220,17 @@ describe('sizes against 0.15.5', () => {
     ['.', ['createProjection', 'normalizeCamera', 'registeredProjections', 'matchZoom'], 1929 - 50],
     // createProjection alone: 10 B smaller minified, within 10 B gzip.
     ['.', ['createProjection'], 1490 + 10],
-    ['.', ['normalizeCamera', 'invertPoint'], 674],
+    // 0.23.0: +86 B for the shared stream probe and the seam argument of wrapLongitude (docs/sphere-0230.md).
+    ['.', ['normalizeCamera', 'invertPoint'], 674 + 86],
     // Bun: +5 B for nodeEnvWritten, which it keeps (above); under Vite 8.4.2 registerProjection is 39 B smaller than in 0.15.8.
     ['.', ['registerProjection'], 336 + 5],
     ['./projections/mollweide', ['register'], 669 - 40],
     ['./projections/azimuthal-equal-area', ['register'], 727 - 40],
-    ['./projections/conic-conformal', ['register'], 1683 + 10],
-    ['./projections/conic-equal-area', ['register'], 1678 - 40],
+    // 0.23.0: up to +9 B each for RAD imported from core/angles (a literal, longer than Math.PI / 180) (docs/sphere-0230.md).
+    ['./projections/conic-conformal', ['register'], 1683 + 10 + 5],
+    ['./projections/conic-equal-area', ['register'], 1678 - 40 + 4],
     // 0.18.0: Miller carries its frame (#9): registerProjectionFrame and the formula, +111 B (docs/proj-0180.md).
-    ['./projections/miller', ['register'], 512 - 100 + 111],
+    ['./projections/miller', ['register'], 512 - 100 + 111 + 9],
   ])('%s %p', async (entry, symbols, most) => {
     expect(await shaken(entry, symbols)).toBeLessThanOrEqual(most)
   }, 60000)

@@ -2,6 +2,7 @@ import type {Position} from 'geojson'
 import {displace} from './kernel'
 import {acos, atan2, cos, hypot2, sin, tan} from './portableMath'
 import type {RefineSurface} from './refine'
+import {RAD} from '../core/angles'
 
 /**
  * Refinement on the sphere (#111, `/content/sphere-surface`): `refineRegionLayer(layer, {surface: sphereSurface, …})`
@@ -18,7 +19,6 @@ import type {RefineSurface} from './refine'
  */
 export const sphereSurface: RefineSurface = {name: 'sphere', length: arcDegrees, displace: displaceOnSphere}
 
-const RAD = Math.PI / 180
 
 /** Degrees of great-circle arc between two lon/lat positions. */
 function arcDegrees(a: Position, b: Position): number {

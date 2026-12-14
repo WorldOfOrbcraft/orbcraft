@@ -2,13 +2,14 @@
 import {geoCylindricalStereographic} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {RAD} from '../../core/angles'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.2214414691, -1.7071067812], [2.2214414691, 1.7071067812]]
 // The scale at the middle of the map for matchZoom (`centreScale`), the root of the product of the scales along the
 // parallel and the meridian at the camera's latitude: d3 draws x = λ cos 45° and y = (1 + cos 45°) tan(φ/2), so the
 // product is cos 45° (1 + cos 45°) / (2 cos²(φ/2) cos φ).
-const RAD = Math.PI / 180, COS45 = Math.cos(Math.PI / 4)
+const COS45 = Math.cos(Math.PI / 4)
 /** The definition `/projections` holds for 'gall-stereographic' (the same object). */
 export const definition: ProjectionDefinition = {
   id: 'gall-stereographic', name: {en: 'Gall stereographic', zh: '高尔立体圆柱'}, family: 'cylindrical', properties: ['compromise'],

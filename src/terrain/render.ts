@@ -1,4 +1,5 @@
 import {surfaceBatch} from './surface'
+import {RAD} from '../core/angles'
 import type {SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {defaultRasterCache, visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
@@ -50,7 +51,6 @@ function terrainShader(grid: ElevationGrid, style: Partial<TerrainStyle>, radius
 const slope = (height: number, low: number | null, high: number | null, run: number) =>
   low !== null && high !== null ? (high - low) / (2 * run) : low !== null ? (height - low) / run : high !== null ? (high - height) / run : 0
 const rgb = new Float64Array(3)
-const DEG = Math.PI / 180
 /** TypeScript fallback of `shade` in native/compute/kernels.rs, operation for operation. */
 function shadePoint(grid: ElevationGrid, lon: number, lat: number, stops: Float64Array, style: Readonly<HillshadeStyle>, sea: number, exaggeration: number, hillshade: boolean, radiusM: number, out: Uint8ClampedArray, o: number) {
   const height = sampleElevation(grid, lon, lat)
@@ -58,7 +58,7 @@ function shadePoint(grid: ElevationGrid, lon: number, lat: number, stops: Float6
   let shade = 1
   if (hillshade && height >= sea) {
     const [west, south, east, north] = grid.bounds, step = (east - west) / (grid.width - 1), stepLat = (north - south) / (grid.height - 1)
-    const metres = DEG * radiusM, eastWest = metres * Math.max(Math.cos(lat * DEG), .02)
+    const metres = RAD * radiusM, eastWest = metres * Math.max(Math.cos(lat * RAD), .02)
     const w = sampleElevation(grid, lon - step, lat), e = sampleElevation(grid, lon + step, lat)
     if (style.slope !== 'east-west') {
       const se = slope(height, w, e, step * eastWest), sn = slope(height, sampleElevation(grid, lon, lat - stepLat), sampleElevation(grid, lon, lat + stepLat), stepLat * metres)

@@ -2,6 +2,7 @@ import type {Geometry, Position} from 'geojson'
 import type {LonLat, Planet, VectorLayer} from '../core/types'
 import {copyGridResult, prepareKernel} from '../native/kernels'
 import type {ElevationGrid} from '../terrain/grid'
+import {RAD as rad} from '../core/angles'
 export interface PlateMotion {id: string; pole: LonLat; degreesPerMyr: number}
 export interface KinematicPlate extends PlateMotion {
   /** Centre of this plate's spherical Voronoi cell at the authored epoch. */
@@ -9,7 +10,6 @@ export interface KinematicPlate extends PlateMotion {
 }
 export interface PlateDriftResult {terrain: ElevationGrid; layers: VectorLayer[]}
 type V3 = [number, number, number]
-const rad = Math.PI / 180
 function vector([lon, lat]: LonLat): V3 {return [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)]}
 function cross(a: V3, b: V3): V3 {return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]}
 function dot(a: V3, b: V3) {return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]}

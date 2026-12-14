@@ -2,6 +2,7 @@ import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/
 import type {Camera, Pixel, ProjectionId, Viewport, ZoomLimits} from '../core/types'
 import {fitCamera} from './fit'
 import type {CameraModel} from './planeCamera'
+import {RAD, shorterTurn, wrapLongitude} from '../core/angles'
 
 /**
  * The camera model of a map of a sphere under a registered projection (0.17.0, #107): the same interface as
@@ -35,8 +36,7 @@ export function mapCameras(kind: ProjectionId): CameraModel {
  * is the whole viewport (a model's tighter one, round the world of a projection, would be turned with the map).
  */
 export function rotatingCameras(model: CameraModel): CameraModel {
-  const RAD = Math.PI / 180
-  const keep = (camera: Camera, bearing: number | undefined): Camera => bearing === undefined ? camera : {...camera, bearing: ((bearing % 360) + 540) % 360 - 180}
+  const keep = (camera: Camera, bearing: number | undefined): Camera => bearing === undefined ? camera : {...camera, bearing: wrapLongitude(bearing)}
   // A pixel turned about the middle of the viewport by −bearing: where it lies on the model's unturned view.
   const back = (camera: Camera, viewport: Viewport, x: number, y: number, about: boolean): Pixel => {
     const b = (camera.bearing ?? 0) * RAD, c = Math.cos(b), s = Math.sin(b), cx = about ? viewport.width / 2 : 0, cy = about ? viewport.height / 2 : 0
@@ -77,7 +77,7 @@ export function rotatingCameras(model: CameraModel): CameraModel {
     const camera = between(from, to, t)
     if (from.bearing === undefined && to.bearing === undefined) return camera
     const b0 = from.bearing ?? 0
-    return {...camera, bearing: b0 + ((((to.bearing ?? 0) - b0) % 360) + 540) % 360 * t - 180 * t}
+    return {...camera, bearing: b0 + shorterTurn(b0, to.bearing ?? 0) * t}
   }
   return turned
 }

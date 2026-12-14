@@ -23,16 +23,19 @@ const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
 // [entry, symbols, minified bytes in 0.15.5, a string only the new code has]
 const probes: [string, string[], number, string][] = [
-  ['./guides', ['graticule'], 1102, 'Label steps'],
-  ['./guides', ['graticule', 'graticuleText'], 1262, 'Label steps'],
+  // 0.23.0: +45 for the shared wrapLongitude of core/angles (with its seam argument) (docs/sphere-0230.md).
+  ['./guides', ['graticule'], 1102 + 45, 'Label steps'],
+  ['./guides', ['graticule', 'graticuleText'], 1262 + 45, 'Label steps'],
   ['./guides', ['terminator', 'nightHemisphere'], 500, 'Label steps'],
-  ['./guides', ['scaleBar'], 1182, 'Label steps'],
+  // 0.23.0: +240 for the shared stream probe of core/streamProbe (point call written out in `project` for speed) (docs/sphere-0230.md).
+  ['./guides', ['scaleBar'], 1182 + 240, 'Label steps'],
   // 0.18.0: +246 for the replace-features command of the topology edits (docs/edit-0180.md)
-  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8080, // 0.23.0: +39 B for the box sweep of selfIntersection (docs/planar-0230.md)
-  'keepSelection'],
+  // 0.23.0: +39 B for the box sweep of selfIntersection (docs/planar-0230.md); +1183 for the library's one winding
+  // (windPolygonForD3; d3's geoArea was external and free here) and the atan2 interpolation (docs/sphere-0230.md).
+  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8080 + 1183, 'keepSelection'],
   // 0.18.0: +190 for a list of exclusions and the snap index's hook (docs/edit-0180.md)
-  ['./editor', ['pickFeature', 'snapPointer'], 5070, // 0.23.0: +21 B, ringsContain over pointInRings of /geometry/planar
-  'keepSelection'],
+  // 0.23.0: +21 B, ringsContain over pointInRings of /geometry/planar; +429 for the shared stream probe and core/sphereMath (docs/sphere-0230.md).
+  ['./editor', ['pickFeature', 'snapPointer'], 5070 + 429, 'keepSelection'],
 ]
 for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.5`, async () => {
   const code = await bundle(entry, symbols)

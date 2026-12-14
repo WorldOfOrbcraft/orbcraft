@@ -45,7 +45,8 @@ const probes: [string, string[], number][] = [
   ['.', ['normalizeCamera'], 600],
   ['.', ['invertPoint', 'visiblePointProjector'], 800],
   ['.', ['registeredProjections'], 400],
-  ['./projections', ['measureUnitBounds'], 900],
+  // 0.23.0: +168 for destinationByAngle and the stream probe of core in place of local copies (docs/sphere-0230.md).
+  ['./projections', ['measureUnitBounds'], 1070],
   ['./editor', ['encodeProject', 'isProjectionId'], 1000],
 ]
 

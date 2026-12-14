@@ -2,6 +2,9 @@
 // shows of a map, for making only the graticule lines, tiles or labels near the view. Pure: no DOM, no data; any
 // projection with an `invert` (d3's, `createProjection`'s, a camera model's, a plane frame's).
 
+import {RAD, wrapLongitude} from '../core/angles'
+import {streamProbe} from '../core/streamProbe'
+
 /** `[[west, south], [east, north]]` in degrees (west may exceed east across the antimeridian), or a plane's units. */
 export type ViewExtent = [[west: number, south: number], [east: number, north: number]]
 
@@ -30,8 +33,7 @@ export interface ViewExtentOptions {
   kind?: 'sphere' | 'plane'
 }
 
-const RAD = Math.PI / 180
-const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
+const wrap = (lon: number) => wrapLongitude(lon)
 
 /**
  * The longitude-latitude rectangle that holds what `projection` shows on the canvas `area` (a viewport `{width,
@@ -49,15 +51,13 @@ export function viewExtent(projection: ViewExtentProjection, area: {width: numbe
   const n = Math.max(2, Math.floor(options.samples ?? 16))
   const plane = (options.kind ?? (typeof projection.rotate === 'function' ? 'sphere' : 'plane')) === 'plane'
   // Shown: through the stream when there is one (a globe's far side is not shown), else the function.
+  const probe = streamProbe(projection), at: [number, number] = [0, 0]
   let sx = NaN, sy = NaN
-  const noop = () => {}
-  const stream = typeof projection.stream === 'function'
-    ? projection.stream({point(x: number, y: number) {sx = x; sy = y}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop})
-    : null
   const shown = (lon: number, lat: number): boolean => {
-    if (stream) {sx = sy = NaN; stream.point(lon, lat)}
-    else {const at = projection([lon, lat]); sx = at ? at[0] : NaN; sy = at ? at[1] : NaN}
-    return sx === sx && sy === sy
+    at[0] = lon; at[1] = lat
+    const drawn = probe.shown(at)
+    sx = probe.x; sy = probe.y
+    return drawn
   }
   const inside = (x: number, y: number) => x >= x0 - 0.5 && x <= x1 + 0.5 && y >= y0 - 0.5 && y <= y1 + 0.5
   const tolerance = Math.max(0.5, 1e-6 * Math.max(x1 - x0, y1 - y0))

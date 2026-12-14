@@ -1,8 +1,8 @@
 // The scale at the middle of a map (`ProjectionDefinition.centreScale`), measured on its d3 projection, for a definition
 // made outside the catalogue: matchZoom measured it so at each call until 0.15.6, and reads it from the definition since.
 import type {GeoProjection} from 'd3-geo'
+import {RAD} from '../core/angles'
 
-const RAD = Math.PI / 180
 function measure(create: () => GeoProjection, latitude: number): number {
   const phi = Math.max(-89.99, Math.min(89.99, latitude)), h = 1e-4
   const projection = create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0])

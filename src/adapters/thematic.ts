@@ -1,6 +1,6 @@
-import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {FeatureCollection, MultiPolygon, Polygon} from 'geojson'
-import {wrapLongitude} from '../core/angles'
+import {RAD as radiansPerDegree} from '../core/angles'
+import {centralAngle, destinationByAngle, greatCircleInterpolator, initialBearing} from '../core/sphereMath'
 import type {LonLat, Planet, VectorFeature, VectorLayer} from '../core/types'
 import {sphericalMapCollection} from '../geometry/projectionGeometry'
 import {sampleElevation, type ElevationGridView} from '../terrain/grid'
@@ -42,13 +42,12 @@ export interface GreatCircleRoute extends NamedFeature {
   color?: string
 }
 
-const radiansPerDegree = Math.PI / 180
 
 /** Surface arcs follow the shorter great circle. Supply intermediate waypoints for antipodal routes. */
 export function greatCircleArcLayer(id: string, routes: readonly GreatCircleRoute[], stepDegrees = 3): VectorLayer {
   if (!Number.isFinite(stepDegrees) || stepDegrees < 0.1 || stepDegrees > 180) throw new Error('Arc step must be 0.1 to 180 degrees')
   return {id, visible: true, features: routes.map(({id, label, color, from, to}) => {
-    const interpolate = geoInterpolate(from, to), distance = geoDistance(from, to)
+    const interpolate = greatCircleInterpolator(from, to), distance = centralAngle(from, to)
     if (Math.PI - distance < 1e-10) throw new Error(`Route ${id} needs a waypoint between antipodal locations`)
     const segments = Math.max(1, Math.ceil(distance / (stepDegrees * radiansPerDegree)))
     const coordinates = [[...from], ...Array.from({length: segments - 1}, (_, i) => interpolate((i + 1) / segments)), [...to]]
@@ -68,23 +67,9 @@ export function gridFlowField(east: ElevationGridView, north: ElevationGridView)
   }
 }
 
-function destination([lon, lat]: LonLat, bearing: number, angle: number): LonLat {
-  const latitude = lat * radiansPerDegree
-  const sinLat = Math.sin(latitude), cosLat = Math.cos(latitude)
-  const sinAngle = Math.sin(angle), cosAngle = Math.cos(angle)
-  // Rotate in the local tangent direction, keeping the basis well-defined at the poles.
-  const north = Math.cos(bearing) * sinAngle
-  const x = cosLat * cosAngle - sinLat * north
-  const y = Math.sin(bearing) * sinAngle
-  const z = sinLat * cosAngle + cosLat * north
-  return [wrapLongitude(lon + Math.atan2(y, x) / radiansPerDegree), Math.atan2(z, Math.hypot(x, y)) / radiansPerDegree]
-}
-
-function bearing(from: LonLat, to: LonLat): number {
-  const startLat = from[1] * radiansPerDegree, endLat = to[1] * radiansPerDegree
-  const deltaLon = (to[0] - from[0]) * radiansPerDegree
-  return Math.atan2(Math.sin(deltaLon) * Math.cos(endLat), Math.cos(startLat) * Math.sin(endLat) - Math.sin(startLat) * Math.cos(endLat) * Math.cos(deltaLon))
-}
+// Bearings in radians here; the arithmetic is core/sphereMath's (0.23.0).
+const destination = (start: LonLat, bearing: number, angle: number): LonLat => destinationByAngle(start, bearing / radiansPerDegree, angle, 'west')
+const bearing = (from: LonLat, to: LonLat): number => initialBearing(from, to) * radiansPerDegree
 
 /** Trace static streamlines by sampling the current position at each step. Missing or calm cells end a path. */
 export function flowLayer(id: string, planet: Pick<Planet, 'radiusM'>, seeds: readonly FlowSeed[], field: FlowField, options: FlowOptions): VectorLayer {
@@ -108,7 +93,7 @@ export function flowLayer(id: string, planet: Pick<Planet, 'radiusM'>, seeds: re
     }
     if (trace.length < 2) continue
     const previous = trace[trace.length - 2]
-    const reverse = bearing(current, previous), headLength = Math.min(2.5 * radiansPerDegree, geoDistance(current, previous) * 0.7)
+    const reverse = bearing(current, previous), headLength = Math.min(2.5 * radiansPerDegree, centralAngle(current, previous) * 0.7)
     const head = [destination(current, reverse - Math.PI / 5, headLength), current, destination(current, reverse + Math.PI / 5, headLength)]
     features.push({id, label, stroke: color, width: 2, geometry: {type: 'MultiLineString', coordinates: [trace, head]}})
   }

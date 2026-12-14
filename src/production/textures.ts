@@ -1,6 +1,7 @@
 import type {Production} from './scene'
 import {vertexAt} from './topology'
 import {builtinPlugins, isBuiltinPalette} from './plugins'
+import {RAD} from '../core/angles'
 
 /**
  * Texture bakes on the production grid and resampled to any size. The grid has `segments + 1`
@@ -9,8 +10,6 @@ import {builtinPlugins, isBuiltinPalette} from './plugins'
  */
 
 export interface Texture {width: number; height: number; pixels: Uint8ClampedArray}
-
-const DEG = Math.PI/180
 
 function dims(scene: Production) {
   const n = scene.settings.segments
@@ -22,9 +21,9 @@ export function normalMap(scene: Production): Texture {
   const {n, width, height} = dims(scene), {normals} = scene.mesh
   const pixels = new Uint8ClampedArray(width*height*4)
   for (let row = 0; row < height; row++) {
-    const lat = (90-row*180/(n/2))*DEG, sl = Math.sin(lat), cl = Math.cos(lat)
+    const lat = (90-row*180/(n/2))*RAD, sl = Math.sin(lat), cl = Math.cos(lat)
     for (let col = 0; col < width; col++) {
-      const lon = (col*360/n-180)*DEG, so = Math.sin(lon), co = Math.cos(lon)
+      const lon = (col*360/n-180)*RAD, so = Math.sin(lon), co = Math.cos(lon)
       const v = 3*vertexAt(n,row,col), x = normals[v], y = normals[v+1], z = normals[v+2]
       // Body frame: x = cos(lat) sin(lon), y = sin(lat), z = cos(lat) cos(lon).
       const east = x*co - z*so
@@ -115,7 +114,7 @@ export function cubemap(texture: Texture, size: number): Texture[] {
       // OpenGL cube conventions: t grows downward on each face.
       const [x,y,z] = face === 0 ? [1,-t,-s] : face === 1 ? [-1,-t,s] : face === 2 ? [s,1,t] :
         face === 3 ? [s,-1,-t] : face === 4 ? [s,-t,1] : [-s,-t,-1]
-      const lon = Math.atan2(x,z)/DEG, lat = Math.atan2(y,Math.hypot(x,z))/DEG
+      const lon = Math.atan2(x,z)/RAD, lat = Math.atan2(y,Math.hypot(x,z))/RAD
       sampleGrid(texture,lon,lat,sample)
       const p = 4*(j*size+i)
       for (let k = 0; k < 4; k++) pixels[p+k] = Math.round(sample[k])
