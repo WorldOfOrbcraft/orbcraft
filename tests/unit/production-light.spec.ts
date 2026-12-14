@@ -3,6 +3,7 @@ import {compiler} from '../../src/native/compute'
 import binary from '../../src/native/rasterBinary'
 import {inspect, prepare, render} from '../../src/production'
 import {visitFaces} from '../../src/production/topology'
+import {light, space, starHash} from '../../src/production/light'
 
 interface RasterContract extends WebAssembly.Exports {
   memory: WebAssembly.Memory
@@ -12,11 +13,12 @@ interface RasterContract extends WebAssembly.Exports {
 }
 const wasm = compiler<RasterContract>(binary)()
 
-// The WebGL2 shader constants of src/production/gpu.ts. Once the GPU line lands
-// src/production/light.ts, replace this literal with an import of that table.
+// The table of src/production/light.ts (the GLSL and WGSL of every GPU backend are written from it), in the order of
+// the Rust LIGHT array.
 const expected = [
-  -.68, .44, .586, .13, 1.03, 85, 149, 218, .13, .87, 3, -.382, .247, .89, 60, 90, 1.5,
-  3, 7, 17, 10, 32, 64, 18, 6500000, 35,
+  ...light.sun, light.ambient, light.diffuse, ...light.rim.color, light.rim.base, light.rim.sun, light.rim.power,
+  ...light.glint.direction, light.glint.power, light.glint.gain, light.glint.water,
+  ...space.base, ...space.glow, space.falloff, space.star.threshold, space.star.base,
 ]
 
 test('CPU lighting and sky constants equal the WebGL2 contract', () => {
@@ -34,7 +36,7 @@ function glslStar(seed: number, x: number, y: number, width: number) {
 
 test('the CPU star field uses the WebGL2 integer hash for the same seed', () => {
   for (const seed of [0, 38, 4294967295]) for (const [x, y, w] of [[0,0,32],[17,3,1920],[1919,1079,1920],[4095,4095,4096]])
-    expect(wasm.star(seed, x, y, w) >>> 0).toBe(glslStar(seed, x, y, w))
+    expect([wasm.star(seed, x, y, w) >>> 0, starHash(seed, x + y * w)]).toEqual([glslStar(seed, x, y, w), glslStar(seed, x, y, w)])
   // Every background pixel matches the shader formula; at most 1/255 from float rounding in the halo.
   const width = 160, height = 120, seed = 7
   const scene = prepare({width, height, segments: 24, fill: .05, seed})
@@ -78,6 +80,8 @@ test('each production concept is defined in one module only', async () => {
     [/0x46546c67/, ['src/production/models.ts', 'src/production/gltf.ts']], // GLB magic: writer and reader
     [/0xedb88320/, ['src/production/containers.ts']],
     [/1664525/, []], // the old per-pixel LCG sky
+    [/(vec3|fn) orbcraft(Light|Space)\b/, ['src/production/light.ts']], // shader lighting, GLSL and WGSL
+    [/0x7feb352d|2146121005/, ['src/production/light.ts', 'native/compute/raster.rs', 'native/compute/production.rs']],
   ]
   for (const [pattern, allowed] of owners) for (const file of files) {
     if (!/\.(ts|rs)$/.test(file)) continue
