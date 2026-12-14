@@ -1,80 +1,80 @@
-import {spawn} from 'node:child_process'
-import {mkdirSync, readFileSync, writeFileSync, existsSync} from 'node:fs'
+import {mkdirSync, readFileSync, writeFileSync, existsSync, statSync} from 'node:fs'
 import {resolve, dirname, join} from 'node:path'
-import {pipeline} from 'node:stream/promises'
-import {once} from 'node:events'
 import {decodeProject} from '../editor/project'
-import {prepare, inspect, render, quad, glb, obj, fromProject, frameCount, type Recipe} from './index'
+import {prepare, inspect, fromProject, recipe, createRenderer, type Recipe} from './index'
+import {builtins, type Exporter, type Format} from './encoders'
+export type {Exporter, ExportContext, Format} from './encoders'
+export {png} from './png'
 
-type Format = 'png' | 'quad' | 'mp4' | 'glb' | 'obj'
-export interface ProductionJob {
+export interface ProductionJob<F extends string = Format> {
   name: string
   project?: string
   settings?: Partial<Recipe>
-  formats?: Format[]
+  formats?: F[]
 }
-function validate(job: ProductionJob) {
+function validate(job: ProductionJob<string>) {
   if (!job || typeof job.name !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(job.name)) throw Error('Invalid job name')
   for (const key of Object.keys(job)) if (!['name','project','settings','formats'].includes(key)) throw Error('Unknown job field: '+key)
   if (job.project !== undefined && (typeof job.project !== 'string' || !job.project)) throw Error('Invalid project path')
   if (job.settings !== undefined && (!job.settings || typeof job.settings !== 'object' || Array.isArray(job.settings))) throw Error('Invalid settings')
-  const formats = job.formats ?? ['png','quad','mp4','glb']
-  if (!Array.isArray(formats) || !formats.length || formats.some(f => !['png','quad','mp4','glb','obj'].includes(f))) throw Error('Invalid formats')
-  return new Set(formats)
-}
-async function encode(path: string, width: number, height: number, fps: number, frames: Iterable<Uint8ClampedArray>) {
-  const video = path.endsWith('.mp4')
-  const child = spawn('ffmpeg',['-v','error','-n','-f','rawvideo','-pix_fmt','rgba','-s',width+'x'+height,
-    '-r',String(fps),'-i','pipe:0',...(video ? ['-an','-c:v','libx264','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart'] : ['-frames:v','1','-update','1']),path],
-    {stdio: ['pipe','ignore','inherit'],windowsHide: true})
-  const exit = once(child,'close')
-  try {
-    const [[code]] = await Promise.all([exit,pipeline(frames,child.stdin)])
-    if (code !== 0) throw Error('FFmpeg failed for '+path)
-  } catch (error) {
-    child.kill()
-    throw error
-  }
+  if (job.settings) recipe(job.settings)
+  if (job.formats !== undefined && (!Array.isArray(job.formats) || !job.formats.length)) throw Error('Invalid formats')
 }
 
-/** Jobs run in order with backpressure. No full movie buffer or implicit overwrites. */
-export async function produce(jobs: ProductionJob[], directory: string, root = process.cwd(), inspectOnly = false) {
-  if (!Array.isArray(jobs) || !jobs.length) throw Error('Expected a non-empty job list')
-  const names = new Set<string>()
-  const plans = jobs.map(job => {
-    const formats = validate(job)
-    const folder = resolve(directory,job.name)
-    if (names.has(job.name.toLowerCase()) || (!inspectOnly && existsSync(folder))) throw Error('Output already exists: '+folder)
-    names.add(job.name.toLowerCase())
-    return {folder,formats,job}
-  })
-  const reports = []
-  for (const {folder,formats,job} of plans) {
-    const project = job.project ? decodeProject(readFileSync(resolve(root,job.project),'utf8')) : undefined
-    const scene = prepare({...project && fromProject(project), ...job.settings},project?.terrain)
-    const report = inspect(scene), r = scene.settings
-    if (!report.valid) throw Error('Mesh failed inspection: '+job.name)
-    const outputs = [...formats].map(format => format === 'quad' ? 'quad.png' : 'planet.'+format)
-    const result = {name: job.name,project: project?.planet.id,settings: r,report,outputs}
-    reports.push(result)
-    if (inspectOnly) continue
-    mkdirSync(directory,{recursive: true})
-    mkdirSync(folder)
-    const save = (file: string, bytes: Uint8Array | string) => writeFileSync(join(folder,file),bytes,{flag: 'wx'})
-    if (formats.has('glb')) save('planet.glb',glb(scene))
-    if (formats.has('obj')) save('planet.obj',obj(scene))
-    if (formats.has('png')) await encode(join(folder,'planet.png'),r.width,r.height,1,[render(scene)])
-    if (formats.has('quad')) await encode(join(folder,'quad.png'),768,768,1,[quad(scene)])
-    if (formats.has('mp4')) {
-      function* frames() {
-        for (let i = 0; i < frameCount(r); i++) yield render(scene,i)
-      }
-      await encode(join(folder,'planet.mp4'),r.width,r.height,r.fps,frames())
-    }
-    save('manifest.json',JSON.stringify(result,null,2)+'\n')
+/** Instance-local exporters. Only host code registers writers; JSON selects known names. */
+export function createProducer<K extends string = never>(extra?: Record<K,Exporter>) {
+  const registry = new Map<string,Exporter>(Object.entries(builtins))
+  for (const [key,writer] of Object.entries<Exporter>(extra ?? {})) {
+    if (!/^[a-z][a-z0-9_-]*$/.test(key) || registry.has(key)) throw Error('Invalid or duplicate format: '+key)
+    if (!/^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(writer.filename) || writer.filename.toLowerCase() === 'manifest.json' ||
+        typeof writer.write !== 'function') throw Error('Invalid exporter: '+key)
+    registry.set(key,{filename:writer.filename,write:writer.write.bind(writer)})
   }
-  return reports
+  return async function produce(jobs: ProductionJob<K | Format>[], directory: string, root = process.cwd(), inspectOnly = false) {
+    if (!Array.isArray(jobs) || !jobs.length) throw Error('Expected a non-empty job list')
+    const names = new Set<string>()
+    const plans = jobs.map(job => {
+      validate(job)
+      const folder = resolve(directory,job.name)
+      if (names.has(job.name.toLowerCase()) || (!inspectOnly && existsSync(folder))) throw Error('Output already exists: '+folder)
+      names.add(job.name.toLowerCase())
+      const formats = new Set<string>(job.formats ?? ['png','quad','mp4','glb'])
+      const writers = [...formats].map(key => {
+        const writer = registry.get(key)
+        if (!writer) throw Error('Unknown format: '+key)
+        return writer
+      })
+      const outputs = writers.map(w => w.filename)
+      if (new Set(outputs.map(s => s.toLowerCase())).size !== outputs.length) throw Error('Duplicate output filename')
+      return {folder,writers,job,outputs}
+    })
+    const reports = []
+    for (const {folder,writers,job,outputs} of plans) {
+      const project = job.project ? decodeProject(readFileSync(resolve(root,job.project),'utf8')) : undefined
+      const scene = prepare({...project && fromProject(project), ...job.settings},project?.terrain)
+      const report = inspect(scene)
+      if (!report.valid) throw Error('Mesh failed inspection: '+job.name)
+      const metadata: Record<string,unknown> = {}
+      const result = {name: job.name,project: project?.planet.id,settings: scene.settings,report,outputs,metadata}
+      reports.push(result)
+      if (inspectOnly) continue
+      mkdirSync(directory,{recursive: true})
+      mkdirSync(folder)
+      let renderer: ReturnType<typeof createRenderer> | undefined
+      for (const writer of writers) {
+        const path = join(folder,writer.filename)
+        const details = await writer.write({scene,path,get renderer() {return renderer ??= createRenderer(scene)}})
+        const asset = statSync(path)
+        if (!asset.isFile() || !asset.size) throw Error('Empty asset: '+path)
+        if (details) metadata[writer.filename] = details
+      }
+      writeFileSync(join(folder,'manifest.json'),JSON.stringify(result,null,2)+'\n',{flag:'wx'})
+    }
+    return reports
+  }
 }
+export const produce = createProducer()
+
 export async function main(args: string[]) {
   const [mode,file,output] = args
   if (!mode || mode === '--help' || mode === '-h') {
