@@ -270,6 +270,15 @@ const probes: Probe[] = [
   ['/bundler storeCompressed', './bundler', ['storeCompressed']],
   ['/site uploadSize', './site', ['uploadSize']],
   ['/site loadSiteConfig', './site', ['loadSiteConfig']],
+  // 0.23.0 lib-raster-0230: terrain colour, hillshade, generators and WASM capability.
+  ['/terrain renderTerrain', './terrain', ['renderTerrain']],
+  ['/terrain generateTerrain', './terrain', ['generateTerrain']],
+  ['/terrain detailPixels', './terrain', ['detailPixels']],
+  ['/terrain sampleElevation', './terrain', ['sampleElevation']],
+  ['/terrain renderElevationPalette', './terrain', ['renderElevationPalette']],
+  ['/terrain/value-noise valueNoiseGenerator', './terrain/value-noise', ['valueNoiseGenerator']],
+  ['/native hasWasm', './native', ['hasWasm']],
+  ['/three PlanetObject', './three', ['PlanetObject']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

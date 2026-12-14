@@ -17,7 +17,11 @@ export function defineElevationGrid(grid: ElevationGrid): ElevationGrid {
   if (!Number.isInteger(grid.width) || !Number.isInteger(grid.height) || grid.width < 2 || grid.height < 2 || grid.values.length !== grid.width * grid.height || !grid.bounds.every(Number.isFinite) || west >= east || south >= north || south < -90 || north > 90 || east - west > 360) throw new Error('Invalid elevation grid dimensions or bounds')
   return grid
 }
-/** Bilinear sampling; missing coverage remains transparent, never zero-filled. */
+/** Bilinear sampling; missing coverage remains transparent, never zero-filled.
+ * The one TypeScript grid sampler. Contract shared with native/compute/sample.rs
+ * and `gridUV` in src/three/material.ts: nodes span the bounds inclusively, a
+ * longitude outside them shifts by whole turns toward their centre, and every
+ * corner must be finite and not `noData` (tests/unit/raster-contract.spec.ts). */
 export function sampleElevation(grid: ElevationGridView, longitude: number, latitude: number, method: 'bilinear' | 'nearest' = 'bilinear'): number | null {
   const bounds = grid.bounds, west = bounds[0], south = bounds[1], east = bounds[2], north = bounds[3]
   const lon = longitude >= west && longitude <= east ? longitude : longitude + 360 * Math.round(((west + east) / 2 - longitude) / 360)
@@ -25,9 +29,16 @@ export function sampleElevation(grid: ElevationGridView, longitude: number, lati
   const width = grid.width, values = grid.values, noData = grid.noData
   const x = (lon - west) / (east - west) * (width - 1), y = (north - latitude) / (north - south) * (grid.height - 1)
   if (method === 'nearest') {const value = values[Math.round(y) * width + Math.round(x)]; return Number.isFinite(value) && value !== noData ? value : null}
-  const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.ceil(x), y1 = Math.ceil(y)
-  const a = values[y0 * width + x0], b = values[y0 * width + x1], c = values[y1 * width + x0], d = values[y1 * width + x1]
-  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || !Number.isFinite(d) || a === noData || b === noData || c === noData || d === noData) return null
+  const value = bilinearAt(values, width, x, y, noData)
+  return value === value ? value : null
+}
+
+/** Bilinear value at fractional column `x` and row `y` (both ≥ 0, inside the
+ * field) of a row-major field starting at `offset`; NaN when a corner is missing. */
+export function bilinearAt(values: ArrayLike<number>, width: number, x: number, y: number, noData?: number, offset = 0): number {
+  const x0 = Math.floor(x), y0 = Math.floor(y), top = offset + y0 * width, bottom = offset + Math.ceil(y) * width, x1 = Math.ceil(x)
+  const a = values[top + x0], b = values[top + x1], c = values[bottom + x0], d = values[bottom + x1]
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || !Number.isFinite(d) || a === noData || b === noData || c === noData || d === noData) return NaN
   const tx = x - x0, ty = y - y0
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
 }

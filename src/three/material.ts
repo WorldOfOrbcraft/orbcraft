@@ -1,6 +1,14 @@
 import * as THREE from 'three'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
+import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/palette'
+import {RELIEF_HILLSHADE, type HillshadeStyle} from '../terrain/hillshade'
+/** Most elevation palette stops the GPU terrain accepts. */
+export const MAX_GPU_PALETTE_STOPS = 16
+const srgb = (color: THREE.ColorRepresentation): PaletteColor => {
+  const c = new THREE.Color(color).getRGB({r: 0, g: 0, b: 0}, THREE.SRGBColorSpace)
+  return [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)]
+}
 const gridGLSL = `
 vec2 gridLonLat(vec3 n) {
   return degrees(vec2(atan(n.x,n.z),asin(clamp(n.y,-1.,1.))));
@@ -34,15 +42,10 @@ function paletteTexture(layer: Exclude<SurfaceLayer, {kind: 'imagery'}>): THREE.
   const rows = layer.kind === 'classes' ? 64 : 4
   const values = new Uint8Array(64 * rows * 4)
   if (layer.kind === 'classes') {
-    for (const [key, color] of Object.entries(layer.colors)) {const id = Number(key); if (!Number.isInteger(id) || id < 0 || id >= 4096) throw Error('Class id must be an integer from 0 to 4095'); const c = new THREE.Color(color); values.set([c.r * 255, c.g * 255, c.b * 255, 255], id * 4)}
+    for (const [key, color] of Object.entries(layer.colors)) {const id = Number(key); if (!Number.isInteger(id) || id < 0 || id >= 4096) throw Error('Class id must be an integer from 0 to 4095'); values.set([...srgb(color), 255], id * 4)}
   } else {
-    const stops = layer.palette.map(value => new THREE.Color(value))
-    const c = new THREE.Color()
-    for (let i = 0; i < 256; i++) {
-      const t = i / 255 * (stops.length - 1), index = Math.floor(t)
-      c.copy(stops[index]).lerp(stops[Math.min(index + 1, stops.length - 1)], t - index)
-      values.set([c.r * 255, c.g * 255, c.b * 255, 255], i * 4)
-    }
+    // sRGB bytes interpolated in sRGB, as the CPU compositor does; the shader decodes them.
+    scalarPaletteTable(layer.palette.map(srgb), 256, values)
   }
   const texture = new THREE.DataTexture(values, 64, rows)
   texture.minFilter = texture.magFilter = THREE.NearestFilter; texture.needsUpdate = true; return texture
@@ -65,6 +68,8 @@ export function createSurfaceMaterial() {
   const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
     terrain: {value: empty}, terrainBox: {value: new THREE.Vector4(-180, -90, 180, 90)}, terrainSize: {value: new THREE.Vector2(2, 2)},
     radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
+    terrainStops: {value: Array.from({length: MAX_GPU_PALETTE_STOPS}, () => new THREE.Vector4())}, terrainStopCount: {value: 0},
+    hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0},
   }
   for (let i = 0; i < 4; i++) {
     uniforms[`overlay${i}`] = {value: empty}; uniforms[`palette${i}`] = {value: empty}
@@ -83,7 +88,7 @@ export function createSurfaceMaterial() {
     value.r=mix(value.r,other.r,mix${i});value.g=min(value.g,other.g)*qb.z;}
     float id=style.x<1.5?floor(clamp((value.r-style.y)/(style.z-style.y),0.,1.)*255.+.5):floor(value.r+.5);
     vec4 c=texture2D(palette${i},vec2((mod(id,64.)+.5)/64.,(floor(id/64.)+.5)/(style.x<1.5?4.:64.)));
-    color=mix(color,c.rgb,step(.999,value.g)*c.a*style.w);
+    color=mix(color,sRGBTransferEOTF(vec4(c.rgb,1.)).rgb,step(.999,value.g)*c.a*style.w);
     }
     }
   }`).join('\n')
@@ -99,14 +104,54 @@ export function createSurfaceMaterial() {
     gl_Position=projectionMatrix*modelViewMatrix*vec4(n*r,1.);}
   `, fragmentShader: `
     precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
-    uniform float seaLevel,lighting,hasTerrain,hasLayers; uniform vec3 lightDirection,baseColor; varying vec3 direction; ${declarations} ${gridGLSL}
+    uniform float seaLevel,lighting,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
+    uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL}
+    // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
+    vec3 terrainColor(float e){
+      vec3 color=terrainStops[0].rgb;
+      if(e<=terrainStops[0].w)return color;
+      for(int i=1;i<${MAX_GPU_PALETTE_STOPS};i++){
+        if(float(i)>=terrainStopCount)break;
+        vec4 lo=terrainStops[i-1],hi=terrainStops[i];
+        if(e<=hi.w)return mix(lo.rgb,hi.rgb,(e-lo.w)/(hi.w-lo.w));
+        color=hi.rgb;
+      }
+      return color;
+    }
+    float terrainAt(vec2 c,out float ok){vec3 q=gridUV(c,terrainBox,terrainSize);vec4 h=texture2D(terrain,q.xy);ok=q.z*step(.999,h.g);return h.r;}
+    float terrainSlope(float lo,float okLo,float hi,float okHi,float center,float run){
+      if(okLo>0.&&okHi>0.)return (hi-lo)/(2.*run);
+      if(okLo>0.)return (center-lo)/run;
+      if(okHi>0.)return (hi-center)/run;
+      return 0.;
+    }
+    float terrainShade(vec2 c,float center){
+      vec2 stepDeg=(terrainBox.zw-terrainBox.xy)/(terrainSize-1.);
+      float metres=radians(1.)*radiusM,eastWest=metres*max(cos(radians(c.y)),.02);
+      float okW,okE,okS,okN;
+      float w=terrainAt(c-vec2(stepDeg.x,0.),okW),e=terrainAt(c+vec2(stepDeg.x,0.),okE);
+      float se,sn=0.;
+      if(hillClamp.z>0.){
+        float s=terrainAt(c-vec2(0.,stepDeg.y),okS),nn=terrainAt(c+vec2(0.,stepDeg.y),okN);
+        se=terrainSlope(w,okW,e,okE,center,stepDeg.x*eastWest);
+        sn=terrainSlope(s,okS,nn,okN,center,stepDeg.y*metres);
+      }else{
+        if(okW*okE<=0.)return 1.;
+        se=(e-w)/(2.*stepDeg.x*eastWest);
+      }
+      se*=exaggeration;sn*=exaggeration;
+      return clamp((hillLight.z-hillLight.x*se-hillLight.y*sn)/sqrt(1.+se*se+sn*sn),hillClamp.x,hillClamp.y);
+    }
     void main(){vec3 n=normalize(direction);vec3 color=baseColor;
     if(hasTerrain+hasLayers>0.){
     vec2 coord=gridLonLat(n);
     if(hasTerrain>0.){
     vec3 q=gridUV(coord,terrainBox,terrainSize);vec4 h=texture2D(terrain,q.xy);
-    float elevation=h.r-seaLevel;float land=step(0.,elevation);color=mix(mix(vec3(.025,.09,.18),vec3(.12,.37,.49),clamp(1.+elevation/6000.,0.,1.)),mix(vec3(.22,.38,.19),vec3(.78,.72,.60),clamp(elevation/5000.,0.,1.)),land);
-    color=mix(baseColor,color,q.z*step(.999,h.g));
+    float elevation=h.r-seaLevel;
+    vec3 srgb=terrainColor(elevation);
+    if(hillshadeOn>0.&&elevation>=0.)srgb*=terrainShade(coord,h.r);
+    // Palettes are sRGB bytes (as on Canvas): shade there, then decode to the linear working space.
+    color=mix(baseColor,sRGBTransferEOTF(vec4(min(srgb,1.),1.)).rgb,q.z*step(.999,h.g));
     }
     if(hasLayers>0.){
       ${overlays}
@@ -170,11 +215,23 @@ export function createSurfaceMaterial() {
     }
     return texture
   }
+  function setTerrainStyle(style: {palette?: string | ElevationPalette; hillshade?: boolean | HillshadeStyle} = {}) {
+    const stops = elevationPalette(style.palette)
+    if (stops.length > MAX_GPU_PALETTE_STOPS) throw Error(`The GPU terrain accepts up to ${MAX_GPU_PALETTE_STOPS} palette stops`)
+    stops.forEach(([value, [r, g, b]], i) => (uniforms.terrainStops.value as THREE.Vector4[])[i].set(r / 255, g / 255, b / 255, value))
+    uniforms.terrainStopCount.value = stops.length
+    const hill = style.hillshade === true ? RELIEF_HILLSHADE : style.hillshade || undefined
+    uniforms.hillshadeOn.value = +!!hill
+    if (hill) {uniforms.hillLight.value.set(...hill.light); uniforms.hillClamp.value.set(hill.clamp[0], hill.clamp[1], hill.slope === 'east-west' ? 0 : 1)}
+  }
+  setTerrainStyle()
   function prune<K>(cache: Map<K, THREE.DataTexture>, used: Set<THREE.DataTexture>) {
     for (const [key, texture] of cache) if (!used.has(texture)) {texture.dispose(); cache.delete(key)}
   }
   return {
     material,
+    /** Palette (default 'relief', as on Canvas maps) and hillshade (default off) of the terrain colours. */
+    setTerrainStyle,
     setTerrain(grid: ElevationGrid | undefined, radiusM: number) {
       const next = grid ?? emptyGrid
       const runs = gridEditRuns(terrainGrid, next)
