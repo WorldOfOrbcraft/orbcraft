@@ -2,21 +2,14 @@
 // like the Canvas kernel (src/terrain/palette.ts, hillshade.ts). Each case turns the globe so that a
 // target point faces the camera and reads the centre pixel, with global lighting off.
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {openFixture} from './server'
 
 import '../fixtures/terrain-gpu-types'
 
 test('GLSL terrain palette and hillshade match the CPU contract', async ({page}) => {
   test.setTimeout(120000)
-  const server = await createServer({configFile: false, publicDir: false, optimizeDeps: {noDiscovery: true, include: []}, server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/terrain-gpu.ts', deps: []}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('console', message => message.type() === 'error' && errors.push(message.text()))
-    const url = new URL('/terrain-gpu', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body: `<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/terrain-gpu.ts"></script>`}))
-    await page.goto(url)
     await expect(page.locator('#host')).toHaveText('ready', {timeout: 60000})
     const cases: {lon: number; lat: number; hillshade: boolean; palette: string}[] = []
     for (const palette of ['relief', 'basalt']) for (const hillshade of [false, true])

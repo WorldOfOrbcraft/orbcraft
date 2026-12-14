@@ -2,6 +2,8 @@
 // Sources are imported directly: since 0.23 every synchronous kernel is a base64 module, so no
 // Vite `?url&inline` plugin is needed under Bun.
 import {test, expect} from 'bun:test'
+import {lcg} from '../fixtures/random'
+import {palettes as productionPalettes, paletteStops} from '../../src/production/plugins'
 import {readFileSync, readdirSync} from 'node:fs'
 import {geoMollweideRaw} from 'd3-geo-projection'
 import {sampleElevation, bilinearAt, type ElevationGrid} from '../../src/terrain/grid.ts'
@@ -17,7 +19,7 @@ import {hasWasm, nativeKernels} from '../../src/native/index.ts'
 import {mollweideFrame} from '../../src/projections/by-id/mollweide.ts'
 import {mollweideRaw} from '../../src/projections/raws.ts'
 
-const random = (seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
+const random = lcg
 type Bounds = [number, number, number, number]
 const grid = (width: number, height: number, bounds: Bounds, value: (x: number, y: number) => number, noData?: number): ElevationGrid =>
   ({width, height, bounds, noData, values: Float32Array.from({length: width * height}, (_, i) => value(i % width, Math.floor(i / width)))})
@@ -92,13 +94,9 @@ test('group 8: elevation palettes: registry, TypeScript and Rust colours agree f
 })
 
 test('group 8: the production palettes are the registry palettes', () => {
-  // src/production/materials.ts keeps its own table until the production line switches to the registry.
-  const source = readFileSync('src/production/materials.ts', 'utf8')
-  const hex = (name: string) => [...source.match(new RegExp(name + ': \\[([^\\]]+)\\]'))![1].matchAll(/0x([0-9a-f]{6})/g)].map(m => parseInt(m[1], 16))
-  const stops = JSON.parse(source.match(/const stops = (\[[^\]]+\])/)![1])
   for (const [name, palette] of [['archipelago', archipelagoPalette], ['basalt', basaltPalette], ['ice', icePalette]] as const) {
-    expect(palette.map(s => s[0])).toEqual(stops)
-    expect(palette.map(([, [r, g, b]]) => r << 16 | g << 8 | b)).toEqual(hex(name))
+    expect(palette.map(s => s[0])).toEqual([...paletteStops])
+    expect(palette.map(([, [r, g, b]]) => r << 16 | g << 8 | b)).toEqual([...productionPalettes[name]])
   }
 })
 
