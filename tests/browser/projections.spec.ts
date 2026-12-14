@@ -1,15 +1,15 @@
 import {test, expect} from '@playwright/test'
-import {preview} from 'vite'
+import {previewServer} from './server'
 import {coreProjectionIds, extendedProjectionIds} from '../../src/core/projectionIds.ts'
 
 test('the demo lists every projection of the catalogue and switches to each without an error', async ({page}) => {
   test.setTimeout(180_000)
-  const server = await preview({configFile: false, build: {outDir: 'demo-dist'}, preview: {host: '127.0.0.1', port: 0}})
+  const server = await previewServer('demo-dist')
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => {if (message.type() === 'error') errors.push(message.text())})
   try {
-    await page.goto(server.resolvedUrls!.local[0])
+    await page.goto(server.url())
     const select = page.getByLabel('投影')
     const ids = await select.locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))
     expect(ids).toEqual([...coreProjectionIds, ...extendedProjectionIds])

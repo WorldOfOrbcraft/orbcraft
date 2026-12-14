@@ -2,13 +2,11 @@ import {expect, test} from 'bun:test'
 import type {Topology, TopoGeometry, MeshFilter} from '../../src/data/topojson'
 import * as client from 'topojson-client'
 import {topoFeature, topoMesh, TopoJsonError} from '../../dist/data-topojson.js'
+import {lcg as random} from '../fixtures/random'
 
 // Topologies are built here from a grid of cells that share their edges, and read both by the functions under test
 // and by topojson-client, the reference reader of the TopoJSON specification.
 
-function random(seed: number) {
-  return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
-}
 
 /**
  * A topology of columns × rows cells, each edge one arc with a midpoint, cells grouped at random into Polygon and

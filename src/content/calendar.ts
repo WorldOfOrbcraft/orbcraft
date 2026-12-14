@@ -1,4 +1,5 @@
 import type {AgeInterval, Calendar, LocalizedText, OrdinalCalendar, OrdinalEra, TimeAxis, TimeSystem} from './types'
+import {localized} from './evidence'
 import {localeNumber} from './numberFormat'
 
 /**
@@ -8,7 +9,7 @@ import {localeNumber} from './numberFormat'
  */
 
 type Lang = keyof LocalizedText
-const text = (t: LocalizedText, language: Lang) => (language === 'zh' ? t.zh : undefined) ?? t.en
+const text = localized
 const locale = (language: Lang) => language === 'zh' ? 'zh-CN' : 'en-US'
 function trim(value: number, digits: number): string {return Number(value.toFixed(digits)).toString()}
 

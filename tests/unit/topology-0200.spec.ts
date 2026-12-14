@@ -11,11 +11,8 @@ import {roundingGuard, roundingGuardWith} from '../../src/content/repair.ts'
 import {isSeamStep, splitAtAntimeridian, splitLayerAtAntimeridian} from '../../src/content/antimeridian.ts'
 import {transformRegionLayer} from '../../src/content/transform.ts'
 import {extractLakes, fillDepressions, flowDirectionsD8} from '../../src/simulation/hydrology.ts'
+import {lcg as generator} from '../fixtures/random'
 
-function generator(seed: number) {
-  let s = seed >>> 0
-  return () => {s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32}
-}
 const layerFields = {id: 'cells', title: {en: 'Cells'}, claims: []}
 const box = (x0: number, y0: number, x1: number, y1: number) => ({type: 'Polygon' as const, coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]})
 /** Every ring of a layer turned to start `k(ring)` vertices later; the geometry is the same. */

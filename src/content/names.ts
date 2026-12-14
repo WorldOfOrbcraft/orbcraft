@@ -2,6 +2,18 @@ import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from './typ
 
 /** Name standings, the best attested first. */
 export const NAME_STANDINGS: readonly NameStanding[] = ['original', 'official', 'published', 'customary', 'editorial']
+/**
+ * How each standing reads (0.23.0, docs/interact-0230.md): the one table `NameList` (`nameStandingLabels`) and
+ * `NameCard` (`nameCardLabels.standing`) show; both names are this object. Pages pass their own words through the
+ * components' `labels` rather than changing it.
+ */
+export const NAME_STANDING_LABELS: Record<NameStanding, LocalizedText> = {
+  original: {en: 'Original', zh: '原名'},
+  official: {en: 'Official translation', zh: '官方译名'},
+  published: {en: 'Published translation', zh: '出版译名'},
+  customary: {en: 'Customary', zh: '通行译名'},
+  editorial: {en: 'Coined by this site', zh: '本站自拟'},
+}
 const RANK = new Map<string, number>(NAME_STANDINGS.map((standing, i) => [standing, i]))
 /** A BCP 47 tag as far as its shape goes: `en`, `zh-Hans`, `zh-Hant-TW`, `x-fan`. */
 export const LANGUAGE_TAG = /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/

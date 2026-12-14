@@ -6,15 +6,9 @@ import {
   greatCircleLongitudesAt, initialBearing, interpolateGreatCircle, rhumbBearing, rhumbDestination, rhumbDistance,
   sphereArea, sphereBounds, sphereCentroid, sphereContains, sphereDestination, sphereDistance, sphereLength,
 } from '../../src/geodesy/index.ts'
+import {mulberry32 as rng} from '../fixtures/random'
 
 const R = 6371008.8, rad = Math.PI / 180
-/** The same small generator the other tests use, so runs see the same cases. */
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6D2B79F5) | 0
-  let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-  return ((t ^ t >>> 14) >>> 0) / 4294967296
-}
 const randomPoint = (r: () => number) => [r() * 360 - 180, Math.asin(2 * r() - 1) / rad]
 const angleGap = (a: number, b: number) => {const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d)}
 const deepFreeze = <T>(x: T): T => {if (Array.isArray(x) || (x && typeof x === 'object')) {Object.values(x).forEach(deepFreeze); Object.freeze(x)} return x}

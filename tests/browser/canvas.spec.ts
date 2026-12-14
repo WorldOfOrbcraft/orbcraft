@@ -1,28 +1,21 @@
 import {test, expect} from '@playwright/test'
-import {createServer, preview} from 'vite'
+import {REACT_MAP_DEPS, openFixture, previewServer} from './server'
 
 test('changing only vector selection leaves the terrain preview and worker idle', async ({page}) => {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'd3-geo']},
-    server: {host: '127.0.0.1', port: 0}})
+  await page.addInitScript(() => {
+    window.terrainWork = {renders: 0, paints: 0}
+    const post = Worker.prototype.postMessage, put = CanvasRenderingContext2D.prototype.putImageData
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === 'render') window.terrainWork.renders++
+      return Reflect.apply(post, this, [message, ...rest])
+    }
+    CanvasRenderingContext2D.prototype.putImageData = function (...args: [ImageData, number, number, ...number[]]) {
+      window.terrainWork.paints++
+      return Reflect.apply(put, this, args)
+    }
+  })
+  const server = await openFixture(page, {script: '/tests/fixtures/canvas-selection.tsx', deps: REACT_MAP_DEPS})
   try {
-    await server.listen()
-    await page.addInitScript(() => {
-      window.terrainWork = {renders: 0, paints: 0}
-      const post = Worker.prototype.postMessage, put = CanvasRenderingContext2D.prototype.putImageData
-      Worker.prototype.postMessage = function (message, ...rest) {
-        if (message.type === 'render') window.terrainWork.renders++
-        return Reflect.apply(post, this, [message, ...rest])
-      }
-      CanvasRenderingContext2D.prototype.putImageData = function (...args: [ImageData, number, number, ...number[]]) {
-        window.terrainWork.paints++
-        return Reflect.apply(put, this, args)
-      }
-    })
-    const url = new URL('/canvas-selection', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/canvas-selection.tsx"></script>'}))
-    await page.goto(url)
     await expect(page.locator('canvas[data-frame]')).toBeVisible()
     const vector = page.locator('canvas[data-render-count]')
     const before = await vector.getAttribute('data-render-count')
@@ -34,9 +27,9 @@ test('changing only vector selection leaves the terrain preview and worker idle'
 })
 
 test('drag updates the controlled camera, drawing and geographic pick', async ({page}) => {
-  const server = await preview({configFile: false, build: {outDir: 'demo-dist'}, preview: {host: '127.0.0.1', port: 0}})
+  const server = await previewServer('demo-dist')
   try {
-    await page.goto(server.resolvedUrls!.local[0])
+    await page.goto(server.url())
     const canvas = page.locator('canvas[data-camera]')
     const readout = page.getByTestId('camera-readout')
     await expect(readout).toContainText('0.00° N / 0.00° E')

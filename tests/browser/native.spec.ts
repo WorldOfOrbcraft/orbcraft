@@ -1,10 +1,10 @@
 import {test, expect} from '@playwright/test'
-import {preview} from 'vite'
+import {previewServer} from './server'
 
 test('published simulation worker diffuses finite neighbors and preserves missing nodes', async ({page}) => {
-  const server = await preview({configFile: false, build: {outDir: 'dist'}, preview: {host: '127.0.0.1', port: 0}})
+  const server = await previewServer('dist')
   try {
-    await page.goto(new URL('simulation.js', server.resolvedUrls!.local[0]).href)
+    await page.goto(new URL('simulation.js', server.url()).href)
     const values = await page.evaluate(async () => {
       const {runSimulation} = await import('/simulation.js')
       const grid: import('../../src/core/types').ElevationGrid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,-9999), noData: -9999}
@@ -18,9 +18,9 @@ test('published simulation worker diffuses finite neighbors and preserves missin
 })
 
 test('published simulation worker runs illustrative drainage and climate jobs', async ({page}) => {
-  const server = await preview({configFile: false, build: {outDir: 'dist'}, preview: {host: '127.0.0.1', port: 0}})
+  const server = await previewServer('dist')
   try {
-    await page.goto(new URL('simulation.js', server.resolvedUrls!.local[0]).href)
+    await page.goto(new URL('simulation.js', server.url()).href)
     const summary = await page.evaluate(async () => {
       const {runSimulation, analyzeDrainage, illustrativeClimate} = await import('/simulation.js')
       const width = 73, height = 37, values = new Float32Array(width * height)

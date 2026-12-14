@@ -1,9 +1,7 @@
 import {expect, test} from 'bun:test'
 import {parseDelimited, readPointTable, readGpx, readKml, parseXml, strictNumber, PointFormatError, XmlError} from '../../dist/data-points.js'
+import {lcg as random} from '../fixtures/random'
 
-function random(seed: number) {
-  return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
-}
 const escapeXml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 test('parseDelimited reads RFC 4180 records: quotes, doubled quotes, line breaks in fields, CRLF and a BOM', () => {

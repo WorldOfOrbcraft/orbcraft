@@ -1,18 +1,10 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {openFixture} from './server'
 
 test('a search index built in slices is the same index, without the long task of building it whole', async ({page}) => {
   test.setTimeout(120000)
-  const server = await createServer({configFile: false, publicDir: false, optimizeDeps: {noDiscovery: true, include: []}, server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/search-slices.ts', path: '/search-slices', deps: []}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('console', message => message.type() === 'error' && errors.push(message.text()))
-    const url = new URL('/search-slices', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/search-slices.ts"></script>'}))
-    await page.goto(url)
     await expect(page.locator('#host')).toHaveText('ready')
 
     // A phone: the processor four times slower.

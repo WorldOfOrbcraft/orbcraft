@@ -3,18 +3,9 @@ import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoOrthographic, geoPath} from 'd3-geo'
 import {drawRegions, planeFrameProjection, warmRegionPaths} from '../../src/overlays/regions.ts'
 import {drawPlaneRegions, warmPlaneRegionPaths} from '../../src/overlays/regionDraw.ts'
+import {mulberry32} from '../fixtures/random'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
-/** A Path2D that keeps the calls d3 makes on it. */
-class Recorded {
-  calls: (string | number)[]
-  beginPath() {}
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
-  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
-}
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
 afterAll(() => {globalThis.Path2D = before})
@@ -41,8 +32,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** Seeded plane layers and views: regions with holes and several parts across a frame, drawn panned, zoomed, clipped and under canvas transforms. */
 function planeViews(count: number, seed: number) {
-  let s = seed
-  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const random = mulberry32(seed)
   const ring = (cx: number, cy: number, r: number, n: number, turn: number) => {
     const out = []
     for (let i = 0; i < n; i++) {const a = turn * i / n * 2 * Math.PI, reach = r * (0.6 + 0.4 * random()); out.push([cx + reach * Math.cos(a), cy + reach * Math.sin(a)])}

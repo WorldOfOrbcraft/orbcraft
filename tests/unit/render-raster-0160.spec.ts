@@ -1,4 +1,5 @@
-import {pair} from './raster-ports'
+import {pair} from '../fixtures/ports'
+import {installOffscreenCanvas} from '../fixtures/canvas'
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoPath} from 'd3-geo'
 import {decodeRecords, encodeRecords} from '../../src/content/index.ts'
@@ -9,52 +10,10 @@ import {serveMapRaster} from '../../src/raster/worker.ts'
 // 0.16.0 lib-render (docs/render-0160.md, #90): a map drawn in a Worker. The Worker side runs here on a pair of
 // ports and a stand-in OffscreenCanvas (Bun has none); tools/perf/raster-tbt.ts measures the real thing in Chromium.
 
-/** Two ends of a channel: what one posts, the other's listeners get in a later task; ArrayBuffers move, as transfers do. */
-/** A context that keeps paths and answers isPointInPath by the bounding box of the path's points. */
-class Points {
-  points: [number, number][] = []
-  moveTo(x: number, y: number) {this.points.push([x, y])}
-  lineTo(x: number, y: number) {this.points.push([x, y])}
-  arc(x: number, y: number) {this.points.push([x, y])}
-  closePath() {}
-}
-function context(canvas: {width: number; height: number}) {
-  const calls: unknown[][] = [], saved: number[][] = []
-  let m = [1, 0, 0, 1, 0, 0]
-  return new Proxy({
-    canvas, calls,
-    getTransform: () => ({a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5]}),
-    setTransform: (...t: number[]) => {m = t; calls.push(['setTransform', ...t])},
-    // As a canvas: the transform is part of the saved state (0.17.0: picking resets it and tests CSS pixels).
-    resetTransform: () => {m = [1, 0, 0, 1, 0, 0]},
-    save() {saved.push(m)}, restore() {m = saved.pop() ?? m},
-    // Within half the line width of a horizontal line through the path's points (enough for the line picked below).
-    isPointInStroke(path: Points, x: number, y: number) {
-      const py = (y - m[5]) / m[3], px = (x - m[4]) / m[0], xs = path.points.map(p => p[0])
-      return path.points.some(p => Math.abs(p[1] - py) <= this.lineWidth / 2) && px >= Math.min(...xs) && px <= Math.max(...xs)
-    },
-    lineWidth: 1,
-    isPointInPath(path: Points, x: number, y: number) {
-      const px = (x - m[4]) / m[0], py = (y - m[5]) / m[3], xs = path.points.map(p => p[0]), ys = path.points.map(p => p[1])
-      return px >= Math.min(...xs) && px <= Math.max(...xs) && py >= Math.min(...ys) && py <= Math.max(...ys)
-    },
-    globalCompositeOperation: 'source-over',
-  }, {get: (t, key) => key in t ? Reflect.get(t, key) : (...args: unknown[]) => {calls.push([key, ...args])}, set: (t, key, value) => {Reflect.set(t, key, value); return true}})
-}
-let saved: [typeof OffscreenCanvas, typeof Path2D]
-beforeAll(() => {
-  saved = [globalThis.OffscreenCanvas, globalThis.Path2D]
-  Object.assign(globalThis, {Path2D: Points})
-  Object.assign(globalThis, {OffscreenCanvas: class {
-    width: number
-    height: number
-    ctx?: ReturnType<typeof context>
-    constructor(width: number, height: number) {this.width = width; this.height = height}
-    getContext() {return this.ctx ??= context(this)}
-    transferToImageBitmap() {return {width: this.width, height: this.height, closed: false, close() {this.closed = true}}}
-  }})
-})
-afterAll(() => {[globalThis.OffscreenCanvas, globalThis.Path2D] = saved})
+// The ports (tests/fixtures/ports.ts) and the canvas (tests/fixtures/canvas.ts) are the shared test doubles.
+let restore: () => void
+beforeAll(() => {restore = installOffscreenCanvas()})
+afterAll(() => restore())
 
 const square = (lon: number, lat: number, r: number) => ({type: 'Polygon' as const, coordinates: [[[lon - r, lat - r], [lon + r, lat - r], [lon + r, lat + r], [lon - r, lat + r], [lon - r, lat - r]]]})
 type Payload = {name: string; layer: import('../../src/content/types').RegionLayer}

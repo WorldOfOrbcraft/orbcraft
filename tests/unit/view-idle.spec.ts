@@ -5,11 +5,11 @@ import {setViewIdle, sliceIdle, viewGeometry} from '../../src/overlays/viewGeome
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from '../../src/overlays/viewShare.ts'
 import {drawn, pointsOf, runCorpus, same} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // Where the realm has requestIdleCallback, viewGeometry gives a line it has not prepared yet to d3 as it is on a view
 // that shows LINES_WHOLE_FIRST of the sphere or more, and prepares lines in idle time for the views after
 // (docs/frames-0154.md). Bun has no requestIdleCallback: these tests lend it one whose callbacks run when told.
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 let callbacks: IdleRequestCallback[] = []
 /** Runs the idle callbacks asked for so far, each with `budget` milliseconds or, when it is a function, what it gives. */
 function drain(budget: number | (() => number) = Infinity) {

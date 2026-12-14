@@ -3,15 +3,13 @@ import {geoArea, geoBounds, geoLength} from 'd3-geo'
 import {
   decodeRecordLayers, decodeRecords, encodeRecordLayers, encodeRecords, encodeRegionLayers, RECORD_ENCODING_FORMAT,
 } from '../../src/content/index.ts'
+import {lcg as random} from '../fixtures/random'
 
 // 0.15.9 lib-content (docs/content-0159.md, backlog #9): records that are not a partition, in the shapes Stellaris
 // sends from its detail Worker (src/detailTransfer.ts there): lanes as LineString features with {from, to}, special
 // regions that overlap the districts and each other and reuse a district's geometry object, and system points.
 
 /** A small deterministic generator, so the records are the same on every run. */
-function random(seed: number) {
-  return () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32}
-}
 function galaxy() {
   const next = random(7)
   const systems = Array.from({length: 60}, (_, i) => ({id: `s${i}`, type: 'Feature' as const, geometry: {type: 'Point' as const, coordinates: [next() * 2 - 1, next() * 2 - 1]},

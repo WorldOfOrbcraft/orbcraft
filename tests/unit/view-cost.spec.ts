@@ -6,9 +6,9 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {LINES_WHOLE_FROM, shownShare} from '../../src/overlays/viewShare.ts'
 import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same, withoutReading} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 const RAD = Math.PI / 180
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 // beyondFrame as 0.15.2 has it: the formula evaluated at the cap itself, every time.
 const POLE_CLEAR = Math.cos(1e-4), ROOM = 1e-12

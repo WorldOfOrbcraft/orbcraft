@@ -2,21 +2,12 @@ import {geoAzimuthalEqualArea, geoConicEqualArea, geoEqualEarth, geoEquirectangu
 import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelPoint} from '../../dist/content.js'
 import {equalEarthFrame, registerProjectionFrame} from '../../dist/orbcraft.js'
 import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
+import {mulberry32 as rng} from './random'
 
 type RegionInfo = import('../../src/content/topology').RegionInfo
 type Ring = [number, number][]
 interface Cell {id: string; parent?: string; name: {en: string}; kind?: string; geometry: {type: 'Polygon'; coordinates: Ring[]}}
 
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 /** A jittered n×n quad mesh of cells in 3×3 parent blocks, mapped into a box. */
 function mesh(n: number, box: [number, number, number, number]) {
   const r = rng(7), pts: [number, number][][] = []

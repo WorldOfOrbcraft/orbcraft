@@ -21,11 +21,16 @@ async function bundle(entry: string, symbols: readonly string[]) {
 // Text of each new piece: the controller's motion query, the gestures' listeners, the line hit test, the keys of border classes.
 const CONTROLLER = 'prefers-reduced-motion', GESTURES = 'lostpointercapture', STROKE_HIT = 'isPointInStroke', CLASSES = '`b${'
 
-test('mountMapView and the rest of ./view carry neither the controller nor the gestures', async () => {
-  for (const symbols of [['mountMapView', 'prepareMapCanvas', 'mapPath'], ['fitCamera'], ['planeCameras'], ['afterFirstPaint']]) {
+test('./view carries neither the controller nor the gestures, but for mountMapView, which is built on them (0.23.0)', async () => {
+  for (const symbols of [['prepareMapCanvas', 'mapPath'], ['fitCamera'], ['planeCameras'], ['afterFirstPaint']]) {
     const code = await bundle('./view', symbols)
     expect(code).not.toContain(CONTROLLER)
+    expect(code).not.toContain(GESTURES)
   }
+  // 0.23.0 (docs/interact-0230.md): mountMapView is a thin wrapper of mountCameraView: one implementation of gestures.
+  const mount = await bundle('./view', ['mountMapView'])
+  expect(mount).toContain(CONTROLLER)
+  expect(mount).toContain(GESTURES)
   const controller = await bundle('./view/interact', ['createCameraController'])
   expect(controller).toContain(CONTROLLER)
   expect(controller).not.toContain(GESTURES)

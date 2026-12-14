@@ -1,9 +1,9 @@
 import {test, expect} from '@playwright/test'
+import {previewServer} from './server'
 import {gzipSync} from 'node:zlib'
-import {preview} from 'vite'
 
 test('an open inventory pins its generation across a publication', async ({page}) => {
-  const server = await preview({configFile:false,build:{outDir:'public'},preview:{host:'127.0.0.1',port:0}})
+  const server = await previewServer('public')
   let current = 'old'
   const rows = (version: string, i: number) => gzipSync(Array.from({length:30},(_,n)=>JSON.stringify({id:version+'-'+(30*i+n)})).join('\n')+'\n')
   try {
@@ -16,7 +16,7 @@ test('an open inventory pins its generation across a publication', async ({page}
       }))}})
       return route.fulfill({body:rows(version,Number(file.split('.')[0]))})
     })
-    await page.goto(new URL('packs/index.html',server.resolvedUrls!.local[0]).href)
+    await page.goto(new URL('packs/index.html',server.url()).href)
     const read = (fresh=false) => page.evaluate(async fresh => {
       const state = window as Window & {cursor?: string}
       const {snapshotInventory}: typeof import('../../runtime/public/packs/solar/inventory/static.mjs') = await import('/packs/solar/inventory/static.mjs'+(fresh?'?new':''))

@@ -6,6 +6,7 @@ import {
   buildRegionTopology, checkRegionTopology, decodeRegionTopology, encodeRegionTopology, refineRegionLayer, regionAt, topologyToLayers,
 } from '../../src/content/index.ts'
 import {createRegionPainter, drawRegions} from '../../src/overlays/regions.ts'
+import {RecordedPath} from '../fixtures/canvas'
 
 // 0.16.0 lib-worlds2 (docs/worlds2-0160.md, #78): polygons written for the sphere (crossing the antimeridian, rings
 // round a pole, world-atlas's Antarctica) made into a partition of the lon/lat plane that the whole region pipeline
@@ -152,22 +153,24 @@ describe('splitting at the antimeridian and closing along the poles', () => {
 
 describe('the painters stroke no seam', () => {
   type Ops = (['M' | 'L', number, number] | ['Z'])[]
-  class Recorded {
-    ops: Ops
-    constructor() {this.ops = []}
-    moveTo(x: number, y: number) {this.ops.push(['M', x, y])}
-    lineTo(x: number, y: number) {this.ops.push(['L', x, y])}
-    closePath() {this.ops.push(['Z'])}
-    addPath(path: Recorded) {this.ops.push(...path.ops)}
-    arc() {} rect() {} bezierCurveTo() {} quadraticCurveTo() {}
+  // The shared path double (tests/fixtures/canvas.ts), its calls read as moves, lines and closes.
+  const opsOf = (path: RecordedPath): Ops => {
+    const out: Ops = [], c = path.calls
+    for (let i = 0; i < c.length;) {
+      const code = c[i]
+      if (code === 'Z') {out.push(['Z']); i++}
+      else if (code === 'M' || code === 'L') {out.push([code, c[i + 1] as number, c[i + 2] as number]); i += 3}
+      else i += ({A: 4, R: 5, C: 7, Q: 5} as Record<string, number>)[code as string]
+    }
+    return out
   }
   let before: typeof Path2D
-  beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
+  beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: RecordedPath})})
   afterAll(() => {globalThis.Path2D = before})
   const canvas = (width: number, height: number, strokes: Ops[]) => {
     let transform = {a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}
     return new Proxy({canvas: {width, height}, getTransform: () => transform, setTransform() {}, transform(a: number, b: number, c: number, d: number, e: number, f: number) {transform = {a, b, c, d, e, f}},
-      save() {}, restore() {}, stroke(path: Recorded) {strokes.push(path.ops)}, measureText: (text: string) => ({width: text.length * 6})},
+      save() {}, restore() {}, stroke(path: RecordedPath) {strokes.push(opsOf(path))}, measureText: (text: string) => ({width: text.length * 6})},
     {get: (t, key) => key in t ? Reflect.get(t, key) : () => {}, set: () => true})
   }
   /** Stroked segments that run along the antimeridian or a pole, in lon/lat through `invert`. */

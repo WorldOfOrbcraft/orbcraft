@@ -1,11 +1,10 @@
 import {test,expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {demoServer} from './server'
 
 test('eclipse changes with site and time, including keyboard reversal', async ({page})=>{
-  const server = await createServer({configFile:'vite.demo.config.ts',publicDir:false,server:{host:'127.0.0.1',port:0}})
+  const server = await demoServer({publicDir: false})
   try {
-    await server.listen()
-    await page.goto(server.resolvedUrls!.local[0]+'orbits.html')
+        await page.goto(server.url()+'orbits.html')
     await page.locator('#zero').click()
     await expect(page.locator('#phase')).toHaveText('全食')
     await expect(page.locator('#flux')).toHaveText('0.0 W/m²')

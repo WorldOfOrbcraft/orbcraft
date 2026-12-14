@@ -7,9 +7,9 @@ import {
   pointLabelCandidates, lineLabelCandidates, labelProjector,
   regionLabelAnchors, regionLabelCandidates, graticuleLabelRequests, graticuleRuns,
 } from '../../src/labels/index.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.17.0 lib-labels (docs/labels-0170.md): one layout engine for region, point, line and graticule labels.
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const overlap = (a: import('../../src/labels/layout').LabelBox, b: readonly number[], gap = 0) => a[0] - gap < b[2] && a[2] + gap > b[0] && a[1] - gap < b[3] && a[3] + gap > b[1]
 const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) {Object.freeze(value); for (const v of Object.values(value)) deepFreeze(v)}

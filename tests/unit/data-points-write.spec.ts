@@ -1,9 +1,7 @@
 import {expect, test} from 'bun:test'
 import {parseDelimited, readPointTable, readGpx, readKml, writeDelimited, writePointTable, writeKml, writeGpx, writeGeoJSON} from '../../dist/data-points.js'
+import {lcg as random} from '../fixtures/random'
 
-function random(seed: number) {
-  return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
-}
 // Text with everything the formats must escape or quote: delimiters, quotes, line breaks, markup, references, a BOM, non-ASCII.
 const ALPHABET = ['a', 'Z', '7', ' ', ',', ';', '"', "'", '\n', '\r\n', '\r', '\t', '<', '>', '&', '&amp;', ']]>', '地', 'é', '😀', '﻿', '=', '-', '']
 function text(rand: () => number, max = 8) {

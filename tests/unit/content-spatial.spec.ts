@@ -3,17 +3,8 @@ import {refineRegionLayer} from '../../src/content/refine.ts'
 import {
   createRegionIndex, regionArea, regionAt, regionBounds, regionIndexOf, regionLabelPoint, regionLayerBounds, regionLayerStats, regionSphericalArea,
 } from '../../src/content/spatial.ts'
+import {mulberry32 as rng} from '../fixtures/random'
 
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 const poly = (...rings: number[][][]) => ({type: 'Polygon' as const, coordinates: rings})
 const close = (ring: number[][]) => [...ring, ring[0]]
 const rect = (x0: number, y0: number, x1: number, y1: number) => close([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
