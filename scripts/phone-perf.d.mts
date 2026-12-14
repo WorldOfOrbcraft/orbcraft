@@ -101,6 +101,8 @@ export interface Visit {
   mark: number | null
   /** Blocking time after FCP: what each long task runs beyond 50 ms. */
   tbt: number
+  /** 0.23.0: cumulative layout shift (the largest session window). */
+  cls?: number
   kb: number
   scriptKb: number
   requests: number
@@ -121,6 +123,8 @@ export interface PageMeasure {
   /** 0.19.0 (#121): runs that failed (their samples carry `error`); the medians are of the others. */
   failed: number
   tbt: number | null
+  /** 0.23.0: median cumulative layout shift. */
+  cls: number | null
   kb: number | null
   scriptKb: number | null
   requests: number | null

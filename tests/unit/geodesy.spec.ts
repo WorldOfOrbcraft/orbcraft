@@ -201,7 +201,7 @@ describe('geodesics on an ellipsoid (Karney)', () => {
   })
 })
 
-test('geodesy rests on d3-geo and the core types alone', async () => {
+test('geodesy rests on d3-geo and core alone (types, and the seeded random of core/random since 0.23.0)', async () => {
   const {readdirSync, readFileSync: read} = await import('node:fs')
   const importsOf = (dir: string) => {
     const base = new URL(`../../src/${dir}/`, import.meta.url), found = new Set()
@@ -210,5 +210,5 @@ test('geodesy rests on d3-geo and the core types alone', async () => {
     }
     return [...found].sort()
   }
-  expect(importsOf('geodesy')).toEqual(['../core/types', 'd3-geo'])
+  expect(importsOf('geodesy')).toEqual(['../core/random', '../core/types', 'd3-geo'])
 })

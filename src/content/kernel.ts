@@ -1,5 +1,6 @@
 import type {Position} from 'geojson'
 import type {Region} from './types'
+import {mulberry32Next, mulberry32Value} from '../core/random'
 
 /**
  * Shared internals of the region geometry modules: vertex and edge tables on quantized
@@ -55,16 +56,8 @@ export function fnv1a(text: string): number {
   for (let i = 0; i < text.length; i++) {h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193)}
   return h >>> 0
 }
-export function mulberry32(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+/** Alias of `core/random` mulberry32, kept for existing imports of `content/kernel`. */
+export {mulberry32} from '../core/random'
 
 const POW10 = [1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22]
 let shift = 9
@@ -98,11 +91,8 @@ let gBuffer = new Float64Array(4096)
 function split(px: number, py: number, qx: number, qy: number, depth: number): void {
   const dx = qx - px, dy = qy - py, length = Math.sqrt(dx * dx + dy * dy)
   if (length <= gMax || gCount >= gLimit || depth > 24) return
-  gState = (gState + 0x6d2b79f5) >>> 0
-  let t = gState
-  t = Math.imul(t ^ (t >>> 15), t | 1)
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-  const offset = (((t ^ (t >>> 14)) >>> 0) / 4294967296 * 2 - 1) * gRough * Math.min(1, gCap / length)
+  gState = mulberry32Next(gState)
+  const offset = (mulberry32Value(gState) * 2 - 1) * gRough * Math.min(1, gCap / length)
   const mx = round12(px + dx / 2 - dy * offset), my = round12(py + dy / 2 + dx * offset)
   split(px, py, mx, my, depth + 1)
   if (gCount * 2 + 2 > gBuffer.length) {const next = new Float64Array(gBuffer.length * 2); next.set(gBuffer); gBuffer = next}

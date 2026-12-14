@@ -15,10 +15,11 @@ import {definition as homolosine} from '@dajiaohuang/orbcraft/projections/interr
 import {definition as mollweide} from '@dajiaohuang/orbcraft/projections/interrupted-mollweide'
 import {definition as peirce} from '@dajiaohuang/orbcraft/projections/peirce-quincuncial'
 import {definition as berghaus} from '@dajiaohuang/orbcraft/projections/berghaus'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const json = process.argv.includes('--json')
 const rows = []
-const median = (values: number[]) => values.sort((a: number, b: number) => a - b)[values.length >> 1]
+const median = (values: number[]) => statsMedian(values) ?? 0
 const time = (name: string, unit: string, count: number, run: () => void) => {
   run()
   const runs = []

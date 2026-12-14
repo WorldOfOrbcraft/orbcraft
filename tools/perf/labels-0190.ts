@@ -27,11 +27,11 @@ const entry = join(work, 'bench.mjs')
 writeFileSync(entry, `
 import {geoEquirectangular} from 'd3-geo'
 import {graticule} from ${JSON.stringify(resolve('src/guides/index.ts'))}
+import {lcg} from ${JSON.stringify(resolve('src/core/random.ts'))}
 import {createLabelLayoutCache, graticuleLabelRequests, graticuleProjectionCache, layoutLabels, pointLabelCandidates, POINTS_FIRST} from ${JSON.stringify(resolve('src/labels/index.ts'))}
 window.bench = ({places, rounds}) => {
   const W = 1200, H = 800, canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d')
-  let seed = 3
-  const random = () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+  const random = lcg(3)
   const items = Array.from({length: places}, (_, i) => ({id: 'p' + i, lon: random() * 360 - 180, lat: random() * 160 - 80, text: 'Place ' + i.toString(36), rank: i % 5}))
   const lines = graticule({step: [10, 10]})
   ctx.font = '11px system-ui, sans-serif'

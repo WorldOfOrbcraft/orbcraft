@@ -1,5 +1,6 @@
 import type {Camera, Pixel} from '../core/types'
 import type {FromWorker, RasterRequest, ToWorker} from './protocol'
+import {WorkerRpc} from '../render/workerRpc'
 
 // The page's side of drawing a map in a Worker (0.16.0, #90). The Worker (`serveMapRaster` of `./raster/worker`)
 // decodes the map's data, projects and draws it on an OffscreenCanvas and hands the page an ImageBitmap without a
@@ -7,7 +8,8 @@ import type {FromWorker, RasterRequest, ToWorker} from './protocol'
 // and projecting every path, which on a phone are the long tasks of a map page, leave the main thread. Path2D objects
 // cannot cross to the page, so picking is asked of the Worker, which keeps the paths of the last frame.
 //
-// This entry has no d3 and no projection in it: only the messages, a few hundred bytes.
+// This entry has no d3 and no projection in it: only the messages and the library's WorkerRpc (0.23.0, audit group 18),
+// which keeps the wire format of 0.16.0: `{t, id, ...}` each way.
 
 export type {RasterProjection, RasterRequest, RegionRasterLayer, RegionRasterParams} from './protocol'
 export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
@@ -84,44 +86,43 @@ export interface RasterPort {
  * ```
  */
 export function createMapRaster<P = unknown>(worker: RasterPort): MapRaster<P> {
-  let next = 0, disposed = false, last: RasterFrame<P> | null = null
-  const waiting = new Map<number, {resolve(value: unknown): void; reject(error: Error): void; request?: RasterRequest<P>}>()
+  let disposed = false, last: RasterFrame<P> | null = null
   let drawing = false, queued: {request: RasterRequest<P>; resolve(frame: RasterFrame<P> | null): void; reject(error: Error): void} | null = null
-  const listen = (event: MessageEvent) => {
-    const message = event.data as FromWorker
-    if (!message || typeof message !== 'object' || !waiting.has(message.id)) return
-    const call = waiting.get(message.id)!
-    waiting.delete(message.id)
-    if (message.t === 'frame') {
-      if (disposed) {message.bitmap.close(); return}
-      last?.bitmap.close()
-      last = {frame: message.id, bitmap: message.bitmap, request: call.request!, ms: message.ms, decodeMs: message.decodeMs, labels: message.labels}
-      call.resolve(last)
-    } else if (message.error !== undefined) call.reject(new Error(message.error))
-    else call.resolve(message.value)
-  }
-  worker.addEventListener('message', listen)
-  function ask<T>(message: ToWorker, transfer: Transferable[] = [], request?: RasterRequest<P>): Promise<T> {
+  type Ask = ToWorker extends infer T ? T extends unknown ? Omit<T, 'id'> : never : never
+  // The port is the page's: listened to beside its own handlers, never terminated here.
+  const rpc = new WorkerRpc<Ask, unknown>({
+    create: () => worker, listen: 'listener', terminate: false,
+    encode: (id, message) => ({...message, id}),
+    decode: data => {
+      const message = data as FromWorker
+      if (!message || typeof message !== 'object' || typeof message.id !== 'number') return undefined
+      if (message.t === 'frame') return {id: message.id, data: message}
+      return message.error !== undefined ? {id: message.id, error: message.error} : {id: message.id, data: message.value}
+    },
+  })
+  function ask<T>(message: Ask, transfer: Transferable[] = []): Promise<T> {
     if (disposed) return Promise.reject(new Error('The map raster was disposed'))
-    return new Promise<T>((resolve, reject) => {
-      waiting.set(message.id, {resolve: resolve as (value: unknown) => void, reject, request})
-      worker.postMessage(message, transfer)
-    })
+    return rpc.call(message, {transfer}) as Promise<T>
   }
   function draw(request: RasterRequest<P>): Promise<RasterFrame<P> | null> {
     drawing = true
-    return ask<RasterFrame<P>>({t: 'render', id: ++next, request}, [], request).finally(() => {
+    return ask<Extract<FromWorker, {t: 'frame'}>>({t: 'render', request}).then(message => {
+      if (disposed) {message.bitmap.close(); return null}
+      last?.bitmap.close()
+      last = {frame: message.id, bitmap: message.bitmap, request, ms: message.ms, decodeMs: message.decodeMs, labels: message.labels}
+      return last
+    }).finally(() => {
       drawing = false
       const waiting = queued
       queued = null
       if (waiting) draw(waiting.request).then(waiting.resolve, waiting.reject)
     })
   }
-  const supported = ask<boolean>({t: 'hello', id: ++next}).catch(() => false)
+  const supported = ask<boolean>({t: 'hello'}).catch(() => false)
   return {
     supported,
     load(name, data, options = {}) {
-      if (typeof data === 'string' || data instanceof URL) return ask({t: 'load', id: ++next, name, url: String(data)})
+      if (typeof data === 'string' || data instanceof URL) return ask({t: 'load', name, url: String(data)})
       let bytes: ArrayBuffer
       if (data instanceof ArrayBuffer) bytes = options.copy ? data.slice(0) : data
       else {
@@ -129,9 +130,9 @@ export function createMapRaster<P = unknown>(worker: RasterPort): MapRaster<P> {
         // A view of part of a buffer, or one asked to be copied, crosses as a copy of its bytes.
         bytes = !options.copy && data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer as ArrayBuffer : view.slice().buffer
       }
-      return ask({t: 'load', id: ++next, name, bytes}, [bytes])
+      return ask({t: 'load', name, bytes}, [bytes])
     },
-    drop: name => ask({t: 'drop', id: ++next, name}),
+    drop: name => ask({t: 'drop', name}),
     render(request) {
       if (!drawing) return draw(request)
       queued?.resolve(null)
@@ -151,17 +152,15 @@ export function createMapRaster<P = unknown>(worker: RasterPort): MapRaster<P> {
       } else ctx.drawImage(bitmap, 0, 0, width, height)
       return true
     },
-    pick: (pixel, options) => last ? ask<string | null>({t: 'pick', id: ++next, frame: last.frame, pixel: [pixel[0], pixel[1]], tolerance: options?.tolerance}) : Promise.resolve(null),
+    pick: (pixel, options) => last ? ask<string | null>({t: 'pick', frame: last.frame, pixel: [pixel[0], pixel[1]], tolerance: options?.tolerance}) : Promise.resolve(null),
     dispose() {
       if (disposed) return
       disposed = true
-      worker.removeEventListener('message', listen)
       last?.bitmap.close()
       last = null
       queued?.resolve(null)
       queued = null
-      for (const call of waiting.values()) call.reject(new Error('The map raster was disposed'))
-      waiting.clear()
+      rpc.fail(new Error('The map raster was disposed'))
     },
   }
 }

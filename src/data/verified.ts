@@ -1,4 +1,5 @@
 import {ByteLimitError, decodeGzipBytes, readBoundedStream} from './stream'
+import {isGzip} from './gzip'
 import {abortableDelay, deadlineSignal} from './concurrency'
 import {sha256Hex} from './sha256'
 
@@ -128,10 +129,8 @@ async function checkContentType(response: Response, label: string, options: Pick
   throw failure(options, {kind: 'content-type', label, expected: options.contentType, actual})
 }
 
-export function isGzip(bytes: ArrayBuffer | Uint8Array): boolean {
-  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
-  return view.byteLength >= 2 && view[0] === 0x1f && view[1] === 0x8b
-}
+/** Alias of `./data/gzip` isGzip (0.23.0: at least 18 bytes starting `1f 8b 08`; it was any two bytes `1f 8b`). */
+export {isGzip}
 
 export class IntegrityError extends Error {
   constructor(readonly label: string, readonly expected: string, readonly actual: string) {

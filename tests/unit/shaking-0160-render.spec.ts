@@ -49,7 +49,8 @@ test('the page side of ./raster has no d3 and no projection; the Worker side is 
   expect(page).not.toContain('d3-geo')
   expect(page).not.toContain(SERVE)
   expect(page).not.toContain(IDLE)
-  expect(page.length).toBeLessThan(2500)
+  // 0.23.0 (docs/runtime-0230.md): the page side speaks through the library's WorkerRpc, about 2.2 kB more minified.
+  expect(page.length).toBeLessThan(4500)
   const worker = await bundle('./raster/worker', ['serveMapRaster'])
   expect(worker).toContain(SERVE)
   expect(worker).not.toContain(RASTER)
