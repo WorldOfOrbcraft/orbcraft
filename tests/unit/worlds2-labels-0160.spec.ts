@@ -4,6 +4,7 @@ import {geoEquirectangular} from 'd3-geo'
 import {placeMapLabels} from '../../src/overlays/layout.ts'
 import {createRegionPainter} from '../../src/overlays/regions.ts'
 import {seedPartition} from '../../src/content/seeds.ts'
+import {recordingContext} from '../fixtures/canvas'
 
 // 0.16.0 lib-worlds2 (docs/worlds2-0160.md, #76, the other order): the region painter hands over the boxes of the
 // labels it placed (`labelBoxes`), and point labels placed afterwards keep clear of them. Proof over 40 maps: no point
@@ -14,10 +15,8 @@ class Quiet {moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} addPath()
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Quiet})})
 afterAll(() => {globalThis.Path2D = before})
-const painter = (width: number, height: number, texts: [string, number, number][]) => new Proxy({canvas: {width, height}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}),
-  fillText(text: string, x: number, y: number) {texts.push([text, x, y])},
-  measureText: (text: string) => ({width: text.length * 6})},
-{get: (t, key) => key in t ? Reflect.get(t, key) : () => {}, set: () => true})
+const painter = (width: number, height: number, texts: [string, number, number][]) =>
+  recordingContext({width, height}, {fillText(text: string, x: number, y: number) {texts.push([text, x, y])}, measureText: (text: string) => ({width: text.length * 6})})
 const meets = (a: readonly number[], b: readonly number[]) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 /** A placed point label's box, as placeMapLabels reports it. */
 const pointBox = (label: { id: string; x: number; y: number; width: number; }) => [label.x, label.y, label.x + label.width, label.y + 14]

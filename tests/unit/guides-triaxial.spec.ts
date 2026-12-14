@@ -1,6 +1,7 @@
 import {describe, expect, test} from 'bun:test'
 import {geoContains, geoEquirectangular, geoMercator, geoOrthographic} from 'd3-geo'
 import {nightHemisphere, scaleBar, solarAltitude, terminator, triaxialEllipsoid} from '../../src/guides/index.ts'
+import {lcg as random} from '../fixtures/random'
 
 // Radii are inputs of these tests, not data of the library: Mimas 207.8 × 196.7 × 190.6 km (Thomas, Icarus 208,
 // 2010, 395–401) and Miranda 240.4 × 234.2 × 232.9 km (Thomas, Icarus 73, 1988, 427–441).
@@ -10,7 +11,6 @@ const unit = ([lon, lat]: [number, number]) => [Math.cos(lat * rad) * Math.cos(l
 const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
 const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const norm = (u: number[]) => {const l = Math.hypot(...u); return u.map((x: number) => x / l)}
-function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
 
 // Computed here independently of the library's construction (which goes from a normal to its surface point): from a
 // position to its surface point by the ray or by solving for the normal, then the normal as the gradient

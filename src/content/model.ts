@@ -1,3 +1,4 @@
+import {localizedOptional} from './evidence'
 import {localeNumber} from './numberFormat'
 import {locatorField, locatorKind, locatorProblems, placementBasis, placementPrecision, PLACEMENT_PRECISIONS, textPolicyProblems} from './provenance'
 import {eraAt, timeSystemOf} from './calendar'
@@ -302,7 +303,7 @@ export const modelProfile: ContentProfile = {
   auditRules: modelRules,
 }
 
-const say = (t: LocalizedText | undefined, language: Lang) => t ? (language === 'zh' ? t.zh : undefined) ?? t.en : undefined
+const say = localizedOptional
 
 // ---------------------------------------------------------------------------------------------
 // Relative times

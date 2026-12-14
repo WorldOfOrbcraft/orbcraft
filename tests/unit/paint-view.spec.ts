@@ -7,18 +7,8 @@ import {capOfPolygons, capState, sphereView, thinFramed, unitsOf} from '../../sr
 import './frame-corpus.ts'
 import {MapGeometryPathCache, paintMapGeometry} from '../../src/render/geometry.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
-/** A Path2D that keeps the calls d3 makes on it. */
-class Recorded {
-  calls: (string | number)[]
-  beginPath() {}
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
-  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
-}
 const context = () => {
   const painted: [string, Recorded['calls']][] = []
   return {

@@ -2,8 +2,8 @@ import {describe, expect, test} from 'bun:test'
 import {geoEquirectangular, geoMercator, geoNaturalEarth1, geoOrthographic, geoStereographic} from 'd3-geo'
 import {invertPoint, MERCATOR_LATITUDE_LIMIT, visiblePointProjector} from '../../src/core/projection.ts'
 import {cubeDirection, selectCubeLod} from '../../src/terrain/lod.ts'
+import {lcg as generator} from '../fixtures/random'
 
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 // The selection as it was before 0.14.2: every node scored again before every split.
 function selectReference(camera: number[], viewportHeight: number, maxLevel = 6, maxChunks = 96, targetPixels = 190) {

@@ -9,6 +9,7 @@ import {
 import {createPlaneProjection, fitCamera, fitPlaneCamera, invertPlanePoint} from '../../src/view/index.ts'
 import {hitPath, linePicker, pathPicker, pickFirst, pickLine, pickNearest, pickPoint, pointPicker, regionPicker, screenLines} from '../../src/overlays/pick.ts'
 import {borderClasses, borderKinds, createRegionPainter, planeFrameProjection} from '../../src/overlays/index.ts'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
 // 0.17.0 lib-interact (docs/interact-0170.md): one camera controller and pluggable gestures for maps of a sphere and
 // plane frames (#107 with #85/#89/#96), one hit test for points, lines and areas (#108, #112), and borders styled by
@@ -357,15 +358,6 @@ describe('picking', () => {
   })
 })
 
-/** A Path2D that keeps its calls, and a context that logs its strokes with their pen. */
-class Recorded {
-  calls: (string | number)[]
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc() {} rect() {} addPath(p: Recorded) {this.calls.push(...p.calls)}
-}
 let saved: typeof Path2D
 beforeAll(() => {saved = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
 afterAll(() => {globalThis.Path2D = saved})

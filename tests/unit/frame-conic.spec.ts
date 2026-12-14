@@ -6,6 +6,7 @@ import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame, cones} 
 import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {CONIC, READING, TRANSVERSE, runCorpus, runPolarCorpus} from './frame-corpus.ts'
 import {projectionFrames as registeredFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {lcg as generator} from '../fixtures/random'
 const projectionFrames = registeredFrames as import('../../src/core/frames').ProjectionFrame[]
 
 // The frames that read their own bounds (`FrameReading`): the three conic maps of d3-geo, with any standard parallels,
@@ -14,7 +15,6 @@ const projectionFrames = registeredFrames as import('../../src/core/frames').Pro
 beforeAll(() => registerProjectionFrame(...Object.values(READING)))
 afterAll(() => {for (const frame of Object.values(READING)) projectionFrames.splice(projectionFrames.indexOf(frame), 1)})
 const RAD = Math.PI / 180
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
 const capAt = (lon: number, lat: number, r: number) => {
   const c = Math.cos(lat * RAD)

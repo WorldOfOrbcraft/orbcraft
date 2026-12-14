@@ -4,6 +4,7 @@ import {capInView, capOfLine, capOfPolygons, capState, seamHeld, sphereView, str
 // The frames of the thirteen maps, registered as createProjection or a site registers them.
 import {withoutReading} from './frame-corpus.ts'
 import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {mulberry32 as seeded} from '../fixtures/random'
 
 const RAD = Math.PI / 180
 /** A view as of a map without a frame: d3's own clip circle, with the cut of an unknown formula behind it. */
@@ -169,13 +170,6 @@ const offset = ([lon, lat]: [number, number], bearing: number, distance: number)
   const lat2 = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b))))
   const lon2 = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2))
   return [((lon2 / RAD + 180) % 360 + 360) % 360 - 180, lat2 / RAD]
-}
-const seeded = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) >>> 0
-  let t = seed
-  t = Math.imul(t ^ (t >>> 15), t | 1)
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
 }
 /** An outline round a centre, clockwise, its radius varying with the bearing. */
 const blob = (random: () => number, centre: [number, number], radius: number, n: number) => {

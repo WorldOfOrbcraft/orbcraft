@@ -6,12 +6,12 @@ import {graticule, graticuleLabels, viewGraticule} from '../../src/guides/index.
 import {graticuleLabelRequests, graticuleProjectionCache, labelProjector, regionLabelCandidates} from '../../src/labels/index.ts'
 import {inViewExtent, longitudeInExtent, viewExtent} from '../../src/view/extent.ts'
 import {createPlaneProjection} from '../../src/view/planeCamera.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.20.0 lib-view (docs/view-0200.md): the extent a view shows (#178), graticule requests near the view and at the
 // canvas's edges (#162, #170).
 registerExtendedProjections()
 const W = 900, H = 600, measure = (t: string): [number, number] => [t.length * 6 + 4, 12], extent: [[number, number], [number, number]] = [[0, 0], [W, H]]
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const views = (seed: number, per: number) => {
   const random = generator(seed), out = []
   // The library's own projections (other test files may register custom ones in the same process).

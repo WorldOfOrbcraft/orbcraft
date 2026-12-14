@@ -1,21 +1,11 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {REACT_DEPS, openFixture} from './server'
 
 // 0.18.0 lib-ui (docs/ui-0180.md): the nesting diagram is a tree a keyboard can walk; the era list's buttons answer
 // Enter and Space. Uses dist (bun run build:lib).
 test('nesting diagram and era list by keyboard', async ({page}) => {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client']},
-    server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/model-board.tsx', path: '/model-board', deps: REACT_DEPS}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-    const url = new URL('/model-board', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/model-board.tsx"></script>'}))
-    await page.goto(url)
     const tree = page.getByRole('tree', {name: 'Frames'})
     await expect(tree).toBeVisible()
     await expect(tree.getByRole('treeitem')).toHaveCount(6)

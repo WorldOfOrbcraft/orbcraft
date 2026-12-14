@@ -4,6 +4,7 @@ import {geoEquirectangular} from 'd3-geo'
 import {mapLabelBoxes, placeMapLabels} from '../../src/overlays/layout.ts'
 import {createRegionPainter} from '../../src/overlays/regions.ts'
 import {seedPartition} from '../../src/content/seeds.ts'
+import {recordingContext} from '../fixtures/canvas'
 
 // 0.16.0 lib-worlds (docs/worlds-0160.md, #76): point labels and region labels keep clear of each other with what
 // 0.15.8 has. Place the point labels first (placeMapLabels), pass their boxes (mapLabelBoxes) to the region painter
@@ -14,10 +15,8 @@ class Quiet {moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} addPath()
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Quiet})})
 afterAll(() => {globalThis.Path2D = before})
-const painter = (width: number, height: number, texts: [string, number, number][]) => new Proxy({canvas: {width, height}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}),
-  fillText(text: string, x: number, y: number) {texts.push([text, x, y])},
-  measureText: (text: string) => ({width: text.length * 6, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2})},
-{get: (t, key) => key in t ? Reflect.get(t, key) : () => {}, set: () => true})
+const painter = (width: number, height: number, texts: [string, number, number][]) =>
+  recordingContext({width, height}, {fillText(text: string, x: number, y: number) {texts.push([text, x, y])}})
 /** The box the painter keeps for a label: its text 6 px a letter plus 2 px each side, 11 px × 1.25 tall. */
 const regionBox = ([text, x, y]: [string, number, number]) => [x - text.length * 3 - 2, y - 6.875, x + text.length * 3 + 2, y + 6.875]
 const meets = (a: readonly number[], b: import('../../src/overlays/layout').MapKeepOut) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]

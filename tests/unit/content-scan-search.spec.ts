@@ -13,16 +13,6 @@ const documents = [
 ]
 const refs = (hits: readonly {ref: string}[]) => hits.map(hit => hit.ref)
 
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 /** Documents of made-up words in two scripts, with accents, capitals and punctuation. */
 function corpus(count: number, seed = 11) {
   const random = rng(seed), pick = (list: string[]) => list[Math.floor(random() * list.length)]
@@ -41,6 +31,7 @@ const isCjk = (c: number) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3400 && c <
   || (c >= 0xf900 && c <= 0xfaff) || (c >= 0x1100 && c <= 0x11ff) || (c >= 0x3130 && c <= 0x318f) || (c >= 0x31f0 && c <= 0x31ff) || (c >= 0x20000 && c <= 0x3134f)
 /** The search as its documentation states it, looking in the values one at a time. */
 import type {SearchDocument, ScanSearchOptions, ScanQueryOptions, ScanHit} from '../../src/content/search'
+import {mulberry32 as rng} from '../fixtures/random'
 function plainScan(documents: SearchDocument[], options: ScanSearchOptions = {}) {
   const folding = options.fold ?? fold, weights = options.weights ?? {name: 8, alias: 6, summary: 2, body: 1}, labels = new Set(options.labelFields ?? ['name', 'alias'])
   const names: string[] = []

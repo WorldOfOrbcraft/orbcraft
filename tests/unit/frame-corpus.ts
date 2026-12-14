@@ -19,6 +19,8 @@ import {definition as interruptedBoggs} from '../../src/projections/by-id/interr
 import {definition as interruptedSinusoidal} from '../../src/projections/by-id/interrupted-sinusoidal.ts'
 import {definition as berghaus} from '../../src/projections/by-id/berghaus.ts'
 import {definition as peirceQuincuncial} from '../../src/projections/by-id/peirce-quincuncial.ts'
+import {mulberry32} from '../fixtures/random'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
 const RAD = Math.PI / 180
 
@@ -175,8 +177,7 @@ export function runCorpus(options: CorpusOptions) {
   }
 }
 function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}: CorpusOptions) {
-  let s = seed
-  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const random = mulberry32(seed)
   const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-90, Math.min(90, lat))
   const line = (near: number[]) => {
     const count = 2 + Math.floor(random() * (random() < 0.2 ? 400 : 80)), step = 10 ** (random() * 3.5 - 2.5), out = []
@@ -299,8 +300,7 @@ export function runPolarCorpus(options: CorpusOptions) {
   return options.cylinders?.some((name: string) => name in READING) ? withReading(() => polarCorpus(options)) : polarCorpus(options)
 }
 function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}: CorpusOptions) {
-  let s = seed
-  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const random = mulberry32(seed)
   const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
   // A point at a distance and bearing from a centre, in degrees.
   const offset = ([lon, lat]: [number, number], bearing: number, distance: number) => {
@@ -381,16 +381,6 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
   return stats
 }
 
-/** A Path2D that keeps the calls d3 makes on it, as `drawn` keeps them. */
-class Recorded {
-  calls: (string | number)[]
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
-  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
-}
 /**
  * True when the calls of a path can leave a mark in the rectangle [x0, y0, x1, y1]: a point of it lies in the
  * rectangle, an edge passes through it, or the rectangle lies inside the area the path fills (even-odd, every
@@ -452,8 +442,7 @@ export const WORLD = ['geoEqualEarth', 'geoNaturalEarth1', 'geoMollweide', 'geoW
  * canvas moved by a transform, so that regions left out are judged again.
  */
 export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, circles = 0.1, meridians = 0.2, draw, onWrong}: CanvasOptions) {
-  let s = seed
-  const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+  const random = mulberry32(seed)
   const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-90, Math.min(90, lat))
   const ring = (near: number[]) => {
     const lon = random() < 0.7 ? near[0] + (random() - 0.5) * 60 * random() : random() * 360 - 180, lat = random() < 0.7 ? near[1] + (random() - 0.5) * 40 * random() : random() * 170 - 85

@@ -4,6 +4,7 @@ import {geoAitoff, geoBromley, geoEckert4, geoEckert4Raw, geoHammer, geoMollweid
 import {beyondFrame, capOfPolygons, capOfUnits, capState, sphereView, thinFramed, unitsOf} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {AZIMUTHAL, FRAMES, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.ts'
+import {mulberry32} from '../fixtures/random'
 
 const RAD = Math.PI / 180
 const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
@@ -217,8 +218,7 @@ describe('what a frame tells of a cap, to the last digits and over the whole cap
   })
 
   test('on seeded views of every map, no point of a cap beyond a side is drawn into the rectangle', () => {
-    let s = 77
-    const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+    const random = mulberry32(77)
     let beyond = 0, wrong = 0
     const makers = Object.entries({...PSEUDOCYLINDRICAL, ...AZIMUTHAL})
     for (let v = 0; v < 260; v++) {

@@ -10,6 +10,7 @@ import {capOfPolygons, capState, chordFree, circleHeld, sphereView, thinPolygons
 import {createRegionPainter, drawRegions} from '../../src/overlays/regions.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {drawn, runCorpus, runPolarCorpus, same} from './frame-corpus.ts'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
 const MAPS = {geoAzimuthalEquidistant, geoMercator, geoOrthographic, geoStereographic}
 const make = ({name, rotate, center, scale, translate, extent, precision, angle}: {name: keyof typeof MAPS; rotate: [number, number, number]; center?: [number, number]; scale: number; translate: [number, number]; extent: [[number, number], [number, number]]; precision: number; angle?: number}) => {
@@ -21,18 +22,6 @@ const make = ({name, rotate, center, scale, translate, extent, precision, angle}
 /** What d3 draws of all of a geometry is what it draws of what viewGeometry leaves of it. */
 const kept = (projection: import('d3-geo').GeoProjection, geometry: GeoJSON.Geometry) => same(drawn(projection, geometry), drawn(projection, viewGeometry(projection)(geometry)))
 
-/** A Path2D that keeps the calls d3 makes on it, and a context that draws nothing. */
-class Recorded {
-  calls: (string | number)[]
-  beginPath() {}
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
-  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
-  addPath(path: Recorded) {this.calls.push(...path.calls)}
-}
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
 afterAll(() => {globalThis.Path2D = before})

@@ -1,18 +1,9 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {openFixture} from './server'
 
 /** The editing demo, served from source, driven with real mouse events. */
 async function open(page: import('@playwright/test').Page, search = '') {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['d3-geo']}, server: {host: '127.0.0.1', port: 0}})
-  await server.listen()
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  page.on('console', message => message.type() === 'error' && errors.push(message.text()))
-  const url = new URL('/editing-test' + search, server.resolvedUrls!.local[0]).href
-  await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-    '<!doctype html><body><script type="module" src="/demo/editing.ts"></script></body>'}))
-  await page.goto(url)
+  const server = await openFixture(page, {script: '/demo/editing.ts', path: '/editing-test', search: search, body: ''}), errors = server.errors
   await expect(page.locator('body[data-ready]')).toHaveCount(1)
   return {server, errors}
 }

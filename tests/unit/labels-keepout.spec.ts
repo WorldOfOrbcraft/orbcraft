@@ -3,8 +3,9 @@ import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoEquirectangular} from 'd3-geo'
 import {placeMapLabels} from '../../src/overlays/layout.ts'
 import {createRegionPainter} from '../../src/overlays/regions.ts'
+import {lcg as generator} from '../fixtures/random'
+import {recordingContext} from '../fixtures/canvas'
 
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 /** placeMapLabels as 0.15.0 has it (src/overlays/layout.ts at f1cc5a5), before it took keep-out rectangles. */
 function placeBefore(labels: { id: string; x: number; y: number; width: number; rank: number; }[], width: number, height: number) {
@@ -156,10 +157,8 @@ class Quiet {moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} addPath()
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Quiet})})
 afterAll(() => {globalThis.Path2D = before})
-const painter = (width: number, height: number, texts: [string, number, number][]) => new Proxy({canvas: {width, height}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}),
-  fillText(text: string, x: number, y: number) {texts.push([text, x, y])},
-  measureText: (text: string) => ({width: text.length * 6, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2})},
-{get: (t, key) => key in t ? Reflect.get(t, key) : () => {}, set: () => true})
+const painter = (width: number, height: number, texts: [string, number, number][]) =>
+  recordingContext({width, height}, {fillText(text: string, x: number, y: number) {texts.push([text, x, y])}})
 
 describe('createRegionPainter label keep-out rectangles', () => {
   const square = (id: string, lon: number, lat: number, r: number) => ({id, name: {en: id}, geometry: {type: 'Polygon' as const, coordinates: [[[lon - r, lat - r], [lon - r, lat + r], [lon + r, lat + r], [lon + r, lat - r], [lon - r, lat - r]]]}})

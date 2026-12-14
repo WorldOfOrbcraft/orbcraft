@@ -10,6 +10,7 @@ const projectionFrames = registeredFrames as import('../../src/core/frames').Pro
 import {conicConformalFrame, conicEqualAreaFrame} from '../../src/core/framesConic.ts'
 import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {drawn, runPolarCorpus, same} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.15.5 (docs/frames-core-0155.md): maps that turn or clip otherwise than `rotate()` and `clipAngle()` say are culled
 // on the turn d3 applies (transverse Mercator, with no frame registered) or not at all (d3-geo-projection's Gilbert,
@@ -28,7 +29,6 @@ function withFrames<T>(frames: import('../../src/core/frames').ProjectionFrame[]
   registerProjectionFrame(...added)
   try {return run()} finally {for (const frame of added) projectionFrames.splice(projectionFrames.indexOf(frame), 1)}
 }
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 /** Rings and lines round random places, some across the clip circle: what d3 draws of each, and of what viewGeometry leaves. */
 function compare(projection: import('d3-geo').GeoProjection, seed: number, count = 24) {
   const random = generator(seed), view = viewGeometry(projection)

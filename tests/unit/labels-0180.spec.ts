@@ -7,11 +7,11 @@ import {
   layoutLabels, listLabelIndex, gridLabelIndex, placedLabelBoxes, pointLabelCandidates, REGIONS_FIRST, POINTS_FIRST,
   graticuleLabelRequests, curvedLabelCandidates, glyphAdvances, drawGlyphs,
 } from '../../src/labels/index.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.18.0 lib-render (docs/render-0180.md, items 2 and 3): the region painter hands its labels to a layout, per-request
 // gaps (#16 minSpacingPx), labels made of several boxes (text along a curve), and seam labels in graticule requests.
 
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const overlap = (a: import('../../src/labels/layout').LabelBox, b: import('../../src/labels/layout').LabelBox, gx = 0, gy = gx) => a[0] - gx < b[2] && a[2] + gx > b[0] && a[1] - gy < b[3] && a[3] + gy > b[1]
 
 class Path {moveTo() {} lineTo() {} closePath() {} rect() {} arc() {} addPath() {}}

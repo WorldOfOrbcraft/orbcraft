@@ -1,19 +1,9 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {REACT_DEPS, REACT_MAP_DEPS, openFixture} from './server'
 
 test('content components: axis zoom reveals finer bands, ledger ranks within one scope, dispersals paint', async ({page}) => {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'd3-geo']},
-    server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/content-board.tsx', path: '/content-board', deps: REACT_MAP_DEPS}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    const url = new URL('/content-board', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/content-board.tsx"></script>'}))
-    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-    await page.goto(url)
     const axis = page.getByRole('slider')
     await expect(axis).toBeVisible()
     await expect(page.locator('[data-rank="age"]')).toHaveCount(0)
@@ -69,18 +59,8 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
 })
 
 test('long ledgers arrive over frames, hosts keep ledger state, tick labels do not run into each other', async ({page}) => {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client']},
-    server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/content-long.tsx', path: '/content-long', deps: REACT_DEPS}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-    const url = new URL('/content-long', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><div id="host"></div><script type="module" src="/tests/fixtures/content-long.tsx"></script>'}))
-    await page.goto(url)
 
     // Twenty rows at first, twenty more on every frame, all 240 in the end.
     const plain = page.getByTestId('plain')
@@ -139,18 +119,8 @@ test('long ledgers arrive over frames, hosts keep ledger state, tick labels do n
 })
 
 test('a wheel turn that zooms the axis does not scroll the page; one that leaves the window as it is does', async ({page}) => {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client']},
-    server: {host: '127.0.0.1', port: 0}})
+  const server = await openFixture(page, {script: '/tests/fixtures/time-axis-wheel.tsx', path: '/time-axis-wheel', bodyStyle: 'margin:0', deps: REACT_DEPS}), errors = server.errors
   try {
-    await server.listen()
-    const errors: string[] = []
-    page.on('pageerror', error => errors.push(error.message))
-    page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-    const url = new URL('/time-axis-wheel', server.resolvedUrls!.local[0]).href
-    await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-      '<!doctype html><body style="margin:0"><div id="host"></div><script type="module" src="/tests/fixtures/time-axis-wheel.tsx"></script>'}))
-    await page.goto(url)
     const scrollY = () => page.evaluate(() => scrollY)
     const centre = async (name: string): Promise<[number, number]> => {
       const box = await page.getByRole('slider', {name}).boundingBox()
