@@ -72,6 +72,8 @@ bun run dev
 
 打开 `/studio.html` 编辑[内容包](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/public/packs/README.md)，用 `/host.html` 查看宿主组合。外部后端、气态行星和类别预览分别位于 `/engines.html`、`/gas.html`、`/stellaris.html`。
 
+[星球资产输出](docs/production.md)支持在 Studio 下载 PNG、四视图、WebM 和 GLB，也可以用 `orbcraft-produce` 从[场景配方](docs/examples/production.json)批量生成图片、MP4、GLB 和 OBJ。
+
 | 要验证的内容 | 命令 |
 | --- | --- |
 | 首次准备测试浏览器 | `bun run --bun playwright install chromium --only-shell` |

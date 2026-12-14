@@ -29,3 +29,4 @@ artifacts/perf/test-results*/
 /scripts/itowns-compat.mjs
 /scripts/phone-perf.mjs
 /scripts/site.mjs
+/scripts/produce.mjs

@@ -10,6 +10,7 @@ import {generateTerrain} from '../src/terrain/procedural'
 import {runSimulation, type KinematicPlate, type PlateDriftResult} from '../src/simulation'
 import './style.css'
 import './studio.css'
+import {ProductionPanel} from './production'
 registerExtendedProjections()
 const projections = projectionCatalog.map(d => d.id)
 type Tool = 'navigate' | 'point' | 'line' | 'polygon' | 'raise' | 'lower' | 'flatten'
@@ -181,6 +182,7 @@ function Studio() {
         <button disabled={busy} onClick={smooth}>{busy ? 'Worker 计算中…' : '运行地形平滑'}</button>
         <p className="note">地形和要素按同一组示意板块移动。板块分离处无高程数据。返回 0 Myr 或关闭漂移可继续绘制和使用笔刷。</p>
       </details>
+      <ProductionPanel project={{...project,terrain}} seaLevelM={seaLevel} exaggeration={exaggeration}/>
       <details><summary>保存与加载</summary><button onClick={() => {const url = URL.createObjectURL(new Blob([encodeProject({...project, settings: {backend: backend as 'three' | 'canvas', projection, lod, seaLevelM: seaLevel, exaggeration, seed, scalar, classes, timeMyr: time, drift, quality}})], {type: 'application/json'})); const a = document.createElement('a'); a.href = url; a.download = `${project.planet.id}.orbcraft.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)}}>下载项目</button><button onClick={() => file.current!.click()}>打开项目</button><input ref={file} hidden type="file" accept=".json" aria-label="项目文件" onChange={async e => {try {const file = e.target.files?.[0]; if (!file) return; const next = decodeProject(await file.text()); restore(next); setMessage('项目已加载')} catch (error) {setMessage(String(error))}}} /><textarea aria-label="世界设定笔记" value={project.notes} onChange={e => setProject(current => ({...current, notes: e.target.value}))} /></details>
       <a href="/engines.html">外部引擎与组合示例 ↗</a>
       <a href="/stellaris.html">群星天体图鉴 ↗</a>
