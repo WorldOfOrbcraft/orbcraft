@@ -46,8 +46,8 @@ test('createViewRaster().prepare paints the bitmap draw would paint, without a c
   try {
     const out = await page.evaluate(() => window.featurePathsFixture.prepare())
     for (const name of ['pixel ratio 2', 'turned and moved']) {
-      expect(out[name]).toEqual({prepared: 'painted', preparedAgain: 'reused', paintsBefore: 1, drawn: 'reused', paintsAfter: 3, otherKey: 'painted', otherSize: 'painted', differ: 0, inked: out[name].inked})
-      expect(out[name].inked).toBeGreaterThan(10000)
+      expect(out[name]).toEqual({prepared: 'painted', preparedAgain: 'reused', paintsBefore: 1, drawn: 'reused', paintsAfter: 3, otherKey: 'painted', otherSize: 'painted', differ: 0, inked: (out[name] as {inked: number}).inked})
+      expect((out[name] as {inked: number}).inked).toBeGreaterThan(10000)
     }
     expect(out.identity).toBe('reused')
     expect(errors).toEqual([])

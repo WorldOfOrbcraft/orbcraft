@@ -8,12 +8,12 @@ const grid={width:3,height:2,layers:3,wetLayers:[3,3,2,3,2,0],cellM:1000,layerM:
   gravityMps2:10,stabilityPerS2:.0001,viscosityM2ps:.02,bottomDragPerS:.001,coriolisPerS:.0001}
 const wind={eastStressM2ps2:[.001,.001,0,.001,0,0]}
 test('one homogeneous layer reproduces shallow water with rotation and bottom drag',()=>{
-  const levelM=[.1,0,0,0,0,0],wetLayers=[1,1,1,1,1,0]
+  const levelM=Float64Array.of(.1,0,0,0,0,0),wetLayers=[1,1,1,1,1,0]
   const ocean=createCirculation({...grid,layers:1,wetLayers,stabilityPerS2:0},{levelM})
   const ref=createOcean({...grid,depthM:wetLayers.map(v=>v*10),dragPerS:grid.bottomDragPerS},levelM)
   for(let i=0;i<40;i++) {ocean.step(10); ref.step(10)}
-  for(const name of ['levelM','eastMps','northMps'])
-    ref.snapshot()[name].forEach((v,i)=>expect(ocean.snapshot()[name][i]).toBeCloseTo(v,12))
+  for(const name of ['levelM','eastMps','northMps'] as const)
+    ref.snapshot()[name].forEach((v: number,i: number)=>expect(ocean.snapshot()[name][i]).toBeCloseTo(v,12))
 })
 test('stepped bathymetry conserves mass and vertical flow closes every layer',()=>{
   const ocean=createCirculation(grid)
@@ -55,7 +55,7 @@ test('rest, isolated snapshots and atomic rejection of invalid steps',()=>{
   expect(ocean.snapshot().levelM[1]).toBe(0)
 })
 const air={radiusM:6.4e6,heightM:80000,rayleighScaleM:8000,aerosolScaleM:1500,
-  rayleighRGB:[5.8e-6,13.5e-6,33.1e-6],aerosolPerM:1.4e-5,asymmetry:.76}
+  rayleighRGB:[5.8e-6,13.5e-6,33.1e-6] as [number, number, number],aerosolPerM:1.4e-5,asymmetry:.76}
 test('spherical paths preserve the first order and order prefix with fixed seed',()=>{
   const direct=skyScattering(air,30,55,45)
   const a=sphericalScattering(air,30,55,45,{seed:5,orders:3})
@@ -72,7 +72,7 @@ test('spherical paths preserve the first order and order prefix with fixed seed'
 test('black space, vacuum, twilight, nadir shadow and reflective ground',()=>{
   const dark=sphericalScattering(air,-90,90,0)
   expect(dark.radiance).toEqual([0,0,0])
-  const vacuum={...air,rayleighRGB:[0,0,0],aerosolPerM:0}
+  const vacuum={...air,rayleighRGB:[0,0,0] as [number, number, number],aerosolPerM:0}
   expect(sphericalScattering(vacuum,45,60,30).radiance).toEqual([0,0,0])
   expect(sphericalScattering(air,-4,25,60).byOrder[1][1]).toBeGreaterThan(0)
   const sea=sphericalScattering(air,50,60,0,{orders:2})
@@ -82,13 +82,13 @@ test('black space, vacuum, twilight, nadir shadow and reflective ground',()=>{
   expect(()=>sphericalScattering(air,50,60,0,{groundAlbedo:[2,1,1]})).toThrow()
 })
 test('spectrally neutral atmosphere is grey and azimuth-independent at solar zenith',()=>{
-  const grey={...air,rayleighRGB:[1e-5,1e-5,1e-5]}
+  const grey={...air,rayleighRGB:[1e-5,1e-5,1e-5] as [number, number, number]}
   const a=sphericalScattering(grey,90,40,0)
   expect(a.radiance[0]).toBe(a.radiance[2])
   expect(a.radiance[1]).toBeCloseTo(sphericalScattering(grey,90,40,90).radiance[1],10)
 })
 test('orbital rays distinguish space, a grazing shell and a sunlit Lambertian surface',()=>{
-  const options={observerAltitudeM:400000,groundAlbedo:[.5,.5,.5],samples:64}
+  const options={observerAltitudeM:400000,groundAlbedo:[.5,.5,.5] as [number,number,number],samples:64}
   const miss=sphericalScattering(air,90,-1,0,options)
   expect(miss.radiance).toEqual([0,0,0])
   expect(miss.transmittance).toEqual([1,1,1])
@@ -96,7 +96,7 @@ test('orbital rays distinguish space, a grazing shell and a sunlit Lambertian su
   const tangent=sphericalScattering(air,90,limb,0,options)
   expect(tangent.transmittance[1]).toBeLessThan(.5)
   expect(tangent.byOrder[1][1]).toBeGreaterThan(0)
-  const vacuum={...air,rayleighRGB:[0,0,0],aerosolPerM:0}
+  const vacuum={...air,rayleighRGB:[0,0,0] as [number, number, number],aerosolPerM:0}
   const reflected=sphericalScattering(vacuum,90,-90,0,options)
   expect(reflected.radiance[1]).toBeCloseTo(.5/Math.PI,12)
   expect(reflected.byOrder[1][1]).toBe(0)

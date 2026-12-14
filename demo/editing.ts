@@ -118,8 +118,7 @@ function draw() {
 }
 draw()
 
-declare global {interface Window {editingDemo: unknown}}
-window.editingDemo = {
+const editingDemo = {
   editor, setProjection,
   setCamera(next: Camera) {camera = next; setProjection(kind)},
   surface, addOn, hoverChanges: () => hoverChanges,
@@ -130,4 +129,8 @@ window.editingDemo = {
   canvasBox() {const box = canvas.getBoundingClientRect(); return [box.left, box.top]},
   features: () => JSON.parse(JSON.stringify(editor.state.features)),
 }
+declare global {interface Window {editingDemo: typeof editingDemo}}
+window.editingDemo = editingDemo
+declare global {interface Window {editingDemo: typeof editingDemo}}
+window.editingDemo = editingDemo
 document.body.dataset.ready = ''

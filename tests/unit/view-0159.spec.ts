@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test'
-import {geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEquirectangular, geoOrthographic, geoRotation, geoStereographic} from 'd3-geo'
+import {geoIdentity, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEquirectangular, geoOrthographic, geoRotation, geoStereographic} from 'd3-geo'
 import {geoHammerRetroazimuthal} from 'd3-geo-projection'
 import {sphereView} from '../../src/overlays/caps.ts'
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
@@ -13,16 +13,16 @@ import {pointInView} from '../../src/overlays/pointInView.ts'
 
 const RAD = Math.PI / 180
 /** The probes of `circleHolds`, as distance from the assumed middle and bearing (radians) and whether d3 is to draw them. */
-function probes(r) {
-  const d = Math.min(1e-8, r / 4, (Math.PI - r) / 4), out = []
+function probes(r: number) {
+  const d = Math.min(1e-8, r / 4, (Math.PI - r) / 4), out: [number, number, boolean][] = []
   for (let k = 0; k < 32; k++) out.push([r + (k & 1 ? d : -d), ((k >> 1) + 0.5) / 16 * 2 * Math.PI, !(k & 1)])
   return {d, out}
 }
-const unframed = run => {
-  const saved = projectionFrames.splice(0)
+const unframed = <T>(run: () => T) => {
+  const saved = (projectionFrames as Array<(typeof projectionFrames)[number]>).splice(0)
   try {return run()} finally {registerProjectionFrame(...saved)}
 }
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 describe('the clip circle of a map without a frame (#46)', () => {
   test('the probes tell every circle whose middle lies more than 1.02 d from the assumed one, d the probes\' distance from it', () => {
@@ -53,8 +53,8 @@ describe('the clip circle of a map without a frame (#46)', () => {
       for (const make of [geoOrthographic, geoStereographic, geoAzimuthalEqualArea, geoAzimuthalEquidistant, geoEquirectangular]) {
         for (const angle of [5, 60, 90, 120, 150, 179.999]) {
           for (const gamma of [0, 37, 90, 211, 300]) {
-            const real = [-40, -30, 0]
-            const at = rotation => {
+            const real: [number, number, number] = [-40, -30, 0]
+            const at = (rotation: [number, number] | [number, number, number]) => {
               const projection = make().rotate(rotation).scale(300).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7).clipAngle(make === geoStereographic ? Math.min(angle, 170) : angle)
               return projection
             }
@@ -63,7 +63,7 @@ describe('the clip circle of a map without a frame (#46)', () => {
               // The map clips about the middle of `real`; it says it is turned so that its middle lies e farther south,
               // and turned by gamma about that middle.
               const projection = at(real), reported = [real[0], real[1] + e / RAD, gamma]
-              const told2 = new Proxy(projection, {get: (target, key) => key === 'rotate' ? (...args) => args.length ? target.rotate(...args) : reported : Reflect.get(target, key)})
+              const told2 = new Proxy(projection, {get: (target, key) => key === 'rotate' ? (...args: unknown[]) => args.length ? Reflect.apply(target.rotate, target, args) : reported : Reflect.get(target, key)})
               if (sphereView(told2) === null) told++
               else throw Error(`${make.name} ${angle} ${gamma} ${e}: a view`)
             }
@@ -81,7 +81,7 @@ describe('the clip circle of a map without a frame (#46)', () => {
       projection.stream = out => {
         if (made.has(out)) return made.get(out)
         const inner = original.call(projection, out)
-        const counting = {point(x, y, z) {tally.n++; inner.point(x, y, z)}, lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(), sphere: () => inner.sphere()}
+        const counting = {point(x: number, y: number, z: number | undefined) {tally.n++; inner.point(x, y, z)}, lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(), sphere: () => inner.sphere!()}
         made.set(out, counting)
         return counting
       }
@@ -94,7 +94,7 @@ describe('the clip circle of a map without a frame (#46)', () => {
     // An orthographic map whose own call is turned 30° from what its stream draws, as Gilbert's turned map is, with
     // d3's postclip and the rest of the projection.
     const inner = geoOrthographic().rotate([-40, -30, 10]).scale(250).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7).clipAngle(80)
-    const shifted = new Proxy(inner, {apply: (target, self, [point]) => target([point[0] + 30, point[1]]), get: (target, key) => key === 'invert' ? pixel => {const point = target.invert(pixel); return point && [point[0] - 30, point[1]]} : Reflect.get(target, key)})
+    const shifted = new Proxy(inner, {apply: (target, self, [point]) => target([point[0] + 30, point[1]]), get: (target, key) => key === 'invert' ? (pixel: [number, number]) => {const point = target.invert!(pixel); return point && [point[0] - 30, point[1]]} : Reflect.get(target, key)})
     expect(sphereView(inner)).not.toBeNull()
     expect(sphereView(shifted)).toBeNull()
     unframed(() => {
@@ -106,11 +106,11 @@ describe('the clip circle of a map without a frame (#46)', () => {
   test('the clip rectangle, or a clipping of the host\'s own, is put back after the circle is asked', () => {
     unframed(() => {
       const projection = geoOrthographic().rotate([10, -20, 5]).scale(400).translate([300, 200]).clipExtent([[10, 20], [590, 380]]).clipAngle(80)
-      const line = {type: 'LineString', coordinates: [[-30, 10], [40, 30], [100, 20]]}, before = drawn(projection, line)
+      const line = {type: 'LineString' as const, coordinates: [[-30, 10], [40, 30], [100, 20]]}, before = drawn(projection, line)
       expect(sphereView(projection)).not.toBeNull()
       expect(projection.clipExtent()).toEqual([[10, 20], [590, 380]])
       expect(same(drawn(projection, line), before)).toBe(true)
-      const own = stream => stream
+      const own = (stream: import("d3-geo").GeoStream) => stream
       projection.postclip(own)
       expect(sphereView(projection)).not.toBeNull()
       expect(projection.postclip()).toBe(own)
@@ -147,7 +147,7 @@ describe('the clip circle of a map without a frame (#46)', () => {
                 const a = i / count * 2 * Math.PI, reach = size * (0.7 + 0.3 * random())
                 points.push([((centre[0] + reach * Math.cos(a) / Math.max(0.2, Math.cos(centre[1] * RAD)) + 540) % 360) - 180, Math.max(-90, Math.min(90, centre[1] + reach * Math.sin(a)))])
               }
-              const geometry = k % 2 ? {type: 'LineString', coordinates: points} : {type: 'Polygon', coordinates: [[...points, points[0]]]}
+              const geometry = k % 2 ? {type: 'LineString' as const, coordinates: points} : {type: 'Polygon' as const, coordinates: [[...points, points[0]]]}
               let whole
               try {whole = drawn(projection, geometry)} catch {continue}
               geometries++
@@ -175,7 +175,7 @@ describe('regions beyond a zoomed azimuthal view (#67)', () => {
       const projection = make().rotate([-20, -30]).clipAngle(150).scale(800).translate([200, 260]).clipExtent([[0, 0], [390, 520]])
       const view = sphereView(projection)
       expect(view?.frame).toBeTruthy()
-      expect(view.seam).toBeNull()
+      expect(view!.seam).toBeNull()
       const bare = unframed(() => sphereView(projection))
       if (bare) expect(bare.seam).not.toBeNull()
     }
@@ -204,7 +204,7 @@ describe('regions beyond a zoomed azimuthal view (#67)', () => {
             // Edges of a ten-thousandth of a degree, as densified coastlines have, which d3 may look along.
             if (!far && random() < 0.2) points.push([point[0] + 1e-4 * Math.cos(a + 2), point[1] + 1e-4 * Math.sin(a + 2)])
           }
-          const ring = {type: 'Polygon', coordinates: [[...points, points[0]]]}
+          const ring = {type: 'Polygon' as const, coordinates: [[...points, points[0]]]}
           const whole = drawn(projection, ring), seen = inView(ring)
           rings++
           if (!same(whole, drawn(projection, seen))) wrong++
@@ -227,7 +227,7 @@ describe('regions beyond a zoomed azimuthal view (#67)', () => {
 // they are and does not grow).
 describe('points beyond the view (#9)', () => {
   const MAKERS = {...PSEUDOCYLINDRICAL, ...AZIMUTHAL, ...MONOTONE, ...CONIC, ...TRANSVERSE, ...OUTSIDE}
-  const run = framed => {
+  const run = (framed: boolean) => {
     const random = generator(framed ? 9 : 90)
     let points = 0, unseen = 0, told = 0, wrong = 0
     for (const [name, make] of Object.entries(MAKERS)) {
@@ -270,8 +270,8 @@ describe('points beyond the view (#9)', () => {
     expect(told).toBeGreaterThanOrEqual(44100)
   })
   test('a plane, a view that cannot be told and a position that is not finite: true', () => {
-    const plane = {invert: () => [0, 0]}
-    expect(pointInView(plane)([500, 500])).toBe(true)
+    const plane = geoIdentity()
+    expect(pointInView(plane as import('d3-geo').GeoProjection)([500, 500])).toBe(true)
     const own = geoEquirectangular().clipExtent([[0, 0], [10, 10]])
     own.preclip(own.preclip())
     expect(pointInView(own)([150, 0])).toBe(true)

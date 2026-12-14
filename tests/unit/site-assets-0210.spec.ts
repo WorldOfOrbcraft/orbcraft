@@ -6,10 +6,10 @@ import {gzipSync} from 'node:zlib'
 
 const root = new URL('../../', import.meta.url)
 const pkg = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
-const entry = key => import(new URL(pkg.exports[key].import, root).href)
-const {measureFirstScreen} = await entry('./site')
-const {fetchBytes, decodeStoredBytes} = await entry('./data/bytes')
-const {createDrawMarker} = await entry('./view')
+const entry = (key: string) => import(new URL(pkg.exports[key].import, root).href)
+const {measureFirstScreen}: typeof import('../../src/site') = await entry('./site')
+const {fetchBytes, decodeStoredBytes}: typeof import('../../src/data/bytes') = await entry('./data/bytes')
+const {createDrawMarker}: typeof import('../../src/view') = await entry('./view')
 
 test('every include must match, including overlapping patterns and manifest entries', () => {
   const dir = mkdtempSync(join(tmpdir(), 'orbcraft-size-'))

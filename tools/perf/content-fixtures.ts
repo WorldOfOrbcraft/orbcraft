@@ -4,7 +4,7 @@
 // No site content is copied here.
 
 /** Seeded PRNG (mulberry32), returns [0, 1). */
-export function random(seed) {
+export function random(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6D2B79F5) >>> 0
@@ -18,7 +18,7 @@ export function random(seed) {
 const KINDS = ['extinction', 'radiation', 'climate', 'volcanic', 'impact', 'war', 'battle', 'migration', 'founding', 'fall']
 const TYPES = ['place', 'settlement', 'region', 'person', 'polity', 'culture', 'taxon', 'fossil-site', 'language', 'work']
 const RELATIONS = ['located-in', 'part-of', 'member-of', 'allied-with', 'related-to', 'successor-of', 'rules', 'speaks']
-const STATUS = ['evidenced-waypoints', 'inferred', 'schematic', 'endpoints-only']
+const STATUS = ['evidenced-waypoints', 'inferred', 'schematic', 'endpoints-only'] as const
 const METRICS = [['genus-loss', '%', 'marine genera'], ['species-loss', '%', 'marine species'], ['duration', 'kyr', 'whole event'], ['population-decline', '%', 'regional population']]
 
 /**
@@ -27,18 +27,18 @@ const METRICS = [['genus-loss', '%', 'marine genera'], ['species-loss', '%', 'ma
  */
 export function syntheticPack({scale = 1, seed = 1, id = 'synthetic'} = {}) {
   const rnd = random(seed)
-  const int = n => Math.floor(rnd() * n)
-  const pick = list => list[int(list.length)]
-  const n = k => Math.max(1, Math.round(k * scale))
-  const age = () => { const older = Math.round(rnd() * 5e8), span = Math.round(rnd() * 5e6); return {older, younger: Math.max(0, older - span), basis: 'radiometric', display: 'Ma'} }
+  const int = (n: number) => Math.floor(rnd() * n)
+  const pick = <const T>(list: readonly T[]): T => list[int(list.length)]
+  const n = (k: number) => Math.max(1, Math.round(k * scale))
+  const age = () => { const older = Math.round(rnd() * 5e8), span = Math.round(rnd() * 5e6); return {older, younger: Math.max(0, older - span), basis: 'radiometric' as const, display: 'Ma'} }
   const sources = Array.from({length: n(3000)}, (_, i) => ({id: `s${i}`, title: `Source ${i}`, authors: [`Author ${i % 97}`, `Author ${i % 31}`], year: 1950 + i % 75, ...(i % 3 ? {doi: `10.1000/${i}`} : {url: `https://example.org/${i}`})}))
-  const claims = Array.from({length: n(20000)}, (_, i) => ({
+  const claims: import('../../src/content/types').Claim[] = Array.from({length: n(20000)}, (_, i) => ({
     id: `c${i}`, subject: `syn:item:${i % 4000}`, statement: {en: `Statement ${i} about item ${i % 4000}`, ...(i % 2 ? {zh: `论断 ${i}`} : {})},
     nature: i % 7 ? 'scientific' : 'editorial', confidence: pick(['high', 'medium', 'low', 'contested']),
     links: Array.from({length: 1 + int(3)}, () => ({sourceId: `s${int(sources.length)}`, relation: pick(['supports', 'supports', 'contradicts', 'contextualizes']), ...(rnd() < .4 ? {pages: `${int(300)}–${int(300) + 300}`} : {})})),
   }))
   const claim = () => `c${int(claims.length)}`
-  const measure = () => { const [metric, unit, scope] = pick(METRICS); const v = Math.round(rnd() * 900) / 10; const value = rnd() < .7; return {metric, unit, scope: {en: scope}, ...(value ? {value: v} : {}), ...(!value || rnd() < .5 ? {low: v / 2, high: v + 5} : {}), ...(rnd() < .2 ? {method: 'rarefied'} : {}), claimId: claim()} }
+  const measure = () => { const [metric, unit, scope] = pick(METRICS); const v = Math.round(rnd() * 900) / 10; const value = rnd() < .7; return {metric, unit, scope: {en: scope}, ...(value ? {value: v} : {}), ...(!value || rnd() < .5 ? {low: v / 2, high: v + 5} : {}), ...(rnd() < .2 ? {method: 'rarefied' as const} : {}), claimId: claim()} }
   const events = Array.from({length: n(3000)}, (_, i) => {
     const time = age()
     return {
@@ -52,37 +52,37 @@ export function syntheticPack({scale = 1, seed = 1, id = 'synthetic'} = {}) {
       claims: [claim(), claim()],
     }
   })
-  const position = () => [Math.round((rnd() * 340 - 170) * 1e4) / 1e4, Math.round((rnd() * 150 - 75) * 1e4) / 1e4]
+  const position = (): [number, number] => [Math.round((rnd() * 340 - 170) * 1e4) / 1e4, Math.round((rnd() * 150 - 75) * 1e4) / 1e4]
   const dispersals = Array.from({length: n(300)}, (_, i) => {
     let at = position(), clock = 2e5 + int(1e6)
     return {
-      id: `d${i}`, ref: `syn:dispersal:d${i}`, subject: `syn:population:${i}`, subjectKind: 'population', title: {en: `Dispersal ${i}`}, claims: [claim()],
+      id: `d${i}`, ref: `syn:dispersal:d${i}`, subject: `syn:population:${i}`, subjectKind: 'population' as const, title: {en: `Dispersal ${i}`}, claims: [claim()],
       legs: Array.from({length: 2 + int(5)}, (_, k) => {
-        const next = [Math.max(-179, Math.min(179, at[0] + rnd() * 60 - 30)), Math.max(-80, Math.min(80, at[1] + rnd() * 40 - 20))]
+        const next: [number, number] = [Math.max(-179, Math.min(179, at[0] + rnd() * 60 - 30)), Math.max(-80, Math.min(80, at[1] + rnd() * 40 - 20))]
         const status = STATUS[int(rnd() < .9 ? 3 : 4)]
         const older = clock, younger = clock = clock - 1000 - int(40000)
-        const leg = {id: `l${k}`, from: {kind: 'place', position: at}, to: {kind: 'place', position: next}, time: {older, younger, basis: 'modelled'}, routeStatus: status, frame: 'present-day', claims: [claim()], ...(rnd() < .3 ? {corridorKm: 50 + int(500)} : {})}
-        if (status === 'evidenced-waypoints') leg.via = [{kind: 'place', position: [(at[0] + next[0]) / 2 + rnd() * 4 - 2, (at[1] + next[1]) / 2 + rnd() * 4 - 2]}]
-        else if (status === 'inferred' && rnd() < .3) leg.route = {type: 'LineString', coordinates: [at, [(at[0] + next[0]) / 2, (at[1] + next[1]) / 2 + 3], next]}
+        const leg: import('../../src/content/types').DispersalLeg = {id: `l${k}`, from: {kind: 'place' as const, position: at}, to: {kind: 'place' as const, position: next}, time: {older, younger, basis: 'modelled' as const}, routeStatus: status, frame: 'present-day' as const, claims: [claim()], ...(rnd() < .3 ? {corridorKm: 50 + int(500)} : {})}
+        if (status === 'evidenced-waypoints') leg.via = [{kind: 'place' as const, position: [(at[0] + next[0]) / 2 + rnd() * 4 - 2, (at[1] + next[1]) / 2 + rnd() * 4 - 2]}]
+        else if (status === 'inferred' && rnd() < .3) leg.route = {type: 'LineString' as const, coordinates: [at, [(at[0] + next[0]) / 2, (at[1] + next[1]) / 2 + 3], next]}
         at = next
         return leg
       }),
     }
   })
-  const nodes = [{id: 't0', parent: null, label: 'Root', claims: [claim()], age: {older: 6e8, younger: 0, basis: 'molecular-clock'}}]
+  const nodes: (import('../../src/content/types').LineageNode & {rank?: string})[] = [{id: 't0', parent: null, label: 'Root', claims: [claim()], age: {older: 6e8, younger: 0, basis: 'molecular-clock' as const}}]
   for (let i = 1; i < n(5000); i++) {
     // Mostly recent parents, so the tree grows deep (depth in the hundreds).
     const parent = rnd() < .85 ? Math.max(0, i - 1 - int(8)) : int(i)
-    nodes.push({id: `t${i}`, parent: `t${parent}`, label: `Taxon ${i}`, rank: 'clade', claims: [claim()], ...(rnd() < .5 ? {age: age()} : {})})
+    nodes.push({id: `t${i}`, parent: `t${parent}`, label: `Taxon ${i}`, rank: 'clade' as const, claims: [claim()], ...(rnd() < .5 ? {age: age()} : {})})
   }
-  const trees = [{id: 'tree', ref: 'syn:tree:tree', kind: 'phylogeny', title: {en: 'Synthetic tree'}, nodes, alternatives: [{id: 'alt', label: {en: 'Alt'}, edges: Array.from({length: 40}, () => [`t${int(nodes.length)}`, `t${int(nodes.length)}`]), claims: [claim()]}]}]
+  const trees: import('../../src/content/types').LineageTree[] = [{id: 'tree', ref: 'syn:tree:tree', kind: 'phylogeny' as const, title: {en: 'Synthetic tree'}, nodes, alternatives: [{id: 'alt', label: {en: 'Alt'}, edges: Array.from({length: 40}, () => [`t${int(nodes.length)}`, `t${int(nodes.length)}`]), claims: [claim()]}]}]
   const entities = Array.from({length: n(3000)}, (_, i) => {
     const type = TYPES[i % TYPES.length]
-    const attributes = type === 'settlement' ? {population: int(1e6)} : type === 'taxon' ? {scientificName: `Genus species${i}`, extinct: rnd() < .5} : type === 'polity' ? {capital: `syn:entity:${(i + 1) % 3000}`, government: 'monarchy'} : type === 'place' ? {elevationM: int(4000)} : undefined
+    const attributes: Record<string, number | string | boolean> | undefined = type === 'settlement' ? {population: int(1e6)} : type === 'taxon' ? {scientificName: `Genus species${i}`, extinct: rnd() < .5} : type === 'polity' ? {capital: `syn:entity:${(i + 1) % 3000}`, government: 'monarchy'} : type === 'place' ? {elevationM: int(4000)} : undefined
     return {
       id: `n${i}`, ref: `syn:entity:${i}`, type, name: {en: `Entity ${i}`, ...(i % 3 ? {zh: `实体 ${i}`} : {})}, claims: [claim()],
       ...(rnd() < .5 ? {time: age()} : {}),
-      ...(['place', 'settlement', 'region', 'fossil-site'].includes(type) ? {places: [{kind: 'place', position: position(), claims: [claim()]}]} : {}),
+      ...(['place', 'settlement', 'region', 'fossil-site'].includes(type) ? {places: [{kind: 'place' as const, position: position(), claims: [claim()]}]} : {}),
       ...(attributes ? {attributes} : {}),
     }
   })
@@ -90,9 +90,9 @@ export function syntheticPack({scale = 1, seed = 1, id = 'synthetic'} = {}) {
     id: `r${i}`, type: pick(RELATIONS), from: `syn:entity:${int(entities.length)}`, to: `syn:entity:${int(entities.length)}`, claims: [claim()],
     ...(rnd() < .3 ? {time: age()} : {}),
   }))
-  const units = []
-  const ranks = ['eon', 'era', 'period', 'epoch', 'age']
-  const split = (parent, rank, older, younger, depth) => {
+  const units: import('../../src/content/types').ChronoUnit[] = []
+  const ranks = ['eon', 'era', 'period', 'epoch', 'age'] as const
+  const split = (parent: string | null, rank: string, older: number, younger: number, depth: number) => {
     const count = depth === 0 ? 4 : 2 + int(4)
     const step = (older - younger) / count
     for (let k = 0; k < count; k++) {
@@ -103,6 +103,6 @@ export function syntheticPack({scale = 1, seed = 1, id = 'synthetic'} = {}) {
     }
   }
   split(null, 'eon', 4e9, 0, 0)
-  const scales = [{id: 'synthetic-scale', version: '1', title: {en: 'Synthetic scale'}, nature: 'chronostratigraphic', source: 'synthetic', units}]
-  return {format: 'orbcraft.content/v1', id, version: '1', producer: 'synthetic', generatedAt: '2026-12-08T00:00:00Z', sources, claims, events, dispersals, trees, scales, entities, relations}
+  const scales = [{id: 'synthetic-scale', version: '1' as const, title: {en: 'Synthetic scale'}, nature: 'chronostratigraphic' as const, source: 'synthetic', units}]
+  return {format: 'orbcraft.content/v1' as const, id, version: '1' as const, producer: 'synthetic', generatedAt: '2026-12-08T00:00:00Z', sources, claims, events, dispersals, trees, scales, entities, relations}
 }

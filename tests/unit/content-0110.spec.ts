@@ -11,14 +11,14 @@ import {
 } from '../../src/content/index.ts'
 
 const scale = {
-  id: 'mini-ics', version: 't', title: {en: 'Mini'}, nature: 'chronostratigraphic', source: 'test',
+  id: 'mini-ics', version: 't' as const, title: {en: 'Mini'}, nature: 'chronostratigraphic' as const, source: 'test',
   units: [
-    {id: 'phan', parent: null, rank: 'eon', name: {en: 'Phanerozoic'}, older: 538.8e6, younger: 0},
-    {id: 'meso', parent: 'phan', rank: 'era', name: {en: 'Mesozoic'}, older: 251.902e6, younger: 66e6},
-    {id: 'ceno', parent: 'phan', rank: 'era', name: {en: 'Cenozoic'}, older: 66e6, younger: 0},
-    {id: 'cret', parent: 'meso', rank: 'period', name: {en: 'Cretaceous'}, older: 143.1e6, younger: 66e6},
-    {id: 'maas', parent: 'cret', rank: 'age', name: {en: 'Maastrichtian', zh: '马斯特里赫特阶'}, older: 72.2e6, younger: 66e6},
-    {id: 'dan', parent: 'ceno', rank: 'age', name: {en: 'Danian'}, older: 66e6, younger: 61.6e6},
+    {id: 'phan', parent: null, rank: 'eon' as const, name: {en: 'Phanerozoic'}, older: 538.8e6, younger: 0},
+    {id: 'meso', parent: 'phan', rank: 'era' as const, name: {en: 'Mesozoic'}, older: 251.902e6, younger: 66e6},
+    {id: 'ceno', parent: 'phan', rank: 'era' as const, name: {en: 'Cenozoic'}, older: 66e6, younger: 0},
+    {id: 'cret', parent: 'meso', rank: 'period' as const, name: {en: 'Cretaceous'}, older: 143.1e6, younger: 66e6},
+    {id: 'maas', parent: 'cret', rank: 'age' as const, name: {en: 'Maastrichtian', zh: '马斯特里赫特阶'}, older: 72.2e6, younger: 66e6},
+    {id: 'dan', parent: 'ceno', rank: 'age' as const, name: {en: 'Danian'}, older: 66e6, younger: 61.6e6},
   ],
 }
 
@@ -42,7 +42,7 @@ describe('time', () => {
   })
   test('zoom keeps the anchor in place on linear and log axes', () => {
     const window = {older: 7e6, younger: -100}
-    for (const mapping of [{}, {mode: 'log', knee: 1000, origin: -100}]) {
+    for (const mapping of [{}, {mode: 'log' as const, knee: 1000, origin: -100}]) {
       const anchor = 50000
       const before = timeToUnit(anchor, window, mapping)
       const zoomed = zoomWindow(window, anchor, 4, mapping)
@@ -58,13 +58,13 @@ describe('time', () => {
     expect(panWindow({older: 100, younger: 50}, 0.5, {}, limits)).toEqual({older: 75, younger: 25})
   })
   test('fictional calendars keep larger-is-older storage and never map to Earth', () => {
-    const ic = {kind: 'fictional', id: 'imperial', label: {en: 'Imperial Calendar'}, era: {en: 'IC', zh: '帝国历'}}
+    const ic = {kind: 'fictional' as const, id: 'imperial', label: {en: 'Imperial Calendar'}, era: {en: 'IC', zh: '帝国历'}}
     const interval = fromFictional(ic, 2302, 2304)
     expect(interval.older).toBeGreaterThan(interval.younger)
     expect(interval.basis).toBe('fictional')
     expect(formatAxisValue(ic, interval.older)).toBe('2,302 IC')
     expect(formatAxisValue(ic, interval.older, 'zh')).toBe('帝国历 2,302 年')
-    const ages = {kind: 'fictional', id: 'ages', label: {en: 'Ages'}, era: {en: 'TA'}, eraBefore: {en: 'BTA'}}
+    const ages = {kind: 'fictional' as const, id: 'ages', label: {en: 'Ages'}, era: {en: 'TA'}, eraBefore: {en: 'BTA'}}
     expect(formatAxisValue(ages, fromFictional(ages, -10).older)).toBe('10 BTA')
   })
 })
@@ -75,11 +75,11 @@ describe('chrono scale', () => {
     expect(checkChronoScale(scale)).toEqual([])
     const hit = resolveChronoUnits(index, 68e6)
     expect([hit.eon?.id, hit.era?.id, hit.period?.id, hit.age?.id]).toEqual(['phan', 'meso', 'cret', 'maas'])
-    expect(finestChronoUnit(index, 68e6).id).toBe('maas')
-    expect(finestChronoUnit(index, 63e6).id).toBe('dan')
+    expect(finestChronoUnit(index, 68e6)!.id).toBe('maas')
+    expect(finestChronoUnit(index, 63e6)!.id).toBe('dan')
   })
   test('reports broken scales', () => {
-    const broken = {...scale, units: [...scale.units, {id: 'x', parent: 'maas', rank: 'period', name: {en: 'X'}, older: 80e6, younger: 70e6}, {id: 'y', parent: 'nope', rank: 'age', name: {en: 'Y'}, older: 1, younger: 2}]}
+    const broken = {...scale, units: [...scale.units, {id: 'x', parent: 'maas', rank: 'period' as const, name: {en: 'X'}, older: 80e6, younger: 70e6}, {id: 'y', parent: 'nope', rank: 'age' as const, name: {en: 'Y'}, older: 1, younger: 2}]}
     const problems = checkChronoScale(broken).join('\n')
     expect(problems).toContain('x: rank period is not finer')
     expect(problems).toContain('x: extends outside maas')
@@ -97,19 +97,19 @@ describe('chrono scale', () => {
 
 const sources = [{id: 's1', title: 'Paper one', doi: '10.1/x'}, {id: 's2', title: 'Paper two'}]
 const claims = [
-  {id: 'c1', subject: 'evo:event:a', statement: {en: 'A'}, nature: 'scientific', confidence: 'high', links: [{sourceId: 's1', relation: 'supports', pages: '3'}]},
-  {id: 'c2', subject: 'evo:event:b', statement: {en: 'B'}, nature: 'scientific', confidence: 'medium', links: [{sourceId: 's2', relation: 'supports'}, {sourceId: 's1', relation: 'contradicts'}]},
+  {id: 'c1', subject: 'evo:event:a', statement: {en: 'A'}, nature: 'scientific' as const, confidence: 'high' as const, links: [{sourceId: 's1', relation: 'supports' as const, pages: '3'}]},
+  {id: 'c2', subject: 'evo:event:b', statement: {en: 'B'}, nature: 'scientific' as const, confidence: 'medium' as const, links: [{sourceId: 's2', relation: 'supports' as const}, {sourceId: 's1', relation: 'contradicts' as const}]},
 ]
 const marine = {en: 'Marine genera, compendium X'}
 const events = [
-  {id: 'a', ref: 'evo:event:a', kind: 'extinction', title: {en: 'A'}, time: fromMa(252, 251.9), claims: ['c1'],
-    measures: [{metric: 'genus-loss', scope: marine, value: 56, low: 50, high: 60, unit: '%', claimId: 'c1'}],
-    causes: [{id: 'h1', label: {en: 'Volcanism'}, status: 'leading', claims: [{sourceId: 's1', relation: 'supports'}, {sourceId: 's2', relation: 'supports'}]}, {id: 'h2', label: {en: 'Impact'}, status: 'rejected', claims: [{sourceId: 's2', relation: 'contradicts'}]}]},
-  {id: 'b', ref: 'evo:event:b', kind: 'extinction', title: {en: 'B'}, time: fromMa(66.1, 65.9), claims: ['c2'],
-    measures: [{metric: 'genus-loss', scope: marine, value: 40, unit: '%', claimId: 'c2'}, {metric: 'species-loss', scope: {en: 'All species, model Y'}, value: 76, unit: '%', claimId: 'c2'}]},
-  {id: 'c', ref: 'evo:event:c', kind: 'extinction', title: {en: 'C'}, time: fromMa(445, 443), claims: ['c1'],
-    measures: [{metric: 'genus-loss', scope: {en: 'All genera, other dataset'}, value: 85, unit: '%', claimId: 'c1'}]},
-  {id: 'd', ref: 'evo:event:d', kind: 'climate', title: {en: 'D'}, time: fromMa(56, 55.8), claims: []},
+  {id: 'a', ref: 'evo:event:a', kind: 'extinction' as const, title: {en: 'A'}, time: fromMa(252, 251.9), claims: ['c1'],
+    measures: [{metric: 'genus-loss', scope: marine, value: 56, low: 50, high: 60, unit: '%' as const, claimId: 'c1'}],
+    causes: [{id: 'h1', label: {en: 'Volcanism'}, status: 'leading' as const, claims: [{sourceId: 's1', relation: 'supports' as const}, {sourceId: 's2', relation: 'supports' as const}]}, {id: 'h2', label: {en: 'Impact'}, status: 'rejected' as const, claims: [{sourceId: 's2', relation: 'contradicts' as const}]}]},
+  {id: 'b', ref: 'evo:event:b', kind: 'extinction' as const, title: {en: 'B'}, time: fromMa(66.1, 65.9), claims: ['c2'],
+    measures: [{metric: 'genus-loss', scope: marine, value: 40, unit: '%' as const, claimId: 'c2'}, {metric: 'species-loss', scope: {en: 'All species, model Y'}, value: 76, unit: '%' as const, claimId: 'c2'}]},
+  {id: 'c', ref: 'evo:event:c', kind: 'extinction' as const, title: {en: 'C'}, time: fromMa(445, 443), claims: ['c1'],
+    measures: [{metric: 'genus-loss', scope: {en: 'All genera, other dataset'}, value: 85, unit: '%' as const, claimId: 'c1'}]},
+  {id: 'd', ref: 'evo:event:d', kind: 'climate' as const, title: {en: 'D'}, time: fromMa(56, 55.8), claims: []},
 ]
 
 describe('ledger', () => {
@@ -136,11 +136,11 @@ describe('evidence', () => {
     expect(tallyLinks(claims[1].links)).toEqual({supports: 1, contradicts: 1, contextualizes: 0, sources: 2})
     const claim = claimFromSources('homo:entity:x', {en: 'X'}, ['s1', 's2'], {locators: {s1: '12–14'}})
     expect(claim.links).toEqual([{sourceId: 's1', relation: 'supports', pages: '12–14'}, {sourceId: 's2', relation: 'supports'}])
-    expect(indexClaims(claims, sources).bySubject.get('evo:event:b')[0].id).toBe('c2')
+    expect(indexClaims(claims, sources).bySubject.get('evo:event:b')![0].id).toBe('c2')
   })
 })
 
-const leg = (extra = {}) => ({id: 'l1', from: {kind: 'place', position: [36, 0]}, to: {kind: 'place', position: [100, 10]}, time: fromKa(70, 50), routeStatus: 'schematic', frame: 'present-day', claims: [], ...extra})
+const leg = (extra = {}) => ({id: 'l1', from: {kind: 'place' as const, position: [36, 0] as [number, number]}, to: {kind: 'place' as const, position: [100, 10] as [number, number]}, time: fromKa(70, 50), routeStatus: 'schematic' as const, frame: 'present-day' as const, claims: [], ...extra})
 describe('dispersal', () => {
   test('great-circle densification keeps endpoints and bounds step length', () => {
     const line = densifyGreatCircle([[0, 0], [90, 0]], 10)
@@ -159,17 +159,17 @@ describe('dispersal', () => {
     const frames = dispersalFrames([{id: 'd', ref: 'homo:dispersal:d', title: {en: 'D'}, subject: 'homo:entity:s', subjectKind: 'population', legs: [leg()], claims: []}], 60000)
     expect(frames).toHaveLength(1)
     expect(frames[0].travelled.at(-1)).toEqual(frames[0].head)
-    expect(dispersalFeatures([{id: 'd', ref: 'r', title: {en: 'D'}, subject: 's', subjectKind: 'population', legs: [leg()], claims: []}])[0].properties.status).toBe('schematic')
+    expect(dispersalFeatures([{id: 'd', ref: 'r', title: {en: 'D'}, subject: 's', subjectKind: 'population', legs: [leg()], claims: []}])[0].properties!.status).toBe('schematic')
   })
   test('legs cannot claim more than their evidence', () => {
     expect(checkLeg(leg())).toEqual([])
-    expect(checkLeg(leg({routeStatus: 'evidenced-waypoints', claims: ['c1']})).join()).toContain('needs via places')
-    expect(checkLeg(leg({routeStatus: 'inferred'})).join()).toContain('has no claims')
-    expect(checkLeg(leg({frame: {model: 'CAO2024', ageMa: -1}})).join()).toContain('non-negative ageMa')
+    expect(checkLeg(leg({routeStatus: 'evidenced-waypoints' as const, claims: ['c1']})).join()).toContain('needs via places')
+    expect(checkLeg(leg({routeStatus: 'inferred' as const})).join()).toContain('has no claims')
+    expect(checkLeg(leg({frame: {model: 'CAO2024' as const, ageMa: -1}})).join()).toContain('non-negative ageMa')
   })
 })
 
-const tree = {id: 'y', ref: 'homo:tree:y', kind: 'y-haplogroup', title: {en: 'Y'}, nodes: [
+const tree: import('../../src/content/types').LineageTree = {id: 'y', ref: 'homo:tree:y', kind: 'y-haplogroup', title: {en: 'Y'}, nodes: [
   {id: 'A', parent: null, label: 'A', claims: [], age: fromKa(300, 200)},
   {id: 'BT', parent: 'A', label: 'BT', claims: []},
   {id: 'CT', parent: 'BT', label: 'CT', claims: [], age: fromKa(90, 60)},
@@ -193,8 +193,8 @@ describe('lineage', () => {
   })
 })
 
-const pack = () => ({format: CONTENT_PACK_FORMAT, id: 'test', version: '1', producer: 'evo', generatedAt: '2026-12-07', sources, claims, events, trees: [tree], scales: [scale],
-  dispersals: [{id: 'd', ref: 'homo:dispersal:d', title: {en: 'D'}, subject: 'homo:entity:s', subjectKind: 'population', legs: [leg()], claims: ['c1']}]})
+const pack = () => ({format: CONTENT_PACK_FORMAT as typeof CONTENT_PACK_FORMAT, id: 'test', version: '1' as const, producer: 'evo', generatedAt: '2026-12-07', sources, claims, events, trees: [tree], scales: [scale],
+  dispersals: [{id: 'd', ref: 'homo:dispersal:d', title: {en: 'D'}, subject: 'homo:entity:s', subjectKind: 'population' as const, legs: [leg()], claims: ['c1']}]})
 describe('content pack', () => {
   test('a consistent pack validates and serializes stably', async () => {
     expect(validateContentPack(pack())).toEqual([])
@@ -204,7 +204,7 @@ describe('content pack', () => {
     expect(parseContentPack(serializeContentPack(pack())).id).toBe('test')
   })
   test('rejects measures without claims, claims without sources and missing scope', () => {
-    const bad = pack()
+    const bad: import('../../src/content/types').ContentPack = pack()
     bad.claims = [...claims, {id: 'c3', subject: 'x', statement: {en: 'x'}, nature: 'scientific', confidence: 'low', links: [{sourceId: 'missing', relation: 'supports'}]}]
     bad.events = [{...events[0], measures: [{metric: 'genus-loss', scope: {en: ''}, unit: '%', claimId: 'nope'}]}]
     const messages = validateContentPack(bad).map(p => `${p.path}: ${p.message}`).join('\n')
@@ -215,9 +215,9 @@ describe('content pack', () => {
     expect(() => parseContentPack(bad)).toThrow('Invalid content pack')
   })
   test('merging reports conflicting ids and differing time axes', () => {
-    const other = {...pack(), id: 'other', producer: 'homo', sources: [{id: 's1', title: 'Different'}], timeAxis: {kind: 'fictional', id: 'f', label: {en: 'F'}, era: {en: 'F'}}}
+    const other = {...pack(), id: 'other', producer: 'homo', sources: [{id: 's1', title: 'Different'}], timeAxis: {kind: 'fictional' as const, id: 'f', label: {en: 'F'}, era: {en: 'F'}}}
     const {pack: merged, conflicts} = mergeContentPacks('both', [pack(), other])
-    expect(merged.sources.find(s => s.id === 's1').title).toBe('Paper one')
+    expect(merged.sources.find(s => s.id === 's1')!.title).toBe('Paper one')
     expect(conflicts.join()).toContain('sources/s1')
     expect(conflicts.join()).toContain('timeAxis')
   })

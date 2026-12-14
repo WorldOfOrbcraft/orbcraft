@@ -241,18 +241,20 @@ function plane() {
   const view: [number, number, number, number] = [0, 0, W, H]
   for (const [place, x, y] of [['near', -9000, 10500], ['corner', -300, 19800]] as const) {
     // A clip rectangle: d3 ends a subpath at it anyway, so a dashed line keeps its dashes.
-    run(`${place}, clip rectangle`, frame(1, x, y).clipExtent([[0, 0], [W, H]]), layersOf([9, 6]))
+    run(`${place}, clip rectangle`, (frame(1, x, y).clipExtent([[0, 0], [W, H]]) as import('d3-geo').GeoProjection), layersOf([9, 6]))
     // No clip rectangle, a view: whole lines go, and those that stay keep their dashes.
-    run(`${place}, view`, frame(1, x, y), layersOf([9, 6]), {view})
+    run(`${place}, view`, (frame(1, x, y) as import('d3-geo').GeoProjection), layersOf([9, 6]), {view})
     // Leave to cut long lines at the view: for a stroke without dashes.
-    run(`${place}, view and cut`, frame(1, x, y), layersOf([]), {view, cut: true})
+    run(`${place}, view and cut`, (frame(1, x, y) as import('d3-geo').GeoProjection), layersOf([]), {view, cut: true})
     // Without either nothing can be left out.
-    run(`${place}, neither`, frame(1, x, y), layersOf([9, 6]))
+    run(`${place}, neither`, (frame(1, x, y) as import('d3-geo').GeoProjection), layersOf([9, 6]))
   }
   // The whole map in the frame, with what wanders off it: all of it is drawn, and all of it is given.
-  run('all of it, clip rectangle', frame(0.015, 100, 400).clipExtent([[0, 0], [W, H]]), layersOf([9, 6]))
+  run('all of it, clip rectangle', (frame(0.015, 100, 400).clipExtent([[0, 0], [W, H]]) as import('d3-geo').GeoProjection), layersOf([9, 6]))
   return {total, views: out}
 }
 
 Object.assign(window, {viewGeometryFixture: {sphere, plane}})
 document.body.dataset.ready = 'true'
+
+declare global {interface Window {viewGeometryFixture: {sphere: typeof sphere; plane: typeof plane}}}

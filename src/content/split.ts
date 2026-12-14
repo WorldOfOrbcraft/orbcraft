@@ -1,5 +1,6 @@
 import {sha256Hex} from '../data/sha256'
 import {serializeContentPack} from './pack'
+import {serializeContentValue} from './canonical'
 import {
   visitAssignment, visitClaim, visitDispersal, visitEntity, visitEphemeris, visitEvent, visitFrame, visitLayer, visitRelation, visitTree,
   type PackRefVisitor,
@@ -89,18 +90,18 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
     }
     for (let c = 0; c < COLLECTIONS.length; c++) for (const i of seeds[c]) mark(c, i)
     for (let q = 0; q < queue.length; q += 2) {
-      const c = queue[q], item = lists[c][queue[q + 1]] as never
+      const c = queue[q], index = queue[q + 1]
       switch (c) {
-        case CLAIMS: visitClaim(item, visitor); break
-        case EVENTS: visitEvent(item, visitor); break
-        case DISPERSALS: visitDispersal(item, visitor); break
-        case TREES: visitTree(item, visitor); break
-        case ENTITIES: visitEntity(item, visitor); break
-        case RELATIONS: visitRelation(item, visitor); break
-        case FRAMES: visitFrame(item, visitor); break
-        case EPHEMERIDES: visitEphemeris(item, visitor); break
-        case LAYERS: visitLayer(item, visitor); break
-        case ASSIGNMENTS: visitAssignment(item, visitor); break
+        case CLAIMS: visitClaim(pack.claims[index], visitor); break
+        case EVENTS: visitEvent(pack.events![index], visitor); break
+        case DISPERSALS: visitDispersal(pack.dispersals![index], visitor); break
+        case TREES: visitTree(pack.trees![index], visitor); break
+        case ENTITIES: visitEntity(pack.entities![index], visitor); break
+        case RELATIONS: visitRelation(pack.relations![index], visitor); break
+        case FRAMES: visitFrame(pack.frames![index], visitor); break
+        case EPHEMERIDES: visitEphemeris(pack.ephemerides![index], visitor); break
+        case LAYERS: visitLayer(pack.regionLayers![index], visitor); break
+        case ASSIGNMENTS: visitAssignment(pack.regionAssignments![index], visitor); break
       }
     }
     return members
@@ -146,8 +147,8 @@ export function comparePackContents(a: ContentPack, b: ContentPack): string[] {
   for (let c = 0; c < COLLECTIONS.length; c++) {
     const name = COLLECTIONS[c][0]
     const left = new Map<string, string>(), right = new Map<string, string>()
-    for (const item of (a[name] ?? []) as readonly unknown[]) {const k = keyOf(c, item); if (!left.has(k)) left.set(k, serializeContentPack(item as never))}
-    for (const item of (b[name] ?? []) as readonly unknown[]) {const k = keyOf(c, item); if (!right.has(k)) right.set(k, serializeContentPack(item as never))}
+    for (const item of (a[name] ?? []) as readonly unknown[]) {const k = keyOf(c, item); if (!left.has(k)) left.set(k, serializeContentValue(item))}
+    for (const item of (b[name] ?? []) as readonly unknown[]) {const k = keyOf(c, item); if (!right.has(k)) right.set(k, serializeContentValue(item))}
     for (const [k, v] of left) {
       const w = right.get(k)
       if (w === undefined) out.push(`${name}/${k}: missing from the second pack`)

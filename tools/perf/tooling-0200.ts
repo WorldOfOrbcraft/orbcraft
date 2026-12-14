@@ -12,20 +12,20 @@ import {brotliCompressSync, constants, gzipSync} from 'node:zlib'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const args = process.argv.slice(2)
-const option = name => { const at = args.indexOf(name); if (at < 0) return undefined; const [value] = args.splice(at, 2).slice(1); return value }
+const option = (name: string) => { const at = args.indexOf(name); if (at < 0) return undefined; const [value] = args.splice(at, 2).slice(1); return value }
 const before = option('--before'), scratch = resolve(option('--scratch') ?? join(root, '.local', 'tooling-0200'))
 const [command, ...sites] = args
 const perf = await import(pathToFileURL(join(root, 'scripts', 'phone-perf.mjs')).href)
 const site = await import(pathToFileURL(join(root, 'dist', 'site.js')).href)
 const bundler = await import(pathToFileURL(join(root, 'dist', 'bundler.js')).href)
 const bytes = await import(pathToFileURL(join(root, 'dist', 'data-bytes.js')).href)
-const median = values => [...values].sort((a, b) => a - b)[(values.length - 1) >> 1]
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[(values.length - 1) >> 1]
 
 /** The scripts, stylesheets and preloads index.html asks for, fetched as Chromium would (accepting Brotli). */
-async function firstRequests(origin) {
+async function firstRequests(origin: string) {
   const html = await (await fetch(origin + '/')).text()
   const urls = [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|json|bin))"/g)].map(match => match[1])
-  const out = {}
+  const out: Record<string, number> = {}
   for (const url of [...new Set(urls)]) out[url] = (await fetch(origin + url, {headers: {'accept-encoding': 'gzip, deflate, br'}})).status
   return out
 }
@@ -41,7 +41,7 @@ if (command === 'serve') {
     const b = await perf.serveBuild({dist})
     const now = await firstRequests(b.origin)
     await b.close()
-    const count = statuses => Object.values(statuses).reduce((tally, status) => ({...tally, [status]: (tally[status] ?? 0) + 1}), {})
+    const count = (statuses: Record<string, number>) => Object.values(statuses).reduce<Record<number, number>>((tally, status) => ({...tally, [status]: (tally[status] ?? 0) + 1}), {})
     console.log(JSON.stringify({site: dir, before: count(was), after: count(now), how: b.how}))
   }
 }
@@ -57,9 +57,9 @@ if (command === 'perf') {
   }
 }
 
-function filesUnder(dir) {
-  const out = []
-  const walk = at => { for (const entry of readdirSync(at, {withFileTypes: true})) entry.isDirectory() ? walk(join(at, entry.name)) : out.push(join(at, entry.name)) }
+function filesUnder(dir: string) {
+  const out: string[] = []
+  const walk = (at: string) => { for (const entry of readdirSync(at, {withFileTypes: true})) entry.isDirectory() ? walk(join(at, entry.name)) : out.push(join(at, entry.name)) }
   walk(dir)
   return out
 }
@@ -70,7 +70,7 @@ if (command === 'upload') {
     const config = await site.loadSiteConfig(join(dir, 'site.config.mjs'))
     const vercel = config.vercel || {}
     const extensions = vercel.extensions
-    const results = {}
+    const results: Record<string, {ms: number; uploadOfPrecompressed: number; builtBytes: number; dist: number}> = {}
     for (const fallback of [undefined, ['bin']]) {
       const work = join(scratch, 'upload', relative('D:/repo', dir).replace(/[\\/]/g, '_'), fallback ? 'gzip' : 'plain')
       rmSync(work, {recursive: true, force: true})
@@ -101,7 +101,7 @@ if (command === 'stored') {
   for (const dir of sites) {
     const files = filesUnder(join(dir, 'dist')).filter(file => file.endsWith('.bin') && !/-br[\\/]/.test(file))
     // The site's own function (src/map/atlas.ts), as written there.
-    const siteDecode = async raw => {
+    const siteDecode = async (raw: Uint8Array<ArrayBuffer>) => {
       if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw
       const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))
       return new Uint8Array(await new Response(stream).arrayBuffer())
@@ -111,7 +111,7 @@ if (command === 'stored') {
       const stored = new Uint8Array(readFileSync(file))
       const plain = await bytes.decodeStoredBytes(stored)
       const ours = new Uint8Array(bundler.compressStored(plain))
-      const time = async fn => { const runs = []; for (let i = 0; i < 25; i++) { const t = performance.now(); await fn(); runs.push(performance.now() - t) } return +median(runs).toFixed(3) }
+      const time = async (fn: () => Promise<unknown>) => { const runs = []; for (let i = 0; i < 25; i++) { const t = performance.now(); await fn(); runs.push(performance.now() - t) } return +median(runs).toFixed(3) }
       // Alternate the two so that neither has the warm caches.
       const a = [], b = []
       for (let round = 0; round < 3; round++) { a.push(await time(() => siteDecode(stored))); b.push(await time(() => bytes.decodeStoredBytes(stored))) }

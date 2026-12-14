@@ -8,8 +8,8 @@ import {hashShardPrefix, prefixShardKey, findRangeShard, nearestIndex} from '../
 import {LatestFrameScheduler, NewestResultGate} from '../../dist/render-worker.js'
 import {acceptsEncoding, readOnlyHandler, sendCached, parseOffsetPage, parseBbox, HttpError} from '../../dist/server.js'
 
-const hex = bytes => createHash('sha256').update(bytes).digest('hex')
-const respond = body => async () => new Response(body)
+const hex = (bytes: import('node:crypto').BinaryLike) => createHash('sha256').update(bytes).digest('hex')
+const respond = (body: BodyInit | null | undefined) => async () => new Response(body)
 
 test('sha256Hex matches node:crypto for bytes, views and strings', async () => {
   const bytes = new TextEncoder().encode('Tiktaalik roseae')
@@ -38,7 +38,7 @@ test('fetchVerified checks the transmitted hash, decodes gzip and checks the dec
 
 test('Admission grants slots in order, skips aborted waiters and releases once', async () => {
   const admission = new Admission(1)
-  const order = []
+  const order: string[] = []
   const first = await admission.acquire()
   const aborted = new AbortController()
   const skipped = admission.acquire(aborted.signal)
@@ -64,7 +64,7 @@ test('mapBounded keeps order, bounds concurrency and aborts siblings on failure'
   })
   expect(result).toEqual([50, 11, 32, 23])
   expect(peak).toBe(2)
-  const seen = []
+  const seen: number[] = []
   await expect(mapBounded([1, 2, 3, 4], 2, async (value, _index, signal) => {
     if (value === 1) throw new Error('first failed')
     await abortableDelay(20, signal)
@@ -94,8 +94,8 @@ test('shard helpers route by hash prefix, text prefix, range and nearest key', a
 })
 
 test('LatestFrameScheduler skips a request equal to the newest accepted one', () => {
-  const sent = []
-  const scheduler = new LatestFrameScheduler({send: (id, request) => sent.push([id, request]), present() {}, same: (a, b) => a.key === b.key})
+  const sent: [number, {key: string}][] = []
+  const scheduler = new LatestFrameScheduler<{key: string}, string>({send: (id, request) => sent.push([id, request]), present() {}, same: (a, b) => a.key === b.key})
   scheduler.request({key: 'a'})
   scheduler.request({key: 'a'})
   scheduler.request({key: 'b'})
@@ -109,8 +109,13 @@ test('LatestFrameScheduler skips a request equal to the newest accepted one', ()
 })
 
 function fakeResponse() {
-  const headers = {}
-  return {headers, statusCode: 0, body: undefined, setHeader(name, value) { headers[name.toLowerCase()] = value }, end(body) { this.body = body }}
+  const headers: Record<string, string | number | readonly string[] | undefined> = {}
+  const response = {
+    headers, statusCode: 0, body: undefined as string | Uint8Array | undefined,
+    setHeader(name: string, value: string | number | readonly string[]) { headers[name.toLowerCase()] = value; return this },
+    end(body?: string | Uint8Array) { this.body = body; return this },
+  }
+  return response as typeof response & import('../../src/server/http').ResponseLike
 }
 
 test('readOnlyHandler guards methods and turns errors into a JSON envelope', async () => {
@@ -118,7 +123,7 @@ test('readOnlyHandler guards methods and turns errors into a JSON envelope', asy
   const post = fakeResponse(); await handler({method: 'POST', url: '/', headers: {}}, post)
   expect([post.statusCode, post.headers.allow]).toEqual([405, 'GET, HEAD'])
   const missing = fakeResponse(); await handler({method: 'GET', url: '/x', headers: {}}, missing)
-  expect([missing.statusCode, JSON.parse(missing.body).error.message]).toEqual([404, 'missing'])
+  expect([missing.statusCode, JSON.parse(String(missing.body)).error.message]).toEqual([404, 'missing'])
   const error = console.error; console.error = () => {}
   const boom = fakeResponse(); await handler({method: 'GET', url: '/boom', headers: {}}, boom)
   console.error = error
@@ -128,23 +133,23 @@ test('readOnlyHandler guards methods and turns errors into a JSON envelope', asy
 
 test('sendCached answers 304, passes gzip through under an entity tag of its own and decodes for clients without gzip', () => {
   const body = gzipSync(Buffer.from('{"ok":true}'))
-  const send = headers => {const response = fakeResponse(); sendCached({headers}, response, {etag: 'abc', body, gzip: true}); return response}
+  const send = (headers: import('node:http').IncomingHttpHeaders) => {const response = fakeResponse(); sendCached({headers}, response, {etag: 'abc', body, gzip: true}); return response}
   const fresh = send({'accept-encoding': 'gzip, br'})
   expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag, fresh.headers.vary]).toEqual([200, 'gzip', '"abc-gzip"', 'Accept-Encoding'])
   expect(fresh.body).toBe(body)
   const plain = send({})
-  expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, plain.body.toString()]).toEqual([200, undefined, '"abc"', '{"ok":true}'])
+  expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, String(plain.body)]).toEqual([200, undefined, '"abc"', '{"ok":true}'])
   // Each tag is matched only for a client that would get the answer it names.
   expect(send({'accept-encoding': 'gzip', 'if-none-match': 'W/"abc-gzip"'}).statusCode).toBe(304)
   expect(send({'if-none-match': '"abc"'}).statusCode).toBe(304)
   const other = send({'accept-encoding': 'gzip;q=0, identity', 'if-none-match': '"abc-gzip"'})
-  expect([other.statusCode, other.headers['content-encoding'], other.body.toString()]).toEqual([200, undefined, '{"ok":true}'])
+  expect([other.statusCode, other.headers['content-encoding'], other.body!.toString()]).toEqual([200, undefined, '{"ok":true}'])
   expect(send({'accept-encoding': 'gzip', 'if-none-match': '"abc"'}).statusCode).toBe(200)
 })
 
 test('sendCached passes a Brotli body through under an entity tag of its own and decodes it for the rest', () => {
   const text = JSON.stringify({ok: true, rows: Array.from({length: 40}, (_, i) => i)}), body = brotliCompressSync(Buffer.from(text))
-  const send = (headers, cached = {etag: 'abc', body, encoding: 'br'}) => {const response = fakeResponse(); sendCached({headers}, response, cached); return response}
+  const send = (headers: import('node:http').IncomingHttpHeaders, cached: Parameters<typeof sendCached>[2] = {etag: 'abc', body, encoding: 'br'}) => {const response = fakeResponse(); sendCached({headers}, response, cached); return response}
   const fresh = send({'accept-encoding': 'gzip, deflate, br'})
   expect([fresh.statusCode, fresh.headers['content-encoding'], fresh.headers.etag, fresh.headers.vary]).toEqual([200, 'br', '"abc-br"', 'Accept-Encoding'])
   expect(fresh.body).toBe(body)
@@ -158,7 +163,7 @@ test('sendCached passes a Brotli body through under an entity tag of its own and
   // A client that does not read Brotli gets the content itself under the plain tag, and is still told that the answer varies.
   for (const accept of [undefined, 'gzip', 'gzip, deflate', 'br;q=0, gzip', 'br; q=0.0', 'br;q=none', '*', 'brotli', 'x-br']) {
     const plain = send(accept === undefined ? {} : {'accept-encoding': accept})
-    expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, plain.headers.vary, plain.body.toString()]).toEqual([200, undefined, '"abc"', 'Accept-Encoding', text])
+    expect([plain.statusCode, plain.headers['content-encoding'], plain.headers.etag, plain.headers.vary, String(plain.body)]).toEqual([200, undefined, '"abc"', 'Accept-Encoding', text])
   }
   for (const accept of ['br', 'BR', 'gzip;q=0.5, br;q=1', 'gzip, br; q=0.001', ' br ', 'br;level=4']) expect(send({'accept-encoding': accept}).headers['content-encoding']).toBe('br')
   // The tag of the Brotli answer is matched for a client that would get that answer, and for no other.
@@ -173,15 +178,15 @@ test('sendCached passes a Brotli body through under an entity tag of its own and
   const zipped = send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body: zip, encoding: 'gzip'})
   expect([zipped.headers['content-encoding'], zipped.headers.etag, zipped.body]).toEqual(['gzip', '"abc-gzip"', zip])
   const refused = send({'accept-encoding': 'gzip;q=0, br'}, {etag: 'abc', body: zip, gzip: true})
-  expect([refused.headers['content-encoding'], refused.body.toString()]).toEqual([undefined, text])
+  expect([refused.headers['content-encoding'], refused.body!.toString()]).toEqual([undefined, text])
   expect(send({'accept-encoding': 'x-gzip'}, {etag: 'abc', body: zip, gzip: true}).headers['content-encoding']).toBe('gzip')
   // What `encoding` says of the body counts where both are given.
   expect(send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body, gzip: true, encoding: 'br'}).headers['content-encoding']).toBe('br')
   // A body without a coding is sent as it is, and the answer does not vary.
   const bare = send({'accept-encoding': 'gzip, br'}, {etag: 'abc', body: Buffer.from(text)})
-  expect([bare.headers['content-encoding'], bare.headers.vary, bare.headers.etag, bare.body.toString()]).toEqual([undefined, undefined, '"abc"', text])
+  expect([bare.headers['content-encoding'], bare.headers.vary, bare.headers.etag, bare.body!.toString()]).toEqual([undefined, undefined, '"abc"', text])
   expect([acceptsEncoding({headers: {'accept-encoding': 'gzip, br'}}, 'br'), acceptsEncoding({headers: {'accept-encoding': 'gzip'}}, 'br'), acceptsEncoding({headers: {}}, 'gzip'),
-    acceptsEncoding({headers: {'accept-encoding': ['gzip', 'br']}}, 'br'), acceptsEncoding({headers: {'accept-encoding': 'br'}}, 'gzip')]).toEqual([true, false, false, true, false])
+    acceptsEncoding({headers: {'accept-encoding': ['gzip', 'br']} as Record<string, string[]>}, 'br'), acceptsEncoding({headers: {'accept-encoding': 'br'}}, 'gzip')]).toEqual([true, false, false, true, false])
 })
 
 test('parseOffsetPage and parseBbox validate query parameters', () => {
@@ -198,8 +203,8 @@ test('parseOffsetPage and parseBbox validate query parameters', () => {
 
 test('ByteCache peeks, deletes, clears and bounds its entry count', async () => {
   const {ByteCache} = await import('../../dist/data-cache.js')
-  const cache = new ByteCache(1000, value => value.length, {maxEntries: 2})
-  const key = part => ({resource: 'r', version: '1', part})
+  const cache = new ByteCache<string>(1000, value => value.length, {maxEntries: 2})
+  const key = (part: string) => ({resource: 'r', version: '1' as const, part})
   await cache.get(key('a'), async () => 'aa')
   await cache.get(key('b'), async () => 'bb')
   expect(cache.peek(key('a'))).toBe('aa')
@@ -208,7 +213,7 @@ test('ByteCache peeks, deletes, clears and bounds its entry count', async () => 
   expect([cache.has(key('a')), cache.has(key('b')), cache.has(key('c'))]).toEqual([false, true, true])
   expect(cache.delete(key('b'))).toBe(true)
   expect(cache.diagnostics.bytes).toBe(2)
-  let finish
+  let finish: ((value: string) => void) | undefined
   const loading = cache.get(key('d'), () => new Promise(resolve => { finish = resolve }))
   while (!finish) await new Promise(resolve => setTimeout(resolve, 0))
   expect(cache.delete(key('d'))).toBe(true)
@@ -240,7 +245,7 @@ test('Admission bounds its queue and expires late waiters at grant time', async 
 })
 
 test('mapBounded can wait for running tasks, keep siblings alive and pause between tasks', async () => {
-  const settled = []
+  const settled: boolean[] = []
   const failing = mapBounded([0, 1], 2, async (item, _, signal) => {
     if (item === 0) throw new Error('first')
     await new Promise(resolve => setTimeout(resolve, 10))
@@ -254,8 +259,8 @@ test('mapBounded can wait for running tasks, keep siblings alive and pause betwe
 })
 
 test('LatestFrameScheduler preempts running work and allows a retry after failure', () => {
-  const sent = [], aborted = [], presented = []
-  const scheduler = new LatestFrameScheduler({send: (id, request) => sent.push(id), present: (response) => presented.push(response),
+  const sent: number[] = [], aborted: number[] = [], presented: string[] = []
+  const scheduler = new LatestFrameScheduler<string, string>({send: (id, request) => sent.push(id), present: (response) => presented.push(response),
     discard() {}, same: (a, b) => a === b, preempt: true, abort: id => aborted.push(id)})
   scheduler.request('a')
   scheduler.request('b')
@@ -278,7 +283,7 @@ test('readOnlyHandler and parseBbox accept options', async () => {
   const head = fakeResponse(); await handler({method: 'HEAD', url: '/', headers: {}}, head)
   expect([head.statusCode, head.headers.allow]).toEqual([405, 'GET'])
   const missing = fakeResponse(); await handler({method: 'GET', url: '/', headers: {}}, missing)
-  expect(JSON.parse(missing.body)).toEqual({status: 404, message: 'gone'})
+  expect(JSON.parse(String(missing.body))).toEqual({status: 404, message: 'gone'})
   expect(() => parseBbox('170,-10,-170,10', {antimeridian: false})).toThrow()
   expect(parseBbox('190,-10,350,10'.replace('190', '170'), {maximumEast: 360})).toEqual([170, -10, 350, 10])
   expect(() => parseBbox('0,,5,5')).toThrow('west,south')
@@ -288,7 +293,7 @@ test('readOnlyHandler and parseBbox accept options', async () => {
 test('floodFill fills open cells, wraps longitude and skips invalid seeds', async () => {
   const {floodFill, connectedOcean} = await import('../../dist/terrain.js')
   // 4x2 grid; column 1 is a wall, so only wrapping joins column 0 to columns 2-3.
-  const open = i => i % 4 !== 1
+  const open = (i: number) => i % 4 !== 1
   expect(floodFill(4, 2, open, [0, -1, 99, 1]).cells).toBe(2)
   expect(floodFill(4, 2, open, [0], {wrapX: true}).cells).toBe(6)
   const elevation = [-5, 3, -2, -1]
@@ -299,7 +304,7 @@ test('floodFill fills open cells, wraps longitude and skips invalid seeds', asyn
 test('0.10.2: count-only ByteCache with set, digest-returning assertSha256 and Admission errors', async () => {
   const {ByteCache} = await import('../../dist/data-cache.js')
   const cache = new ByteCache(Number.POSITIVE_INFINITY, () => 0, {maxEntries: 2})
-  const key = part => ({resource: 'r', version: '1', part})
+  const key = (part: string) => ({resource: 'r', version: '1' as const, part})
   cache.set(key('a'), 'A'); cache.set(key('b'), 'B'); cache.set(key('c'), 'C')
   expect([cache.has(key('a')), cache.peek(key('c'))]).toEqual([false, 'C'])
   expect(await cache.get(key('b'), async () => 'loaded')).toBe('B')
@@ -325,8 +330,8 @@ test('0.10.2: verifyResponse checks hashes and returns an unread copy', async ()
 })
 
 test('0.10.2: scheduler partial replies and fail result', () => {
-  const presented = []
-  const scheduler = new LatestFrameScheduler({send() {}, present: response => presented.push(response), discard() {}})
+  const presented: string[] = []
+  const scheduler = new LatestFrameScheduler<string, string, number>({send() {}, present: response => presented.push(response), discard() {}})
   scheduler.request('a')
   expect(scheduler.runningId).toBe(1)
   expect(scheduler.partial(1, 'coarse')).toBe(true)
@@ -356,8 +361,8 @@ test('0.10.3: recorded sizes and custom verification errors', async () => {
   expect(await fetchVerifiedJson(file, {maximumBytes: 99, fetch: respond(encoded)})).toEqual({ok: 1})
   await expect(fetchVerified({...file, sourceBytes: 3}, {maximumBytes: 99, fetch: respond(encoded)})).rejects.toBeInstanceOf(RangeError)
   await expect(fetchVerified({url: 'p', sourceBytes: 2}, {maximumBytes: 99, fetch: respond(source)})).rejects.toThrow('expected 2')
-  const kinds = []
-  const createError = f => { kinds.push(`${f.kind}:${f.decoded}`); return new Error('grid checksum mismatch') }
+  const kinds: string[] = []
+  const createError = (f: import('../../src/data/verified').VerificationFailure) => { kinds.push(`${f.kind}:${('decoded' in f ? f.decoded : undefined)}`); return new Error('grid checksum mismatch') }
   await expect(fetchVerified({...file, sourceSha256: '0'.repeat(64)}, {maximumBytes: 99, fetch: respond(encoded), createError})).rejects.toThrow('grid checksum')
   await expect(fetchVerified({...file, bytes: 1}, {maximumBytes: 99, fetch: respond(encoded), createError})).rejects.toThrow('grid checksum')
   expect(kinds).toEqual(['sha256:true', 'size:false'])
@@ -384,8 +389,8 @@ test('0.10.3: offset paging with trimmed pages and fixed limits', () => {
 })
 
 test('0.10.3: scheduler failure replies, progress and abort on cancel; newest result gate', () => {
-  const presented = [], aborted = [], progress = []
-  const scheduler = new LatestFrameScheduler({send() {}, present: r => presented.push(r), discard() {},
+  const presented: string[] = [], aborted: number[] = [], progress: number[][] = []
+  const scheduler = new LatestFrameScheduler<string, string, number>({send() {}, present: r => presented.push(r), discard() {},
     abort: id => aborted.push(id), abortOnCancel: true, progress: (value, request, id) => progress.push([id, value])})
   scheduler.request('a')
   expect(scheduler.report(1, 0.5)).toBe(true)
@@ -411,11 +416,11 @@ test('0.10.4: a body the browser already decoded is checked against source value
   const file = {url: 'a.gz', sha256: hex(encoded), sourceSha256: hex(source), bytes: encoded.length, sourceBytes: source.length}
   // Served with Content-Encoding: gzip, the fetch body is already plain.
   expect(await fetchVerifiedJson(file, {maximumBytes: 99, fetch: respond(source)})).toEqual({ok: 1})
-  const seen = []
-  const createError = f => { seen.push(f); return new Error(`${f.kind}`) }
+  const seen: import('../../src/data/verified').VerificationFailure[] = []
+  const createError = (f: import('../../src/data/verified').VerificationFailure) => { seen.push(f); return new Error(`${f.kind}`) }
   await expect(fetchVerified({...file, sourceBytes: 1}, {maximumBytes: 99, fetch: respond(source), createError})).rejects.toThrow('size')
   await expect(fetchVerified(file, {maximumBytes: 99, fetch: async () => new Response('x', {status: 404}), createError})).rejects.toThrow('http')
-  expect(seen.map(f => [f.kind, f.encoded ?? null, f.status ?? null])).toEqual([['size', false, null], ['http', null, 404]])
+  expect(seen.map(f => [f.kind, ('encoded' in f ? f.encoded : null), ('status' in f ? f.status : null)])).toEqual([['size', false, null], ['http', null, 404]])
   const lazy = lazyOnce(async () => 1)
   expect(lazy.peek()).toBe(undefined)
   const started = lazy()
@@ -424,27 +429,27 @@ test('0.10.4: a body the browser already decoded is checked against source value
 
 test('0.10.5: byte limits reach createError; defaults keep their messages', async () => {
   const big = Buffer.alloc(64, 1), file = {url: 'big.bin'}
-  const seen = []
-  const createError = f => { seen.push(f); return new Error(`custom ${f.kind}`) }
+  const seen: import('../../src/data/verified').VerificationFailure[] = []
+  const createError = (f: import('../../src/data/verified').VerificationFailure) => { seen.push(f); return new Error(`custom ${f.kind}`) }
   await expect(fetchVerified(file, {maximumBytes: 8, fetch: respond(big), createError})).rejects.toThrow('custom limit')
   const announced = async () => new Response(big, {headers: {'content-length': '64'}})
   await expect(fetchVerified(file, {maximumBytes: 8, fetch: announced, createError})).rejects.toThrow('custom limit')
   const bomb = gzipSync(Buffer.alloc(4096))
   await expect(verifyResponse(new Response(bomb), {}, {maximumBytes: 1024, createError})).rejects.toThrow('custom limit')
-  expect(seen.map(f => [f.label, f.maximum, f.decoded])).toEqual([['big.bin', 8, false], ['big.bin', 8, false], ['response (decoded)', 1024, true]])
+  expect(seen.map(f => [f.label, ('maximum' in f ? f.maximum : undefined), ('decoded' in f ? f.decoded : undefined)])).toEqual([['big.bin', 8, false], ['big.bin', 8, false], ['response (decoded)', 1024, true]])
   const plain = await fetchVerified(file, {maximumBytes: 8, fetch: respond(big)}).catch(error => error)
   expect(plain).toBeInstanceOf(ByteLimitError)
   expect([plain.name, plain.message]).toEqual(['Error', 'Artifact exceeds 8 bytes'])
   const header = await fetchVerified(file, {maximumBytes: 8, fetch: announced}).catch(error => error)
   expect(header.message).toBe('big.bin exceeds 8 bytes')
-  await expect(readBoundedStream(new Response(big).body, 8)).rejects.toBeInstanceOf(ByteLimitError)
+  await expect(readBoundedStream(new Response(big).body!, 8)).rejects.toBeInstanceOf(ByteLimitError)
 })
 
 test('0.10.5: shared flights hold cleanups until settled and released, abort when abandoned', async () => {
   const flights = new SharedFlights()
-  const log = []
-  let finish
-  const load = (signal, onDone) => { onDone(() => log.push('lease')); signal.addEventListener('abort', () => log.push('abort')); return new Promise(resolve => { finish = resolve }) }
+  const log: string[] = []
+  let finish!: (value: number) => void
+  const load = (signal: AbortSignal, onDone: (fn: () => void) => void) => { onDone(() => log.push('lease')); signal.addEventListener('abort', () => log.push('abort')); return new Promise(resolve => { finish = resolve }) }
   const a = flights.join('k', load), b = flights.join('k', () => { throw new Error('second load') })
   expect(b.promise).toBe(a.promise)
   await Promise.resolve(); await Promise.resolve()
@@ -460,7 +465,7 @@ test('0.10.5: shared flights hold cleanups until settled and released, abort whe
   expect(flights.size).toBe(0)
   // Every holder leaves before the load settles: abort, then clean up once it settles.
   log.length = 0
-  let reject
+  let reject!: (error: unknown) => void
   const c = flights.join('k', (signal, onDone) => { onDone(() => log.push('lease')); signal.addEventListener('abort', () => { log.push('abort'); reject(signal.reason) }); return new Promise((_, r) => { reject = r }) })
   c.promise.catch(() => undefined)
   await Promise.resolve(); await Promise.resolve()
@@ -480,7 +485,7 @@ test('0.10.5: newest result gate exposes newest id and a non-consuming check; By
   expect(gate.canAccept(one)).toBe(false)
   const {ByteCache} = await import('../../dist/data-cache.js')
   const cache = new ByteCache(Infinity, () => 1, {maxEntries: 2})
-  const key = part => ({resource: 'r', version: '1', part})
+  const key = (part: string) => ({resource: 'r', version: '1' as const, part})
   cache.set(key('a'), 1); cache.set(key('b'), 2)
   expect(cache.peek(key('a'), {touch: true})).toBe(1)
   cache.set(key('c'), 3)

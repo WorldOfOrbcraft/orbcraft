@@ -8,7 +8,7 @@ import {test} from 'bun:test'
  * on a loaded CI runner: no message and no error for 30 s) is stopped and started again; a
  * worker that fails or stays silent every time fails the test.
  */
-async function firstMessage(source, attempts = 3, patienceMs = 8000) {
+async function firstMessage(source: string | number | boolean, attempts = 3, patienceMs = 8000) {
   for (let attempt = 1; ; attempt++) {
     const worker = new Worker(new URL('data:text/javascript,' + encodeURIComponent(source)))
     const silent = new AbortController()

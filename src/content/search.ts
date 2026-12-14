@@ -641,9 +641,9 @@ const texts = (...values: (LocalizedText | undefined)[]): string[] => {
  */
 export function searchDocumentsOf(pack: ContentPack, options: {fields?: readonly ('name' | 'alias' | 'summary' | 'body')[]} = {}): SearchDocument[] {
   const docs: SearchDocument[] = []
-  const keep = options.fields
+  const keep: readonly string[] | undefined = options.fields
   const push = (doc: SearchDocument) => {
-    if (keep) for (const key of Object.keys(doc.fields)) if (!keep.includes(key as never)) delete doc.fields[key]
+    if (keep) for (const key of Object.keys(doc.fields)) if (!keep.includes(key)) delete doc.fields[key]
     docs.push(doc)
   }
   for (const e of pack.entities ?? []) push({ref: e.ref, kind: `entity:${e.type}`, fields: {name: texts(e.name), alias: e.names ? [...texts(...(e.aliases ?? [])), ...e.names.map(n => n.text)] : texts(...(e.aliases ?? [])), summary: texts(e.summary), body: texts(e.body)}})

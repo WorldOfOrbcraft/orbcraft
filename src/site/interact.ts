@@ -9,7 +9,7 @@
 // `steps` adds the site's own steps, run in order after the built-in ones.
 
 import type {SmokeCheck, SmokePage, SmokeVisit} from './smoke'
-import {interactionStepName, runInteractionStep, type InteractionPage, type InteractionStep} from '../perf/steps'
+import {interactionStepName, runInteractionStep, type InteractionStep} from '../perf/steps'
 
 export interface MapInteractionOptions {
   /** The map: a canvas, an SVG or an element holding one (its canvas is read when it has one). Default `canvas`. */
@@ -162,15 +162,15 @@ export function mapInteraction(options: MapInteractionOptions = {}): SmokeCheck 
       if (await fingerprint() === before) problems.push(`${label} did not change the map`)
       if (keep && options.selection && await selected() !== selection) problems.push(`${label} changed the selection`)
     }
-    const page_ = page as unknown as InteractionPage, stepContext = {box}
+    const stepContext = {box}
     const drag = options.drag === undefined ? {dx: 120, dy: 40} : options.drag
-    if (drag) await moved('a drag', () => runInteractionStep(page_, {kind: 'drag', by: drag}, stepContext))
+    if (drag) await moved('a drag', () => runInteractionStep(page, {kind: 'drag', by: drag}, stepContext))
     const wheel = options.wheel === undefined ? -400 : options.wheel
-    if (wheel !== false) await moved('a wheel turn', () => runInteractionStep(page_, {kind: 'wheel', deltaY: wheel}, stepContext))
+    if (wheel !== false) await moved('a wheel turn', () => runInteractionStep(page, {kind: 'wheel', deltaY: wheel}, stepContext))
     if (options.projection) {
       for (const value of options.projection.values) {
         const before = await fingerprint()
-        try { await runInteractionStep(page_, {kind: 'select', select: options.projection.select, value}, stepContext) } catch (error) {
+        try { await runInteractionStep(page, {kind: 'select', select: options.projection.select, value}, stepContext) } catch (error) {
           problems.push(`projection ${value}: ${String((error as Error)?.message ?? error).split('\n')[0]}`); continue
         }
         await settle()
@@ -180,7 +180,7 @@ export function mapInteraction(options: MapInteractionOptions = {}): SmokeCheck 
     for (const step of options.steps ?? []) {
       if (typeof step === 'function') { for (const problem of await step(page, context) ?? []) problems.push(problem); continue }
       const name = interactionStepName(step)
-      try { await moved(name, () => runInteractionStep(page_, step, stepContext)) } catch (error) {
+      try { await moved(name, () => runInteractionStep(page, step, stepContext)) } catch (error) {
         problems.push(`${name}: ${String((error as Error)?.message ?? error).split('\n')[0]}`)
       }
     }

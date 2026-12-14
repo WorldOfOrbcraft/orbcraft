@@ -10,9 +10,9 @@ import {runCorpus, runPolarCorpus} from './frame-corpus.ts'
 // even in the latitude, y the other way round; x rises with the longitude and its size falls away from the equator, y
 // rises with the latitude and its size away from the middle meridian (docs/frames-0154.md).
 const RAD = Math.PI / 180
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
-const framed = (projection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
-const capAt = (lon, lat, r) => {
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
+const capAt = (lon: number, lat: number, r: number) => {
   const c = Math.cos(lat * RAD)
   return Float64Array.of(c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD), r, Math.cos(r), Math.sin(r))
 }
@@ -20,8 +20,8 @@ const capAt = (lon, lat, r) => {
 // beyondFrame of a monotone map with the formula alone: x and y at the corners of the box of turned longitudes and
 // latitudes that holds the cap, as the shape has them.
 const POLE_CLEAR = Math.cos(1e-4), ROOM = 1e-12
-const rangeOf = (d, cos, sin) => {const s = Math.sqrt(Math.max(0, 1 - d * d)); return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]}
-function beyondByFormula(frame, cap) {
+const rangeOf = (d: number, cos: number, sin: number) => {const s = Math.sqrt(Math.max(0, 1 - d * d)); return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]}
+function beyondByFormula(frame: import('../../src/overlays/caps').ViewFrame, cap: Float64Array<ArrayBuffer>) {
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5], raw = frame.raw
   const dz = rows[6] * x + rows[7] * y + rows[8] * z, [least, most] = rangeOf(dz, cos, sin)
   if (!(most < POLE_CLEAR && least > -POLE_CLEAR)) return false
@@ -41,7 +41,7 @@ function beyondByFormula(frame, cap) {
 }
 
 /** A seeded view of Winkel tripel, as frame-corpus makes views of a map that is not azimuthal. */
-function viewOf(random) {
+function viewOf(random: () => number) {
   const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
   const lon = random() * 360 - 180, lat = random() * 170 - 85
   const projection = geoWinkel3().rotate([-lon, random() < 0.2 ? random() * 60 - 30 : 0, random() < 0.1 ? random() * 40 : 0]).center([0, random() < 0.5 ? lat * 0.9 : 0]).scale(40 * 2 ** (random() * 13))
@@ -52,9 +52,9 @@ function viewOf(random) {
 
 describe('Winkel tripel is known by its formula, as a monotone map', () => {
   test('however the sphere is turned, and not turned on the canvas, mirrored or made otherwise; Aitoff and Hammer are not known', () => {
-    for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]]) {
-      const frame = sphereView(framed(geoWinkel3().rotate(rotate).scale(900))).frame
-      expect([frame.monotone, frame.cylindrical, frame.raw]).toEqual([true, false, winkelTripelFrame.raw])
+    for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]] as ([number, number] | [number, number, number])[]) {
+      const frame = sphereView(framed(geoWinkel3().rotate(rotate).scale(900)))!.frame
+      expect([frame!.monotone, frame!.cylindrical, frame!.raw]).toEqual([true, false, winkelTripelFrame.raw])
     }
     for (const other of [geoWinkel3().angle(1e-4), geoWinkel3().reflectX(true), geoWinkel3().reflectY(true), geoAitoff(), geoHammer()]) {
       expect(sphereView(framed(other.rotate([-30, 10]).scale(900)))?.frame ?? null).toBeNull()
@@ -110,12 +110,12 @@ describe('what a monotone frame tells of a cap', () => {
         if (random() < 0.8) {
           const side = Math.floor(random() * 4), along = random(), by = (random() - 0.5) * 10 ** (random() * 4 - 2)
           const pixel = side === 0 ? [along * w, by] : side === 1 ? [w + by, along * h] : side === 2 ? [along * w, h + by] : [by, along * h]
-          centre = projection.invert(pixel)
+          centre = projection.invert!(pixel as [number, number])
         } else centre = [random() * 360 - 180, Math.asin(random() * 2 - 1) / RAD]
         if (!centre || !Number.isFinite(centre[0]) || !Number.isFinite(centre[1])) continue
         const pixels = 10 ** (random() * 4 - 2), r = Math.min(1.2, pixels / projection.scale() * (random() < 0.5 ? 1 : 0.2))
-        const cap = capAt(centre[0], centre[1], r), expected = beyondByFormula(frame, cap)
-        expect([v, k, beyondFrame(frame, cap)]).toEqual([v, k, expected])
+        const cap = capAt(centre[0], centre[1], r), expected = beyondByFormula(frame!, cap)
+        expect([v, k, beyondFrame(frame!, cap)]).toEqual([v, k, expected])
         compared++
         if (expected) beyond++
         if (pixels < 1) near++
@@ -144,8 +144,8 @@ describe('what a monotone frame tells of a cap', () => {
           if (top) projection.translate([200 - k * x, -clear + corner * (1 - e) * k])
           else projection.translate([-clear - corner * (1 + e) * k, 200 + k * y])
           projection.clipExtent([[0, 0], [400, 400]])
-          const frame = sphereView(projection).frame, cap = capAt(lambda / RAD, phi / RAD, r), expected = beyondByFormula(frame, cap)
-          expect([n, by, e, beyondFrame(frame, cap)]).toEqual([n, by, e, expected])
+          const frame = sphereView(projection)!.frame, cap = capAt(lambda / RAD, phi / RAD, r), expected = beyondByFormula(frame!, cap)
+          expect([n, by, e, beyondFrame(frame!, cap)]).toEqual([n, by, e, expected])
           compared++
           if (expected) beyond++
         }
@@ -160,10 +160,10 @@ describe('what a monotone frame tells of a cap', () => {
     const random = generator(61)
     let beyond = 0, wrong = 0
     for (let v = 0; v < 200; v++) {
-      const {projection, w, h} = viewOf(random), frame = sphereView(projection).frame
+      const {projection, w, h} = viewOf(random), frame = sphereView(projection)!.frame
       for (let c = 0; c < 40; c++) {
         const centre = [random() * 360 - 180, Math.asin(random() * 2 - 1) / RAD], radius = 10 ** (random() * 2.4 - 1.4) * RAD
-        if (!beyondFrame(frame, capAt(centre[0], centre[1], radius))) continue
+        if (!beyondFrame(frame!, capAt(centre[0], centre[1], radius))) continue
         beyond++
         for (let k = 0; k < 300; k++) {
           // A point of the cap: at a random bearing and a distance up to its radius, on its edge for the first hundred.
@@ -185,7 +185,7 @@ describe('what a monotone frame tells of a cap', () => {
     for (let v = 0; v < 200; v++) {
       const {projection} = viewOf(random)
       if (v % 2) projection.scale(projection.scale() / 2 ** (random() * 12))
-      const share = shownShare(sphereView(projection)), [[x0, y0], [x1, y1]] = projection.clipExtent()
+      const share = shownShare(sphereView(projection)!), [[x0, y0], [x1, y1]] = projection.clipExtent()!
       let shown = 0
       for (let i = 0; i < 40000; i++) {
         const z = 1 - (2 * i + 1) / 40000, lon = (i * 2.399963229728653) % (2 * Math.PI) - Math.PI
@@ -198,7 +198,7 @@ describe('what a monotone frame tells of a cap', () => {
     }
     expect(compared).toBe(200)
     expect(most).toBeGreaterThan(30)
-    expect(Number.isNaN(shownShare(sphereView(framed(geoWinkel3().clipAngle(120)))))).toBe(true)
+    expect(Number.isNaN(shownShare(sphereView(framed(geoWinkel3().clipAngle(120)))!))).toBe(true)
   })
 })
 

@@ -27,7 +27,7 @@ const ring = (cx: number, cy: number, r: number, n: number, jitter: () => number
 function geometries(): {name: string; object: GeoPermissibleObjects}[] {
   const r = rng(3)
   const line = (n: number, x0: number, y0: number, dx: number, dy: number) => Array.from({length: n}, (_, k) => [x0 + dx * k + r() * 2, y0 + dy * k + r() * 2] as [number, number])
-  const polygon = {type: 'Polygon', coordinates: [ring(20, 30, 25, 40, r), ring(20, 30, 8, 12, r, false)]} as const
+  const polygon: GeoJSON.Polygon = {type: 'Polygon', coordinates: [ring(20, 30, 25, 40, r), ring(20, 30, 8, 12, r, false)]}
   const out: {name: string; object: GeoPermissibleObjects}[] = [
     {name: 'Point', object: {type: 'Point', coordinates: [10, 20]}},
     {name: 'MultiPoint', object: {type: 'MultiPoint', coordinates: Array.from({length: 40}, () => [r() * 360 - 180, r() * 160 - 80])}},
@@ -41,7 +41,7 @@ function geometries(): {name: string; object: GeoPermissibleObjects}[] {
     {name: 'GeometryCollection', object: {type: 'GeometryCollection', geometries: [{type: 'Point', coordinates: [100, -30]}, polygon]}},
   ]
   // The last ring of the pole polygon closes it.
-  const pole = out[6].object as {coordinates: [number, number][][]}
+  const pole = out[6].object as GeoJSON.Polygon
   pole.coordinates[0][72] = pole.coordinates[0][0]
   return out as {name: string; object: GeoPermissibleObjects}[]
 }
@@ -51,7 +51,7 @@ function projections(): {name: string; make: () => GeoProjection}[] {
     {name: 'mercator clipped', make: () => geoMercator().scale(40).translate([W / 2, H / 2]).clipExtent([[10, 10], [W - 10, H - 10]])},
     {name: 'Equal Earth', make: () => geoEqualEarth().scale(55).translate([W / 2, H / 2]).rotate([30, 0])},
     {name: 'conformal conic', make: () => geoConicConformal().parallels([30, 60]).scale(70).translate([W / 2, H * 0.7])},
-    {name: 'plane frame', make: () => planeFrameProjection({extent: [-180, -90, 180, 90]}, [W, H], 6)},
+    {name: 'plane frame', make: () => planeFrameProjection({extent: [-180, -90, 180, 90] as [number, number, number, number]}, [W, H], 6)},
   ]
 }
 function canvas(): Painter {
@@ -162,6 +162,6 @@ function prepare() {
   return results
 }
 
-declare global {interface Window {featurePathsFixture: unknown}}
+declare global {interface Window {featurePathsFixture: {pixels: typeof pixels; caching: typeof caching; prepare: typeof prepare}}}
 window.featurePathsFixture = {pixels, caching, prepare}
 document.body.dataset.ready = 'true'

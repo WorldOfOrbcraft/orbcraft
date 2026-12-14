@@ -6,10 +6,10 @@ import {readDeclaredBody} from '../../dist/data-stream.js'
 import {LatestFrameScheduler, Generation} from '../../dist/render-worker.js'
 import {antimeridianOffset} from '../../dist/orbcraft.js'
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('mapBounded reports the first failure in time with waitForRunning, and a custom abort reason', async () => {
-  const reasons = []
+  const reasons: unknown[] = []
   const error = await mapBounded([0, 1, 2], 3, async (item, _index, signal) => {
     if (item === 2) { await sleep(5); throw new Error('first') }
     await new Promise((_, reject) => signal.addEventListener('abort', () => { reasons.push(signal.reason); reject(new Error(`peer ${item}`)) }))
@@ -52,7 +52,7 @@ test('ByteCache.get rejects an aborted subscriber with abortError', async () => 
 
 test('bounds with key accessors, linear nearest and antimeridian offset', () => {
   const chunks = [{start: 0}, {start: 10}, {start: 10}, {start: 20}]
-  const start = chunk => chunk.start
+  const start = (chunk: {start: number}) => chunk.start
   expect([upperBound(chunks, 10, start), lowerBound(chunks, 10, start), upperBound(chunks, -1, start), upperBound(chunks, 99, start)]).toEqual([3, 1, 0, 4])
   expect(upperBound([1, 2, 3], 2)).toBe(2)
   expect([nearestIndexLinear([30, 10, 20], 15), nearestIndexLinear([5, 15], 10), nearestIndexLinear([], 1)]).toEqual([1, 0, -1])
@@ -60,11 +60,11 @@ test('bounds with key accessors, linear nearest and antimeridian offset', () => 
 })
 
 test('readDeclaredBody requires and matches the declared length', async () => {
-  const response = (body, headers) => new Response(body, {headers})
+  const response = (body: BodyInit | null | undefined, headers?: HeadersInit) => new Response(body, {headers})
   const json = {'content-type': 'application/json; charset=utf-8'}
   expect(new TextDecoder().decode(await readDeclaredBody(response('{}', {...json, 'content-length': '2'}), {maximumBytes: 10, contentType: 'application/json'}))).toBe('{}')
-  const kinds = []
-  const createError = failure => { kinds.push(failure.kind); return new Error(failure.kind) }
+  const kinds: unknown[] = []
+  const createError = (failure: {kind: string}) => { kinds.push(failure.kind); return new Error(failure.kind) }
   await expect(readDeclaredBody(response('{}', {'content-type': 'text/plain', 'content-length': '2'}), {maximumBytes: 10, contentType: 'application/json', createError})).rejects.toThrow('content-type')
   await expect(readDeclaredBody(response('{}', json), {maximumBytes: 10, createError})).rejects.toThrow('length')
   await expect(readDeclaredBody(response('{}', {'content-length': '20'}), {maximumBytes: 10, createError})).rejects.toThrow('length')
@@ -74,7 +74,7 @@ test('readDeclaredBody requires and matches the declared length', async () => {
 })
 
 test('scheduler reports replaced and cancelled waiting requests; generation tokens', () => {
-  const replaced = []
+  const replaced: unknown[][] = []
   const scheduler = new LatestFrameScheduler({send() {}, present() {}, replaced: (request, id) => replaced.push([request, id])})
   scheduler.request('a'); scheduler.request('b'); scheduler.request('c')
   scheduler.cancel()

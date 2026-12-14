@@ -6,9 +6,9 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {AZIMUTHAL, FRAMES, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same} from './frame-corpus.ts'
 
 const RAD = Math.PI / 180
-const framed = (projection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
+const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
 /** A ring round a point, clockwise on a map with north up. */
-const ring = (lon, lat, radius, steps = 24) => {
+const ring = (lon: number, lat: number, radius: number, steps = 24) => {
   const points = []
   for (let k = 0; k < steps; k++) {
     const a = -k / steps * 2 * Math.PI
@@ -17,23 +17,23 @@ const ring = (lon, lat, radius, steps = 24) => {
   points.push(points[0])
   return points
 }
-const lineOf = coordinates => ({type: 'LineString', coordinates})
+const lineOf = (coordinates: number[][]) => ({type: 'LineString' as const, coordinates})
 /** A point `distance` degrees from `centre` in the direction `bearing`: degrees, clockwise from north. */
-const offset = (centre, bearing, distance) => {
+const offset = (centre: number[], bearing: number, distance: number) => {
   const lat1 = centre[1] * RAD, lon1 = centre[0] * RAD, b = bearing * RAD, d = distance * RAD
   const lat2 = Math.asin(Math.max(-1, Math.min(1, Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(b))))
   const lon2 = lon1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2))
   return [lon2 / RAD, lat2 / RAD]
 }
 /** A band round a point from one bearing on: an outer wall, then an inner wall back. */
-const band = (centre, radius, width, from, sweep, outer, inner) => {
+const band = (centre: number[], radius: number, width: number, from: number, sweep: number, outer: number, inner: number) => {
   const points = []
   for (let i = 0; i <= outer; i++) points.push(offset(centre, from + sweep * i / outer, radius))
   for (let i = 0; i <= inner; i++) points.push(offset(centre, from + sweep * (1 - i / inner), Math.max(radius * 0.02, radius - width)))
   return [...points, points[0]]
 }
 /** A cap of the given centre and angular radius, in degrees. */
-const capAt = (lon, lat, radius) => {
+const capAt = (lon: number, lat: number, radius: number) => {
   const c = Math.cos(lat * RAD), r = radius * RAD
   return Float64Array.of(c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD), r, Math.cos(r), Math.sin(r))
 }
@@ -41,13 +41,13 @@ const capAt = (lon, lat, radius) => {
 describe('maps whose formula is known', () => {
   test('thirteen maps are known by what they do, however the sphere is turned', () => {
     for (const [name, make] of Object.entries({...PSEUDOCYLINDRICAL, ...AZIMUTHAL})) {
-      for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]]) {
+      for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]] as ([number, number] | [number, number, number])[]) {
         const frame = sphereView(framed(make().rotate(rotate).scale(900)))?.frame
         expect([name, frame?.cylindrical]).toEqual([name, name in PSEUDOCYLINDRICAL])
       }
     }
     // A projection made from the formula itself is the map too.
-    expect(sphereView(framed(geoProjection(geoEqualEarthRaw).scale(900))).frame.raw).toBe(geoEqualEarthRaw)
+    expect(sphereView(framed(geoProjection(geoEqualEarthRaw).scale(900)))!.frame!.raw).toBe(geoEqualEarthRaw)
   })
 
   test('and no other: turned on the canvas, mirrored, made with other parameters, or another map', () => {
@@ -117,103 +117,103 @@ describe('maps whose formula is known', () => {
   })
 
   test('the sides of the rectangle in units of the scale', () => {
-    const frame = sphereView(framed(geoEqualEarth().rotate([-10, -30]).scale(1000), 390, 700)).frame
+    const frame = sphereView(framed(geoEqualEarth().rotate([-10, -30]).scale(1000), 390, 700))!.frame
     // Each a thousandth of a pixel wider, and a billionth of the scale: a point counts as beyond a side only when it lies clear of it by that much.
-    expect(frame.right).toBeCloseTo(195.001001 / 1000, 12)
-    expect(frame.left).toBeCloseTo(-195.001001 / 1000, 12)
-    expect(frame.top).toBeCloseTo(350.001001 / 1000, 12)
-    expect(frame.bottom).toBeCloseTo(-350.001001 / 1000, 12)
+    expect(frame!.right).toBeCloseTo(195.001001 / 1000, 12)
+    expect(frame!.left).toBeCloseTo(-195.001001 / 1000, 12)
+    expect(frame!.top).toBeCloseTo(350.001001 / 1000, 12)
+    expect(frame!.bottom).toBeCloseTo(-350.001001 / 1000, 12)
     // The stereographic map reaches a millionth of a radian beyond its clip circle of 142 degrees.
-    expect(Math.acos(sphereView(framed(geoStereographic().scale(1000))).frame.reach) / RAD).toBeCloseTo(142 + 1e-6 / RAD, 6)
+    expect(Math.acos(sphereView(framed(geoStereographic().scale(1000)))!.frame!.reach) / RAD).toBeCloseTo(142 + 1e-6 / RAD, 6)
   })
 })
 
 describe('what a frame tells of a cap', () => {
-  const cap = (lon, lat, radius) => capOfPolygons([[ring(lon, lat, radius)]])
+  const cap = (lon: number, lat: number, radius: number) => capOfPolygons([[ring(lon, lat, radius)]])
   test('beyond a side of an Equal Earth map: the bounds hold over the whole cap', () => {
     // Centred on 0, 0 at 1000 pixels a unit: the right side is 400 pixels out, at x 0.4, and the top at y 2.5.
-    const frame = sphereView(framed(geoEqualEarth().scale(1000), 800, 5000)).frame, f = lat => geoEqualEarthRaw(1, lat * RAD)[0]
+    const frame = sphereView(framed(geoEqualEarth().scale(1000), 800, 5000))!.frame, f = (lat: number) => geoEqualEarthRaw(1, lat * RAD)[0]
     // A cap on the equator whose western edge lies just beyond the side.
     const edge = 0.4 / f(0) / RAD
-    expect(beyondFrame(frame, cap(edge + 1.1, 0, 1))).toBe(true)
-    expect(beyondFrame(frame, cap(edge + 0.99, 0, 1))).toBe(false)
+    expect(beyondFrame(frame!, cap(edge + 1.1, 0, 1)!)).toBe(true)
+    expect(beyondFrame(frame!, cap(edge + 0.99, 0, 1)!)).toBe(false)
     // At 60 degrees north f is smaller, so the side lies farther east in longitude; the cap's southern edge, where f is largest, decides.
     const north = 0.4 / f(59) / RAD
-    expect(beyondFrame(frame, cap(north + 1 / Math.cos(60 * RAD) + 1, 60, 1))).toBe(true)
-    expect(beyondFrame(frame, cap(north + 1 / Math.cos(60 * RAD) - 0.6, 60, 1))).toBe(false)
+    expect(beyondFrame(frame!, cap(north + 1 / Math.cos(60 * RAD) + 1, 60, 1)!)).toBe(true)
+    expect(beyondFrame(frame!, cap(north + 1 / Math.cos(60 * RAD) - 0.6, 60, 1)!)).toBe(false)
     // West of the middle and across it: the sign of the longitude chooses the bound.
-    expect(beyondFrame(frame, cap(-edge - 1.1, 0, 1))).toBe(true)
-    expect(beyondFrame(frame, cap(-edge - 0.99, 0, 1))).toBe(false)
-    expect(beyondFrame(frame, cap(0, 0, 30))).toBe(false)
+    expect(beyondFrame(frame!, cap(-edge - 1.1, 0, 1)!)).toBe(true)
+    expect(beyondFrame(frame!, cap(-edge - 0.99, 0, 1)!)).toBe(false)
+    expect(beyondFrame(frame!, cap(0, 0, 30)!)).toBe(false)
     // Above and below: y of the southernmost and the northernmost latitude.
     const top = Math.asin(Math.sqrt(3) / 2 * Math.sin(0)) // y rises from 0 at the equator
     expect(top).toBe(0)
-    const yOf = lat => geoEqualEarthRaw(0, lat * RAD)[1]
+    const yOf = (lat: number) => geoEqualEarthRaw(0, lat * RAD)[1]
     let north0 = 0
-    const tight = sphereView(framed(geoEqualEarth().scale(1000))).frame
+    const tight = sphereView(framed(geoEqualEarth().scale(1000)))!.frame
     while (yOf(north0) < 0.25) north0 += 0.001
-    expect(beyondFrame(tight, cap(0, north0 + 1.1, 1))).toBe(true)
-    expect(beyondFrame(tight, cap(0, north0 + 0.99, 1))).toBe(false)
-    expect(beyondFrame(tight, cap(0, -north0 - 1.1, 1))).toBe(true)
-    expect(beyondFrame(tight, cap(0, -north0 - 0.99, 1))).toBe(false)
+    expect(beyondFrame(tight!, cap(0, north0 + 1.1, 1)!)).toBe(true)
+    expect(beyondFrame(tight!, cap(0, north0 + 0.99, 1)!)).toBe(false)
+    expect(beyondFrame(tight!, cap(0, -north0 - 1.1, 1)!)).toBe(true)
+    expect(beyondFrame(tight!, cap(0, -north0 - 0.99, 1)!)).toBe(false)
   })
 
   test('a cap that reaches the cut of the map or comes near a pole is never beyond', () => {
-    const frame = sphereView(framed(geoEqualEarth().scale(1000))).frame
-    expect(beyondFrame(frame, cap(178, 0, 1))).toBe(true)
-    expect(beyondFrame(frame, cap(179.5, 0, 1))).toBe(false)
+    const frame = sphereView(framed(geoEqualEarth().scale(1000)))!.frame
+    expect(beyondFrame(frame!, cap(178, 0, 1)!)).toBe(true)
+    expect(beyondFrame(frame!, cap(179.5, 0, 1)!)).toBe(false)
     // Far beyond the top, but around the pole.
-    expect(beyondFrame(frame, capOfUnits(Float64Array.of(0, 0, 1, 1e-5, 0, 1 - 5e-11), 2))).toBe(false)
+    expect(beyondFrame(frame!, capOfUnits(Float64Array.of(0, 0, 1, 1e-5, 0, 1 - 5e-11), 2)!)).toBe(false)
   })
 
   test('an azimuthal map: s is taken largest at the far edge of the cap and no farther than the clip circle', () => {
     // A stereographic map of 1000 pixels a unit: x = tan(c / 2) along the equator; the right side at x 0.4.
-    const frame = sphereView(framed(geoStereographic().scale(1000), 800, 5000)).frame
+    const frame = sphereView(framed(geoStereographic().scale(1000), 800, 5000))!.frame
     const edge = 2 * Math.atan(0.4) / RAD
-    expect(beyondFrame(frame, cap(edge + 1.1, 0, 1))).toBe(true)
-    expect(beyondFrame(frame, cap(edge + 0.99, 0, 1))).toBe(false)
-    expect(beyondFrame(frame, cap(-edge - 1.1, 0, 1))).toBe(true)
-    const low = sphereView(framed(geoStereographic().scale(1000))).frame, up = 2 * Math.atan(0.25) / RAD
-    expect(beyondFrame(low, cap(0, up + 1.1, 1))).toBe(true)
-    expect(beyondFrame(low, cap(0, up + 0.99, 1))).toBe(false)
+    expect(beyondFrame(frame!, cap(edge + 1.1, 0, 1)!)).toBe(true)
+    expect(beyondFrame(frame!, cap(edge + 0.99, 0, 1)!)).toBe(false)
+    expect(beyondFrame(frame!, cap(-edge - 1.1, 0, 1)!)).toBe(true)
+    const low = sphereView(framed(geoStereographic().scale(1000)))!.frame, up = 2 * Math.atan(0.25) / RAD
+    expect(beyondFrame(low!, cap(0, up + 1.1, 1)!)).toBe(true)
+    expect(beyondFrame(low!, cap(0, up + 0.99, 1)!)).toBe(false)
     // A gnomonic map under its circle of 60 degrees: a cap that reaches beyond it is bounded by s at the circle.
     // At 1000 pixels a unit the right side lies at x 0.4, which the gnomonic map puts at 21.8 degrees.
-    const gnomonic = sphereView(framed(geoGnomonic().scale(1000))).frame
-    expect(Math.acos(gnomonic.reach) / RAD).toBeCloseTo(60 + 1e-6 / RAD, 6)
-    expect(beyondFrame(gnomonic, cap(-70, 0, 30))).toBe(true)
-    expect(beyondFrame(gnomonic, cap(45, 0, 30))).toBe(false)
-    expect(beyondFrame(gnomonic, cap(80, 0, 30))).toBe(true)
+    const gnomonic = sphereView(framed(geoGnomonic().scale(1000)))!.frame
+    expect(Math.acos(gnomonic!.reach) / RAD).toBeCloseTo(60 + 1e-6 / RAD, 6)
+    expect(beyondFrame(gnomonic!, cap(-70, 0, 30)!)).toBe(true)
+    expect(beyondFrame(gnomonic!, cap(45, 0, 30)!)).toBe(false)
+    expect(beyondFrame(gnomonic!, cap(80, 0, 30)!)).toBe(true)
   })
 })
 
 describe('what a frame tells of a cap, to the last digits and over the whole cap', () => {
   test('on an equirectangular map the bound is the cap itself: a ten-millionth inside the side is not beyond it', () => {
     // 400 pixels a radian and the right side 400 pixels out: x 1 (and a little room) at longitude 1 radian.
-    const frame = sphereView(framed(geoEquirectangular().scale(400))).frame
+    const frame = sphereView(framed(geoEquirectangular().scale(400)))!.frame
     for (const r of [0.5, 3, 20]) {
-      const lon = (frame.right - 3e-7) / RAD + r
-      expect(beyondFrame(frame, capAt(lon, 0, r))).toBe(false)
-      expect(beyondFrame(frame, capAt(lon + 1e-6 / RAD, 0, r))).toBe(true)
-      expect(beyondFrame(frame, capAt(-lon, 0, r))).toBe(false)
-      expect(beyondFrame(frame, capAt(-lon - 1e-6 / RAD, 0, r))).toBe(true)
+      const lon = (frame!.right - 3e-7) / RAD + r
+      expect(beyondFrame(frame!, capAt(lon, 0, r))).toBe(false)
+      expect(beyondFrame(frame!, capAt(lon + 1e-6 / RAD, 0, r))).toBe(true)
+      expect(beyondFrame(frame!, capAt(-lon, 0, r))).toBe(false)
+      expect(beyondFrame(frame!, capAt(-lon - 1e-6 / RAD, 0, r))).toBe(true)
     }
   })
 
   test('far from the equator f is taken at the latitude of the cap nearest the equator', () => {
     // A sinusoidal map showing x from 0.95 to 1.75 and y from 0.7 to 1.2. The cap round 100 east, 70 north, of 15
     // degrees reaches 55 north at 100 east, where x is 1.745 cos 55 = 1.0: inside the rectangle.
-    const projection = geoSinusoidal().scale(1000).translate([-950, 1200]).clipExtent([[0, 0], [800, 500]]), frame = sphereView(projection).frame
-    expect(projection([100, 55])[0]).toBeGreaterThan(0)
-    expect(beyondFrame(frame, capAt(100, 70, 15))).toBe(false)
-    expect(beyondFrame(frame, capAt(40, 70, 15))).toBe(true)
+    const projection = geoSinusoidal().scale(1000).translate([-950, 1200]).clipExtent([[0, 0], [800, 500]]), frame = sphereView(projection)!.frame
+    expect(projection([100, 55])![0]).toBeGreaterThan(0)
+    expect(beyondFrame(frame!, capAt(100, 70, 15))).toBe(false)
+    expect(beyondFrame(frame!, capAt(40, 70, 15))).toBe(true)
   })
 
   test('an azimuthal map off its middle: s is taken as large as the clip circle allows', () => {
     // The canvas shows x from 1.6 to 2.4: tan(c / 2) is 1.6 at 116 degrees from the middle.
-    const frame = sphereView(geoStereographic().scale(1000).translate([-1600, 250]).clipExtent([[0, 0], [800, 500]])).frame
-    expect(frame.left).toBeCloseTo(1.6, 5)
-    expect(beyondFrame(frame, capAt(95, 0, 15))).toBe(true)
-    expect(beyondFrame(frame, capAt(105, 0, 15))).toBe(false)
+    const frame = sphereView(geoStereographic().scale(1000).translate([-1600, 250]).clipExtent([[0, 0], [800, 500]]))!.frame
+    expect(frame!.left).toBeCloseTo(1.6, 5)
+    expect(beyondFrame(frame!, capAt(95, 0, 15))).toBe(true)
+    expect(beyondFrame(frame!, capAt(105, 0, 15))).toBe(false)
   })
 
   test('on seeded views of every map, no point of a cap beyond a side is drawn into the rectangle', () => {
@@ -233,7 +233,7 @@ describe('what a frame tells of a cap, to the last digits and over the whole cap
       for (let c = 0; c < 40; c++) {
         const centre = [random() * 360 - 180, Math.asin(random() * 2 - 1) / RAD], radius = 10 ** (random() * 2.4 - 1.4)
         const cap = capAt(centre[0], centre[1], radius)
-        if (!beyondFrame(frame, cap)) continue
+        if (!beyondFrame(frame!, cap)) continue
         beyond++
         // Points all over the cap and on its edge; of an azimuthal map only those its clip circle passes.
         for (let k = 0; k < 300; k++) {
@@ -243,7 +243,7 @@ describe('what a frame tells of a cap, to the last digits and over the whole cap
             const a = point[1] * RAD, b = turnedCentre[1] * RAD
             if (Math.acos(Math.max(-1, Math.min(1, Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos((point[0] - turnedCentre[0]) * RAD)))) / RAD > angle) continue
           }
-          const at = projection(point)
+          const at = projection(point as [number, number])
           if (at && at[0] > 0 && at[0] < w && at[1] > 0 && at[1] < h) wrong++
         }
       }
@@ -257,16 +257,16 @@ describe('rings thinned against a frame', () => {
   test('a run of ring points beyond one side becomes its two ends, and d3 draws the same', () => {
     // An Equal Earth map without sides: precision(0).
     const projection = framed(geoEqualEarth().rotate([-10, -20]).scale(700).precision(0), 390, 700), view = sphereView(projection)
-    expect(view.sides).toBeNull()
+    expect(view!.sides).toBeNull()
     const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big])
-    expect(capState(view, shape)).toBe(4)
-    const left = thinFramed([big], [big.map(r => unitsOf(r, true))], view.frame)
+    expect(capState(view!, shape!)).toBe(4)
+    const left = thinFramed([big], [big.map(r => unitsOf(r, true))], view!.frame!)
     expect(left).not.toEqual([big])
-    expect(pointsOf({type: 'MultiPolygon', coordinates: left})).toBeLessThan(1000)
-    expect(same(drawn(projection, {type: 'Polygon', coordinates: big}), drawn(projection, {type: 'MultiPolygon', coordinates: left}))).toBe(true)
+    expect(pointsOf({type: 'MultiPolygon', coordinates: left as GeoJSON.Position[][][]})).toBeLessThan(1000)
+    expect(same(drawn(projection, {type: 'Polygon', coordinates: big}), drawn(projection, {type: 'MultiPolygon', coordinates: left as GeoJSON.Position[][][]}))).toBe(true)
     // So does viewGeometry, and the input is as it was.
     const viewed = viewGeometry(projection)({type: 'Polygon', coordinates: big})
-    expect(pointsOf(viewed)).toBe(pointsOf({type: 'MultiPolygon', coordinates: left}))
+    expect(pointsOf(viewed)).toBe(pointsOf({type: 'MultiPolygon', coordinates: left as GeoJSON.Position[][][]}))
     expect(big[0].length).toBe(2001)
   })
 
@@ -277,8 +277,8 @@ describe('rings thinned against a frame', () => {
     const tight = [[...big[0].slice(0, 1500).flatMap((p, i) => i % 97 === 0 ? [p, [p[0] + 3e-5, p[1]]] : [p]), ...big[0].slice(1500)]]
     for (const make of [() => geoEqualEarth().clipAngle(120), () => geoStereographic(), () => geoAzimuthalEqualArea().clipAngle(100), () => geoOrthographic()]) {
       const projection = framed(make().rotate([-10, -20]).scale(700).precision(0), 390, 700), view = sphereView(projection)
-      expect(view.sides).toBeNull()
-      expect(capState(view, shape)).toBe(4)
+      expect(view!.sides).toBeNull()
+      expect(capState(view!, shape!)).toBe(4)
       const inView = viewGeometry(projection)
       for (const rings of [big, tight]) {
         const left = inView({type: 'Polygon', coordinates: rings})
@@ -286,8 +286,8 @@ describe('rings thinned against a frame', () => {
         expect(pointsOf(left)).toBeLessThan(0.6 * pointsOf({type: 'Polygon', coordinates: rings}))
         expect(same(drawn(projection, {type: 'Polygon', coordinates: rings}), drawn(projection, left))).toBe(true)
       }
-      expect(capState(view, capOfPolygons([across]))).toBe(1)
-      expect(inView({type: 'Polygon', coordinates: across}).coordinates).toBe(across)
+      expect(capState(view!, capOfPolygons([across])!)).toBe(1)
+      expect(inView({type: 'Polygon', coordinates: across})!.coordinates).toBe(across)
     }
   })
 
@@ -296,8 +296,8 @@ describe('rings thinned against a frame', () => {
     // the view: a run from 0 would end at 32, which d3 leaves out after 31, and the edge into the view would start
     // from 32 instead of 31.
     const w = 390, h = 700, projection = framed(geoOrthographic().rotate([-10, -20]).scale(700).precision(0), w, h), view = sphereView(projection)
-    const at = (x, y) => projection.invert([x, y])
-    const ringOf = last => {
+    const at = (x: number, y: number) => projection.invert!([x, y])!
+    const ringOf = (last: (p: [number, number]) => [number, number]) => {
       const points = []
       for (let i = 0; i < 32; i++) points.push(at(w + 150 + (i % 2) * 10, 300 + i * 2))
       points.push(last(points[31]))
@@ -308,8 +308,8 @@ describe('rings thinned against a frame', () => {
     // Point 32 a hundred-thousandth of a degree from 31: the run is not taken, and the ring goes as it is.
     const tight = ringOf(p => [p[0] + 1e-5, p[1]]), loose = ringOf(() => at(w + 155, 370))
     expect(capOfPolygons([tight])).not.toBeNull()
-    expect(capState(view, capOfPolygons([tight]))).toBe(4)
-    expect(inView({type: 'Polygon', coordinates: tight}).coordinates).toBe(tight)
+    expect(capState(view!, capOfPolygons([tight])!)).toBe(4)
+    expect(inView({type: 'Polygon', coordinates: tight})!.coordinates).toBe(tight)
     // Point 32 clear of 31: the run from 0 to 32 becomes its two ends.
     const left = inView({type: 'Polygon', coordinates: loose})
     expect(pointsOf(left)).toBe(pointsOf({type: 'Polygon', coordinates: loose}) - 31)
@@ -318,11 +318,11 @@ describe('rings thinned against a frame', () => {
 
   test('never round a pole, across the cut or under a frame that is not known', () => {
     const big = [ring(40, 0, 25, 2000)], shape = capOfPolygons([big])
-    expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).angle(1e-4).scale(700).precision(0), 390, 700)) ?? {marks: new Float64Array(0), seam: null, frame: null}, shape)).not.toBe(4)
+    expect(capState(sphereView(framed(geoEqualEarth().rotate([-10, -20]).angle(1e-4).scale(700).precision(0), 390, 700)) ?? ({marks: new Float64Array(0), seam: null, frame: null} as import('../../src/overlays/caps').SphereView), shape!)).not.toBe(4)
     // Within ten degrees of a pole of the turned sphere.
     const polar = [ring(10, 79, 4, 2000)], near = sphereView(framed(geoEqualEarth().rotate([-10, 0]).center([0, 75]).scale(700).precision(0), 390, 700))
-    expect(capState(near, capOfPolygons([polar]))).toBe(1)
-    expect(capState(near, capOfPolygons([[ring(10, 70, 4, 2000)]]))).toBe(4)
+    expect(capState(near!, capOfPolygons([polar])!)).toBe(1)
+    expect(capState(near!, capOfPolygons([[ring(10, 70, 4, 2000)]])!)).toBe(4)
   })
 
   test('a polygon whose rings would lose their balance is given whole', () => {
@@ -332,19 +332,19 @@ describe('rings thinned against a frame', () => {
     const projection = geoEqualEarth().rotate([-100, 0]).scale(2000).translate([400, 250]).clipExtent([[0, 0], [800, 500]]).precision(0)
     const view = sphereView(projection)
     const turnedOver = [band([115.8, 0], 3, 0.5, 290, 320, 400, 3)], units = [turnedOver.map(r => unitsOf(r, true))]
-    expect(capState(view, capOfPolygons([turnedOver]))).toBe(4)
-    expect(thinFramed([turnedOver], units, view.frame)[0]).toBe(turnedOver)
+    expect(capState(view!, capOfPolygons([turnedOver])!)).toBe(4)
+    expect(thinFramed([turnedOver], units, view!.frame!)[0]).toBe(turnedOver)
     // With as many points on both walls, both become arcs: the band keeps its balance and most of its points go.
     const kept = [band([115.8, 0], 3, 0.5, 290, 320, 400, 400)]
-    const left = thinFramed([kept], [kept.map(r => unitsOf(r, true))], view.frame)
-    expect(pointsOf({type: 'MultiPolygon', coordinates: left})).toBeLessThan(pointsOf({type: 'Polygon', coordinates: kept}) / 3)
-    expect(same(drawn(projection, {type: 'Polygon', coordinates: kept}), drawn(projection, {type: 'MultiPolygon', coordinates: left}))).toBe(true)
+    const left = thinFramed([kept], [kept.map(r => unitsOf(r, true))], view!.frame!)
+    expect(pointsOf({type: 'MultiPolygon', coordinates: left as GeoJSON.Position[][][]})).toBeLessThan(pointsOf({type: 'Polygon', coordinates: kept}) / 3)
+    expect(same(drawn(projection, {type: 'Polygon', coordinates: kept}), drawn(projection, {type: 'MultiPolygon', coordinates: left as GeoJSON.Position[][][]}))).toBe(true)
   })
 })
 
 describe('seeded views of the thirteen maps', () => {
   test('d3 draws the same of what is left, command for command', () => {
-    const wrong = []
+    const wrong: unknown[] = []
     const stats = runCorpus({views: 650, seed: 20261210, onWrong: ({name}) => wrong.push(name)})
     expect(wrong).toEqual([])
     expect(stats.framed).toBe(650)
@@ -357,7 +357,7 @@ describe('seeded views of the thirteen maps', () => {
   })
 
   test('on an Equal Earth map as Evo draws it, a line round the world', () => {
-    const evo = zoom => geoEqualEarth().rotate([-10, -30, 0]).scale(256 * 2 ** zoom / 5.413259967393).translate([195, 350]).precision(0.7).clipExtent([[0, 0], [390, 700]])
+    const evo = (zoom: number) => geoEqualEarth().rotate([-10, -30, 0]).scale(256 * 2 ** zoom / 5.413259967393).translate([195, 350]).precision(0.7).clipExtent([[0, 0], [390, 700]])
     const round = lineOf(Array.from({length: 12001}, (_, i) => [i / 12000 * 360 - 180, 20 * Math.sin(i / 12000 * 2 * Math.PI * 7)]))
     for (const [zoom, most] of [[2, 9500], [4, 250], [6, 0]]) {
       const projection = evo(zoom), left = viewGeometry(projection)(round)

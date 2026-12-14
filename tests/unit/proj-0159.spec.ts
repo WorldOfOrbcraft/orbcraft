@@ -9,7 +9,7 @@ import {build} from 'vite'
 // written for a build for development only, and a production build throws the id alone.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const entryFile = (entry: string) => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
 const core = await import(pathToFileURL(entryFile('.')).href)
 const TAU = 6.283185307179586
 
@@ -47,7 +47,7 @@ const tries = [
 ]
 export const messages = () => Promise.all(tries.map(async run => { try { await run() } catch (error) { return error.message } return null }))
 `
-  async function messages(nodeEnv) {
+  async function messages(nodeEnv: string) {
     mkdirSync(join(root, '.local'), {recursive: true})
     const dir = mkdtempSync(join(root, '.local', 'proj-0159-'))
     try {
@@ -75,16 +75,16 @@ describe('projectionLabels (#37)', () => {
   test('every projection by id, the Label constants themselves, equal to the names of the definitions', async () => {
     const {extendedProjections} = await import(pathToFileURL(entryFile('./projections')).href)
     const definitions = [...core.coreProjectionDefinitions, ...extendedProjections]
-    expect(Object.keys(core.projectionLabels)).toEqual(core.projectionNames.map(name => name.id))
+    expect(Object.keys(core.projectionLabels)).toEqual(core.projectionNames.map((name: {id: string}) => name.id))
     expect(definitions.map(definition => definition.id).sort()).toEqual(Object.keys(core.projectionLabels).sort())
-    const camel = id => id.replace(/-(\w)/g, (_, c) => c.toUpperCase())
+    const camel = (id: string) => id.replace(/-(\w)/g, (_: string, c: string) => c.toUpperCase())
     for (const definition of definitions) {
       expect(core.projectionLabels[definition.id]).toBe(core[camel(definition.id) + 'Label'])
       expect(core.projectionLabels[definition.id]).toEqual(definition.name)
     }
   })
   test('bundled alone: the labels and ids, smaller than projectionNames; a Label alone as in 0.15.8', async () => {
-    const size = async names => {
+    const size = async (names: string) => {
       const dir = mkdtempSync(join(root, '.local', 'proj-0159-labels-'))
       try {
         writeFileSync(join(dir, 'e.js'), `export {${names}} from ${JSON.stringify(entryFile('.'))}\n`)

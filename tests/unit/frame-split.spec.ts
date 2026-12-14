@@ -8,12 +8,12 @@ import {gzipSync} from 'node:zlib'
 // The formulas by which the view culling knows a map are registered one map at a time (docs/cull-split.md): a site
 // bundles those of the maps it makes, and a map whose frame is not registered is culled without it, d3 drawing the same.
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const source = path => JSON.stringify(pathToFileURL(join(root, path)).href)
+const source = (path: string) => JSON.stringify(pathToFileURL(join(root, path)).href)
 // A path for Bun.build, which takes no file URLs.
-const file = path => JSON.stringify(join(root, path).replaceAll('\\', '/'))
+const file = (path: string) => JSON.stringify(join(root, path).replaceAll('\\', '/'))
 
 // Each case in a fresh process: the frames registered are global, and other test files register all thirteen.
-function fresh(code, env = {}) {
+function fresh(code: string, env = {}) {
   const text = `import * as core from ${source('src/core/projection.ts')}\nimport * as frames from ${source('src/core/frames.ts')}\n` +
     `import * as catalogue from ${source('src/projections/index.ts')}\nimport {sphereView} from ${source('src/overlays/caps.ts')}\n` +
     `import * as d3 from 'd3-geo'\nimport * as d3p from 'd3-geo-projection'\n` +
@@ -129,7 +129,7 @@ describe('without a frame, d3 draws the same', () => {
 describe('a bundle carries the formulas of the frames it registers', () => {
   // The formulas of the library's own frames, by constants of theirs that survive minification.
   const marks = {robinson: '1.593415793900743', mollweide: '.9003163161571062', eckert4: '.42223820031577125'}
-  async function bundle(code) {
+  async function bundle(code: string) {
     const work = mkdtempSync(join(tmpdir(), 'orbcraft-frames-')), file = join(work, 'probe.mjs')
     try {
       writeFileSync(file, code)
@@ -163,10 +163,10 @@ test('every definition with a frame is the map of that frame', async () => {
   const {sphereView} = await import('../../src/overlays/caps.ts')
   const {registerProjectionFrame} = await import('../../src/core/frames.ts')
   for (const definition of projectionCatalog.filter(d => d.frame)) {
-    registerProjectionFrame(definition.frame)
+    registerProjectionFrame(definition.frame!)
     const projection = definition.create().rotate([-20, -10]).scale(700).translate([400, 250]).clipExtent([[0, 0], [800, 500]]), frame = sphereView(projection)?.frame
     // A frame that reads its own bounds (the conic maps, transverse Mercator) gives the formula of the projection.
-    const raw = definition.frame.read ? definition.frame.read(projection)?.raw : definition.frame.raw
-    expect([definition.id, !!raw && frame?.raw === raw, frame?.cylindrical]).toEqual([definition.id, true, definition.frame.shape === 'pseudocylindrical'])
+    const raw = definition.frame!.read ? definition.frame!.read(projection)?.raw : definition.frame!.raw
+    expect([definition.id, !!raw && frame?.raw === raw, frame?.cylindrical]).toEqual([definition.id, true, definition.frame!.shape === 'pseudocylindrical'])
   }
 })

@@ -176,7 +176,7 @@ test('regions out of view are not projected: the picture of projecting them all'
   try {
     // Forty views of each of nine projections; ORBCRAFT_CULL_VIEWS asks for more and ORBCRAFT_CULL_SEED for other ones.
     const each = Number(process.env.ORBCRAFT_CULL_VIEWS) || 40, seed = Number(process.env.ORBCRAFT_CULL_SEED) || undefined
-    const out = await page.evaluate(([count, from]) => window.regionPainter.culled(count, from), [each, seed])
+    const out = await page.evaluate(([count, from]) => window.regionPainter.culled(count!, from), [each, seed])
     console.log('regions out of view:', JSON.stringify(out))
     expect(out.failures).toEqual([])
     expect(out.views).toBe(each * 9)
@@ -184,7 +184,7 @@ test('regions out of view are not projected: the picture of projecting them all'
     expect(out.told).toBeGreaterThan(out.views * 0.5)
     expect(out.most).toBeGreaterThan(out.regions * 0.75)
     // The painter leaves out regions and borders by the same rule.
-    const painted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count, from), [Math.ceil(each / 4), seed])
+    const painted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count!, from), [Math.ceil(each / 4), seed])
     console.log('painter, regions out of view:', JSON.stringify(painted))
     expect(painted.failures).toEqual([])
     expect(painted.told).toBeGreaterThan(painted.views * 0.5)
@@ -195,12 +195,12 @@ test('regions out of view are not projected: the picture of projecting them all'
     expect(painted.front.labels).toBeLessThanOrEqual(painted.front.regions)
     // Cells of two hundred points each: of a region that shows, d3 is given the points in and near the view, and at the
     // cut of the map nothing of a region that it would close out of view. The picture, the labels and the picks stay.
-    const fine = await page.evaluate(([count, from]) => window.regionPainter.culled(count, from, true), [Math.ceil(each / 2), seed])
+    const fine = await page.evaluate(([count, from]) => window.regionPainter.culled(count!, from, true), [Math.ceil(each / 2), seed])
     console.log('regions of many points out of view:', JSON.stringify(fine))
     expect(fine.failures).toEqual([])
     expect(fine.pointsEach).toBeGreaterThan(150)
     expect(fine.told).toBeGreaterThan(fine.views * 0.5)
-    const finePainted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count, from, true), [Math.ceil(each / 8), seed])
+    const finePainted = await page.evaluate(([count, from]) => window.regionPainter.painterCulled(count!, from, true), [Math.ceil(each / 8), seed])
     console.log('painter, regions of many points out of view:', JSON.stringify(finePainted))
     expect(finePainted.failures).toEqual([])
     const given = await page.evaluate(() => window.regionPainter.givenPoints())
@@ -235,7 +235,7 @@ test('plane frames: regions that cannot reach the canvas are not projected, and 
   try {
     // ORBCRAFT_CULL_VIEWS asks for more views and ORBCRAFT_CULL_SEED for other ones.
     const views = (Number(process.env.ORBCRAFT_CULL_VIEWS) || 40) * 9, seed = Number(process.env.ORBCRAFT_CULL_SEED) || undefined
-    const out = await page.evaluate(([count, from]) => window.regionPainter.planeCulled(count, from), [views, seed])
+    const out = await page.evaluate(([count, from]) => window.regionPainter.planeCulled(count!, from), [views, seed])
     console.log('plane frames, regions out of view:', JSON.stringify(out))
     expect(out.failures).toEqual([])
     expect(out.views).toBe(views)
@@ -278,8 +278,8 @@ test('a map kept as a bitmap shows nothing it does not hold when the projection 
     const out = await page.evaluate(() => window.regionPainter.rasterClip())
     console.log('bitmap under a clip at the canvas:', JSON.stringify(out))
     const pixels = {flat: 420 * 300, dense: 840 * 600}
-    for (const name of ['flat', 'dense']) {
-      const steps = out[name], all = pixels[name]
+    for (const name of ['flat', 'dense'] as const) {
+      const steps = out[name], all = pixels[name as keyof typeof pixels]
       // A still view is the picture of a fresh drawing.
       expect(steps.still).toMatchObject({result: 'painted', widened: false})
       expect(steps.still.differing).toBeLessThan(all * 0.0001)

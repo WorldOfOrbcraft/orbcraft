@@ -255,10 +255,10 @@ function kmlExtendedData(placemark: XmlElement, properties: Properties) {
  * NetworkLink, overlays, Model, gx:Track and gx:MultiTrack are refused with an error; KMZ archives must be unzipped
  * first. A Placemark without geometry becomes a feature with a null geometry.
  */
-export function readKml(text: string): FeatureCollection {
+export function readKml(text: string): FeatureCollection<Geometry | null> {
   const root = parseXml(text)
   if (root.local !== 'kml') throw new PointFormatError(`Root element is <${root.name}>, not <kml>`)
-  const features: Feature[] = []
+  const features: Feature<Geometry | null>[] = []
   let count = 0
   const visit = (element: XmlElement, folders: string[]) => {
     for (const node of element.children) {
@@ -274,7 +274,7 @@ export function readKml(text: string): FeatureCollection {
         kmlExtendedData(node, properties)
         const shapes = node.children.filter(c => GEOMETRIES.has(c.local) || UNSUPPORTED_KML.has(c.local))
         if (shapes.length > 1) throw new PointFormatError(`${where}: more than one geometry`)
-        const feature: Feature = {type: 'Feature', geometry: shapes.length ? kmlGeometryChecked(shapes[0], where) : null as unknown as Geometry, properties}
+        const feature: Feature<Geometry | null> = {type: 'Feature', geometry: shapes.length ? kmlGeometryChecked(shapes[0], where) : null, properties}
         const id = node.attributes.id
         if (id) feature.id = id
         features.push(feature)

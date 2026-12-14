@@ -1,3 +1,4 @@
+import {coordinatesOf} from './geometry-fixture'
 import {describe, expect, test} from 'bun:test'
 import {ByteCache} from '../../src/data/cache.ts'
 import {decodeInt16Grid, unpackBitmask} from '../../src/terrain/grid.ts'
@@ -6,7 +7,7 @@ import {rotateGeometry, rotatePosition} from '../../src/simulation/tectonics.ts'
 import {mapDisplayDetail} from '../../src/geometry/mapDisplayDetail.ts'
 
 // Reference implementations of the fast paths, as they were before 0.10.13.
-function unpackReference(bytes, width, height, {flipY = false, on = 255, off = 0} = {}) {
+function unpackReference(bytes: Uint8Array<ArrayBuffer>, width: number, height: number, {flipY = false, on = 255, off = 0} = {}) {
   const cells = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
     const row = (flipY ? height - 1 - y : y) * width
@@ -36,7 +37,7 @@ describe('0.10.13 fast paths match the reference', () => {
   })
 
   test('ByteCache keeps LRU order through touches, replacement, invalidation and clear', () => {
-    const evicted = []
+    const evicted: string[] = []
     const cache = new ByteCache(3, () => 1, {onEvict: (value, key, reason) => evicted.push(`${key}:${reason}`)})
     cache.set('a', 1); cache.set('b', 2); cache.set('c', 3)
     cache.peek('a', {touch: true})
@@ -60,11 +61,11 @@ describe('0.10.13 fast paths match the reference', () => {
   })
 
   test('rotateGeometry equals rotatePosition per vertex, keeping extra coordinates', () => {
-    const motion = {id: 'p', pole: [40, 60], degreesPerMyr: 1.1}
+    const motion = {id: 'p', pole: [40, 60] as [number, number], degreesPerMyr: 1.1}
     const line = Array.from({length: 50}, (_, i) => [i * 7 - 170, Math.sin(i) * 80, i])
     const moved = rotateGeometry({type: 'LineString', coordinates: line}, motion, 25)
-    moved.coordinates.forEach((p, i) => expect(p).toEqual([...rotatePosition([line[i][0], line[i][1]], motion, 25), i]))
-    expect(rotateGeometry({type: 'Point', coordinates: [1, 2, 3]}, motion, 0).coordinates).toEqual([1, 2, 3])
+    coordinatesOf(moved, 'LineString').forEach((p, i: number) => expect(p).toEqual([...rotatePosition([line[i][0], line[i][1]], motion, 25), i]))
+    expect(coordinatesOf(rotateGeometry({type: 'Point', coordinates: [1, 2, 3]}, motion, 0), 'Point')).toEqual([1, 2, 3])
   })
 
   test('mapDisplayDetail gives the same result whether or not ring areas are cached', () => {
@@ -75,6 +76,6 @@ describe('0.10.13 fast paths match the reference', () => {
     const cold = mapDisplayDetail({type: 'Polygon', coordinates: [ring.slice()]}, 3)
     expect(again).toEqual(first)
     expect(cold).toEqual(first)
-    expect(first.coordinates[0].length).toBeLessThan(ring.length)
+    expect(coordinatesOf(first as GeoJSON.Polygon, 'Polygon')[0].length).toBeLessThan(ring.length)
   })
 })

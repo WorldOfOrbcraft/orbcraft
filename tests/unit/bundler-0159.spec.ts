@@ -12,18 +12,21 @@ import {build, version as viteVersion} from 'vite'
 // first screen holds the registry is one request. Turning the plugin on or off still gives no name two contents (#65).
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
-const {splitModules, copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, DEFAULT_LIBRARY_COPY_MAX_BYTES, defaultCopyMaxBytes, isLibraryModule} = await import(pathToFileURL(entryFile('./bundler')).href)
-const parse = code => parseAst(code)
-function work(prefix) {
+const entryFile = (entry: string) => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const {splitModules, copyChunks, copySharedChunks, DEFAULT_COPY_MAX_BYTES, DEFAULT_LIBRARY_COPY_MAX_BYTES, defaultCopyMaxBytes, isLibraryModule}: typeof import('../../src/bundler') = await import(pathToFileURL(entryFile('./bundler')).href)
+const parse = (code: string) => parseAst(code)
+function work(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-const files = dir => readdirSync(dir, {recursive: true}).map(name => name.replaceAll('\\', '/')).filter(name => statSync(join(dir, name)).isFile())
+const files = (dir: string) => readdirSync(dir, {recursive: true, encoding: 'utf8'}).map(name => name.replaceAll('\\', '/')).filter(name => statSync(join(dir, name)).isFile())
 
 // A bundle as Rollup and Rolldown give it to generateBundle: name -> [code, {entry, dynamic, map}].
-function fakeBundle(entries) {
-  const bundle = {}
+type Entries = Record<string, [string, {entry?: boolean; dynamic?: boolean; map?: unknown}?]>
+type Bundle = Record<string, import('../../src/bundler/copy').Chunk>
+type Main = {load(): Promise<Record<string, (...args: number[]) => unknown>[]>}
+function fakeBundle(entries: Entries) {
+  const bundle: Bundle = {}
   for (const [fileName, [code, kind = {}]] of Object.entries(entries)) {
     const imports = [...new Set([...code.matchAll(/from\s*["']\.\/([^"']+)["']/g)].map(match => match[1]))]
     const dynamicImports = [...code.matchAll(/import\(["']\.\/([^"']+)["']\)/g)].map(match => match[1])
@@ -31,14 +34,14 @@ function fakeBundle(entries) {
   }
   return bundle
 }
-async function run(bundle, call) {
+async function run<T>(bundle: Bundle, call: (main: Main) => T) {
   const dir = work('bundler-0159-')
   try {
     for (const chunk of Object.values(bundle)) writeFileSync(join(dir, chunk.fileName), chunk.code)
     return await call(await import(pathToFileURL(join(dir, 'main.js')).href))
   } finally {rmSync(dir, {recursive: true, force: true})}
 }
-const page = (shared, a, b) => ({
+const page = (shared: string, a: string, b: string): Entries => ({
   'main.js': ['export const load = () => Promise.all([import("./a.js"), import("./b.js")])', {entry: true}],
   'a.js': [a, {dynamic: true}],
   'b.js': [b, {dynamic: true}],
@@ -127,19 +130,19 @@ describe('the default limit (0.15.9)', () => {
 // A site's page: the first screen draws a core map with drawRegions (the registry is there), and each of the 45 maps of
 // /projections/<id> is chosen later with its own import(), registered either way that docs/bundler-0157.md gives.
 const ids = readdirSync(join(root, 'dist/projections/by-id')).filter(name => name.endsWith('.js')).map(name => name.replace(/\.js$/, ''))
-const app = how => `import {createProjection, registerProjection} from '${entryFile('.')}'
+const app = (how: string) => `import {createProjection, registerProjection} from '${entryFile('.')}'
 import {drawRegions} from '${entryFile('./overlays')}'
 export const first = createProjection('equal-earth', {longitude: 0, latitude: 0, zoom: 0}, {width: 800, height: 400})
 export const draw = [drawRegions, registerProjection]
 export const maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}')${how === 'register' ? '.then(m => (m.register(), m))' : '.then(m => (registerProjection(m.definition), m))'}`).join(',\n')}}
 `
-async function site(bundler, how, plugins, dir) {
+async function site(bundler: string, how: string, plugins: import("rollup").Plugin[], dir: string) {
   const input = join(dir, 'main.js'), out = join(dir, 'out')
   rmSync(out, {recursive: true, force: true})
   writeFileSync(input, app(how))
   if (bundler === 'rollup') {
-    const external = id => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
-    const resolver = {name: 'resolve', resolveId(source, importer) {
+    const external = (id: string) => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
+    const resolver = {name: 'resolve', resolveId(source: string, importer: string | undefined) {
       if (source.startsWith('\0') || source.includes('?') || /^[./]|^[a-z]:/i.test(source)) return null
       const id = Bun.resolveSync(source, importer ? dirname(importer) : root)
       return {id, moduleSideEffects: /[\\/]node_modules[\\/]d3-/.test(id) ? false : null}
@@ -149,21 +152,21 @@ async function site(bundler, how, plugins, dir) {
   return Object.fromEntries(files(out).map(name => [name, readFileSync(join(out, name), 'utf8')]))
 }
 // The chunks a map's import() loads that the first screen has not: static imports followed from the map's chunk.
-function requests(out) {
-  const imports = name => [...out[name].matchAll(/(?:from|import)\s*["'`]\.\/([^"'`]+\.js)["'`]/g)].map(m => join(dirname(name), m[1]).replaceAll('\\', '/'))
-  const closure = start => { const seen = new Set(); const todo = [start]; for (let n; (n = todo.pop());) if (!seen.has(n) && out[n] !== undefined) { seen.add(n); todo.push(...imports(n)) } return seen }
+function requests(out: Record<string, string>) {
+  const imports = (name: string) => [...out[name].matchAll(/(?:from|import)\s*["'`]\.\/([^"'`]+\.js)["'`]/g)].map(m => join(dirname(name), m[1]).replaceAll('\\', '/'))
+  const closure = (start: string) => { const seen = new Set<string>(); const todo = [start]; for (let n; (n = todo.pop());) if (!seen.has(n) && out[n] !== undefined) { seen.add(n); todo.push(...imports(n)) } return seen }
   const entry = Object.keys(out).find(name => /(^|\/)main(-[\w-]+)?\.js$/.test(name))
-  const first = closure(entry)
-  const dynamic = [...out[entry].matchAll(/import\(["'`]\.\/([^"'`]+\.js)["'`]\)/g)].map(m => join(dirname(entry), m[1]).replaceAll('\\', '/'))
-  return dynamic.map(name => [name, [...closure(name)].filter(n => !first.has(n)).length])
+  const first = closure(entry!)
+  const dynamic = [...out[entry!].matchAll(/import\(["'`]\.\/([^"'`]+\.js)["'`]\)/g)].map(m => join(dirname(entry!), m[1]).replaceAll('\\', '/'))
+  return dynamic.map((name): [string, number] => [name, [...closure(name)].filter(n => !first.has(n)).length])
 }
 /** The chunks of the maps cut into lobes, of 0.18.0. */
 const LOBED = /(^|\/)(interrupted-[\w-]+|berghaus|peirce-quincuncial|gringorten-quincuncial)(-[\w-]+)?\.js$/
-const points = []
+const points: [number, number][] = []
 for (let lon = -180; lon <= 180; lon += 30) for (let lat = -90; lat <= 90; lat += 15) points.push([lon, lat])
 const boxes = [{left: -0.5, right: 0.5, bottom: -0.5, top: 0.5}, {left: 0.2, right: 3, bottom: -1, top: 2}, {left: -9, right: 9, bottom: -9, top: 9}]
 // What a map computes: points and inverses, and, where its definition carries a frame that reads the map, the reading.
-const sample = definition => {
+const sample = (definition: import('../../src/core/projection').ProjectionDefinition) => {
   const projection = definition.create(), reading = definition.frame?.read?.(projection)
   return [points.map(point => { const pixel = projection(point); return [pixel, pixel && projection.invert?.(pixel)] }),
     reading ? boxes.map(box => [reading.share(box), reading.beyond(box, -0.3, 0.4, -0.2, 0.5), reading.beyond(box, 2, 3, 0.8, 0.9), reading.raw(0.3, 0.4)]) : null]
@@ -176,8 +179,8 @@ describe('every map of /projections chosen later is one request, and computes wh
     try {
       for (const how of ['register', 'definition']) {
         const off = await site('vite', how, [splitModules()], dir)
-        const renamed = []
-        const on = await site('vite', how, [splitModules(), copySharedChunks({onRename: list => renamed.push(...list)})], dir)
+        const renamed: import('../../src/bundler/rename').RenamedFile[] = []
+        const on = await site('vite', how, [splitModules(), copySharedChunks({onRename: (list: import('../../src/bundler/rename').RenamedFile[]) => renamed.push(...list)})], dir)
         // 0.15.8 left eight maps two requests (mollweide.js, the conic part with the frames, wagner.js); none now.
         const counts = requests(on)
         expect(counts.length).toBe(ids.length)
@@ -191,7 +194,7 @@ describe('every map of /projections chosen later is one request, and computes wh
         for (const name of hashed) expect([name, on[name] === off[name]]).toEqual([name, true])
         expect(renamed.length).toBeGreaterThan(0)
         // Every map projects, inverts and reads its frame as the unbundled module does.
-        const main = await import(pathToFileURL(join(dir, 'out', Object.keys(on).find(name => /main-[\w-]+\.js$/.test(name)))).href + `?${how}`)
+        const main = await import(pathToFileURL(join(dir, 'out', Object.keys(on).find(name => /main-[\w-]+\.js$/.test(name))!)).href + `?${how}`)
         for (const id of ids) expect([id, sample((await main.maps[id]()).definition)]).toEqual([id, sample((await import(pathToFileURL(entryFile(id)).href)).definition)])
       }
     } finally {rmSync(dir, {recursive: true, force: true})}
@@ -200,8 +203,8 @@ describe('every map of /projections chosen later is one request, and computes wh
   test('Rollup, unminified: the moved frames and closures compute the same', async () => {
     const dir = work('bundler-0159-rollup-')
     try {
-      const copied = []
-      const on = await site('rollup', 'register', [splitModules(), copySharedChunks({onCopy: list => copied.push(...list)})], dir)
+      const copied: import('../../src/bundler/copy').CopiedChunk[] = []
+      const on = await site('rollup', 'register', [splitModules(), copySharedChunks({onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list)})], dir)
       expect(copied.length).toBeGreaterThan(0)
       expect(requests(on).filter(([name, n]) => !LOBED.test(name) && n !== 1).length).toBeLessThanOrEqual(8)
       // Unminified, Rollup leaves Peirce's quincuncial map a third: d3's Guyou modules, shared with 'guyou'.

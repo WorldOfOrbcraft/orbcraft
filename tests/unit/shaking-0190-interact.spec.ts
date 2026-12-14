@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols, mode = 'production') {
+async function bundle(entry: string, symbols: readonly string[], mode = 'production') {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -68,7 +68,7 @@ test('the React binding is its own entry; ./react is without it', async () => {
   expect(hook).toContain(BRAND)
   expect(hook).not.toContain(WARN_MODEL)
   expect(await bundle('./react/camera', ['useCameraView'], 'development')).toContain(WARN_MODEL)
-  for (const [entry, symbols] of [['./react', ['PlanetCanvas']], ['./react', ['MapPopup']], ['./react/hooks', ['useDebouncedValue']]]) {
+  for (const [entry, symbols] of [['./react', ['PlanetCanvas']], ['./react', ['MapPopup']], ['./react/hooks', ['useDebouncedValue']]] as const) {
     const code = await bundle(entry, symbols)
     expect(code).not.toContain(BRAND)
     expect(code).not.toContain('frameState')

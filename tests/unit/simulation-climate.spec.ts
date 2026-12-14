@@ -6,10 +6,10 @@ import {surfacePainter} from '../../src/terrain/surface.ts'
 
 const rad = Math.PI / 180
 const S0 = 1200 // an authored stellar flux, not Earth's
-const near = (a, b, rel) => assert.ok(Math.abs(a - b) <= rel * Math.abs(b), `${a} vs ${b}`)
+const near = (a: number, b: number, rel: number) => assert.ok(Math.abs(a - b) <= rel * Math.abs(b), `${a} vs ${b}`)
 
 /** Independent check of the daily-mean formula: average max(0, cos zenith) over the hour angle numerically. */
-function numericDaily(latDeg, lambdaDeg, orbit) {
+function numericDaily(latDeg: number, lambdaDeg: number, orbit: { solarConstantWm2: number; obliquityDeg: number; eccentricity: number; perihelionLongitudeDeg: number; }) {
   const phi = latDeg * rad, lambda = lambdaDeg * rad, e = orbit.eccentricity
   const delta = Math.asin(Math.sin(orbit.obliquityDeg * rad) * Math.sin(lambda))
   const factor = ((1 + e * Math.cos(lambda - orbit.perihelionLongitudeDeg * rad)) / (1 - e * e)) ** 2
@@ -53,26 +53,26 @@ test('annual means match closed forms: S0/pi at a tilt-free equator, S0 sin(eps)
   assert.equal(periodInsolation(10, orbit).length, 12)
 })
 
-function world(f) {
+function world(f: (lon: number, lat: number) => number) {
   const width = 181, height = 91, values = new Float32Array(width * height)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) values[y * width + x] = f(-180 + 2 * x, 90 - 2 * y)
-  return {width, height, bounds: [-180, -90, 180, 90], values}
+  return {width, height, bounds: [-180, -90, 180, 90] as [number, number, number, number], values}
 }
 const orbit = {solarConstantWm2: 1361, obliquityDeg: 23.44, eccentricity: .0167, perihelionLongitudeDeg: 283}
 
 test('the illustrative climate responds as its model states: lapse rate, continentality and rain shadow', () => {
   // One continent from -60 to 60 E with a north-south ridge at 0 E in the westerly band.
-  const grid = world((lon, lat) => Math.abs(lon) <= 60 && Math.abs(lat) <= 70 ? (Math.abs(lon) < 4 ? 3000 : 200) : -3000)
+  const grid = world((lon: number, lat: number) => Math.abs(lon) <= 60 && Math.abs(lat) <= 70 ? (Math.abs(lon) < 4 ? 3000 : 200) : -3000)
   const before = Float32Array.from(grid.values)
   const climate = illustrativeClimate(grid, {radiusM: 6.371e6, orbit})
   assert.equal(climate.illustrative, true)
   assert.deepEqual(grid.values, before)
-  const n = grid.width * grid.height, at = (lon, lat) => ((90 - lat) / 2) * grid.width + (lon + 180) / 2
+  const n = grid.width * grid.height, at = (lon: number, lat: number) => ((90 - lat) / 2) * grid.width + (lon + 180) / 2
   // Lapse rate: the ridge is 2800 m above its neighbours; its annual mean is lower by about 0.0065 * 2800.
   const ridge = at(0, 44), plain = at(-6, 44)
   assert.ok(climate.meanTemperatureC[plain] - climate.meanTemperatureC[ridge] > 15)
   // Continentality: the seasonal range grows inland.
-  const range = i => {let lo = Infinity, hi = -Infinity; for (let p = 0; p < 12; p++) {const t = climate.temperatureC[p * n + i]; lo = Math.min(lo, t); hi = Math.max(hi, t)} return hi - lo}
+  const range = (i: number) => {let lo = Infinity, hi = -Infinity; for (let p = 0; p < 12; p++) {const t = climate.temperatureC[p * n + i]; lo = Math.min(lo, t); hi = Math.max(hi, t)} return hi - lo}
   assert.ok(range(at(-30, 50)) > range(at(-58, 50)))
   assert.ok(climate.coastDistanceKm[at(-30, 50)] > climate.coastDistanceKm[at(-58, 50)])
   // Westerlies at 44 N: the lee (east) side of the ridge is drier than the windward side.
@@ -85,7 +85,7 @@ test('the illustrative climate responds as its model states: lapse rate, contine
 })
 
 test('Köppen follows the rules of Peel et al. (2007) on constructed monthly series', () => {
-  const flat = v => Array(12).fill(v)
+  const flat = (v: number) => Array(12).fill(v)
   assert.equal(koppenType(flat(27), flat(200), true), 'Af')
   // Cold month >= 18, driest month 30 mm, MAP 2230 mm: 100 - 2230/25 = 10.8 <= 30 -> Am.
   assert.equal(koppenType(flat(27), [30, ...Array(11).fill(200)], true), 'Am')
@@ -120,13 +120,13 @@ test('biome layers are ClassLayers the existing surface painter draws, with ocea
   assert.equal(whittakerBiome(25, 20), 'subtropical-desert')
   assert.equal(whittakerBiome(25, 300), 'tropical-rainforest')
   assert.equal(whittakerBiome(25, 300, {tropicalCm: [50, 400]}), 'tropical-seasonal-forest-savanna')
-  const grid = world((lon, lat) => Math.abs(lon) <= 60 && Math.abs(lat) <= 70 ? 300 : -3000)
+  const grid = world((lon: number, lat: number) => Math.abs(lon) <= 60 && Math.abs(lat) <= 70 ? 300 : -3000)
   const climate = illustrativeClimate(grid, {radiusM: 6.371e6, orbit})
   const koppen = koppenLayer(climate, {colors: {Af: '#123456'}}), whittaker = whittakerLayer(climate)
-  for (const [layer, names] of [[koppen, KOPPEN_TYPES], [whittaker, WHITTAKER_BIOMES]]) {
+  for (const [layer, names] of [[koppen, KOPPEN_TYPES], [whittaker, WHITTAKER_BIOMES]] as const) {
     assert.equal(layer.kind, 'classes')
     assert.equal(Object.keys(layer.colors).length, names.length)
-    const at = (lon, lat) => layer.grid.values[((90 - lat) / 2) * grid.width + (lon + 180) / 2]
+    const at = (lon: number, lat: number) => layer.grid.values[((90 - lat) / 2) * grid.width + (lon + 180) / 2]
     assert.equal(at(-120, 0), 0)
     assert.ok(at(0, 0) >= 1 && at(0, 0) <= names.length)
     const paint = surfacePainter([layer]), land = new Uint8ClampedArray(4), sea = new Uint8ClampedArray(4)

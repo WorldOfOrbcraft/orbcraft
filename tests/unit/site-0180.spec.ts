@@ -10,20 +10,20 @@ import {brotliCompressSync, constants} from 'node:zlib'
 // Needs `bun run build:lib` (dist).
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const site = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
+const site: typeof import('../../src/site') = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
 
-function scratch(prefix) {
+function scratch(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-function write(dir, files) {
+function write(dir: string, files: Record<string, string | Uint8Array>) {
   for (const [path, body] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), {recursive: true}); writeFileSync(join(dir, path), body) }
 }
 
 describe('routeVercel: cleanUrls, trailingSlash and folder indexes', () => {
   const files = new Set(['/index.html', '/about.html', '/docs/index.html', '/assets/a.js'])
-  const exists = path => files.has(path)
-  const at = (config, path) => site.routeVercel(config, {path}, exists)
+  const exists = (path: string) => files.has(path)
+  const at = (config: Parameters<typeof site.routeVercel>[0], path: string) => site.routeVercel(config, {path}, exists)
   test('cleanUrls: .html and index redirect, the clean path serves the file', () => {
     const config = {cleanUrls: true}
     expect(at(config, '/about.html')).toMatchObject({status: 308, location: '/about', implicit: 'cleanUrls'})
@@ -95,17 +95,17 @@ describe('measureFirstScreen', () => {
       const html = site.measureFirstScreen(dir, {from: 'html'})
       expect(html.files.map(f => f.path)).toEqual(first)
       expect(html.total).toBe(manifest.total)
-      const brotli = buf => brotliCompressSync(buf, {params: {[constants.BROTLI_PARAM_QUALITY]: 11}}).length
-      expect(manifest.files.find(f => f.path.endsWith('index-Aa11Bb22.js')).size).toBe(brotli(Buffer.from(entry)))
+      const brotli = (buf: import('node:zlib').InputType) => brotliCompressSync(buf, {params: {[constants.BROTLI_PARAM_QUALITY]: 11}}).length
+      expect(manifest.files.find(f => f.path.endsWith('index-Aa11Bb22.js'))!.size).toBe(brotli(Buffer.from(entry)))
       expect(manifest.ok).toBe(true)
       // By chunk name, source or file in the manifest; by file name from the html.
       for (const include of [['MapPage'], ['src/Map.tsx'], [/map-/]]) expect(site.measureFirstScreen(dir, {include}).files.map(f => f.path)).toContain('/assets/map-Ff66Gg77.js')
       expect(site.measureFirstScreen(dir, {from: 'html', include: [/^map-/]}).files.map(f => f.path)).toContain('/assets/map-Ff66Gg77.js')
       expect(site.measureFirstScreen(dir, {from: 'html', include: ['MapPage']}).files.length).toBe(5)
-      const extra = site.measureFirstScreen(dir, {from: 'html', extra: ({html}) => html.includes('index') ? ['/assets/map-Ff66Gg77.js'] : []})
+      const extra = site.measureFirstScreen(dir, {from: 'html', extra: ({html}) => html!.includes('index') ? ['/assets/map-Ff66Gg77.js'] : []})
       expect(extra.files.length).toBe(6)
       expect(site.measureFirstScreen(dir, {kinds: ['js', 'css', 'html']}).byKind.html).toBeGreaterThan(0)
-      expect(site.measureFirstScreen(dir, {encoding: 'raw'}).total).toBe(first.reduce((sum, path) => sum + Buffer.byteLength(BUILD[path.slice(1)]), 0))
+      expect(site.measureFirstScreen(dir, {encoding: 'raw'}).total).toBe(first.reduce((sum, path) => sum + Buffer.byteLength(BUILD[path.slice(1) as keyof typeof BUILD]), 0))
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
   test('budgets in all, per kind and per file; precompressed copies are the sizes sent', () => {
@@ -116,7 +116,7 @@ describe('measureFirstScreen', () => {
       expect(over.ok).toBe(false)
       expect(over.issues.map(i => i.message).join('\n')).toMatch(/first screen .* > budget 0\.1 KiB[\s\S]*first-screen js[\s\S]*per file/)
       // Precompressed: the -br copies are measured as they are.
-      const moved = {}
+      const moved: Record<string, string> = {}
       for (const [path, body] of Object.entries(BUILD)) if (path.startsWith('assets/')) {
         moved[path.replace('assets/', 'assets-identity/')] = body
         moved[path.replace('assets/', 'assets-br/')] = 'b'.repeat(7)
@@ -133,7 +133,7 @@ describe('measureFirstScreen', () => {
     try {
       write(dir, {...Object.fromEntries(Object.entries(BUILD).map(([p, b]) => ['dist/' + p, b])), 'package.json': '{}',
         'site.config.mjs': 'export default {vercel: false, vercelignore: false, licensing: false, firstScreen: {budget: 100}}\n'})
-      const run = (...args) => spawnSync(process.execPath, [join(root, 'scripts/site.mjs'), ...args], {cwd: dir, encoding: 'utf8'})
+      const run = (...args: string[]) => spawnSync(process.execPath, [join(root, 'scripts/site.mjs'), ...args], {cwd: dir, encoding: 'utf8'})
       const size = run('size')
       expect(size.status).toBe(1)
       expect(size.stdout).toContain('/assets/shared-Bb22Cc33.js')
@@ -151,7 +151,7 @@ describe('measureFirstScreen', () => {
 })
 
 describe('perf budgets', () => {
-  const row = (page, values) => ({page, preset: 'mobile', runs: 3, fcp: 900, lcp: 1500, mark: 1200, markName: 'map-drawn', marked: 3, tbt: 40, kb: 300, scriptKb: 120, requests: 12, ...values})
+  const row = (page: string, values = {}) => ({page, preset: 'mobile', runs: 3, fcp: 900, lcp: 1500, mark: 1200, markName: 'map-drawn', marked: 3, tbt: 40, kb: 300, scriptKb: 120, requests: 12, ...values})
   test('medians over budget, by page or for all; unset limits are not checked; a missing mark', () => {
     const rows = [row('/'), row('/map', {lcp: 3100, tbt: null, marked: 2})]
     expect(site.checkPerfBudgets(rows, {lcp: 2500})).toEqual([{checker: 'perf', severity: 'error', file: '/map', message: 'lcp 3100ms > budget 2500ms (mobile, median of 3)'}])
@@ -163,22 +163,23 @@ describe('perf budgets', () => {
     const dir = scratch('site-perf-')
     try {
       write(dir, {'index.html': 'home', 'map.html': 'map'})
-      const calls = []
+      type Options = {origin: string; browser?: {fake?: boolean}; runs: number; preset: string; pages: string[]}
+      const calls: Options[] = []
       let launched = 0, closed = 0
       const perf = {
         async launchBrowser() {launched++; return {fake: true}},
         async closeBrowser() {closed++},
-        async measurePages(options) {
+        async measurePages(options: Options) {
           calls.push(options)
           const text = await (await fetch(new URL(options.pages[0], options.origin))).text()
           return [{...row(options.pages[0], {kb: text.length}), samples: []}]
         },
       }
-      const seen = []
+      const seen: unknown[] = []
       const report = await site.measureSite({dist: dir, vercel: {cleanUrls: true}, pages: ['/', '/map'], runs: 3, perf, budgets: {kb: 3}, onPage: r => seen.push(r.page)})
       expect(seen).toEqual(['/', '/map'])
       expect(report.measures.map(m => m.kb)).toEqual([4, 3])
-      expect(report.measures[0].samples).toBeUndefined()
+      expect(report.measures[0]).not.toHaveProperty('samples')
       expect(report.ok).toBe(false)
       expect(report.issues.length).toBe(1)
       expect(calls.every(c => c.browser?.fake && c.runs === 3 && c.preset === 'mobile')).toBe(true)

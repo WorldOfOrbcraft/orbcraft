@@ -14,8 +14,8 @@ import {runCanvasCorpus, runCorpus, runPolarCorpus, CONIC, FRAMED_0180, LOBED, O
 
 const kind = process.argv[2] ?? 'maps', from = Number(process.argv[3] ?? 1), to = Number(process.argv[4] ?? 20)
 const four = [...Object.keys(CONIC), ...Object.keys(TRANSVERSE)], outside = Object.keys(OUTSIDE)
-const total = {}
-const add = (key, stats) => {
+const total: Record<string, Record<string, number>> = {}
+const add = (key: string, stats: Record<string, number>) => {
   const t = total[key] ??= {}
   for (const [name, value] of Object.entries(stats)) t[name] = (t[name] ?? 0) + value
 }
@@ -23,14 +23,14 @@ const started = performance.now()
 for (let seed = from; seed <= to; seed++) {
   const base = 20261211 + seed
   if (kind === 'canvas') {
-    add('canvas', runCanvasCorpus({views: 450, seed: base, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}) => console.error('wrong', seed, kind, name)}))
-    add('canvas outside', runCanvasCorpus({views: 90, seed: base, maps: outside, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}) => console.error('wrong', seed, kind, name)}))
+    add('canvas', runCanvasCorpus({views: 450, seed: base, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}: {name: string; kind: string}) => console.error('wrong', seed, kind, name)}))
+    add('canvas outside', runCanvasCorpus({views: 90, seed: base, maps: outside, draw: (await import('../src/overlays/regions.ts')).drawRegions, onWrong: ({name, kind}: {name: string; kind: string}) => console.error('wrong', seed, kind, name)}))
   } else if (kind === 'lobed' || kind === 'framed') {
-    const onWrong = ({name, projection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
+    const onWrong = ({name, projection}: {name: string; projection: import('d3-geo').GeoProjection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
     const maps = Object.keys(kind === 'lobed' ? LOBED : FRAMED_0180), views = kind === 'lobed' ? 300 : 500
     for (const whole of [false, true]) add(`${kind} whole=${whole}`, runCorpus({views, seed: base, maps, meridians: 0.3, crowd: 0.3, whole, onWrong}))
   } else {
-    const onWrong = ({name, projection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
+    const onWrong = ({name, projection}: {name: string; projection: import('d3-geo').GeoProjection}) => console.error('wrong', seed, name, projection.rotate(), projection.scale(), projection.clipAngle())
     for (const whole of [false, true]) {
       add(`thirteen whole=${whole}`, runCorpus({views: 650, seed: base, meridians: 0.3, crowd: 0.3, whole, onWrong}))
       add(`winkel whole=${whole}`, runCorpus({views: 100, seed: base, maps: ['geoWinkel3'], meridians: 0.3, crowd: 0.3, whole, onWrong}))

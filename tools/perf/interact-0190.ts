@@ -15,11 +15,13 @@ import {geoContains, geoOrthographic} from 'd3-geo'
 import {areaPicker, linePicker, mapPicker, pickFirst, pointPicker, screenShape, shapePicker} from '../../src/overlays/pick.ts'
 import {mapCameras, planeCameras, rotatingCameras} from '../../src/view/interact.ts'
 
-const arg = name => {const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined}
+const arg = (name: string) => {const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined}
 const rounds = Number(arg('rounds') ?? 5)
-const cases = []
-const bench = (label, n, run) => cases.push({label, n, run, samples: []})
-const median = values => [...values].sort((a, b) => a - b)[values.length >> 1]
+type Run = (n: number) => void
+declare global { var sink: number; var sink2: number; var sink3: number }
+const cases: {label: string; n: number; run: Run; samples: number[]}[] = []
+const bench = (label: string, n: number, run: Run) => cases.push({label, n, run, samples: []})
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]
 
 // A seeded random.
 let seed = 7
@@ -36,25 +38,25 @@ const areas = Array.from({length: 1000}, (_, i) => {
   const x = (i % 40) * 20, y = Math.floor(i / 40) * 24
   return {rings: [Float64Array.of(x, y, x + 20, y, x + 20, y + 24, x, y + 24)], id: 'a' + i}
 })
-const pixels = Array.from({length: 1024}, () => [random() * 800, random() * 600])
+const pixels: [number, number][] = Array.from({length: 1024}, () => [random() * 800, random() * 600])
 {
   const one = [pointPicker(points)]
   const mixed = [pointPicker(points), linePicker(lines), areaPicker(areas)]
   // nirn-atlas MapPage.tsx: each picker wrapped by hand to answer {id, kind}.
-  const wrap = (picker, kind) => (pixel, tolerance) => {const hit = picker(pixel, tolerance); return hit ? {...hit, item: {id: hit.item.id, kind}} : null}
+  const wrap = <T extends {id: string | number}>(picker: import('../../src/overlays/pick').Picker<T>, kind: string) => (pixel: [number, number], tolerance: number) => {const hit = picker(pixel, tolerance); return hit ? {...hit, item: {id: hit.item.id, kind}} : null}
   const wrapped = [wrap(pointPicker(points), 'place'), wrap(linePicker(lines), 'road'), wrap(areaPicker(areas), 'region')]
   const mapped = [mapPicker(pointPicker(points), p => ({id: p.id, kind: 'place'})), mapPicker(linePicker(lines), l => ({id: l.id, kind: 'road'})), mapPicker(areaPicker(areas), a => ({id: a.id, kind: 'region'}))]
   let sink = 0
-  bench('pick: pickFirst of one picker (2 000 points)', 2000, n => {for (let i = 0; i < n; i++) sink += pickFirst(one, pixels[i & 1023], 6) ? 1 : 0})
-  bench('pick: pickFirst of three kinds (points, lines, areas)', 2000, n => {for (let i = 0; i < n; i++) sink += pickFirst(mixed, pixels[i & 1023], 6) ? 1 : 0})
-  bench('pick: three kinds, each wrapped by hand (nirn)', 2000, n => {for (let i = 0; i < n; i++) sink += pickFirst(wrapped, pixels[i & 1023], 6) ? 1 : 0})
-  bench('pick: three kinds, each through mapPicker', 2000, n => {for (let i = 0; i < n; i++) sink += pickFirst(mapped, pixels[i & 1023], 6) ? 1 : 0})
+  bench('pick: pickFirst of one picker (2 000 points)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += pickFirst(one, pixels[i & 1023], 6) ? 1 : 0})
+  bench('pick: pickFirst of three kinds (points, lines, areas)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += pickFirst(mixed, pixels[i & 1023], 6) ? 1 : 0})
+  bench('pick: three kinds, each wrapped by hand (nirn)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += pickFirst(wrapped, pixels[i & 1023], 6) ? 1 : 0})
+  bench('pick: three kinds, each through mapPicker', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += pickFirst(mapped, pixels[i & 1023], 6) ? 1 : 0})
   globalThis.sink = sink
 }
 
 // 2. Picking without a canvas: 1 000 regions (a 40 × 25 grid of the world) under an orthographic globe.
 {
-  const regions = []
+  const regions: { id: string; geometry: { type: "Polygon"; coordinates: number[][][]; }; }[] = []
   for (let i = 0; i < 40; i++) for (let j = 0; j < 25; j++) {
     const w = -180 + i * 9, s = -75 + j * 6
     regions.push({id: `${i}.${j}`, geometry: {type: 'Polygon', coordinates: [[[w, s], [w, s + 6], [w + 9, s + 6], [w + 9, s], [w, s]]]}})
@@ -63,25 +65,25 @@ const pixels = Array.from({length: 1024}, () => [random() * 800, random() * 600]
   const shapes = regions.map(r => ({...screenShape(projection, r.geometry), r}))
   const picker = shapePicker(regions, projection, {geometry: r => r.geometry})
   let sink = 0
-  bench('pick 1 000 regions: shapePicker (planar, screen rings kept)', 2000, n => {for (let i = 0; i < n; i++) sink += picker(pixels[i & 1023], 6) ? 1 : 0})
-  bench('pick 1 000 regions: geoContains of projection.invert (serina)', 200, n => {
+  bench('pick 1 000 regions: shapePicker (planar, screen rings kept)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += picker(pixels[i & 1023] as [number, number], 6) ? 1 : 0})
+  bench('pick 1 000 regions: geoContains of projection.invert (serina)', 200, (n: number) => {
     for (let i = 0; i < n; i++) {
-      const point = projection.invert(pixels[i & 1023])
+      const point = projection.invert!(pixels[i & 1023] as [number, number])
       if (point) for (const region of regions) if (geoContains(region.geometry, point)) {sink++; break}
     }
   })
-  bench('screenShape of 1 000 regions (once per projection)', 5, n => {for (let i = 0; i < n; i++) for (const r of regions) sink += screenShape(projection, r.geometry).rings.length})
+  bench('screenShape of 1 000 regions (once per projection)', 5, (n: number) => {for (let i = 0; i < n; i++) for (const r of regions) sink += screenShape(projection, r.geometry).rings.length})
   globalThis.sink2 = sink + shapes.length
 }
 
 // 3. Fitting a turned map.
 {
-  const viewport = {width: 800, height: 600}, sphere = rotatingCameras(mapCameras('orthographic')), plane = rotatingCameras(planeCameras({extent: [0, 0, 1000, 500]}))
+  const viewport = {width: 800, height: 600}, sphere = rotatingCameras(mapCameras('orthographic')), plane = rotatingCameras(planeCameras({extent: [0, 0, 1000, 500] as [number, number, number, number]}))
   let sink = 0
-  bench('fit, orthographic: north up (the model\'s fit)', 2000, n => {for (let i = 0; i < n; i++) sink += sphere.fit([-10, 35, 30, 55], viewport, 20).zoom})
-  bench('fit, orthographic: turned 30° (two passes of 64 samples)', 2000, n => {for (let i = 0; i < n; i++) sink += sphere.fit([-10, 35, 30, 55], viewport, 20, undefined, 30).zoom})
-  bench('fit, plane: north up', 20000, n => {for (let i = 0; i < n; i++) sink += plane.fit([100, 100, 500, 200], viewport, 20).zoom})
-  bench('fit, plane: turned 30°', 20000, n => {for (let i = 0; i < n; i++) sink += plane.fit([100, 100, 500, 200], viewport, 20, undefined, 30).zoom})
+  bench('fit, orthographic: north up (the model\'s fit)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += sphere.fit!([-10, 35, 30, 55], viewport, 20).zoom})
+  bench('fit, orthographic: turned 30° (two passes of 64 samples)', 2000, (n: number) => {for (let i = 0; i < n; i++) sink += sphere.fit!([-10, 35, 30, 55], viewport, 20, undefined, 30).zoom})
+  bench('fit, plane: north up', 20000, (n: number) => {for (let i = 0; i < n; i++) sink += plane.fit!([100, 100, 500, 200], viewport, 20).zoom})
+  bench('fit, plane: turned 30°', 20000, (n: number) => {for (let i = 0; i < n; i++) sink += plane.fit!([100, 100, 500, 200], viewport, 20, undefined, 30).zoom})
   globalThis.sink3 = sink
 }
 
@@ -91,7 +93,7 @@ for (let round = 0; round < rounds; round++) for (const c of cases) {
   c.run(c.n)
   c.samples.push((performance.now() - t0) * 1000 / c.n)
 }
-const results = {}
+const results: Record<string, number> = {}
 for (const c of cases) {
   results[c.label] = median(c.samples)
   console.log(`${c.label.padEnd(66)} ${median(c.samples).toFixed(3).padStart(10)} µs  (median of ${rounds})`)

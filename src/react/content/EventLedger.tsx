@@ -23,7 +23,7 @@ export interface EventLedgerState {sort: LedgerSort; comparison: string | null; 
 export interface EventLedgerProps {
   events: readonly ContentEvent[]
   kinds?: readonly EventKind[]
-  window?: {older: number; younger: number}
+  window?: {older: number; younger: number} | null
   axis?: TimeAxis
   language?: keyof LocalizedText
   labels?: Partial<EventLedgerLabels>

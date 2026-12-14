@@ -11,27 +11,27 @@ import {EraList, LocatorCite, NameCard, NestingDiagram, PlacementBadge, Placemen
 
 // 0.18.0 lib-ui (docs/ui-0180.md): React components of the content model's provenance, time and nesting fields, and
 // search facets that stay out of the reader's full text.
-const html = element => renderToStaticMarkup(element)
-const registry = createRegistry([{id: 'site', placementBases: [{id: 'traced', label: {en: 'Traced from the game map', zh: '游戏地图描摹'}, nature: 'editorial', rank: 1.5}],
+const html = (element: React.ReactNode) => renderToStaticMarkup(element)
+const registry = createRegistry([{id: 'site', label: {en: 'Site'}, placementBases: [{id: 'traced', label: {en: 'Traced from the game map', zh: '游戏地图描摹'}, nature: 'editorial', rank: 1.5}],
   locatorKinds: [{id: 'episode', label: {en: 'Episode', zh: '集'}, required: ['extra'], format: (l, lang) => `${lang === 'zh' ? '第' : 'ep. '}${l.extra?.episode}${lang === 'zh' ? '集' : ''}`}]}])
 
 const pack = {
-  format: 'orbcraft.content/v1', id: 'p', producer: 'demo', version: '1', title: {en: 'P'}, sources: [{id: 's', title: 'The Book'}],
+  format: 'orbcraft.content/v1' as const, id: 'p', producer: 'demo', generatedAt: '2026-01-01T00:00:00Z', version: '1' as const, title: {en: 'P'}, sources: [{id: 's', title: 'The Book'}],
   claims: [
-    {id: 'c1', subject: 'demo:place:city', statement: {en: 'x'}, nature: 'editorial', confidence: 'medium', links: [{sourceId: 's', relation: 'supports', locator: {kind: 'book', chapter: '7', page: '113', checked: true}}]},
-    {id: 'c2', subject: 'demo:place:tower', statement: {en: 'y'}, nature: 'illustrative', confidence: 'low', links: [{sourceId: 's', relation: 'supports', locator: {kind: 'game', area: 'Mondstadt', checked: false}}]},
-    {id: 'c3', subject: 'demo:event:fall', statement: {en: 'z'}, nature: 'editorial', confidence: 'high', links: [{sourceId: 's', relation: 'supports', pages: '4-5'}]},
+    {id: 'c1', subject: 'demo:place:city', statement: {en: 'x'}, nature: 'editorial' as const, confidence: 'medium' as const, links: [{sourceId: 's', relation: 'supports' as const, locator: {kind: 'book' as const, chapter: '7', page: '113', checked: true}}]},
+    {id: 'c2', subject: 'demo:place:tower', statement: {en: 'y'}, nature: 'illustrative' as const, confidence: 'low' as const, links: [{sourceId: 's', relation: 'supports' as const, locator: {kind: 'game' as const, area: 'Mondstadt', checked: false}}]},
+    {id: 'c3', subject: 'demo:event:fall', statement: {en: 'z'}, nature: 'editorial' as const, confidence: 'high' as const, links: [{sourceId: 's', relation: 'supports' as const, pages: '4-5'}]},
   ],
   entities: [
-    {id: 'city', ref: 'demo:place:city', type: 'place', name: {en: 'Old City', zh: '旧城'}, summary: {en: 'never shown on a names-only card'}, claims: ['c1'],
-      names: [{text: '旧城', language: 'zh-Hans', standing: 'editorial', claims: [], verification: 'unverified'}, {text: 'Old City', language: 'en', standing: 'original', claims: ['c1'], verification: 'verified'}],
-      places: [{kind: 'place', position: [10, 20], label: {en: 'Gate'}, placement: {basis: 'stated', claims: ['c1'], note: {en: 'ch. 7'}}},
-        {kind: 'place', position: [10, 20], label: {en: 'Undercity'}, level: {index: -1}, placement: {basis: 'traced'}}]},
-    {id: 'tower', ref: 'demo:place:tower', type: 'place', name: {en: 'Tower'}, claims: ['c2'], places: [{kind: 'place', position: [1, 2], placement: {basis: 'unverified'}}]},
-    {id: 'void', ref: 'demo:realm:void', type: 'realm', name: {en: 'The Void'}, claims: [], realm: {within: 'demo:place:city', relation: 'below'}},
-    {id: 'plain', ref: 'demo:place:plain', type: 'place', name: {en: 'Plain Town'}, claims: []},
+    {id: 'city', ref: 'demo:place:city', type: 'place' as const, name: {en: 'Old City', zh: '旧城'}, summary: {en: 'never shown on a names-only card'}, claims: ['c1'],
+      names: [{text: '旧城', language: 'zh-Hans', standing: 'editorial' as const, claims: [], verification: 'unverified' as const}, {text: 'Old City', language: 'en', standing: 'original' as const, claims: ['c1'], verification: 'verified' as const}],
+      places: [{kind: 'place' as const, position: [10, 20] as [number, number], label: {en: 'Gate'}, placement: {basis: 'stated' as const, claims: ['c1'], note: {en: 'ch. 7'}}},
+        {kind: 'place' as const, position: [10, 20] as [number, number], label: {en: 'Undercity'}, level: {index: -1}, placement: {basis: 'traced' as const}}]},
+    {id: 'tower', ref: 'demo:place:tower', type: 'place' as const, name: {en: 'Tower'}, claims: ['c2'], places: [{kind: 'place' as const, position: [1, 2] as [number, number], placement: {basis: 'unverified' as const}}]},
+    {id: 'void', ref: 'demo:realm:void', type: 'realm' as const, name: {en: 'The Void'}, claims: [], realm: {within: 'demo:place:city', relation: 'below' as const}},
+    {id: 'plain', ref: 'demo:place:plain', type: 'place' as const, name: {en: 'Plain Town'}, claims: []},
   ],
-  events: [{id: 'fall', ref: 'demo:event:fall', kind: 'battle', title: {en: 'Fall of the Tower'}, time: {older: 100, younger: 100, basis: 'narrative'}, claims: ['c3'], placement: {basis: 'inferred'}}],
+  events: [{id: 'fall', ref: 'demo:event:fall', kind: 'battle' as const, title: {en: 'Fall of the Tower'}, time: {older: 100, younger: 100, basis: 'fictional' as const}, claims: ['c3'], placement: {basis: 'inferred' as const}}],
 }
 
 describe('PlacementBadge and PlacementLegend', () => {
@@ -54,12 +54,13 @@ describe('PlacementBadge and PlacementLegend', () => {
     expect(html(h(PlacementBadge, {basis: 'stated', glyphs: {stated: '★'}}))).toContain('★')
     expect(placementBases(registry).map(b => b.id)).toEqual(['measured', 'stated', 'traced', 'inferred', 'schematic', 'unverified'])
     const legend = html(h(PlacementLegend, {registry, counts: {stated: 3}}))
-    expect(legend.match(/<li>/g).length).toBe(6)
+    expect(legend.match(/<li>/g)!.length).toBe(6)
     expect(legend).toContain('(3)')
   })
   test('claims behind a placement render once each', () => {
     const out = html(h(PlacementBadge, {placement: {basis: 'stated', claims: ['c1', 'c2']}, renderClaim: id => h('sup', null, id)}))
-    expect(out).toContain('<sup>c1</sup><') && expect(out).toContain('<sup>c2</sup>')
+    expect(out).toContain('<sup>c1</sup><')
+    expect(out).toContain('<sup>c2</sup>')
   })
 })
 
@@ -111,10 +112,10 @@ describe('VerificationMark, NameCard', () => {
 
 describe('TimeText and EraList', () => {
   const system = {...fictionalTimeSystem('w', {en: 'W'}, {id: 'ar', label: {en: 'AR'}, era: {en: 'AR'}, epochOffset: 1000}),}
-  const ordinal = {id: 'ages', kind: 'ordinal', label: {en: 'Ages'}, eras: [{id: 'dawn', name: {en: 'Dawn'}, older: 3000, younger: 2000}, {id: 'storm', name: {en: 'Storm'}, older: 2000, younger: 1000}]}
+  const ordinal = {id: 'ages', kind: 'ordinal' as const, label: {en: 'Ages'}, eras: [{id: 'dawn', name: {en: 'Dawn'}, older: 3000, younger: 2000}, {id: 'storm', name: {en: 'Storm'}, older: 2000, younger: 1000}]}
   const both = {...system, calendars: [...system.calendars, ordinal]}
   test('a relative time beside, instead of, or without its interval', () => {
-    const time = {older: 2100, younger: 2000, basis: 'narrative', relative: {anchor: 'demo:event:fall', direction: 'before', amount: 1000, approx: 'more-than'}}
+    const time = {older: 2100, younger: 2000, basis: 'fictional' as const, relative: {anchor: 'demo:event:fall', direction: 'before' as const, amount: 1000, approx: 'more-than' as const}}
     const beside = html(h(TimeText, {time, system, anchorName: () => 'the Fall'}))
     expect(beside).toContain('more than 1,000 years before the Fall')
     expect(beside).toContain('data-relative="more-than"')
@@ -136,16 +137,16 @@ describe('TimeText and EraList', () => {
 
 describe('NestingDiagram', () => {
   const frames = [
-    {id: 'space', label: {en: 'Realmspace'}, shape: 'inertial', nature: 'illustrative'},
-    {id: 'toril', label: {en: 'Toril'}, shape: 'sphere', radiusM: 6e6, nature: 'illustrative', parent: {frame: 'space', position: [0, 0]}},
-    {id: 'faerun', label: {en: 'Faerûn'}, shape: 'plane', nature: 'illustrative', parent: {frame: 'toril', position: [0, 0]}},
-    {id: 'moon', label: {en: 'Selûne'}, shape: 'sphere', radiusM: 1e6, nature: 'illustrative', parent: {frame: 'space', position: [0, 0]}},
+    {id: 'space', label: {en: 'Realmspace'}, shape: 'inertial' as const, nature: 'illustrative' as const},
+    {id: 'toril', label: {en: 'Toril'}, shape: 'sphere' as const, radiusM: 6e6, nature: 'illustrative' as const, parent: {frame: 'space' as const, position: [0, 0] as [number, number]}},
+    {id: 'faerun', label: {en: 'Faerûn'}, shape: 'plane' as const, nature: 'illustrative' as const, parent: {frame: 'toril' as const, position: [0, 0] as [number, number]}},
+    {id: 'moon', label: {en: 'Selûne'}, shape: 'sphere' as const, radiusM: 1e6, nature: 'illustrative' as const, parent: {frame: 'space' as const, position: [0, 0] as [number, number]}},
   ]
   test('boxes: a tree of treeitems, one tabbable, levels and selection for screen readers', () => {
     const svg = html(h(NestingDiagram, {roots: frameTree(frames), title: 'Frames', selected: 'faerun', describe: n => `${n.children.length} inside`}))
     expect(svg).toContain('role="tree" aria-label="Frames"')
-    expect(svg.match(/role="treeitem"/g).length).toBe(4)
-    expect(svg.match(/tabindex="0"/g).length).toBe(1)
+    expect(svg.match(/role="treeitem"/g)!.length).toBe(4)
+    expect(svg.match(/tabindex="0"/g)!.length).toBe(1)
     expect(svg).toMatch(/aria-label="Faerûn, 0 inside" aria-selected="true" tabindex="0"/)
     expect(svg).toContain('aria-level="3"')
     expect(svg).toContain('<title>Realmspace — 2 inside</title>')
@@ -154,7 +155,7 @@ describe('NestingDiagram', () => {
   test('default fills keep the labels at WCAG AA contrast (4.5:1) at every depth', () => {
     const deep = nestingTree(Array.from({length: 7}, (_, i) => ({id: `d${i}`, parent: i ? `d${i - 1}` : undefined})), n => n.id, n => n.parent)
     const svg = html(h(NestingDiagram, {roots: deep, title: 'Deep'}))
-    const luminance = hex => {
+    const luminance = (hex: string) => {
       const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
@@ -166,7 +167,7 @@ describe('NestingDiagram', () => {
     const svg = html(h(NestingDiagram, {roots: realmTree(pack), layout: 'rings', title: 'Realms', width: 300, height: 300}))
     expect(svg).toContain('viewBox="0 0 300 300"')
     expect(svg).toContain('fill-rule="evenodd"')
-    expect(svg.match(/<path /g).length).toBe(2)
+    expect(svg.match(/<path /g)!.length).toBe(2)
     expect(svg).toContain('>Old City</text>')
     const many = nestingTree(Array.from({length: 40}, (_, i) => ({id: `n${i}`, parent: i ? 'n0' : undefined, name: 'A rather long realm name'})), n => n.id, n => n.parent)
     const crowded = html(h(NestingDiagram, {roots: many, layout: 'rings', title: 'Crowded', width: 200, height: 200}))
@@ -179,7 +180,7 @@ describe('search facets: provenance filters beside the full text', () => {
   test('values per facet with refs in pack order; compact and JSON-safe', () => {
     expect(facets.format).toBe(SEARCH_FACETS_FORMAT)
     expect(facets.refs).toEqual(['demo:place:city', 'demo:place:tower', 'demo:realm:void', 'demo:event:fall'])
-    const of = name => Object.fromEntries(Object.keys(facets.facets[name]).map(value => [value, facetRefs(facets, name, value)]))
+    const of = (name: string) => Object.fromEntries(Object.keys(facets.facets[name]).map(value => [value, facetRefs(facets, name, value)]))
     expect(of('placement')).toEqual({stated: ['demo:place:city'], traced: ['demo:place:city'], unverified: ['demo:place:tower'], inferred: ['demo:event:fall']})
     expect(facets.facets.placement).toEqual({stated: [0], traced: [0], unverified: [1], inferred: [3]})
     expect(of('verification')).toEqual({unverified: ['demo:place:city'], verified: ['demo:place:city']})
@@ -206,7 +207,7 @@ describe('search facets: provenance filters beside the full text', () => {
   test('counts, merges and facets of your own', () => {
     expect(facetCounts(facets).placement).toEqual({stated: 1, traced: 1, unverified: 1, inferred: 1})
     expect(facetCounts(facets, ['demo:place:tower']).placement).toEqual({stated: 0, traced: 0, unverified: 1, inferred: 0})
-    const type = {name: 'type', entity: e => [e.type]}
+    const type = {name: 'type', entity: (e: import('../../src/content/types').ContentEntity) => [e.type]}
     const own = searchFacetsOf(pack, [...PROVENANCE_FACETS, type])
     expect(facetRefs(own, 'type', 'realm')).toEqual(['demo:realm:void'])
     expect(facetRefs(own, 'type', 'place')).toEqual(['demo:place:city', 'demo:place:tower', 'demo:place:plain'])
@@ -216,7 +217,7 @@ describe('search facets: provenance filters beside the full text', () => {
     expect(merged.refs.length).toBe(5)
     // A ref that is two documents (an index of several packs) passes for both.
     const twice = facetFilter(facets, ['demo:place:tower', 'x', 'demo:place:tower'], {placement: ['unverified']})
-    expect([0, 1, 2].map(twice)).toEqual([true, false, true])
+    expect([0, 1, 2].map(twice!)).toEqual([true, false, true])
   })
   test('the pack is not modified', () => {
     const before = JSON.stringify(pack)

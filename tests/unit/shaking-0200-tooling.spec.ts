@@ -12,7 +12,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols, target) {
+async function bundle(entry: string, symbols: readonly string[], target: 'node' | 'browser') {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -23,7 +23,7 @@ async function bundle(entry, symbols, target) {
 const MARKS = {steps: 'Unknown interaction step', timing: '__orbcraftTiming', stored: 'orbcraft-store-compressed', config: 'has no default export', upload: 'byFolder', fallback: 'gzipFallback needs'}
 
 test('each new part comes only with what uses it', async () => {
-  const sizes = {}
+  const sizes: Record<string, number> = {}
   for (const [entry, symbols, keeps, target = 'node'] of [
     ['./site', ['runSmoke'], []], ['./site', ['routeVercel', 'lintVercelConfig'], []], ['./site', ['checkPerfBudgets'], []], ['./site', ['measureSite'], []],
     ['./site', ['mapInteraction'], ['steps']], ['./site', ['loadSiteConfig'], ['config']], ['./site', ['uploadSize'], ['upload']],
@@ -31,9 +31,9 @@ test('each new part comes only with what uses it', async () => {
     ['./bundler', ['vercelBrotliRoutes'], []], ['./bundler', ['precompressAssets'], ['fallback']],
     ['./perf/steps', ['runInteractionStep'], ['steps'], 'browser'], ['./perf/steps', ['measureInteractions'], ['steps', 'timing'], 'browser'],
     ['./data/bytes', ['fetchBytes'], [], 'browser'],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols, target)
-    for (const [part, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${entry} ${symbols} ${part}`).toBe(keeps.includes(part))
+    for (const [part, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${entry} ${symbols} ${part}`).toBe((keeps as readonly string[]).includes(part))
     sizes[`${entry} ${symbols.join(', ')}`] = gzipSync(code, {level: 9}).length
   }
   console.log('0.20.0 probes (gzip B)', JSON.stringify(sizes))

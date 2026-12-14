@@ -3,7 +3,7 @@ import {ByteCache, CacheGroup, ByteBudget, memoLast, ConditionalResource} from '
 import {cacheControl, cacheHeaders} from '../../dist/server.js'
 import {PersistentByteStore, cacheVerified, networkFirst, pruneCacheStorage} from '../../dist/data-persistent.js'
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('ByteCache accepts string and number keys and keeps structured keys apart', async () => {
   const cache = ByteCache.count(4)
@@ -17,7 +17,7 @@ test('ByteCache accepts string and number keys and keeps structured keys apart',
 })
 
 test('fifo policy evicts in insertion order despite hits; lru refreshes', async () => {
-  for (const [policy, survivor] of [['fifo', 'b'], ['lru', 'a']]) {
+  for (const [policy, survivor] of [['fifo', 'b'], ['lru', 'a']] as const) {
     const cache = ByteCache.count(2, {policy})
     await cache.get('a', async () => 1)
     await cache.get('b', async () => 2)
@@ -28,8 +28,8 @@ test('fifo policy evicts in insertion order despite hits; lru refreshes', async 
 })
 
 test('admit transforms or refuses stored values, and onEvict sees every departure', async () => {
-  const evicted = []
-  const cache = ByteCache.count(2, {
+  const evicted: ((string | number | import('../../src/data/cache').ByteCacheKey)[])[] = []
+  const cache = ByteCache.count<{n?: number; skip?: boolean}>(2, {
     admit: value => value.skip ? undefined : Object.freeze({...value}),
     onEvict: (value, key, reason) => evicted.push([key, reason]),
   })
@@ -50,7 +50,7 @@ test('admit transforms or refuses stored values, and onEvict sees every departur
 
 test('expired entries are reported to onEvict', () => {
   let now = 0
-  const reasons = []
+  const reasons: string[] = []
   const cache = ByteCache.count(2, {maxAgeMs: 10, now: () => now, onEvict: (_v, _k, reason) => reasons.push(reason)})
   cache.set('a', 1)
   now = 11
@@ -59,7 +59,7 @@ test('expired entries are reported to onEvict', () => {
 })
 
 test('verify drops a rejected stored value and loads again; failures are not cached', async () => {
-  const cache = ByteCache.count(2)
+  const cache = ByteCache.count<number>(2)
   let loads = 0
   const load = async () => ++loads
   expect(await cache.get('a', load)).toBe(1)
@@ -81,7 +81,7 @@ test('detach rejects the caller promptly while the load continues and is stored'
   await expect(promise).rejects.toThrow('left')
   expect(cache.loading('a')).toBe(true)
   await sleep(30)
-  expect(loadSignal.aborted).toBe(false)
+  expect(loadSignal!.aborted).toBe(false)
   expect(cache.peek('a')).toBe('late')
 
   const abort = new AbortController()
@@ -123,7 +123,7 @@ test('CacheGroup clears every member, aborts its signal and bumps the generation
   expect(group.isCurrent(generation)).toBe(false)
   expect(a.keys()).toEqual([])
   expect(b.keys()).toEqual([])
-  expect(loadSignal.aborted).toBe(true)
+  expect(loadSignal!.aborted).toBe(true)
   expect(cleared.length).toBe(1)
   expect(Object.keys(group.diagnostics)).toEqual(['a', 'b'])
   expect(await loading).toBeInstanceOf(DOMException)
@@ -155,7 +155,7 @@ test('ByteBudget refuses reservations that do not fit and releases once', () => 
   a.release()
   a.release()
   expect(budget.used).toBe(0)
-  expect(budget.tryReserve(100).bytes).toBe(100)
+  expect(budget.tryReserve(100)!.bytes).toBe(100)
   expect(budget.available).toBe(0)
 })
 
@@ -173,10 +173,10 @@ test('memoLast remembers only the latest arguments', () => {
 })
 
 test('ConditionalResource sends If-None-Match and keeps identity on 304 or an equal body', async () => {
-  const seen = []
+  const seen: (string | null)[] = []
   let body = '{"v":1}'
   let status = 200
-  const fetch = async (_url, init) => {
+  const fetch: import("../../src/data/stream").FetchRequest = async (_url, init = {}) => {
     seen.push(new Headers(init.headers).get('if-none-match'))
     return new Response(status === 304 ? null : body, {status, headers: {etag: '"e1"'}})
   }
@@ -221,30 +221,31 @@ test('PersistentByteStore fails open without IndexedDB', async () => {
 
 test('Cache Storage helpers verify, refetch, fall back and prune', async () => {
   const stores = new Map()
-  const open = name => {
+  const open = (name: string) => {
     if (!stores.has(name)) {
       const entries = new Map()
       stores.set(name, {
-        match: async url => entries.get(url)?.clone(),
-        put: async (url, response) => { entries.set(url, response) },
-        delete: async url => entries.delete(url),
+        match: async (url: string) => entries.get(url)?.clone(),
+        put: async (url: string, response: Response) => { entries.set(url, response) },
+        delete: async (url: string) => entries.delete(url),
         entries,
       })
     }
     return stores.get(name)
   }
-  globalThis.caches = {
+  const storage: Partial<CacheStorage> = {
     open: async name => open(name),
     keys: async () => [...stores.keys()],
     delete: async name => stores.delete(name),
     match: async url => { for (const cache of stores.values()) { const hit = await cache.match(url); if (hit) return hit } },
   }
+  Object.assign(globalThis, {caches: storage})
   try {
     const cache = open('offline-v1')
     cache.entries.set('/a', new Response('bad'))
     let fetches = 0
     const fetch = async () => { fetches++; return new Response('good') }
-    const verify = async response => { if (await response.clone().text() !== 'good') throw new Error('mismatch'); return response }
+    const verify = async (response: Response) => { if (await response.clone().text() !== 'good') throw new Error('mismatch'); return response }
     expect(await cacheVerified(cache, '/a', {fetch, verify})).toBe('fetched')
     expect(await cacheVerified(cache, '/a', {fetch, verify})).toBe('cached')
     expect(fetches).toBe(1)
@@ -260,6 +261,6 @@ test('Cache Storage helpers verify, refetch, fall back and prune', async () => {
     expect(await pruneCacheStorage(['offline-', 'runtime-'], ['runtime-v1'])).toEqual(['offline-v1'])
     expect([...stores.keys()].sort()).toEqual(['bootstrap', 'runtime-v1'])
   } finally {
-    delete globalThis.caches
+    Reflect.deleteProperty(globalThis, 'caches')
   }
 })

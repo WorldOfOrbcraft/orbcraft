@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'bun:test'
 import {eachInSlices, runInSlices, runToEnd, timeSlicer, yieldToEventLoop} from '../../src/data/slices.ts'
 
-const busy = ms => {const end = performance.now() + ms; while (performance.now() < end);}
+const busy = (ms: number) => {const end = performance.now() + ms; while (performance.now() < end);}
 
 describe('time slices', () => {
   test('yieldToEventLoop gives a timer that is due its turn', async () => {
@@ -48,7 +48,7 @@ describe('time slices', () => {
   })
 
   test('eachInSlices visits every item in order and gives way when a slice is used up', async () => {
-    const seen = []
+    const seen: number[][] = []
     let firedAfter = -1
     setTimeout(() => {firedAfter = seen.length}, 0)
     await eachInSlices([...Array(60).keys()], (item, index) => {seen.push([item, index]); busy(1)}, {budgetMs: 0})
@@ -69,14 +69,14 @@ describe('time slices', () => {
 
   test('eachInSlices stops at an abort and passes on what the visit throws', async () => {
     const controller = new AbortController()
-    const seen = []
+    const seen: number[] = []
     await expect(eachInSlices([1, 2, 3, 4, 5], item => {seen.push(item); if (item === 3) controller.abort(new Error('enough'))}, {budgetMs: 0, signal: controller.signal})).rejects.toThrow('enough')
     expect(seen).toEqual([1, 2, 3])
     await expect(eachInSlices([1, 2], () => {throw new Error('broken')})).rejects.toThrow('broken')
   })
 
   test('runToEnd and runInSlices give what the generator returns', async () => {
-    function* work(n) {let sum = 0; for (let i = 1; i <= n; i++) {sum += i; yield} return sum}
+    function* work(n: number) {let sum = 0; for (let i = 1; i <= n; i++) {sum += i; yield} return sum}
     expect(runToEnd(work(100))).toBe(5050)
     expect(await runInSlices(work(100))).toBe(5050)
     expect(await runInSlices(work(30), {budgetMs: 0})).toBe(465)

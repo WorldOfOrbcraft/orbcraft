@@ -22,7 +22,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const scratch = join(root, 'node_modules', '.cache', 'orbcraft-tests')
 mkdirSync(scratch, {recursive: true})
 const tmpdir = () => scratch
-const gzip = text => gzipSync(text, {level: 9}).length
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
 describe('projectionNames', () => {
   test('are the names, families and properties of the catalogue, in its order', () => {
@@ -125,13 +125,13 @@ describe('fitZoom', () => {
 describe('the azimuthal maps written on geoProjection', () => {
   test.each([['azimuthal-equal-area', azimuthalEqualArea, d3.geoAzimuthalEqualArea], ['azimuthal-equidistant', azimuthalEquidistant, d3.geoAzimuthalEquidistant],
     ['stereographic', stereographic, d3.geoStereographic], ['gnomonic', gnomonic, d3.geoGnomonic]])('%s is d3-geo 3.1.2 to the bit', (_, own, theirs) => {
-    for (const set of [p => p, p => p.rotate([40, -30, 10]).scale(333).translate([12, 34])]) {
+    for (const set of [(p: import("d3-geo").GeoProjection) => p, (p: import("d3-geo").GeoProjection) => p.rotate([40, -30, 10]).scale(333).translate([12, 34])]) {
       const a = set(own()), b = set(theirs())
       expect([a.scale(), a.clipAngle(), a.precision()]).toEqual([b.scale(), b.clipAngle(), b.precision()])
       for (let lon = -180; lon <= 180; lon += 7.5) for (let lat = -90; lat <= 90; lat += 7.5) {
         const pa = a([lon, lat]), pb = b([lon, lat])
         expect(pa).toEqual(pb)
-        if (pa && pa.every(Number.isFinite)) expect(a.invert(pa)).toEqual(b.invert(pb))
+        if (pa && pa.every(Number.isFinite)) expect(a.invert!(pa)).toEqual(b.invert!(pb!))
       }
       expect(d3.geoPath(a)({type: 'Sphere'})).toBe(d3.geoPath(b)({type: 'Sphere'}))
     }
@@ -152,7 +152,7 @@ describe('/projections/<id>', () => {
   // Arda: loading the two azimuthal maps from /projections later kept 779 B gzip in its map chunk.
   test('loaded later under Vite, the two azimuthal maps leave none of their code in the importer', async () => {
     const [none, catalogue, byId] = await Promise.all(Object.values(variants).slice(0, 3).map(buildPage))
-    const importer = chunks => sizes(chunks[0].text).gzip
+    const importer = (chunks: {text: string}[]) => sizes(chunks[0].text).gzip
     const added = {catalogue: importer(catalogue) - importer(none), byId: importer(byId) - importer(none)}
     // d3's scales of the two (124.75, 79.4188) and its azimuthal raw functions stay out of the importer.
     expect(byId[0].text).not.toMatch(/124\.75|79\.4188/)
@@ -160,13 +160,13 @@ describe('/projections/<id>', () => {
     expect(added.byId).toBeLessThanOrEqual(200)
     expect(added.catalogue).toBeGreaterThan(500)
     // The lazy chunks of both together are a fraction of the catalogue's.
-    const lazyOf = chunks => chunks.filter(chunk => !['main.js', 'a.js', 'b.js', 'c.js'].includes(chunk.file)).reduce((sum, chunk) => sum + sizes(chunk.text).gzip, 0)
+    const lazyOf = (chunks: {text: string; file: string}[]) => chunks.filter(chunk => !['main.js', 'a.js', 'b.js', 'c.js'].includes(chunk.file)).reduce((sum: number, chunk) => sum + sizes(chunk.text).gzip, 0)
     expect(lazyOf(byId)).toBeLessThan(lazyOf(catalogue) / 4)
   }, 60000)
   // docs/entry-sizes.md: d3-geo is one module, so a lazy chunk's d3 functions sit in the first screen; d3-geo in a
   // chunk of its own moves them but keeps them on the first screen, a copy of d3-geo for the lazy modules takes them out.
   test('what d3-geo functions of a lazy /editor cost the first screen, and the two ways docs/entry-sizes.md weighs', async () => {
-    const first = async name => split(await buildPage(variants[name])).firstScreen.gzip
+    const first = async (name: string) => split(await buildPage(variants[name as keyof typeof variants])).firstScreen.gzip
     const [none, editor, chunked, chunkedNone, copied] = await Promise.all(['no lazy import', '/editor VectorEditor', '/editor, d3-geo in manualChunks',
       'no lazy import, d3-geo in manualChunks', '/editor, a copy of d3-geo for lazy modules'].map(first))
     expect(editor - none).toBeGreaterThan(500)

@@ -22,37 +22,37 @@ const head = headAt > 0 ? resolve(process.argv[headAt + 1]) : undefined
 const headFrames = head ? await import(pathToFileURL(join(head, 'src/content/frames.ts')).href) : undefined
 const headContent = head ? await import(pathToFileURL(join(head, 'src/content/index.ts')).href) : undefined
 
-const median = values => {const s = [...values].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => {const s = [...values].sort((a, b) => a - b); return s[s.length >> 1]}
 /** Interleaved rounds of several functions after warm-up; medians. */
-function race(fns, rounds = 15, warm = 3) {
-  const times = fns.map(() => [])
-  for (let r = 0; r < warm + rounds; r++) fns.forEach((fn, i) => {const t = performance.now(); fn(); if (r >= warm) times[i].push(performance.now() - t)})
+function race(fns: (() => unknown)[],  rounds = 15, warm = 3) {
+  const times = fns.map((): number[] => [])
+  for (let r = 0; r < warm + rounds; r++) fns.forEach((fn, i: number) => {const t = performance.now(); fn(); if (r >= warm) times[i].push(performance.now() - t)})
   return times.map(t => +median(t).toFixed(3))
 }
-const row = (name, ms, note = '') => console.log(`${name.padEnd(72)} ${String(ms).padStart(16)}  ${note}`)
+const row = (name: string, ms: number | string, note = '') => console.log(`${name.padEnd(72)} ${String(ms).padStart(16)}  ${note}`)
 
 // 1. Placing: 30 × 30 regions, 25 places each (22,500 places), rune-world's algorithm and placeDescribed (rounded as it rounds).
 {
   const {regions, places, unitKm} = syntheticWorld(30, 25)
   const described = toDescribed(places)
   const theirs = placeAll(places, regions, unitKm)
-  const ours = placeDescribed(described, {regions, frame: {shape: 'plane', unitM: 1000}, round: 2})
+  const ours = placeDescribed(described, {regions, frame: {shape: 'plane' as const, unitM: 1000}, round: 2})
   let same = 0, pulled = 0
-  for (const [id, t] of theirs) {const o = ours.places.get(id); if (o.position[0] === t.position[0] && o.position[1] === t.position[1] && o.pulledIn === t.pulledIn && o.level === t.level) same++; if (t.pulledIn) pulled++}
+  for (const [id, t] of theirs) {const o = ours.places.get(id); if (o!.position[0] === t.position[0] && o!.position[1] === t.position[1] && o!.pulledIn === t.pulledIn && o!.level === t.level) same++; if (t.pulledIn) pulled++}
   row('placing: identical points (rune-world / placeDescribed)', `${same} / ${theirs.size}`, `${pulled} pulled in, ${ours.problems.length} problems`)
   const [a, b, c] = race([
     () => placeAll(places, regions, unitKm),
-    () => placeDescribed(described, {regions, frame: {shape: 'plane', unitM: 1000}, round: 2}),
-    () => placeDescribed(described, {regions, frame: {shape: 'plane', unitM: 1000}, round: 2, minSeparationM: 3000}),
+    () => placeDescribed(described, {regions, frame: {shape: 'plane' as const, unitM: 1000}, round: 2}),
+    () => placeDescribed(described, {regions, frame: {shape: 'plane' as const, unitM: 1000}, round: 2, minSeparationM: 3000}),
   ], 9, 2)
   row('placing 22,500 places: rune-world placing.ts / placeDescribed', `${a} / ${b}`, 'notes in en and zh, placements, problems instead of throws')
   // rune-world's spot check is all pairs: on its own 22,500 places that is 253 million distance tests.
   const pts = [...theirs.values()].slice(0, 4000)
   const [pairs] = race([() => {let n = 0; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (Math.hypot(pts[i].position[0] - pts[j].position[0], pts[i].position[1] - pts[j].position[1]) < 3) n++; return n}], 5, 1)
   row('one-spot check: rune-world all pairs on 4,000 places / grid, 22,500 places', `${pairs} / ${+(c - b).toFixed(3)}`)
-  const sphere = placeDescribed(described.map(d => d.where.kind === 'beside' ? {...d, where: {...d.where, distanceM: d.where.distanceM * 10}} : d),
-    {regions: regions.map(r => ({...r, geometry: {type: 'Polygon', coordinates: r.geometry.coordinates.map(ring => ring.map(([x, y]) => [x / 20 - 75, y / 20 - 75]))}})), frame: {shape: 'sphere', radiusM: 6371008.8}})
-  const [s] = race([() => placeDescribed(described, {regions: regions.map(r => ({...r, geometry: {type: 'Polygon', coordinates: r.geometry.coordinates.map(ring => ring.map(([x, y]) => [x / 20 - 75, y / 20 - 75]))}})), frame: {shape: 'sphere', radiusM: 6371008.8}})], 5, 1)
+  const sphere = placeDescribed(described.map(d => d.where.kind === 'beside' && d.where.distanceM !== undefined ? {...d, where: {...d.where, distanceM: d.where.distanceM * 10}} : d),
+    {regions: regions.map(r => ({...r, geometry: {type: 'Polygon' as const, coordinates: r.geometry.coordinates.map(ring => ring.map(([x, y]) => [x / 20 - 75, y / 20 - 75]))}})), frame: {shape: 'sphere' as const, radiusM: 6371008.8}})
+  const [s] = race([() => placeDescribed(described, {regions: regions.map(r => ({...r, geometry: {type: 'Polygon' as const, coordinates: r.geometry.coordinates.map(ring => ring.map(([x, y]) => [x / 20 - 75, y / 20 - 75]))}})), frame: {shape: 'sphere' as const, radiusM: 6371008.8}})], 5, 1)
   row('placing 22,500 places on a sphere (great circles, R explicit)', s, `${sphere.problems.length} problems`)
 }
 
@@ -65,7 +65,7 @@ const row = (name, ms, note = '') => console.log(`${name.padEnd(72)} ${String(ms
   row('evidence: claims / chunks / largest chunk bytes', `${pack.claims.length} / ${manifest.chunks.length} / ${Math.max(...manifest.chunks.map(c => c.bytes))}`, `all chunks ${bytes} B, one evidence file ${whole.length} B, manifest ${JSON.stringify(manifest).length} B`)
   const ids = pack.claims.filter((_, i) => i % 997 === 0).map(c => c.id)
   let fetchedBytes = 0
-  const loader = createEvidenceLoader(manifest, async entry => {fetchedBytes += entry.bytes; return chunks.get(entry.id)})
+  const loader = createEvidenceLoader(manifest, async entry => {fetchedBytes += entry.bytes; return chunks.get(entry.id)!})
   await loader.claims(ids.slice(0, 3))
   row('evidence: bytes fetched for 3 claims / one evidence file', `${fetchedBytes} / ${whole.length}`)
   const times = []
@@ -78,27 +78,27 @@ const row = (name, ms, note = '') => console.log(`${name.padEnd(72)} ${String(ms
 // 3. Outlines with locators; packs without the new fields against HEAD.
 {
   const pack = makePack({entities: 5000})
-  const located = {...pack, claims: pack.claims.map((c, i) => i % 2 ? c : {...c, links: c.links.map(l => ({...l, locator: {kind: 'book', page: String(i % 300)}}))})}
+  const located = {...pack, claims: pack.claims.map((c, i) => i % 2 ? c : {...c, links: c.links.map(l => ({...l, locator: {kind: 'book' as const, page: String(i % 300)}}))})}
   const fns = [() => outlineContentPack(pack), () => outlineContentPack(located, {locators: true})]
   if (headContent) fns.push(() => headContent.outlineContentPack(pack))
   const [plain, withLocators, headPlain] = race(fns, 15, 3)
   row('outlineContentPack 5,000 entities: branch / HEAD (no new fields)', `${plain} / ${headPlain ?? '-'}`)
   row('outlineContentPack {locators: true}, 9,000 located claims', withLocators)
   if (headContent) row('outline of a pack without new fields: identical to HEAD', String(JSON.stringify(outlineContentPack(pack)) === JSON.stringify(headContent.outlineContentPack(pack))))
-  const cited = {...pack, entities: pack.entities.map((e, i) => ({...e, cites: [{source: `s${i % 100}`, locator: {kind: 'page', title: e.id}}]}))}
+  const cited = {...pack, entities: pack.entities.map((e, i) => ({...e, cites: [{source: `s${i % 100}`, locator: {kind: 'page' as const, title: e.id}}]}))}
   const [checks] = race([() => modelProblems(cited)], 15, 3)
   row('modelProblems, 5,000 entities with cites', checks)
 }
 
 // 4. Place groups: 5,000 entities, 6,000 places, 1 in 10 stacked; rune-world merges placeStacks with the other places.
 {
-  const entities = Array.from({length: 5000}, (_, i) => ({id: `e${i}`, ref: `w:e:${i}`, type: 'city', name: {en: `E${i}`}, claims: [],
-    places: [{kind: 'place', position: [i % 100, Math.floor(i / 100) % 50], ...(i % 10 === 0 ? {level: {index: 1}} : {})}, ...(i % 5 === 0 ? [{kind: 'place', position: [i, i]}] : [])]}))
+  const entities = Array.from({length: 5000}, (_, i) => ({id: `e${i}`, ref: `w:e:${i}`, type: 'city' as const, name: {en: `E${i}`}, claims: [],
+    places: [{kind: 'place' as const, position: [i % 100, Math.floor(i / 100) % 50] as [number, number], ...(i % 10 === 0 ? {level: {index: 1}} : {})}, ...(i % 5 === 0 ? [{kind: 'place' as const, position: [i, i] as [number, number]}] : [])]}))
   const siteMerge = () => {
     const stacks = placeStacks(entities), inStack = new Set()
     for (const s of stacks) for (const p of s.places) inStack.add(p.place)
     const out = [...stacks]
-    for (const entity of entities) entity.places.forEach((place, index) => {if (!inStack.has(place)) out.push({frame: place.frame, position: place.position, places: [{entity, place, index}]})})
+    for (const entity of entities) entity.places.forEach((place, index) => {if (!inStack.has(place)) out.push({frame: 'frame' in place ? String(place.frame) : undefined, position: place.position, places: [{entity, place, index}]})})
     return out
   }
   const [a, b] = race([siteMerge, () => placeGroups(entities)], 21, 3)
@@ -118,11 +118,11 @@ const row = (name, ms, note = '') => console.log(`${name.padEnd(72)} ${String(ms
 
 // 6. Two-ended spans: a chain of 5,000 ages, each from the end of the previous to an anchor event.
 {
-  const events = [{id: 'zero', ref: 't:event:zero', kind: 'event', title: {en: 'Zero'}, time: {older: 10000, younger: 10000, basis: 'fictional'}, claims: []}]
-  const entities = Array.from({length: 5000}, (_, i) => ({id: `a${i}`, ref: `t:age:${i}`, type: 'age', name: {en: `Age ${i}`}, claims: [], time: {older: 0, younger: 0, basis: 'fictional',
-    relativeOlder: {anchor: i ? `t:age:${i - 1}` : 't:event:zero', direction: 'after', amount: 1, approx: 'exact'},
-    relativeYounger: {anchor: 't:event:zero', direction: 'after', amount: 2 + i, approx: 'about', tolerance: 0.5}}}))
-  const pack = {format: 'orbcraft.content/v1', id: 't', version: '1', producer: 't', generatedAt: '2026-12-11T00:00:00Z', sources: [], claims: [], events, entities}
+  const events = [{id: 'zero', ref: 't:event:zero', kind: 'event' as const, title: {en: 'Zero'}, time: {older: 10000, younger: 10000, basis: 'fictional' as const}, claims: []}]
+  const entities = Array.from({length: 5000}, (_, i) => ({id: `a${i}`, ref: `t:age:${i}`, type: 'age' as const, name: {en: `Age ${i}`}, claims: [], time: {older: 0, younger: 0, basis: 'fictional' as const,
+    relativeOlder: {anchor: i ? `t:age:${i - 1}` : 't:event:zero', direction: 'after' as const, amount: 1, approx: 'exact' as const},
+    relativeYounger: {anchor: 't:event:zero', direction: 'after' as const, amount: 2 + i, approx: 'about' as const, tolerance: 0.5}}}))
+  const pack = {format: 'orbcraft.content/v1' as const, id: 't', version: '1' as const, producer: 't', generatedAt: '2026-12-11T00:00:00Z', sources: [], claims: [], events, entities}
   const resolved = resolveRelativeTimes(pack).pack
   const [a, b] = race([() => resolveRelativeTimes(pack), () => resolveRelativeTimes(resolved)], 15, 3)
   row('resolveRelativeTimes, 5,000 two-ended spans (chained) / already resolved', `${a} / ${b}`)

@@ -13,13 +13,13 @@ import {extendedProjections, measureUnitBounds, projectionCatalog} from '../../s
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const LOG2 = Math.log2, TAU = 2 * Math.PI
-const AZIMUTHAL = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic']
-const byId = id => projectionCatalog.find(definition => definition.id === id)
-const widthOf = definition => {const [[x0], [x1]] = definition.bounds(); return x1 - x0}
+const AZIMUTHAL: import('../../src/core/types').ProjectionId[] = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic']
+const byId = (id: string) => projectionCatalog.find(definition => definition.id === id)
+const widthOf = (definition: import('../../src/core/projection').ProjectionDefinition | undefined) => {const [[x0], [x1]] = definition!.bounds!(); return x1 - x0}
 const cameras = [[0, 0, 3], [20, 30, 2], [-100, 60, 5.5], [45, -45, 1], [10, 80, 0], [0, 89, 4]].map(([longitude, latitude, zoom]) => ({longitude, latitude, zoom}))
 
 // Each case in a fresh process: whether a map is registered is what is tried.
-function fresh(code) {
+function fresh(code: string) {
   const source = `import * as core from ${JSON.stringify(pathToFileURL(join(root, 'src/core/projection.ts')).href)}\n` +
     `const out = []; const attempt = f => {try {return f()} catch (error) {return String(error.message)}}\n${code}\nconsole.log(JSON.stringify(out))\n`
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-zoom-')), file = join(work, 'case.mjs')
@@ -30,14 +30,14 @@ function fresh(code) {
     return JSON.parse(run.stdout.toString())
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const byIdUrl = id => JSON.stringify(pathToFileURL(join(root, 'src/projections/by-id', id + '.ts')).href)
+const byIdUrl = (id: string) => JSON.stringify(pathToFileURL(join(root, 'src/projections/by-id', id + '.ts')).href)
 
 describe('matchZoom of the four azimuthal maps, written out', () => {
   test('the widths are those of the definitions and the scales those measured on d3, to 1e-9', () => {
     for (const id of AZIMUTHAL) {
-      const definition = byId(id)
+      const definition = byId(id)!
       // The same map under an id matchZoom has no table for: its scale is measured on its d3 projection.
-      const measured = {...definition, id: 'custom:' + id}
+      const measured = {...definition, id: `custom:${id}` as const}
       for (const camera of cameras) {
         expect(Math.abs(matchZoom('equirectangular', id, camera) - matchZoom('equirectangular', measured, camera))).toBeLessThan(1e-9)
         expect(Math.abs(matchZoom(id, 'mercator', camera) - matchZoom(measured, 'mercator', camera))).toBeLessThan(1e-9)
@@ -100,15 +100,15 @@ describe('the bounds of the azimuthal maps as closed forms', () => {
   // its samples (docs/proj-0156.md) and finds more of that noise: 1.8e-7 outside the disc.
   const closed = {'azimuthal-equal-area': [2, 2e-7], 'azimuthal-equidistant': [Math.PI, 6e-6], stereographic: [Math.tan(71 * Math.PI / 180), 1e-7], gnomonic: [Math.sqrt(3), 1e-7]}
   test.each(Object.keys(closed))('%s', id => {
-    const [radius, tolerance] = closed[id], definition = byId(id), measured = measureUnitBounds(definition.create)
-    expect(definition.bounds()).toEqual([[-radius, -radius], [radius, radius]])
+    const [radius, tolerance] = closed[id as keyof typeof closed], definition = byId(id), measured = measureUnitBounds(definition!.create)
+    expect(definition!.bounds!()).toEqual([[-radius, -radius], [radius, radius]])
     for (const corner of [0, 1]) for (const axis of [0, 1]) expect(Math.abs(Math.abs(measured[corner][axis]) - radius) / radius).toBeLessThan(tolerance)
   })
 })
 
 // The package as a site's bundler meets it: dist, d3 external or bundled.
-const entryFile = entry => pkg.exports[entry] ? join(root, pkg.exports[entry].import) : join(root, 'dist/projections/by-id', entry.slice('./projections/'.length) + '.js')
-async function bundle(entry, symbols, withD3 = false) {
+const entryFile = (entry: string) => pkg.exports[entry] ? join(root, pkg.exports[entry].import) : join(root, 'dist/projections/by-id', entry.slice('./projections/'.length) + '.js')
+async function bundle(entry: string, symbols: string[], withD3 = false) {
   const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].filter(name => !withD3 || !name.startsWith('d3-'))
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-zoom-shake-')), file = join(work, 'probe.mjs')
   try {
@@ -117,7 +117,7 @@ async function bundle(entry, symbols, withD3 = false) {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gzip = text => gzipSync(text, {level: 9}).length
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 // What the core definitions bring: their names and Equal Earth's width (Bun keeps an import of d3-geo's unused names
 // when d3 is external, so those names prove nothing).
 const coreCode = /Equal Earth|等积地球|5\.413259967393/
@@ -154,14 +154,14 @@ describe('registering a map bundles no core definition', () => {
   })
 })
 
-const camel = (id, suffix) => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase()) + suffix
+const camel = (id: string, suffix: string) => id.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) + suffix
 describe('names alone', () => {
   test('one Label for each projection: the name of its Name and of its definition, a separate object', () => {
     for (const name of projectionNames) {
-      const label = names[camel(name.id, 'Label')]
+      const label = names[camel(name.id, 'Label') as keyof typeof names]
       expect(label).toEqual(name.name)
       expect(label).not.toBe(name.name)
-      expect(label).toEqual(projectionCatalog.find(definition => definition.id === name.id).name)
+      expect(label).toEqual(projectionCatalog.find(definition => definition.id === name.id)!.name)
       expect(Object.keys(label).sort()).toEqual(['en', 'zh'])
     }
     expect(Object.keys(names).filter(key => key.endsWith('Label'))).toHaveLength(projectionNames.length)

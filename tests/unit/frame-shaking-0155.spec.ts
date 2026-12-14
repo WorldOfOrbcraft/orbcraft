@@ -13,7 +13,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)]
 const overlays = join(root, pkg.exports['./overlays'].import)
 
-async function bundle(symbols) {
+async function bundle(symbols: string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-frames-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(overlays)}\n`)
@@ -37,7 +37,7 @@ describe('the conic and transverse Mercator frames are bundled only with an impo
     expect(conic).not.toMatch(transverseCode)
     expect(transverse).toMatch(transverseCode)
     expect(transverse).not.toMatch(conicCode)
-    const gzip = text => gzipSync(text, {level: 9}).length
+    const gzip = (text: string) => gzipSync(text, {level: 9}).length
     // The three conic frames come together, about 1 kB gzip; transverse Mercator about 0.4 kB.
     expect(gzip(conic) - gzip(alone)).toBeLessThan(1300)
     expect(gzip(transverse) - gzip(alone)).toBeLessThan(500)

@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -26,7 +26,7 @@ test('no import of the existing entries takes anything of the new code', async (
   for (const [entry, symbols] of [
     ['./content', ['encodeRegionLayers', 'decodeRegionLayers', 'refineRegionLayer', 'createEdgeRefiner']], ['./content', ['encodeRecords', 'decodeRecords']],
     ['./content/repair', ['repairRegionLayer']], ['./content/seeds', ['seedPartition']], ['./content/antimeridian', ['splitLayerAtAntimeridian']],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of MARKS) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
     expect(code, `${entry} ${symbols} has the sphere surface`).not.toContain('Math.tan(Math.acos(')

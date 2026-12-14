@@ -20,13 +20,13 @@ async function open(page: import('@playwright/test').Page, search = '') {
   await page.waitForFunction(() => window.stats?.frames.a > 0 && window.stats.frames.b > 0 && window.stats.frames.c > 0)
   return {server, errors}
 }
-const stats = page => page.evaluate(() => JSON.parse(JSON.stringify(window.stats)))
-async function drag(page, selector, steps = 40) {
+const stats = (page: import('@playwright/test').Page) => page.evaluate(() => JSON.parse(JSON.stringify(window.stats)))
+async function drag(page: import('@playwright/test').Page, selector: string, steps = 40) {
   const box = await page.locator(selector).boundingBox()
-  await page.mouse.move(box.x + 100, box.y + 150)
+  await page.mouse.move(box!.x + 100, box!.y + 150)
   await page.mouse.down()
   for (let i = 1; i <= steps; i++) {
-    await page.mouse.move(box.x + 100 + i * 4, box.y + 150 + i)
+    await page.mouse.move(box!.x + 100 + i * 4, box!.y + 150 + i)
     await page.evaluate(() => new Promise(requestAnimationFrame))
   }
   await page.mouse.up()
@@ -37,13 +37,13 @@ async function drag(page, selector, steps = 40) {
 test('renders per frame: CameraView, useCameraView without frame state, and the hand-written binding', async ({page}) => {
   const {server, errors} = await open(page)
   try {
-    const counts = {}
+    const counts: Record<string, {renders: number; frames: number}> = {}
     for (const id of ['a', 'b', 'c']) {
       const before = await stats(page)
       await drag(page, '#' + id)
       const after = await stats(page)
       counts[id] = {renders: after.renders[id] - before.renders[id], frames: after.frames[id] - before.frames[id]}
-      if (id === 'a') counts.page = {renders: after.renders.page - before.renders.page}
+      if (id === 'a') counts.page = {renders: after.renders.page - before.renders.page, frames: 0}
     }
     console.log('renders and frames during a 40-step drag and its fling:', JSON.stringify(counts))
     for (const id of ['a', 'b', 'c']) expect(counts[id].frames).toBeGreaterThan(30)
@@ -64,7 +64,7 @@ test('a tap picks through domPicker (onPick with a list of gestures); a new mode
   const {server, errors} = await open(page, '?strict')
   try {
     const box = await page.locator('#a').boundingBox()
-    await page.mouse.click(box.x + 200, box.y + 150)
+    await page.mouse.click(box!.x + 200, box!.y + 150)
     await expect(page.locator('#selected')).not.toHaveText('')
     const picked = await page.locator('#selected').textContent()
     // The cell under the middle of a globe at 10°E 20°N.
@@ -74,11 +74,11 @@ test('a tap picks through domPicker (onPick with a list of gestures); a new mode
 
     // The browser's hit test and shapePicker of the same cells under the same projection.
     const agreement = await page.evaluate(() => {
-      const svg = document.querySelector('#a svg'), box = svg.getBoundingClientRect()
+      const svg = document.querySelector('#a svg'), box = svg!.getBoundingClientRect()
       const projection = window.lastA.projection
       const picker = window.shapePicker(window.cells, projection, {geometry: cell => cell.geometry})
       // The drawn edges (closed rings), and the outline of the globe.
-      const edges = [...window.cells, {geometry: {type: 'Sphere'}}].map(cell => ({lines: window.screenShape(projection, cell.geometry).rings.map(ring => Float64Array.from([...ring, ring[0], ring[1]]))}))
+      const edges = [...window.cells, {geometry: {type: 'Sphere' as const}}].map(cell => ({lines: window.screenShape(projection, cell.geometry).rings.map(ring => Float64Array.from([...ring, ring[0], ring[1]]))}))
       let same = 0, differ = 0, offEdge = 0
       for (let x = 2; x < 400; x += 7) for (let y = 2; y < 300; y += 7) {
         const top = document.elementFromPoint(box.left + x, box.top + y)

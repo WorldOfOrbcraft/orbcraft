@@ -25,16 +25,16 @@ test('eccentric orbits satisfy vis-viva and reach both apsides',()=>{
 })
 test('topocentric altitude includes parallax and approaches distant map guides',()=>{
   const site=[30,15]
-  const see=surfaceObserver({periodS:-100,tiltDeg:24},25,site,1)
+  const see=surfaceObserver({periodS:-100,tiltDeg:24},25,site as [number, number],1)
   const star=see([1e12,0,0])
   expect(star.subpoint[0]).toBeCloseTo(90)
-  expect(star.altitudeDeg).toBeCloseTo(solarAltitude(star.subpoint,site),8)
+  expect(star.altitudeDeg).toBeCloseTo(solarAltitude(star.subpoint,site as [number, number]),8)
   expect(see([2,0,0]).altitudeDeg).toBeLessThan(star.altitudeDeg)
 })
 test('total, annular, partial, background and night cases',()=>{
   const see=surfaceObserver({periodS:100},0,[0,0],1)
   const sun=see([101,0,0])
-  const cover=(point,r)=>stellarOccultation(sun,1,see(point),r).fraction
+  const cover=(point: import('../../src/simulation/orbits').OrbitVector,r: number)=>stellarOccultation(sun,1,see(point),r).fraction
   expect(cover([11,0,0],.2)).toBe(1)
   expect(cover([11,0,0],.05)).toBeCloseTo(.25,4)
   expect(cover([201,0,0],5)).toBe(0)

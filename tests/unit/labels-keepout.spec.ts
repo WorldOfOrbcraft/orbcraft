@@ -1,15 +1,16 @@
+import {testContext} from './canvas-fixture'
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoEquirectangular} from 'd3-geo'
 import {placeMapLabels} from '../../src/overlays/layout.ts'
 import {createRegionPainter} from '../../src/overlays/regions.ts'
 
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 /** placeMapLabels as 0.15.0 has it (src/overlays/layout.ts at f1cc5a5), before it took keep-out rectangles. */
-function placeBefore(labels, width, height) {
+function placeBefore(labels: { id: string; x: number; y: number; width: number; rank: number; }[], width: number, height: number) {
   const placed = []
   const rows = new Map()
-  const overlapsRow = (bucket, x, y, w) => {
+  const overlapsRow = (bucket: {x: number; y: number; width: number}[] | undefined, x: number, y: number, w: number) => {
     if (!bucket) return false
     for (let i = 0; i < bucket.length; i++) {
       const other = bucket[i]
@@ -39,16 +40,16 @@ function placeBefore(labels, width, height) {
  * The Arda atlas's own copy with keep-out rectangles (arda-atlas src/map/labels.ts, `placeLabelsClear` and
  * `controlKeepOuts`, read 2026-12-10), which the library is to place exactly as.
  */
-function controlKeepOuts(width, height) {
+function controlKeepOuts(width: number, height: number): [number, number, number, number][] {
   return [
     [width - 14 - 40 - 4, height - 15 - 113 - 4, width - 14 + 4, height - 15 + 4],
     [16 - 4, 14 - 4, 16 + 18 + 4, 14 + 48 + 4],
   ]
 }
-function placeLabelsClear(labels, width, height, keepOut) {
+function placeLabelsClear(labels: { id: string; x: number; y: number; width: number; rank: number; }[], width: number, height: number, keepOut: number[][]) {
   const placed = []
   const rows = new Map()
-  const overlapsRow = (bucket, x, y, w) => {
+  const overlapsRow = (bucket: {x: number; y: number; width: number}[] | undefined, x: number, y: number, w: number) => {
     if (!bucket) return false
     for (let i = 0; i < bucket.length; i++) {
       const other = bucket[i]
@@ -56,7 +57,7 @@ function placeLabelsClear(labels, width, height, keepOut) {
     }
     return false
   }
-  const covered = (x, y, w) => {
+  const covered = (x: number, y: number, w: number) => {
     for (const [left, top, right, bottom] of keepOut) if (x < right && x + w > left && y < bottom && y + 14 > top) return true
     return false
   }
@@ -80,7 +81,7 @@ function placeLabelsClear(labels, width, height, keepOut) {
 }
 
 /** Random labels: crowded or sparse, some on the edges, widths from a dot to a long name, fractional positions too. */
-function labelsOf(random, width, height) {
+function labelsOf(random: () => number, width: number, height: number) {
   const count = Math.floor(random() * (random() < 0.3 ? 2000 : 300)), out = []
   for (let i = 0; i < count; i++) {
     const x = random() < 0.1 ? Math.floor(random() * 3) * width / 2 : random() * width, y = random() < 0.1 ? Math.floor(random() * 3) * height / 2 : random() * height
@@ -89,7 +90,7 @@ function labelsOf(random, width, height) {
   return out
 }
 /** Random keep-out rectangles: the Arda controls, boxes, slivers and one that covers most of the map. */
-function keepOutsOf(random, width, height) {
+function keepOutsOf(random: () => number, width: number, height: number) {
   const out = random() < 0.5 ? controlKeepOuts(width, height) : []
   for (let n = Math.floor(random() * 6); n > 0; n--) {
     const left = random() * width, top = random() * height, w = random() < 0.2 ? random() * 2 : random() * width / 3, h = random() < 0.2 ? random() * 2 : random() * height / 3
@@ -152,20 +153,20 @@ describe('placeMapLabels keep-out rectangles', () => {
 
 /** A Path2D that keeps nothing, and a context that logs the labels it is given. */
 class Quiet {moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} addPath() {}}
-let before
-beforeAll(() => {before = globalThis.Path2D; globalThis.Path2D = Quiet})
+let before: typeof Path2D
+beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Quiet})})
 afterAll(() => {globalThis.Path2D = before})
-const painter = (width, height, texts) => new Proxy({canvas: {width, height}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}),
-  fillText(text, x, y) {texts.push([text, x, y])},
-  measureText: text => ({width: text.length * 6, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2})},
-{get: (t, key) => key in t ? t[key] : () => {}, set: () => true})
+const painter = (width: number, height: number, texts: [string, number, number][]) => new Proxy({canvas: {width, height}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}),
+  fillText(text: string, x: number, y: number) {texts.push([text, x, y])},
+  measureText: (text: string) => ({width: text.length * 6, actualBoundingBoxLeft: 0, actualBoundingBoxRight: 0, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2})},
+{get: (t, key) => key in t ? Reflect.get(t, key) : () => {}, set: () => true})
 
 describe('createRegionPainter label keep-out rectangles', () => {
-  const square = (id, lon, lat, r) => ({id, name: id, geometry: {type: 'Polygon', coordinates: [[[lon - r, lat - r], [lon - r, lat + r], [lon + r, lat + r], [lon + r, lat - r], [lon - r, lat - r]]]}})
+  const square = (id: string, lon: number, lat: number, r: number) => ({id, name: {en: id}, geometry: {type: 'Polygon' as const, coordinates: [[[lon - r, lat - r], [lon - r, lat + r], [lon + r, lat + r], [lon + r, lat - r], [lon - r, lat - r]]]}})
   const regions = [square('west', -40, 0, 10), square('east', 40, 0, 8), square('north', 0, 50, 6)]
   const projection = geoEquirectangular().scale(400 / (2 * Math.PI)).translate([200, 100]).clipExtent([[0, 0], [400, 200]])
-  const drawWith = style => {
-    const texts = [], result = createRegionPainter({regions}).draw(painter(400, 200, texts), projection, {label: region => region.id, ...style})
+  const drawWith = (style: import('../../src/overlays/regions').RegionPaintStyle | undefined) => {
+    const texts: [string, number, number][] = [], result = createRegionPainter({id: 'test', title: {en: 'Test'}, claims: [], regions}).draw(testContext(painter(400, 200, texts)), projection, {label: region => region.id, ...style})
     return {texts, labels: result.labels}
   }
 
@@ -173,7 +174,7 @@ describe('createRegionPainter label keep-out rectangles', () => {
     const all = drawWith({}), none = drawWith({labelKeepOut: []})
     expect(all.texts.map(([text]) => text).sort()).toEqual(['east', 'north', 'west'])
     expect(none).toEqual(all)
-    const [, x, y] = all.texts.find(([text]) => text === 'east')
+    const [, x, y] = all.texts.find(([text]) => text === 'east')!
     const kept = drawWith({labelKeepOut: [[x - 2, y - 2, x + 2, y + 2]]})
     expect(kept.texts).toEqual(all.texts.filter(([text]) => text !== 'east'))
     expect(kept.labels).toBe(2)

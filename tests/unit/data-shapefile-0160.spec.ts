@@ -1,3 +1,4 @@
+import {coordinatesOf} from './geometry-fixture'
 import {expect, test} from 'bun:test'
 import {existsSync, readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -5,24 +6,25 @@ import {readDbf, readProjection, readShapefile, ShapefileError} from '../../src/
 
 // #88 (docs/data-0160.md): public samples in tests/fixtures/shapefile (licences in its README).
 const F = new URL('../fixtures/shapefile/', import.meta.url)
-const sample = name => ({
+const sample = (name: string) => ({
   shp: gunzipSync(readFileSync(new URL(`${name}.shp.gz`, F))), dbf: gunzipSync(readFileSync(new URL(`${name}.dbf.gz`, F))),
   prj: readFileSync(new URL(`${name}.prj`, F), 'utf8'), cpg: readFileSync(new URL(`${name}.cpg`, F), 'utf8'),
 })
-const twice = ring => {let s = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]); return s}
-function positions(geometry) {
+const twice = (ring: number[][]) => {let s = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]); return s}
+function positions(geometry: GeoJSON.Geometry | null): number[][] {
   if (!geometry) return []
   if (geometry.type === 'Point') return [geometry.coordinates]
-  return geometry.coordinates.flat(geometry.type === 'MultiPolygon' ? 2 : geometry.type === 'Polygon' || geometry.type === 'MultiLineString' ? 1 : 0)
+  if (geometry.type === 'GeometryCollection') return geometry.geometries.flatMap(positions)
+  return geometry.coordinates.flat(geometry.type === 'MultiPolygon' ? 2 : geometry.type === 'Polygon' || geometry.type === 'MultiLineString' ? 1 : 0) as number[][]
 }
 /** Every coordinate inside the header box, and the box tight: what the file says of itself. */
-function expectBox(file) {
+function expectBox(file: import('../../src/data/shapefile').Shapefile) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const f of file.features) for (const [x, y] of positions(f.geometry)) {x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y)}
   expect([x0, y0, x1, y1]).toEqual(file.bbox)
 }
 /** Record offsets of the .shx index against the record count. */
-const recordsOf = shp => {let n = 0; const view = new DataView(shp.buffer, shp.byteOffset, shp.byteLength); for (let at = 100; at < shp.length; at += 8 + view.getInt32(at + 4, false) * 2) n++; return n}
+const recordsOf = (shp: NonSharedBuffer) => {let n = 0; const view = new DataView(shp.buffer, shp.byteOffset, shp.byteLength); for (let at = 100; at < shp.length; at += 8 + view.getInt32(at + 4, false) * 2) n++; return n}
 
 test('polygons: Rhode Island county subdivisions', () => {
   const input = sample('cb_2024_44_cousub_500k'), file = readShapefile(input)
@@ -30,16 +32,16 @@ test('polygons: Rhode Island county subdivisions', () => {
   expect(file.features.length).toBe(39)
   expect(recordsOf(input.shp)).toBe(39)
   expect(file.encoding).toBe('UTF-8')
-  expect(file.projection).toMatchObject({kind: 'geographic', name: 'GCS_North_American_1983', datum: 'D_North_American_1983', spheroid: {name: 'GRS_1980', semiMajorAxis: 6378137, inverseFlattening: 298.257222101}, unit: {name: 'Degree'}})
+  expect(file.projection).toMatchObject({kind: 'geographic' as const, name: 'GCS_North_American_1983', datum: 'D_North_American_1983', spheroid: {name: 'GRS_1980', semiMajorAxis: 6378137, inverseFlattening: 298.257222101}, unit: {name: 'Degree'}})
   expectBox(file)
   const geoids = file.features.map(f => f.properties.GEOID)
   expect(new Set(geoids).size).toBe(39)
-  expect(geoids.every(id => /^44\d{8}$/.test(id))).toBe(true)
+  expect(geoids.every(id => /^44\d{8}$/.test(String(id)))).toBe(true)
   // ALAND and AWATER are numbers; the codes stay text with their leading zeros.
   expect(typeof file.features[0].properties.ALAND).toBe('number')
   expect(file.features[0].properties.STATEFP).toBe('44')
-  for (const f of file.features) for (const polygon of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) {
-    polygon.forEach((ring, k) => {
+  for (const f of file.features) for (const polygon of f.geometry!.type === 'Polygon' ? [f.geometry!.coordinates] : coordinatesOf(f.geometry!, 'MultiPolygon')) {
+    polygon.forEach((ring: number[][], k: number) => {
       expect(ring[0]).toEqual(ring[ring.length - 1])
       expect(Math.sign(twice(ring))).toBe(k === 0 ? 1 : -1) // RFC 7946: exteriors counter-clockwise
     })
@@ -56,7 +58,7 @@ test('polylines and points: Natural Earth', () => {
   expect(rivers.shapeType).toBe(3)
   expect(rivers.features.length).toBe(13)
   expectBox(rivers)
-  expect(rivers.features.every(f => f.geometry.type === 'LineString' || f.geometry.type === 'MultiLineString')).toBe(true)
+  expect(rivers.features.every(f => f.geometry!.type === 'LineString' || f.geometry!.type === 'MultiLineString')).toBe(true)
   expect(rivers.features.map(f => f.properties.name)).toContain('Brahmaputra')
   const points = readShapefile(sample('ne_110m_geography_regions_points'))
   expect(points.shapeType).toBe(1)
@@ -64,8 +66,8 @@ test('polylines and points: Natural Earth', () => {
   expect(points.features.map(f => f.properties.name)).toEqual(['Niagara Falls', 'Salto Angel', 'Iguazu Falls'])
   // The table states each point's position again (lat_y, long_x): within 0.001°.
   for (const f of points.features) {
-    expect(Math.abs(f.geometry.coordinates[0] - f.properties.long_x)).toBeLessThan(1e-3)
-    expect(Math.abs(f.geometry.coordinates[1] - f.properties.lat_y)).toBeLessThan(1e-3)
+    expect(Math.abs(coordinatesOf(f.geometry!, 'Point')[0] - Number(f.properties.long_x))).toBeLessThan(1e-3)
+    expect(Math.abs(coordinatesOf(f.geometry!, 'Point')[1] - Number(f.properties.lat_y))).toBeLessThan(1e-3)
   }
   // UTF-8 names in other scripts.
   expect(points.features[0].properties.name_de).toBe('Niagarafälle')
@@ -80,35 +82,35 @@ test('inputs are not modified; ArrayBuffer and views both read', () => {
 })
 
 // Hand-built files: Z, M, multipoints, a deleted record, a hole that no exterior contains, null shapes.
-function shapefile(type, records) {
+function shapefile(type: number, records: ArrayBuffer[]) {
   const bodies = records.map(r => r)
-  const length = 100 + bodies.reduce((s, b) => s + 8 + b.byteLength, 0)
+  const length = 100 + bodies.reduce((s: number, b) => s + 8 + b.byteLength, 0)
   const out = new DataView(new ArrayBuffer(length))
   out.setInt32(0, 9994, false); out.setInt32(24, length / 2, false); out.setInt32(28, 1000, true); out.setInt32(32, type, true)
   let at = 100
-  bodies.forEach((body, i) => {
+  bodies.forEach((body, i: number) => {
     out.setInt32(at, i + 1, false); out.setInt32(at + 4, body.byteLength / 2, false)
     new Uint8Array(out.buffer).set(new Uint8Array(body), at + 8)
     at += 8 + body.byteLength
   })
   return out.buffer
 }
-function body(values) {
+function body(values: (string | number)[][]) {
   // [['i', n] | ['d', x]] little-endian
   const size = values.reduce((s, [k]) => s + (k === 'i' ? 4 : 8), 0), view = new DataView(new ArrayBuffer(size))
   let at = 0
-  for (const [k, v] of values) {if (k === 'i') {view.setInt32(at, v, true); at += 4} else {view.setFloat64(at, v, true); at += 8}}
+  for (const [k, v] of values) {if (k === 'i') {view.setInt32(at, Number(v), true); at += 4} else {view.setFloat64(at, Number(v), true); at += 8}}
   return view.buffer
 }
 const box = [['d', 0], ['d', 0], ['d', 0], ['d', 0]]
-function dbf(rows, deleted = []) {
-  const fields = [['NAME', 'C', 8], ['N', 'N', 6], ['OK', 'L', 1], ['DAY', 'D', 8]]
+function dbf(rows: (string | number)[][], deleted: number[] = []) {
+  const fields: [string, string, number][] = [['NAME', 'C', 8], ['N', 'N', 6], ['OK', 'L', 1], ['DAY', 'D', 8]]
   const header = 32 + fields.length * 32 + 1, record = 1 + fields.reduce((s, f) => s + f[2], 0)
   const bytes = new Uint8Array(header + rows.length * record + 1), view = new DataView(bytes.buffer)
   bytes[0] = 3; view.setUint32(4, rows.length, true); view.setUint16(8, header, true); view.setUint16(10, record, true)
   fields.forEach(([name, type, length], i) => {const at = 32 + i * 32; bytes.set(new TextEncoder().encode(name), at); bytes[at + 11] = type.charCodeAt(0); bytes[at + 16] = length})
   bytes[header - 1] = 0x0d
-  rows.forEach((row, r) => {
+  rows.forEach((row, r: number) => {
     let at = header + r * record
     bytes[at++] = deleted.includes(r) ? 0x2a : 0x20
     fields.forEach(([, , length], i) => {const cell = new TextEncoder().encode(String(row[i]).padEnd(length).slice(0, length)); bytes.set(cell, at); at += length})
@@ -126,7 +128,7 @@ test('Z, M, multipoints, deleted records, stray holes, null shapes', () => {
   const lineM = shapefile(23, [body([['i', 23], ...box, ['i', 1], ['i', 2], ['i', 0], ['d', 0], ['d', 0], ['d', 5], ['d', 5], ['d', 0], ['d', 1], ['d', 0], ['d', 1]])])
   expect(readShapefile({shp: lineM}, {z: true}).features[0].geometry).toEqual({type: 'LineString', coordinates: [[0, 0], [5, 5]]})
   // A clockwise exterior, its counter-clockwise hole, and a counter-clockwise ring far away that no exterior holds.
-  const ring = (pts) => pts.flatMap(([x, y]) => [['d', x], ['d', y]])
+  const ring = (pts: number[][]) => pts.flatMap(([x, y]) => [['d', x], ['d', y]])
   const outer = [[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]], hole = [[2, 2], [4, 2], [4, 4], [2, 4], [2, 2]], stray = [[20, 20], [22, 20], [22, 22], [20, 22], [20, 20]]
   const polygon = shapefile(5, [
     body([['i', 5], ...box, ['i', 3], ['i', 15], ['i', 0], ['i', 5], ['i', 10], ...ring(outer), ...ring(hole), ...ring(stray)]),
@@ -152,7 +154,7 @@ test('Z, M, multipoints, deleted records, stray holes, null shapes', () => {
 
 test('a projected .prj is reported, never applied', () => {
   const p = readProjection('PROJCS["NAD83 / UTM zone 19N",GEOGCS["NAD83",DATUM["North_American_Datum_1983",SPHEROID["GRS 1980",6378137,298.257222101]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["central_meridian",-69],UNIT["metre",1]]')
-  expect(p).toMatchObject({kind: 'projected', name: 'NAD83 / UTM zone 19N', datum: 'North_American_Datum_1983', projection: 'Transverse_Mercator', unit: {name: 'metre', factor: 1}})
+  expect(p).toMatchObject({kind: 'projected' as const, name: 'NAD83 / UTM zone 19N', datum: 'North_American_Datum_1983', projection: 'Transverse_Mercator' as const, unit: {name: 'metre', factor: 1}})
   expect(readProjection('nonsense').kind).toBe('unknown')
 })
 

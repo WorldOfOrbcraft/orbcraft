@@ -16,7 +16,7 @@ async function open(page: import('@playwright/test').Page, fixture: string) {
   return {server, errors}
 }
 
-const rounded = views => Object.fromEntries(Object.entries(views).map(([name, view]) => [name,
+const rounded = (views: Record<string, Record<string, number>>) => Object.fromEntries(Object.entries(views).map(([name, view]) => [name,
   Object.fromEntries(Object.entries(view).map(([key, value]) => [key, Number.isInteger(value) ? value : Math.round(value * 100) / 100]))]))
 
 test('viewGeometry under views of a sphere: the same pixels from the positions the view needs', async ({page}) => {

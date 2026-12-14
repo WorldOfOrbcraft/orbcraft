@@ -5,35 +5,39 @@ import {afterFirstPaint, runAfterFirstPaint} from '../../src/view/index.ts'
 // for: paint entries that come when a test says, an observer of them, idle callbacks and frames.
 
 const names = ['document', 'performance', 'PerformanceObserver', 'requestIdleCallback', 'cancelIdleCallback', 'requestAnimationFrame']
-const kept = Object.fromEntries(names.map(name => [name, globalThis[name]]))
-afterEach(() => {for (const name of names) globalThis[name] = kept[name]})
+const kept = Object.fromEntries(names.map(name => [name, globalThis[name as keyof typeof globalThis]]))
+afterEach(() => {for (const name of names) Reflect.set(globalThis, name, kept[name])})
 
 /** A page whose paint and marks happen when `emit` is called; idle callbacks wait for `idle()`. */
 function page({idle = true, observer = true} = {}) {
-  const entries = [], observers = [], idles = []
-  globalThis.document = {}
-  globalThis.performance = {now: () => Date.now(), getEntriesByName: (name, type) => entries.filter(e => e.name === name && (!type || e.entryType === type))}
-  globalThis.PerformanceObserver = observer ? class {
-    constructor(callback) {this.callback = callback}
-    observe({type}) {this.type = type; observers.push(this)}
+  const entries: { name: string; entryType: string; startTime: number; }[] = [], observers: Observer[] = [], idles: ({ callback: IdleRequestCallback; options: IdleRequestOptions | undefined; })[] = []
+  type Callback = (list: {getEntriesByName(name: string): typeof entries}) => void
+  type Observer = {type: string; callback: Callback}
+  Object.assign(globalThis, {document: {}})
+  Object.assign(globalThis, {performance: {now: () => Date.now(), getEntriesByName: (name: string, type?: string) => entries.filter(e => e.name === name && (!type || e.entryType === type))}})
+  Object.assign(globalThis, {PerformanceObserver: observer ? class {
+    callback: Callback
+    type = ""
+    constructor(callback: Callback) {this.callback = callback}
+    observe({type}: {type: string}) {this.type = type; observers.push(this)}
     disconnect() {observers.splice(observers.indexOf(this), 1)}
-  } : undefined
-  globalThis.requestIdleCallback = idle ? (callback, options) => {idles.push({callback, options}); return idles.length} : undefined
+  } : undefined})
+  Object.assign(globalThis, {requestIdleCallback: idle ? (callback: IdleRequestCallback, options?: IdleRequestOptions) => {idles.push({callback, options}); return idles.length} : undefined})
   globalThis.cancelIdleCallback = handle => {if (idles[handle - 1]) idles[handle - 1].callback = () => {}}
   globalThis.requestAnimationFrame = callback => setTimeout(callback, 16)
   return {
     observers, idles,
-    emit(name, entryType) {
+    emit(name: string, entryType: string) {
       const entry = {name, entryType, startTime: 1}
       entries.push(entry)
-      for (const o of [...observers]) if (o.type === entryType) o.callback({getEntriesByName: n => n === name ? [entry] : []})
+      for (const o of [...observers]) if (o.type === entryType) o.callback({getEntriesByName: (n: string) => n === name ? [entry] : []})
     },
-    idle() {for (const {callback} of idles.splice(0)) callback()},
+    idle() {for (const {callback} of idles.splice(0)) callback({didTimeout: false, timeRemaining: () => 50})},
   }
 }
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms))
-const state = promise => {
-  const s = {done: false, error: null}
+const state = (promise: Promise<void>) => {
+  const s: {done: boolean; error: Error | null} = {done: false, error: null}
   promise.then(() => {s.done = true}, error => {s.error = error})
   return s
 }
@@ -74,7 +78,7 @@ describe('afterFirstPaint', () => {
   })
   test('in a Worker (no document), at once but not inside the caller\'s task', async () => {
     page()
-    globalThis.document = undefined
+    Reflect.set(globalThis, 'document', undefined)
     let ran = false
     const s = afterFirstPaint({idleTimeoutMs: 0}).then(() => {ran = true})
     expect(ran).toBe(false)
@@ -91,7 +95,7 @@ describe('afterFirstPaint', () => {
     await expect(afterFirstPaint({signal: controller.signal})).rejects.toThrow('left the page')
   })
   test('runAfterFirstPaint runs tasks one by one, each in its own idle period', async () => {
-    const p = page(), order = []
+    const p = page(), order: string[] = []
     p.emit('first-contentful-paint', 'paint')
     const all = runAfterFirstPaint([() => {order.push('a'); return 1}, async () => {order.push('b'); return 2}])
     await tick(5)

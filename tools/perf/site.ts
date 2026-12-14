@@ -23,10 +23,18 @@ const PROFILES = {
 const QUIET_MS = 2500
 /** Connections that stay open by design do not keep a visit going. */
 const STREAMS = new Set(['eventsource', 'websocket'])
-const KIND = {script: 'script', stylesheet: 'style', font: 'font', image: 'image', media: 'image', fetch: 'data', xhr: 'data', document: 'document'}
+type Visit = {fcp: number; lcp: number; lcpElement: string; cls: number; shifts: number; longTasks: [number, number][]}
+declare global {interface Window {__visit: Visit}}
+type Entries = {
+  paint: PerformanceEntry
+  longtask: PerformanceEntry
+  'largest-contentful-paint': PerformanceEntry & {element?: Element; url?: string}
+  'layout-shift': PerformanceEntry & {hadRecentInput: boolean; value: number}
+}
+const KIND: Record<string, 'script' | 'style' | 'font' | 'image' | 'data' | 'document'> = {script: 'script', stylesheet: 'style', font: 'font', image: 'image', media: 'image', fetch: 'data', xhr: 'data', document: 'document'}
 
-function options(argv) {
-  const out = {profile: 'mobile,desktop', runs: '3'}
+function options(argv: string[]) {
+  const out: Record<string, string> = {profile: 'mobile,desktop', runs: '3'}
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--') || i + 1 >= argv.length) throw new Error(`Unexpected argument ${argv[i]}`)
     out[argv[i].slice(2)] = argv[++i]
@@ -37,8 +45,8 @@ function options(argv) {
 
 /** Runs in the page before any of its scripts. */
 function collect() {
-  const visit = window.__visit = {fcp: 0, lcp: 0, lcpElement: '', cls: 0, shifts: 0, longTasks: []}
-  const observe = (type, each) => {try {new PerformanceObserver(list => list.getEntries().forEach(each)).observe({type, buffered: true})} catch {}}
+  const visit: Visit = window.__visit = {fcp: 0, lcp: 0, lcpElement: '', cls: 0, shifts: 0, longTasks: []}
+  const observe = <K extends keyof Entries>(type: K, each: (value: Entries[K]) => void) => {try {new PerformanceObserver(list => list.getEntries().forEach(entry => each(entry as Entries[K]))).observe({type, buffered: true})} catch {}}
   observe('paint', entry => {if (entry.name === 'first-contentful-paint') visit.fcp = entry.startTime})
   observe('largest-contentful-paint', entry => {
     visit.lcp = entry.startTime
@@ -58,7 +66,7 @@ function collect() {
   observe('longtask', entry => {visit.longTasks.push([entry.startTime, entry.duration])})
 }
 
-async function visit(browser, url, profile) {
+async function visit(browser: import('playwright').Browser, url: string, profile: typeof PROFILES.mobile) {
   const context = await browser.newContext({viewport: profile.viewport, deviceScaleFactor: profile.deviceScaleFactor, isMobile: profile.isMobile, hasTouch: profile.hasTouch})
   try {
     await context.addInitScript(collect)
@@ -69,7 +77,7 @@ async function visit(browser, url, profile) {
     if (profile.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', {rate: profile.cpu})
 
     const bytes = {total: 0, script: 0, style: 0, font: 0, image: 0, data: 0, document: 0, other: 0}
-    const open = new Set(), sizes = []
+    const open = new Set<import('playwright').Request>(), sizes: Promise<void>[] = []
     let requests = 0, failed = 0, errors = 0, lastNetwork = Date.now()
     page.on('request', request => {
       if (request.url().startsWith('data:') || request.url().startsWith('blob:')) return
@@ -95,12 +103,12 @@ async function visit(browser, url, profile) {
 
     const started = Date.now()
     let navigation = 'load'
-    try {await page.goto(url, {waitUntil: 'load', timeout: profile.capMs})} catch (error) {navigation = String(error.message).split('\n')[0].slice(0, 120)}
+    try {await page.goto(url, {waitUntil: 'load', timeout: profile.capMs})} catch (error) {navigation = String((error as Error).message).split('\n')[0].slice(0, 120)}
     // Over when neither a request nor a long task has ended for QUIET_MS, or at the cap.
     let state
     for (;;) {
       state = await page.evaluate(() => ({now: performance.now(), visit: window.__visit, navigation: performance.getEntriesByType('navigation')[0]?.toJSON(), nodes: document.querySelectorAll('*').length}))
-      const lastTask = state.visit.longTasks.reduce((end, [start, duration]) => Math.max(end, start + duration), 0)
+      const lastTask = state.visit.longTasks.reduce((end: number, [start, duration]) => Math.max(end, start + duration), 0)
       const stillFor = Math.min(state.now - lastTask, Date.now() - lastNetwork)
       if ((open.size === 0 && stillFor >= QUIET_MS) || Date.now() - started > profile.capMs) break
       await page.waitForTimeout(250)
@@ -127,13 +135,13 @@ async function visit(browser, url, profile) {
   }
 }
 
-const median = values => {const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[sorted.length >> 1] : 0}
-const round = (value, digits = 0) => +value.toFixed(digits)
+const median = (values: number[]) => {const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[sorted.length >> 1] : 0}
+const round = (value: number, digits = 0) => +value.toFixed(digits)
 
 const args = options(process.argv.slice(2))
 const config = JSON.parse(readFileSync(args.config, 'utf8'))
 const only = args.only ? new Set(args.only.split(',')) : null
-const profiles = args.profile.split(',').map(name => {if (!PROFILES[name]) throw new Error(`Unknown profile ${name}`); return [name, PROFILES[name]]})
+const profiles = args.profile.split(',').map(name => {if (!PROFILES[name as keyof typeof PROFILES]) throw new Error(`Unknown profile ${name}`); return [name, PROFILES[name as keyof typeof PROFILES]] as const})
 const runs = Math.max(1, Number(args.runs) || 3)
 if (args.out) {mkdirSync(dirname(args.out), {recursive: true}); writeFileSync(args.out, '')}
 
@@ -145,13 +153,13 @@ try {
     for (const path of site.pages ?? ['/']) {
       const url = new URL(path, site.base).href
       for (const [profileName, profile] of profiles) {
-        const visits = []
+        const visits: Awaited<ReturnType<typeof visit>>[] = []
         for (let run = 0; run < runs; run++) {
           const result = await visit(browser, url, profile)
           visits.push(result)
           if (args.out) appendFileSync(args.out, JSON.stringify({site: site.name, page: path, profile: profileName, run, ...result}) + '\n')
         }
-        const of = pick => median(visits.map(pick))
+        const of = (pick: (v: typeof visits[number]) => number) => median(visits.map(pick))
         const summary = {
           site: site.name, page: path, profile: profileName, runs,
           ttfb: round(of(v => v.ttfb)), fcp: round(of(v => v.fcp)), lcp: round(of(v => v.lcp)), cls: round(of(v => v.cls), 3), tbt: round(of(v => v.tbt)), longest: round(of(v => v.longest)),

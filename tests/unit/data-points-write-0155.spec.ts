@@ -1,3 +1,4 @@
+import {coordinatesOf} from './geometry-fixture'
 import {describe, expect, test} from 'bun:test'
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -13,28 +14,30 @@ const {readGpx, readKml, readPointTable, writeDelimited, writeGpx, writeGpxWaypo
 // writers: a CSV through writeDelimited, KML placemarks and GPX waypoints of Point features.
 const COLUMNS = ['id', 'name', 'kind', 'place', 'longitude', 'latitude', 'older_bp', 'younger_bp', 'dated', 'date_note', 'sources', 'source_urls', 'page']
 const NOTICE = 'Homo 人类图谱导出：坐标为现代 WGS84（EPSG:4326）经纬度，不是古地理重建。'
-const age = r => r.dated ? `${r.olderBP ?? '?'}–${r.youngerBP ?? '?'} BP` : '年代未定'
-const describe_ = r => [`${r.kind} · ${r.place}`, age(r), r.dateNote, ...r.sources.map(source => '来源：' + source), r.page].filter(Boolean).join('\n')
-const point = r => ({type: 'Point', coordinates: [r.longitude, r.latitude]})
-function homo(w, options = {}) {
+type Row = ReturnType<typeof homoTables>[number]['rows'][number]
+type Writers = Pick<typeof v0154, 'writeDelimited' | 'writeKml' | 'writeGpx'>
+const age = (r: Row) => r.dated ? `${r.olderBP ?? '?'}–${r.youngerBP ?? '?'} BP` : '年代未定'
+const describe_ = (r: Row) => [`${r.kind} · ${r.place}`, age(r), r.dateNote, ...r.sources.map(source => '来源：' + source), r.page].filter(Boolean).join('\n')
+const point = (r: Row) => ({type: 'Point' as const, coordinates: [r.longitude, r.latitude]})
+function homo(w: Writers, options = {}) {
   return {
-    csv: rows => w.writeDelimited([COLUMNS, ...rows.map(r => [r.id, r.name, r.kind, r.place, r.longitude, r.latitude, r.olderBP, r.youngerBP, r.dated, r.dateNote, r.sources.join(' | '), r.sourceUrls.join(' | '), r.page])], {bom: true}),
-    kml: (rows, title) => w.writeKml(rows.map(r => ({type: 'Feature', geometry: point(r), properties: {name: r.name, description: describe_(r), id: r.id, kind: r.kind, place: r.place,
+    csv: (rows: Row[]) => w.writeDelimited([COLUMNS, ...rows.map(r => [r.id, r.name, r.kind, r.place, r.longitude, r.latitude, r.olderBP, r.youngerBP, r.dated, r.dateNote, r.sources.join(' | '), r.sourceUrls.join(' | '), r.page])], {bom: true}),
+    kml: (rows: Row[], title: string) => w.writeKml(rows.map(r => ({type: 'Feature', geometry: point(r), properties: {name: r.name, description: describe_(r), id: r.id, kind: r.kind, place: r.place,
       older_bp: r.olderBP, younger_bp: r.youngerBP, dated: r.dated, date_note: r.dateNote, sources: r.sources.join(' | '), source_urls: r.sourceUrls.join(' | '), page: r.page}})), {name: title, description: NOTICE, ...options}),
-    gpx: (rows, title) => w.writeGpx(rows.map(r => ({type: 'Feature', geometry: point(r), properties: {name: r.name, cmt: age(r), desc: describe_(r), src: r.sources.join(' | '), links: [r.page], type: r.kind}})),
+    gpx: (rows: Row[], title: string) => w.writeGpx(rows.map(r => ({type: 'Feature', geometry: point(r), properties: {name: r.name, cmt: age(r), desc: describe_(r), src: r.sources.join(' | '), links: [r.page], type: r.kind}})),
       {creator: 'homo', metadata: {name: title, desc: NOTICE}, ...options}),
   }
 }
 // Homo's hand-written writers before it used the library's (homo d555f2d), which wrote &quot; and &apos;.
-const handXml = text => text.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'})[c])
+const handXml = (text: string) => text.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'})[c]!)
 const hand = {
-  kml(rows, title) {
-    const data = r => [['id', r.id], ['kind', r.kind], ['place', r.place], ['older_bp', r.olderBP], ['younger_bp', r.youngerBP], ['dated', r.dated], ['date_note', r.dateNote], ['sources', r.sources.join(' | ')], ['source_urls', r.sourceUrls.join(' | ')], ['page', r.page]]
+  kml(rows: Row[], title: string) {
+    const data = (r: Row) => [['id', r.id], ['kind', r.kind], ['place', r.place], ['older_bp', r.olderBP], ['younger_bp', r.youngerBP], ['dated', r.dated], ['date_note', r.dateNote], ['sources', r.sources.join(' | ')], ['source_urls', r.sourceUrls.join(' | ')], ['page', r.page]]
       .map(([name, value]) => `<Data name="${name}"><value>${handXml(value === null ? '' : String(value))}</value></Data>`).join('')
     const marks = rows.map(r => `<Placemark><name>${handXml(r.name)}</name><description>${handXml(describe_(r))}</description><ExtendedData>${data(r)}</ExtendedData><Point><coordinates>${r.longitude},${r.latitude}</coordinates></Point></Placemark>`)
     return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${handXml(title)}</name><description>${handXml(NOTICE)}</description>\n${marks.join('\n')}\n</Document></kml>\n`
   },
-  gpx(rows, title) {
+  gpx(rows: Row[], title: string) {
     const points = rows.map(r => `<wpt lat="${r.latitude}" lon="${r.longitude}"><name>${handXml(r.name)}</name><cmt>${handXml(age(r))}</cmt><desc>${handXml(describe_(r))}</desc><src>${handXml(r.sources.join(' | '))}</src><link href="${handXml(r.page)}"/><type>${handXml(r.kind)}</type></wpt>`)
     return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="homo" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${handXml(title)}</name><desc>${handXml(NOTICE)}</desc></metadata>\n${points.join('\n')}\n</gpx>\n`
   },
@@ -65,8 +68,8 @@ function homoTables(count = 2000) {
 const TABLES = homoTables()
 // The cases of Homo's check-tools script: quotes, an apostrophe, markup, a carriage return, and a -0 coordinate.
 const EDGE = [
-  {rows: [{id: 'site-a', name: '洞穴 "A", 北部\n第二行 & <b>', kind: 'site', place: '入口', longitude: 103.4, latitude: 20.2, olderBP: 164000, youngerBP: 131000, dated: true, dateNote: "it's", sources: ['A. (2020). "Q", c.'], sourceUrls: ['https://example.org/a?x=1&y=2'], page: 'https://homo.example/?entity=site-a'}], title: '标题 & <"测试">'},
-  {rows: [{id: 'cr', name: '行一\r\n行二', kind: 'site', place: "O'Neil", longitude: -0, latitude: 0, olderBP: 10, youngerBP: 0, dated: true, dateNote: '', sources: [], sourceUrls: [], page: 'https://homo.example/?entity=cr'}], title: '标题 & <"测试">'},
+  {rows: [{id: 'site-a', name: '洞穴 "A", 北部\n第二行 & <b>', kind: 'site' as const, place: '入口', longitude: 103.4, latitude: 20.2, olderBP: 164000, youngerBP: 131000, dated: true, dateNote: "it's", sources: ['A. (2020). "Q", c.'], sourceUrls: ['https://example.org/a?x=1&y=2'], page: 'https://homo.example/?entity=site-a'}], title: '标题 & <"测试">'},
+  {rows: [{id: 'cr', name: '行一\r\n行二', kind: 'site' as const, place: "O'Neil", longitude: -0, latitude: 0, olderBP: 10, youngerBP: 0, dated: true, dateNote: '', sources: [], sourceUrls: [], page: 'https://homo.example/?entity=cr'}], title: '标题 & <"测试">'},
 ]
 
 describe('Homo-style exports, 2,000 random tables and the edge cases', () => {
@@ -109,7 +112,7 @@ describe('Homo-style exports, 2,000 random tables and the edge cases', () => {
   test('quoteEntities writes the bytes of Homo\'s hand-written writers, but for the references to CR, tab and LF the library has always written', () => {
     // The hand-written writers wrote a CR in text, and a tab, LF or CR in an attribute, as it is; the writers write a
     // reference that a parser does not normalise away. Nothing else differs.
-    const raw = text => text.replaceAll('&#13;', '\r').replaceAll('&#9;', '\t').replaceAll('&#10;', '\n')
+    const raw = (text: string) => text.replaceAll('&#13;', '\r').replaceAll('&#9;', '\t').replaceAll('&#10;', '\n')
     let identical = 0
     for (const {rows, title} of [...TABLES, EDGE[0]]) {
       const kml = quoted.kml(rows, title), gpx = quoted.gpx(rows, title)
@@ -132,31 +135,31 @@ describe('Homo-style exports, 2,000 random tables and the edge cases', () => {
 })
 
 describe('-0 and the point-only writers', () => {
-  const at = (coordinates, properties = {}) => ({type: 'Feature', geometry: {type: 'Point', coordinates}, properties})
+  const at = (coordinates: number[], properties = {}) => ({type: 'Feature' as const, geometry: {type: 'Point' as const, coordinates}, properties})
   test('a coordinate or height of -0 is written as 0 and read back as 0; a property of -0 keeps its sign', () => {
     const kml = writeKml([at([-0, -0, -0], {v: -0})])
     expect(kml).toContain('<coordinates>0,0,0</coordinates>')
     expect(kml).toContain('<value>-0</value>')
-    expect(Object.is(readKml(kml).features[0].geometry.coordinates[0], 0)).toBe(true)
+    expect(Object.is(coordinatesOf(readKml(kml).features[0].geometry!, 'Point')[0], 0)).toBe(true)
     const gpx = writeGpx([at([-0, -0, -0])], {creator: 't'})
     expect(gpx).toContain('<wpt lat="0" lon="0"><ele>0</ele></wpt>')
     expect(writeGpx([{type: 'Feature', geometry: {type: 'LineString', coordinates: [[-0, 1], [2, -0]]}, properties: {}}], {creator: 't'})).toContain('<trkpt lat="1" lon="0"></trkpt><trkpt lat="0" lon="2"></trkpt>')
     const table = writePointTable([at([-0, -0], {v: -0})], {newline: '\n'})
     expect(table).toBe('longitude,latitude,v\n0,0,-0\n')
-    expect(Object.is(readPointTable(table, {numeric: ['v']}).features[0].properties.v, -0)).toBe(true)
+    expect(Object.is(readPointTable(table, {numeric: ['v']}).features[0].properties!.v, -0)).toBe(true)
     expect(writeDelimited([[-0]], {newline: '\n'})).toBe('-0\n')
   })
   test('writeKmlPoints and writeGpxWaypoints refuse other geometries and name the writer that takes them', () => {
-    const line = {type: 'Feature', geometry: {type: 'LineString', coordinates: [[0, 0], [1, 1]]}, properties: {}}
+    const line = {type: 'Feature' as const, geometry: {type: 'LineString' as const, coordinates: [[0, 0], [1, 1]]}, properties: {}}
     expect(() => writeKmlPoints([line])).toThrow(/writeKml writes a LineString/)
     expect(() => writeKmlPoints([{...line, geometry: {type: 'MultiPoint', coordinates: [[0, 0]]}}])).toThrow(TypeError)
     expect(() => writeGpxWaypoints([line], {creator: 'x'})).toThrow(/writeGpx/)
     expect(() => writeGpxWaypoints([{...line, geometry: null}], {creator: 'x'})).toThrow(TypeError)
-    expect(() => writeGpxWaypoints([], {})).toThrow(/creator/)
+    expect(() => Reflect.apply(writeGpxWaypoints, undefined, [[], {}])).toThrow(/creator/)
     // A Placemark without a geometry is written by both KML writers.
     expect(writeKmlPoints([{type: 'Feature', geometry: null, properties: {name: 'n'}}])).toBe(writeKml([{type: 'Feature', geometry: null, properties: {name: 'n'}}]))
     // The checks of writeGpx hold for waypoints: kinds, unknown properties, ids.
-    expect(() => writeGpxWaypoints([at([0, 0], {kind: 'track'})], {creator: 'x'})).toThrow(/kind/)
+    expect(() => writeGpxWaypoints([at([0, 0], {kind: 'track' as const})], {creator: 'x'})).toThrow(/kind/)
     expect(() => writeGpxWaypoints([at([0, 0], {population: 3})], {creator: 'x'})).toThrow(/population/)
     expect(writeGpxWaypoints([at([0, 0], {population: 3, name: 'p'})], {creator: 'x', unwritable: 'skip'})).toBe(writeGpx([at([0, 0], {population: 3, name: 'p'})], {creator: 'x', unwritable: 'skip'}))
   })
@@ -171,7 +174,7 @@ describe('-0 and the point-only writers', () => {
 
 // A page that writes points only, as Homo does, bundled from dist as its bundler meets the package.
 const root = fileURLToPath(new URL('../../', import.meta.url))
-async function bundle(symbols) {
+async function bundle(symbols: string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-writers-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, 'dist/data-points.js'))}\n`)
@@ -179,7 +182,7 @@ async function bundle(symbols) {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const sizes = code => ({gzip: gzipSync(code, {level: 9}).length, brotli: brotliCompressSync(code).length})
+const sizes = (code: string) => ({gzip: gzipSync(code, {level: 9}).length, brotli: brotliCompressSync(code).length})
 describe('a page that writes points only bundles less', () => {
   test('writeKmlPoints and writeGpxWaypoints leave the line and polygon code out', async () => {
     const readers = ['readGpx', 'readKml', 'readPointTable']

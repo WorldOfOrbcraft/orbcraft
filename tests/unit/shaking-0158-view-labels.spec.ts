@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -23,7 +23,7 @@ async function bundle(entry, symbols) {
 // The canvas is given to the projection as a clip rectangle only by canvasView: `clipExtent([[` is its mark.
 const CANVAS = 'clipExtent([[', BOXES = 'graticuleLabelBoxes needs'
 // [entry, symbols, minified bytes in 0.15.7, a string only the new code has]
-const probes = [
+const probes: [string, string[], number, string][] = [
   ['./overlays', ['drawPlaneRegions'], 9047, CANVAS],
   ['./overlays', ['drawPlaneRegions', 'warmPlaneRegionPaths', 'planeFrameProjection'], 10716, CANVAS],
   ['./overlays', ['placeMapLabels'], 671, CANVAS],

@@ -2,8 +2,8 @@ import {test, expect} from 'bun:test'
 import {mountModules} from '../../dist/orbcraft.js'
 
 test('a failed attachment releases its prerequisites in reverse order', () => {
-  const events = []
-  const module = (id, requires = []) => ({
+  const events: string[] = []
+  const module = (id: string, requires: string[] = []) => ({
     id, requires,
     attach() {
       events.push('attach ' + id)

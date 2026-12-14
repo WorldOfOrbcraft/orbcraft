@@ -5,8 +5,8 @@ import {layoutLabels, gridLabelIndex, listLabelIndex, pointLabelCandidates, REGI
 // 0.17.0 lib-labels (docs/labels-0170.md): the layout of 10,000 labels, against placeMapLabels (row buckets, four
 // places) and against the same layout over a list index (what the region painter and graticuleLabels do: every new
 // box against every box kept). Median of 5 runs, after one warm-up; numbers are printed for the docs.
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
-const median = run => {
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const median = (run: () => void) => {
   run()
   const times = []
   for (let k = 0; k < 5; k++) {const t = performance.now(); run(); times.push(performance.now() - t)}

@@ -62,7 +62,7 @@ test('Coriolis sign deflects eastward current and invalid steps do not change st
 })
 
 const air={radiusM:6.4e6,heightM:80000,rayleighScaleM:8000,aerosolScaleM:1500,
-  rayleighRGB:[5.8e-6,13.5e-6,33.1e-6],aerosolPerM:1.4e-5,asymmetry:.76}
+  rayleighRGB:[5.8e-6,13.5e-6,33.1e-6] as [number, number, number],aerosolPerM:1.4e-5,asymmetry:.76}
 test('orders add nonnegative light but preserve the direct ray and exact first order',()=>{
   const first=skyScattering(air,30,50,90)
   const sky=multipleScattering(air,30,50,90,8)
@@ -79,10 +79,10 @@ test('orders add nonnegative light but preserve the direct ray and exact first o
   }
 })
 test('vertical refinement converges, vacuum and night have no spurious light',()=>{
-  const green=n=>multipleScattering(air,30,50,90,6,n).byOrder[1][1]
+  const green=(n: number | undefined)=>multipleScattering(air,30,50,90,6,n).byOrder[1][1]
   const reference=green(96)
   expect(Math.abs(green(48)-reference)).toBeLessThan(Math.abs(green(24)-reference))
-  const vacuum={...air,rayleighRGB:[0,0,0],aerosolPerM:0}
+  const vacuum={...air,rayleighRGB:[0,0,0] as [number, number, number],aerosolPerM:0}
   expect(multipleScattering(vacuum,45,90,0).radiance).toEqual([0,0,0])
   expect(multipleScattering(air,-90,90,0).radiance).toEqual([0,0,0])
   expect(()=>multipleScattering(air,90,90,0,17)).toThrow()

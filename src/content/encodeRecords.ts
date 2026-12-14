@@ -137,7 +137,7 @@ function writeRecords(groups: Record<string, unknown>[] | null, lists: readonly 
  * that several records hold is written once and decoded as one object. Records are written with `JSON.stringify`
  * (functions, `undefined` and class instances do not survive it); inputs are not changed.
  */
-export function encodeRecords(records: readonly GeometryRecord[], options: RecordEncodeOptions = {}): Uint8Array<ArrayBuffer> {
+export function encodeRecords<R extends GeometryRecord>(records: readonly R[], options: RecordEncodeOptions = {}): Uint8Array<ArrayBuffer> {
   return writeRecords(null, [records], options)
 }
 

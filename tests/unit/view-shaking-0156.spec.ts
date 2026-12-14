@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)]
 const overlays = join(root, pkg.exports['./overlays'].import)
-async function bundle(symbols, production) {
+async function bundle(symbols: string[], production: boolean) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-culling-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(overlays)}\n`)

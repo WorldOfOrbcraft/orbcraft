@@ -1,4 +1,5 @@
 // Types of scripts/phone-perf.mjs (the `./perf` export, Node only).
+import type {Browser} from 'playwright-core'
 import type {InteractionStep, InteractionTiming} from '../dist/types/perf/steps'
 export type {InteractionStep, InteractionTiming}
 export interface PhonePreset {
@@ -61,7 +62,7 @@ export declare function killProcessTree(pid: number | undefined): boolean
  * A Playwright Chromium browser, run as a browser server whose process is known; its `close()` is `closeBrowser`
  * (since 0.16.0, #93).
  */
-export declare function launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<any>
+export declare function launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<Browser>
 /**
  * Closes a browser within `timeoutMs` (default 10 s) and otherwise ends its process tree: a browser of
  * launchBrowser, or any object with `close()` and the `pid` of its process.
@@ -106,7 +107,7 @@ export interface Visit {
   /** 0.20.0: with `interactions`, each step's timing in this visit. */
   interactions?: InteractionTiming[]
 }
-export declare function visit(browser: any, url: string, options?: VisitOptions): Promise<Visit>
+export declare function visit(browser: Browser, url: string, options?: VisitOptions): Promise<Visit>
 export interface PageMeasure {
   page: string
   preset: string
@@ -132,7 +133,7 @@ export declare function measurePages(options: VisitOptions & {
   pages?: readonly string[]
   /** Default 5. */
   runs?: number
-  browser?: any
+  browser?: Browser
   executablePath?: string
   /** 0.19.0: told of each failed run, which is recorded and passed over. */
   onFailure?: (failure: {page: string; run: number; error: unknown}) => void

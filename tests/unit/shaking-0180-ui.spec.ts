@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols, target = 'browser') {
+async function bundle(entry: string, symbols: readonly string[], target: 'browser' | 'node' = 'browser') {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -19,22 +19,22 @@ async function bundle(entry, symbols, target = 'browser') {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gz = code => gzipSync(code, {level: 9}).length
+const gz = (code: string) => gzipSync(code, {level: 9}).length
 // Text that only each component holds.
 const MARKS = {
-  placement: 'oc-placement-glyph', locator: 'checked in the source', verification: '已核', card: 'oc-name-card', time: 'oc-time-relative',
-  eras: 'oc-eras', nesting: 'evenodd', facets: 'orbcraft.facets/v1', budget: 'no first-screen files found', perf: 'was not measured', model: 'names-only pack does not carry',
+  placement: 'oc-placement-glyph', locator: 'checked in the source', verification: '已核' as const, card: 'oc-name-card', time: 'oc-time-relative',
+  eras: 'oc-eras', nesting: 'evenodd', facets: 'orbcraft.facets/v1', budget: 'no first-screen files found', perf: 'was not measured', model: 'names-only pack does not carry' as const,
 }
 const ALL = Object.values(MARKS)
 
 test('each component of /react/model brings only its own code', async () => {
-  const sizes = {}
+  const sizes: Record<string, number> = {}
   for (const [symbols, keeps] of [
     [['PlacementBadge'], ['placement']], [['VerificationMark'], ['verification']], [['LocatorCite'], ['locator']],
     [['NameCard'], ['card', 'placement', 'verification']], [['TimeText'], ['time']], [['EraList'], ['eras']], [['NestingDiagram'], ['nesting']],
-  ]) {
+  ] as const) {
     const code = await bundle('./react/model', symbols)
-    for (const [name, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} has ${name}`).toBe(keeps.includes(name))
+    for (const [name, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} has ${name}`).toBe((keeps as readonly string[]).includes(name))
     for (const [, from] of code.matchAll(/from\s*"([^"]*)"/g)) expect(from, `${symbols} imports ${from}`).toMatch(/^react(\/|$)/)
     sizes[symbols.join(', ')] = gz(code)
   }
@@ -52,7 +52,7 @@ test('the existing entries take nothing of the new code', async () => {
     ['./react/content', ['TimeAxis', 'NameList', 'EvidenceList'], 'browser'], ['./content', ['buildSearchIndex', 'searchContent', 'searchDocumentsOf'], 'browser'],
     ['./content', ['createScanSearch'], 'browser'], ['./content/model', ['formatLocator', 'placementLabel'], 'browser'], ['./site', ['routeVercel', 'lintVercelConfig'], 'node'],
     ['./site', ['serveVercel'], 'node'],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols, target)
     for (const mark of ALL.filter(m => m !== MARKS.model)) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
   }

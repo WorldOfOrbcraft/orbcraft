@@ -12,7 +12,7 @@
 /** A point as fractions of the map's box: `[0.5, 0.5]` is its middle. */
 export type BoxPoint = readonly [number, number]
 
-export type InteractionStep =
+type BuiltinStep =
   | {kind: 'tap'; at?: BoxPoint; name?: string}
   | {kind: 'drag'; from?: BoxPoint; by: {dx: number; dy: number}; /** Pointer moves along the way; default 8. */ moves?: number; name?: string}
   | {kind: 'wheel'; at?: BoxPoint; /** Per notch; negative zooms in on most maps. */ deltaY: number; /** Notches; default 1. */ ticks?: number; name?: string}
@@ -21,7 +21,9 @@ export type InteractionStep =
   | {kind: 'click'; selector: string; name?: string}
   | {kind: 'wait'; ms: number; name?: string}
   | {kind?: undefined; name?: string; run: (page: InteractionPage, context: InteractionContext) => Promise<void> | void}
-  | {kind: string; name?: string; [option: string]: unknown}
+
+type RegisteredStep = {kind: string; name?: string; [option: string]: unknown}
+export type InteractionStep = BuiltinStep | RegisteredStep
 
 /** What a step needs of a page: the parts of a Playwright `Page` it uses. */
 export interface InteractionPage {
@@ -42,29 +44,34 @@ export interface InteractionContext {
   /** The map's box in page pixels. */
   box: InteractionBox
 }
-export type InteractionStepRunner = (page: InteractionPage, step: any, context: InteractionContext) => Promise<void>
+export type InteractionStepRunner<T extends InteractionStep = RegisteredStep> = (page: InteractionPage, step: T, context: InteractionContext) => Promise<void>
 
 const at = (box: InteractionBox, point: BoxPoint | undefined): [number, number] =>
   [box.x + box.width * (point?.[0] ?? 0.5), box.y + box.height * (point?.[1] ?? 0.5)]
 
+function builtin<K extends NonNullable<BuiltinStep['kind']>>(kind: K, run: InteractionStepRunner<Extract<BuiltinStep, {kind: K}>>): [string, InteractionStepRunner] {
+  // Dispatch selects the matching payload by kind.
+  return [kind, (page, step, context) => run(page, step as Extract<BuiltinStep, {kind: K}>, context)]
+}
+
 const RUNNERS = new Map<string, InteractionStepRunner>([
-  ['tap', async (page, step, {box}) => { const [x, y] = at(box, step.at); await page.mouse.click(x, y) }],
-  ['drag', async (page, step, {box}) => {
+  builtin('tap', async (page, step, {box}) => { const [x, y] = at(box, step.at); await page.mouse.click(x, y) }),
+  builtin('drag', async (page, step, {box}) => {
     const [x, y] = at(box, step.from)
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + step.by.dx, y + step.by.dy, {steps: step.moves ?? 8})
     await page.mouse.up()
-  }],
-  ['wheel', async (page, step, {box}) => {
+  }),
+  builtin('wheel', async (page, step, {box}) => {
     const [x, y] = at(box, step.at)
     await page.mouse.move(x, y)
     for (let tick = 0; tick < (step.ticks ?? 1); tick++) await page.mouse.wheel(0, step.deltaY)
-  }],
-  ['select', async (page, step) => { await page.locator(step.select).first().selectOption(step.value, {timeout: 2000}) }],
-  ['press', async (page, step) => { await page.keyboard.press(step.key) }],
-  ['click', async (page, step) => { await page.locator(step.selector).first().click({timeout: 2000}) }],
-  ['wait', async (page, step) => { await page.waitForTimeout(step.ms) }],
+  }),
+  builtin('select', async (page, step) => { await page.locator(step.select).first().selectOption(step.value, {timeout: 2000}) }),
+  builtin('press', async (page, step) => { await page.keyboard.press(step.key) }),
+  builtin('click', async (page, step) => { await page.locator(step.selector).first().click({timeout: 2000}) }),
+  builtin('wait', async (page, step) => { await page.waitForTimeout(step.ms) }),
 ])
 
 /** The kinds of step known in this process (the built-in ones and those registered). */
@@ -79,7 +86,7 @@ export function registerInteractionStep(kind: string, runner: InteractionStepRun
 /** The step's name: its own, else its kind and what it acts on (`drag 120,40`, `select mollweide`). */
 export function interactionStepName(step: InteractionStep): string {
   if (step.name) return step.name
-  const s = step as Record<string, any>
+  const s = step as BuiltinStep
   switch (s.kind) {
     case 'tap': return `tap ${(s.at ?? [0.5, 0.5]).join(',')}`
     case 'drag': return `drag ${s.by.dx},${s.by.dy}`
@@ -89,7 +96,7 @@ export function interactionStepName(step: InteractionStep): string {
     case 'click': return `click ${s.selector}`
     case 'wait': return `wait ${s.ms}`
     case undefined: return 'step'
-    default: return String(s.kind)
+    default: return String(step.kind)
   }
 }
 
@@ -101,7 +108,7 @@ export async function runInteractionStep(page: InteractionPage, step: Interactio
   }
   const runner = RUNNERS.get(String(step.kind))
   if (!runner) throw new TypeError(`Unknown interaction step ${String(step.kind)} (known: ${interactionStepKinds().join(', ')})`)
-  await runner(page, step, context)
+  await runner(page, step as RegisteredStep, context)
 }
 
 /** The steps of mapInteraction's defaults and of `--interact default`: a tap in the middle, a drag, a wheel turn. */
@@ -115,11 +122,21 @@ export const DEFAULT_INTERACTIONS: readonly InteractionStep[] = [
 /** The kinds of input timed: each, from its `timeStamp` to the end of the frame that follows it. */
 const INPUTS = ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click', 'wheel', 'keydown', 'input', 'change', 'touchstart', 'touchmove', 'touchend']
 
+interface TimingState {
+  on: boolean
+  latencies: number[]
+  pending: number[]
+  frames: number[]
+  longTasks: number[]
+  flushing: boolean
+  frameLoop: number
+  started: number
+}
 /** In the page: starts recording inputs, frames and long tasks. */
 function startIn(kinds: readonly string[]): void {
-  const w = window as unknown as {__orbcraftTiming?: any}
+  const w = window as Window & {__orbcraftTiming?: TimingState}
   const state = w.__orbcraftTiming ??= (() => {
-    const s: any = {on: false, latencies: [], pending: [], frames: [], longTasks: [], flushing: false, frameLoop: 0}
+    const s: TimingState = {started: 0, on: false, latencies: [], pending: [], frames: [], longTasks: [], flushing: false, frameLoop: 0}
     const channel = new MessageChannel()
     // After the frame: a message posted from requestAnimationFrame is handled once the frame has been painted.
     channel.port1.onmessage = () => {
@@ -147,7 +164,7 @@ function startIn(kinds: readonly string[]): void {
 }
 /** In the page: waits for the inputs' frames, stops and returns what was recorded. */
 function stopIn(): Promise<{latencies: number[]; gaps: number[]; frames: number; longTasks: number[]; ms: number}> {
-  const state = (window as unknown as {__orbcraftTiming: any}).__orbcraftTiming
+  const state = (window as Window & {__orbcraftTiming?: TimingState}).__orbcraftTiming!
   return new Promise(done => {
     const finish = () => {
       if (state.pending.length) { requestAnimationFrame(() => setTimeout(finish, 0)); return }

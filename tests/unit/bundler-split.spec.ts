@@ -13,36 +13,36 @@ import {build} from 'vite'
 // bundler meets it: dist, with d3 bundled from node_modules.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
-const {splitModules, splitModule, DEFAULT_SPLIT_MODULES} = await import(pathToFileURL(entryFile('./bundler')).href)
-const external = id => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
-const gzip = text => gzipSync(text, {level: 9}).length
+const entryFile = (entry: string) => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
+const {splitModules, splitModule, DEFAULT_SPLIT_MODULES}: typeof import('../../src/bundler') = await import(pathToFileURL(entryFile('./bundler')).href)
+const external = (id: string) => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
-function work(prefix) {
+function work(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
 // Rollup alone resolves no package; this resolves them as Bun does, from the importer, with the `sideEffects: false`
 // of d3's package.json, as Vite's resolver reads it.
-const resolver = {name: 'resolve', resolveId(source, importer) {
+const resolver = {name: 'resolve', resolveId(source: string, importer: string | undefined) {
   if (source.startsWith('\0') || source.includes('?') || /^[./]|^[a-z]:/i.test(source)) return null
   const id = Bun.resolveSync(source, importer ? dirname(importer) : root)
   return {id, moduleSideEffects: /[\\/]node_modules[\\/]d3-/.test(id) ? false : null}
 }}
 
 describe('splitModule', () => {
-  const file = name => readFileSync(Bun.resolveSync(name, root), 'utf8')
+  const file = (name: string) => readFileSync(Bun.resolveSync(name, root), 'utf8')
   test('the default takes the published files of d3-geo and d3-array, and nothing else', () => {
     expect(['/a/node_modules/d3-geo/dist/d3-geo.mjs', 'C:\\a\\node_modules\\d3-array\\dist\\d3-array.mjs'].map(id => DEFAULT_SPLIT_MODULES.test(id))).toEqual([true, true])
     expect(['/a/node_modules/d3-geo/dist/d3-geo.js', '/a/node_modules/d3-geo-projection/src/index.js', '/a/node_modules/d3-geo/dist/d3-geo.mjs?x', '/a/d3-geo.mjs'].some(id => DEFAULT_SPLIT_MODULES.test(id))).toBe(false)
   })
   for (const name of ['d3-geo', 'd3-array']) test(`${name} splits into parts, and its facade exports what it did`, () => {
-    const code = file(name), split = splitModule(code, parseAst(code), index => `part${index}`)
-    expect(split.parts.size).toBeGreaterThan(100)
-    const names = text => [...text.matchAll(/export \{([^}]*)\}/g)].flatMap(match => match[1].split(',').map(item => item.trim().split(/\s+as\s+/).pop()))
-    expect(names(split.facade).sort()).toEqual(names(code).sort())
+    const code = file(name), split = splitModule(code, {...parseAst(code)}, (index: number) => `part${index}`)
+    expect(split!.parts.size).toBeGreaterThan(100)
+    const names = (text: string) => [...text.matchAll(/export \{([^}]*)\}/g)].flatMap(match => match[1].split(',').map(item => item.trim().split(/\s+as\s+/).pop()))
+    expect(names(split!.facade).sort()).toEqual(names(code).sort())
     // Each statement once, in one part.
-    expect([...split.parts.values()].join('').length).toBeGreaterThan(code.length * .9)
+    expect([...split!.parts.values()].join('').length).toBeGreaterThan(code.length * .9)
   })
   test('assignments stay with their binding, property setters with their object, cycles in one part', () => {
     const code = [
@@ -58,8 +58,8 @@ describe('splitModule', () => {
       'globalThis.loaded = sum',
       'export {add, count, raw, even, local, sum as total}',
     ].join('\n')
-    const {facade, parts} = splitModule(code, parseAst(code), index => `p${index}`)
-    const partOf = name => [...parts].find(([, text]) => new RegExp(`export \\{[^}]*\\b${name}\\b`).test(text))[0]
+    const {facade, parts} = splitModule(code, {...parseAst(code)}, (index: number) => `p${index}`)!
+    const partOf = (name: string) => [...parts].find(([, text]) => new RegExp(`export \\{[^}]*\\b${name}\\b`).test(text))![0]
     expect(partOf('add')).toBe(partOf('count'))
     expect(partOf('even')).toBe(partOf('odd'))
     expect(partOf('raw')).not.toBe(partOf('half'))
@@ -73,7 +73,7 @@ describe('splitModule', () => {
   })
   test('a module it cannot split exactly is left whole', () => {
     for (const code of ['export default 1\nvar a = 1', 'var a = import.meta.url\nvar b = 1\nexport {a, b}', 'var a = await 1\nvar b = 1\nexport {a, b}', 'export * from "x"\nvar a = 1', 'import "x"\nvar a = 1\nvar b = 2\nexport {a, b}', 'var a = 1\nexport {a}']) {
-      expect(splitModule(code, parseAst(code), index => `p${index}`)).toBeNull()
+      expect(splitModule(code, {...parseAst(code)}, (index: number) => `p${index}`)).toBeNull()
     }
   })
 })
@@ -117,7 +117,7 @@ export function run() {
   return round(out)
 }`
 
-async function bundled(bundler, plugins) {
+async function bundled(bundler: string, plugins: ReturnType<typeof splitModules>[]) {
   const dir = work('bundler-split-'), input = join(dir, 'probe.mjs'), output = join(dir, `out-${bundler}-${plugins.length}.mjs`)
   try {
     writeFileSync(input, probe)
@@ -127,7 +127,7 @@ async function bundled(bundler, plugins) {
       code = (await bundle.generate({format: 'es'})).output[0].code
     } else {
       const result = await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {write: false, minify: false, lib: {entry: input, formats: ['es'], fileName: 'probe'}}})
-      code = [result].flat()[0].output[0].code
+      code = [result].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output[0].code
     }
     writeFileSync(output, code)
     return {code, run: (await import(pathToFileURL(output).href)).run()}
@@ -159,17 +159,17 @@ const app = {
     `document.body.onclick = async () => { globalThis.other = (await import('./other.js')).other }\n` +
     `document.body.onkeydown = async () => { const {VectorEditor, pickFeature} = await import('${entryFile('./editor')}'); globalThis.editor = {VectorEditor, pickFeature} }\n`,
 }
-async function firstScreen(bundler, scenario, plugins) {
+async function firstScreen(bundler: string, scenario: string, plugins: ReturnType<typeof splitModules>[]) {
   const dir = work('bundler-lazy-')
   try {
     for (const [name, code] of Object.entries(app)) writeFileSync(join(dir, name), code)
     const input = join(dir, scenario + '.js')
     let chunks
     if (bundler === 'rollup') chunks = (await (await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}})).generate({format: 'es'})).output
-    else chunks = [await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input}}})].flat()[0].output
+    else chunks = [await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
     chunks = chunks.filter(chunk => chunk.type === 'chunk')
-    const byName = new Map(chunks.map(chunk => [chunk.fileName, chunk])), first = new Set(), stack = [chunks.find(chunk => chunk.isEntry).fileName]
-    while (stack.length) { const name = stack.pop(); if (!first.has(name)) { first.add(name); stack.push(...byName.get(name).imports.filter(to => byName.has(to))) } }
+    const byName = new Map(chunks.map(chunk => [chunk.fileName, chunk])), first = new Set(), stack = [chunks.find(chunk => chunk.isEntry)!.fileName]
+    while (stack.length) { const name = stack.pop(); if (!first.has(name)) { first.add(name); stack.push(...byName.get(name!)!.imports.filter(to => byName.has(to))) } }
     const loaded = chunks.filter(chunk => first.has(chunk.fileName))
     // The bytes of d3 in them, by module (Rollup's count; Rolldown's is not by module).
     const d3 = loaded.flatMap(chunk => Object.entries(chunk.modules)).filter(([id]) => /[\\/]node_modules[\\/]d3-/.test(id)).reduce((sum, [, module]) => sum + module.renderedLength, 0)
@@ -197,7 +197,7 @@ describe('loading /projections or /editor on demand leaves the first screen as i
     expect((await firstScreen('rollup', 'editor', [])).d3 - bare).toBeGreaterThan(5000)
   }, 120000)
   test('Vite 8 (Rolldown), minified: /projections adds at most 450 B gzip to the first screen (the import itself)', async () => {
-    const growth = async plugins => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
+    const growth = async (plugins: ReturnType<typeof splitModules>[]) => (await firstScreen('vite', 'projections', plugins)).gzip - (await firstScreen('vite', 'core', plugins)).gzip
     const split = await growth([splitModules()]), whole = await growth([])
     expect(split).toBeLessThanOrEqual(450)
     // Without the plugin, /projections leaves d3's conics and transverse Mercator in the first screen.

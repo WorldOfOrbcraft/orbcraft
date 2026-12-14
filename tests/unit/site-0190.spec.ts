@@ -12,18 +12,18 @@ import {runInNewContext} from 'node:vm'
 // Needs `bun run build:lib` (dist).
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const site = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
-const bundler = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
+const site: typeof import('../../src/site') = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
+const bundler: typeof import('../../src/bundler') = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
 const perf = await import(pathToFileURL(join(root, 'scripts', 'phone-perf.mjs')).href)
 
-function scratch(prefix) {
+function scratch(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-function write(dir, files) {
+function write(dir: string, files: Record<string, string | Uint8Array>) {
   for (const [path, body] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), {recursive: true}); writeFileSync(join(dir, path), body) }
 }
-const messages = issues => issues.map(issue => `${issue.severity} ${issue.checker} ${issue.file ?? ''}: ${issue.message}`)
+const messages = (issues: import('../../src/site/vercel').SiteIssue[]) => issues.map(issue => `${issue.severity} ${issue.checker} ${issue.file ?? ''}: ${issue.message}`)
 
 describe('check: an unprecompressed build (#143)', () => {
   const config = site.vercelSiteConfig({precompressed: ['/assets', {path: '/content', hashed: false}]})
@@ -41,7 +41,7 @@ describe('check: an unprecompressed build (#143)', () => {
       'warning vercel-json vercel.json: /content is not precompressed: run orbcraft-site precompress (or precompressSite) after the build; until then its Brotli rules are not checked',
     ])
     // A cache mistake under a plain folder is still found.
-    const bad = {...config, headers: [...config.headers, {source: '/content/(.*)', headers: [{key: 'Cache-Control', value: site.IMMUTABLE}]}]}
+    const bad = {...config, headers: [...config.headers!, {source: '/content/(.*)', headers: [{key: 'Cache-Control', value: site.IMMUTABLE}]}]}
     expect(messages(site.lintVercelConfig(bad, {files})).join('\n')).toContain('/content/outline.json: cached immutable without a hash in the name')
   })
   test('a partly precompressed folder is an error', () => {
@@ -58,7 +58,7 @@ describe('check: the build\'s own inputs in .vercelignore (#124)', () => {
         'scripts/build-content.ts': '', 'scripts/post.mjs': '', 'site.config.mjs': 'export default {}', 'data/raw.json': '{}'})
       const inputs = site.buildInputs(dir, ['bun run build && orbcraft-site precompress', 'bun install --frozen-lockfile'])
       expect(inputs.map(input => input.path).sort()).toEqual(['scripts/build-content.ts', 'scripts/post.mjs', 'site.config.mjs'])
-      expect(inputs.find(input => input.path === 'site.config.mjs').reason).toBe('orbcraft-site precompress reads it')
+      expect(inputs.find(input => input.path === 'site.config.mjs')!.reason).toBe('orbcraft-site precompress reads it')
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
   test('a `*`-then-allow .vercelignore that leaves the configuration out fails (serina)', async () => {
@@ -85,7 +85,7 @@ describe('check: a site never deployed (#147)', () => {
     try {
       write(dir, {'docs/licensing.md': 'x', 'dist/index.html': '<!doctype html>', 'dist/assets-br/a-AbCdEf12.js': 'x', 'dist/assets-identity/a-AbCdEf12.js': 'x',
         '.vercelignore': 'src\n', 'src/main.ts': ''})
-      const config = {root: dir, deploy: false, licensing: false, routes: ['/', '/about']}
+      const config = {root: dir, deploy: false as const, licensing: false as const, routes: ['/', '/about']}
       let report = await site.runSiteChecks(config)
       expect(report.ran).toEqual(['vercel-json', 'licensing'])
       expect(report.ok).toBe(true)
@@ -111,14 +111,14 @@ describe('check: a site never deployed (#147)', () => {
 })
 
 describe('check: names-only over the build (#138)', () => {
-  const pack = (entity) => JSON.stringify({id: 'p', entities: [{ref: 'place/a', name: {en: 'A'}, ...entity}]})
+  const pack = (entity: object) => JSON.stringify({id: 'p', entities: [{ref: 'place/a', name: {en: 'A'}, ...entity}]})
   test('packs by ./content/model\'s text policy, other JSON by fields, -identity read and -br skipped, scripts when asked', async () => {
     const dir = scratch('site-names-')
     try {
       write(dir, {'dist/index.html': '', 'dist/content-identity/outline.json': pack({summary: {en: 'A long story.'}}), 'dist/content-br/outline.json': 'binary',
         'dist/content/search.json': JSON.stringify([{id: 'a', name: 'A', body: 'text'}, {id: 'b', name: 'B', body: ''}]),
         'dist/content/ok.json': pack({}), 'dist/assets/x.js': 'const e={summary:"Once upon a time"};fetch(u,{body:b})'})
-      const config = {root: dir, vercel: false, licensing: false, vercelignore: false, namesOnly: true}
+      const config = {root: dir, vercel: false as const, licensing: false as const, vercelignore: false as const, namesOnly: true as const}
       let report = await site.runSiteChecks(config)
       expect(report.ran).toEqual(['vercel-json', 'licensing', 'names-only'])
       expect(messages(report.issues)).toEqual([
@@ -137,7 +137,7 @@ describe('check: names-only over the build (#138)', () => {
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
   test('namesOnlyAudit: the pack\'s own policy, quotations, and a custom isPack', () => {
-    expect(site.namesOnlyAudit({entities: [{ref: 'a', name: {en: 'x'.repeat(30)}}], textPolicy: {mode: 'names-only', maxLine: 20}}))
+    expect(site.namesOnlyAudit({entities: [{ref: 'a', name: {en: 'x'.repeat(30)}}], textPolicy: {mode: 'names-only' as const, maxLine: 20}}))
       .toEqual([{message: '30 characters, more than one line of 20', path: 'entities/a/name.en'}])
     expect(site.namesOnlyAudit({claims: [{id: 'c', verbatim: true, statement: {en: 'q'}}]})).toEqual([{message: 'a quotation is reader text, which a names-only pack does not carry', path: 'claims/c/verbatim'}])
     expect(site.namesOnlyAudit({rows: [{summary: 's'}]}, {fields: ['notes']})).toEqual([])
@@ -158,16 +158,16 @@ describe('./perf: crashed pages and page paths (#121, #134)', () => {
   test('a crashed page is a failed sample; the browser is started again when it went; the other runs go on', async () => {
     let visits = 0
     const makeBrowser = () => {
-      const listeners = {}
+      const listeners: Record<string, (() => void)[]> = {}
       const browser = {
         connected: true, isConnected() { return this.connected },
-        on(event, f) { (listeners[event] ??= []).push(f) }, off(event, f) { listeners[event] = (listeners[event] ?? []).filter(g => g !== f) },
+        on(event: string, f: () => void) { (listeners[event] ??= []).push(f) }, off(event: string, f: () => void) { listeners[event] = (listeners[event] ?? []).filter(g => g !== f) },
         close: async () => {},
         async newContext() {
           if (!this.connected) throw new Error('browser has been closed')
           const visit = visits++
-          const handlers = {}
-          const page = {once(event, f) { handlers[event] = f }, goto: async () => {}, waitForFunction: async () => {}, evaluate: async () => ({fcp: 100 + visit, lcp: 200, longTasks: []}), waitForTimeout: async () => {}}
+          const handlers: Record<string, () => void> = {}
+          const page = {once(event: string, f: () => void) { handlers[event] = f }, goto: async () => {}, waitForFunction: async () => {}, evaluate: async () => ({fcp: 100 + visit, lcp: 200, longTasks: []}), waitForTimeout: async () => {}}
           return {
             addInitScript: async () => {}, close: async () => {}, newPage: async () => page,
             newCDPSession: () => {
@@ -182,10 +182,10 @@ describe('./perf: crashed pages and page paths (#121, #134)', () => {
       return browser
     }
     const browser = makeBrowser()
-    const failures = []
+    const failures: string[] = []
     const started = Date.now()
     const rows = await perf.measurePages({origin: 'http://127.0.0.1:9', pages: ['/', '/b'], runs: 3, settleMs: 0, timeoutMs: 60000, browser,
-      onFailure: failure => failures.push(`${failure.page} ${failure.run}: ${failure.error.message}`)})
+      onFailure: (failure: {page: string; run: number; error: Error}) => failures.push(`${failure.page} ${failure.run}: ${failure.error.message}`)})
     expect(Date.now() - started).toBeLessThan(5000)
     expect(failures).toEqual(['/ 1: orbcraft-phone-perf: the page crashed (http://127.0.0.1:9/)', '/ 2: orbcraft-phone-perf: the browser went away',
       '/b 0: browser has been closed', '/b 1: browser has been closed', '/b 2: browser has been closed'])
@@ -194,7 +194,7 @@ describe('./perf: crashed pages and page paths (#121, #134)', () => {
     // A browser given by the caller is not started again (one launched here is): the next page's runs fail fast.
     expect(rows[1].failed).toBe(3)
     // checkPerfBudgets: some failed runs are a warning, all an error.
-    expect(messages(site.checkPerfBudgets(rows.map(({samples, ...row}) => row), undefined))).toEqual([
+    expect(messages(site.checkPerfBudgets(rows.map(({samples, ...row}: import("../../src/site/perf").PerfMeasure & {samples?: unknown}) => row), undefined))).toEqual([
       'warning perf /: 2 of 3 runs failed (a crashed page or a time limit); the medians are of the others', 'error perf /b: 3 of 3 runs failed (a crashed page or a time limit)'])
   })
   test('a real renderer crash (chrome://crash) is recorded and the command goes on', async () => {
@@ -210,16 +210,16 @@ describe('./perf: crashed pages and page paths (#121, #134)', () => {
 })
 
 describe('./bundler routePreload (#132)', () => {
-  const chunk = (fileName, name, extra = {}) => ({type: 'chunk', fileName, name, isEntry: false, isDynamicEntry: true, facadeModuleId: `/src/${name}.tsx`, imports: [], ...extra})
+  const chunk = (fileName: string, name: string, extra = {}) => ({type: 'chunk' as const, fileName, name, isEntry: false, isDynamicEntry: true, facadeModuleId: `/src/${name}.tsx`, imports: [], ...extra})
   const bundle = {
     'assets/index-a.js': chunk('assets/index-a.js', 'index', {isEntry: true, isDynamicEntry: false, imports: ['assets/shared-b.js']}),
     'assets/shared-b.js': chunk('assets/shared-b.js', 'shared', {isDynamicEntry: false}),
     'assets/MapPage-c.js': chunk('assets/MapPage-c.js', 'MapPage', {imports: ['assets/shared-b.js', 'assets/geo-d.js'], viteMetadata: {importedCss: new Set(['assets/MapPage-c.css'])}}),
     'assets/geo-d.js': chunk('assets/geo-d.js', 'geo', {isDynamicEntry: false}),
     'assets/NamesPage-e.js': chunk('assets/NamesPage-e.js', 'NamesPage'),
-    'assets/world-f.bin': {type: 'asset', fileName: 'assets/world-f.bin'},
+    'assets/world-f.bin': {type: 'asset' as const, fileName: 'assets/world-f.bin'},
   }
-  const routes = [{path: '/', chunks: ['MapPage'], data: [/\.bin$/, '/content/outline.json']}, {path: '/names', chunks: [/NamesPage\.tsx$/]}, {path: /^\/x-\d+$/, chunks: [c => c.name === 'geo']}]
+  const routes = [{path: '/', chunks: ['MapPage'], data: [/\.bin$/, '/content/outline.json']}, {path: '/names', chunks: [/NamesPage\.tsx$/]}, {path: /^\/x-\d+$/, chunks: [(c: {name: string}) => c.name === 'geo']}]
   test('the table: the route\'s chunks and their imports, not what the entry has; styles; data', () => {
     const rows = bundler.routePreloadTable(bundle, {routes, base: '/atlas/'})
     expect(rows).toEqual([
@@ -232,9 +232,9 @@ describe('./bundler routePreload (#132)', () => {
   })
   test('the script adds the first matching route\'s links, and nothing elsewhere', () => {
     const script = bundler.routePreloadScript(bundler.routePreloadTable(bundle, {routes}))
-    const run = pathname => {
-      const links = []
-      runInNewContext(script, {location: {pathname}, document: {createElement: () => ({}), head: {append: link => links.push(link)}}})
+    const run = (pathname: string) => {
+      const links: {rel: string; as?: string; href: string; crossOrigin?: string}[] = []
+      runInNewContext(script, {location: {pathname}, document: {createElement: () => ({}), head: {append: (link: typeof links[number]) => links.push(link)}}})
       return links.map(link => `${link.rel} ${link.as ?? ''} ${link.href}${link.crossOrigin ? ' ' + link.crossOrigin : ''}`.replace(/\s+/g, ' '))
     }
     expect(run('/')).toEqual(['modulepreload /assets/MapPage-c.js', 'modulepreload /assets/geo-d.js', 'preload style /assets/MapPage-c.css',
@@ -261,10 +261,10 @@ describe('./bundler routePreload (#132)', () => {
       const html = readFileSync(join(dir, 'dist', 'index.html'), 'utf8')
       expect(html).toMatch(/<script>\{const p=location\.pathname,r=\[\["\^\/\$",\["\/assets\/MapPage-[^"]+\.js"/)
       const table = JSON.parse(readFileSync(join(dir, 'dist', '.vite', 'route-preload.json'), 'utf8'))
-      expect(table.map(row => row.route)).toEqual(['/', '/names'])
+      expect(table.map((row: {route: string}) => row.route)).toEqual(['/', '/names'])
       const home = site.measureFirstScreen(join(dir, 'dist'), {from: 'html', route: '/', budget: 100000})
       const plain = site.measureFirstScreen(join(dir, 'dist'), {from: 'html', budget: 100000})
-      expect(home.files.map(file => file.path).filter(path => /MapPage/.test(path))).toHaveLength(1)
+      expect(home.files.map(file => file.path).filter((path: string) => /MapPage/.test(path))).toHaveLength(1)
       expect(plain.files.some(file => /MapPage/.test(file.path))).toBe(false)
       expect(home.total).toBeGreaterThan(plain.total)
       expect(site.measureFirstScreen(join(dir, 'dist'), {from: 'html', route: '/nowhere'}).issues.map(issue => issue.message)).toContain('no preload row matches /nowhere')
@@ -290,7 +290,7 @@ describe('runSmoke: the first frame, screenshots before interaction, map interac
       document.querySelector('select').addEventListener('change', e => { svg.style.background = ['#cde', '#edc', '#dce'][e.target.selectedIndex] })
     </script>`
   // A canvas drawn 1.2 s after load, without a mark; and one whose frame sets a mark.
-  const lateCanvas = (mark) => `<!doctype html><canvas width="200" height="100"></canvas><script>setTimeout(() => {
+  const lateCanvas = (mark?: string) => `<!doctype html><canvas width="200" height="100"></canvas><script>setTimeout(() => {
     const c = document.querySelector('canvas').getContext('2d')
     for (let i = 0; i < 40; i++) { c.fillStyle = 'hsl(' + i * 9 + ',70%,50%)'; c.fillRect(i * 5, 0, 5, 100) }
     ${mark ? `performance.mark('${mark}')` : ''}
@@ -300,9 +300,9 @@ describe('runSmoke: the first frame, screenshots before interaction, map interac
     const dir = scratch('site-smoke19-')
     try {
       write(join(dir, 'dist'), {'index.html': lateCanvas(), 'marked.html': lateCanvas('map-drawn'), 'svg.html': svgPage(), 'broken.html': svgPage({broken: true}), 'blank.html': '<canvas width=50 height=50></canvas>'})
-      const order = []
+      const order: string[] = []
       const shots = join(dir, 'shots')
-      const interacting = {name: 'paint', interacts: true, async run(page) { order.push('interacting'); await page.evaluate(() => { document.body.style.background = 'rgb(255, 0, 0)' }) }}
+      const interacting = {name: 'paint', interacts: true, async run(page: import('playwright').Page) { order.push('interacting'); await page.evaluate(() => { document.body.style.background = 'rgb(255, 0, 0)' }) }}
       const reading = {name: 'read', run() { order.push('reading') }}
       const map = site.mapInteraction({map: 'svg.map', selection: '.info h2', taps: [[0.25, 0.5], [0.75, 0.25], [0.75, 0.9]], projection: {select: 'select.proj', values: ['b', 'c']}, settleMs: 150})
       const report = await site.runSmoke({dir: join(dir, 'dist'), vercel: {cleanUrls: true}, screenshots: shots, timeoutMs: 8000, settleMs: 50, viewports: {desktop: {width: 800, height: 600}},
@@ -317,10 +317,10 @@ describe('runSmoke: the first frame, screenshots before interaction, map interac
       expect(by['/'].problems).toEqual([])
       expect(by['/marked'].problems).toEqual([])
       expect(order).toEqual(['reading', 'interacting'])
-      expect(by['/'].screenshots.map(path => path.slice(shots.length + 1))).toEqual(['desktop-home.png', 'desktop-home-end.png'])
-      expect(by['/marked'].screenshots.map(path => path.slice(shots.length + 1))).toEqual(['desktop-marked.png'])
+      expect(by['/'].screenshots!.map(path => path.slice(shots.length + 1))).toEqual(['desktop-home.png', 'desktop-home-end.png'])
+      expect(by['/marked'].screenshots!.map(path => path.slice(shots.length + 1))).toEqual(['desktop-marked.png'])
       // The ready shot was taken before the interacting check painted the page red: the two files differ.
-      expect(readFileSync(by['/'].screenshots[0]).equals(readFileSync(by['/'].screenshots[1]))).toBe(false)
+      expect(readFileSync(by['/'].screenshots![0]).equals(readFileSync(by['/'].screenshots![1]))).toBe(false)
       expect(by['/svg'].problems).toEqual([])
       expect(by['/broken'].problems).toEqual(['map-interaction: a drag did not change the map'])
       expect(by['/blank'].problems).toEqual([expect.stringMatching(/^canvas: canvas looks blank \(\d+ colours after 8000 ms\)$/)])

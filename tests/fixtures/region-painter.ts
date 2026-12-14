@@ -3,6 +3,7 @@ import {buildRegionTopology, rankRegionTopology, refineRegionLayer, regionLabelP
 import {equalEarthFrame, registerProjectionFrame} from '../../dist/orbcraft.js'
 import {createRegionPainter, createViewRaster, drawRegions, pickRegion, planeFrameProjection, warmRegionPaths} from '../../dist/overlays.js'
 
+type RegionInfo = import('../../src/content/topology').RegionInfo
 type Ring = [number, number][]
 interface Cell {id: string; parent?: string; name: {en: string}; kind?: string; geometry: {type: 'Polygon'; coordinates: Ring[]}}
 
@@ -95,33 +96,33 @@ const W = 1200, H = 800
 
 function plane() {
   const source = mesh(30, [0, 0, 300, 300])
-  const layer = refineRegionLayer(source, {maxSegment: 0.4, roughness: 0.25, seed: 'painter'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(source, {maxSegment: 0.4, roughness: 0.25, seed: 'painter'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const cells = layer.regions.filter(region => region.parent)
   const vertices = layer.regions.reduce((sum, region) => sum + region.geometry.coordinates[0].length - 1, 0)
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
-  const home = planeFrameProjection({extent: [0, 0, 300, 300]}, [W, H], 8)
-  const k = (home as unknown as {scale(): number}).scale()
+  const home = planeFrameProjection({extent: [0, 0, 300, 300] as [number, number, number, number]}, [W, H], 8)
+  const k = home.scale()
   /** The home projection zoomed about a frame point that stays at the middle of the canvas. */
-  const view = (zoom: number, cx: number, cy: number) => (planeFrameProjection({extent: [0, 0, 300, 300]}, [W, H], 8) as unknown as {scale(k: number): {translate(t: [number, number]): GeoProjection}})
+  const view = (zoom: number, cx: number, cy: number) => (planeFrameProjection({extent: [0, 0, 300, 300] as [number, number, number, number]}, [W, H], 8))
     .scale(k * zoom).translate([W / 2 - k * zoom * cx, H / 2 + k * zoom * cy])
 
   const reference = canvasOf(W, H), painted = canvasOf(W, H)
   clear(reference)
-  const drawn = drawRegions(reference, home, layer as never, style as never)
-  const painter = createRegionPainter(layer as never, {detail: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]})
+  const drawn = drawRegions(reference, home, layer, style)
+  const painter = createRegionPainter(layer, {detail: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]})
   clear(painted)
   const whole = painter.draw(painted, home, style)
-  const out: Record<string, unknown> = {vertices, cells: cells.length, whole,
+  const out = {vertices, cells: cells.length, whole,
     wholeReference: coloured(reference, cells, p => home(p)), wholePainted: coloured(painted, cells, p => home(p)), wholeDifference: difference(reference, painted)}
 
   // Zoomed in twelve times on a place off centre.
   const near = view(12, 131, 173)
   clear(reference); clear(painted)
-  const drawnNear = drawRegions(reference, near, layer as never, style as never)
+  const drawnNear = drawRegions(reference, near, layer, style)
   const close = painter.draw(painted, near, style)
-  out.close = close
-  out.closePainted = coloured(painted, cells, p => near(p))
-  out.closeDifference = difference(reference, painted)
+  const resultClose = close
+  const resultClosepainted = coloured(painted, cells, p => near(p))
+  const resultClosedifference = difference(reference, painted)
   // Picking agrees with the drawn paths away from the borders.
   const random = rng(99)
   let picks = 0, agree = 0, found = 0
@@ -133,16 +134,16 @@ function plane() {
     if (got) found++
     if (got === expected) agree++
   }
-  out.picks = {picks, agree, found}
-  out.pickDeepest = painter.pick(home, home([155, 155])!)?.id ?? null
-  out.pickTop = painter.pick(home, home([155, 155])!, {depth: 0})?.id ?? null
-  out.pickOutside = painter.pick(home, [2, 2])?.id ?? null
+  const resultPicks = {picks, agree, found}
+  const resultPickdeepest = painter.pick(home, home([155, 155])!)?.id ?? null
+  const resultPicktop = painter.pick(home, home([155, 155])!, {depth: 0})?.id ?? null
+  const resultPickoutside = painter.pick(home, [2, 2])?.id ?? null
 
   // A canvas scaled for a dense display draws the same regions with finer detail.
   const dense = canvasOf(W * 2, H * 2)
   clear(dense); dense.scale(2, 2)
-  out.dense = painter.draw(dense, home, style)
-  out.densePainted = coloured(dense, cells, p => home(p), 2)
+  const resultDense = painter.draw(dense, home, style)
+  const resultDensepainted = coloured(dense, cells, p => home(p), 2)
 
   // Emphasis and labels.
   clear(painted)
@@ -150,12 +151,12 @@ function plane() {
   const pixels = painted.getImageData(0, 0, W, H).data
   let red = 0
   for (let n = 0; n < pixels.length; n += 4) if (pixels[n] > 240 && pixels[n + 1] < 20 && pixels[n + 2] < 20) red++
-  out.marked = marked
-  out.red = red
+  const resultMarked = marked
+  const resultRed = red
   clear(painted)
-  out.labelsWhole = painter.draw(painted, home, {...style, label: region => region.name.en, labelMinSize: 40}).labels
-  out.labelsAll = painter.draw(painted, home, {...style, label: region => region.name.en}).labels
-  out.unfilled = painter.draw(painted, home, {depth: 0, fill: () => null, strokeWidth: 2}).regions
+  const resultLabelswhole = painter.draw(painted, home, {...style, label: region => region.name.en, labelMinSize: 40}).labels
+  const resultLabelsall = painter.draw(painted, home, {...style, label: region => region.name.en}).labels
+  const resultUnfilled = painter.draw(painted, home, {depth: 0, fill: () => null, strokeWidth: 2}).regions
 
   // An outline on its own, as drawn over a map kept as a bitmap.
   clear(painted)
@@ -166,14 +167,14 @@ function plane() {
     if (outlined[n] < 20 && outlined[n + 1] > 240 && outlined[n + 2] < 20) green++
     else if (outlined[n] > 40 || outlined[n + 2] > 40) stray++
   }
-  out.outline = {green, stray}
+  const resultOutline = {green, stray}
 
   // A map kept as a bitmap: the same view copies it, a moving view moves it, a settled view paints afresh.
   const raster = createViewRaster()
   const shown = canvasOf(W, H), fresh0 = canvasOf(W, H)
   const show = (projection: GeoProjection, moving: boolean, key = 'k') => {clear(shown); return raster.draw(shown, projection, target => {painter.draw(target, projection, style)}, {moving, key})}
   const exact = (projection: GeoProjection) => {clear(fresh0); painter.draw(fresh0, projection, style); return difference(shown, fresh0)}
-  const steps: Record<string, unknown> = {}
+  const steps: Record<string, [ReturnType<typeof show>, number?]> = {}
   steps.first = [show(home, false), exact(home)]
   steps.again = [show(home, false), exact(home)]
   const shifted = view(1, 150 - 40 / k, 150 + 24 / k)
@@ -184,96 +185,132 @@ function plane() {
   steps.far = [show(view(1, 400, 150), true)]
   steps.restyled = [show(view(1, 400, 150), false, 'other')]
   steps.shrunk = [show(view(0.5, 400, 150), true, 'other')]
-  out.raster = steps
+  const resultRaster = steps
 
   // Frame times while panning: every frame has another projection.
   const pan = (n: number) => view(1, 150 + n * 0.37, 150 - n * 0.23), panNear = (n: number) => view(12, 131 + n * 0.11, 173 + n * 0.07)
   const timing: Record<string, number> = {}
-  timing.referencePan = frames(reference, 9, n => {clear(reference); drawRegions(reference, pan(n), layer as never, style as never)})
+  timing.referencePan = frames(reference, 9, n => {clear(reference); drawRegions(reference, pan(n), layer, style)})
   timing.painterPan = frames(painted, 9, n => {clear(painted); painter.draw(painted, pan(n), style)})
   // From close by, `drawRegions` leaves out what the canvas does not show; the reference projects every region, as it always did.
-  timing.referencePanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer as never, {...style, unculled: true} as never)})
-  timing.culledPanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer as never, style as never)})
+  timing.referencePanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer, {...style, unculled: true})})
+  timing.culledPanNear = frames(reference, 9, n => {clear(reference); drawRegions(reference, panNear(n), layer, style)})
   timing.painterPanNear = frames(painted, 9, n => {clear(painted); painter.draw(painted, panNear(n), style)})
   // The same view drawn again, as for a hover: both keep their paths.
-  timing.referenceStill = frames(reference, 9, n => {clear(reference); drawRegions(reference, home, layer as never, {...style, hovered: cells[n].id} as never)})
+  timing.referenceStill = frames(reference, 9, n => {clear(reference); drawRegions(reference, home, layer, {...style, hovered: cells[n].id})})
   timing.painterStill = frames(painted, 9, n => {clear(painted); painter.draw(painted, home, {...style, hovered: cells[n].id})})
   // With the map kept as a bitmap, a drag moves it and a hover only adds an outline.
   const moving = createViewRaster()
   timing.rasterPan = frames(shown, 9, n => {clear(shown); moving.draw(shown, pan(n), target => {painter.draw(target, pan(n), style)}, {moving: true})})
   moving.draw(shown, home, target => {painter.draw(target, home, style)})
   timing.rasterStill = frames(shown, 9, n => {clear(shown); moving.draw(shown, home, target => {painter.draw(target, home, style)}); painter.outline(shown, home, [cells[n].id])})
-  const fresh = createRegionPainter(layer as never, {detail: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]})
+  const fresh = createRegionPainter(layer, {detail: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]})
   const start = performance.now()
   fresh.draw(painted, home, style); painted.getImageData(0, 0, 1, 1)
   timing.painterFirst = Number((performance.now() - start).toFixed(2))
   const pickStart = performance.now()
   for (let n = 0; n < 10000; n++) painter.pick(near, [random() * W, random() * H])
   timing.picks10000 = Number((performance.now() - pickStart).toFixed(2))
-  out.timing = timing
+  const resultTiming = timing
 
   // Levels of detail computed beforehand travel with a topology; another topology's are refused.
-  const topology = buildRegionTopology(layer as never, {ringStarts: false})
+  const topology = buildRegionTopology(layer, {ringStarts: false})
   const detail = rankRegionTopology(topology, [0.05, 0.2, 0.8])
   const fromTopology = createRegionPainter(topology, {detail})
   clear(painted)
-  out.topology = fromTopology.draw(painted, home, style)
-  out.topologyPainted = coloured(painted, cells, p => home(p))
-  out.topologyPick = fromTopology.pick(home, home([155, 155])!)?.id ?? null
-  const other = buildRegionTopology(mesh(3, [0, 0, 1, 1]) as never)
+  const resultTopology = fromTopology.draw(painted, home, style)
+  const resultTopologypainted = coloured(painted, cells, p => home(p))
+  const resultTopologypick = fromTopology.pick(home, home([155, 155])!)?.id ?? null
+  const other = buildRegionTopology(mesh(3, [0, 0, 1, 1]))
   let refused = false
   try {createRegionPainter(other, {detail})} catch {refused = true}
-  out.refused = refused
+  const resultRefused = refused
   painter.clear()
   clear(painted)
-  out.afterClear = painter.draw(painted, home, style).regions
-  return out
+  const resultAfterclear = painter.draw(painted, home, style).regions
+  return {...out,
+    close: resultClose,
+    closePainted: resultClosepainted,
+    closeDifference: resultClosedifference,
+    picks: resultPicks,
+    pickDeepest: resultPickdeepest,
+    pickTop: resultPicktop,
+    pickOutside: resultPickoutside,
+    dense: resultDense,
+    densePainted: resultDensepainted,
+    marked: resultMarked,
+    red: resultRed,
+    labelsWhole: resultLabelswhole,
+    labelsAll: resultLabelsall,
+    unfilled: resultUnfilled,
+    outline: resultOutline,
+    raster: resultRaster,
+    timing: resultTiming,
+    topology: resultTopology,
+    topologyPainted: resultTopologypainted,
+    topologyPick: resultTopologypick,
+    refused: resultRefused,
+    afterClear: resultAfterclear
+  }
 }
 
 function globe() {
   const source = mesh(12, [-60, -40, 60, 40])
-  const layer = refineRegionLayer(source, {maxSegment: 0.5, roughness: 0.25, seed: 'globe'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(source, {maxSegment: 0.5, roughness: 0.25, seed: 'globe'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const cells = layer.regions.filter(region => region.parent)
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
   const ctx = canvasOf(W, H)
-  const painter = createRegionPainter(layer as never, {detail: [0.05, 0.1, 0.2, 0.4]})
+  const painter = createRegionPainter(layer, {detail: [0.05, 0.1, 0.2, 0.4]})
   const orthographic = geoOrthographic().scale(380).translate([W / 2, H / 2]).rotate([-10, -5])
-  const out: Record<string, unknown> = {}
+  const out = {}
   clear(ctx)
   let start = performance.now()
-  out.orthographic = painter.draw(ctx, orthographic, style)
+  const resultOrthographic = painter.draw(ctx, orthographic, style)
   ctx.getImageData(0, 0, 1, 1)
   const first = performance.now() - start
-  out.orthographicPainted = coloured(ctx, cells, p => orthographic(p))
+  const resultOrthographicpainted = coloured(ctx, cells, p => orthographic(p))
   // drawRegions winds rings for the sphere as well: counter-clockwise outlines are not drawn inside out.
   const reference = canvasOf(W, H)
   clear(reference)
-  drawRegions(reference, orthographic, layer as never, style as never)
-  out.orthographicReference = coloured(reference, cells, p => orthographic(p))
-  out.orthographicDifference = difference(reference, ctx)
+  drawRegions(reference, orthographic, layer, style)
+  const resultOrthographicreference = coloured(reference, cells, p => orthographic(p))
+  const resultOrthographicdifference = difference(reference, ctx)
   start = performance.now()
   for (let n = 0; n < 5; n++) {clear(ctx); painter.draw(ctx, orthographic, {...style, hovered: cells[n].id}); ctx.getImageData(0, 0, 1, 1)}
-  out.timing = {first: Number(first.toFixed(2)), again: Number(((performance.now() - start) / 5).toFixed(2))}
+  const resultTiming = {first: Number(first.toFixed(2)), again: Number(((performance.now() - start) / 5).toFixed(2))}
   const label = regionLabelPoint(cells[40])!
-  out.pick = [painter.pick(orthographic, orthographic(label.point as [number, number])!, {depth: 1})?.id ?? null, cells[40].id]
+  const resultPick = [painter.pick(orthographic, orthographic(label.point as [number, number])!, {depth: 1})?.id ?? null, cells[40].id]
   // Turning the globe projects again.
   orthographic.rotate([5, 3])
   clear(ctx)
   painter.draw(ctx, orthographic, style)
-  out.turnedPainted = coloured(ctx, cells, p => orthographic(p))
+  const resultTurnedpainted = coloured(ctx, cells, p => orthographic(p))
 
   // A plate carrée maps points like a plane, but draws great-circle edges unless told otherwise.
   const plate = geoEquirectangular().scale(400).translate([W / 2, H / 2])
   clear(ctx)
-  out.plate = painter.draw(ctx, plate, style)
-  out.platePainted = coloured(ctx, cells, p => plate(p))
-  const straight = createRegionPainter(layer as never, {detail: [0.05, 0.1, 0.2, 0.4], straightEdges: true})
+  const resultPlate = painter.draw(ctx, plate, style)
+  const resultPlatepainted = coloured(ctx, cells, p => plate(p))
+  const straight = createRegionPainter(layer, {detail: [0.05, 0.1, 0.2, 0.4], straightEdges: true})
   const second = canvasOf(W, H)
   clear(second)
-  out.straight = straight.draw(second, plate, style)
-  out.straightPainted = coloured(second, cells, p => plate(p))
-  out.straightDifference = difference(ctx, second)
-  return out
+  const resultStraight = straight.draw(second, plate, style)
+  const resultStraightpainted = coloured(second, cells, p => plate(p))
+  const resultStraightdifference = difference(ctx, second)
+  return {...out,
+    orthographic: resultOrthographic,
+    orthographicPainted: resultOrthographicpainted,
+    orthographicReference: resultOrthographicreference,
+    orthographicDifference: resultOrthographicdifference,
+    timing: resultTiming,
+    pick: resultPick,
+    turnedPainted: resultTurnedpainted,
+    plate: resultPlate,
+    platePainted: resultPlatepainted,
+    straight: resultStraight,
+    straightPainted: resultStraightpainted,
+    straightDifference: resultStraightdifference
+  }
 }
 
 /** Exact equality of two canvases. */
@@ -311,94 +348,94 @@ const timed = (ctx: CanvasRenderingContext2D, draw: () => void) => () => {draw()
 /** A detailed layer on a turned world map: the paths prepared in slices, then drawn. */
 async function warm() {
   const source = mesh(24, [-110, -55, 110, 55])
-  const layer = refineRegionLayer(source, {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(source, {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const cells = layer.regions.filter(region => region.parent)
   const vertices = cells.reduce((sum, region) => sum + region.geometry.coordinates[0].length - 1, 0)
-  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: (region: Cell) => region.name.en}
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: (region: RegionInfo) => region.name.en}
   const view = (lon: number, lat: number) => geoEqualEarth().scale(230).translate([W / 2, H / 2]).rotate([-lon, -lat]).precision(0.5)
   const cold = canvasOf(W, H), warmed = canvasOf(W, H)
   // Once each way first, so that the engine has compiled both.
-  drawRegions(cold, view(-30, 20), layer as never, style as never)
-  await warmRegionPaths(view(-31, 20), layer as never, {depth: 1, labels: true})
+  drawRegions(cold, view(-30, 20), layer, style)
+  await warmRegionPaths(view(-31, 20), layer, {depth: 1, labels: true})
   // Drawn at once: one long task that builds every path.
   clear(cold)
   const first = view(10, 5)
-  const whole = await watch(timed(cold, () => {drawRegions(cold, first, layer as never, style as never)}))
+  const whole = await watch(timed(cold, () => {drawRegions(cold, first, layer, style)}))
   // Another view, prepared in slices and then drawn: the same picture as drawing it at once.
   const second = view(22, 11)
-  const prepared = await watch(() => warmRegionPaths(second, layer as never, {depth: 1, labels: true}))
+  const prepared = await watch(() => warmRegionPaths(second, layer, {depth: 1, labels: true}))
   clear(warmed)
-  const draw = await watch(timed(warmed, () => {drawRegions(warmed, second, layer as never, style as never)}))
+  const draw = await watch(timed(warmed, () => {drawRegions(warmed, second, layer, style)}))
   clear(cold)
-  drawRegions(cold, view(22, 11), {...layer} as never, style as never)
+  drawRegions(cold, view(22, 11), {...layer}, style)
   const identical = same(cold, warmed)
   // Nothing is left to prepare for the same view; a part prepared alone leaves the rest to the draw.
-  const again = await watch(() => warmRegionPaths(view(22, 11), layer as never, {depth: 1, labels: true}))
-  const outer = await warmRegionPaths(view(31, 2), layer as never, {depth: 0})
+  const again = await watch(() => warmRegionPaths(view(22, 11), layer, {depth: 1, labels: true}))
+  const outer = await warmRegionPaths(view(31, 2), layer, {depth: 0})
   clear(warmed); clear(cold)
-  drawRegions(warmed, view(31, 2), layer as never, style as never)
-  drawRegions(cold, view(31, 2), {...layer} as never, style as never)
+  drawRegions(warmed, view(31, 2), layer, style)
+  drawRegions(cold, view(31, 2), {...layer}, style)
   const partIdentical = same(cold, warmed)
   // A draw of the layer under another view while its paths are being prepared discards them.
-  const stale = warmRegionPaths(view(40, -8), layer as never, {depth: 1, budgetMs: 2})
+  const stale = warmRegionPaths(view(40, -8), layer, {depth: 1, budgetMs: 2})
   await wait(12)
-  drawRegions(warmed, view(41, -8), layer as never, {...style, depth: 0, label: undefined} as never)
+  drawRegions(warmed, view(41, -8), layer, {...style, depth: 0, label: undefined})
   const staleResult = await stale
   // A draw under the same view meanwhile does not: both build the same paths.
-  const shared = warmRegionPaths(view(47, -8), layer as never, {depth: 1, labels: true, budgetMs: 2})
+  const shared = warmRegionPaths(view(47, -8), layer, {depth: 1, labels: true, budgetMs: 2})
   await wait(12)
   clear(warmed)
-  drawRegions(warmed, view(47, -8), layer as never, style as never)
+  drawRegions(warmed, view(47, -8), layer, style)
   const sharedResult = await shared
   clear(cold)
-  drawRegions(cold, view(47, -8), {...layer} as never, style as never)
+  drawRegions(cold, view(47, -8), {...layer}, style)
   const sharedIdentical = same(cold, warmed)
   // A projection moved in place is noticed as well.
   const moved = view(55, 3)
-  const movedRun = warmRegionPaths(moved, layer as never, {depth: 1, budgetMs: 2})
+  const movedRun = warmRegionPaths(moved, layer, {depth: 1, budgetMs: 2})
   await wait(12)
   moved.rotate([-56, -3])
   const movedResult = await movedRun
   clear(warmed); clear(cold)
-  drawRegions(warmed, moved, layer as never, style as never)
-  drawRegions(cold, moved, {...layer} as never, style as never)
+  drawRegions(warmed, moved, layer, style)
+  drawRegions(cold, moved, {...layer}, style)
   const movedIdentical = same(cold, warmed)
   const controller = new AbortController()
-  const aborted = warmRegionPaths(view(70, 0), layer as never, {depth: 1, budgetMs: 2, signal: controller.signal})
+  const aborted = warmRegionPaths(view(70, 0), layer, {depth: 1, budgetMs: 2, signal: controller.signal})
   setTimeout(() => controller.abort(new DOMException('gone', 'AbortError')), 10)
   const abortedName = await aborted.then(() => 'finished', error => (error as Error).name)
   const gone = new AbortController()
   gone.abort(new DOMException('gone', 'AbortError'))
-  const refused = await warmRegionPaths(view(71, 0), layer as never, {signal: gone.signal}).then(() => 'finished', error => (error as Error).name)
+  const refused = await warmRegionPaths(view(71, 0), layer, {signal: gone.signal}).then(() => 'finished', error => (error as Error).name)
   // A plane frame is prepared the same way.
-  const flat = mesh(12, [0, 0, 300, 300]), home = planeFrameProjection({extent: [0, 0, 300, 300]}, [W, H], 8)
-  const flatReady = await warmRegionPaths(home, flat as never)
+  const flat = mesh(12, [0, 0, 300, 300]), home = planeFrameProjection({extent: [0, 0, 300, 300] as [number, number, number, number]}, [W, H], 8)
+  const flatReady = await warmRegionPaths(home, flat)
   clear(warmed); clear(cold)
-  drawRegions(warmed, home, flat as never, {fill: colourOf, fillOpacity: 1} as never)
-  drawRegions(cold, home, {...flat} as never, {fill: colourOf, fillOpacity: 1} as never)
-  const empty = await warmRegionPaths(home, {id: 'none', regions: []} as never)
+  drawRegions(warmed, home, flat, {fill: colourOf, fillOpacity: 1})
+  drawRegions(cold, home, {...flat}, {fill: colourOf, fillOpacity: 1})
+  const empty = await warmRegionPaths(home, {id: 'none', title: {en: 'none'}, claims: [], regions: []})
   return {cells: cells.length, vertices, whole, prepared, draw, identical, again, outer, partIdentical, staleResult, sharedResult, sharedIdentical, movedResult, movedIdentical,
     abortedName, refused, flatReady, flatIdentical: same(cold, warmed), empty}
 }
 
 /** A projection that draws as the given one and tells nothing about its clipping, so that no region is left out. */
 function untold(projection: GeoProjection): GeoProjection {
-  const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
+  const draw = ((point: [number, number]) => projection(point)) as GeoProjection
   return Object.assign(draw, {stream: (sink: never) => projection.stream(sink), rotate: () => projection.rotate(), scale: () => projection.scale()})
 }
 /** A projection that draws as the given one and tells all it tells, and counts the points it is given to draw. */
 function counted(projection: GeoProjection, tally: {points: number}): GeoProjection {
-  const draw = ((point: [number, number]) => projection(point)) as unknown as GeoProjection
+  const draw = ((point: [number, number]) => projection(point)) as GeoProjection
   // Keep d3's stream identity. A fresh wrapper for the same stream signals a
   // custom clip to sphereView and would disable the optimisation being measured.
   const wrappers = new WeakMap<object, object>()
   return Object.assign(draw, projection, {stream: (sink: never) => {
-    const inner = projection.stream(sink) as unknown as {point(x: number, y: number, z?: number): void; sphere(): void; lineStart(): void; lineEnd(): void; polygonStart(): void; polygonEnd(): void}
+    const inner = projection.stream(sink)
     const cached = wrappers.get(inner)
     if (cached) return cached
     const wrapper = {
       point: (x: number, y: number, z?: number) => {tally.points++; inner.point(x, y, z)},
-      sphere: () => inner.sphere(), lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(),
+      sphere: () => inner.sphere!(), lineStart: () => inner.lineStart(), lineEnd: () => inner.lineEnd(), polygonStart: () => inner.polygonStart(), polygonEnd: () => inner.polygonEnd(),
     }
     wrappers.set(inner, wrapper)
     return wrapper
@@ -480,18 +517,18 @@ function randomView(r: () => number, kind: string, v: number, w: number, h: numb
  */
 function culled(viewsPerKind: number, seed = 20261208, fine = false) {
   const w = 640, h = 420
-  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const odd = oddRegions()
-  const layer = {...partition, regions: [...odd, ...partition.regions] as never[]}
-  const style = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: Cell) => region.parent ? null : region.name.en}
+  const layer = {...partition, regions: [...odd, ...partition.regions]}
+  const style = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: RegionInfo) => region.parent ? null : region.name.en}
   const a = canvasOf(w, h), b = canvasOf(w, h)
   const r = rng(seed), failures: unknown[] = []
   let views = 0, told = 0, left = 0, most = 0, picks = 0
   for (const kind of Object.keys(kinds)) for (let v = 0; v < viewsPerKind; v++) {
     const {settings, build} = randomView(r, kind, v, w, h)
     clear(a); clear(b)
-    const drawn = drawRegions(a, build(), layer as never, style as never)
-    const all = drawRegions(b, untold(build()), {...layer} as never, style as never)
+    const drawn = drawRegions(a, build(), layer, style)
+    const all = drawRegions(b, untold(build()), {...layer}, style)
     views++
     const paths = new Set(drawn.map(item => item.path)).size
     // Every region left out shares one empty path.
@@ -513,7 +550,7 @@ function culled(viewsPerKind: number, seed = 20261208, fine = false) {
       const blamed: unknown[] = []
       for (const item of drawn) if (uses.get(item.path)! > 1 || uses.size === drawn.length) {
         clear(b)
-        drawRegions(b, untold(build()), {id: 'one', regions: [item.region]} as never, style as never)
+        drawRegions(b, untold(build()), {id: 'one', title: {en: 'one'}, claims: [], regions: [item.region]}, style)
         const data = b.getImageData(0, 0, w, h).data
         let lit = 0, x0 = w, y0 = h, x1 = -1, y1 = -1
         for (let k = 0; k < data.length; k += 4) if (data[k] || data[k + 1] || data[k + 2]) {
@@ -531,8 +568,8 @@ function culled(viewsPerKind: number, seed = 20261208, fine = false) {
 /** The painter leaves out regions and borders the same way: fills and borders as when it projects them all. */
 function painterCulled(viewsPerKind: number, seed = 20261208, fine = false) {
   const w = 640, h = 420
-  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]}
-  const painter = createRegionPainter(partition as never, {detail: [0.02, 0.05, 0.1, 0.2]})
+  const partition = refineRegionLayer(mesh(15, [-172, -82, 172, 82]), {maxSegment: fine ? 0.4 : 2.5, roughness: 0.2, seed: 'cull'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
+  const painter = createRegionPainter(partition, {detail: [0.02, 0.05, 0.1, 0.2]})
   const style = {depth: 1, fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, hovered: 'c7_7', selected: 'c3_11'}
   const a = canvasOf(w, h), b = canvasOf(w, h)
   const r = rng(seed), failures: unknown[] = [], levels = new Set<number>()
@@ -552,14 +589,14 @@ function painterCulled(viewsPerKind: number, seed = 20261208, fine = false) {
   // Labels: none for a region behind the globe.
   const globe = geoOrthographic().scale(190).translate([w / 2, h / 2]).rotate([-150, 0]).clipExtent([[0, 0], [w, h]])
   clear(a)
-  const front = painter.draw(a, globe, {...style, label: (region: {name: {en: string}}) => region.name.en} as never)
+  const front = painter.draw(a, globe, {...style, label: (region: {name: {en: string}}) => region.name.en})
   return {views, told, fewest, levels: [...levels].sort(), failures, front}
 }
 /** What leaving regions out saves on a detailed layer seen from close by, each frame under a view of its own. */
 function culledCost() {
   // Direct d3 constructors bypass createProjection's automatic frame registration.
   registerProjectionFrame(equalEarthFrame)
-  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
   const ctx = canvasOf(W, H), reference = canvasOf(W, H)
   const view = (k: number, zoom: number) => geoEqualEarth().scale(230 * zoom).translate([W / 2, H / 2]).rotate([-12 - k * 0.4, -9 - k * 0.2]).precision(0.5).clipExtent([[0, 0], [W, H]])
@@ -569,11 +606,11 @@ function culledCost() {
     for (let k = 0; k < 8; k++) {
       clear(ctx); clear(reference)
       let start = performance.now()
-      const drawn = drawRegions(ctx, view(k, zoom), layer as never, style as never)
+      const drawn = drawRegions(ctx, view(k, zoom), layer, style)
       ctx.getImageData(0, 0, 1, 1)
       times.culled.push(performance.now() - start)
       start = performance.now()
-      drawRegions(reference, untold(view(k, zoom)), layer as never, style as never)
+      drawRegions(reference, untold(view(k, zoom)), layer, style)
       reference.getImageData(0, 0, 1, 1)
       times.all.push(performance.now() - start)
       // Every region left out shares one empty path.
@@ -589,7 +626,7 @@ function culledCost() {
 /** How many ring points d3 is given for a frame, against those of the regions that show something of themselves. */
 function givenPoints() {
   registerProjectionFrame(equalEarthFrame)
-  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const style = {depth: 1, fill: colourOf, fillOpacity: 1}
   const ctx = canvasOf(W, H), reference = canvasOf(W, H)
   const view = (k: number, zoom: number) => geoEqualEarth().scale(230 * zoom).translate([W / 2, H / 2]).rotate([-12 - k * 0.4, -9 - k * 0.2]).precision(0.5).clipExtent([[0, 0], [W, H]])
@@ -599,14 +636,14 @@ function givenPoints() {
     for (let k = 0; k < 8; k++) {
       const tally = {points: 0}
       clear(ctx); clear(reference)
-      const drawn = drawRegions(ctx, counted(view(k, zoom), tally), {...layer} as never, style as never)
-      drawRegions(reference, untold(view(k, zoom)), {...layer} as never, style as never)
+      const drawn = drawRegions(ctx, counted(view(k, zoom), tally), {...layer}, style)
+      drawRegions(reference, untold(view(k, zoom)), {...layer}, style)
       identical &&= same(ctx, reference)
       given += tally.points
       // Every region left out shares one empty path.
       const uses = new Map<unknown, number>()
       for (const item of drawn) uses.set(item.path, (uses.get(item.path) ?? 0) + 1)
-      for (const item of drawn) if (uses.get(item.path) === 1) shown += pointsOf(item.region as unknown as Cell)
+      for (const item of drawn) if (uses.get(item.path) === 1) shown += pointsOf(item.region as Cell)
     }
     return {zoom, given, shown, identical}
   })
@@ -615,7 +652,7 @@ function givenPoints() {
 
 /** A plane frame that `drawRegions` cannot read anything off: every region is projected, as before there was any leaving out. */
 function untoldPlane(projection: GeoProjection): GeoProjection {
-  return {stream: (sink: never) => projection.stream(sink)} as unknown as GeoProjection
+  return {stream: (sink: never) => projection.stream(sink)} as GeoProjection
 }
 /** Regions of a plane that try the rules for leaving a region out of a canvas. */
 function oddPlaneRegions(): {id: string; name: {en: string}; geometry: Shape}[] {
@@ -684,10 +721,10 @@ const WIDTHS = [0.8, 0.3, 1.5, 4, 9]
  */
 async function planeCulled(views: number, seed = 20261209) {
   const w = 640, h = 420
-  const partition = refineRegionLayer(mesh(15, [0, 0, 600, 400]), {maxSegment: 5, roughness: 0.2, seed: 'plane'}).layer as {id: string; regions: Cell[]}
+  const partition = refineRegionLayer(mesh(15, [0, 0, 600, 400]), {maxSegment: 5, roughness: 0.2, seed: 'plane'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   const odd = oddPlaneRegions()
   // The one that covers everything lies beneath the partition, the others on top of it, where their strokes show.
-  const layer = {...partition, regions: [...odd.filter(region => region.id === 'all-of-it'), ...partition.regions, ...odd.filter(region => region.id !== 'all-of-it')] as never[]}
+  const layer = {...partition, regions: [...odd.filter(region => region.id === 'all-of-it'), ...partition.regions, ...odd.filter(region => region.id !== 'all-of-it')]}
   const cells = partition.regions.filter(region => region.parent)
   const a = canvasOf(w, h), b = canvasOf(w, h), c = canvasOf(w, h)
   const r = rng(seed), failures: unknown[] = []
@@ -741,8 +778,8 @@ async function planeCulled(views: number, seed = 20261209) {
       // The point of a spike just outside the edge it points across: its mitre reaches in, or just fails to.
       const ring = (odd[spike].geometry as {coordinates: Ring[]}).coordinates[0], tip = ring[0]
       cx = tip[0]; cy = tip[1]
-      const flat = plain() as unknown as (point: [number, number]) => [number, number]
-      const at = flat(tip as [number, number]), base = flat([(ring[1][0] + ring[2][0]) / 2, (ring[1][1] + ring[2][1]) / 2])
+      const flat = plain()
+      const at = flat(tip)!, base = flat([(ring[1][0] + ring[2][0]) / 2, (ring[1][1] + ring[2][1]) / 2])!
       const dx = at[0] - base[0], dy = at[1] - base[1]
       const carried = width * (selected === odd[spike].id ? 2.5 : 1) / 2 * (join === 'miter' && limit >= 10 ? 9.6 : 1)
       const out = 0.3 + r() * Math.max(4, carried * 1.4), along = 0.15 + r() * 0.7
@@ -750,8 +787,8 @@ async function planeCulled(views: number, seed = 20261209) {
       else {py = dy > 0 ? wy0 - out : wy0 + wh + out; px = wx0 + ww * along}
     } else if (cutting) {
       // The middle of the spur on the edge of the clip rectangle that it runs out through.
-      const flat = plain() as unknown as (point: [number, number]) => [number, number]
-      const root = flat([140, 140]), end = flat([200, 140]), dx = end[0] - root[0], dy = end[1] - root[1]
+      const flat = plain()
+      const root = flat([140, 140])!, end = flat([200, 140])!, dx = end[0] - root[0], dy = end[1] - root[1]
       cx = 170; cy = 140
       if (Math.abs(dx) >= Math.abs(dy)) {px = extent![dx > 0 ? 1 : 0][0]; py = wy0 + wh * (r() * 2.6 - 0.8)}
       else {py = extent![dy > 0 ? 1 : 0][1]; px = wx0 + ww * (r() * 2.6 - 0.8)}
@@ -761,9 +798,9 @@ async function planeCulled(views: number, seed = 20261209) {
       outside()
     } else if (aimed === 2 && labelled) {
       // A label that lands away from its region: the label inside an edge, the region beyond it.
-      const geometry = odd[Math.floor(r() * WILD)].geometry, flat = plain(), path = geoPath(flat as never)
-      const [lx, ly] = path.centroid(geometry as never), [[bx0, by0], [bx1, by1]] = path.bounds(geometry as never)
-      const at = (flat as unknown as {invert(point: [number, number]): [number, number]}).invert([lx, ly])
+      const geometry = odd[Math.floor(r() * WILD)].geometry, flat = plain(), path = geoPath(flat)
+      const [lx, ly] = path.centroid(geometry), [[bx0, by0], [bx1, by1]] = path.bounds(geometry)
+      const at = flat.invert!([lx, ly])!
       cx = at[0]; cy = at[1]
       px = wx0 + ww * (0.1 + r() * 0.8); py = wy0 + wh * (0.1 + r() * 0.8)
       const gap = Math.max(bx0 - lx, lx - bx1, by0 - ly, ly - by1), inside = 0.5 + r() * Math.max(1, gap * 1.2)
@@ -774,16 +811,16 @@ async function planeCulled(views: number, seed = 20261209) {
     }
     const build = () => {
       const projection = plain()
-      const at = (projection as unknown as (point: [number, number]) => [number, number])([cx, cy])
+      const at = projection([cx, cy])!
       projection.translate([px - at[0], py - at[1]])
       if (extent) projection.clipExtent(extent)
-      return projection as unknown as GeoProjection
+      return projection as GeoProjection
     }
     const style = {fill: colourOf, fillOpacity: 1, strokeWidth: width, selected, hovered, depth, font,
-      label: labelled ? (region: Cell) => region.parent ? null : region.name.en : undefined}
+      label: labelled ? (region: RegionInfo) => region.parent ? null : region.name.en : undefined}
     for (const ctx of [a, b, c]) {clear(ctx); ctx.setTransform(...matrix); ctx.lineJoin = join; ctx.miterLimit = limit}
-    const drawn = drawRegions(a, build(), layer as never, style as never)
-    const all = drawRegions(b, untoldPlane(build()), {...layer} as never, style as never)
+    const drawn = drawRegions(a, build(), layer, style)
+    const all = drawRegions(b, untoldPlane(build()), {...layer}, style)
     const out = leftOut(drawn)
     if (out) told++
     left += out
@@ -798,17 +835,17 @@ async function planeCulled(views: number, seed = 20261209) {
     }
     if (!wrong && v % 3 === 2) {
       // Every path on request: the same picture, and nothing shared but what the clip rectangle cuts away.
-      const every = drawRegions(c, build(), {...layer} as never, {...style, unculled: true} as never)
+      const every = drawRegions(c, build(), {...layer}, {...style, unculled: true})
       if (!same(c, b)) wrong = 'unculled: pixels differ'
       else if (!extent && leftOut(every)) wrong = 'unculled: regions left out'
     }
     // How often a label was drawn for a region whose shape was left out.
     if (labelled && !wrong) {
-      const centroid = geoPath(build() as never).centroid
+      const centroid = geoPath(build()).centroid
       for (let i = 0; i < WILD; i++) {
         const item = drawn.find(entry => entry.region.id === odd[i].id)
         if (!item || !drawn.some(entry => entry !== item && entry.path === item.path)) continue
-        const [x, y] = centroid(odd[i].geometry as never)
+        const [x, y] = centroid(odd[i].geometry)
         if (x > wx0 && x < wx0 + ww && y > wy0 && y < wy0 + wh) labelsIn++
       }
     }
@@ -819,7 +856,7 @@ async function planeCulled(views: number, seed = 20261209) {
       const blamed: unknown[] = []
       for (const item of drawn) if (uses.get(item.path)! > 1 && blamed.length < 6) {
         clear(c); c.setTransform(...matrix); c.lineJoin = join; c.miterLimit = limit
-        drawRegions(c, untoldPlane(build()), {id: 'one', regions: [item.region]} as never, {...style, depth: undefined} as never)
+        drawRegions(c, untoldPlane(build()), {id: 'one', title: {en: 'one'}, claims: [], regions: [item.region]}, {...style, depth: undefined})
         const data = c.getImageData(0, 0, w, h).data
         let lit = 0
         for (let k = 0; k < data.length; k += 4) if (data[k] || data[k + 1] || data[k + 2]) lit++
@@ -832,31 +869,31 @@ async function planeCulled(views: number, seed = 20261209) {
 
   // The same layer object on canvases of other sizes, under one projection: what one canvas left out, the next one builds.
   const big = canvasOf(1100, 800), reference = canvasOf(1100, 800)
-  const close = () => (geoIdentity().reflectY(true).scale(6).translate([-1300, 1500]) as unknown as GeoProjection)
-  const plain = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: Cell) => region.parent ? null : region.name.en}
-  const steps: unknown[] = []
+  const close = () => (geoIdentity().reflectY(true).scale(6).translate([-1300, 1500]) as GeoProjection)
+  const plain = {fill: colourOf, fillOpacity: 1, strokeWidth: 1.5, label: (region: RegionInfo) => region.parent ? null : region.name.en}
+  const steps: {name: string; out: number; same: boolean}[] = []
   const agree = (ctx: CanvasRenderingContext2D, other: CanvasRenderingContext2D, name: string, projection: () => GeoProjection, style: object) => {
     clear(ctx); clear(other)
-    const drawn = drawRegions(ctx, projection(), layer as never, style as never)
-    drawRegions(other, untoldPlane(projection()), {...layer} as never, style as never)
+    const drawn = drawRegions(ctx, projection(), layer, style)
+    drawRegions(other, untoldPlane(projection()), {...layer}, style)
     steps.push({name, out: leftOut(drawn), same: same(ctx, other)})
   }
   agree(a, b, 'small canvas', close, plain)
   agree(big, reference, 'then a large one', close, plain)
   agree(a, b, 'the small one again', close, plain)
   // Longer labels under the same projection reach the canvas from regions that were left out.
-  const shout = {...plain, font: '40px serif', label: (region: Cell) => region.parent ? null : `${region.name.en} and a good deal more to read`}
+  const shout = {...plain, font: '40px serif', label: (region: RegionInfo) => region.parent ? null : `${region.name.en} and a good deal more to read`}
   agree(a, b, 'longer labels', close, shout)
   // Every path on request, also after some were left out.
   clear(a)
-  const every = drawRegions(a, close(), layer as never, {...plain, unculled: true} as never)
+  const every = drawRegions(a, close(), layer, {...plain, unculled: true})
   steps.push({name: 'every path on request', out: leftOut(every), same: leftOut(every) === 0})
   // Prepared for a view, then drawn on a larger canvas; prepared whole, then drawn.
-  const other = () => (geoIdentity().reflectY(true).scale(7).translate([-2100, 1900]) as unknown as GeoProjection)
-  const ready = await warmRegionPaths(other(), layer as never, {view: [0, 0, w, h], labels: true})
+  const other = () => (geoIdentity().reflectY(true).scale(7).translate([-2100, 1900]) as GeoProjection)
+  const ready = await warmRegionPaths(other(), layer, {view: [0, 0, w, h], labels: true})
   agree(big, reference, `prepared for a view (${ready}), drawn on a larger canvas`, other, plain)
-  const third = () => (geoIdentity().reflectY(true).scale(5).translate([-900, 1400]) as unknown as GeoProjection)
-  const whole = await warmRegionPaths(third(), layer as never, {labels: true})
+  const third = () => (geoIdentity().reflectY(true).scale(5).translate([-900, 1400]) as GeoProjection)
+  const whole = await warmRegionPaths(third(), layer, {labels: true})
   agree(a, b, `prepared whole (${whole}), then drawn`, third, plain)
   // A shadow reaches further than is worked out, and some compositing paints all of the canvas: nothing is left out then.
   for (const [name, set] of [
@@ -867,8 +904,8 @@ async function planeCulled(views: number, seed = 20261209) {
     for (const ctx of [a, b]) {ctx.save(); set(ctx)}
     // Without labels: the last region drawn lies off the canvas, and what it paints there decides the picture.
     const bare = {...plain, label: undefined}
-    const marked = drawRegions(a, close(), {...layer} as never, bare as never)
-    drawRegions(b, untoldPlane(close()), {...layer} as never, bare as never)
+    const marked = drawRegions(a, close(), {...layer}, bare)
+    drawRegions(b, untoldPlane(close()), {...layer}, bare)
     for (const ctx of [a, b]) ctx.restore()
     steps.push({name, out: leftOut(marked), same: same(a, b)})
   }
@@ -876,12 +913,12 @@ async function planeCulled(views: number, seed = 20261209) {
 }
 /** What leaving regions out saves under a plane frame, each frame under a view of its own. */
 function planeCost(labelled = false) {
-  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]}
+  const layer = refineRegionLayer(mesh(24, [-110, -55, 110, 55]), {maxSegment: 0.35, roughness: 0.25, seed: 'warm'}).layer as {id: string; regions: Cell[]} & import('../../src/content/types').RegionLayer
   // With labels, the label point of every region drawn has to be known as well.
-  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: labelled ? (region: Cell) => region.id : undefined}
+  const style = {depth: 1, fill: colourOf, fillOpacity: 1, label: labelled ? (region: RegionInfo) => region.id : undefined}
   const ctx = canvasOf(W, H), reference = canvasOf(W, H)
   const view = (k: number, zoom: number) => {
-    const projection = planeFrameProjection({extent: [-110, -55, 110, 55]}, [W, H], 8)
+    const projection = planeFrameProjection({extent: [-110, -55, 110, 55] as [number, number, number, number]}, [W, H], 8)
     const scale = projection.scale() * zoom, at: [number, number] = [12 + k * 0.4, 9 + k * 0.2]
     return projection.scale(scale).translate([W / 2 - at[0] * scale, H / 2 + at[1] * scale])
   }
@@ -891,11 +928,11 @@ function planeCost(labelled = false) {
     for (let k = 0; k < 8; k++) {
       clear(ctx); clear(reference)
       let start = performance.now()
-      const drawn = drawRegions(ctx, view(k, zoom), layer as never, style as never)
+      const drawn = drawRegions(ctx, view(k, zoom), layer, style)
       ctx.getImageData(0, 0, 1, 1)
       times.culled.push(performance.now() - start)
       start = performance.now()
-      drawRegions(reference, view(k, zoom), {...layer} as never, {...style, unculled: true} as never)
+      drawRegions(reference, view(k, zoom), {...layer}, {...style, unculled: true})
       reference.getImageData(0, 0, 1, 1)
       times.all.push(performance.now() - start)
       const paths = new Set(drawn.map(item => item.path)).size
@@ -914,10 +951,10 @@ function planeCost(labelled = false) {
  * moved a hundred pixels down a taller canvas, where the region is in view.
  */
 function painterEdge() {
-  const layer = {id: 'edge', regions: [{id: 'above', name: {en: 'above'}, geometry: {type: 'Polygon', coordinates: [[[10, 0], [90, 0], [90, 40], [10, 40], [10, 0]]]}}]}
-  const painter = createRegionPainter(layer as never)
+  const layer = {id: 'edge', title: {en: 'edge'}, claims: [], regions: [{id: 'above', name: {en: 'above'}, geometry: {type: 'Polygon' as const, coordinates: [[[10, 0], [90, 0], [90, 40], [10, 40], [10, 0]]]}}]}
+  const painter = createRegionPainter(layer)
   // North up: the lower edge of the region lies half a pixel above the canvas.
-  const projection = () => geoIdentity().reflectY(true).scale(2).translate([0, -0.5]) as unknown as GeoProjection
+  const projection = () => geoIdentity().reflectY(true).scale(2).translate([0, -0.5]) as GeoProjection
   const compare = (draw: (ctx: CanvasRenderingContext2D) => void) => {
     const small = canvasOf(200, 60), tall = canvasOf(200, 160)
     clear(small); clear(tall)
@@ -980,22 +1017,22 @@ function rasterClip() {
     for (let k = 0; k < p.length; k += 4) if (Math.abs(p[k] - r[k]) + Math.abs(p[k + 1] - r[k + 1]) + Math.abs(p[k + 2] - r[k + 2]) > 96) uncut++
     return {blank, stray, inside, differing, uncut}
   }
-  const run = (layer: unknown, views: [string, GeoProjection, boolean][], ratio = 1, style: Record<string, unknown> = outlined) => {
+  const run = (layer: import('../../src/content/types').RegionLayer, views: [string, GeoProjection, boolean][], ratio = 1, style: Record<string, unknown> = outlined) => {
     shown.canvas.width = fresh.canvas.width = whole.canvas.width = w * ratio; shown.canvas.height = fresh.canvas.height = whole.canvas.height = h * ratio
     const raster = createViewRaster()
-    const steps: Record<string, unknown> = {}
+    const steps: Record<string, ReturnType<typeof compare> & {result: ReturnType<typeof raster.draw>; widened: boolean; restored: boolean}> = {}
     for (const [name, projection, moving] of views) {
       const given = JSON.stringify(projection.clipExtent())
       let under = ''
       clear(shown); shown.setTransform(ratio, 0, 0, ratio, 0, 0)
-      const result = raster.draw(shown, projection, target => {under = JSON.stringify(projection.clipExtent()); drawRegions(target, projection, layer as never, style as never)}, {moving, key: 'k'})
+      const result = raster.draw(shown, projection, target => {under = JSON.stringify(projection.clipExtent()); drawRegions(target, projection, layer, style)}, {moving, key: 'k'})
       clear(fresh); fresh.setTransform(ratio, 0, 0, ratio, 0, 0)
-      drawRegions(fresh, projection, layer as never, style as never)
+      drawRegions(fresh, projection, layer, style)
       // The same view cut far outside the canvas.
       const extent = projection.clipExtent()!
       projection.clipExtent([[-2000, -2000], [2000, 2000]])
       clear(whole); whole.setTransform(ratio, 0, 0, ratio, 0, 0)
-      drawRegions(whole, projection, layer as never, style as never)
+      drawRegions(whole, projection, layer, style)
       projection.clipExtent(extent)
       // `under` is the clip rectangle the paint drew under, when it is not the one the projection was given.
       steps[name] = {result, ...compare(), widened: under !== '' && under !== given, restored: JSON.stringify(projection.clipExtent()) === given}
@@ -1003,7 +1040,7 @@ function rasterClip() {
     return steps
   }
   // A plane frame: k pixels to a unit, the point (cx, cy) at the centre of the canvas, clipped at its edge.
-  const flat = (k: number, cx: number, cy: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + cy * k]).clipExtent([[0, 0], [w, h]]) as unknown as GeoProjection
+  const flat = (k: number, cx: number, cy: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + cy * k]).clipExtent([[0, 0], [w, h]]) as GeoProjection
   const flatLayer = mesh(18, [0, 0, 300, 300])
   const flatViews: [string, GeoProjection, boolean][] = [
     ['still', flat(4, 150, 150), false],
@@ -1025,7 +1062,7 @@ function rasterClip() {
     ['enlarged', flat(2.85, 175, 149), true],
   ]
   // A projection of a sphere, set up as createProjection does: a drag turns it, a zoom about the centre scales it.
-  const round = (lon: number, lat: number, k: number) => geoEqualEarth().rotate([-lon, -lat, 0]).scale(k).translate([w / 2, h / 2]).precision(0.5).clipExtent([[0, 0], [w, h]]) as unknown as GeoProjection
+  const round = (lon: number, lat: number, k: number) => geoEqualEarth().rotate([-lon, -lat, 0]).scale(k).translate([w / 2, h / 2]).precision(0.5).clipExtent([[0, 0], [w, h]]) as GeoProjection
   const roundLayer = mesh(18, [-70, -50, 70, 50])
   const roundViews: [string, GeoProjection, boolean][] = [
     ['still', round(0, 0, 400), false],
@@ -1037,14 +1074,14 @@ function rasterClip() {
     ['reducedOn', round(6, -4, 300), true],
     ['settled', round(6, -4, 300), false],
   ]
-  const out = {flat: run(flatLayer, flatViews), dense: run(flatLayer, flatViews, 2), round: run(roundLayer, roundViews)} as Record<string, unknown>
+  const out = {flat: run(flatLayer, flatViews), dense: run(flatLayer, flatViews, 2), round: run(roundLayer, roundViews)}
   // A paint that throws leaves the projection as it was given.
   const thrown = flat(4, 160, 144), raster = createViewRaster()
   shown.canvas.width = w; shown.canvas.height = h
-  raster.draw(shown, flat(4, 150, 150), target => {drawRegions(target, flat(4, 150, 150), flatLayer as never, outlined as never)}, {key: 'k'})
+  raster.draw(shown, flat(4, 150, 150), target => {drawRegions(target, flat(4, 150, 150), flatLayer, outlined)}, {key: 'k'})
   let message = ''
   try {raster.draw(shown, thrown, () => {throw new Error('paint failed')}, {moving: true, key: 'k'})} catch (error) {message = (error as Error).message}
-  out.thrown = {message, restored: JSON.stringify(thrown.clipExtent()) === JSON.stringify([[0, 0], [w, h]])}
+  const resultThrown = {message, restored: JSON.stringify(thrown.clipExtent()) === JSON.stringify([[0, 0], [w, h]])}
   // A long drag: 30 views, each 8 pixels on and 3 down.
   const drag = createViewRaster()
   shown.canvas.width = fresh.canvas.width = whole.canvas.width = w; shown.canvas.height = fresh.canvas.height = whole.canvas.height = h
@@ -1052,31 +1089,36 @@ function rasterClip() {
   for (let n = 0; n <= 30; n++) {
     const projection = flat(4, 150 + n * 2, 150 + n * 0.75)
     clear(shown)
-    if (drag.draw(shown, projection, target => {drawRegions(target, projection, flatLayer as never, outlined as never)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) dragPainted++
+    if (drag.draw(shown, projection, target => {drawRegions(target, projection, flatLayer, outlined)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) dragPainted++
     clear(fresh)
-    drawRegions(fresh, projection, flatLayer as never, outlined as never)
+    drawRegions(fresh, projection, flatLayer, outlined)
     dragBlank += compare().blank
   }
-  out.drag = {views: 30, painted: dragPainted, blank: dragBlank}
+  const resultDrag = {views: 30, painted: dragPainted, blank: dragBlank}
   // Zooming out to half the size in twenty views.
   const zoom = createViewRaster()
   let zoomPainted = 0, zoomBlank = 0
   for (let n = 0; n <= 20; n++) {
     const projection = flat(4 * 2 ** (-n / 20), 150, 150)
     clear(shown)
-    if (zoom.draw(shown, projection, target => {drawRegions(target, projection, flatLayer as never, outlined as never)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) zoomPainted++
+    if (zoom.draw(shown, projection, target => {drawRegions(target, projection, flatLayer, outlined)}, {moving: n > 0, key: 'k'}) === 'painted' && n > 0) zoomPainted++
     clear(fresh)
-    drawRegions(fresh, projection, flatLayer as never, outlined as never)
+    drawRegions(fresh, projection, flatLayer, outlined)
     zoomBlank += compare().blank
   }
-  out.zoomOut = {views: 20, painted: zoomPainted, blank: zoomBlank}
+  const resultZoomout = {views: 20, painted: zoomPainted, blank: zoomBlank}
   // A clip rectangle inside the canvas (a map in a frame of its own): the bitmap is shown within it only.
-  const framed = (k: number, cx: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + 150 * k]).clipExtent([[60, 40], [w - 60, h - 40]]) as unknown as GeoProjection
+  const framed = (k: number, cx: number) => geoIdentity().reflectY(true).scale(k).translate([w / 2 - cx * k, h / 2 + 150 * k]).clipExtent([[60, 40], [w - 60, h - 40]]) as GeoProjection
   // Without outlines: the pen that closes what a clip rectangle cuts draws half its width outside the rectangle.
-  out.framed = run(flatLayer, [['still', framed(4, 150), false], ['dragged', framed(4, 160), true], ['enlarged', framed(5, 160), true], ['draggedOn', framed(5, 164), true], ['draggedFar', framed(5, 175), true]],
+  const resultFramed = run(flatLayer, [['still', framed(4, 150), false], ['dragged', framed(4, 160), true], ['enlarged', framed(5, 160), true], ['draggedOn', framed(5, 164), true], ['draggedFar', framed(5, 175), true]],
     1, {fill: colourOf, fillOpacity: 1, stroke: 'rgba(0,0,0,0)'})
   shown.canvas.remove(); fresh.canvas.remove(); whole.canvas.remove()
-  return out
+  return {...out,
+    thrown: resultThrown,
+    drag: resultDrag,
+    zoomOut: resultZoomout,
+    framed: resultFramed
+  }
 }
 
 /**
@@ -1085,16 +1127,16 @@ function rasterClip() {
  * zero would leave in place.
  */
 function plainStyles() {
-  const layer = {id: 'two', regions: [
-    {id: 'left', name: {en: 'left'}, kind: 'land', geometry: {type: 'Polygon', coordinates: [[[10, 10], [90, 10], [90, 90], [10, 90], [10, 10]]]}},
-    {id: 'right', name: {en: 'right'}, kind: 'water', geometry: {type: 'Polygon', coordinates: [[[110, 10], [190, 10], [190, 90], [110, 90], [110, 10]]]}},
+  const layer = {id: 'two', title: {en: 'two'}, claims: [], regions: [
+    {id: 'left', name: {en: 'left'}, kind: 'land' as const, geometry: {type: 'Polygon' as const, coordinates: [[[10, 10], [90, 10], [90, 90], [10, 90], [10, 10]]]}},
+    {id: 'right', name: {en: 'right'}, kind: 'water' as const, geometry: {type: 'Polygon' as const, coordinates: [[[110, 10], [190, 10], [190, 90], [110, 90], [110, 10]]]}},
   ]}
-  const projection = () => geoIdentity() as unknown as GeoProjection
+  const projection = () => geoIdentity() as GeoProjection
   const count = (style: Record<string, unknown>) => {
     const ctx = canvasOf(200, 100)
     clear(ctx)
     ctx.lineWidth = 9; ctx.strokeStyle = '#ff0000'
-    drawRegions(ctx, projection(), layer as never, style as never)
+    drawRegions(ctx, projection(), layer, style)
     const p = ctx.getImageData(0, 0, 200, 100).data
     // Pixels of each colour: the fill asked for, the outline asked for, the default fills, and anything of the pen the canvas came with.
     const seen = {green: 0, white: 0, land: 0, water: 0, red: 0, lit: 0}
@@ -1134,9 +1176,9 @@ function plainStyles() {
  */
 function straight() {
   const w = 800, h = 500
-  const layer = {id: 'straight', regions: [
-    {id: 'polar', name: {en: 'polar'}, geometry: {type: 'Polygon', coordinates: [[[-20, -60], [10, -60], [40, -65], [70, -78], [-130, -82], [-90, -74], [-55, -64], [-20, -60]]]}},
-    {id: 'near', name: {en: 'near'}, geometry: {type: 'Polygon', coordinates: [circle(100.4, -80.1, 0.05, 24, true)]}},
+  const layer = {id: 'straight', title: {en: 'straight'}, claims: [], regions: [
+    {id: 'polar', name: {en: 'polar'}, geometry: {type: 'Polygon' as const, coordinates: [[[-20, -60], [10, -60], [40, -65], [70, -78], [-130, -82], [-90, -74], [-55, -64], [-20, -60]]]}},
+    {id: 'near', name: {en: 'near'}, geometry: {type: 'Polygon' as const, coordinates: [circle(100.4, -80.1, 0.05, 24, true)]}},
   ]}
   const style = {fill: (region: {id: string}) => region.id === 'polar' ? '#cc3333' : '#33aa66', fillOpacity: 1, strokeWidth: 0}
   const a = canvasOf(w, h), b = canvasOf(w, h)
@@ -1149,20 +1191,20 @@ function straight() {
   const runs = [0.5, 0].map(precision => {
     const build = () => geoMercator().rotate([-100, 0]).center([0, -80]).scale(20000).translate([w / 2, h / 2]).clipExtent([[0, 0], [w, h]]).precision(precision)
     clear(a); clear(b)
-    const drawn = drawRegions(a, build(), layer as never, style as never)
-    drawRegions(b, untold(build()), {...layer} as never, style as never)
+    const drawn = drawRegions(a, build(), layer, style)
+    drawRegions(b, untold(build()), {...layer}, style)
     const direct = {...count(a), identical: same(a, b), paths: new Set(drawn.map(item => item.path)).size}
     // Paths made beforehand, for a layer object of its own.
     const warmed = {...layer}
-    warmRegionPaths(build(), warmed as never)
+    warmRegionPaths(build(), warmed)
     clear(a)
-    drawRegions(a, build(), warmed as never, style as never)
+    drawRegions(a, build(), warmed, style)
     const warm = same(a, b)
     // The painter, against itself under a projection of which it is told nothing.
     clear(a); clear(b)
-    const painter = createRegionPainter({...layer} as never, {detail: [0.02, 0.05]})
-    const painted = painter.draw(a, build(), style as never)
-    const all = painter.draw(b, untold(build()), style as never)
+    const painter = createRegionPainter({...layer}, {detail: [0.02, 0.05]})
+    const painted = painter.draw(a, build(), style)
+    const all = painter.draw(b, untold(build()), style)
     return {precision, of: w * h, ...direct, warm, painter: {...count(a), identical: same(a, b), regions: [painted.regions, all.regions]}}
   })
   a.canvas.remove(); b.canvas.remove()

@@ -9,37 +9,37 @@ import {Ellipsoid, sphereDestination, sphereDistance, triaxialGeodesicDirect, tr
 const MIMAS = {a: 207800, b: 196700, c: 190600}, STRONG = {a: 3e5, b: 2e5, c: 1e5}
 const WGS84 = {a: 6378137, f: 1 / 298.257223563}
 const rad = Math.PI / 180
-const unit = ([lon, lat]) => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)]
-const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
-const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
-const len = u => Math.hypot(...u)
-const norm = u => u.map(x => x / len(u))
-function random(seed) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
-const BOTH = ['planetocentric', 'planetographic']
+const unit = ([lon, lat]: [number, number]) => [Math.cos(lat * rad) * Math.cos(lon * rad), Math.cos(lat * rad) * Math.sin(lon * rad), Math.sin(lat * rad)]
+const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+const sub = (u: number[], v: number[]) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
+const len = (u: number[]) => Math.hypot(...u)
+const norm = (u: number[]) => u.map((x: number) => x / len(u))
+function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
+const BOTH = ['planetocentric', 'planetographic'] as const
 
 // The surface point of a position, computed here independently of the library (as guides-triaxial.spec.ts does).
-function surface({a, b, c}, kind, [lon, lat]) {
+function surface({a, b, c}: {a: number; b: number; c: number}, kind: string, [lon, lat]: [number, number]) {
   const u = unit([lon, lat])
   if (kind === 'planetocentric') return u.map(x => x / Math.sqrt(u[0] ** 2 / a ** 2 + u[1] ** 2 / b ** 2 + u[2] ** 2 / c ** 2))
   const p = [a * a * u[0], b * b * u[1], c * c * u[2]]
   const k = Math.sqrt(p[0] ** 2 / a ** 2 + p[1] ** 2 / b ** 2 + p[2] ** 2 / c ** 2)
   return p.map(x => x / k)
 }
-const gradient = ({a, b, c}, p) => norm([p[0] / a ** 2, p[1] / b ** 2, p[2] / c ** 2])
+const gradient = ({a, b, c}: {a: number; b: number; c: number}, p: number[]) => norm([p[0] / a ** 2, p[1] / b ** 2, p[2] / c ** 2])
 /** Fourth-order central differences of a function of degrees, per radian. */
-function diff(f, h) {
+function diff(f: (t: number) => number[], h: number) {
   const p1 = f(h), m1 = f(-h), p2 = f(2 * h), m2 = f(-2 * h)
-  return p1.map((_, k) => (8 * (p1[k] - m1[k]) - (p2[k] - m2[k])) / (12 * h) / rad)
+  return p1.map((_, k: number) => (8 * (p1[k] - m1[k]) - (p2[k] - m2[k])) / (12 * h) / rad)
 }
-const groundOf = (shape, kind, [lon, lat], h = 1e-3) => ({
+const groundOf = (shape: { a: number; b: number; c: number; }, kind: string, [lon, lat]: [number, number], h = 1e-3) => ({
   east: diff(t => surface(shape, kind, [lon + t, lat]), h),
   north: diff(t => surface(shape, kind, [lon, lat + t]), h),
 })
 
 // The 0.15.4 distortion, copied: the spherical path must give the same numbers to the bit.
-function distortion0154(projection, at) {
-  const frame = localFrame(projection, at)
+function distortion0154(projection: import('d3-geo').GeoProjection, at: number[]) {
+  const frame = localFrame(projection, at as [number, number])
   if (!frame) return null
   const s = projection.scale(), [ex, ey] = frame.east, [nx, ny] = frame.north
   const h = Math.hypot(nx, ny) / s, k = Math.hypot(ex, ey) / s
@@ -57,7 +57,7 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
     const rand = random(3)
     for (const projection of PROJECTIONS()) for (let i = 0; i < 1000; i++) {
       const at = [rand() * 360 - 180, rand() * 170 - 85]
-      expect(distortion(projection, at)).toEqual(distortion0154(projection, at))
+      expect(distortion(projection, at as [number, number])).toEqual(distortion0154(projection, at))
     }
   })
 
@@ -66,11 +66,11 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
     for (const latitude of BOTH) {
       const body = triaxialEllipsoid({a: R, b: R, c: R, latitude})
       for (const projection of PROJECTIONS()) for (let i = 0; i < 200; i++) {
-        const at = [rand() * 360 - 180, rand() * 170 - 85], d = distortion(projection, at), t = triaxialDistortion(projection, at, body, R)
+        const at = [rand() * 360 - 180, rand() * 170 - 85], d = distortion(projection, at as [number, number]), t = triaxialDistortion(projection, at as [number, number], body, R)
         expect(t === null).toBe(d === null)
         if (!d) continue
-        for (const key of ['h', 'k', 'a', 'b', 'areaScale']) expect(Math.abs(t[key] / d[key] - 1)).toBeLessThan(1e-12)
-        expect(Math.abs(t.angularDistortion - d.angularDistortion)).toBeLessThan(1e-9)
+        for (const key of ['h', 'k', 'a', 'b', 'areaScale'] as const) expect(Math.abs(t![key] / d[key] - 1)).toBeLessThan(1e-12)
+        expect(Math.abs(t!.angularDistortion - d.angularDistortion)).toBeLessThan(1e-9)
       }
     }
   })
@@ -82,8 +82,8 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
     for (let lat = -84; lat <= 84; lat += 3) for (const lon of [-170, -20, 0, 45, 179]) {
       const s = Math.sin(lat * rad), M = a * (1 - e2) / (1 - e2 * s * s) ** 1.5, N = a / Math.sqrt(1 - e2 * s * s)
       const h = R / M, k = R / (N * Math.cos(lat * rad)), t = triaxialDistortion(projection, [lon, lat], body, R)
-      for (const [got, want] of [[t.h, h], [t.k, k], [t.a, Math.max(h, k)], [t.b, Math.min(h, k)], [t.areaScale, h * k]]) worst = Math.max(worst, Math.abs(got / want - 1))
-      expect(Math.abs(t.angularDistortion - 2 * Math.asin(Math.abs(h - k) / (h + k)) / rad)).toBeLessThan(1e-6)
+      for (const [got, want] of [[t!.h, h], [t!.k, k], [t!.a, Math.max(h, k)], [t!.b, Math.min(h, k)], [t!.areaScale, h * k]]) worst = Math.max(worst, Math.abs(got / want - 1))
+      expect(Math.abs(t!.angularDistortion - 2 * Math.asin(Math.abs(h - k) / (h + k)) / rad)).toBeLessThan(1e-6)
     }
     // Measured 2.2e-10: the projection's finite differences, which equirectangular makes exact but for rounding.
     expect(worst).toBeLessThan(1e-8)
@@ -93,17 +93,17 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
     // The ground metric g from differences of an independent surface function, the map's Jacobian J analytically
     // (equirectangular, Mercator) or by differences at another step (orthographic, Robinson); the squared scales are
     // the eigenvalues of g⁻¹ JᵀJ. h and k: |J_φ| / |∂P/∂φ| and |J_λ| / |∂P/∂λ|.
-    const rand = random(7), R = 2e5, bounds = {}
+    const rand = random(7), R = 2e5, bounds: Record<string, number> = {}
     for (const shape of [MIMAS, STRONG]) for (const latitude of BOTH) {
       const body = triaxialEllipsoid({...shape, latitude})
       for (const projection of PROJECTIONS()) {
         const s = projection.scale()
         for (let i = 0; i < 150; i++) {
-          const at = [rand() * 360 - 180, rand() * 160 - 80], t = triaxialDistortion(projection, at, body, R)
+          const at = [rand() * 360 - 180, rand() * 160 - 80], t = triaxialDistortion(projection, at as [number, number], body, R)
           if (!t) continue
-          const {east: Te, north: Tn} = groundOf(shape, latitude, at)
-          const P = (lon, lat) => projection([lon, lat])
-          const Jl = diff(x => P(at[0] + x, at[1]), 1e-4), Jf = diff(x => P(at[0], at[1] + x), 1e-4)
+          const {east: Te, north: Tn} = groundOf(shape, latitude, at as [number, number])
+          const P = (lon: number, lat: number) => projection([lon, lat])!
+          const Jl = diff((x: number) => P(at[0] + x, at[1]), 1e-4), Jf = diff((x: number) => P(at[0], at[1] + x), 1e-4)
           if (![...Jl, ...Jf].every(Number.isFinite) || len(Jl) + len(Jf) > 1e3 * s) continue
           // g = [[Te·Te, Te·Tn], [Te·Tn, Tn·Tn]] and m = JᵀJ: the trace and determinant of g⁻¹ m give its eigenvalues.
           const g11 = dot(Te, Te), g12 = dot(Te, Tn), g22 = dot(Tn, Tn), m11 = Jl[0] ** 2 + Jl[1] ** 2, m12 = Jl[0] * Jf[0] + Jl[1] * Jf[1], m22 = Jf[0] ** 2 + Jf[1] ** 2
@@ -126,10 +126,10 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
     for (const shape of [MIMAS, STRONG]) for (const latitude of BOTH) {
       const body = triaxialEllipsoid({...shape, latitude})
       for (const projection of PROJECTIONS()) for (let i = 0; i < 125; i++) {
-        const at = [rand() * 360 - 180, rand() * 160 - 80], frame = groundFrame(projection, at, body)
+        const at = [rand() * 360 - 180, rand() * 160 - 80], frame = groundFrame(projection, at as [number, number], body)
         if (!frame) continue
         // An orthonormal ground basis made here: n̂ along the meridian, up the gradient, ê = n̂ × up.
-        const {north: Tn} = groundOf(shape, latitude, at), up = gradient(shape, surface(shape, latitude, at))
+        const {north: Tn} = groundOf(shape, latitude, at as [number, number]), up = gradient(shape, surface(shape, latitude, at as [number, number]))
         const nHat = norm(Tn), eHat = cross(nHat, up)
         const th = rand() * 2 * Math.PI, step = 1e-6, dl = step * Math.cos(th), df = step * Math.sin(th)
         const g = sub(surface(shape, latitude, [at[0] + dl, at[1] + df]), surface(shape, latitude, [at[0] - dl, at[1] - df]))
@@ -154,7 +154,7 @@ describe('distortion and localFrame on a triaxial ellipsoid', () => {
 })
 
 /** The complete elliptic integral of the second kind E(m), m = k², by the arithmetic-geometric mean. */
-function ellipticE(m) {
+function ellipticE(m: number) {
   let a = 1, g = Math.sqrt(1 - m), sum = m / 2, power = 0.5
   for (let n = 0; n < 12; n++) { // quadratic convergence: past full precision long before 12
     const c = (a - g) / 2
@@ -165,8 +165,8 @@ function ellipticE(m) {
   return Math.PI / (2 * a) * (1 - sum)
 }
 /** A quarter of the perimeter of the ellipse with semi-axes p ≥ q. */
-const quarter = (p, q) => p * ellipticE(1 - (q / p) ** 2)
-const chord = (shape, kind, p, q) => len(sub(surface(shape, kind, p), surface(shape, kind, q)))
+const quarter = (p: number, q: number) => p * ellipticE(1 - (q / p) ** 2)
+const chord = (shape: { a: number; b: number; c: number; }, kind: string, p: [number, number], q: [number, number]) => len(sub(surface(shape, kind, p), surface(shape, kind, q)))
 
 describe('geodesics on a triaxial ellipsoid', () => {
   test('a sphere: the great circle of sphereDestination and sphereDistance', () => {
@@ -175,9 +175,9 @@ describe('geodesics on a triaxial ellipsoid', () => {
       const body = triaxialEllipsoid({a: R, b: R, c: R, latitude}), shape = {a: R, b: R, c: R}
       for (let i = 0; i < 100; i++) {
         const p = [rand() * 360 - 180, rand() * 170 - 85], q = [rand() * 360 - 180, rand() * 170 - 85], az = rand() * 360 - 180, s = rand() * 1.9e7
-        worst.direct = Math.max(worst.direct, chord(shape, latitude, triaxialGeodesicDirect(body, p, az, s).position, sphereDestination(p, az, s, R)))
-        const inverse = triaxialGeodesicInverse(body, p, q)
-        worst.inverse = Math.max(worst.inverse, Math.abs(inverse.distance - sphereDistance(p, q, R)))
+        worst.direct = Math.max(worst.direct, chord(shape, latitude, triaxialGeodesicDirect(body, p as [number, number], az, s).position, sphereDestination(p as [number, number], az, s, R)))
+        const inverse = triaxialGeodesicInverse(body, p as [number, number], (q as [number, number]))
+        worst.inverse = Math.max(worst.inverse, Math.abs(inverse!.distance - sphereDistance(p as [number, number], (q as [number, number]), R)))
       }
     }
     console.log('sphere, metres:', JSON.stringify(worst))
@@ -190,13 +190,13 @@ describe('geodesics on a triaxial ellipsoid', () => {
     const body = triaxialEllipsoid({...shape, latitude: 'planetographic'}), rand = random(13), worst = {position: 0, azimuth: 0, distance: 0, initial: 0}
     for (let i = 0; i < 120; i++) {
       const p = [rand() * 360 - 180, rand() * 170 - 85], az = rand() * 360 - 180, s = rand() * 1.95e7
-      const k = E.direct(p, az, s), t = triaxialGeodesicDirect(body, p, az, s)
+      const k = E.direct(p as [number, number], az, s), t = triaxialGeodesicDirect(body, p as [number, number], az, s)
       worst.position = Math.max(worst.position, chord(shape, 'planetographic', k.position, t.position))
       worst.azimuth = Math.max(worst.azimuth, Math.abs(((t.finalAzimuth - k.finalBearing + 540) % 360) - 180))
-      const q = [rand() * 360 - 180, rand() * 170 - 85], ki = E.inverse(p, q), ti = triaxialGeodesicInverse(body, p, q)
+      const q = [rand() * 360 - 180, rand() * 170 - 85], ki = E.inverse(p as [number, number], (q as [number, number])), ti = triaxialGeodesicInverse(body, p as [number, number], (q as [number, number]))
       expect(ti).not.toBeNull()
-      worst.distance = Math.max(worst.distance, Math.abs(ti.distance - ki.distance))
-      worst.initial = Math.max(worst.initial, Math.abs(((ti.initialAzimuth - ki.initialBearing + 540) % 360) - 180))
+      worst.distance = Math.max(worst.distance, Math.abs(ti!.distance - ki.distance))
+      worst.initial = Math.max(worst.initial, Math.abs(((ti!.initialAzimuth - ki.initialBearing + 540) % 360) - 180))
     }
     console.log('WGS84 against Karney:', JSON.stringify(worst))
     // Measured: positions 0.2 µm, azimuths 1e-11°, lengths 1 µm: the inverse found the shortest geodesic every time.
@@ -218,7 +218,7 @@ describe('geodesics on a triaxial ellipsoid', () => {
         // Over the pole in the a-c and b-c sections: from the equator to the opposite side.
         [[0, 0], 0, 2 * quarter(a, c), [180, 0], 180],
         [[90, 0], 0, 2 * quarter(b, c), [-90, 0], 180],
-      ]) {
+      ] as [[number, number], number, number, [number, number], number][]) {
         const t = triaxialGeodesicDirect(body, start, azimuth, distance)
         worst = Math.max(worst, chord(shape, latitude, t.position, end) / distance)
         expect(Math.abs(((t.finalAzimuth - finalAzimuth + 540) % 360) - 180)).toBeLessThan(1e-7)
@@ -233,7 +233,7 @@ describe('geodesics on a triaxial ellipsoid', () => {
     let worst = 0
     for (const shape of [MIMAS, STRONG]) for (const latitude of BOTH) {
       const body = triaxialEllipsoid({...shape, latitude}), D = [1 / shape.a ** 2, 1 / shape.b ** 2, 1 / shape.c ** 2]
-      const invariant = (at, azimuth) => {
+      const invariant = (at: [number, number], azimuth: number) => {
         // The tangent at a position and azimuth, from an independent frame: n̂ along the meridian, ê = n̂ × up.
         const x = surface(shape, latitude, at), up = gradient(shape, x), nHat = norm(groundOf(shape, latitude, at).north), eHat = cross(nHat, up)
         const t = [0, 1, 2].map(k => nHat[k] * Math.cos(azimuth * rad) + eHat[k] * Math.sin(azimuth * rad))
@@ -242,9 +242,9 @@ describe('geodesics on a triaxial ellipsoid', () => {
       }
       for (let i = 0; i < 40; i++) {
         const start = [rand() * 360 - 180, rand() * 140 - 70], az = rand() * 360 - 180, s = rand() * 3 * shape.a
-        const end = triaxialGeodesicDirect(body, start, az, s)
+        const end = triaxialGeodesicDirect(body, start as [number, number], az, s)
         if (Math.abs(end.position[1]) > 85) continue
-        worst = Math.max(worst, Math.abs(invariant(end.position, end.finalAzimuth) / invariant(start, az) - 1))
+        worst = Math.max(worst, Math.abs(invariant(end.position, end.finalAzimuth) / invariant((start as [number, number]), az) - 1))
       }
     }
     // Measured about 1e-9; the frame here is made by differences of step 1e-3°.
@@ -258,11 +258,11 @@ describe('geodesics on a triaxial ellipsoid', () => {
       const body = triaxialEllipsoid({...shape, latitude})
       for (let i = 0; i < 30; i++) {
         const p = [rand() * 360 - 180, rand() * 160 - 80], q = [rand() * 360 - 180, rand() * 160 - 80]
-        const forth = triaxialGeodesicInverse(body, p, q), back = triaxialGeodesicInverse(body, q, p)
+        const forth = triaxialGeodesicInverse(body, p as [number, number], (q as [number, number])), back = triaxialGeodesicInverse(body, q as [number, number], (p as [number, number]))
         cases++
         if (!forth || !back) {nulls++; continue}
-        const end = triaxialGeodesicDirect(body, p, forth.initialAzimuth, forth.distance)
-        worstEnd = Math.max(worstEnd, chord(shape, latitude, end.position, q))
+        const end = triaxialGeodesicDirect(body, p as [number, number], forth.initialAzimuth, forth.distance)
+        worstEnd = Math.max(worstEnd, chord(shape, latitude, end.position, (q as [number, number])))
         worstSym = Math.max(worstSym, Math.abs(forth.distance - back.distance) / forth.distance)
         expect(Math.abs(((back.initialAzimuth - forth.finalAzimuth + 360) % 360) - 180)).toBeLessThan(1e-5)
       }
@@ -283,15 +283,15 @@ describe('geodesics on a triaxial ellipsoid', () => {
     for (const latitude of BOTH) {
       const body = triaxialEllipsoid({...shape, latitude})
       for (let i = 0; i < 4; i++) {
-        const p = [rand() * 360 - 180, rand() * 140 - 70], q = [rand() * 360 - 180, rand() * 140 - 70], found = triaxialGeodesicInverse(body, p, q)
+        const p = [rand() * 360 - 180, rand() * 140 - 70], q = [rand() * 360 - 180, rand() * 140 - 70], found = triaxialGeodesicInverse(body, p as [number, number], (q as [number, number]))
         if (!found) continue
-        const x0 = surface(shape, latitude, p), pb = surface(shape, latitude, q), up = gradient(shape, x0)
-        const nHat = norm(groundOf(shape, latitude, p).north), eHat = cross(nHat, up)
+        const x0 = surface(shape, latitude, p as [number, number]), pb = surface(shape, latitude, q as [number, number]), up = gradient(shape, x0)
+        const nHat = norm(groundOf(shape, latitude, p as [number, number]).north), eHat = cross(nHat, up)
         const L = found.distance, h = L / 600, eps = 1.5 * L * rad
         for (let k = 0; k < 360; k++) {
           const az = k * rad
           let x = x0.slice(), v = [0, 1, 2].map(j => nHat[j] * Math.cos(az) + eHat[j] * Math.sin(az))
-          const acc = (x, v) => {const g = x.map((c, j) => c * D[j]), l = -(v[0] ** 2 * D[0] + v[1] ** 2 * D[1] + v[2] ** 2 * D[2]) / dot(g, g); return g.map(c => c * l)}
+          const acc = (x: number[], v: number[]) => {const g = x.map((c: number, j: number) => c * D[j]), l = -(v[0] ** 2 * D[0] + v[1] ** 2 * D[1] + v[2] ** 2 * D[2]) / dot(g, g); return g.map((c: number) => c * l)}
           for (let n = 1; n * h < L - 2 * eps; n++) {
             const a0 = acc(x, v), vh = v.map((c, j) => c + a0[j] * h / 2)
             x = x.map((c, j) => c + vh[j] * h)
@@ -312,18 +312,18 @@ describe('geodesics on a triaxial ellipsoid', () => {
     expect(triaxialGeodesicInverse(body, [10, 20], [10, 20])).toEqual({distance: 0, initialAzimuth: 0, finalAzimuth: 0, shortest: true})
     expect(() => triaxialGeodesicDirect(body, [0, 90], 0, 1)).toThrow(RangeError)
     expect(() => triaxialGeodesicInverse(body, [0, 0], [0, -90])).toThrow(RangeError)
-    expect(() => triaxialGeodesicDirect(undefined, [0, 0], 0, 1)).toThrow(TypeError)
+    expect(() => triaxialGeodesicDirect(undefined!, [0, 0], 0, 1)).toThrow(TypeError)
     // At the antipode of a sphere every direction is a shortest geodesic: an answer, if any, is half the circumference.
     const sphere = triaxialEllipsoid({a: 1e6, b: 1e6, c: 1e6, latitude: 'planetocentric'}), half = triaxialGeodesicInverse(sphere, [0, 0], [180, 0])
     if (half) expect(Math.abs(half.distance - Math.PI * 1e6)).toBeLessThan(1e-5)
-    expect(Math.abs(triaxialGeodesicInverse(body, [0, 0], [10, 0]).initialAzimuth)).toBeLessThanOrEqual(180)
+    expect(Math.abs(triaxialGeodesicInverse(body, [0, 0], [10, 0])!.initialAzimuth)).toBeLessThanOrEqual(180)
   })
 })
 
 // An import that does not name the new functions carries none of them: dist, as a site's bundler meets it.
 describe('the triaxial functions stay out of bundles that do not import them', () => {
   const root = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-  async function bundle(file, symbols) {
+  async function bundle(file: string, symbols: string[]) {
     const {mkdtempSync, rmSync, writeFileSync} = await import('node:fs'), {tmpdir} = await import('node:os'), {join} = await import('node:path')
     const work = mkdtempSync(join(tmpdir(), 'orbcraft-triaxial-')), probe = join(work, 'probe.mjs')
     try {

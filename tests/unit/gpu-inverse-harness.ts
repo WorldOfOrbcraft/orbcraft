@@ -72,23 +72,36 @@ window.render = (source, width, height, cases) => {
  * A browser with the page of `render`; close it with `.close()`. Without a headless Chromium that Playwright can launch
  * this throws, and the spec fails: it is never skipped (docs/glsl-0158.md, "Without a browser").
  */
+type Uniforms = ReturnType<typeof inverseUniforms>
+type ProjectionId = import('../../src/core/types').ProjectionId
+type Measurement = {
+  id: ProjectionId; camera: import('../../src/core/types').Camera; zoom: string | number; width: number
+  both: number; pixelError: number; degreeError: number; mismatches: number; mismatchReach: number
+  worst: {column: number; row: number; lon: number; lat: number; expected: [number, number]} | null
+}
+declare global {
+  interface Window {
+    render(source: string, width: number, height: number, cases: Uniforms[]): string[]
+    compiles(source: {text: string; calls: string}, version: number): true | string | null
+  }
+}
 export async function openRenderer() {
   let browser
   try {
     browser = await chromium.launch()
   } catch (error) {
-    throw new Error(`gpu-inverse tests need headless Chromium with WebGL 2 (Playwright's chromium-headless-shell); install it with \`bunx playwright install chromium-headless-shell\`. These tests fail rather than skip without it (docs/glsl-0158.md). Playwright said: ${String(error?.message ?? error).split('\n')[0]}`)
+    throw new Error(`gpu-inverse tests need headless Chromium with WebGL 2 (Playwright's chromium-headless-shell); install it with \`bunx playwright install chromium-headless-shell\`. These tests fail rather than skip without it (docs/glsl-0158.md). Playwright said: ${String(error instanceof Error ? error.message : error).split('\n')[0]}`)
   }
   const tab = await browser.newPage()
   await tab.setContent(page)
   return {
-    async render(source, width, height, cases) {
-      const encoded = await tab.evaluate(([s, w, h, c]) => window.render(s, w, h, c), [source, width, height, cases])
-      return encoded.map(text => new Float32Array(Uint8Array.from(Buffer.from(text, 'base64')).buffer))
+    async render(source: string, width: number, height: number, cases: Uniforms[]) {
+      const encoded = await tab.evaluate(([s, w, h, c]) => window.render(s, w, h, c), [source, width, height, cases] as const)
+      return encoded.map((text: string) => new Float32Array(Uint8Array.from(Buffer.from(text, 'base64')).buffer))
     },
-    compiles: (text, calls, version) => tab.evaluate(([t, c, v]) => window.compiles({text: t, calls: c}, v), [text, calls, version]),
+    compiles: (text: string, calls: string, version: number) => tab.evaluate(([t, c, v]) => window.compiles({text: t, calls: c}, v), [text, calls, version] as const),
     close: () => browser.close(),
-    renderer: () => tab.evaluate(() => {const gl = document.getElementById('c').getContext('webgl2'); return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)}),
+    renderer: () => tab.evaluate(() => {const gl = document.querySelector<HTMLCanvasElement>('#c')!.getContext('webgl2')!; return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')!.UNMASKED_RENDERER_WEBGL)}),
   }
 }
 
@@ -100,19 +113,19 @@ const cameras = [[0, 0], [100, 35], [-150, -60], [30, 85], [179.9, -10]]
  * pixels to the nearest pixel where d3's answer differs (their distance to the outline); where both draw, the error
  * in pixels (to where d3 projects the shader's point) and in degrees (to d3's point).
  */
-export async function measure(renderer, id, zooms, {width = 128, height = 96} = {}) {
+export async function measure(renderer: Awaited<ReturnType<typeof openRenderer>>, id: ProjectionId, zooms: (string | number)[], {width = 128, height = 96} = {}) {
   const inverse = await loadGlslInverse(id)
-  const source = inverseShader(inverse)
-  const cases = [], settings = []
+  const source = inverseShader(inverse!)
+  const cases = [], settings: ({ camera: import("../../src/index").Camera; zoom: string | number; })[] = []
   for (const [longitude, latitude] of cameras) for (const z of zooms) {
-    const zoom = z === 'fit' ? fitZoom(id, {width, height}) : z
+    const zoom = z === 'fit' ? fitZoom(id, {width, height}) : Number(z)
     const camera = normalizeCamera({longitude, latitude, zoom}, id, {min: -10, max: 40})
     settings.push({camera, zoom: z})
-    cases.push(inverseUniforms(inverse, camera, {width, height}))
+    cases.push(inverseUniforms(inverse!, camera, {width, height}))
   }
   const outputs = await renderer.render(source, width, height, cases)
-  const results = []
-  outputs.forEach((pixels, index) => {
+  const results: Measurement[] = []
+  outputs.forEach((pixels, index: number) => {
     const {camera, zoom} = settings[index], viewport = {width, height}
     const projection = createProjection(id, camera, viewport)
     const truth = new Array(width * height)
@@ -139,7 +152,7 @@ export async function measure(renderer, id, zooms, {width = 128, height = 96} = 
       both++
       const lon = pixels[k], lat = pixels[k + 1]
       const at = projection([lon, lat])
-      const e = Math.hypot(at[0] - column - .5, at[1] - row - .5)
+      const e = Math.hypot(at![0] - column - .5, at![1] - row - .5)
       const [l0, p0] = expected
       const cosine = Math.sin(lat * RAD) * Math.sin(p0 * RAD) + Math.cos(lat * RAD) * Math.cos(p0 * RAD) * Math.cos((lon - l0) * RAD)
       const sine = Math.hypot(Math.cos(lat * RAD) * Math.sin((lon - l0) * RAD), Math.cos(p0 * RAD) * Math.sin(lat * RAD) - Math.sin(p0 * RAD) * Math.cos(lat * RAD) * Math.cos((lon - l0) * RAD))
@@ -160,10 +173,10 @@ if (import.meta.main) {
   console.log(await renderer.renderer())
   console.log('| id | px, zoom 0 / 4 / 8 / 12 / 14 | largest px | largest ° | pixels drawn by one only | farthest of them from the outline |')
   for (const id of process.argv.slice(2).length ? process.argv.slice(2) : glslInverseIds) {
-    const started = performance.now(), results = []
-    for (const run of tableRuns) results.push(...await measure(renderer, id, run.zooms, run))
-    const small = z => Math.max(...results.filter(r => r.zoom === z && r.width === 128).map(r => r.pixelError))
-    const max = key => Math.max(...results.map(r => r[key]))
+    const started = performance.now(), results: Measurement[] = []
+    for (const run of tableRuns) results.push(...await measure(renderer, id as ProjectionId, run.zooms, run))
+    const small = (z: number) => Math.max(...results.filter(r => r.zoom === z && r.width === 128).map(r => r.pixelError))
+    const max = (key: 'pixelError' | 'degreeError' | 'mismatchReach') => Math.max(...results.map(r => r[key]))
     console.log(`| ${id} | ${[0, 4, 8, 12, 14].map(z => small(z).toPrecision(2)).join(' / ')} | ${max('pixelError').toPrecision(3)} | ${max('degreeError').toPrecision(3)} | ${results.reduce((s, r) => s + r.mismatches, 0)} of ${results.reduce((s, r) => s + r.both + r.mismatches, 0)} | ${max('mismatchReach')} | ${((performance.now() - started) / 1000).toFixed(1)} s`)
   }
   await renderer.close()

@@ -5,14 +5,14 @@ import {contourAreas, contourBands, contourLines} from '../../src/data/contours.
 import {checkRegionTopology} from '../../src/content/regions.ts'
 
 // #100 contours (docs/data-0160.md).
-function gridOf(w, h, f, bounds = [0, 0, w - 1, h - 1], noData) {
+function gridOf(w: number, h: number, f: (i: number, j: number) => number, bounds: [number, number, number, number] = [0, 0, w - 1, h - 1], noData?: number) {
   const values = new Float32Array(w * h)
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) values[j * w + i] = f(i, j)
   return {width: w, height: h, values, bounds, ...(noData === undefined ? {} : {noData})}
 }
-const twice = ring => {let s = 0; for (let i = 0; i < ring.length - 1; i++) s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]; return s}
-const area = g => g.coordinates.reduce((s, polygon) => s + polygon.reduce((t, ring) => t + twice(ring) / 2, 0), 0)
-function inside(g, x, y) {
+const twice = (ring: number[][]) => {let s = 0; for (let i = 0; i < ring.length - 1; i++) s += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]; return s}
+const area = (g: GeoJSON.MultiPolygon) => g.coordinates.reduce((s, polygon) => s + polygon.reduce((t: number, ring: number[][]) => t + twice(ring) / 2, 0), 0)
+function inside(g: GeoJSON.MultiPolygon, x: number, y: number) {
   let ins = false
   for (const polygon of g.coordinates) for (const ring of polygon) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i], [xj, yj] = ring[j]
@@ -22,7 +22,7 @@ function inside(g, x, y) {
 }
 
 test('a cone: one closed line, a disc, a peak small enough to fit inside a cell', () => {
-  const grid = gridOf(101, 81, (i, j) => 100 - Math.hypot(i - 50, j - 40), [0, 0, 100, 80])
+  const grid = gridOf(101, 81, (i: number, j: number) => 100 - Math.hypot(i - 50, j - 40), [0, 0, 100, 80])
   const frozen = Float32Array.from(grid.values)
   const [line] = contourLines(grid, [70])
   expect(line.lines.length).toBe(1)
@@ -45,25 +45,25 @@ test('a cone: one closed line, a disc, a peak small enough to fit inside a cell'
 })
 
 test('a pit is a hole; missing nodes count as below every threshold', () => {
-  const pit = gridOf(41, 41, (i, j) => Math.hypot(i - 20, j - 20))
+  const pit = gridOf(41, 41, (i: number, j: number) => Math.hypot(i - 20, j - 20))
   const [ring] = contourAreas(pit, [10]).map(a => a.geometry)
   expect(ring.coordinates.length).toBe(1)
   expect(ring.coordinates[0].length).toBe(2)
   expect(twice(ring.coordinates[0][1])).toBeLessThan(0)
   expect(area(ring)).toBeCloseTo(1600 - Math.PI * 100, -1)
-  const flat = gridOf(11, 11, (i, j) => (i >= 4 && i <= 6 && j >= 4 && j <= 6 ? -9999 : 5), undefined, -9999)
+  const flat = gridOf(11, 11, (i: number, j: number) => (i >= 4 && i <= 6 && j >= 4 && j <= 6 ? -9999 : 5), undefined, -9999)
   const [hole] = contourAreas(flat, [0])
   // The 3 × 3 missing nodes and the cells round them: a 4 × 4 square less its four corner half cells.
   expect(area(hole.geometry)).toBeCloseTo(100 - 14, 9)
   expect(hole.geometry.coordinates[0].length).toBe(2)
   expect(contourLines(flat, [0])[0].lines).toEqual([])
-  expect(() => contourAreas({width: 1, height: 1, values: [0], bounds: [0, 0, 1, 1]}, [0])).toThrow(RangeError)
+  expect(() => contourAreas({width: 1, height: 1, values: [0], bounds: [0, 0, 1, 1] as [number, number, number, number]}, [0])).toThrow(RangeError)
 })
 
 test('bands partition the grid: shared boundaries, every node in its band', () => {
   const w = 90, h = 60
-  const f = (i, j) => 400 * Math.sin(i / 9) * Math.cos(j / 7) + 3 * i - 2 * j + 150 * Math.sin((i + j) / 13)
-  const grid = gridOf(w, h, (i, j) => (i > 60 && i < 66 && j > 10 && j < 20 ? NaN : f(i, j)), [-30, -10, 59, 49])
+  const f = (i: number, j: number) => 400 * Math.sin(i / 9) * Math.cos(j / 7) + 3 * i - 2 * j + 150 * Math.sin((i + j) / 13)
+  const grid = gridOf(w, h, (i: number, j: number) => (i > 60 && i < 66 && j > 10 && j < 20 ? NaN : f(i, j)), [-30, -10, 59, 49])
   const thresholds = [-1e9, -300, -100, 0, 100, 300]
   const bands = contourBands(grid, thresholds)
   expect(bands.map(b => [b.lower, b.upper])).toEqual(thresholds.map((t, i) => [t, thresholds[i + 1] ?? null]))
@@ -74,7 +74,7 @@ test('bands partition the grid: shared boundaries, every node in its band', () =
   // Each band is the area at its lower threshold less the one at its upper threshold.
   bands.forEach((b, i) => expect(area(b.geometry)).toBeCloseTo(area(areas[i].geometry) - (areas[i + 1] ? area(areas[i + 1].geometry) : 0), 6))
   // A node clearly inside a band's range lies in that band and in no other.
-  const x = i => -30 + 89 * i / (w - 1), y = j => 49 - 59 * j / (h - 1)
+  const x = (i: number) => -30 + 89 * i / (w - 1), y = (j: number) => 49 - 59 * j / (h - 1)
   let checked = 0
   for (let j = 1; j < h - 1; j += 3) for (let i = 1; i < w - 1; i += 3) {
     const v = grid.values[j * w + i]
@@ -93,7 +93,7 @@ const MOLA = 'D:/repo/ochre-atlas/src/map/data/mola-0p5.bin'
 test.skipIf(!existsSync(MOLA))('Mars at 0.5°: bands from MOLA', () => {
   const W = 721, H = 361, d = new Int16Array(gunzipSync(readFileSync(MOLA)).buffer.slice(0)), values = new Float32Array(W * H)
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {const k = j * W + i; values[k] = (i ? values[k - 1] : 0) + d[k] * 20}
-  const grid = {width: W, height: H, values, bounds: [-180, -90, 180, 90]}
+  const grid = {width: W, height: H, values, bounds: [-180, -90, 180, 90] as [number, number, number, number]}
   const thresholds = [-1e9, -4000, -2000, 0, 2000, 4000]
   const started = performance.now()
   const bands = contourBands(grid, thresholds)

@@ -41,7 +41,7 @@ export interface VerifiedFetchOptions {
   /** Hard limit for both the transmitted and the decoded bytes. */
   readonly maximumBytes: number
   readonly signal?: AbortSignal
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   /** Read a Cache Storage copy first; on a hash mismatch evict it and refetch once from the network. */
   readonly cacheStorage?: boolean
   /** Leave gzip bodies encoded. The transmitted hash is still checked. */
@@ -272,7 +272,7 @@ export function retryAfterMs(response: Response, maximumMs = 30_000): number | u
 
 export interface FetchRetryOptions {
   readonly signal?: AbortSignal
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   /** Total attempts including the first (default 2). */
   readonly attempts?: number
   /** Statuses worth another attempt (default 408, 429 and 5xx). */
@@ -338,7 +338,7 @@ export type TextFetchFailure = JsonFetchFailure
 export interface BoundedFetchOptions {
   readonly signal?: AbortSignal
   readonly init?: Omit<RequestInit, 'signal'>
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   /** Largest body (default 32 MiB). */
   readonly maximumBytes?: number
   /** Deadline for the whole fetch, retries and body included. */

@@ -78,3 +78,15 @@ Object.assign(window, {shapePicker, screenShape, pickLine, cells})
 // ?strict: under StrictMode (effects mount, unmount and mount again), for the checks of behaviour, not the counts.
 const maps = <div style={{display: 'flex', gap: 8, alignItems: 'flex-start'}}><div><MapA /></div><MapB /><MapC /></div>
 createRoot(document.getElementById('host')!).render(location.search.includes('strict') ? <React.StrictMode>{maps}</React.StrictMode> : maps)
+
+declare global {
+  interface Window {
+    stats: typeof stats
+    lastA: {projection: import('d3-geo').GeoProjection; camera: import('../../src/core/types').Camera}
+    viewA: {controller: {model: {kind: string}}}
+    cells: typeof cells
+    shapePicker: typeof shapePicker
+    screenShape: typeof screenShape
+    pickLine: typeof pickLine
+  }
+}

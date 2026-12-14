@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     const from = JSON.stringify(join(root, pkg.exports[entry].import))
@@ -24,16 +24,16 @@ async function bundle(entry, symbols) {
 const MARKS = {vercel: 'unbalanced parenthesis', serve: 'application/geo+json', smoke: 'phone-perf.mjs', licensing: 'licensingTemplate:', checks: 'runSiteChecks: no checker', ignore: 'is needed by the build but line'}
 
 test('/bundler takes nothing of ./site', async () => {
-  const code = await bundle('./bundler', null)
+  const code = await bundle('./bundler', null!)
   for (const mark of Object.values(MARKS)) expect(code, mark).not.toContain(mark)
 })
 
 test('one function of ./site brings only its module', async () => {
-  const sizes = {}
+  const sizes: Record<string, number> = {}
   for (const [symbols, keeps] of [[['routeVercel', 'lintVercelConfig'], ['vercel']], [['parseIgnore', 'checkVercelIgnore'], ['ignore']], [['checkLicensing', 'licensingTemplate'], ['licensing']],
-    [['serveVercel'], ['serve', 'vercel']], [['runSmoke'], ['smoke', 'serve', 'vercel']], [null, Object.keys(MARKS)]]) {
-    const code = await bundle('./site', symbols)
-    for (const [module, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} ${module}`).toBe(keeps.includes(module))
+    [['serveVercel'], ['serve', 'vercel']], [['runSmoke'], ['smoke', 'serve', 'vercel']], [null, Object.keys(MARKS)]] as const) {
+    const code = await bundle('./site', symbols!)
+    for (const [module, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} ${module}`).toBe((keeps as readonly string[]).includes(module))
     sizes[symbols?.join(', ') ?? '*'] = gzipSync(code, {level: 9}).length
   }
   console.log('./site probes (gzip B, Node)', JSON.stringify(sizes))
