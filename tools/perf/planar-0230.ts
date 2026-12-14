@@ -10,6 +10,8 @@
 import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import type {Position} from 'geojson'
+import {lcg} from '../../src/core/random'
+import {median as medianOf} from '../../src/perf/stats'
 
 const args = process.argv.slice(2)
 const baseRoot = resolve(args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')) ?? '.local/base')
@@ -22,14 +24,14 @@ const [[oldValidate, newValidate], [oldContours, newContours], [oldShape, newSha
   pair('labels/visible.ts'), pair('overlays/pickShape.ts'), pair('geometry/coast.ts'),
 ])
 
-const median = (xs: number[]) => {const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (xs: number[]) => medianOf(xs)!
 function time(fn: () => unknown, runs = 7) {
   fn()
   const out: number[] = []
   for (let k = 0; k < runs; k++) {const t = performance.now(); fn(); out.push(performance.now() - t)}
   return median(out)
 }
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = lcg
 function star(n: number, cx = 0, cy = 0, r = 10, seed = 1): Position[] {
   const rand = generator(seed), ring: Position[] = []
   for (let k = 0; k < n; k++) {const a = 2 * Math.PI * k / n, d = r * (0.7 + 0.3 * rand()); ring.push([cx + d * Math.cos(a), cy + d * Math.sin(a)])}
