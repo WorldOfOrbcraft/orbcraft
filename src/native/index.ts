@@ -1,0 +1,35 @@
+// orbcraft/native: WebAssembly capability probing and the honest list of what
+// needs it. Importing this entry loads no kernel.
+export {hasWasm, compileWasmUrl} from './compute'
+
+/** One native kernel: the Rust crate, the public entry and functions that run
+ * it, and whether a TypeScript fallback exists. `requires: 'WebAssembly'` with
+ * `fallback: false` means those functions throw where `hasWasm()` is false. */
+export interface NativeKernel {
+  crate: string
+  entry: string
+  functions: readonly string[]
+  requires: 'WebAssembly'
+  fallback: false | string
+  /** 'sync': base64 module compiled on first use; 'async': fetched from a URL. */
+  loading: 'sync' | 'async'
+}
+
+// Plain literals: unused, the table is dropped by tree shaking.
+export const nativeKernels: readonly NativeKernel[] = [
+  {crate: 'native/compute/kernels.rs', entry: 'orbcraft/terrain', functions: ['renderTerrain', 'shadeTerrainPoints', 'diffuseTerrain (orbcraft/simulation)', 'reconstructPlateDrift (orbcraft/simulation)'], requires: 'WebAssembly', fallback: 'renderTerrain and shadeTerrainPoints only: TypeScript (backend \'ts\', automatic without WebAssembly)', loading: 'sync'},
+  {crate: 'native/compute/surface.rs', entry: 'orbcraft/terrain', functions: ['paintSurfaceLayers', 'renderTerrain layers'], requires: 'WebAssembly', fallback: 'surfacePainter (streaming TypeScript; also used for oversized imagery)', loading: 'sync'},
+  {crate: 'native/compute/mesh.rs', entry: 'orbcraft/terrain', functions: ['adaptiveTerrainMesh'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/production.rs', entry: 'orbcraft/production', functions: ['prepare (generated or sampled surface)', 'valueNoiseTerrain (orbcraft/terrain/value-noise)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/raster.rs', entry: 'orbcraft/production', functions: ['render', 'createRenderer', 'quad'], requires: 'WebAssembly', fallback: 'orbcraft/production/gpu (WebGL2 preview; not byte-identical)', loading: 'sync'},
+  {crate: 'native/compute/hex.rs', entry: 'orbcraft/content/hex', functions: ['hexPartition'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/contours.rs', entry: 'orbcraft/data/contours', functions: ['contourLines', 'contourAreas', 'contourBands'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/geometry.rs', entry: 'orbcraft/content', functions: ['region geometry (content/regions)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/regions.rs', entry: 'orbcraft/content', functions: ['topology-ranked simplification and arc encoding (content/simplify, content/encode)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/grid.rs', entry: 'orbcraft/simulation', functions: ['analyzeDrainage', 'illustrativeClimate'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/climate.rs', entry: 'orbcraft/simulation', functions: ['illustrativeClimate'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/ocean.rs', entry: 'orbcraft/simulation', functions: ['createOcean', 'createCirculation'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/gravity.rs', entry: 'orbcraft/simulation', functions: ['advanceGravity'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/sky.rs', entry: 'orbcraft/simulation', functions: ['sphericalScattering'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/graph', entry: 'orbcraft/graph/kernel', functions: ['createGraphKernel'], requires: 'WebAssembly', fallback: false, loading: 'async'},
+]

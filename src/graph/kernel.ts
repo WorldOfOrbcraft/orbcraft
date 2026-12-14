@@ -1,4 +1,5 @@
 import wasmUrl from './graph.wasm?url'
+import {compileWasmUrl} from '../native/compute'
 
 export interface GraphNode {
   id: number
@@ -37,13 +38,8 @@ interface Kernel extends Camera {
 
 let sharedModule: Promise<WebAssembly.Module> | undefined
 
-async function compileKernel() {
-  const response = await fetch(wasmUrl)
-  if (!response.ok) throw Error('Graph WASM returned HTTP ' + response.status)
-  if (typeof WebAssembly.compileStreaming === 'function' && response.headers.get('content-type') === 'application/wasm') {
-    return WebAssembly.compileStreaming(response)
-  }
-  return WebAssembly.compile(await response.arrayBuffer())
+function compileKernel() {
+  return compileWasmUrl(wasmUrl, 'Graph WASM')
 }
 
 function defaultModule() {

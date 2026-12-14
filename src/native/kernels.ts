@@ -1,4 +1,5 @@
-import binary from './kernels.wasm?url&inline'
+import binary from './kernelsBinary'
+import {compiler} from './compute'
 import {gridEditRuns, type ElevationGrid} from '../terrain/grid'
 
 interface KernelExports extends WebAssembly.Exports {
@@ -9,19 +10,16 @@ interface KernelExports extends WebAssembly.Exports {
   rgba_ptr(): number
   diffuse(w: number, h: number, iterations: number, rate: number, noData: number): number
   drift(w: number, h: number, noData: number): number
-  shade(w: number, h: number, noData: number, radius: number, sea: number, exaggeration: number, hillshade: boolean, count: number): void
+  shade(w: number, h: number, noData: number, radius: number, sea: number, exaggeration: number, hillshade: boolean, count: number, stops: number): void
 }
 let uploaded: WeakRef<ElevationGrid> | undefined
 let instance: KernelExports | undefined
+const instantiate = /* @__PURE__ */ compiler<KernelExports>(binary)
 
 // Each realm owns its instance. Inline bytes keep Node, browser and Worker
 // entry points synchronous and independent of a host-specific asset URL.
 export function prepareKernel(grid: ElevationGrid, output: number, args: number, rgba = 0, reuseGrid = false) {
-  if (!instance) {
-    const bytes = Uint8Array.from(atob(binary.slice(binary.indexOf(',') + 1)), c => c.charCodeAt(0))
-    instance = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports as KernelExports
-  }
-  const wasm = instance
+  const wasm = instance ??= instantiate()
   wasm.prepare(grid.values.length, output, args, rgba)
   const memory = wasm.memory.buffer
   const previous = uploaded?.deref()
