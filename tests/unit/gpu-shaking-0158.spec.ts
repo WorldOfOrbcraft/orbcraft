@@ -63,5 +63,6 @@ test('no other entry of the package reaches /gpu, and /gpu reaches no projection
   const reaching = files.filter(file => !named(file).startsWith('gpu') && /["'][./]+(?:gpu\.js|gpu\/)/.test(readFileSync(file, 'utf8')))
   expect(reaching.map(named)).toEqual([])
   const imports = files.filter(file => named(file).startsWith('gpu')).flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)].map(match => match[1]))
-  expect([...new Set(imports.filter(path => !path.includes('gpu/')))]).toEqual(['../core/types.js'])
+  // Since 0.23 loadGlslInverse is derived from the by-id folder; the build adds its few-hundred-byte loader helper.
+  expect([...new Set(imports.filter(path => !path.includes('gpu/') && !path.endsWith('_rolldown_dynamic_import_helper.js')))]).toEqual(['../core/types.js'])
 })

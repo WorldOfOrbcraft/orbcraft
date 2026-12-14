@@ -1,21 +1,20 @@
 import type {Production, Recipe} from './scene'
 import {shotAt} from './timeline'
+import {glslLight} from './light'
+import {compactSurface, glslOct} from './gpuVertices'
 
-const vertex = `#version 300 es
+const vertex = (compact: boolean) => `#version 300 es
 layout(location=0) in vec3 position;
-layout(location=1) in vec3 normal;
+layout(location=1) in ${compact ? 'vec2' : 'vec3'} normal;
 layout(location=2) in vec3 color;
 uniform mat3 view;
-uniform vec3 scale;
+uniform vec4 scale;
 out vec3 lit;
+${glslLight}${compact ? glslOct : ''}
 void main() {
   vec3 xyz = (view * position) * scale.z;
-  gl_Position = vec4(xyz.xy * scale.xy, -0.99 * xyz.z, 1.);
-  vec3 n = view * normal;
-  float sun = max(0., dot(n, vec3(-.68,.44,.586)));
-  float rim = pow(max(0.,1.-xyz.z),3.) * (.13+.87*sun);
-  float glint = color.b > color.r*1.5 ? 90.*pow(max(0.,dot(n,vec3(-.382,.247,.89))),60.) : 0.;
-  lit = color * (.13+1.03*sqrt(sun)) + (rim*vec3(85.,149.,218.)+glint)/255.;
+  gl_Position = vec4(xyz.xy * scale.xy * vec2(1., scale.w), -0.99 * xyz.z, 1.);
+  lit = orbcraftLight(view * ${compact ? 'orbcraftOctDecode(normal)' : 'normal'}, color, xyz.z);
 }`
 const fragment = `#version 300 es
 precision highp float;
@@ -30,19 +29,13 @@ void main() {
 const space = `#version 300 es
 precision highp float;
 precision highp int;
-uniform vec3 viewport;
+uniform vec4 viewport;
 uniform uint seed;
 out vec4 pixel;
+${glslLight}
 void main() {
-  vec2 p = vec2(gl_FragCoord.x, viewport.y-gl_FragCoord.y)-.5;
-  vec2 uv = (p-.5*viewport.xy)/viewport.z;
-  float glow = 1./(1.+18.*abs(dot(uv,uv)-1.));
-  uint h = seed ^ (uint(p.x)+uint(p.y)*uint(viewport.x));
-  h = (h^(h>>16))*0x7feb352du;
-  h = (h^(h>>15))*0x846ca68bu;
-  h ^= h>>16;
-  float star = h < 6500000u ? 35.+float(h&127u) : 0.;
-  pixel = vec4((vec3(3.,7.,17.)+star+glow*vec3(10.,32.,64.))/255.,1.);
+  vec2 p = vec2(gl_FragCoord.x, viewport.w > 0. ? viewport.y-gl_FragCoord.y : gl_FragCoord.y)-.5;
+  pixel = vec4(orbcraftSpace(p, viewport.xyz, seed),1.);
 }`
 
 function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
@@ -65,10 +58,53 @@ function link(gl: WebGL2RenderingContext, vs: string, fs: string) {
   } catch (error) {gl.deleteProgram(program); throw error}
 }
 
+export interface GpuRendererOptions {
+  /**
+   * Keep the drawing buffer between frames (the 0.22 behaviour). Off by default since 0.23: a frame is read in the
+   * task that drew it (`read`, `stream`, `new VideoFrame(canvas)`), and the compositor no longer copies it.
+   */
+  preserveDrawingBuffer?: boolean
+  /**
+   * Vertex layout. 'float' (default): exact, 27 bytes a vertex and uint32 indices. 'compact': 16 bytes a vertex (snorm16
+   * position over the extent, octahedral normal) and uint16 indices when they fit, 22–45 % less GPU memory for a few
+   * milliseconds of packing on the CPU and a position error of at most extent / 65534 (docs/gpu-0230.md).
+   */
+  vertices?: 'compact' | 'float'
+  /** Multisampling of the canvas. Default true. */
+  antialias?: boolean
+}
+export interface DrawOptions {
+  /** Draw upside down, so that `readPixels` returns rows top to bottom. */
+  flipY?: boolean
+}
+export interface StreamOptions {
+  signal?: AbortSignal
+  settings?: Recipe
+}
+export interface GpuRenderer {
+  readonly backend: 'webgl2'
+  readonly width: number
+  readonly height: number
+  /** GPU memory of the surface buffers, bytes. */
+  readonly surfaceBytes: number
+  draw(frame?: number, settings?: Recipe, options?: DrawOptions): void
+  /** Draw a frame and copy it synchronously, rows top to bottom (RGBA, straight alpha). */
+  read(frame?: number, out?: Uint8Array, settings?: Recipe): Uint8Array
+  /**
+   * Draw `frames` in order and hand each to `onFrame`, rows top to bottom, yielding between frames. The array passed to
+   * `onFrame` is reused once its promise settles. (Pixel-pack buffers with fences were measured slower in Chromium:
+   * docs/gpu-0230.md.)
+   */
+  stream(frames: Iterable<number>, onFrame: (pixels: Uint8Array, frame: number) => void | Promise<void>, options?: StreamOptions): Promise<void>
+  dispose(): void
+}
+
 /** Owns a dedicated canvas. Upload the immutable surface once, then only change camera uniforms. */
-export function createGpuRenderer(canvas: HTMLCanvasElement, scene: Production) {
-  const gl = canvas.getContext('webgl2',{antialias:true,alpha:true,premultipliedAlpha:false,preserveDrawingBuffer:true})
+export function createGpuRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, scene: Production, options: GpuRendererOptions = {}): GpuRenderer | null {
+  const gl = canvas.getContext('webgl2',{antialias:options.antialias ?? true,alpha:true,premultipliedAlpha:false,
+    preserveDrawingBuffer:options.preserveDrawingBuffer ?? false}) as WebGL2RenderingContext | null
   if (!gl) return null
+  const compact = options.vertices === 'compact'
   const buffers: WebGLBuffer[] = [], programs: WebGLProgram[] = []
   const vao = gl.createVertexArray()
   if (!vao) throw Error('Cannot allocate vertex array')
@@ -82,53 +118,93 @@ export function createGpuRenderer(canvas: HTMLCanvasElement, scene: Production) 
     buffers.forEach(b => gl!.deleteBuffer(b))
     programs.forEach(p => gl!.deleteProgram(p))
   }
+  const allocate = (target: number, data: AllowSharedBufferSource) => {
+    const buffer = gl.createBuffer()
+    if (!buffer) throw Error('Cannot allocate surface buffer')
+    buffers.push(buffer)
+    gl.bindBuffer(target,buffer)
+    gl.bufferData(target,data,gl.STATIC_DRAW)
+    return data.byteLength
+  }
   try {
-    const planet = link(gl,vertex,fragment)
+    const planet = link(gl,vertex(compact),fragment)
     programs.push(planet)
     const sky = link(gl,fullscreen,space)
     programs.push(sky)
-    const {positions,normals,colors,indices} = scene.mesh
     gl.bindVertexArray(vao)
-    for (const [i,data] of [positions,normals,colors,indices].entries()) {
-      const buffer = gl.createBuffer()
-      if (!buffer) throw Error('Cannot allocate surface buffer')
-      buffers.push(buffer)
-      const target = i === 3 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER
-      gl.bindBuffer(target,buffer)
-      gl.bufferData(target,data,gl.STATIC_DRAW)
-      if (i < 3) {
+    let surfaceBytes = 0, indexType: number, indexCount: number
+    if (compact) {
+      const surface = compactSurface(scene.mesh,scene.extentM)
+      surfaceBytes += allocate(gl.ARRAY_BUFFER,surface.vertices)
+      // Four components everywhere: D3D11 has no three-component 16- or 8-bit vertex formats, and ANGLE converts those.
+      for (const [i,size,type,offset] of [[0,4,gl.SHORT,0],[1,2,gl.SHORT,8],[2,4,gl.UNSIGNED_BYTE,12]] as const) {
+        gl.enableVertexAttribArray(i)
+        gl.vertexAttribPointer(i,size,type,true,16,offset)
+      }
+      surfaceBytes += allocate(gl.ELEMENT_ARRAY_BUFFER,surface.indices)
+      indexType = surface.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT
+      indexCount = surface.indices.length
+    } else {
+      const {positions,normals,colors,indices} = scene.mesh
+      for (const [i,data] of [positions,normals,colors].entries()) {
+        surfaceBytes += allocate(gl.ARRAY_BUFFER,data)
         gl.enableVertexAttribArray(i)
         gl.vertexAttribPointer(i,3,i === 2 ? gl.UNSIGNED_BYTE : gl.FLOAT,i === 2,0,0)
       }
+      surfaceBytes += allocate(gl.ELEMENT_ARRAY_BUFFER,indices)
+      indexType = gl.UNSIGNED_INT
+      indexCount = indices.length
     }
+    gl.bindVertexArray(null)
     if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL surface upload failed')
     const view = gl.getUniformLocation(planet,'view'), scale = gl.getUniformLocation(planet,'scale')
     const viewport = gl.getUniformLocation(sky,'viewport'), seed = gl.getUniformLocation(sky,'seed')
-    const draw = (frame = 0, settings: Recipe = scene.settings) => {
+    const matrix = new Float32Array(9)
+    const draw = (frame = 0, settings: Recipe = scene.settings, drawOptions: DrawOptions = {}) => {
       if (disposed || gl.isContextLost()) throw Error('WebGL renderer unavailable')
       const shot = shotAt(settings,frame)
       const lon = shot.longitude*Math.PI/180, lat = shot.latitude*Math.PI/180
       const a = Math.cos(lon), b = Math.sin(lon), c = Math.cos(lat), d = Math.sin(lat)
       const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, radius = Math.min(w,h)*shot.fill/2
+      const flip = drawOptions.flipY ? -1 : 1
       gl.viewport(0,0,w,h)
       gl.clearColor(0,0,0,0)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       if (settings.background === 'space') {
         gl.disable(gl.DEPTH_TEST)
+        gl.disable(gl.CULL_FACE)
         gl.bindVertexArray(null)
         gl.useProgram(sky)
-        gl.uniform3f(viewport,w,h,radius)
+        gl.uniform4f(viewport,w,h,radius,flip)
         gl.uniform1ui(seed,settings.seed)
         gl.drawArrays(gl.TRIANGLES,0,3)
       }
       gl.enable(gl.DEPTH_TEST)
       gl.enable(gl.CULL_FACE)
+      gl.frontFace(flip > 0 ? gl.CCW : gl.CW)
       gl.bindVertexArray(vao)
       gl.useProgram(planet)
-      gl.uniformMatrix3fv(view,false,[a,-b*d,b*c,0,c,d,-b,-a*d,a*c])
-      gl.uniform3f(scale,2*radius/w,2*radius/h,1/scene.extentM)
-      gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0)
+      matrix.set([a,-b*d,b*c,0,c,d,-b,-a*d,a*c])
+      gl.uniformMatrix3fv(view,false,matrix)
+      gl.uniform4f(scale,2*radius/w,2*radius/h,compact ? 1 : 1/scene.extentM,flip)
+      gl.drawElements(gl.TRIANGLES,indexCount,indexType,0)
+      gl.bindVertexArray(null)
     }
-    return {draw,dispose}
+    const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight, size = width*height*4
+    const read = (frame = 0, out = new Uint8Array(size), settings: Recipe = scene.settings) => {
+      if (out.length !== size) throw RangeError('Invalid target length')
+      draw(frame,settings,{flipY:true})
+      gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,out)
+      return out
+    }
+    const stream = async (frames: Iterable<number>, onFrame: (pixels: Uint8Array, frame: number) => void | Promise<void>, streamOptions: StreamOptions = {}) => {
+      const pixels = new Uint8Array(size)
+      for (const frame of frames) {
+        streamOptions.signal?.throwIfAborted()
+        read(frame,pixels,streamOptions.settings)
+        await onFrame(pixels,frame)
+      }
+    }
+    return {backend:'webgl2',width,height,surfaceBytes,draw,read,stream,dispose}
   } catch (error) {dispose(); throw error}
 }
