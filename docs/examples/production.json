@@ -1,0 +1,18 @@
+[
+  {
+    "name": "pelagos",
+    "settings": {"seed": 38, "segments": 384, "width": 1280, "height": 720, "seconds": 8, "fps": 30, "longitude": -42, "latitude": 24, "seaLevelM": -480, "exaggeration": 16},
+    "formats": ["quad", "png", "mp4", "glb"]
+  },
+  {
+    "name": "rime",
+    "settings": {
+      "seed": 9, "palette": "ice", "background": "transparent", "width": 1024, "height": 1024, "latitude": -26,
+      "edits": [
+        {"mode": "raise", "longitude": 12, "latitude": -22, "radiusM": 1100000, "strengthM": 9000},
+        {"mode": "lower", "longitude": 12, "latitude": -22, "radiusM": 670000, "strengthM": 13500}
+      ]
+    },
+    "formats": ["png", "glb", "obj"]
+  }
+]

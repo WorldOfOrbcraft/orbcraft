@@ -1,4 +1,5 @@
 import {geoDistance, geoArea} from 'd3-geo'
+import {brushHeight} from './brushHeight'
 import type {LonLat, Planet, VectorFeature} from '../core/types'
 import {gridEditRuns, recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
 export interface TerrainBrush {radiusM: number; strengthM: number; mode: 'raise' | 'lower' | 'flatten'; targetM?: number}
@@ -34,8 +35,7 @@ function dab(grid: ElevationGrid, planet: Planet, center: LonLat, brush: Terrain
         if (!Number.isFinite(value) || value === grid.noData) continue
         const distance = geoDistance(center, [west + x / (grid.width - 1) * (east - west), latitude]) * planet.radiusM
         if (distance >= brush.radiusM) continue
-        const delta = brush.strengthM * (1 - distance / brush.radiusM) ** 2, target = (brush.targetM ?? 0) - value
-        const next = Math.fround(value + (brush.mode === 'flatten' ? Math.sign(target) * Math.min(Math.abs(target), delta) : brush.mode === 'raise' ? delta : -delta))
+        const next = brushHeight(value, distance, brush)
         if (Object.is(next, value)) continue
         values ??= working ?? grid.values.slice()
         values[i] = next

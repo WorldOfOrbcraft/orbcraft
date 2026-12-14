@@ -20,6 +20,14 @@
     "patches"
   ],
   "exports": {
+    "./production": {
+      "types": "./dist/types/production/index.d.ts",
+      "import": "./dist/production.js"
+    },
+    "./production/node": {
+      "types": "./dist/types/production/node.d.ts",
+      "import": "./dist/production-node.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
@@ -585,6 +593,7 @@
     "procedural-planets@0.5.1": "patches/procedural-planets@0.5.1.patch"
   },
   "bin": {
+    "orbcraft-produce": "scripts/produce.mjs",
     "orbcraft-compat": "scripts/itowns-compat.mjs",
     "orbcraft-assets": "scripts/assets.mjs",
     "orbcraft-phone-perf": "scripts/phone-perf.mjs",
