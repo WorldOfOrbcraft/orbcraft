@@ -56,8 +56,51 @@ console.log(tide, sky.radiance, sky.transmittance)
 - **潮汐**。`equilibriumTideM` 接收天体半径、表面重力、地表外法线和同一坐标系下的引潮天体相对位置。每项为 GmR²(3cos²ψ−1)/(2gd³)，单位米，零点为球面平均值。假定刚性天体上的全球平衡海洋，忽略海岸、海深、相位延迟、耗散与固体响应。参见[平衡潮推导](https://courses.seas.harvard.edu/climate/eli/Courses/EPS131/Sources/more/Tides/equilibrium-tides.pdf)。
 - **天空**。`skyScattering` 的三个角依次为恒星高度、视线高度和相对方位角，单位度。沿视线和入射路径分别积分指数密度，包含行星遮光、瑞利散射与 Henyey–Greenstein 气溶胶相函数。返回每单位入射辐照度的线性 RGB 辐亮度及视线透过率。默认两条路径各 24 个中点样本，可选 1–256。接近地平线时可提高采样数比较结果。参见 [Bruneton 大气散射计算](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html)。
 
+## 从引潮力到海流
+
+观测页中的「平衡潮位」给出引潮势对应的全球平衡高度。「海盆中心潮位」则来自局部海水的运动。封闭海盆内只有引潮势的空间差异能驱动水流。两项读数的参考面和响应时间不同。
+
+```ts
+import { createOcean } from '@dajiaohuang/orbcraft/simulation'
+
+const ocean = createOcean({
+  width: 3, height: 2, cellM: 1000, gravityMps2: 9.8,
+  depthM: [30, 25, 0, 30, 25, 20],
+  coriolisPerS: 0.0001, dragPerS: 1 / 18000
+})
+const dt = Math.min(10, ocean.maxStepS)
+for (let i = 0; i < 60; i++) {
+  const force = 0.1 * Math.cos(2 * Math.PI * (i + 0.5) * dt / 43200)
+  ocean.step(dt, [0, force, 0, 0, force, 2 * force])
+}
+const { levelM, eastMps, northMps } = ocean.snapshot()
+console.log(levelM[0], eastMps[0], northMps[0])
+```
+
+- **网格**。局部平面正方形网格，行从南向北，列从西向东。与北行在前的高程栅格对接时要翻转行序。水深为正，0 表示陆地。外边及陆地禁止通流。可在第二个参数传入初始水位，默认静水、零流速。
+- **推进**。在格心保存水位，在东边和北边保存法向速度。每步使用中间时刻的平衡潮场，按四阶 Runge–Kutta 推进线性浅水方程。步长单位为秒，不超过 `maxStepS`。外部强迫变化快时还需缩短步长。快照是副本。交错网格原理见 [MITgcm 连续性方程](https://mitgcm.readthedocs.io/_/downloads/en/latest/pdf/#page=71)。
+- **回放**。示例用 15 × 9 个虚构水格与陆格，每格 60 km，从时间轴起点前 12 小时起算，每 240 秒保存状态。倒放和跳转按相邻快照插值。换纬度或引力模型时重算历史。初始静水产生的暂态可能仍然存在。
+- **边界**。该模型只求深度平均的水平速度和小振幅水位变化。固定海岸、固定科里奥利参数、线性底摩擦。未模拟三维分层、风应力、非线性平流、干湿转换或开放海域边界。
+
+## 分解多次散射
+
+在「近黄昏」暂停，切换散射阶数。高阶散射增加天空漫射光，同一视线的直射透过率保持不变。绿光占比是第二阶起的辐亮度之和除以总辐亮度。无光或关闭大气时显示横线。
+
+```ts
+import { multipleScattering } from '@dajiaohuang/orbcraft/simulation'
+
+const result = multipleScattering({
+  radiusM: 6.4e6, heightM: 80000,
+  rayleighScaleM: 8000, aerosolScaleM: 1500,
+  rayleighRGB: [5.8e-6, 13.5e-6, 33.1e-6], aerosolPerM: 1.4e-5, asymmetry: 0.76
+}, 5, 30, 90, 4, 48)
+console.log(result.byOrder, result.radiance, result.transmittance)
+```
+
+前三个角的含义与 `skyScattering` 一致，随后是总阶数（1–16，默认 4）和采样数（1–256，默认 24）。`byOrder[0]` 完全沿用单次散射。高阶项采用分层大气近似，用八个方向余弦采样传播上一阶的角平均源项。入射和最终出射光路考虑球面曲率，层间漫射传播使用平行平面，按各向同性重新分配光能。地面为黑色吸收边界。结果为线性 RGB，未计地面反射和偏振。参考 [6S 逐次散射方法](https://salsa.umd.edu/files/6S_Manual_Part_2.pdf#page=78)。
+
 ## 适用范围
 
-固定椭圆轨道要求 `0 ≤ e < 1`。独立二体模式忽略多体摄动。两种模式均忽略光行时和自转轴进动。遮挡采用小视角平面圆盘相交，忽略临边昏暗、大气折射与地形。天空背景只采样视野中心方向，用观测站的未遮挡比例近似调光，未追踪月影在大气中的空间变化，也没有多次散射。画面光晕只辅助识别位置。不要用演示参数预测真实日食或潮汐。
+固定椭圆轨道要求 `0 ≤ e < 1`。独立二体模式忽略多体摄动。两种模式均忽略光行时和自转轴进动。遮挡采用小视角平面圆盘相交，忽略临边昏暗、大气折射与地形。天空背景只采样视野中心方向，用观测站的未遮挡比例近似调光，未追踪月影在大气中的空间变化。画面光晕只辅助识别位置。不要用演示参数预测真实日食或潮汐。
 
 时间控制与观测方式参考 [SpaceEngine 功能介绍](https://spaceengine.org/)。轨道平面位置与旋转约定参考 [JPL 行星近似位置算法](https://ssd.jpl.nasa.gov/planets/approx_pos.html)。本例未使用其行星参数表。
