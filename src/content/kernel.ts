@@ -442,3 +442,37 @@ export function groupBy(keys: Int32Array, count: number, groups: number): {start
   for (let i = 0; i < count; i++) if (keys[i] >= 0) items[next[keys[i]]++] = i
   return {start, items}
 }
+
+// Adjacency, topology checks and arc construction can share a read-only index.
+// Retain one moderate layer. Check all coordinates and ring ownership before
+// reuse because callers may edit a source array in place.
+let previous: {layer:WeakRef<object>; tolerance:number; index:RingIndex} | undefined
+export function sharedRingIndex(layers:readonly {regions:readonly Region[]}[], tolerance:number): RingIndex {
+  if(layers.length!==1) return indexRings(layers,tolerance)
+  const layer=layers[0]
+  if(previous?.layer.deref()===layer && previous.tolerance===tolerance){
+    const {index}=previous
+    let r=0,at=0
+    scan: for(let g=0;g<layer.regions.length;g++){
+      const polygons=polygonsOf(layer.regions[g])
+      for(let p=0;p<polygons.length;p++) for(let h=0;h<polygons[p].length;h++){
+        const ring=polygons[p][h],n=openLength(ring)
+        if(index.ringRegion[r]!==g || index.ringPolygon[r]!==p || index.ringHole[r]!==h ||
+          index.start[r+1]-index.start[r]!==n){r=-1;break scan}
+        for(let k=0;k<n;k++){
+          // A vertex merged by tolerance may differ from its representative.
+          // In that case rebuild instead of retaining a second source copy.
+          const v=index.vertex[at++]
+          if(!Object.is(index.vertices.x[v],ring[k][0]) || !Object.is(index.vertices.y[v],ring[k][1])){r=-1;break scan}
+        }
+        r++
+      }
+    }
+    if(r===index.rings) return index
+  }
+  const index=indexRings(layers,tolerance)
+  if(index.vertex.length>=1024 && index.vertex.length<=131072 && index.rings<=131072){
+    previous={layer:new WeakRef(layer),tolerance,index}
+  }
+  return index
+}

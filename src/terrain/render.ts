@@ -1,7 +1,7 @@
 import {surfaceBatch} from './surface'
 import type {SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
-import {visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
+import {defaultRasterCache, visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {prepareKernel} from '../native/kernels'
 import type {ElevationGrid} from './grid'
@@ -19,6 +19,7 @@ export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFra
   const projection = createProjection(frame.projection, frame.camera, frame.viewport)
   const batch=layers.length?surfaceBatch(rgba,layers):undefined
   const surface=batch?.paint
+  cache ??= defaultRasterCache(frame.projection)
   const key = cache && JSON.stringify([frame.camera.latitude, frame.camera.longitude, frame.camera.zoom])
   if (!grid) {
     if (surface) visitProjectedPixels(projection, frame.projection, frame, (offset, p) => surface(rgba, offset, p), cache, key)

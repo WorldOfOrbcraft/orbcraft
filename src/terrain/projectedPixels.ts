@@ -1,18 +1,42 @@
+import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
-import {invertPoint, visiblePointProjector} from '../core/projection'
-import type {LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
+import {createProjection, invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
+import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
 
-interface RasterView {viewport: Viewport; width: number; height: number}
+interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
 type PixelVisitor = (offset: number, point: LonLat) => void
 
 /** One projection lookup per output pixel, shared by all raster painters. */
-function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor) {
+function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor, builtIn=false) {
   const visible = visiblePointProjector(projection)
+  // On these maps an unrotated parallel is a horizontal line with
+  // longitude linear in x. Establish its extent once per row, independent
+  // of camera rotation. Keep the full clip/round-trip test at the edges.
+  const rowMap = builtIn && frame.camera && projection.scale()<1e6 &&
+    (kind==='natural-earth'||kind==='equal-earth'||kind==='equirectangular')
+    ? createProjection(kind,{longitude:0,latitude:0,zoom:frame.camera.zoom},frame.viewport) : undefined
+  const centre=frame.viewport.width/2
   const pixel: Pixel = [0,0]
   for (let y = 0; y < frame.height; y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
+    let interior=0
+    if(rowMap?.invert){
+      const middle=rowMap.invert([centre,pixel[1]])
+      if(middle && Math.abs(middle[1])<89.99){
+        const edge=rowMap([180,middle[1]])
+        if(edge && Math.abs(edge[1]-pixel[1])<1e-6) interior=edge[0]-centre-.5
+      }
+    }
     for (let x = 0; x < frame.width; x++) {
       pixel[0] = (x + .5) * frame.viewport.width / frame.width
+      if(Math.abs(pixel[0]-centre)<interior){
+        const p=projection.invert!(pixel)
+        if(p && Number.isFinite(p[0]) && Math.abs(p[1])<89.99){
+          p[0]=wrapLongitude(p[0])
+          visit((y*frame.width+x)*4,p)
+          continue
+        }
+      }
       const point = invertPoint(projection, kind, pixel, visible)
       if (point) visit((y * frame.width + x) * 4, point)
     }
@@ -36,7 +60,7 @@ export class RasterProjectionCache {
     if (viewKey !== this.key) {
       this.key = viewKey
       this.coordinates = undefined
-      return scan(projection, kind, frame, visit)
+      return scan(projection, kind, frame, visit,this===repeatedView)
     }
     if (this.coordinates) {
       const coordinates = this.coordinates, point: LonLat = [0,0]
@@ -48,14 +72,22 @@ export class RasterProjectionCache {
       return
     }
     const length = frame.width * frame.height * 2
-    if (length * Float64Array.BYTES_PER_ELEMENT > this.maxBytes) return scan(projection, kind, frame, visit)
+    if (length * Float64Array.BYTES_PER_ELEMENT > this.maxBytes) return scan(projection, kind, frame, visit,this===repeatedView)
     const coordinates = new Float64Array(length).fill(NaN)
     scan(projection, kind, frame, (offset, point) => {
       coordinates[offset / 2] = point[0]; coordinates[offset / 2 + 1] = point[1]
       visit(offset,point)
-    })
+    },this===repeatedView)
     this.coordinates = coordinates
   }
+}
+
+// Share one bounded lookup only for built-in views created by the terrain
+// painters. Custom projections may have mutable clipping outside the camera.
+let repeatedView: RasterProjectionCache | undefined
+export function defaultRasterCache(kind: ProjectionId) {
+  if (!(coreProjectionIds as readonly string[]).includes(kind)) return undefined
+  return repeatedView ??= new RasterProjectionCache()
 }
 
 export function visitProjectedPixels(projection: GeoProjection, kind: ProjectionId, frame: RasterView,

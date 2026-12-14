@@ -56,6 +56,8 @@ console.log(sampleElevation(grid, -1, 1, 'nearest'))
 
 组合高程、网格、投影缓存和晕渲。相机变化后重新评估投影，避免重复读取源数据。
 
+使用五种内置投影时，`renderTerrain` 和 `paintSurfaceLayers` 默认共享最近一个视角的像素坐标表。首次绘制直接计算，第二次连续绘制同一视角时建表，后续帧复用。缓存上限为 16 MiB，视口、输出尺寸、相机或投影变化时失效。每次绘制仍会读取当前图层数据。自定义投影不使用这份共享缓存。需要独立管理内存时可向 `renderTerrain` 传入自己的 `RasterProjectionCache`。
+
 `recordGridEdit(grid: ElevationGrid, base: ElevationGrid, runs: readonly GridRun[]): ElevationGrid`
 
 <details><summary>展开 38 个导出名称</summary>
