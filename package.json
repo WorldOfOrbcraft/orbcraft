@@ -491,7 +491,6 @@
     "build:standalone": "bun run build && bun scripts/copy-packs.mjs"
   },
   "dependencies": {
-    "@mapbox/martini": "^0.2.0",
     "@types/d3-geo": "^3.1.0",
     "@types/geojson": "^7946.0.16",
     "d3-geo": "3.1.2",
@@ -548,6 +547,7 @@
     }
   },
   "devDependencies": {
+    "@mapbox/martini": "^0.2.0",
     "3d-tiles-renderer": "^0.5.4",
     "@mapbox/vector-tile": "2.0.5",
     "@openglobus/og": "^0.28.7",

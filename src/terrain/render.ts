@@ -1,4 +1,4 @@
-import {surfacePainter} from './surface'
+import {surfaceBatch} from './surface'
 import type {SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
@@ -17,10 +17,12 @@ export interface TerrainFrame {
 export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFrame, layers: readonly SurfaceLayer[] = [], cache?: RasterProjectionCache, reuseGrid = false): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(frame.width * frame.height * 4)
   const projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const surface = layers.length ? surfacePainter(layers) : undefined
+  const batch=layers.length?surfaceBatch(rgba,layers):undefined
+  const surface=batch?.paint
   const key = cache && JSON.stringify([frame.camera.latitude, frame.camera.longitude, frame.camera.zoom])
   if (!grid) {
     if (surface) visitProjectedPixels(projection, frame.projection, frame, (offset, p) => surface(rgba, offset, p), cache, key)
+    batch?.finish()
     return rgba
   }
   // Keep projection/clipping in D3. Send only visible coordinates in bounded
@@ -53,5 +55,6 @@ export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFra
     if (count === capacity) flush()
   }, cache, key)
   if (count) flush()
+  batch?.finish()
   return rgba
 }

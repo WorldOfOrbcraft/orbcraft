@@ -1,7 +1,8 @@
+import {geometryKernel} from '../native/geometry'
 import earcut from 'earcut'
 import type {Position} from 'geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
-import {EdgeTable, groupBy, indexRings, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, VertexTable, type Ring, type RingIndex} from './kernel'
+import {EdgeTable, groupBy, indexRings, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
 
 /**
  * Region partitions: seamless polygons with shared edges. Topology is checked in the frame's
@@ -250,35 +251,22 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
         note(Math.min(o1, o2), Math.max(o1, o2), 1, {region: regions[g1].id, other: regions[g2].id, kind: 't-junction', message: `vertex lies on a boundary edge of ${regions[g2].id} without a matching vertex`})
       }
     }
-    for (let c = 0, cells = grid.nx * grid.ny; c < cells; c++) {
-      const from = grid.start[c], to = grid.start[c + 1]
-      for (let i = from; i < to; i++) {
-        const s = items[i], sa = s * 4, ax = coords[sa], ay = coords[sa + 1], bx = coords[sa + 2], by = coords[sa + 3]
-        const su = table.lo[s], sv = table.hi[s]
-        for (let j = i + 1; j < to; j++) {
-          const t = items[j]
-          // Edges that share a vertex cannot cross properly.
-          if (table.lo[t] === su || table.lo[t] === sv || table.hi[t] === su || table.hi[t] === sv) continue
-          const ta = t * 4, cx = coords[ta], cy = coords[ta + 1], dx = coords[ta + 2], dy = coords[ta + 3]
-          const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
-          if (!((d1 > eps && d2 < -eps) || (d1 < -eps && d2 > eps))) continue
-          const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
-          if ((d3 > eps && d4 < -eps) || (d3 < -eps && d4 > eps)) crossing(s, t)
-        }
+    const cells=grid.nx*grid.ny
+    const hits=geometryKernel(1,4+6*edges+cells+1+items.length+3*vertices.count,data=>{
+      data.set([edges,cells,eps,tolerance])
+      let at=4
+      for(const arr of [coords,table.lo.subarray(0,edges),table.hi.subarray(0,edges),grid.start,items]){
+        data.set(arr,at)
+        at+=arr.length
       }
-    }
-    for (let v = 0; v < vertices.count; v++) {
-      if (!hasEdge[v]) continue
-      const px = vertices.x[v], py = vertices.y[v], c = grid.cellOf(px, py)
-      for (let j = grid.start[c], to = grid.start[c + 1]; j < to; j++) {
-        const t = items[j]
-        if (table.lo[t] === v || table.hi[t] === v) continue
-        const ta = t * 4, ax = coords[ta], ay = coords[ta + 1], ex = coords[ta + 2] - ax, ey = coords[ta + 3] - ay
-        const side = ex * (py - ay) - ey * (px - ax), square = ex * ex + ey * ey
-        if ((side < 0 ? -side : side) > tolerance * Math.sqrt(square)) continue
-        const along = ((px - ax) * ex + (py - ay) * ey) / square
-        if (along > 1e-9 && along < 1 - 1e-9) touching(v, t)
+      for(let v=0;v<vertices.count;v++){
+        const x=vertices.x[v],y=vertices.y[v]
+        data[at++]=x;data[at++]=y;data[at++]=hasEdge[v]?grid.cellOf(x,y):-1
       }
+    })
+    for(let i=0;i<hits.length;i+=3){
+      if(hits[i]) touching(hits[i+1],hits[i+2])
+      else crossing(hits[i+1],hits[i+2])
     }
     for (const {problem} of [...found.values()].sort((p, q) => p.first - q.first || p.second - q.second || p.rank - q.rank)) {
       reported.add(keyOf(problem)); problems.push(problem)
@@ -365,40 +353,16 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
  */
 export function snapRegionLayer(layer: RegionLayer, tolerance: number): RegionLayer {
   // Representatives in cells four tolerances wide; a vertex joins the first one within the tolerance.
-  const cell = tolerance * 4
-  const cells = new VertexTable(1)
-  const lists: number[][] = []
-  const sx: number[] = [], sy: number[] = []
-  const snap = (px: number, py: number): number => {
-    const cx = Math.floor(px / cell), cy = Math.floor(py / cell)
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const id = cells.find(cx + dx, cy + dy)
-      if (id < 0) continue
-      const list = lists[id]
-      for (let k = 0; k < list.length; k++) {
-        const ex = sx[list[k]] - px, ey = sy[list[k]] - py
-        if (Math.sqrt(ex * ex + ey * ey) <= tolerance) return list[k]
-      }
-    }
-    const id = cells.add(cx, cy)
-    ;(lists[id] ??= []).push(sx.length)
-    sx.push(px); sy.push(py)
-    return sx.length - 1
-  }
-  let total = 0
-  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) {
-    const n = openLength(ring)
-    total += n
-    for (let i = 0; i < n; i++) snap(ring[i][0], ring[i][1])
-  }
-  // Every ring vertex as its representative; a later, closer cell may now answer first, as it always did.
-  const rep = new Int32Array(total)
-  let at = 0
-  for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) for (let i = 0, n = openLength(ring); i < n; i++) rep[at++] = snap(ring[i][0], ring[i][1])
-
+  const points:number[]=[]
+  for(const region of layer.regions) for(const polygon of polygonsOf(region)) for(const ring of polygon)
+    for(let i=0,n=openLength(ring);i<n;i++) points.push(ring[i][0],ring[i][1])
+  const total=points.length/2
+  const result=geometryKernel(0,1+points.length,data=>{data[0]=tolerance;data.set(points,1)})
+  const half=(result.length+total)/2
+  const rep=result.subarray(0,total),sx=result.subarray(total,half),sy=result.subarray(half)
+  let at=0
   // Distinct segments in a grid; each representative is offered to the segments of its cell.
   const table = new EdgeTable(Math.max(256, total >> 1))
-  at = 0
   for (const region of layer.regions) for (const polygon of polygonsOf(region)) for (const ring of polygon) {
     const n = openLength(ring)
     for (let i = 0; i < n; i++) {

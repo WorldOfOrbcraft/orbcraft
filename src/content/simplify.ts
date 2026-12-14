@@ -1,3 +1,4 @@
+import {arcKernel} from '../native/regions'
 import type {RegionLayer} from './types'
 import {SegmentGrid, VertexTable} from './kernel'
 import type {TopologyOptions} from './regions'
@@ -19,54 +20,6 @@ export interface DetailLevels {
   ranks: Uint8Array[]
   /** Points kept at each level, and the chords that were given points back to keep the partition valid. */
   stats: {level: number; tolerance: number; points: number; repairs: number}[]
-}
-
-let stackI = new Int32Array(1024), stackJ = new Int32Array(1024), stackCap = new Float64Array(1024)
-/**
- * Squared Douglas–Peucker significance of every point of an arc: the point is kept at a
- * tolerance below the square root of its value. Values never exceed those of the points that
- * are split off before them, so every threshold gives the Douglas–Peucker result. End points
- * are infinite; a closed loop also keeps two more points, so that it stays a ring.
- */
-function significance(xy: Float64Array): Float64Array {
-  const n = xy.length >> 1
-  const sig = new Float64Array(n)
-  if (!n) return sig
-  sig[0] = sig[n - 1] = Infinity
-  if (n < 3) return sig
-  if (n > stackI.length) {stackI = new Int32Array(n); stackJ = new Int32Array(n); stackCap = new Float64Array(n)}
-  stackI[0] = 0; stackJ[0] = n - 1; stackCap[0] = Infinity
-  let top = 1
-  while (top) {
-    top--
-    const i = stackI[top], j = stackJ[top], cap = stackCap[top]
-    const ax = xy[i * 2], ay = xy[i * 2 + 1], dx = xy[j * 2] - ax, dy = xy[j * 2 + 1] - ay, len2 = dx * dx + dy * dy
-    let best = i + 1, far = -1
-    for (let k = i + 1; k < j; k++) {
-      const px = xy[k * 2] - ax, py = xy[k * 2 + 1] - ay, along = px * dx + py * dy
-      let d2: number
-      if (along <= 0) d2 = px * px + py * py
-      else if (along >= len2) {const qx = px - dx, qy = py - dy; d2 = qx * qx + qy * qy}
-      else {const c = px * dy - py * dx; d2 = c * c / len2}
-      if (d2 > far) {far = d2; best = k}
-    }
-    // Points on the chord itself carry no detail.
-    if (far <= 0) continue
-    const value = far < cap ? far : cap
-    sig[best] = value
-    if (best - i > 1) {stackI[top] = i; stackJ[top] = best; stackCap[top] = value; top++}
-    if (j - best > 1) {stackI[top] = best; stackJ[top] = j; stackCap[top] = value; top++}
-  }
-  if (xy[0] === xy[n * 2 - 2] && xy[1] === xy[n * 2 - 1]) {
-    let first = -1, second = -1
-    for (let k = 1; k < n - 1; k++) {
-      if (first < 0 || sig[k] > sig[first]) {second = first; first = k}
-      else if (second < 0 || sig[k] > sig[second]) second = k
-    }
-    if (first >= 0) sig[first] = Infinity
-    if (second >= 0) sig[second] = Infinity
-  }
-  return sig
 }
 
 // Segment buffers of one detection pass, reused between passes.
@@ -132,7 +85,9 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
     if (!(tolerances[k] > 0) || !Number.isFinite(tolerances[k]) || (k > 0 && tolerances[k] <= tolerances[k - 1])) throw new RangeError('tolerances must be positive and ascending')
   }
   const arcs = topology.arcs, count = arcs.length
-  const sig = arcs.map(significance)
+  const values=arcKernel(arcs)
+  let cursor=0
+  const sig=arcs.map(xy=>values.subarray(cursor,cursor+=xy.length>>1))
   const ranks = arcs.map(xy => {
     const rank = new Uint8Array(xy.length >> 1)
     if (rank.length) rank[0] = rank[rank.length - 1] = levels

@@ -1,3 +1,6 @@
+import {batch} from '../native/compute'
+import binary from '../native/contoursBinary'
+const run=/* @__PURE__ */ batch(binary)
 import type {MultiPolygon, Position} from 'geojson'
 import type {ElevationGridView} from '../core/types'
 
@@ -26,13 +29,13 @@ export interface ContourBand {
   geometry: MultiPolygon
 }
 
-interface Grid {w: number; h: number; x: (i: number) => number; y: (j: number) => number; v: (i: number, j: number) => number}
+interface Grid {values:ArrayLike<number>; noData?:number; w: number; h: number; x: (i: number) => number; y: (j: number) => number; v: (i: number, j: number) => number}
 function gridOf(grid: ElevationGridView): Grid {
   const {width: w, height: h, values, bounds, noData} = grid
-  if (!(w >= 2 && h >= 2) || values.length < w * h) throw new RangeError('contours: the grid needs at least 2 × 2 nodes and width × height values')
+  if (!Number.isInteger(w)||!Number.isInteger(h)||!(w >= 2 && h >= 2) || values.length < w * h) throw new RangeError('contours: the grid needs at least 2 × 2 nodes and width × height values')
   const [west, south, east, north] = bounds
   return {
-    w, h,
+    w, h, values, noData,
     x: i => i === w - 1 ? east : west + (east - west) * i / (w - 1),
     y: j => j === h - 1 ? south : north - (north - south) * j / (h - 1),
     v: (i, j) => {
@@ -46,9 +49,6 @@ function gridOf(grid: ElevationGridView): Grid {
 // Corners of a cell: 0 top-left (i, j), 1 top-right (i+1, j), 2 bottom-right (i+1, j+1), 3 bottom-left (i, j+1).
 // Edges: 0 top (corners 0-1), 1 right (1-2), 2 bottom (2-3), 3 left (3-0). Edge e lies between corners e and (e+1)%4.
 const CORNER_I = [0, 1, 1, 0], CORNER_J = [0, 0, 1, 1]
-// The two edges at each corner.
-const AROUND = [[3, 0], [0, 1], [1, 2], [2, 3]]
-
 /**
  * Directed segments of the boundary of {v ≥ t} with the inside on the left (east-north axes),
  * as start and end points; `pad` closes the region along the grid's edge.
@@ -75,35 +75,14 @@ function segments(g: Grid, t: number, pad: boolean, cache: Map<number, Position>
     cache.set(key, p)
     return p
   }
-  const from = pad ? -1 : 0, toI = pad ? g.w - 1 : g.w - 2, toJ = pad ? g.h - 1 : g.h - 2
-  const state = [false, false, false, false], value = [0, 0, 0, 0]
-  for (let j = from; j <= toJ; j++) for (let i = from; i <= toI; i++) {
-    let count = 0
-    for (let c = 0; c < 4; c++) {value[c] = g.v(i + CORNER_I[c], j + CORNER_J[c]); state[c] = value[c] >= t; if (state[c]) count++}
-    if (count === 0 || count === 4) continue
-    if (!pad && value.some(v => v === -Infinity)) continue
-    const crossed: number[] = []
-    for (let e = 0; e < 4; e++) if (state[e] !== state[(e + 1) % 4]) crossed.push(e)
-    const pairs: [number, number, number][] = [] // edge, edge, a corner on one side
-    if (crossed.length === 2) {
-      const [a, b] = crossed
-      const corner = AROUND.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a))
-      pairs.push([a, b, corner >= 0 ? corner : a])
-    } else {
-      // Saddle: the centre decides whether the corners above are joined (cut off the ones below) or not.
-      const centre = (value[0] + value[1] + value[2] + value[3]) / 4 >= t
-      for (let c = 0; c < 4; c++) if (state[c] !== centre) pairs.push([AROUND[c][0], AROUND[c][1], c])
-    }
-    for (const [a, b, corner] of pairs) {
-      // Orientation from the edge midpoints in index space (east right, north up): the inside on the left.
-      const mid = (e: number): [number, number] => [(CORNER_I[e] + CORNER_I[(e + 1) % 4]) / 2, -(CORNER_J[e] + CORNER_J[(e + 1) % 4]) / 2]
-      const [ax, ay] = mid(a), [bx, by] = mid(b), kx = CORNER_I[corner], ky = -CORNER_J[corner]
-      const left = (bx - ax) * (ky - ay) - (by - ay) * (kx - ax) > 0
-      const forward = left === state[corner]
-      const p = point(i, j, a), q = point(i, j, b)
-      if (p[0] === q[0] && p[1] === q[1]) continue
-      out.push(forward ? [p, q] : [q, p])
-    }
+  const segments=run(0,5+g.values.length,data=>{
+    data.set([g.w,g.h,t,+pad,g.noData??NaN])
+    data.set(g.values,5)
+  })
+  for(let k=0;k<segments.length;k+=4){
+    const i=segments[k],j=segments[k+1]
+    const p=point(i,j,segments[k+2]),q=point(i,j,segments[k+3])
+    if(p[0]!==q[0] || p[1]!==q[1]) out.push([p,q])
   }
   return out
 }

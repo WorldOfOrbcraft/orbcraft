@@ -71,6 +71,6 @@ bun run dev
 | 首次准备测试浏览器 | `bun run --bun playwright install chromium --only-shell` |
 | 构建后运行完整测试 | `bun run test` |
 | 已有当前构建 | `bun run test:built`，或单独用 `test:unit`、`test:browser` |
-| 修改 Rust 内核 | 地形用 `bun run build:kernels`，图谱用 `bun run build:graph`。同步提交源码、WASM 与摘要。 |
+| 修改 Rust 内核 | 地形、模拟与[批处理内核](docs/simulation.md)用 `bun run build:kernels`，图谱用 `bun run build:graph`。同步提交源码、WASM 与摘要。 |
 
 若安装时报 `failed applying patch file`，先用 `bun tools/bun-cache.mjs` 检查硬链接缓存。确认损坏后用 `bun tools/bun-cache.mjs --fix` 清理受影响副本，再安装。外部宿主另按[兼容步骤](docs/integration-contract.md)处理 iTowns。

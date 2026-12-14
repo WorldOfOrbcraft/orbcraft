@@ -1,3 +1,6 @@
+import {batch} from '../native/compute'
+import binary from '../native/hexBinary'
+const run=/* @__PURE__ */ batch(binary)
 /** Offset coordinates. The shifted columns (q) or rows (r) advance half a cell.
  * Set yUp when row numbers increase downwards in a north-positive plane. */
 export interface Hex { gx: number; gy: number }
@@ -7,6 +10,8 @@ export interface HexOptions {
   size: number
   yUp?: boolean
 }
+const layouts=new WeakMap<(cell:Hex)=>Hex[],{flat:boolean;parity:number}>()
+const unrestricted=()=>true
 type Pair = [number, number]
 export function hexLattice({offset, size, yUp = false}: HexOptions) {
   if (!Number.isFinite(size) || size <= 0) throw new RangeError('Expected a positive hex radius')
@@ -53,13 +58,14 @@ export function hexLattice({offset, size, yUp = false}: HexOptions) {
     const [q, r] = axial(a), [s, t] = axial(b)
     return Math.max(Math.abs(q-s), Math.abs(r-t), Math.abs(q+r-s-t))
   }
+  layouts.set(neighbours,{flat,parity})
   return {unit, centre, at, latticeCentre, latticeRing, ring: (h: Hex) => latticeRing(h).map(scale), neighbours, distance}
 }
 
 /** Multi-source breadth-first expansion. First seed wins ties. A blocked cell cannot
  * be crossed. Seed positions themselves are always retained, including at range zero. */
 export function hexPartition<T>(grid: Pick<ReturnType<typeof hexLattice>, 'neighbours'>,
-  seeds: Iterable<{hex: Hex; value: T}>, range: number, allowed: (hex: Hex) => boolean = () => true) {
+  seeds: Iterable<{hex: Hex; value: T}>, range: number, allowed: (hex: Hex) => boolean = unrestricted) {
   if (!Number.isSafeInteger(range) || range < 0) throw new RangeError('Invalid hex range')
   type Claim = {hex: Hex; value: T; distance: number}
   const claims = new Map<string, Claim>()
@@ -68,6 +74,20 @@ export function hexPartition<T>(grid: Pick<ReturnType<typeof hexLattice>, 'neigh
     if (!claims.has(key) && (!distance || allowed(hex))) claims.set(key, {hex, value, distance})
   }
   for (const seed of seeds) add(seed.hex, seed.value, 0)
+  const layout=layouts.get(grid.neighbours)
+  if(layout && allowed===unrestricted && range>=8 && range<=1024){
+    const sources=[...claims.values()]
+    const valid=(n:number)=>Number.isSafeInteger(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER-range
+    if(sources.every(({hex})=>valid(hex.gx)&&valid(hex.gy))){
+      const cells=run(0,3+2*sources.length,data=>{
+        data.set([range,+layout.flat,layout.parity])
+        sources.forEach(({hex},i)=>data.set([hex.gx,hex.gy],3+2*i))
+      })
+      for(let k=4*sources.length;k<cells.length;k+=4)
+        add({gx:cells[k],gy:cells[k+1]},sources[cells[k+2]].value,cells[k+3])
+      return claims
+    }
+  }
   // Map iteration visits newly appended cells in insertion order, one distance at a time.
   for (const claim of claims.values()) {
     if (claim.distance === range) break

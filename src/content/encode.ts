@@ -1,3 +1,4 @@
+import {arcKernel} from '../native/regions'
 import type {MultiPolygon, Polygon} from 'geojson'
 import type {RegionLayer} from './types'
 import type {DetailLevels} from './simplify'
@@ -239,39 +240,19 @@ function encodeOnce(topology: RegionTopology, options: EncodeOptions): Uint8Arra
   }
   // Points that round to the same place as the one before them are left out; the ends stay.
   const kept: (Uint8Array | undefined)[] = new Array(arcs.length)
-  for (let a = 0; a < arcs.length; a++) {
-    const xy = arcs[a], n = xy.length >> 1
-    if (!scale) {
-      out.unsigned(n)
-      out.raw(new Uint8Array(xy.buffer, xy.byteOffset, xy.byteLength))
-      continue
+  if(!scale){
+    for(const xy of arcs){
+      out.unsigned(xy.length>>1)
+      out.raw(new Uint8Array(xy.buffer,xy.byteOffset,xy.byteLength))
     }
-    let points = n
-    if (!exact && n > 2) {
-      const keep = new Uint8Array(n)
-      keep[0] = keep[n - 1] = 1
-      points = 2
-      let px = Math.round(xy[0] * scale), py = Math.round(xy[1] * scale)
-      const ex = Math.round(xy[n * 2 - 2] * scale), ey = Math.round(xy[n * 2 - 1] * scale)
-      for (let k = 1; k < n - 1; k++) {
-        const x = Math.round(xy[k * 2] * scale), y = Math.round(xy[k * 2 + 1] * scale)
-        if (x === px && y === py) continue
-        // The last point before the end may not land on the end either, except in a ring of three points.
-        if (x === ex && y === ey && k === n - 2 && points > 2) continue
-        keep[k] = 1; points++; px = x; py = y
-      }
-      if (points < n) kept[a] = keep
-    }
-    out.unsigned(points)
-    out.reserve(points * 16)
-    const keep = kept[a]
-    let px = 0, py = 0
-    for (let k = 0; k < n; k++) {
-      if (keep && !keep[k]) continue
-      const x = Math.round(xy[k * 2] * scale), y = Math.round(xy[k * 2 + 1] * scale)
-      out.signed(x - px); out.signed(y - py)
-      px = x; py = y
-    }
+  }else{
+    const result=arcKernel(arcs,scale,exact)
+    let at=result.length-arcs.reduce((n,xy)=>n+(xy.length>>1),0)
+    out.raw(new Uint8Array(result.subarray(0,at)))
+    if(detail&&!exact) arcs.forEach((xy,a)=>{
+      const mask=result.subarray(at,at+=xy.length>>1)
+      if(mask.includes(0)) kept[a]=new Uint8Array(mask)
+    })
   }
   if (detail) for (let a = 0; a < arcs.length; a++) {
     const rank = detail.ranks[a], keep = kept[a]
@@ -431,7 +412,24 @@ export function decodeRegionTopology(bytes: Uint8Array): DecodedRegions {
  * distance below which vertices are the same.
  */
 export function encodeRegionLayers(layers: RegionLayer | readonly RegionLayer[], options: Pick<EncodeOptions, 'digits' | 'version' | 'verify'> & BuildTopologyOptions = {}): Uint8Array {
-  return encodeRegionTopology(buildRegionTopology(layers, {tolerance: options.tolerance, ringStarts: options.ringStarts}), {digits: options.digits, version: options.version, verify: options.verify})
+  // Repeated immutable geometry contributes no new vertices or junctions.
+  // Keep metadata per slice and independent arc references for verify hooks.
+  const build={tolerance:options.tolerance,ringStarts:options.ringStarts}
+  const encode={digits:options.digits,version:options.version,verify:options.verify}
+  const slices=layers as readonly RegionLayer[]
+  if(Array.isArray(layers)&&slices.length>1){
+    const first=slices[0]
+    if(slices.every(layer=>layer.regions.length===first.regions.length &&
+      layer.regions.every((r,i)=>r.geometry===first.regions[i].geometry))){
+      const topology=buildRegionTopology(first,build)
+      const shapes=topology.layers[0].regions
+      return encodeRegionTopology({...topology,layers:slices.map(layer=>({...layer,
+        regions:layer.regions.map(({geometry,...info},i)=>({...info,type:geometry.type,
+          arcs:options.verify?shapes[i].arcs.map(p=>p.map(r=>r.slice())):shapes[i].arcs}))
+      }))},encode)
+    }
+  }
+  return encodeRegionTopology(buildRegionTopology(layers,build),encode)
 }
 /**
  * The layers of `encodeRegionLayers` or `encodeRegionTopology` output. Regions of different
