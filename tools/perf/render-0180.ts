@@ -9,6 +9,8 @@
 import {resolve, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {geoEqualEarth, geoEquirectangular, geoOrthographic} from 'd3-geo'
+import {lcg} from '../../src/core/random'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const baseRoot = resolve(process.argv[2] ?? '.local/base')
 const load = async (root: string, file: string) => import(pathToFileURL(join(root, 'dist', file)).href)
@@ -22,14 +24,14 @@ const context = (width = 1200, height = 800) => ({
   save() {}, restore() {}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}), transform() {}, beginPath() {}, rect() {}, clip() {}, setTransform() {},
   fill() {}, stroke() {}, fillText() {}, measureText: (text: string) => ({width: text.length * 6}),
 })
-const median = (xs: number[]) => {const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 function time(fn: () => void, runs = 15) {
   fn()
   const out = []
   for (let k = 0; k < runs; k++) {const t = performance.now(); fn(); out.push(performance.now() - t)}
   return median(out)
 }
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = lcg
 const wrap = (x: number) => ((x + 180) % 360 + 360) % 360 - 180
 const rows: {what: string; scale: string; before: string; after: string; ratio: string}[] = []
 const row = (what: string, scale: string, before: number | null, after: number) => rows.push({what, scale, before: before === null ? '—' : before.toFixed(2), after: after.toFixed(2), ratio: before === null ? '—' : (after / before).toFixed(2)})

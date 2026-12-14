@@ -14,6 +14,7 @@ import {writeFileSync} from 'node:fs'
 import {geoContains, geoOrthographic} from 'd3-geo'
 import {areaPicker, linePicker, mapPicker, pickFirst, pointPicker, screenShape, shapePicker} from '../../src/overlays/pick.ts'
 import {mapCameras, planeCameras, rotatingCameras} from '../../src/view/interact.ts'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const arg = (name: string) => {const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined}
 const rounds = Number(arg('rounds') ?? 5)
@@ -21,7 +22,7 @@ type Run = (n: number) => void
 declare global { var sink: number; var sink2: number; var sink3: number }
 const cases: {label: string; n: number; run: Run; samples: number[]}[] = []
 const bench = (label: string, n: number, run: Run) => cases.push({label, n, run, samples: []})
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]
+const median = (values: number[]) => statsMedian(values) ?? 0
 
 // A seeded random.
 let seed = 7

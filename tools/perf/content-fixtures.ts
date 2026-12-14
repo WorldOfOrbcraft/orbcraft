@@ -3,17 +3,10 @@
 // claims and events, hundreds of dispersals with over a thousand legs, and a deep lineage tree.
 // No site content is copied here.
 
-/** Seeded PRNG (mulberry32), returns [0, 1). */
-export function random(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+import {mulberry32} from '../../src/core/random'
+
+/** Seeded PRNG (mulberry32), returns [0, 1): an alias of `core/random` mulberry32 for existing fixture imports. */
+export const random = mulberry32
 
 const KINDS = ['extinction', 'radiation', 'climate', 'volcanic', 'impact', 'war', 'battle', 'migration', 'founding', 'fall']
 const TYPES = ['place', 'settlement', 'region', 'person', 'polity', 'culture', 'taxon', 'fossil-site', 'language', 'work']

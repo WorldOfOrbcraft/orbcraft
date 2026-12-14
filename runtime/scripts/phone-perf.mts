@@ -49,16 +49,15 @@
 // written its results, whatever handles are left open. `killProcessTree` and `closeBrowser` are exported for scripts
 // that run Lighthouse or Chrome themselves.
 import {spawnSync} from 'node:child_process'
-import {createReadStream, existsSync, statSync} from 'node:fs'
-import {createServer} from 'node:http'
-import {extname, join, normalize, resolve, sep} from 'node:path'
+import {existsSync, statSync} from 'node:fs'
+import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 /** Throttling and screen of each preset. Throughputs are in kbit/s of 1,024 bits, as Lighthouse states them. */
 import type * as API from '../../scripts/phone-perf.mjs'
 import type {Browser, BrowserContext, BrowserServer, Page} from 'playwright'
 
-type Observation = {fcp: number | null; lcp: number | null; longTasks: [number, number][]}
+type Observation = {fcp: number | null; lcp: number | null; cls: number; longTasks: [number, number][]}
 declare global {interface Window {__phonePerf: Observation}}
 type Sample = API.Visit | (Partial<API.Visit> & {error: string})
 type BuildOptions = Parameters<typeof API.serveBuild>[0]
@@ -69,64 +68,44 @@ export const PRESETS = {
   none: {viewport: {width: 412, height: 823}, deviceScaleFactor: 1.75, isMobile: true, hasTouch: true, cpu: 1, rttMs: 0, downKbps: 0, upKbps: 0},
 }
 
-/** The middle value (the lower of the two middle ones for an even count); null without values. */
-export function median(values: readonly (number | null | undefined)[]) {
-  const list = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b)
-  return list.length ? list[(list.length - 1) >> 1] : null
+// 0.23.0 (audit group 17): median and blocking time are ./perf/steps's (src/perf/stats), loaded from the built package.
+type Stats = {median(values: Iterable<number | null | undefined>): number | null; blockingTime(tasks: Iterable<number | readonly [number, number]>, options?: {from?: number; threshold?: number}): number}
+const stats: Stats | null = await import(new URL('../dist/perf-steps.js', import.meta.url).href).catch(() => null)
+const built = <T,>(module: T | null, name: string): T => {
+  if (!module) throw new Error(`orbcraft-phone-perf: ${name} needs the built package (dist/) beside this script`)
+  return module
 }
 
-const TYPES: Record<string, string> = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.woff2': 'font/woff2',
-  '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.pbf': 'application/x-protobuf', '.txt': 'text/plain; charset=utf-8', '.ico': 'image/x-icon'}
+/** The middle value (the lower of the two middle ones for an even count); null without values. An alias of ./perf/steps `median`. */
+export function median(values: readonly (number | null | undefined)[]) {
+  return built(stats, 'median').median(values)
+}
+
+// 0.23.0 (audit groups 15, 16): the server and the precompressed layout are the library's (./site serveStatic,
+// ./bundler findPrecompressed), loaded from the built package beside this script; one content-type table for every
+// local server. Before, this file carried its own (`.js` as `text/javascript`, no charset).
+type Layout = {findPrecompressed(path: string, brotli: boolean, exists: (path: string) => boolean): {path: string; encoding: 'br' | 'gzip' | null} | null}
+const layout: Layout | null = await import(new URL('../dist/bundler.js', import.meta.url).href).catch(() => null)
 
 /**
- * Serves a built site from a folder on 127.0.0.1: a path without an extension falls back to `path.html`,
- * `path/index.html` and then the root `index.html`; a file with `.br` or `.gz` beside it is sent compressed when the
- * browser accepts that. Resolves to {origin, close()}.
+ * Serves a built site from a folder on 127.0.0.1 (./site `serveStatic`): a path without an extension falls back to
+ * `path.html`, `path/index.html` and then the root `index.html`; a file with `.br` or `.gz` beside it is sent
+ * compressed when the browser accepts that; the precompressAssets layout is served by its Brotli copy to a browser
+ * that accepts Brotli. Resolves to {origin, close()}.
  */
-export function serveStatic(dir: string, {port = 0} = {}): ReturnType<typeof API.serveStatic> {
-  const root = resolve(dir)
-  const server = createServer((request, response) => {
-    let path = decodeURIComponent(new URL(request.url ?? '/', 'http://x').pathname)
-    let file = normalize(join(root, path))
-    if (file !== root && !file.startsWith(root + sep)) {response.writeHead(403).end(); return}
-    const isFile = (f: string) => existsSync(f) && statSync(f).isFile()
-    const accepts = String(request.headers['accept-encoding'] ?? '')
-    let moved = null
-    if (!isFile(file)) {
-      moved = precompressedCopy(root, path, /\bbr\b/.test(accepts), isFile)
-      const candidates = moved ? [moved.file] : extname(path) ? [] : [file + '.html', join(file, 'index.html'), join(root, 'index.html')]
-      file = candidates.find(isFile) ?? ""
-      if (!file) {response.writeHead(404).end(); return}
-    }
-    const headers: Record<string, string | number> = {'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-store', vary: 'accept-encoding'}
-    let body = file
-    if (moved) {if (moved.encoding) headers['content-encoding'] = moved.encoding}
-    else if (/\bbr\b/.test(accepts) && isFile(file + '.br')) {body = file + '.br'; headers['content-encoding'] = 'br'}
-    else if (/\bgzip\b/.test(accepts) && isFile(file + '.gz')) {body = file + '.gz'; headers['content-encoding'] = 'gzip'}
-    headers['content-length'] = statSync(body).size
-    response.writeHead(200, headers)
-    if (request.method === 'HEAD') response.end(); else createReadStream(body).pipe(response)
-  })
-  return new Promise((done, failed) => {
-    server.once('error', failed)
-    server.listen(port, '127.0.0.1', () => done({origin: `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`, close: () => new Promise<void>(end => server.close(() => end()))}))
-  })
+export async function serveStatic(dir: string, {port = 0} = {}): ReturnType<typeof API.serveStatic> {
+  return (await loadSite()).serveStatic(dir, {port})
 }
 
 /**
  * The copy precompressAssets() made of a URL path that is not in the build as such: for `/assets/a/b.js`,
  * `assets-br/a/b.js` (sent with Content-Encoding: br, when `brotli`) or `assets-identity/a/b.js`, trying each folder of
  * the path from the top. Null when there is none.
+ * @deprecated 0.23.0: an alias of ./bundler `findPrecompressed` (URL paths), kept for scripts that import it; removed in 0.25.0.
  */
 export function precompressedCopy(root: string, path: string, brotli: boolean, isFile = (f: string) => existsSync(f) && statSync(f).isFile()) {
-  const parts = path.split('/').filter(Boolean)
-  for (let k = 1; k < parts.length; k++) {
-    const folder = parts.slice(0, k).join('/'), rest = parts.slice(k)
-    if (brotli && isFile(join(root, folder + '-br', ...rest))) return {file: join(root, folder + '-br', ...rest), encoding: 'br'}
-    if (isFile(join(root, folder + '-identity', ...rest))) return {file: join(root, folder + '-identity', ...rest), encoding: null}
-  }
-  return null
+  const found = built(layout, 'precompressedCopy').findPrecompressed(path, brotli, at => isFile(join(root, ...at.split('/').filter(Boolean))))
+  return found ? {file: join(root, ...found.path.split('/').filter(Boolean)), encoding: found.encoding === 'br' ? 'br' as const : null} : null
 }
 
 const CONFIG_FILES = ['site.config.mjs', 'site.config.js', ...(process.versions.bun ? ['site.config.ts'] : [])]
@@ -296,12 +275,23 @@ export function pagePaths(value: string, env: NodeJS.ProcessEnv = process.env) {
 
 /** Runs in the page before its scripts. */
 function observe() {
-  const seen: Observation = {fcp: null, lcp: null, longTasks: []}
+  const seen: Observation = {fcp: null, lcp: null, cls: 0, longTasks: []}
   window.__phonePerf = seen
   const watch = (type: string, each: (entry: PerformanceEntry) => void) => {try {new PerformanceObserver(list => list.getEntries().forEach(each)).observe({type, buffered: true})} catch {}}
   watch('paint', entry => {if (entry.name === 'first-contentful-paint') seen.fcp = entry.startTime})
   watch('largest-contentful-paint', entry => {seen.lcp = entry.startTime})
   watch('longtask', entry => {seen.longTasks.push([entry.startTime, entry.duration])})
+  // 0.23.0: cumulative layout shift, the largest session window (shifts less than 1 s apart, at most 5 s long), as
+  // tools/perf/site.ts measured it.
+  let windowValue = 0, windowStart = 0, windowLast = 0
+  watch('layout-shift', entry => {
+    const shift = entry as PerformanceEntry & {hadRecentInput: boolean; value: number}
+    if (shift.hadRecentInput) return
+    if (windowValue && shift.startTime - windowLast < 1000 && shift.startTime - windowStart < 5000) windowValue += shift.value
+    else {windowValue = shift.value; windowStart = shift.startTime}
+    windowLast = shift.startTime
+    if (windowValue > seen.cls) seen.cls = windowValue
+  })
 }
 
 /**
@@ -374,12 +364,8 @@ async function measure(page: Page, context: BrowserContext, url: string, options
       const spec = options.interactions === true ? {} : Array.isArray(options.interactions) ? {steps: options.interactions} : options.interactions
       interactions = await steps.measureInteractions(page, spec)
     }
-    let tbt = 0
-    for (const [start, duration] of seen.longTasks) {
-      const from = Math.max(start, seen.fcp ?? 0)
-      if (start + duration - from > 50) tbt += start + duration - from - 50
-    }
-    return {fcp: seen.fcp, lcp: seen.lcp, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests, ...(interactions ? {interactions} : {})}
+    const tbt = built(stats, 'blocking time').blockingTime(seen.longTasks, {from: seen.fcp ?? 0})
+    return {fcp: seen.fcp, lcp: seen.lcp, cls: seen.cls, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests, ...(interactions ? {interactions} : {})}
 }
 
 /**
@@ -412,7 +398,7 @@ export async function measurePages(options: Omit<Parameters<typeof API.measurePa
       rows.push({
         page: path, preset: typeof options.preset === 'string' ? options.preset : options.preset ? 'custom' : 'mobile', runs,
         fcp: round(of('fcp')), lcp: round(of('lcp')), mark: round(of('mark')), markName: options.mark === undefined ? 'map-drawn' : options.mark,
-        marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'),
+        marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), cls: round(of('cls'), 3), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'),
         ...(options.interactions ? {interactions: interactionMedians(samples)} : {}), samples,
       })
     }

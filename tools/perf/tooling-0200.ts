@@ -8,7 +8,8 @@
 import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs'
 import {join, relative, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {brotliCompressSync, constants, gzipSync} from 'node:zlib'
+import {compressedSize} from '../../src/bundler/size'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const args = process.argv.slice(2)
@@ -19,7 +20,7 @@ const perf = await import(pathToFileURL(join(root, 'scripts', 'phone-perf.mjs'))
 const site = await import(pathToFileURL(join(root, 'dist', 'site.js')).href)
 const bundler = await import(pathToFileURL(join(root, 'dist', 'bundler.js')).href)
 const bytes = await import(pathToFileURL(join(root, 'dist', 'data-bytes.js')).href)
-const median = (values: number[]) => [...values].sort((a, b) => a - b)[(values.length - 1) >> 1]
+const median = (values: number[]) => statsMedian(values) ?? 0
 
 /** The scripts, stylesheets and preloads index.html asks for, fetched as Chromium would (accepting Brotli). */
 async function firstRequests(origin: string) {
@@ -116,7 +117,7 @@ if (command === 'stored') {
       const a = [], b = []
       for (let round = 0; round < 3; round++) { a.push(await time(() => siteDecode(stored))); b.push(await time(() => bytes.decodeStoredBytes(stored))) }
       rows.push({file: relative(dir, file), plain: plain.length, siteStored: stored.length, storeCompressed: ours.length, sameBytes: Buffer.from(ours).equals(Buffer.from(stored)),
-        brotli11: brotliCompressSync(plain, {params: {[constants.BROTLI_PARAM_QUALITY]: 11}}).length, siteMs: median(a), fetchBytesMs: median(b)})
+        brotli11: compressedSize(plain), siteMs: median(a), fetchBytesMs: median(b)})
     }
     console.log(JSON.stringify({site: dir, files: rows}, null, 1))
   }

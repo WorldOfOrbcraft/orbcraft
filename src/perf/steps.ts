@@ -9,6 +9,8 @@
 // new kind of step that any configuration may then name. Timing: `startInteractionTiming(page)` before a step and
 // `stopInteractionTiming(page)` after it, or `timeInteraction(page, step, context)` for both.
 
+import {blockingTime, spread, type Spread} from './stats'
+
 /** A point as fractions of the map's box: `[0.5, 0.5]` is its middle. */
 export type BoxPoint = readonly [number, number]
 
@@ -182,19 +184,8 @@ export async function startInteractionTiming(page: InteractionPage): Promise<voi
   await page.evaluate(startIn, INPUTS)
 }
 
-/** Order statistics of a list of milliseconds, rounded to 0.1 ms; null without values. */
-export interface Spread {p50: number; p95: number; max: number}
-/** The value below which `q` of the values lie (nearest rank); null without values. */
-export function quantile(values: readonly number[], q: number): number | null {
-  if (!values.length) return null
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))]
-}
-export function spread(values: readonly number[]): Spread | null {
-  if (!values.length) return null
-  const round = (value: number) => Math.round(value * 10) / 10
-  return {p50: round(quantile(values, 0.5)!), p95: round(quantile(values, 0.95)!), max: round(Math.max(...values))}
-}
+// Order statistics live in ./stats (0.23.0); re-exported here as they were.
+export {blockingTime, median, quantile, spread, type BlockingTimeOptions, type Spread} from './stats'
 
 export interface InteractionTiming {
   name: string
@@ -217,7 +208,7 @@ export interface InteractionTiming {
 export async function stopInteractionTiming(page: InteractionPage, name: string): Promise<InteractionTiming> {
   const seen = await page.evaluate(stopIn, undefined)
   return {name, inputs: seen.latencies.length, latency: spread(seen.latencies), frameGap: spread(seen.gaps), frames: seen.frames,
-    blockingMs: Math.round(seen.longTasks.reduce((sum, duration) => sum + Math.max(0, duration - 50), 0)), ms: Math.round(seen.ms)}
+    blockingMs: Math.round(blockingTime(seen.longTasks)), ms: Math.round(seen.ms)}
 }
 
 /** Runs a step while timing it, then waits `settleMs` (default 300: inertia, animated zoom) before stopping. */

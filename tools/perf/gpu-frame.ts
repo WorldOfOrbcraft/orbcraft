@@ -3,10 +3,11 @@ import {PlanetObject, applyCamera} from '../../src/three/PlanetObject'
 
 import type {SurfaceLayer, ScalarLayer} from '../../src/core/scene'
 import type {ElevationGrid} from '../../src/core/types'
+import {median as statsMedian} from '../../src/perf/stats'
 
 type Frame = {medianMs: number; png: string; textures: number}
 declare global {interface Window {measureGlobe: typeof measureGlobe}}
-const median = (values: number[]) => values.sort((a,b) => a-b)[values.length >> 1]
+const median = (values: number[]) => statsMedian(values) ?? 0
 
 window.measureGlobe = measureGlobe
 function measureGlobe() {

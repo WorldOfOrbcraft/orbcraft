@@ -1,3 +1,4 @@
+import {WorkerPool} from '../render/workerRpc'
 import type {ElevationGrid} from '../terrain/grid'
 import type {VectorLayer} from '../core/types'
 import type {KinematicPlate, PlateDriftResult, PlateMotion} from './tectonics'
@@ -11,16 +12,24 @@ export type SimulationJob =
   | {kind: 'climate'; grid: ElevationGrid; options: IllustrativeClimateOptions}
 type Results = {diffusion: ElevationGrid; tectonics: VectorLayer[]; 'plate-drift': PlateDriftResult; drainage: DrainageAnalysis; climate: IllustrativeClimate}
 export type SimulationResult = Results[keyof Results]
+// 0.23.0 (audit group 18): jobs run on a pool of reused Workers (./render/worker `WorkerPool`) instead of a new Worker
+// per job, so modules load and WebAssembly compiles once per Worker. An aborted job still stops at once: its Worker is
+// terminated (the computations are synchronous and cannot read a cancel message) and the pool starts another.
+let pool: WorkerPool<SimulationJob, SimulationResult> | null = null
+const simulationPool = () => pool ??= new WorkerPool<SimulationJob, SimulationResult>({
+  create: () => typeof Worker === 'function' ? new Worker(new URL('./compute.worker.ts', import.meta.url), {type: 'module'}) : null,
+  encode: (id, job) => ({id, job}),
+  replyError: error => Error(error),
+  workerError: event => Error(event.message),
+})
+
 /** A cancellable isolated computation; simulation never runs in the render loop. */
 export function runSimulation<J extends SimulationJob>(job: J, signal?: AbortSignal): Promise<Results[J['kind']]> {
-  if (signal?.aborted) return Promise.reject(signal.reason)
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./compute.worker.ts', import.meta.url), {type: 'module'})
-    const cleanup = () => {worker.terminate(); signal?.removeEventListener('abort', abort)}
-    const abort = () => {cleanup(); reject(signal?.reason)}
-    signal?.addEventListener('abort', abort, {once: true})
-    worker.onmessage = (event: MessageEvent<{result?: Results[J['kind']]; error?: string}>) => {cleanup(); if (event.data.error) reject(Error(event.data.error)); else resolve(event.data.result!)}
-    worker.onerror = event => {cleanup(); reject(Error(event.message))}
-    worker.postMessage(job)
-  })
+  return simulationPool().call(job, {signal, terminateOnAbort: true}) as Promise<Results[J['kind']]>
+}
+
+/** Terminates the Workers kept for `runSimulation` (they are also let go after 30 s idle); the next job starts anew. */
+export function releaseSimulationWorkers(): void {
+  pool?.dispose()
+  pool = null
 }

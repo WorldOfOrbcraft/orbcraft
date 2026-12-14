@@ -10,6 +10,8 @@
 import {resolve, join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {geoOrthographic} from 'd3-geo'
+import {lcg} from '../../src/core/random'
+import {median as statsMedian} from '../../src/perf/stats'
 
 const baseRoot = resolve(process.argv[2] ?? '.local/base')
 const load = (root: string, file: string) => import(pathToFileURL(join(root, 'src', file)).href)
@@ -24,7 +26,7 @@ const context = (width = 1200, height = 800) => ({
   save() {}, restore() {}, getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0}), transform() {}, beginPath() {}, rect() {}, clip() {}, setTransform() {},
   fill() {}, stroke() {}, fillText() {}, measureText: (text: string) => ({width: text.length * 6}),
 })
-const median = (xs: number[]) => {const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 function time(fn: () => void, runs = 9) {
   fn()
   const out = []
@@ -37,7 +39,7 @@ function cold<T>(make: () => T, fn: (state: T) => void, runs = 7) {
   for (let k = 0; k < runs; k++) {const state = make(); const t = performance.now(); fn(state); out.push(performance.now() - t)}
   return median(out)
 }
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = lcg
 type Layer = import("../../src/content/types").RegionLayer
 type Shape = Layer["regions"][number]["geometry"]
 const rows: Record<string,string>[] = []

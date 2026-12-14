@@ -18,7 +18,7 @@
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
-import {gzipSync} from 'node:zlib'
+import {compressedSize} from '../../src/bundler/size'
 
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
 const json = process.argv.includes('--json'), withD3 = process.argv.includes('--d3')
@@ -280,7 +280,7 @@ async function measure(name: string, code: string, target: 'browser' | 'node' = 
     if (output.kind !== 'entry-point' && output.kind !== 'chunk') continue
     const data = Buffer.from(await output.arrayBuffer())
     bytes += data.length
-    gzip += gzipSync(data, {level: 9}).length
+    gzip += compressedSize(data, {encoding: 'gzip'})
   }
   return {bytes, gzip}
 }

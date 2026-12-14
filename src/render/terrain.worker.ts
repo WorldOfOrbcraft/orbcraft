@@ -6,12 +6,14 @@ import type {TerrainMessage} from './terrainEngine'
 import {layerGrids} from '../core/scene'
 import {projectionDefinition} from '../core/projection'
 import {extendedProjectionIds} from '../core/projectionIds'
+import {serveWorkerRpc} from './workerRpc'
+import type {TerrainResult} from './terrainEngine'
 let grid: ElevationGrid | undefined
 let pendingRuns: GridRun[] = []
 let layers: readonly SurfaceLayer[] = []
 const projectionCache = new RasterProjectionCache()
-self.onmessage = (event: MessageEvent<TerrainMessage>) => {
-  const message = event.data
+type RenderFrame = Extract<TerrainMessage, {type: 'render'}>['frame']
+function keep(message: TerrainMessage) {
   if (message.type === 'grid') {grid = message.grid; pendingRuns = []; return}
   if (message.type === 'clear-grid') {grid = undefined; pendingRuns = []; return}
   if (message.type === 'layers') {
@@ -32,25 +34,33 @@ self.onmessage = (event: MessageEvent<TerrainMessage>) => {
       pendingRuns.push({start, count})
       offset += count
     }
-    return
   }
-  const {frame} = message
+}
+async function render(frame: RenderFrame): Promise<TerrainResult> {
   // The worker has its own registry: a projection of /projections is loaded here when a frame first asks for it,
   // so that only pages that draw one fetch the catalogue. A custom projection is unknown here and fails the frame.
   if (!projectionDefinition(frame.projection) && (extendedProjectionIds as readonly string[]).includes(frame.projection)) {
-    import('../projections/index').then(({registerExtendedProjections}) => {registerExtendedProjections(); render(frame)},
-      error => self.postMessage({type: 'error', id: frame.id, message: String(error)}))
-    return
+    const {registerExtendedProjections} = await import('../projections/index')
+    registerExtendedProjections()
   }
-  render(frame)
+  if (pendingRuns.length) {
+    grid = recordGridEdit({...grid!}, grid!, pendingRuns)
+    pendingRuns = []
+  }
+  const rgba = renderTerrain(grid, frame, layers, projectionCache, true)
+  return {type: 'frame', id: frame.id, width: frame.width, height: frame.height, rgba}
 }
-function render(frame: Extract<TerrainMessage, {type: 'render'}>['frame']) {
-  try {
-    if (pendingRuns.length) {
-      grid = recordGridEdit({...grid!}, grid!, pendingRuns)
-      pendingRuns = []
-    }
-    const rgba = renderTerrain(grid, frame, layers, projectionCache, true)
-    self.postMessage({type: 'frame', id: frame.id, width: frame.width, height: frame.height, rgba}, {transfer: [rgba.buffer]})
-  } catch (error) {self.postMessage({type: 'error', id: frame.id, message: String(error)})}
-}
+// 0.23.0 (audit group 18): served by serveWorkerRpc, in arrival order, so that state sent before a frame is the state
+// it draws (a projection import no longer lets a later grid overtake the frame waiting for it).
+serveWorkerRpc<TerrainMessage, TerrainResult>(message => render((message as Extract<TerrainMessage, {type: 'render'}>).frame), {
+  serial: true,
+  decode: message => {
+    const m = message as TerrainMessage & {id?: number}
+    if (m.type === 'render' && typeof m.id === 'number') return {id: m.id, request: m}
+    return {id: 0, notify: true, request: m}
+  },
+  notify: message => keep(message as TerrainMessage),
+  transfer: result => [(result as TerrainResult).rgba.buffer],
+  encodeReply: reply => reply.error !== undefined ? {type: 'error', id: reply.id, message: reply.error} : {...(reply.data as TerrainResult), id: reply.id},
+  errorMessage: error => String(error),
+})

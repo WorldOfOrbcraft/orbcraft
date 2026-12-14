@@ -12,8 +12,8 @@
 
 import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises'
 import {dirname, join, relative} from 'node:path'
-import {promisify} from 'node:util'
-import {brotliCompress, brotliDecompressSync, constants, gunzipSync, gzip} from 'node:zlib'
+import {precompressedPaths} from './layout'
+import {compressChecked} from './size'
 
 export interface PrecompressOptions {
   /** The directory whose files to compress, such as `dist/assets`. */
@@ -109,17 +109,14 @@ async function walk(dir: string, base = dir, out: string[] = []): Promise<string
  */
 export async function precompressAssets(options: PrecompressOptions): Promise<PrecompressResult> {
   const {dir, quality = 11, concurrency = 4} = options
-  const compress = promisify(brotliCompress)
   if (!Number.isInteger(quality) || quality < 0 || quality > 11) throw new RangeError(`precompressAssets: quality ${quality} is not an integer from 0 to 11`)
   if (options.include && options.extensions) throw new TypeError('precompressAssets: pass include or extensions, not both')
   const include = options.include ?? (options.extensions ? extensionPattern(options.extensions) : PRECOMPRESS_FILES)
   const taken = (path: string) => typeof include === 'function' ? include(path) : include.test(path)
   const layout = options.out ?? 'vercel'
-  const trimmed = dir.replace(/[\\/]+$/, '')
-  const target = layout === 'sibling' ? null : layout === 'vercel' ? {br: `${trimmed}-br`, identity: `${trimmed}-identity`} : layout
+  const target = layout === 'sibling' ? null : layout === 'vercel' ? precompressedPaths(dir) : layout
   const fallbackGzip = options.gzipFallback?.length ? extensionPattern(options.gzipFallback) : null
   if (fallbackGzip && layout === 'sibling') throw new TypeError("precompressAssets: gzipFallback needs the '-identity' layout, not 'sibling'")
-  const deflate = promisify(gzip)
   const paths = (await walk(dir)).filter(taken).sort()
   if (!paths.length) throw new Error(`precompressAssets: no file to compress in ${dir}`)
   if (target) for (const side of [target.br, target.identity]) await rm(side, {recursive: true, force: true})
@@ -129,16 +126,14 @@ export async function precompressAssets(options: PrecompressOptions): Promise<Pr
     for (let index; (index = next++) < paths.length;) {
       const path = paths[index], source = join(dir, path)
       const bytes = await readFile(source)
-      const encoded = await compress(bytes, {params: {[constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: bytes.length}})
-      if (!brotliDecompressSync(encoded).equals(bytes)) throw new Error(`precompressAssets: ${path} does not decode to its bytes`)
+      const encoded = await compressChecked(bytes, 'br', quality, `precompressAssets: ${path}`)
       let fallback = bytes.length, fallbackEncoding: 'gzip' | null = null
       if (target) {
         await mkdir(dirname(join(target.br, path)), {recursive: true})
         await mkdir(dirname(join(target.identity, path)), {recursive: true})
         await writeFile(join(target.br, path), encoded)
         if (fallbackGzip?.test(path)) {
-          const zipped = await deflate(bytes, {level: 9})
-          if (!gunzipSync(zipped).equals(bytes)) throw new Error(`precompressAssets: ${path} does not decode to its bytes (gzip)`)
+          const zipped = await compressChecked(bytes, 'gzip', 9, `precompressAssets: ${path}`)
           await writeFile(join(target.identity, path), zipped)
           await rm(source)
           fallback = zipped.length; fallbackEncoding = 'gzip'
@@ -198,7 +193,7 @@ export interface VercelRoutes {
  */
 export function vercelBrotliRoutes(options: VercelBrotliOptions): VercelRoutes {
   const path = options.path.replace(/\/+$/, '')
-  const br = options.br ?? `${path}-br`, identity = options.identity ?? `${path}-identity`
+  const copies = precompressedPaths(path), br = options.br ?? copies.br, identity = options.identity ?? copies.identity
   const extensions = options.extensions ?? PRECOMPRESS_EXTENSIONS
   const file = `.+\\.(?:${extensions.map(extension => escapeRegExp(extension.replace(/^\./, ''))).join('|')})`
   const has = [{type: 'header' as const, key: 'accept-encoding', value: ACCEPTS_BROTLI}]
