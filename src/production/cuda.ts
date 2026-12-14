@@ -8,7 +8,7 @@ import {defineElevationGrid, sampleElevation, type ElevationGrid} from '../terra
 import {cudaAddon, probeCuda, type CudaAddon, type CudaRendererHandle, type CudaSurfaceHandle} from '../native/cuda'
 import {createRenderer} from './render'
 import {prepare, recipe, type Production, type Recipe, type SurfaceOptions} from './scene'
-import {paint} from './plugins'
+import {isBuiltinPalette, paint} from './plugins'
 import {frameCount} from './timeline'
 import {cameraAt, editTable, lightTable, surfaceAngles} from './cudaContract'
 import {builtins, type Exporter} from './encoders'
@@ -95,7 +95,8 @@ export function prepareCuda(input: Partial<Recipe> = {}, terrain?: ElevationGrid
           colors[p] = rgb >> 16
           colors[p+1] = rgb >> 8
           colors[p+2] = rgb
-        } else paint(colors, p, r.palette, height)
+        } else if (isBuiltinPalette(r.palette)) paint(colors, p, r.palette, height)
+        else throw RangeError(`Unknown material ${r.palette}: the CUDA backend paints built-in palettes, a PaletteTable or options.color`)
       })
       surface.setColors(colors)
     }
