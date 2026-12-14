@@ -4,6 +4,17 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.23.0
+
+八条工作线在 `next` 上从 0.22.0 合并（sphere、planar、raster、runtime、interact、production、gpu、cuda）。同一概念的多份实现各合并为一份，`bun run check` 中的 `check-definitions`、`check-duplicates` 与 `lint/planar` 拒绝新的副本。细节见 [sphere-0230](sphere-0230.md)、[planar-0230](planar-0230.md)、[raster-0230](raster-0230.md)、[runtime-0230](runtime-0230.md)、[interact-0230](interact-0230.md)、[production-0230](production-0230.md)、[gpu-0230](gpu-0230.md)、[cuda-0230](cuda-0230.md)。
+
+- **新入口**：`./geometry/planar`（环面积、奇偶点测试、外框、环组装）、`./geometry/simplify`（Douglas–Peucker 掩码与权重，不改动输入）、`./native`（`hasWasm` 与内核能力表）、`./terrain/value-noise`（示意性的值噪声地形生成器，登记在地形生成器注册表中），以及资产套件 `./production`、`./production/node`、`./production/worker`、`./production/formats`、`./production/light`、`./production/gpu`、`./production/webgpu`、`./production/webcodecs`、`./production/wgpu`、`./production/cuda`。新命令 `orbcraft-produce`。
+- **行为变化：经度与大圆**。`wrapLongitude(value, seam)` 在主入口和 `./geodesy` 中含义一致。大圆插值改用 atan2，短弧和近对跖点不再退化。绕极多边形统一由 `windPolygonForD3` 定向，编辑器校验和区域标注不再取错一侧。
+- **行为变化：栅格与配色**。Canvas 晕渲同时使用两个方向的坡度，`slope: 'east-west'` 恢复旧效果。`detailPixels` 需要 `radiusM`，地球为 6378137。Three 球体地形默认色改为与 Canvas 相同的 `relief`。色带集中在 `registerElevationPalette` 注册表，Rust、TS 与 GLSL 共用。
+- **行为变化：数据与运行时**。`isGzip` 要求至少 18 字节并以 `1f 8b 08` 开头。`readShapefile` 丢弃面积为零的环。`localized` 依次回退到请求语言、英文、第一段非空文本。连按 `+`、`−` 和 Home 只结算一次缩放。
+- **行为变化：GPU**。渲染器默认 `preserveDrawingBuffer: false`，需要事后截图时传 `true`。浏览器转台视频改用 WebCodecs 离线编码（1080p 8 秒由 8.0 秒降到约 1.1 秒），WebGPU 后端用 `mapAsync` 读回。
+- **资产套件**：插件注册表新增 12 种输出。可选 CUDA 后端（Node/Bun）负责地形生成、着色与 NVENC 编码。addon 不进 npm 包，由 `bun run build:cuda` 构建或用 `ORBCRAFT_CUDA_ADDON` 指定；`probeCuda()` 报告不可用时回退到 CPU 路径。原生 wgpu 命令行导出可在 GPU 上生成 yuv420p。
+
 ### 0.22.0
 
 - `painter.labelAnchors(id, regionLabelAnchors)` 按需解码单个区域，与点选共用源几何。按生成函数缓存，返回的锚点只读。使用自定义策略时复用同一个函数，策略变化时换新函数。

@@ -54,6 +54,12 @@ The lockfile verifies package integrity during a clean install.
 | /editor/check | Checks of edits by /content: the features read as one partition (`topologyCheck`), repair as one command (0.18.0; not re-exported by /editor) |
 | /simulation | cancellable Worker, Euler reconstruction, boundary motion, grid diffusion; illustrative drainage, climate and biomes, physical insolation |
 | /projections | 74 more invertible projections for the core registry (interrupted and star maps among them, 0.18.0), the catalogue of all 79, maps cut into lobes declared as data (`defineInterruptedProjection`), bounds measurement for custom ones |
+| /geometry/planar | Planar rings: signed area, even-odd point tests on nested and flat rings, cached boxes, ring assembly; the one implementation the editor, labels, content and data modules use (0.23.0) |
+| /geometry/simplify | Douglas–Peucker masks and weights of lines and rings, the one implementation of the library; inputs are not mutated (0.23.0) |
+| /native | `hasWasm()` and the table of WebAssembly kernels with their TypeScript fallbacks (0.23.0) |
+| /terrain/value-noise | Illustrative seeded value-noise terrain as a generator of the terrain generator registry (0.23.0) |
+| /production, /production/node, /production/worker, /production/formats, /production/light | Planet asset production: scenes, plugin registry of outputs (pictures, video, GLB, OBJ, STL, textures, height maps), one light and starfield definition; Node writers and a Worker host (0.23.0) |
+| /production/gpu, /production/webgpu, /production/webcodecs, /production/wgpu, /production/cuda | Optional renderers and encoders of /production: WebGL2, WebGPU with mapAsync readback, offline WebCodecs video, native wgpu CLI, and CUDA with NVENC for Node (the addon is not in the package: build it or point `ORBCRAFT_CUDA_ADDON` at one; falls back to the CPU path) (0.23.0) |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
 | /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
 | /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |
