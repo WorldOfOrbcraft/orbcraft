@@ -1,6 +1,7 @@
 import {ellipticOrbit, groundIrradiance, stellarOccultation, surfaceObserver} from '../src/simulation/orbits'
 import {advanceGravity, equilibriumTideM, type GravityBody} from '../src/simulation/gravity'
 import {multipleScattering} from '../src/simulation/multiple'
+import {sphericalScattering} from '../src/simulation/spherical'
 import {tidalBasin} from './tidal-basin'
 import type {OrbitVector} from '../src/simulation/orbits'
 
@@ -40,13 +41,20 @@ root.innerHTML = `
  <div class="views">
   <canvas width="960" height="960" aria-label="以恒星为中心的局部天空，北向上，东向左"></canvas>
   <h2>近岸海盆 · <span id="water"></span></h2>
+  <select id="layer" aria-label="海洋模型与深度">
+    <option value="-1">二维 · 深度平均</option>
+    <option value="0" selected>三维 · 0–100 m</option>
+    <option value="1">三维 · 100–200 m</option>
+    <option value="2">三维 · 200–300 m</option>
+  </select>
   <canvas id="basin" width="600" height="360" aria-label="浅水模型潮位与流速，北向上，白框为观测站"></canvas>
-  <p>白框为观测站。橙色高于静水位，蓝色低于静水位，灰色为陆地。箭头表示流向，长度在 3.2 cm/s 时封顶。每格 60 km。</p>
+  <p>白框为观测站。橙蓝表示海面高于或低于静水位，灰色为该层无水。箭头显示所选层水平流向，长度在 3.2 cm/s 时封顶。每格 60 km。三维模式加入分层、垂向混合和示意风场。</p>
  </div>
  <article>
   <small>ORBITAL LAB</small>
   <select id="model" aria-label="引力模型"><option value="three">三体引力</option><option value="two">独立二体</option></select>
   <button id="air" aria-pressed="true">大气开启</button>
+  <select id="transport" aria-label="大气光路"><option value="sphere">球面追踪</option><option value="column">分层近似</option></select>
   <select id="orders" aria-label="散射阶数"><option value="1">单次散射</option><option value="4" selected>四阶散射</option><option value="8">八阶散射</option></select>
   <h1>日食观测台</h1>
   <p id="phase" aria-live="polite"></p>
@@ -60,6 +68,7 @@ root.innerHTML = `
    <div><dt>平衡潮位</dt><dd id="tide"></dd></div>
    <div><dt>海盆中心潮位</dt><dd id="level"></dd></div>
    <div><dt>海盆中心流速</dt><dd id="current"></dd></div>
+   <div><dt>层顶垂直流速（向上为正）</dt><dd id="vertical"></dd></div>
    <div><dt>高阶散射占比（绿光）</dt><dd id="diffuse"></dd></div>
    <div><dt>恒星方向绿光透过率</dt><dd id="transmission"></dd></div>
   </dl>
@@ -78,6 +87,8 @@ const slider = get('time') as HTMLInputElement
 const latitude = get('latitude') as HTMLInputElement
 const model = get('model') as HTMLSelectElement
 const orders = get('orders') as HTMLSelectElement
+const layer = get('layer') as HTMLSelectElement
+const transport = get('transport') as HTMLSelectElement
 const basin = (get('basin') as HTMLCanvasElement).getContext('2d')!
 let historyKey='', drawBasin:ReturnType<typeof tidalBasin>
 const speed = document.querySelector<HTMLSelectElement>('nav select')!
@@ -101,24 +112,29 @@ function render() {
   const normal:OrbitVector=[Math.cos(northAngle)*Math.cos(spin),y*Math.cos(tilt)-z*Math.sin(tilt),y*Math.sin(tilt)+z*Math.cos(tilt)]
   const tide=equilibriumTideM(radius,planetMu/radius**2,normal,[{mu:starMu,positionM:starPos},{mu:moonMu,positionM:moonPos}])
   get('tide').textContent=tide.toFixed(3)+' m'
-  const key=latitude.value+model.value
+  const layered=Number(layer.value)>=0
+  const key=latitude.value+model.value+layered
   if (key!==historyKey) {
     const coupled=model.value==='three'
     drawBasin=tidalBasin(latitude.valueAsNumber,radius,planetMu/radius**2,seconds=>{
       const [star,moon]=positions(seconds,coupled)
       return [{positionM:star,mu:starMu},{positionM:moon,mu:moonMu}]
-    })
+    },layered)
     historyKey=key
   }
-  const {level,speed:flow}=drawBasin(t,basin)
+  const {level,speed:flow,vertical}=drawBasin(t,basin,Math.max(0,Number(layer.value)))
+  get('vertical').textContent=vertical===null?'—':(vertical*1e6).toFixed(2)+' µm/s'
   get('water').textContent=get('level').textContent=(level*100).toFixed(2)+' cm'
   get('current').textContent=(flow*100).toFixed(2)+' cm/s'
   const event = stellarOccultation(sun,7e8,satellite,1.9e6)
   const {fraction,separationDeg:d,starRadiusDeg:r,moonRadiusDeg:s} = event
   const night = sun.altitudeDeg<=0
-  const {radiance,transmittance,byOrder}=get('air').getAttribute('aria-pressed')==='true'
-    ? multipleScattering(atmosphere,sun.altitudeDeg,Math.max(0,sun.altitudeDeg),0,Number(orders.value))
-    : {radiance:[0,0,0],transmittance:[1,1,1],byOrder:[]}
+  const view=Math.max(0,sun.altitudeDeg)
+  const {radiance,transmittance,byOrder}=get('air').getAttribute('aria-pressed')!=='true'
+    ? {radiance:[0,0,0],transmittance:[1,1,1],byOrder:[]}
+    : transport.value==='sphere'
+      ? sphericalScattering(atmosphere,sun.altitudeDeg,view,0,{orders:Number(orders.value),paths:128,groundAlbedo:[.1,.1,.1]})
+      : multipleScattering(atmosphere,sun.altitudeDeg,view,0,Number(orders.value))
   get('diffuse').textContent=radiance[1]>0 && fraction<1
     ? (100*(1-byOrder[0][1]/radiance[1])).toFixed(2)+' %':'—'
   get('transmission').textContent=night?'—':(100*transmittance[1]).toFixed(1)+' %'
@@ -176,11 +192,13 @@ slider.oninput = () => {play(0);render()}
 latitude.oninput = render
 model.onchange = () => {play(0);render()}
 orders.onchange = () => {play(0);render()}
+layer.onchange = transport.onchange = () => {play(0);render()}
 get('air').onclick = () => {
   play(0)
   const on=get('air').getAttribute('aria-pressed')!=='true'
   get('air').setAttribute('aria-pressed',String(on))
   orders.disabled=!on
+  transport.disabled=!on
   get('air').textContent=on?'大气开启':'大气关闭'
   render()
 }

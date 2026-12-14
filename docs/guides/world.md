@@ -79,9 +79,9 @@ console.log(state.features.length)
 
 `sphereGridGeometry(grid: Pick<ElevationGridView, "width" | "height" | "bounds">, radiusM: number): SphereGridGeometry`
 
-开发版新增[轨道、日食、多体引力、平衡潮、浅水动力和多次散射](orbits.md)。以下清单包含这些新增项，0.22.0 安装包仍提供原来的 57 项。
+开发版新增[轨道、日食、多体引力、浅水动力、三维环流和球面多次散射](orbits.md)。以下清单包含这些新增项，0.22.0 安装包仍提供原来的 57 项。
 
-<details><summary>展开 75 个导出名称</summary>
+<details><summary>展开 81 个导出名称</summary>
 
 **运行时**
 
@@ -97,11 +97,15 @@ console.log(state.features.length)
 
 `advanceGravity`、`equilibriumTideM`、`skyScattering`、`createOcean`、`multipleScattering`
 
+`createCirculation`、`sphericalScattering`
+
 **仅类型**
 
 `EllipticOrbit`、`OrbitVector`、`UniformSpin`、`ObservedSource`
 
 `GravityBody`、`TideSource`、`AtmosphereProfile`、`OceanBasin`、`OceanState`
+
+`CirculationGrid`、`CirculationForcing`、`CirculationState`、`SphericalSkyOptions`
 
 `ClassLayerStyle`、`DInfinityDirections`、`DrainageAnalysis`、`DrainageBasin`、`DrainageOptions`、`FilledSurface`、`HydrologyOptions`、`IllustrativeClimate`、`IllustrativeClimateOptions`、`KinematicPlate`
 
