@@ -1,4 +1,5 @@
 import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
+import {nestRings} from '../content/nestRings'
 
 /**
  * Esri shapefile reader (#88, `/data/shapefile`): the shapes of a `.shp` file (points, multipoints,
@@ -76,39 +77,6 @@ const bytesOf = (input: ArrayBuffer | ArrayBufferView): Uint8Array =>
   input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
 const textOf = (input: string | ArrayBuffer | ArrayBufferView): string => typeof input === 'string' ? input : new TextDecoder('utf-8').decode(bytesOf(input))
 
-/** Twice the signed area (positive counter-clockwise, x right and y up). */
-function area2(ring: Position[]): number {
-  let s = 0
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) s += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1])
-  return s
-}
-function contains(ring: Position[], x: number, y: number): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-/** A point strictly inside a ring: the middle of the widest span of a line between two vertex heights near its middle. */
-function innerPoint(ring: Position[]): Position {
-  let lo = Infinity, hi = -Infinity
-  for (const p of ring) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
-  const mid = (lo + hi) / 2
-  let below = -Infinity, above = Infinity
-  for (const p of ring) if (p[1] <= mid) {if (p[1] > below) below = p[1]} else if (p[1] < above) above = p[1]
-  const y = (below + above) / 2
-  const xs: number[] = []
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const yi = ring[i][1], yj = ring[j][1]
-    if ((yi > y) !== (yj > y)) xs.push((ring[j][0] - ring[i][0]) * (y - yi) / (yj - yi) + ring[i][0])
-  }
-  xs.sort((a, b) => a - b)
-  let best = -1, width = -1
-  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > width) {width = xs[k + 1] - xs[k]; best = k}
-  return best < 0 ? ring[0] : [(xs[best] + xs[best + 1]) / 2, y]
-}
-
 interface Reader {view: DataView; z: boolean}
 function points(r: Reader, at: number, count: number, zAt: number): Position[] {
   const out: Position[] = new Array(count)
@@ -120,23 +88,11 @@ function points(r: Reader, at: number, count: number, zAt: number): Position[] {
 }
 
 function polygonOf(rings: Position[][], counter: {orphans: number}): Geometry | null {
-  const outers: {rings: Position[][]; area: number}[] = [], holes: Position[][] = []
-  for (const ring of rings) {
-    if (ring.length < 4) continue
-    const a = area2(ring)
-    // Shapefile exteriors turn clockwise; reversed, they turn counter-clockwise as GeoJSON wants.
-    if (a < 0) outers.push({rings: [ring.slice().reverse()], area: -a}); else holes.push(ring.slice().reverse())
-  }
-  for (const hole of holes) {
-    let owner: (typeof outers)[number] | undefined
-    // The smallest exterior larger than the hole that contains a point of it (an island inside the hole may hold that point too).
-    const [x, y] = innerPoint(hole), size = Math.abs(area2(hole))
-    for (const outer of outers) if (outer.area > size && (!owner || outer.area < owner.area) && contains(outer.rings[0], x, y)) owner = outer
-    if (owner) owner.rings.push(hole)
-    else {counter.orphans++; outers.push({rings: [hole.slice().reverse()], area: -area2(hole)})}
-  }
-  if (!outers.length) return null
-  return outers.length === 1 ? {type: 'Polygon', coordinates: outers[0].rings} : {type: 'MultiPolygon', coordinates: outers.map(o => o.rings)}
+  // Shapefile exteriors turn clockwise and holes counter-clockwise; reversed, they turn as GeoJSON wants. Holes nest
+  // at any depth (`nestRings`); a hole no exterior holds is turned back into an exterior and counted.
+  const turned: Position[][] = []
+  for (const ring of rings) if (ring.length >= 4) turned.push(ring.slice().reverse())
+  return nestRings(turned, {trust: 'orientation', orphans: 'exterior', order: 'input', onOrphan: () => counter.orphans++})
 }
 
 function readShape(r: Reader, at: number, length: number, counter: {orphans: number}): Geometry | null {

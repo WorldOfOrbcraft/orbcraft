@@ -2,6 +2,7 @@
 // schematic image, the degrees of a flat chart read as plain numbers), edges are straight segments between them.
 import type {Position} from 'geojson'
 import type {LonLat} from '../core/types'
+import {pointInRings, ringArea2} from '../geometry/planar'
 
 /** What the editor works on: the sphere (longitude and latitude in degrees, great-circle edges) or a plane ([x, y]
  * in the host's units, straight edges, no range). */
@@ -10,15 +11,8 @@ export type EditSurface = 'sphere' | 'plane'
 /** The point a fraction `t` of the way along the straight segment from `a` to `b`. */
 export const lerp = (a: Position, b: Position, t: number): LonLat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 
-/** Twice the signed area of a ring (the shoelace sum): negative when it turns clockwise with y pointing up. */
-export function ringArea2(ring: readonly Position[]): number {
-  let sum = 0
-  for (let i = 0, n = ring.length; i < n; i++) {
-    const a = ring[i], b = ring[(i + 1) % n]
-    sum += a[0] * b[1] - b[0] * a[1]
-  }
-  return sum
-}
+/** Twice the signed area of a ring (the shoelace sum): negative when it turns clockwise with y pointing up. `ringArea2` of `/geometry/planar`. */
+export {ringArea2}
 
 const cross = (o: Position, a: Position, b: Position) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 const within = (p: Position, a: Position, b: Position) =>
@@ -30,12 +24,5 @@ export function segmentsMeet(a: Position, b: Position, c: Position, d: Position)
   return (d1 === 0 && within(a, c, d)) || (d2 === 0 && within(b, c, d)) || (d3 === 0 && within(c, a, b)) || (d4 === 0 && within(d, a, b))
 }
 
-/** Whether a point lies inside a polygon's rings by the even-odd rule (holes excluded), on the plane. */
-export function ringsContain(rings: readonly Position[][], p: Position): boolean {
-  let inside = false
-  for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j]
-    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside
-  }
-  return inside
-}
+/** Whether a point lies inside a polygon's rings by the even-odd rule (holes excluded), on the plane (`pointInRings` of `/geometry/planar`). */
+export const ringsContain = (rings: readonly Position[][], p: Position): boolean => pointInRings(rings, p[0], p[1])

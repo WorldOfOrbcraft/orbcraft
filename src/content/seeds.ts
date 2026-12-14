@@ -1,6 +1,8 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
 import {SegmentGrid} from './kernel'
+import {pointInFlatRing} from '../geometry/planar'
+import {nestRings} from './nestRings'
 
 /**
  * Region partitions grown from seed points inside masks (land, water, a continent): every seed
@@ -535,19 +537,12 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     if (known === undefined || faceArea[f] < faceArea[known]) outerOfPiece.set(piece, f)
   }
   const ringOfFace = (f: number) => {
-    const xs: number[] = [], ys: number[] = []
+    const xy: number[] = []
     let g = faceStart[f]
-    do {xs.push(snap.x[from(g)]); ys.push(snap.y[from(g)]); g = clockwise(g ^ 1)} while (g !== faceStart[f])
-    return {xs, ys}
+    do {xy.push(snap.x[from(g)], snap.y[from(g)]); g = clockwise(g ^ 1)} while (g !== faceStart[f])
+    return xy
   }
-  const inside = (ring: {xs: number[]; ys: number[]}, px: number, py: number) => {
-    let hit = false
-    for (let i = 0, j = ring.xs.length - 1; i < ring.xs.length; j = i++) {
-      if ((ring.ys[i] > py) !== (ring.ys[j] > py) && px < (ring.xs[j] - ring.xs[i]) * (py - ring.ys[i]) / (ring.ys[j] - ring.ys[i]) + ring.xs[i]) hit = !hit
-    }
-    return hit
-  }
-  const ringCache = new Map<number, {xs: number[]; ys: number[]}>()
+  const ringCache = new Map<number, number[]>()
   for (const [piece, outer] of outerOfPiece) {
     if (piece === boxPiece || !(faceArea[outer] < 0)) continue
     const v = from(faceStart[outer]), px = snap.x[v], py = snap.y[v]
@@ -556,7 +551,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       if (!(faceArea[f] > 0) || pieceOfFace(f) === piece || (best >= 0 && faceArea[f] >= faceArea[best])) continue
       let ring = ringCache.get(f)
       if (!ring) ringCache.set(f, ring = ringOfFace(f))
-      if (inside(ring, px, py)) best = f
+      if (pointInFlatRing(ring, px, py)) best = f
     }
     if (best >= 0) rep[outer] = best
   }
@@ -673,26 +668,19 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   }
 
   const regions: Region[] = [], empty: string[] = []
-  const contains = (ring: Position[], p: Position) => inside({xs: ring.map(q => q[0]), ys: ring.map(q => q[1])}, p[0], p[1])
   regionIds.forEach((id, r) => {
-    const outer = ringsOf[r].filter(x => x.area > 0), holes = ringsOf[r].filter(x => x.area < 0)
-    if (!outer.length) {empty.push(id); return}
-    const polygons: Position[][][] = outer.map(x => [x.ring])
-    for (const hole of holes) {
-      const p: Position = [(hole.ring[0][0] + hole.ring[1][0]) / 2, (hole.ring[0][1] + hole.ring[1][1]) / 2]
-      let best = -1
-      // The smallest exterior larger than the hole (an island of the region inside the hole is smaller, #130).
-      outer.forEach((x, k) => {if (x.area > -hole.area && (best < 0 || x.area < outer[best].area) && contains(x.ring, p)) best = k})
-      if (best < 0) throw new Error(`seedPartition: internal error: a hole of ${id} lies in none of its rings`)
-      polygons[best].push(hole.ring)
-    }
+    if (!ringsOf[r].some(x => x.area > 0)) {empty.push(id); return}
+    // Each hole goes to the smallest exterior round it (an island of the region inside the hole is smaller, #130).
+    const geometry = nestRings(ringsOf[r].filter(x => x.area !== 0).map(x => x.ring), {trust: 'orientation', order: 'input',
+      onOrphan: () => {throw new Error(`seedPartition: internal error: a hole of ${id} lies in none of its rings`)}})
+    if (!geometry) {empty.push(id); return}
     const own = seeds.filter((_, i) => seedRegion[i] === r), mask = masks[regionMask[r]]
     const props = mergeProps([...own.map(s => s.kind === undefined ? s.props : {kind: s.kind, ...s.props}), ...blocks.filter((_, b) => blockRegion[b] === r).map(b => b.props)])
     const extra = options.region?.(id, own, mask) ?? {}
     const kind = regionKind[r] ?? props.kind ?? mask.kind
     regions.push({
       name: {en: id}, ...props, ...(kind !== undefined ? {kind} : {}), ...extra, id,
-      geometry: polygons.length === 1 ? {type: 'Polygon', coordinates: polygons[0]} : {type: 'MultiPolygon', coordinates: polygons},
+      geometry,
     })
   })
   return {layer: {...options.layer, regions}, empty}

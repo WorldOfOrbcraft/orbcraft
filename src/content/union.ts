@@ -45,4 +45,4 @@ export function unionRegionGroups(layer: RegionLayer, groups: Readonly<Record<st
   return out
 }
 
-export {nestRings} from './nestRings'
+export {nestRings, linkDirectedEdges, type NestRingsOptions} from './nestRings'

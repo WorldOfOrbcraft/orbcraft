@@ -4,6 +4,7 @@ import {encodeRegionTopology, SHARED_REGION_ENCODING_FORMAT, type EncodingCheck}
 import {encodeRecords, RECORD_ENCODING_FORMAT, type GeometryRecord, type RecordGeometry} from './encodeRecords'
 import {rankRegionTopology, topologyAtLevel} from './simplify'
 import {buildRegionTopology} from './topology'
+import {douglasPeucker, keepThirdCorner, keptPoints} from '../geometry/simplify'
 
 /**
  * Coarse and full files of one map (#104, `/content/levels`): the same content encoded at several levels of detail,
@@ -205,71 +206,22 @@ export function recordDetailEncoder<R extends GeometryRecord>(): DetailEncoder<r
   }
 }
 
-/** Douglas–Peucker: marks in `keep` the points between i and j (exclusive) farther than `tolerance` from the chords. */
-function thin(points: readonly Position[], i: number, j: number, tolerance2: number, keep: Uint8Array) {
-  const stack = [i, j]
-  while (stack.length) {
-    const b = stack.pop()!, a = stack.pop()!
-    const ax = points[a][0], ay = points[a][1], dx = points[b][0] - ax, dy = points[b][1] - ay, len2 = dx * dx + dy * dy
-    let far = -1, best = -1
-    for (let k = a + 1; k < b; k++) {
-      const px = points[k][0] - ax, py = points[k][1] - ay, along = px * dx + py * dy
-      let d2: number
-      if (len2 === 0 || along <= 0) d2 = px * px + py * py
-      else if (along >= len2) {const qx = px - dx, qy = py - dy; d2 = qx * qx + qy * qy}
-      else {const c = px * dy - py * dx; d2 = c * c / len2}
-      if (d2 > far) {far = d2; best = k}
-    }
-    if (best < 0 || far <= tolerance2) continue
-    keep[best] = 1
-    stack.push(a, best, best, b)
-  }
-}
-function thinLine(line: Position[], tolerance2: number): Position[] {
+function thinLine(line: Position[], tolerance: number): Position[] {
   if (line.length < 3) return line
-  const keep = new Uint8Array(line.length)
-  keep[0] = keep[line.length - 1] = 1
-  thin(line, 0, line.length - 1, tolerance2, keep)
-  const out = line.filter((_, k) => keep[k])
-  return out.length === line.length ? line : out
+  return keptPoints(line, douglasPeucker(line, tolerance))
 }
-function thinRing(ring: Position[], tolerance2: number): Position[] {
+function thinRing(ring: Position[], tolerance: number): Position[] {
   const n = ring.length
   if (n < 5) return ring
-  const keep = new Uint8Array(n)
-  keep[0] = keep[n - 1] = 1
   // The point farthest from the first splits the ring into two lines; each is thinned, and a ring keeps three corners.
-  let far = 0, best = 1
-  for (let k = 1; k < n - 1; k++) {
-    const d = (ring[k][0] - ring[0][0]) ** 2 + (ring[k][1] - ring[0][1]) ** 2
-    if (d > far) {far = d; best = k}
-  }
-  keep[best] = 1
-  thin(ring, 0, best, tolerance2, keep)
-  thin(ring, best, n - 1, tolerance2, keep)
-  let kept = 0
-  for (let k = 0; k < n; k++) kept += keep[k]
-  if (kept < 4) {
-    // The point farthest from the chord between the first point and `best`, on either side.
-    let third = -1, distance = -1
-    const ax = ring[0][0], ay = ring[0][1], dx = ring[best][0] - ax, dy = ring[best][1] - ay
-    for (let k = 1; k < n - 1; k++) {
-      if (keep[k]) continue
-      const c = Math.abs((ring[k][0] - ax) * dy - (ring[k][1] - ay) * dx)
-      if (c > distance) {distance = c; third = k}
-    }
-    if (third >= 0) keep[third] = 1
-  }
-  const out = ring.filter((_, k) => keep[k])
-  return out.length === n ? ring : out
+  return keptPoints(ring, keepThirdCorner(ring, douglasPeucker(ring, tolerance, {ring: true, count: n - 1})))
 }
 function thinGeometry(geometry: RecordGeometry, tolerance: number): RecordGeometry {
-  const t2 = tolerance * tolerance
   switch (geometry.type) {
-    case 'LineString': {const c = thinLine(geometry.coordinates, t2); return c === geometry.coordinates ? geometry : {...geometry, coordinates: c} as LineString}
-    case 'MultiLineString': return {...geometry, coordinates: geometry.coordinates.map(line => thinLine(line, t2))} as MultiLineString
-    case 'Polygon': return {...geometry, coordinates: geometry.coordinates.map(ring => thinRing(ring, t2))} as Polygon
-    case 'MultiPolygon': return {...geometry, coordinates: geometry.coordinates.map(polygon => polygon.map(ring => thinRing(ring, t2)))} as MultiPolygon
+    case 'LineString': {const c = thinLine(geometry.coordinates, tolerance); return c === geometry.coordinates ? geometry : {...geometry, coordinates: c} as LineString}
+    case 'MultiLineString': return {...geometry, coordinates: geometry.coordinates.map(line => thinLine(line, tolerance))} as MultiLineString
+    case 'Polygon': return {...geometry, coordinates: geometry.coordinates.map(ring => thinRing(ring, tolerance))} as Polygon
+    case 'MultiPolygon': return {...geometry, coordinates: geometry.coordinates.map(polygon => polygon.map(ring => thinRing(ring, tolerance)))} as MultiPolygon
     default: return geometry
   }
 }

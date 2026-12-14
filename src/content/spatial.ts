@@ -3,6 +3,8 @@ import type {Region, RegionLayer} from './types'
 import type {TopologyOptions} from './regions'
 import {indexRings, openLength, polygonsOf, type Ring} from './kernel'
 import {regionDepths} from './topology'
+import {poleOfInaccessibility, ringArea2Local, signedDistance} from '../geometry/planar'
+import {douglasPeucker} from '../geometry/simplify'
 
 /**
  * Spatial queries on region partitions: bounds, planar and spherical areas, a lazily refined
@@ -46,18 +48,11 @@ export function regionLayerBounds(layer: RegionLayer): Box | null {
 }
 
 /** Unsigned shoelace area of a ring, closed or open, taken relative to its first vertex for accuracy. */
-function ringArea(ring: Ring): number {
-  const n = ring.length
-  if (n < 3) return 0
-  const x0 = ring[0][0], y0 = ring[0][1]
-  let a = 0
-  for (let i = 1; i + 1 < n; i++) a += (ring[i][0] - x0) * (ring[i + 1][1] - y0) - (ring[i + 1][0] - x0) * (ring[i][1] - y0)
-  return (a < 0 ? -a : a) / 2
-}
+const ringSize = (ring: Ring): number => Math.abs(ringArea2Local(ring)) / 2
 function polygonArea(polygon: Ring[]): number {
   if (!polygon.length) return 0
-  let a = ringArea(polygon[0])
-  for (let h = 1; h < polygon.length; h++) a -= ringArea(polygon[h])
+  let a = ringSize(polygon[0])
+  for (let h = 1; h < polygon.length; h++) a -= ringSize(polygon[h])
   return a > 0 ? a : 0
 }
 
@@ -397,31 +392,9 @@ const SIMPLIFY_MIN = 256
 /** Flat rings: x, y of open ring vertices and the first vertex of each ring. */
 interface Flat {xy: Float64Array; start: Int32Array}
 
-/** Indices of the vertices kept by Douglas–Peucker on an open ring with tolerance `tol`. */
-function simplifyRing(ring: Ring, n: number, tol: number): number[] {
-  // Anchors: the first vertex and the vertex farthest from it (first of equals).
-  const x0 = ring[0][0], y0 = ring[0][1]
-  let far = 0, farD = -1
-  for (let i = 1; i < n; i++) {
-    const dx = ring[i][0] - x0, dy = ring[i][1] - y0, d = dx * dx + dy * dy
-    if (d > farD) {farD = d; far = i}
-  }
-  const keep = new Uint8Array(n + 1)
-  keep[0] = keep[far] = keep[n] = 1
-  const tol2 = tol * tol, stack = [0, far, far, n]
-  while (stack.length) {
-    const b = stack.pop()!, a = stack.pop()!
-    if (b - a < 2) continue
-    const ax = ring[a][0], ay = ring[a][1], bx = ring[b === n ? 0 : b][0], by = ring[b === n ? 0 : b][1]
-    let best = -1, bestD = tol2
-    for (let i = a + 1; i < b; i++) {
-      const d = segmentDistance2(ring[i][0], ring[i][1], ax, ay, bx, by)
-      if (d > bestD) {bestD = d; best = i}
-    }
-    if (best < 0) continue
-    keep[best] = 1
-    stack.push(a, best, best, b)
-  }
+/** Indices of the vertices kept by Douglas–Peucker on a ring of `n` distinct vertices with tolerance `tol`. */
+function keptIndices(ring: Ring, n: number, tol: number): number[] {
+  const keep = douglasPeucker(ring, tol, {ring: true, count: n})
   const out: number[] = []
   for (let i = 0; i < n; i++) if (keep[i]) out.push(i)
   return out
@@ -434,7 +407,7 @@ function flatten(polygon: Ring[], tol: number): Flat | null {
     if (n < 3) {if (h === 0) return null; continue}
     let kept: number[] | null = null
     if (tol > 0 && n > SIMPLIFY_MIN) {
-      kept = simplifyRing(ring, n, tol)
+      kept = keptIndices(ring, n, tol)
       // A collapsed exterior keeps its detail; a collapsed hole is left out (the result is checked anyway).
       if (kept.length < 3) {if (h > 0) continue; kept = null}
     }
@@ -444,117 +417,6 @@ function flatten(polygon: Ring[], tol: number): Flat | null {
   }
   starts.push(xs.length / 2)
   return {xy: Float64Array.from(xs), start: Int32Array.from(starts)}
-}
-
-function segmentDistance2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  let x = ax, y = ay
-  const dx = bx - ax, dy = by - ay
-  if (dx !== 0 || dy !== 0) {
-    const t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)
-    if (t > 1) {x = bx; y = by} else if (t > 0) {x += dx * t; y += dy * t}
-  }
-  const ex = px - x, ey = py - y
-  return ex * ex + ey * ey
-}
-/** Distance from a point to the outline, positive inside (even-odd rule, holes outside). */
-function signedDistance(flat: Flat, px: number, py: number): number {
-  const {xy, start} = flat
-  let inside = false, min = Infinity
-  for (let r = 0, rings = start.length - 1; r < rings; r++) {
-    const s = start[r], e = start[r + 1]
-    for (let i = s, j = e - 1; i < e; j = i++) {
-      const xi = xy[2 * i], yi = xy[2 * i + 1], xj = xy[2 * j], yj = xy[2 * j + 1]
-      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-      const d = segmentDistance2(px, py, xi, yi, xj, yj)
-      if (d < min) min = d
-    }
-  }
-  const d = Math.sqrt(min)
-  return inside ? d : -d
-}
-
-/** Max-heap of cells by potential, ties by insertion order. */
-class CellQueue {
-  x = new Float64Array(64); y = new Float64Array(64); h = new Float64Array(64); d = new Float64Array(64); max = new Float64Array(64)
-  seq = new Float64Array(64)
-  heap = new Int32Array(64)
-  size = 0
-  private cells = 0
-  private before(a: number, b: number): boolean {
-    return this.max[a] > this.max[b] || (this.max[a] === this.max[b] && this.seq[a] < this.seq[b])
-  }
-  push(x: number, y: number, h: number, d: number) {
-    const id = this.cells++
-    if (id >= this.x.length) {
-      const grow = <T extends Float64Array | Int32Array>(a: T): T => {const b = new (a.constructor as {new (n: number): T})(a.length * 2); b.set(a); return b}
-      this.x = grow(this.x); this.y = grow(this.y); this.h = grow(this.h); this.d = grow(this.d); this.max = grow(this.max); this.seq = grow(this.seq)
-    }
-    if (this.size >= this.heap.length) {const b = new Int32Array(this.heap.length * 2); b.set(this.heap); this.heap = b}
-    this.x[id] = x; this.y[id] = y; this.h[id] = h; this.d[id] = d; this.max[id] = d + h * Math.SQRT2; this.seq[id] = id
-    let k = this.size++
-    const heap = this.heap
-    while (k > 0) {
-      const parent = (k - 1) >> 1
-      if (!this.before(id, heap[parent])) break
-      heap[k] = heap[parent]; k = parent
-    }
-    heap[k] = id
-  }
-  pop(): number {
-    const heap = this.heap, top = heap[0], last = heap[--this.size]
-    let k = 0
-    for (;;) {
-      let child = 2 * k + 1
-      if (child >= this.size) break
-      if (child + 1 < this.size && this.before(heap[child + 1], heap[child])) child++
-      if (!this.before(heap[child], last)) break
-      heap[k] = heap[child]; k = child
-    }
-    if (this.size > 0) heap[k] = last
-    return top
-  }
-}
-
-/** Pole of inaccessibility of flat rings within `precision`. */
-function polylabel(flat: Flat, precision: number): [number, number] {
-  const {xy, start} = flat
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  for (let i = start[0]; i < start[1]; i++) {
-    const x = xy[2 * i], y = xy[2 * i + 1]
-    if (x < minX) minX = x
-    if (x > maxX) maxX = x
-    if (y < minY) minY = y
-    if (y > maxY) maxY = y
-  }
-  const w = maxX - minX, hgt = maxY - minY
-  let size = w < hgt ? w : hgt
-  if (!(size > 0)) return [minX + w / 2, minY + hgt / 2]
-  // Slivers: at most about 65536 starting cells.
-  if (w / size * (hgt / size) > 65536) size = Math.sqrt(w * hgt / 65536)
-  const queue = new CellQueue()
-  const add = (x: number, y: number, h: number) => queue.push(x, y, h, signedDistance(flat, x, y))
-  const half = size / 2
-  for (let x = minX; x < maxX; x += size) for (let y = minY; y < maxY; y += size) add(x + half, y + half, half)
-  // Starting guesses: the area centroid of the exterior, then the middle of the box.
-  let a = 0, cx = 0, cy = 0
-  const x0 = xy[2 * start[0]], y0 = xy[2 * start[0] + 1]
-  for (let i = start[0], j = start[1] - 1; i < start[1]; j = i++) {
-    const ax = xy[2 * j] - x0, ay = xy[2 * j + 1] - y0, bx = xy[2 * i] - x0, by = xy[2 * i + 1] - y0
-    const f = ax * by - bx * ay
-    cx += (ax + bx) * f; cy += (ay + by) * f; a += f * 3
-  }
-  let bestX = a === 0 ? x0 : x0 + cx / a, bestY = a === 0 ? y0 : y0 + cy / a
-  let bestD = signedDistance(flat, bestX, bestY)
-  const midX = minX + w / 2, midY = minY + hgt / 2, midD = signedDistance(flat, midX, midY)
-  if (midD > bestD) {bestX = midX; bestY = midY; bestD = midD}
-  while (queue.size) {
-    const c = queue.pop()
-    if (queue.d[c] > bestD) {bestX = queue.x[c]; bestY = queue.y[c]; bestD = queue.d[c]}
-    if (queue.max[c] - bestD <= precision) continue
-    const h = queue.h[c] / 2, x = queue.x[c], y = queue.y[c]
-    add(x - h, y - h, h); add(x + h, y - h, h); add(x - h, y + h, h); add(x + h, y + h, h)
-  }
-  return [bestX, bestY]
 }
 
 /**
@@ -592,12 +454,12 @@ export function regionLabelPoint(region: Region, options: {precision?: number} =
     for (const tol of [precision / 2, precision / 8, precision / 32]) {
       const flat = flatten(polygon, tol)
       if (!flat) continue
-      const [x, y] = polylabel(flat, precision)
+      const {x, y} = poleOfInaccessibility(flat, precision)
       const d = signedDistance(original, x, y)
       if (d > 0) return {point: [x, y], distance: d}
     }
   }
-  const [x, y] = polylabel(original, precision)
+  const {x, y} = poleOfInaccessibility(original, precision)
   const d = signedDistance(original, x, y)
   return {point: [x, y], distance: d > 0 ? d : 0}
 }

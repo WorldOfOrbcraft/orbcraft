@@ -43,5 +43,6 @@ test('/labels: the 0.19.0 modules come only with their own imports', async () =>
   console.log(JSON.stringify({gzip: sizes}))
   expect(sizes.cache).toBeLessThan(5400)
   expect(sizes.fallback).toBeLessThan(1200)
-  expect(sizes.visible).toBeLessThan(2000)
+  // 0.23.0 (docs/planar-0230.md): rings wound on the sphere (windPolygonForD3, polar regions) and the shared pole search: +~520 B.
+  expect(sizes.visible).toBeLessThan(2600)
 }, 120000)
