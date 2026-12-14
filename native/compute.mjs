@@ -17,7 +17,7 @@ try {
     if(compile){
       const file=join(temp,name+'.wasm')
       execFileSync('rustc',['--edition=2021','--crate-type','cdylib','--target','wasm32-unknown-unknown',
-        '-C',['geometry','hex','contours'].includes(name)?'opt-level=s':'opt-level=3','-C','panic=abort','-C','strip=symbols',src,'-o',file],{stdio:'inherit'})
+        '-C',['hex','contours'].includes(name)?'opt-level=s':'opt-level=3','-C','panic=abort','-C','strip=symbols',src,'-o',file],{stdio:'inherit'})
       const data=readFileSync(file)
       writeFileSync(out,`// Built from ${src} by bun run build:kernels\n// ${digest} ${hash(data)}\nexport default '${data.toString('base64')}'\n`)
     }

@@ -118,6 +118,12 @@ const surface = [
 ]
 measure('320x180 equal-earth terrain frame with three surface layers', () => rasterChecksum(renderTerrain(terrainGrid, frameOf('equal-earth'), surface)))
 measure('320x180 surface layers without terrain', () => rasterChecksum(paintSurfaceLayers(new Uint8ClampedArray(320 * 180 * 4), surface, frameOf('natural-earth'))))
+// A changing camera must invalidate the lookup on every frame.
+let panStep = 0
+measure('320x180 surface layers while panning', () => {
+  const frame = frameOf('natural-earth', {longitude: 20 + panStep++ * .02, latitude: 15, zoom: 1.2})
+  return rasterChecksum(paintSurfaceLayers(new Uint8ClampedArray(320 * 180 * 4), surface, frame))
+})
 
 measure('pan and zoom a camera in five projections', () => {
   const viewport = {width: 1200, height: 800}
@@ -368,6 +374,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   const {layer: refined, recipe} = refineRegionLayer(source, options)
   measure('regions: replay the refinement from its recipe', () => sample(createEdgeRefiner(recipe).layer(source)))
   measure('regions: check the topology of the refined partition', () => checkRegionTopology(refined).length)
+  measure('regions: check topology on a fresh layer', () => checkRegionTopology({...refined}).length)
   measure('regions: adjacency of the refined partition', () => { const pairs = regionAdjacency(refined); return [pairs.size, pairs.get('c10_10')] })
   measure('regions: snap the refined partition', () => sample(snapRegionLayer(refined, 1e-7)))
   measure('regions: build the arc topology', () => topologyStats(buildRegionTopology(refined, {ringStarts: false})))

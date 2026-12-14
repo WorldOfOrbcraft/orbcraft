@@ -24,12 +24,12 @@ export interface DetailLevels {
 
 // Segment buffers of one detection pass, reused between passes.
 let coords = new Float64Array(0), segArc = new Int32Array(0), segI = new Int32Array(0), segJ = new Int32Array(0)
-let segU = new Int32Array(0), segV = new Int32Array(0), stamp = new Int32Array(0), hit = new Uint8Array(0), segTop = new Float64Array(0)
+let segU = new Int32Array(0), segV = new Int32Array(0), vertexNext = new Int32Array(0), hit = new Uint8Array(0), segTop = new Float64Array(0)
 function reserve(count: number) {
   if (count <= segArc.length) return
   const size = Math.max(count, segArc.length * 2, 1024)
   coords = new Float64Array(size * 4); segArc = new Int32Array(size); segI = new Int32Array(size); segJ = new Int32Array(size)
-  segU = new Int32Array(size); segV = new Int32Array(size); stamp = new Int32Array(size); hit = new Uint8Array(size); segTop = new Float64Array(size)
+  segU = new Int32Array(size); segV = new Int32Array(size); vertexNext = new Int32Array(2*size); hit = new Uint8Array(size); segTop = new Float64Array(size)
 }
 function near2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, rx = px - ax, ry = py - ay, along = rx * dx + ry * dy
@@ -40,7 +40,7 @@ function near2(px: number, py: number, ax: number, ay: number, bx: number, by: n
   return c * c / len2
 }
 /** Do two segments of the pass cross, touch or overlap? Segments that share a vertex may only meet there. */
-function clash(s: number, t: number, touch2: number): boolean {
+function clash(s: number, t: number, touch2: number, touch: number): boolean {
   const ax = coords[s * 4], ay = coords[s * 4 + 1], bx = coords[s * 4 + 2], by = coords[s * 4 + 3]
   const cx = coords[t * 4], cy = coords[t * 4 + 1], dx = coords[t * 4 + 2], dy = coords[t * 4 + 3]
   const us = segU[s], vs = segV[s], ut = segU[t], vt = segV[t]
@@ -56,6 +56,9 @@ function clash(s: number, t: number, touch2: number): boolean {
     const cross = px * qy - py * qx, lp = px * px + py * py, lq = qx * qx + qy * qy
     return cross * cross <= touch2 * (lp > lq ? lp : lq)
   }
+  // Most pairs share a spatial bucket but their extents are disjoint.
+  if (Math.max(ax,bx)+touch < Math.min(cx,dx) || Math.max(cx,dx)+touch < Math.min(ax,bx) ||
+      Math.max(ay,by)+touch < Math.min(cy,dy) || Math.max(cy,dy)+touch < Math.min(ay,by)) return false
   const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
   const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
@@ -142,23 +145,19 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
     }
     return top
   }
-  let cellStart: Int32Array = new Int32Array(0), cellItems: Int32Array = new Int32Array(0)
+  let vertexHead = new Int32Array(0)
   /** Does a cell hold a vertex that lies between chord `a` and the points it replaces? */
-  const pocketed = (cell: number, a: number, t2: number): boolean => {
+  const pocketed = (cell: number, a: number, t2: number, x0:number, y0:number, x1:number, y1:number): boolean => {
     const arc = segArc[a], ax = coords[a * 4], ay = coords[a * 4 + 1], bx = coords[a * 4 + 2], by = coords[a * 4 + 3]
-    for (let p = cellStart[cell], to = cellStart[cell + 1]; p < to; p++) {
-      const b = cellItems[p]
-      if (b === a || stamp[b] === a + 1) continue
-      stamp[b] = a + 1
-      // Every kept vertex starts one segment; the end of an arc is also the end of its last one.
-      const sides = segJ[b] === ranks[segArc[b]].length - 1 ? 2 : 1
-      for (let side = 0; side < sides; side++) {
+    for (let entry=vertexHead[cell];entry;entry=vertexNext[entry-1]) {
+        const b=(entry-1)>>>1,side=(entry-1)&1
+        if (b===a) continue
         const id = side ? segV[b] : segU[b]
         if (id === segU[a] || id === segV[a]) continue
         const px = coords[b * 4 + side * 2], py = coords[b * 4 + side * 2 + 1]
+        if (px<x0 || px>x1 || py<y0 || py>y1) continue
         if (near2(px, py, ax, ay, bx, by) > t2 || !together(arc, segArc[b])) continue
         if (inPocket(arcs[arc], segI[a], segJ[a], px, py)) return true
-      }
     }
     return false
   }
@@ -186,21 +185,31 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
         }
       }
       hit.fill(0, 0, total)
-      stamp.fill(0, 0, total)
       segTop.fill(-1, 0, total)
       // Segments that cross or touch share a cell, and the cell of a vertex lists its segments. The
       // grid is no wider than that: at a coarse level the tolerance spans many cells, and a grid
       // padded by it would compare every segment with all the others near it.
       const grid = new SegmentGrid(coords, total, touch)
       const {start, items, ny} = grid
-      cellStart = start; cellItems = items
+      // A kept vertex belongs to exactly one bucket, even when its
+      // incident segment spans many cells. Zero terminates the list.
+      if (vertexHead.length<start.length) vertexHead=new Int32Array(start.length)
+      else vertexHead.fill(0,0,start.length)
+      for(let b=0;b<total;b++){
+        const sides=segJ[b]===ranks[segArc[b]].length-1?2:1
+        for(let side=0;side<sides;side++){
+          const v=b*2+side,cell=grid.cellOf(coords[2*v],coords[2*v+1])
+          vertexNext[v]=vertexHead[cell]
+          vertexHead[cell]=v+1
+        }
+      }
       for (let c = 0, cells = start.length - 1; c < cells; c++) {
         const from = start[c], to = start[c + 1]
         for (let p = from; p < to; p++) {
           const a = items[p]
           for (let q = p + 1; q < to; q++) {
             const b = items[q]
-            if (hit[a] || hit[b] || !together(segArc[a], segArc[b]) || !clash(a, b, touch2)) continue
+            if (hit[a] || hit[b] || !together(segArc[a], segArc[b]) || !clash(a, b, touch2, touch)) continue
             // The chord that left out more detail gets points back first; the other one may not need any.
             const ta = topOf(a), tb = topOf(b)
             if (ta >= tb) hit[a] = 1
@@ -222,7 +231,7 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
           if (y > y1) y1 = y
         }
         search: for (let c = grid.column(x0), c1 = grid.column(x1), r0 = grid.row(y0), r1 = grid.row(y1); c <= c1; c++) for (let r = r0; r <= r1; r++) {
-          if (pocketed(c * ny + r, a, t2)) {hit[a] = 1; break search}
+          if (pocketed(c * ny + r, a, t2,x0,y0,x1,y1)) {hit[a] = 1; break search}
         }
       }
       let fixed = 0
@@ -237,9 +246,16 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
   const stats: DetailLevels['stats'] = []
   for (let level = levels; level >= 1; level--) {
     const tolerance = tolerances[level - 1], t2 = tolerance * tolerance
+    let changed=level===levels
     for (let a = 0; a < count; a++) {
       const s = sig[a], rank = ranks[a]
-      for (let k = 1; k < rank.length - 1; k++) if (!rank[k] && s[k] > t2) rank[k] = level
+      for (let k = 1; k < rank.length - 1; k++) if (!rank[k] && s[k] > t2) {rank[k] = level; changed=true}
+    }
+    // Same chords as the preceding, coarser level: crossings do not
+    // change and the distance test for pocket candidates only narrows.
+    if (!changed) {
+      stats.push({level,tolerance,points:stats[stats.length-1].points,repairs:0})
+      continue
     }
     const repairs = settle(level, tolerance)
     let points = 0

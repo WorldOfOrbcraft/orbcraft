@@ -2,7 +2,7 @@ import {geometryKernel} from '../native/geometry'
 import earcut from 'earcut'
 import type {Position} from 'geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
-import {EdgeTable, groupBy, indexRings, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
+import {EdgeTable, groupBy, sharedRingIndex, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
 
 /**
  * Region partitions: seamless polygons with shared edges. Topology is checked in the frame's
@@ -88,7 +88,7 @@ function adjacencyOf(layer: RegionLayer, uses: ReturnType<typeof edgeUses>, cano
 /** Neighbours from shared edges (at least one common segment, not just a point). */
 export function regionAdjacency(layer: RegionLayer, options: TopologyOptions = {}): Map<string, string[]> {
   const canon = canonicalRegions(layer.regions)
-  return adjacencyOf(layer, edgeUses(layer, indexRings([layer], options.tolerance ?? 1e-9), canon), canon)
+  return adjacencyOf(layer, edgeUses(layer, sharedRingIndex([layer], options.tolerance ?? 1e-9), canon), canon)
 }
 
 function cross(o: Position, a: Position, b: Position) {return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])}
@@ -165,7 +165,7 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
     ids.add(region.id)
   }
   const byId = new Map(regions.map(r => [r.id, r]))
-  const index = indexRings([layer], tolerance)
+  const index = sharedRingIndex([layer], tolerance)
   const {vertices, table, start, vertex, edge, ringRegion} = index
   let ring = 0
   for (const region of regions) {

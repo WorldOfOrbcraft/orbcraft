@@ -1,6 +1,6 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
-import {indexRings, polygonsOf, VertexTable} from './kernel'
+import {sharedRingIndex, polygonsOf, VertexTable} from './kernel'
 import {scanPoint, type TopologyOptions} from './regions'
 
 /**
@@ -48,7 +48,7 @@ export interface BuildTopologyOptions extends TopologyOptions {
 export function buildRegionTopology(input: RegionLayer | readonly RegionLayer[], options: BuildTopologyOptions = {}): RegionTopology {
   const layers: readonly RegionLayer[] = Array.isArray(input) ? input : [input as RegionLayer]
   const tolerance = options.tolerance ?? 1e-9
-  const {vertices, table, start, vertex, edge, rings} = indexRings(layers, tolerance)
+  const {vertices, table, start, vertex, edge, rings} = sharedRingIndex(layers, tolerance)
   const vx = vertices.x, vy = vertices.y
   // A junction is a vertex where the boundary network branches or ends.
   const degree = new Uint8Array(vertices.count), junction = new Uint8Array(vertices.count)

@@ -241,6 +241,19 @@ function encodeOnce(topology: RegionTopology, options: EncodeOptions): Uint8Arra
   // Points that round to the same place as the one before them are left out; the ends stay.
   const kept: (Uint8Array | undefined)[] = new Array(arcs.length)
   if(!scale){
+    // Raw arcs and their interior ranks have a known byte count. Allocate
+    // once and hand the completed buffer directly to the caller.
+    let bytes=out.at
+    for(const xy of arcs){
+      const n=xy.length>>1
+      bytes+=xy.byteLength+1+(detail?Math.max(0,n-2):0)
+      for(let v=n;v>=128;v=Math.floor(v/128)) bytes++
+    }
+    if(bytes>out.bytes.length){
+      const target=new Uint8Array(bytes)
+      target.set(out.bytes.subarray(0,out.at))
+      out.bytes=target
+    }
     for(const xy of arcs){
       out.unsigned(xy.length>>1)
       out.raw(new Uint8Array(xy.buffer,xy.byteOffset,xy.byteLength))
@@ -267,7 +280,7 @@ function encodeOnce(topology: RegionTopology, options: EncodeOptions): Uint8Arra
       else if (last >= start && rank[k] > out.bytes[last]) out.bytes[last] = rank[k]
     }
   }
-  return out.done()
+  return out.at===out.bytes.length ? out.bytes : out.done()
 }
 
 type Shape = Pick<TopologyRegion, 'type' | 'arcs'>
