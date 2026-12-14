@@ -1,21 +1,57 @@
 import {ellipticOrbit, groundIrradiance, stellarOccultation, surfaceObserver} from '../src/simulation/orbits'
+import {advanceGravity, equilibriumTideM, type GravityBody} from '../src/simulation/gravity'
+import {skyScattering} from '../src/simulation/scattering'
+import type {OrbitVector} from '../src/simulation/orbits'
 
 const planet = ellipticOrbit({semiMajorAxisM:1.5e11, eccentricity:0.02, mu:1.33e20, argumentOfPeriapsisDeg:180})
 const moon = ellipticOrbit({semiMajorAxisM:3.7e8, eccentricity:0, mu:4e14})
+const radius=6.4e6, planetMu=3.95e14, moonMu=5e12, starMu=1.33e20-planetMu
+const atmosphere={radiusM:radius,heightM:80000,rayleighScaleM:8000,aerosolScaleM:1500,
+  rayleighRGB:[5.8e-6,13.5e-6,33.1e-6] as const,aerosolPerM:0.000014,asymmetry:.76}
+function difference(a:OrbitVector,b:OrbitVector):OrbitVector {
+  return [a[0]-b[0],a[1]-b[1],a[2]-b[2]]
+}
+const p0=planet.at(0), origin:OrbitVector=[0,0,0]
+const initial:GravityBody[]=[
+  {mu:planetMu,positionM:origin,velocityMps:origin},
+  {mu:starMu,positionM:difference(origin,p0.positionM),velocityMps:difference(origin,p0.velocityMps)},
+  {mu:moonMu,...moon.at(0)}
+]
+// Fixed checkpoints on both sides of the epoch make seeks independent of playback order.
+const checkpoints=new Map<number,GravityBody[]>([[0,initial]])
+for (const step of [-120,120]) {
+  let state=initial
+  for (let i=1;i<=360;i++) {
+    state=advanceGravity(state,step)
+    checkpoints.set(i*step,state)
+  }
+}
+function positions(t:number, coupled:boolean) {
+  if (!coupled) return [difference(origin,planet.at(t).positionM), moon.at(t).positionM]
+  const time=Math.trunc(t/120)*120
+  const [body,star,sat]=advanceGravity(checkpoints.get(time)!,t-time)
+  return [difference(star.positionM,body.positionM),difference(sat.positionM,body.positionM)]
+}
 const root = document.querySelector('main')!
 root.innerHTML = `
 <header><span>ORBCRAFT　 /　 01</span><span>虚构星系　·　球形观测站</span></header>
 <section>
  <canvas width="960" height="960" aria-label="以恒星为中心的局部天空，北向上，东向左"></canvas>
  <article>
-  <small>ORBITAL LAB　 /　 双体轨道</small>
+  <small>ORBITAL LAB</small>
+  <select id="model" aria-label="引力模型"><option value="three">三体引力</option><option value="two">独立二体</option></select>
+  <button id="air" aria-pressed="true">大气开启</button>
   <h1>日食观测台</h1>
   <p id="phase" aria-live="polite"></p>
   <dl>
    <div><dt>恒星遮挡面积</dt><dd id="cover"></dd></div>
    <div><dt>恒星高度</dt><dd id="alt"></dd></div>
-   <div><dt>水平直射辐照度</dt><dd id="flux"></dd></div>
+   <div><dt>真空水平直射辐照度</dt><dd id="flux"></dd></div>
    <div><dt>星月角距</dt><dd id="gap"></dd></div>
+   <div><dt>观测站到卫星中心</dt><dd id="distance"></dd></div>
+   <div><dt>卫星相对二体的位置差</dt><dd id="offset"></dd></div>
+   <div><dt>平衡潮位</dt><dd id="tide"></dd></div>
+   <div><dt>恒星方向绿光透过率</dt><dd id="transmission"></dd></div>
   </dl>
   <label>观测纬度 <output id="lat"></output><input id="latitude" type="range" min="-45" max="45" step=".25" value="0"></label>
   <p>在赤道跳到零时刻，再向北移动观测站，看全食如何变为偏食。经度固定为 0°。</p>
@@ -23,14 +59,15 @@ root.innerHTML = `
 </section>
 <footer>
  <label>距中心对齐 <output id="clock"></output><input id="time" type="range" min="-43200" max="43200" step="1" value="-3600"></label>
- <nav><button id="back">倒放</button><button id="pause">暂停</button><button id="play">正放</button><button id="zero">零时刻</button>
+ <nav><button id="back">倒放</button><button id="pause">暂停</button><button id="play">正放</button><button id="zero">零时刻</button><button id="sunset">近黄昏</button>
  <select aria-label="播放速度"><option>60</option><option selected>300</option><option>1800</option></select> 倍</nav>
- <p>空格暂停或继续，J 反向，K 减速，L 加速。北向上，东向左。视野宽 1.6°。两条独立开普勒轨道，忽略大气、地形及临边昏暗。地平线按恒星中心判定。</p>
+ <p>空格暂停或继续，J 反向，K 减速，L 加速。北向上，东向左。视野宽 1.6°。背景为视野中心方向的单次散射示意，光晕仅作提示。平衡潮不含海岸与流体动力。地平线按恒星中心判定。</p>
 </footer>`
 const get = (id:string) => document.getElementById(id)!
 const slider = get('time') as HTMLInputElement
 const latitude = get('latitude') as HTMLInputElement
-const speed = document.querySelector('select')!
+const model = get('model') as HTMLSelectElement
+const speed = document.querySelector<HTMLSelectElement>('nav select')!
 const ctx = document.querySelector('canvas')!.getContext('2d')!
 function disk(x:number,y:number,r:number,fill:string|CanvasGradient) {
   ctx.fillStyle = fill
@@ -40,12 +77,26 @@ function disk(x:number,y:number,r:number,fill:string|CanvasGradient) {
 }
 function render() {
   const t = slider.valueAsNumber
-  const observe = surfaceObserver({periodS:86400,tiltDeg:23},t,[0,latitude.valueAsNumber],6.4e6)
-  const [x,y,z] = planet.at(t).positionM
-  const sun = observe([-x,-y,-z]), satellite = observe(moon.at(t).positionM)
+  const observe = surfaceObserver({periodS:86400,tiltDeg:23},t,[0,latitude.valueAsNumber],radius)
+  const [starPos,moonPos]=positions(t,model.value==='three')
+  const deviation=Math.hypot(...difference(moonPos,moon.at(t).positionM))
+  get('offset').textContent=(deviation/1000).toFixed(2)+' km'
+  const sun = observe(starPos), satellite = observe(moonPos)
+  get('distance').textContent=(satellite.distanceM/1000).toFixed(1)+' km'
+  const northAngle=latitude.valueAsNumber*Math.PI/180, spin=t*2*Math.PI/86400, tilt=23*Math.PI/180
+  const y=Math.cos(northAngle)*Math.sin(spin), z=Math.sin(northAngle)
+  const normal:OrbitVector=[Math.cos(northAngle)*Math.cos(spin),y*Math.cos(tilt)-z*Math.sin(tilt),y*Math.sin(tilt)+z*Math.cos(tilt)]
+  const tide=equilibriumTideM(radius,planetMu/radius**2,normal,[{mu:starMu,positionM:starPos},{mu:moonMu,positionM:moonPos}])
+  get('tide').textContent=tide.toFixed(3)+' m'
   const event = stellarOccultation(sun,7e8,satellite,1.9e6)
   const {fraction,separationDeg:d,starRadiusDeg:r,moonRadiusDeg:s} = event
   const night = sun.altitudeDeg<=0
+  const {radiance,transmittance}=get('air').getAttribute('aria-pressed')==='true'
+    ? skyScattering(atmosphere,sun.altitudeDeg,Math.max(0,sun.altitudeDeg),0)
+    : {radiance:[0,0,0],transmittance:[1,1,1]}
+  get('transmission').textContent=night?'—':(100*transmittance[1]).toFixed(1)+' %'
+  const sky=radiance.map(v=>Math.round(255*(1-Math.exp(-1.8*v*(1-fraction)))**(1/2.2)))
+  ctx.canvas.style.backgroundColor='rgb('+sky.join(',')+')'
   const phase = night ? '恒星在地平线下' : fraction===1 ? '全食' :
     fraction===0 ? '无遮挡' : d+s<=r ? '环食' : '偏食'
   if (get('phase').textContent!==phase) get('phase').textContent = phase
@@ -61,11 +112,11 @@ function render() {
     ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,960);ctx.moveTo(0,i);ctx.lineTo(960,i);ctx.stroke()
   }
   if (night) return
-  const radius = 600*r
-  const glow = ctx.createRadialGradient(480,480,radius,480,480,radius*2.6)
+  const discRadius = 600*r
+  const glow = ctx.createRadialGradient(480,480,discRadius,480,480,discRadius*2.6)
   glow.addColorStop(0,'#ffb75999');glow.addColorStop(1,'#ffb75900')
-  disk(480,480,radius*2.6,glow)
-  disk(480,480,radius,'#ffdd94')
+  disk(480,480,discRadius*2.6,glow)
+  disk(480,480,discRadius,'rgb('+transmittance.map(v=>Math.round(255*Math.min(1,1.25*v**.45))).join(',')+')')
   // Project onto the tangent plane using the body's spin pole as north.
   if (d<1.5) {
     const [a,b,c] = sun.direction, [u,v,w] = satellite.direction
@@ -96,6 +147,15 @@ function play(direction:number) {
 }
 slider.oninput = () => {play(0);render()}
 latitude.oninput = render
+model.onchange = () => {play(0);render()}
+get('air').onclick = () => {
+  play(0)
+  const on=get('air').getAttribute('aria-pressed')!=='true'
+  get('air').setAttribute('aria-pressed',String(on))
+  get('air').textContent=on?'大气开启':'大气关闭'
+  render()
+}
+get('sunset').onclick = () => {play(0);slider.value='21200';render()}
 get('zero').onclick = () => {play(0);slider.value='0';render()}
 get('play').onclick = () => play(1)
 get('back').onclick = () => play(-1)
