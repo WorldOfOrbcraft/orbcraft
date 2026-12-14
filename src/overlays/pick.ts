@@ -4,6 +4,7 @@ import type {Pixel} from '../core/types'
 import {hitPath, type PathHit} from './pickPath'
 import type {Region} from '../content/types'
 import {pickArea, screenShape, type ScreenArea} from './pickShape'
+import {flatBox, segmentDistance2} from '../geometry/planar'
 
 // `./overlays/pick` (0.17.0, #108, #112): one hit test for points, lines and areas. Every picker takes a pixel and a
 // tolerance and answers with what it found and how far it is; `pickFirst` asks pickers in order of priority (places
@@ -46,33 +47,14 @@ export function pickPoint<T extends ScreenPoint>(points: readonly T[], [x, y]: P
   return best < 0 ? null : {item: points[best], kind: 'point', distance}
 }
 
-const boxes = new WeakMap<ArrayLike<number>, Float64Array>()
-function boxOf(run: ArrayLike<number>): Float64Array {
-  let box = boxes.get(run)
-  if (!box) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (let k = 0; k + 1 < run.length; k += 2) {
-      const px = run[k], py = run[k + 1]
-      if (px < x0) x0 = px
-      if (px > x1) x1 = px
-      if (py < y0) y0 = py
-      if (py > y1) y1 = py
-    }
-    boxes.set(run, box = Float64Array.of(x0, y0, x1, y1))
-  }
-  return box
-}
 /** The distance from x, y to a run of x, y pairs, or Infinity when it is farther than `within` by its box. */
 function runDistance(run: ArrayLike<number>, x: number, y: number, within: number): number {
-  const box = boxOf(run)
+  const box = flatBox(run)
   if (x < box[0] - within || x > box[2] + within || y < box[1] - within || y > box[3] + within) return Infinity
   let best = Infinity
   if (run.length === 2) return Math.hypot(run[0] - x, run[1] - y)
   for (let k = 0; k + 3 < run.length; k += 2) {
-    const ax = run[k], ay = run[k + 1], bx = run[k + 2], by = run[k + 3], dx = bx - ax, dy = by - ay
-    const length = dx * dx + dy * dy
-    const t = length > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length)) : 0
-    const ex = ax + t * dx - x, ey = ay + t * dy - y, d = ex * ex + ey * ey
+    const d = segmentDistance2(x, y, run[k], run[k + 1], run[k + 2], run[k + 3])
     if (d < best) best = d
   }
   return Math.sqrt(best)

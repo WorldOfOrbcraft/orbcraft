@@ -2,6 +2,7 @@ import {geoStream, type GeoProjection, type GeoStream} from 'd3-geo'
 import type {Geometry} from 'geojson'
 import type {Pixel} from '../core/types'
 import type {PickHit, Picker} from './pick'
+import {pointInFlatRings} from '../geometry/planar'
 
 // Picking without a canvas (0.19.0, #126): the shapes of geometries on screen as d3 draws them (clipped, cut and
 // resampled by the projection's stream, as `featurePaths`, `drawRegions` and an SVG `d` from `geoPath` are), and a
@@ -23,42 +24,11 @@ export interface ScreenShape {
   points: Float64Array
 }
 
-const boxes = new WeakMap<ArrayLike<number>, Float64Array>()
-function boxOf(run: ArrayLike<number>): Float64Array {
-  let box = boxes.get(run)
-  if (!box) {
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-    for (let k = 0; k + 1 < run.length; k += 2) {
-      const px = run[k], py = run[k + 1]
-      if (px < x0) x0 = px
-      if (px > x1) x1 = px
-      if (py < y0) y0 = py
-      if (py > y1) y1 = py
-    }
-    boxes.set(run, box = Float64Array.of(x0, y0, x1, y1))
-  }
-  return box
-}
-
-/** Whether x, y lies inside the rings by the even-odd rule (a ring is closed from its last point to its first). */
-export function insideRings(rings: readonly ArrayLike<number>[], x: number, y: number): boolean {
-  let inside = false
-  for (const ring of rings) {
-    const n = ring.length
-    if (n < 6) continue
-    const box = boxOf(ring)
-    // A ring whose box leaves the pixel out crosses its horizontal ray an even number of times.
-    if (y < box[1] || y > box[3] || x < box[0]) continue
-    for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
-      const yi = ring[i + 1], yj = ring[j + 1]
-      if ((yi > y) !== (yj > y)) {
-        const xi = ring[i], xj = ring[j]
-        if (x < xi + (y - yi) * (xj - xi) / (yj - yi)) inside = !inside
-      }
-    }
-  }
-  return inside
-}
+/**
+ * Whether x, y lies inside the rings by the even-odd rule (a ring is closed from its last point to its first). An alias
+ * of `pointInFlatRings` of `/geometry/planar` (0.23.0), whose ring boxes `pickLine` shares.
+ */
+export const insideRings: (rings: readonly ArrayLike<number>[], x: number, y: number) => boolean = pointInFlatRings
 
 /**
  * The topmost (last) area whose rings hold the pixel by the even-odd rule, with distance 0; null when none does. The

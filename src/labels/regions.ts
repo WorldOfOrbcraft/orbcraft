@@ -4,6 +4,7 @@ import type {Polygon, MultiPolygon, Position} from 'geojson'
 import {regionLabelPoint} from '../content/spatial'
 import type {LabelProjection, LabelProjector} from './candidates'
 import {labelProjector} from './candidates'
+import {flatRingCentroid, flatRingsOf, ringArea2, signedDistance} from '../geometry/planar'
 
 /**
  * A place for a region's label in the region's frame (longitude, latitude in degrees, or the plane's units), with
@@ -49,45 +50,11 @@ export type RegionLabelGeometry =
  * GeoJSON `Feature`). A feature without geometry has no anchor.
  */
 export type RegionLabelSource = RegionLabelGeometry | {readonly geometry: RegionLabelGeometry | null}
-function ringArea(ring: Ring): number {
-  let a = 0
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1])
-  return Math.abs(a) / 2
-}
 function polygonArea(polygon: readonly Ring[]): number {
   if (!polygon.length) return 0
-  let a = ringArea(polygon[0])
-  for (let h = 1; h < polygon.length; h++) a -= ringArea(polygon[h])
-  return a > 0 ? a : 0
-}
-/** Distance from a point to a polygon's outline, positive inside (even-odd, holes outside). */
-function signedDistance(polygon: readonly Ring[], px: number, py: number): number {
-  let inside = false, min = Infinity
-  for (const ring of polygon) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]
-      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-      let x = xj, y = yj
-      const dx = xi - xj, dy = yi - yj
-      if (dx !== 0 || dy !== 0) {
-        const t = ((px - xj) * dx + (py - yj) * dy) / (dx * dx + dy * dy)
-        if (t > 1) {x = xi; y = yi} else if (t > 0) {x += dx * t; y += dy * t}
-      }
-      const d = (px - x) ** 2 + (py - y) ** 2
-      if (d < min) min = d
-    }
-  }
-  const d = Math.sqrt(min)
-  return inside ? d : -d
-}
-function centroid(ring: Ring): [number, number] | null {
-  let a = 0, cx = 0, cy = 0
-  const x0 = ring[0][0], y0 = ring[0][1]
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const ax = ring[j][0] - x0, ay = ring[j][1] - y0, bx = ring[i][0] - x0, by = ring[i][1] - y0, f = ax * by - bx * ay
-    cx += (ax + bx) * f; cy += (ay + by) * f; a += f * 3
-  }
-  return a === 0 ? null : [x0 + cx / a, y0 + cy / a]
+  let a = Math.abs(ringArea2(polygon[0]))
+  for (let h = 1; h < polygon.length; h++) a -= Math.abs(ringArea2(polygon[h]))
+  return a > 0 ? a / 2 : 0
 }
 
 /**
@@ -107,15 +74,15 @@ export function regionLabelAnchors(source: RegionLabelSource, options: RegionAnc
   const pole = (polygon: readonly Ring[]) => regionLabelPoint({geometry: {type: 'Polygon', coordinates: polygon}} as unknown as Parameters<typeof regionLabelPoint>[0], {precision: options.precision})
   const first = pole(largest)
   if (first) out.push({point: first.point, distance: first.distance, cost: 0, source: 'pole'})
-  const centre = centroid(largest[0])
+  const flat = flatRingsOf(largest), centre = flatRingCentroid(flat.xy, flat.start[0], flat.start[1])
   if (centre) {
-    const d = signedDistance(largest, centre[0], centre[1])
+    const d = signedDistance(flat, centre[0], centre[1])
     if (d > 0) out.push({point: centre, distance: d, cost: 1, source: 'centroid'})
   }
   if (options.seed) {
     const [x, y] = options.seed
     let best = -Infinity
-    for (const polygon of polygons) best = Math.max(best, signedDistance(polygon, x, y))
+    for (const polygon of polygons) best = Math.max(best, signedDistance(polygon === largest ? flat : flatRingsOf(polygon), x, y))
     if (best > 0) out.push({point: [x, y], distance: best, cost: 2, source: 'seed'})
   }
   const parts = Math.min(options.parts ?? 2, byArea.length - 1)

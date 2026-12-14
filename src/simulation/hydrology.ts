@@ -2,6 +2,7 @@ import {gridKernel} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../content/nestRings'
+import {pointInRing, ringArea2} from '../geometry/planar'
 import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
 
 /** Illustrative drainage of an authored elevation grid: depression filling, flow routing,
@@ -325,28 +326,18 @@ function outline(g: SphereGridGeometry, cells: readonly number[], member: (i: nu
       if (ring.length >= 4) rings.push(ring)
     }
   }
-  const area = (ring: Position[]) => {let a = 0; for (let i = 1; i < ring.length; i++) a += ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1]; return a / 2}
   // In lon/lat with north up the traced exteriors are counterclockwise (cy grows southward flips the sense).
-  const exteriors = rings.filter(r => area(r) > 0), holes = rings.filter(r => area(r) <= 0)
+  const exteriors = rings.filter(r => ringArea2(r) > 0), holes = rings.filter(r => ringArea2(r) <= 0)
   if (!holes.length) return exteriors.length === 1 ? {type: 'Polygon', coordinates: [exteriors[0]]} : {type: 'MultiPolygon', coordinates: exteriors.map(r => [r])}
   // Holes go to the smallest ring round them, at any depth (#181, as #130): a pond on an island in a lake is a hole of
   // the island, not of the land round the lake. On a wrapping grid a hole is first moved by a turn (±360°) into the
   // unwrapped longitudes of an outline that holds it, so the hole lies inside its polygon in the plane too.
   const aligned = g.wrap ? holes.map(hole => {
     const [hx, hy] = hole[0]
-    for (const shift of [0, 360, -360]) if (exteriors.some(outer => contains(outer, hx + shift, hy))) return shift ? hole.map(([x, y]) => [x + shift, y]) : hole
+    for (const shift of [0, 360, -360]) if (exteriors.some(outer => pointInRing(outer, hx + shift, hy))) return shift ? hole.map(([x, y]) => [x + shift, y]) : hole
     return hole
   }) : holes
   return nestRings([...exteriors, ...aligned]) ?? {type: 'MultiPolygon', coordinates: []}
-}
-
-function contains(ring: Position[], x: number, y: number) {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j]
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
 }
 
 export interface DrainageAnalysis {

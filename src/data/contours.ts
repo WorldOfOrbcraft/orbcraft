@@ -3,6 +3,7 @@ import binary from '../native/contoursBinary'
 const run=/* @__PURE__ */ batch(binary)
 import type {MultiPolygon, Position} from 'geojson'
 import type {ElevationGridView} from '../core/types'
+import {linkDirectedEdges, nestRings, vertexIds} from '../content/nestRings'
 
 /**
  * Contours of an elevation grid (#100, `/data/contours`), by marching squares with linear
@@ -87,91 +88,10 @@ function segments(g: Grid, t: number, pad: boolean, cache: Map<number, Position>
   return out
 }
 
-function area2(ring: Position[]): number {
-  let s = 0
-  for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) s += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]
-  return s
-}
-function contains(ring: Position[], x: number, y: number): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-function innerPoint(ring: Position[]): Position {
-  let lo = Infinity, hi = -Infinity
-  for (const p of ring) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
-  const mid = (lo + hi) / 2
-  let below = -Infinity, above = Infinity
-  for (const p of ring) if (p[1] <= mid) {if (p[1] > below) below = p[1]} else if (p[1] < above) above = p[1]
-  const y = (below + above) / 2, xs: number[] = []
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const yi = ring[i][1], yj = ring[j][1]
-    if ((yi > y) !== (yj > y)) xs.push((ring[j][0] - ring[i][0]) * (y - yi) / (yj - yi) + ring[i][0])
-  }
-  xs.sort((a, b) => a - b)
-  let best = -1, width = -1
-  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > width) {width = xs[k + 1] - xs[k]; best = k}
-  return best < 0 ? ring[0] : [(xs[best] + xs[best + 1]) / 2, y]
-}
-const keyOf = (p: Position) => `${p[0]},${p[1]}`
-
-/** Closed rings from directed segments (inside on the left); where the outline touches itself, the first segment clockwise from the way back. */
-function rings(list: readonly [Position, Position][]): Position[][] {
-  const leaving = new Map<string, number[]>()
-  list.forEach(([p], i) => {const k = keyOf(p), l = leaving.get(k); if (l) l.push(i); else leaving.set(k, [i])})
-  const used = new Uint8Array(list.length), out: Position[][] = []
-  for (let seed = 0; seed < list.length; seed++) {
-    if (used[seed]) continue
-    used[seed] = 1
-    const ring: Position[] = [list[seed][0]]
-    for (let current = seed; ;) {
-      const [p, q] = list[current]
-      let next = -1, best = Infinity
-      const back = Math.atan2(p[1] - q[1], p[0] - q[0])
-      for (const c of leaving.get(keyOf(q)) ?? []) {
-        if (used[c] && c !== seed) continue
-        let turn = back - Math.atan2(list[c][1][1] - q[1], list[c][1][0] - q[0])
-        while (turn <= 0) turn += 2 * Math.PI
-        while (turn > 2 * Math.PI) turn -= 2 * Math.PI
-        if (turn < best) {best = turn; next = c}
-      }
-      if (next < 0 || next === seed) break
-      used[next] = 1
-      ring.push(list[next][0])
-      current = next
-    }
-    // A walk that passes a point twice (two outlines touching there) is cut into loops that do not.
-    const stack: Position[] = [], at = new Map<string, number>()
-    for (const p of ring) {
-      const k = keyOf(p), j = at.get(k)
-      if (j === undefined) {at.set(k, stack.length); stack.push(p); continue}
-      const loop = stack.slice(j)
-      for (let m = j + 1; m < stack.length; m++) at.delete(keyOf(stack[m]))
-      stack.length = j + 1
-      if (loop.length >= 3 && area2(loop) !== 0) out.push(loop)
-    }
-    if (stack.length >= 3 && area2(stack) !== 0) out.push(stack)
-  }
-  return out
-}
+/** Polygons of directed segments (inside on the left): rings walked by `linkDirectedEdges`, holes nested at any depth by `nestRings`. */
 function polygons(list: readonly [Position, Position][]): MultiPolygon {
-  const outers: {ring: Position[]; area: number; holes: Position[][]}[] = [], holes: Position[][] = []
-  for (const ring of rings(list)) {
-    const a = area2(ring)
-    if (a > 0) outers.push({ring, area: a, holes: []}); else holes.push(ring)
-  }
-  for (const hole of holes) {
-    // The smallest exterior larger than the hole that contains a point of it (an island inside the hole may hold that point too).
-    const [x, y] = innerPoint(hole), size = -area2(hole)
-    let owner: (typeof outers)[number] | undefined
-    for (const o of outers) if (o.area > size && (!owner || o.area < owner.area) && contains(o.ring, x, y)) owner = o
-    owner?.holes.push(hole)
-  }
-  const close = (r: Position[]) => [...r, r[0]]
-  return {type: 'MultiPolygon', coordinates: outers.map(o => [close(o.ring), ...o.holes.map(close)])}
+  const nested = nestRings(linkDirectedEdges(list), {trust: 'orientation', order: 'input'})
+  return {type: 'MultiPolygon', coordinates: !nested ? [] : nested.type === 'Polygon' ? [nested.coordinates] : nested.coordinates}
 }
 
 /**
@@ -186,16 +106,27 @@ function splitAt(lower: readonly [Position, Position][], upper: readonly [Positi
     const ys = byX.get(p[0]); if (ys) ys.push(p[1]); else byX.set(p[0], [p[1]])
     const xs = byY.get(p[1]); if (xs) xs.push(p[0]); else byY.set(p[1], [p[0]])
   }
+  // Sorted once, so the cuts of a segment are a range found by bisection.
+  for (const list of byX.values()) list.sort((u, v) => u - v)
+  for (const list of byY.values()) list.sort((u, v) => u - v)
+  const above = (list: number[], value: number) => {let lo = 0, hi = list.length; while (lo < hi) {const mid = (lo + hi) >> 1; if (list[mid] <= value) lo = mid + 1; else hi = mid} return lo}
   const out: [Position, Position][] = []
   for (const [p, q] of lower) {
     const vertical = p[0] === q[0], horizontal = p[1] === q[1]
     const along = vertical ? byX.get(p[0]) : horizontal ? byY.get(p[1]) : undefined
-    const a = vertical ? p[1] : p[0], b = vertical ? q[1] : q[0]
-    const cuts = along ? along.filter(c => (c - a) * (c - b) < 0).sort((u, v) => (u - v) * Math.sign(b - a)) : []
-    if (!cuts.length) {out.push([p, q]); continue}
-    let from = p
-    for (const c of cuts) {const to: Position = vertical ? [p[0], c] : [c, p[1]]; out.push([from, to]); from = to}
-    out.push([from, q])
+    const a = vertical ? p[1] : p[0], b = vertical ? q[1] : q[0], lo = a < b ? a : b, hi = a < b ? b : a
+    if (!along) {out.push([p, q]); continue}
+    // Strictly between the ends, from a towards b.
+    const from = above(along, lo)
+    let to = from
+    while (to < along.length && along[to] < hi) to++
+    if (to === from) {out.push([p, q]); continue}
+    let at = p
+    for (let k = 0; k < to - from; k++) {
+      const c = along[a < b ? from + k : to - 1 - k], next: Position = vertical ? [p[0], c] : [c, p[1]]
+      out.push([at, next]); at = next
+    }
+    out.push([at, q])
   }
   return out
 }
@@ -204,22 +135,26 @@ function splitAt(lower: readonly [Position, Position][], upper: readonly [Positi
 export function contourLines(grid: ElevationGridView, levels: readonly number[]): ContourLines[] {
   const g = gridOf(grid)
   return levels.map(level => {
-    const list = segments(g, level, false, new Map())
-    const next = new Map<string, number>(), incoming = new Set<string>()
-    list.forEach(([p, q], i) => {next.set(keyOf(p), i); incoming.add(keyOf(q))})
-    const used = new Uint8Array(list.length), lines: Position[][] = []
+    const list = segments(g, level, false, new Map()), m = list.length
+    const ends: Position[] = new Array(2 * m)
+    for (let i = 0; i < m; i++) {ends[2 * i] = list[i][0]; ends[2 * i + 1] = list[i][1]}
+    const {ids, count} = vertexIds(ends)
+    // The segment leaving each vertex (the last one, as before) and whether one arrives there.
+    const next = new Int32Array(count).fill(-1), incoming = new Uint8Array(count)
+    for (let i = 0; i < m; i++) {next[ids[2 * i]] = i; incoming[ids[2 * i + 1]] = 1}
+    const used = new Uint8Array(m), lines: Position[][] = []
     const follow = (start: number) => {
       const line: Position[] = [list[start][0]]
       for (let at = start; at >= 0 && !used[at];) {
         used[at] = 1
         line.push(list[at][1])
-        at = next.get(keyOf(list[at][1])) ?? -1
+        at = next[ids[2 * at + 1]]
       }
       lines.push(line)
     }
     // Open lines first, from their starts; then the closed rings.
-    list.forEach(([p], i) => {if (!used[i] && !incoming.has(keyOf(p))) follow(i)})
-    list.forEach((_, i) => {if (!used[i]) follow(i)})
+    for (let i = 0; i < m; i++) if (!used[i] && !incoming[ids[2 * i]]) follow(i)
+    for (let i = 0; i < m; i++) if (!used[i]) follow(i)
     return {level, lines}
   })
 }
@@ -241,12 +176,16 @@ export function contourBands(grid: ElevationGridView, thresholds: readonly numbe
     // grid's edge) cancels.
     const list: [Position, Position][] = upper === null ? all[i].slice() : splitAt(all[i], all[i + 1])
     if (upper !== null) for (const [p, q] of all[i + 1]) list.push([q, p])
-    const count = new Map<string, number>()
-    for (const [p, q] of list) {const k = `${keyOf(p)}>${keyOf(q)}`; count.set(k, (count.get(k) ?? 0) + 1)}
-    const kept = list.filter(([p, q]) => {
-      const back = `${keyOf(q)}>${keyOf(p)}`, n = count.get(back) ?? 0
-      if (!n) return true
-      count.set(back, n - 1)
+    const m = list.length, ends: Position[] = new Array(2 * m)
+    for (let k = 0; k < m; k++) {ends[2 * k] = list[k][0]; ends[2 * k + 1] = list[k][1]}
+    const {ids, count: n} = vertexIds(ends)
+    // Directed edges by vertex ids; an edge cancels one of the opposite direction met before or after it.
+    const count = new Map<number, number>()
+    for (let k = 0; k < m; k++) {const key = ids[2 * k] * n + ids[2 * k + 1]; count.set(key, (count.get(key) ?? 0) + 1)}
+    const kept = list.filter((_, k) => {
+      const back = ids[2 * k + 1] * n + ids[2 * k], c = count.get(back) ?? 0
+      if (!c) return true
+      count.set(back, c - 1)
       return false
     })
     return {lower, upper, geometry: polygons(kept)}

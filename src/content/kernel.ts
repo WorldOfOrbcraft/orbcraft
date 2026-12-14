@@ -24,20 +24,6 @@ export function openRing(ring: Ring): Ring {
   const n = openLength(ring)
   return n === ring.length ? ring : ring.slice(0, n)
 }
-/** Shoelace area of a closed ring (positive when counter-clockwise). */
-export function signedArea(ring: Ring): number {
-  let a = 0
-  for (let i = 0, n = ring.length - 1; i < n; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
-  return a / 2
-}
-/** Shoelace area of the first `n` vertices taken as an open ring; same summation order as `signedArea` of the closed ring. */
-export function openRingArea(ring: Ring, n: number): number {
-  let a = 0
-  for (let i = 0; i + 1 < n; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
-  if (n > 0) a += ring[n - 1][0] * ring[0][1] - ring[0][0] * ring[n - 1][1]
-  return a / 2
-}
-
 /** Key of a vertex: its coordinates in units of `tolerance`. Vertices with the same key are the same vertex. */
 export function vertexKey(p: Position, tolerance = 1e-9): string {
   return `${Math.round(p[0] / tolerance)},${Math.round(p[1] / tolerance)}`

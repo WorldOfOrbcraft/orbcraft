@@ -2,7 +2,10 @@
 // the canvas, and the pole of inaccessibility of what is left, in pixels. For a view zoomed in on a corner of a large
 // region, whose anchors (`regionLabelAnchors`) all lie off the canvas.
 import type {LabelProjection, LabelProjector} from './candidates'
+import type {Position} from 'geojson'
 import type {RegionLabelSource} from './regions'
+import {flatRingsOfRuns, poleOfInaccessibility} from '../geometry/planar'
+import {windPolygonForD3} from '../geodesy/sphereWinding'
 
 export interface VisibleRegionOptions {
   /** The part of the canvas a label may use, `[[x0, y0], [x1, y1]]` in pixels (default the whole canvas). */
@@ -29,13 +32,6 @@ interface Sink {
   polygonStart(): void
   polygonEnd(): void
   sphere(): void
-}
-
-/** Shoelace area of a ring in its own units (positive counterclockwise with y up). */
-function ringArea(ring: readonly (readonly number[])[]): number {
-  let a = 0
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1])
-  return a / 2
 }
 
 /**
@@ -73,15 +69,16 @@ export function visibleRegionPieces(source: RegionLabelSource, project: LabelPro
     for (const polygon of polygons) {
       whole = false
       stream.polygonStart()
-      polygon.forEach((ring, h) => {
+      // Wound on the sphere (`windPolygonForD3`): a ring round a pole bounds the cap round the nearer pole, not the
+      // side its planar area would pick.
+      for (const ring of windPolygonForD3(polygon as Position[][])) {
         let n = ring.length
         if (n > 1 && ring[0][0] === ring[n - 1][0] && ring[0][1] === ring[n - 1][1]) n--
-        if (n < 3) return
-        const area = ringArea(ring), reverse = h === 0 ? area > 0 : area < 0
+        if (n < 3) continue
         stream.lineStart()
-        for (let k = 0; k < n; k++) {const p = ring[reverse ? n - 1 - k : k]; stream.point(p[0], p[1])}
+        for (let k = 0; k < n; k++) {const p = ring[k]; stream.point(p[0], p[1])}
         stream.lineEnd()
-      })
+      }
       stream.polygonEnd()
       // The polygon holds the whole view (d3 says `sphere`): the extent is all on it.
       if (whole) pieces.push([Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1)])
@@ -127,83 +124,12 @@ function clipRing(ring: ArrayLike<number>, x0: number, y0: number, x1: number, y
   return Float64Array.from(input)
 }
 
-/** Distance from a point to the piece's outline, positive inside (even-odd: holes and overlaps outside). */
-function signedDistance(piece: Piece, px: number, py: number): number {
-  let inside = false, min = Infinity
-  for (const ring of piece) {
-    const n = ring.length / 2
-    for (let i = 0, j = n - 1; i < n; j = i++) {
-      const xi = ring[2 * i], yi = ring[2 * i + 1], xj = ring[2 * j], yj = ring[2 * j + 1]
-      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
-      let x = xj, y = yj
-      const dx = xi - xj, dy = yi - yj
-      if (dx !== 0 || dy !== 0) {
-        const t = ((px - xj) * dx + (py - yj) * dy) / (dx * dx + dy * dy)
-        if (t > 1) {x = xi; y = yi} else if (t > 0) {x += dx * t; y += dy * t}
-      }
-      const d = (px - x) ** 2 + (py - y) ** 2
-      if (d < min) min = d
-    }
-  }
-  const d = Math.sqrt(min)
-  return inside ? d : -d
-}
-
 /**
- * The pole of inaccessibility of a piece in pixels (polylabel: cells split while one may hold a point farther from the
- * outline than the best by more than `precision`), and its distance to the outline.
+ * The pole of inaccessibility of a piece in pixels (`poleOfInaccessibility` of `/geometry/planar` over the box of all
+ * its rings, at most about 4096 starting cells), and its distance to the outline.
  */
 export function piecePole(piece: Piece, precision = 1): {x: number; y: number; distance: number} {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  for (const ring of piece) for (let o = 0; o < ring.length; o += 2) {
-    minX = Math.min(minX, ring[o]); maxX = Math.max(maxX, ring[o]); minY = Math.min(minY, ring[o + 1]); maxY = Math.max(maxY, ring[o + 1])
-  }
-  const w = maxX - minX, h = maxY - minY
-  let size = Math.min(w, h)
-  if (!(size > 0)) return {x: minX + w / 2, y: minY + h / 2, distance: 0}
-  if (w / size * (h / size) > 4096) size = Math.sqrt(w * h / 4096)
-  // A max-heap of cells by the most they may hold: [x, y, half, distance, potential] in flat arrays.
-  const cells: number[] = []
-  const potential = (o: number) => cells[o + 3] + cells[o + 2] * Math.SQRT2
-  const push = (x: number, y: number, half: number) => {
-    cells.push(x, y, half, signedDistance(piece, x, y))
-    let i = cells.length / 4 - 1
-    while (i > 0) {
-      const parent = (i - 1) >> 1
-      if (potential(4 * parent) >= potential(4 * i)) break
-      for (let k = 0; k < 4; k++) {const t = cells[4 * i + k]; cells[4 * i + k] = cells[4 * parent + k]; cells[4 * parent + k] = t}
-      i = parent
-    }
-  }
-  const pop = (): number[] => {
-    const top = cells.slice(0, 4), last = cells.splice(cells.length - 4, 4)
-    if (cells.length) {
-      for (let k = 0; k < 4; k++) cells[k] = last[k]
-      let i = 0
-      const n = cells.length / 4
-      for (;;) {
-        const l = 2 * i + 1, r = l + 1
-        let m = i
-        if (l < n && potential(4 * l) > potential(4 * m)) m = l
-        if (r < n && potential(4 * r) > potential(4 * m)) m = r
-        if (m === i) break
-        for (let k = 0; k < 4; k++) {const t = cells[4 * i + k]; cells[4 * i + k] = cells[4 * m + k]; cells[4 * m + k] = t}
-        i = m
-      }
-    }
-    return top
-  }
-  const half = size / 2
-  for (let x = minX; x < maxX; x += size) for (let y = minY; y < maxY; y += size) push(x + half, y + half, half)
-  let bestX = minX + w / 2, bestY = minY + h / 2, best = signedDistance(piece, bestX, bestY)
-  while (cells.length) {
-    const [x, y, hh, d] = pop()
-    if (d > best) {best = d; bestX = x; bestY = y}
-    if (d + hh * Math.SQRT2 - best <= precision) continue
-    const q = hh / 2
-    push(x - q, y - q, q); push(x + q, y - q, q); push(x - q, y + q, q); push(x + q, y + q, q)
-  }
-  return {x: bestX, y: bestY, distance: Math.max(0, best)}
+  return poleOfInaccessibility(flatRingsOfRuns(piece), precision, {box: 'all', maxCells: 4096})
 }
 
 /**
