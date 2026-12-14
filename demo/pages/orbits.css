@@ -5,6 +5,12 @@ header,nav,label,dl div { display:flex; align-items:center; justify-content:spac
 header,small { color:#88dace; font:13px monospace; letter-spacing:.12em }
 section { display:grid; grid-template-columns:1.3fr 1fr; gap:6%; align-items:center; padding:4vh 0 }
 canvas { width:100%; border-radius:50%; border:1px solid #304452 }
+.views { text-align:center; min-width:0 }
+.views h2 { font-size:16px; color:#88dace }
+#basin { width:100%; border-radius:8px }
+article select, #air { margin:4px 0; font-size:14px; padding:7px }
+footer { position:sticky; bottom:0; background:#080f19f5 }
+@media(max-width:700px), (max-height:650px) { footer p { display:none } footer { position:static } }
 h1 { margin:8px 0; font-size:clamp(30px,4vw,52px); letter-spacing:.05em }
 p,dt { color:#9fb2c4; font-size:14px }
 #phase,output { color:#ffdb8b; font:20px monospace }

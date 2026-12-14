@@ -1,6 +1,7 @@
 import {ellipticOrbit, groundIrradiance, stellarOccultation, surfaceObserver} from '../src/simulation/orbits'
 import {advanceGravity, equilibriumTideM, type GravityBody} from '../src/simulation/gravity'
-import {skyScattering} from '../src/simulation/scattering'
+import {multipleScattering} from '../src/simulation/multiple'
+import {tidalBasin} from './tidal-basin'
 import type {OrbitVector} from '../src/simulation/orbits'
 
 const planet = ellipticOrbit({semiMajorAxisM:1.5e11, eccentricity:0.02, mu:1.33e20, argumentOfPeriapsisDeg:180})
@@ -21,7 +22,7 @@ const initial:GravityBody[]=[
 const checkpoints=new Map<number,GravityBody[]>([[0,initial]])
 for (const step of [-120,120]) {
   let state=initial
-  for (let i=1;i<=360;i++) {
+  for (let i=1;i<=(step<0?720:360);i++) {
     state=advanceGravity(state,step)
     checkpoints.set(i*step,state)
   }
@@ -36,11 +37,17 @@ const root = document.querySelector('main')!
 root.innerHTML = `
 <header><span>ORBCRAFT　 /　 01</span><span>虚构星系　·　球形观测站</span></header>
 <section>
- <canvas width="960" height="960" aria-label="以恒星为中心的局部天空，北向上，东向左"></canvas>
+ <div class="views">
+  <canvas width="960" height="960" aria-label="以恒星为中心的局部天空，北向上，东向左"></canvas>
+  <h2>近岸海盆 · <span id="water"></span></h2>
+  <canvas id="basin" width="600" height="360" aria-label="浅水模型潮位与流速，北向上，白框为观测站"></canvas>
+  <p>白框为观测站。橙色高于静水位，蓝色低于静水位，灰色为陆地。箭头表示流向，长度在 3.2 cm/s 时封顶。每格 60 km。</p>
+ </div>
  <article>
   <small>ORBITAL LAB</small>
   <select id="model" aria-label="引力模型"><option value="three">三体引力</option><option value="two">独立二体</option></select>
   <button id="air" aria-pressed="true">大气开启</button>
+  <select id="orders" aria-label="散射阶数"><option value="1">单次散射</option><option value="4" selected>四阶散射</option><option value="8">八阶散射</option></select>
   <h1>日食观测台</h1>
   <p id="phase" aria-live="polite"></p>
   <dl>
@@ -51,6 +58,9 @@ root.innerHTML = `
    <div><dt>观测站到卫星中心</dt><dd id="distance"></dd></div>
    <div><dt>卫星相对二体的位置差</dt><dd id="offset"></dd></div>
    <div><dt>平衡潮位</dt><dd id="tide"></dd></div>
+   <div><dt>海盆中心潮位</dt><dd id="level"></dd></div>
+   <div><dt>海盆中心流速</dt><dd id="current"></dd></div>
+   <div><dt>高阶散射占比（绿光）</dt><dd id="diffuse"></dd></div>
    <div><dt>恒星方向绿光透过率</dt><dd id="transmission"></dd></div>
   </dl>
   <label>观测纬度 <output id="lat"></output><input id="latitude" type="range" min="-45" max="45" step=".25" value="0"></label>
@@ -61,12 +71,15 @@ root.innerHTML = `
  <label>距中心对齐 <output id="clock"></output><input id="time" type="range" min="-43200" max="43200" step="1" value="-3600"></label>
  <nav><button id="back">倒放</button><button id="pause">暂停</button><button id="play">正放</button><button id="zero">零时刻</button><button id="sunset">近黄昏</button>
  <select aria-label="播放速度"><option>60</option><option selected>300</option><option>1800</option></select> 倍</nav>
- <p>空格暂停或继续，J 反向，K 减速，L 加速。北向上，东向左。视野宽 1.6°。背景为视野中心方向的单次散射示意，光晕仅作提示。平衡潮不含海岸与流体动力。地平线按恒星中心判定。</p>
+ <p>空格暂停或继续，J 反向，K 减速，L 加速。北向上，东向左。视野宽 1.6°。背景取视野中心散射，光晕仅作提示。海盆采用虚构水深和封闭边界，地平线按恒星中心判定。</p>
 </footer>`
 const get = (id:string) => document.getElementById(id)!
 const slider = get('time') as HTMLInputElement
 const latitude = get('latitude') as HTMLInputElement
 const model = get('model') as HTMLSelectElement
+const orders = get('orders') as HTMLSelectElement
+const basin = (get('basin') as HTMLCanvasElement).getContext('2d')!
+let historyKey='', drawBasin:ReturnType<typeof tidalBasin>
 const speed = document.querySelector<HTMLSelectElement>('nav select')!
 const ctx = document.querySelector('canvas')!.getContext('2d')!
 function disk(x:number,y:number,r:number,fill:string|CanvasGradient) {
@@ -88,12 +101,26 @@ function render() {
   const normal:OrbitVector=[Math.cos(northAngle)*Math.cos(spin),y*Math.cos(tilt)-z*Math.sin(tilt),y*Math.sin(tilt)+z*Math.cos(tilt)]
   const tide=equilibriumTideM(radius,planetMu/radius**2,normal,[{mu:starMu,positionM:starPos},{mu:moonMu,positionM:moonPos}])
   get('tide').textContent=tide.toFixed(3)+' m'
+  const key=latitude.value+model.value
+  if (key!==historyKey) {
+    const coupled=model.value==='three'
+    drawBasin=tidalBasin(latitude.valueAsNumber,radius,planetMu/radius**2,seconds=>{
+      const [star,moon]=positions(seconds,coupled)
+      return [{positionM:star,mu:starMu},{positionM:moon,mu:moonMu}]
+    })
+    historyKey=key
+  }
+  const {level,speed:flow}=drawBasin(t,basin)
+  get('water').textContent=get('level').textContent=(level*100).toFixed(2)+' cm'
+  get('current').textContent=(flow*100).toFixed(2)+' cm/s'
   const event = stellarOccultation(sun,7e8,satellite,1.9e6)
   const {fraction,separationDeg:d,starRadiusDeg:r,moonRadiusDeg:s} = event
   const night = sun.altitudeDeg<=0
-  const {radiance,transmittance}=get('air').getAttribute('aria-pressed')==='true'
-    ? skyScattering(atmosphere,sun.altitudeDeg,Math.max(0,sun.altitudeDeg),0)
-    : {radiance:[0,0,0],transmittance:[1,1,1]}
+  const {radiance,transmittance,byOrder}=get('air').getAttribute('aria-pressed')==='true'
+    ? multipleScattering(atmosphere,sun.altitudeDeg,Math.max(0,sun.altitudeDeg),0,Number(orders.value))
+    : {radiance:[0,0,0],transmittance:[1,1,1],byOrder:[]}
+  get('diffuse').textContent=radiance[1]>0 && fraction<1
+    ? (100*(1-byOrder[0][1]/radiance[1])).toFixed(2)+' %':'—'
   get('transmission').textContent=night?'—':(100*transmittance[1]).toFixed(1)+' %'
   const sky=radiance.map(v=>Math.round(255*(1-Math.exp(-1.8*v*(1-fraction)))**(1/2.2)))
   ctx.canvas.style.backgroundColor='rgb('+sky.join(',')+')'
@@ -148,10 +175,12 @@ function play(direction:number) {
 slider.oninput = () => {play(0);render()}
 latitude.oninput = render
 model.onchange = () => {play(0);render()}
+orders.onchange = () => {play(0);render()}
 get('air').onclick = () => {
   play(0)
   const on=get('air').getAttribute('aria-pressed')!=='true'
   get('air').setAttribute('aria-pressed',String(on))
+  orders.disabled=!on
   get('air').textContent=on?'大气开启':'大气关闭'
   render()
 }
