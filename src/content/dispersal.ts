@@ -1,4 +1,5 @@
-import {geoDistance, geoInterpolate} from 'd3-geo'
+import {RAD} from '../core/angles'
+import {centralAngle, greatCircleInterpolator} from '../core/sphereMath'
 import type {Feature, LineString, MultiLineString} from 'geojson'
 import type {LonLat} from '../core/types'
 import type {Dispersal, DispersalLeg, RouteStatus} from './types'
@@ -7,10 +8,11 @@ import {anchorPosition} from './portals'
 
 /** Distance and interpolation of a frame: great circles on spheres, straight lines on planes. */
 export interface FrameMetric {distance(a: LonLat, b: LonLat): number; interpolate(a: LonLat, b: LonLat): (t: number) => LonLat; stepUnits: number}
-const sphericalInterpolate = (a: LonLat, b: LonLat) => geoInterpolate(a, b) as (t: number) => LonLat
+const sphericalInterpolate = (a: LonLat, b: LonLat) => greatCircleInterpolator(a, b)
+const sphericalDistance = (a: LonLat, b: LonLat) => centralAngle(a, b)
 const planarDistance = (a: LonLat, b: LonLat) => Math.hypot(b[0] - a[0], b[1] - a[1])
 const planarInterpolate = (a: LonLat, b: LonLat) => (t: number): LonLat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-export const sphericalMetric: FrameMetric = {distance: geoDistance, interpolate: sphericalInterpolate, stepUnits: Math.PI / 180}
+export const sphericalMetric: FrameMetric = {distance: sphericalDistance, interpolate: sphericalInterpolate, stepUnits: RAD}
 export const planarMetric: FrameMetric = {distance: planarDistance, interpolate: planarInterpolate, stepUnits: 1}
 
 /**
@@ -50,7 +52,7 @@ export function legLine(leg: DispersalLeg, maxStepDegrees = 2, metric: FrameMetr
 interface DensifiedLeg {step: number; distance: FrameMetric['distance']; interpolate: FrameMetric['interpolate']; stepUnits: number; control: Float64Array; coords: Float64Array; lengths?: Float64Array}
 const densified = new WeakMap<DispersalLeg, DensifiedLeg>()
 function builtinMetric(metric: FrameMetric): boolean {
-  return (metric.distance === geoDistance && metric.interpolate === sphericalInterpolate) || (metric.distance === planarDistance && metric.interpolate === planarInterpolate)
+  return (metric.distance === sphericalDistance && metric.interpolate === sphericalInterpolate) || (metric.distance === planarDistance && metric.interpolate === planarInterpolate)
 }
 function densifiedLeg(leg: DispersalLeg, step: number, metric: FrameMetric): DensifiedLeg | undefined {
   if (!builtinMetric(metric)) return undefined

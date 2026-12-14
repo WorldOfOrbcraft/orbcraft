@@ -4,6 +4,7 @@ import climate from '../native/climateBinary'
 import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
 import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
+import {RAD as rad} from '../core/angles'
 
 const runClimate=/* @__PURE__ */ batch(climate)
 
@@ -19,7 +20,6 @@ export interface OrbitalParameters {
   perihelionLongitudeDeg: number
 }
 
-const rad = Math.PI / 180
 
 function checkOrbit(orbit: OrbitalParameters) {
   const {solarConstantWm2: s, obliquityDeg: o, eccentricity: e, perihelionLongitudeDeg: p} = orbit

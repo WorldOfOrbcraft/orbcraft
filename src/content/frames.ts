@@ -1,5 +1,7 @@
 import type {LonLat} from '../core/types'
 import type {FrameLink, WorldFrame} from './types'
+import {DEG, RAD, wrapLongitude} from '../core/angles'
+import {centralAngle, destinationByAngle, initialBearing} from '../core/sphereMath'
 
 /**
  * Nested frames (0.16.0): positions of a child frame in its parent and back, by the `link` of the
@@ -11,8 +13,7 @@ import type {FrameLink, WorldFrame} from './types'
  */
 export type {FrameLink}
 
-const RAD = Math.PI / 180
-const wrap = (lon: number) => {const out = ((lon + 180) % 360 + 360) % 360 - 180; return out === -180 && lon > 0 ? 180 : out}
+const wrap = (lon: number) => wrapLongitude(lon, 'east')
 
 function radiusOf(parent: WorldFrame, child: WorldFrame): number {
   const r = parent.shape === 'sphere' && parent.radiusStatus !== 'unknown' && parent.metric !== false ? parent.radiusM : undefined
@@ -97,12 +98,8 @@ export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonL
   const rho = Math.hypot(dx, dy), c = angleOf(link.projection, rho, R)
   if (!Number.isFinite(c)) return null
   if (rho === 0) return [link.center[0], link.center[1]]
-  const bearing = Math.atan2(dx, dy) + (link.rotation ?? 0) * RAD
-  const l0 = link.center[0] * RAD, f0 = link.center[1] * RAD
-  const sinF = Math.sin(f0) * Math.cos(c) + Math.cos(f0) * Math.sin(c) * Math.cos(bearing)
-  const f = Math.asin(Math.max(-1, Math.min(1, sinF)))
-  const l = l0 + Math.atan2(Math.sin(bearing) * Math.sin(c) * Math.cos(f0), Math.cos(c) - Math.sin(f0) * sinF)
-  return [wrap(l / RAD), f / RAD]
+  const bearing = Math.atan2(dx, dy) * DEG + (link.rotation ?? 0)
+  return destinationByAngle(link.center, bearing, c, 'east')
 }
 
 /** A position of `parent` in `child`, or null where the child has none for it. */
@@ -120,13 +117,11 @@ export function parentToFrame(child: WorldFrame, parent: WorldFrame, point: LonL
     return [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)]
   }
   const R = radiusOf(parent, child), [ox, oy] = link.origin ?? [0, 0]
-  const l0 = link.center[0] * RAD, f0 = link.center[1] * RAD, l = point[0] * RAD, f = point[1] * RAD, dl = l - l0
-  // Central angle and initial bearing from the centre, in forms that stay accurate near 0 and π.
-  const y = Math.hypot(Math.cos(f) * Math.sin(dl), Math.cos(f0) * Math.sin(f) - Math.sin(f0) * Math.cos(f) * Math.cos(dl))
-  const c = Math.atan2(y, Math.sin(f0) * Math.sin(f) + Math.cos(f0) * Math.cos(f) * Math.cos(dl))
+  // Central angle and initial bearing from the centre (core/sphereMath: accurate near 0 and π).
+  const c = centralAngle(link.center, point)
   const rho = radiusAt(link.projection, c, R)
   if (!Number.isFinite(rho)) return null
-  const bearing = Math.atan2(Math.sin(dl) * Math.cos(f), Math.cos(f0) * Math.sin(f) - Math.sin(f0) * Math.cos(f) * Math.cos(dl)) - (link.rotation ?? 0) * RAD
+  const bearing = (initialBearing(link.center, point) - (link.rotation ?? 0)) * RAD
   return [ox + rho * Math.sin(bearing) / link.metresPerUnit, oy + rho * Math.cos(bearing) / link.metresPerUnit]
 }
 

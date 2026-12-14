@@ -8,6 +8,7 @@ import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree,
 import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {canvasView, warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
+import {windPolygonForD3, type PolarCap} from '../geodesy/sphereWinding'
 import type {MapKeepOut} from './layout'
 import {drawnFor, drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
@@ -32,36 +33,11 @@ function ringTurn(ring: readonly Position[]): number {
   return sum
 }
 /**
- * A polygon with a ring round a pole wound for d3 by its figure on the sphere, as `windPolygonForD3` of `/geodesy`
- * winds it (in fewer bytes): one such ring bounds the cap round the nearer pole (the one whose cap is smaller, measured
- * on the sphere), two bound the band between them; other rings are wound by their planar turn, as by `woundForSphere`.
+ * A polygon with a ring round a pole wound for d3 by its figure on the sphere: `windPolygonForD3` of `/geodesy` (one
+ * implementation since 0.23.0; this module had its own copy in fewer bytes). One such ring bounds the cap round the
+ * nearer (or the named) pole, two bound the band between them; other rings are wound by their planar turn.
  */
-function windPolar(polygon: Position[][], pole: 'nearer' | 'north' | 'south' = 'nearer'): Position[][] {
-  const n = polygon.length, sense: number[] = [], south: number[] = [], lat: number[] = [], plane: number[] = []
-  let round = 0, upper = -1
-  for (let h = 0; h < n; h++) {
-    const ring = polygon[h]
-    let t = 0, s = 0, mid = 0, span = 0
-    plane[h] = ringTurn(ring)
-    for (let i = 0, m = ring.length; i < m; i++) {
-      const p = ring[i], q = ring[i + 1 === m ? 0 : i + 1]
-      let d = q[0] - p[0]
-      if (d > 180) d -= 360; else if (d < -180) d += 360
-      t += d; s += d * (1 + Math.sin((p[1] + q[1]) * Math.PI / 360)); mid += Math.abs(d) * (p[1] + q[1]); span += Math.abs(d)
-    }
-    sense[h] = t > 180 ? 1 : t < -180 ? -1 : 0
-    if (sense[h]) {round++; south[h] = sense[h] * s; lat[h] = mid / span; if (upper < 0 || lat[h] > lat[upper]) upper = h}
-  }
-  let out: Position[][] | null = null
-  for (let h = 0; h < n; h++) {
-    // Running east a ring has the south on its right: east round the southern cap, west round the northern; a band
-    // runs east along its upper ring and west along its lower one.
-    const want = !sense[h] ? 0 : round === 2 && n > 1 ? (h === upper ? 1 : -1)
-      : (pole === 'nearer' ? south[h] <= 360 : pole === 'south' ? true : false) ? (h ? -1 : 1) : (h ? 1 : -1)
-    if (want ? sense[h] !== want : h === 0 ? plane[h] > 0 : plane[h] < 0) (out ??= polygon.slice())[h] = polygon[h].slice().reverse()
-  }
-  return out ?? polygon
-}
+const windPolar = (polygon: Position[][], pole: PolarCap = 'nearer'): Position[][] => windPolygonForD3(polygon, false, pole)
 /**
  * How the painters read a ring that winds round the pole axis, which has no planar figure (0.18.0): `nearer` (default)
  * the cap round the nearer pole, or the band between two such rings of one polygon, whichever way they run, as

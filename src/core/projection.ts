@@ -1,6 +1,7 @@
 // Derived from Homo shared/map.ts and Evo src/utils/mapProjection.ts.
 import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection} from 'd3-geo'
-import {wrapLongitude} from './angles'
+import {RAD, wrapLongitude} from './angles'
+import {streamPointProbe} from './streamProbe'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
 import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, nodeEnvWritten, registered} from './projectionRegistry'
@@ -10,7 +11,10 @@ export const projections: readonly ProjectionId[] = coreProjectionIds
 // The registry lives in ./projectionRegistry since 0.15.5; it stays exported from here.
 export {registerProjection, registeredProjections, MERCATOR_LATITUDE_LIMIT} from './projectionRegistry'
 // The angle functions lived here until 0.15.1; they stay exported from here for the paths that imported them.
-export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset} from './angles'
+export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset, shorterTurn, RAD, DEG, type LongitudeSeam} from './angles'
+// The stream probe and the unit-sphere arithmetic (0.23.0) live in their own modules and are exported from here.
+export {streamProbe, streamPointProbe, type StreamProbe, type StreamProbeOptions, type ProbeProjection, type ProbeSink} from './streamProbe'
+export {toUnitVector, fromUnitVector, cross3, dot3, length3, vectorAngle, centralAngle, initialBearing, destinationByAngle, greatCircleInterpolator, interpolateGreatCircle, type Vec3} from './sphereMath'
 
 export type ProjectionFamily = 'cylindrical' | 'pseudocylindrical' | 'azimuthal' | 'conic' | 'pseudoconic' | 'polyconic' | 'miscellaneous'
 /** Only the properties that hold for the whole map and are commonly stated for it. */
@@ -122,11 +126,9 @@ export function createProjection(kind: ProjectionId, camera: Camera, viewport: V
   }
   return projection
 }
-/** Share the projection clip stream with vector paths; direct calls do not clip. */
+/** Share the projection clip stream with vector paths; direct calls do not clip. `streamPointProbe(projection).project`. */
 export function visiblePointProjector(projection: GeoProjection): (point: LonLat) => Pixel | null {
-  let result: Pixel | null = null
-  const stream = projection.stream({point(x, y) {result = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}})
-  return point => {result = null; stream.point(point[0], point[1]); return result}
+  return streamPointProbe(projection).project
 }
 export function invertPoint(projection: GeoProjection, kind: ProjectionId, pixel: Pixel, projectVisible = visiblePointProjector(projection)): LonLat | null {
   // Runs once per raster pixel: no closures or extra arrays on this path.
@@ -203,7 +205,6 @@ const zoomScales: Readonly<Record<string, number>> = {
   'equal-earth': 0.18473156767336912, orthographic: 0.3183098861837907, equirectangular: 0.15915494309189535, 'natural-earth': 0.17117132852324127,
   'azimuthal-equal-area': 0.25, 'azimuthal-equidistant': 0.15915494309189535, stereographic: 0.08608190332241633, gnomonic: 0.2886751345948129,
 }
-const RAD = Math.PI / 180
 /**
  * The zoom at which a camera on the projection `to` shows the point in the middle of the viewport at the scale that
  * the camera shows it at on `from`, so that a site that changes the map keeps the scale of what the reader looks at.

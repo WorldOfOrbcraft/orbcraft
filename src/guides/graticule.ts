@@ -1,4 +1,7 @@
+import {wrapLongitude} from '../core/angles'
+import {streamPointProbe} from '../core/streamProbe'
 import type {LonLat} from '../core/types'
+import {GRATICULE_SEAM_NUDGE as SEAM_NUDGE, graticuleMultiple as multiple, graticuleRank as rank} from './graticuleRank'
 
 /** A rectangle in pixels, `[left, top, right, bottom]`: the same as `MapKeepOut` of /overlays, which guides do not import. */
 export type GraticuleLabelBox = readonly [left:number, top:number, right:number, bottom:number]
@@ -26,10 +29,7 @@ export interface GraticuleLabel {
 }
 
 const eps = 1e-9
-const wrap = (lon:number) => {
-  const x = ((lon + 180) % 360 + 360) % 360 - 180
-  return x === -180 && lon > 0 ? 180 : x
-}
+const wrap = (lon:number) => wrapLongitude(lon, 'east')
 function range(lo:number, hi:number, step:number) {
   const out:number[] = []
   for (let k = Math.ceil(lo / step - eps); k * step <= hi + eps; k++) out.push(+(k * step).toFixed(12))
@@ -147,22 +147,10 @@ export interface GraticuleLabelOptions {
    */
   avoid?:readonly GraticuleLabelBox[]
 }
-/** Round values first: a label's rank is the first of these that its value is a multiple of (0 is one of all). */
-const ROUND = [90, 60, 45, 30, 20, 15, 10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01]
-/** How far, in degrees, a meridian's anchor is moved to find whether it lies on the map's seam. */
-const SEAM_NUDGE = 1e-6
-const multiple = (value:number, m:number) => Math.abs(value / m - Math.round(value / m)) < 1e-9
-const rank = (value:number) => {
-  const k = ROUND.findIndex(m => multiple(value, m))
-  return k < 0 ? ROUND.length : k
-}
 type Projector = NonNullable<GraticuleLabelOptions['projection']> & {stream?:(sink:object) => {point(x:number, y:number):void}}
 /** Whether the projection's stream keeps a point (what d3 draws of it); always true without a stream. */
-function shownBy(projection:Projector) {
-  if (typeof projection.stream !== 'function') return () => true
-  let shown = false
-  const noop = () => {}, stream = projection.stream({point() {shown = true}, lineStart: noop, lineEnd: noop, polygonStart: noop, polygonEnd: noop, sphere: noop})
-  return (p:LonLat) => {shown = false; stream.point(p[0], p[1]); return shown}
+function shownBy(projection:Projector):(p:LonLat) => boolean {
+  return typeof projection.stream !== 'function' ? () => true : streamPointProbe(projection as Parameters<typeof streamPointProbe>[0]).shown
 }
 /**
  * Where to put the labels of a graticule: each meridian's at latitude `meridianLatitude` (default the extent's

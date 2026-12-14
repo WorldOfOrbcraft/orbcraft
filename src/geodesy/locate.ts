@@ -1,4 +1,6 @@
 import type {LonLat} from '../core/types'
+import {RAD, wrapLongitude} from '../core/angles'
+import {fromUnitVector, toUnitVector, vectorAngle} from '../core/sphereMath'
 import {mulberry32} from '../core/random'
 
 /**
@@ -95,17 +97,11 @@ export interface LocateResult {
 }
 
 type V3 = [number, number, number]
-const RAD = Math.PI / 180
-const toV = (p: LonLat): V3 => {
-  const l = p[0] * RAD, f = p[1] * RAD, c = Math.cos(f)
-  return [c * Math.cos(l), c * Math.sin(l), Math.sin(f)]
-}
-const toLL = (v: V3): LonLat => [Math.atan2(v[1], v[0]) / RAD, Math.atan2(v[2], Math.hypot(v[0], v[1])) / RAD]
-const wrap = (d: number) => {const w = ((d + 180) % 360 + 360) % 360 - 180; return w === -180 && d > 0 ? 180 : w}
-function angle(a: V3, b: V3): number {
-  const cx = a[1] * b[2] - a[2] * b[1], cy = a[2] * b[0] - a[0] * b[2], cz = a[0] * b[1] - a[1] * b[0]
-  return Math.atan2(Math.hypot(cx, cy, cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2])
-}
+// Unit vectors and their angle are core/sphereMath's (0.23.0); bearings and moves stay here, in vector form.
+const toV = (p: LonLat): V3 => toUnitVector(p)
+const toLL = fromUnitVector
+const wrap = (d: number) => wrapLongitude(d, 'east')
+const angle = vectorAngle
 /** East and north unit vectors at a point (a fixed choice at the poles). */
 function basis(v: V3): [V3, V3] {
   const h = Math.hypot(v[0], v[1])

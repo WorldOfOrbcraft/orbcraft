@@ -3,6 +3,7 @@
 // imported but types, and the three frames made at the top of the module are pure.
 import type {GeoProjection} from 'd3-geo'
 import type {FrameBox as ViewFrame, FrameReading, ProjectionFrame} from './frames'
+import {RAD} from './angles'
 
 type Raw = (lambda: number, phi: number) => [number, number]
 /**
@@ -21,8 +22,7 @@ function centred(cone: Cone): Cone {
 
 // π, π / 2 and 2π as JavaScript computes them, d3's epsilon, and the bands and longitudes of the share of the sphere.
 const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, TAU = 6.283185307179586, EPSILON = 1e-6, BANDS = 64, ROOM = 1e-12
-/** d3's radians: a parallel of `parallels()` in degrees times this is the angle d3 takes. */
-const RAD = PI / 180
+// d3's radians (`RAD` of ./angles): a parallel of `parallels()` in degrees times it is the angle d3 takes.
 const tany = (y: number) => Math.tan((HALF_PI + y) / 2)
 
 // As d3-geo 3.1 has them (conicConformalRaw, conicEqualAreaRaw, conicEquidistantRaw), step for step, so that a map made

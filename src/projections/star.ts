@@ -8,8 +8,9 @@
 //
 // Since 0.18.0 (docs/proj-0180.md).
 import type {GeoRawProjection} from 'd3-geo'
+import {RAD} from '../core/angles'
 
-const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, TAU = 6.283185307179586, RAD = PI / 180, SQRT1_2 = Math.SQRT1_2
+const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, TAU = 6.283185307179586, SQRT1_2 = Math.SQRT1_2
 
 /**
  * `lobeOf` of `./lobes`, written again so that this module imports nothing of the package: a bundle can then copy it

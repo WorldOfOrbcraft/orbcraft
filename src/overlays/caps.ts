@@ -1,8 +1,8 @@
 import {geoRotation, type GeoProjection} from 'd3-geo'
 import {projectionFrames, type FrameReading} from '../core/frames'
 import type {Position} from 'geojson'
+import {RAD} from '../core/angles'
 
-const RAD = Math.PI / 180
 /** Caps wider than this are not used: everything below needs its points well inside a hemisphere. */
 const WIDEST = Math.cos(80 * RAD)
 

@@ -6,11 +6,11 @@ import {warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
 import {LINES_WHOLE_FIRST, LINES_WHOLE_FROM, shownShare} from './viewShare'
 import {linesViewed, planeJudge, viewed, type Cut, type GeometryView, type ViewGeometryOptions, type Viewable} from './planeGeometry'
+import {RAD} from '../core/angles'
 
 export type {GeometryView, ViewGeometryOptions, Viewable} from './planeGeometry'
 export {cullingState, type CullingMode, type CullingReason, type CullingState, type CullingStateOptions} from './culling'
 
-const RAD = Math.PI / 180
 
 
 /** The most points a stretch of a line holds, and the cosine of how far from its first point they may lie. */
