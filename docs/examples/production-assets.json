@@ -1,0 +1,8 @@
+[
+  {
+    "name": "asset-suite",
+    "preset": "thumbnail",
+    "settings": {"seed": 38, "segments": 256, "background": "transparent"},
+    "formats": ["pbr", "normal", "orm", "equirect", "albedo-ktx2", "cubemap", "3mf", "usdz", "atmosphere", "frames", "prores", "webm-alpha"]
+  }
+]

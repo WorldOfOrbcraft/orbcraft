@@ -35,7 +35,7 @@ function makeRenderer(scene: Production, width: number, height: number, cacheSky
   new Uint32Array(memory,wasm.indices(),indices.length).set(indices)
   function renderInto(out: Uint8ClampedArray, frame = 0) {
     if (out.length !== size) throw RangeError('Invalid target length')
-    const shot = shotAt(r,frame)
+    const shot = shotAt(r,frame,scene.plugins)
     const lon = shot.longitude*Math.PI/180, lat = shot.latitude*Math.PI/180
     const a = Math.cos(lon), b = Math.sin(lon), c = Math.cos(lat), d = Math.sin(lat)
     const radius = Math.min(width,height)*shot.fill/2, scale = radius/scene.extentM
@@ -57,12 +57,21 @@ export function render(scene: Production, frame = 0, width = scene.settings.widt
 
 export function quad(scene: Production, size = 384) {
   if (!Number.isInteger(size) || size < 16 || size > 2048) throw RangeError('Invalid tile size')
-  const shot = shotAt(scene.settings,0)
+  const shot = shotAt(scene.settings,0,scene.plugins)
   const sheet = new Uint8ClampedArray(size*size*16)
   for (const [index, [heading, latitude]] of [[0,0],[90,0],[180,0],[0,90]].entries()) {
-    const settings = {...scene.settings, path: undefined, fill: shot.fill, longitude: shot.longitude+heading, latitude}
+    const settings = {...scene.settings, path: undefined, camera: undefined, fill: shot.fill, longitude: shot.longitude+heading, latitude}
     const tile = render({...scene,settings},0,size,size)
     for (let y = 0; y < size; y++) sheet.set(tile.subarray(y*size*4,(y+1)*size*4), ((index>>1)*size*2+2*y+index%2)*size*4)
   }
   return sheet
+}
+
+/** The renderer's star field without a planet halo, for composed scenes. Same hash as every frame. */
+export function starfield(width: number, height: number, seed: number) {
+  if (![width,height].every(v => Number.isInteger(v) && v > 0 && v <= 4096)) throw RangeError('Invalid frame dimensions')
+  const wasm = instantiate()
+  wasm.allocate(width,height,0,0)
+  const ptr = wasm.render(1,0,1,0,1e-9,0,seed >>> 0,1)
+  return new Uint8ClampedArray(wasm.memory.buffer,ptr,width*height*4).slice()
 }
