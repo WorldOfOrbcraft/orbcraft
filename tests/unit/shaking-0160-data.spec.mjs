@@ -57,7 +57,18 @@ test('each new entry takes only what it needs', async () => {
     for (const [, from] of code.matchAll(/from\s*"([^"]*)"/g)) expect(Object.keys(pkg.dependencies ?? {}), `${name} imports ${from}`).toContain(from)
     for (const [other, mark] of Object.entries(MARKS)) if (other !== name) expect(code, `${name} has ${mark}`).not.toContain(mark)
   }
-  const sizes = Object.fromEntries(Object.entries(codes).map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))
+  // Keep the original JS budgets. Only these two synchronous entry points
+  // may embed one specific prebuilt binary, with a separate total budget.
+  for (const [name, kernel, limit] of [['repair', 'geometry', 28500], ['contours', 'contours', 15500]]) {
+    const binary = readFileSync(join(root, 'src/native', kernel + 'Binary.ts'), 'utf8').split("'")[1]
+    expect(gzipSync(codes[name], {level: 9}).length).toBeLessThan(limit)
+    expect(codes[name].includes(binary)).toBe(true)
+    codes[name] = codes[name].replace(binary, '')
+  }
+  const sizes = Object.fromEntries(Object.entries(codes).map(([name, code]) => {
+    expect(code.includes('AGFzbQ')).toBe(false)
+    return [name, gzipSync(code, {level: 9}).length]
+  }))
   expect(sizes.repair).toBeLessThan(12000)
   expect(sizes.union).toBeLessThan(4500)
   expect(sizes.shapefile).toBeLessThan(3200)

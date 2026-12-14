@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {readFileSync, writeFileSync} from 'node:fs'
+import './compute.mjs'
 
 const source = 'native/kernels.rs'
 const binary = 'src/native/kernels.wasm'

@@ -1,3 +1,6 @@
+import {batch} from '../native/compute'
+import binary from '../native/surfaceBinary'
+const composite=/* @__PURE__ */ batch(binary)
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {visitProjectedPixels} from './projectedPixels'
@@ -61,7 +64,54 @@ export function surfacePainter(layers: readonly SurfaceLayer[]) {
 
 export function paintSurfaceLayers(rgba: Uint8ClampedArray, layers: readonly SurfaceLayer[], frame: TerrainFrame): Uint8ClampedArray {
   const result = rgba.slice(), projection = createProjection(frame.projection, frame.camera, frame.viewport)
-  const paint = surfacePainter(layers)
+  const surface=surfaceBatch(result,layers)
+  const paint=surface.paint
   visitProjectedPixels(projection, frame.projection, frame, (offset,p)=>paint(result,offset,p))
+  surface.finish()
   return result
+}
+
+// Keep arbitrary projection callbacks in the host. Upload each raster only
+// once per frame, falling back to streaming for oversized source images.
+export function surfaceBatch(result:Uint8ClampedArray,layers:readonly SurfaceLayer[]){
+  const size=result.length>>>2
+  const fields:ArrayLike<number>[]=[]
+  const fallback=()=>({paint:surfacePainter(layers),finish(){}})
+  if(new Uint8Array(new Uint32Array([1]).buffer)[0]!==1 || result.byteOffset%4 || size>4000000) return fallback()
+  for(const layer of layers){
+    if(!(layer.opacity>0)) continue
+    const blend=layer.kind==='scalar' && layer.blend && layer.blend.mix>0?layer.blend:undefined
+    const palette=layer.kind==='scalar'?layer.palette.flatMap(color):layer.kind==='classes'?
+      Object.entries(layer.colors).flatMap(([id,hex])=>[Number(id),...color(hex)]):[]
+    if(layer.kind==='scalar'&&!palette.length || palette.length>1024) return fallback()
+    fields.push([layer.kind==='scalar'?0:layer.kind==='classes'?1:2,layer.opacity,
+      ...(layer.kind==='scalar'?layer.domain:[0,0]),blend?.mix??0,palette.length],palette)
+    for(const grid of blend?[layer.grid,blend.grid]:[layer.grid]){
+      if('rgba' in grid && grid.rgba.byteOffset%4) return fallback()
+      const values='rgba' in grid?new Uint32Array(grid.rgba.buffer,grid.rgba.byteOffset,grid.rgba.length/4):grid.values
+      if(!Number.isInteger(grid.width)||!Number.isInteger(grid.height)||grid.width<1||grid.height<1||
+        values.length!==grid.width*grid.height||grid.bounds.length!==4) return fallback()
+      fields.push([grid.width,grid.height,...grid.bounds,'noData' in grid?grid.noData??NaN:NaN],values)
+    }
+  }
+  const length=fields.reduce((n,f)=>n+f.length,0)
+  if(length>Math.min(16000000,Math.max(65536,size*32))) return fallback()
+  const coords=new Float64Array(size*2),offsets=new Uint32Array(size)
+  let count=0
+  return {
+    paint(_:Uint8ClampedArray,offset:number,p:[number,number]){
+      coords[2*count]=p[0];coords[2*count+1]=p[1];offsets[count++]=offset>>>2
+    },
+    finish(){
+      if(!count||!length) return
+      const pixels=new Uint32Array(result.buffer,result.byteOffset,size)
+      const values=composite(0,1+3*count+length,data=>{
+        data[0]=count;data.set(coords.subarray(0,2*count),1)
+        let at=1+2*count
+        for(let i=0;i<count;i++) data[at++]=pixels[offsets[i]]
+        for(const f of fields){data.set(f,at);at+=f.length}
+      })
+      for(let i=0;i<count;i++) pixels[offsets[i]]=values[i]
+    }
+  }
 }

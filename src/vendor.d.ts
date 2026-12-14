@@ -1,9 +1,3 @@
-declare module '@mapbox/martini' {
-  export default class Martini {
-    constructor(gridSize: number)
-    createTile(values: Float32Array): {getMesh(error: number): {vertices: Uint16Array; triangles: Uint32Array}}
-  }
-}
 declare module 'd3-geo-projection' {
   import type {GeoProjection} from 'd3-geo'
   type Factory = () => GeoProjection

@@ -1,7 +1,8 @@
+import {gridKernel} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../content/nestRings'
-import {BEARING, DX, DY, fillAliasColumn, neighbour, NodeHeap, sphereGridGeometry, stepM, type SphereGridGeometry} from './sphereGrid'
+import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
 
 /** Illustrative drainage of an authored elevation grid: depression filling, flow routing,
  * accumulation, rivers, basins and lakes. The algorithms are standard (Barnes et al. 2014
@@ -47,14 +48,13 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
   if (grid.values.length !== n) throw RangeError('Grid values do not match its dimensions')
   if (options.sinks && options.sinks.length !== n) throw RangeError('sinks must have one value per node')
   const source = grid.values, noData = grid.noData
-  const level = new Float64Array(n), routing = new Float64Array(n), outlet = new Uint8Array(n), closed = new Uint8Array(n)
-  const heap = new NodeHeap(n), pit = new Int32Array(n)
-  let pitHead = 0, pitTail = 0
+  const seededValues=Float64Array.from(source), outlet=new Uint8Array(n)
+  let seeded=0
   const isOcean = (i: number) => {const v = source[i]; return !Number.isFinite(v) || v === noData || v <= seaLevel}
   const seed = (i: number, kind: OutletKind) => {
-    closed[i] = 1; outlet[i] = kind
+    seeded++; outlet[i] = kind
     const v = Number.isFinite(source[i]) && source[i] !== noData ? source[i] : seaLevel
-    level[i] = v; routing[i] = v
+    seededValues[i]=v
   }
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
     const i = y * width + x
@@ -63,33 +63,14 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
     else if (openEdges && !g.wrap && (x === 0 || x === width - 1)) seed(i, OUTLET.edge)
     else if (openEdges && g.latitude[y] !== 90 && g.latitude[y] !== -90 && (y === 0 || y === height - 1)) seed(i, OUTLET.edge)
   }
-  // Only outlets that touch an open node need to enter the queue.
-  let seeded = 0
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const i = y * width + x
-    if (!closed[i]) continue
-    seeded++
-    for (let d = 0; d < 8; d++) {const j = neighbour(g, x, y, d); if (j >= 0 && !closed[j]) {heap.push(i, routing[i]); break}}
-  }
   if (!seeded) {
     // A closed world without sea drains to its lowest node.
     let lowest = 0
     for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (source[i] < source[lowest]) lowest = i}
-    seed(lowest, OUTLET.lowest); heap.push(lowest, routing[lowest])
+    seed(lowest, OUTLET.lowest)
   }
-  while (pitHead < pitTail || heap.size) {
-    const c = pitHead < pitTail ? pit[pitHead++] : heap.pop()
-    const x = c % width, y = (c - x) / width
-    for (let d = 0; d < 8; d++) {
-      const j = neighbour(g, x, y, d)
-      if (j < 0 || closed[j]) continue
-      closed[j] = 1
-      const v = source[j]
-      level[j] = Math.max(v, level[c])
-      if (v <= routing[c]) {routing[j] = routing[c] + increment; pit[pitTail++] = j}
-      else {routing[j] = v; heap.push(j, v)}
-    }
-  }
+  const result=gridKernel(0,g,[increment],seededValues,outlet)
+  const level=result.subarray(0,n),routing=result.slice(n)
   const values = new Float32Array(n), lakeDepthM = new Float32Array(n)
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
     const i = y * width + x
@@ -104,20 +85,8 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
 /** D8 steepest descent on the routing surface (O'Callaghan & Mark 1984) with spherical
  * distances. -1 marks outlets; every other distinct node has a strictly lower receiver. */
 export function flowDirectionsD8(surface: FilledSurface): Int32Array {
-  const g = surface.geometry, {width, height, columns} = g, z = surface.routing
-  const receiver = new Int32Array(width * height).fill(-1)
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const i = y * width + x
-    if (surface.outlet[i]) continue
-    let best = -1, bestSlope = 0
-    for (let d = 0; d < 8; d++) {
-      const j = neighbour(g, x, y, d)
-      if (j < 0) continue
-      const slope = (z[i] - z[j]) / stepM(g, y, d)
-      if (slope > bestSlope) {bestSlope = slope; best = j}
-    }
-    receiver[i] = best
-  }
+  const g = surface.geometry, z = surface.routing
+  const receiver=Int32Array.from(gridKernel(1,g,z,surface.outlet))
   fillAliasColumn(g, receiver)
   return receiver
 }
@@ -129,34 +98,10 @@ export function flowDirectionsD8(surface: FilledSurface): Int32Array {
 export interface DInfinityDirections {receiverA: Int32Array; receiverB: Int32Array; fraction: Float32Array; /** Flow azimuth in degrees clockwise from north; NaN at outlets. */ azimuthDeg: Float32Array}
 
 export function flowDirectionsDInf(surface: FilledSurface): DInfinityDirections {
-  const g = surface.geometry, {width, height, columns} = g, z = surface.routing, n = width * height
-  const receiverA = new Int32Array(n).fill(-1), receiverB = new Int32Array(n).fill(-1), fraction = new Float32Array(n), azimuthDeg = new Float32Array(n).fill(NaN)
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const i = y * width + x
-    if (surface.outlet[i]) continue
-    let bestSlope = 0, bestA = -1, bestB = -1, bestFraction = 1, bestAzimuth = NaN
-    for (let f = 0; f < 8; f++) {
-      // Facet f spans cardinal direction c and diagonal direction c +/- 1 (direction indices are counterclockwise from east).
-      const c = f & 1 ? (f + 1) % 8 : f, diagonal = f & 1 ? f : f + 1
-      const a = neighbour(g, x, y, c), b = neighbour(g, x, y, diagonal)
-      if (a < 0 || b < 0) continue
-      const d1 = stepM(g, y, c), d2 = DY[c] === 0 ? g.northM : g.eastM[y + DY[c]]
-      const s1 = (z[i] - z[a]) / d1, s2 = (z[a] - z[b]) / d2, alpha = Math.atan2(d2, d1)
-      let r = Math.atan2(s2, s1), slope: number
-      if (r < 0) {r = 0; slope = s1}
-      else if (r > alpha) {r = alpha; slope = (z[i] - z[b]) / Math.hypot(d1, d2)}
-      else slope = Math.hypot(s1, s2)
-      if (slope > bestSlope) {
-        bestSlope = slope; bestA = a; bestB = b; bestFraction = (alpha - r) / alpha
-        // Azimuth: the cardinal bearing turned by r towards the diagonal.
-        const turn = ((BEARING[diagonal] - BEARING[c] + 540) % 360) - 180
-        bestAzimuth = ((BEARING[c] + Math.sign(turn) * r / Math.PI * 180) % 360 + 360) % 360
-      }
-    }
-    receiverA[i] = bestA; receiverB[i] = bestB; fraction[i] = bestFraction; azimuthDeg[i] = bestAzimuth
-    if (bestFraction >= 1) receiverB[i] = -1
-    else if (bestFraction <= 0) {receiverA[i] = bestB; receiverB[i] = -1; fraction[i] = 1}
-  }
+  const g = surface.geometry, z = surface.routing, n = g.width * g.height
+  const result=gridKernel(6,g,z,surface.outlet,[g.northM])
+  const receiverA=Int32Array.from(result.subarray(0,n)), receiverB=Int32Array.from(result.subarray(n,2*n))
+  const fraction=Float32Array.from(result.subarray(2*n,3*n)), azimuthDeg=Float32Array.from(result.subarray(3*n))
   for (const array of [receiverA, receiverB, fraction, azimuthDeg]) fillAliasColumn(g, array)
   return {receiverA, receiverB, fraction, azimuthDeg}
 }
@@ -172,36 +117,20 @@ function weights(g: SphereGridGeometry, runoff?: ArrayLike<number>) {
 
 /** Upstream-first order of the distinct nodes for a set of receivers (Kahn's algorithm). */
 function topologicalOrder(g: SphereGridGeometry, receivers: readonly Int32Array[]) {
-  const {width, height, columns} = g, n = width * height
-  const indegree = new Int32Array(n), order = new Int32Array(height * columns)
-  for (const r of receivers) for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const j = r[y * width + x]; if (j >= 0) indegree[j]++}
-  let tail = 0
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (!indegree[i]) order[tail++] = i}
-  for (let head = 0; head < tail; head++) {
-    const i = order[head]
-    for (const r of receivers) {const j = r[i]; if (j >= 0 && --indegree[j] === 0) order[tail++] = j}
-  }
-  if (tail !== order.length) throw Error('Flow directions contain a cycle')
-  return order
+  return Int32Array.from(gridKernel(3,g,...receivers))
 }
 
 /** Flow accumulation in square metres of upstream area (optionally weighted per node by
  * `runoff`, e.g. a runoff ratio). Each node counts its own cell; the outlet values sum to the
  * total weighted area. */
 export function flowAccumulationD8(surface: FilledSurface, receiver: Int32Array, runoff?: ArrayLike<number>): Float64Array {
-  const g = surface.geometry, acc = weights(g, runoff)
-  for (const i of topologicalOrder(g, [receiver])) {const j = receiver[i]; if (j >= 0) acc[j] += acc[i]}
+  const g=surface.geometry, acc=gridKernel(4,g,receiver,weights(g,runoff))
   fillAliasColumn(g, acc)
   return acc
 }
 
 export function flowAccumulationDInf(surface: FilledSurface, directions: DInfinityDirections, runoff?: ArrayLike<number>): Float64Array {
-  const g = surface.geometry, acc = weights(g, runoff), {receiverA, receiverB, fraction} = directions
-  for (const i of topologicalOrder(g, [receiverA, receiverB])) {
-    const a = receiverA[i], b = receiverB[i]
-    if (a >= 0) acc[a] += acc[i] * fraction[i]
-    if (b >= 0) acc[b] += acc[i] * (1 - fraction[i])
-  }
+  const g=surface.geometry, acc=gridKernel(5,g,directions.receiverA,directions.receiverB,directions.fraction,weights(g,runoff))
   fillAliasColumn(g, acc)
   return acc
 }

@@ -64,55 +64,8 @@ export function fillAliasColumn(geometry: SphereGridGeometry, values: {[index: n
 
 /** Direction offsets counterclockwise from east (y grows southward). */
 export const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, -1, -1, -1, 0, 1, 1, 1]
-/** Nominal compass bearing of each direction (E, NE, N, NW, W, SW, S, SE). */
-export const BEARING = [90, 45, 0, 315, 270, 225, 180, 135]
-
-export function neighbour(g: SphereGridGeometry, x: number, y: number, d: number) {
-  const ny = y + DY[d]
-  if (ny < 0 || ny >= g.height) return -1
-  let nx = x + DX[d]
-  if (g.wrap) nx = (nx + g.columns) % g.columns
-  else if (nx < 0 || nx >= g.width) return -1
-  return ny * g.width + nx
-}
-
 export function stepM(g: SphereGridGeometry, y: number, d: number) {
   if (DY[d] === 0) return g.eastM[y]
   if (DX[d] === 0) return g.northM
   return Math.hypot((g.eastM[y] + g.eastM[y + DY[d]]) / 2, g.northM)
 }
-
-/** Binary min-heap of node indices keyed by Float64 elevation; ties pop by insertion order. */
-export class NodeHeap {
-  private items: Int32Array; private keys: Float64Array; private order: Float64Array; size = 0; private count = 0
-  constructor(capacity: number) {this.items = new Int32Array(capacity); this.keys = new Float64Array(capacity); this.order = new Float64Array(capacity)}
-  private less(a: number, b: number) {return this.keys[a] < this.keys[b] || (this.keys[a] === this.keys[b] && this.order[a] < this.order[b])}
-  private swap(a: number, b: number) {
-    const i = this.items[a]; this.items[a] = this.items[b]; this.items[b] = i
-    const k = this.keys[a]; this.keys[a] = this.keys[b]; this.keys[b] = k
-    const o = this.order[a]; this.order[a] = this.order[b]; this.order[b] = o
-  }
-  push(item: number, key: number) {
-    let i = this.size++
-    this.items[i] = item; this.keys[i] = key; this.order[i] = this.count++
-    while (i > 0) {const p = (i - 1) >> 1; if (!this.less(i, p)) break; this.swap(i, p); i = p}
-  }
-  pop() {
-    const top = this.items[0]
-    this.size--
-    if (this.size > 0) {
-      this.items[0] = this.items[this.size]; this.keys[0] = this.keys[this.size]; this.order[0] = this.order[this.size]
-      let i = 0
-      for (;;) {
-        const l = 2 * i + 1, r = l + 1
-        let m = i
-        if (l < this.size && this.less(l, m)) m = l
-        if (r < this.size && this.less(r, m)) m = r
-        if (m === i) break
-        this.swap(i, m); i = m
-      }
-    }
-    return top
-  }
-}
-

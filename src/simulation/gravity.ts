@@ -1,3 +1,6 @@
+import {batch} from '../native/compute'
+import gravity from '../native/gravityBinary'
+const integrate=/* @__PURE__ */ batch(gravity)
 import type {OrbitVector} from './orbits'
 
 export interface GravityBody {
@@ -14,6 +17,18 @@ export function advanceGravity(initial:readonly GravityBody[], stepS:number, ste
     if (mu<0 || ![mu,...positionM,...velocityMps].every(Number.isFinite)) throw new RangeError('Invalid body')
     return {mu,positionM:[...positionM] as [number,number,number],velocityMps:[...velocityMps] as [number,number,number]}
   })
+  if (state.length>=32 && steps && stepS && steps<=0xffffffff) {
+    const result=integrate(0,2+7*state.length,data=>{
+      data.set([stepS,steps])
+      state.forEach((b,i)=>data.set([b.mu,...b.positionM,...b.velocityMps],2+i*7))
+    })
+    if (!result.length) throw new RangeError('Coincident bodies or invalid separation')
+    if (!result.every(Number.isFinite)) throw new RangeError('Gravity overflow')
+    state.forEach((b,i)=>{
+      for(let k=0;k<3;k++){b.positionM[k]=result[i*7+1+k];b.velocityMps[k]=result[i*7+4+k]}
+    })
+    return state
+  }
   const acceleration = state.map(()=>[0,0,0])
   function forces() {
     for (const a of acceleration) a.fill(0)

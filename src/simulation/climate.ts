@@ -1,6 +1,11 @@
+import {gridKernel} from '../native/grid'
+import {batch} from '../native/compute'
+import climate from '../native/climateBinary'
 import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
-import {fillAliasColumn, neighbour, sphereGridGeometry, stepM, type SphereGridGeometry} from './sphereGrid'
+import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
+
+const runClimate=/* @__PURE__ */ batch(climate)
 
 /** Orbit and spin of a world. Every value is explicit: there is no Earth default. */
 export interface OrbitalParameters {
@@ -57,11 +62,15 @@ export function solarLongitudeAt(fraction: number, orbit: OrbitalParameters): nu
  * equinox (so for 12 periods, period 0 begins at the equinox, not on a calendar date). Each
  * slice is averaged with `samples` midpoint samples in time. */
 export function periodInsolation(latitudeDeg: number, orbit: OrbitalParameters, periods = 12, samples = 30): number[] {
+  return periodSamples(latitudeDeg,orbit,periods,samples)
+}
+
+function periodSamples(latitudeDeg:number,orbit:OrbitalParameters,periods:number,samples:number,cached?:Float64Array){
   checkOrbit(orbit)
   const out: number[] = []
   for (let p = 0; p < periods; p++) {
     let sum = 0
-    for (let s = 0; s < samples; s++) sum += insolation(latitudeDeg * rad, solarLongitudeAt((p + (s + .5) / samples) / periods, orbit), orbit)
+    for (let s = 0; s < samples; s++) sum += insolation(latitudeDeg * rad, cached?.[p*samples+s] ?? solarLongitudeAt((p + (s + .5) / samples) / periods, orbit), orbit)
     out.push(sum / samples)
   }
   return out
@@ -141,22 +150,7 @@ export interface IllustrativeClimate {
 export function distanceToSources(g: SphereGridGeometry, source: (i: number) => boolean): Float64Array {
   const {width, height, columns} = g, n = width * height, distance = new Float64Array(n).fill(Infinity)
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (source(i)) distance[i] = 0}
-  const forward = [4, 3, 2, 1], backward = [0, 7, 6, 5]
-  for (let sweep = 0, changed = true; changed && sweep < 4 * (width + height); sweep++) {
-    changed = false
-    for (const [directions, dir] of [[forward, 1], [backward, -1]] as const) {
-      for (let k = 0; k < height * columns; k++) {
-        const index = dir > 0 ? k : height * columns - 1 - k, y = Math.floor(index / columns), x = index % columns, i = y * width + x
-        let best = distance[i]
-        for (const d of directions) {
-          // Neighbours already visited in this sweep.
-          const j = neighbour(g, x, y, d)
-          if (j >= 0) {const via = distance[j] + stepM(g, y, d); if (via < best) best = via}
-        }
-        if (best < distance[i]) {distance[i] = best; changed = true}
-      }
-    }
-  }
+  distance.set(gridKernel(2,g,distance))
   fillAliasColumn(g, distance)
   return distance
 }
@@ -168,6 +162,9 @@ export function illustrativeClimate(grid: ElevationGridView, options: Illustrati
   if (!Number.isInteger(periods) || periods < 1 || !(olrB > 0) || !(continentalityKm > 0) || !(rechargeKm > 0) || !(rainoutKm > 0) || !Number.isInteger(windCells) || windCells < 1) throw RangeError('Invalid climate options')
   const g = sphereGridGeometry(grid, options.radiusM), {width, height, columns} = g, n = width * height
   const values = grid.values, noData = grid.noData
+  if (values.length!==n) throw RangeError('Grid values do not match its dimensions')
+  const m=n*periods
+  if (m>60000000) throw RangeError('Climate field too large')
   const land = new Uint8Array(n)
   for (let i = 0; i < n; i++) {const v = values[i]; land[i] = Number.isFinite(v) && v !== noData && v > seaLevelM ? 1 : 0}
   fillAliasColumn(g, land)
@@ -175,15 +172,17 @@ export function illustrativeClimate(grid: ElevationGridView, options: Illustrati
   // Zonal radiative temperature, relaxed towards the global mean by `heatTransport`.
   const radiative = (q: number) => (q * (1 - albedo) - olrA) / olrB
   const bandSteps = 180
+  const annual=Float64Array.from({length:360},(_,i)=>solarLongitudeAt((i+.5)/360,orbit))
   let globalSum = 0, globalWeight = 0
   for (let k = 0; k < bandSteps; k++) {
     const lat = -90 + (k + .5) * 180 / bandSteps, w = Math.cos(lat * rad)
-    globalSum += w * radiative(annualMeanInsolation(lat, orbit, 360)); globalWeight += w
+    globalSum += w * radiative(periodSamples(lat,orbit,1,360,annual)[0]); globalWeight += w
   }
   const globalMean = globalSum / globalWeight
+  const longitudes=Float64Array.from({length:periods*30},(_,i)=>solarLongitudeAt((Math.floor(i/30)+(i%30+.5)/30)/periods,orbit))
   const insolationWm2 = new Float64Array(height * periods), zonal = new Float64Array(height * periods), zonalMean = new Float64Array(height)
   for (let y = 0; y < height; y++) {
-    const q = periodInsolation(g.latitude[y], orbit, periods)
+    const q = periodSamples(g.latitude[y],orbit,periods,30,longitudes)
     for (let p = 0; p < periods; p++) {
       insolationWm2[y * periods + p] = q[p]
       zonal[y * periods + p] = globalMean + (1 - heatTransport) * (radiative(q[p]) - globalMean)
@@ -206,49 +205,16 @@ export function illustrativeClimate(grid: ElevationGridView, options: Illustrati
   const scale = precipitationMmPerYear / (profileSum / globalWeight) / periods
 
   // Moisture carried along the prevailing zonal wind of each row.
-  const windFromWest = new Int8Array(height), moisture = new Float64Array(n).fill(1)
-  const bandWidth = 90 / windCells
-  for (let y = 0; y < height; y++) {
-    const band = Math.min(windCells - 1, Math.floor(Math.abs(g.latitude[y]) / bandWidth))
-    const east = band % 2 === 1 ? 1 : -1
-    windFromWest[y] = east
-    const stepKm = g.eastM[y] / 1000, row = y * width
-    let start = east > 0 ? 0 : columns - 1, m = edgeMoisture, laps = 1
-    if (g.wrap) {
-      // Begin just downwind of an ocean node and go round twice so the state settles.
-      let found = -1
-      for (let x = 0; x < columns; x++) if (!land[row + x]) {found = x; break}
-      if (found < 0) {m = 0; laps = 2} else {start = found; m = 1; laps = 2}
-    }
-    let previous = values[row + start]
-    for (let k = 0; k < laps * columns; k++) {
-      const x = g.wrap ? ((start + east * k) % columns + columns) % columns : start + east * k
-      if (x < 0 || x >= columns) break
-      const i = row + x, z = land[i] ? Math.max(seaLevelM, values[i]) : seaLevelM
-      if (!land[i]) {m += (1 - m) * (1 - Math.exp(-stepKm / rechargeKm)); moisture[i] = 1}
-      else {
-        const riseKm = Math.max(0, z - previous) / 1000
-        moisture[i] = Math.min(3, m * (1 + orographicGain * riseKm))
-        m *= Math.exp(-stepKm / rainoutKm) * Math.exp(-orographicLoss * riseKm)
-      }
-      previous = z
-    }
-  }
-
-  const temperatureC = new Float32Array(periods * n), precipitationMm = new Float32Array(periods * n)
-  const meanTemperatureC = new Float32Array(n), annualPrecipitationMm = new Float32Array(n)
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const i = y * width + x
-    const continentality = land[i] ? 1 - Math.exp(-coastDistanceKm[i] / continentalityKm) : 0
-    const seasonality = oceanSeasonality + (landSeasonality - oceanSeasonality) * continentality
-    const lift = land[i] ? lapseRateKPerM * Math.max(0, values[i] - seaLevelM) : 0
-    for (let p = 0; p < periods; p++) {
-      const t = zonalMean[y] + seasonality * (zonal[y * periods + p] - zonalMean[y]) - lift
-      const r = scale * profile(g.latitude[y] - rainBeltFollow * subsolar[p]) * moisture[i]
-      temperatureC[p * n + i] = t; precipitationMm[p * n + i] = r
-      meanTemperatureC[i] += t / periods; annualPrecipitationMm[i] += r
-    }
-  }
+  const windFromWest=Int8Array.from(g.latitude,lat=>Math.min(windCells-1,Math.floor(Math.abs(lat)/(90/windCells)))%2 ? 1 : -1)
+  const rain=Float64Array.from({length:height*periods},(_,i)=>scale*profile(g.latitude[Math.floor(i/periods)]-rainBeltFollow*subsolar[i%periods]))
+  const fields=[[width,height,columns,periods,seaLevelM,edgeMoisture,rechargeKm,rainoutKm,orographicGain,orographicLoss,continentalityKm,oceanSeasonality,landSeasonality,lapseRateKPerM],
+    windFromWest,g.eastM,zonal,zonalMean,rain,land,values,coastDistanceKm]
+  const output=runClimate(0,fields.reduce((l,a)=>l+a.length,0),data=>{
+    let offset=0
+    for(const a of fields){data.set(a,offset);offset+=a.length}
+  })
+  const temperatureC=new Float32Array(output.subarray(0,m)), precipitationMm=new Float32Array(output.subarray(m,2*m))
+  const meanTemperatureC=new Float32Array(output.subarray(2*m,2*m+n)), annualPrecipitationMm=new Float32Array(output.subarray(2*m+n))
   if (g.wrap) for (let p = 0; p < periods; p++) {fillAliasColumn(g, temperatureC.subarray(p * n, (p + 1) * n)); fillAliasColumn(g, precipitationMm.subarray(p * n, (p + 1) * n))}
   fillAliasColumn(g, meanTemperatureC); fillAliasColumn(g, annualPrecipitationMm)
   return {illustrative: true, width, height, bounds: [...grid.bounds], periods, land, temperatureC, precipitationMm, meanTemperatureC, annualPrecipitationMm, insolationWm2, windFromWest, coastDistanceKm}
