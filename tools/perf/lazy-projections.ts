@@ -12,7 +12,7 @@
 // brotli Node's default.
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
-import {brotliCompressSync, gzipSync} from 'node:zlib'
+import {compressedSizes} from '../../src/bundler/size'
 import {build} from 'vite'
 
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
@@ -62,7 +62,7 @@ export async function buildPage({lazy, plugins = [], output = {}}: {lazy: string
     return chunks.map(chunk => ({file: chunk.fileName, text: chunk.code, imports: chunk.imports})).sort((a, b) => Number(b.file === 'main.js') - Number(a.file === 'main.js'))
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-export const sizes = (text: string) => ({bytes: Buffer.byteLength(text), gzip: gzipSync(text, {level: 9}).length, brotli: brotliCompressSync(text).length})
+export const sizes = (text: string) => compressedSizes(text)
 
 const add = (a: typeof none, b: typeof none) => ({bytes: a.bytes + b.bytes, gzip: a.gzip + b.gzip, brotli: a.brotli + b.brotli})
 const none = {bytes: 0, gzip: 0, brotli: 0}

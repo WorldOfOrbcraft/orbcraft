@@ -17,12 +17,14 @@ import {
   topologyBounds, topologyStats, topologyToLayers,
 } from '../../src/content/index.ts'
 import {roundingGuardWith} from '../../src/content/repair.ts'
+import {median as statsMedian} from '../../src/perf/stats'
+import {isGzip} from '../../src/data/gzip'
 
 const arg = (name: string, fallback: string | number) => {const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback}
 const repo = String(arg('--repo', 'D:/repo')), runs = Number(arg('--runs', 15))
-const median = (list: number[]) => {const s = [...list].sort((a, b) => a - b); return s[s.length >> 1]}
+const median = (values: number[]) => statsMedian(values) ?? 0
 const time = (f: () => unknown) => {const t = performance.now(); f(); return performance.now() - t}
-const read = (path: string) => {const bytes = new Uint8Array(readFileSync(path)); return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(gunzipSync(bytes)) : bytes}
+const read = (path: string) => {const bytes = new Uint8Array(readFileSync(path)); return isGzip(bytes) ? new Uint8Array(gunzipSync(bytes)) : bytes}
 
 /** Every ring turned to start `k` vertices later, k from the ring's place (deterministic). */
 function turned(layers: import('../../src/content/types').RegionLayer[]) {

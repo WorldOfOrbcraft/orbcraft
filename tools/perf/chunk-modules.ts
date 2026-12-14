@@ -12,7 +12,7 @@
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, relative, resolve, sep} from 'node:path'
-import {gzipSync} from 'node:zlib'
+import {compressedSize} from '../../src/bundler/size'
 import {rolldown} from 'rolldown'
 
 const args = process.argv.slice(2)
@@ -33,7 +33,7 @@ const probes: [string, [string, string[]][]][] = [
 
 const work = mkdtempSync(join(tmpdir(), 'orbcraft-chunks-'))
 const isExternal = (id: string) => external.some(name => id === name || id.startsWith(name + '/'))
-const sizeOf = (code: string) => ({bytes: Buffer.byteLength(code), gzip: gzipSync(code, {level: 9}).length})
+const sizeOf = (code: string) => ({bytes: Buffer.byteLength(code), gzip: compressedSize(code, {encoding: 'gzip'})})
 
 async function bundle(file: string, keep: boolean) {
   const build = await rolldown({input: file, external: isExternal, logLevel: 'silent', treeshake: true})

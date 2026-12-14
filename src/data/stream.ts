@@ -1,3 +1,5 @@
+import {inflateStream, isGzip} from './gzip'
+
 /** A request callback does not need host-specific static helpers such as Bun's preconnect. */
 export type FetchRequest = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
 
@@ -58,14 +60,15 @@ export type StreamArtifactOptions = {
   fetch?: FetchRequest
 }
 
-/** Decode an already-owned gzip artifact without copying it into a Blob. */
-export function decodeGzipBytes(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const decoder = new DecompressionStream('gzip')
-  const source = new ReadableStream<BufferSource>({start(stream) {
-    stream.enqueue(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))
-    stream.close()
-  }})
-  return readBoundedStream(source.pipeThrough(decoder), maximumBytes, signal)
+/** Decode an already-owned gzip artifact without copying it into a Blob, bounding the inflated size.
+ * 0.23.0: the member's recorded size (ISIZE, its last four bytes) sizes the output once instead of doubling it; it
+ * is only a hint, capped by `maximumBytes`, and a wrong one costs a regrowth, never a wrong result.
+ */
+export function decodeGzipBytes(bytes: ArrayBuffer | Uint8Array, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  const n = view.byteLength
+  const expectedBytes = isGzip(view) ? (view[n - 4] | view[n - 3] << 8 | view[n - 2] << 16 | view[n - 1] << 24) >>> 0 : undefined
+  return readBoundedStream(inflateStream(view, 'gzip'), maximumBytes, signal, {expectedBytes: expectedBytes === undefined ? undefined : Math.min(expectedBytes, maximumBytes)})
 }
 
 async function readGzipArtifact(source: ReadableStream<Uint8Array>, maximumEncodedBytes: number, maximumBytes: number, signal: AbortSignal) {
@@ -227,8 +230,7 @@ export interface MaybeGzipOptions {
 export async function readMaybeGzip(body: ReadableStream<Uint8Array> | null, options: MaybeGzipOptions): Promise<ArrayBuffer> {
   const {maximumEncodedBytes, signal} = options
   const bytes = body ? await readBoundedStream(body, maximumEncodedBytes, signal) : new ArrayBuffer(0)
-  const view = new Uint8Array(bytes)
-  if (view.byteLength < 2 || view[0] !== 0x1f || view[1] !== 0x8b) return bytes
+  if (!isGzip(bytes)) return bytes
   return decodeGzipBytes(bytes, options.maximumBytes ?? maximumEncodedBytes, signal)
 }
 

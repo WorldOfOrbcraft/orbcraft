@@ -5,8 +5,8 @@ export type FrameDiagnostic = {
 
 export {WorkerSceneDecoder, WorkerSceneEncoder, retainedWorkerSceneLimit} from './sceneCache'
 export type {WorkerSceneCacheOptions, WorkerSceneUpdate} from './sceneCache'
-export {WorkerRpc, LatestRequestGate, serveWorkerRpc} from './workerRpc'
-export type {WorkerRpcOptions, WorkerRpcReply, WorkerCallOptions, RpcEndpoint, WorkerRpcContext, ServeWorkerRpcOptions} from './workerRpc'
+export {WorkerRpc, WorkerPool, LatestRequestGate, serveWorkerRpc} from './workerRpc'
+export type {WorkerRpcOptions, WorkerRpcReply, WorkerCallOptions, RpcEndpoint, RpcListen, WorkerRpcContext, ServeWorkerRpcOptions, WorkerPoolOptions} from './workerRpc'
 
 export interface LatestFrameOptions<Request, Response, Progress = never> {
   send(id: number, request: Request): void

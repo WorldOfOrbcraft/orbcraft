@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {lcg} from '../core/random'
 import {resolveQuality, type QualityOptions} from '../core/quality'
 import type {StellarisGeometryRecipe} from './recipes'
 
@@ -10,11 +11,7 @@ export function createStellarisGeometry(recipe: StellarisGeometryRecipe, seed: n
   const material = new THREE.MeshStandardMaterial({color: recipe.color, flatShading: true, side: THREE.DoubleSide})
   const geometries = new Set<THREE.BufferGeometry>()
   const materials = new Set<THREE.Material>([material])
-  let state = seed >>> 0
-  function random() {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return state / 4294967296
-  }
+  const random = lcg(seed)
   function mesh(geometry: THREE.BufferGeometry, surface: THREE.Material = material) {
     geometries.add(geometry)
     materials.add(surface)

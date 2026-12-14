@@ -5,12 +5,12 @@
 // For hosts that send binary files as they are. On a host with the precompressed layout (precompressAssets with
 // `bin` among the extensions, vercel.json rewrites) leave `.bin` plain: Brotli 11 is smaller and the browser decodes it.
 
-import {gunzipSync, gzipSync} from 'node:zlib'
+import {isGzip} from '../data/gzip'
+import {compressCheckedSync} from './size'
 
 /** Gzip at `level` (default 9), checked to decode to the input. */
 export function compressStored(bytes: Uint8Array, level = 9): Uint8Array {
-  const zipped = gzipSync(bytes, {level})
-  if (!gunzipSync(zipped).equals(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) throw new Error('compressStored: the copy does not decode to the input')
+  const zipped = compressCheckedSync(bytes, 'gzip', level, 'compressStored: the copy')
   return new Uint8Array(zipped.buffer, zipped.byteOffset, zipped.byteLength)
 }
 
@@ -57,7 +57,7 @@ export function storeCompressed(options: StoreCompressedOptions = {}): StoreComp
         if (item.type !== 'asset' || !taken(item.fileName) || item.source === undefined) continue
         const bytes = typeof item.source === 'string' ? new TextEncoder().encode(item.source) : item.source
         let file: StoredFile
-        if (bytes.length >= 3 && bytes[0] === 0x1f && bytes[1] === 0x8b && bytes[2] === 0x08) file = {fileName: item.fileName, bytes: bytes.length, stored: bytes.length, compressed: false, reason: 'already gzip'}
+        if (isGzip(bytes)) file = {fileName: item.fileName, bytes: bytes.length, stored: bytes.length, compressed: false, reason: 'already gzip'}
         else {
           const zipped = compressStored(bytes, level)
           if (zipped.length <= bytes.length * (1 - minSaving)) { item.source = zipped; file = {fileName: item.fileName, bytes: bytes.length, stored: zipped.length, compressed: true} }

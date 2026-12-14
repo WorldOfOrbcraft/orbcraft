@@ -1,5 +1,7 @@
 import type {Feature, Geometry, Position} from 'geojson'
 import type {Bounds} from '../core/types'
+import {inflateBytes, isGzip} from './gzip'
+import {wrapLongitude} from '../core/angles'
 
 /**
  * Mapbox Vector Tile (specification 2.1) decoding without dependencies.
@@ -150,7 +152,10 @@ function commands(stream: readonly number[], type: number): number[][][] {
   return lines
 }
 
-/** Twice the signed area in tile coordinates (y down); positive for an exterior ring of specification 2. */
+/** Twice the signed area in tile coordinates (y down); positive for an exterior ring of specification 2.
+ * TODO(0.23.0, audit group 3): equals 2 × `openRingArea(ring, ring.length)` (content/kernel) and the shoelace of the
+ * planar module the planar line adds; call that module once it lands. Local for now so ./data/mvt pulls no region kernel.
+ */
 function ringArea(ring: readonly number[][]): number {
   let sum = 0
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]
@@ -242,7 +247,7 @@ export function decodeMvt(data: ArrayBuffer | Uint8Array, z: number, x: number, 
   const n = 2 ** z
   if (!Number.isInteger(z) || z < 0 || z > 30 || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= n || y >= n) throw new RangeError(`Invalid tile ${z}/${x}/${y}`)
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) throw new MvtFormatError('Tile is gzip-compressed; decompress it first (see readMvt)')
+  if (isGzip(bytes)) throw new MvtFormatError('Tile is gzip-compressed; decompress it first (see readMvt)')
   const reader = new Reader(bytes), wanted = options.layers ? new Set(options.layers) : null, layers: Record<string, MvtLayer> = {}
   while (reader.pos < reader.end) {
     const tag = reader.varint(), wire = tag & 7
@@ -259,19 +264,16 @@ export interface VectorTileSource {
   read(z: number, x: number, y: number, signal?: AbortSignal): Promise<ArrayBuffer | Uint8Array | {data: ArrayBuffer | Uint8Array} | null | undefined>
 }
 
-async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === 'undefined') throw new MvtFormatError('Gzip tile and no DecompressionStream to read it')
-  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return new Uint8Array(await new Response(stream).arrayBuffer())
-}
-
 /** Read and decode one tile, decompressing gzip bodies; null where the source has no tile. */
 export async function readMvt(source: VectorTileSource, z: number, x: number, y: number, options: MvtDecodeOptions & {signal?: AbortSignal} = {}): Promise<Record<string, MvtLayer> | null> {
   const body = await source.read(z, x, y, options.signal)
   if (!body) return null
   const raw = body instanceof Uint8Array || body instanceof ArrayBuffer ? body : body.data
   let bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw)
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await gunzip(bytes)
+  if (isGzip(bytes)) {
+    if (typeof DecompressionStream === 'undefined') throw new MvtFormatError('Gzip tile and no DecompressionStream to read it')
+    bytes = await inflateBytes(bytes)
+  }
   options.signal?.throwIfAborted()
   return decodeMvt(bytes, z, x, y, options)
 }
@@ -292,11 +294,10 @@ export function tilesInBounds(bounds: Bounds, z: number): [z: number, x: number,
     const phi = Math.max(-MERCATOR_LIMIT, Math.min(MERCATOR_LIMIT, lat)) * Math.PI / 180
     return Math.min(n - 1, Math.max(0, Math.floor((1 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / Math.PI) / 2 * n)))
   }
-  const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
   const columns: number[] = []
   if (east - west >= 360) for (let x = 0; x < n; x++) columns.push(x)
   else {
-    const w = wrap(west), e = east === 180 ? 180 : wrap(east)
+    const w = wrapLongitude(west), e = east === 180 ? 180 : wrapLongitude(east)
     const ranges = w <= e ? [[column(w), column(e)]] : [[column(w), n - 1], [0, column(e)]]
     for (const [a, b] of ranges) for (let x = a; x <= b; x++) if (!columns.includes(x)) columns.push(x)
   }

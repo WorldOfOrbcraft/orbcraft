@@ -10,6 +10,8 @@
 // use, so a site tests the very file it deploys.
 
 import {ACCEPTS_BROTLI, PRECOMPRESS_EXTENSIONS, vercelBrotliRoutes} from '../bundler/precompress'
+import {startsAsGzip} from '../data/gzip'
+import {precompressedPathOf, precompressedPaths} from '../bundler/layout'
 
 export interface VercelHas {type: 'header' | 'query' | 'cookie' | 'host'; key?: string; value?: string}
 export interface VercelRewrite {source: string; destination: string; has?: VercelHas[]; missing?: VercelHas[]}
@@ -132,7 +134,7 @@ export function vercelSiteConfig(options: VercelSiteOptions = {}): VercelConfig 
   headers.push(...(options.headers ?? []))
   const spa = options.spa ?? true
   if (spa === true) {
-    const kept = [...folders.flatMap(folder => [folder.path, `${folder.path}-br`, `${folder.path}-identity`]), ...hashed, ...data]
+    const kept = [...folders.flatMap(folder => {const copies = precompressedPaths(folder.path); return [folder.path, copies.br, copies.identity]}), ...hashed, ...data]
     rewrites.push({source: kept.length ? `/((?!${kept.map(path => escapeRegExp(path.slice(1)) + '/').join('|')}).*)` : '/(.*)', destination: page})
   } else if (spa) for (const source of spa) rewrites.push({source, destination: page})
   const config: VercelConfig = {$schema: VERCEL_SCHEMA}
@@ -375,10 +377,10 @@ export type PrecompressState = 'precompressed' | 'plain' | 'partial' | 'absent'
  */
 export function precompressState(files: Iterable<string>, folders: readonly string[], compressed: (path: string) => boolean = () => true): Record<string, PrecompressState> {
   const out: Record<string, PrecompressState> = {}
-  const counts = folders.map(folder => ({folder: trim(folder), plain: 0, copies: 0}))
+  const counts = folders.map(folder => ({folder: trim(folder), sides: precompressedPaths(trim(folder)), plain: 0, copies: 0}))
   for (const file of files) for (const count of counts) {
     if (file.startsWith(count.folder + '/')) { if (compressed(file)) count.plain++ }
-    else if (file.startsWith(count.folder + '-br/') || file.startsWith(count.folder + '-identity/')) count.copies++
+    else if (file.startsWith(count.sides.br + '/') || file.startsWith(count.sides.identity + '/')) count.copies++
   }
   for (const {folder, plain, copies} of counts) out[folder] = copies ? plain ? 'partial' : 'precompressed' : plain ? 'plain' : 'absent'
   return out
@@ -388,7 +390,7 @@ export function brotliFolders(config: VercelConfig): string[] {
   const out = new Set<string>()
   for (const rewrite of config.rewrites ?? []) {
     const match = /^(\/.*?)\/:file\b/.exec(rewrite.source)
-    if (match && rewrite.destination === `${match[1]}-br/:file`) out.add(match[1])
+    if (match && rewrite.destination === `${precompressedPaths(match[1]).br}/:file`) out.add(match[1])
   }
   return [...out]
 }
@@ -434,9 +436,11 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
   const moved = new Map<string, string>()
   for (const file of files) {
     const match = /^(\/.+?)-(br|identity)(\/.+)$/.exec(file)
-    if (match && files.has(`${match[1]}-${match[2] === 'br' ? 'identity' : 'br'}${match[3]}`)) moved.set(match[1] + match[3], match[1])
+    if (!match) continue
+    const sides = precompressedPaths(match[1])
+    if (files.has((match[2] === 'br' ? sides.identity : sides.br) + match[3])) moved.set(match[1] + match[3], match[1])
   }
-  const copies = [...new Set(moved.values())].flatMap(dir => [dir + '-br/', dir + '-identity/'])
+  const copies = [...new Set(moved.values())].flatMap(dir => {const sides = precompressedPaths(dir); return [sides.br + '/', sides.identity + '/']})
   const asked = new Set<string>(moved.keys())
   for (const file of files) if (!copies.some(prefix => file.startsWith(prefix))) asked.add(file)
   // Folders built but not yet precompressed: said once; their files' encoding is not linted (#143).
@@ -465,11 +469,11 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
     }
     if (moved.has(path)) {
       const dir = moved.get(path)!
-      if (withBr.file !== `${dir}-br${path.slice(dir.length)}` || withBr.headers['content-encoding'] !== 'br') fail(path, 'br', `not served from ${dir}-br with Content-Encoding: br to a client that accepts Brotli`)
+      if (withBr.file !== precompressedPathOf(dir, path, 'br') || withBr.headers['content-encoding'] !== 'br') fail(path, 'br', `not served from ${dir}-br with Content-Encoding: br to a client that accepts Brotli`)
       const fallback = without.headers['content-encoding']
-      if (without.file !== `${dir}-identity${path.slice(dir.length)}` || (fallback && fallback !== 'gzip')) fail(path, 'identity', `not served as built (from ${dir}-identity, without Content-Encoding or stored gzip) to a client without Brotli`)
+      if (without.file !== precompressedPathOf(dir, path, 'identity') || (fallback && fallback !== 'gzip')) fail(path, 'identity', `not served as built (from ${dir}-identity, without Content-Encoding or stored gzip) to a client without Brotli`)
       else if (options.head) {
-        const head = options.head(without.file), zipped = !!head && head[0] === 0x1f && head[1] === 0x8b
+        const head = options.head(without.file!), zipped = !!head && startsAsGzip(head)
         if (fallback === 'gzip' && !zipped) fail(path, 'gzip', `sent with Content-Encoding: gzip from ${dir}-identity, but not stored gzip-compressed (precompress with the same gzipFallback)`)
         if (!fallback && zipped && !/\.(?:gz|tgz)$/i.test(path)) fail(path, 'gzip', `stored gzip-compressed in ${dir}-identity, but sent without Content-Encoding (pass the same gzipFallback to the rules)`)
       }

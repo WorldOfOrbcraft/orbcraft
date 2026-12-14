@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
+import {mulberry32} from '../../src/core/random'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {placeMapLabels} from '@dajiaohuang/orbcraft/overlays'
@@ -327,7 +328,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 {
   const {buildSearchIndex, createScanSearch, searchContent} = await import('@dajiaohuang/orbcraft/content')
   // 3000 documents of made-up words with accents, in two scripts: about 0.5 MB of text.
-  const random = (() => { let s = 31; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const random = mulberry32(31)
   const syllables = ['ka', 'ran', 'do', 'el', 'mir', 'tha', 'ost', 'un', 'gar', 'eny', 'lo', 'sse', 'bar', 'ad', 'ur', 'in', 'is', 'ael', 'gon', 'dol', 'ith', 'mor'], han = ['山', '河', '城', '王', '国', '北', '南', '海', '林', '关', '道', '州', '东', '西']
   const pick = (list: string[]) => list[Math.floor(random() * list.length)]
   const word = () => Array.from({length: 1 + Math.floor(random() * 3)}, () => pick(syllables)).join('')
@@ -351,7 +352,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
     refineRegionLayer, regionAdjacency, regionBorders, snapRegionLayer, topologyAtLevel, topologyStats, topologyToLayers,
   } = await import('@dajiaohuang/orbcraft/content')
   // A jittered 21x21 quad mesh in 3x3 parent blocks: 441 cells and 49 blocks that share their vertices exactly.
-  const random = (() => { let s = 7; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
+  const random = mulberry32(7)
   const n = 21, pts: number[][][] = []
   for (let i = 0; i <= n; i++) { pts.push([]); for (let j = 0; j <= n; j++) { const edge = i === 0 || j === 0 || i === n || j === n; pts[i].push([Number((i * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6)), Number((j * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6))]) } }
   const regions = []
