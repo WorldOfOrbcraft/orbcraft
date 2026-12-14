@@ -28,9 +28,11 @@ const probes: [string, string[], number, string][] = [
   ['./guides', ['terminator', 'nightHemisphere'], 500, 'Label steps'],
   ['./guides', ['scaleBar'], 1182, 'Label steps'],
   // 0.18.0: +246 for the replace-features command of the topology edits (docs/edit-0180.md)
-  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8032, 'keepSelection'],
+  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8080, // 0.23.0: +39 B for the box sweep of selfIntersection (docs/planar-0230.md)
+  'keepSelection'],
   // 0.18.0: +190 for a list of exclusions and the snap index's hook (docs/edit-0180.md)
-  ['./editor', ['pickFeature', 'snapPointer'], 5046, 'keepSelection'],
+  ['./editor', ['pickFeature', 'snapPointer'], 5070, // 0.23.0: +21 B, ringsContain over pointInRings of /geometry/planar
+  'keepSelection'],
 ]
 for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.5`, async () => {
   const code = await bundle(entry, symbols)

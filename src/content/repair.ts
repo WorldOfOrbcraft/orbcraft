@@ -5,6 +5,8 @@ import {rankRegionTopology, topologyAtLevel, type DetailLevels} from './simplify
 import {buildRegionTopology, topologyToLayers, type RegionTopology} from './topology'
 import {checkRegionTopology, snapRegionLayer, type TopologyProblem} from './regions'
 import {groupBy, indexRings, openLength, polygonsOf, SegmentGrid, type Ring} from './kernel'
+import {linkDirectedEdges, loopsOf, nestRings} from './nestRings'
+import {innerPoint, pointInRing, ringArea2} from '../geometry/planar'
 
 /**
  * Topology repair of a region layer (#94, `/content/repair`). Rounding coordinates to a few
@@ -80,56 +82,18 @@ export interface RepairReport {
 const REPAIRABLE = new Set<TopologyProblem['kind']>(['degenerate', 'self-intersection', 'overlap', 't-junction'])
 type Geometry = Polygon | MultiPolygon
 
-function area2(ring: Ring): number {
-  let s = 0
-  for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) s += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1]
-  return s
-}
 const closed = (ring: Ring): Ring => ring.length ? [...ring, [ring[0][0], ring[0][1]]] : ring
 const open = (ring: Ring): Ring => ring.slice(0, openLength(ring))
-function contains(ring: Ring, x: number, y: number): boolean {
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-/** A point strictly inside an open ring (middle of the widest span between two vertex heights). */
-function innerPoint(ring: Ring): Position {
-  let lo = Infinity, hi = -Infinity
-  for (const p of ring) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
-  const mid = (lo + hi) / 2
-  let below = -Infinity, above = Infinity
-  for (const p of ring) if (p[1] <= mid) {if (p[1] > below) below = p[1]} else if (p[1] < above) above = p[1]
-  const y = (below + above) / 2, xs: number[] = []
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const yi = ring[i][1], yj = ring[j][1]
-    if ((yi > y) !== (yj > y)) xs.push((ring[j][0] - ring[i][0]) * (y - yi) / (yj - yi) + ring[i][0])
-  }
-  xs.sort((a, b) => a - b)
-  let best = -1, width = -1
-  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > width) {width = xs[k + 1] - xs[k]; best = k}
-  return best < 0 ? ring[0] : [(xs[best] + xs[best + 1]) / 2, y]
-}
-/** Exteriors (positive area) with the holes (negative area) each smallest exterior contains; holes no exterior contains are dropped. */
-function assemble(outers: Ring[], holes: Ring[]): Ring[][] {
-  const polys = outers.map(ring => ({rings: [ring], area: area2(ring)}))
-  for (const hole of holes) {
-    // The smallest exterior larger than the hole that contains a point of it (an island inside the hole may hold that point too).
-    const [x, y] = innerPoint(hole), size = Math.abs(area2(hole))
-    let owner: (typeof polys)[number] | undefined
-    for (const poly of polys) if (poly.area > size && (!owner || poly.area < owner.area) && contains(poly.rings[0], x, y)) owner = poly
-    owner?.rings.push(hole)
-  }
-  return polys.map(p => p.rings)
+/** Exteriors (counter-clockwise) with the holes (clockwise) each smallest exterior round them holds, at any depth; holes no exterior holds are dropped. */
+function assemble(outers: Ring[], holes: Ring[]): Geometry | null {
+  return nestRings([...outers, ...holes], {trust: 'orientation', order: 'input'})
 }
 const geometryOf = (polygons: Ring[][]): Geometry => polygons.length === 1
   ? {type: 'Polygon', coordinates: polygons[0].map(closed)}
   : {type: 'MultiPolygon', coordinates: polygons.map(p => p.map(closed))}
 function geometryArea(geometry: Geometry): number {
   let s = 0
-  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) for (const ring of polygon) s += Math.abs(area2(open(ring))) * (ring === polygon[0] ? 1 : -1)
+  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) for (const ring of polygon) s += Math.abs(ringArea2(ring)) * (ring === polygon[0] ? 1 : -1)
   return s / 2
 }
 function sameGeometry(a: Geometry, b: Geometry): boolean {
@@ -260,23 +224,6 @@ function nodeLayer(layer: RegionLayer, tolerance: number, round: (v: number) => 
 }
 
 /** An open ring cut at every vertex it passes twice: open loops, each passing no vertex twice. */
-function loopsOf(ring: Ring): Ring[] {
-  const loops: Ring[] = [], stack: Ring = [], at = new Map<string, number>()
-  for (const p of ring) {
-    const last = stack[stack.length - 1]
-    if (last && last[0] === p[0] && last[1] === p[1]) continue
-    const key = `${p[0]},${p[1]}`, j = at.get(key)
-    if (j !== undefined) {
-      loops.push(stack.slice(j))
-      for (let k = j + 1; k < stack.length; k++) at.delete(`${stack[k][0]},${stack[k][1]}`)
-      stack.length = j + 1
-    } else {at.set(key, stack.length); stack.push(p)}
-  }
-  if (stack.length > 1 && stack[0][0] === stack[stack.length - 1][0] && stack[0][1] === stack[stack.length - 1][1]) stack.pop()
-  loops.push(stack)
-  return loops
-}
-
 /** Removes twisted loops and loops without area; returns the new geometry (null when nothing is left) or the same one. */
 function untwist(region: Region, actions: RepairAction[]): Region | null {
   let changed = false
@@ -287,7 +234,7 @@ function untwist(region: Region, actions: RepairAction[]): Region | null {
     polygon.forEach((raw, k) => {
       const ring = open(raw)
       const loops = loopsOf(ring)
-      const areas = loops.map(area2)
+      const areas = loops.map(ring => ringArea2(ring))
       let main = 0
       for (let i = 1; i < loops.length; i++) if (Math.abs(areas[i]) > Math.abs(areas[main])) main = i
       const sign = Math.sign(areas[main])
@@ -306,7 +253,7 @@ function untwist(region: Region, actions: RepairAction[]): Region | null {
         // A loop that turns the other way inside the ring takes nothing away from it but encloses ground it lacks
         // (winding 0): a hole of an exterior, an island in a hole. Outside the ring it is a twist, and goes.
         const [x, y] = innerPoint(loops[i])
-        if (kept.some(loop => contains(loop, x, y))) {
+        if (kept.some(loop => pointInRing(loop, x, y))) {
           actions.push({region: region.id, kind: 'hole', area: Math.abs(areas[i]) / 2})
           if (k === 0) holes.push(areas[i] > 0 ? loops[i].slice().reverse() : loops[i])
           else outers.push(areas[i] < 0 ? loops[i].slice().reverse() : loops[i])
@@ -315,7 +262,10 @@ function untwist(region: Region, actions: RepairAction[]): Region | null {
     })
     if (!outers.length) {changed = true; continue}
     if (!twisted) polygons.push([outers[0], ...holes])
-    else polygons.push(...assemble(outers.map(o => area2(o) < 0 ? o.slice().reverse() : o), holes.map(h => area2(h) > 0 ? h.slice().reverse() : h)))
+    else {
+      const nested = assemble(outers.map(o => ringArea2(o) < 0 ? o.slice().reverse() : o), holes.map(h => ringArea2(h) > 0 ? h.slice().reverse() : h))
+      if (nested) polygons.push(...(nested.type === 'Polygon' ? [nested.coordinates] : nested.coordinates).map(p => p.map(open)))
+    }
   }
   if (!changed) return region
   if (!polygons.length) return null
@@ -327,14 +277,14 @@ function directedEdges(geometry: Geometry): [Position, Position][] {
   const out: [Position, Position][] = []
   for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) polygon.forEach((raw, k) => {
     let ring = open(raw)
-    if ((area2(ring) > 0) !== (k === 0)) ring = ring.slice().reverse()
+    if ((ringArea2(ring) > 0) !== (k === 0)) ring = ring.slice().reverse()
     for (let i = 0; i < ring.length; i++) out.push([ring[i], ring[(i + 1) % ring.length]])
   })
   return out
 }
 function insideGeometry(geometry: Geometry, x: number, y: number): boolean {
   let inside = false
-  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) for (const ring of polygon) if (contains(ring, x, y)) inside = !inside
+  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) for (const ring of polygon) if (pointInRing(ring, x, y)) inside = !inside
   return inside
 }
 const edgeId = (p: Position, q: Position) => `${p[0]},${p[1]}>${q[0]},${q[1]}`
@@ -360,46 +310,10 @@ function subtract(a: Geometry, b: Geometry): Geometry | null {
 
 /** Rings from directed edges (interior on the left), where the outline touches itself taking the first edge clockwise from the way back. */
 export function linkEdges(edges: readonly (readonly [Position, Position])[]): Geometry | null {
-  const leaving = new Map<string, number[]>()
-  edges.forEach(([p], i) => {
-    const key = `${p[0]},${p[1]}`, list = leaving.get(key)
-    if (list) list.push(i); else leaving.set(key, [i])
-  })
-  const used = new Uint8Array(edges.length)
   const outers: Ring[] = [], holes: Ring[] = []
-  for (let seed = 0; seed < edges.length; seed++) {
-    if (used[seed]) continue
-    used[seed] = 1
-    const walk: Ring = [edges[seed][0]]
-    let current = seed, ok = false
-    for (;;) {
-      const [p, q] = edges[current]
-      const candidates = leaving.get(`${q[0]},${q[1]}`) ?? []
-      let next = -1, best = Infinity
-      const back = Math.atan2(p[1] - q[1], p[0] - q[0])
-      for (const c of candidates) {
-        if (used[c] && c !== seed) continue
-        const r = edges[c][1]
-        let turn = back - Math.atan2(r[1] - q[1], r[0] - q[0])
-        while (turn <= 0) turn += 2 * Math.PI
-        while (turn > 2 * Math.PI) turn -= 2 * Math.PI
-        if (turn < best) {best = turn; next = c}
-      }
-      if (next < 0) break
-      if (next === seed) {ok = true; break}
-      used[next] = 1
-      walk.push(edges[next][0])
-      current = next
-    }
-    if (!ok) continue
-    for (const loop of loopsOf(walk)) {
-      if (loop.length < 3) continue
-      const s = area2(loop)
-      if (s > 0) outers.push(loop); else if (s < 0) holes.push(loop)
-    }
-  }
+  for (const loop of linkDirectedEdges(edges, {closedOnly: true})) (ringArea2(loop) > 0 ? outers : holes).push(loop)
   if (!outers.length) return null
-  return geometryOf(assemble(outers, holes))
+  return assemble(outers, holes)
 }
 
 /** Repairs the topology that rounding (or sloppy data) broke; see above. */

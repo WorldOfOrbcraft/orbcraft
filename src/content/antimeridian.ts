@@ -1,5 +1,6 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
+import {pointInRing, ringArea} from '../geometry/planar'
 
 /**
  * Polygons written for the sphere made into polygons of the plane of longitude and latitude, as
@@ -38,11 +39,6 @@ const crossing = (a: P, b: P, c: number): number => {
   }
   const [p, q] = a[0] < b[0] ? [a, b] : [b, a]
   return p[1] + (q[1] - p[1]) * ((c - p[0]) / (q[0] - p[0]))
-}
-const area = (ring: readonly P[] | readonly Position[]): number => {
-  let s = 0
-  for (let i = 0, n = ring.length; i < n; i++) {const p = ring[i], q = ring[i + 1 === n ? 0 : i + 1]; s += p[0] * q[1] - q[0] * p[1]}
-  return s / 2
 }
 
 /**
@@ -184,7 +180,7 @@ function splitPolygon(polygon: readonly Position[][], options: SplitOptions, ind
     }
   }
   const input: P[][] = []
-  const orient = (ring: P[], exterior: boolean) => (area(ring) > 0) === exterior ? ring : ring.slice().reverse()
+  const orient = (ring: P[], exterior: boolean) => (ringArea(ring) > 0) === exterior ? ring : ring.slice().reverse()
   if (around.length) {
     // Each ring round the pole as a curve running east through five turns, so that the window -180 … 180 lies well inside it.
     const curves = around.map(r => {
@@ -233,30 +229,23 @@ function splitPolygon(polygon: readonly Position[][], options: SplitOptions, ind
   }
   const outers: {ring: Position[]; area: number; holes: Position[][]}[] = [], holes: Position[][] = []
   for (const part of parts) {
-    const ring = write(part), a = area(ring.slice(0, -1))
+    const ring = write(part), a = ringArea(ring, ring.length - 1)
     if (ring.length < 4 || a === 0) continue
     if (a > 0) outers.push({ring, area: a, holes: []}); else holes.push(ring)
   }
   for (const hole of holes) {
     let owner: (typeof outers)[number] | undefined
     // The smallest exterior larger than the hole (#130: an island inside the hole is smaller than it).
-    const size = -area(hole.slice(0, -1))
+    const size = -ringArea(hole, hole.length - 1)
     for (const outer of outers) {
       if (!(outer.area > size) || (owner && outer.area >= owner.area)) continue
       const corners = new Set(outer.ring.map(p => `${p[0]},${p[1]}`))
       const probe = hole.find(p => !corners.has(`${p[0]},${p[1]}`)) ?? hole[0]
-      if (inRing(probe, outer.ring)) owner = outer
+      if (pointInRing(outer.ring, probe[0], probe[1])) owner = outer
     }
     owner?.holes.push(hole)
   }
   return outers.map(outer => [outer.ring, ...outer.holes])
-}
-function inRing(p: Position, ring: readonly Position[]): boolean {
-  let hit = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    if ((ring[i][1] > p[1]) !== (ring[j][1] > p[1]) && p[0] < (ring[j][0] - ring[i][0]) * (p[1] - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) hit = !hit
-  }
-  return hit
 }
 
 /**

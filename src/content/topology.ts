@@ -1,7 +1,8 @@
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
 import {sharedRingIndex, polygonsOf, VertexTable} from './kernel'
-import {scanPoint, type TopologyOptions} from './regions'
+import type {TopologyOptions} from './regions'
+import {pointInRing, scanlinePoint} from '../geometry/planar'
 
 /**
  * Arc topology of region partitions. Every boundary between two junctions is stored once as an
@@ -459,15 +460,11 @@ export function dissolveTopologyLayer(topology: RegionTopology, layer: number, o
         // The smallest outline larger than the hole that contains a point of it (#130): an island of the group inside
         // the hole may hold that point too, and is smaller than the hole, so a lake in land with an island in the
         // lake stays a hole of the land, at any depth of nesting.
-        const inside = scanPoint([arcCoordinates(arcs, refs)])
+        const inside = scanlinePoint([arcCoordinates(arcs, refs)])
         if (inside) for (const outer of outers) {
           if (!(outer.area > area) || (owner && outer.area >= owner.area)) continue
           const ring = outer.ring ??= arcCoordinates(arcs, outer.refs)
-          let within = false
-          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-            if ((ring[i][1] > inside[1]) !== (ring[j][1] > inside[1]) && inside[0] < (ring[j][0] - ring[i][0]) * (inside[1] - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) within = !within
-          }
-          if (within) owner = outer
+          if (pointInRing(ring, inside[0], inside[1])) owner = outer
         }
       }
       owner?.holes.push(refs)
