@@ -10,9 +10,9 @@ import {createPlaneProjection} from '../../src/view/planeCamera.ts'
 // 0.20.0 lib-view (docs/view-0200.md): the extent a view shows (#178), graticule requests near the view and at the
 // canvas's edges (#162, #170).
 registerExtendedProjections()
-const W = 900, H = 600, measure = t => [t.length * 6 + 4, 12], extent = [[0, 0], [W, H]]
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
-const views = (seed, per) => {
+const W = 900, H = 600, measure = (t: string): [number, number] => [t.length * 6 + 4, 12], extent: [[number, number], [number, number]] = [[0, 0], [W, H]]
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const views = (seed: number, per: number) => {
   const random = generator(seed), out = []
   // The library's own projections (other test files may register custom ones in the same process).
   for (const kind of registeredProjections().filter(id => !id.startsWith('custom:'))) for (let c = 0; c < per; c++) {
@@ -53,24 +53,24 @@ test('viewExtent: a globe, a pole in view, the antimeridian, a plane frame, noth
   // A globe seen whole: its cap, from the limb.
   const globe = geoOrthographic().scale(200).translate([W / 2, H / 2]).rotate([-30, -40]).clipAngle(90)
   const g = viewExtent(globe, {width: W, height: H})
-  expect(g[1][1]).toBe(90)
+  expect(g![1][1]).toBe(90)
   // The cap reaches 50°S; the margin (the step between samples near the limb) may take it further.
-  expect(g[0][1]).toBeLessThanOrEqual(-49.99)
+  expect(g![0][1]).toBeLessThanOrEqual(-49.99)
   // Zoomed in across the antimeridian: west greater than east.
   const pacific = createProjection('equirectangular', {longitude: 180, latitude: 0, zoom: 4}, {width: W, height: H})
   const p = viewExtent(pacific, {width: W, height: H})
-  expect(p[0][0]).toBeGreaterThan(p[1][0])
-  expect(longitudeInExtent(p, 180)).toBe(true)
-  expect(longitudeInExtent(p, 0)).toBe(false)
+  expect(p![0][0]).toBeGreaterThan(p![1][0])
+  expect(longitudeInExtent(p!, 180)).toBe(true)
+  expect(longitudeInExtent(p!, 0)).toBe(false)
   // A plane frame: its own units, no wrap.
-  const plane = createPlaneProjection({extent: [0, 0, 1000, 500]}, {longitude: 200, latitude: 100, zoom: 1}, {width: W, height: H})
+  const plane = createPlaneProjection({extent: [0, 0, 1000, 500] as [number, number, number, number]}, {longitude: 200, latitude: 100, zoom: 1}, {width: W, height: H})
   const q = viewExtent(plane, {width: W, height: H})
   const k = 512 / 1000
-  expect(q[0][0]).toBeCloseTo(200 - W / 2 / k - (W / 16) / k, 0)
-  expect(q[1][1]).toBeCloseTo(100 + H / 2 / k + (H / 16) / k, 0)
+  expect(q![0][0]).toBeCloseTo(200 - W / 2 / k - (W / 16) / k, 0)
+  expect(q![1][1]).toBeCloseTo(100 + H / 2 / k + (H / 16) / k, 0)
   // A globe off the canvas, and a projection without invert.
   expect(viewExtent(geoOrthographic().scale(50).translate([-500, -500]).clipAngle(90), {width: W, height: H})).toBeNull()
-  expect(viewExtent(Object.assign(p => p, {}), {width: W, height: H})).toBeNull()
+  expect(viewExtent(Object.assign((p: [number,number]) => p, {}) as import('d3-geo').GeoProjection, {width: W, height: H})).toBeNull()
 })
 
 test('viewGraticule (#178): the lines near the view, the same array while the rounded extent stays', () => {
@@ -101,11 +101,11 @@ test('labelProjector offCanvas (#170): what only the clip rectangle cuts away is
   const plain = labelProjector(projection), off = labelProjector(projection, {offCanvas: true})
   expect(plain([70, 0])).toBeNull()
   const at = off([70, 0])
-  expect(at[0]).toBeGreaterThan(W)
+  expect(at![0]).toBeGreaterThan(W)
   expect(off([150, 0])).toBeNull()
   expect(JSON.stringify(projection.clipExtent())).toBe(before)
   // Region candidates round an anchor just off the canvas.
-  const anchors = [{point: [46, 0], distance: 4, cost: 0, source: 'pole'}]
+  const anchors = [{point: [46, 0] as [number, number], distance: 4, cost: 0, source: 'pole' as const}]
   expect(regionLabelCandidates(anchors, projection, 40, 12, {around: 8}).length).toBe(0)
   const around = regionLabelCandidates(anchors, projection, 40, 12, {around: 8, offCanvas: true})
   let onCanvas = 0
@@ -118,7 +118,7 @@ test('graticuleLabelRequests on a projection made for a viewport (#170): edge ca
   const projection = createProjection('equirectangular', {longitude: 10, latitude: 45, zoom: 3}, {width: W, height: H})
   const old = graticuleLabelRequests(lines, projection, {measure, extent, offCanvas: false})
   const now = graticuleLabelRequests(lines, projection, {measure, extent})
-  const edges = requests => requests.reduce((n, r) => n + [...r.data.edges].filter(Boolean).length, 0)
+  const edges = (requests: import('../../src/labels/layout').LabelRequest<import('../../src/labels/graticule').GraticuleLabelData>[]) => requests.reduce((n: number, r) => n + [...r.data!.edges].filter(Boolean).length, 0)
   expect(edges(old)).toBe(0)
   expect(edges(now)).toBeGreaterThan(20)
   for (const r of now) for (let k = 0; k < r.candidates.length; k += 3) {
@@ -129,10 +129,10 @@ test('graticuleLabelRequests on a projection made for a viewport (#170): edge ca
 
 test('graticuleLabelRequests (#162): `stride: 1, within: false` is 0.19.0; the default keeps the edge candidates of every position', () => {
   const lines = graticule({step: [10, 10], precision: 1})
-  const key = r => `${r.data.kind}${r.data.value}${r.data.side ?? ''}`
-  const edgesOf = r => {
+  const key = (r: import('../../src/labels/layout').LabelRequest<import('../../src/labels/graticule').GraticuleLabelData>) => `${r.data!.kind}${r.data!.value}${r.data!.side ?? ''}`
+  const edgesOf = (r: import('../../src/labels/layout').LabelRequest<import('../../src/labels/graticule').GraticuleLabelData>) => {
     const out = []
-    for (let i = 0; i < r.data.edges.length; i++) if (r.data.edges[i]) out.push(`${r.data.edges[i]}:${r.candidates[3 * i].toFixed(3)},${r.candidates[3 * i + 1].toFixed(3)}`)
+    for (let i = 0; i < r.data!.edges.length; i++) if (r.data!.edges[i]) out.push(`${r.data!.edges[i]}:${r.candidates[3 * i].toFixed(3)},${r.candidates[3 * i + 1].toFixed(3)}`)
     return out.sort().join(' ')
   }
   let lineCount = 0, same = 0, missing = 0
@@ -142,10 +142,10 @@ test('graticuleLabelRequests (#162): `stride: 1, within: false` is 0.19.0; the d
     for (const r of exact) {
       lineCount++
       const f = fast.get(key(r))
-      if (!f) {if (r.data.edges.some(Boolean)) missing++; continue}
+      if (!f) {if (r.data!.edges.some(Boolean)) missing++; continue}
       if (edgesOf(f) === edgesOf(r)) same++
       // Candidates on the line are drawn positions of the line on the canvas, at most `samples`.
-      for (let i = 0; i < f.data.edges.length; i++) if (!f.data.edges[i]) {
+      for (let i = 0; i < f.data!.edges.length; i++) if (!f.data!.edges[i]) {
         expect(f.candidates[3 * i]).toBeGreaterThan(0); expect(f.candidates[3 * i]).toBeLessThan(W)
       }
     }
@@ -159,7 +159,7 @@ test('graticuleLabelRequests (#162): `stride: 1, within: false` is 0.19.0; the d
   const d3 = geoEquirectangular().scale(300).translate([W / 2, H / 2])
   const a = graticuleLabelRequests(lines, d3, {measure, extent, stride: 1, within: false})
   const b = graticuleLabelRequests(lines, d3, {measure, extent, stride: 1, within: false, offCanvas: false})
-  expect(a.map(r => [...r.candidates].join())).toEqual(b.map(r => [...r.candidates].join()))
+  expect(a.map(r => Array.from(r.candidates).join())).toEqual(b.map(r => Array.from(r.candidates).join()))
 })
 
 test('graticuleLabelRequests with the projection cache, the fast path and a plane chart', () => {
@@ -182,13 +182,13 @@ test('graticuleLabelRequests with the projection cache, the fast path and a plan
 })
 
 test('benchmark (#162): graticuleLabelRequests against graticuleLabels, 2° and 10°, printed for the docs', () => {
-  const median = xs => [...xs].sort((a, b) => a - b)[xs.length >> 1]
-  const time = f => {for (let i = 0; i < 5; i++) f(); const ts = []; for (let i = 0; i < 31; i++) {const t = performance.now(); f(); ts.push(performance.now() - t)} return +median(ts).toFixed(2)}
+  const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
+  const time = (f: () => void) => {for (let i = 0; i < 5; i++) f(); const ts = []; for (let i = 0; i < 31; i++) {const t = performance.now(); f(); ts.push(performance.now() - t)} return +median(ts).toFixed(2)}
   const rows = []
   for (const step of [2, 10]) {
     const lines = graticule({step: [step, step], precision: step / 5})
-    for (const [kind, zoom] of [['equirectangular', 2.2], ['equirectangular', 4], ['orthographic', 1.5], ['equal-earth', 2]]) {
-      const projection = createProjection(kind, {longitude: 10, latitude: 20, zoom}, {width: 1200, height: 800}), ex = [[0, 0], [1200, 800]]
+    for (const [kind, zoom] of [['equirectangular', 2.2], ['equirectangular', 4], ['orthographic', 1.5], ['equal-earth', 2]] as const) {
+      const projection = createProjection(kind, {longitude: 10, latitude: 20, zoom}, {width: 1200, height: 800}), ex = [[0, 0], [1200, 800]] as const
       rows.push({step, kind, zoom, graticuleLabels: time(() => graticuleLabels(lines, {projection, measure, extent: ex, minSpacingPx: 4})),
         exact: time(() => graticuleLabelRequests(lines, projection, {measure, extent: ex, stride: 1, within: false})),
         now: time(() => graticuleLabelRequests(lines, projection, {measure, extent: ex}))})

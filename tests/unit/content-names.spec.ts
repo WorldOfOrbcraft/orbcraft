@@ -9,24 +9,24 @@ import {buildSearchIndex, searchContent, searchDocumentsOf} from '../../src/cont
 import {comparePackContents, splitContentPack} from '../../src/content/split.ts'
 import {NameList} from '../../src/react/content/Names.tsx'
 
-const claim = (id, subject, sourceId) => ({id, subject, statement: {en: `Name attested (${id})`}, nature: 'editorial', confidence: 'high', links: [{sourceId, relation: 'supports', pages: '12'}]})
+const claim = (id: string, subject: string, sourceId: string) => ({id, subject, statement: {en: `Name attested (${id})`}, nature: 'editorial' as const, confidence: 'high' as const, links: [{sourceId, relation: 'supports' as const, pages: '12'}]})
 const city = {
-  id: 'minas-tirith', ref: 'arda:entity:minas-tirith', type: 'place', name: {en: 'Minas Tirith', zh: '米那斯提力斯'}, claims: ['c-city'],
+  id: 'minas-tirith', ref: 'arda:entity:minas-tirith', type: 'place' as const, name: {en: 'Minas Tirith', zh: '米那斯提力斯'}, claims: ['c-city'],
   names: [
-    {text: '米那斯提力斯', language: 'zh-Hans', standing: 'published', edition: {en: 'Shanghai edition, 2013', zh: '上海版（2013）'}, claims: ['c-name-hans']},
-    {text: 'Minas Tirith', language: 'en', standing: 'original', claims: ['c-name-en']},
-    {text: '米那斯提力斯', language: 'zh-Hant', standing: 'published', edition: {en: 'Taipei edition', zh: '台北版'}, note: {en: 'Same spelling in both scripts.'}, claims: ['c-name-hant']},
-    {text: '守卫之塔', language: 'zh-Hans', standing: 'customary', claims: []},
-    {text: 'Minas Anor', language: 'sjn', standing: 'original', claims: ['c-name-en']},
+    {text: '米那斯提力斯', language: 'zh-Hans', standing: 'published' as const, edition: {en: 'Shanghai edition, 2013', zh: '上海版（2013）'}, claims: ['c-name-hans']},
+    {text: 'Minas Tirith', language: 'en', standing: 'original' as const, claims: ['c-name-en']},
+    {text: '米那斯提力斯', language: 'zh-Hant', standing: 'published' as const, edition: {en: 'Taipei edition', zh: '台北版'}, note: {en: 'Same spelling in both scripts.'}, claims: ['c-name-hant']},
+    {text: '守卫之塔', language: 'zh-Hans', standing: 'customary' as const, claims: []},
+    {text: 'Minas Anor', language: 'sjn', standing: 'original' as const, claims: ['c-name-en']},
   ],
 }
 const ford = {
-  id: 'roaring-ford', ref: 'arda:entity:roaring-ford', type: 'place', name: {en: 'Roaring Ford', zh: '吼牛渡'}, claims: ['c-ford'],
-  names: [{text: '吼牛渡', language: 'zh-Hans', standing: 'editorial', claims: []}],
+  id: 'roaring-ford', ref: 'arda:entity:roaring-ford', type: 'place' as const, name: {en: 'Roaring Ford', zh: '吼牛渡'}, claims: ['c-ford'],
+  names: [{text: '吼牛渡', language: 'zh-Hans', standing: 'editorial' as const, claims: []}],
 }
-const plain = {id: 'shire', ref: 'arda:entity:shire', type: 'place', name: {en: 'The Shire', zh: '夏尔'}, claims: ['c-city']}
-const pack = () => ({
-  format: CONTENT_PACK_FORMAT, id: 'arda', version: '1', producer: 'test', generatedAt: '2026-12-08T00:00:00Z',
+const plain: import('../../src/content/types').ContentEntity = {id: 'shire', ref: 'arda:entity:shire', type: 'place', name: {en: 'The Shire', zh: '夏尔'}, claims: ['c-city']}
+const pack = (): import('../../src/content/types').ContentPack & {entities: import('../../src/content/types').ContentEntity[]} => ({
+  format: CONTENT_PACK_FORMAT as typeof CONTENT_PACK_FORMAT, id: 'arda', version: '1', producer: 'test', generatedAt: '2026-12-08T00:00:00Z',
   sources: [{id: 's-book', title: 'The book'}, {id: 's-hans', title: 'Shanghai edition'}, {id: 's-hant', title: 'Taipei edition'}],
   claims: [claim('c-city', city.ref, 's-book'), claim('c-ford', ford.ref, 's-book'), claim('c-name-en', city.ref, 's-book'), claim('c-name-hans', city.ref, 's-hans'), claim('c-name-hant', city.ref, 's-hant')],
   entities: [structuredClone(city), structuredClone(ford), structuredClone(plain)],
@@ -36,14 +36,14 @@ describe('name records', () => {
   test('a pack with name records validates; each broken record is reported', () => {
     expect(validateContentPack(pack())).toEqual([])
     const broken = pack()
-    broken.entities[0].names = [
-      {text: '  ', language: 'zh-Hans', standing: 'customary', claims: []},
-      {text: 'A', language: 'not a tag', standing: 'customary', claims: []},
-      {text: 'B', language: 'en', standing: 'rumoured', claims: []},
-      {text: 'C', language: 'en', standing: 'official', claims: []},
-      {text: 'D', language: 'en', standing: 'published', claims: ['c-missing']},
-      {text: 'E', language: 'en', standing: 'editorial'},
-    ]
+    Reflect.set(broken.entities[0], 'names', [
+      {text: '  ', language: 'zh-Hans', standing: 'customary' as const, claims: []},
+      {text: 'A', language: 'not a tag', standing: 'customary' as const, claims: []},
+      {text: 'B', language: 'en', standing: 'rumoured' as const, claims: []},
+      {text: 'C', language: 'en', standing: 'official' as const, claims: []},
+      {text: 'D', language: 'en', standing: 'published' as const, claims: ['c-missing']},
+      {text: 'E', language: 'en', standing: 'editorial' as const},
+    ])
     const problems = validateContentPack(broken).map(p => `${p.path}: ${p.message}`)
     expect(problems).toEqual([
       'entities/arda:entity:minas-tirith/names/0: name text is required',
@@ -79,10 +79,10 @@ describe('name records', () => {
     expect(displayNameStanding(ford, 'en')).toBe(undefined)
     expect(displayNameStanding(plain, 'zh')).toBe(undefined)
     // Compared as a reader sees them: composed or decomposed, with stray spaces.
-    const accented = {name: {en: 'Lúthien  Tinúviel '}, names: [{text: 'Lúthien Tinúviel', language: 'en', standing: 'original', claims: []}]}
+    const accented = {name: {en: 'Lúthien  Tinúviel '}, names: [{text: 'Lúthien Tinúviel', language: 'en', standing: 'original' as const, claims: []}]}
     expect(displayNameStanding(accented, 'en')).toBe('original')
     // The best standing wins when several records spell the name.
-    const twice = {name: {en: 'X', zh: '某'}, names: [{text: '某', language: 'zh-Hans', standing: 'editorial', claims: []}, {text: '某', language: 'zh-Hant', standing: 'official', claims: []}]}
+    const twice = {name: {en: 'X', zh: '某'}, names: [{text: '某', language: 'zh-Hans', standing: 'editorial' as const, claims: []}, {text: '某', language: 'zh-Hant', standing: 'official' as const, claims: []}]}
     expect(displayNameStanding(twice, 'zh')).toBe('official')
     expect(editorialNames(pack().entities, 'zh').map(e => e.id)).toEqual(['roaring-ford'])
     expect(editorialNames(pack().entities, 'en')).toEqual([])
@@ -91,10 +91,10 @@ describe('name records', () => {
   test('the audit lists coined names and display names that no record spells, and counts recorded names', () => {
     const audited = auditContentPack(pack())
     expect(audited.issues.filter(i => i.code === 'editorial-name').map(i => [i.severity, i.ref, i.message])).toEqual([['info', ford.ref, '"吼牛渡" (zh-Hans) was coined by the editors']])
-    expect(audited.issueCounts['name-unrecorded']).toBe(undefined)
+    expect(audited.issueCounts['name-unrecorded']).toBe(undefined!)
     // Claims cited only by a name record are used claims.
-    expect(audited.issueCounts['unused-claim']).toBe(undefined)
-    const metric = name => audited.coverage.find(c => c.metric === name)
+    expect(audited.issueCounts['unused-claim']).toBe(undefined!)
+    const metric = (name: string) => audited.coverage.find(c => c.metric === name)
     expect(metric('entities.names')).toEqual({metric: 'entities.names', have: 2, of: 3})
     expect(metric('entities.name.zh.recorded')).toEqual({metric: 'entities.name.zh.recorded', have: 2, of: 3})
     expect(metric('entities.name.en.recorded')).toEqual({metric: 'entities.name.en.recorded', have: 1, of: 3})
@@ -109,7 +109,7 @@ describe('name records', () => {
 
     // Blank texts in a record are reported like any blank text.
     const blank = pack()
-    blank.entities[1].names.push({text: 'x', language: 'en', standing: 'editorial', edition: {en: ' '}, claims: []})
+    blank.entities[1].names!.push({text: 'x', language: 'en', standing: 'editorial', edition: {en: ' '}, claims: []})
     expect(auditContentPack(blank).issues.filter(i => i.code === 'empty-text').map(i => i.path)).toEqual([`entities/${ford.ref}/names/1/edition`])
 
     // A pack without name records has no name metrics and none of these issues.
@@ -119,7 +119,7 @@ describe('name records', () => {
     bare.sources = bare.sources.slice(0, 1)
     const plainAudit = auditContentPack(bare)
     expect(plainAudit.coverage.some(c => c.metric.includes('names') || c.metric.endsWith('.recorded'))).toBe(false)
-    expect(plainAudit.issueCounts['editorial-name']).toBe(undefined)
+    expect(plainAudit.issueCounts['editorial-name']).toBe(undefined!)
   })
 
   test('search finds an entity by any recorded name', () => {
@@ -136,7 +136,7 @@ describe('name records', () => {
   test('the outline keeps names without their evidence and notes; chunks carry the claims; filling gives the pack back', () => {
     const full = pack()
     const outline = outlineContentPack(full)
-    expect(outline.entities[0].names).toEqual([
+    expect(outline.entities![0].names).toEqual([
       {text: '米那斯提力斯', language: 'zh-Hans', standing: 'published', edition: {en: 'Shanghai edition, 2013', zh: '上海版（2013）'}, claims: []},
       {text: 'Minas Tirith', language: 'en', standing: 'original', claims: []},
       {text: '米那斯提力斯', language: 'zh-Hant', standing: 'published', edition: {en: 'Taipei edition', zh: '台北版'}, claims: []},
@@ -146,16 +146,16 @@ describe('name records', () => {
     // Published names without claims are legal only in an outline.
     expect(validateContentPack(outline)).toEqual([])
     expect(validateContentPack({...outline, outline: undefined}).map(p => p.message)).toContain('published name needs a claim that attests it')
-    expect(displayNameStanding(outline.entities[1], 'zh')).toBe('editorial')
+    expect(displayNameStanding(outline.entities![1], 'zh')).toBe('editorial')
     // The pack is untouched.
     expect(full).toEqual(pack())
 
     // Each entity in its own chunk; claims and sources travel with what cites them.
-    const chunks = splitContentPack(full, {chunkOf: ({kind, value}) => kind === 'entity' ? value.id : null})
+    const chunks = splitContentPack(full, {chunkOf: ({kind, id}) => kind === 'entity' ? id : null})
     const cityChunk = chunks.get('minas-tirith')
-    expect(cityChunk.claims.map(c => c.id).sort()).toEqual(['c-city', 'c-name-en', 'c-name-hans', 'c-name-hant'])
-    expect(cityChunk.sources.map(s => s.id).sort()).toEqual(['s-book', 's-hans', 's-hant'])
-    expect(chunks.get('roaring-ford').claims.map(c => c.id)).toEqual(['c-ford'])
+    expect(cityChunk!.claims.map(c => c.id).sort()).toEqual(['c-city', 'c-name-en', 'c-name-hans', 'c-name-hant'])
+    expect(cityChunk!.sources.map(s => s.id).sort()).toEqual(['s-book', 's-hans', 's-hant'])
+    expect(chunks.get('roaring-ford')!.claims.map(c => c.id)).toEqual(['c-ford'])
     for (const chunk of chunks.values()) expect(validateContentPack(chunk)).toEqual([])
     const merged = mergeContentPacks('arda', [...chunks.values()], full.generatedAt)
     expect(merged.conflicts).toEqual([])
@@ -164,9 +164,9 @@ describe('name records', () => {
     const filled = fillContentOutline(outline, [...chunks.values()])
     expect(filled.outlined).toBe(0)
     expect(comparePackContents(full, filled.pack)).toEqual([])
-    const partly = fillContentOutline(outline, [cityChunk])
-    expect(partly.pack.entities[0].names).toEqual(city.names)
-    expect(partly.pack.entities[1].names).toEqual([{text: '吼牛渡', language: 'zh-Hans', standing: 'editorial', claims: []}])
+    const partly = fillContentOutline(outline, [cityChunk!])
+    expect(partly.pack.entities![0].names).toEqual(city.names)
+    expect(partly.pack.entities![1].names).toEqual([{text: '吼牛渡', language: 'zh-Hans', standing: 'editorial', claims: []}])
   })
 
   test('serialization keeps name records and is stable', () => {
@@ -178,8 +178,8 @@ describe('name records', () => {
   test('NameList shows each name in its language, best attested first, with standing and edition', () => {
     const markup = renderToStaticMarkup(h(NameList, {names: city.names, language: 'zh', current: '米那斯提力斯', renderClaim: id => h('sup', null, id)}))
     const items = markup.split('<li ').slice(1)
-    expect(items.map(item => /data-standing="([a-z]+)"/.exec(item)[1])).toEqual(['original', 'original', 'published', 'published', 'customary'])
-    expect(items.map(item => /lang="([^"]+)"/.exec(item)[1])).toEqual(['en', 'sjn', 'zh-Hans', 'zh-Hant', 'zh-Hans'])
+    expect(items.map(item => /data-standing="([a-z]+)"/.exec(item)![1])).toEqual(['original', 'original', 'published', 'published', 'customary'])
+    expect(items.map(item => /lang="([^"]+)"/.exec(item)![1])).toEqual(['en', 'sjn', 'zh-Hans', 'zh-Hant', 'zh-Hans'])
     expect(items[0]).toContain('原名')
     expect(items[2]).toContain('出版译名 · 上海版（2013）')
     expect(items[2]).toContain('aria-current="true"')

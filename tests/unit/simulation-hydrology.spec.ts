@@ -6,7 +6,7 @@ import {analyzeDrainage, drainageBasins, extractLakes, extractRivers, fillDepres
 const R = 6.0e6 // an authored radius, deliberately not Earth's
 const rad = Math.PI / 180
 
-function grid(width, height, bounds, f) {
+function grid(width: number, height: number, bounds: [number, number, number, number], f: (lon: number, lat: number, x: number, y: number) => number) {
   const [west, south, east, north] = bounds, values = new Float32Array(width * height)
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const lon = west + x * (east - west) / (width - 1), lat = north - y * (north - south) / (height - 1)
@@ -14,31 +14,31 @@ function grid(width, height, bounds, f) {
   }
   return {width, height, bounds, values}
 }
-const distinct = function* (g) {for (let y = 0; y < g.height; y++) for (let x = 0; x < g.columns; x++) yield y * g.width + x}
-const angular = (a, b) => Math.acos(Math.min(1, Math.sin(a[1] * rad) * Math.sin(b[1] * rad) + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.cos((a[0] - b[0]) * rad)))
+const distinct = function* (g: import('../../src/simulation/sphereGrid').SphereGridGeometry) {for (let y = 0; y < g.height; y++) for (let x = 0; x < g.columns; x++) yield y * g.width + x}
+const angular = (a: number[], b: number[]) => Math.acos(Math.min(1, Math.sin(a[1] * rad) * Math.sin(b[1] * rad) + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.cos((a[0] - b[0]) * rad)))
 // Deterministic rough terrain from a sum of sines (no random source).
-const rough = (lon, lat) => 800 * Math.sin(3 * lon * rad + 1) * Math.cos(2 * lat * rad) + 400 * Math.sin(7 * lon * rad) * Math.sin(5 * lat * rad + .3) + 150 * Math.cos(13 * lon * rad + 11 * lat * rad) + 200
+const rough = (lon: number, lat: number) => 800 * Math.sin(3 * lon * rad + 1) * Math.cos(2 * lat * rad) + 400 * Math.sin(7 * lon * rad) * Math.sin(5 * lat * rad + .3) + 150 * Math.cos(13 * lon * rad + 11 * lat * rad) + 200
 
 test('cell areas are spherical: a global grid sums to 4 pi R^2 and a regional one to R^2 dLon (sin N - sin S)', () => {
-  const global = sphereGridGeometry({width: 361, height: 181, bounds: [-180, -90, 180, 90]}, R)
+  const global = sphereGridGeometry({width: 361, height: 181, bounds: [-180, -90, 180, 90] as [number, number, number, number]}, R)
   assert.ok(global.wrap)
   assert.ok(Math.abs(global.totalAreaM2 / (4 * Math.PI * R * R) - 1) < 1e-12)
   let sum = 0
   for (const i of distinct(global)) sum += global.areaM2[i]
   assert.ok(Math.abs(sum / global.totalAreaM2 - 1) < 1e-12)
-  const regional = sphereGridGeometry({width: 41, height: 31, bounds: [10, 20, 50, 50]}, R)
+  const regional = sphereGridGeometry({width: 41, height: 31, bounds: [10, 20, 50, 50] as [number, number, number, number]}, R)
   assert.ok(!regional.wrap)
   const expected = R * R * 40 * rad * (Math.sin(50 * rad) - Math.sin(20 * rad))
   assert.ok(Math.abs(regional.totalAreaM2 / expected - 1) < 1e-12)
-  assert.throws(() => sphereGridGeometry({width: 3, height: 3, bounds: [0, 0, 1, 1]}, 0))
+  assert.throws(() => sphereGridGeometry({width: 3, height: 3, bounds: [0, 0, 1, 1] as [number, number, number, number]}, 0))
 })
 
 test('D8 on a cone sends every land node away from the summit, and a tilted plane drains straight downhill', () => {
   const summit = [20, 10]
-  const cone = grid(81, 81, [0, -10, 40, 30], (lon, lat) => 3000 - 400 * angular([lon, lat], summit) / rad)
+  const cone = grid(81, 81, [0, -10, 40, 30], (lon: number, lat: number) => 3000 - 400 * angular([lon, lat], summit) / rad)
   const surface = fillDepressions(cone, {radiusM: R})
   const receiver = flowDirectionsD8(surface)
-  const g = surface.geometry, position = i => [g.west + (i % g.width) * g.lonStepDeg, g.latitude[Math.floor(i / g.width)]]
+  const g = surface.geometry, position = (i: number) => [g.west + (i % g.width) * g.lonStepDeg, g.latitude[Math.floor(i / g.width)]]
   let land = 0
   for (const i of distinct(g)) {
     if (surface.outlet[i]) {assert.equal(receiver[i], -1); continue}
@@ -50,7 +50,7 @@ test('D8 on a cone sends every land node away from the summit, and a tilted plan
   assert.equal(Math.max(...surface.lakeDepthM), 0)
 
   // Plane falling westward: every interior node's receiver is its western neighbour.
-  const plane = grid(30, 20, [100, -5, 115, 5], lon => 100 + 50 * (lon - 100))
+  const plane = grid(30, 20, [100, -5, 115, 5], (lon: number) => 100 + 50 * (lon - 100))
   const ps = fillDepressions(plane, {radiusM: R}), pr = flowDirectionsD8(ps), inf = flowDirectionsDInf(ps)
   for (let y = 1; y < 19; y++) for (let x = 1; x < 29; x++) {
     const i = y * 30 + x
@@ -64,8 +64,8 @@ test('D8 on a cone sends every land node away from the summit, and a tilted plan
 test('D-infinity recovers the azimuth of an oblique plane (analytic gradient direction)', () => {
   // z = a*east + b*north in metres on a small equatorial patch; flow azimuth = atan2(-a, -b).
   const a = 1e-3, b = 5e-4
-  const g0 = sphereGridGeometry({width: 41, height: 41, bounds: [0, -1, 2, 1]}, R)
-  const plane = grid(41, 41, [0, -1, 2, 1], (lon, lat, x, y) => 5000 + a * x * g0.eastM[20] + b * (20 - y) * g0.northM)
+  const g0 = sphereGridGeometry({width: 41, height: 41, bounds: [0, -1, 2, 1] as [number, number, number, number]}, R)
+  const plane = grid(41, 41, [0, -1, 2, 1], (lon: number, lat: number, x: number, y: number) => 5000 + a * x * g0.eastM[20] + b * (20 - y) * g0.northM)
   const surface = fillDepressions(plane, {radiusM: R}), inf = flowDirectionsDInf(surface)
   const expected = (Math.atan2(-a, -b) / rad + 360) % 360
   for (let y = 5; y < 36; y++) for (let x = 5; x < 36; x++) {
@@ -104,7 +104,7 @@ test('accumulation conserves area: outlets of D8 and D-infinity together hold th
 
 test('a closed bowl fills to its rim, reports one lake with a spill point, and a sink keeps it dry', () => {
   const centre = [5, 5], D = 3
-  const bowl = grid(51, 51, [0, 0, 10, 10], (lon, lat) => {const d = angular([lon, lat], centre) / rad; return d < D ? 1000 * (d / D) ** 2 : 1000})
+  const bowl = grid(51, 51, [0, 0, 10, 10], (lon: number, lat: number) => {const d = angular([lon, lat], centre) / rad; return d < D ? 1000 * (d / D) ** 2 : 1000})
   const surface = fillDepressions(bowl, {radiusM: R, seaLevelM: -1})
   const receiver = flowDirectionsD8(surface), g = surface.geometry
   let expectedArea = 0, expectedVolume = 0, deepest = 0
@@ -142,10 +142,10 @@ test('a closed bowl fills to its rim, reports one lake with a spill point, and a
 
 test('a valley on the antimeridian drains across it, and rivers, basins and lakes wrap', () => {
   // Valley floor on longitude 180 (column 0, aliased by column 360), falling south to the sea below 60 S.
-  const valley = grid(361, 181, [-180, -90, 180, 90], (lon, lat) => lat < -60 ? -500 : 100 + 20 * (180 - Math.abs(lon)) + 3 * (lat + 60))
+  const valley = grid(361, 181, [-180, -90, 180, 90], (lon: number, lat: number) => lat < -60 ? -500 : 100 + 20 * (180 - Math.abs(lon)) + 3 * (lat + 60))
   const result = analyzeDrainage(valley, {radiusM: R, minRiverAreaM2: 1e12})
   const g = result.surface.geometry, w = g.width
-  const at = (lon, lat) => (90 - lat) * w + (lon + 180)
+  const at = (lon: number, lat: number) => (90 - lat) * w + (lon + 180)
   // East of the antimeridian (lon -175) flows west towards -180; west of it (lon 175) flows east towards 180.
   const east = at(-175, 0), west = at(175, 0)
   assert.equal(result.receiver[east] % w, 4)
@@ -164,7 +164,7 @@ test('a valley on the antimeridian drains across it, and rivers, basins and lake
   assert.ok(layer.features.every(f => f.geometry.type === 'LineString'))
 
   // A lake straddling the antimeridian is one lake with an outline that does not span the globe.
-  const pit = grid(361, 181, [-180, -90, 180, 90], (lon, lat) => {
+  const pit = grid(361, 181, [-180, -90, 180, 90], (lon: number, lat: number) => {
     if (lat < -60) return -500
     const d = angular([lon, lat], [180, 0]) / rad
     return d < 4 ? 400 + 100 * d : 1000 + 3 * (lat + 60)
@@ -172,7 +172,7 @@ test('a valley on the antimeridian drains across it, and rivers, basins and lake
   const surface = fillDepressions(pit, {radiusM: R})
   const lakes = extractLakes(surface, flowDirectionsD8(surface))
   assert.equal(lakes.length, 1)
-  const lons = lakes[0].geometry.coordinates[0].map(p => p[0])
+  const lons = (lakes[0].geometry as GeoJSON.Polygon).coordinates[0].map(p => p[0])
   assert.ok(Math.max(...lons) - Math.min(...lons) < 10)
 })
 
@@ -181,7 +181,7 @@ test('Strahler orders grow only where two streams of the highest order meet', ()
   const surface = fillDepressions(world, {radiusM: R}), receiver = flowDirectionsD8(surface), acc = flowAccumulationD8(surface, receiver)
   const rivers = extractRivers(surface, receiver, acc, 2e11)
   assert.ok(rivers.length > 20)
-  const key = p => `${p[0]},${p[1]}`
+  const key = (p: import('../../src/core/types').LonLat) => `${p[0]},${p[1]}`
   const starts = new Map(rivers.map(r => [key(r.coordinates[0]), r]))
   const inflow = new Map()
   for (const r of rivers) if (r.mouth === 'confluence') {
@@ -192,7 +192,7 @@ test('Strahler orders grow only where two streams of the highest order meet', ()
   for (const [k, orders] of inflow) {
     const downstream = starts.get(k)
     assert.ok(downstream, 'every confluence starts a segment')
-    const max = Math.max(...orders), count = orders.filter(o => o === max).length
+    const max = Math.max(...orders), count = orders.filter((o: number) => o === max).length
     assert.equal(downstream.strahler, count >= 2 ? max + 1 : max)
     checked++
   }

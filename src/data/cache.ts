@@ -652,7 +652,7 @@ export interface ConditionalResourceOptions<T> {
   readonly parse: (response: Response) => Promise<T>
   /** Keep the previous value (and its identity) when a new body decodes to an equal value. */
   readonly equals?: (previous: T, next: T) => boolean
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   readonly init?: Omit<RequestInit, 'signal'>
   /** Error for a status other than 200 or 304 (default Error with the status). */
   readonly createError?: (response: Response) => unknown
@@ -669,7 +669,7 @@ export interface ConditionalResult<T> {
 export class ConditionalResource<T> {
   private etagValue: string | null = null
   private current: { value: T } | undefined
-  private readonly fetcher: typeof fetch
+  private readonly fetcher: import('./stream').FetchRequest
 
   constructor(readonly url: string, private readonly options: ConditionalResourceOptions<T>) {
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
@@ -757,7 +757,7 @@ export interface HttpRangeReaderOptions {
   conditional?: boolean
   /** Share only within one fetch and ambient credential scope. Fixed request settings are keyed separately. */
   cache?: ByteCache<HttpRange>
-  fetch?: typeof fetch
+  fetch?: import('./stream').FetchRequest
   /** Fixed request settings for this reader. Range and If-Match are managed by the reader. */
   request?: Omit<RequestInit, 'signal' | 'method' | 'body'>
   chunkBytes?: number
@@ -772,7 +772,7 @@ function strongEtag(value: string | null): string | null {
 /** Reads inclusive byte ranges from one pinned asset snapshot. */
 export class HttpRangeReader {
   private readonly cache: ByteCache<HttpRange>
-  private readonly fetcher: typeof fetch
+  private readonly fetcher: import('./stream').FetchRequest
   private readonly chunkBytes: number
   private readonly maxReadBytes: number
   private readonly concurrency: number

@@ -8,10 +8,10 @@ import {projectionCatalog, registerExtendedProjections, matchZoom as fromCatalog
 // the scale itself where it is conformal.
 registerExtendedProjections()
 const log2 = Math.log2, RAD = Math.PI / 180, TAU = 2 * Math.PI
-const widthOf = id => {
+const widthOf = (id: string) => {
   const definition = projectionCatalog.find(d => d.id === id)
-  if (definition.unitWidth) return definition.unitWidth
-  const [[x0], [x1]] = definition.bounds()
+  if (definition!.unitWidth) return definition!.unitWidth
+  const [[x0], [x1]] = definition!.bounds!()
   return x1 - x0
 }
 
@@ -52,7 +52,7 @@ describe('matchZoom', () => {
     expect(matchZoom('orthographic', 'stereographic', {longitude: 0, latitude: 0, zoom: 3})).toBeCloseTo(3 + log2(widthOf('stereographic') / (Math.PI / 2)), 9)
     // Lambert's conformal conic with d3's one standard parallel, 30°: n = sin 30° = 1/2, ρ = cos 30° tan(60°)^n /
     // (n tan(45° + φ/2)^n), and the scale n ρ / cos φ, 1 on the standard parallel. The camera keeps the normal aspect.
-    const n = 0.5, conic = phi => Math.cos(30 * RAD) * (Math.tan(60 * RAD) / Math.tan(Math.PI / 4 + phi * RAD / 2)) ** n / Math.cos(phi * RAD)
+    const n = 0.5, conic = (phi: number) => Math.cos(30 * RAD) * (Math.tan(60 * RAD) / Math.tan(Math.PI / 4 + phi * RAD / 2)) ** n / Math.cos(phi * RAD)
     expect(conic(30)).toBeCloseTo(1, 12)
     for (const latitude of [0, 30, 60, 75]) {
       expect(matchZoom('equirectangular', 'conic-conformal', {longitude: 10, latitude, zoom: 2})).toBeCloseTo(2 + log2(widthOf('conic-conformal') / TAU / conic(latitude)), 9)
@@ -66,12 +66,12 @@ describe('matchZoom', () => {
 
   test.each(['mercator', 'equal-earth', 'orthographic', 'stereographic', 'azimuthal-equal-area', 'conic-conformal', 'conic-equal-area', 'mollweide', 'winkel-tripel', 'transverse-mercator', 'miller'])('%s: createProjection then draws a small square at the middle as large as the equirectangular map does', id => {
     // A square of a ten-thousandth of a degree round the camera's point, as an area in pixels on each map.
-    for (const [longitude, latitude] of [[0, 0], [30, 45], [-100, -20]]) {
+    for (const [longitude, latitude] of [[0, 0], [30, 45], [-100, -20]] as const) {
       const camera = {longitude, latitude, zoom: 3}, viewport = {width: 800, height: 600}
-      const area = (kind, zoom) => {
+      const area = (kind: import('../../src/core/types').ProjectionId, zoom: number) => {
         const projection = createProjection(kind, {...camera, zoom}, viewport), h = 1e-4
         const at = projection([longitude, latitude]), e = projection([longitude + h, latitude]), n = projection([longitude, latitude + h])
-        return Math.abs((e[0] - at[0]) * (n[1] - at[1]) - (e[1] - at[1]) * (n[0] - at[0])) / Math.cos(latitude * RAD)
+        return Math.abs((e![0] - at![0]) * (n![1] - at![1]) - (e![1] - at![1]) * (n![0] - at![0])) / Math.cos(latitude * RAD)
       }
       const ratio = area(id, matchZoom('equirectangular', id, camera)) / area('equirectangular', 3)
       expect([id, longitude, Math.abs(ratio - 1) < 1e-3]).toEqual([id, longitude, true])

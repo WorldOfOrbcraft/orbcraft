@@ -21,15 +21,15 @@ import {EventLedger} from '../../src/react/content/EventLedger.tsx'
 import {TimeAxis} from '../../src/react/content/TimeAxis.tsx'
 
 // Reference implementations: the code as it was at f779c0d, before the 0.14.0 fast paths.
-function canonicalReference(value) {
+function canonicalReference(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalReference)
-  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => [k, canonicalReference(value[k])]))
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().filter(k => Reflect.get(value, k) !== undefined).map(k => [k, canonicalReference(Reflect.get(value, k))]))
   return value
 }
-const serializeReference = (pack, indent) => JSON.stringify(canonicalReference(pack), null, indent)
-function mergeConflictsReference(packs) {
-  const conflicts = []
-  const collect = (kind, pick, key = item => item.id) => {
+const serializeReference = (pack: unknown, indent?: string | number) => JSON.stringify(canonicalReference(pack), null, indent)
+function mergeConflictsReference(packs: import('../../src/content/types').ContentPack[]) {
+  const conflicts: string[] = []
+  const collect = <T extends {id: string}>(kind: string, pick: (pack: typeof packs[number]) => T[] | undefined, key = (item: T) => item.id) => {
     const out = new Map()
     for (const pack of packs) for (const item of pick(pack) ?? []) {
       const id = key(item)
@@ -39,12 +39,12 @@ function mergeConflictsReference(packs) {
     }
     return [...out.values()]
   }
-  for (const kind of ['sources', 'claims', 'events', 'dispersals', 'trees', 'scales']) collect(kind, p => p[kind])
+  for (const kind of ['sources', 'claims', 'events', 'dispersals', 'trees', 'scales'] as const) collect<{id: string}>(kind, p => p[kind])
   collect('entities', p => p.entities, e => e.ref)
-  for (const kind of ['relations', 'frames', 'ephemerides', 'regionLayers', 'regionAssignments']) collect(kind, p => p[kind])
+  for (const kind of ['relations', 'frames', 'ephemerides', 'regionLayers', 'regionAssignments'] as const) collect<{id: string}>(kind, p => p[kind])
   return conflicts
 }
-function checkLineageReference(tree) {
+function checkLineageReference(tree: Parameters<typeof checkLineage>[0]) {
   const problems = []
   const ids = new Set()
   for (const node of tree.nodes) {
@@ -55,7 +55,7 @@ function checkLineageReference(tree) {
   for (const node of tree.nodes) {
     if (node.parent !== null && !byId.has(node.parent)) problems.push(`${node.id}: unknown parent ${node.parent}`)
     const seen = new Set()
-    for (let at = node; at; at = at.parent === null ? undefined : byId.get(at.parent)) {
+    for (let at: typeof node | undefined = node; at; at = at.parent === null ? undefined : byId.get(at.parent)) {
       if (seen.has(at.id)) {problems.push(`${node.id}: parent cycle`); break}
       seen.add(at.id)
     }
@@ -66,26 +66,26 @@ function checkLineageReference(tree) {
   }
   return problems
 }
-function lineagePathReference(index, id) {
+function lineagePathReference(index: ReturnType<typeof indexLineage>, id: string) {
   const path = [], seen = new Set()
   for (let node = index.byId.get(id); node && !seen.has(node.id); node = node.parent === null ? undefined : index.byId.get(node.parent)) {seen.add(node.id); path.unshift(node)}
   return path
 }
-function descendantsReference(index, id) {
+function descendantsReference(index: ReturnType<typeof indexLineage>, id: string) {
   const out = [], stack = [...(index.children.get(id) ?? [])]
-  while (stack.length) {const node = stack.pop(); out.push(node); stack.push(...(index.children.get(node.id) ?? []))}
+  while (stack.length) {const node = stack.pop()!; out.push(node); stack.push(...(index.children.get(node!.id) ?? []))}
   return out
 }
-function taiMinusUtcReference(utcMs, table = LEAP_SECONDS) {
+function taiMinusUtcReference(utcMs: number, table = LEAP_SECONDS) {
   let offset
   for (const [start, seconds] of table) if (utcMs >= Date.parse(`${start}T00:00:00Z`)) offset = seconds
   if (offset === undefined) throw new RangeError('UTC before 1972 has no integer leap-second offset')
   return offset
 }
-function convertInstantReference(iso, from, to) {
-  const tdbMinusTtReference = ms => {const days = (ms - Date.parse('2000-01-01T12:00:00Z')) / 86_400_000, g = (357.53 + 0.98560028 * days) * Math.PI / 180; return 0.001657 * Math.sin(g) + 0.000014 * Math.sin(2 * g)}
-  const toTai = (ms, scale) => scale === 'TAI' ? ms : scale === 'UTC' ? ms + taiMinusUtcReference(ms) * 1000 : scale === 'TT' ? ms - 32.184 * 1000 : ms - tdbMinusTtReference(ms) * 1000 - 32.184 * 1000
-  const fromTai = (tai, scale) => {
+function convertInstantReference(iso: string, from: string, to: string) {
+  const tdbMinusTtReference = (ms: number) => {const days = (ms - Date.parse('2000-01-01T12:00:00Z')) / 86_400_000, g = (357.53 + 0.98560028 * days) * Math.PI / 180; return 0.001657 * Math.sin(g) + 0.000014 * Math.sin(2 * g)}
+  const toTai = (ms: number, scale: string) => scale === 'TAI' ? ms : scale === 'UTC' ? ms + taiMinusUtcReference(ms) * 1000 : scale === 'TT' ? ms - 32.184 * 1000 : ms - tdbMinusTtReference(ms) * 1000 - 32.184 * 1000
+  const fromTai = (tai: number, scale: string) => {
     if (scale === 'TAI') return tai
     if (scale === 'UTC') {let utc = tai - 37_000; for (let i = 0; i < 3; i++) utc = tai - taiMinusUtcReference(utc) * 1000; return utc}
     if (scale === 'TT') return tai + 32.184 * 1000
@@ -96,7 +96,7 @@ function convertInstantReference(iso, from, to) {
   return new Date(Math.round(from === to ? ms : fromTai(toTai(ms, from), to))).toISOString()
 }
 /** `dispersalFrames` as it was: densify and walk every leg from scratch on every call. */
-function framesReference(dispersals, bp, options = {}) {
+function framesReference(dispersals: Parameters<typeof dispersalFrames>[0], bp: number, options: Parameters<typeof dispersalFrames>[2] = {}) {
   const metric = options.metric ?? sphericalMetric
   const frames = []
   for (const dispersal of dispersals) for (const leg of dispersal.legs) {
@@ -113,11 +113,11 @@ function framesReference(dispersals, bp, options = {}) {
   return frames
 }
 
-const clone = value => structuredClone(value)
-const hash = text => createHash('sha256').update(text).digest('hex')
+const clone = <T>(value: T): T => structuredClone(value)
+const hash = (text: string) => createHash('sha256').update(text).digest('hex')
 
 /** Random JSON-ish values, including everything `JSON.stringify` treats specially. */
-function oddValue(rnd, depth = 0) {
+function oddValue(rnd: () => number, depth = 0): unknown {
   const r = rnd()
   if (depth > 3 || r < .35) {
     const leaves = [0, -0, 1.5, -7, NaN, Infinity, -Infinity, 1e21, 'text', '', ' "\\', true, false, null, undefined, () => 1, Symbol('s')]
@@ -133,18 +133,19 @@ function oddValue(rnd, depth = 0) {
   if (r < .61) return Object.assign(new String('ab'), {extra: 1})
   if (r < .64) return Uint8Array.from({length: 12}, (_, i) => i * 3)
   if (r < .67) return {toJSON: () => 'custom', b: 1}
-  if (r < .7) return new (class Point {constructor() {this.y = 2; this.x = 1}})()
+  if (r < .7) return new (class Point {x: number; y: number; constructor() {this.y = 2; this.x = 1}})()
   const keys = ['b', 'a', '10', '9', '__proto__', 'z', 'id', 'Z', 'é', '1']
   const out = rnd() < .2 ? Object.create(null) : {}
   for (const key of keys) if (rnd() < .4) Object.defineProperty(out, key, {value: oddValue(rnd, depth + 1), enumerable: true, writable: true, configurable: true})
   return out
 }
 /** Same value rebuilt with keys in sorted order, so the canonical fast path is exercised too. */
-function sortedCopy(value) {
+function sortedCopy<T>(value: T): T
+function sortedCopy(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortedCopy)
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
     const out = {}
-    for (const key of Object.keys(value).sort()) Object.defineProperty(out, key, {value: sortedCopy(value[key]), enumerable: true, writable: true, configurable: true})
+    for (const key of Object.keys(value).sort()) Object.defineProperty(out, key, {value: sortedCopy(Reflect.get(value, key)), enumerable: true, writable: true, configurable: true})
     return out
   }
   return value
@@ -154,7 +155,7 @@ describe('0.14.0 content packs: serialize, digest and merge are unchanged', () =
   test('serializeContentPack matches the reference on odd values, sorted and unsorted, with every indent', () => {
     const rnd = random(14)
     for (let i = 0; i < 1200; i++) {
-      const value = {id: `p${i}`, items: [oddValue(rnd), oddValue(rnd)], nested: oddValue(rnd)}
+      const value = {format: "orbcraft.content/v1" as const, version: "1", producer: "test", generatedAt: "now", sources: [], claims: [], id: `p${i}`, items: [oddValue(rnd), oddValue(rnd)], nested: oddValue(rnd)}
       for (const candidate of [value, sortedCopy(value)]) for (const indent of [undefined, 0, 2, 2.7, -1, 12, NaN]) {
         expect(serializeContentPack(candidate, indent)).toBe(serializeReference(candidate, indent))
       }
@@ -207,11 +208,11 @@ describe('0.14.0 content packs: serialize, digest and merge are unchanged', () =
   })
 
   test('merge keeps the first item and serialization errors of the text comparison', () => {
-    const cyclic = {id: 'x', title: 'a'}
+    const cyclic: {id: string; title: string; self?: typeof cyclic} = {id: 'x', title: 'a'}
     cyclic.self = cyclic
-    const a = {format: 'orbcraft.content/v1', id: 'a', version: '1', producer: 'p', generatedAt: 'g', sources: [{id: 'x', title: 'a'}], claims: []}
+    const a = {format: 'orbcraft.content/v1' as const, id: 'a', version: '1' as const, producer: 'p', generatedAt: 'g', sources: [{id: 'x', title: 'a'}], claims: []}
     const b = {...a, id: 'b', sources: [cyclic]}
-    const thrown = f => {try {f(); return null} catch (error) {return error.constructor}}
+    const thrown = (f: () => unknown) => {try {f(); return null} catch (error) {return error instanceof Error ? error.constructor : error}}
     const big = {...a, id: 'c', sources: [{id: 'x', title: 'a', n: 10n}]}
     for (const packs of [[a, b], [b, a], [a, big], [big, a]]) {
       const expected = thrown(() => mergeConflictsReference(packs))
@@ -234,15 +235,18 @@ describe('0.14.0 content packs: serialize, digest and merge are unchanged', () =
 })
 
 describe('0.14.0 lineage', () => {
-  function randomTree(rnd, size) {
+  function fixtureTree(nodes: {id: string; parent: string | null}[]): import('../../src/content/types').LineageTree {
+    return {id: 't', ref: 'x:tree:t', kind: 'phylogeny', title: {en: 't'}, nodes: nodes.map(node => ({...node, label: node.id, claims: []}))}
+  }
+  function randomTree(rnd: () => number, size: number): import('../../src/content/types').LineageTree {
     const nodes = []
     for (let i = 0; i < size; i++) {
       const r = rnd()
       const parent = i === 0 || r < .05 ? null : r < .1 ? `n${Math.floor(rnd() * size * 1.2)}` : r < .15 ? `n${i}` : `n${Math.floor(rnd() * (r < .25 ? size : i))}`
       const id = rnd() < .05 ? `n${Math.floor(rnd() * size)}` : `n${i}`
-      nodes.push({id, parent, label: id, claims: [], ...(rnd() < .3 ? {age: {older: rnd() * 10, younger: rnd() * 10, basis: 'molecular-clock'}} : {})})
+      nodes.push({id, parent, label: id, claims: [], ...(rnd() < .3 ? {age: {older: rnd() * 10, younger: rnd() * 10, basis: 'molecular-clock' as const}} : {})})
     }
-    return {id: 't', ref: 'x:tree:t', kind: 'phylogeny', title: {en: 't'}, nodes, alternatives: [{id: 'alt', edges: [['n1', 'n2'], ['n1', 'missing']], claims: []}]}
+    return {id: 't', ref: 'x:tree:t', kind: 'phylogeny' as const, title: {en: 't'}, nodes, alternatives: [{id: 'alt', edges: [['n1', 'n2'], ['n1', 'missing']], claims: []}]}
   }
   test('checkLineage, lineagePath and lineageDescendants match the reference on random trees with cycles and duplicates', () => {
     const rnd = random(3)
@@ -266,29 +270,29 @@ describe('0.14.0 lineage', () => {
     }
   })
   test('edge cases: empty tree, self parent, two-node cycle, a duplicate that loses its id', () => {
-    const tree = nodes => ({id: 't', nodes})
     for (const nodes of [
       [],
       [{id: 'a', parent: 'a'}],
       [{id: 'a', parent: 'b'}, {id: 'b', parent: 'a'}, {id: 'c', parent: 'a'}],
       [{id: 'a', parent: null}, {id: 'b', parent: 'a'}, {id: 'a', parent: 'b'}],
       [{id: 'a', parent: 'b'}, {id: 'b', parent: null}, {id: 'a', parent: null}],
-    ]) expect(checkLineage(tree(nodes))).toEqual(checkLineageReference(tree(nodes)))
+    ]) expect(checkLineage(fixtureTree(nodes))).toEqual(checkLineageReference(fixtureTree(nodes)))
   })
   test('descendants of a cyclic tree end, each node once', () => {
-    const cycle = indexLineage({id: 't', nodes: [{id: 'a', parent: 'c'}, {id: 'b', parent: 'a'}, {id: 'c', parent: 'b'}, {id: 'd', parent: 'a'}]})
+    const cycle = indexLineage(fixtureTree([{id: 'a', parent: 'c'}, {id: 'b', parent: 'a'}, {id: 'c', parent: 'b'}, {id: 'd', parent: 'a'}]))
     expect(lineageDescendants(cycle, 'a').map(n => n.id).sort()).toEqual(['a', 'b', 'c', 'd'])
     expect(lineageDescendants(cycle, 'd')).toEqual([])
-    const self = indexLineage({id: 't', nodes: [{id: 'a', parent: 'a'}, {id: 'b', parent: 'a'}]})
+    const self = indexLineage(fixtureTree([{id: 'a', parent: 'a'}, {id: 'b', parent: 'a'}]))
     expect(lineageDescendants(self, 'a').map(n => n.id).sort()).toEqual(['a', 'b'])
     // Two nodes share an id: what hangs below that id is listed once.
-    const twins = indexLineage({id: 't', nodes: [{id: 'r', parent: null}, {id: 'x', parent: 'r'}, {id: 'x', parent: 'r'}, {id: 'y', parent: 'x'}]})
+    const twins = indexLineage(fixtureTree([{id: 'r', parent: null}, {id: 'x', parent: 'r'}, {id: 'x', parent: 'r'}, {id: 'y', parent: 'x'}]))
     expect(lineageDescendants(twins, 'r').map(n => n.id).sort()).toEqual(['x', 'x', 'y'])
   })
   test('a deep chain does not overflow', () => {
     const nodes = Array.from({length: 200000}, (_, i) => ({id: `n${i}`, parent: i ? `n${i - 1}` : null, label: '', claims: []}))
-    expect(checkLineage({id: 't', nodes})).toEqual([])
-    const index = indexLineage({id: 't', nodes})
+    const tree = {...fixtureTree([]), nodes}
+    expect(checkLineage(tree)).toEqual([])
+    const index = indexLineage(tree)
     expect(lineageDescendants(index, 'n0').length).toBe(199999)
     expect(lineagePath(index, 'n199999').length).toBe(200000)
   })
@@ -315,13 +319,14 @@ describe('0.14.0 dispersal frames', () => {
     for (const frame of first) {frame.line[0][0] = 999; frame.travelled.push([0, 0])}
     expect(dispersalFrames(dispersals, 6e5)).toEqual(framesReference(dispersals, 6e5))
     for (const d of dispersals) for (const leg of d.legs) {
+      if (leg.to.kind !== 'place') throw new Error('Expected point destination')
       leg.to.position[0] += 1.25
       if (leg.via) leg.via[0].position[1] = -0
       if (leg.route) leg.route.coordinates[1] = [leg.route.coordinates[1][0] + 2, leg.route.coordinates[1][1]]
     }
     expect(dispersalFrames(dispersals, 6e5)).toEqual(framesReference(dispersals, 6e5))
     let calls = 0
-    const counting = {...sphericalMetric, distance: (a, b) => {calls++; return sphericalMetric.distance(a, b)}}
+    const counting = {...sphericalMetric, distance: (a: import('../../src/core/types').LonLat, b: import('../../src/core/types').LonLat) => {calls++; return sphericalMetric.distance(a, b)}}
     expect(dispersalFrames(dispersals, 6e5, {metric: counting})).toEqual(framesReference(dispersals, 6e5, {metric: sphericalMetric}))
     const afterFirst = calls
     dispersalFrames(dispersals, 6e5, {metric: counting})
@@ -332,13 +337,14 @@ describe('0.14.0 dispersal frames', () => {
     expect(a[0].travelled[0]).toBe(a[0].line[0])
   })
   test('area anchors, non-numeric and degenerate legs follow the reference', () => {
-    const leg = (extra) => ({id: 'l', time: {older: 10, younger: 0, basis: 'modelled'}, routeStatus: 'inferred', frame: 'present-day', claims: ['c'], ...extra})
-    const square = {type: 'Polygon', coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]]}
-    const dispersals = [{id: 'd', legs: [
-      leg({from: {kind: 'area', geometry: square}, to: {kind: 'place', position: [20, 10]}}),
-      leg({from: {kind: 'place', position: [5, 5]}, to: {kind: 'place', position: [5, 5]}}),
-      leg({from: {kind: 'place', position: ['5', 5]}, to: {kind: 'place', position: [9, 5]}}),
-      leg({from: {kind: 'place', position: [179, 0]}, to: {kind: 'place', position: [-179, 0]}, time: {older: 4, younger: 4, basis: 'modelled'}}),
+    type Leg = import('../../src/content/types').DispersalLeg
+    const leg = (extra: Pick<Leg, 'from' | 'to'> & Partial<Leg>): Leg => ({id: 'l', time: {older: 10, younger: 0, basis: 'modelled' as const}, routeStatus: 'inferred' as const, frame: 'present-day' as const, claims: ['c'], ...extra})
+    const square = {type: 'Polygon' as const, coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]]]}
+    const dispersals: import('../../src/content/types').Dispersal[] = [{id: 'd', ref: 'x:dispersal:d', subject: 'x:entity:x', subjectKind: 'person', title: {en: 'D'}, claims: [], legs: [
+      leg({from: {kind: 'area' as const, geometry: square}, to: {kind: 'place' as const, position: [20, 10] as [number, number]}}),
+      leg({from: {kind: 'place' as const, position: [5, 5] as [number, number]}, to: {kind: 'place' as const, position: [5, 5] as [number, number]}}),
+      leg({from: {kind: 'place' as const, position: JSON.parse('["5",5]')}, to: {kind: 'place' as const, position: [9, 5] as [number, number]}}),
+      leg({from: {kind: 'place' as const, position: [179, 0] as [number, number]}, to: {kind: 'place' as const, position: [-179, 0] as [number, number]}, time: {older: 4, younger: 4, basis: 'modelled' as const}}),
     ]}]
     for (const bp of [11, 10, 5, 4, 0]) {
       expect(dispersalFrames(dispersals, bp)).toEqual(framesReference(dispersals, bp))
@@ -352,13 +358,13 @@ describe('0.14.0 dispersal frames', () => {
 describe('0.14.0 time scales and formatting', () => {
   test('taiMinusUtc and convertInstant match the reference, with default, custom and edited tables', () => {
     const rnd = random(8)
-    const table = LEAP_SECONDS.map(row => [...row])
+    const table = LEAP_SECONDS.map(([day, seconds]): [string, number] => [day, seconds])
     for (let i = 0; i < 3000; i++) {
       const ms = Date.UTC(1965, 0, 1) + rnd() * 2.1e12
       for (const t of [undefined, table]) {
         let expected, actual
-        try {expected = taiMinusUtcReference(ms, t ?? LEAP_SECONDS)} catch (error) {expected = error.message}
-        try {actual = taiMinusUtc(ms, t ? {leapSeconds: t} : {})} catch (error) {actual = error.message}
+        try {expected = taiMinusUtcReference(ms, t ?? LEAP_SECONDS)} catch (error) {expected = (error as Error).message}
+        try {actual = taiMinusUtc(ms, t ? {leapSeconds: t} : {})} catch (error) {actual = (error as Error).message}
         expect(actual).toBe(expected)
       }
       if (i === 1500) {table[10][1] = 99; table.push(['2030-01-01', 38])}
@@ -367,7 +373,7 @@ describe('0.14.0 time scales and formatting', () => {
       const g = (357.53 + 0.98560028 * ((tt - Date.parse('2000-01-01T12:00:00Z')) / 86_400_000)) * Math.PI / 180
       expect(tdbMinusTt(tt)).toBe(0.001657 * Math.sin(g) + 0.000014 * Math.sin(2 * g))
     }
-    const scales = ['UTC', 'TAI', 'TT', 'TDB']
+    const scales = ['UTC', 'TAI', 'TT', 'TDB'] as const
     for (let i = 0; i < 1500; i++) {
       const iso = new Date(Date.UTC(1972, 0, 1) + rnd() * 1.6e12).toISOString()
       for (const from of scales) for (const to of scales) expect(convertInstant(iso, from, to)).toBe(convertInstantReference(iso, from, to))
@@ -379,16 +385,17 @@ describe('0.14.0 time scales and formatting', () => {
     const rnd = random(21)
     for (let i = 0; i < 4000; i++) {
       const bp = Math.round((rnd() - .3) * 20000 * 100) / 100
-      for (const language of ['en', 'zh']) {
+      for (const language of ['en', 'zh'] as const) {
         const year = 1950 - bp <= 0 ? 1950 - bp - 1 : 1950 - bp
         const label = Math.round(Math.abs(year)).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')
-        expect(formatAgeValue(bp, 'BCE/CE', language)).toBe(language === 'zh' ? (year < 0 ? `公元前 ${label} 年` : `公元 ${label} 年`) : (year < 0 ? `${label} BCE` : `${label} CE`))
+        expect(formatAgeValue(bp, 'BCE/CE', language!)).toBe(language === 'zh' ? (year < 0 ? `公元前 ${label} 年` : `公元 ${label} 年`) : (year < 0 ? `${label} BCE` : `${label} CE`))
+        if (gregorianCalendar.kind !== 'year-count') throw new Error('Expected a year-count calendar')
         const y = gregorianCalendar.epochOffset - bp, calendarYear = y <= 0 ? y - 1 : y
         const n = Math.abs(Math.round(calendarYear * 100) / 100).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US')
-        expect(formatInCalendar(gregorianCalendar, bp, language)).toBe(language === 'zh' ? `${calendarYear < 0 ? '公元前' : '公元'} ${n} 年` : `${n} ${calendarYear < 0 ? 'BCE' : 'CE'}`)
+        expect(formatInCalendar(gregorianCalendar, bp, language!)).toBe(language === 'zh' ? `${calendarYear < 0 ? '公元前' : '公元'} ${n} 年` : `${n} ${calendarYear < 0 ? 'BCE' : 'CE'}`)
       }
     }
-    expect(formatInterval(undefined, {older: 12000, younger: 11000, basis: 'historical'}, 'en')).toBe(formatTime({older: 12000, younger: 11000, basis: 'historical'}, undefined, {language: 'en'}))
+    expect(formatInterval(undefined, {older: 12000, younger: 11000, basis: 'historical' as const}, 'en')).toBe(formatTime({older: 12000, younger: 11000, basis: 'historical' as const}, undefined, {language: 'en'}))
   })
 })
 
@@ -406,9 +413,9 @@ describe('0.14.0 module splits keep the public exports', () => {
 describe('0.14.0 React content components render the same markup', () => {
   // Hashes of the markup rendered by the f779c0d components for the same props.
   const pack = syntheticPack({scale: 0.02, seed: 7})
-  const claim = id => h('sup', null, id)
+  const claim = (id: string) => h('sup', null, id)
   test('EventLedger in cards and table views', () => {
-    const ledgers = [
+    const ledgers: import('../../src/react/content/EventLedger').EventLedgerProps[] = [
       {events: pack.events, renderClaim: claim},
       {events: pack.events, initialView: 'table', initialSort: 'severity', initialComparison: 'genus-loss|%|marine genera', selected: pack.events[3].id, onSelect() {}, language: 'zh'},
       {events: pack.events, initialSort: 'duration', kinds: ['extinction', 'war'], window: {older: 4e8, younger: 1e8}, renderActions: e => h('a', {href: '#' + e.id}, 'map'), renderClaim: claim},
@@ -425,7 +432,7 @@ describe('0.14.0 React content components render the same markup', () => {
     const markers = pack.events.map((e, i) => ({id: e.id, older: e.time.older * 8, younger: e.time.younger * 8, lane: ['a', 'b', undefined][i % 3], label: e.id}))
     const axes = [
       {window: {older: 4e9, younger: 0}, width: 1200, cursor: 2e9, markers, selectedMarker: markers[2].id},
-      {window: {older: 2.5e9, younger: 1e9}, width: 640, mapping: {mode: 'log', knee: 1e6}, markers},
+      {window: {older: 2.5e9, younger: 1e9}, width: 640, mapping: {mode: 'log' as const, knee: 1e6}, markers},
     ]
     expect(axes.map(p => hash(renderToStaticMarkup(h(TimeAxis, {...p, scales: [indexChronoScale(pack.scales[0])]}))))).toEqual([
       '75d7ce04608ed912c78946d74b5230e3b0d710f5fd45dd6674493971827aa231',

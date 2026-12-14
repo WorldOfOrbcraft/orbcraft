@@ -1,4 +1,7 @@
-import type {Feature, FeatureCollection, Geometry, Point, Position} from 'geojson'
+import type {Feature as GeoFeature, FeatureCollection as GeoFeatureCollection, Geometry, Point, Position} from 'geojson'
+
+type Feature = GeoFeature<Geometry | null>
+type FeatureCollection = GeoFeatureCollection<Geometry | null>
 
 // Writers for the formats that points.ts reads. Each writes what the caller passes and nothing else: no notice,
 // licence or source line is added (pass one as a document name or description, or as a property). What a writer

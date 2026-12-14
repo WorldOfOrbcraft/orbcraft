@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(symbols) {
+async function bundle(symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports['./labels'].import))}\n`)
@@ -21,10 +21,10 @@ async function bundle(symbols) {
 }
 // Text only the new modules hold.
 const CACHE = '"sticky"', FALLBACK = 'shrinkOrShift: scales', VISIBLE = 'visibleRegionLabelCandidates: canvas'
-const gzip = code => gzipSync(code, {level: 9}).length
+const gzip = (code: string) => gzipSync(code, {level: 9}).length
 
 test('/labels: the 0.19.0 modules come only with their own imports', async () => {
-  const sizes = {}
+  const sizes: Record<string, number> = {}
   for (const [name, symbols, absent] of [
     ['layout', ['layoutLabels', 'gridLabelIndex'], [CACHE, FALLBACK, VISIBLE]],
     ['regions', ['layoutLabels', 'regionLabelAnchors', 'regionLabelCandidates'], [CACHE, FALLBACK, VISIBLE]],
@@ -32,7 +32,7 @@ test('/labels: the 0.19.0 modules come only with their own imports', async () =>
     ['cache', ['createLabelLayoutCache'], [FALLBACK, VISIBLE, 'graticuleLabelRequests: steps']],
     ['fallback', ['withFallbacks', 'shrinkOrShift', 'labelVariant'], [CACHE, VISIBLE, 'gridLabelIndex: cell']],
     ['visible', ['visibleRegionLabelCandidates'], [CACHE, FALLBACK, 'gridLabelIndex: cell']],
-  ]) {
+  ] as const) {
     const code = await bundle(symbols)
     for (const mark of absent) expect(code, `${name} has ${mark}`).not.toContain(mark)
     sizes[name] = gzip(code)

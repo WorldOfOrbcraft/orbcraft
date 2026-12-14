@@ -13,14 +13,14 @@ import {extendedProjections, measureCentreScale, measureUnitBounds} from '../../
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const RAD = Math.PI / 180
-const byId = id => extendedProjections.find(definition => definition.id === id)
-const gzip = text => gzipSync(text, {level: 9}).length
+const byId = (id: string) => extendedProjections.find(definition => definition.id === id)
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
 // The measure of 0.15.5, step for step: every whole degree and the clip circle every 0.25°.
-function wholeDegrees(create, [south, north] = [-90, 90]) {
+function wholeDegrees(create: () => import('d3-geo').GeoProjection, [south, north]: readonly [number,number] = [-90, 90]) {
   const projection = create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0]).clipExtent(null), visible = visiblePointProjector(projection)
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  const add = point => {
+  const add = (point: import('../../src/core/types').LonLat) => {
     const pixel = visible(point)
     if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) return
     x0 = Math.min(x0, pixel[0]); x1 = Math.max(x1, pixel[0]); y0 = Math.min(y0, pixel[1]); y1 = Math.max(y1, pixel[1])
@@ -37,14 +37,14 @@ function wholeDegrees(create, [south, north] = [-90, 90]) {
   return [[x0, y0], [x1, y1]]
 }
 // matchZoom's measure of 0.15.5, step for step.
-function measuredScale(definition, latitude) {
+function measuredScale(definition: import('../../src/core/projection').ProjectionDefinition, latitude: number) {
   const phi = definition.camera === 'longitude' ? Math.max(-89.99, Math.min(89.99, latitude)) : 0, h = 1e-4
   const projection = definition.create().rotate([0, 0, 0]).center([0, 0]).scale(1).translate([0, 0])
   const east = projection([h, phi]), west = projection([-h, phi]), north = projection([0, phi + h]), south = projection([0, phi - h])
-  const area = Math.abs((east[0] - west[0]) * (north[1] - south[1]) - (east[1] - west[1]) * (north[0] - south[0])) / (4 * h * h * RAD * RAD)
+  const area = Math.abs((east![0] - west![0]) * (north![1] - south![1]) - (east![1] - west![1]) * (north![0] - south![0])) / (4 * h * h * RAD * RAD)
   return Math.sqrt(area / Math.cos(phi * RAD))
 }
-const widthOf = definition => {const [[x0], [x1]] = definition.bounds(); return x1 - x0}
+const widthOf = (definition: import('../../src/core/projection').ProjectionDefinition) => {const [[x0], [x1]] = definition.bounds!(); return x1 - x0}
 
 describe('#43: measureUnitBounds between whole degrees', () => {
   // A denser measure (every 0.1° of the sphere, every 0.001° along the edges and the clip circle, every 0.002° within
@@ -56,21 +56,21 @@ describe('#43: measureUnitBounds between whole degrees', () => {
     polyconic: [[-3.141592653589793, -2.4076333596285115], [3.141592653589793, 2.4076333596285115]],
   }
   test.each(Object.keys(dense))('%s: the measure and the bounds carried reach the denser measure', id => {
-    const definition = byId(id), measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds(), old = wholeDegrees(definition.create)
+    const definition = byId(id), measured = measureUnitBounds(definition!.create, definition!.latitudeRange), carried = definition!.bounds!(), old = wholeDegrees(definition!.create)
     for (const axis of [0, 1]) {
-      expect(measured[0][axis]).toBeLessThanOrEqual(dense[id][0][axis] + 1e-12)
-      expect(measured[1][axis]).toBeGreaterThanOrEqual(dense[id][1][axis] - 1e-12)
-      expect(carried[0][axis]).toBeLessThanOrEqual(dense[id][0][axis])
-      expect(carried[1][axis]).toBeGreaterThanOrEqual(dense[id][1][axis])
+      expect(measured[0][axis]).toBeLessThanOrEqual(dense[id as keyof typeof dense][0][axis] + 1e-12)
+      expect(measured[1][axis]).toBeGreaterThanOrEqual(dense[id as keyof typeof dense][1][axis] - 1e-12)
+      expect(carried[0][axis]).toBeLessThanOrEqual(dense[id as keyof typeof dense][0][axis])
+      expect(carried[1][axis]).toBeGreaterThanOrEqual(dense[id as keyof typeof dense][1][axis])
     }
     // What 0.15.5 measured was short on one side at least.
-    expect(old[0][0] > dense[id][0][0] || old[0][1] > dense[id][0][1] || old[1][1] < dense[id][1][1]).toBe(true)
+    expect(old[0][0] > dense[id as keyof typeof dense][0][0] || old[0][1] > dense[id as keyof typeof dense][0][1] || old[1][1] < dense[id as keyof typeof dense][1][1]).toBe(true)
   })
   test('every map of the catalogue: the measure never falls inside the whole degrees, and moves at most by what was missed', () => {
     for (const definition of extendedProjections) {
       // The star maps of 0.18.0: see names-chunks.spec.ts.
       if (['berghaus', 'peirce-quincuncial', 'gringorten-quincuncial'].includes(definition.id)) continue
-      const measured = measureUnitBounds(definition.create, definition.latitudeRange), old = wholeDegrees(definition.create, definition.latitudeRange)
+      const measured = measureUnitBounds(definition.create, definition.latitudeRange), old = wholeDegrees(definition.create, definition.latitudeRange!)
       for (const axis of [0, 1]) {
         expect([definition.id, measured[0][axis] <= old[0][axis], measured[1][axis] >= old[1][axis]]).toEqual([definition.id, true, true])
         // Bonne's southern edge moved most, by 9.3e-5; transverse Mercator's x by 0.01 (its carried square is 2π).
@@ -83,7 +83,7 @@ describe('#43: measureUnitBounds between whole degrees', () => {
   }, 60000)
   test('a site\'s definition: one long call, still', () => {
     const start = performance.now()
-    measureUnitBounds(byId('bonne').create)
+    measureUnitBounds(byId('bonne')!.create)
     expect(performance.now() - start).toBeLessThan(500)
   })
 })
@@ -94,7 +94,7 @@ describe('#59: matchZoom reads centreScale', () => {
     for (const definition of extendedProjections.filter(definition => definition.camera === 'rotate')) {
       const table = ['azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic'].includes(definition.id)
       if (table) continue // matchZoom's table since 0.15.5 (zoom-names-0155.spec.ts)
-      const old = Math.log2(measuredScale(definition, 0) / widthOf(definition)), now = Math.log2(definition.centreScale / widthOf(definition))
+      const old = Math.log2(measuredScale(definition, 0) / widthOf(definition)), now = Math.log2((definition.centreScale as number) / widthOf(definition))
       expect([definition.id, Math.abs(now - old) <= 5e-13]).toEqual([definition.id, true])
       const camera = {longitude: 10, latitude: 40, zoom: 3}
       expect(Math.abs(matchZoom('equirectangular', definition, camera) - (3 + Math.log2(1 / (2 * Math.PI)) - now))).toBeLessThan(1e-12)
@@ -118,7 +118,7 @@ describe('#59: matchZoom reads centreScale', () => {
     }
   })
   test('a site\'s definition gives its own centreScale, or measureCentreScale measures it as 0.15.5 did, to the bit', () => {
-    const own = id => ({...byId(id), id: 'custom:' + id, centreScale: undefined})
+    const own = (id: string) => ({...byId(id)!, id: `custom:${id}` as const, centreScale: undefined})
     expect(() => matchZoom('equirectangular', own('robinson'), {longitude: 0, latitude: 0, zoom: 1})).toThrow('Projection custom:robinson gives no centreScale')
     for (const id of ['robinson', 'eckert-2', 'conic-conformal', 'miller']) {
       const definition = own(id), measured = {...definition, centreScale: measureCentreScale(definition.create, definition.camera)}
@@ -132,14 +132,14 @@ describe('#59: matchZoom reads centreScale', () => {
 })
 
 // The package as a site's bundler meets it: dist, d3 external.
-const entryFile = entry => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
-const byIdFile = id => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
-async function bundle(code) {
+const entryFile = (entry: string) => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
+const byIdFile = (id: string) => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
+async function bundle(code: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   const dir = mkdtempSync(join(root, '.local', 'proj-0156-'))
   try {
     writeFileSync(join(dir, 'main.js'), code)
-    const output = [await build({root: dir, logLevel: 'silent', configFile: false, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input: join(dir, 'main.js'), external: id => /^d3-/.test(id)}}})].flat()[0].output
+    const output = [await build({root: dir, logLevel: 'silent', configFile: false, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input: join(dir, 'main.js'), external: id => /^d3-/.test(id)}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
     return output.filter(chunk => chunk.type === 'chunk')
   } finally {rmSync(dir, {recursive: true, force: true})}
 }
@@ -157,14 +157,14 @@ globalThis.draw = (k, c) => invertPoint(createProjection(k, normalizeCamera(c, k
 const loads = {mollweide: () => import('${byIdFile('mollweide')}'), conic: () => import('${byIdFile('conic-conformal')}')}
 globalThis.load = id => loads[id]().then(m => m.register())\n`)
     const main = chunks.find(chunk => chunk.isEntry)
-    expect(main.code).not.toMatch(/already registered/)
+    expect(main!.code).not.toMatch(/already registered/)
     const files = chunks.map(chunk => chunk.fileName)
-    expect(chunks.filter(chunk => !chunk.isEntry).map(chunk => chunk.imports.filter(name => files.includes(name) && name !== main.fileName).length)).toEqual([0, 0])
+    expect(chunks.filter(chunk => !chunk.isEntry).map(chunk => chunk.imports.filter((name: string) => files.includes(name) && name !== main!.fileName).length)).toEqual([0, 0])
   }, 60000)
 })
 
 // Each case in a fresh process: whether a map is registered is what is tried.
-function fresh(code) {
+function fresh(code: string) {
   const source = `import * as core from ${JSON.stringify(pathToFileURL(join(root, 'src/core/projection.ts')).href)}\n` +
     `const out = []; const attempt = f => {try {return f()} catch (error) {return String(error.message)}}\n${code}\nconsole.log(JSON.stringify(out))\n`
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-proj-0156-')), file = join(work, 'case.mjs')
@@ -175,7 +175,7 @@ function fresh(code) {
     return JSON.parse(run.stdout.toString())
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const byIdUrl = id => JSON.stringify(pathToFileURL(join(root, 'src/projections/by-id', id + '.ts')).href)
+const byIdUrl = (id: string) => JSON.stringify(pathToFileURL(join(root, 'src/projections/by-id', id + '.ts')).href)
 
 describe('#51: register() of /projections/<id> does what registerProjection did', () => {
   test('it registers the map and its frame, twice harmlessly, and the latitude range of a kind asked for before', () => {
@@ -204,7 +204,7 @@ describe('#51: register() of /projections/<id> does what registerProjection did'
 // Since 0.15.9 (#59) the messages of the errors are written for development only, so the probe is a production build
 // (NODE_ENV "production", as the tool has built since 0.15.6); Bun keeps the 40 characters of nodeEnvWritten that the
 // folded test no longer calls, which Vite and Rollup drop (docs/bundle-0159.md).
-async function shaken(entry, symbols) {
+async function shaken(entry: string, symbols: string[]) {
   const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].flatMap(name => [name, name + '/*'])
   const file0 = pkg.exports[entry] ? join(root, pkg.exports[entry].import) : byIdFile(entry.slice('./projections/'.length))
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-proj-0156-shake-')), file = join(work, 'probe.mjs')

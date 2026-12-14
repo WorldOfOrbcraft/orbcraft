@@ -14,25 +14,25 @@ import {extendedProjections, measureUnitBounds} from '../../src/projections/inde
 // The package as a site's bundler meets it: dist, with d3 bundled from node_modules.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
-const byId = id => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
+const entryFile = (entry: string) => join(root, pkg.exports[entry].import).replaceAll('\\', '/')
+const byId = (id: string) => join(root, 'dist/projections/by-id', id + '.js').replaceAll('\\', '/')
 const {splitModules, isSplitPart, splitSource} = await import(pathToFileURL(entryFile('./bundler')).href)
-const gzip = text => gzipSync(text, {level: 9}).length
-const camel = id => id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase()) + 'Name'
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
+const camel = (id: string) => id.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) + 'Name'
 
 // Rollup alone resolves no package; this resolves them as Bun does, with the `sideEffects: false` of d3's package.json.
-const resolver = {name: 'resolve', resolveId(source, importer) {
+const resolver = {name: 'resolve', resolveId(source: string, importer: string) {
   if (source.startsWith('\0') || source.includes('?') || /^[./]|^[a-z]:/i.test(source)) return null
   const id = Bun.resolveSync(source, importer ? dirname(importer) : root)
   return {id, moduleSideEffects: /[\\/]node_modules[\\/]d3-/.test(id) ? false : null}
 }}
-const external = id => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
+const external = (id: string) => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
 
 /**
  * A page of these files built as a site builds it (Vite 8, minified, or Rollup as Vite 7 uses it): what its first screen
  * loads (the entry and the chunks it imports statically), and for each import() of it the chunks it loads more.
  */
-async function page(files, plugins, bundler = 'vite') {
+async function page(files: Record<string, string>, plugins: ReturnType<typeof splitModules>[], bundler = 'vite') {
   mkdirSync(join(root, '.local'), {recursive: true})
   const dir = mkdtempSync(join(root, '.local', 'names-chunks-'))
   try {
@@ -40,20 +40,20 @@ async function page(files, plugins, bundler = 'vite') {
     const input = join(dir, 'main.js')
     const output = bundler === 'rollup'
       ? (await (await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}})).generate({format: 'es'})).output
-      : [await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input}}})].flat()[0].output
+      : [await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {write: false, modulePreload: false, minify: true, rollupOptions: {input}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
     const chunks = output.filter(chunk => chunk.type === 'chunk')
     const byName = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
-    const closure = (start, loaded = new Set()) => {
-      const seen = new Set(), stack = [start]
-      while (stack.length) { const name = stack.pop(); if (seen.has(name) || loaded.has(name) || !byName.has(name)) continue; seen.add(name); stack.push(...byName.get(name).imports) }
+    const closure = (start: string, loaded = new Set<string>()) => {
+      const seen = new Set<string>(), stack = [start]
+      while (stack.length) { const name = stack.pop()!; if (seen.has(name) || loaded.has(name) || !byName.has(name)) continue; seen.add(name); stack.push(...byName.get(name)!.imports) }
       return seen
     }
-    const bytes = set => [...set].reduce((sum, name) => sum + gzip(byName.get(name).code), 0)
-    const first = closure(chunks.find(chunk => chunk.isEntry).fileName)
-    const lazy = {}
-    for (const name of first) for (const target of byName.get(name).dynamicImports) {
+    const bytes = (set: Set<string>) => [...set].reduce((sum, name) => sum + gzip(byName.get(name)!.code), 0)
+    const first = closure(chunks.find(chunk => chunk.isEntry)!.fileName)
+    const lazy: Record<string, {requests: number; gzip: number; chunks: typeof chunks}> = {}
+    for (const name of first) for (const target of byName.get(name)!.dynamicImports) {
       const loads = closure(target, first)
-      lazy[byName.get(target).facadeModuleId.split(/[\\/]/).pop().replace(/\.js$/, '')] = {requests: loads.size, gzip: bytes(loads), chunks: [...loads].map(file => byName.get(file))}
+      lazy[byName.get(target)!.facadeModuleId!.split(/[\\/]/).pop()!.replace(/\.js$/, '')] = {requests: loads.size, gzip: bytes(loads), chunks: [...loads].map(file => byName.get(file)!)}
     }
     return {first: {requests: first.size, gzip: bytes(first)}, lazy, chunks}
   } finally {rmSync(dir, {recursive: true, force: true})}
@@ -65,8 +65,8 @@ const map = `import {createProjection} from '${entryFile('.')}'\nimport {geoPath
 describe('names by id', () => {
   test('one constant for each projection, named after its id, the very objects of projectionNames', () => {
     for (const name of projectionNames) {
-      expect(names[camel(name.id)]).toBe(name)
-      expect(projections[camel(name.id)]).toBe(name)
+      expect(names[camel(name.id) as keyof typeof names]).toBe(name)
+      expect(projections[camel(name.id) as keyof typeof projections]).toBe(name)
     }
     expect(Object.keys(names).filter(key => key.endsWith('Name'))).toHaveLength(projectionNames.length)
   })
@@ -74,7 +74,7 @@ describe('names by id', () => {
   test('six names in a site built with Vite and splitModules() cost the data of the six and no more', async () => {
     const six = ['equal-earth', 'mercator', 'orthographic', 'azimuthal-equal-area', 'mollweide', 'robinson']
     const data = gzip(JSON.stringify(projectionNames.filter(name => six.includes(name.id))))
-    const menu = list => `globalThis.menu = ${list}.map(name => name.name.zh)\n`
+    const menu = (list: string) => `globalThis.menu = ${list}.map(name => name.name.zh)\n`
     const [bare, named, table] = await Promise.all([
       page({'main.js': map}, [splitModules()]),
       page({'main.js': `import {${six.map(camel).join(', ')}} from '${entryFile('.')}'\n${map}${menu(`[${six.map(camel).join(', ')}]`)}`}, [splitModules()]),
@@ -95,8 +95,8 @@ describe('/projections/<id> loaded on demand', () => {
       // The star maps of 0.18.0 carry d3's outline and every quarter degree: measureUnitBounds climbs along their straight
       // edges for minutes (proj-0180.spec.ts holds them).
       if (['berghaus', 'peirce-quincuncial', 'gringorten-quincuncial'].includes(definition.id)) continue
-      const measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds()
-      expect(definition.bounds()).toBe(carried)
+      const measured = measureUnitBounds(definition.create, definition.latitudeRange), carried = definition.bounds!()
+      expect(definition.bounds!()).toBe(carried)
       for (const axis of [0, 1]) {
         expect(carried[0][axis]).toBeLessThanOrEqual(measured[0][axis])
         expect(carried[1][axis]).toBeGreaterThanOrEqual(measured[1][axis])
@@ -114,7 +114,7 @@ describe('/projections/<id> loaded on demand', () => {
     for (const id of ids.slice(6)) {
       expect([id, built.lazy[id].requests]).toEqual([id, 2])
       const other = built.lazy[id].chunks.find(chunk => !chunk.facadeModuleId?.endsWith(id + '.js'))
-      expect(Object.keys(other.modules).map(module => module.replaceAll('\\', '/').replace(/.*node_modules\//, ''))).toEqual(['d3-geo-projection/src/math.js'])
+      expect(Object.keys(other!.modules).map(module => module.replaceAll('\\', '/').replace(/.*node_modules\//, ''))).toEqual(['d3-geo-projection/src/math.js'])
     }
     // No definition code of /projections in the first screen: the scales of the azimuthal maps, the measuring of bounds.
     const first = built.chunks.filter(chunk => chunk.isEntry).map(chunk => chunk.code).join('')
@@ -132,7 +132,7 @@ describe('splitModules(): no chunk of small parts alone', () => {
     'b.js': `import {geoPath, geoMercator} from 'd3-geo'\nexport const b = g => geoPath(geoMercator())(g)\n`,
     'c.js': `import {geoDistance, geoInterpolate} from 'd3-geo'\nexport const c = (p, q) => [geoDistance(p, q), geoInterpolate(p, q)(.5)]\n`,
   }
-  const partsAlone = built => built.chunks.filter(chunk => Object.keys(chunk.modules).length && Object.keys(chunk.modules).every(isSplitPart))
+  const partsAlone = (built: Awaited<ReturnType<typeof page>>) => built.chunks.filter(chunk => Object.keys(chunk.modules).length && Object.keys(chunk.modules).every(isSplitPart))
   for (const bundler of ['vite', 'rollup']) test(bundler, async () => {
     const [exact, merged] = await Promise.all([page(files, [splitModules({minPartSize: 0})], bundler), page(files, [splitModules()], bundler)])
     // Every part as split: two chunks of a few constants and helpers (79 and 168 B gzip under Vite 8), 3–4 requests.

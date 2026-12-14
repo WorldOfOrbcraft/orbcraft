@@ -23,14 +23,14 @@ projection.stream = out => {
 }
 globalThis.line = viewGeometry(projection)({type: 'LineString', coordinates: [[0, 0], [10, 10]]})
 `
-async function run(define) {
+async function run(define: { 'process.env.NODE_ENV': string; }) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-dev-env-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, probe)
     const result = await Bun.build({entrypoints: [file], target: 'browser', format: 'esm', define})
     if (!result.success) throw new Error(result.logs.join('\n'))
     const code = (await Promise.all(result.outputs.map(output => output.text()))).join('').replace(/^export\s*\{[^}]*\};?\s*$/m, '')
-    const warnings = [], realm = {console: {warn: message => warnings.push(String(message)), log() {}, error() {}}}
+    const warnings: string[] = [], realm: Record<string, unknown> = {console: {warn: (message: unknown) => warnings.push(String(message)), log() {}, error() {}}}
     realm.globalThis = realm
     runInNewContext(code, realm)
     return {warnings, line: realm.line, code}
@@ -43,7 +43,7 @@ describe('the culling warning without process', () => {
   })
   test('NODE_ENV written in as Vite\'s dev server does: the browser warns', async () => {
     const {warnings, line} = await run({'process.env.NODE_ENV': '"development"'})
-    expect(line).toEqual({type: 'LineString', coordinates: [[0, 0], [10, 10]]})
+    expect(line).toEqual({type: 'LineString' as const, coordinates: [[0, 0], [10, 10]]})
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toMatch(/view culling is off for this projection \(own-stream\)/)
   })
@@ -51,7 +51,7 @@ describe('the culling warning without process', () => {
     // Bun writes its own NODE_ENV in unless told to keep the expression as it is.
     const {warnings, line, code} = await run({'process.env.NODE_ENV': 'process.env.NODE_ENV'})
     expect(code).toMatch(/process\.env\.NODE_ENV/)
-    expect(line).toEqual({type: 'LineString', coordinates: [[0, 0], [10, 10]]})
+    expect(line).toEqual({type: 'LineString' as const, coordinates: [[0, 0], [10, 10]]})
     expect(warnings).toEqual([])
   })
   test('NODE_ENV production written in: no warning, and no text of it', async () => {

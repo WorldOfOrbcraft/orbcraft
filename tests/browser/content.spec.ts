@@ -20,9 +20,9 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
 
     // Wheel-zoom around the K–Pg boundary until stage bands appear.
     const box = await axis.boundingBox()
-    const kpgX = box.x + (538.8 - 66) / 538.8 * 600
+    const kpgX = box!.x + (538.8 - 66) / 538.8 * 600
     for (let i = 0; i < 12 && !(await page.locator('[data-rank="age"]').count()); i++) {
-      await page.mouse.move(kpgX, box.y + 5)
+      await page.mouse.move(kpgX, box!.y + 5)
       await page.mouse.wheel(0, -600)
     }
     await expect(page.locator('[data-rank="age"]')).toHaveCount(1)
@@ -33,7 +33,7 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
 
     // A click without dragging moves the cursor.
     const before = (await page.evaluate(() => window.axisState)).cursor
-    await page.mouse.click(box.x + 300, box.y + 5)
+    await page.mouse.click(box!.x + 300, box!.y + 5)
     expect((await page.evaluate(() => window.axisState)).cursor).not.toBe(before)
 
     // Severity ranks the two comparable events; the third has no comparable measure.
@@ -55,9 +55,9 @@ test('content components: axis zoom reveals finer bands, ledger ranks within one
     expect(Number(await page.locator('canvas').first().getAttribute('data-painted'))).toBeGreaterThan(200)
     const regions = page.locator('canvas[data-picked]')
     const rbox = await regions.boundingBox()
-    await page.mouse.click(rbox.x + 150, rbox.y + 50)
+    await page.mouse.click(rbox!.x + 150, rbox!.y + 50)
     await expect(regions).toHaveAttribute('data-picked', 'east')
-    await page.mouse.click(rbox.x + 40, rbox.y + 50)
+    await page.mouse.click(rbox!.x + 40, rbox!.y + 50)
     await expect(regions).toHaveAttribute('data-picked', 'west')
     await expect(page.locator('.oc-datings dt')).toHaveText('c. 10,000 BDP')
     await expect(page.locator('.oc-datings [data-calendar=k]')).toContainText('c. -8,000 KC')
@@ -107,11 +107,11 @@ test('long ledgers arrive over frames, hosts keep ledger state, tick labels do n
     await hosted.getByRole('combobox').selectOption({index: 0})
     expect(await page.evaluate(() => window.hostedCalls)).toEqual([
       {sort: 'severity', comparison: null, view: 'table'},
-      {sort: 'severity', comparison: 'genus-loss|%|marine genera', view: 'table'},
-      {sort: 'age', comparison: 'genus-loss|%|marine genera', view: 'table'},
+      {sort: 'severity', comparison: 'genus-loss|%|marine genera' as const, view: 'table'},
+      {sort: 'age', comparison: 'genus-loss|%|marine genera' as const, view: 'table'},
       {sort: 'age', comparison: null, view: 'table'},
     ])
-    expect(JSON.parse(await hosted.getAttribute('data-state'))).toEqual({sort: 'age', comparison: null, view: 'table'})
+    expect(JSON.parse((await hosted.getAttribute('data-state'))!)).toEqual({sort: 'age', comparison: null, view: 'table'})
     // A host that does not follow keeps what it passes; the other values stay the ledger's own.
     const pinned = page.getByTestId('pinned')
     await pinned.getByRole('button', {name: 'Table'}).click()
@@ -120,13 +120,13 @@ test('long ledgers arrive over frames, hosts keep ledger state, tick labels do n
     await expect(pinned.locator('table')).toHaveCount(0)
     await expect(pinned.getByRole('button', {name: 'Duration'})).toHaveAttribute('aria-pressed', 'true')
     expect(await page.evaluate(() => window.pinnedCalls)).toEqual([
-      {sort: 'age', comparison: 'genus-loss|%|marine genera', view: 'table'},
-      {sort: 'duration', comparison: 'genus-loss|%|marine genera', view: 'cards'},
+      {sort: 'age', comparison: 'genus-loss|%|marine genera' as const, view: 'table'},
+      {sort: 'duration', comparison: 'genus-loss|%|marine genera' as const, view: 'cards'},
     ])
 
     // Tick labels as the browser lays them out: none touches the next, and short ones are all there.
-    const boxes = name => page.evaluate(id => [...document.querySelectorAll(`[data-testid=${id}] text[font-size="10"]`)]
-      .map(text => {const box = text.getBoundingClientRect(); return [box.left, box.right, text.textContent]}).sort((a, b) => a[0] - b[0]), name)
+    const boxes = (name: string) => page.evaluate(id => [...document.querySelectorAll(`[data-testid=${id}] text[font-size="10"]`)]
+      .map(text => {const box = text.getBoundingClientRect(); return [box.left, box.right, text.textContent] as const}).sort((a, b) => a[0] - b[0]), name)
     const long = await boxes('long-axis'), short = await boxes('short-axis')
     expect(short.length).toBe(4)
     expect(long.length).toBeGreaterThan(0)
@@ -152,9 +152,9 @@ test('a wheel turn that zooms the axis does not scroll the page; one that leaves
       '<!doctype html><body style="margin:0"><div id="host"></div><script type="module" src="/tests/fixtures/time-axis-wheel.tsx"></script>'}))
     await page.goto(url)
     const scrollY = () => page.evaluate(() => scrollY)
-    const centre = async name => {
+    const centre = async (name: string): Promise<[number, number]> => {
       const box = await page.getByRole('slider', {name}).boundingBox()
-      return [box.x + box.width / 2, box.y + box.height / 2]
+      return [box!.x + box!.width / 2, box!.y + box!.height / 2]
     }
 
     // Twelve turns over an axis that follows: all twelve zoom it, none scrolls the page.
@@ -166,7 +166,7 @@ test('a wheel turn that zooms the axis does not scroll the page; one that leaves
     expect(await page.evaluate(() => window.calls.zoom)).toBe(12)
     expect(await page.evaluate(() => window.wheels)).toEqual(Array(12).fill(true))
     expect(await scrollY()).toBe(0)
-    expect(JSON.parse(await page.getByTestId('zoom').getAttribute('data-window'))).not.toEqual({older: 800, younger: 200})
+    expect(JSON.parse((await page.getByTestId('zoom').getAttribute('data-window'))!)).not.toEqual({older: 800, younger: 200})
 
     // A horizontal turn changes nothing and is left to the page.
     await page.mouse.wheel(120, 0)

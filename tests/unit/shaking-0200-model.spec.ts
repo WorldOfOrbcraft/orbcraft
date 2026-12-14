@@ -10,7 +10,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -18,7 +18,7 @@ async function bundle(entry, symbols) {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gz = text => gzipSync(text, {level: 9}).length
+const gz = (text: string) => gzipSync(text, {level: 9}).length
 // Text that only the new code holds.
 const MARKS = {
   precisions: '大洲级', precisionCheck: 'unknown placement precision', metric: '"arrangement"', relativeFrame: 'describe the place with toward',
@@ -33,7 +33,7 @@ test('existing imports take nothing of the new code they do not use', async () =
     ['./content/search-facets', ['searchFacetsOf', 'facetFilter']], ['./content/search-facets', ['facetFilter']],
     ['./content/evidence-chunks', ['createEvidenceLoader']], ['./content/days', ['createDayCalendar', 'formatDay']],
     ['./react/model', ['PlacementBadge']], ['./react/model', ['PlacementLegend']], ['./react/model', ['NameCard']],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols)
     for (const [name, mark] of Object.entries(MARKS)) expect(code, `${entry} ${symbols} has ${name}`).not.toContain(mark)
   }

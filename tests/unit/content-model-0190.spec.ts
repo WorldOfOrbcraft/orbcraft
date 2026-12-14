@@ -11,10 +11,13 @@ import {PLACE_DESCRIBERS, bearingOf, lineAnchor, placeDescribed, placedRef} from
 import {EVIDENCE_MANIFEST_FORMAT, createEvidenceLoader, evidenceBucket, evidenceChunkOf, splitEvidence} from '../../src/content/evidenceChunks.ts'
 import {placeAll, syntheticWorld, toDescribed} from './rune-world-placing.ts'
 
-const square = (x, y, s = 1) => ({type: 'Polygon', coordinates: [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]]})
-const pack = (extra = {}) => ({
-  format: CONTENT_PACK_FORMAT, id: 'w', version: '1', producer: 'w', generatedAt: '2026-12-11T00:00:00Z',
-  frames: [{id: 'surface', label: {en: 'Surface'}, shape: 'plane', extent: [0, 0, 10, 10], unit: 'league', nature: 'editorial'}],
+const square = (x: number, y: number, s = 1) => ({type: 'Polygon' as const, coordinates: [[[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]]})
+type Pack = import('../../src/content/types').ContentPack
+type Entity = import('../../src/content/types').ContentEntity
+type PackFixture = Pack & {entities: Entity[]; frames: NonNullable<Pack['frames']>}
+const pack = (extra = {}): PackFixture => ({
+  format: CONTENT_PACK_FORMAT as typeof CONTENT_PACK_FORMAT, id: 'w', version: '1', producer: 'w', generatedAt: '2026-12-11T00:00:00Z',
+  frames: [{id: 'surface', label: {en: 'Surface'}, shape: 'plane', extent: [0, 0, 10, 10] as [number, number, number, number], unit: 'league', nature: 'editorial'}],
   sources: [{id: 'guide', title: 'Guide'}, {id: 'wiki', title: 'Universe'}, {id: 'unused', title: 'Unused'}],
   claims: [
     {id: 'c1', subject: 'w:place:a', statement: {en: 'A.'}, nature: 'editorial', confidence: 'medium', links: [{sourceId: 'guide', relation: 'supports', locator: {kind: 'book', chapter: '3', page: '41'}}]},
@@ -22,10 +25,10 @@ const pack = (extra = {}) => ({
   ],
   entities: [
     {id: 'a', ref: 'w:place:a', type: 'place', name: {en: 'A'}, claims: ['c1'], names: [{text: 'A', language: 'en', standing: 'original', claims: ['n1']}],
-      places: [{kind: 'place', position: [2, 2], frame: 'surface'}]},
+      places: [{kind: 'place', position: [2, 2] as [number, number], frame: 'surface'}]},
     {id: 'b', ref: 'w:place:b', type: 'place', name: {en: 'B'}, claims: [], cites: [{source: 'wiki', locator: {kind: 'page', title: 'B'}}],
       names: [{text: 'B', language: 'en', standing: 'original', claims: [], cites: [{source: 'wiki', locator: {kind: 'page', title: 'B', anchor: 'name'}}]}],
-      places: [{kind: 'place', position: [3, 3], frame: 'surface'}]},
+      places: [{kind: 'place', position: [3, 3] as [number, number], frame: 'surface'}]},
   ],
   ...extra,
 })
@@ -42,30 +45,30 @@ describe('#139 #131 source pointers', () => {
     expect(unused).toEqual(['sources/unused'])
     // The outline keeps own cites and the sources they point at.
     const outline = outlineContentPack(p)
-    expect(outline.entities[1].cites).toEqual(p.entities[1].cites)
-    expect(outline.entities[1].names[0].cites).toEqual(p.entities[1].names[0].cites)
+    expect(outline.entities![1].cites).toEqual(p.entities[1].cites)
+    expect(outline.entities![1].names![0].cites).toEqual(p.entities[1].names![0].cites)
     expect(outline.sources.map(s => s.id)).toEqual(['wiki'])
     expect(outline.claims).toEqual([])
     expect(modelProblems(outline)).toEqual([])
     // A split chunk carries the cited source.
     const chunks = splitContentPack(p, {chunkOf: ({kind, id}) => kind === 'entity' ? id : null})
-    expect(chunks.get('b').sources.map(s => s.id)).toEqual(['wiki'])
+    expect(chunks.get('b')!.sources.map(s => s.id)).toEqual(['wiki'])
   })
   test('outline {locators} keeps the located links of the dropped claims as cites (#131)', () => {
     const p = pack()
     const outline = outlineContentPack(p, {locators: true})
-    expect(outline.entities[0].cites).toEqual([{source: 'guide', locator: {kind: 'book', chapter: '3', page: '41'}}])
-    expect(outline.entities[0].names[0].cites).toEqual([{source: 'guide', locator: {kind: 'book', page: '7'}}])
+    expect(outline.entities![0].cites).toEqual([{source: 'guide', locator: {kind: 'book', chapter: '3', page: '41'}}])
+    expect(outline.entities![0].names![0].cites).toEqual([{source: 'guide', locator: {kind: 'book', page: '7'}}])
     expect(outline.sources.map(s => s.id)).toEqual(['guide', 'wiki'])
     expect(p.entities[0].cites).toBeUndefined() // input untouched
     // Filling with the whole pack gives the full items back.
     const filled = fillContentOutline(outline, [p])
     expect(filled.outlined).toBe(0)
-    expect(filled.pack.entities[0].cites).toBeUndefined()
+    expect(filled.pack.entities![0].cites).toBeUndefined()
   })
   test('a pack without cites outlines as before, to the byte', () => {
     const p = pack()
-    delete p.entities[1].cites; delete p.entities[1].names[0].cites
+    delete p.entities[1].cites; delete p.entities[1].names![0].cites
     const before = JSON.stringify(outlineContentPack(p))
     expect(before.includes('cites')).toBe(false)
     expect(JSON.parse(before).sources).toEqual([])
@@ -97,11 +100,11 @@ describe('#119 evidence chunks', () => {
     const all = [...chunks.values()].flatMap(c => c.claims.map(x => x.id))
     expect(all.length).toBe(p.claims.length)
     expect(new Set(all).size).toBe(p.claims.length)
-    for (const claim of p.claims) expect(chunks.get(evidenceChunkOf(manifest, claim.id).id).claims.some(c => c.id === claim.id)).toBe(true)
+    for (const claim of p.claims) expect(chunks.get(evidenceChunkOf(manifest, claim.id)!.id)!.claims.some(c => c.id === claim.id)).toBe(true)
     for (const chunk of chunks.values()) expect(validateContentPack(chunk, {topology: false})).toEqual([])
     expect(evidenceBucket('name:w:place:1:en', 11)).toBe(evidenceBucket('name:w:place:1:en', 11))
     let fetched = 0
-    const loader = createEvidenceLoader(manifest, async entry => {fetched++; return chunks.get(entry.id)})
+    const loader = createEvidenceLoader(manifest, async entry => {fetched++; return chunks.get(entry.id)!})
     const [a, b] = await Promise.all([loader.claims(['c1', 'n1', 'missing']), loader.claims(['c1'])])
     expect(a.claims.map(c => c.id)).toEqual(['c1', 'n1'])
     expect(a.missing).toEqual(['missing'])
@@ -123,9 +126,9 @@ describe('#119 evidence chunks', () => {
     const {chunks, manifest} = await splitEvidence(p, {chunkOf: c => c.subject.split(':')[2].length > 1 ? 'two' : 'one'})
     expect(manifest.scheme).toBe('index')
     expect([...chunks.keys()]).toEqual(['one', 'two'])
-    expect(evidenceChunkOf(manifest, 'c1').id).toBe('one')
+    expect(evidenceChunkOf(manifest, 'c1')!.id).toBe('one')
     let fail = true
-    const loader = createEvidenceLoader(manifest, async entry => {if (fail) {fail = false; throw Error('offline')} return chunks.get(entry.id)})
+    const loader = createEvidenceLoader(manifest, async entry => {if (fail) {fail = false; throw Error('offline')} return chunks.get(entry.id)!})
     await expect(loader.claims(['c1'])).rejects.toThrow('offline')
     expect((await loader.claims(['c1'])).claims.length).toBe(1)
     await expect(loader.about('w:place:a')).rejects.toThrow('subject index')
@@ -141,20 +144,20 @@ describe('#135 placing from descriptions', () => {
       {id: 'ne', region: 'west', where: {kind: 'beside', of: 'cap', bearing: 'ne', distanceM: 10000}},
       {id: 'mid', where: {kind: 'between', a: 'cap', b: 'n', t: 0.25}},
       {id: 'under', where: {kind: 'stacked', on: 'cap', level: -1}},
-      {id: 'given', where: {kind: 'at', position: [150, 50]}},
+      {id: 'given', where: {kind: 'at', position: [150, 50] as [number, number]}},
       {id: 'deg', region: 'east', where: {kind: 'beside', of: 'given', bearing: 90, distanceM: 5000}},
     ], {regions, frame: {shape: 'plane', unitM: 1000}})
     expect(problems).toEqual([])
-    expect(places.get('cap').position).toEqual([50, 50])
-    expect(places.get('n').position).toEqual([20, 90])
-    expect(places.get('ne').position[0]).toBeCloseTo(50 + 10 * Math.SQRT1_2, 12)
-    expect(places.get('mid').position).toEqual([42.5, 60])
-    expect(places.get('under')).toMatchObject({position: [50, 50], level: -1})
-    expect(places.get('given').placement.basis).toBe('stated')
-    expect(places.get('deg').position[0]).toBeCloseTo(155, 9)
-    expect(places.get('cap').placement).toEqual({basis: 'inferred', note: {en: 'in the middle of West (its label point)', zh: '西境中部（区域标注点）'}, claims: ['c1']})
-    expect(places.get('ne').placement.note).toEqual({en: 'about 10 km north-east of cap', zh: 'cap东北约10公里'})
-    expect(placedRef(places.get('under'), {frame: 'surface', ref: 'w:place:u'})).toEqual({kind: 'place', position: [50, 50], placement: places.get('under').placement, frame: 'surface', ref: 'w:place:u', level: {index: -1}})
+    expect(places.get('cap')!.position).toEqual([50, 50])
+    expect(places.get('n')!.position).toEqual([20, 90])
+    expect(places.get('ne')!.position[0]).toBeCloseTo(50 + 10 * Math.SQRT1_2, 12)
+    expect(places.get('mid')!.position).toEqual([42.5, 60])
+    expect(places.get('under')).toMatchObject({position: [50, 50] as [number, number], level: -1})
+    expect(places.get('given')!.placement.basis).toBe('stated')
+    expect(places.get('deg')!.position[0]).toBeCloseTo(155, 9)
+    expect(places.get('cap')!.placement).toEqual({basis: 'inferred', note: {en: 'in the middle of West (its label point)', zh: '西境中部（区域标注点）'}, claims: ['c1']})
+    expect(places.get('ne')!.placement.note).toEqual({en: 'about 10 km north-east of cap', zh: 'cap东北约10公里'})
+    expect(placedRef(places.get('under')!, {frame: 'surface', ref: 'w:place:u'})).toEqual({kind: 'place', position: [50, 50] as [number, number], placement: places.get('under')!.placement, frame: 'surface', ref: 'w:place:u', level: {index: -1}})
   })
   test('pull-in, problems instead of throws, separation, custom describers', () => {
     const {places, problems} = placeDescribed([
@@ -168,11 +171,11 @@ describe('#135 placing from descriptions', () => {
       {id: 'dep', where: {kind: 'stacked', on: 'noreg'}},
       {id: 'corner', region: 'west', where: {kind: 'corner', which: 'ne'}},
     ], {regions, frame: {shape: 'plane', unitM: 1000}, minSeparationM: 500, describers: {
-      corner: {resolve: (w, c) => {const e = c.extent(); return {position: [e[2] - 1, e[3] - 1]}}, describe: (w, language, name, region) => language === 'zh' ? `${name(region)}东北角` : `the north-east corner of ${name(region)}`},
+      corner: {resolve: (w, c) => {const e = c.extent(); return {position: [e[2] - 1, e[3] - 1]}}, describe: (w, language, name, region) => language === 'zh' ? `${name(region!)}东北角` : `the north-east corner of ${name(region!)}`},
     }})
-    expect(places.get('out').pulledIn).toBe(true)
-    expect(places.get('out').position[0]).toBeLessThan(100)
-    expect(places.get('corner')).toMatchObject({position: [99, 99], placement: {note: {en: 'the north-east corner of West', zh: '西境东北角'}}})
+    expect(places.get('out')!.pulledIn).toBe(true)
+    expect(places.get('out')!.position[0]).toBeLessThan(100)
+    expect(places.get('corner')).toMatchObject({position: [99, 99] as [number, number], placement: {note: {en: 'the north-east corner of West', zh: '西境东北角'}}})
     const byId = Object.fromEntries(problems.map(p => [p.id, p.message]))
     expect(byId.cyc1).toContain('described through itself')
     expect(byId.noreg).toBe('no region nowhere')
@@ -194,11 +197,11 @@ describe('#135 placing from descriptions', () => {
       {id: 'e', where: {kind: 'between', a: 'o', b: 'n', t: 0.5}},
     ], {regions: {id: 'l', title: {en: 'L'}, regions: sphere, claims: []}, frame: {shape: 'sphere', radiusM: R}, minSeparationM: 1})
     expect(problems).toEqual([])
-    expect(places.get('n').position[0]).toBeCloseTo(0, 9)
-    expect(places.get('n').position[1]).toBeCloseTo(1, 9)
-    expect(places.get('e').position[1]).toBeCloseTo(0.5, 9)
+    expect(places.get('n')!.position[0]).toBeCloseTo(0, 9)
+    expect(places.get('n')!.position[1]).toBeCloseTo(1, 9)
+    expect(places.get('e')!.position[1]).toBeCloseTo(0.5, 9)
     expect(bearingOf('ese')).toBe(112.5)
-    expect(Number.isNaN(bearingOf('up'))).toBe(true)
+    expect(Number.isNaN(Reflect.apply(bearingOf, undefined, ['up']))).toBe(true)
     expect(Object.keys(PLACE_DESCRIBERS).sort()).toEqual(['at', 'beside', 'between', 'centre', 'stacked', 'tenths', 'toward'])
   })
   test('the same points as rune-world-atlas scripts/placing.ts', () => {
@@ -209,9 +212,9 @@ describe('#135 placing from descriptions', () => {
     let pulled = 0
     for (const [id, t] of theirs) {
       const o = ours.places.get(id)
-      expect(o.position).toEqual(t.position)
-      expect(o.pulledIn).toBe(t.pulledIn)
-      expect(o.level).toBe(t.level)
+      expect(o!.position).toEqual(t.position)
+      expect(o!.pulledIn).toBe(t.pulledIn)
+      expect(o!.level).toBe(t.level)
       if (t.pulledIn) pulled++
     }
     expect(pulled).toBeGreaterThan(10)
@@ -230,19 +233,19 @@ describe('#141 place shapes', () => {
       places: [{kind: 'place', position: lineAnchor(line), frame: 'surface', geometry: {type: 'LineString', coordinates: line}, placement: {basis: 'inferred', claims: ['c1']}}]})
     expect(modelProblems(p)).toEqual([])
     expect(validateContentPack(p, {topology: false, registry: createRegistry([coreProfile, modelProfile], {open: true})})).toEqual([])
-    p.entities[2].places[0].geometry = {type: 'LineString', coordinates: [[1, 1]]}
+    p.entities[2].places![0].geometry = {type: 'LineString', coordinates: [[1, 1]]}
     expect(modelProblems(p).map(x => x.path)).toEqual(['entities/w:range:r/places/0/geometry'])
-    expect(placeGeometryProblem({type: 'Point', coordinates: [0, 0]})).toContain('not Point')
-    expect(placeGeometryProblem({type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]]})).toBeUndefined()
-    expect(placeGeometryProblem({type: 'MultiLineString', coordinates: [[[0, 0], [1, NaN]]]})).toContain('MultiLineString')
+    expect(placeGeometryProblem({type: 'Point' as const, coordinates: [0, 0]})).toContain('not Point')
+    expect(placeGeometryProblem({type: 'Polygon' as const, coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]]})).toBeUndefined()
+    expect(placeGeometryProblem({type: 'MultiLineString' as const, coordinates: [[[0, 0], [1, NaN]]]})).toContain('MultiLineString')
   })
 })
 
 describe('#137 placeGroups, #129 placement descriptions', () => {
   const entities = [
-    {id: 'a', ref: 'a', type: 'city', name: {en: 'A'}, claims: [], places: [{kind: 'place', position: [1, 1], level: {index: 1}}]},
-    {id: 'b', ref: 'b', type: 'city', name: {en: 'B'}, claims: [], places: [{kind: 'place', position: [1, 1], level: {index: -1}}, {kind: 'place', position: [5, 5]}]},
-    {id: 'c', ref: 'c', type: 'city', name: {en: 'C'}, claims: [], places: [{kind: 'place', position: [9, 9], frame: 'other'}]},
+    {id: 'a', ref: 'a', type: 'city' as const, name: {en: 'A'}, claims: [], places: [{kind: 'place' as const, position: [1, 1] as [number, number], level: {index: 1}}]},
+    {id: 'b', ref: 'b', type: 'city' as const, name: {en: 'B'}, claims: [], places: [{kind: 'place' as const, position: [1, 1] as [number, number], level: {index: -1}}, {kind: 'place' as const, position: [5, 5] as [number, number]}]},
+    {id: 'c', ref: 'c', type: 'city' as const, name: {en: 'C'}, claims: [], places: [{kind: 'place' as const, position: [9, 9] as [number, number], frame: 'other' as const}]},
   ]
   test('every place grouped, singletons included, stacks sorted by level', () => {
     const groups = placeGroups(entities)
@@ -261,8 +264,8 @@ describe('#137 placeGroups, #129 placement descriptions', () => {
 })
 
 describe('#153 two-ended relative spans', () => {
-  const timed = () => ({
-    format: CONTENT_PACK_FORMAT, id: 't', version: '1', producer: 't', generatedAt: '2026-12-11T00:00:00Z', sources: [], claims: [],
+  const timed = (): Pack & {entities: (Entity & {time: import('../../src/content/types').AgeInterval})[]} => ({
+    format: CONTENT_PACK_FORMAT as typeof CONTENT_PACK_FORMAT, id: 't', version: '1', producer: 't', generatedAt: '2026-12-11T00:00:00Z', sources: [], claims: [],
     events: [
       {id: 'cat', ref: 't:event:cat', kind: 'event', title: {en: 'Cataclysm'}, time: {older: 3000, younger: 3000, basis: 'fictional'}, claims: []},
       {id: 'fall', ref: 't:event:fall', kind: 'event', title: {en: 'Fall'}, time: {older: 0, younger: 0, basis: 'fictional', relative: {anchor: 't:event:cat', direction: 'after', amount: 2000, approx: 'about', tolerance: 100}}, claims: []},
@@ -277,15 +280,15 @@ describe('#153 two-ended relative spans', () => {
     const {pack: r, changed, problems} = resolveRelativeTimes(p)
     expect(problems).toEqual([])
     expect(changed).toEqual(['events/fall/time', 'entities/t:age:a/time'])
-    expect(r.events[1].time).toMatchObject({older: 1100, younger: 900})
+    expect(r.events![1].time).toMatchObject({older: 1100, younger: 900})
     // older end: 500 after the Cataclysm (2500); younger end: about 100 before the Fall (its younger reading, 900 + 90).
-    expect(r.entities[0].time).toMatchObject({older: 2500, younger: 990})
+    expect(r.entities![0].time).toMatchObject({older: 2500, younger: 990})
     expect(modelProblems(r)).toEqual([])
     expect(p.entities[0].time.older).toBe(0) // input untouched
     const re = structuredClone(r)
-    re.events[0].time = {older: 3500, younger: 3500, basis: 'fictional'}
+    re.events![0].time = {older: 3500, younger: 3500, basis: 'fictional'}
     const again = resolveRelativeTimes(re).pack
-    expect(again.entities[0].time).toMatchObject({older: 3000, younger: 1490})
+    expect(again.entities![0].time).toMatchObject({older: 3000, younger: 1490})
     expect(auditContentPack(r, {rules: modelRules}).totals.relativeTimes).toBe(2)
   })
   test('crossing ends, both forms together, one end only, open ends', () => {
@@ -295,8 +298,8 @@ describe('#153 two-ended relative spans', () => {
     const both = timed()
     both.entities[0].time.relative = {anchor: {value: 0}, direction: 'before', amount: 1, approx: 'exact'}
     expect(modelProblems(both).some(x => x.message.startsWith('relative states the whole interval'))).toBe(true)
-    const one = {older: 5, younger: 1, basis: 'fictional', openYounger: true, relativeOlder: {anchor: {value: 0}, direction: 'before', amount: 10, approx: 'more-than'}}
-    expect(relativeBounds(one, r => ({older: r.anchor.value, younger: r.anchor.value}))).toEqual({older: 10, younger: 1, openOlder: true, openYounger: true})
+    const one = {older: 5, younger: 1, basis: 'fictional' as const, openYounger: true, relativeOlder: {anchor: {value: 0}, direction: 'before' as const, amount: 10, approx: 'more-than' as const}}
+    expect(relativeBounds(one, r => typeof r.anchor === 'string' ? undefined : {older: r.anchor.value, younger: r.anchor.value})).toEqual({older: 10, younger: 1, openOlder: true, openYounger: true})
   })
   test('formatRelativeSpan', () => {
     const t = timed().entities[0].time
@@ -318,8 +321,8 @@ describe('#144 #115 nested layout', () => {
     expect(() => nestedLayout(tree(), {padding: {abs: -1}})).toThrow(RangeError)
     const cells = nestedLayout(tree(), {size: [400, 300], padding: {abs: 8}, header: {abs: 20}})
     const root = cells[0], child = cells[1]
-    expect(child.x - root.x).toBe(8)
-    expect(child.y - root.y).toBe(28)
+    expect(child.x! - root.x!).toBe(8)
+    expect(child.y! - root.y!).toBe(28)
     expect(child.width).toBeGreaterThan(0)
     // Rings ignore padding; the default boxes are unchanged.
     expect(nestedLayout(tree(), {layout: 'rings', padding: 8}).length).toBe(7)
@@ -330,18 +333,18 @@ describe('#144 #115 nested layout', () => {
     const at = Object.fromEntries(cells.map(c => [c.node.id, c]))
     expect(cells.map(c => c.node.id)).toEqual(['cosmos', 'stars', 'sky', 'world', 'city', 'sea', 'under'])
     // In the cosmos' inner box, top to bottom: the stars (second above, farthest), the sky, the world, the underworld.
-    expect(at.stars.y).toBeLessThan(at.sky.y)
-    expect(at.sky.y + at.sky.height).toBeCloseTo(at.world.y, 9)
-    expect(at.world.y + at.world.height).toBeCloseTo(at.under.y, 9)
+    expect(at.stars.y).toBeLessThan(at.sky.y!)
+    expect(at.sky.y! + at.sky.height!).toBeCloseTo(at.world.y!, 9)
+    expect(at.world.y! + at.world.height!).toBeCloseTo(at.under.y!, 9)
     expect(at.sky.side).toBe('above')
     expect(at.under.side).toBe('below')
     expect(at.city.side).toBe('inside')
-    expect(at.city.y).toBeGreaterThanOrEqual(at.world.y)
-    expect(at.city.y + at.city.height).toBeLessThanOrEqual(at.world.y + at.world.height + 1e-9)
-    expect(at.city.x + at.city.width).toBeCloseTo(at.sea.x, 9)
+    expect(at.city.y).toBeGreaterThanOrEqual(at.world.y!)
+    expect(at.city.y! + at.city.height!).toBeLessThanOrEqual(at.world.y! + at.world.height! + 1e-9)
+    expect(at.city.x! + at.city.width!).toBeCloseTo(at.sea.x!, 9)
     // Every band spans the column; heights add up to the root's inner box.
     const column = ['stars', 'sky', 'world', 'under'].map(id => at[id])
-    expect(column.reduce((s, c) => s + c.height, 0)).toBeCloseTo(600, 9)
+    expect(column.reduce((s, c) => s + c.height!, 0)).toBeCloseTo(600, 9)
     for (const c of column) expect(c.width).toBe(300)
   })
   test('stack reads realm relations by default (realmTree items)', () => {
@@ -361,7 +364,7 @@ describe('React: PlacementLegend descriptions, NestingDiagram cells', async () =
   test('describe prop shows placementDescription after each basis', () => {
     const html = renderToStaticMarkup(h(PlacementLegend, {bases: ['inferred', 'unverified'], language: 'zh', describe: b => placementDescription(b.id, 'zh')}))
     expect(html).toContain('oc-placement-description')
-    expect(html).toContain(PLACEMENT_DESCRIPTIONS.inferred.zh)
+    expect(html).toContain(PLACEMENT_DESCRIPTIONS.inferred.zh!)
     expect(renderToStaticMarkup(h(PlacementLegend, {bases: ['inferred']}))).not.toContain('oc-placement-description')
   })
   test('cells from sectionLayout draw as boxes', () => {

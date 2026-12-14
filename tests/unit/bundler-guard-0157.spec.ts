@@ -8,14 +8,14 @@ import {fileURLToPath, pathToFileURL} from 'node:url'
 // that the worker's import() had inlined. Both are allowed now; Homo's `allow: /^\0/` is no longer needed.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
-const {firstScreenGuard, misplacedModules, BUNDLER_MODULES, splitModules} = await import(pathToFileURL(entryFile('./bundler')).href)
+const entryFile = (entry: string) => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const {firstScreenGuard, misplacedModules, BUNDLER_MODULES, splitModules}: typeof import('../../src/bundler') = await import(pathToFileURL(entryFile('./bundler')).href)
 
 test('misplacedModules leaves out the bundler\'s and plugins\' own modules', () => {
   const bundle = {
-    'main.js': {type: 'chunk', fileName: 'main.js', isEntry: true, facadeModuleId: '/main', imports: [], modules: {'\0rolldown/runtime.js': {}, '\0vite/preload-helper.js': {}, '/main': {}, '/lazy': {}}},
+    'main.js': {type: 'chunk' as const, fileName: 'main.js', isEntry: true, facadeModuleId: '/main', imports: [], modules: {'\0rolldown/runtime.js': {}, '\0vite/preload-helper.js': {}, '/main': {}, '/lazy': {}}},
   }
-  expect(misplacedModules(bundle, id => ({'/main': []})[id])).toEqual([{chunk: 'main.js', id: '/lazy'}])
+  expect(misplacedModules(bundle, (id: string) => ({'/main': []})[id])).toEqual([{chunk: 'main.js', id: '/lazy'}])
   expect(BUNDLER_MODULES.test('\0commonjsHelpers.js')).toBe(true)
   expect(BUNDLER_MODULES.test('/src/rolldown/runtime.js')).toBe(false)
 })
@@ -23,8 +23,8 @@ test('misplacedModules leaves out the bundler\'s and plugins\' own modules', () 
 // The Vite this repository builds with is 8.4 (devDependency vite 8.4.2), the release whose runtime module the guard
 // reported, so the installed Vite runs in every test:unit. ORBCRAFT_VITE_84 may name another Vite's
 // dist/node/index.js to run the same builds under it as well; without it nothing is skipped.
-const vites = [['installed', () => import('vite'), /^8\.4\./]]
-if (process.env.ORBCRAFT_VITE_84) vites.push(['ORBCRAFT_VITE_84', () => import(pathToFileURL(process.env.ORBCRAFT_VITE_84).href), /^8\./])
+const vites: [string, () => Promise<typeof import('vite')>, RegExp][] = [['installed', () => import('vite'), /^8\.4\./]]
+if (process.env.ORBCRAFT_VITE_84) vites.push(['ORBCRAFT_VITE_84', () => import(pathToFileURL(process.env.ORBCRAFT_VITE_84!).href), /^8\./])
 
 function site() {
   mkdirSync(join(root, '.local'), {recursive: true})
@@ -45,11 +45,11 @@ globalThis.worker = new Worker(new URL('./worker.js', import.meta.url), {type: '
 }
 
 describe('firstScreenGuard under Vite 8: a CommonJS dependency and a worker build without a report', () => {
-  for (const [name, load, release] of vites) for (const format of ['iife', 'es']) test(`Vite ${name}, worker format ${format}`, async () => {
+  for (const [name, load, release] of vites) for (const format of ['iife', 'es'] as const) test(`Vite ${name}, worker format ${format}`, async () => {
     const {build, version} = await load()
-    const dir = site(), reports = []
+    const dir = site(), reports: [string, import('../../src/bundler/guard').FirstScreenModule[]][] = []
     try {
-      const guard = where => firstScreenGuard({onReport: report => reports.push([where, report])})
+      const guard = (where: string) => firstScreenGuard({onReport: report => reports.push([where, report])})
       await build({root: dir, logLevel: 'silent', configFile: false, plugins: [splitModules(), guard('page')],
         worker: {format, plugins: () => [guard('worker')]}, build: {write: false}})
       expect(reports.map(([where]) => where).sort()).toEqual(['page', 'worker'])

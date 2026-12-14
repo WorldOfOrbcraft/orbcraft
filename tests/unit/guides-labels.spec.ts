@@ -3,8 +3,8 @@ import {geoOrthographic} from 'd3-geo'
 import {graticule, graticuleLabels} from '../../src/guides/index.ts'
 
 // A projection worked out by hand: one pixel per degree, y down.
-const flat = ([lon, lat]) => [lon, -lat]
-const names = labels => labels.map(label => `${label.kind[0]}${label.value}`)
+const flat = ([lon, lat]: [number, number]): [number, number] => [lon, -lat]
+const names = (labels: import('../../src/guides/graticule').GraticuleLabel[]) => labels.map(label => `${label.kind[0]}${label.value}`)
 
 test('minSpacingPx keeps the roundest labels first, across meridians and parallels, and returns them in line order', () => {
   // Meridians -30…30 every 10° and the equator, all labelled on the equator; the equator's label sits at (-30, 0).
@@ -31,14 +31,14 @@ test('minSpacingPx on a globe: meridian labels crowd towards the limb, where ort
   expect(names(kept)).toEqual(['m-90', 'm-45', 'm-30', 'm-15', 'm0', 'm15', 'm30', 'm45', 'm90'])
   for (let i = 0; i < kept.length; i++) for (let j = 0; j < i; j++) {
     const a = globe(kept[i].position), b = globe(kept[j].position)
-    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(20)
+    expect(Math.hypot(a![0] - b![0], a![1] - b![1])).toBeGreaterThanOrEqual(20)
   }
 })
 
 test('minSpacingPx keeps labels the projection puts nowhere, needs a projection and leaves the lines alone', () => {
   const lines = graticule({step: [10, 10], extent: [[-30, 0], [30, 5]]})
   const frozen = JSON.stringify(lines)
-  const hidden = ([lon, lat]) => lon < 0 ? null : [lon, -lat]
+  const hidden = ([lon, lat]: [number, number]): [number, number] | null => lon < 0 ? null : [lon, -lat]
   expect(names(graticuleLabels(lines, {minSpacingPx: 15, projection: hidden}))).toEqual(['m-30', 'm-20', 'm-10', 'm0', 'm30', 'p0'])
   expect(() => graticuleLabels(lines, {minSpacingPx: 15})).toThrow(RangeError)
   expect(() => graticuleLabels(lines, {minSpacingPx: -1, projection: flat})).toThrow(RangeError)

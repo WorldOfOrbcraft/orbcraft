@@ -152,18 +152,28 @@ export function rhumbDestination(start:LonLat, bearing:number, distance:number, 
  * that need no change are returned as they are, and the input is never changed.
  */
 export function windForSphere<T extends GeoPermissibleObjects>(object:T):T {
-  const o = object as any
-  let next:any = o
-  const list = (items:any[], wind:(item:any) => any) => {
+  const o = object
+  let next = o
+  const list = <U>(items: U[], wind: (item: U) => U) => {
     const out = items.map(wind)
     return out.some((item, i) => item !== items[i]) ? out : items
   }
   switch (o?.type) {
-    case 'FeatureCollection': {const features = list(o.features, windForSphere); if (features !== o.features) next = {...o, features}; break}
-    case 'Feature': {const geometry = windForSphere(o.geometry); if (geometry !== o.geometry) next = {...o, geometry}; break}
-    case 'GeometryCollection': {const geometries = list(o.geometries, windForSphere); if (geometries !== o.geometries) next = {...o, geometries}; break}
-    case 'Polygon': {const coordinates = windPolygonForD3(o.coordinates); if (coordinates !== o.coordinates) next = {...o, coordinates}; break}
-    case 'MultiPolygon': {const coordinates = list(o.coordinates, p => windPolygonForD3(p)); if (coordinates !== o.coordinates) next = {...o, coordinates}}
+    case 'FeatureCollection': {
+      if (!('features' in o)) break
+      const features = list(o.features, windForSphere); if (features !== o.features) next = {...o, features}; break}
+    case 'Feature': {
+      if (!('geometry' in o)) break
+      const geometry = o.geometry && windForSphere(o.geometry); if (geometry !== o.geometry) next = {...o, geometry}; break}
+    case 'GeometryCollection': {
+      if (!('geometries' in o)) break
+      const geometries = list(o.geometries, windForSphere); if (geometries !== o.geometries) next = {...o, geometries}; break}
+    case 'Polygon': {
+      if (!('coordinates' in o)) break
+      const coordinates = windPolygonForD3(o.coordinates); if (coordinates !== o.coordinates) next = {...o, coordinates}; break}
+    case 'MultiPolygon': {
+      if (!('coordinates' in o)) break
+      const coordinates = list(o.coordinates, p => windPolygonForD3(p)); if (coordinates !== o.coordinates) next = {...o, coordinates}}
   }
   return next
 }
@@ -181,13 +191,13 @@ export function sphereLength(object:GeoPermissibleObjects, radius:number) {
   checkRadius(radius)
   let closing = 0
   const ring = (r:GeoJSON.Position[]) => {closing += geoLength({type: 'LineString', coordinates: r.slice(-2)})}
-  const visit = (o:any):void => {
+  const visit = (o: GeoPermissibleObjects | null): void => {
     switch (o?.type) {
-      case 'FeatureCollection': o.features.forEach(visit); break
-      case 'Feature': visit(o.geometry); break
-      case 'GeometryCollection': o.geometries.forEach(visit); break
-      case 'Polygon': o.coordinates.forEach(ring); break
-      case 'MultiPolygon': o.coordinates.forEach((rings:GeoJSON.Position[][]) => rings.forEach(ring))
+      case 'FeatureCollection': if ('features' in o) o.features.forEach(visit); break
+      case 'Feature': if ('geometry' in o) visit(o.geometry); break
+      case 'GeometryCollection': if ('geometries' in o) o.geometries.forEach(visit); break
+      case 'Polygon': if ('coordinates' in o) o.coordinates.forEach(ring); break
+      case 'MultiPolygon': if ('coordinates' in o) o.coordinates.forEach((rings:GeoJSON.Position[][]) => rings.forEach(ring))
     }
   }
   visit(object)

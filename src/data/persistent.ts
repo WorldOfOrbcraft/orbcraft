@@ -408,7 +408,7 @@ export interface CacheVerifiedOptions {
   /** Check a response (stored or fetched) and return the response to keep; throw to reject it. */
   readonly verify?: (response: Response, signal?: AbortSignal) => Promise<Response>
   readonly signal?: AbortSignal
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   /** Request settings for the download (default `{cache: 'reload'}`). */
   readonly init?: Omit<RequestInit, 'signal'>
 }
@@ -450,7 +450,7 @@ export interface NetworkFirstOptions {
   readonly cacheNames?: readonly string[]
   /** Also search every cache of the origin (default true). */
   readonly anyCache?: boolean
-  readonly fetch?: typeof fetch
+  readonly fetch?: import('./stream').FetchRequest
   readonly init?: RequestInit
   readonly createError?: (url: string) => unknown
 }

@@ -6,7 +6,7 @@ import {createTimeIndex, dateToBP, fictionalTimeSystem, yearToAxis} from '../../
 // JavaScript's Date on 100,000 random days, the Calendar of Harptos against the Toril atlas's own day code
 // (toril-atlas src/calendar/harptos.ts, read 2026-12-12) on every day of 1,511 years, and a calendar of 367 or 368
 // days with weeks that leave out festival days against a day-by-day count.
-const generator = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const generator = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
 describe('Gregorian days against Date', () => {
   const g = createDayCalendar(gregorianDays)
@@ -38,7 +38,7 @@ describe('Gregorian days against Date', () => {
   test('eras and text in the caller\'s names', () => {
     const months = Object.fromEntries(gregorianDays.slots.map(s => [s.id, s.id[0].toUpperCase() + s.id.slice(1)]))
     const ides = g.dayNumber({year: yearOfEra(g, 'bce', 44), slot: 'march', day: 15})
-    expect(dayEra(g, g.date(ides).year)).toEqual({era: gregorianDays.eras[1], year: 44})
+    expect(dayEra(g, g.date(ides).year)).toEqual({era: gregorianDays.eras![1], year: 44})
     expect(formatDay(g, ides, {slots: months, eras: {bce: 'BC', ce: 'AD'}})).toBe('15 March 44 BC')
     expect(formatDay(g, 0, {slots: {january: '1月'}, eras: {ce: '公元'}, weekdays: ['日', '一', '二', '三', '四', '五', '六']}, {template: '{era}{year}年{slot}{day}日 星期{weekday}'})).toBe('公元1970年1月1日 星期四')
     expect(formatDay(g, 0, {slots: months}, {template: '{year}-{dayOfYear}', era: 'ce'})).toBe('1970-1')
@@ -51,34 +51,34 @@ const FESTIVALS = [
   {id: 'festival-midwinter', after: 1}, {id: 'festival-greengrass', after: 4}, {id: 'festival-midsummer', after: 7},
   {id: 'festival-shieldmeet', after: 7, leapOnly: true}, {id: 'festival-highharvestide', after: 9}, {id: 'festival-feast-of-the-moon', after: 11},
 ]
-const isShieldmeetYear = year => ((year % 4) + 4) % 4 === 0
-const daysInYear = year => 365 + (isShieldmeetYear(year) ? 1 : 0)
-function yearLayout(year) {
+const isShieldmeetYear = (year: number) => ((year % 4) + 4) % 4 === 0
+const daysInYear = (year: number) => 365 + (isShieldmeetYear(year) ? 1 : 0)
+function yearLayout(year: number) {
   const out = []
   let day = 1
   for (const month of MONTHS) {
-    out.push({kind: 'month', month, start: day})
+    out.push({kind: 'month' as const, month, start: day})
     day += 30
     for (const festival of FESTIVALS) {
       if (festival.after !== month.number || (festival.leapOnly && !isShieldmeetYear(year))) continue
-      out.push({kind: 'festival', festival, day})
+      out.push({kind: 'festival' as const, festival, day})
       day += 1
     }
   }
   return out
 }
-function dateOfDay(year, dayOfYear) {
+function dateOfDay(year: number, dayOfYear: number) {
   for (const slot of yearLayout(year)) {
-    if (slot.kind === 'festival' && slot.day === dayOfYear) return {kind: 'festival', festival: slot.festival}
+    if (slot.kind === 'festival' && slot.day === dayOfYear) return {kind: 'festival' as const, festival: slot.festival}
     if (slot.kind === 'month' && dayOfYear >= slot.start && dayOfYear < slot.start + 30) {
       const day = dayOfYear - slot.start + 1
-      return {kind: 'month', month: slot.month, day, tenday: Math.ceil(day / 10)}
+      return {kind: 'month' as const, month: slot.month, day, tenday: Math.ceil(day / 10)}
     }
   }
 }
 
 /** Harptos as a day calendar: the year in order, festival days between months, Shieldmeet in years divisible by four. */
-const harptos = {
+const harptos: import('../../src/content/days').DayCalendarDefinition = {
   id: 'harptos',
   slots: MONTHS.flatMap(month => [{id: month.id, days: 30}, ...FESTIVALS.filter(f => f.after === month.number).map(f => ({id: f.id, days: f.leapOnly ? 0 : 1, leapDays: f.leapOnly ? 1 : 0, intercalary: true}))]),
   leap: [{every: 4, leap: true}],
@@ -95,11 +95,11 @@ describe('the Calendar of Harptos', () => {
       expect(h.daysInYear(year)).toBe(daysInYear(year))
       for (let dayOfYear = 1; dayOfYear <= daysInYear(year); dayOfYear++, n++) {
         const theirs = dateOfDay(year, dayOfYear), ours = h.date(n)
-        const same = ours.year === year && ours.dayOfYear === dayOfYear && (theirs.kind === 'festival'
-          ? ours.intercalary && ours.slotId === theirs.festival.id && ours.weekday === undefined
-          : !ours.intercalary && ours.slotId === theirs.month.id && ours.day === theirs.day && ours.week === theirs.tenday && ours.weekday === (theirs.day - 1) % 10)
+        const same = ours.year === year && ours.dayOfYear === dayOfYear && (theirs!.kind === 'festival'
+          ? ours.intercalary && ours.slotId === theirs!.festival!.id && ours.weekday === undefined
+          : !ours.intercalary && ours.slotId === theirs!.month!.id && ours.day === theirs!.day && ours.week === theirs!.tenday && ours.weekday === (theirs!.day - 1) % 10)
         if (!same) throw new Error(`${year} DR day ${dayOfYear}: ${JSON.stringify(ours)} against ${JSON.stringify(theirs)}`)
-        if (theirs.kind === 'festival') festivals++
+        if (theirs!.kind === 'festival') festivals++
       }
     }
     expect(festivals).toBe(1511 * 5 + 378)
@@ -115,8 +115,8 @@ describe('the Calendar of Harptos', () => {
   })
   test('days go on the world\'s year axis and into a time index', () => {
     const dr = fictionalTimeSystem('dr', {en: 'Dale Reckoning'}, {id: 'dr', label: {en: 'DR'}, era: {en: 'DR'}, epochOffset: 1489}).calendars[0]
-    for (const year of [-100, 0, 1372, 1489, 1500]) expect(dayToAxis(h, h.yearStart(year))).toBe(yearToAxis(dr, year))
-    const day = (year, slot, d) => h.dayNumber({year, slot, day: d})
+    for (const year of [-100, 0, 1372, 1489, 1500]) expect(dayToAxis(h, h.yearStart(year))).toBe(yearToAxis(dr as Parameters<typeof yearToAxis>[0], year))
+    const day = (year: number, slot: string, d: number) => h.dayNumber({year, slot, day: d})
     const events = [
       {id: 'siege', time: dayInterval(h, day(1372, 'month-ches', 3), day(1372, 'month-tarsakh', 12))},
       {id: 'feast', time: dayInterval(h, day(1372, 'festival-greengrass', 1))},
@@ -132,7 +132,7 @@ describe('the Calendar of Harptos', () => {
 describe('a calendar that is not 365 days long', () => {
   // Eleven months of 33 days and four festival days (367 days); one more festival day every 6th year, except every
   // 30th; a six-day week that skips festival days.
-  const definition = {
+  const definition: import('../../src/content/days').DayCalendarDefinition = {
     id: 'eleven',
     slots: [
       {id: 'thaw', days: 33}, {id: 'seed', days: 33}, {id: 'spring-rite', days: 1, intercalary: true}, {id: 'rain', days: 33}, {id: 'bloom', days: 33},
@@ -147,7 +147,7 @@ describe('a calendar that is not 365 days long', () => {
   }
   const c = createDayCalendar(definition)
   test('a day-by-day count over 420 years agrees with every date, weekday and day number', () => {
-    const naiveLeap = year => ((year % 6) + 6) % 6 === 0 && ((year % 30) + 30) % 30 !== 0
+    const naiveLeap = (year: number) => ((year % 6) + 6) % 6 === 0 && ((year % 30) + 30) % 30 !== 0
     let n = c.yearStart(-200), weekday = null, counted = 0, festival = 0
     for (let year = -200; year < 220; year++) {
       expect(c.daysInYear(year)).toBe(367 + (naiveLeap(year) ? 1 : 0))
@@ -159,7 +159,7 @@ describe('a calendar that is not 365 days long', () => {
           if (d.year !== year || d.slot !== slot || d.day !== day || d.dayOfYear !== dayOfYear || d.intercalary !== !!s.intercalary) throw new Error(`day ${n}: ${JSON.stringify(d)}`)
           if (s.intercalary) {if (d.weekday !== undefined) throw new Error(`festival ${n} has a weekday`); festival++}
           else {
-            if (weekday !== null && d.weekday !== (weekday + 1) % 6) throw new Error(`day ${n}: weekday ${d.weekday} after ${weekday}`)
+            if (weekday !== null && d.weekday !== (weekday! + 1) % 6) throw new Error(`day ${n}: weekday ${d.weekday} after ${weekday}`)
             weekday = d.weekday; counted++
           }
           if (c.dayNumber({year, slot: s.id, day}) !== n || axisToDay(c, dayToAxis(c, n)) !== n) throw new Error(`day ${n} back`)

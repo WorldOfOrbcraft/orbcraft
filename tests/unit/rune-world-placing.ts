@@ -8,15 +8,20 @@ const DIRS = {
   n: [0, 1], ne: [Math.SQRT1_2, Math.SQRT1_2], e: [1, 0], se: [Math.SQRT1_2, -Math.SQRT1_2],
   s: [0, -1], sw: [-Math.SQRT1_2, -Math.SQRT1_2], w: [-1, 0], nw: [-Math.SQRT1_2, Math.SQRT1_2],
 }
-const polygonsOf = geometry => geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
-function extentOf(geometry) {
+type Region = import('../../src/content/types').Region
+type Shape = Region['geometry']
+type Place = {id: string; region: string; where: 'centre' | {stacked: string} | {beside: string; side: keyof typeof DIRS; km: number} | {across: number; up: number}}
+type Placement = {position: [number, number]; level?: number; pulledIn: boolean}
+
+const polygonsOf = (geometry: Shape) => geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+function extentOf(geometry: Shape) {
   const e = [Infinity, Infinity, -Infinity, -Infinity]
   for (const polygon of polygonsOf(geometry)) for (const [x, y] of polygon[0]) {
     e[0] = Math.min(e[0], x); e[1] = Math.min(e[1], y); e[2] = Math.max(e[2], x); e[3] = Math.max(e[3], y)
   }
   return e
 }
-function inside(geometry, [x, y]) {
+function inside(geometry: Shape, [x, y]: [number, number]) {
   let count = 0
   for (const polygon of polygonsOf(geometry)) for (const ring of polygon) for (let i = 0; i < ring.length - 1; i++) {
     const [ax, ay] = ring[i], [bx, by] = ring[i + 1]
@@ -24,23 +29,23 @@ function inside(geometry, [x, y]) {
   }
   return count % 2 === 1
 }
-export function placeAll(places, regions, unitKm) {
+export function placeAll(places: Place[], regions: Region[], unitKm: number) {
   const regionById = new Map(regions.map(region => [region.id, region]))
   const centre = new Map()
-  const centreOf = id => {
+  const centreOf = (id: string) => {
     let c = centre.get(id)
     if (!c) {
       const region = regionById.get(id)
       if (!region) throw Error(`placing: no region ${id}`)
-      const p = regionLabelPoint(region).point
+      const p = regionLabelPoint(region)!.point
       centre.set(id, c = [p[0], p[1]])
     }
     return c
   }
   const byId = new Map(places.map(place => [place.id, place]))
-  const out = new Map()
+  const out = new Map<string, Placement>()
   const visiting = new Set()
-  const place = id => {
+  const place = (id: string): Placement => {
     const done = out.get(id)
     if (done) return done
     const item = byId.get(id)
@@ -50,12 +55,12 @@ export function placeAll(places, regions, unitKm) {
     const region = regionById.get(item.region)
     if (!region) throw Error(`placing: no region ${item.region} for ${id}`)
     const where = item.where
-    let result
+    let result: Placement
     if (typeof where === 'object' && 'stacked' in where) {
       const base = place(where.stacked)
       result = {position: base.position, level: (base.level ?? 0) + 1, pulledIn: false}
     } else {
-      let point
+      let point: [number, number]
       if (where === 'centre') {
         const c = centreOf(item.region)
         point = [c[0], c[1]]
@@ -84,7 +89,7 @@ export function placeAll(places, regions, unitKm) {
 }
 
 /** The same descriptions in `/content/placing` form. */
-export const toDescribed = places => places.map(p => ({
+export const toDescribed = (places: Place[]) => places.map(p => ({
   id: p.id, region: p.region,
   where: p.where === 'centre' ? {kind: 'centre'} : 'stacked' in p.where ? {kind: 'stacked', on: p.where.stacked}
     : 'beside' in p.where ? {kind: 'beside', of: p.where.beside, bearing: p.where.side, distanceM: p.where.km * 1000} : {kind: 'tenths', across: p.where.across, up: p.where.up},
@@ -99,12 +104,12 @@ export function syntheticWorld(cells = 12, perRegion = 25, seed = 3) {
   // Wobbly quadrilaterals with a notch, so some described points fall outside and get pulled in.
   for (let i = 0; i < cells; i++) for (let j = 0; j < cells; j++) {
     const x = i * size, y = j * size, n = 10 + rnd() * 30
-    regions.push({id: `r${i}-${j}`, name: {en: `Region ${i}-${j}`, zh: `区${i}-${j}`}, geometry: {type: 'Polygon', coordinates: [[
+    regions.push({id: `r${i}-${j}`, name: {en: `Region ${i}-${j}`, zh: `区${i}-${j}`}, geometry: {type: 'Polygon' as const, coordinates: [[
       [x, y], [x + size, y], [x + size, y + size / 2 - n / 2], [x + size - n, y + size / 2], [x + size, y + size / 2 + n / 2], [x + size, y + size], [x, y + size], [x, y],
     ]]}})
   }
-  const places = []
-  const sides = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
+  const places: Place[] = []
+  const sides: (keyof typeof DIRS)[] = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
   for (const region of regions) {
     const first = `${region.id}:0`
     places.push({id: first, region: region.id, where: 'centre'})

@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -30,7 +30,7 @@ test('the existing entries take nothing of /content/model', async () => {
   for (const [entry, symbols] of [
     ['./content', ['parseContentPack']], ['./content', ['parseContentPack', 'auditContentPack']], ['./content', ['outlineContentPack', 'fillContentOutline']],
     ['./content', ['buildSearchIndex', 'searchDocumentsOf']], ['./content', ['formatTime', 'defineWorld']], ['./content/frames', ['frameToParent', 'frameConverter']],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of ALL) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
   }

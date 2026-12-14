@@ -6,7 +6,7 @@ import {matchZoom, registeredProjections} from '../../src/index.ts'
 // with the module's `definition` gives the same zoom as with the registered id, before and after `register()`, both
 // ways round. Only an id that is neither one of the nine known without definitions nor registered throws.
 const camera = {longitude: 30, latitude: 40, zoom: 2.5}
-const lazy = ['robinson', 'van-der-grinten', 'eckert-4', 'loximuthal']
+const lazy: import('../../src/core/types').ProjectionId[] = ['robinson', 'van-der-grinten', 'eckert-4', 'loximuthal']
 
 test('a definition stands in for a map that is not registered', async () => {
   for (const id of lazy) {
@@ -24,7 +24,7 @@ test('a definition stands in for a map that is not registered', async () => {
 })
 
 test('the nine maps known without their definitions need neither', () => {
-  for (const id of ['equal-earth', 'orthographic', 'equirectangular', 'natural-earth', 'mercator', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic']) {
+  for (const id of ['equal-earth', 'orthographic', 'equirectangular', 'natural-earth', 'mercator', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic'] as const) {
     expect(Number.isFinite(matchZoom('equal-earth', id, camera))).toBe(true)
   }
 })

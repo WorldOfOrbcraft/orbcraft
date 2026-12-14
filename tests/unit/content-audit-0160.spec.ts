@@ -6,21 +6,21 @@ import {buildSearchIndex, searchDocumentsOf} from '../../src/content/search.ts'
 import {validateContentPack} from '../../src/content/pack.ts'
 
 // #92/#99 (verbatim quotations, site objects, orphans) and #86 (a claim about a whole region layer); docs/data-0160.md.
-const square = (id, x) => ({id, name: {en: id, zh: id}, geometry: {type: 'Polygon', coordinates: [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]]}})
+const square = (id: string, x: number) => ({id, name: {en: id, zh: id}, geometry: {type: 'Polygon' as const, coordinates: [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]]}})
 function pack(extra = {}) {
   return {
-    format: 'orbcraft.content/v1', id: 'p', version: '1', producer: 'p', generatedAt: '2026-12-11T00:00:00Z', license: 'test', title: {en: 'p', zh: 'p'},
+    format: 'orbcraft.content/v1' as const, id: 'p', version: '1' as const, producer: 'p', generatedAt: '2026-12-11T00:00:00Z', license: 'test' as const, title: {en: 'p', zh: 'p'},
     sources: [{id: 's', title: 'Source'}],
     claims: [
-      {id: 'quote', subject: 'p:place:arkham', statement: {en: '“a witch-haunted old town”'}, nature: 'editorial', confidence: 'high', links: [{sourceId: 's', relation: 'supports'}]},
-      {id: 'drawn', subject: 'map', statement: {en: 'Drawn by the editors', zh: '编者绘制'}, nature: 'illustrative', confidence: 'low', links: [{sourceId: 's', relation: 'contextualizes'}]},
-      {id: 'turf', subject: 'turf', statement: {en: 'Turf is an overlay', zh: '地盘是叠加层'}, nature: 'illustrative', confidence: 'low', links: [{sourceId: 's', relation: 'contextualizes'}]},
-      {id: 'layer', subject: 'regionLayers/realms', statement: {en: 'The realms are drawn', zh: '诸国为绘制'}, nature: 'illustrative', confidence: 'low', links: [{sourceId: 's', relation: 'contextualizes'}]},
-      {id: 'named', subject: 'p:layer:realms', statement: {en: 'The realms', zh: '诸国'}, nature: 'illustrative', confidence: 'low', links: [{sourceId: 's', relation: 'contextualizes'}]},
+      {id: 'quote', subject: 'p:place:arkham', statement: {en: '“a witch-haunted old town”'}, nature: 'editorial' as const, confidence: 'high' as const, links: [{sourceId: 's', relation: 'supports' as const}]},
+      {id: 'drawn', subject: 'map', statement: {en: 'Drawn by the editors', zh: '编者绘制'}, nature: 'illustrative' as const, confidence: 'low' as const, links: [{sourceId: 's', relation: 'contextualizes' as const}]},
+      {id: 'turf', subject: 'turf', statement: {en: 'Turf is an overlay', zh: '地盘是叠加层'}, nature: 'illustrative' as const, confidence: 'low' as const, links: [{sourceId: 's', relation: 'contextualizes' as const}]},
+      {id: 'layer', subject: 'regionLayers/realms', statement: {en: 'The realms are drawn', zh: '诸国为绘制'}, nature: 'illustrative' as const, confidence: 'low' as const, links: [{sourceId: 's', relation: 'contextualizes' as const}]},
+      {id: 'named', subject: 'p:layer:realms', statement: {en: 'The realms', zh: '诸国'}, nature: 'illustrative' as const, confidence: 'low' as const, links: [{sourceId: 's', relation: 'contextualizes' as const}]},
     ],
     entities: [
-      {id: 'arkham', ref: 'p:place:arkham', type: 'place', name: {en: 'Arkham', zh: '阿卡姆'}, claims: ['quote']},
-      {id: 'story', ref: 'p:work:story', type: 'work', name: {en: 'The Story', zh: '故事'}, body: {en: 'Ph’nglui mglw’nafh'}, claims: ['quote']},
+      {id: 'arkham', ref: 'p:place:arkham', type: 'place' as const, name: {en: 'Arkham', zh: '阿卡姆'}, claims: ['quote']},
+      {id: 'story', ref: 'p:work:story', type: 'work' as const, name: {en: 'The Story', zh: '故事'}, body: {en: 'Ph’nglui mglw’nafh'}, claims: ['quote']},
     ],
     regionLayers: [{id: 'realms', title: {en: 'Realms', zh: '诸国'}, regions: [square('a', 0), square('b', 1)], claims: ['layer', 'named', 'drawn', 'turf']}],
     ...extra,
@@ -37,9 +37,9 @@ test('defaults: quotes want a translation, site objects dangle, every unlinked e
 })
 
 test('verbatim claims and texts, declared site objects, a layer ref, chosen orphans', () => {
-  const p = pack()
+  const p: import('../../src/content/types').ContentPack = pack()
   p.claims[0] = {...p.claims[0], verbatim: true}
-  p.regionLayers[0] = {...p.regionLayers[0], ref: 'p:layer:realms'}
+  p.regionLayers![0] = {...p.regionLayers![0], ref: 'p:layer:realms'}
   const frozen = JSON.stringify(p)
   const audit = auditContentPack(p, {
     verbatim: (text, path, field) => path === 'entities/p:work:story' && field === 'body',
@@ -62,10 +62,10 @@ test('verbatim claims and texts, declared site objects, a layer ref, chosen orph
 test('regionLayerRef, and the layer ref in search documents', () => {
   expect(regionLayerRef({id: 'realms'})).toBe('regionLayers/realms')
   expect(regionLayerRef({id: 'realms', ref: 'p:layer:realms'})).toBe('p:layer:realms')
-  const p = pack()
-  expect(searchDocumentsOf(p).find(d => d.kind === 'region-layer').ref).toBe('regionLayers/realms')
-  p.regionLayers[0] = {...p.regionLayers[0], ref: 'p:layer:realms'}
-  expect(searchDocumentsOf(p).find(d => d.kind === 'region-layer').ref).toBe('p:layer:realms')
+  const p: import('../../src/content/types').ContentPack = pack()
+  expect(searchDocumentsOf(p).find(d => d.kind === 'region-layer')!.ref).toBe('regionLayers/realms')
+  p.regionLayers![0] = {...p.regionLayers![0], ref: 'p:layer:realms'}
+  expect(searchDocumentsOf(p).find(d => d.kind === 'region-layer')!.ref).toBe('p:layer:realms')
   expect(buildSearchIndex(searchDocumentsOf(p))).toBeTruthy()
 })
 
@@ -74,7 +74,7 @@ test('regionLayerRef, and the layer ref in search documents', () => {
 const LOVECRAFT = 'D:/repo/lovecraft-atlas/public/data/lovecraft-atlas.pack.json'
 test.skipIf(!existsSync(LOVECRAFT))('lovecraft-atlas: quotations and works', () => {
   // The site marks its quotations verbatim itself since it took 0.17.0: take the marks off to audit the pack as it was.
-  const read = JSON.parse(readFileSync(LOVECRAFT, 'utf8'))
+  const read: import('../../src/content/types').ContentPack = JSON.parse(readFileSync(LOVECRAFT, 'utf8'))
   const p = {...read, claims: read.claims.map(({verbatim, ...c}) => c)}
   const before = auditContentPack(p)
   expect(before.issueCounts['missing-translation']).toBeGreaterThan(0)

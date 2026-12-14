@@ -10,14 +10,14 @@ import {brotliDecompressSync} from 'node:zlib'
 // the licensing record, content guards — and orbcraft-site. Needs `bun run build:lib` (dist), as the other tests.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const site = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
-const bundler = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
+const site: typeof import('../../src/site') = await import(pathToFileURL(join(root, pkg.exports['./site'].import)).href)
+const bundler: typeof import('../../src/bundler') = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
 
-function scratch(prefix) {
+function scratch(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-function write(dir, files) {
+function write(dir: string, files: Record<string, string | Uint8Array>) {
   for (const [path, body] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), {recursive: true}); writeFileSync(join(dir, path), body) }
 }
 // A built site: hashed assets (a script, a stylesheet, a .bin region file), unhashed content, data, the page.
@@ -51,7 +51,7 @@ describe('vercel.json sources, read as Vercel reads them', () => {
   test('routeVercel: files first, then the first rewrite whose conditions hold; headers of every rule', () => {
     const config = site.vercelSiteConfig({extensions: ['js', 'css', 'bin']})
     const files = new Set(['/index.html', '/assets-br/index-AbCdEf12.js', '/assets-identity/index-AbCdEf12.js', '/assets/logo-Qw3rTy12.png'])
-    const exists = path => files.has(path)
+    const exists = (path: string) => files.has(path)
     const br = site.routeVercel(config, {path: '/assets/index-AbCdEf12.js', headers: brotli}, exists)
     expect(br).toMatchObject({status: 200, file: '/assets-br/index-AbCdEf12.js'})
     expect(br.headers).toMatchObject({'content-encoding': 'br', vary: 'Accept-Encoding', 'cache-control': site.IMMUTABLE})
@@ -76,17 +76,17 @@ describe('vercelSiteConfig and lintVercelConfig', () => {
       write(join(dir, 'dist'), BUILD)
       const config = {root: dir, vercel: {buildCommand: 'bun run build && orbcraft-site precompress', precompressed: ['/assets', {path: '/content', hashed: false}]}, routes: ['/', '/entries/x?lang=en']}
       const results = await site.precompressSite(config)
-      expect(results.map(r => [r.path, r.result.files.map(f => f.path)])).toEqual([
+      expect(results.map(r => [r.path, r.result!.files.map(f => f.path)])).toEqual([
         ['/assets', ['index-AbCdEf12.js', 'index-XyZ12345.css', 'territory-Dv3X1ga8.bin']],
         ['/content', ['manifest.json']],
       ])
-      const bin = results[0].result.files.find(file => file.path.endsWith('.bin'))
-      expect(bin.brotli).toBeLessThan(bin.bytes / 10)
-      const vercel = site.siteVercelConfig(config)
+      const bin = results[0].result!.files.find(file => file.path.endsWith('.bin'))
+      expect(bin!.brotli).toBeLessThan(bin!.bytes / 10)
+      const vercel = site.siteVercelConfig(config)!
       const files = site.listOutput(join(dir, 'dist'))
       expect(site.lintVercelConfig(vercel, {files, routes: config.routes})).toEqual([])
       // Content is not hashed: no-cache, not immutable.
-      expect(site.routeVercel(vercel, {path: '/content/manifest.json', headers: brotli}, path => files.includes(path)).headers)
+      expect(site.routeVercel(vercel, {path: '/content/manifest.json', headers: brotli}, (path: string) => files.includes(path)).headers)
         .toMatchObject({'cache-control': 'no-cache', 'content-encoding': 'br'})
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
@@ -115,15 +115,15 @@ describe('vercelSiteConfig and lintVercelConfig', () => {
     const issues = site.lintVercelConfig(site.vercelSiteConfig(), {files})
     expect(issues).toHaveLength(1)
     // 0.19.0 (#143): a folder not yet precompressed is one warning that says what to run, not an error.
-    expect(issues[0]).toMatchObject({severity: 'warning'})
+    expect(issues[0]).toMatchObject({severity: 'warning' as const})
     expect(issues[0].message).toMatch(/^\/assets is not precompressed: run orbcraft-site precompress/)
   })
   test('options: spa routes, hashed and data folders, extra keys', () => {
     const config = site.vercelSiteConfig({spa: ['/entries/:id'], hashed: ['/fonts'], data: ['/data', '/tiles'], framework: null, extra: {cleanUrls: false}})
     expect(config.framework).toBeUndefined()
     expect(config.cleanUrls).toBe(false)
-    expect(config.rewrites.at(-1)).toEqual({source: '/entries/:id', destination: '/index.html'})
-    const exists = path => path === '/index.html'
+    expect(config.rewrites!.at(-1)).toEqual({source: '/entries/:id', destination: '/index.html'})
+    const exists = (path: string) => path === '/index.html'
     expect(site.routeVercel(config, {path: '/fonts/a-12345678.woff2'}, () => true).headers['cache-control']).toBe(site.IMMUTABLE)
     expect(site.routeVercel(config, {path: '/tiles/1/2/3.pbf'}, () => true).headers['cache-control']).toBe('no-cache')
     expect(site.routeVercel(config, {path: '/other'}, exists).status).toBe(404)
@@ -188,10 +188,10 @@ describe('serveVercel', () => {
       write(join(dir, 'dist'), BUILD)
       const config = {root: dir}
       await site.precompressSite(config)
-      const server = await site.serveVercel({dir: join(dir, 'dist'), config: site.siteVercelConfig(config)})
+      const server = await site.serveVercel({dir: join(dir, 'dist'), config: site.siteVercelConfig(config)!})
       served.push(server)
       expect(server.port).toBeGreaterThan(0)
-      const get = (path, headers) => fetch(server.origin + path, {headers, decompress: false})
+      const get = (path: string, headers: { 'accept-encoding': string; }) => fetch(server.origin + path, {headers, decompress: false})
       const br = await get('/assets/index-AbCdEf12.js', brotli)
       expect(br.headers.get('content-encoding')).toBe('br')
       expect(br.headers.get('cache-control')).toBe(site.IMMUTABLE)
@@ -217,7 +217,7 @@ describe('serveVercel', () => {
 })
 
 describe('licensing record', () => {
-  const record = {site: 'Atlas of Somewhere', checked: '2026-12-11', conclusion: 'Permitted under the fan content policy.',
+  const record: import('../../src/site').LicensingRecord = {site: 'Atlas of Somewhere', checked: '2026-12-11', conclusion: 'Permitted under the fan content policy.',
     sources: [
       {title: 'Fan content policy', url: 'https://example.org/policy', accessed: '2026-12-11', quote: 'You can use our IP to make Fan Content', robots: 'allowed', use: 'terms relied on'},
       {title: 'A wiki', url: 'https://wiki.example.org/', accessed: '2026-12-11', robots: 'unreadable', use: 'not fetched'},
@@ -228,10 +228,10 @@ describe('licensing record', () => {
     expect(text).toContain('“You can use our IP to make Fan Content”')
     expect(site.checkLicensing(text)).toEqual([])
     expect(() => site.licensingTemplate({...record, checked: '11 Dec'})).toThrow(/YYYY-MM-DD/)
-    expect(() => site.licensingTemplate({...record, sources: [{...record.sources[0], robots: 'maybe'}]})).toThrow(/robots/)
+    expect(() => site.licensingTemplate({...record, sources: [{...record.sources[0], robots: 'maybe' as import('../../src/site').RobotsResult}]})).toThrow(/robots/)
   })
   test('missing fields and long quotations are reported, in prose as in the table', () => {
-    const messages = text => site.checkLicensing(text).map(issue => `${issue.severity} ${issue.message}`)
+    const messages = (text: string) => site.checkLicensing(text).map(issue => `${issue.severity} ${issue.message}`)
     expect(messages('# Licensing\n\nAll fine.\n')).toEqual([
       'error no link to a source or policy (http(s) URL)',
       'error no access date (YYYY-MM-DD beside "accessed" or "checked")',
@@ -265,7 +265,7 @@ describe('checkers and content guards', () => {
       site.registerSiteChecker({name: 'shared', run: () => [{checker: 'shared', severity: 'warning', message: 'from a package of checks'}]})
       try {
         report = await site.runSiteChecks(config, {only: ['vercel-json', 'shared']})
-        expect(report).toMatchObject({ok: true, ran: ['vercel-json', 'shared'], issues: [{checker: 'shared', severity: 'warning'}]})
+        expect(report).toMatchObject({ok: true, ran: ['vercel-json', 'shared'], issues: [{checker: 'shared', severity: 'warning' as const}]})
       } finally { site.unregisterSiteChecker('shared') }
       await expect(site.runSiteChecks(config, {only: ['nope']})).rejects.toThrow(/no checker "nope"/)
       // A checker that throws is reported, not fatal.
@@ -282,7 +282,7 @@ describe('orbcraft-site', () => {
     try {
       write(dir, {'site.config.mjs': `export default {routes: ['/', '/about'], licensing: false, vercel: {buildCommand: 'bun run build && orbcraft-site precompress'}}\n`, 'package.json': '{}'})
       write(join(dir, 'dist'), BUILD)
-      const run = (...args) => spawnSync(process.execPath, [join(root, 'scripts/site.mjs'), ...args], {cwd: dir, encoding: 'utf8'})
+      const run = (...args: string[]) => spawnSync(process.execPath, [join(root, 'scripts/site.mjs'), ...args], {cwd: dir, encoding: 'utf8'})
       expect(run('vercel', '--check').status).toBe(1)
       expect(run('vercel').stdout).toContain('vercel.json written')
       expect(run('vercel', '--check').status).toBe(0)
@@ -328,10 +328,19 @@ describe('runSmoke', () => {
     } finally { rmSync(dir, {recursive: true, force: true}) }
   }, 120000)
   test('a browser that does not close is ended through ./perf (closeBrowser)', async () => {
-    const calls = []
-    const page = {on() {}, goto: async () => ({status: () => 200}), waitForTimeout: async () => {}, close: async () => {}}
-    const browser = {newContext: async () => ({newPage: async () => page, close: async () => {}})}
-    const perf = {launchBrowser: async () => browser, closeBrowser: async (b, options) => { calls.push([b === browser, options]); return {closed: false, killed: true} }}
+    const calls: unknown[] = []
+    const unexpected = (): never => {throw new Error('Unexpected action during shutdown test')}
+    const page: import('../../src/site/smoke').SmokePage = {
+      on() {}, goto: async () => ({status: () => 200}), waitForTimeout: async () => {}, close: async () => {},
+      mouse: {move: unexpected, click: unexpected, down: unexpected, up: unexpected, wheel: unexpected},
+      keyboard: {press: unexpected}, locator: unexpected, evaluate: unexpected, getByText: unexpected,
+      waitForSelector: unexpected, waitForFunction: unexpected, screenshot: unexpected,
+    }
+    const browser = {
+      newContext: async () => ({newPage: async () => page, close: async () => {}}),
+      close: async () => { throw new Error('Expected closeBrowser to manage shutdown') },
+    }
+    const perf = {launchBrowser: async () => browser, closeBrowser: async (b: unknown, options: unknown) => { calls.push([b === browser, options]); return {closed: false, killed: true} }}
     const report = await site.runSmoke({origin: 'http://127.0.0.1:9', routes: ['/'], perf, closeTimeoutMs: 50, settleMs: 0})
     expect(report).toMatchObject({ok: true, closed: {closed: false, killed: true}})
     expect(calls).toEqual([[true, {timeoutMs: 50}]])

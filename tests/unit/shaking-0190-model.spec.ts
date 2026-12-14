@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -19,10 +19,10 @@ async function bundle(entry, symbols) {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gz = text => gzipSync(text, {level: 9}).length
+const gz = (text: string) => gzipSync(text, {level: 9}).length
 // Text that only the new code holds.
 const MARKS = {
-  placing: 'is described through itself', describers: 'its label point', evidence: 'orbcraft.evidence-manifest/v1', section: '"below"',
+  placing: 'is described through itself', describers: 'its label point', evidence: 'orbcraft.evidence-manifest/v1' as const, section: '"below"',
   descriptions: 'Worked out by the editors', pointers: 'unknown source', span: 'the relative ends cross'
 }
 
@@ -31,7 +31,7 @@ test('existing imports take nothing of the new code they do not use', async () =
     ['./content', ['parseContentPack']], ['./content', ['outlineContentPack', 'fillContentOutline']], ['./content', ['auditContentPack']],
     ['./content', ['splitContentPack', 'contentPackManifest']], ['./content/frames', ['frameToParent', 'frameConverter']], ['./content/frames', ['nestedLayout', 'frameTree']],
     ['./content/model', ['formatLocator', 'formatRelativeTime']], ['./react/model', ['NestingDiagram']], ['./react/model', ['PlacementLegend']],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of [MARKS.placing, MARKS.describers, MARKS.evidence, MARKS.section, MARKS.descriptions, MARKS.span]) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
   }

@@ -5,7 +5,8 @@ import {shownShare} from '../../src/overlays/viewShare.ts'
 import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame, cones} from '../../src/core/framesConic.ts'
 import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {CONIC, READING, TRANSVERSE, runCorpus, runPolarCorpus} from './frame-corpus.ts'
-import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {projectionFrames as registeredFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+const projectionFrames = registeredFrames as import('../../src/core/frames').ProjectionFrame[]
 
 // The frames that read their own bounds (`FrameReading`): the three conic maps of d3-geo, with any standard parallels,
 // and transverse Mercator, whose sphere d3 turns a quarter turn more than `rotate()` reports (docs/frames-more-0155.md).
@@ -13,9 +14,9 @@ import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.t
 beforeAll(() => registerProjectionFrame(...Object.values(READING)))
 afterAll(() => {for (const frame of Object.values(READING)) projectionFrames.splice(projectionFrames.indexOf(frame), 1)})
 const RAD = Math.PI / 180
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
-const framed = (projection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
-const capAt = (lon, lat, r) => {
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
+const capAt = (lon: number, lat: number, r: number) => {
   const c = Math.cos(lat * RAD)
   return Float64Array.of(c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD), r, Math.cos(r), Math.sin(r))
 }
@@ -23,26 +24,26 @@ const KINDS = [
   ['conformal', conicConformalFrame, geoConicConformalRaw, geoConicConformal, cones.conformal],
   ['equal-area', conicEqualAreaFrame, geoConicEqualAreaRaw, geoConicEqualArea, cones.equalArea],
   ['equidistant', conicEquidistantFrame, geoConicEquidistantRaw, geoConicEquidistant, cones.equidistant],
-]
-const PARALLELS = [[30, 30], [0, 60], [20, 50], [-10, 70], [-60, -20], [-35, -35], [45, 89], [-80, 10], [5, 6]]
+] as const
+const PARALLELS: [number, number][] = [[30, 30], [0, 60], [20, 50], [-10, 70], [-60, -20], [-35, -35], [45, 89], [-80, 10], [5, 6]]
 const identity = Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1)
-const tany = y => Math.tan((Math.PI / 2 + y) / 2)
+const tany = (y: number) => Math.tan((Math.PI / 2 + y) / 2)
 /** ρ0, the apex of each kind of cone above the origin of the formula, as d3 makes it of the parallels in radians. */
-function rho0Of(kind, y0, y1) {
+function rho0Of(kind: string, y0: number, y1: number) {
   const n = nOf(kind, y0, y1)
   if (kind === 'conformal') return Math.cos(y0) * Math.pow(tany(y0), n) / n
   if (kind === 'equal-area') return Math.sqrt(1 + Math.sin(y0) * (2 * n - Math.sin(y0))) / n
   return Math.cos(y0) / n + y0
 }
 /** n of each kind of cone, as d3 makes it of the parallels in radians. */
-function nOf(kind, y0, y1) {
+function nOf(kind: string, y0: number, y1: number) {
   if (kind === 'conformal') return y0 === y1 ? Math.sin(y0) : Math.log(Math.cos(y0) / Math.cos(y1)) / Math.log(tany(y1) / tany(y0))
   if (kind === 'equal-area') return (Math.sin(y0) + Math.sin(y1)) / 2
   return y0 === y1 ? Math.sin(y0) : (Math.cos(y0) - Math.cos(y1)) / (y1 - y0)
 }
 
 /** The box of a cap that keeps clear of the poles and the cut, as beyondFrame takes it: [west, east, least, most]. */
-function boxOf(cap) {
+function boxOf(cap: Float64Array<ArrayBuffer>) {
   const [x, y, z, , cos, sin] = cap
   const sz = Math.sqrt(Math.max(0, 1 - z * z)), least = -z >= cos ? -1 : z * cos - sz * sin, most = z >= cos ? 1 : z * cos + sz * sin
   const lon = Math.atan2(y, x), half = Math.asin(Math.min(1, sin / sz)) + 1e-9
@@ -53,7 +54,7 @@ describe('conic maps and transverse Mercator are known by their formula', () => 
   test('the formulas are d3-geo\'s to the bit, for any parallels; the culling\'s is the same moved to put the middle at 0', () => {
     for (const [, frame, d3Raw, , cone] of KINDS) {
       for (const [a, b] of PARALLELS) {
-        const mine = cone(a * RAD, b * RAD)?.raw, theirs = d3Raw(a * RAD, b * RAD), read = frame.read({parallels: () => [a, b]})
+        const mine = cone(a * RAD, b * RAD)?.raw, theirs = d3Raw(a * RAD, b * RAD), read = frame.read!({parallels: () => [a, b]} as import('d3-geo').GeoConicProjection)!
         expect(!!read).toBe(!!mine)
         if (!mine) {
           // d3 makes another map of these parallels: only where n is below its epsilon.
@@ -91,7 +92,7 @@ describe('conic maps and transverse Mercator are known by their formula', () => 
       for (const [a, b] of PARALLELS) {
         const raw = cone(a * RAD, b * RAD)?.raw
         if (!raw) continue
-        const n = nOf(kind, a * RAD, b * RAD), rho0 = rho0Of(kind, a * RAD, b * RAD), rho = phi => rho0 - raw(0, phi)[1]
+        const n = nOf(kind, a * RAD, b * RAD), rho0 = rho0Of(kind, a * RAD, b * RAD), rho = (phi: number) => rho0 - raw(0, phi)[1]
         let previous = Infinity, bad = 0
         const sign = Math.sign(rho(0))
         for (let i = -4000; i <= 4000; i++) {
@@ -115,27 +116,27 @@ describe('conic maps and transverse Mercator are known by their formula', () => 
   test('however the sphere is turned, with any parallels; and not turned on the canvas, mirrored, or another map', () => {
     for (const [kind, frame, , make] of KINDS) {
       for (const parallels of PARALLELS) {
-        const reading = frame.read({parallels: () => parallels})
-        for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]]) {
+        const reading = frame.read!({parallels: () => parallels} as import('d3-geo').GeoConicProjection)!
+        for (const rotate of [[0, 0, 0], [-100, 0, 0], [40, -30, 0], [170, 25, 60]] as ([number, number] | [number, number, number])[]) {
           const view = sphereView(framed(make().parallels(parallels).rotate(rotate).scale(900).center([0, 20])))
           if (!reading) {expect(view?.frame ?? null).toBeNull(); continue}
-          expect([kind, view.frame.cylindrical, view.frame.monotone, !!view.frame.reading]).toEqual([kind, false, false, true])
+          expect([kind, view!.frame!.cylindrical, view!.frame!.monotone, !!view!.frame!.reading]).toEqual([kind, false, false, true])
         }
       }
       for (const other of [make().angle(1e-4), make().reflectX(true), make().reflectY(true), make().parallels([20, 50]).angle(-1e-4)]) {
         expect(sphereView(framed(other.rotate([-30, 10]).scale(900)))?.frame ?? null).toBeNull()
       }
       // A projection whose parallels are not those of its formula, and the formula without parallels to read.
-      const liar = geoProjection(frame.read({parallels: () => [20, 50]}).raw)
-      liar.parallels = () => [20, 51]
+      const liar = geoProjection(frame.read!({parallels: () => [20, 50]} as import('d3-geo').GeoConicProjection)!.raw)
+      Object.assign(liar, {parallels: () => [20, 51]})
       expect(sphereView(framed(liar.rotate([-30, 10]).scale(900)))?.frame ?? null).toBeNull()
       expect(sphereView(framed(geoProjection(frame.raw).rotate([-30, 10]).scale(900)))?.frame ?? null).toBeNull()
     }
     // The equal-area conic of parallels symmetric about the equator is a cylindrical map, which is not registered.
     expect(sphereView(framed(geoConicEqualArea().parallels([-30, 30]).scale(900)))?.frame ?? null).toBeNull()
-    for (const rotate of [[0, 0], [-100, 0], [40, -30], [170, 25, 60], [10, 80, -45]]) {
+    for (const rotate of [[0, 0], [-100, 0], [40, -30], [170, 25, 60], [10, 80, -45]] as ([number, number] | [number, number, number])[]) {
       const view = sphereView(framed(geoTransverseMercator().rotate(rotate).scale(300)))
-      expect(view.frame.reading.raw).toBe(transverseMercatorFrame.raw)
+      expect(view!.frame!.reading!.raw).toBe(transverseMercatorFrame.raw)
     }
     for (const other of [geoTransverseMercator().angle(1e-4), geoTransverseMercator().reflectX(true), geoTransverseMercator().reflectY(true), geoMercator().angle(90), geoMercator().angle(-90)]) {
       expect(sphereView(framed(other.rotate([-30, 10]).scale(300)))?.frame ?? null).toBeNull()
@@ -145,9 +146,9 @@ describe('conic maps and transverse Mercator are known by their formula', () => 
   test('the turn of transverse Mercator is the one d3 applies: its marks are the poles of that turn', () => {
     // d3 adds 90° to the third angle it reports; the poles of the turned sphere it measures polygons against go with it.
     const view = sphereView(framed(geoTransverseMercator().rotate([-30, -40, 20]).scale(300)))
-    const unit = ([lon, lat]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
+    const unit = ([lon, lat]: [number, number]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)]
     const applied = unit(geoRotation([-30, -40, 110]).invert([0, -90])), reported = unit(geoRotation([-30, -40, 20]).invert([0, -90]))
-    for (let i = 0; i < 3; i++) expect(view.marks[i]).toBeCloseTo(applied[i], 12)
+    for (let i = 0; i < 3; i++) expect(view!.marks[i]).toBeCloseTo(applied[i], 12)
     expect(Math.hypot(...reported.map((v, i) => v - applied[i]))).toBeGreaterThan(1)
   })
 })
@@ -156,10 +157,10 @@ describe('beyondFrame of a conic and the transverse Mercator frame', () => {
   test('answers as the box of the cap does, at and across the sides, with peaks of sin nλ and cos nλ inside it', () => {
     const random = generator(20261211)
     let checked = 0, peaks = 0
-    const frameOf = (reading, sides) => ({rows: identity, cylindrical: false, monotone: false, raw: reading.raw, reach: -1, reading, left: -1e9, right: 1e9, top: 1e9, bottom: -1e9, ...sides})
+    const frameOf = (reading: import("../../src/core/frames").FrameReading, sides: { left: number; } | { right: number; } | { bottom: number; } | { top: number; }) => ({rows: identity, cylindrical: false, monotone: false, raw: reading.raw, reach: -1, reading, left: -1e9, right: 1e9, top: 1e9, bottom: -1e9, ...sides})
     for (const [kind, frame] of KINDS) {
       for (const [a, b] of PARALLELS) {
-        const reading = frame.read({parallels: () => [a, b]})
+        const reading = frame.read!({parallels: () => [a, b]} as import('d3-geo').GeoConicProjection)!
         if (!reading) continue
         const n = nOf(kind, a * RAD, b * RAD)
         for (let trial = 0; trial < 400; trial++) {
@@ -200,12 +201,12 @@ describe('beyondFrame of a conic and the transverse Mercator frame', () => {
     for (let v = 0; v < 240; v++) {
       const make = makers[v % makers.length], w = 300 + Math.floor(random() * 900), h = 200 + Math.floor(random() * 700)
       const projection = make().rotate([random() * 360 - 180, random() * 60 - 30, random() < 0.3 ? random() * 90 : 0]).scale(80 * 2 ** (random() * 6))
-      if (make !== geoTransverseMercator && random() < 0.7) {const a = random() * 160 - 80; projection.parallels([a, Math.max(-89, Math.min(89, a + (random() - 0.5) * 100))])}
+      if (make !== geoTransverseMercator && random() < 0.7) {const a = random() * 160 - 80; (projection as import('d3-geo').GeoConicProjection).parallels([a, Math.max(-89, Math.min(89, a + (random() - 0.5) * 100))])}
       projection.translate([w / 2, h / 2]).clipExtent([[0, 0], [w, h]])
       const view = sphereView(projection)
       if (!view?.frame) continue
       for (let k = 0; k < 40; k++) {
-        const centre = projection.invert([random() * w * 3 - w, random() * h * 3 - h])
+        const centre = projection.invert!([random() * w * 3 - w, random() * h * 3 - h])
         if (!centre || !centre.every(Number.isFinite)) continue
         const r = 10 ** (random() * 2.5 - 3.5), cap = capAt(centre[0], centre[1], r)
         if (!beyondFrame(view.frame, cap)) continue
@@ -215,7 +216,7 @@ describe('beyondFrame of a conic and the transverse Mercator frame', () => {
           const a = random() * 2 * Math.PI, d = r * Math.sqrt(random()), lat = centre[1] * RAD, lon = centre[0] * RAD
           const q = Math.asin(Math.sin(lat) * Math.cos(d) + Math.cos(lat) * Math.sin(d) * Math.cos(a))
           const l = lon + Math.atan2(Math.sin(a) * Math.sin(d) * Math.cos(lat), Math.cos(d) - Math.sin(lat) * Math.sin(q))
-          const [px, py] = projection([l / RAD, q / RAD])
+          const [px, py] = projection([l / RAD, q / RAD])!
           if (px >= 0 && px <= w && py >= 0 && py <= h) points++
         }
       }
@@ -226,21 +227,21 @@ describe('beyondFrame of a conic and the transverse Mercator frame', () => {
 
   test('the room on ρ and on x: a cap beyond a side by less than a part in 10¹² of the numbers is not beyond', () => {
     // The equidistant conic of one parallel, 30°: ρ is g - φ, and a cap's least x is ρ sin(n west) at its least ρ.
-    const reading = conicEquidistantFrame.read({parallels: () => [30, 30]}), y0 = 30 * RAD, n = Math.sin(y0), g = Math.cos(y0) / n + y0
+    const reading = conicEquidistantFrame.read!({parallels: () => [30, 30]} as import('d3-geo').GeoConicProjection)!, y0 = 30 * RAD, n = Math.sin(y0), g = Math.cos(y0) / n + y0
     const cap = capAt(30, 0, 0.05), [west, east, least, most] = boxOf(cap)
     const ra = Math.min(g - Math.asin(least), g - Math.asin(most)), rb = Math.max(g - Math.asin(least), g - Math.asin(most))
     const s0 = Math.min(Math.sin(n * west), Math.sin(n * east)), s1 = Math.max(Math.sin(n * west), Math.sin(n * east))
     const x0 = Math.min(ra * s0, rb * s0, ra * s1, rb * s1), room = 1e-12 * (Math.abs(g) + Math.abs(ra) + Math.abs(rb)) + 1e-12
-    const frameOf = (reading, sides) => ({rows: identity, cylindrical: false, monotone: false, raw: reading.raw, reach: -1, reading, left: -1e9, right: 1e9, top: 1e9, bottom: -1e9, ...sides})
+    const frameOf = (reading: import('../../src/core/frames').FrameReading | null, sides: Partial<Record<"left" | "right" | "top" | "bottom", number>>) => ({rows: identity, cylindrical: false, monotone: false, raw: reading!.raw, reach: -1, reading, left: -1e9, right: 1e9, top: 1e9, bottom: -1e9, ...sides})
     expect(beyondFrame(frameOf(reading, {right: x0 - room * 0.5}), cap)).toBe(false)
     expect(beyondFrame(frameOf(reading, {right: x0 - room * 2}), cap)).toBe(true)
     // Transverse Mercator: the least y of a cap is minus its eastern longitude, its largest x g at its most latitude. A
     // cap far east and far north, where the relative room is larger than the absolute part in 10¹².
     const tmCap = capAt(150, 75, 0.05), [tWest, tEast, tLeast, tMost] = boxOf(tmCap)
-    const tm = transverseMercatorFrame.read(), ry = 1e-12 * Math.max(Math.abs(tWest), Math.abs(tEast)) + 1e-12
+    const tm = transverseMercatorFrame.read!(geoTransverseMercator()), ry = 1e-12 * Math.max(Math.abs(tWest), Math.abs(tEast)) + 1e-12
     expect(beyondFrame(frameOf(tm, {top: -tEast - ry * 0.5}), tmCap)).toBe(false)
     expect(beyondFrame(frameOf(tm, {top: -tEast - ry * 2}), tmCap)).toBe(true)
-    const x1 = tm.raw(0, Math.asin(tMost))[0], rx = 1e-12 * Math.max(Math.abs(tm.raw(0, Math.asin(tLeast))[0]), Math.abs(x1)) + 1e-12
+    const x1 = tm!.raw(0, Math.asin(tMost))[0], rx = 1e-12 * Math.max(Math.abs(tm!.raw(0, Math.asin(tLeast))[0]), Math.abs(x1)) + 1e-12
     expect(beyondFrame(frameOf(tm, {left: x1 + rx * 0.5}), tmCap)).toBe(false)
     expect(beyondFrame(frameOf(tm, {left: x1 + rx * 2}), tmCap)).toBe(true)
     expect(ry).toBeGreaterThan(2.5e-12)
@@ -255,12 +256,12 @@ describe('beyondFrame of a conic and the transverse Mercator frame', () => {
     for (let v = 0; v < 120; v++) {
       const make = makers[v % makers.length], w = 300 + Math.floor(random() * 900), h = 200 + Math.floor(random() * 700)
       const projection = make().rotate([random() * 360 - 180, random() * 40 - 20]).scale(60 * 2 ** (random() * 3))
-      if (make !== geoTransverseMercator && random() < 0.5) {const a = random() * 120 - 60; projection.parallels([a, a + 20])}
+      if (make !== geoTransverseMercator && random() < 0.5) {const a = random() * 120 - 60; (projection as import('d3-geo').GeoConicProjection).parallels([a, a + 20])}
       projection.translate([w / 2, h / 2]).clipExtent([[0, 0], [w, h]])
-      const view = sphereView(projection), share = shownShare(view)
+      const view = sphereView(projection), share = shownShare(view!)
       if (!(share >= 0)) continue
       let inside = 0
-      for (const p of pts) {const q = projection(p); if (q && q[0] >= 0 && q[0] <= w && q[1] >= 0 && q[1] <= h) inside++}
+      for (const p of pts) {const q = projection(p as [number, number]); if (q && q[0] >= 0 && q[0] <= w && q[1] >= 0 && q[1] <= h) inside++}
       expect(Math.abs(share - inside / pts.length)).toBeLessThan(0.03)
       views++
     }

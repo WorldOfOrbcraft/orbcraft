@@ -8,11 +8,12 @@ import {WorkerRpc, LatestRequestGate, serveWorkerRpc} from '../../dist/render-wo
 import {setHeaders} from '../../dist/server.js'
 import {wrapAngle, wrapSigned, LatestRequest} from '../../dist/orbcraft.js'
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('retry gives every attempt its own deadline', async () => {
-  const signals = []
-  const value = await retry(async (attempt, signal) => {
+  const signals: AbortSignal[] = []
+  const value = await retry(async (attempt: number, signal?: AbortSignal) => {
+    if (!signal) throw Error("Expected timeout signal")
     signals.push(signal)
     if (attempt === 0) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
     return attempt
@@ -39,7 +40,7 @@ test('linkSignals follows any input and unlinks', () => {
 })
 
 test('throttle runs leading and one trailing call with the latest arguments', async () => {
-  const calls = [], at = []
+  const calls: unknown[] = [], at: number[] = []
   const fn = throttle(v => {calls.push(v); at.push(Date.now())}, 20)
   fn(1); fn(2); fn(3)
   expect(calls).toEqual([1])
@@ -56,7 +57,7 @@ test('throttle runs leading and one trailing call with the latest arguments', as
 })
 
 test('VectorAdmission waits until a demand fits every limit', async () => {
-  const admission = new VectorAdmission({bytes: 100, rows: 10})
+  const admission = new VectorAdmission<string>({bytes: 100, rows: 10})
   const a = await admission.acquire({bytes: 60, rows: 2})
   let granted = false
   const pending = admission.acquire({bytes: 50, rows: 1}).then(release => { granted = true; return release })
@@ -77,7 +78,7 @@ test('VectorAdmission waits until a demand fits every limit', async () => {
 })
 
 test('validateRangeResponse checks status, Content-Range, total and ETag', async () => {
-  const range = (status, headers) => new Response('x', {status, headers})
+  const range = (status: number, headers: HeadersInit) => new Response('x', {status, headers})
   expect(await validateRangeResponse(range(206, {'content-range': 'bytes 0-9/100', etag: '"a"'}), {start: 0, end: 9, etag: '"a"', total: 100}))
     .toEqual({start: 0, end: 9, total: 100, etag: '"a"', full: false})
   expect((await validateRangeResponse(range(200, {'content-length': '1'}), {start: 0, allowFull: true})).full).toBe(true)
@@ -88,7 +89,7 @@ test('validateRangeResponse checks status, Content-Range, total and ETag', async
 })
 
 test('fetchJson requires 2xx, bounds the body and validates', async () => {
-  const fetch = async url => url === '/bad' ? new Response('no', {status: 503}) : url === '/big' ? new Response('[1,2,3,4,5,6]') : new Response('{"a":1}')
+  const fetch: import("../../src/data/stream").FetchRequest = async url => url === '/bad' ? new Response('no', {status: 503}) : url === '/big' ? new Response('[1,2,3,4,5,6]') : new Response('{"a":1}')
   expect(await fetchJson('/ok', {fetch})).toEqual({a: 1})
   await expect(fetchJson('/bad', {fetch})).rejects.toThrow('503')
   await expect(fetchJson('/big', {fetch, maximumBytes: 4})).rejects.toThrow('exceeds')
@@ -110,7 +111,7 @@ test('partitionPoint, countSetBits, wrapAngle precision and wrapSigned', () => {
 })
 
 test('LatestRequest discards superseded results; LatestRequestGate can defer the abort', async () => {
-  const published = [], discarded = []
+  const published: unknown[] = [], discarded: unknown[] = []
   const latest = new LatestRequest()
   const first = latest.run(async () => { await sleep(10); return 'old' }, v => published.push(v), v => discarded.push(v))
   const second = latest.run(async () => 'new', v => published.push(v), v => discarded.push(v))
@@ -129,16 +130,16 @@ test('LatestRequest discards superseded results; LatestRequestGate can defer the
 
 test('serveWorkerRpc and WorkerRpc talk over a MessageChannel with progress and cancel', async () => {
   const channel = new MessageChannel()
-  const seen = []
-  const dispose = serveWorkerRpc(async (request, context) => {
+  const seen: string[] = []
+  const dispose = serveWorkerRpc(async (request: {n: number; slow?: boolean; fail?: boolean}, context) => {
     if (request.slow) { await new Promise((_, reject) => context.signal.addEventListener('abort', () => { seen.push('cancelled'); reject(context.signal.reason) })) }
     if (request.fail) throw new Error('nope')
     context.progress(0.5)
     return request.n * 2
   }, {scope: channel.port2})
   const terminated = []
-  const rpc = new WorkerRpc({create: () => channel.port1, terminated: reason => terminated.push(reason)})
-  const progress = []
+  const rpc = new WorkerRpc<{n?: number; slow?: boolean; fail?: boolean}, number>({create: () => channel.port1, terminated: reason => terminated.push(reason)})
+  const progress: unknown[] = []
   expect(await rpc.call({n: 21}, {onProgress: p => progress.push(p)})).toBe(42)
   expect(progress).toEqual([0.5])
   // bun's expect().rejects does not wait for MessagePort deliveries; await the promise directly.
@@ -156,7 +157,7 @@ test('serveWorkerRpc and WorkerRpc talk over a MessageChannel with progress and 
   channel.port1.close()
   channel.port2.close()
 
-  const headers = {}
-  setHeaders({setHeader: (name, value) => { headers[name] = value }}, {'Cache-Control': 'no-store', 'X-A': '1'})
+  const headers: Record<string, unknown> = {}
+  setHeaders({setHeader(name: string, value: unknown) { headers[name] = value; return this as import('node:http').ServerResponse }}, {'Cache-Control': 'no-store', 'X-A': '1'})
   expect(headers).toEqual({'Cache-Control': 'no-store', 'X-A': '1'})
 })

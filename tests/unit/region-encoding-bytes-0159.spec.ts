@@ -22,7 +22,7 @@ const before = {
 test('region files are written byte for byte as before the records encoding', () => {
   const now = encodings()
   expect(Object.keys(now)).toEqual(Object.keys(before))
-  for (const [name, bytes] of Object.entries(now)) expect([name, bytes.length, createHash('sha256').update(bytes).digest('hex')]).toEqual([name, ...before[name]])
+  for (const [name, bytes] of Object.entries(now)) expect([name, bytes.length, createHash('sha256').update(bytes).digest('hex')]).toEqual([name, ...before[name as keyof typeof before]])
   // Both versions, raw 64-bit numbers and detail ranks are among them.
   expect(new Set(Object.values(now).map(bytes => bytes[4]))).toEqual(new Set([1, 2]))
   expect(now['irrational raw'][5] & 1).toBe(1)

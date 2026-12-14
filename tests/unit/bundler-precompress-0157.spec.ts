@@ -8,14 +8,14 @@ import {brotliDecompressSync} from 'node:zlib'
 // vercel.json that serves it by Accept-Encoding; /bundler now has both.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const {precompressAssets, vercelBrotliRoutes, ACCEPTS_BROTLI, PRECOMPRESS_FILES} = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
+const {precompressAssets, vercelBrotliRoutes, ACCEPTS_BROTLI, PRECOMPRESS_FILES}: typeof import('../../src/bundler') = await import(pathToFileURL(join(root, pkg.exports['./bundler'].import)).href)
 
 function build() {
   mkdirSync(join(root, '.local'), {recursive: true})
   const dir = mkdtempSync(join(root, '.local', 'bundler-precompress-'))
   // A real script: the core entry as built.
   const script = readFileSync(join(root, pkg.exports['.'].import), 'utf8')
-  const files = {'assets/index-AbC123_-.js': script, 'assets/index-AbC123_-.css': 'body{margin:0}'.repeat(50), 'assets/nested/data-1.json': '{"a":[1,2,3]}',
+  const files: Record<string, string> = {'assets/index-AbC123_-.js': script, 'assets/index-AbC123_-.css': 'body{margin:0}'.repeat(50), 'assets/nested/data-1.json': '{"a":[1,2,3]}',
     'assets/logo-x1.png': '\x89PNG not text', 'index.html': '<!doctype html>'}
   for (const [path, text] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), {recursive: true}); writeFileSync(join(dir, path), text) }
   return {dir, files}
@@ -49,7 +49,7 @@ describe('precompressAssets', () => {
       const q3 = await precompressAssets({dir: join(dir, 'assets'), out: 'sibling', quality: 3})
       const q11 = await precompressAssets({dir: join(dir, 'assets'), out: 'sibling', include: path => path.endsWith('.js')})
       expect(q11.files).toHaveLength(1)
-      expect(q11.brotli).toBeLessThan(q3.files.find(file => file.path.endsWith('.js')).brotli)
+      expect(q11.brotli).toBeLessThan(q3.files.find(file => file.path.endsWith('.js'))!.brotli)
       expect(existsSync(join(dir, 'assets/index-AbC123_-.js'))).toBe(true)
       expect(brotliDecompressSync(readFileSync(join(dir, 'assets/index-AbC123_-.js.br'))).equals(readFileSync(join(dir, 'assets/index-AbC123_-.js')))).toBe(true)
       const named = await precompressAssets({dir: join(dir, 'assets'), out: {br: join(dir, 'b'), identity: join(dir, 'i')}, include: /\.css$/})
@@ -84,7 +84,7 @@ describe('vercelBrotliRoutes', () => {
 })
 
 describe('an import of /bundler carries only what it names (0.15.7)', () => {
-  const bundle = async names => {
+  const bundle = async (names: string) => {
     mkdirSync(join(root, '.local'), {recursive: true})
     const dir = mkdtempSync(join(root, '.local', 'bundler-shaking-')), probe = join(dir, 'probe.mjs')
     try {

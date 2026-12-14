@@ -1,3 +1,4 @@
+import {EventEmitter} from 'node:events'
 import {test, expect} from 'bun:test'
 import {gzipSync} from 'node:zlib'
 import {fetchVerified, isSha256Hex, safeRelativePath, retryAfterMs, fetchWithRetry} from '../../dist/data-verified.js'
@@ -10,31 +11,31 @@ import {abortOnClose, parseByteRange, rangeRequestHeaders, relayValidator, sendJ
 import {nearestLongitude, circularMeanLongitude, equalAreaCell, rewindForD3, ringWinding} from '../../dist/orbcraft.js'
 import {unpackBitmask, bitmaskBit, decodeInt16Grid} from '../../dist/terrain.js'
 
-const body = bytes => new Response(bytes).body
+const body = (bytes: BodyInit | null | undefined) => new Response(bytes).body
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 
 test('streams: expected size, maybe-gzip and NDJSON lines', async () => {
-  expect(new Uint8Array(await readBoundedStream(body(Buffer.from('abcd')), 10, undefined, {expectedBytes: 4}))).toEqual(new Uint8Array(Buffer.from('abcd')))
+  expect(new Uint8Array(await readBoundedStream(body(Buffer.from('abcd'))!, 10, undefined, {expectedBytes: 4}))).toEqual(new Uint8Array(Buffer.from('abcd')))
   const source = Buffer.from('hello hello hello')
   expect(Buffer.from(await readMaybeGzip(body(gzipSync(source)), {maximumEncodedBytes: 100, maximumBytes: 100})).toString()).toBe(source.toString())
   expect(Buffer.from(await readMaybeGzip(body(source), {maximumEncodedBytes: 100})).toString()).toBe(source.toString())
   await expect(readMaybeGzip(body(gzipSync(Buffer.alloc(500))), {maximumEncodedBytes: 100, maximumBytes: 100})).rejects.toThrow('exceeds 100')
   const lines = []
-  for await (const line of readNdjsonLines(body(Buffer.from('{"a":1}\n\n{"b":"é"}\n{"c":3}')), {maxLineBytes: 16})) lines.push(line)
+  for await (const line of readNdjsonLines(body(Buffer.from('{"a":1}\n\n{"b":"é"}\n{"c":3}'))!, {maxLineBytes: 16})) lines.push(line)
   expect(lines).toEqual(['{"a":1}', '{"b":"é"}', '{"c":3}'])
-  const long = readNdjsonLines(body(Buffer.from('x'.repeat(20))), {maxLineBytes: 16, lineTooLong: () => new Error('line too long')})
+  const long = readNdjsonLines(body(Buffer.from('x'.repeat(20)))!, {maxLineBytes: 16, lineTooLong: () => new Error('line too long')})
   await expect(long.next()).rejects.toThrow('line too long')
-  await expect(readNdjsonLines(body(Buffer.from('ééééééé\n')), {maxLineBytes: 12}).next()).rejects.toThrow('Line exceeds 12 bytes')
+  await expect(readNdjsonLines(body(Buffer.from('ééééééé\n'))!, {maxLineBytes: 12}).next()).rejects.toThrow('Line exceeds 12 bytes')
 })
 
 test('verified: digests, relative paths, timeout and media type', async () => {
   expect([isSha256Hex('a'.repeat(64)), isSha256Hex('A'.repeat(64)), isSha256Hex(1)]).toEqual([true, false, false])
   expect(['data/a/b.json', 'data/../x', 'data//x', 'other/x', 'data/a?b', 'data/a\\b', 'data/a\u0001'].map(path => safeRelativePath(path, 'data/'))).toEqual([true, false, false, false, false, false, false])
-  const slow = async (_url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+  const slow: import('../../src/data/stream').FetchRequest = async (_url, init = {}) => new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
   const timeout = await fetchVerified({url: 'x'}, {maximumBytes: 10, fetch: slow, timeoutMs: 10}).catch(error => error)
   expect(timeout.name).toBe('TimeoutError')
   const json = async () => new Response('{}', {headers: {'content-type': 'text/html; charset=utf-8'}})
-  const seen = []
+  const seen: import('../../src/data/verified').VerificationFailure[] = []
   await expect(fetchVerified({url: 'x'}, {maximumBytes: 10, fetch: json, contentType: 'application/json', createError: f => { seen.push(f); return new Error('media') }})).rejects.toThrow('media')
   expect(seen[0]).toEqual({kind: 'content-type', label: 'x', expected: 'application/json', actual: 'text/html'})
   const ok = async () => new Response('{}', {headers: {'content-type': 'Application/JSON'}})
@@ -71,11 +72,11 @@ test('concurrency: deadline, retry and weighted admission', async () => {
   const cleared = deadlineSignal(5); cleared.clear(); await new Promise(r => setTimeout(r, 15)); expect(cleared.signal.aborted).toBe(false)
   let attempts = 0
   expect(await retry(async attempt => { attempts++; if (attempt < 2) throw new Error('again'); return 'done' }, {attempts: 3})).toBe('done')
-  await expect(retry(async () => { throw new Error('fatal') }, {attempts: 3, retryIf: e => e.message !== 'fatal'})).rejects.toThrow('fatal')
-  const admission = new WeightedAdmission(1, {schedule: ['a', 'a', 'b'], maxWaiting: 4})
+  await expect(retry(async () => { throw new Error('fatal') }, {attempts: 3, retryIf: e => e instanceof Error && e.message !== 'fatal'})).rejects.toThrow('fatal')
+  const admission = new WeightedAdmission<string>(1, {schedule: ['a', 'a', 'b'], maxWaiting: 4})
   const first = await admission.acquire('a')
-  const order = []
-  const wait = name => admission.acquire(name).then(release => { order.push(name); release() })
+  const order: string[] = []
+  const wait = (name: string) => admission.acquire(name).then(release => { order.push(name); release() })
   const all = [wait('b'), wait('b'), wait('a'), wait('a')]
   await expect(admission.acquire('b')).rejects.toThrow('Admission queue is full')
   expect(admission.diagnostics.rejected).toBe(1)
@@ -95,7 +96,7 @@ test('concurrency: deadline, retry and weighted admission', async () => {
 test('ByteCache: maximum age and count factory', async () => {
   let now = 0
   const cache = ByteCache.count(2, {maxAgeMs: 100, now: () => now})
-  const key = part => ({resource: 'r', version: '1', part})
+  const key = (part: string) => ({resource: 'r', version: '1' as const, part})
   cache.set(key('a'), 1)
   now = 99; expect(cache.peek(key('a'))).toBe(1)
   now = 100; expect(cache.has(key('a'))).toBe(false)
@@ -114,14 +115,14 @@ test('search: descending nearest and floor index', () => {
 })
 
 test('worker calls: replies, errors, abort, deadline and crash', async () => {
-  const posted = []
-  let fake
-  const rpc = new WorkerRpc({create: () => (fake = {postMessage: m => posted.push(m), terminate: () => posted.push('terminated')})})
+  const posted: unknown[] = []
+  let fake: import('../../src/render/workerRpc').RpcEndpoint | undefined
+  const rpc = new WorkerRpc({create: () => (fake = {onmessage: null, postMessage: (m: unknown) => posted.push(m), terminate: () => posted.push('terminated')})})
   const one = rpc.call({url: 'a'})
   expect(posted[0]).toEqual({id: 1, url: 'a'})
-  fake.onmessage({data: {id: 1, data: 'A'}})
+  fake!.onmessage!(new MessageEvent('message', {data: {id: 1, data: 'A'}}))
   expect(await one).toBe('A')
-  const failing = rpc.call({url: 'b'}); fake.onmessage({data: {id: 2, error: 'bad'}})
+  const failing = rpc.call({url: 'b'}); fake!.onmessage!(new MessageEvent('message', {data: {id: 2, error: 'bad'}}))
   await expect(failing).rejects.toThrow('bad')
   const controller = new AbortController()
   const aborted = rpc.call({url: 'c'}, {signal: controller.signal, abortError: () => new Error('cancelled')})
@@ -129,7 +130,7 @@ test('worker calls: replies, errors, abort, deadline and crash', async () => {
   expect(posted.at(-1)).toEqual({id: 3, cancel: true})
   await expect(rpc.call({url: 'd'}, {timeoutMs: 1, timeoutError: () => new Error('slow')})).rejects.toThrow('slow')
   const pending = rpc.call({url: 'e'}); const first = fake
-  first.onerror({message: 'crash'})
+  first!.onerror!(new ErrorEvent('error', {message: 'crash'}))
   await expect(pending).rejects.toThrow('crash')
   expect(posted.at(-1)).toBe('terminated')
   rpc.call({url: 'f'}).catch(() => undefined)
@@ -146,15 +147,18 @@ test('server: range parsing, forwarding, validators, close and JSON headers', ()
   expect([parseByteRange('bytes=20-10'), parseByteRange('bytes=0-200', 100), parseByteRange('bytes=5-'), parseByteRange(undefined)]).toEqual([null, null, null, null])
   expect(rangeRequestHeaders('bytes=0-1', '"abc"')).toEqual({Range: 'bytes=0-1', 'If-Match': '"abc"'})
   expect(rangeRequestHeaders('bytes=0-1', 'W/"abc"')).toEqual({Range: 'bytes=0-1'})
-  const headers = {}
-  const res = {statusCode: 0, setHeader: (k, v) => { headers[k] = v }, end() {}, writableEnded: false, listeners: {}, once(e, f) { this.listeners[e] = f }, off(e) { delete this.listeners[e] }}
+  const headers: Record<string, unknown> = {}
+  const res = Object.assign(new EventEmitter(), {
+    statusCode: 0, setHeader(k: string, v: unknown) { headers[k] = v; return this },
+    end() {return this}, writableEnded: false,
+  }) as import('node:http').ServerResponse
   relayValidator(new Response('', {headers: {etag: '"v1"'}}), res)
   sendJson(res, 200, {}, 'no-store', {'Vercel-CDN-Cache-Control': 'max-age=1'})
   expect([headers.ETag, headers['Vercel-CDN-Cache-Control'], headers['Cache-Control']]).toEqual(['"v1"', 'max-age=1', 'no-store'])
   const close = abortOnClose(res)
-  res.listeners.close()
+  res.emit('close')
   expect(close.signal.aborted).toBe(true)
-  close.dispose(); expect(res.listeners.close).toBe(undefined)
+  close.dispose(); expect(res.listenerCount('close')).toBe(0)
 })
 
 test('geometry: longitudes, equal-area cells, winding, bitmasks and int16 grids', () => {

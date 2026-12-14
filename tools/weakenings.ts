@@ -27,10 +27,11 @@ export const SPECS = ['circle-poles', 'cull-exact', 'frame-conic', 'frame-core-0
 
 const caps = 'src/overlays/caps.ts', frames = 'src/core/frames.ts', projection = 'src/core/projection.ts'
 const conic = 'src/core/framesConic.ts', transverse = 'src/core/framesTransverse.ts', view = 'src/overlays/viewGeometry.ts'
-const byId = id => `src/projections/by-id/${id}.ts`
+const byId = (id: string) => `src/projections/by-id/${id}.ts`
 const regions = 'src/overlays/regions.ts', regionDraw = 'src/overlays/regionDraw.ts', culling = 'src/overlays/culling.ts'
 /** [name, rule, file, text, weakened text]. */
-export const WEAKENINGS = [
+type Weakening = [string, string, string | null, string, string]
+export const WEAKENINGS: Weakening[] = [
   // How a map is known by its formula (`frameOf`).
   ['frame-shape', 'a frame is tried only in the pass of its shape', caps, "      if (frame.shape === 'azimuthal' === pass > 0) continue\n", ''],
   ['azimuthal-circle', 'azimuthal frames are tried only under a clip circle', caps, 'for (let pass = circle ? 0 : 1; !raw && pass < 2; pass++)', 'for (let pass = 0; !raw && pass < 2; pass++)'],
@@ -135,10 +136,10 @@ export const WEAKENINGS = [
 ]
 
 const only = args.filter(arg => !arg.startsWith('--'))
-const chosen = [['none', 'nothing weakened', null, '', ''], ...WEAKENINGS.filter(([name]) => !only.length || only.includes(name))]
+const chosen: Weakening[] = [['none', 'nothing weakened', null, '', ''], ...WEAKENINGS.filter(([name]) => !only.length || only.includes(name))]
 if (only.some(name => !WEAKENINGS.some(([known]) => known === name))) throw Error(`Unknown weakening: ${only.filter(name => !WEAKENINGS.some(([known]) => known === name)).join(', ')}`)
 
-function prepare([name, , file, text, weakened]) {
+function prepare([name, , file, text, weakened]: Weakening) {
   const dir = join(root, '.local', 'weaken', name)
   rmSync(dir, {recursive: true, force: true})
   mkdirSync(dir, {recursive: true})
@@ -153,18 +154,18 @@ function prepare([name, , file, text, weakened]) {
 
 /** Bun itself under Bun, and `bun` from the PATH under Node, which has no test runner of the kind the specs are written for. */
 const bun = typeof globalThis.Bun !== 'undefined' ? process.execPath : 'bun'
-function bunTest(cwd, argv) {
-  return new Promise((done, fail) => {
+function bunTest(cwd: string, argv: readonly string[]) {
+  return new Promise<{out: string; err: string; code: number | null}>((done, fail) => {
     const child = spawn(bun, argv, {cwd, stdio: ['ignore', 'pipe', 'pipe']})
     let out = '', err = ''
     child.stdout.setEncoding('utf8').on('data', chunk => {out += chunk})
     child.stderr.setEncoding('utf8').on('data', chunk => {err += chunk})
-    child.on('error', error => fail(error.code === 'ENOENT' ? Error('tools/weakenings.ts runs the specs with `bun test`: install Bun (bun.sh) and put it on the PATH, or run this script with bun') : error))
+    child.on('error', error => fail('code' in error && error.code === 'ENOENT' ? Error('tools/weakenings.ts runs the specs with `bun test`: install Bun (bun.sh) and put it on the PATH, or run this script with bun') : error))
     child.on('close', code => done({out, err, code}))
   })
 }
 
-async function run(weakening) {
+async function run(weakening: Weakening) {
   const dir = prepare(weakening), started = performance.now()
   const specs = allTests ? ['./tests/unit'] : SPECS.filter(spec => existsSync(join(dir, spec))).map(spec => './' + spec)
   const {out, err, code} = await bunTest(dir, ['test', '--timeout', '120000', ...specs])
@@ -173,7 +174,7 @@ async function run(weakening) {
   return {name: weakening[0], rule: weakening[1], failed: code !== 0, tests: failed, seconds: Math.round((performance.now() - started) / 1000)}
 }
 
-const results = [], queue = [...chosen]
+const results: Awaited<ReturnType<typeof run>>[] = [], queue = [...chosen]
 await Promise.all(Array.from({length: Math.max(1, jobs)}, async () => {
   for (let next; (next = queue.shift());) {
     const result = await run(next)
@@ -183,6 +184,6 @@ await Promise.all(Array.from({length: Math.max(1, jobs)}, async () => {
 }))
 results.sort((a, b) => chosen.findIndex(([name]) => name === a.name) - chosen.findIndex(([name]) => name === b.name))
 if (json) console.log(JSON.stringify(results))
-const control = results.find(result => result.name === 'none'), missed = results.filter(result => result.name !== 'none' && !result.failed)
+const control = results.find(result => result.name === 'none')!, missed = results.filter(result => result.name !== 'none' && !result.failed)
 if (!json) console.log(`${results.length - 1} weakenings, ${results.length - 1 - missed.length} caught${missed.length ? `, missed: ${missed.map(result => result.name).join(', ')}` : ''}; without a weakening the tests ${control.failed ? 'FAIL' : 'pass'}`)
 process.exitCode = control.failed || missed.length ? 1 : 0

@@ -7,17 +7,17 @@ import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {drawn, pointsOf, runCorpus, same} from './frame-corpus.ts'
 
 const RAD = Math.PI / 180
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 afterEach(() => {viewRuns.on = true})
 
 /**
  * A coastline overview as Homo draws one (about 49,000 points): thousands of short lines of up to 31 points in
  * clusters along the coasts of a few continents, and fifteen long lines of 300 to 1,500 points.
  */
-function coastline(seed) {
-  const random = generator(seed), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-89.9, Math.min(89.9, lat))
+function coastline(seed: number) {
+  const random = generator(seed), wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-89.9, Math.min(89.9, lat))
   const lines = []
-  const walk = (lon, lat, count, step) => {
+  const walk = (lon: number, lat: number, count: number, step: number) => {
     const out = []
     let heading = random() * 2 * Math.PI
     for (let i = 0; i < count; i++) {
@@ -37,13 +37,13 @@ function coastline(seed) {
       points += line.length
     }
   }
-  return {type: 'MultiLineString', coordinates: lines}
+  return {type: 'MultiLineString' as const, coordinates: lines}
 }
 
 describe('runs of stretches and groups of lines under a view of a sphere', () => {
   test('a cap of caps holds every point of every member, and is null for a member without one or a spread over 80°', () => {
     const random = generator(3)
-    const unit = (lon, lat) => [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]
+    const unit = (lon: number, lat: number) => [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]
     let checked = 0
     for (let trial = 0; trial < 500; trial++) {
       const lon = random() * 2 * Math.PI, lat = Math.asin(random() * 2 - 1), spread = 10 ** (random() * 4 - 5) * (random() < 0.5 ? 1 : 2000)
@@ -67,13 +67,13 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     const one = Float64Array.of(1, 0, 0, 0.1, Math.cos(0.1), Math.sin(0.1))
     expect(capOfCaps([one, null], [0, 1])).toBeNull()
     expect(capOfCaps([one, Float64Array.of(Math.cos(170 * RAD), Math.sin(170 * RAD), 0, 0.1, Math.cos(0.1), Math.sin(0.1))], [0, 1])).toBeNull()
-    expect(capOfCaps([one, Float64Array.of(0, 1, 0, 0.1, Math.cos(0.1), Math.sin(0.1))], [0, 1])[3]).toBeCloseTo(Math.PI / 4 + 0.1, 8)
-    expect(capOfCaps([one, one], [0, 1])[3]).toBeCloseTo(0.1, 8)
+    expect(capOfCaps([one, Float64Array.of(0, 1, 0, 0.1, Math.cos(0.1), Math.sin(0.1))], [0, 1])![3]).toBeCloseTo(Math.PI / 4 + 0.1, 8)
+    expect(capOfCaps([one, one], [0, 1])![3]).toBeCloseTo(0.1, 8)
   })
 
   test('on seeded views of 13 maps, d3 draws the same of crowds of lines as of all of them, and as when every stretch is judged by itself', () => {
     viewRuns.stretches = viewRuns.lines = 0
-    const wrong = []
+    const wrong: unknown[] = []
     let crowds = 0, given = 0, all = 0
     for (let seed = 1; seed <= 20; seed++) {
       const stats = runCorpus({views: 26, seed: 20261210 + seed, crowd: 0.7, onWrong: ({name}) => wrong.push(name)})
@@ -92,7 +92,7 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     const coast = coastline(11), before = JSON.stringify(coast)
     expect(pointsOf(coast)).toBeGreaterThanOrEqual(49000)
     let views = 0, settled = 0, lines = 0
-    for (const kind of ['mercator', 'orthographic', 'equal-earth']) for (let i = 0; i < 12; i++) {
+    for (const kind of ['mercator', 'orthographic', 'equal-earth'] as const) for (let i = 0; i < 12; i++) {
       const projection = createProjection(kind, {longitude: -170 + i * 29, latitude: -60 + (i * 37) % 120, zoom: 2.5 + (i % 4) * 0.7}, i % 2 ? {width: 390, height: 844} : {width: 1280, height: 860})
       projection.precision(0)
       viewRuns.stretches = viewRuns.lines = 0
@@ -113,12 +113,12 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
   })
 
   test('under a clip circle that is not half the globe (#11): runs and groups go as one where their cap keeps clear of chords, and d3 draws the same', () => {
-    const coast = coastline(5), long = {type: 'LineString', coordinates: coast.coordinates.filter(line => line.length >= 300)[0]}
+    const coast = coastline(5), long = {type: 'LineString' as const, coordinates: coast.coordinates.filter(line => line.length >= 300)[0]}
     let settled = 0, lines = 0
-    for (const [make, angle] of [[geoOrthographic, 60], [geoStereographic, 120], [geoAzimuthalEquidistant, 170], [geoAzimuthalEqualArea, 150]]) {
+    for (const [make, angle] of [[geoOrthographic, 60], [geoStereographic, 120], [geoAzimuthalEquidistant, 170], [geoAzimuthalEqualArea, 150]] as const) {
       for (let i = 0; i < 6; i++) {
         const projection = make().rotate([150 - i * 53, 50 - i * 21]).scale(256 * 2 ** (2 + (i % 3) * 0.8) / (2 * Math.PI)).translate([450, 350]).clipExtent([[0, 0], [900, 700]]).clipAngle(angle).precision(i % 2 ? 0 : 0.7)
-        expect(sphereView(projection).half).toBe(false)
+        expect(sphereView(projection)!.half).toBe(false)
         // The first view judges every stretch; the second one has the runs and groups.
         viewGeometry(projection)(coast); viewGeometry(projection)(long)
         viewRuns.stretches = viewRuns.lines = 0
@@ -142,10 +142,10 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     // circle by latitude alone, finds one on the other half of the meridian, and draws a line across the view.
     const projection = geoStereographic().rotate([-20, -10]).clipAngle(142).scale(20000).translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.7)
     const view = sphereView(projection), turned = geoRotation([-20, -10])
-    expect(view.half).toBe(false)
-    const along = (from, to, count, off = 0) => Array.from({length: count}, (_, i) => turned.invert([off + (i % 2 ? 1e-13 : -1e-13), from + (to - from) * i / (count - 1)]))
-    const line = {type: 'LineString', coordinates: along(-60, -20, 400)}
-    const crowd = {type: 'MultiLineString', coordinates: Array.from({length: 40}, (_, i) => along(-40 + i * 0.01, -36 - i * 0.01, 3))}
+    expect(view!.half).toBe(false)
+    const along = (from: number, to: number, count: number, off = 0) => Array.from({length: count}, (_, i) => turned.invert([off + (i % 2 ? 1e-13 : -1e-13), from + (to - from) * i / (count - 1)]))
+    const line = {type: 'LineString' as const, coordinates: along(-60, -20, 400)}
+    const crowd = {type: 'MultiLineString' as const, coordinates: Array.from({length: 40}, (_, i) => along(-40 + i * 0.01, -36 - i * 0.01, 3))}
     for (const geometry of [line, crowd]) {
       const whole = drawn(projection, geometry)
       expect(whole.length).toBeGreaterThan(0)
@@ -155,11 +155,11 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
       expect(same(whole, drawn(projection, viewed))).toBe(true)
     }
     const cap = capOfLine(line.coordinates.flat())
-    expect(capState(view, cap, false)).toBe(0)
-    expect(capChordFree(view, cap)).toBe(false)
+    expect(capState(view!, cap!, false)).toBe(0)
+    expect(capChordFree(view!, cap!)).toBe(false)
     // Sixty degrees off that meridian, the line keeps clear of chords and goes as one, from its second view on.
-    const aside = {type: 'LineString', coordinates: along(-60, -20, 400, 60)}
-    expect(capChordFree(view, capOfLine(aside.coordinates.flat()))).toBe(true)
+    const aside = {type: 'LineString' as const, coordinates: along(-60, -20, 400, 60)}
+    expect(capChordFree(view!, capOfLine(aside.coordinates.flat())!)).toBe(true)
     expect(drawn(projection, aside)).toEqual([])
     viewGeometry(projection)(aside)
     viewRuns.stretches = 0

@@ -11,7 +11,7 @@ import {buildRegionTopology, checkRegionTopology, dissolveRegions, regionArea, r
 // a sphere through a local-plane frame link passes the audit, its edges drawn within metres of the plane's lines where
 // the bare move strays by 7 km;
 // areas add up to the dissolved whole to 1e-9 on the sphere and to the affine determinant's on a plane.
-const generator = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const generator = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 const R = 6371008.8
 
 test('a shared edge gets the same points from either end', () => {
@@ -24,7 +24,7 @@ test('a shared edge gets the same points from either end', () => {
     const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)
     expect(forward.length).toBe(Math.max(0, n - 1))
   }
-  const ring = {type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 1], [0, 0]]]}
+  const ring = {type: 'Polygon' as const, coordinates: [[[0, 0], [10, 0], [10, 1], [0, 0]]]}
   const dense = densifyGeometry(ring, 1)
   expect(dense.coordinates[0].length).toBe(4 + 9 + 0 + 10)
   expect(ring.coordinates[0].length).toBe(4)
@@ -35,7 +35,7 @@ function continent() {
   const box = [[0, 0], [36, 0], [36, 28], [0, 28], [0, 0]]
   const coast = Array.from({length: 60}, (_, k) => {const a = k / 60 * 2 * Math.PI, r = 9 + 2 * Math.sin(4 * a) + random(); return [18 + r * Math.cos(a), 14 + r * Math.sin(a)]})
   coast.push(coast[0])
-  const land = {type: 'Polygon', coordinates: [coast]}, sea = {type: 'Polygon', coordinates: [box, [...coast].reverse()]}
+  const land = {type: 'Polygon' as const, coordinates: [coast]}, sea = {type: 'Polygon' as const, coordinates: [box, [...coast].reverse()]}
   const seeds = [
     ...Array.from({length: 18}, (_, i) => {const a = random() * 2 * Math.PI, r = random() * 7; return {id: `l${i}`, point: [18 + r * Math.cos(a), 14 + r * Math.sin(a)], mask: 'land'}}),
     ...Array.from({length: 6}, (_, i) => ({id: `w${i}`, point: [[3, 3], [33, 3], [33, 25], [3, 25], [18, 1.5], [18, 26.5]][i], mask: 'sea'})),
@@ -46,12 +46,12 @@ function continent() {
 test('a neat-line map onto its globe: clean, seamless, edges where the plane draws them', () => {
   const plane = continent()
   expect(checkRegionTopology(plane)).toEqual([])
-  const globe = {id: 'globe', label: {en: 'Globe'}, shape: 'sphere', radiusM: R, nature: 'editorial'}
+  const globe = {id: 'globe', label: {en: 'Globe'}, shape: 'sphere' as const, radiusM: R, nature: 'editorial' as const}
   // A plane 36 × 28 units of 100 km, its middle at 20°E 50°N: the box spans about 32° by 25°.
-  const map = {id: 'map', label: {en: 'Map'}, shape: 'plane', unit: '100 km', nature: 'editorial', extent: [0, 0, 36, 28],
-    parent: {frame: 'globe', position: [20, 50], link: {kind: 'local-plane', projection: 'azimuthal-equidistant', center: [20, 50], origin: [18, 14], metresPerUnit: 100000}}}
-  const move = p => frameToParent(map, globe, p)
-  const moved = transformRegionLayer(plane, move, {maxSegment: 0.25, layer: {frame: 'globe'}})
+  const map = {id: 'map', label: {en: 'Map'}, shape: 'plane' as const, unit: '100 km' as const, nature: 'editorial' as const, extent: [0, 0, 36, 28] as [number, number, number, number],
+    parent: {frame: 'globe' as const, position: [20, 50] as [number, number], link: {kind: 'local-plane' as const, projection: 'azimuthal-equidistant' as const, center: [20, 50] as [number, number], origin: [18, 14] as [number, number], metresPerUnit: 100000}}}
+  const move = (p: import('../../src/core/types').LonLat) => frameToParent(map, globe, p)
+  const moved = transformRegionLayer(plane, p => move(p as [number,number])!, {maxSegment: 0.25, layer: {frame: 'globe'}})
   expect(moved.frame).toBe('globe')
   expect(moved.regions.map(r => r.id)).toEqual(plane.regions.map(r => r.id))
   expect(checkRegionTopology(moved, {tolerance: 1e-9})).toEqual([])
@@ -62,13 +62,13 @@ test('a neat-line map onto its globe: clean, seamless, edges where the plane dra
   expect([...uses.values()].filter(n => n === 2).length).toBeGreaterThan(20)
   // How far the drawn edge (a great-circle arc between moved vertices) lies from where the plane's straight edge goes:
   // 7 km for the bare move's long neat-line edges, metres once densified.
-  const strayOf = (layer, step) => {
+  const strayOf = (layer: import('../../src/content/types').RegionLayer, step: number) => {
     let most = 0
     for (const region of layer.regions) for (const polygon of region.geometry.type === 'Polygon' ? [region.geometry.coordinates] : region.geometry.coordinates) for (const ring of polygon) {
       const dense = step ? densifyGeometry({type: 'Polygon', coordinates: [ring]}, step).coordinates[0] : ring
       for (let k = 1; k < dense.length; k++) {
         const mid = move([(dense[k - 1][0] + dense[k][0]) / 2, (dense[k - 1][1] + dense[k][1]) / 2])
-        most = Math.max(most, geoDistance(mid, geoInterpolate(move(dense[k - 1]), move(dense[k]))(0.5)) * R)
+        most = Math.max(most, geoDistance(mid!, geoInterpolate(move(dense[k - 1] as [number, number])!, move(dense[k] as [number, number])!)(0.5)) * R)
       }
     }
     return most

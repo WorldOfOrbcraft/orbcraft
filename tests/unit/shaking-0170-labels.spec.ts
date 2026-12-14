@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const external = Object.keys({...pkg.dependencies, ...pkg.peerDependencies}).flatMap(name => [name, name + '/*'])
-async function bundle(entry, symbols) {
+async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, pkg.exports[entry].import))}\n`)
@@ -22,14 +22,14 @@ async function bundle(entry, symbols) {
 // Text that only the new modules hold (their error messages).
 const LAYOUT = 'gridLabelIndex: cell', POINTS = 'pointLabelCandidates: unknown', GRATICULE = 'graticuleLabelRequests: steps'
 const MARKS = [LAYOUT, POINTS, GRATICULE]
-const gzip = code => gzipSync(code, {level: 9}).length
+const gzip = (code: string) => gzipSync(code, {level: 9}).length
 
 test('no import of the existing entries takes anything of /labels', async () => {
   for (const [entry, symbols] of [
     ['./overlays', ['placeMapLabels', 'mapLabelBoxes', 'createRegionPainter', 'drawRegions']],
     ['./guides', ['graticule', 'graticuleLabels', 'graticuleLabelBoxes']],
     ['./content', ['regionLabelPoint', 'regionAt']],
-  ]) {
+  ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of MARKS) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
   }

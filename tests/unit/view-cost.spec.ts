@@ -8,14 +8,14 @@ import {LINES_WHOLE_FROM, shownShare} from '../../src/overlays/viewShare.ts'
 import {AZIMUTHAL, PSEUDOCYLINDRICAL, drawn, pointsOf, runCorpus, same, withoutReading} from './frame-corpus.ts'
 
 const RAD = Math.PI / 180
-const generator = seed => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
+const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 // beyondFrame as 0.15.2 has it: the formula evaluated at the cap itself, every time.
 const POLE_CLEAR = Math.cos(1e-4), ROOM = 1e-12
-const spread = (raw, x) => {const angle = Math.max(1e-8, Math.acos(Math.max(-1, Math.min(1, x)))); return raw(angle, 0)[0] / Math.sin(angle)}
-const rangeOf = (d, cos, sin) => {const s = Math.sqrt(Math.max(0, 1 - d * d)); return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]}
-const productBeyond = (a0, a1, b0, b1, low, high) => a1 * (a1 >= 0 ? b1 : b0) < low - 1e-12 || a0 * (a0 >= 0 ? b0 : b1) > high + 1e-12
-function beyondByFormula(frame, cap) {
+const spread = (raw: import("d3-geo").GeoRawProjection, x: number) => {const angle = Math.max(1e-8, Math.acos(Math.max(-1, Math.min(1, x)))); return raw(angle, 0)[0] / Math.sin(angle)}
+const rangeOf = (d: number, cos: number, sin: number) => {const s = Math.sqrt(Math.max(0, 1 - d * d)); return [-d >= cos ? -1 : d * cos - s * sin, d >= cos ? 1 : d * cos + s * sin]}
+const productBeyond = (a0: number, a1: number, b0: number, b1: number, low: number, high: number) => a1 * (a1 >= 0 ? b1 : b0) < low - 1e-12 || a0 * (a0 >= 0 ? b0 : b1) > high + 1e-12
+function beyondByFormula(frame: import('../../src/overlays/caps').ViewFrame, cap: Float64Array<ArrayBuffer>) {
   const rows = frame.rows, x = cap[0], y = cap[1], z = cap[2], cos = cap[4], sin = cap[5], raw = frame.raw
   const dz = rows[6] * x + rows[7] * y + rows[8] * z, [least, most] = rangeOf(dz, cos, sin)
   const dy = rows[3] * x + rows[4] * y + rows[5] * z
@@ -40,8 +40,8 @@ function beyondByFormula(frame, cap) {
 }
 
 /** A seeded view of one of the thirteen maps, as frame-corpus makes them. */
-function viewOf(random, name) {
-  const azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name]
+function viewOf(random: () => number, name: string) {
+  const azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name as keyof typeof PSEUDOCYLINDRICAL] ?? AZIMUTHAL[name as keyof typeof AZIMUTHAL]
   const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
   const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
   const projection = azimuthal ? make().rotate([-lon, -lat, random() < 0.2 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 10 - 2))
@@ -55,8 +55,8 @@ function viewOf(random, name) {
 afterEach(() => {viewRuns.on = true; viewRuns.whole = true})
 
 /** Short lines in clusters, as a coastline overview is, and a few long ones. */
-function coast(seed, points = 30000) {
-  const random = generator(seed), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-89.9, Math.min(89.9, lat))
+function coast(seed: number, points = 30000) {
+  const random = generator(seed), wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-89.9, Math.min(89.9, lat))
   const lines = []
   let total = 0
   while (total < points) {
@@ -68,14 +68,14 @@ function coast(seed, points = 30000) {
       lines.push(line); total += count
     }
   }
-  return {type: 'MultiLineString', coordinates: lines}
+  return {type: 'MultiLineString' as const, coordinates: lines}
 }
 
 /** The share of the sphere a projection draws into its clip rectangle, from 40,000 points spread evenly over it. */
-function sampledShare(projection) {
-  const [[x0, y0], [x1, y1]] = projection.clipExtent(), count = 40000
+function sampledShare(projection: import('d3-geo').GeoProjection) {
+  const [[x0, y0], [x1, y1]] = projection.clipExtent()!, count = 40000
   let shown = 0, at = null
-  const stream = projection.stream({point(x, y) {at = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}})
+  const stream = projection.stream({point(x: number, y: number) {at = [x, y]}, lineStart() {}, lineEnd() {}, polygonStart() {}, polygonEnd() {}, sphere() {}})
   for (let i = 0; i < count; i++) {
     const z = 1 - (2 * i + 1) / count, lon = (i * 2.399963229728653) % (2 * Math.PI) - Math.PI
     at = null
@@ -98,7 +98,7 @@ describe('the cost of viewGeometry', () => {
         if (random() < 0.8) {
           const side = Math.floor(random() * 4), along = random(), by = (random() - 0.5) * 10 ** (random() * 4 - 2)
           const pixel = side === 0 ? [along * w, by] : side === 1 ? [w + by, along * h] : side === 2 ? [along * w, h + by] : [by, along * h]
-          centre = projection.invert(pixel)
+          centre = projection.invert!(pixel as [number, number])
         } else centre = [random() * 360 - 180, Math.asin(random() * 2 - 1) / RAD]
         if (!centre || !Number.isFinite(centre[0]) || !Number.isFinite(centre[1])) continue
         const pixels = 10 ** (random() * 4 - 2), r = Math.min(1.2, pixels / projection.scale() * (random() < 0.5 ? 1 : 0.2))
@@ -122,7 +122,7 @@ describe('the cost of viewGeometry', () => {
       const {projection} = viewOf(random, names[v % names.length]), frame = sphereView(projection)?.frame
       if (!frame?.cylindrical) continue
       const turn = geoRotation(projection.rotate())
-      for (const [limit, upper] of [[frame.top + 1e-12, true], [frame.bottom - 1e-12, false]]) {
+      for (const [limit, upper] of [[frame.top + 1e-12, true], [frame.bottom - 1e-12, false]] as const) {
         // The sine of the latitude at which y reaches the limit, to the last digits.
         let low = -0.9999, high = 0.9999
         if (!(frame.raw(0, Math.asin(low))[1] < limit && frame.raw(0, Math.asin(high))[1] > limit)) continue
@@ -164,18 +164,18 @@ describe('the cost of viewGeometry', () => {
     expect(compared).toBeGreaterThan(300)
     expect(most).toBeGreaterThan(40)
     // A projection that is not known by its formula.
-    expect(withoutReading(() => Number.isNaN(shownShare(sphereView(geoConicEqualArea().translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.5)) ?? {frame: null})))).toBe(true)
+    expect(withoutReading(() => Number.isNaN(shownShare(sphereView(geoConicEqualArea().translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.5)) ?? ({frame: null} as import('../../src/overlays/caps').SphereView))))).toBe(true)
   })
 
   test('where a view shows LINES_WHOLE_FROM of the sphere or more, lines go to d3 as they are and polygons are judged; below it lines are judged', () => {
     expect(LINES_WHOLE_FROM).toBe(0.55)
     // A polygon at 87° N, beyond what a Mercator map draws.
-    const lines = coast(5), polygon = {type: 'Polygon', coordinates: [[[10, 86], [10, 88], [20, 88], [20, 86], [10, 86]]]}
+    const lines = coast(5), polygon = {type: 'Polygon' as const, coordinates: [[[10, 86], [10, 88], [20, 88], [20, 86], [10, 86]]]}
     let whole = 0, judged = 0, polygonsGone = 0
-    for (const kind of ['mercator', 'equal-earth', 'equirectangular', 'natural-earth', 'orthographic']) for (const size of [{width: 390, height: 844}, {width: 1440, height: 900}]) {
+    for (const kind of ['mercator', 'equal-earth', 'equirectangular', 'natural-earth', 'orthographic'] as const) for (const size of [{width: 390, height: 844}, {width: 1440, height: 900}]) {
       for (let zoom = 0.4; zoom < 3.4; zoom += 0.15) {
         const projection = createProjection(kind, {longitude: -60, latitude: 20, zoom}, size).precision(0)
-        const share = shownShare(sphereView(projection))
+        const share = shownShare(sphereView(projection)!)
         viewRuns.wholeViews = 0
         const view = viewGeometry(projection), viewed = view(lines), path = drawn(projection, lines)
         expect(same(drawn(projection, viewed), path)).toBe(true)
@@ -202,7 +202,7 @@ describe('the cost of viewGeometry', () => {
     expect(polygonsGone).toBeGreaterThan(5)
     expect(judged).toBeGreaterThan(60)
     // The globe never shows more than half of the sphere.
-    expect(shownShare(sphereView(createProjection('orthographic', {longitude: 0, latitude: 0, zoom: 0.5}, {width: 1440, height: 900})))).toBeCloseTo(0.5, 5)
+    expect(shownShare(sphereView(createProjection('orthographic', {longitude: 0, latitude: 0, zoom: 0.5}, {width: 1440, height: 900}))!)).toBeCloseTo(0.5, 5)
   })
 
   test('the first view of a geometry makes no runs or groups of its lines, and the second one judges them, with the same path', () => {
@@ -219,7 +219,7 @@ describe('the cost of viewGeometry', () => {
     expect(pointsOf(first)).toBe(pointsOf(second))
     expect(pointsOf(first)).toBeLessThan(pointsOf(lines) * 0.3)
     // A line array seen once and then in another geometry: its stretches are kept, its runs made on that second view.
-    const again = {type: 'MultiLineString', coordinates: lines.coordinates.slice()}
+    const again = {type: 'MultiLineString' as const, coordinates: lines.coordinates.slice()}
     viewRuns.stretches = viewRuns.lines = 0
     expect(same(drawn(projection, viewGeometry(projection)(again)), path)).toBe(true)
     expect(viewRuns.lines).toBe(0)

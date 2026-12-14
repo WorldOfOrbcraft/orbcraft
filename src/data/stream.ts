@@ -1,3 +1,6 @@
+/** A request callback does not need host-specific static helpers such as Bun's preconnect. */
+export type FetchRequest = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>
+
 /** A body or decoded artifact passed its byte limit. Keeps the plain `Error` name and message. */
 export class ByteLimitError extends Error {
   constructor(message: string, readonly maximumBytes: number) {
@@ -52,7 +55,7 @@ export type StreamArtifactOptions = {
   timeoutMs?: number
   acquire?: (signal: AbortSignal) => Promise<() => void>
   verify?: (bytes: ArrayBuffer, signal: AbortSignal) => void | Promise<void>
-  fetch?: typeof fetch
+  fetch?: FetchRequest
 }
 
 /** Decode an already-owned gzip artifact without copying it into a Blob. */

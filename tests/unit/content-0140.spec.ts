@@ -8,7 +8,7 @@ import {
 } from '../../src/content/index.ts'
 import {encodeRegionLayers as encodeLayers} from '../../src/content/index.ts'
 
-function rng(seed) {
+function rng(seed: number) {
   let s = seed >>> 0
   return () => {
     s = (s + 0x6d2b79f5) >>> 0
@@ -19,8 +19,8 @@ function rng(seed) {
   }
 }
 /** A jittered n×n quad mesh of cells in 3×3 parent blocks; neighbours share their vertices exactly. */
-function mesh(n, id = 'mesh', seed = 7, size = 10, jitter = 0.3) {
-  const r = rng(seed), pts = []
+function mesh(n: number, id = 'mesh', seed = 7, size = 10, jitter = 0.3) {
+  const r = rng(seed), pts: number[][][] = []
   for (let i = 0; i <= n; i++) {
     pts.push([])
     for (let j = 0; j <= n; j++) {
@@ -30,30 +30,30 @@ function mesh(n, id = 'mesh', seed = 7, size = 10, jitter = 0.3) {
   }
   const regions = [], block = 3
   for (let bi = 0; bi < n; bi += block) for (let bj = 0; bj < n; bj += block) {
-    const ring = [], i1 = Math.min(n, bi + block), j1 = Math.min(n, bj + block)
+    const ring: number[][] = [], i1 = Math.min(n, bi + block), j1 = Math.min(n, bj + block)
     for (let i = bi; i < i1; i++) ring.push(pts[i][bj])
     for (let j = bj; j < j1; j++) ring.push(pts[i1][j])
     for (let i = i1; i > bi; i--) ring.push(pts[i][j1])
     for (let j = j1; j > bj; j--) ring.push(pts[bi][j])
     ring.push(ring[0])
-    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon', coordinates: [ring]}})
+    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon' as const, coordinates: [ring]}})
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) regions.push({id: `c${i}_${j}`, parent: `b${i - i % block}_${j - j % block}`, name: {en: 'C'}, kind: (i + j) % 7 === 0 ? 'water' : 'land',
-    geometry: {type: 'Polygon', coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
+    geometry: {type: 'Polygon' as const, coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
   return {id, title: {en: id}, claims: [], regions}
 }
-const square = (x, y, w = 1, h = w) => ({type: 'Polygon', coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]]})
-const layerOf = (id, regions) => ({id, title: {en: id}, claims: [], regions})
-const polygonsOf = region => region.geometry.type === 'Polygon' ? [region.geometry.coordinates] : region.geometry.coordinates
-const ringArea = ring => {
+const square = (x: number, y: number, w = 1, h = w) => ({type: 'Polygon' as const, coordinates: [[[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]]})
+const layerOf = (id: string, regions: { id: string; name: { en: string; }; geometry: { type: "Polygon"; coordinates: number[][][]; }; }[]) => ({id, title: {en: id}, claims: [], regions})
+const polygonsOf = (region: import('../../src/content/types').Region) => region.geometry.type === 'Polygon' ? [region.geometry.coordinates] : region.geometry.coordinates
+const ringArea = (ring: number[][]) => {
   let a = 0
   for (let i = 0; i + 1 < ring.length; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
   return Math.abs(a) / 2
 }
-const areaOf = region => polygonsOf(region).reduce((sum, polygon) => sum + polygon.reduce((t, ring, h) => t + (h ? -ringArea(ring) : ringArea(ring)), 0), 0)
-const vertexCount = layer => layer.regions.reduce((s, region) => s + polygonsOf(region).reduce((t, polygon) => t + polygon.reduce((u, ring) => u + ring.length - 1, 0), 0), 0)
-const adjacency = layer => JSON.stringify([...regionAdjacency(layer)])
-const edgeName = (a, b) => {
+const areaOf = (region: import('../../src/content/types').Region) => polygonsOf(region).reduce((sum, polygon) => sum + polygon.reduce((t: number, ring: number[][], h: number) => t + (h ? -ringArea(ring) : ringArea(ring)), 0), 0)
+const vertexCount = (layer: import('../../src/content/types').RegionLayer) => layer.regions.reduce((s, region) => s + polygonsOf(region).reduce((t, polygon) => t + polygon.reduce((u, ring: number[][]) => u + ring.length - 1, 0), 0), 0)
+const adjacency = (layer: import('../../src/content/types').RegionLayer) => JSON.stringify([...regionAdjacency(layer)])
+const edgeName = (a: GeoJSON.Position, b: GeoJSON.Position) => {
   const ka = a.join(','), kb = b.join(',')
   return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
 }
@@ -74,8 +74,8 @@ describe('refinement recipes and layers refined together', () => {
     expect(JSON.stringify(base)).toBe(before)
     // One region alone gets the same boundary as in the whole layer.
     const cell = base.regions.find(r => r.id === 'c2_3')
-    expect(replay.geometry(cell.geometry)).toEqual(layer.regions.find(r => r.id === 'c2_3').geometry)
-    expect(() => createEdgeRefiner({...recipe, format: 'other'})).toThrow()
+    expect(replay.geometry(cell!.geometry)).toEqual(layer.regions.find(r => r.id === 'c2_3')!.geometry as GeoJSON.Polygon)
+    expect(() => Reflect.apply(createEdgeRefiner, undefined, [{...recipe, format: 'other'}])).toThrow()
 
     // Thin stacked regions at high roughness: detail that would cross is smoothed, and the recipe records it.
     const thin = layerOf('thin', [{id: 'a', name: {en: 'A'}, geometry: square(0, 0, 10, 0.2)}, {id: 'b', name: {en: 'B'}, geometry: square(0, 0.2, 10, 0.2)}, {id: 'c', name: {en: 'C'}, geometry: square(0, 0.4, 10, 0.2)}])
@@ -89,8 +89,8 @@ describe('refinement recipes and layers refined together', () => {
   test('layers refined together agree on every shared edge and share one recipe', () => {
     const a = mesh(6, 'a')
     // The second slice merges two cells: one border disappears, every other edge is common.
-    const c0 = a.regions.find(r => r.id === 'c0_0').geometry.coordinates[0], c1 = a.regions.find(r => r.id === 'c0_1').geometry.coordinates[0]
-    const merged = {id: 'c0_0', parent: 'b0_0', name: {en: 'Merged'}, geometry: {type: 'Polygon', coordinates: [[c0[0], c0[1], c0[2], c1[2], c1[3], c0[3], c0[0]]]}}
+    const c0 = a.regions.find(r => r.id === 'c0_0')!.geometry.coordinates[0], c1 = a.regions.find(r => r.id === 'c0_1')!.geometry.coordinates[0]
+    const merged = {id: 'c0_0', parent: 'b0_0', name: {en: 'Merged'}, geometry: {type: 'Polygon' as const, coordinates: [[c0[0], c0[1], c0[2], c1[2], c1[3], c0[3], c0[0]]]}}
     const b = {...a, id: 'b', regions: a.regions.filter(r => r.id !== 'c0_1').map(r => r.id === 'c0_0' ? merged : r)}
     expect(checkRegionTopology(b)).toEqual([])
     const [ra, rb] = refineRegionLayers([a, b], {maxSegment: 0.5, roughness: 0.3, seed: 's'})
@@ -99,7 +99,7 @@ describe('refinement recipes and layers refined together', () => {
     expect(checkRegionTopology(rb.layer)).toEqual([])
     for (const region of rb.layer.regions) {
       if (region.id === 'c0_0') continue
-      expect(region.geometry).toEqual(ra.layer.regions.find(r => r.id === region.id).geometry)
+      expect(region.geometry).toEqual(ra.layer.regions.find(r => r.id === region.id)!.geometry)
     }
     // Stored together, the second slice adds no points of its own.
     const both = topologyStats(buildRegionTopology([ra.layer, rb.layer], {ringStarts: false}))
@@ -158,15 +158,15 @@ describe('arc topology', () => {
     expect(edges).toBeLessThan(vertexCount(leaves) * 0.6)
     const coast = regionBorders(layer, {filter: (a, b) => !b})
     expect(coast.length).toBe(1)
-    expect(coast[0][0]).toEqual(coast[0].at(-1))
+    expect(coast[0][0]).toEqual(coast[0].at(-1)!)
     const inner = regionBorders(layer, {filter: (a, b) => !!b && a.parent !== b.parent})
     const top = regionBorders(layer, {depth: 0, filter: (a, b) => !!b})
-    const length = lines => lines.reduce((sum, line) => sum + line.length - 1, 0)
+    const length = (lines: GeoJSON.Position[][]) => lines.reduce((sum, line) => sum + line.length - 1, 0)
     expect(length(inner)).toBe(length(top))
   })
 
   test('time slices share their arcs', () => {
-    const a = mesh(6, 'a'), b = mesh(6, 'b')
+    const a = mesh(6, 'a'), b: import('../../src/content/types').RegionLayer = mesh(6, 'b')
     b.regions = b.regions.map((region, i) => i === 20 ? {...region, kind: 'changed'} : region)
     const refined = refineRegionLayers([a, b], {maxSegment: 0.5, roughness: 0.2, seed: 's'}).map(r => r.layer)
     const both = topologyStats(buildRegionTopology(refined, {ringStarts: true})), one = topologyStats(buildRegionTopology(refined[0], {ringStarts: true}))
@@ -184,7 +184,7 @@ describe('arc topology', () => {
       const block = blocks.regions.find(r => r.id === region.id)
       expect(region.geometry.type).toBe('Polygon')
       expect(region.geometry.coordinates.length).toBe(1)
-      expect(Math.abs(areaOf(region) - areaOf(block))).toBeLessThan(1e-9 * areaOf(block))
+      expect(Math.abs(areaOf(region) - areaOf(block!))).toBeLessThan(1e-9 * areaOf(block!))
     }
     expect(checkRegionTopology(merged)).toEqual([])
     expect(adjacency(merged)).toBe(adjacency(blocks))
@@ -203,29 +203,29 @@ describe('arc topology', () => {
     // A group of null leaves the region out.
     const land = dissolveRegions(leaves, {group: region => region.kind === 'land' ? 'land' : null})
     expect(land.regions.length).toBe(1)
-    expect(areaOf(land.regions[0])).toBeCloseTo(areaOf(kinds.regions.find(r => r.id === 'land')), 8)
+    expect(areaOf(land.regions[0])).toBeCloseTo(areaOf(kinds.regions.find(r => r.id === 'land')!), 8)
   })
 
   test('dissolve keeps parts that only touch at a corner apart and finds holes', () => {
-    const grid = (rows, kind) => {
-      const regions = []
-      rows.forEach((row, j) => [...row].forEach((c, i) => {if (c !== ' ') regions.push({id: `g${i}_${j}`, name: {en: 'x'}, kind: kind(c), geometry: square(i, j)})}))
+    const grid = (rows: string[], kind: (c: string) => string) => {
+      const regions: (Parameters<typeof layerOf>[1][number] & {kind: string})[] = []
+      rows.forEach((row, j: number) => [...row].forEach((c, i) => {if (c !== ' ') regions.push({id: `g${i}_${j}`, name: {en: 'x'}, kind: kind(c), geometry: square(i, j)})}))
       return layerOf('grid', regions)
     }
     // A checkerboard: squares of one group touch only at corners.
     const board = dissolveRegions(grid(['#.#', '.#.', '#.#'], c => c === '#' ? 'on' : 'off'), {group: region => region.kind})
     const on = board.regions.find(r => r.id === 'on'), off = board.regions.find(r => r.id === 'off')
-    expect(polygonsOf(on).length).toBe(5)
-    expect(polygonsOf(off).length).toBe(4)
-    expect(areaOf(on)).toBeCloseTo(5, 12)
-    expect(areaOf(off)).toBeCloseTo(4, 12)
+    expect(polygonsOf(on!).length).toBe(5)
+    expect(polygonsOf(off!).length).toBe(4)
+    expect(areaOf(on!)).toBeCloseTo(5, 12)
+    expect(areaOf(off!)).toBeCloseTo(4, 12)
     expect(checkRegionTopology(board)).toEqual([])
     // A ring of land around a lake: one polygon with a hole.
     const ring = dissolveRegions(grid(['###', '#.#', '###'], c => c === '#' ? 'land' : 'lake'), {group: region => region.kind})
     const land = ring.regions.find(r => r.id === 'land')
-    expect(land.geometry.type).toBe('Polygon')
-    expect(land.geometry.coordinates.length).toBe(2)
-    expect(areaOf(land)).toBeCloseTo(8, 12)
+    expect(land!.geometry.type).toBe('Polygon')
+    expect(land!.geometry.coordinates.length).toBe(2)
+    expect(areaOf(land!)).toBeCloseTo(8, 12)
     expect(checkRegionTopology(ring)).toEqual([])
     // Two gaps that touch at a corner are two holes.
     const gaps = dissolveRegions(grid(['####', '#.##', '##.#', '####'], c => c === '#' ? 'land' : 'gap'), {group: region => region.kind === 'land' ? 'land' : null})
@@ -248,7 +248,7 @@ describe('arc topology', () => {
 })
 
 /** Largest distance from a source arc point to the chord that replaces it. */
-function deviation(source, simplified) {
+function deviation(source: import('../../src/content/topology').RegionTopology, simplified: import('../../src/content/topology').RegionTopology) {
   let worst = 0
   for (let a = 0; a < source.arcs.length; a++) {
     const xy = source.arcs[a], s = simplified.arcs[a]
@@ -282,7 +282,7 @@ describe('display simplification with levels of detail', () => {
       expect(adjacency(out)).toBe(adjacency(layer))
       expect(deviation(topology, at)).toBeLessThanOrEqual(tolerances[level - 1] * (1 + 1e-9))
       expect(out.simplification).toEqual({method: 'douglas-peucker', tolerance: tolerances[level - 1], source: layer.id, nature: 'display'})
-      expect(out.refinement.seed).toBe('t')
+      expect(out.refinement!.seed).toBe('t')
       // Levels nest: the points of a level are those ranked at it or coarser.
       const points = topologyStats(at).points
       expect(points).toBe(detail.stats[level - 1].points)
@@ -320,7 +320,7 @@ describe('display simplification with levels of detail', () => {
       expect(deviation(topology, at)).toBeLessThanOrEqual(tolerances[level - 1] * (1 + 1e-9))
     }
     // Little more than the corners of the cells is left.
-    expect(detail.stats.at(-1).points).toBeLessThan(topologyStats(topology).points / 10)
+    expect(detail.stats.at(-1)!.points).toBeLessThan(topologyStats(topology).points / 10)
     // Straight-edged cells have next to nothing to thin, at any tolerance, and need no repair.
     const plain = buildRegionTopology(mesh(21), {ringStarts: false})
     const flat = rankRegionTopology(plain, [20, 60, 180])
@@ -341,8 +341,8 @@ describe('display simplification with levels of detail', () => {
     // A zig-zag coast with islands in its bays: a straightened coast would cover them.
     const coast = []
     for (let i = 0; i <= 40; i++) coast.push([i, i % 2 ? 2 : 0.4])
-    const land = {id: 'land', name: {en: 'Land'}, geometry: {type: 'Polygon', coordinates: [[[0, -10], [40, -10], ...coast.slice().reverse(), [0, -10]]]}}
-    const island = (id, x, y) => ({id, name: {en: id}, geometry: square(x, y, 0.2)})
+    const land = {id: 'land', name: {en: 'Land'}, geometry: {type: 'Polygon' as const, coordinates: [[[0, -10], [40, -10], ...coast.slice().reverse(), [0, -10]]]}}
+    const island = (id: string, x: number, y: number) => ({id, name: {en: id}, geometry: square(x, y, 0.2)})
     const isles = layerOf('isles', [land, island('i1', 1.9, 1.2), island('i2', 9.9, 1.3), island('i3', 21.9, 1.0)])
     expect(checkRegionTopology(isles)).toEqual([])
     for (const tolerance of [0.5, 1, 2, 5]) {
@@ -359,8 +359,8 @@ describe('display simplification with levels of detail', () => {
     expect(checkRegionTopology(a)).toEqual([])
     expect(checkRegionTopology(b)).toEqual([])
     expect(JSON.stringify(a.regions.map(r => r.geometry))).toBe(JSON.stringify(b.regions.map(r => r.geometry)))
-    expect(a.simplification.source).toBe('a')
-    expect(b.simplification.source).toBe('b')
+    expect(a.simplification!.source).toBe('a')
+    expect(b.simplification!.source).toBe('b')
     const levels = regionLayerLevels(refined, [0.1, 0.5, 2])
     expect(levels.length).toBe(3)
     expect(levels.every(level => level.length === 2 && level.every(out => checkRegionTopology(out).length === 0))).toBe(true)
@@ -371,7 +371,7 @@ describe('display simplification with levels of detail', () => {
 
 describe('compact region encoding', () => {
   // These check the format with the source's ring starts kept (#161 made junction starts the default in 0.20.0).
-  const encodeRegionLayers = (layers, options = {}) => encodeLayers(layers, {ringStarts: true, ...options})
+  const encodeRegionLayers = (layers: import('../../src/content/types').RegionLayer | readonly import('../../src/content/types').RegionLayer[], options = {}) => encodeLayers(layers, {ringStarts: true, ...options})
   const {layer} = refineRegionLayer(mesh(9), {maxSegment: 0.4, roughness: 0.22, seed: 't'})
   const json = JSON.stringify(layer)
 
@@ -398,7 +398,7 @@ describe('compact region encoding', () => {
       expect(adjacency(out)).toBe(adjacency(layer))
       let worst = 0, compared = 0
       out.regions.forEach((region, i) => {
-        const a = region.geometry.coordinates[0], b = layer.regions[i].geometry.coordinates[0]
+        const a = (region.geometry as GeoJSON.Polygon).coordinates[0], b = (layer.regions[i].geometry as GeoJSON.Polygon).coordinates[0]
         if (a.length !== b.length) return
         compared++
         for (let k = 0; k < a.length; k++) worst = Math.max(worst, Math.abs(a[k][0] - b[k][0]), Math.abs(a[k][1] - b[k][1]))
@@ -413,25 +413,25 @@ describe('compact region encoding', () => {
     const topology = buildRegionTopology(layer, {ringStarts: false})
     const detail = rankRegionTopology(topology, [0.02, 0.05, 0.1, 0.25, 0.5, 1])
     const decoded = decodeRegionTopology(encodeRegionTopology(topology, {detail}))
-    expect(decoded.detail.tolerances).toEqual(detail.tolerances)
-    expect(decoded.detail.ranks.every((rank, a) => rank.length === detail.ranks[a].length && rank.every((r, k) => r === detail.ranks[a][k]))).toBe(true)
+    expect(decoded.detail!.tolerances).toEqual(detail.tolerances)
+    expect(decoded.detail!.ranks.every((rank, a) => rank.length === detail.ranks[a].length && rank.every((r, k) => r === detail.ranks[a][k]))).toBe(true)
     expect(decoded.topology.arcs.every((xy, a) => xy.length === topology.arcs[a].length && xy.every((v, k) => v === topology.arcs[a][k]))).toBe(true)
     expect(JSON.stringify(decoded.topology.layers)).toBe(JSON.stringify(topology.layers))
     for (const level of [1, 3, 6]) {
-      expect(JSON.stringify(topologyToLayers(topologyAtLevel(decoded.topology, decoded.detail, level)))).toBe(JSON.stringify(topologyToLayers(topologyAtLevel(topology, detail, level))))
+      expect(JSON.stringify(topologyToLayers(topologyAtLevel(decoded.topology, decoded.detail!, level)))).toBe(JSON.stringify(topologyToLayers(topologyAtLevel(topology, detail, level))))
     }
     expect(decodeRegionTopology(encodeRegionTopology(topology)).detail).toBeUndefined()
     // Rounded coordinates with ranks: every level is still a valid partition.
     const lossy = decodeRegionTopology(encodeRegionTopology(topology, {detail, digits: 4}))
-    for (const level of [0, 2, 5]) expect(checkRegionTopology(topologyToLayers(topologyAtLevel(lossy.topology, lossy.detail, level))[0])).toEqual([])
+    for (const level of [0, 2, 5]) expect(checkRegionTopology(topologyToLayers(topologyAtLevel(lossy.topology, lossy.detail!, level))[0])).toEqual([])
   })
 
   test('numbers without a short decimal form, empty layers and damaged input', () => {
-    const tri = (x, y, s) => [[x, y], [x + s, y], [x, y + s], [x, y]]
-    const odd = {id: 'odd', title: {en: 'Odd', zh: '怪'}, claims: [], frame: 'plane', time: {older: 100, younger: 0}, regions: [
-      {id: 'third', name: {en: 'Third'}, geometry: {type: 'Polygon', coordinates: [tri(1 / 3, 2 / 3, 1 / 7)]}},
-      {id: 'huge', name: {en: 'Huge'}, attributes: {n: 1, tags: ['a', 'b']}, geometry: {type: 'MultiPolygon', coordinates: [[tri(1e15, -1e15, 1e14)], [tri(5, 5, 1), [[5.2, 5.2], [5.4, 5.2], [5.2, 5.4], [5.2, 5.2]]]]}},
-      {id: 'none', name: {en: 'None'}, geometry: {type: 'Polygon', coordinates: []}}]}
+    const tri = (x: number, y: number, s: number) => [[x, y], [x + s, y], [x, y + s], [x, y]]
+    const odd = {id: 'odd', title: {en: 'Odd', zh: '怪'}, claims: [], frame: 'plane' as const, time: {older: 100, younger: 0, basis: 'fictional' as const}, regions: [
+      {id: 'third', name: {en: 'Third'}, geometry: {type: 'Polygon' as const, coordinates: [tri(1 / 3, 2 / 3, 1 / 7)]}},
+      {id: 'huge', name: {en: 'Huge'}, attributes: {n: 1, tags: ['a', 'b']}, geometry: {type: 'MultiPolygon' as const, coordinates: [[tri(1e15, -1e15, 1e14)], [tri(5, 5, 1), [[5.2, 5.2], [5.4, 5.2], [5.2, 5.4], [5.2, 5.2]]]]}},
+      {id: 'none', name: {en: 'None'}, geometry: {type: 'Polygon' as const, coordinates: []}}]}
     const bytes = encodeRegionLayers(odd)
     expect(JSON.stringify(decodeRegionLayers(bytes)[0])).toBe(JSON.stringify(odd))
     expect(decodeRegionLayers(encodeRegionLayers([]))).toEqual([])
@@ -451,23 +451,23 @@ describe('vocabulary and journeys', () => {
   test('siblings, people in places and a space profile', () => {
     const core = createRegistry([coreProfile])
     expect(core.relationTypes.get('sibling-of')).toMatchObject({symmetric: true, from: ['person'], to: ['person']})
-    expect(core.relationTypes.get('located-in').from).toContain('person')
+    expect(core.relationTypes.get('located-in')!.from).toContain('person')
     const space = createRegistry([spaceProfile])
     expect(space.profiles).toEqual(['core', 'space'])
     for (const type of ['celestial-body', 'planet', 'comet', 'spacecraft', 'mission', 'feature', 'discoverer']) expect(space.entityTypes.has(type)).toBe(true)
-    expect(space.entityTypes.get('asteroid').extends).toBe('small-body')
+    expect(space.entityTypes.get('asteroid')!.extends).toBe('small-body')
     for (const kind of ['discovery', 'launch', 'arrival', 'flyby', 'landing', 'entry', 'impact', 'sample-return', 'milestone', 'observation', 'end']) expect(space.eventKinds.has(kind)).toBe(true)
-    expect(space.relationTypes.get('orbits').inverse.id).toBe('orbited-by')
+    expect(space.relationTypes.get('orbits')!.inverse!.id).toBe('orbited-by')
     // Composed after deep time, the exploration sense of an impact replaces the Earth-system one; the other order keeps the latter.
-    expect(createRegistry([deepTimeProfile, spaceProfile]).eventKinds.get('impact').group).toBe('exploration')
-    expect(createRegistry([spaceProfile, deepTimeProfile]).eventKinds.get('impact').group).toBe('earth-system')
+    expect(createRegistry([deepTimeProfile, spaceProfile]).eventKinds.get('impact')!.group).toBe('exploration')
+    expect(createRegistry([spaceProfile, deepTimeProfile]).eventKinds.get('impact')!.group).toBe('earth-system')
     expect(createRegistry([settingProfile, spaceProfile]).entityTypes.has('character')).toBe(true)
   })
 
   test('one relation is checked like a pack checks it', () => {
     const registry = createRegistry([coreProfile])
     const types = new Map([['x:entity:ann', 'person'], ['x:entity:bo', 'person'], ['x:entity:town', 'place']])
-    const typeOf = ref => types.get(ref)
+    const typeOf = (ref: string) => types.get(ref)
     expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual([])
     expect(checkRelation(registry, {type: 'located-in', from: 'x:entity:ann', to: 'x:entity:town'}, typeOf)).toEqual([])
     expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:town'}, typeOf)).toEqual(['to x:entity:town is a place, expected person'])
@@ -483,11 +483,11 @@ describe('vocabulary and journeys', () => {
     expect(checkRelation(registry, {type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf, {knownEnds: true, distinctEnds: true})).toEqual([])
     expect(checkRelation(createRegistry([coreProfile], {open: true}), {type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo'}, typeOf)).toEqual([])
     // The same messages as validation of a pack that holds the relation.
-    const entity = (id, type) => ({id, ref: `x:entity:${id}`, type, name: {en: id}, claims: []})
+    const entity = (id: string, type: string) => ({id, ref: `x:entity:${id}`, type, name: {en: id}, claims: []})
     const pack = {
-      format: 'orbcraft.content/v1', id: 'p', version: '1', producer: 'x', generatedAt: 'now', sources: [], claims: [],
+      format: 'orbcraft.content/v1' as const, id: 'p', version: '1' as const, producer: 'x', generatedAt: 'now', sources: [], claims: [],
       entities: [entity('ann', 'person'), entity('bo', 'person'), entity('town', 'place')],
-      relations: [{id: 'r1', type: 'sibling-of', from: 'x:entity:ann', to: 'x:entity:town', claims: []}, {id: 'r2', type: 'befriends', from: 'x:entity:ann', to: 'x:entity:bo', claims: []}],
+      relations: [{id: 'r1', type: 'sibling-of' as const, from: 'x:entity:ann', to: 'x:entity:town', claims: []}, {id: 'r2', type: 'befriends' as const, from: 'x:entity:ann', to: 'x:entity:bo', claims: []}],
     }
     expect(validateContentPack(pack, {registry})).toEqual([
       {path: 'relations/r1', message: 'to x:entity:town is a place, expected person'}, {path: 'relations/r2', message: 'unknown relation type befriends'},
@@ -495,10 +495,10 @@ describe('vocabulary and journeys', () => {
   })
 
   test('a journey replays leg after leg in proportion to length', () => {
-    const leg = (id, from, to, extra = {}) => ({id, from: {kind: 'place', position: from}, to: {kind: 'place', position: to}, time: {older: 10, younger: 0}, routeStatus: 'schematic', claims: [], ...extra})
-    const journey = {id: 'j', ref: 'x:dispersal:j', title: {en: 'J'}, subject: 'x:entity:s', subjectKind: 'person', claims: [],
-      legs: [leg('a', [0, 0], [30, 0]), leg('gate', [30, 0], [31, 0], {routeStatus: 'endpoints-only'}), leg('b', [30, 0], [30, 10])]}
-    const at = fraction => journeyFrames(journey, fraction, {metric: planarMetric, maxStepDegrees: 1})
+    const leg = (id: string, from: [number, number], to: [number, number], extra = {}) => ({id, frame: 'present-day' as const, from: {kind: 'place' as const, position: from}, to: {kind: 'place' as const, position: to}, time: {older: 10, younger: 0, basis: 'fictional' as const}, routeStatus: 'schematic' as const, claims: [], ...extra})
+    const journey = {id: 'j', ref: 'x:dispersal:j', title: {en: 'J'}, subject: 'x:entity:s', subjectKind: 'person' as const, claims: [],
+      legs: [leg('a', [0, 0], [30, 0]), leg('gate', [30, 0], [31, 0], {routeStatus: 'endpoints-only' as const}), leg('b', [30, 0], [30, 10])]}
+    const at = (fraction: number) => journeyFrames(journey, fraction, {metric: planarMetric, maxStepDegrees: 1})
     expect(at(0)).toEqual([])
     const early = at(0.375)
     expect(early.map(f => f.leg.id)).toEqual(['a'])

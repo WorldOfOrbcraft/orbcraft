@@ -18,22 +18,22 @@ import {
 } from '../../src/content/index.ts'
 import {roundingGuardWith} from '../../src/content/repair.ts'
 
-const arg = (name, fallback) => {const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback}
-const repo = arg('--repo', 'D:/repo'), runs = Number(arg('--runs', 15))
-const median = list => {const s = [...list].sort((a, b) => a - b); return s[s.length >> 1]}
-const time = f => {const t = performance.now(); f(); return performance.now() - t}
-const read = path => {const bytes = new Uint8Array(readFileSync(path)); return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(gunzipSync(bytes)) : bytes}
+const arg = (name: string, fallback: string | number) => {const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback}
+const repo = String(arg('--repo', 'D:/repo')), runs = Number(arg('--runs', 15))
+const median = (list: number[]) => {const s = [...list].sort((a, b) => a - b); return s[s.length >> 1]}
+const time = (f: () => unknown) => {const t = performance.now(); f(); return performance.now() - t}
+const read = (path: string) => {const bytes = new Uint8Array(readFileSync(path)); return bytes[0] === 0x1f && bytes[1] === 0x8b ? new Uint8Array(gunzipSync(bytes)) : bytes}
 
 /** Every ring turned to start `k` vertices later, k from the ring's place (deterministic). */
-function turned(layers) {
+function turned(layers: import('../../src/content/types').RegionLayer[]) {
   let n = 0
-  const ring = points => {const open = points.slice(0, -1), s = (n++ * 7 + 3) % open.length, out = [...open.slice(s), ...open.slice(0, s)]; return [...out, out[0]]}
+  const ring = (points: number[][]) => {const open = points.slice(0, -1), s = (n++ * 7 + 3) % open.length, out = [...open.slice(s), ...open.slice(0, s)]; return [...out, out[0]]}
   return layers.map(layer => ({...layer, regions: layer.regions.map(region => ({...region, geometry: region.geometry.type === 'Polygon'
-    ? {type: 'Polygon', coordinates: region.geometry.coordinates.map(ring)}
-    : {type: 'MultiPolygon', coordinates: region.geometry.coordinates.map(polygon => polygon.map(ring))}}))}))
+    ? {type: 'Polygon' as const, coordinates: region.geometry.coordinates.map(ring)}
+    : {type: 'MultiPolygon' as const, coordinates: region.geometry.coordinates.map(polygon => polygon.map(ring))}}))}))
 }
 
-const sites = [
+const sites: [string, string][] = [
   ['toril', 'toril-atlas/.local/dist-after/assets/faerun-CoTqp0vr.bin'],
   ['megacity', 'megacity-atlas/src/map/city.bin'],
   ['continent', 'continent-atlas/.local/dist-3/assets/continent-BHEBTRML.bin'],
@@ -50,8 +50,8 @@ for (const [site, file] of sites) {
 console.log('\n#161 arcs and bytes: as shipped / every ring turned')
 for (const [site, {topology}] of loaded) {
   const layers = topologyToLayers(topology), other = turned(layers)
-  const arcs = (l, ringStarts) => topologyStats(buildRegionTopology(l, {tolerance: topology.tolerance, ringStarts})).arcs
-  const bytes = (l, ringStarts) => encodeRegionLayers(l, {tolerance: topology.tolerance, ringStarts}).length
+  const arcs = (l: import('../../src/content/types').RegionLayer | readonly import('../../src/content/types').RegionLayer[], ringStarts?: boolean) => topologyStats(buildRegionTopology(l, {tolerance: topology.tolerance, ringStarts})).arcs
+  const bytes = (l: import('../../src/content/types').RegionLayer | readonly import('../../src/content/types').RegionLayer[], ringStarts?: boolean) => encodeRegionLayers(l, {tolerance: topology.tolerance, ringStarts}).length
   console.log(`${site}: ${layers.reduce((s, l) => s + l.regions.length, 0)} regions in ${layers.length} layers; default arcs ${arcs(layers)} / ${arcs(other)}, bytes ${bytes(layers)} / ${bytes(other)}; ringStarts:true arcs ${arcs(layers, true)} / ${arcs(other, true)}, bytes ${bytes(layers, true)} / ${bytes(other, true)}`)
 }
 
@@ -59,12 +59,12 @@ const lovecraft = loaded.get('lovecraft')
 if (lovecraft) {
   console.log('\n#155 lovecraft New England, 5 digits, no repair')
   const {topology, detail} = lovecraft
-  for (const [label, options] of [['per layer (0.19)', {parents: 'layer'}], ['across layers (0.20 default)', {}], ['across layers + baseline', {baseline: true}]]) {
+  for (const [label, options] of [['per layer (0.19)', {parents: 'layer'}], ['across layers (0.20 default)', {}], ['across layers + baseline', {baseline: true}]] as const) {
     let outcome = 'passes'
     const ms = time(() => {
       try {encodeRegionTopology(topology, {digits: 5, detail, verify: roundingGuardWith({repair: false, checkTolerance: 1e-7, ...options})})} catch (e) {
         if (!isEncodingCheckError(e)) throw e
-        const kinds = {}
+        const kinds: Record<string, number> = {}
         for (const {problem} of e.found) kinds[problem.kind] = (kinds[problem.kind] ?? 0) + 1
         outcome = `throws: ${e.found.length} problems ${JSON.stringify(kinds)}`
       }

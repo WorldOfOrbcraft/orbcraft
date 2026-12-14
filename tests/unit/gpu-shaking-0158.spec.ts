@@ -17,8 +17,8 @@ const marks = {
   sinusoidal: 'c0>0.?p.x/c0', 'wagner-6': '.303963551', 'kavrayskiy-7': '3.28986813', 'eckert-4': '.753863307', 'eckert-6': '1.13375401',
   'natural-earth-2': '1.01183+', hammer: 'p.x*p.x*.125',
 }
-const entry = name => join(root, pkg.exports[name].import)
-async function bundle(code, splitting = false) {
+const entry = (name: string) => join(root, pkg.exports[name].import)
+async function bundle(code: string, splitting = false) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-gpu-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, code)
@@ -27,7 +27,7 @@ async function bundle(code, splitting = false) {
     return await Promise.all(result.outputs.map(async output => ({kind: output.kind, text: await output.text()})))
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const holds = text => Object.keys(marks).filter(id => text.includes(marks[id]))
+const holds = (text: string) => Object.keys(marks).filter(id => text.includes(marks[id as keyof typeof marks]))
 
 test('every mark is in its own module and in no other', () => {
   for (const id of Object.keys(marks)) expect(holds(readFileSync(entry(`./gpu/${id}`), 'utf8'))).toEqual([id])
@@ -56,10 +56,10 @@ describe('a page carries the GLSL of the maps it imports, and no other', () => {
 })
 
 test('no other entry of the package reaches /gpu, and /gpu reaches no projection code and no d3', () => {
-  const dist = join(root, 'dist'), files = []
-  const walk = dir => {for (const name of readdirSync(dir)) {const path = join(dir, name); statSync(path).isDirectory() ? walk(path) : path.endsWith('.js') && files.push(path)}}
+  const dist = join(root, 'dist'), files: string[] = []
+  const walk = (dir: string) => {for (const name of readdirSync(dir)) {const path = join(dir, name); statSync(path).isDirectory() ? walk(path) : path.endsWith('.js') && files.push(path)}}
   walk(dist)
-  const named = path => relative(dist, path).replaceAll('\\', '/')
+  const named = (path: string) => relative(dist, path).replaceAll('\\', '/')
   const reaching = files.filter(file => !named(file).startsWith('gpu') && /["'][./]+(?:gpu\.js|gpu\/)/.test(readFileSync(file, 'utf8')))
   expect(reaching.map(named)).toEqual([])
   const imports = files.filter(file => named(file).startsWith('gpu')).flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)].map(match => match[1]))

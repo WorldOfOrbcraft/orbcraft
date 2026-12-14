@@ -9,7 +9,7 @@ import {geoEckert4, geoGinzburg6, geoGinzburg9, geoMollweide, geoRobinson, geoSi
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {capOfPolygons, sphereView} from '../../src/overlays/caps.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
-import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
+import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, projectionFrames as registeredFrames, registerProjectionFrame} from '../../src/core/frames.ts'
 import {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../../src/core/framesConic.ts'
 import {transverseMercatorFrame} from '../../src/core/framesTransverse.ts'
 import {azimuthalEqualAreaFrame, azimuthalEquidistantFrame, eckert4Frame, gnomonicFrame, mollweideFrame, robinsonFrame, sinusoidalFrame, stereographicFrame, winkelTripelFrame} from '../../src/projections/frames.ts'
@@ -36,8 +36,23 @@ export const OUTSIDE = {geoGinzburg6, geoGinzburg9, geoVanDerGrinten4}
 export const LOBED = {interruptedHomolosine: interruptedHomolosine.create, interruptedMollweide: interruptedMollweide.create, interruptedBoggs: interruptedBoggs.create, interruptedSinusoidal: interruptedSinusoidal.create, berghaus: berghaus.create, peirceQuincuncial: peirceQuincuncial.create}
 export const LOBED_FRAMES = [interruptedHomolosine.frame, interruptedMollweide.frame, interruptedBoggs.frame, interruptedSinusoidal.frame]
 /** The pseudocylindrical maps that have a frame since 0.18.0 (#9), by id, run by name with their frames registered. */
-export const FRAMED_0180 = {}
-const FRAMED_0180_FRAMES = []
+type Projection = import('d3-geo').GeoProjection
+type Frame = import('../../src/core/frames').ProjectionFrame
+type Region = import('../../src/content/types').Region
+type Sample = import('geojson').LineString | import('geojson').MultiLineString | Region['geometry']
+type CorpusOptions = {
+  views: number; seed?: number; maps?: readonly string[]; perView?: number; meridians?: number; crowd?: number; whole?: boolean
+  between?: () => void; sharpness?: number; cylinders?: readonly string[]; cylinderShare?: number
+  onWrong?: (failure: {name: string; projection: Projection; geometry: Sample; viewed: import('geojson').Geometry | null}) => void
+}
+type CanvasOptions = Omit<CorpusOptions, 'onWrong'> & {
+  circles?: number; draw: typeof import('../../src/overlays/regions').drawRegions
+  onWrong?: (failure: {name: string; projection: Projection; region: Region; rect: number[]; kind: string}) => void
+}
+// Tests restore the registration list after each temporary catalogue change.
+const projectionFrames = registeredFrames as Frame[]
+export const FRAMED_0180: Record<string, () => Projection> = {}
+const FRAMED_0180_FRAMES: import('../../src/core/frames').ProjectionFrame[] = []
 for (const id of ['eckert-1', 'eckert-2', 'eckert-3', 'eckert-5', 'eckert-6', 'wagner-4', 'wagner-6', 'kavrayskiy-7', 'natural-earth-2', 'patterson', 'times', 'craster-parabolic', 'boggs-eumorphic', 'foucaut', 'mt-flat-polar-parabolic', 'mt-flat-polar-quartic', 'mt-flat-polar-sinusoidal', 'nell-hammer', 'miller', 'baker', 'bromley', 'fahey', 'homolosine']) {
   const {definition} = await import(`../../src/projections/by-id/${id}.ts`)
   FRAMED_0180[id] = definition.create; FRAMED_0180_FRAMES.push(definition.frame)
@@ -58,7 +73,7 @@ export const READING = {geoConicConformal: conicConformalFrame, geoConicEqualAre
 // FRAMELESS=1 runs the corpus with no frame registered: every map is culled without its formula.
 if (!process.env.FRAMELESS) registerProjectionFrame(...Object.values(FRAMES))
 /** Registers the frames of READING (unless FRAMELESS), runs `run`, and takes them out of the registry again. */
-export function withReading(run) {
+export function withReading<T>(run: () => T) {
   const added = process.env.FRAMELESS ? [] : Object.values(READING).filter(frame => !projectionFrames.includes(frame))
   registerProjectionFrame(...added)
   try {return run()} finally {for (const frame of added) projectionFrames.splice(projectionFrames.indexOf(frame), 1)}
@@ -68,36 +83,37 @@ export function withReading(run) {
  * Runs `run` with the frames of READING out of the registry, and puts back those it took: since 0.15.5 the definitions
  * of `/projections` carry them, so a test that registers the catalogue registers them for the realm.
  */
-export function withoutReading(run) {
+export function withoutReading<T>(run: () => T) {
   const out = Object.values(READING).filter(frame => projectionFrames.includes(frame))
   for (const frame of out) projectionFrames.splice(projectionFrames.indexOf(frame), 1)
   try {return run()} finally {registerProjectionFrame(...out)}
 }
 
 /** The turn d3 applies to the sphere of a projection: transverse Mercator adds a quarter turn to the third angle it reports. */
-export const turnOf = projection => {const r = projection.rotate(); return TRANSVERSE_MAKERS.has(projection) ? [r[0], r[1], r[2] + 90] : r}
+export const turnOf = (projection: import('d3-geo').GeoProjection) => {const r = projection.rotate(); return TRANSVERSE_MAKERS.has(projection) ? [r[0], r[1], r[2] + 90] as [number, number, number] : r}
 const TRANSVERSE_MAKERS = new WeakSet()
 /** Standard parallels for a conic view: d3's defaults now and then, a single one, or two in either hemisphere. */
-const parallelsOf = random => {
+const parallelsOf = (random: () => number) => {
   const pick = random(), a = random() * 170 - 85
   return pick < 0.15 ? null : pick < 0.3 ? [a, a] : [a, Math.max(-89, Math.min(89, a + (random() - 0.5) * 120))]
 }
 
 /** What d3 draws of a geometry: the calls it makes on a canvas, one after the other. */
-export const drawn = (projection, geometry) => {
-  const out = []
+export const drawn = (projection: import('d3-geo').GeoProjection, geometry: import('geojson').Geometry | null) => {
+  const out: (string | number)[] = []
   const context = {
-    moveTo(x, y) {out.push('M', x, y)}, lineTo(x, y) {out.push('L', x, y)}, closePath() {out.push('Z')},
-    arc(x, y, r) {out.push('A', x, y, r)}, rect(x, y, w, h) {out.push('R', x, y, w, h)},
+    beginPath() {},
+    moveTo(x: number, y: number) {out.push('M', x, y)}, lineTo(x: number, y: number) {out.push('L', x, y)}, closePath() {out.push('Z')},
+    arc(x: number, y: number, r: number) {out.push('A', x, y, r)}, rect(x: number, y: number, w: number, h: number) {out.push('R', x, y, w, h)},
   }
   if (geometry) geoPath(projection, context)(geometry)
   return out
 }
 /** The same calls with the same numbers, to the last bit. */
-export const same = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
-export const pointsOf = geometry => !geometry ? 0 : geometry.type === 'LineString' ? geometry.coordinates.length
+export const same = (a: readonly (string | number)[], b: readonly (string | number)[]) => a.length === b.length && a.every((v, i: number) => Object.is(v, b[i]))
+export const pointsOf = (geometry: Sample | null) => !geometry ? 0 : geometry.type === 'LineString' ? geometry.coordinates.length
   : geometry.type === 'Polygon' || geometry.type === 'MultiLineString' ? geometry.coordinates.reduce((sum, line) => sum + line.length, 0)
-    : geometry.coordinates.reduce((sum, polygon) => sum + polygon.reduce((total, ring) => total + ring.length, 0), 0)
+    : geometry.coordinates.reduce((sum, polygon) => sum + polygon.reduce((total, ring: number[][]) => total + ring.length, 0), 0)
 
 /**
  * Points on exact meridians: the geographic meridian of the centre of a view and the one opposite, meridians of the
@@ -105,8 +121,8 @@ export const pointsOf = geometry => !geometry ? 0 : geometry.type === 'LineStrin
  * the meridians opposite, and the poles of both. `count` points, most of them on one meridian or its opposite, so
  * that many edges run along a meridian, as borders along 0° do on a globe centred on 0°.
  */
-export function meridional(random, projection, count) {
-  const rotation = geoRotation(turnOf(projection)), wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
+export function meridional(random: () => number, projection: import('d3-geo').GeoProjection, count: number) {
+  const rotation = geoRotation(turnOf(projection)), wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
   const turned = random() < 0.6, base = turned ? [0, 180, -180, 90, -90, random() * 360 - 180][Math.floor(random() * 6)] : [-projection.rotate()[0], 0, 180, -180][Math.floor(random() * 4)]
   const latitude = () => random() < 0.3 ? (random() < 0.5 ? -1 : 1) * 90 * (1 - random() * random() * 0.2) : random() * 180 - 90
   const out = []
@@ -124,7 +140,7 @@ export function meridional(random, projection, count) {
  * A closed ring on exact meridians (`meridional`): half the time a sliver of two such points and a third a little off
  * the meridian of one of them, wound either way, so that an edge along a meridian is all a small polygon holds.
  */
-export function meridionalRing(random, projection) {
+export function meridionalRing(random: () => number, projection: import('d3-geo').GeoProjection) {
   let out
   if (random() < 0.5) {
     const [a, b] = meridional(random, projection, 2), off = 10 ** (random() * 3 - 3) * (random() < 0.5 ? -1 : 1), by = random() < 0.5 ? b : a
@@ -147,22 +163,22 @@ export function meridionalRing(random, projection) {
  * (`LINES_WHOLE_FROM`). `between` is called between the two views of each geometry (a test of the preparation in
  * idle time runs the idle callbacks there).
  */
-export function runCorpus(options) {
+export function runCorpus(options: CorpusOptions) {
   // Lines are judged on every view, also where the view shows most of the sphere and lines would go to d3 as they are.
   const before = viewRuns.whole
   viewRuns.whole = options.whole ?? false
-  const lobed = process.env.FRAMELESS ? [] : [...options.maps?.some(name => name in LOBED) ? LOBED_FRAMES : [], ...options.maps?.some(name => name in FRAMED_0180) ? FRAMED_0180_FRAMES : []].filter(frame => !projectionFrames.includes(frame))
+  const lobed = process.env.FRAMELESS ? [] : [...options.maps?.some((name: string) => name in LOBED) ? LOBED_FRAMES : [], ...options.maps?.some((name: string) => name in FRAMED_0180) ? FRAMED_0180_FRAMES : []].filter((frame): frame is Frame => !!frame && !projectionFrames.includes(frame))
   registerProjectionFrame(...lobed)
-  try {return options.maps?.some(name => name in READING) ? withReading(() => corpus(options)) : corpus(options)} finally {
+  try {return options.maps?.some((name: string) => name in READING) ? withReading(() => corpus(options)) : corpus(options)} finally {
     viewRuns.whole = before
     for (const frame of lobed) projectionFrames.splice(projectionFrames.indexOf(frame), 1)
   }
 }
-function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}) {
+function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)], perView = 12, meridians = 0, crowd = 0, between, onWrong}: CorpusOptions) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
-  const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
-  const line = near => {
+  const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-90, Math.min(90, lat))
+  const line = (near: number[]) => {
     const count = 2 + Math.floor(random() * (random() < 0.2 ? 400 : 80)), step = 10 ** (random() * 3.5 - 2.5), out = []
     let lon = random() < 0.6 ? near[0] + (random() - 0.5) * 60 * random() : random() * 360 - 180, lat = random() < 0.6 ? near[1] + (random() - 0.5) * 40 * random() : random() * 180 - 90
     if (random() < 0.08) lat = (random() < 0.5 ? -1 : 1) * (90 - random() * 0.01)
@@ -174,7 +190,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
     }
     return out
   }
-  const ring = near => {
+  const ring = (near: number[]) => {
     const lon = random() < 0.7 ? near[0] + (random() - 0.5) * 80 * random() : random() * 360 - 180, lat = random() < 0.7 ? near[1] + (random() - 0.5) * 50 * random() : random() * 170 - 85
     const r = 10 ** (random() * 2.7 - 1.5), count = 4 + Math.floor(random() * (random() < 0.5 ? 90 : 900)), out = [], turn = random() < 0.9 ? -1 : 1
     const wobble = random() < 0.5 ? 0.4 : 0.05
@@ -185,7 +201,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
     out.push(out[0])
     return out
   }
-  const holed = near => {
+  const holed = (near: number[]) => {
     const outer = ring(near), [lon, lat] = outer[0]
     // A hole wound the other way, inside or near the outline.
     const hole = [], r = 0.2 + random() * 2, count = 8 + Math.floor(random() * 120)
@@ -195,7 +211,7 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
     return [outer, hole]
   }
   // Short lines in clusters of a few degrees, some at a pole or at the antimeridian, and now and then a long line.
-  const crowdOf = near => {
+  const crowdOf = (near: number[]) => {
     const out = []
     for (let c = 1 + Math.floor(random() * 6); c > 0; c--) {
       const pick = random()
@@ -219,19 +235,19 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
   }
   const stats = {views: 0, lines: 0, gone: 0, parted: 0, polygons: 0, left: 0, thinned: 0, wrong: 0, given: 0, all: 0, ringGiven: 0, ringAll: 0, framed: 0, crowds: 0, differs: 0}
   for (let v = 0; v < views; v++) {
-    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? CONIC[name] ?? TRANSVERSE[name] ?? OUTSIDE[name] ?? LOBED[name] ?? FRAMED_0180[name]
+    const name = maps[v % maps.length], azimuthal = name in AZIMUTHAL, make = PSEUDOCYLINDRICAL[name as keyof typeof PSEUDOCYLINDRICAL] ?? AZIMUTHAL[name as keyof typeof AZIMUTHAL] ?? MONOTONE[name as keyof typeof MONOTONE] ?? CONIC[name as keyof typeof CONIC] ?? TRANSVERSE[name as keyof typeof TRANSVERSE] ?? OUTSIDE[name as keyof typeof OUTSIDE] ?? LOBED[name as keyof typeof LOBED] ?? FRAMED_0180[name]
     const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = azimuthal ? random() * 180 - 90 : random() * 170 - 85
     const precision = [0, 0, Math.SQRT1_2, 0.7, 2, 4, 20, 0.1][Math.floor(random() * 8)]
     const projection = azimuthal ? make().rotate([-lon, -lat, random() < 0.2 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 10 - 2))
       : make().rotate([-lon, random() < 0.2 ? random() * 60 - 30 : 0, random() < 0.1 ? random() * 40 : 0]).center([0, random() < 0.5 ? lat * 0.9 : 0]).scale(40 * 2 ** (random() * 13))
     projection.translate([w / 2 + (random() < 0.3 ? (random() - 0.5) * w : 0), h / 2 + (random() < 0.3 ? (random() - 0.5) * h : 0)])
-    if (name in CONIC) {const parallels = parallelsOf(random); if (parallels) projection.parallels(parallels)}
+    if (name in CONIC) {const parallels = parallelsOf(random); if (parallels) (projection as import("d3-geo").GeoConicProjection).parallels(parallels as [number, number])}
     if (name in TRANSVERSE) TRANSVERSE_MAKERS.add(projection)
     const inset = random() < 0.3 ? Math.floor(random() * 60) : 0
     projection.clipExtent([[inset, inset], [w - inset, h - inset]]).precision(precision)
     if (random() < 0.12) projection.clipAngle(name === 'geoGnomonic' ? 20 + random() * 69 : 30 + random() * 130)
-    const inView = viewGeometry(projection), centre = projection.invert([w / 2, h / 2])
+    const inView = viewGeometry(projection), centre = projection.invert!([w / 2, h / 2])
     const near = centre && Number.isFinite(centre[0]) && Number.isFinite(centre[1]) ? centre : [lon, lat]
     stats.views++
     if (sphereView(projection)?.frame) stats.framed++
@@ -240,10 +256,10 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
       const exact = () => polygon ? meridionalRing(random, projection) : meridional(random, projection, 2 + Math.floor(random() * (random() < 0.5 ? 6 : 40)))
       const crowded = !polygon && crowd > 0 && random() < crowd
       if (crowded) stats.crowds++
-      const geometry = crowded ? {type: 'MultiLineString', coordinates: crowdOf(near)} : meridians > 0 && random() < meridians ? polygon ? {type: several ? 'MultiPolygon' : 'Polygon', coordinates: several ? [[exact()], [ring(near), exact()]] : [exact()]}
+      const geometry = (crowded ? {type: 'MultiLineString', coordinates: crowdOf(near)} : meridians > 0 && random() < meridians ? polygon ? {type: several ? 'MultiPolygon' : 'Polygon', coordinates: several ? [[exact()], [ring(near), exact()]] : [exact()]}
         : {type: several ? 'MultiLineString' : 'LineString', coordinates: several ? [exact(), line(near), exact()] : exact()}
         : polygon ? several ? {type: 'MultiPolygon', coordinates: [[ring(near)], holed(near), [ring(near)]]} : {type: 'Polygon', coordinates: random() < 0.3 ? holed(near) : [ring(near)]}
-        : several ? {type: 'MultiLineString', coordinates: [line(near), line(near), line(near)]} : {type: 'LineString', coordinates: line(near)}
+        : several ? {type: 'MultiLineString', coordinates: [line(near), line(near), line(near)]} : {type: 'LineString', coordinates: line(near)}) as Sample
       let whole
       // d3 itself fails on a few lines under a wide clip circle.
       try {whole = drawn(projection, geometry)} catch {continue}
@@ -259,11 +275,11 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
       }
       if (polygon) {
         stats.polygons++
-        stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed)
+        stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed as Sample | null)
         if (viewed === null) stats.left++
-        else if (viewed !== geometry && pointsOf(viewed) < pointsOf(geometry)) stats.thinned++
+        else if (viewed !== geometry && pointsOf(viewed as Sample | null) < pointsOf(geometry)) stats.thinned++
       } else {
-        stats.lines++; stats.all += pointsOf(geometry); stats.given += pointsOf(viewed)
+        stats.lines++; stats.all += pointsOf(geometry); stats.given += pointsOf(viewed as Sample | null)
         if (viewed === null) stats.gone++; else if (viewed !== geometry) stats.parted++
       }
     }
@@ -279,15 +295,15 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
  * A share `cylinderShare` of the views are of one of `cylinders` (names of PSEUDOCYLINDRICAL and MONOTONE) under a
  * clip circle.
  */
-export function runPolarCorpus(options) {
-  return options.cylinders?.some(name => name in READING) ? withReading(() => polarCorpus(options)) : polarCorpus(options)
+export function runPolarCorpus(options: CorpusOptions) {
+  return options.cylinders?.some((name: string) => name in READING) ? withReading(() => polarCorpus(options)) : polarCorpus(options)
 }
-function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}) {
+function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 0, cylinders = Object.keys(PSEUDOCYLINDRICAL), cylinderShare = 0.1, onWrong}: CorpusOptions) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
-  const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180
+  const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
   // A point at a distance and bearing from a centre, in degrees.
-  const offset = ([lon, lat], bearing, distance) => {
+  const offset = ([lon, lat]: [number, number], bearing: number, distance: number) => {
     const p = lat * RAD, d = distance * RAD, b = bearing * RAD
     const q = Math.asin(Math.max(-1, Math.min(1, Math.sin(p) * Math.cos(d) + Math.cos(p) * Math.sin(d) * Math.cos(b))))
     const l = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p), Math.cos(d) - Math.sin(p) * Math.sin(q))
@@ -298,13 +314,13 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
   for (let v = 0; v < views; v++) {
     // Now and then a pseudocylindrical map under a clip circle: what lies wholly outside the circle never reaches the map.
     const cylinder = random() < cylinderShare ? cylinders[Math.floor(random() * cylinders.length)] : null
-    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder] ?? MONOTONE[cylinder] ?? CONIC[cylinder] ?? TRANSVERSE[cylinder] ?? OUTSIDE[cylinder] : AZIMUTHAL[name]
+    const name = cylinder ?? (random() < 0.4 ? 'geoOrthographic' : names[Math.floor(random() * names.length)]), make = cylinder ? PSEUDOCYLINDRICAL[cylinder as keyof typeof PSEUDOCYLINDRICAL] ?? MONOTONE[cylinder as keyof typeof MONOTONE] ?? CONIC[cylinder as keyof typeof CONIC] ?? TRANSVERSE[cylinder as keyof typeof TRANSVERSE] ?? OUTSIDE[cylinder as keyof typeof OUTSIDE] : AZIMUTHAL[name as keyof typeof AZIMUTHAL]
     const w = 200 + Math.floor(random() * 1000), h = 200 + Math.floor(random() * 900)
     const lon = random() * 360 - 180, lat = random() * 180 - 90
     const projection = make().rotate([-lon, -lat, random() < 0.3 ? random() * 360 : 0]).scale(Math.min(w, h) * 2 ** (random() * 6 - 2))
     projection.translate([w / 2 + (random() - 0.5) * w * random(), h / 2 + (random() - 0.5) * h * random()])
-    if (cylinder in CONIC) {const parallels = parallelsOf(random); if (parallels) projection.parallels(parallels)}
-    if (cylinder in TRANSVERSE) TRANSVERSE_MAKERS.add(projection)
+    if (cylinder! in CONIC) {const parallels = parallelsOf(random); if (parallels) (projection as import("d3-geo").GeoConicProjection).parallels(parallels as [number, number])}
+    if (cylinder! in TRANSVERSE) TRANSVERSE_MAKERS.add(projection)
     projection.clipExtent([[0, 0], [w, h]]).precision([0, Math.SQRT1_2, 0.7, 2][Math.floor(random() * 4)])
     if (cylinder || random() < 0.4 + sharpness / 2) projection.clipAngle(name === 'geoGnomonic' ? 5 + random() * 84 : 5 + random() * 165)
     const rotation = geoRotation(turnOf(projection)), angle = projection.clipAngle()
@@ -319,7 +335,7 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
       const centre = centres(), r = 0.5 + random() * random() * 60, count = 4 + Math.floor(random() * (random() < 0.5 ? 60 : 600))
       const turn = random() < 0.85 ? 1 : -1, twice = random() < 0.04 ? 2 : 1, wobble = random() < 0.5 ? 0.3 : 0.02
       const out = []
-      for (let i = 0; i < count; i++) out.push(offset(centre, turn * twice * i / count * 360, r * (1 - wobble + wobble * random())))
+      for (let i = 0; i < count; i++) out.push(offset(centre as [number, number], turn * twice * i / count * 360, r * (1 - wobble + wobble * random())))
       // A point on a pole, or on a pole of the turned sphere.
       if (random() < 0.05) out.splice(Math.floor(random() * out.length), 0, random() < 0.5 ? [random() * 360 - 180, random() < 0.5 ? 90 : -90] : rotation.invert([random() * 360 - 180, random() < 0.5 ? 90 : -90]))
       out.push(out[0])
@@ -347,13 +363,13 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
     for (let k = 0; k < perView; k++) {
       const outer = shape(), parts = random()
       const coordinates = parts < 0.15 ? [outer, shape()] : [outer]
-      const geometry = random() < 0.2 ? {type: 'MultiPolygon', coordinates: [coordinates, [shape()]]} : {type: 'Polygon', coordinates}
+      const geometry = random() < 0.2 ? {type: 'MultiPolygon' as const, coordinates: [coordinates, [shape()]]} : {type: 'Polygon' as const, coordinates}
       let whole
       try {whole = drawn(projection, geometry)} catch {continue}
       const viewed = inView(geometry)
       if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
       stats.polygons++
-      stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed)
+      stats.ringAll += pointsOf(geometry); stats.ringGiven += pointsOf(viewed as Sample | null)
       const poled = view && [0, 3].some(j => {
         const c = capOfPolygons(geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates)
         return c && c[0] * view.marks[j] + c[1] * view.marks[j + 1] + c[2] * view.marks[j + 2] > c[4] - 1e-9
@@ -367,23 +383,24 @@ function polarCorpus({views, seed = 1, perView = 12, sharpness = 0, meridians = 
 
 /** A Path2D that keeps the calls d3 makes on it, as `drawn` keeps them. */
 class Recorded {
+  calls: (string | number)[]
   constructor() {this.calls = []}
-  moveTo(x, y) {this.calls.push('M', x, y)}
-  lineTo(x, y) {this.calls.push('L', x, y)}
+  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
+  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
   closePath() {this.calls.push('Z')}
-  arc(x, y, r) {this.calls.push('A', x, y, r)}
-  rect(x, y, w, h) {this.calls.push('R', x, y, w, h)}
+  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
+  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
 }
 /**
  * True when the calls of a path can leave a mark in the rectangle [x0, y0, x1, y1]: a point of it lies in the
  * rectangle, an edge passes through it, or the rectangle lies inside the area the path fills (even-odd, every
  * subpath closed). An arc or a rectangle is taken to leave one.
  */
-export function marks(calls, [x0, y0, x1, y1]) {
+export function marks(calls: readonly (string | number)[], [x0, y0, x1, y1]: readonly number[]) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-  const inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1
+  const inside = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1
   // Whether the segment from p to q meets the rectangle (Liang-Barsky).
-  const meets = (px, py, qx, qy) => {
+  const meets = (px: number, py: number, qx: number, qy: number) => {
     let t0 = 0, t1 = 1
     const dx = qx - px, dy = qy - py
     for (const [p, q] of [[-dx, px - x0], [dx, x1 - px], [-dy, py - y0], [dy, y1 - py]]) {
@@ -394,7 +411,7 @@ export function marks(calls, [x0, y0, x1, y1]) {
     return true
   }
   let crossings = 0, sx = NaN, sy = NaN, px = NaN, py = NaN
-  const edge = (qx, qy) => {
+  const edge = (qx: number, qy: number) => {
     if (meets(px, py, qx, qy)) return true
     if ((py > cy) !== (qy > cy) && cx < px + (cy - py) * (qx - px) / (qy - py)) crossings++
     return false
@@ -406,7 +423,7 @@ export function marks(calls, [x0, y0, x1, y1]) {
       if (px === px && edge(sx, sy)) return true
       px = sx; py = sy; k++; continue
     }
-    const x = calls[k + 1], y = calls[k + 2]
+    const x = calls[k + 1] as number, y = calls[k + 2] as number
     if (inside(x, y)) return true
     if (op === 'M') {
       if (px === px && sx === sx && edge(sx, sy)) return true
@@ -434,11 +451,11 @@ export const WORLD = ['geoEqualEarth', 'geoNaturalEarth1', 'geoMollweide', 'geoW
  * `circles` of the views are of an azimuthal map under a clip circle. Each layer is drawn twice, the second time on a
  * canvas moved by a transform, so that regions left out are judged again.
  */
-export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, circles = 0.1, meridians = 0.2, draw, onWrong}) {
+export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, circles = 0.1, meridians = 0.2, draw, onWrong}: CanvasOptions) {
   let s = seed
   const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
-  const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180, bound = lat => Math.max(-90, Math.min(90, lat))
-  const ring = near => {
+  const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-90, Math.min(90, lat))
+  const ring = (near: number[]) => {
     const lon = random() < 0.7 ? near[0] + (random() - 0.5) * 60 * random() : random() * 360 - 180, lat = random() < 0.7 ? near[1] + (random() - 0.5) * 40 * random() : random() * 170 - 85
     const r = 10 ** (random() * 2.7 - 1.7), count = 4 + Math.floor(random() * (random() < 0.5 ? 90 : 600)), out = [], turn = random() < 0.9 ? -1 : 1
     const wobble = random() < 0.5 ? 0.4 : 0.05
@@ -450,12 +467,12 @@ export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, ci
     return out
   }
   const before = globalThis.Path2D
-  globalThis.Path2D = Recorded
+  Object.assign(globalThis, {Path2D: Recorded})
   const stats = {views: 0, regions: 0, clear: 0, off: 0, wrong: 0, labels: 0}
   try {
     for (let v = 0; v < views; v++) {
       const circle = random() < circles, name = circle ? Object.keys(AZIMUTHAL)[Math.floor(random() * 4)] : maps[v % maps.length]
-      const make = PSEUDOCYLINDRICAL[name] ?? AZIMUTHAL[name] ?? MONOTONE[name] ?? OUTSIDE[name]
+      const make = PSEUDOCYLINDRICAL[name as keyof typeof PSEUDOCYLINDRICAL] ?? AZIMUTHAL[name as keyof typeof AZIMUTHAL] ?? MONOTONE[name as keyof typeof MONOTONE] ?? OUTSIDE[name as keyof typeof OUTSIDE]
       const w = 200 + Math.floor(random() * 1200), h = 200 + Math.floor(random() * 900)
       // A world map fitted to the canvas, zoomed in 1 to 64 times about a point of it.
       const projection = make().rotate([random() < 0.7 ? 0 : random() * 360 - 180, circle ? random() * 180 - 90 : 0, 0]).precision([0.7, Math.SQRT1_2, 2, 0.1][Math.floor(random() * 4)])
@@ -463,35 +480,35 @@ export function runCanvasCorpus({views, seed = 1, maps = WORLD, perView = 12, ci
       projection.fitSize([w, h], {type: 'Sphere'})
       const zoom = 2 ** (random() * 6), [tx, ty] = projection.translate(), px = random() * w, py = random() * h
       projection.scale(projection.scale() * zoom).translate([px + (tx - px) * zoom, py + (ty - py) * zoom])
-      const centre = projection.invert([w / 2, h / 2])
+      const centre = projection.invert!([w / 2, h / 2])
       const near = centre && Number.isFinite(centre[0]) && Number.isFinite(centre[1]) ? centre : [0, 0]
-      const regions = []
+      const regions: Region[] = []
       for (let k = 0; k < perView; k++) {
         const exact = random() < meridians, pick = random()
-        const geometry = exact ? {type: 'Polygon', coordinates: [meridionalRing(random, projection)]}
-          : pick < 0.6 ? {type: 'Polygon', coordinates: [ring(near)]}
-            : pick < 0.8 ? {type: 'MultiPolygon', coordinates: [[ring(near)], [ring(near)]]}
-              : {type: 'Polygon', coordinates: [ring(near), ring(near).reverse()]}
-        regions.push({id: `r${k}`, name: `r${k}`, geometry})
+        const geometry = exact ? {type: 'Polygon' as const, coordinates: [meridionalRing(random, projection)]}
+          : pick < 0.6 ? {type: 'Polygon' as const, coordinates: [ring(near)]}
+            : pick < 0.8 ? {type: 'MultiPolygon' as const, coordinates: [[ring(near)], [ring(near)]]}
+              : {type: 'Polygon' as const, coordinates: [ring(near), ring(near).reverse()]}
+        regions.push({id: `r${k}`, name: {en: `r${k}`}, geometry})
       }
       stats.views++
-      const texts = []
+      const texts: (string | number)[] = []
       const context = (e = 0, f = 0) => ({
         canvas: {width: w, height: h}, font: '', lineJoin: 'round', miterLimit: 10, globalCompositeOperation: 'source-over',
         getTransform: () => ({a: 1, b: 0, c: 0, d: 1, e, f}),
-        save() {}, restore() {}, fill() {}, stroke() {}, measureText: text => ({width: text.length * 6}), fillText(text, x, y) {texts.push(text, x, y)},
+        save() {}, restore() {}, fill() {}, stroke() {}, measureText: (text: string) => ({width: text.length * 6}), fillText(text: string, x: number, y: number) {texts.push(text, x, y)},
       })
-      const style = {label: region => region.name}
-      const whole = draw(context(), projection, {id: 'w', title: 'w', claims: [], regions}, {...style, unculled: true}).map(entry => entry.path.calls)
+      const style = {label: (region: Region) => region.name.en}
+      const whole = draw(context() as CanvasRenderingContext2D, projection, {id: 'w', title: {en: 'w'}, claims: [], regions}, {...style, unculled: true}).map(entry => (entry.path as Path2D & Recorded).calls)
       const wholeTexts = texts.splice(0)
-      const layer = {id: 'c', title: 'c', claims: [], regions}
+      const layer = {id: 'c', title: {en: 'c'}, claims: [], regions}
       // The canvas, then the canvas moved by a transform: [-e, -f] is its top left corner in the projection's output.
-      for (const [e, f] of [[0, 0], [Math.round((random() - 0.5) * w), Math.round((random() - 0.5) * h)]]) {
-        const culled = draw(context(e, f), projection, layer, style)
+      for (const [e, f] of [[0, 0], [Math.round((random() - 0.5) * w), Math.round((random() - 0.5) * h)]] as const) {
+        const culled = draw(context(e, f) as CanvasRenderingContext2D, projection, layer, style)
         const rect = [-e - 3.5, -f - 3.5, -e + w + 3.5, -f + h + 3.5]
-        culled.forEach(({path}, i) => {
+        culled.forEach(({path}, i: number) => {
           stats.regions++
-          const calls = path.calls
+          const calls = (path as Path2D & Recorded).calls
           if (whole[i].length && !marks(whole[i], rect)) stats.clear++
           if (!calls.length && whole[i].length) {
             stats.off++

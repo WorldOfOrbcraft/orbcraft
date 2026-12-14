@@ -3,7 +3,7 @@ import {localeNumber} from '../../src/content/numberFormat.ts'
 import {formatAgeValue} from '../../src/content/time.ts'
 import {formatInCalendar} from '../../src/content/calendar.ts'
 
-function rng(seed) {
+function rng(seed: number) {
   let s = seed >>> 0
   return () => {
     s = (s + 0x6d2b79f5) >>> 0
@@ -19,8 +19,8 @@ test('whole numbers grouped without a formatter read as the formatter of the loc
   let checked = 0
   for (const locale of ['en-US', 'zh-CN']) {
     const format = new Intl.NumberFormat(locale)
-    const wrong = []
-    const check = value => {checked++; if (localeNumber(value, locale) !== format.format(value) && wrong.length < 5) wrong.push(`${value}: ${localeNumber(value, locale)} for ${format.format(value)}`)}
+    const wrong: string[] = []
+    const check = (value: number) => {checked++; if (localeNumber(value, locale) !== format.format(value) && wrong.length < 5) wrong.push(`${value}: ${localeNumber(value, locale)} for ${format.format(value)}`)}
     for (let value = 0; value <= 120000; value++) check(value)
     for (let e = 0; e <= 53; e++) for (const d of [-2, -1, 0, 1, 2]) check(2 ** e + d)
     for (let k = 0; k < 60000; k++) check(Math.floor(random() * 10 ** (1 + Math.floor(random() * 16))))
@@ -63,7 +63,7 @@ test('a whole year is written without a number formatter', () => {
   // A formatter made earlier is kept, so what is counted is the use of one, made now or before.
   const descriptor = Object.getOwnPropertyDescriptor(Intl.NumberFormat.prototype, 'format')
   let used = 0
-  Object.defineProperty(Intl.NumberFormat.prototype, 'format', {configurable: true, get() {used++; return descriptor.get.call(this)}})
+  Object.defineProperty(Intl.NumberFormat.prototype, 'format', {configurable: true, get() {used++; return descriptor!.get!.call(this)}})
   try {
     expect(formatAgeValue(13949, 'BCE/CE', 'en')).toBe('12,000 BCE')
     expect(formatAgeValue(13949, 'BCE/CE', 'zh')).toBe('公元前 12,000 年')
@@ -80,6 +80,6 @@ test('a whole year is written without a number formatter', () => {
     expect(localeNumber(1234.5678, 'en-US')).toBe('1,234.568')
     expect(used).toBe(1)
   } finally {
-    Object.defineProperty(Intl.NumberFormat.prototype, 'format', descriptor)
+    Object.defineProperty(Intl.NumberFormat.prototype, 'format', descriptor!)
   }
 })

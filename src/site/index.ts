@@ -8,7 +8,7 @@ export {compileVercelSource, formatVercelJson, HASHED_NAME, IMMUTABLE, lintVerce
   type VercelRequest, type VercelResponse, type VercelRewrite, type VercelSiteOptions} from './vercel'
 export {buildInputs, checkVercelIgnore, ignoredBy, parseIgnore, type BuildInput, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
 export {CONTENT_TYPES, serveVercel, type ServedSite, type ServeVercelOptions} from './serve'
-export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeCheck, type SmokeOptions, type SmokePage, type SmokePageResult, type SmokeReport,
+export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeCheck, type SmokeOptions, type SmokeBrowser, type SmokePage, type SmokePageResult, type SmokeReport,
   type SmokeRoute, type SmokeShot, type SmokeViewport, type SmokeVisit} from './smoke'
 export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} from './interact'
 export {checkNamesOnly, NAMES_ONLY_FIELDS, namesOnlyAudit, type NamesOnlyOptions} from './names'

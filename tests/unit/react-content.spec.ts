@@ -9,11 +9,11 @@ import {EventLedger} from '../../src/react/content/EventLedger.tsx'
 import {TimeAxis} from '../../src/react/content/TimeAxis.tsx'
 import {useProgressiveCount} from '../../src/react/hooks.ts'
 
-const count = (markup, needle) => markup.split(needle).length - 1
+const count = (markup: string, needle: string) => markup.split(needle).length - 1
 
 describe('useProgressiveCount, first render', () => {
-  const Probe = ({total, options}) => h('i', null, String(useProgressiveCount(total, options)))
-  const first = (total, options) => Number(/<i>(\d+)<\/i>/.exec(renderToStaticMarkup(h(Probe, {total, options})))[1])
+  const Probe = ({total, options}: {total: number; options?: Parameters<typeof useProgressiveCount>[1]}) => h('i', null, String(useProgressiveCount(total, options)))
+  const first = (total: number, options?: Parameters<typeof useProgressiveCount>[1]) => Number(/<i>(\d+)<\/i>/.exec(renderToStaticMarkup(h(Probe, {total, options})))![1])
   test('everything without `initial`, `initial` items with it, never more than there are', () => {
     expect(first(240)).toBe(240)
     expect(first(240, {})).toBe(240)
@@ -39,7 +39,7 @@ describe('EventLedger state kept by the host and progressive rows', () => {
   const pack = syntheticPack({scale: 0.02, seed: 7})
   const events = pack.events
   const comparison = ledgerComparisons(events)[1].key
-  const render = props => renderToStaticMarkup(h(EventLedger, {events, ...props}))
+  const render = (props: Omit<import('../../src/react/content/EventLedger').EventLedgerProps, 'events'>) => renderToStaticMarkup(h(EventLedger, {events, ...props}))
 
   test('given state shows exactly what the same initial state shows', () => {
     expect(render({sort: 'severity', view: 'table', comparison})).toBe(render({initialSort: 'severity', initialView: 'table', initialComparison: comparison}))
@@ -65,7 +65,7 @@ describe('EventLedger state kept by the host and progressive rows', () => {
     expect(count(some, 'class="oc-ledger-card"')).toBe(5)
     expect(some).toContain('aria-busy="true"')
     // The first five cards are the first five of the whole list.
-    const cards = markup => markup.split('<li class="oc-ledger-card"').slice(1)
+    const cards = (markup: string) => markup.split('<li class="oc-ledger-card"').slice(1)
     expect(cards(some).slice(0, 4)).toEqual(cards(all).slice(0, 4))
     // As many as there are: nothing is left to add.
     expect(render({progressive: total})).toBe(all)
@@ -84,15 +84,15 @@ describe('EventLedger state kept by the host and progressive rows', () => {
 })
 
 describe('TimeAxis tick labels', () => {
-  const wide = {kind: 'system', system: fictionalTimeSystem('long', {en: 'Long'}, {id: 'reckoning', label: {en: 'Reckoning'}, era: {en: 'of the Continuous Reckoning'}, epochOffset: 0})}
-  const labels = markup => [...markup.matchAll(/<text x="([^"]+)" y="[^"]+" font-size="10" text-anchor="(start|middle|end)"[^>]*>([^<]*)<\/text>/g)].map(m => ({x: Number(m[1]), anchor: m[2], text: m[3]}))
+  const wide = {kind: 'system' as const, system: fictionalTimeSystem('long', {en: 'Long'}, {id: 'reckoning', label: {en: 'Reckoning'}, era: {en: 'of the Continuous Reckoning'}, epochOffset: 0})}
+  const labels = (markup: string) => [...markup.matchAll(/<text x="([^"]+)" y="[^"]+" font-size="10" text-anchor="(start|middle|end)"[^>]*>([^<]*)<\/text>/g)].map(m => ({x: Number(m[1]), anchor: m[2], text: m[3]}))
   // The estimate of the component: full-width 10 px, capitals 7, digits 5.8, other letters 5.6, spaces and small punctuation 3, a hyphen 4, the rest 6.
   const narrow = new Set([32, 0xa0, 46, 44, 58, 59, 39])
-  const widthOf = text => [...text].reduce((w, ch) => {
+  const widthOf = (text: string) => [...text].reduce((w, ch) => {
     const c = ch.codePointAt(0)
-    return w + (c >= 0x2e80 ? 10 : c >= 48 && c <= 57 ? 5.8 : c >= 65 && c <= 90 ? 7 : c >= 97 && c <= 122 ? 5.6 : narrow.has(c) ? 3 : c === 45 ? 4 : 6)
+    return w + (c! >= 0x2e80 ? 10 : c! >= 48 && c! <= 57 ? 5.8 : c! >= 65 && c! <= 90 ? 7 : c! >= 97 && c! <= 122 ? 5.6 : narrow.has(c!) ? 3 : c === 45 ? 4 : 6)
   }, 0)
-  const box = l => l.anchor === 'start' ? [l.x, l.x + widthOf(l.text)] : l.anchor === 'end' ? [l.x - widthOf(l.text), l.x] : [l.x - widthOf(l.text) / 2, l.x + widthOf(l.text) / 2]
+  const box = (l: { x: number; anchor: string; text: string; }) => l.anchor === 'start' ? [l.x, l.x + widthOf(l.text)] : l.anchor === 'end' ? [l.x - widthOf(l.text), l.x] : [l.x - widthOf(l.text) / 2, l.x + widthOf(l.text) / 2]
   const window = {older: 9000, younger: 1000}
 
   test('short labels are all shown, as before', () => {
@@ -122,7 +122,7 @@ describe('TimeAxis tick labels', () => {
   })
 
   test('a calendar label of ordinary length keeps every tick label down to a phone width', () => {
-    const solar = {kind: 'system', system: fictionalTimeSystem('arda', {en: 'Arda'}, {id: 'solar', label: {en: 'Solar years'}, era: {en: 'SY eq.'}, epochOffset: 0})}
+    const solar = {kind: 'system' as const, system: fictionalTimeSystem('arda', {en: 'Arda'}, {id: 'solar', label: {en: 'Solar years'}, era: {en: 'SY eq.'}, epochOffset: 0})}
     for (const width of [1200, 600, 340]) {
       const shown = labels(renderToStaticMarkup(h(TimeAxis, {window, width, axis: solar, language: 'en'})))
       expect(shown.length).toBe(Math.max(2, Math.floor(width / 110)) + 1)
@@ -131,7 +131,7 @@ describe('TimeAxis tick labels', () => {
   })
 
   test('full-width characters count for more', () => {
-    const era = text => ({kind: 'system', system: fictionalTimeSystem('era', {en: 'Era'}, {id: 'r', label: {en: 'Reckoning'}, era: {en: text, zh: text}, epochOffset: 0})})
+    const era = (text: string) => ({kind: 'system' as const, system: fictionalTimeSystem('era', {en: 'Era'}, {id: 'r', label: {en: 'Reckoning'}, era: {en: text, zh: text}, epochOffset: 0})})
     // Four characters either way: the Latin label fits at all six ticks of 600 px, the Han one does not.
     const latin = labels(renderToStaticMarkup(h(TimeAxis, {window, width: 600, axis: era('abcd'), language: 'en'})))
     const han = labels(renderToStaticMarkup(h(TimeAxis, {window, width: 600, axis: era('连续太阳'), language: 'zh'})))

@@ -17,7 +17,7 @@ import {build} from 'vite'
 
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
 const json = process.argv.includes('--json')
-const dist = path => join(root, 'dist', path).replaceAll('\\', '/')
+const dist = (path: string) => join(root, 'dist', path).replaceAll('\\', '/')
 const page = `import {createProjection, invertPoint, panCamera} from '${dist('orbcraft.js')}'
 import {geoGraticule10, geoPath} from 'd3-geo'
 const projection = createProjection(globalThis.kind ?? 'orthographic', {longitude: 0, latitude: 0, zoom: 0}, {width: 300, height: 300})
@@ -27,9 +27,9 @@ globalThis.pages = [() => import('./a.js'), () => import('./b.js')]
 const catalogue = `globalThis.load = id => import('${dist('projections.js')}').then(m => m.registerExtendedProjections([id]))\n`
 const editor = `globalThis.edit = () => import('${dist('editor.js')}').then(m => new m.VectorEditor())\n`
 /** d3-geo in a chunk of its own: still loaded by the first screen, with every binding any chunk takes from it. */
-const d3Chunk = {output: {manualChunks: id => /[\\/]d3-geo[\\/]/.test(id) ? 'd3-geo' : undefined}}
+const d3Chunk = {output: {manualChunks: (id: string) => /[\\/]d3-geo[\\/]/.test(id) ? 'd3-geo' : undefined}}
 /** A second copy of d3-geo for the lazy modules (as Azeroth's vite.config.ts does): d3-geo keeps no state. */
-export const lazyD3Copy = {name: 'lazy-d3-geo-copy', enforce: 'pre', async resolveId(source, importer, options) {
+export const lazyD3Copy: import("vite").Plugin = {name: 'lazy-d3-geo-copy', enforce: 'pre', async resolveId(source: string, importer, options) {
   if (source !== 'd3-geo' || !importer || !/[\\/]dist[\\/](projections|editor)/.test(importer)) return null
   const resolved = await this.resolve(source, importer, {...options, skipSelf: true})
   return resolved && {...resolved, id: resolved.id + '?lazy'}
@@ -47,7 +47,7 @@ export const variants = {
 }
 
 /** The chunks of a page with this lazy code: [{file, text, imports}], the importer first. */
-export async function buildPage({lazy, plugins = [], output = {}}) {
+export async function buildPage({lazy, plugins = [], output = {}}: {lazy: string; plugins?: import("vite").PluginOption[]; output?: typeof d3Chunk.output | Record<string, never>}) {
   // Under the package's node_modules, so that the page resolves d3 as an application does (and a plugin sees it).
   const cache = join(root, 'node_modules/.cache'); mkdirSync(cache, {recursive: true})
   const work = mkdtempSync(join(cache, 'orbcraft-lazy-'))
@@ -58,16 +58,16 @@ export async function buildPage({lazy, plugins = [], output = {}}) {
     writeFileSync(join(work, 'b.js'), "import {shared} from './c.js'; export const b = shared(2)\n")
     const result = await build({root: work, logLevel: 'silent', configFile: false, plugins,
       build: {outDir: join(work, 'out'), write: false, minify: true, rollupOptions: {input: join(work, 'main.js'), output: {entryFileNames: '[name].js', chunkFileNames: '[name].js', ...output}}}})
-    const chunks = [result].flat().flatMap(item => item.output).filter(item => item.type === 'chunk')
-    return chunks.map(chunk => ({file: chunk.fileName, text: chunk.code, imports: chunk.imports})).sort((a, b) => (b.file === 'main.js') - (a.file === 'main.js'))
+    const chunks = [result].flat().flatMap(item => 'output' in item ? item.output : []).filter(item => item.type === 'chunk')
+    return chunks.map(chunk => ({file: chunk.fileName, text: chunk.code, imports: chunk.imports})).sort((a, b) => Number(b.file === 'main.js') - Number(a.file === 'main.js'))
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-export const sizes = text => ({bytes: Buffer.byteLength(text), gzip: gzipSync(text, {level: 9}).length, brotli: brotliCompressSync(text).length})
+export const sizes = (text: string) => ({bytes: Buffer.byteLength(text), gzip: gzipSync(text, {level: 9}).length, brotli: brotliCompressSync(text).length})
 
-const add = (a, b) => ({bytes: a.bytes + b.bytes, gzip: a.gzip + b.gzip, brotli: a.brotli + b.brotli})
+const add = (a: typeof none, b: typeof none) => ({bytes: a.bytes + b.bytes, gzip: a.gzip + b.gzip, brotli: a.brotli + b.brotli})
 const none = {bytes: 0, gzip: 0, brotli: 0}
 /** First-screen and lazy sizes of a built page (the other two pages and their shared module left out). */
-export function split(chunks) {
+export function split(chunks: Awaited<ReturnType<typeof buildPage>>) {
   const first = new Set(['main.js', ...chunks[0].imports])
   const page = chunks.filter(chunk => !['a.js', 'b.js', 'c.js'].includes(chunk.file))
   return {

@@ -4,7 +4,7 @@ import {
   createRegionIndex, regionArea, regionAt, regionBounds, regionIndexOf, regionLabelPoint, regionLayerBounds, regionLayerStats, regionSphericalArea,
 } from '../../src/content/spatial.ts'
 
-function rng(seed) {
+function rng(seed: number) {
   let s = seed >>> 0
   return () => {
     s = (s + 0x6d2b79f5) >>> 0
@@ -14,22 +14,22 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-const poly = (...rings) => ({type: 'Polygon', coordinates: rings})
-const close = ring => [...ring, ring[0]]
-const rect = (x0, y0, x1, y1) => close([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
-const region = (id, geometry, parent) => ({id, name: {en: id}, geometry, ...(parent ? {parent} : {})})
-const layerOf = (regions, id = 'l') => ({id, title: {en: id}, claims: [], regions})
+const poly = (...rings: number[][][]) => ({type: 'Polygon' as const, coordinates: rings})
+const close = (ring: number[][]) => [...ring, ring[0]]
+const rect = (x0: number, y0: number, x1: number, y1: number) => close([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
+const region = (id: string, geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon, parent?: string) => ({id, name: {en: id}, geometry, ...(parent ? {parent} : {})})
+const layerOf = (regions: import('../../src/content/types').Region[], id = 'l') => ({id, title: {en: id}, claims: [], regions})
 
 /**
  * A jittered n×n quad grid (n even) with a world region, 2×2 blocks, cells, islands in holes
  * of some cells and multipart island pairs: four hierarchy levels.
  */
-function jitteredGrid(n, seed) {
+function jitteredGrid(n: number, seed: number) {
   const rand = rng(seed), size = 10
   const V = Array.from({length: n + 1}, (_, i) => Array.from({length: n + 1}, (_, j) => [
     i * size + (i > 0 && i < n ? Math.round((rand() - 0.5) * 6 * 1000) / 1000 : 0),
     j * size + (j > 0 && j < n ? Math.round((rand() - 0.5) * 6 * 1000) / 1000 : 0)]))
-  const outline = (i0, j0, i1, j1) => {
+  const outline = (i0: number, j0: number, i1: number, j1: number) => {
     const ring = []
     for (let i = i0; i < i1; i++) ring.push(V[i][j0])
     for (let j = j0; j < j1; j++) ring.push(V[i1][j])
@@ -57,8 +57,8 @@ function jitteredGrid(n, seed) {
 }
 
 // Naive references.
-const polygons = r => r.geometry.type === 'Polygon' ? [r.geometry.coordinates] : r.geometry.coordinates
-function naiveContains(r, [x, y]) {
+const polygons = (r: import('../../src/content/types').Region) => r.geometry.type === 'Polygon' ? [r.geometry.coordinates] : r.geometry.coordinates
+function naiveContains(r: import('../../src/content/types').Region, [x, y]: [number, number]) {
   return polygons(r).some(polygon => {
     let inside = false
     for (const ring of polygon) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -68,17 +68,17 @@ function naiveContains(r, [x, y]) {
     return inside
   })
 }
-function naiveDepths(regions) {
-  const byId = new Map(regions.map((r, i) => [r.id, i]))
-  return regions.map(r => {let d = 0, at = r; while (at.parent !== undefined && byId.has(at.parent)) {d++; at = regions[byId.get(at.parent)]} return d})
+function naiveDepths(regions: import('../../src/content/types').Region[]) {
+  const byId = new Map(regions.map((r, i: number) => [r.id, i]))
+  return regions.map(r => {let d = 0, at = r; while (at.parent !== undefined && byId.has(at.parent)) {d++; at = regions[byId.get(at.parent)!]} return d})
 }
-function naiveBounds(r) {
+function naiveBounds(r: import('../../src/content/types').Region): [number, number, number, number] | null {
   const pts = polygons(r).flat(2)
   if (!pts.length) return null
   return [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]
 }
 /** The region `at` should pick from the ascending indices of the regions that contain the point. */
-function naiveAt(layer, depths, containing, depth) {
+function naiveAt(layer: import('../../src/content/types').RegionLayer, depths: number[], containing: number[], depth?: number) {
   let best = -1
   for (const g of containing) if (depth !== undefined ? depths[g] === depth : best < 0 || depths[g] >= depths[best]) best = g
   return best < 0 ? undefined : layer.regions[best]
@@ -88,7 +88,7 @@ describe('region index', () => {
   const base = jitteredGrid(12, 7)
   const refined = refineRegionLayer(base, {maxSegment: 0.4, roughness: 0.3, seed: 'spatial'}).layer
 
-  for (const [name, layer] of [['jittered grid', base], ['refined jittered grid', refined]]) {
+  for (const [name, layer] of [['jittered grid', base], ['refined jittered grid', refined]] as const) {
     test(`${name}: allAt, at and inBox agree with naive scans`, () => {
       const before = JSON.stringify(layer)
       const index = createRegionIndex(layer)
@@ -97,27 +97,27 @@ describe('region index', () => {
       expect(index.bounds).toEqual(regionLayerBounds(layer))
       for (let g = 0; g < layer.regions.length; g++) expect(index.boundsOf(g)).toEqual(bounds[g])
       const rand = rng(99)
-      const vertices = layer.regions.flatMap(r => polygons(r).flat(1))
+      const vertices = layer.regions.flatMap(r => polygons(r).flat(2))
       // A naive scan visits every vertex of the layer, so the refined layer gets fewer points.
       const points = layer === refined ? 1500 : 10000
       let hits = 0, deep = 0
       for (let k = 0; k < points; k++) {
         // Random points over and around the layer, and some exact vertices (boundary cases).
-        const p = k % 10 === 9 ? vertices[Math.floor(rand() * vertices.length)] : [rand() * 130 - 5, rand() * 130 - 5]
-        const expected = layer.regions.map((r, g) => naiveContains(r, p) ? g : -1).filter(g => g >= 0)
+        const p: [number, number] = k % 10 === 9 ? vertices[Math.floor(rand() * vertices.length)] as [number, number] : [rand() * 130 - 5, rand() * 130 - 5]
+        const expected = layer.regions.map((r, g: number) => naiveContains(r, p) ? g : -1).filter(g => g >= 0)
         expect(index.allAt(p)).toEqual(expected)
         expect(index.at(p)).toBe(naiveAt(layer, depths, expected))
         const d = k % 4
         expect(index.at(p, {depth: d})).toBe(naiveAt(layer, depths, expected, d))
         if (expected.length) hits++
-        if (expected.length >= 3 && depths[expected.at(-1)] === 3) deep++
+        if (expected.length >= 3 && depths[expected.at(-1)!] === 3) deep++
       }
       expect(hits).toBeGreaterThan(points / 2)
       expect(deep).toBeGreaterThan(points / 200)
       for (let k = 0; k < 10000; k++) {
         const x = rand() * 140 - 10, y = rand() * 140 - 10, w = rand() * (k % 3 ? 8 : 60), h = rand() * (k % 3 ? 8 : 60)
-        const box = [x, y, x + w, y + h]
-        const expected = bounds.map((b, g) => b && b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1] ? g : -1).filter(g => g >= 0)
+        const box: [number, number, number, number] = [x, y, x + w, y + h]
+        const expected = bounds.map((b, g: number) => b && b[0] <= box[2] && b[2] >= box[0] && b[1] <= box[3] && b[3] >= box[1] ? g : -1).filter(g => g >= 0)
         expect(index.inBox(box)).toEqual(expected)
       }
       expect(index.inBox([5, 5, 1, 1])).toEqual([])
@@ -134,12 +134,12 @@ describe('region index', () => {
     ])
     const index = createRegionIndex(layer)
     expect(index.allAt([1, 1])).toEqual([0, 1, 2, 3])
-    expect(index.at([1, 1]).id).toBe('a1')
-    expect(index.at([7, 7]).id).toBe('b')
-    expect(index.at([9, 9]).id).toBe('h')
-    expect(index.at([1, 1], {depth: 0}).id).toBe('h')
-    expect(index.at([5.5, 5.5], {depth: 0}).id).toBe('b')
-    expect(index.at([1, 1], {depth: 1}).id).toBe('a1')
+    expect(index.at([1, 1])!.id).toBe('a1')
+    expect(index.at([7, 7])!.id).toBe('b')
+    expect(index.at([9, 9])!.id).toBe('h')
+    expect(index.at([1, 1], {depth: 0})!.id).toBe('h')
+    expect(index.at([5.5, 5.5], {depth: 0})!.id).toBe('b')
+    expect(index.at([1, 1], {depth: 1})!.id).toBe('a1')
     expect(index.at([7, 7], {depth: 1})).toBeUndefined()
     expect(index.at([20, 20])).toBeUndefined()
     expect(index.allAt([20, 20])).toEqual([])
@@ -156,7 +156,7 @@ describe('region index', () => {
     expect(index.boundsOf(5)).toBeNull()
     expect(index.boundsOf(1)).toEqual([0, 0, 1, 1])
     expect(index.inBox([-1, -1, 2, 2])).toEqual([1])
-    expect(index.at([0.5, 0.5]).id).toBe('sq')
+    expect(index.at([0.5, 0.5])!.id).toBe('sq')
     expect(regionBounds(layer.regions[0])).toBeNull()
     // A flat layer (all regions on one line) still answers.
     const line = createRegionIndex(layerOf([region('flat', poly([[0, 0], [5, 0], [10, 0], [0, 0]]))]))
@@ -170,7 +170,7 @@ describe('region index', () => {
     expect(regionIndexOf(layer)).toBe(index)
     expect(regionIndexOf({...layer})).not.toBe(index)
     expect(regionAt(layer, [5, 5])).toBe(index.at([5, 5]))
-    expect(regionAt(layer, [5, 5], {depth: 1}).id).toBe('b0_0')
+    expect(regionAt(layer, [5, 5], {depth: 1})!.id).toBe('b0_0')
   })
 
   test('results are deterministic across fresh indices', () => {
@@ -217,28 +217,28 @@ describe('areas', () => {
 describe('label points', () => {
   test('a rectangle gets its centre', () => {
     const label = regionLabelPoint(region('r', poly(rect(0, 0, 20, 10))))
-    expect(label.point[0]).toBeCloseTo(10, 0)
-    expect(label.point[1]).toBeCloseTo(5, 0)
-    expect(Math.abs(label.distance - 5)).toBeLessThanOrEqual(0.1)
+    expect(label!.point[0]).toBeCloseTo(10, 0)
+    expect(label!.point[1]).toBeCloseTo(5, 0)
+    expect(Math.abs(label!.distance - 5)).toBeLessThanOrEqual(0.1)
   })
 
   test('an L lands in the thick arm; a large hole is avoided; the largest part is used', () => {
     const L = region('L', poly(close([[0, 0], [40, 0], [40, 4], [10, 4], [10, 40], [0, 40]])))
     const l = regionLabelPoint(L)
-    expect(l.point[0]).toBeGreaterThan(0)
-    expect(l.point[0]).toBeLessThan(10)
-    expect(l.point[1]).toBeGreaterThan(4)
-    expect(l.distance).toBeGreaterThan(4.5)
+    expect(l!.point[0]).toBeGreaterThan(0)
+    expect(l!.point[0]).toBeLessThan(10)
+    expect(l!.point[1]).toBeGreaterThan(4)
+    expect(l!.distance).toBeGreaterThan(4.5)
     const ring = region('o', poly(rect(0, 0, 100, 100), rect(20, 20, 80, 80)))
     const o = regionLabelPoint(ring)
-    expect(naiveContains(ring, o.point)).toBe(true)
+    expect(naiveContains(ring, o!.point as [number, number])).toBe(true)
     // The pole sits in a corner, equally far from both outer sides and the hole's corner: 20√2 / (1 + √2).
-    expect(Math.abs(o.distance - 20 * Math.SQRT2 / (1 + Math.SQRT2))).toBeLessThan(0.1)
+    expect(Math.abs(o!.distance - 20 * Math.SQRT2 / (1 + Math.SQRT2))).toBeLessThan(0.1)
     const multi = region('m', {type: 'MultiPolygon', coordinates: [[rect(0, 0, 2, 2)], [rect(10, 10, 30, 30)]]})
     const m = regionLabelPoint(multi)
-    expect(m.point[0]).toBeGreaterThan(10)
+    expect(m!.point[0]).toBeGreaterThan(10)
     expect(regionLabelPoint(region('e', {type: 'MultiPolygon', coordinates: []}))).toBeNull()
-    expect(regionLabelPoint(region('d', poly([[1, 1], [3, 1], [1, 1]])))).toEqual({point: [2, 1], distance: 0})
+    expect(regionLabelPoint(region('d', poly([[1, 1], [3, 1], [1, 1]])))).toEqual({point: [2, 1] as [number, number], distance: 0})
   })
 
   test('a 100000-vertex refined coastline finishes quickly with an interior point', () => {
@@ -255,8 +255,8 @@ describe('label points', () => {
     const start = performance.now()
     const label = regionLabelPoint(r)
     expect(performance.now() - start).toBeLessThan(3000)
-    expect(naiveContains(r, label.point)).toBe(true)
-    expect(label.distance).toBeGreaterThan(3)
+    expect(naiveContains(r, label!.point as [number, number])).toBe(true)
+    expect(label!.distance).toBeGreaterThan(3)
     expect(JSON.stringify(regionLabelPoint(r))).toBe(JSON.stringify(label))
     expect(JSON.stringify(r)).toBe(before)
   })
@@ -268,13 +268,13 @@ describe('label points', () => {
     for (let i = 600; i >= 0; i--) hole.push([40 + i / 600 * 20, 50.05])
     const r = region('slot', poly(rect(0, 0, 100, 100), close(hole)))
     const label = regionLabelPoint(r, {precision: 1})
-    expect(naiveContains(r, label.point)).toBe(true)
-    expect(label.distance).toBeGreaterThan(0)
+    expect(naiveContains(r, label!.point as [number, number])).toBe(true)
+    expect(label!.distance).toBeGreaterThan(0)
   })
 })
 
 describe('layer statistics', () => {
-  function plainGrid(n) {
+  function plainGrid(n: number) {
     const regions = []
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) regions.push(region(`r${i}_${j}`, poly(rect(i, j, i + 1, j + 1))))
     return layerOf(regions)
@@ -282,7 +282,7 @@ describe('layer statistics', () => {
   test('counts of a plain grid', () => {
     const layer = plainGrid(5), before = JSON.stringify(layer)
     expect(regionLayerStats(layer)).toEqual({
-      regions: 25, polygons: 25, rings: 25, vertices: 100, distinctVertices: 36, distinctEdges: 60, sharedEdges: 40, bounds: [0, 0, 5, 5], depths: [25],
+      regions: 25, polygons: 25, rings: 25, vertices: 100, distinctVertices: 36, distinctEdges: 60, sharedEdges: 40, bounds: [0, 0, 5, 5] as [number, number, number, number], depths: [25],
     })
     expect(JSON.stringify(layer)).toBe(before)
   })

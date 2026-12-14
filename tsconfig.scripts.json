@@ -1,5 +1,31 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": {"allowImportingTsExtensions": true, "moduleDetection": "force"},
-  "include": ["scripts/**/*.ts", "native/**/*.ts", "runtime", "tools/bun-cache.ts"]
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force",
+    "paths": {
+      "/data-persistent.js": [
+        "./src/data/persistent.ts"
+      ],
+      "/simulation.js": [
+        "./src/simulation/index.ts"
+      ],
+      "@dajiaohuang/orbcraft": [
+        "./src/index.ts"
+      ],
+      "@dajiaohuang/orbcraft/projections/*": [
+        "./src/projections/by-id/*"
+      ],
+      "@dajiaohuang/orbcraft/render/worker": ["./src/render/frameScheduler.ts"],
+      "@dajiaohuang/orbcraft/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "scripts/**/*.ts",
+    "native/**/*.ts",
+    "runtime",
+    "tools/bun-cache.ts"
+  ]
 }

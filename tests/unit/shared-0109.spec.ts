@@ -4,11 +4,11 @@ import {checkContentLength} from '../../dist/data-stream.js'
 import {KeyedGenerations} from '../../dist/render-worker.js'
 import {wrapAngle} from '../../dist/orbcraft.js'
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 test('memoLastReuse hands the previous result to the next computation', () => {
-  const seen = []
-  const memo = memoLastReuse((previous, n) => { seen.push(previous?.length ?? null); return new Array(n) })
+  const seen: (number | null)[] = []
+  const memo = memoLastReuse<[number], unknown[]>((previous, n) => { seen.push(previous?.length ?? null); return new Array(n) })
   memo(2); memo(2); memo(3)
   memo.clear(); memo(4)
   expect(seen).toEqual([null, 2, null])
@@ -25,7 +25,7 @@ test('memoWeak keeps one result per key object; memoMap per key', () => {
   expect(calls).toBe(3)
   expect(memo.delete(a)).toBe(true)
 
-  const fib = memoMap(n => n < 2 ? n : fib(n - 1) + fib(n - 2))
+  const fib: ReturnType<typeof memoMap<number, number>> = memoMap((n: number): number => n < 2 ? n : fib(n - 1) + fib(n - 2))
   expect(fib(60)).toBe(1548008755920)
   expect(fib.size).toBe(61)
   fib.clear()
@@ -34,7 +34,7 @@ test('memoWeak keeps one result per key object; memoMap per key', () => {
 
 test('memoLastAsync joins equal calls, aborts superseded ones and forgets failures', async () => {
   let runs = 0
-  const memo = memoLastAsync(async (signal, n) => { runs++; await sleep(10); signal.throwIfAborted(); if (n < 0) throw new Error('neg'); return n * 2 })
+  const memo = memoLastAsync(async (signal: AbortSignal, n: number) => { runs++; await sleep(10); signal.throwIfAborted(); if (n < 0) throw new Error('neg'); return n * 2 })
   const a = memo(1), b = memo(1)
   expect(a).toBe(b)
   const c = memo(2)
@@ -47,7 +47,7 @@ test('memoLastAsync joins equal calls, aborts superseded ones and forgets failur
 })
 
 test('IdleResource shares one instance and disposes it after idling', async () => {
-  const events = []
+  const events: string[] = []
   let n = 0
   const resource = new IdleResource({create: async () => { events.push('create'); return ++n }, dispose: value => { events.push(`dispose ${value}`) }, idleMs: 15})
   const [x, y] = await Promise.all([resource.acquire(), resource.acquire()])

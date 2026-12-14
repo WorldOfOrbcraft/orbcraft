@@ -1,10 +1,10 @@
 import {expect, test} from 'bun:test'
 import {parseDelimited, readPointTable, readGpx, readKml, parseXml, strictNumber, PointFormatError, XmlError} from '../../dist/data-points.js'
 
-function random(seed) {
+function random(seed: number) {
   return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
 }
-const escapeXml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+const escapeXml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 test('parseDelimited reads RFC 4180 records: quotes, doubled quotes, line breaks in fields, CRLF and a BOM', () => {
   expect(parseDelimited('﻿a,b\r\n"x, y","say ""hi"""\n"two\nlines",\n')).toEqual([['a', 'b'], ['x, y', 'say "hi"'], ['two\nlines', '']])
@@ -17,7 +17,7 @@ test('parseDelimited reads RFC 4180 records: quotes, doubled quotes, line breaks
 
 test('parseDelimited round-trips 300 random tables written by an RFC 4180 writer', () => {
   const rand = random(5), alphabet = ['a', 'Z', '7', ' ', ',', '"', '\n', '\r\n', '\t', '地', 'é', '']
-  const write = (rows, d) => rows.map(row => row.map(f => /[",\n\r\t]/.test(f) || f === '' && row.length === 1 ? `"${f.replace(/"/g, '""')}"` : f).join(d)).join(rand() < .5 ? '\n' : '\r\n')
+  const write = (rows: string[][], d: string) => rows.map(row => row.map((f: string) => /[",\n\r\t]/.test(f) || f === '' && row.length === 1 ? `"${f.replace(/"/g, '""')}"` : f).join(d)).join(rand() < .5 ? '\n' : '\r\n')
   for (let t = 0; t < 300; t++) {
     const columns = 1 + Math.floor(rand() * 5), rows = Array.from({length: 1 + Math.floor(rand() * 6)}, () => Array.from({length: columns}, () => Array.from({length: Math.floor(rand() * 6)}, () => alphabet[Math.floor(rand() * alphabet.length)]).join('')))
     const d = t % 2 ? ',' : '\t'
@@ -26,7 +26,7 @@ test('parseDelimited round-trips 300 random tables written by an RFC 4180 writer
 })
 
 test('strictNumber takes only decimal numbers written in full', () => {
-  for (const [text, value] of [['1', 1], ['-0.5', -.5], ['+.25', .25], ['1e3', 1000], [' 12.50 ', 12.5], ['7.', 7]]) expect(strictNumber(text)).toBe(value)
+  for (const [text, value] of [['1', 1], ['-0.5', -.5], ['+.25', .25], ['1e3', 1000], [' 12.50 ', 12.5], ['7.', 7]] as const) expect(strictNumber(text)).toBe(value)
   for (const text of ['', ' ', 'NaN', 'Infinity', '0x10', '1,000', '1e', '--1', '1 2', '½']) expect(strictNumber(text)).toBeNull()
 })
 
@@ -72,10 +72,10 @@ const GPX = `<?xml version="1.0" encoding="UTF-8"?>
 
 test('readGpx reads waypoints, routes and multi-segment tracks exactly', () => {
   expect(readGpx(GPX)).toEqual({type: 'FeatureCollection', features: [
-    {type: 'Feature', geometry: {type: 'Point', coordinates: [151.2153, -33.8568, 4.5]}, properties: {kind: 'waypoint', name: 'Opera & House', sym: 'Flag'}},
+    {type: 'Feature', geometry: {type: 'Point', coordinates: [151.2153, -33.8568, 4.5]}, properties: {kind: 'waypoint' as const, name: 'Opera & House', sym: 'Flag'}},
     // Crossing the antimeridian: longitudes are kept as written.
-    {type: 'Feature', geometry: {type: 'LineString', coordinates: [[179.5, 0], [-179.5, .5]]}, properties: {kind: 'route', name: 'R'}},
-    {type: 'Feature', geometry: {type: 'MultiLineString', coordinates: [[[2, 1, 10], [2.5, 1.5, 11]], [[4, 3], [6, 5]]]}, properties: {kind: 'track', name: 'T', type: 'walk', times: [['2026-01-01T00:00:00Z', null], [null, null]]}},
+    {type: 'Feature', geometry: {type: 'LineString', coordinates: [[179.5, 0], [-179.5, .5]]}, properties: {kind: 'route' as const, name: 'R'}},
+    {type: 'Feature', geometry: {type: 'MultiLineString', coordinates: [[[2, 1, 10], [2.5, 1.5, 11]], [[4, 3], [6, 5]]]}, properties: {kind: 'track' as const, name: 'T', type: 'walk' as const, times: [['2026-01-01T00:00:00Z', null], [null, null]]}},
   ]})
   expect(readGpx('<gpx/>')).toEqual({type: 'FeatureCollection', features: []})
   expect(() => readGpx('<kml/>')).toThrow(/not <gpx>/)
@@ -93,12 +93,12 @@ test('readGpx round-trips 200 random documents written by a GPX writer', () => {
       if (rand() < .4) {
         const [lon, lat] = coordinate(), ele = Math.round(rand() * 9000)
         parts.push(`<wpt lat="${lat}" lon="${lon}"><ele>${ele}</ele><name>${escapeXml(name)}</name></wpt>`)
-        expected.push({type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat, ele]}, properties: {kind: 'waypoint', name}})
+        expected.push({type: 'Feature' as const, geometry: {type: 'Point' as const, coordinates: [lon, lat, ele]}, properties: {kind: 'waypoint' as const, name}})
       } else {
         const segments = Array.from({length: 1 + Math.floor(rand() * 3)}, () => Array.from({length: 2 + Math.floor(rand() * 5)}, coordinate))
-        const point = (tag, [lon, lat]) => `<${tag} lat="${lat}" lon="${lon}"/>`
-        parts.push(`<trk><name>${escapeXml(name)}</name>${segments.map(s => `<trkseg>${s.map(p => point('trkpt', p)).join('')}</trkseg>`).join('')}</trk>`)
-        expected.push({type: 'Feature', geometry: segments.length === 1 ? {type: 'LineString', coordinates: segments[0]} : {type: 'MultiLineString', coordinates: segments}, properties: {kind: 'track', name}})
+        const point = (tag: string, [lon, lat]: [number, number]) => `<${tag} lat="${lat}" lon="${lon}"/>`
+        parts.push(`<trk><name>${escapeXml(name)}</name>${segments.map(s => `<trkseg>${s.map(p => point('trkpt', p as [number, number])).join('')}</trkseg>`).join('')}</trk>`)
+        expected.push({type: 'Feature' as const, geometry: segments.length === 1 ? {type: 'LineString' as const, coordinates: segments[0]} : {type: 'MultiLineString' as const, coordinates: segments}, properties: {kind: 'track' as const, name}})
       }
     }
     expect(readGpx(`<gpx version="1.1">${parts.join('\n')}</gpx>`).features).toEqual(expected)
@@ -131,7 +131,7 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?>
 
 test('readKml reads placemarks, folders, ExtendedData, holes and MultiGeometry exactly', () => {
   expect(readKml(KML)).toEqual({type: 'FeatureCollection', features: [
-    {type: 'Feature', id: 'p1', geometry: {type: 'Point', coordinates: [8.5, 47.25, 410]}, properties: {name: 'Pin', description: '<b>bold</b>', styleUrl: '#s', height: '12', kind: 'peak'}},
+    {type: 'Feature', id: 'p1', geometry: {type: 'Point', coordinates: [8.5, 47.25, 410]}, properties: {name: 'Pin', description: '<b>bold</b>', styleUrl: '#s', height: '12', kind: 'peak' as const}},
     {type: 'Feature', geometry: {type: 'Polygon', coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], [[1, 1], [1, 2], [2, 2], [2, 1], [1, 1]]]}, properties: {name: 'Lake', folders: ['Outer', 'Inner']}},
     {type: 'Feature', geometry: {type: 'GeometryCollection', geometries: [{type: 'Point', coordinates: [179, 0]}, {type: 'LineString', coordinates: [[179, 0], [-179, 1]]}]}, properties: {name: 'Mixed', folders: ['Outer']}},
     {type: 'Feature', geometry: null, properties: {name: 'No geometry', folders: ['Outer']}},
@@ -139,7 +139,7 @@ test('readKml reads placemarks, folders, ExtendedData, holes and MultiGeometry e
 })
 
 test('readKml refuses what it does not support and broken geometry', () => {
-  const wrap = body => `<kml><Document>${body}</Document></kml>`
+  const wrap = (body: string) => `<kml><Document>${body}</Document></kml>`
   expect(() => readKml(wrap('<Placemark><gx:Track><when>x</when></gx:Track></Placemark>'))).toThrow(/gx:Track> is not supported/)
   expect(() => readKml(wrap('<NetworkLink><Link><href>x.kml</href></Link></NetworkLink>'))).toThrow(/NetworkLink> is not supported/)
   expect(() => readKml(wrap('<GroundOverlay/>'))).toThrow(/not supported/)
@@ -154,18 +154,18 @@ test('readKml refuses what it does not support and broken geometry', () => {
 
 test('readKml round-trips 200 random documents written by a KML writer', () => {
   const rand = random(13), coordinate = () => [Math.round((rand() * 360 - 180) * 1e5) / 1e5, Math.round((rand() * 180 - 90) * 1e5) / 1e5]
-  const text = list => list.map(p => p.join(',')).join(' ')
+  const text = (list: number[][]) => list.map(p => p.join(',')).join(' ')
   for (let t = 0; t < 200; t++) {
     const expected = [], parts = []
     for (let k = 0, n = Math.floor(rand() * 6); k < n; k++) {
       const kind = Math.floor(rand() * 3), value = `v&${k}<`
       let geometry, xml
-      if (kind === 0) {const p = coordinate(); geometry = {type: 'Point', coordinates: p}; xml = `<Point><coordinates>${text([p])}</coordinates></Point>`}
-      else if (kind === 1) {const l = Array.from({length: 2 + Math.floor(rand() * 4)}, coordinate); geometry = {type: 'LineString', coordinates: l}; xml = `<LineString><coordinates>${text(l)}</coordinates></LineString>`}
-      else {const r = Array.from({length: 3 + Math.floor(rand() * 3)}, coordinate); r.push(r[0]); geometry = {type: 'Polygon', coordinates: [r]}; xml = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${text(r)}</coordinates></LinearRing></outerBoundaryIs></Polygon>`}
+      if (kind === 0) {const p = coordinate(); geometry = {type: 'Point' as const, coordinates: p}; xml = `<Point><coordinates>${text([p])}</coordinates></Point>`}
+      else if (kind === 1) {const l = Array.from({length: 2 + Math.floor(rand() * 4)}, coordinate); geometry = {type: 'LineString' as const, coordinates: l}; xml = `<LineString><coordinates>${text(l)}</coordinates></LineString>`}
+      else {const r = Array.from({length: 3 + Math.floor(rand() * 3)}, coordinate); r.push(r[0]); geometry = {type: 'Polygon' as const, coordinates: [r]}; xml = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${text(r)}</coordinates></LinearRing></outerBoundaryIs></Polygon>`}
       const folder = rand() < .5
       parts.push(`${folder ? '<Folder><name>F</name>' : ''}<Placemark><name>p${k}</name><ExtendedData><Data name="d"><value>${escapeXml(value)}</value></Data></ExtendedData>${xml}</Placemark>${folder ? '</Folder>' : ''}`)
-      expected.push({type: 'Feature', geometry, properties: {name: `p${k}`, ...(folder ? {folders: ['F']} : {}), d: value}})
+      expected.push({type: 'Feature' as const, geometry, properties: {name: `p${k}`, ...(folder ? {folders: ['F']} : {}), d: value}})
     }
     expect(readKml(`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${parts.join('\n')}</Document></kml>`).features).toEqual(expected)
   }

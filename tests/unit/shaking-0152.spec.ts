@@ -11,13 +11,13 @@ import {build} from 'vite'
 // package as an application's bundler meets it: dist, with d3-geo and d3-geo-projection bundled, not external.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry].import)
+const entryFile = (entry: string) => join(root, pkg.exports[entry].import)
 // Peer dependencies stay out; d3 goes in, as it does in a site's bundle.
 const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies).filter(name => !name.startsWith('d3-'))]
 // Methods every d3 projection object defines, whose names survive minification; no probe below calls them.
 const projectionCode = /preclip|postclip/
 
-async function bunBundle(entry, symbols) {
+async function bunBundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(entryFile(entry))}\n`)
@@ -26,7 +26,7 @@ async function bunBundle(entry, symbols) {
   } finally {rmSync(work, {recursive: true, force: true})}
 }
 // Vite, as Solar builds: Rollup, minified by Vite's default.
-async function viteBundle(entry, symbols) {
+async function viteBundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-'))
   try {
     writeFileSync(join(work, 'main.js'), `import {${symbols.join(', ')}} from ${JSON.stringify(entryFile(entry).replaceAll('\\', '/'))}\nglobalThis.probe = [${symbols.join(', ')}]\n`)
@@ -35,10 +35,10 @@ async function viteBundle(entry, symbols) {
     return readdirSync(join(work, 'out')).map(name => readFileSync(join(work, 'out', name), 'utf8')).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gzip = text => gzipSync(text, {level: 9}).length
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
 // [entry, symbols, the most gzip bytes a Bun bundle may take]; the 0.14.4 sizes are in docs/entry-sizes.md.
-const probes = [
+const probes: [string, string[], number][] = [
   ['.', ['wrapSigned'], 300],
   ['.', ['wrapAngle', 'wrapLongitude', 'nearestLongitude', 'antimeridianOffset'], 400],
   ['.', ['MERCATOR_LATITUDE_LIMIT', 'projections'], 300],
@@ -74,7 +74,7 @@ describe('an import that names no projection bundles none', () => {
 })
 
 // Each case in a fresh process: the registry fills on first use, so what comes first must be tried alone.
-function fresh(code) {
+function fresh(code: string) {
   const source = `import * as core from ${JSON.stringify(pathToFileURL(join(root, 'src/core/projection.ts')).href)}\n` +
     `import * as catalogue from ${JSON.stringify(pathToFileURL(join(root, 'src/projections/index.ts')).href)}\n` +
     `const out = []; const attempt = f => {try {f(); return 'ok'} catch (error) {return String(error.message)}}\n${code}\nconsole.log(JSON.stringify(out))\n`
@@ -86,7 +86,7 @@ function fresh(code) {
     return JSON.parse(run.stdout.toString())
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const core = ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']
+const core: import('../../src/core/types').ProjectionId[] = ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']
 
 describe('the registry, filled on first use, behaves as 0.15.1 did', () => {
   test('a custom projection registered first comes after the core five', () => {

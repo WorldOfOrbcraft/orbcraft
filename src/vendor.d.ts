@@ -7,6 +7,11 @@ declare module 'd3-geo-projection' {
     geoMtFlatPolarSinusoidal: Factory, geoNaturalEarth2: Factory, geoNellHammer: Factory, geoPatterson: Factory, geoPolyconic: Factory, geoRobinson: Factory, geoSatellite: Factory, geoSinusoidal: Factory,
     geoTimes: Factory, geoVanDerGrinten: Factory, geoWagner: Factory, geoWagner4: Factory, geoWagner6: Factory, geoWagner7: Factory, geoWinkel3: Factory,
     geoAugust: Factory, geoBaker: Factory, geoBottomley: Factory, geoBromley: Factory, geoCollignon: Factory, geoEisenlohr: Factory, geoFahey: Factory, geoFoucautSinusoidal: Factory, geoGinzburg4: Factory, geoGinzburg5: Factory, geoGinzburg8: Factory, geoGuyou: Factory, geoHill: Factory, geoHomolosine: Factory, geoHufnagel: Factory, geoHyperelliptical: Factory, geoLagrange: Factory, geoLarrivee: Factory, geoLaskowski: Factory, geoRectangularPolyconic: Factory, geoVanDerGrinten2: Factory, geoVanDerGrinten3: Factory
+  export const geoGinzburg6: Factory, geoGinzburg9: Factory, geoVanDerGrinten4: Factory, geoBerghaus: Factory,
+    geoGilbert: Factory, geoHammerRetroazimuthal: () => Parallel1Projection, geoPolyhedralWaterman: Factory,
+    geoInterruptedBoggs: Factory, geoInterruptedSinusoidal: Factory, geoGringortenQuincuncial: Factory,
+    geoInterruptedHomolosine: Factory, geoInterruptedMollweide: Factory, geoPeirceQuincuncial: Factory
+  export const geoEckert4Raw: Raw, geoRobinsonRaw: Raw, geoWinkel3Raw: Raw
   type Raw = import('d3-geo').GeoRawProjection
   export const geoHomolosineRaw: Raw, geoMollweideRaw: Raw, geoSinusoidalRaw: Raw, geoBoggsRaw: Raw, geoGuyouRaw: Raw, geoGringortenRaw: Raw,
     geoBakerRaw: Raw, geoBromleyRaw: Raw, geoCrasterRaw: Raw, geoEckert1Raw: Raw, geoEckert2Raw: Raw, geoEckert3Raw: Raw, geoEckert5Raw: Raw, geoEckert6Raw: Raw, geoFaheyRaw: Raw, geoFoucautRaw: Raw, geoKavrayskiy7Raw: Raw, geoMillerRaw: Raw, geoMtFlatPolarParabolicRaw: Raw, geoMtFlatPolarQuarticRaw: Raw, geoMtFlatPolarSinusoidalRaw: Raw, geoNaturalEarth2Raw: Raw, geoNellHammerRaw: Raw, geoPattersonRaw: Raw, geoTimesRaw: Raw, geoWagner4Raw: Raw, geoWagner6Raw: Raw

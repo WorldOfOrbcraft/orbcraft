@@ -9,7 +9,7 @@ import {PRESETS, launchBrowser, measurePages, median, serveStatic} from '../../s
 // The presets are Lighthouse's mobile numbers; the server serves a built site as a host does; a page with a 200 kB
 // script and a first-frame mark is measured with and without throttling, and the throttled numbers follow from
 // 1.6 Mbit/s and 150 ms round trips.
-let dir, server
+let dir: string, server: { origin: string; close(): Promise<void>; }
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orbcraft-phone-'))
   writeFileSync(join(dir, 'index.html'), '<!doctype html><title>t</title><h1>A map of the world</h1><canvas id=c width=300 height=300></canvas><script src="map.js"></script>')
@@ -30,7 +30,7 @@ test('presets are Lighthouse\'s mobile throttling', () => {
 })
 
 test('the server serves files, falls back to index.html for routes, sends .gz when asked and stays in its folder', async () => {
-  const get = (path, headers = {}) => fetch(server.origin + path, {headers})
+  const get = (path: string, headers = {}) => fetch(server.origin + path, {headers})
   expect(await (await get('/page.txt', {'accept-encoding': 'identity'})).text()).toBe('plain')
   const gz = await get('/page.txt', {'accept-encoding': 'gzip'})
   expect(gz.headers.get('content-encoding')).toBe('gzip')
@@ -42,7 +42,7 @@ test('the server serves files, falls back to index.html for routes, sends .gz wh
 
 test('a page measured on the phone preset loads as slowly as its bytes and round trips say', async () => {
   let browser
-  try {browser = await launchBrowser()} catch (error) {console.warn(`no Chromium, skipped: ${error.message}`); return}
+  try {browser = await launchBrowser()} catch (error) {console.warn(`no Chromium, skipped: ${(error as Error).message}`); return}
   try {
     const [fast] = await measurePages({origin: server.origin, pages: ['/'], runs: 2, preset: 'none', settleMs: 200, browser})
     const [slow] = await measurePages({origin: server.origin, pages: ['/'], runs: 2, preset: 'mobile', settleMs: 200, browser})
@@ -54,8 +54,8 @@ test('a page measured on the phone preset loads as slowly as its bytes and round
     }
     // 200 kB at 1.6 Mbit/s is about a second, plus round trips for the page and the script.
     expect(slow.mark).toBeGreaterThan(1000)
-    expect(slow.mark).toBeGreaterThan(fast.mark + 800)
-    expect(slow.lcp).toBeGreaterThan(fast.lcp)
+    expect(slow.mark).toBeGreaterThan(fast.mark! + 800)
+    expect(slow.lcp).toBeGreaterThan(fast.lcp!)
   } finally {
     await browser.close()
   }

@@ -29,6 +29,11 @@ export type Viewable = Geometry | Feature<Geometry | null> | FeatureCollection<G
 
 /** What `viewGeometry` returns: its argument when nothing can be left out, null when nothing of it is drawn. */
 export interface GeometryView {
+  (geometry: LineString): LineString | MultiLineString | null
+  (geometry: MultiLineString): MultiLineString | null
+  (geometry: import('geojson').Polygon): import('geojson').Polygon | null
+  (geometry: MultiPolygon): MultiPolygon | null
+  (geometry: import('geojson').GeometryCollection): import('geojson').GeometryCollection | null
   (geometry: Geometry): Geometry | null
   <P>(feature: Feature<Geometry | null, P>): Feature<Geometry | null, P> | null
   <P>(features: FeatureCollection<Geometry | null, P>): FeatureCollection<Geometry | null, P> | null

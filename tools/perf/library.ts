@@ -25,11 +25,11 @@ const environment = {
 const baselineFile = process.argv.includes('--baseline') ? process.argv[process.argv.indexOf('--baseline') + 1] : null
 const baseline = new Map(baselineFile ? readFileSync(baselineFile, 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line)).map(row => [row.name, row]) : [])
 const tolerance = Number(process.env.ORBCRAFT_PERF_TOLERANCE ?? 4)
-const failures = []
+const failures: string[] = []
 
 const only = process.env.ORBCRAFT_PERF_ONLY
 
-function measure(name, run, repetitions = 1) {
+function measure(name: string, run: () => unknown, repetitions = 1) {
   if (only && !name.includes(only)) return
   run()
   const times = []
@@ -43,7 +43,7 @@ function measure(name, run, repetitions = 1) {
   report(name, times, result)
 }
 
-async function measureAsync(name, run, repetitions = 1) {
+async function measureAsync(name: string, run: () => Promise<number>, repetitions = 1) {
   if (only && !name.includes(only)) return
   await run()
   const times = []
@@ -57,7 +57,7 @@ async function measureAsync(name, run, repetitions = 1) {
   report(name, times, result)
 }
 
-function report(name, times, result) {
+function report(name: string, times: number[], result: unknown) {
   const hash = createHash('sha256').update(JSON.stringify(result)).digest('hex')
   console.log(JSON.stringify({...environment,name,medianMs:times[4],hash}))
   const expected = baseline.get(name)
@@ -72,11 +72,11 @@ const labels = Array.from({length:8000}, (_,id) => ({
 }))
 measure('place 8000 variable-width labels', () => placeMapLabels(labels,2048,1200))
 
-const grid = {width:512,height:256,bounds:[-180,-90,180,90],
+const grid = {width:512,height:256,bounds:[-180,-90,180,90] as [number, number, number, number],
   values:Float32Array.from({length:512*256}, (_,i) => Math.sin(i/71)*100)}
 measure('65536 bilinear terrain samples', () => {
   let sum = 0
-  for (let i=0;i<65536;i++) sum+=sampleElevation(grid,(i*17)%360-180,(i*31)%180-90)
+  for (let i=0;i<65536;i++) sum+=sampleElevation(grid,(i*17)%360-180,(i*31)%180-90)!
   assert.ok(Number.isFinite(sum))
   return sum
 })
@@ -101,20 +101,20 @@ measure('draw visible region of 40000-node tree', () => {
 },100)
 
 // Raster projection: one inverse projection per output pixel dominates terrain frames.
-const frameOf = (projection, camera = {longitude: 20, latitude: 15, zoom: 1.2}) => ({id: 1, camera, projection,
-  viewport: {width: 640, height: 360}, width: 320, height: 180, planet: {id: 'earth', radiusM: 6371008.8}, style: {seaLevelM: 0, exaggeration: 1, hillshade: true}})
-const terrainGrid = {width: 1024, height: 512, bounds: [-180, -90, 180, 90],
+const frameOf = (projection: import('../../src/core/types').ProjectionId, camera = {longitude: 20, latitude: 15, zoom: 1.2}) => ({id: 1, camera, projection,
+  viewport: {width: 640, height: 360}, width: 320, height: 180, planet: {id: 'earth', name: 'Earth', coordinates: 'body-fixed-east-north-degrees' as const, radiusM: 6371008.8}, style: {seaLevelM: 0, exaggeration: 1, hillshade: true}})
+const terrainGrid = {width: 1024, height: 512, bounds: [-180, -90, 180, 90] as [number, number, number, number],
   values: Float32Array.from({length: 1024 * 512}, (_, i) => Math.sin(i / 97) * 3000 + Math.cos(i / 1301) * 2000)}
-const rasterChecksum = rgba => { let sum = 0; for (let i = 0; i < rgba.length; i += 7) sum = (sum + rgba[i] * (i % 251 + 1)) % 1e9; return sum }
-for (const projection of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']) {
+const rasterChecksum = (rgba: Uint8ClampedArray<ArrayBufferLike>) => { let sum = 0; for (let i = 0; i < rgba.length; i += 7) sum = (sum + rgba[i] * (i % 251 + 1)) % 1e9; return sum }
+for (const projection of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'] as const) {
   measure(`320x180 ${projection} terrain frame`, () => rasterChecksum(renderTerrain(terrainGrid, frameOf(projection))))
 }
 const projectionCache = new RasterProjectionCache()
 measure('320x180 orthographic terrain frame, cached projection', () => rasterChecksum(renderTerrain(terrainGrid, frameOf('orthographic'), [], projectionCache)))
 const surface = [
-  {id: 'scalar', kind: 'scalar', grid: terrainGrid, domain: [-5000, 5000], palette: ['#08306b', '#4292c6', '#f7fbff', '#fdae6b', '#7f2704'], opacity: .6},
-  {id: 'classes', kind: 'classes', grid: {...terrainGrid, values: terrainGrid.values.map(v => Math.abs(Math.round(v / 1000)) % 4)}, colors: {0: '#334455', 1: '#88aa66', 2: '#ccbb88', 3: '#ffffff'}, opacity: .3},
-  {id: 'imagery', kind: 'imagery', grid: {width: 512, height: 256, bounds: [-180, -90, 180, 90], rgba: Uint8Array.from({length: 512 * 256 * 4}, (_, i) => (i * 37) & 255)}, opacity: .5},
+  {id: 'scalar', kind: 'scalar' as const, grid: terrainGrid, domain: [-5000, 5000] as [number, number], palette: ['#08306b', '#4292c6', '#f7fbff', '#fdae6b', '#7f2704'], opacity: .6},
+  {id: 'classes', kind: 'classes' as const, grid: {...terrainGrid, values: terrainGrid.values.map(v => Math.abs(Math.round(v / 1000)) % 4)}, colors: {0: '#334455', 1: '#88aa66', 2: '#ccbb88', 3: '#ffffff'}, opacity: .3},
+  {id: 'imagery', kind: 'imagery' as const, grid: {width: 512, height: 256, bounds: [-180, -90, 180, 90] as [number, number, number, number], rgba: Uint8Array.from({length: 512 * 256 * 4}, (_, i) => (i * 37) & 255)}, opacity: .5},
 ]
 measure('320x180 equal-earth terrain frame with three surface layers', () => rasterChecksum(renderTerrain(terrainGrid, frameOf('equal-earth'), surface)))
 measure('320x180 surface layers without terrain', () => rasterChecksum(paintSurfaceLayers(new Uint8ClampedArray(320 * 180 * 4), surface, frameOf('natural-earth'))))
@@ -128,7 +128,7 @@ measure('320x180 surface layers while panning', () => {
 measure('pan and zoom a camera in five projections', () => {
   const viewport = {width: 1200, height: 800}
   const out = []
-  for (const kind of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth']) {
+  for (const kind of ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'] as const) {
     let camera = {longitude: 10, latitude: 20, zoom: 2}
     camera = panCamera(camera, kind, viewport, 180, -90)
     camera = zoomCamera(camera, kind, viewport, 3.5, [300, 200])
@@ -149,41 +149,41 @@ for (const {id} of extendedProjections) {
 console.log(`checked ${extendedProjections.length} projections of /projections once`)
 
 // Display simplification: a fresh 200k-vertex coastline every run (the cache keys by identity).
-const ring = n => { const points = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; const r = 30 + 4 * Math.sin(a * 37) + 2 * Math.sin(a * 211); points.push([r * Math.cos(a), r * Math.sin(a) * .8]) } points.push(points[0]); return points }
+const ring = (n: number) => { const points = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; const r = 30 + 4 * Math.sin(a * 37) + 2 * Math.sin(a * 211); points.push([r * Math.cos(a), r * Math.sin(a) * .8]) } points.push(points[0]); return points }
 const coastRings = Array.from({length: 20}, (_, k) => ring(10000).map(([x, y]) => [x + (k % 5) * 25 - 50, Math.max(-85, Math.min(85, y + Math.floor(k / 5) * 20 - 30))]))
 measure('simplify a 200000-vertex multipolygon for display', () => {
-  const source = {type: 'MultiPolygon', coordinates: coastRings.map(r => [r.slice()])}
+  const source = {type: 'MultiPolygon' as const, coordinates: coastRings.map(r => [r.slice()])}
   const simplified = mapDisplayDetail(source, 3)
-  return simplified.coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+  return (simplified as import('geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
 })
 
 measure('simplify the same 200000 vertices at another zoom level', () => {
-  const simplified = mapDisplayDetail({type: 'MultiPolygon', coordinates: coastRings.map(r => [r])}, 4)
-  return simplified.coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
+  const simplified = mapDisplayDetail({type: 'MultiPolygon' as const, coordinates: coastRings.map(r => [r])}, 4)
+  return (simplified as import('geojson').MultiPolygon).coordinates.reduce((sum, polygon) => sum + polygon[0].length, 0)
 })
 
-const geometries = Array.from({length: 6000}, (_, i) => ({type: 'Point', coordinates: [i % 360 - 180, i % 170 - 85]}))
+const geometries = Array.from({length: 6000}, (_, i) => ({type: 'Point' as const, coordinates: [i % 360 - 180, i % 170 - 85]}))
 measure('encode and decode 6000 worker scene shapes over four scenes', () => {
   const encoder = new WorkerSceneEncoder(), decoder = new WorkerSceneDecoder()
   let reused = 0
   for (let round = 0; round < 4; round++) {
     const shapes = geometries.map((geometry, i) => ({geometry: geometries[(i + round * 1500) % geometries.length], fill: '#fff', width: round}))
     const update = encoder.encode(shapes)
-    for (const shape of update.shapes) if (!('value' in shape.geometry)) reused++
+    for (const shape of update!.shapes) if (!('value' in shape.geometry)) reused++
     decoder.decode(update)
   }
   return reused
 })
 
 const driftModel = [
-  {id: 'a', center: [0, 0], pole: [40, 60], degreesPerMyr: 1.1},
-  {id: 'b', center: [120, 20], pole: [-30, 10], degreesPerMyr: .7},
-  {id: 'c', center: [-110, -30], pole: [80, -50], degreesPerMyr: .4},
+  {id: 'a', center: [0, 0] as [number, number], pole: [40, 60] as [number, number], degreesPerMyr: 1.1},
+  {id: 'b', center: [120, 20] as [number, number], pole: [-30, 10] as [number, number], degreesPerMyr: .7},
+  {id: 'c', center: [-110, -30] as [number, number], pole: [80, -50] as [number, number], degreesPerMyr: .4},
 ]
-const driftLayer = [{id: 'coast', visible: true, features: coastRings.slice(0, 6).map((r, i) => ({id: String(i), geometry: {type: 'Polygon', coordinates: [r]}}))}]
+const driftLayer = [{id: 'coast', visible: true, features: coastRings.slice(0, 6).map((r, i) => ({id: String(i), geometry: {type: 'Polygon' as const, coordinates: [r]}}))}]
 measure('reconstruct plate drift for terrain and 60000 vertices', () => {
   const result = reconstructPlateDrift(terrainGrid, driftLayer, driftModel, 25)
-  return [result.terrain.values[12345], result.layers[0].features[3].geometry.coordinates[0][500]]
+  return [result.terrain.values[12345], (result.layers[0].features[3].geometry as import('geojson').Polygon).coordinates[0][500]]
 })
 
 const mask = Uint8Array.from({length: 4096 * 2048 / 8}, (_, i) => (i * 131) & 255)
@@ -214,12 +214,12 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 {
   const content = await import('@dajiaohuang/orbcraft/content')
   const spatial = content
-  const cell = (x, y) => ({type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
+  const cell = (x: number, y: number) => ({type: 'Polygon' as const, coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y]]]})
   const cells = []
   for (let i = 0; i < 40; i++) for (let j = 0; j < 25; j++) cells.push({id: `r${i}_${j}`, name: {en: `R${i}_${j}`}, geometry: cell(i, j)})
   const spatialLayer = content.refineRegionLayer({id: 'perf', title: {en: 'Perf'}, claims: [], regions: cells}, {maxSegment: 0.03, roughness: 0.3, seed: 'perf'}).layer
-  const queries = Array.from({length: 10000}, (_, k) => [((k * 7919) % 10007) / 10007 * 40, ((k * 104729) % 10009) / 10009 * 25])
-  const pick = index => { let sum = 0; for (const p of queries) { const region = index.at(p); if (region) sum += region.id.length } return sum }
+  const queries: [number, number][] = Array.from({length: 10000}, (_, k) => [((k * 7919) % 10007) / 10007 * 40, ((k * 104729) % 10009) / 10009 * 25])
+  const pick = (index: ReturnType<typeof spatial.createRegionIndex>) => { let sum = 0; for (const p of queries) { const region = index.at(p); if (region) sum += region.id.length } return sum }
   measure('index a 1000-region layer of 256000 ring vertices', () => spatial.createRegionIndex(spatialLayer).inBox([10, 10, 12, 12]))
   measure('10000 point queries on a fresh 1000-region index', () => pick(spatial.createRegionIndex(spatialLayer)))
   const warm = spatial.createRegionIndex(spatialLayer)
@@ -227,7 +227,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   measure('10000 point queries on a warm 1000-region index', () => pick(warm))
   measure('label points of 100 regions of 256 vertices', () => {
     const out = []
-    for (let g = 0; g < 100; g++) { const label = spatial.regionLabelPoint(spatialLayer.regions[g * 10]); out.push(label.point[0], label.point[1], label.distance) }
+    for (let g = 0; g < 100; g++) { const label = spatial.regionLabelPoint(spatialLayer.regions[g * 10]); out.push(label!.point[0], label!.point[1], label!.distance) }
     return out
   })
 }
@@ -270,19 +270,19 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
     return [hits, sum]
   })
 
-  const chunkOf = item => item.kind === 'entity' ? item.value.type : item.kind === 'event' ? 'events' : undefined
+  const chunkOf = (item: {kind: string; value: unknown}) => item.kind === 'entity' ? (item.value as {type: string}).type : item.kind === 'event' ? 'events' : undefined
   measure('split a 10000-entity pack into chunks and merge them back', () => {
     const chunks = splitContentPack(pack, {chunkOf})
     const merged = mergeContentPacks('m', [...chunks.values()], 'fixed').pack
-    return [chunks.size, merged.entities.length, merged.claims.length, merged.sources.length]
+    return [chunks.size, merged.entities!.length, merged.claims.length, merged.sources.length]
   })
 
   measure('outline a content pack with 10000 entities and 36000 claims', () => {
     const outline = outlineContentPack(pack)
-    return [outline.entities.length, outline.claims.length, outline.relations.length, outline.events.length, outline.entities.filter(e => e.body || e.claims.length).length, Object.keys(outline.entities[17]).join()]
+    return [outline.entities!.length, outline.claims.length, outline.relations!.length, outline.events!.length, outline.entities!.filter(e => e.body || e.claims.length).length, Object.keys(outline.entities![17]).join()]
   })
   const outline = outlineContentPack(pack)
-  const chunks = [...splitContentPack(pack, {chunkOf: item => item.kind === 'entity' ? item.value.type : item.kind}).values()]
+  const chunks = [...splitContentPack(pack, {chunkOf: item => item.kind === 'entity' ? (item.value as {type: string}).type : item.kind}).values()]
   measure('fill an outline of 10000 entities from two chunks, then from all of them', () => {
     const some = fillContentOutline(outline, chunks.slice(0, 2)), all = fillContentOutline(outline, chunks)
     return [chunks.length, some.outlined, some.pack.claims.length, all.outlined, all.pack.claims.length, all.conflicts.length]
@@ -300,13 +300,13 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   const pack = syntheticPack()
   const canonicalPack = JSON.parse(content.serializeContentPack(pack))
   const parsedCopy = JSON.parse(JSON.stringify(pack))
-  const textHash = text => createHash('sha256').update(text).digest('hex')
+  const textHash = (text: string) => createHash('sha256').update(text).digest('hex')
   measure('validate a synthetic 20000-claim content pack', () => content.validateContentPack(pack, {topology: false, world: content.earthWorld()}).map(p => `${p.path}: ${p.message}`))
   measure('serialize a synthetic content pack with unsorted keys', () => textHash(content.serializeContentPack(pack)))
   measure('serialize an already canonical content pack', () => textHash(content.serializeContentPack(canonicalPack)))
   measure('merge a content pack with a parsed copy of itself', () => {
     const merged = content.mergeContentPacks('merged', [pack, parsedCopy], '2026-12-08T00:00:00Z')
-    return [merged.conflicts, merged.pack.claims.length, merged.pack.events.length]
+    return [merged.conflicts, merged.pack.claims.length, merged.pack.events!.length]
   })
   measure('check a 5000-node lineage tree', () => content.checkLineage(pack.trees[0]))
   const ages = Array.from({length: 30}, (_, i) => 1.2e6 - i * 40000)
@@ -316,7 +316,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
     for (const frame of frames) { points += frame.line.length + frame.travelled.length; sum += frame.head[0] * 3 + frame.head[1] }
     return [frames.length, points, sum]
   }))
-  const intervals = Array.from({length: 3000}, (_, i) => ({older: 12000 - i * 3, younger: 11000 - i * 3.5, basis: 'historical'}))
+  const intervals = Array.from({length: 3000}, (_, i) => ({older: 12000 - i * 3, younger: 11000 - i * 3.5, basis: 'historical' as const}))
   measure('format 3000 calendar-year intervals in two languages', () => intervals.map((interval, i) => content.formatInterval(undefined, interval, i % 2 ? 'zh' : 'en') + content.formatTime(interval, undefined, {language: i % 2 ? 'en' : 'zh'})))
   const instants = Array.from({length: 2000}, (_, i) => new Date(Date.UTC(1975 + i % 50, i % 12, 1 + i % 28, i % 24)).toISOString())
   measure('convert 2000 instants UTC to TDB and back', () => instants.map(iso => content.convertInstant(content.convertInstant(iso, 'UTC', 'TDB'), 'TDB', 'UTC')))
@@ -329,7 +329,7 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   // 3000 documents of made-up words with accents, in two scripts: about 0.5 MB of text.
   const random = (() => { let s = 31; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
   const syllables = ['ka', 'ran', 'do', 'el', 'mir', 'tha', 'ost', 'un', 'gar', 'eny', 'lo', 'sse', 'bar', 'ad', 'ur', 'in', 'is', 'ael', 'gon', 'dol', 'ith', 'mor'], han = ['山', '河', '城', '王', '国', '北', '南', '海', '林', '关', '道', '州', '东', '西']
-  const pick = list => list[Math.floor(random() * list.length)]
+  const pick = (list: string[]) => list[Math.floor(random() * list.length)]
   const word = () => Array.from({length: 1 + Math.floor(random() * 3)}, () => pick(syllables)).join('')
   const cjk = () => Array.from({length: 2 + Math.floor(random() * 3)}, () => pick(han)).join('')
   const documents = Array.from({length: 3000}, (_, i) => ({ref: `d:${i}`, kind: i % 3 ? 'entity:place' : 'event', fields: {
@@ -352,23 +352,23 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   } = await import('@dajiaohuang/orbcraft/content')
   // A jittered 21x21 quad mesh in 3x3 parent blocks: 441 cells and 49 blocks that share their vertices exactly.
   const random = (() => { let s = 7; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } })()
-  const n = 21, pts = []
+  const n = 21, pts: number[][][] = []
   for (let i = 0; i <= n; i++) { pts.push([]); for (let j = 0; j <= n; j++) { const edge = i === 0 || j === 0 || i === n || j === n; pts[i].push([Number((i * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6)), Number((j * 10 + (edge ? 0 : (random() - .5) * 6)).toFixed(6))]) } }
   const regions = []
   for (let bi = 0; bi < n; bi += 3) for (let bj = 0; bj < n; bj += 3) {
-    const ring = []
+    const ring: number[][] = []
     for (let i = bi; i < bi + 3; i++) ring.push(pts[i][bj])
     for (let j = bj; j < bj + 3; j++) ring.push(pts[bi + 3][j])
     for (let i = bi + 3; i > bi; i--) ring.push(pts[i][bj + 3])
     for (let j = bj + 3; j > bj; j--) ring.push(pts[bi][j])
     ring.push(ring[0])
-    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon', coordinates: [ring]}})
+    regions.push({id: `b${bi}_${bj}`, name: {en: 'B'}, geometry: {type: 'Polygon' as const, coordinates: [ring]}})
   }
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) regions.push({id: `c${i}_${j}`, parent: `b${i - i % 3}_${j - j % 3}`, name: {en: 'C'}, kind: (i + j) % 7 === 0 ? 'water' : 'land',
-    geometry: {type: 'Polygon', coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
+    geometry: {type: 'Polygon' as const, coordinates: [[pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1], pts[i][j]]]}})
   const source = {id: 'perf-mesh', title: {en: 'Mesh'}, claims: [], regions}
   const options = {maxSegment: 0.4, roughness: 0.25, seed: 'perf'}
-  const sample = layer => [layer.regions.length, layer.regions[100].geometry.coordinates[0].length, layer.regions[100].geometry.coordinates[0][7]]
+  const sample = (layer: import('../../src/content/types').RegionLayer) => [layer.regions.length, layer.regions[100].geometry.coordinates[0].length, layer.regions[100].geometry.coordinates[0][7]]
 
   measure('regions: refine 490 regions to 96240 ring vertices', () => { const {layer, stats} = refineRegionLayer(source, options); return [stats.verticesAfter, stats.softened, sample(layer)] })
   const {layer: refined, recipe} = refineRegionLayer(source, options)
@@ -388,17 +388,17 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
   measure('regions: one level of detail as a layer', () => sample(topologyToLayers(topologyAtLevel(topology, detail, 4))[0]))
   measure('regions: encode the topology with its levels', () => { const bytes = encodeRegionTopology(topology, {detail}); return [bytes.length, bytes[1000], bytes[bytes.length - 1]] })
   const bytes = encodeRegionTopology(topology, {detail})
-  measure('regions: decode the topology with its levels', () => { const out = decodeRegionTopology(bytes); return [out.topology.arcs.length, out.topology.arcs[5][3], out.detail.ranks[5][2]] })
+  measure('regions: decode the topology with its levels', () => { const out = decodeRegionTopology(bytes); return [out.topology.arcs.length, out.topology.arcs[5][3], out.detail!.ranks[5][2]] })
   measure('regions: borders of the cells, each once', () => { const lines = regionBorders(refined); return [lines.length, lines[3].length] })
   // Forty time slices of the refined cells: every slice keeps the shapes, and a twentieth of the cells change hands in each.
   const holders = Array.from({length: n * n}, (_, k) => `h${k % 9}`)
   const slices = Array.from({length: 40}, (_, t) => {
     for (let k = t; k < holders.length; k += 20) holders[k] = `h${(k + t) % 9}`
-    return {id: `slice-${t}`, title: {en: `Slice ${t}`}, claims: [], time: {older: 4000 - t * 100, younger: 3900 - t * 100}, regions: refined.regions.filter(region => region.parent).map((region, k) => ({...region, properties: {holder: holders[k]}}))}
+    return {id: `slice-${t}`, title: {en: `Slice ${t}`}, claims: [], time: {basis: 'fictional' as const, older: 4000 - t * 100, younger: 3900 - t * 100}, regions: refined.regions.filter(region => region.parent).map((region, k) => ({...region, properties: {holder: holders[k]}}))}
   })
   measure('regions: encode 40 time slices of 441 cells', () => { const out = encodeRegionLayers(slices); return [out[4], out.length, out[5000], out[out.length - 1]] })
   const sliced = encodeRegionLayers(slices)
-  measure('regions: decode 40 time slices of 441 cells', () => { const out = decodeRegionLayers(sliced); return [out.length, out[39].regions.length, out[39].regions[200].properties.holder, out[39].regions[200].geometry.coordinates[0][7], out[0].regions[200].geometry === out[39].regions[200].geometry] })
+  measure('regions: decode 40 time slices of 441 cells', () => { const out = decodeRegionLayers(sliced); return [out.length, out[39].regions.length, (out[39].regions[200] as typeof slices[number]["regions"][number]).properties.holder, out[39].regions[200].geometry.coordinates[0][7], out[0].regions[200].geometry === out[39].regions[200].geometry] })
   const cells = {...refined, regions: refined.regions.filter(region => region.parent)}
   measure('regions: dissolve the cells into their blocks', () => { const merged = dissolveRegions(cells, {group: region => region.parent}); return [merged.regions.length, merged.regions[10].geometry.coordinates[0].length, merged.regions[10].geometry.coordinates[0][5]] })
 }

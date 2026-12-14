@@ -11,18 +11,18 @@ import {brotliDecompressSync, gunzipSync, gzipSync} from 'node:zlib'
 // precompression without an uncompressed fallback copy, with the upload reported (#169, #177). Needs `bun run build:lib`.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entry = name => import(pathToFileURL(join(root, pkg.exports[name].import)).href)
-const site = await entry('./site')
-const bundler = await entry('./bundler')
-const steps = await entry('./perf/steps')
-const bytes = await entry('./data/bytes')
+const entry = (name: string) => import(pathToFileURL(join(root, pkg.exports[name].import)).href)
+const site: typeof import('../../src/site') = await entry('./site')
+const bundler: typeof import('../../src/bundler') = await entry('./bundler')
+const steps: typeof import('../../src/perf/steps') = await entry('./perf/steps')
+const bytes: typeof import('../../src/data/bytes') = await entry('./data/bytes')
 const perf = await import(pathToFileURL(join(root, 'scripts', 'phone-perf.mjs')).href)
 
-function scratch(prefix) {
+function scratch(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-function write(dir, files) {
+function write(dir: string, files: Record<string, string | Uint8Array>) {
   for (const [path, body] of Object.entries(files)) { mkdirSync(join(dir, path, '..'), {recursive: true}); writeFileSync(join(dir, path), body) }
 }
 const BODY = 'export const x = ' + JSON.stringify('orbcraft '.repeat(400)) + '\n'
@@ -90,7 +90,7 @@ describe('orbcraft-phone-perf serves precompressed builds (#157)', () => {
 })
 
 describe('--help on every command (#176)', () => {
-  const run = (script, args) => spawnSync(process.execPath, [join(root, 'scripts', script), ...args], {encoding: 'utf8', cwd: root})
+  const run = (script: string, args: string[]) => spawnSync(process.execPath, [join(root, 'scripts', script), ...args], {encoding: 'utf8', cwd: root})
   test('usage on stdout and exit 0; an unknown flag: usage on stderr and exit 2', () => {
     for (const [script, name] of [['phone-perf.mjs', 'orbcraft-phone-perf'], ['site.mjs', 'orbcraft-site'], ['assets.mjs', 'orbcraft-assets'], ['itowns-compat.mjs', 'orbcraft-compat']]) {
       for (const flag of ['--help', '-h']) {
@@ -118,21 +118,21 @@ describe('--help on every command (#176)', () => {
 
 describe('interaction steps (#163)', () => {
   const fakePage = () => {
-    const calls = []
-    const page = {
-      mouse: {move: async (x, y, o) => calls.push(['move', x, y, o?.steps]), down: async () => calls.push(['down']), up: async () => calls.push(['up']),
-        click: async (x, y) => calls.push(['click', x, y]), wheel: async (dx, dy) => calls.push(['wheel', dx, dy])},
-      keyboard: {press: async key => calls.push(['press', key])},
-      locator: selector => ({first: () => ({selectOption: async value => calls.push(['select', selector, value]), click: async () => calls.push(['clickOn', selector]), boundingBox: async () => null})}),
-      evaluate: async () => undefined, waitForTimeout: async ms => calls.push(['wait', ms]),
+    const calls: unknown[] = []
+    const page: import('../../src/perf/steps').InteractionPage = {
+      mouse: {move: async (x: number, y: number, o) => void calls.push(['move', x, y, o?.steps]), down: async () => void calls.push(['down']), up: async () => void calls.push(['up']),
+        click: async (x: number, y: number) => void calls.push(['click', x, y]), wheel: async (dx, dy) => void calls.push(['wheel', dx, dy])},
+      keyboard: {press: async key => void calls.push(['press', key])},
+      locator: selector => ({first: () => ({selectOption: async value => void calls.push(['select', selector, value]), click: async () => void calls.push(['clickOn', selector]), boundingBox: async () => null})}),
+      evaluate: async () => {throw new Error("Unexpected evaluate")}, waitForTimeout: async (ms: number) => void calls.push(['wait', ms]),
     }
     return {page, calls}
   }
   const box = {x: 10, y: 20, width: 200, height: 100}
   test('each kind drives the page at fractions of the box', async () => {
     const {page, calls} = fakePage()
-    for (const step of [{kind: 'tap', at: [0.25, 0.5]}, {kind: 'drag', by: {dx: 30, dy: -10}, moves: 3}, {kind: 'wheel', deltaY: -120, ticks: 2},
-      {kind: 'select', select: 'select.p', value: 'mollweide'}, {kind: 'press', key: 'ArrowLeft'}, {kind: 'click', selector: '.zoom-in'}, {kind: 'wait', ms: 5}]) {
+    for (const step of [{kind: 'tap' as const, at: [0.25, 0.5]}, {kind: 'drag' as const, by: {dx: 30, dy: -10}, moves: 3}, {kind: 'wheel' as const, deltaY: -120, ticks: 2},
+      {kind: 'select' as const, select: 'select.p', value: 'mollweide'}, {kind: 'press' as const, key: 'ArrowLeft'}, {kind: 'click' as const, selector: '.zoom-in'}, {kind: 'wait' as const, ms: 5}]) {
       await steps.runInteractionStep(page, step, {box})
     }
     expect(calls).toEqual([['click', 60, 70], ['move', 110, 70, undefined], ['down'], ['move', 140, 60, 3], ['up'], ['move', 110, 70, undefined], ['wheel', 0, -120], ['wheel', 0, -120],
@@ -147,12 +147,12 @@ describe('interaction steps (#163)', () => {
     await steps.runInteractionStep(page, {kind: 'pinch', scale: 2}, {box})
     expect(calls).toEqual([['own', 200], ['pinch', 2]])
     expect(steps.interactionStepKinds()).toContain('pinch')
-    await expect(steps.runInteractionStep(page, {kind: 'nope'}, {box})).rejects.toThrow(/Unknown interaction step nope \(known: tap, drag/)
+    await expect(Reflect.apply(steps.runInteractionStep, undefined, [page, {kind: 'nope'}, {box}])).rejects.toThrow(/Unknown interaction step nope \(known: tap, drag/)
   })
   test('spread and the medians over runs', () => {
     expect(steps.spread([])).toBe(null)
     expect(steps.spread([5, 1, 3, 2, 4, 100, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19])).toEqual({p50: 10, p95: 19, max: 100})
-    const timing = (p95, error) => ({name: 'drag 1,1', inputs: 9, latency: {p50: 1, p95, max: p95 + 1}, frameGap: {p50: 16, p95: 17, max: 30}, frames: 10, blockingMs: 0, ms: 300, ...(error ? {error} : {})})
+    const timing = (p95: number, error?: string) => ({name: 'drag 1,1', inputs: 9, latency: {p50: 1, p95, max: p95 + 1}, frameGap: {p50: 16, p95: 17, max: 30}, frames: 10, blockingMs: 0, ms: 300, ...(error ? {error} : {})})
     expect(perf.interactionMedians([{interactions: [timing(10)]}, {interactions: [timing(30)]}, {interactions: [timing(20)]}, {interactions: [timing(99, 'boom')]}, {error: 'crashed'}]))
       .toEqual([{name: 'drag 1,1', runs: 4, failed: 1, inputs: 9, latencyP95: 20, latencyMax: 21, frameGapP95: 17, blockingMs: 0, error: 'boom'}])
   })
@@ -180,8 +180,8 @@ describe('interaction steps (#163)', () => {
       const browser = await perf.launchBrowser()
       try {
         const [row] = await perf.measurePages({origin: served.origin, pages: ['/'], runs: 1, preset: 'none', settleMs: 50, browser,
-          interactions: {steps: [{kind: 'drag', by: {dx: 100, dy: 0}, moves: 5}, {kind: 'wheel', deltaY: -100}, {kind: 'tap', at: [0.5, 0.5]}], settleMs: 100}})
-        const by = Object.fromEntries(row.interactions.map(step => [step.name, step]))
+          interactions: {steps: [{kind: 'drag' as const, by: {dx: 100, dy: 0}, moves: 5}, {kind: 'wheel' as const, deltaY: -100}, {kind: 'tap' as const, at: [0.5, 0.5]}], settleMs: 100}})
+        const by = Object.fromEntries(row.interactions.map((step: {name: string}) => [step.name, step]))
         expect(Object.keys(by)).toEqual(['drag 100,0', 'wheel -100', 'tap 0.5,0.5'])
         expect(by['drag 100,0'].failed).toBe(0)
         expect(by['drag 100,0'].inputs).toBeGreaterThanOrEqual(5)
@@ -207,9 +207,9 @@ describe('binary assets compressed end to end (#169, #177)', () => {
       const extensions = [...bundler.PRECOMPRESS_EXTENSIONS, 'bin']
       const result = await bundler.precompressAssets({dir: join(dir, 'dist', 'assets'), extensions, gzipFallback: ['bin']})
       const bin = result.files.find(file => file.path.endsWith('.bin')), js = result.files.find(file => file.path.endsWith('.js'))
-      expect([bin.fallbackEncoding, js.fallbackEncoding, js.fallback]).toEqual(['gzip', null, Buffer.byteLength(BODY)])
-      expect(bin.fallback).toBeLessThan(DATA.length / 4)
-      expect(result.upload).toBe(bin.brotli + bin.fallback + js.brotli + js.fallback)
+      expect([bin!.fallbackEncoding, js!.fallbackEncoding, js!.fallback]).toEqual(['gzip', null, Buffer.byteLength(BODY)])
+      expect(bin!.fallback).toBeLessThan(DATA.length / 4)
+      expect(result.upload).toBe(bin!.brotli + bin!.fallback + js!.brotli + js!.fallback)
       expect(gunzipSync(readFileSync(join(dir, 'dist', 'assets-identity', 'land-abcdefgh.bin'))).equals(Buffer.from(DATA))).toBe(true)
       const upload = site.uploadSize(join(dir, 'dist'))
       expect(upload.bytes).toBe(result.upload + '<!doctype html>'.length)
@@ -218,17 +218,17 @@ describe('binary assets compressed end to end (#169, #177)', () => {
 
       const config = site.vercelSiteConfig({precompressed: ['/assets'], extensions, gzipFallback: ['bin']})
       const plain = {'accept-encoding': 'gzip, deflate'}, br = {'accept-encoding': 'gzip, br'}
-      const exists = path => existsSync(join(dir, 'dist', path.slice(1)))
+      const exists = (path: string) => existsSync(join(dir, 'dist', path.slice(1)))
       expect(site.routeVercel(config, {path: '/assets/land-abcdefgh.bin', headers: plain}, exists)).toMatchObject({file: '/assets-identity/land-abcdefgh.bin', headers: {'content-encoding': 'gzip'}})
       expect(site.routeVercel(config, {path: '/assets/land-abcdefgh.bin', headers: br}, exists)).toMatchObject({file: '/assets-br/land-abcdefgh.bin', headers: {'content-encoding': 'br'}})
-      expect(site.routeVercel(config, {path: '/assets/index-abcdefgh.js', headers: plain}, exists).headers['content-encoding']).toBe(undefined)
+      expect(site.routeVercel(config, {path: '/assets/index-abcdefgh.js', headers: plain}, exists).headers['content-encoding']).toBe(undefined!)
       const built = ['/index.html', '/assets-br/index-abcdefgh.js', '/assets-identity/index-abcdefgh.js', '/assets-br/land-abcdefgh.bin', '/assets-identity/land-abcdefgh.bin']
-      const head = path => readFileSync(join(dir, 'dist', path.slice(1))).subarray(0, 2)
+      const head = (path: string) => readFileSync(join(dir, 'dist', path.slice(1))).subarray(0, 2)
       expect(site.lintVercelConfig(config, {files: built, head})).toEqual([])
       // The rules without the fallback, over the gzip copy; and the rules with it, over a plain copy.
       const without = site.vercelSiteConfig({precompressed: ['/assets'], extensions})
       expect(site.lintVercelConfig(without, {files: built, head}).map(issue => issue.message)).toEqual([expect.stringContaining('stored gzip-compressed in /assets-identity, but sent without Content-Encoding')])
-      const plainHead = path => path.endsWith('.bin') ? Uint8Array.of(1, 2) : head(path)
+      const plainHead = (path: string) => path.endsWith('.bin') ? Uint8Array.of(1, 2) : head(path)
       expect(site.lintVercelConfig(config, {files: built, head: plainHead}).map(issue => issue.message)).toEqual([expect.stringContaining('sent with Content-Encoding: gzip from /assets-identity, but not stored gzip-compressed')])
 
       // Served by serveVercel as the rules say: a client without Brotli gets gzip it can read.
@@ -243,8 +243,8 @@ describe('binary assets compressed end to end (#169, #177)', () => {
     const plugin = bundler.storeCompressed()
     const noise = Uint8Array.from({length: 4000}, () => Math.random() * 256 | 0)
     const already = gzipSync(DATA)
-    const bundle = {a: {type: 'asset', fileName: 'assets/a.bin', source: DATA}, b: {type: 'asset', fileName: 'assets/noise.bin', source: noise},
-      c: {type: 'asset', fileName: 'assets/z.bin', source: already}, d: {type: 'asset', fileName: 'assets/x.json', source: '{}'}, e: {type: 'chunk', fileName: 'a.js'}}
+    const bundle = {a: {type: 'asset' as const, fileName: 'assets/a.bin', source: DATA}, b: {type: 'asset' as const, fileName: 'assets/noise.bin', source: noise},
+      c: {type: 'asset' as const, fileName: 'assets/z.bin', source: already}, d: {type: 'asset' as const, fileName: 'assets/x.json', source: '{}'}, e: {type: 'chunk' as const, fileName: 'a.js'}}
     plugin.generateBundle({}, bundle)
     expect(plugin.files.map(file => [file.fileName, file.compressed, file.reason ?? ''])).toEqual([
       ['assets/a.bin', true, ''], ['assets/noise.bin', false, 'saves less than 2%'], ['assets/z.bin', false, 'already gzip']])
@@ -254,7 +254,7 @@ describe('binary assets compressed end to end (#169, #177)', () => {
     expect(await bytes.decodeStoredBytes(DATA)).toBe(DATA)
     expect(await bytes.decodeStoredBytes(bundle.a.source, {encoding: 'none'})).toBe(bundle.a.source)
     await expect(bytes.decodeStoredBytes(DATA, {encoding: 'gzip'})).rejects.toThrow('not gzip')
-    const respond = body => async () => new Response(body)
+    const respond = (body: BodyInit | null | undefined) => async () => new Response(body)
     expect(await bytes.fetchBytes('x', {fetch: respond(bundle.a.source)})).toEqual(DATA)
     expect(await bytes.fetchBytes('x', {fetch: respond(DATA)})).toEqual(DATA)
     await expect(bytes.fetchBytes('x', {fetch: async () => new Response('', {status: 404})})).rejects.toThrow('fetchBytes: x: 404')

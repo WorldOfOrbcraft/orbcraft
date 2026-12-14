@@ -10,7 +10,7 @@ const dist = join(root, 'dist')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const scanner = new Bun.Transpiler({loader: 'js'})
 
-function filesUnder(dir, out = []) {
+function filesUnder(dir: string, out: string[] = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) filesUnder(path, out)
@@ -20,11 +20,11 @@ function filesUnder(dir, out = []) {
 }
 const files = filesUnder(dist)
 const scripts = files.filter(path => path.endsWith('.js'))
-const named = path => relative(dist, path).replaceAll('\\', '/')
+const named = (path: string) => relative(dist, path).replaceAll('\\', '/')
 
 /** The files of the package a script needs when it is loaded, and those it loads later. */
-function importsOf(file) {
-  const now = [], later = []
+function importsOf(file: string) {
+  const now: string[] = [], later: string[] = []
   for (const {path, kind} of scanner.scan(readFileSync(file, 'utf8')).imports) {
     if (path.startsWith('.')) (kind === 'dynamic-import' ? later : now).push(resolve(dirname(file), path))
   }
@@ -33,16 +33,16 @@ function importsOf(file) {
 const graph = new Map(scripts.map(file => [file, importsOf(file)]))
 
 /** A file and all it needs when it is loaded. */
-function needed(file) {
+function needed(file: string) {
   const seen = new Set([file]), queue = [file]
-  while (queue.length) for (const to of graph.get(queue.pop())?.now ?? []) if (!seen.has(to)) {seen.add(to); queue.push(to)}
+  while (queue.length) for (const to of graph.get(queue.pop()!)?.now ?? []) if (!seen.has(to)) {seen.add(to); queue.push(to)}
   return seen
 }
 
 // An export with a `*` stands for one entry for each projection of the catalogue.
 const {extendedProjectionIds} = await import(pathToFileURL(join(root, 'src/core/projectionIds.ts')).href)
-const expanded = Object.entries(pkg.exports).flatMap(([name, target]) => name.includes('*')
-  ? extendedProjectionIds.map(id => [name.replace('*', id), {types: target.types.replace('*', id), import: target.import.replace('*', id)}])
+const expanded = Object.entries(pkg.exports as Record<string, {types: string; import: string}>).flatMap(([name, target]) => name.includes('*')
+  ? extendedProjectionIds.map((id: string) => [name.replace('*', id), {types: target.types.replace('*', id), import: target.import.replace('*', id)}])
   : [[name, target]])
 
 test('every export of package.json has its script and its types', () => {
@@ -75,7 +75,7 @@ test('./projections/* names the 74 projections of the catalogue and nothing else
   // A file of one projection takes nothing of the others, and no module of /projections but itself: an application's
   // bundler then puts it in one chunk of its own (core/frames.js is the registry createProjection registers in). Since
   // 0.15.5 it registers through core/projectionRegistry.js, without core/projection.js and the core definitions.
-  const others = file => [...needed(file)].map(named).filter(path => path.startsWith('projections/by-id/'))
+  const others = (file: string) => [...needed(file)].map(named).filter(path => path.startsWith('projections/by-id/'))
   expect(others(join(folder, 'mollweide.js'))).toEqual(['projections/by-id/mollweide.js'])
   expect([...needed(join(folder, 'azimuthal-equal-area.js'))].map(named).sort()).toEqual(
     ['core/frames.js', 'core/projectionIds.js', 'core/projectionRegistry.js', 'projections/by-id/azimuthal-equal-area.js'])
@@ -102,8 +102,8 @@ test('every import between the files of the package finds its file, and so does 
 
 test('no two files of the package need each other', () => {
   // Files that need each other are evaluated in an order that depends on the entry an application loads first.
-  const state = new Map(), rings = []
-  const visit = (file, path) => {
+  const state = new Map(), rings: string[] = []
+  const visit = (file: string, path: string[]) => {
     state.set(file, 1)
     for (const to of graph.get(file)?.now ?? []) {
       if (state.get(to) === 1) rings.push([...path.slice(path.indexOf(to)), to].map(named).join(' -> '))
@@ -120,15 +120,15 @@ test('what an application needs for one name of an entry leaves out what it take
   // entry came with the first name it imported from it.
   const entryFile = join(dist, 'content.js')
   const entry = await import(pathToFileURL(entryFile).href)
-  const parts = []
-  for (const file of graph.get(entryFile).now) parts.push({file, values: new Set(Object.values(await import(pathToFileURL(file).href)))})
-  const fileOf = name => {
+  const parts: {file: string; values: Set<unknown>}[] = []
+  for (const file of graph.get(entryFile)!.now) parts.push({file, values: new Set(Object.values(await import(pathToFileURL(file).href)))})
+  const fileOf = (name: string) => {
     expect(typeof entry[name], name).toBe('function')
     const found = parts.find(part => part.values.has(entry[name]))
     expect(found, `${name} is defined in a file the entry imports, not in the entry`).toBeDefined()
-    return found.file
+    return found!.file
   }
-  const needs = name => needed(fileOf(name))
+  const needs = (name: string) => needed(fileOf(name))
   // A world and its frames for the first screen; the search the application opens later.
   expect(needs('earthWorld').has(fileOf('searchContent'))).toBe(false)
   expect(needs('frameOf').has(fileOf('searchContent'))).toBe(false)
@@ -144,7 +144,7 @@ test('what an application needs for one name of an entry leaves out what it take
   }
   // Telling the legs of a journey apart for the first screen; their routes, and the great circles they are drawn
   // along, later. Nothing of d3 comes with the first, and only the centroid of an area with where a leg starts and ends.
-  const takesD3 = file => /from\s*["']d3-geo["']/.test(readFileSync(file, 'utf8'))
+  const takesD3 = (file: string) => /from\s*["']d3-geo["']/.test(readFileSync(file, 'utf8'))
   for (const first of ['isEndpointLeg', 'isCrossFrameLeg', 'legProgress', 'anchorFrame']) {
     const set = needs(first)
     for (const name of ['dispersalFrames', 'legLine', 'portalEndpoints']) expect(set.has(fileOf(name)), `${first} without ${name}`).toBe(false)

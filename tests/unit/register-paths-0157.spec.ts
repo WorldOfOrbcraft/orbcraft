@@ -12,11 +12,11 @@ import {build} from 'vite'
 // sit in a chunk they all load, which is the first one.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const entryFile = (entry: string) => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
 const ids = ['mollweide', 'robinson', 'aitoff', 'winkel-tripel', 'bonne', 'miller', 'sinusoidal', 'hammer']
-const gzip = text => gzipSync(text, {level: 9}).length
+const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
-async function page(call, nodeEnv = 'production') {
+async function page(call: string, nodeEnv = 'production') {
   mkdirSync(join(root, '.local'), {recursive: true})
   const dir = mkdtempSync(join(root, '.local', 'register-paths-'))
   try {
@@ -25,10 +25,10 @@ globalThis.first = createProjection('equal-earth', {longitude: 0, latitude: 0, z
 globalThis.maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}').then(m => ${call})`).join(',\n')}}
 `)
     const output = [await build({root: dir, logLevel: 'silent', configFile: false, define: {'process.env.NODE_ENV': JSON.stringify(nodeEnv)}, build: {write: false, minify: true,
-      rollupOptions: {input: join(dir, 'main.js'), external: [/^d3-geo-projection/]}}})].flat()[0].output
+      rollupOptions: {input: join(dir, 'main.js'), external: [/^d3-geo-projection/]}}})].flat().map(result => {if (!('output' in result)) throw Error('Unexpected watch mode'); return result})[0].output
     const chunks = output.filter(file => file.type === 'chunk'), entry = chunks.find(chunk => chunk.isEntry)
     const lazy = chunks.filter(chunk => chunk !== entry)
-    return {entry, lazy, firstGzip: gzip(entry.code), lazyGzip: lazy.reduce((sum, chunk) => sum + gzip(chunk.code), 0)}
+    return {entry, lazy, firstGzip: gzip(entry!.code), lazyGzip: lazy.reduce((sum: number, chunk) => sum + gzip(chunk.code), 0)}
   } finally {rmSync(dir, {recursive: true, force: true})}
 }
 
@@ -40,15 +40,15 @@ describe('registering a map loaded on demand: register() or registerProjection(d
     // register(): each lazy chunk checks and sets its own id; the first chunk has no registration. Since 0.15.9 (#59,
     // #64) a production build throws the id alone: the message is written for development only.
     for (const chunk of own.lazy) expect(chunk.code).toMatch(/throw Error\(["'`][a-z0-9-]+["'`]\)/)
-    for (const chunk of [...own.lazy, own.entry, ...shared.lazy, shared.entry]) expect(chunk.code).not.toContain('already registered')
+    for (const chunk of [...own.lazy, own.entry, ...shared.lazy, shared.entry]) expect(chunk!.code).not.toContain('already registered')
     // registerProjection(definition): the check once, in the first chunk; the lazy chunks hold their definitions only.
     for (const chunk of shared.lazy) expect(chunk.code).not.toContain('throw')
     // A build for development keeps the messages, in the same places.
     const ownDev = await page('m.register()', 'development'), sharedDev = await page('registerProjection(m.definition)', 'development')
     for (const chunk of ownDev.lazy) expect(chunk.code).toContain('is already registered')
-    expect(ownDev.entry.code).not.toContain('is already registered')
+    expect(ownDev.entry!.code).not.toContain('is already registered')
     for (const chunk of sharedDev.lazy) expect(chunk.code).not.toContain('already registered')
-    expect(sharedDev.entry.code.match(/already registered/g)).toHaveLength(1)
+    expect(sharedDev.entry!.code.match(/already registered/g)).toHaveLength(1)
     // The first chunk pays once (about 50 B gzip), each lazy chunk saves about 100 B gzip (docs/bundler-0157.md).
     expect(shared.firstGzip - own.firstGzip).toBeGreaterThan(0)
     expect(shared.firstGzip - own.firstGzip).toBeLessThan(90)
@@ -58,7 +58,7 @@ describe('registering a map loaded on demand: register() or registerProjection(d
 })
 
 test('both ways register the same map: the same projection, and either after the other is harmless', () => {
-  const script = (first, second) => `
+  const script = (first: string, second: string) => `
     const core = await import(${JSON.stringify('file:///' + entryFile('.'))})
     const ids = ${JSON.stringify(ids)}, out = {}
     for (const id of ids) {
@@ -68,13 +68,13 @@ test('both ways register the same map: the same projection, and either after the
       out[id] = [core.registeredProjections().includes(id), p([30, 40]), p.invert(p([30, 40]))]
     }
     console.log(JSON.stringify(out))`
-  const run = (first, second) => {
+  const run = (first: string, second: string) => {
     const result = Bun.spawnSync({cmd: [process.execPath, '--eval', script(first, second)], cwd: root})
     expect(result.exitCode).toBe(0)
     return JSON.parse(result.stdout.toString())
   }
   const own = run('m.register()', ''), shared = run('core.registerProjection(m.definition)', 'm.register()')
   expect(shared).toEqual(own)
-  expect(Object.values(own).every(([known]) => known)).toBe(true)
+  expect(Object.values(own as Record<string, [boolean, ...unknown[]]>).every(([known]) => known)).toBe(true)
   expect(run('m.register()', 'core.registerProjection(m.definition)')).toEqual(own)
 })

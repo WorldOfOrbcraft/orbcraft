@@ -13,32 +13,32 @@ import {build} from 'vite'
 // named and joined as a minifier would when the build minified it.
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-const entryFile = entry => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
-const {splitModules, copyChunks, copySharedChunks, renameChanged, hashIn} = await import(pathToFileURL(entryFile('./bundler')).href)
-const external = id => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
-const resolver = {name: 'resolve', resolveId(source, importer) {
+const entryFile = (entry: string) => join(root, pkg.exports[entry]?.import ?? `dist/projections/by-id/${entry}.js`).replaceAll('\\', '/')
+const {splitModules, copyChunks, copySharedChunks, renameChanged, hashIn}: typeof import('../../src/bundler') = await import(pathToFileURL(entryFile('./bundler')).href)
+const external = (id: string) => !id.startsWith('d3-') && [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies)].some(name => id === name || id.startsWith(name + '/'))
+const resolver = {name: 'resolve', resolveId(source: string, importer: string | undefined) {
   if (source.startsWith('\0') || source.includes('?') || /^[./]|^[a-z]:/i.test(source)) return null
   const id = Bun.resolveSync(source, importer ? dirname(importer) : root)
   return {id, moduleSideEffects: /[\\/]node_modules[\\/]d3-/.test(id) ? false : null}
 }}
-const parse = code => parseAst(code)
-function work(prefix) {
+const parse = (code: string) => parseAst(code)
+function work(prefix: string) {
   mkdirSync(join(root, '.local'), {recursive: true})
   return mkdtempSync(join(root, '.local', prefix))
 }
-const files = dir => readdirSync(dir, {recursive: true}).map(name => name.replaceAll('\\', '/')).filter(name => statSync(join(dir, name)).isFile())
+const files = (dir: string) => readdirSync(dir, {recursive: true, encoding: 'utf8'}).map(name => name.replaceAll('\\', '/')).filter(name => statSync(join(dir, name)).isFile())
 
 describe('renameChanged: a chunk changed after hashing gets a hash of its final code', () => {
-  const chunk = (fileName, preliminaryFileName, code) => ({type: 'chunk', fileName, preliminaryFileName, code, map: null, imports: [...code.matchAll(/from"\.\/([^"]+)"/g)].map(m => 'assets/' + m[1]), dynamicImports: [...code.matchAll(/import\("\.\/([^"]+)"\)/g)].map(m => 'assets/' + m[1])})
+  const chunk = (fileName: string, preliminaryFileName: string, code: string) => ({type: 'chunk' as const, fileName, preliminaryFileName, code, map: null, imports: [...code.matchAll(/from"\.\/([^"]+)"/g)].map(m => 'assets/' + m[1]), dynamicImports: [...code.matchAll(/import\("\.\/([^"]+)"\)/g)].map(m => 'assets/' + m[1])})
   const make = () => ({
     'index.js': chunk('index.js', 'index.js', 'import("./a-0a1b2c3d.js")'),
     'assets/a-0a1b2c3d.js': chunk('assets/a-0a1b2c3d.js', 'assets/a-!~{001}~.js', 'import{x}from"./b-9f8e7d6c.js";export const a=x+1'),
     'assets/b-9f8e7d6c.js': chunk('assets/b-9f8e7d6c.js', 'assets/b-!~{002}~.js', 'export const x=2'),
     'assets/c-11112222.js': chunk('assets/c-11112222.js', 'assets/c-!~{003}~.js', 'export const c=3'),
-    'sw.json': {type: 'asset', fileName: 'sw.json', source: '["assets/a-0a1b2c3d.js"]'},
+    'sw.json': {type: 'asset' as const, fileName: 'sw.json', source: '["assets/a-0a1b2c3d.js"]'},
   })
   test('the changed chunk and those that name it are renamed; the others, an unhashed name and the keys as asked', () => {
-    const bundle = make()
+    const bundle: ReturnType<typeof make> & Record<string, ReturnType<typeof make>[keyof ReturnType<typeof make>]> = make()
     bundle['assets/b-9f8e7d6c.js'].code = 'export const x=3'
     const {renamed, assets} = renameChanged(bundle, new Set(['assets/b-9f8e7d6c.js']), {hashCharacters: 'hex'})
     expect(renamed.map(r => r.from).sort()).toEqual(['assets/a-0a1b2c3d.js', 'assets/b-9f8e7d6c.js'])
@@ -48,9 +48,9 @@ describe('renameChanged: a chunk changed after hashing gets a hash of its final 
       expect(bundle[to].fileName).toBe(to)
       expect(bundle[from]).toBeUndefined()
     }
-    const a = renamed.find(r => r.from.includes('/a-')).to, b = renamed.find(r => r.from.includes('/b-')).to
-    expect(bundle[a].code).toBe(`import{x}from"./${b.slice(7)}";export const a=x+1`)
-    expect(bundle[a].imports).toEqual([b])
+    const a = renamed.find(r => r.from.includes('/a-'))!.to, b = renamed.find(r => r.from.includes('/b-'))!.to
+    expect((bundle[a] as ReturnType<typeof chunk>).code).toBe(`import{x}from"./${b.slice(7)}";export const a=x+1`)
+    expect((bundle[a] as ReturnType<typeof chunk>).imports).toEqual([b])
     // An entry without a hash keeps its name; its code and dynamicImports follow.
     expect(bundle['index.js'].code).toBe(`import("./${a.slice(7)}")`)
     expect(bundle['index.js'].dynamicImports).toEqual([a])
@@ -82,9 +82,9 @@ describe('renameChanged: a chunk changed after hashing gets a hash of its final 
 })
 
 describe('copied code is named and joined as a minifier would (#63)', () => {
-  const bundle = shared => {
-    const b = {}
-    const add = (fileName, code, kind = {}) => { b[fileName] = {type: 'chunk', fileName, code, map: null, isEntry: !!kind.entry, isDynamicEntry: !!kind.dynamic, imports: [...code.matchAll(/from"\.\/([^"]+)"/g)].map(m => m[1]), dynamicImports: [...code.matchAll(/import\("\.\/([^"]+)"\)/g)].map(m => m[1]), modules: {[`/src/${fileName}`]: {}}} }
+  const bundle = (shared: string) => {
+    const b: Record<string, import('../../src/bundler/copy').Chunk> = {}
+    const add = (fileName: string, code: string, kind: {entry?: boolean; dynamic?: boolean} = {}) => { b[fileName] = {type: 'chunk', fileName, code, map: null, isEntry: !!kind.entry, isDynamicEntry: !!kind.dynamic, imports: [...code.matchAll(/from"\.\/([^"]+)"/g)].map(m => m[1]), dynamicImports: [...code.matchAll(/import\("\.\/([^"]+)"\)/g)].map(m => m[1]), modules: {[`/src/${fileName}`]: {}}} }
     add('main.js', 'export const load=()=>Promise.all([import("./a.js"),import("./b.js")]);', {entry: true})
     add('a.js', 'import{f as e,g as t}from"./shared.js";export const a=n=>e(n)+t(n);', {dynamic: true})
     add('b.js', 'import{f as e}from"./shared.js";export const b=n=>e(n)*2;', {dynamic: true})
@@ -106,7 +106,7 @@ describe('copied code is named and joined as a minifier would (#63)', () => {
     try {
       for (const chunk of Object.values(b)) writeFileSync(join(dir, chunk.fileName), chunk.code)
       const [a, bb] = await (await import(pathToFileURL(join(dir, 'main.js')).href)).load()
-      const abs = Math.abs, half = Math.PI / 2, f = x => abs(x) * half + Math.PI
+      const abs = Math.abs, half = Math.PI / 2, f = (x: number) => abs(x) * half + Math.PI
       expect([a.a(-3), bb.b(-3)]).toEqual([f(-3) + -3, f(-3) * 2])
     } finally {rmSync(dir, {recursive: true, force: true})}
   })
@@ -131,7 +131,7 @@ globalThis.orbcraftMaps = {
 `
 // All builds of one test share a directory: from Vite 8.4 (Rolldown 1.4) a chunk's hash also follows the project's
 // root, so the same code built in two directories has two names, and a comparison of names across them would be empty.
-async function site(bundler, plugins, dir) {
+async function site(bundler: string, plugins: import("rollup").Plugin[], dir: string) {
   const input = join(dir, 'main.js'), out = join(dir, 'out')
   rmSync(out, {recursive: true, force: true})
   writeFileSync(input, app)
@@ -144,15 +144,15 @@ async function site(bundler, plugins, dir) {
   }
   return {out: Object.fromEntries(files(out).map(name => [name, readFileSync(join(out, name), 'utf8')])), dir}
 }
-const hashed = name => /-[\w-]{8}\.js$/.test(name)
+const hashed = (name: string) => /-[\w-]{8}\.js$/.test(name)
 
 describe('a file name means one content, with copySharedChunks() and without (#65)', () => {
   for (const bundler of ['rollup', 'vite']) test(bundler === 'rollup' ? 'Rollup' : 'Vite 8 (Rolldown), minified, with its HTML, manifest and preload lists', async () => {
-    const copied = [], renamed = [], dir = work('bundler-copy-names-')
+    const copied: import('../../src/bundler/copy').CopiedChunk[] = [], renamed: import('../../src/bundler/rename').RenamedFile[] = [], dir = work('bundler-copy-names-')
     try {
       const off = await site(bundler, [splitModules()], dir)
       const again = await site(bundler, [splitModules(), copySharedChunks()], dir)
-      const on = await site(bundler, [splitModules(), copySharedChunks({onCopy: list => copied.push(...list), onRename: list => renamed.push(...list)})], dir)
+      const on = await site(bundler, [splitModules(), copySharedChunks({onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list), onRename: (list: import('../../src/bundler/rename').RenamedFile[]) => renamed.push(...list)})], dir)
       expect(copied.flatMap(c => c.into).length).toBe(3)
       // Every changed chunk has a name the build without the plugin does not have.
       for (const name of copied.flatMap(c => c.into)) {
@@ -163,7 +163,7 @@ describe('a file name means one content, with copySharedChunks() and without (#6
       // Any name in both builds holds the same content. The entry names the changed maps, and under Vite its lists of
       // what each import() preloads lose the dropped chunk: it is renamed too.
       for (const name of Object.keys(on.out).filter(name => hashed(name) && name in off.out)) expect([name, on.out[name] === off.out[name]]).toEqual([name, true])
-      const entry = run => bundler === 'vite' ? run.out['index.html'].match(/src="\/([^"]+)"/)[1] : Object.keys(run.out).find(name => /^main-/.test(name))
+      const entry = (run: {out: Record<string,string>}) => bundler === 'vite' ? run.out['index.html'].match(/src="\/([^"]+)"/)![1] : Object.keys(run.out).find(name => /^main-/.test(name))!
       expect(entry(on)).not.toBe(entry(off))
       expect(Object.keys(off.out)).not.toContain(entry(on))
       if (bundler === 'vite') {
@@ -179,12 +179,12 @@ describe('a file name means one content, with copySharedChunks() and without (#6
         for (const [, list] of on.out[name].matchAll(/m\.f=\[([^\]]*)\]/g)) for (const [, ref] of list.matchAll(/"([^"]+)"/g)) expect([ref, ref in on.out]).toEqual([ref, true])
       }
       if (bundler === 'vite') {
-        const manifest = JSON.parse(on.out['.vite/manifest.json'])
+        const manifest: Record<string, {file: string; isEntry?: boolean; isDynamicEntry?: boolean; dynamicImports?: string[]}> = JSON.parse(on.out['.vite/manifest.json'])
         for (const entry of Object.values(manifest)) expect([entry.file, entry.file in on.out]).toEqual([entry.file, true])
-        const script = on.out['index.html'].match(/src="\/([^"]+)"/)[1]
+        const script = on.out['index.html'].match(/src="\/([^"]+)"/)![1]
         expect(script in on.out).toBe(true)
         expect(Object.values(manifest).filter(entry => entry.isDynamicEntry).length).toBe(3)
-        expect(manifest['main.js']?.dynamicImports ?? Object.values(manifest).find(e => e.isEntry).dynamicImports).toHaveLength(3)
+        expect(manifest['main.js']?.dynamicImports ?? Object.values(manifest).find(e => e.isEntry)!.dynamicImports).toHaveLength(3)
       }
     } finally {
       rmSync(dir, {recursive: true, force: true})
@@ -194,16 +194,16 @@ describe('a file name means one content, with copySharedChunks() and without (#6
 
 describe('every /projections/<id> loaded on demand projects and inverts as the unbundled module, copies short-named', () => {
   const ids = readdirSync(join(root, 'dist/projections/by-id')).map(name => name.replace(/\.js$/, ''))
-  const points = []
+  const points: [number, number][] = []
   for (let lon = -180; lon <= 180; lon += 30) for (let lat = -90; lat <= 90; lat += 15) points.push([lon, lat])
-  const sample = definition => { const projection = definition.create(); return points.map(point => { const pixel = projection(point); return [pixel, pixel && projection.invert?.(pixel)] }) }
+  const sample = (definition: import('../../src/core/projection').ProjectionDefinition) => { const projection = definition.create(); return points.map(point => { const pixel = projection(point); return [pixel, pixel && projection.invert?.(pixel)] }) }
   for (const bundler of ['rollup', 'vite']) test(bundler === 'rollup' ? 'Rollup' : 'Vite 8 (Rolldown), minified', async () => {
     const dir = work('bundler-copy-all-')
     try {
       const input = join(dir, 'main.js'), out = join(dir, 'out')
       writeFileSync(input, `export const maps = {${ids.map(id => `'${id}': () => import('${entryFile(id)}')`).join(',\n')}}\n`)
-      const copied = []
-      const plugins = [splitModules(), copySharedChunks({onCopy: list => copied.push(...list)})]
+      const copied: import('../../src/bundler/copy').CopiedChunk[] = []
+      const plugins = [splitModules(), copySharedChunks({onCopy: (list: import('../../src/bundler/copy').CopiedChunk[]) => copied.push(...list)})]
       if (bundler === 'rollup') await (await rollup({input, plugins: [...plugins, resolver], external, onwarn() {}, preserveEntrySignatures: 'strict'})).write({dir: out, format: 'es', chunkFileNames: '[name]-[hash].js'})
       else await build({root: dir, logLevel: 'silent', configFile: false, plugins, build: {outDir: out, emptyOutDir: true, minify: true, modulePreload: false, rollupOptions: {input, preserveEntrySignatures: 'strict', output: {entryFileNames: 'main.js'}}}})
       expect(copied.length).toBeGreaterThan(0)

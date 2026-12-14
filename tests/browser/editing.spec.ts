@@ -17,9 +17,9 @@ async function open(page: import('@playwright/test').Page, search = '') {
   return {server, errors}
 }
 
-const near = (a, b, tolerance) => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance
+const near = (a: number[], b: number[], tolerance: number) => Math.abs(a[0] - b[0]) <= tolerance && Math.abs(a[1] - b[1]) <= tolerance
 
-for (const kind of ['mercator', 'orthographic']) test(`draw, drag and undo on ${kind}`, async ({page}) => {
+for (const kind of ['mercator', 'orthographic'] as const) test(`draw, drag and undo on ${kind}`, async ({page}) => {
   const {server, errors} = await open(page)
   try {
     await page.evaluate(kind => {
@@ -28,8 +28,8 @@ for (const kind of ['mercator', 'orthographic']) test(`draw, drag and undo on ${
       window.editingDemo.editor.setOptions({snap: {tolerancePx: 10}})
     }, kind)
     const [left, top] = await page.evaluate(() => window.editingDemo.canvasBox())
-    const at = async p => {const [x, y] = await page.evaluate(p => window.editingDemo.pixel(p), p); return [left + Math.round(x), top + Math.round(y)]}
-    const click = async p => {const [x, y] = await at(p); await page.mouse.click(x, y)}
+    const at = async (p: number[]) => {const [x, y] = (await page.evaluate(p => window.editingDemo.pixel(p as [number, number]), p))!; return [left + Math.round(x), top + Math.round(y)]}
+    const click = async (p: number[]) => {const [x, y] = await at(p); await page.mouse.click(x, y)}
 
     const line = [[-50, 20], [-30, 35], [-12, 22]], polygon = [[5, -30], [5, -5], [35, -5], [35, -30]]
     await page.click('[data-action=tool-line]')
@@ -41,15 +41,15 @@ for (const kind of ['mercator', 'orthographic']) test(`draw, drag and undo on ${
     await page.click('[data-action=tool-select]')
 
     let features = await page.evaluate(() => window.editingDemo.features())
-    expect(features.map(f => f.geometry.type)).toEqual(['LineString', 'Polygon'])
+    expect(features.map((f: GeoJSON.Feature) => f.geometry.type)).toEqual(['LineString', 'Polygon'])
     // A click lands within half a pixel of the position: well under a degree at these scales.
     const drawnLine = features[0].geometry.coordinates
     expect(drawnLine).toHaveLength(3)
-    drawnLine.forEach((p, i) => expect([i, near(p, line[i], 0.5)]).toEqual([i, true]))
+    drawnLine.forEach((p: number[], i: number) => expect([i, near(p, line[i], 0.5)]).toEqual([i, true]))
     const ring = features[1].geometry.coordinates[0]
     expect(ring).toHaveLength(5)
     expect(ring[0]).toEqual(ring[4])
-    for (const p of polygon) expect(ring.some(q => near(q, p, 0.5))).toBe(true)
+    for (const p of polygon) expect(ring.some((q: number[]) => near(q, p, 0.5))).toBe(true)
 
     // Drag the middle vertex of the line.
     const target = [-28, 45]
@@ -88,11 +88,11 @@ test('the far side of a globe cannot be selected', async ({page}) => {
     })
     const [left, top] = await page.evaluate(() => window.editingDemo.canvasBox())
     // d3 puts the far point, unclipped, where the near side shows (10, 0).
-    const [x, y] = await page.evaluate(() => window.editingDemo.pixel([170, 0]))
+    const [x, y] = (await page.evaluate(() => window.editingDemo.pixel([170, 0])))!
     await page.mouse.click(left + x, top + y)
     expect(await page.evaluate(() => window.editingDemo.editor.state.selection)).toBeNull()
     await page.evaluate(() => window.editingDemo.setProjection('mercator'))
-    const [mx, my] = await page.evaluate(() => window.editingDemo.pixel([170, 0]))
+    const [mx, my] = (await page.evaluate(() => window.editingDemo.pixel([170, 0])))!
     await page.mouse.click(left + mx, top + my)
     expect(await page.evaluate(() => window.editingDemo.editor.state.selection)).toEqual({featureId: 'far', vertex: {part: 0, ring: 0, index: 0}})
     expect(errors).toEqual([])
@@ -107,8 +107,8 @@ test('on a plane: straight edges in plan units, a feature dragged by translation
     expect(await page.evaluate(() => window.editingDemo.surface)).toBe('plane')
     await page.evaluate(() => window.editingDemo.editor.setOptions({snap: {tolerancePx: 10, graticuleDeg: 250}}))
     const [left, top] = await page.evaluate(() => window.editingDemo.canvasBox())
-    const at = async p => {const [x, y] = await page.evaluate(p => window.editingDemo.pixel(p), p); return [left + x, top + y]}
-    const click = async p => {const [x, y] = await at(p); await page.mouse.click(x, y)}
+    const at = async (p: number[]) => {const [x, y] = (await page.evaluate(p => window.editingDemo.pixel(p as [number, number]), p))!; return [left + x, top + y]}
+    const click = async (p: number[]) => {const [x, y] = await at(p); await page.mouse.click(x, y)}
     // Plan units far outside any range of degrees; the grid of 250 units catches each click exactly.
     const ring = [[1000, 1000], [1000, 2000], [2500, 2000], [2500, 1000]]
     await page.click('[data-action=tool-polygon]')
@@ -118,7 +118,7 @@ test('on a plane: straight edges in plan units, a feature dragged by translation
     for (const p of [[3000, 500], [4000, 2500]]) await click(p)
     await page.click('[data-action=finish]')
     let features = await page.evaluate(() => window.editingDemo.features())
-    expect(features.map(f => f.geometry.type)).toEqual(['Polygon', 'LineString'])
+    expect(features.map((f: GeoJSON.Feature) => f.geometry.type)).toEqual(['Polygon', 'LineString'])
     // The clicks are the vertices: nothing added along a straight edge, and the outer ring clockwise with y up.
     expect(features[0].geometry.coordinates[0]).toEqual([[1000, 1000], [1000, 2000], [2500, 2000], [2500, 1000], [1000, 1000]])
     expect(features[1].geometry.coordinates).toEqual([[3000, 500], [4000, 2500]])
@@ -140,7 +140,7 @@ test('on a plane: straight edges in plan units, a feature dragged by translation
     const moved = features[0].geometry.coordinates[0]
     const [dx, dy] = [moved[0][0] - 1000, moved[0][1] - 1000]
     expect(Math.abs(dx - 500)).toBeLessThan(5.01); expect(Math.abs(dy + 500)).toBeLessThan(5.01)
-    expect(moved.map(([x, y]) => [x - dx, y - dy]).flat().map(v => Math.round(v * 1e6) / 1e6)).toEqual([[1000, 1000], [1000, 2000], [2500, 2000], [2500, 1000], [1000, 1000]].flat())
+    expect(moved.map(([x, y]: [number, number]) => [x - dx, y - dy]).flat().map((v: number) => Math.round(v * 1e6) / 1e6)).toEqual([[1000, 1000], [1000, 2000], [2500, 2000], [2500, 1000], [1000, 1000]].flat())
     await page.click('[data-action=undo]')
     expect((await page.evaluate(() => window.editingDemo.features()))[0].geometry.coordinates[0]).toEqual([[1000, 1000], [1000, 2000], [2500, 2000], [2500, 1000], [1000, 1000]])
     expect(await page.evaluate(() => window.editingDemo.editor.issues())).toEqual([])
@@ -175,10 +175,10 @@ for (const surface of ['sphere', 'plane']) test(`addOn click on the ${surface}: 
     }
     expect(await draft()).toBe(3)
     const expected = await page.evaluate(() => window.editingDemo.editor.state.draft.map(p => window.editingDemo.pixel(p)))
-    expected.forEach((p, i) => expect(near(p, [[200, 200], [322, 240], [450, 210]][i], .5)).toBe(true))
+    expected.forEach((p, i) => expect(near(p!, [[200, 200], [322, 240], [450, 210]][i], .5)).toBe(true))
     await page.click('[data-action=finish]')
     const features = await page.evaluate(() => window.editingDemo.features())
-    expect(features.map(f => f.geometry.type)).toEqual(['LineString'])
+    expect(features.map((f: GeoJSON.Feature) => f.geometry.type)).toEqual(['LineString'])
     expect(errors).toEqual([])
   } finally {
     await server.close()

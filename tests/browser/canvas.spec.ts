@@ -12,11 +12,11 @@ test('changing only vector selection leaves the terrain preview and worker idle'
       const post = Worker.prototype.postMessage, put = CanvasRenderingContext2D.prototype.putImageData
       Worker.prototype.postMessage = function (message, ...rest) {
         if (message.type === 'render') window.terrainWork.renders++
-        return post.call(this, message, ...rest)
+        return Reflect.apply(post, this, [message, ...rest])
       }
-      CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+      CanvasRenderingContext2D.prototype.putImageData = function (...args: [ImageData, number, number, ...number[]]) {
         window.terrainWork.paints++
-        return put.apply(this, args)
+        return Reflect.apply(put, this, args)
       }
     })
     const url = new URL('/canvas-selection', server.resolvedUrls!.local[0]).href
@@ -28,7 +28,7 @@ test('changing only vector selection leaves the terrain preview and worker idle'
     const before = await vector.getAttribute('data-render-count')
     const terrain = await page.evaluate(() => window.terrainWork)
     await page.getByRole('button').click()
-    await expect(vector).not.toHaveAttribute('data-render-count', before)
+    await expect(vector).not.toHaveAttribute('data-render-count', before!)
     expect(await page.evaluate(() => window.terrainWork)).toEqual(terrain)
   } finally {await server.close()}
 })
@@ -41,13 +41,13 @@ test('drag updates the controlled camera, drawing and geographic pick', async ({
     const readout = page.getByTestId('camera-readout')
     await expect(readout).toContainText('0.00° N / 0.00° E')
     const bounds = await canvas.boundingBox()
-    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
+    const x = bounds!.x + bounds!.width / 2, y = bounds!.y + bounds!.height / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.mouse.move(x + 60, y, {steps: 6})
     await page.mouse.up()
     await expect(readout).not.toContainText('0.00° N / 0.00° E')
-    const camera = JSON.parse(await canvas.getAttribute('data-camera'))
+    const camera = JSON.parse((await canvas.getAttribute('data-camera'))!)
     expect(Math.abs(camera.longitude)).toBeGreaterThan(1)
     await expect(readout).toContainText(camera.longitude.toFixed(2) + '° E')
     await page.mouse.click(x, y)
@@ -56,7 +56,7 @@ test('drag updates the controlled camera, drawing and geographic pick', async ({
     await expect(output).toContainText(' km')
     const text = await output.innerText()
     // Pointer coordinates are rounded to device pixels.
-    expect(Math.abs(Number(text.match(/([\d.]+) km/)[1]) - distanceKm)).toBeLessThan(12)
+    expect(Math.abs(Number(text.match(/([\d.]+) km/)![1]) - distanceKm)).toBeLessThan(12)
   } finally {
     await server.close()
   }

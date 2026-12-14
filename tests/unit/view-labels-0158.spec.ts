@@ -1,3 +1,4 @@
+import {testContext} from './canvas-fixture'
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoEqualEarth, geoNaturalEarth1} from 'd3-geo'
 import {geoMollweide, geoWinkel3} from 'd3-geo-projection'
@@ -15,31 +16,32 @@ import {marks, runCanvasCorpus, same, WORLD} from './frame-corpus.ts'
 
 /** A Path2D that keeps the calls d3 makes on it. */
 class Recorded {
+  calls: (string | number)[]
   constructor() {this.calls = []}
-  moveTo(x, y) {this.calls.push('M', x, y)}
-  lineTo(x, y) {this.calls.push('L', x, y)}
+  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
+  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
   closePath() {this.calls.push('Z')}
-  arc(x, y, r) {this.calls.push('A', x, y, r)}
-  rect(x, y, w, h) {this.calls.push('R', x, y, w, h)}
+  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
+  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
   addPath() {}
 }
-let before
-beforeAll(() => {before = globalThis.Path2D; globalThis.Path2D = Recorded})
+let before: typeof Path2D
+beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
 afterAll(() => {globalThis.Path2D = before})
 
 const none = () => {}
 /** A canvas of w by h; `singular` gives it a transform that cannot be inverted, so that nothing is known of what it shows. */
-const context = (w, h, {e = 0, f = 0, singular = false} = {}) => {
-  const painted = []
+const context = (w: number, h: number, {e = 0, f = 0, singular = false} = {}) => {
+  const painted: [string, Recorded['calls']][] = []
   return {
     painted, canvas: {width: w, height: h}, font: '', lineJoin: 'round', miterLimit: 10, globalCompositeOperation: 'source-over',
     getTransform: () => singular ? {a: 0, b: 0, c: 0, d: 0, e, f} : {a: 1, b: 0, c: 0, d: 1, e, f},
-    save: none, restore: none, transform: none, setTransform: none, beginPath: none, rect: none, clip: none, fillText: none, measureText: text => ({width: text.length * 6}),
-    fill(path) {painted.push(['fill', path.calls])}, stroke(path) {painted.push(['stroke', path.calls])},
+    save: none, restore: none, transform: none, setTransform: none, beginPath: none, rect: none, clip: none, fillText: none, measureText: (text: string) => ({width: text.length * 6}),
+    fill(path: Recorded) {painted.push(['fill', path.calls])}, stroke(path: Recorded) {painted.push(['stroke', path.calls])},
   }
 }
 /** Equal Earth fitted to a canvas of 1280 by 720 and zoomed `zoom` times about its middle, with no clip rectangle. */
-const zoomed = (zoom, make = geoEqualEarth) => {
+const zoomed = (zoom: number, make = geoEqualEarth) => {
   const projection = make().precision(0.7).fitSize([1280, 720], {type: 'Sphere'})
   const [tx, ty] = projection.translate()
   return projection.scale(projection.scale() * zoom).translate([640 + (tx - 640) * zoom, 360 + (ty - 360) * zoom])
@@ -49,18 +51,18 @@ const grid = (step = 15, r = 4) => {
   const regions = []
   for (let lon = -180 + step / 2; lon < 180; lon += step) for (let lat = -75; lat <= 75; lat += step) {
     const ring = [[lon - r, lat - r], [lon - r, lat + r], [lon + r, lat + r], [lon + r, lat - r], [lon - r, lat - r]]
-    regions.push({id: `${lon},${lat}`, name: `${lon},${lat}`, geometry: {type: 'Polygon', coordinates: [ring]}})
+    regions.push({id: `${lon},${lat}`, name: {en: `${lon},${lat}`}, geometry: {type: 'Polygon' as const, coordinates: [ring]}})
   }
-  return {id: 'grid', title: 'grid', claims: [], regions}
+  return {id: 'grid', title: {en: 'grid'}, claims: [], regions}
 }
 
 /** Equal Earth at 2000 pixels a radian with 0°, 0° at the top left corner of the canvas, resampled to a tenth of a pixel. */
 const tinyProjection = () => geoEqualEarth().precision(0.1).scale(2000).translate([0, 0])
 /** A layer of one square, half a pixel across, whose east side lies `off` pixels west of the canvas. */
-const tiny = off => {
-  const projection = tinyProjection(), [east, north] = projection.invert([-off, -0.25]), [west, south] = projection.invert([-off - 0.5, 0.25])
+const tiny = (off: number) => {
+  const projection = tinyProjection(), [east, north] = projection.invert!([-off, -0.25])!, [west, south] = projection.invert!([-off - 0.5, 0.25])!
   const ring = [[west, south], [west, north], [east, north], [east, south], [west, south]]
-  return {id: 'l', title: 'l', claims: [], regions: [{id: 'a', name: 'a', geometry: {type: 'Polygon', coordinates: [ring]}}]}
+  return {id: 'l', title: {en: 'l'}, claims: [], regions: [{id: 'a', name: {en: 'a'}, geometry: {type: 'Polygon' as const, coordinates: [ring]}}]}
 }
 
 describe('drawRegions on a world map without a clip rectangle (#68)', () => {
@@ -77,54 +79,54 @@ describe('drawRegions on a world map without a clip rectangle (#68)', () => {
 
   test('zoomed in 1.78 times, the regions off the canvas are not projected, and the projection is left as it was', () => {
     const layer = grid(), projection = zoomed(1.78), key = projectionKey(projection, null)
-    const drawn = drawRegions(context(1280, 720), projection, layer, {})
+    const drawn = drawRegions(testContext(context(1280, 720)), projection, layer, {})
     expect(projection.clipExtent()).toBeNull()
     expect(projectionKey(projection, null)).toBe(key)
-    const empty = drawn.filter(entry => !entry.path.calls.length).length
+    const empty = drawn.filter(entry => !(entry.path as Path2D & Recorded).calls.length).length
     expect(empty).toBeGreaterThan(layer.regions.length / 4)
     // The paths that are drawn are those of a draw that culls nothing.
-    const whole = drawRegions(context(1280, 720), projection, {...layer}, {unculled: true})
+    const whole = drawRegions(testContext(context(1280, 720)), projection, {...layer}, {unculled: true})
     drawn.forEach((entry, i) => {
-      if (entry.path.calls.length) expect(same(entry.path.calls, whole[i].path.calls)).toBe(true)
-      else expect(marks(whole[i].path.calls, [-3.5, -3.5, 1283.5, 723.5])).toBe(false)
+      if ((entry.path as Path2D & Recorded).calls.length) expect(same((entry.path as Path2D & Recorded).calls, (whole[i].path as Path2D & Recorded).calls)).toBe(true)
+      else expect(marks((whole[i].path as Path2D & Recorded).calls, [-3.5, -3.5, 1283.5, 723.5])).toBe(false)
     })
     // A canvas that shows the rest of the map draws what the first one left out.
-    const moved = drawRegions(context(1280, 720, {e: 900, f: 0}), projection, layer, {})
-    expect(moved.filter((entry, i) => !drawn[i].path.calls.length && entry.path.calls.length).length).toBeGreaterThan(0)
+    const moved = drawRegions(testContext(context(1280, 720, {e: 900, f: 0})), projection, layer, {})
+    expect(moved.filter((entry, i) => !(drawn[i].path as Path2D & Recorded).calls.length && (entry.path as Path2D & Recorded).calls.length).length).toBeGreaterThan(0)
   })
 
   test('a region whose outline reaches the canvas by less than the widest stroke is drawn', () => {
     // A square of half a pixel whose east side lies 3.2 pixels west of the canvas: two pixels of antialiasing and the
     // half of a pen of 0.8 that the selected outline widens to 2.0, a round join to its half, reach it.
     const layer = tiny(3.2)
-    expect(drawRegions(context(400, 300), tinyProjection(), layer, {})[0].path.calls.length).toBeGreaterThan(0)
+    expect((drawRegions(testContext(context(400, 300)), tinyProjection(), layer, {})[0].path as Path2D & Recorded).calls.length).toBeGreaterThan(0)
     // Six pixels off, it is left out.
-    expect(drawRegions(context(400, 300), tinyProjection(), tiny(6), {})[0].path.calls.length).toBe(0)
+    expect((drawRegions(testContext(context(400, 300)), tinyProjection(), tiny(6), {})[0].path as Path2D & Recorded).calls.length).toBe(0)
   })
 
   test('a projection that clips its own way (postclip) is not culled by the canvas', () => {
     // A postclip that moves every point 900 pixels west: what lies east of the canvas is drawn on it.
     const layer = grid(), projection = zoomed(1.78)
-    projection.postclip(stream => ({point: (x, y) => stream.point(x - 900, y), lineStart: () => stream.lineStart(), lineEnd: () => stream.lineEnd(), polygonStart: () => stream.polygonStart(), polygonEnd: () => stream.polygonEnd(), sphere: () => stream.sphere()}))
-    const drawn = drawRegions(context(1280, 720), projection, layer, {})
-    const whole = drawRegions(context(1280, 720), projection, {...layer}, {unculled: true})
-    drawn.forEach((entry, i) => expect(same(entry.path.calls, whole[i].path.calls)).toBe(true))
+    projection.postclip(stream => ({point: (x, y) => stream.point(x - 900, y), lineStart: () => stream.lineStart(), lineEnd: () => stream.lineEnd(), polygonStart: () => stream.polygonStart(), polygonEnd: () => stream.polygonEnd(), sphere: () => stream.sphere!()}))
+    const drawn = drawRegions(testContext(context(1280, 720)), projection, layer, {})
+    const whole = drawRegions(testContext(context(1280, 720)), projection, {...layer}, {unculled: true})
+    drawn.forEach((entry, i) => expect(same((entry.path as Path2D & Recorded).calls, (whole[i].path as Path2D & Recorded).calls)).toBe(true))
   })
 
   test('warmRegionPaths with a view prepares only what the view shows', async () => {
     const layer = grid(), projection = zoomed(4, geoMollweide)
     expect(await warmRegionPaths(projection, layer, {view: [0, 0, 1280, 720]})).toBe(true)
-    const whole = drawRegions(context(1280, 720), projection, {...layer}, {unculled: true})
-    const drawn = drawRegions(context(1280, 720), projection, layer, {})
-    drawn.forEach((entry, i) => {if (entry.path.calls.length) expect(same(entry.path.calls, whole[i].path.calls)).toBe(true)})
-    expect(drawn.filter(entry => !entry.path.calls.length).length).toBeGreaterThan(layer.regions.length / 2)
+    const whole = drawRegions(testContext(context(1280, 720)), projection, {...layer}, {unculled: true})
+    const drawn = drawRegions(testContext(context(1280, 720)), projection, layer, {})
+    drawn.forEach((entry, i) => {if ((entry.path as Path2D & Recorded).calls.length) expect(same((entry.path as Path2D & Recorded).calls, (whole[i].path as Path2D & Recorded).calls)).toBe(true)})
+    expect(drawn.filter(entry => !(entry.path as Path2D & Recorded).calls.length).length).toBeGreaterThan(layer.regions.length / 2)
   })
 })
 
 describe('createRegionPainter on a world map without a clip rectangle (#68)', () => {
   /** The subpaths of a path's calls, each as its calls. */
-  const subpaths = calls => {
-    const out = []
+  const subpaths = (calls: (string | number)[]) => {
+    const out: (string | number)[][] = []
     for (let k = 0; k < calls.length;) {
       if (calls[k] === 'M') out.push([])
       const size = calls[k] === 'Z' ? 1 : 3
@@ -133,16 +135,16 @@ describe('createRegionPainter on a world map without a clip rectangle (#68)', ()
     }
     return out
   }
-  for (const [name, make] of [['Equal Earth', geoEqualEarth], ['Natural Earth', geoNaturalEarth1], ['Winkel tripel', geoWinkel3]]) {
+  for (const [name, make] of [['Equal Earth', geoEqualEarth], ['Natural Earth', geoNaturalEarth1], ['Winkel tripel', geoWinkel3]] as const) {
     test(`${name}: fills, borders and the selected outline that reach the canvas are d3's, and what is left out leaves no mark`, () => {
       const layer = grid(10, 4.9), painter = createRegionPainter(layer), projection = zoomed(1.78, make)
       const style = {selected: layer.regions[40].id, hovered: layer.regions[41].id}
       // A canvas whose transform cannot be inverted: what it shows is not known, and nothing is left out.
       const all = context(1280, 720, {singular: true}), seen = context(1280, 720)
-      const whole = painter.draw(all, projection, style), culled = painter.draw(seen, projection, style)
+      const whole = painter.draw(testContext(all), projection, style), culled = painter.draw(testContext(seen), projection, style)
       expect(culled.regions).toBe(whole.regions)
       const reach = [-2 - 1, -2 - 1, 1282 + 1, 722 + 1]
-      const fills = list => list.filter(([kind]) => kind === 'fill').map(([, calls]) => calls)
+      const fills = (list: [string, (string | number)[]][]) => list.filter(([kind]) => kind === 'fill').map(([, calls]) => calls)
       const kept = fills(seen.painted), every = fills(all.painted)
       expect(kept.length).toBeLessThan(every.length)
       let k = 0
@@ -152,7 +154,7 @@ describe('createRegionPainter on a world map without a clip rectangle (#68)', ()
       }
       expect(k).toBe(kept.length)
       // The borders: one mesh, of which the lines that reach the canvas are kept, in order.
-      const strokes = list => list.filter(([kind]) => kind === 'stroke').map(([, calls]) => calls)
+      const strokes = (list: [string, (string | number)[]][]) => list.filter(([kind]) => kind === 'stroke').map(([, calls]) => calls)
       const [mesh, ...marked] = strokes(seen.painted), [wholeMesh, ...wholeMarked] = strokes(all.painted)
       const lines = subpaths(mesh), wholeLines = subpaths(wholeMesh)
       expect(lines.length).toBeLessThan(wholeLines.length)
@@ -169,11 +171,11 @@ describe('createRegionPainter on a world map without a clip rectangle (#68)', ()
   }
   test('the selected outline of a region just off the canvas is stroked', () => {
     const painter = createRegionPainter(tiny(3.2)), seen = context(400, 300)
-    painter.draw(seen, tinyProjection(), {selected: 'a'})
+    painter.draw(testContext(seen), tinyProjection(), {selected: 'a'})
     // The border (0.8 wide) and the selected outline (2) reach the canvas 3.2 pixels off.
     expect(seen.painted.filter(([kind]) => kind === 'stroke').map(([, calls]) => calls.length > 0)).toEqual([true, true])
     const away = context(400, 300)
-    createRegionPainter(tiny(6)).draw(away, tinyProjection(), {selected: 'a'})
+    createRegionPainter(tiny(6)).draw(testContext(away), tinyProjection(), {selected: 'a'})
     expect(away.painted.filter(([, calls]) => calls.length)).toEqual([])
   })
 })
@@ -182,20 +184,20 @@ describe('graticuleLabels on a canvas (#69) and among other labels (#57)', () =>
   const width = 1200, height = 700
   const lines30 = graticule({step: [30, 30], precision: 1}), lines10 = graticule({step: [10, 10]})
   const stellaris = {meridianLatitude: 0, parallelLongitude: 0}
-  const measure = text => {const w = text.length * 5.5; return [w, 9, 2 + w / 2, 6.5]}
+  const measure = (text: string): [number, number, number, number] => {const w = text.length * 5.5; return [w, 9, 2 + w / 2, 6.5]}
   /** A world map fitted to the canvas, zoomed `zoom` times about the point `[x, y]` of it. */
-  const zoomedAt = (make, zoom, [x, y], clip) => {
+  const zoomedAt = (make: () => import('d3-geo').GeoProjection, zoom: number, [x, y]: [number, number], clip: boolean) => {
     const p = make().fitSize([width, height], {type: 'Sphere'}), [tx, ty] = p.translate()
     p.scale(p.scale() * zoom).translate([x + (tx - x) * zoom, y + (ty - y) * zoom])
     return clip ? p.clipExtent([[0, 0], [width, height]]) : p
   }
-  const canvas = [[0, 0], [width, height]]
+  const canvas = [[0, 0], [width, height]] as [[number, number], [number, number]]
 
   test('without extent and avoid the result is 0.15.7\'s', () => {
     let compared = 0
     for (const lines of [lines30, lines10]) for (const make of [geoEqualEarth, geoMollweide]) for (const zoom of [1, 1.78, 3]) for (const clip of [false, true]) {
       const projection = zoomedAt(make, zoom, [width, height / 2], clip)
-      for (const options of [{}, {minSpacingPx: 20}, {...stellaris, measure, minSpacingPx: [4, 1]}, {...stellaris, measure, seamLabels: 'both'}, {seamLabels: 'both', order: 'parallels-first', step: [20, 20], minSpacingPx: 10}]) {
+      for (const options of [{}, {minSpacingPx: 20}, {...stellaris, measure, minSpacingPx: [4, 1] as [number, number]}, {...stellaris, measure, seamLabels: 'both' as const}, {seamLabels: 'both' as const, order: 'parallels-first' as const, step: [20, 20] as [number, number], minSpacingPx: 10}]) {
         const all = {...options, projection}
         const before = JSON.stringify(labels0157(lines, all))
         expect(JSON.stringify(graticuleLabels(lines, all))).toBe(before)
@@ -209,7 +211,7 @@ describe('graticuleLabels on a canvas (#69) and among other labels (#57)', () =>
   test('a seam meridian whose other label the clip rectangle cuts off still gets its side; labels off the canvas are left out', () => {
     // Zoomed 1.78 times about the east edge of the map: 180° east is on the canvas, 180° west off it.
     for (const make of [geoEqualEarth, geoMollweide]) {
-      const projection = zoomedAt(make, 1.78, [width, height / 2], true), base = {...stellaris, measure, seamLabels: 'both', projection}
+      const projection = zoomedAt(make, 1.78, [width, height / 2], true), base = {...stellaris, measure, seamLabels: 'both' as const, projection}
       const before = graticuleLabels(lines30, base).find(label => label.kind === 'meridian' && label.value === 180)
       expect(before?.side).toBeUndefined()
       const now = graticuleLabels(lines30, {...base, extent: canvas})
@@ -217,7 +219,7 @@ describe('graticuleLabels on a canvas (#69) and among other labels (#57)', () =>
       expect(seam).toHaveLength(1)
       expect(seam[0].side).toBe('right')
       for (const label of now) {
-        const [x, y] = projection(label.position)
+        const [x, y] = projection(label.position)!
         expect(x >= 0 && x <= width && y >= 0 && y <= height).toBe(true)
       }
       // Without a clip rectangle the other label is put off the canvas: the pair is found either way, and extent
@@ -236,7 +238,7 @@ describe('graticuleLabels on a canvas (#69) and among other labels (#57)', () =>
     const boxes = graticuleLabelBoxes(all, base)
     expect(boxes).toHaveLength(all.length)
     // A rectangle over the middle of the map, where 0° and the equator cross.
-    const control = [width / 2 - 60, height / 2 - 30, width / 2 + 60, height / 2 + 30]
+    const control: [number, number, number, number] = [width / 2 - 60, height / 2 - 30, width / 2 + 60, height / 2 + 30]
     const avoided = graticuleLabels(lines10, {...base, avoid: [control]})
     expect(avoided.length).toBeLessThan(all.length)
     for (const [left, top, right, bottom] of graticuleLabelBoxes(avoided, base)) {
@@ -245,7 +247,7 @@ describe('graticuleLabels on a canvas (#69) and among other labels (#57)', () =>
     // The labels kept by one call leave no room for those of another call that avoids them.
     expect(graticuleLabels(lines10, {...base, avoid: boxes})).toEqual([])
     // Anchors without measure are boxes of no size.
-    expect(graticuleLabelBoxes(all.slice(0, 1), {projection})[0]).toEqual([...projection(all[0].position), ...projection(all[0].position)])
+    expect(graticuleLabelBoxes(all.slice(0, 1), {projection})[0]).toEqual([...projection(all[0].position)!, ...projection(all[0].position)!])
   })
 
   test('mapLabelBoxes gives the boxes placeMapLabels keeps apart, for graticuleLabels to avoid', () => {

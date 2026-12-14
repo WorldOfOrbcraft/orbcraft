@@ -12,12 +12,12 @@ function hangingTree() {
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {stdio: 'ignore'});
 console.log(child.pid); setInterval(() => {}, 1000)`
   const parent = spawn('node', ['-e', script], {stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true})
-  return new Promise((done, fail) => {
-    parent.stdout.once('data', data => done({parent: parent.pid, child: Number(String(data).trim())}))
+  return new Promise<{parent: number; child: number}>((done, fail) => {
+    parent.stdout.once('data', data => done({parent: parent.pid!, child: Number(String(data).trim())}))
     parent.once('error', fail)
   })
 }
-const gone = async pid => {
+const gone = async (pid: number) => {
   for (let i = 0; i < 50 && processAlive(pid); i++) await new Promise(r => setTimeout(r, 100))
   return !processAlive(pid)
 }
@@ -67,7 +67,7 @@ test('closeBrowser leaves alone a browser that closes', async () => {
 
 test('a launched browser has a known process, which close() ends', async () => {
   let browser
-  try {browser = await launchBrowser(undefined, {closeTimeoutMs: 5000})} catch (error) {console.warn(`no Chromium, skipped: ${error.message}`); return}
+  try {browser = await launchBrowser(undefined, {closeTimeoutMs: 5000})} catch (error) {console.warn(`no Chromium, skipped: ${(error as Error).message}`); return}
   const page = await (await browser.newContext()).newPage()
   await page.goto('data:text/html,<p>x')
   expect(await page.evaluate(() => document.body.textContent)).toBe('x')

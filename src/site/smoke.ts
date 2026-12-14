@@ -13,8 +13,36 @@ import {join} from 'node:path'
 import {serveVercel, type ServedSite} from './serve'
 import type {VercelConfig} from './vercel'
 
-/** The Playwright page, typed loosely: the library does not depend on Playwright. */
-export type SmokePage = any
+import type {InteractionPage} from '../perf/steps'
+
+/** Structural contracts keep the site helpers independent of a Playwright installation. */
+interface SmokeEvents {
+  pageerror: Error
+  console: {type(): string; text(): string}
+  requestfailed: {url(): string; failure(): {errorText: string} | null}
+  response: {status(): number; url(): string}
+}
+type Locator = ReturnType<ReturnType<InteractionPage['locator']>['first']> & {
+  isVisible(): Promise<boolean>
+  waitFor(options: {state: 'visible'; timeout: number}): Promise<void>
+}
+export interface SmokePage extends InteractionPage {
+  locator(selector: string): {first(): Locator}
+  getByText(text: string, options: {exact: boolean}): {first(): Locator}
+  on<K extends keyof SmokeEvents>(event: K, listener: (value: SmokeEvents[K]) => void): unknown
+  goto(url: string, options: {waitUntil: 'load' | 'domcontentloaded' | 'networkidle'; timeout: number}): Promise<{status(): number} | null>
+  waitForSelector(selector: string, options: {state: 'visible'; timeout: number}): Promise<unknown>
+  waitForFunction<T>(fn: string | ((arg: T) => boolean), arg: T, options: {timeout: number; polling?: number}): Promise<unknown>
+  screenshot(options: {path: string}): Promise<unknown>
+  close(): Promise<void>
+}
+export interface SmokeBrowser {
+  newContext(options: {viewport: {width: number; height: number}; deviceScaleFactor: number; isMobile: boolean; hasTouch: boolean}): Promise<{
+    newPage(): Promise<SmokePage>
+    close(): Promise<void>
+  }>
+  close(): Promise<void>
+}
 
 export interface SmokeViewport {width: number; height: number; deviceScaleFactor?: number; isMobile?: boolean; hasTouch?: boolean}
 /** Desktop 1366 × 820 and a phone 390 × 844 at 2×, the sizes most sites tested. */
@@ -103,7 +131,7 @@ export interface SmokeOptions {
   /** Browser context options (locale, colorScheme …). */
   context?: Record<string, unknown>
   /** A browser that is already open (it is not closed); otherwise ./perf's launchBrowser starts one. */
-  browser?: SmokePage
+  browser?: SmokeBrowser
   executablePath?: string
   /** How long closing may take before the browser's process tree is ended; default 10000. */
   closeTimeoutMs?: number
@@ -114,8 +142,8 @@ export interface SmokeOptions {
 }
 
 export interface PerfModule {
-  launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<SmokePage>
-  closeBrowser(browser: unknown, options?: {timeoutMs?: number}): Promise<{closed: boolean; killed: boolean}>
+  launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<SmokeBrowser>
+  closeBrowser(browser: SmokeBrowser, options?: {timeoutMs?: number}): Promise<{closed: boolean; killed: boolean}>
 }
 
 export interface SmokePageResult {
@@ -249,7 +277,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
   const routes = options.routes.map(route => typeof route === 'string' ? {path: route} : route)
   if (options.screenshots) mkdirSync(options.screenshots, {recursive: true})
   let served: ServedSite | null = null
-  let browser: SmokePage = options.browser
+  let browser = options.browser
   let perf: PerfModule | null = null
   const pages: SmokePageResult[] = []
   let closed: SmokeReport['closed'] = null

@@ -8,7 +8,7 @@
 
 1. 在仓库根目录运行 `bun install --frozen-lockfile`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
-3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、`tsconfig.tools.json` 列出的性能工具和 `tsconfig.browser.json` 列出的浏览器测试。其余基准和测试由 Bun 或 Playwright 转译执行。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
+3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
 ## 安装 0.22.0
 
