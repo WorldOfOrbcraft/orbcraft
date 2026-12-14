@@ -82,7 +82,54 @@ console.log(levelM[0], eastMps[0], northMps[0])
 - **回放**。示例用 15 × 9 个虚构水格与陆格，每格 60 km，从时间轴起点前 12 小时起算，每 240 秒保存状态。倒放和跳转按相邻快照插值。换纬度或引力模型时重算历史。初始静水产生的暂态可能仍然存在。
 - **边界**。该模型只求深度平均的水平速度和小振幅水位变化。固定海岸、固定科里奥利参数、线性底摩擦。未模拟三维分层、风应力、非线性平流、干湿转换或开放海域边界。
 
-## 分解多次散射
+## 三维海洋环流
+
+观测页默认使用三层海洋。暂停后，从表层切到 200–300 米，箭头切换到深层水平速度，底色仍表示海面变化。白框中的垂直速度取自所选层的上界面。三维模式使用阶梯海底、南北变化的东西向风应力和稳定分层。二维模式沿用原始水深与潮汐驱动，因此两种模式的差值同时包含地形与强迫的变化。
+
+```ts
+import { createCirculation } from '@dajiaohuang/orbcraft/simulation'
+
+const ocean = createCirculation({
+  width: 3, height: 2, layers: 3, wetLayers: [3, 3, 2, 3, 2, 0],
+  cellM: 1000, layerM: 10, gravityMps2: 9.81, coriolisPerS: 1e-4,
+  stabilityPerS2: 1e-4, viscosityM2ps: 0.02, bottomDragPerS: 0.001
+})
+const wind = { eastStressM2ps2: [0.0001, 0.0001, 0, 0.0001, 0, 0] }
+for (let i = 0; i < 60; i++) ocean.step(Math.min(10, ocean.maxStepS), wind)
+const s = ocean.snapshot()
+console.log(s.levelM[0], s.eastMps[0], s.eastMps[6], s.upMps[6])
+```
+
+- **布局**。每列从海面向下有 `wetLayers[i]` 个等厚水格，0 为陆地。层号从 0 开始，数组下标为 `层号 × width × height + 行号 × width + 列号`。行号由南向北递增。只有 `levelM` 使用二维布局。水平速度位于东面和北面，`upMps` 向上为正，底部不透水。
+- **强迫**。可传入初始水位和三维浮力扰动（m/s²）。每步的 `tideM` 和两项风应力均为二维场。风应力须先除以参考密度。稳定度为背景浮力频率的平方。垂向黏性传递水平动量，底摩擦作用在各水柱的底部。
+- **范围**。这是局地、线性、静力平衡的 Boussinesq 模型。由连续性方程从底向上诊断垂直流速，浮力扰动通过静力压力梯度反馈到水平流速。使用固定海岸和科里奥利参数，未包含非线性平流、独立温盐输运、对流调整与全球球面海网。方程背景见 [MITgcm 海洋运动方程](https://mitgcm.readthedocs.io/en/latest/overview/eqn_motion_ocn.html)。
+
+## 球面多次散射
+
+观测页默认沿球面光路反向追踪，每通道 128 条路径，地表反照率 0.1。切换「分层近似」可使用下节的低成本模型。两者对地表反射的处理也不同。以下示例从距地面 400 km 的轨道看向切点高度约 10 km 的大气边缘。
+
+```ts
+import { sphericalScattering } from '@dajiaohuang/orbcraft/simulation'
+
+const radiusM = 6.4e6, observerAltitudeM = 400000
+const view = -Math.acos((radiusM + 10000) / (radiusM + observerAltitudeM)) * 180 / Math.PI
+const sky = sphericalScattering({
+  radiusM, heightM: 80000, rayleighScaleM: 8000, aerosolScaleM: 1500,
+  rayleighRGB: [5.8e-6, 13.5e-6, 33.1e-6], aerosolPerM: 1.4e-5, asymmetry: 0.76
+}, 20, view, 0, {
+  observerAltitudeM, groundAlbedo: [0.12, 0.15, 0.09],
+  orders: 6, samples: 48, paths: 1024, seed: 7
+})
+console.log(sky.radiance, sky.transmittance, sky.byOrder, sky.standardError)
+```
+
+角度依次为观测者当地恒星高度、视线高度和相对方位角，单位为度。负视线高度指向地平线以下。光线可穿过大气、击中地表或直接进入太空。`transmittance` 只描述沿视线到首个边界的大气透过率。地表默认为黑色，支持逐通道漫反射。
+
+首次散射确定性积分。后续每段重新求球面交点、光学深度和恒星可见性，按瑞利与 Henyey–Greenstein 相函数采样新方向。地表反射也计为一次相互作用。参考 [PBRT 体散射积分](https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/Volume_Scattering_Integrators) 与 [Bruneton 球面光路](https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html)。
+
+默认每通道 256 条路径，每段 24 个积分区间，最多 4 阶。固定种子可复现。增加路径数减少随机噪声，增加区间数检查光学深度离散误差，增加阶数检查截断误差。`standardError` 只估计高阶路径采样的标准误差，单路径时无法估计。大气按高度分布，采用三通道和远处点光源，忽略折射、偏振、云层与地形遮挡。球面几何不消除这些近似。
+
+## 分层近似与逐阶输出
 
 在「近黄昏」暂停，切换散射阶数。高阶散射增加天空漫射光，同一视线的直射透过率保持不变。绿光占比是第二阶起的辐亮度之和除以总辐亮度。无光或关闭大气时显示横线。
 

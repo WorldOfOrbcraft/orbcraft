@@ -1,4 +1,5 @@
 import {createOcean} from '../src/simulation/ocean'
+import {createCirculation,type CirculationState} from '../src/simulation/circulation'
 import type {OrbitVector} from '../src/simulation/orbits'
 
 const w=15, h=9, n=w*h, dx=60000, dt=240, halfDay=43200
@@ -7,22 +8,26 @@ const depth=Float64Array.from({length:n},(_,i)=>{
   if ((x+3)**2+(y-1)**2<=1 || (x>3 && y<-1) || (x<-4 && y>2)) return 0
   return 120+200*Math.cos(x/5)*Math.cos(y/4)
 })
+const wet=depth.map(d=>Math.round(d/100))
 
 /** Integrate forward, even when the viewer scrubs backward. The basin is centred
  * on the station. Build a new history only when latitude or gravity mode changes. */
 export function tidalBasin(latitudeDeg:number, radius:number, gravity:number,
-  sources:(seconds:number)=>{positionM:OrbitVector,mu:number}[]) {
+  sources:(seconds:number)=>{positionM:OrbitVector,mu:number}[], layered=false) {
   const lat=latitudeDeg*Math.PI/180, tilt=23*Math.PI/180, omega=2*Math.PI/86400
-  const ocean=createOcean({width:w,height:h,cellM:dx,depthM:depth,gravityMps2:gravity,
-    dragPerS:1/18000,coriolisPerS:2*omega*Math.sin(lat)})
+  const grid={width:w,height:h,cellM:dx,gravityMps2:gravity,coriolisPerS:2*omega*Math.sin(lat)}
+  const ocean=layered?null:createOcean({...grid,depthM:depth,dragPerS:1/18000})
+  const volume=layered?createCirculation({...grid,layers:3,layerM:100,wetLayers:wet,
+    stabilityPerS2:1e-4,viscosityM2ps:.02,bottomDragPerS:1/18000}):null
+  const wind=Float64Array.from(depth,(_,i)=>.00008*Math.cos(Math.PI*Math.floor(i/w)/8))
   const normals=Array.from(depth,(_,i)=>{
     const phi=lat+(Math.floor(i/w)-4)*dx/radius, lon=(i%w-7)*dx/(radius*Math.cos(lat))
     return [Math.cos(phi)*Math.cos(lon),Math.cos(phi)*Math.sin(lon),Math.sin(phi)]
   })
   const tide=new Float64Array(n)
-  const frames:ReturnType<typeof ocean.snapshot>[]=[]
+  const frames:(Pick<CirculationState,'levelM'|'eastMps'|'northMps'> & Partial<Pick<CirculationState,'upMps'>>)[]=[]
   for (let t=-2*halfDay;t<=halfDay;t+=dt) {
-    if (t>=-halfDay) frames.push(ocean.snapshot())
+    if (t>=-halfDay) frames.push(volume?volume.snapshot():ocean!.snapshot())
     if (t===halfDay) break
     const mid=t+dt/2, angle=mid*omega
     tide.fill(0)
@@ -38,14 +43,16 @@ export function tidalBasin(latitudeDeg:number, radius:number, gravity:number,
         tide[i]+=amplitude*(3*cosine*cosine-1)/2
       }
     }
-    ocean.step(dt,tide)
+    if (volume) volume.step(dt,{tideM:tide,eastStressM2ps2:wind})
+    else ocean!.step(dt,tide)
   }
-  return (t:number,ctx:CanvasRenderingContext2D)=>{
+  return (t:number,ctx:CanvasRenderingContext2D,layer=0)=>{
     const time=(t+halfDay)/dt, lower=Math.floor(time), weight=time-lower
     const a=frames[lower], b=frames[lower+1]??a
     const mix=(x:number,y:number)=>x+(y-x)*weight
-    const east=(i:number)=>mix(a.eastMps[i],b.eastMps[i])
-    const north=(i:number)=>mix(a.northMps[i],b.northMps[i])
+    const offset=layer*n
+    const east=(i:number)=>mix(a.eastMps[offset+i],b.eastMps[offset+i])
+    const north=(i:number)=>mix(a.northMps[offset+i],b.northMps[offset+i])
     const size=ctx.canvas.width/w
     let level=0, speed=0
     for (let i=0;i<n;i++) {
@@ -56,7 +63,7 @@ export function tidalBasin(latitudeDeg:number, radius:number, gravity:number,
       if (i===(n-1)/2) { level=z; speed=strength }
       ctx.save()
       ctx.translate((x+.5)*size,(h-y-.5)*size)
-      ctx.fillStyle=depth[i]?`hsl(${z>0?27:199} 60% ${15+Math.min(45,Math.abs(z)*400)}%)`:'#414955'
+      ctx.fillStyle=wet[i]>layer?`hsl(${z>0?27:199} 60% ${15+Math.min(45,Math.abs(z)*400)}%)`:'#414955'
       ctx.fillRect(-size/2,-size/2,size-1,size-1)
       if (i===(n-1)/2) {
         ctx.strokeStyle='white'
@@ -73,6 +80,7 @@ export function tidalBasin(latitudeDeg:number, radius:number, gravity:number,
       }
       ctx.restore()
     }
-    return {level,speed}
+    const center=offset+(n-1)/2
+    return {level,speed,vertical:a.upMps && b.upMps?mix(a.upMps[center],b.upMps[center]):null}
   }
 }
