@@ -5,3 +5,6 @@ export * from './models'
 export * from './maps'
 export * from './stl'
 export {inspect} from './topology'
+export {createRegistry, builtinPlugins, ProductionRegistry, withPreset, cameraOf, paint, palettes, paletteStops} from './plugins'
+export type {ProductionPlugin, PluginKind, PluginOf, SourcePlugin, MaterialPlugin, CameraPlugin, CheckPlugin, CheckIssue,
+  PresetPlugin, ExporterPlugin, Exporter, ExportContext, Sampler, DataClass} from './plugins'

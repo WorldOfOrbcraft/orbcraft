@@ -1,3 +1,4 @@
+import type {CheckIssue} from './plugins'
 import {frameCount} from './timeline'
 import type {Production} from './scene'
 
@@ -14,7 +15,11 @@ export function visitFaces(n: number, face: (a: number,b: number,c: number) => v
   }
 }
 
-/** Count oriented edge uses, including the longitude seam and both pole fans. */
+/**
+ * Count oriented edge uses, including the longitude seam and both pole fans. `topology` reports
+ * whether the indices match {@link visitFaces} exactly (`canonical`) or needed the general edge audit.
+ * Registered check plugins run afterwards; any issue makes the report invalid.
+ */
 export function inspect(scene: Production) {
   const {positions,indices} = scene.mesh, vertices = positions.length/3
   const n = scene.settings.segments
@@ -45,6 +50,10 @@ export function inspect(scene: Production) {
   let badEdges = 0
   if (edges) for (const balance of edges.values()) if (balance !== 0) badEdges++
   const faces = indices.length/3, euler = vertices-(edges?.size ?? indices.length/2)+faces
-  return {vertices, faces, badEdges, inverted, euler, valid: !badEdges && !inverted && euler === 2,
+  const issues: CheckIssue[] = []
+  for (const plugin of scene.plugins?.list('check') ?? [])
+    for (const message of plugin.check(scene)) issues.push({check: plugin.id, message})
+  return {vertices, faces, badEdges, inverted, euler, valid: !badEdges && !inverted && euler === 2 && !issues.length,
+    topology: regular ? 'canonical' as const : 'audited' as const, issues,
     missingSamples: scene.missing, extentM: scene.extentM, source: scene.source, frames: frameCount(scene.settings)}
 }

@@ -1,4 +1,5 @@
 import type {Recipe, Shot} from './recipe'
+import type {ProductionRegistry} from './plugins'
 
 /** Fraction of the clip. Longitudes are unwrapped, so 0 to 360 is a full eastward orbit. */
 export interface CameraKey extends Shot {
@@ -18,16 +19,39 @@ export function validatePath(path: readonly CameraKey[]): CameraKey[] {
   })
 }
 
-export function frameCount(r: Recipe) {return Math.max(1, Math.round(r.fps*r.seconds))}
+export function frameCount(r: Pick<Recipe,'fps'|'seconds'>) {return Math.max(1, Math.round(r.fps*r.seconds))}
 
-export function shotAt(r: Recipe, frame: number): Shot {
-  const count = frameCount(r)
-  if (!Number.isInteger(frame) || frame < 0 || frame >= count) throw RangeError('Frame outside timeline')
-  if (!r.path) return {longitude:r.longitude+360*r.turns*frame/count, latitude:r.latitude, fill:r.fill}
+/** Built-in `turntable` camera: orbit `turns` times from the recipe's longitude. */
+export function turntableShot(r: Recipe, frame: number, count: number): Shot {
+  return {longitude:r.longitude+360*r.turns*frame/count, latitude:r.latitude, fill:r.fill}
+}
+/** Built-in `path` camera: keyframes with linear or smoothstep easing; turntable without keys. */
+export function pathShot(r: Recipe, frame: number, count: number): Shot {
+  const path = r.path
+  if (!path) return turntableShot(r,frame,count)
   const t = frame/Math.max(1,count-1)
   let end = 1
-  while (r.path[end].at < t) end++
-  const a = r.path[end-1], b = r.path[end]
+  while (path[end].at < t) end++
+  const a = path[end-1], b = path[end]
   const u = (t-a.at)/(b.at-a.at), s = a.easing === 'smooth' ? u*u*(3-2*u) : u
   return {longitude:a.longitude+(b.longitude-a.longitude)*s, latitude:a.latitude+(b.latitude-a.latitude)*s, fill:a.fill+(b.fill-a.fill)*s}
+}
+
+/** Camera id for a recipe: an explicit `camera`, else `path` when keyframes exist, else `turntable`. */
+export function cameraOf(r: Recipe) {return r.camera ?? (r.path ? 'path' : 'turntable')}
+
+/**
+ * Shot for one frame. Built-in cameras need no registry; other ids resolve through `plugins`
+ * (the scene's registry), so callers that never use custom cameras do not load the registry.
+ */
+export function shotAt(r: Recipe, frame: number, plugins?: ProductionRegistry): Shot {
+  const count = frameCount(r)
+  if (!Number.isInteger(frame) || frame < 0 || frame >= count) throw RangeError('Frame outside timeline')
+  const id = cameraOf(r)
+  const custom = plugins?.get('camera',id)
+  if (!custom && id !== 'path' && id !== 'turntable') throw Error('Unknown camera: '+id)
+  const shot = custom ? custom.shot(r,frame,count) : id === 'path' ? pathShot(r,frame,count) : turntableShot(r,frame,count)
+  if (![shot.longitude,shot.latitude,shot.fill].every(Number.isFinite) || Math.abs(shot.latitude) > 90 || shot.fill < .05 || shot.fill > 1)
+    throw RangeError('Invalid camera shot at frame '+frame)
+  return shot
 }

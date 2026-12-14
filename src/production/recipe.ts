@@ -15,13 +15,18 @@ export interface Shot {
 }
 export interface Recipe extends Shot {
   path?: readonly CameraKey[]
+  /** Registered camera id; defaults to `path` with keyframes, else `turntable`. */
+  camera?: string
+  /** Registered terrain source id; omitted means the kernel's illustrative value noise. */
+  source?: string
   edits: readonly ReliefEdit[]
   seed: number
   radiusM: number
   seaLevelM: number
   exaggeration: number
   segments: number
-  palette: 'archipelago' | 'basalt' | 'ice'
+  /** Built-in palette or a registered material id. */
+  palette: 'archipelago' | 'basalt' | 'ice' | (string & {})
   background: 'space' | 'transparent'
   turns: number
   width: number
@@ -35,9 +40,11 @@ export const defaults: Readonly<Recipe> = Object.freeze({
   palette: 'archipelago', background: 'space', longitude: 20, latitude: 18, fill: .82,
   turns: 1, width: 1280, height: 720, fps: 30, seconds: 8,
 })
+const optional = ['path','camera','source']
+const id = /^[a-z][a-z0-9_-]{0,63}$/
 export function recipe(input: Partial<Recipe> = {}): Recipe {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a production recipe')
-  for (const key of Object.keys(input)) if (key !== 'path' && !Object.hasOwn(defaults, key)) throw Error('Unknown recipe field: ' + key)
+  for (const key of Object.keys(input)) if (!optional.includes(key) && !Object.hasOwn(defaults, key)) throw Error('Unknown recipe field: ' + key)
   const r = {...defaults, ...input}
   if (r.path !== undefined) r.path = validatePath(r.path)
   const range = (key: keyof Recipe, min: number, max: number, integer = false) => {
@@ -66,7 +73,8 @@ export function recipe(input: Partial<Recipe> = {}): Recipe {
     return {...e}
   })
   if (r.segments % 2 || r.width % 2 || r.height % 2) throw RangeError('Expected even segments, width and height')
-  if (!['archipelago','basalt','ice'].includes(r.palette) || !['space','transparent'].includes(r.background)) throw Error('Invalid palette or background')
+  if (typeof r.palette !== 'string' || !id.test(r.palette) || !['space','transparent'].includes(r.background)) throw Error('Invalid palette or background')
+  for (const key of ['camera','source'] as const) if (r[key] !== undefined && (typeof r[key] !== 'string' || !id.test(r[key]))) throw Error('Invalid '+key)
   return r
 }
 

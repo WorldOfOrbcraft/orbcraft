@@ -17,18 +17,10 @@ export function glb(scene: Production) {
     max[channel] = Math.max(max[channel],positions[i])
     linear[Math.floor(i/3)*4+channel] = srgbToLinear[colors[i]]
   }
-  const blocks = [positions,normals,linear,indices]
-  let byteLength = 0
-  const bufferViews = blocks.map((block,i) => {
-    const byteOffset = byteLength
-    byteLength += block.byteLength
-    return {buffer: 0, byteOffset, byteLength: block.byteLength, target: i === 3 ? 34963 : 34962}
-  })
-  const json = new TextEncoder().encode(JSON.stringify({
+  return packGlb({
     asset: {version: '2.0', generator: 'Orbcraft'}, scene: 0, scenes: [{nodes: [0]}], nodes: [{mesh: 0}],
     meshes: [{primitives: [{attributes: {POSITION: 0, NORMAL: 1, COLOR_0: 2}, indices: 3, material: 0}]}],
     materials: [{pbrMetallicRoughness: {metallicFactor: 0, roughnessFactor: .84}}],
-    buffers: [{byteLength}], bufferViews,
     accessors: [
       {bufferView: 0, componentType: 5126, count: vertices, type: 'VEC3', min, max},
       {bufferView: 1, componentType: 5126, count: vertices, type: 'VEC3'},
@@ -36,16 +28,32 @@ export function glb(scene: Production) {
       {bufferView: 3, componentType: 5125, count: indices.length, type: 'SCALAR'},
     ],
     extras: {source: scene.source, radiusM: scene.settings.radiusM, missingSamples: scene.missing},
-  }))
-  const padded = (json.length+3)&~3
+  }, [{data: positions, target: 34962}, {data: normals, target: 34962}, {data: linear, target: 34962}, {data: indices, target: 34963}])
+}
+
+export interface GlbBlock {data: ArrayBufferView; target?: number}
+
+/**
+ * Binary glTF container shared by every GLB writer. Each block becomes one 4-byte aligned buffer view,
+ * in order; `json.bufferViews` and `json.buffers` are filled in here.
+ */
+export function packGlb(json: Record<string,unknown>, blocks: readonly GlbBlock[]) {
+  let byteLength = 0
+  const bufferViews = blocks.map(({data,target}) => {
+    const byteOffset = byteLength
+    byteLength += (data.byteLength+3)&~3
+    return target ? {buffer: 0, byteOffset, byteLength: data.byteLength, target} : {buffer: 0, byteOffset, byteLength: data.byteLength}
+  })
+  const text = new TextEncoder().encode(JSON.stringify({...json, buffers: [{byteLength}], bufferViews}))
+  const padded = (text.length+3)&~3
   const out = new Uint8Array(28+padded+byteLength), view = new DataView(out.buffer)
   const write = (at: number, n: number) => view.setUint32(at,n,true)
   write(0,0x46546c67); write(4,2); write(8,out.length)
   write(12,padded); write(16,0x4e4f534a)
   out.fill(32,20,20+padded)
-  out.set(json,20)
+  out.set(text,20)
   write(20+padded,byteLength); write(24+padded,0x004e4942)
-  blocks.forEach((block,i) => out.set(new Uint8Array(block.buffer,block.byteOffset,block.byteLength),28+padded+bufferViews[i].byteOffset))
+  blocks.forEach(({data},i) => out.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),28+padded+bufferViews[i].byteOffset))
   return out
 }
 
