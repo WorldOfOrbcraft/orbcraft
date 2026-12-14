@@ -1,4 +1,5 @@
-import {pair} from './raster-ports'
+import {pair} from '../fixtures/ports'
+import {installOffscreenCanvas, type RecordingContext} from '../fixtures/canvas'
 import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {createRegionPainter} from '../../src/overlays/index.ts'
 import {layoutLabels, pointLabelCandidates} from '../../src/labels/index.ts'
@@ -9,43 +10,9 @@ import {serveMapRaster} from '../../src/raster/worker.ts'
 // painters read rings round a pole there, labels go through a layout there, and the boxes of the labels drawn there
 // reach the page with the frame, for the labels the page places on top.
 
-class Points {
-  points: [number, number][] = []
-  moveTo(x: number, y: number) {this.points.push([x, y])}
-  lineTo(x: number, y: number) {this.points.push([x, y])}
-  arc(x: number, y: number) {this.points.push([x, y])}
-  closePath() {}
-}
-function context(canvas: {width: number; height: number}) {
-  const saved: number[][] = []
-  let m = [1, 0, 0, 1, 0, 0]
-  return {
-    canvas, texts: [] as [string, number, number][], filled: [] as (Points & Path2D)[], lineWidth: 1, globalCompositeOperation: 'source-over', lineJoin: 'round', miterLimit: 10, font: '',
-    getTransform: () => ({a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5]}),
-    setTransform(...t: number[]) {m = t}, resetTransform() {m = [1, 0, 0, 1, 0, 0]}, clearRect() {},
-    save() {saved.push(m)}, restore() {m = saved.pop() ?? m},
-    fill(path: Points & Path2D) {this.filled.push(path)}, stroke() {}, beginPath() {}, rect() {}, clip() {}, transform() {},
-    fillText(text: string, x: number, y: number) {this.texts.push([text, x, y])}, measureText: (text: string) => ({width: text.length * 6}),
-    isPointInPath(path: Points, x: number, y: number) {
-      const xs = path.points.map(p => p[0]), ys = path.points.map(p => p[1])
-      return x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys)
-    },
-  }
-}
-let saved: [typeof OffscreenCanvas, typeof Path2D]
-beforeAll(() => {
-  saved = [globalThis.OffscreenCanvas, globalThis.Path2D]
-  Object.assign(globalThis, {Path2D: Points})
-  Object.assign(globalThis, {OffscreenCanvas: class {
-    width: number
-    height: number
-    ctx?: ReturnType<typeof context>
-    constructor(width: number, height: number) {this.width = width; this.height = height}
-    getContext() {return this.ctx ??= context(this)}
-    transferToImageBitmap() {return {width: this.width, height: this.height, closed: false, close() {this.closed = true}}}
-  }})
-})
-afterAll(() => {[globalThis.OffscreenCanvas, globalThis.Path2D] = saved})
+let restore: () => void
+beforeAll(() => {restore = installOffscreenCanvas()})
+afterAll(() => restore())
 
 const wrap = (x: number) => ((x + 180) % 360 + 360) % 360 - 180
 /** An Arctic cap at 60°N written running east (as RFC 7946 might): not split at the antimeridian. */
@@ -60,11 +27,11 @@ const layer = {id: 'w', title: {en: 'W'}, frame: 'earth', claims: [], regions: [
 describe('0.18.0 drawing in the Worker', () => {
   test('a polar cap, labels through a layout, and their boxes back with the frame', async () => {
     const [page, worker] = pair()
-    let drawnCtx: ReturnType<typeof context> | undefined
+    let drawnCtx: RecordingContext | undefined
     serveMapRaster<ReturnType<typeof createRegionPainter>, {points: typeof points}>({
       decode: (name, bytes) => createRegionPainter(JSON.parse(new TextDecoder().decode(bytes))),
       draw(ctx, {projection, data, params}) {
-        drawnCtx = ctx as typeof ctx & ReturnType<typeof context>
+        drawnCtx = ctx as typeof ctx & RecordingContext
         const painter = data.get('regions')!, labelBoxes: [number, number, number, number][] = []
         painter.draw(ctx, projection, {label: r => r.name.en, labelBoxes, labelLayout: (requests, options) => layoutLabels([...requests, ...params.points], options)})
         return {hits: [{id: 'arctic', path: drawnCtx.filled[0]}], labels: labelBoxes}

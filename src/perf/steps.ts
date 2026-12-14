@@ -6,7 +6,9 @@
 // the functions given to `evaluate` run in the page.
 //
 // Extension points: a step `{run(page, context)}` of the site's own, and `registerInteractionStep(kind, runner)` for a
-// new kind of step that any configuration may then name. Timing: `startInteractionTiming(page)` before a step and
+// new kind of step that any configuration may then name. 0.23.0 (docs/interact-0230.md): touch steps (`touch-tap`,
+// `touch-drag`, `touch-pinch`) drive real touch input: through the page's own `touch` driver when it has one, else
+// through Chromium's DevTools protocol (`Input.dispatchTouchEvent`); elsewhere they throw rather than pretend. Timing: `startInteractionTiming(page)` before a step and
 // `stopInteractionTiming(page)` after it, or `timeInteraction(page, step, context)` for both.
 
 /** A point as fractions of the map's box: `[0.5, 0.5]` is its middle. */
@@ -20,6 +22,15 @@ type BuiltinStep =
   | {kind: 'press'; key: string; name?: string}
   | {kind: 'click'; selector: string; name?: string}
   | {kind: 'wait'; ms: number; name?: string}
+  | {kind: 'touch-tap'; at?: BoxPoint; name?: string}
+  | {kind: 'touch-drag'; from?: BoxPoint; by: {dx: number; dy: number}; /** Finger moves along the way; default 8. */ moves?: number; name?: string}
+  | {
+    kind: 'touch-pinch'; /** The middle of the two fingers; default the middle of the box. */ at?: BoxPoint
+    /** The fingers' last distance over their first: above 1 spreads (zooms in on most maps). */ scale: number
+    /** CSS pixels between the fingers at the start; default 100. */ distance?: number
+    /** Degrees the fingers turn about their middle, clockwise on the screen; default 0. */ turn?: number
+    /** Finger moves along the way; default 8. */ moves?: number; name?: string
+  }
   | {kind?: undefined; name?: string; run: (page: InteractionPage, context: InteractionContext) => Promise<void> | void}
 
 type RegisteredStep = {kind: string; name?: string; [option: string]: unknown}
@@ -38,6 +49,19 @@ export interface InteractionPage {
   locator(selector: string): {first(): {selectOption(value: string, options?: {timeout?: number}): Promise<unknown>; click(options?: {timeout?: number}): Promise<void>; boundingBox(options?: {timeout?: number}): Promise<InteractionBox | null>}}
   evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>
   waitForTimeout(ms: number): Promise<void>
+  /** 0.23.0: a touch driver of the page's own, used by the touch steps before the DevTools protocol. */
+  touch?: InteractionTouch
+  /** A Playwright page's context: on Chromium the touch steps open a DevTools session through it. */
+  context?(): {newCDPSession(page: never): Promise<{send(method: string, params?: object): Promise<unknown>; detach(): Promise<void>}>}
+}
+/** A finger at a point in page pixels; `id` tells the fingers of a touch apart. */
+export interface InteractionTouchPoint {x: number; y: number; id: number}
+/**
+ * 0.23.0: what drives touch input. `dispatch` takes the fingers that are down after the change (`touchEnd` with none
+ * lifts all), as the DevTools protocol's `Input.dispatchTouchEvent` does.
+ */
+export interface InteractionTouch {
+  dispatch(type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', points: readonly InteractionTouchPoint[]): Promise<void>
 }
 export interface InteractionBox {x: number; y: number; width: number; height: number}
 export interface InteractionContext {
@@ -52,6 +76,29 @@ const at = (box: InteractionBox, point: BoxPoint | undefined): [number, number] 
 function builtin<K extends NonNullable<BuiltinStep['kind']>>(kind: K, run: InteractionStepRunner<Extract<BuiltinStep, {kind: K}>>): [string, InteractionStepRunner] {
   // Dispatch selects the matching payload by kind.
   return [kind, (page, step, context) => run(page, step as Extract<BuiltinStep, {kind: K}>, context)]
+}
+
+/** The page's touch driver, else one over a DevTools session (Chromium); `done` closes what was opened. */
+async function touchOf(page: InteractionPage): Promise<{touch: InteractionTouch; done(): Promise<void>}> {
+  if (page.touch) return {touch: page.touch, done: async () => {}}
+  const context = typeof page.context === 'function' ? page.context() : undefined
+  if (!context || typeof context.newCDPSession !== 'function') throw new TypeError('Touch steps need a page with a `touch` driver or a Chromium page (DevTools Input.dispatchTouchEvent)')
+  // The page is the context's own page (a Playwright `Page`); its type is left open here.
+  const session = await context.newCDPSession(page as never)
+  return {
+    touch: {dispatch: async (type, points) => void await session.send('Input.dispatchTouchEvent', {type, touchPoints: points.map(({x, y, id}) => ({x, y, id}))})},
+    done: () => session.detach(),
+  }
+}
+/** Runs touch input, closing the session after it even when it throws. */
+async function touching(page: InteractionPage, run: (touch: InteractionTouch) => Promise<void>): Promise<void> {
+  const {touch, done} = await touchOf(page)
+  try { await run(touch) } finally { await done() }
+}
+/** The two fingers of a pinch at fraction `t` (0…1) of the way: about `[cx, cy]`, `d` apart at angle `a` (radians). */
+function pinchPoints(cx: number, cy: number, d: number, a: number): InteractionTouchPoint[] {
+  const hx = Math.cos(a) * d / 2, hy = Math.sin(a) * d / 2
+  return [{x: cx - hx, y: cy - hy, id: 1}, {x: cx + hx, y: cy + hy, id: 2}]
 }
 
 const RUNNERS = new Map<string, InteractionStepRunner>([
@@ -72,6 +119,30 @@ const RUNNERS = new Map<string, InteractionStepRunner>([
   builtin('press', async (page, step) => { await page.keyboard.press(step.key) }),
   builtin('click', async (page, step) => { await page.locator(step.selector).first().click({timeout: 2000}) }),
   builtin('wait', async (page, step) => { await page.waitForTimeout(step.ms) }),
+  builtin('touch-tap', (page, step, {box}) => touching(page, async touch => {
+    const [x, y] = at(box, step.at)
+    await touch.dispatch('touchStart', [{x, y, id: 1}])
+    await touch.dispatch('touchEnd', [])
+  })),
+  builtin('touch-drag', (page, step, {box}) => touching(page, async touch => {
+    const [x, y] = at(box, step.from), moves = Math.max(1, step.moves ?? 8)
+    await touch.dispatch('touchStart', [{x, y, id: 1}])
+    for (let i = 1; i <= moves; i++) await touch.dispatch('touchMove', [{x: x + step.by.dx * i / moves, y: y + step.by.dy * i / moves, id: 1}])
+    await touch.dispatch('touchEnd', [])
+  })),
+  builtin('touch-pinch', (page, step, {box}) => touching(page, async touch => {
+    if (!(step.scale > 0)) throw new RangeError(`touch-pinch: scale must be above 0 (got ${step.scale})`)
+    const [cx, cy] = at(box, step.at), d0 = step.distance ?? 100, turn = (step.turn ?? 0) * Math.PI / 180, moves = Math.max(1, step.moves ?? 8)
+    const [a, b] = pinchPoints(cx, cy, d0, 0)
+    // One finger, then the second, as hands do: a gesture sees one pointer go down before the other.
+    await touch.dispatch('touchStart', [a])
+    await touch.dispatch('touchStart', [a, b])
+    for (let i = 1; i <= moves; i++) {
+      const t = i / moves
+      await touch.dispatch('touchMove', pinchPoints(cx, cy, d0 * (1 + (step.scale - 1) * t), turn * t))
+    }
+    await touch.dispatch('touchEnd', [])
+  })),
 ])
 
 /** The kinds of step known in this process (the built-in ones and those registered). */
@@ -95,6 +166,9 @@ export function interactionStepName(step: InteractionStep): string {
     case 'press': return `press ${s.key}`
     case 'click': return `click ${s.selector}`
     case 'wait': return `wait ${s.ms}`
+    case 'touch-tap': return `touch-tap ${(s.at ?? [0.5, 0.5]).join(',')}`
+    case 'touch-drag': return `touch-drag ${s.by.dx},${s.by.dy}`
+    case 'touch-pinch': return `touch-pinch ×${s.scale}${s.turn ? ` ${s.turn}°` : ''}`
     case undefined: return 'step'
     default: return String(step.kind)
   }

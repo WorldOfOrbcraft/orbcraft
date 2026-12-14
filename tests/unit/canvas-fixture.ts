@@ -1,4 +1,2 @@
-/** Recording contexts implement only the drawing operations used by the case. */
-export function testContext<T extends {canvas: {width: number; height: number}}>(context: T) {
-  return context as T & CanvasRenderingContext2D
-}
+// Alias of tests/fixtures/canvas.ts's `testContext` (0.23.0), kept so the specs that import it from here need no change.
+export {testContext} from '../fixtures/canvas'

@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react'
-import {NAME_STANDINGS} from '../../content/names'
+import {NAME_STANDING_LABELS, NAME_STANDINGS} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from '../../content/types'
 import {PlacementBadge} from './Placement'
@@ -11,10 +11,8 @@ export const nameCardLabels = {
   places: {en: 'Placed', zh: '位置'},
   realm: {en: 'Realm', zh: '界域'},
   level: {en: 'level', zh: '层'},
-  standing: {
-    original: {en: 'Original', zh: '原名'}, official: {en: 'Official translation', zh: '官方译名'}, published: {en: 'Published translation', zh: '出版译名'},
-    customary: {en: 'Customary', zh: '通行译名'}, editorial: {en: 'Coined by this site', zh: '本站自拟'},
-  } as Record<NameStanding, LocalizedText>,
+  /** `NAME_STANDING_LABELS` of `./content` (0.23.0; the same object). */
+  standing: NAME_STANDING_LABELS as Record<NameStanding, LocalizedText>,
 }
 
 export interface NameCardProps {

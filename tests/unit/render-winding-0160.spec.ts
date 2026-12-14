@@ -3,22 +3,12 @@ import {afterAll, beforeAll, describe, expect, test} from 'bun:test'
 import {geoIdentity, geoOrthographic, geoPath} from 'd3-geo'
 import {decodeRecordLayers, decodeRecords, encodeRecordLayers, encodeRecords} from '../../src/content/index.ts'
 import {drawRegions, featurePaths, warmFeaturePaths} from '../../src/overlays/index.ts'
+import {RecordedPath as Points} from '../fixtures/canvas'
 
 // 0.16.0 lib-render (docs/render-0160.md, #97): polygons decoded from orbcraft.records/v1 keep the winding they were
 // encoded with. GeoJSON as RFC 7946 winds it (outlines counter-clockwise) is, to d3 on a sphere, the rest of the globe:
 // featurePaths filled the whole disc for it. It now winds polygons for d3 by their planar turn, as drawRegions does.
 
-/** A Path2D that keeps the points it is given. */
-class Points {
-  points: number[][] = []
-  beginPath() {}
-  moveTo(x: number, y: number) {this.points.push([x, y])}
-  lineTo(x: number, y: number) {this.points.push([x, y])}
-  arc(x: number, y: number) {this.points.push([x, y])}
-  closePath() {}
-  rect() {}
-  addPath() {}
-}
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Points})})
 afterAll(() => {globalThis.Path2D = before})

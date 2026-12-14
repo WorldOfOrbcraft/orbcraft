@@ -2,6 +2,7 @@ import {describe, expect, test} from 'bun:test'
 import {readFileSync} from 'node:fs'
 import {triaxialEllipsoid} from '../../src/guides/index.ts'
 import {Ellipsoid, triaxialGeodesicCut, triaxialGeodesicDirect, triaxialGeodesicInverse} from '../../src/geodesy/index.ts'
+import {lcg as random} from '../fixtures/random'
 
 // 0.15.8 (#44): the inverse geodesic on a triaxial body certified shortest by the cut point, checked against
 // Karney's high-precision test set of shortest triaxial geodesics (tests/fixtures/geodesy/geod3test-sample.dat).
@@ -10,7 +11,6 @@ const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2
 const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
 const norm = (u: number[]) => {const l = Math.hypot(...u); return u.map((x: number) => x / l)}
 const gap = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2])
-function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
 
 // Cayley's ellipsoid of the test set, and Jacobi's ellipsoidal coordinates as the test set defines them.
 const A = Math.SQRT2, B = 1, C = Math.SQRT1_2

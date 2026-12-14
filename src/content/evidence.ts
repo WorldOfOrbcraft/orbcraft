@@ -1,8 +1,15 @@
 import type {Claim, ClaimLink, ClaimRelation, Confidence, ContentRef, LocalizedText, SourceRecord} from './types'
 
+/**
+ * The one way a `LocalizedText` is read (0.23.0, docs/interact-0230.md): the text in `language`, else English, else the
+ * first non-empty text there is (data that lacks English at run time); undefined without a text. `localized` is the
+ * same with '' for none.
+ */
+export function localizedOptional(text: LocalizedText | undefined, language: keyof LocalizedText = 'en'): string | undefined {
+  return text && (text[language] ?? text.en ?? Object.values(text as object).find(value => typeof value === 'string' && value !== ''))
+}
 export function localized(text: LocalizedText | undefined, language: keyof LocalizedText = 'en'): string {
-  if (!text) return ''
-  return (language === 'zh' ? text.zh : undefined) ?? text.en
+  return localizedOptional(text, language) ?? ''
 }
 
 /**

@@ -6,10 +6,10 @@ import {
   createLabelLayoutCache, graticuleLabelRequests, layoutLabels, pointLabelCandidates, POINTS_FIRST, regionLabelAnchors, regionLabelCandidates,
   shrinkOrShift, visibleRegionLabelCandidates, withFallbacks,
 } from '../../src/labels/index.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.19.0 lib-labels (docs/labels-0190.md): benchmarks, printed for the docs. Medians; sequences run alternately three
 // times so that a busy machine slows each alike.
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length * 0.95)]
 const round = (v: number) => +v.toFixed(3)

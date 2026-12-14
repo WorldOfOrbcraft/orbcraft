@@ -5,12 +5,12 @@ import {beyondFrame, sphereView} from '../../src/overlays/caps.ts'
 import {shownShare} from '../../src/overlays/viewShare.ts'
 import {winkelTripelFrame} from '../../src/projections/frames.ts'
 import {runCorpus, runPolarCorpus} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // The monotone shape of frame (`ProjectionFrame`), of which the library has Winkel tripel: x odd in the longitude and
 // even in the latitude, y the other way round; x rises with the longitude and its size falls away from the equator, y
 // rises with the latitude and its size away from the middle meridian (docs/frames-0154.md).
 const RAD = Math.PI / 180
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const framed = (projection: import('d3-geo').GeoProjection, width = 800, height = 500) => projection.translate([width / 2, height / 2]).clipExtent([[0, 0], [width, height]])
 const capAt = (lon: number, lat: number, r: number) => {
   const c = Math.cos(lat * RAD)

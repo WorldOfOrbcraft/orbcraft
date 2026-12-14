@@ -4,6 +4,7 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {TIGHT, capBeyondSide, capOfPolygons, capOfUnits, capState, clearOfCircle, sphereView, stretchUnseen, unitsOf} from '../../src/overlays/caps.ts'
 // The frames of the thirteen maps, registered as createProjection or a site registers them.
 import {withoutReading} from './frame-corpus.ts'
+import {mulberry32, mulberry32 as rng} from '../fixtures/random'
 
 const RAD = Math.PI / 180
 /** A point `distance` degrees from `centre` in the direction `bearing`: degrees, clockwise from north. */
@@ -51,12 +52,6 @@ const ring = (lon: number, lat: number, radius: number, steps = 24, clockwise = 
   }
   points.push(points[0])
   return points
-}
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6D2B79F5) | 0
-  let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-  return ((t ^ t >>> 14) >>> 0) / 4294967296
 }
 /** A parallel of latitude 10 from longitude 0 to 90, a point every quarter of a degree. */
 const parallel = () => {
@@ -985,8 +980,7 @@ describe('planeGeometry', () => {
     // The module and the one it rests on name no other module of the library.
     expect([...source('planeGeometry').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual(['./plane'])
     expect([...source('plane').matchAll(/from '(\.[^']+)'/g)].map(found => found[1])).toEqual([])
-    let s = 77
-    const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+    const random = mulberry32(77)
     const wander = (count: number, step: number) => {
       const out = [[random() * 4000 - 1000, random() * 3000 - 1000]]
       for (let i = 1; i < count; i++) out.push([out[i - 1][0] + (random() - 0.5) * step, out[i - 1][1] + (random() - 0.5) * step])
@@ -1108,8 +1102,7 @@ describe('a clip rectangle on a map whose formula is known', () => {
   })
 
   test('d3 draws the same of what is left, on every such map', () => {
-    let s = 9
-    const random = () => {s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
+    const random = mulberry32(9)
     const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180, bound = (lat: number) => Math.max(-90, Math.min(90, lat))
     const line = (near: number[]) => {
       const count = 2 + Math.floor(random() * (random() < 0.2 ? 400 : 80)), step = 10 ** (random() * 3.5 - 2.5), out = []

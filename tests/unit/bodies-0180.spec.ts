@@ -14,13 +14,13 @@ import {checkRegionTopology, createEdgeRefiner, refineRegionLayer, regionAt} fro
 import {sphereSurface} from '../../src/content/sphereSurface.ts'
 import {displace} from '../../src/content/kernel.ts'
 import * as portable from '../../src/content/portableMath.ts'
+import {lcg as random} from '../fixtures/random'
 
 // 0.18.0 lib-bodies (docs/bodies-0180.md): the point beneath the star and published reference values for the guides
 // on ellipsoids (#18), spherical seed partitions without the 89° limit, sphereSurface the same on every engine, and
 // the shapes of real bodies from pck00011.
 const rad = Math.PI / 180
 const root = new URL('../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
 const WGS84 = {a: 6378137, b: 6378137, c: 6356752.314245179}
 
 describe('#18 the star and the guides on ellipsoids and triaxial bodies', () => {

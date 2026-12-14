@@ -4,13 +4,11 @@ import {gzipSync} from 'node:zlib'
 import Pbf from 'pbf'
 import {VectorTile} from '@mapbox/vector-tile'
 import {decodeMvt, readMvt, mvtFeaturesInView, tilesInBounds, MvtFormatError} from '../../dist/data-mvt.js'
+import {lcg as random} from '../fixtures/random'
 
 // Tiles are written here with pbf (an independent protobuf writer) from the Mapbox Vector Tile specification 2.1, and
 // read back both by decodeMvt and by @mapbox/vector-tile, the reference reader of the specification.
 
-function random(seed: number) {
-  return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
-}
 const zig = (n: number) => n < 0 ? -2 * n - 1 : 2 * n
 const command = (id: number, count: number) => (id & 7) | (count << 3)
 

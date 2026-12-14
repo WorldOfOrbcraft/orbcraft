@@ -7,10 +7,10 @@ import {
   triaxialGeodesicCircle, triaxialGeodesicCut, triaxialGeodesicDirect, triaxialGeodesicInverse, triaxialGeodesicLine, triaxialLength,
   triaxialPolygonArea, triaxialRhumbDestination, triaxialRhumbInverse, triaxialSurfaceArea,
 } from '../../src/geodesy/triaxialEntry.ts'
+import {lcg as random} from '../fixtures/random'
 
 // 0.15.9 (#44, #39, #45): lengths, areas, rhumb lines and circles on a triaxial ellipsoid, and their entry.
 const rad = Math.PI / 180
-function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
 const polygon = (ring: number[][]) => ({type: 'Polygon' as const, coordinates: [[...ring, ring[0]]]})
 /** A small random polygon round a centre, clockwise as seen from outside (d3's orientation): n vertices, radius in degrees. */
 function randomRing(rand: () => number, n: number, size: number) {
