@@ -1,4 +1,5 @@
 import type {ElevationGridView} from '../core/types'
+import {RAD as rad} from '../core/angles'
 
 /** Spherical metrics of a longitude-latitude node grid (rows north to south, bounding
  * endpoints included). A grid spanning exactly 360 degrees of longitude wraps across the
@@ -25,7 +26,6 @@ export interface SphereGridGeometry {
   totalAreaM2: number
 }
 
-const rad = Math.PI / 180
 
 export function sphereGridGeometry(grid: Pick<ElevationGridView, 'width' | 'height' | 'bounds'>, radiusM: number): SphereGridGeometry {
   if (!Number.isFinite(radiusM) || radiusM <= 0) throw RangeError('An explicit positive planet radius in metres is required')

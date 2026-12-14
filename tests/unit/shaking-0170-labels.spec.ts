@@ -60,7 +60,8 @@ test('/labels takes only what it needs', async () => {
   expect(regions).not.toContain('checkRegionTopology')
   // 0.19.0 (docs/labels-0190.md): `around` and Region/Feature sources add about 120 B to the regions; edges,
   // convergence, limb and the projection cache about 900 B to the graticule.
-  expect(sizes.regions).toBeLessThan(4700)
+  // 0.23.0: +23 B for labelProjector as core/streamProbe (docs/sphere-0230.md).
+  expect(sizes.regions).toBeLessThan(4750)
   // 0.20.0 (docs/view-0200.md): `within: 'auto'` (viewExtent, about 1.5 kB), the stride and bisection and `offCanvas`
   // add about 2.1 kB to the graticule.
   expect(sizes.graticule).toBeLessThan(6700)

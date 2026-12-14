@@ -1,5 +1,6 @@
 import type {Position} from 'geojson'
 import type {PartitionCellPath, PartitionCells, PartitionSeed} from './seeds'
+import {RAD} from '../core/angles'
 
 /**
  * Seed partitions under any distance (0.19.0, #150, `/content/seed-distance`): weighted cells, borders that wander,
@@ -10,7 +11,6 @@ import type {PartitionCellPath, PartitionCells, PartitionSeed} from './seeds'
  * a square). Borders have about one vertex per grid cell they cross; masks, blocks and everything after the cells
  * work exactly as for Voronoi cells. Hooks chain: each ready one takes the distance it adjusts as `base`.
  */
-const RAD = Math.PI / 180
 
 /**
  * Distance from a point to a seed, for `distanceCells` (#150). `point` is [x, y] in frame units or

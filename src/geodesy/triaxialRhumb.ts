@@ -1,6 +1,7 @@
 import type {LonLat} from '../core/types'
 import {rhumbBearing, rhumbDistance} from './sphere'
 import {aim, along, check, frameAt, hit, type TriaxialBody, type Vec} from './triaxial'
+import {RAD as rad} from '../core/angles'
 
 // Rhumb lines (loxodromes) on a triaxial ellipsoid, in its coordinates. Since 0.15.9 (#44).
 //
@@ -21,7 +22,6 @@ import {aim, along, check, frameAt, hit, type TriaxialBody, type Vec} from './tr
 // a finite length, where it stops. The inverse problem is Newton's method on the azimuth and the length, from the
 // sphere's rhumb line on the body's coordinates, as `triaxialGeodesicInverse` aims its geodesics.
 
-const rad = Math.PI / 180
 
 /** The rhumb line from x0 at azimuth z (radians) for a length: its end and direction, and whether it reached a pole. */
 function trace(body: TriaxialBody, x0: Vec, z: number, length: number): {x: Vec; v: Vec; pole: boolean} {

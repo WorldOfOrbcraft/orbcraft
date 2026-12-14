@@ -2,6 +2,8 @@ import type {Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
 import {regionIndexOf, type Box} from './spatial'
 import {regionDepths} from './topology'
+import {RAD} from '../core/angles'
+import {cross3, dot3, toUnitVector, vectorAngle} from '../core/sphereMath'
 
 /**
  * The region nearest a point within a distance (#80): a place on a coast that a generalised
@@ -31,14 +33,11 @@ export interface NearestRegion {
   distance: number
 }
 
-const RAD = Math.PI / 180
-const unit = (p: Position) => {
-  const l = p[0] * RAD, f = p[1] * RAD, c = Math.cos(f)
-  return [c * Math.cos(l), c * Math.sin(l), Math.sin(f)]
-}
-const crossOf = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const dotOf = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const angle = (a: number[], b: number[]) => {const c = crossOf(a, b); return Math.atan2(Math.hypot(c[0], c[1], c[2]), dotOf(a, b))}
+// The unit-sphere arithmetic is core/sphereMath's (0.23.0).
+const unit = (p: Position): number[] => toUnitVector(p)
+const crossOf = (a: number[], b: number[]): number[] => cross3(a, b)
+const dotOf = dot3
+const angle = vectorAngle
 /** Angle in radians from the unit vector p to the shorter great-circle arc from a to b. */
 function arcDistance(p: number[], a: number[], b: number[]): number {
   const n = crossOf(a, b), size = Math.hypot(n[0], n[1], n[2])

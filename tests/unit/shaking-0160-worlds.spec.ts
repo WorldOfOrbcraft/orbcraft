@@ -50,5 +50,6 @@ test('each new entry takes only what it needs', async () => {
   // 0.18.0: +0.7 kB for cells past a hemisphere (docs/bodies-0180.md).
   expect(sizes.seeds).toBeLessThan(8500)
   expect(sizes.days).toBeLessThan(2500)
-  expect(sizes.frames).toBeLessThan(2000)
+  // 0.23.0: +0.1 kB for core/sphereMath's destination, central angle and bearing in place of inline formulas (docs/sphere-0230.md).
+  expect(sizes.frames).toBeLessThan(2150)
 }, 60000)

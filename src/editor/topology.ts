@@ -10,6 +10,7 @@ import {kindOf, partsOf, withParts, type VectorCommand, type VertexRef} from './
 import {fixWinding, selfIntersection} from './validate'
 import {angleBetween} from './sphere'
 import {ringsContain, type EditSurface} from './plane'
+import {fromUnitVector, toUnitVector} from '../core/sphereMath'
 
 /** A vertex of a feature. */
 export interface FeatureVertex {featureId: string; vertex: VertexRef}
@@ -224,12 +225,8 @@ export function splitRegion(features: readonly VectorFeature[], featureId: strin
   return {type: 'replace-features', replace: [...last.filter(f => f.id !== featureId), head], add: [{feature: tail, after: featureId}]}
 }
 function midArc(a: Position, b: Position): Position {
-  const RAD = Math.PI / 180, u = toUnit(a), v = toUnit(b), m = [u[0] + v[0], u[1] + v[1], u[2] + v[2]]
-  return [Math.atan2(m[1], m[0]) / RAD, Math.atan2(m[2], Math.hypot(m[0], m[1])) / RAD]
-}
-function toUnit(p: Position) {
-  const RAD = Math.PI / 180, c = Math.cos(p[1] * RAD)
-  return [c * Math.cos(p[0] * RAD), c * Math.sin(p[0] * RAD), Math.sin(p[1] * RAD)]
+  const u = toUnitVector(a), v = toUnitVector(b)
+  return fromUnitVector([u[0] + v[0], u[1] + v[1], u[2] + v[2]])
 }
 /** The features of `after` that are not the same objects as in `before`. */
 function collect(after: readonly VectorFeature[], before: readonly VectorFeature[]) {

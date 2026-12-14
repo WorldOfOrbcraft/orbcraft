@@ -1,51 +1,34 @@
 import {geoArea, geoBounds, geoCentroid, geoCircle, geoContains, geoLength} from 'd3-geo'
 import type {GeoPermissibleObjects} from 'd3-geo'
 import type {LonLat} from '../core/types'
+import {DEG, RAD, wrapLongitude as wrapLongitudeCore} from '../core/angles'
+import {centralAngle, cross3, destinationByAngle, initialBearing, interpolateGreatCircle, length3, toUnitVector, type Vec3} from '../core/sphereMath'
 import {windPolygonForD3} from './sphereWinding'
 
 // Geodesy on a sphere of an explicit radius. Positions are [longitude, latitude] in degrees, east and north positive;
 // bearings are degrees clockwise from north in [0, 360); distances, radii and areas are metres and square metres.
 
-const rad = Math.PI / 180, deg = 180 / Math.PI
-type Vec = [number, number, number]
-const vec = ([lon, lat]:LonLat):Vec => {
-  const l = lon * rad, p = lat * rad, c = Math.cos(p)
-  return [c * Math.cos(l), c * Math.sin(l), Math.sin(p)]
-}
-const cross = (a:Vec, b:Vec):Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const dot = (a:Vec, b:Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const norm = (a:Vec) => Math.hypot(a[0], a[1], a[2])
-const lonLatOf = (v:Vec):LonLat => [Math.atan2(v[1], v[0]) * deg, Math.atan2(v[2], Math.hypot(v[0], v[1])) * deg]
-/** A longitude in [-180, 180). */
-export const wrapLongitude = (lon:number) => {
-  const x = ((lon + 180) % 360 + 360) % 360 - 180
-  return x === -180 && lon > 0 ? 180 : x
-}
+const rad = RAD, deg = DEG
+const vec = (p:LonLat):Vec3 => toUnitVector(p)
+const cross = cross3, norm = length3
+/**
+ * A longitude in [-180, 180] that keeps its sign on the antimeridian (180 stays 180, -180 stays -180): an alias of
+ * `wrapLongitude(lon, 'east')` from the main entry, kept under this name for `./geodesy` importers. Deprecated in
+ * 0.23.0 (the main entry's `wrapLongitude` without the second argument wraps 180 to -180); removal planned for 0.25.0.
+ * @deprecated Use `wrapLongitude(lon, 'east')` from `@dajiaohuang/orbcraft`.
+ */
+export const wrapLongitude = (lon:number) => wrapLongitudeCore(lon, 'east')
 const bearing360 = (b:number) => (b % 360 + 360) % 360
 const checkRadius = (radius:number) => {
   if (!(radius > 0) || !Number.isFinite(radius)) throw new RangeError('The radius of the sphere must be a positive number of metres')
 }
 
-/**
- * The angle at the centre of the sphere between two positions, in radians: atan2 of the cross and dot products of
- * their unit vectors (the form Vincenty gives for the sphere), which keeps full precision for points a millimetre
- * apart and for points a millimetre from antipodal, where the haversine or the law of cosines lose it.
- */
-export function centralAngle(a:LonLat, b:LonLat) {
-  const p1 = a[1] * rad, p2 = b[1] * rad, dl = (b[0] - a[0]) * rad
-  const s1 = Math.sin(p1), c1 = Math.cos(p1), s2 = Math.sin(p2), c2 = Math.cos(p2), sl = Math.sin(dl), cl = Math.cos(dl)
-  return Math.atan2(Math.hypot(c2 * sl, c1 * s2 - s1 * c2 * cl), s1 * s2 + c1 * c2 * cl)
-}
+// The angle-only great-circle functions live in core/sphereMath since 0.23.0 and stay exported from here.
+export {centralAngle, initialBearing, interpolateGreatCircle}
 /** The great-circle distance in metres between two positions on a sphere of the given radius. */
 export function sphereDistance(a:LonLat, b:LonLat, radius:number) {
   checkRadius(radius)
   return centralAngle(a, b) * radius
-}
-/** The initial bearing of the great circle from a to b. Undefined (0) for coincident points; from a pole, 0 means along the meridian of b's longitude measured as d3 and Snyder do (from the pole's own longitude). */
-export function initialBearing(a:LonLat, b:LonLat) {
-  const p1 = a[1] * rad, p2 = b[1] * rad, dl = (b[0] - a[0]) * rad
-  const y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)
-  return bearing360(Math.atan2(y, x) * deg)
 }
 /** The bearing in which the great circle from a arrives at b. */
 export function finalBearing(a:LonLat, b:LonLat) {
@@ -54,23 +37,7 @@ export function finalBearing(a:LonLat, b:LonLat) {
 /** The position reached from start along the great circle of the given initial bearing after the given distance. */
 export function sphereDestination(start:LonLat, bearing:number, distance:number, radius:number):LonLat {
   checkRadius(radius)
-  const d = distance / radius, t = bearing * rad, p1 = start[1] * rad
-  const sp = Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(t)
-  const p2 = Math.asin(Math.max(-1, Math.min(1, sp)))
-  const l = Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * sp)
-  return [wrapLongitude(start[0] + l * deg), p2 * deg]
-}
-/**
- * The position at fraction t (0 at a, 1 at b; values outside [0, 1] extend the arc) of the shorter great-circle arc
- * from a to b. Antipodal points have no single arc: the result is NaN there.
- */
-export function interpolateGreatCircle(a:LonLat, b:LonLat, t:number):LonLat {
-  const va = vec(a), vb = vec(b), omega = Math.atan2(norm(cross(va, vb)), dot(va, vb))
-  if (omega === 0) return [a[0], a[1]]
-  const s = Math.sin(omega)
-  if (s < 1e-15) return [NaN, NaN]
-  const ka = Math.sin((1 - t) * omega) / s, kb = Math.sin(t * omega) / s
-  return lonLatOf([ka * va[0] + kb * vb[0], ka * va[1] + kb * vb[1], ka * va[2] + kb * vb[2]])
+  return destinationByAngle(start, bearing, distance / radius, 'east')
 }
 /**
  * The latitude at which the great circle through a and b crosses the meridian of the given longitude (on the half
@@ -79,14 +46,14 @@ export function interpolateGreatCircle(a:LonLat, b:LonLat, t:number):LonLat {
  */
 export function greatCircleLatitudeAt(a:LonLat, b:LonLat, longitude:number):number|null {
   const n = cross(vec(a), vec(b)), l = longitude * rad
-  const m:Vec = [-Math.sin(l), Math.cos(l), 0], d = cross(n, m), size = norm(d)
+  const m:Vec3 = [-Math.sin(l), Math.cos(l), 0], d = cross(n, m), size = norm(d)
   if (size < 1e-12 * norm(n) || norm(n) < 1e-15) return null
   const toward = d[0] * Math.cos(l) + d[1] * Math.sin(l)
   const k = toward < 0 ? -1 : 1
   return Math.atan2(k * d[2], Math.abs(toward)) * deg
 }
 /**
- * The longitudes in [-180, 180) at which the great circle through a and b crosses the parallel of the given
+ * The longitudes in [-180, 180] at which the great circle through a and b crosses the parallel of the given
  * latitude: none, one (where the circle touches the parallel) or two. Null when the circle is undefined.
  */
 export function greatCircleLongitudesAt(a:LonLat, b:LonLat, latitude:number):number[]|null {

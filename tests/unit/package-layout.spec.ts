@@ -151,7 +151,8 @@ test('what an application needs for one name of an entry leaves out what it take
     expect([...set].filter(takesD3).map(named), first).toEqual([])
   }
   expect(needs('portalEndpoints').has(fileOf('dispersalFrames'))).toBe(false)
-  expect(takesD3(fileOf('dispersalFrames'))).toBe(true)
+  // 0.23.0: the great circles of dispersal are core/sphereMath's, not d3's geoInterpolate: no d3 there either.
+  expect(takesD3(fileOf('dispersalFrames'))).toBe(false)
   // The entry is small beside what it passes on: it holds none of it.
   const reach = [...needed(entryFile)].reduce((sum, file) => sum + statSync(file).size, 0)
   expect(statSync(entryFile).size).toBeLessThan(reach / 8)

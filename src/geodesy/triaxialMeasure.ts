@@ -1,5 +1,6 @@
 import type {LonLat} from '../core/types'
 import {along, check, cutWatch, frameAt, gap, integrate, triaxialGeodesicInverse, type TriaxialBody, type Vec} from './triaxial'
+import {RAD as rad} from '../core/angles'
 
 // Measures on a triaxial ellipsoid x²/a² + y²/b² + z²/c² = 1 (the body of `triaxialEllipsoid` from /guides), in its
 // coordinates, with geodesic edges: lengths, polygon areas, the whole surface, points along a geodesic and geodesic
@@ -29,7 +30,6 @@ import {along, check, cutWatch, frameAt, gap, integrate, triaxialGeodesicInverse
 // where the cut locus meets the circle (found by bisection on the azimuth), where the geodesics on both sides of the
 // excluded azimuths end at the same point. A ring of plain geodesic ends there would pass inside the circle.
 
-const rad = Math.PI / 180
 
 /** atanh(√t)/√t for t > 0, atan(√−t)/√−t for t < 0, continuous through t = 0. */
 function h(t: number) {

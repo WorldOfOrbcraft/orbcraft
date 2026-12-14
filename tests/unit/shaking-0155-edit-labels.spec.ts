@@ -23,13 +23,17 @@ const gzip = (text: string) => gzipSync(text, {level: 9}).length
 
 // [entry, symbols, minified bytes in 0.15.4, a string only the new code has]
 const probes: [string, string[], number, string][] = [
-  ['./guides', ['graticule'], 1102, 'minSpacingPx needs'],
-  ['./guides', ['graticule', 'graticuleText'], 1262, 'minSpacingPx needs'],
+  // 0.23.0: +45 for the shared wrapLongitude of core/angles (with its seam argument) (docs/sphere-0230.md).
+  ['./guides', ['graticule'], 1102 + 45, 'minSpacingPx needs'],
+  ['./guides', ['graticule', 'graticuleText'], 1262 + 45, 'minSpacingPx needs'],
   ['./guides', ['terminator', 'nightHemisphere'], 500, 'minSpacingPx needs'],
   // 0.18.0: +246 for the replace-features command of the topology edits (docs/edit-0180.md)
-  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8032, 'drag-vertex'],
+  // 0.23.0: +1183 for the library's one winding (windPolygonForD3: polar caps and bands read right; d3's geoArea was
+  // external and free here) and the atan2 interpolation (docs/sphere-0230.md).
+  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8032 + 1183, 'drag-vertex'],
   // 0.18.0: +190 for a list of exclusions and the snap index's hook (docs/edit-0180.md)
-  ['./editor', ['pickFeature', 'snapPointer'], 5046, 'drag-vertex'],
+  // 0.23.0: +429 for the shared stream probe and the atan2 interpolation (square roots written out for speed) of core/sphereMath (docs/sphere-0230.md).
+  ['./editor', ['pickFeature', 'snapPointer'], 5046 + 429, 'drag-vertex'],
 ]
 for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.4`, async () => {
   const code = await bundle(entry, symbols)

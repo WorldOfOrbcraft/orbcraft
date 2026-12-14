@@ -1,3 +1,4 @@
+import {RAD} from '../core/angles'
 import type {LonLat} from '../core/types'
 
 // Geodesics on an ellipsoid of revolution after C. F. F. Karney, "Algorithms for geodesics", J. Geodesy 87 (2013)
@@ -5,7 +6,7 @@ import type {LonLat} from '../core/types'
 // sixth order in the third flattening: accurate to round-off (about 15 nm on Earth) for |f| up to 1/50. Only
 // oblate and spherical bodies (0 <= f < 1) are taken; prolate ones throw rather than give untested answers.
 
-const digits = 53, epsilon = Math.pow(0.5, digits - 1), degree = Math.PI / 180
+const digits = 53, epsilon = Math.pow(0.5, digits - 1), degree = RAD
 const tiny = Math.sqrt(Number.MIN_VALUE), tol0 = epsilon, tol1 = 200 * tol0, tol2 = Math.sqrt(tol0), tolb = tol0 * tol2
 const xthresh = 1000 * tol2, maxit1 = 20, maxit2 = maxit1 + digits + 10
 const nA1 = 6, nC1 = 6, nC1p = 6, nA2 = 6, nC2 = 6, nA3 = 6, nC3 = 6, nC4 = 6

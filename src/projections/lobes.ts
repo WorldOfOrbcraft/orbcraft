@@ -17,12 +17,12 @@ import type {FrameBox, FrameReading, ProjectionFrame} from '../core/frames'
 import type {ProjectionId} from '../core/types'
 import {measureUnitBounds} from './bounds'
 import {measureCentreScale} from './centreScale'
+import {RAD as RADIANS} from '../core/angles'
 
 const PI = 3.141592653589793, HALF_PI = 1.5707963267948966, TAU = 6.283185307179586
 /** d3's epsilon and its square (d3-geo's math.js). */
 const EPSILON = 1e-6, EPSILON2 = 1e-12
 /** d3-geo-projection's radians: a degree of its lobes times this is the angle it takes. */
-const RADIANS = PI / 180
 /** How near a pole, in radians, a point is taken to lie on it: its longitude then only picks a lobe. */
 const POLE = 1e-9
 

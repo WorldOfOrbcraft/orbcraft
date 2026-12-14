@@ -1,5 +1,6 @@
 import {eccentricAnomaly} from './kepler'
 import type {LonLat} from '../core/types'
+import {RAD as rad} from '../core/angles'
 
 /** SI units. Right-handed inertial frame, XY reference plane, +Z north. */
 export type OrbitVector = readonly [number, number, number]
@@ -13,7 +14,6 @@ export interface EllipticOrbit {
   ascendingNodeDeg?: number
   argumentOfPeriapsisDeg?: number
 }
-const rad = Math.PI / 180
 const tau = 2 * Math.PI
 function finite(...values: number[]) {
   if (!values.every(Number.isFinite)) throw new RangeError('Expected finite orbital parameters')

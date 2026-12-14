@@ -59,7 +59,8 @@ test('the new entries and functions carry only themselves', async () => {
     groups: gz(groups), describe: gz(await bundle('./content/model', ['placementDescription'])), pointers: gz(await bundle('./content/model', ['sourcePointers', 'formatSourcePointer'])),
     profile: gz(profile),
   }
-  expect(sizes.placing).toBeLessThan(5900)
+  // 0.23.0: +69 B for core/sphereMath (atan2 interpolation, central angle) in place of acos and the haversine (docs/sphere-0230.md).
+  expect(sizes.placing).toBeLessThan(6000)
   expect(sizes.loader).toBeLessThan(1100)
   expect(sizes.split).toBeLessThan(2300)
   expect(sizes.section).toBeLessThan(1300)

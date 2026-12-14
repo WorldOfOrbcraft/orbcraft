@@ -1,5 +1,6 @@
 import {geoCircle} from 'd3-geo'
 import type {LonLat} from '../core/types'
+import {RAD as rad} from '../core/angles'
 
 // A body shaped as a triaxial ellipsoid x²/a² + y²/b² + z²/c² = 1, for the guides that take a body
 // (nightHemisphere, terminator, solarAltitude, scaleBar). Nothing here knows any body: the caller gives the radii.
@@ -17,7 +18,6 @@ import type {LonLat} from '../core/types'
 // one normal and every normal one point, so that cap of normals, carried to the surface, is the night exactly.
 
 type Vec = [number, number, number]
-const rad = Math.PI / 180
 const unit = ([lon, lat]: LonLat): Vec => {
   const l = lon * rad, p = lat * rad
   return [Math.cos(p) * Math.cos(l), Math.cos(p) * Math.sin(l), Math.sin(p)]

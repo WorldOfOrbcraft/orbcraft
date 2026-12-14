@@ -129,7 +129,8 @@ describe('registering a map bundles no core definition', () => {
     // Since 0.15.5 the definition carries the frame of the cone, which reads its own bounds (docs/frames-core-0155.md).
     ['./projections/conic-conformal', ['register'], 1800],
     ['.', ['registerProjection'], 400],
-    ['.', ['registerProjection', 'normalizeCamera', 'invertPoint'], 900],
+    // 0.23.0: +70 B for the shared stream probe and the seam argument of wrapLongitude (docs/sphere-0230.md).
+    ['.', ['registerProjection', 'normalizeCamera', 'invertPoint'], 970],
   ])('%s %p', async (entry, symbols, most) => {
     const code = await bundle(entry, symbols)
     expect(code).not.toMatch(coreCode)
