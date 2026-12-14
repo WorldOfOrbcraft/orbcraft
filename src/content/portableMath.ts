@@ -3,7 +3,7 @@
 // (V8 in Node and JavaScriptCore in Bun do). +, −, ×, ÷, Math.sqrt, Math.round and Math.abs are exactly rounded
 // (IEEE 754) and the language forbids fusing them, so a function made of them alone is the same everywhere. These are
 // such functions: polynomial series after exact-operation argument reduction, within a few units in the last place of
-// Math's (tests/unit/bodies-0180.spec.mjs measures it). Used where results must replay byte for byte across engines
+// Math's (tests/unit/bodies-0180.spec.ts measures it). Used where results must replay byte for byte across engines
 // (`sphereSurface`); elsewhere Math is faster and as good.
 
 const HALF_PI_HI = 1.5707963267341256 // π/2 to 33 bits: k·HALF_PI_HI is exact for |k| < 2²⁰

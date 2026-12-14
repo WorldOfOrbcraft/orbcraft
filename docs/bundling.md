@@ -127,7 +127,7 @@ holds classes (not copyable by `copySharedChunks()`), in the map's chunk.
   `export … from`, a bare `import 'x'`, `import.meta`, top-level `await`, `eval`, `with`, or parser
   offsets that do not match the code.
 
-`tests/unit/bundler-split.spec.mjs` covers this. Under both Rollup and Vite 8, it calls every
+`tests/unit/bundler-split.spec.ts` covers this. Under both Rollup and Vite 8, it calls every
 export of d3-geo, d3-array and d3-geo-projection on fixed input (all 110 projection factories
 that need no arguments drawn through `geoPath`, inverted and measured) with and without the parts, and the results are equal.
 
@@ -258,7 +258,7 @@ and maps registered with `m.register()` leave `core/projectionRegistry.js` (50 B
 (76 B) as chunks of their own, 2–3 requests a map; register with `registerProjection(m.definition)` there,
 which puts the registry in the first chunk (+176 B gzip) and makes every map one request again.
 
-`tests/unit/bundler-copy-guard-0156.spec.mjs` checks the three-map page under Rollup and Vite 8 (2 → 1
+`tests/unit/bundler-copy-guard-0156.spec.ts` checks the three-map page under Rollup and Vite 8 (2 → 1
 request each, the Rollup first screen byte for byte, the Vite one not larger, the maps projecting and
 inverting as the unbundled modules), every refusal above on small bundles, and that each export of
 `/bundler` carries only its own code.
@@ -347,7 +347,7 @@ What the sites measured live (each site's `docs/performance.md`):
 | Evo | first screen and the map's chunks | 192 kB | 161 kB (−16 %), LCP −0.23 s |
 
 Arda's phone profile: the home page's first still frame 3,246 → 2,869 ms and interactive 3,331 →
-2,970 ms against quality 3. `tests/unit/bundler-precompress-0157.spec.mjs` checks the layouts, the
+2,970 ms against quality 3. `tests/unit/bundler-precompress-0157.spec.ts` checks the layouts, the
 decoding, quality 11 against 3 on a real script, the rules and which `Accept-Encoding` values take the
 Brotli branch.
 
@@ -557,7 +557,7 @@ own code's use.
 
 `package.json` pins `vite@8.4.2` and `vite7` as `npm:vite@7.3.8`.
 
-In the unit tests, `tests/unit/bundler-split.spec.mjs` has two size checks:
+In the unit tests, `tests/unit/bundler-split.spec.ts` has two size checks:
 
 - Under Rollup, lazy `/projections` or `/editor` adds no byte of d3 to the first screen.
 - Under Vite 8, minified, lazy `/projections` adds at most 450 B gzip, and more than 800 B without

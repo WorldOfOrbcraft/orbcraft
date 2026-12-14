@@ -27,7 +27,7 @@ Azeroth measured its map chunk (`createProjection` from `.`, `drawRegions` and `
 that this import set would be 362 bytes gzip smaller: that was the split of the frames alone,
 measured before the cost work of `docs/view-cost.md` was merged with it.
 
-`bun tools/perf/chunk-modules.mjs [packageRoot] [--d3]` bundles such import sets with rolldown (the
+`bun tools/perf/chunk-modules.ts [packageRoot] [--d3]` bundles such import sets with rolldown (the
 bundler of Vite 8), minified, once as the one chunk a site loads and once with every module of the
 package kept apart, which says what each module adds to the chunk after tree shaking. Measured on
 0.15.2 (25a56b3), 0.15.3 (0fa567f) and this branch, each `bun run build:lib`; bytes minified / gzip.
@@ -73,13 +73,13 @@ of a geometry 5–15% slower in Node; the culling keeps the 0.15.3 code there.
 
 Proof:
 
-- `runCorpus` and `runPolarCorpus` (`tests/unit/frame-corpus.mjs`) on 20 seeds, run with this
+- `runCorpus` and `runPolarCorpus` (`tests/unit/frame-corpus.ts`) on 20 seeds, run with this
   branch's culling and 0.15.3's (its sources, `git archive 0fa567f src`) side by side on every
   geometry: 650 views a seed with
   meridians 0.3 and crowds 0.3, lines judged on every view and again with `whole` on, and 600 polar
   views a seed (sharpness 0.3, meridians 0.3). Over 767,995 geometries, each viewed twice, the two
   return the same points; `shownShare` is the same number on all 26,000 views; `wrong` is 0.
-- `tests/unit/view-cost.spec.mjs` holds `beyondFrame` to the formula at the cap on 156,000 caps.
+- `tests/unit/view-cost.spec.ts` holds `beyondFrame` to the formula at the cap on 156,000 caps.
 - Timing on Homo's coastlines as in `docs/view-cost.md` (Node 24, 31 rounds alternating, the sum
   over three centres, ms), with a second copy of 0.15.3 to show how far two runs of the same code
   differ:
@@ -101,7 +101,7 @@ radian beyond its clip circle. Weakening the rules again with a script found a t
 clearance of 10⁻⁴ that a pseudocylindrical cap keeps from a pole of the turned sphere, and a fourth
 once `beyondFrameExact` was gone, the millionth of a radian it keeps from the cut.
 
-`bun tools/weakenings.mjs [name ...] [--jobs=4] [--all-tests]` makes each weakening, one text
+`bun tools/weakenings.ts [name ...] [--jobs=4] [--all-tests]` makes each weakening, one text
 replacement in one source file, in a copy of `src/` and `tests/` under `.local/weaken/<name>/`, and
 runs the unit tests of the culling there (`SPECS`: `circle-poles`, `cull-exact`, `frame-maps`,
 `frame-margins`, `frame-monotone`, `frame-split`, `paint-view`, `sphere-caps`, `view-cost`,
@@ -110,7 +110,7 @@ each weakening has to make the tests fail. A text that no longer occurs exactly 
 script, so that a rule moved in the sources is not silently left untested. It takes about four
 minutes with six jobs.
 
-`tests/unit/frame-margins.spec.mjs` holds the four margins to what they say, on frames made by hand:
+`tests/unit/frame-margins.spec.ts` holds the four margins to what they say, on frames made by hand:
 on the maps and views the corpus makes, the clearance of a thousandth of a pixel and a billionth of
 the scale round the clip rectangle covers the last digits of a formula as well, and a cap that holds
 an edge d3 takes through a pole holds the pole, so the corpus cannot tell these margins from none.
@@ -201,7 +201,7 @@ The frame is d3-geo-projection 4.0.0's `winkel3Raw` on its `aitoffRaw`, written 
 d3-geo-projection's `geoWinkel3()` is known by it, turned as the sphere is turned; one turned on the
 canvas or mirrored is not.
 
-Proof (`tests/unit/frame-monotone.spec.mjs`, and the corpus run by name so that the counts of the
+Proof (`tests/unit/frame-monotone.spec.ts`, and the corpus run by name so that the counts of the
 thirteen maps stay those of 0.15.3):
 
 - the formula is `geoWinkel3Raw`'s to the bit at 20,000 points, and has the shape at 1,608,402
@@ -213,7 +213,7 @@ thirteen maps stay those of 0.15.3):
 - no point of a cap it puts beyond a side is drawn into the rectangle (200 views, 300 points of each
   of over 2,000 caps);
 - `shownShare` lies within 0.03 of the share of 40,000 points of the sphere on 200 views;
-- the corpus of `frame-corpus.mjs` on Winkel tripel alone (`maps: ['geoWinkel3']`), twenty seeds of
+- the corpus of `frame-corpus.ts` on Winkel tripel alone (`maps: ['geoWinkel3']`), twenty seeds of
   26 views, with crowds and lines on meridians, lines judged and given whole: d3 draws the same of
   every geometry, first and second view, command for command; and so it does under clip circles with
   polygons round the poles (`runPolarCorpus` with `cylinders: ['geoWinkel3']`, 600 views).
@@ -296,7 +296,7 @@ cylinders of the catalogue), the point of the central meridian at the camera's l
 
 From an equirectangular map to the azimuthal equal-area one, 4 wide and keeping the scale at its
 middle, the zoom changes by log2(4 / 2π), Arda's log2(π / 2) out; from Mercator at 60° to an
-equirectangular map it goes one zoom in. `tests/unit/match-zoom.spec.mjs` holds it to the formulas
+equirectangular map it goes one zoom in. `tests/unit/match-zoom.spec.ts` holds it to the formulas
 (Mercator's sec φ, the widths, Natural Earth's terms, Mollweide's 4√2, the stereographic map's half
 scale at its middle, the conformal conic's n ρ / cos φ for d3's standard parallel of 30°, Winkel
 tripel's √((1 + 2/π) / 2)), and on eleven maps at three cameras each, that a square of a
@@ -432,7 +432,7 @@ of the busy frame (`FORCED`) and asks again.
 
 ### Proof
 
-`tests/unit/view-idle.spec.mjs` lends Bun a `requestIdleCallback` whose callbacks run when told,
+`tests/unit/view-idle.spec.ts` lends Bun a `requestIdleCallback` whose callbacks run when told,
 and checks four things:
 
 - Near the rule, both kinds of line are given whole and queued once. After idle time they are
@@ -455,7 +455,7 @@ Contract:
 - What d3 draws is the same as before, command for command; only the arguments it is given differ.
 
 Size: this costs Azeroth's map chunk 1,025 bytes minified, 436 gzip (44,974 / 17,455 → 45,999 / 17,891, d3 external).
-With d3 bundled (`bun tools/perf/chunk-modules.mjs --d3`) the chunk is 63,998 / 24,593 in 0.15.2, 67,312 / 25,692 in
+With d3 bundled (`bun tools/perf/chunk-modules.ts --d3`) the chunk is 63,998 / 24,593 in 0.15.2, 67,312 / 25,692 in
 0.15.3 and 68,683 / 26,325 on this branch.
 
 ## On the merged code (0.15.4)
@@ -472,7 +472,7 @@ The three lines of work were proved again after the merge, on `next` at acfba03:
   12,171,484 of 35,604,975 points judged (34%).
 - `beyondFrame` against the formula at the cap on 824,673 caps of 5,600 views over 28 makers (d3's and the
   library's, Winkel tripel's among them): no mismatch.
-- `bun tools/weakenings.mjs`: 31 weakenings, 31 caught; the copy without one passes.
+- `bun tools/weakenings.ts`: 31 weakenings, 31 caught; the copy without one passes.
 - 914 unit tests and 34 browser tests pass.
 
 Chromium at 4×, Homo's coast frames as above, the three versions alternating, the median of 7 rounds in ms

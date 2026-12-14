@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.scripts.json",
+  "compilerOptions": {"types": ["node", "vite/client", "bun"]},
+  "include": [
+    "src/**/*.d.ts",
+    "tools/perf/gpu*.ts",
+    "tools/perf/chunk-modules.ts",
+    "tools/perf/entry-sizes.ts",
+    "tools/perf/labels-0190.ts",
+    "tools/perf/raster-tbt.ts"
+  ]
+}

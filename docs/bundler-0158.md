@@ -40,7 +40,7 @@ export default defineConfig({plugins: [splitModules(), copySharedChunks({
 })]})
 ```
 
-**Evidence.** `tests/unit/bundler-copy-0158.spec.mjs`:
+**Evidence.** `tests/unit/bundler-copy-0158.spec.ts`:
 
 - On small bundles: a number applies to every chunk, a function gives each its own and is told exactly the
   name, module ids and length of each candidate (and only of candidates, not the entry or the maps), `NaN`
@@ -70,7 +70,7 @@ and keep hashed ones `immutable`.
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs`, 0.15.7 (`src/bundler` of a7cf5ba, `bun run build:lib`) and 0.15.8, bytes
+`bun tools/perf/entry-sizes.ts`, 0.15.7 (`src/bundler` of a7cf5ba, `bun run build:lib`) and 0.15.8, bytes
 minified / gzip. Only `src/bundler` changed; no browser entry changed.
 
 | Entry or import | 0.15.7 | 0.15.8 | Δ gzip |

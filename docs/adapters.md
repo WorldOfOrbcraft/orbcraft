@@ -115,7 +115,7 @@ FlatGeobuf (optional in the brief) is not implemented.
 
 ## Tests
 
-`tests/unit/data-mvt.spec.mjs`, `data-topojson.spec.mjs`, `data-terrain-tiles.spec.mjs`, `data-points.spec.mjs`:
+`tests/unit/data-mvt.spec.ts`, `data-topojson.spec.ts`, `data-terrain-tiles.spec.ts`, `data-points.spec.ts`:
 
 - MVT: 600 tiles written with `pbf` from the specification (z 0–14, polar rows, both antimeridian columns, extents
   512/4096/8192, every value type) decode feature for feature as `@mapbox/vector-tile` does (over 5,000 features);

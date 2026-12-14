@@ -22,8 +22,8 @@ import {geoEqualEarthRaw, geoEquirectangularRaw, geoMercatorRaw, geoNaturalEarth
  *   formula of the reading.
  *
  * Registering a frame asserts that shape: the culling leaves out what the formula puts beyond the clip rectangle, so
- * a formula that does not have it can leave out what d3 draws. `tests/unit/frame-maps.spec.mjs` samples the
- * fourteen frames of the library for it, and `tests/unit/frame-conic.spec.mjs` the four that read their own bounds.
+ * a formula that does not have it can leave out what d3 draws. `tests/unit/frame-maps.spec.ts` samples the
+ * fourteen frames of the library for it, and `tests/unit/frame-conic.spec.ts` the four that read their own bounds.
  */
 export interface ProjectionFrame {
   shape: 'azimuthal' | 'pseudocylindrical' | 'monotone' | 'conic' | 'transverse' | 'interrupted'

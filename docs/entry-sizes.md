@@ -17,7 +17,7 @@
 
 ## 0.18.0 and 0.19.0
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.18.0 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.18.0 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.18.0.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.19.0) and from 0.19.0 (`bun run build:lib` at the release commit, the five lines merged; the same
 `dist` as the 0.19.0 tarball), both with the 0.19.0 tool. kB minified / kB gzip; the difference is 0.19.0 − 0.18.0 in
@@ -134,7 +134,7 @@ function`.
 
 ## 0.17.0 and 0.18.0
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.17.0 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.17.0 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.17.0.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.18.0) and from 0.18.0 (`bun run build:lib` at the release commit, the five lines merged; the same
 `dist` as the 0.18.0 tarball). kB minified / kB gzip; the difference is 0.18.0 − 0.17.0 in gzip bytes. Rows within 3
@@ -305,7 +305,7 @@ drawRegions` +615 is lib-render +457 and lib-proj +163 (the lobed branch of `sph
 
 ## 0.16.0 and 0.17.0
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.16.0 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.16.0 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.16.0.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.17.0) and from 0.17.0 (`bun run build:lib` at the release commit, the five lines merged; the same
 `dist` as the 0.17.0 tarball). kB minified / kB gzip; the difference is 0.17.0 − 0.16.0 in gzip bytes. Rows within 3
@@ -316,7 +316,7 @@ bytes both ways are left out: the other 160 of 215 rows (every entry of 0.16.0 b
 `/geodesy/triaxial` probe). The probes from `/view/interact createCameraController` to `/overlays borderClasses,
 borderKinds` came with lib-interact-0170; those from `. ringWinding` to `/bundler precompressAssets,
 PRECOMPRESS_DATA_EXTENSIONS` are new in this release's tool, for the other four lines, which measured with probes of
-their own (`tests/unit/shaking-0170-*.spec.mjs`) and committed none. After the merge the tool has no probe twice and
+their own (`tests/unit/shaking-0170-*.spec.ts`) and committed none. After the merge the tool has no probe twice and
 none of the lines lost one (215 rows, every one of 0.16.0's 198 among them).
 
 The lines measured on their own branches against ad5df2f (`docs/labels-0170.md`, `sitekit-0170.md`,
@@ -407,7 +407,7 @@ The lines measured on their own branches against ad5df2f (`docs/labels-0170.md`,
 
 ## 0.15.9 and 0.16.0
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.9 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.15.9 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.15.9.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.16.0) and from 0.16.0 (`bun run build:lib` at the release commit, the four lines merged; the same
 `dist` as the 0.16.0 tarball). kB minified / kB gzip; the difference is 0.16.0 − 0.15.9 in gzip bytes. Rows within 3
@@ -433,11 +433,11 @@ lib-render measured), so the numbers of those sections and of the four write-ups
   `auditContentPack` +163 and `./content` +242 (the audit options, `regionLayerRef`, and +36 for the `datings` option of
   `outlineContentPack`). `warmRegionPaths` +7 is the same code minified anew.
 - **Larger by what they export**: `./view` +1,869 (the plane camera, `fitCamera`, `afterFirstPaint`; `export *`
-  bundles everything, a named import takes its own: `tests/unit/shaking-0160-render.spec.mjs`) and `./overlays` +694.
+  bundles everything, a named import takes its own: `tests/unit/shaking-0160-render.spec.ts`) and `./overlays` +694.
 - **New entries**: eleven in `dist` (`./content/seeds`, `/days`, `/frames`, `/antimeridian`, `/nearest`,
   `/transform`, `/repair`, `/union`, `./data/shapefile`, `./data/contours`, `./geodesy/locate`) and `./raster`,
   `./raster/worker`. None is re-exported by `./content`, `./data`, `./geodesy` or `./view`
-  (`tests/unit/shaking-0160-*.spec.mjs`). The page side of the Worker raster, `createMapRaster`, is 1.0 kB gzip and
+  (`tests/unit/shaking-0160-*.spec.ts`). The page side of the Worker raster, `createMapRaster`, is 1.0 kB gzip and
   carries no d3. `isSeamStep`, which a painter is handed for `seams`, is 0.1 kB alone.
 
 | Entry or import | 0.15.9 | 0.16.0 | Δ gzip, bytes | `--d3`: 0.15.9 | `--d3`: 0.16.0 | Δ gzip, bytes |
@@ -488,7 +488,7 @@ lib-render measured), so the numbers of those sections and of the four write-ups
 
 ## 0.16.0, lib-render-0160
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, seven probes new in
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`, seven probes new in
 this line), bundled from `next` at 42ba10f and from lib-render-0160 (`bun run build:lib` on each). kB minified / kB
 gzip; the difference is lib-render-0160 − 42ba10f in gzip bytes. 152 of 166 rows (external d3) are the same to within
 3 B. Why each grows: `docs/render-0160.md`, "Sizes" (`mountMapView` +47 is the one import that grows without using
@@ -513,7 +513,7 @@ anything new; `warmRegionPaths` and the `drawRegions` frame probes are the same 
 
 ## 0.16.0, lib-worlds-0160 and lib-worlds2-0160
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from `next` at
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from `next` at
 497727f (0.15.9 with lib-worlds-0160 merged, which added `./content/seeds`, `./content/days` and `./content/frames`)
 and from lib-worlds2-0160 (`bun run build:lib` on each). kB minified / kB gzip; the difference is lib-worlds2-0160 −
 497727f in gzip bytes. Rows within 3 B both ways are left out except the three entries of lib-worlds-0160: 144 of
@@ -538,14 +538,14 @@ and from lib-worlds2-0160 (`bun run build:lib` on each). kB minified / kB gzip; 
 | `/overlays drawRegions, frames: all thirteen` | 36.9 / 14.9 | 37.6 / 15.2 | +264 | 52.4 / 20.7 | 53.0 / 20.9 | +273 |
 
 - `./content/seeds`, `./content/days` and `./content/frames` (lib-worlds-0160) are entries of their own: `./content`
-  does not re-export them, nor the three entries of lib-worlds2-0160 (`tests/unit/shaking-0160-worlds2.spec.mjs`).
+  does not re-export them, nor the three entries of lib-worlds2-0160 (`tests/unit/shaking-0160-worlds2.spec.ts`).
 - `./content` +32: the `datings` option of `outlineContentPack`. `/overlays` +520: `seams` and `labelBoxes` of the
   region painter (+237) and `seams` of `drawRegions` (+270). `drawPlaneRegions` is the same to the byte: the outlines
   without seams are drawn by `drawRegions` alone, and what it shares with `drawPlaneRegions` is as it was.
 
 ## 0.15.8 and 0.15.9
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.15.8 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.15.8.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.15.9) and from 0.15.9 (`bun run build:lib` at the release commit, the four lines merged; the same
 `dist` as the 0.15.9 tarball). kB minified / kB gzip; the difference is 0.15.9 − 0.15.8 in gzip bytes. Rows within 3
@@ -627,7 +627,7 @@ alone +155), so the numbers of those sections and of the four write-ups stand.
 
 ## 0.15.9, lib-content: `/content`
 
-`./content` and its probes (the probe method of `tools/perf/entry-sizes.mjs`: Bun.build, minified, dependencies external,
+`./content` and its probes (the probe method of `tools/perf/entry-sizes.ts`: Bun.build, minified, dependencies external,
 gzip level 9), bundled from `bun run build:lib` at 9fd4fb6 (next with lib-bundle, lib-geodesy and lib-view merged) and
 from lib-content-0159 (`docs/content-0159.md`). kB minified / kB gzip. Imports that do not name the record encoding are
 byte-identical, minified; `parseContentPack, indexChronoScale` gzips 4 B smaller at the same minified size.
@@ -644,7 +644,7 @@ byte-identical, minified; `parseContentPack, indexChronoScale` gzips 4 B smaller
 
 ## 0.15.8 and 0.15.9, lib-bundle
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.8
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.15.8
 (`bun run build:lib` at b15097e, kept with its `package.json` outside `dist`) and from the branch lib-bundle-0159.
 kB minified / kB gzip; the difference is lib-bundle − 0.15.8 in gzip bytes. Rows within 3 bytes both ways are left
 out: every other entry and probe, `splitModules`, `firstScreenGuard`, `precompressAssets` and `vercelBrotliRoutes`
@@ -683,7 +683,7 @@ among them, is the same size to within 3 B gzip.
 
 ## 0.15.7 and 0.15.8
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.7 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.15.7 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.15.7.tgz`, unpacked inside this checkout so that `--d3`
 resolves d3 as for 0.15.8) and from 0.15.8 (`bun run build:lib` at the release commit; the same `dist` as the 0.15.8
 tarball). kB minified / kB gzip; the difference is 0.15.8 − 0.15.7 in gzip bytes. Rows within 3 bytes both ways
@@ -727,7 +727,7 @@ uses none of the new options. The ten `./gpu/<id>` entries are 0.2 … 0.6 kB mi
 
 ## 0.15.6 and 0.15.7
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`), bundled from 0.15.6 as
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`), bundled from 0.15.6 as
 installed from its release tarball (`dajiaohuang-orbcraft-0.15.6.tgz`, 722123e, unpacked inside this checkout so that
 `--d3` resolves d3 as for 0.15.7) and from 0.15.7 (`bun run build:lib` at the release commit; the same `dist` as the
 0.15.7 tarball). kB minified / kB gzip; the difference is 0.15.7 − 0.15.6 in gzip bytes. Only `src/bundler` changed
@@ -750,11 +750,11 @@ imports `node:zlib` for `precompressAssets`, which a browser bundle cannot resol
 | `/bundler renameChanged` | new | 2.6 / 1.3 | new |
 
 `--d3` gives the same `/bundler` rows (it imports no d3). No plugin import carries the precompression or zlib
-(`tests/unit/bundler-precompress-0157.spec.mjs`); a page's build never imports `/bundler`.
+(`tests/unit/bundler-precompress-0157.spec.ts`); a page's build never imports `/bundler`.
 
 ## 0.15.5 and 0.15.6
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`, with d3-geo and
 d3-geo-projection bundled as a site bundles them), bundled from 0.15.5 as installed from its release tarball
 (`dajiaohuang-orbcraft-0.15.5.tgz`, ca94858) and from 0.15.6 (`bun run build:lib` at the release commit; the same
 `dist` as the 0.15.6 tarball). kB minified / kB gzip; the difference is 0.15.6 − 0.15.5 in gzip bytes; rows within 3
@@ -833,7 +833,7 @@ Where the differences come from, one line of work at a time (the write-ups have 
 
 ## 0.15.4 and 0.15.5
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`, with d3-geo and
 d3-geo-projection bundled as a site bundles them), bundled from 0.15.4 as installed from its release tarball
 (`dajiaohuang-orbcraft-0.15.4.tgz`, fb961e9) and from 0.15.5 (`bun run build:lib` at the release commit; the same
 `dist` as the 0.15.5 tarball). kB minified / kB gzip; the difference is 0.15.5 − 0.15.4 in gzip bytes; rows within 3
@@ -896,7 +896,7 @@ Where the differences come from, one line of work at a time (the write-ups have 
   judges views): +0.26 kB for the dispatch to frames that read their own bounds, the roll, `capChordFree` and the idle
   hooks (`docs/frames-more-0155.md`), then +0.55 kB for the fix of maps that turn or clip otherwise than they say
   (the stream check, transverse Mercator's formula on d3's hidden turn, `circleHolds`; `docs/frames-core-0155.md`).
-  None of it is frame code: `tests/unit/frame-shaking-0155.spec.mjs` holds that these imports carry no conic or
+  None of it is frame code: `tests/unit/frame-shaking-0155.spec.ts` holds that these imports carry no conic or
   transverse reading.
 - **`/overlays`** (+2.1 kB through `export *`) adds the four frames, `setViewIdle` and `sliceIdle`;
   `setViewIdle, sliceIdle` beside `viewGeometry` cost about 0.1 kB.
@@ -915,14 +915,14 @@ Where the differences come from, one line of work at a time (the write-ups have 
   writers alone are 0.42 kB gzip smaller than them, and the readers alone are unchanged.
 - **`/editor`**, `/react/editor` (+0.13 kB): `pointerDown`'s result and the still click.
 
-Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.mjs`,
+Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.ts`,
 rolldown, minified, d3 external; bytes minified / gzip): 0.15.4 45,999 / 17,891, 0.15.5 48,080 / 18,746
 (+2,081 / +855); `viewGeometry` alone 33,985 / 13,226 → 36,033 / 14,024, `createProjection` 3,124 / 1,444 →
 3,163 / 1,461.
 
 ## 0.15.3 and 0.15.4
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs` (and `--d3`, with d3-geo and
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts` (and `--d3`, with d3-geo and
 d3-geo-projection bundled as a site bundles them), bundled from 0.15.3 as installed from its release tarball
 (`dajiaohuang-orbcraft-0.15.3.tgz`, 0fa567f) and from 0.15.4 (`bun run build:lib` at the release commit; the same
 `dist` as the 0.15.4 tarball). kB minified / kB gzip; the difference is 0.15.4 − 0.15.3 in gzip bytes; rows within 3
@@ -992,7 +992,7 @@ Where the differences come from, one line of work at a time:
 - **`/bundler`** (+0.4 kB, build time only) carries `minPartSize`, `isSplitPart`, `splitSource`, the hook filters
   and the cache.
 
-Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.mjs`,
+Azeroth's map chunk (`createProjection`, `drawRegions` and `viewGeometry`; `bun tools/perf/chunk-modules.ts`,
 rolldown, minified; bytes minified / gzip):
 
 | Import set | 0.15.2 | 0.15.3 | 0.15.4 | Δ vs 0.15.3 |
@@ -1006,7 +1006,7 @@ Before the merge, each branch measured itself against 0.15.3. These rows are tho
 table above supersedes them.
 
 **Names by id, one chunk for each projection** (`docs/names-chunks.md`), the entries and probes of
-`bun tools/perf/entry-sizes.mjs` (and `--d3`); kB minified / kB gzip:
+`bun tools/perf/entry-sizes.ts` (and `--d3`); kB minified / kB gzip:
 
 | Entry or import | 0.15.3 | branch | Δ gzip, bytes | `--d3`: 0.15.3 | `--d3`: branch | Δ gzip, bytes |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -1023,7 +1023,7 @@ table above supersedes them.
 | `/projections/stereographic definition` | 1.8 / 1.1 | 0.7 / 0.5 | −606 | 22.2 / 9.0 | 21.2 / 8.5 | −472 |
 | `/overlays drawRegions, frames: all thirteen` | 32.6 / 13.4 | 33.4 / 13.3 | −22 | 48.2 / 19.1 | 48.9 / 19.2 | +19 |
 
-**The culling made smaller** (`docs/frames-0154.md`), `bun tools/perf/entry-sizes.mjs`, d3 external, at the branch's
+**The culling made smaller** (`docs/frames-0154.md`), `bun tools/perf/entry-sizes.ts`, d3 external, at the branch's
 commit before the monotone shape and the idle preparation were added (bytes minified / gzip):
 
 | Entry or import | 0.15.3 | this branch | Δ |
@@ -1038,7 +1038,7 @@ commit before the monotone shape and the idle preparation were added (bytes mini
 
 ## 0.15.2 and 0.15.3
 
-Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.mjs`, bundled from
+Every entry of `package.json` and the probes of `bun tools/perf/entry-sizes.ts`, bundled from
 0.15.2 as installed from its release tarball (`dajiaohuang-orbcraft-0.15.2.tgz`, built at 25a56b3)
 and from 0.15.3 (next at f420a0d, `bun run build:lib`; the same bytes as the installed 0.15.3
 tarball). kB minified / kB gzip; the difference is 0.15.3 − 0.15.2 in gzip bytes; rows within 3
@@ -1126,7 +1126,7 @@ d3-geo and d3-geo-projection bundled as a site bundles them (`--d3`):
 
 The split frames (`docs/cull-split.md`, next at 54d1110) and the editor and projection APIs
 (`docs/editor-api.md`, `t3/editor-projection-apis` at f2814ba) merged, with the eight catalogue frames
-moved into the definitions of `/projections/<id>`. Measured with `bun tools/perf/entry-sizes.mjs
+moved into the definitions of `/projections/<id>`. Measured with `bun tools/perf/entry-sizes.ts
 <package root>` (and `--d3`) on 0.15.2 (25a56b3), next (54d1110) and the merge, each `bun run
 build:lib`. kB minified / kB gzip; the differences are the merge's, in gzip bytes. Rows within 3
 bytes of both columns are left out.
@@ -1209,7 +1209,7 @@ d3-geo and d3-geo-projection bundled as a site bundles them (`--d3`):
 - `/projections/<id>` entries carry their frame: `azimuthal-equal-area` grows from 1.6 to 1.8 kB
   gzip and `mollweide` from 1.3 to 1.6 (the formula and `core/frames.js`, which createProjection
   registers in), and under Vite a map page that loads two azimuthal maps later still adds at most
-  200 bytes to its first chunk (`tests/unit/projection-apis.spec.mjs`).
+  200 bytes to its first chunk (`tests/unit/projection-apis.spec.ts`).
 
 ## 0.15.2 and the split frames
 
@@ -1218,7 +1218,7 @@ each) is measured in `docs/bundling.md`, with the configuration that keeps it ou
 
 The formulas by which the view culling knows a map, registered one map at a time
 (`docs/cull-split.md`), measured on 0.15.2 (its `dist`, built at 25a56b3) and on the branch
-`t3/split-projection-frames` (`bun run build:lib`) with `bun tools/perf/entry-sizes.mjs <package root>`
+`t3/split-projection-frames` (`bun run build:lib`) with `bun tools/perf/entry-sizes.ts <package root>`
 as in the sections below, and again with `--d3`, which bundles d3-geo and d3-geo-projection as a
 site bundles them. The frame probes import `drawRegions` or `viewGeometry` from `/overlays` and
 register the frames of some maps (`registerProjectionFrame`, the core frames from `.` and the
@@ -1258,14 +1258,14 @@ Entries that change (d3 external; with d3 bundled in brackets):
 | `/overlays` viewGeometry | 29,899 / 11,983 | 28,809 / 11,467 | −516 (−452) | no formula |
 | `/overlays` createRegionPainter | 54,994 / 22,495 | 53,902 / 21,988 | −507 (−431) | no formula |
 
-Every other entry and import is the same size to the byte. `tests/unit/frame-split.spec.mjs`
+Every other entry and import is the same size to the byte. `tests/unit/frame-split.spec.ts`
 bundles `drawRegions` with the Equal Earth and orthographic frames and fails if another formula
 comes with it.
 
 ## 0.15.2 and the editor and projection APIs
 
 The entries and probes as in the section below, from 0.15.2 (25a56b3) and from the branch
-`t3/editor-projection-apis` with the editor and projection APIs of `docs/editor-api.md` (a4ca20a), with `bun tools/perf/entry-sizes.mjs <package root>`: d3 and every other
+`t3/editor-projection-apis` with the editor and projection APIs of `docs/editor-api.md` (a4ca20a), with `bun tools/perf/entry-sizes.ts <package root>`: d3 and every other
 dependency external, kB minified / kB gzip, the difference in gzip bytes. The probes `/editor VectorEditor`,
 `. projectionNames`, `. fitZoom`, `/projections registerExtendedProjections` and two of the 45 entries
 `/projections/<id>` were added to the tool; the pattern export `./projections/*` itself is measured through them.
@@ -1287,7 +1287,7 @@ dependency external, kB minified / kB gzip, the difference in gzip bytes. The pr
 
 Every other entry and import is within 3 bytes.
 
-With d3 bundled, as an application bundles it (`tools/perf/lazy-projections.mjs`, Vite 8.3.6, gzip / brotli
+With d3 bundled, as an application bundles it (`tools/perf/lazy-projections.ts`, Vite 8.3.6, gzip / brotli
 bytes): a map page that loads the two azimuthal maps later gains 841 / 761 bytes on its first screen with
 `registerExtendedProjections` in 0.15.2, 721 / 654 now, and 133 / 154 with the entries `/projections/<id>`, whose
 lazy chunks are 1,234 / 1,108 bytes against the catalogue's 7,202 / 6,273 (`docs/editor-api.md`).
@@ -1307,7 +1307,7 @@ first chunk; when it later imports `/projections` or `/editor` lazily, the d3-ge
 `VectorEditor`'s `geoContains` and `geoArea` and what they need) are emitted in the first chunk too. The
 lazy chunk then imports them from it.
 
-Measured with `bun tools/perf/lazy-projections.mjs` on the page above (first screen = main chunk and what it imports
+Measured with `bun tools/perf/lazy-projections.ts` on the page above (first screen = main chunk and what it imports
 statically; gzip / brotli bytes):
 
 | Lazy import | First screen grows by | Lazy chunks |
@@ -1351,14 +1351,14 @@ What helps:
    which the first screen still loads, as the table shows. It is worth doing for caching (d3-geo changes less often than
    the page) but not for the size of the first screen.
 
-`tests/unit/projection-apis.spec.mjs` builds these pages and holds the first and third observations: a lazy
+`tests/unit/projection-apis.spec.ts` builds these pages and holds the first and third observations: a lazy
 `/editor` adds more than 500 B gzip to the first screen with or without a d3-geo chunk, and under 150 B with the copy.
 
 ## 0.15.1 and 0.15.2
 
 Every entry of `package.json` and the imports below, bundled from 0.15.1 as installed from its
 release tarball (`dajiaohuang-orbcraft-0.15.1.tgz`, built at 0d79e97) and from 0.15.2 (next at
-e770445, `bun run build:lib`), with `bun tools/perf/entry-sizes.mjs <package root>` and the method
+e770445, `bun run build:lib`), with `bun tools/perf/entry-sizes.ts <package root>` and the method
 of the section "0.14.4 and 0.15.0" below. The probes `wrapSigned`, `normalizeCamera, invertPoint`
 and `/projections measureUnitBounds` were added to the tool for this release; the 0.14.4 column is
 the 0.14.4 tarball measured the same way. kB minified / kB gzip; the difference is 0.15.2 − 0.15.1
@@ -1397,14 +1397,14 @@ default quality; each version installed from its release tarball):
 | `.` wrapSigned | 122 B | 8,155 B | 122 B |
 | `.` normalizeCamera, invertPoint | 483 B | 8,481 B | 617 B |
 
-`tests/unit/shaking-0152.spec.mjs` bundles these and other imports from `dist` with Bun and Vite,
+`tests/unit/shaking-0152.spec.ts` bundles these and other imports from `dist` with Bun and Vite,
 d3 bundled, and fails if one of them carries a d3 projection or outgrows its bound.
 
 ## 0.15.0 and 0.15.1
 
 Every entry of `package.json` and the imports below, bundled from 0.15.0 as installed from its
 release tarball (`dajiaohuang-orbcraft-0.15.0.tgz`, built at f1cc5a5) and from 0.15.1 (next at
-3e1f2ff, `bun run build:lib`), with `bun tools/perf/entry-sizes.mjs <package root>` and the method
+3e1f2ff, `bun run build:lib`), with `bun tools/perf/entry-sizes.ts <package root>` and the method
 of the section below. The two probes `placeMapLabels` and `createRegionPainter` were added to the
 tool for this release. kB minified / kB gzip; the difference is in gzip bytes.
 
@@ -1425,7 +1425,7 @@ of lines, so it carries none of the new caps.
 
 Every entry of `package.json` and a few imports that sites make, bundled on 9dc971d (0.14.4) and on
 0.15.0 (next at 28060ce, after the cull parity fixes of `docs/cull-exact.md`), with
-`bun tools/perf/entry-sizes.mjs <checkout>` on each checkout's own `vite build`:
+`bun tools/perf/entry-sizes.ts <checkout>` on each checkout's own `vite build`:
 
 - each entry bundled alone as `export * from '<entry>'`, an import as `export {…} from '<entry>'`;
 - `Bun.build` (Bun 1.4.4), `minify: true`, target browser (`/server`: Node), ESM;

@@ -6,6 +6,6 @@ import type {GlslInverse} from '../types'
 export const inverse: GlslInverse = {
   id: 'eckert-4', camera: 'rotate', unitWidth: 5.3060017128,
   glsl: "float a=p.y*.753863307;if(abs(a)>1.)return false;\nfloat t=asin(a),ct=sqrt(max(0.,1.-a*a));\nfloat lambda=p.x/(.422238200*(1.+ct));\nif(abs(lambda)>3.14159265)return false;\nfloat phi=asin(clamp((t+a*(ct+2.))/3.57079633,-1.,1.));\nfloat c=cos(phi);v=vec3(c*cos(lambda),c*sin(lambda),sin(phi));return true;",
-  // Measured in headless Chromium (docs/proj-0180.md), rounded up; tests/unit/gpu-inverse-0158.spec.mjs holds it.
+  // Measured in headless Chromium (docs/proj-0180.md), rounded up; tests/unit/gpu-inverse-0158.spec.ts holds it.
   accuracy: {maxZoom: 14, pixels: 0.3, degrees: 0.006},
 }

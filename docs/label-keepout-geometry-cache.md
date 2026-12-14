@@ -26,7 +26,7 @@ position whose 14 px tall box meets a rectangle is passed over for the next of t
 positions (right/above, right/below, left/above, left/below), and a label with no position left
 is dropped, as one that collides with a label placed before it is. Touching an edge of a
 rectangle is not meeting it. Without `keepOut`, or with an empty list, every label is placed
-exactly as 0.15.0 placed it (`tests/unit/labels-keepout.spec.mjs`: 400 random sets, more than
+exactly as 0.15.0 placed it (`tests/unit/labels-keepout.spec.ts`: 400 random sets, more than
 20,000 placed labels). With rectangles, labels are placed exactly as the Arda atlas's own copy
 (`placeLabelsClear`) places them, which that copy can now give way to (600 random sets with the
 Arda control boxes, random boxes and slivers).
@@ -76,7 +76,7 @@ short lines in a few clusters (some at a pole or the antimeridian) with now and 
 300–3,300 points; it counts as `differs` the geometries of which d3 draws another path when every
 stretch is judged by itself (`viewRuns.on` false, an internal switch exported from no entry). On
 20 seeds of 400 views each (13 maps, about 2,240 crowds a seed), `wrong` and `differs` are 0.
-`tests/unit/view-runs.spec.mjs` runs 20 seeds of 26 views each, and a synthetic coastline of
+`tests/unit/view-runs.spec.ts` runs 20 seeds of 26 views each, and a synthetic coastline of
 49,000 points (about 2,000 short lines in clusters and fifteen of 300–1,500 points) under 36
 Mercator, orthographic and Equal Earth views; both compare the path d3 draws with the path of the
 whole geometry and with the path when every stretch is judged by itself, and require that runs

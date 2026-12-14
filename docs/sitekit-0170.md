@@ -145,11 +145,11 @@ quotation of the terms it relies on. These are findings for the sites' writers, 
 
 ## Sizes and modularity
 
-`./site` is a new entry for Node (`tools/perf/entry-sizes.mjs` measures it as Node, as /server and /bundler; one line
-there). Against ad5df2f, `tools/perf/entry-sizes.mjs`: 176 of 185 rows unchanged to the byte, every browser entry
+`./site` is a new entry for Node (`tools/perf/entry-sizes.ts` measures it as Node, as /server and /bundler; one line
+there). Against ad5df2f, `tools/perf/entry-sizes.ts`: 176 of 185 rows unchanged to the byte, every browser entry
 among them. Changed: `./bundler` 12,201 → 12,353 B gzip; its probes `precompressAssets` 1,035 → 1,180 B,
 `vercelBrotliRoutes` 498 → 518 B (the shared list and `extensionPattern`), the rest ±3 B of minifier noise. New:
-`./site` 11,180 B gzip in all; one function brings only its module (`tests/unit/shaking-0170-site.spec.mjs`):
+`./site` 11,180 B gzip in all; one function brings only its module (`tests/unit/shaking-0170-site.spec.ts`):
 `routeVercel`+`lintVercelConfig` 2,553 B, `checkVercelIgnore` 1,304 B, the licensing pair 1,562 B, `serveVercel`
 2,183 B, `runSmoke` 4,102 B. /bundler takes nothing of ./site. ./site loads `scripts/phone-perf.mjs` (./perf) at run
 time, only when a smoke test launches a browser, and depends on no new package (Playwright is the site's, as for
@@ -157,14 +157,14 @@ time, only when a smoke test launches a browser, and depends on no new package (
 
 ## Tests
 
-`tests/unit/site-0170.spec.mjs` (17 tests): source patterns; routing; the generated config passing its own lint on a
+`tests/unit/site-0170.spec.ts` (17 tests): source patterns; routing; the generated config passing its own lint on a
 precompressed build with `.bin` and an unhashed `/content`; each site mistake reported (extensions compressed but not
 routed, a rule twice, immutable without hash, a fallback over /data); grouping; `.vercelignore` rules and the
 `data`/`public/data` trap; `serveVercel` with and without Brotli, the fallback, 404 for data, an encoded `..`; the
 licensing template and check; checkers, registration, a throwing checker, `contentGuard` with `forbiddenFields`;
 `orbcraft-site` vercel/check/precompress from a site.config.mjs; `runSmoke` in headless Chromium (console error,
 HTTP 404, missing text, a custom check, screenshots, the browser closed) and with a browser that will not close (ended
-through ./perf). `tests/unit/shaking-0170-site.spec.mjs` for the entry boundaries. package.spec lists `site`.
+through ./perf). `tests/unit/shaking-0170-site.spec.ts` for the entry boundaries. package.spec lists `site`.
 
 ## Not done
 

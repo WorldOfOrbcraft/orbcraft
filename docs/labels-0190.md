@@ -110,21 +110,21 @@ labels use): a d3 `GeoProjection` type-checks as one, so pages drop `as unknown 
 names the readonly-pair function `labelProjector` returns. `regionLabelAnchors` takes a `RegionLabelSource`: a
 `Polygon` or `MultiPolygon` with readonly coordinates or not, or anything carrying one in `geometry` (a `Region`, a
 `Feature`; a null geometry has no anchor). `tests/types/labels-0190.ts` compiles under `--strict` without casts (run by
-`tests/unit/labels-0190.spec.mjs`). `RegionAnchorGenerator` is unchanged, so generators typed against it still fit.
+`tests/unit/labels-0190.spec.ts`). `RegionAnchorGenerator` is unchanged, so generators typed against it still fit.
 
 ## Proof
 
-`tests/unit/labels-0190.spec.mjs` (15 tests): the cache (still frames equal `layoutLabels`; a 60-frame pan of 4,000
+`tests/unit/labels-0190.spec.ts` (15 tests): the cache (still frames equal `layoutLabels`; a 60-frame pan of 4,000
 labels with validity and stability checked every frame; a label taking room another left; a globe turn falls back to
 full; sticky keeps candidates; skips and `every`; keep-out rectangles), the projection cache (the same requests over
 two 12-frame drags, projected again after a turn, other lines, a plain function, a clip extent), fallbacks (move,
 shrink into a 30 px gap, own candidates first, curved labels, region `around`), edges, convergence, limb, visible
 regions (plane and globe, both windings, a plain function, multipolygons) and the types.
-`tests/unit/shaking-0190-labels.spec.mjs`: the new modules come only with their own imports.
+`tests/unit/shaking-0190-labels.spec.ts`: the new modules come only with their own imports.
 
 ## Benchmarks
 
-`tests/unit/labels-perf-0190.spec.mjs`, Bun 1.4.4 on the development machine (Windows 10) while other agents ran
+`tests/unit/labels-perf-0190.spec.ts`, Bun 1.4.4 on the development machine (Windows 10) while other agents ran
 tests; sequences alternate five rounds, medians and p95 of 300 frames, ms. 10,000 point labels (eight candidates)
 panned 6 px × 2.5 px a frame on 1,600 × 1,000:
 
@@ -136,7 +136,7 @@ panned 6 px × 2.5 px a frame on 1,600 × 1,000:
 The incremental layout costs 55–60% of a full one and places more labels; what is left is per request (key lookup,
 the stable check, the on-canvas test), not per collision.
 
-`tools/perf/labels-0190.mjs`: Chromium 159 with the processor slowed four times, 1,200 × 800, 1,500 places and a 10°
+`tools/perf/labels-0190.ts`: Chromium 159 with the processor slowed four times, 1,200 × 800, 1,500 places and a 10°
 graticule on an equirectangular plane map dragged 60 frames, five rounds; the page builds the requests, lays them
 out and draws the text, as dune-atlas and nirn-atlas did on 0.17.0:
 
@@ -160,7 +160,7 @@ once 0.51, none on the canvas; `visibleRegionLabelCandidates` 1.66 per frame, on
 
 ## Sizes
 
-`tools/perf/entry-sizes.mjs`, before (`next` at 72473b7) and after, minified bytes / gzip:
+`tools/perf/entry-sizes.ts`, before (`next` at 72473b7) and after, minified bytes / gzip:
 
 | Import | before | after |
 |---|---|---|
@@ -178,7 +178,7 @@ once 0.51, none on the canvas; `visibleRegionLabelCandidates` 1.66 per frame, on
 `layoutLabels` is the same code (the gzip bytes differ by the chunk's name). The regions grow 273 B for `around` and
 Region/Feature sources; `graticuleLabelRequests` 2.0 kB for edges, convergence, limb and the reuse of a projection
 cache (inline in the function, which every caller of it now carries). The bounds of
-`tests/unit/shaking-0170-labels.spec.mjs` were raised by those amounts.
+`tests/unit/shaking-0170-labels.spec.ts` were raised by those amounts.
 
 ## Not done
 

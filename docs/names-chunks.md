@@ -64,7 +64,7 @@ Why constants and not an entry for each name (`/projections/<id>/name`) or `proj
   3.1.2. The test that holds every point and inverse to d3's, to the bit, is unchanged.
 - **Imports.** An entry `/projections/<id>` imports only `core/projection.js` (`registerProjection`),
   `core/frames.js` for a map with a frame, and d3. On a map page these are in the importer's chunk already,
-  so the entry is one chunk. `tests/unit/package-layout.spec.mjs` holds the module list.
+  so the entry is one chunk. `tests/unit/package-layout.spec.ts` holds the module list.
 - **What is unchanged.** `measureUnitBounds` and `measuredBounds` stay exported from `/projections` for custom
   definitions. `definition` is the same object as in `/projections`. The entries export `definition`,
   `register` and, for the eight maps with one, their frame.
@@ -220,7 +220,7 @@ What the threshold decides:
 - **The cost.** What a lazy feature uses of the merged parts is written where the merged part sits. That is +118
   B gzip on a galaxy page that uses little of d3, and +0 to +278 B in a lazy chunk where no d3 is on the first
   screen (the A–C rows). Under Rollup, unminified, lazy `/projections` puts 73 bytes of them in the first chunk
-  and lazy `/editor` 266 (`tests/unit/bundler-split.spec.mjs` holds them under 300).
+  and lazy `/editor` 266 (`tests/unit/bundler-split.spec.ts` holds them under 300).
 - **Above 100.** Every step adds 100–400 B to that first screen, while Stellaris and Solar gain nothing.
 
 The bundlers' own options:
@@ -283,7 +283,7 @@ All of this is released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.1
 
 ## Tests
 
-- **`tests/unit/names-chunks.spec.mjs`.**
+- **`tests/unit/names-chunks.spec.ts`.**
   - The constants are the table's objects.
   - Six names add at most their JSON's gzip to a Vite 8 page with `splitModules()`, and the table more than
     1.2 kB.
@@ -293,11 +293,11 @@ All of this is released in 0.15.4 (`docs/integration-contract.md`, "Added in 0.1
   - The three-feature page has a chunk of parts alone with `minPartSize: 0`, none with the default, and two
     requests for each feature.
   - `isSplitPart` and `splitSource` hold, and so does Evo's pattern.
-- **`tests/unit/bundler-split.spec.mjs`.**
+- **`tests/unit/bundler-split.spec.ts`.**
   - The bundle with the parts computes what d3 computes, under Rollup and Vite 8.
   - With `minPartSize: 0`, lazy `/projections` and `/editor` add no byte of d3 to the first screen.
   - With the default, they add at most 300 rendered bytes.
-- **`tools/perf/entry-sizes.mjs`.** It has the probes `. equalEarthName … robinsonName (six names)`,
+- **`tools/perf/entry-sizes.ts`.** It has the probes `. equalEarthName … robinsonName (six names)`,
   `. mollweideName`, `/projections/conic-conformal register` and `/projections/stereographic definition`.
 
 </details>

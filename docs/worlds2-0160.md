@@ -63,7 +63,7 @@ drawRegions(ctx, projection, countries, {seams: isSeamStep})
   shared drawing code a context whose `stroke` draws the outline kept for that path; `drawPlaneRegions`, for plane
   frames, has no seams and is unchanged). Fills are as before. `lock` with `isSeamEdge` keeps the seams straight in refinement, so the two sides still meet.
 
-Proof (`tests/unit/worlds2-antimeridian-0160.spec.mjs`): a layer written for the sphere as d3 reads it: two regions
+Proof (`tests/unit/worlds2-antimeridian-0160.spec.ts`): a layer written for the sphere as d3 reads it: two regions
 sharing a jagged border that crosses 180° (one with a lake across it, one with a vertex on 180 written as -180), a
 neighbour that does not cross, Antarctica as world-atlas writes it, an Arctic cap, an equatorial band round the whole
 globe with a hole across 180°, and a plain square. After the split: the audit finds nothing (the source fails it),
@@ -99,7 +99,7 @@ longitudes within asin(sin r / cos φ), split in two across the antimeridian and
 pole. Each is measured to its edges, as great-circle arcs on the sphere (as d3 draws them) and segments on the plane.
 `depth` keeps to one level of the hierarchy; ties go to the deeper, then later region, as `regionAt` picks.
 
-Proof (`tests/unit/worlds2-nearest-0160.spec.mjs`): closed forms (off a meridian edge: R asin(cos φ sin Δλ); across
+Proof (`tests/unit/worlds2-nearest-0160.spec.ts`): closed forms (off a meridian edge: R asin(cos φ sin Δλ); across
 the antimeridian; 1° from a polar cap at three longitudes) within a micrometre; 300 random points round three
 islands of a seed partition, on the sphere and the plane: the distance equals a brute-force minimum (each edge
 sampled at 400 points, then a golden-section search) within 1 mm and 1e-9 units, the region named lies at that
@@ -113,7 +113,7 @@ the Pacific null. The SCP atlas can replace the 16-direction ring search in `scr
 (the outline names no evidence; the full item does), in the item's field order, the times shared with the pack. The
 default (false) leaves them out as before: the outline of any pack is byte for byte what it was, and so is the outline
 with the option of a pack without datings. `fillContentOutline` brings the full items back, claims and all.
-Proof: `tests/unit/worlds2-outline-0160.spec.mjs`. The Continent atlas can pass `{relations: false, datings: true}` in
+Proof: `tests/unit/worlds2-outline-0160.spec.ts`. The Continent atlas can pass `{relations: false, datings: true}` in
 `scripts/build-content.ts` and read the disputed years on the chronicle page from the outline.
 
 ## #82 Moving a partition into another frame (`/content/transform`)
@@ -130,7 +130,7 @@ end (by x, then y) so that both sides of a shared edge get the same numbers (`de
 same numbers gives the same vertices on both sides. A point the transform has no place for is refused. A result that
 crosses the antimeridian goes through `splitLayerAtAntimeridian` next.
 
-Proof (`tests/unit/worlds2-transform-0160.spec.mjs`): 2,000 random edges densified both ways alike; a Continent-like
+Proof (`tests/unit/worlds2-transform-0160.spec.ts`): 2,000 random edges densified both ways alike; a Continent-like
 map (a neat-line box of 36 × 28 units, a coast, 24 seeds) moved onto a sphere through a `local-plane` frame link
 (azimuthal equidistant, 100 km a unit): the audit finds nothing, shared edges are single arcs of the topology, the
 drawn edges (great-circle arcs between moved vertices) lie within 2.3 m of where the plane's straight lines go (7.2 km
@@ -155,7 +155,7 @@ the planar graph the partition is traced from; walking in from outside, crossing
 side is in the block, and a face's owner is its block when it has one in its mask. Without `fixed`, the layer is
 byte for byte what it was.
 
-Proof (`tests/unit/worlds2-seeds-fixed-0160.spec.mjs`): the coast of the 0.16.0 seeds test with three blocks (one of
+Proof (`tests/unit/worlds2-seeds-fixed-0160.spec.ts`): the coast of the 0.16.0 seeds test with three blocks (one of
 the mask's own islands, an inland hexagon, a rectangle over the coast that joins a seed region): the audit finds
 nothing; the regions add up to the box and the land regions to the land mask within 1e-9; the island block is the
 island (its vertices, plus where sea borders meet its coast) and the hexagon its own area within 1e-9; 6,000 points
@@ -176,7 +176,7 @@ const placed = placeMapLabels(pointLabels, width, height, {keepOut: [...controls
 
 `labelBoxes` is an array the painter appends the box of each label it places to (left, top, right, bottom in the
 units of `labelKeepOut`, the box it tests for overlaps). Nothing else changes: the same labels, the same result.
-Proof (`tests/unit/worlds2-labels-0160.spec.mjs`): 40 maps of 30 regions and 60 points: the painter places the same
+Proof (`tests/unit/worlds2-labels-0160.spec.ts`): 40 maps of 30 regions and 60 points: the painter places the same
 labels with and without the array, one box for each, centred on its text; no point label placed with the boxes as
 keep-out meets a region label (over 1,000 point labels and 400 region labels), while more than 100 do without.
 Either order now works: point labels first (`mapLabelBoxes` into `labelKeepOut`, docs/worlds-0160.md) or regions
@@ -198,16 +198,16 @@ Only an id that is neither registered nor one of the nine maps known without the
 the azimuthal equal-area, azimuthal equidistant, stereographic and gnomonic maps) throws. The SCP atlas awaits
 `register()` before `matchZoom(projection, next, ...)`, which works for `next`; a throw there means `projection`, the
 map it comes from, was not registered (a lazy map read from the URL before its module came): pass the definitions it
-holds instead of ids. Proof (`tests/unit/worlds2-matchzoom-0160.spec.mjs`): four lazy maps, before and after
+holds instead of ids. Proof (`tests/unit/worlds2-matchzoom-0160.spec.ts`): four lazy maps, before and after
 `register()`, both ways round: the definition gives the zoom the registered id gives, and there and back is the zoom
 it started from.
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` (and `--d3`) against `next` at 497727f: 144 of 157 rows are the same to the byte;
+`bun tools/perf/entry-sizes.ts` (and `--d3`) against `next` at 497727f: 144 of 157 rows are the same to the byte;
 every `.js` file of `dist/` but four (`content/outline.js`, `content-seeds.js`, `overlays/regions.js`, and
 `overlays/regionDraw.js`, whose only change is one more name in its export list) is byte-identical, and the three new
-entries are new files that `/content` does not re-export (`tests/unit/shaking-0160-worlds2.spec.mjs`).
+entries are new files that `/content` does not re-export (`tests/unit/shaking-0160-worlds2.spec.ts`).
 `drawPlaneRegions` is 9,002 B minified as before (the 0.15.8 test holds it to 0.15.7's 9,047). What grows, and why
 (gzip):
 
@@ -224,9 +224,9 @@ entries are new files that `/content` does not re-export (`tests/unit/shaking-01
 ## Files
 
 New: `src/content/antimeridian.ts`, `src/content/nearest.ts`, `src/content/transform.ts`, seven tests
-(`worlds2-*-0160.spec.mjs`, `shaking-0160-worlds2.spec.mjs`) and this file. Changed: `src/content/seeds.ts` (blocks),
+(`worlds2-*-0160.spec.ts`, `shaking-0160-worlds2.spec.ts`) and this file. Changed: `src/content/seeds.ts` (blocks),
 `src/content/outline.ts` (`datings`), `src/overlays/regions.ts` and `src/overlays/regionDraw.ts` (`seams`,
-`labelBoxes`), `package.json` (three exports), `tests/browser/package.spec.mjs` (the new entries in its list),
+`labelBoxes`), `package.json` (three exports), `tests/browser/package.spec.ts` (the new entries in its list),
 `docs/entry-sizes.md`.
 
 </details>

@@ -15,8 +15,8 @@
 
 以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
-Branch `lib-topology-0200` from `next` (e1c9717). Tests: `tests/unit/topology-0200.spec.mjs` (15). Site comparisons
-and benchmarks: `bun tools/perf/topology-0200.mjs` (reads the sites' built region files, writes nothing).
+Branch `lib-topology-0200` from `next` (e1c9717). Tests: `tests/unit/topology-0200.spec.ts` (15). Site comparisons
+and benchmarks: `bun tools/perf/topology-0200.ts` (reads the sites' built region files, writes nothing).
 
 | Need | Change | Evidence |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ and benchmarks: `bun tools/perf/topology-0200.mjs` (reads the sites' built regio
   and JSON otherwise.
 - `onPoleSnap` reports every snap; `poleSnap` is a plain tolerance.
 
-## Sizes (`tools/perf/entry-sizes.mjs`, minified bytes before → after)
+## Sizes (`tools/perf/entry-sizes.ts`, minified bytes before → after)
 
 Only probes that import a changed function moved: `/content` (export *) 157,807 → 158,992; `encodeRegionLayers,
 decodeRegionLayers` 13,645 → 13,673; `seedPartition` 19,917 → 19,931; `splitAtAntimeridian` 4,137 → 4,564;

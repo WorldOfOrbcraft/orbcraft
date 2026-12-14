@@ -25,6 +25,7 @@ def run(command, cwd, **kwargs):
 def main():
     repo, slug, project, scope, output, root, *paths = sys.argv[1:]
     root, output = Path(root).resolve(), Path(output).resolve()
+    run(['bun', 'run', 'build:runtime'], Path(__file__).resolve().parents[1])
     output.mkdir(exist_ok=True, parents=True)
     archive = output / 'data.tar.gz'
     with tarfile.open(archive, 'w:gz', compresslevel=1) as tar:

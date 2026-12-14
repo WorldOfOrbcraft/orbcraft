@@ -98,11 +98,11 @@ result also counts `culledPaths`. A site that wraps `paintMapGeometry` (Evo's
 ## Proof
 
 - d3 draws the same path, command for command, of every geometry and of what `viewGeometry`
-  leaves of it: 64,000 seeded views (`tests/unit/frame-corpus.mjs`; 512,000 lines and 256,000
+  leaves of it: 64,000 seeded views (`tests/unit/frame-corpus.ts`; 512,000 lines and 256,000
   polygons, a third of them with holes or several parts) of all thirteen maps, turned any way,
   at precisions 0, 0.1, 0.7, √½, 2, 4 and 20, with the canvas off the map or the edge of a
   globe across it, and clip circles set by hand in one view of eight. 650 such views are a unit
-  test (`tests/unit/frame-maps.spec.mjs`), with 260 more views in which no point of a cap said
+  test (`tests/unit/frame-maps.spec.ts`), with 260 more views in which no point of a cap said
   to lie beyond a side projects into the rectangle.
 - Each of 21 rules of the new code, weakened in turn, fails a unit test: the probe tolerance,
   azimuthal maps only under a clip circle, the gnomonic circle under a quarter turn, the reach a

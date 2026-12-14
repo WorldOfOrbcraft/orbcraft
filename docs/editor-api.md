@@ -134,7 +134,7 @@ const mollweideName: ProjectionName // 0.15.4: one constant for each id, the tab
 ```
 
 Plain data: bundled alone (Bun or Vite, d3 within reach) it is the names and nothing else, 1.5 kB gzip, no d3
-(`tests/unit/projection-apis.spec.mjs` holds it to the size of the data as JSON plus 120 bytes under Vite, 260 under
+(`tests/unit/projection-apis.spec.ts` holds it to the size of the data as JSON plus 120 bytes under Vite, 260 under
 Bun, which names each constant, and to no `Math.`). A page that names a few projections imports their constants
 (`equalEarthName`, `mollweideName`, …) and carries those alone (`docs/names-chunks.md`).
 A unit test holds it equal to `projectionCatalog`. The sites' own lists (Azeroth's `projectionChoices`, Arda's) can
@@ -173,7 +173,7 @@ register() // as registerExtendedProjections(['azimuthal-equal-area'])
 ```
 
 `package.json` has one pattern export, `"./projections/*"` → `./dist/projections/by-id/*.js` with types beside it,
-which matches exactly the 45 ids of `extendedProjectionIds` (`tests/unit/package-layout.spec.mjs`). Each module
+which matches exactly the 45 ids of `extendedProjectionIds` (`tests/unit/package-layout.spec.ts`). Each module
 exports `definition` (the very object `/projections` holds, so registering a projection both ways is one
 registration) and `register()`. The eight maps whose formula the view culling knows (`docs/cull-split.md`:
 stereographic, the azimuthal equal-area and equidistant, gnomonic, sinusoidal, Mollweide, Eckert IV, Robinson)
@@ -194,7 +194,7 @@ to the bit. `geoProjection` is in the importer already wherever a core projectio
 Mercator still take their d3-geo functions from the importer's d3-geo; the projections of d3-geo-projection take
 `geoProjection` and, for a few, other raw functions of d3-geo.
 
-Measured with `bun tools/perf/lazy-projections.mjs` (Vite 8.3.6, minified, d3 bundled; a page with
+Measured with `bun tools/perf/lazy-projections.ts` (Vite 8.3.6, minified, d3 bundled; a page with
 `createProjection`, `invertPoint`, `panCamera`, `geoPath` and the graticule that loads the two azimuthal maps
 later; gzip / brotli bytes):
 

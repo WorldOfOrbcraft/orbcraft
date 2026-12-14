@@ -116,18 +116,18 @@ With `addOn: 'click'` the draw tools add on release, and only when the pointer m
 
 ## Proof
 
-- `tests/unit/editing.spec.mjs` (26 tests, one for the hook): every command on deep-frozen input with undo → the same array and redo →
+- `tests/unit/editing.spec.ts` (26 tests, one for the hook): every command on deep-frozen input with undo → the same array and redo →
   the same result, untouched features shared; rejections; history limit; rotation checked against the analytic
   quarter turn about the pole and against d3's `geoDistance` and `geoArea`; arc intersection against analytic
   cases (the great circle through (±60, 60) reaches 73.9° at longitude 0); winding against `geoArea`; snapping on
   Mercator and a globe (an arc's middle at atan(tan 50° / cos 40°)); the far side of a globe not picked.
-- `tests/browser/editing.spec.mjs` (6 tests) drive `demo/editing.ts` with real mouse events: on Mercator and on a
+- `tests/browser/editing.spec.ts` (6 tests) drive `demo/editing.ts` with real mouse events: on Mercator and on a
   globe, draw a line and a polygon, drag a vertex, undo (exact), redo, undo everything; a point on the far side
   of a globe cannot be selected but can on Mercator; on a plan (`?surface=plane`) a polygon and a line in plan units
   with no vertex added along the edges, a point snapped onto a straight edge, a polygon dragged by translation and
   undone exactly; with `?addOn=click`, on the sphere and on the plane, a drag pans the view and adds nothing, clicks
   (one with 2 px of jitter) add vertices where they are let go, and the hover is told.
-- `tests/unit/editing-plane.spec.mjs` (13 tests): every command on a plane with undo and redo, translation, no range
+- `tests/unit/editing-plane.spec.ts` (13 tests): every command on a plane with undo and redo, translation, no range
   but finite, winding as the sphere's for a small ring, straight self-intersection, snapping and picking through
   geoIdentity, the editor on a plane, click versus drag, cancel, hover notifications apart from `subscribe`.
 

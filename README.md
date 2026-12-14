@@ -4,6 +4,12 @@
 
 [全库手册](docs/README.md) · [集成契约](docs/integration-contract.md) · [版本记录](docs/releases.md) · [素材与第三方声明](NOTICE.md)
 
+## 从源码开发
+
+1. 在仓库根目录运行 `bun install --frozen-lockfile`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
+2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
+3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、`tsconfig.tools.json` 列出的性能工具和 `tsconfig.browser.json` 列出的浏览器测试。其余基准和测试由 Bun 或 Playwright 转译执行。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
+
 ## 安装 0.22.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
@@ -73,4 +79,4 @@ bun run dev
 | 已有当前构建 | `bun run test:built`，或单独用 `test:unit`、`test:browser` |
 | 修改 Rust 内核 | 地形、模拟与[批处理内核](docs/simulation.md)用 `bun run build:kernels`，图谱用 `bun run build:graph`。同步提交源码、WASM 与摘要。 |
 
-若安装时报 `failed applying patch file`，先用 `bun tools/bun-cache.mjs` 检查硬链接缓存。确认损坏后用 `bun tools/bun-cache.mjs --fix` 清理受影响副本，再安装。外部宿主另按[兼容步骤](docs/integration-contract.md)处理 iTowns。
+若安装时报 `failed applying patch file`，先用 `bun tools/bun-cache.ts` 检查硬链接缓存。确认损坏后用 `bun tools/bun-cache.ts --fix` 清理受影响副本，再安装。外部宿主另按[兼容步骤](docs/integration-contract.md)处理 iTowns。

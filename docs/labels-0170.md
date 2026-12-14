@@ -103,7 +103,7 @@ All of these are plain functions and interfaces; a third party adds one without 
 
 ## Proof
 
-`tests/unit/labels-0170.spec.mjs`:
+`tests/unit/labels-0170.spec.ts`:
 
 - **The old point layout is a special case.** With `placeMapLabels`'s four places as candidates, `gap: 4`,
   `padding: 2`, 14 px boxes, `layoutLabels` places the same labels at the same places (to 1e-9 px, the centre and back)
@@ -130,7 +130,7 @@ All of these are plain functions and interfaces; a third party adds one without 
 
 ### Benchmarks
 
-`tests/unit/labels-perf-0170.spec.mjs`, Bun 1.4.4 on the development machine (Windows 10), median of 5 after a
+`tests/unit/labels-perf-0170.spec.ts`, Bun 1.4.4 on the development machine (Windows 10), median of 5 after a
 warm-up, 10,000 labels 20–80 px wide at random:
 
 | Canvas | Placed | `placeMapLabels` (4 places, row buckets) | `layoutLabels` grid, same 4 places | same over a list index (every box against every box kept, as the region painter and `graticuleLabels` do) | `layoutLabels` grid, 8 places, two kinds and 7 priorities | 8 candidates × 10,000 generated |
@@ -144,9 +144,9 @@ candidate costs in two typed arrays reused across calls and allocates one object
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs --json` with `./labels` in the exports and without it (same source, two builds): all
+`bun tools/perf/entry-sizes.ts --json` with `./labels` in the exports and without it (same source, two builds): all
 184 existing entries and probes have the same minified and gzip bytes. The new entry, bundled whole: 13,798 B min,
-6,271 B gzip. What an import takes (`tests/unit/shaking-0170-labels.spec.mjs`, Bun minify, gzip 9):
+6,271 B gzip. What an import takes (`tests/unit/shaking-0170-labels.spec.ts`, Bun minify, gzip 9):
 
 | Import from `./labels` | min B | gzip B |
 |---|---:|---:|
@@ -187,8 +187,8 @@ candidate costs in two typed arrays reused across calls and allocates one object
 
 ## Files
 
-`src/labels/{index,layout,candidates,regions,graticule}.ts`, `package.json` (one export), `tests/browser/package.spec.mjs`
-(the entry in its list), `tests/unit/labels-0170.spec.mjs`, `tests/unit/labels-perf-0170.spec.mjs`,
-`tests/unit/shaking-0170-labels.spec.mjs`, this file.
+`src/labels/{index,layout,candidates,regions,graticule}.ts`, `package.json` (one export), `tests/browser/package.spec.ts`
+(the entry in its list), `tests/unit/labels-0170.spec.ts`, `tests/unit/labels-perf-0170.spec.ts`,
+`tests/unit/shaking-0170-labels.spec.ts`, this file.
 
 </details>

@@ -153,7 +153,7 @@ drawing with `createRegionPainter(layer)` instead, which takes a `RegionLayer` a
 
 ## Benchmarks
 
-`bun tools/perf/interact.mjs` (Windows 10, Bun 1.4.4, Chromium of Playwright; µs per call):
+`bun tools/perf/interact.ts` (Windows 10, Bun 1.4.4, Chromium of Playwright; µs per call):
 
 | What | Data | This line | Before / by hand |
 |---|---|---:|---:|
@@ -185,7 +185,7 @@ drawing with `createRegionPainter(layer)` instead, which takes a `RegionLayer` a
 
 ## Sizes
 
-Every entry and probe of `tools/perf/entry-sizes.mjs`, ad5df2f against this branch (`bun run build:lib` on each),
+Every entry and probe of `tools/perf/entry-sizes.ts`, ad5df2f against this branch (`bun run build:lib` on each),
 minified / gzip kB. Of the 184 rows both have, 175 (external d3; 176 with `--d3`) are the same to within 3 B gzip and
 2 B minified, `mountMapView` to the byte; `drawRegions`, `featurePaths`, `viewGeometry` and the frame probes are among
 them. The rest, and the 9 new rows:
@@ -217,7 +217,7 @@ them. The rest, and the 9 new rows:
 - `serveMapRaster` +91 and `createMapRaster` +13: line hits with a tolerance (`hitPath`), and the tolerance sent.
 - `./overlays` grows by what it now exports (`export *`): the pickers and `borderClasses`.
 
-`tests/unit/shaking-0170-interact.spec.mjs` proves the separation: `mountMapView`, `prepareMapCanvas`, `mapPath`,
+`tests/unit/shaking-0170-interact.spec.ts` proves the separation: `mountMapView`, `prepareMapCanvas`, `mapPath`,
 `fitCamera`, `planeCameras` and `afterFirstPaint` carry no controller; the controller carries no gestures and no d3;
 `mapCameras` carries neither; the gestures carry no controller and no d3; `drawRegions`, `drawPlaneRegions`,
 `viewGeometry` and `featurePaths` carry no hit test and no border classes; `pickLine`/`pickPoint` carry neither the
@@ -227,22 +227,22 @@ no classifying.
 ## Checks
 
 `bun run check` exit 0, `bun run build:lib` exit 0, `bun run test:unit` exit 0 (1410 tests, 128 files; exit codes
-recorded one by one). New tests: `tests/unit/interact-0170.spec.mjs` (camera models; the controller's pan, zoom,
+recorded one by one). New tests: `tests/unit/interact-0170.spec.ts` (camera models; the controller's pan, zoom,
 transitions, anchored animated zoom, reduced motion, fit, the antimeridian, fling and its stops, model switch; the
 gestures on a stand-in element — drag exact to the pixel, pinch about the middle, wheel and its settling, keys, tap,
 hover, double tap, a gesture of one's own and detaching; `pickPoint`, `pickLine`, `screenLines`, `pickFirst`,
-`pickNearest`, `regionPicker`, `hitPath`; border classes on a plane and on a globe), `shaking-0170-interact.spec.mjs`,
-and in `render-raster-0160.spec.mjs` a line picked in the Worker within its tolerance (its stand-in context now resets
+`pickNearest`, `regionPicker`, `hitPath`; border classes on a plane and on a globe), `shaking-0170-interact.spec.ts`,
+and in `render-raster-0160.spec.ts` a line picked in the Worker within its tolerance (its stand-in context now resets
 its transform and keeps it in `save`/`restore`, as a canvas does, which the Worker's pick now relies on).
 
-`node tools/weakenings.mjs` and the frame corpus were not run: this line does not touch the view culling,
+`node tools/weakenings.ts` and the frame corpus were not run: this line does not touch the view culling,
 `drawRegions` or `featurePaths` (the painter's culling and paths are the same code; only which arcs go into a border
 path, and under which cache key, depends on the classes).
 
 ## Files outside this line's own
 
-`package.json` (two entries, `./view/interact` and `./overlays/pick`), `tests/browser/package.spec.mjs` (the two
-entries in the list imported in Node and Bun), `tools/perf/entry-sizes.mjs` (seven probes), `tools/perf/interact.mjs`
+`package.json` (two entries, `./view/interact` and `./overlays/pick`), `tests/browser/package.spec.ts` (the two
+entries in the list imported in Node and Bun), `tools/perf/entry-sizes.ts` (seven probes), `tools/perf/interact.ts`
 (new). `src/overlays/index.ts` re-exports the pickers and `borderClasses`. No label file was touched.
 
 ## Sites

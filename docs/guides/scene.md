@@ -17,7 +17,7 @@ console.log(surface.length())
 
 ## 检查 GPU 开销
 
-在仓库根目录运行 `rtk bun tools/perf/gpu.mjs --chrome`。先看输出的 `device`，确认 Chrome 实际使用的显卡。省略 `--chrome` 使用 Playwright 的 Chromium。软件渲染会降低分辨率和批量大小，只在设备、浏览器、分辨率和批量大小相同时比较耗时。
+在仓库根目录运行 `rtk bun tools/perf/gpu.ts --chrome`。先看输出的 `device`，确认 Chrome 实际使用的显卡。省略 `--chrome` 使用 Playwright 的 Chromium。软件渲染会降低分辨率和批量大小，只在设备、浏览器、分辨率和批量大小相同时比较耗时。
 
 基准分别绘制纯色球体、地形、四层叠加、地形加四层叠加。每组预热 4 批，取 13 批的中位数。每批末尾读回一个像素，`medianMs` 包含 CPU 提交与同步成本。图像摘要取自最后一帧。四叉树的 `lodCpuMs` 单独计量网格选择与创建，未包含绘制；计时为零表示低于时钟精度。
 

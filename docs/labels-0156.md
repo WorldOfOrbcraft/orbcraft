@@ -16,9 +16,9 @@
 以下保留原有说明、来源或实验条件。请按记录中的版本解读。
 
 Line `labels-0156`, from `next` at ca94858 (0.15.5). Issues #54, #55, the labels of #56, #50 and #52.
-Files: `src/guides/graticule.ts`, `src/editor/controller.ts`; tests `tests/unit/graticule-labels-0156.spec.mjs`,
-`tests/unit/editing-keep-selection-0156.spec.mjs`, `tests/unit/shaking-0156-labels.spec.mjs`, the 0.15.5 copy
-`tests/unit/fixtures/graticule-0155.ts`, and three expectations of `tests/unit/graticule-labels-0155.spec.mjs`
+Files: `src/guides/graticule.ts`, `src/editor/controller.ts`; tests `tests/unit/graticule-labels-0156.spec.ts`,
+`tests/unit/editing-keep-selection-0156.spec.ts`, `tests/unit/shaking-0156-labels.spec.ts`, the 0.15.5 copy
+`tests/unit/fixtures/graticule-0155.ts`, and three expectations of `tests/unit/graticule-labels-0155.spec.ts`
 changed for the two changes of behaviour below.
 
 ## `graticuleLabels`
@@ -70,7 +70,7 @@ off the canvas, where the page drops it as it drops any label off its canvas.
   line for each multiple of its zoom's steps; it can pass one `graticule({step: [10, 10]})` and `step` instead.
 - The result is still in the order of `lines`.
 
-Proof in `graticule-labels-0156.spec.mjs`:
+Proof in `graticule-labels-0156.spec.ts`:
 
 - **Evo, 5,040 views** (Equal Earth, Natural Earth, Mercator, equirectangular, orthographic, azimuthal equidistant;
   12 centres in longitude × 7 latitudes × 10 zooms; the 30° graticule below zoom 3, the 10° one from 3): Evo's rule,
@@ -100,7 +100,7 @@ those named above: #54 (labels nowhere left out under `both`), #55 (touching box
 
 ## Sizes
 
-Bundled as `tools/perf/entry-sizes.mjs` does (d3 external), 0.15.5 = ca94858's `build:lib`, bytes minified / gzip:
+Bundled as `tools/perf/entry-sizes.ts` does (d3 external), 0.15.5 = ca94858's `build:lib`, bytes minified / gzip:
 
 | Entry or import | 0.15.5 | 0.15.6 line | Δ |
 | --- | ---: | ---: | ---: |
@@ -110,7 +110,7 @@ Bundled as `tools/perf/entry-sizes.mjs` does (d3 external), 0.15.5 = ca94858's `
 | `/editor VectorEditor` | 20,206 / 7,195 | 20,259 / 7,217 | +53 / +22 |
 | `./react/editor` | 20,593 / 7,353 | 20,646 / 7,378 | +53 / +25 |
 
-Every other entry and probe is the same size. `shaking-0156-labels.spec.mjs` holds `/guides graticule`,
+Every other entry and probe is the same size. `shaking-0156-labels.spec.ts` holds `/guides graticule`,
 `graticule, graticuleText`, `terminator, nightHemisphere`, `scaleBar`, and `/editor createEditState, execute, undo,
 redo` and `pickFeature, snapPointer` to their 0.15.5 bytes and proves they carry none of the new code.
 

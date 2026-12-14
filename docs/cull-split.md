@@ -75,7 +75,7 @@ register.
   The formulas of the core five are d3-geo's own raw projections. Those of the four azimuthal maps
   of the catalogue are the raw functions on which the catalogue writes those maps with d3's
   `geoProjection` (`src/projections/azimuthal.ts`, d3-geo 3.1.2 operation for operation, so d3's
-  numbers to the bit: `tests/unit/frame-maps.spec.mjs` compares them with d3's raw projections),
+  numbers to the bit: `tests/unit/frame-maps.spec.ts` compares them with d3's raw projections),
   not d3's functions, so that a lazy `/projections/<id>` takes none of d3's azimuthal code into
   the importer's chunk of d3-geo; a map d3 makes itself is known by them all the same, since a
   map is known by the points it gives, not by the identity of its formula. Sinusoidal, Mollweide,
@@ -85,7 +85,7 @@ register.
 
   Each of the eight lives with the definition that carries it, in `src/projections/by-id/<id>.ts`,
   so `register()` of `/projections/<id>` registers that map's frame and its bundle carries that
-  formula and no other (`tests/unit/frame-split.spec.mjs`).
+  formula and no other (`tests/unit/frame-split.spec.ts`).
 
 ## What the culling does
 
@@ -105,13 +105,13 @@ its 35.0 million line and ring points where the frames give it 16.9 million.
 Registering a frame is a statement that the formula has its shape: the culling leaves out what
 the formula puts beyond the rectangle, so a frame whose formula does not have the shape (or that
 another map happens to match at the ten points) can make the culling leave out what d3 draws. An
-optional frame is not proof of a working integration: `tests/unit/frame-maps.spec.mjs` samples
+optional frame is not proof of a working integration: `tests/unit/frame-maps.spec.ts` samples
 the formulas of the thirteen library frames for their shape, and nothing checks a frame a site
 writes itself.
 
 ## Proof
 
-- `tests/unit/frame-corpus.mjs`, all thirteen frames registered, 20 seeds each, on this branch,
+- `tests/unit/frame-corpus.ts`, all thirteen frames registered, 20 seeds each, on this branch,
   on 0.15.2's source (25a56b3) and on this branch with no frame registered (`FRAMELESS=1`):
 
   | corpus | views | geometries | different from d3: 0.15.2 / split / no frame |
@@ -125,12 +125,12 @@ writes itself.
 
   Every count the corpus keeps (lines gone and parted, polygons left out and thinned, points
   given, views framed, crowds, `differs`) is the same on this branch as on 0.15.2, seed for seed.
-- `tests/unit/frame-split.spec.mjs`: nothing is registered at first; `createProjection`,
+- `tests/unit/frame-split.spec.ts`: nothing is registered at first; `createProjection`,
   `registerProjection`, `registerExtendedProjections` and `registerProjectionFrame` register
   what they should; the corpus with no frame registered draws as d3 does; a bundle of
   `drawRegions` with the Equal Earth and orthographic frames carries no other formula, and one
   with all thirteen carries them all; every catalogue definition with a frame is the map of it.
-- `tests/browser/view.spec.mjs` makes its maps with d3 and registers their frames, as a site
+- `tests/browser/view.spec.ts` makes its maps with d3 and registers their frames, as a site
   that does so registers them; it gives d3 what 0.15.2 gave it (`globe, whole` 195,837 of 382,616
   positions).
 - Weakened one at a time, 15 of 17 rules fail the unit tests: the shape taken from the frame, the
@@ -141,12 +141,12 @@ writes itself.
   gnomonic frame declared pseudocylindrical and the Equal Earth definition without its frame. Two
   survive, as they survive on 0.15.2's sources: the relative room `ROOM` on s and f, and the
   azimuthal reach a millionth of a radian beyond the clip circle (`from = low`). Neither rule
-  changed here. Since then each is held by a test, and `bun tools/weakenings.mjs` makes these
+  changed here. Since then each is held by a test, and `bun tools/weakenings.ts` makes these
   weakenings and four more again (`docs/frames-0154.md`).
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` has three frame probes for `drawRegions` and `viewGeometry`
+`bun tools/perf/entry-sizes.ts` has three frame probes for `drawRegions` and `viewGeometry`
 (docs/entry-sizes.md, "0.15.2 and the split frames"). With d3 bundled as a site bundles it, a
 site that registers Equal Earth and orthographic bundles 823 bytes (385 gzip) less with
 `drawRegions` than 0.15.2, one that registers equirectangular alone 860 (399) less, and one that
@@ -161,9 +161,9 @@ These are the numbers of the split alone, on 0.15.2's culling. The split and the
 Azeroth measured in its map chunk (`viewGeometry` +1,223, `caps` +993, `viewShare` 760, `frames`
 336 bytes minified). The tables and the share of the sphere that the cost work added to
 `viewGeometry` are most of it. `docs/frames-0154.md` measures it module by module
-(`tools/perf/chunk-modules.mjs`) and takes 0.9 kB of it back.
+(`tools/perf/chunk-modules.ts`) and takes 0.9 kB of it back.
 
-Azeroth's map chunk measured the same way (`bun tools/perf/chunk-modules.mjs --probe='azeroth map'`, minified /
+Azeroth's map chunk measured the same way (`bun tools/perf/chunk-modules.ts --probe='azeroth map'`, minified /
 gzip bytes): 0.15.3 44,633 / 17,264, 0.15.4 45,999 / 17,891, 0.15.5 48,080 / 18,746, 0.15.8 49,345 / 19,229,
 0.15.9 (lib-bundle) 49,182 / 19,132. What grew after 0.15.4 is the culling's fixes and features of each release
 (transverse Mercator +549 B in 0.15.5, the canvas culling of #68 +327 B in 0.15.8); 0.15.9 takes 97 B gzip back

@@ -52,7 +52,7 @@ the two kinds of writer share.
   they are values, not coordinates, and a site that passes coordinates to `writeDelimited` (Homo's CSV does) writes
   `r.longitude || 0` if it wants 0.
 
-### Evidence (`tests/unit/data-points-write-0155.spec.mjs`)
+### Evidence (`tests/unit/data-points-write-0155.spec.ts`)
 
 - Homo's 2,000 random tables (the generator of its `.local/round11/exportcmp.mjs`) and its edge cases, through Homo's
   export code with 0.15.4's writers (`tests/unit/fixtures/pointWriters-0154.ts`, the file at `fb961e9`) and with
@@ -63,7 +63,7 @@ the two kinds of writer share.
   library has always written (`&#13;`, `&#9;`, `&#10;`); `readKml` and `readGpx` give back the same features.
 - Homo's own fixture (not in this repository: 54 cases, 36 non-empty exports, 40 rows, run from Homo's checkout):
   all 36 are identical to 0.15.4, and the point writers identical to the full ones.
-- The existing round trips (`data-points-write.spec.mjs`) read back -0 coordinates as 0.
+- The existing round trips (`data-points-write.spec.ts`) read back -0 coordinates as 0.
 - A Bun bundle of the point writers holds no `<outerBoundaryIs>`, `<MultiGeometry>`, `<trkseg>`, `<rte>` or
   `<LinearRing>` and is more than 400 B gzip and brotli smaller; the readers alone carry no writer.
 
@@ -155,7 +155,7 @@ Not done, and why:
 | `/geodesy sphereDistance` | 530 / 354 / 331 | 530 / 356 / 331 | +2 |
 | `/geodesy triaxialGeodesicDirect, triaxialGeodesicInverse` | — | 4,161 / 1,726 / 1,529 | new |
 
-`tests/unit/triaxial-0155.spec.mjs` bundles `dist` and checks that `distortion`, `localFrame`, `scaleBar`,
+`tests/unit/triaxial-0155.spec.ts` bundles `dist` and checks that `distortion`, `localFrame`, `scaleBar`,
 `tissotIndicatrices`, `Ellipsoid`, `sphereDistance` and `geodesicPolygonArea` imported by name carry none of the new
 code, and that the new functions bring it.
 

@@ -78,14 +78,14 @@ a ring must lie more than 2·10⁻⁶ rad from the circle.
   it, at 0 differences: `runCorpus` 20 seeds × 64,000 views (1.28 million views, 10 million lines,
   5 million polygons), `runPolarCorpus` 20 seeds × 100,000 views plain and 20 × 100,000 with
   sharpness 0.6 (48 million polygons), each with a fifth of the geometries on exact meridians and
-  poles; and the plane corpus of `plane-regions.spec.mjs` 20 seeds × 30,000 views (`PLANE_SEED`).
+  poles; and the plane corpus of `plane-regions.spec.ts` 20 seeds × 30,000 views (`PLANE_SEED`).
 - The corpora no longer keep points off exact meridians. `meridional` and `meridionalRing` in
-  `frame-corpus.mjs` make lines and rings on the geographic meridian of the centre of a view and the
+  `frame-corpus.ts` make lines and rings on the geographic meridian of the centre of a view and the
   one opposite, on meridians of the turned sphere (0, 180, ±90 and others) and the ones opposite, and
   on the poles of both, with slivers whose only long edges run along a meridian. `runCorpus` and
   `runPolarCorpus` take `meridians`, the share of such geometries (0 by default, so the seeded tests
   that came before keep their numbers).
-- `tests/unit/cull-exact.spec.mjs` holds each case and 2,500 views with half the geometries on exact
+- `tests/unit/cull-exact.spec.ts` holds each case and 2,500 views with half the geometries on exact
   meridians. Each of 15 weakenings fails it: `onCut`, its pole clause and its tolerance; the stretch
   check in `cutLine`; the polygon check in `viewGeometry` and its early return; the thinning check in
   `viewGeometry`; the same three in `drawRegions` and the one in `sphereSeen`; the border arcs of

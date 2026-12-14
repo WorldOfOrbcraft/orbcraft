@@ -120,7 +120,7 @@ parts. The share of the map's box is not a measure: on a desktop Mercator view a
   geometries, with lines judged on every view; again 0 with the rule on (`whole: true`), under
   which 846 views gave their lines whole. `runPolarCorpus` on 20 seeds of 400 views (meridians
   0.2, sharpness 0.3): `wrong` 0 over 96,000 polygons.
-- `tests/unit/view-cost.spec.mjs`: `beyondFrame` against the formula at the cap itself on 156,000
+- `tests/unit/view-cost.spec.ts`: `beyondFrame` against the formula at the cap itself on 156,000
   caps at and across the sides of thirteen maps, and on caps whose edge lies within 5e-10 of the
   latitude at which a pseudocylindrical map crosses the top or the bottom (each of three weakened
   brackets fails it); `shownShare` within 0.03 of the share of 40,000 points spread over the
@@ -128,7 +128,7 @@ parts. The share of the map's box is not a measure: on a desktop Mercator view a
   maps and two canvases, with polygons judged under it; no runs or groups on the first view of a
   geometry and both on its second, with the same path; and 20 corpus seeds with the rule.
   `runCorpus` in the other specs views each geometry twice and judges lines on every view.
-- `bun run test:unit` (754 tests, `tests/unit/shaking-0152.spec.mjs` among them) and
+- `bun run test:unit` (754 tests, `tests/unit/shaking-0152.spec.ts` among them) and
   `bun run test:browser` (28 tests) pass. The browser fixture's far Mercator view shows more than
   55% of the sphere and now gives its lines whole: the same pixels, 98.5% of the positions.
 
@@ -192,7 +192,7 @@ library registers it:
   13,000, 103,998 lines and 52,000 polygons, `wrong` 0 and `differs` 0 both ways.
   `runPolarCorpus` on the same 20 seeds of 600 views (sharpness 0.3, meridians 0.3): `wrong` 0 over
   144,000 polygons.
-- `beyondFrame` against the formula at the cap itself (as `tests/unit/view-cost.spec.mjs` has it)
+- `beyondFrame` against the formula at the cap itself (as `tests/unit/view-cost.spec.ts` has it)
   on 5,200 views, interleaved so that the one-entry azimuthal table changes map all the time, of the
   thirteen maps made by d3's own makers and of the library's 13 definitions (the core five and the
   eight of `/projections/<id>`, the four azimuthal ones on the library's raw functions), half of the
@@ -222,7 +222,7 @@ both builds than those above (another load on the machine); the comparison is wi
 ## Sizes
 
 Measured with `bun run build:lib` at 0.15.2 (25a56b3) and on this branch with
-`tools/perf/entry-sizes.mjs` (minified / gzip -9 bytes); every other entry is unchanged:
+`tools/perf/entry-sizes.ts` (minified / gzip -9 bytes); every other entry is unchanged:
 
 | Entry | 0.15.2 | This branch | Change |
 | --- | --- | --- | --- |

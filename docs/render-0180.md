@@ -28,7 +28,7 @@ backlog #8, #10, #11, #14 and #16 against the code. Requests from several sites 
 
 And `./raster`: what a Worker draws with all this, it can now send back the boxes of its labels with the frame.
 
-No entry was added; `package.json` exports and `tests/browser/package.spec.mjs` are unchanged.
+No entry was added; `package.json` exports and `tests/browser/package.spec.ts` are unchanged.
 
 ## What next already had (#8, #10, #11, #14)
 
@@ -74,7 +74,7 @@ woundForSphere(geometry, 'nearer' | 'd3' | false)
 - Each reading keeps its own paths (`drawRegions`' cache key, `featurePaths`' key), so a page that draws one layer
   two ways gets both right.
 
-Evidence, `tests/unit/render-polar-0180.spec.mjs`, on geometry-0170's 96 polygons:
+Evidence, `tests/unit/render-polar-0180.spec.ts`, on geometry-0170's 96 polygons:
 
 - `woundForSphere`: 0 of 96 wrong (by `geoArea`), 57 with `polar: false`; every polygon reversed reads the same;
   a polygon wound for d3 comes back as the same object.
@@ -84,10 +84,10 @@ Evidence, `tests/unit/render-polar-0180.spec.mjs`, on geometry-0170's 96 polygon
 - `polar: 'd3'`: 256 rings at ±20° and ±60°, both directions: d3's area exactly; a cap from 20°S northwards is drawn
   as d3 draws it (more than half the map), while the default draws the smaller southern cap.
 - `featurePaths`: the same 96 reversed draw d3's area; `polar: 'd3'` is a separate path.
-- The test of 0.17.0 that counted the painters' old misreadings (`geometry-0170.spec.mjs`, #108) now counts them
+- The test of 0.17.0 that counted the painters' old misreadings (`geometry-0170.spec.ts`, #108) now counts them
   with `polar: false`, which is that reading.
 
-Cost (`tools/perf/render-0180.mjs`, medians, ms):
+Cost (`tools/perf/render-0180.ts`, medians, ms):
 
 | What | Scale | Before | After |
 |---|---|---:|---:|
@@ -118,7 +118,7 @@ painter.draw(ctx, projection, {label, labelLayout: (regions, options) => {
 Extension point: any function of that shape (add candidates to the requests, re-rank them, a solver of one's own).
 The painter imports nothing of `./labels`.
 
-Evidence (`tests/unit/labels-0180.spec.mjs`): with `layoutLabels` at gap 0 and no canvas, 196 regions place exactly
+Evidence (`tests/unit/labels-0180.spec.ts`): with `layoutLabels` at gap 0 and no canvas, 196 regions place exactly
 the labels, at exactly the places and with the same `labelBoxes`, as the painter's own placement; with 120 point
 labels in the same layout no label meets another (gap 2), `REGIONS_FIRST` keeps more region labels and `POINTS_FIRST`
 more point labels; `labelKeepOut` reaches the layout and a canvas from 0, 0 gives it its size.
@@ -182,14 +182,14 @@ globe and disc unchanged; `minSpacingPx: [40, 6]` keeps every pair of placed gra
 ## 5. The Worker (`./raster`)
 
 The painters and the layout are plain functions with no page state, so the Worker's `draw` uses them as the page
-would: `tests/unit/render-raster-0180.spec.mjs` draws, in the Worker of `serveMapRaster`, an unsplit Arctic cap
+would: `tests/unit/render-raster-0180.spec.ts` draws, in the Worker of `serveMapRaster`, an unsplit Arctic cap
 (the cap, not the rest of the globe) with region labels through `layoutLabels` together with a point label sent in
 `params`. `draw` may now return `{hits, labels}`: the label boxes reach the page as `RasterFrame.labels`, plain arrays
 of four numbers, to pass as `keepOut` to the page's own layout. A `draw` that returns an array of hits works as before.
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` against `next` at fd2e73c (min / gzip B). Of 203 rows both have, 184 are the same,
+`bun tools/perf/entry-sizes.ts` against `next` at fd2e73c (min / gzip B). Of 203 rows both have, 184 are the same,
 `/labels gridLabelIndex` among them. What grows:
 
 | Row | Before | After | Δ gzip | Why |
@@ -208,7 +208,7 @@ of four numbers, to pass as `keepOut` to the page's own layout. A `draw` that re
 | `./overlays` (`export *`) | 104,048 / 41,253 | 105,645 / 41,949 | +696 | the above |
 | `./labels` (`export *`) | 13,798 / 6,271 | 16,890 / 7,698 | +1,427 | the above |
 
-The `drawRegions, frames: …` rows grow as `drawRegions` does (+438 to +450). `tests/unit/shaking-0180-render.spec.mjs`
+The `drawRegions, frames: …` rows grow as `drawRegions` does (+438 to +450). `tests/unit/shaking-0180-render.spec.ts`
 proves the separation: `drawPlaneRegions`, `warmPlaneRegionPaths` and `planeFrameProjection` carry no polar reading;
 the painters carry nothing of `./labels`; `layoutLabels`, the indexes, `graticuleLabelRequests` and the point and line
 generators carry no glyph placement, and the grid index nothing of parts or gaps.
@@ -238,23 +238,23 @@ generators carry no glyph placement, and the grid index nothing of parts or gaps
 ## Checks
 
 - `bun run check` 0, `bun run build:lib` 0, `bun run test:unit` 0 (1,511 pass, 0 fail). Two tests of 0.17.0 were moved
-  with the change: `geometry-0170.spec.mjs` counts the old reading with `polar: false`, and the gzip budget of
-  `layoutLabels` alone in `shaking-0170-labels.spec.mjs` is 1,600 B (was 1,500; now 1,554).
-- Frame corpus (`bun tests/unit/frame-corpus.mjs 200 <seed> …`, seeds 1–20, sharpness and meridians 0.3): maps 4,000
+  with the change: `geometry-0170.spec.ts` counts the old reading with `polar: false`, and the gzip budget of
+  `layoutLabels` alone in `shaking-0170-labels.spec.ts` is 1,600 B (was 1,500; now 1,554).
+- Frame corpus (`bun tests/unit/frame-corpus.ts 200 <seed> …`, seeds 1–20, sharpness and meridians 0.3): maps 4,000
   views, 31,999 lines, 16,000 polygons, wrong 0; polar 4,000 views, 48,000 polygons, wrong 0; canvas (`drawRegions`)
   4,000 views, 96,000 regions, wrong 0, labels 0.
-- `node tools/weakenings.mjs`: all 83 weakenings caught, and the tests pass without one. Two of them (`canvas-off`,
+- `node tools/weakenings.ts`: all 83 weakenings caught, and the tests pass without one. Two of them (`canvas-off`,
   `painter-off`) name text in `regions.ts` that now passes `polar` to `sphereShapeOf`; their search text in
-  `tools/weakenings.mjs` was updated to match (the weakening itself is unchanged).
+  `tools/weakenings.ts` was updated to match (the weakening itself is unchanged).
 
 ## Files
 
-New: `src/labels/curved.ts`, `tests/unit/render-polar-0180.spec.mjs`, `tests/unit/labels-0180.spec.mjs`,
-`tests/unit/render-raster-0180.spec.mjs`, `tests/unit/shaking-0180-render.spec.mjs`, `tools/perf/render-0180.mjs` and
+New: `src/labels/curved.ts`, `tests/unit/render-polar-0180.spec.ts`, `tests/unit/labels-0180.spec.ts`,
+`tests/unit/render-raster-0180.spec.ts`, `tests/unit/shaking-0180-render.spec.ts`, `tools/perf/render-0180.ts` and
 this file. Changed: `src/overlays/regions.ts`, `src/overlays/regionDraw.ts`, `src/overlays/featurePaths.ts`,
 `src/labels/layout.ts`, `src/labels/graticule.ts`, `src/labels/index.ts`, `src/raster/worker.ts`,
-`src/raster/protocol.ts`, `src/raster/index.ts`, `tools/perf/entry-sizes.mjs` (six probes), `tools/weakenings.mjs`
+`src/raster/protocol.ts`, `src/raster/index.ts`, `tools/perf/entry-sizes.ts` (six probes), `tools/weakenings.ts`
 (the search text of two weakenings), and
-`tests/unit/geometry-0170.spec.mjs` (one line: the old reading counted with `polar: false`) and `tests/unit/shaking-0170-labels.spec.mjs` (the layout budget).
+`tests/unit/geometry-0170.spec.ts` (one line: the old reading counted with `polar: false`) and `tests/unit/shaking-0170-labels.spec.ts` (the layout budget).
 
 </details>

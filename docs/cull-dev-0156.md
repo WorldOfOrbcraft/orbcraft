@@ -72,13 +72,13 @@ projection.stream (to count points, say), keep one wrapped stream per sink in a 
 The calls stand behind `(typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production'`.
 The package keeps that test as it is (`dist/overlays/viewGeometry.js`), and the site's bundler decides: Vite, webpack,
 Next, Rollup with `@rollup/plugin-replace` and Bun with `--define` put `"production"` there for a production build,
-fold the test to false and leave the warning and `cullingState`'s module out (`tests/unit/view-shaking-0156.spec.mjs`
+fold the test to false and leave the warning and `cullingState`'s module out (`tests/unit/view-shaking-0156.spec.ts`
 bundles the package that way). Vite's dev server writes `"development"` in but gives the browser no `process`, and
 leaves `import.meta.env` out of the dependencies it pre-bundles: `nodeEnvWritten()` reads NODE_ENV in a `try` there and
 finds the string, so the browser warns (the first cut tested `typeof process` alone and never warned under `vite dev`,
 found before the release). A page loaded without a bundler has no `process` and nothing written in: the read throws, is
 caught, and there is no warning. The call is marked `/* @__PURE__ */`, so a production build drops it with the rest of
-the test (Bun kept it otherwise, 22 B). `tests/unit/view-dev-env-0156.spec.mjs` runs the three bundles in a realm without
+the test (Bun kept it otherwise, 22 B). `tests/unit/view-dev-env-0156.spec.ts` runs the three bundles in a realm without
 `process`; by hand, a Vite 8.3 project with the tarball warned under `vite dev` (pre-bundled and with
 `optimizeDeps.exclude`), and its `vite build` held no text of the warning. Tests run under `NODE_ENV=test` (Bun,
 Vitest) and get it. Plane projections never warn: a plane without a clip rectangle or `view` is
@@ -89,7 +89,7 @@ the common case of a flat map drawn whole.
 The culling cannot tell, in general, a wrapper that passes everything on unchanged from a stream that clips its own
 way: both are a function that returns some object. What it can tell is a wrapper that keeps one wrapped stream per
 sink, as d3 does: that passes the check, and the view is the one of the projection itself
-(`view-cull-dev-0156.spec.mjs`: same marks and cap, wrapped or not). Arda's `counted` (scripts/perf/sphere-bench.ts) is
+(`view-cull-dev-0156.spec.ts`: same marks and cap, wrapped or not). Arda's `counted` (scripts/perf/sphere-bench.ts) is
 such a wrapper:
 
 ```js
@@ -128,7 +128,7 @@ stream of a projection from the same rotation, and clips the stream to the circl
 that rotation. So for a projection made by d3 (or d3-geo-projection) whose frame fits, the circle is the one assumed,
 and the probes tell nothing new. Every map that `createProjection` makes from the catalogue under a clip circle has a
 frame (orthographic, the four azimuthal maps of `/projections`, and the others under a circle a site sets), so these
-views ask d3 nothing now (`view-cull-dev-0156.spec.mjs`: a host counting its stream counts 0 for the view of a globe).
+views ask d3 nothing now (`view-cull-dev-0156.spec.ts`: a host counting its stream counts 0 for the view of a globe).
 
 What is not: a map without a registered frame under a clip circle is still asked, 34–58 points per view. Those probes
 are what catches Hammer retroazimuthal and a turned Gilbert (docs/frames-core-0155.md), and nothing else tells those
@@ -172,7 +172,7 @@ globe, a point the map puts into the rectangle is shown only when it comes back 
 frames-core proposed checking that the border carried back lies inside the clip circle. That was tried and left out:
 under a circle that runs through the rectangle what is shown is what the rectangle shows without the circle, less what
 lies beyond the circle, so a cap that holds the first holds the second; the check discarded caps that hold
-(`sphere-caps.spec.mjs`, stereographic under its 142° circle) and no scan found a view it was needed for (all 91 makers,
+(`sphere-caps.spec.ts`, stereographic under its 142° circle) and no scan found a view it was needed for (all 91 makers,
 200 views each, every view under a clip circle, without it: wrong 0).
 
 Proof:
@@ -186,7 +186,7 @@ Proof:
   come back, the scans found nothing wrong (the four points round the middle come back on Ginzburg IX): the rule is
   kept because it is exact (d3 draws a point inside its circle where the map puts it) and takes no cap the corpus uses
   (its counts are unchanged), and its test is an azimuthal map whose inverse misses within 5° of the middle.
-- `view-cull-dev-0156.spec.mjs`: the three views the scans found, and 120 random views of each of the three maps.
+- `view-cull-dev-0156.spec.ts`: the three views the scans found, and 120 random views of each of the three maps.
 - The 20-seed corpus with and without frames: see Proof below.
 
 The three maps are culled by caps as before, not turned off: the fix is general, and it holds of them on every view
@@ -211,7 +211,7 @@ line's.
   frameless; ring points 9,878,801 / 12,521,139 of 17,330,874; polar 10,626,417 / 12,951,020 of 17,015,412. The corpus
   draws views whose frame fits without its circle being asked, and the opposite point takes no cap from them.
 - Arda's bench above: region paths the same command for command on all 18 views.
-- `bun run check`, `bun run build:lib` and `bun run test:unit` pass; `node tools/weakenings.mjs`: see Weakenings.
+- `bun run check`, `bun run build:lib` and `bun run test:unit` pass; `node tools/weakenings.ts`: see Weakenings.
 
 ## Size
 
@@ -237,7 +237,7 @@ site's bundler meets it), with `process.env.NODE_ENV` defined as a site's produc
 
 ## Weakenings
 
-New in `tools/weakenings.mjs`, caught by `tests/unit/view-cull-dev-0156.spec.mjs` (added to `SPECS`):
+New in `tools/weakenings.ts`, caught by `tests/unit/view-cull-dev-0156.spec.ts` (added to `SPECS`):
 
 | Weakening | What it removes |
 | --- | --- |
@@ -249,8 +249,8 @@ New in `tools/weakenings.mjs`, caught by `tests/unit/view-cull-dev-0156.spec.mjs
 | warn-regions | drawRegions warns in development when a view of a sphere is not culled |
 | plane-sphere | a plane frame draws the Sphere as its outline |
 
-`node tools/weakenings.mjs`: 64 weakenings, 64 caught, and without a weakening the tests pass. `circle-holds` now
-names the line with `!frame`. The bundling tests live in `tests/unit/view-shaking-0156.spec.mjs`, outside `SPECS`, since
+`node tools/weakenings.ts`: 64 weakenings, 64 caught, and without a weakening the tests pass. `circle-holds` now
+names the line with `!frame`. The bundling tests live in `tests/unit/view-shaking-0156.spec.ts`, outside `SPECS`, since
 the copies the script makes have no `dist`.
 
 ## For the sites

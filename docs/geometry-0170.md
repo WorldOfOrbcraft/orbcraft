@@ -60,7 +60,7 @@ The same core (`src/geodesy/sphereWinding.ts`) now serves `ringWinding` and `rew
 and clockwise round a southern one), and `rewindForD3` winds caps and bands right. It still throws for a ring with no
 area or that winds twice.
 
-Proof (`tests/unit/geometry-0170.spec.mjs`): 1,280 polygons (Arctic and Antarctic caps, equatorial bands, squares with
+Proof (`tests/unit/geometry-0170.spec.ts`): 1,280 polygons (Arctic and Antarctic caps, equatorial bands, squares with
 and without holes; every combination of ring directions, 16 phases, 4 starting longitudes): area equals d3's area of
 the polygon wound by hand within 1e-12, centroid within 1e-9 rad (a band symmetric about the axis has none: NaN from
 both), input unchanged. A spherical `seedPartition` of 150 seeds (19,051 points, exteriors counter-clockwise as every
@@ -131,7 +131,7 @@ of that step for the face beyond (instead of setting a flag), so overlapping pol
 is in a shape when, of the steps whose winding is positive there, the last adds. The count is path-independent (each
 ring is closed), so every face still gets one consistent owner without point-in-polygon tests near borders.
 
-Proof (`tests/unit/geometry-0170.spec.mjs`): two overlapping mainlands, an island, a lake with an island in it, a kept
+Proof (`tests/unit/geometry-0170.spec.ts`): two overlapping mainlands, an island, a lake with an island in it, a kept
 lake with an islet and the sea as the rest, 52 seeds: the audit finds nothing, the regions tile the domain to 1e-9, the
 kept lake's area is its ring minus its islet to 1e-9, its kind is `water`, 4,000 random points lie in the kept lake or
 in the region of the nearest seed of their mask (more than 3,900 away from borders checked); 7 ms. The same land and
@@ -249,7 +249,7 @@ Snaiad can write its map as a coarse and a full file this way (`regionDetailEnco
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` against `next` at ad5df2f (gzip, B): of the 184 rows both have, 171 are the same;
+`bun tools/perf/entry-sizes.ts` against `next` at ad5df2f (gzip, B): of the 184 rows both have, 171 are the same;
 five differ by one byte gzip with the same minified length (`/geodesy/triaxial` and `encodeRecords` probes: only what
 the shared chunk names compress to differs). What grows, and why:
 
@@ -265,7 +265,7 @@ the shared chunk names compress to differs). What grows, and why:
 - New: `./content/levels` 9,800 (the loader alone 542; with the record encoder 2,651; with the region encoder 7,812),
   `./content/sphere-surface` 1,100.
 
-`tests/unit/shaking-0170-geometry.spec.mjs` proves the separation: `encodeRegionLayers`, `refineRegionLayer`,
+`tests/unit/shaking-0170-geometry.spec.ts` proves the separation: `encodeRegionLayers`, `refineRegionLayer`,
 `createEdgeRefiner`, the records functions, `repairRegionLayer`, `seedPartition` and `splitLayerAtAntimeridian` carry
 none of the new modules; `sphereArea`/`sphereCentroid` carry no `windForSphere`; `/content` exports none of the new
 names; the loader carries no encoder.
@@ -273,9 +273,9 @@ names; the loader carries no encoder.
 ## Files
 
 New: `src/content/levels.ts`, `src/content/sphereSurface.ts`, `src/geodesy/sphereWinding.ts`,
-`tests/unit/geometry-0170.spec.mjs`, `tests/unit/shaking-0170-geometry.spec.mjs` and this file. Changed:
+`tests/unit/geometry-0170.spec.ts`, `tests/unit/shaking-0170-geometry.spec.ts` and this file. Changed:
 `src/content/seeds.ts`, `src/content/antimeridian.ts`, `src/content/refine.ts`, `src/content/encode.ts`,
 `src/content/repair.ts`, `src/geodesy/sphere.ts`, `src/geometry/winding.ts` (now a wrapper of the geodesy core, for
-`ringWinding` of #111), `package.json` (two exports), `tests/browser/package.spec.mjs` (the two entries in its list).
+`ringWinding` of #111), `package.json` (two exports), `tests/browser/package.spec.ts` (the two entries in its list).
 
 </details>

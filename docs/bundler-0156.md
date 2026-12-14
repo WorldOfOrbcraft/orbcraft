@@ -41,7 +41,7 @@ chunks share it, and that is the case this plugin handles.
 
 ### Evidence
 
-`tests/unit/bundler-copy-guard-0156.spec.mjs` checks the three-map page under Rollup 4.70.2 and Vite
+`tests/unit/bundler-copy-guard-0156.spec.ts` checks the three-map page under Rollup 4.70.2 and Vite
 8.3.6 (Rolldown):
 
 - Each map costs 2 requests before and 1 after.
@@ -72,7 +72,7 @@ three maps into the entry's chunk.
 ## Sizes of `/bundler`
 
 The entry is build-time only and runs in Node. Sizes are bytes minified / gzip, bundled as
-`bun tools/perf/entry-sizes.mjs` bundles them.
+`bun tools/perf/entry-sizes.ts` bundles them.
 
 | Import | 0.15.5 | 0.15.6 |
 | --- | ---: | ---: |

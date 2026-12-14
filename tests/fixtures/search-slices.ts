@@ -45,7 +45,7 @@ async function measure(run: () => unknown) {
   return {ms: end - start, frames, timers, longTasks: inside.length, longest: Math.max(0, ...inside.map(task => task.duration)), blocking, same: text === reference, bytes: text.length}
 }
 
-Object.assign(window, {searchSlices: {
+const searchSlices = {
   documents: documents.length,
   whole: () => measure(() => buildSearchIndex(documents)),
   sliced: (budgetMs?: number) => measure(() => buildSearchIndexAsync(documents, {budgetMs})),
@@ -56,5 +56,7 @@ Object.assign(window, {searchSlices: {
     controller.abort(new DOMException('closed', 'AbortError'))
     return pending.then(() => 'built', error => (error as Error).name)
   },
-}})
+}
+declare global {interface Window {searchSlices: typeof searchSlices}}
+window.searchSlices = searchSlices
 document.getElementById('host')!.textContent = 'ready'

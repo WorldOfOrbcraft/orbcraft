@@ -43,7 +43,7 @@ The configuration is found and loaded by `loadSiteConfig`, `findSiteConfig`, `si
 in ./site (`src/site/config.ts`); `orbcraft-site` uses the same functions, so the two commands cannot read a
 configuration differently.
 
-Evidence (`node tools/perf/tooling-0200.mjs --before <next> serve …`, the scripts and stylesheets index.html asks for):
+Evidence (`node tools/perf/tooling-0200.ts --before <next> serve …`, the scripts and stylesheets index.html asks for):
 
 | site build (read only) | 0.19 `--dist` | 0.20 `--dist` |
 |---|---|---|
@@ -133,7 +133,7 @@ both ways.)
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` on this branch and on `next` (built from `git archive next` in a scratch folder):
+`bun tools/perf/entry-sizes.ts` on this branch and on `next` (built from `git archive next` in a scratch folder):
 306 of 329 rows identical; the rows of other entries that differ do so by 1–3 bytes, from module paths of the scratch
 build (`./src/…`), not code (`/bundler splitModules`, `/site routeVercel` identical in bytes). Changed and new:
 
@@ -154,13 +154,13 @@ build (`./src/…`), not code (`/bundler splitModules`, `/site routeVercel` iden
 | `./data/bytes` (new), `/data/bytes fetchBytes` | — | 1,184 / 611, 941 / 501 | |
 | `/bundler storeCompressed`, `/site uploadSize`, `/site loadSiteConfig` | — | 1,123 / 635, 612 / 395, 672 / 416 | |
 
-./site and ./bundler run in Node (build and test time); no browser bundle grows. `tests/unit/shaking-0200-tooling.spec.mjs`
+./site and ./bundler run in Node (build and test time); no browser bundle grows. `tests/unit/shaking-0200-tooling.spec.ts`
 checks that the step runner is not in `runSmoke` or the budgets, the in-page timing only in `measureInteractions`, the
 stored plugin not in the other plugins, the configuration loader and upload size not in the rules.
 
 ## Tests
 
-`tests/unit/tooling-0200.spec.mjs` (12 tests): the precompressed layout served by `--dist` alone; site.config,
+`tests/unit/tooling-0200.spec.ts` (12 tests): the precompressed layout served by `--dist` alone; site.config,
 vercel.json and `--serve` chosen; `loadSiteConfig`; `--help`/`-h` and unknown flags of the four commands; `parseArgs`;
 each step kind on a stand-in page; names, function steps, a registered kind, an unknown kind; medians over runs and
 budgets; a real Chromium page whose drag handler takes 80 ms (latency p95 ≥ 80 ms, the wheel less), a missing map, and
@@ -187,7 +187,7 @@ storeCompressed and fetchBytes (stored, plain, already gzip, incompressible, 404
 
 ## Phone measurements with interactions (#157, #163)
 
-`RUNS=3 node tools/perf/tooling-0200.mjs perf D:/repo/lovecraft-atlas D:/repo/scp-atlas D:/repo/toril-atlas`
+`RUNS=3 node tools/perf/tooling-0200.ts perf D:/repo/lovecraft-atlas D:/repo/scp-atlas D:/repo/toril-atlas`
 (2026-12-11, each site's build of that day served by `--dist` → its site.config.mjs, `mobile`, home page, default steps
 on `canvas`; medians of 3; other agents were running on the machine, so read the numbers as orders of magnitude).
 Before this branch none of the three could be measured with `--dist` (their scripts were 404).

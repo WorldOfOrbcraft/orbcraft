@@ -17,7 +17,7 @@
 
 Contracts of APIs that sites asked for one at a time and that do not fit a larger document. Coordinates are
 body-fixed `[longitude, latitude]` in degrees, east and north positive; distances in metres. Sizes are gzip bytes
-with dependencies external (`bun tools/perf/entry-sizes.mjs` and named-import probes built the same way).
+with dependencies external (`bun tools/perf/entry-sizes.ts` and named-import probes built the same way).
 
 ## Point writers (`/data/points`)
 
@@ -100,7 +100,7 @@ Evo's fossil table has two coordinate pairs and rows without coordinates, so it 
 table: `writeDelimited` fits it, `writePointTable` does not. Homo's KML today writes the dating into
 `description` as well as ExtendedData; the writer writes whichever the site passes.
 
-Proof (`tests/unit/data-points-write.spec.mjs`): 500 random tables through `writeDelimited` and `parseDelimited`
+Proof (`tests/unit/data-points-write.spec.ts`): 500 random tables through `writeDelimited` and `parseDelimited`
 (comma, tab and semicolon, both line ends, BOM; fields of quotes, delimiters, CR, LF, `]]>`, a BOM, emoji); 300
 random point tables through `readPointTable`, compared field by field with `Object.is` (ids, ±0, ±1e-300, ±1e300,
 0.30000000000000004, ±180, ±90, null); 300 random KML documents with every geometry type, nested GeometryCollections,
@@ -147,7 +147,7 @@ of them are ready for the projection as it is at the end, false when the project
 `mapPath` (`/view`) is now typed `MapPath`, d3's `GeoPath` whose `digits` also takes `null`, as d3-geo 3.1 does
 (SVG text at full precision); the getter keeps d3's type, a number, and returns null after `digits(null)`.
 
-Proof (`tests/browser/feature-paths.spec.mjs`, Chromium): 400 drawings (5 projections: orthographic, clipped
+Proof (`tests/browser/feature-paths.spec.ts`, Chromium): 400 drawings (5 projections: orthographic, clipped
 Mercator, rotated Equal Earth, conformal conic, a plane frame; 2 canvas transforms, pixel ratio 2 and turned with
 fractional offsets; 10 objects of every type, lines across the antimeridian, a polygon round a pole, holes; fill,
 stroke, and both at point radius 4.5 and 7), each compared pixel for pixel with the same drawing through d3 into
@@ -207,10 +207,10 @@ canvas size, a `getTransform` and no-op `save`, `restore`, `resetTransform`, `se
 `beginPath`, `rect`, `clip`); it can call `raster.prepare(projection, paint, {key: paintKey, width: canvas.width,
 height: canvas.height, transform: new DOMMatrix([scale, 0, 0, scale, 0, 0])})` and delete `bitmapOnly`.
 
-Proof (`tests/browser/feature-paths.spec.mjs`): under two transforms (pixel ratio 2, and turned with fractional
+Proof (`tests/browser/feature-paths.spec.ts`): under two transforms (pixel ratio 2, and turned with fractional
 offsets) a prepared bitmap shown by `draw` is identical pixel for pixel to a `draw` that painted (over 10,000 inked
 pixels each); a second `prepare` and the `draw` reuse it without calling `paint`; another key or size paints again;
-without `transform` the identity is used. The existing browser tests of `createViewRaster` (`regions.spec.mjs`)
+without `transform` the identity is used. The existing browser tests of `createViewRaster` (`regions.spec.ts`)
 pass unchanged.
 
 Size: `createViewRaster` 2,152 to 2,214 B (+62 B; `prepare` is a method of the object it returns).
@@ -242,7 +242,7 @@ rule that depends only on the lines, the options and where the projection puts e
    drops the labels its projection hides, as before.
 4. The labels kept are returned in the order of `lines`.
 
-Proof (`tests/unit/guides-labels.spec.mjs`): a hand-worked plane case (one pixel per degree) where the equator's
+Proof (`tests/unit/guides-labels.spec.ts`): a hand-worked plane case (one pixel per degree) where the equator's
 label sits on the −30° meridian's anchor and that meridian's label is left out; the boundary (10 px kept at
 `minSpacingPx: 10`, left out at 10.001); an orthographic globe of radius 100 px where x = 100 sin λ gives the
 expected kept set at 15° steps and every pair kept is at least 20 px apart; hidden anchors; refusals; the lines
@@ -317,7 +317,7 @@ geodesic distances, areas, routes and circles on a triaxial body (`/geodesy` has
 shadows of terrain or of anything but the ellipsoid itself; a star at finite distance; and converting between
 planetocentric and planetographic coordinates (use `surfacePoint` and `position` of two bodies of the same radii).
 
-Proof (`tests/unit/guides-triaxial.spec.mjs`; radii of Mimas 207.8 × 196.7 × 190.6 km and Miranda 240.4 × 234.2 ×
+Proof (`tests/unit/guides-triaxial.spec.ts`; radii of Mimas 207.8 × 196.7 × 190.6 km and Miranda 240.4 × 234.2 ×
 232.9 km are inputs of the test):
 
 - a sphere as an ellipsoid gives the spherical polygon, altitude and bar;

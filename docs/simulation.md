@@ -21,7 +21,7 @@
 
 内置六角布局在无掩膜、整数坐标且范围为 8 至 1024 时使用 Rust。自定义邻接或遮罩走原有遍历。表面合成在源图过大、缓冲未对齐或调色表过大时使用流式绘制。批处理会复制输入和结果，短调用和小数据未必更快。
 
-修改 `native/compute/` 后运行 `bun run build:kernels`，同步提交 `src/native/*Binary.ts`。`bun run build:lib` 会核对源码与二进制摘要。`bun test tests/unit/rust-compute.spec.mjs` 用参考实现核对网格、引力、六角顺序、合成像素和时片字节。
+修改 `native/compute/` 后运行 `bun run build:kernels`，同步提交 `src/native/*Binary.ts`。`bun run build:lib` 会核对源码与二进制摘要。`bun test tests/unit/rust-compute.spec.ts` 用参考实现核对网格、引力、六角顺序、合成像素和时片字节。
 
 ## 相关入口
 

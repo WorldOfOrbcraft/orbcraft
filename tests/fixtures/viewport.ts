@@ -95,5 +95,6 @@ async function run() {
     resizes: resizes.slice()}
 }
 
-Object.assign(window, {viewportFixture: {run}})
+declare global {interface Window {viewportFixture: {run: typeof run}}}
+window.viewportFixture = {run}
 document.body.dataset.ready = 'true'

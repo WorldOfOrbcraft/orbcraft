@@ -1,4 +1,4 @@
-# Shapefile samples (tests/unit/data-shapefile-0160.spec.mjs)
+# Shapefile samples (tests/unit/data-shapefile-0160.spec.ts)
 
 The `.shp` and `.dbf` files are gzipped (`gzip -9 -n`) byte for byte; `.prj` and `.cpg` are as published.
 

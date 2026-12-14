@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.scripts.json",
+  "compilerOptions": {"paths": {"/data-persistent.js": ["./src/data/persistent.ts"], "/simulation.js": ["./src/simulation/index.ts"]}},
+  "include": [
+    "src/**/*.d.ts",
+    "tests/browser/fixtures.d.ts",
+    "tests/browser/slices.spec.ts",
+    "tests/fixtures/search-slices.ts",
+    "tests/browser/model.spec.ts",
+    "tests/browser/native.spec.ts",
+    "tests/browser/orbits.spec.ts",
+    "tests/browser/package.spec.ts",
+    "tests/browser/persistent.spec.ts",
+    "tests/browser/projections.spec.ts",
+    "tests/browser/snapshot.spec.ts",
+    "tests/browser/stellaris-pack.spec.ts",
+    "tests/browser/viewport.spec.ts",
+    "tests/fixtures/viewport.ts"
+  ]
+}

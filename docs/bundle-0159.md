@@ -89,7 +89,7 @@ so they cannot be moved: 2–3 requests a map (0.15.8: 111 for the 45, now 103).
 `registerProjection(m.definition)` puts the registry in the first chunk (+176 B gzip there) and every map is one
 request (45 / 28,738 B). `docs/bundling.md` gives this as the recipe.
 
-`tests/unit/bundler-0159.spec.mjs`:
+`tests/unit/bundler-0159.spec.ts`:
 
 - small bundles: a closure made by a call goes to its one importer and the functions are copied to both, the chunk
   dropped, the results the same; a counter and a `Map` cache stay one (`[1, 2, 1, 1]`); a value with state that two
@@ -103,7 +103,7 @@ request (45 / 28,738 B). `docs/bundling.md` gives this as the recipe.
   that reads the map (the conic maps) reads three boxes, exactly as the unbundled module;
 - Rollup 4.70.2, unminified, the same page: the same results (the larger unminified chunks are copied where they fit).
 
-`tests/unit/bundler-copy-0158.spec.mjs` compares 0.15.8's default as the number `DEFAULT_COPY_MAX_BYTES` and checks
+`tests/unit/bundler-copy-0158.spec.ts` compares 0.15.8's default as the number `DEFAULT_COPY_MAX_BYTES` and checks
 that the new default differs from it on a d3 chunk. The other copy tests (0.15.6–0.15.8 refusals, renames, the
 three-map page under Rollup and Vite) pass unchanged.
 
@@ -112,14 +112,14 @@ three-map page under Rollup and Vite) pass unchanged.
 **#64.** One function cannot both keep the registration out of the first chunk (#51, Evo's workers) and out of
 every lazy chunk; 0.15.7 gave both ways (`docs/bundler-0157.md`). What each lazy chunk carries is now smaller: the
 messages of the projection functions' errors are written for a build for development only (below), so `register()`
-throws `Error('mollweide')` in a production build. `tests/unit/register-paths-0157.spec.mjs`, Vite 8.4.2, eight
+throws `Error('mollweide')` in a production build. `tests/unit/register-paths-0157.spec.ts`, Vite 8.4.2, eight
 maps: `registerProjection(m.definition)` costs the first chunk 23 B and saves each lazy chunk 83 B against
 `m.register()` (0.15.7 under Vite 8.3.6, with the messages: 53 and 103).
 
 **#59, #33.** matchZoom's table of the maps it knows without their definitions (#33 put the four azimuthal maps in
 it in 0.15.5) holds one number per map, the quotient of the scale at the middle over the width, instead of a pair
 divided at each call; a unit test holds every pair of them to 0.15.8's zoom to the bit
-(`tests/unit/proj-0159.spec.mjs`). The messages:
+(`tests/unit/proj-0159.spec.ts`). The messages:
 
 - `registerProjection`, `register()` of each `/projections/<id>`, `createProjection` and `fitZoom` of an unknown id,
   `matchZoom` of a definition without `centreScale`, `fitZoom` of one without bounds, a definition without
@@ -130,12 +130,12 @@ divided at each call; a unit test holds every pair of them to 0.15.8's zoom to t
   without a bundler and without `process` (a browser loading `dist` directly) it is the id alone too;
 - the `RangeError` of a margin that leaves no room is unchanged.
 
-`tests/unit/proj-0159.spec.mjs` builds a page with Vite for production and for development and catches the five
+`tests/unit/proj-0159.spec.ts` builds a page with Vite for production and for development and catches the five
 errors: the ids, and the full messages; the production build carries none of the messages and not
 `nodeEnvWritten`. Bun keeps `nodeEnvWritten`'s body (40 characters) where the test folded, as it does for the
 culling's warning; Vite and Rollup drop it. The function is written in `core/projectionRegistry.ts` (the same as
-`/overlays`'s, which core may not import: `tests/unit/boundaries.spec.mjs`), so `register()` of a map brings no
-module more (`tests/unit/package-layout.spec.mjs`).
+`/overlays`'s, which core may not import: `tests/unit/boundaries.spec.ts`), so `register()` of a map brings no
+module more (`tests/unit/package-layout.spec.ts`).
 
 Sizes, Vite 8.4.2 production (`define` NODE_ENV), d3 external, gzip: `registerProjection` 374 → 335,
 `createProjection` 1,694 → 1,593, `createProjection, matchZoom` 2,041 → 1,946, `matchZoom` 796 → 695,
@@ -148,9 +148,9 @@ are in `docs/entry-sizes.md`.
 0.15.5 gave each projection a `Label` constant (`mollweideLabel`, the name alone). A page that looks names up by id
 at run time and needs no family or properties (Stellaris generates its table at build time for that) now has
 `projectionLabels` (`.` and `/projections`): the 50 labels by id, the same objects. Bundled alone 3,525 / 1,528 B
-against `projectionNames` 6,359 / 1,724 (Bun, `tools/perf/entry-sizes.mjs`; 3,001 and 5,835 characters, the names
+against `projectionNames` 6,359 / 1,724 (Bun, `tools/perf/entry-sizes.ts`; 3,001 and 5,835 characters, the names
 not in ASCII taking more bytes than characters; Vite 1,347 against 1,573): the strings are most of either. A named
-`Label` import is unchanged (85 B). `tests/unit/proj-0159.spec.mjs` holds the keys to `projectionNames` and the
+`Label` import is unchanged (85 B). `tests/unit/proj-0159.spec.ts` holds the keys to `projectionNames` and the
 definitions, each value to its `Label` constant, and the size.
 
 ## Found done, with the evidence
@@ -174,7 +174,7 @@ definitions, each value to its `Label` constant, and the size.
 - **#7** (`docs/entry-sizes.md`, "d3-geo functions of lazy chunks land on the first screen under Vite"): the
   section of 0.15.2 explained it and gave the copy of d3-geo and `manualChunks`; it now opens with what replaced
   both (`splitModules()`, 0.15.3; `copySharedChunks()`, 0.15.6) and keeps `manualChunks` for caching only.
-- **#21**: Azeroth's map chunk (`bun tools/perf/chunk-modules.mjs --probe='azeroth map'`): 0.15.3 44,633 / 17,264,
+- **#21**: Azeroth's map chunk (`bun tools/perf/chunk-modules.ts --probe='azeroth map'`): 0.15.3 44,633 / 17,264,
   0.15.4 45,999 / 17,891, 0.15.5 48,080 / 18,746, 0.15.8 49,345 / 19,229, 0.15.9 49,182 / 19,132 (the messages).
   What grew after 0.15.4 is the culling's fixes and features of each release (transverse Mercator +549 B in 0.15.5,
   the canvas culling of #68 +327 B in 0.15.8); taking more back means changing `/overlays`, which is not this line's.
@@ -196,7 +196,7 @@ definitions, each value to its `Label` constant, and the size.
 
 ## Sizes
 
-`bun tools/perf/entry-sizes.mjs` (and `--d3`) on 0.15.8 and this line: `docs/entry-sizes.md`, "0.15.8 and 0.15.9,
+`bun tools/perf/entry-sizes.ts` (and `--d3`) on 0.15.8 and this line: `docs/entry-sizes.md`, "0.15.8 and 0.15.9,
 lib-bundle". `splitModules`, `firstScreenGuard`, `precompressAssets` and `vercelBrotliRoutes` are unchanged to the
 byte; `copySharedChunks` (build time, Node) is +1,494 B gzip.
 
