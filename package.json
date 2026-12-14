@@ -40,6 +40,10 @@
       "types": "./dist/types/production/worker.d.ts",
       "import": "./dist/production-worker.js"
     },
+    "./production/cuda": {
+      "types": "./dist/types/production/cuda.d.ts",
+      "import": "./dist/production-cuda.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
@@ -494,6 +498,9 @@
     "perf": "bun run build:lib && bun tools/perf/library.ts",
     "perf:check": "bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl",
     "perf:sites": "bun tools/perf/site.ts",
+    "build:cuda": "bun native/cuda/build.ts addon",
+    "build:cuda:ptx": "bun native/cuda/build.ts ptx",
+    "perf:cuda": "bun tools/perf/production-cuda.ts",
     "build:runtime": "bun run --bun tsc -p tsconfig.runtime.json",
     "build:graph": "bun native/build-graph.ts build",
     "build:packs": "bun scripts/project-directory.ts && bun run build:pack-pages",

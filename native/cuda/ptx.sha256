@@ -1,0 +1,6 @@
+# nvrtc 12.8 --fmad=false -default-device -std=c++17
+8c6aad0d6b4da8b2af303aeed0c74c86e5fb3bdead7a1725f4ba6ed250c6f4da  native/cuda/kernels/production.cu
+19452df85b574e5e639efcf0c1d5759bc83715a1899d943c2da276b6711036ab  native/cuda/ptx/production.compute_75.ptx
+771569f7b359972795639857b31927d8225cd468f16ca7c029f7cca1dbe28a10  native/cuda/ptx/production.compute_86.ptx
+ccc955f9441c4296123d14c2b580552f21304f95c7d6556d1c4843a6f91ea5a0  native/cuda/ptx/production.compute_89.ptx
+e00c9cfc731db0d1f18b925c48f2fceab5edd6db7eb924aa9bca99157f41cdee  native/cuda/ptx/production.compute_120.ptx
