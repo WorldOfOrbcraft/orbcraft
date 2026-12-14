@@ -44,6 +44,22 @@
       "types": "./dist/types/production/cuda.d.ts",
       "import": "./dist/production-cuda.js"
     },
+    "./production/webgpu": {
+      "types": "./dist/types/production/webgpu.d.ts",
+      "import": "./dist/production-webgpu.js"
+    },
+    "./production/webcodecs": {
+      "types": "./dist/types/production/webcodecs.d.ts",
+      "import": "./dist/production-webcodecs.js"
+    },
+    "./production/wgpu": {
+      "types": "./dist/types/production/wgpu.d.ts",
+      "import": "./dist/production-wgpu.js"
+    },
+    "./production/light": {
+      "types": "./dist/types/production/light.d.ts",
+      "import": "./dist/production-light.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"

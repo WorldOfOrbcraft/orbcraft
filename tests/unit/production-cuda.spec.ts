@@ -9,6 +9,7 @@
 import {expect, test} from 'bun:test'
 import {execFileSync, spawnSync} from 'node:child_process'
 import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs'
+import {glslLight} from '../../src/production/light'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {createRenderer, prepare} from '../../src/production'
@@ -31,11 +32,11 @@ const edits = [
 ]
 
 test('light and star contract matches the WebGL2 shader constants', () => {
-  // Pinned until src/production/light.ts lands (gpu line); the numbers are the literals of gpu.ts.
+  // src/production/light.ts is the one table: the WebGL2 shader takes its GLSL, the CUDA layout is a view of it.
   const shader = readFileSync(new URL('../../src/production/gpu.ts', import.meta.url), 'utf8')
-  for (const literal of ['-.68,.44,.586', '.13+1.03*sqrt(sun)', '85.,149.,218.', '-.382,.247,.89', '90.*pow', '),60.)',
-    'color.r*1.5', '.13+.87*sun', '6500000u', '35.+float(h&127u)', 'vec3(3.,7.,17.)', 'glow*vec3(10.,32.,64.)', '1.+18.*abs'])
-    expect(shader.replaceAll(' ', '')).toContain(literal.replaceAll(' ', ''))
+  expect(shader).toContain("from './light'")
+  expect(shader).not.toMatch(/0\.586|6500000/)
+  for (const v of ['-0.68', '0.586', '1.03', '85.0', '218.0', '-0.382', '60.0', '6500000u', '35.0', '18.0']) expect(glslLight).toContain(v)
   expect([...lightTable()]).toEqual([-.68, .44, .586, .13, 1.03, 85, 149, 218, .13, .87, -.382, .247, .89, 90, 1.5,
     3, 7, 17, 10, 32, 64, 18, 35, 60, 6500000, 127])
   expect(Object.isFrozen(productionLight)).toBe(true)

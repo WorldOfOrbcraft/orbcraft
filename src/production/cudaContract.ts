@@ -1,33 +1,33 @@
 // Shared numbers between the CUDA kernels and the TypeScript/Rust/WebGL2
 // production backends. Pure data and maths, no Node imports.
 //
-// Light and star field: copied from src/production/gpu.ts (the WebGL2 shader),
-// which is the contract the Rust renderer is moving to as well.
-// TODO(0.23): re-export from src/production/light.ts once the gpu line lands it;
-// tests/unit/production-cuda.spec.ts pins these numbers until then.
+// Light and star field: a view of src/production/light.ts, the one source every backend reads (WebGL2, WebGPU, wgpu,
+// the Rust raster and these kernels). `productionLight` is an alias kept for the CUDA layout; it holds no numbers of
+// its own (lib-gpu-0230, docs/gpu-0230.md).
 import type {Production} from './scene'
 import type {Recipe} from './recipe'
 import {shotAt} from './timeline'
+import {light, space, starHash} from './light'
 
 export const productionLight = Object.freeze({
-  sun: [-.68, .44, .586],
-  ambient: .13,
-  diffuse: 1.03,
-  rim: [85, 149, 218],
-  rimBase: .13,
-  rimSun: .87,
-  glint: [-.382, .247, .89],
-  glintStrength: 90,
+  sun: light.sun,
+  ambient: light.ambient,
+  diffuse: light.diffuse,
+  rim: light.rim.color,
+  rimBase: light.rim.base,
+  rimSun: light.rim.sun,
+  glint: light.glint.direction,
+  glintStrength: light.glint.gain,
   /** Blue channel must exceed red times this ratio for a specular glint (water). */
-  glintRatio: 1.5,
-  glintPower: 60,
-  space: [3, 7, 17],
-  glow: [10, 32, 64],
-  glowSharpness: 18,
+  glintRatio: light.glint.water,
+  glintPower: light.glint.power,
+  space: space.base,
+  glow: space.glow,
+  glowSharpness: space.falloff,
   /** Integer hash below this value draws a star of starBase + (hash & starMask). */
-  starThreshold: 6500000,
-  starBase: 35,
-  starMask: 127,
+  starThreshold: space.star.threshold,
+  starBase: space.star.base,
+  starMask: space.star.mask,
 } as const)
 
 /** Flat table in the order of `struct Light` in native/cuda/kernels/production.cu. */
@@ -42,10 +42,7 @@ export function spacePixel(x: number, y: number, width: number, height: number, 
   const L = productionLight
   const u = (x - width*.5)/radius, v = (y - height*.5)/radius
   const glow = 1/(1 + L.glowSharpness*Math.abs(u*u + v*v - 1))
-  let h = (seed ^ (x + y*width)) >>> 0
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0
-  h = (h ^ (h >>> 16)) >>> 0
+  const h = starHash(seed, x + y*width)
   const star = h < L.starThreshold ? L.starBase + (h & L.starMask) : 0
   const channel = (value: number) => {
     const r = Math.round(value), tie = Math.abs(value % 1) === .5

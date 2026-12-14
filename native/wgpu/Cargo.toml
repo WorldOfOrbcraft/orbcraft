@@ -1,0 +1,19 @@
+[package]
+name = "orbcraft-wgpu"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Headless GPU renderer for orbcraft production frames: the WGSL of src/production/webgpuShaders.ts on wgpu (D3D12, Vulkan, Metal)"
+license = "MIT"
+
+[workspace]
+
+[dependencies]
+wgpu = "31"
+pollster = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

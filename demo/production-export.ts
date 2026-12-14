@@ -1,4 +1,5 @@
 import {createGpuRenderer} from '../src/production/gpu'
+import {encodeVideo, hasWebCodecs, videoCodecSupport, type VideoCodecName} from '../src/production/webcodecs'
 import {albedo, createRenderer, frameCount, glb, obj, quad, render, stl, type Production} from '../src/production'
 
 function draw(canvas: HTMLCanvasElement, pixels: Uint8ClampedArray<ArrayBuffer>, width: number, height: number) {
@@ -17,13 +18,14 @@ function picture(scene: Production, kind: 'png' | 'webp' | 'quad' | 'albedo', fr
   return new Promise<Blob>((resolve,reject) => canvas.toBlob(blob => blob?.type === type ? resolve(blob) : reject(Error('无法编码 '+type)),type,.96))
 }
 
-export function playback(scene: Production, width: number, height: number, software: boolean) {
+export function playback(scene: Production, width: number, height: number, software: boolean, preserve = true) {
   const makeCanvas = () => Object.assign(document.createElement('canvas'),{width,height})
   const canvas = makeCanvas()
   if (!software) {
     try {
-      const gpu = createGpuRenderer(canvas,scene)
-      if (gpu) return {canvas,backend:'WebGL2',...gpu}
+      // The preview keeps its buffer so that it can be copied later; offline export reads each frame as it is drawn.
+      const gpu = createGpuRenderer(canvas,scene,{preserveDrawingBuffer:preserve})
+      if (gpu) return {...gpu,canvas,backend:'WebGL2'}
     } catch (e) {console.warn('WebGL2 unavailable, switching to WASM',e)}
   }
   // A canvas that created a WebGL context cannot switch to 2D.
@@ -36,6 +38,19 @@ export function playback(scene: Production, width: number, height: number, softw
     renderer.renderInto(pixels,frame)
     draw(target,pixels,width,height)
   }}
+}
+
+const videoCodecs: Record<'webm' | 'mp4', VideoCodecName[]> = {webm: ['av1','vp9'], mp4: ['avc']}
+
+/** Offline WebCodecs encode: every frame, faster than real time, hardware encoders where present. */
+async function encode(scene: Production, kind: 'webm' | 'mp4', signal: AbortSignal, progress: (value: number) => void, software: boolean) {
+  const {width,height,fps} = scene.settings
+  const player = playback(scene,width,height,software,false)
+  try {
+    const video = await encodeVideo({canvas:player.canvas,draw: frame => player.draw(frame)},
+      {width,height,fps,frames:frameCount(scene.settings),codecs:videoCodecs[kind],signal,progress: p => progress(Math.floor(p*100))})
+    return video.blob
+  } finally {player.dispose()}
 }
 
 async function record(scene: Production, signal: AbortSignal, progress: (value: number) => void, software: boolean) {
@@ -82,7 +97,7 @@ async function record(scene: Production, signal: AbortSignal, progress: (value: 
 
 export const studioFormats = {
   png: '图片 PNG', quad: '四视图 PNG', webp: '图片 WebP', albedo: '底色贴图',
-  glb: '模型 GLB', obj: '网格 OBJ', stl: '实体 STL', webm: '转台 WebM',
+  glb: '模型 GLB', obj: '网格 OBJ', stl: '实体 STL', webm: '转台 WebM', mp4: '转台 MP4',
 }
 export type StudioFormat = keyof typeof studioFormats
 
@@ -91,7 +106,13 @@ export async function exportAsset(scene: Production, kind: StudioFormat, frame: 
     case 'glb': return new Blob([glb(scene)],{type:'model/gltf-binary'})
     case 'stl': return new Blob([stl(scene)],{type:'model/stl'})
     case 'obj': return new Blob([obj(scene)],{type:'model/obj'})
-    case 'webm': return record(scene,signal,progress,software)
+    case 'webm':
+    case 'mp4': {
+      const {width,height,fps} = scene.settings
+      if (hasWebCodecs() && await videoCodecSupport(width,height,fps,videoCodecs[kind])) return encode(scene,kind,signal,progress,software)
+      if (kind === 'mp4') throw Error('此浏览器不支持 H.264 编码，请导出 WebM 或用命令行导出 MP4')
+      return record(scene,signal,progress,software)
+    }
     default: return picture(scene,kind,frame)
   }
 }

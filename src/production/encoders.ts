@@ -7,6 +7,7 @@ import {albedo, frameCount, glb, heightmap, obj, quad, stl, type Production} fro
 import type {Exporter, ExportContext} from './plugins'
 import {renderFrames} from './frames'
 import {png} from './png'
+import {encodeNative} from './wgpu'
 import {gltfPbr} from './gltf'
 import {lodChain} from './lod'
 import {cubemap, equirect, mipChain, normalMap, ormMap} from './textures'
@@ -21,6 +22,11 @@ export interface EncoderOptions {
   /** Frame render threads for video and sequences (see `renderFrames`). */
   threads?: number
   ffmpeg?: string
+  /**
+   * Frame source for video: 'auto' (default) renders on the native GPU (`native/wgpu`, src/production/wgpu.ts) when it
+   * is built and finds a hardware adapter, else on CPU threads; 'cpu' always uses the Rust raster.
+   */
+  gpu?: 'auto' | 'cpu'
 }
 
 const videoArgs: Record<VideoEncoder,string[]> = {
@@ -76,6 +82,8 @@ function transparent(scene: Production): Production {
  * the pipe has accepted it, and rendering pauses while the pipe is full.
  */
 async function pipeFrames(scene: Production, args: string[], path: string, options: EncoderOptions, single = false) {
+  // lib-gpu-0230 mount point: the native renderer writes into FFmpeg's stdin itself.
+  if (options.gpu !== 'cpu' && await encodeNative(scene,path,args,{single,ffmpeg:options.ffmpeg})) return
   const {width,height,fps} = scene.settings
   const child = spawn(options.ffmpeg ?? 'ffmpeg',['-v','error','-n','-f','rawvideo','-pix_fmt','rgba','-s',width+'x'+height,
     '-r',String(fps),'-i','pipe:0','-an',...args,path],{stdio:['pipe','ignore','inherit'],windowsHide:true})
