@@ -1,17 +1,12 @@
 mod buffer;
-struct Grid<'a> {
-    w: usize,
-    h: usize,
-    b: [f64; 4],
-    missing: f64,
-    v: &'a [f64],
-}
+mod sample;
+use sample::Grid;
 fn take<'a>(d: &mut &'a [f64], n: usize) -> &'a [f64] {
     let (a, b) = d.split_at(n);
     *d = b;
     a
 }
-fn grid<'a>(d: &mut &'a [f64]) -> Grid<'a> {
+fn grid<'a>(d: &mut &'a [f64]) -> Grid<'a, f64> {
     let p = take(d, 7);
     let w = p[0] as usize;
     let h = p[1] as usize;
@@ -21,40 +16,6 @@ fn grid<'a>(d: &mut &'a [f64]) -> Grid<'a> {
         b: p[2..6].try_into().unwrap(),
         missing: p[6],
         v: take(d, w * h),
-    }
-}
-impl Grid<'_> {
-    fn xy(&self, lon: f64, lat: f64) -> Option<(f64, f64)> {
-        let [w, s, e, n] = self.b;
-        let x = if lon >= w && lon <= e {
-            lon
-        } else {
-            lon + 360. * (((w + e) / 2. - lon) / 360. + 0.5).floor()
-        };
-        if x < w || x > e || lat < s || lat > n {
-            return None;
-        }
-        Some((
-            (x - w) / (e - w) * (self.w - 1) as f64,
-            (n - lat) / (n - s) * (self.h - 1) as f64,
-        ))
-    }
-    fn corners(&self, x: f64, y: f64) -> [f64; 4] {
-        let i = x as usize;
-        let j = y as usize * self.w;
-        let k = x.ceil() as usize;
-        let l = y.ceil() as usize * self.w;
-        [self.v[j + i], self.v[j + k], self.v[l + i], self.v[l + k]]
-    }
-    fn sample(&self, x: f64, y: f64) -> Option<f64> {
-        let vals = self.corners(x, y);
-        if vals.iter().any(|v| !v.is_finite() || *v == self.missing) {
-            return None;
-        }
-        let [a, b, c, d] = vals;
-        let u = x.fract();
-        let v = y.fract();
-        Some((a * (1. - u) + b * u) * (1. - v) + (c * (1. - u) + d * u) * v)
     }
 }
 fn channel(p: u32, c: usize) -> f64 {
@@ -108,21 +69,20 @@ fn compute(_: u32, mut d: &[f64], out: &mut Vec<f64>) {
                 continue;
             }
             let (a, b, f) = if kind == 1 {
-                let val = base.v[y.round() as usize * base.w + x.round() as usize];
-                if !val.is_finite() || val == base.missing {
+                let Some(val) = base.nearest(x, y) else {
                     continue;
-                }
+                };
                 let id = (val + 0.5).floor();
                 let Some(row) = palette.chunks_exact(4).find(|row| row[0] == id) else {
                     continue;
                 };
                 (&row[1..], &row[1..], 0.)
             } else {
-                let Some(mut val) = base.sample(x, y) else {
+                let Some(mut val) = base.bilinear(x, y) else {
                     continue;
                 };
                 if let Some(g) = &blend {
-                    let Some(next) = g.xy(lon, lat).and_then(|(u, v)| g.sample(u, v)) else {
+                    let Some(next) = g.sample(lon, lat) else {
                         continue;
                     };
                     val += (next - val) * mix;
