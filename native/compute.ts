@@ -10,11 +10,12 @@ const compile=process.argv[2]==='build'
 const temp=compile?mkdtempSync(join(tmpdir(),'orbcraft-wasm-')):null
 const hash=(data: string | Uint8Array)=>createHash('sha256').update(data).digest('hex')
 try {
-  for (const name of ['ocean','grid','gravity','climate','sky','geometry','hex','contours','mesh','regions','surface']) {
+  for (const name of ['ocean','grid','gravity','climate','sky','geometry','hex','contours','mesh','regions','surface','production','raster']) {
     const src='native/compute/'+name+'.rs'
     const out='src/native/'+name+'Binary.ts'
-    const digest=hash([src,'native/compute/buffer.rs'].map(p=>readFileSync(p,'utf8').replaceAll('\r\n','\n')).join('\n'))
-    if(temp){
+    const files = ['production','raster'].includes(name) ? [src] : [src,'native/compute/buffer.rs']
+    const digest=hash(files.map(p=>readFileSync(p,'utf8').replaceAll('\r\n','\n')).join('\n'))
+    if(temp && (process.argv.length === 3 || process.argv.slice(3).includes(name))){
       const file=join(temp,name+'.wasm')
       execFileSync('rustc',['--edition=2021','--crate-type','cdylib','--target','wasm32-unknown-unknown',
         '-C',['hex','contours'].includes(name)?'opt-level=s':'opt-level=3','-C','panic=abort','-C','strip=symbols',src,'-o',file],{stdio:'inherit'})

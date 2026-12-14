@@ -1,0 +1,18 @@
+{
+  "name": "meridian",
+  "settings": {
+    "seed": 38,
+    "segments": 256,
+    "width": 960,
+    "height": 540,
+    "fps": 24,
+    "seconds": 5,
+    "seaLevelM": -480,
+    "path": [
+      {"at": 0, "longitude": -42, "latitude": 24, "fill": 0.74, "easing": "smooth"},
+      {"at": 0.55, "longitude": 60, "latitude": 68, "fill": 0.96, "easing": "smooth"},
+      {"at": 1, "longitude": 165, "latitude": 5, "fill": 0.8}
+    ]
+  },
+  "formats": ["png", "quad", "webp", "webm", "mp4", "glb", "obj", "stl", "albedo", "heightmap"]
+}

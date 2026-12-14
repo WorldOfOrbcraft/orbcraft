@@ -28,6 +28,10 @@
       "types": "./dist/types/production/node.d.ts",
       "import": "./dist/production-node.js"
     },
+    "./production/gpu": {
+      "types": "./dist/types/production/gpu.d.ts",
+      "import": "./dist/production-gpu.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
