@@ -1,9 +1,7 @@
+import {lcg} from '../fixtures/random'
 // Synthetic content packs for the content-tooling tests and perf cases. Deterministic for a seed.
 
-export function rng(seed = 1) {
-  let s = seed >>> 0 || 1
-  return () => {s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296}
-}
+export const rng = (seed = 1) => lcg(seed >>> 0 || 1)
 
 const SYLLABLES = ['ka', 'ra', 'mon', 'del', 'is', 'tor', 'an', 'vel', 'or', 'eth', 'gal', 'u', 'min', 'sar', 'qu', 'zen', 'lo', 'phi', 'dra', 'bel']
 const ACCENTED = ['é', 'ü', 'ñ', 'å', 'ø']

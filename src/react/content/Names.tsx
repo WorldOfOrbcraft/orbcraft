@@ -1,15 +1,10 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {localized} from '../../content/evidence'
-import {NAME_STANDINGS} from '../../content/names'
+import {NAME_STANDING_LABELS, NAME_STANDINGS} from '../../content/names'
 import type {LocalizedText, NameRecord, NameStanding} from '../../content/types'
 
-export const nameStandingLabels: Record<NameStanding, LocalizedText> = {
-  original: {en: 'Original', zh: '原名'},
-  official: {en: 'Official translation', zh: '官方译名'},
-  published: {en: 'Published translation', zh: '出版译名'},
-  customary: {en: 'Customary', zh: '通行译名'},
-  editorial: {en: 'Coined by this site', zh: '本站自拟'},
-}
+/** Alias of `NAME_STANDING_LABELS` of `./content` (0.23.0; the same object). */
+export const nameStandingLabels: Record<NameStanding, LocalizedText> = NAME_STANDING_LABELS
 
 export interface NameListProps {
   names: readonly NameRecord[]

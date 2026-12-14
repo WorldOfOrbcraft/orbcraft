@@ -1,13 +1,12 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {demoServer} from './server'
 import {readFileSync} from 'node:fs'
 
 test('Studio exports the visible terrain as pictures, model and turntable',async ({page}) => {
   test.setTimeout(90000)
-  const server = await createServer({configFile:'vite.demo.config.ts',server:{host:'127.0.0.1',port:0}})
-  await server.listen()
-  try {
-    await page.goto(new URL('/studio.html',server.resolvedUrls!.local[0]).href)
+  const server = await demoServer()
+    try {
+    await page.goto(new URL('/studio.html',server.url()).href)
     await page.getByText('资产输出 · 图片 / 视频 / 3D').click()
     await page.getByLabel('画幅').selectOption('640')
     await page.getByLabel('转台时长').press('Home')

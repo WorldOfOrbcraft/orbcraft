@@ -1,22 +1,12 @@
 import {test, expect} from '@playwright/test'
-import {createServer} from 'vite'
+import {REACT_MAP_DEPS, openFixture} from './server'
 
 // 0.19.0 lib-interact (docs/interact-0190.md): the React binding of mountCameraView (#127) renders once per frame
 // with frameState, not at all with frameState: false; follows a new model; picks with onPick and a list of gestures
 // (#117); domPicker answers as the browser's hit test, and shapePicker (no canvas, no DOM) answers the same (#126).
 // Uses dist (bun run build:lib).
 async function open(page: import('@playwright/test').Page, search = '') {
-  const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom/client', 'd3-geo']},
-    server: {host: '127.0.0.1', port: 0}})
-  await server.listen()
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  page.on('console', m => m.type() === 'error' && errors.push(m.text()))
-  const url = new URL('/camera-view' + search, server.resolvedUrls!.local[0]).href
-  await page.route(url, route => route.fulfill({contentType: 'text/html', body:
-    '<!doctype html><body style="margin:0"><div id="host"></div><script type="module" src="/tests/fixtures/camera-view.tsx"></script></body>'}))
-  await page.goto(url)
+  const server = await openFixture(page, {script: '/tests/fixtures/camera-view.tsx', path: '/camera-view', search: search, bodyStyle: 'margin:0', deps: REACT_MAP_DEPS}), errors = server.errors
   await page.waitForFunction(() => window.stats?.frames.a > 0 && window.stats.frames.b > 0 && window.stats.frames.c > 0)
   return {server, errors}
 }

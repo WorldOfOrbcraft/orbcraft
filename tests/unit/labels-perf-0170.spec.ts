@@ -1,11 +1,11 @@
 import {expect, test} from 'bun:test'
 import {placeMapLabels} from '../../src/overlays/layout.ts'
 import {layoutLabels, gridLabelIndex, listLabelIndex, pointLabelCandidates, REGIONS_FIRST} from '../../src/labels/index.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.17.0 lib-labels (docs/labels-0170.md): the layout of 10,000 labels, against placeMapLabels (row buckets, four
 // places) and against the same layout over a list index (what the region painter and graticuleLabels do: every new
 // box against every box kept). Median of 5 runs, after one warm-up; numbers are printed for the docs.
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const median = (run: () => void) => {
   run()
   const times = []

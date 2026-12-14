@@ -8,10 +8,10 @@ import {
   createLabelLayoutCache, curvedLabelCandidates, graticuleLabelRequests, graticuleProjectionCache, labelProjector, labelVariant, layoutLabels, pointLabelCandidates,
   piecePole, POINTS_FIRST, regionLabelAnchors, regionLabelCandidates, shrinkOrShift, visibleRegionLabelCandidates, visibleRegionPieces, withFallbacks,
 } from '../../src/labels/index.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.19.0 lib-labels (docs/labels-0190.md).
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const W = 1200, H = 800
 
 /** Every box on the canvas less padding, and at least `gap` from every other (the layout's own rules). */

@@ -1,13 +1,11 @@
 import {expect, test} from 'bun:test'
 import {decodeTerrainPixel, decodeTerrainRgba, encodeTerrainRgba, mosaicTerrainTiles, terrainTilesFor} from '../../dist/data-terrain-tiles.js'
 import {decodeElevationPixels} from '../../dist/data-xyz.js'
+import {lcg as random} from '../fixtures/random'
 
 // Formulas: Terrarium, Tilezen joerd documentation (height = R·256 + G + B/256 − 32768); Terrain-RGB, Mapbox
 // documentation of Terrain-RGB v1 (height = −10000 + (R·65536 + G·256 + B)·0.1).
 
-function random(seed: number) {
-  return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
-}
 
 test('the two encodings decode the documented anchor pixels', () => {
   expect(decodeTerrainPixel(128, 0, 0, 'terrarium')).toBe(0)

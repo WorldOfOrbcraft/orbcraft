@@ -2,6 +2,7 @@ import {geoIdentity, geoMercator, geoOrthographic, geoPath, geoStereographic, ty
 import {viewGeometry} from '../../dist/overlays.js'
 import {mercatorFrame, orthographicFrame, registerProjectionFrame} from '../../dist/orbcraft.js'
 import {stereographicFrame} from '../../dist/projections.js'
+import {mulberry32 as rng} from './random'
 
 // The maps here are made with d3 itself, not with createProjection: the culling knows them by the frames registered.
 registerProjectionFrame(mercatorFrame, orthographicFrame, stereographicFrame)
@@ -10,16 +11,6 @@ type Position = [number, number]
 type Shape = GeoPermissibleObjects
 const W = 800, H = 500, RAD = Math.PI / 180
 
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** The point at a distance and bearing from another, all in degrees. */
 function offset(centre: Position, bearing: number, distance: number): Position {

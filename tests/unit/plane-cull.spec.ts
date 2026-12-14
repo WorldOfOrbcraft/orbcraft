@@ -1,14 +1,8 @@
 import {describe, expect, test} from 'bun:test'
 import {geoIdentity, geoPath, geoTransform} from 'd3-geo'
 import {clearOfClip, clippedAway, labelSpot, placeBox, planeBoxOf, planeOf} from '../../src/overlays/plane.ts'
+import {mulberry32 as rng} from '../fixtures/random'
 
-/** A small generator, so that every run sees the same shapes and views. */
-const rng = (seed: number) => () => {
-  seed = (seed + 0x6D2B79F5) | 0
-  let t = Math.imul(seed ^ seed >>> 15, 1 | seed)
-  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-  return ((t ^ t >>> 14) >>> 0) / 4294967296
-}
 /** A closed ring round a point whose distance from it wanders between 0.4 and 1 of the radius. */
 const blob = (r: () => number, x: number, y: number, radius: number, steps: number, clockwise = false) => {
   const ring = []

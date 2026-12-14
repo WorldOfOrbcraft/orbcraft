@@ -55,11 +55,16 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
   const pointers = new Map<number, Pixel>()
   const events = new AbortController(), signal = events.signal
   let timer: ReturnType<typeof setTimeout> | undefined, holding = false
+  // 0.23.0: the host's box is read once when a gesture begins and kept while pointers are down (a scroll or a resize
+  // reads it again), so that a drag does not force a layout at every move after the page changed the DOM. Hovers and
+  // the wheel read it fresh.
+  let rect: DOMRect | null = null
+  const box = () => rect ?? host.getBoundingClientRect()
   const context = {
     controller, input, pointers, travel: 0, pinched: false, dx: 0, dy: 0,
     local(event: {clientX: number; clientY: number}): Pixel {
-      const rect = host.getBoundingClientRect()
-      return [event.clientX - rect.left, event.clientY - rect.top]
+      const r = box()
+      return [event.clientX - r.left, event.clientY - r.top]
     },
     hold(releaseAfterMs: number) {
       clearTimeout(timer)
@@ -73,8 +78,9 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
   function down(event: PointerEvent) {
     if (event.button !== 0 || (!event.isPrimary && event.pointerType !== 'touch')) return
     options.onInput?.(performance.now())
-    if (!pointers.size) {context.travel = 0; context.pinched = false; controller.beginGesture()}
-    pointers.set(event.pointerId, context.local(event))
+    if (!pointers.size) {context.travel = 0; context.pinched = false; rect = null; controller.beginGesture()}
+    const r = rect ??= host.getBoundingClientRect()
+    pointers.set(event.pointerId, [event.clientX - r.left, event.clientY - r.top])
     if (pointers.size > 1) context.pinched = true
     input.focus({preventScroll: true})
     input.setPointerCapture?.(event.pointerId)
@@ -84,7 +90,7 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
     const point = pointers.get(event.pointerId)
     if (point) {
       options.onInput?.(performance.now())
-      const rect = host.getBoundingClientRect(), x = event.clientX - rect.left, y = event.clientY - rect.top
+      const r = box(), x = event.clientX - r.left, y = event.clientY - r.top
       context.dx = x - point[0]; context.dy = y - point[1]
       point[0] = x; point[1] = y
       context.travel += Math.hypot(context.dx, context.dy)
@@ -93,7 +99,8 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
   }
   function up(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return
-    run('up', event)
+    // The gestures read the last pointer up with the box of its gesture; then it is let go.
+    try {run('up', event)} finally {if (!pointers.size) rect = null}
     // A pinch's pan does not fling (its fingers leave one at a time), but its zoom may (0.18.0).
     if (!pointers.size) controller.endGesture(!context.pinched && event.type === 'pointerup', event.timeStamp > 0 && Math.abs(event.timeStamp - performance.now()) < 1000 ? event.timeStamp : undefined, event.type === 'pointerup')
   }
@@ -111,6 +118,11 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
   for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) input.addEventListener(name, up, {signal})
   input.addEventListener('wheel', wheel, {passive: false, signal})
   input.addEventListener('keydown', key, {signal})
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const reread = () => {if (rect) rect = host.getBoundingClientRect()}
+    window.addEventListener('scroll', reread, {capture: true, passive: true, signal})
+    window.addEventListener('resize', reread, {passive: true, signal})
+  }
   return () => {
     events.abort()
     for (const id of pointers.keys()) if (input.hasPointerCapture?.(id)) input.releasePointerCapture(id)
@@ -206,24 +218,42 @@ export interface KeyboardOptions {
   zoomStep?: number
   /** The camera Home goes to; without it Home does nothing. */
   home?(): Camera
-  /** How Home and the zoom keys move. Default: at once (durationMs 0). */
+  /**
+   * How Home and the zoom keys move. Default: at once (durationMs 0). 0.23.0: a move at once is held as the arrow keys'
+   * are (`settleMs`), so keys pressed one after another settle once, as `mountMapView` always did; an animated one
+   * settles when it arrives.
+   */
   transition?: CameraTransition
-  /** The camera settles this long after the last key. Default 120. */
+  /** The camera settles this long after the last key. Default 120. 0.23.0: 0 settles at once (no timer). */
   settleMs?: number
 }
-/** Arrow keys pan, + and − zoom about the middle, Home goes home. */
+/** Arrow keys pan, + and − zoom about the middle, Home goes home. The options are read at every key. */
 export function keyboardNav(options: KeyboardOptions = {}): Gesture {
   return {
     key(event, context) {
-      const controller = context.controller, step = options.panStep ?? 40, zoom = options.zoomStep ?? 0.3, how = options.transition ?? {durationMs: 0}
+      const controller = context.controller, settle = options.settleMs ?? 120
+      // A move at once, held as a gesture until `settle` after the last key (or settled now when it is 0).
+      const held = (move: () => void) => {
+        if (settle > 0) {context.hold(settle); move()}
+        else {controller.beginGesture(); move(); controller.endGesture(false)}
+        return true
+      }
       switch (event.key) {
-        case 'ArrowLeft': context.hold(options.settleMs ?? 120); controller.pan(step, 0, 'gesture'); return true
-        case 'ArrowRight': context.hold(options.settleMs ?? 120); controller.pan(-step, 0, 'gesture'); return true
-        case 'ArrowUp': context.hold(options.settleMs ?? 120); controller.pan(0, step, 'gesture'); return true
-        case 'ArrowDown': context.hold(options.settleMs ?? 120); controller.pan(0, -step, 'gesture'); return true
-        case '+': case '=': void controller.animateZoom(zoom, undefined, how); return true
-        case '-': void controller.animateZoom(-zoom, undefined, how); return true
-        case 'Home': if (!options.home) return; void controller.animateTo(options.home(), how); return true
+        case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown': {
+          const step = options.panStep ?? 40, k = event.key
+          return held(() => controller.pan(k === 'ArrowLeft' ? step : k === 'ArrowRight' ? -step : 0, k === 'ArrowUp' ? step : k === 'ArrowDown' ? -step : 0, 'gesture'))
+        }
+        case '+': case '=': case '-': {
+          const how = options.transition ?? {durationMs: 0}, zoom = (event.key === '-' ? -1 : 1) * (options.zoomStep ?? 0.3)
+          if ((how.durationMs ?? 400) > 0) {void controller.animateZoom(zoom, undefined, how); return true}
+          return held(() => controller.zoomBy(zoom, undefined, 'gesture'))
+        }
+        case 'Home': {
+          if (!options.home) return
+          const how = options.transition ?? {durationMs: 0}, home = options.home()
+          if ((how.durationMs ?? 400) > 0) {void controller.animateTo(home, how); return true}
+          return held(() => controller.jumpTo(home, 'gesture'))
+        }
       }
     },
   }
@@ -283,7 +313,10 @@ export function tapPick(options: PickGestureOptions): Gesture {
   return gesture
 }
 
-/** Drag, pinch, wheel and keys: what `mountMapView` does, as gestures. Add `doubleTapZoom()` and `tapPick()` as wanted. */
+/**
+ * Drag, pinch, wheel and keys. 0.23.0: `mountMapView` and React's `PlanetCanvas` are built on these (the one implementation
+ * of map gestures). Add `doubleTapZoom()` and `tapPick()` as wanted.
+ */
 export function defaultGestures(options: {wheel?: WheelZoomOptions; keys?: KeyboardOptions} = {}): Gesture[] {
   return [dragPan(), pinchZoom(), wheelZoom(options.wheel), keyboardNav(options.keys)]
 }

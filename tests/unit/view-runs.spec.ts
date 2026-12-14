@@ -5,9 +5,9 @@ import {capChordFree, capOfCaps, capOfLine, capState, sphereView} from '../../sr
 import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {viewRuns} from '../../src/overlays/viewRuns.ts'
 import {drawn, pointsOf, runCorpus, same} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 const RAD = Math.PI / 180
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 afterEach(() => {viewRuns.on = true})
 
 /**

@@ -68,9 +68,11 @@ test('the React binding is its own entry; ./react is without it', async () => {
   expect(hook).toContain(BRAND)
   expect(hook).not.toContain(WARN_MODEL)
   expect(await bundle('./react/camera', ['useCameraView'], 'development')).toContain(WARN_MODEL)
-  for (const [entry, symbols] of [['./react', ['PlanetCanvas']], ['./react', ['MapPopup']], ['./react/hooks', ['useDebouncedValue']]] as const) {
+  for (const [entry, symbols] of [['./react', ['MapPopup']], ['./react/hooks', ['useDebouncedValue']]] as const) {
     const code = await bundle(entry, symbols)
     expect(code).not.toContain(BRAND)
     expect(code).not.toContain('frameState')
   }
+  // 0.23.0 (docs/interact-0230.md): PlanetCanvas selects with the shared tapPick gesture, but not the React camera binding.
+  expect(await bundle('./react', ['PlanetCanvas'])).not.toContain('frameState')
 }, 60000)

@@ -7,44 +7,11 @@ import {serveRegionRaster} from '../../src/raster/regions.ts'
 
 // 0.19.0 lib-geometry (docs/geometry-0190.md, #154): region maps drawn whole in the Worker with `serveRegionRaster`:
 // decode, painters, a frame of several layers with plain parameters, labels kept apart across layers, and pick.
-import {pair} from './raster-ports'
-class Points {
-  points: number[][] = []
-  moveTo(x: number, y: number) {this.points.push([x, y])}
-  lineTo(x: number, y: number) {this.points.push([x, y])}
-  arc(x: number, y: number) {this.points.push([x, y])}
-  closePath() {}
-}
-function context(canvas: {width: number; height: number}) {
-  const saved: number[][] = []
-  let m = [1, 0, 0, 1, 0, 0]
-  return {
-    canvas, texts: [] as [string, number, number][], filled: [] as Points[], rects: 0, lineWidth: 1, globalCompositeOperation: 'source-over', lineJoin: 'round', miterLimit: 10, font: '',
-    getTransform: () => ({a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5]}),
-    setTransform(...t: number[]) {m = t}, resetTransform() {m = [1, 0, 0, 1, 0, 0]}, clearRect() {}, fillRect() {this.rects = (this.rects ?? 0) + 1},
-    save() {saved.push(m)}, restore() {m = saved.pop() ?? m},
-    fill(path: Points) {this.filled.push(path)}, stroke() {}, beginPath() {}, rect() {}, clip() {}, transform() {},
-    fillText(text: string, x: number, y: number) {this.texts.push([text, x, y])}, measureText: (text: string) => ({width: text.length * 6}),
-    isPointInPath(path: Points, x: number, y: number) {
-      const xs = path.points.map(p => p[0]), ys = path.points.map(p => p[1])
-      return x >= Math.min(...xs) && x <= Math.max(...xs) && y >= Math.min(...ys) && y <= Math.max(...ys)
-    },
-  }
-}
-let saved: [typeof OffscreenCanvas, typeof Path2D]
-beforeAll(() => {
-  saved = [globalThis.OffscreenCanvas, globalThis.Path2D]
-  Object.assign(globalThis, {Path2D: Points})
-  Object.assign(globalThis, {OffscreenCanvas: class {
-    width: number
-    height: number
-    ctx?: ReturnType<typeof context>
-    constructor(width: number, height: number) {this.width = width; this.height = height}
-    getContext() {return this.ctx ??= context(this)}
-    transferToImageBitmap() {return {width: this.width, height: this.height, closed: false, close() {this.closed = true}}}
-  }})
-})
-afterAll(() => {[globalThis.OffscreenCanvas, globalThis.Path2D] = saved})
+import {pair} from '../fixtures/ports'
+import {installOffscreenCanvas} from '../fixtures/canvas'
+let restore: () => void
+beforeAll(() => {restore = installOffscreenCanvas()})
+afterAll(() => restore())
 
 
 const square = (lon: number, lat: number, r: number) => [[[lon - r, lat - r], [lon + r, lat - r], [lon + r, lat + r], [lon - r, lat + r], [lon - r, lat - r]]]

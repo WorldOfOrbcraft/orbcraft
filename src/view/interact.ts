@@ -7,9 +7,8 @@ import type {CameraModel} from './planeCamera'
 import {mountViewport, type ViewportFrame} from './viewport'
 
 // `./view/interact` (0.17.0, #107 with #85/#89/#96): one camera controller and pluggable gestures for maps of a sphere
-// and plane frames, and `mountCameraView`, which puts them together with a viewport. `mountMapView` of `./view` stays
-// as it was (its bytes too); this entry is for pages that want inertia, animated moves, fitting, their own gestures
-// or one control for both kinds of map.
+// and plane frames, and `mountCameraView`, which puts them together with a viewport. 0.23.0: `mountMapView` of `./view`
+// is a thin wrapper of `mountCameraView` (one implementation of map gestures; docs/interact-0230.md).
 
 export * from './controller'
 export * from './gestures'
@@ -53,6 +52,8 @@ export interface CameraViewOptions {
   onInteractionChange?(active: boolean): void
   onPick?(pixel: Pixel, event: PointerEvent): void
   onHover?(pixel: Pixel | null, event: PointerEvent): void
+  /** 0.23.0: the time (performance.now()) of every input event the gestures take, as it comes. */
+  onInputTime?(time: number): void
 }
 
 /**
@@ -80,7 +81,7 @@ export function mountCameraView(host: HTMLElement, options: CameraViewOptions) {
     onActive(active) {interacting = active; options.onInteractionChange?.(active); view.invalidate()},
   })
   const gestures = cameraViewGestures(options)
-  const detach = gestures.length ? attachGestures(options.input ?? host, controller, gestures, {host, onInput: time => {inputTime = time}}) : () => {}
+  const detach = gestures.length ? attachGestures(options.input ?? host, controller, gestures, {host, onInput: time => {inputTime = time; options.onInputTime?.(time)}}) : () => {}
   return {...view, controller, dispose() {
     detach()
     controller.dispose()

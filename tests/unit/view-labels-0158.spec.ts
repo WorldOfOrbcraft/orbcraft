@@ -9,22 +9,12 @@ import {mapLabelBoxes, placeMapLabels} from '../../src/overlays/layout.ts'
 import {graticuleLabels as labels0157} from './fixtures/graticule-0157.ts'
 // The frames of the maps, registered as createProjection or a site registers them.
 import {marks, runCanvasCorpus, same, WORLD} from './frame-corpus.ts'
+import {RecordedPath as Recorded} from '../fixtures/canvas'
 
 // 0.15.8 (docs/view-labels-0158.md): drawRegions and createRegionPainter leave out what does not reach the canvas
 // under a world map without a clip rectangle (#68); graticuleLabels takes the canvas (`extent`, #69) and rectangles to
 // avoid (`avoid`, #57), and graticuleLabelBoxes and mapLabelBoxes give the boxes of labels kept.
 
-/** A Path2D that keeps the calls d3 makes on it. */
-class Recorded {
-  calls: (string | number)[]
-  constructor() {this.calls = []}
-  moveTo(x: number, y: number) {this.calls.push('M', x, y)}
-  lineTo(x: number, y: number) {this.calls.push('L', x, y)}
-  closePath() {this.calls.push('Z')}
-  arc(x: number, y: number, r: number) {this.calls.push('A', x, y, r)}
-  rect(x: number, y: number, w: number, h: number) {this.calls.push('R', x, y, w, h)}
-  addPath() {}
-}
 let before: typeof Path2D
 beforeAll(() => {before = globalThis.Path2D; Object.assign(globalThis, {Path2D: Recorded})})
 afterAll(() => {globalThis.Path2D = before})

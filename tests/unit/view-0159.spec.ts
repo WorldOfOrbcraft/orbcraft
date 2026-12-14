@@ -6,6 +6,7 @@ import {viewGeometry} from '../../src/overlays/viewGeometry.ts'
 import {projectionFrames, registerProjectionFrame} from '../../src/core/frames.ts'
 import {AZIMUTHAL, CONIC, MONOTONE, OUTSIDE, PSEUDOCYLINDRICAL, TRANSVERSE, drawn, pointsOf, same} from './frame-corpus.ts'
 import {pointInView} from '../../src/overlays/pointInView.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.15.9 (docs/view-0159.md): the clip circle a map without a frame is culled under is asked of d3 with the clip
 // rectangle taken off and at a hundred-millionth of a radian (#46: Hammer retroazimuthal, whose clip circle lies about
@@ -22,7 +23,6 @@ const unframed = <T>(run: () => T) => {
   const saved = (projectionFrames as Array<(typeof projectionFrames)[number]>).splice(0)
   try {return run()} finally {registerProjectionFrame(...saved)}
 }
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 
 describe('the clip circle of a map without a frame (#46)', () => {
   test('the probes tell every circle whose middle lies more than 1.02 d from the assumed one, d the probes\' distance from it', () => {

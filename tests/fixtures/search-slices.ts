@@ -1,10 +1,7 @@
 import {buildSearchIndex, buildSearchIndexAsync} from '../../dist/content.js'
+import {mulberry32 as rng} from './random'
 
 // Bilingual documents from a fixed generator: about as much text as a real atlas pack.
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296}
-}
 const r = rng(20261208)
 const syllables = ['ka', 'ren', 'thol', 'mir', 'aze', 'dun', 'var', 'ély', 'sto', 'gar', 'ion', 'ush', 'bel', 'ñor', 'quel', 'zan']
 const word = () => Array.from({length: 1 + Math.floor(r() * 3)}, () => syllables[Math.floor(r() * syllables.length)]).join('')

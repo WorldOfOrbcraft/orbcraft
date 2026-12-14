@@ -2,17 +2,8 @@ import {expect, test} from 'bun:test'
 import {localeNumber} from '../../src/content/numberFormat.ts'
 import {formatAgeValue} from '../../src/content/time.ts'
 import {formatInCalendar} from '../../src/content/calendar.ts'
+import {mulberry32 as rng} from '../fixtures/random'
 
-function rng(seed: number) {
-  let s = seed >>> 0
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = s
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 test('whole numbers grouped without a formatter read as the formatter of the locale writes them', () => {
   const random = rng(5)

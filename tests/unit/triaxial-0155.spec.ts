@@ -3,6 +3,7 @@ import {geoEquirectangular, geoMercator, geoOrthographic} from 'd3-geo'
 import {geoRobinson} from 'd3-geo-projection'
 import {distortion, groundFrame, localFrame, triaxialDistortion, triaxialEllipsoid} from '../../src/guides/index.ts'
 import {Ellipsoid, sphereDestination, sphereDistance, triaxialGeodesicDirect, triaxialGeodesicInverse} from '../../src/geodesy/index.ts'
+import {lcg as random} from '../fixtures/random'
 
 // Radii are inputs of these tests: Mimas 207.8 × 196.7 × 190.6 km (Thomas, Icarus 208, 2010), WGS84 a and f, and a
 // strongly triaxial 3:2:1 body to make every effect large.
@@ -15,7 +16,6 @@ const cross = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v
 const sub = (u: number[], v: number[]) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]]
 const len = (u: number[]) => Math.hypot(...u)
 const norm = (u: number[]) => u.map((x: number) => x / len(u))
-function random(seed: number) {return () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}}
 const BOTH = ['planetocentric', 'planetographic'] as const
 
 // The surface point of a position, computed here independently of the library (as guides-triaxial.spec.ts does).

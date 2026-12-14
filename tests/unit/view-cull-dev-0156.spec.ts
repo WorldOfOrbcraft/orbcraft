@@ -11,6 +11,7 @@ import {createProjection} from '../../src/core/projection.ts'
 import {orthographicFrame, projectionFrames as registeredFrames, registerProjectionFrame} from '../../src/core/frames.ts'
 const projectionFrames = registeredFrames as import('../../src/core/frames').ProjectionFrame[]
 import {drawn, same} from './frame-corpus.ts'
+import {lcg as generator} from '../fixtures/random'
 
 // 0.15.6 (docs/cull-dev-0156.md): how a view is culled can be asked (`cullingState`) and a development build says once
 // when it is not (#48); a map whose frame fits asks d3 no points of its clip circle, which a host counting its stream
@@ -164,7 +165,6 @@ describe('a map whose frame fits is not asked points of its clip circle (#49)', 
   })
 })
 
-const generator = (seed: number) => () => {seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296}
 const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180
 /** Rings and lines round random places: how many d3 draws otherwise from what viewGeometry leaves. */
 function compare(projection: import('d3-geo').GeoProjection, random: () => number, count: number) {
