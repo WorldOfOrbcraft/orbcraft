@@ -31,6 +31,9 @@ type Probe = [string, string, string[]]
 const probes: Probe[] = [
   ['. createProjection, normalizeCamera, invertPoint', '.', ['createProjection', 'normalizeCamera', 'invertPoint']],
   ['. wrapSigned', '.', ['wrapSigned']],
+  ['/production prepare, render', './production', ['prepare', 'render']],
+  ['/production prepare, inspect, glb', './production', ['prepare', 'inspect', 'glb']],
+  ['/production/formats gltfPbr, lodChain', './production/formats', ['gltfPbr', 'lodChain']],
   ['. normalizeCamera, invertPoint', '.', ['normalizeCamera', 'invertPoint']],
   ['/projections measureUnitBounds', './projections', ['measureUnitBounds']],
   ['/overlays drawRegions', './overlays', ['drawRegions']],

@@ -32,6 +32,14 @@
       "types": "./dist/types/production/gpu.d.ts",
       "import": "./dist/production-gpu.js"
     },
+    "./production/formats": {
+      "types": "./dist/types/production/formats.d.ts",
+      "import": "./dist/production-formats.js"
+    },
+    "./production/worker": {
+      "types": "./dist/types/production/worker.d.ts",
+      "import": "./dist/production-worker.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/orbcraft.js"
