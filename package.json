@@ -244,6 +244,14 @@
       "types": "./dist/types/data/contours.d.ts",
       "import": "./dist/data-contours.js"
     },
+    "./geometry/planar": {
+      "types": "./dist/types/geometry/planar.d.ts",
+      "import": "./dist/geometry-planar.js"
+    },
+    "./geometry/simplify": {
+      "types": "./dist/types/geometry/simplify.d.ts",
+      "import": "./dist/geometry-simplify.js"
+    },
     "./server": {
       "types": "./dist/types/server/http.d.ts",
       "import": "./dist/server.js"
@@ -506,7 +514,7 @@
     "build:packs": "bun scripts/project-directory.ts && bun run build:pack-pages",
     "build:pack-pages": "bun run build:runtime && bun tools/pack-pages/build.ts",
     "build:kernels": "bun native/build.ts build",
-    "check": "bun run --bun tsc --noEmit -p tsconfig.json && bun run --bun tsc -p tsconfig.scripts.json && bun run --bun tsc -p tsconfig.tools.json && bun run --bun tsc -p tsconfig.browser.json && bun run --bun tsc -p tsconfig.tests.json && bun tools/check-duplicates.ts",
+    "check": "bun run --bun tsc --noEmit -p tsconfig.json && bun run --bun tsc -p tsconfig.scripts.json && bun run --bun tsc -p tsconfig.tools.json && bun run --bun tsc -p tsconfig.browser.json && bun run --bun tsc -p tsconfig.tests.json && bun tools/check-duplicates.ts && bun tools/lint/planar.ts",
     "prepack": "bun run build:lib",
     "test": "bun run build && bun run test:built",
     "test:built": "bun run test:unit && bun run test:browser",

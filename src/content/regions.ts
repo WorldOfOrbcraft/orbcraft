@@ -2,7 +2,8 @@ import {geometryKernel} from '../native/geometry'
 import earcut from 'earcut'
 import type {Position} from 'geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
-import {EdgeTable, groupBy, sharedRingIndex, openLength, openRing, openRingArea, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
+import {EdgeTable, groupBy, sharedRingIndex, openLength, openRing, polygonsOf, SegmentGrid, type Ring, type RingIndex} from './kernel'
+import {pointInRings, ringArea, scanlinePoint} from '../geometry/planar'
 
 /**
  * Region partitions: seamless polygons with shared edges. Topology is checked in the frame's
@@ -48,7 +49,7 @@ export function edgeUses(layer: RegionLayer, index: RingIndex, canon = canonical
     const n = start[r + 1] - start[r]
     if (n < 3) keys.fill(-1, start[r], start[r + 1])
     else {
-      const ccw = openRingArea(raw, n) > 0
+      const ccw = ringArea(raw, n) > 0
       flip[r] = (ringHole[r] === 0 ? !ccw : ccw) ? 1 : 0
       for (let o = start[r]; o < start[r + 1]; o++) keys[o] = edge[o]
     }
@@ -92,14 +93,6 @@ export function regionAdjacency(layer: RegionLayer, options: TopologyOptions = {
 }
 
 function cross(o: Position, a: Position, b: Position) {return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])}
-function pointInRings(p: Position, rings: Ring[]): boolean {
-  let inside = false
-  for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j]
-    if ((yi > p[1]) !== (yj > p[1]) && p[0] < (xj - xi) * (p[1] - yi) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
 /** A point strictly inside a polygon: centroid of its largest triangle. */
 export function interiorPoint(polygon: Ring[]): Position | null {
   const flat: number[] = [], holes: number[] = []
@@ -116,33 +109,6 @@ export function interiorPoint(polygon: Ring[]): Position | null {
     if (s > area) {area = s; best = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]}
   }
   return best
-}
-/**
- * A point strictly inside a polygon in linear time: the middle of the widest span of a
- * horizontal line that passes between two vertex heights near the middle of the polygon.
- * @internal
- */
-export function scanPoint(polygon: Ring[]): Position | null {
-  const outer = polygon[0]
-  if (!outer || openLength(outer) < 3) return null
-  let lo = Infinity, hi = -Infinity
-  for (const p of outer) {if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]}
-  const mid = (lo + hi) / 2
-  let below = -Infinity, above = Infinity
-  for (const ring of polygon) for (const p of ring) {
-    if (p[1] <= mid) {if (p[1] > below) below = p[1]} else if (p[1] < above) above = p[1]
-  }
-  const y = (below + above) / 2
-  if (!(y > below && y < above)) return null
-  const xs: number[] = []
-  for (const ring of polygon) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const yi = ring[i][1], yj = ring[j][1]
-    if ((yi > y) !== (yj > y)) xs.push((ring[j][0] - ring[i][0]) * (y - yi) / (yj - yi) + ring[i][0])
-  }
-  xs.sort((a, b) => a - b)
-  let best = -1, width = 0
-  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > width) {width = xs[k + 1] - xs[k]; best = k}
-  return best < 0 ? null : [(xs[best] + xs[best + 1]) / 2, y]
 }
 
 export interface TopologyProblem {region: string; other?: string; kind: 'degenerate' | 'self-intersection' | 'overlap' | 't-junction' | 'adjacency' | 'parent' | 'duplicate'; message: string}
@@ -185,7 +151,7 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
         if (distinct === 0) a = v; else if (distinct === 1) b = v
         distinct++
       }
-      if (distinct < 3 || Math.abs(openRingArea(raw, start[ring + 1] - start[ring])) <= tolerance * tolerance)
+      if (distinct < 3 || Math.abs(ringArea(raw, start[ring + 1] - start[ring])) <= tolerance * tolerance)
         problems.push({region: region.id, kind: 'degenerate', message: 'ring has fewer than three distinct vertices or no area'})
       ring++
     }
@@ -321,7 +287,7 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
     each((cell, region) => {members[next[cell]++] = region})
     const candidates: number[] = []
     for (let i = 0; i < regions.length; i++) for (const polygon of polygonsOf(regions[i])) {
-      const p = scanPoint(polygon)
+      const p = scanlinePoint(polygon)
       if (!p) continue
       const cell = column(p[0]) * side + row(p[1])
       candidates.length = 0
@@ -331,7 +297,7 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
         candidates.push(b)
       }
       if (candidates.length > 1) candidates.sort((a, b) => boxes[a * 4] - boxes[b * 4] || a - b)
-      for (const b of candidates) if (polygonsOf(regions[b]).some(other => pointInRings(p, other))) report({region: regions[i].id, other: regions[b].id, kind: 'overlap', message: `lies inside ${regions[b].id}`})
+      for (const b of candidates) if (polygonsOf(regions[b]).some(other => pointInRings(other, p[0], p[1]))) report({region: regions[i].id, other: regions[b].id, kind: 'overlap', message: `lies inside ${regions[b].id}`})
     }
   }
 

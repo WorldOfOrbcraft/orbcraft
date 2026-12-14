@@ -1,6 +1,7 @@
 import {arcKernel} from '../native/regions'
 import type {RegionLayer} from './types'
 import {SegmentGrid, VertexTable} from './kernel'
+import {pointInFlatRing, segmentDistance2} from '../geometry/planar'
 import type {TopologyOptions} from './regions'
 import {buildRegionTopology, topologyToLayers, type RegionTopology} from './topology'
 
@@ -31,14 +32,6 @@ function reserve(count: number) {
   coords = new Float64Array(size * 4); segArc = new Int32Array(size); segI = new Int32Array(size); segJ = new Int32Array(size)
   segU = new Int32Array(size); segV = new Int32Array(size); vertexNext = new Int32Array(2*size); hit = new Uint8Array(size); segTop = new Float64Array(size)
 }
-function near2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax, dy = by - ay, rx = px - ax, ry = py - ay, along = rx * dx + ry * dy
-  if (along <= 0) return rx * rx + ry * ry
-  const len2 = dx * dx + dy * dy
-  if (along >= len2) {const qx = px - bx, qy = py - by; return qx * qx + qy * qy}
-  const c = rx * dy - ry * dx
-  return c * c / len2
-}
 /** Do two segments of the pass cross, touch or overlap? Segments that share a vertex may only meet there. */
 function clash(s: number, t: number, touch2: number, touch: number): boolean {
   const ax = coords[s * 4], ay = coords[s * 4 + 1], bx = coords[s * 4 + 2], by = coords[s * 4 + 3]
@@ -62,20 +55,9 @@ function clash(s: number, t: number, touch2: number, touch: number): boolean {
   const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
   const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
   if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
-  return near2(ax, ay, cx, cy, dx, dy) <= touch2 || near2(bx, by, cx, cy, dx, dy) <= touch2
-    || near2(cx, cy, ax, ay, bx, by) <= touch2 || near2(dx, dy, ax, ay, bx, by) <= touch2
+  return segmentDistance2(ax, ay, cx, cy, dx, dy) <= touch2 || segmentDistance2(bx, by, cx, cy, dx, dy) <= touch2
+    || segmentDistance2(cx, cy, ax, ay, bx, by) <= touch2 || segmentDistance2(dx, dy, ax, ay, bx, by) <= touch2
 }
-/** Is a point inside the area between points i..j of an arc and the chord from i to j? */
-function inPocket(xy: Float64Array, i: number, j: number, px: number, py: number): boolean {
-  let inside = false, x0 = xy[j * 2], y0 = xy[j * 2 + 1]
-  for (let k = i; k <= j; k++) {
-    const x1 = xy[k * 2], y1 = xy[k * 2 + 1]
-    if ((y0 > py) !== (y1 > py) && px < (x1 - x0) * (py - y0) / (y1 - y0) + x0) inside = !inside
-    x0 = x1; y0 = y1
-  }
-  return inside
-}
-
 /**
  * Ranks every point of a topology for levels of detail at the given tolerances (frame units,
  * ascending). Level `k` keeps the points with a rank of at least `k`; `topologyAtLevel` builds
@@ -156,8 +138,8 @@ export function rankRegionTopology(topology: RegionTopology, tolerances: readonl
         if (id === segU[a] || id === segV[a]) continue
         const px = coords[b * 4 + side * 2], py = coords[b * 4 + side * 2 + 1]
         if (px<x0 || px>x1 || py<y0 || py>y1) continue
-        if (near2(px, py, ax, ay, bx, by) > t2 || !together(arc, segArc[b])) continue
-        if (inPocket(arcs[arc], segI[a], segJ[a], px, py)) return true
+        if (segmentDistance2(px, py, ax, ay, bx, by) > t2 || !together(arc, segArc[b])) continue
+        if (pointInFlatRing(arcs[arc], px, py, segI[a], segJ[a] + 1)) return true
     }
     return false
   }

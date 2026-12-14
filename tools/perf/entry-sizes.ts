@@ -225,6 +225,11 @@ const probes: Probe[] = [
   ['/content/seed-distance distanceCells', './content/seed-distance', ['distanceCells', 'weightedDistance', 'warpedDistance', 'barrierDistance']],
   ['/data/shapefile readDbf', './data/shapefile', ['readDbf']],
   ['/data/contours contourLines', './data/contours', ['contourLines']],
+  // 0.23.0 lib-planar (docs/planar-0230.md).
+  ['/geometry/planar pointInRings, ringArea', './geometry/planar', ['pointInRings', 'ringArea']],
+  ['/geometry/planar poleOfInaccessibility', './geometry/planar', ['poleOfInaccessibility']],
+  ['/geometry/simplify douglasPeucker', './geometry/simplify', ['douglasPeucker']],
+  ['/content/union nestRings, linkDirectedEdges', './content/union', ['nestRings', 'linkDirectedEdges']],
   ['/guides nightHemisphere, scaleBar', './guides', ['nightHemisphere', 'scaleBar']],
   ['/guides subsolarPoint, starDirection', './guides', ['subsolarPoint', 'starDirection']],
   ['/geodesy/bodies bodyShape', './geodesy/bodies', ['bodyShape']],

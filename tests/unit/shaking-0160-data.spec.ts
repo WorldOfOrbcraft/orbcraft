@@ -59,7 +59,8 @@ test('each new entry takes only what it needs', async () => {
   }
   // Keep the original JS budgets. Only these two synchronous entry points
   // may embed one specific prebuilt binary, with a separate total budget.
-  for (const [name, kernel, limit] of [['repair', 'geometry', 28500], ['contours', 'contours', 15500]] as const) {
+  // 0.23.0 (docs/planar-0230.md): contours 15500 → 15900 for the shared ring assembly (vertex ids, holes at any depth).
+  for (const [name, kernel, limit] of [['repair', 'geometry', 28500], ['contours', 'contours', 15900]] as const) {
     const binary = readFileSync(join(root, 'src/native', kernel + 'Binary.ts'), 'utf8').split("'")[1]
     expect(gzipSync(codes[name], {level: 9}).length).toBeLessThan(limit)
     expect(codes[name].includes(binary)).toBe(true)
@@ -72,6 +73,8 @@ test('each new entry takes only what it needs', async () => {
   expect(sizes.repair).toBeLessThan(12000)
   expect(sizes.union).toBeLessThan(4500)
   expect(sizes.shapefile).toBeLessThan(3200)
-  expect(sizes.contours).toBeLessThan(3000)
+  // 0.23.0 (docs/planar-0230.md): shared ring assembly (/content/nestRings: holes at any depth, vertex ids instead of
+  // string keys) and bisected cuts, for 2.9–5.1× faster contours: +~720 B.
+  expect(sizes.contours).toBeLessThan(3800)
   expect(sizes.locate).toBeLessThan(4200)
 }, 60000)

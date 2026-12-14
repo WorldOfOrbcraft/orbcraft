@@ -59,8 +59,8 @@ function fixRings(rings: Position[][], surface: EditSurface): Position[][] {
   return changed ? next : rings
 }
 
-/** Every problem of a feature's geometry; an empty list for a valid one. Self-intersection is checked in O(n²) edge
- * pairs of each polygon, which suits hand-edited shapes, not whole datasets. */
+/** Every problem of a feature's geometry; an empty list for a valid one. Self-intersection tests only the edge pairs
+ * whose boxes overlap (about n log n for a valid shape). */
 export function validateFeature(feature: VectorFeature): ValidationIssue[]
 export function validateFeature(feature: VectorFeature, surface: EditSurface): ValidationIssue[]
 export function validateFeature(feature: VectorFeature, surface: EditSurface = 'sphere'): ValidationIssue[] {
@@ -95,21 +95,89 @@ export function validateGeometry(geometry: Geometry, surface: EditSurface = 'sph
   })
   return issues
 }
-/** The first pair of edges of one polygon's rings that meet where they should not (adjacent edges of a ring share
- * only their common vertex). */
-export function selfIntersection(rings: readonly Position[][], surface: EditSurface = 'sphere'): [[number, number], [number, number]] | null {
-  const meet = surface === 'plane' ? segmentsMeet : arcsMeet
-  for (let r = 0; r < rings.length; r++) for (let s = r; s < rings.length; s++) {
-    const a = rings[r], b = rings[s], n = a.length - 1, m = b.length - 1
-    for (let i = 0; i < n; i++) for (let j = r === s ? i + 1 : 0; j < m; j++) {
-      if (r === s && (j === i + 1 || (i === 0 && j === n - 1))) {
-        // Adjacent edges: they cross only if one doubles back over the other.
-        const [p, q, t] = j === i + 1 ? [a[i], a[i + 1], a[j + 1]] : [a[j], a[0], a[1]]
-        if (meet(p, p, q, t) || meet(t, t, p, q)) return [[r, i], [s, j]]
+/**
+ * Boxes of the edges of a polygon's rings: on a plane the box of the segment (2 axes), on the sphere the box of the
+ * ball with the chord as its diameter (3 axes), which holds the whole minor arc. Two edges can meet only where their
+ * boxes do. Padded so that edges that touch at a vertex always overlap.
+ */
+function edgeBoxes(rings: readonly Position[][], surface: EditSurface, ring: Int32Array, index: Int32Array): {box: Float64Array; axes: number} {
+  const axes = surface === 'plane' ? 2 : 3, box = new Float64Array(ring.length * 2 * axes)
+  const RAD = Math.PI / 180
+  let e = 0
+  for (let r = 0; r < rings.length; r++) {
+    const a = rings[r]
+    for (let i = 0; i + 1 < a.length; i++, e++) {
+      ring[e] = r; index[e] = i
+      const o = e * 2 * axes, p = a[i], q = a[i + 1]
+      if (axes === 2) {
+        const pad = 1e-12 * (1 + Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(q[0]) + Math.abs(q[1]))
+        box[o] = Math.min(p[0], q[0]) - pad; box[o + 1] = Math.max(p[0], q[0]) + pad
+        box[o + 2] = Math.min(p[1], q[1]) - pad; box[o + 3] = Math.max(p[1], q[1]) + pad
         continue
       }
-      if (meet(a[i], a[i + 1], b[j], b[j + 1])) return [[r, i], [s, j]]
+      const cp = Math.cos(p[1] * RAD), cq = Math.cos(q[1] * RAD)
+      const px = cp * Math.cos(p[0] * RAD), py = cp * Math.sin(p[0] * RAD), pz = Math.sin(p[1] * RAD)
+      const qx = cq * Math.cos(q[0] * RAD), qy = cq * Math.sin(q[0] * RAD), qz = Math.sin(q[1] * RAD)
+      const dx = qx - px, dy = qy - py, dz = qz - pz, chord = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      // An arc of half a turn or more (or not a number) is not bounded by its chord's ball: it meets every box.
+      const radius = chord < 1.99 ? chord / 2 + 1e-9 : chord === chord ? 2 : Infinity
+      const cx = (px + qx) / 2, cy = (py + qy) / 2, cz = (pz + qz) / 2
+      box[o] = cx - radius; box[o + 1] = cx + radius; box[o + 2] = cy - radius; box[o + 3] = cy + radius; box[o + 4] = cz - radius; box[o + 5] = cz + radius
     }
   }
-  return null
+  return {box, axes}
+}
+
+/**
+ * The first pair of edges of one polygon's rings that meet where they should not (adjacent edges of a ring share
+ * only their common vertex), first in the order (ring, other ring, edge, other edge). Only pairs whose boxes overlap
+ * are tested (a sweep along the first axis), so a valid shape costs about n log n, not n² arc tests.
+ */
+export function selfIntersection(rings: readonly Position[][], surface: EditSurface = 'sphere'): [[number, number], [number, number]] | null {
+  const meet = surface === 'plane' ? segmentsMeet : arcsMeet
+  let total = 0
+  for (const a of rings) if (a.length > 1) total += a.length - 1
+  if (total < 2) return null
+  const ring = new Int32Array(total), index = new Int32Array(total)
+  const {box, axes} = edgeBoxes(rings, surface, ring, index), stride = 2 * axes
+  // Sweep along the axis where the boxes spread most (a ring round the prime meridian has all its x near 1).
+  let axis = 0, spread = -1
+  for (let a = 0; a < axes; a++) {
+    let lo = Infinity, hi = -Infinity
+    for (let e = 0; e < total; e++) {const v = box[e * stride + 2 * a]; if (v < lo) lo = v; if (v > hi) hi = v}
+    if (hi - lo > spread) {spread = hi - lo; axis = a}
+  }
+  const order = new Int32Array(total)
+  for (let e = 0; e < total; e++) order[e] = e
+  order.sort((a, b) => box[a * stride + 2 * axis] - box[b * stride + 2 * axis] || a - b)
+  const active = new Int32Array(total)
+  // The first meeting pair so far in the order of the full scan (ring, other ring, edge, other edge).
+  let count = 0, br = -1, bs = -1, bi = -1, bj = -1
+  for (let k = 0; k < total; k++) {
+    const e = order[k], o = e * stride, x0 = box[o + 2 * axis]
+    let kept = 0
+    for (let t = 0; t < count; t++) {
+      const f = active[t], u = f * stride
+      if (box[u + 2 * axis + 1] < x0) continue
+      active[kept++] = f
+      let overlap = true
+      for (let a = 0; a < axes && overlap; a++) overlap = a === axis || (box[u + 2 * a] <= box[o + 2 * a + 1] && box[o + 2 * a] <= box[u + 2 * a + 1])
+      if (!overlap) continue
+      // The pair in the order of the full scan: lower ring first, and in one ring the lower edge first.
+      const first = ring[e] < ring[f] || (ring[e] === ring[f] && index[e] < index[f])
+      const r = first ? ring[e] : ring[f], i = first ? index[e] : index[f], s = first ? ring[f] : ring[e], j = first ? index[f] : index[e]
+      if (br >= 0 && (r > br || (r === br && (s > bs || (s === bs && (i > bi || (i === bi && j > bj))))))) continue
+      const a = rings[r], b = rings[s], n = a.length - 1
+      let hit: boolean
+      if (r === s && (j === i + 1 || (i === 0 && j === n - 1))) {
+        // Adjacent edges: they cross only if one doubles back over the other.
+        const p = j === i + 1 ? a[i] : a[j], q = j === i + 1 ? a[i + 1] : a[0], w = j === i + 1 ? a[j + 1] : a[1]
+        hit = meet(p, p, q, w) || meet(w, w, p, q)
+      } else hit = meet(a[i], a[i + 1], b[j], b[j + 1])
+      if (hit) {br = r; bs = s; bi = i; bj = j}
+    }
+    count = kept
+    active[count++] = e
+  }
+  return br < 0 ? null : [[br, bi], [bs, bj]]
 }
