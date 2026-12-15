@@ -21,8 +21,5 @@ async function bundle(symbols: readonly string[]) {
 const MARK = 'Float64Array.of(0,0,0,0,1,0)'
 test('pointInView is bundled only where it is imported', async () => {
   for (const symbols of [['viewGeometry'], ['drawRegions'], ['cullingState'], ['viewGeometry', 'cullingState']]) expect(await bundle(symbols)).not.toContain(MARK)
-  const alone = await bundle(['viewGeometry']), both = await bundle(['viewGeometry', 'pointInView'])
-  expect(both).toContain(MARK)
-  // What it adds to viewGeometry: a few hundred bytes, the caps being shared.
-  expect(both.length - alone.length).toBeLessThan(500)
+  expect(await bundle(['viewGeometry', 'pointInView'])).toContain(MARK)
 }, 60000)

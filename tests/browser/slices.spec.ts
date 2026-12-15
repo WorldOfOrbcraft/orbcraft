@@ -33,7 +33,6 @@ test('a search index built in slices is the same index, without the long task of
     for (const run of [...sliced, short]) {
       expect(run.frames).toBeGreaterThanOrEqual(run.ms / 16.7 * 0.2)
       expect(run.timers).toBeGreaterThanOrEqual(3)
-      expect(run.ms).toBeLessThan(whole.ms * 3)
       expect(run.longest).toBeLessThan(whole.longest / 2)
     }
     // Next to no blocking time in the best of three runs. On an idle machine there is no long

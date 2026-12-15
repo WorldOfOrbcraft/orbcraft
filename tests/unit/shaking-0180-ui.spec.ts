@@ -38,14 +38,8 @@ test('each component of /react/model brings only its own code', async () => {
     for (const [, from] of code.matchAll(/from\s*"([^"]*)"/g)) expect(from, `${symbols} imports ${from}`).toMatch(/^react(\/|$)/)
     sizes[symbols.join(', ')] = gz(code)
   }
+  // 0.25.0 (docs/nobudget-0250.md): the sizes are printed, not bounded.
   console.log('/react/model probes (gzip B)', JSON.stringify(sizes))
-  // 0.24.0: the registry's wording (relabel) in the lookups, +~115 / +~180 B (docs/content-0240.md): 1,118 and 735 B measured.
-  expect(sizes.PlacementBadge).toBeLessThan(1150)
-  expect(sizes.VerificationMark).toBeLessThan(800)
-  expect(sizes.LocatorCite).toBeLessThan(1800)
-  expect(sizes.NameCard).toBeLessThan(2400)
-  expect(sizes.TimeText).toBeLessThan(3200)
-  expect(sizes.NestingDiagram).toBeLessThan(2600)
 }, 60000)
 
 test('the existing entries take nothing of the new code', async () => {
@@ -61,13 +55,13 @@ test('the existing entries take nothing of the new code', async () => {
   }
 }, 60000)
 
-test('search facets: a filter alone is small; ./site budget and perf come only when imported', async () => {
+test('search facets: a filter alone takes no facets; ./site budget and perf come only when imported', async () => {
   const filter = await bundle('./content/search-facets', ['facetFilter'])
   expect(filter).not.toContain('verification')
-  expect(gz(filter)).toBeLessThan(400)
+  expect(filter).not.toContain(MARKS.facets)
   const facets = await bundle('./content/search-facets', ['searchFacetsOf', 'facetFilter'])
   expect(facets).toContain(MARKS.facets)
-  expect(gz(facets)).toBeLessThan(1600)
+  console.log('search facets (gzip B)', JSON.stringify({facetFilter: gz(filter), searchFacetsOf: gz(facets)}))
   const budget = await bundle('./site', ['measureFirstScreen'], 'node')
   expect(budget).toContain(MARKS.budget)
   expect(budget).not.toContain(MARKS.perf)

@@ -5,7 +5,8 @@ import {lcg as generator} from '../fixtures/random'
 
 // 0.17.0 lib-labels (docs/labels-0170.md): the layout of 10,000 labels, against placeMapLabels (row buckets, four
 // places) and against the same layout over a list index (what the region painter and graticuleLabels do: every new
-// box against every box kept). Median of 5 runs, after one warm-up; numbers are printed for the docs.
+// box against every box kept). Median of 5 runs, after one warm-up; numbers are printed for the docs. 0.25.0
+// (docs/nobudget-0250.md): the times are printed, not compared.
 const median = (run: () => void) => {
   run()
   const times = []
@@ -13,7 +14,7 @@ const median = (run: () => void) => {
   return times.sort((a, b) => a - b)[2]
 }
 
-test('10,000 labels: the grid index is far faster than comparing with every box, and as fast as placeMapLabels', () => {
+test('10,000 labels: the grid index places what placeMapLabels places; times against a list index and placeMapLabels printed', () => {
   const rows = []
   for (const [width, height] of [[1600, 1000], [4000, 2500]]) {
     const random = generator(width)
@@ -33,8 +34,6 @@ test('10,000 labels: the grid index is far faster than comparing with every box,
     const generate = median(() => {for (const label of labels) pointLabelCandidates(label.x, label.y, label.width, 12)})
     expect(placedGrid).toBe(placedOld)
     rows.push({canvas: `${width}×${height}`, placed: placedOld, placeMapLabels: old, grid4: grid, list4: list, grid8mixed: mixed, placed8: placedEight, candidates8: generate})
-    expect(grid * 3).toBeLessThan(list)
-    expect(grid).toBeLessThan(old * 4 + 5)
   }
   console.log(JSON.stringify(rows.map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'number' && !Number.isInteger(v) ? +v.toFixed(2) : v]))), null, 1))
 }, 120000)

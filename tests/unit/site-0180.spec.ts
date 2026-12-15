@@ -108,13 +108,20 @@ describe('measureFirstScreen', () => {
       expect(site.measureFirstScreen(dir, {encoding: 'raw'}).total).toBe(first.reduce((sum, path) => sum + Buffer.byteLength(BUILD[path.slice(1) as keyof typeof BUILD]), 0))
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
-  test('budgets in all, per kind and per file; precompressed copies are the sizes sent', () => {
+  test('budgets in all, per kind and per file, reported (0.25.0: warnings unless overBudget: error); precompressed copies are the sizes sent', () => {
     const dir = scratch('site-budget-')
     try {
       write(dir, BUILD)
       const over = site.measureFirstScreen(dir, {budget: {total: 100, js: 50, file: 10}})
-      expect(over.ok).toBe(false)
+      expect(over.ok).toBe(true)
+      expect(over.issues.every(i => i.severity === 'warning')).toBe(true)
       expect(over.issues.map(i => i.message).join('\n')).toMatch(/first screen .* > budget 0\.1 KiB[\s\S]*first-screen js[\s\S]*per file/)
+      const strict = site.measureFirstScreen(dir, {budget: {total: 100, js: 50, file: 10}, overBudget: 'error'})
+      expect(strict.ok).toBe(false)
+      expect(strict.issues.map(i => i.message)).toEqual(over.issues.map(i => i.message))
+      // No budget by default (0.25.0; before, FIRST_SCREEN_BUDGET): nothing is compared.
+      expect(site.measureFirstScreen(dir).budget).toEqual({})
+      expect(site.measureFirstScreen(dir, {budget: site.FIRST_SCREEN_BUDGET}).budget).toEqual({total: 160 * 1024})
       // Precompressed: the -br copies are measured as they are.
       const moved: Record<string, string> = {}
       for (const [path, body] of Object.entries(BUILD)) if (path.startsWith('assets/')) {
@@ -134,29 +141,40 @@ describe('measureFirstScreen', () => {
       write(dir, {...Object.fromEntries(Object.entries(BUILD).map(([p, b]) => ['dist/' + p, b])), 'package.json': '{}',
         'site.config.mjs': 'export default {vercel: false, vercelignore: false, licensing: false, firstScreen: {budget: 100}}\n'})
       const run = (...args: string[]) => spawnSync(process.execPath, [join(root, 'scripts/site.mjs'), ...args], {cwd: dir, encoding: 'utf8'})
+      // 0.25.0: over budget is reported and fails nothing.
       const size = run('size')
-      expect(size.status).toBe(1)
+      expect(size.status).toBe(0)
       expect(size.stdout).toContain('/assets/shared-Bb22Cc33.js')
-      expect(size.stdout).toMatch(/first screen \(manifest, br\): 5 files/)
+      expect(size.stdout).toMatch(/first screen \(manifest, br\): 5 files.* — over budget$/m)
+      expect(size.stderr).toContain('warning first-screen')
       const json = JSON.parse(run('size', '--json').stdout)
       expect(json.files.length).toBe(5)
       const check = run('check', 'first-screen')
-      expect(check.status).toBe(1)
-      expect(check.stderr).toContain('error first-screen')
+      expect(check.status).toBe(0)
+      expect(check.stderr).toContain('warning first-screen')
+      // overBudget: 'error' fails them as before 0.25.0.
+      writeFileSync(join(dir, 'site.config.mjs'), "export default {vercel: false, vercelignore: false, licensing: false, firstScreen: {budget: 100, overBudget: 'error'}}\n")
+      expect(run('size').status).toBe(1)
+      const strict = run('check', 'first-screen')
+      expect(strict.status).toBe(1)
+      expect(strict.stderr).toContain('error first-screen')
       writeFileSync(join(dir, 'site.config.mjs'), 'export default {vercel: false, vercelignore: false, licensing: false, firstScreen: {budget: 160 * 1024}}\n')
       expect(run('check').status).toBe(0)
-      expect(run('size').status).toBe(0)
+      const fits = run('size')
+      expect(fits.status).toBe(0)
+      expect(fits.stdout).not.toContain('over budget')
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
 })
 
 describe('perf budgets', () => {
   const row = (page: string, values = {}) => ({page, preset: 'mobile', runs: 3, fcp: 900, lcp: 1500, mark: 1200, markName: 'map-drawn', marked: 3, tbt: 40, kb: 300, scriptKb: 120, requests: 12, ...values})
-  test('medians over budget, by page or for all; unset limits are not checked; a missing mark', () => {
+  test('medians over budget (0.25.0: warnings unless overBudget: error), by page or for all; unset limits are not checked; a missing mark', () => {
     const rows = [row('/'), row('/map', {lcp: 3100, tbt: null, marked: 2})]
-    expect(site.checkPerfBudgets(rows, {lcp: 2500})).toEqual([{checker: 'perf', severity: 'error', file: '/map', message: 'lcp 3100ms > budget 2500ms (mobile, median of 3)'}])
+    expect(site.checkPerfBudgets(rows, {lcp: 2500})).toEqual([{checker: 'perf', severity: 'warning', file: '/map', message: 'lcp 3100ms > budget 2500ms (mobile, median of 3)'}])
+    expect(site.checkPerfBudgets(rows, {lcp: 2500}, {overBudget: 'error'})).toEqual([{checker: 'perf', severity: 'error', file: '/map', message: 'lcp 3100ms > budget 2500ms (mobile, median of 3)'}])
     const byPage = site.checkPerfBudgets(rows, {'/': {kb: 250}, '*': {tbt: 200}}, {requireMark: true})
-    expect(byPage.map(i => `${i.severity} ${i.file} ${i.message.split(' ')[0]}`)).toEqual(['error / kb', 'error /map mark', 'warning /map tbt'])
+    expect(byPage.map(i => `${i.severity} ${i.file} ${i.message.split(' ')[0]}`)).toEqual(['warning / kb', 'error /map mark', 'warning /map tbt'])
     expect(site.checkPerfBudgets(rows, undefined)).toEqual([])
   })
   test('measureSite serves the build, measures each page with one browser, and closes both', async () => {
@@ -180,10 +198,13 @@ describe('perf budgets', () => {
       expect(seen).toEqual(['/', '/map'])
       expect(report.measures.map(m => m.kb)).toEqual([4, 3])
       expect(report.measures[0]).not.toHaveProperty('samples')
-      expect(report.ok).toBe(false)
-      expect(report.issues.length).toBe(1)
+      // 0.25.0: a page over its budget is a warning; overBudget: 'error' fails the report as before.
+      expect(report.ok).toBe(true)
+      expect(report.issues.map(issue => issue.severity)).toEqual(['warning'])
+      const strict = await site.measureSite({dist: dir, vercel: {cleanUrls: true}, pages: ['/'], runs: 3, perf, budgets: {kb: 3}, overBudget: 'error'})
+      expect(strict.ok).toBe(false)
       expect(calls.every(c => c.browser?.fake && c.runs === 3 && c.preset === 'mobile')).toBe(true)
-      expect([launched, closed]).toEqual([1, 1])
+      expect([launched, closed]).toEqual([2, 2])
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })
 })

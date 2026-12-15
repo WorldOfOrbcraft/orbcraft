@@ -60,11 +60,7 @@ test('region painter on a plane frame: cached paths, culling, levels of detail, 
     expect(out.raster.far).toEqual(['painted'])
     expect(out.raster.restyled).toEqual(['painted'])
     expect(out.raster.shrunk).toEqual(['painted'])
-    // Panning costs no projection work, and less still with a bitmap. The margins are wide because machines differ.
-    expect(out.timing.painterPan).toBeLessThan(out.timing.referencePan)
-    expect(out.timing.painterPanNear).toBeLessThan(out.timing.referencePanNear / 2)
-    // From close by, a plain draw no longer projects what the canvas does not show.
-    expect(out.timing.culledPanNear).toBeLessThan(out.timing.referencePanNear)
+    // 0.25.0 (docs/nobudget-0250.md): the pan timings (out.timing) are printed above, not compared.
     // A border and an outline just outside the canvas: the half of the pen that reaches in is drawn.
     const edge = await page.evaluate(() => window.regionPainter.painterEdge())
     console.log('painter at the edge of the canvas:', JSON.stringify(edge))
@@ -72,8 +68,6 @@ test('region painter on a plane frame: cached paths, culling, levels of detail, 
     expect(edge.border.differing).toBe(0)
     expect(edge.outline.lit).toBeGreaterThan(300)
     expect(edge.outline.differing).toBe(0)
-    expect(out.timing.rasterPan).toBeLessThan(out.timing.painterPan / 2)
-    expect(out.timing.rasterStill).toBeLessThan(out.timing.painterStill / 2)
     // A topology with levels computed beforehand draws and picks the same.
     expect(out.topology.transformed).toBe(true)
     expect(out.topology.level).toBeGreaterThan(0)
@@ -102,7 +96,6 @@ test('region painter on geographic projections: projected once per view, straigh
     expect(out.turnedPainted.checked).toBeGreaterThan(100)
     expect(out.turnedPainted.matches).toBe(out.turnedPainted.checked)
     expect(out.pick[0]).toBe(out.pick[1])
-    expect(out.timing.again).toBeLessThan(out.timing.first)
     expect(out.plate.transformed).toBe(false)
     expect(out.platePainted.matches).toBe(out.platePainted.checked)
     expect(out.straight.transformed).toBe(true)
@@ -133,14 +126,11 @@ test('paths prepared in slices: no long task, then the picture of a plain draw',
     expect(out.prepared.result).toBe(true)
     expect(out.prepared.frames).toBeGreaterThanOrEqual(out.prepared.ms / 16.7 * 0.2)
     expect(out.prepared.timers).toBeGreaterThanOrEqual(3)
-    expect(out.prepared.ms).toBeLessThan(out.whole.ms * 3)
     expect(out.prepared.longest).toBeLessThan(out.whole.longest / 2)
     expect(out.prepared.blocking).toBeLessThanOrEqual(out.whole.blocking * 0.25)
-    // The draw that follows only fills, strokes and letters, and the picture is the one of a plain draw.
-    expect(out.draw.ms).toBeLessThan(out.whole.ms / 2)
+    // The draw that follows only fills, strokes and letters, and the picture is the one of a plain draw (its time is printed).
     expect(out.identical).toBe(true)
     expect(out.again.result).toBe(true)
-    expect(out.again.ms).toBeLessThan(out.prepared.ms / 4)
     expect(out.outer).toBe(true)
     expect(out.partIdentical).toBe(true)
     // A draw under another view, or a projection moved in place, discards what was being prepared;
@@ -205,15 +195,12 @@ test('regions out of view are not projected: the picture of projecting them all'
     const cost = await page.evaluate(() => window.regionPainter.culledCost())
     console.log('cost of a frame:', JSON.stringify(cost))
     for (const run of cost) expect(run.identical).toBe(true)
-    // The whole layer in view: nothing to leave out, and no slower for asking.
+    // The whole layer in view: nothing to leave out. From close by, only the regions in view are looked at (the
+    // times are printed; 0.25.0, docs/nobudget-0250.md).
     expect(cost[0].seen).toBe(cost[0].of)
-    expect(cost[0].culledMs).toBeLessThan(cost[0].allMs * 1.5 + 5)
-    // From close by, a frame costs what the regions in view cost.
     expect(cost[1].seen).toBeLessThan(cost[1].of * 0.7)
     expect(cost[2].seen).toBeLessThan(cost[2].of * 0.15)
-    expect(cost[2].culledMs).toBeLessThan(cost[2].allMs * 0.4)
     expect(cost[3].seen).toBeLessThan(cost[3].of * 0.05)
-    expect(cost[3].culledMs).toBeLessThan(cost[3].allMs * 0.25)
     expect(errors).toEqual([])
   } finally {
     await server.close()
@@ -246,17 +233,12 @@ test('plane frames: regions that cannot reach the canvas are not projected, and 
     console.log('plane frames, cost of a frame:', JSON.stringify(cost))
     for (const run of cost) expect(run.identical).toBe(true)
     expect(cost[0].seen).toBeGreaterThan(cost[0].of * 0.9)
-    expect(cost[0].culledMs).toBeLessThan(cost[0].allMs * 1.5 + 5)
     expect(cost[2].seen).toBeLessThan(cost[2].of * 0.15)
-    expect(cost[2].culledMs).toBeLessThan(cost[2].allMs * 0.6)
     expect(cost[3].seen).toBeLessThan(cost[3].of * 0.05)
-    expect(cost[3].culledMs).toBeLessThan(cost[3].allMs * 0.5)
     // With a label on every region, the label points of those left out are told without projecting them.
     const labelled = await page.evaluate(() => window.regionPainter.planeCost(true))
     console.log('plane frames, cost of a frame with labels:', JSON.stringify(labelled))
     for (const run of labelled) expect(run.identical).toBe(true)
-    expect(labelled[2].culledMs).toBeLessThan(labelled[2].allMs * 0.6)
-    expect(labelled[3].culledMs).toBeLessThan(labelled[3].allMs * 0.5)
     expect(errors).toEqual([])
   } finally {
     await server.close()

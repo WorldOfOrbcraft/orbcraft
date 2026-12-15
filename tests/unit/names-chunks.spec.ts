@@ -55,7 +55,7 @@ async function page(files: Record<string, string>, plugins: ReturnType<typeof sp
       const loads = closure(target, first)
       lazy[byName.get(target)!.facadeModuleId!.split(/[\\/]/).pop()!.replace(/\.js$/, '')] = {requests: loads.size, gzip: bytes(loads), chunks: [...loads].map(file => byName.get(file)!)}
     }
-    return {first: {requests: first.size, gzip: bytes(first)}, lazy, chunks}
+    return {first: {requests: first.size, gzip: bytes(first), code: [...first].map(name => byName.get(name)!.code).join('\n')}, lazy, chunks}
   } finally {rmSync(dir, {recursive: true, force: true})}
 }
 // A map's first screen: a core projection drawn with geoPath.
@@ -80,9 +80,17 @@ describe('names by id', () => {
       page({'main.js': `import {${six.map(camel).join(', ')}} from '${entryFile('.')}'\n${map}${menu(`[${six.map(camel).join(', ')}]`)}`}, [splitModules()]),
       page({'main.js': `import {projectionNames} from '${entryFile('.')}'\n${map}${menu(`projectionNames.filter(name => ${JSON.stringify(six)}.includes(name.id))`)}`}, [splitModules()]),
     ])
-    // 191 B gzip in this page against 319 B for the six as JSON alone (docs/names-chunks.md).
-    expect(named.first.gzip - bare.first.gzip).toBeLessThanOrEqual(data)
-    expect(table.first.gzip - bare.first.gzip).toBeGreaterThan(1200)
+    // 191 B gzip in this page against 319 B for the six as JSON alone (docs/names-chunks.md). 0.25.0
+    // (docs/nobudget-0250.md): the cost is printed; the check is which names the first screen holds.
+    console.log('six names in the first screen (gzip B): by id', named.first.gzip - bare.first.gzip, 'the table', table.first.gzip - bare.first.gzip, 'the data as JSON', data)
+    const quoted = (text: string) => new RegExp(`["'\`]${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'\`]`)
+    const others = projectionNames.filter(name => !six.includes(name.id) && !bare.first.code.match(quoted(name.name.en)))
+    expect(others.length).toBeGreaterThan(60)
+    for (const name of projectionNames.filter(name => six.includes(name.id))) expect([name.id, quoted(name.name.en).test(named.first.code)]).toEqual([name.id, true])
+    for (const name of others) {
+      expect([name.id, quoted(name.name.en).test(named.first.code)]).toEqual([name.id, false])
+      expect([name.id, quoted(name.name.en).test(table.first.code)]).toEqual([name.id, true])
+    }
   }, 60000)
 })
 

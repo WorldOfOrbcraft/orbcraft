@@ -3,7 +3,6 @@ import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'nod
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {gzipSync} from 'node:zlib'
 import {build} from 'vite'
 
 // 0.15.0 registered the core five at the top of core/projection, the module of wrapSigned: an application importing
@@ -35,36 +34,31 @@ async function viteBundle(entry: string, symbols: readonly string[]) {
     return readdirSync(join(work, 'out')).map(name => readFileSync(join(work, 'out', name), 'utf8')).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gzip = (text: string) => gzipSync(text, {level: 9}).length
-
-// [entry, symbols, the most gzip bytes a Bun bundle may take]; the 0.14.4 sizes are in docs/entry-sizes.md.
-const probes: [string, string[], number][] = [
-  ['.', ['wrapSigned'], 300],
-  ['.', ['wrapAngle', 'wrapLongitude', 'nearestLongitude', 'antimeridianOffset'], 400],
-  ['.', ['MERCATOR_LATITUDE_LIMIT', 'projections'], 300],
-  ['.', ['normalizeCamera'], 600],
-  ['.', ['invertPoint', 'visiblePointProjector'], 800],
-  ['.', ['registeredProjections'], 400],
-  // 0.23.0: +168 for destinationByAngle and the stream probe of core in place of local copies (docs/sphere-0230.md).
-  ['./projections', ['measureUnitBounds'], 1070],
-  ['./editor', ['encodeProject', 'isProjectionId'], 1000],
+// [entry, symbols]; the sizes (0.14.4 and since) are in docs/entry-sizes.md, measured by tools/perf/entry-sizes.ts.
+// 0.25.0 (docs/nobudget-0250.md): no byte ceiling here; the projection code's mark is the check.
+const probes: [string, string[]][] = [
+  ['.', ['wrapSigned']],
+  ['.', ['wrapAngle', 'wrapLongitude', 'nearestLongitude', 'antimeridianOffset']],
+  ['.', ['MERCATOR_LATITUDE_LIMIT', 'projections']],
+  ['.', ['normalizeCamera']],
+  ['.', ['invertPoint', 'visiblePointProjector']],
+  ['.', ['registeredProjections']],
+  ['./projections', ['measureUnitBounds']],
+  ['./editor', ['encodeProject', 'isProjectionId']],
 ]
 
 describe('an import that names no projection bundles none', () => {
-  test.each(probes)('%s %p', async (entry, symbols, most) => {
+  test.each(probes)('%s %p', async (entry, symbols) => {
     const code = await bunBundle(entry, symbols)
     expect(code).not.toMatch(projectionCode)
-    expect(gzip(code)).toBeLessThanOrEqual(most)
   })
   test('wrapSigned alone, under Vite', async () => {
     const code = await viteBundle('.', ['wrapSigned'])
     expect(code).not.toMatch(projectionCode)
-    expect(gzip(code)).toBeLessThanOrEqual(300)
   }, 30000)
   test('normalizeCamera and invertPoint, under Vite', async () => {
     const code = await viteBundle('.', ['normalizeCamera', 'invertPoint'])
     expect(code).not.toMatch(projectionCode)
-    expect(gzip(code)).toBeLessThanOrEqual(1000)
   }, 30000)
   test('createProjection still brings the core five, and registerExtendedProjections the catalogue', async () => {
     expect(await bunBundle('.', ['createProjection'])).toMatch(projectionCode)

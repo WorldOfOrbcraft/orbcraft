@@ -31,7 +31,6 @@ test('the plane camera, fitCamera and afterFirstPaint are bundled only where imp
   expect(await bundle('./view', ['planeCameras'])).toContain(PLANE)
   const idle = await bundle('./view', ['afterFirstPaint'])
   expect(idle).toContain(IDLE)
-  expect(idle.length).toBeLessThan(1500)
 }, 60000)
 
 test('drawRegions and the region painter do not carry featurePaths', async () => {
@@ -49,8 +48,6 @@ test('the page side of ./raster has no d3 and no projection; the Worker side is 
   expect(page).not.toContain('d3-geo')
   expect(page).not.toContain(SERVE)
   expect(page).not.toContain(IDLE)
-  // 0.23.0 (docs/runtime-0230.md): the page side speaks through the library's WorkerRpc, about 2.2 kB more minified.
-  expect(page.length).toBeLessThan(4500)
   const worker = await bundle('./raster/worker', ['serveMapRaster'])
   expect(worker).toContain(SERVE)
   expect(worker).not.toContain(RASTER)

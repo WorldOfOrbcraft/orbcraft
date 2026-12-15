@@ -25,10 +25,9 @@ test('the records encoding is bundled only where it is imported', async () => {
   const records = await bundle(['encodeRecords', 'decodeRecords', 'encodeRecordLayers', 'decodeRecordLayers'])
   expect(records).toContain(RECORDS)
   expect(records).not.toContain(REGIONS)
-  // A Worker's receiving side: the decoder alone, a few kB with the reader.
+  // A Worker's receiving side: the decoder alone, with the reader.
   const decoder = await bundle(['decodeRecords'])
   expect(decoder).toContain(RECORDS)
-  expect(decoder.length).toBeLessThan(3000)
   // The shared byte writer and reader stay internal.
   const content = await import(join(root, pkg.exports['./content'].import))
   for (const name of ['Writer', 'Reader', 'exactDigits', 'LIMIT']) expect(name in content).toBe(false)

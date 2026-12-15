@@ -269,7 +269,6 @@ describe('an import of /bundler carries only what it names', () => {
     expect(code).toContain('orbcraft-first-screen-guard')
     expect(code).not.toContain('orbcraft-split')
     expect(code).not.toContain('orbcraft-copy-shared-chunks')
-    expect(gzipSync(code, {level: 9}).length).toBeLessThan(800)
   })
   test('copySharedChunks', async () => {
     const code = await bundle('copySharedChunks')

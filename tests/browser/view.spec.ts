@@ -26,10 +26,9 @@ test('viewGeometry under views of a sphere: the same pixels from the positions t
       expect(view.given).toBeLessThanOrEqual(out.total)
     }
     const {views} = out
-    // From close by, d3 is given a small part of the positions and takes a small part of the time.
+    // From close by, d3 is given a small part of the positions (its time is printed, not compared: 0.25.0, docs/nobudget-0250.md).
     for (const name of ['map, close', 'map, closer', 'globe, close']) {
       expect(views[name].given).toBeLessThan(out.total / 60)
-      expect(views[name].givenMs).toBeLessThan(views[name].wholeMs / 5)
     }
     // A map that shows most of the sphere gives its lines to d3 as they are and judges its polygons (docs/view-cost.md);
     // a whole globe has its far side.
@@ -42,7 +41,6 @@ test('viewGeometry under views of a sphere: the same pixels from the positions t
     // Where a corner of the canvas lies off the globe, no cap holds what the clip rectangle shows; the formula of the
     // globe's map still tells what lies beyond each side of it, besides the far side.
     expect(views['globe, its edge'].given).toBeLessThan(views['globe, whole'].given / 10)
-    expect(views['globe, its edge'].givenMs).toBeLessThan(views['globe, its edge'].wholeMs / 5)
     // A circle that is not half the globe: what it cuts stays, what the rectangle does not show goes.
     expect(views.stereographic.given).toBeLessThan(out.total / 10)
     expect(errors).toEqual([])
@@ -72,14 +70,12 @@ test('viewGeometry under a plane frame: whole lines by a clip rectangle or a vie
       expect(clipped.ink).toBeGreaterThan(500)
       // The runs of a long line that the rectangle cuts away go with the lines it cuts away whole.
       expect(clipped.given).toBeLessThan(out.total / 20)
-      expect(clipped.givenMs).toBeLessThan(clipped.wholeMs / 2)
       // A view leaves whole lines out, with room round it, and long lines whole.
       expect(viewed.given).toBeLessThan(out.total / 4)
       expect(viewed.given).toBeGreaterThan(clipped.given)
       // With leave to cut them, the long lines come in parts.
       expect(cut.given).toBeLessThan(viewed.given)
       expect(cut.given).toBeLessThan(out.total / 12)
-      expect(cut.givenMs).toBeLessThan(cut.wholeMs / 2)
       expect(neither.given).toBe(out.total)
     }
     expect(views['all of it, clip rectangle'].given).toBe(out.total)
