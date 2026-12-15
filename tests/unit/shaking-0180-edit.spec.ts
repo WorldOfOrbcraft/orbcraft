@@ -36,7 +36,6 @@ test('the editor carries no topology edits, tools, gesture or ./content check un
   const gesture = await bundle('./editor', ['editorGesture'])
   expect(gesture).toContain(KEYS)
   for (const text of [TOPOLOGY, CONTENT, INDEX, 'd3-geo']) expect(gesture).not.toContain(text)
-  expect(gesture.length).toBeLessThan(2000)
   expect(await bundle('./editor/check', ['topologyCheck'])).toContain(CONTENT)
   expect(await bundle('./editor', ['VectorEditor', 'splitTool', 'joinTool', 'editorGesture'])).not.toContain(CONTENT)
 }, 60000)

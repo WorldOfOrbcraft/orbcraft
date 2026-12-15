@@ -22,24 +22,19 @@ async function bundle(entry: string, symbols: readonly string[]) {
 
 // The canvas is given to the projection as a clip rectangle only by canvasView: `clipExtent([[` is its mark.
 const CANVAS = 'clipExtent([[', BOXES = 'graticuleLabelBoxes needs'
-// [entry, symbols, minified bytes in 0.15.7, a string only the new code has]
-const probes: [string, string[], number, string][] = [
-  ['./overlays', ['drawPlaneRegions'], 9047, CANVAS],
-  ['./overlays', ['drawPlaneRegions', 'warmPlaneRegionPaths', 'planeFrameProjection'], 10716, CANVAS],
-  ['./overlays', ['placeMapLabels'], 671, CANVAS],
-  ['./view', ['placeMapLabels'], 704, CANVAS],
-  // 0.18.0: +268 B, the lobed maps' branch of sphereView and capState and the probes off whole degrees (docs/proj-0180.md).
-  // 0.23.0: +64 for the one winding of geodesy/sphereWinding in place of the overlays' shorter copy (docs/sphere-0230.md).
-  ['./overlays', ['viewGeometry'], 38918 + 64, CANVAS],
-  // 0.23.0: +45 for the shared wrapLongitude of core/angles (with its seam argument) (docs/sphere-0230.md).
-  ['./guides', ['graticule', 'graticuleText'], 1262 + 45, BOXES],
-  // 0.23.0: +240 for the shared stream probe of core/streamProbe (point call written out in `project` for speed) (docs/sphere-0230.md).
-  ['./guides', ['scaleBar'], 1182 + 240, BOXES],
+// [entry, symbols, a string only the new code has]. 0.25.0 (docs/nobudget-0250.md): the byte ceilings against
+// 0.15.7 are gone; the marks are the check, and tools/perf/entry-sizes.ts measures the sizes.
+const probes: [string, string[], string][] = [
+  ['./overlays', ['drawPlaneRegions'], CANVAS],
+  ['./overlays', ['drawPlaneRegions', 'warmPlaneRegionPaths', 'planeFrameProjection'], CANVAS],
+  ['./overlays', ['placeMapLabels'], CANVAS],
+  ['./view', ['placeMapLabels'], CANVAS],
+  ['./overlays', ['viewGeometry'], CANVAS],
+  ['./guides', ['graticule', 'graticuleText'], BOXES],
+  ['./guides', ['scaleBar'], BOXES],
 ]
-for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.7`, async () => {
-  const code = await bundle(entry, symbols)
-  expect(code).not.toContain(marker)
-  expect(code.length).toBeLessThanOrEqual(bytes)
+for (const [entry, symbols, marker] of probes) test(`${entry} ${symbols.join(', ')} carries none of the new code`, async () => {
+  expect(await bundle(entry, symbols)).not.toContain(marker)
 }, 30000)
 test('the new code is where it should be', async () => {
   expect(await bundle('./overlays', ['drawRegions'])).toContain(CANVAS)

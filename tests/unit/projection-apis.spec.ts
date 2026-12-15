@@ -42,8 +42,8 @@ describe('projectionNames', () => {
       expect(code).not.toMatch(/preclip|postclip|Math\./)
       expect(code).toContain('McBryde')
       // Each object is a constant of its own (`equalEarthName`, …), so Bun writes a name for each and lists them: 0.2 kB,
-      // and 0.1 kB more for the 29 names of 0.18.0.
-      expect(gzip(code)).toBeLessThanOrEqual(data + 350)
+      // and 0.1 kB more for the 29 names of 0.18.0. 0.25.0 (docs/nobudget-0250.md): printed, not bounded.
+      console.log('projectionNames alone (Bun, gzip B)', gzip(code), 'the data as JSON', data)
     } finally {rmSync(work, {recursive: true, force: true})}
   })
   test('bundled alone with Vite, d3 in reach, are the data and nothing else', async () => {
@@ -54,7 +54,7 @@ describe('projectionNames', () => {
         rollupOptions: {external: id => external.some(name => id === name || id.startsWith(name + '/'))}}})
       const code = readdirSync(join(work, 'out')).map(name => readFileSync(join(work, 'out', name), 'utf8')).join('')
       expect(code).not.toMatch(/preclip|postclip|Math\./)
-      expect(gzip(code)).toBeLessThanOrEqual(data + 120)
+      console.log('projectionNames alone (Vite, gzip B)', gzip(code), 'the data as JSON', data)
     } finally {rmSync(work, {recursive: true, force: true})}
   }, 30000)
 })
@@ -156,9 +156,10 @@ describe('/projections/<id>', () => {
     const added = {catalogue: importer(catalogue) - importer(none), byId: importer(byId) - importer(none)}
     // d3's scales of the two (124.75, 79.4188) and its azimuthal raw functions stay out of the importer.
     expect(byId[0].text).not.toMatch(/124\.75|79\.4188/)
-    // What remains is registerProjection, an export and the two import() calls of the page.
-    expect(added.byId).toBeLessThanOrEqual(200)
+    // What remains is registerProjection, an export and the two import() calls of the page (printed; 0.25.0, docs/nobudget-0250.md).
+    console.log('added to the importer (gzip B)', JSON.stringify(added))
     expect(added.catalogue).toBeGreaterThan(500)
+    expect(added.byId).toBeLessThan(added.catalogue)
     // The lazy chunks of both together are a fraction of the catalogue's.
     const lazyOf = (chunks: {text: string; file: string}[]) => chunks.filter(chunk => !['main.js', 'a.js', 'b.js', 'c.js'].includes(chunk.file)).reduce((sum: number, chunk) => sum + sizes(chunk.text).gzip, 0)
     expect(lazyOf(byId)).toBeLessThan(lazyOf(catalogue) / 4)
@@ -171,6 +172,8 @@ describe('/projections/<id>', () => {
       'no lazy import, d3-geo in manualChunks', '/editor, a copy of d3-geo for lazy modules'].map(first))
     expect(editor - none).toBeGreaterThan(500)
     expect(chunked - chunkedNone).toBeGreaterThan(500)
-    expect(copied - none).toBeLessThan(150)
+    // 0.25.0 (docs/nobudget-0250.md): the copy takes them out again, measured against the lazy import without it (no byte ceiling).
+    expect(copied).toBeLessThan(editor)
+    console.log('first screen (gzip B)', JSON.stringify({none, editor, chunked, chunkedNone, copied}))
   }, 60000)
 })

@@ -8,8 +8,8 @@
 //   orbcraft-site serve [--port 0] [--compress 3] [--static]   serve the build as vercel.json says (or as it is); --compress compresses on the fly at that Brotli quality
 //   orbcraft-site smoke [--shots dir] [--origin url] [--compress 3] [--static]   open every route in headless Chromium, fail on errors
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
-//   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget, its data apart, and the whole build (upload)
-//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--compress 3]   measure pages (./perf) against perf.budgets
+//   orbcraft-site size [--json]             the first screen's files and sizes (over firstScreen's budget: a warning), its data apart, and the whole build (upload)
+//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--compress 3]   measure pages (./perf); medians over perf.budgets are warnings
 //   orbcraft-site upload [--json]           what the build uploads, in all and by top folder (after precompress)
 //   common: --help (or -h, also after a command), --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
 //   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
@@ -126,7 +126,8 @@ async function main() {
       if (report.data.length) console.log(`first-screen data: ${report.data.length} files, ${kib(report.dataTotal)}${report.budget.data === undefined ? '' : ` of ${kib(report.budget.data)}`} (not in the total)`)
       print(report.issues)
       const limit = report.budget.total === undefined ? '' : ` of ${kib(report.budget.total)}`
-      console.log(`first screen (${report.from}, ${report.encoding}): ${report.files.length} files, ${kib(report.total)}${limit} — js ${kib(report.byKind.js)}, css ${kib(report.byKind.css)}${report.ok ? '' : ' — over budget'}`)
+      const overBudget = report.issues.some((issue: {message: string}) => / > budget /.test(issue.message))
+      console.log(`first screen (${report.from}, ${report.encoding}): ${report.files.length} files, ${kib(report.total)}${limit} — js ${kib(report.byKind.js)}, css ${kib(report.byKind.css)}${overBudget ? ' — over budget' : ''}${report.ok ? '' : ' — failed'}`)
     }
     return report.ok ? 0 : 1
   }

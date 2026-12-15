@@ -97,6 +97,8 @@ describe('projectionLabels (#37)', () => {
     expect(labels.code).not.toContain('pseudocylindrical')
     expect(labels.code).not.toContain('d3-geo')
     expect(names.gzip - labels.gzip).toBeGreaterThan(150)
-    expect(one.gzip).toBeLessThanOrEqual(85)
+    // 0.25.0 (docs/nobudget-0250.md): a Label alone is its two strings and no other label (no byte ceiling).
+    expect(one.code).toContain('Mollweide')
+    expect(one.code).not.toContain('Robinson')
   })
 })

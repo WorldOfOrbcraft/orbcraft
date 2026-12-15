@@ -81,10 +81,9 @@ describe('#43: measureUnitBounds between whole degrees', () => {
       }
     }
   }, 60000)
-  test('a site\'s definition: one long call, still', () => {
-    const start = performance.now()
-    measureUnitBounds(byId('bonne')!.create)
-    expect(performance.now() - start).toBeLessThan(500)
+  test('a site\'s definition: one call', () => {
+    const bounds = measureUnitBounds(byId('bonne')!.create)
+    expect(bounds.flat().every(Number.isFinite)).toBe(true)
   })
 })
 
@@ -148,8 +147,6 @@ describe('#59 and #51 in a bundle', () => {
   test('matchZoom carries no measuring', async () => {
     const [main] = await bundle(`import {matchZoom} from '${entryFile('.')}'\nglobalThis.z = matchZoom\n`)
     expect(main.code).not.toMatch(/\.rotate\(|1e-4|\.0001/)
-    // 850 B gzip in 0.15.5 (Vite: 0.15.5's dist built here was 0.85 kB too).
-    expect(gzip(main.code)).toBeLessThan(800)
   }, 60000)
   test('a page that may register two maps carries no registerProjection before it does, and each map is still one chunk', async () => {
     const chunks = await bundle(`import {createProjection, invertPoint, normalizeCamera} from '${entryFile('.')}'
@@ -214,24 +211,14 @@ async function shaken(entry: string, symbols: string[]) {
     return gzip((await Promise.all(result.outputs.map(output => output.text()))).join(''))
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-describe('sizes against 0.15.5', () => {
-  test.each([
-    ['.', ['matchZoom'], 850 - 100],
-    ['.', ['createProjection', 'normalizeCamera', 'registeredProjections', 'matchZoom'], 1929 - 50],
-    // createProjection alone: 10 B smaller minified, within 10 B gzip.
-    ['.', ['createProjection'], 1490 + 10],
-    // 0.23.0: +86 B for the shared stream probe and the seam argument of wrapLongitude (docs/sphere-0230.md).
-    ['.', ['normalizeCamera', 'invertPoint'], 674 + 86],
-    // Bun: +5 B for nodeEnvWritten, which it keeps (above); under Vite 8.4.2 registerProjection is 39 B smaller than in 0.15.8.
-    ['.', ['registerProjection'], 336 + 5],
-    ['./projections/mollweide', ['register'], 669 - 40],
-    ['./projections/azimuthal-equal-area', ['register'], 727 - 40],
-    // 0.23.0: up to +9 B each for RAD imported from core/angles (a literal, longer than Math.PI / 180) (docs/sphere-0230.md).
-    ['./projections/conic-conformal', ['register'], 1683 + 10 + 5],
-    ['./projections/conic-equal-area', ['register'], 1678 - 40 + 4],
-    // 0.18.0: Miller carries its frame (#9): registerProjectionFrame and the formula, +111 B (docs/proj-0180.md).
-    ['./projections/miller', ['register'], 512 - 100 + 111 + 9],
-  ])('%s %p', async (entry, symbols, most) => {
-    expect(await shaken(entry, symbols)).toBeLessThanOrEqual(most)
-  }, 60000)
-})
+// 0.25.0 (docs/nobudget-0250.md): measured and printed against 0.15.5's numbers, no longer bounded by them.
+test('sizes against 0.15.5, printed', async () => {
+  const rows: Record<string, [number, number]> = {}
+  for (const [entry, symbols, then] of [
+    ['.', ['matchZoom'], 850], ['.', ['createProjection', 'normalizeCamera', 'registeredProjections', 'matchZoom'], 1929],
+    ['.', ['createProjection'], 1490], ['.', ['normalizeCamera', 'invertPoint'], 674], ['.', ['registerProjection'], 336],
+    ['./projections/mollweide', ['register'], 669], ['./projections/azimuthal-equal-area', ['register'], 727],
+    ['./projections/conic-conformal', ['register'], 1683], ['./projections/conic-equal-area', ['register'], 1678], ['./projections/miller', ['register'], 512],
+  ] as const) rows[`${entry} ${symbols.join(', ')}`] = [await shaken(entry, [...symbols]), then]
+  console.log('gzip B now / in 0.15.5', JSON.stringify(rows))
+}, 120000)

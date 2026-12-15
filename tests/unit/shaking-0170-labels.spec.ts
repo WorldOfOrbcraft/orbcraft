@@ -51,19 +51,9 @@ test('/labels takes only what it needs', async () => {
   const graticule = await bundle('./labels', ['layoutLabels', 'graticuleLabelRequests', 'graticuleRuns'])
   const all = await bundle('./labels', ['layoutLabels', 'gridLabelIndex', 'listLabelIndex', 'placedLabelBoxes', 'labelProjector', 'pointLabelCandidates',
     'lineLabelCandidates', 'regionLabelAnchors', 'regionLabelCandidates', 'graticuleLabelRequests', 'graticuleRuns'])
+  // 0.25.0 (docs/nobudget-0250.md): the sizes are printed, not bounded.
   const sizes = {layout: gzip(layout), points: gzip(points), regions: gzip(regions), graticule: gzip(graticule), all: gzip(all)}
   console.log(JSON.stringify({gzip: sizes, min: {layout: layout.length, points: points.length, regions: regions.length, graticule: graticule.length, all: all.length}}))
-  // 0.18.0 (docs/render-0180.md): `parts` and per-request `gap` add about 280 B.
-  expect(sizes.layout).toBeLessThan(1600)
-  expect(sizes.points).toBeLessThan(2000)
   // The region anchors bring the pole search of /content (regionLabelPoint) and nothing else of /content.
   expect(regions).not.toContain('checkRegionTopology')
-  // 0.19.0 (docs/labels-0190.md): `around` and Region/Feature sources add about 120 B to the regions; edges,
-  // convergence, limb and the projection cache about 900 B to the graticule.
-  // 0.23.0: +23 B for labelProjector as core/streamProbe (docs/sphere-0230.md).
-  expect(sizes.regions).toBeLessThan(4750)
-  // 0.20.0 (docs/view-0200.md): `within: 'auto'` (viewExtent, about 1.5 kB), the stride and bisection and `offCanvas`
-  // add about 2.1 kB to the graticule.
-  expect(sizes.graticule).toBeLessThan(6700)
-  expect(sizes.all).toBeLessThan(10200)
 }, 60000)

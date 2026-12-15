@@ -153,7 +153,7 @@ test('what an application needs for one name of an entry leaves out what it take
   expect(needs('portalEndpoints').has(fileOf('dispersalFrames'))).toBe(false)
   // 0.23.0: the great circles of dispersal are core/sphereMath's, not d3's geoInterpolate: no d3 there either.
   expect(takesD3(fileOf('dispersalFrames'))).toBe(false)
-  // The entry is small beside what it passes on: it holds none of it.
-  const reach = [...needed(entryFile)].reduce((sum, file) => sum + statSync(file).size, 0)
-  expect(statSync(entryFile).size).toBeLessThan(reach / 8)
+  // The entry holds none of what it passes on: every statement of it is an import or an export (0.25.0,
+  // docs/nobudget-0250.md: in place of a byte ratio).
+  expect(readFileSync(entryFile, 'utf8').split(/\r?\n/).filter(line => line.trim() && !/^(import|export)\b/.test(line))).toEqual([])
 })

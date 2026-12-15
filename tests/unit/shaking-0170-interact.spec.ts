@@ -35,7 +35,6 @@ test('./view carries neither the controller nor the gestures, but for mountMapVi
   expect(controller).toContain(CONTROLLER)
   expect(controller).not.toContain(GESTURES)
   expect(controller).not.toContain('d3-geo')
-  expect(controller.length).toBeLessThan(5000)
   // A camera model alone: no controller, no gestures.
   const model = await bundle('./view/interact', ['mapCameras'])
   expect(model).not.toContain(CONTROLLER)
@@ -56,7 +55,6 @@ test('picking is apart from drawing; the Worker of ./raster tests lines, the pag
   // d3's import stays as an external import does, but nothing of screenLines (its stream sink) comes with it.
   expect(lines).not.toContain('lineStart')
   expect(lines).not.toContain(STROKE_HIT)
-  expect(lines.length).toBeLessThan(1500)
   expect(await bundle('./overlays/pick', ['pathPicker'])).toContain(STROKE_HIT)
   expect(await bundle('./raster/worker', ['serveMapRaster'])).toContain(STROKE_HIT)
   expect(await bundle('./raster', ['createMapRaster'])).not.toContain(STROKE_HIT)

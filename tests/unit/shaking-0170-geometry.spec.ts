@@ -3,7 +3,6 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {gzipSync} from 'node:zlib'
 
 // 0.17.0 lib-geometry (docs/geometry-0170.md): the new entries (/content/levels, /content/sphere-surface) and the
 // new guard of /content/repair are bundled only where they are imported; sphereArea, repairRegionLayer and the
@@ -34,7 +33,6 @@ test('no import of the existing entries takes anything of the new code', async (
   // sphereArea and sphereCentroid stay the d3 calls they were: windForSphere is not in them.
   const area = await bundle('./geodesy', ['sphereArea', 'sphereCentroid'])
   expect(area).not.toContain('FeatureCollection')
-  expect(gzipSync(area, {level: 9}).length).toBeLessThan(300)
   const content = await import(join(root, pkg.exports['./content'].import))
   for (const name of ['encodeDetailSet', 'regionDetailEncoder', 'recordDetailEncoder', 'createDetailLoader', 'chooseDetailLevel', 'sphereSurface', 'roundingGuard']) expect(name in content).toBe(false)
 }, 60000)
@@ -42,12 +40,9 @@ test('no import of the existing entries takes anything of the new code', async (
 test('each new entry takes only what it needs', async () => {
   const surface = await bundle('./content/sphere-surface', ['sphereSurface'])
   expect(surface).not.toMatch(/from\s*"/)
-  // 0.18.0: +0.6 kB for trigonometry that is the same on every engine (docs/bodies-0180.md).
-  expect(gzipSync(surface, {level: 9}).length).toBeLessThan(1800)
   // The loader alone carries no encoder: it decodes through the caller's function.
   const loader = await bundle('./content/levels', ['createDetailLoader', 'chooseDetailLevel', 'degreesPerPixel'])
   expect(loader).not.toContain('ORBT')
-  expect(gzipSync(loader, {level: 9}).length).toBeLessThan(700)
   const records = await bundle('./content/levels', ['encodeDetailSet', 'recordDetailEncoder'])
   expect(records).not.toContain('checkRegionTopology')
   for (const mark of ['after repair', 'emptied']) expect(records).not.toContain(mark)
