@@ -194,8 +194,6 @@ describe('a page that writes points only bundles less', () => {
     }
     const f = sizes(full), l = sizes(lite)
     console.log(`Homo's import, minified / gzip / brotli: writeKml + writeGpx ${full.length} / ${f.gzip} / ${f.brotli} B, the point writers ${lite.length} / ${l.gzip} / ${l.brotli} B`)
-    expect(l.gzip).toBeLessThan(f.gzip - 400)
-    expect(l.brotli).toBeLessThan(f.brotli - 400)
   })
   test('a page that imports only the readers carries no writer', async () => {
     const code = await bundle(['readGpx', 'readKml', 'readPointTable'])

@@ -1,4 +1,5 @@
-// Page measurements of a built site against budgets (0.18.0): `orbcraft-site perf`. It serves the build as vercel.json
+// Page measurements of a built site against budgets (0.18.0; 0.25.0: a median over its budget is a warning unless
+// `overBudget: 'error'`): `orbcraft-site perf`. It serves the build as vercel.json
 // says (./serve) and measures each page with ./perf's measurePages (headless Chromium, a phone preset, the median of
 // several runs: FCP, LCP, the page's first-frame mark, TBT, transfer and requests), the measure the library's own perf
 // runs use. It stands in for the sites' Lighthouse scripts, without Lighthouse: there is no score and no CLS, and the
@@ -38,6 +39,11 @@ export interface SitePerfOptions {
   /** One budget for every page, or budgets by page path (`'*'` for the rest). */
   budgets?: PerfBudget | Readonly<Record<string, PerfBudget>>
   /**
+   * 0.25.0: the severity of a median over its budget. `warning` (the default) reports it and leaves `ok` alone;
+   * `error` fails the report and `orbcraft-site perf`, as before 0.25.0. Failed runs and a missing mark are errors either way.
+   */
+  overBudget?: 'warning' | 'error'
+  /**
    * 0.20.0 (#163): steps timed on each page after its mark (./perf/steps: tap, drag, wheel, select, press, click, wait,
    * or a function of the site's own), the same descriptions mapInteraction takes; checked against `interaction` and
    * `frameGap` budgets.
@@ -58,9 +64,13 @@ const UNITS: Record<(typeof METRICS)[number], string> = {fcp: 'ms', lcp: 'ms', m
 const isByPage = (budgets: SitePerfOptions['budgets']): budgets is Readonly<Record<string, PerfBudget>> =>
   !!budgets && Object.keys(budgets).some(key => key.startsWith('/') || key === '*')
 
-/** The issues of measured pages against budgets: a median over its limit, a mark that was not set. */
-export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: SitePerfOptions['budgets'], options: {requireMark?: boolean} = {}): SiteIssue[] {
+/**
+ * The issues of measured pages against budgets: a median over its limit (a warning, or an error with
+ * `overBudget: 'error'`), a mark that was not set, runs that failed.
+ */
+export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: SitePerfOptions['budgets'], options: {requireMark?: boolean; overBudget?: 'warning' | 'error'} = {}): SiteIssue[] {
   const issues: SiteIssue[] = []
+  const over = options.overBudget ?? 'warning'
   for (const row of measures) {
     const budget = isByPage(budgets) ? budgets[row.page] ?? budgets['*'] : budgets
     const failed = row.failed ?? 0
@@ -71,12 +81,12 @@ export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: Site
       const limit = budget[metric], value = row[metric]
       if (limit === undefined) continue
       if (value === null) issues.push({checker: 'perf', severity: 'warning', file: row.page, message: `${metric} was not measured`})
-      else if (value > limit) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `${metric} ${value}${UNITS[metric]} > budget ${limit}${UNITS[metric]} (${row.preset}, median of ${row.runs})`})
+      else if (value > limit) issues.push({checker: 'perf', severity: over, file: row.page, message: `${metric} ${value}${UNITS[metric]} > budget ${limit}${UNITS[metric]} (${row.preset}, median of ${row.runs})`})
     }
     for (const step of row.interactions ?? []) {
       if (step.failed) issues.push({checker: 'perf', severity: step.failed >= step.runs ? 'error' : 'warning', file: row.page, message: `${step.name}: failed in ${step.failed} of ${step.runs} runs (${step.error})`})
       for (const [limit, value, what] of [[budget.interaction, step.latencyP95, 'latency p95'], [budget.frameGap, step.frameGapP95, 'frame gap p95']] as const) {
-        if (limit !== undefined && value !== null && value > limit) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `${step.name}: ${what} ${value}ms > budget ${limit}ms (${row.preset}, median of ${step.runs})`})
+        if (limit !== undefined && value !== null && value > limit) issues.push({checker: 'perf', severity: over, file: row.page, message: `${step.name}: ${what} ${value}ms > budget ${limit}ms (${row.preset}, median of ${step.runs})`})
       }
     }
   }
@@ -114,7 +124,7 @@ export async function measureSite(options: SitePerfOptions & {dist?: string; ver
       measures.push(measure)
       options.onPage?.(measure)
     }
-    const issues = checkPerfBudgets(measures, options.budgets, {requireMark: options.requireMark ?? typeof options.mark === 'string'})
+    const issues = checkPerfBudgets(measures, options.budgets, {requireMark: options.requireMark ?? typeof options.mark === 'string', overBudget: options.overBudget})
     return {measures, issues, ok: !issues.some(issue => issue.severity === 'error')}
   } finally {
     if (!options.browser) await perf.closeBrowser(browser)

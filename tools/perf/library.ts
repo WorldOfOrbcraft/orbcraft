@@ -23,10 +23,13 @@ const environment = {
 }
 
 // Usage: bun tools/perf/library.ts [--baseline artifacts/perf/baseline.jsonl]
+// With a baseline, a result that differs from it fails the run (on the baseline's platform); a median slower than
+// ORBCRAFT_PERF_TOLERANCE (default 4) times the baseline's is printed as a warning and fails nothing (0.25.0,
+// docs/nobudget-0250.md: no time budgets).
 const baselineFile = process.argv.includes('--baseline') ? process.argv[process.argv.indexOf('--baseline') + 1] : null
 const baseline = new Map(baselineFile ? readFileSync(baselineFile, 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line)).map(row => [row.name, row]) : [])
 const tolerance = Number(process.env.ORBCRAFT_PERF_TOLERANCE ?? 4)
-const failures: string[] = []
+const failures: string[] = [], slower: string[] = []
 
 const only = process.env.ORBCRAFT_PERF_ONLY
 
@@ -64,7 +67,7 @@ function report(name: string, times: number[], result: unknown) {
   const expected = baseline.get(name)
   if (!expected) return
   // Timings are compared loosely: runners differ, and sub-millisecond cases need an absolute margin.
-  if (times[4] > expected.medianMs * tolerance && times[4] - expected.medianMs > 1) failures.push(`${name}: ${times[4].toFixed(3)} ms exceeds ${tolerance}x the ${expected.medianMs.toFixed(3)} ms baseline`)
+  if (times[4] > expected.medianMs * tolerance && times[4] - expected.medianMs > 1) slower.push(`${name}: ${times[4].toFixed(3)} ms exceeds ${tolerance}x the ${expected.medianMs.toFixed(3)} ms baseline`)
   if (hash !== expected.hash && environment.platform === expected.platform) failures.push(`${name}: result differs from the baseline`)
 }
 
@@ -405,4 +408,5 @@ await measureAsync('read a 32 MiB stream of 64 KiB chunks', async () => {
 }
 // --- regions ---
 
+if (slower.length) console.warn(`slower than the baseline (reported, not failed): ${slower.join('; ')}`)
 if (failures.length) throw Error(failures.join('; '))

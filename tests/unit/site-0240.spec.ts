@@ -245,6 +245,9 @@ describe('measureFirstScreen: data apart', () => {
       expect(report.total).toBe(report.files.reduce((sum, file) => sum + file.size, 0))
       expect(report.dataTotal).toBe(report.data.reduce((sum, file) => sum + file.size, 0))
       expect(report.issues.map(issue => issue.message)).toEqual([expect.stringMatching(/^first-screen data .* > budget 1\.0 KiB$/)])
+      // 0.25.0: reported, not failed.
+      expect(report.issues.map(issue => issue.severity)).toEqual(['warning'])
+      expect(report.ok).toBe(true)
       expect(site.measureFirstScreen(dir, {from: 'html', data: [/nothing/]}).issues.map(issue => issue.message)).toEqual(['unmatched firstScreen.data: /nothing/'])
     } finally { rmSync(dir, {recursive: true, force: true}) }
   })

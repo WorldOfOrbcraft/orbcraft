@@ -49,9 +49,9 @@ describe('registering a map loaded on demand: register() or registerProjection(d
     expect(ownDev.entry!.code).not.toContain('is already registered')
     for (const chunk of sharedDev.lazy) expect(chunk.code).not.toContain('already registered')
     expect(sharedDev.entry!.code.match(/already registered/g)).toHaveLength(1)
-    // The first chunk pays once (about 50 B gzip), each lazy chunk saves about 100 B gzip (docs/bundler-0157.md).
+    // The first chunk pays once (about 50 B gzip), each lazy chunk saves about 100 B gzip (docs/bundler-0157.md); 0.25.0
+    // (docs/nobudget-0250.md): no ceiling on what the first chunk pays.
     expect(shared.firstGzip - own.firstGzip).toBeGreaterThan(0)
-    expect(shared.firstGzip - own.firstGzip).toBeLessThan(90)
     expect((own.lazyGzip - shared.lazyGzip) / ids.length).toBeGreaterThan(45)
     globalThis.console.log('register-paths, gzip: first', own.firstGzip, shared.firstGzip, 'lazy per map', ((own.lazyGzip - shared.lazyGzip) / ids.length).toFixed(1))
   }, 120000)

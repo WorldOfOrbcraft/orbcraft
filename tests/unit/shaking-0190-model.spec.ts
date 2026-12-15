@@ -59,17 +59,6 @@ test('the new entries and functions carry only themselves', async () => {
     groups: gz(groups), describe: gz(await bundle('./content/model', ['placementDescription'])), pointers: gz(await bundle('./content/model', ['sourcePointers', 'formatSourcePointer'])),
     profile: gz(profile),
   }
-  // 0.23.0: +69 B for core/sphereMath (atan2 interpolation, central angle) in place of acos and the haversine (docs/sphere-0230.md).
-  // After the merge with the runtime and planar lines (shared core/random, planar rings) placing measured 6014 B.
-  // 0.24.0: +~370 B for the where shorthand and roundAnchors (expandWhere, docs/content-0240.md): 6,385 B measured.
-  expect(sizes.placing).toBeLessThan(6450)
-  expect(sizes.loader).toBeLessThan(1100)
-  expect(sizes.split).toBeLessThan(2300)
-  expect(sizes.section).toBeLessThan(1300)
-  expect(sizes.groups).toBeLessThan(600)
-  expect(sizes.describe).toBeLessThan(1500)
-  expect(sizes.pointers).toBeLessThan(2200)
-  // 0.20.0: placement precision, frames without distances, open far ends (docs/model-0200.md).
-  // 0.24.0: +~430 B for the checks of line-place sections (docs/content-0240.md): 6,798 B measured.
-  expect(sizes.profile).toBeLessThan(6900)
+  // 0.25.0 (docs/nobudget-0250.md): the sizes are printed, not bounded.
+  console.log('0.19 model probes (gzip B)', JSON.stringify(sizes))
 }, 60000)

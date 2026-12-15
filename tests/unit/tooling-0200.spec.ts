@@ -159,10 +159,12 @@ describe('interaction steps (#163)', () => {
   test('budgets on interactions', () => {
     const row = {page: '/', preset: 'mobile', runs: 3, fcp: 1, lcp: 1, mark: null, markName: null, marked: 0, failed: 0, tbt: 0, kb: 1, scriptKb: 1, requests: 1,
       interactions: [{name: 'drag 120,40', runs: 3, failed: 0, inputs: 9, latencyP95: 80, latencyMax: 90, frameGapP95: 40, blockingMs: 10}, {name: 'wheel -400', runs: 3, failed: 3, inputs: null, latencyP95: null, latencyMax: null, frameGapP95: null, blockingMs: null, error: 'no visible canvas'}]}
+    // 0.25.0: a step over its budget is a warning (an error with overBudget: 'error'); a step that failed is an error.
     expect(site.checkPerfBudgets([row], {interaction: 50, frameGap: 50}).map(issue => `${issue.severity} ${issue.message}`)).toEqual([
-      'error drag 120,40: latency p95 80ms > budget 50ms (mobile, median of 3)',
+      'warning drag 120,40: latency p95 80ms > budget 50ms (mobile, median of 3)',
       'error wheel -400: failed in 3 of 3 runs (no visible canvas)',
     ])
+    expect(site.checkPerfBudgets([row], {interaction: 50}, {overBudget: 'error'}).map(issue => issue.severity)).toEqual(['error', 'error'])
   })
   test('measurePages times steps from the input to the next frame; mapInteraction takes the same descriptions', async () => {
     const dir = scratch('perf-interact-')

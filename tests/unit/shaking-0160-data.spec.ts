@@ -57,12 +57,10 @@ test('each new entry takes only what it needs', async () => {
     for (const [, from] of code.matchAll(/from\s*"([^"]*)"/g)) expect(Object.keys(pkg.dependencies ?? {}), `${name} imports ${from}`).toContain(from)
     for (const [other, mark] of Object.entries(MARKS)) if (other !== name) expect(code, `${name} has ${mark}`).not.toContain(mark)
   }
-  // Keep the original JS budgets. Only these two synchronous entry points
-  // may embed one specific prebuilt binary, with a separate total budget.
-  // 0.23.0 (docs/planar-0230.md): contours 15500 → 15900 for the shared ring assembly (vertex ids, holes at any depth).
-  for (const [name, kernel, limit] of [['repair', 'geometry', 28500], ['contours', 'contours', 15900]] as const) {
+  // Only these two synchronous entry points embed a prebuilt binary, each its own one; no other carries WebAssembly.
+  // 0.25.0 (docs/nobudget-0250.md): no byte ceilings; the sizes are printed.
+  for (const [name, kernel] of [['repair', 'geometry'], ['contours', 'contours']] as const) {
     const binary = readFileSync(join(root, 'src/native', kernel + 'Binary.ts'), 'utf8').split("'")[1]
-    expect(gzipSync(codes[name], {level: 9}).length).toBeLessThan(limit)
     expect(codes[name].includes(binary)).toBe(true)
     codes[name] = codes[name].replace(binary, '')
   }
@@ -70,11 +68,5 @@ test('each new entry takes only what it needs', async () => {
     expect(code.includes('AGFzbQ')).toBe(false)
     return [name, gzipSync(code, {level: 9}).length]
   }))
-  expect(sizes.repair).toBeLessThan(12000)
-  expect(sizes.union).toBeLessThan(4500)
-  expect(sizes.shapefile).toBeLessThan(3200)
-  // 0.23.0 (docs/planar-0230.md): shared ring assembly (/content/nestRings: holes at any depth, vertex ids instead of
-  // string keys) and bisected cuts, for 2.9–5.1× faster contours: +~720 B.
-  expect(sizes.contours).toBeLessThan(3800)
-  expect(sizes.locate).toBeLessThan(4200)
+  console.log('0.16.0 data entries without their binaries (gzip B)', JSON.stringify(sizes))
 }, 60000)

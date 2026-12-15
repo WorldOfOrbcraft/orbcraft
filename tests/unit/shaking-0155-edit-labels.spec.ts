@@ -3,7 +3,6 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {gzipSync} from 'node:zlib'
 
 // 0.15.5's measure, paired spacing and seamLabels live in graticuleLabels, and pointerDown's result in VectorEditor:
 // an application importing other names of /guides or /editor bundles none of it. Sizes of 0.15.4 in
@@ -19,27 +18,17 @@ async function bundle(entry: string, symbols: readonly string[]) {
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}
 }
-const gzip = (text: string) => gzipSync(text, {level: 9}).length
-
-// [entry, symbols, minified bytes in 0.15.4, a string only the new code has]
-const probes: [string, string[], number, string][] = [
-  // 0.23.0: +45 for the shared wrapLongitude of core/angles (with its seam argument) (docs/sphere-0230.md).
-  ['./guides', ['graticule'], 1102 + 45, 'minSpacingPx needs'],
-  ['./guides', ['graticule', 'graticuleText'], 1262 + 45, 'minSpacingPx needs'],
-  ['./guides', ['terminator', 'nightHemisphere'], 500, 'minSpacingPx needs'],
-  // 0.18.0: +246 for the replace-features command of the topology edits (docs/edit-0180.md)
-  // 0.23.0: +39 B for the box sweep of selfIntersection (docs/planar-0230.md); +1183 for the library's one winding
-  // (windPolygonForD3; d3's geoArea was external and free here) and the atan2 interpolation (docs/sphere-0230.md).
-  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 8080 + 1183, 'drag-vertex'],
-  // 0.18.0: +190 for a list of exclusions and the snap index's hook (docs/edit-0180.md)
-  // 0.23.0: +21 B, ringsContain over pointInRings of /geometry/planar; +429 for the shared stream probe and core/sphereMath (docs/sphere-0230.md).
-  ['./editor', ['pickFeature', 'snapPointer'], 5070 + 429, 'drag-vertex'],
+// [entry, symbols, a string only the new code has]. 0.25.0 (docs/nobudget-0250.md): the byte ceilings against
+// 0.15.4 are gone; the marks are the check, and tools/perf/entry-sizes.ts measures the sizes.
+const probes: [string, string[], string][] = [
+  ['./guides', ['graticule'], 'minSpacingPx needs'],
+  ['./guides', ['graticule', 'graticuleText'], 'minSpacingPx needs'],
+  ['./guides', ['terminator', 'nightHemisphere'], 'minSpacingPx needs'],
+  ['./editor', ['createEditState', 'execute', 'undo', 'redo'], 'drag-vertex'],
+  ['./editor', ['pickFeature', 'snapPointer'], 'drag-vertex'],
 ]
-for (const [entry, symbols, bytes, marker] of probes) test(`${entry} ${symbols.join(', ')} is no larger than in 0.15.4`, async () => {
-  const code = await bundle(entry, symbols)
-  expect(code).not.toContain(marker)
-  expect(code.length).toBeLessThanOrEqual(bytes)
-  expect(gzip(code)).toBeLessThan(bytes)
+for (const [entry, symbols, marker] of probes) test(`${entry} ${symbols.join(', ')} carries none of the new code`, async () => {
+  expect(await bundle(entry, symbols)).not.toContain(marker)
 }, 30000)
 test('the new code is where it should be', async () => {
   expect(await bundle('./guides', ['graticuleLabels'])).toContain('minSpacingPx needs')

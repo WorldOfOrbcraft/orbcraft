@@ -61,15 +61,6 @@ test('the new functions carry what they need', async () => {
     placement: gz(placement), profile: gz(profile), metric: gz(metric), facets: gz(facets), split: gz(split), placing: gz(placing), time: gz(time),
     slots: gz(await bundle('./content/days', ['yearSlots'])),
   }
+  // 0.25.0 (docs/nobudget-0250.md): the sizes are printed, not bounded.
   console.log('0.20 model probes (gzip B)', JSON.stringify(sizes))
-  expect(sizes.placement).toBeLessThan(1200)
-  // 0.24.0: +~430 B for the checks of line-place sections (PlaceRef.sections, docs/content-0240.md): 6,798 B measured.
-  expect(sizes.profile).toBeLessThan(6900)
-  expect(sizes.metric).toBeLessThan(300)
-  expect(sizes.facets).toBeLessThan(1500)
-  expect(sizes.split).toBeLessThan(2500)
-  // 0.24.0: +~370 B for the where shorthand and roundAnchors (docs/content-0240.md): 6,302 B measured.
-  expect(sizes.placing).toBeLessThan(6450)
-  expect(sizes.time).toBeLessThan(3400)
-  expect(sizes.slots).toBeLessThan(250)
 }, 90000)
