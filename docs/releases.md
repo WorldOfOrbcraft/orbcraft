@@ -4,6 +4,34 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.24.0
+
+四条工作线在 `next` 上从 0.23.0 合并（site、content、geo、physics），来源是 28 个站升级 0.23.0 时提出的库需求，以及从《离轴》Demo 提炼的物理模拟。细节见 [site-0240](site-0240.md)、[content-0240](content-0240.md)、[geo-0240](geo-0240.md)、[physics-0240](physics-0240.md)。新选项不传时与 0.23.0 行为相同，下面标「行为变化」的几处除外。
+
+- **新入口 `./physics`**：质量属性、推力合成、刚体积分、单轴铰链、连接图与分体（质量和动量守恒）、结构载荷与永久形变、疲劳、热、能源分配，以及球、盒、平面碰撞。材料和稳定场是作者设定，通过注册表扩展；空气动力学标为示意。Rust/WASM 内核和 TS 回退共用一份契约，`physicsCapabilities.notSupported` 列出未支持的能力（连续碰撞检测、网格碰撞体、梁单元等）。
+- **新入口 `./data/bytes/standalone`**：单文件、无 import 的压缩数据加载器，适合不经构建的静态页。
+- **站点工具**：`serveStatic` 等可按指定质量即时压缩（`compress`）；`median` 增加 `even` 选项，并新增 `requireMedian`；`runSmoke` 支持静态服务和站点自己的检查，内置 `SMOKE_CHECKS`；`routePreload` 可匹配 `public/` 下的数据；`attachZoomGestures` 可把缩放手势挂在任意元素上。
+- **内容模型**：
+  - 按环序列比较的相等判断 `sameRegionLayers`。另补记 0.20.0 的变化：`ringStarts` 默认 false 后，环的起点可能改变，`ringStarts: true` 复现旧字节。
+  - `localized` 接受只有部分语言的文本。
+  - 新增 `NAME_VERIFICATION_LABELS`，`ContentProfile.relabel` 可按站点改写标签措辞。
+  - `placeDescribed` 支持 `where` 简写和 `roundAnchors: false`；`PlaceRef.sections` 让一条线的各段带不同的放置依据。
+  - `nudgeOffsets` 和区域画家的 `labelCandidates` 让区域名与点标签在同一次排版中完成。
+- **球面与地形**：
+  - `greatCircleInterpolator(a, b, via)` 处理对跖端点。另补记 0.23.0 的变化：不传 `via` 时，对跖端点返回 NaN。
+  - `skyLongitude` 和 `fromUnitVectorTo(v, 'positive')` 处理天球经度。
+  - `polarCap`，以及 `windForSphere(g, {polar})`。
+  - `pointInsideBy` 与 `sphereInsideBy` 判断点在多边形内并且离边界足够远。
+  - `hillshadeGrid` 与 `shadeElevationGrid` 按行星半径计算整网格晕渲，有独立的 WASM 内核；`./terrain` 公开导出 `hillshadeShade`。
+  - `cylindricalChart` 处理标准纬线图表的换算。
+- **行为变化**：
+  - 本地服务器只在确实发送压缩副本时才声明 `Content-Encoding`，`encoding: 'declared'` 恢复旧行为。
+  - `routePreload` 找不到数据路径时在构建时警告，`checkData: false` 关闭。
+  - `NameList` 默认显示核对状态，`showVerification={false}` 关闭。
+  - `detailPixels` 在缺测邻点处改用单侧差分，并遵守 `slope: 'east-west'`。
+  - `splitAtAntimeridian` 对已经切好的多边形原样返回。
+  - `./native` 的 `nativeKernels` 新增 hillshade 和 physics 两行，依赖固定长度的代码请改为按 `crate` 过滤。
+
 ### 0.23.0
 
 八条工作线在 `next` 上从 0.22.0 合并（sphere、planar、raster、runtime、interact、production、gpu、cuda）。同一概念的多份实现各合并为一份，`bun run check` 中的 `check-definitions`、`check-duplicates` 与 `lint/planar` 拒绝新的副本。细节见 [sphere-0230](sphere-0230.md)、[planar-0230](planar-0230.md)、[raster-0230](raster-0230.md)、[runtime-0230](runtime-0230.md)、[interact-0230](interact-0230.md)、[production-0230](production-0230.md)、[gpu-0230](gpu-0230.md)、[cuda-0230](cuda-0230.md)。
