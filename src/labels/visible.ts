@@ -1,7 +1,8 @@
 // Region labels from the part of a region that is on the canvas (0.19.0, #152): the region put on the canvas, cut to
 // the canvas, and the pole of inaccessibility of what is left, in pixels. For a view zoomed in on a corner of a large
 // region, whose anchors (`regionLabelAnchors`) all lie off the canvas.
-import type {LabelProjection, LabelProjector} from './candidates'
+import type {LabelOffset, LabelProjection, LabelProjector} from './candidates'
+import {offsetLabelCandidates} from './candidates'
 import type {Position} from 'geojson'
 import type {RegionLabelSource} from './regions'
 import {flatRingsOfRuns, poleOfInaccessibility} from '../geometry/planar'
@@ -20,6 +21,8 @@ export interface VisibleRegionOptions {
   overflow?: number
   /** Added to every cost (default 0); the k-th widest piece costs k more. */
   cost?: number
+  /** 0.24.0: shifted copies of every candidate, as `RegionCandidateOptions.offsets`. */
+  offsets?: readonly LabelOffset[]
 }
 
 /** A piece of a region on the canvas: its rings in pixels, `[x0, y0, x1, y1, ...]` each, closed implicitly. */
@@ -153,5 +156,5 @@ export function visibleRegionLabelCandidates(source: RegionLabelSource, project:
     out[3 * k] = x; out[3 * k + 1] = y
     out[3 * k + 2] = base + k + (half > distance ? weight * (half - distance) / half : 0)
   }
-  return out
+  return options.offsets?.length ? offsetLabelCandidates(out, options.offsets) : out
 }

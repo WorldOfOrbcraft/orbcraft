@@ -98,6 +98,24 @@ export interface FieldValidator {
   check: (value: unknown, item: object, context: {pack: ContentPack; registry: ContentRegistry; path: string}) => readonly string[] | undefined | void
 }
 
+/**
+ * New wording for labels by id (0.24.0, `ContentProfile.relabel`): only the label changes, the rest of a definition
+ * (rank, radius, nature, fields) stays the built-in one or the one a profile gave. A label given in only some
+ * languages keeps the others: `{region: {en: 'state, province or region'}}` keeps the Chinese 「地区级」. Every lookup
+ * with the registry reads the new words (`placementBasis`, `placementLabel`, `precisionLabel`, `formatPlacement`,
+ * `placementPrecisions`, `locatorKind`, `PlacementBadge`, `placementBases`, `nameStandingLabel`,
+ * `nameVerificationLabel`, `NameList` and `NameCard` given the registry).
+ */
+export interface ProfileRelabel {
+  placementBases?: Readonly<Record<string, Partial<LocalizedText>>>
+  placementPrecisions?: Readonly<Record<string, Partial<LocalizedText>>>
+  locatorKinds?: Readonly<Record<string, Partial<LocalizedText>>>
+  nameStandings?: Readonly<Record<string, Partial<LocalizedText>>>
+  nameVerifications?: Readonly<Record<string, Partial<LocalizedText>>>
+}
+/** The profiles' `relabel` merged in order (0.24.0); a later profile's words for an id and language win. */
+export type RegistryRelabel = Readonly<ProfileRelabel>
+
 export interface ContentProfile {
   id: string
   label: LocalizedText
@@ -114,6 +132,8 @@ export interface ContentProfile {
   auditRules?: readonly AuditRule[]
   /** 0.20.0: placement precisions beside the built-in ones. */
   placementPrecisions?: readonly PlacementPrecisionDefinition[]
+  /** 0.24.0: a site's own words for built-in (or earlier profiles') labels, by id, without restating the definitions. */
+  relabel?: ProfileRelabel
   /** Profiles this one builds on. */
   uses?: readonly ContentProfile[]
 }
@@ -135,6 +155,8 @@ export interface ContentRegistry {
   readonly auditRules?: readonly AuditRule[]
   /** 0.20.0, set by `createRegistry`; built-in precisions are not listed. */
   readonly placementPrecisions?: ReadonlyMap<string, PlacementPrecisionDefinition>
+  /** 0.24.0: the profiles' `relabel`, merged; unset without any. */
+  readonly relabel?: RegistryRelabel
 }
 
 /** Composes profiles in order; later definitions with the same id replace earlier ones. */
@@ -164,6 +186,8 @@ export function createRegistry(profiles: readonly ContentProfile[], options: {op
     auditRules: ordered.flatMap(p => p.auditRules ?? []),
     placementPrecisions: collect(p => p.placementPrecisions),
   }
+  const relabels = ordered.flatMap(p => p.relabel ? [p.relabel] : [])
+  if (relabels.length) Object.assign(registry, {relabel: mergeRelabel(relabels)})
   for (const type of registry.entityTypes.values()) {
     const chain = new Set<string>()
     for (let at: EntityTypeDefinition | undefined = type; at?.extends; at = registry.entityTypes.get(at.extends)) {
@@ -173,12 +197,41 @@ export function createRegistry(profiles: readonly ContentProfile[], options: {op
   }
   return registry
 }
+/**
+ * The profiles' `relabel` merged in order (0.24.0): a later profile's words for an id and language win. No built-in
+ * table is read here, so `createRegistry` does not carry them; lookups (`placementBasis`, `placementPrecision`,
+ * `locatorKind`, `nameStandingLabel`, `nameVerificationLabel`) apply the words to their definitions.
+ */
+function mergeRelabel(list: readonly ProfileRelabel[]): RegistryRelabel {
+  const out: Record<string, Record<string, Partial<LocalizedText>>> = {}
+  for (const relabel of list) for (const [key, table] of Object.entries(relabel)) {
+    if (!table) continue
+    const into = out[key] ??= {}
+    for (const [id, words] of Object.entries(table as Record<string, Partial<LocalizedText>>)) into[id] = {...into[id], ...words}
+  }
+  return out as RegistryRelabel
+}
+/** A label with a profile's words in the languages they give (0.24.0); the other languages stay. */
+export function relabelled(label: LocalizedText | undefined, words: Partial<LocalizedText> | undefined): LocalizedText | undefined {
+  if (!words) return label
+  const out = {...label} as Record<string, string | undefined>
+  for (const [language, text] of Object.entries(words)) if (typeof text === 'string') out[language] = text
+  if (typeof out.en !== 'string') out.en = Object.values(out).find(v => typeof v === 'string') ?? ''
+  return out as unknown as LocalizedText
+}
+/** A definition with the registry's words for its label (0.24.0); the same object without any. */
+export function relabelDefinition<T extends {id: string; label: LocalizedText}>(definition: T | undefined, words: Readonly<Record<string, Partial<LocalizedText>>> | undefined): T | undefined {
+  const own = definition && words?.[definition.id]
+  return own ? {...definition, label: relabelled(definition.label, own)!} : definition
+}
+
 export function extendRegistry(registry: ContentRegistry, profile: ContentProfile): ContentRegistry {
   const base: ContentProfile = {id: '__base', label: {en: 'base'},
     entityTypes: [...registry.entityTypes.values()], relationTypes: [...registry.relationTypes.values()], eventKinds: [...registry.eventKinds.values()],
     roles: [...registry.roles.values()], metrics: [...registry.metrics.values()], validators: registry.validators,
     placementBases: [...registry.placementBases?.values() ?? []], locatorKinds: [...registry.locatorKinds?.values() ?? []],
-    fieldValidators: registry.fieldValidators, auditRules: registry.auditRules, placementPrecisions: [...registry.placementPrecisions?.values() ?? []]}
+    fieldValidators: registry.fieldValidators, auditRules: registry.auditRules, placementPrecisions: [...registry.placementPrecisions?.values() ?? []],
+    relabel: registry.relabel}
   const next = createRegistry([base, profile], {open: registry.open})
   return {...next, profiles: [...registry.profiles, ...next.profiles.filter(p => p !== '__base')]}
 }

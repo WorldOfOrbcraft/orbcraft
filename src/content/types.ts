@@ -332,6 +332,20 @@ export interface PlaceRef {
    * one `placement` covers the whole shape.
    */
   geometry?: PlaceGeometry
+  /**
+   * 0.24.0: placements of stretches of `geometry` that were placed otherwise than the whole (`placement`): a river whose
+   * upper course the work's map gives (`stated`) and whose lower course the editors drew (`inferred`). Each covers
+   * vertices `from` to `to` (inclusive; default the whole part) of part `part` (a line of a MultiLineString, a polygon
+   * of a MultiPolygon; default 0). Where no section covers a vertex, `placement` holds (`placementAlong`).
+   */
+  sections?: PlaceSection[]
+}
+/** A stretch of a place's shape with its own placement (0.24.0, `PlaceRef.sections`). */
+export interface PlaceSection {
+  part?: number
+  from?: number
+  to?: number
+  placement: Placement
 }
 /** Shapes a place may have beside its anchor point (0.19.0). */
 export type PlaceGeometry = LineString | MultiLineString | Polygon | MultiPolygon

@@ -21,7 +21,7 @@ export interface LocatorCiteProps {
   link?: Pick<ClaimLink, 'locator' | 'pages' | 'table' | 'figure'>
   language?: Lang
   /** Kinds a profile adds, with their own `format` (`ContentRegistry.locatorKinds`). */
-  registry?: Pick<ContentRegistry, 'locatorKinds'>
+  registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>
   /**
    * Formatters by kind id (`'*'` for every kind), tried before the registry's and the built-in text: a site formats
    * its game's quests its own way without a profile. Undefined from a formatter falls back.

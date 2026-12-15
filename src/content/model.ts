@@ -8,9 +8,9 @@ import type {AuditCoverage, AuditRule} from './audit'
 import type {ContentProfile, ContentRegistry, FieldValidator} from './registry'
 import type {WorldDefinition} from './world'
 import type {
-  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceRef, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
+  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceGeometry, PlaceRef, PlaceSection, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
 } from './types'
-import type {PlacementBasisDefinition, PlacementPrecisionDefinition} from './registry'
+import {relabelDefinition, type PlacementBasisDefinition, type PlacementPrecisionDefinition} from './registry'
 
 export {
   PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems,
@@ -165,6 +165,14 @@ export function modelProblems(pack: ContentPack, options: {registry?: ContentReg
       placed(at, place.placement, place.frame)
       if (place.level !== undefined && !Number.isInteger(place.level?.index)) problems.push({path: `${at}/level`, message: 'level index must be an integer'})
       if (place.geometry !== undefined) {const message = placeGeometryProblem(place.geometry); if (message) problems.push({path: `${at}/geometry`, message})}
+      if (place.sections !== undefined) {
+        if (!Array.isArray(place.sections)) problems.push({path: `${at}/sections`, message: 'sections must be a list'})
+        else place.sections.forEach((section, k) => {
+          const where = `${at}/sections/${k}`, message = placeSectionProblem(place.geometry, section)
+          if (message) problems.push({path: where, message})
+          placed(where, section?.placement, place.frame)
+        })
+      }
       // A realm is off the map: its places are in its own frame or in schematic frames.
       const frame = frameOf(place.frame)
       if (realm && frame && frame.shape !== 'schematic' && frame.id !== realm.frame) problems.push({path: at, message: `realm ${entity.ref} is off the map, but this place is in ${frame.shape} frame ${frame.id}`})
@@ -456,7 +464,7 @@ const ORDER = ['volume', 'part', 'chapter', 'section', 'page', 'area', 'quest', 
  * map". A kind's own `format` (registered on a profile) wins; otherwise the free `text` comes
  * first and the set fields follow in a fixed order, then `extra` in its order.
  */
-export function formatLocator(locator: CitationLocator, options: {language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds'>} = {}): string {
+export function formatLocator(locator: CitationLocator, options: {language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>} = {}): string {
   const language = options.language ?? 'en'
   const kind = locatorKind(locator.kind, options.registry)
   if (kind?.format) return kind.format(locator, language)
@@ -485,7 +493,7 @@ export function regionPlacement(layer: Pick<RegionLayer, 'placement'>, region: P
  * How placements compare (0.17.0): negative when `a` is better founded than `b`, by the rank of
  * their bases (registry first, then built-in); an unknown basis or none ranks last.
  */
-export function comparePlacements(a: Placement | undefined, b: Placement | undefined, registry?: Pick<ContentRegistry, 'placementBases'>): number {
+export function comparePlacements(a: Placement | undefined, b: Placement | undefined, registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>): number {
   const rank = (p: Placement | undefined) => p ? placementBasis(p.basis, registry)?.rank ?? Infinity : Infinity
   const x = rank(a), y = rank(b)
   return x === y ? 0 : x < y ? -1 : 1
@@ -502,16 +510,16 @@ export const PLACEMENT_DESCRIPTIONS: Readonly<Record<string, LocalizedText>> = {
   unverified: {en: 'Placed but not yet checked against the work.', zh: '已放置，尚未对照原作核实。'},
 }
 /** The reader explanation of a placement basis in a language: the registry's, else the built-in one; undefined when there is none. */
-export function placementDescription(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string | undefined {
+export function placementDescription(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>): string | undefined {
   const own: PlacementBasisDefinition | undefined = registry?.placementBases?.get(basis)
   return say(own?.description ?? PLACEMENT_DESCRIPTIONS[basis], language)
 }
 /** The label of a placement basis in a language, or the id when it is not defined. */
-export function placementLabel(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases'>): string {
+export function placementLabel(basis: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>): string {
   return say(placementBasis(basis, registry)?.label, language) ?? basis
 }
 /** The label of a placement precision in a language (0.20.0), or the id when it is not defined. */
-export function precisionLabel(precision: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementPrecisions'>): string {
+export function precisionLabel(precision: string, language: Lang = 'en', registry?: Pick<ContentRegistry, 'placementPrecisions' | 'relabel'>): string {
   return say(placementPrecision(precision, registry)?.label, language) ?? precision
 }
 /**
@@ -519,7 +527,7 @@ export function precisionLabel(precision: string, language: Lang = 'en', registr
  * `radiusM`, else its precision's typical radius (registry, then built-in); undefined when
  * neither is known. A map draws a coarse point as a disc of this radius.
  */
-export function placementRadiusM(placement: Pick<Placement, 'precision' | 'radiusM'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions'>): number | undefined {
+export function placementRadiusM(placement: Pick<Placement, 'precision' | 'radiusM'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions' | 'relabel'>): number | undefined {
   if (!placement) return undefined
   if (placement.radiusM !== undefined) return placement.radiusM
   return placement.precision === undefined ? undefined : placementPrecision(placement.precision, registry)?.radiusM
@@ -528,7 +536,7 @@ export function placementRadiusM(placement: Pick<Placement, 'precision' | 'radiu
  * How precisions compare (0.20.0): negative when `a` is finer than `b`, by rank; an unknown
  * precision or none ranks last.
  */
-export function comparePrecisions(a: Pick<Placement, 'precision'> | undefined, b: Pick<Placement, 'precision'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions'>): number {
+export function comparePrecisions(a: Pick<Placement, 'precision'> | undefined, b: Pick<Placement, 'precision'> | undefined, registry?: Pick<ContentRegistry, 'placementPrecisions' | 'relabel'>): number {
   const rank = (p: Pick<Placement, 'precision'> | undefined) => p?.precision === undefined ? Infinity : placementPrecision(p.precision, registry)?.rank ?? Infinity
   const x = rank(a), y = rank(b)
   return x === y ? 0 : x < y ? -1 : 1
@@ -537,7 +545,7 @@ export function comparePrecisions(a: Pick<Placement, 'precision'> | undefined, b
  * A placement for a reader in one line (0.20.0): the basis label, then the precision's
  * ("Inferred, city" / 「推定，城市级」).
  */
-export function formatPlacement(placement: Pick<Placement, 'basis' | 'precision'>, options: {language?: Lang; registry?: Pick<ContentRegistry, 'placementBases' | 'placementPrecisions'>} = {}): string {
+export function formatPlacement(placement: Pick<Placement, 'basis' | 'precision'>, options: {language?: Lang; registry?: Pick<ContentRegistry, 'placementBases' | 'placementPrecisions' | 'relabel'>} = {}): string {
   const language = options.language ?? 'en'
   const basis = placementLabel(placement.basis, language, options.registry)
   if (placement.precision === undefined) return basis
@@ -545,11 +553,11 @@ export function formatPlacement(placement: Pick<Placement, 'basis' | 'precision'
   return language === 'zh' ? `${basis}，${precision}` : `${basis}, ${precision.toLowerCase()}`
 }
 /** Every precision, the built-in ones and a registry's, finest first (by rank; ties keep their order). */
-export function placementPrecisions(registry?: Pick<ContentRegistry, 'placementPrecisions'>): PlacementPrecisionDefinition[] {
+export function placementPrecisions(registry?: Pick<ContentRegistry, 'placementPrecisions' | 'relabel'>): PlacementPrecisionDefinition[] {
   const all = new Map<string, PlacementPrecisionDefinition>()
   for (const p of PLACEMENT_PRECISIONS) all.set(p.id, p)
   for (const p of registry?.placementPrecisions?.values() ?? []) all.set(p.id, p)
-  return [...all.values()].sort((a, b) => a.rank - b.rank)
+  return [...all.values()].map(p => relabelDefinition(p, registry?.relabel?.placementPrecisions)!).sort((a, b) => a.rank - b.rank)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -591,7 +599,7 @@ export function sourcePointers(entity: Pick<ContentEntity, 'cites' | 'names' | '
  * A source pointer for a reader: the source's title (from `sources`, else its id) and the
  * locator (`formatLocator`), "League of Legends Universe, Piltover" / 「…，…」.
  */
-export function formatSourcePointer(pointer: SourcePointer, options: {sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]; language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds'>} = {}): string {
+export function formatSourcePointer(pointer: SourcePointer, options: {sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]; language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>} = {}): string {
   const language = options.language ?? 'en'
   const sources = options.sources
   const source = !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === pointer.source) : (sources as ReadonlyMap<string, SourceRecord>).get(pointer.source)
@@ -613,6 +621,46 @@ export function placeGeometryProblem(geometry: unknown): string | undefined {
     case 'MultiPolygon': return Array.isArray(g.coordinates) && g.coordinates.length > 0 && g.coordinates.every(rings) ? undefined : 'a MultiPolygon needs polygons of rings of four or more finite positions'
     default: return `a place shape is a LineString, MultiLineString, Polygon or MultiPolygon, not ${g?.type}`
   }
+}
+
+/** The vertices of each part of a place's shape (0.24.0): a line's positions, a polygon's outer ring's. */
+function partLengths(geometry: PlaceGeometry): number[] {
+  switch (geometry.type) {
+    case 'LineString': return [geometry.coordinates.length]
+    case 'MultiLineString': return geometry.coordinates.map(line => line.length)
+    case 'Polygon': return [geometry.coordinates[0]?.length ?? 0]
+    case 'MultiPolygon': return geometry.coordinates.map(polygon => polygon[0]?.length ?? 0)
+  }
+}
+/** What is wrong with a section of a place's shape (0.24.0, `PlaceRef.sections`), or undefined. */
+export function placeSectionProblem(geometry: PlaceGeometry | undefined, section: PlaceSection): string | undefined {
+  if (!section || typeof section !== 'object') return 'a section is an object with a placement'
+  if (!section.placement) return 'a section needs a placement'
+  if (!geometry || placeGeometryProblem(geometry)) return 'sections need the place\'s geometry'
+  const lengths = partLengths(geometry), part = section.part ?? 0
+  if (!Number.isInteger(part) || part < 0 || part >= lengths.length) return `part ${section.part} is not a part of the ${geometry.type}`
+  const n = lengths[part], from = section.from ?? 0, to = section.to ?? n - 1
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to >= n || from > to) return `vertices ${section.from ?? 0}–${section.to ?? n - 1} are not a stretch of part ${part} (0–${n - 1})`
+  return undefined
+}
+/**
+ * The placement of a vertex of a place's shape (0.24.0): the last section that covers it (`PlaceRef.sections`), else
+ * the place's own `placement`; undefined when neither.
+ */
+export function placementAlong(place: Pick<PlaceRef, 'placement' | 'sections'>, vertex: number, part = 0): Placement | undefined {
+  const sections = place.sections ?? []
+  for (let k = sections.length - 1; k >= 0; k--) {
+    const s = sections[k]
+    if ((s.part ?? 0) === part && vertex >= (s.from ?? 0) && (s.to === undefined || vertex <= s.to)) return s.placement
+  }
+  return place.placement
+}
+/** Every placement of a place (0.24.0): its own, then its sections', in order. */
+export function placePlacements(place: Pick<PlaceRef, 'placement' | 'sections'>): Placement[] {
+  const out: Placement[] = []
+  if (place.placement) out.push(place.placement)
+  for (const section of place.sections ?? []) if (section?.placement) out.push(section.placement)
+  return out
 }
 
 // ---------------------------------------------------------------------------------------------

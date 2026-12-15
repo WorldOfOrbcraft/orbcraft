@@ -30,6 +30,8 @@ export {
   EncodingCheckError, isEncodingCheckError,
   type EncodeOptions, type DecodedRegions, type EncodingCheck, type EncodingProblem,
 } from './encode'
+// Round-trip equality with rings as cycles (0.24.0).
+export {sameRing, sameRegionGeometry, sameRegionLayers} from './sameShape'
 export * from './encodeRecords'
 export * from './spatial'
 export {edgeKey, vertexKey} from './kernel'

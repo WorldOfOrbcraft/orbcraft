@@ -288,6 +288,17 @@ const probes: Probe[] = [
   ['/terrain/value-noise valueNoiseGenerator', './terrain/value-noise', ['valueNoiseGenerator']],
   ['/native hasWasm', './native', ['hasWasm']],
   ['/three PlanetObject', './three', ['PlanetObject']],
+  // 0.24.0 lib-content-0240 (docs/content-0240.md): round-trip equality, profile wording, shorthand, label offsets.
+  ['/content sameRegionLayers', './content', ['sameRegionLayers']],
+  ['/content createRegistry', './content', ['createRegistry']],
+  ['/content localized', './content', ['localized']],
+  ['/content nameVerificationLabel, NAME_VERIFICATION_LABELS', './content', ['nameVerificationLabel', 'NAME_VERIFICATION_LABELS']],
+  ['/content/model precisionLabel, formatPlacement', './content/model', ['precisionLabel', 'formatPlacement']],
+  ['/content/model placementAlong', './content/model', ['placementAlong']],
+  ['/content/placing expandWhere', './content/placing', ['expandWhere']],
+  ['/labels regionLabelCandidates, regionLabelAnchors', './labels', ['regionLabelCandidates', 'regionLabelAnchors']],
+  ['/labels offsetLabelCandidates, nudgeOffsets', './labels', ['offsetLabelCandidates', 'nudgeOffsets']],
+  ['/react/content NameList', './react/content', ['NameList']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
