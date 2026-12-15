@@ -128,3 +128,30 @@ export function lineLabelCandidates(line: ArrayLike<number>, width: number, heig
   }
   return out
 }
+
+/** A shift of a candidate in pixels, `[dx, dy, extraCost]` (0.24.0): right and down are positive. */
+export type LabelOffset = readonly [dx: number, dy: number, cost: number]
+
+/**
+ * More places for a label (0.24.0): the candidates given, then each shifted by each offset at its cost plus the
+ * offset's, offset by offset (`[x, y, cost]` triples, as `LabelCandidates`). A region's name that steps round a city's
+ * marker: `offsetLabelCandidates(regionLabelCandidates(...), nudgeOffsets(width, height))`, or the `offsets` option of
+ * `regionLabelCandidates` and `visibleRegionLabelCandidates`. The input is not changed.
+ */
+export function offsetLabelCandidates(candidates: ArrayLike<number>, offsets: readonly LabelOffset[]): Float64Array {
+  const n = candidates.length - candidates.length % 3, out = new Float64Array(n * (offsets.length + 1))
+  for (let i = 0; i < n; i++) out[i] = candidates[i]
+  let k = n
+  for (const [dx, dy, extra] of offsets) for (let i = 0; i < n; i += 3) {
+    out[k++] = candidates[i] + dx; out[k++] = candidates[i + 1] + dy; out[k++] = candidates[i + 2] + extra
+  }
+  return out
+}
+
+/**
+ * Offsets that step a label of `width` × `height` pixels round what covers its place (0.24.0): a line above and below
+ * (cost 0.4), a third of its width to either side (0.6), two lines above and below (0.9).
+ */
+export function nudgeOffsets(width: number, height: number): LabelOffset[] {
+  return [[0, -height, 0.4], [0, height, 0.4], [-width / 3, 0, 0.6], [width / 3, 0, 0.6], [0, -2 * height, 0.9], [0, 2 * height, 0.9]]
+}
