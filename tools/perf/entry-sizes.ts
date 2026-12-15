@@ -329,6 +329,26 @@ const probes: Probe[] = [
   ['/terrain hillshadeShade', './terrain', ['hillshadeShade']],
   ['/terrain hillshadeGrid', './terrain', ['hillshadeGrid']],
   ['/terrain shadeElevationGrid', './terrain', ['shadeElevationGrid']],
+  // 0.27.0 lib-ui (docs/ui-0270.md): the shell, the map controls, the relation graph, the map and camera in the URL.
+  ['/react/shell Link, navigate', './react/shell', ['Link', 'navigate']],
+  ['/react/shell SiteShell', './react/shell', ['SiteShell']],
+  ['/react/shell LanguageToggle, useLanguage', './react/shell', ['LanguageToggle', 'useLanguage']],
+  ['/react/shell SearchBox', './react/shell', ['SearchBox']],
+  ['/react/shell SearchHits', './react/shell', ['SearchHits']],
+  ['/react/shell EntryCard', './react/shell', ['EntryCard']],
+  ['/react/shell Chips', './react/shell', ['Chips']],
+  ['/react/map-ui ZoomControls', './react/map-ui', ['ZoomControls']],
+  ['/react/map-ui ProjectionSelect', './react/map-ui', ['ProjectionSelect']],
+  ['/react/map-ui LayerToggles', './react/map-ui', ['LayerToggles']],
+  ['/react/map-ui Legend', './react/map-ui', ['Legend']],
+  ['/react/map-ui ScaleBar', './react/map-ui', ['ScaleBar']],
+  ['/react/map-ui FullscreenButton', './react/map-ui', ['FullscreenButton']],
+  ['/react/map-ui MapCard', './react/map-ui', ['MapCard']],
+  ['/react/map-ui Drawer', './react/map-ui', ['Drawer']],
+  ['/react/graph RelationGraph', './react/graph', ['RelationGraph']],
+  ['/view createMapCameraUrl', './view', ['createMapCameraUrl']],
+  ['/react/camera useMapCameraUrl', './react/camera', ['useMapCameraUrl']],
+  ['/adapters fromLegacyView, toLegacyView, updateLegacyView', './adapters', ['fromLegacyView', 'toLegacyView', 'updateLegacyView']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']
