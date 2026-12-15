@@ -10,13 +10,13 @@
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.26.0
+## 安装 0.27.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.26.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.26.0.tgz
+gh release download v0.27.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.27.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -48,11 +48,19 @@ console.log(project([0, 0]), project([180, 0]))
 | [地形与异步栅格](docs/guides/terrain.md) | `./terrain/grid` · `./terrain/martini` · `./terrain` |
 | [Three 场景与外部引擎](docs/guides/scene.md) | `./three` · `./three/planet` · `./three/stellar` |
 | [React 与图谱](docs/guides/ui.md) | `./react` · `./react/hooks` · `./react/content` |
+| [样式、主题与界面组件](docs/styles-0270.md) | `./styles/*` · `./themes` · `./react/ui` · `./react/shell` · `./react/map-ui` |
 | [编辑、世界包与模拟](docs/guides/world.md) | `./editor` · `./editor/check` · `./simulation` |
 | [刚体、结构与材料](docs/physics-0240.md) | `./physics` |
 | [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
 | [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.26 升级
+
+0.27.0 把各站重复写的样式和显示组件收进库：`./styles/*`（令牌、页面基础样式、组件外观、五个预设，都在 `@layer oc.*` 中）、`./themes`（地图主题与五个预设）、`./react/ui`、`./react/shell`、`./react/map-ui`、`./react/graph`。作品自己的数据离开库，回到各自站点。下列行为有变化，细节见[版本记录](docs/releases.md)。
+
+- 组件的颜色、边框和间距改为 `oc-*` 类，需要导入 `@dajiaohuang/orbcraft/styles/tokens.css` 和 `components.css` 才有默认外观；类名末尾不再带空格。被翻转的细小环按球面判断缠绕方向；`fromLegacyView` 读取 `bearing`。
+- `./worlds/stellaris`、`./worlds/fantasy`、库里托管的 Warcraft、Warhammer、Stellaris 包和 Stellaris 演示已移除。`createStellarisGeometry` 改名 `createLocalModel`，旧名保留到 0.28。
 
 ## 从 0.25 升级
 
