@@ -10,7 +10,8 @@ import type {CameraController, CameraTransition} from './controller'
 /** What every gesture is given with an event. */
 export interface GestureContext {
   readonly controller: CameraController
-  readonly input: HTMLElement
+  /** The element the events are listened on: any `Element` since 0.26.0 (an `<svg>` too). */
+  readonly input: Element
   /** Pointers that are down, by id, at their latest position in CSS pixels of the host. Positions are updated in place. */
   readonly pointers: ReadonlyMap<number, Pixel>
   /** Pixels travelled by the pointers since the first went down, and whether two were ever down together. */
@@ -54,11 +55,14 @@ export interface AttachGesturesOptions {
 }
 
 /**
- * Listens on `input` and runs the gestures (default `defaultGestures()`). Returns a function that removes every
+ * Listens on `element` and runs the gestures (default `defaultGestures()`). 0.26.0: any `Element`, an `<svg>` too (it
+ * is captured, focused and measured as an HTML element is; `captureAfter` leaves a click on its children alone). Returns a function that removes every
  * listener, releases captured pointers and disposes the gestures. Set `touch-action: none` on the input (CSS) so that
  * touch drags and pinches reach it rather than scrolling the page.
  */
-export function attachGestures(input: HTMLElement, controller: CameraController, gestures: readonly Gesture[] = defaultGestures(), options: AttachGesturesOptions = {}): () => void {
+export function attachGestures(element: Element, controller: CameraController, gestures: readonly Gesture[] = defaultGestures(), options: AttachGesturesOptions = {}): () => void {
+  // Typed as an HTMLElement for the event maps of `addEventListener`; an SVGElement has every call made on it here.
+  const input = element as HTMLElement
   const host = options.host ?? input, captureAfter = options.captureAfter ?? 5
   const pointers = new Map<number, Pixel>()
   // Where each pointer went down, until the input captures it.
@@ -96,7 +100,8 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
     const r = rect ??= host.getBoundingClientRect()
     pointers.set(event.pointerId, [event.clientX - r.left, event.clientY - r.top])
     if (pointers.size > 1) context.pinched = true
-    input.focus({preventScroll: true})
+    // `focus` is of HTMLElement and SVGElement (0.26.0), not of every Element (a MathML element has none).
+    ;(input as Partial<HTMLElement>).focus?.({preventScroll: true})
     pressed.set(event.pointerId, [event.clientX, event.clientY])
     if (!(captureAfter > 0) || pointers.size > 1) capture()
     run('down', event)
@@ -216,7 +221,7 @@ export function wheelZoom(options: WheelZoomOptions = {}): Gesture {
   return {
     wheel(event, context) {
       event.preventDefault()
-      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? context.input.clientHeight : 1
+      const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? context.input.getBoundingClientRect().height : 1
       const limit = options.maxDelta ?? 200
       const sensitivity = (event.ctrlKey ? options.pinchSensitivity : undefined) ?? options.sensitivity ?? (options.step !== undefined ? options.step / 100 : 1 / 450)
       const delta = -Math.max(-limit, Math.min(limit, event.deltaY * units)) * sensitivity, controller = context.controller
@@ -436,6 +441,12 @@ export interface ElementZoomOptions {
   wheelWhen?(event: WheelEvent): boolean
   /** Two-finger pinch; default true. */
   pinch?: boolean
+  /**
+   * 0.26.0 (azeroth): one pointer pans: every drag step goes to `onPan` (`dragPan()`, the same gesture as a map's, listed
+   * after `gestures` so that a gesture of the page that takes a drag (an editor's) keeps it by returning true).
+   * Default false. `attachPanZoomGestures` sets it.
+   */
+  pan?: boolean
   /** More gestures after the wheel and the pinch (`keyboardNav()`, `doubleTapZoom()`): they drive the same callbacks. */
   gestures?: readonly Gesture[]
   /** True to skip animated zooms (a wheel with `inertia`, a double tap). Default: `prefers-reduced-motion: reduce`. */
@@ -520,7 +531,7 @@ export function elementZoomController(element: Element, options: ElementZoomOpti
  *   wheelWhen: event => event.ctrlKey || document.activeElement === frame, onActive: active => setZooming(active)})
  * ```
  */
-export function attachZoomGestures(element: HTMLElement, options: ElementZoomOptions): () => void {
+export function attachZoomGestures(element: Element, options: ElementZoomOptions): () => void {
   const controller = elementZoomController(options.host ?? element, options)
   const list: Gesture[] = []
   if (options.pinch !== false) list.push(pinchZoom())
@@ -529,6 +540,22 @@ export function attachZoomGestures(element: HTMLElement, options: ElementZoomOpt
     list.push(when ? {wheel: (event, context) => when(event) ? wheel.wheel!(event, context) : undefined} : wheel)
   }
   list.push(...options.gestures ?? [])
+  if (options.pan) list.push(dragPan())
   const detach = attachGestures(element, controller, list, {host: options.host, onInput: options.onInput, captureAfter: options.captureAfter})
   return () => {detach(); controller.dispose()}
+}
+
+/**
+ * 0.26.0 (azeroth's `editorGesture`): one pointer pans, two zoom and pan about their middle, the wheel zooms: the
+ * element-level gestures of a page that keeps its own camera, in the one implementation of `attachZoomGestures`
+ * (`pan: true`): `onPan(dx, dy)` gets the drag steps in CSS pixels, `onZoom` the zoom and its anchor. Gestures of the
+ * page (`gestures`) are asked before the pan, so one that takes a drag (an editor's brush) keeps it.
+ *
+ * ```ts
+ * attachPanZoomGestures(svg, {zoom: () => view.zoom, onZoom: (zoom, anchor) => setView(zoomAbout(view, zoom, anchor)),
+ *   onPan: (dx, dy) => setView(panBy(view, dx, dy)), gestures: [editorGesture]})
+ * ```
+ */
+export function attachPanZoomGestures(element: Element, options: ElementZoomOptions & {onPan(dx: number, dy: number): void}): () => void {
+  return attachZoomGestures(element, {...options, pan: options.pan ?? true})
 }

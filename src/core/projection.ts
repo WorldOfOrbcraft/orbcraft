@@ -209,6 +209,11 @@ const zoomScales: Readonly<Record<string, number>> = {
   'interrupted-homolosine': 0.15915494309137826, 'interrupted-mollweide': 0.17677669529327375, 'interrupted-sinusoidal': 0.15915494309137826,
   'gringorten-quincuncial': 0.2820946530743011,
 }
+/** 0.26.0: what `matchZoom` takes in place of a definition: a map's id and its scale as one number (`ProjectionChoice` of `./projections/catalog`). */
+export interface ZoomScaled {
+  id: ProjectionId
+  zoomScale?: number
+}
 /**
  * The zoom at which a camera on the projection `to` shows the point in the middle of the viewport at the scale that
  * the camera shows it at on `from`, so that a site that changes the map keeps the scale of what the reader looks at.
@@ -220,7 +225,7 @@ const zoomScales: Readonly<Record<string, number>> = {
  * map; the zoom is `camera.zoom` as given, and what is returned is not clamped to any zoom limits. The viewport
  * changes nothing: createProjection scales a map by the zoom alone.
  *
- * Either map is an id or a definition. An id must be registered, except those of the core five, of the azimuthal
+ * Either map is an id, a definition, or (0.26.0) a choice of `./projections/catalog` that carries its `zoomScale`. An id must be registered, except those of the core five, of the azimuthal
  * equal-area, azimuthal equidistant, stereographic and gnomonic maps, and (0.25.0) of the interrupted homolosine,
  * Mollweide and sinusoidal maps and Gringorten's quincuncial map, which are known without their definitions (a
  * site may match the zoom of one before `/projections/<id>` has loaded); a definition (`definition` of
@@ -229,13 +234,13 @@ const zoomScales: Readonly<Record<string, number>> = {
  * d3 projection at each call, and a definition made by a site without it is refused; `measureCentreScale` of
  * `/projections` measures it as 0.15.5 did).
  */
-export function matchZoom(from: ProjectionId | ProjectionDefinition, to: ProjectionId | ProjectionDefinition, camera: Camera): number {
-  const scale = (map: ProjectionId | ProjectionDefinition) => {
-    const kind = typeof map === 'string' ? map : map.id, known = zoomScales[kind]
+export function matchZoom(from: ProjectionId | ProjectionDefinition | ZoomScaled, to: ProjectionId | ProjectionDefinition | ZoomScaled, camera: Camera): number {
+  const scale = (map: ProjectionId | ProjectionDefinition | ZoomScaled) => {
+    const kind = typeof map === 'string' ? map : map.id, known = (typeof map === 'object' && (map as ZoomScaled).zoomScale) || zoomScales[kind]
     // sec φ, φ within Mercator's band as normalizeCamera takes it.
     if (kind === 'mercator') return 1 / Math.cos(Math.min(MERCATOR_LATITUDE_LIMIT, Math.abs(camera.latitude)) * RAD) / TAU
     if (known) return known
-    const definition = typeof map === 'string' ? registeredOf(map) : map, centre = definition.centreScale, [south, north] = definition.latitudeRange ?? [-90, 90]
+    const given = typeof map === 'string' ? registeredOf(map) : map as ProjectionDefinition, definition = given.centreScale === undefined ? registered.get(kind) ?? given : given, centre = definition.centreScale, [south, north] = definition.latitudeRange ?? [-90, 90]
     if (centre === undefined) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${kind} gives no centreScale` : kind)
     return (typeof centre === 'number' ? centre : centre(Math.max(south, -89.99, Math.min(north, 89.99, camera.latitude)))) / unitWidth(definition)
   }

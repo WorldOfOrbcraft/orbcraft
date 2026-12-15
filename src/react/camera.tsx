@@ -1,8 +1,9 @@
-import {useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode} from 'react'
+import {useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode} from 'react'
 import type {CameraModel} from '../view/planeCamera'
 import type {Camera} from '../core/types'
 import type {CameraTransition} from '../view/controller'
 import {mountCameraView, type CameraViewFrame, type CameraViewOptions} from '../view/interact'
+import {createCameraUrl, type CameraUrl, type CameraUrlOptions} from '../view/cameraQuery'
 import {nodeEnvWritten} from '../overlays/nodeEnv'
 
 // `./react/camera` (0.19.0, #127): `mountCameraView` for React, so a page does not write the mount-once effect, the
@@ -54,7 +55,7 @@ export interface UseCameraView<E extends HTMLElement> {
 /**
  * A camera view on the element `ref` is put on. Read once, when it mounts: `camera` (followed by value when
  * `controlled`, 0.25.0), `gestures`, `inertia`,
- * `reducedMotion`, `frames`, `input`, `pick`, `captureAfter`. Followed as they change: `model` (`controller.setModel`, which keeps the
+ * `reducedMotion`, `frames`, `input`, `pick`, `captureAfter`, `url` (0.26.0, `useCameraUrl`), and whether `home` and `onCameraFrame` are given. Followed as they change: `model` (`controller.setModel`, which keeps the
  * camera; memoize it, as a new model every render would set it every render), `limits` (by value), and the callbacks
  * (`render`, `onPick`, `onHover`, `onCameraChange`, `onCameraCommit`, `onInteractionChange`, `pixelRatio`, `insets`), which are
  * called as given in the latest render. To move the camera, call `view.controller` (`animateTo`, `fit`, `zoomBy`).
@@ -90,6 +91,9 @@ export function useCameraView<E extends HTMLElement = HTMLDivElement>(options: U
         }
         latest.current.onCameraChange?.(camera, source)
       },
+      onCameraFrame: at.onCameraFrame ? (camera, time) => latest.current.onCameraFrame?.(camera, time) : undefined,
+      home: at.home ? () => latest.current.home!() : undefined,
+      url: at.url,
       onCameraCommit: camera => latest.current.onCameraCommit?.(camera),
       onInteractionChange: active => latest.current.onInteractionChange?.(active),
       onPick: at.onPick ? (pixel, event) => latest.current.onPick?.(pixel, event) : undefined,
@@ -146,7 +150,7 @@ export interface CameraViewProps extends UseCameraViewOptions, Omit<HTMLAttribut
 }
 
 const VIEW_KEYS = ['model', 'camera', 'limits', 'render', 'input', 'gestures', 'pick', 'inertia', 'reducedMotion', 'frames', 'pixelRatio', 'precision',
-  'onCameraChange', 'onCameraCommit', 'onInteractionChange', 'onPick', 'onHover', 'frameState', 'controlled', 'cameraTransition', 'insets', 'captureAfter'] as const
+  'onCameraChange', 'onCameraFrame', 'home', 'url', 'onCameraCommit', 'onInteractionChange', 'onPick', 'onHover', 'frameState', 'controlled', 'cameraTransition', 'insets', 'captureAfter'] as const
 
 /**
  * A `<div>` that is a camera view (`useCameraView`), with `children(frame, view)` drawn in it. Focusable (tabIndex 0)
@@ -165,4 +169,23 @@ export function CameraView(props: CameraViewProps) {
     told.current?.(view)
   }, [view])
   return <div tabIndex={0} {...rest} ref={ref}>{frame && view && children?.(frame, view)}</div>
+}
+
+/**
+ * 0.26.0: the camera in the page's URL for a view (`createCameraUrl`): one object for the life of the component (a
+ * change of `key` makes a new one), its waiting write flushed when the component goes. Read the first camera from it
+ * and give it to the view:
+ *
+ * ```tsx
+ * const url = useCameraUrl({key: 'view', limits: {min: -0.4, max: 6.4}})
+ * const first = useMemo(() => url.read() ?? home, [url])
+ * return <CameraView model={model} camera={first} url={url} render={...} />
+ * ```
+ */
+export function useCameraUrl(options: CameraUrlOptions = {}): CameraUrl {
+  const latest = useRef(options)
+  latest.current = options
+  const url = useMemo(() => createCameraUrl({...latest.current}), [options.key, options.push])
+  useEffect(() => () => url.dispose(), [url])
+  return url
 }

@@ -132,3 +132,33 @@ export function fitTurned(model: CameraModel, plain: Camera, bounds: readonly [n
   }
   return camera
 }
+
+/**
+ * The camera model `mountMapView` drives (0.23.0): `state.cameras`, else `mapCameras(state.projection)`, with
+ * `state.zoomLimits`, all read from the state at every call, so a page may switch projection, limits or model between
+ * events as it always could. (The limits a controller passes are not used: the state's are.) 0.26.0: moved here (a
+ * page's `mountCameraView` takes it as its `model`, arda), and `fit` and `interpolate` are the current model's.
+ */
+export function stateCameras(getState: () => {projection: ProjectionId; zoomLimits?: ZoomLimits; cameras?: CameraModel}): CameraModel {
+  let kind: ProjectionId | undefined, sphere: CameraModel | undefined, limits: ZoomLimits | undefined
+  // Reads the state once per call: the model it names, and its limits (left in `limits`).
+  const current = (): CameraModel => {
+    const state = getState()
+    limits = state.zoomLimits
+    if (state.cameras) return state.cameras
+    if (state.projection !== kind || !sphere) {kind = state.projection; sphere = mapCameras(kind)}
+    return sphere
+  }
+  return {
+    get wraps() {return current().wraps},
+    get fit(): CameraModel['fit'] {
+      const model = current()
+      return model.fit && ((bounds, viewport, margin, _, bearing) => model.fit!(bounds, viewport, margin, limits, bearing))
+    },
+    get interpolate() {return current().interpolate},
+    project: (camera, viewport) => current().project(camera, viewport),
+    normalize: camera => current().normalize(camera, limits),
+    pan: (camera, viewport, dx, dy) => current().pan(camera, viewport, dx, dy, limits),
+    zoom: (camera, viewport, zoom, anchor) => current().zoom(camera, viewport, zoom, anchor, limits),
+  }
+}
