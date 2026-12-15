@@ -7,11 +7,19 @@
 // what each request gets. `vercelRouter(config)` routes by vercel.json, `staticRouter()` serves a folder as it is
 // (orbcraft-phone-perf's former server: single-page fallback, `.br`/`.gz` copies beside files, the precompressed
 // layout of ./bundler/layout, `no-store`). One content-type table for both. Extension point: pass your own router.
+//
+// 0.24.0 (docs/site-0240.md): `encoding: 'actual'` (the default) sends a `Content-Encoding` only with a file that is
+// stored so (a Brotli copy of the precompressed layout, a `.br`/`.gz` sibling, gzip bytes): a plain build served by a
+// vercel.json whose rules say `br` gets its files as they are, so a check runs straight after `vite build`.
+// `compress` compresses on the fly at a chosen Brotli quality (3 is what Vercel's CDN does, 11 what precompression
+// stores), what stellaris, arda and azeroth kept their own servers for.
 
-import {createReadStream, statSync} from 'node:fs'
+import {closeSync, createReadStream, openSync, readFileSync, readSync, statSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {extname, join, normalize, resolve, sep} from 'node:path'
-import {acceptsEncoding, findPrecompressed, findSibling} from '../bundler/layout'
+import {acceptsEncoding, BROTLI_SUFFIX, findPrecompressed, findSibling} from '../bundler/layout'
+import {compressSync} from '../bundler/size'
+import {startsAsGzip} from '../data/gzip'
 import {routeVercel, type VercelConfig} from './vercel'
 
 /** Content types by extension, as Vercel sends them for the files a site builds. */
@@ -41,6 +49,24 @@ export interface SiteRequest {path: string; headers: Record<string, string>; que
 /** Decides what a request gets; `exists` takes URL paths of the folder and says whether a file is there. */
 export type SiteRouter = (request: SiteRequest, exists: (path: string) => boolean) => SiteRoute
 
+/**
+ * 0.24.0: compression on the fly of what a route sends without a `Content-Encoding`, as a CDN does. A number is the
+ * Brotli quality (gzip off). Brotli goes to a client that accepts it, else gzip when a level is given, else the bytes
+ * as they are. Each file is compressed once per quality (kept in memory while it is unchanged).
+ */
+export interface OnTheFlyCompression {
+  /** Brotli quality 0–11; false for none. Default 3, Vercel's own (its bytes match quality 3 for every probed file). */
+  br?: number | false
+  /** Gzip level 0–9 for clients without Brotli; default false (sent as they are). */
+  gzip?: number | false
+  /** Which responses to compress, by content type and file; default `COMPRESSIBLE_TYPES` (text, scripts, JSON, XML, SVG). */
+  types?: (contentType: string, file: string) => boolean
+}
+/** Content types a CDN compresses by default: text, scripts, JSON, GeoJSON, XML and SVG (not images, fonts, `.bin` or WebAssembly). */
+export const COMPRESSIBLE_TYPES = /^(?:text\/|application\/(?:javascript|json|geo\+json|xml|manifest\+json)|image\/svg\+xml)/
+/** How a server treats the `Content-Encoding` a route asks for (0.24.0): see ServeSiteOptions.encoding. */
+export type ServeEncoding = 'actual' | 'declared'
+
 export interface ServeSiteOptions {
   /** The built folder (the `outputDirectory`). */
   dir: string
@@ -49,6 +75,16 @@ export interface ServeSiteOptions {
   port?: number
   /** Called for each request served, for logs or counts. */
   onRequest?: (path: string, status: number, file: string | null) => void
+  /**
+   * 0.24.0: `actual` (the default) sends a route's `Content-Encoding` only with a file stored that way (`br`: a file
+   * in a `<dir>-br` folder or named `.br`; `gzip`: bytes that start as gzip) and leaves it off otherwise, so a plain
+   * build is served as it is. `declared` sends what the route says whatever the file is (the behaviour before 0.24.0).
+   */
+  encoding?: ServeEncoding
+  /** 0.24.0: called when `actual` leaves off a `Content-Encoding` the route gave (once per path). */
+  onUndeclared?: (path: string, encoding: string, file: string) => void
+  /** 0.24.0: compress on the fly (see OnTheFlyCompression); a number is the Brotli quality. Default none. */
+  compress?: number | OnTheFlyCompression
 }
 export interface ServedSite {origin: string; port: number; close(): Promise<void>}
 
@@ -57,9 +93,41 @@ export function contentTypeOf(name: string): string {
   return CONTENT_TYPES[extname(name).toLowerCase()] ?? 'application/octet-stream'
 }
 
+/**
+ * 0.24.0: whether a file of the build is stored in `encoding`: `br` by its place (a `<dir>-br` folder of the
+ * precompressed layout, or a `.br` name; Brotli has no magic number), `gzip` by its first bytes (`head`).
+ */
+export function storedAs(path: string, encoding: string, head: () => Uint8Array | null): boolean {
+  const url = path.split(sep).join('/')
+  if (encoding === 'br') return /\.br$/i.test(url) || url.split('/').slice(0, -1).some(part => part.endsWith(BROTLI_SUFFIX))
+  if (encoding === 'gzip') return /\.gz$/i.test(url) || startsAsGzip(head() ?? new Uint8Array(0))
+  return false
+}
+
+/** The first `bytes` bytes of a file (fewer for a shorter one), or null when it cannot be read or is shorter than `min`. */
+export function fileHead(file: string, bytes = 3, min = bytes): Uint8Array | null {
+  let fd: number | undefined
+  try {
+    fd = openSync(file, 'r')
+    const head = new Uint8Array(bytes), read = readSync(fd, head, 0, bytes, 0)
+    return read >= min ? head.subarray(0, read) : null
+  } catch { return null } finally { if (fd !== undefined) closeSync(fd) }
+}
+
+function compression(option: ServeSiteOptions['compress']): Required<OnTheFlyCompression> | null {
+  if (option === undefined) return null
+  const settings = typeof option === 'number' ? {br: option} : option
+  const out = {br: settings.br ?? 3, gzip: settings.gzip ?? false, types: settings.types ?? ((type: string) => COMPRESSIBLE_TYPES.test(type))}
+  if (out.br !== false && !(Number.isInteger(out.br) && out.br >= 0 && out.br <= 11)) throw new RangeError(`serveSite: Brotli quality ${out.br} is not an integer from 0 to 11`)
+  if (out.gzip !== false && !(Number.isInteger(out.gzip) && out.gzip >= 0 && out.gzip <= 9)) throw new RangeError(`serveSite: gzip level ${out.gzip} is not an integer from 0 to 9`)
+  return out
+}
+
 /** Starts a server for a folder that answers each request as `route` decides; resolves once it listens. */
 export function serveSite(options: ServeSiteOptions): Promise<ServedSite> {
   const root = resolve(options.dir)
+  const compress = compression(options.compress), honest = (options.encoding ?? 'actual') === 'actual'
+  const encoded = new Map<string, Uint8Array>(), undeclared = new Set<string>()
   const fileAt = (path: string): string | null => {
     const file = normalize(join(root, path))
     if (file !== root && !file.startsWith(root + sep)) return null
@@ -80,9 +148,28 @@ export function serveSite(options: ServeSiteOptions): Promise<ServedSite> {
     }
     if (!file) { response.writeHead(answer.status >= 400 ? answer.status : 404, {'content-type': 'text/plain; charset=utf-8', ...answer.headers}).end('not found'); return }
     const out: Record<string, string | number> = {'content-type': contentTypeOf(answer.typeOf ?? file), ...answer.headers}
-    out['content-length'] = statSync(file).size
+    const declared = out['content-encoding']
+    if (honest && typeof declared === 'string' && !storedAs(file.slice(root.length), declared.trim().toLowerCase(), () => fileHead(file, 3, 0))) {
+      delete out['content-encoding']
+      if (!undeclared.has(path)) {undeclared.add(path); options.onUndeclared?.(path, declared, answer.file!)}
+    }
+    const stat = statSync(file)
+    let body: Uint8Array | null = null
+    if (compress && out['content-encoding'] === undefined && answer.status === 200 && compress.types(String(out['content-type']), file)) {
+      const accept = headers['accept-encoding']
+      const coding = compress.br !== false && acceptsEncoding(accept, 'br') ? 'br' : compress.gzip !== false && acceptsEncoding(accept, 'gzip') ? 'gzip' : null
+      if (coding) {
+        const level = (coding === 'br' ? compress.br : compress.gzip) as number, key = `${file}\0${stat.mtimeMs}\0${stat.size}\0${coding}${level}`
+        body = encoded.get(key) ?? null
+        if (!body) encoded.set(key, body = compressSync(readFileSync(file), {encoding: coding, level}))
+        out['content-encoding'] = coding
+        out.vary = 'accept-encoding'
+      } else if (compress.br !== false || compress.gzip !== false) out.vary = 'accept-encoding'
+    }
+    out['content-length'] = body ? body.length : stat.size
     response.writeHead(answer.status, out)
     if (request.method === 'HEAD') response.end()
+    else if (body) response.end(body)
     else createReadStream(file).pipe(response)
   })
   return new Promise((done, failed) => {
@@ -138,28 +225,31 @@ export function staticRouter(options: StaticRouterOptions = {}): SiteRouter {
   }
 }
 
-export interface ServeVercelOptions {
+/** What every server of the site kit takes besides its folder and its rules. */
+export type ServeCommonOptions = Pick<ServeSiteOptions, 'port' | 'onRequest' | 'encoding' | 'onUndeclared' | 'compress'>
+
+export interface ServeVercelOptions extends ServeCommonOptions {
   /** The built folder (the `outputDirectory`). */
   dir: string
   /** The vercel.json to apply; default none (files and 404 only). */
   config?: VercelConfig
-  /** 0 (the default) for a free port. */
-  port?: number
-  /** Called for each request served, for logs or counts. */
-  onRequest?: (path: string, status: number, file: string | null) => void
 }
 
-/** Serves a build as Vercel would with `config`; resolves once it listens, with its origin and `close()`. */
+/**
+ * Serves a build as Vercel would with `config`; resolves once it listens, with its origin and `close()`. 0.24.0: a
+ * build not yet precompressed is served as it is (`encoding: 'actual'`), and `compress: 3` adds Vercel's own Brotli.
+ */
 export function serveVercel(options: ServeVercelOptions): Promise<ServedSite> {
-  return serveSite({dir: options.dir, port: options.port, onRequest: options.onRequest, route: vercelRouter(options.config)})
+  const {dir, config, ...rest} = options
+  return serveSite({...rest, dir, route: vercelRouter(config)})
 }
 
-export interface ServeStaticOptions extends StaticRouterOptions {
-  /** 0 (the default) for a free port. */
-  port?: number
-  onRequest?: (path: string, status: number, file: string | null) => void
-}
-/** Serves a folder as it is (see staticRouter); the server orbcraft-phone-perf and tools/perf measure builds with. */
+export interface ServeStaticOptions extends StaticRouterOptions, ServeCommonOptions {}
+/**
+ * Serves a folder as it is (see staticRouter); the server orbcraft-phone-perf and tools/perf measure builds with.
+ * 0.24.0: `compress: 3` (or 11) compresses on the fly what has no stored copy.
+ */
 export function serveStatic(dir: string, options: ServeStaticOptions = {}): Promise<ServedSite> {
-  return serveSite({dir, port: options.port, onRequest: options.onRequest, route: staticRouter(options)})
+  const {fallback, cacheControl, ...rest} = options
+  return serveSite({...rest, dir, route: staticRouter({fallback, cacheControl})})
 }

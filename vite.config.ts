@@ -5,8 +5,8 @@ import {fileURLToPath} from 'node:url'
 import pkg from './package.json' with {type:'json'}
 
 // An export with a `*` (`./projections/*`) is one entry for each module of its folder.
-// `./perf` is a Node script shipped as it is, outside dist.
-const entries = Object.fromEntries(Object.values(pkg.exports).filter(target => target.import.startsWith('./dist/')).flatMap(target => {
+// `./perf` is a Node script shipped as it is, outside dist; `./dist/standalone/` is written by scripts/build-standalone.ts.
+const entries = Object.fromEntries(Object.values(pkg.exports).filter(target => target.import.startsWith('./dist/') && !target.import.startsWith('./dist/standalone/')).flatMap(target => {
   const stem = target.types.replace('./dist/types/', 'src/').replace(/\.d\.ts$/, '')
   const name = target.import.slice('./dist/'.length, -'.js'.length)
   if (stem.includes('*')) {

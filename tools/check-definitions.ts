@@ -24,14 +24,13 @@ const rules: Rule[] = [
     name: 'RAD/DEG constant',
     pattern: /(?:\b(?:const|let|var)\s+|,\s*)\w+\s*=\s*(?:(?:Math\.)?PI\s*\/\s*180|180\s*\/\s*(?:Math\.)?PI)\b/,
     home: ['src/core/angles.ts'],
-    allowed: {'src/content/seeds.ts': otherLine, 'src/content/spatial.ts': otherLine, 'src/view/gestures.ts': otherLine},
+    allowed: {'src/content/seeds.ts': otherLine, 'src/content/spatial.ts': otherLine},
     hint: "import {RAD, DEG} from 'core/angles'",
   },
   {
     name: 'longitude wrap formula',
     pattern: /%\s*360\s*\+\s*(?:360|540)\)\s*%\s*360\s*-\s*180\b/,
     home: ['src/core/angles.ts'],
-    allowed: {'src/view/gestures.ts': otherLine},
     hint: "wrapLongitude(value, seam) or shorterTurn(from, to) from 'core/angles'",
   },
   {

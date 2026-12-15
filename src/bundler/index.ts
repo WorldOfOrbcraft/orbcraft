@@ -22,7 +22,7 @@ export {ACCEPTS_BROTLI, extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRE
 export {acceptsEncoding, BROTLI_SUFFIX, findPrecompressed, findSibling, IDENTITY_SUFFIX, precompressedPathOf, precompressedPaths, type PrecompressedCopy, type PrecompressedSide} from './layout'
 export {BROTLI_QUALITY, brotliOptions, compressChecked, compressCheckedSync, compressedSize, compressedSizes, compressSync, GZIP_LEVEL, type CompressOptions, type SizeEncoding} from './size'
 export {compressStored, storeCompressed, type StoreCompressedOptions, type StoreCompressedPlugin, type StoredFile} from './stored'
-export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
+export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadData, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 
 export interface SplitModulesOptions {

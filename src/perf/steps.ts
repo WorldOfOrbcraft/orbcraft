@@ -259,7 +259,7 @@ export async function startInteractionTiming(page: InteractionPage): Promise<voi
 }
 
 // Order statistics live in ./stats (0.23.0); re-exported here as they were.
-export {blockingTime, median, quantile, spread, type BlockingTimeOptions, type Spread} from './stats'
+export {blockingTime, median, quantile, requireMedian, spread, type BlockingTimeOptions, type MedianEven, type MedianOptions, type Spread} from './stats'
 
 export interface InteractionTiming {
   name: string
