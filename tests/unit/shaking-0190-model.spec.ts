@@ -30,7 +30,8 @@ test('existing imports take nothing of the new code they do not use', async () =
   for (const [entry, symbols] of [
     ['./content', ['parseContentPack']], ['./content', ['outlineContentPack', 'fillContentOutline']], ['./content', ['auditContentPack']],
     ['./content', ['splitContentPack', 'contentPackManifest']], ['./content/frames', ['frameToParent', 'frameConverter']], ['./content/frames', ['nestedLayout', 'frameTree']],
-    ['./content/model', ['formatLocator', 'formatRelativeTime']], ['./react/model', ['NestingDiagram']], ['./react/model', ['PlacementLegend']],
+    // 0.25.0: NestingDiagram draws sections (layout="section"), so it holds sectionLayout; it left this list (docs/content-0250.md).
+    ['./content/model', ['formatLocator', 'formatRelativeTime']], ['./react/model', ['PlacementLegend']],
   ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of [MARKS.placing, MARKS.describers, MARKS.evidence, MARKS.section, MARKS.descriptions, MARKS.span]) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)

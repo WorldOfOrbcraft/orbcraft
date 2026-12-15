@@ -1,5 +1,5 @@
-import type {CSSProperties} from 'react'
-import {formatInAllCalendars, formatTime, timeSystemOf} from '../../content/calendar'
+import type {CSSProperties, ReactNode} from 'react'
+import {datingsDisagree, formatInAllCalendars, formatTime, timeSystemOf} from '../../content/calendar'
 import {localized} from '../../content/evidence'
 import type {AgeInterval, Dating, LocalizedText, TimeAxis, TimeSystem} from '../../content/types'
 
@@ -9,20 +9,42 @@ export interface DatingsProps {
   system?: TimeSystem | TimeAxis
   /** Also show the main time in every calendar of the system. */
   allCalendars?: boolean
+  /**
+   * 0.25.0: show the main time as the list's head. Default true. `false` lists the datings alone, for a page that
+   * already shows the main time (the year beside a chronicle entry) and would repeat its span.
+   */
+  showMain?: boolean
+  /**
+   * 0.25.0: when the datings disagree (`datingsDisagree`), the list and each dating carry `data-clash` and each time
+   * is marked with `clashLabel`. Default true; false leaves the markup as 0.24.0 wrote it.
+   */
+  markClash?: boolean
+  /** 0.25.0: the words after a disagreeing time (in a `<small class="oc-datings-clash">`); default "differs" / 「有出入」. */
+  clashLabel?: Partial<LocalizedText> | ReactNode
   language?: keyof LocalizedText
-  renderClaim?: (claimId: string) => import('react').ReactNode
+  renderClaim?: (claimId: string) => ReactNode
   className?: string
   style?: CSSProperties
 }
-/** The placement date, its other calendars and every competing published dating side by side. */
-export function Datings({time, datings = [], system, allCalendars, language = 'en', renderClaim, className, style}: DatingsProps) {
+
+const CLASH: LocalizedText = {en: 'differs', zh: '有出入'}
+
+/**
+ * The placement date, its other calendars and every competing published dating side by side. Since 0.25.0 datings
+ * that disagree are marked (`data-clash`, and words after each time), and the main time can be left out.
+ */
+export function Datings({time, datings = [], system, allCalendars, showMain = true, markClash = true, clashLabel, language = 'en', renderClaim, className, style}: DatingsProps) {
   const ts = timeSystemOf(system)
-  return <dl className={`oc-datings ${className ?? ''}`} style={style}>
-    <dt>{formatTime(time, ts, {language})}</dt>
-    {allCalendars && ts.calendars.length > 1 && <dd className="oc-datings-calendars">{formatInAllCalendars(time, ts, language).map(({calendar, text}) =>
+  const clash = markClash && datings.length > 1 && datingsDisagree(datings)
+  const words = clashLabel === undefined ? localized(CLASH, language)
+    : clashLabel && typeof clashLabel === 'object' && !Array.isArray(clashLabel) && ('en' in clashLabel || 'zh' in clashLabel) ? localized(clashLabel as Partial<LocalizedText>, language) : clashLabel as ReactNode
+  return <dl className={`oc-datings ${className ?? ''}`} style={style} data-clash={clash || undefined}>
+    {showMain && <dt>{formatTime(time, ts, {language})}</dt>}
+    {showMain && allCalendars && ts.calendars.length > 1 && <dd className="oc-datings-calendars">{formatInAllCalendars(time, ts, language).map(({calendar, text}) =>
       <span key={calendar.id} data-calendar={calendar.id} style={{marginInlineEnd: 12}}><small>{localized(calendar.label, language)}</small> {text}</span>)}</dd>}
-    {datings.map(d => <dd key={d.id} data-preferred={d.preferred || undefined}>
-      <small>{localized(d.label, language)}{d.version ? ` · ${d.version}` : ''}</small> {formatTime(d.time, ts, {language})} {d.claims.map(id => <span key={id}>{renderClaim?.(id)}</span>)}
+    {datings.map(d => <dd key={d.id} data-preferred={d.preferred || undefined} data-clash={clash || undefined}>
+      <small>{localized(d.label, language)}{d.version ? ` · ${d.version}` : ''}</small> {formatTime(d.time, ts, {language})}
+      {clash && words !== null && words !== '' && <>{' '}<small className="oc-datings-clash">{words}</small></>} {d.claims.map(id => <span key={id}>{renderClaim?.(id)}</span>)}
     </dd>)}
   </dl>
 }

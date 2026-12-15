@@ -1,9 +1,9 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {formatLocator as formatPages} from '../../content/evidence'
 import {formatLocator} from '../../content/model'
-import {locatorKind} from '../../content/provenance'
+import {citationLocator, locatorKind} from '../../content/provenance'
 import type {ContentRegistry} from '../../content/registry'
-import type {CitationLocator, ClaimLink, LocalizedText} from '../../content/types'
+import type {CitationLocator, CitationLocatorInput, ClaimLink, LocalizedText} from '../../content/types'
 import {cx, say, SR_ONLY, type Lang} from './shared'
 
 export const locatorCheckLabels: {checked: LocalizedText; unchecked: LocalizedText} = {
@@ -15,8 +15,8 @@ export const locatorCheckLabels: {checked: LocalizedText; unchecked: LocalizedTe
 export type LocatorFormatter = (locator: CitationLocator, language: Lang) => ReactNode | undefined
 
 export interface LocatorCiteProps {
-  /** A 0.17.0 locator. */
-  locator?: CitationLocator
+  /** A 0.17.0 locator, or (0.25.0) its one-line string shorthand, shown as written. */
+  locator?: CitationLocatorInput
   /** Or a claim link: its `locator`, else its pages, table and figure. */
   link?: Pick<ClaimLink, 'locator' | 'pages' | 'table' | 'figure'>
   language?: Lang
@@ -44,11 +44,12 @@ const WEB = /^https?:\/\//i
  * pages, table and figure. Whether the place was checked is a mark with its words for screen readers.
  */
 export function LocatorCite({locator, link, language = 'en', registry, format, showKind, showChecked = true, checkLabels, className, style}: LocatorCiteProps) {
-  const own = locator ?? link?.locator
-  if (!own) {
+  const given = locator ?? link?.locator
+  if (!given) {
     const text = link ? formatPages(link as ClaimLink) : ''
     return text ? <span className={cx('oc-locator', className)} data-kind="pages" style={style}>{text}</span> : null
   }
+  const own = citationLocator(given)
   const kind = locatorKind(own.kind, registry)
   const custom = format?.[own.kind] ?? format?.['*']
   let body: ReactNode = custom?.(own, language)

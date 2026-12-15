@@ -25,7 +25,8 @@ function linkOf(child: WorldFrame, parent: WorldFrame): FrameLink {
   const link = child.parent.link ?? {kind: 'body'}
   if (link.kind === 'local-plane') {
     if (child.shape !== 'plane') throw new RangeError(`Frame ${child.id}: a local-plane link needs a plane frame`)
-    if (!(link.metresPerUnit > 0)) throw new RangeError(`Frame ${child.id}: metresPerUnit must be positive`)
+    if ((link.metresPerUnit === undefined) === (link.unitsPerDegree === undefined)) throw new RangeError(`Frame ${child.id}: a local-plane link takes metresPerUnit or unitsPerDegree, one of them`)
+    if (!((link.metresPerUnit ?? link.unitsPerDegree)! > 0)) throw new RangeError(`Frame ${child.id}: ${link.metresPerUnit !== undefined ? 'metresPerUnit' : 'unitsPerDegree'} must be positive`)
   }
   if (link.kind === 'affine' && (child.shape !== 'plane' || parent.shape !== 'plane' || !(link.scale > 0))) throw new RangeError(`Frame ${child.id}: an affine link joins two planes with a positive scale`)
   if (link.kind === 'cylindrical') {
@@ -35,6 +36,14 @@ function linkOf(child: WorldFrame, parent: WorldFrame): FrameLink {
   return link
 }
 
+type LocalPlane = Extract<FrameLink, {kind: 'local-plane'}>
+/**
+ * The sphere radius and the length of a plane unit, in one unit: metres with `metresPerUnit` (the parent's radius),
+ * degrees of arc with `unitsPerDegree` (radius 180/π degrees; no radius is read).
+ */
+function planeScale(link: LocalPlane, parent: WorldFrame, child: WorldFrame): {R: number; perUnit: number} {
+  return link.unitsPerDegree !== undefined ? {R: DEG, perUnit: 1 / link.unitsPerDegree} : {R: radiusOf(parent, child), perUnit: link.metresPerUnit!}
+}
 /** Angular distance (radians) from the centre for a plane radius ρ (metres), or NaN beyond the projection. */
 function angleOf(projection: Extract<FrameLink, {kind: 'local-plane'}>['projection'], rho: number, R: number): number {
   switch (projection) {
@@ -123,8 +132,8 @@ export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonL
     const a = (link.rotation ?? 0) * RAD, x = point[0] * link.scale, y = point[1] * link.scale
     return [link.origin[0] + x * Math.cos(a) - y * Math.sin(a), link.origin[1] + x * Math.sin(a) + y * Math.cos(a)]
   }
-  const R = radiusOf(parent, child), [ox, oy] = link.origin ?? [0, 0]
-  const dx = (point[0] - ox) * link.metresPerUnit, dy = (point[1] - oy) * link.metresPerUnit
+  const {R, perUnit} = planeScale(link, parent, child), [ox, oy] = link.origin ?? [0, 0]
+  const dx = (point[0] - ox) * perUnit, dy = (point[1] - oy) * perUnit
   const rho = Math.hypot(dx, dy), c = angleOf(link.projection, rho, R)
   if (!Number.isFinite(c)) return null
   if (rho === 0) return [link.center[0], link.center[1]]
@@ -141,13 +150,13 @@ export function parentToFrame(child: WorldFrame, parent: WorldFrame, point: LonL
     const a = (link.rotation ?? 0) * RAD, x = (point[0] - link.origin[0]) / link.scale, y = (point[1] - link.origin[1]) / link.scale
     return [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)]
   }
-  const R = radiusOf(parent, child), [ox, oy] = link.origin ?? [0, 0]
+  const {R, perUnit} = planeScale(link, parent, child), [ox, oy] = link.origin ?? [0, 0]
   // Central angle and initial bearing from the centre (core/sphereMath: accurate near 0 and π).
   const c = centralAngle(link.center, point)
   const rho = radiusAt(link.projection, c, R)
   if (!Number.isFinite(rho)) return null
   const bearing = (initialBearing(link.center, point) - (link.rotation ?? 0)) * RAD
-  return [ox + rho * Math.sin(bearing) / link.metresPerUnit, oy + rho * Math.cos(bearing) / link.metresPerUnit]
+  return [ox + rho * Math.sin(bearing) / perUnit, oy + rho * Math.cos(bearing) / perUnit]
 }
 
 /**
@@ -288,7 +297,10 @@ export interface NestCell<T> {
  */
 export type NestLength = number | {abs: number}
 export interface NestLayoutOptions<T> {
-  /** `rings`: a sunburst, each depth one ring, the roots innermost; `boxes`: nested rectangles. Default `boxes`. */
+  /**
+   * `rings`: a sunburst, each depth one ring, the roots innermost; `boxes`: nested rectangles. Default `boxes`. The
+   * order above and below a parent is `sectionLayout` (and `NestingDiagram`'s `layout: 'section'`).
+   */
   layout?: 'rings' | 'boxes'
   /** rings: outer radius; boxes: [width, height]. Default 1 and [1, 1]. */
   size?: number | readonly [number, number]
@@ -301,6 +313,11 @@ export interface NestLayoutOptions<T> {
   /** Share of space of a node among its siblings; default the number of leaves under it. */
   weight?: (node: NestNode<T>) => number
 }
+/**
+ * Which relations stack over and under a parent in a section (0.25.0). Default `{above: ['above'], below: ['below']}`;
+ * a cosmology whose heavens lie `beyond` its sky passes `{above: ['above', 'beyond']}`. Any other relation is inside.
+ */
+export interface SectionSides {above?: readonly string[]; below?: readonly string[]}
 export interface SectionLayoutOptions<T> {
   /** [width, height]. Default [1, 1]. */
   size?: readonly [number, number]
@@ -315,6 +332,8 @@ export interface SectionLayoutOptions<T> {
    * input order lies nearest the parent.
    */
   side?: (node: NestNode<T>) => string | undefined
+  /** 0.25.0: the relations that stack above and below (see `SectionSides`). */
+  sides?: SectionSides
 }
 
 /** Inset of a box: a share of its smaller side or an absolute length, checked once per layout. */
@@ -416,6 +435,8 @@ export function sectionLayout<T>(roots: readonly NestNode<T>[], options: Section
   const weight = (node: NestNode<T>) => Math.max(0, options.weight ? options.weight(node) : 1)
   const share = (nodes: readonly NestNode<T>[]) => {let total = 0; for (const n of nodes) total += weight(n); return total}
   const sideOf = options.side ?? ((node: NestNode<T>) => (node.item as {realm?: {relation?: string}} | null | undefined)?.realm?.relation)
+  const above = new Set(options.sides?.above ?? ['above']), below = new Set(options.sides?.below ?? ['below'])
+  for (const relation of above) if (below.has(relation)) throw new RangeError(`section layout: relation ${relation} is both above and below`)
   const split = new Map<NestNode<T>, {above: NestNode<T>[]; inside: NestNode<T>[]; below: NestNode<T>[]}>()
   const none = {above: [], inside: [], below: []}
   const parts = (node: NestNode<T>) => {
@@ -423,7 +444,7 @@ export function sectionLayout<T>(roots: readonly NestNode<T>[], options: Section
     let p = split.get(node)
     if (!p) {
       p = {above: [], inside: [], below: []}
-      for (const child of node.children) {const s = sideOf(child); (s === 'above' ? p.above : s === 'below' ? p.below : p.inside).push(child)}
+      for (const child of node.children) {const s = sideOf(child) ?? ''; (above.has(s) ? p.above : below.has(s) ? p.below : p.inside).push(child)}
       split.set(node, p)
     }
     return p
@@ -481,5 +502,99 @@ export function sectionLayout<T>(roots: readonly NestNode<T>[], options: Section
     }
   }
   place(roots, undefined, 0, 0, W, H)
+  return out
+}
+
+/** One point where a site's own conversion and a frame link disagree (`compareFrameConversion`). */
+export interface FrameConversionDeviation {
+  /** The input point, in the `from` frame. */
+  point: LonLat
+  /** What the site's conversion gives, and what the frame link gives, in the `to` frame. */
+  legacy: LonLat
+  link: LonLat
+  /** Their distance, in the comparison's `unit`. */
+  deviation: number
+}
+/** How far a site's conversion is from a frame link over a set of points (0.25.0). */
+export interface FrameConversionComparison {
+  /** Frames the link passes through, `from` first. */
+  path: readonly string[]
+  /** Points both gave a position for. */
+  count: number
+  /** Points only one side gave a position for: the site's conversion (`legacy`) or the link (`link`). */
+  missing: {legacy: LonLat[]; link: LonLat[]}
+  /**
+   * Unit of the deviations: `m` on a sphere with a known radius (great-circle distance), `deg` (degrees of arc) on a
+   * sphere whose radius is unknown, `units` (the `to` frame's units, straight-line distance) on a plane.
+   */
+  unit: 'm' | 'deg' | 'units'
+  max: number
+  median: number
+  mean: number
+  /** The largest deviation, when any point was compared. */
+  worst?: FrameConversionDeviation
+  /** With `tolerance`: every compared point beyond it, in input order. */
+  exceeding: FrameConversionDeviation[]
+}
+export interface CompareFrameOptions {
+  /** Points of the `from` frame; default a `samples` × `samples` grid over its `extent` (a plane) or the globe (a sphere, poles left out). */
+  points?: readonly LonLat[]
+  /** Grid size per side for the default points. Default 21. */
+  samples?: number
+  /** Deviations above this (in the comparison's unit) are listed in `exceeding`. Default 0: every non-zero one. */
+  tolerance?: number
+}
+
+/**
+ * Compares a site's own conversion with the frame link that would replace it (0.25.0, for dune, rune-world and
+ * westeros moving onto `local-plane` and `cylindrical` links): every point goes through `legacy` and through
+ * `frameConverter(frames, from, to)`, and the result gives the largest, median and mean distance between the two and
+ * the points beyond `tolerance`. A migration is safe to make when `max` is within the rounding the site writes (six
+ * decimals of a degree is about 0.11 m on Earth). Neither the frames nor the points are modified.
+ *
+ * ```ts
+ * const report = compareFrameConversion(frames, 'arrakis-chart', 'arrakis', chartToArrakis, {tolerance: 1e-6})
+ * if (report.exceeding.length) console.table(report.exceeding.slice(0, 10))
+ * ```
+ */
+export function compareFrameConversion(frames: readonly WorldFrame[], from: string, to: string, legacy: (point: LonLat) => LonLat | null | undefined, options: CompareFrameOptions = {}): FrameConversionComparison {
+  const convert = frameConverter(frames, from, to)
+  const source = frames.find(f => f.id === from)!, target = frames.find(f => f.id === to)!
+  const points = options.points ?? samplePoints(source, options.samples ?? 21)
+  const radius = target.shape === 'sphere' && target.radiusStatus !== 'unknown' && target.radiusM! > 0 ? target.radiusM! : undefined
+  const unit: FrameConversionComparison['unit'] = target.shape === 'sphere' ? radius ? 'm' : 'deg' : 'units'
+  const distance = target.shape === 'sphere'
+    ? (a: LonLat, b: LonLat) => centralAngle(a, b) * (radius ?? DEG)
+    : (a: LonLat, b: LonLat) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  const tolerance = options.tolerance ?? 0
+  const deviations: number[] = [], exceeding: FrameConversionDeviation[] = [], missing = {legacy: [] as LonLat[], link: [] as LonLat[]}
+  let worst: FrameConversionDeviation | undefined, sum = 0
+  for (const point of points) {
+    const a = legacy([point[0], point[1]]), b = convert(point)
+    if (!a || !b) {
+      if (a) missing.link.push(point)
+      else if (b) missing.legacy.push(point)
+      continue
+    }
+    const deviation = distance(a, b)
+    deviations.push(deviation)
+    sum += deviation
+    const found = {point, legacy: a, link: b, deviation}
+    if (!worst || deviation > worst.deviation) worst = found
+    if (deviation > tolerance) exceeding.push(found)
+  }
+  const sorted = deviations.slice().sort((x, y) => x - y), n = sorted.length
+  return {
+    path: convert.path, count: n, missing, unit,
+    max: n ? sorted[n - 1] : 0, median: n ? (n % 2 ? sorted[(n - 1) / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2) : 0, mean: n ? sum / n : 0,
+    ...(worst ? {worst} : {}), exceeding,
+  }
+}
+/** A samples × samples grid over a plane frame's extent, or over the globe for a sphere (latitudes inside ±89°). */
+function samplePoints(frame: WorldFrame, samples: number): LonLat[] {
+  const k = Math.max(2, Math.floor(samples))
+  const [x0, y0, x1, y1] = frame.shape === 'sphere' || !frame.extent ? [-180, -89, 180, 89] : frame.extent
+  const out: LonLat[] = []
+  for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) out.push([x0 + (x1 - x0) * i / (k - 1), y0 + (y1 - y0) * j / (k - 1)])
   return out
 }
