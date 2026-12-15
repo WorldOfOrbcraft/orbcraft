@@ -28,7 +28,11 @@ export interface NestingDiagramProps<T> {
   label?: (node: NestNode<T>) => string
   /** More words for screen readers and the tooltip ("plane, 3 realms"). */
   describe?: (node: NestNode<T>) => string | undefined
-  /** Fill of a cell; default greys by depth. The label is drawn in `textColor` (default near black) over it. */
+  /**
+   * Fill of a cell; default a tint by depth, `var(--oc-nesting-fill-0)` … `-4` (styles/components.css derives them from
+   * the surface and text tokens; without the stylesheet they are light greys). The label is drawn in `textColor`
+   * (default `var(--oc-nesting-text)`, else near black) over it.
+   */
   fill?: (node: NestNode<T>) => string
   textColor?: string
   /** The selected node's id: drawn with a thick outline and `aria-selected`. */
@@ -44,15 +48,22 @@ export interface NestingDiagramProps<T> {
   /** section: the relations that stack above and below (`SectionSides`). */
   sides?: SectionLayoutOptions<T>['sides']
   /**
-   * section (or `cells` with `side`): how a band over or under its parent is drawn. `box` (the default) a rectangle;
-   * `dome` a vault for a band above (the sky's dome over the world) and a bowl for a band below (the underworld).
+   * section (or `cells` with `side`): how a band is drawn. `box` (the default) a rectangle; `dome` a vault for a band
+   * above its parent (the sky's dome over the world) and a bowl for a band below (the underworld). 0.27.0 (glorantha-atlas):
+   * a function chooses for each cell — `'vault'`, `'bowl'` or `'box'` (undefined: box) — so a parent can be a dome
+   * itself (the sky as the root, the world inside it): `cell => cell.node.id === 'sky' ? 'vault' : undefined`. The
+   * children of a vault lie in the rectangle of the cell; give the layout a `header` or padding to keep them clear
+   * of the curve's corners.
    */
-  bandShape?: 'box' | 'dome'
+  bandShape?: 'box' | 'dome' | ((cell: NestCell<T>) => BandShape | undefined)
   /** Drawn after a cell (an icon, a count); in the cell's coordinates. */
   renderCell?: (cell: NestCell<T>) => ReactNode
   className?: string
   style?: CSSProperties
 }
+
+/** The shape of a band (0.27.0): a rectangle, a vault (a dome over a flat base) or a bowl (hung from its top edge). */
+export type BandShape = 'box' | 'vault' | 'bowl'
 
 const TAU = 2 * Math.PI
 const GREYS = ['#e8edf2', '#d3dce6', '#bccad8', '#a6b8ca', '#91a7bd']
@@ -92,14 +103,15 @@ function defaultLabel<T>(node: NestNode<T>, language: Lang): string {
  * first child, Left and Right: siblings, Home and End: first and last root); Enter and Space select. The diagram
  * itself has no colour meaning: depth is shown by nesting, selection by a thick outline.
  */
-export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height = 320, title, language = 'en', label, describe, fill, textColor = '#111',
+export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height = 320, title, language = 'en', label, describe, fill, textColor = 'var(--oc-nesting-text, #111)',
   selected, onSelect, padding, header, weight, side: sideOf, sides, bandShape = 'box', cells: given, renderCell, className, style}: NestingDiagramProps<T>) {
   const rings = layout === 'rings'
   const side = Math.min(width, height)
   const cells = useMemo(() => given ?? (layout === 'section' ? sectionLayout(roots, {size: [width, height], padding, header, weight, side: sideOf, sides})
     : nestedLayout(roots, rings ? {layout: 'rings', size: side / 2, weight} : {layout: 'boxes', size: [width, height], padding, header, weight})),
   [given, roots, rings, layout, side, width, height, padding, header, weight, sideOf, sides])
-  const domed = bandShape === 'dome'
+  const shapeOf = (cell: NestCell<T>): BandShape => typeof bandShape === 'function' ? bandShape(cell) ?? 'box'
+    : bandShape === 'dome' ? cell.side === 'above' ? 'vault' : cell.side === 'below' ? 'bowl' : 'box' : 'box'
   // Parent and siblings for the arrow keys, from the trees.
   const links = useMemo(() => {
     const parent = new Map<string, NestNode<T>>(), siblings = new Map<string, readonly NestNode<T>[]>()
@@ -134,13 +146,14 @@ export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height 
   const font = rings ? Math.max(9, side / 40) : Math.max(9, Math.min(14, side / 28))
   const c = side / 2
   return <svg className={cx('oc-nesting', className)} viewBox={rings ? `0 0 ${side} ${side}` : `0 0 ${width} ${height}`} width={rings ? side : width} height={rings ? side : height}
-    role="tree" aria-label={title} data-layout={layout} style={{maxWidth: '100%', height: 'auto', fontFamily: 'inherit', ...style}}>
+    role="tree" aria-label={title} data-layout={layout} style={{maxWidth: '100%', height: 'auto', ...style}}>
     {cells.map(cell => {
       const {node} = cell
       const name = label ? label(node) : defaultLabel(node, language)
       const more = describe?.(node)
       const isSelected = node.id === selected
-      const vault = !rings && domed && (cell.side === 'above' || cell.side === 'below') ? cell.side : undefined
+      const curve = rings ? 'box' : shapeOf(cell)
+      const vault = curve === 'vault' ? 'above' : curve === 'bowl' ? 'below' : undefined
       const shape = rings ? <path d={sector(c, cell.r0!, cell.r1!, cell.a0!, cell.a1!)} fillRule="evenodd" />
         : vault ? <path d={band(cell.x!, cell.y!, Math.max(0, cell.width!), Math.max(0, cell.height!), vault)} />
           : <rect x={cell.x} y={cell.y} width={Math.max(0, cell.width!)} height={Math.max(0, cell.height!)} rx={2} />
@@ -154,15 +167,17 @@ export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height 
           text = <text x={centre ? c : c + r * Math.sin(mid)} y={centre ? c : c - r * Math.cos(mid)} textAnchor="middle" dominantBaseline="central">{name}</text>
         }
       } else if (vault) {
-        // In a vault the corners are outside the shape: the label sits in the middle, toward the parent.
-        if (cell.width! * 0.6 > room && cell.height! > font + 4) text = <text x={cell.x! + cell.width! / 2} y={vault === 'above' ? cell.y! + cell.height! * 0.7 : cell.y! + cell.height! * 0.3 + font * 0.85} textAnchor="middle">{name}</text>
+        // In a vault the corners are outside the shape: the label sits in the middle, toward the parent. A vault that
+        // holds cells itself (a parent drawn as a dome) keeps its label up under the curve, clear of them.
+        const high = vault === 'below' || node.children.length > 0
+        if (cell.width! * 0.6 > room && cell.height! > font + 4) text = <text x={cell.x! + cell.width! / 2} y={high ? cell.y! + cell.height! * 0.3 + font * 0.85 : cell.y! + cell.height! * 0.7} textAnchor="middle">{name}</text>
       } else if (cell.width! > room + 4 && cell.height! > font + 4) text = <text x={cell.x! + 4} y={cell.y! + 3 + font * 0.85}>{name}</text>
       return <g key={node.id} ref={element => {if (element) refs.current.set(node.id, element); else refs.current.delete(node.id)}}
         role="treeitem" aria-level={node.depth + 1} aria-label={more ? `${name}, ${more}` : name} aria-selected={isSelected}
         aria-expanded={node.children.length ? true : undefined} tabIndex={node.id === tabbable ? 0 : -1} data-id={node.id} data-depth={node.depth} data-side={cell.side}
         onKeyDown={onKey(node)} onFocus={() => setFocus(node.id)} onClick={onSelect ? () => {setFocus(node.id); onSelect(node)} : undefined}
-        style={{cursor: onSelect ? 'pointer' : undefined, outline: 'none'}}
-        fill={fill ? fill(node) : GREYS[node.depth % GREYS.length]} stroke="currentColor" strokeWidth={isSelected ? 3 : 1}>
+        className="oc-nesting-cell" data-clickable={onSelect ? '' : undefined}
+        fill={fill ? fill(node) : `var(--oc-nesting-fill-${node.depth % GREYS.length}, ${GREYS[node.depth % GREYS.length]})`} stroke="currentColor" strokeWidth={isSelected ? 3 : 1}>
         <title>{more ? `${name} — ${more}` : name}</title>
         {shape}
         {text && <g fill={textColor} stroke="none" fontSize={font} aria-hidden="true" pointerEvents="none">{text}</g>}

@@ -23,6 +23,8 @@ import {compressedSize} from '../../src/bundler/size'
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
 const json = process.argv.includes('--json'), withD3 = process.argv.includes('--d3')
 const pkg: {exports: Record<string, {types: string; import: string}>; dependencies?: object; peerDependencies?: object} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+// `./styles/*` (0.27.0) is a folder of CSS files, a string: it is not a module an application bundles.
+pkg.exports = Object.fromEntries(Object.entries(pkg.exports).filter(([, target]) => typeof target !== 'string'))
 const external = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})]
   .filter(name => !withD3 || !name.startsWith('d3-')).flatMap(name => [name, name + '/*'])
 
@@ -254,6 +256,7 @@ const probes: Probe[] = [
   ['/react/model VerificationMark', './react/model', ['VerificationMark']],
   ['/react/model LocatorCite', './react/model', ['LocatorCite']],
   ['/react/model NameCard', './react/model', ['NameCard']],
+  ['/react/ui Badge, StateMessage, Skeleton', './react/ui', ['Badge', 'StateMessage', 'Skeleton']],
   ['/react/model TimeText, EraList', './react/model', ['TimeText', 'EraList']],
   ['/react/model NestingDiagram', './react/model', ['NestingDiagram']],
   ['/site routeVercel', './site', ['routeVercel']],

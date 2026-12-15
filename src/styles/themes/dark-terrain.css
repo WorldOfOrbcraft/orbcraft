@@ -1,0 +1,118 @@
+/*
+ * @dajiaohuang/orbcraft/styles/themes/dark-terrain.css (0.27.0)
+ *
+ * The `dark-terrain` preset: Moss, soil and water: a relief map with the lights low.
+ * It overrides tokens only (docs/styles-0270.md); it names no work and carries no work's colours or lettering.
+ * Switch it on with `data-oc-preset="dark-terrain"` on <html> (or on any element: it styles that element's subtree). Several
+ * presets can be loaded at once and swapped by changing the attribute. Light and dark follow the system or
+ * `data-oc-theme`, as in tokens.css. Put `data-oc-theme` on the same element as `data-oc-preset`.
+ * Layer `oc.tokens`: a site's own `:root { --oc-… }` wins without `!important`.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.tokens {
+  [data-oc-preset="dark-terrain"],
+  [data-oc-preset="dark-terrain"] [data-oc-theme="light"] {
+    color-scheme: light;
+
+    --oc-bg: #f1efe6;
+    --oc-surface: #f8f6ee;
+    --oc-surface-raised: #fffdf6;
+    --oc-line: #b3b09b;
+    --oc-line-subtle: #dcd9c8;
+    --oc-text: #262a1f;
+    --oc-muted: #575b48;
+    --oc-accent: #4f6a2f;
+    --oc-accent-text: #ffffff;
+    --oc-danger: #a3261c;
+    --oc-warn: #7f5500;
+    --oc-ok: #2f6b2a;
+    --oc-illustrative: #855500;
+    --oc-unverified: #6a4c93;
+    --oc-focus: #3d5a8a;
+
+    --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+    --oc-radius: 6px;
+    --oc-radius-small: 3px;
+
+    --oc-map-bg: #e6e5d6;
+    --oc-map-ocean: #a7c0c2;
+    --oc-map-land: #cdd5b0;
+    --oc-map-stroke: rgb(60 70 40 / 0.6);
+    --oc-map-graticule: rgb(0 0 0 / 0.12);
+    --oc-map-label: #20241a;
+    --oc-map-halo: rgb(255 255 245 / 0.8);
+    --oc-map-selected: #b8651a;
+    --oc-map-hovered: #6b8f3a;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-oc-preset="dark-terrain"]:not([data-oc-theme="light"]) {
+      color-scheme: dark;
+
+      --oc-bg: #171a15;
+      --oc-surface: #1e231c;
+      --oc-surface-raised: #262c23;
+      --oc-line: #4a5444;
+      --oc-line-subtle: #2e352a;
+      --oc-text: #e9e6d8;
+      --oc-muted: #a6a893;
+      --oc-accent: #8fae6b;
+      --oc-accent-text: #10170b;
+      --oc-danger: #ff9a8a;
+      --oc-warn: #e3b341;
+      --oc-ok: #8fd07d;
+      --oc-illustrative: #dcae5c;
+      --oc-unverified: #b9a0e8;
+      --oc-focus: #a8c8f0;
+
+      --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+      --oc-radius: 6px;
+      --oc-radius-small: 3px;
+
+      --oc-map-bg: #12150f;
+      --oc-map-ocean: #1f3a40;
+      --oc-map-land: #4a5a3a;
+      --oc-map-stroke: rgb(15 20 12 / 0.7);
+      --oc-map-graticule: rgb(230 230 200 / 0.12);
+      --oc-map-label: #efe9d2;
+      --oc-map-halo: #24362d;
+      --oc-map-selected: #f2c14e;
+      --oc-map-hovered: #c9d98a;
+    }
+  }
+  [data-oc-preset="dark-terrain"][data-oc-theme="dark"],
+  [data-oc-preset="dark-terrain"] [data-oc-theme="dark"] {
+    color-scheme: dark;
+
+    --oc-bg: #171a15;
+    --oc-surface: #1e231c;
+    --oc-surface-raised: #262c23;
+    --oc-line: #4a5444;
+    --oc-line-subtle: #2e352a;
+    --oc-text: #e9e6d8;
+    --oc-muted: #a6a893;
+    --oc-accent: #8fae6b;
+    --oc-accent-text: #10170b;
+    --oc-danger: #ff9a8a;
+    --oc-warn: #e3b341;
+    --oc-ok: #8fd07d;
+    --oc-illustrative: #dcae5c;
+    --oc-unverified: #b9a0e8;
+    --oc-focus: #a8c8f0;
+
+    --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+    --oc-radius: 6px;
+    --oc-radius-small: 3px;
+
+    --oc-map-bg: #12150f;
+    --oc-map-ocean: #1f3a40;
+    --oc-map-land: #4a5a3a;
+    --oc-map-stroke: rgb(15 20 12 / 0.7);
+    --oc-map-graticule: rgb(230 230 200 / 0.12);
+    --oc-map-label: #efe9d2;
+    --oc-map-halo: #24362d;
+    --oc-map-selected: #f2c14e;
+    --oc-map-hovered: #c9d98a;
+  }
+}

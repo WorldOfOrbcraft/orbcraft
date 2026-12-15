@@ -4,6 +4,7 @@ import {localized} from '../../content/evidence'
 import {datingConfidenceLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {AgeInterval, Dating, LocalizedText, TimeAxis, TimeSystem} from '../../content/types'
+import {cx} from '../model/shared'
 
 export interface DatingsProps {
   time: AgeInterval
@@ -42,10 +43,10 @@ export function Datings({time, datings = [], system, allCalendars, showMain = tr
   const clash = markClash && datings.length > 1 && datingsDisagree(datings)
   const words = clashLabel === undefined ? localized(CLASH, language)
     : clashLabel && typeof clashLabel === 'object' && !Array.isArray(clashLabel) && ('en' in clashLabel || 'zh' in clashLabel) ? localized(clashLabel as Partial<LocalizedText>, language) : clashLabel as ReactNode
-  return <dl className={`oc-datings ${className ?? ''}`} style={style} data-clash={clash || undefined}>
+  return <dl className={cx('oc-datings', className)} style={style} data-clash={clash || undefined}>
     {showMain && <dt>{formatTime(time, ts, {language})}</dt>}
     {showMain && allCalendars && ts.calendars.length > 1 && <dd className="oc-datings-calendars">{formatInAllCalendars(time, ts, language).map(({calendar, text}) =>
-      <span key={calendar.id} data-calendar={calendar.id} style={{marginInlineEnd: 12}}><small>{localized(calendar.label, language)}</small> {text}</span>)}</dd>}
+      <span key={calendar.id} className="oc-datings-calendar" data-calendar={calendar.id}><small>{localized(calendar.label, language)}</small> {text}</span>)}</dd>}
     {datings.map(d => <dd key={d.id} data-preferred={d.preferred || undefined} data-clash={clash || undefined}>
       <small>{localized(d.label, language)}{d.version ? ` · ${d.version}` : ''}</small> {formatTime(d.time, ts, {language})}{d.confidence && <>{' '}<small className="oc-datings-confidence" data-confidence={d.confidence}>{datingConfidenceLabel(d.confidence, language, registry)}</small></>}
       {clash && words !== null && words !== '' && <>{' '}<small className="oc-datings-clash">{words}</small></>} {d.claims.map(id => <span key={id}>{renderClaim?.(id)}</span>)}

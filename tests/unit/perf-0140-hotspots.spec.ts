@@ -411,7 +411,8 @@ describe('0.14.0 module splits keep the public exports', () => {
 })
 
 describe('0.14.0 React content components render the same markup', () => {
-  // Hashes of the markup rendered by the f779c0d components for the same props.
+  // Hashes of the markup rendered by the f779c0d components for the same props. Re-pinned in 0.27.0 (docs/styles-0270.md):
+  // the visual inline styles became classes (the ledger, the axis's classes and token fallbacks); the behaviour is unchanged.
   const pack = syntheticPack({scale: 0.02, seed: 7})
   const claim = (id: string) => h('sup', null, id)
   test('EventLedger in cards and table views', () => {
@@ -421,9 +422,9 @@ describe('0.14.0 React content components render the same markup', () => {
       {events: pack.events, initialSort: 'duration', kinds: ['extinction', 'war'], window: {older: 4e8, younger: 1e8}, renderActions: e => h('a', {href: '#' + e.id}, 'map'), renderClaim: claim},
     ]
     expect(ledgers.map(p => hash(renderToStaticMarkup(h(EventLedger, p))))).toEqual([
-      '0ced8837cdd892a8bf0d1a69c09bf4851c029e783e3fee39049c224f165204a4',
-      'ad1a227ae043e017f5616931cb05f633ec6e3221f6aeb6a83dc44dcfa912a0f3',
-      'b830a9d7bdaa8b85e3145e00d210d097ed7d7db270946f1b87a04cd0795ab977',
+      'd03fe04857f6d8030a5b6a6d345dc45163034eca08400e0b6b1a046068956cdc',
+      'adb8b68710caa36649ca98f95e7eafbd4ec5b850c43f9bb4551b668a19e3b285',
+      '97865c65fd5edcadeee8021d2cf7d392b7417584dce2ea2e62466ae5fc868409',
     ])
     // A null window filters nothing, as before.
     expect(renderToStaticMarkup(h(EventLedger, {events: pack.events, window: null}))).toBe(renderToStaticMarkup(h(EventLedger, {events: pack.events})))
@@ -435,8 +436,8 @@ describe('0.14.0 React content components render the same markup', () => {
       {window: {older: 2.5e9, younger: 1e9}, width: 640, mapping: {mode: 'log' as const, knee: 1e6}, markers},
     ]
     expect(axes.map(p => hash(renderToStaticMarkup(h(TimeAxis, {...p, scales: [indexChronoScale(pack.scales[0])]}))))).toEqual([
-      '75d7ce04608ed912c78946d74b5230e3b0d710f5fd45dd6674493971827aa231',
-      '39fa8566fb8aaa6fc6039a9c280acdfe6aec7f1712347edfbb59dcd64064b58c',
+      'fb13b017f5e1e538e5126b902ae32a34ce5d98ab9cf1df987051662dd238d52f',
+      '85747e52c96350211a2e39866c879ecd26e5b200c0e939fccd5d674227117eb8',
     ])
   })
 })

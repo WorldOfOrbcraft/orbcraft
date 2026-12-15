@@ -3,6 +3,7 @@ import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type Tim
 import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
+import {cx} from '../model/shared'
 
 export interface TimeAxisMarker {
   id: string
@@ -196,7 +197,7 @@ export function TimeAxis(props: TimeAxisProps) {
 
   let row = 0
   return (
-    <svg ref={svg} className={props.className} style={{display: 'block', touchAction: fixed ? undefined : 'none', userSelect: 'none', ...props.style}} width={width} height={height}
+    <svg ref={svg} className={cx('oc-axis', props.className)} style={{display: 'block', touchAction: fixed ? undefined : 'none', userSelect: 'none', ...props.style}} width={width} height={height}
       role={fixed ? 'img' : 'slider'} aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={fixed ? undefined : props.cursor}
       aria-valuetext={fixed || props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)} data-fixed={fixed || undefined}
       tabIndex={fixed ? undefined : 0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
@@ -215,8 +216,8 @@ export function TimeAxis(props: TimeAxisProps) {
             const name = localized(band.unit.name, language)
             const label = w > name.length * 6.5 + 6 ? name : band.unit.abbreviation && w > band.unit.abbreviation.length * 7 + 4 ? band.unit.abbreviation : ''
             return <g key={band.unit.id}>
-              <rect x={band.start} y={y} width={w} height={bandHeight - 1} fill={band.unit.color ?? 'var(--oc-axis-band, #3b4c5a)'} stroke="var(--oc-axis-band-stroke, rgba(0,0,0,.35))" strokeWidth={0.5}><title>{name}</title></rect>
-              {label && <text x={band.start + w / 2} y={y + bandHeight / 2} dominantBaseline="central" textAnchor="middle" fontSize={11} fill="var(--oc-axis-band-text, #10161b)" pointerEvents="none">{label}</text>}
+              <rect className="oc-axis-band" x={band.start} y={y} width={w} height={bandHeight - 1} fill={band.unit.color ?? 'var(--oc-axis-band, var(--oc-line-subtle, rgba(127,127,127,.35)))'} stroke="var(--oc-axis-band-stroke, var(--oc-line, rgba(127,127,127,.5)))" strokeWidth={0.5}><title>{name}</title></rect>
+              {label && <text x={band.start + w / 2} y={y + bandHeight / 2} dominantBaseline="central" textAnchor="middle" fontSize={11} fill="var(--oc-axis-band-text, var(--oc-text, currentColor))" pointerEvents="none">{label}</text>}
             </g>
           })}
         </g>
@@ -227,21 +228,21 @@ export function TimeAxis(props: TimeAxisProps) {
         return <g key={lane || 'markers'} data-lane={lane}>
           {laneRows[i].placed.map(({marker: m, a, w, row}) => {
             const selected = props.selectedMarker === m.id
-            const rect = <rect key={m.id} x={a} y={y + row * laneHeight + 2} width={w} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
+            const rect = <rect key={m.id} className="oc-axis-marker" x={a} y={y + row * laneHeight + 2} width={w} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, var(--oc-accent, #e5654b))'}
               opacity={m.muted ? 0.45 : undefined} data-muted={m.muted || undefined} data-row={maxRows > 1 ? row : undefined}
-              stroke={selected ? 'var(--oc-axis-selected, #fff)' : 'none'} strokeWidth={1.5} style={{cursor: props.onMarkerSelect || m.href ? 'pointer' : undefined}}
+              stroke={selected ? 'var(--oc-axis-selected, var(--oc-text, currentColor))' : 'none'} strokeWidth={1.5} data-clickable={props.onMarkerSelect || m.href ? '' : undefined}
               onPointerDown={event => event.stopPropagation()} onClick={() => props.onMarkerSelect?.(m.id)}><title>{m.label ?? m.id}</title></rect>
             return m.href ? <a key={m.id} href={m.href}>{rect}</a> : rect
           })}
         </g>
       })}
-      <line x1={0} x2={width} y1={ticksTop + 0.5} y2={ticksTop + 0.5} stroke="var(--oc-axis-line, #8aa0b0)" />
+      <line x1={0} x2={width} y1={ticksTop + 0.5} y2={ticksTop + 0.5} stroke="var(--oc-axis-line, var(--oc-muted, #8aa0b0))" />
       {ticks.map((t, i) => <g key={i}>
-        <line x1={x(t)} x2={x(t)} y1={ticksTop} y2={ticksTop + 4} stroke="var(--oc-axis-line, #8aa0b0)" />
-        {tickLabels[i] !== null && <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={anchors[i]} fill="var(--oc-axis-text, #c8d3db)">{tickLabels[i]}</text>}
+        <line x1={x(t)} x2={x(t)} y1={ticksTop} y2={ticksTop + 4} stroke="var(--oc-axis-line, var(--oc-muted, #8aa0b0))" />
+        {tickLabels[i] !== null && <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={anchors[i]} fill="var(--oc-axis-text, var(--oc-muted, currentColor))">{tickLabels[i]}</text>}
       </g>)}
       {!fixed && props.cursor !== undefined && props.cursor <= window.older && props.cursor >= window.younger &&
-        <line x1={x(props.cursor)} x2={x(props.cursor)} y1={0} y2={height} stroke="var(--oc-axis-cursor, #ffd166)" strokeWidth={2} pointerEvents="none" />}
+        <line x1={x(props.cursor)} x2={x(props.cursor)} y1={0} y2={height} stroke="var(--oc-axis-cursor, var(--oc-warn, #d99a00))" strokeWidth={2} pointerEvents="none" />}
     </svg>
   )
 }

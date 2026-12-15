@@ -5,6 +5,7 @@ import {localized} from '../../content/evidence'
 import type {ContentEvent, EventKind, LocalizedText, Measure, TimeAxis} from '../../content/types'
 import type {ContentRegistry} from '../../content/registry'
 import {useProgressiveCount} from '../progressive'
+import {cx} from '../model/shared'
 
 export interface EventLedgerLabels {
   sortAge: string; sortSeverity: string; sortDuration: string; comparison: string; none: string
@@ -67,8 +68,35 @@ export interface EventLedgerProps {
   renderActions?: (event: ContentEvent) => ReactNode
   /** Claim id → footnote marker or link. */
   renderClaim?: (claimId: string) => ReactNode
+  /**
+   * 0.27.0 (evo-neon, scp-atlas): `false` leaves the built-in controls (sort, comparison, kinds, view) out, for a host that
+   * draws its own and passes the state in (`sort`, `comparison`, `view`, `pickedKinds`). Default true.
+   */
+  controls?: boolean
+  /**
+   * 0.27.0: the controls drawn by the host in place of the built-in ones. Gets the state, `change` (the one the built-in
+   * controls call), the comparisons and kinds on offer, the words, and `defaults`, the built-in controls as an element, to
+   * put among your own. Wins over `controls`.
+   */
+  renderControls?: (context: EventLedgerControls) => ReactNode
   className?: string
   style?: CSSProperties
+}
+
+/** What `EventLedgerProps.renderControls` gets (0.27.0). */
+export interface EventLedgerControls {
+  /** The sort order, comparison (null: none), view and, with `kindFilter`, the kinds picked, as the ledger shows them. */
+  state: EventLedgerState
+  /** Changes what the reader can change; the host gets `onStateChange` as for the built-in controls. */
+  change(next: Partial<EventLedgerState>): void
+  /** The comparisons the events share (`ledgerComparisons`), most widely shared first. */
+  comparisons: readonly {key: string; metric: string; unit: string; scope: LocalizedText; count: number}[]
+  /** The kinds the events have, in the order first met (those `kindFilter` offers). */
+  kinds: readonly EventKind[]
+  labels: EventLedgerLabels
+  language: keyof LocalizedText
+  /** The built-in controls (for a host that adds to them). */
+  defaults: ReactNode
 }
 
 function formatMeasure(m: Measure): string {
@@ -80,9 +108,10 @@ function formatMeasure(m: Measure): string {
 function MeasureBar({m, max}: {m: Measure; max: number}) {
   if (!(max > 0) || m.unit !== '%') return null
   const pct = (v: number) => `${Math.max(0, Math.min(100, v / max * 100))}%`
-  return <span className="oc-ledger-bar" style={{position: 'relative', display: 'inline-block', width: 80, height: 6, background: 'var(--oc-ledger-track, rgba(127,127,127,.25))', borderRadius: 3, marginInlineStart: 6, verticalAlign: 'middle'}}>
-    {m.low !== undefined && m.high !== undefined && <span style={{position: 'absolute', left: pct(m.low), width: `calc(${pct(m.high)} - ${pct(m.low)})`, top: 0, bottom: 0, background: 'var(--oc-ledger-range, rgba(229,101,75,.45))', borderRadius: 3}} />}
-    {m.value !== undefined && <span style={{position: 'absolute', left: pct(m.value), width: 2, top: -2, bottom: -2, background: 'var(--oc-ledger-value, #e5654b)'}} />}
+  // Only the data-driven offsets are inline; the track, range and marker look is styles/components.css.
+  return <span className="oc-ledger-bar" aria-hidden="true">
+    {m.low !== undefined && m.high !== undefined && <span className="oc-ledger-bar-range" style={{left: pct(m.low), width: `calc(${pct(m.high)} - ${pct(m.low)})`}} />}
+    {m.value !== undefined && <span className="oc-ledger-bar-value" style={{left: pct(m.value)}} />}
   </span>
 }
 
@@ -108,7 +137,7 @@ function MeasureList({list, context}: {list: readonly Measure[] | undefined; con
 // the rows whose inputs changed. Pass stable `renderClaim`/`renderActions` to benefit.
 const TableRow = memo(function TableRow({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
   const {language, labels} = context
-  return <tr aria-selected={selected} onClick={() => context.select(row.event)} style={{cursor: context.selectable ? 'pointer' : undefined}}>
+  return <tr aria-selected={selected} onClick={() => context.select(row.event)} data-selectable={context.selectable || undefined}>
     <td>{row.rank ?? '–'}</td>
     <td>{localized(row.event.title, language)}</td>
     <td>{formatInterval(context.axis, row.event.time, language)}</td>
@@ -119,20 +148,19 @@ const TableRow = memo(function TableRow({row, selected, context}: {row: LedgerRo
 const Card = memo(function Card({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
   const {language, labels, axis} = context
   const e = row.event
-  return <li className="oc-ledger-card" data-kind={e.kind} aria-current={selected || undefined}
-    style={{border: '1px solid var(--oc-ledger-border, rgba(127,127,127,.35))', borderRadius: 8, padding: 12}}>
-    <header style={{display: 'flex', justifyContent: 'space-between', gap: 8}}>
-      <button type="button" className="oc-ledger-title" onClick={() => context.select(e)} style={{all: 'unset', cursor: 'pointer', fontWeight: 600}}>{localized(e.title, language)}</button>
+  return <li className="oc-ledger-card" data-kind={e.kind} aria-current={selected || undefined}>
+    <header className="oc-ledger-card-head">
+      <button type="button" className="oc-ledger-title" onClick={() => context.select(e)}>{localized(e.title, language)}</button>
       {row.rank !== undefined && <span className="oc-ledger-rank">#{row.rank}</span>}
     </header>
-    <p style={{margin: '4px 0'}}><small>{formatInterval(axis, e.time, language)}</small></p>
-    {e.summary && <p style={{margin: '4px 0'}}>{localized(e.summary, language)}</p>}
+    <p className="oc-ledger-time"><small>{formatInterval(axis, e.time, language)}</small></p>
+    {e.summary && <p className="oc-ledger-summary">{localized(e.summary, language)}</p>}
     {e.phases?.length ? <details><summary>{labels.phases} ({e.phases.length})</summary><ul>{e.phases.map(p => <li key={p.id}>{localized(p.label, language)} · {formatInterval(axis, p.time, language)}<MeasureList list={p.measures} context={context} /></li>)}</ul></details> : null}
-    {e.measures?.length ? <div><h4 style={{margin: '8px 0 2px'}}>{labels.measures}</h4><MeasureList list={e.measures} context={context} /></div> : null}
-    {e.causes?.length ? <div><h4 style={{margin: '8px 0 2px'}}>{labels.causes}</h4><ul>{summarizeCauses(e).map(c => <li key={c.hypothesis.id} data-status={c.hypothesis.status}>
+    {e.measures?.length ? <div><h4 className="oc-ledger-heading">{labels.measures}</h4><MeasureList list={e.measures} context={context} /></div> : null}
+    {e.causes?.length ? <div><h4 className="oc-ledger-heading">{labels.causes}</h4><ul>{summarizeCauses(e).map(c => <li key={c.hypothesis.id} data-status={c.hypothesis.status}>
       {localized(c.hypothesis.label, language)} <small>({labels.status[c.hypothesis.status]}; {c.supports} {labels.supports}, {c.contradicts} {labels.contradicts})</small>
     </li>)}</ul></div> : null}
-    {e.recovery?.length ? <div><h4 style={{margin: '8px 0 2px'}}>{labels.recovery}</h4><MeasureList list={e.recovery} context={context} /></div> : null}
+    {e.recovery?.length ? <div><h4 className="oc-ledger-heading">{labels.recovery}</h4><MeasureList list={e.recovery} context={context} /></div> : null}
     {context.renderActions?.(e)}
   </li>
 })
@@ -193,8 +221,8 @@ export function EventLedger(props: EventLedgerProps) {
   const count = useProgressiveCount(rows.length, {initial: props.progressive, include: selectedAt < 0 ? undefined : selectedAt})
   const shown = count < rows.length ? rows.slice(0, count) : rows
 
-  return <section className={`oc-ledger ${props.className ?? ''}`} style={props.style} aria-busy={count < rows.length || undefined}>
-    <div className="oc-ledger-controls" style={{display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center'}}>
+  const state: EventLedgerState = {sort, comparison: comparison ?? null, view, ...props.kindFilter ? {kinds: picked} : {}}
+  const builtIn = <div className="oc-ledger-controls">
       <div role="group">
         {(['age', 'severity', 'duration'] as const).map(s => <button type="button" key={s} aria-pressed={sort === s} onClick={() => change({sort: s})}>{s === 'age' ? labels.sortAge : s === 'severity' ? labels.sortSeverity : labels.sortDuration}</button>)}
       </div>
@@ -215,10 +243,14 @@ export function EventLedger(props: EventLedgerProps) {
         <button type="button" aria-pressed={view === 'table'} onClick={() => change({view: 'table'})}>{labels.table}</button>
       </div>
     </div>
-    {view === 'table' ? <div style={{overflowX: 'auto'}}><table className="oc-ledger-table">
+  const controls = props.renderControls ? props.renderControls({state, change, comparisons, kinds: available, labels, language, defaults: builtIn}) : props.controls === false ? null : builtIn
+
+  return <section className={cx('oc-ledger', props.className)} style={props.style} aria-busy={count < rows.length || undefined}>
+    {controls}
+    {view === 'table' ? <div className="oc-ledger-scroll"><table className="oc-ledger-table">
       <thead><tr><th>#</th><th></th><th>{labels.sortAge}</th><th>{comparisons.find(c => c.key === comparison)?.metric ?? labels.measures}</th><th>{labels.causes}</th></tr></thead>
       <tbody>{shown.map(row => <TableRow key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}</tbody>
-    </table></div> : <ol className="oc-ledger-cards" style={{listStyle: 'none', padding: 0, display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))'}}>
+    </table></div> : <ol className="oc-ledger-cards">
       {shown.map(row => <Card key={row.event.id} row={row} selected={props.selected === row.event.id} context={context} />)}
     </ol>}
   </section>

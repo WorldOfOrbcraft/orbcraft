@@ -1,0 +1,115 @@
+/*
+ * @dajiaohuang/orbcraft/styles/themes/dark-scientific.css (0.27.0)
+ *
+ * The `dark-scientific` preset: Cool, dim and quiet: figures read first, chrome stays out of the way.
+ * It overrides tokens only (docs/styles-0270.md); it names no work and carries no work's colours or lettering.
+ * Switch it on with `data-oc-preset="dark-scientific"` on <html> (or on any element: it styles that element's subtree). Several
+ * presets can be loaded at once and swapped by changing the attribute. Light and dark follow the system or
+ * `data-oc-theme`, as in tokens.css. Put `data-oc-theme` on the same element as `data-oc-preset`.
+ * Layer `oc.tokens`: a site's own `:root { --oc-… }` wins without `!important`.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.tokens {
+  [data-oc-preset="dark-scientific"],
+  [data-oc-preset="dark-scientific"] [data-oc-theme="light"] {
+    color-scheme: light;
+
+    --oc-bg: #f3f6f8;
+    --oc-surface: #ffffff;
+    --oc-surface-raised: #ffffff;
+    --oc-line: #a9b7c1;
+    --oc-line-subtle: #dbe3e8;
+    --oc-text: #11202a;
+    --oc-muted: #485f6e;
+    --oc-accent: #0a7683;
+    --oc-accent-text: #ffffff;
+    --oc-danger: #b3261e;
+    --oc-warn: #7f5500;
+    --oc-ok: #19713d;
+    --oc-illustrative: #855500;
+    --oc-unverified: #6b4fa0;
+    --oc-focus: #0a7683;
+
+    --oc-radius: 8px;
+    --oc-radius-small: 4px;
+
+    --oc-map-bg: #e8eef2;
+    --oc-map-ocean: #b9d3e3;
+    --oc-map-land: #cfd8c8;
+    --oc-map-stroke: #3d4f5c;
+    --oc-map-graticule: rgb(10 40 60 / 0.2);
+    --oc-map-label: #12202a;
+    --oc-map-halo: rgb(255 255 255 / 0.85);
+    --oc-map-selected: #c77d00;
+    --oc-map-hovered: #e5b400;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-oc-preset="dark-scientific"]:not([data-oc-theme="light"]) {
+      color-scheme: dark;
+
+      --oc-bg: #081115;
+      --oc-surface: #0e1a20;
+      --oc-surface-raised: #14232b;
+      --oc-line: #3a5260;
+      --oc-line-subtle: #1b2c35;
+      --oc-text: #e3edf1;
+      --oc-muted: #8fa6b2;
+      --oc-accent: #4cc3d6;
+      --oc-accent-text: #04181c;
+      --oc-danger: #ff8a80;
+      --oc-warn: #ffd166;
+      --oc-ok: #5bd68a;
+      --oc-illustrative: #f2b05e;
+      --oc-unverified: #b79cf0;
+      --oc-focus: #7dd8e8;
+
+      --oc-radius: 8px;
+      --oc-radius-small: 4px;
+
+      --oc-map-bg: #081115;
+      --oc-map-ocean: #0b293b;
+      --oc-map-land: #3d5a46;
+      --oc-map-stroke: rgb(20 25 30 / 0.75);
+      --oc-map-graticule: rgb(120 160 190 / 0.25);
+      --oc-map-label: #f4f1e8;
+      --oc-map-halo: rgb(20 25 30 / 0.75);
+      --oc-map-selected: #ffd166;
+      --oc-map-hovered: #ffe9a8;
+    }
+  }
+  [data-oc-preset="dark-scientific"][data-oc-theme="dark"],
+  [data-oc-preset="dark-scientific"] [data-oc-theme="dark"] {
+    color-scheme: dark;
+
+    --oc-bg: #081115;
+    --oc-surface: #0e1a20;
+    --oc-surface-raised: #14232b;
+    --oc-line: #3a5260;
+    --oc-line-subtle: #1b2c35;
+    --oc-text: #e3edf1;
+    --oc-muted: #8fa6b2;
+    --oc-accent: #4cc3d6;
+    --oc-accent-text: #04181c;
+    --oc-danger: #ff8a80;
+    --oc-warn: #ffd166;
+    --oc-ok: #5bd68a;
+    --oc-illustrative: #f2b05e;
+    --oc-unverified: #b79cf0;
+    --oc-focus: #7dd8e8;
+
+    --oc-radius: 8px;
+    --oc-radius-small: 4px;
+
+    --oc-map-bg: #081115;
+    --oc-map-ocean: #0b293b;
+    --oc-map-land: #3d5a46;
+    --oc-map-stroke: rgb(20 25 30 / 0.75);
+    --oc-map-graticule: rgb(120 160 190 / 0.25);
+    --oc-map-label: #f4f1e8;
+    --oc-map-halo: rgb(20 25 30 / 0.75);
+    --oc-map-selected: #ffd166;
+    --oc-map-hovered: #ffe9a8;
+  }
+}
