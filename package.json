@@ -9,7 +9,9 @@
   "type": "module",
   "packageManager": "bun@1.4.4",
   "license": "MIT",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "files": [
     "dist",
     "docs",
@@ -91,6 +93,10 @@
     "./react/model": {
       "types": "./dist/types/react/model/index.d.ts",
       "import": "./dist/react-model.js"
+    },
+    "./react/ui": {
+      "types": "./dist/types/react/ui/index.d.ts",
+      "import": "./dist/react-ui.js"
     },
     "./react/popup": {
       "types": "./dist/types/react/MapPopup.d.ts",
@@ -551,7 +557,8 @@
     "./perf/steps": {
       "types": "./dist/types/perf/steps.d.ts",
       "import": "./dist/perf-steps.js"
-    }
+    },
+    "./styles/*": "./dist/styles/*"
   },
   "scripts": {
     "stellaris:local": "python scripts/stellaris-library.py serve .local/stellaris-assets/stellaris-complete.zip",

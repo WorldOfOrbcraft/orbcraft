@@ -1,0 +1,116 @@
+/*
+ * @dajiaohuang/orbcraft/styles/base.css (0.27.0)
+ *
+ * What every page that uses the library wants and few write well: the page's colour and type from the tokens, a focus
+ * ring that shows, text for screen readers only, a skip link, reduced motion, more contrast on request, and print.
+ *
+ *   import '@dajiaohuang/orbcraft/styles/tokens.css'
+ *   import '@dajiaohuang/orbcraft/styles/base.css'
+ *
+ * Layer `oc.base`, and nothing here has specificity beyond a class (`:where` for the element rules): a site's own
+ * rules win without `!important`. The one exception is `prefers-reduced-motion`, which is not `!important` either: a
+ * site that animates sets its own `animation: none` in its own media query.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.base {
+  :where(html) {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  :where(body) {
+    margin: 0;
+    background: var(--oc-bg, Canvas);
+    color: var(--oc-text, CanvasText);
+    font-family: var(--oc-font-sans, system-ui, sans-serif);
+    font-size: var(--oc-font-size, 1rem);
+    line-height: var(--oc-line-height, 1.5);
+    /* Content keeps clear of notches and home bars; a full-bleed map overrides it on its own box. */
+    padding-block: var(--oc-safe-top, 0px) var(--oc-safe-bottom, 0px);
+    padding-inline: var(--oc-safe-left, 0px) var(--oc-safe-right, 0px);
+  }
+  :where(a) { color: var(--oc-accent, LinkText); }
+
+  /* Focus: one ring for everything a keyboard can reach, shown for keyboard focus and not for a mouse click. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+  :where([role="button"], [role="slider"], [role="treeitem"], [role="switch"], [role="tab"]):focus-visible {
+    outline: 2px solid var(--oc-focus, Highlight);
+    outline-offset: 2px;
+  }
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) { outline: none; }
+
+  /* Text that is read out and not shown: the usual clip pattern. `-focusable` shows again while it has focus. */
+  .oc-sr-only,
+  .oc-sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* A link to the page's main content, first in the tab order, visible while it has focus. */
+  .oc-skip-link {
+    position: absolute;
+    inset-block-start: calc(var(--oc-safe-top, 0px) + var(--oc-space-2, 0.5rem));
+    inset-inline-start: calc(var(--oc-safe-left, 0px) + var(--oc-space-2, 0.5rem));
+    z-index: 1000;
+    padding: var(--oc-space-2, 0.5rem) var(--oc-space-4, 1rem);
+    min-block-size: var(--oc-tap, 44px);
+    display: inline-flex;
+    align-items: center;
+    background: var(--oc-accent, Highlight);
+    color: var(--oc-accent-text, HighlightText);
+    border-radius: var(--oc-radius, 8px);
+    text-decoration: none;
+    transform: translateY(-200%);
+  }
+  .oc-skip-link:focus,
+  .oc-skip-link:focus-visible { transform: none; }
+
+  /* Reduced motion: transitions and animations all but stop and smooth scrolling ends. Zero specificity, no
+     `!important`: a site that wants an animation kept in this mode says so in its own rule. */
+  @media (prefers-reduced-motion: reduce) {
+    :where(*, ::before, ::after) {
+      animation-duration: 0.01ms;
+      animation-iteration-count: 1;
+      transition-duration: 0.01ms;
+      scroll-behavior: auto;
+    }
+  }
+
+  /* More contrast on request: lines and secondary text take the text colour. */
+  @media (prefers-contrast: more) {
+    :where(:root, [data-oc-theme], [data-oc-preset]) {
+      --oc-line: var(--oc-text);
+      --oc-line-subtle: var(--oc-muted);
+      --oc-muted: var(--oc-text);
+    }
+    :where(a) { text-decoration: underline; }
+  }
+
+  /* Print: light tokens whatever the screen was showing, no shadows, nothing that only works on a screen. */
+  @media print {
+    :where(:root, [data-oc-theme], [data-oc-preset]) {
+      color-scheme: light;
+      --oc-bg: #ffffff;
+      --oc-surface: #ffffff;
+      --oc-surface-raised: #ffffff;
+      --oc-line: #666666;
+      --oc-line-subtle: #bbbbbb;
+      --oc-text: #000000;
+      --oc-muted: #333333;
+      --oc-accent: #000000;
+      --oc-accent-text: #ffffff;
+      --oc-shadow: none;
+    }
+    :where(body) { background: #fff; color: #000; padding: 0; }
+    .oc-skip-link, .oc-no-print { display: none; }
+    /* What the components drop or keep together in print is in components.css: a later layer would win over it here. */
+  }
+}

@@ -1,0 +1,326 @@
+/*
+ * @dajiaohuang/orbcraft/styles/components.css (0.27.0)
+ *
+ * The default look of the library's React components (`./react/content`, `./react/model`, `./react/popup`,
+ * `./react/ui`), written in the tokens of tokens.css. Every value reads `var(--oc-token, neutral fallback)`, so the file
+ * also works without tokens.css (neutral greys, system fonts).
+ *
+ *   import '@dajiaohuang/orbcraft/styles/tokens.css'
+ *   import '@dajiaohuang/orbcraft/styles/base.css'
+ *   import '@dajiaohuang/orbcraft/styles/components.css'
+ *   import './style.css'            // the site's own rules, last
+ *
+ * Layer `oc.components`. A site's own rules are not in a layer and win without `!important`, whatever their selector;
+ * to change one component set the tokens or the component variables listed in docs/styles-0270.md
+ * (`--oc-ledger-*`, `--oc-axis-*`, `--oc-nesting-*`, `--oc-dispersal-route`). The components are usable without this
+ * file: they keep only layout and data inline (positions of bars, sizes of skeletons, a hidden-for-sight label).
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.components {
+
+  /* ---- Shared: touch targets ------------------------------------------------------------------------------- */
+  :is(.oc-ledger-controls button, .oc-ledger-controls select, .oc-ledger-title, .oc-facet-option, .oc-eras [role="button"]) {
+    min-block-size: var(--oc-tap, 44px);
+  }
+  :is(.oc-ledger-controls button, .oc-ledger-controls select) { min-inline-size: var(--oc-tap, 44px); }
+
+  /* ---- EventLedger ----------------------------------------------------------------------------------------- */
+  .oc-ledger { color: inherit; }
+  .oc-ledger-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--oc-space-2, 0.5rem);
+    margin-block-end: var(--oc-space-3, 0.75rem);
+  }
+  .oc-ledger-controls [role="group"] { display: inline-flex; flex-wrap: wrap; gap: var(--oc-space-1, 0.25rem); }
+  .oc-ledger-controls :is(button, select) {
+    font: inherit;
+    color: var(--oc-text, inherit);
+    background: var(--oc-surface, transparent);
+    border: 1px solid var(--oc-line, rgb(127 127 127 / 0.5));
+    border-radius: var(--oc-radius-small, 4px);
+    padding: var(--oc-space-1, 0.25rem) var(--oc-space-3, 0.75rem);
+    cursor: pointer;
+  }
+  .oc-ledger-controls button[aria-pressed="true"] {
+    background: var(--oc-accent, Highlight);
+    border-color: var(--oc-accent, Highlight);
+    color: var(--oc-accent-text, HighlightText);
+  }
+  .oc-ledger-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--oc-space-3, 0.75rem);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--oc-ledger-card-min, 300px)), 1fr));
+  }
+  .oc-ledger-card {
+    border: 1px solid var(--oc-ledger-border, var(--oc-line-subtle, rgb(127 127 127 / 0.35)));
+    border-radius: var(--oc-radius, 8px);
+    background: var(--oc-surface, transparent);
+    padding: var(--oc-space-3, 0.75rem);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .oc-ledger-card[aria-current="true"] { border-color: var(--oc-accent, Highlight); box-shadow: 0 0 0 1px var(--oc-accent, Highlight); }
+  .oc-ledger-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--oc-space-2, 0.5rem); }
+  .oc-ledger-title {
+    appearance: none;
+    background: none;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .oc-ledger-rank { color: var(--oc-muted, inherit); font-variant-numeric: tabular-nums; }
+  .oc-ledger-time, .oc-ledger-summary { margin-block: var(--oc-space-1, 0.25rem); }
+  .oc-ledger-time { color: var(--oc-muted, inherit); }
+  .oc-ledger-heading { margin-block: var(--oc-space-2, 0.5rem) 2px; font-size: 1em; }
+  .oc-ledger-measures, .oc-ledger-card ul { margin-block: 0; padding-inline-start: 1.25em; }
+  .oc-ledger-measures li[data-active] { font-weight: 600; }
+  .oc-ledger-scroll { overflow-x: auto; }
+  .oc-ledger-table { border-collapse: collapse; inline-size: 100%; }
+  .oc-ledger-table :is(th, td) {
+    padding: var(--oc-space-2, 0.5rem);
+    border-block-end: 1px solid var(--oc-line-subtle, rgb(127 127 127 / 0.35));
+    text-align: start;
+    vertical-align: top;
+  }
+  .oc-ledger-table tr[aria-selected="true"] { background: color-mix(in srgb, var(--oc-accent, Highlight) 12%, transparent); }
+  .oc-ledger-table tr[data-selectable] { cursor: pointer; }
+  /* The measure bar: a track with a range and a marker; only their offsets are inline. */
+  .oc-ledger-bar {
+    position: relative;
+    display: inline-block;
+    inline-size: var(--oc-ledger-bar-width, 80px);
+    block-size: 6px;
+    margin-inline-start: 6px;
+    vertical-align: middle;
+    border-radius: 3px;
+    background: var(--oc-ledger-track, rgb(127 127 127 / 0.25));
+  }
+  .oc-ledger-bar-range {
+    position: absolute;
+    inset-block: 0;
+    border-radius: 3px;
+    background: var(--oc-ledger-range, color-mix(in srgb, var(--oc-danger, #e5654b) 45%, transparent));
+  }
+  .oc-ledger-bar-value {
+    position: absolute;
+    inset-block: -2px;
+    inline-size: 2px;
+    background: var(--oc-ledger-value, var(--oc-danger, #e5654b));
+  }
+
+  /* ---- Claims, evidence, relations, names, datings ---------------------------------------------------------- */
+  .oc-claim-badge {
+    display: inline-block;
+    font-size: 0.8em;
+    padding: 0 4px;
+    border: 1px solid currentColor;
+    border-radius: var(--oc-radius-small, 3px);
+    color: var(--oc-muted, inherit);
+    white-space: nowrap;
+  }
+  .oc-claim-badge[data-nature="illustrative"] { color: var(--oc-illustrative, inherit); }
+  .oc-evidence {
+    margin-block: 0;
+    padding-inline-start: 1.5em;
+    overflow-wrap: anywhere;
+  }
+  .oc-evidence a { color: var(--oc-accent, LinkText); }
+  .oc-evidence-statement { margin-block: 2px; }
+  .oc-evidence ul { margin-block: var(--oc-space-1, 0.25rem); padding-inline-start: 1.25em; list-style: none; }
+  .oc-evidence li[data-relation="contradicts"] > small:first-child { color: var(--oc-danger, inherit); }
+  .oc-evidence li[data-relation="supports"] > small:first-child { color: var(--oc-ok, inherit); }
+  .oc-evidence li[data-missing] { color: var(--oc-muted, inherit); font-style: italic; }
+  .oc-dispersal-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--oc-space-1, 0.25rem);
+  }
+  .oc-dispersal-legend li { display: flex; align-items: center; gap: 6px; }
+  .oc-relations { margin: 0; }
+  .oc-relations dt { font-weight: 600; margin-block-start: var(--oc-space-2, 0.5rem); }
+  .oc-relations dd { margin-inline: 0; }
+  .oc-names { margin: 0; padding-inline-start: 1.25em; overflow-wrap: anywhere; }
+  .oc-names [aria-current="true"] { font-weight: 600; }
+  .oc-name-standing, .oc-name-note { color: var(--oc-muted, inherit); }
+  .oc-datings { margin: 0; }
+  .oc-datings dt { font-weight: 600; }
+  .oc-datings dd { margin-inline: 0; }
+  .oc-datings-calendar { margin-inline-end: 12px; }
+  .oc-datings dd[data-preferred] { font-weight: 600; }
+  .oc-datings-clash { color: var(--oc-warn, inherit); }
+  .oc-datings-confidence { color: var(--oc-muted, inherit); }
+  .oc-datings [data-clash]:is(dd) { border-inline-start: 2px solid var(--oc-warn, currentColor); padding-inline-start: var(--oc-space-2, 0.5rem); }
+
+  /* ---- FacetFilter ------------------------------------------------------------------------------------------ */
+  .oc-facet-filter fieldset {
+    margin: 0 0 var(--oc-space-3, 0.75rem);
+    padding: var(--oc-space-2, 0.5rem) var(--oc-space-3, 0.75rem);
+    border: 1px solid var(--oc-line-subtle, rgb(127 127 127 / 0.35));
+    border-radius: var(--oc-radius-small, 4px);
+    min-inline-size: 0;
+  }
+  .oc-facet-filter legend { padding-inline: var(--oc-space-1, 0.25rem); font-weight: 600; }
+  .oc-facet-option { display: flex; align-items: center; gap: var(--oc-space-2, 0.5rem); }
+  .oc-facet-option input { inline-size: 1.1em; block-size: 1.1em; accent-color: var(--oc-accent, auto); }
+  .oc-facet-option small { color: var(--oc-muted, inherit); }
+
+  /* ---- NameCard and its marks ------------------------------------------------------------------------------- */
+  .oc-name-card {
+    position: relative;
+    background: var(--oc-surface, transparent);
+    border: 1px solid var(--oc-line-subtle, rgb(127 127 127 / 0.35));
+    border-radius: var(--oc-radius, 8px);
+    padding: var(--oc-space-3, 0.75rem);
+    overflow-wrap: anywhere;
+  }
+  .oc-name-card-title { margin: 0; font-size: 1.15em; }
+  .oc-name-card-subtitle { font-weight: 400; font-size: 0.85em; color: var(--oc-muted, inherit); }
+  .oc-name-card-type { margin: 0; color: var(--oc-muted, inherit); }
+  .oc-name-card-list { margin: var(--oc-space-2, 0.5rem) 0 0; }
+  .oc-name-card-list dd { margin: 0; }
+  .oc-name-card-term { font-weight: 600; margin-block-start: var(--oc-space-2, 0.5rem); }
+  .oc-name-card-cite { color: var(--oc-muted, inherit); }
+  .oc-source-short { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+  /* compact: the terms stay for screen readers, the spacing tightens */
+  .oc-name-card[data-compact] { padding: var(--oc-space-2, 0.5rem); }
+  .oc-name-card[data-compact] .oc-name-card-title { font-size: 1em; }
+  .oc-name-card[data-compact] .oc-name-card-list { margin-block-start: var(--oc-space-1, 0.25rem); }
+  .oc-name-card[data-compact] .oc-name-card-term {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .oc-placement { white-space: nowrap; }
+  .oc-placement[data-nature="illustrative"] { color: var(--oc-illustrative, inherit); }
+  .oc-placement[data-basis="unverified"] { color: var(--oc-unverified, inherit); }
+  .oc-placement-glyph { display: inline-block; min-inline-size: 1em; text-align: center; }
+  .oc-placement-note, .oc-placement-description, .oc-placement-count { color: var(--oc-muted, inherit); }
+  .oc-placement-legend { list-style: none; margin: 0; padding: 0; }
+  .oc-verification { white-space: nowrap; color: var(--oc-ok, inherit); }
+  .oc-verification[data-verification="unverified"] { color: var(--oc-unverified, inherit); }
+  .oc-locator a { color: var(--oc-accent, LinkText); }
+  .oc-locator-kind { color: var(--oc-muted, inherit); }
+  .oc-locator-check { color: var(--oc-muted, inherit); cursor: help; }
+  .oc-time-relative { color: var(--oc-muted, inherit); }
+  .oc-eras { margin: 0; padding-inline-start: 1.5em; }
+  .oc-eras li[aria-current="true"] { font-weight: 600; color: var(--oc-accent, inherit); }
+  .oc-eras [role="button"] { display: inline-flex; align-items: center; cursor: pointer; }
+
+  /* ---- NestingDiagram: tints by depth from the surface and text tokens, a focus ring that shows ------------- */
+  .oc-nesting {
+    font-family: inherit;
+    color: var(--oc-text, inherit);
+    --oc-nesting-text: var(--oc-text, #111);
+    --oc-nesting-fill-0: color-mix(in srgb, var(--oc-text, #111) 5%, var(--oc-surface, #fff));
+    --oc-nesting-fill-1: color-mix(in srgb, var(--oc-text, #111) 11%, var(--oc-surface, #fff));
+    --oc-nesting-fill-2: color-mix(in srgb, var(--oc-text, #111) 17%, var(--oc-surface, #fff));
+    --oc-nesting-fill-3: color-mix(in srgb, var(--oc-text, #111) 23%, var(--oc-surface, #fff));
+    --oc-nesting-fill-4: color-mix(in srgb, var(--oc-text, #111) 29%, var(--oc-surface, #fff));
+  }
+  .oc-nesting-cell { outline: none; }
+  .oc-nesting-cell[data-clickable] { cursor: pointer; }
+  .oc-nesting-cell:focus-visible > :is(rect, path) { stroke: var(--oc-focus, Highlight); stroke-width: 3; }
+
+  /* ---- TimeAxis ---------------------------------------------------------------------------------------------- */
+  .oc-axis { color: var(--oc-muted, inherit); }
+  .oc-axis:focus-visible { outline: 2px solid var(--oc-focus, Highlight); outline-offset: 2px; }
+  .oc-axis-marker[data-clickable] { cursor: pointer; }
+
+  /* ---- MapPopup ---------------------------------------------------------------------------------------------- */
+  .oc-popup {
+    box-sizing: border-box;
+    max-inline-size: min(22rem, calc(100% - 1rem));
+    padding: var(--oc-space-2, 0.5rem) var(--oc-space-3, 0.75rem);
+    background: var(--oc-surface-raised, Canvas);
+    color: var(--oc-text, CanvasText);
+    border: 1px solid var(--oc-line-subtle, rgb(127 127 127 / 0.4));
+    border-radius: var(--oc-radius, 8px);
+    box-shadow: var(--oc-shadow, 0 2px 8px rgb(0 0 0 / 0.25));
+    font-size: 0.9em;
+    line-height: var(--oc-line-height, 1.4);
+    overflow-wrap: anywhere;
+    z-index: 5;
+  }
+
+  /* ---- Badge, StateMessage, Skeleton ------------------------------------------------------------------------- */
+  .oc-badge {
+    --oc-badge-color: var(--oc-muted, currentColor);
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.5em;
+    border: 1px solid var(--oc-badge-color);
+    border-radius: 999px;
+    color: var(--oc-badge-color);
+    font-size: 0.8em;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .oc-badge[data-tone="illustrative"] { --oc-badge-color: var(--oc-illustrative, currentColor); }
+  .oc-badge[data-tone="unverified"] { --oc-badge-color: var(--oc-unverified, currentColor); border-style: dashed; }
+  .oc-badge[data-tone="provisional"] { --oc-badge-color: var(--oc-warn, currentColor); }
+  .oc-badge[data-tone="estimate"] { --oc-badge-color: var(--oc-muted, currentColor); border-style: dotted; }
+
+  .oc-state {
+    display: grid;
+    justify-items: center;
+    gap: var(--oc-space-2, 0.5rem);
+    padding: var(--oc-space-4, 1rem);
+    text-align: center;
+    color: var(--oc-muted, inherit);
+  }
+  .oc-state[data-kind="error"] { color: var(--oc-danger, inherit); }
+  .oc-state-body { justify-self: stretch; }
+  .oc-state-action :is(button, a) { min-block-size: var(--oc-tap, 44px); display: inline-flex; align-items: center; }
+
+  .oc-skeleton { display: block; inline-size: 100%; }
+  .oc-skeleton[data-shape="text"] { display: flex; flex-direction: column; gap: 0.5em; }
+  .oc-skeleton-line, .oc-skeleton[data-shape="block"], .oc-skeleton[data-shape="circle"] {
+    display: block;
+    block-size: 1em;
+    border-radius: var(--oc-radius-small, 4px);
+    background: var(--oc-line-subtle, rgb(127 127 127 / 0.25));
+  }
+  .oc-skeleton[data-shape="block"] { block-size: 8rem; }
+  .oc-skeleton[data-shape="circle"] { inline-size: 2.5rem; block-size: 2.5rem; border-radius: 50%; }
+  .oc-skeleton-line[data-last] { inline-size: 60%; }
+  @media (prefers-reduced-motion: no-preference) {
+    .oc-skeleton-line, .oc-skeleton[data-shape="block"], .oc-skeleton[data-shape="circle"] { animation: oc-pulse 1.4s ease-in-out infinite; }
+  }
+  @keyframes oc-pulse { 50% { opacity: 0.45; } }
+
+  /* Print: the controls and placeholders are for a screen; a card or a claim stays on one page; a link shows its address. */
+  @media print {
+    .oc-ledger-controls, .oc-skeleton { display: none; }
+    .oc-ledger-card, .oc-name-card, .oc-evidence > li { break-inside: avoid; }
+    .oc-evidence a[href^="http"]::after { content: " <" attr(href) ">"; overflow-wrap: anywhere; font-size: 0.85em; }
+  }
+
+  /* Forced colours: borders and fills the system picks. */
+  @media (forced-colors: active) {
+    .oc-ledger-bar { border: 1px solid CanvasText; }
+    .oc-ledger-bar-value { background: Highlight; }
+    .oc-skeleton-line, .oc-skeleton[data-shape="block"], .oc-skeleton[data-shape="circle"] { background: GrayText; }
+  }
+}

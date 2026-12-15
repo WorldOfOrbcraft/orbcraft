@@ -26,10 +26,14 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     const pkg: {exports: Record<string, {types: string; import: string}>} = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'))
     // `./projections/*` stands for each projection of the catalogue; two of them are tried here.
     const ids = ['azimuthal-equal-area', 'mollweide']
-    for (const [name, target] of Object.entries(pkg.exports)) for (const id of name.includes('*') ? ids : ['']) {
+    // `./styles/*` (0.27.0) is a folder of CSS files: a string, checked below.
+    for (const [name, target] of Object.entries(pkg.exports).filter(([name]) => name !== './styles/*')) for (const id of name.includes('*') ? ids : ['']) {
       await access(join(packageDir, target.types.replace('*', id)))
       await access(join(packageDir, target.import.replace('*', id)))
     }
+    // The style sheets (0.27.0): `./styles/*` maps to `dist/styles/*`, which `sideEffects: ["*.css"]` keeps when a site imports them.
+    expect(pkg.exports['./styles/*']).toBe('./dist/styles/*')
+    for (const file of ['tokens', 'base', 'components', 'themes/parchment', 'themes/dark-scientific', 'themes/dark-terrain', 'themes/star-chart', 'themes/print']) await access(join(packageDir, 'dist/styles', file + '.css'))
     for (const dep of ['react', 'three', 'itowns']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
@@ -45,9 +49,9 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
       'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
-    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'data/geotiff', 'procedural']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'data/geotiff', 'procedural']
     const withTiles = ['integrations', 'integrations/tiles']
-    expect(Object.keys(pkg.exports).filter(name => name !== '.').map(name => name.slice(2)).sort())
+    expect(Object.keys(pkg.exports).filter(name => name !== '.' && name !== './styles/*').map(name => name.slice(2)).sort())
       .toEqual([...bare, ...withThree, ...withReact, ...withTiles].sort())
     const importSubpaths = (runtime: string, paths: string[]) => execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
       "for (const path of process.argv.slice(1)) await import('@dajiaohuang/orbcraft/' + path)", ...paths], {cwd: root})

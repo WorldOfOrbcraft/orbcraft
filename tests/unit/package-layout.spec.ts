@@ -41,7 +41,8 @@ function needed(file: string) {
 
 // An export with a `*` stands for one entry for each projection of the catalogue.
 const {extendedProjectionIds} = await import(pathToFileURL(join(root, 'src/core/projectionIds.ts')).href)
-const expanded = Object.entries(pkg.exports as Record<string, {types: string; import: string}>).flatMap(([name, target]) => name.includes('*')
+// `./styles/*` (0.27.0) is a folder of CSS files, a string; styles-0270.spec.ts checks it.
+const expanded = Object.entries(pkg.exports as Record<string, {types: string; import: string}>).filter(([, target]) => typeof target !== 'string').flatMap(([name, target]) => name.includes('*')
   ? extendedProjectionIds.map((id: string) => [name.replace('*', id), {types: target.types.replace('*', id), import: target.import.replace('*', id)}])
   : [[name, target]])
 
@@ -57,7 +58,7 @@ test('./projections/* names the 74 projections of the catalogue and nothing else
   const pattern = pkg.exports['./projections/*']
   expect(pattern).toEqual({types: './dist/types/projections/by-id/*.d.ts', import: './dist/projections/by-id/*.js'})
   // The only pattern: every other export names one file.
-  expect(Object.keys(pkg.exports).filter(name => name.includes('*'))).toEqual(['./projections/*'])
+  expect(Object.keys(pkg.exports).filter(name => name.includes('*'))).toEqual(['./projections/*', './styles/*'])
   const folder = join(dist, 'projections/by-id')
   expect(readdirSync(folder).filter(name => name.endsWith('.js')).map(name => name.slice(0, -3)).sort()).toEqual([...extendedProjectionIds].sort())
   expect(readdirSync(join(dist, 'types/projections/by-id')).map(name => name.replace(/\.d\.ts$/, '')).sort()).toEqual([...extendedProjectionIds].sort())

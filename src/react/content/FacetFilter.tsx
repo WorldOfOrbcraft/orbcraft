@@ -1,6 +1,7 @@
 import type {CSSProperties} from 'react'
 import {facetOptions, type FacetOptionsOptions, type FacetSelection, type SearchFacets} from '../../content/searchFacets'
 import type {LocalizedText} from '../../content/types'
+import {cx} from '../model/shared'
 
 export interface FacetFilterProps extends Omit<FacetOptionsOptions, 'language'> {
   /** The table `searchFacetsOf` built (`parseSearchFacets` of the JSON the search page loaded). */
@@ -27,10 +28,10 @@ export function FacetFilter({facets, selection, onChange, language = 'en', headi
     const now = (selection[facet] ?? []).filter(v => v !== value)
     onChange({...selection, [facet]: on ? [...now, value] : now})
   }
-  return <div className={`oc-facet-filter ${className ?? ''}`} style={style}>
+  return <div className={cx('oc-facet-filter', className)} style={style}>
     {groups.map(facet => <fieldset key={facet} data-facet={facet}>
       <legend>{headings?.[facet] ?? facet}</legend>
-      {choices.filter(choice => choice.facet === facet).map(choice => <label key={choice.value} style={{display: 'block'}}>
+      {choices.filter(choice => choice.facet === facet).map(choice => <label key={choice.value} className="oc-facet-option">
         <input type="checkbox" checked={(selection[facet] ?? []).includes(choice.value)} onChange={event => toggle(facet, choice.value, event.currentTarget.checked)} />
         {' '}{choice.label} <small>({choice.count})</small>
       </label>)}

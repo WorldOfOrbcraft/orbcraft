@@ -99,6 +99,14 @@ declare module '*/dist/react-model.js' {
   const entry: typeof import('../src/react/model/index')
   export = entry
 }
+declare module '*/dist/react-popup.js' {
+  const entry: typeof import('../src/react/MapPopup')
+  export = entry
+}
+declare module '*/dist/react-ui.js' {
+  const entry: typeof import('../src/react/ui/index')
+  export = entry
+}
 declare module '*/dist/react.js' {
   const entry: typeof import('../src/react/index')
   export = entry

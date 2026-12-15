@@ -35,6 +35,8 @@ export const RULES: readonly DuplicateRule[] = [
   // 0.27.0 lib-ui: one router (`./react/shell`) and one full-screen toggle, in place of the copy every site made.
   {concept: 'popstate router (use src/react/shell/nav navigate, usePath)', pattern: /addEventListener\(\s*['"]popstate['"]/, allowed: ['src/react/shell/nav.ts'], roots: ['src']},
   {concept: 'full-screen toggle (use src/react/mapUi/FullscreenButton)', pattern: /\.requestFullscreen\(/, allowed: ['src/react/mapUi/FullscreenButton.tsx'], roots: ['src']},
+  // 0.27.0: the React components join class names with one helper.
+  {concept: 'class name join (use src/react/cx cx)', pattern: /\.filter\(Boolean\)\.join\((?:' '|" ")\)/, allowed: ['src/react/cx.ts'], roots: ['src/react']},
   {concept: 'content-type table (use src/site/serve CONTENT_TYPES)', pattern: /['"]\.woff2['"]\s*:\s*['"]font\/woff2['"]/, allowed: ['src/site/serve.ts'], roots: ['src', 'tools', 'runtime/scripts']},
 ]
 

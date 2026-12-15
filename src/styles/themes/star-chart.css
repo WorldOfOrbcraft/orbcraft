@@ -1,0 +1,115 @@
+/*
+ * @dajiaohuang/orbcraft/styles/themes/star-chart.css (0.27.0)
+ *
+ * The `star-chart` preset: Ink-blue night with fine grid lines: charts of stars, routes and coordinates.
+ * It overrides tokens only (docs/styles-0270.md); it names no work and carries no work's colours or lettering.
+ * Switch it on with `data-oc-preset="star-chart"` on <html> (or on any element: it styles that element's subtree). Several
+ * presets can be loaded at once and swapped by changing the attribute. Light and dark follow the system or
+ * `data-oc-theme`, as in tokens.css. Put `data-oc-theme` on the same element as `data-oc-preset`.
+ * Layer `oc.tokens`: a site's own `:root { --oc-… }` wins without `!important`.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.tokens {
+  [data-oc-preset="star-chart"],
+  [data-oc-preset="star-chart"] [data-oc-theme="light"] {
+    color-scheme: light;
+
+    --oc-bg: #eef0f6;
+    --oc-surface: #ffffff;
+    --oc-surface-raised: #ffffff;
+    --oc-line: #a9b0cc;
+    --oc-line-subtle: #dde1ee;
+    --oc-text: #14182c;
+    --oc-muted: #4a5276;
+    --oc-accent: #3b4fb8;
+    --oc-accent-text: #ffffff;
+    --oc-danger: #b3261e;
+    --oc-warn: #7f5500;
+    --oc-ok: #1a6f45;
+    --oc-illustrative: #855500;
+    --oc-unverified: #6b4fa0;
+    --oc-focus: #3b4fb8;
+
+    --oc-radius: 6px;
+    --oc-radius-small: 3px;
+
+    --oc-map-bg: #e4e8f2;
+    --oc-map-ocean: #d3d9ea;
+    --oc-map-land: #bfc8e0;
+    --oc-map-stroke: #5a6590;
+    --oc-map-graticule: rgb(30 40 100 / 0.2);
+    --oc-map-label: #1a2040;
+    --oc-map-halo: rgb(255 255 255 / 0.8);
+    --oc-map-selected: #8a5a00;
+    --oc-map-hovered: #3b4fb8;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-oc-preset="star-chart"]:not([data-oc-theme="light"]) {
+      color-scheme: dark;
+
+      --oc-bg: #05070d;
+      --oc-surface: #0b0f1a;
+      --oc-surface-raised: #121829;
+      --oc-line: #3c4770;
+      --oc-line-subtle: #1a2036;
+      --oc-text: #dfe5f5;
+      --oc-muted: #8f9bbd;
+      --oc-accent: #9db4ff;
+      --oc-accent-text: #050a1a;
+      --oc-danger: #ff8a80;
+      --oc-warn: #ffd36b;
+      --oc-ok: #6fe0a0;
+      --oc-illustrative: #f2dba2;
+      --oc-unverified: #c3a9ff;
+      --oc-focus: #b8c8ff;
+
+      --oc-radius: 6px;
+      --oc-radius-small: 3px;
+
+      --oc-map-bg: #05070d;
+      --oc-map-ocean: #080b10;
+      --oc-map-land: #171b30;
+      --oc-map-stroke: rgb(150 170 210 / 0.45);
+      --oc-map-graticule: rgb(150 170 210 / 0.18);
+      --oc-map-label: #e6ebfa;
+      --oc-map-halo: rgb(5 7 13 / 0.85);
+      --oc-map-selected: #f2dba2;
+      --oc-map-hovered: #9ed3d9;
+    }
+  }
+  [data-oc-preset="star-chart"][data-oc-theme="dark"],
+  [data-oc-preset="star-chart"] [data-oc-theme="dark"] {
+    color-scheme: dark;
+
+    --oc-bg: #05070d;
+    --oc-surface: #0b0f1a;
+    --oc-surface-raised: #121829;
+    --oc-line: #3c4770;
+    --oc-line-subtle: #1a2036;
+    --oc-text: #dfe5f5;
+    --oc-muted: #8f9bbd;
+    --oc-accent: #9db4ff;
+    --oc-accent-text: #050a1a;
+    --oc-danger: #ff8a80;
+    --oc-warn: #ffd36b;
+    --oc-ok: #6fe0a0;
+    --oc-illustrative: #f2dba2;
+    --oc-unverified: #c3a9ff;
+    --oc-focus: #b8c8ff;
+
+    --oc-radius: 6px;
+    --oc-radius-small: 3px;
+
+    --oc-map-bg: #05070d;
+    --oc-map-ocean: #080b10;
+    --oc-map-land: #171b30;
+    --oc-map-stroke: rgb(150 170 210 / 0.45);
+    --oc-map-graticule: rgb(150 170 210 / 0.18);
+    --oc-map-label: #e6ebfa;
+    --oc-map-halo: rgb(5 7 13 / 0.85);
+    --oc-map-selected: #f2dba2;
+    --oc-map-hovered: #9ed3d9;
+  }
+}

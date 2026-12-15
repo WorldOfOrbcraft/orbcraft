@@ -1,0 +1,121 @@
+/*
+ * @dajiaohuang/orbcraft/styles/themes/print.css (0.27.0)
+ *
+ * The `print` preset: Plain black on white with a thin rule: a figure that photocopies and prints well.
+ * It overrides tokens only (docs/styles-0270.md); it names no work and carries no work's colours or lettering.
+ * Switch it on with `data-oc-preset="print"` on <html> (or on any element: it styles that element's subtree). Several
+ * presets can be loaded at once and swapped by changing the attribute. Light and dark follow the system or
+ * `data-oc-theme`, as in tokens.css. Put `data-oc-theme` on the same element as `data-oc-preset`.
+ * Layer `oc.tokens`: a site's own `:root { --oc-… }` wins without `!important`.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.tokens {
+  [data-oc-preset="print"],
+  [data-oc-preset="print"] [data-oc-theme="light"] {
+    color-scheme: light;
+
+    --oc-bg: #ffffff;
+    --oc-surface: #ffffff;
+    --oc-surface-raised: #ffffff;
+    --oc-line: #8a8578;
+    --oc-line-subtle: #cfcabd;
+    --oc-text: #111111;
+    --oc-muted: #47433a;
+    --oc-accent: #1f4e79;
+    --oc-accent-text: #ffffff;
+    --oc-danger: #9b1c1c;
+    --oc-warn: #7a4f00;
+    --oc-ok: #276221;
+    --oc-illustrative: #7a4f00;
+    --oc-unverified: #5b3f8c;
+    --oc-focus: #000000;
+
+    --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+    --oc-radius: 2px;
+    --oc-radius-small: 1px;
+    --oc-shadow: none;
+
+    --oc-map-bg: #ffffff;
+    --oc-map-ocean: #c9dbe6;
+    --oc-map-land: #e9e2cf;
+    --oc-map-stroke: #8a7f6a;
+    --oc-map-graticule: rgb(0 0 0 / 0.2);
+    --oc-map-label: #111111;
+    --oc-map-halo: rgb(255 255 255 / 0.9);
+    --oc-map-selected: #b8322a;
+    --oc-map-hovered: #1f4e79;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    [data-oc-preset="print"]:not([data-oc-theme="light"]) {
+      color-scheme: dark;
+
+      --oc-bg: #121212;
+      --oc-surface: #1a1a1a;
+      --oc-surface-raised: #222222;
+      --oc-line: #6b675c;
+      --oc-line-subtle: #34322d;
+      --oc-text: #f1efe8;
+      --oc-muted: #b5b0a3;
+      --oc-accent: #8fb8e0;
+      --oc-accent-text: #0a1420;
+      --oc-danger: #ff9a8a;
+      --oc-warn: #e3b341;
+      --oc-ok: #8fd07d;
+      --oc-illustrative: #e0b45a;
+      --oc-unverified: #c3a9ff;
+      --oc-focus: #ffffff;
+
+      --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+      --oc-radius: 2px;
+      --oc-radius-small: 1px;
+      --oc-shadow: none;
+
+      --oc-map-bg: #121212;
+      --oc-map-ocean: #243846;
+      --oc-map-land: #3b372c;
+      --oc-map-stroke: #8a8472;
+      --oc-map-graticule: rgb(255 255 255 / 0.18);
+      --oc-map-label: #f1efe8;
+      --oc-map-halo: rgb(0 0 0 / 0.8);
+      --oc-map-selected: #ff8a7a;
+      --oc-map-hovered: #8fb8e0;
+    }
+  }
+  [data-oc-preset="print"][data-oc-theme="dark"],
+  [data-oc-preset="print"] [data-oc-theme="dark"] {
+    color-scheme: dark;
+
+    --oc-bg: #121212;
+    --oc-surface: #1a1a1a;
+    --oc-surface-raised: #222222;
+    --oc-line: #6b675c;
+    --oc-line-subtle: #34322d;
+    --oc-text: #f1efe8;
+    --oc-muted: #b5b0a3;
+    --oc-accent: #8fb8e0;
+    --oc-accent-text: #0a1420;
+    --oc-danger: #ff9a8a;
+    --oc-warn: #e3b341;
+    --oc-ok: #8fd07d;
+    --oc-illustrative: #e0b45a;
+    --oc-unverified: #c3a9ff;
+    --oc-focus: #ffffff;
+
+    --oc-font-sans: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+    --oc-radius: 2px;
+    --oc-radius-small: 1px;
+    --oc-shadow: none;
+
+    --oc-map-bg: #121212;
+    --oc-map-ocean: #243846;
+    --oc-map-land: #3b372c;
+    --oc-map-stroke: #8a8472;
+    --oc-map-graticule: rgb(255 255 255 / 0.18);
+    --oc-map-label: #f1efe8;
+    --oc-map-halo: rgb(0 0 0 / 0.8);
+    --oc-map-selected: #ff8a7a;
+    --oc-map-hovered: #8fb8e0;
+  }
+}
