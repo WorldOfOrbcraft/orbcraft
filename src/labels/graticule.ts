@@ -112,6 +112,14 @@ export interface GraticuleRequestOptions {
    */
   limb?: number | false | {readonly centre: readonly [number, number]; readonly radius: number; readonly margin: number}
   /**
+   * Keep labels off the rim of a globe by its size on the canvas (0.27.0, hyborian: the degrees of `limb` leave labels
+   * on the rim, where a label's own width is what reaches over it): a label on a line is refused where its position
+   * lies farther from the visible disc's centre than this fraction of the disc's radius, read from the projection's
+   * clip angle and rotation. 0.88 keeps a globe's rim clear. A projection without a clip angle is not affected; labels
+   * at the canvas edge (`rim`) are not either. Default: no test.
+   */
+  disc?: number | false
+  /**
    * Keeps the lines as projected from call to call (0.19.0, #122): with the same `lines` and a d3 projection that
    * changed only its `translate` (a plane map dragged), the pixels of last time are moved instead of projected again.
    * Made by `graticuleProjectionCache()`, one per map.
@@ -267,6 +275,20 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
       }
     }
   }
+  // The rim (0.27.0): the disc's centre and radius in pixels, from the clip angle and the view's centre.
+  let rimX = 0, rimY = 0, rimR = Infinity
+  if (options.disc && options.disc > 0) {
+    const d3 = project as unknown as {clipAngle?: () => number | null; rotate?: () => number[]} & ((point: [number, number]) => [number, number] | null)
+    const clip = typeof d3.clipAngle === 'function' ? d3.clipAngle() : null
+    if (clip && typeof d3.rotate === 'function' && typeof d3 === 'function') {
+      const rotate = d3.rotate(), centre: [number, number] = [-rotate[0], -rotate[1]]
+      const from = d3(centre), north = centre[1] + Math.min(clip, 179.9)
+      // Due north from the centre by the clip angle: over the pole the point comes down the far side of the globe.
+      const edge = d3(north > 90 ? [centre[0] + 180, 180 - north] : [centre[0], north])
+      if (from && edge) {rimX = from[0]; rimY = from[1]; rimR = Math.hypot(edge[0] - from[0], edge[1] - from[1]) * options.disc}
+    }
+  }
+  const offRim = (x: number, y: number) => rimR < Infinity && Math.hypot(x - rimX, y - rimY) > rimR
   // Projected lines kept from the last call (#122): moved by the change of translate when nothing else changed.
   const cache = options.cache as CacheState | undefined
   let reuse = false, offsetX = 0, offsetY = 0
@@ -435,7 +457,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
           if (!(x === x && inside(x - w, y - h) && inside(x + w, y + h))) continue
           if (seen++ % stride) continue
           const [lon, lat] = coords[i]
-          if (offLimb(lon, lat) || crowded(lon, lat, x - shift, y)) continue
+          if (offLimb(lon, lat) || offRim(x - shift, y) || crowded(lon, lat, x - shift, y)) continue
           let away: number
           if (meridian && options.meridianLatitude !== undefined) away = Math.abs(lat - options.meridianLatitude) / 180
           else if (!meridian && options.parallelLongitude !== undefined) away = Math.abs(shorterTurn(options.parallelLongitude, lon)) / 180

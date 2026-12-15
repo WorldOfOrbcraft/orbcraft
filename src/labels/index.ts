@@ -14,7 +14,7 @@ export {graticuleLabelRequests, graticuleRuns, graticuleProjectionCache, type Gr
 // Text along curves and turned text (0.18.0): a box round each glyph (`LabelRequest.parts`), so the grid index serves.
 export {curvedLabelCandidates, glyphAdvances, drawGlyphs, type CurvedLabelCandidates, type CurvedLabelOptions, type DrawGlyphsOptions} from './curved'
 // River and range names from lines in the frame's positions (0.25.0).
-export {curvedLineLabelCandidates, type CurvedLabelLine, type CurvedLineLabelOptions} from './curved'
+export {curvedLineLabelCandidates, smoothRun, type CurvedLabelLine, type CurvedLineLabelOptions} from './curved'
 // Labels across the frames of a gesture (0.19.0, #122, #148): the last layout kept, only what moved in, out or changed
 // laid out again; cheaper modes while interacting. Fallbacks before a label is given up (#118). Region names from the
 // part of a region on the canvas (#152).
@@ -31,4 +31,4 @@ export {regionAnchorRadius} from './regions'
 // Names of areas without a region painter, names along lines in one step, and placed labels for SVG and the DOM (0.26.0).
 export {addAreaLabels, areaLabelAnchors, type AreaLabelItem, type AreaLabelOptions, type AreaLabelSource} from './areas'
 export {addCurvedLineLabels, drawCurvedLabel, type CurvedNameItem, type CurvedNameOptions, type CurvedNameSource, type CurvedLabelStyle} from './curvedNames'
-export {svgLabel, svgCurvedLabel, type SvgLabel, type SvgLabelOptions, type SvgGlyph, type SvgCurvedLabel} from './svg'
+export {svgLabel, svgCurvedLabel, svgLabelPaint, type SvgLabelPaint, type SvgLabel, type SvgLabelOptions, type SvgGlyph, type SvgCurvedLabel} from './svg'

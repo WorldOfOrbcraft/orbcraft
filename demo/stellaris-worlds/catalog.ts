@@ -1,6 +1,6 @@
-import type {StellarisGeometryRecipe, StellarisStellarRecipe} from '../../three/recipes'
-import type {GasSettings} from '../../procedural'
-import type {TerrainRecipe} from '../../terrain/procedural'
+import type {StellarisGeometryRecipe, StellarisStellarRecipe} from '../../src/three/recipes'
+import type {GasSettings} from '../../src/procedural'
+import type {TerrainRecipe} from '../../src/terrain/procedural'
 
 export const stellarisSource = {
   version: '4.5.2',

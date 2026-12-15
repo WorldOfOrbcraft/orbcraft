@@ -63,6 +63,14 @@ declare module '*/dist/overlays-pick.js' {
   const entry: typeof import('../src/overlays/pick')
   export = entry
 }
+declare module '*/dist/labels.js' {
+  const entry: typeof import('../src/labels/index')
+  export = entry
+}
+declare module '*/dist/themes.js' {
+  const entry: typeof import('../src/overlays/theme')
+  export = entry
+}
 declare module '*/dist/overlays.js' {
   const entry: typeof import('../src/overlays/index')
   export = entry

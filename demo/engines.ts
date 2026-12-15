@@ -1,5 +1,5 @@
 import {mountCesium, mountMapLibre, mountOpenGlobus, mountITowns, mountProcedural, mountThreeGlobe, type ExternalBackend} from '../src/integrations'
-import {worldPacks} from '../src/worlds'
+import {worldPacks} from './world-packs'
 import type {QualityPreset} from '../src'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import 'cesium/Build/Cesium/Widgets/widgets.css'

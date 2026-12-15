@@ -1,10 +1,8 @@
-import {definePlanet} from '../../core/types'
-import type {ScalarLayer} from '../../core/scene'
-import type {WorldProject} from '../../editor/project'
-import type {GasSettings} from '../../procedural'
-import type {ElevationGrid} from '../../terrain/grid'
-import {generateTerrain} from '../../terrain/procedural'
-import type {WorldPack} from '..'
+import type {ScalarLayer} from '../../src/core/scene'
+import type {WorldProject} from '../../src/editor/project'
+import type {GasSettings} from '../../src/procedural'
+import type {ElevationGrid} from '../../src/terrain/grid'
+import {terrainSurfaceLayer, terrainWorld, type WorldPack} from '../../src/worlds'
 import type {StellarisLocale} from './localisation'
 import {stellarisClasses, stellarisDisplayName, stellarisSource, type StellarisClass, type StellarisClassId, type StellarisGeometryRecipe, type StellarisStellarRecipe, type StellarisTerrainRecipe} from './catalog'
 
@@ -48,32 +46,15 @@ function sourceNote(entry: StellarisClass): string {
 }
 
 function createTerrainProject(entry: StellarisClass, recipe: StellarisTerrainRecipe, seed: number, width: number, locale?: StellarisLocale): WorldProject {
-  const terrain = generateTerrain({
-    seed, width, height: (width + 1) / 2, frequency: recipe.frequency,
-    amplitudeM: recipe.amplitudeM, oceanBiasM: recipe.oceanBiasM,
-  })
-  const id = `stellaris-${entry.id}`
-  const name = stellarisDisplayName(entry.id, locale)
-  return {
-    version: 1,
-    name,
-    planet: definePlanet({id, name, radiusM: recipe.radiusM, coordinates: 'body-fixed-east-north-degrees'}),
-    camera: {longitude: 0, latitude: 0, zoom: 1.7},
-    terrain,
-    layers: [],
-    notes: sourceNote(entry),
-    referenceUrls: [entry.sourceUrl, stellarisSource.indexUrl],
-    settings: {backend: 'three', projection: 'orthographic', lod: 'sphere', seaLevelM: 0, exaggeration: 1,
-      seed, scalar: false, classes: false, timeMyr: 0, drift: false},
-  }
+  return terrainWorld({id: `stellaris-${entry.id}`, name: stellarisDisplayName(entry.id, locale), seed, recipe, width, notes: sourceNote(entry),
+    referenceUrls: [entry.sourceUrl, stellarisSource.indexUrl]}).project
 }
 
 /** Recreate the original palette layer against an edited or restored project grid. */
 export function stellarisSurfaceLayer(id: StellarisClassId, grid: ElevationGrid): ScalarLayer {
   const recipe = byId.get(id)?.recipe
   if (recipe?.kind !== 'terrain') throw new RangeError(`No Stellaris terrain palette for ${id}`)
-  const {amplitudeM, oceanBiasM, palette} = recipe
-  return {id, kind: 'scalar', grid, domain: [-amplitudeM - oceanBiasM, amplitudeM - oceanBiasM], palette, opacity: 1}
+  return terrainSurfaceLayer(id, grid, recipe)
 }
 
 export function createStellarisWorld(id: StellarisClassId, options: StellarisWorldOptions = {}): StellarisWorld {

@@ -163,28 +163,6 @@ console.log(state.features.length)
 
 `fantasyWorldPacks`
 
-<a id="worlds-stellaris"></a>
-
-### `@dajiaohuang/orbcraft/worlds/stellaris`
-
-创建类别预览、查询覆盖和来源。宿主自行提供有权使用的素材。
-
-`stellarisSurfaceLayer(id: StellarisClassId, grid: ElevationGrid): ScalarLayer`
-
-<details><summary>展开 20 个导出名称</summary>
-
-**运行时**
-
-`createStellarisWorld`、`stellarisClasses`、`stellarisCoverage`、`stellarisDisplayName`、`stellarisLocales`、`stellarisNameSource`、`stellarisSource`、`stellarisSurfaceLayer`、`stellarisWorldPacks`
-
-**仅类型**
-
-`StellarisClass`、`StellarisClassId`、`StellarisGasRecipe`、`StellarisGeometryRecipe`、`StellarisGroup`、`StellarisLocale`、`StellarisRecipe`、`StellarisStellarRecipe`、`StellarisTerrainRecipe`、`StellarisWorld`
-
-`StellarisWorldOptions`
-
-</details>
-
 <a id="procedural"></a>
 
 ### `@dajiaohuang/orbcraft/procedural`
