@@ -130,7 +130,7 @@ describe('world packs from outlines (0.27.0)', () => {
     expect([coloured.stroke, coloured.fill]).toEqual(['#111', '#22222280'])
   })
 
-  test('the library holds only original packs besides the stellaris ones', () => {
+  test('the library holds only original packs', () => {
     expect(worldPacks.map(p => p.id).slice(0, 2)).toEqual(['pelagos', 'two-seas'])
     expect(JSON.stringify(worldPacks.slice(0, 2).map(p => p.create()))).not.toMatch(/azeroth|warhammer|warcraft/i)
   })

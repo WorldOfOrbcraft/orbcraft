@@ -7,7 +7,6 @@ playwright-report/
 public/cesium/
 artifacts/perf/test-results*/
 /public/packs/projects.json
-/.local/stellaris-assets/
 /.local/
 /scratchpad/
 /*.tgz
@@ -22,7 +21,6 @@ artifacts/perf/test-results*/
 /public/packs/solar/mpcorb/browse.mjs
 /public/packs/solar/mpcorb/lookup.js
 /public/packs/solar/sbdb/browse.mjs
-/public/packs/stellaris/gaia-variations.mjs
 /scripts/assets.mjs
 /scripts/dependency-root.mjs
 /scripts/install-data-release.mjs
