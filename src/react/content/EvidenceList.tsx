@@ -1,20 +1,26 @@
 import type {CSSProperties} from 'react'
 import {formatLocator, localized, tallyLinks, type ClaimIndex} from '../../content/evidence'
+import {claimNatureLabel} from '../../content/names'
+import type {ContentRegistry} from '../../content/registry'
 import {routeDash} from '../../overlays/routeStyle'
 import type {Claim, LocalizedText, RouteStatus} from '../../content/types'
 
 const relationLabels = {
-  en: {supports: 'supports', contradicts: 'contradicts', contextualizes: 'context', scientific: 'scientific', editorial: 'editorial', illustrative: 'illustrative'},
-  zh: {supports: '支持', contradicts: '反对', contextualizes: '背景', scientific: '科学', editorial: '编辑设定', illustrative: '示意'},
+  en: {supports: 'supports', contradicts: 'contradicts', contextualizes: 'context'},
+  zh: {supports: '支持', contradicts: '反对', contextualizes: '背景'},
 }
 
-export function ClaimBadge({claim, language = 'en'}: {claim: Claim; language?: keyof LocalizedText}) {
-  const t = relationLabels[language === 'zh' ? 'zh' : 'en']
+/**
+ * A claim's nature and confidence. The nature reads from `CLAIM_NATURE_LABELS` of `./content` (0.25.0), with a
+ * profile's words when `registry` has them (`relabel.claimNatures`); `natureLabel` replaces it outright.
+ */
+export function ClaimBadge({claim, language = 'en', registry, natureLabel}: {claim: Claim; language?: keyof LocalizedText; registry?: Pick<ContentRegistry, 'relabel'>; natureLabel?: string}) {
+  const nature = natureLabel ?? claimNatureLabel(claim.nature, language, registry)
   const tally = tallyLinks(claim.links)
   return <span className="oc-claim-badge" data-nature={claim.nature} data-confidence={claim.confidence}
-    title={`${t[claim.nature]} · ${claim.confidence} · ${tally.supports}/${tally.contradicts}/${tally.contextualizes}`}
+    title={`${nature} · ${claim.confidence} · ${tally.supports}/${tally.contradicts}/${tally.contextualizes}`}
     style={{fontSize: '0.8em', padding: '0 4px', borderRadius: 3, border: '1px solid currentColor', opacity: 0.85}}>
-    {t[claim.nature]} · {claim.confidence}
+    {nature} · {claim.confidence}
   </span>
 }
 
@@ -22,22 +28,28 @@ export interface EvidenceListProps {
   claimIds: readonly string[]
   index: ClaimIndex
   language?: keyof LocalizedText
+  /** 0.25.0: a profile's words for claim natures (`relabel.claimNatures`). */
+  registry?: Pick<ContentRegistry, 'relabel'>
   className?: string
   style?: CSSProperties
 }
-/** Claims with their sources, relations and locators, in the order given. Unknown ids are listed as missing. */
-export function EvidenceList({claimIds, index, language = 'en', className, style}: EvidenceListProps) {
+/**
+ * Claims with their sources, relations and locators, in the order given. Unknown ids are listed as missing. A link's
+ * pages, table and figure show; a locator in the one-line string shorthand (0.25.0) shows as written (an object
+ * locator needs `LocatorCite` of `./react/model`).
+ */
+export function EvidenceList({claimIds, index, language = 'en', registry, className, style}: EvidenceListProps) {
   const t = relationLabels[language === 'zh' ? 'zh' : 'en']
   return <ol className={`oc-evidence ${className ?? ''}`} style={style}>
     {claimIds.map(id => {
       const claim = index.claims.get(id)
       if (!claim) return <li key={id} data-missing>{id}</li>
       return <li key={id} id={`claim-${id}`}>
-        <p style={{margin: '2px 0'}}>{localized(claim.statement, language)} <ClaimBadge claim={claim} language={language} /></p>
+        <p style={{margin: '2px 0'}}>{localized(claim.statement, language)} <ClaimBadge claim={claim} language={language} registry={registry} /></p>
         <ul>{claim.links.map((link, i) => {
           const source = index.sources.get(link.sourceId)
           const href = source?.doi ? `https://doi.org/${source.doi}` : source?.url
-          const locator = formatLocator(link)
+          const locator = formatLocator(link) || (typeof link.locator === 'string' ? link.locator : '')
           return <li key={i} data-relation={link.relation}>
             <small>[{t[link.relation]}]</small>{' '}
             {href ? <a href={href} target="_blank" rel="noreferrer">{source?.title ?? link.sourceId}</a> : <span>{source?.title ?? link.sourceId}</span>}

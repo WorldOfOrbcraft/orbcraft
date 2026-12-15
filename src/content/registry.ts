@@ -104,7 +104,7 @@ export interface FieldValidator {
  * languages keeps the others: `{region: {en: 'state, province or region'}}` keeps the Chinese 「地区级」. Every lookup
  * with the registry reads the new words (`placementBasis`, `placementLabel`, `precisionLabel`, `formatPlacement`,
  * `placementPrecisions`, `locatorKind`, `PlacementBadge`, `placementBases`, `nameStandingLabel`,
- * `nameVerificationLabel`, `NameList` and `NameCard` given the registry).
+ * `nameVerificationLabel`, `NameList` and `NameCard` given the registry; 0.25.0 `claimNatureLabel`, `ClaimBadge`).
  */
 export interface ProfileRelabel {
   placementBases?: Readonly<Record<string, Partial<LocalizedText>>>
@@ -112,6 +112,8 @@ export interface ProfileRelabel {
   locatorKinds?: Readonly<Record<string, Partial<LocalizedText>>>
   nameStandings?: Readonly<Record<string, Partial<LocalizedText>>>
   nameVerifications?: Readonly<Record<string, Partial<LocalizedText>>>
+  /** 0.25.0: words for `Claim.nature` (`CLAIM_NATURE_LABELS`, `claimNatureLabel`, `ClaimBadge`). */
+  claimNatures?: Readonly<Record<string, Partial<LocalizedText>>>
 }
 /** The profiles' `relabel` merged in order (0.24.0); a later profile's words for an id and language win. */
 export type RegistryRelabel = Readonly<ProfileRelabel>

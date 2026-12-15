@@ -86,10 +86,10 @@ export const verificationFacet: FacetDefinition = {
   name: 'verification',
   entity: e => (e.names ?? []).map(n => n.verification).filter((v): v is NonNullable<typeof v> => typeof v === 'string'),
 }
-/** `locator`: the locator kinds of the links of an item's claims (`book`, `game`, `page`, …). */
-export const locatorFacet: FacetDefinition = /* @__PURE__ */ claimFacet('locator', claims => claims.flatMap(c => c.links.map(l => l.locator?.kind).filter((k): k is string => typeof k === 'string')))
+/** `locator`: the locator kinds of the links of an item's claims (`book`, `game`, `page`, …; a string locator is a `note`, 0.25.0). */
+export const locatorFacet: FacetDefinition = /* @__PURE__ */ claimFacet('locator', claims => claims.flatMap(c => c.links.map(l => typeof l.locator === 'string' ? 'note' : l.locator?.kind).filter((k): k is string => typeof k === 'string')))
 /** `checked`: `yes` when a locator of the item's claims was checked in the source, `no` when one was listed and not checked. */
-export const checkedFacet: FacetDefinition = /* @__PURE__ */ claimFacet('checked', claims => claims.flatMap(c => c.links.flatMap(l => l.locator?.checked === undefined ? [] : [l.locator.checked ? 'yes' : 'no'])))
+export const checkedFacet: FacetDefinition = /* @__PURE__ */ claimFacet('checked', claims => claims.flatMap(c => c.links.flatMap(l => typeof l.locator !== 'object' || l.locator.checked === undefined ? [] : [l.locator.checked ? 'yes' : 'no'])))
 /** `nature`: the natures of an item's claims (`scientific`, `editorial`, `illustrative`), kept apart as the model keeps them. */
 export const natureFacet: FacetDefinition = /* @__PURE__ */ claimFacet('nature', claims => claims.map(c => c.nature))
 /** `realm`: `realm` for entities that are realms off the map. */

@@ -31,7 +31,7 @@ test('each component of /react/model brings only its own code', async () => {
   const sizes: Record<string, number> = {}
   for (const [symbols, keeps] of [
     [['PlacementBadge'], ['placement']], [['VerificationMark'], ['verification']], [['LocatorCite'], ['locator']],
-    [['NameCard'], ['card', 'placement', 'verification']], [['TimeText'], ['time']], [['EraList'], ['eras']], [['NestingDiagram'], ['nesting']],
+    [['NameCard'], ['card', 'placement', 'verification', 'locator']], [['TimeText'], ['time']], [['EraList'], ['eras']], [['NestingDiagram'], ['nesting']],
   ] as const) {
     const code = await bundle('./react/model', symbols)
     for (const [name, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} has ${name}`).toBe((keeps as readonly string[]).includes(name))

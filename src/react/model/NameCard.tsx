@@ -1,7 +1,9 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {NAME_STANDING_LABELS, NAME_STANDINGS, nameStandingLabel} from '../../content/names'
+import {sourcePointers} from '../../content/model'
 import type {ContentRegistry} from '../../content/registry'
-import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from '../../content/types'
+import type {Claim, ContentEntity, LocalizedText, NameRecord, NameStanding, SourceRecord} from '../../content/types'
+import {LocatorCite} from './Locator'
 import {PlacementBadge} from './Placement'
 import {cx, say, type Lang} from './shared'
 import {VerificationMark} from './Verification'
@@ -11,15 +13,27 @@ export const nameCardLabels = {
   places: {en: 'Placed', zh: '位置'},
   realm: {en: 'Realm', zh: '界域'},
   level: {en: 'level', zh: '层'},
+  /** 0.25.0: the heading of the source pointers (`cites`). */
+  cites: {en: 'Sources', zh: '出处'},
   /** `NAME_STANDING_LABELS` of `./content` (0.23.0; the same object). */
   standing: NAME_STANDING_LABELS as Record<NameStanding, LocalizedText>,
 }
 
 export interface NameCardProps {
-  entity: Pick<ContentEntity, 'ref' | 'type' | 'name' | 'names' | 'places' | 'realm'>
+  entity: Pick<ContentEntity, 'ref' | 'type' | 'name' | 'names' | 'places' | 'realm'> & Partial<Pick<ContentEntity, 'cites' | 'claims'>>
   language?: Lang
-  /** Placement bases a profile adds, and (0.24.0) the profiles' wording of bases, standings and verifications. */
-  registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>
+  /** Placement bases and (0.25.0) locator kinds a profile adds, and (0.24.0) the profiles' wording of bases, standings and verifications. */
+  registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'> & Partial<Pick<ContentRegistry, 'locatorKinds'>>
+  /**
+   * 0.25.0: show where the entity is found in its sources (`sourcePointers`: the entity's own `cites`, its names'
+   * `cites` and, with `claims`, the located links of its claims), each as the source's title and `LocatorCite`. A
+   * locator may be the one-line string shorthand. Default true; nothing shows for an entity without pointers.
+   */
+  showCites?: boolean
+  /** 0.25.0: the pack's sources, for the titles of the pointers (else the source id shows). */
+  sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]
+  /** 0.25.0: the claims (an index or the pack's list) whose located links are pointers too. */
+  claims?: ReadonlyMap<string, Claim> | readonly Claim[]
   /** The type's label ("City"); default none. */
   typeLabel?: ReactNode
   /** Heading level of the name, 2–6. Default 3. */
@@ -47,17 +61,19 @@ const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standi
  * if it is one. It never shows `summary` or `body`: a names-only site renders the same card whatever the pack holds.
  * An `<article>` labelled by its heading; each name carries its own `lang`.
  */
-export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
+export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, showCites = true, sources, claims, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
   const words = {...nameCardLabels, ...labels}
   const id = `oc-card-${entity.ref.replace(/[^A-Za-z0-9_-]/g, '_')}`
   const Heading = `h${headingLevel}` as 'h3'
   const title = say(entity.name, language) ?? entity.ref
   const names = (entity.names ?? []).map((name, i) => ({name, i})).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i)
   const places = showPlaces ? entity.places ?? [] : []
+  const pointers = showCites ? sourcePointers({cites: entity.cites, names: entity.names, claims: entity.claims ?? [], places: entity.places}, claims) : []
+  const sourceOf = (id: string) => !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === id) : (sources as ReadonlyMap<string, SourceRecord>).get(id)
   return <article className={cx('oc-name-card', className)} aria-labelledby={id} data-ref={entity.ref} data-type={entity.type} style={style}>
     <Heading id={id} style={{margin: 0}}>{href ? <a href={href}>{title}</a> : title}</Heading>
     {typeLabel !== undefined && <p className="oc-name-card-type" style={{margin: 0}}>{typeLabel}</p>}
-    {(names.length > 0 || places.length > 0 || entity.realm) && <dl style={{margin: 0}}>
+    {(names.length > 0 || places.length > 0 || entity.realm || pointers.length > 0) && <dl style={{margin: 0}}>
       {names.length > 0 && <><dt>{say(words.names, language)}</dt>
         {names.map(({name, i}) => <dd key={i} data-standing={name.standing} data-verification={name.verification} style={{margin: 0}}>
           <span lang={name.language}>{name.text}</span>{' '}
@@ -76,6 +92,12 @@ export function NameCard({entity, language = 'en', registry, typeLabel, headingL
       {entity.realm && <><dt>{say(words.realm, language)}</dt><dd style={{margin: 0}} data-relation={entity.realm.relation}>
         {entity.realm.relation ?? ''}{entity.realm.relation && entity.realm.within ? ' ' : ''}{entity.realm.within && (renderRef ? renderRef(entity.realm.within) : entity.realm.within)}
         {!entity.realm.relation && !entity.realm.within && '—'}</dd></>}
+      {pointers.length > 0 && <><dt>{say(words.cites, language)}</dt>
+        {pointers.map((pointer, i) => <dd key={i} className="oc-name-card-cite" data-source={pointer.source} data-pointer={pointer.from} style={{margin: 0}}>
+          {sourceOf(pointer.source)?.title ?? pointer.source}
+          {pointer.locator !== undefined && <>{language === 'zh' ? '，' : ', '}<LocatorCite locator={pointer.locator} language={language} registry={registry as Pick<ContentRegistry, 'locatorKinds' | 'relabel'> | undefined} /></>}
+        </dd>)}
+      </>}
     </dl>}
     {children}
   </article>

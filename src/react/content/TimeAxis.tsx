@@ -4,7 +4,18 @@ import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../conte
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
 
-export interface TimeAxisMarker {id: string; older: number; younger: number; label?: string; color?: string; lane?: string}
+export interface TimeAxisMarker {
+  id: string
+  older: number
+  younger: number
+  label?: string
+  color?: string
+  lane?: string
+  /** 0.25.0: a link (an anchor on the page, `#event-id`); the marker is drawn inside an `<a>`. */
+  href?: string
+  /** 0.25.0: drawn faint (`data-muted`, opacity 0.45): an approximate or disputed time. */
+  muted?: boolean
+}
 export interface TimeAxisProps {
   window: TimeWindow
   onWindowChange?: (window: TimeWindow) => void
@@ -24,6 +35,21 @@ export interface TimeAxisProps {
   bandHeight?: number
   laneHeight?: number
   minBandPixels?: number
+  /**
+   * 0.25.0: tick values on the axis (`calendarTicks(axis, window, {step: 15})` for round years), in place of evenly
+   * spaced ones; those outside the window are left out.
+   */
+  ticks?: readonly number[]
+  /**
+   * 0.25.0: markers of a lane that overlap go to rows of their own, up to this many rows (`true`: 4), each row
+   * `laneHeight` high; a marker that fits no row goes to the row that frees first. Default 1 row (markers overlap).
+   */
+  stackMarkers?: boolean | number
+  /**
+   * 0.25.0: a strip that does not move: no wheel, drag, keys or cursor, `role="img"` (the markers stay clickable), and
+   * touch scrolls the page. For a fixed span such as 1990–2080 (`windowOfYears`).
+   */
+  fixed?: boolean
   className?: string
   style?: CSSProperties
   ariaLabel?: string
@@ -73,15 +99,41 @@ export function TimeAxis(props: TimeAxisProps) {
     return byLane
   }, [props.markers])
   const lanes = useMemo(() => [...laneMarkers.keys()], [laneMarkers])
+  const maxRows = props.stackMarkers === true ? 4 : Math.max(1, Math.floor(Number(props.stackMarkers) || 1))
+  // Visible markers of each lane with their pixel span and row: first fit by start, else the row that frees first.
+  const laneRows = useMemo(() => lanes.map(lane => {
+    const placed = laneMarkers.get(lane)!.filter(m => m.older >= window.younger && m.younger <= window.older).map(m => {
+      const a = Math.max(0, timeToUnit(Math.min(m.older, window.older), window, mapping) * width)
+      const b = Math.min(width, timeToUnit(Math.max(m.younger, window.younger), window, mapping) * width)
+      return {marker: m, a, w: Math.max(3, b - a), row: 0}
+    })
+    if (maxRows === 1) return {placed, rows: 1}
+    const ends: number[] = []
+    for (const item of [...placed].sort((p, q) => p.a - q.a)) {
+      let row = ends.findIndex(end => end + 2 <= item.a)
+      if (row < 0) row = ends.length < maxRows ? ends.length : ends.indexOf(Math.min(...ends))
+      item.row = row
+      ends[row] = Math.max(ends[row] ?? -Infinity, item.a + item.w)
+    }
+    return {placed, rows: Math.max(1, ends.length)}
+  }), [lanes, laneMarkers, maxRows, window, width, mapping.mode, mapping.knee, mapping.origin])
   const bandRows = groups.reduce((n, g) => n + g.ranks.length, 0)
-  const ticksTop = bandRows * bandHeight + lanes.length * laneHeight
+  const ticksTop = bandRows * bandHeight + laneRows.reduce((n, lane) => n + lane.rows, 0) * laneHeight
   const height = ticksTop + 22
   const x = (bp: number) => timeToUnit(bp, window, mapping) * width
   const ageAt = (px: number) => unitToTime(px / width, window, mapping)
+  const given = props.ticks
   const ticks = useMemo(() => {
+    if (given) return given.filter(t => t <= window.older && t >= window.younger)
     const count = Math.max(2, Math.floor(width / 110))
     return Array.from({length: count + 1}, (_, i): number => unitToTime(i / count, window, mapping))
-  }, [window, width, mapping.mode, mapping.knee, mapping.origin])
+  }, [given, window, width, mapping.mode, mapping.knee, mapping.origin])
+  // Where each tick label hangs from its tick: evenly spaced ticks put the ends inward; given ticks do so only at the edges.
+  const anchors = useMemo(() => ticks.map((t, i): 'start' | 'middle' | 'end' => {
+    if (!given) return i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'
+    const at = timeToUnit(t, window, mapping) * width
+    return at < 24 ? 'start' : at > width - 24 ? 'end' : 'middle'
+  }), [ticks, given, window, width, mapping.mode, mapping.knee, mapping.origin])
   // Tick labels; null where a label would run into its neighbour (long calendar labels, narrow
   // axes). The two end labels are placed first. Widths are estimated for the 10 px text.
   const tickLabels = useMemo(() => {
@@ -89,7 +141,7 @@ export function TimeAxis(props: TimeAxisProps) {
     const boxes = texts.map((text, i) => {
       const w = tickLabelWidth(text)
       const at = Math.min(width - 2, Math.max(2, timeToUnit(ticks[i], window, mapping) * width))
-      return i === 0 ? [at, at + w] : i === texts.length - 1 ? [at - w, at] : [at - w / 2, at + w / 2]
+      return anchors[i] === 'start' ? [at, at + w] : anchors[i] === 'end' ? [at - w, at] : [at - w / 2, at + w / 2]
     })
     const kept = [0]
     for (let i = 1; i < texts.length; i++) {
@@ -98,13 +150,14 @@ export function TimeAxis(props: TimeAxisProps) {
       if (free()) kept.push(i)
     }
     return texts.map((text, i) => kept.includes(i) ? text : null)
-  }, [ticks, props.axis, language, width, window, mapping.mode, mapping.knee, mapping.origin])
+  }, [ticks, anchors, props.axis, language, width, window, mapping.mode, mapping.knee, mapping.origin])
 
   // React attaches wheel listeners as passive, so preventDefault there cannot keep the page from
   // scrolling; the listener goes on the element itself, reading this render's values.
   const svg = useRef<SVGSVGElement>(null)
+  const fixed = !!props.fixed
   const onWheel = (event: WheelEvent) => {
-    if (!props.onWindowChange) return
+    if (!props.onWindowChange || fixed) return
     const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect()
     const next = zoomWindow(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), mapping, props.limits)
     if (next.older === window.older && next.younger === window.younger) return
@@ -121,6 +174,7 @@ export function TimeAxis(props: TimeAxisProps) {
     return () => element.removeEventListener('wheel', listener)
   }, [])
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (fixed) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = {x: event.clientX, window, moved: false}
   }
@@ -142,11 +196,12 @@ export function TimeAxis(props: TimeAxisProps) {
 
   let row = 0
   return (
-    <svg ref={svg} className={props.className} style={{display: 'block', touchAction: 'none', userSelect: 'none', ...props.style}} width={width} height={height}
-      role="slider" aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={props.cursor} aria-valuetext={props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)}
-      tabIndex={0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
+    <svg ref={svg} className={props.className} style={{display: 'block', touchAction: fixed ? undefined : 'none', userSelect: 'none', ...props.style}} width={width} height={height}
+      role={fixed ? 'img' : 'slider'} aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={fixed ? undefined : props.cursor}
+      aria-valuetext={fixed || props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)} data-fixed={fixed || undefined}
+      tabIndex={fixed ? undefined : 0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
       onKeyDown={event => {
-        if (!props.onWindowChange) return
+        if (!props.onWindowChange || fixed) return
         if (event.key === 'ArrowLeft') props.onWindowChange(panWindow(window, -0.1, mapping, props.limits))
         else if (event.key === 'ArrowRight') props.onWindowChange(panWindow(window, 0.1, mapping, props.limits))
         else if (event.key === '+' || event.key === '=') props.onWindowChange(zoomWindow(window, props.cursor ?? (window.older + window.younger) / 2, 1.5, mapping, props.limits))
@@ -167,23 +222,25 @@ export function TimeAxis(props: TimeAxisProps) {
         </g>
       }))}
       {lanes.map((lane, i) => {
-        const y = bandRows * bandHeight + i * laneHeight
+        let y = bandRows * bandHeight
+        for (let k = 0; k < i; k++) y += laneRows[k].rows * laneHeight
         return <g key={lane || 'markers'} data-lane={lane}>
-          {laneMarkers.get(lane)!.filter(m => m.older >= window.younger && m.younger <= window.older).map(m => {
-            const a = Math.max(0, x(Math.min(m.older, window.older))), b = Math.min(width, x(Math.max(m.younger, window.younger)))
+          {laneRows[i].placed.map(({marker: m, a, w, row}) => {
             const selected = props.selectedMarker === m.id
-            return <rect key={m.id} x={a} y={y + 2} width={Math.max(3, b - a)} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
-              stroke={selected ? 'var(--oc-axis-selected, #fff)' : 'none'} strokeWidth={1.5} style={{cursor: props.onMarkerSelect ? 'pointer' : undefined}}
+            const rect = <rect key={m.id} x={a} y={y + row * laneHeight + 2} width={w} height={laneHeight - 4} rx={2} fill={m.color ?? 'var(--oc-axis-marker, #e5654b)'}
+              opacity={m.muted ? 0.45 : undefined} data-muted={m.muted || undefined} data-row={maxRows > 1 ? row : undefined}
+              stroke={selected ? 'var(--oc-axis-selected, #fff)' : 'none'} strokeWidth={1.5} style={{cursor: props.onMarkerSelect || m.href ? 'pointer' : undefined}}
               onPointerDown={event => event.stopPropagation()} onClick={() => props.onMarkerSelect?.(m.id)}><title>{m.label ?? m.id}</title></rect>
+            return m.href ? <a key={m.id} href={m.href}>{rect}</a> : rect
           })}
         </g>
       })}
       <line x1={0} x2={width} y1={ticksTop + 0.5} y2={ticksTop + 0.5} stroke="var(--oc-axis-line, #8aa0b0)" />
       {ticks.map((t, i) => <g key={i}>
         <line x1={x(t)} x2={x(t)} y1={ticksTop} y2={ticksTop + 4} stroke="var(--oc-axis-line, #8aa0b0)" />
-        {tickLabels[i] !== null && <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'} fill="var(--oc-axis-text, #c8d3db)">{tickLabels[i]}</text>}
+        {tickLabels[i] !== null && <text x={Math.min(width - 2, Math.max(2, x(t)))} y={ticksTop + 15} fontSize={10} textAnchor={anchors[i]} fill="var(--oc-axis-text, #c8d3db)">{tickLabels[i]}</text>}
       </g>)}
-      {props.cursor !== undefined && props.cursor <= window.older && props.cursor >= window.younger &&
+      {!fixed && props.cursor !== undefined && props.cursor <= window.older && props.cursor >= window.younger &&
         <line x1={x(props.cursor)} x2={x(props.cursor)} y1={0} y2={height} stroke="var(--oc-axis-cursor, #ffd166)" strokeWidth={2} pointerEvents="none" />}
     </svg>
   )

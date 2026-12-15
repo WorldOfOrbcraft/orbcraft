@@ -1,4 +1,4 @@
-import type {AgeInterval, Calendar, LocalizedText, OrdinalCalendar, OrdinalEra, TimeAxis, TimeSystem} from './types'
+import type {AgeInterval, Calendar, Dating, LocalizedText, OrdinalCalendar, OrdinalEra, TimeAxis, TimeSystem} from './types'
 import {localized} from './evidence'
 import {localeNumber} from './numberFormat'
 
@@ -108,7 +108,7 @@ export function formatInCalendar(calendar: Calendar, value: number, language: La
   const before = year < 0
   const era = before && calendar.eraBefore ? calendar.eraBefore : calendar.era
   const abs = Math.abs(Math.round(year * 100) / 100)
-  const n = localeNumber(abs, locale(language))
+  const n = calendar.grouping === false ? String(abs) : localeNumber(abs, locale(language))
   const sign = before && !calendar.eraBefore ? '-' : ''
   return language === 'zh' ? `${text(era, language)} ${sign}${n} 年` : `${sign}${n} ${text(era, language)}`
 }
@@ -163,4 +163,68 @@ export function formatTimeValue(value: number, system: TimeSystem | TimeAxis | u
 export function formatInAllCalendars(interval: AgeInterval, system: TimeSystem | TimeAxis | undefined, language: Lang = 'en'): {calendar: Calendar; text: string}[] {
   const ts = timeSystemOf(system)
   return ts.calendars.map(calendar => ({calendar, text: formatTime(interval, ts, {language, calendar: calendar.id})}))
+}
+
+type YearCount = Extract<Calendar, {kind: 'year-count'}>
+type Counting = YearCount | Extract<Calendar, {kind: 'scaled'}>
+/** The calendar named by `id` (which must count years or units), else `fallback`, else the first that counts. */
+function countingCalendar(ts: TimeSystem, id: string | undefined, fallback?: Calendar): Counting {
+  if (id !== undefined) {
+    const named = calendarById(ts, id)
+    if (!named || named.kind === 'ordinal') throw new RangeError(`${ts.id}: ${named ? `calendar ${id} is ordinal` : `no calendar ${id}`}`)
+    return named
+  }
+  const found = fallback && fallback.kind !== 'ordinal' ? fallback : (ts.calendars.find(c => c.kind === 'year-count') ?? ts.calendars.find(c => c.kind === 'scaled')) as Counting | undefined
+  if (!found) throw new RangeError(`${ts.id}: no calendar with years or units`)
+  return found
+}
+/**
+ * A time window from calendar years (0.25.0, megacity's 1990–2080 strip): `windowOfYears(system, 1990, 2080)` is
+ * `{older, younger}` on the axis, counted in `calendar` (an id of the system), else its first year-count calendar
+ * (Earth: BCE/CE). In a scaled calendar the numbers are its units (Ma, ka). Years are as written (no year 0 where
+ * the calendar has none).
+ */
+export function windowOfYears(system: TimeSystem | TimeAxis | undefined, from: number, to: number, calendar?: string): {older: number; younger: number} {
+  const ts = timeSystemOf(system)
+  const counted = countingCalendar(ts, calendar)
+  const a = toAxis(counted, from), b = toAxis(counted, to)
+  return {older: Math.max(a, b), younger: Math.min(a, b)}
+}
+const NICE = [1, 2, 2.5, 5, 10]
+/**
+ * Axis values of round years (or round units of a scaled calendar) inside a window (0.25.0), for `TimeAxis` `ticks`:
+ * every `step` years from `origin` (default 0: multiples of the step; 1990, 2005, … with `step: 15, origin: 1990`), or a round step (1, 2, 2.5 or 5 × 10ⁿ, whole years) giving
+ * about `count` ticks (default 6). Counted in `calendar`, else the preferred calendar of the window's older end (the
+ * first calendar with years or units when that one is ordinal). Oldest first; year 0 is skipped in a calendar
+ * without one.
+ */
+export function calendarTicks(system: TimeSystem | TimeAxis | undefined, window: {older: number; younger: number}, options: {step?: number; count?: number; calendar?: string; origin?: number} = {}): number[] {
+  const ts = timeSystemOf(system)
+  const counted = countingCalendar(ts, options.calendar, preferredCalendar(ts, window.older))
+  // Units as written: a scaled calendar's units, or years (with no year 0 where the calendar has none).
+  const at = (value: number) => counted.kind === 'scaled' ? value / counted.factor : axisToYear(counted, value)
+  const back = (unit: number) => counted.kind === 'scaled' ? Number((unit * counted.factor).toPrecision(15)) : yearToAxis(counted, unit)
+  const a = at(window.older), b = at(window.younger), lo = Math.min(a, b), hi = Math.max(a, b)
+  let step = options.step ?? 0
+  if (!(step > 0)) {
+    const raw = (hi - lo) / Math.max(1, options.count ?? 6)
+    const power = 10 ** Math.floor(Math.log10(raw || 1))
+    step = NICE.map(k => k * power).find(s => s >= raw) ?? 10 * power
+    if (counted.kind === 'year-count') step = Math.max(1, Math.round(step))
+  }
+  const out: number[] = []
+  const origin = options.origin ?? 0, skipZero = counted.kind === 'year-count' && !!counted.noYearZero
+  for (let k = Math.ceil((lo - origin) / step - 1e-9); origin + k * step <= hi + 1e-9 && out.length < 10_000; k++) {
+    const unit = Number((origin + k * step).toPrecision(12))
+    if (!(skipZero && unit === 0)) out.push(back(unit))
+  }
+  return out.sort((x, y) => y - x)
+}
+/**
+ * Whether published datings disagree (0.25.0): two or more give different intervals (older and younger bounds). For
+ * `Datings`' clash mark (`data-clash`) and a site's own lists. Identical datings (two editions agreeing) are no clash.
+ */
+export function datingsDisagree(datings: readonly Pick<Dating, 'time'>[]): boolean {
+  const first = datings[0]?.time
+  return datings.some(d => d.time.older !== first.older || d.time.younger !== first.younger)
 }

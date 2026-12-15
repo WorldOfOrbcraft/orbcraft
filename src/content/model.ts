@@ -1,6 +1,6 @@
 import {localizedOptional} from './evidence'
 import {localeNumber} from './numberFormat'
-import {locatorField, locatorKind, locatorProblems, placementBasis, placementPrecision, PLACEMENT_PRECISIONS, textPolicyProblems} from './provenance'
+import {citationLocator, locatorField, locatorKind, locatorProblems, placementBasis, placementPrecision, PLACEMENT_PRECISIONS, textPolicyProblems} from './provenance'
 import {eraAt, timeSystemOf} from './calendar'
 import {nestingTree, type NestNode} from './frames'
 import {MODEL_PROFILE, type PackProblem} from './pack'
@@ -8,12 +8,12 @@ import type {AuditCoverage, AuditRule} from './audit'
 import type {ContentProfile, ContentRegistry, FieldValidator} from './registry'
 import type {WorldDefinition} from './world'
 import type {
-  AgeInterval, CitationLocator, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceGeometry, PlaceRef, PlaceSection, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
+  AgeInterval, CitationLocatorInput, Claim, NameRecord, NameStanding, NameVerification, ContentEntity, ContentPack, ContentRef, LocalizedText, OrdinalCalendar, Placement, PlaceGeometry, PlaceRef, PlaceSection, Region, RegionLayer, RelativeTime, SourcePointer, SourceRecord, WorldFrame,
 } from './types'
 import {relabelDefinition, type PlacementBasisDefinition, type PlacementPrecisionDefinition} from './registry'
 
 export {
-  PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems,
+  PLACEMENT_BASES, LOCATOR_KINDS, NAMES_ONLY_MAX_LINE, placementBasis, locatorKind, locatorField, locatorProblems, textPolicyProblems, citationLocator, readsLikeSentence,
   PLACEMENT_PRECISIONS, placementPrecision,
 } from './provenance'
 export {MODEL_PROFILE}
@@ -270,7 +270,7 @@ export const modelRules: readonly AuditRule[] = [
     code: 'locators', severity: 'info',
     coverage: pack => {
       let of = 0, have = 0
-      for (const c of pack.claims ?? []) for (const l of c.links) if (l.locator) {of++; if (l.locator.checked) have++}
+      for (const c of pack.claims ?? []) for (const l of c.links) if (l.locator) {of++; if (citationLocator(l.locator).checked) have++}
       return of ? [{metric: 'locators.checked', have, of} satisfies AuditCoverage] : []
     },
   },
@@ -462,10 +462,12 @@ const ORDER = ['volume', 'part', 'chapter', 'section', 'page', 'area', 'quest', 
 /**
  * A locator for a reader, e.g. "vol. 2, ch. 7, p. 113", "Mondstadt, quest Prologue", "World
  * map". A kind's own `format` (registered on a profile) wins; otherwise the free `text` comes
- * first and the set fields follow in a fixed order, then `extra` in its order.
+ * first and the set fields follow in a fixed order, then `extra` in its order. A string (0.25.0
+ * shorthand) is shown as written, in every language, unless a profile formats `note` locators.
  */
-export function formatLocator(locator: CitationLocator, options: {language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>} = {}): string {
+export function formatLocator(input: CitationLocatorInput, options: {language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>} = {}): string {
   const language = options.language ?? 'en'
+  const locator = citationLocator(input)
   const kind = locatorKind(locator.kind, options.registry)
   if (kind?.format) return kind.format(locator, language)
   const parts: string[] = []
@@ -847,7 +849,8 @@ export interface NameTableEntry {
   verification?: NameVerification
   /** Source of the attesting claim (else `NameTableOptions.source`). */
   source?: string
-  locator?: CitationLocator
+  /** Where the name is in the source; a string is the one-line shorthand (0.25.0). */
+  locator?: CitationLocatorInput
   edition?: LocalizedText
 }
 export interface NameTableOptions {
