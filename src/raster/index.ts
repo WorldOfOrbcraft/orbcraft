@@ -11,7 +11,7 @@ import {WorkerRpc} from '../render/workerRpc'
 // This entry has no d3 and no projection in it: only the messages and the library's WorkerRpc (0.23.0, audit group 18),
 // which keeps the wire format of 0.16.0: `{t, id, ...}` each way.
 
-export type {RasterProjection, RasterRequest, RegionRasterLayer, RegionRasterParams} from './protocol'
+export type {RasterProjection, RasterRequest, RegionRasterLayer, RegionRasterOutline, RegionRasterParams} from './protocol'
 export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
 
 /** A frame drawn by the Worker. */

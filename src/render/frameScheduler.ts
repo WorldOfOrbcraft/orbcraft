@@ -6,6 +6,8 @@ export type FrameDiagnostic = {
 export {WorkerSceneDecoder, WorkerSceneEncoder, retainedWorkerSceneLimit} from './sceneCache'
 export type {WorkerSceneCacheOptions, WorkerSceneUpdate} from './sceneCache'
 export {WorkerRpc, WorkerPool, LatestRequestGate, serveWorkerRpc} from './workerRpc'
+export {packCoordinates, unpackCoordinates, isPackedCoordinates, coordinateTransfer} from './workerTransfer'
+export type {PackedCoordinates, PackCoordinatesOptions, CoordinateTransfer} from './workerTransfer'
 export type {WorkerRpcOptions, WorkerRpcReply, WorkerCallOptions, RpcEndpoint, RpcListen, WorkerRpcContext, ServeWorkerRpcOptions, WorkerPoolOptions} from './workerRpc'
 
 export interface LatestFrameOptions<Request, Response, Progress = never> {

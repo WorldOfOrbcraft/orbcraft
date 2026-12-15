@@ -1,3 +1,4 @@
+import type {CoordinateTransfer} from './workerTransfer'
 /** A reply from the worker: `error` set means the request failed. */
 export interface WorkerRpcReply<Response> {
   readonly id: number
@@ -62,6 +63,11 @@ export interface WorkerRpcOptions<Request, Response> {
   listen?: RpcListen
   /** False: `fail` detaches from the endpoint without terminating or closing it (an endpoint the caller owns). Default true. */
   terminate?: boolean
+  /**
+   * Coordinate pairs in one transferred buffer (0.25.0): `coordinateTransfer()` of `./render/worker`. Replies packed by
+   * the Worker (`serveWorkerRpc` with the same option) are unpacked; calls with `packCoordinates` are sent packed.
+   */
+  coordinates?: CoordinateTransfer
 }
 
 export interface WorkerCallOptions {
@@ -74,6 +80,8 @@ export interface WorkerCallOptions {
   readonly transfer?: Transferable[]
   /** Partial replies (`{id, progress}`) for this call. */
   readonly onProgress?: (progress: unknown) => void
+  /** Send the request with its coordinate pairs packed (needs the `coordinates` option of the `WorkerRpc`; 0.25.0). */
+  readonly packCoordinates?: boolean
   /** On abort or deadline, terminate the worker (failing every pending call; the next call starts a new one) instead
    * of sending a cancel message: for synchronous work that cannot read the cancel. Default false.
    */
@@ -107,7 +115,7 @@ export class WorkerRpc<Request, Response> {
         if ('progress' in reply && !('data' in reply) && !reply.error) { call.progress?.(reply.progress); return }
         this.pending.delete(reply.id)
         if (reply.error !== undefined) call.reject(this.options.replyError?.(reply.error) ?? new Error(reply.error))
-        else call.resolve(reply.data as Response)
+        else call.resolve((this.options.coordinates ? this.options.coordinates.unpack(reply.data) : reply.data) as Response)
       },
       error: event => this.fail(this.options.workerError?.(event) ?? new Error(event.message || 'Worker failed')),
       messageerror: () => this.fail(new Error('Worker message could not be deserialized')),
@@ -142,8 +150,14 @@ export class WorkerRpc<Request, Response> {
       signal?.addEventListener('abort', abort, {once: true})
       this.pending.set(id, {resolve: value => { cleanup(); resolve(value) }, reject: reason => { cleanup(); reject(reason) }, progress: options.onProgress})
       try {
-        const message = this.options.encode ? this.options.encode(id, request) : {id, ...(request as object)}
-        worker.postMessage(message, options.transfer ?? [])
+        let sent = request, transfer = options.transfer ?? []
+        if (options.packCoordinates) {
+          if (!this.options.coordinates) throw new Error('packCoordinates needs the coordinates option of WorkerRpc')
+          const packed = this.options.coordinates.pack(request)
+          sent = packed.packed as Request; transfer = [...transfer, ...packed.transfer]
+        }
+        const message = this.options.encode ? this.options.encode(id, sent) : {id, ...(sent as object)}
+        worker.postMessage(message, transfer)
       } catch (error) {
         this.pending.delete(id)
         cleanup()
@@ -302,6 +316,11 @@ export interface ServeWorkerRpcOptions<Request> {
   readonly serial?: boolean
   /** Messages without a reply (`notify` from decode, or any message without a numeric `id` by default). */
   readonly notify?: (message: unknown) => void
+  /**
+   * Coordinate pairs in one transferred buffer (0.25.0): `coordinateTransfer()` of `./render/worker`. Every result is
+   * sent packed (its buffers transferred) and packed requests are unpacked before `handle` sees them.
+   */
+  readonly coordinates?: CoordinateTransfer
 }
 
 /** The worker side of `WorkerRpc`: runs `handle` per request with a signal the page's
@@ -326,8 +345,13 @@ export function serveWorkerRpc<Request, Response>(handle: (request: Request, con
     }}
     try {
       if (controller.signal.aborted) return
-      const data = await handle(request, context)
-      if (!controller.signal.aborted) send({id, data}, request, options.transfer?.(data, request) ?? [])
+      const coordinates = options.coordinates
+      const data = await handle((coordinates ? coordinates.unpack(request) : request) as Request, context)
+      if (controller.signal.aborted) return
+      if (coordinates) {
+        const {packed, transfer} = coordinates.pack(data)
+        send({id, data: packed}, request, [...(options.transfer?.(data, request) ?? []), ...transfer])
+      } else send({id, data}, request, options.transfer?.(data, request) ?? [])
     } catch (error) {
       if (!controller.signal.aborted) send({id, error: errorMessage(error) || 'Worker request failed'}, request)
     } finally {
