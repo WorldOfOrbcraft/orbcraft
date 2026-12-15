@@ -17,7 +17,7 @@ export interface GraticuleLabelData {
   text: string
   /** Longitude, latitude of each candidate, in turn (`[lon0, lat0, lon1, lat1, ...]`). */
   positions: Float64Array
-  /** Where each candidate stands: 0 on the line, 1–4 at the canvas's bottom, top, left, right edge. */
+  /** Where each candidate stands: 0 on the line, 1–4 at the canvas's bottom, top, left, right edge, 5 at the line's rim (0.26.0, `rim`). */
   edges: Uint8Array
   /**
    * Under `seamLabels: 'both'` (0.18.0), on each of the two requests of a meridian the map shows at two edges (its
@@ -27,9 +27,32 @@ export interface GraticuleLabelData {
   side?: 'left' | 'right'
 }
 
+/** How a kind of line is labelled at its rim (0.26.0): not at all, besides the other places, or nowhere else on the line. */
+export type GraticuleRimMode = false | 'also' | 'only'
+
 export interface GraticuleRequestOptions {
   /** Size of a label's text in pixels (`[width, height]`), measured by the page. */
   measure: (text: string, line: GraticuleLine) => readonly [width: number, height: number]
+  /**
+   * The text of a label (0.26.0, orions-arm): called with the line's kind and value and the library's text
+   * (`graticuleText`: `30°E`, `60°N`, `0°`), and the line. The result is measured (`measure`), carried as
+   * `GraticuleLabelData.text` and drawn by the page; the lines themselves keep their longitudes. A sky seen from inside
+   * runs its longitudes the other way: `format: (kind, value) => graticuleText(kind, kind === 'meridian' ? -value : value)`;
+   * a chart in hours, or another script, formats here instead of re-measuring its own text. Default the library's text.
+   */
+  format?: (kind: 'meridian' | 'parallel', value: number, text: string, line: GraticuleLine) => string
+  /**
+   * Labels at the rim (0.26.0, ochre #6): where a line's drawn part ends because the projection draws no more of it
+   * (the clip angle of a globe or a polar azimuthal view, the edge of a lobe), a candidate stands just inside that end,
+   * on the line, costing `rimCost` (default 0, before the canvas's edges), `edges` code 5. `also` adds it to the others;
+   * `only` leaves a line no other place on it (candidates at the canvas's edges stay: see `edges`), so that on a polar
+   * view the meridians are labelled round the rim and not beside the parallels' labels near the pole. A mode for both
+   * kinds, or `{meridian, parallel}`. Default false: as 0.25.0. The end must lie on the canvas, and the `limb`
+   * test does not apply to it.
+   */
+  rim?: GraticuleRimMode | {readonly meridian?: GraticuleRimMode; readonly parallel?: GraticuleRimMode}
+  /** Cost of a candidate at the rim (default 0). */
+  rimCost?: number
   /**
    * The canvas, `[[x0, y0], [x1, y1]]` in the projection's pixels. With it, a line that leaves the canvas gets a
    * candidate just inside each edge it crosses (meridians at the bottom first, then top; parallels at the left first,
@@ -170,7 +193,7 @@ export function graticuleProjectionCache(options: {signature?: (project: LabelPr
 /** An edge of the canvas. */
 export type GraticuleEdge = 'bottom' | 'top' | 'left' | 'right'
 
-const BOTTOM = 1, TOP = 2, LEFT = 3, RIGHT = 4
+const BOTTOM = 1, TOP = 2, LEFT = 3, RIGHT = 4, RIM = 5
 /** A longitude a step past the seam brought back, keeping ±180 as given. */
 const wrapLon = (lon: number) => wrapLongitude(lon, 'east')
 const EDGE_CODE: Record<GraticuleEdge, number> = {bottom: BOTTOM, top: TOP, left: LEFT, right: RIGHT}
@@ -210,6 +233,8 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
   const planar = typeof (project as {rotate?: unknown}).rotate !== 'function' && !!within && within[0][0] <= within[1][0]
   const samples = Math.max(1, options.samples ?? 16), kind = options.kind ?? 'graticule', bonus = options.priority ?? 0
   const lineCost = options.lineCost ?? 1, seams = options.seamLabels === 'both', spacing = options.minSpacingPx
+  const rimOption = options.rim ?? false, rimCost = options.rimCost ?? 0
+  const rimModes: readonly [GraticuleRimMode, GraticuleRimMode] = typeof rimOption === 'object' ? [rimOption.meridian ?? false, rimOption.parallel ?? false] : [rimOption, rimOption]
   if (steps && !(steps[0] > 0 && steps[1] > 0)) throw new RangeError('graticuleLabelRequests: steps must be positive')
   // Edges by kind (#145): costs 0, 0.25, 0.5 in order of preference; -1 not used.
   const edges = options.edges ?? 'any'
@@ -266,8 +291,10 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
     const line = lines[l], {kind: lineKind, value} = line.properties, meridian = lineKind === 'meridian'
     if (steps && !multiple(value, steps[meridian ? 0 : 1])) continue
     if (within && (meridian ? planar ? value < within[0][0] || value > within[1][0] : !longitudeInExtent(within, value) : value < within[0][1] || value > within[1][1])) continue
-    const text = graticuleText(lineKind, value), [width, height] = options.measure(text, line)
+    const plain = graticuleText(lineKind, value), text = options.format ? options.format(lineKind, value, plain, line) : plain
+    const [width, height] = options.measure(text, line)
     const w = width / 2, h = height / 2, edgeCost = meridian ? meridianEdges : parallelEdges
+    const rimMode = meridian ? rimModes[0] : rimModes[1]
     // A candidate on a meridian whose neighbour passes nearer than the label's width times `convergence`.
     const crowded = (lon: number, lat: number, x: number, y: number) => {
       if (!meridian || !(convergence > 0) || !(neighbour < Infinity)) return false
@@ -369,9 +396,33 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
         else if (side === LEFT) push(x0 + inset + w, clampY(cy), preferred, lon, lat, side)
         else push(x1 - inset - w, clampY(cy), preferred, lon, lat, side)
       }
+      // At the rim (0.26.0): where the drawn part of the line ends because the projection draws no more (the position
+      // next to it, as far as the line was projected, is nowhere), a candidate just inside the end, the box's far
+      // corner `inset` from it, turned along the line's last stretch.
+      if (rimMode) {
+        const seen: number[] = []
+        for (let i = 0; i < n; i++) if (done[i] === stamp) seen.push(i)
+        for (let k = 0; k < seen.length; k++) {
+          const i = seen[k], drawn = xs[i] === xs[i]
+          if (!drawn) continue
+          for (const dir of [-1, 1]) {
+            const beyond = seen[k + dir], inward = seen[k - dir]
+            // An end: the neighbour on one side is nowhere, and the line goes on drawn on the other side.
+            if (beyond === undefined || xs[beyond] === xs[beyond] || inward === undefined || xs[inward] !== xs[inward]) continue
+            let dx = xs[i] - xs[inward], dy = ys[i] - ys[inward]
+            const length = Math.hypot(dx, dy)
+            if (!(length > 0)) continue
+            dx /= length; dy /= length
+            const reach = w * Math.abs(dx) + h * Math.abs(dy) + inset, cx = xs[i] - dx * reach, cy = ys[i] - dy * reach
+            if (!(inside(cx - w, cy - h) && inside(cx + w, cy + h))) continue
+            const [lon, lat] = coords[i]
+            push(cx, cy, rimCost, lon, lat, RIM)
+          }
+        }
+      }
       // On the line: at most `samples` of its drawn positions on the canvas, cheapest nearest the preferred one.
       let shown = 0
-      for (const i of coarse) if (xs[i] === xs[i] && inside(xs[i] - w, ys[i] - h) && inside(xs[i] + w, ys[i] + h)) shown++
+      if (rimMode !== 'only') for (const i of coarse) if (xs[i] === xs[i] && inside(xs[i] - w, ys[i] - h) && inside(xs[i] + w, ys[i] + h)) shown++
       if (shown) {
         const stride = Math.max(1, Math.ceil(shown / samples)), span = extent ? [x1 - x0, y1 - y0] : null
         let lowY = -Infinity, leftX = Infinity, highY = Infinity, rightX = -Infinity

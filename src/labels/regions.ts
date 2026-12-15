@@ -127,6 +127,17 @@ export interface RegionCandidateOptions {
 }
 
 /**
+ * The radius on the canvas, in pixels, of the circle round an anchor that stays inside its region (0.26.0): measured
+ * to the circle's north, or its south where the north is nowhere (over a pole); 0 where the anchor is drawn nowhere.
+ * `at` is the anchor's pixel when the caller has it.
+ */
+export function regionAnchorRadius(to: LabelProjector, anchor: RegionLabelAnchor, at: readonly [number, number] | null = to(anchor.point as [number, number])): number {
+  if (!at) return 0
+  const [x, y] = anchor.point, edge = to([x, y + anchor.distance]) ?? to([x, y - anchor.distance])
+  return edge ? Math.hypot(edge[0] - at[0], edge[1] - at[1]) : 0
+}
+
+/**
  * Candidates for a region label of `width` × `height` pixels from its anchors: each anchor put on the canvas by
  * `project` (a d3 projection's clipping hides the far side of a globe; see `labelProjector`), its circle's radius
  * measured on the canvas north-south. An anchor put nowhere has no candidate.
@@ -141,9 +152,7 @@ export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], pro
   for (const anchor of anchors) {
     const [x, y] = anchor.point, at = to([x, y])
     if (!at) continue
-    // The circle's radius on the canvas: to its north, or its south where the north is nowhere (over a pole).
-    const edge = to([x, y + anchor.distance]) ?? to([x, y - anchor.distance])
-    const radius = edge ? Math.hypot(edge[0] - at[0], edge[1] - at[1]) : 0
+    const radius = regionAnchorRadius(to, anchor, at)
     if (minSize > 0 && 2 * radius < minSize) continue
     const cost = base + anchor.cost + (half > radius ? weight * (half - radius) / half : 0)
     out[3 * k] = at[0]; out[3 * k + 1] = at[1]; out[3 * k + 2] = cost

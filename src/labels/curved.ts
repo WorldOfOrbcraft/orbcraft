@@ -143,8 +143,16 @@ export function glyphAdvances(text: string, measure: (glyph: string) => number):
   return {glyphs, advances: Float64Array.from(glyphs, measure)}
 }
 
-/** Draws glyphs where `CurvedLabelCandidates.glyphs` puts them: each centred and turned, in the context's fill style and font. */
-export function drawGlyphs(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, glyphs: readonly string[], placed: ArrayLike<number>): void {
+/** How `drawGlyphs` draws (0.26.0). */
+export interface DrawGlyphsOptions {
+  /** A halo under each glyph (`strokeText` in this colour before the fill), for names over busy fills (continent). Default none. */
+  halo?: string
+  /** The halo's width in pixels (default 3). */
+  haloWidth?: number
+}
+
+/** Draws glyphs where `CurvedLabelCandidates.glyphs` puts them: each centred and turned, in the context's fill style and font; with a `halo`, outlined first. */
+export function drawGlyphs(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, glyphs: readonly string[], placed: ArrayLike<number>, options: DrawGlyphsOptions = {}): void {
   ctx.save()
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   const m = ctx.getTransform()
@@ -152,6 +160,12 @@ export function drawGlyphs(ctx: CanvasRenderingContext2D | OffscreenCanvasRender
     ctx.setTransform(m)
     ctx.translate(placed[3 * g], placed[3 * g + 1])
     ctx.rotate(placed[3 * g + 2])
+    if (options.halo) {
+      ctx.save()
+      ctx.lineWidth = options.haloWidth ?? 3; ctx.lineJoin = 'round'; ctx.strokeStyle = options.halo
+      ctx.strokeText(glyphs[g], 0, 0)
+      ctx.restore()
+    }
     ctx.fillText(glyphs[g], 0, 0)
   }
   ctx.restore()
