@@ -351,7 +351,7 @@
       "import": "./dist/three-stellar.js"
     },
     "./three/geometry": {
-      "types": "./dist/types/three/stellarisGeometry.d.ts",
+      "types": "./dist/types/three/localModel.d.ts",
       "import": "./dist/three-geometry.js"
     },
     "./three/atmosphere": {
