@@ -39,8 +39,9 @@ test('each component of /react/model brings only its own code', async () => {
     sizes[symbols.join(', ')] = gz(code)
   }
   console.log('/react/model probes (gzip B)', JSON.stringify(sizes))
-  expect(sizes.PlacementBadge).toBeLessThan(1100)
-  expect(sizes.VerificationMark).toBeLessThan(700)
+  // 0.24.0: the registry's wording (relabel) in the lookups, +~115 / +~180 B (docs/content-0240.md): 1,118 and 735 B measured.
+  expect(sizes.PlacementBadge).toBeLessThan(1150)
+  expect(sizes.VerificationMark).toBeLessThan(800)
   expect(sizes.LocatorCite).toBeLessThan(1800)
   expect(sizes.NameCard).toBeLessThan(2400)
   expect(sizes.TimeText).toBeLessThan(3200)
@@ -54,7 +55,9 @@ test('the existing entries take nothing of the new code', async () => {
     ['./site', ['serveVercel'], 'node'],
   ] as const) {
     const code = await bundle(entry, symbols, target)
-    for (const mark of ALL.filter(m => m !== MARKS.model)) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
+    // 0.24.0: NameList shows each name's verification with VerificationMark (westeros #5, docs/content-0240.md).
+    const own: string[] = entry === './react/content' ? [MARKS.verification] : []
+    for (const mark of ALL.filter(m => m !== MARKS.model && !own.includes(m))) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
   }
 }, 60000)
 

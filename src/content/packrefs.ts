@@ -49,6 +49,7 @@ export function visitEntity(entity: ContentEntity, v: PackRefVisitor): void {
     claims(place.claims, v)
     if (place.frame !== undefined) v.frame(place.frame)
     claims(place.placement?.claims, v)
+    if (place.sections) for (const section of place.sections) claims(section?.placement?.claims, v)
   }
   if (entity.realm?.frame !== undefined) v.frame(entity.realm.frame)
 }

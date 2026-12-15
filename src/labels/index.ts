@@ -5,8 +5,8 @@
 export {layoutLabels, gridLabelIndex, listLabelIndex, placedLabelBoxes, REGIONS_FIRST, POINTS_FIRST,
   type LabelBox, type LabelCandidates, type LabelRequest, type PlacedLabel, type LabelIndex, type LabelIndexFactory,
   type LabelCost, type LabelLayoutOptions} from './layout'
-export {labelProjector, pointLabelCandidates, lineLabelCandidates, POINT_LABEL_POSITIONS,
-  type LabelProjection, type LabelProjector, type LabelStreamSink, type PointLabelPosition, type PointLabelOptions, type LineLabelOptions} from './candidates'
+export {labelProjector, pointLabelCandidates, lineLabelCandidates, POINT_LABEL_POSITIONS, offsetLabelCandidates, nudgeOffsets,
+  type LabelOffset, type LabelProjection, type LabelProjector, type LabelStreamSink, type PointLabelPosition, type PointLabelOptions, type LineLabelOptions} from './candidates'
 export {regionLabelAnchors, regionLabelCandidates,
   type RegionLabelAnchor, type RegionLabelGeometry, type RegionLabelSource, type RegionAnchorGenerator, type RegionAnchorOptions, type RegionCandidateOptions} from './regions'
 export {graticuleLabelRequests, graticuleRuns, graticuleProjectionCache, type GraticuleLabelData, type GraticuleRequestOptions, type GraticuleEdge,

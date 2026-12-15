@@ -54,7 +54,8 @@ test('/content/model and the nesting helpers take only what they need', async ()
     all: gzipSync(await bundle('./content/model', ['modelProfile', 'resolveRelativeTimes', 'formatLocator', 'formatRelativeTime', 'realmTree', 'placeStacks', 'nameRecordsFrom', 'eraInterval']), {level: 9}).length,
   }
   // 0.20.0: placement precision, frames without distances and open far ends in the checks (docs/model-0200.md).
-  expect(sizes.profile).toBeLessThan(6500)
+  // 0.24.0: +~430 B for the checks of line-place sections (PlaceRef.sections, docs/content-0240.md): 6,798 B measured.
+  expect(sizes.profile).toBeLessThan(6900)
   expect(sizes.format).toBeLessThan(1700)
   // 0.19.0: +141 B for the padding and header checks (#144, docs/model-0190.md).
   expect(sizes.layout).toBeLessThan(1300)

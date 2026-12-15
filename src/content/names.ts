@@ -1,4 +1,6 @@
-import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from './types'
+import {relabelled, type ContentRegistry} from './registry'
+import {localizedOptional} from './evidence'
+import type {ContentEntity, LocalizedText, NameRecord, NameStanding, NameVerification} from './types'
 
 /** Name standings, the best attested first. */
 export const NAME_STANDINGS: readonly NameStanding[] = ['original', 'official', 'published', 'customary', 'editorial']
@@ -13,6 +15,29 @@ export const NAME_STANDING_LABELS: Record<NameStanding, LocalizedText> = {
   published: {en: 'Published translation', zh: '出版译名'},
   customary: {en: 'Customary', zh: '通行译名'},
   editorial: {en: 'Coined by this site', zh: '本站自拟'},
+}
+/**
+ * How each verification state of a name reads (0.24.0, `NameRecord.verification`): whether the editors checked the
+ * name against its source. The one table beside `NAME_STANDING_LABELS`; `verificationLabels` of `./react/model`
+ * (`VerificationMark`, `NameCard`) and `NameList` of `./react/content` show it, and it is this object.
+ */
+export const NAME_VERIFICATION_LABELS: Record<NameVerification, LocalizedText> = {
+  verified: {en: 'Checked', zh: '已核'},
+  unverified: {en: 'To be checked', zh: '待核'},
+}
+/**
+ * The label of a name standing in a language (0.24.0): a profile's wording (`ContentProfile.relabel.nameStandings`),
+ * else `NAME_STANDING_LABELS`, else the id.
+ */
+export function nameStandingLabel(standing: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
+  return localizedOptional(relabelled((NAME_STANDING_LABELS as Record<string, LocalizedText | undefined>)[standing], registry?.relabel?.nameStandings?.[standing]), language) ?? standing
+}
+/**
+ * The label of a name's verification state in a language (0.24.0): a profile's wording
+ * (`ContentProfile.relabel.nameVerifications`), else `NAME_VERIFICATION_LABELS`, else the id.
+ */
+export function nameVerificationLabel(verification: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
+  return localizedOptional(relabelled((NAME_VERIFICATION_LABELS as Record<string, LocalizedText | undefined>)[verification], registry?.relabel?.nameVerifications?.[verification]), language) ?? verification
 }
 const RANK = new Map<string, number>(NAME_STANDINGS.map((standing, i) => [standing, i]))
 /** A BCP 47 tag as far as its shape goes: `en`, `zh-Hans`, `zh-Hant-TW`, `x-fan`. */

@@ -2,8 +2,8 @@
 // frame's own units (`regionLabelAnchors`), then put on the canvas each frame (`regionLabelCandidates`).
 import type {Polygon, MultiPolygon, Position} from 'geojson'
 import {regionLabelPoint} from '../content/spatial'
-import type {LabelProjection, LabelProjector} from './candidates'
-import {labelProjector} from './candidates'
+import type {LabelOffset, LabelProjection, LabelProjector} from './candidates'
+import {labelProjector, offsetLabelCandidates} from './candidates'
 import {flatRingCentroid, flatRingsOf, ringArea2, signedDistance} from '../geometry/planar'
 
 /**
@@ -119,6 +119,11 @@ export interface RegionCandidateOptions {
    * candidates, so that those `around` it on the canvas are found; the layout passes over the ones off it. Default false.
    */
   offCanvas?: boolean
+  /**
+   * 0.24.0: shifted copies of every candidate (`offsetLabelCandidates`), after the candidates themselves, so that a
+   * name can step round a marker on its anchor: `nudgeOffsets(width, height)` or one's own `[dx, dy, cost]` list.
+   */
+  offsets?: readonly LabelOffset[]
 }
 
 /**
@@ -150,5 +155,6 @@ export function regionLabelCandidates(anchors: readonly RegionLabelAnchor[], pro
       k++
     }
   }
-  return 3 * k === out.length ? out : out.slice(0, 3 * k)
+  const kept = 3 * k === out.length ? out : out.slice(0, 3 * k)
+  return options.offsets?.length ? offsetLabelCandidates(kept, options.offsets) : kept
 }

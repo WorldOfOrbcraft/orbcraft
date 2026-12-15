@@ -1,6 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {PLACEMENT_BASES, placementBasis} from '../../content/provenance'
-import type {ContentRegistry, PlacementBasisDefinition} from '../../content/registry'
+import {relabelDefinition, type ContentRegistry, type PlacementBasisDefinition} from '../../content/registry'
 import type {ClaimNature, Placement} from '../../content/types'
 import {cx, say, SR_ONLY, type Lang} from './shared'
 
@@ -21,7 +21,7 @@ export interface PlacementBadgeProps {
   basis?: string
   language?: Lang
   /** Bases a profile adds (`ContentRegistry.placementBases`); they win over the built-in ones. */
-  registry?: Pick<ContentRegistry, 'placementBases'>
+  registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>
   /** Glyphs by basis id or by nature; `''` shows none. */
   glyphs?: Readonly<Record<string, string>>
   /** Glyph only: the label is kept for screen readers and in the tooltip. */
@@ -64,18 +64,18 @@ export function PlacementBadge({placement, basis, language = 'en', registry, gly
 }
 
 /** Every basis, the built-in ones and a registry's, best founded first (by rank; ties keep their order). */
-export function placementBases(registry?: Pick<ContentRegistry, 'placementBases'>): PlacementBasisDefinition[] {
+export function placementBases(registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>): PlacementBasisDefinition[] {
   const all = new Map<string, PlacementBasisDefinition>()
   for (const basis of PLACEMENT_BASES) all.set(basis.id, basis)
   for (const basis of registry?.placementBases?.values() ?? []) all.set(basis.id, basis)
-  return [...all.values()].sort((a, b) => a.rank - b.rank)
+  return [...all.values()].map(basis => relabelDefinition(basis, registry?.relabel?.placementBases)!).sort((a, b) => a.rank - b.rank)
 }
 
 export interface PlacementLegendProps {
   /** The bases shown, by id; default every basis of `placementBases(registry)`. */
   bases?: readonly string[]
   language?: Lang
-  registry?: Pick<ContentRegistry, 'placementBases'>
+  registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>
   glyphs?: Readonly<Record<string, string>>
   /** Counts shown after each label (from `facetCounts`, for example). */
   counts?: Readonly<Record<string, number>>

@@ -3,12 +3,13 @@ import type {Claim, ClaimLink, ClaimRelation, Confidence, ContentRef, LocalizedT
 /**
  * The one way a `LocalizedText` is read (0.23.0, docs/interact-0230.md): the text in `language`, else English, else the
  * first non-empty text there is (data that lacks English at run time); undefined without a text. `localized` is the
- * same with '' for none.
+ * same with '' for none. Since 0.24.0 both take partial texts (`{zh: '…'}` without `en`, a site's `Partial<Text>`),
+ * so a bilingual site's one-line `pick(text, lang)` is `localized(text, lang)`.
  */
-export function localizedOptional(text: LocalizedText | undefined, language: keyof LocalizedText = 'en'): string | undefined {
+export function localizedOptional(text: Partial<LocalizedText> | undefined, language: keyof LocalizedText = 'en'): string | undefined {
   return text && (text[language] ?? text.en ?? Object.values(text as object).find(value => typeof value === 'string' && value !== ''))
 }
-export function localized(text: LocalizedText | undefined, language: keyof LocalizedText = 'en'): string {
+export function localized(text: Partial<LocalizedText> | undefined, language: keyof LocalizedText = 'en'): string {
   return localizedOptional(text, language) ?? ''
 }
 
