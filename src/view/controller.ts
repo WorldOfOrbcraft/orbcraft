@@ -69,9 +69,24 @@ export interface CameraControllerOptions {
   onActive?(active: boolean): void
   /** Inertia after a drag; false for none. */
   inertia?: InertiaOptions | false
+  /**
+   * 0.25.0 (lands-between): the CSS pixels of each side of the view that something covers (a card over the map on a
+   * phone), read when a move needs them. `fit` fits the rectangle to the rest of the view, `centreOn` puts a point in
+   * the middle of the rest, and a zoom without an anchor (keys, `zoomBy`, `animateZoom`) keeps the middle of the rest
+   * in place. The camera is still the point in the middle of the whole view.
+   */
+  insets?(): ViewInsets
   /** True to skip transitions. Default: the `prefers-reduced-motion: reduce` media query, where there is one. */
   reducedMotion?(): boolean
   frames?: FrameScheduler
+}
+
+/** CSS pixels covered on each side of a view (`CameraControllerOptions.insets`). */
+export interface ViewInsets {
+  top?: number
+  right?: number
+  bottom?: number
+  left?: number
 }
 
 export interface CameraController {
@@ -97,6 +112,12 @@ export interface CameraController {
    * its bearing and the rectangle fills the view; `bearing: 0` turns north up and fits.
    */
   fit(bounds: readonly [number, number, number, number], options?: CameraTransition & {margin?: number; bearing?: number}): Promise<boolean>
+  /**
+   * 0.25.0: puts a point ([longitude, latitude], or [x, y] of a plane frame) in the middle of the view, or of the part
+   * the insets leave (`CameraControllerOptions.insets`), at `zoom` (default the camera's); animated when a transition
+   * is given.
+   */
+  centreOn(point: readonly [number, number], options?: CameraTransition & {zoom?: number}): Promise<boolean>
   /** Starts a fling at a velocity in CSS pixels per millisecond. */
   fling(vx: number, vy: number): void
   /** Stops a transition or a fling where it is. */
@@ -240,9 +261,17 @@ export function createCameraController(options: CameraControllerOptions): Camera
     activity()
     if (handle < 0) handle = frames.request(tick)
   }
+  // The middle of the part of the view the insets leave.
   function middle(): Pixel {
-    const v = options.viewport()
-    return [v.width / 2, v.height / 2]
+    const v = options.viewport(), i = options.insets?.()
+    if (!i) return [v.width / 2, v.height / 2]
+    return [((i.left ?? 0) + v.width - (i.right ?? 0)) / 2, ((i.top ?? 0) + v.height - (i.bottom ?? 0)) / 2]
+  }
+  // A camera moved so that what it shows in the middle of the view shows in the middle of the part the insets leave.
+  function inset(target: Camera): Camera {
+    if (!options.insets) return target
+    const v = options.viewport(), [x, y] = middle(), dx = x - v.width / 2, dy = y - v.height / 2
+    return dx || dy ? model.pan(target, v, dx, dy, limits) : target
   }
   function transition(at: (t: number) => Camera, how: CameraTransition = {}): Promise<boolean> {
     halt(false)
@@ -289,8 +318,16 @@ export function createCameraController(options: CameraControllerOptions): Camera
     },
     fit(bounds: readonly [number, number, number, number], how: CameraTransition & {margin?: number; bearing?: number} = {}): Promise<boolean> {
       if (!model.fit) throw new TypeError('This camera model cannot fit a rectangle (CameraModel.fit)')
-      const bearing = how.bearing ?? camera.bearing
-      const target = bearing === undefined ? model.fit(bounds, options.viewport(), how.margin ?? 0, limits) : model.fit(bounds, options.viewport(), how.margin ?? 0, limits, bearing)
+      const bearing = how.bearing ?? camera.bearing, whole = options.viewport(), i = options.insets?.()
+      // With insets, the rectangle is fitted to the part of the view they leave, then moved to its middle.
+      const viewport = i ? {width: Math.max(1, whole.width - (i.left ?? 0) - (i.right ?? 0)), height: Math.max(1, whole.height - (i.top ?? 0) - (i.bottom ?? 0))} : whole
+      const fitted = bearing === undefined ? model.fit(bounds, viewport, how.margin ?? 0, limits) : model.fit(bounds, viewport, how.margin ?? 0, limits, bearing)
+      const target = inset(fitted)
+      if (how.durationMs === undefined) {controller.jumpTo(target); options.onSettle?.(camera); return Promise.resolve(true)}
+      return controller.animateTo(target, how)
+    },
+    centreOn(point: readonly [number, number], how: CameraTransition & {zoom?: number} = {}): Promise<boolean> {
+      const target = inset(model.normalize({...camera, longitude: point[0], latitude: point[1], zoom: how.zoom ?? camera.zoom}, limits))
       if (how.durationMs === undefined) {controller.jumpTo(target); options.onSettle?.(camera); return Promise.resolve(true)}
       return controller.animateTo(target, how)
     },

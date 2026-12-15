@@ -44,6 +44,13 @@ export interface AttachGesturesOptions {
   host?: Element
   /** Called with the time of every input event (performance.now()), for measuring input-to-frame latency. */
   onInput?(time: number): void
+  /**
+   * 0.25.0: CSS pixels one pointer travels before the input captures it (`setPointerCapture`), so that a press that
+   * stays a click reaches the element under it (a hit area inside an SVG input) and a drag still follows the pointer
+   * off the input once it has begun. A second pointer down captures every pointer at once (a pinch). Default 5, the
+   * travel below which `tapPick` and `doubleTapZoom` take a tap; 0 captures at the press, as before 0.25.0.
+   */
+  captureAfter?: number
 }
 
 /**
@@ -52,8 +59,14 @@ export interface AttachGesturesOptions {
  * touch drags and pinches reach it rather than scrolling the page.
  */
 export function attachGestures(input: HTMLElement, controller: CameraController, gestures: readonly Gesture[] = defaultGestures(), options: AttachGesturesOptions = {}): () => void {
-  const host = options.host ?? input
+  const host = options.host ?? input, captureAfter = options.captureAfter ?? 5
   const pointers = new Map<number, Pixel>()
+  // Where each pointer went down, until the input captures it.
+  const pressed = new Map<number, Pixel>()
+  const capture = () => {
+    for (const id of pressed.keys()) input.setPointerCapture?.(id)
+    pressed.clear()
+  }
   const events = new AbortController(), signal = events.signal
   let timer: ReturnType<typeof setTimeout> | undefined, holding = false
   // 0.23.0: the host's box is read once when a gesture begins and kept while pointers are down (a scroll or a resize
@@ -84,7 +97,8 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
     pointers.set(event.pointerId, [event.clientX - r.left, event.clientY - r.top])
     if (pointers.size > 1) context.pinched = true
     input.focus({preventScroll: true})
-    input.setPointerCapture?.(event.pointerId)
+    pressed.set(event.pointerId, [event.clientX, event.clientY])
+    if (!(captureAfter > 0) || pointers.size > 1) capture()
     run('down', event)
   }
   function move(event: PointerEvent) {
@@ -95,11 +109,14 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
       context.dx = x - point[0]; context.dy = y - point[1]
       point[0] = x; point[1] = y
       context.travel += Math.hypot(context.dx, context.dy)
+      const from = pressed.get(event.pointerId)
+      if (from && Math.hypot(event.clientX - from[0], event.clientY - from[1]) >= captureAfter) capture()
     } else {context.dx = 0; context.dy = 0}
     run('move', event)
   }
   function up(event: PointerEvent) {
     if (!pointers.delete(event.pointerId)) return
+    pressed.delete(event.pointerId)
     // The gestures read the last pointer up with the box of its gesture; then it is let go.
     try {run('up', event)} finally {if (!pointers.size) rect = null}
     // A pinch's pan does not fling (its fingers leave one at a time), but its zoom may (0.18.0).
@@ -128,7 +145,7 @@ export function attachGestures(input: HTMLElement, controller: CameraController,
     events.abort()
     for (const id of pointers.keys()) if (input.hasPointerCapture?.(id)) input.releasePointerCapture(id)
     if (pointers.size) controller.endGesture(false)
-    pointers.clear()
+    pointers.clear(); pressed.clear()
     clearTimeout(timer)
     if (holding) {holding = false; controller.endGesture(false)}
     for (const gesture of gestures) gesture.dispose?.()
@@ -168,6 +185,12 @@ export function pinchZoom(): Gesture {
 export interface WheelZoomOptions {
   /** Zoom levels per wheel pixel. Default 1/450. */
   sensitivity?: number
+  /**
+   * 0.25.0 (paradox): zoom levels per notch of a mouse wheel, for a page that had a fixed step per notch, a notch
+   * taken as 100 CSS pixels of `deltaY` (Chromium's and Safari's step; Firefox's three lines are 48): the same as
+   * `sensitivity: step / 100`. `sensitivity` wins when both are given.
+   */
+  step?: number
   /** For a trackpad pinch (a wheel event with ctrlKey). Default: `sensitivity`. */
   pinchSensitivity?: number
   /** The largest wheel step taken, in pixels. Default 200. */
@@ -195,7 +218,7 @@ export function wheelZoom(options: WheelZoomOptions = {}): Gesture {
       event.preventDefault()
       const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? context.input.clientHeight : 1
       const limit = options.maxDelta ?? 200
-      const sensitivity = (event.ctrlKey ? options.pinchSensitivity : undefined) ?? options.sensitivity ?? 1 / 450
+      const sensitivity = (event.ctrlKey ? options.pinchSensitivity : undefined) ?? options.sensitivity ?? (options.step !== undefined ? options.step / 100 : 1 / 450)
       const delta = -Math.max(-limit, Math.min(limit, event.deltaY * units)) * sensitivity, controller = context.controller
       if (!glide) {
         context.hold(options.settleMs ?? 120)
@@ -420,6 +443,8 @@ export interface ElementZoomOptions {
   /** The element whose box the pixels are measured from; default the element. */
   host?: Element
   onInput?(time: number): void
+  /** As `AttachGesturesOptions.captureAfter` (0.25.0): a click on a child of the element reaches it. Default 5. */
+  captureAfter?: number
 }
 
 /**
@@ -472,6 +497,7 @@ export function elementZoomController(element: Element, options: ElementZoomOpti
     animateTo: (camera, transition) => animateZoom(camera.zoom - options.zoom(), undefined, transition),
     animateZoom,
     fit: unsupported('fit'),
+    centreOn: unsupported('centreOn'),
     fling() {},
     stop() {stop(); settle()},
     beginGesture() {if (!depth++) stop()},
@@ -503,6 +529,6 @@ export function attachZoomGestures(element: HTMLElement, options: ElementZoomOpt
     list.push(when ? {wheel: (event, context) => when(event) ? wheel.wheel!(event, context) : undefined} : wheel)
   }
   list.push(...options.gestures ?? [])
-  const detach = attachGestures(element, controller, list, {host: options.host, onInput: options.onInput})
+  const detach = attachGestures(element, controller, list, {host: options.host, onInput: options.onInput, captureAfter: options.captureAfter})
   return () => {detach(); controller.dispose()}
 }

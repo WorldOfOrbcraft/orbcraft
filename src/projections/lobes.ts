@@ -25,6 +25,8 @@ const EPSILON = 1e-6, EPSILON2 = 1e-12
 /** d3-geo-projection's radians: a degree of its lobes times this is the angle it takes. */
 /** How near a pole, in radians, a point is taken to lie on it: its longitude then only picks a lobe. */
 const POLE = 1e-9
+/** How far into its lobe, in radians of longitude and of latitude, the point lies that tells where a polygon's boundary starts. */
+const START = 1e-6
 
 /** Where a map is cut: for each hemisphere of the turned sphere, longitudes in radians in (-π, π]. */
 export interface SeamLayout {
@@ -145,20 +147,31 @@ function cutOf(layout: SeamLayout): Cut {
   for (let i = 0; i < nS; i++) bottoms[i] = at(bottoms[i])
   for (const s of north) seams.push({s, cos: Math.cos(s), sin: Math.sin(s), north: true, west: west.get('n' + s)!, east: east.get('n' + s)!})
   for (const s of south) seams.push({s, cos: Math.cos(s), sin: Math.sin(s), north: false, west: west.get('s' + s)!, east: east.get('s' + s)!})
-  const first = order[0]
-  return {north, south, seams, edges: order, tops, bottoms, start: first.pole ? [eastOf(first.from), first.phi] : [first.lambda, first.from]}
+  // The boundary starts at a pole, at the corner of a lobe just east of a seam. d3's polygonContains reads a point on a
+  // pole as one past it, on the far meridian, which tells whether a polygon holds the pole but not whether it holds the
+  // corner: a polygon that touches the pole and crosses that seam (a cell of a grid, a polar belt) was taken for its
+  // complement (0.25.0, docs/view-0250.md). The point tested lies inside that corner, a hair into the lobe.
+  const first = order[0], [lambda0, phi0] = first.pole ? [eastOf(first.from), first.phi] : [first.lambda, first.from]
+  return {north, south, seams, edges: order, tops, bottoms, start: [lambda0 + START, phi0 > 0 ? phi0 - START : phi0 + START]}
 }
 
 /** The place on the boundary of a point on a side of a seam, as the index of its edge and the share of it. */
 function sideParam(cut: Cut, edge: number, phi: number): number {
   const e = cut.edges[edge]
-  return edge + Math.min(1, Math.max(0, (phi - e.from) / (e.to - e.from)))
+  return edge + share((phi - e.from) / (e.to - e.from))
 }
 /** The place on the boundary of a pole of the lobe a longitude lies in. */
 function poleParam(cut: Cut, north: boolean, lambda: number): number {
   const seams = north ? cut.north : cut.south, edge = (north ? cut.tops : cut.bottoms)[lobeOf(seams, lambda)], e = cut.edges[edge]
   const width = Math.abs(e.to - e.from), u = (north ? posmod(lambda - e.from) : posmod(e.from - lambda)) / width
-  return edge + Math.min(1, Math.max(0, u))
+  return edge + share(u)
+}
+/**
+ * A share of an edge, kept a hair inside it: a cut at the end of one edge and a cut at the start of the next lie at one
+ * point (the tip of a seam on the equator), and rejoin has to meet them in the order of the edges (0.25.0).
+ */
+function share(u: number): number {
+  return Math.min(1 - 1e-9, Math.max(1e-9, u))
 }
 
 type ClipStream = GeoStream & {clean?(): number}
@@ -630,6 +643,94 @@ export function lobeReading(project: GeoRawProjection, lobesDegrees: Lobes): Fra
   }
 }
 
+/**
+ * The reading of the view culling for any map cut into lobes (`FrameReading`, 0.25.0): the star maps, and interrupted
+ * maps whose raw projection is not pseudocylindrical. The sphere is cut into cells, `columns` of longitude (plus one
+ * at every seam, so that no cell straddles one) by `rows` of equal sine of latitude (the equator one of them); the
+ * image of a cell is bounded by the image of its outline, as the map is continuous and one to one inside a lobe, and
+ * the box round 4 × `samples` points of that outline, widened by the longest step between them, holds it. A box of
+ * longitudes and sines lies beyond a side when every cell it meets does. `raw` is the map's raw projection on the
+ * turned sphere (the clip's seams are on it); the reading moves it so that [0, 0] goes to the origin, as the culling
+ * reads a frame. The cells are measured on the first call (about 25 000 points of `raw`).
+ */
+export function gridReading(raw: GeoRawProjection, layout: SeamLayout, options: {columns?: number; rows?: number; samples?: number} = {}): FrameReading {
+  const o = raw(0, 0), ox = o[0], oy = o[1]
+  const moved = (lambda: number, phi: number): [number, number] => {const p = raw(lambda, phi); return [p[0] - ox, p[1] - oy]}
+  const n = Math.max(2, options.columns ?? 40), rows = 2 * Math.max(1, Math.round((options.rows ?? 32) / 2)), m = Math.max(2, options.samples ?? 4)
+  const cuts = new Set<number>([-PI, PI])
+  for (let i = 1; i < n; i++) cuts.add(-PI + i * TAU / n)
+  for (const s of [...layout.north, ...layout.south]) if (s > -PI && s < PI) cuts.add(s)
+  const columns = Float64Array.from(cuts).sort(), nc = columns.length - 1
+  // x0, y0, x1, y1 of each cell, column by column; and the x, y of its middle.
+  let boxes: Float64Array | null = null, middles: Float64Array | null = null
+  const measure = () => {
+    boxes = new Float64Array(4 * nc * rows); middles = new Float64Array(2 * nc * rows)
+    const xs = new Float64Array(4 * m), ys = new Float64Array(4 * m)
+    for (let c = 0; c < nc; c++) {
+      // The west side a hair east of its longitude: a point on a seam belongs to the lobe west of it.
+      const a = columns[c] === -PI ? -PI : columns[c] + Math.max(Math.abs(columns[c]), 1) * 4.440892098500626e-16, b = columns[c + 1]
+      for (let r = 0; r < rows; r++) {
+        // The top of a southern cell a hair below the equator, which is northern.
+        const s0 = 2 * r / rows - 1, s1 = 2 * (r + 1) / rows - 1, p0 = Math.asin(s0), p1 = s1 === 0 ? -1e-12 : Math.asin(s1)
+        let k = 0
+        for (let i = 0; i < m; i++) {
+          const t = i / m
+          const q = [moved(a + (b - a) * t, p0), moved(b, p0 + (p1 - p0) * t), moved(b - (b - a) * t, p1), moved(a, p1 - (p1 - p0) * t)]
+          for (let j = 0; j < 4; j++) {xs[k + j * m] = q[j][0]; ys[k + j * m] = q[j][1]}
+          k++
+        }
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, step = 0, size = 0
+        for (let i = 0; i < 4 * m; i++) {
+          const x = xs[i], y = ys[i], j = (i + 1) % (4 * m)
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+          step = Math.max(step, Math.hypot(xs[j] - x, ys[j] - y)); size = Math.max(size, Math.abs(x), Math.abs(y))
+        }
+        const at = 4 * (c * rows + r), room = step + 1e-9 * size + 1e-12
+        // A cell with a point the map does not place is never beyond.
+        if (!(x0 <= x1 && y0 <= y1 && Number.isFinite(x0 + x1 + y0 + y1 + step))) {boxes[at] = boxes[at + 1] = -Infinity; boxes[at + 2] = boxes[at + 3] = Infinity}
+        else {boxes[at] = x0 - room; boxes[at + 1] = y0 - room; boxes[at + 2] = x1 + room; boxes[at + 3] = y1 + room}
+        const middle = moved((a + b) / 2, Math.asin((s0 + s1) / 2))
+        middles[2 * (c * rows + r)] = middle[0]; middles[2 * (c * rows + r) + 1] = middle[1]
+      }
+    }
+  }
+  return {
+    raw: moved,
+    beyond(frame: FrameBox, west: number, east: number, least: number, most: number): boolean {
+      if (!boxes) measure()
+      const box = boxes!
+      if (!(west <= east && least <= most)) return false
+      // The cells the box meets, a cell on either side of a boundary it ends on.
+      let c0 = 0, c1 = nc - 1
+      while (c0 < nc - 1 && columns[c0 + 1] < west - 1e-12) c0++
+      while (c1 > 0 && columns[c1] > east + 1e-12) c1--
+      const r0 = Math.max(0, Math.floor((least + 1) / 2 * rows - 1e-9)), r1 = Math.min(rows - 1, Math.ceil((most + 1) / 2 * rows + 1e-9) - 1)
+      let left = true, right = true, below = true, above = true
+      for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
+        const at = 4 * (c * rows + r)
+        if (left) left = box[at + 2] < frame.left
+        if (right) right = box[at] > frame.right
+        if (below) below = box[at + 3] < frame.bottom
+        if (above) above = box[at + 1] > frame.top
+        if (!left && !right && !below && !above) return false
+      }
+      return left || right || below || above
+    },
+    share(frame: FrameBox): number {
+      if (!middles) measure()
+      let sum = 0
+      for (let c = 0; c < nc; c++) for (let r = 0; r < rows; r++) {
+        const x = middles![2 * (c * rows + r)], y = middles![2 * (c * rows + r) + 1]
+        if (x >= frame.left && x <= frame.right && y >= frame.bottom && y <= frame.top) sum += columns[c + 1] - columns[c]
+      }
+      return sum / (TAU * rows)
+    },
+  }
+}
+
 /** What `defineInterruptedProjection` takes. */
 export interface InterruptedOptions {
   id: ProjectionId
@@ -648,9 +749,16 @@ export interface InterruptedOptions {
   centreScale?: ((latitude: number) => number) | 'measure'
   /**
    * Whether the raw projection is pseudocylindrical, so that the view culling may read its lobes by `lobeReading`
-   * (default true). Say false for any other: the map is then drawn whole, cut at its seams all the same.
+   * (default true). Say false for any other: the map is then drawn whole, cut at its seams all the same, unless
+   * `reading` is given.
    */
   pseudocylindrical?: boolean
+  /**
+   * 0.25.0: how the view culling reads the map, of its forward map (the lobes put together) and its seams: `gridReading`
+   * for a map that is not pseudocylindrical (`{pseudocylindrical: false, reading: gridReading}`). Default `lobeReading`
+   * of a pseudocylindrical map.
+   */
+  reading?(forward: GeoRawProjection, seams: SeamLayout): FrameReading
 }
 
 /**
@@ -668,7 +776,7 @@ export function defineInterruptedProjection(options: InterruptedOptions): Projec
   const {raw, lobes} = options, clip = lobeClip(seamsOfLobes(lobes)), forward = interruptedRaw(raw, lobes)
   const create = () => lobedProjection(forward, clip)
   let measured: UnitBounds | undefined
-  const reading = options.pseudocylindrical === false ? null : lobeReading(raw, lobes)
+  const reading = options.reading ? options.reading(forward, clip.lobes) : options.pseudocylindrical === false ? null : lobeReading(raw, lobes)
   const frame: ProjectionFrame | undefined = reading ? interruptedFrame(clip, reading) : undefined
   const properties = options.properties ?? []
   return {
