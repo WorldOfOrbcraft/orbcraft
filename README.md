@@ -10,13 +10,13 @@
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.23.0
+## 安装 0.24.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.23.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.23.0.tgz
+gh release download v0.24.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.24.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -49,9 +49,17 @@ console.log(project([0, 0]), project([180, 0]))
 | [Three 场景与外部引擎](docs/guides/scene.md) | `./three` · `./three/planet` · `./three/stellar` |
 | [React 与图谱](docs/guides/ui.md) | `./react` · `./react/hooks` · `./react/content` |
 | [编辑、世界包与模拟](docs/guides/world.md) | `./editor` · `./editor/check` · `./simulation` |
+| [刚体、结构与材料](docs/physics-0240.md) | `./physics` |
 | [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
 | [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.23 升级
+
+0.24.0 新增 `./physics`（刚体、关节、连接图分体、结构载荷、材料与稳定场注册表、疲劳、热与能源，Rust/WASM 内核加 TS 回退）和不经构建可直接引用的 `./data/bytes/standalone`。下列行为有变化，旧行为的开关见[版本记录](docs/releases.md)。
+
+- 本地服务器（`serveSite`、`serveVercel`、`serveStatic`）只在确实发送压缩副本时声明 `Content-Encoding`，`encoding: 'declared'` 恢复旧行为。`routePreload` 找不到数据路径时在构建时警告。
+- `NameList` 默认显示名称的核对状态，`showVerification={false}` 恢复旧输出。`detailPixels` 在缺测邻点处改用单侧差分，并遵守 `slope: 'east-west'`。已在对跖经线切好的多边形不再重切。
 
 ## 从 0.22 升级
 
