@@ -130,6 +130,15 @@ export interface SeedPartitionOptions {
    * warped borders, barriers or any distance function, or one's own `PartitionCells`. Default: exact Voronoi cells.
    */
   cells?: PartitionCells
+  /**
+   * Where each ring of a region starts (0.27.0). `'input'` (default): where the border walk meets the ring first, which
+   * follows the order of the cells and so moves with the seeds and the masks' ring starts. `'lowest-left'`: at the
+   * vertex with the smallest longitude (x), the smallest latitude (y) among those; the holes of a polygon follow in
+   * the order of their starts. Directions are the same (exteriors counter-clockwise, holes clockwise) and so are the
+   * vertices; `buildRegionTopology` ends arcs only at junctions (0.20.0), so what the start decides is where a
+   * decoded ring begins and what a refinement that follows the ring's course (`refineRegionLayer`) draws.
+   */
+  ringStart?: 'input' | 'lowest-left'
 }
 export interface SeedPartition {
   layer: RegionLayer
@@ -264,6 +273,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
   const sphere = surface === 'sphere'
   if (surface !== 'plane' && !sphere) throw new RangeError(`seedPartition: surface must be 'plane' or 'sphere'`)
   if (!masks.length) throw new RangeError('seedPartition: at least one mask is needed')
+  if (options.ringStart !== undefined && options.ringStart !== 'input' && options.ringStart !== 'lowest-left') throw new RangeError(`seedPartition: ringStart must be 'input' or 'lowest-left'`)
   const maskIndex = new Map(masks.map((m, i) => [m.id, i]))
   if (maskIndex.size !== masks.length) throw new RangeError('seedPartition: duplicate mask id')
 
@@ -674,6 +684,7 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     const geometry = nestRings(ringsOf[r].filter(x => x.area !== 0).map(x => x.ring), {trust: 'orientation', order: 'input',
       onOrphan: () => {throw new Error(`seedPartition: internal error: a hole of ${id} lies in none of its rings`)}})
     if (!geometry) {empty.push(id); return}
+    if (options.ringStart === 'lowest-left') startAtLowestLeft(geometry)
     const own = seeds.filter((_, i) => seedRegion[i] === r), mask = masks[regionMask[r]]
     const props = mergeProps([...own.map(s => s.kind === undefined ? s.props : {kind: s.kind, ...s.props}), ...blocks.filter((_, b) => blockRegion[b] === r).map(b => b.props)])
     const extra = options.region?.(id, own, mask) ?? {}
@@ -684,6 +695,27 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
     })
   })
   return {layer: {...options.layer, regions}, empty}
+}
+
+/**
+ * Rings of a geometry `nestRings` just made (new arrays) turned to start at their lowest-left vertex, the holes of each
+ * polygon in the order of their starts. A vertex a ring passes twice (two outlines touching) starts the ring where the
+ * vertex after it is the lower-left one.
+ */
+function startAtLowestLeft(geometry: Polygon | MultiPolygon): void {
+  const before = (a: Position, b: Position) => a[0] - b[0] || a[1] - b[1]
+  const turn = (ring: Position[]) => {
+    const n = ring.length - 1
+    let k = 0
+    for (let i = 1; i < n; i++) {const c = before(ring[i], ring[k]) || before(ring[(i + 1) % n], ring[(k + 1) % n]); if (c < 0) k = i}
+    if (!k) return
+    const open = ring.slice(0, n)
+    ring.splice(0, ring.length, ...open.slice(k), ...open.slice(0, k), open[k])
+  }
+  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) {
+    polygon.forEach(turn)
+    polygon.splice(1, polygon.length - 1, ...polygon.slice(1).sort((a, b) => before(a[0], b[0])))
+  }
 }
 
 const cross = (a: readonly number[], b: readonly number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

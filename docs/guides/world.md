@@ -135,33 +135,23 @@ console.log(state.features.length)
 
 ### `@dajiaohuang/orbcraft/worlds`
 
-浏览世界包和类别定义，选择与宿主兼容的图层。数据许可逐包核对。
+浏览世界包和类别定义，选择与宿主兼容的图层。数据许可逐包核对。`outlineWorldPack` 由轮廓多边形生成世界包（海岸、地形网格、轮廓与地点图层）；某部作品的研究包由站点自己保存，库只带原创示例（0.27.0，见 [content-0270.md](../content-0270.md)）。
 
 `stellarisSurfaceLayer(id: StellarisClassId, grid: ElevationGrid): ScalarLayer`
 
-<details><summary>展开 22 个导出名称</summary>
+<details><summary>展开 25 个导出名称</summary>
 
 **运行时**
 
-`createStellarisWorld`、`stellarisClasses`、`stellarisCoverage`、`stellarisDisplayName`、`stellarisLocales`、`stellarisNameSource`、`stellarisSource`、`stellarisSurfaceLayer`、`stellarisWorldPacks`、`worldPacks`
+`createStellarisWorld`、`stellarisClasses`、`stellarisCoverage`、`stellarisDisplayName`、`stellarisLocales`、`stellarisNameSource`、`stellarisSource`、`outlineWorldPack`、`stellarisSurfaceLayer`、`stellarisWorldPacks`、`worldPacks`
 
 **仅类型**
 
 `StellarisClass`、`StellarisClassId`、`StellarisGasRecipe`、`StellarisGeometryRecipe`、`StellarisGroup`、`StellarisLocale`、`StellarisRecipe`、`StellarisStellarRecipe`、`StellarisTerrainRecipe`、`StellarisWorld`
 
-`StellarisWorldOptions`、`WorldPack`
+`OutlineRegion`、`OutlineWorldPackOptions`、`StellarisWorldOptions`、`WorldPack`
 
 </details>
-
-<a id="worlds-fantasy"></a>
-
-### `@dajiaohuang/orbcraft/worlds/fantasy`
-
-读取幻想世界研究包的定义。区分作者设定、资料索引和示意几何。
-
-**运行时**
-
-`fantasyWorldPacks`
 
 <a id="worlds-stellaris"></a>
 
@@ -211,7 +201,6 @@ console.log(state.features.length)
 - [区分工具按下与文字命中](../edit-labels-0155.md)
 - [矢量编辑与保存](../editing.md)
 - [编辑器如何连接投影](../editor-api.md)
-- [幻想世界资料包](../fantasy-worlds.md)
 - [复现气态行星外观](../gas-giants.md)
 - [如何解释模拟结果](../simulation.md)
 - [类别预览与素材边界](../stellaris.md)
