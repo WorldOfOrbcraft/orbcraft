@@ -63,7 +63,7 @@
 
 ### [编辑、世界包与模拟](guides/world.md)
 
-[`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./worlds/fantasy`](guides/world.md#worlds-fantasy) · [`./procedural`](guides/world.md#procedural)
+[`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./procedural`](guides/world.md#procedural)
 
 ### [GPU 投影](guides/gpu.md)
 
@@ -151,7 +151,6 @@
 - [区分工具按下与文字命中](edit-labels-0155.md)
 - [矢量编辑与保存](editing.md)
 - [编辑器如何连接投影](editor-api.md)
-- [幻想世界资料包](fantasy-worlds.md)
 - [复现气态行星外观](gas-giants.md)
 - [如何解释模拟结果](simulation.md)
 - [类别预览与素材边界](stellaris.md)

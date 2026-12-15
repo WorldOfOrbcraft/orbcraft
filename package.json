@@ -122,10 +122,6 @@
       "types": "./dist/types/react/graph.d.ts",
       "import": "./dist/react-graph.js"
     },
-    "./worlds/fantasy": {
-      "types": "./dist/types/worlds/fantasy.d.ts",
-      "import": "./dist/worlds-fantasy.js"
-    },
     "./simulation/worker": {
       "types": "./dist/types/simulation/worker.d.ts",
       "import": "./dist/simulation-worker.js"
