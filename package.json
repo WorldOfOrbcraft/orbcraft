@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {
     "type": "git",
@@ -558,7 +558,7 @@
     "test:browser": "bun node_modules/@playwright/test/cli.js test tests/browser --workers=1",
     "compat": "bun run build:runtime && bun scripts/itowns-compat.mjs",
     "dev": "bun run build:runtime && bun scripts/assets.mjs && bun run --bun vite --config vite.demo.config.ts --host 127.0.0.1",
-    "build:lib": "bun run build:runtime && bun native/build.ts check && bun native/build-graph.ts check && bun run --bun vite build && bun run --bun tsc -p tsconfig.lib.json && bun scripts/package-types.ts && bun scripts/build-standalone.ts",
+    "build:lib": "bun native/build.ts check && bun native/build-graph.ts check && bun run --bun vite build && bun run --bun tsc -p tsconfig.lib.json && bun scripts/package-types.ts && bun run build:runtime && bun scripts/build-standalone.ts",
     "build": "bun run build:lib && bun scripts/build-showcase.ts",
     "build:standalone": "bun run build && bun scripts/copy-packs.ts"
   },

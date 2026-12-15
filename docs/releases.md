@@ -4,6 +4,34 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.25.0
+
+五条工作线在 `next` 上从 0.24.0 合并（sitekit、nobudget、labels、view、content），来源是 28 个站升级 0.24.0 时提出的库需求，以及「不再设预算」的决定。细节见 [sitekit-0250](sitekit-0250.md)、[nobudget-0250](nobudget-0250.md)、[labels-0250](labels-0250.md)、[view-0250](view-0250.md)、[content-0250](content-0250.md)。新选项不传时与 0.24.0 行为相同，下面标「行为变化」的几处除外。
+
+- **不再有预算**：库的测试和工具不再断言字节数或毫秒数，只打印测量值；结构性的摇树检查和数值误差容限保留。`measureFirstScreen`、`checkPerfBudgets`、`measureSite` 超出预算只警告，默认首屏预算取消。
+- **站点工具**：`runSmoke({baseline})` 截图基线比对；`orbcraft-phone-perf` 的站点自定义阶段、步骤 `until`、`--compress`；`orbcraft-site precompress --dir` 不需要 site.config。
+- **标注**：`createMapLabels` 一次排版区域名、点标签和经纬线标签；`labelMarkers` 让标记成为避让对象；`curvedLineLabelCandidates` 沿经纬线弯曲排字；`fillCloudClasses`；`groupMapPoints` 分组带 `members` 并提供 `cloudClusters`；二进制点目录编解码；Worker 的 `coordinateTransfer`；`RegionRasterLayer.outlines`；`renderElevationPaletteSliced` 与晕渲调色；`estimateTextWidth`。
+- **视图与投影**：
+  - 新入口 `./projections/catalog`：79 个投影的选择表，带中英名称、分组和按需加载。
+  - 分瓣投影的裁剪起点离开极点：Peirce、Berghaus、Gringorten 和断裂投影的区域填充不再填成补集，绘制约快 3 到 4 倍。
+  - 星形投影登记 frame，`gridReading` 读出边界；`defineInterruptedProjection` 新增 `reading`。
+  - 手势 `captureAfter`；`projectionCameras`；`CameraView` 的 `controlled` 与 `cameraTransition`；平面相机 `clipMargin`；斜视、等距呈现 `presentedPlaneCameras`；控制器 `insets` 与 `centreOn`；`UNBOUNDED_PLANE`；`wheelZoom({step})`；`matchZoom` 内置四个投影的比例。
+- **内容模型**：
+  - locator 可直接写字符串（kind `note`，`citationLocator()`）；`NameCard` 显示出处。
+  - `CLAIM_NATURE_LABELS` 与 `relabel.claimNatures`。
+  - `TimeAxis` 的 `fixed`、`ticks`、`stackMarkers`，`windowOfYears`、`calendarTicks`；`Datings` 的 `showMain` 和冲突标记。
+  - `NestingDiagram layout="section"` 与穹顶、碗形条带。
+  - `fromJson<T>` 和 `JsonShapeError`；`compareFrameConversion`；`local-plane` 链接可用 `unitsPerDegree`；历法 `grouping: false`。
+- **行为变化**：
+  - 站点预算超出只警告，`overBudget: 'error'` 恢复失败；默认首屏预算取消，`budget: FIRST_SCREEN_BUDGET` 恢复。
+  - 手势延后捕获，`captureAfter: 0` 恢复。`registerExtendedProjections()` 后的 frame 从 40 个变为 43 个。
+  - names-only 更严，`allow: ['events','trees','sentences','attribute-objects']` 恢复 0.24 的结果。
+  - `NameCard` 有 `cites` 时显示出处（`showCites={false}`）；`Datings` 标记冲突（`markClash={false}`）；`ClaimBadge` 英文标签首字母大写（`relabel.claimNatures` 改写）。
+  - locator 类型变宽，直接读 `.kind` 的代码改用 `citationLocator()`；`LOCATOR_KINDS` 多了 `note`。
+  - `LabelCost` 多一个参数 `markers`；`groupMapPoints` 的分组带 `members`。
+  - 带 `baseline` 的 `runSmoke` 截图时停止动画、隐藏光标；带 `until` 的步骤计时包含等待。
+  - `orbcraft-phone-perf` 的 `precompressedCopy` 已删除，改用 `./bundler` 的 `findPrecompressed`。
+
 ### 0.24.0
 
 四条工作线在 `next` 上从 0.23.0 合并（site、content、geo、physics），来源是 28 个站升级 0.23.0 时提出的库需求，以及从《离轴》Demo 提炼的物理模拟。细节见 [site-0240](site-0240.md)、[content-0240](content-0240.md)、[geo-0240](geo-0240.md)、[physics-0240](physics-0240.md)。新选项不传时与 0.23.0 行为相同，下面标「行为变化」的几处除外。
