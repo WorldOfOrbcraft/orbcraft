@@ -597,16 +597,34 @@ export function sourcePointers(entity: Pick<ContentEntity, 'cites' | 'names' | '
   }
   return out
 }
+/** The source of an id, from a pack's source map or a list. */
+export function findSource(sources: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[] | undefined, id: string): SourceRecord | undefined {
+  return !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === id) : (sources as ReadonlyMap<string, SourceRecord>).get(id)
+}
 /**
- * A source pointer for a reader: the source's title (from `sources`, else its id) and the
- * locator (`formatLocator`), "League of Legends Universe, Piltover" / 「…，…」.
+ * How a source is named in a line of citations (0.26.0): its short name in the language (`SourceRecord.short`, the
+ * `en` text when it has no `zh`), else its full `title`; `short: false` always the full title. `full` is the title
+ * either way, for a tooltip or a detail.
  */
-export function formatSourcePointer(pointer: SourcePointer, options: {sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]; language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>} = {}): string {
+export function sourceLabel(source: Pick<SourceRecord, 'title' | 'short'> | undefined, language: Lang = 'en', options: {short?: boolean; fallback?: string} = {}): string {
+  const fallback = options.fallback ?? ''
+  if (!source) return fallback
+  const short = source.short
+  if (options.short !== false && short) {
+    const text = typeof short === 'string' ? short : localizedOptional(short, language)
+    if (text) return text
+  }
+  return source.title || fallback
+}
+/**
+ * A source pointer for a reader: the source's short name (`SourceRecord.short`, 0.26.0; `short: false` for the full
+ * title), else its title (from `sources`, else its id) and the locator (`formatLocator`),
+ * "League of Legends Universe, Piltover" / 「…，…」.
+ */
+export function formatSourcePointer(pointer: SourcePointer, options: {sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]; language?: Lang; registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>; short?: boolean} = {}): string {
   const language = options.language ?? 'en'
-  const sources = options.sources
-  const source = !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === pointer.source) : (sources as ReadonlyMap<string, SourceRecord>).get(pointer.source)
   const where = pointer.locator ? formatLocator(pointer.locator, {language, registry: options.registry}) : ''
-  const title = source?.title ?? pointer.source
+  const title = sourceLabel(findSource(options.sources, pointer.source), language, {short: options.short, fallback: pointer.source})
   return where ? `${title}${language === 'zh' ? '，' : ', '}${where}` : title
 }
 

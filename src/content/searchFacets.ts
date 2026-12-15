@@ -1,4 +1,7 @@
-import type {Claim, ContentEntity, ContentEvent, ContentPack, Dispersal, Placement, Region, RegionLayer} from './types'
+import {placementLabel, precisionLabel} from './model'
+import {claimNatureLabel, nameVerificationLabel} from './names'
+import type {ContentRegistry} from './registry'
+import type {Claim, ContentEntity, ContentEvent, ContentPack, Dispersal, LocalizedText, Placement, Region, RegionLayer} from './types'
 
 /**
  * Search facets (0.18.0, `/content/search-facets`): values to filter search results by that are not reader text —
@@ -281,4 +284,149 @@ export function facetCounts(facets: SearchFacets, refs?: Iterable<string>): Reco
     }
   }
   return out
+}
+
+/**
+ * Facets of items that are not a content pack (0.26.0, ochre-atlas: a flat search index of `IndexEntry` records with a
+ * `basis` each): `definitions` maps a facet name to the values of an item, `refOf` names the item as the search
+ * index does. Same table as `searchFacetsOf`, so `facetFilter`, `facetCounts` and `facetOptions` read it unchanged.
+ */
+export function searchFacetsOfItems<T>(items: Iterable<T>, refOf: (item: T) => string, definitions: Readonly<Record<string, (item: T) => Iterable<string> | string | undefined>>): SearchFacets {
+  const refs: string[] = [], facets: SearchFacets['facets'] = {}
+  for (const name of Object.keys(definitions)) facets[name] = {}
+  for (const item of items) {
+    const ref = refOf(item)
+    let at = -1
+    for (const [name, values] of Object.entries(definitions)) {
+      const found = values(item)
+      if (found === undefined) continue
+      for (const value of typeof found === 'string' ? [found] : found) {
+        if (at < 0) {at = refs.length; refs.push(ref)}
+        const list = facets[name][value] ??= []
+        if (list[list.length - 1] !== at) list.push(at)
+      }
+    }
+  }
+  for (const name of Object.keys(facets)) if (!Object.keys(facets[name]).length) delete facets[name]
+  return {format: SEARCH_FACETS_FORMAT, refs, facets}
+}
+
+/**
+ * Reads a facet table that a build wrote as JSON (0.26.0, open-worlds: the search page loads it beside the index): the
+ * object is checked for its format, its refs and positions within them, and returned as it is. Throws a RangeError
+ * naming what is wrong, so that a table of another version is not read as this one.
+ */
+export function parseSearchFacets(value: unknown): SearchFacets {
+  const table = (typeof value === 'string' ? JSON.parse(value) : value) as Partial<SearchFacets> | null
+  if (!table || typeof table !== 'object' || table.format !== SEARCH_FACETS_FORMAT) throw new RangeError(`not a search facet table (format ${JSON.stringify((table as {format?: unknown} | null)?.format)}, expected ${SEARCH_FACETS_FORMAT})`)
+  if (!Array.isArray(table.refs) || table.refs.some(ref => typeof ref !== 'string')) throw new RangeError('search facets: refs is not a list of strings')
+  if (!table.facets || typeof table.facets !== 'object') throw new RangeError('search facets: facets is not an object')
+  for (const [name, values] of Object.entries(table.facets)) for (const [value, list] of Object.entries(values ?? {})) {
+    if (!Array.isArray(list) || list.some(i => !Number.isInteger(i) || i < 0 || i >= table.refs!.length)) throw new RangeError(`search facets: ${name}=${value} lists a position outside the ${table.refs.length} refs`)
+  }
+  return table as SearchFacets
+}
+
+/** A choice of a facet filter: the value, its words for a reader and how many items have it. */
+export interface FacetOption {facet: string; value: string; label: string; count: number}
+export interface FacetOptionsOptions {
+  language?: keyof LocalizedText
+  /** A profile's words (`relabel`) and added placement bases and precisions, as the labels of `./content/model` take them. */
+  registry?: Pick<ContentRegistry, 'placementBases' | 'placementPrecisions' | 'relabel'>
+  /** Counts for the hits of a query (`facetCounts(facets, refs)`) in place of the whole table's; values with none are left out unless `zero`. */
+  counts?: Record<string, Record<string, number>>
+  zero?: boolean
+  /** The facets to list, in this order; default every facet of the table. */
+  only?: readonly string[]
+  /** Words for a facet's values (or a facet the library has none for); return undefined for the built-in. */
+  labels?: Readonly<Record<string, (value: string, language: keyof LocalizedText) => string | undefined>>
+}
+/** The words the library has for the values of its own facets: placement (basis), precision, nature, verification. */
+const FACET_LABELS: Readonly<Record<string, (value: string, language: keyof LocalizedText, registry: FacetOptionsOptions['registry']) => string>> = {
+  placement: (value, language, registry) => placementLabel(value, language, registry),
+  precision: (value, language, registry) => precisionLabel(value, language, registry),
+  nature: (value, language, registry) => claimNatureLabel(value, language, registry),
+  verification: (value, language, registry) => nameVerificationLabel(value, language, registry),
+}
+/**
+ * The choices of a search filter (0.26.0): for each facet of the table, its values with a label in the language and a
+ * count, most items first (ties by value). `placement` shows the basis' words, `nature` the claim natures',
+ * `verification` the names', `precision` the placements' — a profile's `relabel` and added bases apply — and any
+ * other facet its values as they are, or `labels`. Nothing is read but the table.
+ */
+export function facetOptions(facets: SearchFacets, options: FacetOptionsOptions = {}): FacetOption[] {
+  const language = options.language ?? 'en', counts = options.counts ?? facetCounts(facets), out: FacetOption[] = []
+  for (const name of options.only ?? Object.keys(facets.facets)) {
+    const made: FacetOption[] = []
+    for (const value of Object.keys(facets.facets[name] ?? {})) {
+      const count = counts[name]?.[value] ?? 0
+      if (!count && !options.zero) continue
+      const label = options.labels?.[name]?.(value, language) ?? FACET_LABELS[name]?.(value, language, options.registry) ?? value
+      made.push({facet: name, value, label, count})
+    }
+    made.sort((a, b) => b.count - a.count || (a.value < b.value ? -1 : 1))
+    out.push(...made)
+  }
+  return out
+}
+
+/** The kinds of item a facet covers. */
+export type FacetItemKind = 'entity' | 'event' | 'dispersal' | 'regionLayer' | 'region'
+export interface FieldFacetOptions {
+  /** The kinds of item the facet covers; default all five. */
+  on?: readonly FacetItemKind[]
+  /**
+   * A field that has any value (a string with text, a number, a boolean, a non-empty list) gives this one value
+   * instead of its own: "has an open check" from a free-text list of checks (traveller-atlas), "has a source note".
+   */
+  present?: string
+  /** The value an item gets when it has none of the field; default nothing. */
+  missing?: string
+  /** The words a value is filed under: a table (a value not in it stays as it is), or a function (undefined drops the value). */
+  map?: Readonly<Record<string, string>> | ((value: string) => string | undefined)
+}
+/** The values a path of fields reaches in an item: lists are walked, objects entered; strings, numbers and booleans are the values. */
+function valuesAt(item: unknown, path: readonly string[], out: string[] = []): string[] {
+  if (item === null || item === undefined) return out
+  if (Array.isArray(item)) { for (const each of item) valuesAt(each, path, out); return out }
+  if (path.length) { if (typeof item === 'object') valuesAt((item as Record<string, unknown>)[path[0]], path.slice(1), out); return out }
+  if (typeof item === 'string') { if (item.trim()) out.push(item) } else if (typeof item === 'number' || typeof item === 'boolean') out.push(String(item))
+  return out
+}
+/**
+ * A facet over a field of the site's own (0.26.0, traveller-atlas and scp-atlas: their verification notes are text
+ * records, their placement is a precision without a basis — fields the built-in facets do not read). `field` is a
+ * dot path into the item (`verification`, `names.verification`, `x.checks`; lists are walked) or a function of the item
+ * returning a value, a list of values or nothing; the facet then takes part in `searchFacetsOf`, `facetFilter`,
+ * `facetCounts` and `facetOptions` as the built-in ones do. A region reads its own field, a layer its own: write the
+ * function to fall back (`(item, kind) => …`).
+ *
+ * ```ts
+ * searchFacetsOf(pack, [...PROVENANCE_FACETS, fieldFacet('checks', 'openChecks', {present: 'open', missing: 'none'}),
+ *   fieldFacet('basis', place => place.placement?.basis ?? 'unstated', {on: ['entity']})])
+ * ```
+ */
+export function fieldFacet(name: string, field: string | ((item: ContentEntity | ContentEvent | Dispersal | RegionLayer | Region, kind: FacetItemKind) => unknown), options: FieldFacetOptions = {}): FacetDefinition {
+  const path = typeof field === 'string' ? field.split('.') : null
+  const map = options.map
+  const values = (item: ContentEntity | ContentEvent | Dispersal | RegionLayer | Region, kind: FacetItemKind): Values => {
+    const found = path ? valuesAt(item, path) : valuesAt(field instanceof Function ? field(item, kind) : undefined, [])
+    if (!found.length) return options.missing === undefined ? undefined : [options.missing]
+    if (options.present !== undefined) return [options.present]
+    if (!map) return found
+    const out: string[] = []
+    for (const value of found) {
+      const mapped = typeof map === 'function' ? map(value) : map[value] ?? value
+      if (mapped !== undefined) out.push(mapped)
+    }
+    return out
+  }
+  const on = new Set<FacetItemKind>(options.on ?? ['entity', 'event', 'dispersal', 'regionLayer', 'region'])
+  const definition: {-readonly [K in keyof FacetDefinition]: FacetDefinition[K]} = {name}
+  if (on.has('entity')) definition.entity = entity => values(entity, 'entity')
+  if (on.has('event')) definition.event = event => values(event, 'event')
+  if (on.has('dispersal')) definition.dispersal = dispersal => values(dispersal, 'dispersal')
+  if (on.has('regionLayer')) definition.regionLayer = layer => values(layer, 'regionLayer')
+  if (on.has('region')) definition.region = region => values(region, 'region')
+  return definition
 }

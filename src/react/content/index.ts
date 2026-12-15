@@ -4,3 +4,4 @@ export {EvidenceList, ClaimBadge, DispersalLegend, type EvidenceListProps} from 
 export {Datings, type DatingsProps} from './Datings'
 export {RelationList, type RelationListProps} from './Relations'
 export {NameList, nameStandingLabels, type NameListProps} from './Names'
+export {FacetFilter, type FacetFilterProps} from './FacetFilter'
