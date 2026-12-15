@@ -356,6 +356,10 @@
       "types": "./dist/types/editor/check.d.ts",
       "import": "./dist/editor-check.js"
     },
+    "./physics": {
+      "types": "./dist/types/physics/index.d.ts",
+      "import": "./dist/physics.js"
+    },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
       "import": "./dist/simulation.js"

@@ -32,5 +32,6 @@ export const nativeKernels: readonly NativeKernel[] = [
   {crate: 'native/compute/ocean.rs', entry: 'orbcraft/simulation', functions: ['createOcean', 'createCirculation'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/gravity.rs', entry: 'orbcraft/simulation', functions: ['advanceGravity'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/sky.rs', entry: 'orbcraft/simulation', functions: ['sphericalScattering'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/physics.rs', entry: 'orbcraft/physics', functions: ['massProperties', 'stepRigid', 'detectContacts', 'solveLoads', 'permanentShape', 'stepThermal'], requires: 'WebAssembly', fallback: "TypeScript (backend 'ts', automatic without WebAssembly)", loading: 'sync'},
   {crate: 'native/graph', entry: 'orbcraft/graph/kernel', functions: ['createGraphKernel'], requires: 'WebAssembly', fallback: false, loading: 'async'},
 ]
