@@ -1,19 +1,3 @@
-import type { GraphNode } from "../src/graph";
-
-export type Tech = GraphNode & {
-  key: string;
-  english: string;
-  category: string;
-  area: string;
-  tier: number;
-  cost: number | string;
-  sourceFile: string;
-  rare: boolean;
-  repeatable: boolean;
-  swaps: string[];
-  unlocks?: { kind: string; key: string; label: string }[];
-};
-export type Edge = [number, number, number];
 export type Row = [string, string, string, number | null, number, number, number[]?];
 export type Catalogue = {
   roots: number;
@@ -21,7 +5,6 @@ export type Catalogue = {
   pages: [string, string][];
   release: string;
 };
-export type Technology = { nodes: Tech[]; edges: Edge[]; revision: string };
 const files = new Map<string, Promise<unknown>>();
 const dataRoot = (import.meta.env.VITE_GRAPH_DATA_BASE_URL ?? import.meta.env.BASE_URL + "graph-data").replace(/\/$/, "");
 export function file<T>(name: string): Promise<T> {

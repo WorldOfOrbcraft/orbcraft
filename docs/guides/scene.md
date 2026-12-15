@@ -37,11 +37,11 @@ console.log(surface.length())
 
 **运行时**
 
-`applyCamera`、`createAtmosphere`、`createStellarisGeometry`、`createStellarObject`、`PlanetObject`、`positionLonLat`、`ThreeCanvas`、`unitPosition`
+`applyCamera`、`createAtmosphere`、`createLocalModel`、`createStellarisGeometry`（已弃用，0.28 删除，改用 `createLocalModel`）、`createStellarObject`、`PlanetObject`、`positionLonLat`、`ThreeCanvas`、`unitPosition`
 
 **仅类型**
 
-`ThreeCanvasProps`
+`LocalModelRecipe`、`StellarObjectRecipe`、`ThreeCanvasProps`
 
 <a id="three-planet"></a>
 
@@ -65,15 +65,23 @@ console.log(surface.length())
 
 `createStellarObject`
 
+**仅类型**
+
+`StellarObjectRecipe`
+
 <a id="three-geometry"></a>
 
 ### `@dajiaohuang/orbcraft/three/geometry`
 
-创建 Stellaris 风格的类别几何。不要从示意形状反推科学参数。
+按配方创建行星局部的示意模型（环段、空间站、飞船、不规则天体、碎片、裂隙），单位为米，配方由宿主提供。不要从示意形状反推科学参数。
 
 **运行时**
 
-`createStellarisGeometry`
+`createLocalModel`、`createStellarisGeometry`（已弃用，0.28 删除，改用 `createLocalModel`）
+
+**仅类型**
+
+`LocalModelRecipe`
 
 <a id="three-atmosphere"></a>
 
