@@ -2,31 +2,29 @@ import {geoPath, type GeoPath, type GeoProjection} from 'd3-geo'
 import type {Camera, Pixel, ProjectionId, ZoomLimits} from '../core/types'
 import {resizeViewportCanvas, type ViewportFrame} from './viewport'
 import type {CameraModel} from './planeCamera'
-import {mountCameraView} from './interact'
-import {mapCameras} from './mapCameras'
-import {dragPan, keyboardNav, pinchZoom, tapPick, wheelZoom, type Gesture} from './gestures'
+import {mountCameraView, type CameraViewOptions} from './interact'
+import {stateCameras} from './mapCameras'
+import {tapPick, type Gesture} from './gestures'
+import {stateGestures, type StateGestureState} from './stateGestures'
 
 export * from './viewport'
 export * from '../overlays/layout'
 export * from './planeCamera'
 export {presentedPlaneCameras, createPresentedPlaneProjection, planePresentations, type PlanePresentation} from './planePresentation'
 export {fitCamera} from './fit'
+export {stateCameras} from './mapCameras'
+export {stateGestures, type StateGestureState} from './stateGestures'
+export {formatCamera, parseCamera, cameraFromQuery, withCameraQuery, createCameraUrl, type CameraQueryOptions, type CameraUrlOptions, type CameraUrl} from './cameraQuery'
+export {zoomLevels, type ZoomLevels, type ZoomLevelsOptions, type LevelTracker} from './zoomLevels'
 export {viewExtent, inViewExtent, longitudeInExtent, type ViewExtent, type ViewExtentOptions, type ViewExtentProjection} from './extent'
 export {createDrawMarker, afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
-export interface MapViewState {
+export interface MapViewState extends StateGestureState {
   camera: Camera
   projection: ProjectionId
   zoomLimits?: ZoomLimits
   precision?: number
   pixelRatio?: number
-  homeCamera?: Camera
-  refineDelayMs?: number
-  zoomStep?: number
-  wheelSensitivity?: number
-  pinchWheelSensitivity?: number
-  wheelMaxDelta?: number
   pickTravelLimit?: number
-  keyboardRefineDelayMs?: number
   /**
    * How the camera moves, when not as on a map of a sphere under `projection` (which is then not read): `planeCameras`
    * of a plane frame (0.16.0, #85/#89). The frame's projection is made by it, and dragging and zooming are exact.
@@ -41,8 +39,21 @@ export interface MapViewFrame extends ViewportFrame {
 export interface MapViewOptions {
   getState(): MapViewState
   render(frame: MapViewFrame): void
-  input?: HTMLElement
-  gestures?: boolean
+  input?: Element
+  /**
+   * False for no gestures. 0.26.0 (evo-neon): a list of gestures of the page (`doubleTapZoom()`, `rotateGesture()`),
+   * asked before the built-in ones (drag, pinch, wheel, keys, pick), so that one that returns true takes the event.
+   */
+  gestures?: boolean | readonly Gesture[]
+  /** 0.26.0: inertia after a drag (`createCameraController`); default false, as before. */
+  inertia?: CameraViewOptions['inertia']
+  /** 0.26.0: true skips transitions (`fit`, `centreOn`). Default `() => true`, as before. */
+  reducedMotion?: CameraViewOptions['reducedMotion']
+  /** 0.26.0: as `CameraViewOptions.insets` and `captureAfter`. */
+  insets?: CameraViewOptions['insets']
+  captureAfter?: number
+  /** 0.26.0: the camera in the URL, written when it settles (`createCameraUrl`). */
+  url?: CameraViewOptions['url']
   onCameraChange?(camera: Camera, inputTime?: number): void
   onCameraCommit?(camera: Camera): void
   onInteractionChange?(active: boolean): void
@@ -69,30 +80,6 @@ export function prepareMapCanvas(canvas: HTMLCanvasElement, frame: ViewportFrame
 }
 
 /**
- * The camera model `mountMapView` drives (0.23.0): `state.cameras`, else `mapCameras(state.projection)`, with
- * `state.zoomLimits`, all read from `getState()` at every call, so a page may switch projection, limits or model
- * between events as it always could. (The limits a controller passes are not used: the state's are.)
- */
-export function stateCameras(getState: () => Pick<MapViewState, 'projection' | 'zoomLimits' | 'cameras'>): CameraModel {
-  let kind: ProjectionId | undefined, sphere: CameraModel | undefined, limits: ZoomLimits | undefined
-  // Reads the state once per call: the model it names, and its limits (left in `limits`).
-  const current = (): CameraModel => {
-    const state = getState()
-    limits = state.zoomLimits
-    if (state.cameras) return state.cameras
-    if (state.projection !== kind || !sphere) {kind = state.projection; sphere = mapCameras(kind)}
-    return sphere
-  }
-  return {
-    get wraps() {return current().wraps},
-    project: (camera, viewport) => current().project(camera, viewport),
-    normalize: camera => current().normalize(camera, limits),
-    pan: (camera, viewport, dx, dy) => current().pan(camera, viewport, dx, dy, limits),
-    zoom: (camera, viewport, zoom, anchor) => current().zoom(camera, viewport, zoom, anchor, limits),
-  }
-}
-
-/**
  * A map on a host: a viewport, the camera of `getState()` and gestures (drag, pinch, wheel, keys, tap and hover).
  * 0.23.0 (docs/interact-0230.md): a thin wrapper of `mountCameraView` of `./view/interact` over `stateCameras` and the
  * gestures of `./view/gestures` (`dragPan`, `pinchZoom`, `wheelZoom`, `keyboardNav`, `tapPick`), with their options
@@ -102,26 +89,9 @@ export function stateCameras(getState: () => Pick<MapViewState, 'projection' | '
  */
 export function mountMapView(host: HTMLElement, options: MapViewOptions) {
   const state = options.getState
-  let changed = false, inputTime: number | undefined
-  function publish() {
-    if (!changed) return
-    changed = false
-    options.onCameraChange?.(view.controller.camera, inputTime)
-  }
   const gestures: Gesture[] = options.gestures === false ? [] : [
-    dragPan(),
-    pinchZoom(),
-    wheelZoom({
-      get sensitivity() {return state().wheelSensitivity},
-      get pinchSensitivity() {return state().pinchWheelSensitivity},
-      get maxDelta() {return state().wheelMaxDelta},
-      get settleMs() {return state().refineDelayMs},
-    }),
-    keyboardNav({
-      get zoomStep() {return state().zoomStep},
-      home: () => state().homeCamera ?? {longitude: 0, latitude: 0, zoom: 1},
-      get settleMs() {const s = state(); return s.keyboardRefineDelayMs ?? s.refineDelayMs ?? 120},
-    }),
+    ...typeof options.gestures === 'object' ? options.gestures : [],
+    ...stateGestures(state),
     tapPick({
       get travelLimit() {return state().pickTravelLimit},
       onPick: (pixel, event) => options.onPick?.(pixel, event),
@@ -133,24 +103,19 @@ export function mountMapView(host: HTMLElement, options: MapViewOptions) {
     camera: state().camera,
     input: options.input,
     gestures,
-    inertia: false,
-    reducedMotion: () => true,
+    inertia: options.inertia ?? false,
+    reducedMotion: options.reducedMotion ?? (() => true),
+    insets: options.insets,
+    captureAfter: options.captureAfter,
+    url: options.url,
     pixelRatio: () => state().pixelRatio ?? window.devicePixelRatio,
     get precision() {return state().precision},
-    onInputTime(time) {inputTime = time},
-    onCameraChange(_, source) {if (source !== 'api') changed = true},
-    onInteractionChange(active) {
-      if (!active) publish()
-      options.onInteractionChange?.(active)
-    },
-    onCameraCommit(camera) {
-      publish()
-      options.onCameraCommit?.(camera)
-    },
+    onCameraFrame: (camera, inputTime) => options.onCameraChange?.(camera, inputTime),
+    onInteractionChange: options.onInteractionChange,
+    onCameraCommit: options.onCameraCommit,
     render(frame) {
-      publish()
       options.render({viewport: frame.viewport, pixelRatio: frame.pixelRatio, camera: frame.camera, projection: frame.projection, interacting: frame.interacting})
     },
   })
-  return {...view, setCamera(next: Camera) {view.controller.jumpTo(next, 'api')}}
+  return view
 }
