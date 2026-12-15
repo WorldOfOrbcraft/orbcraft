@@ -17,6 +17,7 @@ import {measureFirstScreen, type FirstScreenOptions} from './budget'
 import {fileHead} from './serve'
 import {checkLicensing, type LicensingCheckOptions} from './licensing'
 import type {SitePerfOptions} from './perf'
+import type {LighthouseOptions} from './lighthouse'
 import type {GuardFinding, NamesOnlyOptions} from './names'
 import type {SmokeOptions} from './smoke'
 import {dataFolders, formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
@@ -57,6 +58,8 @@ export interface SiteConfig {
   firstScreen?: FirstScreenOptions | false
   /** 0.18.0: pages measured by `orbcraft-site perf`, with their budgets; pages default to `routes`. */
   perf?: SitePerfOptions
+  /** 0.26.0: Lighthouse scores of pages (`orbcraft-site lighthouse`); pages default to `perf.pages`, else `routes`. Needs the `lighthouse` package. */
+  lighthouse?: Omit<LighthouseOptions, 'lighthouse' | 'perf' | 'onPage' | 'origin' | 'executablePath'>
   /** The site's own checkers, run after the built-in and registered ones. */
   checks?: readonly SiteChecker[]
 }

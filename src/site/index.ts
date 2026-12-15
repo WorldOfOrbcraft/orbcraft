@@ -9,8 +9,10 @@ export {compileVercelSource, dataFolders, formatVercelJson, HASHED_NAME, IMMUTAB
 export {buildInputs, checkVercelIgnore, ignoredBy, parseIgnore, type BuildInput, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
 export {COMPRESSIBLE_TYPES, CONTENT_TYPES, contentTypeOf, serveSite, storedAs, serveStatic, serveVercel, staticRouter, vercelRouter, type ServedSite, type ServeSiteOptions, type ServeStaticOptions, type ServeVercelOptions, type OnTheFlyCompression, type ServeCommonOptions, type ServeEncoding, type SiteRequest, type SiteRoute,
   type SiteRouter, type StaticRouterOptions} from './serve'
+export {freePort, isUnsafePort, parseExcludedPortRanges, portProblem, reservedPortRanges, setReservedPortRanges, UNSAFE_PORTS, type FreePortOptions, type PortRange} from './ports'
 export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeBaseline, type SmokeCheck, type SmokeOptions, type SmokeBrowser, type SmokePage, type SmokePageResult, type SmokeReport,
   type SmokeRoute, type SmokeShot, type SmokeViewport, type SmokeVisit} from './smoke'
+export {expectNow, resolveTarget, runSmokeSteps, stepName, unmetExpectation, type FlowLocator, type FlowPage, type SmokeExpectation, type SmokeStep, type SmokeStepResult, type SmokeTarget} from './flow'
 export {baselineProblem, compareImages, compareWithBaseline, decodePng, diffImage, encodePng, type BaselineCompareOptions, type BaselineResult, type BaselineStatus, type ImageDiff,
   type ImageDiffOptions, type RgbaImage} from './baseline'
 export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} from './interact'
@@ -24,3 +26,4 @@ export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports,
   type FirstScreenReport} from './budget'
 export {findSiteConfig, loadSiteConfig, siteConfigFiles, siteOutputDir} from './config'
 export {checkPerfBudgets, measureSite, type InteractionMeasure, type PerfInteractions, type PerfBudget, type PerfMeasure, type PerfMeasureModule, type SitePerfOptions} from './perf'
+export {measureLighthouse, type LighthouseFunction, type LighthouseOptions, type LighthouseResult, type LighthouseRow} from './lighthouse'

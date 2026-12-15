@@ -56,6 +56,19 @@ export const CLAIM_NATURE_LABELS: Record<ClaimNature, LocalizedText> = {
 export function claimNatureLabel(nature: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
   return localizedOptional(relabelled((CLAIM_NATURE_LABELS as Record<string, LocalizedText | undefined>)[nature], registry?.relabel?.claimNatures?.[nature]), language) ?? nature
 }
+/**
+ * How firm a dating is taken to be (0.26.0, `Dating.confidence`): the editors' own scale, kept apart from the date's
+ * `qualifier` (what the source says). A profile adds levels or rewords them through `relabel.datingConfidences`.
+ */
+export const DATING_CONFIDENCE_LABELS: Readonly<Record<string, LocalizedText>> = {
+  firm: {en: 'Firm', zh: '确定'},
+  conventional: {en: 'Commonly given', zh: '通常说法'},
+  approximate: {en: 'Approximate', zh: '大约'},
+}
+/** The label of a dating confidence in a language (0.26.0): a profile's wording, else `DATING_CONFIDENCE_LABELS`, else the id. */
+export function datingConfidenceLabel(confidence: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
+  return localizedOptional(relabelled(DATING_CONFIDENCE_LABELS[confidence], registry?.relabel?.datingConfidences?.[confidence]), language) ?? confidence
+}
 const RANK = new Map<string, number>(NAME_STANDINGS.map((standing, i) => [standing, i]))
 /** A BCP 47 tag as far as its shape goes: `en`, `zh-Hans`, `zh-Hant-TW`, `x-fan`. */
 export const LANGUAGE_TAG = /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/

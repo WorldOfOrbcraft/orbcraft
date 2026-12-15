@@ -1,6 +1,8 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {datingsDisagree, formatInAllCalendars, formatTime, timeSystemOf} from '../../content/calendar'
 import {localized} from '../../content/evidence'
+import {datingConfidenceLabel} from '../../content/names'
+import type {ContentRegistry} from '../../content/registry'
 import type {AgeInterval, Dating, LocalizedText, TimeAxis, TimeSystem} from '../../content/types'
 
 export interface DatingsProps {
@@ -21,6 +23,8 @@ export interface DatingsProps {
   markClash?: boolean
   /** 0.25.0: the words after a disagreeing time (in a `<small class="oc-datings-clash">`); default "differs" / 「有出入」. */
   clashLabel?: Partial<LocalizedText> | ReactNode
+  /** 0.26.0: a profile's words for `Dating.confidence` (`relabel.datingConfidences`). */
+  registry?: Pick<ContentRegistry, 'relabel'>
   language?: keyof LocalizedText
   renderClaim?: (claimId: string) => ReactNode
   className?: string
@@ -33,7 +37,7 @@ const CLASH: LocalizedText = {en: 'differs', zh: '有出入'}
  * The placement date, its other calendars and every competing published dating side by side. Since 0.25.0 datings
  * that disagree are marked (`data-clash`, and words after each time), and the main time can be left out.
  */
-export function Datings({time, datings = [], system, allCalendars, showMain = true, markClash = true, clashLabel, language = 'en', renderClaim, className, style}: DatingsProps) {
+export function Datings({time, datings = [], system, allCalendars, showMain = true, markClash = true, clashLabel, registry, language = 'en', renderClaim, className, style}: DatingsProps) {
   const ts = timeSystemOf(system)
   const clash = markClash && datings.length > 1 && datingsDisagree(datings)
   const words = clashLabel === undefined ? localized(CLASH, language)
@@ -43,7 +47,7 @@ export function Datings({time, datings = [], system, allCalendars, showMain = tr
     {showMain && allCalendars && ts.calendars.length > 1 && <dd className="oc-datings-calendars">{formatInAllCalendars(time, ts, language).map(({calendar, text}) =>
       <span key={calendar.id} data-calendar={calendar.id} style={{marginInlineEnd: 12}}><small>{localized(calendar.label, language)}</small> {text}</span>)}</dd>}
     {datings.map(d => <dd key={d.id} data-preferred={d.preferred || undefined} data-clash={clash || undefined}>
-      <small>{localized(d.label, language)}{d.version ? ` · ${d.version}` : ''}</small> {formatTime(d.time, ts, {language})}
+      <small>{localized(d.label, language)}{d.version ? ` · ${d.version}` : ''}</small> {formatTime(d.time, ts, {language})}{d.confidence && <>{' '}<small className="oc-datings-confidence" data-confidence={d.confidence}>{datingConfidenceLabel(d.confidence, language, registry)}</small></>}
       {clash && words !== null && words !== '' && <>{' '}<small className="oc-datings-clash">{words}</small></>} {d.claims.map(id => <span key={id}>{renderClaim?.(id)}</span>)}
     </dd>)}
   </dl>

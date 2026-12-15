@@ -242,6 +242,8 @@ const probes: Probe[] = [
   ['/guides nightHemisphere, scaleBar', './guides', ['nightHemisphere', 'scaleBar']],
   ['/guides subsolarPoint, starDirection', './guides', ['subsolarPoint', 'starDirection']],
   ['/geodesy/bodies bodyShape', './geodesy/bodies', ['bodyShape']],
+  ['/geodesy/obliquity meanObliquity', './geodesy/obliquity', ['meanObliquity']],
+  ['/content/search-facets facetOptions', './content/search-facets', ['facetOptions']],
   ['/content/sphere-surface sphereSurface', './content/sphere-surface', ['sphereSurface']],
   ['/content buildSearchIndex, searchContent, searchDocumentsOf', './content', ['buildSearchIndex', 'searchContent', 'searchDocumentsOf']],
   ['/content createScanSearch', './content', ['createScanSearch']],

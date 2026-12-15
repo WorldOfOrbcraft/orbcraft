@@ -1,5 +1,6 @@
 import {chromium} from '@playwright/test'
 import {createServer} from 'vite'
+import {freePort} from '../../src/site/ports'
 
 // GPU production at 1080p, 8 s turntable (240 frames at 30 fps), 384 segments: upload, draw, readback, encode and end
 // to end, for the 0.22 path (float vertices, preserved buffer, sync readPixels, real-time MediaRecorder) and the 0.23
@@ -7,7 +8,7 @@ import {createServer} from 'vite'
 // rounds and each number is the median. Usage: bun tools/perf/production-gpu.ts [rounds] [--skip-recorder]
 const ROUNDS = Number(process.argv.find(a => /^\d+$/.test(a)) ?? 5)
 const recorder = !process.argv.includes('--skip-recorder')
-const server = await createServer({configFile:false,publicDir:false,optimizeDeps:{noDiscovery:true},server:{host:'127.0.0.1',port:0}})
+const server = await createServer({configFile:false,publicDir:false,optimizeDeps:{noDiscovery:true},server:{host:'127.0.0.1',port:await freePort()}})
 try {
   await server.listen()
   // Playwright's Windows headless shell ships without dxcompiler.dll, so Dawn falls back to FXC (see docs/gpu-0230.md).
