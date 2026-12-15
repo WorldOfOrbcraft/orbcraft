@@ -67,7 +67,27 @@ export type LabelIndexFactory = (width: number | undefined, height: number | und
  * Ranks a candidate: the cost it carries comes first as `cost`. Return a number (lower is better) or `Infinity` to
  * pass it over. `hits` asks the index as layout does, so a cost may weigh crowding.
  */
-export type LabelCost<T = unknown> = (x: number, y: number, cost: number, request: LabelRequest<T>, hits: LabelIndex['hits']) => number
+export type LabelCost<T = unknown> = (x: number, y: number, cost: number, request: LabelRequest<T>, hits: LabelIndex['hits'],
+  markers: LabelMarkerCount) => number
+
+/**
+ * How many of the layout's markers (`LabelLayoutOptions.markers`) a box covers, a disc counting when it meets the box
+ * with area (0.25.0). Without markers it is always 0.
+ */
+export type LabelMarkerCount = (left: number, top: number, right: number, bottom: number) => number
+
+/**
+ * Point markers that labels should keep off (0.25.0, lovecraft), made by `labelMarkers` (./labels/markers) or one's
+ * own: a candidate whose box (or its `parts`) meets `n` of them costs `n × cost` more; `Infinity` makes them as hard
+ * as `keepOut`. The gap does not apply.
+ */
+export interface LabelMarkers {
+  /** Added per marker covered. */
+  cost: number
+  count: LabelMarkerCount
+  /** Markers met by any of the boxes `[left, top, right, bottom, ...]`, each counted once. */
+  countParts(boxes: ArrayLike<number>): number
+}
 
 export interface LabelLayoutOptions<T = unknown> {
   /** Size of the canvas. With it, a candidate whose box leaves the canvas less `padding` is passed over. */
@@ -90,6 +110,8 @@ export interface LabelLayoutOptions<T = unknown> {
   cost?: LabelCost<T>
   /** The index to use (default `gridLabelIndex()`). */
   index?: LabelIndexFactory
+  /** Markers labels keep off, or pay to cover (0.25.0): `labelMarkers(discs)`. The `cost` hook can count them too. */
+  markers?: LabelMarkers
 }
 
 /** Region labels claim room before point labels, then lines, then the graticule (#76, #110, #113). */
@@ -176,6 +198,7 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
   // A keep-out rectangle is stored shrunk by the gap that candidates are grown by, so the gap does not apply to it.
   if (keepOut) for (const [l, t, r, b] of keepOut) index.insert(l + gap, t + gap, r - gap, b - gap)
   const hits = index.hits.bind(index)
+  const markers = options.markers, covered = markers ? markers.count : noMarkers
   const n = requests.length, ranked = new Int32Array(n)
   for (let i = 0; i < n; i++) ranked[i] = i
   if (compare) {
@@ -212,7 +235,12 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
       const x = list[3 * c], y = list[3 * c + 1]
       let value = list[3 * c + 2]
       if (parts ? !within(parts(c), left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
-      if (cost) value = cost(x, y, value, request, hits)
+      if (markers) {
+        const count = parts ? markers.countParts(parts(c)) : covered(x - w, y - h, x + w, y + h)
+        if (count) value += markers.cost === Infinity ? Infinity : count * markers.cost
+        if (!(value < Infinity)) continue
+      }
+      if (cost) value = cost(x, y, value, request, hits, covered)
       if (!(value < Infinity)) continue
       let j = k++
       while (j > 0 && costs[j - 1] > value) {costs[j] = costs[j - 1]; order[j] = order[j - 1]; j--}
@@ -238,6 +266,8 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
   }
   return placed
 }
+
+const noMarkers: LabelMarkerCount = () => 0
 
 /** True when every box lies within the canvas less its padding. */
 function within(boxes: ArrayLike<number>, left: number, top: number, right: number, bottom: number): boolean {

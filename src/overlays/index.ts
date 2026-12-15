@@ -35,11 +35,14 @@ export function clusterMapPoints<T extends XY>(points:readonly T[], options:{cel
   }
   return [...buckets.values()].map(items=>items.length===1?items[0]:options.aggregate(items)).concat(pinned)
 }
-interface Group<T> {point:T;count:number}
-export function groupMapPoints<T extends XY & {id:string}>(points:readonly T[], cellSize:number, selected?:string|null):Group<T>[] {
-  const ordered = [...points].sort((a,b)=>a.id.localeCompare(b.id)).map(point=>({point,count:1,x:point.x,y:point.y}))
+/** A group of points: its first point (by id), how many it gathers, and (0.25.0, from `groupMapPoints`) all of them by id. */
+export interface MapPointGroup<T> {point:T;count:number;members?:readonly T[]}
+type Group<T> = MapPointGroup<T>
+/** Points grouped by cells of `cellSize` pixels; each group carries its `members` (0.25.0), so `pickMapPoint` gives them too. */
+export function groupMapPoints<T extends XY & {id:string}>(points:readonly T[], cellSize:number, selected?:string|null):(Group<T> & {members:readonly T[]})[] {
+  const ordered = [...points].sort((a,b)=>a.id.localeCompare(b.id)).map(point=>({point,count:1,members:[point] as readonly T[],x:point.x,y:point.y}))
   if (cellSize<=0) return ordered.filter(item=>item.point.id!==selected).concat(ordered.filter(item=>item.point.id===selected))
-  return clusterMapPoints(ordered,{cellSize,exclude:item=>item.point.id===selected,aggregate:items=>({...items[0],count:items.length})})
+  return clusterMapPoints(ordered,{cellSize,exclude:item=>item.point.id===selected,aggregate:items=>({...items[0],count:items.length,members:items.map(item=>item.point)})})
 }
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 interface Circle extends XY {radius:number;color:string;opacity:number}
@@ -69,7 +72,8 @@ export function pickScreenPoint<T extends XY & {radius:number}>(points:readonly 
   }
   return null
 }
-export function pickMapPoint<T extends XY>(groups:readonly Group<T>[], [x,y]:Pixel, radius:number):Group<T>|null {
+/** The topmost group within `radius` pixels; the group as given, so one of `groupMapPoints` carries its `members`. */
+export function pickMapPoint<T extends XY, G extends Group<T> = Group<T>>(groups:readonly G[], [x,y]:Pixel, radius:number):G|null {
   for(let i=groups.length-1;i>=0;i--) {
     const p=groups[i].point
     if ((x-p.x)**2+(y-p.y)**2<=radius**2) return groups[i]

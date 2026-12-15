@@ -1,6 +1,7 @@
 // Text along a line (0.18.0): each glyph placed on the line and turned with it, and a box round each glyph for the
 // collision set (`LabelRequest.parts`), so curved and turned labels share the layout with upright ones without an
 // index of turned boxes. A straight two-point line gives a label turned to it.
+import {labelLineRuns, labelProjector, type LabelProjection, type LabelProjector} from './candidates'
 
 /** What a page draws a curved label from: per candidate, each glyph's centre and turn. */
 export interface CurvedLabelCandidates {
@@ -98,6 +99,42 @@ export function curvedLabelCandidates(line: ArrayLike<number>, advances: ArrayLi
   }
   if (!glyphSets.length) return empty
   return {candidates: Float64Array.from(cands), parts: c => partSets[c], glyphs: c => glyphSets[c]}
+}
+
+/** A line in longitude, latitude (or the plane's units) as `curvedLineLabelCandidates` takes it. */
+export type CurvedLabelLine =
+  | readonly (readonly number[])[]
+  | {readonly type: 'LineString'; readonly coordinates: readonly (readonly number[])[]}
+  | {readonly type: 'MultiLineString'; readonly coordinates: readonly (readonly (readonly number[])[])[]}
+
+export interface CurvedLineLabelOptions extends CurvedLabelOptions {
+  /** Neighbours further apart than this on the canvas break the line (a map's seam), in pixels (default 256). */
+  maxJump?: number
+  /** As `labelProjector`'s option: positions only the clip rectangle cuts away still get pixels. */
+  offCanvas?: boolean
+}
+
+/**
+ * Candidates for a river's or a range's name along its line in the frame's positions (0.25.0): the line put on the
+ * canvas by `project` (a d3 projection's clipping, the far side of a globe and a seam break it into runs;
+ * `labelLineRuns`), then `curvedLabelCandidates` along each run, the runs' candidates together. Give the result to a
+ * request as `curvedLabelCandidates`' is. The line is not changed.
+ */
+export function curvedLineLabelCandidates(line: CurvedLabelLine, project: LabelProjection | LabelProjector, advances: ArrayLike<number>, height: number,
+  options: CurvedLineLabelOptions = {}): CurvedLabelCandidates {
+  const to = 'stream' in project && typeof project.stream === 'function' ? labelProjector(project as LabelProjection, {offCanvas: options.offCanvas}) : project as LabelProjector
+  const parts = Array.isArray(line) ? [line as readonly (readonly number[])[]]
+    : (line as {type: string}).type === 'LineString' ? [(line as {coordinates: readonly (readonly number[])[]}).coordinates]
+    : (line as {coordinates: readonly (readonly (readonly number[])[])[]}).coordinates
+  const cands: number[] = [], boxes: Float64Array[] = [], glyphs: Float64Array[] = []
+  for (const positions of parts) for (const run of labelLineRuns(positions, to, options.maxJump ?? 256)) {
+    const found = curvedLabelCandidates(run, advances, height, options), m = found.candidates.length / 3
+    for (let c = 0; c < m; c++) {
+      cands.push(found.candidates[3 * c], found.candidates[3 * c + 1], found.candidates[3 * c + 2])
+      boxes.push(found.parts(c)); glyphs.push(found.glyphs(c))
+    }
+  }
+  return {candidates: Float64Array.from(cands), parts: c => boxes[c] ?? new Float64Array(0), glyphs: c => glyphs[c] ?? new Float64Array(0)}
 }
 
 /** The glyphs of a text (by code point) and their advances as `measure` gives them (`ctx.measureText(g).width`). */

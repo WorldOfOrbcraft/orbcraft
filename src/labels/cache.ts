@@ -2,7 +2,7 @@
 // it keep their places and only the labels that entered, left or changed are laid out again; while a gesture runs,
 // cheaper modes (keep each label's candidate, leave out whole categories, lay out every n-th frame). Built on
 // `layoutLabels`, whose placement it does not change.
-import type {LabelBox, LabelIndex, LabelIndexFactory, LabelLayoutOptions, LabelRequest, PlacedLabel} from './layout'
+import type {LabelBox, LabelIndex, LabelIndexFactory, LabelLayoutOptions, LabelMarkers, LabelRequest, PlacedLabel} from './layout'
 import {gridLabelIndex, layoutLabels} from './layout'
 
 /**
@@ -110,6 +110,9 @@ function onCanvas(list: ArrayLike<number>, m: number, w: number, h: number, left
   }
   return false
 }
+
+/** The markers a label may never cover (`markers` without a finite cost), or null. */
+const hardMarkers = (call: {markers?: LabelMarkers}) => call.markers && !(call.markers.cost < Infinity) ? call.markers : null
 
 const sameOrder = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
   a === b || (!!a && !!b && a.length === b.length && a.every((kind, k) => kind === b[k]))
@@ -223,6 +226,7 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
     const n = requests.length, gap = call.gap ?? 2
     const index = (call.index ?? gridLabelIndex())(call.width, call.height)
     if (call.keepOut) for (const [l, t, r, b] of call.keepOut) index.insert(l + gap, t + gap, r - gap, b - gap)
+    const covers = hardMarkers(call)
     // Last frame's labels in the order they were placed then.
     const ranked: number[] = [], rank = new Float64Array(n)
     for (let i = 0; i < n; i++) {
@@ -237,6 +241,7 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
       if (3 * c + 2 >= list.length) continue
       const x = list[3 * c], y = list[3 * c + 1]
       if (!(list[3 * c + 2] < Infinity)) continue
+      if (covers && (request.parts ? covers.countParts(request.parts(c)) : covers.count(x - request.width / 2, y - request.height / 2, x + request.width / 2, y + request.height / 2))) continue
       const label = tryPlace(request, i, c, x, y, index, call, gap)
       if (!label) continue
       placed.push(label)
@@ -318,6 +323,7 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
       return false
     }
     const keptIdx: number[] = []
+    const covers = hardMarkers(call)
     let keptLabels = 0, seen = 0
     for (let i = 0; i < n; i++) {
       const entry = found[i]
@@ -325,7 +331,8 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
       seen++
       if (entry.candidate < 0) continue
       const l = entry.l + dx, t = entry.t + dy, r = entry.r + dx, b = entry.b + dy
-      if (matched[i] && within(l, t, r, b, call) && !hitsKeepOut(l, t, r, b) && stable(i)) {keptIdx.push(i); keptLabels++}
+      if (matched[i] && within(l, t, r, b, call) && !hitsKeepOut(l, t, r, b) && stable(i) &&
+        !(covers && (requests[i].parts ? covers.countParts(requests[i].parts!(entry.candidate)) : covers.count(l, t, r, b)))) {keptIdx.push(i); keptLabels++}
       else free(l, t, r, b)
     }
     // Labels of the last frame that this one does not have.

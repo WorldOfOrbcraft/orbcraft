@@ -12,7 +12,7 @@ import type {RasterProjection, RegionRasterLayer, RegionRasterParams} from './pr
 // which here runs off the page's thread; the page sends plain `RegionRasterParams` with each request and paints the
 // bitmap (`createMapRaster` of `./raster`).
 
-export type {RegionRasterLayer, RegionRasterParams} from './protocol'
+export type {RegionRasterLayer, RegionRasterOutline, RegionRasterParams} from './protocol'
 
 /** A decoded region file: its topology, its levels of detail, and a painter per layer, made on first use. */
 export interface RegionRasterData extends DecodedRegions {
@@ -63,7 +63,9 @@ function plainStyle(layer: RegionRasterLayer, keepOut: MapKeepOut[], boxes: MapK
  * its levels of detail), every request's `params` a `RegionRasterParams`. A frame fills the background, draws each
  * layer with its file's region painter (made once per file and layer), and returns the boxes of the labels it placed;
  * `pick` answers with the id of the region under the pixel in the topmost pickable layer, by the painter's own pick
- * (no paths are kept for it).
+ * (no paths are kept for it). The painter is `createRegionPainter`'s, so its levels of detail (the file's, or the
+ * `painter` option's `detail`), `selected` and `hovered` strokes and, since 0.25.0, `outlines` of several regions
+ * are drawn in the Worker as on the page.
  *
  * ```ts
  * // regions.worker.ts
@@ -91,7 +93,9 @@ export function serveRegionRaster(options: RegionRasterOptions = {}, scope?: Ras
         if (!data) continue
         const base = plainStyle(layer, keepOut, boxes)
         const style = options.style?.(layer, base, frame) ?? base
-        painterOf(data, layer.data, layer.layer ?? 0, options).draw(ctx as unknown as CanvasRenderingContext2D, frame.projection, style)
+        const painter = painterOf(data, layer.data, layer.layer ?? 0, options)
+        painter.draw(ctx as unknown as CanvasRenderingContext2D, frame.projection, style)
+        for (const {ids, ...outline} of layer.outlines ?? []) painter.outline(ctx as unknown as CanvasRenderingContext2D, frame.projection, ids, outline)
         // Labels of the layers above keep clear of those placed here.
         for (const box of boxes) if (!keepOut.includes(box)) keepOut.push(box)
       }

@@ -6,7 +6,7 @@ import {graticuleText} from '../guides/graticule'
 import {GRATICULE_SEAM_NUDGE as SEAM_NUDGE, graticuleMultiple as multiple, graticuleRank as rank} from '../guides/graticuleRank'
 import {RAD as RADIANS, shorterTurn, wrapLongitude} from '../core/angles'
 import type {LabelProjection} from './candidates'
-import {labelProjector} from './candidates'
+import {labelLineRuns, labelProjector} from './candidates'
 import {longitudeInExtent, viewExtent, type ViewExtent} from '../view/extent'
 import type {LabelRequest} from './layout'
 
@@ -430,15 +430,7 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
 export function graticuleRuns(lines: readonly GraticuleLine[], project: LabelProjection): {line: GraticuleLine; runs: Float64Array[]}[] {
   const to = labelProjector(project), out: {line: GraticuleLine; runs: Float64Array[]}[] = []
   for (const line of lines) {
-    const runs: Float64Array[] = []
-    let run: number[] = []
-    for (const p of line.geometry.coordinates) {
-      const at = to(p as [number, number])
-      if (at) {run.push(at[0], at[1]); continue}
-      if (run.length >= 4) runs.push(Float64Array.from(run))
-      run = []
-    }
-    if (run.length >= 4) runs.push(Float64Array.from(run))
+    const runs = labelLineRuns(line.geometry.coordinates, to)
     if (runs.length) out.push({line, runs})
   }
   return out

@@ -113,9 +113,11 @@ export function recordingContext<T extends object = object>(canvas: {width: numb
 
 /** A stand-in OffscreenCanvas whose 2D context is a recording context (one per canvas) and whose bitmaps can be closed. */
 export class RecordingOffscreenCanvas {
+  /** Every context made by any canvas of this class, oldest first (to count what a Worker drew). */
+  static contexts: RecordingContext[] = []
   ctx?: RecordingContext
   constructor(public width: number, public height: number) {}
-  getContext() {return this.ctx ??= recordingContext(this)}
+  getContext() {return this.ctx ??= (RecordingOffscreenCanvas.contexts.push(recordingContext(this)), RecordingOffscreenCanvas.contexts[RecordingOffscreenCanvas.contexts.length - 1])}
   transferToImageBitmap() {return {width: this.width, height: this.height, closed: false, close() {this.closed = true}}}
 }
 /** Puts `RecordedPath` and `RecordingOffscreenCanvas` in place of Path2D and OffscreenCanvas; returns what restores them. */
