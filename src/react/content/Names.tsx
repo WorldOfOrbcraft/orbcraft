@@ -3,6 +3,7 @@ import {localized} from '../../content/evidence'
 import {NAME_STANDING_LABELS, NAME_STANDINGS, nameStandingLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {LocalizedText, NameRecord, NameStanding} from '../../content/types'
+import {cx} from '../model/shared'
 import {VerificationMark} from '../model/Verification'
 
 /** Alias of `NAME_STANDING_LABELS` of `./content` (0.23.0; the same object). */
@@ -34,7 +35,7 @@ export interface NameListProps {
 export function NameList({names, language = 'en', labels, registry, showVerification = true, verificationLabels, current, renderClaim, className, style}: NameListProps) {
   const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standing); return i < 0 ? NAME_STANDINGS.length : i}
   const sorted = names.map((name, i) => ({name, i})).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i)
-  return <ul className={`oc-names ${className ?? ''}`} style={style}>
+  return <ul className={cx('oc-names', className)} style={style}>
     {sorted.map(({name, i}) => <li key={i} data-standing={name.standing} data-verification={name.verification} aria-current={current !== undefined && name.text === current ? 'true' : undefined}>
       <span className="oc-name-text" lang={name.language}>{name.text}</span>{' '}
       <small className="oc-name-standing">{labels?.[name.standing] ? localized(labels[name.standing], language) : nameStandingLabel(name.standing, language, registry)}{name.edition ? ` · ${localized(name.edition, language)}` : ''}</small>

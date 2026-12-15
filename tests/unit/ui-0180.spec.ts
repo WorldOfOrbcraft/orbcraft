@@ -159,7 +159,9 @@ describe('NestingDiagram', () => {
       const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    const fills = [...new Set([...svg.matchAll(/fill="(#[0-9a-f]{6})"/g)].map(m => m[1]))].filter(f => f !== '#111')
+    // 0.27.0: a fill is `var(--oc-nesting-fill-N, #grey)`: the grey is what shows without styles/components.css (which
+    // derives the tints from the tokens; tests/unit/styles-0270.spec.ts checks those).
+    const fills = [...new Set([...svg.matchAll(/fill="var\(--oc-nesting-fill-\d, (#[0-9a-f]{6})\)"/g)].map(m => m[1]))]
     expect(fills.length).toBeGreaterThan(3)
     for (const fill of fills) expect((luminance(fill) + 0.05) / (luminance('#111111') + 0.05), fill).toBeGreaterThan(4.5)
   })

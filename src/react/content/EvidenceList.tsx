@@ -5,6 +5,7 @@ import {claimNatureLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import {routeDash} from '../../overlays/routeStyle'
 import type {Claim, ClaimLink, LocalizedText, RouteStatus, SourceRecord} from '../../content/types'
+import {cx} from '../model/shared'
 
 const relationLabels = {
   en: {supports: 'supports', contradicts: 'contradicts', contextualizes: 'context'},
@@ -19,8 +20,7 @@ export function ClaimBadge({claim, language = 'en', registry, natureLabel}: {cla
   const nature = natureLabel ?? claimNatureLabel(claim.nature, language, registry)
   const tally = tallyLinks(claim.links)
   return <span className="oc-claim-badge" data-nature={claim.nature} data-confidence={claim.confidence}
-    title={`${nature} · ${claim.confidence} · ${tally.supports}/${tally.contradicts}/${tally.contextualizes}`}
-    style={{fontSize: '0.8em', padding: '0 4px', borderRadius: 3, border: '1px solid currentColor', opacity: 0.85}}>
+    title={`${nature} · ${claim.confidence} · ${tally.supports}/${tally.contradicts}/${tally.contextualizes}`}>
     {nature} · {claim.confidence}
   </span>
 }
@@ -49,12 +49,12 @@ export interface EvidenceListProps {
  */
 export function EvidenceList({claimIds, index, language = 'en', registry, shortSources, renderSource, className, style}: EvidenceListProps) {
   const t = relationLabels[language === 'zh' ? 'zh' : 'en']
-  return <ol className={`oc-evidence ${className ?? ''}`} style={style}>
+  return <ol className={cx('oc-evidence', className)} style={style}>
     {claimIds.map(id => {
       const claim = index.claims.get(id)
       if (!claim) return <li key={id} data-missing>{id}</li>
       return <li key={id} id={`claim-${id}`}>
-        <p style={{margin: '2px 0'}}>{localized(claim.statement, language)} <ClaimBadge claim={claim} language={language} registry={registry} /></p>
+        <p className="oc-evidence-statement">{localized(claim.statement, language)} <ClaimBadge claim={claim} language={language} registry={registry} /></p>
         <ul>{claim.links.map((link, i) => {
           const source = index.sources.get(link.sourceId)
           const href = source?.doi ? `https://doi.org/${source.doi}` : source?.url
@@ -75,11 +75,14 @@ const routeLabels = {
   en: {'evidenced-waypoints': 'Evidenced waypoints', inferred: 'Inferred route', schematic: 'Schematic only', 'endpoints-only': 'Endpoints only (path not drawn)'},
   zh: {'evidenced-waypoints': '有证据的途经点', inferred: '推断路线', schematic: '仅示意', 'endpoints-only': '仅端点有据（不画路径）'},
 }
-/** Legend for route status line styles drawn by `drawDispersals`. */
-export function DispersalLegend({language = 'en', color = '#f2b05e', className}: {language?: keyof LocalizedText; color?: string; className?: string}) {
+/**
+ * Legend for route status line styles drawn by `drawDispersals`. The line colour is `color`, else the custom property
+ * `--oc-dispersal-route` (0.27.0), else the colour `drawDispersals` draws with.
+ */
+export function DispersalLegend({language = 'en', color = 'var(--oc-dispersal-route, #f2b05e)', className}: {language?: keyof LocalizedText; color?: string; className?: string}) {
   const t = routeLabels[language === 'zh' ? 'zh' : 'en']
-  return <ul className={`oc-dispersal-legend ${className ?? ''}`} style={{listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 4}}>
-    {(Object.keys(t) as RouteStatus[]).map(status => <li key={status} style={{display: 'flex', alignItems: 'center', gap: 6}}>
+  return <ul className={cx('oc-dispersal-legend', className)}>
+    {(Object.keys(t) as RouteStatus[]).map(status => <li key={status}>
       <svg width={36} height={8} aria-hidden="true">{status === 'endpoints-only'
         ? <><circle cx={4} cy={4} r={3} fill={color} /><circle cx={32} cy={4} r={3} fill={color} /></>
         : <line x1={2} x2={34} y1={4} y2={4} stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray={routeDash[status].join(' ') || undefined} />}</svg>
