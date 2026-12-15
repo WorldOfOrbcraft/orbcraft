@@ -8,7 +8,7 @@
 
 ## 相关入口
 
-[`./worlds/stellaris`](guides/world.md#worlds-stellaris) · [`./three/geometry`](guides/scene.md#three-geometry)
+`./worlds/stellaris` 已在 0.27.0 移出库（作品数据归 stellaris 站，见 [themes-0270](themes-0270.md)）。通用部分：[`./three/geometry`](guides/scene.md#three-geometry)
 
 <details>
 <summary>历史资料 · Stellaris 星球类别包</summary>

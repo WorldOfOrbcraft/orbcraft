@@ -8,9 +8,10 @@ import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree,
 import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {canvasView, warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
-import {windPolygonForD3, type PolarCap} from '../geodesy/sphereWinding'
+import {regionColors, type MapThemeSlice} from './theme'
+import {SLIVER, sphericalTurn, windPolygonForD3, type PolarCap} from '../geodesy/sphereWinding'
 import type {MapKeepOut} from './layout'
-import {drawnFor, drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
+import {drawnFor, drawRegionsWith, nameText, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
 export {pickRegion, planeFrameProjection} from './regionDraw'
 export type {RegionStyle, WarmRegionOptions} from './regionDraw'
@@ -77,7 +78,9 @@ export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G, ri
   const wind = (polygon: Position[][]): Position[][] => {
     let out: Position[][] | null = null
     for (let h = 0; h < polygon.length; h++) {
-      const turn = ringTurn(polygon[h])
+      let turn = ringTurn(polygon[h])
+      // A sliver the plane hardly sees is wound by the globe: its great-circle edges can turn it inside out (0.27.0).
+      if (turn < SLIVER && turn > -SLIVER && travel < 180 && travel > -180 && polygon[h].length > 2) turn = sphericalTurn(polygon[h]) || turn
       // Once round a pole: the whole polygon is read by its figure on the sphere (`nearer`), or such rings as they run (`d3`).
       if (polar && (travel > 180 || travel < -180)) {
         if (polar !== 'd3') return windPolar(polygon, polar)
@@ -321,7 +324,7 @@ export interface RegionPainterOptions {
 export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
   /** Fill colour of a region. Undefined uses the default for its kind; null leaves it unfilled. */
   fill?: (region: RegionInfo) => string | null | undefined
-  /** Outline colour of the selected region. Default #ffd166. */
+  /** Outline colour of the selected region. Default the theme's (`#ffd166` of the default theme). */
   selectedStroke?: string
   label?: (region: RegionInfo) => string | null | undefined
   /** A region is labelled when the widest circle that fits inside it is at least this many pixels across. Default 0. */
@@ -378,6 +381,8 @@ export interface RegionLabelRequest {
   data: {region: RegionInfo; text: string}
 }
 export interface RegionOutlineStyle {
+  /** A map theme or a part of it (0.27.0): the outline's colour, when `stroke` gives none, is its selected ring. */
+  theme?: MapThemeSlice
   stroke?: string
   strokeWidth?: number
   /** Fill colour, for a tint over the regions. Default none. */
@@ -838,9 +843,9 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     }
   }
 
-  const fillOf = (style: RegionPaintStyle, region: TopologyRegion): string | null => {
+  const fillOf = (style: RegionPaintStyle, region: TopologyRegion, colors: ReturnType<typeof regionColors>): string | null => {
     const fill = style.fill ? style.fill(region) : undefined
-    return fill === undefined ? region.kind === 'water' ? '#28506e' : '#6f8f6a' : fill
+    return fill === undefined ? region.kind === 'water' ? colors.water : colors.land : fill
   }
   /** Places labels at the regions' label points, the regions with the most room first. */
   const labels = (ctx: Painter, style: RegionPaintStyle, visible: readonly number[], view: View): number => {
@@ -859,8 +864,9 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     if (!wanted.length) return 0
     wanted.sort((p, q) => q.room - p.room || p.i - q.i)
     ctx.save()
-    const font = style.font ?? '11px system-ui'
-    ctx.font = font; ctx.fillStyle = style.labelColor ?? '#f4f1e8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    const colors = regionColors(style.theme)
+    const font = style.font ?? colors.font
+    ctx.font = font; ctx.fillStyle = style.labelColor ?? colors.labelColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     const height = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 11) * 1.25
     if (widths.size > 20000) widths.clear()
     const window = view.window, placed: number[] = []
@@ -900,7 +906,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
       const x0 = x - width / 2 - 2, y0 = y - height / 2, x1 = x + width / 2 + 2, y1 = y + height / 2
       placed.push(x0, y0, x1, y1)
       style.labelBoxes?.push([x0, y0, x1, y1])
-      ctx.fillText(text, x, y)
+      nameText(ctx, text, x, y, colors)
     }
     let count = (placed.length - kept) / 4
     if (layout && requests.length) {
@@ -910,7 +916,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         if (!mine.has(own)) continue
         const w = own.width / 2, h = own.height / 2
         style.labelBoxes?.push([x - w, y - h, x + w, y + h])
-        ctx.fillText(own.data.text, x, y)
+        nameText(ctx, own.data.text, x, y, colors)
         count++
       }
     }
@@ -929,22 +935,22 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     draw(ctx, projection, style = {}) {
       const view = viewFor(ctx, projection)
       if (!view) return {level: 0, regions: 0, labels: 0, transformed: false}
-      const depth = style.depth, visible: number[] = []
+      const depth = style.depth, visible: number[] = [], colors = regionColors(style.theme)
       view.enter()
-      ctx.globalAlpha = style.fillOpacity ?? 0.75
+      ctx.globalAlpha = style.fillOpacity ?? colors.fillOpacity
       for (let i = 0; i < count; i++) {
         if (depth !== undefined && depths[i] !== depth) continue
         if (!view.sees(i)) continue
         visible.push(i)
-        const fill = fillOf(style, regions[i])
+        const fill = fillOf(style, regions[i], colors)
         if (!fill || !view.reaches(i, 0)) continue
         ctx.fillStyle = fill
         ctx.fill(view.path(i), 'evenodd')
       }
       ctx.globalAlpha = 1
-      const width = style.strokeWidth ?? 0.8
+      const width = style.strokeWidth ?? colors.strokeWidth
       if (width > 0) {
-        const stroke = style.stroke ?? 'rgba(20,25,30,.75)', classes = style.borderClasses
+        const stroke = style.stroke ?? colors.stroke, classes = style.borderClasses
         ctx.strokeStyle = stroke
         if (!classes) for (const path of view.borders(depth, width)) view.stroke(path, width)
         // Each class of borders with its own pen.
@@ -955,12 +961,15 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
           for (const path of view.borders(depth, pen, group)) view.stroke(path, pen)
         }
         // The hovered outline, then the selected one on top.
-        const marks: [string | null | undefined, number, string][] = [[style.hovered, 1.6, style.stroke ?? 'rgba(20,25,30,.75)'], [style.selected, 2.5, style.selectedStroke ?? '#ffd166']]
-        for (const [id, factor, colour] of marks) {
+        // A theme's rings are widths of their own; without one they are 1.6 and 2.5 times the outline.
+        const marks: [string | null | undefined, number, string][] = [
+          [style.hovered, colors.hoveredWidth ?? width * 1.6, style.stroke ?? colors.hovered ?? stroke],
+          [style.selected, colors.selectedWidth ?? width * 2.5, style.selectedStroke ?? colors.selected]]
+        for (const [id, ring, colour] of marks) {
           const i = id === null || id === undefined ? undefined : byId.get(id)
-          if (i === undefined || (depth !== undefined && depths[i] !== depth) || !view.reaches(i, width * factor)) continue
+          if (i === undefined || (depth !== undefined && depths[i] !== depth) || !view.reaches(i, ring)) continue
           ctx.strokeStyle = colour
-          view.stroke(seams ? view.edge(i) : view.path(i), width * factor)
+          view.stroke(seams ? view.edge(i) : view.path(i), ring)
         }
       }
       view.leave()
@@ -975,7 +984,7 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
         const i = id === null || id === undefined ? undefined : byId.get(id)
         if (i === undefined || !view.reaches(i, width)) continue
         if (style.fill) {ctx.globalAlpha = style.fillOpacity ?? 0.25; ctx.fillStyle = style.fill; ctx.fill(view.path(i), 'evenodd')}
-        if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? '#ffd166'; view.stroke(seams ? view.edge(i) : view.path(i), width)}
+        if (width > 0) {ctx.globalAlpha = 1; ctx.strokeStyle = style.stroke ?? regionColors(style.theme).selected; view.stroke(seams ? view.edge(i) : view.path(i), width)}
       }
       view.leave()
     },

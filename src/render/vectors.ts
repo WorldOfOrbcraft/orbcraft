@@ -2,9 +2,14 @@ import {geoGraticule10, geoPath, type GeoProjection} from 'd3-geo'
 import type {LonLat, MapSelection, Pixel, VectorFeature, VectorLayer, Viewport} from '../core/types'
 import {visiblePointProjector} from '../core/projection'
 import {mapDisplayDetail} from '../geometry/mapDisplayDetail'
+import {DEFAULT_MAP_THEME, canvasStyleOf, type MapThemeSlice} from '../overlays/theme'
 export interface VectorHit {path: Path2D; feature: VectorFeature; layerId: string}
-export interface CanvasStyle {ocean: string; grid: string; graticule: boolean}
-export const DEFAULT_CANVAS_STYLE: Readonly<CanvasStyle> = {ocean: '#102c43', grid: '#4c7185', graticule: true}
+/**
+ * The sea, the graticule's colour and whether to draw one. A map theme or a part of one (0.27.0, `themeFor`) gives what these leave
+ * out: `ocean`, the graticule's `stroke` and `width` (none at 0), the ring of a selected feature and the font and colour of its label.
+ */
+export interface CanvasStyle {ocean?: string; grid?: string; graticule?: boolean; theme?: MapThemeSlice}
+export const DEFAULT_CANVAS_STYLE: Readonly<CanvasStyle> = canvasStyleOf()
 const grid = geoGraticule10()
 function pathContext() {return Object.assign(new Path2D(), {beginPath() {}})}
 export function drawVectors(context: CanvasRenderingContext2D, projection: GeoProjection, viewport: Viewport, ratio: number, layers: readonly VectorLayer[], style: CanvasStyle, previewZoom: number | null, selected: MapSelection | null, labelLimit = 200): VectorHit[] {
@@ -12,11 +17,13 @@ export function drawVectors(context: CanvasRenderingContext2D, projection: GeoPr
   if (context.canvas.width !== width) context.canvas.width = width
   if (context.canvas.height !== height) context.canvas.height = height
   context.setTransform(ratio, 0, 0, ratio, 0, 0); context.clearRect(0, 0, viewport.width, viewport.height)
-  const path = geoPath(projection), outline = pathContext()
+  const path = geoPath(projection), outline = pathContext(), theme = style.theme
+  const ring = theme?.vector?.selected ?? DEFAULT_MAP_THEME.vector.selected, text = {...DEFAULT_MAP_THEME.vector.label, ...theme?.vector?.label}
   path.context(outline)({type: 'Sphere'})
-  context.fillStyle = style.ocean; context.fill(outline)
-  context.strokeStyle = style.grid; context.lineWidth = .6
-  if (style.graticule) {const lines = pathContext(); path.context(lines)(grid); context.stroke(lines)}
+  const sea = canvasStyleOf(theme)
+  context.fillStyle = style.ocean ?? sea.ocean; context.fill(outline)
+  context.strokeStyle = style.grid ?? sea.grid; context.lineWidth = theme?.graticule?.width || .6
+  if (style.graticule ?? sea.graticule) {const lines = pathContext(); path.context(lines)(grid); context.stroke(lines)}
   const hits: VectorHit[] = []
   let labels = 0
   const occupied = new Set<string>()
@@ -32,10 +39,10 @@ export function drawVectors(context: CanvasRenderingContext2D, projection: GeoPr
       context.globalAlpha = feature.opacity ?? 1
       if (feature.fill) {context.fillStyle = feature.fill; context.fill(shape)}
       if (feature.stroke) {context.strokeStyle = feature.stroke; context.lineWidth = feature.width ?? 1; context.stroke(shape)}
-      if (selected?.layerId === layer.id && selected.featureId === feature.id) {context.strokeStyle = '#ffe0a0'; context.lineWidth = 3; context.stroke(shape)}
+      if (selected?.layerId === layer.id && selected.featureId === feature.id) {context.strokeStyle = ring; context.lineWidth = 3; context.stroke(shape)}
       if (labels < labelLimit && feature.label && center) {
         const cell = `${Math.floor(center[0] / 110)}:${Math.floor(center[1] / 20)}`
-        if (center.every(Number.isFinite) && !occupied.has(cell) && center[0] >= 0 && center[0] <= viewport.width && center[1] >= 0 && center[1] <= viewport.height) {labels++; occupied.add(cell); context.font = '12px system-ui'; context.fillStyle = '#f3f0df'; context.fillText(feature.label, center[0] + 9, center[1] + 4)}
+        if (center.every(Number.isFinite) && !occupied.has(cell) && center[0] >= 0 && center[0] <= viewport.width && center[1] >= 0 && center[1] <= viewport.height) {labels++; occupied.add(cell); context.font = text.font; context.fillStyle = text.fill; if (text.haloWidth > 0) {context.lineWidth = text.haloWidth; context.lineJoin = 'round'; context.strokeStyle = text.halo; context.strokeText(feature.label, center[0] + 9, center[1] + 4)} context.fillText(feature.label, center[0] + 9, center[1] + 4)}
       }
       hits.push({path: shape, feature, layerId: layer.id})
     }

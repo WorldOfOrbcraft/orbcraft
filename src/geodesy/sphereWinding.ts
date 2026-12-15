@@ -36,6 +36,30 @@ function measure(ring: readonly Position[]): Measure {
   }
   return {area, travel: x - ring[0][0], south, lat: span ? lat / span : ring[0][1]}
 }
+/**
+ * The signed area of a ring on the sphere with great-circle edges, in steradians (0.27.0): positive when it runs
+ * counter-clockwise seen from outside round the smaller side, folded into (-2π, 2π]. The exact one-pass sum of
+ * Bevis and Cambareri, without d3: a ring is read the same way the globe draws it, not as the plane draws it.
+ */
+function sphericalArea(ring: readonly Position[]): number {
+  let sum = 0
+  const n = ring.length
+  if (!n) return 0
+  let p = ring[n - 1], t0 = Math.tan(p[1] * HALF_RAD)
+  for (let i = 0; i < n; i++) {
+    const q = ring[i]
+    let d = q[0] - p[0]
+    if (d > 180 || d < -180) d += d > 0 ? -360 : 360
+    const t1 = Math.tan(q[1] * HALF_RAD)
+    sum += 2 * Math.atan2(Math.tan(d * HALF_RAD) * (t0 + t1), 1 + t0 * t1)
+    p = q
+    t0 = t1
+  }
+  const area = -sum, turn = 4 * Math.PI
+  return area - turn * Math.round(area / turn)
+}
+/** Planar (twice the area, square degrees) below which the great-circle edges can still turn a ring inside out. */
+export const SLIVER = 400
 /** 1 when the ring runs east once round the pole axis, -1 west, 0 otherwise; NaN for any other number of turns. */
 function turnsOf(m: Measure): number {
   const turns = Math.round(m.travel / 360)
@@ -50,7 +74,20 @@ export function windingOf(ring: readonly Position[], m = measure(ring)): number 
   // The nearer pole: the smaller cap. Running east, a ring turns counter-clockwise round a northern cap.
   if (turns !== turns) return 0
   if (turns) return turns * m.south <= 360 ? -turns : turns
-  return Math.abs(m.area) < 1e-12 ? 0 : m.area > 0 ? 1 : -1
+  if (Math.abs(m.area) < 1e-12) return 0
+  // 0.27.0: a thin ring far from the equator is not what its planar figure shows: its great-circle edges bulge past
+  // the sliver, and the side the plane calls inside is the complement on the globe (a three-point ring at -80°
+  // filled the whole sphere). Where the plane has little to say, the globe decides.
+  return (Math.abs(m.area) < SLIVER && sphericalTurn(ring)) || (m.area > 0 ? 1 : -1)
+}
+/**
+ * For a ring the plane hardly sees (twice the planar area below `SLIVER` square degrees): 1 when the globe draws it
+ * counter-clockwise round its small side, -1 clockwise, 0 when it has no area there. `/overlays` winds its regions by
+ * the plane and asks this where the plane has little to say.
+ */
+export function sphericalTurn(ring: readonly Position[]): number {
+  const s = sphericalArea(ring)
+  return s > 0 ? 1 : s < 0 ? -1 : 0
 }
 
 /**

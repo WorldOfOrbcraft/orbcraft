@@ -95,7 +95,7 @@ test('a preset overrides the tokens in both modes, and a site rule beats the lib
     // Swapping the preset swaps the look.
     await page.evaluate(() => {document.documentElement.dataset.ocPreset = 'print'})
     expect(await token(page, '--oc-font-sans')).toContain('Georgia')
-    expect(await token(page, '--oc-map-land')).toBe('#3b372c')
+    expect(await token(page, '--oc-map-land')).toBe('#3a3526') // 0.27.0 merge: the stylesheets carry the lib-themes presets (tools/themes-css.ts)
   } finally {await server.close()}
 })
 

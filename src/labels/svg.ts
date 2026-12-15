@@ -37,6 +37,29 @@ export interface SvgLabelOptions {
 
 const trim = (n: number) => +n.toFixed(3)
 
+/** The presentation of a label as SVG attributes, and the same by React's names. */
+export interface SvgLabelPaint {
+  attributes: Record<string, string | number>
+  props: Record<string, string | number>
+}
+/**
+ * The look of a label kind as attributes of its SVG text (0.27.0): `fill`, `font`, and the halo as a stroke painted under
+ * the fill (`paint-order`), which is how `drawMapLabel` draws it on a canvas. Takes `MapLabelStyle`, `CurvedLabelStyle`
+ * or a theme's `label.place`, `label.region`, `label.line`: `<text {...svgLabel(label).props} {...svgLabelPaint(labelStyle(theme, 'place')).props}>`.
+ */
+export function svgLabelPaint(style: {font?: string; fill?: string; halo?: string; haloWidth?: number}): SvgLabelPaint {
+  const attributes: Record<string, string | number> = {}
+  if (style.font) attributes.font = style.font
+  if (style.fill) attributes.fill = style.fill
+  if (style.halo && (style.haloWidth ?? 3) > 0) {
+    attributes.stroke = style.halo; attributes['stroke-width'] = style.haloWidth ?? 3
+    attributes['paint-order'] = 'stroke'; attributes['stroke-linejoin'] = 'round'
+  }
+  const props: Record<string, string | number> = {}
+  for (const [name, value] of Object.entries(attributes)) props[name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())] = value
+  return {attributes, props}
+}
+
 /**
  * A placed label as the attributes of an SVG text (0.26.0): `<text {...svgLabel(label).props}>{text}</text>`, or
  * `el.setAttribute` over `attributes`. Upright text only: the fallback's offset is already in the label's position, and

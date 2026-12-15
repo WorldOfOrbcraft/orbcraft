@@ -35,15 +35,15 @@
     --oc-radius: 6px;
     --oc-radius-small: 3px;
 
-    --oc-map-bg: #e6e5d6;
-    --oc-map-ocean: #a7c0c2;
-    --oc-map-land: #cdd5b0;
-    --oc-map-stroke: rgb(60 70 40 / 0.6);
-    --oc-map-graticule: rgb(0 0 0 / 0.12);
-    --oc-map-label: #20241a;
-    --oc-map-halo: rgb(255 255 245 / 0.8);
-    --oc-map-selected: #b8651a;
-    --oc-map-hovered: #6b8f3a;
+    --oc-map-bg: #e8e2d0;
+    --oc-map-ocean: #b5ccd0;
+    --oc-map-land: #c3c79f;
+    --oc-map-stroke: #4a523acc;
+    --oc-map-graticule: #3a4a3a2e;
+    --oc-map-label: #2d3226;
+    --oc-map-halo: #f1ecdc;
+    --oc-map-selected: #9a4a1f;
+    --oc-map-hovered: #3d4630;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -70,15 +70,15 @@
       --oc-radius: 6px;
       --oc-radius-small: 3px;
 
-      --oc-map-bg: #12150f;
-      --oc-map-ocean: #1f3a40;
-      --oc-map-land: #4a5a3a;
-      --oc-map-stroke: rgb(15 20 12 / 0.7);
-      --oc-map-graticule: rgb(230 230 200 / 0.12);
-      --oc-map-label: #efe9d2;
+      --oc-map-bg: #10150f;
+      --oc-map-ocean: #16303a;
+      --oc-map-land: #55633f;
+      --oc-map-stroke: #1a1f18cc;
+      --oc-map-graticule: #ffffff1f;
+      --oc-map-label: #efe7d2;
       --oc-map-halo: #24362d;
-      --oc-map-selected: #f2c14e;
-      --oc-map-hovered: #c9d98a;
+      --oc-map-selected: #f0d68a;
+      --oc-map-hovered: #e6ddc0;
     }
   }
   [data-oc-preset="dark-terrain"][data-oc-theme="dark"],
@@ -105,14 +105,14 @@
     --oc-radius: 6px;
     --oc-radius-small: 3px;
 
-    --oc-map-bg: #12150f;
-    --oc-map-ocean: #1f3a40;
-    --oc-map-land: #4a5a3a;
-    --oc-map-stroke: rgb(15 20 12 / 0.7);
-    --oc-map-graticule: rgb(230 230 200 / 0.12);
-    --oc-map-label: #efe9d2;
+    --oc-map-bg: #10150f;
+    --oc-map-ocean: #16303a;
+    --oc-map-land: #55633f;
+    --oc-map-stroke: #1a1f18cc;
+    --oc-map-graticule: #ffffff1f;
+    --oc-map-label: #efe7d2;
     --oc-map-halo: #24362d;
-    --oc-map-selected: #f2c14e;
-    --oc-map-hovered: #c9d98a;
+    --oc-map-selected: #f0d68a;
+    --oc-map-hovered: #e6ddc0;
   }
 }

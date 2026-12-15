@@ -63,7 +63,7 @@
 
 ### [编辑、世界包与模拟](guides/world.md)
 
-[`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./worlds/fantasy`](guides/world.md#worlds-fantasy) · [`./worlds/stellaris`](guides/world.md#worlds-stellaris) · [`./procedural`](guides/world.md#procedural)
+[`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./worlds/fantasy`](guides/world.md#worlds-fantasy) · [`./procedural`](guides/world.md#procedural)
 
 ### [GPU 投影](guides/gpu.md)
 
