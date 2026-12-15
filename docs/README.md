@@ -1,4 +1,4 @@
-# Orbcraft 0.25.0 全库手册
+# Orbcraft 0.26.0 全库手册
 
 [安装与第一个投影](../README.md) · [集成契约与依赖](integration-contract.md) · [版本记录](releases.md)
 
