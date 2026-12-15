@@ -97,13 +97,13 @@ console.log(median(frames))
 
 `median(values: readonly (number | null | undefined)[]): number | null`
 
-<details><summary>展开 24 个导出名称</summary>
+<details><summary>展开 23 个导出名称</summary>
 
 **运行时**
 
 `browserPid`、`CLOSE_TIMEOUT_MS`、`closeBrowser`、`interactionMedians`、`killProcessTree`、`launchBrowser`、`measurePages`、`median`、`pagePaths`、`parseArgs`
 
-`precompressedCopy`、`PRESETS`、`processAlive`、`serveBuild`、`serveStatic`、`USAGE`、`visit`
+`PRESETS`、`processAlive`、`serveBuild`、`serveStatic`、`USAGE`、`visit`
 
 **仅类型**
 

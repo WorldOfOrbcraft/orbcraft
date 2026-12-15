@@ -10,13 +10,13 @@
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.24.0
+## 安装 0.25.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.24.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.24.0.tgz
+gh release download v0.25.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.25.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -39,7 +39,7 @@ console.log(project([0, 0]), project([180, 0]))
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
-| [坐标、投影与测地](docs/guides/map.md) | `.` · `./projections` · `./geodesy` |
+| [坐标、投影与测地](docs/guides/map.md) | `.` · `./projections` · `./projections/catalog` · `./geodesy` |
 | [视口、矢量绘制与标注](docs/guides/interaction.md) | `./view` · `./view/interact` · `./canvas` |
 | [内容、出处与检索](docs/guides/content.md) | `./content` · `./content/model` · `./content/days` |
 | [区域拓扑与离散网格](docs/guides/geometry.md) | `./content/hex` · `./content/seeds` · `./content/seed-distance` |
@@ -53,6 +53,13 @@ console.log(project([0, 0]), project([180, 0]))
 | [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
 | [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.24 升级
+
+0.25.0 去掉了库测试和工具里所有字节与毫秒上限，`./site` 的体积和性能预算改为只报告（`overBudget: 'error'` 恢复失败）。新入口 `./projections/catalog` 提供 79 个投影的选择表，`./labels` 的 `createMapLabels` 把区域名、点标签和经纬线标签合成一次排版。下列行为有变化，旧行为的开关见[版本记录](docs/releases.md)。
+
+- 手势在指针移动超过 `captureAfter`（默认 5 px）或出现第二个指针时才捕获，单击能到达下层元素，`captureAfter: 0` 恢复旧行为。分瓣投影（Peirce、Berghaus、Gringorten 及断裂投影）不再把碰到极点的区域填成补集。
+- `checkNamesOnly` 等 names-only 检查还报告事件、谱系树、句子和属性对象，`allow` 逐项放行。`NameCard` 有 `cites` 时显示出处，`Datings` 默认标记年代冲突。`orbcraft-phone-perf` 的 `precompressedCopy` 已删除，改用 `./bundler` 的 `findPrecompressed`。
 
 ## 从 0.23 升级
 
