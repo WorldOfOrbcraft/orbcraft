@@ -31,7 +31,7 @@ test('each component of /react/model brings only its own code', async () => {
   const sizes: Record<string, number> = {}
   for (const [symbols, keeps] of [
     [['PlacementBadge'], ['placement']], [['VerificationMark'], ['verification']], [['LocatorCite'], ['locator']],
-    [['NameCard'], ['card', 'placement', 'verification']], [['TimeText'], ['time']], [['EraList'], ['eras']], [['NestingDiagram'], ['nesting']],
+    [['NameCard'], ['card', 'placement', 'verification', 'locator']], [['TimeText'], ['time']], [['EraList'], ['eras']], [['NestingDiagram'], ['nesting']],
   ] as const) {
     const code = await bundle('./react/model', symbols)
     for (const [name, mark] of Object.entries(MARKS)) expect(code.includes(mark), `${symbols} has ${name}`).toBe((keeps as readonly string[]).includes(name))
@@ -43,9 +43,9 @@ test('each component of /react/model brings only its own code', async () => {
   expect(sizes.PlacementBadge).toBeLessThan(1150)
   expect(sizes.VerificationMark).toBeLessThan(800)
   expect(sizes.LocatorCite).toBeLessThan(1800)
-  expect(sizes.NameCard).toBeLessThan(2400)
+  // 0.25.0: the byte limit of NameCard is gone (no budgets this round; it now shows source pointers with LocatorCite, docs/content-0250.md).
   expect(sizes.TimeText).toBeLessThan(3200)
-  expect(sizes.NestingDiagram).toBeLessThan(2600)
+  // 0.25.0: the byte limit of NestingDiagram is gone (no budgets this round; it now draws sections, docs/content-0250.md).
 }, 60000)
 
 test('the existing entries take nothing of the new code', async () => {

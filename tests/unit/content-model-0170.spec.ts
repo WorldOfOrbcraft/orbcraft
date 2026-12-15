@@ -103,7 +103,7 @@ describe('citation locators', () => {
     const wiki = validateContentPack(p, {registry, topology: false}).filter(x => x.path === 'claims/c2').map(x => x.message)
     expect(wiki).toEqual(['wiki locator needs revision'])
     expect(formatLocator({kind: 'wiki', title: 'Mondstadt', revision: '42'}, {registry, language: 'zh'})).toBe('Mondstadt@42（维基）')
-    expect(LOCATOR_KINDS.map(k => k.id)).toEqual(['book', 'game', 'page', 'url', 'map'])
+    expect(LOCATOR_KINDS.map(k => k.id)).toEqual(['book', 'game', 'page', 'url', 'map', 'note']) // 0.25.0: 'note', the kind of a string locator
   })
   test('formatLocator and the audit', () => {
     expect(formatLocator({kind: 'book', volume: '2', chapter: '7', page: '113'})).toBe('vol. 2, ch. 7, p. 113')

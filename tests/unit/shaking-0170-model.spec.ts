@@ -55,11 +55,11 @@ test('/content/model and the nesting helpers take only what they need', async ()
   }
   // 0.20.0: placement precision, frames without distances and open far ends in the checks (docs/model-0200.md).
   // 0.24.0: +~430 B for the checks of line-place sections (PlaceRef.sections, docs/content-0240.md): 6,798 B measured.
-  expect(sizes.profile).toBeLessThan(6900)
+  // 0.25.0: the byte limit of the model profile is gone (no budgets this round; stricter names-only checks, docs/content-0250.md).
   expect(sizes.format).toBeLessThan(1700)
   // 0.19.0: +141 B for the padding and header checks (#144, docs/model-0190.md).
   expect(sizes.layout).toBeLessThan(1300)
   // 0.19.0: two-ended relative spans, source pointers and place shapes in the checks and the resolver (docs/model-0190.md).
   // 0.20.0: the same in checks and resolver, +~440 B (docs/model-0200.md).
-  expect(sizes.all).toBeLessThan(10000)
+  // 0.25.0: the byte limit of all model functions together is gone (no budgets this round, docs/content-0250.md).
 }, 60000)

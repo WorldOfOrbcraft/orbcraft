@@ -301,6 +301,18 @@ const probes: Probe[] = [
   ['/labels regionLabelCandidates, regionLabelAnchors', './labels', ['regionLabelCandidates', 'regionLabelAnchors']],
   ['/labels offsetLabelCandidates, nudgeOffsets', './labels', ['offsetLabelCandidates', 'nudgeOffsets']],
   ['/react/content NameList', './react/content', ['NameList']],
+  // 0.25.0 lib-content-0250 (docs/content-0250.md): locator shorthand, nature labels, typed JSON, ticks, frame comparison.
+  ['/content fromJson', './content', ['fromJson']],
+  ['/content claimNatureLabel, CLAIM_NATURE_LABELS', './content', ['claimNatureLabel', 'CLAIM_NATURE_LABELS']],
+  ['/content calendarTicks, windowOfYears', './content', ['calendarTicks', 'windowOfYears']],
+  ['/content/model formatLocator', './content/model', ['formatLocator']],
+  ['/content/model textPolicyProblems', './content/model', ['textPolicyProblems']],
+  ['/content/frames compareFrameConversion', './content/frames', ['compareFrameConversion']],
+  ['/react/content Datings', './react/content', ['Datings']],
+  ['/react/content ClaimBadge', './react/content', ['ClaimBadge']],
+  ['/react/model LocatorCite', './react/model', ['LocatorCite']],
+  ['/react/model NameCard', './react/model', ['NameCard']],
+  ['/react/model NestingDiagram', './react/model', ['NestingDiagram']],
   // 0.24.0 lib-geo-0240 (docs/geo-0240.md).
   ['. skyLongitude, fromSkyLongitude', '.', ['skyLongitude', 'fromSkyLongitude']],
   ['. fromUnitVector', '.', ['fromUnitVector']],

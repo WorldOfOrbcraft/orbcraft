@@ -1,13 +1,17 @@
 import {useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode} from 'react'
-import {nestedLayout, type NestCell, type NestLayoutOptions, type NestNode} from '../../content/frames'
+import {nestedLayout, sectionLayout, type NestCell, type NestLayoutOptions, type NestNode, type SectionLayoutOptions} from '../../content/frames'
 import type {LocalizedText} from '../../content/types'
 import {cx, say, type Lang} from './shared'
 
 export interface NestingDiagramProps<T> {
   /** Nesting trees: `frameTree(frames)`, `realmTree(pack)`, or `nestingTree` of anything. */
   roots: readonly NestNode<T>[]
-  /** `boxes` (the default): nested rectangles; `rings`: a sunburst, the roots innermost. */
-  layout?: 'boxes' | 'rings'
+  /**
+   * `boxes` (the default): nested rectangles; `rings`: a sunburst, the roots innermost; `section` (0.25.0): a cosmology
+   * in section, children `above` and `below` their parent stacked over and under its band in order, the others inside
+   * it (`sectionLayout`; `side` and `sides` say which relation goes where).
+   */
+  layout?: 'boxes' | 'rings' | 'section'
   /**
    * 0.19.0: cells laid out beforehand, in the units of `width` and `height`, instead of `nestedLayout`: a section
    * (`sectionLayout` of `/content/frames`: the sky above, the underworld below) or any layout of your own that gives
@@ -35,6 +39,15 @@ export interface NestingDiagramProps<T> {
   padding?: NestLayoutOptions<T>['padding']
   header?: NestLayoutOptions<T>['header']
   weight?: NestLayoutOptions<T>['weight']
+  /** section: the side of its parent a node lies on; default its item's `realm.relation`. */
+  side?: SectionLayoutOptions<T>['side']
+  /** section: the relations that stack above and below (`SectionSides`). */
+  sides?: SectionLayoutOptions<T>['sides']
+  /**
+   * section (or `cells` with `side`): how a band over or under its parent is drawn. `box` (the default) a rectangle;
+   * `dome` a vault for a band above (the sky's dome over the world) and a bowl for a band below (the underworld).
+   */
+  bandShape?: 'box' | 'dome'
   /** Drawn after a cell (an icon, a count); in the cell's coordinates. */
   renderCell?: (cell: NestCell<T>) => ReactNode
   className?: string
@@ -56,6 +69,14 @@ function sector(c: number, r0: number, r1: number, a0: number, a1: number): stri
   return `M${at(r1, a0)}A${r1} ${r1} 0 ${large} 1 ${at(r1, a1)}` + (r0 > 0 ? `L${at(r0, a1)}A${r0} ${r0} 0 ${large} 0 ${at(r0, a0)}Z` : `L${at(0, 0)}Z`)
 }
 
+/** A band drawn as a vault on its bottom edge (`above`) or a bowl hung from its top edge (`below`). */
+function band(x: number, y: number, w: number, h: number, side: 'above' | 'below'): string {
+  const rx = (w / 2).toFixed(2), ry = h.toFixed(2)
+  return side === 'above'
+    ? `M${x.toFixed(2)} ${(y + h).toFixed(2)}A${rx} ${ry} 0 0 1 ${(x + w).toFixed(2)} ${(y + h).toFixed(2)}Z`
+    : `M${x.toFixed(2)} ${y.toFixed(2)}A${rx} ${ry} 0 0 0 ${(x + w).toFixed(2)} ${y.toFixed(2)}Z`
+}
+
 function defaultLabel<T>(node: NestNode<T>, language: Lang): string {
   const item = node.item as {name?: LocalizedText | string; label?: LocalizedText | string}
   const text = item?.name ?? item?.label
@@ -64,7 +85,7 @@ function defaultLabel<T>(node: NestNode<T>, language: Lang): string {
 
 /**
  * A nesting diagram (0.18.0) of nested frames, the realms of a cosmology or any tree, drawn from `nestedLayout` of
- * `/content/frames` as nested boxes or rings in one SVG. Labels that do not fit their cell are left to the tooltip.
+ * `/content/frames` as nested boxes, rings or (0.25.0) a section ordered above and below in one SVG. Labels that do not fit their cell are left to the tooltip.
  *
  * Keyboard and screen readers: the diagram is a `tree`, each cell a `treeitem` with its level, label and description;
  * one cell takes Tab (the selected one, else the first root) and the arrows move between cells (Up: parent, Down:
@@ -72,11 +93,13 @@ function defaultLabel<T>(node: NestNode<T>, language: Lang): string {
  * itself has no colour meaning: depth is shown by nesting, selection by a thick outline.
  */
 export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height = 320, title, language = 'en', label, describe, fill, textColor = '#111',
-  selected, onSelect, padding, header, weight, cells: given, renderCell, className, style}: NestingDiagramProps<T>) {
+  selected, onSelect, padding, header, weight, side: sideOf, sides, bandShape = 'box', cells: given, renderCell, className, style}: NestingDiagramProps<T>) {
   const rings = layout === 'rings'
   const side = Math.min(width, height)
-  const cells = useMemo(() => given ?? nestedLayout(roots, rings ? {layout: 'rings', size: side / 2, weight} : {layout: 'boxes', size: [width, height], padding, header, weight}),
-    [given, roots, rings, side, width, height, padding, header, weight])
+  const cells = useMemo(() => given ?? (layout === 'section' ? sectionLayout(roots, {size: [width, height], padding, header, weight, side: sideOf, sides})
+    : nestedLayout(roots, rings ? {layout: 'rings', size: side / 2, weight} : {layout: 'boxes', size: [width, height], padding, header, weight})),
+  [given, roots, rings, layout, side, width, height, padding, header, weight, sideOf, sides])
+  const domed = bandShape === 'dome'
   // Parent and siblings for the arrow keys, from the trees.
   const links = useMemo(() => {
     const parent = new Map<string, NestNode<T>>(), siblings = new Map<string, readonly NestNode<T>[]>()
@@ -117,8 +140,10 @@ export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height 
       const name = label ? label(node) : defaultLabel(node, language)
       const more = describe?.(node)
       const isSelected = node.id === selected
+      const vault = !rings && domed && (cell.side === 'above' || cell.side === 'below') ? cell.side : undefined
       const shape = rings ? <path d={sector(c, cell.r0!, cell.r1!, cell.a0!, cell.a1!)} fillRule="evenodd" />
-        : <rect x={cell.x} y={cell.y} width={Math.max(0, cell.width!)} height={Math.max(0, cell.height!)} rx={2} />
+        : vault ? <path d={band(cell.x!, cell.y!, Math.max(0, cell.width!), Math.max(0, cell.height!), vault)} />
+          : <rect x={cell.x} y={cell.y} width={Math.max(0, cell.width!)} height={Math.max(0, cell.height!)} rx={2} />
       // The label is drawn only where it fits: boxes along their top, rings along the middle of their arc.
       let text: ReactNode = null
       const room = name.length * font * 0.6
@@ -128,10 +153,13 @@ export function NestingDiagram<T>({roots, layout = 'boxes', width = 480, height 
           const centre = cell.r0 === 0 && cell.a1! - cell.a0! >= TAU - 1e-9
           text = <text x={centre ? c : c + r * Math.sin(mid)} y={centre ? c : c - r * Math.cos(mid)} textAnchor="middle" dominantBaseline="central">{name}</text>
         }
+      } else if (vault) {
+        // In a vault the corners are outside the shape: the label sits in the middle, toward the parent.
+        if (cell.width! * 0.6 > room && cell.height! > font + 4) text = <text x={cell.x! + cell.width! / 2} y={vault === 'above' ? cell.y! + cell.height! * 0.7 : cell.y! + cell.height! * 0.3 + font * 0.85} textAnchor="middle">{name}</text>
       } else if (cell.width! > room + 4 && cell.height! > font + 4) text = <text x={cell.x! + 4} y={cell.y! + 3 + font * 0.85}>{name}</text>
       return <g key={node.id} ref={element => {if (element) refs.current.set(node.id, element); else refs.current.delete(node.id)}}
         role="treeitem" aria-level={node.depth + 1} aria-label={more ? `${name}, ${more}` : name} aria-selected={isSelected}
-        aria-expanded={node.children.length ? true : undefined} tabIndex={node.id === tabbable ? 0 : -1} data-id={node.id} data-depth={node.depth}
+        aria-expanded={node.children.length ? true : undefined} tabIndex={node.id === tabbable ? 0 : -1} data-id={node.id} data-depth={node.depth} data-side={cell.side}
         onKeyDown={onKey(node)} onFocus={() => setFocus(node.id)} onClick={onSelect ? () => {setFocus(node.id); onSelect(node)} : undefined}
         style={{cursor: onSelect ? 'pointer' : undefined, outline: 'none'}}
         fill={fill ? fill(node) : GREYS[node.depth % GREYS.length]} stroke="currentColor" strokeWidth={isSelected ? 3 : 1}>
