@@ -1,8 +1,8 @@
 // Types of scripts/phone-perf.mjs (the `./perf` export, Node only).
 import type {Browser} from 'playwright-core'
-import type {InteractionStep, InteractionTiming, PerfStage} from '../dist/types/perf/steps'
+import type {InteractionStep, InteractionTiming, InteractionsByPage, InteractionsConfig, PerfStage} from '../dist/types/perf/steps'
 import type {OnTheFlyCompression} from '../dist/types/site/serve'
-export type {InteractionStep, InteractionTiming, PerfStage}
+export type {InteractionStep, InteractionTiming, InteractionsByPage, InteractionsConfig, PerfStage}
 /** 0.25.0: on-the-fly compression of the local server: a Brotli quality, or ./site's `{br, gzip, types}`. */
 export type ServeCompress = number | OnTheFlyCompression
 export interface PhonePreset {
@@ -150,7 +150,13 @@ export interface PageMeasure {
   stages?: Record<string, StageMedian>
   samples: Visit[]
 }
-export declare function measurePages(options: VisitOptions & {
+export declare function measurePages(options: Omit<VisitOptions, 'interactions'> & {
+  /**
+   * 0.27.0: as VisitOptions' `interactions`, or steps by page (./perf/steps `InteractionsByPage`: keys are page paths or
+   * patterns with `*`; `false` for a page that takes none). Without by-page keys every page takes the same, as before.
+   * A page that takes none has no `interactions` in its row.
+   */
+  interactions?: InteractionsConfig
   origin: string
   pages?: readonly string[]
   /** Default 5. */
