@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode} from 'react'
 import type {CameraModel} from '../view/planeCamera'
+import type {Camera} from '../core/types'
+import type {CameraTransition} from '../view/controller'
 import {mountCameraView, type CameraViewFrame, type CameraViewOptions} from '../view/interact'
 import {nodeEnvWritten} from '../overlays/nodeEnv'
 
@@ -22,7 +24,23 @@ export interface UseCameraViewOptions extends Omit<CameraViewOptions, 'render'> 
    * does not render again as the camera moves.
    */
   frameState?: boolean
+  /**
+   * 0.25.0: a controlled camera (orions-arm). True: `camera` is followed by value after the mount, as `model` is: a page
+   * that keeps the camera in its state (the URL, a search, buttons that switch views) passes it back from
+   * `onCameraChange`, and the view moves when it differs from where the view is. The cameras the view has reported
+   * are known again by value, so passing them back (late, during a drag) moves nothing; a new `model` with a new
+   * `camera` in one render switches both at once (`controller.setModel(model, camera)`). Default false: `camera` is
+   * read once.
+   */
+  controlled?: boolean
+  /** 0.25.0: how a controlled camera moves to a new value (`controller.animateTo`). Default: at once. */
+  cameraTransition?: CameraTransition
 }
+
+/** Two cameras alike, field by field. */
+const sameCamera = (a: Camera, b: Camera) => a.longitude === b.longitude && a.latitude === b.latitude && a.zoom === b.zoom && (a.bearing ?? 0) === (b.bearing ?? 0)
+/** How many of the latest cameras a view reported are known again when a controlled camera brings them back. */
+const ECHOES = 64
 
 export interface UseCameraView<E extends HTMLElement> {
   /** Put it on the host element (a callback ref). The view is mounted when the element is there, and disposed with it. */
@@ -34,10 +52,11 @@ export interface UseCameraView<E extends HTMLElement> {
 }
 
 /**
- * A camera view on the element `ref` is put on. Read once, when it mounts: `camera`, `gestures`, `inertia`,
- * `reducedMotion`, `frames`, `input`, `pick`. Followed as they change: `model` (`controller.setModel`, which keeps the
+ * A camera view on the element `ref` is put on. Read once, when it mounts: `camera` (followed by value when
+ * `controlled`, 0.25.0), `gestures`, `inertia`,
+ * `reducedMotion`, `frames`, `input`, `pick`, `captureAfter`. Followed as they change: `model` (`controller.setModel`, which keeps the
  * camera; memoize it, as a new model every render would set it every render), `limits` (by value), and the callbacks
- * (`render`, `onPick`, `onHover`, `onCameraChange`, `onCameraCommit`, `onInteractionChange`, `pixelRatio`), which are
+ * (`render`, `onPick`, `onHover`, `onCameraChange`, `onCameraCommit`, `onInteractionChange`, `pixelRatio`, `insets`), which are
  * called as given in the latest render. To move the camera, call `view.controller` (`animateTo`, `fit`, `zoomBy`).
  */
 export function useCameraView<E extends HTMLElement = HTMLDivElement>(options: UseCameraViewOptions): UseCameraView<E> {
@@ -48,40 +67,68 @@ export function useCameraView<E extends HTMLElement = HTMLDivElement>(options: U
   latest.current = options
   // The model the controller has, and how many renders in a row gave a new one.
   const applied = useRef<CameraModel | null>(null), churn = useRef(0)
+  // Of a controlled camera: the value last followed, and the cameras the view reported since (newest last).
+  const followed = useRef<Camera | null>(null), reported = useRef<Camera[]>([])
   useEffect(() => {
     if (!host) return
     const at = latest.current
     // Callbacks read `latest` when they are called, so a page's new closures take effect without a remount.
     const mounted = mountCameraView(host, {
       model: at.model, camera: at.camera, limits: at.limits, input: at.input, gestures: at.gestures, inertia: at.inertia,
-      reducedMotion: at.reducedMotion, frames: at.frames, precision: at.precision, pick: at.pick,
+      reducedMotion: at.reducedMotion, frames: at.frames, precision: at.precision, pick: at.pick, captureAfter: at.captureAfter,
+      insets: () => latest.current.insets?.() ?? {},
       pixelRatio: () => latest.current.pixelRatio?.() ?? window.devicePixelRatio,
       render(next) {
         latest.current.render?.(next)
         if (latest.current.frameState !== false) setFrame(next)
       },
-      onCameraChange: (camera, source) => latest.current.onCameraChange?.(camera, source),
+      onCameraChange(camera, source) {
+        if (latest.current.controlled) {
+          const echoes = reported.current
+          echoes.push(camera)
+          if (echoes.length > ECHOES) echoes.splice(0, echoes.length - ECHOES)
+        }
+        latest.current.onCameraChange?.(camera, source)
+      },
       onCameraCommit: camera => latest.current.onCameraCommit?.(camera),
       onInteractionChange: active => latest.current.onInteractionChange?.(active),
       onPick: at.onPick ? (pixel, event) => latest.current.onPick?.(pixel, event) : undefined,
       onHover: at.onHover ? (pixel, event) => latest.current.onHover?.(pixel, event) : undefined,
     })
     applied.current = at.model
+    followed.current = at.camera
+    reported.current = []
     setView(mounted)
     return () => {
       mounted.dispose()
       setView(null)
     }
   }, [host])
-  // A model or limits given anew take effect on the mounted controller.
-  const model = options.model, min = options.limits?.min, max = options.limits?.max
+  // A model or limits given anew take effect on the mounted controller; so does a controlled camera given anew.
+  const model = options.model, min = options.limits?.min, max = options.limits?.max, controlled = !!options.controlled
+  const camera = options.camera, cameraKey = controlled ? `${camera.longitude},${camera.latitude},${camera.zoom},${camera.bearing ?? ''}` : ''
   useEffect(() => {
-    if (!view || applied.current === model) {churn.current = 0; return}
+    if (!view) return
+    // A controlled camera that is new: not the one followed last, nor one the view reported (an echo).
+    const value = latest.current.camera
+    const moved = controlled && !(followed.current && sameCamera(followed.current, value)) && !reported.current.some(seen => sameCamera(seen, value))
+    if (controlled) followed.current = value
+    if (applied.current === model) {
+      churn.current = 0
+      if (moved && !sameCamera(view.controller.camera, value)) {
+        reported.current = []
+        const how = latest.current.cameraTransition
+        if (how && (how.durationMs ?? 400) > 0) void view.controller.animateTo(value, how)
+        else view.controller.jumpTo(value)
+      }
+      return
+    }
     applied.current = model
-    view.controller.setModel(model)
+    if (moved) reported.current = []
+    view.controller.setModel(model, moved ? value : undefined)
     if (++churn.current === 3 && (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production')
       console.warn('useCameraView: a new camera model on every render (memoize it with useMemo): the camera is set again each time.')
-  }, [view, model])
+  }, [view, model, controlled, cameraKey])
   useEffect(() => {
     if (!view) return
     const limits = view.controller.limits
@@ -99,7 +146,7 @@ export interface CameraViewProps extends UseCameraViewOptions, Omit<HTMLAttribut
 }
 
 const VIEW_KEYS = ['model', 'camera', 'limits', 'render', 'input', 'gestures', 'pick', 'inertia', 'reducedMotion', 'frames', 'pixelRatio', 'precision',
-  'onCameraChange', 'onCameraCommit', 'onInteractionChange', 'onPick', 'onHover', 'frameState'] as const
+  'onCameraChange', 'onCameraCommit', 'onInteractionChange', 'onPick', 'onHover', 'frameState', 'controlled', 'cameraTransition', 'insets', 'captureAfter'] as const
 
 /**
  * A `<div>` that is a camera view (`useCameraView`), with `children(frame, view)` drawn in it. Focusable (tabIndex 0)

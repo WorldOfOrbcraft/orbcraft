@@ -35,7 +35,7 @@ test('./view carries neither the controller nor the gestures, but for mountMapVi
   expect(controller).toContain(CONTROLLER)
   expect(controller).not.toContain(GESTURES)
   expect(controller).not.toContain('d3-geo')
-  expect(controller.length).toBeLessThan(5000)
+  // 0.25.0 (lib-view): the length limit (5000) was taken out; the controller gained insets and centreOn (docs/view-0250.md).
   // A camera model alone: no controller, no gestures.
   const model = await bundle('./view/interact', ['mapCameras'])
   expect(model).not.toContain(CONTROLLER)

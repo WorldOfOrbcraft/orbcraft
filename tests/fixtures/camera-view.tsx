@@ -74,9 +74,24 @@ function MapC() {
   return <div id="c" ref={host} tabIndex={0} style={style}>{frame ? 'drawn' : ''}</div>
 }
 
+// 0.25.0 (docs/view-0250.md; orions-arm): a controlled camera. The page keeps the camera in its state and gets it back
+// late (as a router does), buttons move it, and one switches the map and the camera in one render.
+function MapD() {
+  const [state, setState] = useState<{kind: 'orthographic' | 'equirectangular'; camera: {longitude: number; latitude: number; zoom: number}}>({kind: 'orthographic', camera: {longitude: 10, latitude: 20, zoom: 1}})
+  const model = useMemo(() => ({...mapCameras(state.kind), kind: state.kind}), [state.kind])
+  const {ref, view} = useCameraView({model, camera: state.camera, controlled: true, frameState: false,
+    onCameraChange: camera => {setTimeout(() => setState(at => ({...at, camera})), 30)}})
+  useEffect(() => {Object.assign(window, {viewD: view, stateD: state})})
+  return <>
+    <button id="goto" onClick={() => setState(at => ({...at, camera: {longitude: 100, latitude: -20, zoom: 2}}))}>goto</button>
+    <button id="switch-d" onClick={() => setState({kind: state.kind === 'orthographic' ? 'equirectangular' : 'orthographic', camera: {longitude: -50, latitude: 5, zoom: 1.5}})}>switch d</button>
+    <div id="d" ref={ref} tabIndex={0} style={style} />
+  </>
+}
+
 Object.assign(window, {shapePicker, screenShape, pickLine, cells})
 // ?strict: under StrictMode (effects mount, unmount and mount again), for the checks of behaviour, not the counts.
-const maps = <div style={{display: 'flex', gap: 8, alignItems: 'flex-start'}}><div><MapA /></div><MapB /><MapC /></div>
+const maps = <><div style={{display: 'flex', gap: 8, alignItems: 'flex-start'}}><div><MapA /></div><MapB /><MapC /></div><MapD /></>
 createRoot(document.getElementById('host')!).render(location.search.includes('strict') ? <React.StrictMode>{maps}</React.StrictMode> : maps)
 
 declare global {
@@ -84,6 +99,8 @@ declare global {
     stats: typeof stats
     lastA: {projection: import('d3-geo').GeoProjection; camera: import('../../src/core/types').Camera}
     viewA: {controller: {model: {kind: string}}}
+    viewD: {controller: {model: {kind: string}; camera: import('../../src/core/types').Camera}}
+    stateD: {kind: string; camera: import('../../src/core/types').Camera}
     cells: typeof cells
     shapePicker: typeof shapePicker
     screenShape: typeof screenShape
