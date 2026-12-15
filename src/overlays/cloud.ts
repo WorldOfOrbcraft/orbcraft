@@ -29,6 +29,14 @@ export interface CloudFillClasses<T, K = unknown> {
    * set per dot (docs/labels-0250.md): one compound path is not faster there. Measure on the target device.
    */
   batch?: 'dots' | 'path' | 'square'
+  /**
+   * Paint order over class order (0.26.0, traveller): one pass over the visible dots in the cloud's paint order, the fill
+   * style (and radius) set whenever the class changes from one dot to the next, so where classes interleave the source
+   * order decides which dot is on top, as a style per dot does, at a style change per run instead of per dot. Costs
+   * as much as classes interleave: a cloud whose classes alternate dot by dot sets the style for every dot. `order`
+   * is not used; with `batch: 'path'` each run is one path. Default false: class after class (0.25.0).
+   */
+  keepOrder?: boolean
 }
 
 /** A group of visible points within one cell of `cloudClusters` (0.25.0): its centre, count and members. */
@@ -112,6 +120,7 @@ export interface PointCloudView<T> {
 export function fillCloudClasses<T, K>(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, cloud: PointCloudView<T>, radius: number, classes: CloudFillClasses<T, K>): void {
   const visible = cloud.visible, xy = cloud.screen, items = cloud.items, count = visible.length
   if (!count) return
+  if (classes.keepOrder) {fillCloudRuns(ctx, cloud, radius, classes); return}
   // Points by class, in paint order, chained through `link` (no array per class).
   const keys = new Map<K, number>(), heads: number[] = [], tails: number[] = [], classKeys: K[] = [], link = new Int32Array(count)
   const add = (key: K) => {const c = heads.length; keys.set(key, c); heads.push(-1); tails.push(-1); classKeys.push(key); return c}
@@ -139,6 +148,29 @@ export function fillCloudClasses<T, K>(ctx: CanvasRenderingContext2D | Offscreen
     }
     if (batch === 'path') ctx.fill()
   }
+}
+
+/** `fillCloudClasses` with `keepOrder`: runs of equal class in paint order. */
+function fillCloudRuns<T, K>(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, cloud: PointCloudView<T>, radius: number, classes: CloudFillClasses<T, K>): void {
+  const visible = cloud.visible, xy = cloud.screen, items = cloud.items, count = visible.length, batch = classes.batch ?? 'dots', turn = 2 * Math.PI
+  let key: K | undefined, r = radius, open = false, first = true
+  for (let k = 0; k < count; k++) {
+    const i = visible[k], next = classes.by(items[i], i)
+    if (first || !Object.is(next, key)) {
+      if (open && batch === 'path') ctx.fill()
+      key = next; first = false
+      r = classes.radius ? classes.radius(next) : radius
+      ctx.fillStyle = classes.style ? classes.style(next) : next as unknown as string
+      if (batch === 'path') {ctx.beginPath(); open = true}
+    }
+    const x = xy[2 * i], y = xy[2 * i + 1]
+    if (batch === 'square') {ctx.fillRect(x - r, y - r, 2 * r, 2 * r); continue}
+    if (batch === 'dots') ctx.beginPath()
+    else ctx.moveTo(x + r, y)
+    ctx.arc(x, y, r, 0, turn)
+    if (batch === 'dots') ctx.fill()
+  }
+  if (open && batch === 'path') ctx.fill()
 }
 
 /**

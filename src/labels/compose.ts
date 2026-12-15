@@ -8,7 +8,7 @@ import type {LabelLayoutCache} from './cache'
 import {lineLabelCandidates, nudgeOffsets, pointLabelCandidates, type LabelOffset, type LabelProjection, type LineLabelOptions, type PointLabelOptions} from './candidates'
 import {labelVariant, shrinkOrShift, withFallbacks, type LabelVariant} from './fallback'
 import {graticuleLabelRequests, type GraticuleLabelData, type GraticuleRequestOptions} from './graticule'
-import {layoutLabels, type LabelLayoutOptions, type LabelRequest, type PlacedLabel} from './layout'
+import {layoutLabels, type LabelCandidates, type LabelLayoutOptions, type LabelRequest, type PlacedLabel} from './layout'
 import {labelMarkers} from './markers'
 import {regionLabelAnchors, regionLabelCandidates, type RegionCandidateOptions, type RegionLabelAnchor} from './regions'
 
@@ -23,6 +23,15 @@ export interface MapLabelData<S = unknown> {
   id?: string
   /** The region (`RegionInfo` of the painter), the graticule label's data, or the page's own feature. */
   source?: S
+  /** Text along a curve (0.26.0, `addCurvedLineLabels`): the glyphs and where each candidate puts them. Drawn by `drawCurvedLabel` or `svgCurvedLabel`. */
+  curve?: MapLabelCurve
+}
+
+/** What a curved label of a map set carries to be drawn: its glyphs, and each candidate's glyphs placed (`CurvedLabelCandidates.glyphs`). */
+export interface MapLabelCurve {
+  glyphs: readonly string[]
+  /** Each glyph's centre and turn (radians, clockwise on the canvas) for candidate `c`: `[x0, y0, angle0, ...]`. */
+  placed(candidate: number): ArrayLike<number>
 }
 
 /** The part of a region painter (`createRegionPainter` of `./overlays`) that the hand-over uses: its anchors. */
@@ -53,12 +62,23 @@ export interface MapRegionLabelOptions extends Omit<RegionCandidateOptions, 'off
   fallbacks?: false | ((height: number) => readonly LabelVariant[])
   /** Category of the requests (default `region`), e.g. `province` under an `order` of one's own. */
   kind?: string
+  /**
+   * Put before every region's id in the label's `id` (0.26.0), so that two painters whose regions share ids (a biome
+   * painter and a province painter, snaiad) keep their labels apart across frames (`mapLabelKey`, the layout cache).
+   * Default none.
+   */
+  idPrefix?: string
   /** Multiplies the painter's priority (the room the region gives, in pixels; default 1). */
   priority?: number
 }
 
 /** Options of `MapLabels.point`. */
 export interface MapPointLabelOptions extends PointLabelOptions {
+  /**
+   * Another generator for the label's candidates (0.26.0), in place of `pointLabelCandidates` and its `positions`,
+   * `offset` and `cost`: `mapLabelCandidates` for the four places of `placeMapLabels`, or one's own.
+   */
+  candidates?: (x: number, y: number, width: number, height: number) => LabelCandidates
   priority?: number
   /** Category (default `point`). */
   kind?: string
@@ -141,9 +161,9 @@ export function createMapLabels<S = unknown>(): MapLabels<S> {
     add(request) {requests.push(request)},
     marker(x, y, radius) {markers.push(x, y, radius)},
     point(x, y, width, height, text, options = {}) {
-      const {priority, kind = 'point', marker, font, id, gap, source, ...rest} = options
+      const {priority, kind = 'point', marker, font, id, gap, source, candidates: generate, ...rest} = options
       if (marker !== undefined) markers.push(x, y, marker)
-      requests.push({kind, priority, width, height, gap, candidates: pointLabelCandidates(x, y, width, height, rest), data: {kind, text, font, id, source}})
+      requests.push({kind, priority, width, height, gap, candidates: generate ? generate(x, y, width, height) : pointLabelCandidates(x, y, width, height, rest), data: {kind, text, font, id, source}})
     },
     line(line, width, height, text, options = {}) {
       const {kind = 'line', priority, font, id, source, ...rest} = options
@@ -158,7 +178,7 @@ export function createMapLabels<S = unknown>(): MapLabels<S> {
       }
     },
     regions(painter, options = {}) {
-      const {font, offsets, fallbacks, kind = 'region', priority = 1, ...candidateOptions} = options
+      const {font, offsets, fallbacks, kind = 'region', priority = 1, idPrefix = '', ...candidateOptions} = options
       return {
         labelCandidates(region, {width, height}, project) {
           const shift = offsets === false ? undefined : typeof offsets === 'function' ? offsets(width, height) : offsets ?? nudgeOffsets(width, height)
@@ -167,7 +187,7 @@ export function createMapLabels<S = unknown>(): MapLabels<S> {
         labelLayout(handed) {
           for (const request of handed) {
             const own: LabelRequest<MapLabelData<S>> = {kind, priority: request.priority * priority, width: request.width, height: request.height,
-              candidates: request.candidates, data: {kind, text: request.data.text, font, id: request.data.region.id, source: request.data.region as S}}
+              candidates: request.candidates, data: {kind, text: request.data.text, font, id: idPrefix + request.data.region.id, source: request.data.region as S}}
             requests.push(fallbacks === false ? own : withFallbacks(own, (fallbacks ?? shrinkOrShift)(request.height)))
           }
           return []
