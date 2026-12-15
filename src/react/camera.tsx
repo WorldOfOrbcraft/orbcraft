@@ -3,7 +3,7 @@ import type {CameraModel} from '../view/planeCamera'
 import type {Camera} from '../core/types'
 import type {CameraTransition} from '../view/controller'
 import {mountCameraView, type CameraViewFrame, type CameraViewOptions} from '../view/interact'
-import {createCameraUrl, type CameraUrl, type CameraUrlOptions} from '../view/cameraQuery'
+import {createCameraUrl, createMapCameraUrl, type CameraUrl, type CameraUrlOptions, type MapCameraUrl, type MapCameraUrlOptions} from '../view/cameraQuery'
 import {nodeEnvWritten} from '../overlays/nodeEnv'
 
 // `./react/camera` (0.19.0, #127): `mountCameraView` for React, so a page does not write the mount-once effect, the
@@ -186,6 +186,28 @@ export function useCameraUrl(options: CameraUrlOptions = {}): CameraUrl {
   const latest = useRef(options)
   latest.current = options
   const url = useMemo(() => createCameraUrl({...latest.current}), [options.key, options.push])
+  useEffect(() => () => url.dispose(), [url])
+  return url
+}
+
+/**
+ * 0.27.0 (dune, westeros): the map and the camera in the page's URL for a page whose maps have different camera models
+ * (`createMapCameraUrl`): one object for the life of the component (a change of `mapKey`, `key` or `push` makes a new
+ * one), its waiting write flushed when the component goes. `maps` is read when the object is made.
+ *
+ * ```tsx
+ * const link = useMapCameraUrl({maps: {chart: {bounds: [0, 0, 1000, 500]}, sphere: {}}})
+ * const first = useMemo(() => link.read(), [link])
+ * const [map, setMap] = useState(first?.map ?? 'sphere')
+ * <CameraView model={models[map]} camera={first?.map === map && first.camera || home[map]} url={link.forMap(map)} .../>
+ * ```
+ *
+ * `forMap(map)` is a new object each call: keep it in `useMemo(() => link.forMap(map), [link, map])` when the view should not see a new `url`.
+ */
+export function useMapCameraUrl<K extends string>(options: MapCameraUrlOptions<K>): MapCameraUrl<K> {
+  const latest = useRef(options)
+  latest.current = options
+  const url = useMemo(() => createMapCameraUrl<K>({...latest.current}), [options.mapKey, options.key, options.push])
   useEffect(() => () => url.dispose(), [url])
   return url
 }
