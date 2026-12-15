@@ -6,6 +6,7 @@
 // Eight sites had written this table by hand (azeroth, scp, teyvat, ...).
 import {forgetRange, registered} from '../core/projectionRegistry'
 import type {ProjectionLabel, ProjectionName} from '../core/projectionNames'
+import {coreProjectionIds} from '../core/projectionIds'
 import type {ProjectionId} from '../core/types'
 import {
   equalEarthName, mercatorName, orthographicName, equirectangularName, naturalEarthName, azimuthalEqualAreaName,
@@ -45,6 +46,15 @@ export interface ProjectionChoice extends ProjectionName {
   group: ProjectionGroup
   /** True for the core five, which createProjection knows without a load. */
   core: boolean
+  /**
+   * 0.26.0 (arda): the scale of the map at its middle as `matchZoom` reads it (`centreScale` over the width of its units),
+   * for the maps whose scale is one number and that `matchZoom` does not know without a definition. `matchZoom(from,
+   * to, camera)` takes a choice for `from` or `to`, so that a site matches the zoom of a map before its module has loaded:
+   * `matchZoom(equalEarthChoice, robinsonChoice, camera)`. Absent for the core five and the maps `matchZoom` knows by
+   * id, and for the maps whose scale depends on the latitude (the conics, Miller, Gall stereographic, Patterson, the
+   * interrupted Boggs, Berghaus and Peirce), which need their definitions.
+   */
+  zoomScale?: number
   /** Fetches and registers the projection (once; again after a failed fetch); resolves at once when it is known. */
   load(): Promise<void>
 }
@@ -60,10 +70,10 @@ export function projectionGroupOf(name: ProjectionName): ProjectionGroup {
  * A choice of a projection's name and, beyond the core five, the import of its module (`/projections/<id>`, or a
  * site's own module with a `register()`): what the constants below are made of, for a projection of a site's own.
  */
-export function projectionChoice(name: ProjectionName, module?: () => Promise<{register(): void}>): ProjectionChoice {
+export function projectionChoice(name: ProjectionName, module?: () => Promise<{register(): void}>, zoomScale?: number): ProjectionChoice {
   let loading: Promise<void> | null = null
   return {
-    ...name, group: projectionGroupOf(name), core: !module,
+    ...name, group: projectionGroupOf(name), core: !module, ...zoomScale === undefined ? {} : {zoomScale},
     load(): Promise<void> {
       if (!module || registered.has(name.id)) return Promise.resolve()
       return loading ??= module().then(found => {found.register(); forgetRange()}, error => {loading = null; throw error})
@@ -81,69 +91,69 @@ export const azimuthalEqualAreaChoice: ProjectionChoice = /* @__PURE__ */ choice
 export const azimuthalEquidistantChoice: ProjectionChoice = /* @__PURE__ */ choice(azimuthalEquidistantName, () => import('./by-id/azimuthal-equidistant'))
 export const stereographicChoice: ProjectionChoice = /* @__PURE__ */ choice(stereographicName, () => import('./by-id/stereographic'))
 export const gnomonicChoice: ProjectionChoice = /* @__PURE__ */ choice(gnomonicName, () => import('./by-id/gnomonic'))
-export const satelliteChoice: ProjectionChoice = /* @__PURE__ */ choice(satelliteName, () => import('./by-id/satellite'))
+export const satelliteChoice: ProjectionChoice = /* @__PURE__ */ choice(satelliteName, () => import('./by-id/satellite'), 0.8660254037821453)
 export const conicConformalChoice: ProjectionChoice = /* @__PURE__ */ choice(conicConformalName, () => import('./by-id/conic-conformal'))
-export const conicEqualAreaChoice: ProjectionChoice = /* @__PURE__ */ choice(conicEqualAreaName, () => import('./by-id/conic-equal-area'))
+export const conicEqualAreaChoice: ProjectionChoice = /* @__PURE__ */ choice(conicEqualAreaName, () => import('./by-id/conic-equal-area'), 0.16206927380485514)
 export const conicEquidistantChoice: ProjectionChoice = /* @__PURE__ */ choice(conicEquidistantName, () => import('./by-id/conic-equidistant'))
-export const transverseMercatorChoice: ProjectionChoice = /* @__PURE__ */ choice(transverseMercatorName, () => import('./by-id/transverse-mercator'))
+export const transverseMercatorChoice: ProjectionChoice = /* @__PURE__ */ choice(transverseMercatorName, () => import('./by-id/transverse-mercator'), 0.15915494309269113)
 export const millerChoice: ProjectionChoice = /* @__PURE__ */ choice(millerName, () => import('./by-id/miller'))
 export const gallStereographicChoice: ProjectionChoice = /* @__PURE__ */ choice(gallStereographicName, () => import('./by-id/gall-stereographic'))
-export const lambertCylindricalEqualAreaChoice: ProjectionChoice = /* @__PURE__ */ choice(lambertCylindricalEqualAreaName, () => import('./by-id/lambert-cylindrical-equal-area'))
-export const behrmannChoice: ProjectionChoice = /* @__PURE__ */ choice(behrmannName, () => import('./by-id/behrmann'))
-export const gallPetersChoice: ProjectionChoice = /* @__PURE__ */ choice(gallPetersName, () => import('./by-id/gall-peters'))
-export const mollweideChoice: ProjectionChoice = /* @__PURE__ */ choice(mollweideName, () => import('./by-id/mollweide'))
-export const robinsonChoice: ProjectionChoice = /* @__PURE__ */ choice(robinsonName, () => import('./by-id/robinson'))
-export const winkelTripelChoice: ProjectionChoice = /* @__PURE__ */ choice(winkelTripelName, () => import('./by-id/winkel-tripel'))
-export const eckert1Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert1Name, () => import('./by-id/eckert-1'))
-export const eckert2Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert2Name, () => import('./by-id/eckert-2'))
-export const eckert3Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert3Name, () => import('./by-id/eckert-3'))
-export const eckert4Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert4Name, () => import('./by-id/eckert-4'))
-export const eckert5Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert5Name, () => import('./by-id/eckert-5'))
-export const eckert6Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert6Name, () => import('./by-id/eckert-6'))
-export const hammerChoice: ProjectionChoice = /* @__PURE__ */ choice(hammerName, () => import('./by-id/hammer'))
-export const aitoffChoice: ProjectionChoice = /* @__PURE__ */ choice(aitoffName, () => import('./by-id/aitoff'))
-export const sinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(sinusoidalName, () => import('./by-id/sinusoidal'))
-export const wagner4Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner4Name, () => import('./by-id/wagner-4'))
-export const wagner6Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner6Name, () => import('./by-id/wagner-6'))
-export const wagner7Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner7Name, () => import('./by-id/wagner-7'))
-export const wagner8Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner8Name, () => import('./by-id/wagner-8'))
-export const kavrayskiy7Choice: ProjectionChoice = /* @__PURE__ */ choice(kavrayskiy7Name, () => import('./by-id/kavrayskiy-7'))
-export const naturalEarth2Choice: ProjectionChoice = /* @__PURE__ */ choice(naturalEarth2Name, () => import('./by-id/natural-earth-2'))
+export const lambertCylindricalEqualAreaChoice: ProjectionChoice = /* @__PURE__ */ choice(lambertCylindricalEqualAreaName, () => import('./by-id/lambert-cylindrical-equal-area'), 0.15915494309137826)
+export const behrmannChoice: ProjectionChoice = /* @__PURE__ */ choice(behrmannName, () => import('./by-id/behrmann'), 0.18377629847064292)
+export const gallPetersChoice: ProjectionChoice = /* @__PURE__ */ choice(gallPetersName, () => import('./by-id/gall-peters'), 0.2250790790371673)
+export const mollweideChoice: ProjectionChoice = /* @__PURE__ */ choice(mollweideName, () => import('./by-id/mollweide'), 0.17677669529327375)
+export const robinsonChoice: ProjectionChoice = /* @__PURE__ */ choice(robinsonName, () => import('./by-id/robinson'), 0.16933894479250192)
+export const winkelTripelChoice: ProjectionChoice = /* @__PURE__ */ choice(winkelTripelName, () => import('./by-id/winkel-tripel'), 0.17593864083760524)
+export const eckert1Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert1Name, () => import('./by-id/eckert-1'), 0.15915494308822176)
+export const eckert2Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert2Name, () => import('./by-id/eckert-2'), 0.172747102998968)
+export const eckert3Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert3Name, () => import('./by-id/eckert-3'), 0.15915494308912806)
+export const eckert4Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert4Name, () => import('./by-id/eckert-4'), 0.18846582683673802)
+export const eckert5Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert5Name, () => import('./by-id/eckert-5'), 0.15915494309062733)
+export const eckert6Choice: ProjectionChoice = /* @__PURE__ */ choice(eckert6Name, () => import('./by-id/eckert-6'), 0.18044255551634136)
+export const hammerChoice: ProjectionChoice = /* @__PURE__ */ choice(hammerName, () => import('./by-id/hammer'), 0.17677669529327375)
+export const aitoffChoice: ProjectionChoice = /* @__PURE__ */ choice(aitoffName, () => import('./by-id/aitoff'), 0.15915494309137826)
+export const sinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(sinusoidalName, () => import('./by-id/sinusoidal'), 0.15915494309137826)
+export const wagner4Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner4Name, () => import('./by-id/wagner-4'), 0.18440023090377108)
+export const wagner6Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner6Name, () => import('./by-id/wagner-6'), 0.15915494309137826)
+export const wagner7Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner7Name, () => import('./by-id/wagner-7'), 0.18746015640993471)
+export const wagner8Choice: ProjectionChoice = /* @__PURE__ */ choice(wagner8Name, () => import('./by-id/wagner-8'), 0.1778422059968903)
+export const kavrayskiy7Choice: ProjectionChoice = /* @__PURE__ */ choice(kavrayskiy7Name, () => import('./by-id/kavrayskiy-7'), 0.17102311634455974)
+export const naturalEarth2Choice: ProjectionChoice = /* @__PURE__ */ choice(naturalEarth2Name, () => import('./by-id/natural-earth-2'), 0.17393360449475068)
 export const pattersonChoice: ProjectionChoice = /* @__PURE__ */ choice(pattersonName, () => import('./by-id/patterson'))
-export const timesChoice: ProjectionChoice = /* @__PURE__ */ choice(timesName, () => import('./by-id/times'))
-export const crasterParabolicChoice: ProjectionChoice = /* @__PURE__ */ choice(crasterParabolicName, () => import('./by-id/craster-parabolic'))
-export const boggsEumorphicChoice: ProjectionChoice = /* @__PURE__ */ choice(boggsEumorphicName, () => import('./by-id/boggs-eumorphic'))
-export const foucautChoice: ProjectionChoice = /* @__PURE__ */ choice(foucautName, () => import('./by-id/foucaut'))
-export const loximuthalChoice: ProjectionChoice = /* @__PURE__ */ choice(loximuthalName, () => import('./by-id/loximuthal'))
-export const mtFlatPolarParabolicChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarParabolicName, () => import('./by-id/mt-flat-polar-parabolic'))
-export const mtFlatPolarQuarticChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarQuarticName, () => import('./by-id/mt-flat-polar-quartic'))
-export const mtFlatPolarSinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarSinusoidalName, () => import('./by-id/mt-flat-polar-sinusoidal'))
-export const nellHammerChoice: ProjectionChoice = /* @__PURE__ */ choice(nellHammerName, () => import('./by-id/nell-hammer'))
-export const vanDerGrintenChoice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrintenName, () => import('./by-id/van-der-grinten'))
-export const bonneChoice: ProjectionChoice = /* @__PURE__ */ choice(bonneName, () => import('./by-id/bonne'))
-export const polyconicChoice: ProjectionChoice = /* @__PURE__ */ choice(polyconicName, () => import('./by-id/polyconic'))
-export const augustChoice: ProjectionChoice = /* @__PURE__ */ choice(augustName, () => import('./by-id/august'))
-export const bakerChoice: ProjectionChoice = /* @__PURE__ */ choice(bakerName, () => import('./by-id/baker'))
-export const bottomleyChoice: ProjectionChoice = /* @__PURE__ */ choice(bottomleyName, () => import('./by-id/bottomley'))
-export const bromleyChoice: ProjectionChoice = /* @__PURE__ */ choice(bromleyName, () => import('./by-id/bromley'))
-export const collignonChoice: ProjectionChoice = /* @__PURE__ */ choice(collignonName, () => import('./by-id/collignon'))
-export const eisenlohrChoice: ProjectionChoice = /* @__PURE__ */ choice(eisenlohrName, () => import('./by-id/eisenlohr'))
-export const faheyChoice: ProjectionChoice = /* @__PURE__ */ choice(faheyName, () => import('./by-id/fahey'))
-export const foucautSinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(foucautSinusoidalName, () => import('./by-id/foucaut-sinusoidal'))
-export const ginzburg4Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg4Name, () => import('./by-id/ginzburg-4'))
-export const ginzburg5Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg5Name, () => import('./by-id/ginzburg-5'))
-export const ginzburg8Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg8Name, () => import('./by-id/ginzburg-8'))
-export const guyouChoice: ProjectionChoice = /* @__PURE__ */ choice(guyouName, () => import('./by-id/guyou'))
-export const hillChoice: ProjectionChoice = /* @__PURE__ */ choice(hillName, () => import('./by-id/hill'))
-export const homolosineChoice: ProjectionChoice = /* @__PURE__ */ choice(homolosineName, () => import('./by-id/homolosine'))
-export const hufnagelChoice: ProjectionChoice = /* @__PURE__ */ choice(hufnagelName, () => import('./by-id/hufnagel'))
-export const hyperellipticalChoice: ProjectionChoice = /* @__PURE__ */ choice(hyperellipticalName, () => import('./by-id/hyperelliptical'))
-export const lagrangeChoice: ProjectionChoice = /* @__PURE__ */ choice(lagrangeName, () => import('./by-id/lagrange'))
-export const larriveeChoice: ProjectionChoice = /* @__PURE__ */ choice(larriveeName, () => import('./by-id/larrivee'))
-export const laskowskiChoice: ProjectionChoice = /* @__PURE__ */ choice(laskowskiName, () => import('./by-id/laskowski'))
-export const rectangularPolyconicChoice: ProjectionChoice = /* @__PURE__ */ choice(rectangularPolyconicName, () => import('./by-id/rectangular-polyconic'))
-export const vanDerGrinten2Choice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrinten2Name, () => import('./by-id/van-der-grinten-2'))
-export const vanDerGrinten3Choice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrinten3Name, () => import('./by-id/van-der-grinten-3'))
+export const timesChoice: ProjectionChoice = /* @__PURE__ */ choice(timesName, () => import('./by-id/times'), 0.17037670778920255)
+export const crasterParabolicChoice: ProjectionChoice = /* @__PURE__ */ choice(crasterParabolicName, () => import('./by-id/craster-parabolic'), 0.1628675039644285)
+export const boggsEumorphicChoice: ProjectionChoice = /* @__PURE__ */ choice(boggsEumorphicName, () => import('./by-id/boggs-eumorphic'), 0.1677343166080568)
+export const foucautChoice: ProjectionChoice = /* @__PURE__ */ choice(foucautName, () => import('./by-id/foucaut'), 0.14104739588339915)
+export const loximuthalChoice: ProjectionChoice = /* @__PURE__ */ choice(loximuthalName, () => import('./by-id/loximuthal'), 0.16272523977625422)
+export const mtFlatPolarParabolicChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarParabolicName, () => import('./by-id/mt-flat-polar-parabolic'), 0.17190698617421973)
+export const mtFlatPolarQuarticChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarQuarticName, () => import('./by-id/mt-flat-polar-quartic'), 0.19548794788169194)
+export const mtFlatPolarSinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(mtFlatPolarSinusoidalName, () => import('./by-id/mt-flat-polar-sinusoidal'), 0.17363690812347582)
+export const nellHammerChoice: ProjectionChoice = /* @__PURE__ */ choice(nellHammerName, () => import('./by-id/nell-hammer'), 0.15915494309137826)
+export const vanDerGrintenChoice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrintenName, () => import('./by-id/van-der-grinten'), 0.15915494309137826)
+export const bonneChoice: ProjectionChoice = /* @__PURE__ */ choice(bonneName, () => import('./by-id/bonne'), 0.23414437473590116)
+export const polyconicChoice: ProjectionChoice = /* @__PURE__ */ choice(polyconicName, () => import('./by-id/polyconic'), 0.15915494309137826)
+export const augustChoice: ProjectionChoice = /* @__PURE__ */ choice(augustName, () => import('./by-id/august'), 0.09374999999885192)
+export const bakerChoice: ProjectionChoice = /* @__PURE__ */ choice(bakerName, () => import('./by-id/baker'), 0.15915494309214281)
+export const bottomleyChoice: ProjectionChoice = /* @__PURE__ */ choice(bottomleyName, () => import('./by-id/bottomley'), 0.18480776762817944)
+export const bromleyChoice: ProjectionChoice = /* @__PURE__ */ choice(bromleyName, () => import('./by-id/bromley'), 0.15915494309137826)
+export const collignonChoice: ProjectionChoice = /* @__PURE__ */ choice(collignonName, () => import('./by-id/collignon'), 0.09973557010327878)
+export const eisenlohrChoice: ProjectionChoice = /* @__PURE__ */ choice(eisenlohrName, () => import('./by-id/eisenlohr'), 0.08049925078426787)
+export const faheyChoice: ProjectionChoice = /* @__PURE__ */ choice(faheyName, () => import('./by-id/fahey'), 0.1677093877518089)
+export const foucautSinusoidalChoice: ProjectionChoice = /* @__PURE__ */ choice(foucautSinusoidalName, () => import('./by-id/foucaut-sinusoidal'), 0.17593864083262795)
+export const ginzburg4Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg4Name, () => import('./by-id/ginzburg-4'), 0.16773537103231215)
+export const ginzburg5Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg5Name, () => import('./by-id/ginzburg-5'), 0.17549470771546713)
+export const ginzburg8Choice: ProjectionChoice = /* @__PURE__ */ choice(ginzburg8Name, () => import('./by-id/ginzburg-8'), 0.19099982484268832)
+export const guyouChoice: ProjectionChoice = /* @__PURE__ */ choice(guyouName, () => import('./by-id/guyou'), 0.19068994082963867)
+export const hillChoice: ProjectionChoice = /* @__PURE__ */ choice(hillName, () => import('./by-id/hill'), 0.19242486478889065)
+export const homolosineChoice: ProjectionChoice = /* @__PURE__ */ choice(homolosineName, () => import('./by-id/homolosine'), 0.15915494309137826)
+export const hufnagelChoice: ProjectionChoice = /* @__PURE__ */ choice(hufnagelName, () => import('./by-id/hufnagel'), 0.18846582683673802)
+export const hyperellipticalChoice: ProjectionChoice = /* @__PURE__ */ choice(hyperellipticalName, () => import('./by-id/hyperelliptical'), 0.1833895856167301)
+export const lagrangeChoice: ProjectionChoice = /* @__PURE__ */ choice(lagrangeName, () => import('./by-id/lagrange'), 0.12499999999664858)
+export const larriveeChoice: ProjectionChoice = /* @__PURE__ */ choice(larriveeName, () => import('./by-id/larrivee'), 0.15915494309140857)
+export const laskowskiChoice: ProjectionChoice = /* @__PURE__ */ choice(laskowskiName, () => import('./by-id/laskowski'), 0.16144744445361917)
+export const rectangularPolyconicChoice: ProjectionChoice = /* @__PURE__ */ choice(rectangularPolyconicName, () => import('./by-id/rectangular-polyconic'), 0.15915494309137826)
+export const vanDerGrinten2Choice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrinten2Name, () => import('./by-id/van-der-grinten-2'), 0.15915494309140282)
+export const vanDerGrinten3Choice: ProjectionChoice = /* @__PURE__ */ choice(vanDerGrinten3Name, () => import('./by-id/van-der-grinten-3'), 0.15915494309140282)
 export const interruptedHomolosineChoice: ProjectionChoice = /* @__PURE__ */ choice(interruptedHomolosineName, () => import('./by-id/interrupted-homolosine'))
 export const interruptedMollweideChoice: ProjectionChoice = /* @__PURE__ */ choice(interruptedMollweideName, () => import('./by-id/interrupted-mollweide'))
 export const interruptedBoggsChoice: ProjectionChoice = /* @__PURE__ */ choice(interruptedBoggsName, () => import('./by-id/interrupted-boggs'))
@@ -170,9 +180,13 @@ export const projectionChoices: readonly ProjectionChoice[] = [
   gringortenQuincuncialChoice,
 ]
 
-/** Whether createProjection knows a projection now: a core one, or one registered. */
+/**
+ * Whether createProjection knows a projection now: a core one, or one registered. It reads no choice, so a page that
+ * asks it still bundles the loaders of the choices it names and no others (0.25.0 read `projectionChoices`, and with
+ * it all 79 loaders, so each of them came out as a chunk).
+ */
 export function projectionReady(id: ProjectionId): boolean {
-  return projectionChoices.some(entry => entry.core && entry.id === id) || registered.has(id)
+  return (coreProjectionIds as readonly string[]).includes(id) || registered.has(id)
 }
 
 /** The choices of a list in their groups, in the order of `projectionGroups`, empty groups left out; the list's order kept within each. */
