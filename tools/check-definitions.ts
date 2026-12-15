@@ -66,6 +66,19 @@ const rules: Rule[] = [
     home: ['src/guides/graticuleRank.ts'],
     hint: "import {graticuleRank} from 'guides/graticuleRank'",
   },
+  // 0.24.0 lib-physics: one Stefan–Boltzmann constant and one quaternion rotation for orbcraft/physics.
+  {
+    name: 'Stefan–Boltzmann constant',
+    pattern: /\b5\.67(?:0374419)?e-8\b/,
+    home: ['src/physics/contract.ts'],
+    hint: "import {STEFAN_BOLTZMANN} from 'physics/contract'",
+  },
+  {
+    name: 'quaternion rotation of a vector',
+    pattern: /2 \* \(y \* v\[2\] - z \* v\[1\]\)/,
+    home: ['src/physics/math.ts'],
+    hint: "rotate(q, v) from 'physics/math'",
+  },
 ]
 
 function* files(dir: string): Generator<string> {
