@@ -5,7 +5,7 @@
 // runs use. It stands in for the sites' Lighthouse scripts, without Lighthouse: there is no score and no CLS, and the
 // numbers are comparable between sites and versions because the preset and the median are fixed. Node only.
 
-import type {InteractionStep, PerfStage} from '../perf/steps'
+import type {InteractionsByPage, InteractionStep, PerfStage} from '../perf/steps'
 import type {ServeCommonOptions} from './serve'
 import type {SiteIssue, VercelConfig} from './vercel'
 
@@ -19,8 +19,12 @@ export interface PerfBudget {
 }
 /** 0.20.0 (#163): one step's medians over the runs, as ./perf's measurePages gives them with `interactions`. */
 export interface InteractionMeasure {name: string; runs: number; failed: number; inputs: number | null; latencyP95: number | null; latencyMax: number | null; frameGapP95: number | null; blockingMs: number | null; /** 0.25.0: with the step's `until`. */ untilMs?: number | null; error?: string}
-/** What to time on each page: true for the default steps, the steps, or the map they act on with them. */
-export type PerfInteractions = boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number}
+/**
+ * What to time on each page: true for the default steps, the steps, or the map they act on with them; 0.27.0: or steps by
+ * page (`{'/': {map: 'canvas', steps}, '/entries/*': false}`: keys are page paths or patterns with `*`, `false` for a page
+ * without a map; ./perf/steps `InteractionsByPage`), the same rules in `orbcraft-phone-perf --site`.
+ */
+export type PerfInteractions = boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number} | InteractionsByPage
 /** One page's medians, as ./perf's measurePages gives them. */
 export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; /** 0.19.0: runs that failed (a crashed page); the medians are of the others. */ failed?: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null
   /** 0.20.0: with `interactions`, each step's medians. */
