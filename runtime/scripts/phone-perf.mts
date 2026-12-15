@@ -31,6 +31,10 @@
 // 0.25.0: `--compress [quality]` compresses on the fly what the build does not store compressed (Brotli 3 is what
 // Vercel's CDN sends; a precompressed copy is still sent as stored), as `orbcraft-site perf --compress` does.
 //
+// Steps by page (0.27.0): `--interact`, and the `--site` configuration's `perf.interactions`, may give each page its own steps:
+// `{"/": {"map": "canvas", "steps": [...]}, "/entries/*": false}` (keys are page paths or patterns with `*`; `false`, or no
+// matching key, for a page without a map; ./perf/steps `interactionsFor`). Without such keys every page takes the same steps.
+//
 // Stages (0.25.0): `--stages` (or `measurePages({stages})`) times moments of the site's own after the mark: from the
 // navigation (or a `from` mark) to `until`, a mark, a visible selector or a fetched resource (./perf/steps
 // `measureStages`). Each row gets `stages: {name: {ms, reached}}`, the median over the runs that reached it. A step of
@@ -364,6 +368,7 @@ async function measure(page: Page, context: BrowserContext, url: string, options
     await page.waitForTimeout(options.settleMs ?? 1500)
     const seen = await page.evaluate(() => window.__phonePerf)
     let interactions
+    // 0.27.0: `options.interactions` is already this page's steps (measurePages resolves a by-page configuration).
     if (options.interactions) {
       const spec = options.interactions === true ? {} : Array.isArray(options.interactions) ? {steps: options.interactions} : options.interactions
       interactions = await steps.measureInteractions(page, spec)
@@ -383,12 +388,16 @@ export async function measurePages(options: Omit<Parameters<typeof API.measurePa
   let browser = options.browser ?? await launch()
   const rows = []
   try {
+    // 0.27.0: with steps by page (./perf/steps `interactionsFor`), each page takes its own; one that matches none times no steps.
+    const stepsOf = options.interactions ? (await import(new URL('../dist/perf-steps.js', import.meta.url).href)).interactionsFor : null
     for (const path of options.pages ?? ['/']) {
       const url = new URL(path, options.origin).href
+      const own = stepsOf ? stepsOf(options.interactions, path) ?? undefined : undefined
+      const visitOptions = stepsOf ? {...options, interactions: own} : options
       const samples: Sample[] = []
       for (let run = 0; run < runs; run++) {
         // A failed run is a sample with its error; the rest go on (#121).
-        try {samples.push(await visit(browser, url, options))} catch (error) {
+        try {samples.push(await visit(browser, url, visitOptions))} catch (error) {
           samples.push({error: String(error instanceof Error ? error.message : error).split('\n')[0]})
           options.onFailure?.({page: path, run, error})
           if (!options.browser && browser.isConnected?.() === false) {
@@ -404,7 +413,7 @@ export async function measurePages(options: Omit<Parameters<typeof API.measurePa
         fcp: round(of('fcp')), lcp: round(of('lcp')), mark: round(of('mark')), markName: options.mark === undefined ? 'map-drawn' : options.mark,
         marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), cls: round(of('cls'), 3), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'),
         ...(options.stages?.length ? {stages: stageMedians(samples, options.stages)} : {}),
-        ...(options.interactions ? {interactions: interactionMedians(samples)} : {}), samples,
+        ...(own ? {interactions: interactionMedians(samples)} : {}), samples,
       })
     }
   } finally {
@@ -452,7 +461,7 @@ export const USAGE = `Usage: orbcraft-phone-perf (--url <origin> | --dist <folde
   --site [config]      serve the site's build as its configuration says (default site.config.mjs here); its 'perf' block (pages, runs, preset, mark, interactions, stages) gives what is not on the command line
   --vercel <file>      serve --dist as this vercel.json says
   --serve <how>        static, vercel or site, instead of looking beside --dist
-  --interact <steps>   time interactions after the mark: default, a JSON file or JSON of ./perf/steps
+  --interact <steps>   time interactions after the mark: default, a JSON file or JSON of ./perf/steps (0.27.0: or steps by page, {"/": {...}, "/entries/*": false})
   --map <selector>     the map the steps act on (default canvas)
   --stages <stages>    time stages of the site's own: JSON or a file of [{name, until, from?}] (./perf/steps)
   --compress [3]       compress on the fly what the build does not store compressed, at this Brotli quality
