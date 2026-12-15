@@ -18,11 +18,35 @@ export type LongitudeSeam = 'west' | 'east'
  * odd multiple of 180 becomes -180 (the main entry's behaviour since 0.1). With `'east'` the result is in [-180, 180]
  * and keeps the sign at the seam: 180 and 540 stay 180, -180 stays -180 (the behaviour of `./geodesy`'s
  * `wrapLongitude`, whose positions should not jump across the map when they land on the antimeridian).
+ * For the two ranges of celestial longitudes see `wrapLongitudeTo`.
  */
 export function wrapLongitude(value: number, seam: LongitudeSeam = 'west'): number {
   const x = ((value + 180) % 360 + 360) % 360 - 180
   return x === -180 && seam === 'east' && value > 0 ? 180 : x
 }
+/**
+ * The ranges of `wrapLongitudeTo` (0.24.0): the two seams of `wrapLongitude` and two more, `'signed'` (-180, 180] with
+ * ±180 at 180 (a sky seen from inside, `skyLongitude`) and `'positive'` [0, 360) (right ascension, galactic and
+ * ecliptic longitude). Kept apart from `LongitudeSeam` so that `wrapLongitude`, on every camera path, stays as small
+ * as in 0.23.0.
+ */
+export type LongitudeRange = LongitudeSeam | 'signed' | 'positive'
+/**
+ * A longitude wrapped into `range` (0.24.0): `wrapLongitude` for `'west'` and `'east'`, `wrapSigned` for `'signed'`,
+ * `wrapAngle` for `'positive'` (a value a rounding below 0 gives 0, never 360).
+ */
+export function wrapLongitudeTo(value: number, range: LongitudeRange): number {
+  return range === 'positive' ? wrapAngle(value) : range === 'signed' ? wrapSigned(value) : wrapLongitude(value, range)
+}
+
+/**
+ * The longitude on a map of a sky seen from inside (0.24.0, from solar and orions-arm): the celestial longitude
+ * (right ascension, galactic l) negated, so that east is on the left as on a star chart, in (-180, 180] by default.
+ * `fromSkyLongitude` is its inverse.
+ */
+export function skyLongitude(celestial: number, range: LongitudeRange = 'signed'): number {return wrapLongitudeTo(-celestial, range)}
+/** The celestial longitude of a map longitude of a sky seen from inside: the inverse of `skyLongitude`, in [0, 360) by default. */
+export function fromSkyLongitude(longitude: number, range: LongitudeRange = 'positive'): number {return wrapLongitudeTo(-longitude, range)}
 
 /**
  * The shorter turn in degrees from one angle to another, in [-180, 180) (a half turn is -180): what
