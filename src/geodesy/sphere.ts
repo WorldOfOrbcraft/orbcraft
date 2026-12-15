@@ -3,7 +3,7 @@ import type {GeoPermissibleObjects} from 'd3-geo'
 import type {LonLat} from '../core/types'
 import {DEG, RAD, wrapLongitude as wrapLongitudeCore} from '../core/angles'
 import {centralAngle, cross3, destinationByAngle, initialBearing, interpolateGreatCircle, length3, toUnitVector, type Vec3} from '../core/sphereMath'
-import {windPolygonForD3} from './sphereWinding'
+import {windPolygonForD3, type PolarCap} from './sphereWinding'
 
 // Geodesy on a sphere of an explicit radius. Positions are [longitude, latitude] in degrees, east and north positive;
 // bearings are degrees clockwise from north in [0, 360); distances, radii and areas are metres and square metres.
@@ -108,39 +108,51 @@ export function rhumbDestination(start:LonLat, bearing:number, distance:number, 
 // as seen from outside the sphere (looking down on the map with north up), its holes anticlockwise; a ring that
 // runs the other way encloses the rest of the sphere. Rings may cross the antimeridian and enclose a pole.
 
+/** Options of `windForSphere` (0.24.0). */
+export interface WindForSphereOptions {
+  /**
+   * How a lone ring round the pole axis is read (two such rings in one polygon always bound the band between them):
+   * `'nearer'` (default) the cap round the nearer pole, `'north'` or `'south'` the cap round that pole whichever way
+   * the ring runs and however far it reaches (serina: "the region round the south pole, out to this edge").
+   */
+  polar?: PolarCap
+}
 /**
  * The object with every polygon wound for d3 on the sphere by its figure on the longitude/latitude plane, whichever
  * way its rings run (#103): the first ring of a polygon is its outline and the others its holes. A ring that winds
- * round the pole axis bounds the cap round the nearer pole, and two such rings in one polygon the band between them.
+ * round the pole axis bounds the cap round the nearer pole (or the pole `options.polar` names), and two such rings in
+ * one polygon the band between them.
  * This is how partitions, regions and RFC 7946 GeoJSON (outlines anticlockwise) are meant, so
  * `sphereArea(windForSphere(region.geometry), radius)` and `sphereCentroid(windForSphere(…))` measure them whichever
  * way they were written; a polygon meant to cover more than its planar figure (more than a hemisphere round a point)
  * must keep d3's orientation and not go through this. Features, collections and multi-polygons are walked; objects
  * that need no change are returned as they are, and the input is never changed.
  */
-export function windForSphere<T extends GeoPermissibleObjects>(object:T):T {
+export function windForSphere<T extends GeoPermissibleObjects>(object:T, options:WindForSphereOptions = {}):T {
+  const polar = options.polar ?? 'nearer'
+  const wind = <U extends GeoPermissibleObjects>(item: U): U => windForSphere(item, options)
   const o = object
   let next = o
-  const list = <U>(items: U[], wind: (item: U) => U) => {
-    const out = items.map(wind)
+  const list = <U>(items: U[], each: (item: U) => U) => {
+    const out = items.map(each)
     return out.some((item, i) => item !== items[i]) ? out : items
   }
   switch (o?.type) {
     case 'FeatureCollection': {
       if (!('features' in o)) break
-      const features = list(o.features, windForSphere); if (features !== o.features) next = {...o, features}; break}
+      const features = list(o.features, wind); if (features !== o.features) next = {...o, features}; break}
     case 'Feature': {
       if (!('geometry' in o)) break
-      const geometry = o.geometry && windForSphere(o.geometry); if (geometry !== o.geometry) next = {...o, geometry}; break}
+      const geometry = o.geometry && wind(o.geometry); if (geometry !== o.geometry) next = {...o, geometry}; break}
     case 'GeometryCollection': {
       if (!('geometries' in o)) break
-      const geometries = list(o.geometries, windForSphere); if (geometries !== o.geometries) next = {...o, geometries}; break}
+      const geometries = list(o.geometries, wind); if (geometries !== o.geometries) next = {...o, geometries}; break}
     case 'Polygon': {
       if (!('coordinates' in o)) break
-      const coordinates = windPolygonForD3(o.coordinates); if (coordinates !== o.coordinates) next = {...o, coordinates}; break}
+      const coordinates = windPolygonForD3(o.coordinates, false, polar); if (coordinates !== o.coordinates) next = {...o, coordinates}; break}
     case 'MultiPolygon': {
       if (!('coordinates' in o)) break
-      const coordinates = list(o.coordinates, p => windPolygonForD3(p)); if (coordinates !== o.coordinates) next = {...o, coordinates}}
+      const coordinates = list(o.coordinates, p => windPolygonForD3(p, false, polar)); if (coordinates !== o.coordinates) next = {...o, coordinates}}
   }
   return next
 }

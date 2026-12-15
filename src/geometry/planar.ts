@@ -210,6 +210,41 @@ export function signedDistance(flat: FlatRings, px: number, py: number): number 
   return inside ? d : -d
 }
 
+/**
+ * Whether x, y lies inside nested rings by the even-odd rule (holes outside) and at least `margin` from every edge
+ * (0.24.0, from sagan4: a point well inside a region): `signedDistance(flatRingsOf(rings), x, y) >= margin` without
+ * flattening, and without a square root per edge. A margin of 0 is `pointInRings` with points on an edge outside.
+ */
+export function pointInsideBy(rings: readonly PlanarRing[], px: number, py: number, margin: number): boolean {
+  let inside = false
+  const m2 = margin * margin
+  for (const ring of rings) {
+    for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1]
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
+      const d = segmentDistance2(px, py, xi, yi, xj, yj)
+      if (d < m2 || d === 0) return false
+    }
+  }
+  return inside
+}
+/** `pointInsideBy` of flat rings (`FlatRings`, as `signedDistance` takes them). */
+export function flatPointInsideBy(flat: FlatRings, px: number, py: number, margin: number): boolean {
+  const {xy, start} = flat
+  let inside = false
+  const m2 = margin * margin
+  for (let r = 0, rings = start.length - 1; r < rings; r++) {
+    const s = start[r], e = start[r + 1]
+    for (let i = s, j = e - 1; i < e; j = i++) {
+      const xi = xy[2 * i], yi = xy[2 * i + 1], xj = xy[2 * j], yj = xy[2 * j + 1]
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) inside = !inside
+      const d = segmentDistance2(px, py, xi, yi, xj, yj)
+      if (d < m2 || d === 0) return false
+    }
+  }
+  return inside
+}
+
 /** The centre of area of the flat ring of vertices `start` to `end - 1`, taken relative to its first vertex; null without area. */
 export function flatRingCentroid(xy: ArrayLike<number>, start = 0, end = xy.length >> 1): [number, number] | null {
   if (end <= start) return null

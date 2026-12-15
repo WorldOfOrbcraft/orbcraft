@@ -157,7 +157,12 @@ function splitPolygon(polygon: readonly Position[][], options: SplitOptions, ind
   const caps = options.caps
   const source: number[] = [], rings: Position[][] = []
   polygon.forEach((input, k) => {const ring = openRing(input); if (ring.length >= 3) {rings.push(ring); source.push(k)}})
-  if (!rings.some(ring => ring.some((p, i) => Math.abs(p[0] - ring[i ? i - 1 : ring.length - 1][0]) > 180))) return null
+  // A step along a pole (-180 to 180 at ±90, as a cut cap is closed) is no crossing: a polygon already cut is kept
+  // as it is (0.24.0; before, a cut cap was cut again on every call, to the same figure).
+  if (!rings.some(ring => ring.some((p, i) => {
+    const q = ring[i ? i - 1 : ring.length - 1]
+    return Math.abs(p[0] - q[0]) > 180 && !(p[1] === q[1] && (p[1] === 90 || p[1] === -90))
+  }))) return null
   const unwrapped = rings.map(unwrap)
   let around = unwrapped.filter(r => r.turns !== 0)
   const plain = unwrapped.filter(r => r.turns === 0)

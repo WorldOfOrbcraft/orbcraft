@@ -299,6 +299,18 @@ const probes: Probe[] = [
   ['/labels regionLabelCandidates, regionLabelAnchors', './labels', ['regionLabelCandidates', 'regionLabelAnchors']],
   ['/labels offsetLabelCandidates, nudgeOffsets', './labels', ['offsetLabelCandidates', 'nudgeOffsets']],
   ['/react/content NameList', './react/content', ['NameList']],
+  // 0.24.0 lib-geo-0240 (docs/geo-0240.md).
+  ['. skyLongitude, fromSkyLongitude', '.', ['skyLongitude', 'fromSkyLongitude']],
+  ['. fromUnitVector', '.', ['fromUnitVector']],
+  ['. interpolateGreatCircle', '.', ['interpolateGreatCircle']],
+  ['. arcAngle', '.', ['arcAngle']],
+  ['/geodesy polarCap', './geodesy', ['polarCap']],
+  ['/geodesy sphereInsideBy, sphereSignedDistance', './geodesy', ['sphereInsideBy', 'sphereSignedDistance']],
+  ['/geometry/planar pointInsideBy', './geometry/planar', ['pointInsideBy']],
+  ['/content/frames cylindricalChart', './content/frames', ['cylindricalChart']],
+  ['/terrain hillshadeShade', './terrain', ['hillshadeShade']],
+  ['/terrain hillshadeGrid', './terrain', ['hillshadeGrid']],
+  ['/terrain shadeElevationGrid', './terrain', ['shadeElevationGrid']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

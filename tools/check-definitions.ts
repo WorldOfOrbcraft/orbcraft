@@ -42,7 +42,7 @@ const rules: Rule[] = [
   },
   {
     name: 'great-circle function definition',
-    pattern: /\b(?:function|const|let|var)\s+(?:centralAngle|initialBearing|interpolateGreatCircle|greatCircleInterpolator|destinationByAngle|toUnitVector|fromUnitVector|vectorAngle)\b/,
+    pattern: /\b(?:function|const|let|var)\s+(?:centralAngle|initialBearing|interpolateGreatCircle|greatCircleInterpolator|destinationByAngle|toUnitVector|fromUnitVector|vectorAngle|fromUnitVectorTo|arcAngle|arcAngleOfVectors)\b/,
     home: ['src/core/sphereMath.ts'],
     hint: "import it from 'core/sphereMath'",
   },
@@ -52,6 +52,12 @@ const rules: Rule[] = [
     home: [],
     allowed: {'src/content/seeds.ts': otherLine},
     hint: "vectorAngle or centralAngle of 'core/sphereMath' (atan2)",
+  },
+  {
+    name: 'hillshade formula (0.24.0)',
+    pattern: /Math\.sqrt\(1\s*\+\s*(\w+)\s*\*\s*\1\s*\+\s*(\w+)\s*\*\s*\2\)|Math\.atan\(Math\.hypot\(\w+,\s*\w+\)\)/,
+    home: ['src/terrain/hillshade.ts'],
+    hint: "hillshadeShade, hillshadeGridInto or hillshadeGrid of './terrain'",
   },
   {
     name: 'stream point probe',
