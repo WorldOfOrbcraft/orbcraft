@@ -4,6 +4,23 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.26.0
+
+三条工作线在 `next` 上从 0.25.0 合并（labels、view、site），来源是 28 个站升级 0.25.0 时报告的库需求和「仍没做」的项。细节见 [labels-0260](labels-0260.md)、[view-0260](view-0260.md)、[site-0260](site-0260.md)。新选项不传时与 0.25.0 行为相同，下面标「行为变化」的几处除外。
+
+- **新入口 `./geodesy/obliquity`**：IAU 1976 与 IAU 2006 P03 的平黄赤交角常数和时间级数（带出处），`meanObliquity`、`equatorialToEcliptic`、`eclipticToEquatorial`，与 ERFA 检验值相差在 1e-14 rad 内。
+- **标注**：`addAreaLabels` 让没有画笔对象的区域图层也能接 `createMapLabels`；`addCurvedLineLabels` 一步写出河流和山脉的曲线名；`svgLabel` 与 `svgCurvedLabel` 输出 SVG 属性；`labels.regions` 的 `idPrefix` 支持两个画家；经纬网标签的 `format` 与图缘标签 `rim`；`auditRegionCoverage` 审计区域填充（补色、接缝、极点）；`drawGlyphs` 与 `drawCurvedLabel` 支持描边；`mapLabelCandidates` 复现 `placeMapLabels` 的四个位置；`fillCloudClasses({keepOrder})`。
+- **视图**：投影目录按 choice 导入时只带所列投影；手势接受任何 `Element`（含 SVG），新增 `attachPanZoomGestures`；`cameraQuery`（`formatCamera`、`parseCamera`、`createCameraUrl`）与 `mountCameraView({url})`、`useCameraUrl`；`mountCameraView` 的 `onCameraFrame`、`setCamera`、`home()`，`stateCameras` 的 `fit` 与 `interpolate`，`stateGestures`；`mountMapView` 的 `gestures`、`inertia`、`reducedMotion`、`insets`、`captureAfter`、`url`；`zoomLevels` 把缩放映射到下钻层级；choice 的 `zoomScale` 让 `matchZoom` 不必等模块加载。
+- **站点工具**：端口选择避开不安全端口（`freePort`、`isUnsafePort`）；`SmokeRoute.steps` 分步操作与轮询断言；`measureLighthouse` 与 `orbcraft-site lighthouse`（站点自装 `lighthouse`）；`orbcraft-phone-perf --site` 读配置的 `perf` 块。
+- **内容模型**：来源短名 `SourceRecord.short` 与 `sourceLabel`；历法 `yearFormat` 按语言给出年份词序；`fieldFacet`、`searchFacetsOfItems`、`facetOptions` 与 `FacetFilter` 接站点自定义字段；`EventLedger` 的 `kindFilter`；`Dating.confidence`。
+- **行为变化**：
+  - `projectionReady` 不再带出全部 79 个加载器，答案不变。
+  - `mountMapView` 的 `onCameraChange` 在输入结束后给 `inputTime: undefined`，旧行为重复上一次输入时间。`mountCameraView` 的拾取距离每次点击重读。
+  - 手势入口类型放宽为 `Element`，传 `HTMLElement` 的代码不用改。
+  - `serveSite` 以端口 0 监听时可能多次取端口以避开不安全端口，显式端口不变。
+  - 来源记录有 `short` 时，`formatSourcePointer`、`NameCard`、`EvidenceList` 显示短名，完整书名放在提示里；没有 `short` 的输出不变。
+  - 使用 `rim` 时 `GraticuleLabelData.edges` 可能为 5；`MapLabelData` 多了可选的 `curve`。
+
 ### 0.25.0
 
 五条工作线在 `next` 上从 0.24.0 合并（sitekit、nobudget、labels、view、content），来源是 28 个站升级 0.24.0 时提出的库需求，以及「不再设预算」的决定。细节见 [sitekit-0250](sitekit-0250.md)、[nobudget-0250](nobudget-0250.md)、[labels-0250](labels-0250.md)、[view-0250](view-0250.md)、[content-0250](content-0250.md)。新选项不传时与 0.24.0 行为相同，下面标「行为变化」的几处除外。

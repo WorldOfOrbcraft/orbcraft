@@ -10,13 +10,13 @@
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.25.0
+## 安装 0.26.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.25.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.25.0.tgz
+gh release download v0.26.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.26.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -39,7 +39,7 @@ console.log(project([0, 0]), project([180, 0]))
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
-| [坐标、投影与测地](docs/guides/map.md) | `.` · `./projections` · `./projections/catalog` · `./geodesy` |
+| [坐标、投影与测地](docs/guides/map.md) | `.` · `./projections` · `./projections/catalog` · `./geodesy` · `./geodesy/obliquity` |
 | [视口、矢量绘制与标注](docs/guides/interaction.md) | `./view` · `./view/interact` · `./canvas` |
 | [内容、出处与检索](docs/guides/content.md) | `./content` · `./content/model` · `./content/days` |
 | [区域拓扑与离散网格](docs/guides/geometry.md) | `./content/hex` · `./content/seeds` · `./content/seed-distance` |
@@ -53,6 +53,13 @@ console.log(project([0, 0]), project([180, 0]))
 | [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
 | [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.25 升级
+
+0.26.0 新增 `./geodesy/obliquity`（IAU 1976 与 IAU 2006 黄赤交角及黄道、赤道互转）。标注可直接用于 SVG 和无画笔对象的区域，相机可写进 URL，`mountCameraView` 补齐了 `mountMapView` 的回调，站点工具新增 Lighthouse 评分和分步冒烟检查。新选项默认关闭，下列行为有变化，旧行为的开关见[版本记录](docs/releases.md)。
+
+- `projectionReady` 不再带出全部投影的加载器，只列出的投影进入构建。`mountMapView` 的 `onCameraChange` 在输入结束后给的 `inputTime` 是 undefined。手势入口类型放宽为 `Element`。
+- 本地服务器随机取端口时避开浏览器禁用端口和 Windows 保留端口段。来源记录有 `short` 时，`formatSourcePointer`、`NameCard`、`EvidenceList` 显示短名。
 
 ## 从 0.24 升级
 
