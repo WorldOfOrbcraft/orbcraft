@@ -208,7 +208,8 @@ const launched = new WeakMap()
  * runs as a Playwright browser server whose process id is known, and its `close()` is `closeBrowser`: it ends the
  * process tree when Chrome does not close within `closeTimeoutMs` (default 10 s).
  */
-export async function launchBrowser(executablePath?: string, {closeTimeoutMs = CLOSE_TIMEOUT_MS} = {}): Promise<Browser> {
+export async function launchBrowser(executablePath?: string, {closeTimeoutMs = CLOSE_TIMEOUT_MS, debugPort = false}: {closeTimeoutMs?: number; /** 0.26.0: also open Chrome's remote debugging port (a free one that browsers accept), for Lighthouse: `browserDebugPort(browser)`. */ debugPort?: boolean} = {}): Promise<Browser> {
+  const port = debugPort ? await (await loadSite()).freePort() : undefined
   const {chromium} = await playwright()
   const tries = [executablePath, process.env.CHROME_PATH].filter(Boolean)
   if (!tries.length) tries.push(undefined, ...INSTALLED.filter(path => existsSync(path)))
@@ -216,10 +217,10 @@ export async function launchBrowser(executablePath?: string, {closeTimeoutMs = C
   for (const path of tries) {
     let server: BrowserServer | undefined
     try {
-      server = await chromium.launchServer(path ? {executablePath: path} : {})
+      server = await chromium.launchServer({...path ? {executablePath: path} : {}, ...port ? {args: [`--remote-debugging-port=${port}`]} : {}})
       const browser = await chromium.connect(server.wsEndpoint())
       const disconnect = browser.close.bind(browser)
-      launched.set(browser, {pid: server.process()?.pid, close: async () => {await disconnect(); await server!.close()}})
+      launched.set(browser, {pid: server.process()?.pid, port, close: async () => {await disconnect(); await server!.close()}})
       browser.close = () => closeBrowser(browser, {timeoutMs: closeTimeoutMs}).then(() => {})
       return browser
     } catch (error) {
@@ -240,6 +241,11 @@ export async function closeBrowser(browser: {close(): Promise<unknown>}, {timeou
   const closed = await within(own ? own.close() : browser.close(), timeoutMs)
   const killed = !closed && id !== undefined && processAlive(id) ? killProcessTree(id) : false
   return {closed, killed}
+}
+
+/** 0.26.0: the remote debugging port of a browser that `launchBrowser({debugPort: true})` started, else undefined. */
+export function browserDebugPort(browser: unknown): number | undefined {
+  return typeof browser === 'object' && browser ? launched.get(browser)?.port : undefined
 }
 
 /** The process id of a browser that launchBrowser started (undefined for others): what to end, and only that. */
@@ -443,7 +449,7 @@ export const USAGE = `Usage: orbcraft-phone-perf (--url <origin> | --dist <folde
   --preset mobile      mobile, mobile-devtools, desktop or none
   --json out.json      write the rows with their samples
   --dist <folder>      serve a build: by the site.config.* or vercel.json beside it, else the folder itself
-  --site [config]      serve the site's build as its configuration says (default site.config.mjs here)
+  --site [config]      serve the site's build as its configuration says (default site.config.mjs here); its 'perf' block (pages, runs, preset, mark, interactions, stages) gives what is not on the command line
   --vercel <file>      serve --dist as this vercel.json says
   --serve <how>        static, vercel or site, instead of looking beside --dist
   --interact <steps>   time interactions after the mark: default, a JSON file or JSON of ./perf/steps
@@ -515,9 +521,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const compress = compressArg(args.compress as string | true | undefined)
     server = args.url ? null : await serveBuild({dist: args.dist, site: args.site, vercel: args.vercel, serve: args.serve, ...(compress === undefined ? {} : {compress})})
     if (server) console.error(`serving ${server.dir} (${server.how}${server.config ? `: ${server.config}` : ''}) on ${server.origin}`)
+    // 0.26.0: with `--site` the configuration's `perf` block gives what the command line leaves out (pages, runs, preset,
+    // mark, interactions, stages), as `orbcraft-site perf` reads it; `--interact default` keeps the block's own steps.
+    const own = server?.how === 'site' ? (await (await loadSite()).loadSiteConfig(args.site === true || args.site === undefined ? undefined : String(args.site))).perf ?? {} : {}
+    const given = await interactions(args.interact, args.map)
+    const fromConfig = own.interactions === undefined || own.interactions === false ? undefined : own.interactions === true ? {} : Array.isArray(own.interactions) ? {steps: own.interactions} : own.interactions
+    const steps = given === undefined ? fromConfig : args.interact === 'default' || args.interact === 'true' ? {...fromConfig, ...(args.map ? {map: args.map} : {})} : given
     const rows = await measurePages({
-      origin: server ? server.origin : args.url!, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5), interactions: await interactions(args.interact, args.map), stages: await stagesArg(args.stages),
-      mark: args.mark === 'none' ? null : args.mark, preset: args.preset ?? 'mobile', executablePath: args.browser,
+      origin: server ? server.origin : args.url!, pages: args.pages !== undefined ? pagePaths(args.pages) : own.pages?.length ? [...own.pages] : pagePaths('/'), runs: Number(args.runs ?? own.runs ?? 5), interactions: steps, stages: args.stages !== undefined ? await stagesArg(args.stages) : own.stages,
+      mark: args.mark === 'none' ? null : args.mark ?? (own.mark === null ? null : own.mark), preset: args.preset ?? own.preset ?? 'mobile', executablePath: args.browser,
       settleMs: args.settle ? Number(args.settle) : undefined, timeoutMs: args.timeout ? Number(args.timeout) : undefined,
       closeTimeoutMs: args['close-timeout'] ? Number(args['close-timeout']) : undefined,
       onFailure: ({page, run, error}) => console.error(`${page} run ${run + 1}: ${String(error instanceof Error ? error.message : error).split('\n')[0]}`),

@@ -72,7 +72,9 @@ export declare function killProcessTree(pid: number | undefined): boolean
  * A Playwright Chromium browser, run as a browser server whose process is known; its `close()` is `closeBrowser`
  * (since 0.16.0, #93).
  */
-export declare function launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<Browser>
+export declare function launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number; /** 0.26.0: also open Chrome's remote debugging port (see `browserDebugPort`). */ debugPort?: boolean}): Promise<Browser>
+/** 0.26.0: the remote debugging port of a browser that `launchBrowser({debugPort: true})` started; undefined for others. */
+export declare function browserDebugPort(browser: unknown): number | undefined
 /**
  * Closes a browser within `timeoutMs` (default 10 s) and otherwise ends its process tree: a browser of
  * launchBrowser, or any object with `close()` and the `pid` of its process.

@@ -110,7 +110,8 @@ export function formatInCalendar(calendar: Calendar, value: number, language: La
   const abs = Math.abs(Math.round(year * 100) / 100)
   const n = calendar.grouping === false ? String(abs) : localeNumber(abs, locale(language))
   const sign = before && !calendar.eraBefore ? '-' : ''
-  return language === 'zh' ? `${text(era, language)} ${sign}${n} 年` : `${sign}${n} ${text(era, language)}`
+  const template = calendar.yearFormat?.[language] ?? (language === 'zh' ? '{era} {year} 年' : '{year} {era}')
+  return template.replace(/\{(era|year)\}/g, (_, key: string) => key === 'era' ? text(era, language) : `${sign}${n}`)
 }
 
 const qualifierWords: Record<string, {en: [string, string]; zh: [string, string]}> = {

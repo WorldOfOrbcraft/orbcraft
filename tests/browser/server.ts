@@ -1,8 +1,9 @@
 import type {Page} from '@playwright/test'
+import {freePort} from '../../src/site/ports'
 import {createServer, preview, type PreviewServer, type ViteDevServer} from 'vite'
 
 // 0.23.0 lib-interact (docs/interact-0230.md, audit group 19): the one way browser tests start a local server. Every
-// server listens on 127.0.0.1 at a free port the system picks (port 0), so tests of several agents on one machine do
+// server listens on 127.0.0.1 at a free port (`freePort` of ./site: the system's pick, minus the ports browsers refuse), so tests of several agents on one machine do
 // not collide, and is closed by the test that opened it (`close`), never by a pattern over processes.
 
 /** What a fixture page needs pre-bundled: React pages and pages of the map entries. */
@@ -24,21 +25,21 @@ function wrap<S extends ViteDevServer | PreviewServer>(server: S): TestServer<S>
 /** A Vite dev server over the checkout, without a config file, with `deps` pre-bundled (none: `[]`). */
 export async function devServer(deps: readonly string[] = MAP_DEPS): Promise<TestServer<ViteDevServer>> {
   const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: [...deps]}, server: {host: '127.0.0.1', port: 0}})
+    optimizeDeps: {noDiscovery: true, include: [...deps]}, server: {host: '127.0.0.1', port: await freePort()}})
   await server.listen()
   return wrap(server)
 }
 
 /** The demo's Vite dev server (`vite.demo.config.ts`). `publicDir: false` leaves the public directory out. */
 export async function demoServer(options: {publicDir?: false} = {}): Promise<TestServer<ViteDevServer>> {
-  const server = await createServer({configFile: 'vite.demo.config.ts', ...options, server: {host: '127.0.0.1', port: 0}})
+  const server = await createServer({configFile: 'vite.demo.config.ts', ...options, server: {host: '127.0.0.1', port: await freePort()}})
   await server.listen()
   return wrap(server)
 }
 
 /** A static preview of a built directory (`dist`, `demo-dist`, `public`). */
 export async function previewServer(outDir: string): Promise<TestServer<PreviewServer>> {
-  return wrap(await preview({configFile: false, build: {outDir}, preview: {host: '127.0.0.1', port: 0}}))
+  return wrap(await preview({configFile: false, build: {outDir}, preview: {host: '127.0.0.1', port: await freePort()}}))
 }
 
 /** Records page errors and console errors of a page. */

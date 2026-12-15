@@ -114,6 +114,8 @@ export interface ProfileRelabel {
   nameVerifications?: Readonly<Record<string, Partial<LocalizedText>>>
   /** 0.25.0: words for `Claim.nature` (`CLAIM_NATURE_LABELS`, `claimNatureLabel`, `ClaimBadge`). */
   claimNatures?: Readonly<Record<string, Partial<LocalizedText>>>
+  /** 0.26.0: words for `Dating.confidence` (`DATING_CONFIDENCE_LABELS`, `datingConfidenceLabel`, `Datings`); a new id adds a level. */
+  datingConfidences?: Readonly<Record<string, Partial<LocalizedText>>>
 }
 /** The profiles' `relabel` merged in order (0.24.0); a later profile's words for an id and language win. */
 export type RegistryRelabel = Readonly<ProfileRelabel>

@@ -10,6 +10,7 @@
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
 //   orbcraft-site size [--json]             the first screen's files and sizes (over firstScreen's budget: a warning), its data apart, and the whole build (upload)
 //   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--stages stages.json] [--compress 3]   measure pages (./perf) with the site's stages; medians over perf.budgets are warnings
+//   orbcraft-site lighthouse [--runs 3] [--preset mobile|desktop] [--pages /,/map] [--categories performance,seo] [--min-score 0.9] [--origin url] [--json out.json]   Lighthouse scores of pages (needs the lighthouse package); scores under --min-score are warnings
 //   orbcraft-site upload [--json]           what the build uploads, in all and by top folder (after precompress)
 //   common: --help (or -h, also after a command), --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
 //   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
@@ -25,7 +26,7 @@ function parse(argv: string[]) {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
-      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && key !== 'static' && key !== 'update-baseline' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
+      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && key !== 'static' && key !== 'update-baseline' && !(key === 'json' && argv[0] !== 'perf' && argv[0] !== 'lighthouse')) args[key] = argv[++i]
       else args[key] = true
     } else args._.push(arg)
   }
@@ -42,9 +43,9 @@ const print = (issues: readonly {severity: string; checker: string; file?: strin
   for (const issue of issues) console[issue.severity === 'error' ? 'error' : 'warn'](`${issue.severity} ${issue.checker}${issue.file ? ` ${issue.file}` : ''}: ${issue.message}`)
 }
 
-const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf', 'upload']
+const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf', 'lighthouse', 'upload']
 const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact', 'compress', 'static',
-  'dir', 'extensions', 'others', 'gzip-fallback', 'baseline', 'update-baseline', 'stages'])
+  'dir', 'extensions', 'others', 'gzip-fallback', 'baseline', 'update-baseline', 'stages', 'categories', 'min-score'])
 const list = (value: unknown) => typeof value === 'string' ? value.split(',').map(each => each.trim().replace(/^\./, '')).filter(Boolean) : undefined
 const pct = (ratio: number) => `${(ratio * 100).toFixed(ratio < 0.01 ? 2 : 1)}%`
 const kib = (bytes: number) => `${(bytes / 1024).toFixed(1)} KiB`
@@ -161,6 +162,20 @@ async function main() {
     console.log(`perf: ${report.measures.length} pages, ${report.issues.length} issues`)
     return report.ok ? 0 : 1
   }
+  if (command === 'lighthouse') {
+    const options = config.lighthouse ?? {}
+    const {pagePaths} = await import('./phone-perf.mjs')
+    const pages = args.pages !== undefined ? pagePaths(args.pages === true ? '/' : String(args.pages)) : options.pages ?? config.perf?.pages ?? config.routes
+    const report = await site.measureLighthouse({...options, ...(pages ? {pages} : {}), ...(args.runs === undefined ? {} : {runs: Number(args.runs)}), ...(args.preset ? {preset: String(args.preset)} : {}),
+      ...(args.categories ? {categories: list(args.categories)} : {}), ...(args['min-score'] ? {minScores: Number(args['min-score'])} : {}),
+      ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel, serveOptions}),
+      onPage: (row: {page: string; preset: string; runs: number; failed: number; scores: Record<string, number | null>; metrics: Record<string, number | null>; version?: string}) => console.log(`${row.page} (${row.preset}, ${row.runs} runs${row.failed ? `, ${row.failed} failed` : ''}): ${
+        Object.entries(row.scores).map(([name, score]) => `${name} ${score === null ? '–' : Math.round(score * 100)}`).join(', ')}; FCP ${row.metrics.fcp} ms, LCP ${row.metrics.lcp} ms, TBT ${row.metrics.tbt} ms, CLS ${row.metrics.cls === null ? '–' : row.metrics.cls.toFixed(3)}${row.version ? ` (Lighthouse ${row.version})` : ''}`)})
+    print(report.issues)
+    if (typeof args.json === 'string') (await import('node:fs')).writeFileSync(args.json, JSON.stringify(report.rows, null, 2) + '\n')
+    console.log(`lighthouse: ${report.rows.length} pages, ${report.issues.length} issues`)
+    return report.ok ? 0 : 1
+  }
   if (command === 'serve') {
     const served = args.static ? await site.serveStatic(dir, {...serveOptions, port: Number(args.port ?? 0)})
       : await site.serveVercel({...serveOptions, dir, config: vercel, port: Number(args.port ?? 0)})
@@ -177,11 +192,12 @@ async function main() {
     const baseline = baselineDir === undefined ? undefined : {...configured, dir: (await import('node:path')).resolve(config.root, baselineDir), ...(args['update-baseline'] ? {update: true} : {})}
     const report = await site.runSmoke({...smoke, routes, ...(baseline ? {baseline} : {}), ...(args.origin ? {origin: String(args.origin)} : {dir, vercel, ...(args.static ? {serve: 'static'} : {}), serveOptions: {...smoke.serveOptions, ...serveOptions}}),
       screenshots: args.shots ? String(args.shots) : smoke.screenshots,
-      onPage: (page: {problems: string[]; viewport: string; path: string; ms: number; baseline?: {status: string; diff?: {ratio: number}}}) => console.log(`${page.problems.length ? 'FAIL' : 'ok  '} ${page.viewport} ${page.path} (${page.ms} ms)${
+      onPage: (page: {problems: string[]; viewport: string; path: string; ms: number; baseline?: {status: string; diff?: {ratio: number}}; steps?: unknown[]}) => console.log(`${page.problems.length ? 'FAIL' : 'ok  '} ${page.viewport} ${page.path} (${page.ms} ms)${page.steps ? `, ${page.steps.length} steps` : ''}${
         page.baseline ? `, baseline ${page.baseline.status}${page.baseline.diff ? ` (${pct(page.baseline.diff.ratio)} differ)` : ''}` : ''}`)})
     if (report.problems.length) console.error(report.problems.join('\n'))
     if (report.closed?.killed) console.warn('the browser did not close in time; its process tree was ended')
     if (report.baselines) console.log(`baseline ${baseline!.dir}: ${Object.entries<string[]>(report.baselines).filter(([, views]) => views.length).map(([status, views]) => `${views.length} ${status}`).join(', ') || 'no views'}`)
+    if (report.skipped) console.log(`smoke skipped: ${report.skipped}`)
     console.log(`smoke: ${report.pages.length} page loads, ${report.problems.length} problems`)
     return report.ok ? 0 : 1
   }

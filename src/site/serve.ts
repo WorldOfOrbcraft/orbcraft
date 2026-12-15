@@ -19,6 +19,7 @@ import {createServer} from 'node:http'
 import {extname, join, normalize, resolve, sep} from 'node:path'
 import {acceptsEncoding, BROTLI_SUFFIX, findPrecompressed, findSibling} from '../bundler/layout'
 import {compressSync} from '../bundler/size'
+import {portProblem} from './ports'
 import {startsAsGzip} from '../data/gzip'
 import {routeVercel, type VercelConfig} from './vercel'
 
@@ -71,7 +72,7 @@ export interface ServeSiteOptions {
   /** The built folder (the `outputDirectory`). */
   dir: string
   route: SiteRouter
-  /** 0 (the default) for a free port. */
+  /** 0 (the default) for a free port that browsers accept (`portProblem`: not 6669 and the like, not a range Windows keeps back). */
   port?: number
   /** Called for each request served, for logs or counts. */
   onRequest?: (path: string, status: number, file: string | null) => void
@@ -172,14 +173,23 @@ export function serveSite(options: ServeSiteOptions): Promise<ServedSite> {
     else if (body) response.end(body)
     else createReadStream(file).pipe(response)
   })
-  return new Promise((done, failed) => {
-    server.once('error', failed)
-    server.listen(options.port ?? 0, '127.0.0.1', () => {
+  const listen = (port: number) => new Promise<void>((done, failed) => { server.once('error', failed); server.listen(port, '127.0.0.1', () => { server.off('error', failed); done() }) })
+  const close = () => new Promise<void>(end => { server.close(() => end()); server.closeAllConnections?.() })
+  const start = async (): Promise<ServedSite> => {
+    // 0.26.0: a free port is one that browsers accept (not ERR_UNSAFE_PORT's 6669 ...) and Windows keeps no range over.
+    const asked = options.port ?? 0
+    let port = asked
+    for (let attempt = 0; ; attempt++) {
+      await listen(asked)
       const address = server.address()
-      const port = typeof address === 'object' && address ? address.port : 0
-      done({origin: `http://127.0.0.1:${port}`, port, close: () => new Promise(end => { server.close(() => end()); server.closeAllConnections?.() })})
-    })
-  })
+      port = typeof address === 'object' && address ? address.port : 0
+      if (asked !== 0 || !portProblem(port)) break
+      if (attempt >= 49) { await close(); throw new Error(`serveSite: no port that browsers accept in 50 tries (the last was ${port}: ${portProblem(port)})`) }
+      await new Promise<void>(end => server.close(() => end()))
+    }
+    return {origin: `http://127.0.0.1:${port}`, port, close}
+  }
+  return start()
 }
 
 /** Routes by a vercel.json (routeVercel): what `serveVercel` serves with. */

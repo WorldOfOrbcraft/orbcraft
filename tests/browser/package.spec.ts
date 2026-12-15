@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test, expect} from '@playwright/test'
 import {build, preview} from 'vite'
+import {freePort} from '../../src/site/ports'
 
 test('packed core and explicitly installed iTowns host', async ({page}) => {
   test.setTimeout(300_000)
@@ -36,7 +37,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // entry has to be placed in one of these lists.
     const bare = ['graph', 'graph/kernel', 'native', 'worlds/fantasy', 'worlds/stellaris', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'worlds', 'editor/check',
       'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/seed-distance',
-      'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'guides', 'labels', 'bundler', 'site', 'raster/regions',
+      'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
@@ -111,7 +112,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     `)
     const config: import("vite").InlineConfig = {root, configFile: false, logLevel: 'error', build: {target: 'esnext'}}
     await build(config)
-    server = await preview({...config, preview: {host: '127.0.0.1', port: 0}})
+    server = await preview({...config, preview: {host: '127.0.0.1', port: await freePort()}})
     await page.goto(server.resolvedUrls!.local[0])
     await expect(page).toHaveTitle('mounted')
     await page.evaluate(() => window.release())

@@ -1,9 +1,10 @@
-import type {CSSProperties} from 'react'
+import type {CSSProperties, ReactNode} from 'react'
 import {formatLocator, localized, tallyLinks, type ClaimIndex} from '../../content/evidence'
+import {sourceLabel} from '../../content/model'
 import {claimNatureLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import {routeDash} from '../../overlays/routeStyle'
-import type {Claim, LocalizedText, RouteStatus} from '../../content/types'
+import type {Claim, ClaimLink, LocalizedText, RouteStatus, SourceRecord} from '../../content/types'
 
 const relationLabels = {
   en: {supports: 'supports', contradicts: 'contradicts', contextualizes: 'context'},
@@ -30,6 +31,14 @@ export interface EvidenceListProps {
   language?: keyof LocalizedText
   /** 0.25.0: a profile's words for claim natures (`relabel.claimNatures`). */
   registry?: Pick<ContentRegistry, 'relabel'>
+  /** 0.26.0: a source's short name (`SourceRecord.short`) with its full title as the tooltip; default true, false the full title. */
+  shortSources?: boolean
+  /**
+   * 0.26.0 (scp-atlas): how a link's source is shown, in place of its name and link: a CC BY-SA credit with the
+   * authors, revision and licence, say. Gets the source (undefined when the pack lacks it), the link and the label
+   * the list would have shown (short name or title); the year and locator follow as before.
+   */
+  renderSource?: (source: SourceRecord | undefined, link: ClaimLink, label: string) => ReactNode
   className?: string
   style?: CSSProperties
 }
@@ -38,7 +47,7 @@ export interface EvidenceListProps {
  * pages, table and figure show; a locator in the one-line string shorthand (0.25.0) shows as written (an object
  * locator needs `LocatorCite` of `./react/model`).
  */
-export function EvidenceList({claimIds, index, language = 'en', registry, className, style}: EvidenceListProps) {
+export function EvidenceList({claimIds, index, language = 'en', registry, shortSources, renderSource, className, style}: EvidenceListProps) {
   const t = relationLabels[language === 'zh' ? 'zh' : 'en']
   return <ol className={`oc-evidence ${className ?? ''}`} style={style}>
     {claimIds.map(id => {
@@ -49,10 +58,11 @@ export function EvidenceList({claimIds, index, language = 'en', registry, classN
         <ul>{claim.links.map((link, i) => {
           const source = index.sources.get(link.sourceId)
           const href = source?.doi ? `https://doi.org/${source.doi}` : source?.url
+          const label = sourceLabel(source, language === 'zh' ? 'zh' : 'en', {short: shortSources, fallback: link.sourceId})
           const locator = formatLocator(link) || (typeof link.locator === 'string' ? link.locator : '')
           return <li key={i} data-relation={link.relation}>
             <small>[{t[link.relation]}]</small>{' '}
-            {href ? <a href={href} target="_blank" rel="noreferrer">{source?.title ?? link.sourceId}</a> : <span>{source?.title ?? link.sourceId}</span>}
+            {renderSource ? renderSource(source, link, label) : href ? <a href={href} target="_blank" rel="noreferrer" title={source?.title !== label ? source?.title : undefined}>{label}</a> : <span title={source?.title !== label ? source?.title : undefined}>{label}</span>}
             {source?.year ? ` (${source.year})` : ''}{locator ? `, ${locator}` : ''}{link.quote ? ` — “${link.quote}”` : ''}
           </li>
         })}</ul>
