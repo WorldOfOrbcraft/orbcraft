@@ -1,6 +1,6 @@
 // One definition per concept (0.23.0): refuses a new copy of the angle constants, the longitude wrap, the unit-sphere
 // arithmetic, the stream probe, the graticule ranking and (0.24.0) the name standing and verification tables outside
-// the module that owns each. Part of `bun run check`.
+// the module that owns each, and (0.25.0) the coordinate packing and label markers. Part of `bun run check`.
 // Usage: bun tools/check-definitions.ts   (exit code 1 and a list of places when a rule is broken)
 import {readdirSync, readFileSync, statSync} from 'node:fs'
 import {join, relative, sep} from 'node:path'
@@ -91,6 +91,19 @@ const rules: Rule[] = [
     pattern: /2 \* \(y \* v\[2\] - z \* v\[1\]\)/,
     home: ['src/physics/math.ts'],
     hint: "rotate(q, v) from 'physics/math'",
+  },
+  // 0.25.0 lib-labels: one packing of coordinate pairs for Worker transfer, one disc-to-box marker test.
+  {
+    name: 'coordinate pair packing for transfer',
+    pattern: /\b(?:function|const|let|var)\s+(?:packCoordinates|unpackCoordinates|packDetail|unpackDetail)\b/,
+    home: ['src/render/workerTransfer.ts'],
+    hint: "packCoordinates / unpackCoordinates / coordinateTransfer of './render/worker'",
+  },
+  {
+    name: 'label marker index',
+    pattern: /\b(?:function|const|let|var)\s+labelMarkers\b/,
+    home: ['src/labels/markers.ts'],
+    hint: "labelMarkers of './labels' (LabelLayoutOptions.markers)",
   },
 ]
 

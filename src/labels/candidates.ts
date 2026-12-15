@@ -50,6 +50,25 @@ export function labelProjector(project: LabelProjection, options: LabelProjector
   return streamProbe(project as ProbeProjection, {offCanvas: options.offCanvas}).project as LabelProjector
 }
 
+/**
+ * A line of positions as drawn on the canvas (0.25.0): runs of pixels `[x0, y0, x1, y1, ...]`, broken where `to` puts
+ * a position nowhere and where two neighbours land more than `maxJump` pixels apart (a map's seam; default Infinity).
+ * Runs of one point are dropped. The positions are not changed.
+ */
+export function labelLineRuns(positions: readonly (readonly number[])[], to: LabelProjector, maxJump = Infinity): Float64Array[] {
+  const runs: Float64Array[] = []
+  let run: number[] = []
+  const end = () => {if (run.length >= 4) runs.push(Float64Array.from(run)); run = []}
+  for (const p of positions) {
+    const at = to(p as unknown as readonly [number, number])
+    if (!at) {end(); continue}
+    if (run.length && Math.hypot(at[0] - run[run.length - 2], at[1] - run[run.length - 1]) > maxJump) end()
+    run.push(at[0], at[1])
+  }
+  end()
+  return runs
+}
+
 /** The eight places round a point, in the order cartographers prefer them: up right first, straight below last. */
 export type PointLabelPosition = 'ne' | 'se' | 'nw' | 'sw' | 'e' | 'w' | 'n' | 's'
 export const POINT_LABEL_POSITIONS: readonly PointLabelPosition[] = ['ne', 'se', 'nw', 'sw', 'e', 'w', 'n', 's']
