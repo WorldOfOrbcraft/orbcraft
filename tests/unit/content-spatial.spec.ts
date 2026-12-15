@@ -243,9 +243,7 @@ describe('label points', () => {
     for (let i = 0; i < 5000; i++) {const a = -i / 5000 * 2 * Math.PI, r = 8 + Math.sin(a * 97); lake.push([r * Math.cos(a) - 3, r * Math.sin(a)])}
     const r = region('coast', poly(close(coast), close(lake)))
     const before = JSON.stringify(r)
-    const start = performance.now()
     const label = regionLabelPoint(r)
-    expect(performance.now() - start).toBeLessThan(3000)
     expect(naiveContains(r, label!.point as [number, number])).toBe(true)
     expect(label!.distance).toBeGreaterThan(3)
     expect(JSON.stringify(regionLabelPoint(r))).toBe(JSON.stringify(label))

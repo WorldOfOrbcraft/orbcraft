@@ -5,7 +5,8 @@
 //
 // The first screen is what ./bundler's firstScreenGuard guards at build time: the entry chunks and every chunk they
 // import statically, never what import() loads. The guard fails a build that moves a lazily loaded module into that
-// set; this budget fails a build whose set grew too large. Node only.
+// set; this budget reports a set that grew past it (0.25.0: a warning, which fails nothing; `overBudget: 'error'` makes
+// it fail as before). Node only.
 //
 // Extension points: `include` names chunks a page always loads at once (a route chunk), `extra` adds files from the
 // site's own data (an inline preload table), and the budget is per kind and per file.
@@ -65,8 +66,16 @@ export interface FirstScreenOptions {
   encoding?: 'br' | 'gzip' | 'raw'
   /** Folders moved by precompression (`/assets` → `/assets-br`, `/assets-identity`); default `['/assets']`. */
   precompressed?: readonly string[]
-  /** Bytes in `encoding`: a total, or per kind and per file. Default 160 KiB in all, the sites' common budget. */
+  /**
+   * Bytes in `encoding`: a total, or per kind and per file. Default none (0.25.0; before, `FIRST_SCREEN_BUDGET`, 160 KiB
+   * in all): the sizes are reported and nothing is compared.
+   */
   budget?: number | FirstScreenBudget
+  /**
+   * 0.25.0: the severity of a size over its budget. `warning` (the default) reports it and leaves `ok` alone; `error`
+   * fails the report, the `first-screen` checker and `orbcraft-site size`, as every budget did before 0.25.0.
+   */
+  overBudget?: 'warning' | 'error'
 }
 export interface FirstScreenFile {path: string; kind: FirstScreenKind; raw: number; size: number}
 /** 0.24.0: a data file of the first screen, sized as it is sent (see measureFirstScreen). */
@@ -85,6 +94,7 @@ export interface FirstScreenReport {
   ok: boolean
 }
 
+/** The sites' common first-screen budget, 160 KiB; the default `budget` before 0.25.0 (`budget: FIRST_SCREEN_BUDGET` for it). */
 export const FIRST_SCREEN_BUDGET = 160 * 1024
 const kindOf = (path: string): FirstScreenKind | null => /\.m?js$/i.test(path) ? 'js' : /\.css$/i.test(path) ? 'css' : /\.html?$/i.test(path) ? 'html' : null
 const clean = (url: string) => url.split(/[?#]/)[0]
@@ -265,15 +275,16 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     data.push(row)
     dataTotal += row.size
   }
-  const budget: FirstScreenBudget = typeof options.budget === 'number' ? {total: options.budget} : options.budget ?? {total: FIRST_SCREEN_BUDGET}
+  const budget: FirstScreenBudget = typeof options.budget === 'number' ? {total: options.budget} : options.budget ?? {}
+  const over = options.overBudget ?? 'warning'
   const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`
-  if (budget.total !== undefined && total > budget.total) issues.push({checker: 'first-screen', severity: 'error', message: `first screen ${kb(total)} ${encoding} > budget ${kb(budget.total)}`})
+  if (budget.total !== undefined && total > budget.total) issues.push({checker: 'first-screen', severity: over, message: `first screen ${kb(total)} ${encoding} > budget ${kb(budget.total)}`})
   for (const kind of ['js', 'css', 'html'] as const) {
     const limit = budget[kind]
-    if (limit !== undefined && byKind[kind] > limit) issues.push({checker: 'first-screen', severity: 'error', message: `first-screen ${kind} ${kb(byKind[kind])} ${encoding} > budget ${kb(limit)}`})
+    if (limit !== undefined && byKind[kind] > limit) issues.push({checker: 'first-screen', severity: over, message: `first-screen ${kind} ${kb(byKind[kind])} ${encoding} > budget ${kb(limit)}`})
   }
-  if (budget.data !== undefined && dataTotal > budget.data) issues.push({checker: 'first-screen', severity: 'error', message: `first-screen data ${kb(dataTotal)} > budget ${kb(budget.data)}`})
-  if (budget.file !== undefined) for (const f of files) if (f.size > budget.file) issues.push({checker: 'first-screen', severity: 'error', file: f.path, message: `${kb(f.size)} ${encoding} > budget per file ${kb(budget.file)}`})
+  if (budget.data !== undefined && dataTotal > budget.data) issues.push({checker: 'first-screen', severity: over, message: `first-screen data ${kb(dataTotal)} > budget ${kb(budget.data)}`})
+  if (budget.file !== undefined) for (const f of files) if (f.size > budget.file) issues.push({checker: 'first-screen', severity: over, file: f.path, message: `${kb(f.size)} ${encoding} > budget per file ${kb(budget.file)}`})
   if (!files.length && !issues.length) issues.push({checker: 'first-screen', severity: 'error', message: `no first-screen files found (${from})`})
   return {from, encoding, files, total, byKind, budget, data, dataTotal, issues, ok: !issues.some(i => i.severity === 'error')}
 }

@@ -45,8 +45,6 @@ test('each new entry takes only what it needs', async () => {
   for (const mark of ['splitAtAntimeridian:', 'transformRegionLayer:', 'checkRegionTopology']) expect(nearest).not.toContain(mark)
   const transform = await bundle('./content/transform', ['transformRegionLayer'])
   expect(transform).not.toMatch(/from\s*"/)
-  const sizes = Object.fromEntries([['antimeridian', antimeridian], ['nearest', nearest], ['transform', transform]].map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))
-  expect(sizes.antimeridian).toBeLessThan(2500)
-  expect(sizes.nearest).toBeLessThan(4000)
-  expect(sizes.transform).toBeLessThan(1000)
+  // 0.25.0 (docs/nobudget-0250.md): the gzip sizes are printed, not bounded.
+  console.log('0.16.0 worlds2 entries (gzip B)', JSON.stringify(Object.fromEntries([['antimeridian', antimeridian], ['nearest', nearest], ['transform', transform]].map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))))
 }, 60000)

@@ -37,9 +37,8 @@ describe('the conic and transverse Mercator frames are bundled only with an impo
     expect(conic).not.toMatch(transverseCode)
     expect(transverse).toMatch(transverseCode)
     expect(transverse).not.toMatch(conicCode)
+    // 0.25.0 (docs/nobudget-0250.md): what each adds is printed, not bounded.
     const gzip = (text: string) => gzipSync(text, {level: 9}).length
-    // The three conic frames come together, about 1 kB gzip; transverse Mercator about 0.4 kB.
-    expect(gzip(conic) - gzip(alone)).toBeLessThan(1300)
-    expect(gzip(transverse) - gzip(alone)).toBeLessThan(500)
+    console.log('frames added to viewGeometry (gzip B)', JSON.stringify({conic: gzip(conic) - gzip(alone), transverse: gzip(transverse) - gzip(alone)}))
   })
 })

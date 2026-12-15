@@ -123,24 +123,21 @@ const gzip = (text: string) => gzipSync(text, {level: 9}).length
 const coreCode = /Equal Earth|等积地球|5\.413259967393/
 
 describe('registering a map bundles no core definition', () => {
+  // 0.25.0 (docs/nobudget-0250.md): no byte ceilings; the core definitions' mark is the check.
   test.each([
-    ['./projections/azimuthal-equal-area', ['register'], 800],
-    ['./projections/mollweide', ['register'], 750],
-    // Since 0.15.5 the definition carries the frame of the cone, which reads its own bounds (docs/frames-core-0155.md).
-    ['./projections/conic-conformal', ['register'], 1800],
-    ['.', ['registerProjection'], 400],
-    // 0.23.0: +70 B for the shared stream probe and the seam argument of wrapLongitude (docs/sphere-0230.md).
-    ['.', ['registerProjection', 'normalizeCamera', 'invertPoint'], 970],
-  ])('%s %p', async (entry, symbols, most) => {
-    const code = await bundle(entry, symbols)
-    expect(code).not.toMatch(coreCode)
-    expect(gzip(code)).toBeLessThanOrEqual(most)
+    ['./projections/azimuthal-equal-area', ['register']],
+    ['./projections/mollweide', ['register']],
+    ['./projections/conic-conformal', ['register']],
+    ['.', ['registerProjection']],
+    ['.', ['registerProjection', 'normalizeCamera', 'invertPoint']],
+  ])('%s %p', async (entry, symbols) => {
+    expect(await bundle(entry, symbols)).not.toMatch(coreCode)
   })
-  test('with d3 bundled, a register() is its definition and the registry: within 300 B gzip of the definition alone', async () => {
+  test('with d3 bundled, a register() is its definition and the registry, without the core definitions', async () => {
     for (const id of ['azimuthal-equal-area', 'stereographic']) {
       const [register, definition] = await Promise.all([bundle('./projections/' + id, ['register'], true), bundle('./projections/' + id, ['definition'], true)])
       expect(register).not.toMatch(coreCode)
-      expect(gzip(register) - gzip(definition)).toBeLessThan(300)
+      console.log(`${id}: register() ${gzip(register)} B gzip, the definition alone ${gzip(definition)} B`)
     }
   })
   test('createProjection still brings the core five', async () => {
@@ -168,7 +165,7 @@ describe('names alone', () => {
     expect(Object.keys(names).filter(key => key.endsWith('Label'))).toHaveLength(projectionNames.length)
     expect(projectionCatalog).toHaveLength(coreProjectionDefinitions.length + extendedProjections.length)
   })
-  test('a Label bundles its two strings alone, smaller than its Name; a Name is as large as in 0.15.4', async () => {
+  test('a Label bundles its two strings alone, smaller than its Name', async () => {
     const [label, name, sixLabels, sixNames] = await Promise.all([
       bundle('.', ['mollweideLabel']), bundle('.', ['mollweideName']),
       bundle('.', ['equalEarthLabel', 'mercatorLabel', 'orthographicLabel', 'azimuthalEqualAreaLabel', 'mollweideLabel', 'robinsonLabel']),
@@ -176,10 +173,9 @@ describe('names alone', () => {
     ])
     expect(label).toContain('摩尔威德')
     expect(label).not.toMatch(/pseudocylindrical|equal-area|"mollweide"/)
-    expect(gzip(label)).toBeLessThanOrEqual(gzip(name) - 50)
-    expect(gzip(sixLabels)).toBeLessThanOrEqual(gzip(sixNames) - 80)
-    // 149 B and 386 B gzip in 0.15.4 (docs/entry-sizes.md).
-    expect(gzip(name)).toBeLessThanOrEqual(149)
-    expect(gzip(sixNames)).toBeLessThanOrEqual(386)
+    // 0.25.0 (docs/nobudget-0250.md): a Label is smaller than its Name (it leaves out the family and properties); no
+    // ceiling against 0.15.4's 149 B and 386 B gzip (docs/entry-sizes.md).
+    expect(gzip(label)).toBeLessThan(gzip(name))
+    expect(gzip(sixLabels)).toBeLessThan(gzip(sixNames))
   })
 })

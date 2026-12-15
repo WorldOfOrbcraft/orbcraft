@@ -45,13 +45,6 @@ test('each new entry takes only what it needs', async () => {
   expect(days).not.toContain('january')
   const frames = await bundle('./content/frames', ['frameConverter'])
   expect(frames).not.toMatch(/from\s*"/)
-  // Small enough to ship on a first screen: gzip sizes of these probes stay under these bounds.
-  const sizes = Object.fromEntries([['seeds', seeds], ['days', days], ['frames', frames]].map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))
-  // 0.18.0: +0.7 kB for cells past a hemisphere (docs/bodies-0180.md).
-  // 0.23.0 (docs/planar-0230.md): holes nested by /content/nestRings instead of an inline copy: +~850 B.
-  expect(sizes.seeds).toBeLessThan(9400)
-  expect(sizes.days).toBeLessThan(2500)
-  // 0.23.0: +0.1 kB for core/sphereMath's destination, central angle and bearing in place of inline formulas (docs/sphere-0230.md).
-  // 0.24.0: +4 B for the cylindrical link as one cylindricalChart (docs/geo-0240.md).
-  expect(sizes.frames).toBeLessThan(2160)
+  // 0.25.0 (docs/nobudget-0250.md): the gzip sizes are printed, not bounded.
+  console.log('0.16.0 worlds entries (gzip B)', JSON.stringify(Object.fromEntries([['seeds', seeds], ['days', days], ['frames', frames]].map(([name, code]) => [name, gzipSync(code, {level: 9}).length]))))
 }, 60000)

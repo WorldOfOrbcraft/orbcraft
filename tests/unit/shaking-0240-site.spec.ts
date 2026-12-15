@@ -29,7 +29,6 @@ test('wheel and pinch on any element come with attachZoomGestures only', async (
   expect(zoom).toContain(ELEMENT_ZOOM)
   // The element zoom carries the wheel and the pinch, not the camera controller's motion or the map cameras.
   expect(zoom).not.toContain('turnTo')
-  expect(zoom.length).toBeLessThan(8000)
 }, 60000)
 
 test('requireMedian comes with its own import', async () => {

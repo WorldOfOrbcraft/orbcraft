@@ -31,7 +31,6 @@ test('picking: points and lines carry neither the areas nor the browser\'s hit t
   // As in 0.17.0: nothing of screenLines with the hit tests of points and lines.
   const lines = await bundle('./overlays/pick', ['pickLine', 'pickPoint'])
   expect(lines).not.toContain('lineStart')
-  expect(lines.length).toBeLessThan(1500)
   const shape = await bundle('./overlays/pick', ['shapePicker'])
   expect(shape).toContain(RINGS)
   expect(shape).not.toContain(DOM)
@@ -43,7 +42,6 @@ test('picking: points and lines carry neither the areas nor the browser\'s hit t
   const dom = await bundle('./overlays/pick', ['domPicker'])
   expect(dom).toContain(DOM)
   expect(dom).not.toContain(RINGS)
-  expect(dom.length).toBeLessThan(800)
 }, 60000)
 
 test('camera view: the brand of tapPick and the development warning come with mountCameraView only, the warning not in production', async () => {

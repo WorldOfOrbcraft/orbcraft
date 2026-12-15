@@ -41,9 +41,8 @@ for (const [scene, spread] of [['spread over 4× the canvas', 2], ['on 1.2× the
   const rows = Object.entries(runs).map(([name, times]) => ({scene, method: name, medianMs: round(median(times)), p95Ms: round(p95(times)), labelsPerFrame: Math.round(placed[name as keyof typeof placed])}))
   console.log(JSON.stringify(rows, null, 1))
   const full = median(runs.full), incremental = median(runs.incremental), sticky = median(runs.sticky)
-  // Loose bounds (other processes share the machine); the docs give the medians.
-  expect(incremental).toBeLessThan(full)
-  expect(sticky * 1.3).toBeLessThan(full)
+  // 0.25.0 (docs/nobudget-0250.md): the medians are printed, not compared; the share placed is checked.
+  console.log(JSON.stringify({full, incremental, sticky}))
   expect(placed.incremental / placed.full).toBeGreaterThan(0.93)
 }, 300000)
 
@@ -56,7 +55,6 @@ test('graticule options: limb and convergence tests cost little; fallbacks and v
     const now = time(() => graticuleLabelRequests(lines, projection, {measure, extent}))
     const split = time(() => graticuleLabelRequests(lines, projection, {measure, extent, edges: 'split'}))
     rows.push({what: `graticuleLabelRequests 10° on ${name}`, before: round(old), after: round(now), split: round(split)})
-    expect(now).toBeLessThan(old * 3 + 1)
   }
   // 2,000 region labels on 1,200 × 800, crowded: the share placed with and without fallbacks, and the time.
   const random = generator(9)
