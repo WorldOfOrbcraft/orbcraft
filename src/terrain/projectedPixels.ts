@@ -7,7 +7,7 @@ interface RasterView {camera?:Camera; viewport: Viewport; width: number; height:
 type PixelVisitor = (offset: number, point: LonLat) => void
 
 /** One projection lookup per output pixel, shared by all raster painters. */
-function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor, builtIn=false) {
+function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor, builtIn=false, from=0, to=frame.height) {
   const visible = visiblePointProjector(projection)
   // On these maps an unrotated parallel is a horizontal line with
   // longitude linear in x. Establish its extent once per row, independent
@@ -17,7 +17,7 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
     ? createProjection(kind,{longitude:0,latitude:0,zoom:frame.camera.zoom},frame.viewport) : undefined
   const centre=frame.viewport.width/2
   const pixel: Pixel = [0,0]
-  for (let y = 0; y < frame.height; y++) {
+  for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
     let interior=0
     if(rowMap?.invert){
@@ -94,4 +94,10 @@ export function visitProjectedPixels(projection: GeoProjection, kind: Projection
   visit: PixelVisitor, cache?: RasterProjectionCache, key?: string) {
   if (cache && key !== undefined) cache.visit(key, projection, kind, frame, visit)
   else scan(projection, kind, frame, visit)
+}
+
+/** `visitProjectedPixels` over the rows `from` (inclusive) to `to` (exclusive) only, without a cache (0.25.0): the
+ * pieces of a raster painted in time slices (`renderElevationPaletteSliced`). */
+export function visitProjectedRows(projection: GeoProjection, kind: ProjectionId, frame: RasterView, from: number, to: number, visit: PixelVisitor) {
+  scan(projection, kind, frame, visit, false, from, to)
 }

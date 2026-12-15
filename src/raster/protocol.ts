@@ -56,6 +56,19 @@ export interface RegionRasterLayer {
   labelColor?: string
   /** False: `pick` skips this layer. Default true. */
   pickable?: boolean
+  /**
+   * Regions outlined (and optionally tinted) after the layer is drawn, at its level of detail (0.25.0, hyborian):
+   * `RegionPainter.outline` in the Worker, for a selection of several regions or a highlighted group.
+   */
+  outlines?: readonly RegionRasterOutline[]
+}
+/** One outline of `RegionRasterLayer.outlines`: region ids and the stroke (as `RegionOutlineStyle` of `./overlays`). */
+export interface RegionRasterOutline {
+  ids: readonly string[]
+  stroke?: string
+  strokeWidth?: number
+  fill?: string | null
+  fillOpacity?: number
 }
 /** What a request of `serveRegionRaster` carries in `params`. */
 export interface RegionRasterParams {
