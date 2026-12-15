@@ -2,7 +2,9 @@
 // prepare, and obtains fresh views after any operation which may grow memory.
 use std::cell::RefCell;
 use std::f64::consts::PI;
+mod light;
 mod sample;
+use light::hillshade;
 use sample::Grid;
 
 #[derive(Default)]
@@ -200,14 +202,6 @@ fn color(stops: &[f64], height: f64) -> V3 {
     }
     at(count - 1)
 }
-/// Hillshade with the contract of `hillshadeFactor` in src/terrain/hillshade.ts:
-/// light = (east, north, up), unnormalised; slopes are rise over run in metres.
-fn hillshade(light: &[f64], slope_east: f64, slope_north: f64) -> f64 {
-    let shade = (light[2] - light[0] * slope_east - light[1] * slope_north)
-        / (1. + slope_east * slope_east + slope_north * slope_north).sqrt();
-    // max/min rather than clamp: clamp panics on reversed bounds and links float formatting.
-    shade.max(light[3]).min(light[4])
-}
 /// args: bounds (4), hillshade (east, north, up, min, max, gradient), palette
 /// stops (4 per stop), then `count` lon/lat pairs.
 #[no_mangle]
@@ -276,3 +270,4 @@ pub extern "C" fn shade(
         }
     })
 }
+
