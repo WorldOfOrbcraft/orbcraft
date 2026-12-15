@@ -557,7 +557,6 @@
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {
-    "stellaris:local": "python scripts/stellaris-library.py serve .local/stellaris-assets/stellaris-complete.zip",
     "perf": "bun run build:lib && bun tools/perf/library.ts",
     "perf:check": "bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl",
     "perf:sites": "bun tools/perf/site.ts",
