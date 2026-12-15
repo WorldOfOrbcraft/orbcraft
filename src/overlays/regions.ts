@@ -8,7 +8,7 @@ import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree,
 import {affineOf, clipExtentOf, type Matrix} from './plane'
 import {canvasView, warnUnculled} from './culling'
 import {nodeEnvWritten} from './nodeEnv'
-import {windPolygonForD3, type PolarCap} from '../geodesy/sphereWinding'
+import {SLIVER, sphericalTurn, windPolygonForD3, type PolarCap} from '../geodesy/sphereWinding'
 import type {MapKeepOut} from './layout'
 import {drawnFor, drawRegionsWith, isSpherical, projectionKey, viewOf, warmRegionPathsWith, windowOf, type Painter, type RegionSphere, type RegionStyle, type WarmRegionOptions} from './regionDraw'
 
@@ -77,7 +77,9 @@ export function woundForSphere<G extends Polygon | MultiPolygon>(geometry: G, ri
   const wind = (polygon: Position[][]): Position[][] => {
     let out: Position[][] | null = null
     for (let h = 0; h < polygon.length; h++) {
-      const turn = ringTurn(polygon[h])
+      let turn = ringTurn(polygon[h])
+      // A sliver the plane hardly sees is wound by the globe: its great-circle edges can turn it inside out (0.27.0).
+      if (turn < SLIVER && turn > -SLIVER && travel < 180 && travel > -180 && polygon[h].length > 2) turn = sphericalTurn(polygon[h]) || turn
       // Once round a pole: the whole polygon is read by its figure on the sphere (`nearer`), or such rings as they run (`d3`).
       if (polar && (travel > 180 || travel < -180)) {
         if (polar !== 'd3') return windPolar(polygon, polar)
