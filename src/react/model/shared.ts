@@ -11,5 +11,4 @@ export const SR_ONLY: CSSProperties = {position: 'absolute', width: 1, height: 1
 // `say` (a label in a language: the language, else English, else the first text there is) is an internal alias of
 // `localizedOptional` of content/evidence (0.23.0), kept so the components read as before.
 
-/** Class names joined, without empty parts. */
-export const cx = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
+export {cx} from '../cx'

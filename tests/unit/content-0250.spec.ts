@@ -61,7 +61,7 @@ describe('locator shorthand (arda, teyvat, rune-world)', () => {
     expect(renderToStaticMarkup(h(LocatorCite, {link: {locator: 'ch. 14'}}))).toContain('ch. 14')
     const entity = {ref: 'lol:place:piltover', type: 'place', name: {en: 'Piltover', zh: '皮尔特沃夫'}, cites: [{source: 'lol', locator: 'Universe, Piltover'}, {source: 'riot'}]}
     const card = renderToStaticMarkup(h(NameCard, {entity, language: 'zh', sources: [{id: 'lol', title: 'League of Legends Universe'}]}))
-    expect(card).toContain('<dt>出处</dt>')
+    expect(card).toContain('<dt class="oc-name-card-term">出处</dt>')
     expect(card).toContain('League of Legends Universe，<span class="oc-locator" data-kind="note">Universe, Piltover</span>')
     expect(card).toContain('data-source="riot"')
     expect(renderToStaticMarkup(h(NameCard, {entity, showCites: false}))).not.toContain('Sources')

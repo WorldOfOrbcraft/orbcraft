@@ -3,6 +3,7 @@ import {relationsOf, type EntityIndex} from '../../content/entities'
 import {localized} from '../../content/evidence'
 import {registryLabel, type ContentRegistry} from '../../content/registry'
 import type {ContentRef, LocalizedText} from '../../content/types'
+import {cx} from '../model/shared'
 
 export interface RelationListProps {
   index: EntityIndex
@@ -25,7 +26,7 @@ export function RelationList({index, entity, registry, at, language = 'en', rend
     if (list) list.push(v); else groups.set(label, [v])
   }
   const name = (ref: ContentRef) => renderEntity?.(ref) ?? (index.byRef.get(ref) ? localized(index.byRef.get(ref)!.name, language) : ref)
-  return <dl className={`oc-relations ${className ?? ''}`} style={style}>
+  return <dl className={cx('oc-relations', className)} style={style}>
     {[...groups].map(([label, list]) => <div key={label}>
       <dt>{label}</dt>
       {list.map(v => <dd key={v.relation.id} title={v.relation.explanation ? localized(v.relation.explanation, language) : undefined}>{name(v.other)}</dd>)}

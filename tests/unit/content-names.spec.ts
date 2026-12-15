@@ -189,7 +189,7 @@ describe('name records', () => {
     expect(items[3]).toContain('Same spelling in both scripts.')
     const english = renderToStaticMarkup(h(NameList, {names: ford.names, labels: {editorial: {en: 'Our transliteration'}}}))
     expect(english).toContain('Our transliteration')
-    expect(english).toContain('<ul class="oc-names ">')
+    expect(english).toContain('<ul class="oc-names">')
     expect(renderToStaticMarkup(h(NameList, {names: ford.names, language: 'zh'}))).toContain('本站自拟')
   })
 })

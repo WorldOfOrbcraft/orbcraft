@@ -90,7 +90,7 @@ export interface PlacementLegendProps {
 /** A legend of placement bases, as a list (screen readers announce the number of items). */
 export function PlacementLegend({bases, language = 'en', registry, glyphs, counts, describe, className, style}: PlacementLegendProps) {
   const ids = bases ?? placementBases(registry).map(basis => basis.id)
-  return <ul className={cx('oc-placement-legend', className)} style={{listStyle: 'none', padding: 0, margin: 0, ...style}}>
+  return <ul className={cx('oc-placement-legend', className)} style={style}>
     {ids.map(id => <li key={id}><PlacementBadge basis={id} language={language} registry={registry} glyphs={glyphs} />
       {counts?.[id] !== undefined && <span className="oc-placement-count"> ({counts[id]})</span>}
       {describe && <Description text={describe(placementBasis(id, registry) ?? {id})} />}</li>)}

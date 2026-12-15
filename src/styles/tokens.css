@@ -1,0 +1,140 @@
+/*
+ * @dajiaohuang/orbcraft/styles/tokens.css (0.27.0)
+ *
+ * The design tokens: one set of `--oc-*` custom properties, neutral values, a light and a dark set. Nothing here styles
+ * an element; `base.css` and `components.css` read the tokens, and so can a site's own rules.
+ *
+ *   import '@dajiaohuang/orbcraft/styles/tokens.css'
+ *
+ * Light is the default; the dark set applies with the system's `prefers-color-scheme: dark`, and either set can be
+ * forced with `data-oc-theme="light"` or `data-oc-theme="dark"` on <html> (or on any element, for the part of a page it
+ * holds). A page that keeps one set for everybody sets the attribute and nothing else.
+ *
+ * The rules are in the layer `oc.tokens` and every selector here has no specificity (`:where`): a site's own rules
+ * (`:root { --oc-accent: … }`) win without `!important`, whatever order the files load in. See docs/styles-0270.md.
+ */
+@layer oc.tokens, oc.base, oc.components;
+
+@layer oc.tokens {
+  :where(:root, [data-oc-theme="light"]) {
+    color-scheme: light;
+
+    /* Colour. */
+    --oc-bg: #f6f7f9;                 /* page background */
+    --oc-surface: #ffffff;            /* panels, cards, popups */
+    --oc-surface-raised: #ffffff;     /* a panel on a panel; things that float */
+    --oc-line: #b6bec8;               /* borders that must be seen: inputs, buttons */
+    --oc-line-subtle: #dde1e6;        /* separators, card edges */
+    --oc-text: #1b1f24;
+    --oc-muted: #556170;              /* secondary text; at least 4.5:1 on --oc-surface */
+    --oc-accent: #2b6cb0;
+    --oc-accent-text: #ffffff;        /* text on --oc-accent */
+    --oc-danger: #b3261e;
+    --oc-warn: #946200;
+    --oc-ok: #1a7f45;
+    --oc-illustrative: #855500;       /* material that is illustrative (not data, not canon) */
+    --oc-unverified: #6b4fa0;         /* material that has not been checked */
+    --oc-focus: #1a62d6;              /* the focus ring */
+
+    /* Type. */
+    --oc-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --oc-font-serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+    --oc-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --oc-font-size: 1rem;
+    --oc-line-height: 1.5;
+
+    /* Shape and spacing. */
+    --oc-radius: 8px;
+    --oc-radius-small: 4px;
+    --oc-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 4px 12px rgb(0 0 0 / 0.08);
+    --oc-space-1: 0.25rem;
+    --oc-space-2: 0.5rem;
+    --oc-space-3: 0.75rem;
+    --oc-space-4: 1rem;
+    --oc-tap: 44px;                   /* the smallest touch target */
+
+    /* Safe areas (notches, home bars). */
+    --oc-safe-top: env(safe-area-inset-top, 0px);
+    --oc-safe-right: env(safe-area-inset-right, 0px);
+    --oc-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --oc-safe-left: env(safe-area-inset-left, 0px);
+
+    /* Map colours; the map renderers read these (themeFromCss) and CSS-drawn maps use them directly. */
+    --oc-map-bg: #eceff2;
+    --oc-map-ocean: #bcd3e3;
+    --oc-map-land: #e4e1d5;
+    --oc-map-stroke: #6e6a5e;
+    --oc-map-graticule: rgb(0 0 0 / 0.18);
+    --oc-map-label: #1c2128;
+    --oc-map-halo: rgb(255 255 255 / 0.8);
+    --oc-map-selected: #d1480f;
+    --oc-map-hovered: #f2a33a;
+  }
+
+  /* The dark set. The same declarations follow twice, once for the system's preference and once for the forced
+     attribute: a media query and an attribute cannot share a rule. tests/unit/styles-0270.spec.ts checks they match. */
+  @media (prefers-color-scheme: dark) {
+    :where(:root:not([data-oc-theme="light"])) {
+      color-scheme: dark;
+
+      --oc-bg: #0f1318;
+      --oc-surface: #171c23;
+      --oc-surface-raised: #1f2630;
+      --oc-line: #435062;
+      --oc-line-subtle: #272f3a;
+      --oc-text: #e6e9ed;
+      --oc-muted: #9aa6b4;
+      --oc-accent: #6aa9e9;
+      --oc-accent-text: #0b1520;
+      --oc-danger: #ff8a80;
+      --oc-warn: #e3b341;
+      --oc-ok: #56d364;
+      --oc-illustrative: #e0b45a;
+      --oc-unverified: #b79cf0;
+      --oc-focus: #8ab4f8;
+
+      --oc-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
+
+      --oc-map-bg: #0d1218;
+      --oc-map-ocean: #10283b;
+      --oc-map-land: #3b4b41;
+      --oc-map-stroke: #0b0f14;
+      --oc-map-graticule: rgb(255 255 255 / 0.14);
+      --oc-map-label: #e8ecef;
+      --oc-map-halo: rgb(8 12 16 / 0.8);
+      --oc-map-selected: #ffd166;
+      --oc-map-hovered: #f7e3a1;
+    }
+  }
+  :where([data-oc-theme="dark"]) {
+    color-scheme: dark;
+
+    --oc-bg: #0f1318;
+    --oc-surface: #171c23;
+    --oc-surface-raised: #1f2630;
+    --oc-line: #435062;
+    --oc-line-subtle: #272f3a;
+    --oc-text: #e6e9ed;
+    --oc-muted: #9aa6b4;
+    --oc-accent: #6aa9e9;
+    --oc-accent-text: #0b1520;
+    --oc-danger: #ff8a80;
+    --oc-warn: #e3b341;
+    --oc-ok: #56d364;
+    --oc-illustrative: #e0b45a;
+    --oc-unverified: #b79cf0;
+    --oc-focus: #8ab4f8;
+
+    --oc-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.35);
+
+    --oc-map-bg: #0d1218;
+    --oc-map-ocean: #10283b;
+    --oc-map-land: #3b4b41;
+    --oc-map-stroke: #0b0f14;
+    --oc-map-graticule: rgb(255 255 255 / 0.14);
+    --oc-map-label: #e8ecef;
+    --oc-map-halo: rgb(8 12 16 / 0.8);
+    --oc-map-selected: #ffd166;
+    --oc-map-hovered: #f7e3a1;
+  }
+}
