@@ -75,6 +75,22 @@ declare module '*/dist/react-camera.js' {
   const entry: typeof import('../src/react/camera')
   export = entry
 }
+declare module '*/dist/react-shell.js' {
+  const entry: typeof import('../src/react/shell/index')
+  export = entry
+}
+declare module '*/dist/react-map-ui.js' {
+  const entry: typeof import('../src/react/mapUi/index')
+  export = entry
+}
+declare module '*/dist/react-graph.js' {
+  const entry: typeof import('../src/react/graph')
+  export = entry
+}
+declare module '*/dist/projections-catalog.js' {
+  const entry: typeof import('../src/projections/catalog')
+  export = entry
+}
 declare module '*/dist/react-content.js' {
   const entry: typeof import('../src/react/content/index')
   export = entry
