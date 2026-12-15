@@ -4,6 +4,7 @@ import {visiblePointProjector} from '../core/projection'
 import type {LonLat} from '../core/types'
 import type {DispersalFrame} from '../content/dispersal'
 import {routeDash, routeOpacity} from './routeStyle'
+import {DEFAULT_MAP_THEME, type MapThemeSlice} from './theme'
 
 // The styles live in their own module so the React legend does not pull in canvas drawing.
 export {routeDash, routeOpacity}
@@ -19,6 +20,8 @@ export interface DispersalStyle {
   showRemainder?: boolean
   arrowSize?: number
   selected?: string | null
+  /** A map theme or a part of one (0.27.0): `route.color` is the colour of a route that `color` gives none. */
+  theme?: MapThemeSlice
 }
 function line(points: readonly LonLat[]) {return {type: 'LineString' as const, coordinates: points as LonLat[]}}
 
@@ -30,11 +33,11 @@ function line(points: readonly LonLat[]) {return {type: 'LineString' as const, c
 export function drawDispersals(ctx: Painter, projection: GeoProjection, frames: readonly DispersalFrame[], style: DispersalStyle = {}) {
   const path = geoPath(projection, ctx as CanvasRenderingContext2D)
   const project = visiblePointProjector(projection)
-  const width = style.width ?? 2
+  const width = style.width ?? 2, fallback = style.theme?.route?.color ?? DEFAULT_MAP_THEME.route.color
   ctx.save()
   ctx.lineCap = 'round'; ctx.lineJoin = 'round'
   for (const frame of frames) {
-    const color = style.color?.(frame) ?? '#f2b05e'
+    const color = style.color?.(frame) ?? fallback
     const selected = style.selected != null && (style.selected === frame.dispersal.id || style.selected === `${frame.dispersal.id}/${frame.leg.id}`)
     const corridor = style.pixelsPerKm && frame.leg.corridorKm ? frame.leg.corridorKm * style.pixelsPerKm : 0
     if (corridor > width) {
@@ -64,13 +67,13 @@ export function drawDispersals(ctx: Painter, projection: GeoProjection, frames: 
 }
 
 /** Fills and outlines event footprints (impact craters, eruption fallout, affected regions). */
-export function drawFootprints(ctx: Painter, projection: GeoProjection, footprints: readonly {geometry: Geometry; color?: string}[], style: {fillOpacity?: number; strokeWidth?: number} = {}) {
-  const path = geoPath(projection, ctx as CanvasRenderingContext2D)
+export function drawFootprints(ctx: Painter, projection: GeoProjection, footprints: readonly {geometry: Geometry; color?: string}[], style: {fillOpacity?: number; strokeWidth?: number; /** `route.footprint` of a theme (0.27.0). */ theme?: MapThemeSlice} = {}) {
+  const path = geoPath(projection, ctx as CanvasRenderingContext2D), fallback = style.theme?.route?.footprint ?? DEFAULT_MAP_THEME.route.footprint
   ctx.save()
   for (const item of footprints) {
     ctx.beginPath(); path(item.geometry)
-    ctx.fillStyle = item.color ?? '#e5654b'; ctx.globalAlpha = style.fillOpacity ?? 0.18; ctx.fill()
-    ctx.strokeStyle = item.color ?? '#e5654b'; ctx.globalAlpha = 0.8; ctx.lineWidth = style.strokeWidth ?? 1; ctx.stroke()
+    ctx.fillStyle = item.color ?? fallback; ctx.globalAlpha = style.fillOpacity ?? 0.18; ctx.fill()
+    ctx.strokeStyle = item.color ?? fallback; ctx.globalAlpha = 0.8; ctx.lineWidth = style.strokeWidth ?? 1; ctx.stroke()
   }
   ctx.restore()
 }

@@ -112,6 +112,34 @@ export interface CurvedLineLabelOptions extends CurvedLabelOptions {
   maxJump?: number
   /** As `labelProjector`'s option: positions only the clip rectangle cuts away still get pixels. */
   offCanvas?: boolean
+  /**
+   * Lettering along a smoothed copy of the line (0.27.0, lovecraft): each point of a run on the canvas becomes the mean of
+   * the points within this many pixels of it along the run (the ends stay), so a jagged course (a refined river) does
+   * not shake the letters. The line and the drawn course are not changed; the letters follow the copy. Default 0: none.
+   */
+  smooth?: number
+}
+
+/** A run of canvas points `[x0, y0, x1, y1, ...]` with each point the mean of those within `radius` pixels along it; the ends stay. */
+export function smoothRun(run: Float64Array, radius: number): Float64Array {
+  const n = run.length / 2
+  if (!(radius > 0) || n < 3) return run
+  const along = new Float64Array(n), sx = new Float64Array(n + 1), sy = new Float64Array(n + 1)
+  for (let i = 0; i < n; i++) {
+    if (i) along[i] = along[i - 1] + Math.hypot(run[2 * i] - run[2 * i - 2], run[2 * i + 1] - run[2 * i - 1])
+    sx[i + 1] = sx[i] + run[2 * i]; sy[i + 1] = sy[i] + run[2 * i + 1]
+  }
+  const out = Float64Array.from(run)
+  // The first and the last point within `at` of along[i] on each side, by bisection (the reach is not monotone).
+  const first = (target: number) => {let l = 0, h = n - 1; while (l < h) {const m = (l + h) >> 1; if (along[m] < target) l = m + 1; else h = m} return l}
+  const last = (target: number) => {let l = 0, h = n - 1; while (l < h) {const m = (l + h + 1) >> 1; if (along[m] > target) h = m - 1; else l = m} return l}
+  for (let i = 1; i < n - 1; i++) {
+    // The window is symmetric along the line, cut short near an end so that the run keeps its ends.
+    const reach = Math.min(radius, along[i] - along[0], along[n - 1] - along[i])
+    const lo = first(along[i] - reach - 1e-9), hi = last(along[i] + reach + 1e-9), count = hi - lo + 1
+    out[2 * i] = (sx[hi + 1] - sx[lo]) / count; out[2 * i + 1] = (sy[hi + 1] - sy[lo]) / count
+  }
+  return out
 }
 
 /**
@@ -128,7 +156,7 @@ export function curvedLineLabelCandidates(line: CurvedLabelLine, project: LabelP
     : (line as {coordinates: readonly (readonly (readonly number[])[])[]}).coordinates
   const cands: number[] = [], boxes: Float64Array[] = [], glyphs: Float64Array[] = []
   for (const positions of parts) for (const run of labelLineRuns(positions, to, options.maxJump ?? 256)) {
-    const found = curvedLabelCandidates(run, advances, height, options), m = found.candidates.length / 3
+    const found = curvedLabelCandidates(options.smooth ? smoothRun(run, options.smooth) : run, advances, height, options), m = found.candidates.length / 3
     for (let c = 0; c < m; c++) {
       cands.push(found.candidates[3 * c], found.candidates[3 * c + 1], found.candidates[3 * c + 2])
       boxes.push(found.parts(c)); glyphs.push(found.glyphs(c))

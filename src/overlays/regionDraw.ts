@@ -2,6 +2,7 @@ import {geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection} fr
 import type {MultiPolygon, Polygon} from 'geojson'
 import type {Region, RegionLayer, WorldFrame} from '../content/types'
 import {timeSlicer, type SliceOptions} from '../data/slices'
+import {regionColors, type MapThemeSlice} from './theme'
 import {clearOfClip, clippedAway, labelSpot, placeBox, planeBoxOf, planeOf, trustOf, type Plane} from './plane'
 
 // Drawing a region partition. What a projection of a sphere needs is passed in (`RegionSphere`): `drawRegions`
@@ -51,6 +52,12 @@ export interface RegionStyle {
   label?: (region: Region) => string | null
   font?: string
   labelColor?: string
+  /**
+   * A map theme or a part of one (0.27.0, `themeFor`): what the fields above leave out is read from `region` and
+   * `label.region` of it (land, water, outline, selected and hovered rings, name font, colour and halo), and from
+   * the library's default theme where it has nothing. A field given here wins.
+   */
+  theme?: MapThemeSlice
   /**
    * Build the path of every region, also of those that lie wholly outside the canvas. Under a
    * plane frame, and since 0.15.8 under a projection of a sphere without a clip rectangle,
@@ -338,9 +345,17 @@ function layerBox(layer: RegionLayer): number[] | null {
   return x0 <= x1 && y0 <= y1 ? [x0, y0, x1, y1] : null
 }
 
+/** A region's name at a point, with its halo under it when the theme gives one (0.27.0). @internal */
+export function nameText(ctx: Painter, text: string, x: number, y: number, colors: Pick<ReturnType<typeof regionColors>, 'halo' | 'haloWidth'>): void {
+  if (colors.halo && colors.haloWidth > 0) {
+    ctx.save(); ctx.lineWidth = colors.haloWidth; ctx.lineJoin = 'round'; ctx.strokeStyle = colors.halo; ctx.strokeText(text, x, y); ctx.restore()
+  }
+  ctx.fillText(text, x, y)
+}
+
 /** `drawRegions` and `drawPlaneRegions`: with the sphere's part, or without it. */
 export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, projection: GeoProjection, layer: RegionLayer, style: RegionStyle = {}): {region: Region; path: Path2D}[] {
-  const regions = layer.regions
+  const regions = layer.regions, colors = regionColors(style.theme)
   const cache = drawnFor(layer, projection, sphere)
   const depths = style.depth === undefined ? null : parentDepths(regions)
   const spherical = isSpherical(projection)
@@ -349,7 +364,7 @@ export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, proje
   let window: CanvasWindow | null = null
   if (!spherical && !style.unculled) {
     // Labels are measured as they will be drawn.
-    if (style.label) {ctx.font = style.font ?? '11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'}
+    if (style.label) {ctx.font = style.font ?? colors.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'}
     window = windowOf(ctx, style)
   }
   for (let i = 0; i < regions.length; i++) {
@@ -359,18 +374,19 @@ export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, proje
     drawn.push({region, path})
     if (path === nothing || path === unseen) continue
     const asked = style.fill ? style.fill(region) : undefined
-    const fill = asked === undefined ? (region.kind === 'water' ? '#28506e' : '#6f8f6a') : asked
-    if (fill) {ctx.globalAlpha = style.fillOpacity ?? 0.75; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
-    const emphasis = region.id === style.selected ? 2.5 : region.id === style.hovered ? 1.6 : 1
+    const fill = asked === undefined ? (region.kind === 'water' ? colors.water : colors.land) : asked
+    if (fill) {ctx.globalAlpha = style.fillOpacity ?? colors.fillOpacity; ctx.fillStyle = fill; ctx.fill(path, 'evenodd')}
+    const selected = region.id === style.selected, hovered = !selected && region.id === style.hovered
+    const base = style.strokeWidth ?? colors.strokeWidth
     // A canvas ignores a line width of zero and keeps the one it had: no outline is drawn then.
-    const width = (style.strokeWidth ?? 0.8) * emphasis
+    const width = selected ? colors.selectedWidth ?? base * 2.5 : hovered ? colors.hoveredWidth ?? base * 1.6 : base
     if (!(width > 0)) continue
-    ctx.globalAlpha = 1; ctx.strokeStyle = region.id === style.selected ? '#ffd166' : style.stroke ?? 'rgba(20,25,30,.75)'
+    ctx.globalAlpha = 1; ctx.strokeStyle = selected ? colors.selected : hovered && colors.hovered && !style.stroke ? colors.hovered : style.stroke ?? colors.stroke
     ctx.lineWidth = width
     ctx.stroke(path)
   }
   if (style.label) {
-    ctx.font = style.font ?? '11px system-ui'; ctx.fillStyle = style.labelColor ?? '#f4f1e8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.font = style.font ?? colors.font; ctx.fillStyle = style.labelColor ?? colors.labelColor; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
     const centroid = geoPath(projection).centroid
     for (let i = 0; i < regions.length; i++) {
       const region = regions[i]
@@ -379,7 +395,7 @@ export function drawRegionsWith(sphere: RegionSphere | null, ctx: Painter, proje
       if (!text) continue
       // Of what d3 was given for the path: what it shows of the region is the same, and so is its label point.
       const [x, y] = cache.centroids[i] ??= centroid(sphere && spherical ? sphere.label(cache, i, region.geometry) : region.geometry)
-      if (Number.isFinite(x) && Number.isFinite(y)) ctx.fillText(text, x, y)
+      if (Number.isFinite(x) && Number.isFinite(y)) nameText(ctx, text, x, y, colors)
     }
   }
   ctx.restore()

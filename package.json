@@ -180,6 +180,10 @@
       "types": "./dist/types/overlays/cloud.d.ts",
       "import": "./dist/overlays-cloud.js"
     },
+    "./themes": {
+      "types": "./dist/types/overlays/theme.d.ts",
+      "import": "./dist/themes.js"
+    },
     "./content/union": {
       "types": "./dist/types/content/union.d.ts",
       "import": "./dist/content-union.js"
