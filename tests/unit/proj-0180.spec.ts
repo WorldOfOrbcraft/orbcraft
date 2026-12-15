@@ -115,18 +115,17 @@ describe('lobeClip cuts at the seams', () => {
 })
 
 describe('the view culling knows the maps cut into lobes by their frames', () => {
-  test('the four interrupted maps, however the sphere is turned; the star maps are given to d3 whole', () => {
-    for (const id of Object.keys(INTERRUPTED)) {
+  test('the four interrupted maps and (since 0.25.0, by a grid of cells) the star maps, however the sphere is turned', () => {
+    for (const id of [...Object.keys(INTERRUPTED), ...Object.keys(STARS)]) {
       if (!projectionFrames.includes(byId(id)!.frame!)) projectionFrames.push(byId(id)!.frame!)
       for (const rotate of [[0, 0, 0], [-20, -10, 0], [170, 25, 60]] as ([number, number] | [number, number, number])[]) {
         const view = sphereView(byId(id)!.create().rotate(rotate).scale(500).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))
         expect([id, !!view?.frame, view?.lobed]).toEqual([id, true, true])
       }
     }
-    for (const id of Object.keys(STARS)) expect(sphereView(byId(id)!.create().scale(500).translate([400, 250]).clipExtent([[0, 0], [800, 500]]))).toBeNull()
   })
   test('what is left out is never drawn: 120 views of each, lines and rings crossing seams', () => {
-    for (const id of Object.keys(INTERRUPTED)) {
+    for (const id of [...Object.keys(INTERRUPTED), ...Object.keys(STARS)]) {
       if (!projectionFrames.includes(byId(id)!.frame!)) projectionFrames.push(byId(id)!.frame!)
       for (let v = 0; v < 120; v++) {
         const w = 300 + Math.floor(random() * 800), h = 200 + Math.floor(random() * 600)

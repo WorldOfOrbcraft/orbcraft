@@ -33,10 +33,10 @@ export const TRANSVERSE = {geoTransverseMercator}
 export const OUTSIDE = {geoGinzburg6, geoGinzburg9, geoVanDerGrinten4}
 /**
  * Maps cut into lobes (0.18.0, `lobeClip`), run by name: the four interrupted maps of the catalogue, culled by their
- * frames (`LOBED_FRAMES`, registered while they run), and two star maps, which no frame knows (given to d3 whole).
+ * frames (`LOBED_FRAMES`, registered while they run), and two star maps, known since 0.25.0 by a grid of cells (`gridReading`).
  */
 export const LOBED = {interruptedHomolosine: interruptedHomolosine.create, interruptedMollweide: interruptedMollweide.create, interruptedBoggs: interruptedBoggs.create, interruptedSinusoidal: interruptedSinusoidal.create, berghaus: berghaus.create, peirceQuincuncial: peirceQuincuncial.create}
-export const LOBED_FRAMES = [interruptedHomolosine.frame, interruptedMollweide.frame, interruptedBoggs.frame, interruptedSinusoidal.frame]
+export const LOBED_FRAMES = [interruptedHomolosine.frame, interruptedMollweide.frame, interruptedBoggs.frame, interruptedSinusoidal.frame, berghaus.frame, peirceQuincuncial.frame]
 /** The pseudocylindrical maps that have a frame since 0.18.0 (#9), by id, run by name with their frames registered. */
 type Projection = import('d3-geo').GeoProjection
 type Frame = import('../../src/core/frames').ProjectionFrame

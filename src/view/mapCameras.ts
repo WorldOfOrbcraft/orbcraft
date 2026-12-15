@@ -1,19 +1,29 @@
+import type {GeoProjection} from 'd3-geo'
 import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/projection'
 import type {Camera, Pixel, ProjectionId, Viewport, ZoomLimits} from '../core/types'
 import {fitCamera} from './fit'
-import type {CameraModel} from './planeCamera'
+import type {CameraModel, PlaneProjectionOptions} from './planeCamera'
 import {RAD, shorterTurn, wrapLongitude} from '../core/angles'
+
+/** A projection's clip rectangle widened by `margin` pixels on every side (0.25.0, `clipMargin`). */
+function widenClip(projection: GeoProjection, margin: number): GeoProjection {
+  const box = projection.clipExtent()
+  if (box) projection.clipExtent([[box[0][0] - margin, box[0][1] - margin], [box[1][0] + margin, box[1][1] + margin]])
+  return projection
+}
 
 /**
  * The camera model of a map of a sphere under a registered projection (0.17.0, #107): the same interface as
  * `planeCameras(frame)` has for a plane frame, so one controller, one set of gestures and `mountMapView`
  * (`MapViewState.cameras`) drive either. Panning keeps the point under the pointer under it (`panCamera`), zooming
- * keeps the anchored point (`zoomCamera`), and `fit` is `fitCamera`. The longitude wraps.
+ * keeps the anchored point (`zoomCamera`), and `fit` is `fitCamera`. The longitude wraps. 0.25.0: `options.clipMargin`
+ * widens the clip rectangle by that many pixels on every side, as for `planeCameras`.
  */
-export function mapCameras(kind: ProjectionId): CameraModel {
+export function mapCameras(kind: ProjectionId, options: PlaneProjectionOptions = {}): CameraModel {
+  const m = options.clipMargin ?? 0
   return {
     wraps: true,
-    project: (camera, viewport) => createProjection(kind, camera, viewport),
+    project: m ? (camera, viewport) => widenClip(createProjection(kind, camera, viewport), m) : (camera, viewport) => createProjection(kind, camera, viewport),
     normalize: (camera, limits) => normalizeCamera(camera, kind, limits),
     pan: (camera, viewport, dx, dy, limits) => panCamera(camera, kind, viewport, dx, dy, limits),
     zoom: (camera, viewport, zoom, anchor, limits) => zoomCamera(camera, kind, viewport, zoom, anchor, limits),
@@ -90,7 +100,8 @@ export function rotatingCameras(model: CameraModel): CameraModel {
  * on any map of `createProjection`). Exact on a plane in one pass; on a map of a sphere the move changes the outline's
  * shape a little, so a second pass measures again (the outline is then within a fraction of a pixel of the margin).
  */
-function fitTurned(model: CameraModel, plain: Camera, bounds: readonly [number, number, number, number], viewport: Viewport, margin: number, limits: ZoomLimits | undefined, angle: number): Camera {
+/** @internal The fit of a model that turns (`rotatingCameras`), and of `projectionCameras` (angle 0). */
+export function fitTurned(model: CameraModel, plain: Camera, bounds: readonly [number, number, number, number], viewport: Viewport, margin: number, limits: ZoomLimits | undefined, angle: number): Camera {
   const [w, s, e0, n] = bounds, e = model.wraps && e0 < w ? e0 + 360 : e0
   const cx = viewport.width / 2, cy = viewport.height / 2, c = Math.cos(angle), sn = Math.sin(angle)
   const STEPS = 16

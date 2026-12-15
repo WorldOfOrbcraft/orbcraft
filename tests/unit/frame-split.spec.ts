@@ -54,13 +54,15 @@ describe('frames are registered one map at a time', () => {
       catalogue.registerExtendedProjections()
       out.push(frames.registeredProjectionFrames().length)
       out.push(catalogue.projectionCatalog.filter(d => d.frame).map(d => d.id))`))
-      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 40,
+      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 43,
         ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic',
           'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator', 'miller', 'mollweide', 'robinson', 'winkel-tripel',
           // 0.18.0 (#9): the pseudocylindrical maps of the catalogue that had none, the new ones and the four cut into lobes.
           'eckert-1', 'eckert-2', 'eckert-3', 'eckert-4', 'eckert-5', 'eckert-6', 'sinusoidal', 'wagner-4', 'wagner-6', 'kavrayskiy-7', 'natural-earth-2',
           'patterson', 'times', 'craster-parabolic', 'boggs-eumorphic', 'foucaut', 'mt-flat-polar-parabolic', 'mt-flat-polar-quartic', 'mt-flat-polar-sinusoidal',
-          'nell-hammer', 'baker', 'bromley', 'fahey', 'homolosine', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-boggs', 'interrupted-sinusoidal']])
+          'nell-hammer', 'baker', 'bromley', 'fahey', 'homolosine', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-boggs', 'interrupted-sinusoidal',
+          // 0.25.0 (lib-view): the three star maps read their bounds by cells (gridReading).
+          'berghaus', 'peirce-quincuncial', 'gringorten-quincuncial']])
   })
   test('/projections/<id> of the conic maps and transverse Mercator: register() registers a frame that reads its own bounds, and createProjection then knows the map (0.15.5)', () => {
     const ids = ['conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator']

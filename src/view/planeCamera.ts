@@ -9,15 +9,33 @@ import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type Viewport, type ZoomLi
 
 /** A plane frame as the camera needs it: `WorldFrame.extent` ([west, south, east, north] in frame units). */
 export interface PlaneCameraFrame {
+  /**
+   * [west, south, east, north] in frame units. 0.25.0: a plane without bounds (a sky, a galaxy drawn by scale) is
+   * `[-Infinity, -Infinity, Infinity, Infinity]` with a `unitWidth` (`UNBOUNDED_PLANE`): the camera's point is never
+   * clamped, and `{type: 'Sphere'}` is the clip rectangle. Any side may be infinite.
+   */
   extent: readonly [number, number, number, number]
-  /** Frame units that are 256 pixels wide at zoom 0. Default: the width of the extent. */
+  /**
+   * Frame units that are 256 pixels wide at zoom 0. Default: the width of the extent. (`unitWidth: 256` makes zoom z
+   * 2^z pixels per unit.)
+   */
   unitWidth?: number
+}
+/** 0.25.0: the extent of a plane without bounds; give the frame a `unitWidth` (`{extent: UNBOUNDED_PLANE, unitWidth: 256}`: zoom z is 2^z pixels a unit). */
+export const UNBOUNDED_PLANE: readonly [number, number, number, number] = [-Infinity, -Infinity, Infinity, Infinity]
+/** 0.25.0: how a plane camera's projection clips. */
+export interface PlaneProjectionOptions {
+  /**
+   * CSS pixels the clip rectangle reaches beyond the viewport on every side (default 0): a region filled and stroked
+   * with a pen wider than this is not outlined along the edge of the canvas, where the clip cuts it (traveller).
+   */
+  clipMargin?: number
 }
 
 /** Pixels per frame unit at a zoom. */
 export function planePixelsPerUnit(frame: PlaneCameraFrame, zoom: number): number {
   const width = frame.unitWidth ?? frame.extent[2] - frame.extent[0]
-  if (!(width > 0)) throw new RangeError('A plane frame needs an extent of some width (or unitWidth)')
+  if (!(width > 0 && width < Infinity)) throw new RangeError('A plane frame needs an extent of some width (or unitWidth)')
   return 256 * 2 ** zoom / width
 }
 /** The camera within the limits: zoom clamped, the point in the middle kept on the frame's extent. */
@@ -31,11 +49,14 @@ export function normalizePlaneCamera(camera: Camera, frame: PlaneCameraFrame, li
  * `drawPlaneRegions`, `featurePaths` and the culling of plane frames take it as a plane. Not normalized: pass a
  * camera of `normalizePlaneCamera` (the camera functions here return one).
  */
-export function createPlaneProjection(frame: PlaneCameraFrame, camera: Camera, viewport: Viewport): GeoProjection {
-  const k = planePixelsPerUnit(frame, camera.zoom), [w, s, e, n] = frame.extent
+export function createPlaneProjection(frame: PlaneCameraFrame, camera: Camera, viewport: Viewport, options: PlaneProjectionOptions = {}): GeoProjection {
+  const k = planePixelsPerUnit(frame, camera.zoom), m = options.clipMargin ?? 0
   const projection = geoIdentity().reflectY(true).scale(k)
     .translate([viewport.width / 2 - k * camera.longitude, viewport.height / 2 + k * camera.latitude])
-    .clipExtent([[0, 0], [viewport.width, viewport.height]]) as unknown as GeoProjection
+    .clipExtent([[-m, -m], [viewport.width + m, viewport.height + m]]) as unknown as GeoProjection
+  // An infinite side of the extent: the Sphere reaches a pixel beyond the clip rectangle there.
+  const [w0, s0, e0, n0] = frame.extent, rx = (viewport.width / 2 + m + 1) / k, ry = (viewport.height / 2 + m + 1) / k
+  const w = Math.max(w0, camera.longitude - rx), s = Math.max(s0, camera.latitude - ry), e = Math.min(e0, camera.longitude + rx), n = Math.min(n0, camera.latitude + ry)
   // As planeFrameProjection: the stream draws the Sphere as the extent.
   const stream = projection.stream
   projection.stream = sink => {
@@ -106,10 +127,10 @@ export interface CameraModel {
   /** True when the longitude wraps at ±180° (a map of a sphere); false or absent on a plane. */
   wraps?: boolean
 }
-/** The camera model of a plane frame, for `mountMapView` (`MapViewState.cameras`). */
-export function planeCameras(frame: PlaneCameraFrame): CameraModel {
+/** The camera model of a plane frame, for `mountMapView` (`MapViewState.cameras`). 0.25.0: `options.clipMargin`. */
+export function planeCameras(frame: PlaneCameraFrame, options?: PlaneProjectionOptions): CameraModel {
   return {
-    project: (camera, viewport) => createPlaneProjection(frame, camera, viewport),
+    project: (camera, viewport) => createPlaneProjection(frame, camera, viewport, options),
     normalize: (camera, limits) => normalizePlaneCamera(camera, frame, limits),
     pan: (camera, viewport, dx, dy, limits) => panPlaneCamera(camera, frame, viewport, dx, dy, limits),
     zoom: (camera, viewport, zoom, anchor, limits) => zoomPlaneCamera(camera, frame, viewport, zoom, anchor, limits),

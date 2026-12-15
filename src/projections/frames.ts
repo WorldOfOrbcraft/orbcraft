@@ -42,3 +42,7 @@ export {interruptedHomolosineFrame} from './by-id/interrupted-homolosine'
 export {interruptedMollweideFrame} from './by-id/interrupted-mollweide'
 export {interruptedBoggsFrame} from './by-id/interrupted-boggs'
 export {interruptedSinusoidalFrame} from './by-id/interrupted-sinusoidal'
+// The star maps' frames, by a grid of cells (0.25.0, docs/view-0250.md).
+export {berghausFrame} from './by-id/berghaus'
+export {peirceQuincuncialFrame} from './by-id/peirce-quincuncial'
+export {gringortenQuincuncialFrame} from './by-id/gringorten-quincuncial'

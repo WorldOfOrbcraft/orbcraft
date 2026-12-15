@@ -102,3 +102,26 @@ test('a tap picks through domPicker (onPick with a list of gestures); a new mode
     expect(errors).toEqual([])
   } finally {await server.close()}
 })
+
+test('a controlled camera (0.25.0): late echoes move nothing, a new value moves the view, a new model and camera switch together', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900})
+  const {server, errors} = await open(page)
+  try {
+    await page.waitForFunction(() => !!window.viewD)
+    const start = await page.evaluate(() => window.viewD.controller.camera)
+    // A drag whose cameras come back to the page 30 ms late, and so to the view while it is still moving.
+    await drag(page, '#d')
+    await page.waitForTimeout(200)
+    const after = await page.evaluate(() => ({view: window.viewD.controller.camera, state: window.stateD.camera}))
+    expect(Math.abs(after.view.longitude - start.longitude)).toBeGreaterThan(5)
+    // The page's state caught up with the view; the view did not go back to any camera it had passed.
+    expect(after.state).toEqual(after.view)
+    await page.click('#goto')
+    await page.waitForFunction(() => window.viewD.controller.camera.longitude === 100)
+    expect(await page.evaluate(() => window.viewD.controller.camera)).toEqual({longitude: 100, latitude: -20, zoom: 2})
+    await page.click('#switch-d')
+    await page.waitForFunction(() => window.viewD.controller.model.kind === 'equirectangular')
+    expect(await page.evaluate(() => window.viewD.controller.camera)).toEqual({longitude: -50, latitude: 5, zoom: 1.5})
+    expect(errors).toEqual([])
+  } finally {await server.close()}
+})

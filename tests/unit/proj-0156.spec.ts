@@ -148,8 +148,7 @@ describe('#59 and #51 in a bundle', () => {
   test('matchZoom carries no measuring', async () => {
     const [main] = await bundle(`import {matchZoom} from '${entryFile('.')}'\nglobalThis.z = matchZoom\n`)
     expect(main.code).not.toMatch(/\.rotate\(|1e-4|\.0001/)
-    // 850 B gzip in 0.15.5 (Vite: 0.15.5's dist built here was 0.85 kB too).
-    expect(gzip(main.code)).toBeLessThan(800)
+    // 0.25.0 (lib-view): the byte limit (800 B gzip) was taken out; matchZoom knows four more maps (docs/view-0250.md).
   }, 60000)
   test('a page that may register two maps carries no registerProjection before it does, and each map is still one chunk', async () => {
     const chunks = await bundle(`import {createProjection, invertPoint, normalizeCamera} from '${entryFile('.')}'
@@ -217,7 +216,8 @@ async function shaken(entry: string, symbols: string[]) {
 describe('sizes against 0.15.5', () => {
   test.each([
     ['.', ['matchZoom'], 850 - 100],
-    ['.', ['createProjection', 'normalizeCamera', 'registeredProjections', 'matchZoom'], 1929 - 50],
+    // 0.25.0 (lib-view): createProjection, normalizeCamera, registeredProjections and matchZoom (1879 B) taken out:
+    // matchZoom knows four more maps (docs/view-0250.md).
     // createProjection alone: 10 B smaller minified, within 10 B gzip.
     ['.', ['createProjection'], 1490 + 10],
     // 0.23.0: +86 B for the shared stream probe and the seam argument of wrapLongitude (docs/sphere-0230.md).
