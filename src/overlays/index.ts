@@ -1,8 +1,11 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Pixel, LonLat} from '../core/types'
 import {visiblePointProjector} from '../core/projection'
+import {pointStyleOf, type MapThemeSlice} from './theme'
 export * from './layout'
 export * from './dispersal'
+export * from './theme'
+export {drawScaleBar, scaleBarText, type ScaleBarDrawOptions} from './scaleBarDraw'
 export * from './regions'
 export * from './viewRaster'
 export * from './viewGeometry'
@@ -61,10 +64,13 @@ export function drawMapPoints<T extends Circle>(ctx:Painter, points:readonly T[]
   }
   ctx.restore()
 }
-export function drawPointBubbles<T extends XY & {id:string}>(ctx:Painter, groups:readonly Group<T>[], style:{selected?:string|null;radius?:number;selectedRadius?:number;clusterRadius?:number;fill?:string;stroke?:string;countColor?:string;font?:string} = {}) {
-  const points=groups.map(({point,count})=>({...point,count,color:style.fill??'#6ddab1',opacity:1,
-    radius:point.id===style.selected?(style.selectedRadius??8):count>1?(style.clusterRadius??9):(style.radius??5)}))
-  drawMapPoints(ctx,points,{text:p=>p.count>1?String(p.count):undefined,textColor:style.countColor??'#071c18',font:style.font??'10px sans-serif',strokeColor:style.stroke??'#d5f7e8'})
+export function drawPointBubbles<T extends XY & {id:string}>(ctx:Painter, groups:readonly Group<T>[], style:{selected?:string|null;radius?:number;selectedRadius?:number;clusterRadius?:number;fill?:string;stroke?:string;countColor?:string;font?:string;
+  /** A map theme or a part of one (0.27.0): `point` of it gives what the fields above leave out. */
+  theme?:MapThemeSlice} = {}) {
+  const d=pointStyleOf(style.theme)
+  const points=groups.map(({point,count})=>({...point,count,color:style.fill??d.fill,opacity:1,
+    radius:point.id===style.selected?(style.selectedRadius??d.selectedRadius):count>1?(style.clusterRadius??d.clusterRadius):(style.radius??d.radius)}))
+  drawMapPoints(ctx,points,{text:p=>p.count>1?String(p.count):undefined,textColor:style.countColor??d.countColor,font:style.font??d.font,strokeColor:style.stroke??d.stroke})
 }
 export function pickScreenPoint<T extends XY & {radius:number}>(points:readonly T[], [x,y]:Pixel, minRadius=8):T|null {
   for(let i=points.length-1;i>=0;i--) {

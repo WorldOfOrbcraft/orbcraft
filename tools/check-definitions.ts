@@ -112,6 +112,14 @@ const rules: Rule[] = [
     home: ['src/labels/markers.ts'],
     hint: "labelMarkers of './labels' (LabelLayoutOptions.markers)",
   },
+  // 0.27.0 lib-themes: the default colours of the map painters are the default theme's (darkScientific, dark).
+  {
+    name: 'default map colour (0.27.0)',
+    pattern: /['"`](?:#28506e|#6f8f6a|#f4f1e8|#6ddab1|#d5f7e8|#071c18|#f2b05e|#e5654b|#102c43|#4c7185|rgba\(20,\s*25,\s*30,\s*\.75\))['"`]/,
+    home: ['src/overlays/theme.ts'],
+    allowed: {'src/react/content/EvidenceList.tsx': 'DispersalLegend (react/content, another module): its default colour is the route colour; switch to DEFAULT_MAP_THEME.route.color when that module is next changed'},
+    hint: "DEFAULT_MAP_THEME, regionColors, pointStyleOf or canvasStyleOf of './overlays/theme'",
+  },
 ]
 
 function* files(dir: string): Generator<string> {
