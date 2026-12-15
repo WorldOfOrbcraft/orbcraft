@@ -4,7 +4,7 @@
 // runs use. It stands in for the sites' Lighthouse scripts, without Lighthouse: there is no score and no CLS, and the
 // numbers are comparable between sites and versions because the preset and the median are fixed. Node only.
 
-import type {InteractionStep} from '../perf/steps'
+import type {InteractionStep, PerfStage} from '../perf/steps'
 import type {ServeCommonOptions} from './serve'
 import type {SiteIssue, VercelConfig} from './vercel'
 
@@ -17,13 +17,15 @@ export interface PerfBudget {
   frameGap?: number
 }
 /** 0.20.0 (#163): one step's medians over the runs, as ./perf's measurePages gives them with `interactions`. */
-export interface InteractionMeasure {name: string; runs: number; failed: number; inputs: number | null; latencyP95: number | null; latencyMax: number | null; frameGapP95: number | null; blockingMs: number | null; error?: string}
+export interface InteractionMeasure {name: string; runs: number; failed: number; inputs: number | null; latencyP95: number | null; latencyMax: number | null; frameGapP95: number | null; blockingMs: number | null; /** 0.25.0: with the step's `until`. */ untilMs?: number | null; error?: string}
 /** What to time on each page: true for the default steps, the steps, or the map they act on with them. */
 export type PerfInteractions = boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number}
 /** One page's medians, as ./perf's measurePages gives them. */
 export interface PerfMeasure {page: string; preset: string; runs: number; fcp: number | null; lcp: number | null; mark: number | null; markName: string | null; marked: number; /** 0.19.0: runs that failed (a crashed page); the medians are of the others. */ failed?: number; tbt: number | null; kb: number | null; scriptKb: number | null; requests: number | null
   /** 0.20.0: with `interactions`, each step's medians. */
-  interactions?: InteractionMeasure[]}
+  interactions?: InteractionMeasure[]
+  /** 0.25.0: with `stages`, each stage's median over the runs that reached it, and how many did. */
+  stages?: Record<string, {ms: number | null; reached: number}>}
 export interface SitePerfOptions {
   /** Paths to measure; default the configuration's routes, else `/`. */
   pages?: readonly string[]
@@ -43,6 +45,12 @@ export interface SitePerfOptions {
    * `frameGap` budgets.
    */
   interactions?: PerfInteractions
+  /**
+   * 0.25.0 (azeroth): moments of the site's own timed on each page after its mark: from the navigation (or a `from`
+   * mark) to `until`, a mark, a visible selector or a fetched resource (./perf/steps `PerfStage`). Reported with
+   * the page (no limit is set on them); a stage not reached in every run is a warning, one never reached an error.
+   */
+  stages?: readonly PerfStage[]
   /** A page whose mark was not set in every run is an error. Default true when `mark` names one (./perf looks for `map-drawn` otherwise, not required). */
   requireMark?: boolean
 }
@@ -66,13 +74,18 @@ export function checkPerfBudgets(measures: readonly PerfMeasure[], budgets: Site
     const failed = row.failed ?? 0
     if (failed) issues.push({checker: 'perf', severity: failed >= row.runs ? 'error' : 'warning', file: row.page, message: `${failed} of ${row.runs} runs failed (a crashed page or a time limit)${failed >= row.runs ? '' : '; the medians are of the others'}`})
     if (options.requireMark && row.markName && row.marked < row.runs - failed) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `mark ${row.markName} set in ${row.marked} of ${row.runs - failed} runs`})
-    if (!budget) continue
-    for (const metric of METRICS) {
+    if (budget) for (const metric of METRICS) {
       const limit = budget[metric], value = row[metric]
       if (limit === undefined) continue
       if (value === null) issues.push({checker: 'perf', severity: 'warning', file: row.page, message: `${metric} was not measured`})
       else if (value > limit) issues.push({checker: 'perf', severity: 'error', file: row.page, message: `${metric} ${value}${UNITS[metric]} > budget ${limit}${UNITS[metric]} (${row.preset}, median of ${row.runs})`})
     }
+    for (const [name, stage] of Object.entries(row.stages ?? {})) {
+      // 0.25.0: stages are reported, not limited; one that the page did not reach is.
+      const ran = row.runs - failed
+      if (stage.reached < ran) issues.push({checker: 'perf', severity: stage.reached ? 'warning' : 'error', file: row.page, message: `stage ${name} reached in ${stage.reached} of ${ran} runs`})
+    }
+    if (!budget) continue
     for (const step of row.interactions ?? []) {
       if (step.failed) issues.push({checker: 'perf', severity: step.failed >= step.runs ? 'error' : 'warning', file: row.page, message: `${step.name}: failed in ${step.failed} of ${step.runs} runs (${step.error})`})
       for (const [limit, value, what] of [[budget.interaction, step.latencyP95, 'latency p95'], [budget.frameGap, step.frameGapP95, 'frame gap p95']] as const) {
@@ -109,7 +122,7 @@ export async function measureSite(options: SitePerfOptions & {dist?: string; ver
     for (const page of pages) {
       const [row] = await perf.measurePages({origin: options.origin ?? served!.origin, pages: [page], runs: options.runs ?? 5, preset: options.preset ?? 'mobile',
         ...(options.mark !== undefined ? {mark: options.mark} : {}), settleMs: options.settleMs, timeoutMs: options.timeoutMs, browser,
-        ...(options.interactions ? {interactions: options.interactions} : {})})
+        ...(options.interactions ? {interactions: options.interactions} : {}), ...(options.stages?.length ? {stages: options.stages} : {})})
       const {samples: _, ...measure} = row
       measures.push(measure)
       options.onPage?.(measure)

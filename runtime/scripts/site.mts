@@ -3,13 +3,13 @@
 // site.config.mjs (or .js; .ts under Bun), `export default defineSite({...})`. Node or Bun.
 //
 //   orbcraft-site vercel [--check]          write vercel.json from the configuration (or fail when it differs; deploy: false writes none)
-//   orbcraft-site precompress [--quality 11] compress the build's precompressed folders, with the extensions vercel.json serves
+//   orbcraft-site precompress [--quality 11] [--dir dist/assets --extensions js,css --others error --gzip-fallback bin]   compress the build's precompressed folders, with the extensions vercel.json serves; --dir: one folder, no configuration needed
 //   orbcraft-site check [name …] [--json]   run the checkers (vercel-json, vercelignore, licensing, the site's own)
 //   orbcraft-site serve [--port 0] [--compress 3] [--static]   serve the build as vercel.json says (or as it is); --compress compresses on the fly at that Brotli quality
-//   orbcraft-site smoke [--shots dir] [--origin url] [--compress 3] [--static]   open every route in headless Chromium, fail on errors
+//   orbcraft-site smoke [--shots dir] [--origin url] [--compress 3] [--static] [--baseline dir] [--update-baseline]   open every route in headless Chromium, fail on errors; --baseline compares each route's fixed view with stored screenshots
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
 //   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget, its data apart, and the whole build (upload)
-//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--compress 3]   measure pages (./perf) against perf.budgets
+//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--stages stages.json] [--compress 3]   measure pages (./perf) against perf.budgets, with the site's stages
 //   orbcraft-site upload [--json]           what the build uploads, in all and by top folder (after precompress)
 //   common: --help (or -h, also after a command), --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
 //   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
@@ -25,7 +25,7 @@ function parse(argv: string[]) {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
-      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && key !== 'static' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
+      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && key !== 'static' && key !== 'update-baseline' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
       else args[key] = true
     } else args._.push(arg)
   }
@@ -43,7 +43,10 @@ const print = (issues: readonly {severity: string; checker: string; file?: strin
 }
 
 const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf', 'upload']
-const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact', 'compress', 'static'])
+const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact', 'compress', 'static',
+  'dir', 'extensions', 'others', 'gzip-fallback', 'baseline', 'update-baseline', 'stages'])
+const list = (value: unknown) => typeof value === 'string' ? value.split(',').map(each => each.trim().replace(/^\./, '')).filter(Boolean) : undefined
+const pct = (ratio: number) => `${(ratio * 100).toFixed(ratio < 0.01 ? 2 : 1)}%`
 const kib = (bytes: number) => `${(bytes / 1024).toFixed(1)} KiB`
 
 async function main() {
@@ -60,6 +63,15 @@ async function main() {
   if (command === 'licensing-template') {
     if (!rest[0]) throw new Error('orbcraft-site licensing-template: pass a record (JSON)')
     process.stdout.write(site.licensingTemplate(JSON.parse(readFileSync(rest[0], 'utf8'))))
+    return 0
+  }
+  // 0.25.0 (solar): one folder precompressed without a configuration, for a site that writes its own vercel.json.
+  if (command === 'precompress' && typeof args.dir === 'string') {
+    const others = args.others === undefined ? undefined : String(args.others)
+    if (others !== undefined && others !== 'keep' && others !== 'error') throw new Error(`orbcraft-site precompress: --others ${others} is not keep or error`)
+    const result = await site.precompressAssets({dir: args.dir, quality: args.quality === undefined ? undefined : Number(args.quality), extensions: list(args.extensions),
+      gzipFallback: list(args['gzip-fallback']), others: others as 'keep' | 'error' | undefined})
+    console.log(`${args.dir}: ${result.files.length} files, ${result.bytes} → ${result.brotli} B; uploads ${kib(result.upload)} for ${kib(result.bytes)} as built (${result.br}, ${result.identity})`)
     return 0
   }
   const config = await site.loadSiteConfig(typeof args.config === 'string' ? args.config : undefined)
@@ -137,10 +149,12 @@ async function main() {
     const interactions = args.interact === undefined ? options.interactions
       : args.interact === true || args.interact === 'default' ? {...(options.interactions && !Array.isArray(options.interactions) && typeof options.interactions === 'object' ? options.interactions : {})}
       : JSON.parse(/^\s*[[{]/.test(String(args.interact)) ? String(args.interact) : readFileSync(String(args.interact), 'utf8'))
-    const report = await site.measureSite({...options, interactions, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
+    const stages = args.stages === undefined ? options.stages : JSON.parse(/^\s*[[{]/.test(String(args.stages)) ? String(args.stages) : readFileSync(String(args.stages), 'utf8'))
+    const report = await site.measureSite({...options, interactions, pages, ...(stages ? {stages: Array.isArray(stages) ? stages : [stages]} : {}), runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
       ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel, serveOptions}),
       onPage: (row: import('../../scripts/phone-perf.mjs').PageMeasure) => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests${
-        row.interactions ? row.interactions.map(step => `\n  ${step.name}: latency p95 ${step.latencyP95} ms (max ${step.latencyMax}), frame gap p95 ${step.frameGapP95} ms, blocking ${step.blockingMs} ms${step.failed ? `, ${step.failed} failed: ${step.error}` : ''}`).join('') : ''}`)})
+        row.stages ? Object.entries(row.stages).map(([name, stage]) => `\n  stage ${name}: ${stage.ms} ms (${stage.reached}/${row.runs})`).join('') : ''}${
+        row.interactions ? row.interactions.map(step => `\n  ${step.name}: latency p95 ${step.latencyP95} ms (max ${step.latencyMax}), frame gap p95 ${step.frameGapP95} ms, blocking ${step.blockingMs} ms${step.untilMs !== undefined ? `, until ${step.untilMs} ms` : ''}${step.failed ? `, ${step.failed} failed: ${step.error}` : ''}`).join('') : ''}`)})
     print(report.issues)
     if (typeof args.json === 'string') (await import('node:fs')).writeFileSync(args.json, JSON.stringify(report.measures, null, 2) + '\n')
     console.log(`perf: ${report.measures.length} pages, ${report.issues.length} issues`)
@@ -156,11 +170,17 @@ async function main() {
     const smoke = config.smoke ?? {}
     const routes = smoke.routes ?? config.routes
     if (!routes?.length) throw new Error('orbcraft-site smoke: no routes (smoke.routes or routes in site.config)')
-    const report = await site.runSmoke({...smoke, routes, ...(args.origin ? {origin: String(args.origin)} : {dir, vercel, ...(args.static ? {serve: 'static'} : {}), serveOptions: {...smoke.serveOptions, ...serveOptions}}),
+    // 0.25.0: --baseline [dir] (default the configuration's smoke.baseline.dir, else .local/baseline), --update-baseline.
+    const configured = smoke.baseline
+    const baselineDir = typeof args.baseline === 'string' ? args.baseline : configured?.dir ?? (args.baseline || args['update-baseline'] ? '.local/baseline' : undefined)
+    const baseline = baselineDir === undefined ? undefined : {...configured, dir: (await import('node:path')).resolve(config.root, baselineDir), ...(args['update-baseline'] ? {update: true} : {})}
+    const report = await site.runSmoke({...smoke, routes, ...(baseline ? {baseline} : {}), ...(args.origin ? {origin: String(args.origin)} : {dir, vercel, ...(args.static ? {serve: 'static'} : {}), serveOptions: {...smoke.serveOptions, ...serveOptions}}),
       screenshots: args.shots ? String(args.shots) : smoke.screenshots,
-      onPage: (page: {problems: string[]; viewport: string; path: string; ms: number}) => console.log(`${page.problems.length ? 'FAIL' : 'ok  '} ${page.viewport} ${page.path} (${page.ms} ms)`)})
+      onPage: (page: {problems: string[]; viewport: string; path: string; ms: number; baseline?: {status: string; diff?: {ratio: number}}}) => console.log(`${page.problems.length ? 'FAIL' : 'ok  '} ${page.viewport} ${page.path} (${page.ms} ms)${
+        page.baseline ? `, baseline ${page.baseline.status}${page.baseline.diff ? ` (${pct(page.baseline.diff.ratio)} differ)` : ''}` : ''}`)})
     if (report.problems.length) console.error(report.problems.join('\n'))
     if (report.closed?.killed) console.warn('the browser did not close in time; its process tree was ended')
+    if (report.baselines) console.log(`baseline ${baseline!.dir}: ${Object.entries<string[]>(report.baselines).filter(([, views]) => views.length).map(([status, views]) => `${views.length} ${status}`).join(', ') || 'no views'}`)
     console.log(`smoke: ${report.pages.length} page loads, ${report.problems.length} problems`)
     return report.ok ? 0 : 1
   }

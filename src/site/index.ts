@@ -9,8 +9,10 @@ export {compileVercelSource, dataFolders, formatVercelJson, HASHED_NAME, IMMUTAB
 export {buildInputs, checkVercelIgnore, ignoredBy, parseIgnore, type BuildInput, type IgnoreRule, type VercelIgnoreOptions} from './ignore'
 export {COMPRESSIBLE_TYPES, CONTENT_TYPES, contentTypeOf, serveSite, storedAs, serveStatic, serveVercel, staticRouter, vercelRouter, type ServedSite, type ServeSiteOptions, type ServeStaticOptions, type ServeVercelOptions, type OnTheFlyCompression, type ServeCommonOptions, type ServeEncoding, type SiteRequest, type SiteRoute,
   type SiteRouter, type StaticRouterOptions} from './serve'
-export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeCheck, type SmokeOptions, type SmokeBrowser, type SmokePage, type SmokePageResult, type SmokeReport,
+export {runSmoke, SMOKE_CHECKS, SMOKE_VIEWPORTS, smokeName, type PerfModule, type SmokeBaseline, type SmokeCheck, type SmokeOptions, type SmokeBrowser, type SmokePage, type SmokePageResult, type SmokeReport,
   type SmokeRoute, type SmokeShot, type SmokeViewport, type SmokeVisit} from './smoke'
+export {baselineProblem, compareImages, compareWithBaseline, decodePng, diffImage, encodePng, type BaselineCompareOptions, type BaselineResult, type BaselineStatus, type ImageDiff,
+  type ImageDiffOptions, type RgbaImage} from './baseline'
 export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} from './interact'
 export {checkNamesOnly, NAMES_ONLY_FIELDS, namesOnlyAudit, type NamesOnlyOptions} from './names'
 export {checkLicensing, licensingTemplate, type LicensingCheckOptions, type LicensingRecord, type LicensingSource, type RobotsResult} from './licensing'
