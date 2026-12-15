@@ -431,3 +431,51 @@ export async function measureInteractions(page: InteractionPage, options: Measur
   for (const step of options.steps ?? DEFAULT_INTERACTIONS) out.push(await timeInteraction(page, step, {box, settleMs: options.settleMs}))
   return out
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Steps by page (0.27.0, megacity)
+
+/** What one page's steps are described as: true for the default steps, the steps, or the map they act on with them. */
+export type InteractionsSpec = boolean | readonly InteractionStep[] | MeasureInteractionsOptions
+/**
+ * 0.27.0: steps by page. The keys are page paths (`/`, `/map`), or patterns in which `*` stands for any run of
+ * characters (`/entries/*`), or `*` alone for the rest; the value is one page's steps as `InteractionsSpec` gives them, or
+ * `false` for a page that takes none (a text page without a canvas). A page matching no key takes none. The
+ * most specific match wins: the page's own path, else the pattern with the most literal characters. `map` and
+ * `settleMs` beside the keys are defaults for the specs that do not set their own.
+ */
+export type InteractionsByPage = {readonly [page in `/${string}` | '*']?: InteractionsSpec | null} & {readonly map?: string; readonly settleMs?: number}
+/** What `measurePages({interactions})`, a site's `perf.interactions` and `--interact` take: one description for every page, or by page. */
+export type InteractionsConfig = InteractionsSpec | InteractionsByPage
+
+/** Whether a configuration is by page: an object (not a list) with a key that is a path (`/…`) or `*`. */
+export function interactionsByPage(config: InteractionsConfig | null | undefined): config is InteractionsByPage {
+  return !!config && typeof config === 'object' && !Array.isArray(config) && Object.keys(config).some(key => key === '*' || key.startsWith('/'))
+}
+const patternMatch = (pattern: string, text: string): boolean =>
+  new RegExp(`^${pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(text)
+
+/**
+ * The steps to time on one page, as `measureInteractions` takes them, or null when it takes none. Without a by-page
+ * configuration every page takes the same (as before 0.27.0); `false`, null and undefined are none. `page` is a path as
+ * written in `pages`; a query or fragment is also tried without.
+ */
+export function interactionsFor(config: InteractionsConfig | null | undefined, page: string): MeasureInteractionsOptions | null {
+  const spec = (value: InteractionsSpec | null | undefined): MeasureInteractionsOptions | null =>
+    !value ? null : value === true ? {} : Array.isArray(value) ? {steps: value as readonly InteractionStep[]} : value as MeasureInteractionsOptions
+  if (!interactionsByPage(config)) return spec(config as InteractionsSpec | null | undefined)
+  const candidates = [page, page.replace(/[?#].*$/, '')]
+  let best: {key: string; score: number} | null = null
+  for (const key of Object.keys(config)) {
+    if (key !== '*' && !key.startsWith('/')) continue
+    const exact = candidates.includes(key)
+    if (!exact && !patternMatch(key, candidates[candidates.length - 1]) && !patternMatch(key, candidates[0])) continue
+    // The page's own path beats any pattern; among patterns, more literal characters beat fewer (`*` alone is last).
+    const score = exact ? Infinity : key.replace(/\*/g, '').length
+    if (!best || score > best.score) best = {key, score}
+  }
+  const chosen = best ? spec((config as Record<string, InteractionsSpec | null>)[best.key]) : null
+  if (!chosen) return null
+  const defaults = config as {map?: string; settleMs?: number}
+  return {...(defaults.map !== undefined ? {map: defaults.map} : {}), ...(defaults.settleMs !== undefined ? {settleMs: defaults.settleMs} : {}), ...chosen}
+}
