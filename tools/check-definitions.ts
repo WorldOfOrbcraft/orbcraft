@@ -79,6 +79,13 @@ const rules: Rule[] = [
     home: ['src/content/names.ts'],
     hint: "NAME_STANDING_LABELS / NAME_VERIFICATION_LABELS (or nameStandingLabel / nameVerificationLabel with a registry) from 'content/names'",
   },
+  // 0.25.0 lib-content-0250: the reader table of claim natures lives beside them (ClaimBadge had its own).
+  {
+    name: 'claim nature label table',
+    pattern: /\billustrative:\s*(?:\{en:\s*)?'[Ii]llustrative'/,
+    home: ['src/content/names.ts'],
+    hint: "CLAIM_NATURE_LABELS (or claimNatureLabel with a registry) from 'content/names'",
+  },
   // 0.24.0 lib-physics: one Stefan–Boltzmann constant and one quaternion rotation for orbcraft/physics.
   {
     name: 'Stefan–Boltzmann constant',

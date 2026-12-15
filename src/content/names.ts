@@ -1,6 +1,6 @@
 import {relabelled, type ContentRegistry} from './registry'
 import {localizedOptional} from './evidence'
-import type {ContentEntity, LocalizedText, NameRecord, NameStanding, NameVerification} from './types'
+import type {ClaimNature, ContentEntity, LocalizedText, NameRecord, NameStanding, NameVerification} from './types'
 
 /** Name standings, the best attested first. */
 export const NAME_STANDINGS: readonly NameStanding[] = ['original', 'official', 'published', 'customary', 'editorial']
@@ -38,6 +38,23 @@ export function nameStandingLabel(standing: string, language: keyof LocalizedTex
  */
 export function nameVerificationLabel(verification: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
   return localizedOptional(relabelled((NAME_VERIFICATION_LABELS as Record<string, LocalizedText | undefined>)[verification], registry?.relabel?.nameVerifications?.[verification]), language) ?? verification
+}
+/**
+ * How each `Claim.nature` reads (0.25.0, open-worlds): scientific data, the work's own setting (editorial) and
+ * illustration kept apart for a reader. The one table beside `NAME_STANDING_LABELS`; `ClaimBadge` of
+ * `./react/content` shows it. A site's own words go through `ContentProfile.relabel.claimNatures`.
+ */
+export const CLAIM_NATURE_LABELS: Record<ClaimNature, LocalizedText> = {
+  scientific: {en: 'Scientific', zh: '科学'},
+  editorial: {en: 'Editorial', zh: '编辑设定'},
+  illustrative: {en: 'Illustrative', zh: '示意'},
+}
+/**
+ * The label of a claim nature in a language (0.25.0): a profile's wording (`ContentProfile.relabel.claimNatures`),
+ * else `CLAIM_NATURE_LABELS`, else the id.
+ */
+export function claimNatureLabel(nature: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
+  return localizedOptional(relabelled((CLAIM_NATURE_LABELS as Record<string, LocalizedText | undefined>)[nature], registry?.relabel?.claimNatures?.[nature]), language) ?? nature
 }
 const RANK = new Map<string, number>(NAME_STANDINGS.map((standing, i) => [standing, i]))
 /** A BCP 47 tag as far as its shape goes: `en`, `zh-Hans`, `zh-Hant-TW`, `x-fan`. */

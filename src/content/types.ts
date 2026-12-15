@@ -91,7 +91,9 @@ export interface Dating {id: string; label: LocalizedText; time: AgeInterval; ve
  */
 export type Calendar =
   | {id: string; kind: 'scaled'; label: LocalizedText; unit: LocalizedText; factor: number; digits?: number}
-  | {id: string; kind: 'year-count'; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset: number; noYearZero?: boolean; gregorianDays?: boolean}
+  | {id: string; kind: 'year-count'; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset: number; noYearZero?: boolean; gregorianDays?: boolean
+    /** 0.25.0: `false` writes years without digit groups ("1000 AS", not "1,000 AS"). Default grouped. */
+    grouping?: boolean}
   | OrdinalCalendar
 /**
  * Eras that have an order and no years (0.17.0): the five ages of the Gods' Time, "before the
@@ -143,8 +145,11 @@ export interface ClaimLink {
   table?: string
   figure?: string
   quote?: string
-  /** 0.17.0: where in the source, for sources that have no pages (a game, a wiki page, a map sheet). */
-  locator?: CitationLocator
+  /**
+   * 0.17.0: where in the source, for sources that have no pages (a game, a wiki page, a map sheet). 0.25.0: or a
+   * one-line string ("Map of Runeterra, Piltover"), read as a `note` locator (`citationLocator`).
+   */
+  locator?: CitationLocatorInput
 }
 /**
  * Where a thing is found in a source, without a claim (0.19.0): the one-line pointer of a
@@ -154,10 +159,11 @@ export interface ClaimLink {
  */
 export interface SourcePointer {
   source: string
-  locator?: CitationLocator
+  /** Where in the source; a string is the one-line shorthand (0.25.0, see `CitationLocatorInput`). */
+  locator?: CitationLocatorInput
 }
-/** Built-in locator kinds (0.17.0); profiles add others (`ContentProfile.locatorKinds`). */
-export type KnownLocatorKind = 'book' | 'game' | 'page' | 'url' | 'map'
+/** Built-in locator kinds (0.17.0, `note` 0.25.0); profiles add others (`ContentProfile.locatorKinds`). */
+export type KnownLocatorKind = 'book' | 'game' | 'page' | 'url' | 'map' | 'note'
 /**
  * Where in a work a claim is found (0.17.0), by kind: `book` volume/part/chapter/section/page,
  * `game` area/quest/item (and `version`), `page` a web or wiki page `title` with its `revision`
@@ -187,6 +193,12 @@ export interface CitationLocator {
   checked?: boolean
   extra?: Record<string, string>
 }
+/**
+ * A locator as a pack stores it (0.25.0): the object, or a one-line string, the shorthand of a site whose pointers are
+ * free text ("ch. 14", "Map of Runeterra, Piltover"). A string reads as `{kind: 'note', text: {en: string}}` in every
+ * language (`citationLocator`); the pack keeps the string as written.
+ */
+export type CitationLocatorInput = CitationLocator | string
 /** Scientific data, authored settings and illustrative material stay distinct. */
 export type ClaimNature = 'scientific' | 'editorial' | 'illustrative'
 export type Confidence = 'high' | 'medium' | 'low' | 'contested'
@@ -409,7 +421,9 @@ export interface WorldFrame {
  *   ([lon, lat] degrees on the parent): plane point `origin` (default [0, 0]) is the centre, a
  *   plane unit is `metresPerUnit` metres on the ground at the centre (the scale), and the plane's
  *   +y axis points at `rotation` degrees clockwise from north (default 0). Distances use the
- *   parent's `radiusM`.
+ *   parent's `radiusM`. 0.25.0 (dune): `unitsPerDegree` in place of `metresPerUnit` gives the scale
+ *   in degrees of arc (a plane unit is 1/`unitsPerDegree` of a degree of arc from the centre), so a
+ *   chart of a sphere whose radius is unknown is a link too; no radius is read.
  * - `affine`: a plane child in a plane parent: the child's [0, 0] is at `origin` of the parent, a
  *   child unit is `scale` parent units, and the child's axes are turned `rotation` degrees
  *   counter-clockwise (default 0).
@@ -424,7 +438,8 @@ export interface WorldFrame {
  *   needed. Longitudes wrap round `centralMeridian`; Mercator has no counterpart at the poles.
  */
 export type FrameLink =
-  | {kind: 'local-plane'; projection: 'azimuthal-equidistant' | 'orthographic' | 'azimuthal-equal-area' | 'stereographic' | 'gnomonic'; center: LonLat; origin?: LonLat; metresPerUnit: number; rotation?: number}
+  | ({kind: 'local-plane'; projection: 'azimuthal-equidistant' | 'orthographic' | 'azimuthal-equal-area' | 'stereographic' | 'gnomonic'; center: LonLat; origin?: LonLat; rotation?: number}
+    & ({metresPerUnit: number; unitsPerDegree?: undefined} | {unitsPerDegree: number; metresPerUnit?: undefined}))
   | {kind: 'cylindrical'; projection: 'equirectangular' | 'mercator' | 'equal-area' | 'miller'; standardParallel?: number; centralMeridian?: number; origin?: LonLat; unitsPerDegree?: number}
   | {kind: 'affine'; origin: LonLat; scale: number; rotation?: number}
   | {kind: 'body'}
@@ -645,8 +660,16 @@ export interface ContentPack {
  * record `note`, placement `note`, quoted claims) and any name, title, label, alias or text
  * attribute longer than one line of `maxLine` characters (default 80) or with a line break.
  * Claim statements may be longer (notes on how the map was drawn) but must be one line.
+ *
+ * 0.25.0 (sagan4), stricter by default: events (a chronicle) and lineage trees are reported, a
+ * name, title or label that reads like a sentence (`readsLikeSentence`) is reported, and an
+ * object attribute must be a text by language (its keys language tags: a `{note: …}` is not).
+ * `allow` lifts each of these: `allow: ['events', 'trees', 'sentences', 'attribute-objects']` is
+ * the 0.24 policy.
  */
-export interface PackTextPolicy {mode: 'names-only'; maxLine?: number}
+export interface PackTextPolicy {mode: 'names-only'; maxLine?: number; allow?: readonly NamesOnlyAllowance[]}
+/** What a names-only policy may let through that 0.25.0 forbids by default (`PackTextPolicy.allow`). */
+export type NamesOnlyAllowance = 'events' | 'trees' | 'sentences' | 'attribute-objects'
 /**
  * Marks a pack whose items are carried to be listed, searched, placed and dated, without their
  * evidence and long text. Nothing follows from what such an item lacks: an empty `claims` list

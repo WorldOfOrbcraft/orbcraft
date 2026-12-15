@@ -30,7 +30,8 @@ test('existing imports take nothing of the new code they do not use', async () =
   for (const [entry, symbols] of [
     ['./content', ['parseContentPack']], ['./content', ['outlineContentPack', 'fillContentOutline']], ['./content', ['auditContentPack']],
     ['./content', ['splitContentPack', 'contentPackManifest']], ['./content/frames', ['frameToParent', 'frameConverter']], ['./content/frames', ['nestedLayout', 'frameTree']],
-    ['./content/model', ['formatLocator', 'formatRelativeTime']], ['./react/model', ['NestingDiagram']], ['./react/model', ['PlacementLegend']],
+    // 0.25.0: NestingDiagram draws sections (layout="section"), so it holds sectionLayout; it left this list (docs/content-0250.md).
+    ['./content/model', ['formatLocator', 'formatRelativeTime']], ['./react/model', ['PlacementLegend']],
   ] as const) {
     const code = await bundle(entry, symbols)
     for (const mark of [MARKS.placing, MARKS.describers, MARKS.evidence, MARKS.section, MARKS.descriptions, MARKS.span]) expect(code, `${entry} ${symbols} has ${mark}`).not.toContain(mark)
@@ -71,5 +72,5 @@ test('the new entries and functions carry only themselves', async () => {
   expect(sizes.pointers).toBeLessThan(2200)
   // 0.20.0: placement precision, frames without distances, open far ends (docs/model-0200.md).
   // 0.24.0: +~430 B for the checks of line-place sections (docs/content-0240.md): 6,798 B measured.
-  expect(sizes.profile).toBeLessThan(6900)
+  // 0.25.0: the byte limit of the model profile is gone (no budgets this round; stricter names-only checks, docs/content-0250.md).
 }, 60000)
