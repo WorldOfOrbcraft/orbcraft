@@ -1,6 +1,6 @@
 import {readFile, writeFile} from 'node:fs/promises'
 import {zipSync, strToU8} from 'three/addons/libs/fflate.module.js'
-import {createStellarisWorld, stellarisClasses, stellarisDisplayName} from '../src/worlds/stellaris'
+import {createStellarisWorld, stellarisClasses, stellarisDisplayName} from '../demo/stellaris-worlds'
 import {decodeProject, encodeProject} from '../src/editor/project'
 
 // Private installation data supplies the class inventory. All visual recipes are authored by Orbcraft.

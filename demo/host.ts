@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import {PlanetObject, createAtmosphere} from '../src/three'
 import {mountModules} from '../src'
 import {tiles3DModule} from '../src/integrations/tiles'
-import {worldPacks} from '../src/worlds'
+import {worldPacks} from './world-packs'
 const host = document.getElementById('host')!, renderer = new THREE.WebGLRenderer({antialias: true}), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, .01, 100)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); host.appendChild(renderer.domElement); camera.position.set(0, 1, 7); camera.lookAt(0, 0, 0)
 const bodies = worldPacks.slice(0, 2).map((pack, i) => {const project = pack.create(), body = new PlanetObject(project.planet); body.setTerrain(project.terrain); body.setVectors(project.layers); body.position.x = i ? 1.4 : -1.4; const air = createAtmosphere(i ? '#f5b77a' : '#70b9ef'); body.add(air); scene.add(body); return body})

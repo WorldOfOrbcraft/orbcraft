@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {createStellarisWorld, stellarisClasses, stellarisDisplayName, stellarisLocales, type StellarisClassId, type StellarisLocale} from '../src/worlds'
+import {createStellarisWorld, stellarisClasses, stellarisDisplayName, stellarisLocales, type StellarisClassId, type StellarisLocale} from './stellaris-worlds'
 import {createStellarisGeometry, createStellarObject, PlanetObject} from '../src/three'
 import {createGasPlanet, createGasRenderer, type GasPlanet} from '../src/procedural'
 import {resolveQuality, type QualityPreset} from '../src/core/quality'

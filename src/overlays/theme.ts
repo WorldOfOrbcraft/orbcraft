@@ -85,7 +85,7 @@ const darkScientificDark: MapTheme = {
   name: 'darkScientific', scheme: 'dark',
   background: '#0b1118', ocean: '#102c43',
   sphere: line('#4c7185', 0),
-  graticule: {...line('#4c7185', 0.6), label: label(`10px ${SANS}`, '#9fb8c7', '#0b1118', 3)},
+  graticule: {...line('#4c7185', 0.6), label: label(`10px ${SANS}`, '#9fb8c7', '#102c43', 3)},
   region: {
     land: '#6f8f6a', water: '#28506e', stroke: line('rgba(20,25,30,.75)', 0.8), group: line('rgba(20,25,30,.9)', 1.6),
     fillOpacity: 0.75, selected: line('#ffd166', 2), hovered: line('rgba(20,25,30,.75)', 1.28),
@@ -98,7 +98,7 @@ const darkScientificDark: MapTheme = {
   point: {fill: '#6ddab1', stroke: '#d5f7e8', countColor: '#071c18', font: '10px sans-serif', radius: 5, selectedRadius: 8, clusterRadius: 9, selected: '#ffd166'},
   line: {river: line('#6aa9d8', 1.4), road: line('#c9b48a', 1, [4, 3]), ridge: line('#8d7b66', 1.2)},
   route: {color: '#f2b05e', footprint: '#e5654b'},
-  scaleBar: {stroke: '#f4f1e8', fill: 'rgba(11,17,24,.7)', text: label(`11px ${SANS}`, '#f4f1e8', '#0b1118', 3)},
+  scaleBar: {stroke: '#f4f1e8', fill: 'rgba(11,17,24,.7)', text: label(`11px ${SANS}`, '#f4f1e8', '#102c43', 3)},
   vector: {selected: '#ffe0a0', label: label(`12px ${SANS}`, '#f3f0df', '#102c43', 0)},
 }
 
@@ -292,7 +292,15 @@ export function mapThemes(): Readonly<Record<ThemePreset, Readonly<Record<ColorS
     vector: {selected: '#c2410c', label: {fill: '#17232c', halo: '#f2f5f7', haloWidth: 0}},
   }
 
-  const make = (...parts: MapThemeOverride[]): MapTheme => mergeTheme(darkScientificDark, ...parts)
+  // One halo colour and width for every kind of label of a theme, and one ring for what is selected: the variables
+  // `--oc-map-halo`, `--oc-map-halo-width` and `--oc-map-selected` each stand for them all.
+  const make = (...parts: MapThemeOverride[]): MapTheme => {
+    const t = mergeTheme(darkScientificDark, ...parts), halo = t.label.place.halo, width = t.label.place.haloWidth
+    t.label.region.halo = t.label.line.halo = t.graticule.label.halo = t.scaleBar.text.halo = halo
+    t.label.region.haloWidth = t.label.line.haloWidth = width
+    t.point.selected = t.region.selected.stroke
+    return t
+  }
   return cached = {
     parchment: {light: make(parchmentLight), dark: make(parchmentLight, parchmentDark)},
     darkScientific: {light: make(darkScientificLight), dark: darkScientificDark},
@@ -372,15 +380,16 @@ const VARIABLES: readonly [name: string, get: (t: MapTheme) => string, set: (t: 
   ['--oc-map-land', t => t.region.land, (t, v) => {t.region.land = v}],
   ['--oc-map-stroke', t => t.region.stroke.stroke, (t, v) => {t.region.stroke.stroke = v}],
   ['--oc-map-graticule', t => t.graticule.stroke, (t, v) => {t.graticule.stroke = v}],
-  ['--oc-map-label', t => t.label.place.fill, (t, v) => {t.label.place.fill = t.label.region.fill = t.label.line.fill = t.vector.label.fill = v}],
-  ['--oc-map-halo', t => t.label.place.halo, (t, v) => {t.label.place.halo = t.label.region.halo = t.label.line.halo = t.vector.label.halo = t.graticule.label.halo = t.scaleBar.text.halo = v}],
-  ['--oc-map-selected', t => t.region.selected.stroke, (t, v) => {t.region.selected.stroke = t.point.selected = t.vector.selected = v}],
+  ['--oc-map-label', t => t.label.place.fill, (t, v) => {t.label.place.fill = t.label.region.fill = t.label.line.fill = v}],
+  ['--oc-map-halo', t => t.label.place.halo, (t, v) => {t.label.place.halo = t.label.region.halo = t.label.line.halo = t.graticule.label.halo = t.scaleBar.text.halo = v}],
+  ['--oc-map-selected', t => t.region.selected.stroke, (t, v) => {t.region.selected.stroke = t.point.selected = v}],
   ['--oc-map-hovered', t => t.region.hovered.stroke, (t, v) => {t.region.hovered.stroke = v}],
   // Added in 0.27.0, by the same prefix.
   ['--oc-map-water', t => t.region.water, (t, v) => {t.region.water = v}],
   ['--oc-map-sphere', t => t.sphere.stroke, (t, v) => {t.sphere.stroke = v}],
   ['--oc-map-group', t => t.region.group.stroke, (t, v) => {t.region.group.stroke = v}],
-  ['--oc-map-graticule-label', t => t.graticule.label.fill, (t, v) => {t.graticule.label.fill = t.scaleBar.text.fill = v}],
+  ['--oc-map-graticule-label', t => t.graticule.label.fill, (t, v) => {t.graticule.label.fill = v}],
+  ['--oc-map-scale-text', t => t.scaleBar.text.fill, (t, v) => {t.scaleBar.text.fill = v}],
   ['--oc-map-label-region', t => t.label.region.fill, (t, v) => {t.label.region.fill = v}],
   ['--oc-map-label-line', t => t.label.line.fill, (t, v) => {t.label.line.fill = v}],
   ['--oc-map-point', t => t.point.fill, (t, v) => {t.point.fill = v}],
