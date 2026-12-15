@@ -1,10 +1,15 @@
 import * as THREE from 'three'
 import {lcg} from '../core/random'
 import {resolveQuality, type QualityOptions} from '../core/quality'
-import type {StellarisGeometryRecipe} from './recipes'
+import type {LocalModelRecipe} from './recipes'
 
-/** Planet-local model in metres. The host controls scene scale and lighting. */
-export function createStellarisGeometry(recipe: StellarisGeometryRecipe, seed: number, quality?: QualityOptions) {
+export type {LocalModelRecipe}
+
+/**
+ * Planet-local model in metres: a ring segment, station, ship, irregular body, debris or rift from a recipe. The host controls
+ * scene scale and lighting. Carries no work data; the recipe is the host's.
+ */
+export function createLocalModel(recipe: LocalModelRecipe, seed: number, quality?: QualityOptions) {
   const group = new THREE.Group()
   group.name = recipe.shape
   const segments = resolveQuality(quality).sphereSegments
@@ -86,3 +91,6 @@ export function createStellarisGeometry(recipe: StellarisGeometryRecipe, seed: n
     materials.clear()
   }})
 }
+
+/** @deprecated 0.27.0: renamed `createLocalModel` (same implementation). Removed in 0.28. */
+export const createStellarisGeometry = createLocalModel
