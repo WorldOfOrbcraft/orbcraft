@@ -12,6 +12,7 @@ export {drawPlaneRegions, warmPlaneRegionPaths} from './regionDraw'
 export {featurePaths, warmFeaturePaths, type FeaturePathOptions, type WarmFeatureOptions} from './featurePaths'
 export * from './pick'
 export {borderClasses, borderKinds, type RegionBorderStyle} from './borderClasses'
+export {auditRegionCoverage, type RegionCoverage, type RegionCoverageIssue, type RegionCoverageOptions} from './regionCoverage'
 export {conicConformalFrame, conicEqualAreaFrame, conicEquidistantFrame} from '../core/framesConic'
 export {transverseMercatorFrame} from '../core/framesTransverse'
 

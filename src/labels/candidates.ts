@@ -106,6 +106,31 @@ export function pointLabelCandidates(x: number, y: number, width: number, height
   return out
 }
 
+/** Height of the box `placeMapLabels` places (14 px). */
+export const MAP_LABEL_HEIGHT = 14
+/**
+ * What `layoutLabels` needs to place as `placeMapLabels` does (0.26.0, traveller): a 4 px gap between labels and 2 px
+ * from the canvas's edges. `layoutLabels(requests, {...MAP_LABEL_LAYOUT, width, height, keepOut})`.
+ */
+export const MAP_LABEL_LAYOUT = {gap: 4, padding: 2} as const
+
+/**
+ * The four places of `placeMapLabels` for a label `width` pixels wide at `x`, `y` (0.26.0, traveller): the box 7 px
+ * right of the point and 8 px above it (cost 0), 10 px below it (1), then 7 px left of the point (2, 3), as box centres
+ * with those costs. With `MAP_LABEL_LAYOUT` and the labels in the order `placeMapLabels` gets them (one category, equal
+ * priority), `layoutLabels` places the same labels at the same places, so a page may switch engines first and change
+ * placements in a separate step; `createMapLabels().point(x, y, w, 14, text, {candidates: mapLabelCandidates})` takes it.
+ * `height` (default 14) stands in for the box's 14 px.
+ */
+export function mapLabelCandidates(x: number, y: number, width: number, height = MAP_LABEL_HEIGHT): Float64Array {
+  const out = new Float64Array(12)
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const left = x + (attempt < 2 ? 7 : -width - 7), top = y + (attempt & 1 ? 10 : -8)
+    out[3 * attempt] = left + width / 2; out[3 * attempt + 1] = top + height / 2; out[3 * attempt + 2] = attempt
+  }
+  return out
+}
+
 export interface LineLabelOptions {
   /** Pixels along the line between candidates (default the label's width, at least 16). */
   spacing?: number
