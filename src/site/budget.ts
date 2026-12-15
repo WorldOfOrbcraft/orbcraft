@@ -12,12 +12,17 @@
 
 import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs'
 import {join} from 'node:path'
+import {listFiles} from '../bundler/files'
 import {precompressedPathOf, precompressedPaths, type PrecompressedSide} from '../bundler/layout'
 import {compressedSize} from '../bundler/size'
+import {startsAsGzip} from '../data/gzip'
+import {COMPRESSIBLE_TYPES, contentTypeOf} from './serve'
 import type {SiteIssue} from './vercel'
 
 export type FirstScreenKind = 'js' | 'css' | 'html'
-export interface FirstScreenBudget {total?: number; js?: number; css?: number; html?: number; /** Any one file. */ file?: number}
+export interface FirstScreenBudget {total?: number; js?: number; css?: number; html?: number; /** Any one file. */ file?: number
+  /** 0.24.0: the data files of `FirstScreenOptions.data` (and the route's preloaded data), in all; not part of `total`. */
+  data?: number}
 export interface FirstScreenOptions {
   /**
    * How the first screen is found: `manifest` (Vite's `.vite/manifest.json`, written with `build.manifest: true`:
@@ -45,6 +50,12 @@ export interface FirstScreenOptions {
   preloads?: string
   /** More URL paths from the site's own data (an inline preload table); their static imports come too. */
   extra?: (context: {dist: string; html: string | null}) => Iterable<string>
+  /**
+   * 0.24.0: data the first screen fetches, reported apart from the scripts and styles (`report.data`, not in `total`):
+   * URL paths of the output, or patterns of them (`/\/data\/stars.*\.bin$/`). With `route`, the data the route
+   * preloads comes too. A path that is not in the output is a warning; a pattern that matches nothing an error.
+   */
+  data?: readonly (string | RegExp)[]
   /** Kinds counted; default js and css. `html` counts the page itself. */
   kinds?: readonly FirstScreenKind[]
   /**
@@ -58,6 +69,8 @@ export interface FirstScreenOptions {
   budget?: number | FirstScreenBudget
 }
 export interface FirstScreenFile {path: string; kind: FirstScreenKind; raw: number; size: number}
+/** 0.24.0: a data file of the first screen, sized as it is sent (see measureFirstScreen). */
+export interface FirstScreenDataFile {path: string; raw: number; size: number; /** How it is sent: a stored copy, compressed by the host, or as it is. */ sent: 'precompressed' | 'stored-gzip' | 'host' | 'raw'}
 export interface FirstScreenReport {
   from: 'manifest' | 'html'
   encoding: 'br' | 'gzip' | 'raw'
@@ -65,6 +78,9 @@ export interface FirstScreenReport {
   total: number
   byKind: Record<FirstScreenKind, number>
   budget: FirstScreenBudget
+  /** 0.24.0: the data files (`data`, the route's preloaded data), apart from `total`. */
+  data: FirstScreenDataFile[]
+  dataTotal: number
   issues: SiteIssue[]
   ok: boolean
 }
@@ -118,7 +134,7 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
   const manifestFile = join(dist, (options.manifest ?? '/.vite/manifest.json').slice(1))
   const from = options.from === 'html' || (options.from !== 'manifest' && !existsSync(manifestFile)) ? 'html' : 'manifest'
   const issues: SiteIssue[] = []
-  const wanted = new Set<string>()
+  const wanted = new Set<string>(), dataWanted = new Set<string>()
   const include = options.include ?? []
   const selectors = include.map(p => typeof p === 'string' ? p : new RegExp(p.source, p.flags.replace(/[gy]/g, '')))
   const matched = new Set<number>()
@@ -175,9 +191,10 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     try { rows = JSON.parse(readFileSync(join(dist, table.slice(1)), 'utf8')) } catch (error) {
       issues.push({checker: 'first-screen', severity: 'error', file: table, message: `route ${options.route}: the preload table cannot be read (${(error as Error).message}); build with ./bundler's routePreload`})
     }
-    const row = rows?.find(each => new RegExp(each.test).test(options.route!))
+    const row = rows?.find(each => new RegExp(each.test).test(options.route!)) as {modules?: string[]; styles?: string[]; data?: string[]} | undefined
     if (rows && !row) issues.push({checker: 'first-screen', severity: 'warning', file: table, message: `no preload row matches ${options.route}`})
     for (const url of [...row?.modules ?? [], ...row?.styles ?? []]) wanted.add(clean(url))
+    for (const url of row?.data ?? []) if (!/^(?:[a-z]+:)?\/\//i.test(url)) dataWanted.add(clean(url))
   }
   for (const url of options.extra?.({dist, html}) ?? []) wanted.add(url.startsWith('/') ? clean(url) : '/' + clean(url))
   // The static imports of every script, read from the files (the manifest lists them already; the html way does not).
@@ -192,6 +209,25 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     }
   }
   if (html !== null && (options.kinds ?? ['js', 'css']).includes('html')) wanted.add(htmlPath)
+  if (options.data?.length) {
+    // Patterns are tested on the URL paths of the output, a precompressed copy standing for the file it copies.
+    let output: string[] | null = null
+    const urls = () => output ??= [...new Set(listFiles(dist).map(path => {
+      const url = '/' + path
+      for (const folder of folders) {
+        const sides = precompressedPaths(folder)
+        for (const side of [sides.br, sides.identity]) if (url.startsWith(side + '/')) return folder + url.slice(side.length)
+      }
+      return url
+    }))]
+    for (const want of options.data) {
+      if (typeof want === 'string') { dataWanted.add(want.startsWith('/') ? clean(want) : '/' + clean(want)); continue }
+      const pattern = new RegExp(want.source, want.flags.replace(/[gy]/g, ''))
+      const found = urls().filter(url => pattern.test(url))
+      if (!found.length) issues.push({checker: 'first-screen', severity: 'error', message: `unmatched firstScreen.data: ${String(want)}`})
+      for (const url of found) dataWanted.add(url)
+    }
+  }
 
   const encoding = options.encoding ?? 'br'
   const kinds = new Set(options.kinds ?? ['js', 'css'])
@@ -213,6 +249,22 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     byKind[kind] += size
     total += size
   }
+  // Data as sent: the Brotli copy of the precompressed layout; a fallback stored gzip; else compressed as the host
+  // compresses (text, JSON, SVG: `COMPRESSIBLE_TYPES`) or as it is (`.bin` and other binary data is sent raw).
+  const data: FirstScreenDataFile[] = []
+  let dataTotal = 0
+  for (const path of [...dataWanted].sort()) {
+    const file = fileOf(path)
+    if (!file) { issues.push({checker: 'first-screen', severity: 'warning', file: path, message: 'first-screen data not in the output'}); continue }
+    const raw = statSync(file).size, br = encoding === 'br' ? at(path, 'br') : null
+    const bytes = br ? null : readFileSync(file)
+    const row: FirstScreenDataFile = br ? {path, raw, size: statSync(br).size, sent: 'precompressed'}
+      : startsAsGzip(bytes!.subarray(0, 3)) ? {path, raw, size: raw, sent: 'stored-gzip'}
+      : encoding !== 'raw' && COMPRESSIBLE_TYPES.test(contentTypeOf(path)) ? {path, raw, size: compressedSize(bytes!, {encoding}), sent: 'host'}
+      : {path, raw, size: raw, sent: 'raw'}
+    data.push(row)
+    dataTotal += row.size
+  }
   const budget: FirstScreenBudget = typeof options.budget === 'number' ? {total: options.budget} : options.budget ?? {total: FIRST_SCREEN_BUDGET}
   const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`
   if (budget.total !== undefined && total > budget.total) issues.push({checker: 'first-screen', severity: 'error', message: `first screen ${kb(total)} ${encoding} > budget ${kb(budget.total)}`})
@@ -220,7 +272,8 @@ export function measureFirstScreen(dist: string, options: FirstScreenOptions = {
     const limit = budget[kind]
     if (limit !== undefined && byKind[kind] > limit) issues.push({checker: 'first-screen', severity: 'error', message: `first-screen ${kind} ${kb(byKind[kind])} ${encoding} > budget ${kb(limit)}`})
   }
+  if (budget.data !== undefined && dataTotal > budget.data) issues.push({checker: 'first-screen', severity: 'error', message: `first-screen data ${kb(dataTotal)} > budget ${kb(budget.data)}`})
   if (budget.file !== undefined) for (const f of files) if (f.size > budget.file) issues.push({checker: 'first-screen', severity: 'error', file: f.path, message: `${kb(f.size)} ${encoding} > budget per file ${kb(budget.file)}`})
   if (!files.length && !issues.length) issues.push({checker: 'first-screen', severity: 'error', message: `no first-screen files found (${from})`})
-  return {from, encoding, files, total, byKind, budget, issues, ok: !issues.some(i => i.severity === 'error')}
+  return {from, encoding, files, total, byKind, budget, data, dataTotal, issues, ok: !issues.some(i => i.severity === 'error')}
 }

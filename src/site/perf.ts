@@ -5,6 +5,7 @@
 // numbers are comparable between sites and versions because the preset and the median are fixed. Node only.
 
 import type {InteractionStep} from '../perf/steps'
+import type {ServeCommonOptions} from './serve'
 import type {SiteIssue, VercelConfig} from './vercel'
 
 /** Upper limits of a page's medians; any unset is not checked. Milliseconds, kB (1,000 bytes as ./perf counts) and counts. */
@@ -92,13 +93,13 @@ async function loadMeasure(): Promise<PerfMeasureModule> {
  * Measures a built site (`dist`, served as `vercel` says) or a running one (`origin`) and checks the budgets. The
  * server it starts is closed before it resolves.
  */
-export async function measureSite(options: SitePerfOptions & {dist?: string; vercel?: VercelConfig; origin?: string; perf?: PerfMeasureModule; browser?: unknown; executablePath?: string; onPage?: (row: PerfMeasure) => void}): Promise<{measures: PerfMeasure[]; issues: SiteIssue[]; ok: boolean}> {
+export async function measureSite(options: SitePerfOptions & {dist?: string; vercel?: VercelConfig; /** 0.24.0: options of the server started (`compress: 3`). */ serveOptions?: Omit<ServeCommonOptions, 'port' | 'onRequest'>; origin?: string; perf?: PerfMeasureModule; browser?: unknown; executablePath?: string; onPage?: (row: PerfMeasure) => void}): Promise<{measures: PerfMeasure[]; issues: SiteIssue[]; ok: boolean}> {
   const perf = options.perf ?? await loadMeasure()
   let served: {origin: string; close(): Promise<void>} | null = null
   if (!options.origin) {
     if (!options.dist) throw new TypeError('measureSite: pass dist or origin')
     const {serveVercel} = await import('./serve')
-    served = await serveVercel({dir: options.dist, config: options.vercel})
+    served = await serveVercel({...options.serveOptions, dir: options.dist, config: options.vercel})
   }
   const browser = options.browser ?? await perf.launchBrowser(options.executablePath)
   try {

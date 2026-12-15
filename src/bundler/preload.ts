@@ -9,6 +9,12 @@
 // Build time, Node; the inline script it writes is 344 bytes and the table. Extension points: a route names its
 // chunks by name, by a pattern of the module id or by a function of the chunk; its data by URL or by a pattern of the
 // emitted assets; `transform` may rewrite the table (another CDN, a data file per locale) before it is written.
+//
+// 0.24.0 (docs/site-0240.md): data may also be taken from Vite's public folder by a pattern (`{public: /\.json$/}`,
+// nirn's outline under public/content), and a URL path given as it is is checked against the output (an emitted
+// asset or a public file): a rename that leaves the table pointing at nothing is reported at build time (`checkData`).
+
+import {listFiles} from './files'
 
 /** The parts of an output chunk and asset this reads, as Rollup, Rolldown and Vite give them. */
 interface OutputChunk {type: 'chunk'; fileName: string; name: string; isEntry: boolean; isDynamicEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: {importedCss?: Set<string>}}
@@ -28,9 +34,15 @@ export interface RoutePreload {
    * imports statically are left out (the page loads them already).
    */
   chunks?: readonly (string | RegExp | ((chunk: OutputChunk) => boolean))[]
-  /** Data to fetch: URL paths as they are (`/content/outline.json`), or a pattern of emitted asset file names (`/\.bin$/`). */
-  data?: readonly (string | RegExp)[]
+  /**
+   * Data to fetch: URL paths as they are (`/content/outline.json`), a pattern of emitted asset file names (`/\.bin$/`),
+   * or (0.24.0) `{public: pattern}`, a pattern of the paths of files in Vite's public folder (`content/outline.json`).
+   * A route may mix them: its first screen's `.bin` assets and the outline under public/ (lands-between).
+   */
+  data?: readonly RoutePreloadData[]
 }
+/** One data entry of a route (see RoutePreload.data). */
+export type RoutePreloadData = string | RegExp | {public: string | RegExp}
 
 /** One row of the table: the route's test and URL paths of its modules, stylesheets and data. */
 export interface RoutePreloadRow {
@@ -59,6 +71,14 @@ export interface RoutePreloadOptions {
   strict?: boolean
   /** Rewrites the table before it is written. */
   transform?: (rows: RoutePreloadRow[]) => RoutePreloadRow[]
+  /**
+   * 0.24.0: a data URL path given as it is (under `base`) that is neither an emitted asset nor a file of the public
+   * folder: `warn` (the default) warns at build time, `error` fails the build, false does not look. A `{public}` pattern
+   * that matches nothing is treated the same. Paths to another host (`https://…`) are not checked.
+   */
+  checkData?: 'warn' | 'error' | false
+  /** 0.24.0: the public folder; default Vite's `publicDir` (none when Vite has it off). */
+  publicDir?: string | false
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -73,8 +93,9 @@ export function routeTest(route: Pick<RoutePreload, 'path' | 'exact'>): string {
  * The preload table of a bundle (pure: the bundle is only read). Throws for a chunk name that matches nothing unless
  * `strict` is false.
  */
-export function routePreloadTable(bundle: Bundle, options: RoutePreloadOptions): RoutePreloadRow[] {
+export function routePreloadTable(bundle: Bundle, options: RoutePreloadOptions & {publicFiles?: readonly string[]; onMissingData?: (message: string) => void}): RoutePreloadRow[] {
   const base = (options.base ?? '/').replace(/\/?$/, '/')
+  const publicFiles = options.publicFiles ?? []
   const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
   const assets = Object.values(bundle).filter((item): item is OutputAsset => item.type === 'asset')
   const byFile = new Map(chunks.map(chunk => [chunk.fileName, chunk]))
@@ -102,8 +123,19 @@ export function routePreloadTable(bundle: Bundle, options: RoutePreloadOptions):
       found.forEach(chunk => visit(chunk.fileName))
     }
     for (const want of route.data ?? []) {
-      if (typeof want === 'string') data.push(want)
-      else for (const asset of assets) if (want.test(asset.fileName)) data.push(base + asset.fileName)
+      if (typeof want === 'string') {
+        data.push(want)
+        if (options.onMissingData && !/^(?:[a-z]+:)?\/\//i.test(want)) {
+          const at = want.split(/[?#]/)[0], file = at.startsWith(base) ? at.slice(base.length) : at.replace(/^\/+/, '')
+          if (!assets.some(asset => asset.fileName === file) && !publicFiles.includes(file)) options.onMissingData(`routePreload: route ${String(route.path)}: data ${want} is neither an emitted asset nor a file of the public folder`)
+        }
+      } else if (want instanceof RegExp) {
+        for (const asset of assets) if (want.test(asset.fileName)) data.push(base + asset.fileName)
+      } else {
+        const found = publicFiles.filter(file => typeof want.public === 'string' ? file === want.public.replace(/^\/+/, '') : want.public.test(file))
+        if (!found.length) options.onMissingData?.(`routePreload: route ${String(route.path)}: no file of the public folder matches ${String(want.public)}`)
+        for (const file of found) data.push(base + file)
+      }
     }
     return {test: routeTest(route), route: route.path instanceof RegExp ? route.path.source : route.path,
       modules: [...modules].map(file => base + file), styles: [...styles].map(file => base + file), data}
@@ -125,8 +157,8 @@ export function routePreloadScript(rows: readonly RoutePreloadRow[], options: Pi
 export interface RoutePreloadPlugin {
   name: string
   apply: 'build'
-  configResolved(config: {base?: string}): void
-  generateBundle: {order: 'post'; handler: (this: {emitFile(file: {type: 'asset'; fileName: string; source: string}): string}, options: unknown, bundle: Bundle) => void}
+  configResolved(config: {base?: string; publicDir?: string}): void
+  generateBundle: {order: 'post'; handler: (this: {emitFile(file: {type: 'asset'; fileName: string; source: string}): string; warn?(message: string): void; error?(message: string): never}, options: unknown, bundle: Bundle) => void}
   transformIndexHtml: {order: 'post'; handler: (html: string, context: {bundle?: Bundle}) => {tag: string; children: string; injectTo: 'head-prepend'}[] | undefined}
 }
 
@@ -142,15 +174,26 @@ export interface RoutePreloadPlugin {
  * ```
  */
 export function routePreload(options: RoutePreloadOptions): RoutePreloadPlugin {
-  let base = options.base
-  const settings = () => ({...options, base: base ?? '/'})
+  let base = options.base, publicDir = options.publicDir ?? false
+  let publicFiles: string[] | null = null
+  const settings = () => ({...options, base: base ?? '/', publicFiles: publicFiles ??= publicDir ? listFiles(publicDir) : []})
   return {
     name: 'orbcraft-route-preload',
     apply: 'build',
-    configResolved(config) { if (options.base === undefined && typeof config.base === 'string') base = config.base },
+    configResolved(config) {
+      if (options.base === undefined && typeof config.base === 'string') base = config.base
+      if (options.publicDir === undefined && config.publicDir) publicDir = config.publicDir
+    },
     generateBundle: {order: 'post', handler(_options, bundle) {
+      // The data is checked once per build, here, where the plugin context can warn or fail the build.
+      const check = options.checkData ?? 'warn'
+      const onMissingData = check === false ? undefined : (message: string) => {
+        if (check === 'error') { if (this.error) this.error(message); throw new Error(message) }
+        if (this.warn) this.warn(message); else console.warn(message)
+      }
+      const table = routePreloadTable(bundle, {...settings(), onMissingData})
       if (options.manifest === false) return
-      this.emitFile({type: 'asset', fileName: options.manifest ?? '.vite/route-preload.json', source: JSON.stringify(routePreloadTable(bundle, settings()), null, 2) + '\n'})
+      this.emitFile({type: 'asset', fileName: options.manifest ?? '.vite/route-preload.json', source: JSON.stringify(table, null, 2) + '\n'})
     }},
     transformIndexHtml: {order: 'post', handler(_html, context) {
       if (options.inline === false || !context.bundle) return undefined

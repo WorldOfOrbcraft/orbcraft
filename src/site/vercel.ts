@@ -41,7 +41,15 @@ export interface PrecompressedFolder {
    * otherwise `no-cache`. Default true for `/assets`, false for any other folder.
    */
   hashed?: boolean
+  /**
+   * 0.24.0: the folder's `Cache-Control` in place of the one `hashed` chooses (`public, max-age=0, must-revalidate`,
+   * `public, max-age=3600`). A hashed folder given one that is not immutable is no longer left out of the no-cache rule.
+   */
+  cacheControl?: string
 }
+
+/** 0.24.0: a data folder with a `Cache-Control` of its own (default `no-cache`). */
+export interface DataFolder {path: string; cacheControl?: string}
 
 export interface VercelSiteOptions {
   buildCommand?: string
@@ -65,13 +73,17 @@ export interface VercelSiteOptions {
    * that the upload holds no uncompressed copy. A subset of `extensions`. Default none.
    */
   gzipFallback?: readonly string[]
+  /** 0.24.0: precompressAssets `others` for every precompressed folder: `error` fails on a file it would not compress. */
+  others?: 'keep' | 'error'
   /** Other folders of hashed files, served as they are and cached immutable (`/fonts`). */
   hashed?: readonly string[]
   /**
    * Folders of data files fetched by the page (default `['/data']`): `no-cache`, and never answered by the
-   * single-page fallback, so a missing file is a 404 rather than the page's HTML with status 200.
+   * single-page fallback, so a missing file is a 404 rather than the page's HTML with status 200. 0.24.0: a folder
+   * may carry its own `cacheControl` (`{path: '/data', cacheControl: 'public, max-age=3600'}`); a folder that is also
+   * in `precompressed` gets one set of rules (its Brotli rules with that cache), not two (open-worlds #5).
    */
-  data?: readonly string[]
+  data?: readonly (string | DataFolder)[]
   /**
    * The single-page fallback to `/index.html`: true (the default) for every path outside the folders above;
    * a list of route patterns (`/entries/:id`, `/(en|zh)/(.*)`) for those only; false for none.
@@ -94,12 +106,16 @@ export const NO_CACHE = 'no-cache'
 const trim = (path: string) => '/' + path.replace(/^\/+|\/+$/g, '')
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** The precompressed folders of the options, normalised. */
-export function precompressedFolders(options: Pick<VercelSiteOptions, 'precompressed'>): Required<PrecompressedFolder>[] {
+export function precompressedFolders(options: Pick<VercelSiteOptions, 'precompressed'>): (Required<Omit<PrecompressedFolder, 'cacheControl'>> & Pick<PrecompressedFolder, 'cacheControl'>)[] {
   return (options.precompressed ?? ['/assets']).map(folder => {
-    const {path, hashed} = typeof folder === 'string' ? {path: folder, hashed: undefined} : folder
+    const {path, hashed, cacheControl} = typeof folder === 'string' ? {path: folder, hashed: undefined, cacheControl: undefined} : folder
     const at = trim(path)
-    return {path: at, hashed: hashed ?? at === '/assets'}
+    return {path: at, hashed: hashed ?? at === '/assets', ...(cacheControl ? {cacheControl} : {})}
   })
+}
+/** 0.24.0: the data folders of the options, normalised (default `/data`, `no-cache`). */
+export function dataFolders(options: Pick<VercelSiteOptions, 'data'>): Required<DataFolder>[] {
+  return (options.data ?? ['/data']).map(folder => typeof folder === 'string' ? {path: trim(folder), cacheControl: NO_CACHE} : {path: trim(folder.path), cacheControl: folder.cacheControl ?? NO_CACHE})
 }
 
 /**
@@ -117,24 +133,29 @@ export function vercelSiteConfig(options: VercelSiteOptions = {}): VercelConfig 
   const folders = precompressedFolders(options)
   const extensions = options.extensions ?? PRECOMPRESS_EXTENSIONS
   const hashed = (options.hashed ?? []).map(trim)
-  const data = (options.data ?? ['/data']).map(trim)
+  const dataList = dataFolders(options)
+  const data = dataList.map(folder => folder.path)
   const page = options.page ?? '/index.html'
   const rewrites: VercelRewrite[] = [], headers: VercelHeaderRule[] = []
+  // A folder both precompressed and data: one set of rules, with the data folder's cache unless the folder names one.
+  const cacheOf = (folder: ReturnType<typeof precompressedFolders>[number]) => folder.cacheControl
+    ?? dataList.find(each => each.path === folder.path)?.cacheControl ?? (folder.hashed ? IMMUTABLE : NO_CACHE)
   for (const folder of folders) {
-    const routes = vercelBrotliRoutes({path: folder.path, extensions, cacheControl: folder.hashed ? IMMUTABLE : NO_CACHE, gzipFallback: options.gzipFallback})
+    const routes = vercelBrotliRoutes({path: folder.path, extensions, cacheControl: cacheOf(folder), gzipFallback: options.gzipFallback})
     rewrites.push(...routes.rewrites)
     headers.push(...routes.headers)
   }
   for (const path of hashed) headers.push({source: `${path}/(.*)`, headers: [{key: 'Cache-Control', value: IMMUTABLE}]})
-  for (const path of data) headers.push({source: `${path}/(.*)`, headers: [{key: 'Cache-Control', value: NO_CACHE}]})
-  // Everything not under a hashed folder: the page at every route, unhashed folders, data.
-  const immutable = [...folders.filter(folder => folder.hashed).map(folder => folder.path), ...hashed]
-  headers.push({source: immutable.length ? `/((?!${immutable.map(path => escapeRegExp(path.slice(1)) + '/').join('|')}).*)` : '/(.*)', headers: [{key: 'Cache-Control', value: NO_CACHE}]})
+  for (const folder of dataList) if (!folders.some(each => each.path === folder.path)) headers.push({source: `${folder.path}/(.*)`, headers: [{key: 'Cache-Control', value: folder.cacheControl}]})
+  // Everything not under a folder with a cache of its own gets no-cache: the page at every route, unhashed folders.
+  const own = [...folders.filter(folder => cacheOf(folder) !== NO_CACHE).map(folder => folder.path), ...hashed,
+    ...dataList.filter(folder => folder.cacheControl !== NO_CACHE && !folders.some(each => each.path === folder.path)).map(folder => folder.path)]
+  headers.push({source: own.length ? `/((?!${own.map(path => escapeRegExp(path.slice(1)) + '/').join('|')}).*)` : '/(.*)', headers: [{key: 'Cache-Control', value: NO_CACHE}]})
   rewrites.push(...(options.rewrites ?? []))
   headers.push(...(options.headers ?? []))
   const spa = options.spa ?? true
   if (spa === true) {
-    const kept = [...folders.flatMap(folder => {const copies = precompressedPaths(folder.path); return [folder.path, copies.br, copies.identity]}), ...hashed, ...data]
+    const kept = [...new Set([...folders.flatMap(folder => {const copies = precompressedPaths(folder.path); return [folder.path, copies.br, copies.identity]}), ...hashed, ...data])]
     rewrites.push({source: kept.length ? `/((?!${kept.map(path => escapeRegExp(path.slice(1)) + '/').join('|')}).*)` : '/(.*)', destination: page})
   } else if (spa) for (const source of spa) rewrites.push({source, destination: page})
   const config: VercelConfig = {$schema: VERCEL_SCHEMA}
@@ -347,7 +368,10 @@ export interface LintVercelOptions {
    * file is requested as a browser would, and each answer checked. Without, only the rules are checked.
    */
   files?: Iterable<string>
-  /** URL paths that must answer with the page (the routes of the app); default `/`. */
+  /**
+   * URL paths that must answer with the page (the routes of the app); default `/`. 0.24.0: or with a prerendered page
+   * of their own (`/map.html` with `cleanUrls`, `/entry/x/index.html`), when the build has it.
+   */
   routes?: readonly string[]
   /** Folders of data files that must never be answered with the page; default `['/data']`. */
   data?: readonly string[]
@@ -423,8 +447,11 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
   const hashedName = options.hashedName ?? HASHED_NAME
   const brotli = {'accept-encoding': 'gzip, deflate, br, zstd'}, plain = {'accept-encoding': 'gzip, deflate'}
   for (const route of options.routes ?? ['/']) {
-    const answer = routeVercel(config, {path: route.split('?')[0], headers: brotli}, path => path === '/index.html' || exists(path))
-    if (answer.status !== 200 || answer.file !== '/index.html') add('error', `${route} does not answer with /index.html (${answer.status} ${answer.file ?? ''})`)
+    const path = route.split('?')[0]
+    const answer = routeVercel(config, {path, headers: brotli}, each => each === '/index.html' || exists(each))
+    // 0.24.0: a prerendered page of its own (`/map` → `/map.html` with cleanUrls, `/entry/x` → `/entry/x/index.html`) answers too.
+    const own = answer.file !== null && answer.file !== '/index.html' && candidates(config, path).includes(answer.file) && /\.html$/.test(answer.file)
+    if (answer.status !== 200 || (answer.file !== '/index.html' && !own)) add('error', `${route} does not answer with /index.html or a page of its own (${answer.status} ${answer.file ?? ''})`)
     if (/immutable/.test(answer.headers['cache-control'] ?? '')) add('error', `${route} (the page) is cached immutable`)
   }
   for (const folder of options.data ?? ['/data']) {
@@ -461,8 +488,13 @@ export function lintVercelConfig(config: VercelConfig, options: LintVercelOption
     group.paths.push(path)
   }
   for (const path of [...asked].sort()) {
-    const withBr = routeVercel(config, {path, headers: brotli}, exists)
-    const without = routeVercel(config, {path, headers: plain}, exists)
+    let withBr = routeVercel(config, {path, headers: brotli}, exists)
+    let without = routeVercel(config, {path, headers: plain}, exists)
+    // 0.24.0: with cleanUrls a page is asked for at its clean URL (`/map.html` redirects to `/map`, which serves it).
+    if (withBr.implicit === 'cleanUrls' && withBr.location) {
+      const at = withBr.location, clean = routeVercel(config, {path: at, headers: brotli}, exists)
+      if (clean.file === path) { withBr = clean; without = routeVercel(config, {path: at, headers: plain}, exists) }
+    }
     if (withBr.status !== 200) {
       fail(path, 'status', moved.has(path) ? `answer ${withBr.status}: moved by precompressAssets, but no rewrite serves the extension (pass the same extensions to both)` : `answer ${withBr.status}`)
       continue

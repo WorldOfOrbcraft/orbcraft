@@ -1,4 +1,5 @@
-import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel} from '../core/types'
+import {DEG, shorterTurn, wrapLongitude} from '../core/angles'
+import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type ZoomLimits} from '../core/types'
 import type {CameraController, CameraTransition} from './controller'
 
 // Gestures (0.17.0, #107): DOM events turned into calls on a `CameraController`, apart from any drawing. A gesture is a
@@ -343,7 +344,6 @@ export interface RotateGestureOptions {
 export function rotateGesture(options: RotateGestureOptions = {}): Gesture {
   const threshold = options.threshold ?? 8, modifier = options.dragModifier === undefined ? 'altKey' : options.dragModifier
   let angle = NaN, twisted = 0, turning = false
-  const DEG = 180 / Math.PI
   const twistOf = (pointers: ReadonlyMap<number, Pixel>) => {
     const it = pointers.values(), a = it.next().value!, b = it.next().value!
     return Math.atan2(b[1] - a[1], b[0] - a[0]) * DEG
@@ -372,11 +372,11 @@ export function rotateGesture(options: RotateGestureOptions = {}): Gesture {
       if (turning && pointers.size === 1 && pointers.has(event.pointerId)) {
         const box = context.input.getBoundingClientRect(), [x, y] = pointers.get(event.pointerId)!, cx = box.width / 2, cy = box.height / 2
         const delta = (Math.atan2(y - cy, x - cx) - Math.atan2(y - context.dy - cy, x - context.dx - cx)) * DEG
-        turn(context, ((delta % 360) + 540) % 360 - 180, [cx, cy])
+        turn(context, wrapLongitude(delta), [cx, cy])
         return true
       }
       if (pointers.size !== 2 || !pointers.has(event.pointerId) || angle !== angle) return
-      const now = twistOf(pointers), delta = ((now - angle) % 360 + 540) % 360 - 180
+      const now = twistOf(pointers), delta = shorterTurn(angle, now)
       angle = now
       twisted += delta
       if (Math.abs(twisted) < threshold) return
@@ -394,4 +394,115 @@ export function rotateGesture(options: RotateGestureOptions = {}): Gesture {
       return true
     },
   }
+}
+
+export interface ElementZoomOptions {
+  /** The zoom now (read at every step); the page owns it. */
+  zoom(): number
+  /** Zoom to `zoom` keeping the point under `anchor` (CSS pixels of the element's box) in place: the page's camera does it. */
+  onZoom(zoom: number, anchor: Pixel): void
+  /** The middle of two fingers moved (a pinch pans as it zooms), or a gesture of the list panned; CSS pixels. */
+  onPan?(dx: number, dy: number): void
+  /** A gesture began changing the zoom (true), or everything ended (false): draw cheaper frames meanwhile, settle after. */
+  onActive?(active: boolean): void
+  /** Clamp the zoom; default none (the page clamps in `onZoom`). */
+  limits?: ZoomLimits
+  /** The wheel's options (`wheelZoom`); false for no wheel. */
+  wheel?: WheelZoomOptions | false
+  /** Only wheel events this accepts zoom (and have their default prevented): `event.ctrlKey || focused`, say. */
+  wheelWhen?(event: WheelEvent): boolean
+  /** Two-finger pinch; default true. */
+  pinch?: boolean
+  /** More gestures after the wheel and the pinch (`keyboardNav()`, `doubleTapZoom()`): they drive the same callbacks. */
+  gestures?: readonly Gesture[]
+  /** True to skip animated zooms (a wheel with `inertia`, a double tap). Default: `prefers-reduced-motion: reduce`. */
+  reducedMotion?(): boolean
+  /** The element whose box the pixels are measured from; default the element. */
+  host?: Element
+  onInput?(time: number): void
+}
+
+/**
+ * 0.24.0: a `CameraController` for a page that keeps its own camera (azeroth's map): the zoom is read from `zoom()` and
+ * every change goes to `onZoom` / `onPan`, so the gestures of this module (`wheelZoom`, `pinchZoom`, `keyboardNav`,
+ * `doubleTapZoom`) drive it unchanged. It has no projection: `fit` and `setModel` throw, `model` throws when read,
+ * `fling` does nothing (no inertia); `jumpTo` and `animateTo` take only the camera's zoom.
+ */
+export function elementZoomController(element: Element, options: ElementZoomOptions): CameraController {
+  let limits = options.limits, depth = 0, reported = false, animation = 0, handle: number | undefined
+  const reduced = options.reducedMotion ?? (() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const middle = (): Pixel => {const r = element.getBoundingClientRect(); return [r.width / 2, r.height / 2]}
+  const clamp = (zoom: number) => limits ? Math.max(limits.min, Math.min(limits.max, zoom)) : zoom
+  const touch = () => {if (!reported) {reported = true; options.onActive?.(true)}}
+  const settle = () => {if (!depth && handle === undefined && reported) {reported = false; options.onActive?.(false)}}
+  const zoomTo = (zoom: number, anchor?: Pixel) => {touch(); options.onZoom(clamp(zoom), anchor ?? middle()); settle()}
+  const stop = () => {
+    animation++
+    if (handle !== undefined) {cancelAnimationFrame(handle); handle = undefined}
+  }
+  const animateZoom = (delta: number, anchor?: Pixel, transition: CameraTransition = {}): Promise<boolean> => {
+    stop()
+    const from = options.zoom(), to = clamp(from + delta), at = anchor ?? middle(), ms = transition.durationMs ?? 400
+    if (reduced() || ms <= 0 || typeof requestAnimationFrame !== 'function') {zoomTo(to, at); return Promise.resolve(true)}
+    const number = ++animation, ease = transition.easing ?? easeOut, start = performance.now()
+    touch()
+    return new Promise(done => {
+      const step = (now: number) => {
+        if (number !== animation) {done(false); return}
+        const t = Math.min(1, (now - start) / ms)
+        options.onZoom(from + (to - from) * ease(t), at)
+        if (t < 1) {handle = requestAnimationFrame(step); return}
+        handle = undefined
+        settle()
+        done(true)
+      }
+      handle = requestAnimationFrame(step)
+    })
+  }
+  const unsupported = (name: string) => () => {throw new TypeError(`elementZoomController: ${name} needs a camera model (use createCameraController)`)}
+  return {
+    get camera(): Camera {return {longitude: 0, latitude: 0, zoom: options.zoom()}},
+    get model(): never {return unsupported('model')()},
+    get limits() {return limits ?? {min: -Infinity, max: Infinity}},
+    get active() {return depth > 0 || handle !== undefined},
+    jumpTo(camera) {stop(); zoomTo(camera.zoom)},
+    pan(dx, dy) {stop(); touch(); options.onPan?.(dx, dy); settle()},
+    zoomTo(zoom, anchor) {stop(); zoomTo(zoom, anchor)},
+    zoomBy(delta, anchor) {stop(); zoomTo(options.zoom() + delta, anchor)},
+    animateTo: (camera, transition) => animateZoom(camera.zoom - options.zoom(), undefined, transition),
+    animateZoom,
+    fit: unsupported('fit'),
+    fling() {},
+    stop() {stop(); settle()},
+    beginGesture() {if (!depth++) stop()},
+    drag(dx, dy) {touch(); options.onPan?.(dx, dy)},
+    zoomGesture(zoom, anchor) {touch(); options.onZoom(clamp(zoom), anchor)},
+    endGesture() {if (depth > 0 && !--depth) settle()},
+    setModel: unsupported('setModel'),
+    setLimits(next) {limits = next},
+    dispose() {stop(); depth = 0; settle()},
+  }
+}
+
+/**
+ * 0.24.0: wheel and pinch zoom on any element, for a page whose camera is its own and not `mountMapView` /
+ * `PlanetCanvas` (azeroth's map): the same `wheelZoom` and `pinchZoom` as every map, through `elementZoomController`.
+ * Returns a function that removes the listeners. Set `touch-action: none` on the element for the pinch.
+ *
+ * ```ts
+ * const detach = attachZoomGestures(frame, {zoom: () => camera.zoom, onZoom: (zoom, anchor) => setCamera(zoomCamera(camera, zoom, anchor)),
+ *   wheelWhen: event => event.ctrlKey || document.activeElement === frame, onActive: active => setZooming(active)})
+ * ```
+ */
+export function attachZoomGestures(element: HTMLElement, options: ElementZoomOptions): () => void {
+  const controller = elementZoomController(options.host ?? element, options)
+  const list: Gesture[] = []
+  if (options.pinch !== false) list.push(pinchZoom())
+  if (options.wheel !== false) {
+    const wheel = wheelZoom(options.wheel || {}), when = options.wheelWhen
+    list.push(when ? {wheel: (event, context) => when(event) ? wheel.wheel!(event, context) : undefined} : wheel)
+  }
+  list.push(...options.gestures ?? [])
+  const detach = attachGestures(element, controller, list, {host: options.host, onInput: options.onInput})
+  return () => {detach(); controller.dispose()}
 }

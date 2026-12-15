@@ -19,9 +19,41 @@ export function quantile(values: Iterable<number | null | undefined>, q: number)
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))]
 }
 
-/** The middle value, the lower of the two middle ones for an even count (`quantile(values, 0.5)`); null without values. */
-export function median(values: Iterable<number | null | undefined>): number | null {
-  return quantile(values, 0.5)
+/**
+ * 0.24.0: which middle an even count takes. `low` (the default, the nearest rank as before) the lower of the two middle
+ * values, `high` the upper (`sorted[n >> 1]`, what several sites' one-line medians took), `mean` their mean.
+ */
+export type MedianEven = 'low' | 'high' | 'mean'
+export interface MedianOptions {
+  /** For an even count; default `low`. */
+  even?: MedianEven
+}
+
+function middle(sorted: readonly number[], even: MedianEven): number {
+  const n = sorted.length, upper = sorted[n >> 1]
+  if (n % 2) return upper
+  const lower = sorted[(n >> 1) - 1]
+  return even === 'high' ? upper : even === 'mean' ? (lower + upper) / 2 : lower
+}
+
+/**
+ * The middle value; for an even count the lower of the two middle ones (`quantile(values, 0.5)`), or as `even` says
+ * (0.24.0). Null without values; values that are not finite numbers are left out; the input is not reordered.
+ */
+export function median(values: Iterable<number | null | undefined>, options: MedianOptions = {}): number | null {
+  const sorted = finite(values)
+  if (!sorted.length) return null
+  return middle(sorted.sort((a, b) => a - b), options.even ?? 'low')
+}
+
+/**
+ * 0.24.0: `median` for lists that are never empty: a number, and a RangeError when no finite value is there (rather
+ * than null, which every caller of a list of measured rounds had to assert away). Same `even` rule, default `low`.
+ */
+export function requireMedian(values: Iterable<number | null | undefined>, options: MedianOptions = {}): number {
+  const value = median(values, options)
+  if (value === null) throw new RangeError('requireMedian: no finite value')
+  return value
 }
 
 /** Order statistics of a list of milliseconds, rounded to 0.1 ms. */
