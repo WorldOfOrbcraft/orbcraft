@@ -440,6 +440,10 @@
       "types": "./dist/types/geodesy/bodies.d.ts",
       "import": "./dist/geodesy-bodies.js"
     },
+    "./geodesy/obliquity": {
+      "types": "./dist/types/geodesy/obliquity.d.ts",
+      "import": "./dist/geodesy-obliquity.js"
+    },
     "./guides": {
       "types": "./dist/types/guides/index.d.ts",
       "import": "./dist/guides.js"

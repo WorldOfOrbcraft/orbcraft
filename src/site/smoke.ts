@@ -12,6 +12,7 @@ import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {baselineProblem, compareWithBaseline, type BaselineResult, type ImageDiffOptions} from './baseline'
 import {serveStatic, serveVercel, type ServeCommonOptions, type ServedSite} from './serve'
+import {expectNow, runSmokeSteps, type FlowPage, type SmokeExpectation, type SmokeStep, type SmokeStepResult} from './flow'
 import type {VercelConfig} from './vercel'
 
 import type {InteractionPage} from '../perf/steps'
@@ -76,7 +77,18 @@ export interface SmokeRoute {
    */
   canvas?: boolean | {selector?: string; minColours?: number; mark?: string | null}
   /** Further steps (clicks, selections) after the checks above; throw to fail. */
-  act?: (page: SmokePage, context: SmokeVisit) => Promise<void>
+  act?: (page: SmokePage & FlowPage, context: SmokeVisit) => Promise<void>
+  /**
+   * 0.26.0 (stellaris `check-routes`): a flow of named steps on this route's page, before `act`: type, pick, click,
+   * press, reload, wait for the address and expect text, values, attributes, counts and the title (`SmokeStep`).
+   * Each is timed in `SmokePageResult.steps`; the first that fails ends the flow and is a problem with its name.
+   * The same path may be listed as several routes with a `name` each, one flow per route.
+   */
+  steps?: readonly SmokeStep[]
+  /** 0.26.0: the document title contains this text or matches this RegExp, and `notTitle` does not (`^Entry unavailable`). */
+  title?: string | RegExp | {has?: string | RegExp; not?: string | RegExp}
+  /** 0.26.0: the first element of this selector (`true`: `main h1, h1`) is visible and its text is not empty. */
+  heading?: boolean | string
   /**
    * 0.19.0 (#146): when the screenshot is taken. `ready` once the page has loaded and the waiting checks passed,
    * before any check that interacts (`SmokeCheck.interacts`) and before `act`, so that it shows the route's fixed
@@ -183,6 +195,11 @@ export interface SmokeOptions {
   perf?: PerfModule
   /** Called after each page, for progress. */
   onPage?: (result: SmokePageResult) => void
+  /**
+   * 0.26.0: with no Chromium or Chrome to start, resolve to a report with `skipped` set (and `ok`) instead of
+   * throwing, as a site's own check script did on a machine without a browser. A browser that was given is used.
+   */
+  skipWithoutBrowser?: boolean
 }
 
 export interface PerfModule {
@@ -201,6 +218,8 @@ export interface SmokePageResult {
   screenshots?: string[]
   /** 0.25.0: how the fixed view compared with its baseline. */
   baseline?: BaselineResult
+  /** 0.26.0: the route's `steps` as they ran. */
+  steps?: SmokeStepResult[]
 }
 export interface SmokeReport {
   ok: boolean
@@ -212,6 +231,8 @@ export interface SmokeReport {
   closed: {closed: boolean; killed: boolean} | null
   /** 0.25.0: with `baseline`, the views by how they compared (`<viewport> <path>`). */
   baselines?: Record<BaselineResult['status'], string[]>
+  /** 0.26.0: with `skipWithoutBrowser`, set when no Chromium was found (`pages` is empty and `ok` true). */
+  skipped?: string
 }
 
 const listOf = <T>(value: T | readonly T[] | undefined): readonly T[] => value === undefined ? [] : Array.isArray(value) ? value as readonly T[] : [value as T]
@@ -342,6 +363,17 @@ const layoutChecks = {
       return page.evaluate(canvasTextProblems, {within: options.within, keepOut: [...options.keepOut ?? []], last: options.last ?? 80, overlap: options.overlap ?? false, frames: 2})
     },
   }),
+  /** 0.26.0: the document title has/does not have this text or RegExp (waits up to 5 s for a client-side title). */
+  title: (options: string | RegExp | {has?: string | RegExp; not?: string | RegExp}): SmokeCheck => ({name: 'title', async run(page) {
+    const want = typeof options === 'string' || options instanceof RegExp ? {has: options} : options
+    try { await expectNow(page as unknown as FlowPage, {...want.has !== undefined ? {title: want.has} : {}, ...want.not !== undefined ? {notTitle: want.not} : {}}); return [] } catch (error) { return [String((error as Error).message).replace(/^expected: /, '')] }
+  }}),
+  /** 0.26.0: the first element of `selector` (default `main h1, h1`) is visible and its text is not empty. */
+  heading: (selector = 'main h1, h1'): SmokeCheck => ({name: 'heading', async run(page, visit) {
+    const heading = (page as unknown as FlowPage).locator(selector).first()
+    try { await heading.waitFor({state: 'visible', timeout: Math.min(visit.timeoutMs, 10000)}) } catch { return [`${selector} not visible`] }
+    return ((await heading.textContent()) ?? '').trim() ? [] : [`${selector} is empty`]
+  }}),
   /** The page does not scroll sideways (by more than `tolerance` CSS pixels, default 1). */
   noSideScroll: (tolerance = 1): SmokeCheck => ({
     name: 'side-scroll', async run(page) {
@@ -404,6 +436,8 @@ export const SMOKE_CHECKS = {
 function checksOf(route: SmokeRoute, defaultMark?: string): SmokeCheck[] {
   const checks: SmokeCheck[] = []
   if (route.mark) checks.push(SMOKE_CHECKS.mark(route.mark))
+  if (route.title !== undefined) checks.push(SMOKE_CHECKS.title(route.title))
+  if (route.heading) checks.push(SMOKE_CHECKS.heading(route.heading === true ? undefined : route.heading))
   const selectors = listOf(route.selector)
   if (selectors.length) checks.push(SMOKE_CHECKS.selector(selectors))
   const texts = listOf(route.text)
@@ -452,6 +486,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
   const pages: SmokePageResult[] = []
   let closed: SmokeReport['closed'] = null
   let origin = options.origin ?? ''
+  let skipped: string | undefined
   try {
     if (!origin) {
       if (!options.dir) throw new TypeError('runSmoke: pass dir (a build to serve) or origin')
@@ -463,7 +498,11 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
     }
     if (!browser) {
       perf = options.perf ?? await loadPerf()
-      browser = await perf.launchBrowser(options.executablePath, {closeTimeoutMs: options.closeTimeoutMs})
+      try { browser = await perf.launchBrowser(options.executablePath, {closeTimeoutMs: options.closeTimeoutMs}) } catch (error) {
+        if (!options.skipWithoutBrowser) throw error
+        skipped = String((error as Error)?.message ?? error).split('\n')[0]
+        return {ok: true, pages, problems: [], origin, closed: null, skipped}
+      }
     }
     for (const [viewportName, viewport] of Object.entries(viewports)) {
       const context = await browser.newContext({viewport: {width: viewport.width, height: viewport.height}, deviceScaleFactor: viewport.deviceScaleFactor ?? 1,
@@ -494,6 +533,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
           // 0.25.0: the fixed view against its baseline, taken at the ready point (the route's `ready` shot when it has one).
           const baseline = options.baseline && route.baseline !== false ? {...options.baseline, ...route.baseline} : null
           let compared: BaselineResult | undefined
+          let steps: SmokeStepResult[] | undefined
           const compare = async () => {
             if (!baseline) return
             const takesReady = options.screenshots && (when === 'ready' || when === 'both')
@@ -527,7 +567,12 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             if (baseline) await compare()
             else if (when === 'ready' || when === 'both') await shoot('')
             await runChecks(all.filter(check => check.interacts))
-            if (route.act) await route.act(page, visit)
+            if (route.steps?.length) {
+              steps = await runSmokeSteps(page as unknown as FlowPage, route.steps, {...visit, path: route.path, origin})
+              for (const step of steps) if (!step.ok && !step.skipped) problems.push(`step "${step.name}": ${step.error}`)
+              if (steps.some(step => !step.ok && !step.skipped)) { await page.waitForTimeout(options.settleMs ?? 300); if (when === 'end') await shoot(''); return }
+            }
+            if (route.act) await route.act(page as SmokePage & FlowPage, visit)
             await page.waitForTimeout(options.settleMs ?? 300)
             if (when === 'end') await shoot('')
             else if (when === 'both') await shoot('-end')
@@ -541,7 +586,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             problems.push(String((error as Error)?.message ?? error).split('\n')[0])
           } finally { clearTimeout(timer) }
           await within(page.close(), options.closeTimeoutMs ?? 10000)
-          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {}), ...(compared ? {baseline: compared} : {})}
+          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {}), ...(compared ? {baseline: compared} : {}), ...(steps ? {steps} : {})}
           pages.push(result)
           options.onPage?.(result)
         }

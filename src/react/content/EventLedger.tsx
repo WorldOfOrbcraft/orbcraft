@@ -3,23 +3,28 @@ import {buildLedger, ledgerComparisons, measureKey, summarizeCauses, type Ledger
 import {formatInterval} from '../../content/time'
 import {localized} from '../../content/evidence'
 import type {ContentEvent, EventKind, LocalizedText, Measure, TimeAxis} from '../../content/types'
+import type {ContentRegistry} from '../../content/registry'
 import {useProgressiveCount} from '../progressive'
 
 export interface EventLedgerLabels {
   sortAge: string; sortSeverity: string; sortDuration: string; comparison: string; none: string
-  measures: string; causes: string; recovery: string; unranked: string; phases: string; table: string; cards: string
+  measures: string; kinds: string; causes: string; recovery: string; unranked: string; phases: string; table: string; cards: string
   supports: string; contradicts: string
   status: Record<'leading' | 'contributing' | 'contested' | 'rejected', string>
 }
 export const eventLedgerLabels: Record<'en' | 'zh', EventLedgerLabels> = {
-  en: {sortAge: 'Age', sortSeverity: 'Severity', sortDuration: 'Duration', comparison: 'Compare by', none: 'No comparison', measures: 'Measures', causes: 'Causes', recovery: 'Recovery', unranked: 'No comparable measure', phases: 'Phases', table: 'Table', cards: 'Cards', supports: 'supporting', contradicts: 'contradicting',
+  en: {sortAge: 'Age', sortSeverity: 'Severity', sortDuration: 'Duration', comparison: 'Compare by', none: 'No comparison', measures: 'Measures', kinds: 'Kinds', causes: 'Causes', recovery: 'Recovery', unranked: 'No comparable measure', phases: 'Phases', table: 'Table', cards: 'Cards', supports: 'supporting', contradicts: 'contradicting',
     status: {leading: 'leading', contributing: 'contributing', contested: 'contested', rejected: 'rejected'}},
-  zh: {sortAge: '年代', sortSeverity: '严重程度', sortDuration: '持续时间', comparison: '比较口径', none: '不比较', measures: '量度', causes: '成因', recovery: '恢复', unranked: '无同口径量度', phases: '阶段', table: '表格', cards: '卡片', supports: '支持', contradicts: '反对',
+  zh: {sortAge: '年代', sortSeverity: '严重程度', sortDuration: '持续时间', comparison: '比较口径', none: '不比较', measures: '量度', kinds: '类别', causes: '成因', recovery: '恢复', unranked: '无同口径量度', phases: '阶段', table: '表格', cards: '卡片', supports: '支持', contradicts: '反对',
     status: {leading: '主流', contributing: '促成', contested: '有争议', rejected: '已否定'}},
 }
 
 /** What a reader can change in the ledger. `comparison` is null when nothing is compared. */
-export interface EventLedgerState {sort: LedgerSort; comparison: string | null; view: 'cards' | 'table'}
+export interface EventLedgerState {
+  sort: LedgerSort; comparison: string | null; view: 'cards' | 'table'
+  /** 0.26.0: with `kindFilter`, the kinds shown (empty: all). */
+  kinds?: readonly EventKind[]
+}
 export interface EventLedgerProps {
   events: readonly ContentEvent[]
   kinds?: readonly EventKind[]
@@ -39,6 +44,15 @@ export interface EventLedgerProps {
   sort?: LedgerSort
   comparison?: string | null
   view?: 'cards' | 'table'
+  /**
+   * 0.26.0 (scp-atlas): a control to pick which kinds of event are listed — a group of toggle buttons for the kinds the
+   * `events` have, in the order they are first met, worded by `registry.eventKinds` labels, else `kindLabels`, else the
+   * kind itself; none picked lists all. `true` for the default words. `kinds` (a fixed list) still applies first.
+   */
+  kindFilter?: boolean | {labels?: Readonly<Record<string, string | LocalizedText>>; registry?: Pick<ContentRegistry, 'eventKinds'>}
+  /** The kinds picked, when the host keeps them (controlled; a change reaches the host through `onStateChange`). */
+  pickedKinds?: readonly EventKind[]
+  initialPickedKinds?: readonly EventKind[]
   /** Called with the whole state when the reader changes the sort order, the comparison or the view. */
   onStateChange?: (state: EventLedgerState) => void
   /**
@@ -146,7 +160,10 @@ export function EventLedger(props: EventLedgerProps) {
   const [ownSort, setSort] = useState<LedgerSort>(props.initialSort ?? 'age')
   const [ownView, setView] = useState<'cards' | 'table'>(props.initialView ?? 'cards')
   const kinds = useSameItems(props.kinds)
-  const filtered = useMemo(() => props.events.filter(e => !kinds || kinds.includes(e.kind)), [props.events, kinds])
+  const [ownPicked, setPicked] = useState<readonly EventKind[]>(props.initialPickedKinds ?? [])
+  const picked = useSameItems(props.pickedKinds ?? ownPicked) ?? []
+  const available = useMemo(() => [...new Set(props.events.filter(e => !kinds || kinds.includes(e.kind)).map(e => e.kind))], [props.events, kinds])
+  const filtered = useMemo(() => props.events.filter(e => (!kinds || kinds.includes(e.kind)) && (!props.kindFilter || !picked.length || picked.includes(e.kind))), [props.events, kinds, props.kindFilter, picked])
   const comparisons = useMemo(() => ledgerComparisons(filtered), [filtered])
   const [ownComparison, setComparison] = useState<string | undefined>(props.initialComparison ?? comparisons[0]?.key)
   const sort = props.sort ?? ownSort, view = props.view ?? ownView
@@ -155,7 +172,8 @@ export function EventLedger(props: EventLedgerProps) {
     if (next.sort !== undefined && props.sort === undefined) setSort(next.sort)
     if (next.view !== undefined && props.view === undefined) setView(next.view)
     if (next.comparison !== undefined && props.comparison === undefined) setComparison(next.comparison ?? undefined)
-    props.onStateChange?.({sort, comparison: comparison ?? null, view, ...next})
+    if (next.kinds !== undefined && props.pickedKinds === undefined) setPicked(next.kinds)
+    props.onStateChange?.({sort, comparison: comparison ?? null, view, ...props.kindFilter ? {kinds: picked} : {}, ...next})
   }
   const windowOlder = props.window?.older, windowYounger = props.window?.younger, hasWindow = !!props.window
   const rows = useMemo(() => buildLedger(filtered, {comparison, sort, window: hasWindow ? {older: windowOlder!, younger: windowYounger!} : undefined}), [filtered, comparison, sort, hasWindow, windowOlder, windowYounger])
@@ -184,6 +202,14 @@ export function EventLedger(props: EventLedgerProps) {
         <option value="">{labels.none}</option>
         {comparisons.map(c => <option key={c.key} value={c.key}>{`${c.metric} · ${localized(c.scope, language)} (${c.count})`}</option>)}
       </select></label>
+      {props.kindFilter && available.length > 1 && <div role="group" className="oc-ledger-kinds" aria-label={labels.kinds}>
+        {available.map(kind => {
+          const on = picked.includes(kind), words = typeof props.kindFilter === 'object' ? props.kindFilter : {}
+          const given = words.labels?.[kind] ?? words.registry?.eventKinds.get(kind)?.label
+          const text = given === undefined ? kind : typeof given === 'string' ? given : localized(given, language)
+          return <button type="button" key={kind} data-kind={kind} aria-pressed={on} onClick={() => change({kinds: on ? picked.filter(k => k !== kind) : [...picked, kind]})}>{text}</button>
+        })}
+      </div>}
       <div role="group">
         <button type="button" aria-pressed={view === 'cards'} onClick={() => change({view: 'cards'})}>{labels.cards}</button>
         <button type="button" aria-pressed={view === 'table'} onClick={() => change({view: 'table'})}>{labels.table}</button>

@@ -83,7 +83,14 @@ export interface RelativeTime {
 export type AgeUnit = 'Ga' | 'Ma' | 'ka' | 'a BP' | 'BCE/CE'
 export type DateQualifier = 'exact' | 'approximate' | 'before' | 'after' | 'disputed' | 'undated'
 /** One of several published datings for the same thing (editions, retcons, competing studies). */
-export interface Dating {id: string; label: LocalizedText; time: AgeInterval; version?: string; preferred?: boolean; claims: string[]}
+export interface Dating {
+  id: string; label: LocalizedText; time: AgeInterval; version?: string; preferred?: boolean; claims: string[]
+  /**
+   * 0.26.0 (continent-atlas): how firm the editors take the date to be: `firm`, `conventional` (the commonly given
+   * year) or `approximate` (`DATING_CONFIDENCE_LABELS`), or an id of the profile's own (`relabel.datingConfidences`).
+   */
+  confidence?: string
+}
 
 /**
  * A calendar shows axis values. `scaled`: value / factor (Ma, ka, a BP; larger is older).
@@ -93,7 +100,13 @@ export type Calendar =
   | {id: string; kind: 'scaled'; label: LocalizedText; unit: LocalizedText; factor: number; digits?: number}
   | {id: string; kind: 'year-count'; label: LocalizedText; era: LocalizedText; eraBefore?: LocalizedText; epochOffset: number; noYearZero?: boolean; gregorianDays?: boolean
     /** 0.25.0: `false` writes years without digit groups ("1000 AS", not "1,000 AS"). Default grouped. */
-    grouping?: boolean}
+    grouping?: boolean
+    /**
+     * 0.26.0 (open-worlds): the word order of a year per language, with `{era}` and `{year}` (the sign included when
+     * there is no `eraBefore`). Default `{year} {era}` in English and `{era} {year} 年` in Chinese ("AS 1000 年");
+     * `{zh: '{year} {era}'}` gives "1000 AS", `{zh: '{era}{year}年'}` "公元1000年".
+     */
+    yearFormat?: Partial<Record<keyof LocalizedText, string>>}
   | OrdinalCalendar
 /**
  * Eras that have an order and no years (0.17.0): the five ages of the Gods' Time, "before the
@@ -127,7 +140,14 @@ export type TimeAxis =
 
 export interface SourceRecord {
   id: string
+  /** The full title (a book's whole name): a detail, a tooltip, a bibliography. */
   title: string
+  /**
+   * 0.26.0 (teyvat, rune-world): the name a reader meets in a line of citations ("Archive of Fate"), a string or one
+   * per language. `formatSourcePointer`, `NameCard`, `EvidenceList` and `sourceLabel` show it where there is one and
+   * keep the full `title` for `title` attributes and `{short: false}`.
+   */
+  short?: string | LocalizedText
   authors?: string | string[]
   year?: number
   doi?: string

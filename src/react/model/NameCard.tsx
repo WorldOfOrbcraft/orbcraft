@@ -1,6 +1,6 @@
 import type {CSSProperties, ReactNode} from 'react'
 import {NAME_STANDING_LABELS, NAME_STANDINGS, nameStandingLabel} from '../../content/names'
-import {sourcePointers} from '../../content/model'
+import {findSource, sourceLabel, sourcePointers} from '../../content/model'
 import type {ContentRegistry} from '../../content/registry'
 import type {Claim, ContentEntity, LocalizedText, NameRecord, NameStanding, SourceRecord} from '../../content/types'
 import {LocatorCite} from './Locator'
@@ -32,6 +32,8 @@ export interface NameCardProps {
   showCites?: boolean
   /** 0.25.0: the pack's sources, for the titles of the pointers (else the source id shows). */
   sources?: ReadonlyMap<string, SourceRecord> | readonly SourceRecord[]
+  /** 0.26.0: show a source's short name (`SourceRecord.short`) in the line, its full title as the tooltip. Default true; false the full title. */
+  shortSources?: boolean
   /** 0.25.0: the claims (an index or the pack's list) whose located links are pointers too. */
   claims?: ReadonlyMap<string, Claim> | readonly Claim[]
   /** The type's label ("City"); default none. */
@@ -61,7 +63,7 @@ const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standi
  * if it is one. It never shows `summary` or `body`: a names-only site renders the same card whatever the pack holds.
  * An `<article>` labelled by its heading; each name carries its own `lang`.
  */
-export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, showCites = true, sources, claims, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
+export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, showCites = true, sources, shortSources, claims, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
   const words = {...nameCardLabels, ...labels}
   const id = `oc-card-${entity.ref.replace(/[^A-Za-z0-9_-]/g, '_')}`
   const Heading = `h${headingLevel}` as 'h3'
@@ -69,7 +71,6 @@ export function NameCard({entity, language = 'en', registry, typeLabel, headingL
   const names = (entity.names ?? []).map((name, i) => ({name, i})).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i)
   const places = showPlaces ? entity.places ?? [] : []
   const pointers = showCites ? sourcePointers({cites: entity.cites, names: entity.names, claims: entity.claims ?? [], places: entity.places}, claims) : []
-  const sourceOf = (id: string) => !sources ? undefined : Array.isArray(sources) ? (sources as readonly SourceRecord[]).find(s => s.id === id) : (sources as ReadonlyMap<string, SourceRecord>).get(id)
   return <article className={cx('oc-name-card', className)} aria-labelledby={id} data-ref={entity.ref} data-type={entity.type} style={style}>
     <Heading id={id} style={{margin: 0}}>{href ? <a href={href}>{title}</a> : title}</Heading>
     {typeLabel !== undefined && <p className="oc-name-card-type" style={{margin: 0}}>{typeLabel}</p>}
@@ -94,11 +95,17 @@ export function NameCard({entity, language = 'en', registry, typeLabel, headingL
         {!entity.realm.relation && !entity.realm.within && '—'}</dd></>}
       {pointers.length > 0 && <><dt>{say(words.cites, language)}</dt>
         {pointers.map((pointer, i) => <dd key={i} className="oc-name-card-cite" data-source={pointer.source} data-pointer={pointer.from} style={{margin: 0}}>
-          {sourceOf(pointer.source)?.title ?? pointer.source}
+          <SourceName source={findSource(sources, pointer.source)} id={pointer.source} language={language} short={shortSources} />
           {pointer.locator !== undefined && <>{language === 'zh' ? '，' : ', '}<LocatorCite locator={pointer.locator} language={language} registry={registry as Pick<ContentRegistry, 'locatorKinds' | 'relabel'> | undefined} /></>}
         </dd>)}
       </>}
     </dl>}
     {children}
   </article>
+}
+
+/** A source's name in a line of citations: its short name with the full title as a tooltip, else the title as plain text. */
+function SourceName({source, id, language, short}: {source: SourceRecord | undefined; id: string; language: 'en' | 'zh'; short?: boolean}) {
+  const label = sourceLabel(source, language, {short, fallback: id})
+  return source?.title && label !== source.title ? <span className="oc-source-short" title={source.title}>{label}</span> : <>{label}</>
 }
