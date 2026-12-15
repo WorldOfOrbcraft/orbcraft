@@ -44,5 +44,6 @@ test('/labels: the 0.19.0 modules come only with their own imports', async () =>
   expect(sizes.cache).toBeLessThan(5400)
   expect(sizes.fallback).toBeLessThan(1200)
   // 0.23.0 (docs/planar-0230.md): rings wound on the sphere (windPolygonForD3, polar regions) and the shared pole search: +~520 B.
-  expect(sizes.visible).toBeLessThan(2600)
+  // 0.24.0: +~100 B for `offsets` (offsetLabelCandidates, docs/content-0240.md): 2,692 B measured.
+  expect(sizes.visible).toBeLessThan(2750)
 }, 120000)

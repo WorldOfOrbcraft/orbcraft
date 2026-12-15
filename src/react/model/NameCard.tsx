@@ -1,5 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react'
-import {NAME_STANDING_LABELS, NAME_STANDINGS} from '../../content/names'
+import {NAME_STANDING_LABELS, NAME_STANDINGS, nameStandingLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {ContentEntity, LocalizedText, NameRecord, NameStanding} from '../../content/types'
 import {PlacementBadge} from './Placement'
@@ -18,7 +18,8 @@ export const nameCardLabels = {
 export interface NameCardProps {
   entity: Pick<ContentEntity, 'ref' | 'type' | 'name' | 'names' | 'places' | 'realm'>
   language?: Lang
-  registry?: Pick<ContentRegistry, 'placementBases'>
+  /** Placement bases a profile adds, and (0.24.0) the profiles' wording of bases, standings and verifications. */
+  registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>
   /** The type's label ("City"); default none. */
   typeLabel?: ReactNode
   /** Heading level of the name, 2–6. Default 3. */
@@ -47,7 +48,7 @@ const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standi
  * An `<article>` labelled by its heading; each name carries its own `lang`.
  */
 export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, href, showPlaces = true, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
-  const words = {...nameCardLabels, ...labels, standing: {...nameCardLabels.standing, ...labels?.standing}}
+  const words = {...nameCardLabels, ...labels}
   const id = `oc-card-${entity.ref.replace(/[^A-Za-z0-9_-]/g, '_')}`
   const Heading = `h${headingLevel}` as 'h3'
   const title = say(entity.name, language) ?? entity.ref
@@ -60,8 +61,8 @@ export function NameCard({entity, language = 'en', registry, typeLabel, headingL
       {names.length > 0 && <><dt>{say(words.names, language)}</dt>
         {names.map(({name, i}) => <dd key={i} data-standing={name.standing} data-verification={name.verification} style={{margin: 0}}>
           <span lang={name.language}>{name.text}</span>{' '}
-          <small>{say(words.standing[name.standing], language) ?? name.standing}{name.edition ? ` · ${say(name.edition, language)}` : ''}</small>
-          {name.verification && <>{' '}<VerificationMark verification={name.verification} language={language} /></>}
+          <small>{say(labels?.standing?.[name.standing], language) ?? nameStandingLabel(name.standing, language, registry)}{name.edition ? ` · ${say(name.edition, language)}` : ''}</small>
+          {name.verification && <>{' '}<VerificationMark verification={name.verification} language={language} registry={registry} /></>}
           {renderClaim && name.claims.map(claim => <span key={claim}>{renderClaim(claim)}</span>)}
         </dd>)}
       </>}

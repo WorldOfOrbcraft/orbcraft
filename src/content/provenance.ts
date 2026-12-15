@@ -1,5 +1,5 @@
 import type {PackProblem} from './pack'
-import type {ContentRegistry, LocatorKindDefinition, PlacementBasisDefinition, PlacementPrecisionDefinition} from './registry'
+import {relabelDefinition, type ContentRegistry, type LocatorKindDefinition, type PlacementBasisDefinition, type PlacementPrecisionDefinition} from './registry'
 import type {CitationLocator, ContentPack, LocalizedText, PackTextPolicy} from './types'
 
 /**
@@ -17,9 +17,9 @@ export const PLACEMENT_BASES: readonly PlacementBasisDefinition[] = [
   {id: 'schematic', label: {en: 'Schematic', zh: '示意'}, nature: 'illustrative', rank: 3},
   {id: 'unverified', label: {en: 'To be checked', zh: '待核'}, nature: 'editorial', rank: 4},
 ]
-/** A placement basis by id: the registry's, else the built-in one. */
-export function placementBasis(id: string, registry?: Pick<ContentRegistry, 'placementBases'>): PlacementBasisDefinition | undefined {
-  return registry?.placementBases?.get(id) ?? PLACEMENT_BASES.find(basis => basis.id === id)
+/** A placement basis by id: the registry's, else the built-in one; with the registry's words (0.24.0, `relabel`). */
+export function placementBasis(id: string, registry?: Pick<ContentRegistry, 'placementBases' | 'relabel'>): PlacementBasisDefinition | undefined {
+  return relabelDefinition(registry?.placementBases?.get(id) ?? PLACEMENT_BASES.find(basis => basis.id === id), registry?.relabel?.placementBases)
 }
 
 /**
@@ -36,9 +36,9 @@ export const PLACEMENT_PRECISIONS: readonly PlacementPrecisionDefinition[] = [
   {id: 'sea', label: {en: 'Sea', zh: '海域级'}, rank: 4, radiusM: 500_000},
   {id: 'continent', label: {en: 'Continent', zh: '大洲级'}, rank: 5, radiusM: 2_000_000},
 ]
-/** A placement precision by id: the registry's, else the built-in one. */
-export function placementPrecision(id: string, registry?: Pick<ContentRegistry, 'placementPrecisions'>): PlacementPrecisionDefinition | undefined {
-  return registry?.placementPrecisions?.get(id) ?? PLACEMENT_PRECISIONS.find(p => p.id === id)
+/** A placement precision by id: the registry's, else the built-in one; with the registry's words (0.24.0, `relabel`). */
+export function placementPrecision(id: string, registry?: Pick<ContentRegistry, 'placementPrecisions' | 'relabel'>): PlacementPrecisionDefinition | undefined {
+  return relabelDefinition(registry?.placementPrecisions?.get(id) ?? PLACEMENT_PRECISIONS.find(p => p.id === id), registry?.relabel?.placementPrecisions)
 }
 
 /** Built-in citation locator kinds. */
@@ -49,9 +49,9 @@ export const LOCATOR_KINDS: readonly LocatorKindDefinition[] = [
   {id: 'url', label: {en: 'URL', zh: '网址'}, required: ['url']},
   {id: 'map', label: {en: 'Map', zh: '地图'}, anyOf: ['sheet', 'grid']},
 ]
-/** A locator kind by id: the registry's, else the built-in one. */
-export function locatorKind(id: string, registry?: Pick<ContentRegistry, 'locatorKinds'>): LocatorKindDefinition | undefined {
-  return registry?.locatorKinds?.get(id) ?? LOCATOR_KINDS.find(kind => kind.id === id)
+/** A locator kind by id: the registry's, else the built-in one; with the registry's words (0.24.0, `relabel`). */
+export function locatorKind(id: string, registry?: Pick<ContentRegistry, 'locatorKinds' | 'relabel'>): LocatorKindDefinition | undefined {
+  return relabelDefinition(registry?.locatorKinds?.get(id) ?? LOCATOR_KINDS.find(kind => kind.id === id), registry?.relabel?.locatorKinds)
 }
 /** A locator field as text: own fields, then `extra`; `text` is its English text. */
 export function locatorField(locator: CitationLocator, field: string): string | undefined {

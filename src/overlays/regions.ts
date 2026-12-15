@@ -354,6 +354,19 @@ export interface RegionPaintStyle extends Omit<RegionStyle, 'fill' | 'label'> {
    * or place them with a solver of one's own. Without it the painter places labels itself, as before.
    */
   labelLayout?: (requests: RegionLabelRequest[], options: {keepOut: readonly MapKeepOut[]; width?: number; height?: number}) => Iterable<{request: unknown; x: number; y: number}>
+  /**
+   * Where a region's label may go (0.24.0), in place of the one candidate at its label point: `[x, y, cost, ...]` in
+   * the projection's output for a box of `width` × `height` pixels (the text's width plus 4, and the line height),
+   * empty or null for none. `project` puts a point of the layer's frame on the canvas as the painter does (null behind
+   * the globe or off the clip rectangle). With the anchors the painter keeps (`labelAnchors`, 0.21.0) and the
+   * generators of `./labels`, a region's name gets the candidates a page's own labels get:
+   * `(r, {width, height}, project) => regionLabelCandidates(painter.labelAnchors(r.id, regionLabelAnchors), project,
+   * width, height, {minSize: 46, around: 4, offsets: nudgeOffsets(width, height)})`. The painter's own placement takes
+   * the cheapest free candidate; `labelLayout` gets them in each request, so one `layoutLabels` call ranks region
+   * names among the page's point, line and graticule labels. Regions are still chosen and ranked by the room they
+   * give (`labelMinSize`, priority).
+   */
+  labelCandidates?: (region: RegionInfo, size: {width: number; height: number}, project: (point: readonly [number, number]) => [number, number] | null) => ArrayLike<number> | null | undefined
 }
 /** A label the region painter hands to `labelLayout`: a `LabelRequest` of `./labels`. */
 export interface RegionLabelRequest {
@@ -854,23 +867,40 @@ export function createRegionPainter(source: RegionLayer | RegionTopology, option
     const keepOut = style.labelKeepOut ?? []
     for (const [left, top, right, bottom] of keepOut) placed.push(left, top, right, bottom)
     const kept = placed.length, layout = style.labelLayout, requests: RegionLabelRequest[] = []
+    const own = style.labelCandidates, project = (point: readonly [number, number]) => view.toPixel(point as unknown as Position) as [number, number] | null
     for (const {i, text, room} of wanted) {
-      const pixel = view.toPixel(anchors[i]!.point)
-      if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) continue
       const name = `${font}\n${text}`
       let width = widths.get(name)
-      if (width === undefined) widths.set(name, width = ctx.measureText(text).width)
+      let candidates: ArrayLike<number> | null | undefined
+      if (own) {
+        if (width === undefined) widths.set(name, width = ctx.measureText(text).width)
+        candidates = own(regions[i], {width: width + 4, height}, project)
+        if (!candidates || candidates.length < 3) continue
+      } else {
+        const pixel = view.toPixel(anchors[i]!.point)
+        if (!pixel || !Number.isFinite(pixel[0]) || !Number.isFinite(pixel[1])) continue
+        if (width === undefined) widths.set(name, width = ctx.measureText(text).width)
+        candidates = Float64Array.of(pixel[0], pixel[1], 0)
+      }
       // Handed to the page's layout, with the room the region gives as its priority (#57, #76).
-      if (layout) {requests.push({kind: 'region', priority: room * view.pixelsPerUnit, width: width + 4, height, candidates: Float64Array.of(pixel[0], pixel[1], 0), data: {region: regions[i], text}}); continue}
-      const x0 = pixel[0] - width / 2 - 2, y0 = pixel[1] - height / 2, x1 = pixel[0] + width / 2 + 2, y1 = pixel[1] + height / 2
-      if (window && (x1 < window[0] || y1 < window[1] || x0 > window[2] || y0 > window[3])) continue
-      // A label that would cover one already placed is left out.
-      let free = true
-      for (let k = 0; free && k < placed.length; k += 4) free = x0 >= placed[k + 2] || x1 <= placed[k] || y0 >= placed[k + 3] || y1 <= placed[k + 1]
-      if (!free) continue
+      if (layout) {requests.push({kind: 'region', priority: room * view.pixelsPerUnit, width: width + 4, height, candidates: candidates instanceof Float64Array ? candidates : Float64Array.from(candidates), data: {region: regions[i], text}}); continue}
+      // The cheapest candidate that stays in the window and covers no label already placed; none leaves it out.
+      let best = -1, bestCost = Infinity
+      for (let c = 0; c + 2 < candidates.length; c += 3) {
+        const x = candidates[c], y = candidates[c + 1], cost = candidates[c + 2]
+        if (!(cost < bestCost) || !Number.isFinite(x) || !Number.isFinite(y)) continue
+        const x0 = x - width / 2 - 2, y0 = y - height / 2, x1 = x + width / 2 + 2, y1 = y + height / 2
+        if (window && (x1 < window[0] || y1 < window[1] || x0 > window[2] || y0 > window[3])) continue
+        let free = true
+        for (let k = 0; free && k < placed.length; k += 4) free = x0 >= placed[k + 2] || x1 <= placed[k] || y0 >= placed[k + 3] || y1 <= placed[k + 1]
+        if (free) {best = c; bestCost = cost}
+      }
+      if (best < 0) continue
+      const x = candidates[best], y = candidates[best + 1]
+      const x0 = x - width / 2 - 2, y0 = y - height / 2, x1 = x + width / 2 + 2, y1 = y + height / 2
       placed.push(x0, y0, x1, y1)
       style.labelBoxes?.push([x0, y0, x1, y1])
-      ctx.fillText(text, pixel[0], pixel[1])
+      ctx.fillText(text, x, y)
     }
     let count = (placed.length - kept) / 4
     if (layout && requests.length) {

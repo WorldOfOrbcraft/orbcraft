@@ -1,5 +1,6 @@
 // One definition per concept (0.23.0): refuses a new copy of the angle constants, the longitude wrap, the unit-sphere
-// arithmetic, the stream probe and the graticule ranking outside the module that owns each. Part of `bun run check`.
+// arithmetic, the stream probe, the graticule ranking and (0.24.0) the name standing and verification tables outside
+// the module that owns each. Part of `bun run check`.
 // Usage: bun tools/check-definitions.ts   (exit code 1 and a list of places when a rule is broken)
 import {readdirSync, readFileSync, statSync} from 'node:fs'
 import {join, relative, sep} from 'node:path'
@@ -65,6 +66,13 @@ const rules: Rule[] = [
     pattern: /\[90,\s*60,\s*45,\s*30,\s*20,\s*15,\s*10,\s*5,\s*2,\s*1,/,
     home: ['src/guides/graticuleRank.ts'],
     hint: "import {graticuleRank} from 'guides/graticuleRank'",
+  },
+  // 0.24.0 lib-content-0240: the reader tables of name standings and verifications live in content/names.
+  {
+    name: 'name standing or verification label table',
+    pattern: /\b(?:editorial:\s*\{en:\s*'Coined by this site'|unverified:\s*\{en:\s*'To be checked')/,
+    home: ['src/content/names.ts'],
+    hint: "NAME_STANDING_LABELS / NAME_VERIFICATION_LABELS (or nameStandingLabel / nameVerificationLabel with a registry) from 'content/names'",
   },
 ]
 

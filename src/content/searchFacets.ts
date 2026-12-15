@@ -75,7 +75,7 @@ function claimFacet(name: string, values: (claims: readonly Claim[]) => Values):
 /** `placement`: the bases of an item's placements (a region without its own takes its layer's). */
 export const placementFacet: FacetDefinition = {
   name: 'placement',
-  entity: e => bases(...(e.places ?? []).map(p => p.placement)),
+  entity: e => bases(...(e.places ?? []).flatMap(p => [p.placement, ...(p.sections ?? []).map(s => s?.placement)])),
   event: e => bases(e.placement),
   dispersal: d => bases(...d.legs.flatMap(l => [l.from, l.to, ...(l.via ?? [])].map(a => a.placement))),
   regionLayer: l => bases(l.placement),
@@ -104,7 +104,7 @@ function* precisions(...placements: (Placement | undefined)[]): Generator<string
  */
 export const precisionFacet: FacetDefinition = {
   name: 'precision',
-  entity: e => precisions(...(e.places ?? []).map(p => p.placement)),
+  entity: e => precisions(...(e.places ?? []).flatMap(p => [p.placement, ...(p.sections ?? []).map(s => s?.placement)])),
   event: e => precisions(e.placement),
   dispersal: d => precisions(...d.legs.flatMap(l => [l.from, l.to, ...(l.via ?? [])].map(a => a.placement))),
   regionLayer: l => precisions(l.placement),

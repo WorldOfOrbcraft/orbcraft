@@ -55,11 +55,53 @@ export type BuiltInPlaceDescription =
 /** A description: a built-in one or a kind a describer adds. */
 export type PlaceDescription = BuiltInPlaceDescription | {kind: string; [field: string]: unknown}
 
+/**
+ * The editors' short forms of the built-in descriptions (0.24.0), as a data file writes them: `'centre'`,
+ * `{across, up}` (tenths), `{beside, side, km}` or `{beside, side, m}`, `{between: [a, b], t?}`, `{stacked, level?}`,
+ * `{at}` and `{toward, side, steps?}`. `placeDescribed` takes them wherever it takes a `PlaceDescription`;
+ * `expandWhere` turns one into the description it stands for.
+ */
+export type PlaceShorthand =
+  | 'centre'
+  | {across: number; up: number}
+  | {beside: string; side: Compass | number; km: number}
+  | {beside: string; side: Compass | number; m: number}
+  | {between: readonly [string, string]; t?: number}
+  | {stacked: string; level?: number}
+  | {at: readonly [number, number]}
+  | {toward: string; side: Compass | number; steps?: number}
+
+/**
+ * The description a short form stands for (0.24.0, `PlaceShorthand`); a description with a `kind` is returned as it
+ * is. A malformed short form throws a `RangeError`. The input is not changed.
+ */
+export function expandWhere(where: PlaceDescription | PlaceShorthand): PlaceDescription {
+  if (where === 'centre') return {kind: 'centre'}
+  if (typeof where !== 'object' || where === null) throw new RangeError(`expandWhere: unknown description ${String(where)}`)
+  if ('kind' in where && typeof where.kind === 'string') return where as PlaceDescription
+  const w = where as Record<string, unknown>
+  if ('across' in w || 'up' in w) return {kind: 'tenths', across: w.across as number, up: w.up as number}
+  if ('beside' in w) {
+    const distanceM = 'km' in w ? (w.km as number) * 1000 : w.m as number
+    return {kind: 'beside', of: w.beside as string, bearing: w.side as Compass | number, distanceM}
+  }
+  if ('between' in w) {
+    const [a, b] = w.between as readonly [string, string]
+    return w.t === undefined ? {kind: 'between', a, b} : {kind: 'between', a, b, t: w.t as number}
+  }
+  if ('stacked' in w) return w.level === undefined ? {kind: 'stacked', on: w.stacked as string} : {kind: 'stacked', on: w.stacked as string, level: w.level as number}
+  if ('at' in w) return {kind: 'at', position: w.at as readonly [number, number]}
+  if ('toward' in w) return w.steps === undefined ? {kind: 'toward', of: w.toward as string, bearing: w.side as Compass | number}
+    : {kind: 'toward', of: w.toward as string, bearing: w.side as Compass | number, steps: w.steps as number}
+  throw new RangeError(`expandWhere: unknown short form with ${Object.keys(w).join(', ') || 'no fields'}`)
+}
+
 export interface DescribedPlace {
   id: string
   /** The region the place lies in: needed by `centre` and `tenths`; with it, any point is pulled inside. */
   region?: string
-  where: PlaceDescription
+  /** A description, or (0.24.0) its short form (`PlaceShorthand`); `PlacedPoint.where` is the description. */
+  where: PlaceDescription | PlaceShorthand
   /** Basis of the placement; default `stated` for `at`, else `inferred`. */
   basis?: PlacementBasis
   /** Claims behind the placement (e.g. the page the description comes from). */
@@ -126,6 +168,12 @@ export interface PlacingOptions {
   stepM?: number
   /** Decimals of the positions (plane units or degrees), rounded as `toFixed` does; default none (unrounded). */
   round?: number
+  /**
+   * 0.24.0: with `round`, whether a place described from another starts at the other's rounded point (true, the
+   * default and the behaviour of 0.19–0.23) or at its exact point, every position being rounded once all are placed
+   * and checked (false): the same points as rounding the result afterwards.
+   */
+  roundAnchors?: boolean
 }
 
 export interface PlacingResult {
@@ -299,7 +347,7 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
   const extentFor = (region: Region) => {let e = extents.get(region); if (!e) extents.set(region, e = extentOf(region)); return e}
   const describers = options.describers ? {...PLACE_DESCRIBERS, ...options.describers} : PLACE_DESCRIBERS as Readonly<Record<string, PlaceDescriber>>
   const step = options.pullIn === false ? 0 : options.pullIn?.step ?? 0.15, maxSteps = options.pullIn === false ? 0 : options.pullIn?.maxSteps ?? 40
-  const digits = options.round
+  const digits = options.round, roundAnchors = options.roundAnchors !== false
   if (digits !== undefined && !(Number.isInteger(digits) && digits >= 0 && digits <= 100)) throw new RangeError('placeDescribed: round is a whole number of decimals')
   const distance = frame.shape === 'sphere'
     ? (a: readonly [number, number], b: readonly [number, number]) => sphereMetres(a, b, frame.radiusM)
@@ -338,7 +386,8 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
     try {
       const region = item.region === undefined ? undefined : regionById.get(item.region)
       if (item.region !== undefined && !region) throw Error(`no region ${item.region}`)
-      const kind = item.where?.kind
+      const where = expandWhere(item.where)
+      const kind = where?.kind
       const describer = typeof kind === 'string' ? describers[kind] : undefined
       if (!describer) throw Error(`unknown description kind ${kind}`)
       const context: DescribeContext = {
@@ -350,7 +399,7 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
         },
         destination: toward, distance, step: stepper,
       }
-      const resolved = describer.resolve(item.where, context)
+      const resolved = describer.resolve(where, context)
       let [x, y] = resolved.position
       if (!Number.isFinite(x) || !Number.isFinite(y)) throw Error('the description gives no finite point')
       let pulledIn = false
@@ -360,11 +409,11 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
         if (!inside(region, x, y)) throw Error(`does not come out inside ${region.id}`)
       }
       // Decimal rounding (as `toFixed`), so that the points equal those written with it.
-      if (digits !== undefined) {x = Number(x.toFixed(digits)); y = Number(y.toFixed(digits))}
-      const note: LocalizedText = {en: describer.describe(item.where, 'en', nameOf('en'), item.region), zh: describer.describe(item.where, 'zh', nameOf('zh'), item.region)}
+      if (digits !== undefined && roundAnchors) {x = Number(x.toFixed(digits)); y = Number(y.toFixed(digits))}
+      const note: LocalizedText = {en: describer.describe(where, 'en', nameOf('en'), item.region), zh: describer.describe(where, 'zh', nameOf('zh'), item.region)}
       const placement: Placement = {basis: item.basis ?? resolved.basis ?? 'inferred', note}
       if (item.claims?.length) placement.claims = item.claims.slice()
-      const out: PlacedPoint = {id, position: [x, y], pulledIn, placement, where: item.where}
+      const out: PlacedPoint = {id, position: [x, y], pulledIn, placement, where}
       if (resolved.level !== undefined) out.level = resolved.level
       places.set(id, out)
       return out
@@ -393,6 +442,7 @@ export function placeDescribed(items: readonly DescribedPlace[], options: Placin
       if (bucket) bucket.push(p); else grid.set(k, [p])
     }
   }
+  if (digits !== undefined && !roundAnchors) for (const p of places.values()) p.position = [Number(p.position[0].toFixed(digits)), Number(p.position[1].toFixed(digits))]
   return {places, problems}
 }
 
