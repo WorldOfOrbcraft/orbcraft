@@ -104,6 +104,18 @@
       "types": "./dist/types/react/camera.d.ts",
       "import": "./dist/react-camera.js"
     },
+    "./react/shell": {
+      "types": "./dist/types/react/shell/index.d.ts",
+      "import": "./dist/react-shell.js"
+    },
+    "./react/map-ui": {
+      "types": "./dist/types/react/mapUi/index.d.ts",
+      "import": "./dist/react-map-ui.js"
+    },
+    "./react/graph": {
+      "types": "./dist/types/react/graph.d.ts",
+      "import": "./dist/react-graph.js"
+    },
     "./worlds/fantasy": {
       "types": "./dist/types/worlds/fantasy.d.ts",
       "import": "./dist/worlds-fantasy.js"
