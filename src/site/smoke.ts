@@ -10,7 +10,7 @@
 
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
-import {serveVercel, type ServedSite} from './serve'
+import {serveStatic, serveVercel, type ServeCommonOptions, type ServedSite} from './serve'
 import type {VercelConfig} from './vercel'
 
 import type {InteractionPage} from '../perf/steps'
@@ -35,6 +35,11 @@ export interface SmokePage extends InteractionPage {
   waitForFunction<T>(fn: string | ((arg: T) => boolean), arg: T, options: {timeout: number; polling?: number}): Promise<unknown>
   screenshot(options: {path: string}): Promise<unknown>
   close(): Promise<void>
+  /** 0.24.0: for checks with `init` (Playwright's page has it). */
+  addInitScript?(script: string | {content: string}): Promise<unknown>
+  /** 0.24.0: for `SMOKE_CHECKS.canvasFollows` and `noSideScroll({width})` (Playwright's page has them). */
+  setViewportSize?(size: {width: number; height: number}): Promise<void>
+  viewportSize?(): {width: number; height: number} | null
 }
 export interface SmokeBrowser {
   newContext(options: {viewport: {width: number; height: number}; deviceScaleFactor: number; isMobile: boolean; hasTouch: boolean}): Promise<{
@@ -97,6 +102,11 @@ export interface SmokeCheck {
    * screenshot, with `act`. Checks that only wait or read run before it.
    */
   interacts?: boolean
+  /**
+   * 0.24.0: a script added to the page before it loads (`page.addInitScript`), for a check that must watch the page
+   * from the start: the source of a function body, run in the page before its own scripts.
+   */
+  init?: string
   run(page: SmokePage, visit: SmokeVisit): Promise<readonly string[] | void> | readonly string[] | void
 }
 
@@ -106,6 +116,14 @@ export interface SmokeOptions {
   dir?: string
   /** The vercel.json the folder is served with (serveVercel). */
   vercel?: VercelConfig
+  /**
+   * 0.24.0: how `dir` is served. `vercel` (the default): serveVercel with `vercel`; `static`: serveStatic (files, the
+   * single-page fallback, stored copies; what a site that is never deployed and has no vercel.json needs, in place of
+   * `vite preview`); or a function that starts a server of the site's own and resolves to it (closed after the run).
+   */
+  serve?: 'vercel' | 'static' | ((dir: string) => Promise<ServedSite>)
+  /** 0.24.0: options of the server started (`compress: 3` for Vercel's own Brotli, `encoding`). */
+  serveOptions?: Omit<ServeCommonOptions, 'port' | 'onRequest'>
   origin?: string
   /** Viewports by name; default SMOKE_VIEWPORTS. */
   viewports?: Readonly<Record<string, SmokeViewport>>
@@ -185,8 +203,130 @@ function countColours(at: string): number {
   return seen.size
 }
 
-/** The built-in checks a route asks for with `selector`, `text`, `mark` and `canvas`. */
+/** In the page: the canvas of `host` (or `host` itself when it is one) against its host's CSS box times the pixel ratio. */
+function canvasFit(args: {host: string; canvas: string | null; maxRatio: number; tolerance: number; frames: number}): Promise<string> {
+  const wait = () => new Promise(requestAnimationFrame)
+  return (async () => {
+    for (let i = 0; i < args.frames; i++) await wait()
+    const host = document.querySelector(args.host) as HTMLElement | null
+    if (!host) return `no ${args.host}`
+    const canvas = (args.canvas ? host.querySelector(args.canvas) : host instanceof HTMLCanvasElement ? host : host.querySelector('canvas')) as HTMLCanvasElement | null
+    if (!canvas) return `no canvas in ${args.host}`
+    const ratio = Math.min(args.maxRatio, devicePixelRatio || 1), box = host.getBoundingClientRect()
+    const ok = Math.abs(canvas.width - box.width * ratio) <= args.tolerance && Math.abs(canvas.height - box.height * ratio) <= args.tolerance
+    return ok ? '' : `${canvas.width}x${canvas.height} for ${Math.round(box.width)}x${Math.round(box.height)} at ${ratio}x`
+  })()
+}
+
+/** The init script of `SMOKE_CHECKS.canvasText`: records every `fillText` on a canvas inside `within`. */
+function recordCanvasText(within: string): void {
+  const store = ((window as unknown as {__orbcraftTexts?: unknown[]}).__orbcraftTexts = []) as {x: number; y: number; width: number; height: number; text: string; at: number}[]
+  const fill = CanvasRenderingContext2D.prototype.fillText
+  CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, max?: number) {
+    const canvas = this.canvas as HTMLCanvasElement
+    if (canvas.closest?.(within)) {
+      // The box in CSS pixels of the canvas element: the context's transform (the pixel ratio, a translation) applied.
+      const metrics = this.measureText(text), m = this.getTransform(), scale = canvas.width / (canvas.clientWidth || canvas.width) || 1
+      const width = Math.min(metrics.width, max ?? Infinity), ascent = metrics.actualBoundingBoxAscent || 0, descent = metrics.actualBoundingBoxDescent || 0
+      const align = this.textAlign, left = align === 'center' ? x - width / 2 : align === 'right' || align === 'end' ? x - width : x
+      const px = (m.a * left + m.c * (y - ascent) + m.e) / scale, py = (m.b * left + m.d * (y - ascent) + m.f) / scale
+      store.push({x: px, y: py, width: width * m.a / scale, height: (ascent + descent) * m.d / scale, text, at: performance.now()})
+      if (store.length > 4000) store.splice(0, 2000)
+    }
+    return fill.call(this, text, x, y, max)
+  }
+}
+/** In the page: the problems of the canvas texts recorded by `recordCanvasText`. */
+function canvasTextProblems(args: {within: string; keepOut: string[]; last: number; overlap: boolean; frames: number}): Promise<string[]> {
+  return (async () => {
+    for (let i = 0; i < args.frames; i++) await new Promise(requestAnimationFrame)
+    const all = (window as unknown as {__orbcraftTexts?: {x: number; y: number; width: number; height: number; text: string}[]}).__orbcraftTexts
+    if (!all) return ['no texts recorded (the init script did not run)']
+    const host = document.querySelector(args.within)
+    if (!host) return [`no ${args.within}`]
+    const origin = (host.querySelector('canvas') ?? host).getBoundingClientRect()
+    const texts = all.slice(-args.last).filter(text => text.text.trim())
+    if (!texts.length) return [`no text drawn in ${args.within}`]
+    const meets = (a: {left: number; top: number; right: number; bottom: number}, b: typeof a) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+    const boxes = texts.map(text => ({left: text.x, top: text.y, right: text.x + text.width, bottom: text.y + text.height, text: text.text}))
+    const problems: string[] = []
+    for (const selector of args.keepOut) for (const element of document.querySelectorAll(selector)) {
+      const r = element.getBoundingClientRect()
+      if (!r.width || !r.height) continue
+      const box = {left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top}
+      const hit = boxes.filter(text => meets(text, box))
+      if (hit.length) problems.push(`${hit.length} of the last ${boxes.length} texts meet ${selector} (${hit.slice(0, 3).map(text => JSON.stringify(text.text)).join(', ')})`)
+    }
+    if (args.overlap) {
+      // Texts of the last frame drawn twice (a halo, then the fill) count once.
+      const seen = new Map<string, typeof boxes[number]>()
+      for (const box of boxes) seen.set(`${box.text}\0${Math.round(box.left)}\0${Math.round(box.top)}`, box)
+      const unique = [...seen.values()], pairs: string[] = []
+      for (let i = 0; i < unique.length; i++) for (let j = i + 1; j < unique.length; j++) if (meets(unique[i], unique[j])) pairs.push(`${JSON.stringify(unique[i].text)} / ${JSON.stringify(unique[j].text)}`)
+      if (pairs.length) problems.push(`${pairs.length} pairs of texts overlap (${pairs.slice(0, 3).join(', ')})`)
+    }
+    return problems
+  })()
+}
+
+// 0.24.0: built-in checks for what sites tested by hand (warhammer's smoke): the canvas follows its host, texts keep
+// clear, no sideways scroll. Part of SMOKE_CHECKS.
+const layoutChecks = {
+  /**
+   * The canvas of `host` keeps its pixel size equal to the host's CSS box times the pixel ratio (capped at `maxRatio`,
+   * default 2) at each of `sizes` (window sizes, CSS pixels), and once more after the host is hidden, resized and shown
+   * (`hidden`, default true). The viewport is put back afterwards. Interacts (runs after the `ready` screenshot).
+   */
+  canvasFollows: (options: {host: string; canvas?: string; sizes?: readonly (readonly [number, number])[]; maxRatio?: number; tolerance?: number; hidden?: boolean}): SmokeCheck => ({
+    name: 'canvas-follows', interacts: true, async run(page) {
+      if (!page.setViewportSize) return ['the page cannot change its viewport size (setViewportSize)']
+      const before = page.viewportSize?.() ?? null
+      const args = {host: options.host, canvas: options.canvas ?? null, maxRatio: options.maxRatio ?? 2, tolerance: options.tolerance ?? 1, frames: 3}
+      const problems: string[] = []
+      const sizes = options.sizes ?? [[900, 700], [1440, 900], [390, 844], [844, 390]]
+      try {
+        for (const [width, height] of sizes) {
+          await page.setViewportSize({width, height})
+          const wrong = await page.evaluate(canvasFit, args)
+          if (wrong) problems.push(`at ${width}x${height}: ${wrong}`)
+        }
+        if (options.hidden !== false) {
+          await page.evaluate((host: string) => { const element = document.querySelector(host) as HTMLElement | null; if (element) element.style.display = 'none' }, options.host)
+          await page.setViewportSize({width: 1000, height: 760})
+          await page.evaluate((host: string) => { const element = document.querySelector(host) as HTMLElement | null; if (element) element.style.display = '' }, options.host)
+          const wrong = await page.evaluate(canvasFit, args)
+          if (wrong) problems.push(`shown again at 1000x760: ${wrong}`)
+        }
+      } finally { if (before) await page.setViewportSize(before) }
+      return problems
+    },
+  }),
+  /**
+   * The texts drawn with `fillText` on canvases inside `within` (recorded from the start by an init script) do not meet
+   * the elements of `keepOut` (the controls laid over a map) and, with `overlap`, not each other. The last `last`
+   * texts drawn count (default 80: the last frame or two).
+   */
+  canvasText: (options: {within: string; keepOut?: readonly string[]; overlap?: boolean; last?: number}): SmokeCheck => ({
+    name: 'canvas-text', init: `(${recordCanvasText})(${JSON.stringify(options.within)})`,
+    async run(page) {
+      return page.evaluate(canvasTextProblems, {within: options.within, keepOut: [...options.keepOut ?? []], last: options.last ?? 80, overlap: options.overlap ?? false, frames: 2})
+    },
+  }),
+  /** The page does not scroll sideways (by more than `tolerance` CSS pixels, default 1). */
+  noSideScroll: (tolerance = 1): SmokeCheck => ({
+    name: 'side-scroll', async run(page) {
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth, null)
+      return overflow > tolerance ? [`scrolls sideways by ${overflow}px`] : []
+    },
+  }),
+}
+
+/**
+ * The built-in checks a route asks for with `selector`, `text`, `mark` and `canvas`; 0.24.0 also `canvasFollows`,
+ * `canvasText` and `noSideScroll`, for a route's or the run's `checks`.
+ */
 export const SMOKE_CHECKS = {
+  ...layoutChecks,
   selector: (selectors: readonly string[]): SmokeCheck => ({name: 'selector', async run(page, visit) {
     const problems: string[] = []
     for (const selector of selectors) {
@@ -285,7 +425,10 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
   try {
     if (!origin) {
       if (!options.dir) throw new TypeError('runSmoke: pass dir (a build to serve) or origin')
-      served = await serveVercel({dir: options.dir, config: options.vercel})
+      const how = options.serve ?? 'vercel'
+      served = typeof how === 'function' ? await how(options.dir)
+        : how === 'static' ? await serveStatic(options.dir, {...options.serveOptions})
+        : await serveVercel({...options.serveOptions, dir: options.dir, config: options.vercel})
       origin = served.origin
     }
     if (!browser) {
@@ -325,10 +468,14 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
               } catch (error) { problems.push(`${check.name}: ${String((error as Error)?.message ?? error).split('\n')[0]}`) }
             }
           }
+          const all = [...checksOf(route, options.mark), ...(route.checks ?? []), ...(options.checks ?? [])]
           const work = (async () => {
+            for (const check of all) if (check.init) {
+              if (!page.addInitScript) throw new Error(`check ${check.name} needs page.addInitScript`)
+              await page.addInitScript({content: check.init})
+            }
             const response = await page.goto(url, {waitUntil: options.waitUntil ?? 'load', timeout: timeoutMs})
             if (response && response.status() >= 400) return
-            const all = [...checksOf(route, options.mark), ...(route.checks ?? []), ...(options.checks ?? [])]
             // Checks that wait or read, the fixed view's screenshot, then what interacts (#146).
             await runChecks(all.filter(check => !check.interacts))
             if (when === 'ready' || when === 'both') await shoot('')

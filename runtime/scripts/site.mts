@@ -5,11 +5,11 @@
 //   orbcraft-site vercel [--check]          write vercel.json from the configuration (or fail when it differs; deploy: false writes none)
 //   orbcraft-site precompress [--quality 11] compress the build's precompressed folders, with the extensions vercel.json serves
 //   orbcraft-site check [name …] [--json]   run the checkers (vercel-json, vercelignore, licensing, the site's own)
-//   orbcraft-site serve [--port 0]          serve the build as vercel.json says
-//   orbcraft-site smoke [--shots dir] [--origin url]   open every route in headless Chromium, fail on errors
+//   orbcraft-site serve [--port 0] [--compress 3] [--static]   serve the build as vercel.json says (or as it is); --compress compresses on the fly at that Brotli quality
+//   orbcraft-site smoke [--shots dir] [--origin url] [--compress 3] [--static]   open every route in headless Chromium, fail on errors
 //   orbcraft-site licensing-template record.json       print a docs/licensing.md from a record
-//   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget
-//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json]   measure pages (./perf) against perf.budgets
+//   orbcraft-site size [--json]             the first screen's files and sizes against firstScreen's budget, its data apart, and the whole build (upload)
+//   orbcraft-site perf [--runs 5] [--preset mobile] [--pages /,/map] [--origin url] [--json out.json] [--interact default|steps.json] [--compress 3]   measure pages (./perf) against perf.budgets
 //   orbcraft-site upload [--json]           what the build uploads, in all and by top folder (after precompress)
 //   common: --help (or -h, also after a command), --config path (default site.config.mjs, .js or .ts in the working directory); pages may be written
 //   without their slash (--pages map,about), which Git Bash leaves alone (it rewrites /map into a Windows path; that is undone too)
@@ -25,7 +25,7 @@ function parse(argv: string[]) {
     if (arg.startsWith('--')) {
       const [key, inline] = arg.slice(2).split('=', 2)
       if (inline !== undefined) args[key] = inline
-      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
+      else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && key !== 'check' && key !== 'write' && key !== 'static' && !(key === 'json' && argv[0] !== 'perf')) args[key] = argv[++i]
       else args[key] = true
     } else args._.push(arg)
   }
@@ -43,7 +43,7 @@ const print = (issues: readonly {severity: string; checker: string; file?: strin
 }
 
 const COMMANDS = ['vercel', 'precompress', 'check', 'serve', 'smoke', 'licensing-template', 'size', 'perf', 'upload']
-const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact'])
+const FLAGS = new Set(['help', 'config', 'check', 'write', 'json', 'quality', 'port', 'shots', 'origin', 'runs', 'preset', 'pages', 'interact', 'compress', 'static'])
 const kib = (bytes: number) => `${(bytes / 1024).toFixed(1)} KiB`
 
 async function main() {
@@ -98,6 +98,13 @@ async function main() {
   // As deployed: the committed vercel.json; a site never deployed (deploy: false) or without one: the configuration's rules.
   const vercel = site.siteServeConfig(config) ?? undefined
   const dir = site.siteOutputDir(config)
+  // 0.24.0: --compress <quality> compresses on the fly (3 is Vercel's own Brotli); a Content-Encoding the rules give a
+  // file not stored that way (a build not yet precompressed) is left off, said once.
+  const compress = args.compress === undefined ? undefined : Number(args.compress === true ? 3 : args.compress)
+  let told = false
+  const serveOptions = {...(compress === undefined ? {} : {compress}), onUndeclared: (path: string, encoding: string) => {
+    if (!told) { told = true; console.warn(`${path}: the rules say Content-Encoding: ${encoding}, but the build has no such copy (not precompressed?); sent as it is`) }
+  }}
   if (command === 'upload') {
     const upload = site.uploadSize(dir)
     if (args.json) console.log(JSON.stringify(upload, null, 2))
@@ -113,8 +120,10 @@ async function main() {
     const upload = site.uploadSize(dir)
     if (args.json) console.log(JSON.stringify({...report, upload}, null, 2))
     else {
-      console.log('upload: ' + upload.files + ' files, ' + kib(upload.bytes))
+      console.log('upload: ' + upload.files + ' files, ' + kib(upload.bytes) + ' (the whole build; orbcraft-site upload by folder)')
       for (const file of report.files) console.log(`${kib(file.size).padStart(10)}  ${kib(file.raw).padStart(10)} raw  ${file.path}`)
+      for (const file of report.data) console.log(`${kib(file.size).padStart(10)}  ${kib(file.raw).padStart(10)} raw  ${file.path} (data, ${file.sent})`)
+      if (report.data.length) console.log(`first-screen data: ${report.data.length} files, ${kib(report.dataTotal)}${report.budget.data === undefined ? '' : ` of ${kib(report.budget.data)}`} (not in the total)`)
       print(report.issues)
       const limit = report.budget.total === undefined ? '' : ` of ${kib(report.budget.total)}`
       console.log(`first screen (${report.from}, ${report.encoding}): ${report.files.length} files, ${kib(report.total)}${limit} — js ${kib(report.byKind.js)}, css ${kib(report.byKind.css)}${report.ok ? '' : ' — over budget'}`)
@@ -129,7 +138,7 @@ async function main() {
       : args.interact === true || args.interact === 'default' ? {...(options.interactions && !Array.isArray(options.interactions) && typeof options.interactions === 'object' ? options.interactions : {})}
       : JSON.parse(/^\s*[[{]/.test(String(args.interact)) ? String(args.interact) : readFileSync(String(args.interact), 'utf8'))
     const report = await site.measureSite({...options, interactions, pages, runs: args.runs === undefined ? options.runs : Number(args.runs), preset: args.preset ? String(args.preset) : options.preset,
-      ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel}),
+      ...(args.origin ? {origin: String(args.origin)} : {dist: dir, vercel, serveOptions}),
       onPage: (row: import('../../scripts/phone-perf.mjs').PageMeasure) => console.log(`${row.page} (${row.preset}, ${row.runs} runs): FCP ${row.fcp} ms, LCP ${row.lcp} ms, ${row.markName ? `${row.markName} ${row.mark} ms (${row.marked}/${row.runs}), ` : ''}TBT ${row.tbt} ms, ${row.kb} kB (${row.scriptKb} kB script), ${row.requests} requests${
         row.interactions ? row.interactions.map(step => `\n  ${step.name}: latency p95 ${step.latencyP95} ms (max ${step.latencyMax}), frame gap p95 ${step.frameGapP95} ms, blocking ${step.blockingMs} ms${step.failed ? `, ${step.failed} failed: ${step.error}` : ''}`).join('') : ''}`)})
     print(report.issues)
@@ -138,15 +147,16 @@ async function main() {
     return report.ok ? 0 : 1
   }
   if (command === 'serve') {
-    const served = await site.serveVercel({dir, config: vercel, port: Number(args.port ?? 0)})
-    console.log(`serving ${dir} as vercel.json says on ${served.origin}`)
+    const served = args.static ? await site.serveStatic(dir, {...serveOptions, port: Number(args.port ?? 0)})
+      : await site.serveVercel({...serveOptions, dir, config: vercel, port: Number(args.port ?? 0)})
+    console.log(`serving ${dir} ${args.static ? 'as it is' : 'as vercel.json says'}${compress === undefined ? '' : `, Brotli ${compress} on the fly`} on ${served.origin}`)
     await new Promise(() => {})
   }
   if (command === 'smoke') {
     const smoke = config.smoke ?? {}
     const routes = smoke.routes ?? config.routes
     if (!routes?.length) throw new Error('orbcraft-site smoke: no routes (smoke.routes or routes in site.config)')
-    const report = await site.runSmoke({...smoke, routes, ...(args.origin ? {origin: String(args.origin)} : {dir, vercel}),
+    const report = await site.runSmoke({...smoke, routes, ...(args.origin ? {origin: String(args.origin)} : {dir, vercel, ...(args.static ? {serve: 'static'} : {}), serveOptions: {...smoke.serveOptions, ...serveOptions}}),
       screenshots: args.shots ? String(args.shots) : smoke.screenshots,
       onPage: (page: {problems: string[]; viewport: string; path: string; ms: number}) => console.log(`${page.problems.length ? 'FAIL' : 'ok  '} ${page.viewport} ${page.path} (${page.ms} ms)`)})
     if (report.problems.length) console.error(report.problems.join('\n'))
