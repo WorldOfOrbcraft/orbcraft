@@ -30,6 +30,8 @@ export const RULES: readonly DuplicateRule[] = [
   {concept: 'median (use src/perf/stats)', pattern: /^(?:export )?(?:function median\b|const median = \((?:values|xs|list): number\[\]\) => \{?\s*(?:const s(?:orted)? = )?\[?\.{0,3}\w*\]?\.sort)/m,
     // phone-perf's `median` is the published alias of this one; tools/perf/production*.ts belong to the production line.
     allowed: ['src/perf/stats.ts', 'runtime/scripts/phone-perf.mts', 'tools/perf/production.ts'], roots: ['src', 'tools', 'runtime/scripts']},
+  // 0.24.0: one walk of a folder's files for the build-time tools (precompressAssets, routePreload, listOutput, the budget).
+  {concept: 'folder walk (use src/bundler/files listFiles)', pattern: /isDirectory\(\)\)\s*(?:await\s+)?walk\(/, allowed: ['src/bundler/files.ts'], roots: ['src/site', 'src/bundler', 'runtime/scripts']},
   {concept: 'content-type table (use src/site/serve CONTENT_TYPES)', pattern: /['"]\.woff2['"]\s*:\s*['"]font\/woff2['"]/, allowed: ['src/site/serve.ts'], roots: ['src', 'tools', 'runtime/scripts']},
 ]
 

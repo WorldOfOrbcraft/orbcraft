@@ -272,6 +272,10 @@ const probes: Probe[] = [
   ['/perf/steps runInteractionStep', './perf/steps', ['runInteractionStep']],
   ['/perf/steps measureInteractions', './perf/steps', ['measureInteractions']],
   ['/data/bytes fetchBytes', './data/bytes', ['fetchBytes']],
+  // 0.24.0 lib-site-0240: the standalone build of ./data/bytes, the element zoom gestures, the non-null median.
+  ['/data/bytes/standalone fetchBytes', './data/bytes/standalone', ['fetchBytes']],
+  ['/view/interact attachZoomGestures', './view/interact', ['attachZoomGestures']],
+  ['/perf/steps requireMedian', './perf/steps', ['requireMedian']],
   ['/bundler storeCompressed', './bundler', ['storeCompressed']],
   ['/site uploadSize', './site', ['uploadSize']],
   ['/site loadSiteConfig', './site', ['loadSiteConfig']],

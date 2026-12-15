@@ -11,7 +11,8 @@
 // the second for the rest, which the CDN compresses as before. Files of other types stay where they are.
 
 import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises'
-import {dirname, join, relative} from 'node:path'
+import {dirname, join} from 'node:path'
+import {listFiles} from './files'
 import {precompressedPaths} from './layout'
 import {compressChecked} from './size'
 
@@ -43,6 +44,11 @@ export interface PrecompressOptions {
    * `pbf`): the upload then holds no uncompressed copy of them. Not for the `'sibling'` layout. Default none.
    */
   gzipFallback?: readonly string[]
+  /**
+   * 0.24.0: the files of `dir` that are not compressed: `keep` (the default) leaves them where they are; `error` throws
+   * before anything is written, naming them (a folder that must hold only scripts and styles, azeroth).
+   */
+  others?: 'keep' | 'error'
 }
 /** The files compressed by default: scripts, stylesheets, JSON, source maps, SVG and WebAssembly text. */
 export const PRECOMPRESS_FILES = /\.(?:[cm]?js|css|json|map|svg|txt|xml|wat)$/i
@@ -87,15 +93,6 @@ export interface PrecompressResult {
   identity: string | null
 }
 
-async function walk(dir: string, base = dir, out: string[] = []): Promise<string[]> {
-  for (const entry of await readdir(dir, {withFileTypes: true})) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory()) await walk(path, base, out)
-    else if (entry.isFile()) out.push(relative(base, path).split('\\').join('/'))
-  }
-  return out
-}
-
 /**
  * Compresses each file of `dir` that `include` takes at Brotli `quality`, checks that the copy decodes to the file's
  * bytes (or throws), and places the copies as `out` says. With the default layout `dir` keeps only the files not
@@ -117,7 +114,12 @@ export async function precompressAssets(options: PrecompressOptions): Promise<Pr
   const target = layout === 'sibling' ? null : layout === 'vercel' ? precompressedPaths(dir) : layout
   const fallbackGzip = options.gzipFallback?.length ? extensionPattern(options.gzipFallback) : null
   if (fallbackGzip && layout === 'sibling') throw new TypeError("precompressAssets: gzipFallback needs the '-identity' layout, not 'sibling'")
-  const paths = (await walk(dir)).filter(taken).sort()
+  const all = listFiles(dir)
+  const paths = all.filter(taken).sort()
+  if (options.others === 'error') {
+    const others = all.filter(path => !taken(path)).sort()
+    if (others.length) throw new Error(`precompressAssets: ${others.length} files of ${dir} are not compressed (others: 'error'): ${others.slice(0, 5).join(', ')}${others.length > 5 ? ', …' : ''}`)
+  }
   if (!paths.length) throw new Error(`precompressAssets: no file to compress in ${dir}`)
   if (target) for (const side of [target.br, target.identity]) await rm(side, {recursive: true, force: true})
   const files: PrecompressedFile[] = new Array(paths.length)

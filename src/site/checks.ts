@@ -8,16 +8,18 @@
 //   mode of ./content, or any site's own rule, is one line of configuration;
 // - the smoke test takes checks of its own (./smoke `SmokeCheck`).
 
-import {closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync} from 'node:fs'
-import {join, relative} from 'node:path'
+import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {listFiles} from '../bundler/files'
 import {PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets, type PrecompressResult} from '../bundler/precompress'
 import {checkVercelIgnore, type VercelIgnoreOptions} from './ignore'
 import {measureFirstScreen, type FirstScreenOptions} from './budget'
+import {fileHead} from './serve'
 import {checkLicensing, type LicensingCheckOptions} from './licensing'
 import type {SitePerfOptions} from './perf'
 import type {GuardFinding, NamesOnlyOptions} from './names'
 import type {SmokeOptions} from './smoke'
-import {formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
+import {dataFolders, formatVercelJson, lintVercelConfig, precompressedFolders, vercelSiteConfig, type SiteIssue, type VercelConfig, type VercelSiteOptions} from './vercel'
 
 export {forbiddenFields, type GuardFinding} from './names'
 
@@ -93,28 +95,9 @@ export function unregisterSiteChecker(name: string): boolean {
   return registered.delete(name)
 }
 
-/** Every file under `dir`, as URL paths from it (`/assets/index-abc.js`), sorted. */
+/** Every file under `dir`, as URL paths from it (`/assets/index-abc.js`), sorted (./bundler listFiles with a `/`). */
 export function listOutput(dir: string): string[] {
-  const out: string[] = []
-  const walk = (at: string) => {
-    for (const entry of readdirSync(at, {withFileTypes: true})) {
-      const path = join(at, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) out.push('/' + relative(dir, path).split('\\').join('/'))
-    }
-  }
-  if (existsSync(dir)) walk(dir)
-  return out.sort()
-}
-
-/** The first two bytes of a file, or null. */
-function fileHead(file: string): Uint8Array | null {
-  let fd: number | undefined
-  try {
-    fd = openSync(file, 'r')
-    const head = new Uint8Array(2)
-    return readSync(fd, head, 0, 2, 0) === 2 ? head : null
-  } catch { return null } finally { if (fd !== undefined) closeSync(fd) }
+  return listFiles(dir).map(path => '/' + path)
 }
 
 /**
@@ -124,18 +107,11 @@ function fileHead(file: string): Uint8Array | null {
 export function uploadSize(dir: string): {bytes: number; files: number; byFolder: Record<string, number>} {
   const byFolder: Record<string, number> = {}
   let bytes = 0, files = 0
-  const walk = (at: string, folder: string | null) => {
-    for (const entry of readdirSync(at, {withFileTypes: true})) {
-      const path = join(at, entry.name)
-      if (entry.isDirectory()) walk(path, folder ?? '/' + entry.name)
-      else if (entry.isFile()) {
-        const size = statSync(path).size
-        bytes += size; files++
-        byFolder[folder ?? '/'] = (byFolder[folder ?? '/'] ?? 0) + size
-      }
-    }
+  for (const path of listFiles(dir)) {
+    const size = statSync(join(dir, path)).size, slash = path.indexOf('/'), folder = slash < 0 ? '/' : '/' + path.slice(0, slash)
+    bytes += size; files++
+    byFolder[folder] = (byFolder[folder] ?? 0) + size
   }
-  if (existsSync(dir)) walk(dir, null)
   return {bytes, files, byFolder}
 }
 
@@ -165,8 +141,8 @@ export const SITE_CHECKERS: readonly SiteChecker[] = [
     if (!expected) return []
     const issues: SiteIssue[] = []
     const options = context.config.vercel || {}
-    const lint = (config: VercelConfig) => lintVercelConfig(config, {routes: context.config.routes, data: options.data, files: context.built ? context.files() : undefined,
-      precompressed: precompressedFolders(options).map(folder => folder.path), head: context.built ? path => fileHead(join(context.dist, path.slice(1))) : undefined})
+    const lint = (config: VercelConfig) => lintVercelConfig(config, {routes: context.config.routes, data: dataFolders(options).map(folder => folder.path), files: context.built ? context.files() : undefined,
+      precompressed: precompressedFolders(options).map(folder => folder.path), head: context.built ? path => fileHead(join(context.dist, path.slice(1)), 2) : undefined})
     const text = context.read('vercel.json')
     if (context.config.deploy === false) {
       // Never deployed: the rules live in the configuration; a file left beside it must not say otherwise (#147).
@@ -266,7 +242,7 @@ export async function precompressSite(config: SiteConfig, options: {quality?: nu
     const dir = join(dist, folder.path.slice(1))
     // A folder with no file to compress (a site with no JSON content yet) is passed over, not an error.
     const has = existsSync(dir) && listOutput(dir).some(path => extensions.some(extension => path.toLowerCase().endsWith('.' + extension.toLowerCase())))
-    out.push({path: folder.path, result: has ? await precompressAssets({dir, extensions, gzipFallback: vercel.gzipFallback, ...options}) : null})
+    out.push({path: folder.path, result: has ? await precompressAssets({dir, extensions, gzipFallback: vercel.gzipFallback, others: vercel.others, ...options}) : null})
   }
   return out
 }
