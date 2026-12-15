@@ -1,7 +1,10 @@
 // Types of scripts/phone-perf.mjs (the `./perf` export, Node only).
 import type {Browser} from 'playwright-core'
-import type {InteractionStep, InteractionTiming} from '../dist/types/perf/steps'
-export type {InteractionStep, InteractionTiming}
+import type {InteractionStep, InteractionTiming, PerfStage} from '../dist/types/perf/steps'
+import type {OnTheFlyCompression} from '../dist/types/site/serve'
+export type {InteractionStep, InteractionTiming, PerfStage}
+/** 0.25.0: on-the-fly compression of the local server: a Brotli quality, or ./site's `{br, gzip, types}`. */
+export type ServeCompress = number | OnTheFlyCompression
 export interface PhonePreset {
   viewport: {width: number; height: number}
   deviceScaleFactor: number
@@ -22,15 +25,13 @@ export declare function median(values: readonly (number | null | undefined)[]): 
  * beside a file are sent compressed; since 0.20.0 (#157) the layout of precompressAssets (`assets-br/`,
  * `assets-identity/` for `/assets/…`) is served too.
  */
-export declare function serveStatic(dir: string, options?: {port?: number}): Promise<{origin: string; close(): Promise<void>}>
-/** 0.20.0 (#157): the precompressed copy of a URL path missing from the build as such, or null. */
-export declare function precompressedCopy(root: string, path: string, brotli: boolean, isFile?: (file: string) => boolean): {file: string; encoding: 'br' | null} | null
+export declare function serveStatic(dir: string, options?: {port?: number; /** 0.25.0 */ compress?: ServeCompress}): Promise<{origin: string; close(): Promise<void>}>
 /**
  * 0.20.0 (#157): serves a build for measuring: `site` (a site.config's build as deployed, ./site `siteServeConfig`),
  * `vercel` (a vercel.json applied to `dist`) or `static`; without `serve`, `site` or `vercel`, looks beside `dist` for a
  * site.config.* whose build it is, then a vercel.json. Needs the built package (dist) for `site` and `vercel`.
  */
-export declare function serveBuild(options: {dist?: string; site?: string | true; vercel?: string; serve?: 'static' | 'vercel' | 'site'; port?: number}):
+export declare function serveBuild(options: {dist?: string; site?: string | true; vercel?: string; serve?: 'static' | 'vercel' | 'site'; port?: number; /** 0.25.0: `--compress` */ compress?: ServeCompress}):
   Promise<{origin: string; close(): Promise<void>; how: 'static' | 'vercel' | 'site'; dir: string; config?: string}>
 /** 0.20.0 (#176): the command's usage, printed by --help. */
 export declare const USAGE: string
@@ -38,6 +39,13 @@ export declare const USAGE: string
 export declare function parseArgs(argv: readonly string[]): Record<string, string | true>
 /** 0.20.0 (#163): each step's medians over the samples that timed it. */
 export declare function interactionMedians(samples: readonly Visit[]): InteractionMedian[]
+/** 0.25.0: each stage's median over the samples that reached it, and how many did. */
+export declare function stageMedians(samples: readonly Visit[], stages: readonly {name: string}[]): Record<string, StageMedian>
+export interface StageMedian {ms: number | null; reached: number}
+/** 0.25.0: `--stages`, JSON or a file of stages; undefined without a value. Throws on a stage without name or until. */
+export declare function stagesArg(value?: string): Promise<PerfStage[] | undefined>
+/** 0.25.0: `--compress`, a Brotli quality from 0 to 11 (3 when given without a value). */
+export declare function compressArg(value?: string | true): number | undefined
 export interface InteractionMedian {
   name: string
   runs: number
@@ -47,6 +55,8 @@ export interface InteractionMedian {
   latencyMax: number | null
   frameGapP95: number | null
   blockingMs: number | null
+  /** 0.25.0: with the step's `until`, the median time from the end of its input to that stage. */
+  untilMs?: number | null
   error?: string
 }
 /** How long a close may take before the process tree is ended, milliseconds (10000). */
@@ -91,6 +101,8 @@ export interface VisitOptions {
    * wheel turn on the canvas), the steps, or `{map, steps, settleMs}`.
    */
   interactions?: boolean | readonly InteractionStep[] | {map?: string; steps?: readonly InteractionStep[]; settleMs?: number}
+  /** 0.25.0: stages of the site's own, timed after the mark (./perf/steps `measureStages`). */
+  stages?: readonly PerfStage[]
 }
 export interface Visit {
   /** 0.19.0: set on a failed sample (a crashed page, a time limit, a browser gone), which has no measures. */
@@ -108,6 +120,8 @@ export interface Visit {
   requests: number
   /** 0.20.0: with `interactions`, each step's timing in this visit. */
   interactions?: InteractionTiming[]
+  /** 0.25.0: with `stages`, each stage's milliseconds (null when it was not reached). */
+  stages?: Record<string, number | null>
 }
 export declare function visit(browser: Browser, url: string, options?: VisitOptions): Promise<Visit>
 export interface PageMeasure {
@@ -130,6 +144,8 @@ export interface PageMeasure {
   requests: number | null
   /** 0.20.0: with `interactions`, each step's medians over the runs. */
   interactions?: InteractionMedian[]
+  /** 0.25.0: with `stages`, each stage's median over the runs that reached it. */
+  stages?: Record<string, StageMedian>
   samples: Visit[]
 }
 export declare function measurePages(options: VisitOptions & {
