@@ -204,6 +204,10 @@ function registeredOf(kind: ProjectionId): ProjectionDefinition {
 const zoomScales: Readonly<Record<string, number>> = {
   'equal-earth': 0.18473156767336912, orthographic: 0.3183098861837907, equirectangular: 0.15915494309189535, 'natural-earth': 0.17117132852324127,
   'azimuthal-equal-area': 0.25, 'azimuthal-equidistant': 0.15915494309189535, stereographic: 0.08608190332241633, gnomonic: 0.2886751345948129,
+  // 0.25.0 (arda): the equal-area interrupted and star maps, 1 over the width of their bounds (one scale everywhere), so
+  // that a site matches the zoom of one before its module has come; a unit test holds these to the definitions.
+  'interrupted-homolosine': 0.15915494309137826, 'interrupted-mollweide': 0.17677669529327375, 'interrupted-sinusoidal': 0.15915494309137826,
+  'gringorten-quincuncial': 0.2820946530743011,
 }
 /**
  * The zoom at which a camera on the projection `to` shows the point in the middle of the viewport at the scale that
@@ -216,8 +220,9 @@ const zoomScales: Readonly<Record<string, number>> = {
  * map; the zoom is `camera.zoom` as given, and what is returned is not clamped to any zoom limits. The viewport
  * changes nothing: createProjection scales a map by the zoom alone.
  *
- * Either map is an id or a definition. An id must be registered, except those of the core five and of the azimuthal
- * equal-area, azimuthal equidistant, stereographic and gnomonic maps, which are known without their definitions (a
+ * Either map is an id or a definition. An id must be registered, except those of the core five, of the azimuthal
+ * equal-area, azimuthal equidistant, stereographic and gnomonic maps, and (0.25.0) of the interrupted homolosine,
+ * Mollweide and sinusoidal maps and Gringorten's quincuncial map, which are known without their definitions (a
  * site may match the zoom of one before `/projections/<id>` has loaded); a definition (`definition` of
  * `/projections/<id>`, or one made by the site) need not be registered, and its latitude range is its own. Every
  * other map gives its scale as `centreScale` (since 0.15.6: the catalogue's carry it, the scales 0.15.5 measured on the

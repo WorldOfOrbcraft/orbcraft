@@ -9,6 +9,7 @@ import {dragPan, keyboardNav, pinchZoom, tapPick, wheelZoom, type Gesture} from 
 export * from './viewport'
 export * from '../overlays/layout'
 export * from './planeCamera'
+export {presentedPlaneCameras, createPresentedPlaneProjection, planePresentations, type PlanePresentation} from './planePresentation'
 export {fitCamera} from './fit'
 export {viewExtent, inViewExtent, longitudeInExtent, type ViewExtent, type ViewExtentOptions, type ViewExtentProjection} from './extent'
 export {createDrawMarker, afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'

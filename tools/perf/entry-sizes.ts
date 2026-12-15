@@ -63,6 +63,8 @@ const probes: Probe[] = [
   ['/projections/mollweide register', './projections/mollweide', ['register']],
   ['/projections/conic-conformal register', './projections/conic-conformal', ['register']],
   ['/projections/stereographic definition', './projections/stereographic', ['definition']],
+  ['/projections/catalog mollweideChoice, equalEarthChoice', './projections/catalog', ['mollweideChoice', 'equalEarthChoice']],
+  ['/projections/catalog projectionChoices', './projections/catalog', ['projectionChoices']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
   ['/physics stepRigid (WASM kernel inlined)', './physics', ['stepRigid']],
   ['/physics splitBody, allocateField, allocatePower', './physics', ['splitBody', 'allocateField', 'allocatePower']],

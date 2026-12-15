@@ -13,7 +13,9 @@ import {mountViewport, type ViewportFrame} from './viewport'
 export * from './controller'
 export * from './gestures'
 export {mapCameras, rotatingCameras} from './mapCameras'
-export {planeCameras, type CameraModel, type PlaneCameraFrame} from './planeCamera'
+export {planeCameras, type CameraModel, type PlaneCameraFrame, type PlaneProjectionOptions} from './planeCamera'
+export {projectionCameras, type ProjectionCamerasOptions, type ProjectionCameraModel} from './projectionCameras'
+export {presentedPlaneCameras, createPresentedPlaneProjection, planePresentations, type PlanePresentation} from './planePresentation'
 
 export interface CameraViewFrame extends ViewportFrame {
   camera: Camera
@@ -43,6 +45,10 @@ export interface CameraViewOptions {
   inertia?: CameraControllerOptions['inertia']
   reducedMotion?: CameraControllerOptions['reducedMotion']
   frames?: CameraControllerOptions['frames']
+  /** 0.25.0: what covers the sides of the view (`CameraControllerOptions.insets`), read when a move needs it. */
+  insets?: CameraControllerOptions['insets']
+  /** 0.25.0: CSS pixels a pointer travels before the input captures it (`AttachGesturesOptions.captureAfter`). Default 5. */
+  captureAfter?: number
   pixelRatio?(): number
   /** d3's precision for the projections made, when set. */
   precision?: number
@@ -74,14 +80,14 @@ export function mountCameraView(host: HTMLElement, options: CameraViewOptions) {
   })
   const controller: CameraController = createCameraController({
     model: options.model, camera: options.camera, limits: options.limits, inertia: options.inertia,
-    reducedMotion: options.reducedMotion, frames: options.frames,
+    reducedMotion: options.reducedMotion, frames: options.frames, insets: options.insets,
     viewport: () => view.frame().viewport,
     onChange(camera, source) {options.onCameraChange?.(camera, source); view.invalidate()},
     onSettle: camera => options.onCameraCommit?.(camera),
     onActive(active) {interacting = active; options.onInteractionChange?.(active); view.invalidate()},
   })
   const gestures = cameraViewGestures(options)
-  const detach = gestures.length ? attachGestures(options.input ?? host, controller, gestures, {host, onInput: time => {inputTime = time; options.onInputTime?.(time)}}) : () => {}
+  const detach = gestures.length ? attachGestures(options.input ?? host, controller, gestures, {host, captureAfter: options.captureAfter, onInput: time => {inputTime = time; options.onInputTime?.(time)}}) : () => {}
   return {...view, controller, dispose() {
     detach()
     controller.dispose()
