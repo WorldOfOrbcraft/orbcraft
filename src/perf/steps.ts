@@ -36,7 +36,13 @@ type BuiltinStep =
   | {kind?: undefined; name?: string; run: (page: InteractionPage, context: InteractionContext) => Promise<void> | void}
 
 type RegisteredStep = {kind: string; name?: string; [option: string]: unknown}
-export type InteractionStep = BuiltinStep | RegisteredStep
+/**
+ * 0.25.0: what any step may add: `until`, a stage that ends the step's timing (the close-up drawn after a zoom, a
+ * chunk of detail fetched), timed from the end of the step's input (`InteractionTiming.untilMs`); the frames and long
+ * tasks of the wait count in the step's timing. `untilTimeoutMs` bounds the wait (default 20000).
+ */
+export interface StepStage {until?: StageUntil | readonly StageUntil[]; untilTimeoutMs?: number}
+export type InteractionStep = (BuiltinStep | RegisteredStep) & StepStage
 
 /** What a step needs of a page: the parts of a Playwright `Page` it uses. */
 export interface InteractionPage {
@@ -276,6 +282,10 @@ export interface InteractionTiming {
   ms: number
   /** Set when the step threw; the others are then what was recorded until then. */
   error?: string
+  /** 0.25.0: with the step's `until`, milliseconds from the end of its input to that stage; null when it did not come. */
+  untilMs?: number | null
+  /** 0.25.0: which `until` ended the wait. */
+  untilBy?: string
 }
 
 /** Stops recording and summarises it under the step's name. */
@@ -285,13 +295,122 @@ export async function stopInteractionTiming(page: InteractionPage, name: string)
     blockingMs: Math.round(blockingTime(seen.longTasks)), ms: Math.round(seen.ms)}
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Stages (0.25.0, azeroth): a moment of the page's own, timed on the page's clock.
+
+/**
+ * What a stage waits for: a `performance.mark` (a string is one), an element that is visible (`selector`), or a
+ * response whose URL contains `resource` (its `responseEnd` in the resource timing, which Chromium records once the
+ * page has read the body). A list ends at the first that happens. Only marks and responses that start at or after
+ * the stage's start count.
+ */
+export type StageUntil = string | {mark: string} | {selector: string} | {resource: string}
+/** A stage of a page load: from the navigation (or a mark) to `until`. */
+export interface PerfStage {
+  name: string
+  until: StageUntil | readonly StageUntil[]
+  /** Where the stage starts: `navigation` (the default, time 0 of the page) or a mark the page sets. */
+  from?: 'navigation' | string
+  /** How long to wait for `until` (and `from`), milliseconds. Default 20000. */
+  timeoutMs?: number
+}
+/** One stage's time: milliseconds from its start to `until`, null when it did not happen in time. */
+export interface StageTiming {name: string; ms: number | null; /** Which `until` ended it (`mark map-drawn`, `selector .x`, `resource /detail/`). */ by?: string; error?: string}
+
+type StageCondition = {mark: string} | {selector: string} | {resource: string}
+const conditionsOf = (until: StageUntil | readonly StageUntil[]): StageCondition[] =>
+  (Array.isArray(until) ? until as readonly StageUntil[] : [until as StageUntil]).map(each => typeof each === 'string' ? {mark: each} : each)
+/** Names a stage condition for reports. */
+export function stageUntilName(until: StageUntil): string {
+  const each = typeof until === 'string' ? {mark: until} : until
+  return 'mark' in each ? `mark ${each.mark}` : 'selector' in each ? `selector ${each.selector}` : `resource ${each.resource}`
+}
+
+/**
+ * In the page: resolves with the page time at which the first condition held (checked each frame and when a mark is
+ * set), and which one; null at the time limit.
+ */
+function stageIn(args: {conditions: StageCondition[]; since: number; timeoutMs: number}): Promise<{at: number; index: number} | null> {
+  const seen = (): {at: number; index: number} | null => {
+    for (let index = 0; index < args.conditions.length; index++) {
+      const condition = args.conditions[index]
+      if ('mark' in condition) {
+        const entry = performance.getEntriesByName(condition.mark, 'mark').find(mark => mark.startTime >= args.since)
+        if (entry) return {at: entry.startTime, index}
+      } else if ('resource' in condition) {
+        const entry = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).find(resource => resource.startTime >= args.since && resource.name.includes(condition.resource) && resource.responseEnd > 0)
+        if (entry) return {at: entry.responseEnd, index}
+      } else {
+        const element = document.querySelector(condition.selector) as HTMLElement | null
+        if (element && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden') return {at: performance.now(), index}
+      }
+    }
+    return null
+  }
+  return new Promise(done => {
+    let frame = 0, timer: ReturnType<typeof setTimeout> | undefined, observer: PerformanceObserver | undefined
+    const finish = (value: {at: number; index: number} | null) => { cancelAnimationFrame(frame); clearTimeout(timer); observer?.disconnect(); done(value) }
+    const check = () => { const found = seen(); if (found) finish(found); else frame = requestAnimationFrame(check) }
+    // A mark set while the page draws no frames (a hidden tab, a long task) is still found as it happens.
+    try { observer = new PerformanceObserver(() => { const found = seen(); if (found) finish(found) }); observer.observe({entryTypes: ['mark', 'resource']}) } catch {}
+    timer = setTimeout(() => finish(seen()), args.timeoutMs)
+    check()
+  })
+}
+/** In the page: the start time of the first mark of this name, or null. */
+function markIn(name: string): number | null {
+  return performance.getEntriesByName(name, 'mark')[0]?.startTime ?? null
+}
+/** In the page: the page's clock. */
+function nowIn(): number {
+  return performance.now()
+}
+
+/** Waits on the page for `until` from page time `since`; resolves to the page time and the condition, or null. */
+export async function waitForStage(page: InteractionPage, until: StageUntil | readonly StageUntil[], options: {since?: number; timeoutMs?: number} = {}): Promise<{at: number; by: string} | null> {
+  const conditions = conditionsOf(until)
+  if (!conditions.length) throw new TypeError('waitForStage: until names no condition')
+  const found = await page.evaluate(stageIn, {conditions, since: options.since ?? 0, timeoutMs: options.timeoutMs ?? 20000})
+  return found ? {at: found.at, by: stageUntilName(conditions[found.index])} : null
+}
+
+/** Times each stage of a loaded page in turn: from the navigation or its `from` mark to its `until`. */
+export async function measureStages(page: InteractionPage, stages: readonly PerfStage[]): Promise<StageTiming[]> {
+  const out: StageTiming[] = []
+  for (const stage of stages) {
+    const timeoutMs = stage.timeoutMs ?? 20000
+    try {
+      let since = 0
+      if (stage.from && stage.from !== 'navigation') {
+        const from = await waitForStage(page, stage.from, {timeoutMs})
+        if (!from) { out.push({name: stage.name, ms: null, error: `mark ${stage.from} not set within ${timeoutMs} ms`}); continue }
+        since = (await page.evaluate(markIn, stage.from)) ?? from.at
+      }
+      const found = await waitForStage(page, stage.until, {since, timeoutMs})
+      out.push(found ? {name: stage.name, ms: Math.round((found.at - since) * 10) / 10, by: found.by} : {name: stage.name, ms: null, error: `not reached within ${timeoutMs} ms`})
+    } catch (error) {
+      out.push({name: stage.name, ms: null, error: String((error as Error)?.message ?? error).split('\n')[0]})
+    }
+  }
+  return out
+}
+
 /** Runs a step while timing it, then waits `settleMs` (default 300: inertia, animated zoom) before stopping. */
 export async function timeInteraction(page: InteractionPage, step: InteractionStep, context: InteractionContext & {settleMs?: number}): Promise<InteractionTiming> {
   await startInteractionTiming(page)
-  let error: string | undefined
-  try { await runInteractionStep(page, step, context) } catch (thrown) { error = String((thrown as Error)?.message ?? thrown).split('\n')[0] }
+  let error: string | undefined, stage: {untilMs: number | null; untilBy?: string} | null = null
+  try {
+    await runInteractionStep(page, step, context)
+    // 0.25.0: the step's stage, from the end of its input; the settling follows it.
+    if (step.until !== undefined) {
+      const since = await page.evaluate(nowIn, undefined)
+      const found = await waitForStage(page, step.until, {since, timeoutMs: step.untilTimeoutMs})
+      stage = found ? {untilMs: Math.round((found.at - since) * 10) / 10, untilBy: found.by} : {untilMs: null}
+      if (!found) error = `until not reached within ${step.untilTimeoutMs ?? 20000} ms`
+    }
+  } catch (thrown) { error = String((thrown as Error)?.message ?? thrown).split('\n')[0] }
   await page.waitForTimeout(context.settleMs ?? 300)
-  const timing = await stopInteractionTiming(page, interactionStepName(step))
+  const timing = {...await stopInteractionTiming(page, interactionStepName(step)), ...stage}
   return error === undefined ? timing : {...timing, error}
 }
 

@@ -9,7 +9,7 @@
 //   npx orbcraft-phone-perf --site [site.config.mjs] --pages /        (serves the site's build as its configuration says)
 //   other flags: --json out.json  --browser path/to/chrome  --settle 1500  --timeout 60000  --close-timeout 10000
 //   --vercel path/vercel.json  --serve static|vercel|site  --interact default|steps.json|'[{"kind":"wheel","deltaY":-120}]'
-//   --map canvas  --help
+//   --map canvas  --stages stages.json|'[{"name":"close-up","until":{"selector":".map[data-detail=close]"}}]'  --compress [3]  --help
 //   pages may be written without their slash (`--pages map,about`; `,` alone or `''` is the home page) and as
 //   `--pages=/map`; under Git Bash, whose MSYS layer rewrites `/map` into `C:/Program Files/Git/map`, the rewritten
 //   form is recognised and turned back (#134).
@@ -28,6 +28,13 @@
 // serves by it; otherwise it serves the folder itself: files with `.br`/`.gz` copies beside them compressed, and the
 // layout of precompressAssets (`assets-br/`, `assets-identity/` for `/assets/…`) by the Brotli copy to a browser that
 // accepts Brotli. `--serve static|vercel|site` chooses instead of looking. The way chosen is printed to stderr.
+// 0.25.0: `--compress [quality]` compresses on the fly what the build does not store compressed (Brotli 3 is what
+// Vercel's CDN sends; a precompressed copy is still sent as stored), as `orbcraft-site perf --compress` does.
+//
+// Stages (0.25.0): `--stages` (or `measurePages({stages})`) times moments of the site's own after the mark: from the
+// navigation (or a `from` mark) to `until`, a mark, a visible selector or a fetched resource (./perf/steps
+// `measureStages`). Each row gets `stages: {name: {ms, reached}}`, the median over the runs that reached it. A step of
+// `--interact` may carry `until` too: its timing then runs to that stage (`untilMs` from the end of its input).
 //
 // Interactions (0.20.0, #163): `--interact` (or `measurePages({interactions})`) times steps on each page after its mark
 // and settling — a tap, a drag, a wheel turn, a `<select>` choice, a key, a click; the descriptions of ./perf/steps,
@@ -49,7 +56,7 @@
 // written its results, whatever handles are left open. `killProcessTree` and `closeBrowser` are exported for scripts
 // that run Lighthouse or Chrome themselves.
 import {spawnSync} from 'node:child_process'
-import {existsSync, statSync} from 'node:fs'
+import {existsSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
@@ -83,9 +90,7 @@ export function median(values: readonly (number | null | undefined)[]) {
 
 // 0.23.0 (audit groups 15, 16): the server and the precompressed layout are the library's (./site serveStatic,
 // ./bundler findPrecompressed), loaded from the built package beside this script; one content-type table for every
-// local server. Before, this file carried its own (`.js` as `text/javascript`, no charset).
-type Layout = {findPrecompressed(path: string, brotli: boolean, exists: (path: string) => boolean): {path: string; encoding: 'br' | 'gzip' | null} | null}
-const layout: Layout | null = await import(new URL('../dist/bundler.js', import.meta.url).href).catch(() => null)
+// local server. 0.25.0: the deprecated `precompressedCopy` alias is gone (./bundler `findPrecompressed`).
 
 /**
  * Serves a built site from a folder on 127.0.0.1 (./site `serveStatic`): a path without an extension falls back to
@@ -93,19 +98,8 @@ const layout: Layout | null = await import(new URL('../dist/bundler.js', import.
  * compressed when the browser accepts that; the precompressAssets layout is served by its Brotli copy to a browser
  * that accepts Brotli. Resolves to {origin, close()}.
  */
-export async function serveStatic(dir: string, {port = 0} = {}): ReturnType<typeof API.serveStatic> {
-  return (await loadSite()).serveStatic(dir, {port})
-}
-
-/**
- * The copy precompressAssets() made of a URL path that is not in the build as such: for `/assets/a/b.js`,
- * `assets-br/a/b.js` (sent with Content-Encoding: br, when `brotli`) or `assets-identity/a/b.js`, trying each folder of
- * the path from the top. Null when there is none.
- * @deprecated 0.23.0: an alias of ./bundler `findPrecompressed` (URL paths), kept for scripts that import it; removed in 0.25.0.
- */
-export function precompressedCopy(root: string, path: string, brotli: boolean, isFile = (f: string) => existsSync(f) && statSync(f).isFile()) {
-  const found = built(layout, 'precompressedCopy').findPrecompressed(path, brotli, at => isFile(join(root, ...at.split('/').filter(Boolean))))
-  return found ? {file: join(root, ...found.path.split('/').filter(Boolean)), encoding: found.encoding === 'br' ? 'br' as const : null} : null
+export async function serveStatic(dir: string, {port = 0, compress}: {port?: number; compress?: API.ServeCompress} = {}): ReturnType<typeof API.serveStatic> {
+  return (await loadSite()).serveStatic(dir, {port, ...(compress === undefined ? {} : {compress})})
 }
 
 const CONFIG_FILES = ['site.config.mjs', 'site.config.js', ...(process.versions.bun ? ['site.config.ts'] : [])]
@@ -120,6 +114,8 @@ const loadSite = () => import(new URL('../dist/site.js', import.meta.url).href)
  */
 export async function serveBuild(options: BuildOptions = {}): ReturnType<typeof API.serveBuild> {
   let {dist, site, vercel, serve} = options
+  // 0.25.0: on-the-fly compression for what the build does not store compressed (./site ServeCommonOptions.compress).
+  const compress = options.compress === undefined ? {} : {compress: options.compress}
   const fs = await import('node:fs')
   if (!serve && !site && !vercel && dist) {
     const dir = resolve(dist), parent = resolve(dir, '..')
@@ -139,18 +135,18 @@ export async function serveBuild(options: BuildOptions = {}): ReturnType<typeof 
     const kit = await loadSite()
     const config = await kit.loadSiteConfig(site === true ? undefined : site)
     const dir = kit.siteOutputDir(config)
-    const served = await kit.serveVercel({dir, config: kit.siteServeConfig(config) ?? undefined, port: options.port ?? 0})
+    const served = await kit.serveVercel({...compress, dir, config: kit.siteServeConfig(config) ?? undefined, port: options.port ?? 0})
     return {...served, how: 'site', dir, config: config.configFile}
   }
   if (!dist) throw new Error('orbcraft-phone-perf: pass --dist with --serve static or --vercel')
   if (serve === 'vercel') {
     const kit = await loadSite()
     const file = typeof vercel === 'string' ? vercel : join(resolve(dist), '..', 'vercel.json')
-    const served = await kit.serveVercel({dir: resolve(dist), config: JSON.parse(fs.readFileSync(file, 'utf8')), port: options.port ?? 0})
+    const served = await kit.serveVercel({...compress, dir: resolve(dist), config: JSON.parse(fs.readFileSync(file, 'utf8')), port: options.port ?? 0})
     return {...served, how: 'vercel', dir: resolve(dist), config: file}
   }
   if (serve !== 'static') throw new Error(`orbcraft-phone-perf: --serve ${serve} is not static, vercel or site`)
-  return {...await serveStatic(dist, {port: options.port}), how: 'static', dir: resolve(dist)}
+  return {...await serveStatic(dist, {...compress, port: options.port}), how: 'static', dir: resolve(dist)}
 }
 
 async function playwright(): Promise<Pick<typeof import('playwright'), 'chromium'>> {
@@ -356,16 +352,18 @@ async function measure(page: Page, context: BrowserContext, url: string, options
         markAt = await page.evaluate(name => performance.getEntriesByName(name, 'mark')[0].startTime, mark)
       } catch {}
     }
+    // 0.25.0: the site's own stages (./perf/steps measureStages), after the mark and before the settling.
+    const steps = options.interactions || options.stages?.length ? await import(new URL('../dist/perf-steps.js', import.meta.url).href) : null
+    const stages = options.stages?.length ? Object.fromEntries((await steps.measureStages(page, options.stages) as {name: string; ms: number | null}[]).map(stage => [stage.name, stage.ms])) : undefined
     await page.waitForTimeout(options.settleMs ?? 1500)
     const seen = await page.evaluate(() => window.__phonePerf)
     let interactions
     if (options.interactions) {
-      const steps = await import(new URL('../dist/perf-steps.js', import.meta.url).href)
       const spec = options.interactions === true ? {} : Array.isArray(options.interactions) ? {steps: options.interactions} : options.interactions
       interactions = await steps.measureInteractions(page, spec)
     }
     const tbt = built(stats, 'blocking time').blockingTime(seen.longTasks, {from: seen.fcp ?? 0})
-    return {fcp: seen.fcp, lcp: seen.lcp, cls: seen.cls, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests, ...(interactions ? {interactions} : {})}
+    return {fcp: seen.fcp, lcp: seen.lcp, cls: seen.cls, mark: markAt, tbt, kb: bytes / 1024, scriptKb: scriptBytes / 1024, requests, ...(stages ? {stages} : {}), ...(interactions ? {interactions} : {})}
 }
 
 /**
@@ -393,12 +391,13 @@ export async function measurePages(options: Omit<Parameters<typeof API.measurePa
           }
         }
       }
-      const of = (key: Exclude<keyof API.Visit, 'error' | 'interactions'>) => median(samples.map(s => s[key]))
+      const of = (key: Exclude<keyof API.Visit, 'error' | 'interactions' | 'stages'>) => median(samples.map(s => s[key]))
       const round = (value: number | null, digits = 0) => value === null ? null : +value.toFixed(digits)
       rows.push({
         page: path, preset: typeof options.preset === 'string' ? options.preset : options.preset ? 'custom' : 'mobile', runs,
         fcp: round(of('fcp')), lcp: round(of('lcp')), mark: round(of('mark')), markName: options.mark === undefined ? 'map-drawn' : options.mark,
         marked: samples.filter(s => typeof s.mark === 'number').length, failed: samples.filter(s => s.error !== undefined).length, tbt: round(of('tbt')), cls: round(of('cls'), 3), kb: round(of('kb'), 1), scriptKb: round(of('scriptKb'), 1), requests: of('requests'),
+        ...(options.stages?.length ? {stages: stageMedians(samples, options.stages)} : {}),
         ...(options.interactions ? {interactions: interactionMedians(samples)} : {}), samples,
       })
     }
@@ -406,6 +405,14 @@ export async function measurePages(options: Omit<Parameters<typeof API.measurePa
     if (!options.browser) await browser.close()
   }
   return rows
+}
+
+/** 0.25.0: each stage's median over the runs that reached it (null when none did), and how many reached it. */
+export function stageMedians(samples: readonly Sample[], stages: readonly {name: string}[]) {
+  return Object.fromEntries(stages.map(({name}) => {
+    const values = samples.map(sample => sample.stages?.[name]).filter((value): value is number => typeof value === 'number')
+    return [name, {ms: median(values), reached: values.length}]
+  }))
 }
 
 /**
@@ -423,6 +430,7 @@ export function interactionMedians(samples: readonly Sample[]) {
     return {name, runs: list.length, failed: list.length - ok.length, inputs: median(ok.map(t => t.inputs)),
       latencyP95: median(ok.map(t => t.latency?.p95)), latencyMax: median(ok.map(t => t.latency?.max)),
       frameGapP95: median(ok.map(t => t.frameGap?.p95)), blockingMs: median(ok.map(t => t.blockingMs)),
+      ...(list.some(t => t.untilMs !== undefined) ? {untilMs: median(ok.map(t => t.untilMs))} : {}),
       ...(ok.length < list.length ? {error: list.find(t => t.error !== undefined)?.error} : {})}
   })
 }
@@ -440,12 +448,14 @@ export const USAGE = `Usage: orbcraft-phone-perf (--url <origin> | --dist <folde
   --serve <how>        static, vercel or site, instead of looking beside --dist
   --interact <steps>   time interactions after the mark: default, a JSON file or JSON of ./perf/steps
   --map <selector>     the map the steps act on (default canvas)
+  --stages <stages>    time stages of the site's own: JSON or a file of [{name, until, from?}] (./perf/steps)
+  --compress [3]       compress on the fly what the build does not store compressed, at this Brotli quality
   --settle 1500  --timeout 60000  --close-timeout 10000  --browser <chrome>
   --help               this text`
 
 const FLAGS = new Set(['help', 'h'])
-const VALUES = new Set(['url', 'dist', 'site', 'vercel', 'serve', 'pages', 'runs', 'mark', 'preset', 'json', 'browser', 'settle', 'timeout', 'close-timeout', 'interact', 'map'])
-const OPTIONAL = new Set(['site'])
+const VALUES = new Set(['url', 'dist', 'site', 'vercel', 'serve', 'pages', 'runs', 'mark', 'preset', 'json', 'browser', 'settle', 'timeout', 'close-timeout', 'interact', 'map', 'stages', 'compress'])
+const OPTIONAL = new Set(['site', 'compress'])
 /** The command's flags: `--name value`, `--name=value`, `--help`/`-h`, `--site` with or without a file. Throws on others. */
 export function parseArgs(argv: readonly string[]) {
   const out: Record<string, string | true> = {}
@@ -463,7 +473,22 @@ export function parseArgs(argv: readonly string[]) {
     out[key] = argv[++i]
   }
   if (!out.help && [out.url, out.dist, out.site].filter(value => value !== undefined).length !== 1) throw new Error('pass one of --url, --dist or --site')
-  return out as BuildOptions & Partial<Record<"pages" | "url" | "interact" | "map" | "mark" | "browser" | "json" | "settle" | "timeout" | "close-timeout" | "runs", string>> & {help?: true; preset?: keyof typeof PRESETS}
+  return out as BuildOptions & Partial<Record<"pages" | "url" | "interact" | "map" | "mark" | "browser" | "json" | "settle" | "timeout" | "close-timeout" | "runs" | "stages", string>> & {help?: true; preset?: keyof typeof PRESETS}
+}
+/** `--stages`: JSON of stages (`[{name, until, from?}]`) or a file holding it. */
+export async function stagesArg(value?: string) {
+  if (value === undefined) return undefined
+  const parsed = JSON.parse(/^\s*[\[{]/.test(value) ? value : (await import('node:fs')).readFileSync(value, 'utf8'))
+  const list = Array.isArray(parsed) ? parsed : [parsed]
+  for (const stage of list) if (!stage || typeof stage.name !== 'string' || stage.until === undefined) throw new Error('--stages: each stage needs a name and until')
+  return list
+}
+/** `--compress`: a Brotli quality (default 3, what Vercel's CDN sends). */
+export function compressArg(value?: string | true) {
+  if (value === undefined) return undefined
+  const quality = value === true ? 3 : Number(value)
+  if (!Number.isInteger(quality) || quality < 0 || quality > 11) throw new Error(`--compress ${value}: a Brotli quality from 0 to 11`)
+  return quality
 }
 /** `--interact`: `default`, JSON of steps (an array, or {map, steps, settleMs}), or a file holding it. */
 async function interactions(value?: string, map?: string) {
@@ -487,10 +512,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (args.help) {console.log(USAGE); process.exit(0)}
   let server = null
   try {
-    server = args.url ? null : await serveBuild({dist: args.dist, site: args.site, vercel: args.vercel, serve: args.serve})
+    const compress = compressArg(args.compress as string | true | undefined)
+    server = args.url ? null : await serveBuild({dist: args.dist, site: args.site, vercel: args.vercel, serve: args.serve, ...(compress === undefined ? {} : {compress})})
     if (server) console.error(`serving ${server.dir} (${server.how}${server.config ? `: ${server.config}` : ''}) on ${server.origin}`)
     const rows = await measurePages({
-      origin: server ? server.origin : args.url!, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5), interactions: await interactions(args.interact, args.map),
+      origin: server ? server.origin : args.url!, pages: pagePaths(args.pages ?? '/'), runs: Number(args.runs ?? 5), interactions: await interactions(args.interact, args.map), stages: await stagesArg(args.stages),
       mark: args.mark === 'none' ? null : args.mark, preset: args.preset ?? 'mobile', executablePath: args.browser,
       settleMs: args.settle ? Number(args.settle) : undefined, timeoutMs: args.timeout ? Number(args.timeout) : undefined,
       closeTimeoutMs: args['close-timeout'] ? Number(args['close-timeout']) : undefined,

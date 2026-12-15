@@ -10,6 +10,7 @@
 
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
+import {baselineProblem, compareWithBaseline, type BaselineResult, type ImageDiffOptions} from './baseline'
 import {serveStatic, serveVercel, type ServeCommonOptions, type ServedSite} from './serve'
 import type {VercelConfig} from './vercel'
 
@@ -33,7 +34,8 @@ export interface SmokePage extends InteractionPage {
   goto(url: string, options: {waitUntil: 'load' | 'domcontentloaded' | 'networkidle'; timeout: number}): Promise<{status(): number} | null>
   waitForSelector(selector: string, options: {state: 'visible'; timeout: number}): Promise<unknown>
   waitForFunction<T>(fn: string | ((arg: T) => boolean), arg: T, options: {timeout: number; polling?: number}): Promise<unknown>
-  screenshot(options: {path: string}): Promise<unknown>
+  /** Playwright's resolves to the PNG bytes; 0.25.0 asks for them (no `path`) for a baseline when no folder is set. */
+  screenshot(options: {path?: string; animations?: 'disabled' | 'allow'; caret?: 'hide' | 'initial'; /** Playwright locators (`page.locator(selector)`). */ mask?: never[]}): Promise<unknown>
   close(): Promise<void>
   /** 0.24.0: for checks with `init` (Playwright's page has it). */
   addInitScript?(script: string | {content: string}): Promise<unknown>
@@ -86,6 +88,28 @@ export interface SmokeRoute {
   viewports?: readonly string[]
   /** Extra checks for this route only. */
   checks?: readonly SmokeCheck[]
+  /** 0.25.0: this route's baseline comparison: false for none, or tolerances and masks of its own (`SmokeBaseline`). */
+  baseline?: false | Omit<SmokeBaseline, 'dir' | 'update' | 'diffs'>
+}
+
+/**
+ * 0.25.0 (open-worlds #6): compare each route's fixed view with a stored screenshot. The view is taken once the page
+ * is ready (after the checks that wait or read, before any that interact and before `act`), with animations stopped
+ * and the caret hidden, and compared pixel by pixel (./site `compareImages`): a pixel differs when a channel moved by
+ * more than `threshold`, the view fails when more than `maxRatio` of its pixels differ.
+ */
+export interface SmokeBaseline extends ImageDiffOptions {
+  /** Folder of `<viewport>-<name>.png` baselines. */
+  dir: string
+  /**
+   * `missing` (the default): a view without a baseline stores the screenshot as one (reported, not a problem); true:
+   * every view replaces its baseline (after a change that is meant); false: a missing baseline is a problem.
+   */
+  update?: boolean | 'missing'
+  /** Folder for the difference pictures of views that differ; default `<dir>/diff`. False for none. */
+  diffs?: string | false
+  /** Selectors of elements painted over in the screenshot (a clock, a random tip): Playwright's `mask`. */
+  mask?: readonly string[]
 }
 
 export interface SmokeVisit {route: SmokeRoute; viewport: string; url: string; timeoutMs: number}
@@ -131,6 +155,8 @@ export interface SmokeOptions {
   screenshots?: string
   /** 0.19.0: when routes take their screenshot unless they say (`SmokeRoute.screenshot`); default `end`. */
   screenshotAt?: SmokeShot
+  /** 0.25.0: compare each route's fixed view with a baseline (see SmokeBaseline). */
+  baseline?: SmokeBaseline
   /**
    * 0.19.0: the page's first-frame `performance.mark` (`map-drawn`, what `afterFirstPaint({mark})` waits for): a
    * route's `canvas` check waits for it when the route names none. Unset: the check waits for the canvas alone.
@@ -173,6 +199,8 @@ export interface SmokePageResult {
   screenshot?: string
   /** 0.19.0: every screenshot taken (two with `both`). */
   screenshots?: string[]
+  /** 0.25.0: how the fixed view compared with its baseline. */
+  baseline?: BaselineResult
 }
 export interface SmokeReport {
   ok: boolean
@@ -182,6 +210,8 @@ export interface SmokeReport {
   origin: string
   /** Whether the browser closed by itself, or its process tree had to be ended. */
   closed: {closed: boolean; killed: boolean} | null
+  /** 0.25.0: with `baseline`, the views by how they compared (`<viewport> <path>`). */
+  baselines?: Record<BaselineResult['status'], string[]>
 }
 
 const listOf = <T>(value: T | readonly T[] | undefined): readonly T[] => value === undefined ? [] : Array.isArray(value) ? value as readonly T[] : [value as T]
@@ -454,11 +484,27 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
           page.on('response', (response: {status(): number; url(): string}) => { if (response.status() >= 400) { const text = `HTTP ${response.status()} ${response.url()}`; if (!ignored(text)) problems.push(text) } })
           const shots: string[] = []
           const when = route.screenshot === undefined ? options.screenshotAt ?? 'end' : route.screenshot
+          const shotName = `${viewportName}-${route.name ?? smokeName(route.path)}`
           const shoot = async (suffix: string) => {
             if (!options.screenshots || when === false) return
-            const path = join(options.screenshots, `${viewportName}-${route.name ?? smokeName(route.path)}${suffix}.png`)
+            const path = join(options.screenshots, `${shotName}${suffix}.png`)
             await page.screenshot({path})
             shots.push(path)
+          }
+          // 0.25.0: the fixed view against its baseline, taken at the ready point (the route's `ready` shot when it has one).
+          const baseline = options.baseline && route.baseline !== false ? {...options.baseline, ...route.baseline} : null
+          let compared: BaselineResult | undefined
+          const compare = async () => {
+            if (!baseline) return
+            const takesReady = options.screenshots && (when === 'ready' || when === 'both')
+            const path = takesReady ? join(options.screenshots!, `${shotName}.png`) : undefined
+            const bytes = await page.screenshot({...(path ? {path} : {}), animations: 'disabled', caret: 'hide', ...(baseline.mask?.length ? {mask: baseline.mask.map(selector => page.locator(selector)) as never[]} : {})})
+            if (path) shots.push(path)
+            if (!(bytes instanceof Uint8Array)) throw new TypeError('baseline: the page\'s screenshot() gave no PNG bytes')
+            const diffs = baseline.diffs === false ? undefined : baseline.diffs ?? join(baseline.dir, 'diff')
+            compared = compareWithBaseline(bytes, join(baseline.dir, `${shotName}.png`), {...baseline, ...(diffs ? {diffPath: join(diffs, `${shotName}.png`)} : {})})
+            const problem = baselineProblem(compared, baseline)
+            if (problem) problems.push(`baseline: ${problem}`)
           }
           const runChecks = async (checks: readonly SmokeCheck[]) => {
             for (const check of checks) {
@@ -478,7 +524,8 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             if (response && response.status() >= 400) return
             // Checks that wait or read, the fixed view's screenshot, then what interacts (#146).
             await runChecks(all.filter(check => !check.interacts))
-            if (when === 'ready' || when === 'both') await shoot('')
+            if (baseline) await compare()
+            else if (when === 'ready' || when === 'both') await shoot('')
             await runChecks(all.filter(check => check.interacts))
             if (route.act) await route.act(page, visit)
             await page.waitForTimeout(options.settleMs ?? 300)
@@ -494,7 +541,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             problems.push(String((error as Error)?.message ?? error).split('\n')[0])
           } finally { clearTimeout(timer) }
           await within(page.close(), options.closeTimeoutMs ?? 10000)
-          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {})}
+          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {}), ...(compared ? {baseline: compared} : {})}
           pages.push(result)
           options.onPage?.(result)
         }
@@ -507,5 +554,10 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
     if (served) await within(served.close(), 5000)
   }
   const problems = pages.flatMap(page => page.problems.map(problem => `${page.viewport} ${page.path}: ${problem}`))
-  return {ok: problems.length === 0, pages, problems, origin, closed}
+  let baselines: SmokeReport['baselines']
+  if (options.baseline) {
+    baselines = {match: [], differs: [], size: [], created: [], updated: []}
+    for (const page of pages) if (page.baseline) baselines[page.baseline.status].push(`${page.viewport} ${page.path}`)
+  }
+  return {ok: problems.length === 0, pages, problems, origin, closed, ...(baselines ? {baselines} : {})}
 }
