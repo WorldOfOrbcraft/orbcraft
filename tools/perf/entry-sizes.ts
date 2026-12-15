@@ -64,6 +64,8 @@ const probes: Probe[] = [
   ['/projections/conic-conformal register', './projections/conic-conformal', ['register']],
   ['/projections/stereographic definition', './projections/stereographic', ['definition']],
   ['/simulation diffuseTerrain, runSimulation', './simulation', ['diffuseTerrain', 'runSimulation']],
+  ['/physics stepRigid (WASM kernel inlined)', './physics', ['stepRigid']],
+  ['/physics splitBody, allocateField, allocatePower', './physics', ['splitBody', 'allocateField', 'allocatePower']],
   ['. createProjection', '.', ['createProjection']],
   ['. matchZoom', '.', ['matchZoom']],
   ['. registerProjection', '.', ['registerProjection']],
