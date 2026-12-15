@@ -2,7 +2,6 @@ import React from "react";
 import { EnginesPage } from "./engines";
 import { GasPage } from "./gas";
 import { HostPage } from "./host";
-import { StellarisPage } from "./stellaris";
 
 export const pages = {
   orbits: {
@@ -49,13 +48,6 @@ export const pages = {
     lang: "zh-CN",
     entry: "/demo/main.tsx",
     body: <div id="root" />,
-  },
-  stellaris: {
-    title: "Stellaris 天体 · Orbcraft",
-    lang: "zh",
-    entry: "/demo/stellaris.ts",
-    css: "/demo/pages/stellaris.css",
-    body: <StellarisPage />,
   },
   studio: {
     title: "Orbcraft Studio",

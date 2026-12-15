@@ -5,8 +5,7 @@ import {ThreeCanvas} from '../src/three'
 import {resolveQuality, type QualityOptions, type QualityPreset, type LonLat, type MapSelection, type ProjectionId, type SurfaceLayer} from '../src/index'
 import {projectionCatalog, registerExtendedProjections} from '../src/projections'
 import {EditHistory, decodeProject, encodeProject, draftFeature, TerrainStroke, replayStroke, type WorldProject} from '../src/editor'
-import {worldPacks} from './world-packs'
-import {stellarisClasses, stellarisSurfaceLayer} from './stellaris-worlds'
+import {worldPacks} from '../src/worlds'
 import {generateTerrain} from '../src/terrain/procedural'
 import {runSimulation, type KinematicPlate, type PlateDriftResult} from '../src/simulation'
 import './style.css'
@@ -21,7 +20,6 @@ const referencePlates: readonly KinematicPlate[] = [
   {id: 'eastern', center: [120, 25], pole: [-148, 65], degreesPerMyr: -.28},
   {id: 'southern', center: [20, -70], pole: [48, -65], degreesPerMyr: .24},
 ]
-const stellarisTerrainIds = new Map(stellarisClasses.filter(entry => entry.recipe.kind === 'terrain').map(entry => [`stellaris-${entry.id}`, entry.id]))
 function Studio() {
   const initial = useMemo(() => worldPacks[0].create(), []), history = useRef(new EditHistory(initial)), stroke = useRef<TerrainStroke | null>(null)
   const [project, setProject] = useState(initial), [backend, setBackend] = useState('three'), [projection, setProjection] = useState<ProjectionId>('equal-earth')
@@ -76,8 +74,6 @@ function Studio() {
   const climateMix = (1 + Math.sin(climateTime * Math.PI / 50)) / 2
   const surfaceLayers = useMemo(() => {
     const result: SurfaceLayer[] = []
-    const classId = stellarisTerrainIds.get(project.planet.id)
-    if (classId) result.push(stellarisSurfaceLayer(classId, terrain))
     if (!climate) return result
     if (scalar) result.push({id: 'climate', kind: 'scalar', grid: climate.low, blend: {grid: climate.high, mix: climateMix}, domain: [-30, 40], palette: ['#285eae', '#66b6ad', '#e8bf6b', '#b94535'], opacity: .65})
     if (classes) {
@@ -186,7 +182,6 @@ function Studio() {
       <ProductionPanel project={{...project,terrain}} seaLevelM={seaLevel} exaggeration={exaggeration}/>
       <details><summary>保存与加载</summary><button onClick={() => {const url = URL.createObjectURL(new Blob([encodeProject({...project, settings: {backend: backend as 'three' | 'canvas', projection, lod, seaLevelM: seaLevel, exaggeration, seed, scalar, classes, timeMyr: time, drift, quality}})], {type: 'application/json'})); const a = document.createElement('a'); a.href = url; a.download = `${project.planet.id}.orbcraft.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)}}>下载项目</button><button onClick={() => file.current!.click()}>打开项目</button><input ref={file} hidden type="file" accept=".json" aria-label="项目文件" onChange={async e => {try {const file = e.target.files?.[0]; if (!file) return; const next = decodeProject(await file.text()); restore(next); setMessage('项目已加载')} catch (error) {setMessage(String(error))}}} /><textarea aria-label="世界设定笔记" value={project.notes} onChange={e => setProject(current => ({...current, notes: e.target.value}))} /></details>
       <a href="/engines.html">外部引擎与组合示例 ↗</a>
-      <a href="/stellaris.html">群星天体图鉴 ↗</a>
       <a href="/thematic.html">分级设色、航线与流场 ↗</a>
     </aside><div className="map-shell"><div className="map-title"><span>{project.name}</span><span>{backend === 'three' ? 'WEBGL2' : projection}</span></div>{backend === 'three' ? <ThreeCanvas {...common} lod={lod} /> : <PlanetCanvas {...common} projection={projection} />}<div className="map-bottom"><span>经度 {project.camera.longitude.toFixed(2)} · 纬度 {project.camera.latitude.toFixed(2)}</span><span>{selection?.featureId ?? '点击选择 / 绘制'}</span></div></div></section>
     <footer><output role="status">{message || '切换后端保留星球、地形、图层和相机状态。'}</output><span>AUTHOR SETTINGS · NOT OBSERVATIONS</span></footer>
