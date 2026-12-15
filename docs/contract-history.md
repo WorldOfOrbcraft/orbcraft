@@ -64,6 +64,13 @@ The lockfile verifies package integrity during a clean install.
 | /data/bytes/standalone | One file without imports that fetches and decompresses stored bytes, for pages that are not bundled (0.24.0) |
 | /projections/catalog | Projection choices for pickers: one `xxxChoice` per projection (79) with English and Chinese names, group and a `load()` that registers it on demand; `projectionChoices`, `projectionGroups`, `groupProjectionChoices`, `projectionChoice` for a site's own, `projectionReady` (0.25.0) |
 | /geodesy/obliquity | Mean obliquity of the ecliptic: IAU 1976 (84381.448″, as JPL/NAIF use) and IAU 2006 P03 (84381.406″) constants with sources and time series, `meanObliquity`, `equatorialToEcliptic` and `eclipticToEquatorial`; scientific constants (0.26.0) |
+| /styles/* | CSS files, not modules: `tokens.css` (`--oc-*` light and dark), `base.css`, `components.css`, `ui.css`, `themes/{parchment,dark-terrain,dark-scientific,star-chart,print}.css`, all in `@layer oc.tokens, oc.base, oc.components`; style foundation (0.27.0) |
+| /themes | Serialisable `MapTheme`, five presets, `themeFor`, `mergeTheme`, `themeFromCss`, `watchColorScheme`, `regionFill`, `labelStyle`; also re-exported by `./overlays`; map themes (0.27.0) |
+| /react/ui | `Badge`, `StateMessage`, `Skeleton`; display components (0.27.0) |
+| /react/shell | Small router (`Link`, `NavLink`, `navigate`, `usePath`, `useSearchParams`, `LocationProvider`), `SiteShell`, `useLanguage`, `LanguageToggle`, `SearchBox`, `SearchHits`, `EntryCard`, `Chips`; SSR-safe site shell (0.27.0) |
+| /react/map-ui | `MapButton`, `MapToolbar`, `ZoomControls`, `ProjectionSelect`, `LayerToggles`, `Legend`, `Swatch`, `ScaleBar`, `FullscreenButton`, `MapCard`, `Drawer`; map controls that know no map (0.27.0) |
+| /react/graph | `RelationGraph`, `radialLayout`, `limitNodes`; relation graph (0.27.0) |
+| /worlds/fantasy, /worlds/stellaris | Removed in 0.27.0: works' data returned to their sites; `outlineWorldPack` and `terrainWorld` of `./worlds` remain |
 | /geodesy | Sphere of an explicit radius and Karney ellipsoid of explicit axes: distances, bearings, destinations, rhumb lines, areas |
 | /geodesy/triaxial | Triaxial ellipsoids (`triaxialEllipsoid` of /guides): geodesics, polygon areas, lengths, geodesic lines and circles, rhumb lines (0.15.9) |
 | /geodesy/locate | `locateOnSphere`: weighted least squares for places known only by statements (distances, bearings, bounds); an estimate from authored statements, with residuals and sigma (0.16.0) |

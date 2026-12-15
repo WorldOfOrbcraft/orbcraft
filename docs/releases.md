@@ -4,6 +4,28 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.27.0
+
+七条工作线在 `next` 上从 0.26.0 合并（perf、ui、styles、themes、content、ip、ip2），来源是「可变的预设风格和显示组件、前端样式：可公用的收进主库，某站（作品）特有的留给那个站」。细节见 [styles-0270](styles-0270.md)、[themes-0270](themes-0270.md)、[ui-0270](ui-0270.md)、[perf-0270](perf-0270.md)、[content-0270](content-0270.md)、[ip-0270](ip-0270.md)。库的 JavaScript 不导入任何样式表，不导入样式的站点得到与 0.26.0 相同的脚本；下面标「行为变化」和「移除」的几处除外。
+
+- **样式 `./styles/*`**：`tokens.css`（`--oc-*` 令牌，明暗两套）、`base.css`（页面底色与字体、焦点环、`sr-only`、跳转链接、减弱动效、高对比、打印）、`components.css` 与 `ui.css`（库组件的默认外观）、`themes/*.css` 五个预设。全部在 `@layer oc.tokens, oc.base, oc.components` 中，站点自己的规则不用 `!important` 就能覆盖。
+- **地图主题 `./themes`**：可序列化的 `MapTheme`，五个预设（parchment、darkTerrain、darkScientific、starChart、print），`themeFor`、`mergeTheme`、`themeFromCss`、`watchColorScheme`、`regionFill`、`labelStyle`、`drawScaleBar`；画家接受主题切片；曲线名平滑 `smooth`；地球经纬网标签 `disc`。
+- **组件 `./react/ui`、`./react/shell`、`./react/map-ui`、`./react/graph`**：`Badge`、`StateMessage`、`Skeleton`；路由与外壳（`Link`、`navigate`、`usePath`、`useSearchParams`、`SiteShell`、`LanguageToggle`、`SearchBox`、`SearchHits`、`EntryCard`、`Chips`）；地图控件（`MapToolbar`、`ZoomControls`、`ProjectionSelect`、`LayerToggles`、`Legend`、`ScaleBar`、`FullscreenButton`、`MapCard`、`Drawer`）；`RelationGraph` 与 `radialLayout`。`NameCard` 的 `compact`、`hideTitle`、`subtitle`，`EventLedger` 的 `renderControls`，`NestingDiagram` 的 `bandShape` 可传函数。
+- **相机链接**：`createCameraUrl({commit})`、`createMapCameraUrl`、`mapCameraFromQuery`、`withMapCameraQuery`、`useMapCameraUrl`；`fromLegacyView` 与 `toLegacyView` 带方位角，`updateLegacyView`。
+- **测量**：`perf.interactions` 可按页面路径（支持 `*`）给出步骤，没有画布的页面不再报 `no visible canvas`。
+- **内容与几何**：`seedPartition({ringStart: 'lowest-left'})` 给出与种子顺序无关的环起点；`./worlds` 新增 `outlineWorldPack` 与原创包 `two-seas`；`./three` 的 `createLocalModel`、`LocalModelRecipe`、`StellarObjectRecipe`。
+- **行为变化**：
+  - 组件的颜色、边框、内边距和外边距从内联样式改为 `oc-*` 类；不导入 `styles/components.css` 时组件只有布局。组件的 `style` 不再与内联默认值合并。`TimeAxis`、`NestingDiagram`、`DispersalLegend` 的颜色改为带原默认值的 CSS 变量。
+  - 未传 `className` 时类名末尾不再带空格。
+  - 被大圆边翻转的细小环按球面判断缠绕方向，填充小的一侧（以前填满全球）；其余环不变。
+  - 主题下的区域名带主题的光晕；没有主题时不变。`CanvasStyle` 的 `ocean`、`grid`、`graticule` 变为可选。
+  - `fromLegacyView` 读取 `bearing`；`toLegacyView` 在方位角不为 0 时写出 `bearing`。
+  - `worldPacks` 不再含 `azeroth-study` 与 `warhammer-study`，第二项改为 `two-seas`。
+- **移除**（作品自己的数据回到各自站点，原文件存档于库的 `.local/drafts-0270/`）：
+  - 入口 `./worlds/stellaris` 与 `./worlds/fantasy`。
+  - 托管包 `public/packs/{warcraft,warhammer,stellaris}`、`/stellaris.html` 演示、科技图谱及其采集脚本、`stellaris:local` 脚本。
+  - `createStellarisGeometry`、`StellarisGeometryRecipe`、`StellarisStellarRecipe` 保留为弃用别名，0.28 移除；请改用 `createLocalModel`、`LocalModelRecipe`、`StellarObjectRecipe`。
+
 ### 0.26.0
 
 三条工作线在 `next` 上从 0.25.0 合并（labels、view、site），来源是 28 个站升级 0.25.0 时报告的库需求和「仍没做」的项。细节见 [labels-0260](labels-0260.md)、[view-0260](view-0260.md)、[site-0260](site-0260.md)。新选项不传时与 0.25.0 行为相同，下面标「行为变化」的几处除外。
