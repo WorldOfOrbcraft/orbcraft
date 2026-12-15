@@ -11,10 +11,10 @@ export const projections: readonly ProjectionId[] = coreProjectionIds
 // The registry lives in ./projectionRegistry since 0.15.5; it stays exported from here.
 export {registerProjection, registeredProjections, MERCATOR_LATITUDE_LIMIT} from './projectionRegistry'
 // The angle functions lived here until 0.15.1; they stay exported from here for the paths that imported them.
-export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset, shorterTurn, RAD, DEG, type LongitudeSeam} from './angles'
+export {wrapAngle, wrapSigned, wrapLongitude, nearestLongitude, antimeridianOffset, shorterTurn, skyLongitude, fromSkyLongitude, wrapLongitudeTo, RAD, DEG, type LongitudeSeam, type LongitudeRange} from './angles'
 // The stream probe and the unit-sphere arithmetic (0.23.0) live in their own modules and are exported from here.
 export {streamProbe, streamPointProbe, type StreamProbe, type StreamProbeOptions, type ProbeProjection, type ProbeSink} from './streamProbe'
-export {toUnitVector, fromUnitVector, cross3, dot3, length3, vectorAngle, centralAngle, initialBearing, destinationByAngle, greatCircleInterpolator, interpolateGreatCircle, type Vec3} from './sphereMath'
+export {toUnitVector, fromUnitVector, fromUnitVectorTo, cross3, dot3, length3, vectorAngle, centralAngle, initialBearing, destinationByAngle, greatCircleInterpolator, interpolateGreatCircle, arcAngle, arcAngleOfVectors, type Vec3} from './sphereMath'
 
 export type ProjectionFamily = 'cylindrical' | 'pseudocylindrical' | 'azimuthal' | 'conic' | 'pseudoconic' | 'polyconic' | 'miscellaneous'
 /** Only the properties that hold for the whole map and are commonly stated for it. */

@@ -224,7 +224,7 @@ test('group 25: Mollweide raw formulas: the culling frame, the interrupted raw a
 
 test('capabilities: every Rust crate is declared as needing WebAssembly', () => {
   expect(hasWasm()).toBe(true)
-  const crates = readdirSync('native/compute').filter(f => f.endsWith('.rs') && !['buffer.rs', 'sample.rs'].includes(f)).map(f => 'native/compute/' + f)
+  const crates = readdirSync('native/compute').filter(f => f.endsWith('.rs') && !['buffer.rs', 'sample.rs', 'light.rs'].includes(f)).map(f => 'native/compute/' + f)
   expect(nativeKernels.map(k => k.crate).sort()).toEqual([...crates, 'native/graph'].sort())
   for (const kernel of nativeKernels) expect(kernel.requires).toBe('WebAssembly')
 })

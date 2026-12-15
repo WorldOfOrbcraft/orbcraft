@@ -30,8 +30,7 @@ function linkOf(child: WorldFrame, parent: WorldFrame): FrameLink {
   if (link.kind === 'affine' && (child.shape !== 'plane' || parent.shape !== 'plane' || !(link.scale > 0))) throw new RangeError(`Frame ${child.id}: an affine link joins two planes with a positive scale`)
   if (link.kind === 'cylindrical') {
     if (child.shape !== 'plane' || parent.shape !== 'sphere') throw new RangeError(`Frame ${child.id}: a cylindrical link puts a plane on a sphere`)
-    if (!((link.unitsPerDegree ?? 1) > 0) || !(Math.abs(link.standardParallel ?? 0) < 90)) throw new RangeError(`Frame ${child.id}: a cylindrical link needs unitsPerDegree > 0 and a standard parallel within ±90°`)
-    if (!CYLINDRICAL.has(link.projection)) throw new RangeError(`Frame ${child.id}: unknown cylindrical projection ${link.projection}`)
+    checkCylindrical(link, `Frame ${child.id}: `)
   }
   return link
 }
@@ -59,6 +58,10 @@ function radiusAt(projection: Extract<FrameLink, {kind: 'local-plane'}>['project
 
 type Cylindrical = Extract<FrameLink, {kind: 'cylindrical'}>
 const CYLINDRICAL = new Set<Cylindrical['projection']>(['equirectangular', 'mercator', 'equal-area', 'miller'])
+function checkCylindrical(link: Omit<Cylindrical, 'kind'>, at: string) {
+  if (!((link.unitsPerDegree ?? 1) > 0) || !(Math.abs(link.standardParallel ?? 0) < 90)) throw new RangeError(`${at}a cylindrical link needs unitsPerDegree > 0 and a standard parallel within ±90°`)
+  if (!CYLINDRICAL.has(link.projection)) throw new RangeError(`${at}unknown cylindrical projection ${link.projection}`)
+}
 /** Northing (in degrees of arc at the equator) of latitude f (radians), or NaN where the projection does not reach. */
 function northing(projection: Cylindrical['projection'], f: number, k: number): number {
   switch (projection) {
@@ -79,16 +82,43 @@ function latitudeAt(projection: Cylindrical['projection'], y: number, k: number)
   }
 }
 
+/** A cylindrical chart's two directions (`cylindricalChart`). */
+export interface CylindricalChart {
+  /** The plane point of a sphere position, or null where the projection does not reach (Mercator at a pole). */
+  toPlane(point: LonLat): LonLat | null
+  /** The sphere position of a plane point, or null beyond the projection. */
+  toSphere(point: LonLat): LonLat | null
+}
+/**
+ * The conversion of a `cylindrical` frame link without frames (0.24.0, from westeros): a plate carrée drawn in degrees
+ * of latitude with a standard parallel φ1 is `cylindricalChart({kind: 'cylindrical', projection: 'equirectangular',
+ * standardParallel: φ1})`, x = Δλ·cos φ1, y = φ. `frameToParent` and `parentToFrame` use it for their cylindrical
+ * links. Throws (as `frameToParent` does for such a link) on an unknown projection, a standard parallel outside (-90, 90)
+ * or `unitsPerDegree` not above 0.
+ */
+export function cylindricalChart(link: Omit<Cylindrical, 'kind'> & {kind?: 'cylindrical'}): CylindricalChart {
+  checkCylindrical(link, '')
+  const projection = link.projection, k = Math.cos((link.standardParallel ?? 0) * RAD), u = link.unitsPerDegree ?? 1
+  const [ox, oy] = link.origin ?? [0, 0], central = link.centralMeridian ?? 0
+  return {
+    toPlane(point) {
+      const y = northing(projection, point[1] * RAD, k)
+      if (!Number.isFinite(y)) return null
+      return [ox + wrap(point[0] - central) * k * u, oy + y * u]
+    },
+    toSphere(point) {
+      const dl = (point[0] - ox) / u / k, f = latitudeAt(projection, (point[1] - oy) / u, k)
+      if (!Number.isFinite(f) || !Number.isFinite(dl)) return null
+      return [wrap(central + dl), f / RAD]
+    },
+  }
+}
+
 /** A position of `child` in `parent` (the frame its `parent.frame` names). */
 export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null {
   const link = linkOf(child, parent)
   if (link.kind === 'body') return [child.parent!.position[0], child.parent!.position[1]]
-  if (link.kind === 'cylindrical') {
-    const k = Math.cos((link.standardParallel ?? 0) * RAD), u = link.unitsPerDegree ?? 1, [ox, oy] = link.origin ?? [0, 0]
-    const dl = (point[0] - ox) / u / k, f = latitudeAt(link.projection, (point[1] - oy) / u, k)
-    if (!Number.isFinite(f) || !Number.isFinite(dl)) return null
-    return [wrap((link.centralMeridian ?? 0) + dl), f / RAD]
-  }
+  if (link.kind === 'cylindrical') return cylindricalChart(link).toSphere(point)
   if (link.kind === 'affine') {
     const a = (link.rotation ?? 0) * RAD, x = point[0] * link.scale, y = point[1] * link.scale
     return [link.origin[0] + x * Math.cos(a) - y * Math.sin(a), link.origin[1] + x * Math.sin(a) + y * Math.cos(a)]
@@ -106,12 +136,7 @@ export function frameToParent(child: WorldFrame, parent: WorldFrame, point: LonL
 export function parentToFrame(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null {
   const link = linkOf(child, parent)
   if (link.kind === 'body') return null
-  if (link.kind === 'cylindrical') {
-    const k = Math.cos((link.standardParallel ?? 0) * RAD), u = link.unitsPerDegree ?? 1, [ox, oy] = link.origin ?? [0, 0]
-    const y = northing(link.projection, point[1] * RAD, k)
-    if (!Number.isFinite(y)) return null
-    return [ox + wrap(point[0] - (link.centralMeridian ?? 0)) * k * u, oy + y * u]
-  }
+  if (link.kind === 'cylindrical') return cylindricalChart(link).toPlane(point)
   if (link.kind === 'affine') {
     const a = (link.rotation ?? 0) * RAD, x = (point[0] - link.origin[0]) / link.scale, y = (point[1] - link.origin[1]) / link.scale
     return [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)]

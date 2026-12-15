@@ -52,5 +52,6 @@ test('each new entry takes only what it needs', async () => {
   expect(sizes.seeds).toBeLessThan(9400)
   expect(sizes.days).toBeLessThan(2500)
   // 0.23.0: +0.1 kB for core/sphereMath's destination, central angle and bearing in place of inline formulas (docs/sphere-0230.md).
-  expect(sizes.frames).toBeLessThan(2150)
+  // 0.24.0: +4 B for the cylindrical link as one cylindricalChart (docs/geo-0240.md).
+  expect(sizes.frames).toBeLessThan(2160)
 }, 60000)

@@ -1,5 +1,5 @@
 /** One hillshade contract for every backend: this module (TypeScript, used by
- * `detailPixels`), `hillshade` in native/compute/kernels.rs (Canvas terrain) and
+ * `detailPixels`), `hillshade` in native/compute/light.rs (the Canvas terrain shader and the grid kernel) and
  * the hillshade uniforms of src/three/material.ts (GLSL).
  *
  *   shade = clamp((up − east·slopeEast − north·slopeNorth) / √(1 + slopeEast² + slopeNorth²), min, max)
@@ -43,4 +43,69 @@ export function packHillshade(style: Readonly<HillshadeStyle>, out: {[index: num
   out[0] = style.light[0]; out[1] = style.light[1]; out[2] = style.light[2]
   out[3] = style.clamp[0]; out[4] = style.clamp[1]; out[5] = style.slope === 'east-west' ? 0 : 1
   return out
+}
+
+/** How `hillshadeGrid` reads a grid (0.24.0). */
+export interface HillshadeGridOptions {
+  /** Planet radius in metres: sets the ground distance between nodes. */
+  radiusM: number
+  /** Light and bounds (default `RELIEF_HILLSHADE`); `hillshadeLight(azimuth, altitude)` gives a light from a compass direction. */
+  style?: Readonly<HillshadeStyle>
+  /** Vertical exaggeration: both slopes are multiplied by it (default 1). */
+  exaggeration?: number
+  /**
+   * `'node'` (default, the `ElevationGrid` contract): values are nodes spanning the bounds inclusively. `'cell'`:
+   * values are pixel centres, the bounds their outer edges (`detailPixels`, GeoTIFF pixel-is-area rasters).
+   */
+  registration?: 'node' | 'cell'
+  /** Columns at the two edges are neighbours across the seam; default: when the grid spans 360° of longitude. */
+  wrap?: boolean
+  /** Lower bound of cos(latitude) in the east-west spacing, so rows at a pole stay finite (default 0.02). */
+  minCosLatitude?: number
+}
+/** `hillshadeGridInto`'s inputs, resolved and checked. */
+export interface ResolvedHillshadeGrid {style: Readonly<HillshadeStyle>; exaggeration: number; cell: boolean; wrap: boolean; minCos: number}
+export function resolveHillshadeGrid(grid: {width: number; height: number; bounds: readonly number[]}, options: HillshadeGridOptions): ResolvedHillshadeGrid {
+  if (!(options.radiusM > 0) || !Number.isFinite(options.radiusM)) throw new RangeError('hillshadeGrid needs a positive radiusM')
+  const {width, height, bounds} = grid, cell = options.registration === 'cell'
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || !(bounds[2] > bounds[0]) || !(bounds[3] > bounds[1])) throw new RangeError('hillshadeGrid needs at least 2 × 2 values and bounds west < east, south < north')
+  const wrap = options.wrap ?? bounds[2] - bounds[0] === 360
+  if (wrap && !cell && width < 3) throw new RangeError('A wrapped node grid needs at least 3 columns')
+  const exaggeration = options.exaggeration ?? 1, minCos = options.minCosLatitude ?? .02
+  if (!Number.isFinite(exaggeration) || !(minCos > 0)) throw new RangeError('hillshadeGrid needs a finite exaggeration and a positive minCosLatitude')
+  return {style: options.style ?? RELIEF_HILLSHADE, exaggeration, cell, wrap, minCos}
+}
+/**
+ * The shade of every value of a row-major grid (north to south), written to `out` (NaN where the value is missing:
+ * not finite or `noData`): central differences in metres on a sphere of `radiusM`, one-sided at an edge or beside a
+ * missing value, then `hillshadeShade`. The TypeScript side of `hillshade_grid` in native/compute/hillshade.rs, operation
+ * for operation; `hillshadeGrid` (`./terrain`) picks the backend.
+ */
+export function hillshadeGridInto(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[], noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid, out: {[index: number]: number}): void {
+  const {style, exaggeration, cell, wrap, minCos} = resolved, west = bounds[0], south = bounds[1], east = bounds[2], north = bounds[3]
+  const le = style.light[0], ln = style.light[1], lu = style.light[2], lo = style.clamp[0], hi = style.clamp[1], gradient = style.slope !== 'east-west'
+  const valid = (v: number) => Number.isFinite(v) && v !== noData
+  const metres = radiusM * Math.PI / 180, columns = cell ? width : width - 1, rows = cell ? height : height - 1
+  const dy = (north - south) * metres / rows, westOfFirst = cell ? width - 1 : width - 2, eastOfLast = cell ? 0 : 1
+  for (let y = 0; y < height; y++) {
+    const lat = cell ? north - (y + .5) / height * (north - south) : north - y / rows * (north - south)
+    const dx = (east - west) * metres * Math.max(minCos, Math.cos(lat * Math.PI / 180)) / columns, row = y * width
+    for (let x = 0; x < width; x++) {
+      const i = row + x, h = values[i]
+      if (!valid(h)) {out[i] = NaN; continue}
+      const wx = x > 0 ? x - 1 : wrap ? westOfFirst : -1, ex = x + 1 < width ? x + 1 : wrap ? eastOfLast : -1
+      const left = wx < 0 ? NaN : values[row + wx], right = ex < 0 ? NaN : values[row + ex]
+      const hasLeft = wx >= 0 && valid(left), hasRight = ex >= 0 && valid(right)
+      if (!gradient) {
+        out[i] = hasLeft && hasRight ? hillshadeShade((right - left) / (2 * dx) * exaggeration, 0, le, ln, lu, lo, hi) : 1
+        continue
+      }
+      const up = y > 0 ? values[i - width] : NaN, down = y + 1 < height ? values[i + width] : NaN
+      const hasUp = y > 0 && valid(up), hasDown = y + 1 < height && valid(down)
+      let se = hasLeft && hasRight ? (right - left) / (2 * dx) : hasLeft ? (h - left) / dx : hasRight ? (right - h) / dx : 0
+      let sn = hasDown && hasUp ? (up - down) / (2 * dy) : hasDown ? (h - down) / dy : hasUp ? (up - h) / dy : 0
+      if (exaggeration !== 1) {se *= exaggeration; sn *= exaggeration}
+      out[i] = hillshadeShade(se, sn, le, ln, lu, lo, hi)
+    }
+  }
 }

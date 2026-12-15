@@ -18,6 +18,7 @@ export interface NativeKernel {
 // Plain literals: unused, the table is dropped by tree shaking.
 export const nativeKernels: readonly NativeKernel[] = [
   {crate: 'native/compute/kernels.rs', entry: 'orbcraft/terrain', functions: ['renderTerrain', 'shadeTerrainPoints', 'diffuseTerrain (orbcraft/simulation)', 'reconstructPlateDrift (orbcraft/simulation)'], requires: 'WebAssembly', fallback: 'renderTerrain and shadeTerrainPoints only: TypeScript (backend \'ts\', automatic without WebAssembly)', loading: 'sync'},
+  {crate: 'native/compute/hillshade.rs', entry: 'orbcraft/terrain', functions: ['hillshadeGrid', 'shadeElevationGrid'], requires: 'WebAssembly', fallback: 'TypeScript hillshadeGridInto (backend \'ts\', automatic without WebAssembly)', loading: 'sync'},
   {crate: 'native/compute/surface.rs', entry: 'orbcraft/terrain', functions: ['paintSurfaceLayers', 'renderTerrain layers'], requires: 'WebAssembly', fallback: 'surfacePainter (streaming TypeScript; also used for oversized imagery)', loading: 'sync'},
   {crate: 'native/compute/mesh.rs', entry: 'orbcraft/terrain', functions: ['adaptiveTerrainMesh'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/production.rs', entry: 'orbcraft/production', functions: ['prepare (generated or sampled surface)', 'valueNoiseTerrain (orbcraft/terrain/value-noise)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
