@@ -108,10 +108,6 @@
       "types": "./dist/types/worlds/fantasy.d.ts",
       "import": "./dist/worlds-fantasy.js"
     },
-    "./worlds/stellaris": {
-      "types": "./dist/types/worlds/stellaris/index.d.ts",
-      "import": "./dist/worlds-stellaris.js"
-    },
     "./simulation/worker": {
       "types": "./dist/types/simulation/worker.d.ts",
       "import": "./dist/simulation-worker.js"

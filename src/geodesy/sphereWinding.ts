@@ -43,12 +43,17 @@ function measure(ring: readonly Position[]): Measure {
  */
 function sphericalArea(ring: readonly Position[]): number {
   let sum = 0
-  for (let i = 1, n = ring.length; i <= n; i++) {
-    const p = ring[i - 1], q = ring[i === n ? 0 : i]
+  const n = ring.length
+  if (!n) return 0
+  let p = ring[n - 1], t0 = Math.tan(p[1] * HALF_RAD)
+  for (let i = 0; i < n; i++) {
+    const q = ring[i]
     let d = q[0] - p[0]
     if (d > 180 || d < -180) d += d > 0 ? -360 : 360
-    const t0 = Math.tan(p[1] * HALF_RAD), t1 = Math.tan(q[1] * HALF_RAD)
+    const t1 = Math.tan(q[1] * HALF_RAD)
     sum += 2 * Math.atan2(Math.tan(d * HALF_RAD) * (t0 + t1), 1 + t0 * t1)
+    p = q
+    t0 = t1
   }
   const area = -sum, turn = 4 * Math.PI
   return area - turn * Math.round(area / turn)

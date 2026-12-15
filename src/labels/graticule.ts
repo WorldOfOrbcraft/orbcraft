@@ -5,7 +5,6 @@ import type {GraticuleLine} from '../guides/graticule'
 import {graticuleText} from '../guides/graticule'
 import {GRATICULE_SEAM_NUDGE as SEAM_NUDGE, graticuleMultiple as multiple, graticuleRank as rank} from '../guides/graticuleRank'
 import {RAD as RADIANS, shorterTurn, wrapLongitude} from '../core/angles'
-import {destinationByAngle} from '../core/sphereMath'
 import type {LabelProjection} from './candidates'
 import {labelLineRuns, labelProjector} from './candidates'
 import {longitudeInExtent, viewExtent, type ViewExtent} from '../view/extent'
@@ -283,7 +282,9 @@ export function graticuleLabelRequests(lines: readonly GraticuleLine[], project:
     const clip = typeof d3.clipAngle === 'function' ? d3.clipAngle() : null
     if (clip && typeof d3.rotate === 'function' && typeof d3 === 'function') {
       const rotate = d3.rotate(), centre: [number, number] = [-rotate[0], -rotate[1]]
-      const from = d3(centre), edge = d3(destinationByAngle(centre, 0, Math.min(clip, 179.9) * RADIANS))
+      const from = d3(centre), north = centre[1] + Math.min(clip, 179.9)
+      // Due north from the centre by the clip angle: over the pole the point comes down the far side of the globe.
+      const edge = d3(north > 90 ? [centre[0] + 180, 180 - north] : [centre[0], north])
       if (from && edge) {rimX = from[0]; rimY = from[1]; rimR = Math.hypot(edge[0] - from[0], edge[1] - from[1]) * options.disc}
     }
   }

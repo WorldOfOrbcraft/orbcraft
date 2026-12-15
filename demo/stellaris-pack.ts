@@ -1,6 +1,6 @@
 import {strFromU8, unzipSync} from 'three/addons/libs/fflate.module.js'
 import {decodeProject} from '../src/editor/project'
-import type {StellarisWorld, StellarisClassId} from '../src/worlds/stellaris'
+import type {StellarisWorld, StellarisClassId} from './stellaris-worlds'
 
 export const packUrl='/packs/stellaris/stellaris.orbcraft.zip'
 interface Entry {
