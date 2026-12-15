@@ -80,6 +80,15 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         }
         assert.equal(a.pick(100,100),7)
         assert.equal(b.pick(100,100),42)
+        // A made-up dependency network (what the Stellaris technology view of the demo exercised before 0.27.0): directed edges, one
+        // required and two alternatives of a group, each drawn once with its alternative flag.
+        const edges=[]
+        const net=await createGraphKernel({node(){},edge(x,y,u,t,alternative){edges.push([u,t,alternative])},label(){}})
+        net.setScene({nodes:[0,1,2,3].map(id=>({id,label:'n'+id,x:id*40,y:(id%2)*40})),edges:[[0,3,0],[1,3,1],[2,3,1]]})
+        net.fit(300,200)
+        net.draw(300,200)
+        assert.equal(edges.length,3)
+        assert.deepEqual(edges.map(edge=>edge[2]).sort(),[0,1,1])
       `], {cwd:root})
     }
     await writeFile(join(root, 'consumer.mts'), [

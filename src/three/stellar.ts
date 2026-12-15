@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import {resolveQuality, type QualityOptions} from '../core/quality'
-import type {StellarisStellarRecipe} from './recipes'
+import type {StellarObjectRecipe} from './recipes'
 
-type Appearance = StellarisStellarRecipe['appearance']
+export type {StellarObjectRecipe}
+
+type Appearance = StellarObjectRecipe['appearance']
 
 const surfaces = {
   photosphere: {scale: 21, banding: 0, heat: .72, glow: .66, halo: 1.42},
@@ -45,7 +47,7 @@ float grain(vec3 p) {
 }`
 
 /** A unit-radius local object. The host controls world scale and positioning. */
-export function createStellarObject(recipe: StellarisStellarRecipe, seed: number, quality?: QualityOptions) {
+export function createStellarObject(recipe: StellarObjectRecipe, seed: number, quality?: QualityOptions) {
   const group = new THREE.Group()
   group.name = `stellar:${recipe.appearance}`
   const segments = resolveQuality(quality).sphereSegments
