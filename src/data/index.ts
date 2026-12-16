@@ -22,3 +22,5 @@ export async function openCog(url: string, options?: CogOpenOptions) {
 export async function decodeGeoTiff(buffer: ArrayBuffer, bounds: Bounds) {
   return (await import('./geotiff')).decodeGeoTiff(buffer, bounds)
 }
+
+export { compactSourceLink, expandSourceLink } from './sourceLink'
