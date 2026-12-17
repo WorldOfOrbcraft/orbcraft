@@ -40,14 +40,18 @@ function attach(endpoint: RpcEndpoint, listen: RpcListen, handlers: {message(eve
     return () => { for (const type of types) endpoint.removeEventListener?.(type, on) }
   }
   // Assigning these on a MessagePort is harmless (onmessage starts it); a Worker reports crashes and bad messages.
-  for (const type of types) (endpoint as Record<string, unknown>)['on' + type] = on
-  return () => { endpoint.onmessage = null }
+  const assigned = endpoint as unknown as Record<string, unknown>
+  for (const type of types) assigned['on' + type] = on
+  // Detach clears only the handlers this call assigned (and only while they are still ours): a late error or
+  // messageerror left on a port the caller keeps would fail the calls of whichever rpc uses that port next.
+  return () => { for (const type of types) if (assigned['on' + type] === on) assigned['on' + type] = null }
 }
 
 export interface WorkerRpcOptions<Request, Response> {
   /** Create the worker, or return null when workers are unavailable (see `worker`). */
   create(): RpcEndpoint | null
-  /** Message for a request (default `{id, ...request}`). */
+  /** Default request envelope reserves `id` and `cancel`. Supply encode and a matching
+   * server decode to carry payload fields with those names. */
   encode?(id: number, request: Request): unknown
   /** Message telling the worker to drop a request (default `{id, cancel: true}`). */
   cancel?(id: number): unknown
@@ -72,13 +76,14 @@ export interface WorkerRpcOptions<Request, Response> {
 
 export interface WorkerCallOptions {
   readonly signal?: AbortSignal
+  /** Infinity disables the timer. Finite values are capped at the platform's 32-bit timer limit. */
   readonly timeoutMs?: number
   /** Error for an expired call (default a `TimeoutError` DOMException). */
   readonly timeoutError?: () => unknown
   /** Error for an aborted call (default the signal's reason). */
   readonly abortError?: () => unknown
   readonly transfer?: Transferable[]
-  /** Partial replies (`{id, progress}`) for this call. */
+  /** Partial replies (`{id, progress}`) for this call. Throwing cancels the work. */
   readonly onProgress?: (progress: unknown) => void
   /** Send the request with its coordinate pairs packed (needs the `coordinates` option of the `WorkerRpc`; 0.25.0). */
   readonly packCoordinates?: boolean
@@ -86,6 +91,12 @@ export interface WorkerCallOptions {
    * of sending a cancel message: for synchronous work that cannot read the cancel. Default false.
    */
   readonly terminateOnAbort?: boolean
+}
+
+const maxTimerMs = 0x7fff_ffff
+/** An error factory throwing must still settle the request. */
+function reasonOf(factory: () => unknown): unknown {
+  try { return factory() } catch (error) { return error }
 }
 
 /** Request/response calls over one lazily created worker: ids, cancel messages on
@@ -105,21 +116,31 @@ export class WorkerRpc<Request, Response> {
     if (this.current) return this.current
     const worker = this.options.create()
     if (!worker) return null
-    this.current = worker
     this.detach = attach(worker, this.options.listen ?? 'property', {
       message: event => {
-        const reply = this.options.decode ? this.options.decode(event.data) : event.data as WorkerRpcReply<Response>
+        if (this.current !== worker) return
+        let reply: WorkerRpcReply<Response> | undefined
+        try { reply = this.options.decode ? this.options.decode(event.data) : event.data as WorkerRpcReply<Response> }
+        catch (error) { return this.fail(error) }
         if (!reply) return
         const call = this.pending.get(reply.id)
         if (!call) return
-        if ('progress' in reply && !('data' in reply) && !reply.error) { call.progress?.(reply.progress); return }
-        this.pending.delete(reply.id)
-        if (reply.error !== undefined) call.reject(this.options.replyError?.(reply.error) ?? new Error(reply.error))
-        else call.resolve((this.options.coordinates ? this.options.coordinates.unpack(reply.data) : reply.data) as Response)
+        try {
+          if ('progress' in reply && !('data' in reply) && reply.error === undefined) { call.progress?.(reply.progress); return }
+          this.pending.delete(reply.id)
+          if (reply.error !== undefined) call.reject(this.options.replyError?.(reply.error) ?? new Error(reply.error))
+          else call.resolve((this.options.coordinates ? this.options.coordinates.unpack(reply.data) : reply.data) as Response)
+        } catch (error) {
+          this.pending.delete(reply.id)
+          call.reject(error)
+        }
       },
-      error: event => this.fail(this.options.workerError?.(event) ?? new Error(event.message || 'Worker failed')),
-      messageerror: () => this.fail(new Error('Worker message could not be deserialized')),
+      error: event => {
+        if (this.current === worker) this.fail(reasonOf(() => this.options.workerError?.(event) ?? new Error(event.message || 'Worker failed')))
+      },
+      messageerror: () => { if (this.current === worker) this.fail(new Error('Worker message could not be deserialized')) },
     })
+    this.current = worker
     return worker
   }
 
@@ -130,8 +151,10 @@ export class WorkerRpc<Request, Response> {
 
   call(request: Request, options: WorkerCallOptions = {}): Promise<Response> {
     const {signal, timeoutMs} = options
-    if (signal?.aborted) return Promise.reject(options.abortError?.() ?? signal.reason)
-    const worker = this.worker
+    if (signal?.aborted) return Promise.reject(reasonOf(() => options.abortError?.() ?? signal.reason))
+    // A `create` that throws (a worker blocked by policy, say) fails this call; it never throws out of `call`.
+    let worker: RpcEndpoint | null
+    try { worker = this.worker } catch (error) { return Promise.reject(error) }
     if (!worker) return Promise.reject(new Error('Worker unavailable'))
     const id = ++this.sequence
     return new Promise<Response>((resolve, reject) => {
@@ -141,14 +164,22 @@ export class WorkerRpc<Request, Response> {
         reject(reason)
         if (this.current !== worker) return
         if (options.terminateOnAbort) this.fail(reason)
-        else worker.postMessage(this.options.cancel ? this.options.cancel(id) : {id, cancel: true})
+        else {
+          try { worker.postMessage(this.options.cancel ? this.options.cancel(id) : {id, cancel: true}) }
+          catch (error) { this.fail(error) }
+        }
       }
-      const abort = () => drop(options.abortError?.() ?? signal!.reason)
-      const timer = timeoutMs === undefined ? undefined
-        : setTimeout(() => drop(options.timeoutError?.() ?? new DOMException('Worker call exceeded its deadline', 'TimeoutError')), timeoutMs)
+      const abort = () => drop(reasonOf(() => options.abortError?.() ?? signal!.reason))
+      const timer = timeoutMs === undefined || timeoutMs === Infinity ? undefined
+        : setTimeout(() => drop(reasonOf(() => options.timeoutError?.() ?? new DOMException('Worker call exceeded its deadline', 'TimeoutError'))), Math.min(timeoutMs, maxTimerMs))
       const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
       signal?.addEventListener('abort', abort, {once: true})
-      this.pending.set(id, {resolve: value => { cleanup(); resolve(value) }, reject: reason => { cleanup(); reject(reason) }, progress: options.onProgress})
+      const progress = options.onProgress
+      this.pending.set(id, {
+        resolve: value => { cleanup(); resolve(value) },
+        reject: reason => { cleanup(); reject(reason) },
+        progress: progress && (value => { try { progress(value) } catch (error) { drop(error) } }),
+      })
       try {
         let sent = request, transfer = options.transfer ?? []
         if (options.packCoordinates) {
@@ -156,7 +187,10 @@ export class WorkerRpc<Request, Response> {
           const packed = this.options.coordinates.pack(request)
           sent = packed.packed as Request; transfer = [...transfer, ...packed.transfer]
         }
-        const message = this.options.encode ? this.options.encode(id, sent) : {id, ...(sent as object)}
+        if (!this.options.encode && sent && typeof sent === 'object' && (Object.hasOwn(sent, 'id') || Object.hasOwn(sent, 'cancel'))) {
+          throw new TypeError('WorkerRpc reserves id and cancel. Use a nested payload or a custom encoder.')
+        }
+        const message = this.options.encode ? this.options.encode(id, sent) : {...(sent as object), id}
         worker.postMessage(message, transfer)
       } catch (error) {
         this.pending.delete(id)
@@ -182,16 +216,18 @@ export class WorkerRpc<Request, Response> {
     this.pending.clear()
     const endpoint = this.current
     this.current = null
-    if (endpoint) {
-      this.detach?.()
-      this.detach = null
+    // Reject before running user teardown. Its exceptions must not strand pending calls.
+    for (const call of calls) call.reject(reason)
+    if (!endpoint) return
+    const detach = this.detach
+    this.detach = null
+    try {
+      detach?.()
       if (this.options.terminate !== false) {
         if (endpoint.terminate) endpoint.terminate()
         else endpoint.close?.()
       }
-      this.options.terminated?.(reason)
-    }
-    for (const call of calls) call.reject(reason)
+    } finally { this.options.terminated?.(reason) }
   }
 }
 
@@ -212,26 +248,31 @@ export class WorkerPool<Request, Response> {
   private readonly timers = new Map<WorkerRpc<Request, Response>, ReturnType<typeof setTimeout>>()
   private readonly queue: ((rpc?: WorkerRpc<Request, Response>) => void)[] = []
   private disposed = false
+  private disposeReason: unknown
+  private readonly size: number
 
-  constructor(private readonly options: WorkerPoolOptions<Request, Response>) {}
+  constructor(private readonly options: WorkerPoolOptions<Request, Response>) {
+    this.size = options.size ?? Math.min(4, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1))
+    if (!Number.isSafeInteger(this.size) || this.size < 1) throw new RangeError('Worker pool size must be a positive integer')
+  }
 
   call(request: Request, options: WorkerCallOptions = {}): Promise<Response> {
-    if (this.disposed) return Promise.reject(new Error('Worker pool disposed'))
+    if (this.disposed) return Promise.reject(this.disposeReason)
     const {signal} = options
-    if (signal?.aborted) return Promise.reject(options.abortError?.() ?? signal.reason)
+    if (signal?.aborted) return Promise.reject(reasonOf(() => options.abortError?.() ?? signal.reason))
     return new Promise<Response>((resolve, reject) => {
       const start = (rpc?: WorkerRpc<Request, Response>) => {
         signal?.removeEventListener('abort', leave)
-        if (!rpc) return reject(new Error('Worker pool disposed'))
+        if (!rpc) return reject(this.disposeReason)
         clearTimeout(this.timers.get(rpc))
         // Released before the caller hears, so that a call made on the answer finds this worker idle.
         rpc.call(request, options).then(value => { this.release(rpc); resolve(value) }, error => { this.release(rpc); reject(error) })
       }
       const leave = () => {
         const at = this.queue.indexOf(start)
-        if (at >= 0) { this.queue.splice(at, 1); reject(options.abortError?.() ?? signal!.reason) }
+        if (at >= 0) { this.queue.splice(at, 1); reject(reasonOf(() => options.abortError?.() ?? signal!.reason)) }
       }
-      const rpc = this.idle.pop() ?? (this.all.length < (this.options.size ?? Math.min(4, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)))
+      const rpc = this.idle.pop() ?? (this.all.length < this.size
         ? this.all[this.all.push(new WorkerRpc(this.options)) - 1] : undefined)
       if (rpc) return start(rpc)
       this.queue.push(start)
@@ -241,19 +282,28 @@ export class WorkerPool<Request, Response> {
 
   /** Terminates every worker and rejects the calls waiting and running. */
   dispose(reason: unknown = new Error('Worker pool disposed')): void {
+    if (this.disposed) return
     this.disposed = true
+    this.disposeReason = reason
     for (const start of this.queue.splice(0)) start()
-    for (const rpc of this.all) { clearTimeout(this.timers.get(rpc)); rpc.fail(reason) }
+    const errors: unknown[] = []
+    for (const rpc of this.all) {
+      clearTimeout(this.timers.get(rpc))
+      try { rpc.fail(reason) } catch (error) { errors.push(error) }
+    }
+    this.timers.clear()
+    this.all.length = this.idle.length = 0
+    if (errors.length) throw new AggregateError(errors, 'Worker pool teardown failed')
   }
 
   private release(rpc: WorkerRpc<Request, Response>): void {
-    if (this.disposed) return rpc.fail(new Error('Worker pool disposed'))
+    if (this.disposed) return
     const next = this.queue.shift()
     if (next) return next(rpc)
     this.idle.push(rpc)
     const idleMs = this.options.idleMs ?? 30000
     if (idleMs < Infinity) {
-      const timer = setTimeout(() => rpc.fail(new Error('Worker idle')), idleMs) as ReturnType<typeof setTimeout> & {unref?(): void}
+      const timer = setTimeout(() => rpc.fail(new Error('Worker idle')), Math.min(idleMs, maxTimerMs)) as ReturnType<typeof setTimeout> & {unref?(): void}
       timer.unref?.()
       this.timers.set(rpc, timer)
     }
@@ -266,15 +316,21 @@ export class WorkerPool<Request, Response> {
 export class LatestRequestGate {
   private sequence = 0
   private active: {id: number; controller: AbortController} | undefined
+  private deferred?: AbortController
 
   /** Start the newest request. With `deferAbort` the previous request keeps running
-   * until `abortPrevious()` is called, e.g. after the new request joined loads they share;
+   * until `abortPrevious()`, another begin or cancellation, e.g. while joining shared loads;
    * it is no longer current either way. */
   begin(options: {deferAbort?: boolean} = {}): {readonly id: number; readonly controller: AbortController; abortPrevious(): void} {
-    const previous = this.active
-    if (!options.deferAbort) previous?.controller.abort()
-    const request = {id: ++this.sequence, controller: new AbortController(), abortPrevious: () => previous?.controller.abort()}
+    const previous = this.active?.controller, stale = this.deferred
+    const request = {id: ++this.sequence, controller: new AbortController(), abortPrevious: () => {
+      if (this.deferred === previous) this.deferred = undefined
+      previous?.abort()
+    }}
     this.active = request
+    this.deferred = options.deferAbort ? previous : undefined
+    stale?.abort()
+    if (!options.deferAbort) previous?.abort()
     return request
   }
 
@@ -284,8 +340,12 @@ export class LatestRequestGate {
 
   /** Abort `request` (default: the active one) and forget it if it is active. */
   cancel(request = this.active): void {
+    if (this.active === request) {
+      const stale = this.deferred
+      this.active = this.deferred = undefined
+      stale?.abort()
+    }
     request?.controller.abort()
-    if (this.active === request) this.active = undefined
   }
 }
 
@@ -353,7 +413,17 @@ export function serveWorkerRpc<Request, Response>(handle: (request: Request, con
         send({id, data: packed}, request, [...(options.transfer?.(data, request) ?? []), ...transfer])
       } else send({id, data}, request, options.transfer?.(data, request) ?? [])
     } catch (error) {
-      if (!controller.signal.aborted) send({id, error: errorMessage(error) || 'Worker request failed'}, request)
+      if (controller.signal.aborted) return
+      // An error formatter may itself fail (e.g. the handler threw null). A broken
+      // reply encoder or closed port must not poison the serial queue either.
+      let text = 'Worker request failed'
+      try { text = errorMessage(error) || text } catch { /* use the stable fallback */ }
+      const reply = {id, error: text}
+      try { send(reply, request) }
+      catch {
+        // A client using the default decoder can still settle the call.
+        try { scope.postMessage(reply) } catch { /* the transport itself is unavailable */ }
+      }
     } finally {
       if (running.get(id) === controller) running.delete(id)
     }
