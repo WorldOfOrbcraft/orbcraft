@@ -17,6 +17,16 @@ console.log(claims.size)
 
 多源等距时按输入顺序分配，持久化种子顺序才能重现边界。先过滤非法种子，再用第四个参数约束扩张。用整数角点匹配共享边，消去同组内部边后再转为绘图坐标。导出时注明推算方法，保留原始种子与掩膜。
 
+要在同一格网上求路径，或求成本不超过预算的全部可达格，用 `hexRoute` 与 `hexReach`。两者使用同一套 Dijkstra 遍历，同样的输入下路径与 `hexRoute` 逐格相同，包括并列时的选择。`hexReach` 不指定终点，一次遍历给出预算内的全部格子，`cost` 查询任一已结算格子的最小成本。零成本边可能让可达集合无限扩张，因此两者都要求 `maxVisited`，达到上限时 `status` 为 `limit`。
+
+```ts
+import { hexLattice, hexReach } from '@dajiaohuang/orbcraft/content/hex'
+
+const grid = hexLattice({ offset: 'odd-q', size: 1 })
+const reach = hexReach(grid, { gx: 0, gy: 0 }, { maxCost: 12, maxVisited: 10_000 })
+console.log(reach.status, reach.cost({ gx: 1, gy: 0 }))
+```
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -29,11 +39,11 @@ console.log(claims.size)
 
 **运行时**
 
-`hexLattice`、`hexPartition`
+`hexLattice`、`hexPartition`、`hexReach`、`hexRoute`
 
 **仅类型**
 
-`Hex`、`HexOptions`
+`Hex`、`HexOptions`、`HexReach`、`HexReachCell`、`HexReachOptions`、`HexRouteOptions`、`HexRouteResult`
 
 <a id="content-seeds"></a>
 
@@ -50,6 +60,8 @@ console.log(claims.size)
 **仅类型**
 
 `PartitionBlock`、`PartitionCellPath`、`PartitionCells`、`PartitionCellsInput`、`PartitionMask`、`PartitionSeed`、`PartitionShape`、`SeedPartition`、`SeedPartitionOptions`、`ShapeStep`
+
+`partOrder: 'west-to-east'` 把同一区域的多个不连通部分按外环最西的顶点排序，相同时按最南的顶点，再相同则保持输入顺序。它只改变部分的顺序。环的起点也需固定时，同时设置 `ringStart: 'lowest-left'`。默认的 `'input'` 保持原有走访顺序。
 
 <a id="content-seed-distance"></a>
 
@@ -141,11 +153,11 @@ console.log(claims.size)
 
 **运行时**
 
-`nestRings`、`unionRegionGroups`、`unionRegions`
+`linkDirectedEdges`、`nestRings`、`unionRegionGroups`、`unionRegions`
 
 **仅类型**
 
-`UnionOptions`
+`NestRingsOptions`、`UnionOptions`
 
 <a id="content-levels"></a>
 
@@ -176,6 +188,51 @@ console.log(claims.size)
 **运行时**
 
 `sphereSurface`
+
+<a id="geometry-simplify"></a>
+
+### `@dajiaohuang/orbcraft/geometry/simplify`
+
+线条抽稀分平面与球面两组。投影后的屏幕坐标用 `douglasPeuckerWeights`，按平面线段测量偏差。经纬度由 d3 在球面上绘制时用 `sphericalDouglasPeuckerWeights`，它按将被画出的大圆弧测量偏差，单位为度，因此会保留接近极点的平行线等弧所需的点。两组函数都只为每个点算一次权重，之后对每个缩放级别调用 `maskOfWeights` 取阈值。输入数组不被修改。
+
+```ts
+import { keptPoints, maskOfWeights, sphericalDouglasPeuckerWeights } from '@dajiaohuang/orbcraft/geometry/simplify'
+
+const weights = sphericalDouglasPeuckerWeights(line)
+const preview = keptPoints(line, maskOfWeights(weights, 0.35))
+```
+
+上例的容差 0.35 为度。`line` 是经度与纬度的数组。
+
+`sphericalDouglasPeuckerWeights(points: PlanarRing, options?: DouglasPeuckerOptions): Float64Array`
+
+**运行时**
+
+`douglasPeucker`、`douglasPeuckerWeights`、`keepThirdCorner`、`keptPoints`、`maskOfWeights`、`sphericalDouglasPeucker`、`sphericalDouglasPeuckerWeights`
+
+**仅类型**
+
+`DouglasPeuckerOptions`
+
+<a id="geometry-planar"></a>
+
+### `@dajiaohuang/orbcraft/geometry/planar`
+
+平面多边形的面积、环、距离和内部点。输入为同一平面坐标系的坐标。球面边界请按[球面与平面分工](../planar-0230.md)选择实现。
+
+<details><summary>展开 23 个导出名称</summary>
+
+**运行时**
+
+`flatBox`、`flatPointInsideBy`、`flatRingArea2`、`flatRingCentroid`、`flatRingsOf`、`flatRingsOfRuns`、`innerPoint`、`pointInFlatRing`、`pointInFlatRings`、`pointInRing`
+
+`pointInRings`、`pointInsideBy`、`poleOfInaccessibility`、`ringArea`、`ringArea2`、`ringArea2Local`、`ringBox`、`scanlinePoint`、`segmentDistance2`、`signedDistance`
+
+**仅类型**
+
+`FlatRings`、`PlanarRing`、`PoleOptions`
+
+</details>
 
 ## 专题与历史资料
 

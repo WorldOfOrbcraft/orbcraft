@@ -17,6 +17,18 @@ console.log(new TextDecoder().decode(bytes))
 
 一次视口更新创建一个取消信号。把数据集 ID、修订号、字节范围和解码参数放入缓存键。收到结果时再次比较请求版本。若多个视图共享请求，取消一个订阅时需要保留其他订阅的结果。
 
+远端 COG 的相邻窗口常会读取同一段字节。`cogSource` 默认为每个数据源创建一个 8 MiB 的字节缓存，`range.cache` 可以传入共享的缓存，但缓存只在同一次获取和相同凭据范围内复用。设置 `range.alignChunks` 后，读取范围对齐到 `chunkBytes` 的整块，块在缓存中共享。`version` 只用于不可变的资源版本。没有版本或强 `etag` 时，同一读取器仍会合并同一块的并发请求。`requireValidator` 为 `true` 时，拒绝没有显式版本或强 ETag 的响应。
+
+对齐读取可能取回窗口之外的字节，块大小要依据访问的局部性和传输成本选取。默认仍按请求边界读取，每个调用者取得自己的字节数组。
+
+```ts
+import { cogSource } from '@dajiaohuang/orbcraft/data'
+
+const terrain = cogSource(url, 0, {
+  range: { alignChunks: true, chunkBytes: 64 * 1024, version: assetRevision }
+})
+```
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -31,11 +43,11 @@ console.log(new TextDecoder().decode(bytes))
 
 **运行时**
 
-`decodeStoredBytes`、`fetchBytes`、`inflateBytes`、`isGzip`、`registerStoredDecoder`、`storedEncoding`
+`decodeStoredBytes`、`fetchBytes`、`GZIP_MIN_BYTES`、`inflateBytes`、`inflateStream`、`isGzip`、`registerStoredDecoder`、`startsAsGzip`、`storedEncoding`
 
 **仅类型**
 
-`FetchBytesOptions`、`StoredBytesOptions`、`StoredDecoder`
+`FetchBytesOptions`、`InflateFormat`、`StoredBytesOptions`、`StoredDecoder`
 
 <a id="data-stream"></a>
 
@@ -45,7 +57,7 @@ console.log(new TextDecoder().decode(bytes))
 
 `decodeGzipBytes(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, maximumBytes: number, signal?: AbortSignal): Promise<ArrayBuffer>`
 
-<details><summary>展开 15 个导出名称</summary>
+<details><summary>展开 16 个导出名称</summary>
 
 **运行时**
 
@@ -53,7 +65,7 @@ console.log(new TextDecoder().decode(bytes))
 
 **仅类型**
 
-`DeclaredBodyFailure`、`DeclaredBodyOptions`、`MaybeGzipOptions`、`NdjsonLineOptions`、`ShardWindowDiagnostics`、`StreamArtifactOptions`
+`DeclaredBodyFailure`、`DeclaredBodyOptions`、`FetchRequest`、`MaybeGzipOptions`、`NdjsonLineOptions`、`ShardWindowDiagnostics`、`StreamArtifactOptions`
 
 </details>
 
@@ -180,6 +192,24 @@ console.log(new TextDecoder().decode(bytes))
 **仅类型**
 
 `BboxOptions`、`CachedBody`、`CachePolicy`、`OffsetPage`、`OffsetPageOptions`、`ReadOnlyContext`、`ReadOnlyOptions`、`RequestLike`、`ResponseLike`
+
+</details>
+
+<a id="data-bytes-standalone"></a>
+
+### `@dajiaohuang/orbcraft/data/bytes/standalone`
+
+独立构建的字节加载和解压入口，适合单独复制到自管的加载环境中。与 `./data/bytes` 的 API 相同。
+
+<details><summary>展开 13 个导出名称</summary>
+
+**运行时**
+
+`decodeStoredBytes`、`fetchBytes`、`GZIP_MIN_BYTES`、`inflateBytes`、`inflateStream`、`isGzip`、`registerStoredDecoder`、`startsAsGzip`、`storedEncoding`
+
+**仅类型**
+
+`FetchBytesOptions`、`InflateFormat`、`StoredBytesOptions`、`StoredDecoder`
 
 </details>
 

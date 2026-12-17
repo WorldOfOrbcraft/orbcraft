@@ -33,17 +33,27 @@ console.log(decodeTerrainPixel(128, 0, 0, 'terrarium'))
 
 **运行时**
 
-`cogSource`、`decodeElevationPixels`、`decodeGeoTiff`、`openCog`、`pmtilesSource`、`xyzSource`
+`cogSource`、`compactSourceLink`、`decodeElevationPixels`、`decodeGeoTiff`、`expandSourceLink`、`openCog`、`pmtilesSource`、`xyzSource`
 
 **仅类型**
 
-`CogOpenOptions`、`ElevationSource`、`GridRequest`
+`CogFileDirectory`、`CogImage`、`CogOpenOptions`、`CogRaster`、`CogRasterBands`、`CogReadOptions`、`CogScalarTag`、`CogTiePoint`、`CogTiff`、`CogTypedArray`
+
+`CogVectorTag`、`ElevationSource`、`GridRequest`、`PmtilesHeader`、`PmtilesSource`、`PmtilesTile`
+
+0.28 开发版中，`./data` 的声明文件不再引用 `geotiff` 与 `pmtiles`。未安装这两个 peer 的宿主在严格模式下仍可以从 `./data` 使用 `xyzSource` 等函数。其中 `openCog` 返回结构类型 `CogTiff`，`pmtilesSource` 的 `header()` 返回 `PmtilesHeader`，两者只覆盖常用成员。需要 `GeoTIFF` 或 pmtiles 的完整类型时，从 `./data/geotiff` 或 `./data/pmtiles` 导入，并安装对应 peer。
+
+```ts
+import { openCog, type CogTiff } from '@dajiaohuang/orbcraft/data'
+
+const tiff: CogTiff = await openCog(url)
+```
 
 <a id="data-geotiff"></a>
 
 ### `@dajiaohuang/orbcraft/data/geotiff`
 
-解码完整 GeoTIFF 或按窗口读取 COG。需要 geotiff，远端读取还取决于服务器的范围响应。
+解码完整 GeoTIFF 或按窗口读取 COG。需要 geotiff，远端读取还取决于服务器的范围响应。`./data` 中的 `openCog` 返回的 `CogTiff` 不含 `readRasters` 的 `pool` 选项等 GeoTIFF 独有成员，需要时从本入口调用。
 
 `openCog(url: string, { range, blockSize, cacheSize, signal }?: CogOpenOptions): Promise<GeoTIFF>`
 
@@ -59,7 +69,7 @@ console.log(decodeTerrainPixel(128, 0, 0, 'terrarium'))
 
 ### `@dajiaohuang/orbcraft/data/pmtiles`
 
-从单文件瓦片归档读取数据。宿主提供 pmtiles，核对归档声明的瓦片类型。
+从单文件瓦片归档读取数据。宿主提供 pmtiles，核对归档声明的瓦片类型。`header()` 返回 pmtiles 的 `Header`。`./data` 中的 `PmtilesHeader` 字段相同，但枚举值为数字。
 
 **运行时**
 

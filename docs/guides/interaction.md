@@ -2,6 +2,8 @@
 
 [全库手册](../README.md) · [集成契约](../integration-contract.md)
 
+标注 next 的章节描述开发分支 `next`，尚未发布。发布版本的行为以[版本记录](../releases.md)为准。
+
 把绘制和拾取放在同一帧里。这里直接使用屏幕点来隔离相机因素。接入地图后，将 `project` 换成当前相机的可见点投影。
 
 ```ts
@@ -17,9 +19,108 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 区域文字用 `painter.labelAnchors(id, regionLabelAnchors)`。在多个帧之间保持画笔和生成器引用稳定，换算法时提供新函数。将面板矩形一起送入避让，防止标签压住控件。
 
+## 用真实投影摆放点云
+
+把经纬度换成屏幕点时，用 `visiblePointProjector`。它与矢量绘制共用同一条裁剪流，投影背面或被裁掉的点返回 `null`，点云会把它当作隐藏。
+
+```ts
+import {createProjection, visiblePointProjector} from '@dajiaohuang/orbcraft'
+import {createPointCloud} from '@dajiaohuang/orbcraft/overlays/cloud'
+
+const viewport = {width: 400, height: 300}
+const projection = createProjection('orthographic', {longitude: 0, latitude: 0, zoom: 1}, viewport)
+const project = visiblePointProjector(projection)
+
+const sites = [{id: 'near', position: [10, 5]}, {id: 'far', position: [170, 5]}] as const
+const cloud = createPointCloud<typeof sites[number]>()
+cloud.update(sites, {...viewport, project: site => project([site.position[0], site.position[1]])})
+console.log(cloud.visibleCount, cloud.items[cloud.visible[0]].id)
+```
+
+只有 `near` 在正面，结果为 `1 near`。相机或投影变化后要重新 `update`，不要沿用旧投影算出的 `screen`。`order` 给出绘制顺序，必须是不重复的合法下标，可以只含一部分点。写错时在改动缓冲区和调用 `paint` 之前抛出 `RangeError`，上一帧的结果保持不变（next）。
+
+## 悬停和框选用索引（next）
+
+目录有几万个点时，每次悬停都线性扫描会拖慢主线程。同一帧要查询很多次时，用 `createCloudIndex` 把当前帧建成网格索引。
+
+```ts
+import {createCloudIndex} from '@dajiaohuang/orbcraft/overlays/cloud'
+
+const index = createCloudIndex(cloud)
+const [x, y] = [cloud.screen[0], cloud.screen[1]]
+console.log(index.size, index.pick([x + 2, y], 6)?.item.id, index.select(x - 5, y - 5, x + 5, y + 5))
+```
+
+接上一节的例子，结果为 `1 near [ 0 ]`。`pick` 返回容差内最近的点，距离相同时源下标大的优先，与 `cloud.pick` 一致。`select` 返回闭合矩形内的源下标，按源顺序排列。索引复制了坐标和下标，条目对象仍按引用保留，所以相机、数据或可见性变化后必须重建。只查询一次时直接用 `cloud.pick`，省去建索引的成本。`cell` 是网格边长，默认 16 个 CSS 像素，必须大于 0。
+
+在 5 万个合成点和 256 次查询的测量里，建索引约相当于十次线性查询，所以只在同一帧反复查询时才划算。这是一份合成数据的结果，不代表真实目录、浏览器帧时间或其他设备。见[点云索引测量](../cloud-028-index.md)。
+
+聚合函数 `cloudClusters`、`clusterMapPoints` 和 `groupMapPoints` 在 next 中遇到非有限的 `cellSize` 或坐标时不再聚合，点原样保留。`pickMapPoint` 的半径为负或 NaN 时不命中任何点。
+
+## 流式读取点目录（next）
+
+点目录文件分层存放。`pointCatalogStream` 逐层产出结果，已读过的字节不会再被拼接。
+
+```ts
+import {pointCatalogStream} from '@dajiaohuang/orbcraft/overlays/cloud'
+
+const response = await fetch('/content/stars.bin', {signal})
+if (!response.ok) throw new Error(`Catalogue HTTP ${response.status}`)
+for await (const level of pointCatalogStream(response, {signal})) {
+  draw(level)
+}
+```
+
+每个 `level` 带有层号 `levelIndex`、总层数 `levelCount`、点数 `pointCount` 和维度 `dimensions`。浮点视图引用本层自己的字节，需要保留的层要自己保存。跳出循环会取消读取并释放流。流被截断时在需要缺失字节处拒绝。`encodePointCatalog` 增加了 `precision: 'fixed32'` 与 `scale`，写出定点坐标。更多格式细节和一份站点目录的测量见[点目录流式读取](../catalog-028-stream.md)。
+
+## 区域名称按区域回退到点（next）
+
+`addAreaLabels` 的 `anchors` 回调现在可以返回 `undefined` 或 `null`。这时该区域不看几何，直接用它的 `point`。没有 `point` 就不产生请求。返回空数组仍表示有锚点列表但没有候选，区域会被丢弃。
+
+```ts
+import {addAreaLabels, areaLabelAnchors, createMapLabels} from '@dajiaohuang/orbcraft/labels'
+
+const labels = createMapLabels()
+addAreaLabels(labels, areas, project, {
+  measure: text => [text.length * 6 + 4, 14],
+  anchors: area => area.id === 'archipelago' || !area.geometry ? undefined : areaLabelAnchors(area.geometry),
+})
+```
+
+群岛这类几何很碎的区域改用手工放置的点，其余区域仍按几何求锚点。`project` 可以是 d3 投影，也可以是任何把位置换成屏幕点的函数。`areaLabelAnchors` 对同一几何对象和选项对象只算一次。输入的几何不会被修改。画面不画区域底图时，名称仍由 `labels` 一起避让，见[区域标注锚点](../area-028-anchors.md)。
+
+## 下钻时保持层级（next）
+
+地图连续缩放而页面只显示几个层级时，用 `zoomLevels` 的追踪器。下钻到某个子区域，拟合后的缩放可能低于该层级的阈值，这时用 `hold` 保住层级。
+
+```ts
+import {zoomLevels} from '@dajiaohuang/orbcraft/view'
+
+const tracker = zoomLevels({thresholds: [3, 6]}).tracker(1)
+
+async function drillInto(level: number, bounds: [number, number, number, number]) {
+  tracker.hold(level)
+  await controller.fit(bounds)
+  tracker.settle(controller.camera.zoom)
+}
+
+function onFrame(zoom: number) {
+  tracker.update(zoom)
+  if (tracker.held === undefined) clearFocus()
+}
+```
+
+示例里的 `controller` 来自 `createCameraController` 或 `useCameraView`，`clearFocus` 是页面自己的清除函数。`hold` 之后 `tracker.level` 取缩放给出的层级和保持层级中较高者。拟合动画途中还没有锚点，任何缩放值都不会放开保持，等 `settle` 写入锚点后才生效。拟合完成或被打断时都要调用 `settle`。缩放给出更高的层级，或缩放低于锚点 `releaseBelow`（默认 0.5 级）以下时，`update` 自动放开，页面读 `held` 就知道要清除焦点。已知拟合缩放时可以一次写成 `hold(level, {zoom, releaseBelow})`，不需要 `settle`。`set(level)` 和 `unhold()` 手动放开，`hold(0)` 什么也不保持。
+
+跟旧写法比，不再需要页面自己维护 `drilled` 状态。与 0.26 的追踪器相比，从未调用 `hold` 的追踪器行为不变。`LevelHoldOptions` 现在从 `./view` 和 `./view/interact` 导出。详细的边界规则和迁移对照见[层级保持](../zoom-028-floor.md)。
+
+## 画布矢量按视口裁剪（next）
+
+`drawVectors` 与 `paintMapGeometry` 的 `view` 选项接收 `viewGeometry`，在绘制和命中之前去掉屏外线段。React 里用 `PlanetCanvas` 的 `vectorView`，见[React 与图谱](ui.md#planet-vector-view)。
+
 ## 导入参考
 
-以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
+以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
 
 <a id="view"></a>
 
@@ -29,21 +130,29 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 `mapPath(frame: Pick<MapViewFrame, "projection">, context?: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): MapPath`
 
-<details><summary>展开 47 个导出名称</summary>
+<details><summary>展开 75 个导出名称</summary>
 
 **运行时**
 
-`afterFirstPaint`、`anchorMapElement`、`applyMapOverlay`、`createDrawMarker`、`createPlaneProjection`、`createViewportContext`、`fitCamera`、`fitPlaneCamera`、`fitPlaneZoom`、`invertPlanePoint`
+`afterFirstPaint`、`anchorMapElement`、`applyMapOverlay`、`cameraFromQuery`、`createCameraUrl`、`createDrawMarker`、`createMapCameraUrl`、`createPlaneProjection`、`createPresentedPlaneProjection`、`createViewportContext`
 
-`inViewExtent`、`longitudeInExtent`、`mapLabelBoxes`、`mapPath`、`mountMapView`、`mountViewport`、`normalizePlaneCamera`、`observeContextLoss`、`panPlaneCamera`、`placeMapLabels`
+`fitCamera`、`fitPlaneCamera`、`fitPlaneZoom`、`formatCamera`、`invertPlanePoint`、`inViewExtent`、`longitudeInExtent`、`mapCameraFromQuery`、`mapLabelBoxes`、`mapPath`
 
-`placeMapOverlay`、`planeCameras`、`planePixelsPerUnit`、`planeScaleBar`、`prepareMapCanvas`、`resizeViewportCanvas`、`runAfterFirstPaint`、`viewExtent`、`zoomPlaneCamera`
+`mountMapView`、`mountViewport`、`normalizePlaneCamera`、`observeContextLoss`、`panPlaneCamera`、`parseCamera`、`placeMapLabels`、`placeMapOverlay`、`planeCameras`、`planePixelsPerUnit`
+
+`planePresentations`、`planeScaleBar`、`prepareMapCanvas`、`presentedPlaneCameras`、`resizeViewportCanvas`、`runAfterFirstPaint`、`stateCameras`、`stateGestures`、`UNBOUNDED_PLANE`、`viewExtent`
+
+`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`、`zoomPlaneCamera`
 
 **仅类型**
 
-`AfterPaintOptions`、`CameraModel`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPath`、`MapViewFrame`、`MapViewOptions`、`MapViewState`、`OverlayOptions`
+`AfterPaintOptions`、`CameraModel`、`CameraQueryOptions`、`CameraUrl`、`CameraUrlOptions`、`LevelHoldOptions`、`LevelTracker`、`MapCameraLink`、`MapCameraUrl`、`MapCameraUrlOptions`
 
-`OverlayPlacement`、`PlaneCameraFrame`、`PlaneScaleBar`、`ViewExtent`、`ViewExtentOptions`、`ViewExtentProjection`、`ViewportFrame`、`ViewportOptions`
+`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPath`、`MapViewFrame`、`MapViewOptions`、`MapViewState`、`OverlayOptions`、`OverlayPlacement`、`PlaneCameraFrame`
+
+`PlanePresentation`、`PlaneProjectionOptions`、`PlaneScaleBar`、`StateGestureState`、`ViewExtent`、`ViewExtentOptions`、`ViewExtentProjection`、`ViewportFrame`、`ViewportOptions`、`ZoomLevels`
+
+`ZoomLevelsOptions`
 
 </details>
 
@@ -55,19 +164,27 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 `cameraViewGestures(options: Pick<CameraViewOptions, "gestures" | "onPick" | "onHover" | "pick">): readonly Gesture[]`
 
-<details><summary>展开 36 个导出名称</summary>
+<details><summary>展开 71 个导出名称</summary>
 
 **运行时**
 
-`attachGestures`、`cameraViewGestures`、`createCameraController`、`defaultGestures`、`doubleTapZoom`、`dragPan`、`interpolateCamera`、`isTapPick`、`keyboardNav`、`mapCameras`
+`attachGestures`、`attachPanZoomGestures`、`attachZoomGestures`、`cameraFromQuery`、`cameraViewGestures`、`createCameraController`、`createCameraUrl`、`createMapCameraUrl`、`createPresentedPlaneProjection`、`defaultGestures`
 
-`mountCameraView`、`pinchZoom`、`planeCameras`、`rotateGesture`、`rotatingCameras`、`tapPick`、`wheelZoom`
+`doubleTapZoom`、`dragPan`、`elementZoomController`、`formatCamera`、`interpolateCamera`、`isTapPick`、`keyboardNav`、`mapCameraFromQuery`、`mapCameras`、`mountCameraView`
+
+`parseCamera`、`pinchZoom`、`planeCameras`、`planePresentations`、`presentedPlaneCameras`、`projectionCameras`、`rotateGesture`、`rotatingCameras`、`stateCameras`、`stateGestures`
+
+`tapPick`、`wheelZoom`、`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`
 
 **仅类型**
 
-`AttachGesturesOptions`、`CameraChangeSource`、`CameraController`、`CameraControllerOptions`、`CameraModel`、`CameraTransition`、`CameraViewFrame`、`CameraViewOptions`、`DoubleTapOptions`、`FrameScheduler`
+`AttachGesturesOptions`、`CameraChangeSource`、`CameraController`、`CameraControllerOptions`、`CameraModel`、`CameraQueryOptions`、`CameraTransition`、`CameraUrl`、`CameraUrlOptions`、`CameraViewFrame`
 
-`Gesture`、`GestureContext`、`InertiaOptions`、`KeyboardOptions`、`PickGestureOptions`、`PlaneCameraFrame`、`RotateGestureOptions`、`WheelZoomOptions`、`ZoomInertiaOptions`
+`CameraViewOptions`、`DoubleTapOptions`、`ElementZoomOptions`、`FrameScheduler`、`Gesture`、`GestureContext`、`InertiaOptions`、`KeyboardOptions`、`LevelHoldOptions`、`LevelTracker`
+
+`MapCameraLink`、`MapCameraUrl`、`MapCameraUrlOptions`、`PickGestureOptions`、`PlaneCameraFrame`、`PlanePresentation`、`PlaneProjectionOptions`、`ProjectionCameraModel`、`ProjectionCamerasOptions`、`RotateGestureOptions`
+
+`StateGestureState`、`ViewInsets`、`WheelZoomOptions`、`ZoomInertiaOptions`、`ZoomLevels`、`ZoomLevelsOptions`
 
 </details>
 
@@ -75,7 +192,7 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 ### `@dajiaohuang/orbcraft/canvas`
 
-在 Canvas 上绘制矢量并缓存路径。数据或投影发生变化时同步更新命中数据。
+在 Canvas 上绘制矢量并缓存路径。数据或投影发生变化时同步更新命中数据。next 起 `drawVectors` 的末位参数 `DrawVectorsOptions` 接受 `view`。
 
 `pickVector(context: CanvasRenderingContext2D, hits: readonly VectorHit[], [x, y]: Pixel): VectorHit | null`
 
@@ -85,7 +202,7 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 **仅类型**
 
-`CanvasStyle`、`MapShape`、`PaintMapGeometryOptions`、`VectorHit`
+`CanvasStyle`、`DrawVectorsOptions`、`MapShape`、`PaintMapGeometryOptions`、`VectorHit`
 
 <a id="overlays"></a>
 
@@ -95,33 +212,39 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 `projectMapPoints<T extends { position: LonLat; }>(projection: GeoProjection, points: readonly T[]): (T & { x: number; y: number; })[]`
 
-<details><summary>展开 104 个导出名称</summary>
+<details><summary>展开 139 个导出名称</summary>
 
 **运行时**
 
-`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`borderClasses`、`borderKinds`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`createRegionPainter`
+`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`auditRegionCoverage`、`borderClasses`、`borderKinds`、`canvasStyleOf`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`
 
-`createViewRaster`、`cullingState`、`domPicker`、`drawDispersals`、`drawFootprints`、`drawMapPoints`、`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`featurePaths`
+`conicEquidistantFrame`、`createRegionPainter`、`createViewRaster`、`cullingState`、`currentColorScheme`、`DEFAULT_MAP_THEME`、`domPicker`、`drawDispersals`、`drawFootprints`、`drawMapPoints`
 
-`groupMapPoints`、`hitPath`、`insideRings`、`linePicker`、`mapLabelBoxes`、`mapPicker`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`
+`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`drawScaleBar`、`featurePaths`、`groupMapPoints`、`hitPath`、`insideRings`、`labelStyle`、`linePicker`
 
-`pickLine`、`pickMapPath`、`pickMapPoint`、`pickNearest`、`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`
+`mapCssVariables`、`mapLabelBoxes`、`mapPicker`、`mapThemes`、`mergeTheme`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`、`pickLine`
 
-`planeGeometry`、`pointInView`、`pointPicker`、`polarKey`、`projectMapPoints`、`regionPicker`、`routeDash`、`routeOpacity`、`screenLines`、`screenShape`
+`pickMapPath`、`pickMapPoint`、`pickNearest`、`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`、`planeGeometry`
 
-`setViewIdle`、`shapePicker`、`sliceIdle`、`transverseMercatorFrame`、`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`woundForSphere`
+`pointFill`、`pointInView`、`pointPicker`、`pointStyleOf`、`polarKey`、`projectMapPoints`、`regionColors`、`regionFill`、`regionPicker`、`routeDash`
+
+`routeOpacity`、`scaleBarText`、`screenLines`、`screenShape`、`setViewIdle`、`shade`、`shapePicker`、`sliceIdle`、`THEME_PRESETS`、`themeCssVariables`
+
+`themeFor`、`themeFromCss`、`themeToCss`、`transverseMercatorFrame`、`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`watchColorScheme`、`woundForSphere`
 
 **仅类型**
 
-`CullingMode`、`CullingReason`、`CullingState`、`CullingStateOptions`、`DispersalStyle`、`DomPickerOptions`、`FeaturePathOptions`、`GeometryView`、`IdleDeadline`、`IdleScheduler`
+`ColorScheme`、`CssReader`、`CullingMode`、`CullingReason`、`CullingState`、`CullingStateOptions`、`DispersalStyle`、`DomPickerOptions`、`FeaturePathOptions`、`GeometryView`
 
-`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickedItem`、`Picker`、`PickHit`、`PickKind`
+`IdleDeadline`、`IdleScheduler`、`LabelTheme`、`LineTheme`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPointGroup`、`MapTheme`、`MapThemeOverride`
 
-`PolarMode`、`PolarRings`、`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionLabelRequest`、`RegionOutlineStyle`、`RegionPainter`、`RegionPainterOptions`、`RegionPaintResult`
+`MapThemeSlice`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickedItem`、`Picker`、`PickHit`、`PickKind`、`PolarMode`、`PolarRings`
 
-`RegionPaintStyle`、`RegionStyle`、`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`、`ShapePickerOptions`、`Viewable`、`ViewGeometryOptions`、`ViewRaster`
+`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionColors`、`RegionCoverage`、`RegionCoverageIssue`、`RegionCoverageOptions`、`RegionLabelRequest`、`RegionOutlineStyle`、`RegionPainter`
 
-`ViewRasterOptions`、`ViewRasterPrepare`、`ViewRasterState`、`WarmFeatureOptions`、`WarmRegionOptions`
+`RegionPainterOptions`、`RegionPaintResult`、`RegionPaintStyle`、`RegionStyle`、`ScaleBarDrawOptions`、`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`、`ShapePickerOptions`
+
+`ThemePreset`、`Viewable`、`ViewGeometryOptions`、`ViewRaster`、`ViewRasterOptions`、`ViewRasterPrepare`、`ViewRasterState`、`WarmFeatureOptions`、`WarmRegionOptions`
 
 </details>
 
@@ -153,15 +276,19 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 ### `@dajiaohuang/orbcraft/overlays/cloud`
 
-将点目录投影到可复用缓冲区，裁掉视口外点并从可见中心拾取。适合星图和观测点。
+将点目录投影到可复用缓冲区，裁掉视口外点并从可见中心拾取。适合星图和观测点。next 起增加 `createCloudIndex` 与 `pointCatalogStream`。
+
+<details><summary>展开 18 个导出名称</summary>
 
 **运行时**
 
-`createPointCloud`
+`cloudClusters`、`createCloudIndex`、`createPointCloud`、`decodePointCatalog`、`encodePointCatalog`、`fillCloudClasses`、`pointCatalogLevels`、`pointCatalogStream`
 
 **仅类型**
 
-`CloudFrame`
+`CloudCluster`、`CloudFillClasses`、`CloudFrame`、`CloudIndex`、`PointCatalog`、`PointCatalogEncodeOptions`、`PointCatalogLevel`、`PointCatalogStreamLevel`、`PointCatalogStreamOptions`、`PointCloudView`
+
+</details>
 
 <a id="labels"></a>
 
@@ -171,25 +298,35 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 `layoutLabels<T>(requests: readonly LabelRequest<T>[], options?: LabelLayoutOptions<T>): PlacedLabel<T>[]`
 
-<details><summary>展开 60 个导出名称</summary>
+<details><summary>展开 112 个导出名称</summary>
 
 **运行时**
 
-`createLabelLayoutCache`、`curvedLabelCandidates`、`drawGlyphs`、`glyphAdvances`、`graticuleLabelRequests`、`graticuleProjectionCache`、`graticuleRuns`、`gridLabelIndex`、`labelProjector`、`labelVariant`
+`addAreaLabels`、`addCurvedLineLabels`、`areaLabelAnchors`、`createDiscIndex`、`createLabelLayoutCache`、`createMapLabels`、`curvedLabelCandidates`、`curvedLineLabelCandidates`、`drawCurvedLabel`、`drawGlyphs`
 
-`layoutLabels`、`lineLabelCandidates`、`listLabelIndex`、`piecePole`、`placedLabelBoxes`、`POINT_LABEL_POSITIONS`、`pointLabelCandidates`、`POINTS_FIRST`、`regionLabelAnchors`、`regionLabelCandidates`
+`drawMapLabel`、`estimateTextWidth`、`glyphAdvances`、`graticuleLabelRequests`、`graticuleProjectionCache`、`graticuleRuns`、`gridLabelIndex`、`labelLineRuns`、`labelMarkers`、`labelProjector`
 
-`REGIONS_FIRST`、`shrinkOrShift`、`visibleRegionLabelCandidates`、`visibleRegionPieces`、`withFallbacks`
+`labelVariant`、`layoutLabels`、`lineLabelCandidates`、`listLabelIndex`、`MAP_LABEL_HEIGHT`、`MAP_LABEL_LAYOUT`、`mapLabelCandidates`、`mapLabelKey`、`nudgeOffsets`、`offsetLabelCandidates`
+
+`piecePole`、`placedLabelBoxes`、`POINT_LABEL_POSITIONS`、`pointLabelCandidates`、`POINTS_FIRST`、`regionAnchorRadius`、`regionLabelAnchors`、`regionLabelCandidates`、`REGIONS_FIRST`、`shrinkOrShift`
+
+`smoothRun`、`svgCurvedLabel`、`svgLabel`、`svgLabelPaint`、`visibleRegionLabelCandidates`、`visibleRegionPieces`、`withFallbacks`
 
 **仅类型**
 
-`CurvedLabelCandidates`、`CurvedLabelOptions`、`GraticuleEdge`、`GraticuleLabelData`、`GraticuleProjectionCache`、`GraticuleRequestOptions`、`LabelBox`、`LabelCandidates`、`LabelCost`、`LabelFallbackOptions`
+`AreaLabelItem`、`AreaLabelOptions`、`AreaLabelSource`、`CurvedLabelCandidates`、`CurvedLabelLine`、`CurvedLabelOptions`、`CurvedLabelStyle`、`CurvedLineLabelOptions`、`CurvedNameItem`、`CurvedNameOptions`
 
-`LabelIndex`、`LabelIndexFactory`、`LabelInteraction`、`LabelLayoutCache`、`LabelLayoutCacheCall`、`LabelLayoutCacheOptions`、`LabelLayoutCacheStats`、`LabelLayoutMode`、`LabelLayoutOptions`、`LabelProjection`
+`CurvedNameSource`、`DiscIndex`、`DrawGlyphsOptions`、`GraticuleEdge`、`GraticuleLabelData`、`GraticuleProjectionCache`、`GraticuleRequestOptions`、`GraticuleRimMode`、`HandedRegionLabel`、`LabelAnchorSource`
 
-`LabelProjector`、`LabelRequest`、`LabelStreamSink`、`LabelVariant`、`LineLabelOptions`、`PlacedLabel`、`PointLabelOptions`、`PointLabelPosition`、`RegionAnchorGenerator`、`RegionAnchorOptions`
+`LabelBox`、`LabelCandidates`、`LabelCost`、`LabelFallbackOptions`、`LabelIndex`、`LabelIndexFactory`、`LabelInteraction`、`LabelLayoutCache`、`LabelLayoutCacheCall`、`LabelLayoutCacheOptions`
 
-`RegionCandidateOptions`、`RegionLabelAnchor`、`RegionLabelGeometry`、`RegionLabelSource`、`VisibleRegionOptions`
+`LabelLayoutCacheStats`、`LabelLayoutMode`、`LabelLayoutOptions`、`LabelMarkerCount`、`LabelMarkers`、`LabelOffset`、`LabelProjection`、`LabelProjector`、`LabelRequest`、`LabelStreamSink`
+
+`LabelVariant`、`LineLabelOptions`、`MapLabelCurve`、`MapLabelData`、`MapLabelLayoutOptions`、`MapLabels`、`MapLabelStyle`、`MapPointLabelOptions`、`MapRegionLabelOptions`、`PlacedLabel`
+
+`PointLabelOptions`、`PointLabelPosition`、`RegionAnchorGenerator`、`RegionAnchorOptions`、`RegionCandidateOptions`、`RegionLabelAnchor`、`RegionLabelGeometry`、`RegionLabelSource`、`SvgCurvedLabel`、`SvgGlyph`
+
+`SvgLabel`、`SvgLabelOptions`、`SvgLabelPaint`、`TextWidthEstimate`、`VisibleRegionOptions`
 
 </details>
 
@@ -203,11 +340,11 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 
 **运行时**
 
-`choroplethLayer`、`flowLayer`、`fromLegacyView`、`greatCircleArcLayer`、`gridFlowField`、`toLegacyView`
+`choroplethLayer`、`flowLayer`、`fromLegacyView`、`greatCircleArcLayer`、`gridFlowField`、`toLegacyView`、`updateLegacyView`
 
 **仅类型**
 
-`ChoroplethRegion`、`ChoroplethStyle`、`FlowField`、`FlowOptions`、`FlowSeed`、`GreatCircleRoute`、`LegacyMapView`
+`ChoroplethRegion`、`ChoroplethStyle`、`FlowField`、`FlowOptions`、`FlowSeed`、`GreatCircleRoute`、`LegacyMapView`、`LegacyViewOptions`
 
 ## 专题与历史资料
 
@@ -215,6 +352,10 @@ console.log(cloud.visibleCount, cloud.pick([21, 10], 3)?.item.id)
 - [在开发环境排查裁剪](../cull-dev-0156.md)
 - [对照完整路径定位漏绘](../cull-exact.md)
 - [极区与裁剪圆](../cull-poles.md)
+- [层级保持（next）](../zoom-028-floor.md)
+- [区域标注锚点（next）](../area-028-anchors.md)
+- [点云索引测量（next）](../cloud-028-index.md)
+- [点目录流式读取（next）](../catalog-028-stream.md)
 - [手势与相机](../interact-0170.md)
 - [统一拾取顺序](../interact-0190.md)
 - [避让面板与复用几何](../label-keepout-geometry-cache.md)

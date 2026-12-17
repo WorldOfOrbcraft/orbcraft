@@ -1,6 +1,8 @@
-# Orbcraft 0.27.0 全库手册
+# Orbcraft 全库手册
 
 [安装与第一个投影](../README.md) · [集成契约与依赖](integration-contract.md) · [版本记录](releases.md)
+
+开发分支的新增项、迁移注意事项和实测范围见[开发版指南](next.md)。
 
 ## 按任务选入口
 
@@ -8,6 +10,7 @@
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
+| [无头生成、检查和导出](headless-agent.md) | `./agent` · `orbcraft-agent` · [可执行示例](examples/agent-session.jsonl) · [性能](agent-028-perf.md) |
 | [坐标、投影与测地](guides/map.md) | `.` · `./projections` · `./geodesy` |
 | [视口、矢量绘制与标注](guides/interaction.md) | `./view` · `./view/interact` · `./canvas` |
 | [内容、出处与检索](guides/content.md) | `./content` · `./content/model` · `./content/days` |
@@ -23,11 +26,20 @@
 
 ## 按导入路径查找
 
-`.` 表示 `@dajiaohuang/orbcraft`，`./` 表示该包下的子路径。共 185 个入口，含 74 个独立投影模块和 17 个 GPU 逆解模块。
+`.` 表示 `@dajiaohuang/orbcraft`，`./` 表示该包下的子路径。可导入路径以[包导出表](../package.json)为准。
+`./projections/*` 和 `./styles/*` 分别匹配独立投影模块和样式文件。
+
+### [无头运行和资产](headless-agent.md)
+
+[`./agent`](headless-agent.md) · [生产入口对照](guides/assets.md) · [单次和批量生产](production.md) · [六角格可达范围](hex-reach-028.md) · [球面路线导出](routes-028-lines.md)
+
+[`./production`](guides/assets.md#production) · [`./production/node`](guides/assets.md#production-node) · [`./production/formats`](guides/assets.md#production-formats) · [`./production/light`](guides/assets.md#production-light) · [`./production/gpu`](guides/assets.md#production-gpu) · [`./production/webgpu`](guides/assets.md#production-webgpu) · [`./production/webcodecs`](guides/assets.md#production-webcodecs) · [`./production/wgpu`](guides/assets.md#production-wgpu) · [`./production/cuda`](guides/assets.md#production-cuda) · [`./production/worker`](guides/assets.md#production-worker)
 
 ### [坐标、投影与测地](guides/map.md)
 
 [`.`](guides/map.md#core) · [`./projections`](guides/map.md#projections) · [`./geodesy`](guides/map.md#geodesy) · [`./geodesy/triaxial`](guides/map.md#geodesy-triaxial) · [`./geodesy/locate`](guides/map.md#geodesy-locate) · [`./geodesy/bodies`](guides/map.md#geodesy-bodies) · [`./guides`](guides/map.md#guides) · [独立投影模块](guides/map.md#独立投影模块)
+
+[`./projections/catalog`](guides/map.md#projections-catalog) · [`./geodesy/obliquity`](guides/map.md#geodesy-obliquity)
 
 ### [视口、矢量绘制与标注](guides/interaction.md)
 
@@ -41,6 +53,8 @@
 
 [`./content/hex`](guides/geometry.md#content-hex) · [`./content/seeds`](guides/geometry.md#content-seeds) · [`./content/seed-distance`](guides/geometry.md#content-seed-distance) · [`./content/antimeridian`](guides/geometry.md#content-antimeridian) · [`./content/nearest`](guides/geometry.md#content-nearest) · [`./content/transform`](guides/geometry.md#content-transform) · [`./content/repair`](guides/geometry.md#content-repair) · [`./content/union`](guides/geometry.md#content-union) · [`./content/levels`](guides/geometry.md#content-levels) · [`./content/sphere-surface`](guides/geometry.md#content-sphere-surface)
 
+[`./geometry/planar`](guides/geometry.md#geometry-planar) · [`./geometry/simplify`](guides/geometry.md#geometry-simplify)
+
 ### [地理格式与瓦片](guides/formats.md)
 
 [`./data`](guides/formats.md#data) · [`./data/geotiff`](guides/formats.md#data-geotiff) · [`./data/pmtiles`](guides/formats.md#data-pmtiles) · [`./data/xyz`](guides/formats.md#data-xyz) · [`./data/mvt`](guides/formats.md#data-mvt) · [`./data/topojson`](guides/formats.md#data-topojson) · [`./data/terrain-tiles`](guides/formats.md#data-terrain-tiles) · [`./data/points`](guides/formats.md#data-points) · [`./data/shapefile`](guides/formats.md#data-shapefile) · [`./data/contours`](guides/formats.md#data-contours)
@@ -49,9 +63,13 @@
 
 [`./data/bytes`](guides/loading.md#data-bytes) · [`./data/stream`](guides/loading.md#data-stream) · [`./data/cache`](guides/loading.md#data-cache) · [`./data/persistent`](guides/loading.md#data-persistent) · [`./data/verified`](guides/loading.md#data-verified) · [`./data/concurrency`](guides/loading.md#data-concurrency) · [`./data/shards`](guides/loading.md#data-shards) · [`./server`](guides/loading.md#server)
 
+[`./data/bytes/standalone`](guides/loading.md#data-bytes-standalone)
+
 ### [地形与异步栅格](guides/terrain.md)
 
 [`./terrain/grid`](guides/terrain.md#terrain-grid) · [`./terrain/martini`](guides/terrain.md#terrain-martini) · [`./terrain`](guides/terrain.md#terrain) · [`./render/worker`](guides/terrain.md#render-worker) · [`./raster`](guides/terrain.md#raster) · [`./raster/worker`](guides/terrain.md#raster-worker) · [`./raster/regions`](guides/terrain.md#raster-regions)
+
+[`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./native`](guides/terrain.md#native)
 
 ### [Three 场景与外部引擎](guides/scene.md)
 
@@ -61,9 +79,13 @@
 
 [`./react`](guides/ui.md#react) · [`./react/hooks`](guides/ui.md#react-hooks) · [`./react/content`](guides/ui.md#react-content) · [`./react/model`](guides/ui.md#react-model) · [`./react/popup`](guides/ui.md#react-popup) · [`./react/editor`](guides/ui.md#react-editor) · [`./react/camera`](guides/ui.md#react-camera) · [`./graph`](guides/ui.md#graph) · [`./graph/kernel`](guides/ui.md#graph-kernel)
 
+[`./react/ui`](guides/ui.md#react-ui) · [`./react/shell`](guides/ui.md#react-shell) · [`./react/map-ui`](guides/ui.md#react-map-ui) · [`./react/graph`](guides/ui.md#react-graph) · [`./themes`](guides/ui.md#themes)
+
 ### [编辑、世界包与模拟](guides/world.md)
 
 [`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./procedural`](guides/world.md#procedural)
+
+[`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics)
 
 ### [GPU 投影](guides/gpu.md)
 
@@ -72,6 +94,8 @@
 ### [构建、站点与测量](guides/tools.md)
 
 [`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps)
+
+核对导出清单时，先运行 `rtk bun run build:lib`，再用 `rtk proxy node tools/check-guides.ts` 校验固定入口的运行时名称和类型声明。使用 Node 24 与本仓库的开发依赖。独立投影与 CSS 通配入口另由包测试核验。
 
 ## 专题索引
 
