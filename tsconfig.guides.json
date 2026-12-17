@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {"skipLibCheck": false},
+  "include": ["dist/types/**/*.d.ts", "scripts/phone-perf.d.mts"]
+}

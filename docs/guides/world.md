@@ -81,23 +81,19 @@ console.log(state.features.length)
 
 开发版新增[轨道、日食、多体引力、浅水动力、三维环流和球面多次散射](orbits.md)。以下清单包含这些新增项，0.22.0 安装包仍提供原来的 57 项。
 
-<details><summary>展开 81 个导出名称</summary>
+<details><summary>展开 82 个导出名称</summary>
 
 **运行时**
 
-`analyzeDrainage`、`annualMeanInsolation`、`boundaryMotion`、`dailyInsolation`、`DEFAULT_WHITTAKER_THRESHOLDS`、`diffuseTerrain`、`distanceToSources`、`drainageBasins`、`extractLakes`、`extractRivers`
+`advanceGravity`、`analyzeDrainage`、`annualMeanInsolation`、`boundaryMotion`、`createCirculation`、`createOcean`、`dailyInsolation`、`DEFAULT_WHITTAKER_THRESHOLDS`、`diffuseTerrain`、`distanceToSources`
 
-`fillDepressions`、`flowAccumulationD8`、`flowAccumulationDInf`、`flowDirectionsD8`、`flowDirectionsDInf`、`illustrativeClimate`、`KOPPEN_COLORS`、`KOPPEN_TYPES`、`koppenLayer`、`koppenType`
+`drainageBasins`、`ellipticOrbit`、`equilibriumTideM`、`extractLakes`、`extractRivers`、`fillDepressions`、`flowAccumulationD8`、`flowAccumulationDInf`、`flowDirectionsD8`、`flowDirectionsDInf`
 
-`OUTLET`、`periodInsolation`、`reconstructLayers`、`reconstructPlateDrift`、`riverLayer`、`rotateGeometry`、`rotatePosition`、`runSimulation`、`solarLongitudeAt`、`sphereGridGeometry`
+`groundIrradiance`、`illustrativeClimate`、`KOPPEN_COLORS`、`KOPPEN_TYPES`、`koppenLayer`、`koppenType`、`multipleScattering`、`OUTLET`、`periodInsolation`、`reconstructLayers`
 
-`WHITTAKER_BIOMES`、`WHITTAKER_COLORS`、`whittakerBiome`、`whittakerLayer`
+`reconstructPlateDrift`、`releaseSimulationWorkers`、`riverLayer`、`rotateGeometry`、`rotatePosition`、`runSimulation`、`skyScattering`、`solarLongitudeAt`、`sphereGridGeometry`、`sphericalScattering`
 
-`ellipticOrbit`、`surfaceObserver`、`stellarOccultation`、`groundIrradiance`
-
-`advanceGravity`、`equilibriumTideM`、`skyScattering`、`createOcean`、`multipleScattering`
-
-`createCirculation`、`sphericalScattering`
+`stellarOccultation`、`surfaceObserver`、`WHITTAKER_BIOMES`、`WHITTAKER_COLORS`、`whittakerBiome`、`whittakerLayer`
 
 **仅类型**
 
@@ -125,11 +121,43 @@ console.log(state.features.length)
 
 **运行时**
 
-`runSimulation`
+`releaseSimulationWorkers`、`runSimulation`
 
 **仅类型**
 
 `SimulationJob`、`SimulationResult`
+
+<a id="simulation-solvers"></a>
+
+### `@dajiaohuang/orbcraft/simulation/solvers`
+
+只含求解器的入口，不含 `runSimulation` 等 worker 运行时。它导出的模块包括 `tectonics`、`erosion`、`hydrology`、`climate`、`biomes`、`orbits`、`gravity`、`scattering`、`ocean`、`multiple`、`circulation` 与 `spherical`，名称与 `./simulation` 中的求解器导出相同。只需要直接调用求解器的宿主可以导入此入口。轨道与日食的参数见[轨道与日食](orbits.md)。
+
+<details><summary>展开 78 个导出名称</summary>
+
+**运行时**
+
+`advanceGravity`、`analyzeDrainage`、`annualMeanInsolation`、`boundaryMotion`、`createCirculation`、`createOcean`、`dailyInsolation`、`DEFAULT_WHITTAKER_THRESHOLDS`、`diffuseTerrain`、`distanceToSources`
+
+`drainageBasins`、`ellipticOrbit`、`equilibriumTideM`、`extractLakes`、`extractRivers`、`fillDepressions`、`flowAccumulationD8`、`flowAccumulationDInf`、`flowDirectionsD8`、`flowDirectionsDInf`
+
+`groundIrradiance`、`illustrativeClimate`、`KOPPEN_COLORS`、`KOPPEN_TYPES`、`koppenLayer`、`koppenType`、`multipleScattering`、`OUTLET`、`periodInsolation`、`reconstructLayers`
+
+`reconstructPlateDrift`、`riverLayer`、`rotateGeometry`、`rotatePosition`、`skyScattering`、`solarLongitudeAt`、`sphereGridGeometry`、`sphericalScattering`、`stellarOccultation`、`surfaceObserver`
+
+`WHITTAKER_BIOMES`、`WHITTAKER_COLORS`、`whittakerBiome`、`whittakerLayer`
+
+**仅类型**
+
+`AtmosphereProfile`、`CirculationForcing`、`CirculationGrid`、`CirculationState`、`ClassLayerStyle`、`DInfinityDirections`、`DrainageAnalysis`、`DrainageBasin`、`DrainageOptions`、`EllipticOrbit`
+
+`FilledSurface`、`GravityBody`、`HydrologyOptions`、`IllustrativeClimate`、`IllustrativeClimateOptions`、`KinematicPlate`、`KoppenOptions`、`KoppenType`、`Lake`、`ObservedSource`
+
+`OceanBasin`、`OceanState`、`OrbitalParameters`、`OrbitVector`、`OutletKind`、`PlateDriftResult`、`PlateMotion`、`RiverSegment`、`SphereGridGeometry`、`SphericalSkyOptions`
+
+`TideSource`、`UniformSpin`、`WhittakerBiome`、`WhittakerThresholds`
+
+</details>
 
 <a id="worlds"></a>
 
@@ -168,6 +196,44 @@ console.log(state.features.length)
 **仅类型**
 
 `BakedGasPlanet`、`GasBakeOptions`、`GasParameters`、`GasPlanet`、`GasPresetName`、`GasRenderer`、`GasRendererOptions`、`GasSettings`
+
+</details>
+
+<a id="physics"></a>
+
+### `@dajiaohuang/orbcraft/physics`
+
+[刚体和结构求解](../physics-0240.md)。搭建机器或约束系统时，显式设置单位、时间步长和材料参数，并按目标模型校验误差。
+
+<details><summary>展开 118 个导出名称</summary>
+
+**运行时**
+
+`AERO_LAYER`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`、`BACKEND_TOLERANCE`、`BODY_IN`、`BODY_OUT`、`boxInertia`、`components`
+
+`conductance`、`connectionDemand`、`connectionStiffness`、`CONTACT_OUT`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`EDGE_IN`、`EDGE_OUT`、`FORCE_IN`
+
+`freshConnection`、`getFieldModel`、`getMaterial`、`HEAT_EDGE_IN`、`HEAT_NODE_IN`、`heatCapacity`、`hingeFrom`、`JOINT_IN`、`JOINT_OUT`、`kineticEnergy`
+
+`linearMomentum`、`listFieldModels`、`listMaterials`、`LOADS_HEADER`、`massProperties`、`massPropertiesTs`、`NODE_IN`、`nozzleDirection`、`OP_CONTACTS`、`OP_LOADS`
+
+`OP_MASS`、`OP_STEP`、`OP_THERMAL`、`packWorld`、`parallelAxis`、`PART_IN`、`permanentShape`、`PHYSICS_UNITS`、`physicsBackend`、`physicsCapabilities`
+
+`pointVelocity`、`principalAxes`、`proportionalField`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`SHAPE_BOX`、`SHAPE_IN`
+
+`SHAPE_PLANE`、`SHAPE_SPHERE`、`shearModulusPa`、`shiftParts`、`solveLoads`、`sphereInertia`、`splitBody`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`、`STEP_HEADER`
+
+`stepRigid`、`stepThermal`、`THERMAL_HEADER`、`thermalEnergy`、`thrusterForces`、`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
+
+**仅类型**
+
+`AeroSettings`、`AeroSurface`、`CollisionShape`、`ConnectionLoad`、`ConnectionState`、`Contact`、`DamageEvent`、`EdgeLoad`、`FieldAllocation`、`FieldModel`
+
+`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`、`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`
+
+`PhysicsBackend`、`PhysicsLayer`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`
+
+`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`、`Vec3`
 
 </details>
 

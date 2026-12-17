@@ -28,53 +28,57 @@ console.log(Object.keys(registry))
 
 `localeNumber(value: number, locale: string): string`
 
-<details><summary>展开 395 个导出名称</summary>
+<details><summary>展开 420 个导出名称</summary>
 
 **运行时**
 
 `alongLine`、`anchorFrame`、`anchorPosition`、`arcCoordinates`、`assignmentTimeIndex`、`auditContentPack`、`axisToFictionalYear`、`axisToYear`、`bpToCalendarYear`、`buildLedger`
 
-`buildRegionTopology`、`buildSearchIndex`、`buildSearchIndexAsync`、`calendarById`、`calendarYearToBP`、`checkAttribute`、`checkChronoScale`、`checkLeg`、`checkLineage`、`checkRegionTopology`
+`buildRegionTopology`、`buildSearchIndex`、`buildSearchIndexAsync`、`calendarById`、`calendarTicks`、`calendarYearToBP`、`checkAttribute`、`checkChronoScale`、`checkLeg`、`checkLineage`
 
-`checkRelation`、`chronoPath`、`chronoRanks`、`claimFromSources`、`comparePackContents`、`containsAge`、`CONTENT_PACK_FORMAT`、`contentPackDigest`、`ContentPackError`、`contentPackManifest`
+`checkRegionTopology`、`checkRelation`、`chronoPath`、`chronoRanks`、`CLAIM_NATURE_LABELS`、`claimFromSources`、`claimNatureLabel`、`comparePackContents`、`containsAge`、`CONTENT_PACK_FORMAT`
 
-`convertInstant`、`coreProfile`、`createEdgeRefiner`、`createRegionIndex`、`createRegistry`、`createScanSearch`、`createTimeIndex`、`dateToBP`、`decodeRecordLayers`、`decodeRecords`
+`contentPackDigest`、`ContentPackError`、`contentPackManifest`、`convertInstant`、`coreProfile`、`createEdgeRefiner`、`createRegionIndex`、`createRegistry`、`createScanSearch`、`createTimeIndex`
 
-`decodeRegionLayers`、`decodeRegionTopology`、`deepTimeProfile`、`DEFAULT_CHUNK`、`defineWorld`、`densifyGreatCircle`、`detailLevelFor`、`dispersalFeatures`、`dispersalFrames`、`displayNameStanding`
+`dateToBP`、`DATING_CONFIDENCE_LABELS`、`datingConfidenceLabel`、`datingsDisagree`、`decodeRecordLayers`、`decodeRecords`、`decodeRegionLayers`、`decodeRegionTopology`、`deepTimeProfile`、`DEFAULT_CHUNK`
 
-`dissolveRegions`、`dissolveTopologyLayer`、`duration`、`EARTH_RADIUS_M`、`earthFrame`、`earthTimeSystem`、`earthWorld`、`edgeKey`、`edgeUses`、`editorialNames`
+`defineWorld`、`densifyGreatCircle`、`detailLevelFor`、`dispersalFeatures`、`dispersalFrames`、`displayNameStanding`、`dissolveRegions`、`dissolveTopologyLayer`、`duration`、`EARTH_RADIUS_M`
 
-`encodeRecordLayers`、`encodeRecords`、`encodeRegionLayers`、`encodeRegionTopology`、`EncodingCheckError`、`entityAttributes`、`entityTimeIndex`、`envelope`、`ephemerisCovers`、`eraAt`
+`earthFrame`、`earthTimeSystem`、`earthWorld`、`edgeKey`、`edgeUses`、`editorialNames`、`encodeRecordLayers`、`encodeRecords`、`encodeRegionLayers`、`encodeRegionTopology`
 
-`eventMarkers`、`eventTimeIndex`、`extendRegistry`、`fictionalTimeSystem`、`fictionalYearToAxis`、`fillContentOutline`、`finestChronoUnit`、`followRelation`、`formatAge`、`formatAgeValue`
+`EncodingCheckError`、`entityAttributes`、`entityTimeIndex`、`envelope`、`ephemerisCovers`、`eraAt`、`eventMarkers`、`eventTimeIndex`、`extendRegistry`、`fictionalTimeSystem`
 
-`formatAxisValue`、`formatInAllCalendars`、`formatInCalendar`、`formatInterval`、`formatLocator`、`formatTime`、`formatTimeValue`、`frameDistanceM`、`frameOf`、`frameRadiusM`
+`fictionalYearToAxis`、`fillContentOutline`、`finestChronoUnit`、`followRelation`、`formatAge`、`formatAgeValue`、`formatAxisValue`、`formatInAllCalendars`、`formatInCalendar`、`formatInterval`
 
-`fromBP`、`fromCalendar`、`fromDate`、`fromFictional`、`fromKa`、`fromMa`、`gregorianCalendar`、`holdersAt`、`holdingsAt`、`humanHistoryProfile`
+`formatLocator`、`formatTime`、`formatTimeValue`、`frameDistanceM`、`frameOf`、`frameRadiusM`、`fromBP`、`fromCalendar`、`fromDate`、`fromFictional`
 
-`indexChronoScale`、`indexClaims`、`indexEntities`、`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isTypeOf`
+`fromJson`、`fromKa`、`fromMa`、`gregorianCalendar`、`holdersAt`、`holdingsAt`、`humanHistoryProfile`、`indexChronoScale`、`indexClaims`、`indexEntities`
 
-`journeyFrames`、`julianDate`、`LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`
+`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isTypeOf`、`journeyFrames`、`JsonShapeError`、`julianDate`
 
-`legProgress`、`legTimeIndex`、`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`makeRef`、`measureKey`
+`LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`、`legProgress`、`legTimeIndex`
 
-`measureValue`、`mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDINGS`、`namesIn`、`outlineContentPack`、`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`
+`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`localizedOptional`、`makeRef`、`measureKey`、`measureValue`
 
-`parseContentPack`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`、`rankRegionTopology`、`RECORD_ENCODING_FORMAT`、`refineLine`
+`mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDING_LABELS`、`NAME_STANDINGS`、`NAME_VERIFICATION_LABELS`、`namesIn`、`nameStandingLabel`、`nameVerificationLabel`、`outlineContentPack`
 
-`REFINEMENT_RECIPE_FORMAT`、`refineRegionLayer`、`refineRegionLayers`、`refineSegment`、`REGION_ENCODING_FORMAT`、`REGION_TOPOLOGY_FORMAT`、`regionAdjacency`、`regionArea`、`regionAt`、`regionBorders`
+`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`、`parseContentPack`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`
 
-`regionBounds`、`regionChildren`、`regionDepths`、`regionHoldersAt`、`regionIndexOf`、`regionLabelPoint`、`regionLayerBounds`、`regionLayerLevels`、`regionLayerRef`、`regionLayerStats`
+`rankRegionTopology`、`RECORD_ENCODING_FORMAT`、`refineLine`、`REFINEMENT_RECIPE_FORMAT`、`refineRegionLayer`、`refineRegionLayers`、`refineSegment`、`REGION_ENCODING_FORMAT`、`REGION_TOPOLOGY_FORMAT`、`regionAdjacency`
 
-`regionSphericalArea`、`registryLabel`、`relationsOf`、`relationTimeIndex`、`releaseProfile`、`resolveChronoUnits`、`scanPoint`、`SEARCH_INDEX_FORMAT`、`searchContent`、`searchDocumentsOf`
+`regionArea`、`regionAt`、`regionBorders`、`regionBounds`、`regionChildren`、`regionDepths`、`regionHoldersAt`、`regionIndexOf`、`regionLabelPoint`、`regionLayerBounds`
 
-`serializeContentPack`、`settingProfile`、`SHARED_REGION_ENCODING_FORMAT`、`simplifyRegionLayer`、`simplifyRegionLayers`、`simplifyRegionTopology`、`snapRegionLayer`、`spaceProfile`、`sphericalMetric`、`splitContentPack`
+`regionLayerLevels`、`regionLayerRef`、`regionLayerStats`、`regionSphericalArea`、`registryLabel`、`relabelDefinition`、`relabelled`、`relationsOf`、`relationTimeIndex`、`releaseProfile`
 
-`stitchArcs`、`summarizeCauses`、`taiMinusUtc`、`tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`
+`resolveChronoUnits`、`sameRegionGeometry`、`sameRegionLayers`、`sameRing`、`SEARCH_INDEX_FORMAT`、`searchContent`、`searchDocumentsOf`、`serializeContentPack`、`settingProfile`、`SHARED_REGION_ENCODING_FORMAT`
 
-`topologyBorders`、`topologyBounds`、`topologyGeometry`、`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`vertexKey`、`visibleChronoBands`
+`simplifyRegionLayer`、`simplifyRegionLayers`、`simplifyRegionTopology`、`snapRegionLayer`、`spaceProfile`、`sphericalMetric`、`splitContentPack`、`stitchArcs`、`summarizeCauses`、`taiMinusUtc`
 
-`worldPackFields`、`yearToAxis`、`zoomWindow`
+`tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`、`topologyBorders`、`topologyBounds`、`topologyGeometry`
+
+`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`vertexKey`、`visibleChronoBands`、`windowOfYears`、`worldPackFields`、`yearToAxis`
+
+`zoomWindow`
 
 **仅类型**
 
@@ -82,39 +86,39 @@ console.log(Object.keys(registry))
 
 `AuditOptions`、`AuditRule`、`BorderOptions`、`Box`、`BuildTopologyOptions`、`Calendar`、`CauseSummary`、`ChronoBand`、`ChronoIndex`、`ChronoRank`
 
-`ChronoScale`、`ChronoUnit`、`CitationLocator`、`Claim`、`ClaimIndex`、`ClaimLink`、`ClaimNature`、`ClaimRelation`、`Confidence`、`ContentAudit`
+`ChronoScale`、`ChronoUnit`、`CitationLocator`、`CitationLocatorInput`、`Claim`、`ClaimIndex`、`ClaimLink`、`ClaimNature`、`ClaimRelation`、`Confidence`
 
-`ContentEntity`、`ContentEvent`、`ContentFrame`、`ContentPack`、`ContentProfile`、`ContentRef`、`ContentRegistry`、`ContentRelation`、`DateQualifier`、`Dating`
+`ContentAudit`、`ContentEntity`、`ContentEvent`、`ContentFrame`、`ContentPack`、`ContentProfile`、`ContentRef`、`ContentRegistry`、`ContentRelation`、`DateQualifier`
 
-`DecodedRegions`、`DetailLevels`、`Dispersal`、`DispersalFrame`、`DispersalLeg`、`DispersalSubjectKind`、`DissolveOptions`、`DistanceCellsOptions`、`EdgeInfo`、`EdgeRefiner`
+`Dating`、`DecodedRegions`、`DetailLevels`、`Dispersal`、`DispersalFrame`、`DispersalLeg`、`DispersalSubjectKind`、`DissolveOptions`、`DistanceCellsOptions`、`EdgeInfo`
 
-`EncodeOptions`、`EncodingCheck`、`EncodingProblem`、`EntityIndex`、`EntityTypeDefinition`、`EphemerisRef`、`EventKind`、`EventPhase`、`EvidenceTally`、`FieldTarget`
+`EdgeRefiner`、`EncodeOptions`、`EncodingCheck`、`EncodingProblem`、`EntityIndex`、`EntityTypeDefinition`、`EphemerisRef`、`EventKind`、`EventPhase`、`EvidenceTally`
 
-`FieldValidator`、`FilledOutline`、`FormatTimeOptions`、`FrameLink`、`FrameMetric`、`GeometryRecord`、`Hypothesis`、`HypothesisStatus`、`IndexQueryOptions`、`InstantScale`
+`FieldTarget`、`FieldValidator`、`FilledOutline`、`FormatTimeOptions`、`FrameLink`、`FrameMetric`、`GeometryRecord`、`Hypothesis`、`HypothesisStatus`、`IndexQueryOptions`
 
-`KnownEventKind`、`KnownLocatorKind`、`KnownParticipantRole`、`KnownPlacementBasis`、`KnownPlacementPrecision`、`LabelledDefinition`、`LedgerComparison`、`LedgerOptions`、`LedgerRow`、`LedgerSort`
+`InstantScale`、`JsonCheck`、`JsonOf`、`KnownEventKind`、`KnownLocatorKind`、`KnownParticipantRole`、`KnownPlacementBasis`、`KnownPlacementPrecision`、`LabelledDefinition`、`LedgerComparison`
 
-`LineageIndex`、`LineageKind`、`LineageNode`、`LineageTree`、`LocalizedText`、`LocatorKindDefinition`、`Measure`、`MergeResult`、`MetricDefinition`、`NameRecord`
+`LedgerOptions`、`LedgerRow`、`LedgerSort`、`LineageIndex`、`LineageKind`、`LineageNode`、`LineageTree`、`LocalizedText`、`LocatorKindDefinition`、`Measure`
 
-`NameStanding`、`NameVerification`、`OrdinalCalendar`、`OrdinalEra`、`OutlineOptions`、`PackItemKind`、`PackManifest`、`PackManifestChunk`、`PackOutline`、`PackProblem`
+`MergeResult`、`MetricDefinition`、`NameRecord`、`NamesOnlyAllowance`、`NameStanding`、`NameVerification`、`OrdinalCalendar`、`OrdinalEra`、`OutlineOptions`、`PackItemKind`
 
-`PackTextPolicy`、`PackValidator`、`Participant`、`ParticipantRole`、`PartitionBlock`、`PartitionCellPath`、`PartitionCells`、`PartitionCellsInput`、`PartitionDistance`、`PartitionMask`
+`PackManifest`、`PackManifestChunk`、`PackOutline`、`PackProblem`、`PackTextPolicy`、`PackValidator`、`Participant`、`ParticipantRole`、`PartitionBlock`、`PartitionCellPath`
 
-`PartitionSeed`、`PartitionShape`、`PlaceGeometry`、`PlaceLevel`、`Placement`、`PlacementBasis`、`PlacementBasisDefinition`、`PlacementPrecision`、`PlacementPrecisionDefinition`、`PlaceRef`
+`PartitionCells`、`PartitionCellsInput`、`PartitionDistance`、`PartitionMask`、`PartitionSeed`、`PartitionShape`、`PlaceGeometry`、`PlaceLevel`、`Placement`、`PlacementBasis`
 
-`PoleSnap`、`RealmInfo`、`RecordEncodeOptions`、`RecordGeometry`、`RefinedLayer`、`RefinementRecipe`、`RefineOptions`、`RefineStats`、`RefineSurface`、`Region`
+`PlacementBasisDefinition`、`PlacementPrecision`、`PlacementPrecisionDefinition`、`PlaceRef`、`PlaceSection`、`PoleSnap`、`ProfileRelabel`、`RealmInfo`、`RecordEncodeOptions`、`RecordGeometry`
 
-`RegionAssignment`、`RegionIndex`、`RegionInfo`、`RegionLayer`、`RegionLayerStats`、`RegionRefinement`、`RegionSimplification`、`RegionTopology`、`RelationCheckOptions`、`RelationTypeDefinition`
+`RefinedLayer`、`RefinementRecipe`、`RefineOptions`、`RefineStats`、`RefineSurface`、`Region`、`RegionAssignment`、`RegionIndex`、`RegionInfo`、`RegionLayer`
 
-`RelationView`、`RelativeTime`、`RepairAction`、`RepairOptions`、`RepairReport`、`RoundingGuardOptions`、`RouteStatus`、`SameAs`、`ScaleOptions`、`ScanHit`
+`RegionLayerStats`、`RegionRefinement`、`RegionSimplification`、`RegionTopology`、`RegistryRelabel`、`RelationCheckOptions`、`RelationTypeDefinition`、`RelationView`、`RelativeTime`、`RepairAction`
 
-`ScanQueryOptions`、`ScanSearch`、`ScanSearchOptions`、`SearchDocument`、`SearchHit`、`SearchIndex`、`SearchOptions`、`SearchQueryOptions`、`SeedPartition`、`SeedPartitionOptions`
+`RepairOptions`、`RepairReport`、`RoundingGuardOptions`、`RouteStatus`、`SameAs`、`ScaleOptions`、`ScanHit`、`ScanQueryOptions`、`ScanSearch`、`ScanSearchOptions`
 
-`ShapeStep`、`SourcePointer`、`SourceRecord`、`SplitOptions`、`TimeAxis`、`TimeAxisMapping`、`TimeIndex`、`TimeScaleMode`、`TimeSystem`、`TimeWindow`
+`SearchDocument`、`SearchHit`、`SearchIndex`、`SearchOptions`、`SearchQueryOptions`、`SeedPartition`、`SeedPartitionOptions`、`ShapeStep`、`SourcePointer`、`SourceRecord`
 
-`TopologyBounds`、`TopologyLayer`、`TopologyOptions`、`TopologyProblem`、`TopologyRegion`、`TopologyStats`、`TransformRegionOptions`、`UnionOptions`、`ValidateOptions`、`WorldDefinition`
+`SplitOptions`、`TimeAxis`、`TimeAxisMapping`、`TimeIndex`、`TimeScaleMode`、`TimeSystem`、`TimeWindow`、`TopologyBounds`、`TopologyLayer`、`TopologyOptions`
 
-`WorldFrame`、`WorldOptions`
+`TopologyProblem`、`TopologyRegion`、`TopologyStats`、`TransformRegionOptions`、`UnionOptions`、`ValidateOptions`、`WorldDefinition`、`WorldFrame`、`WorldOptions`
 
 </details>
 
@@ -126,17 +130,19 @@ console.log(Object.keys(registry))
 
 `modelProblems(pack: ContentPack, options?: { registry?: ContentRegistry; world?: WorldDefinition; }): PackProblem[]`
 
-<details><summary>展开 46 个导出名称</summary>
+<details><summary>展开 53 个导出名称</summary>
 
 **运行时**
 
-`checkOrdinalCalendar`、`comparePlacements`、`comparePrecisions`、`eraInterval`、`formatLocator`、`formatPlacement`、`formatRelativeSpan`、`formatRelativeTime`、`formatSourcePointer`、`LOCATOR_KINDS`
+`checkOrdinalCalendar`、`citationLocator`、`comparePlacements`、`comparePrecisions`、`eraInterval`、`findSource`、`formatLocator`、`formatPlacement`、`formatRelativeSpan`、`formatRelativeTime`
 
-`locatorField`、`locatorKind`、`locatorProblems`、`MODEL_PROFILE`、`modelProblems`、`modelProfile`、`modelRules`、`nameRecordsFrom`、`NAMES_ONLY_MAX_LINE`、`placeGeometryProblem`
+`formatSourcePointer`、`LOCATOR_KINDS`、`locatorField`、`locatorKind`、`locatorProblems`、`MODEL_PROFILE`、`modelProblems`、`modelProfile`、`modelRules`、`nameRecordsFrom`
 
-`placeGroups`、`PLACEMENT_BASES`、`PLACEMENT_DESCRIPTIONS`、`PLACEMENT_PRECISIONS`、`placementBasis`、`placementDescription`、`placementLabel`、`placementPrecision`、`placementPrecisions`、`placementRadiusM`
+`NAMES_ONLY_MAX_LINE`、`placeGeometryProblem`、`placeGroups`、`PLACEMENT_BASES`、`PLACEMENT_DESCRIPTIONS`、`PLACEMENT_PRECISIONS`、`placementAlong`、`placementBasis`、`placementDescription`、`placementLabel`
 
-`placeStacks`、`precisionLabel`、`realmTree`、`regionPlacement`、`relativeBounds`、`relativeInterval`、`resolveRelativeTimes`、`sourcePointers`、`textPolicyProblems`
+`placementPrecision`、`placementPrecisions`、`placementRadiusM`、`placePlacements`、`placeSectionProblem`、`placeStacks`、`precisionLabel`、`readsLikeSentence`、`realmTree`、`regionPlacement`
+
+`relativeBounds`、`relativeInterval`、`resolveRelativeTimes`、`sourceLabel`、`sourcePointers`、`textPolicyProblems`
 
 **仅类型**
 
@@ -166,6 +172,17 @@ console.log(Object.keys(registry))
 
 </details>
 
+历法的边界在 0.28 开发版中收紧：非整数的时段或年份、超出安全整数范围的日数会抛出 `RangeError`，不再返回 `NaN` 或错误的日期。`formatDay` 指定纪元时，年份必须属于该纪元，例如 BCE 不含第 5 年。闰日这类零长时段只在闰年存在，`yearSlots` 默认不列出，传入 `{empty: true}` 时才列出。
+
+```ts
+import { createDayCalendar, gregorianDays } from '@dajiaohuang/orbcraft/content/days'
+
+const calendar = createDayCalendar(gregorianDays)
+console.log(calendar.daysInYear(2024), calendar.daysInYear(2023))
+```
+
+2024 年为闰年，上例输出 `366 365`。`gregorianDays` 是向公元前延伸的公历，不做历法之间的换算。需要精确索引日期时保存整数日数，不要保存浮点年份。
+
 <a id="content-frames"></a>
 
 ### `@dajiaohuang/orbcraft/content/frames`
@@ -174,15 +191,19 @@ console.log(Object.keys(registry))
 
 `frameToParent(child: WorldFrame, parent: WorldFrame, point: LonLat): LonLat | null`
 
-<details><summary>展开 17 个导出名称</summary>
+<details><summary>展开 24 个导出名称</summary>
 
 **运行时**
 
-`frameAncestry`、`frameConverter`、`frameMetric`、`frameToParent`、`frameTree`、`nestedLayout`、`nestingTree`、`parentToFrame`、`sectionLayout`
+`compareFrameConversion`、`cylindricalChart`、`frameAncestry`、`frameConverter`、`frameMetric`、`frameToParent`、`frameTree`、`nestedLayout`、`nestingTree`、`parentToFrame`
+
+`sectionLayout`
 
 **仅类型**
 
-`FrameConverter`、`FrameLink`、`FrameMetric`、`NestCell`、`NestLayoutOptions`、`NestLength`、`NestNode`、`SectionLayoutOptions`
+`CompareFrameOptions`、`CylindricalChart`、`FrameConversionComparison`、`FrameConversionDeviation`、`FrameConverter`、`FrameLink`、`FrameMetric`、`NestCell`、`NestLayoutOptions`、`NestLength`
+
+`NestNode`、`SectionLayoutOptions`、`SectionSides`
 
 </details>
 
@@ -194,15 +215,17 @@ console.log(Object.keys(registry))
 
 `bearingOf(bearing: Compass | number): number`
 
-<details><summary>展开 15 个导出名称</summary>
+<details><summary>展开 17 个导出名称</summary>
 
 **运行时**
 
-`bearingOf`、`lineAnchor`、`PLACE_DESCRIBERS`、`placeDescribed`、`placedRef`
+`bearingOf`、`expandWhere`、`lineAnchor`、`PLACE_DESCRIBERS`、`placeDescribed`、`placedRef`
 
 **仅类型**
 
-`BuiltInPlaceDescription`、`Compass`、`DescribeContext`、`DescribedPlace`、`PlaceDescriber`、`PlaceDescription`、`PlacedPoint`、`PlacingFrame`、`PlacingOptions`、`PlacingResult`
+`BuiltInPlaceDescription`、`Compass`、`DescribeContext`、`DescribedPlace`、`PlaceDescriber`、`PlaceDescription`、`PlacedPoint`、`PlaceShorthand`、`PlacingFrame`、`PlacingOptions`
+
+`PlacingResult`
 
 </details>
 
@@ -230,17 +253,17 @@ console.log(Object.keys(registry))
 
 `facetRefs(facets: SearchFacets, facet: string, value: string): string[]`
 
-<details><summary>展开 20 个导出名称</summary>
+<details><summary>展开 28 个导出名称</summary>
 
 **运行时**
 
-`checkedFacet`、`citesFacet`、`facetCounts`、`facetFilter`、`facetRefs`、`locatorFacet`、`mergeSearchFacets`、`natureFacet`、`placementFacet`、`precisionFacet`
+`checkedFacet`、`citesFacet`、`facetCounts`、`facetFilter`、`facetOptions`、`facetRefs`、`fieldFacet`、`locatorFacet`、`mergeSearchFacets`、`natureFacet`
 
-`PROVENANCE_FACETS`、`realmFacet`、`SEARCH_FACETS_FORMAT`、`searchFacetsOf`、`sourceFacet`、`verificationFacet`
+`parseSearchFacets`、`placementFacet`、`precisionFacet`、`PROVENANCE_FACETS`、`realmFacet`、`SEARCH_FACETS_FORMAT`、`searchFacetsOf`、`searchFacetsOfItems`、`sourceFacet`、`verificationFacet`
 
 **仅类型**
 
-`FacetContext`、`FacetDefinition`、`FacetSelection`、`SearchFacets`
+`FacetContext`、`FacetDefinition`、`FacetItemKind`、`FacetOption`、`FacetOptionsOptions`、`FacetSelection`、`FieldFacetOptions`、`SearchFacets`
 
 </details>
 

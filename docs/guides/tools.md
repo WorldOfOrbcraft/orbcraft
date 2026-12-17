@@ -29,23 +29,29 @@ console.log(median(frames))
 
 `isSplitPart(id: string): boolean`
 
-<details><summary>展开 56 个导出名称</summary>
+<details><summary>展开 76 个导出名称</summary>
 
 **运行时**
 
-`ACCEPTS_BROTLI`、`BUNDLER_MODULES`、`compressStored`、`copyChunks`、`copySharedChunks`、`DEFAULT_COPY_MAX_BYTES`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`DEFAULT_MIN_PART_SIZE`、`DEFAULT_SPLIT_MODULES`、`defaultCopyMaxBytes`
+`ACCEPTS_BROTLI`、`acceptsEncoding`、`BROTLI_QUALITY`、`BROTLI_SUFFIX`、`brotliOptions`、`BUNDLER_MODULES`、`compressChecked`、`compressCheckedSync`、`compressedSize`、`compressedSizes`
 
-`extensionPattern`、`firstScreenGuard`、`hashIn`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`
+`compressStored`、`compressSync`、`copyChunks`、`copySharedChunks`、`DEFAULT_COPY_MAX_BYTES`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`DEFAULT_MIN_PART_SIZE`、`DEFAULT_SPLIT_MODULES`、`defaultCopyMaxBytes`、`extensionPattern`
 
-`renameChanged`、`routePreload`、`routePreloadScript`、`routePreloadTable`、`routeTest`、`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
+`findPrecompressed`、`findSibling`、`firstScreenGuard`、`GZIP_LEVEL`、`hashIn`、`IDENTITY_SUFFIX`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`PRECOMPRESS_DATA_EXTENSIONS`
+
+`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`、`precompressedPathOf`、`precompressedPaths`、`renameChanged`、`routePreload`、`routePreloadScript`、`routePreloadTable`、`routeTest`
+
+`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
 
 **仅类型**
 
-`CopiedChunk`、`CopyCandidate`、`CopyChunksOptions`、`CopySharedChunksOptions`、`CopySharedChunksPlugin`、`FirstScreenGuardOptions`、`FirstScreenGuardPlugin`、`FirstScreenModule`、`HashedChunk`、`PrecompressedFile`
+`CompressOptions`、`CopiedChunk`、`CopyCandidate`、`CopyChunksOptions`、`CopySharedChunksOptions`、`CopySharedChunksPlugin`、`FirstScreenGuardOptions`、`FirstScreenGuardPlugin`、`FirstScreenModule`、`HashedChunk`
 
-`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`、`RoutePreload`、`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SplitModulesOptions`
+`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`、`RoutePreload`、`RoutePreloadData`
 
-`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`、`StoredFile`、`VercelBrotliOptions`、`VercelRoutes`
+`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`、`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`、`StoredFile`、`VercelBrotliOptions`
+
+`VercelRoutes`
 
 </details>
 
@@ -57,33 +63,45 @@ console.log(median(frames))
 
 `compileVercelSource(source: string): CompiledSource`
 
-<details><summary>展开 110 个导出名称</summary>
+<details><summary>展开 167 个导出名称</summary>
 
 **运行时**
 
-`brotliFolders`、`buildInputs`、`checkLicensing`、`checkNamesOnly`、`checkPerfBudgets`、`checkVercelIgnore`、`compileVercelSource`、`CONTENT_TYPES`、`contentGuard`、`defineSite`
+`baselineProblem`、`brotliFolders`、`buildInputs`、`checkLicensing`、`checkNamesOnly`、`checkPerfBudgets`、`checkVercelIgnore`、`compareImages`、`compareWithBaseline`、`compileVercelSource`
 
-`extensionPattern`、`findSiteConfig`、`FIRST_SCREEN_BUDGET`、`forbiddenFields`、`formatVercelJson`、`HASHED_NAME`、`htmlFirstScreen`、`ignoredBy`、`IMMUTABLE`、`implicitRedirect`
+`COMPRESSIBLE_TYPES`、`CONTENT_TYPES`、`contentGuard`、`contentTypeOf`、`dataFolders`、`decodePng`、`defineSite`、`diffImage`、`encodePng`、`expectNow`
 
-`licensingTemplate`、`lintVercelConfig`、`listOutput`、`loadSiteConfig`、`mapInteraction`、`matchVercelSource`、`measureFirstScreen`、`measureSite`、`NAMES_ONLY_FIELDS`、`namesOnlyAudit`
+`extensionPattern`、`findSiteConfig`、`FIRST_SCREEN_BUDGET`、`forbiddenFields`、`formatVercelJson`、`freePort`、`HASHED_NAME`、`htmlFirstScreen`、`ignoredBy`、`IMMUTABLE`
 
-`NO_CACHE`、`parseIgnore`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`precompressAssets`、`precompressedFolders`、`precompressSite`、`precompressState`、`registerSiteChecker`、`routeVercel`
+`implicitRedirect`、`isUnsafePort`、`licensingTemplate`、`lintVercelConfig`、`listOutput`、`loadSiteConfig`、`mapInteraction`、`matchVercelSource`、`measureFirstScreen`、`measureLighthouse`
 
-`runSiteChecks`、`runSmoke`、`serveVercel`、`SITE_CHECKERS`、`SITE_PRECOMPRESS_EXTENSIONS`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`SMOKE_CHECKS`
+`measureSite`、`NAMES_ONLY_FIELDS`、`namesOnlyAudit`、`NO_CACHE`、`parseExcludedPortRanges`、`parseIgnore`、`portProblem`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`precompressAssets`
 
-`SMOKE_VIEWPORTS`、`smokeName`、`staticImports`、`unregisterSiteChecker`、`uploadSize`、`VERCEL_SCHEMA`、`vercelSiteConfig`、`writeSiteVercelJson`
+`precompressedFolders`、`precompressSite`、`precompressState`、`registerSiteChecker`、`reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`
+
+`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`、`SITE_CHECKERS`、`SITE_PRECOMPRESS_EXTENSIONS`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`
+
+`SMOKE_CHECKS`、`SMOKE_VIEWPORTS`、`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`UNSAFE_PORTS`
+
+`uploadSize`、`VERCEL_SCHEMA`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
 
 **仅类型**
 
-`BuildInput`、`CompiledSource`、`ContentGuardOptions`、`FirstScreenBudget`、`FirstScreenFile`、`FirstScreenKind`、`FirstScreenOptions`、`FirstScreenReport`、`GuardFinding`、`IgnoreRule`
+`BaselineCompareOptions`、`BaselineResult`、`BaselineStatus`、`BuildInput`、`CompiledSource`、`ContentGuardOptions`、`DataFolder`、`FirstScreenBudget`、`FirstScreenFile`、`FirstScreenKind`
 
-`InteractionMeasure`、`LicensingCheckOptions`、`LicensingRecord`、`LicensingSource`、`LintVercelOptions`、`MapInteractionContext`、`MapInteractionOptions`、`NamesOnlyOptions`、`PerfBudget`、`PerfInteractions`
+`FirstScreenOptions`、`FirstScreenReport`、`FlowLocator`、`FlowPage`、`FreePortOptions`、`GuardFinding`、`IgnoreRule`、`ImageDiff`、`ImageDiffOptions`、`InteractionMeasure`
 
-`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PrecompressedFolder`、`PrecompressState`、`RobotsResult`、`ServedSite`、`ServeVercelOptions`、`SiteChecker`、`SiteCheckReport`
+`LicensingCheckOptions`、`LicensingRecord`、`LicensingSource`、`LighthouseFunction`、`LighthouseOptions`、`LighthouseResult`、`LighthouseRow`、`LintVercelOptions`、`MapInteractionContext`、`MapInteractionOptions`
 
-`SiteConfig`、`SiteContext`、`SiteIssue`、`SitePerfOptions`、`SmokeCheck`、`SmokeOptions`、`SmokePage`、`SmokePageResult`、`SmokeReport`、`SmokeRoute`
+`NamesOnlyOptions`、`OnTheFlyCompression`、`PerfBudget`、`PerfInteractions`、`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PortRange`、`PrecompressedFolder`、`PrecompressState`
 
-`SmokeShot`、`SmokeViewport`、`SmokeVisit`、`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`、`VercelResponse`
+`RgbaImage`、`RobotsResult`、`ServeCommonOptions`、`ServedSite`、`ServeEncoding`、`ServeSiteOptions`、`ServeStaticOptions`、`ServeVercelOptions`、`SiteChecker`、`SiteCheckReport`
+
+`SiteConfig`、`SiteContext`、`SiteIssue`、`SitePerfOptions`、`SiteRequest`、`SiteRoute`、`SiteRouter`、`SmokeBaseline`、`SmokeBrowser`、`SmokeCheck`
+
+`SmokeExpectation`、`SmokeOptions`、`SmokePage`、`SmokePageResult`、`SmokeReport`、`SmokeRoute`、`SmokeShot`、`SmokeStep`、`SmokeStepResult`、`SmokeTarget`
+
+`SmokeViewport`、`SmokeVisit`、`StaticRouterOptions`、`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`、`VercelResponse`
 
 `VercelRewrite`、`VercelSiteOptions`
 
@@ -97,17 +115,19 @@ console.log(median(frames))
 
 `median(values: readonly (number | null | undefined)[]): number | null`
 
-<details><summary>展开 23 个导出名称</summary>
+<details><summary>展开 32 个导出名称</summary>
 
 **运行时**
 
-`browserPid`、`CLOSE_TIMEOUT_MS`、`closeBrowser`、`interactionMedians`、`killProcessTree`、`launchBrowser`、`measurePages`、`median`、`pagePaths`、`parseArgs`
+`browserDebugPort`、`browserPid`、`CLOSE_TIMEOUT_MS`、`closeBrowser`、`compressArg`、`interactionMedians`、`killProcessTree`、`launchBrowser`、`measurePages`、`median`
 
-`PRESETS`、`processAlive`、`serveBuild`、`serveStatic`、`USAGE`、`visit`
+`pagePaths`、`parseArgs`、`PRESETS`、`processAlive`、`serveBuild`、`serveStatic`、`stageMedians`、`stagesArg`、`USAGE`、`visit`
 
 **仅类型**
 
-`InteractionMedian`、`InteractionStep`、`InteractionTiming`、`PageMeasure`、`PhonePreset`、`Visit`、`VisitOptions`
+`InteractionMedian`、`InteractionsByPage`、`InteractionsConfig`、`InteractionStep`、`InteractionTiming`、`PageMeasure`、`PerfStage`、`PhonePreset`、`ServeCompress`、`StageMedian`
+
+`Visit`、`VisitOptions`
 
 </details>
 
@@ -119,17 +139,21 @@ console.log(median(frames))
 
 `interactionStepKinds(): string[]`
 
-<details><summary>展开 20 个导出名称</summary>
+<details><summary>展开 40 个导出名称</summary>
 
 **运行时**
 
-`DEFAULT_INTERACTIONS`、`interactionStepKinds`、`interactionStepName`、`measureInteractions`、`quantile`、`registerInteractionStep`、`runInteractionStep`、`spread`、`startInteractionTiming`、`stopInteractionTiming`
+`blockingTime`、`DEFAULT_INTERACTIONS`、`interactionsByPage`、`interactionsFor`、`interactionStepKinds`、`interactionStepName`、`measureInteractions`、`measureStages`、`median`、`quantile`
 
-`timeInteraction`
+`registerInteractionStep`、`requireMedian`、`runInteractionStep`、`spread`、`stageUntilName`、`startInteractionTiming`、`stopInteractionTiming`、`timeInteraction`、`waitForStage`
 
 **仅类型**
 
-`BoxPoint`、`InteractionBox`、`InteractionContext`、`InteractionPage`、`InteractionStep`、`InteractionStepRunner`、`InteractionTiming`、`MeasureInteractionsOptions`、`Spread`
+`BlockingTimeOptions`、`BoxPoint`、`InteractionBox`、`InteractionContext`、`InteractionPage`、`InteractionsByPage`、`InteractionsConfig`、`InteractionsSpec`、`InteractionStep`、`InteractionStepRunner`
+
+`InteractionTiming`、`InteractionTouch`、`InteractionTouchPoint`、`MeasureInteractionsOptions`、`MedianEven`、`MedianOptions`、`PerfStage`、`Spread`、`StageTiming`、`StageUntil`
+
+`StepStage`
 
 </details>
 
