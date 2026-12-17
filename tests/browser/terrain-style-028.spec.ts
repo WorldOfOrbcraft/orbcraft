@@ -7,11 +7,12 @@ test('ThreeCanvas style props reach the live GPU globe and can be reset', async 
     const canvas = page.locator('canvas[data-backend="three"]')
     await expect(canvas).toHaveAttribute('data-probe', /"gpu"/)
     const element = await canvas.elementHandle()
-    const sample = async () => JSON.parse((await canvas.getAttribute('data-probe'))!) as {gpu: number[]; cpu: number[] | null}
+    const sample = async () => JSON.parse((await canvas.getAttribute('data-probe'))!) as {variant: string; gpu: number[]; cpu: number[] | null}
     const change = async (name: string) => {
       const previous = Number(await canvas.getAttribute('data-render-count'))
       await page.getByRole('button', {name, exact: true}).click()
-      await expect.poll(async () => Number(await canvas.getAttribute('data-render-count'))).toBeGreaterThan(previous)
+      await expect.poll(async () => (await sample()).variant).toBe(name)
+      expect(Number(await canvas.getAttribute('data-render-count'))).toBeGreaterThan(previous)
       return sample()
     }
     const compare = ({gpu, cpu}: Awaited<ReturnType<typeof sample>>) => {
@@ -19,6 +20,7 @@ test('ThreeCanvas style props reach the live GPU globe and can be reset', async 
       expect(Math.max(...gpu.slice(0, 3).map((value, i) => Math.abs(value - cpu![i])))).toBeLessThanOrEqual(2)
     }
     const defaults = await sample()
+    expect(defaults.variant).toBe('defaults')
     compare(defaults)
     const named = await change('named palette')
     compare(named)
