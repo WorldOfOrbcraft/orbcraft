@@ -2,6 +2,7 @@ import {mkdirSync, readFileSync, writeFileSync, existsSync, statSync, renameSync
 import {resolve, dirname, join} from 'node:path'
 import {createHash} from 'node:crypto'
 import {decodeProject} from '../editor/project'
+import {geometrySettings} from './geometryKey'
 import {prepare, inspect, fromProject, recipe, createRenderer, type Recipe, type Production} from './index'
 import {builtinPlugins, withPreset, type Exporter, type ProductionRegistry} from './plugins'
 import {createBuiltins, type EncoderOptions, type Format} from './encoders'
@@ -59,7 +60,6 @@ export function expandGrid<F extends string>(job: ProductionJob<F>, grid: Record
   })
 }
 
-const renderOnly = new Set(['width','height','fps','seconds','turns','path','camera','longitude','latitude','fill','background'])
 const hash = (value: unknown) => createHash('sha256').update(typeof value === 'string' || value instanceof Uint8Array ? value : JSON.stringify(value)).digest('hex')
 
 /** Instance-local exporters. Only host code registers writers; JSON selects known names. */
@@ -113,7 +113,7 @@ export function createProducer<K extends string = never>(extra?: Record<K,Export
       const project = projectText ? decodeProject(projectText) : undefined
       const input = {...project && fromProject(project), ...withPreset(plugins,job.preset,job.settings)}
       const settings = recipe(input)
-      const geometry = hash({p: projectText && hash(projectText), s: Object.entries(settings).filter(([k]) => !renderOnly.has(k))})
+      const geometry = hash({p: projectText && hash(projectText), s: geometrySettings(settings)})
       let scene: Production
       if (cached?.key === geometry) scene = {...cached.scene, settings}
       else {

@@ -4,6 +4,20 @@
 
 [全库手册](docs/README.md) · [集成契约](docs/integration-contract.md) · [版本记录](docs/releases.md) · [素材与第三方声明](NOTICE.md)
 
+## 直接给代理使用
+
+当前 `next` 分支提供[无头模式](docs/headless-agent.md)和[开发版指南](docs/next.md)。从已安装开发依赖的源码目录运行
+
+```sh
+rtk bun run build:agent
+rtk proxy node artifacts/agent/scripts/agent.mjs spec
+rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-session.jsonl
+```
+
+`artifacts/orbcraft-agent.tgz` 可单独解压使用，只需 Node 或 Bun。用 `eval` 建立或修改场景，`inspect` 查数值和预览，
+`tx` 保存或恢复检查点，`export` 导出带校验值的资产。支持行星、矢量地图和六角格。MP4 另需 FFmpeg。
+下方 0.27.0 发布包沿用原接口，以上新入口随开发分支构建。
+
 ## 从源码开发
 
 1. 在仓库根目录运行 `bun install --frozen-lockfile`，再运行 `bun run build:lib`。开发服务器使用 `bun run dev`。
@@ -109,7 +123,7 @@ bun run check
 bun run dev
 ```
 
-打开 `/studio.html` 编辑[内容包](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/public/packs/README.md)，用 `/host.html` 查看宿主组合。外部后端、气态行星和类别预览分别位于 `/engines.html`、`/gas.html`、`/stellaris.html`。
+打开 `/studio.html` 编辑[内容包](https://github.com/WorldOfOrbcraft/orbcraft/blob/eb55853ecfbfb62182e83d5ff930cb84632f3307/public/packs/README.md)，用 `/host.html` 查看宿主组合。外部后端和气态行星分别位于 `/engines.html` 和 `/gas.html`。作品专用的[类别预览已迁回站点](docs/stellaris.md)。
 
 [星球资产输出](docs/production.md)支持在 Studio 预览静帧、录制转台和下载网格。用 `orbcraft-produce` 运行[关键帧示例](docs/examples/production-orbit.json)，一次生成图片、视频、GLB、OBJ、STL、底色贴图和 16 位高程图。
 

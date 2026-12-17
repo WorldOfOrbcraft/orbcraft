@@ -1,0 +1,15 @@
+{
+  "op": "eval",
+  "kind": "planet",
+  "scene": {
+    "seed": 31,
+    "segments": 64,
+    "palette": "ice",
+    "longitude": 75,
+    "latitude": 20,
+    "width": 512,
+    "height": 512
+  },
+  "name": "ice-31",
+  "out": ["png", "glb", "height"]
+}

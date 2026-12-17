@@ -33,7 +33,7 @@ const styles = (): Plugin => ({
     }
   },
 })
-const externals = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies), 'itowns']
+const externals = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)]
 export default defineConfig({
   base: './',
   plugins: [react(), styles()],

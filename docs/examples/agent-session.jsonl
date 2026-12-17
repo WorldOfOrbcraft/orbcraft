@@ -1,0 +1,15 @@
+{"op":"eval","scene":{"seed":31,"segments":64}}
+{"op":"tx","action":"checkpoint","tag":"original"}
+{"op":"inspect","at":[0,0]}
+{"op":"eval","patch":{"edits":[{"longitude":0,"latitude":0,"radiusM":400000,"strengthM":900,"mode":"raise"}]}}
+{"op":"inspect","at":[0,0]}
+{"op":"tx","action":"checkpoint","tag":"edited"}
+{"op":"eval","patch":{"longitude":75,"latitude":20}}
+{"op":"tx","action":"undo"}
+{"op":"inspect","topic":"scene"}
+{"op":"eval","kind":"map","scene":{"projection":"equal-earth","points":[{"id":"origin","at":[0,0],"label":"Origin"}],"lines":[{"id":"route","points":[[0,0],[30,10]]}]}}
+{"op":"inspect","at":[0,0]}
+{"op":"eval","kind":"hex","scene":{"offset":"odd-q","maxCost":2,"blocked":[[0,1]],"costs":[[1,0,0]]}}
+{"op":"inspect","at":[1,0]}
+{"op":"tx","action":"restore","tag":"original"}
+{"op":"inspect","topic":"scene"}

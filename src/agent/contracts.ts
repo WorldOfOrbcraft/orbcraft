@@ -1,0 +1,32 @@
+/** The headless surface is data-only. Implementations own no paths outside the host's request directory. */
+export type AgentKind = 'planet' | 'map' | 'hex'
+export type AgentData = Record<string, unknown>
+export type AgentPreview = 'single' | 'quad'
+export type AgentImage = {mimeType: 'image/png' | 'image/svg+xml'; data: string}
+export type AgentPoint = readonly [number, number]
+export type AgentOperation = 'eval' | 'inspect' | 'tx' | 'export'
+
+/** Internal backend boundary. Every value crossing a session boundary must be JSON except the prepared functions. */
+export interface PreparedScene {
+  readonly kind: AgentKind
+  readonly scene: AgentData
+  readonly summary: AgentData
+  readonly files: Readonly<Record<string, string>>
+  probe(at: AgentPoint): AgentData
+  preview(mode: AgentPreview): AgentImage | Promise<AgentImage>
+  write(format: string, path: string): Promise<void | AgentData>
+  /** A backend may retain immutable data for its next evaluation, never included in replies. */
+  readonly cache?: unknown
+}
+export type Prepare = (scene: AgentData, previous?: PreparedScene) => PreparedScene | Promise<PreparedScene>
+
+export class AgentFault extends Error {
+  constructor(readonly code: string, message: string) { super(message) }
+}
+
+export function fields(input: AgentData, names: readonly string[], context: string): void {
+  for (const key of Object.keys(input)) if (!names.includes(key)) throw new AgentFault('invalid_input', 'Unknown ' + context + ' field ' + key)
+}
+export function record(value: unknown, context: string): asserts value is AgentData {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AgentFault('invalid_input', 'Expected an object for ' + context)
+}
