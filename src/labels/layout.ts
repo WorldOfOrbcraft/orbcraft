@@ -87,6 +87,14 @@ export interface LabelMarkers {
   count: LabelMarkerCount
   /** Markers met by any of the boxes `[left, top, right, bottom, ...]`, each counted once. */
   countParts(boxes: ArrayLike<number>): number
+  /** Optional fast paths for hard obstacles. Custom marker providers may supply counts alone. */
+  hits?(left: number, top: number, right: number, bottom: number): boolean
+  hitsParts?(boxes: ArrayLike<number>): boolean
+}
+
+export function markerHit(markers: LabelMarkers, parts: ArrayLike<number> | null, l: number, t: number, r: number, b: number): boolean {
+  if (parts) return markers.hitsParts ? markers.hitsParts(parts) : markers.countParts(parts) > 0
+  return markers.hits ? markers.hits(l, t, r, b) : markers.count(l, t, r, b) > 0
 }
 
 export interface LabelLayoutOptions<T = unknown> {
@@ -228,16 +236,23 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
     const w = request.width / 2, h = request.height / 2, own = request.gap ?? gap
     const gx = typeof own === 'number' ? own : own[0], gy = typeof own === 'number' ? own : own[1]
     const m = Math.floor(list.length / 3)
+    // The collision set stays fixed until a winner is inserted. Reject blocked rectangles
+    // before counting soft markers, preserving callback order for custom cost functions.
+    const precheck = markers && markers.cost !== Infinity && !cost && !parts
     if (m > costs.length) {costs = new Float64Array(m * 2); order = new Int32Array(m * 2)}
     // Candidates by cost, cheapest first (insertion sort: lists are short and mostly in order already).
     let k = 0
     for (let c = 0; c < m; c++) {
       const x = list[3 * c], y = list[3 * c + 1]
       let value = list[3 * c + 2]
-      if (parts ? !within(parts(c), left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
-      if (markers) {
-        const count = parts ? markers.countParts(parts(c)) : covered(x - w, y - h, x + w, y + h)
-        if (count) value += markers.cost === Infinity ? Infinity : count * markers.cost
+      const boxes = parts ? parts(c) : null
+      if (boxes ? !within(boxes, left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
+      if (markers?.cost === Infinity) {
+        if (markerHit(markers, boxes, x - w, y - h, x + w, y + h) || !(value < Infinity)) continue
+      } else if (markers) {
+        if (precheck && index.hits(x - w - gx, y - h - gy, x + w + gx, y + h + gy)) continue
+        const count = boxes ? markers.countParts(boxes) : covered(x - w, y - h, x + w, y + h)
+        if (count) value += count * markers.cost
         if (!(value < Infinity)) continue
       }
       if (cost) value = cost(x, y, value, request, hits, covered)
@@ -250,7 +265,7 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
       const c = order[j], x = list[3 * c], y = list[3 * c + 1]
       // A label of parts: each part is tested and kept in its place.
       const boxes = parts ? parts(c) : null
-      if (boxes ? hitsAny(index, boxes, gx, gy) : index.hits(x - w - gx, y - h - gy, x + w + gx, y + h + gy)) continue
+      if (!precheck && (boxes ? hitsAny(index, boxes, gx, gy) : index.hits(x - w - gx, y - h - gy, x + w + gx, y + h + gy))) continue
       let box: LabelBox = [x - w, y - h, x + w, y + h]
       if (boxes) {
         let l = Infinity, t = Infinity, rr = -Infinity, b = -Infinity

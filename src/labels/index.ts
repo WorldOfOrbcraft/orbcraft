@@ -23,6 +23,7 @@ export {createLabelLayoutCache, type LabelLayoutCache, type LabelLayoutCacheOpti
 export {withFallbacks, shrinkOrShift, labelVariant, type LabelVariant, type LabelFallbackOptions} from './fallback'
 export {visibleRegionLabelCandidates, visibleRegionPieces, piecePole, type VisibleRegionOptions} from './visible'
 export {labelMarkers} from './markers'
+export {createDiscIndex, type DiscIndex} from './discIndex'
 // One label set per frame (0.25.0): painters' region names, places, lines and the graticule, markers, one layout.
 export {createMapLabels, drawMapLabel, mapLabelKey, type MapLabels, type MapLabelData, type MapLabelCurve, type MapLabelLayoutOptions, type MapLabelStyle,
   type MapPointLabelOptions, type MapRegionLabelOptions, type LabelAnchorSource, type HandedRegionLabel} from './compose'

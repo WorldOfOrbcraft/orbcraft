@@ -27,8 +27,11 @@ async function bundle(entry: string, symbols: readonly string[]) {
 test('markers, the label set, lines in degrees, cloud classes and catalogues, packing and the sliced palette stay out of imports that do not use them', async () => {
   for (const symbols of [['layoutLabels'], ['createLabelLayoutCache'], ['pointLabelCandidates'], ['graticuleLabelRequests'], ['curvedLabelCandidates']]) {
     const code = await bundle('./labels', symbols)
-    for (const name of ['labelMarkers', 'createMapLabels', 'drawMapLabel', 'curvedLineLabelCandidates', 'estimateTextWidth']) expect(code).not.toContain(name)
+    for (const name of ['createDiscIndex', 'labelMarkers', 'createMapLabels', 'drawMapLabel', 'curvedLineLabelCandidates', 'estimateTextWidth']) expect(code).not.toContain(name)
   }
+  const discs = await bundle('./labels', ['createDiscIndex'])
+  expect(discs).toContain('createDiscIndex')
+  for (const name of ['labelMarkers', 'layoutLabels', 'createMapLabels', 'createLabelLayoutCache']) expect(discs).not.toContain(name)
   expect(await bundle('./labels', ['curvedLabelCandidates'])).not.toContain('labelLineRuns')
   const set = await bundle('./labels', ['createMapLabels'])
   for (const name of ['labelMarkers', 'regionLabelCandidates', 'withFallbacks', 'graticuleLabelRequests']) expect(set).toContain(name)
