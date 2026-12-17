@@ -50,6 +50,9 @@ new MutationObserver(records => {
   // A mutation callback sees the WebGL buffer before the browser composites and discards it.
   const gl = target.getContext('webgl2')!
   gl.readPixels((target.width - 1) / 2, (target.height - 1) / 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
-  target.dataset.probe = JSON.stringify({gpu: [...rgba], cpu: cpu ?? null})
+  // Record the committed control together with this frame. Resize and visibility
+  // observers can also draw while Playwright is moving the pointer to a button.
+  const variant = root.querySelector('button[aria-pressed="true"]')?.textContent
+  target.dataset.probe = JSON.stringify({variant, gpu: [...rgba], cpu: cpu ?? null})
 }).observe(root, {subtree: true, attributes: true, attributeFilter: ['data-render-count']})
 createRoot(root).render(<Fixture />)
