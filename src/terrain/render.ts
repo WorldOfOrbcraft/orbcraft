@@ -7,7 +7,7 @@ import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {prepareKernel} from '../native/kernels'
 import {hasWasm} from '../native/compute'
 import {sampleElevation, type ElevationGrid} from './grid'
-import {packedElevationColor, elevationPalette, packElevationPalette, type ElevationPalette} from './palette'
+import {writeShadedElevationColor, elevationPalette, packElevationPalette, type ElevationPalette} from './palette'
 import {hillshadeFactor, packHillshade, RELIEF_HILLSHADE, type HillshadeStyle} from './hillshade'
 export interface TerrainStyle {
   seaLevelM: number; exaggeration: number; hillshade: boolean
@@ -15,6 +15,8 @@ export interface TerrainStyle {
   palette?: string | ElevationPalette
   /** Light and bounds when `hillshade` is on (default RELIEF_HILLSHADE). */
   hillshadeStyle?: HillshadeStyle
+  /** Shade below sea level too when hillshade is on (default false). The CPU uses TypeScript for this mode. */
+  shadeSea?: boolean
 }
 export const DEFAULT_TERRAIN_STYLE: Readonly<TerrainStyle> = {seaLevelM: 0, exaggeration: 1, hillshade: true}
 export interface TerrainFrame {
@@ -22,7 +24,8 @@ export interface TerrainFrame {
   width: number; height: number; planet: Planet; style: TerrainStyle
 }
 /** Which implementation shades terrain: the WASM kernel (default where
- * WebAssembly exists) or the TypeScript fallback. Both follow one contract
+ * WebAssembly exists) or the TypeScript fallback. For underwater hillshade,
+ * 'auto' selects TypeScript and 'wasm' throws. The shared modes follow one contract
  * (tests/unit/raster-contract.spec.ts: equal within one byte). */
 export type TerrainBackend = 'auto' | 'wasm' | 'ts'
 export interface TerrainShadeOptions extends Partial<TerrainStyle> {radiusM: number}
@@ -31,9 +34,12 @@ interface Shader {points: Float64Array; colors: ArrayLike<number>; run(count: nu
 function terrainShader(grid: ElevationGrid, style: Partial<TerrainStyle>, radiusM: number, capacity: number, reuseGrid: boolean, backend: TerrainBackend): Shader {
   const stops = elevationPalette(style.palette), light = style.hillshadeStyle ?? RELIEF_HILLSHADE
   const sea = style.seaLevelM ?? 0, exaggeration = style.exaggeration ?? 1, hillshade = style.hillshade ?? true
-  if (backend === 'ts' || backend === 'auto' && !hasWasm()) {
-    const points = new Float64Array(2 * capacity), colors = new Uint8ClampedArray(4 * capacity), packed = packElevationPalette(stops)
-    return {points, colors, run(count) {for (let i = 0; i < count; i++) shadePoint(grid, points[2 * i], points[2 * i + 1], packed, light, sea, exaggeration, hillshade, radiusM, colors, 4 * i)}}
+  const shadeSea = hillshade && (style.shadeSea ?? false)
+  if (shadeSea && backend === 'wasm') throw new Error('The WASM terrain shader does not support underwater hillshade; use auto or ts')
+  if (backend === 'ts' || backend === 'auto' && (shadeSea || !hasWasm())) {
+    const points = new Float64Array(2 * capacity), colors = new Uint8ClampedArray(4 * capacity)
+    const shadePoint = pointShader(grid, packElevationPalette(stops), light, sea, exaggeration, hillshade, shadeSea, radiusM, colors)
+    return {points, colors, run(count) {for (let i = 0; i < count; i++) shadePoint(points[2 * i], points[2 * i + 1], 4 * i)}}
   }
   const header = 10 + 4 * stops.length
   const {wasm, args} = prepareKernel(grid, 0, header + 2 * capacity, 4 * capacity, reuseGrid)
@@ -50,24 +56,24 @@ function terrainShader(grid: ElevationGrid, style: Partial<TerrainStyle>, radius
 /** Central difference; one-sided at the edge of coverage. */
 const slope = (height: number, low: number | null, high: number | null, run: number) =>
   low !== null && high !== null ? (high - low) / (2 * run) : low !== null ? (height - low) / run : high !== null ? (high - height) / run : 0
-const rgb = new Float64Array(3)
 /** TypeScript fallback of `shade` in native/compute/kernels.rs, operation for operation. */
-function shadePoint(grid: ElevationGrid, lon: number, lat: number, stops: Float64Array, style: Readonly<HillshadeStyle>, sea: number, exaggeration: number, hillshade: boolean, radiusM: number, out: Uint8ClampedArray, o: number) {
-  const height = sampleElevation(grid, lon, lat)
-  if (height === null) {out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; return}
-  let shade = 1
-  if (hillshade && height >= sea) {
-    const [west, south, east, north] = grid.bounds, step = (east - west) / (grid.width - 1), stepLat = (north - south) / (grid.height - 1)
-    const metres = RAD * radiusM, eastWest = metres * Math.max(Math.cos(lat * RAD), .02)
-    const w = sampleElevation(grid, lon - step, lat), e = sampleElevation(grid, lon + step, lat)
-    if (style.slope !== 'east-west') {
-      const se = slope(height, w, e, step * eastWest), sn = slope(height, sampleElevation(grid, lon, lat - stepLat), sampleElevation(grid, lon, lat + stepLat), stepLat * metres)
-      shade = hillshadeFactor(se * exaggeration, sn * exaggeration, style)
-    } else if (w !== null && e !== null) shade = hillshadeFactor((e - w) / (2 * step * eastWest) * exaggeration, 0, style)
+function pointShader(grid: ElevationGrid, stops: Float64Array, style: Readonly<HillshadeStyle>, sea: number, exaggeration: number, hillshade: boolean, shadeSea: boolean, radiusM: number, out: Uint8ClampedArray) {
+  const [west, south, east, north] = grid.bounds, step = (east - west) / (grid.width - 1), stepLat = (north - south) / (grid.height - 1)
+  const metres = RAD * radiusM, northSouth = stepLat * metres
+  return (lon: number, lat: number, offset: number) => {
+    const height = sampleElevation(grid, lon, lat)
+    if (height === null) {out[offset] = out[offset + 1] = out[offset + 2] = out[offset + 3] = 0; return}
+    let shade = 1
+    if (hillshade && (height >= sea || shadeSea)) {
+      const eastWest = metres * Math.max(Math.cos(lat * RAD), .02)
+      const w = sampleElevation(grid, lon - step, lat), e = sampleElevation(grid, lon + step, lat)
+      if (style.slope !== 'east-west') {
+        const se = slope(height, w, e, step * eastWest), sn = slope(height, sampleElevation(grid, lon, lat - stepLat), sampleElevation(grid, lon, lat + stepLat), northSouth)
+        shade = hillshadeFactor(se * exaggeration, sn * exaggeration, style)
+      } else if (w !== null && e !== null) shade = hillshadeFactor((e - w) / (2 * step * eastWest) * exaggeration, 0, style)
+    }
+    writeShadedElevationColor(stops, height - sea, shade, out, offset)
   }
-  packedElevationColor(stops, height - sea, rgb)
-  // A Uint8ClampedArray store rounds half to even and saturates, as the kernel does.
-  out[o] = rgb[0] * shade; out[o + 1] = rgb[1] * shade; out[o + 2] = rgb[2] * shade; out[o + 3] = 255
 }
 
 /** Shade body-fixed points (`[lon, lat, lon, lat, …]`, degrees) of a terrain grid

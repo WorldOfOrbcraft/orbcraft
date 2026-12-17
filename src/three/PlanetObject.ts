@@ -10,6 +10,10 @@ import {sampleElevation} from '../terrain/grid'
 import {cubeDirection, nodeId, selectCubeLod, type CubeNode} from '../terrain/lod'
 import {createSurfaceMaterial} from './material'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
+import type {SurfacePointOptions} from './surfaceProjection'
+export {createSurfaceProjector, projectSurfacePoint} from './surfaceProjection'
+export type {SurfaceOcclusion, SurfacePointOptions, SurfaceProjector, SurfaceProjectorOptions, SurfaceScreenPoint, SurfaceViewport} from './surfaceProjection'
+export type {SurfaceTerrainStyle} from './material'
 
 export function unitPosition([lon, lat]: LonLat): THREE.Vector3 {const r = RAD; return new THREE.Vector3(Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r), Math.cos(lat * r) * Math.cos(lon * r))}
 export function positionLonLat(position: THREE.Vector3): LonLat {const p = position.clone().normalize(); return [Math.atan2(p.x, p.z) * 180 / Math.PI, Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) * 180 / Math.PI]}
@@ -74,6 +78,35 @@ function chunkGeometry(node: CubeNode) {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1))
   return geometry
 }
+// Lowest and highest valid value of a grid, once per grid object.
+const elevationRanges = new WeakMap<ElevationGrid, readonly [number, number]>()
+function elevationRange(grid: ElevationGrid): readonly [number, number] {
+  let range = elevationRanges.get(grid)
+  if (!range) {
+    let min = Infinity, max = -Infinity
+    for (let i = 0; i < grid.values.length; i++) {const v = grid.values[i]; if (Number.isFinite(v) && v !== grid.noData) {if (v < min) min = v; if (v > max) max = v}}
+    range = min <= max ? [min, max] : [0, 0]
+    elevationRanges.set(grid, range)
+  }
+  return range
+}
+// A planar triangle whose corners lie at radius >= r, within an angle θ of a
+// common centre, stays at radius >= r cos θ; θ is at most the longest edge / √3.
+const sagOf = (edge: number) => Math.cos(edge * 1.01 / Math.sqrt(3))
+let chunkEdge: number | undefined
+function quadtreeEdge() {
+  if (chunkEdge !== undefined) return chunkEdge
+  // Cells of a level-0 face are the largest any level draws; every face is the same up to rotation.
+  let edge = 0
+  const at = (x: number, y: number) => cubeDirection(4, x / resolution, y / resolution)
+  const angle = (a: number[], b: number[]) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))
+  for (let y = 0; y < resolution; y++) for (let x = 0; x < resolution; x++) {
+    const a = at(x, y), b = at(x + 1, y), c = at(x, y + 1), d = at(x + 1, y + 1)
+    edge = Math.max(edge, angle(a, b), angle(a, c), angle(b, c), angle(b, d), angle(c, d))
+  }
+  return chunkEdge = edge
+}
+const meshScratch = Array.from({length: 8}, () => new THREE.Vector3())
 export class PlanetObject extends THREE.Group {
   readonly surface = createSurfaceMaterial()
   readonly vectors = new THREE.Group()
@@ -149,6 +182,144 @@ export class PlanetObject extends THREE.Group {
     // Keep recently visited chunks to avoid allocation/upload churn during backtracking.
     for (const [id, mesh] of this.chunks) {if (this.chunks.size <= q.lodMaxChunks * 2) break; if (!mesh.visible) {this.remove(mesh); mesh.geometry.dispose(); this.chunks.delete(id)}}
   }
+  /**
+   * Planet-local position (radius 1 = `planet.radiusM`) of a surface point where the GPU surface draws it:
+   * elevation from `point.elevationM`, else the bilinear sample of the current terrain (0 where it has no
+   * value, as the shader), scaled by the current exaggeration and clamped at -0.2 radius as the vertex shader
+   * does; `liftM` is added unexaggerated. Without terrain or with exaggeration 0 the mesh is the sphere.
+   */
+  surfacePosition([lon, lat]: LonLat, point: SurfacePointOptions = {}, target = new THREE.Vector3()): THREE.Vector3 {
+    const exaggeration = this.surface.material.uniforms.exaggeration.value as number, radiusM = this.body.radiusM
+    let r = 1
+    if (exaggeration !== 0 && (point.elevationM !== undefined || this.terrain)) {
+      const elevation = point.elevationM ?? sampleElevation(this.terrain!, lon, lat) ?? 0
+      r += Math.max(-.2, elevation / radiusM * exaggeration)
+    }
+    r += (point.liftM ?? 0) / radiusM
+    const k = RAD, c = Math.cos(lat * k)
+    return target.set(c * Math.sin(lon * k), Math.sin(lat * k), c * Math.cos(lon * k)).multiplyScalar(r)
+  }
+  /**
+   * Planet-local radii that bound the drawn surface: no part of the mesh lies outside `outer`, and the closed
+   * mesh encloses the ball of radius `inner` (lowest displacement less the chord sag of the current tessellation).
+   * `cellDegrees` is the terrain grid spacing (0 without terrain), `meshEdgeDegrees` the longest triangle edge.
+   */
+  surfaceBounds(): {inner: number; outer: number; cellDegrees: number; meshEdgeDegrees: number} {
+    const exaggeration = this.surface.material.uniforms.exaggeration.value as number, radiusM = this.body.radiusM
+    let low = 0, high = 0, cellDegrees = 0
+    if (this.terrain && exaggeration !== 0) {
+      const [min, max] = elevationRange(this.terrain), g = this.terrain
+      for (const e of [min, max]) {const d = Math.max(-.2, e / radiusM * exaggeration); low = Math.min(low, d); high = Math.max(high, d)}
+      cellDegrees = Math.max((g.bounds[2] - g.bounds[0]) / Math.max(1, g.width - 1), (g.bounds[3] - g.bounds[1]) / Math.max(1, g.height - 1))
+    }
+    const {widthSegments, heightSegments} = (this.sphere.geometry as THREE.SphereGeometry).parameters
+    const edge = this.lodMode === 'quadtree' ? quadtreeEdge() : Math.hypot(2 * Math.PI / widthSegments, Math.PI / heightSegments)
+    return {inner: (1 + low) * sagOf(edge), outer: 1 + high, cellDegrees, meshEdgeDegrees: edge * 180 / Math.PI}
+  }
+  private vertexRadii?: {grid?: ElevationGrid; exaggeration: number; radiusM: number; geometry: THREE.BufferGeometry; radii: Float64Array}
+  /**
+   * Radius of the drawn surface under a planet-local direction. In 'sphere' LOD this is the displaced sphere
+   * mesh itself (its triangles, vertices displaced by the bilinear sample as the vertex shader does); in
+   * 'quadtree' LOD, whose chunks change with the view, it is the bilinear elevation model.
+   */
+  surfaceRadiusAt(direction: THREE.Vector3): number {
+    const r = direction.length()
+    if (this.lodMode === 'quadtree') return this.modelRadius(direction.x, direction.y, direction.z, r)
+    const {W, H} = this.meshVertices(), [ix, iy] = this.meshCell(direction)
+    const [a, b, c, d, n, e1, e2, m] = meshScratch
+    this.meshVertex(ix + 1, iy, a); this.meshVertex(ix, iy, b); this.meshVertex(ix, iy + 1, c); this.meshVertex(ix + 1, iy + 1, d)
+    let best = Infinity
+    for (const [p, q, w] of iy === 0 ? [[b, c, d]] : iy === H - 1 ? [[a, b, d]] : [[a, b, d], [b, c, d]]) {
+      n.crossVectors(e1.subVectors(q, p), e2.subVectors(w, p))
+      const denominator = n.dot(direction)
+      if (Math.abs(denominator) < 1e-15) continue
+      const radius = n.dot(p) / denominator * r
+      // The direction passes through this triangle when it is on the inner side of its three edges.
+      const s1 = m.crossVectors(p, q).dot(direction), s2 = m.crossVectors(q, w).dot(direction), s3 = m.crossVectors(w, p).dot(direction)
+      if ((s1 >= -1e-12 && s2 >= -1e-12 && s3 >= -1e-12) || (s1 <= 1e-12 && s2 <= 1e-12 && s3 <= 1e-12)) return radius
+      best = Math.min(best, radius)
+    }
+    return Number.isFinite(best) ? best : this.modelRadius(direction.x, direction.y, direction.z, r)
+  }
+  /**
+   * Whether the segment between two planet-local points meets the drawn surface before reaching `to`
+   * (the last `1e-6` of it excluded). Exact against the triangles of the displaced sphere mesh in 'sphere'
+   * LOD, up to the GPU's float precision and texture filtering; `undefined` in 'quadtree' LOD.
+   */
+  sightBlocked(from: THREE.Vector3, to: THREE.Vector3): boolean | undefined {
+    if (this.lodMode !== 'sphere') return undefined
+    const {W, H} = this.meshVertices(), outer = this.surfaceBounds().outer
+    const d = new THREE.Vector3().subVectors(to, from), lengthSq = d.lengthSq()
+    if (!(lengthSq > 0)) return false
+    // Only the part of the segment inside the outer radius can meet the mesh.
+    const b = from.dot(d), c = from.lengthSq() - outer * outer, disc = b * b - lengthSq * c
+    if (disc < 0) return false
+    const start = Math.max(0, (-b - Math.sqrt(disc)) / lengthSq), end = Math.min(1, (-b + Math.sqrt(disc)) / lengthSq)
+    if (end <= start) return false
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), hit = new THREE.Vector3()
+    p.copy(from).addScaledVector(d, start); q.copy(from).addScaledVector(d, end)
+    // Walk the cells under the segment: steps of half a row, with every cell of a row a step may cross.
+    const row = Math.PI / H, steps = Math.min(16 * H, Math.max(1, Math.ceil(p.angleTo(q) / (row / 2))))
+    const cells = new Set<number>(), point = new THREE.Vector3()
+    let previous: [number, number] | undefined
+    for (let i = 0; i <= steps; i++) {
+      point.copy(from).addScaledVector(d, start + (end - start) * i / steps)
+      const [ix, iy] = this.meshCell(point)
+      const span = previous ? Math.abs(THREE.MathUtils.euclideanModulo(ix - previous[0] + W / 2, W) - W / 2) : 0
+      previous = [ix, iy]
+      for (let y = Math.max(0, iy - 1); y <= Math.min(H - 1, iy + 1); y++) {
+        const all = y === 0 || y === H - 1, reach = span + 1
+        if (all || 2 * reach + 1 >= W) {for (let x = 0; x < W; x++) cells.add(y * W + x); continue}
+        for (let x = ix - reach; x <= ix + reach; x++) cells.add(y * W + THREE.MathUtils.euclideanModulo(x, W))
+      }
+    }
+    const ray = new THREE.Ray(from, d.clone().normalize()), length = Math.sqrt(lengthSq)
+    const [va, vb, vc, vd] = meshScratch
+    for (const cell of cells) {
+      const ix = cell % W, iy = (cell - ix) / W
+      this.meshVertex(ix + 1, iy, va); this.meshVertex(ix, iy, vb); this.meshVertex(ix, iy + 1, vc); this.meshVertex(ix + 1, iy + 1, vd)
+      for (const [x, y, z] of iy === 0 ? [[vb, vc, vd]] : iy === H - 1 ? [[va, vb, vd]] : [[va, vb, vd], [vb, vc, vd]]) {
+        if (ray.intersectTriangle(x, y, z, false, hit) && hit.distanceTo(from) < length * (1 - 1e-6)) return true
+      }
+    }
+    return false
+  }
+  private modelRadius(x: number, y: number, z: number, length: number) {
+    const exaggeration = this.surface.material.uniforms.exaggeration.value as number
+    if (!this.terrain || exaggeration === 0) return 1
+    const lon = Math.atan2(x, z) * 180 / Math.PI, lat = Math.asin(THREE.MathUtils.clamp(y / length, -1, 1)) * 180 / Math.PI
+    return 1 + Math.max(-.2, (sampleElevation(this.terrain, lon, lat) ?? 0) / this.body.radiusM * exaggeration)
+  }
+  // Displaced radii of the sphere mesh's vertices, filled as they are asked for.
+  private meshVertices() {
+    const exaggeration = this.surface.material.uniforms.exaggeration.value as number, grid = exaggeration !== 0 ? this.terrain : undefined
+    const geometry = this.sphere.geometry as THREE.SphereGeometry, {widthSegments: W, heightSegments: H} = geometry.parameters
+    let cache = this.vertexRadii
+    if (!cache || cache.grid !== grid || cache.exaggeration !== exaggeration || cache.radiusM !== this.body.radiusM || cache.geometry !== geometry)
+      cache = this.vertexRadii = {grid, exaggeration, radiusM: this.body.radiusM, geometry, radii: new Float64Array(geometry.getAttribute('position').count).fill(NaN)}
+    return {W, H, cache}
+  }
+  private meshVertex(ix: number, iy: number, out: THREE.Vector3) {
+    const {W, cache} = this.meshVertices(), i = iy * (W + 1) + ix
+    out.fromBufferAttribute(cache.geometry.getAttribute('position'), i)
+    const length = out.length()
+    let radius = cache.radii[i]
+    if (radius !== radius) radius = cache.radii[i] = this.modelRadius(out.x, out.y, out.z, length)
+    return out.multiplyScalar(radius / length)
+  }
+  // SphereGeometry: x = -cos φ sin θ, y = cos θ, z = sin φ sin θ, with u = φ / 2π and v = θ / π.
+  private meshCell(direction: THREE.Vector3): [number, number] {
+    const {W, H} = this.meshVertices(), r = direction.length()
+    const v = Math.acos(THREE.MathUtils.clamp(direction.y / r, -1, 1)) / Math.PI
+    const u = THREE.MathUtils.euclideanModulo(Math.atan2(direction.z, -direction.x) / (2 * Math.PI), 1)
+    return [Math.min(W - 1, Math.floor(u * W)), Math.min(H - 1, Math.floor(v * H))]
+  }
+  /** The surface LOD mode. */
+  get lod() {return this.lodMode}
+  /** The terrain grid the surface is drawn with (not copied: treat as read-only). */
+  get elevationGrid(): ElevationGrid | undefined {return this.terrain}
+  /** Whether a terrain grid currently displaces the mesh. */
+  get displaced() {return !!this.terrain && this.surface.material.uniforms.exaggeration.value !== 0}
   private surfacePoint(coordinates: Position): THREE.Vector3 {const lonLat = coordinates as LonLat, h = this.terrain ? sampleElevation(this.terrain, ...lonLat) : 0; return unitPosition(lonLat).multiplyScalar(1.002 + Math.max(-.19, (h ?? 0) / this.planet.radiusM * this.surface.material.uniforms.exaggeration.value))}
   setSelection(next: MapSelection | null) {
     const previous = this.selected

@@ -17,7 +17,11 @@ export function multipleScattering(profile:AtmosphereProfile, sunAltitudeDeg:num
   // Resolve the thin lower layers. The same grid is reused for all orders.
   const height=(i:number)=>H*(i/samples)**2
   const path=(h:number)=>Math.sqrt(up*up+h*(2*R+h))-up
-  const beam=new Float64Array(samples*3), depth=beam.slice(), exitWeight=beam.slice()
+  const streams=8, pairs=streams/2
+  const beam=new Float64Array(samples*3), exitWeight=beam.slice()
+  // Opposite rays have the same |mu|, and the layer depths are fixed across orders.
+  const halfTransmission=new Float64Array(pairs*beam.length)
+  const twoAbsMu=Float64Array.from({length:pairs}, (_, ray)=>2*Math.abs((ray+.5)*2/streams-1))
   const attenuation:Color=[1,1,1]
   for (let i=0;i<samples;i++) {
     const lo=height(i), hi=height(i+1), h=(lo+hi)/2
@@ -33,11 +37,14 @@ export function multipleScattering(profile:AtmosphereProfile, sunAltitudeDeg:num
       }
     }
     const scale=(path(hi)-path(lo))/(hi-lo)
+    const rayleighColumn=Math.exp(-lo/hr)-Math.exp(-hi/hr)
+    const aerosolColumn=Math.exp(-lo/hm)-Math.exp(-hi/hm)
     for (let k=0;k<3;k++) {
       const j=3*i+k
       beam[j]=lit?Math.exp(-beta[k]*r-m*a)/(4*Math.PI):0
-      depth[j]=beta[k]*hr*(Math.exp(-lo/hr)-Math.exp(-hi/hr))+m*hm*(Math.exp(-lo/hm)-Math.exp(-hi/hm))
-      const loss=-Math.expm1(-depth[j]*scale)
+      const depth=beta[k]*hr*rayleighColumn+m*hm*aerosolColumn
+      for (let pair=0;pair<pairs;pair++) halfTransmission[pair*beam.length+j]=Math.exp(-depth/twoAbsMu[pair])
+      const loss=-Math.expm1(-depth*scale)
       exitWeight[j]=attenuation[k]*loss
       attenuation[k]*=1-loss
     }
@@ -45,16 +52,16 @@ export function multipleScattering(profile:AtmosphereProfile, sunAltitudeDeg:num
   // Midpoint quadrature in cosine of zenith angle. Propagate each layer's source
   // to both hemispheres, then use that angular mean as the next source function.
   let source=beam, mean=new Float64Array(beam.length)
-  const streams=8
+  const incoming:Color=[0,0,0]
   for (let order=2;order<=orders;order++) {
     mean.fill(0)
     for (let ray=0;ray<streams;ray++) {
-      const mu=(ray+.5)*2/streams-1
-      const incoming:Color=[0,0,0]
+      const upward=ray>=pairs, at=(upward?streams-1-ray:ray)*beam.length
+      incoming.fill(0)
       for (let layer=0;layer<samples;layer++) {
-        const i=mu>0?layer:samples-1-layer
+        const i=upward?layer:samples-1-layer
         for (let k=0;k<3;k++) {
-          const j=3*i+k, half=Math.exp(-depth[j]/(2*Math.abs(mu)))
+          const j=3*i+k, half=halfTransmission[at+j]
           const middle=source[j]+(incoming[k]-source[j])*half
           mean[j]+=middle/streams
           incoming[k]=source[j]+(middle-source[j])*half

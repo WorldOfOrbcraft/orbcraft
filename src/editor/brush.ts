@@ -9,7 +9,9 @@ export function paintTerrain(grid: ElevationGrid, planet: Planet, center: LonLat
   return dab(grid, planet, center, brush)
 }
 function dab(grid: ElevationGrid, planet: Planet, center: LonLat, brush: TerrainBrush, working?: Float32Array): ElevationGrid {
-  if (brush.radiusM <= 0 || !Number.isFinite(brush.radiusM) || brush.strengthM < 0) throw Error('Invalid terrain brush')
+  if (!(brush.radiusM > 0) || !Number.isFinite(brush.radiusM) || !(brush.strengthM >= 0) || !Number.isFinite(brush.strengthM) ||
+      (brush.mode !== 'raise' && brush.mode !== 'lower' && brush.mode !== 'flatten') ||
+      (brush.mode === 'flatten' && brush.targetM !== undefined && !Number.isFinite(brush.targetM))) throw Error('Invalid terrain brush')
   const [west, south, east, north] = grid.bounds
   const radians = RAD, step = (east - west) / (grid.width - 1)
   const angularRadius = brush.radiusM / planet.radiusM, latitudeRadius = angularRadius / radians
