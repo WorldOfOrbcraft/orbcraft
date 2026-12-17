@@ -5,7 +5,7 @@
 // controller, the scale bar a bar the library computed, the picker the choices of `./projections/catalog`. The words are
 // `labels`, the look `oc-map-*` classes over the `--oc-*` tokens (`styles/ui.css`).
 export {MapButton, MapToolbar, type MapButtonProps, type MapToolbarProps} from './MapButton'
-export {ZoomControls, type ZoomControlsProps, type ZoomLabels, type ZoomTarget} from './ZoomControls'
+export {ZoomControls, zoomStepAmount, type ZoomControlsProps, type ZoomLabels, type ZoomTarget} from './ZoomControls'
 export {ProjectionSelect, type ProjectionSelectProps, type ProjectionSelectLabels, type ProjectionOption} from './ProjectionSelect'
 export {LayerToggles, type LayerTogglesProps, type LayerToggle} from './LayerToggles'
 export {Legend, Swatch, type LegendProps, type LegendItem} from './Legend'

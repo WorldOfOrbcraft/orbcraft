@@ -65,6 +65,19 @@ export interface NameCardProps {
   href?: string
   /** Show the places with their placement and level. Default true. */
   showPlaces?: boolean
+  /**
+   * 0.28.0 (snaiad-atlas): a schematic map's places line keeps how each place was placed but not where: the coordinates
+   * (the fallback when a place has no label) are not written, and the placement shows as glyph and basis word even in a
+   * `compact` card (the word is what the line says then). A place's label and level are kept; a place left with nothing
+   * to show is dropped. Default true; `showPlaces={false}` still hides the line altogether.
+   */
+  showPosition?: boolean
+  /**
+   * 0.28.0 (nirn-atlas): for use inside another box (a `MapCard`, a drawer, a panel): `data-bare` on the card, which then
+   * draws no border, background or padding of its own (the `.oc-name-card[data-bare]` rule of the stylesheet). Nothing else
+   * changes: the same heading, list and accessible name. Default false.
+   */
+  bare?: boolean
   labels?: Partial<Omit<typeof nameCardLabels, 'standing'>> & {standing?: Partial<Record<NameStanding, LocalizedText>>}
   /** The claims behind a name or a placement. */
   renderClaim?: (claimId: string) => ReactNode
@@ -84,18 +97,18 @@ const rank = (name: NameRecord) => {const i = NAME_STANDINGS.indexOf(name.standi
  * if it is one. It never shows `summary` or `body`: a names-only site renders the same card whatever the pack holds.
  * An `<article>` labelled by its heading; each name carries its own `lang`.
  */
-export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, subtitle, subtitleLanguage, hideTitle, compact, href, showPlaces = true, showCites = true, sources, shortSources, claims, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
+export function NameCard({entity, language = 'en', registry, typeLabel, headingLevel = 3, subtitle, subtitleLanguage, hideTitle, compact, href, showPlaces = true, showPosition = true, bare, showCites = true, sources, shortSources, claims, labels, renderClaim, renderRef, children, className, style}: NameCardProps) {
   const words = {...nameCardLabels, ...labels}
   const id = `oc-card-${entity.ref.replace(/[^A-Za-z0-9_-]/g, '_')}`
   const Heading = `h${headingLevel}` as 'h3'
   const title = say(entity.name, language) ?? entity.ref
   const names = (entity.names ?? []).map((name, i) => ({name, i})).sort((a, b) => rank(a.name) - rank(b.name) || a.i - b.i)
-  const places = showPlaces ? entity.places ?? [] : []
+  const places = (showPlaces ? entity.places ?? [] : []).filter(place => showPosition || Boolean(say(place.label, language) || place.level || place.placement))
   const pointers = showCites ? sourcePointers({cites: entity.cites, names: entity.names, claims: entity.claims ?? [], places: entity.places}, claims) : []
   const other = subtitle === undefined && subtitleLanguage && subtitleLanguage !== language ? say(entity.name, subtitleLanguage) : undefined
   const second = subtitle !== undefined ? subtitle : other && other !== title ? <span lang={subtitleLanguage}>{other}</span> : undefined
   const term = 'oc-name-card-term'
-  return <article className={cx('oc-name-card', className)} aria-labelledby={hideTitle ? undefined : id} aria-label={hideTitle ? title : undefined} data-ref={entity.ref} data-type={entity.type} data-compact={compact || undefined} style={style}>
+  return <article className={cx('oc-name-card', className)} aria-labelledby={hideTitle ? undefined : id} aria-label={hideTitle ? title : undefined} data-ref={entity.ref} data-type={entity.type} data-compact={compact || undefined} data-bare={bare || undefined} style={style}>
     {!hideTitle && <Heading id={id} className="oc-name-card-title">{href ? <a href={href}>{title}</a> : title}{second !== undefined && second !== null && second !== false && <>{' '}<span className="oc-name-card-subtitle">{second}</span></>}</Heading>}
     {typeLabel !== undefined && <p className="oc-name-card-type">{typeLabel}</p>}
     {(names.length > 0 || places.length > 0 || entity.realm || pointers.length > 0) && <dl className="oc-name-card-list">
@@ -109,9 +122,9 @@ export function NameCard({entity, language = 'en', registry, typeLabel, headingL
       </>}
       {places.length > 0 && <><dt className={term}>{say(words.places, language)}</dt>
         {places.map((place, i) => <dd key={i} data-frame={place.frame}>
-          {say(place.label, language) ?? `${place.position[0]}, ${place.position[1]}`}
+          {say(place.label, language) ?? (showPosition ? `${place.position[0]}, ${place.position[1]}` : '')}
           {place.level && <small> · {say(place.level.label, language) ?? `${say(words.level, language)} ${place.level.index}`}</small>}
-          {place.placement && <>{' '}<PlacementBadge placement={place.placement} language={language} registry={registry} renderClaim={renderClaim} compact={compact} /></>}
+          {place.placement && <>{' '}<PlacementBadge placement={place.placement} language={language} registry={registry} renderClaim={renderClaim} compact={compact && showPosition} /></>}
         </dd>)}
       </>}
       {entity.realm && <><dt className={term}>{say(words.realm, language)}</dt><dd data-relation={entity.realm.relation}>

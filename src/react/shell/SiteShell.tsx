@@ -28,6 +28,8 @@ export interface SiteShellProps {
   home?: string
   /** The header's navigation. */
   nav?: readonly NavItem[]
+  /** Keep an empty navigation container while links load. Default false. */
+  reserveNav?: boolean
   /** The search of the header (a `SearchBox`). */
   search?: ReactNode
   /** The language switch of the header (a `LanguageToggle`). */
@@ -53,14 +55,14 @@ export interface SiteShellProps {
  * work's look: the layout and a neutral look come from the `oc-shell*` classes and the `--oc-*` tokens (`styles/ui.css`).
  * What each template wrote in `main.tsx`.
  */
-export function SiteShell({brand, home = '/', nav, search, language, actions, notice, fallback, layout = 'page', mainId = 'main', labels, className, children}: SiteShellProps) {
+export function SiteShell({brand, home = '/', nav, reserveNav = false, search, language, actions, notice, fallback, layout = 'page', mainId = 'main', labels, className, children}: SiteShellProps) {
   const words = {...DEFAULT_LABELS, ...labels}
   return <div className={cx('oc-shell', className)} data-layout={layout}>
     <a className="oc-shell-skip" href={'#' + mainId}>{words.skip}</a>
     <header className="oc-shell-header">
       <Link to={home} className="oc-shell-brand">{brand}</Link>
-      {nav && nav.length > 0 && <nav className="oc-shell-nav" aria-label={words.navigation}>
-        {nav.map(item => <NavLink key={item.to} to={item.to} match={item.match}>{item.label}</NavLink>)}
+      {(reserveNav || (nav && nav.length > 0)) && <nav className="oc-shell-nav" aria-label={words.navigation} aria-hidden={!nav?.length || undefined}>
+        {nav?.map(item => <NavLink key={item.to} to={item.to} match={item.match}>{item.label}</NavLink>)}
       </nav>}
       {search && <div className="oc-shell-search">{search}</div>}
       {language && <div className="oc-shell-language">{language}</div>}

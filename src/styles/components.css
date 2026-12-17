@@ -198,6 +198,7 @@
   .oc-source-short { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
   /* compact: the terms stay for screen readers, the spacing tightens */
   .oc-name-card[data-compact] { padding: var(--oc-space-2, 0.5rem); }
+  .oc-name-card[data-bare] { border: 0; border-radius: 0; padding: 0; box-shadow: none; background: none; }
   .oc-name-card[data-compact] .oc-name-card-title { font-size: 1em; }
   .oc-name-card[data-compact] .oc-name-card-list { margin-block-start: var(--oc-space-1, 0.25rem); }
   .oc-name-card[data-compact] .oc-name-card-term {

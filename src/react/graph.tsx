@@ -1,5 +1,6 @@
 import type {MouseEvent, ReactNode} from 'react'
 import {cx} from './model/shared'
+import {graphLabelLine, layoutGraphLabels} from './graphLabels'
 
 // `./react/graph` (0.27.0): the small radial graph of an entry and its relations that azeroth (`RelationGraph` in
 // `entry-extras.tsx`) and warhammer (`EntryPage.tsx`) each wrote as an SVG, in one component. A star, not a layout of a
@@ -33,7 +34,7 @@ export interface RelationGraphProps {
   kindColors?: Readonly<Record<string, string>>
   /** Names longer than this many characters are cut with an ellipsis; 0 never. Default 14. */
   labelLength?: number
-  /** Write the relation on each edge. Default false. */
+  /** Write edge relations where there is room. Default false. */
   edgeLabels?: boolean
   /** Draw nothing when there are fewer nodes than this. Default 1. */
   minNodes?: number
@@ -41,7 +42,7 @@ export interface RelationGraphProps {
   caption?: ReactNode | ((hidden: number) => ReactNode)
   /** A click on a node's link (no modifier key): the page's router moves (`navigate(node.href)`) and the click is not sent to the browser. */
   onNavigate?(node: RelationNode, event: MouseEvent<Element>): void
-  /** The size of the square of the drawing and the radius of the circle of nodes, in drawing units. Default 360 and 125. */
+  /** The minimum square size and circle radius in drawing units. Labels can extend the drawing. Default 360 and 125. */
   size?: number
   radius?: number
   className?: string
@@ -72,20 +73,31 @@ export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, k
   const shown = limitNodes(nodes, maxNodes, kindOrder)
   if (nodes.length < minNodes || shown.length === 0) return null
   const places = radialLayout(shown.length, size, radius), middle = size / 2, hidden = nodes.length - shown.length
+  const nodeRadius = shown.length === 1 ? 6 : Math.min(6, Math.max(.5, Math.abs(radius) * Math.sin(Math.PI / shown.length) - 1.25))
+  const relations = shown.map(relationText)
+  const {labels, edges, viewBox} = layoutGraphLabels(size, places, shown.map(node => cut(node.label, labelLength)), edgeLabels ? relations : [])
   const fill = (kind: string | undefined) => kind !== undefined && kindColors?.[kind] ? {fill: kindColors[kind]} : undefined
   return <figure className={cx('oc-relation-graph', className)}>
-    <svg viewBox={`0 0 ${size} ${size}`} role="group" aria-label={title}>
+    <svg viewBox={viewBox.join(' ')} role="group" aria-label={title}>
       {shown.map((node, index) => <line key={'e' + node.id + index} x1={middle} y1={middle} x2={places[index].x} y2={places[index].y} data-direction={node.direction ?? 'both'} />)}
+      {labels.map(({leader}, index) => leader && <line key={index} className="oc-relation-leader" aria-hidden="true" pointerEvents="none"
+        x1={places[index].x} y1={places[index].y} x2={leader.x} y2={leader.y} />)}
       <circle className="oc-relation-center" cx={middle} cy={middle} r={9} data-kind={center.kind} style={fill(center.kind)}><title>{center.label}</title></circle>
       {shown.map((node, index) => {
-        const {x, y, angle} = places[index], right = Math.cos(angle) >= -0.001, relation = relationText(node)
+        const {x, y} = places[index], relation = relations[index], label = labels[index]
         const name = `${node.label}${relation ? ` · ${relation}` : ''}`
         const body = <>
           <title>{name}</title>
-          <circle cx={x} cy={y} r={6} data-kind={node.kind} style={fill(node.kind)} />
-          <text x={x + (right ? 10 : -10)} y={y + 4} textAnchor={right ? 'start' : 'end'}>{cut(node.label, labelLength)}</text>
+          <circle cx={x} cy={y} r={nodeRadius} data-kind={node.kind} style={fill(node.kind)} />
+          {/* Make the reserved label area clickable even in spaces and between wrapped lines.
+              The layout keeps this box clear of other labels and node circles. */}
+          {node.href && <rect className="oc-relation-hit" aria-hidden="true" fill="transparent"
+            x={label.box.left} y={label.box.top} width={label.box.right - label.box.left} height={label.box.bottom - label.box.top} />}
+          <text className="oc-relation-label" x={label.x} y={label.y} textAnchor={label.anchor} direction="ltr">{label.lines.length === 1 ? label.lines[0]
+            : label.lines.map((line, row) => <tspan key={row} x={label.x} dy={row ? graphLabelLine : 0}>{line}</tspan>)}</text>
         </>
-        const edge = edgeLabels && relation ? <text className="oc-relation-edge" x={(middle + x) / 2} y={(middle + y) / 2} textAnchor="middle" aria-hidden="true">{relation}</text> : null
+        const annotation = edges[index]
+        const edge = annotation && <text className="oc-relation-edge" x={annotation.x} y={annotation.y} textAnchor="middle" aria-hidden="true">{annotation.text}</text>
         return node.href
           ? <a key={node.id + index} href={node.href} className="oc-relation-node" aria-label={name}
             onClick={onNavigate ? event => {

@@ -15,6 +15,13 @@ export interface MapCardProps {
   /** The name of the close button. Default 'Close'. */
   closeLabel?: string
   /**
+   * 0.28.0: the close button floats in the card's corner (`data-floating-close` on the card, `oc-map-card-close-floating` on
+   * the button, the first child) instead of sitting in a header row; no header is drawn without a `title`, so a body with
+   * a heading of its own (a `NameCard`) starts at the top. With a `title` the header holds the title alone. Needs
+   * `onClose`; default false (the close button is in the header row, as before).
+   */
+  floatingClose?: boolean
+  /**
    * In the flow of the page instead of floating over the map: under a phone-wide map the card lies below it
    * (the templates' `.map-card.static`).
    */
@@ -39,18 +46,20 @@ export interface MapCardProps {
  * Not a modal: it does not take the focus; Escape inside it closes. The `.map-card` of ten templates, `FeatureCard`,
  * `.entity-card` and `.glass-panel`.
  */
-export function MapCard({title, headingLevel = 3, onClose, closeLabel = 'Close', static: inFlow, anchor, viewport, options, position = 'bottom-left', id, className, children, footer}: MapCardProps) {
+export function MapCard({title, headingLevel = 3, onClose, closeLabel = 'Close', floatingClose, static: inFlow, anchor, viewport, options, position = 'bottom-left', id, className, children, footer}: MapCardProps) {
   const heading = useId(), Heading = `h${headingLevel}` as 'h3'
   const keys = (event: KeyboardEvent<HTMLElement>) => {if (event.key === 'Escape' && onClose) {event.stopPropagation(); onClose()}}
+  const floating = Boolean(floatingClose && onClose)
   const body = <>
-    {(title || onClose) && <header className="oc-map-card-header">
+    {floating && <MapButton label={closeLabel} className="oc-map-card-close oc-map-card-close-floating" onClick={onClose}>×</MapButton>}
+    {(title || (onClose && !floating)) && <header className="oc-map-card-header">
       {title && <Heading id={heading} className="oc-map-card-title">{title}</Heading>}
-      {onClose && <MapButton label={closeLabel} className="oc-map-card-close" onClick={onClose}>×</MapButton>}
+      {onClose && !floating && <MapButton label={closeLabel} className="oc-map-card-close" onClick={onClose}>×</MapButton>}
     </header>}
     <div className="oc-map-card-body">{children}</div>
     {footer && <footer className="oc-map-card-footer">{footer}</footer>}
   </>
-  const common = {id, className: cx('oc-map-card', className), 'aria-labelledby': title ? heading : undefined, onKeyDown: keys, 'data-static': inFlow ? '' : undefined, 'data-position': anchor ? 'anchored' : position}
+  const common = {id, className: cx('oc-map-card', className), 'aria-labelledby': title ? heading : undefined, onKeyDown: keys, 'data-static': inFlow ? '' : undefined, 'data-floating-close': floating ? '' : undefined, 'data-position': anchor ? 'anchored' : position}
   if (anchor && viewport && !inFlow) return <MapPopup {...common} role="dialog" anchor={anchor} viewport={viewport} options={options}>{body}</MapPopup>
   return <section {...common}>{body}</section>
 }
