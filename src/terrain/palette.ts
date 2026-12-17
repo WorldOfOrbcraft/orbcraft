@@ -70,15 +70,11 @@ export function elevationColor<T extends {[index: number]: number} = number[]>(p
 
 /** `elevationColor` on packed stops (`packElevationPalette`): flat and monomorphic. */
 export function packedElevationColor<T extends {[index: number]: number}>(stops: Float64Array, elevation: number, out: T): T {
-  out[0] = shadedChannel(stops, elevation, 1, 1)
-  out[1] = shadedChannel(stops, elevation, 2, 1)
-  out[2] = shadedChannel(stops, elevation, 3, 1)
+  writePaletteRgb(stops, elevation, 1, out, 0, false)
   return out
 }
 
-/** One channel (1 red, 2 green, 3 blue) of `elevation`'s colour × `shade`: the
- * single interpolation of every TypeScript palette path. Small enough for the JIT
- * to inline into per-pixel loops (JSC kept larger helpers out of line). */
+/** One channel (1 red, 2 green, 3 blue) of `elevation`'s colour × `shade`. */
 export function shadedChannel(stops: Float64Array, elevation: number, channel: number, shade: number): number {
   if (!(elevation > stops[0])) return stops[channel] * shade
   for (let at = 4; at < stops.length; at += 4) {
@@ -92,10 +88,30 @@ export function shadedChannel(stops: Float64Array, elevation: number, channel: n
 /** Colour × `shade`, clamped to 0–255, stored at `out[offset…+2]` and alpha 255.
  * A Uint8ClampedArray rounds half to even (the WASM kernel); a Uint8Array truncates. */
 export function writeShadedElevationColor(stops: Float64Array, elevation: number, shade: number, out: Uint8Array | Uint8ClampedArray, offset: number): void {
-  out[offset] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 1, shade)))
-  out[offset + 1] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 2, shade)))
-  out[offset + 2] = Math.max(0, Math.min(255, shadedChannel(stops, elevation, 3, shade)))
+  writePaletteRgb(stops, elevation, shade, out, offset, !(out instanceof Uint8ClampedArray))
   out[offset + 3] = 255
+}
+
+/** Search for the interval and compute the interpolation weight once for RGB. */
+function writePaletteRgb(stops: Float64Array, elevation: number, shade: number, out: {[index: number]: number}, offset: number, clamp: boolean): void {
+  let end = 0
+  if (elevation > stops[0]) {
+    for (end = 4; end < stops.length && elevation > stops[end]; end += 4) {}
+  }
+  let red: number, green: number, blue: number
+  if (end > 0 && end < stops.length) {
+    const start = end - 4, weight = (elevation - stops[start]) / (stops[end] - stops[start])
+    red = stops[start + 1] + (stops[end + 1] - stops[start + 1]) * weight
+    green = stops[start + 2] + (stops[end + 2] - stops[start + 2]) * weight
+    blue = stops[start + 3] + (stops[end + 3] - stops[start + 3]) * weight
+  } else {
+    const index = end === 0 ? 0 : stops.length - 4
+    red = stops[index + 1]; green = stops[index + 2]; blue = stops[index + 3]
+  }
+  red *= shade; green *= shade; blue *= shade
+  out[offset] = clamp ? Math.max(0, Math.min(255, red)) : red
+  out[offset + 1] = clamp ? Math.max(0, Math.min(255, green)) : green
+  out[offset + 2] = clamp ? Math.max(0, Math.min(255, blue)) : blue
 }
 
 /** Flat `[elevation, r, g, b, …]` stops: the layout of the WASM and GLSL backends. */

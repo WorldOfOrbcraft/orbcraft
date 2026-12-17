@@ -5,6 +5,7 @@ import type {SurfaceLayer} from '../core/scene'
 import {FrameBudget} from '../core/budget'
 import {normalizeCamera} from '../core/projection'
 import {applyCamera, PlanetObject, positionLonLat} from './PlanetObject'
+import {createSurfaceProjector} from './surfaceProjection'
 import type {LonLat} from '../core/types'
 import {resolveQuality} from '../core/quality'
 const EMPTY_LAYERS = [] as const
@@ -31,13 +32,13 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
     scene.add(object)
     let quality = resolveQuality(latest.current.quality), budget = new FrameBudget(Math.min(devicePixelRatio, quality.pixelRatio), Math.min(.75, devicePixelRatio, quality.pixelRatio))
     object.setQuality(quality)
-    const forward = new THREE.Vector3(), projected = new THREE.Vector3()
     let occupied = new Float64Array(0)
     const raycaster = new THREE.Raycaster(), sphere = new THREE.Sphere(new THREE.Vector3(), 1)
     let frame: number | null = null, visible = true, disposed = false, count = 0, previousWidth = 0, previousHeight = 0, previousRatio = 0
     let lastCamera = '', lastCameraDrawEnd = -Infinity
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     let terrain = latest.current.terrain, surface = latest.current.surfaceLayers
+    let previousStyle: ThreeCanvasProps['terrainStyle']
     object.setSurfaceLayers(surface ?? [])
     function invalidate() {if (frame === null && !disposed) frame = requestAnimationFrame(draw)}
     function settle() {
@@ -76,8 +77,14 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
         previousWidth = width; previousHeight = height; previousRatio = budget.ratio
       }
       if (cameraChanged) applyCamera(camera, p.camera)
+      const style = p.terrainStyle
+      if (style !== previousStyle) {
+        object.surface.setTerrainStyle(style && {palette: style.palette,
+          hillshade: style.hillshade ? style.hillshadeStyle ?? true : false, shadeSea: style.shadeSea})
+        previousStyle = style
+      }
       object.updateFrame(p.planet, p.terrain, p.layers ?? EMPTY_LAYERS, p.selection ?? null,
-        p.terrainStyle?.seaLevelM ?? 0, p.terrainStyle?.exaggeration ?? 1, p.lighting ?? true)
+        style?.seaLevelM ?? 0, style?.exaggeration ?? 1, p.lighting ?? true)
       if (terrain !== p.terrain) {terrain = p.terrain; p.onTerrainStatus?.('ready')}
       if (surface !== p.surfaceLayers) {surface = p.surfaceLayers; object.setSurfaceLayers(surface ?? [])}
       object.setLod(p.lod ?? 'sphere'); object.updateLod(camera.position, height)
@@ -85,8 +92,8 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
       labelContext.clearRect(0, 0, width, height); labelContext.font = '12px system-ui'; labelContext.fillStyle = '#fff2d5'
       let labelCount = 0
       if (object.labels.length && quality.labelLimit) {
-        forward.copy(camera.position).normalize()
-        const minDot = 1 / camera.position.length()
+        // Matrices are current after render(): labels hide behind the body and its displaced relief.
+        const projector = createSurfaceProjector(object, camera, {width, height})
         // A 110×20 cell can hold at most one accepted label. Leave a gutter
         // on all sides so the nine neighbour lookups need no edge branches.
         const columns = Math.floor(width / 110) + 3
@@ -95,10 +102,8 @@ export function ThreeCanvas(props: ThreeCanvasProps) {
         occupied.fill(NaN, 0, length)
         labelsLoop: for (const label of object.labels) {
           if (labelCount >= quality.labelLimit) break
-          if (label.position.dot(forward) / label.position.length() <= minDot) continue
-          const position = projected.copy(label.position).project(camera)
-          const x = (position.x + 1) * width / 2, y = (1 - position.y) * height / 2
-          if (x < 0 || x > width || y < 0 || y > height) continue
+          const {x, y, visible: shown} = projector.projectLocal(label.position)
+          if (!shown) continue
           const cell = (Math.floor(y / 20) + 1) * columns + Math.floor(x / 110) + 1
           for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
             const i = 2 * (cell + dy * columns + dx)

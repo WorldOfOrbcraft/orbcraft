@@ -62,6 +62,16 @@ function imageryTexture(grid: ImageryGrid): THREE.DataTexture {
   texture.needsUpdate = true
   return texture
 }
+/** Colours of the GPU terrain; each call replaces the whole style (omitted fields take their defaults). */
+export interface SurfaceTerrainStyle {
+  /** A registered palette name or stops (default 'relief'), coloured by elevation − sea level. */
+  palette?: string | ElevationPalette
+  /** Hillshade (default off); `true` is the relief preset. */
+  hillshade?: boolean | HillshadeStyle
+  /** Hillshade values below sea level too (default false: land only, as `renderTerrain`
+   * and `shadedElevationGrid`). For a body without a sea, set it instead of lowering the sea level. */
+  shadeSea?: boolean
+}
 const emptyGrid: ElevationGrid = {width: 2, height: 2, values: new Float32Array(4), bounds: [-180, -90, 180, 90]}
 const uploadTileSize = 16
 export function createSurfaceMaterial() {
@@ -69,7 +79,7 @@ export function createSurfaceMaterial() {
     terrain: {value: empty}, terrainBox: {value: new THREE.Vector4(-180, -90, 180, 90)}, terrainSize: {value: new THREE.Vector2(2, 2)},
     radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
     terrainStops: {value: Array.from({length: MAX_GPU_PALETTE_STOPS}, () => new THREE.Vector4())}, terrainStopCount: {value: 0},
-    hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0},
+    hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0}, shadeSea: {value: 0},
   }
   for (let i = 0; i < 4; i++) {
     uniforms[`overlay${i}`] = {value: empty}; uniforms[`palette${i}`] = {value: empty}
@@ -104,7 +114,7 @@ export function createSurfaceMaterial() {
     gl_Position=projectionMatrix*modelViewMatrix*vec4(n*r,1.);}
   `, fragmentShader: `
     precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
-    uniform float seaLevel,lighting,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
+    uniform float seaLevel,lighting,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn,shadeSea; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
     uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL}
     // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
     vec3 terrainColor(float e){
@@ -149,7 +159,7 @@ export function createSurfaceMaterial() {
     vec3 q=gridUV(coord,terrainBox,terrainSize);vec4 h=texture2D(terrain,q.xy);
     float elevation=h.r-seaLevel;
     vec3 srgb=terrainColor(elevation);
-    if(hillshadeOn>0.&&elevation>=0.)srgb*=terrainShade(coord,h.r);
+    if(hillshadeOn>0.&&(elevation>=0.||shadeSea>0.))srgb*=terrainShade(coord,h.r);
     // Palettes are sRGB bytes (as on Canvas): shade there, then decode to the linear working space.
     color=mix(baseColor,sRGBTransferEOTF(vec4(min(srgb,1.),1.)).rgb,q.z*step(.999,h.g));
     }
@@ -215,13 +225,14 @@ export function createSurfaceMaterial() {
     }
     return texture
   }
-  function setTerrainStyle(style: {palette?: string | ElevationPalette; hillshade?: boolean | HillshadeStyle} = {}) {
+  function setTerrainStyle(style: SurfaceTerrainStyle = {}) {
     const stops = elevationPalette(style.palette)
     if (stops.length > MAX_GPU_PALETTE_STOPS) throw Error(`The GPU terrain accepts up to ${MAX_GPU_PALETTE_STOPS} palette stops`)
     stops.forEach(([value, [r, g, b]], i) => (uniforms.terrainStops.value as THREE.Vector4[])[i].set(r / 255, g / 255, b / 255, value))
     uniforms.terrainStopCount.value = stops.length
     const hill = style.hillshade === true ? RELIEF_HILLSHADE : style.hillshade || undefined
     uniforms.hillshadeOn.value = +!!hill
+    uniforms.shadeSea.value = +!!style.shadeSea
     if (hill) {uniforms.hillLight.value.set(...hill.light); uniforms.hillClamp.value.set(hill.clamp[0], hill.clamp[1], hill.slope === 'east-west' ? 0 : 1)}
   }
   setTerrainStyle()
@@ -230,7 +241,7 @@ export function createSurfaceMaterial() {
   }
   return {
     material,
-    /** Palette (default 'relief', as on Canvas maps) and hillshade (default off) of the terrain colours. */
+    /** Palette (default 'relief', as on Canvas maps), hillshade (default off) and whether the sea is shaded (default no). */
     setTerrainStyle,
     setTerrain(grid: ElevationGrid | undefined, radiusM: number) {
       const next = grid ?? emptyGrid
