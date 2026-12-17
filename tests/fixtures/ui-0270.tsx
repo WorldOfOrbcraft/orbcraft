@@ -4,6 +4,8 @@ import {Chips, EntryCard, LanguageToggle, Link, navigate, SearchBox, SearchHits,
 import type {SearchHit} from '../../src/react/shell/index'
 import {Drawer, FullscreenButton, LayerToggles, Legend, MapButton, MapCard, MapToolbar, ProjectionSelect, ScaleBar, ZoomControls} from '../../dist/react-map-ui.js'
 import {RelationGraph} from '../../dist/react-graph.js'
+import {NameCard} from '../../dist/react-model.js'
+import modelCss from '../../src/styles/components.css?inline'
 import {CameraView, useMapCameraUrl} from '../../dist/react-camera.js'
 import {createCameraUrl, mapCameras, mountCameraView, planeCameras} from '../../dist/view-interact.js'
 import {equalEarthChoice, mollweideChoice, orthographicChoice, robinsonChoice} from '../../dist/projections-catalog.js'
@@ -120,6 +122,28 @@ function MapLink() {
   </div>
 }
 
-const App = page === 'map' ? MapPage : page === 'link' ? RouterLink : page === 'maplink' ? MapLink : Shell
+function AsyncShell() {
+  const [ready, setReady] = useState(false)
+  const [scale, setScale] = useState(1)
+  const [open, setOpen] = useState(true)
+  const position = params.get('card')
+  const anchored = position === 'anchor'
+  return <SiteShell brand="Atlas" reserveNav nav={ready ? [{to: '/', label: 'Map'}] : undefined}
+    search={<SearchBox hits={ready ? places.slice(0, 1) : places} onSelect={hit => log('pick', hit.id)} />}>
+    <style>{modelCss}</style>
+    <button id="refresh" onMouseDown={e => e.preventDefault()} onClick={() => setReady(true)}>Load navigation</button>
+    <ProjectionSelect choices={[equalEarthChoice, orthographicChoice]} value="equal-earth" hideLabel disabled={!ready} onChange={() => {}} />
+    <ZoomControls onZoom={ratio => setScale(current => current * ratio)} factor={1.6} zoom={scale} limits={{min: 1, max: 1.6}} />
+    <output id="scale">{scale}</output>
+    <div style={{position: 'relative', width: 320, height: 280}}>
+      {open && <MapCard floatingClose static={position === 'static'} onClose={() => setOpen(false)}
+        anchor={anchored ? [140, 130] : undefined} viewport={{width: 320, height: 280}}>
+        <NameCard bare compact showPosition={false} entity={{ref: 'place:lake', type: 'place',
+          name: {en: 'Lake', zh: '湖'}, places: [{kind: 'place', position: [12.5, -3.25], placement: {basis: 'schematic'}}]}} />
+      </MapCard>}
+    </div>
+  </SiteShell>
+}
+const App = page === 'async' ? AsyncShell : page === 'map' ? MapPage : page === 'link' ? RouterLink : page === 'maplink' ? MapLink : Shell
 createRoot(document.getElementById('host-root')!).render(<App />)
 window.ready = true

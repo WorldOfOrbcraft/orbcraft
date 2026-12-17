@@ -106,11 +106,12 @@ export function SearchBox({value, defaultValue = '', onChange, onSubmit, action 
   const [inner, setInner] = useState(defaultValue), [open, setOpen] = useState(false), [active, setActive] = useState(-1)
   const text = value ?? inner, combo = hits !== undefined
   const shown = combo && open && text.trim() !== ''
+  const selected = combo && active >= 0 && active < hits.length ? active : -1
   const set = (next: string) => {setInner(next); setActive(-1); setOpen(true); onChange?.(next)}
   const pick = (hit: SearchHit) => {setOpen(false); setActive(-1); if (onSelect) onSelect(hit); else if (hit.href) navigate(hit.href)}
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (combo && shown && active >= 0 && hits[active]) return pick(hits[active])
+    if (combo && shown && selected >= 0) return pick(hits[selected])
     setOpen(false)
     if (onSubmit) onSubmit(text)
     else navigate(`${action}${action.includes('?') ? '&' : '?'}${new URLSearchParams({[name]: text})}`)
@@ -122,7 +123,10 @@ export function SearchBox({value, defaultValue = '', onChange, onSubmit, action 
       if (!count) return
       event.preventDefault()
       setOpen(true)
-      setActive(now => event.key === 'ArrowDown' ? (now + 1) % count : (now <= 0 ? count : now) - 1)
+      setActive(now => {
+        const current = now < count ? now : -1
+        return event.key === 'ArrowDown' ? (current + 1) % count : (current <= 0 ? count : current) - 1
+      })
     } else if (event.key === 'Escape') {
       if (shown) {event.preventDefault(); setOpen(false); setActive(-1)}
       else if (text) {event.preventDefault(); set(''); setOpen(false)}
@@ -133,9 +137,9 @@ export function SearchBox({value, defaultValue = '', onChange, onSubmit, action 
     <input type="search" name={name} value={text} placeholder={placeholder} aria-label={words.search} autoComplete="off" enterKeyHint="search"
       onChange={event => set(event.currentTarget.value)} onKeyDown={keys} onFocus={() => setOpen(true)}
       {...combo ? {role: 'combobox', 'aria-expanded': shown && (hits.length > 0 || !!empty), 'aria-controls': `${id}-hits`, 'aria-autocomplete': 'list' as const,
-        'aria-activedescendant': shown && active >= 0 ? `${id}-hits-option-${active}` : undefined} : {}} />
+        'aria-activedescendant': shown && selected >= 0 ? `${id}-hits-option-${selected}` : undefined} : {}} />
     {button && <button type="submit">{words.submit}</button>}
     {combo && <span role="status" style={SR_ONLY}>{shown ? words.count(hits.length) : ''}</span>}
-    {shown && <SearchHits id={`${id}-hits`} listbox hits={hits} activeIndex={active} onSelect={hit => pick(hit)} renderHit={renderHit} empty={empty} label={words.search} />}
+    {shown && <SearchHits id={`${id}-hits`} listbox hits={hits} activeIndex={selected} onSelect={hit => pick(hit)} renderHit={renderHit} empty={empty} label={words.search} />}
   </form>
 }

@@ -254,7 +254,9 @@ test('the relation graph: links with full names, a router takes the click, a nod
     // Kinds in their order (people, factions, places) and in the site's colours.
     const colours = await graph.locator('circle[data-kind]').evaluateAll(circles => circles.map(circle => [circle.getAttribute('data-kind'), getComputedStyle(circle).fill]))
     expect(colours).toEqual([['place', 'rgb(79, 122, 94)'], ['person', 'rgb(75, 106, 147)'], ['faction', 'rgb(122, 90, 140)'], ['place', 'rgb(79, 122, 94)'], ['place', 'rgb(79, 122, 94)']])
-    expect(await graph.locator('line').evaluateAll(lines => lines.map(line => line.getAttribute('data-direction')))).toEqual(['both', 'in', 'both', 'both'])
+    expect(await graph.locator('line[data-direction]').evaluateAll(lines => lines.map(line => line.getAttribute('data-direction')))).toEqual(['both', 'in', 'both', 'both'])
+    // The two pole captions have decorative leaders. They must not be announced or intercept link clicks.
+    await expect(graph.locator('line.oc-relation-leader[aria-hidden="true"][pointer-events="none"]:not([data-direction])')).toHaveCount(2)
     await graph.getByRole('link', {name: /House Harkonnen/}).click()
     expect(await logOf(page)).toContainEqual(['navigate', 'c'])
     expect(new URL(page.url()).pathname).toBe('/ui-0270')
