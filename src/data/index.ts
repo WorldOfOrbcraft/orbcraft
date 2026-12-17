@@ -1,9 +1,18 @@
 import type {Bounds} from '../core/types'
-import type {CogOpenOptions, ElevationSource} from './geotiff'
+import {pmtilesSource as openPmtilesSource} from './pmtiles'
+import type {CogOpenOptions, CogTiff, ElevationSource, PmtilesSource} from './cogTypes'
 
-export type {CogOpenOptions, ElevationSource, GridRequest} from './geotiff'
-export * from './pmtiles'
+// The barrel's declarations use structural types, so a host without the optional geotiff or pmtiles peers still
+// type-checks `./data`. `./data/geotiff` and `./data/pmtiles` keep the peers' complete types.
+export type {
+  CogImage, CogOpenOptions, CogRaster, CogRasterBands, CogReadOptions, CogScalarTag, CogVectorTag, CogFileDirectory, CogTiePoint, CogTiff, CogTypedArray, ElevationSource, GridRequest,
+  PmtilesHeader, PmtilesSource, PmtilesTile,
+} from './cogTypes'
 export * from './xyz'
+
+export function pmtilesSource(url: string): PmtilesSource {
+  return openPmtilesSource(url)
+}
 
 export function cogSource(url: string, sample?: number, options?: Omit<CogOpenOptions, 'signal'>): ElevationSource {
   let source: Promise<ElevationSource> | undefined
@@ -14,7 +23,7 @@ export function cogSource(url: string, sample?: number, options?: Omit<CogOpenOp
   }}
 }
 
-export async function openCog(url: string, options?: CogOpenOptions) {
+export async function openCog(url: string, options?: CogOpenOptions): Promise<CogTiff> {
   options?.signal?.throwIfAborted()
   return (await import('./geotiff')).openCog(url, options)
 }

@@ -761,6 +761,8 @@ export interface HttpRangeReaderOptions {
   /** Fixed request settings for this reader. Range and If-Match are managed by the reader. */
   request?: Omit<RequestInit, 'signal' | 'method' | 'body'>
   chunkBytes?: number
+  /** Read whole aligned chunks so overlapping ranges can share fetches and cached bytes. */
+  alignChunks?: boolean
   maxReadBytes?: number
   concurrency?: number
 }
@@ -774,6 +776,7 @@ export class HttpRangeReader {
   private readonly cache: ByteCache<HttpRange>
   private readonly fetcher: import('./stream').FetchRequest
   private readonly chunkBytes: number
+  private readonly alignChunks: boolean
   private readonly maxReadBytes: number
   private readonly concurrency: number
   private readonly version: string | undefined
@@ -803,6 +806,7 @@ export class HttpRangeReader {
       integrity, mode, redirect, referrer, referrerPolicy, this.requireValidator, this.conditional,
     ])
     this.chunkBytes = options.chunkBytes ?? 1_000_000
+    this.alignChunks = options.alignChunks ?? false
     this.maxReadBytes = options.maxReadBytes ?? 32_000_001
     this.concurrency = options.concurrency ?? 3
     if (this.etag !== null && !strongEtag(this.etag)) throw new Error('Expected a strong ETag')
@@ -821,25 +825,32 @@ export class HttpRangeReader {
     const readSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
     try {
       if (this.total !== undefined && start >= this.total) throw new RangeError('HTTP byte range starts beyond EOF')
-      const first = await this.readChunk(start, start + Math.min(end - start, this.chunkBytes - 1), readSignal)
+      const firstOffset = this.alignChunks ? start - start % this.chunkBytes : start
+      const first = await this.readChunk(firstOffset, this.chunkEnd(firstOffset, end), readSignal)
+      if (start >= first.total) throw new RangeError('HTTP byte range starts beyond EOF')
       const last = Math.min(end, first.total - 1)
       const bytes = new Uint8Array(last - start + 1)
-      bytes.set(first.bytes)
+      bytes.set(first.bytes.subarray(start - firstOffset, last - firstOffset + 1))
       let next = first.end + 1
       const workers = Math.min(this.concurrency, Math.ceil((last - first.end) / this.chunkBytes))
       await Promise.all(Array.from({ length: workers }, async () => {
         while (next <= last) {
           const offset = next
-          const chunkEnd = offset + Math.min(last - offset, this.chunkBytes - 1)
-          next = chunkEnd + 1
+          const chunkEnd = this.chunkEnd(offset, last)
+          next = Math.min(chunkEnd, last) + 1
           const chunk = await this.readChunk(offset, chunkEnd, readSignal)
-          bytes.set(chunk.bytes, offset - start)
+          bytes.set(chunk.bytes.subarray(0, last - offset + 1), offset - start)
         }
       }))
       return { bytes, start, end: last, total: first.total, etag: first.etag }
     } finally {
       controller.abort()
     }
+  }
+
+  private chunkEnd(offset: number, end: number): number {
+    const limit = this.alignChunks ? Number.MAX_SAFE_INTEGER : end
+    return offset + Math.min(limit - offset, this.chunkBytes - 1)
   }
 
   private async readChunk(start: number, end: number, signal: AbortSignal): Promise<HttpRange> {
