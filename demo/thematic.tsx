@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {choroplethLayer, flowLayer, greatCircleArcLayer, gridFlowField} from '../src/adapters'
 import {type Camera, type MapSelection} from '../src'
+import {viewGeometry} from '../src/overlays/viewGeometry'
 import {PlanetCanvas} from '../src/react'
 import {ThreeCanvas} from '../src/three'
 import {type ElevationGridView} from '../src/terrain/grid'
@@ -62,7 +63,7 @@ function App() {
         <button onClick={() => {setCamera(initialCamera); setSelection(null)}}>重置视角</button>
       </aside>
       <div className="map-shell">
-        {backend === 'canvas' ? <PlanetCanvas {...scene} projection="equirectangular"/> : <ThreeCanvas {...scene} />}
+        {backend === 'canvas' ? <PlanetCanvas vectorView={viewGeometry} {...scene} projection="equirectangular"/> : <ThreeCanvas {...scene} />}
       </div>
     </section>
     <footer><output aria-live="polite">{label ?? '未选中要素'}</output></footer>

@@ -1,3 +1,5 @@
+export {createCloudIndex, type CloudIndex} from './cloudIndex'
+export {pointCatalogStream, type PointCatalogStreamLevel, type PointCatalogStreamOptions} from './pointCatalog'
 export {encodePointCatalog, decodePointCatalog, pointCatalogLevels, type PointCatalog, type PointCatalogLevel, type PointCatalogEncodeOptions} from './pointCatalog'
 
 /** A retained screen buffer for catalogue points. Coordinates are CSS pixels.
@@ -53,8 +55,19 @@ export interface CloudCluster<T> {
 
 export function createPointCloud<T>() {
   let points: readonly T[] = []
-  let xy = new Float32Array(0), indices = new Uint32Array(0), count = 0
+  let xy = new Float32Array(0), indices = new Uint32Array(0), seen = new Uint8Array(0), count = 0
   function update(items: readonly T[], frame: CloudFrame<T>) {
+    const {width, height, padding = 0, order, project, paint} = frame
+    if (order) {
+      if (seen.length < items.length) seen = new Uint8Array(items.length)
+      else seen.fill(0, 0, items.length)
+      // Check the whole order before changing the displayed buffer or calling paint.
+      for (let k = 0; k < order.length; k++) {
+        const i = order[k]
+        if (!Number.isInteger(i) || i < 0 || i >= items.length || seen[i]) throw new RangeError('Invalid point order')
+        seen[i] = 1
+      }
+    }
     points = items
     count = 0
     if (xy.length !== items.length * 2) {
@@ -62,10 +75,8 @@ export function createPointCloud<T>() {
       indices = new Uint32Array(items.length)
     }
     xy.fill(NaN)
-    const {width, height, padding = 0, order, project, paint} = frame
     for (let k = 0, n = order?.length ?? items.length; k < n; k++) {
       const i = order ? order[k] : k
-      if (!Number.isInteger(i) || i < 0 || i >= items.length || !Number.isNaN(xy[2*i])) throw new RangeError('Invalid point order')
       const p = project(items[i], i)
       if (!p) continue
       const x = p[0], y = p[1]
@@ -182,11 +193,15 @@ function fillCloudRuns<T, K>(ctx: CanvasRenderingContext2D | OffscreenCanvasRend
 export function cloudClusters<T>(cloud: PointCloudView<T>, cellSize: number, options: {minPoints?: number; exclude?: (item: T, index: number) => boolean} = {}):
   {clusters: CloudCluster<T>[]; points: number[]} {
   const visible = cloud.visible, xy = cloud.screen, items = cloud.items
-  const minPoints = Math.max(1, options.minPoints ?? 2), cells = new Map<number, number[]>(), alone: number[] = []
-  if (!(cellSize > 0)) return {clusters: [], points: Array.from(visible).sort((a, b) => a - b)}
+  const minPoints = Math.max(1, options.minPoints ?? 2), cells = new Map<number | string, number[]>(), alone: number[] = []
+  if (!(cellSize > 0) || !Number.isFinite(cellSize)) return {clusters: [], points: Array.from(visible).sort((a, b) => a - b)}
   for (const i of visible) {
     if (options.exclude?.(items[i], i)) {alone.push(i); continue}
-    const key = (Math.floor(xy[2 * i] / cellSize) + 32768) * 65536 + Math.floor(xy[2 * i + 1] / cellSize) + 32768, list = cells.get(key)
+    const cx = Math.floor(xy[2 * i] / cellSize), cy = Math.floor(xy[2 * i + 1] / cellSize)
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) {alone.push(i); continue}
+    const key = cx >= -32768 && cx < 32768 && cy >= -32768 && cy < 32768
+      ? (cx + 32768) * 65536 + cy + 32768 : String(cx) + ',' + String(cy)
+    const list = cells.get(key)
     if (list) list.push(i)
     else cells.set(key, [i])
   }

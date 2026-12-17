@@ -1,5 +1,6 @@
 import {StrictMode, useMemo, useState} from 'react'
 import {createRoot} from 'react-dom/client'
+import {viewGeometry} from '../src/overlays/viewGeometry'
 import {PlanetCanvas} from '../src/react'
 import {surfaceDistanceM, type Camera, type MapSelection, type ProjectionId} from '../src/index'
 import {projectionCatalog, registerExtendedProjections} from '../src/projections'
@@ -35,7 +36,7 @@ function App() {
       </aside>
       <div className="map-shell" id="map">
         <div className="map-title"><span>PELAGOS</span><span>虚构地形 · 非地球数据</span></div>
-        <PlanetCanvas planet={body} camera={camera} projection={projection} onCameraChange={setCamera} terrain={terrainVisible ? terrain : undefined} terrainStyle={terrainStyle} canvasStyle={canvasStyle} layers={layers} selection={selection} onSelect={(next, position) => {setSelection(next); setPicked(position)}} onTerrainStatus={setStatus} style={{width: '100%', height: '100%'}} />
+        <PlanetCanvas vectorView={viewGeometry} planet={body} camera={camera} projection={projection} onCameraChange={setCamera} terrain={terrainVisible ? terrain : undefined} terrainStyle={terrainStyle} canvasStyle={canvasStyle} layers={layers} selection={selection} onSelect={(next, position) => {setSelection(next); setPicked(position)}} onTerrainStatus={setStatus} style={{width: '100%', height: '100%'}} />
         <div className="map-bottom"><span data-testid="camera-readout">{camera.latitude.toFixed(2)}° N / {camera.longitude.toFixed(2)}° E</span><span>{terrainVisible ? `地形 ${status}` : '矢量视图'} · Z {camera.zoom.toFixed(2)}</span></div>
       </div>
     </section>

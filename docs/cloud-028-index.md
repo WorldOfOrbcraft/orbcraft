@@ -1,0 +1,7 @@
+# Cloud index measurement
+
+Run `bun tools/perf/cloud-028-index.ts` from the repository root. The script creates 50,000 seeded points in a 1200 × 800 CSS-pixel frame and performs the same 256 queries against the retained index and `createPointCloud().pick`. It checks every result, including an exact tie and an offscreen query, before timing. Nine samples follow three warmup rounds; query order alternates and the reported times are medians.
+
+On this Windows workspace with Bun 1.4.4, one run measured **2.185 ms to build**, **0.255 ms for 256 indexed picks**, and **58.014 ms for 256 linear picks**. These are measurements of this synthetic distribution, not browser frame times or a general speed guarantee. The calculation excludes projection and rendering; allocation, garbage collection, device, point density, tolerance and query distribution affect results.
+
+Reuse an index for many hover or selection queries on the same projected frame. Rebuild after visibility or coordinates change: the index copies the screen positions and indices, while item objects remain referenced. A single pick can use the cloud's linear scan and avoid the build. At this sample's medians, building is roughly as costly as ten linear picks, but actual break-even varies. The snapshot allocates coordinate and index arrays plus the spatial grid; dense cells and large query radii can increase query work. Rectangle selection also sorts its results and is not timed here.

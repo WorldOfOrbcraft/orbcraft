@@ -39,8 +39,12 @@ export interface AreaLabelOptions<S = unknown> extends Omit<RegionCandidateOptio
   measure: (text: string, item: AreaLabelItem<S>) => readonly [width: number, height: number]
   /** The font the names are drawn in (carried in each label's data). */
   font?: string
-  /** Anchors of an area that has none of its own (default `regionLabelAnchors` of its geometry, kept per geometry object). */
-  anchors?: (item: AreaLabelItem<S>) => readonly RegionLabelAnchor[]
+  /**
+   * Anchors of each area (default: the item's own `anchors`, else `regionLabelAnchors` of its geometry, kept per geometry
+   * object). Returning `undefined` or `null` (0.28.0) means no anchors for this area: its `point` is used instead, and
+   * the geometry is not consulted, so a page can decline per area without branching.
+   */
+  anchors?: (item: AreaLabelItem<S>) => readonly RegionLabelAnchor[] | null | undefined
   /** Options of `regionLabelAnchors` for the default anchors (a seed from the page's data, the number of parts). Kept per geometry and options object. */
   anchorOptions?: RegionAnchorOptions
   /** Shifted copies of each candidate (default `nudgeOffsets`), a list, a function of the size, or false. */

@@ -48,6 +48,8 @@ export interface MapTheme {
   label: {place: LabelTheme; region: LabelTheme; line: LabelTheme}
   point: {
     fill: string
+    /** Optional site-defined marker categories. Keys without an override use fill. */
+    kinds?: Record<string, string>
     /** The ring round a point. */
     stroke: string
     /** The count on a cluster. */
@@ -495,12 +497,12 @@ export function regionColors(theme?: MapThemeSlice | null): RegionColors {
 }
 /**
  * A `fill` for `RegionStyle`: water by the theme's water, everything else by `color(region)` when it gives one, else the
- * theme's land; with `neighbours` each land region is `shade`d by its id so neighbours differ.
+ * theme's land. Set `neighbours: true` to shade land by id, or `'all'` to shade water as well.
  */
-export function regionFill(theme: MapThemeSlice | null | undefined, options: {color?: (region: {id: string; kind?: string}) => string | undefined; neighbours?: boolean} = {}): (region: {id: string; kind?: string}) => string {
+export function regionFill(theme: MapThemeSlice | null | undefined, options: {color?: (region: {id: string; kind?: string}) => string | undefined; neighbours?: boolean | 'all'} = {}): (region: {id: string; kind?: string}) => string {
   const {land, water} = regionColors(theme)
   return region => {
-    if (region.kind === 'water') return water
+    if (region.kind === 'water') return options.neighbours === 'all' ? shade(water, region.id) : water
     const base = options.color?.(region) ?? land
     return options.neighbours ? shade(base, region.id) : base
   }
@@ -522,4 +524,10 @@ export function canvasStyleOf(theme?: MapThemeSlice | null): {ocean: string; gri
 export function pointStyleOf(theme?: MapThemeSlice | null) {
   const p = {...DEFAULT.point, ...theme?.point}
   return {radius: p.radius, selectedRadius: p.selectedRadius, clusterRadius: p.clusterRadius, fill: p.fill, stroke: p.stroke, countColor: p.countColor, font: p.font}
+}
+
+/** Resolve marker categories once for Canvas, SVG and legend swatches. */
+export function pointFill(theme?: MapThemeSlice | null): (kind?: string) => string {
+  const kinds = theme?.point?.kinds, fallback = theme?.point?.fill ?? DEFAULT.point.fill
+  return kind => kind !== undefined && kinds && Object.hasOwn(kinds, kind) ? kinds[kind] ?? fallback : fallback
 }

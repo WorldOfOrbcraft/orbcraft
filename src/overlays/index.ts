@@ -1,7 +1,7 @@
 import type {GeoProjection} from 'd3-geo'
 import type {Pixel, LonLat} from '../core/types'
 import {visiblePointProjector} from '../core/projection'
-import {pointStyleOf, type MapThemeSlice} from './theme'
+import {pointFill, pointStyleOf, type MapThemeSlice} from './theme'
 export * from './layout'
 export * from './dispersal'
 export * from './theme'
@@ -28,11 +28,13 @@ export function projectMapPoints<T extends {position:LonLat}>(projection:GeoProj
   })
 }
 export function clusterMapPoints<T extends XY>(points:readonly T[], options:{cellSize:number;minPoints?:number;exclude?:(p:T)=>boolean;aggregate:(items:T[])=>T}):T[] {
-  if (options.cellSize<=0 || points.length<(options.minPoints??1)) return [...points]
+  if (!(options.cellSize>0) || !Number.isFinite(options.cellSize) || points.length<(options.minPoints??1)) return [...points]
   const buckets = new Map<string,T[]>(), pinned:T[] = []
   for (const point of points) {
-    if (options.exclude?.(point)) {pinned.push(point); continue}
-    const key = Math.floor(point.x/options.cellSize)+','+Math.floor(point.y/options.cellSize)
+    if (options.exclude?.(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {pinned.push(point); continue}
+    const cx = Math.floor(point.x/options.cellSize), cy = Math.floor(point.y/options.cellSize)
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) {pinned.push(point); continue}
+    const key = cx+','+cy
     const items = buckets.get(key)
     if (items) items.push(point)
     else buckets.set(key,[point])
@@ -45,7 +47,7 @@ type Group<T> = MapPointGroup<T>
 /** Points grouped by cells of `cellSize` pixels; each group carries its `members` (0.25.0), so `pickMapPoint` gives them too. */
 export function groupMapPoints<T extends XY & {id:string}>(points:readonly T[], cellSize:number, selected?:string|null):(Group<T> & {members:readonly T[]})[] {
   const ordered = [...points].sort((a,b)=>a.id.localeCompare(b.id)).map(point=>({point,count:1,members:[point] as readonly T[],x:point.x,y:point.y}))
-  if (cellSize<=0) return ordered.filter(item=>item.point.id!==selected).concat(ordered.filter(item=>item.point.id===selected))
+  if (!(cellSize>0) || !Number.isFinite(cellSize)) return ordered.filter(item=>item.point.id!==selected).concat(ordered.filter(item=>item.point.id===selected))
   return clusterMapPoints(ordered,{cellSize,exclude:item=>item.point.id===selected,aggregate:items=>({...items[0],count:items.length,members:items.map(item=>item.point)})})
 }
 type Painter = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -65,10 +67,19 @@ export function drawMapPoints<T extends Circle>(ctx:Painter, points:readonly T[]
   ctx.restore()
 }
 export function drawPointBubbles<T extends XY & {id:string}>(ctx:Painter, groups:readonly Group<T>[], style:{selected?:string|null;radius?:number;selectedRadius?:number;clusterRadius?:number;fill?:string;stroke?:string;countColor?:string;font?:string;
+  /** Select a theme category. Defaults to a string point.kind. Explicit fill takes precedence. */
+  kind?:(point:T)=>string|undefined
   /** A map theme or a part of one (0.27.0): `point` of it gives what the fields above leave out. */
   theme?:MapThemeSlice} = {}) {
   const d=pointStyleOf(style.theme)
-  const points=groups.map(({point,count})=>({...point,count,color:style.fill??d.fill,opacity:1,
+  const byKind = style.theme?.point?.kinds && pointFill(style.theme)
+  const color = (point: T) => {
+    if (style.fill !== undefined) return style.fill
+    if (!byKind) return d.fill
+    if (style.kind) return byKind(style.kind(point))
+    return byKind('kind' in point && typeof point.kind === 'string' ? point.kind : undefined)
+  }
+  const points=groups.map(({point,count})=>({...point,count,color:color(point),opacity:1,
     radius:point.id===style.selected?(style.selectedRadius??d.selectedRadius):count>1?(style.clusterRadius??d.clusterRadius):(style.radius??d.radius)}))
   drawMapPoints(ctx,points,{text:p=>p.count>1?String(p.count):undefined,textColor:style.countColor??d.countColor,font:style.font??d.font,strokeColor:style.stroke??d.stroke})
 }
@@ -81,6 +92,7 @@ export function pickScreenPoint<T extends XY & {radius:number}>(points:readonly 
 }
 /** The topmost group within `radius` pixels; the group as given, so one of `groupMapPoints` carries its `members`. */
 export function pickMapPoint<T extends XY, G extends Group<T> = Group<T>>(groups:readonly G[], [x,y]:Pixel, radius:number):G|null {
+  if (!(radius>=0)) return null
   for(let i=groups.length-1;i>=0;i--) {
     const p=groups[i].point
     if ((x-p.x)**2+(y-p.y)**2<=radius**2) return groups[i]

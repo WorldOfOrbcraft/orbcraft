@@ -2,7 +2,7 @@ import {bindCanvasInteraction} from './canvasInteraction'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createProjection, normalizeCamera} from '../core/projection'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type LonLat, type MapSelection, type Planet, type ProjectionId, type VectorLayer, type ZoomLimits} from '../core/types'
-import {DEFAULT_CANVAS_STYLE, drawVectors, pickVector, type CanvasStyle, type VectorHit} from '../render/vectors'
+import {DEFAULT_CANVAS_STYLE, drawVectors, pickVector, type CanvasStyle, type DrawVectorsOptions, type VectorHit} from '../render/vectors'
 import {useTerrainEngine} from './useTerrainEngine'
 import type {ElevationGrid} from '../terrain/grid'
 import {DEFAULT_TERRAIN_STYLE, renderTerrain, type TerrainStyle} from '../terrain/render'
@@ -21,6 +21,8 @@ export interface PlanetCanvasProps {
   terrain?: ElevationGrid
   terrainStyle?: TerrainStyle
   canvasStyle?: CanvasStyle
+  /** Pass viewGeometry from ./overlays to cull off-screen linework before projecting and picking. */
+  vectorView?: DrawVectorsOptions['view']
   zoomLimits?: ZoomLimits
   selection?: MapSelection | null
   onSelect?: (selection: MapSelection | null, position: LonLat) => void
@@ -71,13 +73,13 @@ export function PlanetCanvas({layers = EMPTY_LAYERS, terrainStyle = DEFAULT_TERR
     const context = canvas.current!.getContext('2d')!
     const projection = createProjection(props.projection, camera.current, viewport)
     const started = performance.now(), quality = resolveQuality(props.quality), ratio = Math.min(window.devicePixelRatio, quality.pixelRatio)
-    hits.current = drawVectors(context, projection, viewport, ratio, layers, hasSurface ? {...canvasStyle, ocean: 'transparent'} : canvasStyle, interacting ? Math.ceil(camera.current.zoom) : null, selection, quality.labelLimit)
+    hits.current = drawVectors(context, projection, viewport, ratio, layers, hasSurface ? {...canvasStyle, ocean: 'transparent'} : canvasStyle, interacting ? Math.ceil(camera.current.zoom) : null, selection, quality.labelLimit, {view: props.vectorView})
     canvas.current!.dataset.camera = JSON.stringify(camera.current)
     canvas.current!.dataset.projection = props.projection
     canvas.current!.dataset.renderCount = String(Number(canvas.current!.dataset.renderCount ?? 0) + 1)
     canvas.current!.dataset.quality = props.quality?.preset ?? 'balanced'
     canvas.current!.dataset.cpuMs = String(performance.now() - started)
-  }, [props.camera, props.projection, props.quality, layers, canvasStyle, selection, viewport, interacting, hasSurface, zoomLimits])
+  }, [props.camera, props.projection, props.quality, props.vectorView, layers, canvasStyle, selection, viewport, interacting, hasSurface, zoomLimits])
   useEffect(() => {
     const quality = resolveQuality(props.quality), ratio = Math.min(window.devicePixelRatio, quality.pixelRatio)
     let refineTimer: ReturnType<typeof setTimeout> | undefined

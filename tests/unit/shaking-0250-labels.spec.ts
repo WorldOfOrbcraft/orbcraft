@@ -38,7 +38,7 @@ test('markers, the label set, lines in degrees, cloud classes and catalogues, pa
   expect(set).not.toContain('curvedLineLabelCandidates')
   for (const symbols of [['createPointCloud']]) {
     const code = await bundle('./overlays/cloud', symbols)
-    for (const name of ['fillCloudClasses', 'cloudClusters', 'encodePointCatalog', 'decodePointCatalog', 'pointCatalogLevels']) expect(code).not.toContain(name)
+    for (const name of ['createCloudIndex', 'screenGrid', 'fillCloudClasses', 'cloudClusters', 'encodePointCatalog', 'decodePointCatalog', 'pointCatalogLevels']) expect(code).not.toContain(name)
   }
   expect(await bundle('./overlays/cloud', ['decodePointCatalog'])).not.toContain('encodePointCatalog')
   for (const symbols of [['WorkerRpc'], ['serveWorkerRpc'], ['LatestFrameScheduler']]) {

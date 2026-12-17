@@ -1,5 +1,6 @@
 import {StrictMode, useEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
+import {viewGeometry} from '../src/overlays/viewGeometry'
 import {PlanetCanvas} from '../src/react'
 import {ThreeCanvas} from '../src/three'
 import {resolveQuality, type QualityOptions, type QualityPreset, type LonLat, type MapSelection, type ProjectionId, type SurfaceLayer} from '../src/index'
@@ -183,7 +184,7 @@ function Studio() {
       <details><summary>保存与加载</summary><button onClick={() => {const url = URL.createObjectURL(new Blob([encodeProject({...project, settings: {backend: backend as 'three' | 'canvas', projection, lod, seaLevelM: seaLevel, exaggeration, seed, scalar, classes, timeMyr: time, drift, quality}})], {type: 'application/json'})); const a = document.createElement('a'); a.href = url; a.download = `${project.planet.id}.orbcraft.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)}}>下载项目</button><button onClick={() => file.current!.click()}>打开项目</button><input ref={file} hidden type="file" accept=".json" aria-label="项目文件" onChange={async e => {try {const file = e.target.files?.[0]; if (!file) return; const next = decodeProject(await file.text()); restore(next); setMessage('项目已加载')} catch (error) {setMessage(String(error))}}} /><textarea aria-label="世界设定笔记" value={project.notes} onChange={e => setProject(current => ({...current, notes: e.target.value}))} /></details>
       <a href="/engines.html">外部引擎与组合示例 ↗</a>
       <a href="/thematic.html">分级设色、航线与流场 ↗</a>
-    </aside><div className="map-shell"><div className="map-title"><span>{project.name}</span><span>{backend === 'three' ? 'WEBGL2' : projection}</span></div>{backend === 'three' ? <ThreeCanvas {...common} lod={lod} /> : <PlanetCanvas {...common} projection={projection} />}<div className="map-bottom"><span>经度 {project.camera.longitude.toFixed(2)} · 纬度 {project.camera.latitude.toFixed(2)}</span><span>{selection?.featureId ?? '点击选择 / 绘制'}</span></div></div></section>
+    </aside><div className="map-shell"><div className="map-title"><span>{project.name}</span><span>{backend === 'three' ? 'WEBGL2' : projection}</span></div>{backend === 'three' ? <ThreeCanvas {...common} lod={lod} /> : <PlanetCanvas vectorView={viewGeometry} {...common} projection={projection} />}<div className="map-bottom"><span>经度 {project.camera.longitude.toFixed(2)} · 纬度 {project.camera.latitude.toFixed(2)}</span><span>{selection?.featureId ?? '点击选择 / 绘制'}</span></div></div></section>
     <footer><output role="status">{message || '切换后端保留星球、地形、图层和相机状态。'}</output><span>AUTHOR SETTINGS · NOT OBSERVATIONS</span></footer>
   </main>
 }

@@ -15,7 +15,7 @@ export {fitCamera} from './fit'
 export {stateCameras} from './mapCameras'
 export {stateGestures, type StateGestureState} from './stateGestures'
 export {formatCamera, parseCamera, cameraFromQuery, withCameraQuery, createCameraUrl, mapCameraFromQuery, withMapCameraQuery, createMapCameraUrl, type CameraQueryOptions, type CameraUrlOptions, type CameraUrl, type MapCameraUrlOptions, type MapCameraLink, type MapCameraUrl} from './cameraQuery'
-export {zoomLevels, type ZoomLevels, type ZoomLevelsOptions, type LevelTracker} from './zoomLevels'
+export {zoomLevels, type ZoomLevels, type ZoomLevelsOptions, type LevelTracker, type LevelHoldOptions} from './zoomLevels'
 export {viewExtent, inViewExtent, longitudeInExtent, type ViewExtent, type ViewExtentOptions, type ViewExtentProjection} from './extent'
 export {createDrawMarker, afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
 export interface MapViewState extends StateGestureState {
