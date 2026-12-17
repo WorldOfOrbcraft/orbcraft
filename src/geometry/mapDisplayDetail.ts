@@ -2,7 +2,7 @@
 import type { GeoPermissibleObjects } from 'd3-geo'
 import { geoArea } from 'd3-geo'
 import type { GeoJsonObject, FeatureCollection, Feature, Geometry, Position } from 'geojson'
-import { douglasPeuckerWeights, keptPoints, maskOfWeights } from './simplify'
+import { keptPoints, maskOfWeights, sphericalDouglasPeuckerWeights } from './simplify'
 
 const cache = new WeakMap<GeoPermissibleObjects, Map<number, GeoPermissibleObjects>>()
 
@@ -16,13 +16,16 @@ function smallRing(ring: Position[]): boolean {
   return small
 }
 
-// Douglas–Peucker in geographic degrees, conservatively weighted at the equator.
+// Douglas–Peucker in geographic degrees, conservatively weighted at the equator. Since 0.28 a point is measured from
+// the great-circle arc d3 draws in its place (`sphericalDouglasPeuckerWeights`), not from the planar chord in degrees:
+// a parallel no longer collapses to a great circle bowing to the pole, nor a line of more than 180° of longitude to its
+// two ends, which d3 joins the short way round across the antimeridian (docs/geometry-028.md).
 // Keep seam vertices: simplifying across an antimeridian split changes topology.
 function line(points: Position[], tolerance: number): Position[] {
   if (points.length <= 4) return points
   // The Douglas–Peucker weights of a source ring serve every zoom level: each level only thresholds them.
   let weights = ringWeights.get(points)
-  if (!weights) ringWeights.set(points, weights = douglasPeuckerWeights(points, {keep: i => Math.abs(points[i][0]) >= 179.999}))
+  if (!weights) ringWeights.set(points, weights = sphericalDouglasPeuckerWeights(points, {keep: i => Math.abs(points[i][0]) >= 179.999}))
   const result = keptPoints(points, maskOfWeights(weights, tolerance))
   if (result === points) return points
   const closed = points[0][0] === points.at(-1)![0] && points[0][1] === points.at(-1)![1]
@@ -57,6 +60,8 @@ function geometry(source: Geometry, tolerance: number): Geometry {
 }
 
 /** Cached display geometry only; full source detail returns when interaction ends. */
+export function mapDisplayDetail(source: Geometry, zoom: number): Geometry
+export function mapDisplayDetail(source: GeoPermissibleObjects, zoom: number): GeoPermissibleObjects
 export function mapDisplayDetail(source: GeoPermissibleObjects, zoom: number): GeoPermissibleObjects {
   const level = Math.ceil(zoom)
   const entries = cache.get(source) ?? new Map<number, GeoPermissibleObjects>()
