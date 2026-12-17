@@ -1,5 +1,6 @@
 import {Worker} from 'node:worker_threads'
 import {availableParallelism} from 'node:os'
+import {raceAbort} from '../data/concurrency'
 import {createRenderer} from './render'
 import {png} from './png'
 import {builtinPlugins} from './plugins'
@@ -21,6 +22,8 @@ export interface FrameOptions {
   buffers?: number
   /** Also encode each frame as PNG (`bytes`), on the worker that rendered it. */
   encode?: 'png'
+  /** Cancel pending frame requests and stop background workers. */
+  signal?: AbortSignal
 }
 export interface RenderedFrame {
   index: number
@@ -31,7 +34,7 @@ export interface RenderedFrame {
   release(): void
 }
 
-/** Workers can only rebuild built-in cameras and materials; custom plugins hold functions. */
+/** Workers rebuild the camera. Materials are already baked into the prepared scene. */
 export function canThread(scene: Production) {
   const plugins = scene.plugins
   if (!plugins || plugins === builtinPlugins) return true
@@ -52,68 +55,115 @@ function workerUrl() {
  * Output is byte-identical for any thread count.
  */
 export async function* renderFrames(scene: Production, count: number, options: FrameOptions = {}): AsyncGenerator<RenderedFrame> {
+  const {signal} = options
+  signal?.throwIfAborted()
+  if (!Number.isSafeInteger(count)) throw new RangeError('Frame count must be a safe integer')
+  if (count <= 0) return
+  for (const key of ['threads', 'depth', 'buffers'] as const) {
+    const value = options[key]
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(key + ' must be a non-negative integer')
+  }
   const width = options.width ?? scene.settings.width, height = options.height ?? scene.settings.height
   const size = width*height*4
   const requested = options.threads ?? Math.min(8, Math.max(1, availableParallelism()-1))
-  const threads = canThread(scene) ? Math.max(0, Math.min(requested, count)) : 0
+  const threads = canThread(scene) ? Math.min(requested, count) : 0
   const manual = options.manualRelease ?? false
+  let wake: (() => void) | undefined
+  const notify = () => { const pending = wake; wake = undefined; pending?.() }
+  const wait = () => raceAbort(new Promise<void>(resolve => { wake = resolve }), signal)
   if (threads <= 1) {
     const renderer = createRenderer(scene,width,height)
-    const free = Array.from({length: Math.max(1, options.buffers ?? 3)}, () => new Uint8ClampedArray(size))
-    let wait: (() => void) | undefined
-    for (let i = 0; i < count; i++) {
-      while (!free.length) await new Promise<void>(resolve => { wait = resolve })
-      const frame = free.pop()!
-      renderer.renderInto(frame,i)
-      const bytes = options.encode === 'png' ? png(width,height,frame) : undefined
-      let released = false
-      const release = () => {
-        if (released) return
-        released = true
-        free.push(frame)
-        const w = wait; wait = undefined; w?.()
+    const limit = Math.max(1, options.buffers ?? 3)
+    const free: Uint8ClampedArray[] = []
+    let allocated = 0, stopped = false
+    try {
+      for (let i = 0; i < count; i++) {
+        signal?.throwIfAborted()
+        while (!free.length && allocated >= limit) await wait()
+        signal?.throwIfAborted()
+        let frame = free.pop()
+        if (!frame) {
+          frame = new Uint8ClampedArray(size)
+          allocated++
+        }
+        const pixels = frame
+        renderer.renderInto(pixels,i)
+        const bytes = options.encode === 'png' ? png(width,height,pixels) : undefined
+        let released = false
+        const release = () => {
+          if (released || stopped) return
+          released = true
+          free.push(pixels)
+          notify()
+        }
+        yield {index: i, pixels, bytes, release}
+        if (!manual) release()
       }
-      yield {index: i, pixels: frame, bytes, release}
-      if (!manual) release()
+    } finally {
+      stopped = true
+      free.length = 0
+      notify()
     }
     return
   }
   const {plugins: _, ...portable} = scene
-  const workers = Array.from({length: threads}, () => new Worker(workerUrl(), {workerData: {scene: portable, width, height, encode: options.encode}}))
+  const workers: Worker[] = []
   const depth = Math.max(1, options.depth ?? 2)
-  const free: ArrayBuffer[] = Array.from({length: threads*depth+2}, () => new ArrayBuffer(size))
+  const free: ArrayBuffer[] = Array.from({length: Math.min(count, threads*depth+2)}, () => new ArrayBuffer(size))
   const done = new Map<number, {buffer: ArrayBuffer, bytes?: Uint8Array}>()
-  let next = 0, failure: unknown, wake: (() => void) | undefined
-  const notify = () => { const w = wake; wake = undefined; w?.() }
+  let next = 0, failure: unknown, stopped = false
+  const pending = new Map<Worker, number>()
+  let stopping: Promise<number[]> | undefined
+  const stop = () => {
+    if (stopping) return stopping
+    stopped = true
+    free.length = 0
+    done.clear()
+    notify()
+    return stopping = Promise.all(workers.map(worker => worker.terminate()))
+  }
+  const abort = () => { void stop().catch(() => {}) }
   const dispatch = (worker: Worker) => {
+    if (stopped || signal?.aborted || failure) return
     while (next < count && free.length && pending.get(worker)! < depth) {
       const buffer = free.pop()!
       pending.set(worker, pending.get(worker)!+1)
       worker.postMessage({frame: next++, buffer},[buffer])
     }
   }
-  const pending = new Map(workers.map(w => [w, 0]))
-  for (const worker of workers) {
-    worker.on('message', ({frame, buffer, bytes}: {frame: number, buffer: ArrayBuffer, bytes?: Uint8Array}) => {
-      pending.set(worker, pending.get(worker)!-1)
-      done.set(frame, {buffer, bytes})
-      notify()
-    })
-    worker.on('error', error => { failure = error; notify() })
-  }
+  signal?.addEventListener('abort', abort, {once: true})
   try {
+    for (let i = 0; i < threads; i++) {
+      const worker = new Worker(workerUrl(), {workerData: {scene: portable, width, height, encode: options.encode}})
+      workers.push(worker)
+      pending.set(worker, 0)
+      worker.on('message', ({frame, buffer, bytes}: {frame: number, buffer: ArrayBuffer, bytes?: Uint8Array}) => {
+        if (stopped) return
+        pending.set(worker, pending.get(worker)!-1)
+        done.set(frame, {buffer, bytes})
+        notify()
+      })
+      worker.on('error', error => { failure = error; notify() })
+      worker.on('exit', code => {
+        if (stopped) return
+        failure ??= new Error(`Frame worker exited unexpectedly (${code})`)
+        notify()
+      })
+    }
     workers.forEach(dispatch)
     for (let i = 0; i < count; i++) {
+      signal?.throwIfAborted()
       while (!done.has(i)) {
         if (failure) throw failure
         workers.forEach(dispatch)
-        await new Promise<void>(resolve => { wake = resolve })
+        await wait()
       }
+      signal?.throwIfAborted()
       const {buffer, bytes} = done.get(i)!
       done.delete(i)
       let released = false
       const release = () => {
-        if (released) return
+        if (released || stopped) return
         released = true
         free.push(buffer)
         workers.forEach(dispatch)
@@ -122,6 +172,7 @@ export async function* renderFrames(scene: Production, count: number, options: F
       if (!manual) release()
     }
   } finally {
-    await Promise.all(workers.map(w => w.terminate()))
+    signal?.removeEventListener('abort', abort)
+    await stop()
   }
 }

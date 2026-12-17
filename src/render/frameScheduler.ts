@@ -4,7 +4,7 @@ export type FrameDiagnostic = {
 }
 
 export {WorkerSceneDecoder, WorkerSceneEncoder, retainedWorkerSceneLimit} from './sceneCache'
-export type {WorkerSceneCacheOptions, WorkerSceneUpdate} from './sceneCache'
+export type {WorkerSceneCacheOptions, WorkerSceneUpdate, WorkerScenePatch} from './sceneCache'
 export {WorkerRpc, WorkerPool, LatestRequestGate, serveWorkerRpc} from './workerRpc'
 export {packCoordinates, unpackCoordinates, isPackedCoordinates, coordinateTransfer} from './workerTransfer'
 export type {PackedCoordinates, PackCoordinatesOptions, CoordinateTransfer} from './workerTransfer'
@@ -85,7 +85,7 @@ export class NewestResultGate {
 export class LatestFrameScheduler<Request, Response, Progress = never> {
   private sequence = 0
   private pending: {id: number; request: Request} | undefined
-  private running: {id: number; request: Request} | undefined
+  private running: {id: number; request: Request; aborted?: boolean} | undefined
   private latest: {request: Request} | undefined
   private cancelled = false
   private disposed = false
@@ -105,14 +105,14 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     }
     this.options.diagnose?.({type: 'requested', id})
     if (this.options.preempt && this.running) {
-      const superseded = this.running.id
+      const running = this.running
       this.running = undefined
-      this.options.diagnose?.({type: 'replaced', id: superseded})
+      this.options.diagnose?.({type: 'replaced', id: running.id})
       if (this.options.abortAfterSend) {
-        try { this.send() } finally { this.options.abort?.(superseded) }
+        try { this.send() } finally { this.abort(running) }
         return
       }
-      this.options.abort?.(superseded)
+      this.abort(running)
     }
     this.send()
   }
@@ -128,14 +128,17 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     const current = !this.pending && !this.cancelled
     const request = this.running.request
     this.running = undefined
-    // A failure reply (e.g. an error message to show) is presented only when it is current.
-    if (response !== undefined) {
-      if (current) this.options.present(response, request, id)
-      else this.options.discard?.(response)
-    }
+    // An error handler can immediately retry the same request.
     if (!this.pending) this.latest = undefined
-    this.options.diagnose?.({type: 'discarded', id})
-    this.send()
+    try {
+      if (response !== undefined) {
+        if (current) this.options.present(response, request, id)
+        else this.options.discard?.(response)
+      }
+      this.options.diagnose?.({type: 'discarded', id})
+    } finally {
+      this.send()
+    }
     return current
   }
 
@@ -173,6 +176,9 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
       this.options.diagnose?.({type: 'discarded', id})
       return
     }
+    // Retire before calling the host, which may synchronously request the next frame.
+    // Otherwise a preempting request can be aborted or cleared on return.
+    this.running = undefined
     try {
       if (!this.cancelled && (!this.pending || this.options.canPresent?.(current.request, this.pending.request))) {
         this.options.present(response, current.request, id)
@@ -182,7 +188,6 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
         this.options.diagnose?.({type: 'discarded', id})
       }
     } finally {
-      this.running = undefined
       this.send()
     }
   }
@@ -191,23 +196,31 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
    * `abortOnCancel` for this call. */
   cancel(options: {abort?: boolean} = {}): void {
     const dropped = this.pending
+    const running = this.running, alreadyCancelled = this.cancelled
     this.pending = undefined
+    this.latest = undefined
+    // Some endpoints synchronously complete the aborted request.
+    this.cancelled = true
     if (dropped) {
       this.options.diagnose?.({type: 'cancelled', id: dropped.id})
       this.options.replaced?.(dropped.request, dropped.id)
     }
-    this.latest = undefined
-    if (this.running && !this.cancelled) {
-      this.options.diagnose?.({type: 'cancelled', id: this.running.id})
-      if (options.abort ?? this.options.abortOnCancel) this.options.abort?.(this.running.id)
+    if (running) {
+      if (!alreadyCancelled) this.options.diagnose?.({type: 'cancelled', id: running.id})
+      if (options.abort ?? this.options.abortOnCancel) this.abort(running)
     }
-    this.cancelled = true
   }
 
   dispose(): void {
     this.disposed = true
     this.cancel()
     this.running = undefined
+  }
+
+  private abort(frame: {id: number; aborted?: boolean}): void {
+    if (frame.aborted) return
+    frame.aborted = true
+    this.options.abort?.(frame.id)
   }
 
   private send(): void {
@@ -220,7 +233,7 @@ export class LatestFrameScheduler<Request, Response, Progress = never> {
     try {
       this.options.send(frame.id, frame.request)
     } catch (error) {
-      this.running = undefined
+      if (this.running === frame) this.fail(frame.id)
       throw error
     }
   }
