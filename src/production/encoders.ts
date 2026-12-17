@@ -1,5 +1,5 @@
-import {spawn, execFile} from 'node:child_process'
-import {once} from 'node:events'
+import {execFile} from 'node:child_process'
+import {encodeCpuFrames, mp4Args, x264Args} from './ffmpeg'
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs'
 import {dirname, join} from 'node:path'
 import {crc32} from 'node:zlib'
@@ -30,7 +30,7 @@ export interface EncoderOptions {
 }
 
 const videoArgs: Record<VideoEncoder,string[]> = {
-  libx264: ['-c:v','libx264','-crf','17','-pix_fmt','yuv420p'],
+  libx264: x264Args,
   h264_nvenc: ['-c:v','h264_nvenc','-preset','p5','-tune','hq','-rc','vbr','-cq','19','-b:v','0','-pix_fmt','yuv420p'],
   hevc_nvenc: ['-c:v','hevc_nvenc','-preset','p5','-tune','hq','-rc','vbr','-cq','21','-b:v','0','-pix_fmt','yuv420p','-tag:v','hvc1'],
   av1_nvenc: ['-c:v','av1_nvenc','-preset','p5','-rc','vbr','-cq','28','-b:v','0','-pix_fmt','yuv420p'],
@@ -84,27 +84,7 @@ function transparent(scene: Production): Production {
 async function pipeFrames(scene: Production, args: string[], path: string, options: EncoderOptions, single = false) {
   // lib-gpu-0230 mount point: the native renderer writes into FFmpeg's stdin itself.
   if (options.gpu !== 'cpu' && await encodeNative(scene,path,args,{single,ffmpeg:options.ffmpeg})) return
-  const {width,height,fps} = scene.settings
-  const child = spawn(options.ffmpeg ?? 'ffmpeg',['-v','error','-n','-f','rawvideo','-pix_fmt','rgba','-s',width+'x'+height,
-    '-r',String(fps),'-i','pipe:0','-an',...args,path],{stdio:['pipe','ignore','inherit'],windowsHide:true})
-  const closed = once(child,'close')
-  let broken: Error | undefined
-  child.stdin.on('error',error => { broken = error })
-  const frames = renderFrames(scene,single ? 1 : frameCount(scene.settings),{threads: options.threads, manualRelease: true})
-  try {
-    for await (const frame of frames) {
-      if (broken) throw broken
-      const chunk = Buffer.from(frame.pixels.buffer,frame.pixels.byteOffset,frame.pixels.byteLength)
-      if (!child.stdin.write(chunk,() => frame.release())) await Promise.race([once(child.stdin,'drain'),closed])
-    }
-    child.stdin.end()
-    const [code] = await closed
-    if (code !== 0) throw Error('FFmpeg failed for '+path)
-  } catch (error) {
-    child.kill()
-    await frames.return(undefined)
-    throw error
-  }
+  await encodeCpuFrames(scene, args, path, options, single)
 }
 
 function ffmpeg(filename: string, codec: (o: EncoderOptions) => string[] | Promise<string[]>, options: EncoderOptions,
@@ -155,7 +135,7 @@ export function createBuiltins(options: EncoderOptions = {}) {
         return metadata
       },
     },
-    mp4: ffmpeg('planet.mp4',async o => [...videoArgs[await pickEncoder(o.video,ff)],'-movflags','+faststart'],options,
+    mp4: ffmpeg('planet.mp4',async o => mp4Args(videoArgs[await pickEncoder(o.video,ff)]),options,
       {details: async o => ({encoder: await pickEncoder(o.video,ff)})}),
     webm: ffmpeg('planet.webm',() => ['-c:v','libvpx-vp9','-crf','28','-b:v','0','-pix_fmt','yuv420p','-row-mt','1','-cpu-used','4'],options),
     webp: ffmpeg('planet.webp',() => ['-frames:v','1','-c:v','libwebp','-lossless','1'],options,{single:true}),

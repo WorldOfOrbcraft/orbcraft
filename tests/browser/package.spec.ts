@@ -23,6 +23,14 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     }
     await install()
     const packageDir = join(root, 'node_modules/@dajiaohuang/orbcraft')
+    const agentCli = join(packageDir, 'scripts/agent.mjs')
+    const exampleFile = join(packageDir, 'docs/examples/agent-session.jsonl')
+    for (const runtime of ['node', process.execPath]) {
+      const data = execFileSync(runtime, [agentCli, 'batch', exampleFile], {cwd: root, encoding: 'utf8'})
+        .trim().split('\n').map(line => JSON.parse(line))
+      assert.ok(data.length > 0 && data.every(reply => reply.ok))
+      assert.equal(data.at(-1).scene.seed, 31)
+    }
     const pkg: {exports: Record<string, {types: string; import: string}>} = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'))
     // `./projections/*` stands for each projection of the catalogue; two of them are tried here.
     const ids = ['azimuthal-equal-area', 'mollweide']
@@ -34,12 +42,12 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     // The style sheets (0.27.0): `./styles/*` maps to `dist/styles/*`, which `sideEffects: ["*.css"]` keeps when a site imports them.
     expect(pkg.exports['./styles/*']).toBe('./dist/styles/*')
     for (const file of ['tokens', 'base', 'components', 'themes/parchment', 'themes/dark-scientific', 'themes/dark-terrain', 'themes/star-chart', 'themes/print']) await access(join(packageDir, 'dist/styles', file + '.css'))
-    for (const dep of ['react', 'three', 'itowns']) {
+    for (const dep of ['react', 'three', 'itowns', '3d-tiles-renderer', 'geotiff']) {
       await assert.rejects(access(join(root, 'node_modules', dep)), {code: 'ENOENT'})
     }
     // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
     // entry has to be placed in one of these lists.
-    const bare = ['graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'worlds', 'editor/check',
+    const bare = ['integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'worlds', 'editor/check',
       'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/seed-distance',
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
@@ -47,10 +55,23 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
       'production/webgpu', 'production/webcodecs', 'production/light', 'production/wgpu',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
-      'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda']
+      'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
-    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'data/geotiff', 'procedural']
-    const withTiles = ['integrations', 'integrations/tiles']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural']
+    const withTiles = ['integrations/tiles']
+    // Vite resolves even lazy chunks before tree shaking. A bare host must be able to use
+    // these public entries without pulling in the optional TIFF and 3D Tiles engines.
+    await writeFile(join(root, 'bare.js'), [
+      "import {xyzSource} from '@dajiaohuang/orbcraft/data'",
+      "import {mountMapLibre} from '@dajiaohuang/orbcraft/integrations'",
+      "import {KOPPEN_COLORS} from '@dajiaohuang/orbcraft/simulation/solvers'",
+      "import {hillshadeGrid} from '@dajiaohuang/orbcraft/terrain/shade'",
+      'globalThis.orbcraft = [xyzSource, mountMapLibre, KOPPEN_COLORS, hillshadeGrid]',
+    ].join('\n'))
+    await build({root, configFile: false, logLevel: 'error', build: {target: 'esnext',
+      outDir: 'dist-bare', rollupOptions: {input: join(root, 'bare.js')}}})
+    const bareFiles = await readdir(join(root, 'dist-bare'), {recursive: true})
+    expect(bareFiles.filter(name => /compute\.worker|terrain\.worker|hillshadeBinary/.test(name))).toEqual([])
     expect(Object.keys(pkg.exports).filter(name => name !== '.' && name !== './styles/*').map(name => name.slice(2)).sort())
       .toEqual([...bare, ...withThree, ...withReact, ...withTiles].sort())
     const importSubpaths = (runtime: string, paths: string[]) => execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e',
@@ -94,6 +115,13 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     await writeFile(join(root, 'consumer.mts'), [
       "import {wrapLongitude} from '@dajiaohuang/orbcraft'",
       "import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'",
+      "import {createOrbcraftAgent} from '@dajiaohuang/orbcraft/agent'",
+      "const ok: boolean = (await createOrbcraftAgent().call('eval', {scene: {seed: 31}})).ok",
+      "import {xyzSource} from '@dajiaohuang/orbcraft/data'",
+      "import {mountMapLibre} from '@dajiaohuang/orbcraft/integrations'",
+      "import {KOPPEN_COLORS} from '@dajiaohuang/orbcraft/simulation/solvers'",
+      "import {hillshadeGrid} from '@dajiaohuang/orbcraft/terrain/shade'",
+      "void [xyzSource, mountMapLibre, KOPPEN_COLORS, hillshadeGrid]",
       "const lon: number = wrapLongitude(190)",
       "void createGraphKernel",
     ].join('\n'))
@@ -133,5 +161,60 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
   } finally {
     await server?.close()
     await rm(root, {recursive: true, force: true, maxRetries: 3})
+  }
+})
+
+test('portable agent works offline without the main package, dependencies or browser', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orbcraft standalone '))
+  try {
+    const archive = join(process.cwd(), 'artifacts/orbcraft-agent.tgz')
+    execFileSync('tar', ['-xzf', archive, '-C', root], {windowsHide: true})
+    const cwd = join(root, 'package')
+    const pkg = JSON.parse(await readFile(join(cwd, 'package.json'), 'utf8'))
+    assert.equal(pkg.dependencies, undefined)
+    assert.equal(pkg.peerDependencies, undefined)
+    assert.ok((await readFile(join(cwd, 'dist/THIRD-PARTY.md'), 'utf8')).includes('d3-geo'))
+    const cli = pkg.bin['orbcraft-agent']
+    const example = JSON.parse(execFileSync('node', [cli, 'eval', 'docs/examples/agent-planet.json', '--dir', 'outputs'],
+      {cwd, windowsHide: true, encoding: 'utf8', timeout: 10_000}))
+    assert.equal(example.ok, true)
+    const folder = join(cwd, 'outputs', 'ice-31')
+    assert.deepEqual((await readdir(folder)).sort(), ['height.png', 'manifest.json', 'planet.glb', 'planet.png'])
+    const receipt = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))
+    assert.equal(receipt.scene.longitude, 75)
+    assert.equal(receipt.summary.data, 'illustrative')
+    const scene = {seed: 31, segments: 16, width: 64, height: 64, fps: 4, seconds: .5}
+    const script = join(process.cwd(), 'scripts/agent.mjs')
+    const commands = [
+      {op: 'eval', scene, preview: 'quad'},
+      {op: 'inspect', at: [42, 12]},
+      {op: 'eval', kind: 'map', scene: {lines: [{id: 'seam', points: [[170, 0], [-170, 0]]}]}, preview: 'single'},
+      {op: 'eval', kind: 'hex', scene: {offset: 'even-q', start: [3, 2]}, preview: 'single'},
+    ]
+    const input = commands.map(c => JSON.stringify(c)).join('\n')
+    const env = {...process.env, NODE_PATH: ''}
+    const run = (runtime: string, entry: string, cmd: string, input: string) =>
+      execFileSync(runtime, [entry, cmd], {encoding: 'utf8', windowsHide: true, input, env, cwd, timeout: 25_000})
+    let video = true
+    try {execFileSync('ffmpeg', ['-version'], {windowsHide: true, stdio: 'ignore'})} catch {video = false}
+    for (const [suffix, runtime] of [['node', 'node'], ['bun', process.execPath]]) {
+      const replies = run(runtime, cli, 'batch', input)
+      assert.equal(replies, run(runtime, script, 'batch', input))
+      assert.ok(replies.trim().split('\n').every(line => JSON.parse(line).ok))
+      const request = {jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+        protocolVersion: '2025-11-25', clientInfo: {name: 'test', version: '1'}, capabilities: {},
+      }}
+      const mcp = run(runtime, cli, 'mcp', [request, {jsonrpc: '2.0', id: 2, method: 'tools/list'}].map(r => JSON.stringify(r)).join('\n'))
+      assert.equal(JSON.parse(mcp.split('\n')[1]).result.tools.length, 4)
+      const out = ['png', 'quad', 'glb', 'obj', 'stl', 'height']
+      if (video) out.push('mp4')
+      const response = JSON.parse(run(runtime, cli, 'eval', JSON.stringify({scene, name: suffix, out})))
+      assert.equal(response.ok, true)
+      const manifest = JSON.parse(await readFile(response.manifest, 'utf8'))
+      assert.deepEqual(manifest.files.map((f: {format: string}) => f.format), out)
+      if (video) assert.equal((await readFile(join(response.folder, 'planet.mp4'))).subarray(4, 8).toString(), 'ftyp')
+    }
+  } finally {
+    await rm(root, {recursive: true, force: true})
   }
 })

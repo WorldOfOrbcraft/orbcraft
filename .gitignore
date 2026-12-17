@@ -28,3 +28,8 @@ artifacts/perf/test-results*/
 /scripts/phone-perf.mjs
 /scripts/site.mjs
 /scripts/produce.mjs
+/scripts/agent.mjs
+/orbcraft-out/
+/artifacts/agent/
+/artifacts/agent-samples-*/
+/artifacts/orbcraft-agent.tgz
