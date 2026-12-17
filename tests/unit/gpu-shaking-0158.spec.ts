@@ -1,7 +1,7 @@
 import {describe, expect, test} from 'bun:test'
 import {mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join, relative} from 'node:path'
+import {dirname, join, relative} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 // The GLSL of a projection comes into a bundle only where it is asked for: the package as a site's bundler meets it
@@ -62,7 +62,14 @@ test('no other entry of the package reaches /gpu, and /gpu reaches no projection
   const named = (path: string) => relative(dist, path).replaceAll('\\', '/')
   const reaching = files.filter(file => !named(file).startsWith('gpu') && /["'][./]+(?:gpu\.js|gpu\/)/.test(readFileSync(file, 'utf8')))
   expect(reaching.map(named)).toEqual([])
-  const imports = files.filter(file => named(file).startsWith('gpu')).flatMap(file => [...readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)].map(match => match[1]))
-  // Since 0.23 loadGlslInverse is derived from the by-id folder; the build adds its few-hundred-byte loader helper.
-  expect([...new Set(imports.filter(path => !path.includes('gpu/') && !path.endsWith('_rolldown_dynamic_import_helper.js')))]).toEqual(['../core/types.js'])
+  // Check the transitive closure. The raster renderer reuses the context helpers in viewport.
+  const reachable = new Set(files.filter(file => named(file).startsWith('gpu')))
+  for (const file of reachable) {
+    for (const [, path] of readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
+      expect(path.startsWith('.')).toBe(true)
+      reachable.add(join(dirname(file), path))
+    }
+  }
+  expect([...reachable].map(named).filter(path => !path.startsWith('gpu') && !path.endsWith('_rolldown_dynamic_import_helper.js')).sort())
+    .toEqual(['core/types.js', 'view/viewport.js'])
 })

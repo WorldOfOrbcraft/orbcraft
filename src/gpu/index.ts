@@ -6,6 +6,7 @@ import type {GlslInverse} from './types'
 
 export type {GlslInverse, GlslInverseAccuracy} from './types'
 export {inverseShader, inverseUniforms, type GlslInverseNames, type GlslInverseUniforms} from './shader'
+export {createGpuMapLayers, coalescePixelRects, type GpuMapLayer, type GpuMapLayers, type GpuMapLayersFallback, type GpuMapLayersOptions, type GpuMapLayersStats, type GpuMapLayersStatus, type GpuRaster, type GpuRasterSource, type PixelRect} from './layers'
 
 /**
  * The projections with a GLSL inverse (`/gpu/<id>`): the core five, the four azimuthal maps of `/projections` and
