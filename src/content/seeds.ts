@@ -139,6 +139,8 @@ export interface SeedPartitionOptions {
    * decoded ring begins and what a refinement that follows the ring's course (`refineRegionLayer`) draws.
    */
   ringStart?: 'input' | 'lowest-left'
+  /** Order disconnected parts by their outer ring's westernmost, then southernmost vertex. Default preserves input walk order. */
+  partOrder?: 'input' | 'west-to-east'
 }
 export interface SeedPartition {
   layer: RegionLayer
@@ -685,6 +687,12 @@ export function seedPartition(options: SeedPartitionOptions): SeedPartition {
       onOrphan: () => {throw new Error(`seedPartition: internal error: a hole of ${id} lies in none of its rings`)}})
     if (!geometry) {empty.push(id); return}
     if (options.ringStart === 'lowest-left') startAtLowestLeft(geometry)
+    if (options.partOrder === 'west-to-east' && geometry.type === 'MultiPolygon') {
+      const corner = (ring: Position[]) => ring.reduce((best, p) => p[0] < best[0] || (p[0] === best[0] && p[1] < best[1]) ? p : best)
+      const keys = geometry.coordinates.map(polygon => corner(polygon[0]))
+      geometry.coordinates = geometry.coordinates.map((polygon, i) => ({polygon, key: keys[i], i}))
+        .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.i - b.i).map(item => item.polygon)
+    }
     const own = seeds.filter((_, i) => seedRegion[i] === r), mask = masks[regionMask[r]]
     const props = mergeProps([...own.map(s => s.kind === undefined ? s.props : {kind: s.kind, ...s.props}), ...blocks.filter((_, b) => blockRegion[b] === r).map(b => b.props)])
     const extra = options.region?.(id, own, mask) ?? {}

@@ -114,7 +114,7 @@ export function createDayCalendar(definition: DayCalendarDefinition): DayCalenda
     cycle = cycle / gcd(cycle, rule.every) * rule.every
     if (cycle > MAX_CYCLE) fail(`leap cycle longer than ${MAX_CYCLE} years`)
   }
-  if (!isInteger(firstDay)) fail('firstDay must be a whole number')
+  if (!Number.isSafeInteger(firstDay)) fail('firstDay must be a whole number in the safe day-number range')
   const week = definition.week
   if (week && (!isInteger(week.length) || week.length < 1 || !isInteger(week.firstWeekday ?? 0))) fail('week needs a positive whole length')
 
@@ -137,14 +137,30 @@ export function createDayCalendar(definition: DayCalendarDefinition): DayCalenda
     countedBefore[r + 1] = countedBefore[r] + counted[k]
   }
   const cycleDays = before[cycle]
-  const yearStart = (year: number) => {
+  if (!Number.isSafeInteger(cycleDays)) fail('leap cycle exceeds the safe day-number range')
+  const wholeYear = (year: number) => {
     if (!isInteger(year)) throw new RangeError(`Day calendar ${definition.id}: year ${year} is not a whole number`)
-    return firstDay + floorDiv(year, cycle) * cycleDays + before[mod(year, cycle)]
+    return year
+  }
+  const yearStart = (year: number) => {
+    const index = floorDiv(wholeYear(year), cycle), prior = before[mod(year, cycle)]
+    // For a negative year count back from the following cycle. The product then stays in range
+    // even if the first day of the current cycle is below the safe integer limit.
+    const relative = index < 0 ? (index + 1) * cycleDays - (cycleDays - prior) : index * cycleDays + prior
+    const start = firstDay + relative
+    // Beyond 2^53 day numbers are no longer exact, so a year out there would name the wrong day.
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(relative)) throw new RangeError(`Day calendar ${definition.id}: year ${year} is outside the safe day-number range`)
+    return start
+  }
+  const safeDay = (day: number) => {
+    if (!Number.isSafeInteger(day) || !Number.isSafeInteger(day - firstDay))
+      throw new RangeError(`Day calendar ${definition.id}: day number ${day} is outside the safe day-number range`)
+    return day
   }
   const outside = week && !week.reset && week.intercalary === 'outside'
   /** Year, slot and 0-based day of year of a day number. */
   const locate = (n: number) => {
-    const d = n - firstDay, q = floorDiv(d, cycleDays), rest = d - q * cycleDays
+    const d = n - firstDay, q = floorDiv(d, cycleDays), rest = mod(d, cycleDays)
     let lo = 0, hi = cycle
     while (hi - lo > 1) {const mid = (lo + hi) >> 1; if (before[mid] <= rest) lo = mid; else hi = mid}
     const year = q * cycle + lo, kind = isLeap(year) ? 1 : 0, offset = rest - before[lo]
@@ -163,22 +179,23 @@ export function createDayCalendar(definition: DayCalendarDefinition): DayCalenda
   const calendar: DayCalendar = {
     definition,
     isLeap,
-    daysInYear: year => yearLength[isLeap(year) ? 1 : 0],
+    daysInYear: year => yearLength[isLeap(wholeYear(year)) ? 1 : 0],
     slotDays: (year, slot) => lengths[isLeap(year) ? 1 : 0][slot] ?? 0,
     yearStart,
     dayNumber(input) {
       const kind = isLeap(input.year) ? 1 : 0
       if ('dayOfYear' in input) {
         if (!isInteger(input.dayOfYear) || input.dayOfYear < 1 || input.dayOfYear > yearLength[kind]) throw new RangeError(`Day calendar ${definition.id}: year ${input.year} has no day ${input.dayOfYear}`)
-        return yearStart(input.year) + input.dayOfYear - 1
+        return safeDay(yearStart(input.year) + (input.dayOfYear - 1))
       }
       const slot = typeof input.slot === 'number' ? input.slot : slots.findIndex(s => s.id === input.slot)
-      if (!(slot >= 0 && slot < slots.length)) throw new RangeError(`Day calendar ${definition.id}: no slot ${input.slot}`)
+      if (!(Number.isInteger(slot) && slot >= 0 && slot < slots.length)) throw new RangeError(`Day calendar ${definition.id}: no slot ${input.slot}`)
       if (!isInteger(input.day) || input.day < 1 || input.day > lengths[kind][slot]) throw new RangeError(`Day calendar ${definition.id}: ${slots[slot].id} of year ${input.year} has no day ${input.day}`)
-      return yearStart(input.year) + starts[kind][slot] + input.day - 1
+      return safeDay(yearStart(input.year) + (starts[kind][slot] + (input.day - 1)))
     },
     date(n) {
       if (!isInteger(n)) throw new RangeError(`Day calendar ${definition.id}: day number ${n} is not a whole number`)
+      safeDay(n)
       const at = locate(n), {year, slot, day} = at, intercalary = !!slots[slot].intercalary
       const out: DayDate = {year, slot, slotId: slots[slot].id, day, dayOfYear: at.offset + 1, intercalary}
       if (week) {
@@ -226,8 +243,11 @@ export function yearSlots(calendar: DayCalendar, year: number, options: {empty?:
 /** The era a year is written in: `era` by id, or the first whose range holds the year. Undefined without eras. */
 export function dayEra(calendar: DayCalendar, year: number, era?: string): {era: DayEra; year: number} | undefined {
   const eras = calendar.definition.eras ?? []
-  const found = era === undefined ? eras.find(e => (e.from === undefined || year >= e.from) && (e.to === undefined || year <= e.to)) : eras.find(e => e.id === era)
+  const holds = (e: DayEra) => (e.from === undefined || year >= e.from) && (e.to === undefined || year <= e.to)
+  const found = era === undefined ? eras.find(holds) : eras.find(e => e.id === era)
   if (era !== undefined && !found) throw new RangeError(`Day calendar ${calendar.definition.id}: no era ${era}`)
+  // An era named by the caller must hold the year: BCE year 5 would be "-4 BCE".
+  if (era !== undefined && found && !holds(found)) throw new RangeError(`Day calendar ${calendar.definition.id}: era ${era} does not hold year ${year}`)
   return found && {era: found, year: found.backward ? found.zero - year : year - found.zero}
 }
 /** The calendar year of a year written in an era. */
@@ -245,14 +265,17 @@ export function dayToAxis(calendar: DayCalendar, dayNumber: number): number {
   const date = calendar.date(dayNumber)
   return (calendar.definition.epochOffset ?? 0) - (date.year + (date.dayOfYear - 1) / calendar.daysInYear(date.year))
 }
-/** Day number of the day an axis value falls in (a value a millionth of a day short of a day's start counts as that day). */
+/** Day number of the day an axis value falls in (a value a millionth of a day, or its float rounding, short of a day's start counts as that day). */
 export function axisToDay(calendar: DayCalendar, value: number): number {
   if (!Number.isFinite(value)) throw new RangeError(`Day calendar ${calendar.definition.id}: axis value ${value} is not finite`)
-  const position = (calendar.definition.epochOffset ?? 0) - value
+  const epoch = calendar.definition.epochOffset ?? 0, position = epoch - value
   let year = Math.floor(position)
-  let days = calendar.daysInYear(year), offset = Math.floor((position - year) * days + 1e-6)
-  if (offset >= days) {year++; offset = 0; days = calendar.daysInYear(year)}
-  return calendar.yearStart(year) + offset
+  const days = calendar.daysInYear(year), day = (position - year) * days, nearest = Math.round(day)
+  // Match the actual rounded boundary from dayToAxis. Scaling an additive tolerance with the
+  // magnitude of the year would eventually advance even exact year starts by one or more days.
+  let offset = epoch - (year + nearest / days) === value ? nearest : Math.floor(day + 1e-6)
+  if (offset >= days) {year++; offset = 0}
+  return calendar.dayNumber({year, dayOfYear: offset + 1})
 }
 /** An interval from the start of one day to the start of another (the same day by default), for packs and time indexes. */
 export function dayInterval(calendar: DayCalendar, first: number, last = first, basis: AgeInterval['basis'] = 'fictional'): AgeInterval {
@@ -286,14 +309,16 @@ export function formatDay(calendar: DayCalendar, dayNumber: number, names: DayNa
   const number = options.number ?? String
   const era = dayEra(calendar, date.year, options.era)
   const slot = calendar.definition.slots[date.slot]
+  // Own keys only: a name or template field such as `constructor` must not reach Object.prototype.
+  const own = (record: Readonly<Record<string, string>> | undefined, key: string) => record && Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined
   const fields: Record<string, string> = {
-    day: number(date.day), year: number(era ? era.year : date.year), era: era ? names.eras?.[era.era.id] ?? era.era.id : '',
-    slot: typeof names.slots === 'function' ? names.slots(slot, date) : names.slots[slot.id] ?? slot.id,
+    day: number(date.day), year: number(era ? era.year : date.year), era: era ? own(names.eras, era.era.id) ?? era.era.id : '',
+    slot: typeof names.slots === 'function' ? names.slots(slot, date) : own(names.slots, slot.id) ?? slot.id,
     weekday: date.weekday === undefined ? '' : names.weekdays?.[date.weekday] ?? number(date.weekday + 1),
     week: date.week === undefined ? '' : number(date.week), dayOfYear: number(date.dayOfYear),
   }
   const template = date.intercalary ? options.intercalaryTemplate ?? '{slot} {year} {era}' : options.template ?? '{day} {slot} {year} {era}'
-  return template.replace(/\{(\w+)\}/g, (match, key: string) => key in fields ? fields[key] : match).replace(/ {2,}/g, ' ').trim()
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : match).replace(/ {2,}/g, ' ').trim()
 }
 
 /**

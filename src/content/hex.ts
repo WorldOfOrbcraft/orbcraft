@@ -1,5 +1,6 @@
 import {batch} from '../native/compute'
 import binary from '../native/hexBinary'
+export {hexRoute, hexReach, type HexRouteOptions, type HexRouteResult, type HexReachOptions, type HexReach, type HexReachCell} from './hexRoute'
 const run=/* @__PURE__ */ batch(binary)
 /** Offset coordinates. The shifted columns (q) or rows (r) advance half a cell.
  * Set yUp when row numbers increase downwards in a north-positive plane. */
@@ -50,13 +51,13 @@ export function hexLattice({offset, size, yUp = false}: HexOptions) {
     const a = flat ? gx : gy, b = flat ? gy : gx, n = b + shift(a) - 1
     return [cell(a,b-1),cell(a,b+1),cell(a-1,n),cell(a-1,n+1),cell(a+1,n),cell(a+1,n+1)]
   }
-  function axial({gx, gy}: Hex): Pair {
-    const a = flat ? gx : gy, b = flat ? gy : gx
-    return [a, b + (shift(a) - shift(0) - a) / 2]
-  }
   function distance(a: Hex, b: Hex): number {
-    const [q, r] = axial(a), [s, t] = axial(b)
-    return Math.max(Math.abs(q-s), Math.abs(r-t), Math.abs(q+r-s-t))
+    const axisA = flat ? a.gx : a.gy, axisB = flat ? b.gx : b.gy
+    // Convert the displacement, so close cells retain exact distances even when
+    // either absolute axial coordinate would exceed the safe-integer range.
+    const primary = axisA - axisB
+    const secondary = (flat ? a.gy - b.gy : a.gx - b.gx) + (shift(axisA) - shift(axisB) - primary) / 2
+    return Math.max(Math.abs(primary), Math.abs(secondary), Math.abs(primary + secondary))
   }
   layouts.set(neighbours,{flat,parity})
   return {unit, centre, at, latticeCentre, latticeRing, ring: (h: Hex) => latticeRing(h).map(scale), neighbours, distance}
