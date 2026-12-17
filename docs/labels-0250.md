@@ -53,8 +53,40 @@ the count of markers a box covers (always 0 without markers): lovecraft's covere
 `point(..., {marker: r})` and `marker()` collect the discs and `layout({markerCost})` uses them. In
 `createLabelLayoutCache`, `sticky` and `incremental` drop a kept label that would now cover a hard marker.
 
-The marker index (`src/labels/markers.ts`) is a dense grid over the markers' centres (cells of at least 32 px, about
-four per marker), outside `layoutLabels`: a layout without markers carries none of it (shaking test).
+### Reuse projected markers for box selection
+
+The current `./labels` entry exports `createDiscIndex` for standalone queries. When laying out text too,
+`labelMarkers` adds a placement cost to the same index. Both functions snapshot the input. Rebuild after a
+projection, position or radius change. Use CSS pixels for both the projected data and the selection rectangle.
+
+```ts
+import {labelMarkers, layoutLabels} from '@dajiaohuang/orbcraft/labels'
+
+const markers = labelMarkers([30, 20, 3, 90, 50, 4])
+const labels = layoutLabels([{width: 12, height: 10, candidates: [30, 20, 0, 45, 20, 1]}], {markers})
+const selected = markers.select(10, 10, 60, 40) // [0], the first input triple
+```
+
+Pass ordered bounds (left, top, right, bottom). `hits` stops at the first overlap. `count` counts all overlaps.
+`select` returns original zero-based triple indices in ascending order. Invalid or incomplete triples are
+skipped without renumbering. Tangency is excluded and zero-radius points must be strictly inside.
+`countParts` and `hitsParts` accept a flat list of rectangles. A marker overlapping several parts counts once.
+
+`src/labels/discIndex.ts` separates discs larger than the configured cell size (default 32 px) from smaller
+markers so a single halo cannot enlarge all searches. Its grid dimensions are bounded even for long thin
+point sets. Importing just the index excludes layout and caching code. Importing just the layout excludes the grid.
+
+Run `rtk bun tools/perf/labelMarkers.ts` to measure index construction plus placement of 2,400 requests with
+three candidates each over 4,500 markers on a 1,600 × 900 canvas. On Bun 1.4.4, five alternating runs against
+`970084a` gave the following median times in milliseconds. Each run discarded 11 warmups and took the median
+of 21 samples. Placed request and candidate checksums matched in all four cases. Rendering is excluded.
+
+| Radius distribution | Placement rule | 970084a | With disc index |
+| --- | --- | ---: | ---: |
+| All 3 px | Forbid overlap | 1.46 | 0.87 |
+| All 3 px | Cost 2 per marker | 1.77 | 0.99 |
+| One 180 px, rest 3 px | Forbid overlap | 18.15 | 0.80 |
+| One 180 px, rest 3 px | Cost 2 per marker | 18.67 | 0.96 |
 
 Benchmark, 1500 place labels and 1500 markers on 1200 × 800 px: layout without markers 3.7 ms; with
 `labelMarkers(discs, {cost: 1})` 11.7 ms; the same count through a `cost` hook that looks at every marker (the site's

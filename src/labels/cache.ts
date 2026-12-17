@@ -3,7 +3,7 @@
 // cheaper modes (keep each label's candidate, leave out whole categories, lay out every n-th frame). Built on
 // `layoutLabels`, whose placement it does not change.
 import type {LabelBox, LabelIndex, LabelIndexFactory, LabelLayoutOptions, LabelMarkers, LabelRequest, PlacedLabel} from './layout'
-import {gridLabelIndex, layoutLabels} from './layout'
+import {gridLabelIndex, layoutLabels, markerHit} from './layout'
 
 /**
  * How a layout of the cache runs.
@@ -241,7 +241,7 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
       if (3 * c + 2 >= list.length) continue
       const x = list[3 * c], y = list[3 * c + 1]
       if (!(list[3 * c + 2] < Infinity)) continue
-      if (covers && (request.parts ? covers.countParts(request.parts(c)) : covers.count(x - request.width / 2, y - request.height / 2, x + request.width / 2, y + request.height / 2))) continue
+      if (covers && markerHit(covers, request.parts?.(c) ?? null, x - request.width / 2, y - request.height / 2, x + request.width / 2, y + request.height / 2)) continue
       const label = tryPlace(request, i, c, x, y, index, call, gap)
       if (!label) continue
       placed.push(label)
@@ -332,7 +332,7 @@ export function createLabelLayoutCache<T = unknown>(options: LabelLayoutCacheOpt
       if (entry.candidate < 0) continue
       const l = entry.l + dx, t = entry.t + dy, r = entry.r + dx, b = entry.b + dy
       if (matched[i] && within(l, t, r, b, call) && !hitsKeepOut(l, t, r, b) && stable(i) &&
-        !(covers && (requests[i].parts ? covers.countParts(requests[i].parts!(entry.candidate)) : covers.count(l, t, r, b)))) {keptIdx.push(i); keptLabels++}
+        !(covers && markerHit(covers, requests[i].parts?.(entry.candidate) ?? null, l, t, r, b))) {keptIdx.push(i); keptLabels++}
       else free(l, t, r, b)
     }
     // Labels of the last frame that this one does not have.
