@@ -30,7 +30,7 @@ export interface TerrainFrame {
 export type TerrainBackend = import('../native/compute').KernelBackend
 export interface TerrainShadeOptions extends Partial<TerrainStyle> {radiusM: number}
 
-interface Shader {points: Float64Array; colors: ArrayLike<number>; run(count: number): void}
+interface Shader {points: Float64Array; colors: Uint8Array | Uint8ClampedArray; run(count: number): void}
 function terrainShader(grid: ElevationGrid, style: Partial<TerrainStyle>, radiusM: number, capacity: number, reuseGrid: boolean, backend: TerrainBackend): Shader {
   const stops = elevationPalette(style.palette), light = style.hillshadeStyle ?? RELIEF_HILLSHADE
   const sea = style.seaLevelM ?? 0, exaggeration = style.exaggeration ?? 1, hillshade = style.hillshade ?? true
@@ -112,11 +112,15 @@ export function renderTerrain(grid: ElevationGrid | undefined, frame: TerrainFra
   const offsets = new Uint32Array(capacity)
   let count = 0
   const point: [number, number] = [0, 0]
+  // Four bytes move as one 32-bit word where both sides allow it (0.29): the same bytes in the same order.
+  const words = colors.byteOffset % 4 ? undefined : new Uint32Array(colors.buffer, colors.byteOffset, capacity)
+  const out = new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length >>> 2)
   function flush() {
     run(count)
     for (let i = 0; i < count; i++) {
-      const offset = offsets[i], j = 4 * i
-      rgba[offset] = colors[j]; rgba[offset + 1] = colors[j + 1]; rgba[offset + 2] = colors[j + 2]; rgba[offset + 3] = colors[j + 3]
+      const offset = offsets[i]
+      if (words) out[offset >>> 2] = words[i]
+      else {const j = 4 * i; rgba[offset] = colors[j]; rgba[offset + 1] = colors[j + 1]; rgba[offset + 2] = colors[j + 2]; rgba[offset + 3] = colors[j + 3]}
       if (surface) {
         point[0] = points[2 * i]
         point[1] = points[2 * i + 1]
