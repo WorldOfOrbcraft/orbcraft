@@ -4,6 +4,33 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.29.0
+
+三条工作线在 `next` 上从 0.28.0 合并（sim、render、terrain-perf），来源是 Doomsday 和 Solar 接入 0.28 时提出的库需求。细节见 [sim-0290](sim-0290.md)、[render-0290](render-0290.md)、[terrain-perf-0290](terrain-perf-0290.md)。新选项不传时与 0.28.0 输出一致，下面「移除」一项除外。
+
+- **新入口**：`./terrain/cell-bathymetry`（每格陆架占比、代表水深、坡度，`coastDistance`、`greenLawAmplitude`、`solitaryRunup`），`./data/cell-overlap`（格网面积重叠与面积加权均值）。
+- **碰撞与模拟**：
+  - `createCollisionStepper` 可续算，每步省一次全对引力；`passiveGravity: 'sources'`。
+  - 库内平方距离步长筛选，结果与原写法逐位相同。
+  - `passiveContact: 'merge'` 用扫掠检测并合碎片，超高速碎片不再穿过星球。
+  - 破裂壳跟随轨道运动。
+  - 撞击声音可按接触时刻排程（`impact(input, {when})`、`impactAt`），新增 `tear` 与 `fall`。
+  - 水面平面按需发送，最多少传 1 MiB。
+- **画面**：
+  - 大气计入日食本影和半影。
+  - 只压高光的肩部色调映射，暗部保持线性。
+  - 弱场对数显示（`shake` 等）。
+  - 撞击火球作为点光源。
+  - 碎片按 Stefan–Boltzmann 规律冷却。
+  - Three 的潮汐拉长形体。
+  - 多次散射近似与臭氧层。
+- **性能**（输出逐字节一致）：
+  - 墨卡托和正射投影也逐行逆投影，平移帧最多快约 9 倍。
+  - 中央经线两侧的镜像像素共用三角函数。
+  - 表面合成在 WASM 内存里原地完成。
+  - 性能基线已刷新，0.28.0 上 12 项哈希不符都已查明是预期变化。
+- **移除**：弃用的 `createStellarisGeometry`、`StellarisGeometryRecipe`、`StellarisStellarRecipe`，请改用 `createLocalModel`、`LocalModelRecipe`、`StellarObjectRecipe`。
+
 ### 0.28.0
 
 0.27.0 之后的 preview 系列（到 preview.13）与三条工作线（perf、render-realism、sim-realism）在 `next` 上合并。细节见 [perf-0280](perf-0280.md)、[render-realism-0280](render-realism-0280.md)、[sim-realism-0280](sim-realism-0280.md) 和各入口的专题文档。
