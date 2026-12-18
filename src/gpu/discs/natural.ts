@@ -2,7 +2,7 @@ import {eclipseGLSL} from '../eclipse'
 import {pointLightGLSL} from '../pointLights'
 import {globeSampler} from '../globeSampler'
 import {cloudImageGLSL} from '../cloudImage'
-import {ringSampling, ringLighting} from '../ringProfile'
+import {ringSampling, ringLighting, ringPointLighting} from '../ringProfile'
 import {forceFieldShader} from './forceShader'
 import {gasMaterial, icePalette, oceanPalette, previewGround, terrainElevation, terrainStart} from './groundPreview'
 import {magmaMaterial} from './magma'
@@ -181,6 +181,7 @@ ${magmaMaterial}
 const naturalLibrary = (ground:string) => `
 ${ringSampling}
 ${ringLighting}
+${ringPointLighting}
 const float PI = 3.14159265;
 const vec3 ringAxis = vec3(.25224,-.78641,.56384); // the default program's ring axis, normalized
 
@@ -303,6 +304,7 @@ vec4 naturalRings(vec2 p, vec3 light, float depth, float sphereCover, bool front
     float texel = uLens.z>0. ? (ocAlong-offset)/uLens.z : 1./uDisc.z;
     float width = texel * length(at - axis * dot(ocEye,at)/mu) / radial;
     vec4 ring = ocRingLight(at,axis,ocEye,light,width,1.);
+    if (ocPointLayers > 0. && ocPointCount > 0) ring.rgb += ocRingPointLight(at,axis,ocEye,width);
     if (front && offset < depth) ring.a *= 1. - sphereCover;
     return vec4(toDisplay(ring.rgb),1.)*ring.a;
   }
@@ -325,7 +327,9 @@ vec4 naturalRings(vec2 p, vec3 light, float depth, float sphereCover, bool front
   vec3 tint = mix(mix(uColor, vec3(.80,.75,.66), .5), uAccent, .2 + .5 * noise(vec3(r * 23.0, seed, 9.0)));
   vec3 albedo = toLinear(saturation(tint, .62)) * (.8 + .4 * tau);
   float forward = pow(max(0.0, -light.z), 3.0) * alpha * (1.0 - alpha) * 2.0;
-  vec3 col = toDisplay(albedo * (lit * shadow * 1.15 + forward * shadow + planetshine * (.4 + .6 * shadow)) + albedo * .012);
+  vec3 col = albedo * (lit * shadow * 1.15 + forward * shadow + planetshine * (.4 + .6 * shadow)) + albedo * .012;
+  if (ocPointLayers > 0. && ocPointCount > 0) col += albedo * 1.15 * ocPointLayerIrradiance(q, ringAxis);
+  col = toDisplay(col);
   float cover = front && z < depth ? 1.0 - sphereCover : 1.0;
   return vec4(col, 1.0) * alpha * cover;
 }
@@ -348,12 +352,40 @@ void main() {
   vec2 p = ocDiscPoint();
   float r = length(p);
   float px = 1.0 / uDisc.z;
+  float c = cos(uState.y), s = sin(uState.y);
+  // Tidal figure (0.30): intersect the ray with the ellipsoid in the unit-sphere space of its body-fixed matrix.
+  // r and depth then describe that sphere, so coverage, the limb halo and the detail footprint follow the outline.
+  vec3 figureUnit = vec3(0.);
+  if (uTide > .5) {
+    vec3 eu = uFigureInverse * ocBodyRay(ocWorld(ocEye),c,s);
+    float stretch = inversesqrt(dot(eu,eu));
+    eu *= stretch;
+    vec3 ou = uFigureInverse * ocBodyRay(ocWorld(ocNearest),c,s);
+    vec3 closest = ou - eu * dot(ou,eu);
+    r = length(closest);
+    // One screen pixel spans a different distance in the stretched space. A screen step δ (body axes, across the view)
+    // moves r by g·δ with g = F⁻¹·closest/r (F⁻¹ symmetric, closest ⟂ the ray), so the pixel is |g across the view|.
+    vec3 eb = normalize(ocBodyRay(ocWorld(ocEye),c,s));
+    vec3 g = uFigureInverse * (closest / max(r, 1e-6));
+    px = max(length(g - eb * dot(g, eb)), 1e-6) / uDisc.z;
+    figureUnit = closest + eu * sqrt(max(0.,1.-r*r));
+    ocFigureR2 = r*r;
+  }
   float cover = 1.0 - smoothstep(1.0 - .7*px, 1.0 + .7*px, r);
   float depth = sqrt(max(0.0, 1.0 - dot(p,p)));
+  if (uTide > .5) depth = sqrt(max(0.0, 1.0 - r*r));
   vec3 light = uLight;
+  // Camera-space surface point (receiver radii) and its depth along the ray from the closest approach.
+  vec3 at = ocNormal(depth);
+  float depthView = depth;
+  if (uTide > .5) {
+    at = ocBodyToView(uFigure * figureUnit,c,s);
+    ocFigureDir = normalize(at);
+    depthView = dot(at - ocNearest, ocEye);
+  }
   bool star = ${mapped ? 'false' : 'uEmissive > .5'};
   float atmosphere = uOptions.x;
-  vec4 color = uOptions.z > .5 ? naturalRings(p, light, depth, cover, false) : vec4(0.0);
+  vec4 color = uOptions.z > .5 ? naturalRings(p, light, depthView, cover, false) : vec4(0.0);
   vec3 sky = toLinear(saturation(mix(uColor, uAccent, .5), .8));
 
   if (star && r > .96) {
@@ -376,7 +408,10 @@ void main() {
     float backlit = pow(max(0.0, -light.z), 2.0);
     float lit = smoothstep(-.35, .55, sun) + 1.4 * backlit * smoothstep(-.7, .2, sun);
     vec3 tint = mix(sky, sky * vec3(1.25,.75,.55), (1.0 - smoothstep(.0, .35, abs(sun))) * .6);
-    vec3 halo = toDisplay(tint * lit * 1.3) * density;
+    vec3 airLight = tint * lit;
+    // Point sources light the shell too (0.30), isotropically at its closest point to the ray.
+    if (ocPointLayers > 0. && ocPointCount > 0) airLight += sky * ocPointFlux(ocNearest);
+    vec3 halo = toDisplay(airLight * 1.3) * density;
     color = over(vec4(halo, max(halo.r, max(halo.g, halo.b)) * .9), color);
   }
 
@@ -384,8 +419,13 @@ void main() {
     vec3 view = ocNormal(depth);
     vec3 world = ocWorld(view);
     float muView = clamp(dot(view, ocEye), 0.0, 1.0);
-    float c = cos(uState.y), s = sin(uState.y);
     vec3 n = ocBodyRay(world,c,s);
+    if (uTide > .5) {
+      // Planetocentric direction for maps and material; the figure's normal for lighting.
+      n = normalize(uFigure * figureUnit);
+      view = ocBodyToView(normalize(uFigureInverse * figureUnit),c,s);
+      muView = clamp(dot(view, ocEye), 0.0, 1.0);
+    }
     if (${mapped ? '' : '!star && '}hasSurfaceImage + hasCloudImage + hasDiscRelief > 0.) {
       // Image footprints for the colour, cloud and relief samplers from the analytic ray differential: valid in
       // this branch and across the date line, the poles and the limb. Field warps and cloud parallax reuse it.
@@ -487,7 +527,10 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       float wv = .5 / (nl * sqrt(nv * nv * (1.0 - wa2) + wa2) + nv * sqrt(nl * nl * (1.0 - wa2) + wa2) + 1e-6);
       float waterGlint = 1.1 * wa2 / (wq * wq) * fresnel * wv * nl;
       lit += sunColor * mix(landGlint, waterGlint, water) * smoothstep(-.02, .1, facing);
+      // Share of the ground a cloud deck or image covers, for point sources that light the layers (0.30).
+      float cloudVeil = 0.;
       if (cloud > 0.0) {
+        cloudVeil = cloud;
         float cloudLight = clamp((facing + .12) / 1.12, 0.0, 1.0) * smoothstep(-.12, .05, facing);
         // Billow relief: the deck's own slope brightens the sides that face the sun.
         vec3 ct = normalize(n - clamp(ndCloudSlope - n*dot(ndCloudSlope,n), vec3(-.3), vec3(.3)));
@@ -501,17 +544,27 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       if (hasCloudImage>0.) {
         vec3 eyeLocal=ocBodyRay(ocWorld(ocEye),c,s);
         vec3 sunLocal=ocBodyRay(ocWorld(light),c,s);
-        ${field ? 'float transmitted; lit=ocCloudFilmLayer(lit,cloudAt,eyeLocal,sunLocal,transmitted); groundTransmission*=transmitted;' : 'lit=ocCloudFilm(lit,cloudAt,eyeLocal,sunLocal);'}
+        ${field ? 'float transmitted; lit=ocCloudFilmLayer(lit,cloudAt,eyeLocal,sunLocal,transmitted); groundTransmission*=transmitted; cloudVeil=1.-(1.-cloudVeil)*transmitted;' : `if (ocPointLayers > 0.) {float transmitted; lit=ocCloudFilmLayer(lit,cloudAt,eyeLocal,sunLocal,transmitted); cloudVeil=1.-(1.-cloudVeil)*transmitted;}
+        else lit=ocCloudFilm(lit,cloudAt,eyeLocal,sunLocal);`}
       }
       // Aerial haze toward the limb, lit past the terminator by scattering.
       float haze = atmosphere * pow(1.0 - muView, 2.4) * .85;
-      lit = mix(lit, sky * sunColor * (1.2 * smoothstep(-.28, .55, facing) + .02), clamp(haze, 0.0, 1.0));
+      vec3 hazeLight = sky * sunColor * (1.2 * smoothstep(-.28, .55, facing) + .02);
+      // With layers, the air over the ground scatters the point sources too, and the cloud tops reflect them.
+      bool pointLayers = ocPointLayers > 0. && ocPointCount > 0;
+      vec3 pointGround = vec3(0.);
+      if (pointLayers) {
+        hazeLight += sky * 1.2 * ocPointFlux(at);
+        pointGround = mix(base * 1.1 * ocPointIrradiance(at, normal), vec3(.85 * 1.1) * ocPointIrradiance(at, view), clamp(cloudVeil, 0., 1.));
+      }
+      lit = mix(lit, hazeLight, clamp(haze, 0.0, 1.0));
       ${field ? 'groundTransmission *= 1.-clamp(haze,0.,1.);' : ''}
-      if (uOptions.z > .5) lit *= ringShadow(view, light);
+      if (uOptions.z > .5) lit *= ringShadow(at, light);
       // Attenuate reflected light. Keep thermal emission and force effects independent.
-      if (ocCasterCount>0 && facing>-.1) lit *= .015+.985*ocVisibility(view);
+      if (ocCasterCount>0 && facing>-.1) lit *= .015+.985*ocVisibility(at);
       // Incandescent point lights (0.29): Lambert on the relief normal, white Lambert radiance 1.1 as for the sun.
-      if (ocPointCount>0) lit += base * 1.1 * ocPointIrradiance(view, normal);
+      if (pointLayers) lit += pointGround * (1. - clamp(haze, 0.0, 1.0));
+      else if (ocPointCount>0) lit += base * 1.1 * ocPointIrradiance(at, normal);
       // Crystal seams glow in the accent color; lava (biome or brush) uses the heat ramp.
       lit += uBiome == 7 && glow < .5 ? toLinear(uAccent) * glow * .9 : lavaRamp(glow);
     }
@@ -519,13 +572,13 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
     color = over(vec4(toDisplay(lit) * cover, cover), color);
   }
 
-  if (uOptions.z > .5) color = over(naturalRings(p, light, depth, cover, true), color);
+  if (uOptions.z > .5) color = over(naturalRings(p, light, depthView, cover, true), color);
   fragColor = ocBreakShell(color,p,star) * uOptions.y;
 }
 `
 
 const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string) =>
-  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped)
+  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\nuniform mat3 uFigure, uFigureInverse;\nuniform float uTide;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped)
 
 /** Full material or the opaque image path. Neither includes the preview's material code. */
 export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false) =>

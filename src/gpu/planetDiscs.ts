@@ -6,6 +6,8 @@ export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBo
 export {createPointLights, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightSource} from './pointLights'
 export {radiativeCooling, BASALT_COOLING, STEFAN_BOLTZMANN, type CoolingCurve, type CoolingFragment, type CoolingMaterial, type CoolingState} from './radiativeCooling'
 import type {SphereLens} from '../simulation/impactCamera'
+import {tidalMatrices, type TidalFigure} from './tide'
+export {equilibriumElongation, prolateTide, tidalFrame, tidalMatrices, type TidalFigure} from './tide'
 import type {SurfaceImageSource} from './surfaceImage'
 import {createRingBands} from './discs/ringBands'
 import {discNoiseSeed} from './discs/terrainNoise'
@@ -90,8 +92,19 @@ export interface PlanetDisc {
    */
   pointLights?: PointLightField
   opacity?: number
-  /** Short-lived contact-front animation. Direction points from centre toward the hit, +y up, +z toward camera. */
-  fracture?: {direction:readonly [number,number,number],progress:number}
+  /**
+   * Short-lived contact-front animation. Direction points from centre toward the hit, +y up, +z toward camera.
+   * `ends: 2` (0.30) opens the shell from both ends of that axis, as a tidal tear does (`createImpactDebris().tear`);
+   * default 1, one front from the contact.
+   */
+  fracture?: {direction:readonly [number,number,number],progress:number,ends?:1|2}
+  /**
+   * Tidally elongated figure (0.30, docs/render-0300.md §1): the same body-fixed `TidalFigure` as
+   * `PlanetObject.setTide` (+X 90° E, +Y north, +Z 0° E), with `radius` the long semiaxis in pixels. The outline,
+   * shading, eclipse and point-light positions, ring occlusion and the fracture follow the ellipsoid; maps stay on
+   * planetocentric directions, so they stretch with it. Implies natural shading. Default: a sphere.
+   */
+  tide?: TidalFigure
   strokes?: readonly PlanetDiscStroke[]
   /**
    * Opt-in cover-quality material: linear lighting with a filmic curve, slope-derived relief, clouds, gas bands,
@@ -142,7 +155,7 @@ function unitLight(light: readonly [number,number,number] | undefined) {
 }
 
 function naturalOf(disc: PlanetDisc) {
-  return Boolean(disc.natural || disc.eclipse || disc.pointLights || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch)
+  return Boolean(disc.natural || disc.eclipse || disc.pointLights || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch || disc.tide)
 }
 
 function materialKey(disc: PlanetDisc) {
@@ -254,7 +267,9 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
   let surface: ForceFieldBinding | undefined
   const perspective = new WeakSet<WebGLProgram>()
   const axes=new Float32Array(9)
-  const fractured = new WeakSet<WebGLProgram>()
+  const fractured = new WeakSet<WebGLProgram>(), torn = new WeakSet<WebGLProgram>(), tidal = new WeakSet<WebGLProgram>()
+  // Matrices of the last figure seen, by identity: a host keeps the same object while the tide is steady.
+  let figureOf: TidalFigure | undefined, figure: ReturnType<typeof tidalMatrices> | undefined
   const live = new StrokeUniforms()
   // Older strokes are baked into textures created on first need; `false` records a context without support.
   // In deferred mode its program compiles in the background (docs/disc-stroke-async.md).
@@ -459,8 +474,22 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
           gl.uniform4f(uniforms.uFracture,...unitLight(broken.direction),shortRange(broken.progress,0,0,1))
           fractured.add(program)
         } else if(fractured.delete(program)) gl.uniform4f(uniforms.uFracture,0,0,0,0)
+        if(broken?.ends===2) {
+          if(!torn.has(program)) {gl.uniform1f(uniforms.uFractureEnds,2); torn.add(program)}
+        } else if(torn.delete(program)) gl.uniform1f(uniforms.uFractureEnds,1)
         const pitch = shortRange(disc.pitch, 0, -Math.PI/2, Math.PI/2)
         if (variant & 2) gl.uniform2f(uniforms.uPitch, Math.cos(pitch), Math.sin(pitch))
+        if (variant & 2 && disc.tide !== figureOf) {
+          // An invalid figure draws the sphere, like other out-of-range disc options.
+          try {figure = disc.tide && tidalMatrices(disc.tide)} catch {figure = undefined}
+          figureOf = disc.tide
+        }
+        if (variant & 2 && disc.tide && figure) {
+          gl.uniformMatrix3fv(uniforms.uFigure, false, figure!.forward)
+          gl.uniformMatrix3fv(uniforms.uFigureInverse, false, figure!.inverse)
+          gl.uniform1f(uniforms.uTide, 1)
+          tidal.add(program)
+        } else if (tidal.delete(program)) gl.uniform1f(uniforms.uTide, 0)
         if (variant & 4 && disc.field) {
           const {forces, mode, seconds, shake} = disc.field
           surface ??= createForceFieldBinding(gl)

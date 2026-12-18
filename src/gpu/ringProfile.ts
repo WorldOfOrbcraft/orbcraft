@@ -63,3 +63,26 @@ vec4 ocRingLight(vec3 p, vec3 axis, vec3 eye, vec3 sun, float footprint, float p
   return vec4(rgb, alpha);
 }
 `
+
+/**
+ * Point sources on the ring layer (0.30, docs/render-0300.md §2), after `ringSampling` and the point-light uniforms
+ * and `pointLayerGLSL`: the lit-face and dark-face diffuse laws of `ocRingLight` without its ambient floor, with each
+ * source's own direction and distance, shadowed by the planet. Linear radiance, added to `ocRingLight`'s.
+ */
+export const ringPointLighting = `
+vec3 ocRingPointLight(vec3 p, vec3 axis, vec3 eye, float footprint) {
+  vec4 band = ocRingBand(length(p), footprint);
+  float mu = dot(axis, eye);
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < 4; ++i) {
+    if (i >= ocPointCount) break;
+    vec3 delta = ocPointLights[i].xyz - p;
+    float a = ocPointLights[i].w, d2 = max(dot(delta, delta), a * a), d = sqrt(d2);
+    vec3 l = delta / d;
+    float solar = dot(axis, l), incidence = sqrt(abs(solar));
+    float diffuse = mu * solar >= 0. ? 1.25 * incidence : (.10 + .99 * exp(-band.a * 1.9)) * incidence;
+    sum += ocPointColors[i] * (diffuse * ocPointPlanetShadow(p, l, d) / d2);
+  }
+  return pow(band.rgb, vec3(2.2)) * sum;
+}
+`
