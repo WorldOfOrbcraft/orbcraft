@@ -2,8 +2,8 @@
 // d3-geo-projection's lobes, cut at their seams (`defineInterruptedProjection`). Since 0.18.0 (docs/proj-0180.md).
 import {geoBoggsRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 import {defineInterruptedProjection, type Lobes} from '../lobes'
 
 /** The lobes, as d3-geo-projection 4.0 has them (degrees: west, centre and pole, east of each). */
@@ -20,13 +20,5 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
 export const interruptedBoggsFrame: ProjectionFrame = definition.frame!
 /**
  * Makes 'interrupted-boggs' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('interrupted-boggs')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection interrupted-boggs is already registered' : 'interrupted-boggs')
-  registered.set('interrupted-boggs', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

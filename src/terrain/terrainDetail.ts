@@ -1,5 +1,6 @@
 // Extracted from homo/shared/terrainDetail.ts; provenance in docs/extraction.json.
 import type{Bounds}from'../core/types'
+import{floodFill}from'./coastEstimate'
 import{bilinearAt}from'./grid'
 import{detailIcePalette,detailLandPalette,detailOceanPalette,packElevationPalette,writeShadedElevationColor,type ElevationPalette}from'./palette'
 import{DETAIL_HILLSHADE,hillshadeGridInto,type HillshadeStyle}from'./hillshade'
@@ -23,23 +24,32 @@ export interface DetailPixelsOptions{
 }
 const DEFAULT_RADIUS_M=6378137
 export function detailPixels(elevations:Float32Array,ice:Float32Array,width:number,height:number,bounds:Bounds,boundary:Uint8Array,options:DetailPixelsOptions={}){
+ const seeds:number[]=[]
+ const seed=(i:number)=>{if(boundary[i])seeds.push(i)}
+ for(let x=0;x<width;x++){seed(x);seed((height-1)*width+x)}
+ for(let y=1;y<height-1;y++){seed(y*width);seed(y*width+width-1)}
+ const {filled:ocean,cells}=floodFill(width,height,i=>elevations[i]<0&&ice[i]<1,seeds)
+ const pixels=shadeTerrainCells(elevations,ice,width,height,bounds,ocean,options)
+ return{pixels,width,height,oceanCells:cells}
+}
+
+/** Shared cell-centred relief for a local window or a whole, seam-wrapped planet.
+ * Negative land outside the supplied sea mask stays distinct from open water. */
+export function shadeTerrainCells(elevations:Float32Array,ice:Float32Array|undefined,width:number,height:number,bounds:Bounds,ocean:Uint8Array,options:DetailPixelsOptions={},wrap=false,exaggeration=1){
+ const count=width*height
+ if(elevations.length!==count||ocean.length!==count||(ice&&ice.length!==count))throw RangeError('Invalid terrain cell count')
  const radiusM=options.radiusM??DEFAULT_RADIUS_M,style=options.hillshade??DETAIL_HILLSHADE
- if(!(radiusM>0))throw RangeError('detailPixels needs a positive radiusM')
+ if(!(radiusM>0))throw RangeError('Terrain shading needs a positive radiusM')
  const land=packElevationPalette(options.palettes?.land??detailLandPalette),sea=packElevationPalette(options.palettes?.ocean??detailOceanPalette),frozen=packElevationPalette(options.palettes?.ice??detailIcePalette),basin=options.basin??[91,105,104]
- const count=width*height,ocean=new Uint8Array(count),queue=new Int32Array(count);let head=0,tail=0
- const seed=(i:number)=>{if(!ocean[i]&&boundary[i]&&elevations[i]<0&&ice[i]<1){ocean[i]=1;queue[tail++]=i}}
- for(let x=0;x<width;x++){seed(x);seed((height-1)*width+x)}for(let y=1;y<height-1;y++){seed(y*width);seed(y*width+width-1)}
- const visit=(i:number)=>{if(!ocean[i]&&elevations[i]<0&&ice[i]<1){ocean[i]=1;queue[tail++]=i}}
- while(head<tail){const i=queue[head++],x=i%width,y=Math.floor(i/width);if(x)visit(i-1);if(x<width-1)visit(i+1);if(y)visit(i-width);if(y<height-1)visit(i+width)}
- // The shade is hillshadeGrid's (cells, no wrap), kept in float64 as before 0.24.
+ // Float64 preserves the original window colour quantisation.
  const shades=new Float64Array(count),pixels=new Uint8Array(count*4)
- hillshadeGridInto(elevations,width,height,bounds,undefined,radiusM,{style,exaggeration:1,cell:true,wrap:false,minCos:.02},shades)
+ hillshadeGridInto(elevations,width,height,bounds,undefined,radiusM,{style,exaggeration,cell:true,wrap,minCos:.02},shades)
  for(let i=0;i<count;i++){
   const h=elevations[i],j=i*4,shade=shades[i];if(!Number.isFinite(h))continue
-  if(ice[i]>=1)writeShadedElevationColor(frozen,ice[i],shade,pixels,j)
+  if(ice&&ice[i]>=1)writeShadedElevationColor(frozen,ice[i],shade,pixels,j)
   else if(ocean[i])writeShadedElevationColor(sea,h,shade,pixels,j)
   else if(h<0){pixels[j]=Math.max(0,Math.min(255,basin[0]*shade));pixels[j+1]=Math.max(0,Math.min(255,basin[1]*shade));pixels[j+2]=Math.max(0,Math.min(255,basin[2]*shade));pixels[j+3]=255}
   else writeShadedElevationColor(land,h,shade,pixels,j)
  }
- return{pixels,width,height,oceanCells:tail}
+ return pixels
 }

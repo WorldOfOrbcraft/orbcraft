@@ -1,0 +1,6 @@
+{"op":"eval","preset":"flyby","scene":{"segments":48,"width":320,"height":180,"fps":8,"seconds":1},"preview":"storyboard"}
+{"op":"inspect","topic":"timeline","frame":7,"base":1}
+{"op":"export","base":1,"name":"studio-example-flyby","out":["mp4","webm","storyboard","animated"],"options":{"encoder":"libx264","threads":1}}
+{"op":"eval","base":1,"preset":"prop","scene":{"segments":48}}
+{"op":"inspect","topic":"model","base":2}
+{"op":"export","base":2,"name":"studio-example-model","out":["unreal","unity","pbr","print"],"options":{"diameterM":1.5,"sizeMm":80}}

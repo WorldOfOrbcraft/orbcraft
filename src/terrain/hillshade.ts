@@ -82,8 +82,21 @@ export function resolveHillshadeGrid(grid: {width: number; height: number; bound
  * for operation; `hillshadeGrid` (`./terrain`) picks the backend.
  */
 export function hillshadeGridInto(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[], noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid, out: {[index: number]: number}): void {
+  const {light,clamp} = resolved.style
+  visitGridSlopes(values,width,height,bounds,noData,radiusM,resolved,(i,se,sn,neutral)=>{
+    out[i] = neutral ? 1 : hillshadeShade(se,sn,light[0],light[1],light[2],clamp[0],clamp[1])
+  })
+}
+
+/** Shared metre-per-metre differences for a fixed sun and for relightable disc textures.
+ * A missing centre reports NaNs. The legacy east-west style requests neutral radiance
+ * where one of its two neighbours is missing. An optional water surface clips only
+ * valid neighbours, after testing their original values for missing data. */
+export function visitGridSlopes(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[],
+  noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid,
+  emit: (i:number, east:number, north:number, neutral?:boolean)=>void, water?:number): void {
   const {style, exaggeration, cell, wrap, minCos} = resolved, west = bounds[0], south = bounds[1], east = bounds[2], north = bounds[3]
-  const le = style.light[0], ln = style.light[1], lu = style.light[2], lo = style.clamp[0], hi = style.clamp[1], gradient = style.slope !== 'east-west'
+  const gradient = style.slope !== 'east-west'
   const valid = (v: number) => Number.isFinite(v) && v !== noData
   const metres = radiusM * Math.PI / 180, columns = cell ? width : width - 1, rows = cell ? height : height - 1
   const dy = (north - south) * metres / rows, westOfFirst = cell ? width - 1 : width - 2, eastOfLast = cell ? 0 : 1
@@ -92,20 +105,24 @@ export function hillshadeGridInto(values: ArrayLike<number>, width: number, heig
     const dx = (east - west) * metres * Math.max(minCos, Math.cos(lat * Math.PI / 180)) / columns, row = y * width
     for (let x = 0; x < width; x++) {
       const i = row + x, h = values[i]
-      if (!valid(h)) {out[i] = NaN; continue}
+      if (!valid(h)) {emit(i, NaN, NaN); continue}
+      if (water !== undefined && h <= water) {emit(i, 0, 0); continue}
       const wx = x > 0 ? x - 1 : wrap ? westOfFirst : -1, ex = x + 1 < width ? x + 1 : wrap ? eastOfLast : -1
-      const left = wx < 0 ? NaN : values[row + wx], right = ex < 0 ? NaN : values[row + ex]
+      let left = wx < 0 ? NaN : values[row + wx], right = ex < 0 ? NaN : values[row + ex]
       const hasLeft = wx >= 0 && valid(left), hasRight = ex >= 0 && valid(right)
+      if (water !== undefined) {left = Math.max(left,water); right = Math.max(right,water)}
       if (!gradient) {
-        out[i] = hasLeft && hasRight ? hillshadeShade((right - left) / (2 * dx) * exaggeration, 0, le, ln, lu, lo, hi) : 1
+        if (hasLeft && hasRight) emit(i, (right - left) / (2 * dx) * exaggeration, 0)
+        else emit(i, 0, 0, true)
         continue
       }
-      const up = y > 0 ? values[i - width] : NaN, down = y + 1 < height ? values[i + width] : NaN
+      let up = y > 0 ? values[i - width] : NaN, down = y + 1 < height ? values[i + width] : NaN
       const hasUp = y > 0 && valid(up), hasDown = y + 1 < height && valid(down)
+      if (water !== undefined) {up = Math.max(up,water); down = Math.max(down,water)}
       let se = hasLeft && hasRight ? (right - left) / (2 * dx) : hasLeft ? (h - left) / dx : hasRight ? (right - h) / dx : 0
       let sn = hasDown && hasUp ? (up - down) / (2 * dy) : hasDown ? (h - down) / dy : hasUp ? (up - h) / dy : 0
       if (exaggeration !== 1) {se *= exaggeration; sn *= exaggeration}
-      out[i] = hillshadeShade(se, sn, le, ln, lu, lo, hi)
+      emit(i, se, sn)
     }
   }
 }

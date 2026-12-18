@@ -33,10 +33,34 @@ const styles = (): Plugin => ({
     }
   },
 })
+// Inline the same registration operation used by source consumers. With
+// preserveModules a shared import otherwise promotes the operation and its
+// diagnostics into the initial map chunk, even for a never-opened projection.
+function lazyProjectionEntries(): Plugin {
+  const path = fileURLToPath(new URL('./src/core/projectionRegistry.ts', import.meta.url))
+  const source = readFileSync(path, 'utf8')
+  const operation = source.match(/^export (function registerEntry\([\s\S]*?^\})/m)?.[1]
+  if (!operation) throw Error('Missing projection registrar in ' + path)
+  const binding = "import {registerEntry} from '../../core/projectionRegistry'"
+  const local = [
+    "import {registered, forgetRange, nodeEnvWritten} from '../../core/projectionRegistry'",
+    "import {registerProjectionFrame} from '../../core/frames'",
+    operation,
+  ].join('\n')
+  return {
+    name: 'orbcraft-lazy-projection-entries', enforce: 'pre',
+    transform(code, id) {
+      if (!/[/\\]src[/\\]projections[/\\]by-id[/\\][\w-]+\.ts$/.test(id)) return
+      this.addWatchFile(path)
+      if (!code.includes(binding)) throw Error('Missing catalogue registration in ' + id)
+      return code.replace(binding, local)
+    },
+  }
+}
 const externals = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)]
 export default defineConfig({
   base: './',
-  plugins: [react(), styles()],
+  plugins: [react(), styles(), lazyProjectionEntries()],
   build: {
     copyPublicDir: false,
     emptyOutDir: true,

@@ -1,5 +1,6 @@
 import {AgentFault, fields, record, type AgentData, type AgentOperation, type PreparedScene} from './contracts'
 import {agentSpec} from './spec'
+import {presetScene} from './presets'
 
 export interface AgentOptions {
   /** All exports create a new child here. Defaults to ./orbcraft-out, resolved only on export. */
@@ -56,6 +57,11 @@ function edit(active: PreparedScene, patch: AgentData) {
   return scene
 }
 
+function previewMode(mode: unknown) {
+  if (mode === undefined || mode === 'single' || mode === 'quad' || mode === 'storyboard') return mode
+  return invalid('preview must be single, quad or storyboard')
+}
+
 function changes(a: PreparedScene | undefined, b: PreparedScene) {
   if (!a || a.kind !== b.kind) return undefined
   return [...new Set([...Object.keys(a.scene), ...Object.keys(b.scene)])].filter(k => {
@@ -90,18 +96,29 @@ export function createOrbcraftAgent({directory = 'orbcraft-out'}: AgentOptions =
       if (args.base !== rev) throw new AgentFault('stale_revision', 'Current revision is ' + rev + '. Inspect the scene before editing.')
     }
     if (op === 'inspect') {
-      fields(args, ['topic', 'at', 'base', 'preview'], op)
-      if (args.preview !== undefined) {
+      fields(args, ['topic', 'at', 'base', 'preview', 'frame'], op)
+      const mode = previewMode(args.preview), frame = args.frame
+      if (frame !== undefined && (typeof frame !== 'number' || !Number.isSafeInteger(frame) || frame < 0 ||
+          args.at !== undefined || mode !== undefined && mode !== 'single' || args.topic !== undefined && args.topic !== 'timeline'))
+        invalid('Use a zero-based planet frame with a single preview or timeline')
+      if (mode !== undefined) {
         if (args.topic !== undefined || args.at !== undefined) invalid('Choose a preview, topic or probe')
-        if (args.preview !== 'single' && args.preview !== 'quad') invalid('preview must be single or quad')
         const state = current()
-        const image = await state.preview(args.preview)
+        if (frame !== undefined && !state.timeline) invalid('Frames require a planet')
+        const image = await state.preview(mode, frame)
+        const timeline = mode === 'storyboard' || frame !== undefined ? await state.timeline?.(frame) : undefined
         previewRev = rev
-        return {...describe(state), image}
+        return {...describe(state), image, ...(timeline && {timeline})}
       }
-      if (args.topic !== undefined) {
-        if (args.at !== undefined || typeof args.topic !== 'string') invalid('Choose one topic or one point')
-        if (args.topic !== 'scene') return {spec: agentSpec(args.topic)}
+      if (args.topic !== undefined || frame !== undefined) {
+        const topic = args.topic ?? 'timeline'
+        if (args.at !== undefined || typeof topic !== 'string') invalid('Choose one topic or one point')
+        if (topic === 'model' || topic === 'timeline') {
+          const state = current()
+          if (!state.model || !state.timeline) invalid('Model and timeline require a planet')
+          return {...describe(state), [topic]: topic === 'model' ? await state.model() : await state.timeline(frame)}
+        }
+        if (topic !== 'scene') return {spec: agentSpec(topic)}
         const state = current()
         return {...describe(state), scene: structuredClone(state.scene)}
       }
@@ -137,38 +154,46 @@ export function createOrbcraftAgent({directory = 'orbcraft-out'}: AgentOptions =
       return describe(next)
     }
     if (op === 'export') {
-      fields(args, ['name', 'out', 'base'], op)
+      fields(args, ['name', 'out', 'base', 'options'], op)
       const state = current()
-      const output = await (await import('./output')).writeAssets(directory, state, rev, args.name, args.out)
+      const output = await (await import('./output')).writeAssets(directory, state, rev, args.name, args.out, args.options)
       exportRev = rev
       return {kind: state.kind, ...output}
     }
     if (op !== 'eval') invalid('Unknown operation ' + op)
-    fields(args, ['kind', 'scene', 'patch', 'base', 'preview', 'name', 'out'], op)
-    if ((args.scene === undefined) === (args.patch === undefined)) invalid('Supply exactly one of scene and patch')
+    fields(args, ['kind', 'scene', 'preset', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)
+    if ((args.scene === undefined && args.preset === undefined) === (args.patch === undefined))
+      invalid('Supply a scene or preset to start, or a patch to edit')
+    if (args.options !== undefined && args.out === undefined) invalid('Export options require out')
     if ((args.name === undefined) !== (args.out === undefined)) invalid('Use name and out together')
-    if (args.preview !== undefined && args.preview !== 'single' && args.preview !== 'quad') invalid('preview must be single or quad')
+    const mode = previewMode(args.preview)
     let next: PreparedScene
     if (args.patch !== undefined) {
       if (args.kind !== undefined) invalid('A patch keeps the current kind')
       record(args.patch, 'patch')
       const state = current()
       next = await prepare(state.kind, edit(state, args.patch), state)
+    } else if (args.preset !== undefined) {
+      if (args.kind !== undefined && args.kind !== 'planet') invalid('Presets require a planet')
+      const overrides = args.scene === undefined ? {} : args.scene
+      record(overrides, 'scene')
+      next = await prepare('planet', presetScene(args.preset, overrides), active)
     } else {
       record(args.scene, 'scene')
       next = await prepare(args.kind === undefined ? 'planet' : args.kind, args.scene, active)
     }
     const changed = changes(active, next)
-    const image = args.preview ? await next.preview(args.preview) : undefined
+    const image = mode ? await next.preview(mode) : undefined
+    const timeline = mode === 'storyboard' ? await next.timeline?.() : undefined
     const output = args.out === undefined ? undefined :
-      await (await import('./output')).writeAssets(directory, next, rev + 1, args.name, args.out)
+      await (await import('./output')).writeAssets(directory, next, rev + 1, args.name, args.out, args.options)
     // Commit only after all requested checks and side effects have succeeded.
     undo = active && snapshot(active)
     active = next
     rev++
     if (image) previewRev = rev
     if (output) exportRev = rev
-    return {...describe(next), ...(changed && {changed}), ...(image && {image}), ...output}
+    return {...describe(next), ...(changed && {changed}), ...(image && {image}), ...(timeline && {timeline}), ...output}
   }
 
   return {call(op, args = {}) {

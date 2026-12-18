@@ -6,6 +6,7 @@
 // numbers are comparable between sites and versions because the preset and the median are fixed. Node only.
 
 import type {InteractionsByPage, InteractionStep, PerfStage} from '../perf/steps'
+import {withMeasureOrigin} from './measureOrigin'
 import type {ServeCommonOptions} from './serve'
 import type {SiteIssue, VercelConfig} from './vercel'
 
@@ -118,23 +119,18 @@ async function loadMeasure(): Promise<PerfMeasureModule> {
 
 /**
  * Measures a built site (`dist`, served as `vercel` says) or a running one (`origin`) and checks the budgets. The
- * server it starts is closed before it resolves.
+ * server it starts and the browser it launches are closed before it resolves or rejects, whichever step fails.
  */
 export async function measureSite(options: SitePerfOptions & {dist?: string; vercel?: VercelConfig; /** 0.24.0: options of the server started (`compress: 3`). */ serveOptions?: Omit<ServeCommonOptions, 'port' | 'onRequest'>; origin?: string; perf?: PerfMeasureModule; browser?: unknown; executablePath?: string; onPage?: (row: PerfMeasure) => void}): Promise<{measures: PerfMeasure[]; issues: SiteIssue[]; ok: boolean}> {
   const perf = options.perf ?? await loadMeasure()
-  let served: {origin: string; close(): Promise<void>} | null = null
-  if (!options.origin) {
-    if (!options.dist) throw new TypeError('measureSite: pass dist or origin')
-    const {serveVercel} = await import('./serve')
-    served = await serveVercel({...options.serveOptions, dir: options.dist, config: options.vercel})
-  }
-  const browser = options.browser ?? await perf.launchBrowser(options.executablePath)
-  try {
+  // The server (for `dist`) and the browser are opened and closed by ./measureOrigin: both are closed when the browser
+  // fails to start or to close; a browser passed in is left to its owner.
+  return await withMeasureOrigin('measureSite', {origin: options.origin, dist: options.dist, vercel: options.vercel, serveOptions: options.serveOptions}, {launch: async () => options.browser ?? await perf.launchBrowser(options.executablePath), close: options.browser ? undefined : browser => perf.closeBrowser(browser)}, async (origin, browser) => {
     const pages = options.pages?.length ? options.pages : ['/']
     const measures: PerfMeasure[] = []
     // One page at a time, so each is reported as soon as it is measured.
     for (const page of pages) {
-      const [row] = await perf.measurePages({origin: options.origin ?? served!.origin, pages: [page], runs: options.runs ?? 5, preset: options.preset ?? 'mobile',
+      const [row] = await perf.measurePages({origin, pages: [page], runs: options.runs ?? 5, preset: options.preset ?? 'mobile',
         ...(options.mark !== undefined ? {mark: options.mark} : {}), settleMs: options.settleMs, timeoutMs: options.timeoutMs, browser,
         ...(options.interactions ? {interactions: options.interactions} : {}), ...(options.stages?.length ? {stages: options.stages} : {})})
       const {samples: _, ...measure} = row
@@ -143,9 +139,6 @@ export async function measureSite(options: SitePerfOptions & {dist?: string; ver
     }
     const issues = checkPerfBudgets(measures, options.budgets, {requireMark: options.requireMark ?? typeof options.mark === 'string', overBudget: options.overBudget})
     return {measures, issues, ok: !issues.some(issue => issue.severity === 'error')}
-  } finally {
-    if (!options.browser) await perf.closeBrowser(browser)
-    await served?.close()
-  }
+  })
 }
 

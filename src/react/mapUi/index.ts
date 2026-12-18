@@ -12,3 +12,5 @@ export {Legend, Swatch, type LegendProps, type LegendItem} from './Legend'
 export {ScaleBar, type ScaleBarProps, type ScaleBarValue} from './ScaleBar'
 export {FullscreenButton, type FullscreenButtonProps, type FullscreenTarget} from './FullscreenButton'
 export {MapCard, Drawer, type MapCardProps, type DrawerProps} from './MapCard'
+
+export {PaleoButton, type PaleoButtonProps} from './PaleoButton'

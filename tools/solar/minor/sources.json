@@ -1,0 +1,113 @@
+{
+  "_comment": "Evidence-based source catalog. geometry values come from PDS/ISIS labels; normalize.py cross-checks them against each file's own georeferencing.",
+  "bodies": [
+    {
+      "id": "ceres",
+      "naif": 2000001,
+      "name": "Ceres",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/ceres_dawn_fc_global_mosaic_140m",
+      "credit": "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA; DLR (Roatsch et al.); USGS Astrogeology Science Center",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": -180.0,
+        "radiusM": 470000.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://asc-astropedia.s3.us-west-2.amazonaws.com/Ceres/Dawn/DLR/FramingCamera/Ceres_Dawn_FC_DLR_global_59ppd_Feb2016.cub"
+        }
+      ],
+      "description": "Dawn Framing Camera clear-filter global image mosaic of Ceres, 8-bit grayscale albedo/brightness (DLR, February 2016 edition, ~140 m/px, planetocentric, longitude east positive), a controlled orthomosaic projected on a 470 km sphere. It is an image mosaic, not true colour: it carries illumination/phase differences between source images. Limits: no zero-valued (missing) pixels, but the polar caps are almost black or very dark in the source (measured: mean brightness below 15/255 poleward of about 85 deg south, and dark at the north pole) because of low sun angle and polar night, so these are low-signal pixels, not measured albedo; bright spots may be saturated."
+    },
+    {
+      "id": "vesta",
+      "naif": 2000004,
+      "name": "Vesta",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/vesta_dawn_fc_hamo_global_mosaic_60m",
+      "credit": "NASA/JPL-Caltech/UCLA/MPS/DLR/IDA; DLR (Roatsch et al. 2012); USGS Astrogeology Science Center",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": -180.0,
+        "radiusM": 255000.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Vesta_Dawn_FC_HAMO_Mosaic_Global_74ppd.tif"
+        }
+      ],
+      "description": "Dawn Framing Camera HAMO clear-filter global image mosaic of Vesta, 8-bit grayscale (DLR, ~60 m/px, preliminary release), orthorectified onto a 255 km sphere. USGS shifted it 150 degrees east so Claudia crater sits at 146E, matching the IAU Claudia Double Prime system; a nodata line at the original wrap edge was covered with neighbouring pixels by the distributor. It is an image mosaic, not true colour. Limits: no zero-valued (missing) pixels, but the north polar region was in winter darkness during Dawn's mapping and is nearly black in the source (measured: mean brightness below 15/255 north of about 77 deg N and below 30/255 north of about 70 deg N); these are low-signal pixels, not measured albedo."
+    },
+    {
+      "id": "pluto",
+      "naif": 999,
+      "name": "Pluto",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/pluto_new_horizons_lorri_mvic_global_mosaic_300m",
+      "credit": "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute; USGS Astrogeology Science Center (Schenk et al. 2018)",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": 0.0,
+        "radiusM": 1188300.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
+        }
+      ],
+      "description": "New Horizons LORRI+MVIC global panchromatic image mosaic of Pluto (USGS edition 2017-07-14, 300 m/px), 8-bit grayscale linear stretch of reflectance 0.03344-0.99981 to 1-255; not colour and not an absolute albedo map. Longitudes east positive, source stored 0-360 and rolled to -180..180 here. Limits: native 300 m/px applies only to the best-imaged encounter hemisphere; much of the map is low-resolution coverage (visibly blurred, several km/px) and the far south that was in polar night during the July 2015 flyby was never imaged."
+    },
+    {
+      "id": "charon",
+      "naif": 901,
+      "name": "Charon",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/charon_new_horizons_lorri_mvic_global_mosaic_300m",
+      "credit": "NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute; USGS Astrogeology Science Center (Schenk et al. 2018)",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": -180.0,
+        "radiusM": 606000.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif"
+        }
+      ],
+      "description": "New Horizons LORRI+MVIC global panchromatic image mosaic of Charon (USGS edition 2017-07-14, 300 m/px), 8-bit grayscale stretch of 0.10892-1.3745 (0.5%-99.5% range) to 1-255; not colour. Longitudes east positive, -180..180 (the USGS web page says 0-360 but the file and PDS label are -180..180). Limits: native 300 m/px applies only to the best-imaged encounter hemisphere; the rest is low-resolution coverage (visibly blurred) and the southern latitudes in polar night during the July 2015 flyby were never imaged."
+    },
+    {
+      "id": "triton",
+      "naif": 801,
+      "name": "Triton",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/triton_voyager_2_global_color_mosaic_600m",
+      "credit": "NASA/JPL/USGS; Voyager 2 imaging, mosaic by Paul Schenk (Lunar and Planetary Institute) 2014 (PIA18668)",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": -180.0,
+        "radiusM": 1350000.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Triton_Voyager2_ClrMosaic_GlobalFill_600m.tif"
+        }
+      ],
+      "description": "Voyager 2 (1989) global colour mosaic of Triton, 600 m/px, 3-band 8-bit. Colour is synthesized from orange, violet and ultraviolet filter images shown as R,G,B, i.e. enhanced colour, not natural colour. The producer filled instrument grid lines from neighbouring pixels. Limits: Voyager 2 imaged mainly the southern and sub-equatorial regions; the northern hemisphere (in winter darkness) was not imaged. Resolution varies strongly across the mapped part (much of it is low-resolution coverage) and colour is enhanced, so the map is illustrative of colour contrast rather than natural appearance."
+    },
+    {
+      "id": "phobos",
+      "naif": 401,
+      "name": "Phobos",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/phobos_viking_global_mosaic_5m",
+      "credit": "Philip Stooke (Western Ontario), tied to the DLR control network (Waehlisch et al. 2009); Viking Orbiter images NASA/JPL; USGS Astrogeology Science Center",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "geometry": {
+        "lonLeft": -180.0,
+        "radiusM": 11100.0
+      },
+      "files": [
+        {
+          "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Phobos_Viking_Mosaic_40ppd_DLRcontrol.tif"
+        }
+      ],
+      "description": "Viking Orbiter 8-bit grayscale image mosaic of Phobos (Stooke Small Bodies Maps, DLR-controlled, 40 px/deg, ~5 m/px at the equator on an 11.1 km sphere). Image mosaic of an irregular body projected on a sphere: the surface is not at the reference radius and brightness is not photometrically calibrated. Limits: the few zero-valued pixels left in the source are kept as missing; resolution and illumination vary across the mosaic (Viking Orbiter images of 1976-1980)."
+    }
+  ]
+}

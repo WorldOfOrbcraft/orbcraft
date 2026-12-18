@@ -8,4 +8,6 @@ The catalog preserves every returned physical-parameter row, including the origi
 
 The UTC retrieval time is the time this snapshot was fetched. The original responses and timestamp receipts are in [raw/](raw/). The catalog records the registry source and SHA-256 digest. The registry designation and JPL SPK ID remain separate identifiers.
 
+Identity is fixed by [identity.json](identity.json), not guessed from digits. Solar codes of the form 95xxxxxxx are binary-system codes, not MPC numbers. The two in this snapshot, 953031823 (1998 WW31) and 953092511 (2001 QW322), resolve through the reviewed SPK-IDs 50031846 and 50092534. An earlier version of this pack held the responses for 31823 Viete and 92511 (2000 NK20) under these codes; they were removed. The ledger in identity.json and `docs/sbdb-identity.md` give the cause and the evidence. One registry label, 120132, differs from SBDB’s own name and is listed there as well.
+
 [NASA/JPL SBDB API documentation](https://ssd-api.jpl.nasa.gov/doc/sbdb.html) · [JPL API fair use](https://ssd-api.jpl.nasa.gov/doc/index.php)

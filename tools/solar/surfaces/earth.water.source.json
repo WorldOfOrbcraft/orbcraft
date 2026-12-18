@@ -1,0 +1,46 @@
+{
+  "$comment": "Earth (NAIF 399) static water-coverage source for the solar surfaces pack. Read-only input, searched in the repo-relative dirs below and pinned by bytes, SHA-256 and the Wayback SHA-1 of the retired NASA NEO URL. Kept apart from earth.source.json so the published copy of that record stays unchanged.",
+  "id": "earth",
+  "water": {
+    "file": "world.watermask.21600x10800.png",
+    "search": [".local/bmng-water-pack/raw", ".local/modern-water/raw/bmng-landmask"],
+    "width": 21600,
+    "height": 10800,
+    "bytes": 4463359,
+    "sha256": "a409f2595be648ecb85485fae03653cb6ab5e2e8f0d7a90353ff462e4b8e407e",
+    "originalUrl": "https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/landmask/world.watermask.21600x10800.png",
+    "archive": {
+      "capture": "20240509231512",
+      "sha1Base32": "XZ7U662CP2DLOMOUZ6DKGX3ETIRRXPYU",
+      "note": "The NASA NEO archive path now redirects to https://science.nasa.gov/earth/nasa-earth-observations-neo/. The Internet Archive CDX index records this SHA-1 for its 2024-05-09 capture of the NEO URL; the pinned file has the same SHA-1, and an independent download of downloadUrl had the same SHA-256."
+    },
+    "sourceUrl": "https://web.archive.org/web/20240509231232/https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/landmask/",
+    "downloadUrl": "https://web.archive.org/web/20240509231512id_/https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/landmask/world.watermask.21600x10800.png",
+    "credit": "NASA Earth Observatory / NASA Goddard Space Flight Center; Blue Marble: Next Generation land/water mask from the MODIS land product internal mask (Stöckli, Vermote, Saleous, Simmon and Herring 2006, EOS 87(5):49, 55), distributed by NASA Earth Observations (NEO). Use does not imply NASA endorsement.",
+    "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+    "description": "Blue Marble: Next Generation water mask (world.watermask.21600x10800.png, NASA NEO archive bmng/landmask/, dated 2009-05-15 in the archived directory listing). The BMNG user's manual (section 1.5 Landmask, page 3) says the watermask uses the MODIS land product internal mask and separates all water bodies, including rivers, lakes and oceans, from land; the mask is time-invariant, uses the BMNG geographic (Plate Carrée, WGS84) grid of the same table, and stores land as 255 and water as 0 at 86400x43200, with subsampled PNG files. In this 21600x10800 PNG every value equals floor(255*n/16), where n is the number of land pixels in the matching 4x4 block of the 86400x43200 binary mask (checked for every pixel against the archived world.watermask.86400x43200.bin.gz), so its 17 grey levels are exact 1/16 land shares. It is a static land/water classification for a 2000s MODIS epoch, not a measurement of current shorelines, sea ice, tides, sea level, depth or water colour.",
+    "evidence": [
+      {"file": "neo-bmng-readme.pdf", "role": "source-documentation", "bytes": 237223,
+       "sha256": "0a1d9ff9f4559bfacd7d5ad9dd53f5edc9b75ebea821af89f70ef68025c2f3c7",
+       "url": "https://web.archive.org/web/20211123051000id_/https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/readme.pdf",
+       "sha1Base32": "QKDZS7NKZW5G2MM62XLXOYRZKTAP7KXS",
+       "note": "BMNG user's manual (May 30, 2007), the NEO bmng/readme.pdf. Section 1.5 Landmask is on page 3. The landmask directory listed its own readme.pdf at 232K; this 237223-byte capture has the same size class, but no capture of landmask/readme.pdf exists to compare bytes."},
+      {"file": "neo-landmask-index.20240509.html", "role": "source-archive-listing", "bytes": 6376,
+       "sha256": "4e187cb758969a0e96c77abbaf71f18d3a5e3d7e1a34eb6bab6e6b5fb50279f0",
+       "url": "https://web.archive.org/web/20240509231232id_/https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/landmask/",
+       "sha1Base32": "FIEFB73NKV3MF5J52LSEK4RLDM5FN7ER",
+       "note": "Archived Apache index of the NEO landmask directory."}
+    ],
+    "evidenceSearch": [".local/bmng-water-pack/doc"],
+    "rawCheck": {
+      "file": "world.watermask.86400x43200.bin.gz",
+      "search": [".local/bmng-water-pack/raw"],
+      "bytes": 12647263,
+      "sha256": "8f4dfb1250c1b4cc0a744ff753bb74a042d90b52b3bf4bcffb9a55e4772b1cfb",
+      "sha1Base32": "RE5X6GBNRODPOT4M5JN57PAABWVDONRZ",
+      "url": "https://web.archive.org/web/20240509232052id_/https://neo.gsfc.nasa.gov/archive/bluemarble/bmng/landmask/world.watermask.86400x43200.bin.gz",
+      "note": "Optional. When present, verify.py streams it and requires every PNG pixel to equal floor(255*n/16) of its 4x4 block. Not published."
+    },
+    "knownSourceArtifacts": "Measured in the 21600x10800 source, identical in the 86400x43200 binary: (1) a false land wedge on the antimeridian's east edge: the last 12 columns (179.8E to 180E) hold 4508 pixels with land between 67.11S and 78.39S (3136 pixel-equivalents, against 313 in the first 12 columns west of 180), over open Ross Sea that the BMNG colour image shows as sea, and 1474 pixels with partial land between 83.64N and 89.94N where the west edge has none; north of 77.14S the edges disagree on 572 rows, so the antimeridian is discontinuous there; (2) a ring of partial water on the Antarctic plateau: the source row centred at 89.008S marks 20762 of 21600 pixels partly water (mostly 4 of 16 sub-pixels, 22.8% of the row), which shows as about 9% water (value 22-24) along 89.01S at the 8192 level; (3) the southernmost row (89.992S) has 14082 pixels with partial water, up to 73 at the 8192 level's last row. Kept as NASA published them; nothing is edited, so a renderer that must not show water there should mask those latitudes itself."
+  }
+}

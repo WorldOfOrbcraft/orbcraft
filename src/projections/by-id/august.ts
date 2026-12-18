@@ -2,7 +2,7 @@
 // Since 0.18.0 (docs/proj-0180.md).
 import {geoAugust} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerEntry} from '../../core/projectionRegistry'
 
 // No frame: the view culling judges this map by caps (the same picture as d3, without the formula's speed).
 
@@ -16,12 +16,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'august' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('august')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection august is already registered' : 'august')
-  registered.set('august', definition)
-  forgetRange()
-}
+export function register(): void {registerEntry(definition)}

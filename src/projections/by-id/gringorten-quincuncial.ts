@@ -3,11 +3,11 @@
 // middle of the map, in the middle of the viewport. Since 0.18.0 (docs/proj-0180.md); since 0.25.0 the view
 // culling knows it by a grid of cells (`gridReading`, docs/view-0250.md), before which it was drawn whole.
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerEntry} from '../../core/projectionRegistry'
 import {geoGringortenRaw} from 'd3-geo-projection'
 import {quincuncialSeams, quincuncialStar} from '../star'
 import {gridReading, interruptedFrame, lobeClip, lobedProjection} from '../lobes'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import type {ProjectionFrame} from '../../core/frames'
 
 const clip = /* @__PURE__ */ lobeClip({north: [], south: quincuncialSeams()})
 const raw = /* @__PURE__ */ quincuncialStar(geoGringortenRaw)
@@ -24,15 +24,7 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'gringorten-quincuncial' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('gringorten-quincuncial')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection gringorten-quincuncial is already registered' : 'gringorten-quincuncial')
-  registered.set('gringorten-quincuncial', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}
 /** The frame by which the view culling knows the map (`gridReading`, 0.25.0); the definition carries it. */
 export const gringortenQuincuncialFrame: ProjectionFrame = definition.frame!

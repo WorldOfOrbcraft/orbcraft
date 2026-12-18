@@ -22,6 +22,102 @@
     "patches"
   ],
   "exports": {
+    "./data/source-link": {
+      "types": "./dist/types/data/sourceLink.d.ts",
+      "import": "./dist/data-source-link.js"
+    },
+    "./paleo/navigation": {
+      "types": "./dist/types/paleo/navigation.d.ts",
+      "import": "./dist/paleo-navigation.js"
+    },
+    "./paleo/atlas": {
+      "types": "./dist/types/paleo/atlas.d.ts",
+      "import": "./dist/paleo-atlas.js"
+    },
+    "./paleo/worker": {
+      "types": "./dist/types/paleo/worker.d.ts",
+      "import": "./dist/paleo-worker.js"
+    },
+    "./paleo/explorer": {
+      "types": "./dist/types/paleo/explorer.d.ts",
+      "import": "./dist/paleo-explorer.js"
+    },
+    "./production/relief-svg": {
+      "types": "./dist/types/production/reliefSvg.d.ts",
+      "import": "./dist/production-relief-svg.js"
+    },
+    "./terrain/cell-window": {
+      "types": "./dist/types/terrain/cellWindow.d.ts",
+      "import": "./dist/terrain-cell-window.js"
+    },
+    "./terrain/epochs": {
+      "types": "./dist/types/terrain/epochs.d.ts",
+      "import": "./dist/terrain-epochs.js"
+    },
+    "./terrain/basins": {
+      "types": "./dist/types/terrain/basins.d.ts",
+      "import": "./dist/terrain-basins.js"
+    },
+    "./data/hydro-tiles": {
+      "types": "./dist/types/data/hydroTiles.d.ts",
+      "import": "./dist/data-hydro-tiles.js"
+    },
+    "./simulation/impact-camera": {
+      "types": "./dist/types/simulation/impactCamera.d.ts",
+      "import": "./dist/simulation-impact-camera.js"
+    },
+    "./simulation/impact-rock": {
+      "types": "./dist/types/simulation/impactRock.d.ts",
+      "import": "./dist/simulation-impact-rock.js"
+    },
+    "./solar/catalog": {
+      "types": "./dist/types/solar/catalog.d.ts",
+      "import": "./dist/solar-catalog.js"
+    },
+    "./solar/surface": {
+      "types": "./dist/types/solar/surface.d.ts",
+      "import": "./dist/solar-surface.js"
+    },
+    "./geodesy/earth-lighting": {
+      "types": "./dist/types/geodesy/earthLighting.d.ts",
+      "import": "./dist/geodesy-earth-lighting.js"
+    },
+    "./core/random": {
+      "types": "./dist/types/core/random.d.ts",
+      "import": "./dist/core-random.js"
+    },
+    "./data/image-window": {
+      "types": "./dist/types/data/imageWindow.d.ts",
+      "import": "./dist/data-image-window.js"
+    },
+    "./production/orbit-svg": {
+      "types": "./dist/types/production/orbitSvg.d.ts",
+      "import": "./dist/production-orbit-svg.js"
+    },
+    "./production/planet-svg": {
+      "types": "./dist/types/production/planetSvg.d.ts",
+      "import": "./dist/production-planet-svg.js"
+    },
+    "./simulation/impact-overlay": {
+      "types": "./dist/types/simulation/impactOverlay.d.ts",
+      "import": "./dist/simulation-impact-overlay.js"
+    },
+    "./simulation/impact-sound": {
+      "types": "./dist/types/simulation/impactSound.d.ts",
+      "import": "./dist/simulation-impact-sound.js"
+    },
+    "./simulation/impact-motion": {
+      "types": "./dist/types/simulation/impactMotion.d.ts",
+      "import": "./dist/simulation-impact-motion.js"
+    },
+    "./terrain/spill": {
+      "types": "./dist/types/terrain/spill.d.ts",
+      "import": "./dist/terrain-spill.js"
+    },
+    "./data/relief-window": {
+      "types": "./dist/types/data/reliefWindow.d.ts",
+      "import": "./dist/data-relief-window.js"
+    },
     "./agent": {
       "types": "./dist/types/agent/index.d.ts",
       "import": "./dist/agent.js"
@@ -37,6 +133,10 @@
     "./production/gpu": {
       "types": "./dist/types/production/gpu.d.ts",
       "import": "./dist/production-gpu.js"
+    },
+    "./production/capture": {
+      "types": "./dist/types/production/capture.d.ts",
+      "import": "./dist/production-capture.js"
     },
     "./production/formats": {
       "types": "./dist/types/production/formats.d.ts",
@@ -126,6 +226,26 @@
       "types": "./dist/types/react/graph.d.ts",
       "import": "./dist/react-graph.js"
     },
+    "./simulation/orbitalTools": {
+      "types": "./dist/types/simulation/orbitalTools.d.ts",
+      "import": "./dist/simulation-orbital-tools.js"
+    },
+    "./simulation/orbitalPatterns": {
+      "types": "./dist/types/simulation/orbitalPatterns.d.ts",
+      "import": "./dist/simulation-orbital-patterns.js"
+    },
+    "./simulation/collisions": {
+      "types": "./dist/types/simulation/collisions.d.ts",
+      "import": "./dist/simulation-collisions.js"
+    },
+    "./simulation/force-overlay": {
+      "types": "./dist/types/simulation/forceOverlay.d.ts",
+      "import": "./dist/simulation-force-overlay.js"
+    },
+    "./simulation/forces": {
+      "types": "./dist/types/simulation/forces.d.ts",
+      "import": "./dist/simulation-forces.js"
+    },
     "./simulation/solvers": {
       "types": "./dist/types/simulation/solvers.d.ts",
       "import": "./dist/simulation-solvers.js"
@@ -193,6 +313,10 @@
     "./content/repair": {
       "types": "./dist/types/content/repair.d.ts",
       "import": "./dist/content-repair.js"
+    },
+    "./content/hexAssembly": {
+      "types": "./dist/types/content/hexAssembly.d.ts",
+      "import": "./dist/content-hex-assembly.js"
     },
     "./content/hex": {
       "types": "./dist/types/content/hex.d.ts",
@@ -334,6 +458,10 @@
       "types": "./dist/types/raster/regions.d.ts",
       "import": "./dist/raster-regions.js"
     },
+    "./view/navigation": {
+      "types": "./dist/types/view/globeNavigation.d.ts",
+      "import": "./dist/view-navigation.js"
+    },
     "./view": {
       "types": "./dist/types/view/index.d.ts",
       "import": "./dist/view.js"
@@ -377,6 +505,10 @@
     "./editor": {
       "types": "./dist/types/editor/index.d.ts",
       "import": "./dist/editor.js"
+    },
+    "./editor/history": {
+      "types": "./dist/types/editor/history.d.ts",
+      "import": "./dist/editor-history.js"
     },
     "./editor/check": {
       "types": "./dist/types/editor/check.d.ts",
@@ -462,6 +594,10 @@
       "types": "./dist/types/geodesy/locate.d.ts",
       "import": "./dist/geodesy-locate.js"
     },
+    "./geodesy/gravity": {
+      "types": "./dist/types/geodesy/bodyGravity.d.ts",
+      "import": "./dist/geodesy-gravity.js"
+    },
     "./geodesy/bodies": {
       "types": "./dist/types/geodesy/bodies.d.ts",
       "import": "./dist/geodesy-bodies.js"
@@ -477,6 +613,18 @@
     "./labels": {
       "types": "./dist/types/labels/index.d.ts",
       "import": "./dist/labels.js"
+    },
+    "./gpu/surface-tiles": {
+      "types": "./dist/types/gpu/surfaceTiles.d.ts",
+      "import": "./dist/gpu-surface-tiles.js"
+    },
+    "./gpu/eclipse-map": {
+      "types": "./dist/types/gpu/eclipseMap.d.ts",
+      "import": "./dist/gpu-eclipse-map.js"
+    },
+    "./gpu/planet-discs": {
+      "types": "./dist/types/gpu/planetDiscs.d.ts",
+      "import": "./dist/gpu-planet-discs.js"
     },
     "./gpu": {
       "types": "./dist/types/gpu/index.d.ts",
@@ -604,7 +752,7 @@
   },
   "peerDependencies": {
     "@openglobus/og": "^0.28.7",
-    "@types/three": "^0.184.0",
+    "@types/three": ">=0.184.0 <0.188.0",
     "3d-tiles-renderer": "^0.5.4",
     "cesium": "^1.147.0",
     "geotiff": "^3.0.5",
@@ -613,7 +761,7 @@
     "pmtiles": "^4.5.0",
     "procedural-planets": "0.5.1",
     "react": ">=19.2.0 <20",
-    "three": "^0.184.0",
+    "three": ">=0.184.0 <0.188.0",
     "three-globe": "^2.45.6"
   },
   "peerDependenciesMeta": {

@@ -2,13 +2,14 @@
 import type{MultiPolygon}from'geojson'
 /** Four-connected flood fill over a row-major grid from the seed cells that `open` accepts.
  * `wrapX` joins the first and last column, as on a global longitude grid. Seeds that are
- * not open are skipped. */
-export function floodFill(width:number,height:number,open:(index:number)=>boolean,seeds:Iterable<number>,options:{wrapX?:boolean}={}){
+ * not open are skipped. Optional through rejects individual cell edges, leaving the samples intact. */
+export function floodFill(width:number,height:number,open:(index:number)=>boolean,seeds:Iterable<number>,options:{wrapX?:boolean;through?:(from:number,to:number)=>boolean}={}){
  if(width<1||height<1||!Number.isInteger(width)||!Number.isInteger(height))throw Error('Invalid flood-fill grid')
  const count=width*height,filled=new Uint8Array(count),queue=new Int32Array(count);let head=0,tail=0
- const visit=(i:number)=>{if(!filled[i]&&open(i)){filled[i]=1;queue[tail++]=i}}
+ let source=-1
+ const visit=(i:number)=>{if(!filled[i]&&open(i)&&(source<0||!options.through||options.through(source,i))){filled[i]=1;queue[tail++]=i}}
  for(const seed of seeds)if(Number.isInteger(seed)&&seed>=0&&seed<count)visit(seed)
- while(head<tail){const i=queue[head++],x=i%width,y=(i-x)/width
+ while(head<tail){const i=queue[head++],x=i%width,y=(i-x)/width;source=i
   if(x>0)visit(i-1);else if(options.wrapX)visit(i+width-1)
   if(x+1<width)visit(i+1);else if(options.wrapX)visit(i-width+1)
   if(y>0)visit(i-width);if(y+1<height)visit(i+width)

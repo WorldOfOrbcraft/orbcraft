@@ -27,7 +27,7 @@ export interface TerrainFrame {
  * WebAssembly exists) or the TypeScript fallback. For underwater hillshade,
  * 'auto' selects TypeScript and 'wasm' throws. The shared modes follow one contract
  * (tests/unit/raster-contract.spec.ts: equal within one byte). */
-export type TerrainBackend = 'auto' | 'wasm' | 'ts'
+export type TerrainBackend = import('../native/compute').KernelBackend
 export interface TerrainShadeOptions extends Partial<TerrainStyle> {radiusM: number}
 
 interface Shader {points: Float64Array; colors: ArrayLike<number>; run(count: number): void}

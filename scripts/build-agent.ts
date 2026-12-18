@@ -34,7 +34,7 @@ for (const bundle of Array.isArray(result) ? result : [result]) {
   }
 }
 const {version, license} = JSON.parse(readFileSync('package.json', 'utf8'))
-for (const file of ['scripts/agent.mjs', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'LICENSE']) {
+for (const file of ['scripts/agent.mjs', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-studio.jsonl', 'LICENSE']) {
   const path = join(target, file)
   mkdirSync(dirname(path), {recursive: true})
   copyFileSync(file, path)
@@ -54,12 +54,17 @@ writeFileSync(join(target, 'README.md'), [
   'node scripts/agent.mjs batch docs/examples/agent-session.jsonl',
   'node scripts/agent.mjs eval docs/examples/agent-planet.json --dir ./outputs',
   'node scripts/agent.mjs spec planet',
+  'node scripts/agent.mjs spec presets',
+  'node scripts/agent.mjs batch docs/examples/agent-studio.jsonl --dir ./studio',
   'node scripts/agent.mjs mcp',
   '```', '',
   'The batch example runs in memory. The eval example writes PNG, GLB, height and manifest.json in outputs/ice-31.',
   'Use a fresh name or output root to run the export again. Existing folders are never overwritten.',
   'Connect a client to the mcp command over stdio. Call orbcraft_inspect with {"topic":"spec"} to start.',
-  'Programmatic planet data is illustrative. Only MP4 requires FFmpeg with libx264. See dist/THIRD-PARTY.md for bundled dependency licenses.',
+  'Procedural planets are illustrative. Only MP4 and WebM require FFmpeg. See dist/THIRD-PARTY.md for bundled dependency licenses.',
+  'Use the prop preset and out ["unity","unreal"] for a Built-in Standard prefab package and a single-level PBR GLB.',
+  'The two outputs use a 2 m longest axis by default. Override it with options.diameterM.',
+  'Use orbit or flyby with preview "storyboard". Inspect the timeline before writing MP4, WebM or animated GLB.',
   '',
 ].join('\n'))
 console.log(target + ' – ' + bytes + ' bytes in dist, including notices. No package installation needed.')

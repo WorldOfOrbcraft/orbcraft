@@ -60,9 +60,14 @@ Why constants and not an entry for each name (`/projections/<id>/name`) or `proj
   them by less than 1e-9 relative. A unit test measures all 44 again; transverse Mercator keeps its square of 2π.
   The 0.15.3 closed forms of `fitZoom` still hold to 9 digits.
 - **The azimuthal four.** Lambert azimuthal equal-area, azimuthal equidistant, stereographic and gnomonic used to
-  share `projections/azimuthal.js`. Each now writes its own formulas, operation for operation those of d3-geo
-  3.1.2. The test that holds every point and inverse to d3's, to the bit, is unchanged.
-- **Imports.** An entry `/projections/<id>` imports only `core/projection.js` (`registerProjection`),
+  share `projections/azimuthal.js`. All four now use D3's raw projections directly for rendering and culling.
+  With normal grouping, `splitModules()` places the D3 forward and inverse azimuthal factories in one part.
+  The orthographic map already uses the inverse. Exact splitting (`minPartSize: 0`) leaves the factories apart.
+  The package build also inlines the registry's `registerEntry` in each of the 74 lazy projection modules.
+  Source consumers call that same function. Its diagnostics stay out of the first screen in the packaged build.
+  In the local `tools/perf/lazy-projections.ts` comparison, two lazy azimuthal entries fell from 1,122 to
+  815 bytes combined (gzip). Their map page grew by 7 bytes and the page without lazy maps stayed at 11,931.
+- **Imports.** An entry `/projections/<id>` imports only `core/projectionRegistry.js`,
   `core/frames.js` for a map with a frame, and d3. On a map page these are in the importer's chunk already,
   so the entry is one chunk. `tests/unit/package-layout.spec.ts` holds the module list.
 - **What is unchanged.** `measureUnitBounds` and `measuredBounds` stay exported from `/projections` for custom

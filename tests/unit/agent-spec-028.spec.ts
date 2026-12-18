@@ -124,7 +124,7 @@ test('spec operations and topics agree with the advertised tools', () => {
   expect(spec.topics).toEqual(topicEnum)
 
   // 'scene' is served by the session from the active scene, not by agentSpec.
-  for (const topic of (spec.topics as string[]).filter(topic => topic !== 'scene')) expect(() => agentSpec(topic)).not.toThrow()
+  for (const topic of (spec.topics as string[]).filter(topic => !['scene', 'model', 'timeline'].includes(topic))) expect(() => agentSpec(topic)).not.toThrow()
   expect(() => agentSpec('not-a-topic')).toThrow(AgentFault)
 })
 
@@ -135,7 +135,7 @@ test('inspect serves every advertised topic from a live session', async () => {
   for (const topic of specOf('spec').topics as string[]) {
     const result = await agent.call('inspect', {topic}) as AgentData
     expect(result.ok).toBe(true)
-    if (topic === 'scene') expect(result.scene).toBeDefined()
+    if (['scene', 'model', 'timeline'].includes(topic)) expect(result[topic]).toBeDefined()
     else expect(result.spec).toEqual(clone(agentSpec(topic)))
   }
 })
@@ -167,7 +167,7 @@ test('spec examples run through one session: start, edit, probe, save', async ()
   }
 }, 120_000)
 
-test('advertised planet formats match the writers; mp4 is excluded because it needs ffmpeg', async () => {
+test('advertised planet formats match the writers; video is excluded because it needs ffmpeg', async () => {
   const spec = specOf('planet')
   const prepared = await (await backend('planet'))(exampleScene('planet'))
   const advertised = spec.out as string[]
@@ -175,7 +175,7 @@ test('advertised planet formats match the writers; mp4 is excluded because it ne
 
   const dir = await mkdtemp(join(tmpdir(), 'orbcraft-spec-'))
   try {
-    for (const format of advertised.filter(format => format !== 'mp4')) {
+    for (const format of advertised.filter(format => format !== 'mp4' && format !== 'webm')) {
       const path = join(dir, prepared.files[format] as string)
       await prepared.write(format, path)
       expect((await stat(path)).size).toBeGreaterThan(0)

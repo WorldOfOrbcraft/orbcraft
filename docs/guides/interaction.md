@@ -118,6 +118,24 @@ function onFrame(zoom: number) {
 
 `drawVectors` 与 `paintMapGeometry` 的 `view` 选项接收 `viewGeometry`，在绘制和命中之前去掉屏外线段。React 里用 `PlanetCanvas` 的 `vectorView`，见[React 与图谱](ui.md#planet-vector-view)。
 
+## 把点击位置换成球面经纬度（next）
+
+`./view/navigation` 支持正射、等积地球和墨卡托。视口和指针统一用 CSS 像素。先用视口中心核对相机，再把指针相对画布左上角的坐标传给 `unprojectPoint`。
+
+```ts
+import {screenPoint, unprojectPoint, type GlobeNavigationView} from '@dajiaohuang/orbcraft/view/navigation'
+
+const view: GlobeNavigationView = {
+  width: 800, height: 600, longitude: 120, latitude: 30, zoom: 2, projection: 'orthographic',
+}
+const p = screenPoint(view, 120, 30)
+if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
+```
+
+结果约为 `400 300 [120, 30]`，球外点返回 `null`。批量采样用 `createGlobeInverse(view)`，相机移动后先 `setView(view)`，再读 `raster` 生成的有效掩膜，跳过掩膜为 0 的格子。
+
+交互时让 `createGlobeNavigation(element, hooks)` 的 `view()` 返回同一个可写对象，在 `changed()` 中重绘，每帧执行 `step(dt)`，时间用秒。切换工具可用 `cancel()` 放弃未发出的笔画，外部替换相机前用 `stop()` 停下惯性与飞行，卸载时调用 `dispose()`。见[拖动、双指缩放与锚点](../globe-navigation.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
@@ -185,6 +203,30 @@ function onFrame(zoom: number) {
 `MapCameraLink`、`MapCameraUrl`、`MapCameraUrlOptions`、`PickGestureOptions`、`PlaneCameraFrame`、`PlanePresentation`、`PlaneProjectionOptions`、`ProjectionCameraModel`、`ProjectionCamerasOptions`、`RotateGestureOptions`
 
 `StateGestureState`、`ViewInsets`、`WheelZoomOptions`、`ZoomInertiaOptions`、`ZoomLevels`、`ZoomLevelsOptions`
+
+</details>
+
+<a id="view-navigation"></a>
+
+### `@dajiaohuang/orbcraft/view/navigation`
+
+指针导航与逆投影共用一台相机。`tool()` 返回 `pan` 时左键拖动视图，返回 `auto` 时识别笔画并通过 `cast` 交给[行星力与叠加层](dynamics.md#simulation-forces)。
+
+`createGlobeNavigation<V extends GlobeNavigationView>(element: HTMLElement, hooks: GlobeNavigationHooks<V>): GlobeNavigation`
+
+<details><summary>展开 24 个导出名称</summary>
+
+**运行时**
+
+`anchorCamera`、`createGlobeInverse`、`createGlobeNavigation`、`globeLatitudeLimit`、`globeScale`、`POLE_LIMIT`、`projectionFor`、`screenPoint`、`unprojectPoint`、`ZOOM_MAX`
+
+`ZOOM_MIN`
+
+**仅类型**
+
+`ForceGestureEvent`、`GlobeInverse`、`GlobeInverseProjection`、`GlobeInverseRegion`、`GlobeInverseSink`、`GlobeInverseView`、`GlobeNavigation`、`GlobeNavigationGeometry`、`GlobeNavigationHooks`、`GlobeNavigationProjection`
+
+`GlobeNavigationTool`、`GlobeNavigationView`、`PlanetForceKind`
 
 </details>
 

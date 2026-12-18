@@ -4,6 +4,7 @@
     "rootDir": "runtime",
     "outDir": ".",
     "noEmit": false,
+    "allowImportingTsExtensions": false,
     "noEmitOnError": true,
     "moduleDetection": "force",
     "types": ["node"]

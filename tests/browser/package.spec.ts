@@ -47,7 +47,28 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
     }
     // Every entry is imported below in Node and Bun, each once the host has the peers it needs; a new
     // entry has to be placed in one of these lists.
-    const bare = ['integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'worlds', 'editor/check',
+    const bare = [
+      'data/source-link',
+      
+      'paleo/navigation', 'paleo/atlas', 'paleo/worker', 'paleo/explorer', 'production/relief-svg',
+      
+      'terrain/cell-window', 'terrain/epochs', 'terrain/basins',
+      
+      'data/hydro-tiles',
+      
+      'simulation/impact-camera',
+      
+      'simulation/impact-rock', 'solar/catalog', 'solar/surface',
+      
+      'geodesy/earth-lighting',
+      
+      'core/random',
+      
+      'data/image-window',
+      
+      'production/orbit-svg', 'production/planet-svg', 'simulation/impact-overlay', 'simulation/impact-sound', 'simulation/impact-motion', 'terrain/spill', 'data/relief-window',
+      'production/capture', 'simulation/orbitalTools', 'simulation/orbitalPatterns', 'simulation/collisions', 'simulation/forces', 'content/hexAssembly', 'editor/history', 'gpu/eclipse-map', 'gpu/planet-discs', 'gpu/surface-tiles', 'view/navigation', 'geodesy/gravity', 'simulation/force-overlay',
+      'integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'worlds', 'editor/check',
       'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/seed-distance',
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',

@@ -1,4 +1,6 @@
 {
-  "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?des=92511&phys-par=1&no-orbit=1",
-  "retrievedAt": "2026-11-27T06:28:22.165517+00:00"
+  "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?spk=50092534&phys-par=1&no-orbit=1",
+  "retrievedAt": "2026-12-17T10:12:26+00:00",
+  "status": 200,
+  "sha256": "cb8717f52016373b13270fc601c6daf50877df7f9842ecb69248cd95a297c7fa"
 }

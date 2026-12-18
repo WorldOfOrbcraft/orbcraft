@@ -34,9 +34,13 @@ export function latitudeRange(kind: ProjectionId): void {
   rangeKind = kind; rangeSouth = range?.[0] ?? -90; rangeNorth = range?.[1] ?? 90
 }
 
+/** Local-only declaration so browser source integrations do not need Node ambient types. */
+export type BuildProcess = {env:{NODE_ENV?:string}}
+declare const process: BuildProcess
+
 /**
  * Whether a bundler wrote `process.env.NODE_ENV` where the realm has no `process` (Vite's dev server in the browser);
- * the same function as `/overlays`'s nodeEnvWritten (docs/cull-dev-0156.md), internal to the projection functions.
+ * shared by the projection and overlay development guards (docs/cull-dev-0156.md).
  */
 export function nodeEnvWritten(): boolean {
   try {
@@ -50,14 +54,20 @@ export function nodeEnvWritten(): boolean {
 // The messages of the errors of the projection functions are written for a build for development only (0.15.9, #59): the
 // test `(typeof process !== 'undefined' || nodeEnvWritten()) && process.env.NODE_ENV !== 'production'` of the culling's
 // warning (docs/cull-dev-0156.md), which a production build folds to false with the message and the call of
-// nodeEnvWritten; there, and without a bundler, the message is the id alone. nodeEnvWritten is written here, not
-// imported from /overlays, so that core depends on no overlay and `register()` of a map brings no module more.
+// nodeEnvWritten. Without a bundler the message is the id alone. Keep the probe with the registry so direct
+// registration remains independent of overlays.
 export function registerProjection(definition: ProjectionDefinition): void {
-  const id = definition.id, inCore = isCoreId(id), existing = registered.get(id)
-  if (inCore ? !core.includes(definition) : existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${id} is already registered` : id)
-  if (!inCore) registered.set(id, definition)
+  registerEntry(definition, isCoreId(definition.id) ? core : undefined)
+}
+
+// The catalogue's ids are disjoint from the core. The package build inlines this
+// function in each lazy entry so a page draws its first map without a registrar.
+export function registerEntry(definition: ProjectionDefinition, reserved?: readonly ProjectionDefinition[]): void {
+  const id = definition.id, existing = registered.get(id)
+  if (reserved ? !reserved.includes(definition) : existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? `Projection ${id} is already registered` : id)
+  if (!reserved) registered.set(id, definition)
   if (definition.frame) registerProjectionFrame(definition.frame)
-  rangeKind = ''
+  forgetRange()
 }
 /** Forgets the range of the last kind asked for, after a registration (the `register()` of `/projections/<id>`). */
 export function forgetRange(): void {rangeKind = ''}

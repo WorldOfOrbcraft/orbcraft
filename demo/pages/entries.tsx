@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
-import { pages } from "./routes";
+import { pages } from "./routes.tsx";
 
 const documents = new Map(
   Object.entries(pages).map(([name, page]) => {

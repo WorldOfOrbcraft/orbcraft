@@ -1,0 +1,115 @@
+{
+  "id": "juye-gsw-observed",
+  "nameEn": "East Juyan Lake (Sogo Nuur), dried and refilled, observed 1990–2021 (JRC Global Surface Water)",
+  "nameZh": "东居延海（苏泊淖尔）干涸与再蓄水实测 1990–2021（JRC 全球地表水）",
+  "waterClass": 3,
+  "waterRule": "JRC GSW Yearly Water Classification History v1.4 (VER5-0) class 3 'permanent water' (water in every valid observation of that calendar year) inside the East Juyan bed, every pixel along exact pixel edges; no specks dropped, no gaps filled, no simplification",
+  "waterFloorKm2": 0.05,
+  "precisionDeg": 1e-05,
+  "bed": {
+    "seed": [
+      101.25,
+      42.29
+    ],
+    "rule": "The 8-connected component of the GSW 1984–2021 maximum water extent (extent = 1) that contains the seed. Data-derived, not drawn by hand: every pixel GSW ever saw as water and that touches the lake. It includes the short Donghe inlet reach at its southern tip.",
+    "nameEn": "East Juyan Lake (Sogo Nuur)",
+    "nameZh": "东居延海（苏泊淖尔）"
+  },
+  "dryObservedFraction": 0.75,
+  "dryEvidence": {
+    "months": [
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "minObservedFraction": 0.5,
+    "minMonths": 2,
+    "rule": "A stage is called dry only if (a) the yearly classes show less than 0.05 km² of class 2 and of class 3 on the bed (isolated pixels only) and at least 75% of the bed observed, and (b) the GSW Monthly History shows no water on the bed (< 0.05 km²) in every month of that year and at least two April–October months that each observe at least half of the bed. Winter months are not counted because a frozen lake is not reliably classed as water."
+  },
+  "defaultStage": "y2019",
+  "stages": [
+    {
+      "year": 1990,
+      "id": "y1990",
+      "labelEn": "1990: East Juyan still a lake",
+      "labelZh": "1990 年：东居延海尚有湖面",
+      "ageNote": "Calendar year 1990 aggregate (Landsat 5). The first year in GSW v1.4 with most of the bed observed: 1984–1986 and 1989 have no valid observation on the bed, and in 1987–1988 about half of it, including the lake centre, is unobserved, so no earlier stage is shown. The GSW Monthly History observes the bed only in August and September 1990, so 'permanent' here means water in both of those months, not a measured year-round lake."
+    },
+    {
+      "year": 1991,
+      "id": "y1991",
+      "labelEn": "1991: shrinking",
+      "labelZh": "1991 年：湖面退缩",
+      "ageNote": "Calendar year 1991 aggregate (Landsat 5). Only the centre holds water in every valid observation; more of the bed is water in only some of them (seasonal, see the context layer)."
+    },
+    {
+      "year": 1992,
+      "id": "y1992",
+      "labelEn": "1992: no lake surface at the detection floor in the August–September observations; 14 scattered water pixels listed separately",
+      "labelZh": "1992 年：8、9 月观测未见达到阈值的湖面，14 个零散水像元另列",
+      "ageNote": "Calendar year 1992 aggregate (Landsat 5). No lake surface reaches the 0.05 km² detection floor: apart from 14 scattered pixels (0.008 km², 7 class 3 and 7 class 2), the observed bed is GSW class 1. Those 14 pixels are drawn separately in the context layer 'belowThreshold', one feature per class. The GSW Monthly History observes the whole bed in August and half of it in September 1992, with no water area reaching the floor in either; no other month is observed, so water earlier in the year cannot be ruled out. The unobserved part of the yearly product is the outer rim of the maximum extent, not the lake centre. Ma et al. 2024 list 1992 among the years the lake dried up. 1993–1996 have at most 1.9 km² of water on the bed (1993, seasonal) but too few observed months to be called dry (well-observed April–October months: 1993 May; 1994 July–August, with 0.07 km² of water; 1995 August; 1996 May), so they are not shown."
+    },
+    {
+      "year": 1998,
+      "id": "y1998",
+      "labelEn": "1998: short-lived return of water",
+      "labelZh": "1998 年：短暂回水",
+      "ageNote": "Calendar year 1998 aggregate (Landsat 5). GSW shows a lake again in the northern and central bed. The Monthly History observes the bed only in September 1998, so this is effectively a one-month snapshot, and a band across the lake has no valid pixel all year, so the drawn area is a lower bound. 1997 has no valid observation on the bed, and 1999 has only about 0.5 km² of seasonal water."
+    },
+    {
+      "year": 2001,
+      "id": "y2001",
+      "labelEn": "2001: no permanent water before the water diversion",
+      "labelZh": "2001 年：调水前无永久水体",
+      "ageNote": "Calendar year 2001 aggregate (Landsat 5 and 7). No permanent water; about 3 km² of seasonal water in scattered marginal patches and a few thin straight streaks, so it is not called dry here although Ma et al. 2024 list 2001 among the years the lake dried up."
+    },
+    {
+      "year": 2002,
+      "id": "y2002",
+      "labelEn": "2002: diverted Heihe water arrives (seasonal only)",
+      "labelZh": "2002 年：黑河调水抵达（仅季节性水体）",
+      "ageNote": "Calendar year 2002 aggregate (Landsat 5 and 7). Heihe water released downstream under the basin water-allocation scheme refilled the lake in the second half of 2002. GSW has no permanent water this year, so the main layer is empty and the year's lake is the seasonal context layer. Monthly History on the bed: about 19 km² of water in March, none in April–June, then 10–26 km² in each of July–October. Regular diagonal stripes across the lake are never classed water although they are observed in July–October; they look like an artefact of the source scenes and are left as published, so the seasonal area is a lower bound."
+    },
+    {
+      "year": 2005,
+      "id": "y2005",
+      "labelEn": "2005: a year-round lake again",
+      "labelZh": "2005 年：重新成为常年湖",
+      "ageNote": "Calendar year 2005 aggregate (Landsat 5 and 7 SLC-off). First year since 1990 in which permanent water covers most of the central bed (2004 had about 14 km²)."
+    },
+    {
+      "year": 2019,
+      "id": "y2019",
+      "labelEn": "2019: high water",
+      "labelZh": "2019 年：高水位期",
+      "ageNote": "Calendar year 2019 aggregate (Landsat 7 SLC-off and Landsat 8). Ma et al. 2024 give 2019 as the year of largest lake extent in 1990–2022 (69.10 km², their method)."
+    },
+    {
+      "year": 2021,
+      "id": "y2021",
+      "labelEn": "2021: lake maintained, margins drier",
+      "labelZh": "2021 年：湖体维持，湖缘变干",
+      "ageNote": "Calendar year 2021 aggregate (Landsat 7 SLC-off and Landsat 8); the last year of GSW v1.4. The permanent core stays near its 2005–2020 size while seasonal margins shrink."
+    }
+  ],
+  "literature": {
+    "cite": "Ma, Q., Yao, X., Zhang, C., Yang, C., Yang, K., Tian, Z. & Li, J. (2024). Spatio-Temporal Dynamics of Terminal Lakes in the Hexi Interior, China. Sustainability 16(1), 211",
+    "doi": "10.3390/su16010211",
+    "url": "https://www.mdpi.com/2071-1050/16/1/211",
+    "license": "CC BY 4.0 (MDPI open access); only numbers are quoted",
+    "method": "Landsat TM/ETM+/OLI and Sentinel-2 MSI on Google Earth Engine, 1990–2022, NDWI with triangle-method threshold, annual lake extent; their lake area includes water present for part of the year, so it is compared with GSW permanent + seasonal, not permanent alone.",
+    "dryYearsNote": "The abstract lists drying in 1992, 1995, 2001 and 2002; Section 4.1 lists 1992, 1995, 2000 and 2001. The paper does not resolve the difference.",
+    "areasKm2": {
+      "1990": 54.39,
+      "1991": 31.72,
+      "2002": 25.07,
+      "2019": 69.1,
+      "2020": 67.72,
+      "2021": 45.82
+    }
+  }
+}

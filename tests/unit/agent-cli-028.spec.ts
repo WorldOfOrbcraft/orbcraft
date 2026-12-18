@@ -121,7 +121,7 @@ test('discovery in the built package only evaluates the agent shell', () => {
     for (const [, spec] of source.matchAll(/(?:^|;)\s*(?:import|export)\s*[^'";()]*?\s*from\s*['"]([^'"]+)['"]/gm)) {
       expect(spec.startsWith('.')).toBe(true)
       const path = resolve(file, '..', spec)
-      expect(path.replaceAll('\\', '/')).toMatch(/\/agent\/(cli|session|contracts|spec)\.js$/)
+      expect(path.replaceAll('\\', '/')).toMatch(/\/agent\/(cli|session|contracts|spec|formats|presets)\.js$/)
       queue.push(path)
     }
   }

@@ -1,53 +1,87 @@
 # Orbcraft 无头模式
 
-目标是让代理在没有页面、显卡、数据库或常驻网络服务的环境里完成一次可复现的编辑。
+目标是让代理在没有页面、显卡、数据库或常驻网络服务的环境里，用一个 JSON 会话完成可复现的编辑，并直接交付图、视频和可导入 Unity、Unreal、Blender 的模型文件。
 参考 [Sculta 的代理接口](https://github.com/wrong-nebula/sculta/blob/main/AGENTS.md) 对工具数量、场景检查和增量反馈的取舍。
 Orbcraft 使用自己的 JSON 场景，沿用现有行星配方、球面投影和六角网格语义。
 
+**发布状态**：`@dajiaohuang/orbcraft/agent`、`orbcraft-agent` 命令和 `artifacts/orbcraft-agent.tgz` 只存在于当前开发分支的源码检出及本地生成的包中，尚未发布。下面所有命令都针对源码检出，不代表某个已发布版本。
+
 ## 运行
 
-在源码目录安装好开发依赖后，生成可复制的无头包并试跑[十五条请求](examples/agent-session.jsonl)。
+在源码目录安装好开发依赖后，生成可复制的无头包，再试跑[十五条请求](examples/agent-session.jsonl)和[视频与模型工作室示例](examples/agent-studio.jsonl)。
 
 ```sh
 rtk bun run build:agent
 rtk proxy node artifacts/agent/scripts/agent.mjs spec
+rtk proxy node artifacts/agent/scripts/agent.mjs spec presets
 rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-session.jsonl
 rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-planet.json --dir ./outputs
+rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studio.jsonl --dir ./studio
 ```
 
-前两条 Node 命令只向终端打印 JSON。最后一条读取[出图配方](examples/agent-planet.json)，在 `outputs/ice-31` 下写入 `planet.png`、`planet.glb`、`height.png` 和 `manifest.json`。再次执行时请更换输出根或配方里的 `name`。已有目录会触发 `output_exists`，其中的文件保持原样。
+`build:agent` 先执行 `build:runtime` 再打包，不依赖 `build:lib`。该命令写入 `artifacts/agent/` 并生成 `artifacts/orbcraft-agent.tgz`。不要在同一个输出目录并发重建。
+
+- 前三条 Node 命令只向终端打印 JSON。`spec presets` 列出七个预设。
+- `eval` 读取[出图配方](examples/agent-planet.json)，在 `outputs/ice-31` 下写入 `planet.png`、`planet.glb`、`height.png` 和 `manifest.json`。
+- 最后一条运行[工作室示例](examples/agent-studio.jsonl)的六行请求：先出视频和动画模型，再出引擎模型。会写入 `studio/studio-example-flyby` 与 `studio/studio-example-model`，并要求本机 PATH 有带 libx264 和 libvpx-vp9 的 FFmpeg。
+- 再次执行时请更换输出根或 `name`。已有目录会触发 `output_exists`，其中的文件保持原样。
 
 把 `artifacts/orbcraft-agent.tgz` 解到新目录，在解出的 `package` 目录运行 `node scripts/agent.mjs spec planet`。
 保留 `dist` 下的分块和 `production-worker.js`。无需运行包管理器，无需浏览器。测试环境为 Node 24 和 Bun 1.4.4。
-程序化行星为示意数据，只有导出 MP4 要求本机 PATH 提供带 libx264 的 FFmpeg。
+程序化行星为示意数据。只有 MP4 和 WebM 要求本机 PATH 提供 FFmpeg：MP4 用 libx264（或显式选 `h264_nvenc`），WebM 用 libvpx-vp9。
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |
-| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `planet`、`map`、`hex` 或 `modules` 查看一页说明 |
-| 一次求值 | `orbcraft-agent eval input.json --dir ./outputs` | 一个请求。省略文件或用 `-` 从标准输入读取 |
-| 连续编辑 | `orbcraft-agent batch edits.jsonl --dir ./outputs` | 保留场景，每行一条请求。空行忽略，出错后继续，出现过失败时进程最终退出码为 1 |
+| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`map`、`hex` 或 `modules` 查看一页说明 |
+| 一次求值 | `orbcraft-agent eval input.json --dir ./outputs` | 一个请求，`op` 可省略。省略文件或用 `-` 从标准输入读取 |
+| 连续编辑 | `orbcraft-agent batch edits.jsonl --dir ./outputs` | 保留场景，每行一条请求且必须有 `op`。空行忽略，出错后继续，出现过失败时进程最终退出码为 1 |
 | MCP | `orbcraft-agent mcp --dir ./outputs` | 使用标准输入输出，单个进程保持一个会话，通知不产生回复 |
 
 表中的命令名适用于包含该入口的开发版安装包。用解压目录时把命令名换成 `node scripts/agent.mjs`。
-常规源码包运行 `rtk bun run build:lib` 后也可在项目根目录使用这个路径。选择构建产物时不要混用两份 `dist`。
+在项目根目录使用 `dist/agent.js` 需先运行 `rtk bun run build:lib`。选择构建产物时不要混用两份 `dist`。
 
-## 先看一次调用
+## 最短闭环
+
+一条请求从空会话直接得到图和网格：
 
 ```json
 {"op":"eval","scene":{"seed":31,"segments":64,"palette":"ice"},"name":"ice-31","out":["png","glb"]}
 ```
 
-这条请求足以从空会话产出图和网格。省略 `out` 只在内存评估，不写文件。多轮修改使用同一进程，下一条只发
-`{"op":"eval","base":1,"patch":{"longitude":75}}`。协议只接收 JSON 数据。字段和枚举由后端验证。
+要视频或引擎模型，改用预设，同样一条请求即可。预设给出尺寸、帧率和镜头，不必逐项填写：
+
+```json
+{"op":"eval","preset":"prop","name":"prop-31","out":["unreal","unity"]}
+```
+
+需要先看再出文件时，用同一进程里的四步。每一步都可以只传增量：
+
+1. `eval` 加 `preset`（可附 `scene` 覆盖）和 `preview:"storyboard"`，在内存里得到场景、版本和六帧故事板。
+2. `inspect` 加 `topic:"timeline"` 或 `frame`，读镜头采样和单帧小图。`topic:"model"` 读源网格的米制包围盒。
+3. 满意后 `export`，把需要的格式放进同一个 `out`。想改参数就 `eval` 加 `base` 和 `patch`，复用网格。
+4. 失败时用 `tx` 的 `undo` 或命名检查点回退内存里的场景。已写出的文件不受影响。
+
+[工作室示例](examples/agent-studio.jsonl)正是这个顺序：
+
+```jsonl
+{"op":"eval","preset":"flyby","scene":{"segments":48,"width":320,"height":180,"fps":8,"seconds":1},"preview":"storyboard"}
+{"op":"inspect","topic":"timeline","frame":7,"base":1}
+{"op":"export","base":1,"name":"studio-example-flyby","out":["mp4","webm","storyboard","animated"],"options":{"encoder":"libx264","threads":1}}
+{"op":"eval","base":1,"preset":"prop","scene":{"segments":48}}
+{"op":"inspect","topic":"model","base":2}
+{"op":"export","base":2,"name":"studio-example-model","out":["unreal","unity","pbr","print"],"options":{"diameterM":1.5,"sizeMm":80}}
+```
+
+2026-12-17 在本机用源码会话重放这六行：全部成功。`studio-example-flyby` 得到 `planet.mp4`（H.264，320×180，8 帧，8 fps，1.00 秒）、`planet.webm`（VP9）、`storyboard.png` 和 `planet-animated.glb`。`studio-example-model` 得到 `planet-unreal.glb`、`planet-unity.unitypackage`、`planet-pbr.glb` 和 `planet-print.stl`（80 mm）。这是脚本和文件头层面的核对，不等于在 Unity、Unreal 或 Blender 里已打开，见[引擎与建模软件](#引擎与建模软件)。
 
 ## 工具面
 
 | 操作 | 输入 | 典型返回 |
 | --- | --- | --- |
-| `eval` | 新 `scene` 或当前场景的 `patch`，可选 `kind`、`base`、`preview`、`name`、`out` | 版本、改动字段、关键检查量。显式要求时才提供图像或导出清单 |
-| `inspect` | 默认读当前摘要。按需传 `topic`、`at:[x,y]` 或 `preview` 三者之一 | 查询用法、当前配方、地表采样、投影位置、格子路径，或只生成预览。保持当前版本和撤销记录 |
+| `eval` | 新 `scene` 或 `preset`，或当前场景的 `patch`，可选 `kind`、`base`、`preview`、`name`、`out`、`options` | 版本、改动字段、关键检查量。显式要求时才提供图像、时间线或导出清单 |
+| `inspect` | 默认读当前摘要。按需传 `topic`、`at:[x,y]`、`preview` 或 `frame` | 查询用法、当前配方、`timeline`、`model`、地表采样、投影位置、格子路径，或只生成预览。保持当前版本和撤销记录 |
 | `tx` | `action` 取 `checkpoint`、`restore`、`undo`，命名存档用 `tag` | 仅操作当前会话内的场景。恢复时分配新版本，拒绝过期编辑 |
-| `export` | `name`、`out` 和可选 `base` | 从已检查的同一场景批量写入新目录，清单附配方、版本、大小和校验值 |
+| `export` | `name`、`out` 和可选 `base`、`options` | 从已检查的同一场景批量写入新目录，清单附配方、版本、大小和校验值 |
 
 只在 MCP 工具名前加 `orbcraft_`。CLI 的 `spec` 是 `inspect` 的快捷方式。
 不为每个图层、投影、格式或模拟器增加一条工具。对尚未接入的模块，`modules` 提供库入口和适用边界。
@@ -56,7 +90,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-planet
 
 | `kind` | 内容 | 预览 | `out` |
 | --- | --- | --- | --- |
-| `planet`，默认 | 内置地形、调色板、抬升、降低、压平、转台和关键帧镜头 | `single`、`quad`，PNG | `png`、`quad`、`height`、`glb`、`obj`、`stl`、`mp4` |
+| `planet`，默认 | 内置地形、调色板、抬升、降低、压平、转台和关键帧镜头 | `single`、`quad`、`storyboard`，PNG | 见[格式表](#格式与选项) |
 | `map` | 内置五种投影的带标记折线图，输入经纬度，探查返回像素和可见性 | `single`，SVG | `svg`、`geojson` |
 | `hex` | 四种偏移布局，带阻挡和进入代价的可达格及最短路径 | `single`，SVG | `svg`、`json` |
 
@@ -67,6 +101,92 @@ rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-planet
    具体步长见清单的 `maxStepDeg`。原始点位保存在 `scene`。对跖点之间需要补中继点。
 3. 六角格使用整数列、行。达到 `maxVisited` 后，尚未确定的格子返回 `unknown`。明确阻挡和搜索完成后没有到达的格子返回 `unreachable`。
    省略进入代价时每步为 1，也可设置为零。详见[有界可达范围](hex-reach-028.md)。
+
+## 七个预设
+
+`preset` 只用于行星。它在会话里创建一个新场景（不是在当前场景上修改），随后可用 `scene` 覆盖任意字段。`inspect` 加 `topic:"presets"` 或 `spec presets` 读到同一份说明。若同时给 `kind`，只能是 `planet`。
+
+| 预设 | 用途 | 关键默认值 | 建议 `out` |
+| --- | --- | --- | --- |
+| `orbit` | 横屏转台 | 1280×720，30 fps，6 秒，256 段，群岛调色板，一圈 | `mp4`、`storyboard` |
+| `portrait` | 竖屏冰世界 | 720×1280，30 fps，6 秒，256 段，半圈，南纬 25° | `mp4`、`png` |
+| `flyby` | 关键帧接近与离开 | 1280×720，30 fps，6 秒，256 段，三个关键帧，`smooth` 缓动 | `mp4`、`animated` |
+| `loop` | 无缝方形旋转 | 768×768，24 fps，5 秒，192 段，玄武岩，一圈 | `webm`、`animated` |
+| `prop` | 小型实时道具 | 128 段，24 fps，4 秒，画面 512×512，导出默认 2 m | `unity`、`unreal` |
+| `studio` | 带贴图的模型和可编辑贴图 | 1024×1024，512 段 | `pbr`、`albedo`、`normal`、`orm`、`height` |
+| `print` | 切片用地形浮雕 | 256 段，起伏夸张 30，导出默认 100 mm | `print` |
+
+- 「建议 `out`」只是 `spec presets` 的推荐，不会自动导出。预设只有同时给 `name` 和 `out` 才写文件。
+- 覆盖 `path` 或 `camera:"path"` 会去掉预设的 `turns`；覆盖 `turns` 或 `camera:"turntable"` 会去掉预设的 `path`。其他字段原样合并。
+- 预设不继承当前场景。`{"op":"eval","base":1,"preset":"prop","scene":{"segments":48}}` 之后，画面回到 512×512，视频时长回到 4 秒。要在已有场景上微调，用 `patch`。
+- 预设的画面尺寸只对视频和图片有意义。`unity`、`unreal` 和 `pbr` 的贴图尺寸由 `segments` 决定，与 `width`、`height` 无关。
+
+## 格式与选项
+
+下表是 `planet` 的全部 18 个格式。`out` 内格式不能重复，必须与 `name` 一起提供。
+
+| 格式 | 文件 | 内容与前提 |
+| --- | --- | --- |
+| `svg` | `planet.svg` | 可编辑的[分层行星图](planet-svg.md)，采用第 0 帧镜头。地形分色、海岸线、等高线和光影分别成组，地形起伏不改变球面轮廓 |
+| `png` | `planet.png` | 当前镜头第 0 帧，配方分辨率。附像素摘要 |
+| `quad` | `quad.png` | 四视图，边长为 `min(width,height)` |
+| `storyboard` | `storyboard.png` | 时间线上最多六帧的接触表，附镜头采样 |
+| `mp4` | `planet.mp4` | H.264，要求 FFmpeg。选项 `encoder`：`libx264`（默认）、`h264_nvenc`、`auto`（先探测硬件）；`threads` |
+| `webm` | `planet.webm` | VP9，要求 FFmpeg。选项 `threads` |
+| `glb` | `planet.glb` | 顶点着色的单级网格，无贴图 |
+| `obj`、`stl` | `planet.obj`、`planet.stl` | 网格，STL 单位为米 |
+| `animated` | `planet-animated.glb` | 镜头动画：转台或路径的旋转与缩放轨道，加一台固定正交相机。光照、辉光、星空和背景不导出 |
+| `pbr` | `planet-pbr.glb` | 三张嵌入贴图（底色、法线、ORM）和多级 `MSFT_lod`。模型本身用米 |
+| `albedo`、`normal`、`orm` | `albedo.png`、`normal.png`、`orm.png` | 与 `pbr` 同一网格和 UV 的单张贴图，附通道范围和像素摘要 |
+| `height` | `height.png` | 16 位高度图 |
+| `unity` | `planet-unity.unitypackage` | 内置渲染管线预制体，选项 `diameterM`。见 [Unity 手册](agent-unity.md) |
+| `unreal` | `planet-unreal.glb` | 单级、单材质 glTF，选项 `diameterM`。见 [Unreal 手册](agent-unreal.md) |
+| `print` | `planet-print.stl` | 按最长边缩放到 `sizeMm` 的二进制 STL |
+
+选项只对对应格式生效，否则返回 `invalid_input`：
+
+| 选项 | 范围 | 适用格式 |
+| --- | --- | --- |
+| `threads` | 1 至 16 的整数。省略时取逻辑核数减一，上限 8 | `mp4`、`webm` |
+| `encoder` | `libx264`、`h264_nvenc`、`auto` | `mp4` |
+| `diameterM` | 0.01 至 10000，默认 2 | `unity`、`unreal` |
+| `sizeMm` | 1 至 2000，默认 100 | `print` |
+
+## 尺寸、限制与时序
+
+| 字段 | 范围 |
+| --- | --- |
+| `segments` | 12 至 768 的偶数，agent 默认 64 |
+| `width`、`height` | 32 至 4096 的偶数，agent 默认 512 |
+| `fps` | 1 至 60 的整数，帧数为 `round(fps × seconds)` 且至少为 1 |
+| `seconds` | 0.1 至 300 |
+
+- 显式给出的字段始终优先于 agent 默认值和预设。
+- 贴图格点为 `(segments+1) × (segments/2+1)`。网格有 `2 + segments × (segments/2 − 1)` 个顶点。
+- 清单的文件项记录字节数和 SHA-256。视频项另有 `encoder`、`fps`、`frames`、`width`、`height`、`duration`、`renderWorkers` 与 `requestedThreads`。
+
+2026-12-17，Windows 10、i9-14900KF（32 个逻辑线程）、Bun 1.4.4，从源码在同一个会话内依次对七个预设做一次 `export`。`eval` 为 3 至 46 毫秒。数字是单次实测，只用来估数量级，不是保证。不含进程冷启动，磁盘缓存为热，视频使用 8 个渲染线程。
+
+| 预设与格式 | 输出尺寸 | `export` 耗时 | 文件大小 |
+| --- | --- | --- | --- |
+| `orbit` → `mp4` | 1280×720，180 帧 | 1.29 秒 | 1.70 MB |
+| `loop` → `webm` | 768×768，120 帧 | 3.06 秒 | 0.80 MB |
+| `portrait` → `png` | 720×1280 | 0.09 秒 | 0.50 MB |
+| `flyby` → `animated` | 180 帧镜头轨道 | 0.03 秒 | 1.70 MB |
+| `prop` → `unity`、`unreal` | 128 段 | 0.11 秒（两个） | 0.24 MB、0.63 MB |
+| `studio` → 五个文件 | 512 段，1024×1024 | 0.32 秒（五个） | `pbr` 13.0 MB，三张贴图和高度图共约 0.64 MB |
+| `print` → `print` | 256 段 | 0.07 秒 | 3.25 MB |
+
+- 视频耗时随帧数和像素数增长。表中 WebM 与 MP4 的样本尺寸不同，不能据此比较两种编码。多线程的比较方法与可复现的哈希检查见[视频基准](agent-video-benchmark.md)。
+- 其他机器、冷启动、NVENC 和更大分辨率没有在此测量。
+
+## 单图与视频管线隔离
+
+- 单图（`png`、`quad`、`storyboard`、预览和 `inspect` 的 `frame`）在当前进程用 CPU 光栅化直接渲染，不启动 FFmpeg 或渲染线程。单帧预览不超过 256 × 256 像素，故事板不超过 600 × 520 像素。
+- 视频只在请求 `mp4` 或 `webm` 时才载入编码模块。渲染线程按需启动，帧经标准输入管道交给 FFmpeg。没有 FFmpeg 的主机仍可正常出单图和模型。
+- 请求说明、`spec` 和枚举工具无需载入几何、WASM、浏览器、UI 或视频编码器。每个格式的写出代码独立懒加载。
+- 视频失败不会改动会话里的场景。同一次 `export` 里的格式是整体交付的：任一格式失败，所有已写文件和目录都被撤销。想让图和视频互不拖累，分成两次 `export`，使用不同的 `name`。
+- 仅改镜头、帧率、时长或调色板等不影响网格的字段时，`eval` 复用网格（摘要里 `reused:true`）。
 
 ## 会话与回退
 
@@ -82,17 +202,52 @@ rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-planet
 ```
 
 - 新会话的 `rev` 为 0。成功求值、恢复和撤销都会分配新版本。可对四个操作传 `base`，过期时返回 `stale_revision`。
-- `patch` 替换顶层字段。数组整体替换，`null` 恢复对应默认值。一次只能提供 `scene` 和 `patch` 之一。
+- `patch` 替换顶层字段。数组整体替换，`null` 恢复对应默认值。一次只能提供 `scene`、`preset` 和 `patch` 当中的一个入口（`scene` 可与 `preset` 一起作为覆盖）。
   `changed` 列出同类场景的改动字段，`stalePreview` 或 `staleExport` 指向较早版本的输出。
 - 一个会话可保留八个命名检查点和一级撤销。保存同名检查点会替换旧内容。回退只影响内存中的场景。
 - 用 `{"op":"inspect","topic":"scene"}` 读回当前 `kind` 与 `scene`，下次只取这两个字段送入 `eval` 即可重放。
-  输出目录默认是 `./orbcraft-out`。`name` 只接受 1 至 64 个英文字母、数字、下划线或短横线，并排除设备名。
-  目录冲突返回 `output_exists`。完整目录最后写入 `manifest.json`，包含版本、配方和每个文件的 SHA-256。
-  进程被外部强制结束后，缺少清单的残留目录应视为未完成。
+
+## 失败与回滚
+
+2026-12-17 用源码会话逐项核对了下面的行为。
+
+| 情形 | 结果 |
+| --- | --- |
+| 字段不合法、尺寸为奇数（如 `width:63`）、请求冲突 | `invalid_input`，版本不变，上一个场景保持当前 |
+| `base` 不是当前版本 | `stale_revision`，不做任何改动 |
+| `eval` 同时带预览或导出，且其中一步失败 | 整个 `eval` 放弃，旧场景和版本保留。成功时才一次性提交 |
+| 导出选项错误，如 `diameterM:0` | 在创建目录之前拒绝，磁盘上没有目录 |
+| 导出中途失败，如 `["png","mp4"]` 配不可用的 `h264_nvenc` | 返回 `encoder_unavailable`。已写出的 `planet.png` 和目录被删除，不留半成品 |
+| `name` 已存在 | `output_exists`，原目录与文件保持原样 |
+| 进程被外部强制结束 | 可能留下没有 `manifest.json` 的目录，视为未完成，换名重试 |
+
+- 输出目录默认是 `./orbcraft-out`，根目录由宿主决定。`name` 只接受 1 至 64 个英文字母、数字、下划线或短横线，并排除设备名。
+- `manifest.json` 最后写入，含版本、配方和每个文件的 SHA-256。以清单作为完整交付的标志。
+- 回退内存场景不会删除已经交付的文件。
+
+## 引擎与建模软件
+
+区分三类证据：脚本验证（自动化测试、glTF Validator、读回文件头和尺寸）、第三方软件读回，以及尚未验证的引擎行为。
+
+| 目标 | 已做 | 未做或有限制 |
+| --- | --- | --- |
+| Blender 5.3.1 | 最近一次读回试验：动画秒数与 Orbcraft 时间线一致 | 见下文三条限制 |
+| Unreal Engine | 只验证 glTF 容器：Khronos glTF Validator 与单元测试 | 本机没有可运行的编辑器，导入、单位、轴、材质和法线通道均未实测 |
+| Unity | 压缩包和资源引用的自动读回检查 | 编辑器受许可证限制，导入与渲染均未实测 |
+
+Blender 5.3.1 读回试验的限制：
+
+1. **帧率**。`planet-animated.glb` 里的时间以秒计，试验中动画秒数一致。Blender 默认 24 fps，导入后要手动把场景帧率设为与配方的 `fps` 一致，否则时间轴和结束帧不对。
+2. **活动相机**。动画模型带一台名为 `Video frame` 的固定正交相机，导入后要手动把它设为活动相机，才能得到与视频一致的取景。光照、辉光、星空和背景不导出，Blender 里的像素与 MP4 不同。
+3. **多级 LOD**。`pbr` 默认写出多级 `MSFT_lod`。试验中多个层级同时可见，叠在一起显示，需要只保留一个层级。需要单级模型时用 `unreal`，它不写 `MSFT_lod`。
+
+另外：闭合的转台动画长度为 `frames / fps`。路径镜头的动画终止于最后一帧，即 `(frames − 1) / fps`，比视频少一帧时长。2026-12-17 的实测里，8 帧、8 fps 的 `flyby` 动画为 0.875 秒，视频为 1.000 秒。
+
+试验日志不随本文提供。这些结论只覆盖 Blender 5.3.1 和上述文件，不能推广为其他版本的行为。
 
 ## 库和 MCP 连接
 
-常规开发包可直接调用同一会话。一次应用调用只传操作名及其参数，省略逐行传输用的 `op`。
+开发分支可直接调用同一会话。一次应用调用只传操作名及其参数，省略逐行传输用的 `op`。
 
 ```ts
 import {createOrbcraftAgent} from '@dajiaohuang/orbcraft/agent'
@@ -123,11 +278,11 @@ if (first.ok) {
    只给出短摘要和变更字段，按需读取完整配方。耗时测量单独记录进程启动、首次求值、热修改、检查和写文件。
 5. 整个请求串行提交。先做字段与版本检查，再构建候选场景。检查、预览或任一导出失败时保留旧场景和版本。
    仅显式输出才创建文件。目录根由宿主确定，名称只允许单个安全路径段，不覆盖已有目录。
-   以 `manifest.json` 标志完整交付。回退内存场景不会删除已经交付的文件。
 
 ## 宿主边界
 
 - 坐标是东经为正、北纬为正的度数，长度和高程为米，六角格使用整数索引。数组整体替换。
 - 命名检查点留在当前进程。要跨进程复用，保存 `inspect` 的 `scene` 或导出清单中的配方。
 - 只做本机计算和文件产出。GPU、站点、数据库、凭据、部署配置和 MCP 客户端注册都由宿主控制。
+- 程序化行星是示意数据，不是实测地形。输出的 `data` 字段标明来源，不要把它当作科学数据交付。
 - [MCP 生命周期](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)和[工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)约束 stdio 封装。标准输出只传协议数据。

@@ -1,3 +1,4 @@
+import {EARTH_RADIUS_M} from '../core/physicalConstants'
 import {centralAngle} from '../core/sphereMath'
 import type {LonLat} from '../core/types'
 import {earthTimeSystem, timeSystemOf} from './calendar'
@@ -60,7 +61,7 @@ export function defineWorld(options: WorldOptions): WorldDefinition {
 }
 
 /** Mean Earth radius (IUGG), metres. */
-export const EARTH_RADIUS_M = 6_371_008.8
+export {EARTH_RADIUS_M}
 export const earthFrame: WorldFrame = {id: 'earth', label: {en: 'Earth (present-day coordinates)', zh: '地球（现代坐标）'}, shape: 'sphere', radiusM: EARTH_RADIUS_M, nature: 'measured'}
 
 /**

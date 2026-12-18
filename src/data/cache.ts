@@ -27,6 +27,7 @@ interface Pending<T> {
   readonly controller: AbortController
   readonly promise: Promise<T>
   subscribers: number
+  deferredAbort?: ReturnType<typeof setTimeout>
   settled: boolean
   /** Set by delete/clear: the load still settles for its subscribers but is not stored. */
   detached: boolean
@@ -63,9 +64,9 @@ export interface ByteCacheGetOptions<T> {
   /** Rejection for a caller whose signal aborts (default: the signal's reason). */
   readonly abortError?: () => unknown
   /** What a caller's abort does to the shared load. `abort` (default) aborts it once
-   * every caller left; `detach` only rejects this caller, while the load continues
-   * and is stored for the next one. */
-  readonly abandon?: 'abort' | 'detach'
+   * the last caller leaves. `defer` waits one task for a replacement subscriber
+   * (for example, a new viewport with overlapping tiles). `detach` runs to completion. */
+  readonly abandon?: 'abort' | 'defer' | 'detach'
   /** Check a stored value before it is returned; a stored value that fails
    * (returns false or throws) is dropped and loaded again. */
   readonly verify?: (value: T, signal?: AbortSignal) => boolean | Promise<boolean>
@@ -305,7 +306,10 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
     }
 
     const pending = entry
-    const detach = options.abandon === 'detach'
+    if (pending.deferredAbort !== undefined) {
+      clearTimeout(pending.deferredAbort)
+      pending.deferredAbort = undefined
+    }
     pending.subscribers++
     return new Promise<T>((resolve, reject) => {
       let active = true
@@ -316,10 +320,15 @@ export class ByteCache<T, K extends CacheKey = CacheKey> {
       }
       const abort = () => {
         release()
-        if (!detach && !pending.settled && pending.subscribers === 0) {
-          if (this.pending.get(id) === pending) this.pending.delete(id)
-          this.abortedLoads++
-          pending.controller.abort(signal?.reason)
+        if (options.abandon !== 'detach' && !pending.settled && !pending.subscribers) {
+          const cancel = () => {
+            if (pending.settled || pending.subscribers || pending.controller.signal.aborted) return
+            if (this.pending.get(id) === pending) this.pending.delete(id)
+            this.abortedLoads++
+            pending.controller.abort(signal?.reason)
+          }
+          if (options.abandon === 'defer') pending.deferredAbort = setTimeout(cancel, 0)
+          else cancel()
         }
         reject(options.abortError ? options.abortError() : signal?.reason)
       }

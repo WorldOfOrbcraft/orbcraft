@@ -4,6 +4,13 @@
 import type {ProjectionId} from '../core/types'
 import type {GlslInverse} from './types'
 
+export * from './programGate'
+export * from './waterPlane'
+export {sampleCubicGrid,cubicGridGLSL} from './cubicGrid'
+export {packSurfaceMotion,type SurfaceMotionTarget} from './surfaceMotion'
+export {surfaceResponseGLSL,addHotRock,rockAlbedoFactor,HOT_ROCK_KELVIN} from './physicalSurface'
+export {bindEclipse,createEclipseField,eclipseGLSL,eclipseUniformNames,eclipseVisibility,
+  type DistantSun,type EclipseBody,type EclipseField} from './eclipse'
 export type {GlslInverse, GlslInverseAccuracy} from './types'
 export {inverseShader, inverseUniforms, type GlslInverseNames, type GlslInverseUniforms} from './shader'
 export {createGpuMapLayers, coalescePixelRects, type GpuMapLayer, type GpuMapLayers, type GpuMapLayersFallback, type GpuMapLayersOptions, type GpuMapLayersStats, type GpuMapLayersStatus, type GpuRaster, type GpuRasterSource, type PixelRect} from './layers'

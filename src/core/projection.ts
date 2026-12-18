@@ -5,6 +5,7 @@ import {streamPointProbe} from './streamProbe'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
 import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, nodeEnvWritten, registered} from './projectionRegistry'
+declare const process: import('./projectionRegistry').BuildProcess
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type LonLat, type ProjectionId, type Viewport, type ZoomLimits} from './types'
 
 export const projections: readonly ProjectionId[] = coreProjectionIds

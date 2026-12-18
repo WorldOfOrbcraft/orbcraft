@@ -8,4 +8,6 @@
 
 查询时间以 UTC 记录。原始响应与查询回执见 [raw/](raw/)。目录保留清单来源与 SHA-256 摘要，并分别记录清单编号及 JPL SPK ID。
 
+身份由 [identity.json](identity.json) 固定，不再从编号数字推测。Solar 中形如 95xxxxxxx 的编号是双星系统编号，并非 MPC 小行星编号。本快照中的 953031823（1998 WW31）与 953092511（2001 QW322）经审核后的 SPK ID 50031846、50092534 取数。此前这两个编号下误存了 31823 Viete 和 92511（2000 NK20）的响应，现已移出。成因与证据见 identity.json 的更正记录和 `docs/sbdb-identity.md`。另有 120132 的清单名称与 SBDB 自身名称不同，也在其中列出。
+
 [NASA/JPL SBDB API 说明](https://ssd-api.jpl.nasa.gov/doc/sbdb.html) · [JPL API 使用规则](https://ssd-api.jpl.nasa.gov/doc/index.php)

@@ -101,11 +101,12 @@ test('PBR glTF embeds textures, tangents and an MSFT_lod chain', () => {
     expect([...bin.subarray(view.byteOffset+1, view.byteOffset+4)]).toEqual([80, 78, 71])
     expect(view.byteOffset % 4).toBe(0)
   }
-  // Every UV lies in [0, 1] and positions match the welded mesh.
+  // The first and last seam columns sample the centres of the outermost texels.
   const uv = json.accessors[3], uvView = json.bufferViews[uv.bufferView]
   const uvs = new Float32Array(bin.buffer.slice(bin.byteOffset+uvView.byteOffset, bin.byteOffset+uvView.byteOffset+uvView.byteLength))
-  expect(Math.min(...uvs)).toBe(0)
-  expect(Math.max(...uvs)).toBe(1)
+  const textureWidth = scene.settings.segments+1
+  expect(Math.min(...uvs)).toBe(Math.fround(.5/textureWidth))
+  expect(Math.max(...uvs)).toBe(Math.fround((textureWidth-.5)/textureWidth))
 })
 
 test('KTX2, stored ZIP, 3MF and USDZ round-trip', () => {

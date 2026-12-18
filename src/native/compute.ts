@@ -3,6 +3,16 @@
 //   src/native/*Binary.ts by native/build.ts (no fetch, no host asset URL);
 // - `compileWasmUrl(url)`: asynchronous, for the large graph kernel.
 
+/** Backend preference for operations with a TypeScript reference. Individual
+ * entry points document whether an explicit 'wasm' may fall back. */
+export type KernelBackend = 'auto' | 'wasm' | 'ts'
+
+/** Optional native paths keep their own break-even thresholds and availability
+ * after a failed compile. A per-call preference never changes another client. */
+export function preferKernel(backend: KernelBackend | undefined, eligible: boolean): boolean {
+  return (backend === 'wasm' || (backend ?? 'auto') === 'auto' && eligible) && hasWasm()
+}
+
 /** True when this realm can compile and run WebAssembly. Kernels without a
  * TypeScript fallback (see `nativeKernels` in ./index) need it. */
 export function hasWasm(): boolean {

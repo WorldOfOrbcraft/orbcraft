@@ -7,7 +7,7 @@ import {runFallback} from './fallback'
 const wasm = /* @__PURE__ */ batch(physics)
 
 /** 'auto': WebAssembly when available, else TypeScript. 'wasm' throws without WebAssembly. */
-export type PhysicsBackend = 'auto' | 'wasm' | 'ts'
+export type PhysicsBackend = import('../native/compute').KernelBackend
 
 /** The backend 'auto' resolves to in this realm. */
 export function physicsBackend(backend: PhysicsBackend = 'auto'): 'wasm' | 'ts' {

@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
     "moduleDetection": "force",
     "paths": {
       "/data-persistent.js": [

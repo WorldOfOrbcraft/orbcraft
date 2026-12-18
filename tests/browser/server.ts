@@ -22,17 +22,19 @@ function wrap<S extends ViteDevServer | PreviewServer>(server: S): TestServer<S>
   return {server, url: (path = '/') => new URL(path, base).href, close: () => server.close()}
 }
 
+// Fixtures are read-only snapshots. A recursive watcher here crawls every local data pack and scratch checkout
+// on every page, and can reload an unrelated test mid-assertion. Keep Vite transforms and prebundling intact.
 /** A Vite dev server over the checkout, without a config file, with `deps` pre-bundled (none: `[]`). */
 export async function devServer(deps: readonly string[] = MAP_DEPS): Promise<TestServer<ViteDevServer>> {
   const server = await createServer({configFile: false, publicDir: false,
-    optimizeDeps: {noDiscovery: true, include: [...deps]}, server: {host: '127.0.0.1', port: await freePort()}})
+    optimizeDeps: {noDiscovery: true, include: [...deps]}, server: {watch: null, host: '127.0.0.1', port: await freePort()}})
   await server.listen()
   return wrap(server)
 }
 
 /** The demo's Vite dev server (`vite.demo.config.ts`). `publicDir: false` leaves the public directory out. */
 export async function demoServer(options: {publicDir?: false} = {}): Promise<TestServer<ViteDevServer>> {
-  const server = await createServer({configFile: 'vite.demo.config.ts', ...options, server: {host: '127.0.0.1', port: await freePort()}})
+  const server = await createServer({configFile: 'vite.demo.config.ts', ...options, server: {watch: null, host: '127.0.0.1', port: await freePort()}})
   await server.listen()
   return wrap(server)
 }

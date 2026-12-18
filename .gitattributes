@@ -1,1 +1,12 @@
 patches/*.patch text eol=lf
+
+# The manifests and catalogs pin bytes, including the original line endings.
+public/packs/paleo/epochs/** -text
+public/packs/paleo/messinian/** -text
+public/packs/paleo/mediterranean/** -text
+public/packs/paleo/paratethys/** -text
+public/packs/solar/surfaces/** -text
+public/packs/solar/states/** -text
+public/packs/solar/small-bodies/** -text
+public/packs/solar/moon-elements/** -text
+public/packs/solar/sbdb/raw/*.json -text

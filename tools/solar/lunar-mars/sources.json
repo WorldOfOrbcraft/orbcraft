@@ -1,0 +1,53 @@
+{
+  "$comment": "Official upstream files for Moon and Mars. bytes and sha256 are of the files as downloaded on 2026-12-17; fetch.py fails on any mismatch.",
+  "files": [
+    {
+      "key": "moon-color",
+      "file": "lroc_color_16bit_srgb_8k.tif",
+      "url": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_16bit_srgb_8k.tif",
+      "page": "https://svs.gsfc.nasa.gov/4720/",
+      "bytes": 243289792,
+      "sha256": "db7808e878b6a55eb409bb231eab8deb477f84b5c9d7396d76ff73e5d54992d9"
+    },
+    {
+      "key": "moon-elevation",
+      "file": "ldem_64_uint.tif",
+      "url": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_64_uint.tif",
+      "page": "https://svs.gsfc.nasa.gov/4720/",
+      "bytes": 530934146,
+      "sha256": "0f40bce8b42864deddb6943a38474879e691d5b20647aa5e54c2612b23106499"
+    },
+    {
+      "key": "mars-color",
+      "file": "Mars_Viking_ClrMosaic_global_925m.tif",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.tif",
+      "page": "https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m",
+      "bytes": 797888177,
+      "sha256": "5b3c6bea36cec0ec65b9ce5927db6b1c555c5fae60a227c774f9fcaecdf5bb33"
+    },
+    {
+      "key": "mars-color-label",
+      "file": "Mars_Viking_ClrMosaic_global_925m.lbl",
+      "url": "https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.lbl",
+      "page": "https://astrogeology.usgs.gov/search/map/mars_viking_global_color_mosaic_925m",
+      "bytes": 1294,
+      "sha256": "2737ba343ee9298b7f33d65c0b2ecf953ad3d003a961e1c4aaa02aab836a1e49"
+    },
+    {
+      "key": "mars-elevation",
+      "file": "megt90n000fb.img",
+      "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg032/megt90n000fb.img",
+      "page": "https://pds-geosciences.wustl.edu/missions/mgs/megdr.html",
+      "bytes": 132710400,
+      "sha256": "09ae1c0956afcdc869bd82c55993849f67c16ef0efe73f38cb1ea204c186ad8b"
+    },
+    {
+      "key": "mars-elevation-label",
+      "file": "megt90n000fb.lbl",
+      "url": "https://pds-geosciences.wustl.edu/mgs/mgs-m-mola-5-megdr-l3-v1/mgsl_300x/meg032/megt90n000fb.lbl",
+      "page": "https://pds-geosciences.wustl.edu/missions/mgs/megdr.html",
+      "bytes": 4820,
+      "sha256": "7ed187c0e6ce09cbf43e931e5efb0178312fb931003199daaa873c61c76b2e2f"
+    }
+  ]
+}

@@ -74,13 +74,127 @@ layers?.render(camera, viewport)
 
 球面上的 GPU 地形和叠加层在 Three 材质里绘制，见[Three 场景](scene.md#three-surface-projection)。`createGpuMapLayers` 只用于平面地图。两者各用各的画布和上下文，不共享纹理。
 
+## 多颗行星与局部贴图（next）
+
+给 `createPlanetDiscs` 一张独立画布，先把画布的 `width` 与 `height` 设为实际绘制分辨率。圆心和半径用相同的像素单位。下面画一个静止的示意行星。
+
+```ts
+import {createPlanetDiscs, drawPlanetCanvas, type PlanetDisc} from '@dajiaohuang/orbcraft/gpu/planet-discs'
+
+const disc: PlanetDisc = {
+  x: 128, y: 128, radius: 96, seed: 7, angle: 0, biome: 'ocean',
+  color: '#356c9c', accent: '#90cbd0', shadow: '#152743',
+}
+const canvas = document.createElement('canvas')
+canvas.width = canvas.height = 256
+const discs = createPlanetDiscs(canvas)
+if (discs) {
+  discs.render([disc], 0)
+  document.body.append(canvas)
+} else {
+  const fallback = document.createElement('canvas')
+  fallback.width = fallback.height = 256
+  const ctx = fallback.getContext('2d')
+  if (ctx) drawPlanetCanvas(ctx, disc)
+  document.body.append(fallback)
+}
+```
+
+动态场景把经过的秒数传给 `render`，旋转角由宿主单独更新。替换整球影像后用 `releaseImage` 释放旧的上传资源，卸载时用 `discs?.dispose()`。详见[行星圆盘](../planet-discs.md)、[自然材质](../disc-natural.md)、[地表扰动](../disc-field.md)和 [Canvas 降级](../disc-canvas.md)。
+
+单颗正射球想在放大时显示局部影像，可用独立的 [WebGL 2 瓦片图集](../surface-tiles.md)。先用 `fetchSurfaceTileSource` 指定清单和按列、行取图的地址，创建图集后等待 `initialize()`。每帧调用 `update(lon, lat, radiusPx, width, height)`，再 `bind(2, 3)`，让着色器的 `uTileAtlas` 和 `uTileIndex` 分别使用纹理单元 2 与 3。图集接管并关闭每张瓦片的 `ImageBitmap`，宿主在离场时调用 `dispose()`。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
 
+<a id="gpu-eclipse-map"></a>
+
+### `@dajiaohuang/orbcraft/gpu/eclipse-map`
+
+`mapPixelGrid` 在像素中心反解地图投影。用 `createMapGridCache` 让观测底图和阴影层共享方向网格，按 `maxBytes` 限制缓存。`eclipseMapPass` 计算几何遮挡，`eclipseMapPoint` 查询一点。太阳和遮挡体的位置由宿主提供。见[日食网格](../eclipse-map.md)。
+
+<!-- exports:start -->
+
+<details><summary>展开 26 个导出名称</summary>
+
+**运行时**
+
+`ECLIPSE_CONE_MARGIN`、`GRID_BYTES_PER_PIXEL`、`GRID_TOLERANCE_DEGREES`、`LON_LAT_BYTES_PER_PIXEL`、`MAP_GRID_PROJECTIONS`、`createMapGridCache`、`eclipseCones`、`eclipseMapPass`、`eclipseMapPoint`、`mapGridBytes`
+
+`mapGridFromInvert`、`mapGridKey`、`mapGridLonLat`、`mapPixelGrid`
+
+**仅类型**
+
+`EclipseCone`、`EclipseMapGeometry`、`EclipseMapScratch`、`EclipseMapShape`、`EclipseMapSphere`、`EclipseMapStats`、`ManagedMapGridCache`、`MapGridCache`、`MapGridCacheOptions`、`MapGridProjection`
+
+`MapGridSize`、`MapPixelGrid`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="gpu-planet-discs"></a>
+
+### `@dajiaohuang/orbcraft/gpu/planet-discs`
+
+用 `createEclipseField` 计算当前帧的遮挡候选，并把结果交给 `PlanetDisc.eclipse`。遮挡物与 `light` 使用相同的视图坐标轴。见[天体遮光](../eclipse.md)。
+
+在专用画布按输入顺序绘制多颗行星。`angle` 和 `pitch` 用弧度，笔画经纬度用度。如果 `pending()` 为真，可在下一帧重画以显示编译完成的材质。
+
+`createPlanetDiscs(canvas: HTMLCanvasElement, options?: PlanetDiscsOptions)`
+
+用 `createDiscRelief({width, height, samples, radiusM})` 把北端在上的全球 2∶1 格心高程转换为东西和南北坡度，赋给 `PlanetDisc.relief`。输入的高度和半径都以米为单位。只有需要把海床画成水平水面时才传 `waterLevelM`。颜色和坡度可独立换档，光源移动时无需重算。
+
+观测图经校验且整层不透明时，才传 `opaqueSurface`。科学视图需避免无图时补画程序地貌，可用 `requireSurfaceImage`，并检查 `skippedSurfaces`。
+
+有并行编译扩展时，传入 `{deferCompile: true}` 可先用 `drawPlanetCanvas` 显示。每帧继续调用 `render`，当它返回 `false` 时只显示 Canvas 这一帧。`status()` 区分编译中、可绘制、失败、上下文丢失与释放。
+
+<!-- exports:start -->
+
+<details><summary>展开 43 个导出名称</summary>
+
+**运行时**
+
+`DISC_BED_RELIEF`、`buildDiscBed`、`checkDiscWaterMask`、`clearPlanetCanvasCaches`、`createDiscBed`、`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`discBedLevel`
+
+`discBedMetres`、`discNoiseSeed`、`drawPlanetCanvas`、`eclipseVisibility`、`locateOnPlanetDisc`、`planetCanvasStats`、`planetDiscFrame`、`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`
+
+`projectOnPlanetDisc`、`sampleDiscBed`
+
+**仅类型**
+
+`DiscBedBiome`、`DiscBedBuildOptions`、`DiscBedLattice`、`DiscBedOptions`、`DiscRelief`、`DiscReliefInput`、`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`
+
+`EclipseField`、`ForceMaterial`、`PlanetCanvasOptions`、`PlanetDisc`、`PlanetDiscStroke`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`
+
+`RingProfile`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="gpu-surface-tiles"></a>
+
+### `@dajiaohuang/orbcraft/gpu/surface-tiles`
+
+在宿主的 WebGL 2 着色器里加入 `surfaceTileShader`，用 `sampleDetail(uv, baseColor)` 读取当前视口的瓦片。缺瓦片处回退到底色。
+
+`createSurfaceTiles(gl: WebGL2RenderingContext, options: SurfaceTileOptions)`
+
+**运行时**
+
+`createSurfaceTiles`、`fetchSurfaceTileSource`、`surfaceTileShader`
+
+**仅类型**
+
+`SurfaceTileManifest`、`SurfaceTileOptions`、`SurfaceTileSource`、`SurfaceTileViewportCenter`
+
 <a id="gpu"></a>
 
 ### `@dajiaohuang/orbcraft/gpu`
+
+用 `eclipseGLSL` 给自定义 WebGL 2 地图添加[天体遮光](../eclipse.md)。用 `eclipseUniformNames` 查找位置，每帧调用 `bindEclipse`，没有阴影时传 `undefined`。
 
 查询 GLSL 逆投影是否可用，再加载相应模块和 uniform。缺少实现时保留 CPU 路径。next 起同一入口提供平面地图的栅格图层。
 
@@ -88,19 +202,29 @@ layers?.render(camera, viewport)
 
 `createGpuMapLayers(canvas: HTMLCanvasElement, inverse: GlslInverse, options?: GpuMapLayersOptions): GpuMapLayers | undefined`
 
-<details><summary>展开 21 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 50 个导出名称</summary>
 
 **运行时**
 
-`coalescePixelRects`、`createGpuMapLayers`、`glslInverseIds`、`hasGlslInverse`、`inverseShader`、`inverseUniforms`、`loadGlslInverse`
+`FORCE_SURFACE`、`HOT_ROCK_KELVIN`、`WATER_SLOPE_SCALE`、`addHotRock`、`bindEclipse`、`coalescePixelRects`、`createEclipseField`、`createGpuMapLayers`、`createProgramGate`、`cubicGridGLSL`
+
+`eclipseGLSL`、`eclipseUniformNames`、`eclipseVisibility`、`floodCover`、`foamCoverage`、`glslInverseIds`、`hasGlslInverse`、`inverseShader`、`inverseUniforms`、`loadGlslInverse`
+
+`packSurfaceMotion`、`packWaterPlane`、`parallelShaderCompile`、`rockAlbedoFactor`、`sampleCubicGrid`、`surfaceResponseGLSL`、`waterPlaneGLSL`、`waterTilt`
 
 **仅类型**
 
-`GlslInverse`、`GlslInverseAccuracy`、`GlslInverseId`、`GlslInverseNames`、`GlslInverseUniforms`、`GpuMapLayer`、`GpuMapLayers`、`GpuMapLayersFallback`、`GpuMapLayersOptions`、`GpuMapLayersStats`
+`DistantSun`、`EclipseBody`、`EclipseField`、`GlslInverse`、`GlslInverseAccuracy`、`GlslInverseId`、`GlslInverseNames`、`GlslInverseUniforms`、`GpuMapLayer`、`GpuMapLayers`
 
-`GpuMapLayersStatus`、`GpuRaster`、`GpuRasterSource`、`PixelRect`
+`GpuMapLayersFallback`、`GpuMapLayersOptions`、`GpuMapLayersStats`、`GpuMapLayersStatus`、`GpuRaster`、`GpuRasterSource`、`PixelRect`、`ProgramGate`、`ProgramGateOptions`、`ProgramGateState`
+
+`ProgramSources`、`SurfaceMotionTarget`
 
 </details>
+
+<!-- exports:end -->
 
 ## 独立逆解模块
 

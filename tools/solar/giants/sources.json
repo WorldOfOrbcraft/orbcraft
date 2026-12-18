@@ -1,0 +1,319 @@
+{
+  "$comment": "Pinned upstream files for the four giant planets (Hubble OPAL colour global maps, CC BY 4.0). bytes/sha256 are of the files as downloaded on 2026-12-17; fetch.py fails on any mismatch. epoch values are the FITS headers of the three filter mosaics that make up each colour map.",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "bodies": [
+    {
+      "id": "jupiter",
+      "naif": 599,
+      "name": "Jupiter",
+      "file": "hlsp_opal_hst_wfc3-uvis_jupiter-2025a_f395n-f502n-f631n_v1_globalmap.tif",
+      "downloadUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025a_f395n-f502n-f631n_v1_globalmap.tif",
+      "sourceUrl": "https://archive.stsci.edu/hlsp/opal/opal-jupiter-cycle-32",
+      "readmeUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025_all_v1_readme.txt",
+      "bytes": 19444834,
+      "sha256": "52b6cc32639f699ff5614b169c4c2727fff98e7eb432aff7c718177191716e6c",
+      "hstCycle": 32,
+      "hstProposal": "17843",
+      "rotation": "2025a",
+      "observed": "2025-12-11 07:24 to 15:22 UT (HST WFC3/UVIS, about one Jupiter rotation)",
+      "filters": {
+        "red": "f631n",
+        "green": "f502n",
+        "blue": "f395n"
+      },
+      "epoch": {
+        "startUtc": "2025-12-11T07:24:09Z",
+        "endUtc": "2025-12-11T15:21:58Z",
+        "startMjd": 61020.30843763,
+        "endMjd": 61020.64025483,
+        "fits": [
+          {
+            "filter": "F395N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025a_f395n_v1_globalmap.fits",
+            "dateObs": "2025-12-11T07:31:03",
+            "expStartMjd": 61020.31322948,
+            "expEndMjd": 61020.64025483
+          },
+          {
+            "filter": "F502N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025a_f502n_v1_globalmap.fits",
+            "dateObs": "2025-12-11T07:27:42",
+            "expStartMjd": 61020.31090282,
+            "expEndMjd": 61020.63784742
+          },
+          {
+            "filter": "F631N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/jupiter/hlsp_opal_hst_wfc3-uvis_jupiter-2025a_f631n_v1_globalmap.fits",
+            "dateObs": "2025-12-11T07:24:09",
+            "expStartMjd": 61020.30843763,
+            "expEndMjd": 61020.63539372
+          }
+        ]
+      },
+      "geometry": {
+        "sourceWidth": 3600,
+        "sourceHeight": 1800,
+        "columns": "cell",
+        "rows": "cell",
+        "wrapColumn": false,
+        "eastIncreases": "right",
+        "radiiM": [
+          71492000,
+          66854000
+        ],
+        "eastNote": "System III; the source README puts 0 deg W (= 0 deg E) on the left edge with W decreasing to the right, so east longitude grows to the right from the left edge (0.1 deg per column).",
+        "latitude": "planetographic, 0.1 deg rows, cell registered"
+      },
+      "description": "Hubble Space Telescope WFC3/UVIS OPAL global map of Jupiter: the narrow-band filters F631N, F502N and F395N shown as red, green and blue, Minnaert limb-darkening corrected, mosaicked at the sub-Earth longitude with seams smoothed by the authors. This is a stretched narrow-band composite (the 395 nm channel is violet/near-UV, 'arbitrarily scaled' with slight contrast enhancement), so colours are enhanced, not natural colour or calibrated reflectance. It is one snapshot of one rotation: belts, vortices and the Great Red Spot change over weeks to years, so it is not a time average.",
+      "gaps": "the polar caps poleward of about +85 and -82 deg (planetocentric), seen at grazing angles",
+      "limits": [
+        "Single epoch snapshot, not climatological; features move and evolve.",
+        "Enhanced narrow-band colour, not what the eye would see.",
+        "Poleward of about 80 deg the rows are noisy with colour-fringe artefacts from the limb-darkening correction; beyond the data the rows are black.",
+        "Source latitude is planetographic; converted to planetocentric on the 71492/66854 km ellipsoid.",
+        "Longitude rests on the OPAL README. Plausibility check only: the Great Red Spot lies at 321.6 deg W, where JPL Horizons puts the sub-Earth System III longitude at 321-325 deg W during the first visit (07:24-07:31 UT), as expected if the spot was near the central meridian then."
+      ],
+      "credit": "NASA, ESA, A.A. Simon, M.H. Wong (OPAL Team); Hubble Space Telescope WFC3/UVIS, OPAL program (PI A. Simon; HST Cycle 32, proposal 17843); High Level Science Product OPAL at MAST/STScI, doi:10.17909/T9G593, CC BY 4.0. Resampled and re-gridded by Orbcraft; not endorsed by the credited parties",
+      "reliableLatDeg": [
+        -80,
+        80
+      ]
+    },
+    {
+      "id": "saturn",
+      "naif": 699,
+      "name": "Saturn",
+      "file": "hlsp_opal_hst_wfc3-uvis_saturn-2025a_f395n-f502n-f631n_v1_globalmap.tif",
+      "downloadUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2025a_f395n-f502n-f631n_v1_globalmap.tif",
+      "sourceUrl": "https://archive.stsci.edu/hlsp/opal/opal-saturn-cycle-32",
+      "readmeUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2025_all_v1_readme.txt",
+      "bytes": 4885052,
+      "sha256": "c34a13a8253a39bcc1f8376b24c077b89f05ce0b5202706f535ded20314440d7",
+      "hstCycle": 32,
+      "hstProposal": "17843",
+      "rotation": "2025a",
+      "observed": "2025-08-29 05:53 to 13:53 UT (HST WFC3/UVIS, about one Saturn rotation)",
+      "filters": {
+        "red": "f631n",
+        "green": "f502n",
+        "blue": "f395n"
+      },
+      "epoch": {
+        "startUtc": "2025-08-29T05:53:28Z",
+        "endUtc": "2025-08-29T13:53:20Z",
+        "startMjd": 60916.24547173,
+        "endMjd": 60916.57871263,
+        "fits": [
+          {
+            "filter": "F395N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2025a_f395n_v1_globalmap.fits",
+            "dateObs": "2025-08-29T06:00:51",
+            "expStartMjd": 60916.25059914,
+            "expEndMjd": 60916.57871263
+          },
+          {
+            "filter": "F502N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2025a_f502n_v1_globalmap.fits",
+            "dateObs": "2025-08-29T05:57:10",
+            "expStartMjd": 60916.24804136,
+            "expEndMjd": 60916.57595782
+          },
+          {
+            "filter": "F631N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle32/saturn/hlsp_opal_hst_wfc3-uvis_saturn-2025a_f631n_v1_globalmap.fits",
+            "dateObs": "2025-08-29T05:53:28",
+            "expStartMjd": 60916.24547173,
+            "expEndMjd": 60916.57329596
+          }
+        ]
+      },
+      "geometry": {
+        "sourceWidth": 1800,
+        "sourceHeight": 900,
+        "columns": "cell",
+        "rows": "cell",
+        "wrapColumn": false,
+        "eastIncreases": "right",
+        "radiiM": [
+          60268000,
+          54364000
+        ],
+        "eastNote": "System III; the source README puts 360 deg W (= 0 deg E) on the left edge with W decreasing to the right, so east longitude grows to the right from the left edge (0.2 deg per column).",
+        "latitude": "planetographic, 0.2 deg rows, cell registered"
+      },
+      "description": "Hubble Space Telescope WFC3/UVIS OPAL global map of Saturn: F631N, F502N and F395N as red, green and blue, Minnaert limb-darkening corrected, mosaicked at the sub-Earth longitude. Stretched narrow-band composite with slight contrast enhancement, so colours are enhanced and not natural; the 395 nm channel is violet/near-UV. One snapshot of one rotation taken after the 2025 ring-plane crossing, with the rings nearly edge-on.",
+      "gaps": "the polar caps poleward of about +82 and -88 deg (planetocentric) and a thin band at about +1 to +3 deg hidden behind the rings",
+      "limits": [
+        "Single epoch snapshot; Saturn's storms (e.g. northern-hemisphere features) come and go.",
+        "Enhanced narrow-band colour, not natural colour.",
+        "Moons and their shadows crossing the disc are baked into the mosaic as small spots.",
+        "Source latitude is planetographic; converted to planetocentric on the 60268/54364 km ellipsoid.",
+        "No independent landmark check of the System III longitude offset was possible; it rests on the OPAL README.",
+        "Rows near the rings (about 0 to +8 deg) are contaminated by ring light and the shadow/foreground ring is not removed; the thin black line is no data.",
+        "Polar rows beyond about 80 deg are noisy with colour-fringe artefacts."
+      ],
+      "credit": "NASA, ESA, A.A. Simon, M.H. Wong (OPAL Team); Hubble Space Telescope WFC3/UVIS, OPAL program (PI A. Simon; HST Cycle 32, proposal 17843); High Level Science Product OPAL at MAST/STScI, doi:10.17909/T9G593, CC BY 4.0. Resampled and re-gridded by Orbcraft; not endorsed by the credited parties",
+      "reliableLatDeg": [
+        -80,
+        75
+      ]
+    },
+    {
+      "id": "uranus",
+      "naif": 799,
+      "name": "Uranus",
+      "file": "hlsp_opal_hst_wfc3-uvis_uranus-2014b_f467m-f547m-f658n_v1_globalmap.tif",
+      "downloadUrl": "https://archive.stsci.edu/hlsps/opal/cycle22/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2014b_f467m-f547m-f658n_v1_globalmap.tif",
+      "sourceUrl": "https://archive.stsci.edu/hlsp/opal/opal-uranus-cycle-22",
+      "readmeUrl": "https://archive.stsci.edu/hlsps/opal/cycle22/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2014_all_v2_readme.txt",
+      "bytes": 262448,
+      "sha256": "33f9b4a6a15343f74aa1c3bcbf2c1c09ce58fe306687c9a4d5abe595444dce8c",
+      "hstCycle": 22,
+      "hstProposal": "13937",
+      "rotation": "2014b",
+      "observed": "2014-11-09 05:31 to 18:26 UT (HST WFC3/UVIS, about one Uranus rotation)",
+      "filters": {
+        "red": "f658n",
+        "green": "f547m",
+        "blue": "f467m"
+      },
+      "epoch": {
+        "startUtc": "2014-11-09T05:31:29Z",
+        "endUtc": "2014-11-09T18:26:36Z",
+        "startMjd": 56970.23020495,
+        "endMjd": 56970.76848029,
+        "fits": [
+          {
+            "filter": "F467M",
+            "url": "https://archive.stsci.edu/hlsps/opal/cycle22/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2014b_f467m_v1_globalmap.fits",
+            "dateObs": "2014-11-09T05:31:29",
+            "expStartMjd": 56970.23020495,
+            "expEndMjd": 56970.76357289
+          },
+          {
+            "filter": "F547M",
+            "url": "https://archive.stsci.edu/hlsps/opal/cycle22/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2014b_f547m_v1_globalmap.fits",
+            "dateObs": "2014-11-09T05:33:09",
+            "expStartMjd": 56970.23136235,
+            "expEndMjd": 56970.7646377
+          },
+          {
+            "filter": "F658N",
+            "url": "https://archive.stsci.edu/hlsps/opal/cycle22/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2014b_f658n_v1_globalmap.fits",
+            "dateObs": "2014-11-09T05:38:43",
+            "expStartMjd": 56970.23522828,
+            "expEndMjd": 56970.76848029
+          }
+        ]
+      },
+      "geometry": {
+        "sourceWidth": 721,
+        "sourceHeight": 361,
+        "columns": "node",
+        "rows": "node",
+        "wrapColumn": true,
+        "eastIncreases": "right",
+        "radiiM": [
+          25559000,
+          24973000
+        ],
+        "eastNote": "the Cycle 22 README puts 0 deg E on the left edge with east longitude increasing to the right (0.5 deg per column, node registered; columns 0 and 720 are the same meridian and are averaged). The Cycle 34 (2026) README describes the opposite direction; that is not used here.",
+        "latitude": "planetographic, 0.5 deg rows, node registered (rows 0 and 360 are the poles)"
+      },
+      "description": "Hubble Space Telescope WFC3/UVIS OPAL global map of Uranus: F658N, F547M and F467M as red, green and blue, Minnaert limb-darkening corrected, mosaicked at the sub-Earth longitude. Contrast-stretched composite (slight enhancement; Uranus is nearly featureless, so the pale cyan and the warm polar cap tint are exaggerated). One snapshot of one rotation. This is the Cycle 22 epoch because it reaches furthest south: later cycles see the planet with the north pole ever more toward Earth.",
+      "gaps": "the southern hemisphere south of about -63 deg (planetocentric), not visible from Earth at this epoch",
+      "limits": [
+        "Single epoch, 2014: Uranus was near northern spring; the visible hemisphere shifts every year, later OPAL cycles cover less of the south.",
+        "Very low contrast: bands and a few bright clouds only; colour stretched, not natural.",
+        "Output is 720x360, the source sampling (2 px/deg, which the authors say oversamples the real resolution of a 3.7 arcsec disc); nothing finer exists.",
+        "South of about -35 deg the data are stripe artefacts from grazing views, not real features.",
+        "Source latitude is planetographic; converted to planetocentric on the 25559/24973 km ellipsoid.",
+        "East longitude direction follows the Cycle 22 README; the Cycle 34 README states the reverse and no independent check was possible."
+      ],
+      "credit": "NASA, ESA, A.A. Simon, M.H. Wong (OPAL Team); Hubble Space Telescope WFC3/UVIS, OPAL program (PI A. Simon; HST Cycle 22, proposal 13937); High Level Science Product OPAL at MAST/STScI, doi:10.17909/T9G593, CC BY 4.0. Resampled and re-gridded by Orbcraft; not endorsed by the credited parties",
+      "reliableLatDeg": [
+        -35,
+        90
+      ],
+      "desc": null
+    },
+    {
+      "id": "neptune",
+      "naif": 899,
+      "name": "Neptune",
+      "file": "hlsp_opal_hst_wfc3-uvis_neptune-2026a_f467m-f547m-f657n_v1_globalmap.tif",
+      "downloadUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026a_f467m-f547m-f657n_v1_globalmap.tif",
+      "sourceUrl": "https://archive.stsci.edu/hlsp/opal/opal-neptune-cycle-33",
+      "readmeUrl": "https://archive.stsci.edu/missions/hlsp/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026_all_v1_readme.txt",
+      "bytes": 789926,
+      "sha256": "6a4d8be60f3eb81dbf06d332e9cc4c19ba070931a16d59f30fbe63145003aeee",
+      "hstCycle": 33,
+      "hstProposal": "17995",
+      "rotation": "2026a",
+      "observed": "2026-08-31 04:03 to 18:15 UT (HST WFC3/UVIS, about one Neptune rotation)",
+      "filters": {
+        "red": "f657n",
+        "green": "f547m",
+        "blue": "f467m"
+      },
+      "epoch": {
+        "startUtc": "2026-08-31T04:03:01Z",
+        "endUtc": "2026-08-31T18:14:10Z",
+        "startMjd": 61283.16877171,
+        "endMjd": 61283.75984816,
+        "fits": [
+          {
+            "filter": "F467M",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026a_f467m_v1_globalmap.fits",
+            "dateObs": "2026-08-31T04:03:01",
+            "expStartMjd": 61283.16877171,
+            "expEndMjd": 61283.75621372
+          },
+          {
+            "filter": "F547M",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026a_f547m_v1_globalmap.fits",
+            "dateObs": "2026-08-31T04:06:36",
+            "expStartMjd": 61283.17126022,
+            "expEndMjd": 61283.75859816
+          },
+          {
+            "filter": "F657N",
+            "url": "https://archive.stsci.edu/missions/hlsp/opal/cycle33/neptune/hlsp_opal_hst_wfc3-uvis_neptune-2026a_f657n_v1_globalmap.fits",
+            "dateObs": "2026-08-31T04:08:00",
+            "expStartMjd": 61283.17223245,
+            "expEndMjd": 61283.75984816
+          }
+        ]
+      },
+      "geometry": {
+        "sourceWidth": 721,
+        "sourceHeight": 361,
+        "columns": "node",
+        "rows": "node",
+        "wrapColumn": true,
+        "eastIncreases": "right",
+        "radiiM": [
+          24764000,
+          24341000
+        ],
+        "eastNote": "the README puts 360 deg W (= 0 deg E) on the left edge with W decreasing to the right, so east longitude grows to the right (0.5 deg per column, node registered; columns 0 and 720 are the same meridian).",
+        "latitude": "planetographic, 0.5 deg rows, node registered (rows 0 and 360 are the poles)"
+      },
+      "description": "Hubble Space Telescope WFC3/UVIS OPAL global map of Neptune: F657N, F547M and F467M as red, green and blue, Minnaert limb-darkening corrected, mosaicked at the sub-Earth longitude. Contrast-stretched composite (the README says 'some contrast enhancement'); Neptune's real colour is a much more even blue, so the green-cyan tint is an artefact of the filter choice and stretch. One snapshot of one rotation; Neptune's dark vortices and companion clouds appear and fade over years.",
+      "gaps": "the north polar region poleward of about +70 deg (planetocentric), because Neptune's south pole was tilted toward Earth",
+      "limits": [
+        "Single epoch snapshot; features such as dark vortices are transient.",
+        "Very low contrast; bright companion clouds and a few bands only; colour is stretched, not natural.",
+        "Output is 720x360, the source sampling (2 px/deg oversamples the real resolution of a 2.3 arcsec disc); nothing finer exists.",
+        "North of about +35 deg the data are stripe artefacts from grazing views, not real features.",
+        "Source latitude is planetographic; converted to planetocentric on the 24764/24341 km ellipsoid.",
+        "No independent landmark check of the System III longitude offset was possible; it rests on the OPAL README."
+      ],
+      "credit": "NASA, ESA, A.A. Simon, M.H. Wong (OPAL Team); Hubble Space Telescope WFC3/UVIS, OPAL program (PI A. Simon; HST Cycle 33, proposal 17995); High Level Science Product OPAL at MAST/STScI, doi:10.17909/T9G593, CC BY 4.0. Resampled and re-gridded by Orbcraft; not endorsed by the credited parties",
+      "reliableLatDeg": [
+        -90,
+        35
+      ]
+    }
+  ]
+}

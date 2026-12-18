@@ -15734,54 +15734,35 @@
       "naifId": 953031823,
       "kind": "asteroid",
       "project": null,
-      "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?des=31823&phys-par=1&no-orbit=1",
-      "retrievedAt": "2026-11-27T06:28:20.609380+00:00",
-      "designation": "31823",
+      "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?spk=50031846&phys-par=1&no-orbit=1",
+      "retrievedAt": "2026-12-17T10:12:23+00:00",
+      "status": 200,
+      "sha256": "843c03e41070e9b26aa1b7fdea1eee2f478d4b5d700a0f80348ee0c4dd01ecf4",
+      "designation": "1998 WW31",
       "jpl": {
-        "orbit_class": {
-          "name": "Main-belt Asteroid",
-          "code": "MBA"
-        },
-        "pha": false,
-        "des": "31823",
-        "prefix": null,
         "neo": false,
-        "shortname": "31823 Viete",
-        "fullname": "31823 Viete (1999 TN3)",
-        "orbit_id": "36",
-        "spkid": "20031823",
-        "kind": "an"
+        "orbit_id": "11",
+        "kind": "au",
+        "pha": false,
+        "orbit_class": {
+          "code": "TNO",
+          "name": "TransNeptunian Object"
+        },
+        "fullname": "(1998 WW31)",
+        "prefix": null,
+        "des": "1998 WW31",
+        "spkid": "50031846"
       },
       "raw": "raw/953031823.json",
       "parameters": [
         {
+          "value": "6.50",
           "desc": "absolute magnitude (magnitude at 1 au from Sun and observer)",
-          "notes": null,
-          "units": null,
-          "ref": "MPO745323",
-          "title": "absolute magnitude",
+          "sigma": null,
           "name": "H",
-          "value": "14.78",
-          "sigma": null
-        },
-        {
-          "name": "diameter",
-          "value": "5.978",
-          "title": "diameter",
-          "sigma": "0.169",
-          "notes": null,
-          "desc": "effective body diameter",
-          "units": "km",
-          "ref": "urn:nasa:pds:neowise_diameters_albedos::2.0[mainbelt] (http://adsabs.harvard.edu/abs/2011ApJ...741...68M)"
-        },
-        {
-          "sigma": "0.007",
-          "title": "geometric albedo",
-          "value": "0.064",
-          "name": "albedo",
-          "ref": "urn:nasa:pds:neowise_diameters_albedos::2.0[mainbelt] (http://adsabs.harvard.edu/abs/2011ApJ...741...68M)",
+          "ref": "MPO892951",
           "units": null,
-          "desc": "geometric albedo",
+          "title": "absolute magnitude",
           "notes": null
         }
       ],
@@ -15793,7 +15774,9 @@
         "K1",
         "M1",
         "UB",
+        "albedo",
         "density",
+        "diameter",
         "extent",
         "pole",
         "rot_per",
@@ -15808,54 +15791,36 @@
       "naifId": 953092511,
       "kind": "asteroid",
       "project": null,
-      "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?des=92511&phys-par=1&no-orbit=1",
-      "retrievedAt": "2026-11-27T06:28:22.165517+00:00",
-      "designation": "92511",
+      "url": "https://ssd-api.jpl.nasa.gov/sbdb.api?spk=50092534&phys-par=1&no-orbit=1",
+      "retrievedAt": "2026-12-17T10:12:26+00:00",
+      "status": 200,
+      "sha256": "cb8717f52016373b13270fc601c6daf50877df7f9842ecb69248cd95a297c7fa",
+      "designation": "2001 QW322",
       "jpl": {
-        "spkid": "20092511",
-        "orbit_id": "41",
-        "kind": "an",
-        "des": "92511",
+        "orbit_class": {
+          "name": "TransNeptunian Object",
+          "code": "TNO"
+        },
+        "kind": "au",
+        "fullname": "(2001 QW322)",
+        "orbit_id": "6",
+        "des": "2001 QW322",
         "neo": false,
         "prefix": null,
-        "orbit_class": {
-          "name": "Main-belt Asteroid",
-          "code": "MBA"
-        },
         "pha": false,
-        "fullname": "92511 (2000 NK20)"
+        "spkid": "50092534"
       },
       "raw": "raw/953092511.json",
       "parameters": [
         {
+          "ref": "MPO972139",
+          "desc": "absolute magnitude (magnitude at 1 au from Sun and observer)",
+          "notes": null,
+          "units": null,
           "title": "absolute magnitude",
-          "value": "16.22",
-          "name": "H",
           "sigma": null,
-          "ref": "MPO981729",
-          "units": null,
-          "notes": null,
-          "desc": "absolute magnitude (magnitude at 1 au from Sun and observer)"
-        },
-        {
-          "name": "diameter",
-          "title": "diameter",
-          "value": "1.797",
-          "desc": "effective body diameter",
-          "notes": null,
-          "units": "km",
-          "ref": "urn:nasa:pds:neowise_diameters_albedos::2.0[mainbelt] (http://adsabs.harvard.edu/abs/2011ApJ...741...68M)",
-          "sigma": "0.143"
-        },
-        {
-          "value": "0.239",
-          "title": "geometric albedo",
-          "name": "albedo",
-          "units": null,
-          "desc": "geometric albedo",
-          "notes": null,
-          "sigma": "0.038",
-          "ref": "urn:nasa:pds:neowise_diameters_albedos::2.0[mainbelt] (http://adsabs.harvard.edu/abs/2011ApJ...741...68M)"
+          "value": "7.73",
+          "name": "H"
         }
       ],
       "notReported": [
@@ -15866,7 +15831,9 @@
         "K1",
         "M1",
         "UB",
+        "albedo",
         "density",
+        "diameter",
         "extent",
         "pole",
         "rot_per",

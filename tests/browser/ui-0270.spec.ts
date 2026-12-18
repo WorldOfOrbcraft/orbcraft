@@ -68,8 +68,10 @@ test('the router: links move the page without a load, the current page is marked
 test('the skip link, the language switch that is kept, the chips', async ({page}) => {
   const served = await open(page)
   try {
-    await page.keyboard.press('Tab')
     const skip = page.getByRole('link', {name: 'Skip to content'})
+    // Navigation may finish before React commits the shell. Send the first real Tab only once it exists.
+    await skip.waitFor({state: 'attached'})
+    await page.keyboard.press('Tab')
     await expect(skip).toBeFocused()
     expect((await skip.boundingBox())!.y).toBeGreaterThanOrEqual(0)
     await page.keyboard.press('Enter')

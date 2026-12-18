@@ -22,7 +22,7 @@ export interface BodyPreset extends BodyRadii {
   readonly name: string
   /** NAIF integer ID (as in the kernel). */
   readonly naif: number
-  readonly kind: 'star' | 'planet' | 'dwarf planet' | 'satellite' | 'asteroid'
+  readonly kind: 'star' | 'planet' | 'dwarf planet' | 'satellite' | 'asteroid' | 'comet'
   /** The id of the body it orbits, for satellites. */
   readonly parent?: string
   readonly source: 'pck00011'
@@ -75,23 +75,82 @@ nereid Nereid 802 m neptune 170 170 170
 proteus Proteus 808 m neptune 218 208 201
 charon Charon 901 m pluto 606 606 606
 ceres Ceres 2000001 d - 487.3 487.3 446
-vesta Vesta 2000004 a - 289 280 229`
+vesta Vesta 2000004 a - 289 280 229
+himalia Himalia 506 m jupiter 85 85 85
+elara Elara 507 m jupiter 40 40 40
+pasiphae Pasiphae 508 m jupiter 18 18 18
+sinope Sinope 509 m jupiter 14 14 14
+lysithea Lysithea 510 m jupiter 12 12 12
+carme Carme 511 m jupiter 15 15 15
+ananke Ananke 512 m jupiter 10 10 10
+leda Leda 513 m jupiter 5 5 5
+thebe Thebe 514 m jupiter 58 49 42
+adrastea Adrastea 515 m jupiter 10 8 7
+metis Metis 516 m jupiter 30 20 17
+janus Janus 610 m saturn 101.7 93.0 76.3
+epimetheus Epimetheus 611 m saturn 64.9 57.3 53.0
+helene Helene 612 m saturn 22.5 19.6 13.3
+telesto Telesto 613 m saturn 16.3 11.8 9.8
+calypso Calypso 614 m saturn 15.3 9.3 6.3
+atlas Atlas 615 m saturn 20.5 17.8 9.4
+prometheus Prometheus 616 m saturn 68.2 41.6 28.2
+pandora Pandora 617 m saturn 52.2 40.8 31.5
+pan Pan 618 m saturn 17.2 15.4 10.4
+methone Methone 632 m saturn 1.94 1.29 1.21
+pallene Pallene 633 m saturn 2.88 2.08 1.8
+polydeuces Polydeuces 634 m saturn 1.5 1.2 1.0
+daphnis Daphnis 635 m saturn 4.6 4.5 2.8
+anthe Anthe 649 m saturn 0.5 0.5 0.5
+aegaeon Aegaeon 653 m saturn 0.7 0.25 0.2
+cordelia Cordelia 706 m uranus 13 13 13
+ophelia Ophelia 707 m uranus 15 15 15
+bianca Bianca 708 m uranus 21 21 21
+cressida Cressida 709 m uranus 31 31 31
+desdemona Desdemona 710 m uranus 27 27 27
+juliet Juliet 711 m uranus 42 42 42
+portia Portia 712 m uranus 54 54 54
+rosalind Rosalind 713 m uranus 27 27 27
+belinda Belinda 714 m uranus 33 33 33
+puck Puck 715 m uranus 77 77 77
+naiad Naiad 803 m neptune 29 29 29
+thalassa Thalassa 804 m neptune 40 40 40
+despina Despina 805 m neptune 74 74 74
+galatea Galatea 806 m neptune 79 79 79
+larissa Larissa 807 m neptune 96 96 96
+psyche Psyche 2000016 a - 139.5 116 94.5
+lutetia Lutetia 2000021 a - 62.0 50.5 46.5
+52-europa 52_Europa 2000052 a - 189.5 165 124.5
+ida Ida 2431010 a - 26.8 12.0 7.6
+mathilde Mathilde 2000253 a - 33 24 23
+eros Eros 2000433 a - 17.0 5.5 5.5
+davida Davida 2000511 a - 180 147 127
+gaspra Gaspra 9511010 a - 9.1 5.2 4.4
+steins Steins 2002867 a - 3.24 2.73 2.04
+toutatis Toutatis 2004179 a - 2.13 1.015 0.85
+itokawa Itokawa 2025143 a - 0.268 0.147 0.104
+halley Halley 1000036 c - 8.0 4.0 4.0
+tempel-1 Tempel_1 1000093 c - 3.0 3.0 3.0
+borrelly Borrelly 1000005 c - 4.22 4.22 4.22
+wild-2 Wild_2 1000107 c - 2.7 1.9 1.5
+churyumov-gerasimenko Churyumov-Gerasimenko 1000012 c - 2.40 1.55 1.20`
 
-const KINDS = {s: 'star', p: 'planet', d: 'dwarf planet', m: 'satellite', a: 'asteroid'} as const
+const KINDS = {s: 'star', p: 'planet', d: 'dwarf planet', m: 'satellite', a: 'asteroid', c: 'comet'} as const
 let presets: readonly BodyPreset[] | undefined
 
-/** The presets: the Sun, the planets, Pluto, Ceres, Vesta and the satellites with shapes in pck00011 that maps use. */
+/** All 95 bodies with radii in pck00011 data blocks. */
 export function bodyPresets(): readonly BodyPreset[] {
   return presets ??= Object.freeze(TABLE.split('\n').map(line => {
     const [id, name, naif, kind, parent, a, b, c] = line.split(' ')
     // Kilometres to metres by the decimal exponent, so that 207.8 km reads as exactly 207800 m.
     const radii = Object.freeze([Number(a + 'e3'), Number(b + 'e3'), Number(c + 'e3')]) as readonly [number, number, number]
-    return Object.freeze({id, name, naif: +naif, kind: KINDS[kind as keyof typeof KINDS], ...(parent !== '-' ? {parent} : {}), radii, source: 'pck00011' as const})
+    return Object.freeze({id, name:name.replaceAll('_', ' '), naif: +naif, kind: KINDS[kind as keyof typeof KINDS], ...(parent !== '-' ? {parent} : {}), radii, source: 'pck00011' as const})
   }))
 }
 /** A preset by id (lower-case English name, e.g. 'mimas') or NAIF ID. */
 export function bodyPreset(id: string | number): BodyPreset | undefined {
-  return bodyPresets().find(body => typeof id === 'number' ? body.naif === id : body.id === id)
+  const aliases: Record<string,string> = {'52 europa':'52-europa', '1p/halley':'halley', '9p/tempel 1':'tempel-1', '19p/borrelly':'borrelly', '81p/wild 2':'wild-2', '67p/churyumov-gerasimenko':'churyumov-gerasimenko'}
+  const key = typeof id === 'string' ? (aliases[id.toLowerCase()] ?? id) : id
+  return bodyPresets().find(body => typeof key === 'number' ? body.naif === key : body.id === key)
 }
 /**
  * The shape `triaxialEllipsoid` (/guides) takes, for a preset or any body with radii (an authored world's own), with

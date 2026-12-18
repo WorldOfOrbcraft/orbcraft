@@ -1,8 +1,8 @@
 // McBryde–Thomas flat-polar sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/mt-flat-polar-sinusoidal`.
 import {geoMtFlatPolarSinusoidal, geoMtFlatPolarSinusoidalRaw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
 export const mtFlatPolarSinusoidalFrame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoMtFlatPolarSinusoidalRaw}
@@ -18,13 +18,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'mt-flat-polar-sinusoidal' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('mt-flat-polar-sinusoidal')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection mt-flat-polar-sinusoidal is already registered' : 'mt-flat-polar-sinusoidal')
-  registered.set('mt-flat-polar-sinusoidal', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

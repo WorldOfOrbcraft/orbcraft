@@ -36,6 +36,32 @@ console.log(line.type)
 
 上例的路线跨过 180 度经线，输出 `MultiLineString`。地图移动时的预览由 `mapDisplayDetail` 抽稀，它按球面弧测量偏差，见[几何与区域拓扑](geometry.md)中的球面简化。
 
+<a id="geodesy-gravity-light"></a>
+
+## 天体的 GM 与地球上的日月位置（next）
+
+`bodyGravity(naif)` 按 NAIF 编号返回 `gm_de440.tpc` 里对应的标准引力参数，单位为 m³/s²。地月系统质心（3）、地球（399）和月球（301）是三个不同的条目，不能把系统条目与它所含天体相加，否则重复计数。
+
+```ts
+import {bodyGravities, bodyGravity} from '@dajiaohuang/orbcraft/geodesy/gravity'
+
+console.log(bodyGravity(399)?.gmM3S2, bodyGravity(3)?.kind, bodyGravities().length)
+```
+
+应输出 `398600435507022.7`、`system-barycenter` 和 `114`。缺条目时返回 `undefined`，不会用半径或别的天体的值推算。小行星保留内核里的原始编号，例如七位的 2000001 是谷神星，较新的 20000001 写法不在这份文件里，也没有别名。`status` 为 `kernel-zero` 的条目是模型采用的显式零，`system-assigned` 的条目由系统值指定，二者都不是对该天体质量的测量。表来自 2022-12-14 的内核，不含统一的不确定度模型，数字位数不代表精度。太阳系目录以这张表为 GM 的首选来源，见[太阳系目录](dynamics.md#solar-catalog)。内核来源与例外见[天体引力](../body-gravity.md)。
+
+`createEarthLighting(pack)` 把 UTC 时刻换成日月在地球上的位置，返回一个函数。数据包 `earth.bin` 约 0.8 MB，由 `tools/solar/lighting/` 构建，不在 npm 包里，宿主自行托管。
+
+```ts
+import {createEarthLighting, lightingRange} from '@dajiaohuang/orbcraft/geodesy/earth-lighting'
+
+const light = createEarthLighting(await (await fetch('/assets/lighting/earth.bin')).arrayBuffer())
+const {sun, moon, illuminated} = light(Date.now())
+console.log(sun, moon, illuminated, lightingRange)
+```
+
+`sun` 与 `moon` 是 `[东经, 地心纬度]`，单位度，从地心指向日月的视位置，已含光行时和周年光行差，不含大气折射、周日光行差和观测者视差。月球可因视差偏移约 1°，近地平线时折射把日月抬高约 0.5°，需要时在观测者处自己加上。要标出太阳直射点，给 `./guides` 的 `subsolarPoint(sun, body)` 传入目标椭球及其纬度约定，得到该椭球上法线指向太阳的点。`illuminated` 是月盘受照比例，0 到 1。输入是 UTC 的 Unix 毫秒，已处理闰秒。`lightingRange` 是 `[946688400000, 2556140400000]`，即 2000-01-01T01:00Z 至 2050-12-31T23:00Z，范围外与非有限值抛出 `RangeError`。地球自转用 IERS 的 UT1，预测只到 2027-12-17，之后保持最后一个预测值，精度目标只在预测窗口内成立。在 2 万个随机时刻上对照 CSPICE 与 ERFA 链，太阳方向最大误差 2.8×10⁻⁶°、月球 3.8×10⁻⁶°，工作量、独立复核和限制见[地球光照](../earth-lighting.md)。在其他数据包和范围外不能沿用。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -259,6 +285,38 @@ console.log(line.type)
 **仅类型**
 
 `BodyPreset`、`BodyRadii`
+
+<a id="geodesy-gravity"></a>
+
+### `@dajiaohuang/orbcraft/geodesy/gravity`
+
+按 NAIF 编号读取 `gm_de440` 的引力参数，单位 m³/s²。缺条目返回 `undefined`，不推算。
+
+`bodyGravity(naif: number): BodyGravity | undefined`
+
+**运行时**
+
+`bodyGravities`、`bodyGravity`、`GM_DE440`
+
+**仅类型**
+
+`BodyGravity`、`BodyGravityKind`、`BodyGravityStatus`
+
+<a id="geodesy-earth-lighting"></a>
+
+### `@dajiaohuang/orbcraft/geodesy/earth-lighting`
+
+由预计算数据包给出 2000 至 2050 年任一 UTC 时刻的日月位置。读取器不修改输入缓冲区，数据包由宿主提供。
+
+`createEarthLighting(data: ArrayBuffer): (utcMs: number) => EarthLighting`
+
+**运行时**
+
+`createEarthLighting`、`lightingRange`、`readEarthLightingHeader`
+
+**仅类型**
+
+`EarthLighting`、`EarthLightingHeader`
 
 <a id="guides"></a>
 

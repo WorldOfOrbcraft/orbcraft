@@ -76,6 +76,100 @@ const full = await openFullCog(url)
 
 `light` 是库自带的结构类型 `CogTiff`，覆盖 `getImage`、`getImageCount` 和 `readRasters` 等常用成员。`full` 是 `geotiff` 的 `GeoTIFF`，成员更多。结构类型不含 `readRasters` 的 `pool` 选项，`getGeoKeys()` 的值是 `unknown`，pmtiles 的 header 枚举只给数值。要用这些成员就改从子入口导入，并安装对应依赖。这些边界由类型测试 `tests/unit/data-028-optional.spec.ts` 断言，没有在真实 COG 或 PMTiles 文件上做兼容性对照。详见[数据入口的可选类型](../data-028-optional.md)。
 
+<a id="sea-connectivity"></a>
+
+## 哪些低地与外海相连（next）
+
+海平面降到某个高度时，低于海面的格子不一定都是海。下面的 5 × 3 网格里，东侧有一块比海面低的洼地，被 20 米高的门槛挡住。
+
+```ts
+import {globalCellIndex, seaMaskAtLevel, spillLevelsI16} from '@dajiaohuang/orbcraft/terrain/spill'
+
+const heights = Int16Array.of(
+  -50, -40, 20, -30, -30,
+  -50, -40, 20, -30, -30,
+  -50, -40, 20, -30, -30)
+const {spill} = spillLevelsI16(heights, 5, 3, {seeds: [globalCellIndex(-170, 80, 5, 3)], wrapX: false})
+console.log(Array.from(spill.slice(0, 5)), Array.from(seaMaskAtLevel(spill, 0).slice(0, 5)))
+```
+
+应输出 `[-50, -40, 20, 20, 20]` 和 `[1, 1, 0, 0, 0]`。`spill` 是让该格被淹没，并经由全部被淹没的格子与种子相连所需的最低统一水位。封闭洼地得到的是最低出口的 20 米，不是自己的 -30 米，所以水位为 0 时它仍是干的。一次求解后，任意水位的海陆分布都由 `seaMaskAtLevel` 取出。
+
+- 网格是整张高程按行排列，北行在前，西列在前，数值取像元中心，单位米。种子是已知外海的格子编号，`globalCellIndex` 把经纬度换成编号。缺少种子、种子越界或落在缺测格会抛出错误。
+- `wrapX` 默认为 `true`，把第一列和最后一列接起来，适合全球经度网格。区域窗口要关掉它，否则两侧的海会在地图边缘相连。跨极点连通要打开 `crossPoles`，且列数必须为偶数。
+- 整米的 `Int16Array` 用 `spillLevelsI16`（桶队列，时间与格数成正比），其他数值用 `spillLevels`（堆，多一个对数因子）。前者的有效高程要低于 32767，缺测格返回 -32768，无种子可达的格子返回 32767。
+- 连通性按四邻域计算。窄过一格的海峡、只在对角相连的通道、DEM 里没有的堤坝都会被当作封闭。结果是静态水位，不含潮汐、风暴潮、均衡回弹和冰盖变化。
+- 开发机上用 Bun 1.4.4 对 4320 × 2160 的合成全球网格计时，Int16 路径约 637 毫秒，浮点路径约 2.83 秒，两者逐格一致。工作负载和核对方法见[海水连通](../ocean-spill.md)。其他设备、浏览器和真实地形没有对照，数字不能当作预期。
+
+<a id="compare-epochs"></a>
+
+## 分帧的古地形与盆地降水位（next）
+
+古地形帧的读取与上色在 `./terrain/epochs`。帧是各自独立发布的模型快照，没有时间插值，也不会用别的系列补缺。读取器校验清单，用清单里的字节数和 SHA-256 核对每个文件，并把解码后的网格放进有字节上限的缓存。
+
+```ts
+import {createEpochReader, paintTerrainEpoch} from '@dajiaohuang/orbcraft/terrain/epochs'
+
+const manifest = await (await fetch('/packs/paleo/epochs/manifest.json')).json()
+const reader = createEpochReader(manifest, {baseUrl: '/packs/paleo/epochs/'})
+try {
+  const grid = await reader.load('scotese-100', 361)
+  const {pixels, width, height} = paintTerrainEpoch(grid, {radiusM: 6_371_008.8})
+  console.log(width, height, pixels.length)
+} finally {
+  reader.dispose()
+}
+```
+
+`load` 的第二个参数是想要的网格宽度，读取器选不小于它的最小一层。换成 `Infinity` 读最大层。节点网格 361 × 181 得到 360 × 180 个像元和 `360 × 180 × 4` 个 RGBA 字节，北行在前。已用本仓库样例清单中的 `scotese-100` 核对过这个尺寸，数据文件由宿主托管，不在 npm 包里。`waterOffset` 以米为单位叠加一个相对本帧的水位变化，只用于对比，不是重建结果。没有 `oceanSeeds` 时，所有负地势都显示为水，不推断它与现代海洋是否相连。`exaggeration` 只放大光照用的坡度，不改高程。
+
+`nearestTerrainEpoch(frames, 'scotese', yearsBP)` 在同一系列里取年代最近的一帧，距离相同取较年轻者，超出该系列的年代范围或系列不存在时返回 `undefined`。`terrainBracket(7.5e6, [0, 5e6, 10e6])` 返回 `[5000000, 10000000, 0.5]`，供自己做混合的调用方使用，`terrainCells` 按这个比例在两张网格间取像元平均。共享样例里的帧不应混合。
+
+盆地降水位用 `./terrain/basins`。它把封闭水域按种子和门线分成互相独立的水面，再逐个计算面积、体积和露出面积。
+
+```ts
+import {basinCurves, basinZones} from '@dajiaohuang/orbcraft/terrain/basins'
+
+const window = {width: 4, height: 2, bounds: [0, 0, 4, 2] as const}
+const zones = basinZones(window, new Uint8Array(8).fill(1), [[0.5, 1], [3.5, 1]], [[[2, 0], [2, 2]]])
+const heights = Int16Array.of(-80, -60, -40, -20, -80, -60, -40, -20)
+const {measure} = basinCurves({...window, heights, zones}, 6_371_008.8)
+console.log(Array.from(zones), measure([-50, -30]).map(m => [m.levelM, Math.round(m.areaM2 / 1e6), Math.round(m.exposedM2 / 1e6)]))
+```
+
+应输出 `[1, 1, 2, 2, 1, 1, 2, 2]` 和 `[[-50, 49447, 0], [-30, 24724, 24724]]`，面积单位为平方千米。门线只能沿一条经线或纬线，两端应落在陆地或另一条门线上，否则两侧仍然相连。两个种子仍然相连会抛出 `RangeError`，不会悄悄分割。高程值不被改动。`measure` 要为每个分区各给一个水位，面积按球面纬度精确加权，初始水域固定不变，这是降水位情景，不是水流求解。`loadBasinGrid` 读取带校验和的 Int16 高程加 Uint8 分区图集。
+
+<a id="open-paleo"></a>
+
+## 打开古地理图集（next）
+
+`./paleo/explorer` 提供一个自带界面的模态图集。宿主传入数据目录，它按需读取古地形帧、地中海盆地降水位情景和古湖及近现代水域变化，并导出等高线 SVG 或岸线 GeoJSON。
+
+```ts
+import {openPaleoExplorer} from '@dajiaohuang/orbcraft/paleo/explorer'
+
+await openPaleoExplorer({
+  baseUrl: '/packs/paleo/',
+  lang: 'zh',
+  series: 'scotese',
+  yearsBP: 100_000_000,
+  worker: () => new Worker(new URL('./paleo-worker.ts', import.meta.url), {type: 'module'}),
+  onPick: ({frame, waterOffset}) => console.log(frame, waterOffset),
+})
+```
+
+在 `paleo-worker.ts` 里从 `@dajiaohuang/orbcraft/paleo/worker` 导入 `serveEarthAtlas`，在模块里调用一次。没有传 `worker` 时，上色和导出都在主线程完成。工作线程无法启动时会退回主线程，数据请求失败则不会在主线程重试。
+
+- `baseUrl` 指向完整的 `public/packs/paleo/` 镜像。图集按需读取所选系列的清单和分期文件。数据单独部署，界面从清单读取来源、年代说明和许可。
+- 带校验和的文件在读取时核对，元数据 JSON 不超过 2 MiB。古地形帧先显示 361 列的预览，再读最大层，换帧时取消上一次请求。
+- 地形系列用 `scotese` 或 `paleomist`，用 `yearsBP` 选择年代，`waterOffset` 在 ±200 米内。陆架用 `shelves` 配合 `region` 和 `yearsBP`。`messinian`、`paratethys`、`megachad`、`bonneville`、`agassiz`、`aral` 和 `juye` 用 `stage` 选阶段。`mediterranean` 可独立调节各盆地。
+- 只有传了 `onPick` 才出现选用按钮，参数是帧编号和水位偏移。`save` 可替换默认的浏览器下载，`beforeSave` 在点击手势内被调用，参数为 `'svg'` 或 `'geojson'`。传入 `signal` 中止时关闭对话框。
+- 等高线 SVG 导出时按约 115 万格上限做最近格采样，文件超过 12 MiB 会抛出 `RangeError`。它不调用平滑，结果只与网格一样细。
+- 古地形是 PALEOMAP 和 PaleoMIST 的模型重建，不是测量。PALEOMAP 帧最细一层的文件格距为 0.1°，解释尺度约 1°。界面始终显示每帧的来源和年代说明。地中海降水位是情景计算，完全干涸是极端假设。
+- 浏览器交互见 `tests/browser/paleo-explorer.spec.ts`，格心计算、海洋连通和着色的两条后端对照见[年代网格性能](../epoch-native.md)。
+
+React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入图集，卸载时中止。图集不改宿主的时间、相机和目录。数据部署、来源与适用范围见[古地理图集](../paleo-atlas.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
@@ -134,7 +228,9 @@ const full = await openFullCog(url)
 
 `recordGridEdit(grid: ElevationGrid, base: ElevationGrid, runs: readonly GridRun[]): ElevationGrid`
 
-<details><summary>展开 85 个导出名称</summary>
+`visitGridSlopes` 接收 `resolveHillshadeGrid` 返回的设置，依次报告每格向东、向北的坡度（米/米）。缺测点返回 `NaN`。可选水位只在显示时抬高水下地形，源数据保持不变。
+
+<details><summary>展开 87 个导出名称</summary>
 
 **运行时**
 
@@ -148,9 +244,9 @@ const full = await openFullCog(url)
 
 `registerElevationPalette`、`registerTerrainGenerator`、`RELIEF_HILLSHADE`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`
 
-`scalarPaletteTable`、`selectCubeLod`、`shadedChannel`、`shadeElevationGrid`、`shadeTerrainPoints`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`
+`scalarPaletteTable`、`selectCubeLod`、`shadedChannel`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`
 
-`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
+`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 
@@ -159,6 +255,168 @@ const full = await openFullCog(url)
 `PaletteColor`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
+
+<a id="terrain-cell-window"></a>
+
+### `@dajiaohuang/orbcraft/terrain/cell-window`
+
+`snapWindow(columns, rows, range, {maxCells})` 把经纬范围向外对齐到格边。`cropCells` 按相同规则读取格心数据，跨日界线时从西向东接续。超出预算时，输出覆盖整个窗口，每格取其中心所在的源格。用 `stride` 报告两个方向的实际取样间隔。详见[格心裁切](../cell-window.md)。
+
+<!-- exports:start -->
+
+<details><summary>展开 20 个导出名称</summary>
+
+**运行时**
+
+`centreIndices`、`cropCells`、`fitCells`、`globalBounds`、`normalizeRange`、`pickCells`、`snapWindow`、`spanExtent`、`visibleGeographicWindow`
+
+**仅类型**
+
+`CellRaster`、`CellSnap`、`CellSpan`、`CellWindow`、`CellWindowOptions`、`GeographicWindow`、`NumericArray`、`VisibleProjector`、`WindowBounds`、`WindowRangeCheck`
+
+`WindowRangeError`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="terrain-epochs"></a>
+
+### `@dajiaohuang/orbcraft/terrain/epochs`
+
+读取按年代分帧的地形快照并上色。帧彼此独立，高程是相对该帧海面的米，冰盖厚度是另一层。不会拿其他系列补缺，也不推断现代海岸。
+
+`createEpochReader(manifest: {version: number; frames: readonly TerrainEpoch[]}, options: Omit<AtlasReadOptions, 'signal'> & {maxBytes?: number})`
+
+<!-- exports:start -->
+
+<details><summary>展开 15 个导出名称</summary>
+
+**运行时**
+
+`EPOCH_WASM_MIN_CELLS`、`createEpochReader`、`decodeIceGrid`、`epochKernelStats`、`nearestTerrainEpoch`、`paintEpochCells`、`paintTerrainEpoch`、`setEpochKernelMemory`、`terrainBracket`、`terrainCells`
+
+`terrainWaterOffset`
+
+**仅类型**
+
+`EpochCells`、`EpochPaintOptions`、`TerrainEpoch`、`TerrainEpochGrid`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="terrain-basins"></a>
+
+### `@dajiaohuang/orbcraft/terrain/basins`
+
+把封闭水域分成互相独立的水面，再按给定水位量出面积、体积和露出面积。这是情景计算，不改动高程，也不求水流。
+
+`basinZones(grid: BasinWindow, wet: ArrayLike<number>, seeds: readonly BasinPoint[], gates?: readonly (readonly [BasinPoint, BasinPoint])[]): Uint8Array`
+
+**运行时**
+
+`basinCell`、`basinCurves`、`basinZones`、`loadBasinGrid`、`rowCellAreas`
+
+**仅类型**
+
+`BasinAsset`、`BasinGrid`、`BasinMeasure`、`BasinPoint`、`BasinWindow`
+
+<a id="terrain-spill"></a>
+
+### `@dajiaohuang/orbcraft/terrain/spill`
+
+计算每个格子被淹没并与外海相连所需的最低统一水位，一次求解可取出任意水位的海陆分布。四邻域连通，静态水位。
+
+`spillLevelsI16(elevation: Int16Array, width: number, height: number, options: SpillOptions): SpillResultI16`
+
+**运行时**
+
+`downsampleSpillI16`、`globalCellIndex`、`seaMaskAtLevel`、`SPILL_NODATA_I16`、`SPILL_UNREACHED_I16`、`spillLevels`、`spillLevelsI16`
+
+**仅类型**
+
+`SpillOptions`、`SpillResultF64`、`SpillResultI16`
+
+<a id="paleo-navigation"></a>
+
+### `@dajiaohuang/orbcraft/paleo/navigation`
+
+只加载年代和区域选择逻辑。`chooseEpoch(2_000_000)` 落在冰期和深时帧之间的空档，`represents` 为 `false`。显示 `notice.zh` 或 `notice.en`，保留主图年代。`chooseAtlasRegion([-113, 40.5], 15_000)` 可为博纳维尔湖选择普罗沃阶段。把返回的 `open` 传给图集，详见[年代选择](../paleo-epoch-choice.md)。
+
+<!-- exports:start -->
+
+<details><summary>展开 27 个导出名称</summary>
+
+**运行时**
+
+`PALEO_PACK_COVERAGE`、`PALEO_REGION_COVERAGE`、`atlasDestinations`、`chooseAtlasRegion`、`chooseAtlasRegions`、`chooseEpoch`、`epochAgeLabel`、`epochChoiceText`、`inAtlasBounds`、`isAtlasMode`
+
+`nearestShelfIndex`、`readAtlasTarget`、`shelfYearsBP`
+
+**仅类型**
+
+`AtlasMode`、`AtlasRegionBasis`、`AtlasRegionChoice`、`AtlasRegionCoverage`、`AtlasRegionFit`、`AtlasRegionOptions`、`AtlasRegionQuery`、`AtlasRegionStage`、`AtlasTarget`、`EpochChoice`
+
+`EpochChoiceKind`、`EpochChoiceOptions`、`EpochCoverage`、`EpochText`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="paleo-atlas"></a>
+
+### `@dajiaohuang/orbcraft/paleo/atlas`
+
+古地理图集使用的上色与导出内核，可放在主线程，也可交给工作线程。数据目录由宿主提供。传入 `worker` 工厂时使用独立线程，工作线程无法启动才退回主线程。
+
+`createEarthAtlas(worker?: () => Worker)`
+
+<!-- exports:start -->
+
+<details><summary>展开 39 个导出名称</summary>
+
+**运行时**
+
+`PALEO_PACK_COVERAGE`、`PALEO_REGION_COVERAGE`、`atlasDestinations`、`atlasJson`、`chooseAtlasRegion`、`chooseAtlasRegions`、`chooseEpoch`、`createEarthAtlas`、`createEarthPainter`、`earthTexture`
+
+`epochAgeLabel`、`epochCaption`、`epochChoiceText`、`epochForceBed`、`inAtlasBounds`、`isAtlasMode`、`nearestShelfIndex`、`paleoOceanSeeds`、`readAtlasTarget`、`shelfYearsBP`
+
+**仅类型**
+
+`AtlasMode`、`AtlasRegionBasis`、`AtlasRegionChoice`、`AtlasRegionCoverage`、`AtlasRegionFit`、`AtlasRegionOptions`、`AtlasRegionQuery`、`AtlasRegionStage`、`AtlasTarget`、`EarthRaster`
+
+`EarthRequest`、`EpochChoice`、`EpochChoiceKind`、`EpochChoiceOptions`、`EpochCoverage`、`EpochManifest`、`EpochSettings`、`EpochText`、`TerrainEpoch`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="paleo-worker"></a>
+
+### `@dajiaohuang/orbcraft/paleo/worker`
+
+在宿主自己的同源工作线程入口里调用一次 `serveEarthAtlas()`，返回的函数停止服务并释放缓存。导入本身不注册任何处理器。
+
+**运行时**
+
+`serveEarthAtlas`
+
+<a id="paleo-explorer"></a>
+
+### `@dajiaohuang/orbcraft/paleo/explorer`
+
+打开自带界面的古地理图集，返回的 Promise 在对话框关闭后完成。需要浏览器文档环境，不修改宿主的时间、相机和目录。
+
+`openPaleoExplorer(options: PaleoExplorerOptions): Promise<void>`
+
+**运行时**
+
+`openPaleoExplorer`
+
+**仅类型**
+
+`AtlasMode`、`EpochSettings`、`PaleoExplorerOptions`
 
 <a id="render-worker"></a>
 
@@ -250,10 +508,14 @@ const full = await openFullCog(url)
 
 探查 WebAssembly 支持、选择内核或按 URL 编译模块。需要实际执行和对照计算后才能判断目标设备上的可用性及收益。
 
+<!-- exports:start -->
+
 **运行时**
 
 `compileWasmUrl`、`hasWasm`、`nativeKernels`
 
 **仅类型**
 
-`NativeKernel`
+`KernelBackend`、`NativeKernel`
+
+<!-- exports:end -->
