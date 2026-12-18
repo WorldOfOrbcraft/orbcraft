@@ -143,7 +143,7 @@ async function upgrade(site: string): Promise<Result> {
     }
 
     // Exact old-version references (file name, sha256, integrity) in tracked text files.
-    const replacements: [string, string][] = [[oldName, newName]];
+    const replacements: [string, string][] = isUrl ? [[spec, newSpec], [oldName, newName]] : [[oldName, newName]];
     if (oldPath && existsSync(oldPath)) {
       replacements.push([fileHash(oldPath, 'sha256').digest('hex'), newSha256]);
       replacements.push([`sha512-${fileHash(oldPath, 'sha512').digest('base64')}`, newIntegrity]);
