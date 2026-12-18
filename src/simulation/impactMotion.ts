@@ -105,7 +105,30 @@ export interface FracturePose<T> {
   body:T
   /** Always 1. A breaking shell loses coverage through its own fracture front, never as a translucent whole. */
   opacity:number
-  fracture:{direction: [number,number,number], progress:number}
+  /** `ends: 2` (a `tear`) asks for fronts from both ends of `direction`. Renderers that know one front open it from
+   * `direction` only; the 0.29 disc shader is one of them (docs/sim-0290.md, section 5). */
+  fracture:{direction: [number,number,number], progress:number, ends?: 1 | 2}
+}
+
+/** Where a shell's host body is at a simulation time, in the units of the contact. A body id is resolved through the
+ * `locate` option of createImpactDebris; a function is called directly. Undefined or non-finite answers fall back to
+ * the inertial drift for that frame. */
+export type DebrisTrack = number | ((time:number) => Point | undefined)
+export interface ImpactDebrisOptions {
+  /** Position of body `id` at simulation time `time`, for numeric tracks. */
+  locate?: (id:number, time:number) => Point | undefined
+}
+export interface TearOptions {
+  /** Simulation time of the breakup. Default: the debris clock. */
+  time?:number
+  /** Seconds until the fronts have crossed the body. Give this or `speed`. */
+  life?:number
+  /** Opening speed (for example the escape speed); the life is then fractureLife(radius, speed, 0). */
+  speed?:number
+  /** Trajectory the shell follows instead of a straight drift. */
+  follow?:DebrisTrack
+  /** Fragments the opening exposes, revealed from the nearer end. */
+  fragments?:readonly (Point & {id:number})[]
 }
 export interface HotFragment {
   /** 0 while the parent shell still covers this fragment's material, 1 once the front has opened it. */
@@ -165,13 +188,37 @@ export function impactTiming(hit:OrbitalImpact, a:MovingMass & {radius:number}, 
  * the part of its parent it came from, so the same material is never drawn twice. That parent is the dominant source
  * from `impactOrigins`, the model a host should also use for fragment material. Directions are projected on every
  * draw so that an orbit during breakup still has the right contact normal. */
-export function createImpactDebris<T extends Point & {id:number,radius:number,mass?:number,vx?:number,vy?:number,vz?:number}>() {
-  type Shell = {body:T,start:Point,velocity:Point,normal:Point,born:number,life:number}
+export function createImpactDebris<T extends Point & {id:number,radius:number,mass?:number,vx?:number,vy?:number,vz?:number}>(options:ImpactDebrisOptions={}) {
+  type Shell = {body:T,start:Point,velocity:Point,normal:Point,born:number,life:number,ends:1|2,track?:(time:number)=>Point|undefined,anchor?:Point}
   type Hot = {born:number,cool:number,from:Point,power:number,shell?:Shell,chord:number}
   const shells:Shell[]=[]
   const hot=new Map<number,Hot>()
   let now=0
-  function add(hit:OrbitalImpact,a:T,b:T,strength:number,time=now) {
+  const point=(p:Point|undefined)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0)?p:undefined
+  /** Resolve a track and pin it at the shell's birth: the shell then moves by track(now) - track(born). */
+  function follow(shell:Shell,track:DebrisTrack|undefined){
+    if(track===undefined)return
+    const at=typeof track==='number'?(t:number)=>options.locate?.(track,t):track
+    const anchor=point(at(shell.born))
+    if(anchor){shell.track=at;shell.anchor=anchor}
+  }
+  function place(s:Shell):Point{
+    const age=Math.max(0,now-s.born)
+    const p=s.track&&point(s.track(now))
+    if(p&&s.anchor)return {x:s.start.x+p.x-s.anchor.x,y:s.start.y+p.y-s.anchor.y,z:(s.start.z??0)+(p.z??0)-(s.anchor.z??0)}
+    return {x:s.start.x+s.velocity.x*age,y:s.start.y+s.velocity.y*age,z:(s.start.z??0)+(s.velocity.z??0)*age}
+  }
+  /** Chord, in radii, from fragment f to the nearest opening end of a shell. */
+  function chordOf(shell:Shell,f:Point){
+    const dx=f.x-shell.start.x,dy=f.y-shell.start.y,dz=(f.z??0)-(shell.start.z??0),d=Math.hypot(dx,dy,dz)
+    const n=Math.hypot(shell.normal.x,shell.normal.y,shell.normal.z??0)
+    if(!(d>0&&n>0))return 0
+    const ux=dx/d,uy=dy/d,uz=dz/d,nx=shell.normal.x/n,ny=shell.normal.y/n,nz=(shell.normal.z??0)/n
+    const front=Math.hypot(ux-nx,uy-ny,uz-nz)
+    return shell.ends===2?Math.min(front,Math.hypot(ux+nx,uy+ny,uz+nz)):front
+  }
+  /** Shells follow `track` (one for both, or one per body) instead of drifting with the pair's centre of mass. */
+  function add(hit:OrbitalImpact,a:T,b:T,strength:number,time=now,track?:DebrisTrack|readonly [DebrisTrack|undefined,DebrisTrack|undefined]) {
     if(hit.kind!=='shatter'||!(strength>0&&Number.isFinite(strength))||!Number.isFinite(time))return
     const power=unit(strength),pair=[a,b].map((source,index)=>({...source,...hit.incoming?.[index]}) as T)
     const separation=fragmentSeparation(hit.fragments)
@@ -183,8 +230,9 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
       const life=fractureLife(body.radius,hit.normalSpeed,separation,hit.speed)
       if(!(life>0)){made.push(undefined);continue}
       if(shells.length>=12)shells.shift()
-      const shell={body,start:{x:body.x,y:body.y,z:body.z??0},velocity:velocity(body),born:time,life,
+      const shell:Shell={body,start:{x:body.x,y:body.y,z:body.z??0},velocity:velocity(body),born:time,life,ends:1,
         normal:{x:hit.x-body.x,y:hit.y-body.y,z:(hit.z??0)-(body.z??0)}}
+      follow(shell,Array.isArray(track)?(track as readonly [DebrisTrack|undefined,DebrisTrack|undefined])[pair.indexOf(body)]:track as DebrisTrack|undefined)
       shells.push(shell);made.push(shell)
     }
     const from={x:hit.x,y:hit.y,z:hit.z}
@@ -193,15 +241,29 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     const origin=impactOrigins(hit.fragments,pair[0],pair[1]).fragments
     hit.fragments.forEach((f,k)=>{
       const shell=made[origin[k].source]??made[1-origin[k].source]
-      let chord=0
-      if(shell){
-        const dx=f.x-shell.start.x,dy=f.y-shell.start.y,dz=(f.z??0)-(shell.start.z??0),d=Math.hypot(dx,dy,dz)
-        const n=Math.hypot(shell.normal.x,shell.normal.y,shell.normal.z??0)
-        chord=d>0&&n>0?Math.hypot(dx/d-shell.normal.x/n,dy/d-shell.normal.y/n,dz/d-(shell.normal.z??0)/n):0
-      }
+      const chord=shell?chordOf(shell,f):0
       if(hot.size>=256)hot.delete(hot.keys().next().value!)
       hot.set(f.id,{born:time,cool,power,from,shell,chord})
     })
+  }
+  /** A breakup without a contact point, such as a tidal disruption: the shell opens from both ends of `axis` over
+   * `life` seconds and follows `follow` when given. Returns false when nothing was added. */
+  function tear(body:T,axis:readonly [number,number,number],strength:number,o:TearOptions={}) {
+    const time=o.time??now
+    const life=o.life??fractureLife(body.radius,o.speed??0,0)
+    const n=Math.hypot(axis[0],axis[1],axis[2])
+    if(!(strength>0&&Number.isFinite(strength)&&life>0&&Number.isFinite(life)&&n>0&&Number.isFinite(n)&&Number.isFinite(time)&&body.radius>0))return false
+    if(shells.length>=12)shells.shift()
+    const shell:Shell={body:{...body},start:{x:body.x,y:body.y,z:body.z??0},velocity:{x:finite(body.vx??0),y:finite(body.vy??0),z:finite(body.vz??0)},
+      born:time,life,ends:2,normal:{x:axis[0]*body.radius/n,y:axis[1]*body.radius/n,z:axis[2]*body.radius/n}}
+    follow(shell,o.follow)
+    shells.push(shell)
+    const power=unit(strength),from={x:body.x,y:body.y,z:body.z}
+    for(const f of o.fragments??[]){
+      if(hot.size>=256)hot.delete(hot.keys().next().value!)
+      hot.set(f.id,{born:time,cool:life,power,from,shell,chord:chordOf(shell,f)})
+    }
+    return true
   }
   function expire(){
     for(let i=shells.length-1;i>=0;i--){
@@ -226,9 +288,11 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
   function progress(s:Shell){return Math.max(0,now-s.born)/s.life}
   function draw(projectVector:(v:Point)=>Point,visit:(pose:FracturePose<T>)=>void) {
     for(const s of shells) {
-      const p=projectVector(s.normal),len=Math.hypot(p.x,p.y,p.z??0),age=Math.max(0,now-s.born)
-      const body={...s.body,x:s.start.x+s.velocity.x*age,y:s.start.y+s.velocity.y*age,z:(s.start.z??0)+(s.velocity.z??0)*age}
-      visit({body,opacity:1,fracture:{direction:len?[p.x/len,-p.y/len,(p.z??0)/len]:[1,0,0],progress:Math.max(1e-3,progress(s))}})
+      const p=projectVector(s.normal),len=Math.hypot(p.x,p.y,p.z??0)
+      const body={...s.body,...place(s)}
+      const fracture:FracturePose<T>['fracture']={direction:len?[p.x/len,-p.y/len,(p.z??0)/len]:[1,0,0],progress:Math.max(1e-3,progress(s))}
+      if(s.ends===2)fracture.ends=2
+      visit({body,opacity:1,fracture})
     }
   }
   function fragment(id:number):HotFragment|undefined{
@@ -238,7 +302,7 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     const open=h.shell?progress(h.shell)*FRACTURE_FRONT-h.chord:Infinity
     return {opacity:ease((open-REVEAL)/REVEAL_WIDTH),heat:h.power*Math.exp(-age/h.cool),from:h.from}
   }
-  return {add,advance,sync,draw,fragment,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
+  return {add,tear,advance,sync,draw,fragment,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
 }
 
 /** Low-opacity single envelope. The local hot core and shock front are handled by the impact overlay. */
