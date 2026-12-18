@@ -83,3 +83,39 @@ export function batch(base64:string) {
     return values
   }
 }
+
+/** A kernel input written in place (0.29): `open(capacity)` reserves `capacity` doubles of the instance's input
+ * arena and returns a view of it to fill while the input is still being gathered, so it is never staged in a host
+ * array and copied. `run(operation, length, use)` keeps the first `length` doubles as the input (`prepare` only
+ * truncates, so their contents stay), runs and hands `use` a view of the output, valid only during that call, in
+ * place of a copy. Nothing else may run on the instance in between: each open session holds its own instance, and
+ * returns it to the shared slot on `run` or `release`. The arena keeps its largest capacity while the instance's
+ * memory stays under 64 MiB, as with `batch`. */
+export function arena(base64:string) {
+  const instantiate=compiler<Batch>(base64)
+  let shared:Batch|undefined
+  return (capacity:number)=>{
+    if (!Number.isSafeInteger(capacity) || capacity<0 || capacity>0x0fffffff) throw new RangeError('Invalid kernel input length')
+    let wasm:Batch|undefined=shared??instantiate()
+    shared=undefined
+    // prepare may grow the memory: take the buffer after it.
+    const addr=wasm.prepare(capacity),data=new Float64Array(wasm.memory.buffer,addr,capacity)
+    const release=()=>{
+      if (wasm && wasm.memory.buffer.byteLength<=64*1024*1024) shared=wasm
+      wasm=undefined
+    }
+    return {
+      data,
+      run<T>(operation:number,length:number,use:(values:Float64Array)=>T):T{
+        if (!wasm) throw Error('Kernel arena already released')
+        if (!Number.isSafeInteger(length) || length<0 || length>capacity) throw new RangeError('Invalid kernel input length')
+        try {
+          wasm.prepare(length)
+          const result=wasm.run(operation)
+          return use(new Float64Array(wasm.memory.buffer,result,wasm.length()))
+        } finally {release()}
+      },
+      release,
+    }
+  }
+}

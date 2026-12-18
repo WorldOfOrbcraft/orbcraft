@@ -1,4 +1,5 @@
 import {decodeGzipBytes} from '../data/stream'
+import {decodeBase64} from '../native/compute'
 
 // Each little-endian record holds a linear offset, a byte count and XOR bytes.
 // Check the entire table before touching the private working buffer. A host
@@ -22,7 +23,7 @@ export async function refinePolarCoverage(data: Uint8Array, width: number, encod
   signal?.throwIfAborted()
   let runs: DataView
   try {
-    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+    const bytes = decodeBase64(encoded)
     runs = new DataView(await decodeGzipBytes(bytes, 1024 * 1024, signal))
   } catch {
     signal?.throwIfAborted()
