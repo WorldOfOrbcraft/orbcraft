@@ -32,6 +32,7 @@ import {createFluidLayer, rowAreas, WET_M} from './planetForces/fluid'
 import {cellIndex, clamp, createForceGrid, forCap, lineFrame, smoothstep, tangentEN} from './planetForces/grid'
 import {materialModel, PLANET_MATERIALS, surfaceGravity, type PlanetMaterial} from './planetForces/materials'
 import {createSeismicField, type SeismicSource} from './planetForces/seismic'
+import {bandWidthM, elasticLimitMs, faultRupture, NORMAL_FAULT, removeMean, scaleSources, sourceIntegral, THRUST_FAULT} from './planetForces/seismicSource'
 
 export {PLANET_MATERIALS, bulkDensity, materialModel, surfaceGravity} from './planetForces/materials'
 export type {PlanetMaterial, PlanetMaterialModel, PlanetAir} from './planetForces/materials'
@@ -361,8 +362,28 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     heat[i] = v > cap ? Math.max(heat[i], cap) : v
     heatLive = true
   }
+  const seismicMedium = {density: M.crustDensityKgM3, speedMs: M.seismicSpeedMs}, seismicCapMs = elasticLimitMs(seismicMedium, M.strengthPa)
+  // set while injected ground velocity may carry a degree-0 part (removed in `step`, see seismicSource.ts)
+  let seismicMean = false
   function shakeSources(list: SeismicSource[]) {
-    if (seismic && list.length) {seismic.add(list); shakeLive = true}
+    if (seismic && list.length) {seismic.add(list); shakeLive = true; seismicMean = true}
+  }
+  /**
+   * Seismic sources along a fault trace: full weight up to `core` from the centre, tapering over `taper` (radians),
+   * Gaussian across with e-fold `width`. Both are widened by the reference band (bandWidthM), and the width by no grid
+   * clamp beyond 1.5 rows, so the same event radiates the same far field at every resolution from 256 columns. With
+   * `speed` (m/s) the rupture starts at the back end and each cell fires as the front reaches it.
+   */
+  function faultSources(lat: number, lon: number, half: number, bearing: number, width: number, core: number, taper: number, speed = 0) {
+    const band = bandWidthM(seismicMedium) / R, ws = Math.max(Math.hypot(width, band), 1.5 * dLatR), tp = taper + band
+    const toLine = lineFrame(lat, lon, bearing), src: SeismicSource[] = []
+    forCap(G, lat, lon, core + tp + 2 * ws, (i, _d, qx, qy, qz) => {
+      const {along, cross} = toLine(qx, qy, qz)
+      const end = 1 - smoothstep((Math.abs(along) - core) / tp), u = cross / ws
+      if (end <= 0 || u >= 2 || u <= -2) return
+      src.push({i, atS: speed > 0 ? (clamp(along, -half, half) + half) * R / speed : 0, dv: end * Math.exp(-u * u)})
+    })
+    return src
   }
   const impact = createSurfaceImpact({G, area, M, gAcc, reliefMax, fluid, wet, lift, addHeat,
     addBlast: air.addBlast, shakeSources})
@@ -371,7 +392,6 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     if (M.globalFluid) return
     const width = Math.max(.08 * half, 1.3 * dLatR), depth = Math.min(1800 * s, .5 * reliefMax)
     const toLine = lineFrame(lat, lon, bearing)
-    const src: SeismicSource[] = []
     forCap(G, lat, lon, half + 4 * width, (i, _d, qx, qy, qz) => {
       const {along, cross} = toLine(qx, qy, qz)
       const end = 1 - smoothstep((Math.abs(along) - .85 * half) / (.25 * half))
@@ -380,9 +400,12 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
       // graben with flank uplift (shoulders a quarter of the depth)
       lift(i, depth * end * (-Math.exp(-u * u) + .25 * Math.exp(-(((Math.abs(u) - 2.2) / 1) ** 2))))
       addHeat(i, .7 * Math.min(1, s) * end * Math.exp(-u * u * 1.5))
-      if (Math.abs(u) < 1.5) src.push({i, atS: 0, dv: .6 * Math.min(s, 4) * end * Math.exp(-u * u)})
     })
-    shakeSources(src)
+    // the opening ruptures a normal fault along the axis with the slip-length scaling of the quake gesture
+    if (!seismic) return
+    const L = 2 * half * R, rupture = faultRupture(seismicMedium, L, 3e-5 * L * Math.min(s, 4), NORMAL_FAULT)
+    const src = faultSources(lat, lon, half, bearing, .08 * half, .85 * half, .25 * half)
+    shakeSources(scaleSources(src, sourceIntegral(seismicMedium, rupture.energyJ, L * rupture.widthM), area, W, seismicCapMs))
   }
 
   /**
@@ -559,18 +582,19 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     // thrust fault: slip D = 3e-5 L (rupture length L, a large-earthquake scaling); the hanging wall (left of the
     // strike) rises by up to 0.4 D and the footwall subsides by up to 0.2 D
     const L = 2 * half * R, slip = 3e-5 * L * Math.min(s, 4), u0 = .4 * slip / .686
-    const speed = .9 * (M.seismicSpeedMs || 1)
-    const src: SeismicSource[] = []
     forCap(G, lat, lon, half + 3 * w, (i, _d, qx, qy, qz) => {
       const {along, cross} = toLine(qx, qy, qz)
       const end = 1 - smoothstep((Math.abs(along) - .6 * half) / (.4 * half))
       if (end <= 0) return
       const u = cross / w
       lift(i, u0 * end * (u > 0 ? 1 : .5) * u * 1.6 * Math.exp(-u * u))
-      // the rupture starts at the back end and runs toward the bearing at 0.9 of the wave speed
-      if (Math.abs(u) < 1.5) src.push({i, atS: Math.max(0, (along + half) * R / speed), dv: 1.5 * Math.min(s, 4) * end * Math.exp(-u * u)})
     })
-    shakeSources(src)
+    // the rupture starts at the back end and runs toward the bearing at 0.9 of the wave speed; it radiates M0 / 2e4
+    // (seismicSource.ts), so the far field grows with the moment
+    if (!seismic) return
+    const rupture = faultRupture(seismicMedium, L, slip, THRUST_FAULT)
+    const src = faultSources(lat, lon, half, bearing, Math.min(.25 * half, 2.5e5 / R), .6 * half, .4 * half, .9 * M.seismicSpeedMs)
+    shakeSources(scaleSources(src, sourceIntegral(seismicMedium, rupture.energyJ, L * rupture.widthM), area, W, seismicCapMs))
   }
 
   function apply(event: PlanetForceEvent): boolean {
@@ -657,6 +681,11 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     stepHeat(dt,fresh)
     if (seismic && seismic.live) {
       seismic.step(dt * seismicScale, MAX_SUBSTEPS)
+      // no zero-frequency degree-0 mode (seismicSource.ts): without this a source with a net velocity integral would
+      // leave the surface drifting, and float32 rounding of that offset would keep the ground trembling. The operator
+      // and the damping keep a zero mean at zero, so only steps that fired sources need the pass.
+      if (seismicMean && seismic.live) {removeMean(seismic.wt, area, W); removeMean(seismic.w, area, W)}
+      seismicMean = seismic.live && seismic.pending > 0
       shakePeak = seismic.shake(shake, SHAKE_REFERENCE_MS) * SHAKE_REFERENCE_MS
       revision.shake++
       shakeLive = seismic.live
@@ -669,7 +698,7 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     wet.fill(0)
     vents.reset()
     air.reset(); seismic?.reset()
-    heatLive = windLive = shakeLive = terrainDirty = fluidFresh = false
+    heatLive = windLive = shakeLive = terrainDirty = fluidFresh = seismicMean = false
     heatPeak = shakePeak = 0
     restState()
     revision.terrain++; revision.wave++; revision.wind++; revision.heat++; revision.shake++
@@ -692,12 +721,12 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
     const restore = capturePlanes(heightDelta, wave, water, heat, shake, bed, wet)
     const fluidBack = fluid?.snapshot(), seismicBack = seismic?.snapshot(), airBack = air.snapshot()
     const restoreVents = vents.snapshot()
-    const flags = {heatLive, windLive, shakeLive, terrainDirty, fluidFresh, heatPeak, shakePeak}
+    const flags = {heatLive, windLive, shakeLive, terrainDirty, fluidFresh, heatPeak, shakePeak, seismicMean}
     return () => {
       restore()
       fluidBack?.(); seismicBack?.(); airBack()
       restoreVents()
-      ;({heatLive, windLive, shakeLive, terrainDirty, fluidFresh, heatPeak, shakePeak} = flags)
+      ;({heatLive, windLive, shakeLive, terrainDirty, fluidFresh, heatPeak, shakePeak, seismicMean} = flags)
       revision.terrain++; revision.wave++; revision.wind++; revision.heat++; revision.shake++
     }
   }
