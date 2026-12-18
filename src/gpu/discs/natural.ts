@@ -430,14 +430,15 @@ void main() {
       // Image footprints for the colour, cloud and relief samplers from the analytic ray differential: valid in
       // this branch and across the date line, the poles and the limb. Field warps and cloud parallax reuse it.
       vec3 ex, ey;
-      ocViewFootprint(view, depth, ex, ey);
+      // depthView: on a tidal figure under a lens (0.32) the eye distance is measured in view space, not the figure's.
+      ocViewFootprint(view, depthView, ex, ey);
       ocGlobeDx = ocBodyRay(ocWorld(ex),c,s);
       ocGlobeDy = ocBodyRay(ocWorld(ey),c,s);
     }
     vec3 slope = vec3(0.0);
     float spec = 0.0, rough = .8, glow = 0.0, water = 0.0, cloud = 0.0;
     // Use ray distance at this fragment. The centre depth goes to zero at the horizon.
-    float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depth) : uDisc.z;
+    float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depthView) : uDisc.z;
     ndSetFootprint(localScale, depth);
     vec3 sampleAt = ${field ? 'ocFieldWarp(n)' : 'n'};
     vec3 cloudAt = ${field ? 'ocFieldCloud(n)' : 'n'};

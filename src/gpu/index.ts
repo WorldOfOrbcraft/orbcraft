@@ -13,7 +13,7 @@ export {bindEclipse,createEclipseField,eclipseGLSL,eclipseUniformNames,eclipseVi
   type DistantSun,type EclipseBody,type EclipseField} from './eclipse'
 export {addPointFlux,addPointIrradiance,bindPointLights,createPointLights,pointLayerGLSL,pointLightGLSL,pointLightUniformsGLSL,pointLightUniformNames,POINT_LIGHT_CAPACITY,
   type PointLightField,type PointLightOptions,type PointLightSource} from './pointLights'
-export {equilibriumElongation,prolateTide,tidalFrame,tidalMatrices,type TidalFigure} from './tide'
+export {equilibriumElongation,isViewTide,prolateTide,tidalFrame,tidalMatrices,type DiscTidalFigure,type TidalFigure,type ViewTidalFigure} from './tide'
 export {radiativeCooling,BASALT_COOLING,STEFAN_BOLTZMANN,type CoolingCurve,type CoolingFragment,type CoolingMaterial,type CoolingState} from './radiativeCooling'
 export {thermalRadiance} from './physicalSurface'
 export type {GlslInverse, GlslInverseAccuracy} from './types'

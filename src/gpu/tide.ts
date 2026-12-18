@@ -14,6 +14,8 @@ export type Vec3 = readonly [number, number, number]
 export interface TidalFigure {
   /** Body-fixed unit direction of the long axis (toward the primary). */
   readonly axis: Vec3
+  /** Discs only: see `ViewTidalFigure`. */
+  readonly direction?: undefined
   /** (a − c) / R, the linear prolate figure; or give `ratios`. */
   readonly elongation?: number
   /** Semiaxes along `axis`, along `across` and along their cross product, relative to the long one (first must be 1). */
@@ -21,6 +23,34 @@ export interface TidalFigure {
   /** Body-fixed direction of the middle axis (projected perpendicular to `axis`). Default: the direction of motion
    * is unknown, so the one perpendicular to `axis` closest to the equator. */
   readonly across?: Vec3
+}
+
+/**
+ * A tidal figure whose axes are given in view coordinates (0.32), the axes of `PlanetDisc.fracture.direction`: +x to
+ * the right, +y up, +z toward the viewer; on a disc with a `lens`, the camera axes of that lens. The disc turns it into
+ * the body-fixed `TidalFigure` it draws through its own `lens.axes`, `pitch` and `angle`, so the long axis stays on the
+ * view direction while the body spins. Only discs take it (`PlanetDisc.tide`); `PlanetObject.setTide` stays body-fixed.
+ */
+export interface ViewTidalFigure {
+  /** View direction of the long axis (toward the primary, or along a tidal tear). Need not be unit. */
+  readonly direction: Vec3
+  /** As `TidalFigure.elongation`. */
+  readonly elongation?: number
+  /** As `TidalFigure.ratios`. */
+  readonly ratios?: Vec3
+  /** View direction of the middle axis (projected perpendicular to `direction`). Default as `TidalFigure.across`: the
+   * body-fixed perpendicular closest to the equator. */
+  readonly across?: Vec3
+  /** A figure names its long axis once: `axis` (body-fixed) or `direction` (view). Both is invalid and draws a sphere. */
+  readonly axis?: undefined
+}
+
+/** What `PlanetDisc.tide` takes: a body-fixed figure (0.30) or one in view coordinates (0.32). */
+export type DiscTidalFigure = TidalFigure | ViewTidalFigure
+
+/** Whether a disc figure is given in view coordinates. */
+export function isViewTide(tide: DiscTidalFigure): tide is ViewTidalFigure {
+  return (tide as ViewTidalFigure).direction !== undefined
 }
 
 /** (a − c)/R of the equilibrium tide for a fluid body: (15/4)(M/m)(R/d)³. */
@@ -44,7 +74,8 @@ export function prolateTide(elongation: number): {ratios: Vec3; longOverMean: nu
  */
 export function tidalFrame(tide: TidalFigure): {rows: [Vec3, Vec3, Vec3]; axes: Vec3} {
   const norm = (v: readonly number[]) => {const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l] as [number, number, number]}
-  if (!tide.axis.every(Number.isFinite) || !(Math.hypot(...tide.axis) > 0)) throw new RangeError('Tidal axis must be a finite non-zero vector')
+  if (tide.direction !== undefined) throw new RangeError('A view-direction tide needs a disc pose: resolve it with bodyTidalFigure')
+  if (!tide.axis?.every(Number.isFinite) || !(Math.hypot(...tide.axis) > 0)) throw new RangeError('Tidal axis must be a finite non-zero vector')
   const z = norm(tide.axis)
   // Middle axis: the requested direction, else the horizontal perpendicular (closest to the equator), else +X.
   let guess: readonly number[] = tide.across ?? [z[2], 0, -z[0]]
