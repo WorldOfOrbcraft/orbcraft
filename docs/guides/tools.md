@@ -169,3 +169,17 @@ console.log(median(frames))
 - [站点接入顺序](../sitekit-0170.md)
 - [发布前的站点检查](../sitekit-0190.md)
 - [资源处理与交互测量](../tooling-0200.md)
+
+## 站点批量升级
+
+升级依赖与接入新能力分开做。版本升级是机械步骤，用脚本统一完成：
+
+```sh
+bun tools/sites/upgrade.ts --tarball scratchpad/rel0310/dajiaohuang-orbcraft-0.31.0.tgz --dry-run
+bun tools/sites/upgrade.ts --tarball <tgz> --push
+```
+
+脚本在同级目录里找出以 `file:` tarball 依赖 orbcraft 的仓库，逐站替换 tarball、改写 `package.json` 和其他被跟踪文件里旧版本的文件名与哈希、用该站的包管理器刷新锁文件，再运行站内的 `check`、`build`、`test`。全部通过才按路径提交；加 `--push` 时推送。有已修改的被跟踪文件、已在新版本或依赖不是 tarball 的站会跳过；失败的站保留改动不提交，报告里给出失败步骤和日志。`--config` 指向的 JSON 可以排除仓库、为某站指定推送引用或检查脚本。
+
+新能力的接入另起任务，只派给确有需要的站点，并附前后数值。
+
