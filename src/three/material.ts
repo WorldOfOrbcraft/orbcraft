@@ -1,5 +1,9 @@
 import {ECLIPSE_CAPACITY, eclipseGLSL} from '../gpu/eclipse'
 import {cloudImageGLSL} from '../gpu/cloudImage'
+import {atmosphereScatteringGLSL, atmosphereUniforms, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+import {globeSampler} from '../gpu/globeSampler'
+import {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
+import {checkDiscWaterMask, type DiscWaterMask} from '../gpu/discs/waterMask'
 import * as THREE from 'three'
 import {ringSampling} from '../gpu/ringProfile'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
@@ -42,7 +46,10 @@ function writeGridTexture(texture: THREE.DataTexture, grid: ElevationGrid, runs?
     }
   }
 }
-function paletteTexture(layer: Exclude<SurfaceLayer, {kind: 'imagery'}>): THREE.DataTexture {
+// The four layer palettes share one 64 × 256 atlas, 64 rows per slot: a scalar palette fills four rows (256 entries),
+// a class palette all 64 (ids 0 to 4095). One sampler instead of four keeps the program within 16 texture units.
+const ATLAS_ROWS = 64
+function paletteBytes(layer: Exclude<SurfaceLayer, {kind: 'imagery'}>): Uint8Array {
   const rows = layer.kind === 'classes' ? 64 : 4
   const values = new Uint8Array(64 * rows * 4)
   if (layer.kind === 'classes') {
@@ -51,8 +58,7 @@ function paletteTexture(layer: Exclude<SurfaceLayer, {kind: 'imagery'}>): THREE.
     // sRGB bytes interpolated in sRGB, as the CPU compositor does; the shader decodes them.
     scalarPaletteTable(layer.palette.map(srgb), 256, values)
   }
-  const texture = new THREE.DataTexture(values, 64, rows)
-  texture.minFilter = texture.magFilter = THREE.NearestFilter; texture.needsUpdate = true; return texture
+  return values
 }
 function imageryTexture(grid: ImageryGrid): THREE.DataTexture {
   const premultiplied = new Uint8Array(grid.rgba.length)
@@ -78,6 +84,11 @@ export interface SurfaceTerrainStyle {
 }
 const emptyGrid: ElevationGrid = {width: 2, height: 2, values: new Float32Array(4), bounds: [-180, -90, 180, 90]}
 const uploadTileSize = 16
+/** The camera position in the object's local frame (the frame of the scattering uniforms). */
+export function trackEye(target: THREE.Vector3, camera: THREE.Camera, object: THREE.Object3D) {
+  return target.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(eyeInverse.copy(object.matrixWorld).invert())
+}
+const eyeInverse = new THREE.Matrix4()
 export function createSurfaceMaterial() {
   const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
     ocCasterCount: {value: 0}, ocParallax: {value: 0}, ocSun: {value: new Float32Array(4)}, ocCasters: {value: new Float32Array(4*ECLIPSE_CAPACITY)},
@@ -87,9 +98,14 @@ export function createSurfaceMaterial() {
     radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, solarLight: {value: 0}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
     terrainStops: {value: Array.from({length: MAX_GPU_PALETTE_STOPS}, () => new THREE.Vector4())}, terrainStopCount: {value: 0},
     hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0}, shadeSea: {value: 0},
+    ocAir: {value: new THREE.Vector4()}, ocAirRayleigh: {value: new THREE.Vector3()}, ocAirMie: {value: new THREE.Vector3()},
+    ocAirEye: {value: new THREE.Vector3(0, 0, 10)},
+    waterMask: {value: empty}, hasWaterMask: {value: 0}, ocWaterAlpha: {value: coxMunkAlpha(GLINT_WIND_MS)},
   }
+  // The scattering model reads the same body-fixed sun direction as the surface lighting.
+  uniforms.ocAirSun = uniforms.lightDirection
   for (let i = 0; i < 4; i++) {
-    uniforms[`overlay${i}`] = {value: empty}; uniforms[`palette${i}`] = {value: empty}
+    uniforms[`overlay${i}`] = {value: empty}
     uniforms[`next${i}`] = {value: empty}; uniforms[`mix${i}`] = {value: 0}
     uniforms[`nextBox${i}`] = {value: new THREE.Vector4()}; uniforms[`nextSize${i}`] = {value: new THREE.Vector2()}
     uniforms[`box${i}`] = {value: new THREE.Vector4(-180, -90, 180, 90)}; uniforms[`size${i}`] = {value: new THREE.Vector2(2, 2)}
@@ -97,7 +113,11 @@ export function createSurfaceMaterial() {
   }
   const image = createSurfaceImageSlot(uniforms, empty)
   const clouds = createSurfaceImageSlot(uniforms,empty,'cloudImage')
-  const declarations = Array.from({length: 4}, (_, i) => `uniform sampler2D overlay${i}, palette${i}, next${i}; uniform vec4 box${i}, style${i}, nextBox${i}; uniform vec2 size${i}, nextSize${i}; uniform float mix${i};`).join('\n')
+  const atlas = new THREE.DataTexture(new Uint8Array(64 * 4 * ATLAS_ROWS * 4), 64, 4 * ATLAS_ROWS)
+  atlas.minFilter = atlas.magFilter = THREE.NearestFilter; atlas.needsUpdate = true
+  uniforms.ocPalettes = {value: atlas}
+  const atlasKeys: (string | undefined)[] = [undefined, undefined, undefined, undefined]
+  const declarations = 'uniform sampler2D ocPalettes;\n' + Array.from({length: 4}, (_, i) => `uniform sampler2D overlay${i}, next${i}; uniform vec4 box${i}, style${i}, nextBox${i}; uniform vec2 size${i}, nextSize${i}; uniform float mix${i};`).join('\n')
   const overlays = Array.from({length: 4}, (_, i) => `if(style${i}.w>0.){
     vec3 q=gridUV(coord,box${i},size${i}); if(q.z>0.){vec4 value=texture2D(overlay${i},q.xy); vec4 style=style${i};
     if(style.x>2.5){
@@ -106,7 +126,7 @@ export function createSurfaceMaterial() {
     if(mix${i}>0.){vec3 qb=gridUV(coord,nextBox${i},nextSize${i});vec4 other=texture2D(next${i},qb.xy);
     value.r=mix(value.r,other.r,mix${i});value.g=min(value.g,other.g)*qb.z;}
     float id=style.x<1.5?floor(clamp((value.r-style.y)/(style.z-style.y),0.,1.)*255.+.5):floor(value.r+.5);
-    vec4 c=texture2D(palette${i},vec2((mod(id,64.)+.5)/64.,(floor(id/64.)+.5)/(style.x<1.5?4.:64.)));
+    vec4 c=texture2D(ocPalettes,vec2((mod(id,64.)+.5)/64.,(${i * ATLAS_ROWS}.+floor(id/64.)+.5)/${4 * ATLAS_ROWS}.));
     color=mix(color,sRGBTransferEOTF(vec4(c.rgb,1.)).rgb,step(.999,value.g)*c.a*style.w);
     }
     }
@@ -132,6 +152,10 @@ export function createSurfaceMaterial() {
     varying float radialOffset; varying vec3 cloudEye;
     uniform float seaLevel,lighting,solarLight,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn,shadeSea; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
     uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL} ${surfaceImageGLSL} ${cloudImageGLSL} ${ringSampling} ${eclipseGLSL}
+    ${globeSampler('waterMask')}
+    uniform vec3 ocAirEye; uniform float ocWaterAlpha;
+    #define OC_AIR_GROUND(n) inversesqrt(dot((n)*(n),inverseAxesSq))
+    ${atmosphereScatteringGLSL}
     // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
     vec3 terrainColor(float e){
       vec3 color=terrainStops[0].rgb;
@@ -174,6 +198,8 @@ export function createSurfaceMaterial() {
     // Measured image: sampled here, in uniform control flow, for its derivatives; drawn over the terrain colours.
     vec4 measured=vec4(0.);
     if(hasSurfaceImage>0.)measured=surfaceImageSample(n);
+    float water=0.;
+    if(hasWaterMask>0.)water=waterMaskSample(n).r;
     if(hasTerrain+hasLayers+hasSurfaceImage>0.){
     vec2 coord=gridLonLat(n);
     if(hasTerrain>0.){
@@ -213,13 +239,29 @@ export function createSurfaceMaterial() {
         float halfWidth=clamp(.5*fwidth(mu),.0002,.025);
         float rise=clamp(mu+halfWidth,0.,2.*halfWidth);
         float flux=rise*rise/(4.*halfWidth)+max(0.,mu-halfWidth);
+        float shaded=1.;
         if (ocRingRange.x > 0.) {
           float width = max(.0001, length(fwidth(n)));
           float direct = ocRingTransmission(n*(ref+radialOffset), vec3(0.,1.,0.), lightDirection, width);
-          flux *= .07 + .93 * direct;
+          shaded = .07 + .93 * direct;
         }
         if(ocCasterCount>0 && mu>-.1)sunVisible=ocVisibility(n*(ref+radialOffset));
-        color*=.002+.998*flux;
+        // Sunlight reaching the ground through the atmosphere: reddened toward the terminator.
+        vec3 sunlight=vec3(shaded);
+        if(ocAir.x>0.)sunlight*=ocAirSunTransmittance(n*(ref+radialOffset));
+        // Sun glint on open water: GGX with a Cox–Munk width, Schlick Fresnel (F0 = 0.02 for n = 1.33) and the
+        // height-correlated Smith visibility, on the ellipsoid normal. Irradiance π in this display convention.
+        vec3 glint=vec3(0.);
+        if(water>0.){
+          vec3 v=normalize(cloudEye),wn=normalize(baseNormal),hv=normalize(lightDirection+v);
+          float nl=max(dot(wn,lightDirection),0.),nv=max(dot(wn,v),1e-3),nh=max(dot(wn,hv),0.),a2=ocWaterAlpha*ocWaterAlpha;
+          float q=nh*nh*(a2-1.)+1.;
+          float D=a2/(3.14159265*q*q);
+          float F=.02+.98*pow(1.-clamp(dot(v,hv),0.,1.),5.);
+          float V=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-6);
+          glint=sunlight*(water*3.14159265*D*F*V*nl);
+        }
+        color=color*(.002+.998*flux*sunlight)+glint;
       }else{
         vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
         color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);
@@ -227,16 +269,30 @@ export function createSurfaceMaterial() {
     }
     if(hasCloudImage>0.)color=ocCloudFilm(color,n,normalize(cloudEye),lighting>0.?lightDirection:n);
     if(sunVisible<1.)color=mix(ambient,color,sunVisible);
+    if(ocAir.x>0.&&lighting>0.&&solarLight>0.){
+      // Aerial perspective: attenuate the surface along the view ray and add the light scattered into it.
+      vec3 ground=n*(inversesqrt(dot(n*n,inverseAxesSq))+radialOffset);
+      vec3 eye=isOrthographic?ground+normalize(cloudEye)*4.*ocAir.y:ocAirEye;
+      vec3 ray=ground-eye;
+      float far=length(ray);
+      ray/=far;
+      vec2 seg=ocAirSegment(eye,ray,far);
+      vec3 transmittance;
+      vec3 inscatter=ocAirScatter(eye,ray,seg.x,seg.y,8,transmittance);
+      color=color*transmittance+inscatter;
+    }
     gl_FragColor=vec4(color,1.);
+    #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }
   `})
-  let terrainTexture = empty, terrainGrid: ElevationGrid | undefined
+  let terrainTexture = empty, terrainGrid: ElevationGrid | undefined, water: THREE.DataTexture | undefined
   let patchSource = empty, revision = 0, patchBase = 0, rendered = false
   const patchTiles = new Set<number>()
   const renderedRevision = new WeakMap<THREE.WebGLRenderer, number>()
   const region = new THREE.Box2()
-  material.onBeforeRender = renderer => {
+  material.onBeforeRender = (renderer, _scene, camera, _geometry, object) => {
+    if (uniforms.ocAir.value.x > 0) trackEye(uniforms.ocAirEye.value, camera, object)
     image.prepare(renderer)
     clouds.prepare(renderer)
     if (terrainTexture === empty) return
@@ -276,7 +332,7 @@ export function createSurfaceMaterial() {
   }
   const grids = {scalar: new Map<ElevationGrid, THREE.DataTexture>(), classes: new Map<ElevationGrid, THREE.DataTexture>()}
   const images = new Map<ImageryGrid, THREE.DataTexture>()
-  const palettes = new Map<string, THREE.DataTexture>()
+  const palettes = new Map<string, Uint8Array>()
   function overlayTexture(grid: ElevationGrid, kind: keyof typeof grids) {
     let texture = grids[kind].get(grid)
     if (!texture) {
@@ -345,9 +401,9 @@ export function createSurfaceMaterial() {
     setLayers(layers: readonly SurfaceLayer[]) {
       if (layers.length > 4) throw Error('GPU surface compositor supports up to four simultaneous layers')
       uniforms.hasLayers.value = +layers.some(layer => layer && layer.opacity > 0)
-      const used = new Set<THREE.DataTexture>()
+      const used = new Set<THREE.DataTexture>(), usedPalettes = new Set<string>()
       for (let i = 0; i < 4; i++) {
-        const layer = layers[i]; uniforms[`style${i}`].value.w = 0; uniforms[`overlay${i}`].value = empty; uniforms[`palette${i}`].value = empty
+        const layer = layers[i]; uniforms[`style${i}`].value.w = 0; uniforms[`overlay${i}`].value = empty
         uniforms[`mix${i}`].value = 0; uniforms[`next${i}`].value = empty
         if (!layer || !(layer.opacity > 0)) continue
         if (layer.kind === 'imagery') {
@@ -362,8 +418,13 @@ export function createSurfaceMaterial() {
         const texture = overlayTexture(layer.grid, layer.kind)
         const key = JSON.stringify(layer.kind === 'scalar' ? layer.palette : layer.colors)
         let palette = palettes.get(key)
-        if (!palette) {palette = paletteTexture(layer); palettes.set(key, palette)}
-        used.add(texture); used.add(palette)
+        if (!palette) {palette = paletteBytes(layer); palettes.set(key, palette)}
+        usedPalettes.add(key)
+        used.add(texture)
+        if (atlasKeys[i] !== key) {
+          (atlas.image.data as Uint8Array).set(palette, i * 64 * ATLAS_ROWS * 4)
+          atlasKeys[i] = key; atlas.needsUpdate = true
+        }
         if (layer.kind === 'scalar' && layer.blend && layer.blend.mix > 0) {
           const other = layer.blend.grid
           const next = overlayTexture(other, 'scalar')
@@ -371,10 +432,11 @@ export function createSurfaceMaterial() {
           uniforms[`next${i}`].value = next; uniforms[`mix${i}`].value = layer.blend.mix
           uniforms[`nextBox${i}`].value.set(...other.bounds); uniforms[`nextSize${i}`].value.set(other.width, other.height)
         }
-        uniforms[`overlay${i}`].value = texture; uniforms[`palette${i}`].value = palette; uniforms[`box${i}`].value.set(...layer.grid.bounds); uniforms[`size${i}`].value.set(layer.grid.width, layer.grid.height)
+        uniforms[`overlay${i}`].value = texture; uniforms[`box${i}`].value.set(...layer.grid.bounds); uniforms[`size${i}`].value.set(layer.grid.width, layer.grid.height)
         uniforms[`style${i}`].value.set(layer.kind === 'scalar' ? 1 : 2, layer.kind === 'scalar' ? layer.domain[0] : 0, layer.kind === 'scalar' ? layer.domain[1] : 1, layer.opacity)
       }
-      prune(grids.scalar, used); prune(grids.classes, used); prune(palettes, used); prune(images, used)
+      prune(grids.scalar, used); prune(grids.classes, used); prune(images, used)
+      for (const key of palettes.keys()) if (!usedPalettes.has(key)) palettes.delete(key)
     },
     /**
      * Whole-globe measured image (docs/surface-image.md), or null to clear. Drawn over the base colour and terrain
@@ -385,7 +447,33 @@ export function createSurfaceMaterial() {
     /** The current measured image, or null. */
     get image() {return image.image},
     setCloudImage(source: SurfaceImageSource | null) {clouds.set(source)},
+    /**
+     * Open-water coverage registered like the surface image (equirectangular 2:1, first row north, 0 land or ice,
+     * 255 open water), or null. Only covered pixels get a sun glint in solar photometry. Not copied: keep the data
+     * unchanged while it is set. Replacing or clearing disposes the previous texture.
+     */
+    setWaterMask(mask: DiscWaterMask | null) {
+      if (mask && water?.image.data === mask.data && water.image.width === mask.width) return
+      if (mask) checkDiscWaterMask(mask)
+      water?.dispose(); water = undefined
+      uniforms.waterMask.value = empty; uniforms.hasWaterMask.value = 0
+      if (!mask) return
+      water = new THREE.DataTexture(mask.data, mask.width, mask.height, THREE.RedFormat, THREE.UnsignedByteType)
+      water.unpackAlignment = 1
+      water.wrapS = THREE.RepeatWrapping
+      water.magFilter = THREE.LinearFilter; water.minFilter = THREE.LinearMipmapLinearFilter; water.generateMipmaps = true
+      water.needsUpdate = true
+      uniforms.waterMask.value = water; uniforms.hasWaterMask.value = 1
+    },
+    /** Sea-surface wind for the glint width (Cox–Munk), m/s. */
+    setGlintWind(windMs: number) {uniforms.ocWaterAlpha.value = coxMunkAlpha(windMs)},
+    /** Scattering parameters in SI and the planet radius, or null to switch scattering off. */
+    setAtmosphere(air: AtmosphereScattering | null, radiusM: number) {
+      if (!air) {uniforms.ocAir.value.set(0, 0, 0, 0); return}
+      const {shape, rayleigh, mie} = atmosphereUniforms(air, radiusM)
+      uniforms.ocAir.value.set(1, ...shape); uniforms.ocAirRayleigh.value.set(...rayleigh); uniforms.ocAirMie.value.set(...mie)
+    },
     get cloudImage() {return clouds.image},
-    dispose() {image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); prune(palettes, new Set()); prune(images, new Set()); material.dispose()},
+    dispose() {water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
   }
 }
