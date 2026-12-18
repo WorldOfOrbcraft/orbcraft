@@ -62,15 +62,25 @@ console.log(plan.level, plan.tiles.length, Math.round(plan.metres))
 
 `cogSource(url: string, sample?: number, options?: Omit<CogOpenOptions, "signal">): ElevationSource`
 
+<!-- exports:start -->
+
+<details><summary>展开 31 个导出名称</summary>
+
 **运行时**
 
-`cogSource`、`compactSourceLink`、`decodeElevationPixels`、`decodeGeoTiff`、`expandSourceLink`、`openCog`、`pmtilesSource`、`xyzSource`
+`areaMean`、`cellOverlap`、`cogSource`、`compactSourceLink`、`decodeElevationPixels`、`decodeGeoTiff`、`expandSourceLink`、`openCog`、`pmtilesSource`、`xyzSource`
 
 **仅类型**
 
-`CogFileDirectory`、`CogImage`、`CogOpenOptions`、`CogRaster`、`CogRasterBands`、`CogReadOptions`、`CogScalarTag`、`CogTiePoint`、`CogTiff`、`CogTypedArray`
+`CellLayout`、`CellOverlap`、`CogFileDirectory`、`CogImage`、`CogOpenOptions`、`CogRaster`、`CogRasterBands`、`CogReadOptions`、`CogScalarTag`、`CogTiePoint`
 
-`CogVectorTag`、`ElevationSource`、`GridRequest`、`PmtilesHeader`、`PmtilesSource`、`PmtilesTile`
+`CogTiff`、`CogTypedArray`、`CogVectorTag`、`ElevationSource`、`GridRequest`、`OverlapSpans`、`PmtilesHeader`、`PmtilesSource`、`PmtilesTile`、`SampleGrid`
+
+`SampleLayout`
+
+</details>
+
+<!-- exports:end -->
 
 0.28 开发版中，`./data` 的声明文件不再引用 `geotiff` 与 `pmtiles`。未安装这两个 peer 的宿主在严格模式下仍可以从 `./data` 使用 `xyzSource` 等函数。其中 `openCog` 返回结构类型 `CogTiff`，`pmtilesSource` 的 `header()` 返回 `PmtilesHeader`，两者只覆盖常用成员。需要 `GeoTIFF` 或 pmtiles 的完整类型时，从 `./data/geotiff` 或 `./data/pmtiles` 导入，并安装对应 peer。
 
@@ -297,3 +307,21 @@ const tiff: CogTiff = await openCog(url)
 - [点格式与三轴参数](../writers-triaxial-0155.md)
 - [水位瓦片的格式与失败处理（next）](../hydro-tiles.md)
 - [地形窗口的输出约定（next）](../relief-window.md)
+
+<a id="data-cell-overlap"></a>
+
+### `@dajiaohuang/orbcraft/data/cell-overlap`
+
+`cellOverlap(source, target)` 计算经纬取样网格与另一套格网在球面上的精确面积重叠。源样本按 `registration` 取足迹：`'node'`（默认，与 `ElevationGridView` 相同）为节点前后各半个间距，`'cell'` 为像元本身。每个足迹按球面面积分给它覆盖的目标格，所以由这些权重得出的统计量在任意分辨率组合下都守恒面积。`areaMean` 用同一组权重求每格已知样本的面积平均值和已知样本覆盖的面积占比，`noData` 和非有限值不计入，没有已知样本的格为 `NaN`。单位、基准和数值含义由调用方决定，输入不被修改。权重可以缓存后传给 `cellBathymetry` 复用。
+
+<!-- exports:start -->
+
+**运行时**
+
+`areaMean`、`cellOverlap`
+
+**仅类型**
+
+`CellLayout`、`CellOverlap`、`OverlapSpans`、`SampleGrid`、`SampleLayout`
+
+<!-- exports:end -->

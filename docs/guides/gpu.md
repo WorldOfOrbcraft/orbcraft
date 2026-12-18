@@ -152,23 +152,25 @@ if (discs) {
 
 <!-- exports:start -->
 
-<details><summary>展开 43 个导出名称</summary>
+<details><summary>展开 66 个导出名称</summary>
 
 **运行时**
 
-`DISC_BED_RELIEF`、`buildDiscBed`、`checkDiscWaterMask`、`clearPlanetCanvasCaches`、`createDiscBed`、`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`discBedLevel`
+`BASALT_COOLING`、`DISC_BED_RELIEF`、`POINT_LIGHT_CAPACITY`、`SHAKE_LOG_SCALE`、`STEFAN_BOLTZMANN`、`addPointIrradiance`、`buildDiscBed`、`checkDiscWaterMask`、`clearPlanetCanvasCaches`、`createDiscBed`
 
-`discBedMetres`、`discNoiseSeed`、`drawPlanetCanvas`、`eclipseVisibility`、`locateOnPlanetDisc`、`planetCanvasStats`、`planetDiscFrame`、`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`
+`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`createPointLights`、`discBedLevel`、`discBedMetres`、`discNoiseSeed`、`drawPlanetCanvas`、`eclipseVisibility`
 
-`projectOnPlanetDisc`、`sampleDiscBed`
+`equilibriumElongation`、`locateOnPlanetDisc`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`、`planetCanvasStats`、`planetDiscFrame`、`planetPortrait`、`planetPortraitRadius`
+
+`planetPortraitReach`、`projectOnPlanetDisc`、`prolateTide`、`radiativeCooling`、`sampleDiscBed`、`tidalFrame`、`tidalMatrices`
 
 **仅类型**
 
-`DiscBedBiome`、`DiscBedBuildOptions`、`DiscBedLattice`、`DiscBedOptions`、`DiscRelief`、`DiscReliefInput`、`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`
+`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`DiscBedBiome`、`DiscBedBuildOptions`、`DiscBedLattice`、`DiscBedOptions`、`DiscRelief`、`DiscReliefInput`
 
-`EclipseField`、`ForceMaterial`、`PlanetCanvasOptions`、`PlanetDisc`、`PlanetDiscStroke`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`
+`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`、`EclipseField`、`ForceMaterial`、`LogFieldScale`、`PlanetCanvasOptions`、`PlanetDisc`、`PlanetDiscStroke`
 
-`RingProfile`
+`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PointLightField`、`PointLightSource`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`、`RingProfile`、`TidalFigure`
 
 </details>
 
@@ -204,23 +206,27 @@ if (discs) {
 
 <!-- exports:start -->
 
-<details><summary>展开 50 个导出名称</summary>
+<details><summary>展开 75 个导出名称</summary>
 
 **运行时**
 
-`FORCE_SURFACE`、`HOT_ROCK_KELVIN`、`WATER_SLOPE_SCALE`、`addHotRock`、`bindEclipse`、`coalescePixelRects`、`createEclipseField`、`createGpuMapLayers`、`createProgramGate`、`cubicGridGLSL`
+`BASALT_COOLING`、`FORCE_SURFACE`、`HOT_ROCK_KELVIN`、`POINT_LIGHT_CAPACITY`、`STEFAN_BOLTZMANN`、`WATER_SLOPE_SCALE`、`addHotRock`、`addPointFlux`、`addPointIrradiance`、`bindEclipse`
 
-`eclipseGLSL`、`eclipseUniformNames`、`eclipseVisibility`、`floodCover`、`foamCoverage`、`glslInverseIds`、`hasGlslInverse`、`inverseShader`、`inverseUniforms`、`loadGlslInverse`
+`bindPointLights`、`coalescePixelRects`、`createEclipseField`、`createGpuMapLayers`、`createPointLights`、`createProgramGate`、`cubicGridGLSL`、`eclipseGLSL`、`eclipseUniformNames`、`eclipseVisibility`
 
-`packSurfaceMotion`、`packWaterPlane`、`parallelShaderCompile`、`rockAlbedoFactor`、`sampleCubicGrid`、`surfaceResponseGLSL`、`waterPlaneGLSL`、`waterTilt`
+`equilibriumElongation`、`floodCover`、`foamCoverage`、`glslInverseIds`、`hasGlslInverse`、`inverseShader`、`inverseUniforms`、`loadGlslInverse`、`packSurfaceMotion`、`packWaterPlane`
+
+`parallelShaderCompile`、`pointLayerGLSL`、`pointLightGLSL`、`pointLightUniformNames`、`pointLightUniformsGLSL`、`prolateTide`、`radiativeCooling`、`rockAlbedoFactor`、`sampleCubicGrid`、`surfaceResponseGLSL`
+
+`thermalRadiance`、`tidalFrame`、`tidalMatrices`、`waterPlaneGLSL`、`waterTilt`
 
 **仅类型**
 
-`DistantSun`、`EclipseBody`、`EclipseField`、`GlslInverse`、`GlslInverseAccuracy`、`GlslInverseId`、`GlslInverseNames`、`GlslInverseUniforms`、`GpuMapLayer`、`GpuMapLayers`
+`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`DistantSun`、`EclipseBody`、`EclipseField`、`GlslInverse`、`GlslInverseAccuracy`、`GlslInverseId`
 
-`GpuMapLayersFallback`、`GpuMapLayersOptions`、`GpuMapLayersStats`、`GpuMapLayersStatus`、`GpuRaster`、`GpuRasterSource`、`PixelRect`、`ProgramGate`、`ProgramGateOptions`、`ProgramGateState`
+`GlslInverseNames`、`GlslInverseUniforms`、`GpuMapLayer`、`GpuMapLayers`、`GpuMapLayersFallback`、`GpuMapLayersOptions`、`GpuMapLayersStats`、`GpuMapLayersStatus`、`GpuRaster`、`GpuRasterSource`
 
-`ProgramSources`、`SurfaceMotionTarget`
+`PixelRect`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`ProgramGate`、`ProgramGateOptions`、`ProgramGateState`、`ProgramSources`、`SurfaceMotionTarget`、`TidalFigure`
 
 </details>
 

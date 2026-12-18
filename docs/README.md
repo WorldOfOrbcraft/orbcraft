@@ -66,7 +66,7 @@
 
 [`./data`](guides/formats.md#data) · [`./data/geotiff`](guides/formats.md#data-geotiff) · [`./data/pmtiles`](guides/formats.md#data-pmtiles) · [`./data/xyz`](guides/formats.md#data-xyz) · [`./data/mvt`](guides/formats.md#data-mvt) · [`./data/topojson`](guides/formats.md#data-topojson) · [`./data/terrain-tiles`](guides/formats.md#data-terrain-tiles) · [`./data/points`](guides/formats.md#data-points) · [`./data/shapefile`](guides/formats.md#data-shapefile) · [`./data/contours`](guides/formats.md#data-contours)
 
-[`./data/hydro-tiles`](guides/formats.md#data-hydro-tiles) · [`./data/relief-window`](guides/formats.md#data-relief-window) · [`./data/image-window`](guides/formats.md#data-image-window) · [`./data/source-link`](guides/formats.md#data-source-link)
+[`./data/hydro-tiles`](guides/formats.md#data-hydro-tiles) · [`./data/relief-window`](guides/formats.md#data-relief-window) · [`./data/image-window`](guides/formats.md#data-image-window) · [`./data/source-link`](guides/formats.md#data-source-link) · [`./data/cell-overlap`](guides/formats.md#data-cell-overlap)
 
 ### [加载、缓存与并发](guides/loading.md)
 
@@ -80,7 +80,7 @@
 
 [`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./native`](guides/terrain.md#native)
 
-[`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill)
+[`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill) · [`./terrain/cell-bathymetry`](guides/terrain.md#terrain-cell-bathymetry)
 
 [`./paleo/navigation`](guides/terrain.md#paleo-navigation) · [`./paleo/atlas`](guides/terrain.md#paleo-atlas) · [`./paleo/worker`](guides/terrain.md#paleo-worker) · [`./paleo/explorer`](guides/terrain.md#paleo-explorer)
 
@@ -108,7 +108,7 @@
 
 [`./simulation/orbitalTools`](guides/dynamics.md#simulation-orbitalTools) · [`./simulation/orbitalPatterns`](guides/dynamics.md#simulation-orbitalPatterns) · [`./simulation/collisions`](guides/dynamics.md#simulation-collisions)
 
-[`./simulation/impact-camera`](guides/dynamics.md#simulation-impact-camera) · [`./simulation/impact-motion`](guides/dynamics.md#simulation-impact-motion) · [`./simulation/impact-overlay`](guides/dynamics.md#simulation-impact-overlay) · [`./simulation/impact-rock`](guides/dynamics.md#simulation-impact-rock) · [`./simulation/impact-sound`](guides/dynamics.md#simulation-impact-sound)
+[`./simulation/impact-camera`](guides/dynamics.md#simulation-impact-camera) · [`./simulation/impact-motion`](guides/dynamics.md#simulation-impact-motion) · [`./simulation/impact-overlay`](guides/dynamics.md#simulation-impact-overlay) · [`./simulation/impact-rock`](guides/dynamics.md#simulation-impact-rock) · [`./simulation/impact-sound`](guides/dynamics.md#simulation-impact-sound) · [`./simulation/coastal-wave`](guides/dynamics.md#simulation-coastal-wave)
 
 [`./simulation/forces`](guides/dynamics.md#simulation-forces) · [`./simulation/force-overlay`](guides/dynamics.md#simulation-force-overlay)
 
