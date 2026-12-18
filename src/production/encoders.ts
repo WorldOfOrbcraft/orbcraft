@@ -1,5 +1,4 @@
-import {execFile} from 'node:child_process'
-import {encodeCpuFrames, mp4Args, x264Args} from './ffmpeg'
+import {encodeCpuFrames, mp4Args} from './ffmpeg'
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs'
 import {dirname, join} from 'node:path'
 import {crc32} from 'node:zlib'
@@ -13,9 +12,10 @@ import {lodChain} from './lod'
 import {cubemap, equirect, mipChain, normalMap, ormMap} from './textures'
 import {ktx2, threeMF, usdz} from './containers'
 import {compose} from './compose'
+import {pickEncoder, videoArgs, webmArgs, type VideoEncoder} from './videoCodec'
 export type {Exporter, ExportContext} from './plugins'
 
-export type VideoEncoder = 'libx264' | 'h264_nvenc' | 'hevc_nvenc' | 'av1_nvenc'
+export {probeVideoEncoders, type VideoEncoder} from './videoCodec'
 export interface EncoderOptions {
   /** MP4 encoder. `auto` picks the first working NVENC H.264, else libx264. Default libx264. */
   video?: VideoEncoder | 'auto'
@@ -27,47 +27,6 @@ export interface EncoderOptions {
    * is built and finds a hardware adapter, else on CPU threads; 'cpu' always uses the Rust raster.
    */
   gpu?: 'auto' | 'cpu'
-}
-
-const videoArgs: Record<VideoEncoder,string[]> = {
-  libx264: x264Args,
-  h264_nvenc: ['-c:v','h264_nvenc','-preset','p5','-tune','hq','-rc','vbr','-cq','19','-b:v','0','-pix_fmt','yuv420p'],
-  hevc_nvenc: ['-c:v','hevc_nvenc','-preset','p5','-tune','hq','-rc','vbr','-cq','21','-b:v','0','-pix_fmt','yuv420p','-tag:v','hvc1'],
-  av1_nvenc: ['-c:v','av1_nvenc','-preset','p5','-rc','vbr','-cq','28','-b:v','0','-pix_fmt','yuv420p'],
-}
-
-const probes = new Map<string,Promise<Record<VideoEncoder,{listed: boolean, working: boolean}>>>()
-/**
- * Which MP4 encoders this FFmpeg lists and which actually encode one frame. An NVENC encoder can be
- * listed without a usable GPU or driver, so only `working` means it can be selected.
- */
-export function probeVideoEncoders(ffmpeg = 'ffmpeg') {
-  let probe = probes.get(ffmpeg)
-  if (!probe) {
-    const run = (args: string[]) => new Promise<string | null>(resolve =>
-      execFile(ffmpeg,args,{windowsHide:true,timeout:20000},(error,stdout) => resolve(error ? null : stdout)))
-    probe = (async () => {
-      const list = await run(['-hide_banner','-encoders']) ?? ''
-      const names = Object.keys(videoArgs) as VideoEncoder[]
-      const entries = await Promise.all(names.map(async name => {
-        const listed = new RegExp('\\s'+name+'\\s').test(list)
-        const working = listed && await run(['-hide_banner','-v','error','-f','lavfi','-i','color=c=black:s=256x256:d=0.1',
-          '-frames:v','1',...videoArgs[name],'-f','null','-']) !== null
-        return [name,{listed,working}] as const
-      }))
-      return Object.fromEntries(entries) as Record<VideoEncoder,{listed: boolean, working: boolean}>
-    })()
-    probes.set(ffmpeg,probe)
-  }
-  return probe
-}
-
-async function pickEncoder(choice: EncoderOptions['video'], ffmpeg: string): Promise<VideoEncoder> {
-  if (!choice || choice === 'libx264') return 'libx264'
-  const probe = await probeVideoEncoders(ffmpeg)
-  if (choice === 'auto') return probe.h264_nvenc.working ? 'h264_nvenc' : 'libx264'
-  if (!probe[choice].working) throw Error('Video encoder unavailable: '+choice)
-  return choice
 }
 
 function file(filename: string, build: (ctx: ExportContext) => string | Uint8Array): Exporter {
@@ -118,6 +77,10 @@ const portableCrc = (bytes: Uint8Array) => crc32(bytes)
 export function createBuiltins(options: EncoderOptions = {}) {
   const ff = options.ffmpeg ?? 'ffmpeg'
   return {
+    svg: {filename:'planet.svg', async write({path,scene}) {
+      const {planetSvg} = await import('./planetSvg')
+      writeFileSync(path,planetSvg(scene).bytes,{flag:'wx'})
+    }},
     png: file('planet.png',({renderer}) => png(renderer.width,renderer.height,renderer.render())),
     quad: file('quad.png',({scene}) => png(768,768,quad(scene))),
     glb: file('planet.glb',({scene}) => glb(scene)),
@@ -137,7 +100,7 @@ export function createBuiltins(options: EncoderOptions = {}) {
     },
     mp4: ffmpeg('planet.mp4',async o => mp4Args(videoArgs[await pickEncoder(o.video,ff)]),options,
       {details: async o => ({encoder: await pickEncoder(o.video,ff)})}),
-    webm: ffmpeg('planet.webm',() => ['-c:v','libvpx-vp9','-crf','28','-b:v','0','-pix_fmt','yuv420p','-row-mt','1','-cpu-used','4'],options),
+    webm: ffmpeg('planet.webm',() => webmArgs,options),
     webp: ffmpeg('planet.webp',() => ['-frames:v','1','-c:v','libwebp','-lossless','1'],options,{single:true}),
     // 0.23.0 additions
     pbr: {filename: 'planet-pbr.glb', write({scene,path}) {

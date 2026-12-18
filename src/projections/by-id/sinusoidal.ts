@@ -1,8 +1,8 @@
 // Sinusoidal alone: the entry `@dajiaohuang/orbcraft/projections/sinusoidal`.
 import {geoSinusoidal} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 
 function sinusoidalRaw(lambda: number, phi: number): [number, number] {
   return [lambda * Math.cos(phi), phi]
@@ -21,13 +21,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'sinusoidal' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('sinusoidal')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection sinusoidal is already registered' : 'sinusoidal')
-  registered.set('sinusoidal', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

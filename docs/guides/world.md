@@ -15,6 +15,24 @@ console.log(state.features.length)
 
 世界包记录授权与素材出处。模拟输出另存输入版本、步长、迭代次数和随机种子。比较两次扩散时保持网格和边界条件相同。对外展示时区分实测、设定与示意推算。
 
+## 撤销编辑与复现模拟（next）
+
+```ts
+import {EditHistory, createSnapshotBuffer} from '@dajiaohuang/orbcraft/editor/history'
+import {mulberry32Next, mulberry32Value} from '@dajiaohuang/orbcraft/core/random'
+
+const history = new EditHistory({seed: 7}, 30)
+const frames = createSnapshotBuffer<number>({limit: 60})
+frames.append(history.current.seed)
+history.commit({seed: mulberry32Next(history.current.seed)})
+frames.append(history.current.seed)
+console.log(mulberry32Value(history.current.seed), history.undo().seed, history.canRedo)
+```
+
+撤销恢复种子 `7`，此时可重做。从这个种子重新调用 `mulberry32Next` 和 `mulberry32Value` 会得到相同的首个样本。提交时传新对象，历史记录保留旧对象的引用。撤销后提交会清空重做记录。若要从保留的第一个快照分支，先 `frames.truncate(1)`，再追加新状态。
+
+接入[天体目录、轨道碰撞与地表扰动](dynamics.md)时，把单位、步长和输入一并保存。需要天文观测和海洋物理的例子，见[轨道与物理计算](orbits.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -54,6 +72,38 @@ console.log(state.features.length)
 `VectorTool`、`VertexRef`、`WorldProject`
 
 </details>
+
+<a id="editor-history"></a>
+
+### `@dajiaohuang/orbcraft/editor/history`
+
+`EditHistory` 负责撤销和重做。`createSnapshotBuffer` 依数量和权重限制保留快照。用 `mark()` 记下位置，`revise` 可原子修订之后的条目。跨越 `clear` 或 `truncate` 后要核对 `generation`。单个快照超出权重上限时，`append` 返回 `false`，已存历史保持原样。详见[快照修订](../snapshot-revision.md)。
+
+`createSnapshotBuffer<T>(options: SnapshotBufferOptions<T>)`
+
+<!-- exports:start -->
+
+**运行时**
+
+`EditHistory`、`createSnapshotBuffer`
+
+**仅类型**
+
+`SnapshotBufferOptions`、`SnapshotMark`、`SnapshotReviseOptions`、`SnapshotRevision`
+
+<!-- exports:end -->
+
+<a id="core-random"></a>
+
+### `@dajiaohuang/orbcraft/core/random`
+
+需要连续样本时调用 `const next = mulberry32(7)`，每次 `next()` 返回一个 `[0, 1)` 内的数。要保存随机序列的位置，单独记录 `mulberry32Next` 返回的状态，再用 `mulberry32Value` 取样。`lcg` 使用另一种序列，重放时要保持算法一致。
+
+`mulberry32(seed: number): () => number`
+
+**运行时**
+
+`lcg`、`mulberry32`、`mulberry32Next`、`mulberry32Value`
 
 <a id="editor-check"></a>
 

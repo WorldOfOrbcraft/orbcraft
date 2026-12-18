@@ -6,11 +6,12 @@ const roots = {
   pmid: 'https://pubmed.ncbi.nlm.nih.gov/',
   pbdb: 'https://paleobiodb.org/classic/checkTaxonInfo?taxon_no=',
 } as const
+const prefixes = Object.entries(roots)
 
 export function compactSourceLink(value: string): string {
   const wiki = /^https:\/\/([a-z0-9-]+)\.wikipedia\.org\/wiki\/(.+)$/.exec(value)
   if (wiki) return 'wp:' + wiki[1] + ':' + wiki[2]
-  for (const [key, base] of Object.entries(roots)) {
+  for (const [key, base] of prefixes) {
     if (value.startsWith(base) && value.length > base.length) return key + ':' + value.slice(base.length)
   }
   return value

@@ -109,7 +109,7 @@ export function splitModules(options: SplitModulesOptions = {}): SplitModulesPlu
       if (id.includes('?') || id.startsWith('\0') || !test(id)) return null
       let cached = splits.get(id)
       if (!cached || cached.code !== code || cached.minPartSize !== minPartSize) {
-        cached = {code, minPartSize, split: splitModule(code, this.parse(code) as Node, index => id + QUERY + index, {minPartSize})}
+        cached = {code, minPartSize, split: splitParts(code, this.parse(code) as Node, index => id + QUERY + index, minPartSize, /[\\/]d3-geo[\\/]dist[\\/]d3-geo\.mjs$/.test(id))}
         splits.set(id, cached)
       }
       const split = cached.split
@@ -129,6 +129,10 @@ interface Import {source: string; imported: string}
  * `partId` names part `index`; parts import one another and the module's own imports by those names.
  */
 export function splitModule(code: string, program: Node, partId: (index: number) => string, {minPartSize = 0}: {minPartSize?: number} = {}): {facade: string; parts: Map<string, string>} | null {
+  return splitParts(code, program, partId, minPartSize, false)
+}
+
+function splitParts(code: string, program: Node, partId: (index: number) => string, minPartSize: number, d3Geo: boolean) {
   const imports = new Map<string, Import>()
   const exports: [local: string, exported: string][] = []
   const statements: {node: Node; declares: string[]}[] = []
@@ -181,6 +185,21 @@ export function splitModule(code: string, program: Node, partId: (index: number)
       else declaredIn.set(name, index)
     }
   })
+  // D3's orthographic already uses the inverse factory. The other two raw
+  // projections are closures with an assigned .invert, shared by Hammer and
+  // Berghaus. Keep them with the factories: copying stateful closures into
+  // several chunks would break identity. Leave exact splitting untouched.
+  if (d3Geo && minPartSize > 0) {
+    const forward = declaredIn.get('azimuthalRaw'), inverse = declaredIn.get('azimuthalInvert')
+    if (forward !== undefined && inverse !== undefined &&
+        statements[forward].node.type === 'FunctionDeclaration' && statements[inverse].node.type === 'FunctionDeclaration') {
+      union(forward, inverse)
+      for (const name of ['azimuthalEqualAreaRaw', 'azimuthalEquidistantRaw']) {
+        const index = declaredIn.get(name)
+        if (index !== undefined) union(forward, index)
+      }
+    }
+  }
   const uses = statements.map(({node}) => references(node, names))
   if (uses.some(use => use.unsafe)) return null
   const loose: number[] = []

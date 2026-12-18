@@ -1,8 +1,8 @@
 // Mollweide (interrupted) alone: the entry `@dajiaohuang/orbcraft/projections/interrupted-mollweide`.
 // d3-geo-projection's lobes, cut at their seams (`defineInterruptedProjection`). Since 0.18.0 (docs/proj-0180.md).
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 import {defineInterruptedProjection, type Lobes} from '../lobes'
 import {mollweideRaw} from '../raws'
 
@@ -18,13 +18,5 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
 export const interruptedMollweideFrame: ProjectionFrame = definition.frame!
 /**
  * Makes 'interrupted-mollweide' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('interrupted-mollweide')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection interrupted-mollweide is already registered' : 'interrupted-mollweide')
-  registered.set('interrupted-mollweide', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

@@ -1,3 +1,4 @@
+import {platformLittleEndian} from '../data/byteOrder'
 import type {ElevationGrid, ElevationGridView, GridRun} from '../core/types'
 export type {ElevationGridView, GridRegion, ElevationGrid, GridRun} from '../core/types'
 const edits = new WeakMap<ElevationGrid, {base: WeakRef<ElevationGrid>; runs: readonly GridRun[]}>()
@@ -91,7 +92,6 @@ function expandBits(bytes: Uint8Array, start: number, end: number, cells: Uint8A
   }
 }
 
-const platformLittleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
 
 /** Decode a raw 16-bit signed grid (little-endian unless stated). */
 export function decodeInt16Grid(bytes: ArrayBuffer, width: number, height: number, littleEndian = true): Int16Array {

@@ -24,7 +24,15 @@ export interface PbrOptions {
  * frame; relief shading comes from the baked tangent-space normal map (tangent east, w = +1).
  */
 export function uvSurface(scene: Production) {
+  return buildUvSurface(scene)
+}
+
+function buildUvSurface(scene: Production, textureSegments?: number) {
   const n = scene.settings.segments, width = n+1, height = n/2+1, count = width*height
+  const stride = (textureSegments ?? n)/n
+  const offset = textureSegments === undefined ? 0 : 0.5
+  const uSize = textureSegments === undefined ? n : textureSegments+1
+  const vSize = textureSegments === undefined ? n/2 : textureSegments/2+1
   const src = scene.mesh.positions
   const positions = new Float32Array(count*3), normals = new Float32Array(count*3)
   const tangents = new Float32Array(count*4), uvs = new Float32Array(count*2)
@@ -36,7 +44,7 @@ export function uvSurface(scene: Production) {
       positions[3*k] = src[v]; positions[3*k+1] = src[v+1]; positions[3*k+2] = src[v+2]
       normals[3*k] = cl*so; normals[3*k+1] = sl; normals[3*k+2] = cl*co
       tangents[4*k] = co; tangents[4*k+2] = -so; tangents[4*k+3] = 1
-      uvs[2*k] = col/n; uvs[2*k+1] = row/(n/2)
+      uvs[2*k] = (col*stride+offset)/uSize; uvs[2*k+1] = (row*stride+offset)/vSize
     }
   }
   const indices = new Uint32Array(6*n*(n/2-1))
@@ -51,14 +59,15 @@ export function uvSurface(scene: Production) {
 
 /**
  * glTF 2.0 PBR planet: base colour, tangent-space normal and ORM textures baked from the finest
- * scene, shared by every LOD. Metres, Y north, +Z at longitude zero.
+ * scene, shared by every LOD. UVs land at texel centres on the finest grid, including its repeated
+ * seam and both pole rows. Metres, Y north, +Z at longitude zero.
  */
 export function gltfPbr(scene: Production, options: PbrOptions) {
   const levels = [scene, ...options.lods ?? []]
   const blocks: GlbBlock[] = [], accessors: unknown[] = [], meshes: unknown[] = []
   const view = (data: ArrayBufferView, target?: number) => blocks.push({data, target})-1
   for (const level of levels) {
-    const s = uvSurface(level), vertices = s.positions.length/3
+    const s = buildUvSurface(level,scene.settings.segments), vertices = s.positions.length/3
     const min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity]
     for (let i = 0; i < s.positions.length; i++) {
       min[i%3] = Math.min(min[i%3],s.positions[i]); max[i%3] = Math.max(max[i%3],s.positions[i])

@@ -3,7 +3,8 @@
     "target": "ES2022", "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx",
     "strict": true, "skipLibCheck": true, "verbatimModuleSyntax": true,
-    "esModuleInterop": true, "types": ["node", "vite/client"], "noEmit": true
+    "esModuleInterop": true, "types": ["node", "vite/client"], "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["src", "demo", "tools/pack-pages", "*.ts"]
 }

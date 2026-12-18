@@ -40,7 +40,7 @@ function dispatch(agent: OrbcraftAgent, text: string, single = false) {
   return agent.call(op as AgentOperation, args)
 }
 
-const usage = 'orbcraft-agent spec [planet|map|hex|modules] | eval [file|-] | batch [file|-] | mcp  [--dir output-root]'
+const usage = 'orbcraft-agent spec [presets|planet|map|hex|modules] | eval [file|-] | batch [file|-] | mcp  [--dir output-root]'
 
 /** CLI transport. One compact JSON value per reply. Batch errors do not discard the session. */
 export async function runAgentCli(argv: readonly string[], version = 'dev'): Promise<number> {

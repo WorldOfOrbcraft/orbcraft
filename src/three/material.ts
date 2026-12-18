@@ -1,8 +1,12 @@
+import {ECLIPSE_CAPACITY, eclipseGLSL} from '../gpu/eclipse'
+import {cloudImageGLSL} from '../gpu/cloudImage'
 import * as THREE from 'three'
+import {ringSampling} from '../gpu/ringProfile'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/palette'
 import {RELIEF_HILLSHADE, type HillshadeStyle} from '../terrain/hillshade'
+import {createSurfaceImageSlot, surfaceImageGLSL, type SurfaceImageSource} from './surfaceImage'
 /** Most elevation palette stops the GPU terrain accepts. */
 export const MAX_GPU_PALETTE_STOPS = 16
 const srgb = (color: THREE.ColorRepresentation): PaletteColor => {
@@ -76,8 +80,11 @@ const emptyGrid: ElevationGrid = {width: 2, height: 2, values: new Float32Array(
 const uploadTileSize = 16
 export function createSurfaceMaterial() {
   const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
+    ocCasterCount: {value: 0}, ocParallax: {value: 0}, ocSun: {value: new Float32Array(4)}, ocCasters: {value: new Float32Array(4*ECLIPSE_CAPACITY)},
+    inverseAxesSq: {value: new THREE.Vector3(1,1,1)},
+    ocRingBands: {value: empty}, ocRingRange: {value: new THREE.Vector3()},
     terrain: {value: empty}, terrainBox: {value: new THREE.Vector4(-180, -90, 180, 90)}, terrainSize: {value: new THREE.Vector2(2, 2)},
-    radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
+    radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, solarLight: {value: 0}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
     terrainStops: {value: Array.from({length: MAX_GPU_PALETTE_STOPS}, () => new THREE.Vector4())}, terrainStopCount: {value: 0},
     hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0}, shadeSea: {value: 0},
   }
@@ -88,6 +95,8 @@ export function createSurfaceMaterial() {
     uniforms[`box${i}`] = {value: new THREE.Vector4(-180, -90, 180, 90)}; uniforms[`size${i}`] = {value: new THREE.Vector2(2, 2)}
     uniforms[`style${i}`] = {value: new THREE.Vector4(0, 0, 1, 0)}
   }
+  const image = createSurfaceImageSlot(uniforms, empty)
+  const clouds = createSurfaceImageSlot(uniforms,empty,'cloudImage')
   const declarations = Array.from({length: 4}, (_, i) => `uniform sampler2D overlay${i}, palette${i}, next${i}; uniform vec4 box${i}, style${i}, nextBox${i}; uniform vec2 size${i}, nextSize${i}; uniform float mix${i};`).join('\n')
   const overlays = Array.from({length: 4}, (_, i) => `if(style${i}.w>0.){
     vec3 q=gridUV(coord,box${i},size${i}); if(q.z>0.){vec4 value=texture2D(overlay${i},q.xy); vec4 style=style${i};
@@ -104,18 +113,25 @@ export function createSurfaceMaterial() {
   }`).join('\n')
   const material = new THREE.ShaderMaterial({uniforms, vertexShader: `
     uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize; uniform float radiusM,exaggeration,hasTerrain;
-    varying vec3 direction; ${gridGLSL}
+    uniform vec3 inverseAxesSq;
+    varying vec3 direction; varying float radialOffset; varying vec3 cloudEye; ${gridGLSL}
     void main(){vec3 n=normalize(position); direction=n;
-    float r=length(position);
+    float ref=inversesqrt(dot(n*n,inverseAxesSq));
+    float r=length(position)*ref;
     if(hasTerrain>0. && exaggeration!=0.){
       vec3 q=gridUV(gridLonLat(n),terrainBox,terrainSize); vec4 h=texture2D(terrain,q.xy);
       float elevation=h.r*q.z*step(.999,h.g); r+=max(-.2,elevation/radiusM*exaggeration);
     }
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(n*r,1.);}
+    radialOffset=r-ref;
+    vec4 viewPosition=modelViewMatrix*vec4(n*r,1.);
+    cloudEye=(isOrthographic?vec3(0.,0.,1.):-viewPosition.xyz)*mat3(modelViewMatrix);
+    gl_Position=projectionMatrix*viewPosition;}
   `, fragmentShader: `
     precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
-    uniform float seaLevel,lighting,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn,shadeSea; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
-    uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL}
+    uniform vec3 inverseAxesSq;
+    varying float radialOffset; varying vec3 cloudEye;
+    uniform float seaLevel,lighting,solarLight,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn,shadeSea; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
+    uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL} ${surfaceImageGLSL} ${cloudImageGLSL} ${ringSampling} ${eclipseGLSL}
     // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
     vec3 terrainColor(float e){
       vec3 color=terrainStops[0].rgb;
@@ -140,20 +156,25 @@ export function createSurfaceMaterial() {
       float metres=radians(1.)*radiusM,eastWest=metres*max(cos(radians(c.y)),.02);
       float okW,okE,okS,okN;
       float w=terrainAt(c-vec2(stepDeg.x,0.),okW),e=terrainAt(c+vec2(stepDeg.x,0.),okE);
-      float se,sn=0.;
-      if(hillClamp.z>0.){
+      float se=0.,sn=0.;
+      bool fullSlope=hillClamp.z>0.;
+      bool bothSides=okW*okE>0.;
+      if(fullSlope){
         float s=terrainAt(c-vec2(0.,stepDeg.y),okS),nn=terrainAt(c+vec2(0.,stepDeg.y),okN);
         se=terrainSlope(w,okW,e,okE,center,stepDeg.x*eastWest);
         sn=terrainSlope(s,okS,nn,okN,center,stepDeg.y*metres);
-      }else{
-        if(okW*okE<=0.)return 1.;
+      }else if(bothSides){
         se=(e-w)/(2.*stepDeg.x*eastWest);
       }
       se*=exaggeration;sn*=exaggeration;
-      return clamp((hillLight.z-hillLight.x*se-hillLight.y*sn)/sqrt(1.+se*se+sn*sn),hillClamp.x,hillClamp.y);
+      // East-west lighting needs both neighbours. Keep a single return path for ANGLE's HLSL translation.
+      return fullSlope||bothSides?clamp((hillLight.z-hillLight.x*se-hillLight.y*sn)/sqrt(1.+se*se+sn*sn),hillClamp.x,hillClamp.y):1.;
     }
     void main(){vec3 n=normalize(direction);vec3 color=baseColor;
-    if(hasTerrain+hasLayers>0.){
+    // Measured image: sampled here, in uniform control flow, for its derivatives; drawn over the terrain colours.
+    vec4 measured=vec4(0.);
+    if(hasSurfaceImage>0.)measured=surfaceImageSample(n);
+    if(hasTerrain+hasLayers+hasSurfaceImage>0.){
     vec2 coord=gridLonLat(n);
     if(hasTerrain>0.){
     vec3 q=gridUV(coord,terrainBox,terrainSize);vec4 h=texture2D(terrain,q.xy);
@@ -163,12 +184,50 @@ export function createSurfaceMaterial() {
     // Palettes are sRGB bytes (as on Canvas): shade there, then decode to the linear working space.
     color=mix(baseColor,sRGBTransferEOTF(vec4(min(srgb,1.),1.)).rgb,q.z*step(.999,h.g));
     }
+    // Already linear (sRGB texture); straight alpha lets the colours below show through.
+    if(hasSurfaceImage>0.)color=mix(color,measured.rgb,measured.a);
     if(hasLayers>0.){
       ${overlays}
     }
     }
-    if(lighting>0.){vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
-    color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);}gl_FragColor=vec4(color,1.);
+    float sunVisible=1.; vec3 ambient=color*.002;
+    if(lighting>0.){
+      if(solarLight>0.){
+        // Derivatives of an interpolated unit direction contain the mesh facets.
+        // Differentiate only relief. The analytic ellipsoid normal keeps
+        // the terminator smooth even where the observed mosaic has gaps.
+        float ref=inversesqrt(dot(n*n,inverseAxesSq));
+        vec3 baseNormal=n*inverseAxesSq;
+        vec3 norm=normalize(baseNormal);
+        if(hasTerrain>0. && exaggeration!=0.){
+          vec3 dx=dFdx(n), dy=dFdy(n), a=cross(dy,n), b=cross(n,dx);
+          float det=dot(dx,a);
+          if(abs(det)>1e-17){
+            vec3 gradient=(dFdx(radialOffset)*a+dFdy(radialOffset)*b)/det;
+            norm=normalize(ref*ref*ref*baseNormal+radialOffset*n-gradient);
+          }
+        }
+        // Lambert illumination in linear RGB. Integrate a pixel-wide ramp
+        // across the terminator, retaining a small display floor on the night side.
+        float mu=dot(norm,lightDirection);
+        float halfWidth=clamp(.5*fwidth(mu),.0002,.025);
+        float rise=clamp(mu+halfWidth,0.,2.*halfWidth);
+        float flux=rise*rise/(4.*halfWidth)+max(0.,mu-halfWidth);
+        if (ocRingRange.x > 0.) {
+          float width = max(.0001, length(fwidth(n)));
+          float direct = ocRingTransmission(n*(ref+radialOffset), vec3(0.,1.,0.), lightDirection, width);
+          flux *= .07 + .93 * direct;
+        }
+        if(ocCasterCount>0 && mu>-.1)sunVisible=ocVisibility(n*(ref+radialOffset));
+        color*=.002+.998*flux;
+      }else{
+        vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
+        color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);
+      }
+    }
+    if(hasCloudImage>0.)color=ocCloudFilm(color,n,normalize(cloudEye),lighting>0.?lightDirection:n);
+    if(sunVisible<1.)color=mix(ambient,color,sunVisible);
+    gl_FragColor=vec4(color,1.);
     #include <colorspace_fragment>
     }
   `})
@@ -178,6 +237,8 @@ export function createSurfaceMaterial() {
   const renderedRevision = new WeakMap<THREE.WebGLRenderer, number>()
   const region = new THREE.Box2()
   material.onBeforeRender = renderer => {
+    image.prepare(renderer)
+    clouds.prepare(renderer)
     if (terrainTexture === empty) return
     const previous = renderedRevision.get(renderer)
     if (previous === revision) return
@@ -315,6 +376,16 @@ export function createSurfaceMaterial() {
       }
       prune(grids.scalar, used); prune(grids.classes, used); prune(palettes, used); prune(images, used)
     },
-    dispose() {terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); prune(palettes, new Set()); prune(images, new Set()); material.dispose()},
+    /**
+     * Whole-globe measured image (docs/surface-image.md), or null to clear. Drawn over the base colour and terrain
+     * palette and under the surface layers, then lit; the previous texture is disposed. Not copied: keep the
+     * source alive (an ImageBitmap unclosed) while it is set, since a restored context uploads it again.
+     */
+    setImage(source: SurfaceImageSource | null) {image.set(source)},
+    /** The current measured image, or null. */
+    get image() {return image.image},
+    setCloudImage(source: SurfaceImageSource | null) {clouds.set(source)},
+    get cloudImage() {return clouds.image},
+    dispose() {image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); prune(palettes, new Set()); prune(images, new Set()); material.dispose()},
   }
 }

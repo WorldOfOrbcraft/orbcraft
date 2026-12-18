@@ -6,7 +6,7 @@
 
 ## 按任务选入口
 
-每份指南从一个最小示例开始，随后按导入路径列出运行时导出和独立类型。搜索符号时可在仓库根目录运行 `rg -w hexPartition docs/guides`。类等同时具有值和类型的名称只列在运行时一组。
+每份指南从一个最小示例开始，随后按导入路径列出运行时导出和独立类型。搜索符号时可在仓库根目录运行 `rtk rg -w hexPartition docs/guides`。类等同时具有值和类型的名称只列在运行时一组。
 
 | 我想做什么 | 从这里开始 |
 | --- | --- |
@@ -18,10 +18,13 @@
 | [地理格式与瓦片](guides/formats.md) | `./data` · `./data/geotiff` · `./data/pmtiles` |
 | [加载、缓存与并发](guides/loading.md) | `./data/bytes` · `./data/stream` · `./data/cache` |
 | [地形与异步栅格](guides/terrain.md) | `./terrain/grid` · `./terrain/martini` · `./terrain` |
+| [日食与天体投影](eclipse.md) | `./gpu` · `./gpu/planet-discs` · `./three/planet` |
+| [古地理图集与水位情景](paleo-atlas.md) | `./paleo/explorer` · `./terrain/epochs` · `./terrain/basins` |
 | [Three 场景与外部引擎](guides/scene.md) | `./three` · `./three/planet` · `./three/stellar` |
 | [React 与图谱](guides/ui.md) | `./react` · `./react/hooks` · `./react/content` |
 | [编辑、世界包与模拟](guides/world.md) | `./editor` · `./editor/check` · `./simulation` |
-| [GPU 投影](guides/gpu.md) | `./gpu` |
+| [太阳系、轨道与碰撞](guides/dynamics.md) | `./solar/catalog` · `./simulation/collisions` · `./simulation/forces` |
+| [GPU 投影与行星绘制](guides/gpu.md) | `./gpu` · `./gpu/planet-discs` · `./gpu/surface-tiles` |
 | [构建、站点与测量](guides/tools.md) | `./bundler` · `./site` · `./perf` |
 
 ## 按导入路径查找
@@ -31,9 +34,11 @@
 
 ### [无头运行和资产](headless-agent.md)
 
-[`./agent`](headless-agent.md) · [生产入口对照](guides/assets.md) · [单次和批量生产](production.md) · [六角格可达范围](hex-reach-028.md) · [球面路线导出](routes-028-lines.md)
+[`./agent`](guides/assets.md#agent) · [无头操作](headless-agent.md) · [生产入口对照](guides/assets.md) · [单次和批量生产](production.md) · [六角格可达范围](hex-reach-028.md) · [球面路线导出](routes-028-lines.md)
 
 [`./production`](guides/assets.md#production) · [`./production/node`](guides/assets.md#production-node) · [`./production/formats`](guides/assets.md#production-formats) · [`./production/light`](guides/assets.md#production-light) · [`./production/gpu`](guides/assets.md#production-gpu) · [`./production/webgpu`](guides/assets.md#production-webgpu) · [`./production/webcodecs`](guides/assets.md#production-webcodecs) · [`./production/wgpu`](guides/assets.md#production-wgpu) · [`./production/cuda`](guides/assets.md#production-cuda) · [`./production/worker`](guides/assets.md#production-worker)
+
+[`./production/relief-svg`](guides/assets.md#production-relief-svg) · [`./production/orbit-svg`](guides/assets.md#production-orbit-svg) · [`./production/planet-svg`](guides/assets.md#production-planet-svg) · [`./production/capture`](guides/assets.md#production-capture)
 
 ### [坐标、投影与测地](guides/map.md)
 
@@ -41,9 +46,11 @@
 
 [`./projections/catalog`](guides/map.md#projections-catalog) · [`./geodesy/obliquity`](guides/map.md#geodesy-obliquity)
 
+[`./geodesy/gravity`](guides/map.md#geodesy-gravity) · [`./geodesy/earth-lighting`](guides/map.md#geodesy-earth-lighting)
+
 ### [视口、矢量绘制与标注](guides/interaction.md)
 
-[`./view`](guides/interaction.md#view) · [`./view/interact`](guides/interaction.md#view-interact) · [`./canvas`](guides/interaction.md#canvas) · [`./overlays`](guides/interaction.md#overlays) · [`./overlays/pick`](guides/interaction.md#overlays-pick) · [`./overlays/cloud`](guides/interaction.md#overlays-cloud) · [`./labels`](guides/interaction.md#labels) · [`./adapters`](guides/interaction.md#adapters)
+[`./view`](guides/interaction.md#view) · [`./view/interact`](guides/interaction.md#view-interact) · [`./view/navigation`](guides/interaction.md#view-navigation) · [`./canvas`](guides/interaction.md#canvas) · [`./overlays`](guides/interaction.md#overlays) · [`./overlays/pick`](guides/interaction.md#overlays-pick) · [`./overlays/cloud`](guides/interaction.md#overlays-cloud) · [`./labels`](guides/interaction.md#labels) · [`./adapters`](guides/interaction.md#adapters)
 
 ### [内容、出处与检索](guides/content.md)
 
@@ -51,13 +58,15 @@
 
 ### [区域拓扑与离散网格](guides/geometry.md)
 
-[`./content/hex`](guides/geometry.md#content-hex) · [`./content/seeds`](guides/geometry.md#content-seeds) · [`./content/seed-distance`](guides/geometry.md#content-seed-distance) · [`./content/antimeridian`](guides/geometry.md#content-antimeridian) · [`./content/nearest`](guides/geometry.md#content-nearest) · [`./content/transform`](guides/geometry.md#content-transform) · [`./content/repair`](guides/geometry.md#content-repair) · [`./content/union`](guides/geometry.md#content-union) · [`./content/levels`](guides/geometry.md#content-levels) · [`./content/sphere-surface`](guides/geometry.md#content-sphere-surface)
+[`./content/hex`](guides/geometry.md#content-hex) · [`./content/hexAssembly`](guides/geometry.md#content-hexAssembly) · [`./content/seeds`](guides/geometry.md#content-seeds) · [`./content/seed-distance`](guides/geometry.md#content-seed-distance) · [`./content/antimeridian`](guides/geometry.md#content-antimeridian) · [`./content/nearest`](guides/geometry.md#content-nearest) · [`./content/transform`](guides/geometry.md#content-transform) · [`./content/repair`](guides/geometry.md#content-repair) · [`./content/union`](guides/geometry.md#content-union) · [`./content/levels`](guides/geometry.md#content-levels) · [`./content/sphere-surface`](guides/geometry.md#content-sphere-surface)
 
 [`./geometry/planar`](guides/geometry.md#geometry-planar) · [`./geometry/simplify`](guides/geometry.md#geometry-simplify)
 
 ### [地理格式与瓦片](guides/formats.md)
 
 [`./data`](guides/formats.md#data) · [`./data/geotiff`](guides/formats.md#data-geotiff) · [`./data/pmtiles`](guides/formats.md#data-pmtiles) · [`./data/xyz`](guides/formats.md#data-xyz) · [`./data/mvt`](guides/formats.md#data-mvt) · [`./data/topojson`](guides/formats.md#data-topojson) · [`./data/terrain-tiles`](guides/formats.md#data-terrain-tiles) · [`./data/points`](guides/formats.md#data-points) · [`./data/shapefile`](guides/formats.md#data-shapefile) · [`./data/contours`](guides/formats.md#data-contours)
+
+[`./data/hydro-tiles`](guides/formats.md#data-hydro-tiles) · [`./data/relief-window`](guides/formats.md#data-relief-window) · [`./data/image-window`](guides/formats.md#data-image-window) · [`./data/source-link`](guides/formats.md#data-source-link)
 
 ### [加载、缓存与并发](guides/loading.md)
 
@@ -70,6 +79,10 @@
 [`./terrain/grid`](guides/terrain.md#terrain-grid) · [`./terrain/martini`](guides/terrain.md#terrain-martini) · [`./terrain`](guides/terrain.md#terrain) · [`./render/worker`](guides/terrain.md#render-worker) · [`./raster`](guides/terrain.md#raster) · [`./raster/worker`](guides/terrain.md#raster-worker) · [`./raster/regions`](guides/terrain.md#raster-regions)
 
 [`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./native`](guides/terrain.md#native)
+
+[`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill)
+
+[`./paleo/navigation`](guides/terrain.md#paleo-navigation) · [`./paleo/atlas`](guides/terrain.md#paleo-atlas) · [`./paleo/worker`](guides/terrain.md#paleo-worker) · [`./paleo/explorer`](guides/terrain.md#paleo-explorer)
 
 ### [Three 场景与外部引擎](guides/scene.md)
 
@@ -87,21 +100,51 @@
 
 [`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics)
 
-### [GPU 投影](guides/gpu.md)
+[`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random)
+
+### [太阳系、轨道与碰撞](guides/dynamics.md)
+
+[`./solar/catalog`](guides/dynamics.md#solar-catalog) · [`./solar/surface`](guides/dynamics.md#solar-surface)
+
+[`./simulation/orbitalTools`](guides/dynamics.md#simulation-orbitalTools) · [`./simulation/orbitalPatterns`](guides/dynamics.md#simulation-orbitalPatterns) · [`./simulation/collisions`](guides/dynamics.md#simulation-collisions)
+
+[`./simulation/impact-camera`](guides/dynamics.md#simulation-impact-camera) · [`./simulation/impact-motion`](guides/dynamics.md#simulation-impact-motion) · [`./simulation/impact-overlay`](guides/dynamics.md#simulation-impact-overlay) · [`./simulation/impact-rock`](guides/dynamics.md#simulation-impact-rock) · [`./simulation/impact-sound`](guides/dynamics.md#simulation-impact-sound)
+
+[`./simulation/forces`](guides/dynamics.md#simulation-forces) · [`./simulation/force-overlay`](guides/dynamics.md#simulation-force-overlay)
+
+### [GPU 投影与行星绘制](guides/gpu.md)
 
 [`./gpu`](guides/gpu.md#gpu) · [独立逆解模块](guides/gpu.md#独立逆解模块)
+
+[`./gpu/eclipse-map`](guides/gpu.md#gpu-eclipse-map) · [`./gpu/planet-discs`](guides/gpu.md#gpu-planet-discs) · [`./gpu/surface-tiles`](guides/gpu.md#gpu-surface-tiles)
 
 ### [构建、站点与测量](guides/tools.md)
 
 [`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps)
 
-核对导出清单时，先运行 `rtk bun run build:lib`，再用 `rtk proxy node tools/check-guides.ts` 校验固定入口的运行时名称和类型声明。使用 Node 24 与本仓库的开发依赖。独立投影与 CSS 通配入口另由包测试核验。
+核对导出清单时，先运行 `rtk bun run build:lib`，再用 `rtk proxy node tools/check-guides.ts` 校验固定入口的运行时名称和类型声明。仅需同步带 `exports:start` 标记的名单时，执行 `rtk proxy node tools/check-guides.ts --write`，然后再次运行只读校验。使用 Node 24 与本仓库的开发依赖。独立投影与 CSS 通配入口另由包测试核验。
 
 ## 专题索引
 
+- 地表与天气可从[浅水稳态](force-rest.md)、[浅水内核](shallow-water-native.md)、[地震波内核](seismic-native.md)、[云层平流](surface-transport.md)、[平流性能](transport-hot.md)与[球面施力](disc-field.md)开始。
+- 着色器加载请参阅[共享编译门控](program-gate.md)、[行星首帧](disc-async.md)与[长笔画历史](disc-stroke-async.md)。
+- 行星近景请参阅[观测图快速路径](disc-opaque.md)、[球缘纹理采样](disc-gradients.md)、[高程坡度](disc-relief-native.md)和[碎岩烘焙](impact-rock-native.md)。
+- 图集和观测地图共用[年代格网](epoch-native.md)、[跨日界线裁切](cell-window.md)、[日食投影](eclipse-map.md)与[后台编译](program-gate.md)。
+
 专题页先给出操作和验收方法，展开页末可查原始资料。历史测量只适用于各自的样本和环境。设计草案中的设想以已发布接口为准。
 
+### 无头生成与导出专题
+
+- [工作室示例](examples/agent-studio.jsonl) · [视频生成计时](agent-video-benchmark.md)
+- [导入 Unity](agent-unity.md) · [导入 Unreal](agent-unreal.md)
+- [浏览器画布录像](capture-webm.md)
+- [行星 SVG](planet-svg.md) · [轨道 SVG](orbit-svg.md) · [地形 SVG](relief-svg.md)
+
 ### 坐标、投影与测地专题
+
+- [天体半轴与 PCK 数据](bodies-pck.md)
+- [天体引力参数](body-gravity.md)
+- [地球上的日月光照](earth-lighting.md) · [海洋连通和独立湖面](earth-waters.md) · [极区水面显示修正](earth-water-display.md)
 
 - [天体与球面分区](bodies-0180.md)
 - [按公式注册裁剪规则](cull-split.md)
@@ -124,6 +167,7 @@
 - [对照完整路径定位漏绘](cull-exact.md)
 - [极区与裁剪圆](cull-poles.md)
 - [手势与相机](interact-0170.md)
+- [球面导航与逆投影](globe-navigation.md)
 - [统一拾取顺序](interact-0190.md)
 - [避让面板与复用几何](label-keepout-geometry-cache.md)
 - [经纬网文字与选择](labels-0156.md)
@@ -148,13 +192,21 @@
 
 - [球面掩膜与多级几何](geometry-0170.md)
 - [从种子生成区域](geometry-0190.md)
+- [六角格拼装与连通性](hex-assembly.md)
 - [分区拓扑验收](topology-0200.md)
 
 ### 地理格式与瓦片专题
 
-- [选择格式适配器](adapters.md)
+- [选择格式适配器](adapters.md) · [跨瓦片影像取样与取消](image-window.md)
 - [点数据导出与辅助图层](misc-apis.md)
 - [点格式与三轴参数](writers-triaxial-0155.md)
+
+### 地形、古地理与水位专题
+
+- [古地理图集](paleo-atlas.md)
+- [外海连通水位](ocean-spill.md)
+- [高程与水位瓦片](hydro-tiles.md)
+- [区域地形窗口](relief-window.md)
 
 ### 加载、缓存与并发专题
 
@@ -163,6 +215,7 @@
 ### Three 场景与外部引擎专题
 
 - [如何评估外部渲染方案](research.md)
+- [Three 整球影像](surface-image.md)
 
 ### React 与图谱专题
 
@@ -171,7 +224,7 @@
 
 ### 编辑、世界包与模拟专题
 
-- [手势与编辑会话](edit-0180.md)
+- [手势与编辑会话](edit-0180.md) · [修订时间线快照](snapshot-revision.md)
 - [区分工具按下与文字命中](edit-labels-0155.md)
 - [矢量编辑与保存](editing.md)
 - [编辑器如何连接投影](editor-api.md)
@@ -181,7 +234,20 @@
 - [设定站点的数据边界](worlds-0160.md)
 - [在多个世界间共享组件](worlds2-0160.md)
 
-### GPU 投影专题
+### 太阳系、轨道与碰撞专题
+
+- [太阳系天体目录](solar-catalog.md) · [SBDB 小天体编号](sbdb-identity.md)
+- [轨道观测与物理计算](guides/orbits.md) · [空间轨道](spatial-orbits.md) · [批量预测](orbital-batch.md)
+- [引力与碰撞](collisions.md) · [手势路径](gesture-path.md)
+- [撞击特效](impact-overlay.md) · [碰撞时钟与母体归属](impact-motion.md) · [碎块和喷出物遮挡](impact-visibility.md) · [碎片外观](impact-rock.md) · [碎岩轮廓分段计算](impact-silhouette.md) · [碎岩逐帧烘焙预算](impact-budget.md) · [撞击声音](impact-sound.md)
+- [行星力](planet-forces.md) · [读取施力格点与单位](force-probe.md) · [冲击气流与火山供热](surface-sources.md) · [球面声波性能](pulse-perf.md) · [热量平流性能](thermal-perf.md) · [笔画识别](force-gesture.md)
+- [地形异步加载与施力回放](force-timeline.md) · [按原时刻撤销和重放](force-history.md) · [后台求解与传输](force-channel.md) · [独立示意动画（可选）](force-overlay.md)
+
+### GPU 投影与行星绘制专题
+
+- [行星圆盘](planet-discs.md) · [自然材质](disc-natural.md)
+- [行星表面扰动](disc-field.md) · [水面覆盖与冰岸](disc-water-mask.md) · [Canvas 降级绘制](disc-canvas.md)
+- [正射球面瓦片图集](surface-tiles.md)
 
 - [逆投影的精度检查](glsl-0158.md)
 

@@ -44,7 +44,7 @@
       "peerDependencies": {
         "3d-tiles-renderer": "^0.5.4",
         "@openglobus/og": "^0.28.7",
-        "@types/three": "^0.184.0",
+        "@types/three": ">=0.184.0 <0.188.0",
         "cesium": "^1.147.0",
         "geotiff": "^3.0.5",
         "itowns": "2.46.0",
@@ -52,7 +52,7 @@
         "pmtiles": "^4.5.0",
         "procedural-planets": "0.5.1",
         "react": ">=19.2.0 <20",
-        "three": "^0.184.0",
+        "three": ">=0.184.0 <0.188.0",
         "three-globe": "^2.45.6",
       },
       "optionalPeers": [

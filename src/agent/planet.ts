@@ -6,7 +6,8 @@ import {prepare, recipe, type Production, type Recipe} from '../production/scene
 import {inspect, vertexAt} from '../production/topology'
 import {builtinPlugins} from '../production/plugins'
 import {frameCount} from '../production/timeline'
-import {AgentFault, fields, record, type AgentData, type AgentPoint, type AgentPreview, type Prepare, type PreparedScene} from './contracts'
+import {planetFiles as formats, isModelAsset, type PlanetFormat, type modelAssetFormats} from './formats'
+import {AgentFault, fields, record, type ExportOptions, type AgentData, type AgentPoint, type AgentPreview, type Prepare, type PreparedScene} from './contracts'
 
 /** Fast agent defaults; explicit recipe values always win. */
 const agentDefaults = {segments: 64, width: 512, height: 512} as const
@@ -14,9 +15,7 @@ const editFields = ['longitude','latitude','radiusM','strengthM','mode','targetM
 const keyFields = ['at','longitude','latitude','fill','easing']
 const recipeFields = ['path','camera','source','edits','seed','radiusM','seaLevelM','exaggeration','segments','palette',
   'background','turns','width','height','fps','seconds','longitude','latitude','fill']
-const formats = {png: 'planet.png', quad: 'quad.png', glb: 'planet.glb', obj: 'planet.obj', stl: 'planet.stl',
-  height: 'height.png', mp4: 'planet.mp4'} as const
-type PlanetFormat = keyof typeof formats
+type BinaryFormat = Exclude<PlanetFormat, 'unity' | 'unreal' | 'webm' | 'mp4' | typeof modelAssetFormats[number]>
 const PREVIEW = 256
 
 type Report = Omit<ReturnType<typeof inspect>, 'frames'>
@@ -79,17 +78,20 @@ function build(r: Recipe, key: string): PlanetGeometry {
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
 const raster = () => Promise.all([import('../production/render'), import('../production/png')])
 
-async function encode(format: PlanetFormat, scene: Production): Promise<{bytes: Uint8Array | string, details?: AgentData}> {
+async function encode(format: BinaryFormat, scene: Production, options: ExportOptions): Promise<{bytes: Uint8Array | string, details?: AgentData}> {
   const {width, height} = scene.settings
   switch (format) {
+  case 'svg': return (await import('../production/planetSvg')).planetSvg(scene)
   case 'png': {
     const [{createRenderer}, {png}] = await raster()
-    return {bytes: png(width, height, createRenderer(scene).render())}
+    const pixels = createRenderer(scene).render()
+    return {bytes: png(width, height, pixels), details: (await import('./pixels')).pixelDigest(pixels)}
   }
   case 'quad': {
     const [{quad}, {png}] = await raster()
     const tile = Math.min(width, height)/2
-    return {bytes: png(2*tile, 2*tile, quad(scene, tile)), details: {tile}}
+    const pixels = quad(scene, tile)
+    return {bytes: png(2*tile, 2*tile, pixels), details: {tile, ...(await import('./pixels')).pixelDigest(pixels)}}
   }
   case 'glb': return {bytes: (await import('../production/models')).glb(scene)}
   case 'obj': return {bytes: (await import('../production/models')).obj(scene)}
@@ -97,9 +99,14 @@ async function encode(format: PlanetFormat, scene: Production): Promise<{bytes: 
   case 'height': {
     const {png} = await import('../production/png')
     const {pixels, ...details} = (await import('../production/maps')).heightmap(scene)
-    return {bytes: png(details.width, details.height, pixels), details}
+    return {bytes: png(details.width, details.height, pixels), details: {...details, ...(await import('./pixels')).pixelDigest(pixels)}}
   }
-  case 'mp4': throw Error('unreachable')
+  case 'print': return (await import('./modelScale')).printStl(scene, options.sizeMm ?? 100)
+  case 'storyboard': {
+    const {storyboard, shotSummary} = await import('./storyboard')
+    return {bytes: storyboard(scene), details: shotSummary(scene)}
+  }
+  case 'animated': return (await import('../production/animatedGlb')).animatedGlb(scene)
   }
 }
 
@@ -139,33 +146,38 @@ export const preparePlanet: Prepare = (scene, previous) => {
         datum: 'metres above the source datum, before sea level and vertical exaggeration',
       }
     },
-    async preview(mode: AgentPreview) {
-      const [{createRenderer, quad}, {png}] = await raster()
-      if (mode === 'quad') return {mimeType: 'image/png', data: base64(png(PREVIEW, PREVIEW, quad(production, PREVIEW/2)))}
+    async timeline(frame) { return (await import('./storyboard')).shotSummary(production, frame) },
+    async model() { return (await import('./modelScale')).modelSummary(production) },
+    async preview(mode: AgentPreview, frame?: number) {
+      if (mode === 'quad') {
+        const [{quad}, {png}] = await raster()
+        return {mimeType: 'image/png', data: base64(png(PREVIEW, PREVIEW, quad(production, PREVIEW/2)))}
+      }
+      const {framePreview, storyboard} = await import('./storyboard')
+      if (mode === 'storyboard') return {mimeType: 'image/png', data: base64(storyboard(production))}
       if (mode !== 'single') throw new AgentFault('invalid_input', 'Unknown preview ' + String(mode))
-      const scale = PREVIEW/Math.max(r.width, r.height)
-      const w = Math.round(r.width*scale), h = Math.round(r.height*scale)
-      return {mimeType: 'image/png', data: base64(png(w, h, createRenderer(production, w, h).render()))}
+      return {mimeType: 'image/png', data: base64(framePreview(production, frame ?? 0))}
     },
-    async write(format: string, path: string) {
-      if (!Object.hasOwn(formats, format)) throw new AgentFault('invalid_input', 'Unknown planet format ' + format)
+    async write(key: string, path: string, options: ExportOptions = {}) {
+      if (!Object.hasOwn(formats, key)) throw new AgentFault('invalid_input', 'Unknown planet format ' + key)
       if (typeof path !== 'string' || !path) throw new AgentFault('invalid_input', 'Expected a destination path')
+      const format = key as PlanetFormat
       const {stat, writeFile} = await import('node:fs/promises')
       let details: AgentData | undefined
-      if (format === 'mp4') {
-        const {encodeCpuFrames, mp4Args, x264Args} = await import('../production/ffmpeg')
-        try { await encodeCpuFrames(production, mp4Args(x264Args), path) } catch (error) {
-          if ((error as NodeJS.ErrnoException)?.code === 'ENOENT')
-            throw new AgentFault('encoder_unavailable', 'MP4 requires ffmpeg with libx264 on PATH. Choose a still or model format without it.')
-          throw error
-        }
-        details = {encoder: 'libx264', frames: frameCount(r), fps: r.fps}
-      } else {
-        const out = await encode(format as PlanetFormat, production)
+      if (format === 'mp4' || format === 'webm')
+        details = await (await import('./video')).writeVideo(production, format, path, options)
+      else if (format === 'unreal')
+        details = await (await import('./unreal')).writeUnreal(production, path, options.diameterM ?? 2)
+      else if (format === 'unity')
+        details = await (await import('./unity')).writeUnity(production, path, options.diameterM ?? 2)
+      else if (isModelAsset(format))
+        details = await (await import('./modelAssets')).writeModelAsset(production, format, path)
+      else {
+        const out = await encode(format, production, options)
         await writeFile(path, out.bytes, {flag: 'wx'})
         details = out.details
       }
-      return {format, file: formats[format as PlanetFormat], bytes: (await stat(path)).size, ...details}
+      return {format, file: formats[format], bytes: (await stat(path)).size, ...details}
     },
   } satisfies PreparedScene
 }

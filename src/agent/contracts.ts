@@ -1,7 +1,13 @@
 /** The headless surface is data-only. Implementations own no paths outside the host's request directory. */
 export type AgentKind = 'planet' | 'map' | 'hex'
 export type AgentData = Record<string, unknown>
-export type AgentPreview = 'single' | 'quad'
+export type AgentPreview = 'single' | 'quad' | 'storyboard'
+export interface ExportOptions {
+  sizeMm?: number
+  diameterM?: number
+  threads?: number
+  encoder?: typeof import('./formats').videoEncoders[number]
+}
 export type AgentImage = {mimeType: 'image/png' | 'image/svg+xml'; data: string}
 export type AgentPoint = readonly [number, number]
 export type AgentOperation = 'eval' | 'inspect' | 'tx' | 'export'
@@ -13,8 +19,10 @@ export interface PreparedScene {
   readonly summary: AgentData
   readonly files: Readonly<Record<string, string>>
   probe(at: AgentPoint): AgentData
-  preview(mode: AgentPreview): AgentImage | Promise<AgentImage>
-  write(format: string, path: string): Promise<void | AgentData>
+  timeline?(frame?: number): Promise<AgentData>
+  model?(): Promise<AgentData>
+  preview(mode: AgentPreview, frame?: number): AgentImage | Promise<AgentImage>
+  write(format: string, path: string, options?: ExportOptions): Promise<void | AgentData>
   /** A backend may retain immutable data for its next evaluation, never included in replies. */
   readonly cache?: unknown
 }

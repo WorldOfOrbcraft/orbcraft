@@ -1,0 +1,374 @@
+# 天体目录、轨道碰撞与地表扰动（next）
+
+[全库手册](../README.md) · [世界包与编辑历史](world.md) · [行星圆盘](gpu.md#gpu-planet-discs)
+
+按天体编号找物理量和来源，用 `./solar/catalog`。演示轨道时单独定义初始状态、单位和碰撞规则。相机、音效和地表笔画都属于表现层，不能从它们反推撞击能量或灾害范围。
+
+## 用同一个编号取火星的资料与表面
+
+```ts
+import {solarBody, solarState} from '@dajiaohuang/orbcraft/solar/catalog'
+
+const mars = solarBody(499)
+const state = solarState(499)
+console.log(mars?.id, mars?.radiusM, mars?.provenance.radiusM, state?.epochJd, state?.basis)
+```
+
+目录离线可查。记录中缺少的物理量为 `null`，查不到天体或状态时返回 `undefined`。`provenance` 区分来源值与推导值。几何状态是相对太阳系质心的 J2000/ICRF 快照，历元为 JD 2461041.5 TDB，位置用千米，速度用千米每秒。先检查 `basis` 是否为系统质心，再决定是否能将状态用于某颗天体。见[来源与缺值](../solar-catalog.md)和[小天体编号](../sbdb-identity.md)。
+
+彩色贴图和高程需要另行托管[表面数据包](../../public/packs/solar/surfaces/README.md)。以下例子假定宿主在 `/packs/solar/surfaces/` 提供清单及其相对路径下的文件。
+
+```ts
+import {createSolarSurfaces, surfaceElevationGrid} from '@dajiaohuang/orbcraft/solar/surface'
+
+const baseUrl = '/packs/solar/surfaces/'
+const response = await fetch(baseUrl + 'manifest.json')
+if (!response.ok) throw new Error(String(response.status))
+const surfaces = createSolarSurfaces(await response.json(), {baseUrl})
+try {
+  console.log(surfaces.colorLevel(499, 1024, 4096)?.file)
+  const dem = await surfaces.elevation(499, 1024)
+  if (dem) console.log(dem.datum, dem.samples.length, surfaceElevationGrid(dem).width)
+} finally {
+  surfaces.dispose()
+}
+```
+
+`colorLevel` 只选层。示例包为火星选出 `mars/2048.webp`。实际读图用 `await surfaces.image(499, 1024, signal, 4096)`，1024 是期望宽度，4096 是硬上限。图像可交给 [Three 表面](scene.md#surface-image)。原生高程样本按像元中心排列，北行在前，单位米，`-32768` 为缺测。测量用原始 `samples` 和该层的 `datum`，展示用 `surfaceElevationGrid` 生成带接缝列的节点网格。保持缓存中的样本只读。
+
+## 复现一次正面反弹
+
+用自定单位关闭引力。两球初始表面相距 2，每秒接近 4，在第 0.5 秒接触。直接在 Node 中可以检验接触时间、取景和声音方案，示例不会播放声音。
+
+```ts
+import {advanceCollisions} from '@dajiaohuang/orbcraft/simulation/collisions'
+import {orbitalBarycentre} from '@dajiaohuang/orbcraft/simulation/orbitalTools'
+import {impactCamera} from '@dajiaohuang/orbcraft/simulation/impact-camera'
+import {impactResponse} from '@dajiaohuang/orbcraft/simulation/impact-motion'
+import {createImpactOverlay} from '@dajiaohuang/orbcraft/simulation/impact-overlay'
+import {planImpact} from '@dajiaohuang/orbcraft/simulation/impact-sound'
+
+const bodies = [
+  {id: 1, mass: 1, radius: 1, x: -2, y: 0, vx: 2, vy: 0},
+  {id: 2, mass: 1, radius: 1, x:  2, y: 0, vx: -2, vy: 0},
+]
+const step = advanceCollisions(bodies, 1, {gravity: 0, captureContact: true})
+const overlay = createImpactOverlay()
+for (const hit of step.impacts) {
+  if (!hit.incoming) continue
+  const [a, b] = hit.incoming
+  const camera = impactCamera({a, b, angle: 'close', width: 800, height: 450})
+  const response = impactResponse(hit, 4, 24)
+  const sound = planImpact({...response, kind: hit.kind, seed: 7, pan: 0, materialA: 'ice', materialB: 'rock'})
+  overlay.add({...hit, ...response, vx: a.vx - b.vx, vy: a.vy - b.vy,
+    radius: 1, seed: 7, colorA: '#83cefe', colorB: '#cd986b'})
+  console.log(hit.kind, hit.time, camera.project(hit), sound.layers.length, overlay.active)
+}
+console.log(orbitalBarycentre(step.bodies).x)
+```
+
+应看到 `bounce`、接触时间 `0.5`，接触点投影在 `(400, 225)`，叠加层已激活，质心的 x 坐标仍为 0。`impactResponse` 最后两个参数是参考速度和用于表现强度的较小球视半径（CSS 像素）。`overlay.add` 的半径用场景长度单位。
+
+- **继续计算**时沿用 `step.bodies`，并把 `step.nextId` 传给下一步的 `firstFragmentId`。碎裂时碎片单列在 `hit.fragments`，宿主决定哪些加入下一步。任何天体提供 `z` 或 `vz` 都会启用三维计算。见[碰撞规则](../collisions.md)与[空间轨道](../spatial-orbits.md)。
+- **批量放置**时先用 `checkPattern({kind: 'ring', members, origin: [0, 0]})`，每个成员给出正的 `radius` 和 `mass`。核对 `layout.notes`、`conflicts.overlaps` 与 `conflicts.blocked`。用 `fitPatternSize` 尝试扩大间距后仍需检查 `resolved`。见[批量轨道预测](../orbital-batch.md)。
+- **叠加动画**需要支持暂停、慢放和回看时，记录碰撞的模拟时刻，按 [drawAt](../impact-overlay.md) 传入当前模拟时间。独立播放也可传经过的秒数给 `overlay.draw(ctx, dt, view, reduced)`。需要镜头回弹时单独推进 `createImpactMotion()` 返回的时钟，只给场景施加变换。碎片可由 `createImpactRockPainter()` 按编号、种子与材质绘制。详见[撞击效果](../impact-overlay.md)与[碎片外观](../impact-rock.md)。
+- **发声**前用 `impactSoundSupported(context)` 检查宿主提供的音频上下文。实时播放用 `createImpactSound(context)`，离场时调用 `dispose()`。离线渲染与测量见[撞击声音](../impact-sound.md)。
+
+## 让手势改变地表
+
+```ts
+import {createAdvectedForces, type ForceGestureEvent} from '@dajiaohuang/orbcraft/simulation/forces'
+
+const event: ForceGestureEvent = {kind: 'uplift', lon: 12, lat: 41, radiusDeg: 8, strength: 1}
+const field = createAdvectedForces({width: 256, height: 128, radiusM: 6_371_008.8})
+if (field.apply(event)) field.step(1 / 60)
+console.log(field.sample(12, 41)?.heightDelta)
+```
+
+合成网格中心的抬升量为正。将[导航](interaction.md#view-navigation)发出的手势施加一次，随后按帧推进。用 `heightDelta` 叠加原始高程，按 `water` 判断干湿，按[回溯位移](../surface-transport.md)采样云层。撤销可用检查点，清除用 `field.reset()`。地表扰动直接生效，地球站与游戏都不画手势轨迹。只有独立示意动画才使用 `force-overlay`。早期预览包中的 `impactDelay`、`createForceTrails`、`TrailStyle` 已移到这个入口。
+
+远景用[轨道工具](#simulation-orbitalTools)计算每个目标的速度变化。地表和轨道的时间与长度单位不同，参数见[手势识别](../force-gesture.md)和[行星力](../planet-forces.md)。地表模型使用分过程时间缩放，适合交互实验。
+
+## 导入参考
+
+以下名称对应开发分支构建。大小写属于路径的一部分，尤其是 `orbitalTools` 与 `orbitalPatterns`。
+
+<a id="solar-catalog"></a>
+
+### `@dajiaohuang/orbcraft/solar/catalog`
+
+按包内编号或 NAIF 编号查询天体。用 `solarCatalogSources.stateGaps` 查缺失状态的原因。
+
+`solarBody(idOrNaif: string | number): SolarBody | undefined`
+
+**运行时**
+
+`SOLAR_G`、`solarBodies`、`solarBody`、`solarCatalogSources`、`solarState`
+
+**仅类型**
+
+`SolarBody`、`SolarField`、`SolarKind`、`SolarSourceId`、`SolarState`、`SolarValueSource`
+
+<a id="solar-surface"></a>
+
+### `@dajiaohuang/orbcraft/solar/surface`
+
+按清单读取整球贴图、独立云层、水面覆盖和高程，按字节数和摘要核验。`waterMask` 按宽度精确匹配。可选的[极区修正](../earth-water-display.md)只作用于显示。`earthForceWaters` 为经过核对的地形网格提供[通海分量和湖面](../earth-waters.md)。`saturnRingProfile` 使用卡西尼影像的径向色样，光学厚度只用于显示。
+
+`createSolarSurfaces(manifest: {version: number; bodies: readonly SolarSurface[]}, options: SolarSurfaceOptions)`
+
+<!-- exports:start -->
+
+<details><summary>展开 13 个导出名称</summary>
+
+**运行时**
+
+`createSolarSurfaces`、`earthForceWaters`、`readSolarWaterMask`、`saturnRingProfile`、`saturnRingSource`、`surfaceElevationGrid`
+
+**仅类型**
+
+`RingProfile`、`SolarElevation`、`SolarSurface`、`SolarSurfaceOptions`、`SolarWaterMask`、`SolarWaterReadOptions`、`SurfaceLayerInfo`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-orbitalTools"></a>
+
+### `@dajiaohuang/orbcraft/simulation/orbitalTools`
+
+选择坐标系、单位和时间步长。`orbitalStepLimit` 依据局部接近与轨道时间估计步长，不能保证长期误差。按笔画选取或布置天体时参见[手势路径](../gesture-path.md)。
+
+`orbitalUnits(metres: number, seconds: number, kilograms: number)`
+
+<!-- exports:start -->
+
+<details><summary>展开 51 个导出名称</summary>
+
+**运行时**
+
+`applyImpulses`、`brakeImpulse`、`circularPairVelocity`、`combineImpulses`、`distributedImpulse`、`dominantAttractor`、`dragImpulse`、`gesturePath`、`gesturePathLimits`、`orbitalBarycentre`
+
+`orbitalFieldLimits`、`orbitalFieldVelocity`、`orbitalFrame`、`orbitalStepBudget`、`orbitalStepLimit`、`orbitalUnits`、`pairVelocityImpulse`、`pointMassImpulse`、`rankineVortex`、`shellCapFraction`
+
+`shellImpulse`、`smoothWindow`、`spatialCircularLaunch`、`sweepImpulse`、`tetherImpulse`、`validOrbitalField`、`vortexImpulse`
+
+**仅类型**
+
+`BrakeImpulseOptions`、`CircularPairOptions`、`DistributedImpulseOptions`、`DragImpulseOptions`、`GestureAnalysis`、`GestureSample`、`GestureShape`、`ImpulseBody`、`ImpulseFlow`、`ImpulseOutcome`
+
+`ImpulsePlanarOption`、`ImpulseVector`、`MassState`、`OrbitalField`、`OrbitalFieldKind`、`OrbitalPosition`、`OrbitalVector`、`PointMassImpulseOptions`、`ShellImpulseOptions`、`SweepImpulseOptions`
+
+`TetherImpulseOptions`、`VelocityChange`、`VortexFlowOptions`、`VortexImpulseOptions`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-orbitalPatterns"></a>
+
+### `@dajiaohuang/orbcraft/simulation/orbitalPatterns`
+
+按成员顺序生成初始位置和速度。已有主星若可能与新成员重叠，应加入 `obstacles` 参与检查。
+
+`layoutPattern(spec: PatternSpec): PatternLayout`
+
+<details><summary>展开 23 个导出名称</summary>
+
+**运行时**
+
+`checkPattern`、`fitPatternSize`、`layoutPattern`、`MAX_PATTERN_MEMBERS`、`PATTERN_KINDS`、`patternConflicts`、`patternOrbits`、`patternParameters`、`patternRandom`
+
+**仅类型**
+
+`PatternCheck`、`PatternConflicts`、`PatternFit`、`PatternGuide`、`PatternKind`、`PatternLayout`、`PatternMember`、`PatternNote`、`PatternNoteCode`、`PatternObstacle`
+
+`PatternParameter`、`PatternPlacement`、`PatternPrimary`、`PatternSpec`
+
+</details>
+
+<a id="simulation-collisions"></a>
+
+### `@dajiaohuang/orbcraft/simulation/collisions`
+
+推进一段时间并收集接触事件。需要多条预测线时用 `predictTrajectories` 共用一次推进。
+
+`advanceCollisions(bodies: readonly OrbitalBody[], dt: number, options?: CollisionOptions): CollisionStep`
+
+**运行时**
+
+`advanceCollisions`、`circularLaunch`、`orbitalField`、`orbitalField3`、`predictTrajectories`、`predictTrajectory`
+
+**仅类型**
+
+`CollisionOptions`、`CollisionStep`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`TrajectoryPrediction`
+
+<a id="simulation-impact-camera"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-camera`
+
+给接触前的两球取景。`angle` 可选 `close`、`surface`、`chase`。投影结果可能为 `undefined`，绘制前先检查。
+
+`impactCamera(options: ImpactShot): OrbitalCamera`
+
+**运行时**
+
+`impactCamera`、`orbitalCamera`
+
+**仅类型**
+
+`ImpactAngle`、`ImpactShot`、`OrbitalCamera`、`PerspectiveSetup`、`ShotSphere`、`SphereLens`
+
+<a id="simulation-impact-motion"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-motion`
+
+`createImpactMotion` 推进镜头后坐与曝光。破壳和碎块跟随模拟时间，调用 `debris.sync(time)` 即可重绘暂停帧。`impactOrigins` 根据质量和接触位置估计碎块的来源。详见[时钟与归属](../impact-motion.md)。
+
+`impactResponse(hit: Pick<OrbitalImpact, 'kind' | 'speed' | 'normalSpeed'>, referenceSpeed: number, radius: number)`
+
+<!-- exports:start -->
+
+<details><summary>展开 19 个导出名称</summary>
+
+**运行时**
+
+`FRACTURE_FRONT`、`createImpactDebris`、`createImpactMotion`、`drawImpactEmbers`、`drawImpactLight`、`fractureLife`、`fragmentSeparation`、`impactDrift`、`impactOrigins`、`impactResponse`
+
+`impactTiming`
+
+**仅类型**
+
+`FracturePose`、`FragmentOrigin`、`HotFragment`、`ImpactCamera`、`ImpactImpulse`、`ImpactOrigins`、`OriginFragment`、`OriginParent`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-impact-overlay"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-overlay`
+
+收集世界坐标中的接触事件，绘制高光和粒子。`drawAt` 按模拟时刻重放，可传入[遮挡场景](../impact-visibility.md)裁切后方碎屑。切换场景时用 `clear()` 清空。
+
+`createImpactOverlay(options?: ImpactOverlayOptions): ImpactOverlay`
+
+<!-- exports:start -->
+
+**运行时**
+
+`IMPACT_LIMITS`、`createImpactOverlay`、`materialKind`
+
+**仅类型**
+
+`ImpactDepth`、`ImpactOverlay`、`ImpactOverlayOptions`、`ImpactOverlayStats`、`ImpactTiming`、`ImpactView`、`ImpactVisual`、`MaterialKind`
+
+<!-- exports:end -->
+
+<a id="simulation-impact-rock"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-rock`
+
+复用一个 Canvas 碎片绘制器。`draw(ctx, body, x, y, r, pose)` 的 `pose.angle` 用弧度，`pose.heat` 取 0 到 1。切换场景后可用 `clear()` 释放缓存。
+
+`createImpactRockPainter(options?: ImpactRockOptions): ImpactRockPainter`
+
+<!-- exports:start -->
+
+<details><summary>展开 37 个导出名称</summary>
+
+**运行时**
+
+`BEARINGS`、`LIT_LIMIT`、`RIM_MAX`、`RIM_MIN`、`SPRITE_PAD`、`createImpactRockPainter`、`createOcclusionScene`、`heatPixels`、`impactRockKernelStats`、`litPixels`
+
+`projectOcclusionPoint`、`releaseImpactRockKernel`、`rockField`、`rockLevel`、`rockLook`、`rockShape`、`shellTransmittance`、`traceVisibility`
+
+**仅类型**
+
+`FragmentVisibility`、`ImpactRockBody`、`ImpactRockOptions`、`ImpactRockPainter`、`ImpactRockPose`、`ImpactRockStats`、`OccludedFragment`、`OccludingSphere`、`OcclusionOptions`、`OcclusionProjection`
+
+`OcclusionScene`、`OcclusionStats`、`RockColours`、`RockFacet`、`RockField`、`RockLook`、`RockShape`、`ScreenRect`、`VisibilityLayer`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-impact-sound"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-sound`
+
+按种子生成可重放的声音方案。`planImpact` 只返回数据，`renderImpactSound` 生成离线样本。
+
+`planImpact(input: ImpactSoundInput, state?: ImpactPlanState): ImpactPlan`
+
+<details><summary>展开 17 个导出名称</summary>
+
+**运行时**
+
+`createImpactSound`、`impactSoundSupported`、`measureImpactSignal`、`planImpact`、`renderImpactSound`
+
+**仅类型**
+
+`ImpactKind`、`ImpactLayer`、`ImpactLayerType`、`ImpactMaterial`、`ImpactMeasure`、`ImpactPlan`、`ImpactPlanState`、`ImpactRenderOptions`、`ImpactResult`、`ImpactSoundEngine`
+
+`ImpactSoundInput`、`ImpactSoundOptions`
+
+</details>
+
+<a id="simulation-forces"></a>
+
+### `@dajiaohuang/orbcraft/simulation/forces`
+
+识别笔画、计算地表变化并生成轨迹。`createForceGesture` 读取 CSS 像素和单调递增的毫秒时间，`PlanetForces.step` 接受秒。
+
+`createPlanetForces(options: PlanetForcesOptions): PlanetForces`
+
+<!-- exports:start -->
+
+<details><summary>展开 73 个导出名称</summary>
+
+**运行时**
+
+`EARTH_RADIUS_M`、`PLANET_FORCE_TUNING`、`PLANET_MATERIALS`、`SURFACE_TRANSPORT_TUNING`、`WET_DEPTH_M`、`advectedLonLat`、`bulkDensity`、`createAdvectedForces`、`createForceChannel`、`createForceGesture`
+
+`createForceHistory`、`createForcePreview`、`createForcePublisher`、`createForceReader`、`createForceReplay`、`createForceTimeline`、`createPlanetForces`、`createSurfaceTransport`、`forceTransfers`、`formatForceProbe`
+
+`materialModel`、`readForceProbe`、`reduceForceBed`、`releaseSeismicKernel`、`releaseShallowWaterKernel`、`seismicKernelStats`、`serveForceChannel`、`shallowWaterKernelStats`、`surfaceGravity`、`surfaceTransportOf`
+
+`surfaceTransportOrigin`
+
+**仅类型**
+
+`AdvectedForces`、`AdvectedForcesOptions`、`CheckpointForces`、`ForceChannelOptions`、`ForceFrame`、`ForceGestureEvent`、`ForceGestureKind`、`ForceGestureMode`、`ForceGestureOptions`、`ForceGesturePoint`
+
+`ForceHistory`、`ForceHistoryFactory`、`ForceHistoryOptions`、`ForceHistoryRefusal`、`ForceHistoryStats`、`ForcePacket`、`ForceProbe`、`ForceReplay`、`ForceReplayOptions`、`ForceTimeline`
+
+`ForceTimelineMark`、`ForceTimelineOptions`、`HistorySolver`、`OceanSeeds`、`PlanetAir`、`PlanetForceEvent`、`PlanetForceKind`、`PlanetForceMotion`、`PlanetForceSample`、`PlanetForceTuning`
+
+`PlanetForces`、`PlanetForcesOptions`、`PlanetMaterial`、`PlanetMaterialModel`、`PlanetStorm`、`ReplayableForces`、`ShoreChange`、`SurfaceTransport`、`SurfaceTransportEngine`、`SurfaceTransportOptions`
+
+`SurfaceTransportTuning`、`WaterBasin`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-force-overlay"></a>
+
+### `@dajiaohuang/orbcraft/simulation/force-overlay`
+
+在当前投影上画可选的短时示意效果。将 `step` 与 `draw` 分开，重绘静止帧时只调用 `draw`。要显示水位、热量和地形的物理响应，请使用[力场与材质](../disc-field.md)。
+
+`createForceOverlay(options?: ForceOverlayOptions): ForceOverlay`
+
+<!-- exports:start -->
+
+**运行时**
+
+`createForceOverlay`、`createForceTrails`、`impactDelay`
+
+**仅类型**
+
+`ForceOverlay`、`ForceOverlayContext`、`ForceOverlayOptions`、`ForceOverlayProjection`、`TrailStyle`
+
+<!-- exports:end -->

@@ -19,6 +19,37 @@ console.log(decodeTerrainPixel(128, 0, 0, 'terrarium'))
 | Shapefile 或分隔文本 | 对照原始字段检查坐标系、记录数和空字段。 |
 | TopoJSON | 用相邻两个面检查共享弧的方向，只画一次内部边。 |
 
+<a id="data-windows"></a>
+
+## 按窗口读取高程、水位与影像（next）
+
+三个入口都只取当前窗口需要的数据，不复制整个数据集。数据、清单、版权与垂直基准由调用方提供，库里不带任何数据文件。
+
+下面先不联网，用一个固定的 Int16 载荷核对水位平面的存储方式。海拔 10 与 -5 米，水位超出高程的量是 0 与 5 米。
+
+```ts
+import {decodeHydroPlanes, HYDRO_UNREACHED} from '@dajiaohuang/orbcraft/data/hydro-tiles'
+
+const payload = new Uint8Array(Int16Array.of(10, -5, 0, 5).buffer)
+console.log(decodeHydroPlanes(payload, 2, {spillPlane: 'excess', nodata: -32768, unreached: HYDRO_UNREACHED}))
+```
+
+应得到 `heights: [10, -5]` 和 `spill: [10, 0]`。载荷是小端 Int16，先放高程再放水位，示例在小端机器上构造它。清单把水位平面写成绝对值还是超出高程的量，读错会得到看似合理的错误水位，所以清单自相矛盾时 `parseHydroManifest` 抛出 `HydroManifestError`。
+
+- **水位瓦片**。`createHydroTiles({baseUrl})` 读取全球、像元居中、`宽 = 2 × 高` 的瓦片目录，`window([west, south, east, north], signal)` 返回原生像元的高程与水位窗口，没有重采样。默认单边最多 28°。同步的 `sample(lon, lat)` 只读已缓存的瓦片或概览，没有时返回 `undefined`。跨日界线时东边界可以大于 180。窗口整体失败则整体拒绝，不返回部分数据。瓦片只检查大小与结构，哈希要在构建或部署时核对。水位含义见[海水连通](../ocean-spill.md)，读取器的格式、重试和内存见[水位瓦片](../hydro-tiles.md)。
+- **地形窗口**。`createReliefWindow({layers})` 把基底到顶层的 COG 或 GeoTIFF 图层合成一个小窗口。每个像元取包含其中心的源样本，不插值。默认最多 3° 和 1024 格。404 与 410 视为该瓦片不存在，其他失败进入 `failures`，缺值为 `NaN`，离线时返回空窗口而不是抛出。需要可选的 `geotiff` 依赖。边界、回退与服务器范围头见[地形窗口](../relief-window.md)。
+- **影像窗口**。`planImageWindow` 不联网，只算出用哪一层和哪些瓦片。
+
+```ts
+import {planImageWindow} from '@dajiaohuang/orbcraft/data/image-window'
+
+const pyramid = {tilePixels: 512, level0Degrees: 180, maxLevel: 6}
+const plan = planImageWindow(pyramid, [100, 20, 110, 30], 512, 512)
+console.log(plan.level, plan.tiles.length, Math.round(plan.metres))
+```
+
+应输出 `5 9 1223`，即第 5 层、9 张瓦片、南北向样本间距约 1223 米。金字塔从 180°W、90°N 起，行向南、列向东。每个窗口默认最多 25 张瓦片，更多时先取较粗的一层，仍超出则抛出 `ImageWindowError('range')`。`createImageWindowLoader(source)` 按这个计划取瓦片，把它们拼成一块 RGBA 窗口。没有数据的像素（缺瓦片、填充色、请求失败）保持完全透明，`coverage` 给出有数据的比例。默认的解码器依赖浏览器的 `createImageBitmap`，在 Node 里传入自己的 `decode`。默认并发 4、缓存 48 MiB、每 60 秒最多 100 个网络请求，缓存命中不计入。取样默认每约 4 毫秒让出主线程。传 `signal` 可中止过时的窗口，后续视图可以复用已解码的瓦片。详见[跨瓦片影像取样与取消](../image-window.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -48,6 +79,18 @@ import { openCog, type CogTiff } from '@dajiaohuang/orbcraft/data'
 
 const tiff: CogTiff = await openCog(url)
 ```
+
+<a id="data-source-link"></a>
+
+### `@dajiaohuang/orbcraft/data/source-link`
+
+批量写入出处时，`compactSourceLink('https://www.wikidata.org/entity/Q2')` 得到 `wd:Q2`。展示或导出前用 `expandSourceLink` 还原。两者只处理匹配的 Wikidata、Wikipedia、DOI、PubMed 和 PBDB 前缀，保留大小写、百分号编码和片段。其他链接原样通过，展示前由宿主检查允许的协议。
+
+`compactSourceLink(value: string): string`
+
+**运行时**
+
+`compactSourceLink`、`expandSourceLink`
 
 <a id="data-geotiff"></a>
 
@@ -189,8 +232,68 @@ const tiff: CogTiff = await openCog(url)
 
 `ContourArea`、`ContourBand`、`ContourLines`
 
+<a id="data-hydro-tiles"></a>
+
+### `@dajiaohuang/orbcraft/data/hydro-tiles`
+
+读取分块的全球高程与海水连通水位，按窗口给出原生像元。清单自相矛盾或字节与清单不符会拒绝，不会解错后继续。
+
+`createHydroTiles(options: HydroTilesOptions): HydroTiles`
+
+<details><summary>展开 19 个导出名称</summary>
+
+**运行时**
+
+`createHydroTiles`、`decodeHydroPlanes`、`fetchHydroManifest`、`HYDRO_NODATA`、`HYDRO_UNREACHED`、`HydroDataError`、`HydroHttpError`、`HydroManifestError`、`HydroTiles`、`parseHydroManifest`
+
+**仅类型**
+
+`HydroBounds`、`HydroDiagnostics`、`HydroGrid`、`HydroManifestFetchOptions`、`HydroOverviewGrid`、`HydroSample`、`HydroSpillPlane`、`HydroTilesOptions`、`HydroWindow`
+
+</details>
+
+<a id="data-relief-window"></a>
+
+### `@dajiaohuang/orbcraft/data/relief-window`
+
+把多层 COG 或 GeoTIFF 合成小窗口，记录每个像元来自哪一层及其垂直基准。需要可选的 `geotiff` 依赖，离线时返回空窗口并列出失败。
+
+`createReliefWindow(options: ReliefWindowOptions): ReliefWindow`
+
+**运行时**
+
+`createReliefWindow`、`gridTiles`、`RELIEF_MISSING`、`ReliefTileAbsent`、`revealRangeHeaders`
+
+**仅类型**
+
+`ReliefBounds`、`ReliefLayer`、`ReliefTile`、`ReliefWindow`、`ReliefWindowFailure`、`ReliefWindowOptions`、`ReliefWindowResult`、`ReliefWindowSource`
+
+<a id="data-image-window"></a>
+
+### `@dajiaohuang/orbcraft/data/image-window`
+
+从等经纬瓦片金字塔取视口影像，重采样为一块北在上的 RGBA 窗口。请求数、并发和缓存都有上限，没有数据的像素保持透明。
+
+`createImageWindowLoader(source: ImageWindowSource, options?: ImageWindowLoaderOptions): ImageWindowLoader`
+
+<details><summary>展开 18 个导出名称</summary>
+
+**运行时**
+
+`createImageWindowLoader`、`ImageWindowError`、`imageWindowTileKey`、`imageWindowToCanvas`、`METRES_PER_DEGREE`、`planImageWindow`、`resampleImageWindow`
+
+**仅类型**
+
+`GeographicPyramid`、`ImageWindowBounds`、`ImageWindowErrorCode`、`ImageWindowLoader`、`ImageWindowLoaderOptions`、`ImageWindowPlan`、`ImageWindowRequest`、`ImageWindowResult`、`ImageWindowSource`、`ImageWindowTile`
+
+`TilePixels`
+
+</details>
+
 ## 专题与历史资料
 
 - [选择格式适配器](../adapters.md)
 - [点数据导出与辅助图层](../misc-apis.md)
 - [点格式与三轴参数](../writers-triaxial-0155.md)
+- [水位瓦片的格式与失败处理（next）](../hydro-tiles.md)
+- [地形窗口的输出约定（next）](../relief-window.md)

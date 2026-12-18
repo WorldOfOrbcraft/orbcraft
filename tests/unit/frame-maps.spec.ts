@@ -86,11 +86,11 @@ describe('maps whose formula is known', () => {
       }
       expect(bad).toBe(0)
     }
-    // The orthographic frame is d3's formula; those of the four azimuthal maps of the catalogue are the library's own,
-    // written on geoProjection (src/projections/azimuthal.ts), and give d3's numbers to the bit.
+    // A frame and its projection use the same D3 raw function, including its inverse.
     const framed4 = frames.filter(frame => frame.shape === 'azimuthal').map(frame => frame.raw)
     const d3s = [geoOrthographicRaw, geoStereographicRaw, geoAzimuthalEqualAreaRaw, geoAzimuthalEquidistantRaw, geoGnomonicRaw]
-    expect(framed4[0]).toBe(geoOrthographicRaw)
+    expect(framed4).toHaveLength(d3s.length)
+    for (const [i, raw] of framed4.entries()) expect(raw).toBe(d3s[i])
     for (const [i, raw] of framed4.entries()) {
       let differ = 0
       for (let j = 0; j < 20000; j++) {

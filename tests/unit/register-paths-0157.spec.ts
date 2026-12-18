@@ -39,7 +39,16 @@ describe('registering a map loaded on demand: register() or registerProjection(d
     expect(shared.lazy).toHaveLength(ids.length)
     // register(): each lazy chunk checks and sets its own id; the first chunk has no registration. Since 0.15.9 (#59,
     // #64) a production build throws the id alone: the message is written for development only.
-    for (const chunk of own.lazy) expect(chunk.code).toMatch(/throw Error\(["'`][a-z0-9-]+["'`]\)/)
+    for (const chunk of own.lazy) {
+      const id = /throw Error\(([^)]+)\)/.exec(chunk.code)?.[1]
+      expect(id).toBeDefined()
+      // The shared operation can leave the id in a local rather than
+      // fold it into a literal. It must still throw only this map's id.
+      if (id && /^[a-zA-Z_$][\w$]*$/.test(id)) {
+        const definitions = [...chunk.code.matchAll(/(?:let |var |const |,)([\w$]+)=[\w$]+\.id\b/g)]
+        expect(definitions.map(m => m[1])).toContain(id)
+      } else expect(id).toMatch(/^["'\x60][a-z0-9-]+["'\x60]$/)
+    }
     for (const chunk of [...own.lazy, own.entry, ...shared.lazy, shared.entry]) expect(chunk!.code).not.toContain('already registered')
     // registerProjection(definition): the check once, in the first chunk; the lazy chunks hold their definitions only.
     for (const chunk of shared.lazy) expect(chunk.code).not.toContain('throw')

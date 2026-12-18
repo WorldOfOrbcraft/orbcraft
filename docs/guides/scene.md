@@ -17,6 +17,12 @@ console.log(surface.length())
 
 先在可见容器挂载引擎，再更新 `setCamera` 和受支持的 `setVectors`。程序化表面会拒绝可见矢量，需另行绘制。卸载时调用 `dispose()`，并停止宿主自己启动的循环。详见[依赖与兼容约定](../integration-contract.md)。
 
+<a id="surface-image"></a>
+
+## 给行星换上整球影像（next）
+
+已有 `PlanetObject` 时，把解码完成的 `SurfaceImageSource` 传给 `planet.setSurfaceImage(image)`。图像须为宽高比 2:1 的等经纬图，北行在前，首列从西经 180° 起。可用[太阳系表面读取器](dynamics.md#solar-surface)按天体编号取图。图片仍在使用时保持源对象有效，恢复图形上下文时要重新上传。清除贴图用 `planet.setSurfaceImage(null)`，之后再释放由宿主持有的位图。见[像元位置、接缝与颜色](../surface-image.md)。
+
 <a id="three-surface-projection"></a>
 
 ## 表面点的屏幕位置与遮挡（next）
@@ -106,21 +112,23 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 ### `@dajiaohuang/orbcraft/three`
 
+用 `createEclipseField` 和 `PlanetObject.setEclipse` 给观测球面添加其他天体投下的本影和半影。用 `eclipseVisibility` 读取指定点的太阳可见比例。位置以受光体为原点，详见[天体遮光](../eclipse.md)。
+
 组合使用行星、恒星和大气的 Three 场景。宿主提供兼容的 three 并管理渲染循环。next 起增加表面点投影 `createSurfaceProjector` 与 `projectSurfacePoint`。
 
 `createAtmosphere(color?: string, thickness?: number): THREE.Mesh`
 
-<details><summary>展开 21 个导出名称</summary>
+<details><summary>展开 29 个导出名称</summary>
 
 **运行时**
 
-`applyCamera`、`createAtmosphere`、`createLocalModel`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）、`createStellarObject`、`createSurfaceProjector`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
+`applyCamera`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）、`createStellarObject`、`createSurfaceProjector`、`eclipseVisibility`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
 
 `unitPosition`
 
 **仅类型**
 
-`LocalModelRecipe`、`StellarObjectRecipe`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`
+`LocalModelRecipe`、`StellarObjectRecipe`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`
 
 </details>
 
@@ -128,17 +136,19 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 ### `@dajiaohuang/orbcraft/three/planet`
 
-将球面经纬度转换为单位向量，控制行星对象与相机。场景比例由宿主指定。next 起这个入口也导出表面点投影。
+用 `createEclipseField` 和 `PlanetObject.setEclipse` 给观测球面添加其他天体投下的本影和半影。用 `eclipseVisibility` 读取指定点的太阳可见比例。位置以受光体为原点，详见[天体遮光](../eclipse.md)。
+
+将球面经纬度转换为单位向量，控制行星对象与相机。场景比例由宿主指定。传给 `setReferenceAxes` 的三个半轴依次朝向本初子午线赤道、东经 90° 赤道和北极。`setCloudImage` 与 `setSurfaceImage` 可分别加载和清除。
 
 `unitPosition([lon, lat]: LonLat): THREE.Vector3`
 
 **运行时**
 
-`applyCamera`、`createSurfaceProjector`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`unitPosition`
+`applyCamera`、`createEclipseField`、`createPlanetRings`、`createSurfaceProjector`、`eclipseVisibility`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`unitPosition`
 
 **仅类型**
 
-`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
+`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
 
 <a id="three-stellar"></a>
 

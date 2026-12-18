@@ -1,8 +1,8 @@
 // Kavrayskiy VII alone: the entry `@dajiaohuang/orbcraft/projections/kavrayskiy-7`.
 import {geoKavrayskiy7, geoKavrayskiy7Raw} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 
 /** The formula by which the view culling knows the map (`ProjectionFrame`): d3-geo-projection's own, since 0.18.0 (docs/proj-0180.md). */
 export const kavrayskiy7Frame: ProjectionFrame = {shape: 'pseudocylindrical', raw: geoKavrayskiy7Raw}
@@ -18,13 +18,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'kavrayskiy-7' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('kavrayskiy-7')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection kavrayskiy-7 is already registered' : 'kavrayskiy-7')
-  registered.set('kavrayskiy-7', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

@@ -101,6 +101,21 @@ import {NameCard} from '@dajiaohuang/orbcraft/react/model'
 
 这些属性的规则、取舍和测试范围见[地图控件说明](../mapcontrols-028.md)。浏览器测试 `tests/browser/shell-028.spec.ts` 覆盖静态、角落和锚点三种卡片位置。深色模式、强制颜色和从右到左排版没有测试。
 
+## 从地图打开古地理图集（next）
+
+```tsx
+import {PaleoButton} from '@dajiaohuang/orbcraft/react/map-ui'
+
+export function AtlasControl() {
+  return <PaleoButton baseUrl="/packs/paleo/" lang="zh"
+    onPick={({frame, waterOffset}) => console.log(frame, waterOffset)}>
+    对照古地形
+  </PaleoButton>
+}
+```
+
+按钮在点击后加载图集，卸载时中止请求。省略 `onPick` 可只供浏览。应用决定如何处理选中的帧和以米为单位的水位偏移。数据布局和工作线程入口见[图集接入](terrain.md#open-paleo)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
@@ -231,11 +246,11 @@ import {NameCard} from '@dajiaohuang/orbcraft/react/model'
 
 `zoomStepAmount(direction: 1 | -1, step: number, factor?: boolean | number): number`
 
-<details><summary>展开 30 个导出名称</summary>
+<details><summary>展开 32 个导出名称</summary>
 
 **运行时**
 
-`Drawer`、`FullscreenButton`、`LayerToggles`、`Legend`、`MapButton`、`MapCard`、`MapToolbar`、`ProjectionSelect`、`ScaleBar`、`Swatch`
+`Drawer`、`FullscreenButton`、`LayerToggles`、`Legend`、`MapButton`、`MapCard`、`MapToolbar`、`PaleoButton`、`ProjectionSelect`、`ScaleBar`、`Swatch`
 
 `ZoomControls`、`zoomStepAmount`
 
@@ -243,7 +258,7 @@ import {NameCard} from '@dajiaohuang/orbcraft/react/model'
 
 `DrawerProps`、`FullscreenButtonProps`、`FullscreenTarget`、`LayerToggle`、`LayerTogglesProps`、`LegendItem`、`LegendProps`、`MapButtonProps`、`MapCardProps`、`MapToolbarProps`
 
-`ProjectionOption`、`ProjectionSelectLabels`、`ProjectionSelectProps`、`ScaleBarProps`、`ScaleBarValue`、`ZoomControlsProps`、`ZoomLabels`、`ZoomTarget`
+`PaleoButtonProps`、`ProjectionOption`、`ProjectionSelectLabels`、`ProjectionSelectProps`、`ScaleBarProps`、`ScaleBarValue`、`ZoomControlsProps`、`ZoomLabels`、`ZoomTarget`
 
 </details>
 

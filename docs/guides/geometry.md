@@ -27,6 +27,20 @@ const reach = hexReach(grid, { gx: 0, gy: 0 }, { maxCost: 12, maxVisited: 10_000
 console.log(reach.status, reach.cost({ gx: 1, gy: 0 }))
 ```
 
+## 检查拼装体能否整体移动（next）
+
+```ts
+import {hexLattice} from '@dajiaohuang/orbcraft/content/hex'
+import {createHexAssembly} from '@dajiaohuang/orbcraft/content/hexAssembly'
+
+const grid = hexLattice({offset: 'odd-r', size: 1})
+const assembly = createHexAssembly(grid, {weight: () => 1, radius: () => 1})
+const cells = [{gx: 0, gy: 0}, {gx: 1, gy: 0}]
+console.log(assembly.connected(cells), assembly.openSlots(cells).length, assembly.layout(cells).mass)
+```
+
+两个格子共用一条边，得到 `true 8 2`。空列表和重复格号都无法通过连通检查。拖动时复用拼装体和原数组，`layout` 按输入顺序返回相对质心的偏移量，旋转与缩放可复用 `createHexAssemblyTransform`，角度用弧度。见[六角格拼装与缓存](../hex-assembly.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -44,6 +58,22 @@ console.log(reach.status, reach.cost({ gx: 1, gy: 0 }))
 **仅类型**
 
 `Hex`、`HexOptions`、`HexReach`、`HexReachCell`、`HexReachOptions`、`HexRouteOptions`、`HexRouteResult`
+
+<a id="content-hexAssembly"></a>
+
+### `@dajiaohuang/orbcraft/content/hexAssembly`
+
+对已有格网检查边邻接、可放位置和连通性。每格的权重与半径须为正的有限数，两个读取函数都应无副作用。
+
+`createHexAssembly<T extends Hex>(grid: Grid, options: HexAssemblyOptions<T>)`
+
+**运行时**
+
+`createHexAssembly`、`createHexAssemblyTransform`
+
+**仅类型**
+
+`HexAssemblyLayout`、`HexAssemblyOptions`
 
 <a id="content-seeds"></a>
 

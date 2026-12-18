@@ -116,7 +116,9 @@ export function paint(out: Uint8Array, i: number, name: BuiltinPalette, elevatio
   const t = Math.max(0, Math.min(1, (elevation - stops[k-1]) / (stops[k] - stops[k-1])))
   for (let c = 0; c < 3; c++) {
     const shift = 16 - 8*c
-    out[i+c] = ((palette[k-1] >> shift) & 255) * (1-t) + ((palette[k] >> shift) & 255) * t
+    const a = (palette[k-1] >> shift) & 255, b = (palette[k] >> shift) & 255
+    // Keep constant channels exact before conversion to an unsigned byte.
+    out[i+c] = a + (b - a) * t
   }
 }
 const scratch = new Uint8Array(3)

@@ -34,7 +34,7 @@ test('fast defaults, complete scene and a short summary', () => {
   expect(first.summary).toEqual({data: 'illustrative', source: 'value-noise', topology: 'canonical', valid: true,
     vertices: 2+64*31, faces: 2*64*31, missingSamples: 0, extentM: expect.any(Number),
     segments: 64, width: 512, height: 512, frames: 240, reused: false})
-  expect(Object.keys(first.files).sort()).toEqual(['glb','height','mp4','obj','png','quad','stl'])
+  expect(Object.keys(first.files).sort()).toEqual(['albedo','animated','glb','height','mp4','normal','obj','orm','pbr','png','print','quad','stl','storyboard','svg','unity','unreal','webm'])
   // The returned scene replays without the agent defaults.
   expect(JSON.stringify(first.scene)).not.toContain('Float')
 })
@@ -115,11 +115,15 @@ test('previews are 256-scale PNG on the same mesh', async () => {
 test('exports write the requested files at host paths and never overwrite', async () => {
   const small = await preparePlanet({seed: 31, segments: 16, width: 64, height: 48, fps: 4, seconds: .5})
   const out: Record<string, Record<string, unknown>> = {}
-  for (const format of ['png','quad','glb','obj','stl','height']) {
+  for (const format of ['png','svg','quad','glb','obj','stl','height']) {
     const path = join(dir, small.files[format])
     out[format] = (await small.write(format, path)) as Record<string, unknown>
     expect(out[format]).toMatchObject({format, file: small.files[format], bytes: readFileSync(path).length})
   }
+  const svg = readFileSync(join(dir,'planet.svg'),'utf8')
+  expect(svg).toContain('<svg')
+  expect(svg).toContain('id="terrain"')
+  expect(svg).not.toContain('<image')
   expect(pngSize(readFileSync(join(dir, 'planet.png')))).toEqual([64, 48])
   expect(pngSize(readFileSync(join(dir, 'quad.png')))).toEqual([48, 48])
   expect(readFileSync(join(dir, 'planet.glb')).readUInt32LE(0)).toBe(0x46546c67)
@@ -128,7 +132,7 @@ test('exports write the requested files at host paths and never overwrite', asyn
   expect(out.height).toMatchObject({width: 17, height: 9, noData: 0})
   expect(pngSize(readFileSync(join(dir, 'height.png')))).toEqual([17, 9])
   await expect(small.write('png', join(dir, 'planet.png'))).rejects.toThrow()
-  await expect(small.write('webm', join(dir, 'x.webm'))).rejects.toBeInstanceOf(AgentFault)
+  await expect(small.write('unknown', join(dir, 'x.unknown'))).rejects.toBeInstanceOf(AgentFault)
   if (spawnSync('ffmpeg', ['-version']).status === 0) {
     expect(await small.write('mp4', join(dir, 'planet.mp4'))).toMatchObject({format: 'mp4', encoder: 'libx264', frames: 2})
     expect(readFileSync(join(dir, 'planet.mp4')).subarray(4, 8).toString()).toBe('ftyp')

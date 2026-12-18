@@ -89,7 +89,7 @@ describe('#18 the star and the guides on ellipsoids and triaxial bodies', () => 
 describe('body presets from pck00011', () => {
   test('every preset: positive radii a ≥ b ≥ c in metres, source pck00011, found by id and by NAIF ID, frozen', () => {
     const all = bodyPresets()
-    expect(all.length).toBe(38)
+    expect(all.length).toBe(95)
     for (const body of all) {
       expect(body.source).toBe('pck00011')
       const [a, b, c] = body.radii
@@ -108,7 +108,7 @@ describe('body presets from pck00011', () => {
       expect(Math.abs(volumetricRadius(bodyPreset(id)!) / 1000 - mean)).toBeLessThan(tol)
     }
   })
-  const kernel = 'D:/repo/solar/src/data/pck00011.tpc'
+  const kernel = 'D:/repo/solar-clean/src/data/pck00011.tpc'
   test.skipIf(!existsSync(kernel))('each row equals the BODYnnn_RADII of the kernel\'s data blocks (when a copy of pck00011.tpc is at hand)', () => {
     const bytes = readFileSync(kernel)
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(PCK00011.sha256)

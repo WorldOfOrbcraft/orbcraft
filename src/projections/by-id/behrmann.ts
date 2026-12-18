@@ -1,7 +1,7 @@
 // Behrmann (equal-area cylindrical, 30°) alone: the entry `@dajiaohuang/orbcraft/projections/behrmann`.
 import {geoCylindricalEqualArea} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
+import {registerEntry} from '../../core/projectionRegistry'
 
 // measureUnitBounds(create) to 11 significant digits, outward: a unit test measures it again.
 const bounds: UnitBounds = [[-2.7206990464, -1.1547005384], [2.7206990464, 1.1547005384]]
@@ -14,12 +14,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'behrmann' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('behrmann')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection behrmann is already registered' : 'behrmann')
-  registered.set('behrmann', definition)
-  forgetRange()
-}
+export function register(): void {registerEntry(definition)}

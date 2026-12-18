@@ -64,3 +64,19 @@ impl<T: Copy + Into<f64>> Grid<'_, T> {
         self.bilinear(x, y)
     }
 }
+
+/// Periodic power-of-two square within a packed mip chain. Unlike a geographic
+/// Grid, both axes wrap and all texels are defined. Use the difference form
+/// of the interpolant to match the procedural texture evaluator in TypeScript.
+#[inline(always)]
+pub fn periodic_tile(data: &[f32], offset: usize, side: i32, x: f64, y: f64) -> f64 {
+    debug_assert!(side > 0 && (side & (side - 1)) == 0);
+    let (xf, yf) = (x.floor(), y.floor());
+    let (tx, ty, mask) = (x - xf, y - yf, side - 1);
+    let (x0, x1) = ((xf as i32 & mask) as usize, ((xf + 1.) as i32 & mask) as usize);
+    let row = |p: f64| offset + (p as i32 & mask) as usize * side as usize;
+    let (y0, y1) = (row(yf), row(yf + 1.));
+    let (a, b) = (data[y0 + x0] as f64, data[y0 + x1] as f64);
+    let (c, d) = (data[y1 + x0] as f64, data[y1 + x1] as f64);
+    a + (b - a) * tx + (c - a + (a - b - c + d) * tx) * ty
+}

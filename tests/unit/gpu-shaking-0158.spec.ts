@@ -29,9 +29,15 @@ async function bundle(code: string, splitting = false) {
 }
 const holds = (text: string) => Object.keys(marks).filter(id => text.includes(marks[id as keyof typeof marks]))
 
-test('every mark is in its own module and in no other', () => {
+test('every mark is in its own module and in no other', async () => {
   for (const id of Object.keys(marks)) expect(holds(readFileSync(entry(`./gpu/${id}`), 'utf8'))).toEqual([id])
-  expect(Object.keys(pkg.exports).filter(name => name.startsWith('./gpu/')).map(name => name.slice(6)).sort()).toEqual(Object.keys(marks).sort())
+  const composites = ['planet-discs','surface-tiles','eclipse-map']
+  expect(Object.keys(pkg.exports).filter(name => name.startsWith('./gpu/')).map(name => name.slice(6)).sort()).toEqual([...Object.keys(marks),...composites].sort())
+  for (const id of composites) {
+    const [output] = await bundle(`export * from ${JSON.stringify(entry('./gpu/' + id))}\n`)
+    expect(holds(output.text)).toEqual([])
+    if(id==='eclipse-map')expect(output.text).not.toMatch(/WebAssembly|createShader|#version 300 es/)
+  }
 })
 
 describe('a page carries the GLSL of the maps it imports, and no other', () => {
@@ -47,6 +53,11 @@ describe('a page carries the GLSL of the maps it imports, and no other', () => {
     const [output] = await bundle(`export {${symbols.join(', ')}} from ${JSON.stringify(entry('./gpu'))}\n`)
     expect(holds(output.text)).toEqual([])
   })
+  test('discs drawn from a supplied image or a force view carry no embedded wasm', async () => {
+    const [output] = await bundle(`export {drawPlanetCanvas, createPlanetDiscs} from ${JSON.stringify(entry('./gpu/planet-discs'))}\n`)
+    expect(output.text).not.toContain('AGFzbQE')
+    expect(output.text).not.toContain('WebAssembly.Module')
+  })
   test('/gpu loadGlslInverse: each in a chunk of its own, none in the page\'s', async () => {
     const outputs = await bundle(`export {loadGlslInverse} from ${JSON.stringify(entry('./gpu'))}\n`, true)
     expect(holds(outputs.filter(output => output.kind === 'entry-point').map(output => output.text).join(''))).toEqual([])
@@ -55,14 +66,31 @@ describe('a page carries the GLSL of the maps it imports, and no other', () => {
   })
 })
 
-test('no other entry of the package reaches /gpu, and /gpu reaches no projection code and no d3', () => {
+test('only the atlas globe imports a GPU projection, shared image helpers stay isolated, and /gpu reaches no d3', () => {
   const dist = join(root, 'dist'), files: string[] = []
   const walk = (dir: string) => {for (const name of readdirSync(dir)) {const path = join(dir, name); statSync(path).isDirectory() ? walk(path) : path.endsWith('.js') && files.push(path)}}
   walk(dist)
   const named = (path: string) => relative(dist, path).replaceAll('\\', '/')
-  const reaching = files.filter(file => !named(file).startsWith('gpu') && /["'][./]+(?:gpu\.js|gpu\/)/.test(readFileSync(file, 'utf8')))
-  expect(reaching.map(named)).toEqual([])
-  // Check the transitive closure. The raster renderer reuses the context helpers in viewport.
+  const reaching = files.filter(file => !named(file).startsWith('gpu')).flatMap(file =>
+    [...readFileSync(file, 'utf8').matchAll(/["'][./]+(gpu(?:\.js|\/[^"']+))["']/g)].map(m => [named(file), m[1]]))
+  expect(reaching.sort()).toEqual([
+    ['paleo/globe.js', 'gpu/by-id/orthographic.js'], ['paleo/globe.js', 'gpu/layers.js'],
+    ['solar-surface.js', 'gpu/surfaceImage.js'],
+    ['three-planet.js', 'gpu/eclipse.js'], ['three.js', 'gpu/eclipse.js'],
+    ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/eclipse.js'], ['three/material.js', 'gpu/ringProfile.js'],
+    ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
+    ['three/surfaceImage.js', 'gpu/surfaceImage.js'],
+  ])
+  // The shared helpers are pure geometry, shader strings and texture descriptions.
+  // Keep even transitive imports of these adapters isolated from the rest of /gpu.
+  const allowed = new Set(['gpu/surfaceImage.js','gpu/globeSampler.js','gpu/cloudImage.js','gpu/ringProfile.js','gpu/eclipse.js'])
+  for (const helper of allowed) {
+    for (const [, spec] of readFileSync(join(dist,helper),'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
+      expect(allowed.has(named(join(dist,dirname(helper),spec)))).toBe(true)
+    }
+  }
+  // The only native kernel reachable is the optional slope encoder. The field
+  // view shares spherical math but must not pull in atmospheric or water solvers.
   const reachable = new Set(files.filter(file => named(file).startsWith('gpu')))
   for (const file of reachable) {
     for (const [, path] of readFileSync(file, 'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
@@ -71,5 +99,10 @@ test('no other entry of the package reaches /gpu, and /gpu reaches no projection
     }
   }
   expect([...reachable].map(named).filter(path => !path.startsWith('gpu') && !path.endsWith('_rolldown_dynamic_import_helper.js')).sort())
-    .toEqual(['core/types.js', 'view/viewport.js'])
+    .toEqual([
+      'core/angles.js', 'core/centreIndices.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
+      'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js',
+      'simulation/forceGrid.js', 'simulation/fractureFront.js', 'simulation/planetForces/thermalScale.js',
+      'terrain/hillshade.js', 'view/viewport.js',
+    ])
 })

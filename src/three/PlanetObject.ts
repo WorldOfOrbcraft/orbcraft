@@ -1,3 +1,5 @@
+import type {EclipseField} from '../gpu/eclipse'
+export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBody, type DistantSun} from '../gpu/eclipse'
 import * as THREE from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
@@ -9,11 +11,13 @@ import type {ElevationGrid} from '../terrain/grid'
 import {sampleElevation} from '../terrain/grid'
 import {cubeDirection, nodeId, selectCubeLod, type CubeNode} from '../terrain/lod'
 import {createSurfaceMaterial} from './material'
+import type {SurfaceImageSource} from './surfaceImage'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
 import type {SurfacePointOptions} from './surfaceProjection'
 export {createSurfaceProjector, projectSurfacePoint} from './surfaceProjection'
 export type {SurfaceOcclusion, SurfacePointOptions, SurfaceProjector, SurfaceProjectorOptions, SurfaceScreenPoint, SurfaceViewport} from './surfaceProjection'
 export type {SurfaceTerrainStyle} from './material'
+export type {SurfaceImageSource} from './surfaceImage'
 
 export function unitPosition([lon, lat]: LonLat): THREE.Vector3 {const r = RAD; return new THREE.Vector3(Math.cos(lat * r) * Math.sin(lon * r), Math.sin(lat * r), Math.cos(lat * r) * Math.cos(lon * r))}
 export function positionLonLat(position: THREE.Vector3): LonLat {const p = position.clone().normalize(); return [Math.atan2(p.x, p.z) * 180 / Math.PI, Math.asin(THREE.MathUtils.clamp(p.y, -1, 1)) * 180 / Math.PI]}
@@ -114,6 +118,7 @@ export class PlanetObject extends THREE.Group {
   private chunks = new Map<string, THREE.Mesh>()
   private lastLod?: number[]
   private terrain?: ElevationGrid
+  private minAxis = 1
   private vectorLayers: readonly VectorLayer[] = []
   private lodMode: 'sphere' | 'quadtree' = 'sphere'
   private selected: MapSelection | null = null
@@ -133,9 +138,80 @@ export class PlanetObject extends THREE.Group {
     this.sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), this.surface.material)
     this.add(this.sphere, this.vectors); this.surface.setTerrain(undefined, planet.radiusM)
   }
+  /**
+   * Radial reference ellipsoid. Supply body-fixed axes (0° E, 90° E, north)
+   * divided by planet.radiusM, the longest semiaxis. Pass null for a sphere.
+   * Input latitude remains planetocentric. Use only heights relative to this
+   * reference figure, never heights that already include its flattening.
+   */
+  setReferenceAxes(axes: readonly [number, number, number] | null) {
+    const [a,b,c] = axes ?? [1,1,1]
+    if (!(a > .2 && b > .2 && c > .2 && Math.max(a,b,c) === 1))
+      throw new RangeError('Reference semiaxis ratios must exceed 0.2 and have maximum 1')
+    const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
+    if (q.x === 1/(b*b) && q.y === 1/(c*c) && q.z === 1/(a*a)) return this
+    q.set(1/(b*b), 1/(c*c), 1/(a*a))
+    this.minAxis = Math.min(a,b,c)
+    this.vertexRadii = undefined
+    this.setVectors(this.vectorLayers, this.selected)
+    return this
+  }
+  /** Intersect a planet-local ray with the reference figure, before terrain displacement. */
+  intersectReference(ray: THREE.Ray, target = new THREE.Vector3()): THREE.Vector3 | null {
+    const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
+    const {origin: o, direction: d} = ray
+    const a = d.x*d.x*q.x + d.y*d.y*q.y + d.z*d.z*q.z
+    const b = d.x*o.x*q.x + d.y*o.y*q.y + d.z*o.z*q.z
+    // Minimise distance in scaled coordinates. Avoid subtracting squared
+    // camera distances to decide whether a distant ray grazes the limb.
+    if (!(a > 0)) return null
+    const k = -b/a, x = o.x + k*d.x, y = o.y + k*d.y, z = o.z + k*d.z
+    const h = (1 - (x*x*q.x + y*y*q.y + z*z*q.z))/a
+    if (!(h >= 0)) return null
+    const root = Math.sqrt(h)
+    if (k + root < 0) return null
+    return ray.at(k >= root ? k-root : k+root, target)
+  }
+  private referenceRadius(x: number, y: number, z: number, length: number) {
+    if (this.minAxis === 1) return 1
+    const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
+    return length / Math.sqrt(x*x*q.x + y*y*q.y + z*z*q.z)
+  }
   setTerrain(grid?: ElevationGrid) {this.terrain = grid; this.surface.setTerrain(grid, this.planet.radiusM); this.setVectors(this.vectorLayers, this.selected)}
   setSurfaceLayers(layers: readonly SurfaceLayer[]) {this.surface.setLayers(layers)}
+  /**
+   * Whole-globe measured image, already decoded (docs/surface-image.md): equirectangular 2:1, pixel centres from
+   * −180° (west) to +180° (east), first row north. Uploaded once as an sRGB texture and drawn over the base colour
+   * and terrain palette, under surface layers, with the same terrain displacement and lighting; null clears it.
+   * The previous texture is disposed; the source is kept (not copied) until cleared, replaced or disposed.
+   */
+  setSurfaceImage(image: SurfaceImageSource | null): this {this.surface.setImage(image); return this}
+  /** The measured image the surface is drawn with, or null. */
+  get surfaceImage(): SurfaceImageSource | null {return this.surface.image}
+  /** Set or clear a separate, display-only cloud composite on a thin shell. */
+  setCloudImage(image: SurfaceImageSource | null): this {this.surface.setCloudImage(image); return this}
+  get cloudImage(): SurfaceImageSource | null {return this.surface.cloudImage}
   setBaseColor(color: THREE.ColorRepresentation) {this.surface.material.uniforms.baseColor.value.set(color); return this}
+  /** Shadow on the solar-lit surface. Supply body-local axes and the same
+   * radius as this planet. No effect in map mode. Clear with undefined. */
+  setEclipse(field?: EclipseField) {
+    const u = this.surface.material.uniforms
+    u.ocCasterCount.value=field?.count??0
+    if (field) {
+      u.ocSun.value.set(field.sun)
+      u.ocCasters.value.set(field.casters)
+      u.ocParallax.value=field.parallax
+    }
+    return this
+  }
+  /** Select the lit response. Map lighting is the default. Solar uses a
+   * body-fixed direction, smooth sphere normals and linear Lambert shading.
+   * setStyle(..., false) bypasses both responses for original-image inspection. */
+  setPhotometry(mode: 'map' | 'solar') {
+    if (mode !== 'map' && mode !== 'solar') throw new RangeError('Unknown photometry')
+    this.surface.material.uniforms.solarLight.value = +(mode === 'solar')
+    return this
+  }
   /** Unit direction toward the light in planet-local coordinates. */
   setLightDirection(direction: THREE.Vector3) {this.surface.material.uniforms.lightDirection.value.copy(direction).normalize(); return this}
   setQuality(options?: QualityOptions) {const next = resolveQuality(options); if (next.sphereSegments !== this.quality.sphereSegments) {this.sphere.geometry.dispose(); this.sphere.geometry = new THREE.SphereGeometry(1, next.sphereSegments, Math.ceil(next.sphereSegments / 2))}; this.quality = next}
@@ -190,14 +266,15 @@ export class PlanetObject extends THREE.Group {
    */
   surfacePosition([lon, lat]: LonLat, point: SurfacePointOptions = {}, target = new THREE.Vector3()): THREE.Vector3 {
     const exaggeration = this.surface.material.uniforms.exaggeration.value as number, radiusM = this.body.radiusM
-    let r = 1
+    const k = RAD, c = Math.cos(lat * k)
+    target.set(c * Math.sin(lon * k), Math.sin(lat * k), c * Math.cos(lon * k))
+    let r = this.referenceRadius(target.x,target.y,target.z,1)
     if (exaggeration !== 0 && (point.elevationM !== undefined || this.terrain)) {
       const elevation = point.elevationM ?? sampleElevation(this.terrain!, lon, lat) ?? 0
       r += Math.max(-.2, elevation / radiusM * exaggeration)
     }
     r += (point.liftM ?? 0) / radiusM
-    const k = RAD, c = Math.cos(lat * k)
-    return target.set(c * Math.sin(lon * k), Math.sin(lat * k), c * Math.cos(lon * k)).multiplyScalar(r)
+    return target.multiplyScalar(r)
   }
   /**
    * Planet-local radii that bound the drawn surface: no part of the mesh lies outside `outer`, and the closed
@@ -214,7 +291,7 @@ export class PlanetObject extends THREE.Group {
     }
     const {widthSegments, heightSegments} = (this.sphere.geometry as THREE.SphereGeometry).parameters
     const edge = this.lodMode === 'quadtree' ? quadtreeEdge() : Math.hypot(2 * Math.PI / widthSegments, Math.PI / heightSegments)
-    return {inner: (1 + low) * sagOf(edge), outer: 1 + high, cellDegrees, meshEdgeDegrees: edge * 180 / Math.PI}
+    return {inner: (this.minAxis + low) * sagOf(edge), outer: 1 + high, cellDegrees, meshEdgeDegrees: edge * 180 / Math.PI}
   }
   private vertexRadii?: {grid?: ElevationGrid; exaggeration: number; radiusM: number; geometry: THREE.BufferGeometry; radii: Float64Array}
   /**
@@ -286,9 +363,10 @@ export class PlanetObject extends THREE.Group {
   }
   private modelRadius(x: number, y: number, z: number, length: number) {
     const exaggeration = this.surface.material.uniforms.exaggeration.value as number
-    if (!this.terrain || exaggeration === 0) return 1
+    const reference = this.referenceRadius(x,y,z,length)
+    if (!this.terrain || exaggeration === 0) return reference
     const lon = Math.atan2(x, z) * 180 / Math.PI, lat = Math.asin(THREE.MathUtils.clamp(y / length, -1, 1)) * 180 / Math.PI
-    return 1 + Math.max(-.2, (sampleElevation(this.terrain, lon, lat) ?? 0) / this.body.radiusM * exaggeration)
+    return reference + Math.max(-.2, (sampleElevation(this.terrain, lon, lat) ?? 0) / this.body.radiusM * exaggeration)
   }
   // Displaced radii of the sphere mesh's vertices, filled as they are asked for.
   private meshVertices() {
@@ -320,7 +398,12 @@ export class PlanetObject extends THREE.Group {
   get elevationGrid(): ElevationGrid | undefined {return this.terrain}
   /** Whether a terrain grid currently displaces the mesh. */
   get displaced() {return !!this.terrain && this.surface.material.uniforms.exaggeration.value !== 0}
-  private surfacePoint(coordinates: Position): THREE.Vector3 {const lonLat = coordinates as LonLat, h = this.terrain ? sampleElevation(this.terrain, ...lonLat) : 0; return unitPosition(lonLat).multiplyScalar(1.002 + Math.max(-.19, (h ?? 0) / this.planet.radiusM * this.surface.material.uniforms.exaggeration.value))}
+  private surfacePoint(coordinates: Position): THREE.Vector3 {
+    const lonLat = coordinates as LonLat, v = unitPosition(lonLat)
+    const h = this.terrain ? sampleElevation(this.terrain, ...lonLat) : 0
+    return v.multiplyScalar(this.referenceRadius(v.x,v.y,v.z,1) + .002 +
+      Math.max(-.19, (h ?? 0) / this.planet.radiusM * this.surface.material.uniforms.exaggeration.value))
+  }
   setSelection(next: MapSelection | null) {
     const previous = this.selected
     if (previous?.layerId === next?.layerId && previous?.featureId === next?.featureId) {this.selected = next; return}
@@ -403,3 +486,6 @@ export class PlanetObject extends THREE.Group {
   dispose() {disposeGroup(this.vectors); this.pointBatch = undefined; this.pointIndices.clear(); this.labels.length = 0; this.vectorLayers = []; this.terrain = undefined; this.sphere.geometry.dispose(); for (const mesh of this.chunks.values()) mesh.geometry.dispose(); this.chunks.clear(); this.surface.dispose(); this.clear()}
 }
 export function applyCamera(camera: THREE.PerspectiveCamera, view: Camera) {camera.position.copy(unitPosition([view.longitude, view.latitude])).multiplyScalar(1 + 4 / 2 ** (view.zoom - 1)); camera.lookAt(0, 0, 0); camera.updateMatrixWorld()}
+
+export {createPlanetRings} from './planetRings'
+export type {RingProfile} from '../gpu/ringProfile'

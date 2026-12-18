@@ -1,0 +1,226 @@
+{
+  "comment": "Global surface mosaics for the Galilean moons and Saturn's regular moons. Every entry is an official USGS Astrogeology Science Center product (public domain, NASA/JPL/SSI/DLR data). Geometry is read from the GeoTIFF and cross-checked against the PDS3 label values recorded under 'label'. Longitudes in this file are body-fixed, east-positive degrees.",
+  "target": {
+    "maxWidth": 4096
+  },
+  "licenseUrl": "https://www.usgs.gov/information-policy-statements/copyrights-and-credits",
+  "moons": [
+    {
+      "id": "io",
+      "naif": 501,
+      "name": "Io",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/io_galileo_ssi_global_color_merge_mosaic_1km",
+      "credit": "NASA/JPL/USGS Astrogeology Science Center; Galileo SSI and Voyager 1 imaging, Io Galileo SSI/Voyager Global Color Merge Mosaic 1 km (camera pointing: Archinal et al. 2001)",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 180,
+        "easternmostWest": -180,
+        "centerLongitudeWest": 0,
+        "pixelsPerDegree": 31.790474
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "IO",
+      "notes": "Enhanced (false) colour: violet, green and 756 nm near-infrared Galileo SSI bands merged onto the 1 km Galileo+Voyager monochrome mosaic. USGS states the true colours visible to the eye are similar but much more muted. Colour resolution ranges 1.3 to 21 km/pixel, poorest on the Jupiter-facing (sub-Jovian, around 0 deg) hemisphere; monochrome detail there comes from Voyager 1 and is poorest near 50 W (310 E). Voyager images west of 0 deg were shifted by USGS to fit the Archinal et al. (2001) control solution. Polar regions above about 60 deg are smeared low-resolution fill."
+    },
+    {
+      "id": "europa",
+      "naif": 502,
+      "name": "Europa",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Europa_Voyager_GalileoSSI_global_mosaic_500m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/europa_voyager_galileo_ssi_global_mosaic_500m",
+      "credit": "NASA/JPL/USGS Astrogeology Science Center; Galileo SSI and Voyager 1/2 imaging, Europa Voyager-Galileo SSI Global Mosaic 500 m (Archinal, Colvin, Davies, Gitlin, Kirk, Weller 2010)",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 360,
+        "easternmostWest": 0,
+        "centerLongitudeWest": 180,
+        "pixelsPerDegree": 54.53
+      },
+      "expectedLeftEdgeEast": 0,
+      "gazetteer": "EUROPA",
+      "notes": "Monochrome (single panchromatic/clear-filter band); no colour product exists in this mosaic. Input resolution varies from about 200 m/pixel to 20 km/pixel gap fill, so most of the surface is far coarser than the 500 m grid. Brightness is a mosaic of images taken under different lighting and is not calibrated albedo. Large areas are low-resolution Voyager/Galileo gap fill with visible tile boundaries; the region south of about 84 S has no data."
+    },
+    {
+      "id": "ganymede",
+      "naif": 503,
+      "name": "Ganymede",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Ganymede_Voyager_GalileoSSI_Global_ClrMosaic_1435m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/ganymede_voyager_galileo_ssi_color_global_mosaic_1_4km",
+      "credit": "NASA/JPL/USGS Astrogeology Science Center; Galileo SSI and Voyager 1/2 imaging, Ganymede Voyager-Galileo SSI Color Global Mosaic 1.4 km",
+      "label": {
+        "positiveLongitude": "east",
+        "westernmostEast": 0,
+        "easternmostEast": 360,
+        "centerLongitudeEast": 180,
+        "pixelsPerDegree": 32.0
+      },
+      "expectedLeftEdgeEast": 0,
+      "gazetteer": "GANYMEDE",
+      "notes": "Three-band colour composite published by USGS for the Galileo SSI/Voyager base mosaic. The catalogue record does not document which filters, colour balance or stretch were used, so treat colour as approximate and likely enhanced, not calibrated true colour. Input resolution varies from about 400 m/pixel to 20 km/pixel gap fill. Source columns at 0-0.06 E are partly no-data and noticeably brighter than their neighbours (mosaic edge); the output column at 0 E therefore shows a faint line and some transparent pixels. Polar caps include blurred low-resolution fill."
+    },
+    {
+      "id": "callisto",
+      "naif": 504,
+      "name": "Callisto",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Callisto_Voyager_GalileoSSI_global_mosaic_1km_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/callisto_voyager_galileo_ssi_global_mosaic_1km",
+      "credit": "NASA/JPL/USGS Astrogeology Science Center; Galileo SSI and Voyager 1/2 imaging, Callisto Voyager-Galileo SSI Global Mosaic 1 km",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 360,
+        "easternmostWest": 0,
+        "centerLongitudeWest": 180,
+        "pixelsPerDegree": 42.05
+      },
+      "expectedLeftEdgeEast": 0,
+      "gazetteer": "CALLISTO",
+      "notes": "Monochrome mosaic; no colour. Input resolution varies widely and parts of the surface are Voyager gap fill at several km/pixel. Brightness is uncalibrated mosaic brightness. Visible tile boundaries and low-resolution Voyager fill; parts of both polar regions have no data."
+    },
+    {
+      "id": "mimas",
+      "naif": 601,
+      "name": "Mimas",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Mimas/Cassini_DLR_Mimas.zip",
+      "zipMember": "Cassini_DLR/MI_170630_DLR_basemap_degrees.tif",
+      "sourceUrl": "https://science.nasa.gov/photojournal/mimas-global-map-june-2017",
+      "credit": "NASA/JPL-Caltech/Space Science Institute; map by DLR (Roatsch, Kersten et al. 2018, Final Mimas and Enceladus atlases derived from Cassini-ISS images), distributed by USGS Astrogeology (PIA17214)",
+      "label": {
+        "positiveLongitude": "east",
+        "crs": "geographic degrees, -180..180, 16 pixels/degree, radius 198.2 km"
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "MIMAS",
+      "notes": "Monochrome Cassini ISS mosaic (DLR basemap dated 2017-06-30, same map as NASA PIA17214). The archive has no FGDC record or separate md5; the zip's sha256 is recorded here. USGS lists it as semi-controlled; image resolution about 200-700 m/pixel. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo.",
+      "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+    },
+    {
+      "id": "enceladus",
+      "naif": 602,
+      "name": "Enceladus",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_mosaic_global_110m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_mosaic_global_110m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Enceladus_Cassini_mosaic_global_110m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/enceladus_cassini_global_mosaic_110m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS, Enceladus Cassini Global Mosaic 110 m",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 180,
+        "easternmostWest": -180,
+        "centerLongitudeWest": 180,
+        "pixelsPerDegree": 40.0
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "ENCELADUS",
+      "notes": "Monochrome Cassini ISS mosaic including the October/November 2009 flybys; shifted 3.5 deg west by its producers to match the IAU longitude definition. The file has 14401 columns (one duplicated seam column); the overlap is averaged, not filled. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo."
+    },
+    {
+      "id": "tethys",
+      "naif": 603,
+      "name": "Tethys",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Tethys_Cassini_mosaic_global_293m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Tethys_Cassini_mosaic_global_293m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Tethys_Cassini_mosaic_global_293m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/tethys_cassini_global_mosaic_293m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS, Tethys Cassini Global Mosaic 293 m",
+      "label": {
+        "positiveLongitude": "east",
+        "westernmostEast": -180,
+        "easternmostEast": 180,
+        "centerLongitudeEast": 0,
+        "pixelsPerDegree": 32.0
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "TETHYS",
+      "notes": "Monochrome Cassini ISS mosaic, mostly from Solstice-mission flybys; update of the February 2010 release. The source's own edge at 180 deg is a mosaic boundary with a clear brightness and texture mismatch (no positional offset was found); it is left as published. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo."
+    },
+    {
+      "id": "dione",
+      "naif": 604,
+      "name": "Dione",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Dione_Cassini_Voyager_mosaic_global_154m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Dione_Cassini_Voyager_mosaic_global_154m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Dione_Cassini_Voyager_mosaic_global_154m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/dione_cassini_voyager_global_mosaic_154m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS with Voyager gap fill, Dione Cassini-Voyager Global Mosaic 154 m (Roatsch et al. 2016)",
+      "label": {
+        "positiveLongitude": "east",
+        "westernmostEast": -180,
+        "easternmostEast": 180,
+        "centerLongitudeEast": 0,
+        "pixelsPerDegree": 64.0
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "DIONE",
+      "notes": "Monochrome Cassini ISS mosaic; Voyager images fill gaps in Cassini coverage. Shifted 0.6 deg west relative to the 2006 release to follow the IAU longitude convention. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo."
+    },
+    {
+      "id": "rhea",
+      "naif": 605,
+      "name": "Rhea",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Rhea_Cassini_Voyager_mosaic_global_417m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Rhea_Cassini_Voyager_mosaic_global_417m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Rhea_Cassini_Voyager_mosaic_global_417m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/rhea_cassini_voyager_global_mosaic_417m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS with Voyager gap fill, Rhea Cassini-Voyager Global Mosaic 417 m (Roatsch et al. 2016)",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 180,
+        "easternmostWest": -180,
+        "centerLongitudeWest": 180,
+        "pixelsPerDegree": 32.0
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "RHEA",
+      "notes": "Monochrome mosaic, mostly Cassini ISS including the 10 March 2012 flyby; six Voyager images fill gaps near the north pole. The source's own edge at 180 deg is a mosaic boundary with different illumination on each side (no positional offset was found); it is left as published. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo."
+    },
+    {
+      "id": "titan",
+      "naif": 606,
+      "name": "Titan",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Titan_ISS_P19658_Mosaic_Global_4km_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/titan_cassini_iss_global_mosaic_4005m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS, Titan Cassini ISS Global Mosaic 4005 m (data through T100, 7 April 2014)",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 360,
+        "easternmostWest": 0,
+        "centerLongitudeWest": 180,
+        "pixelsPerDegree": 11.2222
+      },
+      "expectedLeftEdgeEast": 0,
+      "gazetteer": "TITAN",
+      "notes": "Near-infrared (938 nm methane-window) Cassini ISS surface brightness, not visible colour: Titan's visible appearance is an opaque orange haze. Images were summed and divided by a haze flat field, so brightness is relative and seams and cloud residue remain. Titan is assumed spherical (2575 km) because no control network existed. Native width is 4040 pixels, so the output keeps 4040x2020 and is not enlarged. Coverage quality varies strongly: several areas, including a patch near 50-70 N between about 40 W and 25 E, contain only very smooth low-resolution data, and tile boundaries are visible."
+    },
+    {
+      "id": "iapetus",
+      "naif": 608,
+      "name": "Iapetus",
+      "downloadUrl": "https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m.tif",
+      "md5Url": "https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m.tif.md5",
+      "labelUrl": "https://planetarymaps.usgs.gov/mosaic/Iapetus_Cassini_Voyager_mosaic_global_783m_pds3.lbl",
+      "sourceUrl": "https://astrogeology.usgs.gov/search/map/iapetus_cassini_voyager_global_mosaic_803m",
+      "credit": "NASA/JPL-Caltech/Space Science Institute/USGS Astrogeology Science Center; Cassini ISS with Voyager polar fill, Iapetus Cassini-Voyager Global Mosaic 783 m",
+      "label": {
+        "positiveLongitude": "west",
+        "westernmostWest": 180,
+        "easternmostWest": -180,
+        "centerLongitudeWest": 0,
+        "pixelsPerDegree": 16.0
+      },
+      "expectedLeftEdgeEast": -180,
+      "gazetteer": "IAPETUS",
+      "notes": "Monochrome mosaic; Voyager images fill the poles and some terrain was imaged only in Saturnshine, so brightness there is not comparable with sunlit terrain. Shifted 4.5 deg west relative to the 2008 Cassini release to follow the IAU convention. The USGS file name says 783 m and the catalogue page says 803 m; the GeoTIFF pixel is 802.85 m (16 pixels/degree). The 180 deg seam shows a moderate brightness mismatch from the source. The Cassini/DLR mosaics are published with strong local contrast (high-pass/shading-enhanced appearance) and smeared low-resolution fill near the poles; brightness is not albedo."
+    }
+  ]
+}

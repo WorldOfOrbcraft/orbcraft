@@ -76,10 +76,19 @@ export function initialBearing(a: readonly number[], b: readonly number[]): numb
  * starts approaching it, not the 0/0 the textbook form takes there.
  */
 export function destinationByAngle(start: readonly number[], bearing: number, angle: number, seam: 'west' | 'east' = 'east'): LonLat {
-  const p = start[1] * RAD, t = bearing * RAD, sp = Math.sin(p), cp = Math.cos(p), sa = Math.sin(angle), ca = Math.cos(angle)
-  const north = Math.cos(t) * sa
-  const x = cp * ca - sp * north, y = Math.sin(t) * sa, z = sp * ca + cp * north
-  return [wrapLongitude(start[0] + Math.atan2(y, x) * DEG, seam), Math.atan2(z, Math.sqrt(x * x + y * y)) * DEG]
+  const t = bearing * RAD, sa = Math.sin(angle)
+  return tangentDestination(start[0], start[1], Math.sin(t)*sa, Math.cos(t)*sa, Math.cos(angle), [0,0] as LonLat, seam)
+}
+
+/** Rotate a unit ray in its local basis. Components are direction cosines, not distances.
+ * Supplying the output buffer lets raster consumers avoid allocating a pair per sample. */
+export function tangentDestination<T extends LonLat | Float64Array>(lon: number, lat: number,
+    east: number, north: number, up: number, out: T, seam: 'west' | 'east' = 'east'): T {
+  const p = lat * RAD, sp = Math.sin(p), cp = Math.cos(p)
+  const x = cp * up - sp * north, z = sp * up + cp * north
+  out[0] = wrapLongitude(lon + Math.atan2(east, x) * DEG, seam)
+  out[1] = Math.atan2(z, Math.sqrt(x*x + east*east)) * DEG
+  return out
 }
 /**
  * A function of t giving the position at fraction t of the shorter great-circle arc from a to b, with the unit

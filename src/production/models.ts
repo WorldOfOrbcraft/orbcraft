@@ -7,6 +7,16 @@ const srgbToLinear = Uint8Array.from({length:256}, (_,i) => {
 
 /** glTF 2.0, metres, Y north, Z at longitude zero. Store linear RGB with 4-byte alignment. */
 export function glb(scene: Production) {
+  const {meshes, materials, accessors, blocks} = glbMesh(scene)
+  return packGlb({
+    asset: {version: '2.0', generator: 'Orbcraft'}, scene: 0, scenes: [{nodes: [0]}], nodes: [{mesh: 0}],
+    meshes, materials, accessors,
+    extras: {source: scene.source, radiusM: scene.settings.radiusM, missingSamples: scene.missing},
+  }, blocks)
+}
+
+/** The planet mesh shared by GLB writers: mesh 0, material 0, accessors and blocks 0 to 3, in metres. */
+export function glbMesh(scene: Production) {
   const {positions, normals, colors, indices} = scene.mesh
   const vertices = positions.length/3
   const linear = new Uint8Array(vertices*4).fill(255)
@@ -17,8 +27,7 @@ export function glb(scene: Production) {
     max[channel] = Math.max(max[channel],positions[i])
     linear[Math.floor(i/3)*4+channel] = srgbToLinear[colors[i]]
   }
-  return packGlb({
-    asset: {version: '2.0', generator: 'Orbcraft'}, scene: 0, scenes: [{nodes: [0]}], nodes: [{mesh: 0}],
+  return {
     meshes: [{primitives: [{attributes: {POSITION: 0, NORMAL: 1, COLOR_0: 2}, indices: 3, material: 0}]}],
     materials: [{pbrMetallicRoughness: {metallicFactor: 0, roughnessFactor: .84}}],
     accessors: [
@@ -26,9 +35,9 @@ export function glb(scene: Production) {
       {bufferView: 1, componentType: 5126, count: vertices, type: 'VEC3'},
       {bufferView: 2, componentType: 5121, count: vertices, type: 'VEC4', normalized: true},
       {bufferView: 3, componentType: 5125, count: indices.length, type: 'SCALAR'},
-    ],
-    extras: {source: scene.source, radiusM: scene.settings.radiusM, missingSamples: scene.missing},
-  }, [{data: positions, target: 34962}, {data: normals, target: 34962}, {data: linear, target: 34962}, {data: indices, target: 34963}])
+    ] as Record<string,unknown>[],
+    blocks: [{data: positions, target: 34962}, {data: normals, target: 34962}, {data: linear, target: 34962}, {data: indices, target: 34963}] as GlbBlock[],
+  }
 }
 
 export interface GlbBlock {data: ArrayBufferView; target?: number}

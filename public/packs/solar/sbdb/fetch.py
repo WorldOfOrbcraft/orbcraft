@@ -5,28 +5,14 @@ import hashlib
 import json
 from pathlib import Path
 import time
+import sys
 import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT.parent / "inventory" / "registry.json"
-
-
-def designation(body):
-    number = body["naifId"]
-    if body["kind"] == "comet":
-        return {1000012: "67P", 1003639: "2I"}[number]
-    if 20000000 < number < 21000000:
-        assert body["solarId"] == f"asteroid:{number - 20000000}"
-        return str(number - 20000000)
-    if 50000000 < number < 60000000:
-        return body["name"]
-    # Solar uses system-specific NAIF IDs for these binary primaries.
-    return {
-        920050000: "50000", 920090482: "90482", 920120347: "120347",
-        953031823: "31823", 953092511: "92511", 920469705: "469705",
-        920612095: "612095", 920612687: "612687", 920000617: "617",
-    }[number]
+sys.path.insert(0, str(ROOT))
+import identity  # noqa: E402  The only place a registry NAIF code becomes an SBDB query.
 
 
 def write(path, value):
@@ -46,23 +32,23 @@ def main():
     rows = []
     for body in bodies:
         number = body["naifId"]
-        des = designation(body)
+        want = identity.expected(body)
         url = "https://ssd-api.jpl.nasa.gov/sbdb.api?" + urllib.parse.urlencode(
-            {"des": des, "phys-par": 1, "no-orbit": 1}
+            {**want["params"], "phys-par": 1, "no-orbit": 1}
         )
         path = raw / f"{number}.json"
         receipt = raw / f"{number}.receipt.json"
         if not (path.exists() and receipt.exists()):
-            request = urllib.request.Request(url, headers={
-                "User-Agent": "Orbcraft-SBDB/1.0 (mikewushuwen@outlook.com)"
-            })
+            request = urllib.request.Request(url, headers={"User-Agent": "Orbcraft-SBDB/1.0"})
             try:
                 with urllib.request.urlopen(request, timeout=20) as response:
                     payload = response.read()
             except OSError as error:
                 raise SystemExit(f"{number} {url}: {error}; cached records retained. Resume after service recovery.")
             received = datetime.datetime.now(datetime.timezone.utc).isoformat()
-            json.loads(payload)
+            data = json.loads(payload)
+            # Check before anything is written, so a wrong object never reaches the cache.
+            identity.check(body, data["object"])
             path.write_bytes(payload)
             write(receipt, {"url": url, "retrievedAt": received})
             time.sleep(0.6)
@@ -70,16 +56,8 @@ def main():
         retrieved = json.loads(receipt.read_bytes())
         assert retrieved["url"] == url
         obj = data["object"]
-        # The numbered interstellar designation resolves to the MPC discovery designation.
-        primary = "2019 Q4" if des == "2I" else des
-        assert obj["des"] == primary, (number, des, obj)
-        assert obj["kind"].startswith("c" if body["kind"] == "comet" else "a"), obj
-        if body["kind"] == "asteroid":
-            expected_spk = 20000000 + int(des) if des.isdecimal() else number
-            assert int(obj["spkid"]) == expected_spk, (number, obj)
-        else:
-            assert int(obj["spkid"]) == number, (number, obj)
-        rows.append({**body, **retrieved, "designation": des, "jpl": obj,
+        identity.check(body, obj)
+        rows.append({**body, **retrieved, "designation": want["designation"], "jpl": obj,
                      "raw": f"raw/{number}.json", "parameters": data.get("phys_par", [])})
         if len(rows) % 10 == 0:
             print(f"{len(rows)}/174", flush=True)

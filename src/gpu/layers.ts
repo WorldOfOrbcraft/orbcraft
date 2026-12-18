@@ -18,7 +18,7 @@ import {inverseShader, inverseUniforms} from './shader'
 import type {GlslInverse} from './types'
 
 /** Straight-alpha RGBA8 pixels, row-major, the first row at the north edge (`ImageData` fits). */
-export interface GpuRaster {readonly width: number; readonly height: number; readonly data: Uint8Array | Uint8ClampedArray}
+export interface GpuRaster {readonly width: number; readonly height: number; readonly data: Uint8Array | Uint8ClampedArray; readonly filter?: 'linear' | 'nearest'}
 /** A raster: pixels (partial updates through `invalidate`), or a browser image source (whole-image updates only). */
 export type GpuRasterSource = GpuRaster | ImageBitmap | HTMLCanvasElement | OffscreenCanvas
 
@@ -289,16 +289,20 @@ export function createGpuMapLayers(canvas: HTMLCanvasElement, inverse: GlslInver
     return program
   }
 
+  // Keep sampling with the immutable raster when reusing same-size textures.
+  const sampling = ({raster}:Entry) => isPixels(raster) && raster.filter ?
+    (raster.filter === 'nearest' ? gl!.NEAREST : gl!.LINEAR) : filter
+  const storageKey = (entry:Entry) => [entry.width, entry.height, sampling(entry)].join('x')
   function allocate(entry: Entry) {
-    const key = `${entry.width}x${entry.height}`, spare = spares.get(key)?.pop()
+    const key = storageKey(entry), spare = spares.get(key)?.pop()
     if (spare) {entry.texture = spare; stats.textureReuses++; return}
     const texture = gl!.createTexture()
     if (!texture) throw new Error('Cannot allocate a GPU texture')
     entry.texture = texture
     bind(0, texture, true)
     gl!.texStorage2D(gl!.TEXTURE_2D, 1, gl!.RGBA8, entry.width, entry.height)
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, filter)
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, filter)
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, sampling(entry))
+    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, sampling(entry))
     gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.REPEAT)
     gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE)
     stats.textureAllocations++
@@ -352,7 +356,7 @@ export function createGpuMapLayers(canvas: HTMLCanvasElement, inverse: GlslInver
   function recycle(entry: Entry) {
     if (!entry.texture) return
     // Its storage may serve a raster of the same size that arrives with this very call; `render` deletes what is left.
-    const key = `${entry.width}x${entry.height}`
+    const key = storageKey(entry)
     const list = spares.get(key)
     if (list) list.push(entry.texture)
     else spares.set(key, [entry.texture])

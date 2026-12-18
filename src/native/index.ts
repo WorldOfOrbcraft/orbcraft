@@ -1,6 +1,6 @@
 // orbcraft/native: WebAssembly capability probing and the honest list of what
 // needs it. Importing this entry loads no kernel.
-export {hasWasm, compileWasmUrl} from './compute'
+export {hasWasm, compileWasmUrl, type KernelBackend} from './compute'
 
 /** One native kernel: the Rust crate, the public entry and functions that run
  * it, and whether a TypeScript fallback exists. `requires: 'WebAssembly'` with
@@ -17,6 +17,11 @@ export interface NativeKernel {
 
 // Plain literals: unused, the table is dropped by tree shaking.
 export const nativeKernels: readonly NativeKernel[] = [
+  {crate: 'native/compute/epoch.rs', entry: 'orbcraft/terrain/epochs', functions: ['terrainCells', 'paintEpochCells', 'paintTerrainEpoch', 'createEarthPainter (orbcraft/paleo/atlas)'], requires: 'WebAssembly', fallback: "TypeScript reference (backend 'ts', automatic without WebAssembly or below 360 × 180 cells while cold)", loading: 'sync'},
+  {crate: 'native/compute/seismic.rs', entry: 'orbcraft/simulation/forces', functions: ['createPlanetForces (seismic waves)'], requires: 'WebAssembly', fallback: 'TypeScript substeps without SIMD, with backend ts or outside the automatic grid budget', loading: 'sync'},
+  {crate: 'native/compute/shallow_water.rs', entry: 'orbcraft/simulation/forces', functions: ['createPlanetForces (shallow water)'], requires: 'WebAssembly', fallback: 'Conservative TypeScript substeps without SIMD, with backend ts or outside the automatic grid budget', loading: 'sync'},
+  {crate: 'native/compute/impact_rock.rs', entry: 'orbcraft/simulation/impact-rock', functions: ['createImpactRockPainter', 'rockField'], requires: 'WebAssembly', fallback: 'TypeScript surface passes when unavailable or below 128 × 128 sprite pixels while cold', loading: 'sync'},
+  {crate: 'native/compute/disc_relief.rs', entry: 'orbcraft/gpu/planet-discs', functions: ['createDiscRelief'], requires: 'WebAssembly', fallback: 'TypeScript slope calculation', loading: 'sync'},
   {crate: 'native/compute/kernels.rs', entry: 'orbcraft/terrain', functions: ['renderTerrain', 'shadeTerrainPoints', 'diffuseTerrain (orbcraft/simulation)', 'reconstructPlateDrift (orbcraft/simulation)'], requires: 'WebAssembly', fallback: 'renderTerrain and shadeTerrainPoints only: TypeScript (backend \'ts\', automatic without WebAssembly)', loading: 'sync'},
   {crate: 'native/compute/hillshade.rs', entry: 'orbcraft/terrain', functions: ['hillshadeGrid', 'shadeElevationGrid'], requires: 'WebAssembly', fallback: 'TypeScript hillshadeGridInto (backend \'ts\', automatic without WebAssembly)', loading: 'sync'},
   {crate: 'native/compute/surface.rs', entry: 'orbcraft/terrain', functions: ['paintSurfaceLayers', 'renderTerrain layers'], requires: 'WebAssembly', fallback: 'surfacePainter (streaming TypeScript; also used for oversized imagery)', loading: 'sync'},

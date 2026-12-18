@@ -1,0 +1,284 @@
+import {drawSpot,softSpot} from './impactArt/softSpot'
+import type {OrbitalImpact, OrbitalImpactKind} from './collisions'
+import type {ImpactTiming} from './impactArt/timeline'
+import {FRACTURE_FRONT} from './fractureFront'
+export {FRACTURE_FRONT} from './fractureFront'
+import {impactOrigins} from './impactOrigin'
+export {impactOrigins} from './impactOrigin'
+export type {FragmentOrigin, ImpactOrigins, OriginFragment, OriginParent} from './impactOrigin'
+
+type Point = {x:number, y:number, z?:number}
+type Projector = {width:number, height:number, k:number, screen(q:Point):Point}
+const unit = (x:number) => Math.min(1, Math.max(0,x))
+const ease = (x:number) => {const t=unit(x);return t*t*(3-2*t)}
+const finite = (x:number,fallback=0)=>Number.isFinite(x)?x:fallback
+
+/** Normalize a contact in the caller's physical units. No dimensional constant enters the physical solver.
+ * Radius is the apparent radius of the smaller participant in CSS px, not a rescaling of its mass. */
+export function impactResponse(hit: Pick<OrbitalImpact,'kind'|'speed'|'normalSpeed'>, referenceSpeed:number, radius:number) {
+  const speed=Math.max(0,finite(hit.speed))
+  const normal=speed>0?unit(finite(hit.normalSpeed)/speed):0
+  const ratio=referenceSpeed>0&&Number.isFinite(referenceSpeed)?speed/referenceSpeed:speed>0?1:0
+  const apparent=ease(finite(radius)/48)
+  const collision=hit.kind==='shatter'?1:hit.kind==='merge'?.7:.43
+  const force=1-Math.exp(-.96*ratio*(.46+.79*normal))
+  const strength=unit(collision*(.4+.6*apparent)*force*1.17)
+  return {strength, obliqueness:1-normal}
+}
+
+export interface ImpactImpulse extends Point {
+  /** Relative velocity, expressed in the same coordinate frame as the contact. */
+  vx:number; vy:number; vz?:number
+  radius:number
+  strength:number
+  kind:OrbitalImpactKind
+}
+interface Beat extends ImpactImpulse {age:number, gain:number}
+export interface ImpactCamera {
+  /** Apply x*scale+dx and y*scale+dy to the scene only, keeping UI and authored camera unchanged. */
+  scale:number; dx:number; dy:number
+  /** Intensity of one short reflected-light wash, with a burst limiter for simultaneous hits. */
+  light:number; lightX:number; lightY:number
+}
+
+/** Bounded presentation clock. advance() consumes real seconds. Rendering and screenshots are pure reads.
+ * A cluster of contacts can restart the recoil but cannot pin the simulation in the hold phase. */
+export function createImpactMotion() {
+  const beats:Beat[]=[]
+  let age=Infinity, power=0, sinceLight=Infinity
+  function clear(){beats.length=0;age=sinceLight=Infinity;power=0}
+  function release(){age=Infinity;power=0}
+  function add(input:ImpactImpulse) {
+    if(![input.x,input.y,input.z??0,input.vx,input.vy,input.vz??0,input.radius,input.strength].every(Number.isFinite)||
+      input.radius<=0||input.strength<=0)return
+    const strength=unit(input.strength)
+    if(beats.length>=8)beats.shift()
+    const gain=sinceLight>=.38?strength:0
+    if(gain>0)sinceLight=0
+    beats.push({...input,strength,age:0,gain})
+    if(input.kind==='shatter'&&strength>=.17){
+      if(age>=.9){age=0;power=strength}
+      else if(age<.11)power=Math.max(power,strength)
+    }
+  }
+  function advance(dt:number) {
+    if(!(dt>0&&Number.isFinite(dt)))return
+    age+=dt;sinceLight+=dt
+    for(let j=beats.length-1;j>=0;j--)if((beats[j].age+=dt)>=.84)beats.splice(j,1)
+  }
+  function rate(){
+    if(age>=.84)return 1
+    const hold=.022+.054*power, end=.37+.45*power
+    return age<hold?0:.055+.945*ease((age-hold)/(end-hold))
+  }
+  function sample(view:Projector):ImpactCamera {
+    const {width:w,height:h}=view
+    const short=Math.min(w,h)
+    let dx=0,dy=0,zoom=0,cx=0,cy=0,light=0,lightX=0,lightY=0
+    for(const b of beats){
+      const p=view.screen(b),r=Math.max(b.radius*view.k,1)
+      const distance=Math.hypot(Math.max(-p.x,p.x-w,0),Math.max(-p.y,p.y-h,0))
+      const near=1-ease(distance/(r+short*.16))
+      if(!near)continue
+      const t=b.age,amp=b.strength*near
+      const q=view.screen({x:b.x+b.vx,y:b.y+b.vy,z:(b.z??0)+(b.vz??0)})
+      const len=Math.hypot(q.x-p.x,q.y-p.y)
+      const nx=len>1e-8?(q.x-p.x)/len:0,ny=len>1e-8?(q.y-p.y)/len:1
+      const k=Math.exp(-7*t)*(1-ease((t-.45)/.36))*amp
+      const strike=k*(.85*Math.cos(34*t)+.15*Math.cos(89*t))
+      const lateral=k*(.26*Math.sin(65*t)+.14*Math.sin(97*t))
+      dx+=nx*strike-ny*lateral;dy+=ny*strike+nx*lateral
+      const z=amp*(.038+.017*Math.cos(17*t))*Math.exp(-5.2*t)*(1-ease((t-.45)/.36))
+      zoom+=z;cx+=p.x*z;cy+=p.y*z
+      const flash=b.gain*near*Math.exp(-23*t)
+      if(flash>light){light=flash;lightX=p.x;lightY=p.y}
+    }
+    const shift=Math.min(15,short*.019)/Math.max(1,Math.hypot(dx,dy))
+    const f=Math.min(.067,zoom)
+    const anchor=(value:number,extent:number)=>zoom?Math.min(extent,Math.max(0,value/zoom))*f:0
+    return {scale:1+f,dx:dx*shift-anchor(cx,w),dy:dy*shift-anchor(cy,h),light,lightX,lightY}
+  }
+  return {add,advance,sample,clear,release,rate,get active(){return beats.length>0}}
+}
+
+export interface FracturePose<T> {
+  body:T
+  /** Always 1. A breaking shell loses coverage through its own fracture front, never as a translucent whole. */
+  opacity:number
+  fracture:{direction: [number,number,number], progress:number}
+}
+export interface HotFragment {
+  /** 0 while the parent shell still covers this fragment's material, 1 once the front has opened it. */
+  opacity:number
+  heat:number
+  from:Point
+}
+/** Front position, in chord units, at which a fragment's material is exposed and the fragment takes over from it. */
+const REVEAL = .9, REVEAL_WIDTH = .12
+
+type MovingMass = {mass?:number; vx?:number; vy?:number; vz?:number}
+
+/** Inertial drift of unresolved ejecta and opening shells, calculated from the incoming pair. */
+export function impactDrift(a:MovingMass,b:MovingMass) {
+  const ma=a.mass??0, mb=b.mass??0, total=ma+mb
+  if(!(ma>0&&mb>0&&Number.isFinite(total)))return
+  const axis=(key:'vx'|'vy'|'vz')=>(ma/total)*finite(a[key]??0)+(mb/total)*finite(b[key]??0)
+  return {x:axis('vx'),y:axis('vy'),z:axis('vz')}
+}
+
+/** Physical time scale of one shattered body. The front crosses `FRACTURE_FRONT` radii at the faster of the contact's
+ * normal closing speed and the fragments' own separation speed, so a larger body or a slower, more oblique contact
+ * breaks more slowly. Units are the caller's: radius in L, speeds in L/T, result in T. */
+export function fractureLife(radius:number, normalSpeed:number, separation:number, speed=0) {
+  const wave=Math.max(finite(normalSpeed),finite(separation),0)||Math.max(0,finite(speed))
+  return radius>0&&Number.isFinite(radius)&&wave>0?FRACTURE_FRONT*radius/wave:0
+}
+/** Mass-weighted rms speed of the fragments about their common centre of mass (L/T); 0 for fewer than two. */
+export function fragmentSeparation(fragments:readonly {mass:number,vx:number,vy:number,vz?:number}[]) {
+  let m=0,px=0,py=0,pz=0
+  for(const f of fragments)if(f.mass>0&&Number.isFinite(f.mass)){m+=f.mass;px+=f.mass*f.vx;py+=f.mass*f.vy;pz+=f.mass*(f.vz??0)}
+  if(!(m>0)||fragments.length<2)return 0
+  let e=0
+  for(const f of fragments)if(f.mass>0&&Number.isFinite(f.mass))
+    e+=f.mass*((f.vx-px/m)**2+(f.vy-py/m)**2+((f.vz??0)-pz/m)**2)
+  return finite(Math.sqrt(e/m))
+}
+
+/** Tie an analytic contact plume to the same clock and incoming centre of mass as the shells.
+ * A through-going fracture spans the larger body. For an intact pair use the crossing time of
+ * the smaller participant at the full relative speed, including glancing motion. */
+export function impactTiming(hit:OrbitalImpact, a:MovingMass & {radius:number}, b:MovingMass & {radius:number}, stepStart:number):ImpactTiming {
+  const [left,right]=hit.incoming??[a,b]
+  const duration=hit.kind==='shatter'
+    ?fractureLife(Math.max(left.radius,right.radius),hit.normalSpeed,fragmentSeparation(hit.fragments),hit.speed)
+    :fractureLife(Math.min(left.radius,right.radius),hit.speed,0)
+  return {time:stepStart+hit.time,duration:duration||1,drift:impactDrift(left,right)}
+}
+
+/** Track the breaking shells of shattered bodies and their incandescent fragments on the physical clock.
+ *
+ * Presentation (camera recoil, exposure flash) runs on wall time in `createImpactMotion`. Here everything follows the
+ * simulation: `advance(dt)` takes simulated seconds, or `sync(time)` follows the simulation's own clock, so a pause
+ * freezes the breakup, slow motion slows it, a replay that rewinds drops shells born after the new time, and offline
+ * frames are a pure function of simulation time. A shell moves with the pair's centre of mass (from the bodies' own
+ * masses), stays opaque and disappears only by its fracture front; each fragment is hidden until the front has opened
+ * the part of its parent it came from, so the same material is never drawn twice. That parent is the dominant source
+ * from `impactOrigins`, the model a host should also use for fragment material. Directions are projected on every
+ * draw so that an orbit during breakup still has the right contact normal. */
+export function createImpactDebris<T extends Point & {id:number,radius:number,mass?:number,vx?:number,vy?:number,vz?:number}>() {
+  type Shell = {body:T,start:Point,velocity:Point,normal:Point,born:number,life:number}
+  type Hot = {born:number,cool:number,from:Point,power:number,shell?:Shell,chord:number}
+  const shells:Shell[]=[]
+  const hot=new Map<number,Hot>()
+  let now=0
+  function add(hit:OrbitalImpact,a:T,b:T,strength:number,time=now) {
+    if(hit.kind!=='shatter'||!(strength>0&&Number.isFinite(strength))||!Number.isFinite(time))return
+    const power=unit(strength),pair=[a,b].map((source,index)=>({...source,...hit.incoming?.[index]}) as T)
+    const separation=fragmentSeparation(hit.fragments)
+    // Pair centre-of-mass velocity from the bodies' own masses. Without both masses each shell keeps its own velocity.
+    const drift=impactDrift(pair[0],pair[1])
+    const velocity=(p:T):Point=>drift??{x:p.vx??0,y:p.vy??0,z:p.vz??0}
+    const made:(Shell|undefined)[]=[]
+    for(const body of pair){
+      const life=fractureLife(body.radius,hit.normalSpeed,separation,hit.speed)
+      if(!(life>0)){made.push(undefined);continue}
+      if(shells.length>=12)shells.shift()
+      const shell={body,start:{x:body.x,y:body.y,z:body.z??0},velocity:velocity(body),born:time,life,
+        normal:{x:hit.x-body.x,y:hit.y-body.y,z:(hit.z??0)-(body.z??0)}}
+      shells.push(shell);made.push(shell)
+    }
+    const from={x:hit.x,y:hit.y,z:hit.z}
+    const cool=Math.max(...made.map(s=>s?.life??0),0)
+    // The parent is the one that supplied most of the fragment's mass, from the same model a host uses for material.
+    const origin=impactOrigins(hit.fragments,pair[0],pair[1]).fragments
+    hit.fragments.forEach((f,k)=>{
+      const shell=made[origin[k].source]??made[1-origin[k].source]
+      let chord=0
+      if(shell){
+        const dx=f.x-shell.start.x,dy=f.y-shell.start.y,dz=(f.z??0)-(shell.start.z??0),d=Math.hypot(dx,dy,dz)
+        const n=Math.hypot(shell.normal.x,shell.normal.y,shell.normal.z??0)
+        chord=d>0&&n>0?Math.hypot(dx/d-shell.normal.x/n,dy/d-shell.normal.y/n,dz/d-(shell.normal.z??0)/n):0
+      }
+      if(hot.size>=256)hot.delete(hot.keys().next().value!)
+      hot.set(f.id,{born:time,cool,power,from,shell,chord})
+    })
+  }
+  function expire(){
+    for(let i=shells.length-1;i>=0;i--){
+      const age=now-shells[i].born
+      if(age<0||age>=shells[i].life)shells.splice(i,1)
+    }
+    for(const [id,h] of hot){
+      const age=now-h.born
+      if(age<0||!(h.cool>0)||age>=6.5*h.cool)hot.delete(id)
+    }
+  }
+  /** Advance the physical clock by simulated seconds. */
+  function advance(dt:number){
+    if(!(dt>0&&Number.isFinite(dt)))return
+    now+=dt;expire()
+  }
+  /** Follow the simulation clock. A clock that moves back before a contact removes that contact's records. */
+  function sync(time:number){
+    if(!Number.isFinite(time)||time===now)return
+    now=time;expire()
+  }
+  function progress(s:Shell){return Math.max(0,now-s.born)/s.life}
+  function draw(projectVector:(v:Point)=>Point,visit:(pose:FracturePose<T>)=>void) {
+    for(const s of shells) {
+      const p=projectVector(s.normal),len=Math.hypot(p.x,p.y,p.z??0),age=Math.max(0,now-s.born)
+      const body={...s.body,x:s.start.x+s.velocity.x*age,y:s.start.y+s.velocity.y*age,z:(s.start.z??0)+(s.velocity.z??0)*age}
+      visit({body,opacity:1,fracture:{direction:len?[p.x/len,-p.y/len,(p.z??0)/len]:[1,0,0],progress:Math.max(1e-3,progress(s))}})
+    }
+  }
+  function fragment(id:number):HotFragment|undefined{
+    const h=hot.get(id)
+    if(!h)return
+    const age=Math.max(0,now-h.born)
+    const open=h.shell?progress(h.shell)*FRACTURE_FRONT-h.chord:Infinity
+    return {opacity:ease((open-REVEAL)/REVEAL_WIDTH),heat:h.power*Math.exp(-age/h.cool),from:h.from}
+  }
+  return {add,advance,sync,draw,fragment,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
+}
+
+/** Low-opacity single envelope. The local hot core and shock front are handled by the impact overlay. */
+export function drawImpactLight(c:CanvasRenderingContext2D,frame:ImpactCamera,width:number,height:number) {
+  if(!(frame.light>=.002&&width>0&&height>0)||![frame.lightX,frame.lightY,width,height].every(Number.isFinite))return
+  c.save()
+  try{
+    const x=frame.lightX,y=frame.lightY,r=Math.hypot(width,height)*.48
+    c.globalCompositeOperation='lighter'
+    c.globalAlpha*=.14*unit(frame.light)
+    c.translate(x,y)
+    drawSpot(c,softSpot(c,[[0,[255,228,198],1],[.29,[209,144,91],.47],[1,[172,96,40],0]],r),r)
+  }finally{c.restore()}
+}
+
+/** Backlit suspended fines on the impact side of a fragment. No atmosphere or rocket exhaust assumed.
+ * The projected contact can be behind the camera. A missing projection suppresses the trail entirely. */
+export function drawImpactEmbers(c:CanvasRenderingContext2D,p:Point,r:number,from:Point,h:HotFragment,cold:boolean) {
+  if(!(h.opacity>0&&r>0&&h.heat>.002)||![r,p.x,p.y,from.x,from.y].every(Number.isFinite))return
+  const length=Math.hypot(p.x-from.x,p.y-from.y)
+  const size=Math.min(90,r), heat=unit(h.heat), reach=Math.min(2.9*size,122,length)*Math.sqrt(heat)
+  if(reach<1.5||length<.5*r)return
+  const count=Math.min(6,2+Math.floor(size/8))
+  const alpha=c.globalAlpha*heat*unit(h.opacity)*(cold?.15:.25)
+  c.save()
+  try {
+    c.translate(p.x,p.y)
+    c.rotate(Math.atan2(p.y-from.y,p.x-from.x))
+    c.globalCompositeOperation=cold?'source-over':'lighter'
+    for(let i=0;i<count;i++){
+      const f=i/(count-1), distance=Math.min(.69*r,.42*length)+f*reach
+      const x=-distance,y=(.025+.29*f)*size*Math.sin(i*2.4+.17)
+      const a=size*(.5+.34*f)
+      const g=softSpot(c,cold?
+        [[0,[182,203,207],1],[.42,[151,166,176],.45],[1,[135,151,162],0]]:
+        [[0,heat>.45?[239,157,85]:[180,78,39],1],[.42,[197,103,51],.35],[1,[154,69,33],0]],a)
+      c.globalAlpha=alpha*(1-.86*f)
+      c.translate(x,y)
+      drawSpot(c,g,a)
+      c.translate(-x,-y)
+    }
+  }finally{c.restore()}
+}

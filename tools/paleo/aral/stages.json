@@ -1,0 +1,223 @@
+{
+  "id": "aral-gsw-observed",
+  "nameEn": "Aral Sea, observed 1989–2021 (JRC Global Surface Water)",
+  "nameZh": "咸海实测水域 1989–2021（JRC 全球地表水）",
+  "waterClass": 3,
+  "waterRule": "JRC GSW Yearly Water Classification History v1.4 (VER5-0) class 3 'permanent water' (water in every valid observation of that calendar year) inside the analysis mask; 8-connected water components < 1 km² dropped; enclosed non-water patches < 0.25 km² filled",
+  "minComponentKm2": 1.0,
+  "holeFillKm2": 0.25,
+  "simplifyDeg": 0.0004,
+  "precisionDeg": 1e-05,
+  "clipNote": "Authored analysis mask (lon/lat ring). It only separates the sea bed from the Amu Darya and Syr Darya delta lakes and channels, which the GSW maximum-extent layer joins to the sea. Drawn on the GSW 1984–2021 maximum water extent; edges cross river mouths and delta wetlands, never open water of the sea in 1989. Water outside it is counted in verification.json, not shipped.",
+  "clip": [
+    [
+      58.0,
+      47.0
+    ],
+    [
+      61.6,
+      47.0
+    ],
+    [
+      61.6,
+      46.6
+    ],
+    [
+      61.4,
+      46.3
+    ],
+    [
+      61.15,
+      46.16
+    ],
+    [
+      60.98,
+      46.1
+    ],
+    [
+      60.975,
+      45.9
+    ],
+    [
+      61.325,
+      45.5
+    ],
+    [
+      61.325,
+      44.75
+    ],
+    [
+      60.625,
+      44.3
+    ],
+    [
+      60.4,
+      44.125
+    ],
+    [
+      60.25,
+      44.025
+    ],
+    [
+      60.0,
+      43.9625
+    ],
+    [
+      59.6,
+      43.8875
+    ],
+    [
+      59.4,
+      43.9125
+    ],
+    [
+      58.75,
+      44.0125
+    ],
+    [
+      58.45,
+      44.075
+    ],
+    [
+      58.0,
+      44.1
+    ],
+    [
+      58.0,
+      47.0
+    ]
+  ],
+  "seeds": {
+    "small": {
+      "lonLat": [
+        60.175,
+        46.5
+      ],
+      "en": "Small (North) Aral",
+      "zh": "小咸海（北咸海）"
+    },
+    "west": {
+      "lonLat": [
+        58.375,
+        44.75
+      ],
+      "en": "Large Aral, Western Basin",
+      "zh": "大咸海西盆"
+    },
+    "east": {
+      "lonLat": [
+        59.65,
+        45.3
+      ],
+      "en": "Large Aral, Eastern Basin",
+      "zh": "大咸海东盆"
+    },
+    "tshchebas": {
+      "lonLat": [
+        59.7125,
+        46.2
+      ],
+      "en": "Tshche-Bas Gulf",
+      "zh": "切巴斯湾"
+    },
+    "central": {
+      "lonLat": [
+        59.97,
+        46.03
+      ],
+      "en": "Central Aral",
+      "zh": "中咸海"
+    }
+  },
+  "defaultStage": "y2014",
+  "stages": [
+    {
+      "year": 1989,
+      "id": "y1989",
+      "labelEn": "1989: Small and Large Aral joined only by the Berg Strait",
+      "labelZh": "1989 年：大小咸海仅靠别尔格海峡相连",
+      "ageNote": "Calendar year 1989 aggregate of the Landsat 5 scenes GSW used (no single acquisition date). Literature dates the split into the Small (north) and Large (south) Aral to about 1987–1989 and Micklin et al. 2020 (Table 4.1) list them separately for 1989; in the GSW 1989 permanent-water class the two are still linked by a narrow channel through the Berg Strait (east of Kokaral), so they form one 8-connected feature here."
+    },
+    {
+      "year": 2000,
+      "id": "y2000",
+      "labelEn": "2000: Large Aral still one basin",
+      "labelZh": "2000 年：大咸海尚为一体",
+      "ageNote": "Calendar year 2000 aggregate (Landsat 5 and 7)."
+    },
+    {
+      "year": 2006,
+      "id": "y2006",
+      "labelEn": "2006: Large Aral split into separate water bodies",
+      "labelZh": "2006 年：大咸海分裂为多片水体",
+      "ageNote": "Calendar year 2006 aggregate (Landsat 5 and 7 SLC-off). The Kokaral dike that holds the Small Aral was completed in August 2005 (Micklin et al. 2020). In the GSW permanent class the Western and Eastern Basins are still joined by a channel, while the Tshche-Bas Gulf and the Central Aral are separate."
+    },
+    {
+      "year": 2009,
+      "id": "y2009",
+      "labelEn": "2009: Eastern Basin reduced to its western trough",
+      "labelZh": "2009 年：东盆仅余西侧深槽",
+      "ageNote": "Calendar year 2009 aggregate (Landsat 5 and 7 SLC-off). Permanent water of the Eastern Basin survives only in its western trough, joined to the Western Basin by a narrow channel, so the two are one feature; Micklin et al. 2020 measured the Eastern Basin separately at 516 km² on 22 Sept 2009 (end of the dry season)."
+    },
+    {
+      "year": 2014,
+      "id": "y2014",
+      "labelEn": "2014: no permanent water in the Eastern Basin",
+      "labelZh": "2014 年：东盆无永久水体",
+      "ageNote": "Calendar year 2014 aggregate (Landsat 7 SLC-off and Landsat 8). Micklin et al. 2020 report that the Eastern Basin dried entirely in summer 2014. GSW shows only seasonal water there (spring flooding), not drawn; see seasonalWaterKm2."
+    },
+    {
+      "year": 2018,
+      "id": "y2018",
+      "labelEn": "2018: permanent water back in the eastern trough",
+      "labelZh": "2018 年：东盆深槽重现永久水体",
+      "ageNote": "Calendar year 2018 aggregate (Landsat 7 SLC-off and Landsat 8). After wet years the eastern trough again holds water all year and is joined to the Western Basin by a channel; Micklin et al. 2020 measured 2537 km² for the Eastern Basin on 20–21 June 2018."
+    },
+    {
+      "year": 2021,
+      "id": "y2021",
+      "labelEn": "2021: Eastern Basin again without permanent water",
+      "labelZh": "2021 年：东盆再无永久水体",
+      "ageNote": "Calendar year 2021 aggregate (Landsat 7 SLC-off and Landsat 8); the last year of GSW v1.4. The Eastern Basin carries only seasonal water."
+    }
+  ],
+  "literature": {
+    "cite": "Micklin, P., Aladin, N. V., Chida, T., Boroffka, N., Plotnikov, I. S., Krivonogov, S. & White, K. (2020). The Aral Sea: A Story of Devastation and Partial Recovery of a Large Lake. In S. Mischke (ed.), Large Asian Lakes in a Changing World, Springer Water, pp. 109–141, Table 4.1",
+    "doi": "10.1007/978-3-030-42254-7_4",
+    "url": "https://www.zin.ru/labs/brackish/pdfs/2020/The_Aral_Sea_A_Story_of_Devastation_and_Partial_Recovery_of_a_Large_Lake.pdf",
+    "method": "1989 from Micklin (2010); 2009, 2014 and 2018 measured on MODIS 250 m and Landsat 8 natural-colour images with ImageJ (Table 4.1 sources note). Single dates, not annual aggregates.",
+    "areasKm2": {
+      "1989": {
+        "date": "1989",
+        "all": 39734,
+        "large": 36930,
+        "small": 2804
+      },
+      "2009": {
+        "date": "2009-09-22",
+        "all": 7146,
+        "west": 3588,
+        "east": 516,
+        "tshchebas": 292,
+        "small": 3200
+      },
+      "2014": {
+        "date": "2014-08-29 and 2014-11-25",
+        "all": 6990,
+        "west": 3120,
+        "east": 0,
+        "tshchebas": 372,
+        "small": 3197
+      },
+      "2018": {
+        "date": "2018-06-20 and 2018-06-21",
+        "all": 9668,
+        "west": 2894,
+        "east": 2537,
+        "tshchebas": 403,
+        "central": 422,
+        "small": 3412
+      }
+    }
+  }
+}

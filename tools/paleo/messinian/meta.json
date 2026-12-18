@@ -1,0 +1,122 @@
+{
+  "title": "Messinian Salinity Crisis: Mediterranean water extents and levels",
+  "sourceUrl": "https://doi.org/10.1126/sciadv.ads9752",
+  "credit": "Geometry traced from Fig. 1 and movie S1 of D. García-Castellanos, H. Heida, D. V. Palcu, F. Bulian and F. J. Sierro, \"Kilometric sea level changes during the Messinian salinity crisis caused by river erosion and climate\", Science Advances 11, eads9752 (2025), CC BY 4.0. Drawdown constraints from G. Aloisi et al., \"Chlorine isotopes constrain a major drawdown of the Mediterranean Sea during the Messinian Salinity Crisis\", Nature Communications 15, 9671 (2024). Tracing, registration and simplification by Orbcraft (tools/paleo/messinian).",
+  "license": {
+    "geometry": "CC-BY-4.0",
+    "geometryNote": "The GeoJSON stages are an adaptation of CC BY 4.0 figures. Changes: colour-segmented, vectorised, registered to longitude/latitude and simplified. Attribute García-Castellanos et al. (2025).",
+    "constraints": "Numerical values quoted as facts with citation. No text or figure of Aloisi et al. (2024, CC BY-NC-ND 4.0) is reproduced.",
+    "registrationControl": "Natural Earth 1:50m coastline (public domain) was used only to fit the registration and is not distributed here."
+  },
+  "constraints": [
+    {
+      "id": "msc-stage-1",
+      "labelEn": "MSC stage 1, primary gypsum",
+      "labelZh": "盐度危机第一阶段·原生石膏",
+      "ageMa": [5.97, 5.60],
+      "levelM": null,
+      "evidence": "observation-based stratigraphy (cited by García-Castellanos et al. 2025)",
+      "statement": "Massive gypsum precipitation while the last seaway was still connected to the ocean. No basin-wide drawdown is quantified in these sources for this stage.",
+      "source": "García-Castellanos et al. 2025, Introduction"
+    },
+    {
+      "id": "aloisi-phase-1",
+      "labelEn": "Halite phase 1, brine-filled basin",
+      "labelZh": "岩盐第一期·卤水满盆",
+      "ageMa": null,
+      "durationKyr": 35,
+      "levelM": null,
+      "evidence": "inference from halite chlorine isotopes plus geochemical box model",
+      "statement": "Halite accumulates only in the eastern basin while the Mediterranean is still brine-filled and connected to the Atlantic with restricted outflow. The authors cannot date the phase; they tentatively place halite in MSC stage 2 (5.60 to 5.55 Ma).",
+      "source": "Aloisi et al. 2024, Abstract, Fig. 4 caption"
+    },
+    {
+      "id": "aloisi-phase-2-drawdown",
+      "labelEn": "Halite phase 2, evaporative drawdown",
+      "labelZh": "岩盐第二期·蒸发性水位下降",
+      "ageMa": null,
+      "tentativeAgeMa": [5.60, 5.55],
+      "durationKyr": {"max": 10, "half": 3.5, "eightyPercent": 6},
+      "levelM": null,
+      "drawdownWestM": 850,
+      "drawdownEastM": [1700, 2100],
+      "volumeLossFraction": {"west": 0.43, "east": 0.83},
+      "evidence": "inference from halite chlorine isotopes plus geochemical box model; drawdown is measured from the brine-filled level",
+      "statement": "Full isolation from the Atlantic; the level falls to the Sicily sill, then independently in each basin. The deep Ionian, Herodotus and Antalya basins keep more than 1 km of brine. No map geometry is published with these values.",
+      "source": "Aloisi et al. 2024, Abstract and Results"
+    },
+    {
+      "id": "msc-stage-3-markers",
+      "labelEn": "MSC stage 3 (Lago-Mare) level markers",
+      "labelZh": "第三阶段（湖海期）水位标志",
+      "ageMa": [5.55, 5.333],
+      "levelM": null,
+      "markers": [
+        {"basin": "west", "levelM": -1200, "kind": "deep marker, isostatically restored", "citedRef": "Heida et al. 2022, Basin Research 34:50-80"},
+        {"basin": "east", "levelM": -2000, "comparison": "perhaps deeper", "kind": "deep marker", "citedRef": "as cited by García-Castellanos et al. 2025"},
+        {"basin": "west", "site": "Málaga (Alborán)", "elevationM": 100, "palaeoDepthM": [50, 150], "kind": "shallow Lago-Mare facies above present sea level"},
+        {"basin": "west", "site": "Mallorca", "elevationM": 70, "kind": "shallow Lago-Mare facies above present sea level"}
+      ],
+      "evidence": "observations as summarised by García-Castellanos et al. 2025",
+      "statement": "Contested: deep shallow-water facies imply a low level while coastal Lago-Mare at present sea level implies a nearly full basin. The 2025 model explains both by rising, precession-modulated lake levels; others infer a limited drop (Gvirtzman et al. 2022, Commun. Earth Environ. 3:216, buried Nile canyon).",
+      "source": "García-Castellanos et al. 2025, Introduction and Discussion"
+    },
+    {
+      "id": "zanclean-reflooding",
+      "labelEn": "Zanclean reflooding",
+      "labelZh": "赞克尔再灌",
+      "ageMa": 5.333,
+      "levelM": 0,
+      "evidence": "chronostratigraphic boundary; flood mechanism and duration are debated",
+      "statement": "Atlantic water refills the basin through the new Strait of Gibraltar at the Miocene/Pliocene boundary. The 2025 model stops before the breach.",
+      "source": "García-Castellanos et al. 2025, Introduction and Fig. 8"
+    }
+  ],
+  "uncertainty": {
+    "modelGridKm": 10,
+    "traceKmPerPixel": {"figure1": 8.70, "movieS1": 2.82},
+    "simplifyKm": 4,
+    "registration": "See registration: trimmed coastline misfit and a 3-degree block bootstrap. Misfit includes real palaeogeographic differences, so it overstates pure registration error.",
+    "africanMargin": "The model restores the counter-clockwise rotation of Africa, which widens the eastern basin by up to 105 km north-south. The registration is a single present-day fit, so southern shores can sit up to about 100 km from their present positions.",
+    "levelModelSensitivity": "Lake levels depend on model parameters: 20 % lower erodibility (M1) gives lower lakes, 10 % less precipitation (M5) rarely lets the main lakes rise above -1300 m, a 10 km elastic thickness (M4) gives deeper lakes.",
+    "figureVsMovie": "Each Fig. 1 stage is compared with the movie S1 frame of the same printed time (crossCheck.iou)."
+  },
+  "sources": [
+    {
+      "id": "garcia-castellanos-2025",
+      "citation": "García-Castellanos, Heida, Palcu, Bulian, Sierro (2025) Science Advances 11:eads9752",
+      "doi": "10.1126/sciadv.ads9752",
+      "license": "CC-BY-4.0",
+      "files": ["sciadv.ads9752-f1.jpg", "sciadv.ads9752_movies_s1_to_s3.zip", "PMC12248288.1.xml"],
+      "retrievedFrom": "https://pmc-oa-opendata.s3.amazonaws.com/PMC12248288.1/",
+      "role": "stage geometry (model reconstruction M0) and model lake levels"
+    },
+    {
+      "id": "aloisi-2024",
+      "citation": "Aloisi, Moneron, Guibourdenche, Camerlenghi, Gavrieli, Bardoux, Agrinier, Ebner, Gvirtzman (2024) Nature Communications 15:9671",
+      "doi": "10.1038/s41467-024-53781-6",
+      "license": "CC-BY-NC-ND-4.0",
+      "files": ["PMC11573988.1.xml"],
+      "retrievedFrom": "https://pmc-oa-opendata.s3.amazonaws.com/PMC11573988.1/",
+      "role": "quantitative drawdown constraints (no geometry)"
+    },
+    {
+      "id": "tisc-dryad-2025",
+      "citation": "García-Castellanos, Heida (2025) TISC code and input dataset for the Lago-Mare, Dryad",
+      "doi": "10.5061/dryad.r2280gbpf",
+      "license": "CC0-1.0",
+      "files": [],
+      "role": "not used: the 243 MB archive with the model input topography needs an authenticated Dryad download (API returned 401, web file stream 403 on 2026-12-17)"
+    }
+  ],
+  "limitations": [
+    "All stage polygons are outputs of one landscape-evolution model (TISC run M0) drawn on an approximative palaeotopographic reconstruction; the authors state that results for individual basins must be taken with caution. They are not mapped palaeo-shorelines.",
+    "The model starts at 5.55 Ma, after the main halite drawdown of MSC stage 2 began, and ends at 5.338 Ma before the Gibraltar breach. Stage 1 and the stage 2 drawdown of Aloisi et al. (2024) have numbers but no geometry here.",
+    "Ages are model times printed on the figure and movie. They depend on the astronomical forcing and the MSC chronology adopted by the authors.",
+    "Levels are metres relative to the present-sea-level datum of the reconstruction. Aloisi et al. give drawdowns from a brine-filled starting level, not absolute elevations.",
+    "Polygons trace raster fills: one model cell is 10 km and Fig. 1 resolves about 8.7 km per pixel. Lakes smaller than about two cells and narrow straits may be lost or merged.",
+    "The model grid projection is not published. It was fitted as a linear longitude/latitude grid to the present coastline; see registration for misfit and bootstrap spread.",
+    "Datum stages (initial and post-reflooding) are cut at Gibraltar and the Dardanelles; low-lying inland areas of North Africa that the model connects to the basin below the datum remain included.",
+    "Present-day DEMs and coastlines are not used as palaeo data anywhere in this pack."
+  ]
+}

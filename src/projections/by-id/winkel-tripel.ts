@@ -1,8 +1,8 @@
 // Winkel tripel alone: the entry `@dajiaohuang/orbcraft/projections/winkel-tripel`.
 import {geoWinkel3} from 'd3-geo-projection'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame, type ProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
+import type {ProjectionFrame} from '../../core/frames'
 
 // As d3-geo-projection 4.0.0 has it (winkel3Raw on aitoffRaw), step for step, so that a map made with it is known by
 // its numbers. π and π / 2 as JavaScript computes them.
@@ -25,13 +25,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'winkel-tripel' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('winkel-tripel')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection winkel-tripel is already registered' : 'winkel-tripel')
-  registered.set('winkel-tripel', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}

@@ -32,6 +32,13 @@ test('ThreeCanvas style props reach the live GPU globe and can be reset', async 
     const eastWest = await change('east-west')
     compare(eastWest)
     expect(eastWest.gpu).not.toEqual(wet.gpu)
+    const gap = await change('east-west gap')
+    compare(gap)
+    // An absent west neighbour keeps neutral lighting, even when the clamp excludes 1.
+    expect(gap.gpu).toEqual(dry.gpu)
+    const oneSided = await change('one-sided gradient')
+    compare(oneSided)
+    expect(oneSided.gpu).not.toEqual(gap.gpu)
     const disabled = await change('hillshade off')
     compare(disabled)
     expect(disabled.gpu).toEqual(dry.gpu)

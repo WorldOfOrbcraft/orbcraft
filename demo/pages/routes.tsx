@@ -1,7 +1,7 @@
 import React from "react";
-import { EnginesPage } from "./engines";
-import { GasPage } from "./gas";
-import { HostPage } from "./host";
+import { EnginesPage } from "./engines.tsx";
+import { GasPage } from "./gas.tsx";
+import { HostPage } from "./host.tsx";
 
 export const pages = {
   orbits: {

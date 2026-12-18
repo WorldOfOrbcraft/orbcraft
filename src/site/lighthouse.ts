@@ -10,6 +10,7 @@
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {withMeasureOrigin} from './measureOrigin'
 import type {PerfModule} from './smoke'
 import type {ServeCommonOptions} from './serve'
 import type {SiteIssue, VercelConfig} from './vercel'
@@ -114,16 +115,11 @@ export async function measureLighthouse(options: LighthouseOptions & {dist?: str
   const lighthouse = options.lighthouse ?? await loadLighthouse()
   const config = options.config ?? (preset === 'desktop' && !options.lighthouse ? await desktopConfig() : undefined)
   const perf = options.perf ?? await loadPerf()
-  let served: {origin: string; close(): Promise<void>} | null = null
-  if (!options.origin) {
-    if (!options.dist) throw new TypeError('measureLighthouse: pass dist or origin')
-    const {serveVercel} = await import('./serve')
-    served = await serveVercel({...options.serveOptions, dir: options.dist, config: options.vercel})
-  }
-  const origin = (options.origin ?? served!.origin).replace(/\/+$/, '')
-  const browser = await perf.launchBrowser(options.executablePath, {debugPort: true})
   const rows: LighthouseRow[] = [], issues: SiteIssue[] = []
-  try {
+  // The server (for `dist`) and the browser are opened and closed by ./measureOrigin, in the order, and both are
+  // closed when the browser fails to start or to close.
+  await withMeasureOrigin('measureLighthouse', {origin: options.origin, dist: options.dist, vercel: options.vercel, serveOptions: options.serveOptions}, {launch: async () => await perf.launchBrowser(options.executablePath, {debugPort: true}), close: browser => perf.closeBrowser(browser as never)}, async (served, browser) => {
+    const origin = served.replace(/\/+$/, '')
     const port = perf.browserDebugPort(browser)
     if (!port) throw new Error('measureLighthouse: the browser has no debugging port (launch it with launchBrowser({debugPort: true}))')
     for (const page of options.pages?.length ? options.pages : ['/']) {
@@ -163,9 +159,6 @@ export async function measureLighthouse(options: LighthouseOptions & {dist?: str
         if (score !== null && score !== undefined && score < floor) issues.push({checker: 'lighthouse', severity: options.onLow ?? 'warning', file: page, message: `${category} score ${Math.round(score * 100)} < ${Math.round(floor * 100)} (${preset}, median of ${runs - failed})`})
       }
     }
-  } finally {
-    await perf.closeBrowser(browser as never)
-    await served?.close()
-  }
+  })
   return {rows, issues, ok: !issues.some(issue => issue.severity === 'error')}
 }

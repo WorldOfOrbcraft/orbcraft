@@ -30,15 +30,17 @@
 | 入口或用途 | 宿主依赖 |
 | --- | --- |
 | react 及其子路径 | `react@>=19.2.0 <20` |
-| three、three/react 的三维部分 | `three@^0.184.0`、`@types/three@^0.184.0` |
+| three、three/react 的三维部分 | `three@>=0.184.0 <0.188.0`、`@types/three@>=0.184.0 <0.188.0` |
 | data/geotiff | `geotiff@^3.0.5` |
 | data/pmtiles | `pmtiles@^4.5.0` |
 | integrations/maplibre | `maplibre-gl@^6.19.0` |
 | integrations/cesium | `cesium@^1.147.0` |
 | integrations/openglobus | `@openglobus/og@^0.28.7` |
-| integrations/tiles | `three@^0.184.0`、`3d-tiles-renderer@^0.5.4` |
-| integrations/three-globe | `three@^0.184.0`、`three-globe@^2.45.6` |
-| procedural、integrations/procedural | `three@^0.184.0`、`procedural-planets@0.5.1` |
+| integrations/tiles | `three@>=0.184.0 <0.188.0`、`3d-tiles-renderer@^0.5.4` |
+| integrations/three-globe | `three@>=0.184.0 <0.188.0`、`three-globe@^2.45.6` |
+| procedural、integrations/procedural | `three@>=0.184.0 <0.188.0`、`procedural-planets@0.5.1` |
+
+Three.js 与类型包按同一小版本配套。直接使用三维入口时，已在 0.184 至 0.187 四个小版本上比对行星、大气、恒星和空间模型的几何，并用 TypeScript 6 和 7 检查类型。没有引用三维入口的宿主可以不安装它们。各适配器还要遵守上游自己的版本范围。开发检出和 iTowns 的组合继续使用 0.184.0。
 
 ### iTowns
 

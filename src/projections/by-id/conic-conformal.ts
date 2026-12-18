@@ -1,8 +1,7 @@
 // Lambert conformal conic alone: the entry `@dajiaohuang/orbcraft/projections/conic-conformal`.
 import {geoConicConformal} from 'd3-geo'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
-import {forgetRange, registered, nodeEnvWritten} from '../../core/projectionRegistry'
-import {registerProjectionFrame} from '../../core/frames'
+import {registerEntry} from '../../core/projectionRegistry'
 import {conicConformalFrame} from '../../core/framesConic'
 import {RAD} from '../../core/angles'
 
@@ -22,13 +21,5 @@ export const definition: ProjectionDefinition = {
 }
 /**
  * Makes 'conic-conformal' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
- * What registerProjection does for it, written here so that a page that may register it carries none of that code
- * before it does (registerProjection, in the module createProjection reads, would ride in the page's first chunk).
  */
-export function register(): void {
-  const existing = registered.get('conic-conformal')
-  if (existing && existing !== definition) throw Error((typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production' ? 'Projection conic-conformal is already registered' : 'conic-conformal')
-  registered.set('conic-conformal', definition)
-  forgetRange()
-  registerProjectionFrame(definition.frame!)
-}
+export function register(): void {registerEntry(definition)}
