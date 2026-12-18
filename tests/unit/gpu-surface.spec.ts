@@ -42,14 +42,16 @@ test('transparent overlays skip preparation and scalar palettes use only 256 ent
     surface.setLayers([{...layer,opacity:0}])
     assert.equal(u.overlay0.value,u.terrain.value)
     surface.setLayers([layer])
-    assert.equal(u.palette0.value.image.data.length,256*4)
-    const data = u.palette0.value.image.data
-    assert.deepEqual([...data.slice(-4)],[255,255,255,255])
+    // Slot 0 of the shared 64 x 256 atlas: a scalar palette fills its first 256 entries.
+    const data = u.ocPalettes.value.image.data
+    assert.equal(data.length,64*256*4)
+    assert.deepEqual([...data.slice(255*4,256*4)],[255,255,255,255])
+    assert.deepEqual([...data.slice(256*4,257*4)],[0,0,0,0])
     const texture = u.overlay0.value
     surface.setLayers([{...layer,opacity:.4}])
     assert.equal(u.overlay0.value,texture)
     surface.setLayers([{id:'classes',kind:'classes',grid,colors:{4095:'#fff'},opacity:1}])
-    assert.equal(u.palette0.value.image.data.length,4096*4)
+    assert.deepEqual([...u.ocPalettes.value.image.data.slice(4095*4,4096*4)],[255,255,255,255])
   } finally {surface.dispose()}
 })
 

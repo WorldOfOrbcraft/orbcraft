@@ -31,8 +31,8 @@ vec2 ocGlobeGrad(vec3 n, vec3 ex, vec3 ey, vec2 texels, out vec2 gx, out vec2 gy
 #endif
 `
 
-export function globeSampler(slot:'surfaceImage'|'cloudImage'|'discRelief') {
-  const flag = slot==='surfaceImage'?'hasSurfaceImage':slot==='cloudImage'?'hasCloudImage':'hasDiscRelief'
+export function globeSampler(slot:'surfaceImage'|'cloudImage'|'discRelief'|'waterMask') {
+  const flag = slot==='surfaceImage'?'hasSurfaceImage':slot==='cloudImage'?'hasCloudImage':slot==='waterMask'?'hasWaterMask':'hasDiscRelief'
   return `${shared}
 uniform sampler2D ${slot}; uniform float ${flag};
 vec4 ${slot}Sample(vec3 n){

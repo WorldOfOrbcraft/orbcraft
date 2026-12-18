@@ -76,14 +76,19 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect(reaching.sort()).toEqual([
     ['paleo/globe.js', 'gpu/by-id/orthographic.js'], ['paleo/globe.js', 'gpu/layers.js'],
     ['solar-surface.js', 'gpu/surfaceImage.js'],
-    ['three-planet.js', 'gpu/eclipse.js'], ['three.js', 'gpu/eclipse.js'],
-    ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/eclipse.js'], ['three/material.js', 'gpu/ringProfile.js'],
+    ['three-atmosphere.js', 'gpu/atmosphereScattering.js'],
+    ['three-planet.js', 'gpu/atmosphereScattering.js'], ['three-planet.js', 'gpu/eclipse.js'], ['three-planet.js', 'gpu/glint.js'],
+    ['three.js', 'gpu/atmosphereScattering.js'], ['three.js', 'gpu/eclipse.js'], ['three.js', 'gpu/glint.js'],
+    ['three/material.js', 'gpu/atmosphereScattering.js'], ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/discs/waterMask.js'],
+    ['three/material.js', 'gpu/eclipse.js'], ['three/material.js', 'gpu/glint.js'], ['three/material.js', 'gpu/globeSampler.js'],
+    ['three/material.js', 'gpu/ringProfile.js'],
     ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
     ['three/surfaceImage.js', 'gpu/surfaceImage.js'],
   ])
   // The shared helpers are pure geometry, shader strings and texture descriptions.
   // Keep even transitive imports of these adapters isolated from the rest of /gpu.
-  const allowed = new Set(['gpu/surfaceImage.js','gpu/globeSampler.js','gpu/cloudImage.js','gpu/ringProfile.js','gpu/eclipse.js'])
+  const allowed = new Set(['gpu/surfaceImage.js','gpu/globeSampler.js','gpu/cloudImage.js','gpu/ringProfile.js','gpu/eclipse.js',
+    'gpu/atmosphereScattering.js','gpu/glint.js','gpu/discs/waterMask.js'])
   for (const helper of allowed) {
     for (const [, spec] of readFileSync(join(dist,helper),'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
       expect(allowed.has(named(join(dist,dirname(helper),spec)))).toBe(true)
