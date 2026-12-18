@@ -28,6 +28,7 @@ predictTrajectory(bodies, id, dt, steps, options?): {points: [number, number][],
 | `seed` | 0 | Seed for the fragment pattern |
 | `merge` | false | Below `splitSpeed`, merge the pair instead of bouncing |
 | `ejecta` | 0.5 | Fraction of the impact energy given to fragment motion about their centre of mass |
+| `disruption` | off | `true` or `{cStar, muBar, density}`: decide contacts with the scaling laws of gravity-dominated bodies (Leinhardt and Stewart 2012) instead of `splitSpeed` and `merge`. The impact then carries `disruption: {regime, specificEnergy, threshold, largestFraction, escapeSpeed, impactParameter}`. Needs `gravity` > 0. See [simulation realism](sim-realism-0280.md#2-collisions-shattered-whatever-the-energy) |
 | `firstFragmentId` | max input id + 1 | First id assigned to fragments in this call |
 
 Each `OrbitalImpact` has these fields:
@@ -69,4 +70,4 @@ Force evaluation and the initial contact search are O(n²) per step. A scene wit
 
 ## Limits
 
-This is an illustrative rigid-disc model, not a hydrocode. Shatter thresholds, fragment counts and ejecta energy are authored settings. Bodies do not rotate, so angular momentum about each body is not tracked. Contacts are frictionless. Fragment positions are spread on a ring that clears every fragment, which can be wider than the two parents.
+This is an illustrative rigid-disc model, not a hydrocode. Without `disruption`, shatter thresholds, fragment counts and ejecta energy are authored settings. With it, the outcome class and the largest remnant follow a published fit to simulations, which has about a factor-2 scatter in the threshold and no material strength, so it does not apply to bodies below about 1 km. Bodies do not rotate, so angular momentum about each body is not tracked. Contacts are frictionless. Fragment positions are spread on a ring that clears every fragment, which can be wider than the two parents.
