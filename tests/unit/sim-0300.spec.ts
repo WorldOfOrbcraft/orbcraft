@@ -354,7 +354,8 @@ test('cooling: heat follows the radiative curve from the reveal and the record e
   custom.sync(at + 100)
   expect(custom.fragment(f.id)!.surfaceK).toBe(1400)
   expect(() => createImpactDebris({cooling: {}})).toThrow(RangeError)
-  expect(() => createImpactDebris({cooling: {metresPerUnit: 1}})).toThrow(RangeError)
+  // Since 0.31 the model defaults to radiativeCooling (docs/sim-0310.md §5): metresPerUnit alone is enough.
+  expect(() => createImpactDebris({cooling: {metresPerUnit: 1}})).not.toThrow()
 })
 
 // ---- 7. Coastal wave estimate --------------------------------------------------------------------------------------

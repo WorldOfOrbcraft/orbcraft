@@ -161,3 +161,58 @@ function pairLimit(a:OrbitalBody,b:OrbitalBody,gravity:number,softening:number,d
   if(closing>0&&separation>touch)dt=Math.min(dt,.35*radius*separation/closing)
   return dt
 }
+
+/** Structure-of-arrays bodies of `stepLimitSlots`; missing depth arrays are zero. */
+export interface StepLimitArrays {
+  x:ArrayLike<number>, y:ArrayLike<number>, z:ArrayLike<number>|null, vx:ArrayLike<number>, vy:ArrayLike<number>, vz:ArrayLike<number>|null
+  m:ArrayLike<number>, r:ArrayLike<number>
+}
+
+/**
+ * orbitalStepLimit over slots of structure-of-arrays bodies, for the collision stepper's `run` (0.31,
+ * docs/sim-0310.md §1). `slots` lists the bodies in order; `passive` (indexed by slot, or null) skips the pairs in
+ * which both are passive. The screen and the exact pair expressions are those of orbitalStepLimit, so the result equals
+ * orbitalStepLimit of the same bodies (with `passiveIds` naming the passive slots when `passive` is given), bit for
+ * bit. Inputs are trusted (no validation); no allocation.
+ * @internal
+ */
+export function stepLimitSlots(a:StepLimitArrays,slots:ArrayLike<number>,count:number,passive:ArrayLike<number>|null,
+    gravity:number,softening:number,limit:number) {
+  checkLimit(gravity,softening,limit)
+  if(!gravity||limit===0)return limit
+  const {x,y,z,vx,vy,vz,m,r}=a,soft2=softening*softening,margin=1+1e-6
+  let dt=limit
+  for(let p=0;p<count;p++){
+    const i=slots[p]
+    if(passive&&passive[i])continue
+    const xi=x[i],yi=y[i],zi=z?z[i]:0,ri=r[i],mi=m[i],ui=vx[i],wi=vy[i],qi=vz?vz[i]:0
+    for(let q=0;q<count;q++){
+      const j=slots[q]
+      // A pair of non-passive bodies is visited once, from the earlier one; passive bodies only from non-passive ones.
+      if(q===p||(q<p&&!(passive&&passive[j])))continue
+      const dx=x[j]-xi,dy=y[j]-yi,dz=(z?z[j]:0)-zi
+      const d2=dx*dx+dy*dy+dz*dz,touch=ri+r[j],touch2=touch*touch
+      const s2=(d2>touch2?d2:touch2)+soft2,k0=dt/.04,k=k0*k0*gravity*(mi+m[j]),kk=k*k,s6=s2*s2*s2
+      let near=s6<=kk*margin||!(d2<Infinity&&s6<Infinity&&kk>1e-290&&kk<Infinity)
+      if(!near){
+        const closing=-(dx*(vx[j]-ui)+dy*(vy[j]-wi)+dz*((vz?vz[j]:0)-qi))
+        near=closing>0&&d2*margin>touch2&&.35*d2<=dt*closing*margin
+      }
+      if(near)dt=q<p?pairLimitAt(a,j,i,gravity,softening,dt):pairLimitAt(a,i,j,gravity,softening,dt)
+    }
+  }
+  if(!(dt>0))throw new RangeError('Orbital step exceeds numeric range')
+  return dt
+}
+
+/** pairLimit on slots i (earlier) and j of structure-of-arrays bodies: the same expressions, operand for operand. */
+function pairLimitAt(s:StepLimitArrays,i:number,j:number,gravity:number,softening:number,dt:number) {
+  const {x:X,y:Y,z:Z,vx:VX,vy:VY,vz:VZ,m,r}=s
+  const x=X[j]-X[i],y=Y[j]-Y[i],z=(Z?Z[j]:0)-(Z?Z[i]:0)
+  const separation=Math.hypot(x,y,z),touch=r[i]+r[j]
+  const radius=Math.max(separation,touch),softRadius=Math.hypot(radius,softening)
+  dt=Math.min(dt,.04*softRadius*Math.sqrt(softRadius/(gravity*(m[i]+m[j]))))
+  const closing=-(x*(VX[j]-VX[i])+y*(VY[j]-VY[i])+z*((VZ?VZ[j]:0)-(VZ?VZ[i]:0)))
+  if(closing>0&&separation>touch)dt=Math.min(dt,.35*radius*separation/closing)
+  return dt
+}
