@@ -38,6 +38,14 @@ export interface DisruptionOptions {
    * stepper then keeps it as a solid body even with `fragments: 'passive'` (docs/sim-0300.md §5). Default false.
    */
   remnant?: boolean
+  /**
+   * Who decides whether a contact breaks (0.31, docs/sim-0310.md §3). `'law'` (default, the 0.30 behaviour): the
+   * regimes above. `'speed'`: the speed rules of the solver (`splitSpeed`, `merge`) decide, exactly as without
+   * `disruption`, and a shatter takes only its mass shares from the law, a largest remnant of
+   * `largestRemnantFraction(Q_R, Q'*_RD)` and power-law debris; fragment speeds keep the `ejecta` energy. The impact's
+   * `disruption` then carries the law's regime for information and that fraction, also for a merge regime.
+   */
+  outcome?: 'law' | 'speed'
 }
 
 export type DisruptionRegime = 'merge' | 'hit-and-run' | 'partial' | 'erosion' | 'supercatastrophic'
@@ -57,6 +65,16 @@ export interface DisruptionOutcome {
 }
 
 const CSTAR = 1.9, MU_BAR = .36, SUPER = 1.8, ETA = -1.5
+
+/**
+ * Largest remnant over the total mass from the specific impact energy and the catastrophic threshold, without the
+ * merge and hit-and-run regimes: 1 − Q_R / (2 Q'*_RD) below 1.8 Q'*_RD (eq. 5), 0.1 (Q_R / (1.8 Q'*_RD))^-1.5 above
+ * (eq. 44), clamped to 0..1 (0.31, docs/sim-0310.md §3).
+ */
+export function largestRemnantFraction(specificEnergy: number, threshold: number): number {
+  const x = specificEnergy / threshold, largest = x < SUPER ? 1 - x / 2 : .1 * (x / SUPER) ** ETA
+  return Math.min(1, Math.max(0, largest))
+}
 
 export function disruptionOutcome(gravity: number, m1: number, r1: number, m2: number, r2: number, speed: number,
   normalSpeed: number, options: DisruptionOptions = {}): DisruptionOutcome {

@@ -15,6 +15,10 @@ export * from './field'
 export * from './thermal'
 export * from './power'
 export * from './aero'
+// 0.31 (docs/sim-0310.md §5–6): radiative cooling and Planck radiance moved from orbcraft/gpu; equilibrium tides.
+export * from './radiation'
+export * from './radiativeCooling'
+export * from './tide'
 
 /**
  * What this entry does and does not do. Kept literal so it can be checked against the code (tests/unit/physics-0240).
