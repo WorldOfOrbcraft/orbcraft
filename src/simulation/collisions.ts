@@ -23,6 +23,9 @@
 // 0.31 (docs/sim-0310.md): stepper `run` over a whole interval with internal step limits, the open slow cycle as
 // serializable state (`cycle`, `sync({cycle})`), and `disruption.outcome: 'speed'` (the law gives only the masses).
 // All off by default, with the 0.30 output.
+// 0.32 (Doomsday library needs of the 0.31 round): `run` stops when a watched pair comes within a distance, the cycle
+// carries a digest of the state it belongs to (a cycle saved with other bodies is not resumed), and `align` does
+// nothing without a passive-passive pair.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -1049,6 +1052,15 @@ export interface CollisionCycle {
   phase: number
   elapsed: number
   opened: number
+  /**
+   * Digest of the state the cycle belongs to (0.32): 16 hex digits of a 64-bit hash over the live bodies in slot order,
+   * their ids, passive and fixed flags, positions, velocities (0 for fixed bodies), masses and radii, bit for bit, and
+   * whether the stepper is spatial. `sync(bodies, {cycle})` and the `cycle` option resume the cycle only when the
+   * digest of the given bodies (in the given order, with their flags) equals it; otherwise the cycle is ignored, as if
+   * none was given, so an edited save never hands an old cycle to new bodies. A cycle without `state` (0.31) is
+   * resumed unchecked. Not a cryptographic hash.
+   */
+  state?: string
 }
 
 /** Options of `CollisionStepper.run` (0.31, docs/sim-0310.md §1). */
@@ -1064,10 +1076,45 @@ export interface CollisionRunOptions {
    */
   limit?: 'all' | 'solid' | false
   /** With `passiveGravity: {every: K}`, cap each substep at the remaining time over the steps left in the open cycle,
-   * so that a run the step limit does not cut ends on a cycle boundary. Default false. */
+   * so that a run the step limit does not cut ends on a cycle boundary. Default false. Since 0.32 it applies only
+   * while the stepper holds a passive-passive pair that can move (two live passive bodies, not both fixed): without one
+   * the slow impulse is zero, cycle boundaries change nothing and the substeps are those of a run without `align`. */
   align?: boolean
   /** Stop after the first substep that has contacts. Default false. */
   stopOnImpact?: boolean
+  /** Stop after the first substep that ends with a watched pair within its distance (0.32). */
+  watch?: CollisionWatch
+}
+
+/**
+ * Pairs whose approach ends a run (0.32): after each substep the distance between the centres of every watched pair
+ * of live bodies is compared with the pair's limit, and the run stops after the first substep that ends with a pair
+ * at or inside it (`stopped: 'watch'`). A pair already inside at the start stops the run after one substep, so a host
+ * that steps one substep at a time inside the limit (tidal damage summed per substep, say) can resume with `run` once
+ * the pair has left. Only substep ends are tested: a pass in and out within one substep is not seen, so keep `dt`
+ * short against the pair's approach time. Watching never changes the simulation. Pairs naming a body that is no
+ * longer live (merged, shattered, removed) are skipped.
+ */
+export interface CollisionWatch {
+  /** Id pairs to watch. */
+  pairs?: readonly (readonly [number, number])[]
+  /** Watch each listed body against every other live non-passive body and against the other listed bodies. */
+  ids?: readonly number[]
+  /**
+   * Limit between centres, L: one number for every pair, or a function of the two bodies (fresh objects, `a` the first
+   * of the pair or the listed body), called again only when a mass or radius of the pair changes (a Roche distance,
+   * for example). A non-finite or negative answer leaves the pair unwatched.
+   */
+  distance: number | ((a: OrbitalBody, b: OrbitalBody) => number)
+}
+
+/** The pair that ended a run with `watch` (0.32): the one deepest inside its limit (smallest distance over limit). */
+export interface CollisionWatchHit {
+  a: number
+  b: number
+  /** Distance between the centres at the end of the substep, L. */
+  distance: number
+  limit: number
 }
 
 /** One substep of a run that had contacts. */
@@ -1086,8 +1133,11 @@ export interface CollisionRun {
   events: CollisionRunEvent[]
   /** All contacts of the run in order (the events' impacts, concatenated). */
   impacts: OrbitalImpact[]
-  /** `'done'`, `'maxSteps'`, `'impact'` (stopOnImpact) or `'stalled'` (a substep below the clock's resolution). */
-  stopped: 'done' | 'maxSteps' | 'impact' | 'stalled'
+  /** `'done'`, `'maxSteps'`, `'impact'` (stopOnImpact), `'watch'` (0.32) or `'stalled'` (a substep below the clock's
+   * resolution). A watch or impact in the last substep reports `'done'`. */
+  stopped: 'done' | 'maxSteps' | 'impact' | 'watch' | 'stalled'
+  /** With `watch`: the pair that stopped the run, also when the stop fell on the last substep (0.32). */
+  watched?: CollisionWatchHit
 }
 
 /** Flags and id counter of `CollisionStepper.sync`. */
@@ -1102,7 +1152,9 @@ export interface CollisionSyncOptions {
   /**
    * Open slow cycle of `passiveGravity: {every: K}` (0.31, docs/sim-0310.md §2), as `CollisionStepper.cycle` reported
    * it with the same bodies. Default: an unchanged state keeps its cycle, a changed one starts a new cycle without the
-   * closing impulse of the old one (the 0.30 behaviour).
+   * closing impulse of the old one (the 0.30 behaviour). Since 0.32 a cycle whose `state` differs from the digest of
+   * the synced bodies is ignored, with that default; `stepper.cycle.state === cycle.state` afterwards tells whether it
+   * was resumed.
    */
   cycle?: CollisionCycle
 }
@@ -1120,10 +1172,14 @@ export interface CollisionStepper {
    * docs/sim-0310.md §1). Bit for bit the host loop `t = 0; while (t < seconds) {remaining = seconds - t; h =
    * min(dt, remaining); h = orbitalStepLimit(bodies(), {gravity, softening, passiveIds?}, h); align: h = min(h,
    * remaining / (K - cycle.phase)); advance(h); t = h === remaining ? seconds : t + h}`, without copying bodies out.
+   * Since 0.32 the align line applies only with a movable passive-passive pair (see `align`), and `watch` ends the loop
+   * after a substep that leaves a watched pair within its distance.
    */
   run(seconds: number, options: CollisionRunOptions): CollisionRun
   /** Live bodies as fresh objects. */
   bodies(): OrbitalBody[]
+  /** Ids of the live bodies in slot order, the order of `bodies()` and of the cycle's `state` digest (0.32). */
+  order(): number[]
   /** One live body as a fresh object. */
   get(id: number): OrbitalBody | undefined
   /** Whether a live body is passive or fixed; undefined for an unknown id. */
@@ -1149,15 +1205,41 @@ export interface CollisionStepper {
   readonly spatial: boolean
   /** All-pairs force evaluations so far: one per step, plus one after every change of the body set. */
   readonly forceEvaluations: number
-  /** The open slow cycle with `passiveGravity: {every: K}` (a fresh object); undefined in the other modes (0.31). */
+  /** The open slow cycle with `passiveGravity: {every: K}` (a fresh object, with the `state` digest of the live bodies
+   * since 0.32); undefined in the other modes (0.31). */
   readonly cycle: CollisionCycle | undefined
 }
 
 function checkCycle(c: CollisionCycle, length: number) {
-  const {phase, elapsed, opened} = c
+  const {phase, elapsed, opened, state} = c
   if (!(Number.isSafeInteger(phase) && phase >= 0 && phase < length && Number.isFinite(elapsed) && elapsed >= 0 && Number.isFinite(opened) && opened >= 0) ||
       (phase === 0 && (elapsed !== 0 || opened !== 0)))
     throw new RangeError(`cycle must have an integer phase in 0..${length - 1}, finite non-negative elapsed and opened, and both 0 at phase 0`)
+  if (state !== undefined && !(typeof state === 'string' && /^[0-9a-f]{16}$/.test(state))) throw new RangeError('cycle.state must be 16 lowercase hex digits')
+}
+
+const stateBits = new Float64Array(1), stateWords = new Uint32Array(stateBits.buffer)
+/** `CollisionCycle.state`: two 32-bit multiply-xorshift lanes over the bit patterns of the live slots' loaded state. */
+function stateDigest(w: World): string {
+  let h1 = 0x811c9dc5, h2 = w.z ? 0x2545f491 : 0x1b873593
+  const feed = (v: number) => {
+    stateBits[0] = v
+    for (let k = 0; k < 2; k++) {
+      const x = stateWords[k]
+      h1 = Math.imul(h1 ^ x, 0x9e3779b1); h1 ^= h1 >>> 15
+      h2 = Math.imul(h2 ^ x, 0x85ebca77); h2 ^= h2 >>> 13
+    }
+  }
+  const z = w.z, vz = w.vz
+  for (let i = 0; i < w.n; i++) if (w.alive[i]) {
+    feed(w.id[i]); feed(w.passive[i] | w.fixed[i] << 1)
+    feed(w.x[i]); feed(w.y[i]); feed(w.vx[i]); feed(w.vy[i]); feed(w.m[i]); feed(w.r[i])
+    if (z) {feed(z[i]); feed(vz![i])}
+  }
+  // Final avalanche of each lane (murmur3 fmix32) with the other folded in.
+  const fmix = (h: number) => {h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0}
+  const a = fmix(h1 ^ Math.imul(h2, 0x27d4eb2f)), b = fmix(h2 ^ a)
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')
 }
 
 const KEYS = ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az', 'bx', 'by', 'bz'] as const
@@ -1184,8 +1266,13 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
   let stale = true, evaluations = 0
   // The next evaluation keeps the open cycle (it was given with the bodies) instead of starting a new one.
   let keepCycle = false
-  const setCycle = (target: World, c: CollisionCycle) => {checkCycle(c, cycle); target.phase = c.phase; target.cycleTime = c.elapsed; target.opened = c.opened}
-  if (options.cycle) {setCycle(w, options.cycle); keepCycle = true}
+  const setCycle = (target: World, c: CollisionCycle) => {target.phase = c.phase; target.cycleTime = c.elapsed; target.opened = c.opened}
+  /** Whether a given cycle belongs to the loaded state of `target` (always, for a 0.31 cycle without `state`). */
+  const belongs = (target: World, c: CollisionCycle) => {checkCycle(c, cycle); return c.state === undefined || c.state === stateDigest(target)}
+  if (options.cycle && belongs(w, options.cycle)) {setCycle(w, options.cycle); keepCycle = true}
+  // The digest of the live state, recomputed after anything that can change it (`revision`).
+  let revision = 0, digestAt = -1, digest = ''
+  const currentDigest = () => {if (digestAt !== revision) {digest = stateDigest(w); digestAt = revision}; return digest}
   // id -> live slot, rebuilt on demand after anything that can move, kill or rename a slot.
   let index: Map<number, number> | null = null
   // A change of the body set ends an open slow cycle without its closing impulse (the state is then what the host saw).
@@ -1245,7 +1332,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       w.n++
       if (b.id >= w.nextId) w.nextId = b.id + 1
     }
-    if (bodies.length) {stale = true; keepCycle = false; index = null}
+    if (bodies.length) {stale = true; keepCycle = false; index = null; revision++}
   }
   function advance(dt: number): OrbitalImpact[] {
     checkStep(dt)
@@ -1253,7 +1340,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     if (!(dt > 0) || !w.n) return impacts
     if (stale) evaluate()
     step(w, s, dt, impacts)
-    evaluations++
+    evaluations++; revision++
     if (impacts.length) index = null
     if (keep !== 'drop') {
       const made: OrbitalBody[] = [], solidIds = new Set<number>()
@@ -1300,27 +1387,35 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       }
       if (same && k === bodies.length) {
         // put() validates; a body that passed the comparison is already valid.
-        if (o.cycle) setCycle(w, o.cycle)
+        if (o.cycle && belongs(w, o.cycle)) setCycle(w, o.cycle)
         if (live() !== w.n) compact()
         w.nextId = nextId
         return
       }
     }
     const next = alloc(Math.max(bodies.length, w.x.length), !!w.z)
-    if (o.cycle) setCycle(next, o.cycle)
     bodies.forEach((b, k) => {const [passive, fixed] = flagsOf(b); put(next, k, b, fixed, passive)})
     next.n = bodies.length; next.id = bodies.map(b => b.id); next.nextId = nextId; next.cycle = cycle
-    w = next; index = null; stale = true; keepCycle = !!o.cycle
+    const resume = !!o.cycle && belongs(next, o.cycle)
+    if (resume) setCycle(next, o.cycle!)
+    w = next; index = null; stale = true; keepCycle = resume; revision++
   }
   let order = new Int32Array(0)
+  /** Whether the slow cycle can move anything: two live passive bodies, at least one of them not fixed. */
+  function slowPair() {
+    let passive = 0, free = 0
+    for (let i = 0; i < w.n; i++) if (w.alive[i] && w.passive[i]) {passive++; if (!w.fixed[i]) free++; if (passive >= 2 && free) return true}
+    return false
+  }
   function run(seconds: number, o: CollisionRunOptions): CollisionRun {
     const {dt, maxSteps = 10000, limit = 'all', align = false, stopOnImpact = false} = o
     if (!(Number.isFinite(seconds) && seconds >= 0)) throw new RangeError('seconds must be finite and non-negative')
     if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('dt must be finite and positive')
     if (!(Number.isSafeInteger(maxSteps) && maxSteps >= 0)) throw new RangeError('maxSteps must be a non-negative safe integer')
     if (limit !== 'all' && limit !== 'solid' && limit !== false) throw new RangeError("limit must be 'all', 'solid' or false")
+    const watcher = o.watch ? createWatcher(o.watch) : null
     const events: CollisionRunEvent[] = [], impacts: OrbitalImpact[] = []
-    let t = 0, steps = 0, stopped: CollisionRun['stopped'] = 'done'
+    let t = 0, steps = 0, stopped: CollisionRun['stopped'] = 'done', watched: CollisionWatchHit | undefined
     while (t < seconds) {
       if (steps >= maxSteps) {stopped = 'maxSteps'; break}
       const remaining = seconds - t
@@ -1331,7 +1426,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         for (let i = 0; i < w.n; i++) if (w.alive[i]) order[count++] = i
         h = stepLimitSlots(w, order, count, limit === 'solid' ? w.passive : null, s.gravity, s.softening, h)
       }
-      if (align && cycle > 1 && s.gravity > 0) {
+      if (align && cycle > 1 && s.gravity > 0 && slowPair()) {
         const phase = stale && !keepCycle ? 0 : w.phase, share = remaining / (cycle - phase)
         if (share < h) h = share
       }
@@ -1342,10 +1437,63 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       if (hit.length) {
         events.push({start, dt: h, impacts: hit})
         for (const e of hit) impacts.push(e)
-        if (stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
       }
+      const near = watcher ? watcher() : undefined
+      if (near) watched = near
+      if (hit.length && stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
+      if (near) {stopped = t < seconds ? 'watch' : 'done'; break}
     }
-    return {elapsed: t, steps, events, impacts, stopped}
+    const out: CollisionRun = {elapsed: t, steps, events, impacts, stopped}
+    if (watched) out.watched = watched
+    return out
+  }
+  /** The step-end test of `CollisionRunOptions.watch`; limits are cached per pair by the masses and radii they saw. */
+  function createWatcher(spec: CollisionWatch): () => CollisionWatchHit | undefined {
+    const {pairs = [], ids = [], distance} = spec
+    if (typeof distance === 'number' ? !(Number.isFinite(distance) && distance >= 0) : typeof distance !== 'function')
+      throw new RangeError('watch.distance must be a finite non-negative number or a function')
+    for (const p of pairs) if (!(Array.isArray(p) && p.length === 2 && Number.isSafeInteger(p[0]) && Number.isSafeInteger(p[1]) && p[0] !== p[1]))
+      throw new RangeError('watch.pairs must hold pairs of two different safe integer ids')
+    for (const id of ids) if (!Number.isSafeInteger(id)) throw new RangeError('watch.ids must be safe integers')
+    const listed = new Set(ids)
+    const cache = new Map<number, Map<number, {ma: number, ra: number, mb: number, rb: number, limit: number}>>()
+    const limitOf = (i: number, j: number) => {
+      if (typeof distance === 'number') return distance
+      const a = w.id[i], b = w.id[j]
+      let row = cache.get(a)
+      if (!row) cache.set(a, row = new Map())
+      let e = row.get(b)
+      if (!e || e.ma !== w.m[i] || e.ra !== w.r[i] || e.mb !== w.m[j] || e.rb !== w.r[j]) {
+        const limit = distance(readBody(w, i), readBody(w, j))
+        row.set(b, e = {ma: w.m[i], ra: w.r[i], mb: w.m[j], rb: w.r[j], limit: Number.isFinite(limit) && limit >= 0 ? limit : -1})
+      }
+      return e.limit
+    }
+    return () => {
+      let best: CollisionWatchHit | undefined, ratio = Infinity
+      const test = (i: number, j: number) => {
+        const limit = limitOf(i, j)
+        if (!(limit >= 0)) return
+        const dz = w.z ? w.z[j] - w.z[i] : 0, d = Math.hypot(w.x[j] - w.x[i], w.y[j] - w.y[i], dz)
+        if (!(d <= limit)) return
+        const r = limit > 0 ? d / limit : d > 0 ? Infinity : 0
+        if (!best || r < ratio) {best = {a: w.id[i], b: w.id[j], distance: d, limit}; ratio = r}
+      }
+      for (const [a, b] of pairs) {
+        const i = slot(a), j = slot(b)
+        if (i >= 0 && j >= 0) test(i, j)
+      }
+      if (listed.size) for (const id of listed) {
+        const i = slot(id)
+        if (i < 0) continue
+        for (let j = 0; j < w.n; j++) if (j !== i && w.alive[j]) {
+          const other = w.id[j], both = listed.has(other)
+          // Each pair of two listed bodies once, from the smaller id.
+          if (both ? other > id : !w.passive[j]) test(i, j)
+        }
+      }
+      return best
+    }
   }
   return {
     advance,
@@ -1355,6 +1503,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       return {bodies: result(w), impacts, nextId: w.nextId}
     },
     bodies: () => result(w),
+    order() {const ids: number[] = []; for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.push(w.id[i]); return ids},
     get(id) {const i = slot(id); return i < 0 ? undefined : readBody(w, i)},
     flags(id) {const i = slot(id); return i < 0 ? undefined : {passive: !!w.passive[i], fixed: !!w.fixed[i]}},
     add(bodies, flags = {}) {append(bodies, !!flags.fixed, !!flags.passive)},
@@ -1364,7 +1513,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         const i = slot(id)
         if (i >= 0) {w.alive[i] = w.solid[i] = 0; k++}
       }
-      if (k) {stale = true; keepCycle = false; index = null}
+      if (k) {stale = true; keepCycle = false; index = null; revision++}
       return k
     },
     sync,
@@ -1379,7 +1528,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       put(w, i, b, fixed ?? !!w.fixed[i], passive ?? !!w.passive[i])
       w.ax[i] = ax; w.ay[i] = ay
       if (w.az) w.az[i] = az!
-      if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) {stale = true; keepCycle = false}
+      if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) {stale = true; keepCycle = false; revision++}
       return true
     },
     get size() {return live()},
@@ -1389,7 +1538,8 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     get cycle() {
       if (s.passiveMode !== 4) return undefined
       // A pending change of the body set ends the open cycle at the next step.
-      return stale && !keepCycle ? {phase: 0, elapsed: 0, opened: 0} : {phase: w.phase, elapsed: w.cycleTime, opened: w.opened}
+      const state = currentDigest()
+      return stale && !keepCycle ? {phase: 0, elapsed: 0, opened: 0, state} : {phase: w.phase, elapsed: w.cycleTime, opened: w.opened, state}
     },
   }
 }

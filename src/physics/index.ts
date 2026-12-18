@@ -19,6 +19,9 @@ export * from './aero'
 export * from './radiation'
 export * from './radiativeCooling'
 export * from './tide'
+// 0.32: glow of the shock-heated impact plume (also `./physics/shock-plume`; `./physics/tide` and
+// `./physics/radiative-cooling` load without the physics kernel).
+export * from './shockPlume'
 
 /**
  * What this entry does and does not do. Kept literal so it can be checked against the code (tests/unit/physics-0240).
