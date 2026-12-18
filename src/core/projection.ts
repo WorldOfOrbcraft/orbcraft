@@ -2,6 +2,7 @@
 import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection} from 'd3-geo'
 import {RAD, wrapLongitude} from './angles'
 import {streamPointProbe} from './streamProbe'
+import {markBuiltInView} from './builtInViews'
 import {equalEarthFrame, equirectangularFrame, mercatorFrame, naturalEarthFrame, orthographicFrame, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
 import {latitudeRange, markCore, MERCATOR_LATITUDE_LIMIT, mercatorRange, rangeNorth, rangeSouth, nodeEnvWritten, registered} from './projectionRegistry'
@@ -125,7 +126,9 @@ export function createProjection(kind: ProjectionId, camera: Camera, viewport: V
     const left = Math.max(0, tx + scale * x0), top = Math.max(0, ty + scale * y0)
     projection.clipExtent([[left, top], [Math.max(left, Math.min(viewport.width, tx + scale * x1)), Math.max(top, Math.min(viewport.height, ty + scale * y1))]])
   }
-  return projection
+  // 0.31: recorded as built in (./builtInViews), so that a raster painter given only this projection finds its camera
+  // and takes the row-wise inverse of terrain/projectedRows; any later change to it makes it unknown again.
+  return markBuiltInView(projection, kind, camera, viewport)
 }
 /** Share the projection clip stream with vector paths; direct calls do not clip. `streamPointProbe(projection).project`. */
 export function visiblePointProjector(projection: GeoProjection): (point: LonLat) => Pixel | null {
