@@ -15,6 +15,13 @@ type Channel = 'heightDelta' | 'groundElevationM' | 'waterDatumM' | 'heat' | 'wa
 type Planes = Partial<Record<Channel, Float32Array>>
 // Allow the largest ocean frame, including a bed, a local datum, shoreline and transport.
 const MAX_PLANES = 14
+/** Which optional water planes a reader wants (0.29, docs/sim-0290.md section 7). A missing key means wanted. */
+export interface WaterPlanes {
+  /** `waterSpeedMps`, read by probes. */
+  speed?: boolean
+  /** `waterJumpMps`, read by the foam of the water response. */
+  jump?: boolean
+}
 export interface ForcePacket extends Metadata {
   /** A new grid invalidates every texture cache, even when the sizes and revisions agree. */
   readonly reset: boolean
@@ -22,18 +29,25 @@ export interface ForcePacket extends Metadata {
   readonly planes: Planes
   readonly shore?: {revision: number; count: number}
   readonly air?: {revision: number; active: boolean}
+  /** Present when the publisher was given a selection: the optional water planes the frame carries. */
+  readonly currents?: {speed: boolean; jump: boolean}
 }
 
 export function forceTransfers(packet: ForcePacket): ArrayBuffer[] {
   return Object.values(packet.planes).map(a => a.buffer as ArrayBuffer)
 }
 
-/** Copies only revised channels, into buffers the receiver no longer needs when possible. */
+/** Copies only revised channels, into buffers the receiver no longer needs when possible. With a `water` selection,
+ * unselected optional water planes are neither read from the field (so their lazy diagnostics are not computed) nor
+ * sent; a plane switched on is sent with the next packet even when the wave has not changed. Without a selection the
+ * packets are those of 0.28. */
 export function createForcePublisher() {
   let source: ForceFrame | undefined, sequence = 0
   let last: ForcePacket | undefined
   const pool: ArrayBuffer[] = []
-  return (field: ForceFrame, returned: ArrayBuffer[] = []): ForcePacket => {
+  // Under a selection: whether the reader holds a plane of the current wave revision.
+  let holds = {speed: false, jump: false}
+  return (field: ForceFrame, returned: ArrayBuffer[] = [], water?: WaterPlanes): ForcePacket => {
     const {width, height, material, radiusM, gravityMps2, heatScaleK, revision, shoreline} = field
     const transport = surfaceTransportOf(field)
     const n = width * height
@@ -53,13 +67,29 @@ export function createForcePublisher() {
       if (field.groundElevationM) copy('groundElevationM', field.groundElevationM)
     }
     if (reset && field.waterDatumM) copy('waterDatumM', field.waterDatumM)
-    if (r?.wave !== revision.wave) {
+    const moved = r?.wave !== revision.wave
+    if (moved) {
       copy('wave', field.wave)
       copy('water', field.water)
-      const speed = field.waterSpeedMps
-      if (speed) copy('waterSpeedMps', speed)
-      const jump = field.waterJumpMps
-      if (jump) copy('waterJumpMps', jump)
+    }
+    if (!water) {
+      if (moved) {
+        const speed = field.waterSpeedMps
+        if (speed) copy('waterSpeedMps', speed)
+        const jump = field.waterJumpMps
+        if (jump) copy('waterJumpMps', jump)
+      }
+      holds = {speed: false, jump: false}
+    } else {
+      if (reset) holds = {speed: false, jump: false}
+      for (const [key, plane] of [['speed', 'waterSpeedMps'], ['jump', 'waterJumpMps']] as const) {
+        if (water[key] === false) holds[key] = false
+        else if (moved || !holds[key]) {
+          const from = field[plane]
+          if (from) copy(plane, from)
+          holds[key] = !!from
+        }
+      }
     }
     if (r?.heat !== revision.heat) copy('heat', field.heat)
     if (r?.shake !== revision.shake) copy('shake', field.shake)
@@ -70,12 +100,14 @@ export function createForcePublisher() {
       copy('north', transport.north)
     }
     source = field
-    return last = {
+    const packet: ForcePacket = {
       reset, sequence: ++sequence, width, height, material, radiusM, gravityMps2, heatScaleK,
       revision: {...revision}, planes,
       shore: shoreline && {revision: shoreline.revision, count: shoreline.count},
       air: transport && {revision: transport.revision, active: transport.active},
     }
+    if (water) Object.assign(packet, {currents: {...holds}})
+    return last = packet
   }
 }
 
@@ -117,12 +149,18 @@ export function createForceReader() {
       groundElevationM: (prev?.groundElevationM || next.groundElevationM) && get('groundElevationM', terrain),
       waterDatumM: (prev?.waterDatumM || next.waterDatumM) && get('waterDatumM', reset),
       wave: get('wave', wave), water: get('water', wave),
-      waterSpeedMps: (prev?.waterSpeedMps || next.waterSpeedMps) && get('waterSpeedMps', wave),
-      waterJumpMps: (prev?.waterJumpMps || next.waterJumpMps) && get('waterJumpMps', wave),
+      // Under a selection the packet says which planes the frame has; a plane switched on arrives in this packet.
+      waterSpeedMps: packet.currents ? packet.currents.speed ? get('waterSpeedMps', wave) : undefined
+        : (prev?.waterSpeedMps || next.waterSpeedMps) && get('waterSpeedMps', wave),
+      waterJumpMps: packet.currents ? packet.currents.jump ? get('waterJumpMps', wave) : undefined
+        : (prev?.waterJumpMps || next.waterJumpMps) && get('waterJumpMps', wave),
       heat: get('heat', r?.heat !== revision.heat), shake: get('shake', r?.shake !== revision.shake),
       windEast: get('windEast', wind), windNorth: get('windNorth', wind),
       shoreline: shore && {...shore, cells: get('shore', prev?.shoreline?.revision !== shore.revision)}, transport,
     }
+    // Planes the publisher stopped sending leave the frame and are handed back.
+    if (packet.currents && !frame.waterSpeedMps) delete next.waterSpeedMps
+    if (packet.currents && !frame.waterJumpMps) delete next.waterJumpMps
     for (const key of Object.keys(planes) as Channel[]) {
       const old = planes[key]!
       if (old !== next[key] && old.length === n && spare.length < MAX_PLANES) spare.push(old.buffer as ArrayBuffer)
