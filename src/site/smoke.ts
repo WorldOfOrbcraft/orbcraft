@@ -8,7 +8,7 @@
 // are checks — built in or registered by the site — and the browser is ./perf's launchBrowser, whose close ends the
 // process tree (taskkill by its full path, so even a PATH too long for Windows to search does not leave it running).
 
-import {mkdirSync} from 'node:fs'
+import {mkdirSync, writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {baselineProblem, compareWithBaseline, type BaselineResult, type ImageDiffOptions} from './baseline'
 import {serveStatic, serveVercel, type ServeCommonOptions, type ServedSite} from './serve'
@@ -180,6 +180,13 @@ export interface SmokeOptions {
   settleMs?: number
   /** `load` (the default) or `networkidle`. */
   waitUntil?: 'load' | 'domcontentloaded' | 'networkidle'
+  /**
+   * 0.32: before each screenshot (and baseline view), wait for the render to settle (`SmokeSettle`): fonts loaded,
+   * images decoded, then captures a few animation frames apart until two in a row are the same bytes. A page that
+   * never holds still (a turning globe) is shot when the time is up, and the shot is listed in `unsettled`. Default
+   * on; false takes each screenshot at once, as before 0.32.
+   */
+  settle?: SmokeSettle | false
   /** Console errors and failed requests to ignore (a favicon, an analytics host). */
   ignore?: readonly RegExp[]
   /** Checks for every page, after the route's own. */
@@ -202,6 +209,14 @@ export interface SmokeOptions {
   skipWithoutBrowser?: boolean
 }
 
+/** How a screenshot waits for the render to settle (0.32, `SmokeOptions.settle`). */
+export interface SmokeSettle {
+  /** The longest wait per screenshot, milliseconds. Default 2000. */
+  timeoutMs?: number
+  /** Animation frames between two captures. Default 2. */
+  frames?: number
+}
+
 export interface PerfModule {
   launchBrowser(executablePath?: string, options?: {closeTimeoutMs?: number}): Promise<SmokeBrowser>
   closeBrowser(browser: SmokeBrowser, options?: {timeoutMs?: number}): Promise<{closed: boolean; killed: boolean}>
@@ -220,6 +235,8 @@ export interface SmokePageResult {
   baseline?: BaselineResult
   /** 0.26.0: the route's `steps` as they ran. */
   steps?: SmokeStepResult[]
+  /** 0.32: screenshots (paths, or the baseline's name) taken before the render settled within `settle.timeoutMs`. */
+  unsettled?: string[]
 }
 export interface SmokeReport {
   ok: boolean
@@ -457,6 +474,46 @@ async function loadPerf(): Promise<PerfModule> {
   return await import(/* @vite-ignore */ href) as PerfModule
 }
 
+type ShotOptions = Parameters<SmokePage['screenshot']>[0]
+const sameBytes = (a: Uint8Array, b: Uint8Array) => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+/**
+ * A screenshot of a settled render (0.32): waits for the fonts and the images of the document, then captures `frames`
+ * animation frames apart until two captures in a row are equal, or `timeoutMs` has passed. Canvas and WebGL frames are
+ * invisible to the DOM, so the pixels themselves are compared. Returns the last capture and whether it settled, or
+ * undefined for a page whose `screenshot` gives no bytes (the caller then takes it once, as before).
+ */
+export async function settledScreenshot(page: SmokePage, options: ShotOptions, settle: SmokeSettle = {}): Promise<{bytes: Uint8Array; settled: boolean} | undefined> {
+  const frames = Math.max(1, Math.floor(settle.frames ?? 2)), deadline = Date.now() + Math.max(0, settle.timeoutMs ?? 2000)
+  const later = (count: number) => page.evaluate(async (n: number) => {
+    for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame)
+  }, count)
+  try {
+    await page.evaluate(async (ms: number) => {
+      // Limited inside the page as well, so that a font or an image that never loads cannot hold the shot.
+      const stop = new Promise(done => setTimeout(done, ms))
+      const fonts = (document as Document & {fonts?: {ready: Promise<unknown>}}).fonts?.ready
+      const images = Array.from(document.images, image => image.complete ? null : image.decode().catch(() => {}))
+      await Promise.race([Promise.all([fonts, ...images]), stop])
+    }, Math.max(0, deadline - Date.now()))
+    await later(frames)
+  } catch { /* a page without a document to wait on is shot as it is */ }
+  const first = await page.screenshot(options)
+  if (!(first instanceof Uint8Array)) return undefined
+  let last: Uint8Array = first
+  for (;;) {
+    if (Date.now() >= deadline) return {bytes: last, settled: false}
+    try { await later(frames) } catch { return {bytes: last, settled: false} }
+    const next = await page.screenshot(options)
+    if (!(next instanceof Uint8Array)) return undefined
+    if (sameBytes(next, last)) return {bytes: next, settled: true}
+    last = next
+  }
+}
+
 /** Resolves true when the promise settles within `ms`. */
 function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -521,13 +578,22 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             const text = `request failed: ${request.url()} ${request.failure()?.errorText ?? ''}`.trim(); if (!ignored(text)) problems.push(text)
           })
           page.on('response', (response: {status(): number; url(): string}) => { if (response.status() >= 400) { const text = `HTTP ${response.status()} ${response.url()}`; if (!ignored(text)) problems.push(text) } })
-          const shots: string[] = []
+          const shots: string[] = [], unsettled: string[] = []
+          const settle = options.settle === false ? null : options.settle ?? {}
+          // 0.32: a screenshot of the settled render, written to `path` when given; its bytes when the page gives them.
+          const capture = async (shot: ShotOptions, path: string | undefined, name: string): Promise<unknown> => {
+            const steady = settle ? await settledScreenshot(page, shot, settle) : undefined
+            if (!steady) return page.screenshot({...shot, ...(path ? {path} : {})})
+            if (!steady.settled) unsettled.push(path ?? name)
+            if (path) writeFileSync(path, steady.bytes)
+            return steady.bytes
+          }
           const when = route.screenshot === undefined ? options.screenshotAt ?? 'end' : route.screenshot
           const shotName = `${viewportName}-${route.name ?? smokeName(route.path)}`
           const shoot = async (suffix: string) => {
             if (!options.screenshots || when === false) return
             const path = join(options.screenshots, `${shotName}${suffix}.png`)
-            await page.screenshot({path})
+            await capture({}, path, shotName + suffix)
             shots.push(path)
           }
           // 0.25.0: the fixed view against its baseline, taken at the ready point (the route's `ready` shot when it has one).
@@ -538,7 +604,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             if (!baseline) return
             const takesReady = options.screenshots && (when === 'ready' || when === 'both')
             const path = takesReady ? join(options.screenshots!, `${shotName}.png`) : undefined
-            const bytes = await page.screenshot({...(path ? {path} : {}), animations: 'disabled', caret: 'hide', ...(baseline.mask?.length ? {mask: baseline.mask.map(selector => page.locator(selector)) as never[]} : {})})
+            const bytes = await capture({animations: 'disabled', caret: 'hide', ...(baseline.mask?.length ? {mask: baseline.mask.map(selector => page.locator(selector)) as never[]} : {})}, path, shotName)
             if (path) shots.push(path)
             if (!(bytes instanceof Uint8Array)) throw new TypeError('baseline: the page\'s screenshot() gave no PNG bytes')
             const diffs = baseline.diffs === false ? undefined : baseline.diffs ?? join(baseline.dir, 'diff')
@@ -586,7 +652,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeReport> {
             problems.push(String((error as Error)?.message ?? error).split('\n')[0])
           } finally { clearTimeout(timer) }
           await within(page.close(), options.closeTimeoutMs ?? 10000)
-          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {}), ...(compared ? {baseline: compared} : {}), ...(steps ? {steps} : {})}
+          const result: SmokePageResult = {path: route.path, viewport: viewportName, problems, ms: Date.now() - started, ...(shots.length ? {screenshot: shots[0], screenshots: shots} : {}), ...(compared ? {baseline: compared} : {}), ...(steps ? {steps} : {}), ...(unsettled.length ? {unsettled} : {})}
           pages.push(result)
           options.onPage?.(result)
         }
