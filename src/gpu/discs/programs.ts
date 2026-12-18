@@ -1,12 +1,13 @@
 // Disc program variants and their compile scheduling (docs/disc-async.md).
 import {eclipseUniformNames} from '../eclipse'
+import {pointLightUniformNames} from '../pointLights'
 import {createProgramGate, type ProgramSources} from '../programGate'
 import {naturalFragment, naturalPreviewFragment} from './natural'
 import {discFragment, discVertex} from './shaders'
 import {discUnits} from './textureUnits'
 
 export const discUniformNames = [
-  ...eclipseUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
+  ...eclipseUniformNames, ...pointLightUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
   'uOptions', 'uBiome', 'uStrokeCount', 'uStrokeShape[0]', 'uStrokeColor[0]', 'uStrokeMode[0]',
   'uStrokeBaked', 'uBakeLayer', 'uBakeMaterial', 'uBakeSlope', 'uSlopeCode', 'uEmissive',
 ] as const

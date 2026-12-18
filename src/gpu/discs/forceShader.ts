@@ -1,6 +1,7 @@
 import {surfaceResponseGLSL} from '../physicalSurface'
 import {FORCE_SURFACE as S, WATER_SLOPE_SCALE as SLOPE_SCALE, waterPlaneGLSL} from '../waterPlane'
 import {cubicGridGLSL} from '../cubicGrid'
+import {logFieldGLSL} from '../../overlays/fieldScale'
 
 /** Stable material codes for custom sphere shaders. */
 export const FORCE_MATERIAL_CODES = {ocean: 0, rock: 1, ice: 2, magma: 3, gas: 4, star: 5} as const
@@ -9,7 +10,10 @@ export const FORCE_MATERIAL_CODES = {ocean: 0, rock: 1, ice: 2, magma: 3, gas: 4
 export const FORCE_FIELD_STORMS = 8
 
 // Ground and seismic slopes are exaggerated only for display. Water uses the shared logarithmic tilt.
-export const FORCE_DISPLAY_GAIN = {terrain:12, seismic:18000, limit:3.5} as const
+// `seismicLog` (0.29) is the slope per unit of logarithmic shake display value per radian of arc, the same on any
+// radius: a far-field ring one decade above its surroundings (0.2 of a five-decade scale) over a 2° flank tilts the
+// normal by about 1.4 before the limit. The linear `seismic` gain leaves a 10⁻³ m/s ring below a tenth of a level.
+export const FORCE_DISPLAY_GAIN = {terrain:12, seismic:18000, seismicLog:.25, limit:3.5} as const
 
 const f = (x: number) => Number.isInteger(x) ? x + '.' : String(x)
 const v3 = (c: readonly number[]) => `vec3(${c.map(f).join(',')})`
@@ -27,6 +31,8 @@ uniform vec4 ocFieldClock; // 1/radius in metres, enabled, texel size xy
 uniform vec4 ocFieldMetric; // peak terrain, wave on the water plane (0 without one), shake, flag for inverse flow
 uniform vec4 ocFieldThermal; // field surface kelvin, kelvin per unit heat, displayed surface kelvin, exposed melt kelvin
 uniform int ocFieldMode;
+uniform vec2 ocFieldShake; // logarithmic shake display: floor m/s and decades (0.29); zero decades keeps the linear gain
+${logFieldGLSL}
 vec2 ocFUV(vec3 n) {
   return vec2(atan(n.x, n.z) * .15915494 + .5, .5 - asin(clamp(n.y, -1.0, 1.0)) * .31830989);
 }
@@ -67,12 +73,21 @@ vec3 ocFieldWarp(vec3 n) {
 vec2 ocFGradient(vec2 uv, vec3 n) {
   if (ocFieldMetric.x + ocFieldMetric.z == 0.0) return vec2(0.);
   vec2 texel = ocFieldClock.zw;
-  vec4 ew = textureLod(ocFieldA, uv + vec2(texel.x,0),0.) - textureLod(ocFieldA,uv - vec2(texel.x,0),0.);
-  vec4 ns = textureLod(ocFieldA, uv - vec2(0,texel.y),0.) - textureLod(ocFieldA,uv + vec2(0,texel.y),0.);
+  vec4 east = textureLod(ocFieldA, uv + vec2(texel.x,0),0.), west = textureLod(ocFieldA,uv - vec2(texel.x,0),0.);
+  vec4 south = textureLod(ocFieldA, uv - vec2(0,texel.y),0.), north = textureLod(ocFieldA,uv + vec2(0,texel.y),0.);
+  vec4 ew = east - west;
+  vec4 ns = south - north;
+  float seismic = ${f(FORCE_DISPLAY_GAIN.seismic)};
+  if (ocFieldShake.y > 0.) {
+    // Slopes of the logarithmic display value per radian of arc, independent of the planet's radius.
+    ew.w = ocLogField(east.w, ocFieldShake) - ocLogField(west.w, ocFieldShake);
+    ns.w = ocLogField(south.w, ocFieldShake) - ocLogField(north.w, ocFieldShake);
+    seismic = ${f(FORCE_DISPLAY_GAIN.seismicLog)} / max(ocFieldClock.x, 1e-20);
+  }
   float lonScale = max(length(n.xz), 1.57079633 * texel.y);
   vec2 radians = texel * vec2(6.28318531 * lonScale, 3.14159265);
   vec2 run = (.5 * ocFieldClock.x) / radians;
-  vec2 g = run * (vec2(ew.x, ns.x) * 1000. * ${f(FORCE_DISPLAY_GAIN.terrain)} + vec2(ew.w, ns.w) * ${f(FORCE_DISPLAY_GAIN.seismic)});
+  vec2 g = run * (vec2(ew.x, ns.x) * 1000. * ${f(FORCE_DISPLAY_GAIN.terrain)} + vec2(ew.w, ns.w) * seismic);
   // Keep the direction of large normals, including at a pole.
   return g * inversesqrt(1. + dot(g,g) * ${FORCE_DISPLAY_GAIN.limit});
 }

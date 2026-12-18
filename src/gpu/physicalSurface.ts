@@ -56,7 +56,7 @@ vec3 ocHotRock(float heat) {
 `
 
 /** Blackbody radiance at kelvin relative to sunlit white, per channel. */
-export function thermalRadiance(kelvin: number, out = new Float64Array(3)) {
+export function thermalRadiance<T extends Float64Array | Float32Array = Float64Array>(kelvin: number, out: T = new Float64Array(3) as T): T {
   const t = Math.max(kelvin, 1)
   for (let c = 0; c < 3; c++) out[c] = SUN[c] / Math.expm1(Math.min(K[c] / t, 80))
   return out

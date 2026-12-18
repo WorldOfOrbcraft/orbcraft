@@ -1,5 +1,8 @@
 import type {EclipseField} from '../gpu/eclipse'
+import type {PointLightField} from '../gpu/pointLights'
 export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBody, type DistantSun} from '../gpu/eclipse'
+export {createPointLights, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightSource} from '../gpu/pointLights'
+export {SHOULDER_TONE_MAPPING, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type ShoulderToneMapping} from './toneMapping'
 import * as THREE from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
@@ -14,11 +17,13 @@ import {createSurfaceMaterial} from './material'
 import {createScatteringShell} from './atmosphere'
 import {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 import type {DiscWaterMask} from '../gpu/discs/waterMask'
-export {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+export {EARTH_ATMOSPHERE, EARTH_ATMOSPHERE_FULL, atmosphereTable, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 export {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import type {SurfaceImageSource} from './surfaceImage'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
 import type {SurfacePointOptions} from './surfaceProjection'
+import {tidalFrame, type TidalFigure} from './tide'
+export {equilibriumElongation, prolateTide, tidalFrame, type TidalFigure} from './tide'
 export {createSurfaceProjector, projectSurfacePoint} from './surfaceProjection'
 export type {SurfaceOcclusion, SurfacePointOptions, SurfaceProjector, SurfaceProjectorOptions, SurfaceScreenPoint, SurfaceViewport} from './surfaceProjection'
 export type {SurfaceTerrainStyle} from './material'
@@ -116,6 +121,7 @@ function quadtreeEdge() {
   return chunkEdge = edge
 }
 const meshScratch = Array.from({length: 8}, () => new THREE.Vector3())
+const figureScratch = Array.from({length: 3}, () => new THREE.Vector3())
 export class PlanetObject extends THREE.Group {
   readonly surface = createSurfaceMaterial()
   readonly vectors = new THREE.Group()
@@ -124,6 +130,8 @@ export class PlanetObject extends THREE.Group {
   private lastLod?: number[]
   private terrain?: ElevationGrid
   private minAxis = 1
+  // Rows of the rotation from body-fixed axes to the reference figure's axes; undefined for none (0.29 tides).
+  private figure?: readonly (readonly [number, number, number])[]
   private vectorLayers: readonly VectorLayer[] = []
   private lodMode: 'sphere' | 'quadtree' = 'sphere'
   private selected: MapSelection | null = null
@@ -152,21 +160,47 @@ export class PlanetObject extends THREE.Group {
    * reference figure, never heights that already include its flattening.
    */
   setReferenceAxes(axes: readonly [number, number, number] | null) {
+    return this.setFigure(axes, undefined)
+  }
+  private setFigure(axes: readonly [number, number, number] | null, rows: readonly (readonly [number, number, number])[] | undefined) {
     const [a,b,c] = axes ?? [1,1,1]
     if (!(a > .2 && b > .2 && c > .2 && Math.max(a,b,c) === 1))
       throw new RangeError('Reference semiaxis ratios must exceed 0.2 and have maximum 1')
     const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
-    if (q.x === 1/(b*b) && q.y === 1/(c*c) && q.z === 1/(a*a)) return this
+    const m: THREE.Matrix3 = this.surface.material.uniforms.ocFigure.value
+    const same = (u?: readonly (readonly number[])[], v?: readonly (readonly number[])[]) => u === v || !!u && !!v && u.every((row, i) => row.every((x, j) => x === v[i][j]))
+    if (q.x === 1/(b*b) && q.y === 1/(c*c) && q.z === 1/(a*a) && same(rows, this.figure)) return this
     q.set(1/(b*b), 1/(c*c), 1/(a*a))
+    if (rows) m.set(rows[0][0], rows[0][1], rows[0][2], rows[1][0], rows[1][1], rows[1][2], rows[2][0], rows[2][1], rows[2][2])
+    else m.identity()
+    this.figure = rows
     this.minAxis = Math.min(a,b,c)
     this.vertexRadii = undefined
     this.setVectors(this.vectorLayers, this.selected)
     return this
   }
+  /**
+   * Tidally elongated reference figure (docs/render-0290.md §6): the long axis along `tide.axis` (body-fixed local
+   * axes), the linear equilibrium prolate shape for `elongation` = (a − c)/R or explicit `ratios` (e.g. a Roche
+   * ellipsoid). Shading, terrain, the limb, the air, picking (`intersectReference`) and surface positions follow it;
+   * keep `planet.radiusM` the long semiaxis (`prolateTide(e).longOverMean` × mean radius). Latitude and longitude stay
+   * planetocentric directions. Null restores the sphere (and replaces any `setReferenceAxes` figure). The ring
+   * shadow on a tidal figure uses its axes without the rotation.
+   */
+  setTide(tide: TidalFigure | null): this {
+    if (!tide) return this.setFigure(null, undefined)
+    const {rows, axes} = tidalFrame(tide)
+    return this.setFigure(axes, rows)
+  }
+  // Body-fixed vector in the figure's axes.
+  private toFigure(x: number, y: number, z: number, out: THREE.Vector3) {
+    const r = this.figure
+    return r ? out.set(r[0][0]*x + r[0][1]*y + r[0][2]*z, r[1][0]*x + r[1][1]*y + r[1][2]*z, r[2][0]*x + r[2][1]*y + r[2][2]*z) : out.set(x, y, z)
+  }
   /** Intersect a planet-local ray with the reference figure, before terrain displacement. */
   intersectReference(ray: THREE.Ray, target = new THREE.Vector3()): THREE.Vector3 | null {
     const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
-    const {origin: o, direction: d} = ray
+    const o = this.toFigure(ray.origin.x, ray.origin.y, ray.origin.z, figureScratch[0]), d = this.toFigure(ray.direction.x, ray.direction.y, ray.direction.z, figureScratch[1])
     const a = d.x*d.x*q.x + d.y*d.y*q.y + d.z*d.z*q.z
     const b = d.x*o.x*q.x + d.y*o.y*q.y + d.z*o.z*q.z
     // Minimise distance in scaled coordinates. Avoid subtracting squared
@@ -182,7 +216,8 @@ export class PlanetObject extends THREE.Group {
   private referenceRadius(x: number, y: number, z: number, length: number) {
     if (this.minAxis === 1) return 1
     const q: THREE.Vector3 = this.surface.material.uniforms.inverseAxesSq.value
-    return length / Math.sqrt(x*x*q.x + y*y*q.y + z*z*q.z)
+    const f = this.toFigure(x, y, z, figureScratch[2])
+    return length / Math.sqrt(f.x*f.x*q.x + f.y*f.y*q.y + f.z*f.z*q.z)
   }
   setTerrain(grid?: ElevationGrid) {this.terrain = grid; this.surface.setTerrain(grid, this.planet.radiusM); this.setVectors(this.vectorLayers, this.selected)}
   setSurfaceLayers(layers: readonly SurfaceLayer[]) {this.surface.setLayers(layers)}
@@ -240,6 +275,12 @@ export class PlanetObject extends THREE.Group {
     }
     return this
   }
+  /**
+   * Incandescent sources lighting this globe in solar photometry, e.g. an impact fireball (docs/render-0290.md §4):
+   * prepare them with `createPointLights` in this planet's local axes and radius. They add to the sun, their own
+   * horizon and the same casters as `setEclipse` shadow them. Clear with undefined; none by default.
+   */
+  setPointLights(field?: PointLightField) {this.surface.setPointLights(field); return this}
   /** Select the lit response. Map lighting is the default. Solar uses a
    * body-fixed direction, smooth sphere normals and linear Lambert shading.
    * setStyle(..., false) bypasses both responses for original-image inspection. */
