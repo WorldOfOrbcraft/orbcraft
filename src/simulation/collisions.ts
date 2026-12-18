@@ -20,10 +20,14 @@
 // 0.30 (docs/sim-0300.md): passive-passive gravity by Hill range, Barnes-Hut tree or every K steps (impulse r-RESPA);
 // stepper `sync` and `set` for host edits; `passiveMerge` exclusion and identity rules; `disruption.remnant` and
 // `disruption.escapeSpeed`. All off by default, with the 0.29 output.
+// 0.31 (docs/sim-0310.md): stepper `run` over a whole interval with internal step limits, the open slow cycle as
+// serializable state (`cycle`, `sync({cycle})`), and `disruption.outcome: 'speed'` (the law gives only the masses).
+// All off by default, with the 0.30 output.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
-import {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome} from './disruption'
-export {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome, type DisruptionRegime} from './disruption'
+import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
+import {stepLimitSlots} from './orbitalStep'
+export {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome, type DisruptionRegime} from './disruption'
 
 export interface OrbitalBody {
   id:number, x:number, y:number, vx:number, vy:number, mass:number, radius:number
@@ -169,7 +173,7 @@ export interface CollisionStep {
 }
 
 interface Settings {
-  gravity: number, soft2: number, restitution: number, splitSpeed: number, minFragments: number, maxFragments: number
+  gravity: number, softening: number, soft2: number, restitution: number, splitSpeed: number, minFragments: number, maxFragments: number
   seed: number, merge: boolean, ejecta: number, captureContact: boolean
   fields: readonly OrbitalField[]
   disruption: DisruptionOptions | null
@@ -230,6 +234,7 @@ function settings(o: CollisionOptions = {}): Settings {
     const v = disruption[key]
     if (v !== undefined && !(Number.isFinite(v) && v > 0)) throw new RangeError(`disruption.${key} must be positive`)
   }
+  if (disruption?.outcome !== undefined && disruption.outcome !== 'law' && disruption.outcome !== 'speed') throw new RangeError("disruption.outcome must be 'law' or 'speed'")
   if (disruption?.escapeSpeed !== undefined && !(Number.isFinite(disruption.escapeSpeed) && disruption.escapeSpeed >= 0))
     throw new RangeError('disruption.escapeSpeed must be finite and non-negative')
   let mergeRules: Settings['mergeRules'] = null
@@ -241,7 +246,7 @@ function settings(o: CollisionOptions = {}): Settings {
     else if (exclude?.length) {const set = new Set(exclude); test = id => set.has(id)}
     mergeRules = {exclude: test, identity}
   }
-  return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
+  return {gravity, softening, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
     passiveMode, passiveParam, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
@@ -890,7 +895,12 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     }
     let action: 'shatter' | 'merge' | 'bounce' = anchor ? 'bounce' : speed > s.splitSpeed ? 'shatter' : s.merge ? 'merge' : 'bounce'
     let plan: number[] | undefined, internal = s.ejecta * energy
-    if (!anchor && s.disruption && s.gravity > 0) {
+    if (!anchor && s.disruption && s.gravity > 0 && s.disruption.outcome === 'speed') {
+      // The speed rules decided; the law gives the masses of a shatter (docs/sim-0310.md §3).
+      const out = disruptionOutcome(s.gravity, m[i], r[i], m[j], r[j], speed, normalSpeed, s.disruption)
+      impact.disruption = {...out, largestFraction: largestRemnantFraction(out.specificEnergy, out.threshold)}
+      if (action === 'shatter') plan = debrisShares(impact.disruption.largestFraction, s.maxFragments)
+    } else if (!anchor && s.disruption && s.gravity > 0) {
       const out = disruptionOutcome(s.gravity, m[i], r[i], m[j], r[j], speed, normalSpeed, s.disruption)
       impact.disruption = out
       if (out.regime === 'hit-and-run') action = 'bounce'
@@ -1025,6 +1035,59 @@ export interface CollisionStepperOptions extends CollisionOptions {
   fragments?: 'keep' | 'passive' | 'drop'
   /** Run in three dimensions even when no initial body carries `z` or `vz`. */
   spatial?: boolean
+  /** Open slow cycle of `passiveGravity: {every: K}` to start in, as `CollisionStepper.cycle` reported it (0.31). */
+  cycle?: CollisionCycle
+}
+
+/**
+ * The open cycle of `passiveGravity: {every: K}` (0.31, docs/sim-0310.md §2): steps taken in it (0 at a boundary,
+ * below K), seconds elapsed and the length of its opening half impulse, K·dt/2 for the dt of its first step. With the
+ * bodies (whose velocities already hold the opening impulse) it is the whole state of a stepper, so a save written at
+ * any step continues bit for bit after `sync(bodies, {cycle})`. Plain numbers: serialize them as they are.
+ */
+export interface CollisionCycle {
+  phase: number
+  elapsed: number
+  opened: number
+}
+
+/** Options of `CollisionStepper.run` (0.31, docs/sim-0310.md §1). */
+export interface CollisionRunOptions {
+  /** Longest substep, s. */
+  dt: number
+  /** Most substeps. Default 10,000. */
+  maxSteps?: number
+  /**
+   * Step limit of each substep (orbitalStepLimit with the stepper's gravity and softening): `'all'` (default) every
+   * pair, `'solid'` without the pairs of two passive bodies (`passiveIds` set to the stepper's passive bodies), `false`
+   * none (dt only).
+   */
+  limit?: 'all' | 'solid' | false
+  /** With `passiveGravity: {every: K}`, cap each substep at the remaining time over the steps left in the open cycle,
+   * so that a run the step limit does not cut ends on a cycle boundary. Default false. */
+  align?: boolean
+  /** Stop after the first substep that has contacts. Default false. */
+  stopOnImpact?: boolean
+}
+
+/** One substep of a run that had contacts. */
+export interface CollisionRunEvent {
+  /** Seconds into the run at which the substep started (add each impact's `time`). */
+  start: number
+  dt: number
+  impacts: OrbitalImpact[]
+}
+
+export interface CollisionRun {
+  /** Seconds advanced: `seconds` unless the run stopped early. */
+  elapsed: number
+  steps: number
+  /** Substeps with contacts, in order. */
+  events: CollisionRunEvent[]
+  /** All contacts of the run in order (the events' impacts, concatenated). */
+  impacts: OrbitalImpact[]
+  /** `'done'`, `'maxSteps'`, `'impact'` (stopOnImpact) or `'stalled'` (a substep below the clock's resolution). */
+  stopped: 'done' | 'maxSteps' | 'impact' | 'stalled'
 }
 
 /** Flags and id counter of `CollisionStepper.sync`. */
@@ -1036,6 +1099,12 @@ export interface CollisionSyncOptions {
   fixedIds?: readonly number[]
   /** Next fragment id. Default: the larger of the stepper's `nextId` and one more than the largest synced id. */
   nextId?: number
+  /**
+   * Open slow cycle of `passiveGravity: {every: K}` (0.31, docs/sim-0310.md §2), as `CollisionStepper.cycle` reported
+   * it with the same bodies. Default: an unchanged state keeps its cycle, a changed one starts a new cycle without the
+   * closing impulse of the old one (the 0.30 behaviour).
+   */
+  cycle?: CollisionCycle
 }
 
 /** A change of one live body: any body field but the id, and its flags. */
@@ -1046,6 +1115,13 @@ export interface CollisionStepper {
   step(dt: number): CollisionStep
   /** One velocity Verlet step; returns its contacts in time order. Bodies are not copied out. */
   advance(dt: number): OrbitalImpact[]
+  /**
+   * Advance by `seconds` in substeps of at most `dt`, each limited by orbitalStepLimit on the live bodies (0.31,
+   * docs/sim-0310.md §1). Bit for bit the host loop `t = 0; while (t < seconds) {remaining = seconds - t; h =
+   * min(dt, remaining); h = orbitalStepLimit(bodies(), {gravity, softening, passiveIds?}, h); align: h = min(h,
+   * remaining / (K - cycle.phase)); advance(h); t = h === remaining ? seconds : t + h}`, without copying bodies out.
+   */
+  run(seconds: number, options: CollisionRunOptions): CollisionRun
   /** Live bodies as fresh objects. */
   bodies(): OrbitalBody[]
   /** One live body as a fresh object. */
@@ -1073,6 +1149,15 @@ export interface CollisionStepper {
   readonly spatial: boolean
   /** All-pairs force evaluations so far: one per step, plus one after every change of the body set. */
   readonly forceEvaluations: number
+  /** The open slow cycle with `passiveGravity: {every: K}` (a fresh object); undefined in the other modes (0.31). */
+  readonly cycle: CollisionCycle | undefined
+}
+
+function checkCycle(c: CollisionCycle, length: number) {
+  const {phase, elapsed, opened} = c
+  if (!(Number.isSafeInteger(phase) && phase >= 0 && phase < length && Number.isFinite(elapsed) && elapsed >= 0 && Number.isFinite(opened) && opened >= 0) ||
+      (phase === 0 && (elapsed !== 0 || opened !== 0)))
+    throw new RangeError(`cycle must have an integer phase in 0..${length - 1}, finite non-negative elapsed and opened, and both 0 at phase 0`)
 }
 
 const KEYS = ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az', 'bx', 'by', 'bz'] as const
@@ -1097,10 +1182,18 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
   const cycle = s.passiveMode === 4 ? s.passiveParam : 1
   w.cycle = cycle
   let stale = true, evaluations = 0
+  // The next evaluation keeps the open cycle (it was given with the bodies) instead of starting a new one.
+  let keepCycle = false
+  const setCycle = (target: World, c: CollisionCycle) => {checkCycle(c, cycle); target.phase = c.phase; target.cycleTime = c.elapsed; target.opened = c.opened}
+  if (options.cycle) {setCycle(w, options.cycle); keepCycle = true}
   // id -> live slot, rebuilt on demand after anything that can move, kill or rename a slot.
   let index: Map<number, number> | null = null
   // A change of the body set ends an open slow cycle without its closing impulse (the state is then what the host saw).
-  const evaluate = () => {forces(w, s); evaluations++; stale = false; w.phase = 0; w.cycleTime = 0; w.opened = 0; w.slowFresh = false}
+  const evaluate = () => {
+    forces(w, s); evaluations++; stale = false; w.slowFresh = false
+    if (!keepCycle) {w.phase = 0; w.cycleTime = 0; w.opened = 0}
+    keepCycle = false
+  }
   function live() {let k = 0; for (let i = 0; i < w.n; i++) k += w.alive[i]; return k}
   function slot(id: number) {
     if (!index) {index = new Map(); for (let i = 0; i < w.n; i++) if (w.alive[i]) index.set(w.id[i], i)}
@@ -1152,7 +1245,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       w.n++
       if (b.id >= w.nextId) w.nextId = b.id + 1
     }
-    if (bodies.length) {stale = true; index = null}
+    if (bodies.length) {stale = true; keepCycle = false; index = null}
   }
   function advance(dt: number): OrbitalImpact[] {
     checkStep(dt)
@@ -1207,18 +1300,56 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       }
       if (same && k === bodies.length) {
         // put() validates; a body that passed the comparison is already valid.
+        if (o.cycle) setCycle(w, o.cycle)
         if (live() !== w.n) compact()
         w.nextId = nextId
         return
       }
     }
     const next = alloc(Math.max(bodies.length, w.x.length), !!w.z)
+    if (o.cycle) setCycle(next, o.cycle)
     bodies.forEach((b, k) => {const [passive, fixed] = flagsOf(b); put(next, k, b, fixed, passive)})
     next.n = bodies.length; next.id = bodies.map(b => b.id); next.nextId = nextId; next.cycle = cycle
-    w = next; index = null; stale = true
+    w = next; index = null; stale = true; keepCycle = !!o.cycle
+  }
+  let order = new Int32Array(0)
+  function run(seconds: number, o: CollisionRunOptions): CollisionRun {
+    const {dt, maxSteps = 10000, limit = 'all', align = false, stopOnImpact = false} = o
+    if (!(Number.isFinite(seconds) && seconds >= 0)) throw new RangeError('seconds must be finite and non-negative')
+    if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('dt must be finite and positive')
+    if (!(Number.isSafeInteger(maxSteps) && maxSteps >= 0)) throw new RangeError('maxSteps must be a non-negative safe integer')
+    if (limit !== 'all' && limit !== 'solid' && limit !== false) throw new RangeError("limit must be 'all', 'solid' or false")
+    const events: CollisionRunEvent[] = [], impacts: OrbitalImpact[] = []
+    let t = 0, steps = 0, stopped: CollisionRun['stopped'] = 'done'
+    while (t < seconds) {
+      if (steps >= maxSteps) {stopped = 'maxSteps'; break}
+      const remaining = seconds - t
+      let h = dt < remaining ? dt : remaining
+      if (limit && w.n) {
+        if (order.length < w.n) order = new Int32Array(w.x.length)
+        let count = 0
+        for (let i = 0; i < w.n; i++) if (w.alive[i]) order[count++] = i
+        h = stepLimitSlots(w, order, count, limit === 'solid' ? w.passive : null, s.gravity, s.softening, h)
+      }
+      if (align && cycle > 1 && s.gravity > 0) {
+        const phase = stale && !keepCycle ? 0 : w.phase, share = remaining / (cycle - phase)
+        if (share < h) h = share
+      }
+      if (!(t + h > t)) {stopped = 'stalled'; break}
+      const start = t, hit = advance(h)
+      steps++
+      t = h === remaining ? seconds : t + h
+      if (hit.length) {
+        events.push({start, dt: h, impacts: hit})
+        for (const e of hit) impacts.push(e)
+        if (stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
+      }
+    }
+    return {elapsed: t, steps, events, impacts, stopped}
   }
   return {
     advance,
+    run,
     step(dt) {
       const impacts = advance(dt)
       return {bodies: result(w), impacts, nextId: w.nextId}
@@ -1233,7 +1364,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         const i = slot(id)
         if (i >= 0) {w.alive[i] = w.solid[i] = 0; k++}
       }
-      if (k) {stale = true; index = null}
+      if (k) {stale = true; keepCycle = false; index = null}
       return k
     },
     sync,
@@ -1248,13 +1379,18 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       put(w, i, b, fixed ?? !!w.fixed[i], passive ?? !!w.passive[i])
       w.ax[i] = ax; w.ay[i] = ay
       if (w.az) w.az[i] = az!
-      if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) stale = true
+      if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) {stale = true; keepCycle = false}
       return true
     },
     get size() {return live()},
     get nextId() {return w.nextId},
     get spatial() {return !!w.z},
     get forceEvaluations() {return evaluations},
+    get cycle() {
+      if (s.passiveMode !== 4) return undefined
+      // A pending change of the body set ends the open cycle at the next step.
+      return stale && !keepCycle ? {phase: 0, elapsed: 0, opened: 0} : {phase: w.phase, elapsed: w.cycleTime, opened: w.opened}
+    },
   }
 }
 
