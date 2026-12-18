@@ -37,6 +37,7 @@ function imagery(source: ImageWindowSource) {
 ```sh
 rtk proxy bun test tests/unit/image-window.spec.ts
 rtk proxy bun tools/perf/image-window.ts
+rtk proxy bun tools/perf/image-window-native.ts
 ```
 
 基准将本地源码打包到内存，用 Chromium 生成并缓存 16 张 512 × 512 的随机 RGBA 瓦片。两个加载器交错读取 1024 × 1024 的同一窗口各五次，核对每个字节、覆盖率、取消原因和缓存请求计数。默认基准是同一实现以 `budgetMs: Infinity` 连续运行。命令末尾可传一份能独立打包的旧版 `imageWindow.ts` 作对照。测试不访问外部影像服务。
@@ -44,3 +45,8 @@ rtk proxy bun tools/perf/image-window.ts
 在 Windows x64、Chromium 159 上与改写前的逐像素查表版对照，热缓存中位数由 992.6 降至 150.8 毫秒。计算期间绘制机会由 0 增至每次 9 帧，最大帧间隔由 1032 降至 20.9 毫秒。下一帧取消在 14 毫秒内返回，重读没有额外请求。这些读数包含任务调度，未包括下载、真实解码和最终绘制。机器负载会影响绝对耗时。
 
 同输入的实验性 Rust/WASM 内核在 Bun 1.4.4 热缓存下约 98 毫秒，TypeScript 约 97 毫秒。WASM 首次要上传瓦片，额外保留约 19 MiB 内存。在 Node 24 上它能把一次 16° 窗口计算从约 170 降至 104 毫秒。当前交互路径只维护共享 TypeScript 实现。未测手机。
+
+0.28 起，每行的瓦片、行偏移和纵向权重提到像素循环外，最常见的 2 × 2 采样档另有展开版本，字节不变。
+同口径的 4 毫秒切片对照中，Chromium 159 的热缓存中位数从约 153 降到约 117 毫秒，Bun 下从 73.8 降到 43.5 毫秒。
+`rtk proxy bun tools/perf/image-window-native.ts [旧版 imageWindowRows.ts]` 将它与同算法的 Rust/WASM 版逐字节对照。
+WASM 复用时约 82.5 毫秒，并多占约 22.7 MiB。数字与条件见 [0.28 性能热点](perf-0280.md)。

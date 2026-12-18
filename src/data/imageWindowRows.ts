@@ -44,29 +44,114 @@ type Pair = {top: Lines, bottom: Lines, y: number, y1: number, fy: number}
 
 // Map keys and integer divisions are resolved outside the pixel loop. A
 // bilinear tap needs at most two tile rows, including across a seam.
+//
+// Every variant below adds the same products in the same order as the
+// general loop (for each line b, for each tap pair, top row then bottom row,
+// left then right), so the bytes match. They differ only in where the
+// per-line values live: hoisted into locals instead of read per tap.
 function sampleRow(out: Uint8ClampedArray, start: number, cols: ReturnType<typeof columns>, lines: Pair[], n: number) {
+  if (n === 1 && cols.stride === 2) return sampleRow11(out, start, cols, lines[0])
+  if (n === 2 && cols.stride === 4) return sampleRow22(out, start, cols, lines[0], lines[1])
   const {slot, x, weight, stride} = cols
   let covered = 0
   for (let i = 0; i < x.length; i += stride, start += 4) {
     let sr = 0, sg = 0, sb = 0, sa = 0
     for (let b = 0; b < n; b++) {
       const line = lines[b]
+      const top = line.top.tiles, bottom = line.bottom.tiles, y = line.y, y1 = line.y1, w1 = line.fy, w0 = 1 - w1
       for (let k = i; k < i + stride; k += 2) {
-        for (let d = 0; d < 2; d++) {
-          const tiles = d ? line.bottom.tiles : line.top.tiles
-          const row = d ? line.y1 : line.y, wy = d ? line.fy : 1 - line.fy
-          const l = tiles[slot[k]], r = tiles[slot[k + 1]]
-          if (l) {
-            const o = row + x[k], a = l[o + 3] * (weight[k] * wy)
-            sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a
-          }
-          if (r) {
-            const o = row + x[k + 1], a = r[o + 3] * (weight[k + 1] * wy)
-            sr += r[o] * a; sg += r[o + 1] * a; sb += r[o + 2] * a; sa += a
-          }
+        const s0 = slot[k], s1 = slot[k + 1], x0 = x[k], x1 = x[k + 1], v0 = weight[k], v1 = weight[k + 1]
+        let l = top[s0], r = top[s1]
+        if (l) {
+          const o = y + x0, a = l[o + 3] * (v0 * w0)
+          sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a
+        }
+        if (r) {
+          const o = y + x1, a = r[o + 3] * (v1 * w0)
+          sr += r[o] * a; sg += r[o + 1] * a; sb += r[o + 2] * a; sa += a
+        }
+        l = bottom[s0]; r = bottom[s1]
+        if (l) {
+          const o = y1 + x0, a = l[o + 3] * (v0 * w1)
+          sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a
+        }
+        if (r) {
+          const o = y1 + x1, a = r[o + 3] * (v1 * w1)
+          sr += r[o] * a; sg += r[o + 1] * a; sb += r[o + 2] * a; sa += a
         }
       }
     }
+    if (!sa) continue
+    out[start] = sr / sa; out[start + 1] = sg / sa; out[start + 2] = sb / sa
+    out[start + 3] = sa
+    if (out[start + 3]) covered++
+  }
+  return covered
+}
+
+// One bilinear tap per output pixel: output no coarser than the source.
+function sampleRow11(out: Uint8ClampedArray, start: number, cols: ReturnType<typeof columns>, line: Pair) {
+  const {slot, x, weight} = cols
+  const top = line.top.tiles, bottom = line.bottom.tiles, y = line.y, y1 = line.y1, w1 = line.fy, w0 = 1 - w1
+  let covered = 0
+  for (let k = 0; k < x.length; k += 2, start += 4) {
+    const s0 = slot[k], s1 = slot[k + 1], x0 = x[k], x1 = x[k + 1], v0 = weight[k], v1 = weight[k + 1]
+    let sr = 0, sg = 0, sb = 0, sa = 0
+    let l = top[s0], r = top[s1]
+    if (l) {
+      const o = y + x0, a = l[o + 3] * (v0 * w0)
+      sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a
+    }
+    if (r) {
+      const o = y + x1, a = r[o + 3] * (v1 * w0)
+      sr += r[o] * a; sg += r[o + 1] * a; sb += r[o + 2] * a; sa += a
+    }
+    l = bottom[s0]; r = bottom[s1]
+    if (l) {
+      const o = y1 + x0, a = l[o + 3] * (v0 * w1)
+      sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a
+    }
+    if (r) {
+      const o = y1 + x1, a = r[o + 3] * (v1 * w1)
+      sr += r[o] * a; sg += r[o + 1] * a; sb += r[o + 2] * a; sa += a
+    }
+    if (!sa) continue
+    out[start] = sr / sa; out[start + 1] = sg / sa; out[start + 2] = sb / sa
+    out[start + 3] = sa
+    if (out[start + 3]) covered++
+  }
+  return covered
+}
+
+// Two by two taps: output pixels one to two source pixels wide.
+function sampleRow22(out: Uint8ClampedArray, start: number, cols: ReturnType<typeof columns>, p: Pair, q: Pair) {
+  const {slot, x, weight} = cols
+  const pt = p.top.tiles, pb = p.bottom.tiles, py = p.y, py1 = p.y1, p1 = p.fy, p0 = 1 - p1
+  const qt = q.top.tiles, qb = q.bottom.tiles, qy = q.y, qy1 = q.y1, q1 = q.fy, q0 = 1 - q1
+  let covered = 0
+  for (let i = 0; i < x.length; i += 4, start += 4) {
+    const s0 = slot[i], s1 = slot[i + 1], s2 = slot[i + 2], s3 = slot[i + 3]
+    const x0 = x[i], x1 = x[i + 1], x2 = x[i + 2], x3 = x[i + 3]
+    const v0 = weight[i], v1 = weight[i + 1], v2 = weight[i + 2], v3 = weight[i + 3]
+    let sr = 0, sg = 0, sb = 0, sa = 0, l, o, a
+    // Line p: pair (0, 1), then pair (2, 3); each top row, then bottom row.
+    if ((l = pt[s0])) { o = py + x0; a = l[o + 3] * (v0 * p0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pt[s1])) { o = py + x1; a = l[o + 3] * (v1 * p0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pb[s0])) { o = py1 + x0; a = l[o + 3] * (v0 * p1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pb[s1])) { o = py1 + x1; a = l[o + 3] * (v1 * p1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pt[s2])) { o = py + x2; a = l[o + 3] * (v2 * p0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pt[s3])) { o = py + x3; a = l[o + 3] * (v3 * p0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pb[s2])) { o = py1 + x2; a = l[o + 3] * (v2 * p1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = pb[s3])) { o = py1 + x3; a = l[o + 3] * (v3 * p1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    // Line q, same order.
+    if ((l = qt[s0])) { o = qy + x0; a = l[o + 3] * (v0 * q0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qt[s1])) { o = qy + x1; a = l[o + 3] * (v1 * q0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qb[s0])) { o = qy1 + x0; a = l[o + 3] * (v0 * q1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qb[s1])) { o = qy1 + x1; a = l[o + 3] * (v1 * q1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qt[s2])) { o = qy + x2; a = l[o + 3] * (v2 * q0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qt[s3])) { o = qy + x3; a = l[o + 3] * (v3 * q0); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qb[s2])) { o = qy1 + x2; a = l[o + 3] * (v2 * q1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
+    if ((l = qb[s3])) { o = qy1 + x3; a = l[o + 3] * (v3 * q1); sr += l[o] * a; sg += l[o + 1] * a; sb += l[o + 2] * a; sa += a }
     if (!sa) continue
     out[start] = sr / sa; out[start + 1] = sg / sa; out[start + 2] = sb / sa
     out[start + 3] = sa

@@ -23,13 +23,25 @@ function requireWasm() {
   if (typeof WebAssembly != 'object') throw Error('WebAssembly unavailable')
 }
 
+/** Bytes of a base64 string. Uses `Uint8Array.fromBase64` where the realm has it (Chromium 140, Firefox 133,
+ * Safari 18.2, Bun); otherwise a plain loop over `atob`. Measured cold in fresh Chromium 159 pages over ten kernels
+ * (tools/perf/wasm-decode.ts): `Uint8Array.from(atob(s), mapper)` took 16 ms of main thread, the loop about 2.5 ms and
+ * `fromBase64` about 0.4 ms. */
+export function decodeBase64(text:string):Uint8Array<ArrayBuffer> {
+  const native=(Uint8Array as unknown as {fromBase64?:(text:string)=>Uint8Array<ArrayBuffer>}).fromBase64
+  if (typeof native==='function') return (Uint8Array as unknown as {fromBase64:(text:string)=>Uint8Array<ArrayBuffer>}).fromBase64(text)
+  const chars=atob(text), bytes=new Uint8Array(chars.length)
+  for (let i=0;i<chars.length;i++) bytes[i]=chars.charCodeAt(i)
+  return bytes
+}
+
 /** Compiled once per realm. Stateful solvers receive private instances. */
 export function compiler<T extends WebAssembly.Exports>(base64:string) {
   let module:WebAssembly.Module|undefined
   return () => {
     if (!module) {
       requireWasm()
-      module = new WebAssembly.Module(Uint8Array.from(atob(base64), c=>c.charCodeAt(0)))
+      module = new WebAssembly.Module(decodeBase64(base64))
     }
     return new WebAssembly.Instance(module).exports as T
   }
