@@ -11,3 +11,5 @@ The whole reserved label box is clickable, including spaces between rows. Decora
 Layout uses estimated widths for the library's 11 px SVG text, with separate allowances for CJK and wide Latin glyphs. It can run during server rendering before fonts load. Custom fonts or styles that substantially increase font size or glyph width can exceed those estimates.
 
 Run `rtk bun test tests/unit/graph-0280.spec.ts tests/unit/ui-0270.spec.ts tests/unit/shaking-0270-ui.spec.ts` for deterministic geometry, server markup, and bundle isolation. `tests/browser/graph-0280.spec.ts` checks actual rendered boxes and keyboard navigation on the 24-node multilingual fixture.
+
+Labels are part of the drawing, so long names also make the whole graph smaller on screen. `minLabelPx` keeps them at a minimum size; see [ui-0300](ui-0300.md).
