@@ -4,6 +4,7 @@ import type {ImpactTiming} from './impactArt/timeline'
 import {FRACTURE_FRONT} from './fractureFront'
 export {FRACTURE_FRONT} from './fractureFront'
 import {impactOrigins} from './impactOrigin'
+import type {CoolingMaterial} from '../gpu/radiativeCooling'
 export {impactOrigins} from './impactOrigin'
 export type {FragmentOrigin, ImpactOrigins, OriginFragment, OriginParent} from './impactOrigin'
 
@@ -117,6 +118,56 @@ export type DebrisTrack = number | ((time:number) => Point | undefined)
 export interface ImpactDebrisOptions {
   /** Position of body `id` at simulation time `time`, for numeric tracks. */
   locate?: (id:number, time:number) => Point | undefined
+  /** Fragment heat along a radiative cooling curve instead of exp(-age / life) (docs/sim-0300.md §6). Off by default. */
+  cooling?: DebrisCooling
+}
+
+/** What createImpactDebris reads from a cooling curve; `radiativeCooling` (orbcraft/gpu) returns one. */
+export interface DebrisCoolingCurve {
+  at(seconds:number):{surfaceK:number}
+  secondsTo(kelvin:number):number
+}
+
+/** A cooling model: `radiativeCooling` of orbcraft/gpu (docs/render-0290.md §5) has this signature. */
+export type DebrisCoolingModel = (fragment:{temperatureK:number,radiusM:number,meltFraction?:number,
+  material?:Partial<CoolingMaterial>,surface?:'lumped'|'crust'})=>DebrisCoolingCurve
+
+/**
+ * Cooling of revealed fragments. The clock of a fragment starts at its reveal time: under the shell its material is
+ * still inside the parent, and it radiates once the front has opened it (Doomsday adoption 0.29, §8.1). The host passes
+ * the model, normally `radiativeCooling` from orbcraft/gpu (Stefan-Boltzmann with a conductive crust), so the
+ * simulation entry does not import the GPU line; curves are tabulated once per quarter octave of radius. `curve`
+ * replaces the model with any per-fragment curve.
+ */
+export interface DebrisCooling {
+  /** The cooling model, called with each fragment's radius in metres. Give this or `curve`. */
+  model?:DebrisCoolingModel
+  /** Metres per length unit of the bodies' radii. Required with `model`. */
+  metresPerUnit?:number
+  /** Temperature when the fragment formed, K. Default 2000. */
+  temperatureK?:number
+  /** Molten mass fraction when it formed. Default 1. */
+  meltFraction?:number
+  /** Default basalt (`BASALT_COOLING`). */
+  material?:Partial<CoolingMaterial>
+  /** Default 'crust': for fragments larger than about 0.1 m the surface is far colder than the interior. */
+  surface?:'lumped'|'crust'
+  /** The glow ends, and the record expires, when the surface falls to this temperature. Default 798 K (Draper point). */
+  floorK?:number
+  /** A fragment's own curve (any model). Called once when the fragment is recorded; undefined skips cooling for it. */
+  curve?:(fragment:Point & {id:number,radius?:number,mass?:number})=>DebrisCoolingCurve|undefined
+}
+
+/** Draper point: the lowest temperature at which a solid glows visibly (Draper 1847), K. */
+export const DRAPER_POINT_K = 798
+const GLOW_WAVELENGTH_M = 650e-9, C2 = 1.438776877e-2
+/** Spectral radiance at 0.65 µm relative to its value at `floor`, as a log fraction of the range up to `top`: the
+ * display heat of a cooling surface. Illustrative mapping; the temperature itself is physical. */
+function glowFraction(T:number,top:number,floor:number){
+  if(!(T>floor))return 0
+  const lnB=(K:number)=>-Math.log(Math.expm1(C2/(GLOW_WAVELENGTH_M*K)))
+  const span=lnB(top)-lnB(floor)
+  return span>0?unit((lnB(T)-lnB(floor))/span):1
 }
 export interface TearOptions {
   /** Simulation time of the breakup. Default: the debris clock. */
@@ -135,6 +186,11 @@ export interface HotFragment {
   opacity:number
   heat:number
   from:Point
+  /** Simulation time at which the front reaches this fragment's material and the opacity starts to rise (0.30). Known
+   * from the moment the fragment is recorded; the contact time when it has no shell. */
+  revealAt:number
+  /** Radiating surface temperature, K, with the `cooling` option. */
+  surfaceK?:number
 }
 /** Front position, in chord units, at which a fragment's material is exposed and the fragment takes over from it. */
 const REVEAL = .9, REVEAL_WIDTH = .12
@@ -190,10 +246,43 @@ export function impactTiming(hit:OrbitalImpact, a:MovingMass & {radius:number}, 
  * draw so that an orbit during breakup still has the right contact normal. */
 export function createImpactDebris<T extends Point & {id:number,radius:number,mass?:number,vx?:number,vy?:number,vz?:number}>(options:ImpactDebrisOptions={}) {
   type Shell = {body:T,start:Point,velocity:Point,normal:Point,born:number,life:number,ends:1|2,track?:(time:number)=>Point|undefined,anchor?:Point}
-  type Hot = {born:number,cool:number,from:Point,power:number,shell?:Shell,chord:number}
+  type Hot = {born:number,cool:number,from:Point,power:number,shell?:Shell,chord:number,curve?:DebrisCoolingCurve,top?:number,end?:number}
   const shells:Shell[]=[]
   const hot=new Map<number,Hot>()
   let now=0
+  const cooling=options.cooling, floorK=cooling?.floorK??DRAPER_POINT_K
+  if(cooling){
+    if(!cooling.curve&&!(cooling.model&&cooling.metresPerUnit!>0&&Number.isFinite(cooling.metresPerUnit)))throw new RangeError('cooling needs a model with metresPerUnit, or a curve')
+    if(!(floorK>0&&Number.isFinite(floorK)))throw new RangeError('cooling.floorK must be positive')
+  }
+  // Default curves by quarter octave of radius: a curve costs about 1-2 ms, and fragments of one impact share sizes.
+  const curves=new Map<number,DebrisCoolingCurve>()
+  function curveOf(f:Point&{id:number,radius?:number,mass?:number}):DebrisCoolingCurve|undefined{
+    if(!cooling)return
+    if(cooling.curve)return cooling.curve(f)
+    const metres=(f.radius??0)*cooling.metresPerUnit!
+    if(!(metres>0&&Number.isFinite(metres)))return
+    const bucket=Math.round(4*Math.log2(metres))
+    let c=curves.get(bucket)
+    if(!c){
+      c=cooling.model!({temperatureK:cooling.temperatureK??2000,radiusM:2**(bucket/4),meltFraction:cooling.meltFraction??1,
+        material:cooling.material,surface:cooling.surface??'crust'})
+      curves.set(bucket,c)
+    }
+    return c
+  }
+  /** A hot record, with its cooling curve and the time from reveal to the end of the glow. */
+  function record(f:Point&{id:number,radius?:number,mass?:number},h:Hot){
+    const curve=curveOf(f)
+    if(curve){
+      const top=curve.at(0).surfaceK
+      h.curve=curve;h.top=top;h.end=top>floorK?curve.secondsTo(floorK):0
+    }
+    if(hot.size>=256)hot.delete(hot.keys().next().value!)
+    hot.set(f.id,h)
+  }
+  /** Time at which the front reaches a record's material. */
+  function revealOf(h:Hot){return h.shell?h.born+h.shell.life*(REVEAL+h.chord)/FRACTURE_FRONT:h.born}
   const point=(p:Point|undefined)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z??0)?p:undefined
   /** Resolve a track and pin it at the shell's birth: the shell then moves by track(now) - track(born). */
   function follow(shell:Shell,track:DebrisTrack|undefined){
@@ -242,8 +331,7 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     hit.fragments.forEach((f,k)=>{
       const shell=made[origin[k].source]??made[1-origin[k].source]
       const chord=shell?chordOf(shell,f):0
-      if(hot.size>=256)hot.delete(hot.keys().next().value!)
-      hot.set(f.id,{born:time,cool,power,from,shell,chord})
+      record(f,{born:time,cool,power,from,shell,chord})
     })
   }
   /** A breakup without a contact point, such as a tidal disruption: the shell opens from both ends of `axis` over
@@ -259,10 +347,7 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     follow(shell,o.follow)
     shells.push(shell)
     const power=unit(strength),from={x:body.x,y:body.y,z:body.z}
-    for(const f of o.fragments??[]){
-      if(hot.size>=256)hot.delete(hot.keys().next().value!)
-      hot.set(f.id,{born:time,cool:life,power,from,shell,chord:chordOf(shell,f)})
-    }
+    for(const f of o.fragments??[])record(f,{born:time,cool:life,power,from,shell,chord:chordOf(shell,f)})
     return true
   }
   function expire(){
@@ -272,7 +357,8 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     }
     for(const [id,h] of hot){
       const age=now-h.born
-      if(age<0||!(h.cool>0)||age>=6.5*h.cool)hot.delete(id)
+      // With a cooling curve the glow ends at floorK after the reveal; otherwise at 6.5 times the e-folding time.
+      if(age<0||(h.curve?now-revealOf(h)>=h.end!:!(h.cool>0)||age>=6.5*h.cool))hot.delete(id)
     }
   }
   /** Advance the physical clock by simulated seconds. */
@@ -300,7 +386,12 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     if(!h)return
     const age=Math.max(0,now-h.born)
     const open=h.shell?progress(h.shell)*FRACTURE_FRONT-h.chord:Infinity
-    return {opacity:ease((open-REVEAL)/REVEAL_WIDTH),heat:h.power*Math.exp(-age/h.cool),from:h.from}
+    const revealAt=revealOf(h),opacity=ease((open-REVEAL)/REVEAL_WIDTH)
+    if(h.curve){
+      const surfaceK=h.curve.at(Math.max(0,now-revealAt)).surfaceK
+      return {opacity,heat:h.power*glowFraction(surfaceK,h.top!,floorK),from:h.from,revealAt,surfaceK}
+    }
+    return {opacity,heat:h.power*Math.exp(-age/h.cool),from:h.from,revealAt}
   }
   return {add,tear,advance,sync,draw,fragment,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
 }

@@ -17,6 +17,9 @@
 // 0.29 (docs/sim-0290.md): `passiveGravity: 'sources'` drops the passive-passive pairs from the force sum, and
 // `passiveContact: 'merge'` lets a passive body fall into a solid one through the same swept contact test. Both default
 // to the 0.28 behaviour. `createCollisionStepper` keeps the world between steps and reuses the step-end forces.
+// 0.30 (docs/sim-0300.md): passive-passive gravity by Hill range, Barnes-Hut tree or every K steps (impulse r-RESPA);
+// stepper `sync` and `set` for host edits; `passiveMerge` exclusion and identity rules; `disruption.remnant` and
+// `disruption.escapeSpeed`. All off by default, with the 0.29 output.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -70,7 +73,7 @@ export interface CollisionOptions {
    * O(N_solid x N) instead of O(N^2). Momentum and angular momentum stay exact; the conserved energy is the one whose
    * potential omits the passive-passive pairs (docs/sim-0290.md, section 2).
    */
-  passiveGravity?: 'full' | 'sources'
+  passiveGravity?: 'full' | 'sources' | PassiveGravityRange
   /**
    * Contacts of passive bodies. `'none'` (default) keeps them out of every contact. `'merge'` absorbs a passive body
    * into a non-passive one it touches inside the drift: the same swept-sphere test as solid contacts, so no speed
@@ -79,6 +82,47 @@ export interface CollisionOptions {
    * keeps its position and zero velocity. Passive bodies never touch each other. The impact has kind `'merge'`.
    */
   passiveContact?: 'none' | 'merge'
+  /**
+   * Rules of passive merges (0.30, docs/sim-0300.md §4); only used with `passiveContact: 'merge'`. Without it merges
+   * are those of 0.29.
+   */
+  passiveMerge?: PassiveMergeRules
+}
+
+/**
+ * Passive-passive gravity between `'sources'` (none) and `'full'` (all pairs), docs/sim-0300.md §2. Solid pairs and
+ * solid-passive pairs are always exact, as in `'sources'`.
+ *
+ * - `{hill: k}`: two passive bodies pull each other while closer than k times the larger of their Hill radii,
+ *   r_H = a (m / (3 M))^(1/3) (Hill 1878; Murray and Dermott 1999 §3.13), where M and a are the mass of and the distance
+ *   to the solid body that pulls hardest on the passive body. Within r_H the pair's mutual pull exceeds the tide of
+ *   that solid. Pair forces stay equal and opposite, so momentum and angular momentum are exact; the energy jumps by
+ *   G m_i m_j / d when a pair crosses the range.
+ * - `{tree: theta}`: Barnes-Hut (Barnes and Hut 1986) over the passive bodies. A cell of side l whose centre of mass
+ *   is d away and δ from its geometric centre acts as a point mass when d > l / theta + δ (Barnes 1994; Salmon and
+ *   Warren 1994) and no body of the cell can touch the probe (d > b_max + r_max + r, b_max the farthest body from the
+ *   centre of mass), since the pair law floors the separation at r_i + r_j; other cells are opened, and leaves use the
+ *   exact pair law. `{tree: 0}` opens every cell: the exact sum in another order. Forces are one-sided, so momentum
+ *   drifts at the size of the force error (docs/sim-0300.md §2 gives measured bounds).
+ * - `{every: K}`: every pair is kept, but the passive-passive forces are evaluated once per cycle of K steps and
+ *   applied as two half impulses of K dt / 2 at the ends of the cycle, impulse r-RESPA (Tuckerman, Berne and Martyna
+ *   1992; Grubmüller et al. 1991). The step stays symplectic and time-reversible, the pair forces equal and opposite, so
+ *   momentum and angular momentum are exact and the energy error bounded; the method needs K dt well below the
+ *   mutual time scale of the passive bodies, √(d³ / G m). Only a collision stepper and trajectory predictions run
+ *   cycles; a single advanceCollisions call is one cycle of K = 1 (the full sum). Mid-cycle velocities include the
+ *   opening half impulse; a change of the body set ends the cycle (docs/sim-0300.md §2).
+ */
+export type PassiveGravityRange = {hill: number} | {tree: number} | {every: number}
+
+export interface PassiveMergeRules {
+  /** Ids that take no part in passive merges, absorbing or absorbed (e.g. pinned pieces), or a test on the id. */
+  exclude?: readonly number[] | ((id: number) => boolean)
+  /**
+   * Id of the merged body. `'solid'` (default) keeps the solid's id, as in 0.29. `'heavier'` takes the id of the more
+   * massive of the two (the solid's on a tie). A function receives both bodies before the merge (solid first) and
+   * returns one of their ids. The merged body stays solid and in the solid's slot either way.
+   */
+  identity?: 'solid' | 'heavier' | ((solid: OrbitalBody, passive: OrbitalBody) => number)
 }
 
 export type OrbitalImpactKind = 'bounce' | 'merge' | 'shatter'
@@ -109,6 +153,12 @@ export interface OrbitalImpact {
   merged?: number
   /** Scaling-law outcome, present when `disruption` decided the contact. */
   disruption?: DisruptionOutcome
+  /** Passive merge under `passiveMerge`: the id of the more massive of the two before the merge (the solid's on a tie). */
+  heavier?: number
+  /** Passive merge under `passiveMerge`: the id the passive body had. */
+  absorbed?: number
+  /** Disruption with `disruption.remnant`: the id of the largest remnant among `fragments` (always the first). */
+  remnant?: number
 }
 
 export interface CollisionStep {
@@ -123,10 +173,16 @@ interface Settings {
   seed: number, merge: boolean, ejecta: number, captureContact: boolean
   fields: readonly OrbitalField[]
   disruption: DisruptionOptions | null
-  /** passiveGravity 'sources' */
-  sources: boolean
+  /** passiveGravity: 0 'full', 1 'sources', 2 hill range, 3 tree, 4 every K steps */
+  passiveMode: 0 | 1 | 2 | 3 | 4
+  /** Hill multiple k, opening angle theta or cycle length K of passiveMode 2, 3 and 4. */
+  passiveParam: number
   /** passiveContact 'merge' */
   absorb: boolean
+  /** passiveMerge: excluded ids and the identity rule; null without the option. */
+  mergeRules: {exclude: ((id: number) => boolean) | null, identity: PassiveMergeRules['identity']} | null
+  /** disruption.remnant: the largest remnant is reported (and kept solid by a stepper). */
+  remnant: boolean
 }
 
 /** Structure-of-arrays world. Slots never move within a step; merged and shattered bodies are marked dead. `solid` is
@@ -138,6 +194,11 @@ interface World {
   fixed: Uint8Array, solid: Uint8Array, passive: Uint8Array
   z: Float64Array | null, vz: Float64Array | null, az: Float64Array | null
   nextId: number
+  /** passiveGravity {every: K}: slow (passive-passive) accelerations, steps taken in the open cycle, the cycle length
+   * this world runs (1 for advanceCollisions), its elapsed time and opening impulse, and whether `bx..bz` hold the
+   * slow forces of the current positions. */
+  bx: Float64Array, by: Float64Array, bz: Float64Array
+  phase: number, cycle: number, cycleTime: number, opened: number, slowFresh: boolean
 }
 
 function settings(o: CollisionOptions = {}): Settings {
@@ -151,22 +212,45 @@ function settings(o: CollisionOptions = {}): Settings {
   if (!(ejecta >= 0 && ejecta <= 1)) throw new RangeError('ejecta must be in 0..1')
   fields.forEach(validOrbitalField)
   const {passiveGravity = 'full', passiveContact = 'none'} = o
-  if (passiveGravity !== 'full' && passiveGravity !== 'sources') throw new RangeError("passiveGravity must be 'full' or 'sources'")
+  let passiveMode: Settings['passiveMode'] = 0, passiveParam = 0
+  if (passiveGravity === 'sources') passiveMode = 1
+  else if (typeof passiveGravity === 'object' && passiveGravity && 'hill' in passiveGravity) {
+    passiveMode = 2; passiveParam = passiveGravity.hill
+    if (!(passiveParam > 0)) throw new RangeError('passiveGravity.hill must be positive')
+  } else if (typeof passiveGravity === 'object' && passiveGravity && 'tree' in passiveGravity) {
+    passiveMode = 3; passiveParam = passiveGravity.tree
+    if (!(Number.isFinite(passiveParam) && passiveParam >= 0)) throw new RangeError('passiveGravity.tree must be finite and non-negative')
+  } else if (typeof passiveGravity === 'object' && passiveGravity && 'every' in passiveGravity) {
+    passiveMode = 4; passiveParam = passiveGravity.every
+    if (!(Number.isSafeInteger(passiveParam) && passiveParam >= 1)) throw new RangeError('passiveGravity.every must be a positive integer')
+  } else if (passiveGravity !== 'full') throw new RangeError("passiveGravity must be 'full', 'sources', {hill} or {tree}")
   if (passiveContact !== 'none' && passiveContact !== 'merge') throw new RangeError("passiveContact must be 'none' or 'merge'")
   const disruption = o.disruption === true ? {} : o.disruption ? {...o.disruption} : null
   if (disruption) for (const key of ['cStar', 'muBar', 'density'] as const) {
     const v = disruption[key]
     if (v !== undefined && !(Number.isFinite(v) && v > 0)) throw new RangeError(`disruption.${key} must be positive`)
   }
+  if (disruption?.escapeSpeed !== undefined && !(Number.isFinite(disruption.escapeSpeed) && disruption.escapeSpeed >= 0))
+    throw new RangeError('disruption.escapeSpeed must be finite and non-negative')
+  let mergeRules: Settings['mergeRules'] = null
+  if (o.passiveMerge) {
+    const {exclude, identity = 'solid'} = o.passiveMerge
+    if (identity !== 'solid' && identity !== 'heavier' && typeof identity !== 'function') throw new RangeError("passiveMerge.identity must be 'solid', 'heavier' or a function")
+    let test: ((id: number) => boolean) | null = null
+    if (typeof exclude === 'function') test = exclude
+    else if (exclude?.length) {const set = new Set(exclude); test = id => set.has(id)}
+    mergeRules = {exclude: test, identity}
+  }
   return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
-    sources: passiveGravity === 'sources', absorb: passiveContact === 'merge'}
+    passiveMode, passiveParam, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
 function alloc(capacity: number, three: boolean): World {
   const f = () => new Float64Array(capacity)
   return {n: 0, id: [], x: f(), y: f(), vx: f(), vy: f(), m: f(), r: f(), ax: f(), ay: f(), t: f(),
     ver: new Uint32Array(capacity), alive: new Uint8Array(capacity), fixed: new Uint8Array(capacity), solid: new Uint8Array(capacity),
-    passive: new Uint8Array(capacity), z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0}
+    passive: new Uint8Array(capacity), z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0,
+    bx: f(), by: f(), bz: f(), phase: 0, cycle: 1, cycleTime: 0, opened: 0, slowFresh: false}
 }
 
 /** Validates body b and writes it to slot i as a live body. The id must already be known to be unique. */
@@ -249,7 +333,12 @@ export function circularLaunch(primary: OrbitalBody, satellite: Pick<OrbitalBody
 
 /** Pairwise accelerations. Overlapping pairs pull as if touching, so the force stays bounded without softening. */
 function forces(w: World, s: Settings) {
-  if (s.sources && s.gravity && forcesSources(w, s)) return
+  if (s.passiveMode && s.gravity && forcesSources(w, s)) {
+    if (s.passiveMode === 2) hillPairs(w, s)
+    else if (s.passiveMode === 3) treePairs(w, s)
+    // Mode 4: the passive-passive pairs are the slow forces of slowForces.
+    return
+  }
   if (w.z) return forces3(w, s)
   const {n, x, y, m, r, ax, ay, alive} = w
   ax.fill(0); ay.fill(0)
@@ -306,6 +395,187 @@ function forcesSources(w: World, s: Settings): boolean {
     if (az) az[i] += sz
   }
   return true
+}
+
+/** Live solid and passive slots in slot order. */
+function partition(w: World) {
+  const act: number[] = [], pas: number[] = []
+  for (let i = 0; i < w.n; i++) if (w.alive[i]) (w.passive[i] ? pas : act).push(i)
+  return {act, pas}
+}
+
+/** Exact pair force of slots i and j added to both (the law of `forces`). */
+function pairForce(w: World, s: Settings, i: number, j: number) {
+  const {x, y, m, r, ax, ay} = w, z = w.z, az = w.az
+  const dx = x[j] - x[i], dy = y[j] - y[i], dz = z ? z[j] - z[i] : 0, touch = r[i] + r[j]
+  const d2 = Math.max(dx * dx + dy * dy + dz * dz, touch * touch) + s.soft2
+  const k = s.gravity / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * m[i]
+  ax[i] += kj * dx; ay[i] += kj * dy
+  ax[j] -= ki * dx; ay[j] -= ki * dy
+  if (az) {az[i] += kj * dz; az[j] -= ki * dz}
+}
+
+/**
+ * Passive-passive pairs within `k` Hill radii (passiveGravity {hill: k}), added after forcesSources. Each passive body's
+ * Hill radius a (m / 3M)^(1/3) comes from the solid that pulls hardest on it; a pair is in range when closer than k
+ * times the larger of the two. Candidates come from a sort-and-sweep along the widest axis over intervals of half-width
+ * k r_H, which contain every pair in range; the sweep order is fixed by the slot order.
+ */
+function hillPairs(w: World, s: Settings) {
+  const {x, y, m} = w, z = w.z, {act, pas} = partition(w), np = pas.length
+  if (np < 2) return
+  const k = s.passiveParam, g = new Float64Array(np)
+  for (let p = 0; p < np; p++) {
+    const j = pas[p]
+    let best = -1, bd2 = 0, bm = 0
+    for (const i of act) {
+      const dx = x[j] - x[i], dy = y[j] - y[i], dz = z ? z[j] - z[i] : 0, d2 = dx * dx + dy * dy + dz * dz
+      const pull = d2 > 0 ? m[i] / d2 : Infinity
+      if (pull > best) {best = pull; bd2 = d2; bm = m[i]}
+    }
+    // Range k r_H; without a solid every pair is in range.
+    g[p] = best < 0 ? Infinity : k * Math.sqrt(bd2) * Math.cbrt(m[j] / (3 * bm))
+  }
+  // Sweep axis: the widest extent of the passive bodies.
+  let axis: Float64Array = x, span = -1
+  for (const c of z ? [x, y, z] : [x, y]) {
+    let lo = Infinity, hi = -Infinity
+    for (const j of pas) {if (c[j] < lo) lo = c[j]; if (c[j] > hi) hi = c[j]}
+    if (hi - lo > span) {span = hi - lo; axis = c}
+  }
+  const lo = new Float64Array(np), hi = new Float64Array(np), order = new Int32Array(np)
+  for (let p = 0; p < np; p++) {const c = axis[pas[p]]; lo[p] = c - g[p]; hi[p] = c + g[p]; order[p] = p}
+  order.sort((a, b) => lo[a] - lo[b] || a - b)
+  const open: number[] = []
+  for (const p of order) {
+    let kept = 0
+    for (const q of open) if (hi[q] >= lo[p]) open[kept++] = q
+    open.length = kept
+    for (const q of open) {
+      const a = Math.min(p, q), b = Math.max(p, q), i = pas[a], j = pas[b]
+      const dx = x[j] - x[i], dy = y[j] - y[i], dz = z ? z[j] - z[i] : 0
+      const range = g[a] > g[b] ? g[a] : g[b]
+      if (dx * dx + dy * dy + dz * dz < range * range) pairForce(w, s, i, j)
+    }
+    open.push(p)
+  }
+}
+
+/** Barnes-Hut octree over the passive bodies (passiveGravity {tree: theta}), added after forcesSources. A planar world
+ * is an octree with every z = 0. Leaves hold up to 8 bodies, or any number at depth 40 (coincident bodies). */
+function treePairs(w: World, s: Settings) {
+  const {n, x, y, m, r, ax, ay} = w, az = w.az, {pas} = partition(w), np = pas.length
+  if (np < 2) return
+  const z = w.z ?? new Float64Array(n), theta = s.passiveParam, G = s.gravity, soft2 = s.soft2
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
+  for (const i of pas) {
+    if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]
+    if (z[i] < z0) z0 = z[i]; if (z[i] > z1) z1 = z[i]
+  }
+  // Flat node arrays. A leaf covers perm[first, first + count); an inner node's children are nodes first .. first +
+  // count - 1 (only non-empty octants). `open` is the distance from the centre of mass inside which the node is opened
+  // (before adding the probe's radius): max(l / theta + δ, bmax + r_max), so an accepted cell is both well separated
+  // and clear of touching (the pair law floors the separation at r_i + r_j).
+  const perm = Int32Array.from(pas), scratch = new Int32Array(np), cap = 2 * np + 16
+  const mass = new Float64Array(cap), cx = new Float64Array(cap), cy = new Float64Array(cap), cz = new Float64Array(cap)
+  const open = new Float64Array(cap), rmaxOf = new Float64Array(cap), first = new Int32Array(cap), count = new Int32Array(cap), leaf = new Uint8Array(cap)
+  let nodes = 1
+  const counts = new Int32Array(8 * 41), starts = new Int32Array(9 * 41)
+  function build(node: number, from: number, k: number, ox: number, oy: number, oz: number, h: number, depth: number) {
+    let M = 0, sx = 0, sy = 0, sz = 0, rmax = 0
+    for (let c = from; c < from + k; c++) {const i = perm[c], mi = m[i]; M += mi; sx += mi * x[i]; sy += mi * y[i]; sz += mi * z[i]; if (r[i] > rmax) rmax = r[i]}
+    const gx = sx / M, gy = sy / M, gz = sz / M
+    let b2 = 0
+    for (let c = from; c < from + k; c++) {const i = perm[c], dx = x[i] - gx, dy = y[i] - gy, dz = z[i] - gz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > b2) b2 = d2}
+    const bmax = Math.sqrt(b2)
+    mass[node] = M; cx[node] = gx; cy[node] = gy; cz[node] = gz; rmaxOf[node] = rmax
+    open[node] = theta > 0 ? Math.max(2 * h / theta + Math.hypot(gx - ox, gy - oy, gz - oz), bmax + rmax) : Infinity
+    if (k <= 8 || depth >= 40) {leaf[node] = 1; first[node] = from; count[node] = k; return}
+    // Counting sort of the range into octants, stable in slot order.
+    const cnt = depth * 8, st = depth * 9
+    for (let o = 0; o < 8; o++) counts[cnt + o] = 0
+    for (let c = from; c < from + k; c++) {const i = perm[c]; counts[cnt + ((x[i] >= ox ? 1 : 0) | (y[i] >= oy ? 2 : 0) | (z[i] >= oz ? 4 : 0))]++}
+    let used = 0
+    starts[st] = 0
+    for (let o = 0; o < 8; o++) {starts[st + o + 1] = starts[st + o] + counts[cnt + o]; if (counts[cnt + o]) used++}
+    for (let c = from; c < from + k; c++) {
+      const i = perm[c], o = (x[i] >= ox ? 1 : 0) | (y[i] >= oy ? 2 : 0) | (z[i] >= oz ? 4 : 0)
+      scratch[from + starts[st + o]++] = i
+    }
+    for (let c = from; c < from + k; c++) perm[c] = scratch[c]
+    const child = nodes
+    nodes += used
+    leaf[node] = 0; first[node] = child; count[node] = used
+    const q = h / 2
+    // starts[o] now holds the end of octant o; its start is the end minus its count.
+    for (let o = 0, c = child; o < 8; o++) if (counts[cnt + o]) {
+      const k2 = counts[cnt + o]
+      build(c++, from + starts[st + o] - k2, k2, ox + (o & 1 ? q : -q), oy + (o & 2 ? q : -q), oz + (o & 4 ? q : -q), q, depth + 1)
+    }
+  }
+  build(0, 0, np, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0) / 2 * (1 + 1e-12) || 1, 0)
+  const stack = new Int32Array(8 * 42)
+  for (const i of pas) {
+    const xi = x[i], yi = y[i], zi = z[i], ri = r[i]
+    let sx = 0, sy = 0, sz = 0, top = 0
+    stack[top++] = 0
+    while (top) {
+      const node = stack[--top]
+      const dx = cx[node] - xi, dy = cy[node] - yi, dz = cz[node] - zi, d2 = dx * dx + dy * dy + dz * dz
+      const far = open[node] + ri
+      if (d2 > far * far) {
+        const e2 = d2 + soft2, k = G * mass[node] / (e2 * Math.sqrt(e2))
+        sx += k * dx; sy += k * dy; sz += k * dz
+      } else if (leaf[node]) {
+        for (let c = first[node], end = c + count[node]; c < end; c++) {
+          const j = perm[c]
+          if (j === i) continue
+          const ex = x[j] - xi, ey = y[j] - yi, ez = z[j] - zi, touch = ri + r[j]
+          const e2 = Math.max(ex * ex + ey * ey + ez * ez, touch * touch) + soft2, k = G * m[j] / (e2 * Math.sqrt(e2))
+          sx += k * ex; sy += k * ey; sz += k * ez
+        }
+      } else for (let c = first[node] + count[node] - 1; c >= first[node]; c--) stack[top++] = c
+    }
+    ax[i] += sx; ay[i] += sy
+    if (az) az[i] += sz
+  }
+}
+
+/** Passive-passive pair accelerations of passiveGravity {every: K}, into bx, by, bz, pairs in slot order. */
+function slowForces(w: World, s: Settings) {
+  const {x, y, m, r, bx, by, bz} = w, z = w.z, {pas} = partition(w)
+  bx.fill(0); by.fill(0); bz.fill(0)
+  w.slowFresh = true
+  if (!s.gravity) return
+  for (let a = 0; a < pas.length; a++) {
+    const i = pas[a], xi = x[i], yi = y[i], zi = z ? z[i] : 0, mi = m[i], ri = r[i]
+    let sx = 0, sy = 0, sz = 0
+    for (let b = a + 1; b < pas.length; b++) {
+      const j = pas[b], dx = x[j] - xi, dy = y[j] - yi, dz = z ? z[j] - zi : 0, touch = ri + r[j]
+      const d2 = Math.max(dx * dx + dy * dy + dz * dz, touch * touch) + s.soft2
+      const k = s.gravity / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * mi
+      sx += kj * dx; sy += kj * dy; sz += kj * dz
+      bx[j] -= ki * dx; by[j] -= ki * dy; bz[j] -= ki * dz
+    }
+    bx[i] += sx; by[i] += sy; bz[i] += sz
+  }
+}
+
+function slowKick(w: World, seconds: number) {
+  const {n, alive, fixed, vx, vy, bx, by, bz} = w, vz = w.vz
+  for (let i = 0; i < n; i++) if (alive[i] && !fixed[i]) {
+    vx[i] += bx[i] * seconds; vy[i] += by[i] * seconds
+    if (vz) vz[i] += bz[i] * seconds
+  }
+}
+
+/** Closes an open cycle of passiveGravity {every: K}: slow forces at the current positions, then the closing impulse,
+ * so that the cycle's slow impulse is its elapsed time times the mean of the forces at both ends. */
+function closeCycle(w: World, s: Settings) {
+  if (!w.phase) return
+  slowForces(w, s)
+  slowKick(w, w.cycleTime - w.opened)
+  w.phase = 0; w.cycleTime = 0; w.opened = 0
 }
 
 // Binary heap of candidate contacts ordered by (time, i, j); entries carry the body versions they were computed for.
@@ -374,13 +644,14 @@ function contactTime3(w: World, i: number, j: number, now: number, end: number, 
   return now + s <= end ? now + s : -1
 }
 
-/** Contacts of solid slot i after its velocity changed: other solids, and live passive bodies under 'merge'. */
-function schedule(w: World, heap: Contact[], i: number, now: number, end: number, absorb = false) {
+/** Contacts of solid slot i after its velocity changed: other solids, and live passive bodies under 'merge' (none for
+ * a slot marked in `barred`, and none with such slots). */
+function schedule(w: World, heap: Contact[], i: number, now: number, end: number, absorb = false, barred: Uint8Array | null = null) {
   for (let j = 0; j < w.n; j++) if (j !== i && w.solid[j]) {
     const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, now, end)
     if (time >= 0) push(heap, {time, i: a, j: b, vi: w.ver[a], vj: w.ver[b]})
   }
-  if (absorb) for (let j = 0; j < w.n; j++) if (w.passive[j] && w.alive[j]) {
+  if (absorb && !(barred && barred[i])) for (let j = 0; j < w.n; j++) if (w.passive[j] && w.alive[j] && !(barred && barred[j])) {
     const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, now, end, true)
     if (time >= 0) push(heap, {time, i: a, j: b, vi: w.ver[a], vj: w.ver[b]})
   }
@@ -534,6 +805,13 @@ interface Watch {on: Uint8Array, cx: Float64Array, cy: Float64Array, cz: Float64
 /** One velocity Verlet step with exact contacts inside the drift. `w.ax/ay` must hold the forces at the start. */
 function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch?: Watch) {
   const {n, x, y, vx, vy, m, r, alive, solid, ver, fixed} = w, z = w.z, vz = w.vz, half = dt / 2
+  const slow = s.passiveMode === 4 && s.gravity > 0
+  if (slow && w.phase === 0) {
+    // Opening half impulse of a cycle; after a closed cycle the slow forces of these positions are already known.
+    if (!w.slowFresh) slowForces(w, s)
+    w.opened = w.cycle * dt / 2
+    slowKick(w, w.opened)
+  }
   kick(w, s.fields, half)
   w.t.fill(0)
   const heap: Contact[] = []
@@ -541,18 +819,26 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     const time = contactTime(w, i, j, 0, dt)
     if (time >= 0) heap.push({time, i, j, vi: ver[i], vj: ver[j]})
   }
-  const absorb = s.absorb, passive = w.passive
+  const absorb = s.absorb, passive = w.passive, rules = absorb ? s.mergeRules : null
+  // passiveMerge.exclude, resolved once per step for every slot.
+  let barred: Uint8Array | null = null
+  if (rules?.exclude) {
+    barred = new Uint8Array(n)
+    for (let i = 0; i < n; i++) if (alive[i] && rules.exclude(w.id[i])) barred[i] = 1
+  }
   if (absorb) {
     const solids: number[] = []
-    for (let j = 0; j < n; j++) if (solid[j]) solids.push(j)
-    for (let i = 0; i < n; i++) if (passive[i] && alive[i]) for (const j of solids) {
+    for (let j = 0; j < n; j++) if (solid[j] && !(barred && barred[j])) solids.push(j)
+    for (let i = 0; i < n; i++) if (passive[i] && alive[i] && !(barred && barred[i])) for (const j of solids) {
       const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, 0, dt, true)
       if (time >= 0) heap.push({time, i: a, j: b, vi: ver[a], vj: ver[b]})
     }
   }
   heap.sort((a, b) => before(a, b) ? -1 : before(b, a) ? 1 : 0)
-  // Each contact leaves its pair separating; the cap only bounds pathological chains of simultaneous contacts.
-  let events = 16 * n + 64
+  // Each contact leaves its pair separating; the cap only bounds pathological chains of simultaneous contacts. It counts
+  // live bodies, so a stepper's dead slots do not change it (a fresh load has none).
+  let events = 64
+  for (let i = 0; i < n; i++) if (alive[i]) events += 16
   while (heap.length && events > 0) {
     const c = pop(heap), {i, j} = c
     if (!alive[i] || !alive[j] || ver[i] !== c.vi || ver[j] !== c.vj) continue
@@ -578,6 +864,17 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     if (passive[i] || passive[j]) {
       // passiveContact 'merge': the solid absorbs the passive body (mass, centre of mass and momentum kept).
       const keep = passive[i] ? j : i, gone = keep === i ? j : i
+      let identity = w.id[keep]
+      if (rules) {
+        const heavier = m[gone] > m[keep] ? w.id[gone] : w.id[keep]
+        impact.heavier = heavier; impact.absorbed = w.id[gone]
+        const rule = rules.identity
+        if (rule === 'heavier') identity = heavier
+        else if (typeof rule === 'function') {
+          identity = rule(readBody(w, keep), readBody(w, gone))
+          if (identity !== w.id[keep] && identity !== w.id[gone]) throw new RangeError(`passiveMerge.identity returned ${identity}, not ${w.id[keep]} or ${w.id[gone]}`)
+        }
+      }
       if (fixed[keep]) m[keep] = M
       else {
         x[keep] = (m[i] * x[i] + m[j] * x[j]) / M; y[keep] = (m[i] * y[i] + m[j] * y[j]) / M
@@ -586,8 +883,9 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
         m[keep] = M
       }
       r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); alive[gone] = 0
-      impact.kind = 'merge'; impact.merged = w.id[keep]
-      schedule(w, heap, keep, c.time, dt, absorb)
+      w.id[keep] = identity
+      impact.kind = 'merge'; impact.merged = identity
+      schedule(w, heap, keep, c.time, dt, absorb, barred)
       continue
     }
     let action: 'shatter' | 'merge' | 'bounce' = anchor ? 'bounce' : speed > s.splitSpeed ? 'shatter' : s.merge ? 'merge' : 'bounce'
@@ -608,6 +906,8 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     if (action === 'shatter') {
       impact.kind = 'shatter'
       impact.fragments = z ? shatter3(w, s, i, j, px, py, impact.z!, energy, plan, internal) : shatter(w, s, i, j, px, py, energy, plan, internal)
+      // The remnant is singled out unless debrisShares fell back to equal shares (docs/sim-0300.md §5).
+      if (plan && s.remnant && (plan.length === 1 || (plan.length - 1) * impact.disruption!.largestFraction >= 1 - impact.disruption!.largestFraction)) impact.remnant = impact.fragments[0].id
       alive[i] = alive[j] = solid[i] = solid[j] = 0
       continue
     }
@@ -618,18 +918,22 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
       if (z) {z[keep] = (m[i] * z[i] + m[j] * z[j]) / M; vz![keep] = (m[i] * vz![i] + m[j] * vz![j]) / M}
       r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); m[keep] = M; alive[gone] = solid[gone] = 0
       impact.kind = 'merge'; impact.merged = w.id[keep]
-      schedule(w, heap, keep, c.time, dt, absorb)
+      schedule(w, heap, keep, c.time, dt, absorb, barred)
       continue
     }
     const impulse = (1 + s.restitution) * normalSpeed * mu
     if (!fixed[i]) {vx[i] -= impulse * dx / m[i]; vy[i] -= impulse * dy / m[i]; if (z) vz![i] -= impulse * dz / m[i]}
     if (!fixed[j]) {vx[j] += impulse * dx / m[j]; vy[j] += impulse * dy / m[j]; if (z) vz![j] += impulse * dz / m[j]}
-    schedule(w, heap, i, c.time, dt, absorb); schedule(w, heap, j, c.time, dt, absorb)
+    schedule(w, heap, i, c.time, dt, absorb, barred); schedule(w, heap, j, c.time, dt, absorb, barred)
   }
   for (let i = 0; i < n; i++) if (alive[i]) moveTo(w, i, dt)
   if (z) separate3(w); else separate(w)
   forces(w, s)
   kick(w, s.fields, half)
+  if (slow) {
+    w.slowFresh = false; w.cycleTime += dt
+    if (++w.phase >= w.cycle) closeCycle(w, s)
+  }
   for (let i = 0; i < n; i++) if (alive[i] && !(Number.isFinite(x[i] + y[i] + vx[i] + vy[i]))) throw new RangeError('Collision step overflow')
   if (z) for (let i = 0; i < n; i++) if (alive[i] && !(Number.isFinite(z[i] + vz![i]))) throw new RangeError('Collision step overflow')
 }
@@ -715,12 +1019,27 @@ export function advanceCollisions(bodies: readonly OrbitalBody[], dt: number, op
 export interface CollisionStepperOptions extends CollisionOptions {
   /**
    * Shatter fragments: `'keep'` (default) adds them as ordinary bodies after the step, in impact order; `'passive'`
-   * adds them as passive bodies; `'drop'` leaves them to the caller, as advanceCollisions does.
+   * adds them as passive bodies (a disruption's largest remnant stays solid when `disruption.remnant` is set); `'drop'`
+   * leaves them to the caller, as advanceCollisions does.
    */
   fragments?: 'keep' | 'passive' | 'drop'
   /** Run in three dimensions even when no initial body carries `z` or `vz`. */
   spatial?: boolean
 }
+
+/** Flags and id counter of `CollisionStepper.sync`. */
+export interface CollisionSyncOptions {
+  /** Passive ids among the synced bodies. Default: a live body keeps its flag; a new one is passive when the stepper's
+   * `passiveIds` option names it. */
+  passiveIds?: readonly number[]
+  /** Fixed ids, with the same default as `passiveIds`. */
+  fixedIds?: readonly number[]
+  /** Next fragment id. Default: the larger of the stepper's `nextId` and one more than the largest synced id. */
+  nextId?: number
+}
+
+/** A change of one live body: any body field but the id, and its flags. */
+export type CollisionBodyPatch = Partial<Omit<OrbitalBody, 'id'>> & {passive?: boolean, fixed?: boolean}
 
 export interface CollisionStepper {
   /** advance(dt), then the live bodies (fresh objects, slot order: survivors, then added bodies and kept fragments). */
@@ -731,10 +1050,22 @@ export interface CollisionStepper {
   bodies(): OrbitalBody[]
   /** One live body as a fresh object. */
   get(id: number): OrbitalBody | undefined
+  /** Whether a live body is passive or fixed; undefined for an unknown id. */
+  flags(id: number): {passive: boolean, fixed: boolean} | undefined
   /** Add bodies with ids unique among the live ones. A planar stepper refuses bodies with `z` or `vz`. */
   add(bodies: readonly OrbitalBody[], flags?: {passive?: boolean, fixed?: boolean}): void
   /** Remove live bodies by id; returns how many were removed. */
   remove(ids: readonly number[]): number
+  /**
+   * Make the host's bodies the stepper's state (an edit, a replay, a loaded save, bodies added or removed), in the given
+   * order. Afterwards the stepper is bit for bit the one `createCollisionStepper(bodies, {...options, passiveIds,
+   * fixedIds, firstFragmentId: nextId, spatial: stepper.spatial})` would build, with the flags and id counter of
+   * `CollisionSyncOptions`. When nothing differs from the live state (same ids in slot order, flags and every value
+   * bit for bit), the step-end forces are kept and no force evaluation is spent (docs/sim-0300.md §3).
+   */
+  sync(bodies: readonly OrbitalBody[], options?: CollisionSyncOptions): void
+  /** Change one live body in place; returns false for an unknown id. Equal to `sync` with that body replaced. */
+  set(id: number, patch: CollisionBodyPatch): boolean
   /** Live bodies. */
   readonly size: number
   /** One more than the largest id used. */
@@ -743,6 +1074,10 @@ export interface CollisionStepper {
   /** All-pairs force evaluations so far: one per step, plus one after every change of the body set. */
   readonly forceEvaluations: number
 }
+
+const KEYS = ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az', 'bx', 'by', 'bz'] as const
+/** The loaded state of a slot: everything a fresh load writes, so equal states give equal forces and steps. */
+const STATE = ['x', 'y', 'vx', 'vy', 'm', 'r', 'fixed', 'passive', 'z', 'vz'] as const
 
 /**
  * A collision world that persists between steps (docs/sim-0290.md, section 1). The step-end acceleration of velocity
@@ -753,24 +1088,34 @@ export interface CollisionStepper {
  * Without changes to the body set, `step(dt)` returns the same bodies, bit for bit, as feeding each step's bodies back
  * into advanceCollisions with `firstFragmentId: nextId`. With `fragments: 'keep'` it equals feeding
  * `[...bodies, ...fragments in impact order]` back. Dead slots are compacted in order, which changes no sum.
+ * `sync` and `set` take the host's edits between steps (docs/sim-0300.md §3).
  */
 export function createCollisionStepper(initial: readonly OrbitalBody[], options: CollisionStepperOptions = {}): CollisionStepper {
   const s = settings(options), keep = options.fragments ?? 'keep'
   if (keep !== 'keep' && keep !== 'passive' && keep !== 'drop') throw new RangeError("fragments must be 'keep', 'passive' or 'drop'")
   let w = load(initial, options, !!options.spatial)
+  const cycle = s.passiveMode === 4 ? s.passiveParam : 1
+  w.cycle = cycle
   let stale = true, evaluations = 0
-  const evaluate = () => {forces(w, s); evaluations++; stale = false}
+  // id -> live slot, rebuilt on demand after anything that can move, kill or rename a slot.
+  let index: Map<number, number> | null = null
+  // A change of the body set ends an open slow cycle without its closing impulse (the state is then what the host saw).
+  const evaluate = () => {forces(w, s); evaluations++; stale = false; w.phase = 0; w.cycleTime = 0; w.opened = 0; w.slowFresh = false}
   function live() {let k = 0; for (let i = 0; i < w.n; i++) k += w.alive[i]; return k}
-  function slot(id: number) {for (let i = 0; i < w.n; i++) if (w.alive[i] && w.id[i] === id) return i; return -1}
+  function slot(id: number) {
+    if (!index) {index = new Map(); for (let i = 0; i < w.n; i++) if (w.alive[i]) index.set(w.id[i], i)}
+    return index.get(id) ?? -1
+  }
   function reserve(need: number) {
     const cap = w.x.length
     if (need <= cap) return
     const next = alloc(Math.max(need, 2 * cap, 16), !!w.z)
-    for (const key of ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az'] as const) {
+    for (const key of KEYS) {
       const from = w[key], to = next[key]
       if (from && to) (to as Float64Array).set(from as Float64Array)
     }
     next.n = w.n; next.id = w.id; next.nextId = w.nextId
+    next.phase = w.phase; next.cycle = w.cycle; next.cycleTime = w.cycleTime; next.opened = w.opened; next.slowFresh = w.slowFresh
     w = next
   }
   /** Drops dead slots, keeping order: every force sum runs over live slots in slot order, so no value changes. */
@@ -778,7 +1123,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     let k = 0
     for (let i = 0; i < w.n; i++) if (w.alive[i]) {
       if (k !== i) {
-        for (const key of ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az'] as const) {
+        for (const key of KEYS) {
           const a = w[key]
           if (a) a[k] = a[i]
         }
@@ -788,22 +1133,26 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     }
     for (let i = k; i < w.n; i++) w.alive[i] = w.solid[i] = 0
     w.id.length = k; w.n = k
+    index = null
   }
-  function append(bodies: readonly OrbitalBody[], fixed: boolean, passive: boolean) {
-    const ids = new Set<number>()
-    for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.add(w.id[i])
+  function checkNew(bodies: readonly OrbitalBody[], ids: Set<number>) {
     for (const [k, b] of bodies.entries()) {
       if (!Number.isSafeInteger(b.id) || ids.has(b.id)) throw new RangeError(`Body ${k}: id must be a unique safe integer`)
       if (!w.z && (b.z !== undefined || b.vz !== undefined)) throw new RangeError(`Body ${b.id}: a planar stepper takes no z or vz; create it with spatial: true`)
       ids.add(b.id)
     }
+  }
+  function append(bodies: readonly OrbitalBody[], fixed: boolean, passive: boolean | ((b: OrbitalBody) => boolean)) {
+    const ids = new Set<number>()
+    for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.add(w.id[i])
+    checkNew(bodies, ids)
     reserve(w.n + bodies.length)
     for (const b of bodies) {
-      put(w, w.n, b, fixed, passive)
+      put(w, w.n, b, fixed, typeof passive === 'function' ? passive(b) : passive)
       w.n++
       if (b.id >= w.nextId) w.nextId = b.id + 1
     }
-    if (bodies.length) stale = true
+    if (bodies.length) {stale = true; index = null}
   }
   function advance(dt: number): OrbitalImpact[] {
     checkStep(dt)
@@ -812,17 +1161,61 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     if (stale) evaluate()
     step(w, s, dt, impacts)
     evaluations++
+    if (impacts.length) index = null
     if (keep !== 'drop') {
-      const made: OrbitalBody[] = []
-      for (const e of impacts) for (const f of e.fragments) made.push(f)
+      const made: OrbitalBody[] = [], solidIds = new Set<number>()
+      for (const e of impacts) {
+        for (const f of e.fragments) made.push(f)
+        if (e.remnant !== undefined) solidIds.add(e.remnant)
+      }
       if (made.length) {
+        // The bodies that took part in the slow cycle close it before the fragments join.
+        closeCycle(w, s)
         const top = w.nextId
-        append(made, false, keep === 'passive')
+        append(made, false, keep === 'passive' ? (b: OrbitalBody) => !solidIds.has(b.id) : false)
         w.nextId = top
       }
     }
     if (w.n > 64 && 2 * live() < w.n) compact()
     return impacts
+  }
+  function sync(bodies: readonly OrbitalBody[], o: CollisionSyncOptions = {}) {
+    checkNew(bodies, new Set())
+    const passiveSet = o.passiveIds ? new Set(o.passiveIds) : null, fixedSet = o.fixedIds ? new Set(o.fixedIds) : null
+    const optionPassive = new Set(options.passiveIds), optionFixed = new Set(options.fixedIds)
+    let top = -Infinity
+    for (const b of bodies) if (b.id > top) top = b.id
+    const nextId = o.nextId ?? Math.max(w.nextId, bodies.length ? top + 1 : 0)
+    if (!Number.isSafeInteger(nextId)) throw new RangeError('nextId must be a safe integer')
+    const flagsOf = (b: OrbitalBody) => {
+      const at = slot(b.id)
+      return [passiveSet ? passiveSet.has(b.id) : at >= 0 ? !!w.passive[at] : optionPassive.has(b.id),
+        fixedSet ? fixedSet.has(b.id) : at >= 0 ? !!w.fixed[at] : optionFixed.has(b.id)] as const
+    }
+    // Unchanged state: the same live slots in order with the values a fresh load would write, so the step-end forces
+    // still hold and nothing is reloaded.
+    if (!stale) {
+      let k = 0, same = true
+      const three = !!w.z
+      for (let i = 0; i < w.n && same; i++) if (w.alive[i]) {
+        const b = bodies[k++]
+        if (!b || b.id !== w.id[i]) {same = false; break}
+        const [passive, fixed] = flagsOf(b)
+        same = passive === !!w.passive[i] && fixed === !!w.fixed[i] && Object.is(b.x, w.x[i]) && Object.is(b.y, w.y[i]) &&
+          Object.is(fixed ? 0 : b.vx, w.vx[i]) && Object.is(fixed ? 0 : b.vy, w.vy[i]) && Object.is(b.mass, w.m[i]) && Object.is(b.radius, w.r[i]) &&
+          (!three || (Object.is(b.z ?? 0, w.z![i]) && Object.is(fixed ? 0 : b.vz ?? 0, w.vz![i])))
+      }
+      if (same && k === bodies.length) {
+        // put() validates; a body that passed the comparison is already valid.
+        if (live() !== w.n) compact()
+        w.nextId = nextId
+        return
+      }
+    }
+    const next = alloc(Math.max(bodies.length, w.x.length), !!w.z)
+    bodies.forEach((b, k) => {const [passive, fixed] = flagsOf(b); put(next, k, b, fixed, passive)})
+    next.n = bodies.length; next.id = bodies.map(b => b.id); next.nextId = nextId; next.cycle = cycle
+    w = next; index = null; stale = true
   }
   return {
     advance,
@@ -832,6 +1225,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     },
     bodies: () => result(w),
     get(id) {const i = slot(id); return i < 0 ? undefined : readBody(w, i)},
+    flags(id) {const i = slot(id); return i < 0 ? undefined : {passive: !!w.passive[i], fixed: !!w.fixed[i]}},
     add(bodies, flags = {}) {append(bodies, !!flags.fixed, !!flags.passive)},
     remove(ids) {
       let k = 0
@@ -839,8 +1233,23 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         const i = slot(id)
         if (i >= 0) {w.alive[i] = w.solid[i] = 0; k++}
       }
-      if (k) stale = true
+      if (k) {stale = true; index = null}
       return k
+    },
+    sync,
+    set(id, patch) {
+      const i = slot(id)
+      if (i < 0) return false
+      const {passive, fixed, ...fields} = patch
+      const b = {...readBody(w, i), ...fields, id}
+      if (!w.z && (b.z !== undefined || b.vz !== undefined)) throw new RangeError(`Body ${id}: a planar stepper takes no z or vz; create it with spatial: true`)
+      const before = STATE.map(key => w[key]?.[i])
+      const ax = w.ax[i], ay = w.ay[i], az = w.az?.[i]
+      put(w, i, b, fixed ?? !!w.fixed[i], passive ?? !!w.passive[i])
+      w.ax[i] = ax; w.ay[i] = ay
+      if (w.az) w.az[i] = az!
+      if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) stale = true
+      return true
     },
     get size() {return live()},
     get nextId() {return w.nextId},
@@ -884,6 +1293,7 @@ function trace(bodies: readonly OrbitalBody[], ids: readonly number[], dt: numbe
   if (!(Number.isSafeInteger(steps) && steps >= 0)) throw new RangeError('steps must be a non-negative safe integer')
   if (!(Number.isSafeInteger(stride) && stride >= 1)) throw new RangeError('stride must be a positive safe integer')
   const s = settings(options), w = load(bodies, options)
+  if (s.passiveMode === 4) w.cycle = s.passiveParam
   const slotOf = new Map<number, number>()
   for (let i = 0; i < w.n; i++) slotOf.set(w.id[i], i)
   const out = new Map<number, TrajectoryPrediction>()
