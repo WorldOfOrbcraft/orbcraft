@@ -16,7 +16,10 @@ so `gravity` has units L^3/(M s^2). Overlapping pairs pull as though they were j
 interface OrbitalBody {id:number, x:number, y:number, vx:number, vy:number, mass:number, radius:number}
 advanceCollisions(bodies, dt, options?): {bodies: OrbitalBody[], impacts: OrbitalImpact[], nextId: number}
 predictTrajectory(bodies, id, dt, steps, options?): {points: [number, number][], impact?: OrbitalImpact}
+createCollisionStepper(bodies, options?): {step(dt), advance(dt), bodies(), get(id), add(bodies, flags?), remove(ids), ...}
 ```
+
+`createCollisionStepper` keeps the world between steps and evaluates all-pairs gravity once per step instead of twice; without changes to the body set it equals chained `advanceCollisions` bit for bit ([0.29 simulation](sim-0290.md#1-persistent-collision-stepper)).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -30,6 +33,8 @@ predictTrajectory(bodies, id, dt, steps, options?): {points: [number, number][],
 | `ejecta` | 0.5 | Fraction of the impact energy given to fragment motion about their centre of mass |
 | `disruption` | off | `true` or `{cStar, muBar, density}`: decide contacts with the scaling laws of gravity-dominated bodies (Leinhardt and Stewart 2012) instead of `splitSpeed` and `merge`. The impact then carries `disruption: {regime, specificEnergy, threshold, largestFraction, escapeSpeed, impactParameter}`. Needs `gravity` > 0. See [simulation realism](sim-realism-0280.md#2-collisions-shattered-whatever-the-energy) |
 | `firstFragmentId` | max input id + 1 | First id assigned to fragments in this call |
+| `passiveGravity` | `'full'` | `'sources'` drops passive-passive pairs: O(N_solid × N) work, momentum exact, the reduced energy conserved ([0.29](sim-0290.md#2-passive-bodies-without-mutual-gravity)) |
+| `passiveContact` | `'none'` | `'merge'` absorbs passive bodies into solids through the swept contact test, also from an initial overlap ([0.29](sim-0290.md#4-passive-bodies-falling-into-solids)) |
 
 Each `OrbitalImpact` has these fields:
 
