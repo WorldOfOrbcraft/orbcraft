@@ -334,7 +334,7 @@ export function AtlasControl() {
 
 ### `@dajiaohuang/orbcraft/react/graph`
 
-[关系图](../graph-0280.md)按站点提供的类别顺序和颜色排布节点。键盘、点击和触屏均使用节点的真实链接。`minLabelPx` 让标签在屏幕上保持最小字号，见[标签字号](../ui-0300.md)。
+[关系图](../graph-0280.md)按站点提供的类别顺序和颜色排布节点。键盘、点击和触屏均使用节点的真实链接。`minLabelPx` 让标签在屏幕上保持最小字号，见[标签字号](../ui-0300.md)。`labelWrap="word"` 只在单词之间换行，`fitNodes` 在字号不够时少画节点，`labelMinWidth` 调整行宽下限，见[按词换行](../view-0310.md)。
 
 **运行时**
 

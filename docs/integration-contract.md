@@ -1,4 +1,4 @@
-# Orbcraft 集成契约 · 0.30.0
+# Orbcraft 集成契约 · 0.31.0
 
 [返回手册](README.md) · [旧版接口与迁移记录](contract-history.md)
 
