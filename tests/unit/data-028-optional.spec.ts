@@ -19,7 +19,7 @@ export type {_Tiff, _Image, _Header, _Source, _KeepsPeerTiff, _KeepsPeerArchive,
 
 test('the data barrel keeps its runtime names and delegates to the peer-typed entries', async () => {
   expect(Object.keys(data).sort()).toEqual(
-    ['cogSource', 'compactSourceLink', 'decodeElevationPixels', 'decodeGeoTiff', 'expandSourceLink', 'openCog', 'pmtilesSource', 'xyzSource'].sort(),
+    ['areaMean', 'cellOverlap', 'cogSource', 'compactSourceLink', 'decodeElevationPixels', 'decodeGeoTiff', 'expandSourceLink', 'openCog', 'pmtilesSource', 'xyzSource'].sort(),
   )
   const url = 'https://example.test/archive.pmtiles'
   expect(data.pmtilesSource(url).id).toBe(pmtiles.pmtilesSource(url).id)
