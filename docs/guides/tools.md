@@ -61,6 +61,8 @@ console.log(median(frames))
 
 定义站点配置，检查首屏、授权记录和托管规则，在本地运行冒烟。只在构建或测试进程导入。
 
+0.32 起，`runSmoke` 每次截图（含基线对照）前先等渲染稳定：字体和文档图片加载完，然后每隔几帧截一次，直到连续两次逐字节相同。画布和 WebGL 的帧在 DOM 里看不到，所以直接比较像素。`settle: {timeoutMs, frames}` 调整最长等待（默认 2000 ms）和两次截图之间的帧数（默认 2）。始终不静止的页面（例如持续旋转的地球）到时照常截图，并记入该页结果的 `unsettled`，不算问题。`settle: false` 回到 0.31 的立即截图。
+
 `compileVercelSource(source: string): CompiledSource`
 
 <details><summary>展开 167 个导出名称</summary>

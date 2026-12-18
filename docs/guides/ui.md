@@ -336,6 +336,8 @@ export function AtlasControl() {
 
 [关系图](../graph-0280.md)按站点提供的类别顺序和颜色排布节点。键盘、点击和触屏均使用节点的真实链接。`minLabelPx` 让标签在屏幕上保持最小字号，见[标签字号](../ui-0300.md)。`labelWrap="word"` 只在单词之间换行，`fitNodes` 在字号不够时少画节点，`labelMinWidth` 调整行宽下限，见[按词换行](../view-0310.md)。
 
+0.32 起，挂载后的关系图从渲染出的 `.oc-relation-label` 读取计算后的 `font-size`，以及长度形式的 `line-height`（`normal` 保持 `ui.css` 的 15 : 11），换行、行距、避让和 `minLabelPx` 都按读到的字体计算。站点改了标签字号或行高时不必再自行折算。服务端渲染和挂载前仍按 11 与 15 计算；需要首屏就与样式表一致时，传 `labelFontSize` 和 `labelLineHeight`（绘图单位，即 SVG 文本上的 CSS px）。字宽仍用库的估算，只按字号缩放，不测量具体字形。
+
 **运行时**
 
 `limitNodes`、`radialLayout`、`RelationGraph`

@@ -255,37 +255,47 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 [刚体和结构求解](../physics-0240.md)。搭建机器或约束系统时，显式设置单位、时间步长和材料参数，并按目标模型校验误差。
 
-<details><summary>展开 118 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 139 个导出名称</summary>
 
 **运行时**
 
-`AERO_LAYER`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`、`BACKEND_TOLERANCE`、`BODY_IN`、`BODY_OUT`、`boxInertia`、`components`
+`AERO_LAYER`、`BACKEND_TOLERANCE`、`BASALT_COOLING`、`BODY_IN`、`BODY_OUT`、`CONTACT_OUT`、`EDGE_IN`、`EDGE_OUT`、`FORCE_IN`、`HEAT_EDGE_IN`
 
-`conductance`、`connectionDemand`、`connectionStiffness`、`CONTACT_OUT`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`EDGE_IN`、`EDGE_OUT`、`FORCE_IN`
+`HEAT_NODE_IN`、`JOINT_IN`、`JOINT_OUT`、`LOADS_HEADER`、`LOVE_H2`、`NODE_IN`、`OP_CONTACTS`、`OP_LOADS`、`OP_MASS`、`OP_STEP`
 
-`freshConnection`、`getFieldModel`、`getMaterial`、`HEAT_EDGE_IN`、`HEAT_NODE_IN`、`heatCapacity`、`hingeFrom`、`JOINT_IN`、`JOINT_OUT`、`kineticEnergy`
+`OP_THERMAL`、`PART_IN`、`PHYSICS_UNITS`、`ROCHE_FLUID`、`SHAPE_BOX`、`SHAPE_IN`、`SHAPE_PLANE`、`SHAPE_SPHERE`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`
 
-`linearMomentum`、`listFieldModels`、`listMaterials`、`LOADS_HEADER`、`massProperties`、`massPropertiesTs`、`NODE_IN`、`nozzleDirection`、`OP_CONTACTS`、`OP_LOADS`
+`STEP_HEADER`、`THERMAL_EXPONENTS`、`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_WAVELENGTHS`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`、`boxInertia`
 
-`OP_MASS`、`OP_STEP`、`OP_THERMAL`、`packWorld`、`parallelAxis`、`PART_IN`、`permanentShape`、`PHYSICS_UNITS`、`physicsBackend`、`physicsCapabilities`
+`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`elasticLoveNumbers`、`equilibriumTide`、`exposedSurfaceK`
 
-`pointVelocity`、`principalAxes`、`proportionalField`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`SHAPE_BOX`、`SHAPE_IN`
+`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`、`massProperties`
 
-`SHAPE_PLANE`、`SHAPE_SPHERE`、`shearModulusPa`、`shiftParts`、`solveLoads`、`sphereInertia`、`splitBody`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`、`STEP_HEADER`
+`massPropertiesTs`、`nozzleDirection`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`pointVelocity`、`principalAxes`、`proportionalField`
 
-`stepRigid`、`stepThermal`、`THERMAL_HEADER`、`thermalEnergy`、`thrusterForces`、`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
+`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`、`shiftParts`、`solveLoads`、`sphereInertia`
+
+`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`、`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`
+
+`yieldAt`
 
 **仅类型**
 
-`AeroSettings`、`AeroSurface`、`CollisionShape`、`ConnectionLoad`、`ConnectionState`、`Contact`、`DamageEvent`、`EdgeLoad`、`FieldAllocation`、`FieldModel`
+`AeroSettings`、`AeroSurface`、`CollisionShape`、`ConnectionLoad`、`ConnectionState`、`Contact`、`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`
 
-`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`、`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`
+`DamageEvent`、`EdgeLoad`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`
 
-`PhysicsBackend`、`PhysicsLayer`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`
+`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PointForce`、`PowerLoad`
 
-`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`、`Vec3`
+`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`
+
+`ThermalLink`、`ThermalNode`、`Thruster`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`Vec3`
 
 </details>
+
+<!-- exports:end -->
 
 ## 专题与历史资料
 
