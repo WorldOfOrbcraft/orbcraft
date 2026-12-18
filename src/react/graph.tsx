@@ -1,6 +1,6 @@
-import type {MouseEvent, ReactNode} from 'react'
+import {useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode} from 'react'
 import {cx} from './model/shared'
-import {graphLabelLine, layoutGraphLabels} from './graphLabels'
+import {fitGraphLabels, graphLabelLine, layoutGraphLabels} from './graphLabels'
 
 // `./react/graph` (0.27.0): the small radial graph of an entry and its relations that azeroth (`RelationGraph` in
 // `entry-extras.tsx`) and warhammer (`EntryPage.tsx`) each wrote as an SVG, in one component. A star, not a layout of a
@@ -42,9 +42,27 @@ export interface RelationGraphProps {
   caption?: ReactNode | ((hidden: number) => ReactNode)
   /** A click on a node's link (no modifier key): the page's router moves (`navigate(node.href)`) and the click is not sent to the browser. */
   onNavigate?(node: RelationNode, event: MouseEvent<Element>): void
-  /** The minimum square size and circle radius in drawing units. Labels can extend the drawing. Default 360 and 125. */
+  /** The minimum square size and circle radius in drawing units. Labels can extend the drawing; `minLabelPx` can shrink both. Default 360 and 125. */
   size?: number
   radius?: number
+  /**
+   * The smallest size, in CSS px, the names may have on screen. Labels are part of the drawing, so a wide label shrinks
+   * the whole graph (text = 11 units × the width shown ÷ the drawing's width). With this set the ring and the square
+   * shrink until the text is at least this large (`labelFit`); a graph that is large enough is not changed. Undefined
+   * or 0 (default): the drawing is as large as its labels need and the text is whatever size follows. Best effort: the
+   * ring is not drawn tighter than 14 units between nodes and not below 35% of `radius`.
+   */
+  minLabelPx?: number
+  /**
+   * How labels are brought to `minLabelPx`. 'radius' (default): only the ring and the square shrink, names wrap as
+   * before. 'truncate': names longer than `labelLines` rows are cut with an ellipsis first (`data-truncated`; the full
+   * name stays in the node's tooltip and accessible name) and the ring shrinks only if that is not enough.
+   */
+  labelFit?: 'radius' | 'truncate'
+  /** Rows a name may take with `labelFit: 'truncate'`. Default 2. */
+  labelLines?: number
+  /** The width in CSS px the graph is assumed to be shown at: on the server and before it is measured. The mounted graph follows its real width. Default 480, the stylesheet's maximum. */
+  displayWidth?: number
   className?: string
 }
 
@@ -64,21 +82,40 @@ export function limitNodes<T extends {kind?: string}>(nodes: readonly T[], max: 
 const cut = (text: string, length: number) => length > 0 && [...text].length > length ? [...text].slice(0, length - 1).join('') + '…' : text
 const relationText = (node: RelationNode) => node.relation === undefined ? '' : typeof node.relation === 'string' ? node.relation : node.relation.join(', ')
 
+const useBeforePaint = typeof document === 'undefined' ? useEffect : useLayoutEffect
+
 /**
  * The entry and its relations as a star: the entry in the middle, the related entries round it, each a link and each
  * with its kind's colour; an edge is dashed when the relation runs towards the middle. Accessible: a group named
  * `title`, a link for each node named with its full name and relation. The colours and names are the site's.
  */
-export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size = 360, radius = 125, className}: RelationGraphProps) {
+export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size: minSize = 360, radius: ringRadius = 125, minLabelPx, labelFit = 'radius', labelLines = 2, displayWidth = 480, className}: RelationGraphProps) {
   const shown = limitNodes(nodes, maxNodes, kindOrder)
+  const fitting = minLabelPx !== undefined && minLabelPx > 0
+  const svg = useRef<SVGSVGElement>(null)
+  const [measured, setMeasured] = useState(displayWidth)
+  useBeforePaint(() => {
+    const element = svg.current
+    if (!fitting || !element) return
+    const read = () => { const width = Math.round(element.getBoundingClientRect().width); if (width > 0) setMeasured(width) }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [fitting])
   if (nodes.length < minNodes || shown.length === 0) return null
-  const places = radialLayout(shown.length, size, radius), middle = size / 2, hidden = nodes.length - shown.length
+  const hidden = nodes.length - shown.length
+  const relations = shown.map(relationText), names = shown.map(node => cut(node.label, labelLength)), edgeText = edgeLabels ? relations : []
+  const placesAt = (square: number, ring: number) => radialLayout(shown.length, square, ring)
+  const {size, radius, places, layout: {labels, edges, viewBox}} = fitting
+    ? fitGraphLabels(minSize, ringRadius, shown.length, placesAt, names, edgeText, {minPx: minLabelPx, displayWidth: measured, mode: labelFit, lines: Math.max(1, Math.floor(labelLines))})
+    : (() => { const places = placesAt(minSize, ringRadius); return {size: minSize, radius: ringRadius, places, layout: layoutGraphLabels(minSize, places, names, edgeText)} })()
+  const middle = size / 2
   const nodeRadius = shown.length === 1 ? 6 : Math.min(6, Math.max(.5, Math.abs(radius) * Math.sin(Math.PI / shown.length) - 1.25))
-  const relations = shown.map(relationText)
-  const {labels, edges, viewBox} = layoutGraphLabels(size, places, shown.map(node => cut(node.label, labelLength)), edgeLabels ? relations : [])
   const fill = (kind: string | undefined) => kind !== undefined && kindColors?.[kind] ? {fill: kindColors[kind]} : undefined
   return <figure className={cx('oc-relation-graph', className)}>
-    <svg viewBox={viewBox.join(' ')} role="group" aria-label={title}>
+    <svg ref={svg} viewBox={viewBox.join(' ')} role="group" aria-label={title}>
       {shown.map((node, index) => <line key={'e' + node.id + index} x1={middle} y1={middle} x2={places[index].x} y2={places[index].y} data-direction={node.direction ?? 'both'} />)}
       {labels.map(({leader}, index) => leader && <line key={index} className="oc-relation-leader" aria-hidden="true" pointerEvents="none"
         x1={places[index].x} y1={places[index].y} x2={leader.x} y2={leader.y} />)}
@@ -93,7 +130,7 @@ export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, k
               The layout keeps this box clear of other labels and node circles. */}
           {node.href && <rect className="oc-relation-hit" aria-hidden="true" fill="transparent"
             x={label.box.left} y={label.box.top} width={label.box.right - label.box.left} height={label.box.bottom - label.box.top} />}
-          <text className="oc-relation-label" x={label.x} y={label.y} textAnchor={label.anchor} direction="ltr">{label.lines.length === 1 ? label.lines[0]
+          <text className="oc-relation-label" x={label.x} y={label.y} textAnchor={label.anchor} direction="ltr" data-truncated={label.truncated}>{label.lines.length === 1 ? label.lines[0]
             : label.lines.map((line, row) => <tspan key={row} x={label.x} dy={row ? graphLabelLine : 0}>{line}</tspan>)}</text>
         </>
         const annotation = edges[index]
