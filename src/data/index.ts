@@ -9,6 +9,7 @@ export type {
   PmtilesHeader, PmtilesSource, PmtilesTile,
 } from './cogTypes'
 export * from './xyz'
+export * from './cellOverlap'
 
 export function pmtilesSource(url: string): PmtilesSource {
   return openPmtilesSource(url)

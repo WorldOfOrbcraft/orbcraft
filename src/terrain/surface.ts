@@ -1,6 +1,6 @@
-import {batch} from '../native/compute'
+import {arena} from '../native/compute'
 import binary from '../native/surfaceBinary'
-const composite=/* @__PURE__ */ batch(binary)
+const composite=/* @__PURE__ */ arena(binary)
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {defaultRasterCache, visitProjectedPixels} from './projectedPixels'
@@ -98,22 +98,33 @@ export function surfaceBatch(result:Uint8ClampedArray,layers:readonly SurfaceLay
   }
   const length=fields.reduce((n,f)=>n+f.length,0)
   if(length>Math.min(16000000,Math.max(65536,size*32))) return fallback()
-  const coords=new Float64Array(size*2),offsets=new Uint32Array(size)
+  // The coordinates go straight into the kernel's input arena (room for every pixel), the pixels and layers after
+  // them once the count is known, and the result is read in place (0.29): no staging array and no output copy.
+  const session=composite(1+3*size+length),data=session.data,offsets=takeOffsets(size)
   let count=0
   return {
     paint(_:Uint8ClampedArray,offset:number,p:[number,number]){
-      coords[2*count]=p[0];coords[2*count+1]=p[1];offsets[count++]=offset>>>2
+      data[1+2*count]=p[0];data[2+2*count]=p[1];offsets[count++]=offset>>>2
     },
     finish(){
-      if(!count||!length) return
+      if(!count||!length){session.release();keepOffsets(offsets);return}
       const pixels=new Uint32Array(result.buffer,result.byteOffset,size)
-      const values=composite(0,1+3*count+length,data=>{
-        data[0]=count;data.set(coords.subarray(0,2*count),1)
-        let at=1+2*count
-        for(let i=0;i<count;i++) data[at++]=pixels[offsets[i]]
-        for(const f of fields){data.set(f,at);at+=f.length}
-      })
-      for(let i=0;i<count;i++) pixels[offsets[i]]=values[i]
+      data[0]=count
+      let at=1+2*count
+      for(let i=0;i<count;i++) data[at++]=pixels[offsets[i]]
+      for(const f of fields){data.set(f,at);at+=f.length}
+      session.run(0,at,values=>{for(let i=0;i<count;i++) pixels[offsets[i]]=values[i]})
+      keepOffsets(offsets)
     }
   }
 }
+
+// One pixel-offset array kept between frames (4 bytes per pixel of the largest frame); a batch open at the same time
+// takes its own.
+let spareOffsets:Uint32Array|undefined
+function takeOffsets(size:number){
+  const spare=spareOffsets
+  spareOffsets=undefined
+  return spare && spare.length>=size?spare:new Uint32Array(size)
+}
+function keepOffsets(offsets:Uint32Array){if(!spareOffsets||spareOffsets.length<offsets.length) spareOffsets=offsets}

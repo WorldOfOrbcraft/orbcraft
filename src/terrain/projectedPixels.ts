@@ -1,8 +1,8 @@
 import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
-import {createProjection, invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
+import {invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
-import {projectedRows} from './projectedRows'
+import {projectedRowPlan} from './projectedRows'
 
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
 type PixelVisitor = (offset: number, point: LonLat) => void
@@ -10,62 +10,58 @@ type PixelVisitor = (offset: number, point: LonLat) => void
 /** One projection lookup per output pixel, shared by all raster painters. */
 function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor, builtIn=false, from=0, to=frame.height) {
   const visible = visiblePointProjector(projection)
-  // On these maps an unrotated parallel is a horizontal line with
-  // longitude linear in x. Establish its extent once per row, independent
-  // of camera rotation. Keep the full clip/round-trip test at the edges.
-  const rowMap = builtIn && frame.camera && projection.scale()<1e6 &&
-    (kind==='natural-earth'||kind==='equal-earth'||kind==='equirectangular')
-    ? createProjection(kind,{longitude:0,latitude:0,zoom:frame.camera.zoom},frame.viewport) : undefined
-  const centre=frame.viewport.width/2
-  // Interior pixels of these maps: the Newton solve once per row, bit-identical to projection.invert (projectedRows).
-  const rows = rowMap && frame.camera ? projectedRows(projection, kind, frame.camera) : undefined
-  const probeX = (Math.floor(frame.width / 2) + .5) * frame.viewport.width / frame.width
-  const rowPoint: LonLat = [0, 0]
+  // Built-in views (createProjection) of the five core maps: per row, what lies outside the map's outline is skipped
+  // and what lies well inside it takes the row-wise inverse, bit-identical to projection.invert (projectedRows). The
+  // edges keep the full clip and round-trip test of invertPoint.
+  const plan = builtIn && frame.camera ? projectedRowPlan(projection, kind, frame.camera, frame.viewport) : undefined
+  const rowPoint: LonLat = [0, 0], mirrorPoint: LonLat = [0, 0]
+  // A pixel's mirror image about the central meridian shares its trigonometry (ProjectedRow.invertPair): the left half
+  // of a row inverts both and keeps the right's result until the scan reaches it, so the visit order is unchanged.
+  // `stamp` marks which kept results belong to the current row. 20 bytes per column.
+  const W = frame.width
+  let kept: Float64Array | undefined, stamp: Int32Array | undefined
   const pixel: Pixel = [0,0]
-  // Outside the outline of the whole map nothing can pass invertPoint: every visible point projects inside it, and
-  // the round trip must land within 0.1 px. Rows more than 1 px above or below the pole lines and pixels more than
-  // 2 px beyond the outline at their row are skipped (the outline's slope stays below 2 px per px on these maps).
-  let top = Number.NEGATIVE_INFINITY, bottom = Number.POSITIVE_INFINITY
-  if (rowMap) {
-    const north = rowMap([0, 90]), south = rowMap([0, -90])
-    if (north && south && Number.isFinite(north[1]) && Number.isFinite(south[1])) {
-      top = Math.min(north[1], south[1]) - 1; bottom = Math.max(north[1], south[1]) + 1
-    }
-  }
   for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
-    if (pixel[1] < top || pixel[1] > bottom) continue
-    let interior=0
-    if(rowMap?.invert){
-      const middle=rowMap.invert([centre,pixel[1]])
-      if(middle && Math.abs(middle[1])<89.99){
-        const edge=rowMap([180,middle[1]])
-        if(edge && Math.abs(edge[1]-pixel[1])<1e-6) interior=edge[0]-centre-.5
-      }
-    }
-    const row = interior > 0 && rows ? rows(pixel[1], probeX) : undefined
-    const beyond = interior > 0 ? interior + 2.5 : Number.POSITIVE_INFINITY
-    for (let x = 0; x < frame.width; x++) {
-      pixel[0] = (x + .5) * frame.viewport.width / frame.width
-      if (Math.abs(pixel[0]-centre) > beyond) continue
-      if(row && Math.abs(pixel[0]-centre)<interior){
-        // The visitor borrows the point for this call only, as with the cached lookup.
-        row.invert(pixel[0], rowPoint)
-        if(Number.isFinite(rowPoint[0]) && Math.abs(rowPoint[1])<89.99){
-          rowPoint[0]=wrapLongitude(rowPoint[0])
-          visit((y*frame.width+x)*4,rowPoint)
-          continue
-        }
-      } else if(Math.abs(pixel[0]-centre)<interior){
-        const p=projection.invert!(pixel)
-        if(p && Number.isFinite(p[0]) && Math.abs(p[1])<89.99){
-          p[0]=wrapLongitude(p[0])
-          visit((y*frame.width+x)*4,p)
-          continue
+    if (plan && (pixel[1] < plan.top || pixel[1] > plan.bottom)) continue
+    const span = plan?.row(pixel[1])
+    const pair = span?.pair, mark = y + 1
+    if (pair && !kept) { kept = new Float64Array(2 * W); stamp = new Int32Array(W) }
+    for (let x = 0; x < W; x++) {
+      pixel[0] = (x + .5) * frame.viewport.width / W
+      if (span) {
+        if (pixel[0] < span.skipLo || pixel[0] > span.skipHi) continue
+        if (pixel[0] > span.fastLo && pixel[0] < span.fastHi) {
+          if (span.invert) {
+            // The visitor borrows the point for this call only, as with the cached lookup.
+            const m = W - 1 - x
+            if (pair && stamp![x] === mark) {
+              rowPoint[0] = kept![2 * x]; rowPoint[1] = kept![2 * x + 1]
+            } else {
+              const mx = (m + .5) * frame.viewport.width / W
+              if (pair && m > x && mx > span.fastLo && mx < span.fastHi) {
+                if (pair(pixel[0], mx, rowPoint, mirrorPoint)) {
+                  kept![2 * m] = mirrorPoint[0]; kept![2 * m + 1] = mirrorPoint[1]; stamp![m] = mark
+                }
+              } else span.invert(pixel[0], rowPoint)
+            }
+            if (Number.isFinite(rowPoint[0]) && Math.abs(rowPoint[1]) < 89.99) {
+              rowPoint[0] = wrapLongitude(rowPoint[0])
+              visit((y * W + x) * 4, rowPoint)
+              continue
+            }
+          } else {
+            const p = projection.invert!(pixel)
+            if (p && Number.isFinite(p[0]) && Math.abs(p[1]) < 89.99) {
+              p[0] = wrapLongitude(p[0])
+              visit((y * W + x) * 4, p)
+              continue
+            }
+          }
         }
       }
       const point = invertPoint(projection, kind, pixel, visible)
-      if (point) visit((y * frame.width + x) * 4, point)
+      if (point) visit((y * W + x) * 4, point)
     }
   }
 }
