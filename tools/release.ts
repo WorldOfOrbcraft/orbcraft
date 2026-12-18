@@ -45,7 +45,7 @@ const step = (title: string) => console.log(`\n== ${title}`);
 step('preconditions');
 const branch = sh('git branch --show-current', { quiet: true }).trim();
 if (branch !== 'next') throw new Error(`release from next, not ${branch}`);
-const releases = readFileSync(join(root, 'docs/releases.md'), 'utf8');
+const releases = readFileSync(join(root, 'docs/releases.md'), 'utf8').replace(/\r\n/g, '\n');
 const head = `### ${version}\n`;
 const start = releases.indexOf(head);
 if (start < 0) throw new Error(`docs/releases.md has no "### ${version}" section; write the notes first`);
