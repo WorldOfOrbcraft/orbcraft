@@ -37,12 +37,47 @@ function wrapLabel(text: string, maxWidth: number): string[] {
   return lines
 }
 
-/** At most `maxLines` rows; the last one ends with an ellipsis and fits `maxWidth` when text was left out. */
-function clampLines(lines: string[], maxLines: number, maxWidth: number): {lines: string[]; truncated: boolean} {
+// 0.31 `wrap: 'word'`: rows end only between words. A word is a run of letters between spaces; a row may also end after a
+// hyphen, a dash or a slash, and between two Han or kana characters (which have no spaces). Closing CJK punctuation
+// stays with the character before it. A word wider than the row is not split: its row is as wide as the word.
+const breaksAfter = /[-‐–—/]/u
+const ideograph = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+const closing = /[、。，．）」』】〉》！？：；,.)!?:;]/u
+type Word = {text: string; spaced: boolean}
+function words(text: string): Word[] {
+  const out: Word[] = []
+  let word = '', spaced = false
+  const end = () => { if (word) { out.push({text: word, spaced}); spaced = false } word = '' }
+  for (const char of text) {
+    if (/\s/u.test(char)) { end(); spaced = out.length > 0; continue }
+    if (closing.test(char) && !word && out.length && !spaced) { out[out.length - 1].text += char; continue }
+    if (ideograph.test(char)) { end(); word = char; end(); continue }
+    word += char
+    if (breaksAfter.test(char)) end()
+  }
+  end()
+  return out
+}
+function wrapWords(text: string, maxWidth: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const {text: word, spaced} of words(text)) {
+    const joined = line ? line + (spaced ? ' ' : '') + word : word
+    if (line && textWidth(joined, labelFont) > maxWidth) { lines.push(line); line = word } else line = joined
+  }
+  lines.push(line)
+  return lines
+}
+
+/** At most `maxLines` rows; the last one ends with an ellipsis and fits `maxWidth` when text was left out. With `word`,
+ * whole words are dropped from the end of the last row instead, down to one, which is kept whole: its row is as wide
+ * as the word and the ellipsis. */
+function clampLines(lines: string[], maxLines: number, maxWidth: number, word = false): {lines: string[]; truncated: boolean} {
   if (lines.length <= maxLines) return {lines, truncated: false}
   const kept = lines.slice(0, Math.max(1, maxLines))
   let last = kept[kept.length - 1]
-  while (last && textWidth(last + '…', labelFont) > maxWidth) last = [...last].slice(0, -1).join('').trimEnd()
+  if (word) for (let space = last.lastIndexOf(' '); space > 0 && textWidth(last + '…', labelFont) > maxWidth; space = last.lastIndexOf(' ')) last = last.slice(0, space).trimEnd()
+  else while (last && textWidth(last + '…', labelFont) > maxWidth) last = [...last].slice(0, -1).join('').trimEnd()
   kept[kept.length - 1] = last + '…'
   return {lines: kept, truncated: true}
 }
@@ -78,14 +113,17 @@ export interface GraphLabelOptions {
   maxWidth?: number
   /** Rows beyond this many are cut off with an ellipsis. Default: all of them. */
   maxLines?: number
+  /** Where a row may end. 'char' (default, as 0.30): wherever the row is full, at the last space when there is one,
+   * else inside a word ('Middenhe' / 'im'). 'word' (0.31): only between words; a longer word widens its row. */
+  wrap?: 'char' | 'word'
 }
 export function layoutGraphLabels(size: number, places: readonly Point[], names: readonly string[], relations: readonly string[], options: GraphLabelOptions = {}) {
   const middle = size / 2, center = {x: middle, y: middle}
   const obstacles = [dotBox(center, 10), ...places.map(point => dotBox(point, 7))]
   const maxWidth = options.maxWidth ?? defaultWidth(size)
   const labels = places.map((point, index): GraphLabel => {
-    const wrapped = wrapLabel(names[index], maxWidth)
-    const {lines, truncated} = options.maxLines === undefined ? {lines: wrapped, truncated: false} : clampLines(wrapped, options.maxLines, maxWidth)
+    const word = options.wrap === 'word', wrapped = word ? wrapWords(names[index], maxWidth) : wrapLabel(names[index], maxWidth)
+    const {lines, truncated} = options.maxLines === undefined ? {lines: wrapped, truncated: false} : clampLines(wrapped, options.maxLines, maxWidth, word)
     const width = Math.max(...lines.map(line => textWidth(line, labelFont)))
     const half = lines.length * graphLabelLine / 2
     const pole = Math.abs(point.x - middle) < .001
@@ -128,6 +166,10 @@ export interface GraphLabelFit {
   /** 'radius': the ring and the square shrink, the names wrap as before. 'truncate': names are cut to `lines` rows first. */
   mode: 'radius' | 'truncate'
   lines: number
+  /** Where a row may end (`GraphLabelOptions.wrap`). Default 'char'. */
+  wrap?: 'char' | 'word'
+  /** The narrowest a row may be made, in drawing units. Default 72, or the default width of a small `size` (0.30). */
+  minWidth?: number
 }
 const fitSteps = 14, fitStep = .05, fitFloor = .35, nodeSpacing = 14, fitMinWidth = 72
 
@@ -149,7 +191,7 @@ export function fitGraphLabels(size: number, radius: number, count: number, plac
     previous = scale
     const scaledSize = size * scale, scaledRadius = radius * scale, places = placesAt(scaledSize, scaledRadius)
     // Rows do not get narrower than 72 units (or the default width of a small `size`): rows of two or three characters read worse than a small drawing.
-    const floor = Math.min(fitMinWidth, defaultWidth(size)), options: GraphLabelOptions = {}
+    const floor = fit.minWidth ?? Math.min(fitMinWidth, defaultWidth(size)), options: GraphLabelOptions = fit.wrap === 'word' ? {wrap: 'word'} : {}
     if (fit.mode === 'truncate') {
       // About 2 × (ring + node offset + margin) + the widest row = the drawing's width.
       options.maxWidth = Math.max(floor, Math.min(defaultWidth(size), target / 2 - Math.abs(scaledRadius) - 17))
@@ -162,3 +204,6 @@ export function fitGraphLabels(size: number, radius: number, count: number, plac
   }
   return best!
 }
+
+/** The size of the labels on screen, in CSS px, of a layout shown `displayWidth` px wide. */
+export const graphLabelPx = (layout: Pick<ReturnType<typeof layoutGraphLabels>, 'viewBox'>, displayWidth: number) => graphLabelFont * displayWidth / layout.viewBox[2]

@@ -3,7 +3,7 @@ import type {GeoProjection} from 'd3-geo'
 import {invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
 import {projectedRowPlan, type RowPlan} from './projectedRows'
-import {builtInViewCamera} from '../projections/builtInViews'
+import {builtInViewCamera} from '../core/builtInViews'
 
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
 type PixelVisitor = (offset: number, point: LonLat) => void

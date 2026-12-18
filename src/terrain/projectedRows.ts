@@ -3,8 +3,9 @@ import {createProjection, normalizeCamera, projectionDefinition} from '../core/p
 import type {Camera, LonLat, ProjectionId, Viewport} from '../core/types'
 
 // Row-wise inverse of the built-in maps (0.28: Natural Earth, Equal Earth, equirectangular; 0.29: Mercator and the
-// orthographic globe). On the cylindrical and pseudocylindrical maps the unrotated latitude depends only on the pixel
-// row and the unrotated longitude is linear in x, so the Newton solve that d3 runs for every pixel runs once per row.
+// orthographic globe; 0.31: Mollweide, once registered). On the cylindrical and pseudocylindrical maps the unrotated
+// latitude depends only on the pixel row and the unrotated longitude is linear in x, so the Newton solve that d3 runs
+// for every pixel runs once per row.
 // On the orthographic globe the raw inverse needs both coordinates, so only the row terms are shared; the gain there
 // is the round trip, stream clip and arrays that `invertPoint` spends on every pixel well inside the disc.
 // Every remaining operation repeats d3-geo 3.1.2 step for step (`scaleTranslate`, `recenter`, the raw inverse,
@@ -47,6 +48,14 @@ function equalEarthRow(y: number, row: RawRow) {
 function equirectangularRow(y: number, row: RawRow) {row.phi = y}
 // mercatorRaw.invert: [x, 2 atan(exp(y)) − π/2]
 function mercatorRow(y: number, row: RawRow) {row.phi = 2 * Math.atan(Math.exp(y)) - halfPi}
+// d3-geo-projection 4.0.0 mollweideBromleyRaw(√2 / (π/2), √2, π).invert: θ = asin(y / √2),
+// [x / (cx · cos θ), asin((2θ + sin 2θ) / π)]. λ = x / a as on Natural Earth.
+const MOLLWEIDE_CX = Math.SQRT2 / halfPi, MOLLWEIDE_CY = Math.SQRT2
+function mollweideRow(y: number, row: RawRow) {
+  const theta = asin(y / MOLLWEIDE_CY)
+  row.a = MOLLWEIDE_CX * Math.cos(theta)
+  row.phi = asin((2 * theta + Math.sin(2 * theta)) / pi)
+}
 // The orthographic raw inverse needs x; the row keeps y and y².
 function orthographicRow(y: number, row: RawRow) {row.phi = y; row.a = y * y}
 
@@ -58,6 +67,7 @@ const rawRows: Partial<Record<ProjectionId, {row: (y: number, row: RawRow) => vo
   equirectangular: {row: equirectangularRow, lambda: 2},
   mercator: {row: mercatorRow, lambda: 2},
   orthographic: {row: orthographicRow, lambda: 3},
+  mollweide: {row: mollweideRow, lambda: 0},
 }
 
 export interface ProjectedRow {
@@ -220,6 +230,7 @@ export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, 
       return span
     }}
   }
+  if (kind === 'mollweide') return mollweidePlan(projection, rows, span, take, viewport)
   if (kind === 'mercator') {
     // The clip rectangle createProjection sets (the band to ±85.05° and the world's width), as d3's reclip narrows it.
     const extent = projection.clipExtent()
@@ -258,4 +269,61 @@ export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, 
     }}
   }
   return undefined
+}
+
+// Mollweide's forward map, as d3-geo-projection 4.0.0 runs it (mollweideBromleyTheta with cp = π): θ for latitude φ.
+function mollweideTheta(phi: number) {
+  const cpsinPhi = pi * Math.sin(phi)
+  let i = 30, delta
+  do phi -= delta = (phi + Math.sin(phi) - cpsinPhi) / (1 + Math.cos(phi))
+  while (Math.abs(delta) > 1e-6 && --i > 0)
+  return phi / 2
+}
+/** The least cos θ of a row Mollweide's plan takes (θ ≈ 85.4°, latitude ≈ ±89.5° on the unrotated map). */
+const MOLLWEIDE_POLE_COS = 0.08
+
+/**
+ * Mollweide (0.31). The outline is the ellipse x = ±π·cx·cos θ, y = cy·sin θ, whose slope is unbounded at the poles, so
+ * the margins of the other pseudocylinders (2 px beyond the outline at a slope below 2 px per px) do not carry over.
+ * They are taken from the inverse itself instead:
+ *
+ * - A pixel of row y beyond the outline inverts to |λ| > π (λ = x / (cx·cos θ)); turned back by the camera and projected
+ *   again it comes back on the far side, 2n·w px away for its half width w and some n ≥ 1. The round trip rejects it
+ *   wherever 2w exceeds 0.1 px and the forward error, which near the poles it need not. So the plan holds only rows
+ *   whose half width is at least 1 px.
+ * - d3's forward map solves t + sin t = π sin φ by Newton's method to |Δt| ≤ 10⁻⁶ in at most 30 steps. Its derivative
+ *   1 + cos t = 2cos²θ vanishes at the poles, where convergence turns linear and the forward map is off by up to
+ *   ~2·10⁻⁶ in t: several pixels at a high zoom. Rows with cos θ below 0.08 (the caps above |φ| ≈ 89.5° of the
+ *   unrotated map) keep the general path; elsewhere the step after the last is below 2 · 10⁻¹¹ and the forward map is
+ *   exact to far below 10⁻³ px. Each row is still checked: the forward map at the row's latitude must return its y and
+ *   its λ-to-x factor to 10⁻³ px over the whole viewport, or the row keeps the general path.
+ * - Rows more than 1 px beyond a pole have no inverse: the raw inverse clamps them to the pole, which projects 1 px or
+ *   more away.
+ *
+ * The fast span keeps 0.5 px inside the outline and the skipped pixels lie 1 px or more beyond it.
+ */
+function mollweidePlan(projection: GeoProjection, rows: ReturnType<typeof projectedRows>, span: RowSpan, take: (row: ProjectedRow | undefined) => void, viewport: Viewport): RowPlan | undefined {
+  if (projection.angle() !== 0 || projection.reflectX() || projection.reflectY()) return undefined
+  const center = projection.center()
+  if (center[0] !== 0 || center[1] !== 0) return undefined
+  const k = projection.scale(), [tx, ty] = projection.translate()
+  // The farthest |x| of the viewport from the central meridian, in raw units.
+  const reach = Math.max(Math.abs(tx), Math.abs(viewport.width - tx)) / k
+  const state: RawRow = {phi: 0, a: 0, b: 0}
+  return {top: ty - k * MOLLWEIDE_CY - 1, bottom: ty + k * MOLLWEIDE_CY + 1, row(y) {
+    const yr = (ty - y) / k
+    if (!(Math.abs(yr) < MOLLWEIDE_CY)) return undefined
+    mollweideRow(yr, state)
+    const cosTheta = state.a / MOLLWEIDE_CX, half = state.a * pi * k
+    if (!(cosTheta >= MOLLWEIDE_POLE_COS) || !(half >= 1)) return undefined
+    const theta = mollweideTheta(state.phi)
+    // A pixel x of the row comes back at x · a′/a (a′ the forward map's factor); one beyond the outline, wrapped to
+    // |λ| ≤ π, at most π · |a′ − a| off.
+    const error = (Math.abs(MOLLWEIDE_CY * Math.sin(theta) - yr) + Math.abs(MOLLWEIDE_CX * Math.cos(theta) - state.a) * Math.max(reach / state.a, pi)) * k
+    if (!(error < 1e-3)) return undefined
+    span.fastLo = tx - half + .5; span.fastHi = tx + half - .5
+    span.skipLo = tx - half - 1; span.skipHi = tx + half + 1
+    take(rows?.(y, tx))
+    return span
+  }}
 }
