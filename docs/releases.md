@@ -4,6 +4,33 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.28.0
+
+0.27.0 之后的 preview 系列（到 preview.13）与三条工作线（perf、render-realism、sim-realism）在 `next` 上合并。细节见 [perf-0280](perf-0280.md)、[render-realism-0280](render-realism-0280.md)、[sim-realism-0280](sim-realism-0280.md) 和各入口的专题文档。
+
+- **新入口（40 个）**：
+  - 古地球：`./paleo/atlas`、`./paleo/explorer`、`./paleo/navigation`、`./paleo/worker`，以及 `./terrain/epochs`、`./terrain/basins`、`./terrain/spill`、`./terrain/cell-window`、`./terrain/shade`。
+  - 太阳系：`./solar/catalog`、`./solar/surface`、`./geodesy/earth-lighting`、`./geodesy/gravity`、`./gpu/eclipse-map`、`./gpu/planet-discs`、`./gpu/surface-tiles`。
+  - 模拟：`./simulation/forces`、`./simulation/solvers`、`./simulation/collisions`、`./simulation/force-overlay`、`./simulation/orbitalTools`、`./simulation/orbitalPatterns`、`./simulation/impact-camera`、`./simulation/impact-rock`、`./simulation/impact-overlay`、`./simulation/impact-sound`、`./simulation/impact-motion`。
+  - 数据与输出：`./data/source-link`、`./data/hydro-tiles`、`./data/image-window`、`./data/relief-window`、`./production/relief-svg`、`./production/orbit-svg`、`./production/planet-svg`、`./production/capture`。
+  - 其他：`./agent`（无头四操作，含 JSONL、MCP 和 `orbcraft-agent`），`./core/random`、`./content/hexAssembly`、`./view/navigation`、`./editor/history`。
+- **真实感**：
+  - 地震波的震源强度按地震矩和撞击能量标定。
+  - 新增可选的 `disruption`，按 Leinhardt & Stewart (2012) 判定碰撞是合并、擦身而过还是碎裂。
+  - 浅水和地震波求解器有了守恒测试界。
+  - Three 星球有了 Rayleigh/Mie 单次散射大气（`setAtmosphere`）和 GGX 海面高光（`setWaterMask`）。
+  - 材质和行星环跟随宿主的色调映射；圆盘和 Canvas 路径的海面高光按 Cox–Munk 宽度绘制。
+- **性能**（输出逐字节不变）：
+  - 平移时的栅格帧逐行做逆投影，自然地球全图从 276 ms 降到 31 ms。
+  - 影像窗口重采样快约 30%。
+  - 内置 WASM 内核的冷启动解码从 16 ms 降到 0.4 ms。
+  - 位掩码展开快约 2.7 倍。
+- **行为变化**：
+  - 撞击、地震、裂谷的 `shake` 现在是真实量级，远场每秒约毫米级，按线性 0–1 m/s 着色时几乎看不见，可改用对数映射。注入震源后会去掉全局平均位移。
+  - Three 地表着色器多了一张调色板图集，纹理单元从 17 降到 14。
+  - 宿主设置了 `renderer.toneMapping` 时，星球和行星环随之映射；不设置时与原来一致。
+- 弃用别名 `createStellarisGeometry`、`StellarisGeometryRecipe`、`StellarisStellarRecipe` 保留到 0.29，因为 stellaris-atlas 仍在使用。
+
 ### 0.27.0
 
 七条工作线在 `next` 上从 0.26.0 合并（perf、ui、styles、themes、content、ip、ip2），来源是「可变的预设风格和显示组件、前端样式：可公用的收进主库，某站（作品）特有的留给那个站」。细节见 [styles-0270](styles-0270.md)、[themes-0270](themes-0270.md)、[ui-0270](ui-0270.md)、[perf-0270](perf-0270.md)、[content-0270](content-0270.md)、[ip-0270](ip-0270.md)。库的 JavaScript 不导入任何样式表，不导入样式的站点得到与 0.26.0 相同的脚本；下面标「行为变化」和「移除」的几处除外。
