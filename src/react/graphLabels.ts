@@ -8,12 +8,31 @@ type GraphLabel = {x: number; y: number; anchor: Anchor; lines: string[]; box: L
 export const graphLabelLine = 15
 /** The font size of the SVG text in drawing units (`ui.css`): on screen it is this times the drawing's scale. */
 export const graphLabelFont = 11
-const labelFont = graphLabelFont, edgeFont = 9, gap = 3
+/** 0.32: the size and row height of the names, in drawing units (CSS px on the SVG's text, which the viewBox scales). */
+export interface GraphLabelFont {size: number; line: number}
+const edgeFont = 9, gap = 3
+const fontOf = (font: Partial<GraphLabelFont> | undefined): GraphLabelFont => {
+  const size = font?.size !== undefined && font.size > 0 ? font.size : graphLabelFont
+  const line = font?.line !== undefined && font.line > 0 ? font.line : size === graphLabelFont ? graphLabelLine : size * graphLabelLine / graphLabelFont
+  return {size, line}
+}
+/**
+ * 0.32: the label font as a stylesheet sets it on a rendered `.oc-relation-label`: its computed `font-size`, and its
+ * `line-height` when that is a length ('normal' keeps the ratio 15 : 11 of `ui.css`). Undefined when the element has
+ * no usable size (not rendered, or no `getComputedStyle`).
+ */
+export function readGraphLabelFont(element: Element | null | undefined): GraphLabelFont | undefined {
+  if (!element || typeof getComputedStyle !== 'function') return undefined
+  const style = getComputedStyle(element), size = parseFloat(style.fontSize)
+  if (!(size > 0)) return undefined
+  const line = parseFloat(style.lineHeight)
+  return fontOf({size, ...(/px$/.test(style.lineHeight) && line > 0 ? {line} : {})})
+}
 const defaultWidth = (size: number) => Math.max(48, Math.min(144, size / 3))
 const textWidth = (text: string, font: number) => estimateTextWidth(text, font, {wide: 1.17, space: .4, other: .76}) +
   (text.match(/[MW@%]|\p{Extended_Pictographic}/gu)?.length ?? 0) * font * .45
 
-function wrapLabel(text: string, maxWidth: number): string[] {
+function wrapLabel(text: string, maxWidth: number, labelFont: number): string[] {
   const lines: string[] = []
   let line = '', width = 0
   for (const char of text) {
@@ -58,7 +77,7 @@ function words(text: string): Word[] {
   end()
   return out
 }
-function wrapWords(text: string, maxWidth: number): string[] {
+function wrapWords(text: string, maxWidth: number, labelFont: number): string[] {
   const lines: string[] = []
   let line = ''
   for (const {text: word, spaced} of words(text)) {
@@ -72,7 +91,7 @@ function wrapWords(text: string, maxWidth: number): string[] {
 /** At most `maxLines` rows; the last one ends with an ellipsis and fits `maxWidth` when text was left out. With `word`,
  * whole words are dropped from the end of the last row instead, down to one, which is kept whole: its row is as wide
  * as the word and the ellipsis. */
-function clampLines(lines: string[], maxLines: number, maxWidth: number, word = false): {lines: string[]; truncated: boolean} {
+function clampLines(lines: string[], maxLines: number, maxWidth: number, labelFont: number, word = false): {lines: string[]; truncated: boolean} {
   if (lines.length <= maxLines) return {lines, truncated: false}
   const kept = lines.slice(0, Math.max(1, maxLines))
   let last = kept[kept.length - 1]
@@ -116,16 +135,22 @@ export interface GraphLabelOptions {
   /** Where a row may end. 'char' (default, as 0.30): wherever the row is full, at the last space when there is one,
    * else inside a word ('Middenhe' / 'im'). 'word' (0.31): only between words; a longer word widens its row. */
   wrap?: 'char' | 'word'
+  /** 0.32: the names' size and row height in drawing units (`readGraphLabelFont`). Default 11 and 15, as `ui.css`;
+   * a row height left out keeps the ratio 15 : 11. Widths are the library's estimate for that size. */
+  font?: Partial<GraphLabelFont>
 }
 export function layoutGraphLabels(size: number, places: readonly Point[], names: readonly string[], relations: readonly string[], options: GraphLabelOptions = {}) {
   const middle = size / 2, center = {x: middle, y: middle}
   const obstacles = [dotBox(center, 10), ...places.map(point => dotBox(point, 7))]
   const maxWidth = options.maxWidth ?? defaultWidth(size)
+  const {size: labelFont, line: labelLine} = fontOf(options.font)
+  // The first baseline below the top of a label's box: half the leading, then the ascent (9.5 of 11, as 0.31).
+  const baseline = labelFont === graphLabelFont && labelLine === graphLabelLine ? 11.5 : (labelLine - labelFont) / 2 + labelFont * 19 / 22
   const labels = places.map((point, index): GraphLabel => {
-    const word = options.wrap === 'word', wrapped = word ? wrapWords(names[index], maxWidth) : wrapLabel(names[index], maxWidth)
-    const {lines, truncated} = options.maxLines === undefined ? {lines: wrapped, truncated: false} : clampLines(wrapped, options.maxLines, maxWidth, word)
+    const word = options.wrap === 'word', wrapped = word ? wrapWords(names[index], maxWidth, labelFont) : wrapLabel(names[index], maxWidth, labelFont)
+    const {lines, truncated} = options.maxLines === undefined ? {lines: wrapped, truncated: false} : clampLines(wrapped, options.maxLines, maxWidth, labelFont, word)
     const width = Math.max(...lines.map(line => textWidth(line, labelFont)))
-    const half = lines.length * graphLabelLine / 2
+    const half = lines.length * labelLine / 2
     const pole = Math.abs(point.x - middle) < .001
     const side = point.x >= middle ? 1 : -1
     const outward = pole ? Math.sign(point.y - middle) || -1 : 0
@@ -137,7 +162,7 @@ export function layoutGraphLabels(size: number, places: readonly Point[], names:
     const box = {left, right, top: y - half, bottom: y + half}
     obstacles.push(box)
     const leader = pole || Math.abs(y - point.y) > 5 ? {x, y: y - outward * half} : undefined
-    return {x, y: box.top + 11.5, anchor, lines, box, leader, ...truncated && {truncated}}
+    return {x, y: box.top + baseline, anchor, lines, box, leader, ...truncated && {truncated}}
   })
 
   // An edge annotation is optional, and never competes with a node name or hit target.
@@ -155,7 +180,8 @@ export function layoutGraphLabels(size: number, places: readonly Point[], names:
     left = Math.min(left, Math.floor(box.left - 5)); top = Math.min(top, Math.floor(box.top - 5))
     right = Math.max(right, Math.ceil(box.right + 5)); bottom = Math.max(bottom, Math.ceil(box.bottom + 5))
   }
-  return {labels, edges, viewBox: [left, top, right - left, bottom - top] as const}
+  // 0.32: the font the layout reckoned with (what the SVG's rows are spaced by).
+  return {labels, edges, viewBox: [left, top, right - left, bottom - top] as const, font: {size: labelFont, line: labelLine} as GraphLabelFont}
 }
 
 export interface GraphLabelFit {
@@ -170,6 +196,8 @@ export interface GraphLabelFit {
   wrap?: 'char' | 'word'
   /** The narrowest a row may be made, in drawing units. Default 72, or the default width of a small `size` (0.30). */
   minWidth?: number
+  /** 0.32: the names' size and row height (`GraphLabelOptions.font`); `minPx` is measured with this size. */
+  font?: Partial<GraphLabelFont>
 }
 const fitSteps = 14, fitStep = .05, fitFloor = .35, nodeSpacing = 14, fitMinWidth = 72
 
@@ -181,7 +209,7 @@ const fitSteps = 14, fitStep = .05, fitFloor = .35, nodeSpacing = 14, fitMinWidt
  */
 export function fitGraphLabels(size: number, radius: number, count: number, placesAt: (size: number, radius: number) => Point[],
   names: readonly string[], relations: readonly string[], fit: GraphLabelFit) {
-  const target = graphLabelFont * fit.displayWidth / Math.max(1, fit.minPx)
+  const font = fontOf(fit.font), target = font.size * fit.displayWidth / Math.max(1, fit.minPx)
   const lowest = Math.max(fitFloor, Math.min(1, count * nodeSpacing / (2 * Math.PI * Math.abs(radius) || 1)))
   let best: {scale: number; size: number; radius: number; places: Point[]; layout: ReturnType<typeof layoutGraphLabels>} | undefined
   let previous = Infinity
@@ -192,6 +220,7 @@ export function fitGraphLabels(size: number, radius: number, count: number, plac
     const scaledSize = size * scale, scaledRadius = radius * scale, places = placesAt(scaledSize, scaledRadius)
     // Rows do not get narrower than 72 units (or the default width of a small `size`): rows of two or three characters read worse than a small drawing.
     const floor = fit.minWidth ?? Math.min(fitMinWidth, defaultWidth(size)), options: GraphLabelOptions = fit.wrap === 'word' ? {wrap: 'word'} : {}
+    if (fit.font) options.font = font
     if (fit.mode === 'truncate') {
       // About 2 × (ring + node offset + margin) + the widest row = the drawing's width.
       options.maxWidth = Math.max(floor, Math.min(defaultWidth(size), target / 2 - Math.abs(scaledRadius) - 17))
@@ -205,5 +234,5 @@ export function fitGraphLabels(size: number, radius: number, count: number, plac
   return best!
 }
 
-/** The size of the labels on screen, in CSS px, of a layout shown `displayWidth` px wide. */
-export const graphLabelPx = (layout: Pick<ReturnType<typeof layoutGraphLabels>, 'viewBox'>, displayWidth: number) => graphLabelFont * displayWidth / layout.viewBox[2]
+/** The size of the labels on screen, in CSS px, of a layout shown `displayWidth` px wide (0.32: names `fontSize` units tall, default 11). */
+export const graphLabelPx = (layout: Pick<ReturnType<typeof layoutGraphLabels>, 'viewBox'>, displayWidth: number, fontSize = graphLabelFont) => fontSize * displayWidth / layout.viewBox[2]
