@@ -76,11 +76,13 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect(reaching.sort()).toEqual([
     ['paleo/globe.js', 'gpu/by-id/orthographic.js'], ['paleo/globe.js', 'gpu/layers.js'],
     ['solar-surface.js', 'gpu/surfaceImage.js'],
-    ['three-atmosphere.js', 'gpu/atmosphereScattering.js'],
+    ['three-atmosphere.js', 'gpu/atmosphereScattering.js'], ['three-atmosphere.js', 'gpu/eclipse.js'],
     ['three-planet.js', 'gpu/atmosphereScattering.js'], ['three-planet.js', 'gpu/eclipse.js'], ['three-planet.js', 'gpu/glint.js'],
-    ['three.js', 'gpu/atmosphereScattering.js'], ['three.js', 'gpu/eclipse.js'], ['three.js', 'gpu/glint.js'],
+    ['three-planet.js', 'gpu/pointLights.js'],
+    ['three.js', 'gpu/atmosphereScattering.js'], ['three.js', 'gpu/eclipse.js'], ['three.js', 'gpu/glint.js'], ['three.js', 'gpu/pointLights.js'],
     ['three/material.js', 'gpu/atmosphereScattering.js'], ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/discs/waterMask.js'],
     ['three/material.js', 'gpu/eclipse.js'], ['three/material.js', 'gpu/glint.js'], ['three/material.js', 'gpu/globeSampler.js'],
+    ['three/material.js', 'gpu/pointLights.js'],
     ['three/material.js', 'gpu/ringProfile.js'],
     ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
     ['three/surfaceImage.js', 'gpu/surfaceImage.js'],
@@ -106,7 +108,7 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect([...reachable].map(named).filter(path => !path.startsWith('gpu') && !path.endsWith('_rolldown_dynamic_import_helper.js')).sort())
     .toEqual([
       'core/angles.js', 'core/centreIndices.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
-      'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js',
+      'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'overlays/fieldScale.js', 'physics/contract.js',
       'simulation/forceGrid.js', 'simulation/fractureFront.js', 'simulation/planetForces/thermalScale.js',
       'terrain/hillshade.js', 'view/viewport.js',
     ])

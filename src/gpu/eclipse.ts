@@ -89,7 +89,8 @@ function segment(t:number){
   const small=s<.1?s*s*s*(2/3+s*s*(1/5+s*s*3/28)):Math.acos(Math.abs(c))-s*Math.abs(c)
   return c<0?Math.PI-small:small
 }
-function overlap(a:number,b:number,d:number){
+/** Fraction of a disc of angular radius a covered by a disc of angular radius b at angular separation d (radians). */
+export function discOverlap(a:number,b:number,d:number){
   if(d>=a+b)return 0
   const k=b/a
   if(d<=Math.abs(a-b))return Math.min(1,k*k)
@@ -116,7 +117,7 @@ export function eclipseVisibility(field:EclipseField,x:number,y:number,z:number)
     if(dot>=0&&cross2>margin*margin)continue
     const a=Math.asin(Math.min(1,sun[3]/len)),b=Math.asin(Math.min(1,casters[j+3]/range))
     const d=Math.atan2(Math.sqrt(cross2),dot)
-    obscured=Math.max(obscured,overlap(a,b,d))
+    obscured=Math.max(obscured,discOverlap(a,b,d))
   }
   return 1-obscured
 }

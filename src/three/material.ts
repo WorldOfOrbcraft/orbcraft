@@ -1,6 +1,7 @@
 import {ECLIPSE_CAPACITY, eclipseGLSL} from '../gpu/eclipse'
+import {POINT_LIGHT_CAPACITY, pointLightGLSL, type PointLightField} from '../gpu/pointLights'
 import {cloudImageGLSL} from '../gpu/cloudImage'
-import {atmosphereScatteringGLSL, atmosphereUniforms, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+import {atmosphereScatteringGLSL, atmosphereTable, atmosphereUniforms, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 import {globeSampler} from '../gpu/globeSampler'
 import {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import {checkDiscWaterMask, type DiscWaterMask} from '../gpu/discs/waterMask'
@@ -93,6 +94,8 @@ export function createSurfaceMaterial() {
   const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
     ocCasterCount: {value: 0}, ocParallax: {value: 0}, ocSun: {value: new Float32Array(4)}, ocCasters: {value: new Float32Array(4*ECLIPSE_CAPACITY)},
     inverseAxesSq: {value: new THREE.Vector3(1,1,1)},
+    // Body-fixed axes to the reference figure's own axes (0.29, tidal figures). Identity keeps every product exact.
+    ocFigure: {value: new THREE.Matrix3()},
     ocRingBands: {value: empty}, ocRingRange: {value: new THREE.Vector3()},
     terrain: {value: empty}, terrainBox: {value: new THREE.Vector4(-180, -90, 180, 90)}, terrainSize: {value: new THREE.Vector2(2, 2)},
     radiusM: {value: 1}, exaggeration: {value: 1}, seaLevel: {value: 0}, lighting: {value: 1}, solarLight: {value: 0}, lightDirection: {value: new THREE.Vector3(-1, 1, 2).normalize()}, baseColor: {value: new THREE.Color('#31546d')}, hasTerrain: {value: 0}, hasLayers: {value: 0},
@@ -100,7 +103,9 @@ export function createSurfaceMaterial() {
     hillLight: {value: new THREE.Vector3()}, hillClamp: {value: new THREE.Vector3()}, hillshadeOn: {value: 0}, shadeSea: {value: 0},
     ocAir: {value: new THREE.Vector4()}, ocAirRayleigh: {value: new THREE.Vector3()}, ocAirMie: {value: new THREE.Vector3()},
     ocAirEye: {value: new THREE.Vector3(0, 0, 10)},
+    ocAirOzone: {value: new THREE.Vector4()}, ocAirLayer: {value: new THREE.Vector4(0, 0, 0, 1)}, ocAirTable: {value: empty},
     waterMask: {value: empty}, hasWaterMask: {value: 0}, ocWaterAlpha: {value: coxMunkAlpha(GLINT_WIND_MS)},
+    ocPointLights: {value: new Float32Array(4 * POINT_LIGHT_CAPACITY)}, ocPointColors: {value: new Float32Array(3 * POINT_LIGHT_CAPACITY)}, ocPointCount: {value: 0},
   }
   // The scattering model reads the same body-fixed sun direction as the surface lighting.
   uniforms.ocAirSun = uniforms.lightDirection
@@ -133,10 +138,11 @@ export function createSurfaceMaterial() {
   }`).join('\n')
   const material = new THREE.ShaderMaterial({uniforms, vertexShader: `
     uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize; uniform float radiusM,exaggeration,hasTerrain;
-    uniform vec3 inverseAxesSq;
+    uniform vec3 inverseAxesSq; uniform mat3 ocFigure;
     varying vec3 direction; varying float radialOffset; varying vec3 cloudEye; ${gridGLSL}
     void main(){vec3 n=normalize(position); direction=n;
-    float ref=inversesqrt(dot(n*n,inverseAxesSq));
+    vec3 nf=ocFigure*n;
+    float ref=inversesqrt(dot(nf*nf,inverseAxesSq));
     float r=length(position)*ref;
     if(hasTerrain>0. && exaggeration!=0.){
       vec3 q=gridUV(gridLonLat(n),terrainBox,terrainSize); vec4 h=texture2D(terrain,q.xy);
@@ -148,13 +154,14 @@ export function createSurfaceMaterial() {
     gl_Position=projectionMatrix*viewPosition;}
   `, fragmentShader: `
     precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
-    uniform vec3 inverseAxesSq;
+    uniform vec3 inverseAxesSq; uniform mat3 ocFigure;
     varying float radialOffset; varying vec3 cloudEye;
     uniform float seaLevel,lighting,solarLight,hasTerrain,hasLayers,radiusM,exaggeration,terrainStopCount,hillshadeOn,shadeSea; uniform vec3 lightDirection,baseColor,hillLight,hillClamp;
-    uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL} ${surfaceImageGLSL} ${cloudImageGLSL} ${ringSampling} ${eclipseGLSL}
+    uniform vec4 terrainStops[${MAX_GPU_PALETTE_STOPS}]; varying vec3 direction; ${declarations} ${gridGLSL} ${surfaceImageGLSL} ${cloudImageGLSL} ${ringSampling} ${eclipseGLSL} ${pointLightGLSL}
     ${globeSampler('waterMask')}
     uniform vec3 ocAirEye; uniform float ocWaterAlpha;
-    #define OC_AIR_GROUND(n) inversesqrt(dot((n)*(n),inverseAxesSq))
+    #define OC_AIR_GROUND(n) inversesqrt(dot((ocFigure*(n))*(ocFigure*(n)),inverseAxesSq))
+    #define OC_AIR_SUN_VISIBLE(p) (ocCasterCount>0?ocVisibility(p):1.)
     ${atmosphereScatteringGLSL}
     // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
     vec3 terrainColor(float e){
@@ -216,14 +223,16 @@ export function createSurfaceMaterial() {
       ${overlays}
     }
     }
-    float sunVisible=1.; vec3 ambient=color*.002;
+    float sunVisible=1.; vec3 ambient=color*.002, pointLit=vec3(0.);
     if(lighting>0.){
       if(solarLight>0.){
         // Derivatives of an interpolated unit direction contain the mesh facets.
         // Differentiate only relief. The analytic ellipsoid normal keeps
         // the terminator smooth even where the observed mosaic has gaps.
-        float ref=inversesqrt(dot(n*n,inverseAxesSq));
-        vec3 baseNormal=n*inverseAxesSq;
+        vec3 nf=ocFigure*n;
+        float ref=inversesqrt(dot(nf*nf,inverseAxesSq));
+        // Gradient of the figure's quadratic form, back in body-fixed axes (v*M is the transpose product).
+        vec3 baseNormal=(nf*inverseAxesSq)*ocFigure;
         vec3 norm=normalize(baseNormal);
         if(hasTerrain>0. && exaggeration!=0.){
           vec3 dx=dFdx(n), dy=dFdy(n), a=cross(dy,n), b=cross(n,dx);
@@ -261,6 +270,8 @@ export function createSurfaceMaterial() {
           float V=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-6);
           glint=sunlight*(water*3.14159265*D*F*V*nl);
         }
+        // Incandescent sources (0.29): Lambert on the same normal, shadowed by the sun's casters, not by the sun's eclipse.
+        if(ocPointCount>0)pointLit=color*ocPointIrradiance(n*(ref+radialOffset),norm);
         color=color*(.002+.998*flux*sunlight)+glint;
       }else{
         vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
@@ -269,9 +280,10 @@ export function createSurfaceMaterial() {
     }
     if(hasCloudImage>0.)color=ocCloudFilm(color,n,normalize(cloudEye),lighting>0.?lightDirection:n);
     if(sunVisible<1.)color=mix(ambient,color,sunVisible);
+    if(ocPointCount>0)color+=pointLit;
     if(ocAir.x>0.&&lighting>0.&&solarLight>0.){
       // Aerial perspective: attenuate the surface along the view ray and add the light scattered into it.
-      vec3 ground=n*(inversesqrt(dot(n*n,inverseAxesSq))+radialOffset);
+      vec3 ground=n*(OC_AIR_GROUND(n)+radialOffset);
       vec3 eye=isOrthographic?ground+normalize(cloudEye)*4.*ocAir.y:ocAirEye;
       vec3 ray=ground-eye;
       float far=length(ray);
@@ -286,7 +298,7 @@ export function createSurfaceMaterial() {
     #include <colorspace_fragment>
     }
   `})
-  let terrainTexture = empty, terrainGrid: ElevationGrid | undefined, water: THREE.DataTexture | undefined
+  let terrainTexture = empty, terrainGrid: ElevationGrid | undefined, water: THREE.DataTexture | undefined, airTable: THREE.DataTexture | undefined
   let patchSource = empty, revision = 0, patchBase = 0, rendered = false
   const patchTiles = new Set<number>()
   const renderedRevision = new WeakMap<THREE.WebGLRenderer, number>()
@@ -465,15 +477,38 @@ export function createSurfaceMaterial() {
       water.needsUpdate = true
       uniforms.waterMask.value = water; uniforms.hasWaterMask.value = 1
     },
+    /** Incandescent point lights in the solar photometry (`createPointLights`, receiver axes), or undefined to clear. */
+    setPointLights(field?: PointLightField) {
+      uniforms.ocPointCount.value = field?.count ?? 0
+      if (field) {uniforms.ocPointLights.value.set(field.lights); uniforms.ocPointColors.value.set(field.colors)}
+    },
     /** Sea-surface wind for the glint width (Cox–Munk), m/s. */
     setGlintWind(windMs: number) {uniforms.ocWaterAlpha.value = coxMunkAlpha(windMs)},
     /** Scattering parameters in SI and the planet radius, or null to switch scattering off. */
     setAtmosphere(air: AtmosphereScattering | null, radiusM: number) {
-      if (!air) {uniforms.ocAir.value.set(0, 0, 0, 0); return}
-      const {shape, rayleigh, mie} = atmosphereUniforms(air, radiusM)
+      const previous = airTable
+      if (!air) {
+        uniforms.ocAir.value.set(0, 0, 0, 0); uniforms.ocAirLayer.value.set(0, 0, 0, 1); uniforms.ocAirTable.value = empty
+        airTable = undefined; previous?.dispose(); return
+      }
+      const {shape, rayleigh, mie, ozone, layer} = atmosphereUniforms(air, radiusM)
       uniforms.ocAir.value.set(1, ...shape); uniforms.ocAirRayleigh.value.set(...rayleigh); uniforms.ocAirMie.value.set(...mie)
+      uniforms.ocAirOzone.value.set(...ozone, 0); uniforms.ocAirLayer.value.set(...layer)
+      airTable = undefined
+      if (layer[0]) {
+        // Ozone column and multiple-scattering transfer (0.29): half floats filter linearly on every WebGL 2 context.
+        const {width, height, data} = atmosphereTable(air, radiusM)
+        const half = new Uint16Array(data.length)
+        for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i])
+        airTable = new THREE.DataTexture(half, width, height, THREE.RGBAFormat, THREE.HalfFloatType)
+        airTable.minFilter = airTable.magFilter = THREE.LinearFilter
+        airTable.wrapS = airTable.wrapT = THREE.ClampToEdgeWrapping
+        airTable.needsUpdate = true
+      }
+      uniforms.ocAirTable.value = airTable ?? empty
+      previous?.dispose()
     },
     get cloudImage() {return clouds.image},
-    dispose() {water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
+    dispose() {airTable?.dispose(); airTable = undefined; water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
   }
 }

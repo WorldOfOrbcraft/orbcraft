@@ -11,6 +11,7 @@ import {fieldThermal} from './fieldThermal'
 import {clamp, mix, sampleGrid, smooth} from './canvasSample'
 import {createForcePack, forcePackActive, updateForcePack, type ForcePack} from './forcePack'
 import {FORCE_DISPLAY_GAIN as gain, FORCE_MATERIAL_CODES} from './forceShader'
+import {logFieldScale, type LogFieldScale} from '../../overlays/fieldScale'
 
 const packs = new WeakMap<ForceFrame, ForcePack>()
 export interface FieldState {
@@ -31,6 +32,10 @@ export interface FieldState {
   response: Float64Array
   right: Float64Array
   left: Float64Array
+  /** Logarithmic shake display (0.29), as the GLSL `ocFieldShake`. */
+  shake?: LogFieldScale
+  /** Seismic display gain for the linear m/s difference, or for the log display value times the radius. */
+  shakeGain: number
 }
 
 export function fieldOf({field}: Pick<PlanetDisc,'field'>): FieldState | undefined {
@@ -47,7 +52,8 @@ export function fieldOf({field}: Pick<PlanetDisc,'field'>): FieldState | undefin
     invX: .5 / (f.radiusM * dx), invY: .5 / (f.radiusM * dy),
     thermal: fieldThermal(f, field.mode), plane: new Float64Array(4), wave: new Float64Array(4),
     cell: new Float64Array(4), wind: new Float64Array(4), origin: new Float64Array(2),
-    response: new Float64Array(10), right: new Float64Array(4), left: new Float64Array(4)}
+    response: new Float64Array(10), right: new Float64Array(4), left: new Float64Array(4), shake: field.shake,
+    shakeGain: field.shake ? gain.seismicLog * f.radiusM : gain.seismic}
 }
 
 /** Inputs and result in radians. Only gas and stellar matter use this origin for the solid-disc sample. */
@@ -74,7 +80,8 @@ function rise(f: FieldState, lon: number, lat: number, dx: number, dy: number) {
   const {pack:{a,width,height},right,left} = f
   sampleGrid(a,width,height,4,lon+dx,-(lat+dy),right)
   sampleGrid(a,width,height,4,lon-dx,-(lat-dy),left)
-  return (right[0]-left[0])*1000*gain.terrain + (right[3]-left[3])*gain.seismic
+  const shake = f.shake ? logFieldScale(right[3], f.shake) - logFieldScale(left[3], f.shake) : right[3]-left[3]
+  return (right[0]-left[0])*1000*gain.terrain + shake*f.shakeGain
 }
 
 /** Writes RGB, the additional slope xyz, specular, roughness, water and retained bed slope to the frame scratch buffer. */

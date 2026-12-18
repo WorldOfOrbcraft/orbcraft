@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {atmosphereScatteringGLSL} from '../gpu/atmosphereScattering'
+import {eclipseGLSL} from '../gpu/eclipse'
 import {trackEye} from './material'
 
 /** Visual atmosphere shell; no atmospheric scattering or climate simulation. For a physically based limb and
@@ -21,7 +22,9 @@ export function createAtmosphere(color = '#70b9ef', thickness = .035): THREE.Mes
  */
 export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) {
   const shared: Record<string, THREE.IUniform> = {}
-  for (const name of ['ocAir', 'ocAirRayleigh', 'ocAirMie', 'ocAirSun', 'ocAirEye', 'inverseAxesSq', 'lighting', 'solarLight']) shared[name] = uniforms[name]
+  // The eclipse uniforms too: air inside a caster's shadow loses its sunlight (0.29).
+  for (const name of ['ocAir', 'ocAirRayleigh', 'ocAirMie', 'ocAirSun', 'ocAirEye', 'ocAirOzone', 'ocAirLayer', 'ocAirTable', 'inverseAxesSq', 'ocFigure', 'lighting', 'solarLight',
+    'ocSun', 'ocParallax', 'ocCasters', 'ocCasterCount']) shared[name] = uniforms[name]
   const material = new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
     vertexShader: `
@@ -35,9 +38,12 @@ export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) 
     fragmentShader: `
       precision highp float;
       uniform vec3 ocAirEye, inverseAxesSq;
+      uniform mat3 ocFigure;
       uniform float lighting, solarLight;
       varying vec3 vLocal, vToEye;
-      #define OC_AIR_GROUND(n) inversesqrt(dot((n)*(n),inverseAxesSq))
+      #define OC_AIR_GROUND(n) inversesqrt(dot((ocFigure*(n))*(ocFigure*(n)),inverseAxesSq))
+      ${eclipseGLSL}
+      #define OC_AIR_SUN_VISIBLE(p) (ocCasterCount>0?ocVisibility(p):1.)
       ${atmosphereScatteringGLSL}
       void main() {
         if (ocAir.x <= 0. || lighting <= 0. || solarLight <= 0.) discard;
@@ -46,7 +52,8 @@ export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) 
         if (isOrthographic) {ray = -normalize(vToEye); eye = p - ray * 4. * ocAir.y;}
         else {eye = ocAirEye; ray = normalize(p - eye);}
         // End the ray at the reference ellipsoid when it meets it.
-        float a = dot(ray * ray, inverseAxesSq), b = dot(ray * eye, inverseAxesSq), c = dot(eye * eye, inverseAxesSq) - 1.;
+        vec3 fr = ocFigure * ray, fe = ocFigure * eye;
+        float a = dot(fr * fr, inverseAxesSq), b = dot(fr * fe, inverseAxesSq), c = dot(fe * fe, inverseAxesSq) - 1.;
         float disc = b * b - a * c, far = 1e9;
         if (disc > 0.) {float t = (-b - sqrt(disc)) / a; if (t > 0.) far = t;}
         vec2 seg = ocAirSegment(eye, ray, far);
