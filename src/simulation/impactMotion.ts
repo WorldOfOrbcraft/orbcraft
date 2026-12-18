@@ -4,7 +4,8 @@ import type {ImpactTiming} from './impactArt/timeline'
 import {FRACTURE_FRONT} from './fractureFront'
 export {FRACTURE_FRONT} from './fractureFront'
 import {impactOrigins} from './impactOrigin'
-import type {CoolingMaterial} from '../gpu/radiativeCooling'
+import {exposedSurfaceK, radiativeCooling, BASALT_COOLING, type CoolingMaterial} from '../physics/radiativeCooling'
+import {THERMAL_EXPONENTS} from '../physics/radiation'
 export {impactOrigins} from './impactOrigin'
 export type {FragmentOrigin, ImpactOrigins, OriginFragment, OriginParent} from './impactOrigin'
 
@@ -122,28 +123,32 @@ export interface ImpactDebrisOptions {
   cooling?: DebrisCooling
 }
 
-/** What createImpactDebris reads from a cooling curve; `radiativeCooling` (orbcraft/gpu) returns one. */
+/** What createImpactDebris reads from a cooling curve; `radiativeCooling` (orbcraft/physics) returns one. */
 export interface DebrisCoolingCurve {
   at(seconds:number):{surfaceK:number}
   secondsTo(kelvin:number):number
 }
 
-/** A cooling model: `radiativeCooling` of orbcraft/gpu (docs/render-0290.md §5) has this signature. */
+/** A cooling model: `radiativeCooling` of orbcraft/physics (docs/render-0290.md §5) has this signature. */
 export type DebrisCoolingModel = (fragment:{temperatureK:number,radiusM:number,meltFraction?:number,
   material?:Partial<CoolingMaterial>,surface?:'lumped'|'crust'})=>DebrisCoolingCurve
 
 /**
  * Cooling of revealed fragments. The clock of a fragment starts at its reveal time: under the shell its material is
- * still inside the parent, and it radiates once the front has opened it (Doomsday adoption 0.29, §8.1). The host passes
- * the model, normally `radiativeCooling` from orbcraft/gpu (Stefan-Boltzmann with a conductive crust), so the
- * simulation entry does not import the GPU line; curves are tabulated once per quarter octave of radius. `curve`
- * replaces the model with any per-fragment curve.
+ * still inside the parent, and it radiates once the front has opened it (Doomsday adoption 0.29, §8.1). The model is
+ * `radiativeCooling` (orbcraft/physics since 0.31; Stefan-Boltzmann with a conductive crust) unless the host passes
+ * another; curves are tabulated once per quarter octave of radius. `curve` replaces the model with any per-fragment
+ * curve. Curves run in seconds; `secondsPerUnit` converts the debris clock (0.31, docs/sim-0310.md §4).
  */
 export interface DebrisCooling {
-  /** The cooling model, called with each fragment's radius in metres. Give this or `curve`. */
+  /** The cooling model, called with each fragment's radius in metres. Default `radiativeCooling` (0.31) unless `curve`
+   * is given. */
   model?:DebrisCoolingModel
-  /** Metres per length unit of the bodies' radii. Required with `model`. */
+  /** Metres per length unit of the bodies' radii. Required unless `curve` is given. */
   metresPerUnit?:number
+  /** Seconds per unit of the debris clock (`advance`, `sync`, impact times): curves are read at (clock time since the
+   * reveal) × secondsPerUnit, model and `curve` alike. Default 1, the 0.30 behaviour (0.31, docs/sim-0310.md §4). */
+  secondsPerUnit?:number
   /** Temperature when the fragment formed, K. Default 2000. */
   temperatureK?:number
   /** Molten mass fraction when it formed. Default 1. */
@@ -192,6 +197,42 @@ export interface HotFragment {
   /** Radiating surface temperature, K, with the `cooling` option. */
   surfaceK?:number
 }
+/** Options of `fireballs()` (0.31, docs/sim-0310.md §7). Defaults come from the debris' `cooling` option. */
+export interface FireballOptions {
+  /** Interior temperature of the material the front exposes, K. Default `cooling.temperatureK`, else 2000. */
+  temperatureK?:number
+  /** Default `cooling.material`, else basalt. */
+  material?:Partial<CoolingMaterial>
+  /** Seconds per unit of the debris clock. Default `cooling.secondsPerUnit`, else 1. */
+  secondsPerUnit?:number
+  /** Rings the opened cap is integrated over. Default 32. */
+  rings?:number
+}
+
+/**
+ * The glowing opening of one breaking shell as a point light (0.31, docs/sim-0310.md §7). Lengths in the units of the
+ * bodies, positions in the debris' frame; `x, y, z, radius, temperatureK, emissivity` is a `PointLightSource` once
+ * the host makes the centre relative to the receiver.
+ */
+export interface DebrisFireball extends Point {
+  z:number
+  /** Id of the shell's body. */
+  id:number
+  /** Which end of the shell: 1 the contact side (or `tear` axis), -1 the far end of a two-ended `tear`. */
+  end:1|-1
+  /** Radius of the sphere with the opening's projected area seen along `axis`: √(A_proj / π). */
+  radius:number
+  /** Temperature whose Planck radiance at the red primary is the mean over that projected area, K. */
+  temperatureK:number
+  emissivity:number
+  /** Area of the opened cap, L² (π (c R)² for an opening that has reached chord c). */
+  area:number
+  /** Outward unit axis of the opening. */
+  axis:[number,number,number]
+  /** Front chord in radii, 0 to 2 (one end) or √2 (each end of a tear). */
+  chord:number
+}
+
 /** Front position, in chord units, at which a fragment's material is exposed and the fragment takes over from it. */
 const REVEAL = .9, REVEAL_WIDTH = .12
 
@@ -250,11 +291,13 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
   const shells:Shell[]=[]
   const hot=new Map<number,Hot>()
   let now=0
-  const cooling=options.cooling, floorK=cooling?.floorK??DRAPER_POINT_K
+  const cooling=options.cooling, floorK=cooling?.floorK??DRAPER_POINT_K, unitSeconds=cooling?.secondsPerUnit??1
   if(cooling){
-    if(!cooling.curve&&!(cooling.model&&cooling.metresPerUnit!>0&&Number.isFinite(cooling.metresPerUnit)))throw new RangeError('cooling needs a model with metresPerUnit, or a curve')
+    if(!cooling.curve&&!(cooling.metresPerUnit!>0&&Number.isFinite(cooling.metresPerUnit)))throw new RangeError('cooling needs metresPerUnit, or a curve')
     if(!(floorK>0&&Number.isFinite(floorK)))throw new RangeError('cooling.floorK must be positive')
+    if(!(unitSeconds>0&&Number.isFinite(unitSeconds)))throw new RangeError('cooling.secondsPerUnit must be positive')
   }
+  const model=cooling?.model??radiativeCooling
   // Default curves by quarter octave of radius: a curve costs about 1-2 ms, and fragments of one impact share sizes.
   const curves=new Map<number,DebrisCoolingCurve>()
   function curveOf(f:Point&{id:number,radius?:number,mass?:number}):DebrisCoolingCurve|undefined{
@@ -265,7 +308,7 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     const bucket=Math.round(4*Math.log2(metres))
     let c=curves.get(bucket)
     if(!c){
-      c=cooling.model!({temperatureK:cooling.temperatureK??2000,radiusM:2**(bucket/4),meltFraction:cooling.meltFraction??1,
+      c=model({temperatureK:cooling.temperatureK??2000,radiusM:2**(bucket/4),meltFraction:cooling.meltFraction??1,
         material:cooling.material,surface:cooling.surface??'crust'})
       curves.set(bucket,c)
     }
@@ -276,7 +319,8 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     const curve=curveOf(f)
     if(curve){
       const top=curve.at(0).surfaceK
-      h.curve=curve;h.top=top;h.end=top>floorK?curve.secondsTo(floorK):0
+      // `end` is in clock units; with the default secondsPerUnit of 1 the division is exact (the 0.30 values).
+      h.curve=curve;h.top=top;h.end=top>floorK?curve.secondsTo(floorK)/unitSeconds:0
     }
     if(hot.size>=256)hot.delete(hot.keys().next().value!)
     hot.set(f.id,h)
@@ -388,12 +432,53 @@ export function createImpactDebris<T extends Point & {id:number,radius:number,ma
     const open=h.shell?progress(h.shell)*FRACTURE_FRONT-h.chord:Infinity
     const revealAt=revealOf(h),opacity=ease((open-REVEAL)/REVEAL_WIDTH)
     if(h.curve){
-      const surfaceK=h.curve.at(Math.max(0,now-revealAt)).surfaceK
+      const surfaceK=h.curve.at(Math.max(0,now-revealAt)*unitSeconds).surfaceK
       return {opacity,heat:h.power*glowFraction(surfaceK,h.top!,floorK),from:h.from,revealAt,surfaceK}
     }
     return {opacity,heat:h.power*Math.exp(-age/h.cool),from:h.from,revealAt}
   }
-  return {add,tear,advance,sync,draw,fragment,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
+  /**
+   * The openings of the breaking shells as incandescent point lights (0.31, docs/sim-0310.md §7). The front exposes
+   * chord c (in radii) at born + life·c/FRACTURE_FRONT; the material there was inside the body at `temperatureK` and
+   * its surface cools by the crust balance of `exposedSurfaceK` (Carslaw & Jaeger 1959 §2.5) from that moment. The
+   * opened cap (chord up to 2, or up to √2 from each end of a tear, where the two fronts meet) is cut into rings and
+   * seen along its axis: the light has the cap's projected area, the mean red-primary Planck radiance over it, and its
+   * centroid weighted by that radiance. One light per open end; none before the front starts or after the shell ends.
+   */
+  function fireballs(o:FireballOptions={}):DebrisFireball[]{
+    const T0=o.temperatureK??cooling?.temperatureK??2000,material={...BASALT_COOLING,...(o.material??cooling?.material)}
+    const perUnit=o.secondsPerUnit??unitSeconds,rings=o.rings??32
+    if(!(T0>0&&Number.isFinite(T0)&&perUnit>0&&Number.isFinite(perUnit)&&Number.isSafeInteger(rings)&&rings>=1))throw new RangeError('fireballs needs a positive temperature, secondsPerUnit and ring count')
+    const K=THERMAL_EXPONENTS[0],planck=(T:number)=>1/Math.expm1(Math.min(K/T,700))
+    const out:DebrisFireball[]=[]
+    for(const s of shells){
+      const age=now-s.born
+      if(!(age>0&&age<s.life))continue
+      const R=s.body.radius,nl=Math.hypot(s.normal.x,s.normal.y,s.normal.z??0)
+      if(!(R>0&&nl>0))continue
+      const reach=s.ends===2?Math.SQRT2:2,chord=Math.min(age/s.life*FRACTURE_FRONT,reach)
+      const centre=place(s),dc=chord/rings
+      // Per ring: projected area along the axis dA cos θ = 2π R² c (1 − c²/2) dc, radiance at its exposure age.
+      let area=0,projected=0,radiance=0,offset=0
+      for(let k=0;k<rings;k++){
+        const c=(k+.5)*dc,cos=1-c*c/2,dA=2*Math.PI*R*R*c*dc
+        area+=dA
+        if(!(cos>0))continue
+        const exposed=s.born+s.life*c/FRACTURE_FRONT,T=exposedSurfaceK(T0,(now-exposed)*perUnit,material)
+        const p=dA*cos,b=p*planck(T)
+        projected+=p;radiance+=b;offset+=b*R*cos
+      }
+      if(!(projected>0&&radiance>0))continue
+      const temperatureK=K/Math.log1p(projected/radiance),radius=Math.sqrt(projected/Math.PI),along=offset/radiance
+      for(const end of (s.ends===2?[1,-1]:[1]) as (1|-1)[]){
+        const ux=end*s.normal.x/nl,uy=end*s.normal.y/nl,uz=end*(s.normal.z??0)/nl
+        out.push({id:s.body.id,end,x:centre.x+ux*along,y:centre.y+uy*along,z:(centre.z??0)+uz*along,radius,temperatureK,
+          emissivity:material.emissivity,area,axis:[ux,uy,uz],chord})
+      }
+    }
+    return out
+  }
+  return {add,tear,advance,sync,draw,fragment,fireballs,get time(){return now},get active(){return shells.length>0||hot.size>0},clear(){hot.clear();shells.length=0}}
 }
 
 /** Low-opacity single envelope. The local hot core and shock front are handled by the impact overlay. */

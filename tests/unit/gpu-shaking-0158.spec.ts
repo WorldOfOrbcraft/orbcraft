@@ -110,6 +110,8 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
     .toEqual([
       'core/angles.js', 'core/centreIndices.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
       'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'overlays/fieldScale.js', 'physics/contract.js',
+      // 0.31 (docs/sim-0310.md §5): radiative cooling and the Planck radiance moved to physics, pure arithmetic.
+      'physics/radiation.js', 'physics/radiativeCooling.js',
       'simulation/forceGrid.js', 'simulation/fractureFront.js', 'simulation/planetForces/thermalScale.js',
       'terrain/hillshade.js', 'view/viewport.js',
     ])
