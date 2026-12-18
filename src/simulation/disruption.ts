@@ -28,6 +28,16 @@ export interface DisruptionOptions {
    * pair's own bulk density, which raises Q*_RD by (rho / rho_1)^(1/3), 1.7 for rocky planets.
    */
   density?: number
+  /**
+   * Mutual escape speed in L/s, replacing sqrt(2 G M / (R_t + R_p)) for the merge test and the debris speed (0.30,
+   * docs/sim-0300.md §5). For scenes whose gravity is authored rather than G M / r (v_esc ≈ 0 there merges nothing).
+   */
+  escapeSpeed?: number
+  /**
+   * Report the largest remnant as `impact.remnant` (the first fragment) when the outcome singles one out; a collision
+   * stepper then keeps it as a solid body even with `fragments: 'passive'` (docs/sim-0300.md §5). Default false.
+   */
+  remnant?: boolean
 }
 
 export type DisruptionRegime = 'merge' | 'hit-and-run' | 'partial' | 'erosion' | 'supercatastrophic'
@@ -64,7 +74,7 @@ export function disruptionOutcome(gravity: number, m1: number, r1: number, m2: n
   const qHead = cStar * .8 * Math.PI * rho1 * gravity * rc1 * rc1 * ((1 + gamma) ** 2 / (4 * gamma)) ** (2 / (3 * muBar) - 1)
   const threshold = alpha > 0 ? qHead * (mu / muAlpha) ** (2 - 1.5 * muBar) : Infinity
   const specificEnergy = mu * speed * speed / (2 * M)
-  const escapeSpeed = Math.sqrt(2 * gravity * M / (rt + rp))
+  const escapeSpeed = options.escapeSpeed ?? Math.sqrt(2 * gravity * M / (rt + rp))
   const x = specificEnergy / threshold
   const largest = x < SUPER ? 1 - x / 2 : .1 * (x / SUPER) ** ETA
   const base = {specificEnergy, threshold, escapeSpeed, impactParameter: b}
