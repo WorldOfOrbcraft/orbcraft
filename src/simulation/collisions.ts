@@ -16,6 +16,8 @@
 // `passiveIds` (both modes) keep full gravity but take part in no contact, e.g. fragments that must not shatter again.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
+import {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome} from './disruption'
+export {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome, type DisruptionRegime} from './disruption'
 
 export interface OrbitalBody {
   id:number, x:number, y:number, vx:number, vy:number, mass:number, radius:number
@@ -52,6 +54,13 @@ export interface CollisionOptions {
   passiveIds?: readonly number[]
   /** Capture both centres and incoming velocities at swept contact. Off by default, also in predictions. */
   captureContact?: boolean
+  /**
+   * Decide each free contact with the scaling laws of gravity-dominated bodies (disruption.ts, Leinhardt and Stewart
+   * 2012) instead of `splitSpeed` and `merge`: merge below the mutual escape speed, hit-and-run for grazing contacts
+   * under the disruption threshold, otherwise a largest remnant of the predicted mass plus power-law debris. `true`
+   * uses the defaults. Needs `gravity` > 0; without it the speed rules apply. Off by default.
+   */
+  disruption?: boolean | DisruptionOptions
 }
 
 export type OrbitalImpactKind = 'bounce' | 'merge' | 'shatter'
@@ -80,6 +89,8 @@ export interface OrbitalImpact {
   time: number
   /** Surviving id of a merge. */
   merged?: number
+  /** Scaling-law outcome, present when `disruption` decided the contact. */
+  disruption?: DisruptionOutcome
 }
 
 export interface CollisionStep {
@@ -93,6 +104,7 @@ interface Settings {
   gravity: number, soft2: number, restitution: number, splitSpeed: number, minFragments: number, maxFragments: number
   seed: number, merge: boolean, ejecta: number, captureContact: boolean
   fields: readonly OrbitalField[]
+  disruption: DisruptionOptions | null
 }
 
 /** Structure-of-arrays world. Slots never move; merged and shattered bodies are marked dead. `solid` is alive and not
@@ -115,7 +127,12 @@ function settings(o: CollisionOptions = {}): Settings {
   if (!Number.isFinite(seed)) throw new RangeError('seed must be finite')
   if (!(ejecta >= 0 && ejecta <= 1)) throw new RangeError('ejecta must be in 0..1')
   fields.forEach(validOrbitalField)
-  return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact}
+  const disruption = o.disruption === true ? {} : o.disruption ? {...o.disruption} : null
+  if (disruption) for (const key of ['cStar', 'muBar', 'density'] as const) {
+    const v = disruption[key]
+    if (v !== undefined && !(Number.isFinite(v) && v > 0)) throw new RangeError(`disruption.${key} must be positive`)
+  }
+  return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption}
 }
 
 function load(bodies: readonly OrbitalBody[], options?: CollisionOptions): World {
@@ -314,17 +331,20 @@ function impactSeed(seed: number, a: number, b: number, px: number, py: number, 
   return h
 }
 
-function shatter(w: World, s: Settings, i: number, j: number, px: number, py: number, energy: number): OrbitalBody[] {
+/** `plan`: mass shares of a scaling-law outcome (count = its length); `internal`: kinetic energy of the fragments about
+ * their centre of mass (default `ejecta * energy`). The seeded draws are the same with or without a plan. */
+function shatter(w: World, s: Settings, i: number, j: number, px: number, py: number, energy: number, plan?: number[], internal = s.ejecta * energy): OrbitalBody[] {
   const {m, r} = w, M = m[i] + m[j]
   const cx = (m[i] * w.x[i] + m[j] * w.x[j]) / M, cy = (m[i] * w.y[i] + m[j] * w.y[j]) / M
   const cvx = (m[i] * w.vx[i] + m[j] * w.vx[j]) / M, cvy = (m[i] * w.vy[i] + m[j] * w.vy[j]) / M
   const volume = r[i] ** 3 + r[j] ** 3
   const random = mulberry32(impactSeed(s.seed, w.id[i], w.id[j], px, py))
-  const count = s.minFragments + Math.floor(random() * (s.maxFragments - s.minFragments + 1))
+  const drawn = s.minFragments + Math.floor(random() * (s.maxFragments - s.minFragments + 1)), count = plan ? plan.length : drawn
   const share: number[] = [], angle: number[] = [], speed: number[] = [], swirl: number[] = []
   let total = 0
   for (let k = 0; k < count; k++) {
-    share.push(0.4 + random()); total += share[k]
+    const q = 0.4 + random()
+    share.push(plan ? plan[k] : q); total += share[k]
     angle.push(2 * Math.PI * (k + 0.2 * (random() - 0.5)) / count)
     speed.push(0.75 + 0.5 * random()); swirl.push(0.2 * (random() - 0.5))
   }
@@ -347,7 +367,7 @@ function shatter(w: World, s: Settings, i: number, j: number, px: number, py: nu
     ox[k] -= mox / M; oy[k] -= moy / M; ux[k] -= mux / M; uy[k] -= muy / M
     spread += mk * (ux[k] * ux[k] + uy[k] * uy[k])
   }
-  const scale = spread > 0 ? Math.sqrt(2 * s.ejecta * energy / spread) : 0
+  const scale = spread > 0 ? Math.sqrt(2 * internal / spread) : 0
   const fragments: OrbitalBody[] = []
   for (let k = 0; k < count; k++) fragments.push({id: w.nextId++, x: cx + ox[k], y: cy + oy[k],
     vx: cvx + scale * ux[k], vy: cvy + scale * uy[k], mass: M * share[k] / total, radius: radius[k]})
@@ -360,13 +380,13 @@ function shatter(w: World, s: Settings, i: number, j: number, px: number, py: nu
  * Velocities are radial with a seeded swirl about the rotated pole. Mass, radius^3, centre of mass and momentum are kept
  * exactly as in the plane, and the internal kinetic energy equals `ejecta * energy`.
  */
-function shatter3(w: World, s: Settings, i: number, j: number, px: number, py: number, pz: number, energy: number): OrbitalBody[] {
+function shatter3(w: World, s: Settings, i: number, j: number, px: number, py: number, pz: number, energy: number, plan?: number[], internal = s.ejecta * energy): OrbitalBody[] {
   const {m, r, x, y, vx, vy} = w, z = w.z!, vz = w.vz!, M = m[i] + m[j]
   const cx = (m[i] * x[i] + m[j] * x[j]) / M, cy = (m[i] * y[i] + m[j] * y[j]) / M, cz = (m[i] * z[i] + m[j] * z[j]) / M
   const cvx = (m[i] * vx[i] + m[j] * vx[j]) / M, cvy = (m[i] * vy[i] + m[j] * vy[j]) / M, cvz = (m[i] * vz[i] + m[j] * vz[j]) / M
   const volume = r[i] ** 3 + r[j] ** 3
   const random = mulberry32(impactSeed(s.seed, w.id[i], w.id[j], px, py, pz))
-  const count = s.minFragments + Math.floor(random() * (s.maxFragments - s.minFragments + 1))
+  const drawn = s.minFragments + Math.floor(random() * (s.maxFragments - s.minFragments + 1)), count = plan ? plan.length : drawn
   // Random rotation from a uniform unit quaternion (Shoemake).
   const u1 = random(), u2 = 2 * Math.PI * random(), u3 = 2 * Math.PI * random()
   const qa = Math.sqrt(1 - u1), qb = Math.sqrt(u1)
@@ -379,7 +399,8 @@ function shatter3(w: World, s: Settings, i: number, j: number, px: number, py: n
   let total = 0
   const golden = Math.PI * (3 - Math.sqrt(5))
   for (let k = 0; k < count; k++) {
-    share[k] = 0.4 + random(); total += share[k]
+    const q = 0.4 + random()
+    share[k] = plan ? plan[k] : q; total += share[k]
     const h = count > 1 ? 1 - (2 * k + 1) / count : 0, rho = Math.sqrt(1 - h * h), phi = golden * k + 0.3 * (random() - 0.5)
     const lx = rho * Math.cos(phi), ly = rho * Math.sin(phi), lz = h
     const dx = R00 * lx + R01 * ly + R02 * lz, dy = R10 * lx + R11 * ly + R12 * lz, dz = R20 * lx + R21 * ly + R22 * lz
@@ -409,7 +430,7 @@ function shatter3(w: World, s: Settings, i: number, j: number, px: number, py: n
     u[3 * k] -= mux / M; u[3 * k + 1] -= muy / M; u[3 * k + 2] -= muz / M
     spread += mk * (u[3 * k] ** 2 + u[3 * k + 1] ** 2 + u[3 * k + 2] ** 2)
   }
-  const scale = spread > 0 ? Math.sqrt(2 * s.ejecta * energy / spread) : 0
+  const scale = spread > 0 ? Math.sqrt(2 * internal / spread) : 0
   const fragments: OrbitalBody[] = []
   for (let k = 0; k < count; k++) fragments.push({id: w.nextId++,
     x: cx + shell * dir[3 * k] - mox / M, y: cy + shell * dir[3 * k + 1] - moy / M,
@@ -471,13 +492,28 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     if (s.captureContact) impact.incoming = [readBody(w,i), readBody(w,j)]
     impacts.push(impact)
     ver[i]++; ver[j]++
-    if (!anchor && speed > s.splitSpeed) {
+    let action: 'shatter' | 'merge' | 'bounce' = anchor ? 'bounce' : speed > s.splitSpeed ? 'shatter' : s.merge ? 'merge' : 'bounce'
+    let plan: number[] | undefined, internal = s.ejecta * energy
+    if (!anchor && s.disruption && s.gravity > 0) {
+      const out = disruptionOutcome(s.gravity, m[i], r[i], m[j], r[j], speed, normalSpeed, s.disruption)
+      impact.disruption = out
+      if (out.regime === 'hit-and-run') action = 'bounce'
+      else if (out.regime === 'merge' || out.largestFraction >= 1 - 1e-9) action = 'merge'
+      else {
+        action = 'shatter'
+        plan = debrisShares(out.largestFraction, s.maxFragments)
+        // debris leaves at up to about twice the escape speed (Leinhardt and Stewart 2012); the rest of the impact
+        // energy is dissipated as heat in the remnant
+        internal = Math.min(internal, 2 * (1 - out.largestFraction) * M * out.escapeSpeed ** 2)
+      }
+    }
+    if (action === 'shatter') {
       impact.kind = 'shatter'
-      impact.fragments = z ? shatter3(w, s, i, j, px, py, impact.z!, energy) : shatter(w, s, i, j, px, py, energy)
+      impact.fragments = z ? shatter3(w, s, i, j, px, py, impact.z!, energy, plan, internal) : shatter(w, s, i, j, px, py, energy, plan, internal)
       alive[i] = alive[j] = solid[i] = solid[j] = 0
       continue
     }
-    if (!anchor && s.merge) {
+    if (action === 'merge') {
       const keep = m[i] > m[j] || (m[i] === m[j] && w.id[i] < w.id[j]) ? i : j, gone = keep === i ? j : i
       x[keep] = (m[i] * x[i] + m[j] * x[j]) / M; y[keep] = (m[i] * y[i] + m[j] * y[j]) / M
       vx[keep] = (m[i] * vx[i] + m[j] * vx[j]) / M; vy[keep] = (m[i] * vy[i] + m[j] * vy[j]) / M

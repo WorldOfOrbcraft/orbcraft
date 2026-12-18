@@ -4,6 +4,7 @@ import {capRows, cellIndex, clamp, forCap, smoothstep, unitAt, type ForceGrid} f
 import type {FluidLayer} from './fluid'
 import type {PlanetMaterialModel} from './materials'
 import type {SeismicSource} from './seismic'
+import {bandWidthM, elasticLimitMs, impactorForCrater, scaleSources, sourceIntegral} from './seismicSource'
 
 /** Only the wet component containing the impact may supply or receive the initial
  * displacement. Use the cap's bounding window so a tap needs no world-sized queue.
@@ -125,8 +126,14 @@ export function createSurfaceImpact({G, area, M, gAcc, reliefMax, fluid, wet, li
     for (let j = 0; j < cells.length; j++) lift(cells[j], shape[j] + k * far[j])
     forCap(G, lat, lon, rc * 2, (i, d) => addHeat(i, Math.min(1, s) * Math.exp(-((d / rc / .9) ** 2))))
     addBlast(lat, lon, rc, s)
-    const src: SeismicSource[] = []
-    forCap(G, lat, lon, rc * 1.5, (i, d) => src.push({i, atS: 0, dv: 1.5 * Math.min(s, 4) * Math.exp(-((d / rc) ** 2))}))
-    shakeSources(src)
+    // seismic ring: 1e-4 of the impactor's kinetic energy, radiated from the transient crater (seismicSource.ts)
+    if (M.seismicSpeedMs > 0) {
+      const medium = {density: M.crustDensityKgM3, speedMs: M.seismicSpeedMs}
+      const hit = impactorForCrater(D, gAcc, R, M.crustDensityKgM3, Dt)
+      // the source is widened to the reference band (bandWidthM), so its far field does not depend on the grid
+      const re = Math.max(Math.hypot(r * s ** (1 / 3.4), bandWidthM(medium) / R), .75 * Math.max(dLat, dLon) * RAD), src: SeismicSource[] = []
+      forCap(G, lat, lon, re * 2, (i, d) => src.push({i, atS: 0, dv: Math.exp(-((d / re) ** 2))}))
+      shakeSources(scaleSources(src, sourceIntegral(medium, hit.seismicJ, Math.PI * (hit.transientM / 2) ** 2), area, W, elasticLimitMs(medium, M.strengthPa)))
+    }
   }
 }

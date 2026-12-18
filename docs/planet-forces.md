@@ -53,7 +53,7 @@ forces.heightDelta / wave / water / windEast / windNorth / heat / shake   // Flo
 | `water` | m, liquid column thickness (sea, flooded land, crater lake, lava; the weather layer on gas or star) | 0 on dry land, ocean depth at sea | Wet mask (`water > 0.01`) and inundation tint |
 | `windEast`, `windNorth` | m/s, near-surface wind | Storms 40–90, acoustic component limited to 0.6 times local wave speed, thermal low ≤ 40 | [Cloud motion](surface-transport.md) and surface roughness |
 | `heat` | Surface temperature excess in units of `heatScaleK` (1 = fresh melt). Negative values: a sea cooled below normal | Melt 1, warm sea anomaly 0.002–0.01 | Emissive ramp over 0.05; use `heat * heatScaleK` for kelvin |
-| `shake` | Ground velocity of seismic waves ÷ 1 m/s, clipped to 0..1 | 0.1–1 near a quake, falling off with Q | Perturb the terrain normal using gradients |
+| `shake` | Ground velocity of seismic waves ÷ 1 m/s, clipped to 0..1 | Up to 1 near a great quake or large impact; ~10⁻³ at 40° from Mw 8.5 | Perturb the terrain normal; a log ramp keeps far waves visible |
 
 `PlanetForces` also exposes:
 
@@ -117,14 +117,14 @@ The crater diameter is D = 2·R·r·strength^(1/3.4). Its shape follows the crat
   - The cavity has radius 0.8 times the crater radius. Inside it, removal tapers as `(1 − u²)²`, where `u` is distance divided by the cavity radius. The maximum local displacement is the lesser of water depth and a quarter of the crater diameter.
   - Water moves into an annulus around 1.5 cavity radii, weighted by spherical area and receiving depth. A local four-connected flood fill across the longitude seam restricts the impulse to the same wet basin. The smaller of displaced and receiving volumes determines the actual exchange. An isolated cell keeps its column. Subsequent run-up can flood dry land through the shallow-water solver.
   - The cavity profile and receiver limit are modelling choices. This scheme conserves water volume and omits airborne spray and vapour mass loss. See `tests/unit/planet-splash.spec.ts`.
-- **Side effects**: melt heat, a [spherical pressure transient](surface-sources.md#pressure-on-a-sphere) and seismic sources.
+- **Side effects**: melt heat, a [spherical pressure transient](surface-sources.md#pressure-on-a-sphere) and seismic sources. The seismic ring radiates 10⁻⁴ of the impactor's kinetic energy, inverted from the crater with the scaling of Collins et al. (2005) ([seismic sources](sim-realism-0280.md#1-seismic-sources-did-not-scale-with-the-event)).
 - **On gas and star bodies** an impact opens a cavity in the fluid layer and leaves a hot plume. No terrain is formed, so there is never a permanent crater.
 
 ### rift
 
 - A graben up to 1.8 km·strength deep (≤ 0.5 σ/(ρg)) along a great-circle segment.
 - The half-width is max(0.08·half-length, 1.3 cells), and the shoulders rise to a quarter of the depth.
-- Heat and seismic sources lie along the axis.
+- Heat and seismic sources lie along the axis. The opening ruptures a normal fault with slip 3×10⁻⁵ L, and its radiated energy is M₀/(2×10⁴).
 - A trough cut below sea level floods through the wet/dry front. Water reaches it only by flowing in, so a rift across a continent fills from the coast and then carries waves between the two oceans.
 
 ### tsunami
@@ -175,6 +175,7 @@ The crater diameter is D = 2·R·r·strength^(1/3.4). Its shape follows the crat
 - The hanging wall rises by up to 0.4 D and the footwall subsides by up to 0.2 D, across a deformation width of min(0.25 half-length, 250 km).
 - The water column moves with its bed. Seafloor uplift therefore lifts the sea by the same amount, and that bump becomes the tsunami.
 - The rupture starts at the back end and runs toward the bearing at 0.9 of the wave speed. This gives directivity: the ground shakes harder ahead of the rupture.
+- The shaking radiates M₀/(2×10⁴), where M₀ = μ L W D and W = min(L/2, 193 km) for a 15° megathrust. A 500 km rupture is Mw 9.1.
 - On gas and star bodies a quake is a zero-volume dipole in the fluid layer.
 
 Additional kinds are welcome. Keep `PlanetForceEvent` unchanged and handle the new kind in `apply`.
@@ -216,6 +217,7 @@ Additional kinds are welcome. Keep `PlanetForceEvent` unchanged and handle the n
 - The equation is w_tt + 2γw_t = c²∇²w, with γ = π·0.01 Hz / Q.
 - c is the material's Rayleigh speed: rock 3.5 km/s, ice 1.7 km/s.
 - `shake` is |w_t| ÷ 1 m/s. The field resets to exactly 0 once every point is below 10⁻⁴ m/s.
+- Source strength comes from the event's radiated energy. Each source spreads over at least half the 100 s wavelength and is capped at the elastic limit σ/(ρc). The uniform degree-0 part, which has no restoring force, is removed after each injection. See [seismic sources](sim-realism-0280.md#1-seismic-sources-did-not-scale-with-the-event).
 
 ### Heat
 

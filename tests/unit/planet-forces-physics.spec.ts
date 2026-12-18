@@ -194,20 +194,23 @@ test('crater depth follows gravity and material: deeper under weak gravity, capp
 })
 
 test('seismic waves run at the material speed, from the fault toward its rupture, and die out', () => {
-  const front = (material: 'ocean' | 'ice', fps: number) => {
+  const reachAt = (material: 'ocean' | 'ice', fps: number, seconds: number) => {
     const f = createPlanetForces({width: 256, height: 128, material, elevation: new Float32Array(256 * 128).fill(100)})
     f.apply({kind: 'impact', lon: 0, lat: 0, radiusDeg: 2, strength: 1})
-    run(f, .6, fps)
+    run(f, seconds, fps)
     // outermost cell along the equator where the ground moves faster than 2 % of the peak
     let peak = 0, reach = 0
     for (let x = 128; x < 256; x++) peak = Math.max(peak, f.shake[64 * 256 + x])
     for (let x = 128; x < 256; x++) if (f.shake[64 * 256 + x] > .02 * peak) reach = lonOf(f, x)
     return reach
   }
+  // the front's advance between 0.3 s and 0.6 s, so the width of the source (at least half the reference wavelength,
+  // see seismicSource.ts) does not count as distance travelled
+  const front = (material: 'ocean' | 'ice', fps: number) => reachAt(material, fps, .6) - reachAt(material, fps, .3)
   const rock = front('ocean', 30), ice = front('ice', 30)
-  expect(rock).toBeGreaterThan(.6 * 28 * .6); expect(rock).toBeLessThan(1.3 * 28 * .6) // 28 deg/s for 3.5 km/s
+  expect(rock).toBeGreaterThan(.6 * 28 * .3); expect(rock).toBeLessThan(1.3 * 28 * .3) // 28 deg/s for 3.5 km/s
   expect(ice / rock).toBeGreaterThan(1700 / 3500 - .15); expect(ice / rock).toBeLessThan(1700 / 3500 + .2)
-  expect(Math.abs(front('ocean', 10) - rock)).toBeLessThan(4)
+  expect(Math.abs(front('ocean', 10) - rock)).toBeLessThan(3)
   // directivity: a rupture running east sends stronger shaking east than west
   const f = createPlanetForces({width: 256, height: 128, elevation: new Float32Array(256 * 128).fill(100)})
   f.apply({kind: 'quake', lon: 0, lat: 0, radiusDeg: 15, strength: 1, bearingDeg: 90})
