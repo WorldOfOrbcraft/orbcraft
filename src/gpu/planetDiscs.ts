@@ -1,5 +1,10 @@
 import {bindEclipse, type EclipseField} from './eclipse'
+import {bindPointLights, type PointLightField} from './pointLights'
+import type {LogFieldScale} from '../overlays/fieldScale'
+export {SHAKE_LOG_SCALE, logFieldScale, logFieldValue, logFieldTicks, logFieldGLSL, type LogFieldScale} from '../overlays/fieldScale'
 export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBody, type DistantSun} from './eclipse'
+export {createPointLights, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightSource} from './pointLights'
+export {radiativeCooling, BASALT_COOLING, STEFAN_BOLTZMANN, type CoolingCurve, type CoolingFragment, type CoolingMaterial, type CoolingState} from './radiativeCooling'
 import type {SphereLens} from '../simulation/impactCamera'
 import type {SurfaceImageSource} from './surfaceImage'
 import {createRingBands} from './discs/ringBands'
@@ -63,7 +68,9 @@ export interface PlanetDisc {
   /** Observer latitude in radians. Positive values show the north pole. Nonzero values imply natural shading. */
   pitch?: number
   /** Body-fixed, illustrative surface disturbance. Implies the natural material. */
-  field?: {forces: ForceFrame, mode: ForceMaterial, seconds: number}
+  field?: {forces: ForceFrame, mode: ForceMaterial, seconds: number,
+    /** Shade ground motion on a logarithmic scale, e.g. `SHAKE_LOG_SCALE` (0.29, docs/render-0290.md §3). Default linear. */
+    shake?: LogFieldScale}
   biome: 'ocean' | 'ice' | 'magma' | 'forest' | 'desert' | 'metal' | 'gas' | 'crystal'
   color: string
   accent: string
@@ -76,6 +83,12 @@ export interface PlanetDisc {
   light?: [number, number, number]
   /** Optional foreground shadows for natural discs. Same view axes as light. */
   eclipse?: EclipseField
+  /**
+   * Incandescent sources lighting the disc, e.g. an impact fireball (`createPointLights`, same view axes as light and
+   * eclipse, disc radius as the receiver radius; docs/render-0290.md §4). Implies natural shading; also drawn by the
+   * Canvas fallback.
+   */
+  pointLights?: PointLightField
   opacity?: number
   /** Short-lived contact-front animation. Direction points from centre toward the hit, +y up, +z toward camera. */
   fracture?: {direction:readonly [number,number,number],progress:number}
@@ -129,7 +142,7 @@ function unitLight(light: readonly [number,number,number] | undefined) {
 }
 
 function naturalOf(disc: PlanetDisc) {
-  return Boolean(disc.natural || disc.eclipse || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch)
+  return Boolean(disc.natural || disc.eclipse || disc.pointLights || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch)
 }
 
 function materialKey(disc: PlanetDisc) {
@@ -449,9 +462,9 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         const pitch = shortRange(disc.pitch, 0, -Math.PI/2, Math.PI/2)
         if (variant & 2) gl.uniform2f(uniforms.uPitch, Math.cos(pitch), Math.sin(pitch))
         if (variant & 4 && disc.field) {
-          const {forces, mode, seconds} = disc.field
+          const {forces, mode, seconds, shake} = disc.field
           surface ??= createForceFieldBinding(gl)
-          const bound = surface.bind(program, forces, mode, seconds % 62832)
+          const bound = surface.bind(program, forces, mode, seconds % 62832, shake)
           if (!bound && requireFields) {
             incomplete = true
             continue
@@ -482,7 +495,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         gl.uniform3f(uniforms.uAccent, ...rgb(disc.accent, 0xa9e7f2))
         gl.uniform3f(uniforms.uShadow, ...rgb(disc.shadow, 0x09131f))
         gl.uniform3f(uniforms.uLight, ...unitLight(disc.light))
-        if (variant & 2) bindEclipse(gl,uniforms,disc.eclipse)
+        if (variant & 2) {bindEclipse(gl,uniforms,disc.eclipse); bindPointLights(gl,uniforms,disc.pointLights)}
         gl.uniform3f(uniforms.uOptions, atmosphere, opacity, Number(Boolean(rings)))
         gl.uniform1i(uniforms.uBiome, Math.max(0, biomes.indexOf(biome)))
         if (variant & 2) gl.uniform1f(uniforms.uEmissive, disc.emissive ? 1 : 0)

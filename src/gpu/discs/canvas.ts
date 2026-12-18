@@ -1,4 +1,5 @@
 import {eclipseVisibility} from '../eclipse'
+import {addPointIrradiance} from '../pointLights'
 import {CLOUD_HEIGHT_RATIO} from '../cloudImage'
 // Canvas2D fallback for planet discs (docs/disc-canvas.md): the same PlanetDisc input as createPlanetDiscs, drawn
 // without WebGL. Geometry is the GPU program's: a screen point p = ((x - cx) / r, (cy - y) / r) on the visible
@@ -598,6 +599,7 @@ function skyCover(layer:ImageData, x:number,y:number,z:number, ray:number[], eye
 }
 const surface = new Float64Array(MAP_STRIDE), layerAcc = new Float64Array(STROKE_STRIDE)
 const lit = new Float64Array(3)
+const pointRgb = new Float64Array(3)
 
 /** Biome specular weight and roughness for dry ground; water raises one and lowers the other. */
 const dryGloss = [[.03, .75], [.22, .4], [.06, .55], [.03, .75], [.04, .8], [.12, .5], [.015, .9], [.55, .26]]
@@ -894,6 +896,13 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           if(disc.eclipse&&facing>-.1){
             const visible=lens?eclipseVisibility(disc.eclipse,sample.viewX,sample.viewY,sample.viewZ):eclipseVisibility(disc.eclipse,vx,vy,vz)
             for(let k=0;k<3;k++)lit[k]*=.015+.985*visible
+          }
+          if(disc.pointLights){
+            // With a lens the material normal is in world axes; the eclipse axes take the smooth view normal.
+            pointRgb[0]=pointRgb[1]=pointRgb[2]=0
+            if(lens)addPointIrradiance(disc.pointLights,sample.viewX,sample.viewY,sample.viewZ,sample.viewX,sample.viewY,sample.viewZ,pointRgb,disc.eclipse)
+            else addPointIrradiance(disc.pointLights,vx,vy,vz,Nx,Ny,Nz,pointRgb,disc.eclipse)
+            lit[0]+=r0*1.1*pointRgb[0]; lit[1]+=g0*1.1*pointRgb[1]; lit[2]+=b0*1.1*pointRgb[2]
           }
           if (biome === 7 && glow < .5) for (let c = 0; c < 3; c++) lit[c] += accentLin[c] * glow * .9
           else if (glow > 0) lavaAdd(glow * (biome === 2 ? .88 + .12 * Math.sin(time * 1.6 + lon * 7 + lat * 5) : 1), accentLin)

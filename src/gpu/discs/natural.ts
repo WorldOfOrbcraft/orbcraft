@@ -1,4 +1,5 @@
 import {eclipseGLSL} from '../eclipse'
+import {pointLightGLSL} from '../pointLights'
 import {globeSampler} from '../globeSampler'
 import {cloudImageGLSL} from '../cloudImage'
 import {ringSampling, ringLighting} from '../ringProfile'
@@ -509,6 +510,8 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       if (uOptions.z > .5) lit *= ringShadow(view, light);
       // Attenuate reflected light. Keep thermal emission and force effects independent.
       if (ocCasterCount>0 && facing>-.1) lit *= .015+.985*ocVisibility(view);
+      // Incandescent point lights (0.29): Lambert on the relief normal, white Lambert radiance 1.1 as for the sun.
+      if (ocPointCount>0) lit += base * 1.1 * ocPointIrradiance(view, normal);
       // Crystal seams glow in the accent color; lava (biome or brush) uses the heat ramp.
       lit += uBiome == 7 && glow < .5 ? toLinear(uAccent) * glow * .9 : lavaRamp(glow);
     }
@@ -522,7 +525,7 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
 `
 
 const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string) =>
-  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + globeSampler('discRelief') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped)
+  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped)
 
 /** Full material or the opaque image path. Neither includes the preview's material code. */
 export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false) =>
