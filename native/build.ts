@@ -16,6 +16,10 @@ import {hashBytes, hashSources} from './stamp'
 
 const folder = 'native/compute'
 const small = new Set(['hex', 'contours'])
+// 0.30: crates built with WebAssembly SIMD (simd128). Their lane code sits behind cfg(target_feature = "simd128") and
+// repeats the scalar operations bit for bit; a host without SIMD fails to compile the module, so every crate here
+// needs a TypeScript fallback that gives the same bytes (surface: `surfacePainter`).
+const simd = new Set(['surface'])
 const modules = (path: string) => [...readFileSync(path, 'utf8').matchAll(/^mod (\w+);/gm)].map(m => `${folder}/${m[1]}.rs`)
 const files = readdirSync(folder).filter(file => file.endsWith('.rs')).map(file => `${folder}/${file}`)
 const included = new Set(files.flatMap(modules))
@@ -24,6 +28,15 @@ const crates = files.filter(file => !included.has(file)).map(file => file.slice(
 const compile = process.argv[2] === 'build'
 const only = process.argv.slice(3)
 const temp = compile ? mkdtempSync(join(tmpdir(), 'orbcraft-wasm-')) : null
+// 0.30: with the rust-src component installed, rustc writes the local path of the standard library's sources into
+// panic locations instead of /rustc/<commit>; map it back, so that a build is the same bytes with or without it.
+const remap = compile ? (() => {
+  const sysroot = execFileSync('rustc', ['--print', 'sysroot'], {encoding: 'utf8'}).trim()
+  const commit = /commit-hash: (\w+)/.exec(execFileSync('rustc', ['-vV'], {encoding: 'utf8'}))?.[1]
+  if (!commit) return []
+  return [sysroot + '/lib/rustlib/src/rust', sysroot + (process.platform === 'win32' ? '\\' : '/') + 'lib/rustlib/src/rust']
+    .flatMap(from => ['--remap-path-prefix', `${from}=/rustc/${commit}`])
+})() : []
 try {
   for (const name of crates) {
     const src = `${folder}/${name}.rs`, out = `src/native/${name}Binary.ts`
@@ -31,7 +44,8 @@ try {
     if (temp && (!only.length || only.includes(name))) {
       const file = join(temp, name + '.wasm')
       execFileSync('rustc', ['--edition=2021', '--crate-type', 'cdylib', '--target', 'wasm32-unknown-unknown',
-        '-C', small.has(name) ? 'opt-level=s' : 'opt-level=3', '-C', 'panic=abort', '-C', 'strip=symbols', src, '-o', file], {stdio: 'inherit'})
+        '-C', small.has(name) ? 'opt-level=s' : 'opt-level=3', '-C', 'panic=abort', '-C', 'strip=symbols',
+        ...simd.has(name) ? ['-C', 'target-feature=+simd128'] : [], ...remap, src, '-o', file], {stdio: 'inherit'})
       const data = readFileSync(file)
       writeFileSync(out, `// Built from ${src} by bun run build:kernels\n// ${digest} ${hashBytes(data)}\nexport default '${data.toString('base64')}'\n`)
     }
