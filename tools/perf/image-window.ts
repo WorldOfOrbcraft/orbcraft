@@ -1,4 +1,6 @@
 // rtk proxy bun tools/perf/image-window.ts [path/to/previous/imageWindow.ts]
+// The baseline runs twice: uninterrupted (`reference`) and with the default 4 ms slices (`baselineSliced`), which is
+// the like-for-like comparison with `sliced`.
 // An in-memory EPSG:4326 seam crossing. No server, imagery downloads or persistent browser profile.
 import {chromium} from 'playwright'
 import type {ImageWindowLoader, ImageWindowLoaderOptions} from '../../src/data/imageWindow'
@@ -41,9 +43,11 @@ try {
     }
     const a = ref.createImageWindowLoader(source, {...options, budgetMs: Infinity})
     const b = api.createImageWindowLoader(source, options)
+    const c = ref.createImageWindowLoader(source, options)
     const frame = () => new Promise<number>(resolve => requestAnimationFrame(resolve))
     const expected = await a.load(request)
     await b.load(request)
+    await c.load(request)
     if (!expected.coverage || !expected.pixels.length) throw Error('Empty reference')
     async function timed(loader: ImageWindowLoader) {
       await frame()
@@ -65,10 +69,11 @@ try {
         !expected.pixels.every((v, i) => v === result.pixels[i])) throw Error('Coverage or RGBA mismatch')
       return {ms: +ms.toFixed(1), framesDuringWork: count - 1, maxGapMs: +gap.toFixed(1)}
     }
-    const reference = [], sliced = []
-    for (let i = 0; i < 5; i++) {
+    const reference = [], sliced = [], baselineSliced = []
+    for (let i = 0; i < 9; i++) {
       if (i % 2) sliced.push(await timed(b))
       reference.push(await timed(a))
+      baselineSliced.push(await timed(c))
       if (!(i % 2)) sliced.push(await timed(b))
     }
     await frame()
@@ -79,10 +84,16 @@ try {
     if (await task !== reason) throw Error('Cancellation lost')
     const cancelledMs = +(performance.now() - start).toFixed(1)
     const resumed = await timed(b)
-    if (reads !== 2 * tiles.length) throw Error('Unexpected read after warm-up')
+    if (reads !== 3 * tiles.length) throw Error('Unexpected read after warm-up')
     a.dispose()
     b.dispose()
-    return {tiles: tiles.length, reads, reference, sliced, cancelledMs, resumed}
+    c.dispose()
+    const stat = (runs: {ms: number}[]) => {
+      const s = runs.map(r => r.ms).sort((p, q) => p - q)
+      return {median: s[s.length >> 1], p95: s[Math.min(s.length - 1, Math.ceil(s.length * 0.95) - 1)]}
+    }
+    return {tiles: tiles.length, reads, summary: {reference: stat(reference), baselineSliced: stat(baselineSliced), sliced: stat(sliced)},
+      reference, baselineSliced, sliced, cancelledMs, resumed}
   }, {current, previous, random})
   console.log(JSON.stringify({chromium: browser.version(), baseline: process.argv[2] ?? 'uninterrupted', ...result}))
 } finally {

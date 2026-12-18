@@ -2,6 +2,7 @@ import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
 import {createProjection, invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
+import {projectedRows} from './projectedRows'
 
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
 type PixelVisitor = (offset: number, point: LonLat) => void
@@ -16,9 +17,24 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
     (kind==='natural-earth'||kind==='equal-earth'||kind==='equirectangular')
     ? createProjection(kind,{longitude:0,latitude:0,zoom:frame.camera.zoom},frame.viewport) : undefined
   const centre=frame.viewport.width/2
+  // Interior pixels of these maps: the Newton solve once per row, bit-identical to projection.invert (projectedRows).
+  const rows = rowMap && frame.camera ? projectedRows(projection, kind, frame.camera) : undefined
+  const probeX = (Math.floor(frame.width / 2) + .5) * frame.viewport.width / frame.width
+  const rowPoint: LonLat = [0, 0]
   const pixel: Pixel = [0,0]
+  // Outside the outline of the whole map nothing can pass invertPoint: every visible point projects inside it, and
+  // the round trip must land within 0.1 px. Rows more than 1 px above or below the pole lines and pixels more than
+  // 2 px beyond the outline at their row are skipped (the outline's slope stays below 2 px per px on these maps).
+  let top = Number.NEGATIVE_INFINITY, bottom = Number.POSITIVE_INFINITY
+  if (rowMap) {
+    const north = rowMap([0, 90]), south = rowMap([0, -90])
+    if (north && south && Number.isFinite(north[1]) && Number.isFinite(south[1])) {
+      top = Math.min(north[1], south[1]) - 1; bottom = Math.max(north[1], south[1]) + 1
+    }
+  }
   for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
+    if (pixel[1] < top || pixel[1] > bottom) continue
     let interior=0
     if(rowMap?.invert){
       const middle=rowMap.invert([centre,pixel[1]])
@@ -27,9 +43,20 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
         if(edge && Math.abs(edge[1]-pixel[1])<1e-6) interior=edge[0]-centre-.5
       }
     }
+    const row = interior > 0 && rows ? rows(pixel[1], probeX) : undefined
+    const beyond = interior > 0 ? interior + 2.5 : Number.POSITIVE_INFINITY
     for (let x = 0; x < frame.width; x++) {
       pixel[0] = (x + .5) * frame.viewport.width / frame.width
-      if(Math.abs(pixel[0]-centre)<interior){
+      if (Math.abs(pixel[0]-centre) > beyond) continue
+      if(row && Math.abs(pixel[0]-centre)<interior){
+        // The visitor borrows the point for this call only, as with the cached lookup.
+        row.invert(pixel[0], rowPoint)
+        if(Number.isFinite(rowPoint[0]) && Math.abs(rowPoint[1])<89.99){
+          rowPoint[0]=wrapLongitude(rowPoint[0])
+          visit((y*frame.width+x)*4,rowPoint)
+          continue
+        }
+      } else if(Math.abs(pixel[0]-centre)<interior){
         const p=projection.invert!(pixel)
         if(p && Number.isFinite(p[0]) && Math.abs(p[1])<89.99){
           p[0]=wrapLongitude(p[0])
