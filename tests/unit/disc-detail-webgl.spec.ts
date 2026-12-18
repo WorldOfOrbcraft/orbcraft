@@ -12,7 +12,7 @@ test('natural detail is filtered by an analytic footprint, bounded, and keeps th
     // The footprint is set before the material samples anything, from the sphere projection: no screen
     // derivatives, so it holds inside branches and in software rasterizers.
     // The surface camera uses the projected radius at the ray hit; orthographic retains the disc radius.
-    expect(source).toContain('float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depth) : uDisc.z;')
+    expect(source).toContain('float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depthView) : uDisc.z;')
     expect(source).toContain('ndSetFootprint(localScale, depth);')
     expect(source.indexOf('ndSetFootprint(localScale')).toBeLessThan(source.indexOf('naturalMaterial(sampleAt'))
     // Only the registered colour, cloud and slope samplers take screen derivatives, to

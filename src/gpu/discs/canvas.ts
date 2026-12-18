@@ -18,7 +18,7 @@ import {checkDiscRelief} from './relief'
 import {checkSurfaceImage, type SurfaceImageSource} from '../surfaceImage'
 import {waterMaskFits, type DiscWaterMask} from './waterMask'
 import {emptySample, sampleLens, sphereBounds} from './lens'
-import {frameOf, type Frame} from './coordinates'
+import {frameOf, tidalMatricesOnPlanetDisc, type Frame} from './coordinates'
 export {projectOnPlanetDisc,locateOnPlanetDisc} from './coordinates'
 import {RAD} from '../../core/angles'
 import {clamp, mix, sampleChannel, sampleGrid, smooth} from './canvasSample'
@@ -26,7 +26,6 @@ import {discNoiseOffset, discNoiseSeed, fbm, lattice, noise, terranLevel, gpuTer
 import {fieldLight, fieldOf, fieldSurface, sampleField, type FieldState} from './forceCanvas'
 import type {PlanetDisc, PlanetDiscStroke} from '../planetDiscs'
 import {StrokeHistory, rgb, strokeAngle, strokeBatch, strokeModes, strokeRect} from './strokes'
-import {tidalMatrices} from '../tide'
 import {FRACTURE_FRONT} from '../../simulation/fractureFront'
 
 export interface PlanetCanvasOptions {
@@ -700,8 +699,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
   const tileCount = new Uint8Array(liveCount ? tilesX * tilesY : 0)
   const tileList = new Uint8Array(liveCount ? tilesX * tilesY * strokeBatch : 0)
   // Every live stroke is tested per sample under a lens or a tidal figure, whose outlines the tiles do not follow.
-  let figure: ReturnType<typeof tidalMatrices> | undefined
-  try {figure = disc.tide && tidalMatrices(disc.tide)} catch {figure = undefined}
+  const figure = tidalMatricesOnPlanetDisc(disc)
   const allStrokes = !!lens || !!figure
   for (let s = 0; !allStrokes && s < liveCount; s++) {
     const o = s * 9, sinA = Math.sqrt(Math.max(0, 1 - live[o + 3] * live[o + 3]))
