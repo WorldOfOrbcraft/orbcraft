@@ -92,5 +92,3 @@ export function createLocalModel(recipe: LocalModelRecipe, seed: number, quality
   }})
 }
 
-/** @deprecated 0.27.0: renamed `createLocalModel` (same implementation). Removed in 0.28. */
-export const createStellarisGeometry = createLocalModel

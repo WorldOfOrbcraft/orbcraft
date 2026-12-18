@@ -10,7 +10,3 @@ export interface StellarObjectRecipe {
   color: string
 }
 
-/** @deprecated 0.27.0: renamed `LocalModelRecipe`. Removed in 0.28. */
-export type StellarisGeometryRecipe = LocalModelRecipe
-/** @deprecated 0.27.0: renamed `StellarObjectRecipe`. Removed in 0.28. */
-export type StellarisStellarRecipe = StellarObjectRecipe

@@ -122,7 +122,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 **运行时**
 
-`applyCamera`、`coxMunkAlpha`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）、`createStellarObject`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
+`applyCamera`、`coxMunkAlpha`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarObject`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
 
 `unitPosition`
 
@@ -174,7 +174,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 **运行时**
 
-`createLocalModel`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）
+`createLocalModel`
 
 **仅类型**
 
