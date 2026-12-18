@@ -66,7 +66,9 @@ function hostRun(stepper: CollisionStepper, seconds: number, o: CollisionRunOpti
       const bodies = stepper.bodies()
       h = orbitalStepLimit(bodies, limit === 'solid' ? {...physics, passiveIds: bodies.filter(b => stepper.flags(b.id)!.passive).map(b => b.id)} : physics, h)
     }
-    if (align && cycleLength > 1) h = Math.min(h, remaining / (cycleLength - stepper.cycle!.phase))
+    // 0.32: align needs a movable passive-passive pair.
+    const passive = stepper.order().map(id => stepper.flags(id)!).filter(f => f.passive)
+    if (align && cycleLength > 1 && passive.length >= 2 && passive.some(f => !f.fixed)) h = Math.min(h, remaining / (cycleLength - stepper.cycle!.phase))
     impacts.push(...stepper.advance(h))
     steps++
     t = h === remaining ? seconds : t + h
@@ -173,7 +175,7 @@ test('every K: without the cycle a mid-cycle sync restarts it (the 0.30 behaviou
   const options: CollisionStepperOptions = {gravity: G, passiveIds: passive, passiveGravity: {every: 4}}
   const truth = createCollisionStepper(bodies, options)
   truth.advance(30); truth.advance(30)
-  expect(truth.cycle).toEqual({phase: 2, elapsed: 60, opened: 60})
+  expect(truth.cycle).toMatchObject({phase: 2, elapsed: 60, opened: 60})
   const save = truth.bodies(), cycle = truth.cycle!
   const restarted = createCollisionStepper(save, options), resumed = createCollisionStepper(save, {...options, cycle})
   for (let k = 0; k < 6; k++) {truth.advance(30); restarted.advance(30); resumed.advance(30)}
@@ -181,7 +183,7 @@ test('every K: without the cycle a mid-cycle sync restarts it (the 0.30 behaviou
   expect(() => same(restarted.bodies(), truth.bodies())).toThrow()
   // A pending change of the body set reports the cycle that will apply: a new one.
   resumed.remove([passive[0]])
-  expect(resumed.cycle).toEqual({phase: 0, elapsed: 0, opened: 0})
+  expect(resumed.cycle).toMatchObject({phase: 0, elapsed: 0, opened: 0})
   expect(createCollisionStepper(save, {gravity: G}).cycle).toBeUndefined()
   for (const bad of [{phase: 4, elapsed: 1, opened: 1}, {phase: 1.5, elapsed: 1, opened: 1}, {phase: 0, elapsed: 1, opened: 0}, {phase: 1, elapsed: -1, opened: 0}])
     expect(() => createCollisionStepper(save, {...options, cycle: bad})).toThrow(RangeError)

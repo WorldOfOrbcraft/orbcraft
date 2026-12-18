@@ -109,9 +109,11 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect([...reachable].map(named).filter(path => !path.startsWith('gpu') && !path.endsWith('_rolldown_dynamic_import_helper.js')).sort())
     .toEqual([
       'core/angles.js', 'core/centreIndices.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
-      'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'overlays/fieldScale.js', 'physics/contract.js',
+      'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'overlays/fieldScale.js',
+      // 0.32: radiative cooling is the `./physics/radiative-cooling` entry, so its chunk carries the entry's name.
+      'physics-radiative-cooling.js', 'physics/contract.js',
       // 0.31 (docs/sim-0310.md §5): radiative cooling and the Planck radiance moved to physics, pure arithmetic.
-      'physics/radiation.js', 'physics/radiativeCooling.js',
+      'physics/radiation.js',
       'simulation/forceGrid.js', 'simulation/fractureFront.js', 'simulation/planetForces/thermalScale.js',
       'terrain/hillshade.js', 'view/viewport.js',
     ])
