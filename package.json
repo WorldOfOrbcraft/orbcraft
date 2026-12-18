@@ -530,6 +530,18 @@
       "types": "./dist/types/physics/index.d.ts",
       "import": "./dist/physics.js"
     },
+    "./physics/tide": {
+      "types": "./dist/types/physics/tide.d.ts",
+      "import": "./dist/physics-tide.js"
+    },
+    "./physics/radiative-cooling": {
+      "types": "./dist/types/physics/radiativeCooling.d.ts",
+      "import": "./dist/physics-radiative-cooling.js"
+    },
+    "./physics/shock-plume": {
+      "types": "./dist/types/physics/shockPlume.d.ts",
+      "import": "./dist/physics-shock-plume.js"
+    },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
       "import": "./dist/simulation.js"
