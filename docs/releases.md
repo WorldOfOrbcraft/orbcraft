@@ -6,7 +6,7 @@
 
 ### 0.32.0
 
-草稿。本节只列 sim 线（Doomsday 接入 0.31 时提出的库需求）。新选项默认关闭，不传时与 0.31.0 的输出一致，例外见下文的 `align` 和 `cycle.state`。
+三条工作线在 `next` 上从 0.31.0 合并（sim、gpu、view/tools），来源是 Doomsday 接入 0.31 时提出的库需求和上一轮的遗留项。新选项默认关闭，不传时与 0.31.0 的输出一致，例外见下文的 `align` 和 `cycle.state`。
 
 - **模拟**：
   - `run(seconds, {watch: {pairs, ids, distance}})`：某个子步结束时被监视的一对天体进入距离阈值，就在该子步之后停下，`stopped: 'watch'`，`watched` 给出最深入阈值的那一对。`distance` 可以是函数（例如洛希距离），只在这对天体的质量或半径变化时重新计算。只检查子步结束时刻，监视不改变模拟。
@@ -14,6 +14,12 @@
   - `align` 只在存在能动的被动–被动对时生效（至少两个活动被动体，且不全是固定体）。没有这样的对时慢冲量为零，子步与不传 `align` 相同。太阳系这类没有碎片的场景，预报与实际推进因此一致。
   - 新增 `shockPlume`、`plumeLight`、`SILICATE_PLUME`：根据撞击能量和速度计算冲击加热羽流的发光（Rankine–Hugoniot 比内能 v²/8、灰体辐射、凝结平台和液滴光学厚度），给出点光源的位置、半径和温度随时间的变化，可交给 `createPointLights`。份额、膨胀系数、凝结温度、汽化潜热和液滴半径是人为设定的默认值，适用范围和出处写在模块注释里。这是显示模型，不是流体动力学结果。
 - **打包**：新增 `./physics/tide`、`./physics/radiative-cooling`、`./physics/shock-plume` 子路径，不加载物理内核和 WebAssembly 后端。
+- **圆盘潮汐**：
+  - `PlanetDisc.tide` 接受视图坐标的 `{direction, across?, elongation?, ratios?}`（`ViewTidalFigure`），坐标轴与 `fracture.direction` 相同，有 `lens` 时用镜头的相机轴；天体自转时长轴保持在视图方向上。`viewToBodyOnPlanetDisc`、`bodyTidalFigure`、`isViewTide` 公开同一换算。
+  - 透镜圆盘的潮汐形体：GPU、Canvas 回退和点选共用 `tidalMatricesOnPlanetDisc`，透镜下细节足迹改按视图空间深度。不用新选项时 SwiftShader 下 9 个场景与 0.31 逐位一致。Canvas 回退按对象身份缓存潮汐矩阵，原地修改需换新对象。
+- **视图与性能**：方位等距、方位等积、球极平面、心射和分瓣 Mollweide 新增逐行逆投影，与逐像素 `invert` 逐位相同，平移帧快 2.3–5.1 倍，正射不变。
+- **界面**：`RelationGraph` 挂载后按 `.oc-relation-label` 的 CSS 字号和行高排版，新增 `labelFontSize`、`labelLineHeight`。
+- **工具**：`runSmoke` 截图前等待渲染稳定（`settle`，可设为 `false`）；`check-guides --write` 在仍有其他问题时也写回可再生清单，指南已与构建产物一致。
 
 ### 0.31.0
 
