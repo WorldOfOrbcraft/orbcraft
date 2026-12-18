@@ -11,7 +11,9 @@
 // layers (then all but the essential ones) before voices run out. The module touches no DOM and no document state.
 import {mulberry32} from '../core/random'
 
-export type ImpactKind = 'bounce' | 'merge' | 'shatter'
+/** `tear` is a tidal disruption (slow low-frequency tearing, no transient); `fall` is debris falling back (a short
+ * muffled thud). Both are 0.29 additions (docs/sim-0290.md, section 6); the first three plans are unchanged. */
+export type ImpactKind = 'bounce' | 'merge' | 'shatter' | 'tear' | 'fall'
 /** Known surface classes. Any other string is treated as `rock`. */
 export type ImpactMaterial = 'ocean' | 'rock' | 'gas' | 'ice' | 'lava' | 'star'
 
@@ -103,11 +105,22 @@ const PROFILES: Record<ImpactMaterial, Profile> = {
   star: {crack: 4800, q: .7, hard: .8, body: 1.3, ring: .4, ringHz: 180, mass: 1.5, grain: .5, soft: .1},
 }
 
-interface KindWeights {click: number, thump: number, sub: number, crack: number, grains: number, ring: number, scrape: number, tail: number, tailLength: number, sag: number, debris: number}
+interface KindWeights {
+  click: number, thump: number, sub: number, crack: number, grains: number, ring: number, scrape: number, tail: number, tailLength: number, sag: number, debris: number
+  /** Scale of the fracture band and of its length (1 for the contact kinds, so their plans are unchanged). */
+  crackHz?: number, crackLength?: number
+  /** A scrape layer whatever the obliqueness, at this obliqueness. */
+  tearing?: number
+}
 const KINDS: Record<ImpactKind, KindWeights> = {
   bounce: {click: 1, thump: .8, sub: .5, crack: .8, grains: 6, ring: 1.2, scrape: .8, tail: .6, tailLength: .7, sag: 0, debris: 0},
   merge: {click: .3, thump: 1.05, sub: .9, crack: .35, grains: 3, ring: .15, scrape: .35, tail: .95, tailLength: 1.15, sag: 1, debris: 0},
   shatter: {click: 1, thump: 1.1, sub: 1, crack: 1.1, grains: 20, ring: .6, scrape: .9, tail: 1, tailLength: 1.3, sag: 0, debris: 1},
+  // Tidal disruption: no contact transient; a slow tearing band an octave and more below the material's crack, a
+  // stereo tearing scrape, a long sub and rumble, and a light late scatter.
+  tear: {click: 0, thump: .35, sub: 1.25, crack: .9, grains: 8, ring: 0, scrape: 1.1, tail: 1.2, tailLength: 2.4, sag: .7, debris: .6, crackHz: .2, crackLength: 6, tearing: .7},
+  // Debris falling back: a short muffled thud with a dull, short crack and almost no rumble.
+  fall: {click: .15, thump: 1, sub: .45, crack: .3, grains: 2, ring: 0, scrape: 0, tail: .3, tailLength: .35, sag: 0, debris: 0, crackHz: .35, crackLength: .6},
 }
 
 const clamp01 = (n: number) => Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0
@@ -151,7 +164,7 @@ export function planImpact(input: ImpactSoundInput, state: ImpactPlanState = {})
     layers.push(full)
   }
 
-  add({type: 'click', source: 'white', duration: .004 + .012 * (1 - mix.hard), attack: .0004, level: .55 * kind.click * (.35 + .65 * mix.hard) * level,
+  if (kind.click > 0) add({type: 'click', source: 'white', duration: .004 + .012 * (1 - mix.hard), attack: .0004, level: .55 * kind.click * (.35 + .65 * mix.hard) * level,
     filter: 'highpass', freq: (1200 + 2600 * mix.hard) * air, freqEnd: (1200 + 2600 * mix.hard) * air, q: .7, essential: true})
   const bodyHz = (88 + 70 * s) * mix.body * (1 - .2 * o) * (1 - .15 * d)
   add({type: 'thump', source: 'sine', duration: Math.min(.7, .2 + .35 * s * mix.mass * kind.thump), level: .95 * kind.thump * (.4 + .6 * head) * level * (.55 + .45 * Math.min(1.2, mix.mass)),
@@ -164,11 +177,12 @@ export function planImpact(input: ImpactSoundInput, state: ImpactPlanState = {})
   // Directional fracture: one swept band per material. Head-on hits open left and right of the pan, glancing hits
   // travel across the field in the direction chosen by the seed.
   const span = 1.7 * o
+  const crackHz = kind.crackHz ?? 1, crackLength = kind.crackLength ?? 1
   ;[A, B].forEach((m, i) => {
     const side = (i ? .3 : -.3) * head
-    add({type: 'crack', source: 'white', duration: (.05 + .2 * s) * (1 + 1.6 * m.soft), attack: .001 + .03 * m.soft, at: .001,
+    add({type: 'crack', source: 'white', duration: (.05 + .2 * s) * (1 + 1.6 * m.soft) * crackLength, attack: (.001 + .03 * m.soft) * crackLength, at: .001,
       level: .5 * kind.crack * (.5 + .5 * m.hard) * level * (.7 + .3 * head),
-      filter: 'bandpass', freq: m.crack * (1.5 + .6 * s) * air, freqEnd: m.crack * .35 * air, q: m.q,
+      filter: 'bandpass', freq: m.crack * (1.5 + .6 * s) * air * crackHz, freqEnd: m.crack * .35 * air * crackHz, q: m.q,
       pan: clampPan(pan - dir * span / 2 + side), panEnd: clampPan(pan + dir * span / 2 + side), essential: i === 0})
   })
   if (mix.ring > .05) {
@@ -176,7 +190,12 @@ export function planImpact(input: ImpactSoundInput, state: ImpactPlanState = {})
     for (const ratio of [1, 2.76]) add({type: 'ping', source: 'sine', at: .002, duration: (.12 + .5 * ring * kind.ring) / ratio ** .5,
       level: .16 * ring * kind.ring * level * (.5 + .5 * head) / ratio, freq: hz * ratio * air, freqEnd: hz * ratio * .98 * air})
   }
-  if (o > .25) add({type: 'scrape', source: 'white', at: .005, duration: .18 + .55 * o * (.4 + .6 * s), attack: .01,
+  if (kind.tearing !== undefined) {
+    const g = Math.max(o, kind.tearing)
+    add({type: 'scrape', source: 'white', at: .02, duration: (.18 + .55 * g * (.4 + .6 * s)) * crackLength * .5, attack: .08,
+      level: .4 * (g - .1) * kind.scrape * level, filter: 'bandpass', freq: mix.crack * .6 * air * crackHz, freqEnd: mix.crack * .3 * air * crackHz, q: 1.2, floor: .25,
+      pan: clampPan(pan - dir * .85), panEnd: clampPan(pan + dir * .85)})
+  } else if (o > .25) add({type: 'scrape', source: 'white', at: .005, duration: .18 + .55 * o * (.4 + .6 * s), attack: .01,
     level: .4 * (o - .1) * kind.scrape * level, filter: 'bandpass', freq: mix.crack * .6 * air, freqEnd: mix.crack * .3 * air, q: 1.2, floor: .1,
     pan: clampPan(pan - dir * .85), panEnd: clampPan(pan + dir * .85)})
   if (kind.sag > 0) {
@@ -234,17 +253,71 @@ export interface ImpactSoundOptions {
 
 export interface ImpactResult {
   played: boolean
-  reason?: 'disposed' | 'muted' | 'closed' | 'budget'
+  reason?: 'disposed' | 'muted' | 'closed' | 'budget' | 'late'
   tier?: 0 | 1 | 2 | 3
   /** Layers scheduled. */
   layers: number
   /** Seconds until the last layer ends. */
   duration: number
+  /** Context time of the first sample, when scheduled with an ImpactSchedule. */
+  at?: number
+  /** Seconds the start lies after the requested `when` (0 when on time), when scheduled with an ImpactSchedule. */
+  late?: number
+}
+
+/** Exact scheduling of one impact (0.29). Unlike a bare `when`, no 4 ms lead is added to a time in the future. */
+export interface ImpactSchedule {
+  /** Context time of the first sample. A time already past (or closer than 4 ms) starts as soon as possible. */
+  when: number
+  /** Drop the impact (reason 'late') when it would start more than this many seconds after `when`. Default Infinity. */
+  maxLate?: number
+}
+
+/** A pair of clocks: the sample scheduled at context time `contextTime` is heard at `performanceTime` (ms, the clock
+ * of `performance.now()` and of requestAnimationFrame timestamps). */
+export interface AudioClockStamp {contextTime: number, performanceTime: number}
+
+/** Read the clock pair of a context. AudioContext.getOutputTimestamp already includes the output latency; without it
+ * (OfflineAudioContext, old engines) the stamp is currentTime minus outputLatency (or baseLatency) against
+ * performance.now(), and an offline context counts as heard immediately. */
+export function audioClockStamp(context: BaseAudioContext, now = typeof performance === 'object' ? performance.now() : 0): AudioClockStamp {
+  const c = context as BaseAudioContext & {getOutputTimestamp?: () => {contextTime?: number, performanceTime?: number}, outputLatency?: number, baseLatency?: number}
+  try {
+    const stamp = c.getOutputTimestamp?.()
+    if (stamp && Number.isFinite(stamp.contextTime) && Number.isFinite(stamp.performanceTime) && stamp.performanceTime! > 0)
+      return {contextTime: stamp.contextTime!, performanceTime: stamp.performanceTime!}
+  } catch { /* fall back below */ }
+  const latency = Number.isFinite(c.outputLatency) && c.outputLatency! > 0 ? c.outputLatency! : Number.isFinite(c.baseLatency) && c.baseLatency! > 0 ? c.baseLatency! : 0
+  return {contextTime: context.currentTime - latency, performanceTime: now}
+}
+
+export interface SimulationMoment {
+  /** Simulation time of the contact (impact.time plus the step start), simulation seconds. */
+  contact: number
+  /** Simulation time shown by the frame presented at `frameAt`. */
+  frameTime: number
+  /** Presentation time of that frame, ms on the performance clock (a requestAnimationFrame timestamp). */
+  frameAt: number
+  /** Simulation seconds per wall-clock second. Default 1. A paused clock (0) maps nothing (NaN). */
+  rate?: number
+}
+
+/** Context time at which a sound must start so that it is heard when the display reaches the contact. The display
+ * reaches simulation time `contact` at frameAt + (contact - frameTime) / rate seconds; the clock stamp turns that
+ * performance time into the context time whose sample is heard then. */
+export function impactAudioTime(stamp: AudioClockStamp, moment: SimulationMoment): number {
+  const rate = moment.rate ?? 1
+  if (!(rate > 0 && Number.isFinite(rate))) return NaN
+  const wall = moment.frameAt + (moment.contact - moment.frameTime) / rate * 1000
+  return stamp.contextTime + (wall - stamp.performanceTime) / 1000
 }
 
 export interface ImpactSoundEngine {
-  /** Schedule one impact now, or at `when` (context seconds). Never throws. */
-  impact(input: ImpactSoundInput, when?: number): ImpactResult
+  /** Schedule one impact now, at `when` (context seconds, plus a 4 ms lead) or exactly at `schedule.when`. Never throws. */
+  impact(input: ImpactSoundInput, when?: number | ImpactSchedule): ImpactResult
+  /** Schedule one impact so it is heard when the display reaches the simulation contact (impactAudioTime with the
+   * context's own clock stamp). `maxLate` as in ImpactSchedule. Never throws. */
+  impactAt(input: ImpactSoundInput, moment: SimulationMoment, maxLate?: number): ImpactResult
   setVolume(volume: number): void
   /** Muting fades the output in 25 ms, stops scheduled voices and refuses new impacts until unmuted. */
   setMuted(muted: boolean): void
@@ -374,14 +447,22 @@ export function createImpactSound(context: BaseAudioContext, options: ImpactSoun
     return voice
   }
 
-  function impact(input: ImpactSoundInput, when?: number): ImpactResult {
+  function impact(input: ImpactSoundInput, when?: number | ImpactSchedule): ImpactResult {
     const none = (reason: ImpactResult['reason']): ImpactResult => ({played: false, reason, layers: 0, duration: 0})
     if (disposed) return none('disposed')
     if (muted || volume === 0) return none('muted')
     if (context.state === 'closed') return none('closed')
+    const exact = typeof when === 'object' && when !== null
+    let target = 0, late = 0
+    if (exact) {
+      target = when.when
+      if (!Number.isFinite(target)) return none('late')
+      late = Math.max(0, context.currentTime + LEAD - target)
+      if (late > (when.maxLate ?? Infinity)) { dropped++; return {...none('late'), late} }
+    }
     try {
       build()
-      const t0 = Math.max(context.currentTime, when ?? 0) + LEAD
+      const t0 = exact ? target + late : Math.max(context.currentTime, (when as number | undefined) ?? 0) + LEAD
       if (t0 > loadTime) { load *= Math.exp(-(t0 - loadTime) / .7); loadTime = t0 } else if (loadTime === -Infinity) loadTime = t0
       const plan = planImpact(input, {load, voices: sounding(t0), maxVoices})
       if (plan.layers.length === 0) { dropped++; return none('budget') }
@@ -393,7 +474,9 @@ export function createImpactSound(context: BaseAudioContext, options: ImpactSoun
       for (const layer of plan.layers) start(layer, t0, plan.gain)
       load += plan.weight
       played++
-      return {played: true, tier: plan.tier, layers: plan.layers.length, duration: plan.duration}
+      const done: ImpactResult = {played: true, tier: plan.tier, layers: plan.layers.length, duration: plan.duration}
+      if (exact) {done.at = t0; done.late = late}
+      return done
     } catch {
       dropped++
       return none('budget')
@@ -413,6 +496,9 @@ export function createImpactSound(context: BaseAudioContext, options: ImpactSoun
 
   return {
     impact,
+    impactAt(input, moment, maxLate) {
+      return impact(input, {when: impactAudioTime(audioClockStamp(context), moment), maxLate})
+    },
     setVolume(next) {
       volume = clamp01(next)
       if (out && !muted) out.gain.setTargetAtTime(volume, context.currentTime, .015)

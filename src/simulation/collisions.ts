@@ -14,6 +14,9 @@
 // When any input body carries `z` or `vz`, the same scheme runs in three dimensions (docs/spatial-orbits.md): spheres,
 // swept-sphere contacts and fragments spread over a sphere. The planar path is untouched and gives the same values.
 // `passiveIds` (both modes) keep full gravity but take part in no contact, e.g. fragments that must not shatter again.
+// 0.29 (docs/sim-0290.md): `passiveGravity: 'sources'` drops the passive-passive pairs from the force sum, and
+// `passiveContact: 'merge'` lets a passive body fall into a solid one through the same swept contact test. Both default
+// to the 0.28 behaviour. `createCollisionStepper` keeps the world between steps and reuses the step-end forces.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -61,6 +64,21 @@ export interface CollisionOptions {
    * uses the defaults. Needs `gravity` > 0; without it the speed rules apply. Off by default.
    */
   disruption?: boolean | DisruptionOptions
+  /**
+   * Gravity of passive bodies. `'full'` (default) keeps every pair. `'sources'` drops the pairs in which both bodies
+   * are passive: a passive body is pulled by, and pulls back on, every non-passive body only, so the work is
+   * O(N_solid x N) instead of O(N^2). Momentum and angular momentum stay exact; the conserved energy is the one whose
+   * potential omits the passive-passive pairs (docs/sim-0290.md, section 2).
+   */
+  passiveGravity?: 'full' | 'sources'
+  /**
+   * Contacts of passive bodies. `'none'` (default) keeps them out of every contact. `'merge'` absorbs a passive body
+   * into a non-passive one it touches inside the drift: the same swept-sphere test as solid contacts, so no speed
+   * carries it through, and a passive body that starts the step inside a solid one is absorbed at once. Mass, centre
+   * of mass and momentum are kept; the solid keeps its id and its radius grows with the added volume. A fixed solid
+   * keeps its position and zero velocity. Passive bodies never touch each other. The impact has kind `'merge'`.
+   */
+  passiveContact?: 'none' | 'merge'
 }
 
 export type OrbitalImpactKind = 'bounce' | 'merge' | 'shatter'
@@ -105,14 +123,19 @@ interface Settings {
   seed: number, merge: boolean, ejecta: number, captureContact: boolean
   fields: readonly OrbitalField[]
   disruption: DisruptionOptions | null
+  /** passiveGravity 'sources' */
+  sources: boolean
+  /** passiveContact 'merge' */
+  absorb: boolean
 }
 
-/** Structure-of-arrays world. Slots never move; merged and shattered bodies are marked dead. `solid` is alive and not
- * passive: the contact loops read it instead of `alive`. `z`, `vz` and `az` exist only in a three-dimensional world. */
+/** Structure-of-arrays world. Slots never move within a step; merged and shattered bodies are marked dead. `solid` is
+ * alive and not passive: the contact loops read it instead of `alive`. `passive` marks passive slots whether alive or
+ * not. `z`, `vz` and `az` exist only in a three-dimensional world. Arrays may be longer than `n` (stepper capacity). */
 interface World {
   n: number, id: number[], x: Float64Array, y: Float64Array, vx: Float64Array, vy: Float64Array
   m: Float64Array, r: Float64Array, ax: Float64Array, ay: Float64Array, t: Float64Array, ver: Uint32Array, alive: Uint8Array
-  fixed: Uint8Array, solid: Uint8Array
+  fixed: Uint8Array, solid: Uint8Array, passive: Uint8Array
   z: Float64Array | null, vz: Float64Array | null, az: Float64Array | null
   nextId: number
 }
@@ -127,38 +150,53 @@ function settings(o: CollisionOptions = {}): Settings {
   if (!Number.isFinite(seed)) throw new RangeError('seed must be finite')
   if (!(ejecta >= 0 && ejecta <= 1)) throw new RangeError('ejecta must be in 0..1')
   fields.forEach(validOrbitalField)
+  const {passiveGravity = 'full', passiveContact = 'none'} = o
+  if (passiveGravity !== 'full' && passiveGravity !== 'sources') throw new RangeError("passiveGravity must be 'full' or 'sources'")
+  if (passiveContact !== 'none' && passiveContact !== 'merge') throw new RangeError("passiveContact must be 'none' or 'merge'")
   const disruption = o.disruption === true ? {} : o.disruption ? {...o.disruption} : null
   if (disruption) for (const key of ['cStar', 'muBar', 'density'] as const) {
     const v = disruption[key]
     if (v !== undefined && !(Number.isFinite(v) && v > 0)) throw new RangeError(`disruption.${key} must be positive`)
   }
-  return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption}
+  return {gravity, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
+    sources: passiveGravity === 'sources', absorb: passiveContact === 'merge'}
 }
 
-function load(bodies: readonly OrbitalBody[], options?: CollisionOptions): World {
-  const n = bodies.length, f = () => new Float64Array(n)
-  let three = false
-  for (const b of bodies) if (b.z !== undefined || b.vz !== undefined) {three = true; break}
-  const w: World = {n, id: new Array<number>(n), x: f(), y: f(), vx: f(), vy: f(), m: f(), r: f(), ax: f(), ay: f(), t: f(),
-    ver: new Uint32Array(n), alive: new Uint8Array(n).fill(1), fixed: new Uint8Array(n), solid: new Uint8Array(n).fill(1),
-    z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0}
+function alloc(capacity: number, three: boolean): World {
+  const f = () => new Float64Array(capacity)
+  return {n: 0, id: [], x: f(), y: f(), vx: f(), vy: f(), m: f(), r: f(), ax: f(), ay: f(), t: f(),
+    ver: new Uint32Array(capacity), alive: new Uint8Array(capacity), fixed: new Uint8Array(capacity), solid: new Uint8Array(capacity),
+    passive: new Uint8Array(capacity), z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0}
+}
+
+/** Validates body b and writes it to slot i as a live body. The id must already be known to be unique. */
+function put(w: World, i: number, b: OrbitalBody, fixed: boolean, passive: boolean) {
+  if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite)) throw new RangeError(`Body ${b.id}: position and velocity must be finite`)
+  if (!(Number.isFinite(b.mass) && b.mass > 0 && Number.isFinite(b.radius) && b.radius > 0)) throw new RangeError(`Body ${b.id}: mass and radius must be positive`)
+  w.fixed[i] = Number(fixed)
+  w.id[i] = b.id; w.x[i] = b.x; w.y[i] = b.y; w.vx[i] = fixed ? 0 : b.vx; w.vy[i] = fixed ? 0 : b.vy
+  w.m[i] = b.mass; w.r[i] = b.radius; w.ax[i] = w.ay[i] = w.t[i] = 0
+  w.alive[i] = 1; w.solid[i] = passive ? 0 : 1; w.passive[i] = Number(passive)
+  if (w.z) {
+    const z = b.z ?? 0, vz = b.vz ?? 0
+    if (!(Number.isFinite(z) && Number.isFinite(vz))) throw new RangeError(`Body ${b.id}: position and velocity must be finite`)
+    w.z[i] = z; w.vz![i] = fixed ? 0 : vz; w.az![i] = 0
+  }
+}
+
+function load(bodies: readonly OrbitalBody[], options?: CollisionOptions, spatial = false): World {
+  const n = bodies.length
+  let three = spatial
+  if (!three) for (const b of bodies) if (b.z !== undefined || b.vz !== undefined) {three = true; break}
+  const w = alloc(n, three)
+  w.n = n
   const fixed = new Set(options?.fixedIds), passive = new Set(options?.passiveIds)
   const seen = new Set<number>()
   let top = -Infinity
   bodies.forEach((b, i) => {
     if (!Number.isSafeInteger(b.id) || seen.has(b.id)) throw new RangeError(`Body ${i}: id must be a unique safe integer`)
-    if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite)) throw new RangeError(`Body ${b.id}: position and velocity must be finite`)
-    if (!(Number.isFinite(b.mass) && b.mass > 0 && Number.isFinite(b.radius) && b.radius > 0)) throw new RangeError(`Body ${b.id}: mass and radius must be positive`)
+    put(w, i, b, fixed.has(b.id), passive.has(b.id))
     seen.add(b.id); top = Math.max(top, b.id)
-    w.fixed[i] = Number(fixed.has(b.id))
-    w.id[i] = b.id; w.x[i] = b.x; w.y[i] = b.y; w.vx[i] = w.fixed[i] ? 0 : b.vx; w.vy[i] = w.fixed[i] ? 0 : b.vy
-    w.m[i] = b.mass; w.r[i] = b.radius
-    if (passive.has(b.id)) w.solid[i] = 0
-    if (three) {
-      const z = b.z ?? 0, vz = b.vz ?? 0
-      if (!(Number.isFinite(z) && Number.isFinite(vz))) throw new RangeError(`Body ${b.id}: position and velocity must be finite`)
-      w.z![i] = z; w.vz![i] = w.fixed[i] ? 0 : vz
-    }
   })
   const first = options?.firstFragmentId
   if (first !== undefined && !Number.isSafeInteger(first)) throw new RangeError('firstFragmentId must be a safe integer')
@@ -211,6 +249,7 @@ export function circularLaunch(primary: OrbitalBody, satellite: Pick<OrbitalBody
 
 /** Pairwise accelerations. Overlapping pairs pull as if touching, so the force stays bounded without softening. */
 function forces(w: World, s: Settings) {
+  if (s.sources && s.gravity && forcesSources(w, s)) return
   if (w.z) return forces3(w, s)
   const {n, x, y, m, r, ax, ay, alive} = w
   ax.fill(0); ay.fill(0)
@@ -242,6 +281,33 @@ function forces3(w: World, s: Settings) {
   }
 }
 
+/** Forces of passiveGravity 'sources': solid-solid pairs in slot order, then each solid against every passive body.
+ * Passive-passive pairs are skipped. Returns false, computing nothing, when no passive body is alive, so the full
+ * path (and its exact summation order) runs instead. */
+function forcesSources(w: World, s: Settings): boolean {
+  const {n, x, y, m, r, ax, ay, alive, passive} = w, z = w.z, az = w.az
+  const act: number[] = [], pas: number[] = []
+  for (let i = 0; i < n; i++) if (alive[i]) (passive[i] ? pas : act).push(i)
+  if (!pas.length) return false
+  ax.fill(0); ay.fill(0); az?.fill(0)
+  for (let a = 0; a < act.length; a++) {
+    const i = act[a], xi = x[i], yi = y[i], zi = z ? z[i] : 0, mi = m[i], ri = r[i]
+    let sx = 0, sy = 0, sz = 0
+    for (let b = a + 1; b < act.length + pas.length; b++) {
+      const j = b < act.length ? act[b] : pas[b - act.length]
+      const dx = x[j] - xi, dy = y[j] - yi, dz = z ? z[j] - zi : 0, touch = ri + r[j]
+      const d2 = Math.max(dx * dx + dy * dy + dz * dz, touch * touch) + s.soft2
+      const k = s.gravity / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * mi
+      sx += kj * dx; sy += kj * dy; sz += kj * dz
+      ax[j] -= ki * dx; ay[j] -= ki * dy
+      if (az) az[j] -= ki * dz
+    }
+    ax[i] += sx; ay[i] += sy
+    if (az) az[i] += sz
+  }
+  return true
+}
+
 // Binary heap of candidate contacts ordered by (time, i, j); entries carry the body versions they were computed for.
 interface Contact {time: number, i: number, j: number, vi: number, vj: number}
 const before = (a: Contact, b: Contact) => a.time < b.time || (a.time === b.time && (a.i < b.i || (a.i === b.i && a.j < b.j)))
@@ -270,15 +336,17 @@ function pop(heap: Contact[]): Contact {
   return top
 }
 
-/** Earliest time in [now, end] at which i and j touch while approaching, or -1. */
-function contactTime(w: World, i: number, j: number, now: number, end: number) {
+/** Earliest time in [now, end] at which i and j touch while approaching, or -1. `sticky` (a passive body against a
+ * solid one under passiveContact 'merge') also returns `now` for a pair that already overlaps, approaching or not. */
+function contactTime(w: World, i: number, j: number, now: number, end: number, sticky = false) {
   if (w.fixed[i] && w.fixed[j]) return -1
-  if (w.z) return contactTime3(w, i, j, now, end)
+  if (w.z) return contactTime3(w, i, j, now, end, sticky)
   const {x, y, vx, vy, r, t} = w
   const dx = x[j] + vx[j] * (now - t[j]) - x[i] - vx[i] * (now - t[i])
   const dy = y[j] + vy[j] * (now - t[j]) - y[i] - vy[i] * (now - t[i])
   const wx = vx[j] - vx[i], wy = vy[j] - vy[i], R = r[i] + r[j]
   const a = wx * wx + wy * wy, b = dx * wx + dy * wy, c = dx * dx + dy * dy - R * R
+  if (sticky && c <= 0) return now
   // Approaching beyond rounding: a pair left exactly at rest relative to each other must not trigger again.
   if (!(b < -1e-12 * Math.sqrt(a * (dx * dx + dy * dy)))) return -1
   if (c <= 0) return now
@@ -289,7 +357,7 @@ function contactTime(w: World, i: number, j: number, now: number, end: number) {
 }
 
 /** contactTime for swept spheres. */
-function contactTime3(w: World, i: number, j: number, now: number, end: number) {
+function contactTime3(w: World, i: number, j: number, now: number, end: number, sticky: boolean) {
   const {x, y, vx, vy, r, t} = w, z = w.z!, vz = w.vz!, si = now - t[i], sj = now - t[j]
   const dx = x[j] + vx[j] * sj - x[i] - vx[i] * si
   const dy = y[j] + vy[j] * sj - y[i] - vy[i] * si
@@ -297,6 +365,7 @@ function contactTime3(w: World, i: number, j: number, now: number, end: number) 
   const wx = vx[j] - vx[i], wy = vy[j] - vy[i], wz = vz[j] - vz[i], R = r[i] + r[j]
   const d2 = dx * dx + dy * dy + dz * dz
   const a = wx * wx + wy * wy + wz * wz, b = dx * wx + dy * wy + dz * wz, c = d2 - R * R
+  if (sticky && c <= 0) return now
   if (!(b < -1e-12 * Math.sqrt(a * d2))) return -1
   if (c <= 0) return now
   const disc = b * b - a * c
@@ -305,9 +374,14 @@ function contactTime3(w: World, i: number, j: number, now: number, end: number) 
   return now + s <= end ? now + s : -1
 }
 
-function schedule(w: World, heap: Contact[], i: number, now: number, end: number) {
+/** Contacts of solid slot i after its velocity changed: other solids, and live passive bodies under 'merge'. */
+function schedule(w: World, heap: Contact[], i: number, now: number, end: number, absorb = false) {
   for (let j = 0; j < w.n; j++) if (j !== i && w.solid[j]) {
     const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, now, end)
+    if (time >= 0) push(heap, {time, i: a, j: b, vi: w.ver[a], vj: w.ver[b]})
+  }
+  if (absorb) for (let j = 0; j < w.n; j++) if (w.passive[j] && w.alive[j]) {
+    const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, now, end, true)
     if (time >= 0) push(heap, {time, i: a, j: b, vi: w.ver[a], vj: w.ver[b]})
   }
 }
@@ -467,6 +541,15 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     const time = contactTime(w, i, j, 0, dt)
     if (time >= 0) heap.push({time, i, j, vi: ver[i], vj: ver[j]})
   }
+  const absorb = s.absorb, passive = w.passive
+  if (absorb) {
+    const solids: number[] = []
+    for (let j = 0; j < n; j++) if (solid[j]) solids.push(j)
+    for (let i = 0; i < n; i++) if (passive[i] && alive[i]) for (const j of solids) {
+      const a = Math.min(i, j), b = Math.max(i, j), time = contactTime(w, a, b, 0, dt, true)
+      if (time >= 0) heap.push({time, i: a, j: b, vi: ver[a], vj: ver[b]})
+    }
+  }
   heap.sort((a, b) => before(a, b) ? -1 : before(b, a) ? 1 : 0)
   // Each contact leaves its pair separating; the cap only bounds pathological chains of simultaneous contacts.
   let events = 16 * n + 64
@@ -492,6 +575,21 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
     if (s.captureContact) impact.incoming = [readBody(w,i), readBody(w,j)]
     impacts.push(impact)
     ver[i]++; ver[j]++
+    if (passive[i] || passive[j]) {
+      // passiveContact 'merge': the solid absorbs the passive body (mass, centre of mass and momentum kept).
+      const keep = passive[i] ? j : i, gone = keep === i ? j : i
+      if (fixed[keep]) m[keep] = M
+      else {
+        x[keep] = (m[i] * x[i] + m[j] * x[j]) / M; y[keep] = (m[i] * y[i] + m[j] * y[j]) / M
+        vx[keep] = (m[i] * vx[i] + m[j] * vx[j]) / M; vy[keep] = (m[i] * vy[i] + m[j] * vy[j]) / M
+        if (z) {z[keep] = (m[i] * z[i] + m[j] * z[j]) / M; vz![keep] = (m[i] * vz![i] + m[j] * vz![j]) / M}
+        m[keep] = M
+      }
+      r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); alive[gone] = 0
+      impact.kind = 'merge'; impact.merged = w.id[keep]
+      schedule(w, heap, keep, c.time, dt, absorb)
+      continue
+    }
     let action: 'shatter' | 'merge' | 'bounce' = anchor ? 'bounce' : speed > s.splitSpeed ? 'shatter' : s.merge ? 'merge' : 'bounce'
     let plan: number[] | undefined, internal = s.ejecta * energy
     if (!anchor && s.disruption && s.gravity > 0) {
@@ -520,13 +618,13 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
       if (z) {z[keep] = (m[i] * z[i] + m[j] * z[j]) / M; vz![keep] = (m[i] * vz![i] + m[j] * vz![j]) / M}
       r[keep] = Math.cbrt(r[i] ** 3 + r[j] ** 3); m[keep] = M; alive[gone] = solid[gone] = 0
       impact.kind = 'merge'; impact.merged = w.id[keep]
-      schedule(w, heap, keep, c.time, dt)
+      schedule(w, heap, keep, c.time, dt, absorb)
       continue
     }
     const impulse = (1 + s.restitution) * normalSpeed * mu
     if (!fixed[i]) {vx[i] -= impulse * dx / m[i]; vy[i] -= impulse * dy / m[i]; if (z) vz![i] -= impulse * dz / m[i]}
     if (!fixed[j]) {vx[j] += impulse * dx / m[j]; vy[j] += impulse * dy / m[j]; if (z) vz![j] += impulse * dz / m[j]}
-    schedule(w, heap, i, c.time, dt); schedule(w, heap, j, c.time, dt)
+    schedule(w, heap, i, c.time, dt, absorb); schedule(w, heap, j, c.time, dt, absorb)
   }
   for (let i = 0; i < n; i++) if (alive[i]) moveTo(w, i, dt)
   if (z) separate3(w); else separate(w)
@@ -612,6 +710,143 @@ export function advanceCollisions(bodies: readonly OrbitalBody[], dt: number, op
   const s = settings(options), w = load(bodies, options), impacts: OrbitalImpact[] = []
   if (dt > 0 && w.n) {forces(w, s); step(w, s, dt, impacts)}
   return {bodies: result(w), impacts, nextId: w.nextId}
+}
+
+export interface CollisionStepperOptions extends CollisionOptions {
+  /**
+   * Shatter fragments: `'keep'` (default) adds them as ordinary bodies after the step, in impact order; `'passive'`
+   * adds them as passive bodies; `'drop'` leaves them to the caller, as advanceCollisions does.
+   */
+  fragments?: 'keep' | 'passive' | 'drop'
+  /** Run in three dimensions even when no initial body carries `z` or `vz`. */
+  spatial?: boolean
+}
+
+export interface CollisionStepper {
+  /** advance(dt), then the live bodies (fresh objects, slot order: survivors, then added bodies and kept fragments). */
+  step(dt: number): CollisionStep
+  /** One velocity Verlet step; returns its contacts in time order. Bodies are not copied out. */
+  advance(dt: number): OrbitalImpact[]
+  /** Live bodies as fresh objects. */
+  bodies(): OrbitalBody[]
+  /** One live body as a fresh object. */
+  get(id: number): OrbitalBody | undefined
+  /** Add bodies with ids unique among the live ones. A planar stepper refuses bodies with `z` or `vz`. */
+  add(bodies: readonly OrbitalBody[], flags?: {passive?: boolean, fixed?: boolean}): void
+  /** Remove live bodies by id; returns how many were removed. */
+  remove(ids: readonly number[]): number
+  /** Live bodies. */
+  readonly size: number
+  /** One more than the largest id used. */
+  readonly nextId: number
+  readonly spatial: boolean
+  /** All-pairs force evaluations so far: one per step, plus one after every change of the body set. */
+  readonly forceEvaluations: number
+}
+
+/**
+ * A collision world that persists between steps (docs/sim-0290.md, section 1). The step-end acceleration of velocity
+ * Verlet is the next step's start acceleration, so a step costs one all-pairs force evaluation instead of the two of
+ * advanceCollisions (load, forces at the start, forces at the end). Adding or removing bodies, or keeping fragments,
+ * marks the forces stale and the next step evaluates them again.
+ *
+ * Without changes to the body set, `step(dt)` returns the same bodies, bit for bit, as feeding each step's bodies back
+ * into advanceCollisions with `firstFragmentId: nextId`. With `fragments: 'keep'` it equals feeding
+ * `[...bodies, ...fragments in impact order]` back. Dead slots are compacted in order, which changes no sum.
+ */
+export function createCollisionStepper(initial: readonly OrbitalBody[], options: CollisionStepperOptions = {}): CollisionStepper {
+  const s = settings(options), keep = options.fragments ?? 'keep'
+  if (keep !== 'keep' && keep !== 'passive' && keep !== 'drop') throw new RangeError("fragments must be 'keep', 'passive' or 'drop'")
+  let w = load(initial, options, !!options.spatial)
+  let stale = true, evaluations = 0
+  const evaluate = () => {forces(w, s); evaluations++; stale = false}
+  function live() {let k = 0; for (let i = 0; i < w.n; i++) k += w.alive[i]; return k}
+  function slot(id: number) {for (let i = 0; i < w.n; i++) if (w.alive[i] && w.id[i] === id) return i; return -1}
+  function reserve(need: number) {
+    const cap = w.x.length
+    if (need <= cap) return
+    const next = alloc(Math.max(need, 2 * cap, 16), !!w.z)
+    for (const key of ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az'] as const) {
+      const from = w[key], to = next[key]
+      if (from && to) (to as Float64Array).set(from as Float64Array)
+    }
+    next.n = w.n; next.id = w.id; next.nextId = w.nextId
+    w = next
+  }
+  /** Drops dead slots, keeping order: every force sum runs over live slots in slot order, so no value changes. */
+  function compact() {
+    let k = 0
+    for (let i = 0; i < w.n; i++) if (w.alive[i]) {
+      if (k !== i) {
+        for (const key of ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az'] as const) {
+          const a = w[key]
+          if (a) a[k] = a[i]
+        }
+        w.id[k] = w.id[i]
+      }
+      k++
+    }
+    for (let i = k; i < w.n; i++) w.alive[i] = w.solid[i] = 0
+    w.id.length = k; w.n = k
+  }
+  function append(bodies: readonly OrbitalBody[], fixed: boolean, passive: boolean) {
+    const ids = new Set<number>()
+    for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.add(w.id[i])
+    for (const [k, b] of bodies.entries()) {
+      if (!Number.isSafeInteger(b.id) || ids.has(b.id)) throw new RangeError(`Body ${k}: id must be a unique safe integer`)
+      if (!w.z && (b.z !== undefined || b.vz !== undefined)) throw new RangeError(`Body ${b.id}: a planar stepper takes no z or vz; create it with spatial: true`)
+      ids.add(b.id)
+    }
+    reserve(w.n + bodies.length)
+    for (const b of bodies) {
+      put(w, w.n, b, fixed, passive)
+      w.n++
+      if (b.id >= w.nextId) w.nextId = b.id + 1
+    }
+    if (bodies.length) stale = true
+  }
+  function advance(dt: number): OrbitalImpact[] {
+    checkStep(dt)
+    const impacts: OrbitalImpact[] = []
+    if (!(dt > 0) || !w.n) return impacts
+    if (stale) evaluate()
+    step(w, s, dt, impacts)
+    evaluations++
+    if (keep !== 'drop') {
+      const made: OrbitalBody[] = []
+      for (const e of impacts) for (const f of e.fragments) made.push(f)
+      if (made.length) {
+        const top = w.nextId
+        append(made, false, keep === 'passive')
+        w.nextId = top
+      }
+    }
+    if (w.n > 64 && 2 * live() < w.n) compact()
+    return impacts
+  }
+  return {
+    advance,
+    step(dt) {
+      const impacts = advance(dt)
+      return {bodies: result(w), impacts, nextId: w.nextId}
+    },
+    bodies: () => result(w),
+    get(id) {const i = slot(id); return i < 0 ? undefined : readBody(w, i)},
+    add(bodies, flags = {}) {append(bodies, !!flags.fixed, !!flags.passive)},
+    remove(ids) {
+      let k = 0
+      for (const id of new Set(ids)) {
+        const i = slot(id)
+        if (i >= 0) {w.alive[i] = w.solid[i] = 0; k++}
+      }
+      if (k) stale = true
+      return k
+    },
+    get size() {return live()},
+    get nextId() {return w.nextId},
+    get spatial() {return !!w.z},
+    get forceEvaluations() {return evaluations},
+  }
 }
 
 export interface TrajectoryPrediction {
