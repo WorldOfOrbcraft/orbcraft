@@ -4,6 +4,32 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.30.0
+
+四条工作线在 `next` 上从 0.29.0 合并（sim、render、terrain-perf、ui），来源是 Doomsday、Solar、ochre 和 stellaris 接入 0.29 时提出的需求。细节见 [sim-0300](sim-0300.md)、[render-0300](render-0300.md)、[terrain-perf-0300](terrain-perf-0300.md)、[ui-0300](ui-0300.md)。新选项默认关闭，不传时与 0.29.0 的输出一致。
+
+- **新入口**：`./simulation/coastal-wave`（`coastalWave`），用格内陆架统计修正粗网格的海啸近岸振幅，结果与 Green 定律相符。
+- **碰撞与模拟**：
+  - `orbitalStepLimit({passiveIds})` 跳过被动对被动的接近对（301 体时从 0.40 ms 降到 0.015 ms）。
+  - 被动引力可按 Hill 半径（`{hill}`）、用 Barnes–Hut 树（`{tree}`）或每 K 步计算一次（`{every}`，r-RESPA）。
+  - 步进器的 `sync` 和 `set` 能跨帧同步宿主的修改，结果与重建步进器逐位相同。
+  - `passiveMerge` 可以排除实体，也可以选择保留哪一方的身份。
+  - `disruption.remnant` 让最大残块保留为实体；新增 `escapeSpeed`。
+  - 碎片新增 `revealAt` 和沿冷却曲线衰减的 `cooling`。
+- **画面**：
+  - 圆盘和 Canvas 支持两端撕裂和潮汐形体。
+  - 火球点光源照亮云层、大气外壳和行星环。
+  - 本影内的天空计入日食遮挡。
+  - 色调映射可以按对象分别设置。
+  - 多次散射查找表移到主线程之外构建，最长帧间隔从 93 ms 降到 18 ms。
+- **性能**（输出逐字节一致）：
+  - 自带缓存、又没有传相机的调用方，也能用上逐行逆投影（`mapCameras` 会登记它生成的投影），ochre 的平移快约 4 倍。
+  - 表面合成核改用 WASM SIMD，不支持时退回 TS。
+  - 每次绘制生成专用的写色函数。
+  - 原生构建可逐字节复现。
+- **界面**：`RelationGraph` 新增 `minLabelPx`、`labelFit`（`radius` 或 `truncate`）、`labelLines`、`displayWidth`。
+- **行为变化**：`tide.ts` 移到 `src/gpu`，原路径保留转出。
+
 ### 0.29.0
 
 三条工作线在 `next` 上从 0.28.0 合并（sim、render、terrain-perf），来源是 Doomsday 和 Solar 接入 0.28 时提出的库需求。细节见 [sim-0290](sim-0290.md)、[render-0290](render-0290.md)、[terrain-perf-0290](terrain-perf-0290.md)。新选项不传时与 0.28.0 输出一致，下面「移除」一项除外。

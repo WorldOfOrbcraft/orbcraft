@@ -24,13 +24,13 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-sessi
 2. 手写脚本、测试和工具使用 TypeScript。Node 命令和静态页面模块在 `runtime/` 下维护，`bun run build:runtime` 会按目录结构生成 `scripts/` 和 `public/packs/` 中的 JavaScript。修改这些入口后重新构建，生成文件无需提交。
 3. `bun run check` 严格检查库、示例、构建脚本、运行时入口、全部工具和测试。`tsconfig.tests.json` 包含单测、类型用例和测试夹具，`tsconfig.browser.json` 另行检查浏览器环境。运行 `bun run test:unit` 前先构建库，或用 `bun run test` 一次完成构建和测试。
 
-## 安装 0.29.0
+## 安装 0.30.0
 
 在应用目录下载预构建包。只使用投影、几何或六角网格时无需安装渲染引擎。
 
 ```sh
-gh release download v0.29.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
-bun add ./dajiaohuang-orbcraft-0.29.0.tgz
+gh release download v0.30.0 --repo WorldOfOrbcraft/orbcraft --pattern '*.tgz'
+bun add ./dajiaohuang-orbcraft-0.30.0.tgz
 ```
 
 ## 把经纬度放到画布上
@@ -68,6 +68,10 @@ console.log(project([0, 0]), project([180, 0]))
 | [GPU 投影](docs/guides/gpu.md) | `./gpu` · `./native` |
 | [星球资产输出](docs/production.md) | `./production` · `./production/node` · `./production/cuda` |
 | [构建、站点与测量](docs/guides/tools.md) | `./bundler` · `./site` · `./perf` |
+
+## 从 0.29 升级
+
+0.30.0 新增 `./simulation/coastal-wave`，碰撞求解、碎片冷却、两端撕裂、潮汐圆盘、火球光照、日食天光、逐对象色调映射和关系图标签字号下限等新选项默认关闭；ochre 这类自带缓存的调用方平移更快。详见[版本记录](docs/releases.md)。
 
 ## 从 0.28 升级
 
