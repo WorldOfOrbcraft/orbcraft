@@ -1,8 +1,9 @@
 import type {EclipseField} from '../gpu/eclipse'
 import type {PointLightField} from '../gpu/pointLights'
 export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBody, type DistantSun} from '../gpu/eclipse'
-export {createPointLights, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightSource} from '../gpu/pointLights'
-export {SHOULDER_TONE_MAPPING, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type ShoulderToneMapping} from './toneMapping'
+export {createPointLights, addPointFlux, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightOptions, type PointLightSource} from '../gpu/pointLights'
+export {SHOULDER_TONE_MAPPING, setMaterialToneMapping, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type MaterialToneMapping, type ShoulderToneMapping} from './toneMapping'
+import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 import * as THREE from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
@@ -17,7 +18,7 @@ import {createSurfaceMaterial} from './material'
 import {createScatteringShell} from './atmosphere'
 import {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 import type {DiscWaterMask} from '../gpu/discs/waterMask'
-export {EARTH_ATMOSPHERE, EARTH_ATMOSPHERE_FULL, atmosphereTable, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+export {EARTH_ATMOSPHERE, EARTH_ATMOSPHERE_FULL, atmosphereTable, atmosphereTableAsync, atmosphereTableReady, atmosphereTableTiming, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 export {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import type {SurfaceImageSource} from './surfaceImage'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
@@ -140,6 +141,8 @@ export class PlanetObject extends THREE.Group {
   private quality: QualitySettings = resolveQuality()
   private air: AtmosphereScattering | null = null
   private airShell?: THREE.Mesh
+  private airReady: Promise<void> = Promise.resolve()
+  private tone: MaterialToneMapping | false | null = null
   readonly labels: {text: string; position: THREE.Vector3}[] = []
   private body: Planet
   get planet() {return this.body}
@@ -238,21 +241,41 @@ export class PlanetObject extends THREE.Group {
    * twilight beside the globe, aerial perspective over the ground and sunlight reddened toward the terminator.
    * Parameters are SI and scale with `planet.radiusM`; the default is Earth's clear sky (Bruneton & Neyret 2008).
    * Pass null to remove it. No effect in map photometry. Adds one child mesh, which `dispose` releases.
+   *
+   * `background` (0.30, docs/render-0300.md §5): build a missing ozone or multiple-scattering table in a worker
+   * instead of on this thread; the air draws its single-scattering form until then. `atmosphereReady` resolves when
+   * the table is in use, the moment to redraw a still view.
    */
-  setAtmosphere(air: AtmosphereScattering | null = EARTH_ATMOSPHERE): this {
-    this.surface.setAtmosphere(air, this.body.radiusM)
+  setAtmosphere(air: AtmosphereScattering | null = EARTH_ATMOSPHERE, options: {background?: boolean} = {}): this {
+    this.airReady = this.surface.setAtmosphere(air, this.body.radiusM, !!options.background)
     this.air = air
     if (!air) {
       if (this.airShell) {this.remove(this.airShell); this.airShell.geometry.dispose(); (this.airShell.material as THREE.Material).dispose(); this.airShell = undefined}
       return this
     }
-    this.airShell ??= createScatteringShell(this.surface.material.uniforms)
+    if (!this.airShell) {
+      this.airShell = createScatteringShell(this.surface.material.uniforms)
+      if (this.tone !== null) setMaterialToneMapping(this.airShell.material as THREE.ShaderMaterial, this.tone)
+    }
     this.airShell.scale.setScalar(1 + air.topM / this.body.radiusM)
     if (!this.airShell.parent) this.add(this.airShell)
     return this
   }
   /** The current atmosphere parameters, or null. */
   get atmosphere(): AtmosphereScattering | null {return this.air}
+  /** Resolves when the last `setAtmosphere` draws in full (at once unless its table is building in the background). */
+  get atmosphereReady(): Promise<void> {return this.airReady}
+  /**
+   * Tone mapping of this globe's surface and air shell alone (0.30, docs/render-0300.md §4): the shoulder curve with
+   * these parameters, `false` for none (exact linear colours), or null (default) to follow the renderer. Other objects
+   * keep the renderer's operator. See `setMaterialToneMapping`.
+   */
+  setToneMapping(options: MaterialToneMapping | false | null): this {
+    this.tone = options
+    setMaterialToneMapping(this.surface.material, options)
+    if (this.airShell) setMaterialToneMapping(this.airShell.material as THREE.ShaderMaterial, options)
+    return this
+  }
   /**
    * Open-water coverage for the sun glint in solar photometry, registered like the surface image (see
    * `DiscWaterMask`), or null. Without a mask no pixel glints. `windMs` sets the Cox–Munk glint width (default 7).

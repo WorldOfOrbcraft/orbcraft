@@ -11,8 +11,9 @@ export {packSurfaceMotion,type SurfaceMotionTarget} from './surfaceMotion'
 export {surfaceResponseGLSL,addHotRock,rockAlbedoFactor,HOT_ROCK_KELVIN} from './physicalSurface'
 export {bindEclipse,createEclipseField,eclipseGLSL,eclipseUniformNames,eclipseVisibility,
   type DistantSun,type EclipseBody,type EclipseField} from './eclipse'
-export {addPointIrradiance,bindPointLights,createPointLights,pointLightGLSL,pointLightUniformNames,POINT_LIGHT_CAPACITY,
-  type PointLightField,type PointLightSource} from './pointLights'
+export {addPointFlux,addPointIrradiance,bindPointLights,createPointLights,pointLayerGLSL,pointLightGLSL,pointLightUniformsGLSL,pointLightUniformNames,POINT_LIGHT_CAPACITY,
+  type PointLightField,type PointLightOptions,type PointLightSource} from './pointLights'
+export {equilibriumElongation,prolateTide,tidalFrame,tidalMatrices,type TidalFigure} from './tide'
 export {radiativeCooling,BASALT_COOLING,STEFAN_BOLTZMANN,type CoolingCurve,type CoolingFragment,type CoolingMaterial,type CoolingState} from './radiativeCooling'
 export {thermalRadiance} from './physicalSurface'
 export type {GlslInverse, GlslInverseAccuracy} from './types'

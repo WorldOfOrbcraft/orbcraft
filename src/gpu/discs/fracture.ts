@@ -7,6 +7,7 @@
 import {FRACTURE_FRONT} from '../../simulation/fractureFront'
 export const fractureShader = `
 uniform vec4 uFracture; // direction in view space and normalized simulation progress, 0 off
+uniform float uFractureEnds; // 2: the shell also opens from the antipode of uFracture.xyz (a tidal tear), else 1
 // Dull blackbody ramp for still-hot rock, 0 cold .. 1 yellow-orange; never white.
 vec3 ocEmber(float h) {
   return vec3(.85,.2,.04)*smoothstep(0.,.45,h) + vec3(.15,.38,.12)*smoothstep(.4,1.,h);
@@ -14,10 +15,13 @@ vec3 ocEmber(float h) {
 vec4 ocBreakShell(vec4 base, vec2 p, bool plasma) {
   float t = uFracture.w;
   if (t <= 0.) return base;
-  float r2 = dot(p,p);
+  float r2 = ocFigureR2 >= 0. ? ocFigureR2 : dot(p,p);
   if (r2>1.) return base*(1.-smoothstep(.01,.3,t));
-  vec3 v = ocNormal(sqrt(max(0.,1.-r2)));
-  float distanceFromHit = length(v-uFracture.xyz);
+  vec3 v = ocShellPoint(r2);
+  // A tear opens from both ends of its axis: each point follows the nearer end, so the two fronts meet at the
+  // plane through the centre, where |v - d| = |v + d|.
+  vec3 hitDir = uFractureEnds > 1.5 && dot(v,uFracture.xyz) < 0. ? -uFracture.xyz : uFracture.xyz;
+  float distanceFromHit = length(v-hitDir);
   float local = t*${FRACTURE_FRONT.toFixed(3)} - distanceFromHit;
   if(local < -.2) return base;
   vec3 jitter = vec3(uState.x*.037, uState.x*.03, 2.1);
@@ -35,7 +39,7 @@ vec4 ocBreakShell(vec4 base, vec2 p, bool plasma) {
   // Gas and plasma shear in filaments. A solid plate pattern would impose
   // straight cut walls and a crust on a body that has neither.
   if (uBiome==6 || plasma) {
-    vec3 n = ocWorld(uFracture.xyz);
+    vec3 n = ocWorld(hitDir);
     float wisps = noise((rock-n*age*.14)*19. + cross(n,rock)*31. + jitter + eddy*.92);
     float density = clamp(.51+.42*rough+.52*(wisps-.5)+.26*eddy+.22*fine,0.,1.);
     float clear = smoothstep(.07,1.2,wave-.74*(density-.48))*shock;

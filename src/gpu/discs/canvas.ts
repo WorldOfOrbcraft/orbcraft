@@ -1,5 +1,5 @@
 import {eclipseVisibility} from '../eclipse'
-import {addPointIrradiance} from '../pointLights'
+import {addPointFlux, addPointIrradiance} from '../pointLights'
 import {CLOUD_HEIGHT_RATIO} from '../cloudImage'
 // Canvas2D fallback for planet discs (docs/disc-canvas.md): the same PlanetDisc input as createPlanetDiscs, drawn
 // without WebGL. Geometry is the GPU program's: a screen point p = ((x - cx) / r, (cy - y) / r) on the visible
@@ -26,12 +26,20 @@ import {discNoiseOffset, discNoiseSeed, fbm, lattice, noise, terranLevel, gpuTer
 import {fieldLight, fieldOf, fieldSurface, sampleField, type FieldState} from './forceCanvas'
 import type {PlanetDisc, PlanetDiscStroke} from '../planetDiscs'
 import {StrokeHistory, rgb, strokeAngle, strokeBatch, strokeModes, strokeRect} from './strokes'
+import {tidalMatrices} from '../tide'
+import {FRACTURE_FRONT} from '../../simulation/fractureFront'
 
 export interface PlanetCanvasOptions {
   /** Animation seconds, as passed to the GPU `render(bodies, time)`; moves gas bands, clouds and lava. Default 0. */
   time?: number
   /** Most shaded samples for this call (the body and its halo). Default 32 000; clamped to 1 000..1 000 000. */
   samples?: number
+  /**
+   * Draw the disc's `fracture` (0.30, docs/render-0300.md §1): plates, opened joints with cooling embers and the dust
+   * that fills them, from one end or both (`ends: 2`), a simplified form of the GPU shell. Default false: as in 0.29
+   * the Canvas fallback ignores `fracture` and the host draws its own breakup.
+   */
+  fracture?: boolean
 }
 
 /** A raster of a disc: user-space origin, samples across and down, and the user-space size of one sample. */
@@ -522,6 +530,9 @@ interface Prepared {
   liveCount: number
   field?: FieldState
   halo: number
+  /** The fracture to draw (only with `options.fracture`), direction normalised, progress clamped. */
+  fracture?: {x: number; y: number; z: number; progress: number; ends: number}
+  seedJitter: number
 }
 
 function unitLight(light: PlanetDisc['light']): [number, number, number] {
@@ -556,6 +567,7 @@ function prepare(disc: PlanetDisc, step: number, options: PlanetCanvasOptions): 
     light: unitLight(disc.light), atmosphere: finite(disc.atmosphere, .48, 0, 1),
     time: Number.isFinite(options.time) ? options.time! % 62832 : 0,
     layer, live, liveCount: count, field: fieldOf(disc), halo: haloOf(disc),
+    fracture: options.fracture ? fractureOf(disc) : undefined, seedJitter: discNoiseSeed(disc.seed),
   }
 }
 
@@ -687,7 +699,11 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
   const tilesX = (raster.width + 15) >> 4, tilesY = (raster.height + 15) >> 4
   const tileCount = new Uint8Array(liveCount ? tilesX * tilesY : 0)
   const tileList = new Uint8Array(liveCount ? tilesX * tilesY * strokeBatch : 0)
-  for (let s = 0; !lens && s < liveCount; s++) {
+  // Every live stroke is tested per sample under a lens or a tidal figure, whose outlines the tiles do not follow.
+  let figure: ReturnType<typeof tidalMatrices> | undefined
+  try {figure = disc.tide && tidalMatrices(disc.tide)} catch {figure = undefined}
+  const allStrokes = !!lens || !!figure
+  for (let s = 0; !allStrokes && s < liveCount; s++) {
     const o = s * 9, sinA = Math.sqrt(Math.max(0, 1 - live[o + 3] * live[o + 3]))
     const tx = ca * live[o] - sa * live[o + 2], tz = sa * live[o] + ca * live[o + 2]
     const vy = cp * live[o + 1] - sp * tz, depth = sp * live[o + 1] + cp * tz
@@ -702,6 +718,24 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
     }
   }
   let samples = 0
+  // Tidal figure (0.30): the ray through the closest point toward the eye, in the unit-sphere space of the figure.
+  const F = figure?.forward, Fi = figure?.inverse
+  const toBody = (x: number, y: number, z: number, out: Float64Array, o: number) => {
+    const ty = cp * y + sp * z, tz = cp * z - sp * y
+    out[o] = ca * x + sa * tz; out[o + 1] = ty; out[o + 2] = ca * tz - sa * x
+  }
+  const ray = new Float64Array(6), unitHit = new Float64Array(3), worldEye = new Float64Array(3), hit = new Float64Array(3), hitNormal = new Float64Array(3)
+  const toEclipseAxes = (v: Float64Array) => {
+    // World axes to the camera axes the eclipse and point lights use under a lens (the transpose of lens.axes).
+    if (!lens) return
+    const [A, B, C] = lens.axes, x = v[0], y = v[1], z = v[2]
+    v[0] = x * A[0] + y * B[0] + z * C[0]; v[1] = x * A[1] + y * B[1] + z * C[1]; v[2] = x * A[2] + y * B[2] + z * C[2]
+  }
+  const broken = P.fracture
+  const shell = new Float64Array(4)
+  // Point sources that also light the clouds and the air (0.30).
+  const pointLayers = disc.pointLights?.layers ? disc.pointLights : undefined
+  const deckRgb = new Float64Array(3)
 
   for (let j = 0; j < raster.height; j++) {
     const sy = raster.top + (j + .5) * raster.step
@@ -710,7 +744,27 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
       const sx = raster.left + (i + .5) * raster.step
       if(lens&&!sampleLens(lens,sx,sy,sample))continue
       const pxv = lens?sample.dx:(sx - cx) / R, py=lens?sample.dy:rowY
-      const d2 = pxv * pxv + py * py
+      let d2 = pxv * pxv + py * py
+      if (F && Fi) {
+        let ox = pxv, oy = py, oz = 0, ex = 0, ey = 0, ez = 1
+        if (lens) {
+          const [A, B, C] = lens.axes
+          ox = A[0] * sample.ox + A[1] * sample.oy + A[2] * sample.oz; oy = B[0] * sample.ox + B[1] * sample.oy + B[2] * sample.oz; oz = C[0] * sample.ox + C[1] * sample.oy + C[2] * sample.oz
+          ex = A[0] * sample.ix + A[1] * sample.iy + A[2] * sample.iz; ey = B[0] * sample.ix + B[1] * sample.iy + B[2] * sample.iz; ez = C[0] * sample.ix + C[1] * sample.iy + C[2] * sample.iz
+        }
+        worldEye[0] = ex; worldEye[1] = ey; worldEye[2] = ez
+        toBody(ox, oy, oz, ray, 0); toBody(ex, ey, ez, ray, 3)
+        const ux = Fi[0] * ray[0] + Fi[3] * ray[1] + Fi[6] * ray[2], uy = Fi[1] * ray[0] + Fi[4] * ray[1] + Fi[7] * ray[2], uz = Fi[2] * ray[0] + Fi[5] * ray[1] + Fi[8] * ray[2]
+        let vx = Fi[0] * ray[3] + Fi[3] * ray[4] + Fi[6] * ray[5], vy = Fi[1] * ray[3] + Fi[4] * ray[4] + Fi[7] * ray[5], vz = Fi[2] * ray[3] + Fi[5] * ray[4] + Fi[8] * ray[5]
+        const vl = Math.hypot(vx, vy, vz) || 1
+        vx /= vl; vy /= vl; vz /= vl
+        const along = ux * vx + uy * vy + uz * vz
+        const cx0 = ux - vx * along, cy0 = uy - vy * along, cz0 = uz - vz * along
+        d2 = cx0 * cx0 + cy0 * cy0 + cz0 * cz0
+        // The visible point of the unit sphere, or the limb outside it.
+        const out = d2 > 1 ? 1 / Math.sqrt(d2) : 1, rise = d2 > 1 ? 0 : Math.sqrt(1 - d2)
+        unitHit[0] = cx0 * out + vx * rise; unitHit[1] = cy0 * out + vy * rise; unitHit[2] = cz0 * out + vz * rise
+      }
       if (d2 > haloLimit * haloLimit) continue
       samples++
       const rr = Math.sqrt(d2)
@@ -720,13 +774,22 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
         // Limb halo: brightest where sunlit, reddened near the terminator, a full ring when backlit.
         const edge = Math.max(0, rr - 1)
         const density = Math.exp(-edge / reach) * atmosphere * (lens?sample.limb:1)
-        const dx = pxv / Math.max(rr, .001), dy = py / Math.max(rr, .001)
+        const rs = F ? Math.hypot(pxv, py) : rr
+        const dx = pxv / Math.max(rs, .001), dy = py / Math.max(rs, .001)
         const sunward = dx * sxLight + dy * syLight
         const amount = smooth(-.35, .55, sunward) + 1.4 * backlit * smooth(-.7, .2, sunward)
         const red = (1 - smooth(0, .35, Math.abs(sunward))) * .6
-        hr = aces(sky[0] * mix(1, 1.25, red) * amount * 1.7) * density
-        hg = aces(sky[1] * mix(1, .75, red) * amount * 1.7) * density
-        hb = aces(sky[2] * mix(1, .55, red) * amount * 1.7) * density
+        let fr = 0, fg = 0, fb = 0
+        if (pointLayers) {
+          // Point sources light the shell too (0.30), at its closest point to the ray.
+          pointRgb[0] = pointRgb[1] = pointRgb[2] = 0
+          if (lens) addPointFlux(pointLayers, sample.ox, sample.oy, sample.oz, pointRgb)
+          else addPointFlux(pointLayers, pxv, py, 0, pointRgb)
+          fr = sky[0] * pointRgb[0] * 1.7; fg = sky[1] * pointRgb[1] * 1.7; fb = sky[2] * pointRgb[2] * 1.7
+        }
+        hr = aces(sky[0] * mix(1, 1.25, red) * amount * 1.7 + fr) * density
+        hg = aces(sky[1] * mix(1, .75, red) * amount * 1.7 + fg) * density
+        hb = aces(sky[2] * mix(1, .55, red) * amount * 1.7 + fb) * density
         ha = Math.min(1, Math.max(hr, hg, hb) * .9)
       }
       let br = 0, bg = 0, bb = 0
@@ -734,10 +797,26 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
         // View vector, then the GPU's pitch and spin into body-fixed n.
         let vx = pxv, vy = py, vz = Math.sqrt(Math.max(0, 1 - d2))
         if (d2 > 1) { vx /= rr; vy /= rr; vz = 0 }
-        const facingEye=vz
+        let facingEye=vz
         if(lens){vx=sample.x;vy=sample.y;vz=sample.z}
         const ty = cp * vy + sp * vz, tz = cp * vz - sp * vy
-        const nx = ca * vx + sa * tz, ny = ty, nz = ca * tz - sa * vx
+        let nx = ca * vx + sa * tz, ny = ty, nz = ca * tz - sa * vx
+        // Base normal of the relief, body frame: the sphere's own direction unless a tidal figure separates them.
+        let tnx = nx, tny = ny, tnz = nz
+        if (F && Fi) {
+          const u0 = unitHit[0], u1 = unitHit[1], u2 = unitHit[2]
+          const px0 = F[0] * u0 + F[3] * u1 + F[6] * u2, py0 = F[1] * u0 + F[4] * u1 + F[7] * u2, pz0 = F[2] * u0 + F[5] * u1 + F[8] * u2
+          const pl = Math.hypot(px0, py0, pz0) || 1
+          nx = px0 / pl; ny = py0 / pl; nz = pz0 / pl
+          tnx = Fi[0] * u0 + Fi[3] * u1 + Fi[6] * u2; tny = Fi[1] * u0 + Fi[4] * u1 + Fi[7] * u2; tnz = Fi[2] * u0 + Fi[5] * u1 + Fi[8] * u2
+          const tl = Math.hypot(tnx, tny, tnz) || 1
+          tnx /= tl; tny /= tl; tnz /= tl
+          bodyToWorld(P.frame, tnx, tny, tnz, hitNormal)
+          vx = hitNormal[0]; vy = hitNormal[1]; vz = hitNormal[2]
+          facingEye = Math.max(0, vx * worldEye[0] + vy * worldEye[1] + vz * worldEye[2])
+          bodyToWorld(P.frame, px0, py0, pz0, hit)
+          toEclipseAxes(hit); toEclipseAxes(hitNormal)
+        }
         let mx = nx, my = ny, mz = nz
         const lon0 = Math.atan2(nx, nz), lat0 = Math.asin(ny > 1 ? 1 : ny < -1 ? -1 : ny)
         let lon = lon0, lat = lat0
@@ -804,7 +883,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           }
           if (!touched) { layerAcc.fill(0); layerAcc[5] = 1 }
           const tile = ((j >> 4) * tilesX + (i >> 4)) * strokeBatch
-          for (let s = 0, n = lens ? liveCount : tileCount[tile / strokeBatch]; s < n; s++) applyStroke(live, (lens?s:tileList[tile + s]) * 9, nx, ny, nz, layerAcc)
+          for (let s = 0, n = allStrokes ? liveCount : tileCount[tile / strokeBatch]; s < n; s++) applyStroke(live, (allStrokes?s:tileList[tile + s]) * 9, nx, ny, nz, layerAcc)
           layerA = layerAcc[3]
           if (layerA > 0 || layerAcc[6] > 0 || layerAcc[7] || layerAcc[8] || layerAcc[9]) {
             ar = ar * (1 - layerA) + layerAcc[0]; ag = ag * (1 - layerA) + layerAcc[1]; ab = ab * (1 - layerA) + layerAcc[2]
@@ -832,7 +911,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           lavaAdd(glow, accentLin)
         } else {
           // Relief normal: tangential slope removed from n, then back to screen space.
-          reliefNormal(P.frame,nx,ny,nz,slx,sly,slz,normal)
+          reliefNormal(P.frame,tnx,tny,tnz,slx,sly,slz,normal)
           const Nx = normal[0], Ny = normal[1], Nz = normal[2]
           const facing = vx * lx + vy * ly + vz * lz
           const diffuse = clamp((Nx * lx + Ny * ly + Nz * lz + wrap) / (1 + wrap), 0, 1) * smooth(-wrap, .5 * wrap + .03, facing)
@@ -847,7 +926,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           lit[2] = b0 * sun[2] * direct + (b0 * .6 + .018) * fill + .013 * night
           // GGX highlight on the relief normal, a calmer normal over water.
           const w = water * .85
-          if (wave && wave[3]>0) reliefNormal(P.frame,nx,ny,nz,slx-wave[0],sly-wave[1],slz-wave[2],normal)
+          if (wave && wave[3]>0) reliefNormal(P.frame,tnx,tny,tnz,slx-wave[0],sly-wave[1],slz-wave[2],normal)
           let snx = mix(normal[0], vx, w), sny = mix(normal[1], vy, w), snz = mix(normal[2], vz, w)
           if (wave && wave[3]>0) {
             // Only the physical slope redirects reflected light. Wind broadens the lobe separately.
@@ -867,7 +946,9 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           const highlight = mix(spec * a2 / (Math.PI * q * q) * fresnel * .25 * nl, 1.1 * wa2 / (wq * wq) * fresnel * wv * nl, water)
             * smooth(-.02, .1, facing)
           if (highlight > 0) for (let c = 0; c < 3; c++) lit[c] += sun[c] * highlight
+          let veil = 0
           if (cloud > 0) {
+            veil = cloud
             groundTransmission *= 1-cloud
             const cloudLight = clamp((facing + .12) / 1.12, 0, 1) * smooth(-.12, .05, facing)
             for (let c = 0; c < 3; c++) {
@@ -881,6 +962,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
             const transmittance=1-.54*smooth(-.065,.05,facing)*shadow
             const amount=layer*(1+.54*(1-layer)*(1-facingEye))
             groundTransmission *= 1-amount
+            veil = 1 - (1 - veil) * (1 - amount)
             const direct=(.075+.93*Math.max(facing,0))*smooth(-.062,.043,facing)
             const noon=smooth(-.02,.16,facing)
             lit[0]=mix(lit[0]*transmittance,direct+.001,amount)
@@ -894,15 +976,30 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
             for (let c = 0; c < 3; c++) lit[c] = mix(lit[c], sky[c] * sun[c] * hazeLight, haze)
           }
           if(disc.eclipse&&facing>-.1){
-            const visible=lens?eclipseVisibility(disc.eclipse,sample.viewX,sample.viewY,sample.viewZ):eclipseVisibility(disc.eclipse,vx,vy,vz)
+            const visible=F?eclipseVisibility(disc.eclipse,hit[0],hit[1],hit[2]):lens?eclipseVisibility(disc.eclipse,sample.viewX,sample.viewY,sample.viewZ):eclipseVisibility(disc.eclipse,vx,vy,vz)
             for(let k=0;k<3;k++)lit[k]*=.015+.985*visible
           }
           if(disc.pointLights){
             // With a lens the material normal is in world axes; the eclipse axes take the smooth view normal.
             pointRgb[0]=pointRgb[1]=pointRgb[2]=0
-            if(lens)addPointIrradiance(disc.pointLights,sample.viewX,sample.viewY,sample.viewZ,sample.viewX,sample.viewY,sample.viewZ,pointRgb,disc.eclipse)
+            if(F)addPointIrradiance(disc.pointLights,hit[0],hit[1],hit[2],lens?hitNormal[0]:Nx,lens?hitNormal[1]:Ny,lens?hitNormal[2]:Nz,pointRgb,disc.eclipse)
+            else if(lens)addPointIrradiance(disc.pointLights,sample.viewX,sample.viewY,sample.viewZ,sample.viewX,sample.viewY,sample.viewZ,pointRgb,disc.eclipse)
             else addPointIrradiance(disc.pointLights,vx,vy,vz,Nx,Ny,Nz,pointRgb,disc.eclipse)
-            lit[0]+=r0*1.1*pointRgb[0]; lit[1]+=g0*1.1*pointRgb[1]; lit[2]+=b0*1.1*pointRgb[2]
+            if (pointLayers) {
+              // Cloud tops (white Lambert, .85) on the smooth normal cover the lit ground; the haze scatters the flux.
+              deckRgb[0]=deckRgb[1]=deckRgb[2]=0
+              const qx=F?hit[0]:lens?sample.viewX:vx, qy=F?hit[1]:lens?sample.viewY:vy, qz=F?hit[2]:lens?sample.viewZ:vz
+              const mx0=F&&lens?hitNormal[0]:lens?sample.viewX:vx, my0=F&&lens?hitNormal[1]:lens?sample.viewY:vy, mz0=F&&lens?hitNormal[2]:lens?sample.viewZ:vz
+              if (veil > 0) addPointIrradiance(disc.pointLights,qx,qy,qz,mx0,my0,mz0,deckRgb,disc.eclipse)
+              const v = clamp(veil, 0, 1)
+              lit[0]+=mix(r0*1.1*pointRgb[0],.935*deckRgb[0],v)*(1-haze); lit[1]+=mix(g0*1.1*pointRgb[1],.935*deckRgb[1],v)*(1-haze); lit[2]+=mix(b0*1.1*pointRgb[2],.935*deckRgb[2],v)*(1-haze)
+              if (haze > 0) {
+                deckRgb[0]=deckRgb[1]=deckRgb[2]=0
+                addPointFlux(pointLayers,qx,qy,qz,deckRgb)
+                for (let c = 0; c < 3; c++) lit[c] += sky[c] * 1.2 * deckRgb[c] * haze
+              }
+            }
+            else {lit[0]+=r0*1.1*pointRgb[0]; lit[1]+=g0*1.1*pointRgb[1]; lit[2]+=b0*1.1*pointRgb[2]}
           }
           if (biome === 7 && glow < .5) for (let c = 0; c < 3; c++) lit[c] += accentLin[c] * glow * .9
           else if (glow > 0) lavaAdd(glow * (biome === 2 ? .88 + .12 * Math.sin(time * 1.6 + lon * 7 + lat * 5) : 1), accentLin)
@@ -910,18 +1007,91 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
         if (field) fieldLight(field, groundTransmission, lit)
         br = aces(lit[0]); bg = aces(lit[1]); bb = aces(lit[2])
       }
+      let bodyCover = cover
+      if (broken) {
+        // The breaking shell (opt-in): view-space point on the surface, as the GPU's ocBreakShell takes it.
+        let qx: number, qy: number, qz: number
+        if (F) {const l = Math.hypot(hit[0], hit[1], hit[2]) || 1; qx = hit[0] / l; qy = hit[1] / l; qz = hit[2] / l}
+        else if (lens) {qx = sample.viewX; qy = sample.viewY; qz = sample.viewZ}
+        else {const z = Math.sqrt(Math.max(0, 1 - d2)); qx = pxv; qy = py; qz = z}
+        if (breakShell(broken, d2, qx, qy, qz, M.biome, P.seedJitter, br, bg, bb, shell)) {
+          if (d2 > 1) {ha *= shell[3]; hr *= shell[3]; hg *= shell[3]; hb *= shell[3]}
+          else {br = shell[0]; bg = shell[1]; bb = shell[2]; bodyCover = cover * shell[3]}
+        }
+      }
       // Body over halo, then unpremultiply for ImageData.
-      const a = cover + ha * (1 - cover)
+      const a = bodyCover + ha * (1 - bodyCover)
       if (a <= 0) continue
       const o = (j * raster.width + i) * 4
-      out[o] = (br * cover + hr * (1 - cover)) / a * 255
-      out[o + 1] = (bg * cover + hg * (1 - cover)) / a * 255
-      out[o + 2] = (bb * cover + hb * (1 - cover)) / a * 255
+      out[o] = (br * bodyCover + hr * (1 - bodyCover)) / a * 255
+      out[o + 1] = (bg * bodyCover + hg * (1 - bodyCover)) / a * 255
+      out[o + 2] = (bb * bodyCover + hb * (1 - bodyCover)) / a * 255
       out[o + 3] = a * 255
     }
   }
   stats.samples = samples
   return samples
+}
+
+function fractureOf(disc: PlanetDisc): Prepared['fracture'] {
+  const f = disc.fracture
+  if (!f) return
+  const [x, y, z] = f.direction, l = Math.hypot(x, y, z), t = Number.isFinite(f.progress) ? clamp(f.progress, 0, 1) : 0
+  if (!(l > 0 && Number.isFinite(l)) || !(t > 0)) return
+  return {x: x / l, y: y / l, z: z / l, progress: t, ends: f.ends === 2 ? 2 : 1}
+}
+
+/**
+ * Canvas form of the GPU's `ocBreakShell` (./fracture) on display colour: a front `progress · FRACTURE_FRONT` chords
+ * from the nearer end breaks the shell into Worley plates whose joints open, scorch and glow as they cool, filled by
+ * dust. (vx, vy, vz) is the unit view-space surface point; `r2` > 1 is the halo, which fades. Writes colour and
+ * coverage to `out`; false where the front has not arrived.
+ */
+function breakShell(f: NonNullable<Prepared['fracture']>, r2: number, vx: number, vy: number, vz: number, biome: number, seed: number,
+  r: number, g: number, b: number, out: Float64Array) {
+  const t = f.progress
+  if (r2 > 1) {out[3] = 1 - smooth(.01, .3, t); return true}
+  let dx = f.x, dy = f.y, dz = f.z
+  // Two ends: each point follows the nearer one, so the fronts meet on the plane through the centre.
+  if (f.ends === 2 && vx * dx + vy * dy + vz * dz < 0) {dx = -dx; dy = -dy; dz = -dz}
+  const dist = Math.hypot(vx - dx, vy - dy, vz - dz), local = t * FRACTURE_FRONT - dist
+  if (local < -.2) return false
+  const jx = seed * .037, jy = seed * .03, jz = 2.1
+  const rough = noise(vx * 13 + jx, vy * 13 + jy, vz * 13 + jz) - .5
+  const fine = noise(vx * 137 + jx * 1.7, vy * 137 + jy * 1.7, vz * 137 + jz * 1.7) - .5
+  const wave = local - .27 * rough - .08 * fine, age = Math.max(wave, 0), shock = smooth(-.04, .16, wave)
+  if (biome === 6) {
+    // Gas shears into filaments instead of plates.
+    const clear = smooth(.07, 1.2, wave - .3 * rough) * shock, k = 1 + .25 * rough * shock
+    out[0] = clamp(r * k, 0, 1); out[1] = clamp(g * k, 0, 1); out[2] = clamp(b * k, 0, 1); out[3] = 1 - clear
+    return true
+  }
+  const scale = 3.55 + 4.8 / (1 + dist * 2.4)
+  cells(vx * scale + .54 * rough + jx, vy * scale - .31 * rough + jy, vz * scale + .23 * rough + jz)
+  const key = cellId, border = cellNext - cellNear + .105 * fine
+  const open = smooth(.075, 1.19, wave + .16 * rough), joint = border - open * (.56 + .59 * key)
+  const edge = smooth(-.015 - .045 * open, .015 + .04 * open, joint)
+  const coverage = mix(1, edge * (1 - smooth(.61 + key * .43, .94 + key * .43, wave)), shock)
+  const cold = biome === 1, wallWidth = .012 + .21 * open
+  // Plates: scorched rims, a dust lift behind the front and a tilt that turns some toward the light.
+  const scorch = shock * (1 - smooth(wallWidth, wallWidth + .015 + (.06 + .05 * rough) * open, joint))
+  const shade = (1 - (cold ? .3 : .62) * scorch) * (1 - .18 * Math.exp(-Math.abs(wave - .05) * 12) * shock) * (1 + (key - .5) * .6 * open * shock)
+  // Still-hot rock glows a dull ember in the opened joints, cooling with time since the front passed.
+  const cool = Math.exp(-age * 1.85), heat = cold ? 0 : cool * (.14 + .86 * Math.exp(-dist * 1.95))
+  const melt = clamp(.68 + .41 * rough + .53 * fine, 0, 1), h = melt * cool
+  const e0 = (.85 * smooth(0, .45, h) + .15 * smooth(.4, 1, h)) * (.2 + .8 * melt) * heat
+  const e1 = (.2 * smooth(0, .45, h) + .38 * smooth(.4, 1, h)) * (.2 + .8 * melt) * heat
+  const e2 = (.04 * smooth(0, .45, h) + .12 * smooth(.4, 1, h)) * (.2 + .8 * melt) * heat
+  const fill = 1 - smooth(.24, .91, age), opaque = mix(.1 + .25 * fill, 1, 1 - smooth(.27, .64, age))
+  const dust = cold ? [.58, .64, .7] : [.3, .26, .23]
+  const gap = (1 - coverage) * opaque, a = coverage + gap
+  const plate = (c: number, e: number) => clamp(c * shade + (1 - c * shade) * e * .3 * open, 0, 1)
+  const below = (d: number, e: number) => d * .45 + (1 - d * .45) * e * .9
+  out[0] = a > 0 ? (plate(r, e0) * coverage + below(dust[0], e0) * gap) / a : 0
+  out[1] = a > 0 ? (plate(g, e1) * coverage + below(dust[1], e1) * gap) / a : 0
+  out[2] = a > 0 ? (plate(b, e2) * coverage + below(dust[2], e2) * gap) / a : 0
+  out[3] = a
+  return true
 }
 
 function lavaAdd(t: number, accentLin: readonly number[]) {
