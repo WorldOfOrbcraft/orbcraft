@@ -56,3 +56,28 @@ test('repeated time slices preserve bytes when only the metadata changes',()=>{
   const copies=layers.map(l=>structuredClone(l))
   for(const version of [1,2] as const) assert.deepEqual(encodeRegionLayers(layers,{version}),encodeRegionLayers(copies,{version}))
 })
+test('the SIMD compositor (0.30) keeps the bytes of the streaming painter on odd counts, wrap, no-data and edge alpha',()=>{
+  let seed=3003
+  const random=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648
+  for(let round=0;round<60;round++){
+    const width=2+Math.floor(random()*9),height=2+Math.floor(random()*7)
+    const bounds=([[-180,-90,180,90],[-30,-20,60,45],[100,-10,260,70]] as [number,number,number,number][])[round%3]
+    const values=Float32Array.from({length:width*height},()=>{const r=random();return r<.06?NaN:r<.1?-9999:r<.12?0:random()*10000-5000})
+    const grid={width,height,bounds,values,noData:round%2?-9999:undefined}
+    const layers=[
+      {id:'scalar',kind:'scalar' as const,grid,domain:(round%4?[-5000,5000]:[3000,-3000]) as [number,number],palette:['#123','#0bf','#fad','#f40'],opacity:[1,.6,.25][round%3],
+        ...(round%3===1?{blend:{grid:{...grid,values:values.map(v=>v*.5+7)},mix:.4}}:{})},
+      {id:'classes',kind:'classes' as const,grid:{...grid,values:values.map(v=>Math.abs(Math.round(v/3000))%3)},opacity:.3,colors:{0:'#abc',1:'#7c1',2:'#050'}},
+      {id:'imagery',kind:'imagery' as const,grid:{width,height,bounds,rgba:Uint8Array.from({length:width*height*4},()=>random()<.2?0:Math.floor(random()*256))},opacity:[.8,1,.05][round%3]},
+    ]
+    const n=1+Math.floor(random()*240),a=new Uint8ClampedArray(n*4)
+    for(let i=0;i<a.length;i++) a[i]=random()<.1?0:Math.floor(random()*256)
+    const b=a.slice(),reference=surfacePainter(layers),batch=surfaceBatch(b,layers)
+    for(let i=0;i<n;i++){
+      const p:[number,number]=[random()<.1?bounds[0]:random()<.1?bounds[2]:random()*1080-540,random()<.1?bounds[3]:random()*200-100]
+      reference(a,i*4,p);batch.paint(b,i*4,p)
+    }
+    batch.finish()
+    assert.deepEqual(b,a)
+  }
+})

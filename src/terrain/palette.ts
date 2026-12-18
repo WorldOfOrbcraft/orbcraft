@@ -154,16 +154,41 @@ export interface ElevationPaletteRequest {
   shade?: ElevationGridView | ((longitude: number, latitude: number) => number)
 }
 
+/** `writeShadedElevationColor` into a Uint8ClampedArray (0.30): the same operations on the same doubles, written as
+ * one monomorphic function per render with the stops in a local, without the per-pixel type test and clamp flag of
+ * the shared writer. The array's store rounds half to even and clamps, as before. */
+function clampedPaletteWriter(stops: Float64Array, rgba: Uint8ClampedArray) {
+  const last = stops.length - 4, first = stops[0]
+  return (elevation: number, shade: number, offset: number) => {
+    let red: number, green: number, blue: number
+    if (elevation > first) {
+      let end = 4
+      while (end < stops.length && elevation > stops[end]) end += 4
+      if (end < stops.length) {
+        const start = end - 4, weight = (elevation - stops[start]) / (stops[end] - stops[start])
+        red = stops[start + 1] + (stops[end + 1] - stops[start + 1]) * weight
+        green = stops[start + 2] + (stops[end + 2] - stops[start + 2]) * weight
+        blue = stops[start + 3] + (stops[end + 3] - stops[start + 3]) * weight
+      } else {red = stops[last + 1]; green = stops[last + 2]; blue = stops[last + 3]}
+    } else {red = stops[1]; green = stops[2]; blue = stops[3]}
+    rgba[offset] = red * shade
+    rgba[offset + 1] = green * shade
+    rgba[offset + 2] = blue * shade
+    rgba[offset + 3] = 255
+  }
+}
+
 /** The visitor of both palette renders: one pixel's colour (× shade) from the grid. */
 function palettePixel(grid: ElevationGridView, stops: Float64Array, rgba: Uint8ClampedArray, shade: ElevationPaletteRequest['shade']) {
+  const write = clampedPaletteWriter(stops, rgba)
   if (!shade) return (offset: number, point: readonly [number, number]) => {
     const elevation = sampleElevation(grid, point[0], point[1])
-    if (elevation !== null) writeShadedElevationColor(stops, elevation, 1, rgba, offset)
+    if (elevation !== null) write(elevation, 1, offset)
   }
   const factor = typeof shade === 'function' ? shade : (lon: number, lat: number) => sampleElevation(shade, lon, lat) ?? 1
   return (offset: number, point: readonly [number, number]) => {
     const elevation = sampleElevation(grid, point[0], point[1])
-    if (elevation !== null) writeShadedElevationColor(stops, elevation, factor(point[0], point[1]), rgba, offset)
+    if (elevation !== null) write(elevation, factor(point[0], point[1]), offset)
   }
 }
 

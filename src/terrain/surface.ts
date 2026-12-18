@@ -1,6 +1,7 @@
 import {arena} from '../native/compute'
 import binary from '../native/surfaceBinary'
 const composite=/* @__PURE__ */ arena(binary)
+let compositeUnavailable=false
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {defaultRasterCache, visitProjectedPixels} from './projectedPixels'
@@ -100,7 +101,12 @@ export function surfaceBatch(result:Uint8ClampedArray,layers:readonly SurfaceLay
   if(length>Math.min(16000000,Math.max(65536,size*32))) return fallback()
   // The coordinates go straight into the kernel's input arena (room for every pixel), the pixels and layers after
   // them once the count is known, and the result is read in place (0.29): no staging array and no output copy.
-  const session=composite(1+3*size+length),data=session.data,offsets=takeOffsets(size)
+  // 0.30: the kernel is built with WebAssembly SIMD (native/build.ts). Where the realm cannot compile it (no
+  // WebAssembly, or no SIMD) the streaming TypeScript painter paints, and the compile is not tried again.
+  if(compositeUnavailable) return fallback()
+  let session:ReturnType<typeof composite>
+  try {session=composite(1+3*size+length)} catch {compositeUnavailable=true;return fallback()}
+  const data=session.data,offsets=takeOffsets(size)
   let count=0
   return {
     paint(_:Uint8ClampedArray,offset:number,p:[number,number]){

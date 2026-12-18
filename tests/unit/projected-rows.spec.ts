@@ -1,8 +1,11 @@
 import {expect, test} from 'bun:test'
 import {createProjection} from '../../src/core/projection'
-import {defaultRasterCache, visitProjectedPixels} from '../../src/terrain/projectedPixels'
+import {defaultRasterCache, RasterProjectionCache, visitProjectedPixels, visitProjectedRows} from '../../src/terrain/projectedPixels'
 import {projectedRows} from '../../src/terrain/projectedRows'
 import type {ProjectionId} from '../../src/core/types'
+import type {GeoProjection} from 'd3-geo'
+import {mapCameras} from '../../src/view/mapCameras'
+import {builtInViewCamera, markBuiltInView} from '../../src/projections/builtInViews'
 
 // The row-wise inverse (0.28; Mercator and the orthographic globe since 0.29) must return the doubles that projection.invert returns, pixel for pixel.
 const cameras = [
@@ -138,5 +141,63 @@ test('rotated pseudocylinders and the globe pair most interior pixels in a scan 
     // Unpaired: one cosine per pixel on a turned pseudocylinder, three on the turned globe (c, φ, λ). Paired: half.
     expect(trig / visited).toBeGreaterThan(kind === 'orthographic' ? 1.3 : 0.4)
     expect(trig / visited).toBeLessThan(kind === 'orthographic' ? 1.7 : 0.6)
+  }
+})
+
+// 0.30: a page that paints with its own RasterProjectionCache and no camera in the request (ochre's relief), on the
+// projection its camera view made (mapCameras), takes the row-wise inverse too.
+test('a projection recorded by mapCameras takes the fast scan with a page cache and no camera (0.30)', () => {
+  let seed = 3001
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
+  for (let i = 0; i < 30; i++) {
+    const kind = kinds[i % kinds.length], viewport = {width: 640, height: 360}, size = {width: 157 + i, height: 89 + i}
+    const camera = {longitude: random() * 720 - 360, latitude: random() * 170 - 85, zoom: random() * 5}
+    const general: number[] = [], fast: number[] = [], sliced: number[] = []
+    visitProjectedPixels(createProjection(kind, camera, viewport), kind, {viewport, ...size}, (o, p) => { general.push(o, p[0], p[1]) })
+    const projection = mapCameras(kind).project(camera, viewport), invert = projection.invert!
+    expect(builtInViewCamera(projection, kind, viewport)).toEqual(camera)
+    const page = new RasterProjectionCache()
+    visitProjectedPixels(projection, kind, {viewport, ...size}, (o, p) => { fast.push(o, p[0], p[1]) }, page, 'view' + i)
+    for (let y = 0; y < size.height; y += 3) visitProjectedRows(projection, kind, {viewport, ...size}, y, y + 3, (o, p) => { sliced.push(o, p[0], p[1]) })
+    expect(fast.length).toBe(general.length)
+    expect(sliced.length).toBe(general.length)
+    expect({kind, camera, fast: fast.every((v, j) => Object.is(v, general[j])), sliced: sliced.every((v, j) => Object.is(v, general[j]))})
+      .toEqual({kind, camera, fast: true, sliced: true})
+    expect(projection.invert).toBe(invert)
+  }
+})
+
+test('the fast scan of a recorded projection calls invert once per row, not per pixel (0.30)', () => {
+  for (const kind of kinds) {
+    const camera = {longitude: -60, latitude: 10, zoom: 1.6}, viewport = {width: 640, height: 360}
+    // The spy goes on before the projection is recorded: a later change would make it unknown.
+    const projection = createProjection(kind, camera, viewport), invert = projection.invert!
+    let calls = 0
+    projection.invert = (p: [number, number]) => { calls++; return invert(p) }
+    markBuiltInView(projection, kind, camera, viewport)
+    let visited = 0
+    visitProjectedPixels(projection, kind, {viewport, width: 320, height: 180}, () => { visited++ }, new RasterProjectionCache(), 'spy')
+    expect(visited).toBeGreaterThan(5000)
+    expect({kind, share: calls / visited < 0.12}).toEqual({kind, share: true})
+  }
+})
+
+test('a recorded projection changed afterwards, or asked for another kind or viewport, is not found (0.30)', () => {
+  const camera = {longitude: 12, latitude: -30, zoom: 1.2}, viewport = {width: 640, height: 360}
+  const made = () => mapCameras('orthographic').project(camera, viewport)
+  expect(builtInViewCamera(made(), 'orthographic', viewport)).toEqual(camera)
+  expect(builtInViewCamera(made(), 'equal-earth', viewport)).toBeUndefined()
+  expect(builtInViewCamera(made(), 'orthographic', {width: 640, height: 361})).toBeUndefined()
+  expect(builtInViewCamera(createProjection('orthographic', camera, viewport), 'orthographic', viewport)).toBeUndefined()
+  expect(builtInViewCamera(mapCameras('orthographic', {clipMargin: 8}).project(camera, viewport), 'orthographic', viewport)).toBeUndefined()
+  const changes: ((p: GeoProjection) => unknown)[] = [
+    p => p.angle(5), p => p.rotate([-12, 30, 1]), p => p.center([0, 1]), p => p.scale(p.scale() * 2), p => p.translate([1, 2]),
+    p => p.clipExtent([[0, 0], [100, 100]]), p => p.clipAngle(80), p => p.precision(1), p => p.reflectX(true), p => p.reflectY(true),
+    p => p.preclip(p.preclip()), p => p.postclip(p.postclip()), p => { p.invert = p.invert!.bind(p) }, p => { p.stream = p.stream.bind(p) },
+  ]
+  for (const [i, change] of changes.entries()) {
+    const p = made()
+    change(p)
+    expect({i, found: builtInViewCamera(p, 'orthographic', viewport)}).toEqual({i, found: undefined})
   }
 })
