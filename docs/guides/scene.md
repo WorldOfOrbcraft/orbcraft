@@ -118,19 +118,31 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 `createAtmosphere(color?: string, thickness?: number): THREE.Mesh`
 
-<details><summary>展开 33 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 55 个导出名称</summary>
 
 **运行时**
 
-`applyCamera`、`coxMunkAlpha`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarObject`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
+`EARTH_ATMOSPHERE`、`EARTH_ATMOSPHERE_FULL`、`GLINT_WIND_MS`、`POINT_LIGHT_CAPACITY`、`PlanetObject`、`SHOULDER_TONE_MAPPING`、`ThreeCanvas`、`addPointFlux`、`addPointIrradiance`、`applyCamera`
 
-`unitPosition`
+`atmosphereTable`、`atmosphereTableAsync`、`atmosphereTableReady`、`atmosphereTableTiming`、`coxMunkAlpha`、`createAtmosphere`、`createEclipseField`、`createLocalModel`、`createPlanetRings`、`createPointLights`
+
+`createStellarObject`、`createSurfaceProjector`、`eclipseVisibility`、`equilibriumElongation`、`positionLonLat`、`projectSurfacePoint`、`prolateTide`、`setMaterialToneMapping`、`shoulderToneMap`、`shoulderToneMappingGLSL`
+
+`tidalFrame`、`unitPosition`、`useShoulderToneMapping`
 
 **仅类型**
 
-`LocalModelRecipe`、`StellarObjectRecipe`、`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`
+`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`LocalModelRecipe`、`MaterialToneMapping`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`RingProfile`
+
+`ShoulderToneMapping`、`StellarObjectRecipe`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
+
+`ThreeCanvasProps`、`TidalFigure`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="three-planet"></a>
 
@@ -144,13 +156,27 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 `unitPosition([lon, lat]: LonLat): THREE.Vector3`
 
+<!-- exports:start -->
+
+<details><summary>展开 48 个导出名称</summary>
+
 **运行时**
 
-`applyCamera`、`coxMunkAlpha`、`createEclipseField`、`createPlanetRings`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`unitPosition`
+`EARTH_ATMOSPHERE`、`EARTH_ATMOSPHERE_FULL`、`GLINT_WIND_MS`、`POINT_LIGHT_CAPACITY`、`PlanetObject`、`SHOULDER_TONE_MAPPING`、`addPointFlux`、`addPointIrradiance`、`applyCamera`、`atmosphereTable`
+
+`atmosphereTableAsync`、`atmosphereTableReady`、`atmosphereTableTiming`、`coxMunkAlpha`、`createEclipseField`、`createPlanetRings`、`createPointLights`、`createSurfaceProjector`、`eclipseVisibility`、`equilibriumElongation`
+
+`positionLonLat`、`projectSurfacePoint`、`prolateTide`、`setMaterialToneMapping`、`shoulderToneMap`、`shoulderToneMappingGLSL`、`tidalFrame`、`unitPosition`、`useShoulderToneMapping`
 
 **仅类型**
 
-`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
+`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`MaterialToneMapping`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`RingProfile`、`ShoulderToneMapping`
+
+`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`TidalFigure`
+
+</details>
+
+<!-- exports:end -->
 
 <a id="three-stellar"></a>
 

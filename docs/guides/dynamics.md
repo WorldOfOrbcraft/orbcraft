@@ -143,23 +143,23 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 <!-- exports:start -->
 
-<details><summary>展开 51 个导出名称</summary>
+<details><summary>展开 53 个导出名称</summary>
 
 **运行时**
 
 `applyImpulses`、`brakeImpulse`、`circularPairVelocity`、`combineImpulses`、`distributedImpulse`、`dominantAttractor`、`dragImpulse`、`gesturePath`、`gesturePathLimits`、`orbitalBarycentre`
 
-`orbitalFieldLimits`、`orbitalFieldVelocity`、`orbitalFrame`、`orbitalStepBudget`、`orbitalStepLimit`、`orbitalUnits`、`pairVelocityImpulse`、`pointMassImpulse`、`rankineVortex`、`shellCapFraction`
+`orbitalFieldLimits`、`orbitalFieldVelocity`、`orbitalFrame`、`orbitalStepBudget`、`orbitalStepLimit`、`orbitalStepLimitReference`、`orbitalUnits`、`pairVelocityImpulse`、`pointMassImpulse`、`rankineVortex`
 
-`shellImpulse`、`smoothWindow`、`spatialCircularLaunch`、`sweepImpulse`、`tetherImpulse`、`validOrbitalField`、`vortexImpulse`
+`shellCapFraction`、`shellImpulse`、`smoothWindow`、`spatialCircularLaunch`、`sweepImpulse`、`tetherImpulse`、`validOrbitalField`、`vortexImpulse`
 
 **仅类型**
 
 `BrakeImpulseOptions`、`CircularPairOptions`、`DistributedImpulseOptions`、`DragImpulseOptions`、`GestureAnalysis`、`GestureSample`、`GestureShape`、`ImpulseBody`、`ImpulseFlow`、`ImpulseOutcome`
 
-`ImpulsePlanarOption`、`ImpulseVector`、`MassState`、`OrbitalField`、`OrbitalFieldKind`、`OrbitalPosition`、`OrbitalVector`、`PointMassImpulseOptions`、`ShellImpulseOptions`、`SweepImpulseOptions`
+`ImpulsePlanarOption`、`ImpulseVector`、`MassState`、`OrbitalField`、`OrbitalFieldKind`、`OrbitalPosition`、`OrbitalVector`、`PointMassImpulseOptions`、`ShellImpulseOptions`、`StepLimitOptions`
 
-`TetherImpulseOptions`、`VelocityChange`、`VortexFlowOptions`、`VortexImpulseOptions`
+`SweepImpulseOptions`、`TetherImpulseOptions`、`VelocityChange`、`VortexFlowOptions`、`VortexImpulseOptions`
 
 </details>
 
@@ -195,13 +195,23 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `advanceCollisions(bodies: readonly OrbitalBody[], dt: number, options?: CollisionOptions): CollisionStep`
 
+<!-- exports:start -->
+
+<details><summary>展开 29 个导出名称</summary>
+
 **运行时**
 
-`advanceCollisions`、`circularLaunch`、`orbitalField`、`orbitalField3`、`predictTrajectories`、`predictTrajectory`
+`advanceCollisions`、`circularLaunch`、`createCollisionStepper`、`debrisShares`、`disruptionOutcome`、`largestRemnantFraction`、`orbitalField`、`orbitalField3`、`predictTrajectories`、`predictTrajectory`
 
 **仅类型**
 
-`CollisionOptions`、`CollisionStep`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`TrajectoryPrediction`
+`CollisionBodyPatch`、`CollisionCycle`、`CollisionOptions`、`CollisionRun`、`CollisionRunEvent`、`CollisionRunOptions`、`CollisionStep`、`CollisionStepper`、`CollisionStepperOptions`、`CollisionSyncOptions`
+
+`DisruptionOptions`、`DisruptionOutcome`、`DisruptionRegime`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`PassiveGravityRange`、`PassiveMergeRules`、`TrajectoryPrediction`
+
+</details>
+
+<!-- exports:end -->
 
 <a id="simulation-impact-camera"></a>
 
@@ -229,17 +239,19 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 <!-- exports:start -->
 
-<details><summary>展开 19 个导出名称</summary>
+<details><summary>展开 28 个导出名称</summary>
 
 **运行时**
 
-`FRACTURE_FRONT`、`createImpactDebris`、`createImpactMotion`、`drawImpactEmbers`、`drawImpactLight`、`fractureLife`、`fragmentSeparation`、`impactDrift`、`impactOrigins`、`impactResponse`
+`DRAPER_POINT_K`、`FRACTURE_FRONT`、`createImpactDebris`、`createImpactMotion`、`drawImpactEmbers`、`drawImpactLight`、`fractureLife`、`fragmentSeparation`、`impactDrift`、`impactOrigins`
 
-`impactTiming`
+`impactResponse`、`impactTiming`
 
 **仅类型**
 
-`FracturePose`、`FragmentOrigin`、`HotFragment`、`ImpactCamera`、`ImpactImpulse`、`ImpactOrigins`、`OriginFragment`、`OriginParent`
+`DebrisCooling`、`DebrisCoolingCurve`、`DebrisCoolingModel`、`DebrisFireball`、`DebrisTrack`、`FireballOptions`、`FracturePose`、`FragmentOrigin`、`HotFragment`、`ImpactCamera`
+
+`ImpactDebrisOptions`、`ImpactImpulse`、`ImpactOrigins`、`OriginFragment`、`OriginParent`、`TearOptions`
 
 </details>
 
@@ -301,19 +313,23 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `planImpact(input: ImpactSoundInput, state?: ImpactPlanState): ImpactPlan`
 
-<details><summary>展开 17 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 22 个导出名称</summary>
 
 **运行时**
 
-`createImpactSound`、`impactSoundSupported`、`measureImpactSignal`、`planImpact`、`renderImpactSound`
+`audioClockStamp`、`createImpactSound`、`impactAudioTime`、`impactSoundSupported`、`measureImpactSignal`、`planImpact`、`renderImpactSound`
 
 **仅类型**
 
-`ImpactKind`、`ImpactLayer`、`ImpactLayerType`、`ImpactMaterial`、`ImpactMeasure`、`ImpactPlan`、`ImpactPlanState`、`ImpactRenderOptions`、`ImpactResult`、`ImpactSoundEngine`
+`AudioClockStamp`、`ImpactKind`、`ImpactLayer`、`ImpactLayerType`、`ImpactMaterial`、`ImpactMeasure`、`ImpactPlan`、`ImpactPlanState`、`ImpactRenderOptions`、`ImpactResult`
 
-`ImpactSoundInput`、`ImpactSoundOptions`
+`ImpactSchedule`、`ImpactSoundEngine`、`ImpactSoundInput`、`ImpactSoundOptions`、`SimulationMoment`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="simulation-forces"></a>
 
@@ -325,31 +341,49 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 <!-- exports:start -->
 
-<details><summary>展开 73 个导出名称</summary>
+<details><summary>展开 77 个导出名称</summary>
 
 **运行时**
 
-`EARTH_RADIUS_M`、`PLANET_FORCE_TUNING`、`PLANET_MATERIALS`、`SURFACE_TRANSPORT_TUNING`、`WET_DEPTH_M`、`advectedLonLat`、`bulkDensity`、`createAdvectedForces`、`createForceChannel`、`createForceGesture`
+`EARTH_RADIUS_M`、`PLANET_FORCE_TUNING`、`PLANET_MATERIALS`、`SURFACE_TRANSPORT_TUNING`、`WET_DEPTH_M`、`advectedLonLat`、`bulkDensity`、`coastalWave`、`createAdvectedForces`、`createForceChannel`
 
-`createForceHistory`、`createForcePreview`、`createForcePublisher`、`createForceReader`、`createForceReplay`、`createForceTimeline`、`createPlanetForces`、`createSurfaceTransport`、`forceTransfers`、`formatForceProbe`
+`createForceGesture`、`createForceHistory`、`createForcePreview`、`createForcePublisher`、`createForceReader`、`createForceReplay`、`createForceTimeline`、`createPlanetForces`、`createSurfaceTransport`、`forceTransfers`
 
-`materialModel`、`readForceProbe`、`reduceForceBed`、`releaseSeismicKernel`、`releaseShallowWaterKernel`、`seismicKernelStats`、`serveForceChannel`、`shallowWaterKernelStats`、`surfaceGravity`、`surfaceTransportOf`
+`formatForceProbe`、`materialModel`、`readForceProbe`、`reduceForceBed`、`releaseSeismicKernel`、`releaseShallowWaterKernel`、`seismicKernelStats`、`serveForceChannel`、`shallowWaterKernelStats`、`surfaceGravity`
 
-`surfaceTransportOrigin`
+`surfaceTransportOf`、`surfaceTransportOrigin`
 
 **仅类型**
 
-`AdvectedForces`、`AdvectedForcesOptions`、`CheckpointForces`、`ForceChannelOptions`、`ForceFrame`、`ForceGestureEvent`、`ForceGestureKind`、`ForceGestureMode`、`ForceGestureOptions`、`ForceGesturePoint`
+`AdvectedForces`、`AdvectedForcesOptions`、`CheckpointForces`、`CoastalWave`、`CoastalWaveOptions`、`ForceChannelOptions`、`ForceFrame`、`ForceGestureEvent`、`ForceGestureKind`、`ForceGestureMode`
 
-`ForceHistory`、`ForceHistoryFactory`、`ForceHistoryOptions`、`ForceHistoryRefusal`、`ForceHistoryStats`、`ForcePacket`、`ForceProbe`、`ForceReplay`、`ForceReplayOptions`、`ForceTimeline`
+`ForceGestureOptions`、`ForceGesturePoint`、`ForceHistory`、`ForceHistoryFactory`、`ForceHistoryOptions`、`ForceHistoryRefusal`、`ForceHistoryStats`、`ForcePacket`、`ForceProbe`、`ForceReplay`
 
-`ForceTimelineMark`、`ForceTimelineOptions`、`HistorySolver`、`OceanSeeds`、`PlanetAir`、`PlanetForceEvent`、`PlanetForceKind`、`PlanetForceMotion`、`PlanetForceSample`、`PlanetForceTuning`
+`ForceReplayOptions`、`ForceTimeline`、`ForceTimelineMark`、`ForceTimelineOptions`、`HistorySolver`、`OceanSeeds`、`PlanetAir`、`PlanetForceEvent`、`PlanetForceKind`、`PlanetForceMotion`
 
-`PlanetForces`、`PlanetForcesOptions`、`PlanetMaterial`、`PlanetMaterialModel`、`PlanetStorm`、`ReplayableForces`、`ShoreChange`、`SurfaceTransport`、`SurfaceTransportEngine`、`SurfaceTransportOptions`
+`PlanetForceSample`、`PlanetForceTuning`、`PlanetForces`、`PlanetForcesOptions`、`PlanetMaterial`、`PlanetMaterialModel`、`PlanetStorm`、`ReplayableForces`、`ShoreChange`、`SurfaceTransport`
 
-`SurfaceTransportTuning`、`WaterBasin`
+`SurfaceTransportEngine`、`SurfaceTransportOptions`、`SurfaceTransportTuning`、`WaterBasin`、`WaterPlanes`
 
 </details>
+
+<!-- exports:end -->
+
+<a id="simulation-coastal-wave"></a>
+
+### `@dajiaohuang/orbcraft/simulation/coastal-wave`
+
+`coastalWave(amplitude, elevation, stats, options)` 从粗网格海啸场读取仍能分辨水深处的振幅，用 `cellBathymetry` 的陆架统计推到海岸。上限按格林定律（能量通量守恒，坡度缓变），下限按突变台阶的透射（部分反射），爬高按 Synolakis 公式从上限估算，`breaking` 标出公式只是上界的格。`reference` 选择推到陆架深度、最浅湿样本或固定等深线；传入的波场是含反射波的滚动峰值时，设选项 `amplitude: 'peak'`。波场本身不改，输入不被写入。这是示意估计，不替代分辨陆架的数值模拟。详见[模拟 0.30](../sim-0300.md) §7。
+
+<!-- exports:start -->
+
+**运行时**
+
+`coastalWave`
+
+**仅类型**
+
+`CoastalWave`、`CoastalWaveOptions`
 
 <!-- exports:end -->
 
