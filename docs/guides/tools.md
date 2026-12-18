@@ -170,16 +170,24 @@ console.log(median(frames))
 - [发布前的站点检查](../sitekit-0190.md)
 - [资源处理与交互测量](../tooling-0200.md)
 
-## 站点批量升级
+## 发版与站点升级
 
-升级依赖与接入新能力分开做。版本升级是机械步骤，用脚本统一完成：
+一条命令完成发版和全部站点升级：
 
-```sh
-bun tools/sites/upgrade.ts --tarball scratchpad/rel0310/dajiaohuang-orbcraft-0.31.0.tgz --dry-run
-bun tools/sites/upgrade.ts --tarball <tgz> --push
+```powershell
+bun tools/release.ts 0.32.0 --dry-run   # 只检查前提并预览发行说明
+bun tools/release.ts 0.32.0
 ```
 
-脚本在同级目录里找出以 `file:` tarball 依赖 orbcraft 的仓库，逐站替换 tarball、改写 `package.json` 和其他被跟踪文件里旧版本的文件名与哈希、用该站的包管理器刷新锁文件，再运行站内的 `check`、`build`、`test`。全部通过才按路径提交；加 `--push` 时推送。有已修改的被跟踪文件、已在新版本或依赖不是 tarball 的站会跳过；失败的站保留改动不提交，报告里给出失败步骤和日志。`--config` 指向的 JSON 可以排除仓库、为某站指定推送引用或检查脚本。
+前提是在 `next` 分支，并且 `docs/releases.md` 已经写好 `### 0.32.0` 一节。脚本改版本号、README 安装段和集成契约标题，跑 check、build:lib、单元测试和打包测试，打包、提交、打标签，推送 `next`、`main` 和标签，创建 GitHub release 并下载核对哈希，最后调用站点升级。Windows 上请在 PowerShell 或 cmd 中运行：打包测试要用系统自带的 tar。
+
+站点依赖直接指向 release 资产，例如 `"@dajiaohuang/orbcraft": "https://github.com/WorldOfOrbcraft/orbcraft/releases/download/v0.31.0/dajiaohuang-orbcraft-0.31.0.tgz"`，锁文件记录 integrity，仓库里不再存 tarball。单独升级站点：
+
+```sh
+bun tools/sites/upgrade.ts --tarball <tgz> --url --dry-run
+bun tools/sites/upgrade.ts --tarball <tgz> --url --push
+```
+
+脚本在同级目录里找出依赖 orbcraft 的站点，改写依赖，替换被跟踪文件里旧版本的文件名与哈希，用 bun 刷新锁文件，再并行运行站内的 `check`、`build`、`test`，全部通过才按路径提交并推送。有已修改的被跟踪文件或已在新版本的站会跳过；失败的站保留改动不提交，报告里给出失败步骤和日志。`--config` 指向的 JSON 可以排除仓库、为某站指定推送引用或检查脚本。
 
 新能力的接入另起任务，只派给确有需要的站点，并附前后数值。
-
