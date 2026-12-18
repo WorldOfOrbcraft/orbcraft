@@ -70,5 +70,5 @@ export function orbitalFieldVelocity(
 
 export * from './gesturePath'
 export {orbitalFrame, orbitalUnits, spatialCircularLaunch, type OrbitalPosition, type OrbitalVector} from './orbitalFrame'
-export {orbitalBarycentre, orbitalStepBudget, orbitalStepLimit, orbitalStepLimitReference, type MassState} from './orbitalStep'
+export {orbitalBarycentre, orbitalStepBudget, orbitalStepLimit, orbitalStepLimitReference, type MassState, type StepLimitOptions} from './orbitalStep'
 export * from './impulse'
