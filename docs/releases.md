@@ -4,6 +4,24 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.31.0
+
+两条工作线在 `next` 上从 0.30.0 合并（sim、view），来源是 Doomsday、Evo、ochre 和各站接入 0.30 时提出的需求。细节见 [sim-0310](sim-0310.md)、[view-0310](view-0310.md)。新选项默认关闭，不传时与 0.30.0 的输出一致。
+
+- **模拟**：
+  - 步进器新增 `run(seconds, {dt, maxSteps, limit, align, stopOnImpact})` 整段推进，300 块碎片 12× 从 2.0 ms 降到 1.19 ms。
+  - `stepper.cycle` 可存进 JSON，`sync(bodies, {cycle})` 从周期中任一步接续，与连续运行逐位相同。
+  - `disruption: {outcome: 'speed'}` 只按撞击速度给质量分布；新增 `largestRemnantFraction`。
+  - 冷却模型支持 `secondsPerUnit`，默认用 `radiativeCooling`。
+  - `radiativeCooling`、`thermalRadiance` 移入 `./physics`，`src/gpu` 原路径保留转出。
+  - 新增平衡潮 `equilibriumTide`、`LOVE_H2`、`elasticLoveNumbers`。
+  - `debris.fireballs()` 给出每个裂口的位置、面积和温度，可交给 `createPointLights`。
+- **视图与性能**（输出逐字节一致）：
+  - 设了 `precision()` 的投影也能用逐行逆投影；`createProjection` 自动登记（+175 B gzip），直接调用者平移快 2–4 倍。
+  - 莫尔韦德逐行逆投影，ochre 平移快 3–5 倍、整幅快 3–8 倍。
+- **界面**：`RelationGraph` 新增 `labelWrap: 'word'`、`fitNodes`、`labelMinWidth`。
+- **点选**：潮汐圆盘的 `projectOnPlanetDisc`、`locateOnPlanetDisc` 按椭球计算，最大偏差从 69° 降到 4·10⁻⁵°。
+
 ### 0.30.0
 
 四条工作线在 `next` 上从 0.29.0 合并（sim、render、terrain-perf、ui），来源是 Doomsday、Solar、ochre 和 stellaris 接入 0.29 时提出的需求。细节见 [sim-0300](sim-0300.md)、[render-0300](render-0300.md)、[terrain-perf-0300](terrain-perf-0300.md)、[ui-0300](ui-0300.md)。新选项默认关闭，不传时与 0.29.0 的输出一致。
