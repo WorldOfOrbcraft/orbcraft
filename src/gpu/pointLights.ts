@@ -28,6 +28,17 @@ export interface PointLightField {
   readonly count: number
   /** Sources beyond the capacity, dropped after sorting by peak irradiance on the receiver. */
   readonly omitted: number
+  /** The sources also light the clouds, the air and the rings (0.30, docs/render-0300.md §2). False: the ground only. */
+  readonly layers?: boolean
+}
+
+export interface PointLightOptions {
+  /**
+   * Also light what lies above the ground (0.30, docs/render-0300.md §2): cloud decks and cloud images, the air (the
+   * scattering shell, the aerial perspective, the disc's limb halo and haze) and the rings, each with the source's
+   * own direction, distance and the receiver's shadow. Default false, the 0.29 output: only the ground is lit.
+   */
+  readonly layers?: boolean
 }
 
 /**
@@ -36,7 +47,7 @@ export interface PointLightField {
  * that are not finite, have no size, are not above 0 K or enclose the receiver's centre are skipped. Undefined when
  * nothing is left.
  */
-export function createPointLights(radius: number, sources: Iterable<PointLightSource>, sunScale = 1): PointLightField | undefined {
+export function createPointLights(radius: number, sources: Iterable<PointLightSource>, sunScale = 1, options: PointLightOptions = {}): PointLightField | undefined {
   if (!(radius > 0 && Number.isFinite(radius)) || !(sunScale > 0 && Number.isFinite(sunScale))) throw new RangeError('Invalid point-light receiver')
   const kept: {source: PointLightSource; rgb: Float64Array; peak: number}[] = []
   for (const source of sources) {
@@ -60,7 +71,7 @@ export function createPointLights(radius: number, sources: Iterable<PointLightSo
     lights.set([s.x / radius, s.y / radius, s.z / radius, s.radius / radius], i * 4)
     colors.set(rgb, i * 3)
   }
-  return {lights, colors, count, omitted: kept.length - count}
+  return {lights, colors, count, omitted: kept.length - count, ...(options.layers ? {layers: true} : {})}
 }
 
 // Irradiance from a sphere partly below the local horizon: n·l above sin α, (n·l + sin α)² / (4 sin α) across the
@@ -97,15 +108,77 @@ export function addPointIrradiance(field: PointLightField, qx: number, qy: numbe
   return out
 }
 
+/** CPU counterpart of `ocPointFlux` (0.30): irradiance at q from every source at normal incidence, with the receiver's
+ * shadow (a unit sphere at the origin, soft edge ±1.5 %), added to `out`. For air and cloud layers. */
+export function addPointFlux(field: PointLightField, qx: number, qy: number, qz: number, out: Float32Array | Float64Array | number[]) {
+  for (let i = 0; i < field.count; i++) {
+    const k = i * 4, a = field.lights[k + 3]
+    let dx = field.lights[k] - qx, dy = field.lights[k + 1] - qy, dz = field.lights[k + 2] - qz
+    const d2 = Math.max(dx * dx + dy * dy + dz * dz, a * a), d = Math.sqrt(d2)
+    dx /= d; dy /= d; dz /= d
+    const t = Math.min(d, Math.max(0, -(qx * dx + qy * dy + qz * dz)))
+    let shadow = 1
+    if (t > 0) {
+      const m = Math.hypot(qx + dx * t, qy + dy * t, qz + dz * t), x = Math.min(1, Math.max(0, (m - .985) / .03))
+      shadow = x * x * (3 - 2 * x)
+    }
+    for (let c = 0; c < 3; c++) out[c] += field.colors[i * 3 + c] * shadow / d2
+  }
+  return out
+}
+
 /**
  * GLSL. Requires `eclipseGLSL` before it (its casters shadow each source). Declares `ocPointLights[4]`,
  * `ocPointColors[4]` and `ocPointCount`, and `ocPointIrradiance(q, n)`: irradiance relative to the reference sunlight
  * at q (receiver radii, the eclipse axes) on unit normal n. Zero while `ocPointCount` is 0.
  */
-export const pointLightGLSL = `
+export const pointLightUniformsGLSL = `
 uniform vec4 ocPointLights[${POINT_LIGHT_CAPACITY}];
 uniform vec3 ocPointColors[${POINT_LIGHT_CAPACITY}];
 uniform int ocPointCount;
+uniform float ocPointLayers;
+`
+
+/**
+ * GLSL after `pointLightUniformsGLSL` (0.30, docs/render-0300.md §2): light on what has no single surface normal, at q
+ * in receiver radii. The receiver, a unit sphere at the origin, shadows each source with a soft edge of ±1.5 % of its
+ * radius (no caster shadows here).
+ *
+ * - `ocPointPlanetShadow(q, l, d)`: 0 where the segment from q toward a source at distance d along unit l passes
+ *   through the receiver, else 1.
+ * - `ocPointFlux(q)`: irradiance on a sphere at q from all sources at normal incidence, Σ E·(a/d)² (air: the phase
+ *   function goes on top).
+ * - `ocPointLayerIrradiance(q, axis)`: on a thin layer with normal `axis`, lit from either side, Σ E·|axis·l|.
+ */
+export const pointLayerGLSL = `
+float ocPointPlanetShadow(vec3 q, vec3 l, float d) {
+  float t = clamp(-dot(q, l), 0., d);
+  return t > 0. ? smoothstep(.985, 1.015, length(q + l * t)) : 1.;
+}
+vec3 ocPointFlux(vec3 q) {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < ${POINT_LIGHT_CAPACITY}; ++i) {
+    if (i >= ocPointCount) break;
+    vec3 delta = ocPointLights[i].xyz - q;
+    float a = ocPointLights[i].w, d2 = max(dot(delta, delta), a * a), d = sqrt(d2);
+    sum += ocPointColors[i] * (ocPointPlanetShadow(q, delta / d, d) / d2);
+  }
+  return sum;
+}
+vec3 ocPointLayerIrradiance(vec3 q, vec3 axis) {
+  vec3 sum = vec3(0.);
+  for (int i = 0; i < ${POINT_LIGHT_CAPACITY}; ++i) {
+    if (i >= ocPointCount) break;
+    vec3 delta = ocPointLights[i].xyz - q;
+    float a = ocPointLights[i].w, d2 = max(dot(delta, delta), a * a), d = sqrt(d2);
+    vec3 l = delta / d;
+    sum += ocPointColors[i] * (abs(dot(axis, l)) * ocPointPlanetShadow(q, l, d) / d2);
+  }
+  return sum;
+}
+`
+
+export const pointLightGLSL = pointLightUniformsGLSL + `
 vec3 ocPointIrradiance(vec3 q, vec3 n) {
   vec3 sum = vec3(0.);
   for (int i = 0; i < ${POINT_LIGHT_CAPACITY}; ++i) {
@@ -129,13 +202,14 @@ vec3 ocPointIrradiance(vec3 q, vec3 n) {
   }
   return sum;
 }
-`
+` + pointLayerGLSL
 
-export const pointLightUniformNames = ['ocPointLights[0]', 'ocPointColors[0]', 'ocPointCount'] as const
+export const pointLightUniformNames = ['ocPointLights[0]', 'ocPointColors[0]', 'ocPointCount', 'ocPointLayers'] as const
 
 /** Upload one field (or none) for a program using pointLightGLSL. */
 export function bindPointLights(gl: WebGL2RenderingContext, uniforms: Record<typeof pointLightUniformNames[number], WebGLUniformLocation | null>, field?: PointLightField) {
   gl.uniform1i(uniforms.ocPointCount, field?.count ?? 0)
+  gl.uniform1f(uniforms.ocPointLayers, field?.layers ? 1 : 0)
   if (!field) return
   gl.uniform4fv(uniforms['ocPointLights[0]'], field.lights)
   gl.uniform3fv(uniforms['ocPointColors[0]'], field.colors)

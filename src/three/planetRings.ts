@@ -1,6 +1,8 @@
 import * as THREE from 'three'
-import {ringLighting, ringSampling, ringWidth, type RingProfile} from '../gpu/ringProfile'
+import {ringLighting, ringPointLighting, ringSampling, ringWidth, type RingProfile} from '../gpu/ringProfile'
+import {POINT_LIGHT_CAPACITY, pointLayerGLSL, pointLightUniformsGLSL, type PointLightField} from '../gpu/pointLights'
 import type {PlanetObject} from './PlanetObject'
+import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 
 /** Display annulus in the local XY plane. Its +Z is the pole. Scale uniformly
  * by the same equatorial display radius as the globe and align their poles.
@@ -15,7 +17,8 @@ export function createPlanetRings(profile: RingProfile) {
   const sun = new THREE.Vector3(), spherical = new THREE.Vector3(1,1,1)
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    uniforms: {ocRingBands:{value:texture}, ocRingRange:{value:range}, sunDirection:{value:sun}, globeAxes:{value:spherical}},
+    uniforms: {ocRingBands:{value:texture}, ocRingRange:{value:range}, sunDirection:{value:sun}, globeAxes:{value:spherical},
+      ocPointLights:{value:new Float32Array(4*POINT_LIGHT_CAPACITY)}, ocPointColors:{value:new Float32Array(3*POINT_LIGHT_CAPACITY)}, ocPointCount:{value:0}, ocPointLayers:{value:0}},
     vertexShader: `
       varying vec3 localRing, eyeLocal;
       void main() {
@@ -30,6 +33,9 @@ export function createPlanetRings(profile: RingProfile) {
       uniform vec3 sunDirection, globeAxes;
       ${ringSampling}
       ${ringLighting}
+      ${pointLightUniformsGLSL}
+      ${pointLayerGLSL}
+      ${ringPointLighting}
       void main() {
         vec3 axis = vec3(0.,0.,1.);
         vec3 eye = normalize(eyeLocal);
@@ -37,7 +43,11 @@ export function createPlanetRings(profile: RingProfile) {
         float width = max(fwidth(r), .00001);
         // Without a solar vector use the source brightness, never a made-up lit side.
         vec4 ring;
-        if (dot(sunDirection,sunDirection) > .5) ring = ocRingLight(localRing, axis, eye, sunDirection, width, globeAxes.y);
+        if (dot(sunDirection,sunDirection) > .5) {
+          ring = ocRingLight(localRing, axis, eye, sunDirection, width, globeAxes.y);
+          // Point sources (0.30) in the ring's own frame, with the planet's shadow.
+          if (ocPointLayers > 0. && ocPointCount > 0) ring.rgb += ocRingPointLight(localRing, axis, eye, width);
+        }
         else {
           vec4 band = ocRingBand(r,width);
           ring = vec4(pow(band.rgb,vec3(2.2)),1.-exp(-band.a/max(.006,abs(eye.z))));
@@ -75,8 +85,38 @@ export function createPlanetRings(profile: RingProfile) {
     }
   }
   const inverse = new THREE.Quaternion()
+  // Point sources: an explicit field in the ring's frame, else those of the globe it shadows when they light layers.
+  let explicit: PointLightField | undefined
+  const toRing = new THREE.Matrix4(), at = new THREE.Vector3(), u = material.uniforms
+  material.onBeforeRender = () => {
+    const globe = target?.surface.material.uniforms
+    if (explicit) return
+    if (!target || !globe || !(globe.ocPointLayers.value > 0) || !(globe.ocPointCount.value > 0)) {u.ocPointCount.value = 0; u.ocPointLayers.value = 0; return}
+    // Globe-local radii to ring-local radii: both are scaled by the same equatorial display radius.
+    toRing.copy(mesh.matrixWorld).invert().multiply(target.matrixWorld)
+    const scale = Math.cbrt(Math.abs(toRing.determinant())) || 1, from = globe.ocPointLights.value as Float32Array
+    const count = globe.ocPointCount.value as number
+    for (let i = 0; i < count; i++) {
+      at.set(from[4*i], from[4*i+1], from[4*i+2]).applyMatrix4(toRing)
+      u.ocPointLights.value.set([at.x, at.y, at.z, from[4*i+3]*scale], 4*i)
+    }
+    u.ocPointColors.value.set(globe.ocPointColors.value)
+    u.ocPointCount.value = count; u.ocPointLayers.value = 1
+  }
   return {
     mesh, castOn,
+    /**
+     * Incandescent sources lighting the ring particles (0.30, docs/render-0300.md §2): `createPointLights` in the ring
+     * mesh's own frame (XY the ring plane, +Z the pole, planet radii), any `layers` setting. Undefined: follow the
+     * globe passed to `castOn` when its field has `layers`; otherwise none, as in 0.29.
+     */
+    setPointLights(field?: PointLightField) {
+      explicit = field
+      u.ocPointCount.value = field?.count ?? 0; u.ocPointLayers.value = field ? 1 : 0
+      if (field) {u.ocPointLights.value.set(field.lights); u.ocPointColors.value.set(field.colors)}
+    },
+    /** The rings' own tone mapping (0.30, docs/render-0300.md §4), as `setMaterialToneMapping`; null follows the renderer. */
+    setToneMapping(options: MaterialToneMapping | false | null) {setMaterialToneMapping(material, options)},
     /** Supply world-space direction from planet to light after setting the mesh orientation. */
     setSun(direction: THREE.Vector3 | null) {
       if (direction) sun.copy(direction).normalize().applyQuaternion(mesh.getWorldQuaternion(inverse).invert())

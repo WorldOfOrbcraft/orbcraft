@@ -5,9 +5,10 @@ import {bakeFragment, discFragment} from '../../src/gpu/discs/shaders'
 const digest = (source: string) => new Bun.CryptoHasher('sha256').update(source).digest('hex').slice(0, 16)
 
 test('the default disc and bake shaders are unchanged by the natural material', () => {
-  // Shared perspective rays, simulation-timed 3D fracture, analytic image gradients and shoreline response are intentional here.
-  expect(digest(discFragment(false))).toBe('82994def113d98dd')
-  expect(digest(discFragment(true))).toBe('1818045bf9cea3b0')
+  // Shared perspective rays, simulation-timed 3D fracture, analytic image gradients and shoreline response are intentional here,
+  // and the fracture's second end and tidal shell point (0.30, docs/render-0300.md §1; one end and a sphere by default).
+  expect(digest(discFragment(false))).toBe('c7c8c468f79f5186')
+  expect(digest(discFragment(true))).toBe('b7781b694b74baed')
   expect(digest(bakeFragment)).toBe('750cdab5faacdab6')
   for (const source of [discFragment(false), discFragment(true)]) {
     expect(source).not.toContain('uEmissive')

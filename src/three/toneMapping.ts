@@ -83,3 +83,91 @@ export function useShoulderToneMapping(renderer: THREE.WebGLRenderer, options: S
   renderer.toneMapping = THREE.CustomToneMapping
   return renderer
 }
+
+/**
+ * Tone mapping of one material (0.30, docs/render-0300.md §4). The shoulder curve's parameters, or no curve, per
+ * material instead of per page: three's tone-mapping chunk is global, so a page that wants a globe on the shoulder
+ * curve and its markers in exact colour, or two bodies with different knees, otherwise splits its own scene.
+ *
+ * - `exposure`: multiplies the colour before the curve. Default: the renderer's `toneMappingExposure`, read per draw.
+ * - `knee`, `desaturation`: as `ShoulderToneMapping`, defaults `SHOULDER_TONE_MAPPING`.
+ */
+export interface MaterialToneMapping extends Partial<ShoulderToneMapping> {
+  readonly exposure?: number
+}
+
+interface MaterialToneState {
+  params: THREE.Vector4
+  exposure?: number
+  compile: THREE.Material['onBeforeCompile']
+  key: THREE.Material['customProgramCacheKey']
+  render: THREE.Material['onBeforeRender']
+}
+const materialTone = new WeakMap<THREE.Material, MaterialToneState>()
+
+/** GLSL of the per-material curve, with `ocToneParams` = (knee, desaturation, exposure, on). */
+const materialToneGLSL = `
+uniform vec4 ocToneParams;
+vec3 ocMaterialShoulder(vec3 color) {
+  color *= ocToneParams.z;
+  float peak = max(color.r, max(color.g, color.b)), knee = ocToneParams.x;
+  if (peak <= knee) return color;
+  float d = 1. - knee;
+  float next = 1. - d * d / (peak + d - knee);
+  color *= next / peak;
+  return mix(color, vec3(next), 1. - 1. / (ocToneParams.y * (peak - next) + 1.));
+}
+`
+
+/**
+ * Give `material` its own tone mapping (0.30): `options` selects the shoulder curve with those parameters, `false`
+ * draws it without tone mapping (linear, clipped, as `toneMapped = false`), and `null` returns it to the renderer's
+ * operator, the default. Works on three's built-in materials and on `ShaderMaterial`s that include
+ * `<tonemapping_fragment>`, by rewriting that include at compile time; the curve applies, as three's own operators
+ * do, only when drawing to the canvas (no render target). Changing the parameters later needs no recompile; switching
+ * between modes does (the material's version is bumped). Returns the material.
+ */
+export function setMaterialToneMapping<M extends THREE.Material>(material: M, options: MaterialToneMapping | false | null): M {
+  let state = materialTone.get(material)
+  if (options === null) {
+    if (state) {
+      material.onBeforeCompile = state.compile; material.customProgramCacheKey = state.key; material.onBeforeRender = state.render
+      materialTone.delete(material)
+      material.toneMapped = true
+      material.needsUpdate = true
+    }
+    return material
+  }
+  const curve = options === false ? undefined : {knee: options.knee ?? SHOULDER_TONE_MAPPING.knee, desaturation: options.desaturation ?? SHOULDER_TONE_MAPPING.desaturation}
+  if (curve) checkShoulder(curve)
+  const exposure = options === false ? undefined : options.exposure
+  if (exposure !== undefined && !(exposure > 0 && Number.isFinite(exposure))) throw new RangeError('Tone-mapping exposure must be positive and finite')
+  const mode = curve ? 'shoulder' : 'off'
+  if (!state) {
+    const created: MaterialToneState = {params: new THREE.Vector4(), compile: material.onBeforeCompile, key: material.customProgramCacheKey, render: material.onBeforeRender}
+    state = created
+    materialTone.set(material, created)
+    material.onBeforeCompile = function (shader, renderer) {
+      created.compile.call(this, shader, renderer)
+      if (!(created.params.w >= 0)) return
+      shader.uniforms.ocToneParams = {value: created.params}
+      shader.fragmentShader = materialToneGLSL + shader.fragmentShader.replace('#include <tonemapping_fragment>',
+        'if (ocToneParams.w > .5) gl_FragColor.rgb = ocMaterialShoulder(gl_FragColor.rgb);')
+    }
+    material.onBeforeRender = function (renderer, scene, camera, geometry, object, group) {
+      created.render.call(this, renderer, scene, camera, geometry, object, group)
+      // As three's operators: only on the canvas, never into a render target.
+      if (created.params.w >= 0) created.params.set(created.params.x, created.params.y, created.exposure ?? renderer.toneMappingExposure, renderer.getRenderTarget() === null ? 1 : 0)
+    }
+  }
+  const previous = state.params.w >= 0 ? 'shoulder' : 'off', first = !material.customProgramCacheKey || material.customProgramCacheKey === state.key
+  state.exposure = exposure
+  if (curve) state.params.set(curve.knee, curve.desaturation, exposure ?? 1, 0)
+  else state.params.set(0, 0, 1, -1)
+  // Three's default key is the hook's source, now the wrapper's for every material: key on the original hook instead.
+  const original = state.key, source = state.compile.toString()
+  material.customProgramCacheKey = function () {return (original === THREE.Material.prototype.customProgramCacheKey ? source : original.call(this)) + '|oc-tone-' + mode}
+  material.toneMapped = false
+  if (first || previous !== mode) material.needsUpdate = true
+  return material
+}

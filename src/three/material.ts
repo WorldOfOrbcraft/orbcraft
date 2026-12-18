@@ -1,12 +1,13 @@
 import {ECLIPSE_CAPACITY, eclipseGLSL} from '../gpu/eclipse'
 import {POINT_LIGHT_CAPACITY, pointLightGLSL, type PointLightField} from '../gpu/pointLights'
-import {cloudImageGLSL} from '../gpu/cloudImage'
-import {atmosphereScatteringGLSL, atmosphereTable, atmosphereUniforms, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+import {CLOUD_HEIGHT_RATIO, cloudImageGLSL} from '../gpu/cloudImage'
+import {atmosphereScatteringGLSL, atmosphereTable, atmosphereTableAsync, atmosphereTableReady, atmosphereUniforms, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 import {globeSampler} from '../gpu/globeSampler'
 import {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import {checkDiscWaterMask, type DiscWaterMask} from '../gpu/discs/waterMask'
 import * as THREE from 'three'
 import {ringSampling} from '../gpu/ringProfile'
+import {syncAirDefines} from './airDefines'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/palette'
@@ -105,7 +106,7 @@ export function createSurfaceMaterial() {
     ocAirEye: {value: new THREE.Vector3(0, 0, 10)},
     ocAirOzone: {value: new THREE.Vector4()}, ocAirLayer: {value: new THREE.Vector4(0, 0, 0, 1)}, ocAirTable: {value: empty},
     waterMask: {value: empty}, hasWaterMask: {value: 0}, ocWaterAlpha: {value: coxMunkAlpha(GLINT_WIND_MS)},
-    ocPointLights: {value: new Float32Array(4 * POINT_LIGHT_CAPACITY)}, ocPointColors: {value: new Float32Array(3 * POINT_LIGHT_CAPACITY)}, ocPointCount: {value: 0},
+    ocPointLights: {value: new Float32Array(4 * POINT_LIGHT_CAPACITY)}, ocPointColors: {value: new Float32Array(3 * POINT_LIGHT_CAPACITY)}, ocPointCount: {value: 0}, ocPointLayers: {value: 0},
   }
   // The scattering model reads the same body-fixed sun direction as the surface lighting.
   uniforms.ocAirSun = uniforms.lightDirection
@@ -278,8 +279,20 @@ export function createSurfaceMaterial() {
         color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);
       }
     }
+#ifdef OC_AIR_POINT_LIGHTS
+    float cloudVeil=0.;
+    if(hasCloudImage>0.){float transmitted;color=ocCloudFilmLayer(color,n,normalize(cloudEye),lighting>0.?lightDirection:n,transmitted);cloudVeil=1.-transmitted;}
+#else
     if(hasCloudImage>0.)color=ocCloudFilm(color,n,normalize(cloudEye),lighting>0.?lightDirection:n);
+#endif
     if(sunVisible<1.)color=mix(ambient,color,sunVisible);
+#ifdef OC_AIR_POINT_LIGHTS
+    // With layers (0.30) the cloud deck reflects the point sources (white Lambert, albedo .93) and hides the ground they light.
+    if(ocPointCount>0&&lighting>0.&&solarLight>0.&&cloudVeil>0.){
+      vec3 nf=ocFigure*n;vec3 deck=n*(inversesqrt(dot(nf*nf,inverseAxesSq))*(1.+${CLOUD_HEIGHT_RATIO}));
+      pointLit=mix(pointLit,vec3(.93)*ocPointIrradiance(deck,normalize((nf*inverseAxesSq)*ocFigure)),cloudVeil);
+    }
+#endif
     if(ocPointCount>0)color+=pointLit;
     if(ocAir.x>0.&&lighting>0.&&solarLight>0.){
       // Aerial perspective: attenuate the surface along the view ray and add the light scattered into it.
@@ -299,6 +312,7 @@ export function createSurfaceMaterial() {
     }
   `})
   let terrainTexture = empty, terrainGrid: ElevationGrid | undefined, water: THREE.DataTexture | undefined, airTable: THREE.DataTexture | undefined
+  let airRequest: AtmosphereScattering | null = null
   let patchSource = empty, revision = 0, patchBase = 0, rendered = false
   const patchTiles = new Set<number>()
   const renderedRevision = new WeakMap<THREE.WebGLRenderer, number>()
@@ -342,6 +356,7 @@ export function createSurfaceMaterial() {
     renderedRevision.set(renderer, revision)
     rendered = true
   }
+  syncAirDefines(material, uniforms)
   const grids = {scalar: new Map<ElevationGrid, THREE.DataTexture>(), classes: new Map<ElevationGrid, THREE.DataTexture>()}
   const images = new Map<ImageryGrid, THREE.DataTexture>()
   const palettes = new Map<string, Uint8Array>()
@@ -480,35 +495,49 @@ export function createSurfaceMaterial() {
     /** Incandescent point lights in the solar photometry (`createPointLights`, receiver axes), or undefined to clear. */
     setPointLights(field?: PointLightField) {
       uniforms.ocPointCount.value = field?.count ?? 0
+      uniforms.ocPointLayers.value = field?.layers ? 1 : 0
       if (field) {uniforms.ocPointLights.value.set(field.lights); uniforms.ocPointColors.value.set(field.colors)}
     },
     /** Sea-surface wind for the glint width (Cox–Munk), m/s. */
     setGlintWind(windMs: number) {uniforms.ocWaterAlpha.value = coxMunkAlpha(windMs)},
-    /** Scattering parameters in SI and the planet radius, or null to switch scattering off. */
-    setAtmosphere(air: AtmosphereScattering | null, radiusM: number) {
-      const previous = airTable
-      if (!air) {
-        uniforms.ocAir.value.set(0, 0, 0, 0); uniforms.ocAirLayer.value.set(0, 0, 0, 1); uniforms.ocAirTable.value = empty
-        airTable = undefined; previous?.dispose(); return
+    /**
+     * Scattering parameters in SI and the planet radius, or null to switch scattering off. With `background` (0.30) a
+     * table that is not cached is built in a worker: until it arrives the air draws without its table terms (single
+     * scattering, no ozone), then the same call completes. Resolves when the parameters in force are fully drawn.
+     */
+    setAtmosphere(air: AtmosphereScattering | null, radiusM: number, background = false): Promise<void> {
+      airRequest = air
+      if (air && background && atmosphereTableReady(air, radiusM) === false && atmosphereUniforms(air, radiusM).layer[0]) {
+        applyAtmosphere({...air, ozone: undefined, multipleScattering: false, eclipseTransport: false}, radiusM)
+        return atmosphereTableAsync(air, radiusM).then(() => {if (airRequest === air) applyAtmosphere(air, radiusM)})
       }
-      const {shape, rayleigh, mie, ozone, layer} = atmosphereUniforms(air, radiusM)
-      uniforms.ocAir.value.set(1, ...shape); uniforms.ocAirRayleigh.value.set(...rayleigh); uniforms.ocAirMie.value.set(...mie)
-      uniforms.ocAirOzone.value.set(...ozone, 0); uniforms.ocAirLayer.value.set(...layer)
-      airTable = undefined
-      if (layer[0]) {
-        // Ozone column and multiple-scattering transfer (0.29): half floats filter linearly on every WebGL 2 context.
-        const {width, height, data} = atmosphereTable(air, radiusM)
-        const half = new Uint16Array(data.length)
-        for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i])
-        airTable = new THREE.DataTexture(half, width, height, THREE.RGBAFormat, THREE.HalfFloatType)
-        airTable.minFilter = airTable.magFilter = THREE.LinearFilter
-        airTable.wrapS = airTable.wrapT = THREE.ClampToEdgeWrapping
-        airTable.needsUpdate = true
-      }
-      uniforms.ocAirTable.value = airTable ?? empty
-      previous?.dispose()
+      applyAtmosphere(air, radiusM)
+      return Promise.resolve()
     },
     get cloudImage() {return clouds.image},
     dispose() {airTable?.dispose(); airTable = undefined; water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
+  }
+  function applyAtmosphere(air: AtmosphereScattering | null, radiusM: number) {
+    const previous = airTable
+    if (!air) {
+      uniforms.ocAir.value.set(0, 0, 0, 0); uniforms.ocAirLayer.value.set(0, 0, 0, 1); uniforms.ocAirTable.value = empty
+      airTable = undefined; previous?.dispose(); return
+    }
+    const {shape, rayleigh, mie, ozone, layer, transport} = atmosphereUniforms(air, radiusM)
+    uniforms.ocAir.value.set(1, ...shape); uniforms.ocAirRayleigh.value.set(...rayleigh); uniforms.ocAirMie.value.set(...mie)
+    uniforms.ocAirOzone.value.set(...ozone, transport); uniforms.ocAirLayer.value.set(...layer)
+    airTable = undefined
+    if (layer[0]) {
+      // Ozone column and multiple-scattering transfer (0.29): half floats filter linearly on every WebGL 2 context.
+      const {width, height, data} = atmosphereTable(air, radiusM)
+      const half = new Uint16Array(data.length)
+      for (let i = 0; i < data.length; i++) half[i] = THREE.DataUtils.toHalfFloat(data[i])
+      airTable = new THREE.DataTexture(half, width, height, THREE.RGBAFormat, THREE.HalfFloatType)
+      airTable.minFilter = airTable.magFilter = THREE.LinearFilter
+      airTable.wrapS = airTable.wrapT = THREE.ClampToEdgeWrapping
+      airTable.needsUpdate = true
+    }
+    uniforms.ocAirTable.value = airTable ?? empty
+    previous?.dispose()
   }
 }

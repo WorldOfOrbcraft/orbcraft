@@ -94,7 +94,7 @@ test('§4 point lights: grey-body irradiance, capacity, horizon band and caster 
   expect(many.count).toBe(POINT_LIGHT_CAPACITY); expect(many.omitted).toBe(1)
   expect(many.lights[2]).toBe(2)
   expect(createPointLights(R, [{x: 0, y: 0, z: .01 * R, radius: .1 * R, temperatureK: 3000}])).toBeUndefined()
-  expect(naturalFragment(false)).toContain('ocPointIrradiance(view, normal)')
+  expect(naturalFragment(false)).toContain('ocPointIrradiance(at, normal)')
 })
 
 test('§4 the globe adds point lights in solar photometry, defaults to none and stays within 16 samplers', () => {
