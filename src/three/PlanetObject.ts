@@ -11,6 +11,11 @@ import type {ElevationGrid} from '../terrain/grid'
 import {sampleElevation} from '../terrain/grid'
 import {cubeDirection, nodeId, selectCubeLod, type CubeNode} from '../terrain/lod'
 import {createSurfaceMaterial} from './material'
+import {createScatteringShell} from './atmosphere'
+import {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+import type {DiscWaterMask} from '../gpu/discs/waterMask'
+export {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
+export {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import type {SurfaceImageSource} from './surfaceImage'
 import {resolveQuality, type QualityOptions, type QualitySettings} from '../core/quality'
 import type {SurfacePointOptions} from './surfaceProjection'
@@ -125,6 +130,8 @@ export class PlanetObject extends THREE.Group {
   private pointBatch?: THREE.InstancedMesh
   private pointIndices = new Map<string, {index: number; color: string}>()
   private quality: QualitySettings = resolveQuality()
+  private air: AtmosphereScattering | null = null
+  private airShell?: THREE.Mesh
   readonly labels: {text: string; position: THREE.Vector3}[] = []
   private body: Planet
   get planet() {return this.body}
@@ -191,6 +198,35 @@ export class PlanetObject extends THREE.Group {
   /** Set or clear a separate, display-only cloud composite on a thin shell. */
   setCloudImage(image: SurfaceImageSource | null): this {this.surface.setCloudImage(image); return this}
   get cloudImage(): SurfaceImageSource | null {return this.surface.cloudImage}
+  /**
+   * Physically based single-scattering atmosphere in solar photometry (docs/render-realism-0280.md): a lit limb and
+   * twilight beside the globe, aerial perspective over the ground and sunlight reddened toward the terminator.
+   * Parameters are SI and scale with `planet.radiusM`; the default is Earth's clear sky (Bruneton & Neyret 2008).
+   * Pass null to remove it. No effect in map photometry. Adds one child mesh, which `dispose` releases.
+   */
+  setAtmosphere(air: AtmosphereScattering | null = EARTH_ATMOSPHERE): this {
+    this.surface.setAtmosphere(air, this.body.radiusM)
+    this.air = air
+    if (!air) {
+      if (this.airShell) {this.remove(this.airShell); this.airShell.geometry.dispose(); (this.airShell.material as THREE.Material).dispose(); this.airShell = undefined}
+      return this
+    }
+    this.airShell ??= createScatteringShell(this.surface.material.uniforms)
+    this.airShell.scale.setScalar(1 + air.topM / this.body.radiusM)
+    if (!this.airShell.parent) this.add(this.airShell)
+    return this
+  }
+  /** The current atmosphere parameters, or null. */
+  get atmosphere(): AtmosphereScattering | null {return this.air}
+  /**
+   * Open-water coverage for the sun glint in solar photometry, registered like the surface image (see
+   * `DiscWaterMask`), or null. Without a mask no pixel glints. `windMs` sets the Cox–Munk glint width (default 7).
+   */
+  setWaterMask(mask: DiscWaterMask | null, windMs?: number): this {
+    this.surface.setWaterMask(mask)
+    if (windMs !== undefined) this.surface.setGlintWind(windMs)
+    return this
+  }
   setBaseColor(color: THREE.ColorRepresentation) {this.surface.material.uniforms.baseColor.value.set(color); return this}
   /** Shadow on the solar-lit surface. Supply body-local axes and the same
    * radius as this planet. No effect in map mode. Clear with undefined. */
@@ -223,7 +259,9 @@ export class PlanetObject extends THREE.Group {
     const uniforms = this.surface.material.uniforms
     const rebuild = terrain !== this.terrain || layers !== this.vectorLayers ||
       uniforms.radiusM.value !== planet.radiusM || uniforms.exaggeration.value !== exaggeration
+    const radiusChanged = planet.radiusM !== this.body.radiusM
     this.body = planet
+    if (radiusChanged && this.air) this.setAtmosphere(this.air)
     if (terrain !== this.terrain) {
       this.surface.setTerrain(terrain, planet.radiusM)
       this.terrain = terrain
@@ -483,7 +521,7 @@ export class PlanetObject extends THREE.Group {
     }
     visit(feature.geometry)
   }
-  dispose() {disposeGroup(this.vectors); this.pointBatch = undefined; this.pointIndices.clear(); this.labels.length = 0; this.vectorLayers = []; this.terrain = undefined; this.sphere.geometry.dispose(); for (const mesh of this.chunks.values()) mesh.geometry.dispose(); this.chunks.clear(); this.surface.dispose(); this.clear()}
+  dispose() {disposeGroup(this.vectors); this.pointBatch = undefined; this.pointIndices.clear(); this.labels.length = 0; this.vectorLayers = []; this.terrain = undefined; this.sphere.geometry.dispose(); for (const mesh of this.chunks.values()) mesh.geometry.dispose(); this.chunks.clear(); this.setAtmosphere(null); this.surface.dispose(); this.clear()}
 }
 export function applyCamera(camera: THREE.PerspectiveCamera, view: Camera) {camera.position.copy(unitPosition([view.longitude, view.latitude])).multiplyScalar(1 + 4 / 2 ** (view.zoom - 1)); camera.lookAt(0, 0, 0); camera.updateMatrixWorld()}
 

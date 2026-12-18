@@ -7,6 +7,7 @@ import {gasMaterial, icePalette, oceanPalette, previewGround, terrainElevation, 
 import {magmaMaterial} from './magma'
 import {naturalDetail} from './naturalDetail'
 import {discHeader, discNoiseFor, strokeComposite} from './shaders'
+import {GLINT_ALPHA2} from '../glint'
 
 /**
  * The natural disc material: an opt-in program for cover-quality bodies. It lights in linear space with a
@@ -475,8 +476,16 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       float nh = max(dot(specNormal, halfway), 0.0);
       float distribution = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
       float fresnel = mix(.04, .02, water) + .96 * pow(1.0 - clamp(dot(halfway,ocEye), 0.0, 1.0), 5.0);
-      lit += sunColor * spec * distribution * fresnel * .25 * max(dot(specNormal, light), 0.0)
-        * smoothstep(-.02, .1, facing);
+      float nl = max(dot(specNormal, light), 0.0);
+      float landGlint = spec * distribution * fresnel * .25 * nl;
+      // Open water: a GGX lobe as wide as Cox & Munk's clean-sea slopes at 7 m/s (sigma^2 = .003 + .00512 U), or
+      // wider where the field roughens it, with the Smith visibility and the sun's irradiance of the diffuse term
+      // (white Lambert radiance 1.1), so the glint is a broad patch a few times brighter than the sea, not a point.
+      float wa2 = max(${GLINT_ALPHA2.toFixed(6)}, pow(max(rough, .05), 4.0)), wq = nh * nh * (wa2 - 1.0) + 1.0;
+      float nv = max(dot(specNormal, ocEye), 1e-3);
+      float wv = .5 / (nl * sqrt(nv * nv * (1.0 - wa2) + wa2) + nv * sqrt(nl * nl * (1.0 - wa2) + wa2) + 1e-6);
+      float waterGlint = 1.1 * wa2 / (wq * wq) * fresnel * wv * nl;
+      lit += sunColor * mix(landGlint, waterGlint, water) * smoothstep(-.02, .1, facing);
       if (cloud > 0.0) {
         float cloudLight = clamp((facing + .12) / 1.12, 0.0, 1.0) * smoothstep(-.12, .05, facing);
         // Billow relief: the deck's own slope brightens the sides that face the sun.
