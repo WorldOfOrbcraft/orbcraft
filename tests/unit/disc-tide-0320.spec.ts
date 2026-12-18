@@ -15,7 +15,7 @@ function axesOf(yaw: number, tilt: number, roll: number): SphereLens['axes'] {
   const rz = (v: Vec3): Vec3 => [Math.cos(roll) * v[0] - Math.sin(roll) * v[1], Math.sin(roll) * v[0] + Math.cos(roll) * v[1], v[2]]
   const rx = (v: Vec3): Vec3 => [v[0], Math.cos(tilt) * v[1] - Math.sin(tilt) * v[2], Math.sin(tilt) * v[1] + Math.cos(tilt) * v[2]]
   const ry = (v: Vec3): Vec3 => [Math.cos(yaw) * v[0] + Math.sin(yaw) * v[2], v[1], -Math.sin(yaw) * v[0] + Math.cos(yaw) * v[2]]
-  const turn = (v: Vec3) => rz(rx(ry(v)))
+  const turn = (v: Vec3) => [...rz(rx(ry(v)))] as [number, number, number]
   return [turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1])]
 }
 const straight: SphereLens = {center: [0, 0, -4], x: 100, y: 100, focal: 300, axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
