@@ -17,8 +17,10 @@ export function sphereBounds(lens:SphereLens,extent:number,width:number,height:n
 export interface LensSample {
   viewX:number;viewY:number;viewZ:number
   x:number;y:number;z:number;mu:number;limb:number;dx:number;dy:number;d2:number
+  /** Camera-space closest point of the ray to the centre and unit direction toward the eye (0.30, tidal figures). */
+  ox:number;oy:number;oz:number;ix:number;iy:number;iz:number
 }
-export const emptySample=():LensSample=>({viewX:0,viewY:0,viewZ:0,x:0,y:0,z:0,mu:0,limb:1,dx:0,dy:0,d2:0})
+export const emptySample=():LensSample=>({viewX:0,viewY:0,viewZ:0,x:0,y:0,z:0,mu:0,limb:1,dx:0,dy:0,d2:0,ox:0,oy:0,oz:0,ix:0,iy:0,iz:1})
 /** Intersect a camera ray with a sphere. x/y/z are world normals, dx/dy the vector in the ray's tangent plane. */
 export function sampleLens(lens:SphereLens,x:number,y:number,out:LensSample){
   const [a,b,c]=lens.center
@@ -29,6 +31,7 @@ export function sampleLens(lens:SphereLens,x:number,y:number,out:LensSample){
   const t=Math.min(1,along/Math.sqrt(Math.max(1e-9,a*a+b*b+c*c-1)))
   out.limb=t*t*(3-2*t)
   const px=-a-ix*along,py=-b-iy*along,pz=-c-iz*along
+  out.ox=px;out.oy=py;out.oz=pz;out.ix=ix;out.iy=iy;out.iz=iz
   out.dx=px-ix*pz/(1+iz);out.dy=py-iy*pz/(1+iz)
   const d2=out.d2=out.dx*out.dx+out.dy*out.dy
   const mu=out.mu=Math.sqrt(Math.max(0,1-d2))
@@ -67,4 +70,10 @@ vec2 ocDiscPoint() {
 vec3 ocNormal(float depth) {return normalize(ocNearest+ocEye*depth);}
 vec3 ocWorld(vec3 v) {return uLens.z<=0.?v:transpose(uAxes)*v;}
 vec3 ocView(vec3 v) {return uLens.z<=0.?v:uAxes*v;}
+// A tidal figure (0.30, docs/render-0300.md §1) sets these in the natural program: the squared closest approach of
+// the ray in the unit-sphere space of the figure, and the unit direction of the surface point in view space. A
+// negative radius keeps the sphere.
+float ocFigureR2 = -1.;
+vec3 ocFigureDir;
+vec3 ocShellPoint(float r2) {return ocFigureR2 >= 0. ? ocFigureDir : ocNormal(sqrt(max(0.,1.-r2)));}
 `

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import {atmosphereScatteringGLSL} from '../gpu/atmosphereScattering'
 import {eclipseGLSL} from '../gpu/eclipse'
+import {pointLightUniformsGLSL} from '../gpu/pointLights'
 import {trackEye} from './material'
+import {syncAirDefines} from './airDefines'
 
 /** Visual atmosphere shell; no atmospheric scattering or climate simulation. For a physically based limb and
  * aerial perspective use `PlanetObject.setAtmosphere` (docs/render-realism-0280.md). */
@@ -24,7 +26,7 @@ export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) 
   const shared: Record<string, THREE.IUniform> = {}
   // The eclipse uniforms too: air inside a caster's shadow loses its sunlight (0.29).
   for (const name of ['ocAir', 'ocAirRayleigh', 'ocAirMie', 'ocAirSun', 'ocAirEye', 'ocAirOzone', 'ocAirLayer', 'ocAirTable', 'inverseAxesSq', 'ocFigure', 'lighting', 'solarLight',
-    'ocSun', 'ocParallax', 'ocCasters', 'ocCasterCount']) shared[name] = uniforms[name]
+    'ocSun', 'ocParallax', 'ocCasters', 'ocCasterCount', 'ocPointLights', 'ocPointColors', 'ocPointCount', 'ocPointLayers']) shared[name] = uniforms[name]
   const material = new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
     vertexShader: `
@@ -44,6 +46,10 @@ export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) 
       #define OC_AIR_GROUND(n) inversesqrt(dot((ocFigure*(n))*(ocFigure*(n)),inverseAxesSq))
       ${eclipseGLSL}
       #define OC_AIR_SUN_VISIBLE(p) (ocCasterCount>0?ocVisibility(p):1.)
+      // Point sources that light the layers scatter in the shell too (0.30, compiled in by syncAirDefines).
+      #ifdef OC_AIR_POINT_LIGHTS
+      ${pointLightUniformsGLSL}
+      #endif
       ${atmosphereScatteringGLSL}
       void main() {
         if (ocAir.x <= 0. || lighting <= 0. || solarLight <= 0.) discard;
@@ -67,5 +73,6 @@ export function createScatteringShell(uniforms: Record<string, THREE.IUniform>) 
   mesh.name = 'scattering-atmosphere'
   mesh.raycast = () => {}
   material.onBeforeRender = (_renderer, _scene, camera) => {trackEye(uniforms.ocAirEye.value, camera, mesh.parent ?? mesh)}
+  syncAirDefines(material, shared)
   return mesh
 }

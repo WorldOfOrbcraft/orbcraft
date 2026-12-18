@@ -76,15 +76,16 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect(reaching.sort()).toEqual([
     ['paleo/globe.js', 'gpu/by-id/orthographic.js'], ['paleo/globe.js', 'gpu/layers.js'],
     ['solar-surface.js', 'gpu/surfaceImage.js'],
-    ['three-atmosphere.js', 'gpu/atmosphereScattering.js'], ['three-atmosphere.js', 'gpu/eclipse.js'],
+    ['three-atmosphere.js', 'gpu/atmosphereScattering.js'], ['three-atmosphere.js', 'gpu/eclipse.js'], ['three-atmosphere.js', 'gpu/pointLights.js'],
     ['three-planet.js', 'gpu/atmosphereScattering.js'], ['three-planet.js', 'gpu/eclipse.js'], ['three-planet.js', 'gpu/glint.js'],
-    ['three-planet.js', 'gpu/pointLights.js'],
+    ['three-planet.js', 'gpu/pointLights.js'], ['three-planet.js', 'gpu/tide.js'],
     ['three.js', 'gpu/atmosphereScattering.js'], ['three.js', 'gpu/eclipse.js'], ['three.js', 'gpu/glint.js'], ['three.js', 'gpu/pointLights.js'],
+    ['three.js', 'gpu/tide.js'],
     ['three/material.js', 'gpu/atmosphereScattering.js'], ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/discs/waterMask.js'],
     ['three/material.js', 'gpu/eclipse.js'], ['three/material.js', 'gpu/glint.js'], ['three/material.js', 'gpu/globeSampler.js'],
     ['three/material.js', 'gpu/pointLights.js'],
     ['three/material.js', 'gpu/ringProfile.js'],
-    ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
+    ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/pointLights.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
     ['three/surfaceImage.js', 'gpu/surfaceImage.js'],
   ])
   // The shared helpers are pure geometry, shader strings and texture descriptions.

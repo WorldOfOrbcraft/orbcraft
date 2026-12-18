@@ -7,7 +7,7 @@ import {discFragment, discVertex} from './shaders'
 import {discUnits} from './textureUnits'
 
 export const discUniformNames = [
-  ...eclipseUniformNames, ...pointLightUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
+  ...eclipseUniformNames, ...pointLightUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uFractureEnds', 'uFigure', 'uFigureInverse', 'uTide', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
   'uOptions', 'uBiome', 'uStrokeCount', 'uStrokeShape[0]', 'uStrokeColor[0]', 'uStrokeMode[0]',
   'uStrokeBaked', 'uBakeLayer', 'uBakeMaterial', 'uBakeSlope', 'uSlopeCode', 'uEmissive',
 ] as const
