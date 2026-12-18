@@ -10,6 +10,7 @@ import {createForcePack, forcePackActive, updateForcePack, type ForcePack} from 
 import {FORCE_MATERIAL_CODES} from './forceShader'
 import {fieldThermal} from './fieldThermal'
 import {discUnits} from './textureUnits'
+import {checkLogFieldScale, type LogFieldScale} from '../../overlays/fieldScale'
 
 export {forceFieldShader, FORCE_FIELD_STORMS, FORCE_MATERIAL_CODES} from './forceShader'
 export {createForcePack, forceTextureSize, updateForcePack, type ForcePack} from './forcePack'
@@ -43,9 +44,10 @@ export interface ForceFieldBinding {
    * `forceFieldShader`. Changes only the texture bindings of units `unit`, `unit + 1` and, on water worlds,
    * `surfaceUnit`, and the program's
    * `ocField*` uniforms. Restores the active texture unit and unpack state. Returns false when
-   * textures cannot be created, the program lacks field inputs, or the context is unavailable.
+   * textures cannot be created, the program lacks field inputs, or the context is unavailable. `shake`, when given,
+   * shades ground motion on a logarithmic scale (`SHAKE_LOG_SCALE`, docs/render-0290.md §3) instead of the linear gain.
    */
-  bind(program: WebGLProgram, forces: ForceFrame, mode: ForceMaterial, seconds: number): boolean
+  bind(program: WebGLProgram, forces: ForceFrame, mode: ForceMaterial, seconds: number, shake?: LogFieldScale): boolean
   /** Disable the last field on the current program. A program with no bound field already has a zero clock. */
   disable(program: WebGLProgram): void
   /** Releases one planet's textures now (it is re-uploaded if bound again). */
@@ -65,7 +67,7 @@ interface Entry {
   on: boolean
 }
 
-const uniformNames = ['ocFieldA', 'ocFieldB', 'ocFieldC', 'ocFieldClock', 'ocFieldMetric', 'ocFieldThermal', 'ocFieldMode'] as const
+const uniformNames = ['ocFieldA', 'ocFieldB', 'ocFieldC', 'ocFieldClock', 'ocFieldMetric', 'ocFieldThermal', 'ocFieldMode', 'ocFieldShake'] as const
 type UniformName = typeof uniformNames[number]
 
 interface ProgramState {
@@ -75,6 +77,7 @@ interface ProgramState {
   version: number
   mode: number
   clock: Float32Array
+  shake: Float32Array
 }
 
 export function createForceFieldBinding(gl: WebGL2RenderingContext, options: ForceFieldOptions = {}): ForceFieldBinding {
@@ -181,7 +184,7 @@ export function createForceFieldBinding(gl: WebGL2RenderingContext, options: For
     if (loc.ocFieldA) gl.uniform1i(loc.ocFieldA, unit)
     if (loc.ocFieldB) gl.uniform1i(loc.ocFieldB, unit + 1)
     if (loc.ocFieldC) gl.uniform1i(loc.ocFieldC, surfaceUnit)
-    state = {generation, loc, entry: 0, version: -1, mode: -1, clock: new Float32Array([NaN, NaN, NaN, NaN])}
+    state = {generation, loc, entry: 0, version: -1, mode: -1, clock: new Float32Array([NaN, NaN, NaN, NaN]), shake: new Float32Array(2)}
     programs.set(program, state)
     return state
   }
@@ -195,7 +198,8 @@ export function createForceFieldBinding(gl: WebGL2RenderingContext, options: For
   }
 
   return {
-    bind(program, forces, mode, _seconds) {
+    bind(program, forces, mode, _seconds, shake) {
+      if (shake) checkLogFieldScale(shake)
       if (disposed || gl.isContextLost()) return false
       tick++
       const state = programState(program)
@@ -241,6 +245,12 @@ export function createForceFieldBinding(gl: WebGL2RenderingContext, options: For
         stats.uniformWrites++
       }
       setClock(state, 1 / forces.radiusM, entry.on ? 1 : 0, 1 / entry.pack.width, 1 / entry.pack.height)
+      const floor = shake?.floor ?? 0, decades = shake?.decades ?? 0
+      if (loc.ocFieldShake && (state.shake[0] !== Math.fround(floor) || state.shake[1] !== Math.fround(decades))) {
+        state.shake[0] = floor; state.shake[1] = decades
+        gl.uniform2f(loc.ocFieldShake, floor, decades)
+        stats.uniformWrites++
+      }
       sweep()
       return true
     },

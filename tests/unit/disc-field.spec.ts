@@ -92,7 +92,7 @@ describe('force field shader text', () => {
     expect(forceFieldShader).not.toContain('void main')
     const globals = [...forceFieldShader.matchAll(/^(?:uniform\s+(?:highp\s+)?\w+|float|vec[234]|void|bool|int)\s+(\w+)/gm)].map(m => m[1])
     expect(globals.length).toBeGreaterThan(10)
-    for (const name of globals) expect(name).toMatch(/^oc(F|AdvectedRay$|HotRock$|RockAlbedoFactor$|CubicGrid$|WaterTilt$)/)
+    for (const name of globals) expect(name).toMatch(/^oc(F|AdvectedRay$|HotRock$|RockAlbedoFactor$|CubicGrid$|WaterTilt$|LogField$)/)
     expect(forceFieldShader).toContain('void ocFieldSurface(')
     expect(forceFieldShader).not.toMatch(/uTime|ocFNoise|ocStorm|ocFieldStorm|fract\(/)
   })
