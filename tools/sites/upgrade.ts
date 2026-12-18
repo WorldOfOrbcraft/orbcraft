@@ -135,11 +135,11 @@ async function upgrade(site: string): Promise<Result> {
     if (dirty) return { site, status: 'skipped', from, detail: `tracked changes present:\n${dirty}` };
 
     const oldPath = relOld ? join(dir, relOld) : undefined;
-    const lock = existsSync(join(dir, 'bun.lock')) ? 'bun.lock' : existsSync(join(dir, 'package-lock.json')) ? 'package-lock.json' : undefined;
-    const pm = lock === 'package-lock.json' ? 'npm' : 'bun';
+    if (!existsSync(join(dir, 'bun.lock'))) return { site, status: 'skipped', from, detail: 'no bun.lock (sites use bun)' };
+    const lock = 'bun.lock';
     const scripts = (config.scripts?.[site] ?? defaultScripts).filter((s) => pkg.scripts?.[s]);
     if (dryRun) {
-      return { site, status: 'planned', from, detail: `${from} → ${newVersion} ${toUrl ? 'via release URL' : `in ${dirname(relOld!)}`}, ${pm}, run ${scripts.join(', ') || '(none)'}` };
+      return { site, status: 'planned', from, detail: `${from} → ${newVersion} ${toUrl ? 'via release URL' : `in ${dirname(relOld!)}`}, run ${scripts.join(', ') || '(none)'}` };
     }
 
     // Exact old-version references (file name, sha256, integrity) in tracked text files.
@@ -171,8 +171,8 @@ async function upgrade(site: string): Promise<Result> {
     const oldTracked = !!oldPath && existsSync(oldPath) && git(dir, `ls-files -- "${relOld}"`).trim() !== '';
     if (oldPath && existsSync(oldPath)) rmSync(oldPath);
 
-    const install = pm === 'npm' ? 'npm install --no-audit --no-fund' : 'bun install';
-    const steps: [string, string][] = [['install', install], ...scripts.map((s) => [s, `${pm} run ${s}`] as [string, string])];
+    const install = 'bun install';
+    const steps: [string, string][] = [['install', install], ...scripts.map((s) => [s, `bun run ${s}`] as [string, string])];
     for (const [name, cmd] of steps) {
       const r = await run(dir, cmd, log);
       if (!r.ok) return { site, status: 'failed', from, detail: `${name} exited ${r.code}; left uncommitted`, log };
@@ -181,7 +181,7 @@ async function upgrade(site: string): Promise<Result> {
 
     const paths = [...changed];
     if (!toUrl) paths.push(join(dirname(relOld!), newName).replaceAll('\\', '/'));
-    if (lock) paths.push(lock);
+    paths.push(lock);
     for (const p of paths) git(dir, `add -- "${p}"`);
     if (oldTracked) git(dir, `rm -q --cached --ignore-unmatch -- "${relOld}"`);
     const unexpected = git(dir, 'status --porcelain -uno').split('\n').filter((l) => /^.[MD]/.test(l));
