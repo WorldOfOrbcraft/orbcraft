@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {mulberry32} from '../../src/core/random'
+import {lcg, mulberry32} from '../fixtures/random'
 import {advanceCollisions, createCollisionStepper, type CollisionOptions, type OrbitalBody} from '../../src/simulation/collisions'
 import {orbitalStepLimit, orbitalStepLimitReference} from '../../src/simulation/orbitalStep'
 
@@ -132,7 +132,6 @@ test("passiveGravity 'sources': passive bodies ignore each other, conserve momen
 
 // ---- 3. Screened step limit ----------------------------------------------------------------------------------------
 
-function lcg(seed: number) {let s = seed >>> 0; return () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 2 ** 32)}
 function debris(seed: number, n: number, spread: number, closing: number): OrbitalBody[] {
   const rand = lcg(seed)
   return Array.from({length: n}, (_, id) => {

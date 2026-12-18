@@ -1,7 +1,7 @@
 /** A single editable force history, hosted locally or behind a one-request
  * worker channel. Same solver, command order and integration steps in either case. */
 import {serveWorkerRpc, WorkerRpc, type RpcEndpoint} from '../render/workerRpc'
-import {createForcePublisher, createForceReader, forceTransfers, type ForceFrame, type ForcePacket} from './forceFrames'
+import {createForcePublisher, createForceReader, forceTransfers, type ForceFrame, type ForcePacket, type WaterPlanes} from './forceFrames'
 import {createForceReplay, createForceTimeline, type ForceTimeline} from './forceTimeline'
 import type {ForceHistory} from './forceHistory'
 import type {PlanetForceEvent, PlanetForces} from './planetForces'
@@ -10,7 +10,7 @@ type History = ForceHistory<PlanetForceEvent, Float32Array, PlanetForces>
 export type ForceHistoryFactory = (initialBed?: Float32Array) => History
 type Edit = {bed: Float32Array} | {event: PlanetForceEvent; begin: boolean} | {undo: true}
 type Batch = {edits: Edit[]; dt: number}
-type Request = Batch & {initialBed?: Float32Array; buffers: ArrayBuffer[]}
+type Request = Batch & {initialBed?: Float32Array; buffers: ArrayBuffer[]; water?: WaterPlanes}
 type Refusal = 'add' | 'undo' | 'bed'
 type Result = {count: number; active: boolean; busy: boolean; refused?: Refusal}
 type Response = Result & {packet: ForcePacket}
@@ -37,7 +37,7 @@ export function serveForceChannel(create: ForceHistoryFactory, scope?: RpcEndpoi
   return serveWorkerRpc<Request, Response>(request => {
     history ??= create(request.initialBed)
     const result = apply(history, request)
-    return {...result, packet: publish(history.field, request.buffers)}
+    return {...result, packet: publish(history.field, request.buffers, request.water)}
   }, {scope, serial: true, transfer: result => forceTransfers((result as Response).packet)})
 }
 
@@ -56,6 +56,13 @@ export interface ForceChannelOptions {
   recoveryBedBytes?: number
   /** Silence from the worker for this long triggers recovery, default 30 s. */
   timeoutMs?: number
+  /**
+   * Optional water planes a worker sends (0.29, docs/sim-0290.md section 7). Omitted: both, as in 0.28. A renderer
+   * whose foam reads `waterJumpMps` keeps `jump`; a host shows `waterSpeedMps` only in probes, so `speed` can stay off
+   * until a probe opens (setWaterPlanes). Values that are sent are unchanged. A local solver ignores the selection:
+   * its field computes the planes on access.
+   */
+  water?: WaterPlanes
 }
 
 // A bounded journal of *offered* batches, distinct from the history's actual
@@ -112,6 +119,7 @@ export function createForceChannel(options: ForceChannelOptions) {
   let state: Result = {count: 0, active: false, busy: false}
   let elapsed = 0, started = false
   let generation = 0
+  let water = options.water && {...options.water}, refresh = false
 
   function release() {
     generation++
@@ -150,9 +158,9 @@ export function createForceChannel(options: ForceChannelOptions) {
     // worker would let recovery silently discard earlier gestures.
     if (journal && !journal.record(batch)) journal = undefined
     const buffers = reader.recycle(), token = generation
-    pending = true
+    pending = true; refresh = false
     // The bed stays owned by the caller: it is also needed if the worker fails.
-    void channel.call({...batch, initialBed, buffers}, {transfer: buffers, timeoutMs: options.timeoutMs ?? 30000}).then(reply => {
+    void channel.call({...batch, initialBed, buffers, ...water && {water: {...water}}}, {transfer: buffers, timeoutMs: options.timeoutMs ?? 30000}).then(reply => {
       if (token !== generation) return
       pending = false
       let frame: ForceFrame
@@ -162,7 +170,7 @@ export function createForceChannel(options: ForceChannelOptions) {
     }, error => {if (token === generation) crash(error)})
   }
   function active() {
-    return !stopped && !failed && (pending || !!recovery || !!queue.length || state.active)
+    return !stopped && !failed && (pending || !!recovery || !!queue.length || state.active || refresh && !!rpc)
   }
   return {
     get field() {return field},
@@ -179,6 +187,12 @@ export function createForceChannel(options: ForceChannelOptions) {
       if (started || queue.length) queue.push({bed})
     },
     begin() {begin = true},
+    /** Change the optional water planes. A worker sends newly selected planes with the next tick, even at rest. */
+    setWaterPlanes(next: WaterPlanes) {
+      water = {...next}
+      if (rpc && !stopped && !failed) {refresh = true; options.wake()}
+    },
+    get waterPlanes(): WaterPlanes | undefined {return water && {...water}},
     add(event: PlanetForceEvent) {
       if (stopped || failed) return false
       if (!started && !queue.length) initial = bed
@@ -206,7 +220,9 @@ export function createForceChannel(options: ForceChannelOptions) {
         present(done, local.field)
         return true
       }
-      if (Number.isFinite(dt) && dt > 0 && maxSeconds >= 0) elapsed = Math.min(elapsed + dt, maxSeconds)
+      // A refresh of the water planes alone, at rest, carries no time: the history advances only as it would have.
+      const resting = !state.active && !queue.length && !pending
+      if (!resting && Number.isFinite(dt) && dt > 0 && maxSeconds >= 0) elapsed = Math.min(elapsed + dt, maxSeconds)
       if (pending) return false
       const initialBed = initial
       initial = undefined; started = true
