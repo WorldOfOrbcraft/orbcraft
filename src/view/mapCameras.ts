@@ -4,7 +4,6 @@ import type {Camera, Pixel, ProjectionId, Viewport, ZoomLimits} from '../core/ty
 import {fitCamera} from './fit'
 import type {CameraModel, PlaneProjectionOptions} from './planeCamera'
 import {RAD, shorterTurn, wrapLongitude} from '../core/angles'
-import {markBuiltInView} from '../projections/builtInViews'
 
 /** A projection's clip rectangle widened by `margin` pixels on every side (0.25.0, `clipMargin`). */
 function widenClip(projection: GeoProjection, margin: number): GeoProjection {
@@ -24,9 +23,9 @@ export function mapCameras(kind: ProjectionId, options: PlaneProjectionOptions =
   const m = options.clipMargin ?? 0
   return {
     wraps: true,
-    // 0.30: an unwidened projection is recorded as built in, so that a raster painter given only the projection (no
-    // camera, a page's own lookup cache) takes the row-wise inverse (terrain/projectedRows).
-    project: m ? (camera, viewport) => widenClip(createProjection(kind, camera, viewport), m) : (camera, viewport) => markBuiltInView(createProjection(kind, camera, viewport), kind, camera, viewport),
+    // An unwidened projection is recorded as built in by createProjection itself (0.31; 0.30 recorded it here), so that
+    // a raster painter given only the projection takes the row-wise inverse; a widened clip makes it unknown again.
+    project: m ? (camera, viewport) => widenClip(createProjection(kind, camera, viewport), m) : (camera, viewport) => createProjection(kind, camera, viewport),
     normalize: (camera, limits) => normalizeCamera(camera, kind, limits),
     pan: (camera, viewport, dx, dy, limits) => panCamera(camera, kind, viewport, dx, dy, limits),
     zoom: (camera, viewport, zoom, anchor, limits) => zoomCamera(camera, kind, viewport, zoom, anchor, limits),
