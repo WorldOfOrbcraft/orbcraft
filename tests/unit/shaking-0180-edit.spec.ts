@@ -40,15 +40,18 @@ test('the editor carries no topology edits, tools, gesture or ./content check un
   expect(await bundle('./editor', ['VectorEditor', 'splitTool', 'joinTool', 'editorGesture'])).not.toContain(CONTENT)
 }, 60000)
 
+// Turning sets the angle (`.angle(bearing)`). Since 0.30 mapCameras records the projections it makes
+// (projections/builtInViews), which reads the angle back (`.angle()`) to tell a turned projection from its own.
+const TURNS = /\.angle\([^)]/
 test('turning the camera and its gesture come only where imported', async () => {
   for (const symbols of [['mapCameras'], ['createCameraController'], ['attachGestures', 'dragPan', 'pinchZoom', 'wheelZoom']]) {
     const code = await bundle('./view/interact', symbols)
-    expect(code).not.toContain('.angle(')
+    expect(code).not.toMatch(TURNS)
     expect(code).not.toContain('altKey')
   }
-  expect(await bundle('./view/interact', ['rotatingCameras'])).toContain('.angle(')
+  expect(await bundle('./view/interact', ['rotatingCameras'])).toMatch(TURNS)
   const rotate = await bundle('./view/interact', ['rotateGesture'])
   expect(rotate).toContain('altKey')
   expect(rotate).not.toContain('prefers-reduced-motion')
-  for (const symbols of [['mountMapView'], ['planeCameras'], ['fitCamera']]) expect(await bundle('./view', symbols)).not.toContain('.angle(')
+  for (const symbols of [['mountMapView'], ['planeCameras'], ['fitCamera']]) expect(await bundle('./view', symbols)).not.toMatch(TURNS)
 }, 60000)

@@ -2,18 +2,34 @@ import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
 import {invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
-import {projectedRowPlan} from './projectedRows'
+import {projectedRowPlan, type RowPlan} from './projectedRows'
+import {builtInViewCamera} from '../projections/builtInViews'
 
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
 type PixelVisitor = (offset: number, point: LonLat) => void
 
 /** One projection lookup per output pixel, shared by all raster painters. */
+// The last plan per projection, so that a raster painted in slices of a few rows (renderElevationPaletteSliced) plans
+// once rather than once per slice.
+const plans = new WeakMap<GeoProjection, {kind: ProjectionId; longitude: number; latitude: number; zoom: number; width: number; height: number; plan: RowPlan | undefined}>()
+function rowPlan(projection: GeoProjection, kind: ProjectionId, camera: Camera, viewport: Viewport) {
+  const last = plans.get(projection)
+  if (last && last.kind === kind && Object.is(last.longitude, camera.longitude) && Object.is(last.latitude, camera.latitude) && Object.is(last.zoom, camera.zoom) &&
+    last.width === viewport.width && last.height === viewport.height) return last.plan
+  const plan = projectedRowPlan(projection, kind, camera, viewport)
+  plans.set(projection, {kind, longitude: camera.longitude, latitude: camera.latitude, zoom: camera.zoom, width: viewport.width, height: viewport.height, plan})
+  return plan
+}
+
 function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor, builtIn=false, from=0, to=frame.height) {
   const visible = visiblePointProjector(projection)
   // Built-in views (createProjection) of the five core maps: per row, what lies outside the map's outline is skipped
   // and what lies well inside it takes the row-wise inverse, bit-identical to projection.invert (projectedRows). The
-  // edges keep the full clip and round-trip test of invertPoint.
-  const plan = builtIn && frame.camera ? projectedRowPlan(projection, kind, frame.camera, frame.viewport) : undefined
+  // edges keep the full clip and round-trip test of invertPoint. The library's own painters (`builtIn`) pass the
+  // camera they made the projection with; 0.30: any other caller (a page's own cache, no camera, the sliced paint)
+  // takes it when the projection was recorded as made by createProjection and is unchanged (projections/builtInViews).
+  const camera = builtIn && frame.camera ? frame.camera : builtInViewCamera(projection, kind, frame.viewport)
+  const plan = camera ? rowPlan(projection, kind, camera, frame.viewport) : undefined
   const rowPoint: LonLat = [0, 0], mirrorPoint: LonLat = [0, 0]
   // A pixel's mirror image about the central meridian shares its trigonometry (ProjectedRow.invertPair): the left half
   // of a row inverts both and keeps the right's result until the scan reaches it, so the visit order is unchanged.
