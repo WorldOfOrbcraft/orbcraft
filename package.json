@@ -110,6 +110,10 @@
       "types": "./dist/types/simulation/impactMotion.d.ts",
       "import": "./dist/simulation-impact-motion.js"
     },
+    "./simulation/coastal-wave": {
+      "types": "./dist/types/simulation/coastalWave.d.ts",
+      "import": "./dist/simulation-coastal-wave.js"
+    },
     "./terrain/spill": {
       "types": "./dist/types/terrain/spill.d.ts",
       "import": "./dist/terrain-spill.js"
