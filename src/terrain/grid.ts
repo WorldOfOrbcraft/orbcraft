@@ -79,8 +79,29 @@ export function unpackBitmask(bytes: Uint8Array, width: number, height: number, 
   return cells
 }
 
+const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+let wordTable: {on: number, off: number, words: Uint32Array} | undefined
+/** Two little-endian words per source byte: cells 0..3 and 4..7, MSB first. 2 KiB, kept for the last on/off pair. */
+function bitWords(on: number, off: number): Uint32Array {
+  if (wordTable && wordTable.on === on && wordTable.off === off) return wordTable.words
+  const words = new Uint32Array(512), cells = new Uint8Array(words.buffer)
+  for (let byte = 0; byte < 256; byte++) for (let bit = 0; bit < 8; bit++) cells[8 * byte + bit] = byte & (128 >> bit) ? on : off
+  wordTable = {on, off, words}
+  return words
+}
+
 /** Expand bytes [start, end) MSB-first into 8 cells each, starting at `cell`. */
 function expandBits(bytes: Uint8Array, start: number, end: number, cells: Uint8Array, cell: number, on: number, off: number): void {
+  // Whole words where the destination is 4-byte aligned: one table read and two stores per source byte
+  // (tools/perf/library.ts "unpack a 4096x2048 bitmask with flip").
+  if (littleEndian && end - start >= 64 && (cells.byteOffset + cell) % 4 === 0) {
+    const words = bitWords(on & 255, off & 255), out = new Uint32Array(cells.buffer, cells.byteOffset + cell, 2 * (end - start))
+    for (let i = start, w = 0; i < end; i++, w += 2) {
+      const byte = bytes[i] << 1
+      out[w] = words[byte]; out[w + 1] = words[byte + 1]
+    }
+    return
+  }
   for (let i = start; i < end; i++, cell += 8) {
     const byte = bytes[i]
     if (byte === 0) { if (off !== 0) cells.fill(off, cell, cell + 8); continue }
