@@ -106,6 +106,8 @@ try {
   snapshot.dispose()
 } finally {api.close()}
 
-if (problems.length) throw Error(problems.join('\n'))
+// The regenerated lists are written even when other problems remain, so that --write narrows a stale guide down to
+// what needs an author (hand-kept lists, new entries, index links) rather than writing nothing.
 if (syncLists) for (const [path, markdown] of files) if (read(path) !== markdown) writeFileSync(path, markdown)
+if (problems.length) throw Error(problems.length + ' guide problems:\n' + problems.join('\n'))
 console.log(entries + ' concrete entries, ' + names + ' export names match the built package.')

@@ -254,41 +254,47 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `projectMapPoints<T extends { position: LonLat; }>(projection: GeoProjection, points: readonly T[]): (T & { x: number; y: number; })[]`
 
-<details><summary>展开 139 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 146 个导出名称</summary>
 
 **运行时**
 
-`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`auditRegionCoverage`、`borderClasses`、`borderKinds`、`canvasStyleOf`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`
+`DEFAULT_MAP_THEME`、`SHAKE_LOG_SCALE`、`THEME_PRESETS`、`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`auditRegionCoverage`、`borderClasses`、`borderKinds`、`canvasStyleOf`
 
-`conicEquidistantFrame`、`createRegionPainter`、`createViewRaster`、`cullingState`、`currentColorScheme`、`DEFAULT_MAP_THEME`、`domPicker`、`drawDispersals`、`drawFootprints`、`drawMapPoints`
+`checkLogFieldScale`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`createRegionPainter`、`createViewRaster`、`cullingState`、`currentColorScheme`、`domPicker`
 
-`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`drawScaleBar`、`featurePaths`、`groupMapPoints`、`hitPath`、`insideRings`、`labelStyle`、`linePicker`
+`drawDispersals`、`drawFootprints`、`drawMapPoints`、`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`drawScaleBar`、`featurePaths`、`groupMapPoints`、`hitPath`
 
-`mapCssVariables`、`mapLabelBoxes`、`mapPicker`、`mapThemes`、`mergeTheme`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`、`pickLine`
+`insideRings`、`labelStyle`、`linePicker`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`、`mapCssVariables`、`mapLabelBoxes`、`mapPicker`
 
-`pickMapPath`、`pickMapPoint`、`pickNearest`、`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`、`planeGeometry`
+`mapThemes`、`mergeTheme`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`、`pickLine`、`pickMapPath`、`pickMapPoint`、`pickNearest`
 
-`pointFill`、`pointInView`、`pointPicker`、`pointStyleOf`、`polarKey`、`projectMapPoints`、`regionColors`、`regionFill`、`regionPicker`、`routeDash`
+`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`、`planeGeometry`、`pointFill`、`pointInView`、`pointPicker`
 
-`routeOpacity`、`scaleBarText`、`screenLines`、`screenShape`、`setViewIdle`、`shade`、`shapePicker`、`sliceIdle`、`THEME_PRESETS`、`themeCssVariables`
+`pointStyleOf`、`polarKey`、`projectMapPoints`、`regionColors`、`regionFill`、`regionPicker`、`routeDash`、`routeOpacity`、`scaleBarText`、`screenLines`
 
-`themeFor`、`themeFromCss`、`themeToCss`、`transverseMercatorFrame`、`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`watchColorScheme`、`woundForSphere`
+`screenShape`、`setViewIdle`、`shade`、`shapePicker`、`sliceIdle`、`themeCssVariables`、`themeFor`、`themeFromCss`、`themeToCss`、`transverseMercatorFrame`
+
+`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`watchColorScheme`、`woundForSphere`
 
 **仅类型**
 
 `ColorScheme`、`CssReader`、`CullingMode`、`CullingReason`、`CullingState`、`CullingStateOptions`、`DispersalStyle`、`DomPickerOptions`、`FeaturePathOptions`、`GeometryView`
 
-`IdleDeadline`、`IdleScheduler`、`LabelTheme`、`LineTheme`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPointGroup`、`MapTheme`、`MapThemeOverride`
+`IdleDeadline`、`IdleScheduler`、`LabelTheme`、`LineTheme`、`LogFieldScale`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPointGroup`、`MapTheme`
 
-`MapThemeSlice`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickedItem`、`Picker`、`PickHit`、`PickKind`、`PolarMode`、`PolarRings`
+`MapThemeOverride`、`MapThemeSlice`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickHit`、`PickKind`、`PickedItem`、`Picker`、`PolarMode`
 
-`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionColors`、`RegionCoverage`、`RegionCoverageIssue`、`RegionCoverageOptions`、`RegionLabelRequest`、`RegionOutlineStyle`、`RegionPainter`
+`PolarRings`、`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionColors`、`RegionCoverage`、`RegionCoverageIssue`、`RegionCoverageOptions`、`RegionLabelRequest`、`RegionOutlineStyle`
 
-`RegionPainterOptions`、`RegionPaintResult`、`RegionPaintStyle`、`RegionStyle`、`ScaleBarDrawOptions`、`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`、`ShapePickerOptions`
+`RegionPaintResult`、`RegionPaintStyle`、`RegionPainter`、`RegionPainterOptions`、`RegionStyle`、`ScaleBarDrawOptions`、`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`
 
-`ThemePreset`、`Viewable`、`ViewGeometryOptions`、`ViewRaster`、`ViewRasterOptions`、`ViewRasterPrepare`、`ViewRasterState`、`WarmFeatureOptions`、`WarmRegionOptions`
+`ShapePickerOptions`、`ThemePreset`、`ViewGeometryOptions`、`ViewRaster`、`ViewRasterOptions`、`ViewRasterPrepare`、`ViewRasterState`、`Viewable`、`WarmFeatureOptions`、`WarmRegionOptions`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="overlays-pick"></a>
 

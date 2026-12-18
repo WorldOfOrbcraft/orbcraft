@@ -224,37 +224,47 @@ React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入�
 
 组合高程、网格、投影缓存和晕渲。相机变化后重新评估投影，避免重复读取源数据。
 
+`createProjection` 生成且之后未改动的投影，栅格扫描按行求逆：五种内置投影、已注册的莫尔韦德，以及 0.32 起已注册的方位等距、方位等积、球极平面、心射和分瓣莫尔韦德。每行只解一次与行有关的量，轮廓外的像素直接跳过，靠近轮廓和接缝的像素仍做完整的往返检查。结果与逐像素的 `projection.invert` 逐位相同。
+
 使用五种内置投影时，`renderTerrain` 和 `paintSurfaceLayers` 默认共享最近一个视角的像素坐标表。首次绘制直接计算，第二次连续绘制同一视角时建表，后续帧复用。缓存上限为 16 MiB，视口、输出尺寸、相机或投影变化时失效。每次绘制仍会读取当前图层数据。自定义投影不使用这份共享缓存。需要独立管理内存时可向 `renderTerrain` 传入自己的 `RasterProjectionCache`。
 
 `recordGridEdit(grid: ElevationGrid, base: ElevationGrid, runs: readonly GridRun[]): ElevationGrid`
 
 `visitGridSlopes` 接收 `resolveHillshadeGrid` 返回的设置，依次报告每格向东、向北的坡度（米/米）。缺测点返回 `NaN`。可选水位只在显示时抬高水下地形，源数据保持不变。
 
-<details><summary>展开 87 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 94 个导出名称</summary>
 
 **运行时**
 
-`adaptiveTerrainMesh`、`archipelagoPalette`、`basaltPalette`、`bilinearAt`、`bitmaskBit`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`
+`DEFAULT_TERRAIN_STYLE`、`DETAIL_HILLSHADE`、`RELIEF_HILLSHADE`、`RasterProjectionCache`、`adaptiveTerrainMesh`、`archipelagoPalette`、`basaltPalette`、`bilinearAt`、`bitmaskBit`、`cellBathymetry`
 
-`DEFAULT_TERRAIN_STYLE`、`defineElevationGrid`、`defineElevationPalette`、`DETAIL_HILLSHADE`、`detailIcePalette`、`detailLandPalette`、`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`
+`coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`、`detailLandPalette`
 
-`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`
+`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`greenLawAmplitude`
 
-`hillshadeShade`、`icePalette`、`nodeId`、`packedElevationColor`、`packElevationPalette`、`packHillshade`、`paintSurfaceLayers`、`rasterCoast`、`RasterProjectionCache`、`recordGridEdit`
+`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`、`packHillshade`
 
-`registerElevationPalette`、`registerTerrainGenerator`、`RELIEF_HILLSHADE`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`
+`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`
 
-`scalarPaletteTable`、`selectCubeLod`、`shadedChannel`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`
+`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`
 
-`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
+`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`
+
+`writeShadedElevationColor`
 
 **仅类型**
 
-`CubeNode`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`、`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`
+`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`、`GridRegion`
 
-`PaletteColor`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`
+
+`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="terrain-cell-window"></a>
 
@@ -277,6 +287,24 @@ React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入�
 `WindowRangeError`
 
 </details>
+
+<!-- exports:end -->
+
+<a id="terrain-cell-bathymetry"></a>
+
+### `@dajiaohuang/orbcraft/terrain/cell-bathymetry`
+
+`cellBathymetry(source, target, {radiusM})` 统计粗格内细网格隐藏的水深：湿区和陆架占比、陆架代表深度、到海岸的距离和坡度。行星半径必须显式给出，深度以 `seaLevelM` 以下的正米数表示，没有对应样本的格为 `NaN`。`coastDistance` 给出每个湿样本到最近干样本边缘的距离（米，在各干样本的局部平面内精确计算，全球源数据按经度回绕），`greenLawAmplitude` 按格林定律把振幅从一个深度带到另一个深度，`solitaryRunup` 按 Synolakis (1987) 估算孤立波爬高并标出破碎。只读源数据，不读写模拟状态。依据和误差见[地形性能 0.29](../terrain-perf-0290.md)。
+
+<!-- exports:start -->
+
+**运行时**
+
+`cellBathymetry`、`coastDistance`、`greenLawAmplitude`、`solitaryRunup`
+
+**仅类型**
+
+`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`
 
 <!-- exports:end -->
 

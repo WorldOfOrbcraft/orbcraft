@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode} from 'react'
 import {cx} from './model/shared'
-import {fitGraphLabels, graphLabelLine, graphLabelPx, layoutGraphLabels} from './graphLabels'
+import {fitGraphLabels, graphLabelPx, layoutGraphLabels, readGraphLabelFont, type GraphLabelFont} from './graphLabels'
 
 // `./react/graph` (0.27.0): the small radial graph of an entry and its relations that azeroth (`RelationGraph` in
 // `entry-extras.tsx`) and warhammer (`EntryPage.tsx`) each wrote as an SVG, in one component. A star, not a layout of a
@@ -78,6 +78,15 @@ export interface RelationGraphProps {
    * (default): all of `maxNodes` are drawn, as 0.30.
    */
   fitNodes?: number
+  /**
+   * The size and row height of the names, in drawing units (CSS px on the SVG's text, which the viewBox scales), that
+   * wrapping, spacing and `minLabelPx` reckon with (0.32). Undefined (default): the mounted graph reads them from its
+   * rendered `.oc-relation-label` (`font-size`, and `line-height` when a length; 'normal' keeps 15 : 11), so a site's
+   * stylesheet that changes them is followed; on the server and before mounting, 11 and 15 as `ui.css`. Give them
+   * when the server's markup should already match the site's stylesheet. A size given without a row height keeps 15 : 11.
+   */
+  labelFontSize?: number
+  labelLineHeight?: number
   /** The width in CSS px the graph is assumed to be shown at: on the server and before it is measured. The mounted graph follows its real width. Default 480, the stylesheet's maximum. */
   displayWidth?: number
   className?: string
@@ -106,36 +115,49 @@ const useBeforePaint = typeof document === 'undefined' ? useEffect : useLayoutEf
  * with its kind's colour; an edge is dashed when the relation runs towards the middle. Accessible: a group named
  * `title`, a link for each node named with its full name and relation. The colours and names are the site's.
  */
-export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size: minSize = 360, radius: ringRadius = 125, minLabelPx, labelFit = 'radius', labelLines = 2, labelWrap, labelMinWidth, fitNodes, displayWidth = 480, className}: RelationGraphProps) {
+export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size: minSize = 360, radius: ringRadius = 125, minLabelPx, labelFit = 'radius', labelLines = 2, labelWrap, labelMinWidth, fitNodes, labelFontSize, labelLineHeight, displayWidth = 480, className}: RelationGraphProps) {
   const listed = limitNodes(nodes, maxNodes, kindOrder)
   const fitting = minLabelPx !== undefined && minLabelPx > 0
   const svg = useRef<SVGSVGElement>(null)
   const [measured, setMeasured] = useState(displayWidth)
+  // 0.32: the label font as the stylesheet sets it, read from a rendered label once mounted and when the graph resizes.
+  const readsFont = labelFontSize === undefined
+  const [cssFont, setCssFont] = useState<GraphLabelFont>()
   useBeforePaint(() => {
     const element = svg.current
-    if (!fitting || !element) return
-    const read = () => { const width = Math.round(element.getBoundingClientRect().width); if (width > 0) setMeasured(width) }
+    if ((!fitting && !readsFont) || !element) return
+    const read = () => {
+      if (fitting) { const width = Math.round(element.getBoundingClientRect().width); if (width > 0) setMeasured(width) }
+      if (readsFont) {
+        const font = readGraphLabelFont(element.querySelector('.oc-relation-label'))
+        if (font) setCssFont(old => old && old.size === font.size && old.line === font.line ? old : font)
+      }
+    }
     read()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(read)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [fitting])
+  }, [fitting, readsFont, className])
+  const font: Partial<GraphLabelFont> | undefined = labelFontSize !== undefined ? {size: labelFontSize, ...labelLineHeight !== undefined && {line: labelLineHeight}}
+    : cssFont ? {size: cssFont.size, line: labelLineHeight ?? cssFont.line} : labelLineHeight !== undefined ? {line: labelLineHeight} : undefined
   if (nodes.length < minNodes || listed.length === 0) return null
   const allRelations = listed.map(relationText), allNames = listed.map(node => cut(node.label, labelLength))
   const word = labelWrap === 'word' ? {wrap: 'word' as const} : undefined
-  const fitOptions = fitting ? {minPx: minLabelPx, displayWidth: measured, mode: labelFit, lines: Math.max(1, Math.floor(labelLines)), ...word, ...labelMinWidth !== undefined && {minWidth: labelMinWidth}} : undefined
+  const layoutOptions = word || font ? {...word, ...font && {font}} : undefined
+  const fitOptions = fitting ? {minPx: minLabelPx, displayWidth: measured, mode: labelFit, lines: Math.max(1, Math.floor(labelLines)), ...word, ...labelMinWidth !== undefined && {minWidth: labelMinWidth}, ...font && {font}} : undefined
   const layoutOf = (count: number) => {
     const placesAt = (square: number, ring: number) => radialLayout(count, square, ring)
     const names = allNames.slice(0, count), edgeText = edgeLabels ? allRelations.slice(0, count) : []
     if (fitOptions) return fitGraphLabels(minSize, ringRadius, count, placesAt, names, edgeText, fitOptions)
     const places = placesAt(minSize, ringRadius)
-    return {size: minSize, radius: ringRadius, places, layout: layoutGraphLabels(minSize, places, names, edgeText, word)}
+    return {size: minSize, radius: ringRadius, places, layout: layoutGraphLabels(minSize, places, names, edgeText, layoutOptions)}
   }
   let drawn = listed.length, fitted = layoutOf(drawn)
   // `fitNodes`: one node fewer at a time until the names reach `minLabelPx`.
   const fewest = fitNodes === undefined ? drawn : Math.max(1, Math.min(drawn, Math.floor(fitNodes)))
-  while (fitOptions && drawn > fewest && graphLabelPx(fitted.layout, measured) < minLabelPx!) fitted = layoutOf(--drawn)
+  const {size: fontSize, line: rowHeight} = fitted.layout.font
+  while (fitOptions && drawn > fewest && graphLabelPx(fitted.layout, measured, fontSize) < minLabelPx!) fitted = layoutOf(--drawn)
   const shown = drawn === listed.length ? listed : listed.slice(0, drawn), relations = allRelations.slice(0, drawn)
   const hidden = nodes.length - shown.length
   const {size, radius, places, layout: {labels, edges, viewBox}} = fitted
@@ -159,7 +181,7 @@ export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, k
           {node.href && <rect className="oc-relation-hit" aria-hidden="true" fill="transparent"
             x={label.box.left} y={label.box.top} width={label.box.right - label.box.left} height={label.box.bottom - label.box.top} />}
           <text className="oc-relation-label" x={label.x} y={label.y} textAnchor={label.anchor} direction="ltr" data-truncated={label.truncated}>{label.lines.length === 1 ? label.lines[0]
-            : label.lines.map((line, row) => <tspan key={row} x={label.x} dy={row ? graphLabelLine : 0}>{line}</tspan>)}</text>
+            : label.lines.map((line, row) => <tspan key={row} x={label.x} dy={row ? rowHeight : 0}>{line}</tspan>)}</text>
         </>
         const annotation = edges[index]
         const edge = annotation && <text className="oc-relation-edge" x={annotation.x} y={annotation.y} textAnchor="middle" aria-hidden="true">{annotation.text}</text>
