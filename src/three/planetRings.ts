@@ -43,6 +43,7 @@ export function createPlanetRings(profile: RingProfile) {
           ring = vec4(pow(band.rgb,vec3(2.2)),1.-exp(-band.a/max(.006,abs(eye.z))));
         }
         gl_FragColor = ring;
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })

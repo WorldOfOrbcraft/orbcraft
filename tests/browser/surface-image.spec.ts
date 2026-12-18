@@ -72,8 +72,8 @@ test('a measured image keeps its orientation, seam, poles and single upload thro
     const life = await page.evaluate(() => window.surfaceImage.lifecycle())
     console.log('lifecycle textures:', JSON.stringify(life))
     expect(life).toMatchObject({set: 1, replaced: 1, cleared: 0, reset: 1})
-    // The throwaway planet's image and its empty terrain placeholder.
-    expect(life.disposed).toBe(2)
+    // The throwaway planet's image, its empty terrain placeholder and its layer palette atlas.
+    expect(life.disposed).toBe(3)
 
     const lost = await page.evaluate(([lon, lat]) => window.surfaceImage.contextLoss(lon, lat), texel(64, 32))
     console.log('context loss:', JSON.stringify(lost))

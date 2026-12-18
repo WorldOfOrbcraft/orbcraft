@@ -216,6 +216,7 @@
 
 - [如何评估外部渲染方案](research.md)
 - [Three 整球影像](surface-image.md)
+- [星球画面真实感：大气散射、海面耀斑和色调映射](render-realism-0280.md)
 
 ### React 与图谱专题
 

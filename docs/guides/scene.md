@@ -118,17 +118,17 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 `createAtmosphere(color?: string, thickness?: number): THREE.Mesh`
 
-<details><summary>展开 29 个导出名称</summary>
+<details><summary>展开 33 个导出名称</summary>
 
 **运行时**
 
-`applyCamera`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）、`createStellarObject`、`createSurfaceProjector`、`eclipseVisibility`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
+`applyCamera`、`coxMunkAlpha`、`createAtmosphere`、`createLocalModel`、`createEclipseField`、`createPlanetRings`、`createStellarisGeometry`（已弃用，改用 `createLocalModel`）、`createStellarObject`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`ThreeCanvas`
 
 `unitPosition`
 
 **仅类型**
 
-`LocalModelRecipe`、`StellarObjectRecipe`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`
+`LocalModelRecipe`、`StellarObjectRecipe`、`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`
 
 </details>
 
@@ -140,15 +140,17 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 将球面经纬度转换为单位向量，控制行星对象与相机。场景比例由宿主指定。传给 `setReferenceAxes` 的三个半轴依次朝向本初子午线赤道、东经 90° 赤道和北极。`setCloudImage` 与 `setSurfaceImage` 可分别加载和清除。
 
+在 `setPhotometry('solar')` 下，`setAtmosphere(EARTH_ATMOSPHERE)` 加上 Rayleigh 与 Mie 单次散射：球外侧的边缘天光、地面的空气透视和晨昏线处变红的阳光。参数用国际单位，随 `planet.radiusM` 缩放，传 `null` 移除。`setWaterMask(mask, windMs?)` 用与整球影像同尺寸的水面掩膜给开阔水面加上太阳耀斑，宽度按 Cox–Munk 坡度统计取值。材质和行星环会跟随渲染器的 `toneMapping` 与 `toneMappingExposure`。模型、出处和实测见[星球画面真实感](../render-realism-0280.md)。
+
 `unitPosition([lon, lat]: LonLat): THREE.Vector3`
 
 **运行时**
 
-`applyCamera`、`createEclipseField`、`createPlanetRings`、`createSurfaceProjector`、`eclipseVisibility`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`unitPosition`
+`applyCamera`、`coxMunkAlpha`、`createEclipseField`、`createPlanetRings`、`createSurfaceProjector`、`EARTH_ATMOSPHERE`、`eclipseVisibility`、`GLINT_WIND_MS`、`PlanetObject`、`positionLonLat`、`projectSurfacePoint`、`unitPosition`
 
 **仅类型**
 
-`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
+`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`RingProfile`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
 
 <a id="three-stellar"></a>
 
@@ -182,13 +184,13 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 ### `@dajiaohuang/orbcraft/three/atmosphere`
 
-创建带颜色和厚度的大气外壳。透明叠加顺序和资源释放由场景管理。
+创建带颜色和厚度的大气外壳。透明叠加顺序和资源释放由场景管理。这个外壳是示意效果，不随太阳方向变化，夜面也会发亮。需要物理散射时改用 `PlanetObject.setAtmosphere`，它内部用 `createScatteringShell` 生成与地表共用参数的散射外壳。
 
 `createAtmosphere(color?: string, thickness?: number): THREE.Mesh`
 
 **运行时**
 
-`createAtmosphere`
+`createAtmosphere`、`createScatteringShell`
 
 <a id="three-react"></a>
 

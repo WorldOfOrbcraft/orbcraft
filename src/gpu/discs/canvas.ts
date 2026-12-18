@@ -12,6 +12,7 @@ import {CLOUD_HEIGHT_RATIO} from '../cloudImage'
 // newest strokes are evaluated per sample. Halo, corona and rings are vector gradients. The material is
 // illustrative and close to, not identical with, the GPU shaders.
 import {ringWidth} from '../ringProfile'
+import {GLINT_ALPHA2} from '../glint'
 import {checkDiscRelief} from './relief'
 import {checkSurfaceImage, type SurfaceImageSource} from '../surfaceImage'
 import {waterMaskFits, type DiscWaterMask} from './waterMask'
@@ -665,6 +666,7 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
   const accentLin = A.map(lin), colorLin = C.map(lin), shadowLin = S.map(lin)
   const hzl = Math.hypot(sxLight, syLight, szLight + 1)||1
   const [hx,hy,hz]=inWorld(sxLight/hzl,syLight/hzl,(szLight+1)/hzl)
+  const [ex,ey,ez]=inWorld(0,0,1)
   const fresnelBase = .96 * Math.pow(1 - Math.max((szLight+1)/hzl, 0), 5)
   const [dSpec, dRough] = dryGloss[biome]
   const wrap = .04 + .10 * atmosphere + (biome === 6 ? .08 : biome === 1 ? .05 : 0)
@@ -855,8 +857,13 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
           const r2 = rough > .05 ? rough * rough : .0025, a2 = r2 * r2
           const nh = Math.max(snx * hx + sny * hy + snz * hz, 0)
           const q = nh * nh * (a2 - 1) + 1
-          const highlight = spec * a2 / (Math.PI * q * q) * (mix(.04, .02, water) + fresnelBase) * .25
-            * Math.max(snx * lx + sny * ly + snz * lz, 0) * smooth(-.02, .1, facing)
+          const fresnel = mix(.04, .02, water) + fresnelBase, nl = Math.max(snx * lx + sny * ly + snz * lz, 0)
+          // Open water: the natural material's Cox–Munk lobe with Smith visibility (docs/render-realism-0280.md).
+          const wa2 = Math.max(GLINT_ALPHA2, a2), wq = nh * nh * (wa2 - 1) + 1
+          const nv = Math.max(snx * ex + sny * ey + snz * ez, 1e-3)
+          const wv = .5 / (nl * Math.sqrt(nv * nv * (1 - wa2) + wa2) + nv * Math.sqrt(nl * nl * (1 - wa2) + wa2) + 1e-6)
+          const highlight = mix(spec * a2 / (Math.PI * q * q) * fresnel * .25 * nl, 1.1 * wa2 / (wq * wq) * fresnel * wv * nl, water)
+            * smooth(-.02, .1, facing)
           if (highlight > 0) for (let c = 0; c < 3; c++) lit[c] += sun[c] * highlight
           if (cloud > 0) {
             groundTransmission *= 1-cloud
