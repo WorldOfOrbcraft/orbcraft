@@ -6,7 +6,11 @@
  *
  *   bun tools/sites/upgrade.ts --tarball <path/to/dajiaohuang-orbcraft-X.tgz>
  *     [--root D:/repo] [--sites a,b] [--config .local/sites.json]
- *     [--jobs 4] [--scripts check,build,test] [--dry-run] [--commit] [--push]
+ *     [--jobs 4] [--scripts check,build,test] [--dry-run] [--commit] [--push] [--url]
+ *
+ * --url points the dependency at the GitHub release asset instead of a vendored
+ * copy (and removes the vendored tarball). Sites already on a release URL are
+ * always kept on URLs, so after one --url run an upgrade is a one-line edit.
  *
  * Config (optional, JSON):
  *   { "root": "D:/repo", "exclude": ["solar"],
@@ -71,6 +75,8 @@ const defaultScripts = (arg('scripts') ?? 'check,build,test').split(',').filter(
 const dryRun = flag('dry-run');
 const commit = flag('commit') || flag('push');
 const push = flag('push');
+const useUrl = flag('url');
+const releaseUrl = `https://github.com/WorldOfOrbcraft/orbcraft/releases/download/v${newVersion}/${newName}`;
 const logDir = join(tmpdir(), `orbcraft-upgrade-${newVersion}-${Date.now()}`);
 mkdirSync(logDir, { recursive: true });
 
@@ -104,7 +110,8 @@ function discover(): string[] {
     if (!only && config.exclude?.includes(name)) return false;
     const pkg = join(root, name, 'package.json');
     if (!existsSync(pkg) || !existsSync(join(root, name, '.git'))) return false;
-    return readFileSync(pkg, 'utf8').includes(`"${PACKAGE}": "file:`);
+    const text = readFileSync(pkg, 'utf8');
+    return text.includes(`"${PACKAGE}": "file:`) || text.includes(`"${PACKAGE}": "https://github.com/WorldOfOrbcraft/orbcraft/releases/`);
   });
 }
 
@@ -116,26 +123,28 @@ async function upgrade(site: string): Promise<Result> {
     const pkgText = readFileSync(pkgPath, 'utf8');
     const pkg = JSON.parse(pkgText);
     const spec: string | undefined = pkg.dependencies?.[PACKAGE] ?? pkg.devDependencies?.[PACKAGE];
-    if (!spec?.startsWith('file:') || !NAME_RE.test(spec)) return { site, status: 'skipped', detail: `dependency is ${spec}` };
-    const relOld = spec.slice(5);
-    const oldName = basename(relOld);
+    const isUrl = !!spec?.startsWith('https://');
+    if (!spec || !(spec.startsWith('file:') || isUrl) || !NAME_RE.test(spec)) return { site, status: 'skipped', detail: `dependency is ${spec}` };
+    const relOld = isUrl ? undefined : spec.slice(5);
+    const oldName = basename(spec);
     const from = NAME_RE.exec(oldName)![1];
-    if (oldName === newName) return { site, status: 'skipped', from, detail: 'already on this tarball' };
+    const toUrl = isUrl || useUrl;
+    const newSpec = toUrl ? releaseUrl : `file:${dirname(relOld!).replaceAll('\\', '/')}/${newName}`;
+    if (spec === newSpec) return { site, status: 'skipped', from, detail: 'already on this version' };
     const dirty = git(dir, 'status --porcelain -uno').trim();
     if (dirty) return { site, status: 'skipped', from, detail: `tracked changes present:\n${dirty}` };
 
-    const vendorDir = join(dir, dirname(relOld));
-    const oldPath = join(dir, relOld);
+    const oldPath = relOld ? join(dir, relOld) : undefined;
     const lock = existsSync(join(dir, 'bun.lock')) ? 'bun.lock' : existsSync(join(dir, 'package-lock.json')) ? 'package-lock.json' : undefined;
     const pm = lock === 'package-lock.json' ? 'npm' : 'bun';
     const scripts = (config.scripts?.[site] ?? defaultScripts).filter((s) => pkg.scripts?.[s]);
     if (dryRun) {
-      return { site, status: 'planned', from, detail: `${from} → ${newVersion} in ${dirname(relOld)}, ${pm}, run ${scripts.join(', ') || '(none)'}` };
+      return { site, status: 'planned', from, detail: `${from} → ${newVersion} ${toUrl ? 'via release URL' : `in ${dirname(relOld!)}`}, ${pm}, run ${scripts.join(', ') || '(none)'}` };
     }
 
     // Exact old-version references (file name, sha256, integrity) in tracked text files.
     const replacements: [string, string][] = [[oldName, newName]];
-    if (existsSync(oldPath)) {
+    if (oldPath && existsSync(oldPath)) {
       replacements.push([fileHash(oldPath, 'sha256').digest('hex'), newSha256]);
       replacements.push([`sha512-${fileHash(oldPath, 'sha512').digest('base64')}`, newIntegrity]);
     }
@@ -151,12 +160,16 @@ async function upgrade(site: string): Promise<Result> {
       for (const [a, b] of replacements) text = text.split(a).join(b);
       writeFileSync(p, text);
     }
+    // package.json: rewrite the dependency spec itself (covers vendored → URL).
+    writeFileSync(pkgPath, readFileSync(pkgPath, 'utf8').split(`"${spec}"`).join(`"${newSpec}"`));
     changed.add('package.json');
 
-    mkdirSync(vendorDir, { recursive: true });
-    copyFileSync(tarball, join(vendorDir, newName));
-    const oldTracked = existsSync(oldPath) && git(dir, `ls-files -- "${relOld}"`).trim() !== '';
-    if (existsSync(oldPath)) rmSync(oldPath);
+    if (!toUrl) {
+      mkdirSync(join(dir, dirname(relOld!)), { recursive: true });
+      copyFileSync(tarball, join(dir, dirname(relOld!), newName));
+    }
+    const oldTracked = !!oldPath && existsSync(oldPath) && git(dir, `ls-files -- "${relOld}"`).trim() !== '';
+    if (oldPath && existsSync(oldPath)) rmSync(oldPath);
 
     const install = pm === 'npm' ? 'npm install --no-audit --no-fund' : 'bun install';
     const steps: [string, string][] = [['install', install], ...scripts.map((s) => [s, `${pm} run ${s}`] as [string, string])];
@@ -166,14 +179,15 @@ async function upgrade(site: string): Promise<Result> {
     }
     if (!commit) return { site, status: 'upgraded', from, detail: `checks passed: ${steps.map((s) => s[0]).join(', ')}`, log };
 
-    const paths = [...changed, join(dirname(relOld), newName).replaceAll('\\', '/')];
+    const paths = [...changed];
+    if (!toUrl) paths.push(join(dirname(relOld!), newName).replaceAll('\\', '/'));
     if (lock) paths.push(lock);
     for (const p of paths) git(dir, `add -- "${p}"`);
     if (oldTracked) git(dir, `rm -q --cached --ignore-unmatch -- "${relOld}"`);
     const unexpected = git(dir, 'status --porcelain -uno').split('\n').filter((l) => /^.[MD]/.test(l));
     if (unexpected.length) return { site, status: 'failed', from, detail: `unstaged tracked changes after checks:\n${unexpected.join('\n')}`, log };
     const msgFile = join(logDir, `${site}.msg`);
-    writeFileSync(msgFile, `Upgrade orbcraft to ${newVersion}\n\nVendored tarball ${from} → ${newVersion}; site checks: ${steps.map((s) => s[0]).join(', ')}.\n\n${TRAILER}\n`);
+    writeFileSync(msgFile, `Upgrade orbcraft to ${newVersion}\n\n${toUrl ? 'Release asset' : 'Vendored tarball'} ${from} → ${newVersion}; site checks: ${steps.map((s) => s[0]).join(', ')}.\n\n${TRAILER}\n`);
     git(dir, `commit -q -F "${msgFile}"`);
     const sha = git(dir, 'rev-parse --short HEAD').trim();
     if (!push) return { site, status: 'committed', from, detail: sha, log };

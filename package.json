@@ -742,6 +742,7 @@
     "build:packs": "bun scripts/project-directory.ts && bun run build:pack-pages",
     "build:pack-pages": "bun run build:runtime && bun tools/pack-pages/build.ts",
     "build:kernels": "bun native/build.ts build",
+    "release": "bun tools/release.ts",
     "check": "bun tools/check-definitions.ts && bun run --bun tsc --noEmit -p tsconfig.json && bun run --bun tsc -p tsconfig.scripts.json && bun run --bun tsc -p tsconfig.tools.json && bun run --bun tsc -p tsconfig.browser.json && bun run --bun tsc -p tsconfig.tests.json && bun tools/check-duplicates.ts && bun tools/lint/planar.ts",
     "prepack": "bun run build:lib",
     "test": "bun run build && bun run test:built",
