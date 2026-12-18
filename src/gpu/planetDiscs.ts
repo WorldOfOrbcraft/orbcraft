@@ -6,8 +6,9 @@ export {createEclipseField, eclipseVisibility, type EclipseField, type EclipseBo
 export {createPointLights, addPointIrradiance, POINT_LIGHT_CAPACITY, type PointLightField, type PointLightSource} from './pointLights'
 export {radiativeCooling, BASALT_COOLING, STEFAN_BOLTZMANN, type CoolingCurve, type CoolingFragment, type CoolingMaterial, type CoolingState} from './radiativeCooling'
 import type {SphereLens} from '../simulation/impactCamera'
-import {tidalMatrices, type TidalFigure} from './tide'
-export {equilibriumElongation, prolateTide, tidalFrame, tidalMatrices, type TidalFigure} from './tide'
+import type {DiscTidalFigure} from './tide'
+import {tidalMatricesOnPlanetDisc} from './discs/coordinates'
+export {equilibriumElongation, isViewTide, prolateTide, tidalFrame, tidalMatrices, type DiscTidalFigure, type TidalFigure, type ViewTidalFigure} from './tide'
 import type {SurfaceImageSource} from './surfaceImage'
 import {createRingBands} from './discs/ringBands'
 import {discNoiseSeed} from './discs/terrainNoise'
@@ -28,7 +29,7 @@ export type {ForceMaterial} from './discs/forceField'
 import {canDrawMaterial, createDiscPrograms, programFor, type DiscProgram, type DiscPrograms, type DiscProgramStatus} from './discs/programs'
 import {StrokeUniforms, rgb, strokeBatch} from './discs/strokes'
 
-export {projectOnPlanetDisc, locateOnPlanetDisc, planetDiscFrame} from './discs/coordinates'
+export {projectOnPlanetDisc, locateOnPlanetDisc, planetDiscFrame, viewToBodyOnPlanetDisc, bodyTidalFigure, tidalMatricesOnPlanetDisc, type TidePose} from './discs/coordinates'
 export {drawPlanetCanvas, clearPlanetCanvasCaches, planetCanvasStats, type PlanetCanvasOptions} from './discs/canvas'
 
 export interface PlanetDiscStroke {
@@ -103,8 +104,13 @@ export interface PlanetDisc {
    * `PlanetObject.setTide` (+X 90° E, +Y north, +Z 0° E), with `radius` the long semiaxis in pixels. The outline,
    * shading, eclipse and point-light positions, ring occlusion and the fracture follow the ellipsoid; maps stay on
    * planetocentric directions, so they stretch with it. Implies natural shading. Default: a sphere.
+   *
+   * 0.32: `{direction}` (`ViewTidalFigure`) gives the long axis in view coordinates instead, the axes of `fracture`
+   * (+y up, +z toward the viewer; the camera axes under a `lens`), and the disc keeps it there as it spins. The figure
+   * also draws on `lens` discs, with the lens sphere's radius as the long semiaxis; drawing, the Canvas fallback and
+   * `locateOnPlanetDisc` / `projectOnPlanetDisc` resolve it the same way (`tidalMatricesOnPlanetDisc`).
    */
-  tide?: TidalFigure
+  tide?: DiscTidalFigure
   strokes?: readonly PlanetDiscStroke[]
   /**
    * Opt-in cover-quality material: linear lighting with a filmic curve, slope-derived relief, clouds, gas bands,
@@ -268,8 +274,6 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
   const perspective = new WeakSet<WebGLProgram>()
   const axes=new Float32Array(9)
   const fractured = new WeakSet<WebGLProgram>(), torn = new WeakSet<WebGLProgram>(), tidal = new WeakSet<WebGLProgram>()
-  // Matrices of the last figure seen, by identity: a host keeps the same object while the tide is steady.
-  let figureOf: TidalFigure | undefined, figure: ReturnType<typeof tidalMatrices> | undefined
   const live = new StrokeUniforms()
   // Older strokes are baked into textures created on first need; `false` records a context without support.
   // In deferred mode its program compiles in the background (docs/disc-stroke-async.md).
@@ -479,14 +483,12 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         } else if(torn.delete(program)) gl.uniform1f(uniforms.uFractureEnds,1)
         const pitch = shortRange(disc.pitch, 0, -Math.PI/2, Math.PI/2)
         if (variant & 2) gl.uniform2f(uniforms.uPitch, Math.cos(pitch), Math.sin(pitch))
-        if (variant & 2 && disc.tide !== figureOf) {
-          // An invalid figure draws the sphere, like other out-of-range disc options.
-          try {figure = disc.tide && tidalMatrices(disc.tide)} catch {figure = undefined}
-          figureOf = disc.tide
-        }
-        if (variant & 2 && disc.tide && figure) {
-          gl.uniformMatrix3fv(uniforms.uFigure, false, figure!.forward)
-          gl.uniformMatrix3fv(uniforms.uFigureInverse, false, figure!.inverse)
+        // Matrices keyed by the figure's identity (and, for a view direction, the pose). An invalid figure draws the
+        // sphere, like other out-of-range disc options.
+        const figure = variant & 2 && disc.tide ? tidalMatricesOnPlanetDisc(disc) : undefined
+        if (figure) {
+          gl.uniformMatrix3fv(uniforms.uFigure, false, figure.forward)
+          gl.uniformMatrix3fv(uniforms.uFigureInverse, false, figure.inverse)
           gl.uniform1f(uniforms.uTide, 1)
           tidal.add(program)
         } else if (tidal.delete(program)) gl.uniform1f(uniforms.uTide, 0)
