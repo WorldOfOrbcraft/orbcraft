@@ -1,6 +1,6 @@
 {
   "name": "@dajiaohuang/orbcraft",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Modular planetary maps, terrain, simulations and worldbuilding tools",
   "repository": {
     "type": "git",
@@ -113,6 +113,14 @@
     "./terrain/spill": {
       "types": "./dist/types/terrain/spill.d.ts",
       "import": "./dist/terrain-spill.js"
+    },
+    "./terrain/cell-bathymetry": {
+      "types": "./dist/types/terrain/cellBathymetry.d.ts",
+      "import": "./dist/terrain-cell-bathymetry.js"
+    },
+    "./data/cell-overlap": {
+      "types": "./dist/types/data/cellOverlap.d.ts",
+      "import": "./dist/data-cell-overlap.js"
     },
     "./data/relief-window": {
       "types": "./dist/types/data/reliefWindow.d.ts",
