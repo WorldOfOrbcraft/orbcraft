@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode} from 'react'
 import {cx} from './model/shared'
-import {fitGraphLabels, graphLabelLine, layoutGraphLabels} from './graphLabels'
+import {fitGraphLabels, graphLabelLine, graphLabelPx, layoutGraphLabels} from './graphLabels'
 
 // `./react/graph` (0.27.0): the small radial graph of an entry and its relations that azeroth (`RelationGraph` in
 // `entry-extras.tsx`) and warhammer (`EntryPage.tsx`) each wrote as an SVG, in one component. A star, not a layout of a
@@ -61,6 +61,23 @@ export interface RelationGraphProps {
   labelFit?: 'radius' | 'truncate'
   /** Rows a name may take with `labelFit: 'truncate'`. Default 2. */
   labelLines?: number
+  /**
+   * Where a name's row may end (0.31). 'char' (default, as 0.30): wherever the row is full, at its last space when it
+   * has one, otherwise inside the word ('Middenhe' / 'im'). 'word': only between words (spaces, after a hyphen, dash or
+   * slash, between Han or kana characters); a word longer than the row widens its row rather than being split, so the
+   * drawing can grow and, with `minLabelPx`, the ring shrink a little more. With 'truncate', whole words are dropped
+   * before the ellipsis.
+   */
+  labelWrap?: 'char' | 'word'
+  /** With `minLabelPx`: the narrowest a row is made, in drawing units (0.31). Default 72 (or the default width of a
+   * small `size`), as 0.30. Lower lets more names stack into narrow rows; higher keeps short names ('Graf Boris') on one. */
+  labelMinWidth?: number
+  /**
+   * With `minLabelPx` (0.31): when the ring at its smallest still leaves the names below `minLabelPx`, draw fewer
+   * nodes, down to this many, leaving out the last by `kindOrder` (the caption's count includes them). Undefined
+   * (default): all of `maxNodes` are drawn, as 0.30.
+   */
+  fitNodes?: number
   /** The width in CSS px the graph is assumed to be shown at: on the server and before it is measured. The mounted graph follows its real width. Default 480, the stylesheet's maximum. */
   displayWidth?: number
   className?: string
@@ -89,8 +106,8 @@ const useBeforePaint = typeof document === 'undefined' ? useEffect : useLayoutEf
  * with its kind's colour; an edge is dashed when the relation runs towards the middle. Accessible: a group named
  * `title`, a link for each node named with its full name and relation. The colours and names are the site's.
  */
-export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size: minSize = 360, radius: ringRadius = 125, minLabelPx, labelFit = 'radius', labelLines = 2, displayWidth = 480, className}: RelationGraphProps) {
-  const shown = limitNodes(nodes, maxNodes, kindOrder)
+export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, kindColors, labelLength = 14, edgeLabels, minNodes = 1, caption, onNavigate, size: minSize = 360, radius: ringRadius = 125, minLabelPx, labelFit = 'radius', labelLines = 2, labelWrap, labelMinWidth, fitNodes, displayWidth = 480, className}: RelationGraphProps) {
+  const listed = limitNodes(nodes, maxNodes, kindOrder)
   const fitting = minLabelPx !== undefined && minLabelPx > 0
   const svg = useRef<SVGSVGElement>(null)
   const [measured, setMeasured] = useState(displayWidth)
@@ -104,13 +121,24 @@ export function RelationGraph({center, nodes, title, maxNodes = 18, kindOrder, k
     observer.observe(element)
     return () => observer.disconnect()
   }, [fitting])
-  if (nodes.length < minNodes || shown.length === 0) return null
+  if (nodes.length < minNodes || listed.length === 0) return null
+  const allRelations = listed.map(relationText), allNames = listed.map(node => cut(node.label, labelLength))
+  const word = labelWrap === 'word' ? {wrap: 'word' as const} : undefined
+  const fitOptions = fitting ? {minPx: minLabelPx, displayWidth: measured, mode: labelFit, lines: Math.max(1, Math.floor(labelLines)), ...word, ...labelMinWidth !== undefined && {minWidth: labelMinWidth}} : undefined
+  const layoutOf = (count: number) => {
+    const placesAt = (square: number, ring: number) => radialLayout(count, square, ring)
+    const names = allNames.slice(0, count), edgeText = edgeLabels ? allRelations.slice(0, count) : []
+    if (fitOptions) return fitGraphLabels(minSize, ringRadius, count, placesAt, names, edgeText, fitOptions)
+    const places = placesAt(minSize, ringRadius)
+    return {size: minSize, radius: ringRadius, places, layout: layoutGraphLabels(minSize, places, names, edgeText, word)}
+  }
+  let drawn = listed.length, fitted = layoutOf(drawn)
+  // `fitNodes`: one node fewer at a time until the names reach `minLabelPx`.
+  const fewest = fitNodes === undefined ? drawn : Math.max(1, Math.min(drawn, Math.floor(fitNodes)))
+  while (fitOptions && drawn > fewest && graphLabelPx(fitted.layout, measured) < minLabelPx!) fitted = layoutOf(--drawn)
+  const shown = drawn === listed.length ? listed : listed.slice(0, drawn), relations = allRelations.slice(0, drawn)
   const hidden = nodes.length - shown.length
-  const relations = shown.map(relationText), names = shown.map(node => cut(node.label, labelLength)), edgeText = edgeLabels ? relations : []
-  const placesAt = (square: number, ring: number) => radialLayout(shown.length, square, ring)
-  const {size, radius, places, layout: {labels, edges, viewBox}} = fitting
-    ? fitGraphLabels(minSize, ringRadius, shown.length, placesAt, names, edgeText, {minPx: minLabelPx, displayWidth: measured, mode: labelFit, lines: Math.max(1, Math.floor(labelLines))})
-    : (() => { const places = placesAt(minSize, ringRadius); return {size: minSize, radius: ringRadius, places, layout: layoutGraphLabels(minSize, places, names, edgeText)} })()
+  const {size, radius, places, layout: {labels, edges, viewBox}} = fitted
   const middle = size / 2
   const nodeRadius = shown.length === 1 ? 6 : Math.min(6, Math.max(.5, Math.abs(radius) * Math.sin(Math.PI / shown.length) - 1.25))
   const fill = (kind: string | undefined) => kind !== undefined && kindColors?.[kind] ? {fill: kindColors[kind]} : undefined
