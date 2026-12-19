@@ -1,4 +1,4 @@
-import {arcKernel} from '../native/regions'
+import {encodeArcs} from '../native/regions'
 import type {MultiPolygon, Polygon} from 'geojson'
 import type {RegionLayer} from './types'
 import type {DetailLevels} from './simplify'
@@ -259,7 +259,7 @@ function encodeOnce(topology: RegionTopology, options: EncodeOptions): Uint8Arra
       out.raw(new Uint8Array(xy.buffer,xy.byteOffset,xy.byteLength))
     }
   }else{
-    const result=arcKernel(arcs,scale,exact)
+    const result=encodeArcs(arcs,scale,exact)
     let at=result.length-arcs.reduce((n,xy)=>n+(xy.length>>1),0)
     out.raw(new Uint8Array(result.subarray(0,at)))
     if(detail&&!exact) arcs.forEach((xy,a)=>{

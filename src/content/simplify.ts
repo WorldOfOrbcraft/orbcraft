@@ -1,4 +1,4 @@
-import {arcKernel} from '../native/regions'
+import {arcSignificance} from './significance'
 import type {RegionLayer} from './types'
 import {rankTopologyWith, type DetailLevels} from './detailRank'
 import type {TopologyOptions} from './regions'
@@ -21,7 +21,7 @@ export {detailLevelFor, type DetailLevels} from './detailRank'
  * it. Arcs that never appear in the same layer may cross each other; arcs that do stay apart.
  */
 export function rankRegionTopology(topology: RegionTopology, tolerances: readonly number[]): DetailLevels {
-  return rankTopologyWith(topology, tolerances, arcs => arcKernel(arcs))
+  return rankTopologyWith(topology, tolerances, arcSignificance)
 }
 
 /**

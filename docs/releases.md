@@ -4,6 +4,84 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.41.0
+
+本版继续性能和模块粒度，处理 0.40 限制里列出的几件事。近似逆投影改为单独的模块，只用精确路径的包不再带它。分瓣地图也能走近似路径，结果与精确路径逐位相同。宿主可以为自己的投影注册一行像素的逆变换。五个仍静态内联 WebAssembly 的轻入口改用 TypeScript 移植，输出与原内核逐位相同，最多的少约 27 kB gzip。
+
+计时取自 Windows 10、Bun 1.4.4 的同一台机器。“0.39”和“0.40”指对应版本的源码或包，尺寸是 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9）。测试见 `tests/unit/raster-inverse-0410.spec.ts`、`native-ports-0410.spec.ts` 和 `value-noise-0410.spec.ts`。
+
+- **近似逆投影可以摇掉**（`./terrain`，[说明](guides/terrain.md#pixel-inverse)）：近似路径移到 `terrain/fastInverse`，从 `./terrain` 导出为 `fastInverse`。帧的 `inverse` 可以直接传这个对象，类型 `PixelInverse` 扩为 `'exact' | 'fast' | PixelInverseMethod`。不写 `fastInverse` 的包里没有这段代码。
+  - **行为变化**：字符串 `'fast'` 要先调用一次 `registerFastInverse(fastInverse)`。未注册时按精确路径绘制，结果正确但没有加速，开发构建提示一次。0.40 写 `inverse: 'fast'` 的站点改成 `inverse: fastInverse`，或在启动时注册一次。
+  - 试过用 `import()` 懒加载，Bun 和 Vite 为动态导入注入的预加载辅助代码约 0.6 kB，比省下的还多，所以改为显式引用。
+  - 首屏尺寸：
+
+    | 入口或探针 | 0.39 | 0.40 | 本版 |
+    | --- | --- | --- | --- |
+    | `renderTerrain` | 49,553 B | 50,637 B | 50,205 B |
+    | `renderElevationPalette` | 7,956 B | 9,016 B | 8,609 B |
+    | `./react` | 64,461 B | 65,562 B | 65,152 B |
+    | `./terrain`（整个入口） | 86,470 B | 87,568 B | 89,008 B |
+
+    精确路径的包比 0.40 小约 0.4 kB，比 0.39 仍多约 0.65 kB。多出的是 0.40 加入的按行精确循环、扫描里的分支和 `wrapLongitude`。按行循环让墨卡托的精确扫描从 11.4 降到 5.3 ms，相机纬度为 0 的自然地球从 14.9 降到 6.2 ms，所以保留。整个 `./terrain` 入口导出了 `fastInverse`，比 0.40 多 1.4 kB。按名称引用的包不受影响。
+- **分瓣地图走近似路径**：间断摩尔威德、古德等积、Boggs 等积和正弦投影的分瓣布局（投影定义的 `interrupted` 加 `rows`），给帧传 `fastInverse` 后按瓣求逆。每个区间先检查两端像素：落在同一个瓣框里，前面没有别的瓣框重叠，正算回去落在同一瓣且误差小于 0.5×10⁻⁶。检查通过后，逐像素的经度和纬度用与精确路径相同的算式求出，不通过的区间交回精确求逆。
+  - 误差界为零：4 种地图、14 个相机上与 `'exact'` 逐位比对，共 10,502 行、386 万个像素相同，交回精确路径的像素为 0（共提供 416 万个）。`renderTerrain` 的 RGBA 也逐字节相同。
+  - 960×540（视口 1920×1080）、缩放 3 的平移帧，`bun tools/perf/raster-inverse-0410.ts`，每种地图、每种模式和调用各开一个进程，三次取中位数，单位 ms：
+
+    | 地图 | 只扫描 exact | 只扫描 fast | `paintSurfaceLayers` exact | `paintSurfaceLayers` fast |
+    | --- | --- | --- | --- | --- |
+    | 间断摩尔威德 | 14.87 | 7.24 | 31.36 | 18.71 |
+    | 古德等积 | 13.68 | 6.94 | 23.69 | 16.88 |
+    | Boggs 等积 | 15.06 | 7.66 | 28.80 | 26.41 |
+    | 正弦（分瓣） | 10.67 | 6.16 | 25.06 | 16.09 |
+
+  - 非分瓣地图的近似路径与 0.40 相当：只扫描时正射 8.6 ms（0.40 为 8.7），自然地球 10.8 至 11.4 ms（0.40 为 10.1 至 10.6）。
+- **宿主注册行逆变换**（[说明](guides/terrain.md#custom-row-inverse)）：`registerRowInverse(kind, factory)` 为某种投影注册一行像素的逆变换，返回注销函数。`factory(projection, kind, camera, viewport)` 返回 `{row(y)}` 或 `undefined`，`row(y)` 给出该行可用的像素区间和填写经纬度的 `run`。注册只在帧使用 `fastInverse` 时生效，`'exact'` 不会调用宿主代码。宿主负责自己的误差。单测用米勒投影核对：经度误差小于 10⁻⁹°，纬度逐位相同，注销后恢复精确路径。新导出 `RowInverseFactory`、`CustomRowPlan`、`RowRun`、`RowState`。
+- **五个内核改用 TypeScript**：下列函数不再静态内联 WebAssembly。移植按 crate 的运算顺序和算术写成，对照测试在随机输入上逐位比较，输入含 NaN、±∞、−0 和超出 2⁵³ 的值。crate 保留为测试参照，`nativeKernels` 的条目写明了这一点。
+  - `terrainCells`（epoch.rs）：400 组随机网格。最后一个参数 `backend` 保留但不起作用，`paintTerrainEpoch` 仍按网格大小选用内核。
+  - `valueNoiseTerrain` / `valueNoiseGenerator`（production.rs 的 `generate`）：随机方向和完整网格两种对照。
+  - 水文网格（grid.rs，`analyzeDrainage`、`fillDepressions`、D8、D∞、汇流和 `illustrativeClimate` 的距离一步）：300 组网格，覆盖全部 6 个运算及带环、越界的接收表。D∞ 用到的 atan2 和 hypot 是 Rust 在 wasm32 上所用 libm（musl）的移植（`native/libm`），所以各引擎结果一致。`Math.atan2` 和 `Math.hypot` 在 V8 与 JavaScriptCore 之间末位不同。
+  - 区域吸附与边相交（geometry.rs，`checkRegionTopology`、`snapRegionLayer`、`topologyCheck`）：300 组输入，测试确认合并、交叉和点在边上三条路径都走到。
+  - 弧显著度与编码（regions.rs，`roundingGuard`、`encodeRegionLayers`、`rankRegionTopology`）：`rankRegionTopology` 改用 0.38 的 `arcSignificance`。编码移植为 `native/regions` 的 `encodeArcs`，保留 i64 的饱和与回绕，超出 2⁵¹ 时改用 BigInt。
+  - 首屏尺寸：
+
+    | 探针 | 0.40 | 本版 |
+    | --- | --- | --- |
+    | `/content/repair roundingGuard` | 45,419 B | 17,424 B |
+    | `/simulation analyzeDrainage` | 29,005 B | 7,019 B |
+    | `/content parseContentPack, indexChronoScale` | 28,756 B | 14,796 B |
+    | `/editor/check topologyCheck` | 21,256 B | 7,270 B |
+    | `/content encodeRegionLayers, decodeRegionLayers` | 19,844 B | 6,078 B |
+    | `/terrain/value-noise valueNoiseGenerator` | 14,578 B | 741 B |
+    | `/terrain/epochs terrainCells`（新探针） | 约 20.9 kB | 439 B |
+    | `./content` | 94,498 B | 67,017 B |
+    | `./simulation` | 129,748 B | 108,542 B |
+
+  - 速度，热态中位数，单位 ms（TS 对 WASM）：
+
+    | 计算 | 规模 | TS | WASM |
+    | --- | --- | --- | --- |
+    | `terrainCells` | 1441×721 Int16 | 2.96 | 3.35 |
+    | `terrainCells` | 3601×1801 带冰盖 | 32.3 | 99 |
+    | 值噪声 | 768 段 | 38.5 | 29 |
+    | 填洼 | 1441×721 | 89.7 | 66.9 |
+    | D8 | 1441×721 | 20.5 | 30.3 |
+    | D∞ | 1441×721 | 186.9 | 208.4 |
+    | D8 汇流 | 1441×721 | 15.9 | 15.6 |
+    | 弧显著度 | 2000 条 × 100 点 | 9.6 | 7.5 |
+    | 弧编码 | 2000 条 × 100 点 | 12.2 | 10.1 |
+    | 吸附 | 10 万点 | 5.0 | 1.9 |
+    | `checkRegionTopology` | 22,500 个区域 | 304 | 309 |
+    | `snapRegionLayer` | 22,500 个区域 | 155 | 109 |
+
+    TS 版本不需要编译模块，首次调用没有编译开销。
+- **限制**：
+  - 精确路径的包比 0.39 仍多约 0.65 kB，原因见上。要回到 0.39 的尺寸，只能去掉按行精确循环，墨卡托的精确扫描会慢一倍。
+  - 字符串 `'fast'` 需要注册，见上面的行为变化。新的子路径（例如 `./terrain/fast-inverse`）需要改 `package.json`，本版没有加。
+  - 分瓣地图的近似路径要求投影定义同时有 `interrupted` 和 `rows`。只有 `interrupted` 的自定义投影仍逐像素精确求逆。
+  - 吸附在单独计时时约慢 2.5 倍，`snapRegionLayer` 整体约慢 1.4 倍。填洼约慢 1.3 倍，值噪声约慢 1.3 倍。D8、D∞ 和 `terrainCells` 比内核快。
+  - `paintTerrainEpoch` 和 `createEarthPainter` 仍带 epoch 内核。`illustrativeClimate` 仍带 climate.rs。
+  - `artifacts/perf/baseline.jsonl` 没有更新。
+
 ### 0.40.0
 
 本版继续性能和模块粒度，处理 0.39 留下的四件事。平移地图时每个像素要做一次旋转，用 atan2 和 asin 求经纬度。本版加了一条显式选用的近似路径，误差界写明，默认结果仍逐位不变。`orbcraftImports` 原先按模式匹配源码，现在用一个小分词器读取，可选读 `import()`。等值线的行进方格改用 TypeScript，三个入口不再内联 WASM，各少约 12 kB。建搜索索引是 `library.ts` 最热的一行，本版又快了约四分之一，索引不变。

@@ -22,7 +22,8 @@ export const DEFAULT_TERRAIN_STYLE: Readonly<TerrainStyle> = {seaLevelM: 0, exag
 export interface TerrainFrame {
   id: number; camera: Camera; projection: ProjectionId; viewport: Viewport
   width: number; height: number; planet: Planet; style: TerrainStyle
-  /** 0.40: 'fast' takes the approximate pixel inverse, within 10⁻⁹° of the default 'exact' (`PixelInverse`). */
+  /** 0.40: 'fast' takes the approximate pixel inverse, within 10⁻⁹° of the default 'exact' (`PixelInverse`); 0.41: or
+   * pass a method (`fastInverse`), which a bundle carries only where it is named. */
   inverse?: PixelInverse
 }
 /** Which implementation shades terrain: the WASM kernel (default where

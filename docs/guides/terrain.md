@@ -125,6 +125,8 @@ try {
 
 `nearestTerrainEpoch(frames, 'scotese', yearsBP)` 在同一系列里取年代最近的一帧，距离相同取较年轻者，超出该系列的年代范围或系列不存在时返回 `undefined`。`terrainBracket(7.5e6, [0, 5e6, 10e6])` 返回 `[5000000, 10000000, 0.5]`，供自己做混合的调用方使用，`terrainCells` 按这个比例在两张网格间取像元平均。共享样例里的帧不应混合。
 
+0.41 起 `terrainCells` 只用 TypeScript 计算，最后一个参数 `backend` 保留但不再起作用。结果与 epoch 内核逐位相同，400 组随机网格的对照见 `tests/unit/native-ports-0410.spec.ts`。热身后 1441 × 721 网格约 3.0 ms，内核约 3.4 ms；带冰盖的 3601 × 1801 网格分别约 32 ms 和 99 ms。只引入 `terrainCells` 时 gzip 约 0.4 kB，`paintTerrainEpoch` 仍按网格大小使用内核。
+
 盆地降水位用 `./terrain/basins`。它把封闭水域按种子和门线分成互相独立的水面，再逐个计算面积、体积和露出面积。
 
 ```ts
@@ -174,25 +176,65 @@ React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入�
 
 ## 平移时的近似逆投影（next）
 
-拖动地图时每帧都换相机，像素坐标表无法复用，栅格扫描要为每个像素求一次逆投影。默认的 `'exact'` 与 `projection.invert` 逐位相同。连续平移时可以给帧加上 `inverse: 'fast'`，换一条更快的近似路径。
+拖动地图时每帧都换相机，像素坐标表无法复用，栅格扫描要为每个像素求一次逆投影。默认的 `'exact'` 与 `projection.invert` 逐位相同。连续平移时可以给帧传入 `fastInverse`，换一条更快的近似路径。
 
 ```ts
-import {renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+import {fastInverse, renderTerrain} from '@dajiaohuang/orbcraft/terrain'
 
-const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'}, layers)
+const rgba = renderTerrain(grid, {...frame, inverse: dragging ? fastInverse : 'exact'}, layers)
 ```
 
-`renderTerrain`、`paintSurfaceLayers` 和 `visitProjectedPixels` 都读这个字段。近似只用在行计划的快速区间内，轮廓边缘仍做完整的往返检查。分瓣地图和没有行计划的投影始终走精确路径。
+`renderTerrain`、`paintSurfaceLayers` 和 `visitProjectedPixels` 都读这个字段。近似只用在行计划的快速区间内，轮廓边缘仍做完整的往返检查。没有行计划的投影始终走精确路径，除非宿主为它注册了[自己的行逆变换](#custom-row-inverse)。
 
+- **按需引用**：0.41 起近似路径是单独的模块，只有写出 `fastInverse` 的包才带上它。只用 `'exact'` 的包比 0.40 小约 0.4 kB（`renderTerrain` 首屏 gzip 50,637 → 50,205 B）。字符串 `'fast'` 仍然可用，但要先调用一次 `registerFastInverse(fastInverse)`。未注册时按精确路径绘制，开发构建会提示一次。0.41 试过用 `import()` 懒加载，但 Bun 和 Vite 为动态导入注入的预加载辅助代码比省下的还大，所以没有采用。
 - **做法**：先把每个像素的原始逆变换写成单位向量，再用矩阵乘法完成相机旋转。伪圆柱投影的 cos λ、sin λ 沿行递推，每 32 个像素重新取值。方位投影的 sin c / r 和 cos c 用代数式求，方位等距投影除外，仍调用 sin 和 cos。最后由查表的 atan2 取出经纬度，纬度用 atan2(Z, √(X² + Y²))，靠近极点时比 asin Z 稳定。
 - **查表 atan2**：表格有 65 项，取最近的结点 c = i / 64，再用 atan c 加上 d − d³/3 + d⁵/5，其中 d = (t − c) / (1 + t c)，|d| ≤ 1/128。截断误差小于 |d|⁷/7 ≈ 2.5×10⁻¹⁶。在 400 万组参数上，它与 `Math.atan2` 最多差 4.4×10⁻¹⁶ rad。
 - **误差界**：相对 `'exact'`，纬度、经度和地面距离都在 10⁻⁹° 以内，经同一投影正算回屏幕后的位移在 10⁻⁸ px 以内。`tests/unit/raster-inverse-0400.spec.ts` 用 12 种投影和 12 个相机检查这些界，被访问的像素集合必须相同。
   - 实测在 11 种投影和 16 个相机（1280×720 视口，缩放 0 到 14）上，最大角距 2.2×10⁻¹³ rad，纬度差 1.3×10⁻¹¹°，经度差 4.4×10⁻¹¹°，屏幕位移 7×10⁻¹⁰ px。
   - 换成像素：在 960×540、缩放 3 的帧上，10⁻⁹° 不到 10⁻⁶ px。在 1024 列的全球网格上，它不到 3×10⁻⁹ 格。
   - 估算：向量各分量的舍入和 32 步递推误差约为 10⁻¹⁴，查表 atan2 再加 2×10⁻¹⁵ rad。经度误差要除以 cos φ，扫描只接受 |φ| < 89.99° 的点，最坏也在界内。
-- **颜色**：采样点只在离格边 10⁻⁹° 以内时才可能落到另一格。基准帧和单测帧的 RGBA 都与 `'exact'` 逐字节相同，但这一点不作保证。
-- **速度**：在 960×540、缩放 3 的平移帧上，相机带纬度的四种地图（自然地球、等积地球、等距圆柱、正射）中，`renderTerrain` 加三个图层快 1.28 到 1.37 倍，`paintSurfaceLayers` 快 1.38 到 1.75 倍。数据见[版本记录](../releases.md)，基准是 `bun tools/perf/raster-inverse-0400.ts`。
-- 墨卡托，以及相机纬度为 0 的伪圆柱投影，近似路径的算术与 `invert` 完全相同。默认模式也走这条按行的循环，结果仍逐位相同。
+- **分瓣地图**（0.41）：分瓣莫尔韦德、古德、博格斯、正弦，以及原始投影带 `rows` 的自定义分瓣布局。精确路径对每个像素查找所在瓣的包围盒，求 λ = λ_row(x − off) + c，再查正算的瓣，并检查正算回来的 x 与原值相差不超过 10⁻⁶（原始单位）。
+  - 在伪圆柱投影的一行上，λ 是 x 的仿射函数，正算误差 |x′ − x| 是仿射函数的绝对值，最大值落在端点。所以只在每个瓣的两个端点像素上做这些查找和检查：两端落在同一个包围盒，且前面的包围盒不伸进两端之间；两端的正算瓣相同；正算误差都小于 0.5×10⁻⁶。满足这些条件时，瓣内每个像素都会通过精确路径的检查，结果就是 `λ_row` 自己算出的那个 double。
+  - 误差界因此是 0：经纬度逐位相同，访问的像素集合相同。不满足条件的瓣（极点附近的牛顿迭代最松）和原始投影没有 `rows` 的行，逐像素走精确路径。瓣与瓣之间的像素照计划处理：落在缝隙里的直接拒绝，其余交给 `invertPoint`。
+  - `tests/unit/raster-inverse-0410.spec.ts` 用 4 种分瓣地图、14 个相机逐位比较，共 386 万个像素。这些帧交给快速路径的 10,502 行、416 万个像素里，没有一个回退到精确路径。单测只要求回退少于 5%。
+- **颜色**：采样点只在离格边 10⁻⁹° 以内时才可能落到另一格。基准帧和单测帧的 RGBA 都与 `'exact'` 逐字节相同，但这一点不作保证。分瓣地图的结果逐位相同，颜色也相同。
+- **速度**：在 960×540、缩放 3 的平移帧上，相机带纬度的四种地图（自然地球、等积地球、等距圆柱、正射）中，`renderTerrain` 加三个图层快 1.28 到 1.37 倍，`paintSurfaceLayers` 快 1.38 到 1.75 倍。四种分瓣地图只扫描快 1.7 到 2.1 倍，`paintSurfaceLayers` 快 1.1 到 1.7 倍。数据见[版本记录](../releases.md)，基准是 `bun tools/perf/raster-inverse-0400.ts` 和 `raster-inverse-0410.ts`。
+- 墨卡托，以及相机纬度为 0 的伪圆柱投影，近似路径的算术与 `invert` 完全相同。默认模式也走这条按行的循环，结果仍逐位相同。这段循环在精确模式下让这些行快约一倍，所以留在默认包里。
+
+<a id="custom-row-inverse"></a>
+
+## 为自定义投影注册行逆变换（next）
+
+库只为内置投影和已注册的部分投影建了行计划。其他投影每个像素都走 `invertPoint`。宿主若知道自己投影的行结构，可以用 `registerRowInverse` 提供一行像素的逆变换，平移帧传入 `fastInverse` 时生效。
+
+```ts
+import {fastInverse, registerRowInverse, renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+
+// 米勒圆柱只绕极轴转：一行的纬度不变，经度是 x 的仿射函数。两端各求一次精确逆变换，中间插值。
+const off = registerRowInverse('miller', projection => {
+  const [[x0, y0], [x1, y1]] = projection.clipExtent()!, k = projection.scale(), [tx] = projection.translate()
+  const from = Math.max(x0, tx - k * Math.PI) + 1, to = Math.min(x1, tx + k * Math.PI) - 1
+  return {row(y) {
+    if (!(y > y0 + 1 && y < y1 - 1)) return undefined
+    const a = projection.invert!([from, y])!, b = projection.invert!([to, y])!
+    const span = (b[0] - a[0] + 360) % 360
+    return {from, to, run(first, count, width, columns, out) {
+      for (let i = 0; i < count; i++) {
+        const x = (first + i + .5) * width / columns
+        out[2 * i] = a[0] + (x - from) / (to - from) * span
+        out[2 * i + 1] = a[1]
+      }
+    }}
+  }}
+})
+renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, layers)
+```
+
+- 工厂每次扫描调用一次，参数是投影、类型、相机（投影由 `createProjection` 生成且未改动时才有，否则为 `undefined`）和视口。返回 `undefined` 表示整幅图走精确路径。
+- `row(y)` 的 `y` 是像素中心的视口坐标。像素中心严格位于 `from` 与 `to` 之间的列交给 `run`，其余列走 `invertPoint`。`run` 把经纬度（度）成对写入 `out`，第 i 对对应中心在 (first + i + .5) · width / columns 的像素。
+- 扫描只检查写出的点是否有限、|φ| < 89.99°，不满足的像素交给 `invertPoint`。区间内的像素必须可见，误差由宿主自己保证，库不做往返检查。
+- 只有快速方法生效时才调用：`'exact'` 帧从不调用。`registerRowInverse` 返回注销函数。内置投影已有行计划时以内置计划为准。
+- 也可以实现自己的 `PixelInverseMethod`：`row(state, …)` 读内置投影的 `RowState`，`plan(…)` 为没有行计划的投影返回行。`name` 参与栅格缓存的键，两个同名的方法必须给出相同的点。
 
 ## 导入参考
 
@@ -258,7 +300,7 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 
 <!-- exports:start -->
 
-<details><summary>展开 95 个导出名称</summary>
+<details><summary>展开 103 个导出名称</summary>
 
 **运行时**
 
@@ -266,25 +308,25 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 
 `coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`、`detailLandPalette`
 
-`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`greenLawAmplitude`
+`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`fastInverse`、`floodFill`、`fusedHeight`、`generateTerrain`
 
-`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`、`packHillshade`
+`greenLawAmplitude`、`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`
 
-`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`
+`packHillshade`、`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerRowInverse`、`registerTerrainGenerator`、`reliefPalette`
 
-`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`
+`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`
 
-`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`
+`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`
 
-`writeShadedElevationColor`
+`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 
-`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`、`GridRegion`
+`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`CustomRowPlan`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`
 
-`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`
+`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowInverseFactory`、`RowRun`
 
-`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 
@@ -548,9 +590,11 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 
 由种子生成示意高程网格。适合演示和测试，计算结果不具备测绘精度。
 
+0.41 起生成器是 production 内核 `generate` 的 TypeScript 移植，高程与内核逐位相同，见 `tests/unit/value-noise-0410.spec.ts`。入口 gzip 从 14.6 kB 降到 0.8 kB。768 段网格热身后约 38 ms，内核约 29 ms。新导出的 `valueNoiseHeight(x, y, z, seed)` 返回单位向量 (x, y, z) 处的高程，单位为米。
+
 **运行时**
 
-`valueNoiseGenerator`、`valueNoiseTerrain`
+`valueNoiseGenerator`、`valueNoiseHeight`、`valueNoiseTerrain`
 
 **仅类型**
 
@@ -561,6 +605,8 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 ### `@dajiaohuang/orbcraft/native`
 
 探查 WebAssembly 支持、选择内核或按 URL 编译模块。需要实际执行和对照计算后才能判断目标设备上的可用性及收益。
+
+`nativeKernels` 的 `fallback` 写明每个内核在哪些函数里已换成 TypeScript。0.41 起 `terrainCells`、`valueNoiseTerrain`、水文网格（`analyzeDrainage` 等）、区域吸附与相交、显著度与弧编码都不再加载 WebAssembly。对应的 crate 保留为对照基准。
 
 <!-- exports:start -->
 

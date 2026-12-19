@@ -1,8 +1,8 @@
 import {expect, test} from 'bun:test'
 import {createProjection} from '../../src/core/projection'
 import {wrapLongitude} from '../../src/core/angles'
-import {visitProjectedPixels} from '../../src/terrain/projectedPixels'
-import {tableAtan2} from '../../src/terrain/projectedRows'
+import {registerFastInverse, visitProjectedPixels} from '../../src/terrain/projectedPixels'
+import {fastInverse, tableAtan2} from '../../src/terrain/fastInverse'
 import {paintSurfaceLayers, renderTerrain} from '../../src/terrain/index'
 import {register as registerEquidistant} from '../../src/projections/by-id/azimuthal-equidistant'
 import {register as registerEqualArea} from '../../src/projections/by-id/azimuthal-equal-area'
@@ -14,6 +14,8 @@ import {register as registerInterrupted} from '../../src/projections/by-id/inter
 import type {Camera, ProjectionId} from '../../src/core/types'
 
 // 0.40: the approximate pixel inverse (`inverse: 'fast'`) and the remainder-free wrap of `wrapLongitude`.
+// 0.41: 'fast' takes the registered method; without one a scan is exact.
+registerFastInverse(fastInverse)
 registerEquidistant(); registerEqualArea(); registerStereographic(); registerGnomonic(); registerMollweide(); registerSatellite(); registerInterrupted()
 let seed = 4001
 const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648

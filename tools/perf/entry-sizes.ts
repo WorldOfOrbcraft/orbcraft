@@ -304,6 +304,9 @@ const probes: Probe[] = [
   ['/terrain sampleElevation', './terrain', ['sampleElevation']],
   ['/terrain renderElevationPalette', './terrain', ['renderElevationPalette']],
   ['/terrain/value-noise valueNoiseGenerator', './terrain/value-noise', ['valueNoiseGenerator']],
+  // 0.41.0: the cell mixer is TypeScript; painting the epoch still brings the kernel.
+  ['/terrain/epochs terrainCells', './terrain/epochs', ['terrainCells']],
+  ['/terrain/epochs paintTerrainEpoch', './terrain/epochs', ['paintTerrainEpoch']],
   ['/native hasWasm', './native', ['hasWasm']],
   ['/three PlanetObject', './three', ['PlanetObject']],
   // 0.24.0 lib-content-0240 (docs/content-0240.md): round-trip equality, profile wording, shorthand, label offsets.
