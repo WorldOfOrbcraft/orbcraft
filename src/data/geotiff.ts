@@ -1,6 +1,6 @@
 import type {Bounds} from '../core/types'
 import type {GeoTIFF, GeoTIFFImage} from 'geotiff'
-import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
 import {ByteCache, HttpRangeReader, type HttpRange, type HttpRangeReaderOptions} from './cache'
 import type {CogOpenOptions, ElevationSource} from './cogTypes'
 // Declared in ./cogTypes so the data barrel's declarations never reach this file's geotiff peer types.

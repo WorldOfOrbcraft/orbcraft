@@ -11,7 +11,7 @@ import {fieldThermal} from './fieldThermal'
 import {clamp, mix, sampleGrid, smooth} from './canvasSample'
 import {createForcePack, forcePackActive, updateForcePack, type ForcePack} from './forcePack'
 import {FORCE_DISPLAY_GAIN as gain, FORCE_MATERIAL_CODES} from './forceShader'
-import {logFieldScale, type LogFieldScale} from '../../overlays/fieldScale'
+import {logFieldScale, type LogFieldScale} from '../../core/fieldScale'
 
 const packs = new WeakMap<ForceFrame, ForcePack>()
 export interface FieldState {

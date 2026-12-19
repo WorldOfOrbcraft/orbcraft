@@ -5,7 +5,7 @@ import {rankRegionTopology, topologyAtLevel, type DetailLevels} from './simplify
 import {buildRegionTopology, topologyToLayers, type RegionTopology} from './topology'
 import {checkRegionTopology, snapRegionLayer, type TopologyProblem} from './regions'
 import {groupBy, indexRings, openLength, polygonsOf, SegmentGrid, type Ring} from './kernel'
-import {linkDirectedEdges, loopsOf, nestRings} from './nestRings'
+import {linkDirectedEdges, loopsOf, nestRings} from '../geometry/nestRings'
 import {innerPoint, pointInRing, ringArea2} from '../geometry/planar'
 
 /**

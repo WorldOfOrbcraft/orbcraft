@@ -1,6 +1,6 @@
 import {readAtlasLevel, type AtlasLevel, type AtlasReadOptions} from '../data/atlasLevel'
 import {isSha256Hex, safeRelativePath} from '../data/verified'
-import {platformLittleEndian} from '../data/byteOrder'
+import {platformLittleEndian} from '../core/byteOrder'
 import {RAD, wrapAngle} from '../core/angles'
 import {floodFill} from './coastEstimate'
 

@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 /** A mark of a legend: an area (`fill`), a line, or a point of a shape. */
 export interface LegendItem {

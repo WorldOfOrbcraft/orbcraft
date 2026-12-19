@@ -1,4 +1,4 @@
-import {recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
+import {recordGridEdit, type ElevationGrid, type GridRun} from '../core/elevationGrid'
 import {renderTerrain} from '../terrain/render'
 import {RasterProjectionCache} from '../terrain/projectedPixels'
 import type {SurfaceLayer} from '../core/scene'

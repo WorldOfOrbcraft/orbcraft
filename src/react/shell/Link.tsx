@@ -1,6 +1,6 @@
 import type {AnchorHTMLAttributes, MouseEvent} from 'react'
 import {navigate, usePath} from './nav'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 /** How a link decides that it is the page you are on: the path is `to`, starts with it, or a function says so. */
 export type LinkMatch = 'exact' | 'prefix' | ((path: string) => boolean)

@@ -1,6 +1,6 @@
 import type {ElementType, ReactNode} from 'react'
 import {Link} from './Link'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface EntryCardProps {
   title: ReactNode

@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 /** A language a page offers. */
 export interface LanguageOption<L extends string = string> {

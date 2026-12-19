@@ -2,7 +2,7 @@ import type {GeoProjection} from 'd3-geo'
 import {visitProjectedPixels, visitProjectedRows, type RasterProjectionCache} from './projectedPixels'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import type {ProjectionId, Viewport} from '../core/types'
-import {sampleElevation, type ElevationGridView} from './grid'
+import {sampleElevation, type ElevationGridView} from '../core/elevationGrid'
 
 /** sRGB bytes. */
 export type PaletteColor = readonly [number, number, number]

@@ -2,7 +2,7 @@ import {useEffect, useId, useRef, type KeyboardEvent, type ReactNode} from 'reac
 import {MapPopup} from '../MapPopup'
 import type {OverlayOptions} from '../../overlays/layout'
 import type {Pixel, Viewport} from '../../core/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 import {MapButton} from './MapButton'
 import {focusables} from './focus'
 

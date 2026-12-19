@@ -5,7 +5,7 @@ import {claimNatureLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import {routeDash} from '../../overlays/routeStyle'
 import type {Claim, ClaimLink, LocalizedText, RouteStatus, SourceRecord} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 const relationLabels = {
   en: {supports: 'supports', contradicts: 'contradicts', contextualizes: 'context'},

@@ -1,4 +1,4 @@
-export * from './grid'
+export * from '../core/elevationGrid'
 export * from './render'
 export * from './terrainDetail'
 export * from './coastEstimate'

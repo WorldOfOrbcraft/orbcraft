@@ -10,6 +10,9 @@
 // site bundles them. gzip is zlib level 9. Workers, WASM and other assets an entry points at by
 // URL are not counted; WASM inlined in a script is. `process.env.NODE_ENV` is "production", as a site's
 // production build defines it (since 0.15.6: the development warning of the culling is not counted).
+// 0.35.0: each row also has `initialBytes` / `initialGzip`, the entry and its static imports when the bundle is split at
+// every `import()` (what a page loads first); `bytes` / `gzip` stay the whole bundle as before, lazy chunks included.
+// (`./integrations/maplibre`: 3.4 kB first, the rest is the vendored MapLibre worker it imports on demand.)
 //
 // The frame probes import a culling function and register the frames of some maps
 // (`registerProjectionFrame`), as a site that draws those maps does; a package from before 0.15.3
@@ -363,10 +366,13 @@ const frameSets: [string, string[]][] = [['Equal Earth + orthographic', ['equalE
 const frameProbes = ['drawRegions', 'viewGeometry'].flatMap(symbol => frameSets.map(([label, frames]): Probe => [`/overlays ${symbol}, frames: ${label}`, symbol, frames]))
 
 const work = mkdtempSync(join(tmpdir(), 'orbcraft-sizes-'))
+/** Static imports of an output chunk (`import … from "./x.js"`, `export … from "./x.js"`), not `import("./x.js")`. */
+const staticImports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w*{}\s,$]*?from\s*)?["'](\.\/[^"']+)["']/g)].map(match => match[1]!.slice(2))
 async function measure(name: string, code: string, target: 'browser' | 'node' = 'browser') {
   const file = join(work, name.replace(/[^a-z0-9]+/gi, '_') + '.mjs')
   writeFileSync(file, code)
-  const result = await Bun.build({entrypoints: [file], minify: true, target, format: 'esm', external, throw: false, define: {'process.env.NODE_ENV': '"production"'}})
+  const options: Bun.BuildConfig = {entrypoints: [file], minify: true, target, format: 'esm', external, throw: false, define: {'process.env.NODE_ENV': '"production"'}}
+  const result = await Bun.build(options)
   if (!result.success) return {error: result.logs.map(log => log.message).join('; ')}
   let bytes = 0, gzip = 0
   for (const output of result.outputs) {
@@ -375,7 +381,28 @@ async function measure(name: string, code: string, target: 'browser' | 'node' = 
     bytes += data.length
     gzip += compressedSize(data, {encoding: 'gzip'})
   }
-  return {bytes, gzip}
+  // 0.35.0: what a page loads before the entry runs, apart from what it loads on demand. With code splitting each
+  // `import()` target is a chunk of its own; the initial part is the entry and the chunks it imports statically.
+  // `bytes` above counts both (the lazy loaders of `./integrations`, `./react/map-ui` or `/projections/catalog`).
+  const split = await Bun.build({...options, splitting: true, outdir: join(work, 'split-' + name.replace(/[^a-z0-9]+/gi, '_'))})
+  let initialBytes = 0, initialGzip = 0
+  if (split.success) {
+    const texts = new Map<string, string>()
+    for (const output of split.outputs) if (output.kind === 'entry-point' || output.kind === 'chunk') texts.set(output.path.split(/[\\/]/).pop()!, await output.text())
+    const entry = split.outputs.find(output => output.kind === 'entry-point')
+    const seen = new Set<string>(), stack = entry ? [entry.path.split(/[\\/]/).pop()!] : []
+    while (stack.length) {
+      const chunk = stack.pop()!
+      if (seen.has(chunk) || !texts.has(chunk)) continue
+      seen.add(chunk)
+      stack.push(...staticImports(texts.get(chunk)!))
+    }
+    for (const chunk of seen) {
+      initialBytes += Buffer.byteLength(texts.get(chunk)!)
+      initialGzip += compressedSize(texts.get(chunk)!, {encoding: 'gzip'})
+    }
+  }
+  return {bytes, gzip, initialBytes, initialGzip}
 }
 
 /** The target of an entry, an export with a `*` (`./projections/*`) standing for each name it matches. */
@@ -422,4 +449,4 @@ try {
   rmSync(join(work), {recursive: true, force: true})
 }
 if (json) console.log(JSON.stringify(rows))
-else for (const row of rows) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}`)
+else for (const row of rows) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}\tinitial ${row.initialBytes}\t${row.initialGzip}`)

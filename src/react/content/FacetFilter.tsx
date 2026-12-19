@@ -1,7 +1,7 @@
 import type {CSSProperties} from 'react'
 import {facetOptions, type FacetOptionsOptions, type FacetSelection, type SearchFacets} from '../../content/searchFacets'
 import type {LocalizedText} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface FacetFilterProps extends Omit<FacetOptionsOptions, 'language'> {
   /** The table `searchFacetsOf` built (`parseSearchFacets` of the JSON the search page loaded). */
