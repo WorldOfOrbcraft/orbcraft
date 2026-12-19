@@ -1,9 +1,7 @@
-import {batch} from '../native/compute'
-import binary from '../native/contoursBinary'
-const run=/* @__PURE__ */ batch(binary)
 import type {MultiPolygon, Position} from 'geojson'
 import type {ElevationGridView} from '../core/types'
 import {linkDirectedEdges, nestRings, vertexIds} from '../geometry/nestRings'
+import {cellSegments} from './contourCells'
 
 /**
  * Contours of an elevation grid (#100, `/data/contours`), by marching squares with linear
@@ -30,7 +28,7 @@ export interface ContourBand {
   geometry: MultiPolygon
 }
 
-interface Grid {values:ArrayLike<number>; noData?:number; w: number; h: number; x: (i: number) => number; y: (j: number) => number; v: (i: number, j: number) => number}
+interface Grid {values:ArrayLike<number>; noData?:number; nodes?: Float64Array; w: number; h: number; x: (i: number) => number; y: (j: number) => number; v: (i: number, j: number) => number}
 function gridOf(grid: ElevationGridView): Grid {
   const {width: w, height: h, values, bounds, noData} = grid
   if (!Number.isInteger(w)||!Number.isInteger(h)||!(w >= 2 && h >= 2) || values.length < w * h) throw new RangeError('contours: the grid needs at least 2 × 2 nodes and width × height values')
@@ -76,10 +74,7 @@ function segments(g: Grid, t: number, pad: boolean, cache: Map<number, Position>
     cache.set(key, p)
     return p
   }
-  const segments=run(0,5+g.values.length,data=>{
-    data.set([g.w,g.h,t,+pad,g.noData??NaN])
-    data.set(g.values,5)
-  })
+  const segments = cellSegments(g, t, pad)
   for(let k=0;k<segments.length;k+=4){
     const i=segments[k],j=segments[k+1]
     const p=point(i,j,segments[k+2]),q=point(i,j,segments[k+3])

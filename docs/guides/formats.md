@@ -232,6 +232,8 @@ const tiff: CogTiff = await openCog(url)
 
 从标量网格提取等值线。检查无数据洞、网格边界和阈值恰好等于采样值的情形。
 
+0.40 起逐格的行进方格改用 TypeScript，入口不再内联 WebAssembly 内核，gzip 后从约 13.4 kB 降到约 1.8 kB。结果与原内核逐位相同，见 `tests/unit/contours-0400.spec.ts`。
+
 `contourLines(grid: ElevationGridView, levels: readonly number[]): ContourLines[]`
 
 **运行时**
