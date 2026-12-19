@@ -31,6 +31,10 @@
 // the pairs that come within it, `reuse` keeps a watch from one run to the next, `passive` lets `ids` watch passive
 // bodies, `CollisionRun.lastDt` gives the length of the last substep, and the cycle digest reads −0 as 0 (as a JSON
 // round trip does).
+// 0.34 (Doomsday library needs of the 0.33 round): `watch.inside` hands every pair inside its limit and the substep's
+// length to the host after each substep instead of stopping, so a run goes on through a pair that stays inside (moons
+// inside a Roche limit) and stops only when the host says so; `run({from})` lets runs share one clock. Off by default,
+// with the 0.33 output.
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -1089,6 +1093,14 @@ export interface CollisionRunOptions {
   stopOnImpact?: boolean
   /** Stop after the first substep that ends with a watched pair within its distance (0.32). */
   watch?: CollisionWatch
+  /**
+   * Start the run's clock at `from` seconds instead of 0 (0.34): the run then goes from `from` to `seconds`, and
+   * `CollisionRun.clock`, the events' `start` and `watch.inside`'s `start` read that clock. A host that cuts one
+   * interval into several runs (to sample, to settle impacts) and passes each run's `clock` as the next `from` gets the
+   * substeps of one run over the whole interval, and of one-substep runs, bit for bit; summing `elapsed` instead rounds
+   * the clock differently and can change the last substep. Default 0, with the 0.33 result.
+   */
+  from?: number
 }
 
 /**
@@ -1138,10 +1150,27 @@ export interface CollisionWatch {
    * Default false: each run sets the watch up again and asks every limit again, as in 0.32.
    */
   reuse?: boolean
+  /**
+   * Hand the pairs inside to the host instead of stopping (0.34). After each substep that ends with watched pairs at or
+   * inside their limits, `inside(pairs, dt, start)` gets every such pair (fresh objects, in the watch's scan order:
+   * `pairs`, then each listed body against the slots in order), the substep's length `dt` and the seconds into the run
+   * at which it started; the run goes on unless it returns `true`, and then stops after that substep with
+   * `stopped: 'watch'` (`'done'` on the run's last substep; `stopOnImpact` takes precedence on a substep with contacts).
+   * Every substep the run takes is offered, the run's last one included whatever ends the run, so a host that sums
+   * per-substep effects in the callback (tidal damage, say) charges each substep once and can stop where the sum
+   * reaches its threshold. Substeps, bodies, impacts and the pairs handed over are those of running one substep at a
+   * time (`maxSteps: 1`) and reading each run's pairs inside, bit for bit (tests/unit/sim-0340.spec.ts). The callback may read the
+   * stepper (`get`, `bodies`, `order`, `flags`, `cycle`) but not change it: `run`, `advance`, `step`, `sync`, `set`,
+   * `add` and `remove` throw while it runs. Without it (default) the run stops at the first such substep, as in 0.32.
+   */
+  inside?: (pairs: CollisionWatchHit[], dt: number, start: number) => boolean | void
+  /** With `inside`: `'inside'` (default) calls it only after substeps with a pair inside, `'every'` after every substep,
+   * with an empty list when no pair is inside (a host relaxing damage outside the limits, say) (0.34). */
+  call?: 'inside' | 'every'
 }
 
-/** Step-end test of a watch; `changed`: the substep had contacts. */
-type Watcher = (changed: boolean) => CollisionWatchHit | undefined
+/** Step-end test of a watch; `changed`: the substep had contacts. `out` collects every pair inside (0.34). */
+type Watcher = (changed: boolean, out?: CollisionWatchHit[]) => CollisionWatchHit | undefined
 /** Per-pair and per-slot arrays of a watch (0.33). */
 interface WatchScratch {
   pi: Int32Array, pj: Int32Array, limits: Float64Array, gap: Float64Array, fromI: Float64Array, fromJ: Float64Array
@@ -1160,15 +1189,17 @@ export interface CollisionWatchHit {
 
 /** One substep of a run that had contacts. */
 export interface CollisionRunEvent {
-  /** Seconds into the run at which the substep started (add each impact's `time`). */
+  /** Seconds into the run at which the substep started (add each impact's `time`); on the run's clock with `from`. */
   start: number
   dt: number
   impacts: OrbitalImpact[]
 }
 
 export interface CollisionRun {
-  /** Seconds advanced: `seconds` unless the run stopped early. */
+  /** Seconds advanced: `seconds` unless the run stopped early (`clock − from` with `from`, which may round). */
   elapsed: number
+  /** With `from` (0.34): the run's clock at its end, `seconds` unless it stopped early. Pass it as the next `from`. */
+  clock?: number
   steps: number
   /** Substeps with contacts, in order. */
   events: CollisionRunEvent[]
@@ -1177,7 +1208,8 @@ export interface CollisionRun {
   /** `'done'`, `'maxSteps'`, `'impact'` (stopOnImpact), `'watch'` (0.32) or `'stalled'` (a substep below the clock's
    * resolution). A watch or impact in the last substep reports `'done'`. */
   stopped: 'done' | 'maxSteps' | 'impact' | 'watch' | 'stalled'
-  /** With `watch`: the pair that stopped the run, also when the stop fell on the last substep (0.32). */
+  /** With `watch`: the pair that stopped the run, also when the stop fell on the last substep (0.32). With
+   * `watch.inside` (0.34): the deepest pair at the end of the run's last substep, if one was inside. */
   watched?: CollisionWatchHit
   /**
    * Length of the run's last substep, s; 0 when no substep ran (0.33). After `stopped: 'watch'` it is the substep
@@ -1219,7 +1251,8 @@ export interface CollisionStepper {
    * min(dt, remaining); h = orbitalStepLimit(bodies(), {gravity, softening, passiveIds?}, h); align: h = min(h,
    * remaining / (K - cycle.phase)); advance(h); t = h === remaining ? seconds : t + h}`, without copying bodies out.
    * Since 0.32 the align line applies only with a movable passive-passive pair (see `align`), and `watch` ends the loop
-   * after a substep that leaves a watched pair within its distance.
+   * after a substep that leaves a watched pair within its distance. Since 0.34 `watch.inside` hands those pairs to the
+   * host after each substep and the loop ends only when it returns true, and `from` starts the loop at `t = from`.
    */
   run(seconds: number, options: CollisionRunOptions): CollisionRun
   /** Live bodies as fresh objects. */
@@ -1311,6 +1344,9 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
   const cycle = s.passiveMode === 4 ? s.passiveParam : 1
   w.cycle = cycle
   let stale = true, evaluations = 0
+  // Set while a `watch.inside` callback runs (0.34): the stepper is then read-only.
+  let busy = false
+  const idle = () => {if (busy) throw new Error('The collision stepper cannot be changed from a watch.inside callback')}
   // The next evaluation keeps the open cycle (it was given with the bodies) instead of starting a new one.
   let keepCycle = false
   const setCycle = (target: World, c: CollisionCycle) => {target.phase = c.phase; target.cycleTime = c.elapsed; target.opened = c.opened}
@@ -1370,6 +1406,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     }
   }
   function append(bodies: readonly OrbitalBody[], fixed: boolean, passive: boolean | ((b: OrbitalBody) => boolean)) {
+    idle()
     const ids = new Set<number>()
     for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.add(w.id[i])
     checkNew(bodies, ids)
@@ -1382,6 +1419,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     if (bodies.length) {stale = true; keepCycle = false; index = null; revision++}
   }
   function advance(dt: number): OrbitalImpact[] {
+    idle()
     checkStep(dt)
     const impacts: OrbitalImpact[] = []
     if (!(dt > 0) || !w.n) return impacts
@@ -1407,6 +1445,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     return impacts
   }
   function sync(bodies: readonly OrbitalBody[], o: CollisionSyncOptions = {}) {
+    idle()
     checkNew(bodies, new Set())
     const passiveSet = o.passiveIds ? new Set(o.passiveIds) : null, fixedSet = o.fixedIds ? new Set(o.fixedIds) : null
     const optionPassive = new Set(options.passiveIds), optionFixed = new Set(options.fixedIds)
@@ -1461,6 +1500,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     return false
   }
   function run(seconds: number, o: CollisionRunOptions): CollisionRun {
+    idle()
     const {dt, maxSteps = 10000, limit = 'all', align = false, stopOnImpact = false} = o
     if (!(Number.isFinite(seconds) && seconds >= 0)) throw new RangeError('seconds must be finite and non-negative')
     if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('dt must be finite and positive')
@@ -1472,8 +1512,13 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     kept = null
     const watcher = !o.watch ? null : reuse && prior && prior.spec === o.watch && prior.revision === revision && prior.world === w && prior.n === w.n
       ? prior.test : createWatcher(o.watch)
+    const inside = o.watch?.inside, every = o.watch?.call === 'every', exact = o.from !== undefined || inside !== undefined
+    if (inside !== undefined && typeof inside !== 'function') throw new RangeError('watch.inside must be a function')
+    if (o.watch?.call !== undefined && o.watch.call !== 'inside' && o.watch.call !== 'every') throw new RangeError("watch.call must be 'inside' or 'every'")
+    const from = o.from ?? 0
+    if (!(Number.isFinite(from) && from >= 0 && from <= seconds)) throw new RangeError('from must be finite, non-negative and at most seconds')
     const events: CollisionRunEvent[] = [], impacts: OrbitalImpact[] = []
-    let t = 0, steps = 0, lastDt = 0, stopped: CollisionRun['stopped'] = 'done', watched: CollisionWatchHit | undefined
+    let t = from, steps = 0, lastDt = 0, stopped: CollisionRun['stopped'] = 'done', watched: CollisionWatchHit | undefined
     while (t < seconds) {
       if (steps >= maxSteps) {stopped = 'maxSteps'; break}
       const remaining = seconds - t
@@ -1484,11 +1529,15 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         for (let i = 0; i < w.n; i++) if (w.alive[i]) order[count++] = i
         h = stepLimitSlots(w, order, count, limit === 'solid' ? w.passive : null, s.gravity, s.softening, h)
       }
+      let cut = false
       if (align && cycle > 1 && s.gravity > 0 && slowPair()) {
         const phase = stale && !keepCycle ? 0 : w.phase, share = remaining / (cycle - phase)
-        if (share < h) h = share
+        if (share < h) {h = share; cut = true}
       }
-      if (!(t + h > t)) {stopped = 'stalled'; break}
+      // A substep below the clock's resolution stalls the run. With `from` or `watch.inside` (0.34) one that `align`
+      // cut is taken, as a one-substep run takes it: each moves the cycle on, so within K of them the share is the
+      // whole remainder and the run ends.
+      if (!(t + h > t) && !(exact && cut && h > 0)) {stopped = 'stalled'; break}
       const start = t, hit = advance(h)
       steps++; lastDt = h
       t = h === remaining ? seconds : t + h
@@ -1496,14 +1545,28 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         events.push({start, dt: h, impacts: hit})
         for (const e of hit) impacts.push(e)
       }
-      const near = watcher ? watcher(hit.length > 0) : undefined
-      if (near) watched = near
+      if (!inside) {
+        const near = watcher ? watcher(hit.length > 0) : undefined
+        if (near) watched = near
+        if (hit.length && stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
+        if (near) {stopped = t < seconds ? 'watch' : 'done'; break}
+        continue
+      }
+      // 0.34: every pair inside goes to the host, which decides whether the run stops.
+      const pairs: CollisionWatchHit[] = [], near = watcher!(hit.length > 0, pairs)
+      watched = near
+      let stop = false
+      if (near || every) {
+        busy = true
+        try {stop = inside(pairs, h, start) === true} finally {busy = false}
+      }
       if (hit.length && stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
-      if (near) {stopped = t < seconds ? 'watch' : 'done'; break}
+      if (stop) {stopped = t < seconds ? 'watch' : 'done'; break}
     }
     if (watcher && reuse) kept = {spec: o.watch!, test: watcher, revision, world: w, n: w.n}
-    const out: CollisionRun = {elapsed: t, steps, events, impacts, stopped, lastDt}
+    const out: CollisionRun = {elapsed: o.from === undefined ? t : t - from, steps, events, impacts, stopped, lastDt}
     if (watched) out.watched = watched
+    if (o.from !== undefined) out.clock = t
     return out
   }
   /**
@@ -1612,7 +1675,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     // Relative margins over rounding: of a square root against Math.hypot (a few ulps) and of summed path lengths. The
     // sums are restarted every REBASE substeps, so their rounding (about 1.1e-16 of a sum per substep) stays below SKIP.
     const MARGIN = 1e-9, SKIP = 1 + 1e-9, REBASE = 1 << 20
-    return (changed: boolean) => {
+    return (changed: boolean, out?: CollisionWatchHit[]) => {
       const x = w.x, y = w.y, z = w.z
       if (changed) build()
       else if (++since >= REBASE) rebase()
@@ -1649,6 +1712,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
         const dd = Math.hypot(dx, dy, dz)
         if (!(dd <= limit)) continue
         const r = limit > 0 ? dd / limit : dd > 0 ? Infinity : 0
+        if (out) out.push({a: w.id[i], b: w.id[j], distance: dd, limit})
         if (!best || r < ratio) {best = {a: w.id[i], b: w.id[j], distance: dd, limit}; ratio = r}
       }
       return best
@@ -1667,6 +1731,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     flags(id) {const i = slot(id); return i < 0 ? undefined : {passive: !!w.passive[i], fixed: !!w.fixed[i]}},
     add(bodies, flags = {}) {append(bodies, !!flags.fixed, !!flags.passive)},
     remove(ids) {
+      idle()
       let k = 0
       for (const id of new Set(ids)) {
         const i = slot(id)
@@ -1677,6 +1742,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     },
     sync,
     set(id, patch) {
+      idle()
       const i = slot(id)
       if (i < 0) return false
       const {passive, fixed, ...fields} = patch

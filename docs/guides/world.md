@@ -257,7 +257,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 <!-- exports:start -->
 
-<details><summary>展开 149 个导出名称</summary>
+<details><summary>展开 154 个导出名称</summary>
 
 **运行时**
 
@@ -269,17 +269,17 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `STEP_DEFAULTS`、`STEP_HEADER`、`THERMAL_EXPONENTS`、`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_WAVELENGTHS`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`
 
-`boxInertia`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`elasticLoveNumbers`、`equilibriumTide`
+`blanketLight`、`boxInertia`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`elasticLoveNumbers`
 
-`exposedSurfaceK`、`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`
+`equilibriumTide`、`exposedSurfaceK`、`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`kineticEnergy`、`linearMomentum`、`listFieldModels`
 
-`massProperties`、`massPropertiesTs`、`nozzleDirection`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`plumeLight`、`pointVelocity`
+`listMaterials`、`massProperties`、`massPropertiesTs`、`nozzleDirection`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`plumeLight`
 
-`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`、`shiftParts`
+`pointVelocity`、`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`
 
-`shockPlume`、`solveLoads`、`sphereInertia`、`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`、`ultimateAt`
+`shiftParts`、`shockPlume`、`solveLoads`、`sphereInertia`、`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`
 
-`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
+`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
 
 **仅类型**
 
@@ -287,13 +287,13 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `DamageEvent`、`EdgeLoad`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`
 
-`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PlumeFallback`、`PlumeLight`
+`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PlumeBlanket`、`PlumeBlanketOptions`
 
-`PlumeMaterial`、`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`
+`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`
 
-`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`
+`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`
 
-`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`Vec3`
+`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`Vec3`
 
 </details>
 
@@ -341,15 +341,23 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 冲击加热羽流的发光（`shockPlume`、`plumeLight`、`SILICATE_PLUME`），与 `./physics` 中的同名导出相同。这是显示模型，不是流体动力学结果；默认参数的适用范围写在模块注释里。
 
+带 `fallback` 时，`landedAt(t)` 给出到 t 时落地的质量、带下去的焓和落地速率。加 `blanket: true` 后，落地物作为地面上的喷出物毯继续发光：`plume.blanket.at(t)` 给出毯的体温度、结壳表面温度和光度，`blanketLight` 把它换成点光源，可与 `plumeLight` 一起交给 `createPointLights`。穹顶自身在 2u/g 熄灭，毯在随后数秒内结壳变暗，再用数小时冷到德雷珀点。
+
 <!-- exports:start -->
+
+<details><summary>展开 15 个导出名称</summary>
 
 **运行时**
 
-`SILICATE_PLUME`、`plumeLight`、`shockPlume`
+`SILICATE_PLUME`、`blanketLight`、`plumeLight`、`shockPlume`
 
 **仅类型**
 
-`PlumeFallback`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`、`ShockPlumeImpact`
+`PlumeBlanket`、`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`
+
+`ShockPlumeImpact`
+
+</details>
 
 <!-- exports:end -->
 
