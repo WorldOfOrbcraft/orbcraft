@@ -182,7 +182,7 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `cameraViewGestures(options: Pick<CameraViewOptions, "gestures" | "onPick" | "onHover" | "pick">): readonly Gesture[]`
 
-<details><summary>展开 71 个导出名称</summary>
+<details><summary>展开 75 个导出名称</summary>
 
 **运行时**
 
@@ -190,9 +190,9 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `doubleTapZoom`、`dragPan`、`elementZoomController`、`formatCamera`、`interpolateCamera`、`isTapPick`、`keyboardNav`、`mapCameraFromQuery`、`mapCameras`、`mountCameraView`
 
-`parseCamera`、`pinchZoom`、`planeCameras`、`planePresentations`、`presentedPlaneCameras`、`projectionCameras`、`rotateGesture`、`rotatingCameras`、`stateCameras`、`stateGestures`
+`parseCamera`、`pinchZoom`、`planeCameras`、`planePresentations`、`polarCameras`、`polarProjection`、`presentedPlaneCameras`、`projectionCameras`、`rotateGesture`、`rotatingCameras`
 
-`tapPick`、`wheelZoom`、`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`
+`stateCameras`、`stateGestures`、`tapPick`、`wheelZoom`、`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`
 
 **仅类型**
 
@@ -200,11 +200,30 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `CameraViewOptions`、`DoubleTapOptions`、`ElementZoomOptions`、`FrameScheduler`、`Gesture`、`GestureContext`、`InertiaOptions`、`KeyboardOptions`、`LevelHoldOptions`、`LevelTracker`
 
-`MapCameraLink`、`MapCameraUrl`、`MapCameraUrlOptions`、`PickGestureOptions`、`PlaneCameraFrame`、`PlanePresentation`、`PlaneProjectionOptions`、`ProjectionCameraModel`、`ProjectionCamerasOptions`、`RotateGestureOptions`
+`MapCameraLink`、`MapCameraOptions`、`MapCameraUrl`、`MapCameraUrlOptions`、`PickGestureOptions`、`PlaneCameraFrame`、`PlanePresentation`、`PlaneProjectionOptions`、`PolarCamerasOptions`、`ProjectionCameraModel`
 
-`StateGestureState`、`ViewInsets`、`WheelZoomOptions`、`ZoomInertiaOptions`、`ZoomLevels`、`ZoomLevelsOptions`
+`ProjectionCamerasOptions`、`RotateGestureOptions`、`StateGestureState`、`ViewInsets`、`WheelZoomOptions`、`ZoomInertiaOptions`、`ZoomLevels`、`ZoomLevelsOptions`
 
 </details>
+
+0.35 起，相机模型可以直接设定 d3 的重采样精度，不必再包一层 `project`。`mapCameras(kind, {precision})` 对它做出的每个投影设精度（像素；`createProjection` 默认 0.5，0 为不重采样）。`precision` 也可以是以投影 id 为参数的函数，同一个选项对象可以用于多张地图：`mapCameras(kind, {precision: id => id === 'orthographic' ? 0.3 : 0.7})`。投影仍被记为内置视图（`builtInViewCamera` 不比较精度），栅格绘制仍走逐行逆投影。`rotatingCameras` 在其上转向时精度不变。平面相机 `planeCameras(frame, {precision})` 收下这个选项但不使用：平面不画曲线，d3 的恒等投影也没有 `precision`。
+
+`projectionCameras(make, {precision, fitMargin})`：`precision` 设在 `make` 做出的投影之后，覆盖 `make` 自己设的值。`fitMargin` 把 `make` 返回的投影按整个球面（`fitExtent` 到 `{type: 'Sphere'}`）适配到视口，四边各留 `fitMargin` 像素，每个视口尺寸只量一次，作为缩放 0 的取景；`make` 只需给出旋转、裁剪角等，不必自己量适配（solar-clean 原先逐视口缓存缩放和平移）。
+
+半球的极地视图是预设：`polarProjection('north' | 'south', id = 'stereographic')` 返回转到极点并裁成半球的投影（`rotate([0, ∓90, 0]).clipAngle(90)`，要求该投影已注册），`polarCameras(pole, {projection, margin, precision, pan})` 是配好 `fitMargin` 和 `pan: 'translate'` 的相机模型，`fitted(viewport)` 给出整个圆盘的相机。
+
+```ts
+import {mapCameras, polarCameras} from '@dajiaohuang/orbcraft/view/interact'
+import {withPrecision} from '@dajiaohuang/orbcraft'
+
+const model = mapCameras('equal-earth', {precision: 0.7})
+const north = polarCameras('north', {margin: 6, precision: 0.3})
+
+// 单次绘制临时改精度，出错也会恢复；平面相机的投影没有精度，照原样交给 draw。
+withPrecision(projection, 2, () => drawRegions(ctx, projection, regions))
+```
+
+根入口的 `withPrecision(projection, precision, draw)` 在 `draw` 运行期间把投影设为该精度，之后恢复原值（`draw` 抛错时也恢复，可嵌套），返回 `draw` 的值。它取代 homo 在 `AtlasMap` 里每次手写的 `try … finally`。投影在 `draw` 期间被就地修改，期间不要把它用于别的绘制；`draw` 返回 Promise 时，精度在其完成前已恢复。
 
 <a id="view-navigation"></a>
 

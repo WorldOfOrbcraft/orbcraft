@@ -3,6 +3,7 @@ import {createProjection, normalizeCamera, panCamera, zoomCamera} from '../core/
 import type {Camera, Pixel, ProjectionId, Viewport, ZoomLimits} from '../core/types'
 import {fitCamera} from './fit'
 import type {CameraModel, PlaneProjectionOptions} from './planeCamera'
+import {checkPrecision} from '../core/precision'
 import {RAD, shorterTurn, wrapLongitude} from '../core/angles'
 
 /** A projection's clip rectangle widened by `margin` pixels on every side (0.25.0, `clipMargin`). */
@@ -12,20 +13,39 @@ function widenClip(projection: GeoProjection, margin: number): GeoProjection {
   return projection
 }
 
+/** 0.35.0: how a map of a sphere's camera model makes its projections: the clip margin of a plane frame's, and d3's precision. */
+export interface MapCameraOptions extends Omit<PlaneProjectionOptions, 'precision'> {
+  /**
+   * d3's precision in pixels (how finely lines and rings are resampled; `createProjection` makes 0.5), set on every
+   * projection the model makes, also on those of `rotatingCameras(mapCameras(kind, {precision}))` and of the view
+   * `mountCameraView` draws. A number, or a function of the projection's id for an options object shared by several
+   * maps (homo: 0.3 for the orthographic map, whose clip circle shows the facets, 0.7 for the others). Absent, or a
+   * function that gives undefined: the projection keeps the precision `createProjection` gave it. 0 stops the resampling.
+   * It is not part of what makes a projection a built-in view (`builtInViewCamera`), so a raster painter given the
+   * projection still takes the row-wise inverse.
+   */
+  precision?: number | ((kind: ProjectionId) => number | undefined)
+}
+
 /**
  * The camera model of a map of a sphere under a registered projection (0.17.0, #107): the same interface as
  * `planeCameras(frame)` has for a plane frame, so one controller, one set of gestures and `mountMapView`
  * (`MapViewState.cameras`) drive either. Panning keeps the point under the pointer under it (`panCamera`), zooming
  * keeps the anchored point (`zoomCamera`), and `fit` is `fitCamera`. The longitude wraps. 0.25.0: `options.clipMargin`
- * widens the clip rectangle by that many pixels on every side, as for `planeCameras`.
+ * widens the clip rectangle by that many pixels on every side, as for `planeCameras`. 0.35.0: `options.precision` sets
+ * d3's precision of the projections (homo, evo-neon and solar-clean each wrapped `project` to do it).
  */
-export function mapCameras(kind: ProjectionId, options: PlaneProjectionOptions = {}): CameraModel {
+export function mapCameras(kind: ProjectionId, options: MapCameraOptions = {}): CameraModel {
   const m = options.clipMargin ?? 0
+  const precision = typeof options.precision === 'function' ? options.precision(kind) : options.precision
+  if (precision !== undefined) checkPrecision(precision)
+  // An unwidened projection is recorded as built in by createProjection itself (0.31; 0.30 recorded it here), so that
+  // a raster painter given only the projection takes the row-wise inverse; a widened clip makes it unknown again. The
+  // precision is not compared by builtInViewCamera, so setting it keeps the record.
+  const make = m ? (camera: Camera, viewport: Viewport) => widenClip(createProjection(kind, camera, viewport), m) : (camera: Camera, viewport: Viewport) => createProjection(kind, camera, viewport)
   return {
     wraps: true,
-    // An unwidened projection is recorded as built in by createProjection itself (0.31; 0.30 recorded it here), so that
-    // a raster painter given only the projection takes the row-wise inverse; a widened clip makes it unknown again.
-    project: m ? (camera, viewport) => widenClip(createProjection(kind, camera, viewport), m) : (camera, viewport) => createProjection(kind, camera, viewport),
+    project: precision === undefined ? make : (camera, viewport) => make(camera, viewport).precision(precision),
     normalize: (camera, limits) => normalizeCamera(camera, kind, limits),
     pan: (camera, viewport, dx, dy, limits) => panCamera(camera, kind, viewport, dx, dy, limits),
     zoom: (camera, viewport, zoom, anchor, limits) => zoomCamera(camera, kind, viewport, zoom, anchor, limits),

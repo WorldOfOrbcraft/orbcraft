@@ -1,5 +1,6 @@
 export * from './core/types'
 export * from './core/projection'
+export {withPrecision} from './core/precision'
 export {registerProjectionFrame, registeredProjectionFrames, equalEarthFrame, mercatorFrame, orthographicFrame, equirectangularFrame, naturalEarthFrame, type ProjectionFrame} from './core/frames'
 export * from './core/projectionNames'
 export * from './core/sphere'
