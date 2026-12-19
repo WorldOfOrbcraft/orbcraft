@@ -257,7 +257,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 <!-- exports:start -->
 
-<details><summary>展开 148 个导出名称</summary>
+<details><summary>展开 149 个导出名称</summary>
 
 **运行时**
 
@@ -287,13 +287,13 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `DamageEvent`、`EdgeLoad`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`
 
-`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PlumeLight`、`PlumeMaterial`
+`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PlumeFallback`、`PlumeLight`
 
-`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`
+`PlumeMaterial`、`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`
 
-`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`、`TideBody`
+`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`
 
-`TideRegime`、`TideSource`、`TideVector`、`Vec3`
+`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`Vec3`
 
 </details>
 
@@ -349,7 +349,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 **仅类型**
 
-`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`、`ShockPlumeImpact`
+`PlumeFallback`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`、`ShockPlumeImpact`
 
 <!-- exports:end -->
 
