@@ -249,8 +249,9 @@ test('./physics/tide, ./physics/radiative-cooling and ./physics/shock-plume are 
   const pkg = await Bun.file(new URL('../../package.json', import.meta.url)).json() as {exports: Record<string, {types: string, import: string}>}
   for (const [path, file] of [['./physics/tide', 'tide'], ['./physics/radiative-cooling', 'radiativeCooling'], ['./physics/shock-plume', 'shockPlume']]) {
     expect(pkg.exports[path]?.types).toBe(`./dist/types/physics/${file}.d.ts`)
-    // Only light siblings: the radiation law and the constants, never the kernel or its WebAssembly.
+    // Only light siblings: the radiation law and the constants, never the kernel or its WebAssembly. Since 0.34 the
+    // shock plume's blanket uses the crust of radiative cooling, itself checked here.
     const source = await Bun.file(new URL(`../../src/physics/${file}.ts`, import.meta.url)).text()
-    for (const [, from] of source.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) expect(['./radiation', './contract']).toContain(from)
+    for (const [, from] of source.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) expect(['./radiation', './contract', './radiativeCooling']).toContain(from)
   }
 })
