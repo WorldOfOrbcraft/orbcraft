@@ -35,6 +35,9 @@
 // length to the host after each substep instead of stopping, so a run goes on through a pair that stays inside (moons
 // inside a Roche limit) and stops only when the host says so; `run({from})` lets runs share one clock. Off by default,
 // with the 0.33 output.
+// 0.36: an `align` cut that the run's clock rounds up to `seconds` closes the slow cycle on that substep, so an aligned
+// run ends on a cycle boundary (Doomsday library needs of the 0.34 round), and `minFragmentMass` bounds the shatter
+// cascade of kept fragments (docs/guides/dynamics.md, docs/releases.md 0.36.0).
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -63,6 +66,22 @@ export interface CollisionOptions {
   maxFragments?: number
   /** Seed of the fragment pattern. Default 0. */
   seed?: number
+  /**
+   * Lightest fragment a shatter may make, M (0.36, docs/guides/dynamics.md). A contact whose shatter would
+   * make a lighter piece does not shatter: it merges under `merge` or a scaling-law outcome, and bounces otherwise, and
+   * the impact carries the floor as `fragmentFloor`. N-body codes with fragmentation keep the body count bounded the
+   * same way, with a minimum fragment mass below which no debris is made (Chambers 2013, Icarus 224:43).
+   *
+   * - `'lineage'` (default): only contacts in which a kept fragment takes part are tested. A fragment carries the mass
+   *   of the lightest piece of the breakup of non-fragment bodies that began its line, and a contact may not make a
+   *   piece lighter than the larger floor of its two bodies; the pieces it makes inherit that floor. Contacts between
+   *   bodies that came out of no shatter are never tested, so a scene whose fragments never shatter again runs as in
+   *   0.35, bit for bit. Only a collision stepper keeps fragments: advanceCollisions and trajectory predictions see
+   *   none, and run as in 0.35.
+   * - A number: the floor of every shatter, whoever takes part. 0 turns the floor off (the 0.35 behaviour, in which
+   *   fragments of a stepper can shatter one another without end).
+   */
+  minFragmentMass?: number | 'lineage'
   /** Below `splitSpeed`, merge the pair into one body (heavier id survives, ties to the lower id) instead of bouncing. */
   merge?: boolean
   /** Share of the impact energy carried by the fragments' motion about their centre of mass, 0..1. Default 0.5. */
@@ -176,6 +195,9 @@ export interface OrbitalImpact {
   absorbed?: number
   /** Disruption with `disruption.remnant`: the id of the largest remnant among `fragments` (always the first). */
   remnant?: number
+  /** The fragment floor that kept this contact from shattering (0.36, `minFragmentMass`); `kind` is then the slower
+   * contact's, a merge or a bounce. */
+  fragmentFloor?: number
 }
 
 export interface CollisionStep {
@@ -188,6 +210,8 @@ export interface CollisionStep {
 interface Settings {
   gravity: number, softening: number, soft2: number, restitution: number, splitSpeed: number, minFragments: number, maxFragments: number
   seed: number, merge: boolean, ejecta: number, captureContact: boolean
+  /** minFragmentMass as a number; -1 for 'lineage'. */
+  fragmentFloor: number
   fields: readonly OrbitalField[]
   disruption: DisruptionOptions | null
   /** passiveGravity: 0 'full', 1 'sources', 2 hill range, 3 tree, 4 every K steps */
@@ -216,6 +240,10 @@ interface World {
    * slow forces of the current positions. */
   bx: Float64Array, by: Float64Array, bz: Float64Array
   phase: number, cycle: number, cycleTime: number, opened: number, slowFresh: boolean
+  /** Fragment floor of each slot (0.36, `minFragmentMass: 'lineage'`): 0 for a body that came out of no shatter. */
+  floor: Float64Array
+  /** Floors of the fragments of the current step, in the order of the impacts' fragments, for a stepper to keep. */
+  born: number[]
 }
 
 function settings(o: CollisionOptions = {}): Settings {
@@ -227,6 +255,9 @@ function settings(o: CollisionOptions = {}): Settings {
   if (!(Number.isInteger(maxFragments) && maxFragments >= 1 && maxFragments <= 256)) throw new RangeError('maxFragments must be an integer in 1..256')
   if (!Number.isFinite(seed)) throw new RangeError('seed must be finite')
   if (!(ejecta >= 0 && ejecta <= 1)) throw new RangeError('ejecta must be in 0..1')
+  const {minFragmentMass = 'lineage'} = o
+  if (minFragmentMass !== 'lineage' && !(typeof minFragmentMass === 'number' && Number.isFinite(minFragmentMass) && minFragmentMass >= 0))
+    throw new RangeError("minFragmentMass must be 'lineage' or a finite non-negative number")
   fields.forEach(validOrbitalField)
   const {passiveGravity = 'full', passiveContact = 'none'} = o
   let passiveMode: Settings['passiveMode'] = 0, passiveParam = 0
@@ -260,6 +291,7 @@ function settings(o: CollisionOptions = {}): Settings {
     mergeRules = {exclude: test, identity}
   }
   return {gravity, softening, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
+    fragmentFloor: minFragmentMass === 'lineage' ? -1 : minFragmentMass,
     passiveMode, passiveParam, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
@@ -268,7 +300,7 @@ function alloc(capacity: number, three: boolean): World {
   return {n: 0, id: [], x: f(), y: f(), vx: f(), vy: f(), m: f(), r: f(), ax: f(), ay: f(), t: f(),
     ver: new Uint32Array(capacity), alive: new Uint8Array(capacity), fixed: new Uint8Array(capacity), solid: new Uint8Array(capacity),
     passive: new Uint8Array(capacity), z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0,
-    bx: f(), by: f(), bz: f(), phase: 0, cycle: 1, cycleTime: 0, opened: 0, slowFresh: false}
+    bx: f(), by: f(), bz: f(), phase: 0, cycle: 1, cycleTime: 0, opened: 0, slowFresh: false, floor: f(), born: []}
 }
 
 /** Validates body b and writes it to slot i as a live body. The id must already be known to be unique. */
@@ -278,7 +310,7 @@ function put(w: World, i: number, b: OrbitalBody, fixed: boolean, passive: boole
   w.fixed[i] = Number(fixed)
   w.id[i] = b.id; w.x[i] = b.x; w.y[i] = b.y; w.vx[i] = fixed ? 0 : b.vx; w.vy[i] = fixed ? 0 : b.vy
   w.m[i] = b.mass; w.r[i] = b.radius; w.ax[i] = w.ay[i] = w.t[i] = 0
-  w.alive[i] = 1; w.solid[i] = passive ? 0 : 1; w.passive[i] = Number(passive)
+  w.alive[i] = 1; w.solid[i] = passive ? 0 : 1; w.passive[i] = Number(passive); w.floor[i] = 0
   if (w.z) {
     const z = b.z ?? 0, vz = b.vz ?? 0
     if (!(Number.isFinite(z) && Number.isFinite(vz))) throw new RangeError(`Body ${b.id}: position and velocity must be finite`)
@@ -908,6 +940,7 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
   }
   kick(w, s.fields, half)
   w.t.fill(0)
+  w.born.length = 0
   const heap: Contact[] = []
   startContacts(w, dt, heap)
   const absorb = s.absorb, passive = w.passive, rules = absorb ? s.mergeRules : null
@@ -1000,12 +1033,27 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
       }
     }
     if (action === 'shatter') {
-      impact.kind = 'shatter'
-      impact.fragments = z ? shatter3(w, s, i, j, px, py, impact.z!, energy, plan, internal) : shatter(w, s, i, j, px, py, energy, plan, internal)
-      // The remnant is singled out unless debrisShares fell back to equal shares (docs/sim-0300.md §5).
-      if (plan && s.remnant && (plan.length === 1 || (plan.length - 1) * impact.disruption!.largestFraction >= 1 - impact.disruption!.largestFraction)) impact.remnant = impact.fragments[0].id
-      alive[i] = alive[j] = solid[i] = solid[j] = 0
-      continue
+      // 0.36 fragment floor (`minFragmentMass`): under 'lineage' only a pair with a kept fragment has one. The pieces
+      // are drawn as always and dropped, ids and all, when one is lighter than the floor.
+      const top = w.nextId, pieces = z ? shatter3(w, s, i, j, px, py, impact.z!, energy, plan, internal) : shatter(w, s, i, j, px, py, energy, plan, internal)
+      const fi = w.floor[i], fj = w.floor[j], floor = s.fragmentFloor >= 0 ? s.fragmentFloor : fi > fj ? fi : fj
+      let least = Infinity
+      for (const f of pieces) if (f.mass < least) least = f.mass
+      if (floor > 0 && least < floor) {
+        w.nextId = top
+        impact.fragmentFloor = floor
+        // The law's outcomes keep their mass in one remnant; the speed rules take the slower contact's.
+        action = s.merge || (plan && s.disruption!.outcome !== 'speed') ? 'merge' : 'bounce'
+      } else {
+        impact.kind = 'shatter'
+        impact.fragments = pieces
+        const inherited = floor > 0 ? floor : least
+        for (let k = 0; k < pieces.length; k++) w.born.push(inherited)
+        // The remnant is singled out unless debrisShares fell back to equal shares (docs/sim-0300.md §5).
+        if (plan && s.remnant && (plan.length === 1 || (plan.length - 1) * impact.disruption!.largestFraction >= 1 - impact.disruption!.largestFraction)) impact.remnant = impact.fragments[0].id
+        alive[i] = alive[j] = solid[i] = solid[j] = 0
+        continue
+      }
     }
     if (action === 'merge') {
       const keep = m[i] > m[j] || (m[i] === m[j] && w.id[i] < w.id[j]) ? i : j, gone = keep === i ? j : i
@@ -1165,7 +1213,11 @@ export interface CollisionRunOptions {
   /** With `passiveGravity: {every: K}`, cap each substep at the remaining time over the steps left in the open cycle,
    * so that a run the step limit does not cut ends on a cycle boundary. Default false. Since 0.32 it applies only
    * while the stepper holds a passive-passive pair that can move (two live passive bodies, not both fixed): without one
-   * the slow impulse is zero, cycle boundaries change nothing and the substeps are those of a run without `align`. */
+   * the slow impulse is zero, cycle boundaries change nothing and the substeps are those of a run without `align`.
+   * Since 0.36 a cut substep after which the clock reads `seconds` (the shares left are below the clock's resolution
+   * and rounding takes it there) closes the cycle with its closing half impulse, so the run ends on a boundary, as a
+   * run of one substep at a time does (tests/unit/sim-0360.spec.ts). Before, the cycle stayed open by up to K − 1
+   * phases of about 10⁻¹⁷ of the interval and the next run's first substep closed it. */
   align?: boolean
   /** Stop after the first substep that has contacts. Default false. */
   stopOnImpact?: boolean
@@ -1313,6 +1365,12 @@ export interface CollisionSyncOptions {
    * was resumed.
    */
   cycle?: CollisionCycle
+  /**
+   * Fragment floors by id (0.36, `minFragmentMass: 'lineage'`), as `CollisionStepper.floor` reported them, for a save
+   * of kept fragments. Default: a live body keeps its floor, a new one has none (it counts as a body that came out of
+   * no shatter). Ids not among the synced bodies are ignored.
+   */
+  floors?: ReadonlyMap<number, number> | Readonly<Record<number, number>>
 }
 
 /** A change of one live body: any body field but the id, and its flags. */
@@ -1331,6 +1389,7 @@ export interface CollisionStepper {
    * Since 0.32 the align line applies only with a movable passive-passive pair (see `align`), and `watch` ends the loop
    * after a substep that leaves a watched pair within its distance. Since 0.34 `watch.inside` hands those pairs to the
    * host after each substep and the loop ends only when it returns true, and `from` starts the loop at `t = from`.
+   * Since 0.36 an align-cut substep that ends the loop (`t` reads `seconds`) closes the open cycle (see `align`).
    */
   run(seconds: number, options: CollisionRunOptions): CollisionRun
   /** Live bodies as fresh objects. */
@@ -1341,6 +1400,10 @@ export interface CollisionStepper {
   get(id: number): OrbitalBody | undefined
   /** Whether a live body is passive or fixed; undefined for an unknown id. */
   flags(id: number): {passive: boolean, fixed: boolean} | undefined
+  /** Fragment floor of a live body, M (0.36, `minFragmentMass: 'lineage'`): the lightest piece a shatter it takes part
+   * in may make; 0 for a body that came out of no shatter, undefined for an unknown id. Save it with kept fragments and
+   * hand it back through `sync({floors})`. */
+  floor(id: number): number | undefined
   /** Add bodies with ids unique among the live ones. A planar stepper refuses bodies with `z` or `vz`. */
   add(bodies: readonly OrbitalBody[], flags?: {passive?: boolean, fixed?: boolean}): void
   /** Remove live bodies by id; returns how many were removed. */
@@ -1400,7 +1463,7 @@ function stateDigest(w: World): string {
   return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')
 }
 
-const KEYS = ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az', 'bx', 'by', 'bz'] as const
+const KEYS = ['x', 'y', 'vx', 'vy', 'm', 'r', 'ax', 'ay', 't', 'ver', 'alive', 'fixed', 'solid', 'passive', 'z', 'vz', 'az', 'bx', 'by', 'bz', 'floor'] as const
 /** The loaded state of a slot: everything a fresh load writes, so equal states give equal forces and steps. */
 const STATE = ['x', 'y', 'vx', 'vy', 'm', 'r', 'fixed', 'passive', 'z', 'vz'] as const
 
@@ -1412,7 +1475,9 @@ const STATE = ['x', 'y', 'vx', 'vy', 'm', 'r', 'fixed', 'passive', 'z', 'vz'] as
  *
  * Without changes to the body set, `step(dt)` returns the same bodies, bit for bit, as feeding each step's bodies back
  * into advanceCollisions with `firstFragmentId: nextId`. With `fragments: 'keep'` it equals feeding
- * `[...bodies, ...fragments in impact order]` back. Dead slots are compacted in order, which changes no sum.
+ * `[...bodies, ...fragments in impact order]` back when `minFragmentMass` is a number; under the default `'lineage'`
+ * kept fragments carry floors that fed-back bodies do not, so the two part at the first contact the floor holds back.
+ * Dead slots are compacted in order, which changes no sum.
  * `sync` and `set` take the host's edits between steps (docs/sim-0300.md §3).
  */
 export function createCollisionStepper(initial: readonly OrbitalBody[], options: CollisionStepperOptions = {}): CollisionStepper {
@@ -1455,7 +1520,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       const from = w[key], to = next[key]
       if (from && to) (to as Float64Array).set(from as Float64Array)
     }
-    next.n = w.n; next.id = w.id; next.nextId = w.nextId
+    next.n = w.n; next.id = w.id; next.nextId = w.nextId; next.born = w.born
     next.phase = w.phase; next.cycle = w.cycle; next.cycleTime = w.cycleTime; next.opened = w.opened; next.slowFresh = w.slowFresh
     w = next
   }
@@ -1514,9 +1579,11 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       if (made.length) {
         // The bodies that took part in the slow cycle close it before the fragments join.
         closeCycle(w, s)
-        const top = w.nextId
+        const top = w.nextId, first = w.n
         append(made, false, keep === 'passive' ? (b: OrbitalBody) => !solidIds.has(b.id) : false)
         w.nextId = top
+        // Their fragment floors (0.36), in the same impact order.
+        for (let k = 0; k < made.length; k++) w.floor[first + k] = w.born[k]
       }
     }
     if (w.n > 64 && 2 * live() < w.n) compact()
@@ -1531,6 +1598,9 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     for (const b of bodies) if (b.id > top) top = b.id
     const nextId = o.nextId ?? Math.max(w.nextId, bodies.length ? top + 1 : 0)
     if (!Number.isSafeInteger(nextId)) throw new RangeError('nextId must be a safe integer')
+    const given = o.floors === undefined ? null : o.floors instanceof Map ? o.floors : new Map(Object.entries(o.floors).map(([k, v]) => [Number(k), v]))
+    if (given) for (const v of given.values()) if (!(typeof v === 'number' && Number.isFinite(v) && v >= 0)) throw new RangeError('floors must be finite and non-negative')
+    const floorOf = (b: OrbitalBody) => {const at = slot(b.id); return given?.get(b.id) ?? (at >= 0 ? w.floor[at] : 0)}
     const flagsOf = (b: OrbitalBody) => {
       const at = slot(b.id)
       return [passiveSet ? passiveSet.has(b.id) : at >= 0 ? !!w.passive[at] : optionPassive.has(b.id),
@@ -1552,13 +1622,14 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       if (same && k === bodies.length) {
         // put() validates; a body that passed the comparison is already valid.
         if (o.cycle && belongs(w, o.cycle)) setCycle(w, o.cycle)
+        if (given) for (let i = 0; i < w.n; i++) if (w.alive[i]) w.floor[i] = given.get(w.id[i]) ?? w.floor[i]
         if (live() !== w.n) compact()
         w.nextId = nextId
         return
       }
     }
     const next = alloc(Math.max(bodies.length, w.x.length), !!w.z)
-    bodies.forEach((b, k) => {const [passive, fixed] = flagsOf(b); put(next, k, b, fixed, passive)})
+    bodies.forEach((b, k) => {const [passive, fixed] = flagsOf(b); put(next, k, b, fixed, passive); next.floor[k] = floorOf(b)})
     next.n = bodies.length; next.id = bodies.map(b => b.id); next.nextId = nextId; next.cycle = cycle
     const resume = !!o.cycle && belongs(next, o.cycle)
     if (resume) setCycle(next, o.cycle!)
@@ -1619,6 +1690,10 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       const start = t, hit = advance(h)
       steps++; lastDt = h
       t = h === remaining ? seconds : t + h
+      // 0.36: a share of `align` is at most half the remainder, so only rounding brings the clock to `seconds` on a cut
+      // substep. The run ends there, and the open cycle closes with it: the phases left would have lasted less than the
+      // clock's resolution, and the next run would otherwise start one substep into a cycle.
+      if (cut && t === seconds && w.phase) {closeCycle(w, s); revision++}
       if (hit.length) {
         events.push({start, dt: h, impacts: hit})
         for (const e of hit) impacts.push(e)
@@ -1807,6 +1882,7 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     order() {const ids: number[] = []; for (let i = 0; i < w.n; i++) if (w.alive[i]) ids.push(w.id[i]); return ids},
     get(id) {const i = slot(id); return i < 0 ? undefined : readBody(w, i)},
     flags(id) {const i = slot(id); return i < 0 ? undefined : {passive: !!w.passive[i], fixed: !!w.fixed[i]}},
+    floor(id) {const i = slot(id); return i < 0 ? undefined : w.floor[i]},
     add(bodies, flags = {}) {append(bodies, !!flags.fixed, !!flags.passive)},
     remove(ids) {
       idle()
@@ -1827,9 +1903,9 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       const b = {...readBody(w, i), ...fields, id}
       if (!w.z && (b.z !== undefined || b.vz !== undefined)) throw new RangeError(`Body ${id}: a planar stepper takes no z or vz; create it with spatial: true`)
       const before = STATE.map(key => w[key]?.[i])
-      const ax = w.ax[i], ay = w.ay[i], az = w.az?.[i]
+      const ax = w.ax[i], ay = w.ay[i], az = w.az?.[i], floor = w.floor[i]
       put(w, i, b, fixed ?? !!w.fixed[i], passive ?? !!w.passive[i])
-      w.ax[i] = ax; w.ay[i] = ay
+      w.ax[i] = ax; w.ay[i] = ay; w.floor[i] = floor
       if (w.az) w.az[i] = az!
       if (STATE.some((key, k) => !Object.is(w[key]?.[i], before[k]))) {stale = true; keepCycle = false; revision++}
       return true

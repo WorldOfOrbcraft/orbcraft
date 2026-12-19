@@ -322,13 +322,14 @@ test('run({from}) shares one clock over runs: cut anywhere, the substeps of one-
     let slivers = 0, stalls = 0
     for (let frame = 0; frame < 40; frame++) {
       const seconds = .2
-      // One-substep runs, the host summing the clock.
+      // One-substep runs on the shared clock. (0.34 compared with the host summing `elapsed`; since 0.36 a run whose own
+      // clock rounds to `seconds` on an align cut closes the cycle, which a summing host's runs never see.)
       let t = 0, guard = 0
       while (t < seconds && guard++ < 100) {
-        const r = slow.run(seconds - t, {...run, maxSteps: 1})
+        const r = slow.run(seconds, {...run, maxSteps: 1, from: t})
         if (!r.steps) break
         if (r.lastDt < 1e-15) slivers++
-        t = r.stopped === 'done' ? seconds : t + r.elapsed
+        t = r.clock!
       }
       // Runs of a few substeps sharing the clock.
       let clock = 0
@@ -341,6 +342,7 @@ test('run({from}) shares one clock over runs: cut anywhere, the substeps of one-
       expect(clock).toBe(t)
       same(fast.bodies(), slow.bodies())
       expect(fast.cycle).toEqual(slow.cycle)
+      expect(fast.cycle!.phase).toBe(0)
     }
     expect(slivers).toBeGreaterThan(0)
     expect(stalls).toBe(0)
