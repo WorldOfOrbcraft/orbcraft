@@ -19,6 +19,18 @@
 //   |a_cell - a_exact| <= 3 G B2 / ((d - b)^2 + eps^2)^2,   B2 = sum m_k |s_k|^2 <= M b^2,
 // which for eps = 0 and b << d is the quadrupole size 3 G M b^2 / d^4 (Salmon and Warren 1994 give the same leading
 // term). Summed over the accepted cells it bounds a body's error, before rounding; `bound` returns that sum.
+//
+// Symmetric cell pairs (0.39, `symmetric`): an accepted pair A, B with R = c_B − c_A gives the bodies of A the field of
+// B's monopole expanded to first order about c_A, G M_B (g(R) − J(R) s), s = x − c_A, J = dg/dR, and the bodies of B
+// the same about c_B with −R: G M_A (−g(R) − J(R) s) (J is even in R). Summed with the masses, sum m_a s_a = 0, so A
+// takes G M_A M_B g(R) and B its opposite: momentum is conserved by every accepted pair as by every exact pair, up to
+// rounding (Dehnen 2000, 2002: falcON's interaction with its field taken to first order). The expansions are added up
+// per cell and passed down the tree, each child shifted to its centre of mass (exact for a linear field), so a pair
+// costs O(1) instead of O(|A| + |B|). Error of a body of A, |s| <= b_A: the monopole's error of the file header at
+// distance at least |R| − b_A, plus the second-order Taylor remainder of the monopole's field along s, whose second
+// derivative is the third derivative of psi (at most 6 / |X|^4), so
+//   |a − a_exact| <= 3 G (B2_B / ((|R| − b_A − b_B)^2 + eps^2)^2 + M_B b_A^2 / ((|R| − b_A)^2 + eps^2)^2),
+// both gaps positive under the opening test. `bound` adds this per cell pair.
 
 /** Node arrays of a built tree. A leaf covers perm[first, first + count); an inner node's children are nodes first ..
  * first + count - 1 (only non-empty octants). `open` is the distance from the centre of mass inside which the node is
@@ -121,8 +133,9 @@ export function buildGravityTree(x: Float64Array, y: Float64Array, z: Float64Arr
   return t
 }
 
-/** Bodies in tree order and their accumulators (x, y, z, mass, radius; ax, ay, az, bound), kept between calls. */
-export interface TreeWork {p: Float64Array[], q: Float64Array[]}
+/** Bodies in tree order and their accumulators (x, y, z, mass, radius; ax, ay, az, bound), and the field expansions
+ * of `symmetric` per node (10 numbers each), kept between calls. */
+export interface TreeWork {p: Float64Array[], q: Float64Array[], c?: Float64Array}
 
 export function treeWork(): TreeWork {return {p: [], q: []}}
 
@@ -135,11 +148,13 @@ export function treeWork(): TreeWork {return {p: [], q: []}}
  * monopole; otherwise the larger cell (by edge) is split, and two leaves sum their pairs exactly, each pair once with
  * equal and opposite forces (the summation of the all-pairs loop). A cell meets itself through its children.
  * With `bound`, adds to each body the error bound of the cells accepted for it (file header). Deterministic: the
- * order of every sum is fixed by the build.
+ * order of every sum is fixed by the build. `symmetric` (0.39): an accepted pair gives each cell the other's monopole
+ * field expanded to first order about its own centre of mass (file header), so the pair's forces are equal and opposite
+ * and momentum is conserved; the expansions are passed down the tree once at the end.
  */
 export function mutualAccelerations(t: GravityTree, x: Float64Array, y: Float64Array, z: Float64Array | null, m: Float64Array,
   r: Float64Array, G: number, soft2: number, ax: Float64Array, ay: Float64Array, az: Float64Array | null,
-  work: TreeWork, bound: Float64Array | null = null) {
+  work: TreeWork, bound: Float64Array | null = null, symmetric = false) {
   if (!t.nodes) return
   const {perm, mass, cx, cy, cz, open, rmax, bmax, b2, first, count, leaf, from, size, side} = t, n = size[0]
   if (!work.p[0] || work.p[0].length < n) {
@@ -197,10 +212,40 @@ export function mutualAccelerations(t: GravityTree, x: Float64Array, y: Float64A
       qx[a] += sx; qy[a] += sy
     }
   }
+  // Field expansions of `symmetric`, per node at 10 * node: C0 (x, y, z), then C1 (xx, xy, xz, yy, yz, zz), the bound.
+  const nodes = t.nodes
+  let C: Float64Array | null = null
+  if (symmetric) {
+    if (!work.c || work.c.length < 10 * nodes) work.c = new Float64Array(20 * nodes)
+    C = work.c
+    C.fill(0, 0, 10 * nodes)
+  }
+  // The accepted pair A, B of `symmetric`: B's monopole field about c_A into A's expansion and A's about c_B into B's.
+  function cellCell(A: number, B: number) {
+    const Rx = cx[B] - cx[A], Ry = cy[B] - cy[A], Rz = cz[B] - cz[A]
+    const R2 = Rx * Rx + Ry * Ry + Rz * Rz, e2 = R2 + soft2, i3 = 1 / (e2 * Math.sqrt(e2)), i5 = 3 * i3 / e2
+    const gx = Rx * i3, gy = Ry * i3, gz = Rz * i3
+    const jxx = i3 - Rx * Rx * i5, jxy = -Rx * Ry * i5, jxz = -Rx * Rz * i5, jyy = i3 - Ry * Ry * i5, jyz = -Ry * Rz * i5, jzz = i3 - Rz * Rz * i5
+    const a = 10 * A, b = 10 * B, ka = G * mass[B], kb = G * mass[A], c = C!
+    c[a] += ka * gx; c[a + 1] += ka * gy; c[a + 2] += ka * gz
+    c[a + 3] -= ka * jxx; c[a + 4] -= ka * jxy; c[a + 5] -= ka * jxz; c[a + 6] -= ka * jyy; c[a + 7] -= ka * jyz; c[a + 8] -= ka * jzz
+    c[b] -= kb * gx; c[b + 1] -= kb * gy; c[b + 2] -= kb * gz
+    c[b + 3] -= kb * jxx; c[b + 4] -= kb * jxy; c[b + 5] -= kb * jxz; c[b + 6] -= kb * jyy; c[b + 7] -= kb * jyz; c[b + 8] -= kb * jzz
+    if (withBound) {
+      const d = Math.sqrt(R2), ba = bmax[A], bb = bmax[B], both = d - ba - bb, nearA = d - ba, nearB = d - bb
+      const s2 = both * both + soft2, sa = nearA * nearA + soft2, sb = nearB * nearB + soft2
+      c[a + 9] += 3 * G * (b2[B] / (s2 * s2) + mass[B] * ba * ba / (sa * sa))
+      c[b + 9] += 3 * G * (b2[A] / (s2 * s2) + mass[A] * bb * bb / (sb * sb))
+    }
+  }
   function pair(A: number, B: number) {
     const dx = cx[A] - cx[B], dy = cy[A] - cy[B], dz = cz[A] - cz[B]
     const need = Math.max(open[B] + bmax[A] + rmax[A], open[A] + bmax[B] + rmax[B])
-    if (dx * dx + dy * dy + dz * dz > need * need) {cellBody(A, B); cellBody(B, A); return}
+    if (dx * dx + dy * dy + dz * dz > need * need) {
+      if (symmetric) cellCell(A, B)
+      else {cellBody(A, B); cellBody(B, A)}
+      return
+    }
     const la = leaf[A], lb = leaf[B]
     if (la && lb) direct(from[A], from[A] + size[A], from[B], from[B] + size[B], false)
     else if (!la && (lb || side[A] >= side[B])) for (let c = first[A], end = c + count[A]; c < end; c++) pair(c, B)
@@ -214,6 +259,32 @@ export function mutualAccelerations(t: GravityTree, x: Float64Array, y: Float64A
     }
   }
   self(0)
+  if (C) {
+    // Parents come before their children in node order: each child takes its parent's expansion shifted to its own
+    // centre of mass, and each leaf's bodies read theirs.
+    for (let node = 0; node < nodes; node++) {
+      const o = 10 * node
+      if (leaf[node]) {
+        const c0x = C[o], c0y = C[o + 1], c0z = C[o + 2], xx = C[o + 3], xy = C[o + 4], xz = C[o + 5], yy = C[o + 6], yz = C[o + 7], zz = C[o + 8]
+        const gx = cx[node], gy = cy[node], gz = cz[node], end = from[node] + size[node]
+        for (let a = from[node]; a < end; a++) {
+          const sx = px[a] - gx, sy = py[a] - gy, sz = pz[a] - gz
+          qx[a] += c0x + xx * sx + xy * sy + xz * sz
+          qy[a] += c0y + xy * sx + yy * sy + yz * sz
+          if (three) qz[a] += c0z + xz * sx + yz * sy + zz * sz
+          if (withBound) qb[a] += C[o + 9]
+        }
+        continue
+      }
+      for (let child = first[node], end = child + count[node]; child < end; child++) {
+        const k = 10 * child, sx = cx[child] - cx[node], sy = cy[child] - cy[node], sz = cz[child] - cz[node]
+        C[k] += C[o] + C[o + 3] * sx + C[o + 4] * sy + C[o + 5] * sz
+        C[k + 1] += C[o + 1] + C[o + 4] * sx + C[o + 6] * sy + C[o + 7] * sz
+        C[k + 2] += C[o + 2] + C[o + 5] * sx + C[o + 7] * sy + C[o + 8] * sz
+        for (let e = 3; e < 10; e++) C[k + e] += C[o + e]
+      }
+    }
+  }
   for (let c = 0; c < n; c++) {
     const i = perm[c]
     ax[i] += qx[c]; ay[i] += qy[c]
