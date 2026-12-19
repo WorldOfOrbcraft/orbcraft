@@ -271,6 +271,8 @@ withPrecision(projection, 2, () => drawRegions(ctx, projection, regions))
 
 绘制点、气泡、分区和共享边。连续帧复用区域画笔，静态底图与选中描边分开刷新。
 
+`createRegionPainter` 的 `detail` 给容差时，画笔在第一次用到时为细节层级排序。0.38 起排序用区域内核显著度的 TypeScript 版本（`content/significance`），数值与内核逐位相同，层级和首帧也相同，画笔因此不再带入区域 WASM（gzip 13.4 kB）。`createRegionPainter` 首屏 gzip 从 41.7 kB 降到 27.3 kB。构建时用 `rankRegionTopology` 算好的 `detail` 照旧可用。
+
 `projectMapPoints<T extends { position: LonLat; }>(projection: GeoProjection, points: readonly T[]): (T & { x: number; y: number; })[]`
 
 裁剪检查：没有被裁剪的视图画出来一样，只是更慢，生产构建也不提示。`cullingCases({projections, cameras, viewports, margins?, precisions?})` 按选择器给出的投影、相机和视口生成用例，`margins` 加上手势位图越出画布的边距，`precisions` 加上其他 d3 精度。`auditCulling(cases)` 对每个用例调用 `cullingState`，返回 `ok`、逐行结果和失败说明。用例也可以手写，例如平面框架期望 `'plane'`，每次调用都重新包一层 `stream` 的投影期望 `'off'` 和 `'own-stream'`。站点可以在测试里调用，也可以作为 `site.config.mjs` 的 `checks` 一项。
