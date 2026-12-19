@@ -759,6 +759,7 @@
     "prepack": "bun run build:lib",
     "test": "bun run build && bun run test:built",
     "test:built": "bun run test:unit && bun run test:browser",
+    "check:guides": "bun tools/check-guides.ts",
     "test:unit": "bun test --timeout 30000 ./tests/unit",
     "test:browser": "bun node_modules/@playwright/test/cli.js test tests/browser --workers=1",
     "compat": "bun run build:runtime && bun scripts/itowns-compat.mjs",

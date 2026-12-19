@@ -87,6 +87,8 @@ if (!flag('skip-gate')) {
   step('gate');
   sh('bun run check');
   sh('bun run build:lib');
+  // 0.33: the guides against the built package (docs/README.md and each entry's export list).
+  sh('bun run check:guides');
   sh('bun run test:unit');
   sh('bun node_modules/@playwright/test/cli.js test tests/browser/package.spec.ts --workers=1');
 }
