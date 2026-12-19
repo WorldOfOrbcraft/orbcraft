@@ -98,7 +98,7 @@
 
 [`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./procedural`](guides/world.md#procedural)
 
-[`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics)
+[`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics) · [`./physics/tide`](guides/world.md#physics-tide) · [`./physics/radiative-cooling`](guides/world.md#physics-radiative-cooling) · [`./physics/shock-plume`](guides/world.md#physics-shock-plume)
 
 [`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random)
 

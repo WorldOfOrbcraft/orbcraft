@@ -79,7 +79,7 @@ import {definition as berghaus} from './by-id/berghaus'
 import {definition as peirceQuincuncial} from './by-id/peirce-quincuncial'
 import {definition as gringortenQuincuncial} from './by-id/gringorten-quincuncial'
 
-export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds} from '../core/projection'
+export type {ProjectionDefinition, ProjectionFamily, ProjectionProperty, UnitBounds, InterruptedLayout, RawRows} from '../core/projection'
 export {registerProjection, registeredProjections, projectionDefinition, coreProjectionDefinitions, fitZoom, matchZoom} from '../core/projection'
 export * from '../core/projectionNames'
 export {measureUnitBounds, measuredBounds} from './bounds'

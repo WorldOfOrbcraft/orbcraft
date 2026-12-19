@@ -2,7 +2,7 @@ import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
 import {invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
-import {projectedRowPlan, type RowPlan} from './projectedRows'
+import {projectedRowPlan, REJECTED, type RowPlan} from './projectedRows'
 import {builtInViewCamera} from '../core/builtInViews'
 
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
@@ -66,6 +66,8 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
               visit((y * W + x) * 4, rowPoint)
               continue
             }
+            // 0.33: a pixel the plan knows invertPoint rejects (between the lobes of an interrupted map).
+            if (rowPoint[1] === REJECTED) continue
           } else {
             const p = projection.invert!(pixel)
             if (p && Number.isFinite(p[0]) && Math.abs(p[1]) < 89.99) {
