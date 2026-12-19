@@ -46,7 +46,9 @@ for (const spatial of [false, true]) test(`stepper equals chained advanceCollisi
 })
 
 test('kept fragments equal feeding survivors and fragments back, and compaction changes nothing', () => {
-  const options: CollisionOptions = {gravity: 4000, seed: 3, splitSpeed: 120, maxFragments: 6}
+  // Without the 0.36 fragment floor: fed-back fragments are plain bodies to advanceCollisions, while the stepper's carry
+  // their floors and part from them at the first re-shatter the floor holds back (tests/unit/sim-0360.spec.ts).
+  const options: CollisionOptions = {gravity: 4000, seed: 3, splitSpeed: 120, maxFragments: 6, minFragmentMass: 0}
   let chain = cloud(120, 5, true), nextId = 500, shatters = 0
   const stepper = createCollisionStepper(chain, {...options, firstFragmentId: nextId})
   for (let n = 0; n < 300; n++) {

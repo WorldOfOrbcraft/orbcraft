@@ -199,6 +199,17 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `createCollisionStepper` 在两次推进之间保留世界，`run(seconds, options)` 按子步推进整段时间。`watch` 监视成对天体的距离，默认在第一个结束于阈值内的子步后停下。一直待在阈值内的天体（例如洛希极限内的卫星）用 `watch.inside`：每个子步结束后把阈值内的所有对和子步长度交给回调，回调返回 `true` 才停，宿主可以在回调里逐子步累计潮汐损伤。`call: 'every'` 让回调在每个子步都被调用。把一段时间切成多次运行时，把上一次的 `clock` 作为下一次的 `from`，各次运行共用一个时钟，子步与每次只推进一个子步逐位相同。
 
+带 `passiveGravity: {every: K}` 时，`align` 让运行结束在周期边界上。0.36 起，被 `align` 切短的子步若让时钟舍入到 `seconds`，周期在这一步闭合。此前周期会留下最多 K − 1 份、每份约为区间 10⁻¹⁷ 的相位，由下一次运行的第一个子步闭合，周期边界因此比帧边界晚一个子步。
+
+步进器保留的碎片可能再被击碎。`minFragmentMass` 规定一次击碎能产生的最轻碎块，击碎会产生更轻的碎块时，这次接触不击碎：设了 `merge` 或由定标律决定时合并，否则反弹，事件带 `fragmentFloor`。带碎裂的 N 体程序都用最小碎块质量限制天体数（Chambers 2013, Icarus 224:43）。默认值 `'lineage'` 只检查有碎片参与的接触。碎片的下限是它所在那一支的第一次击碎（双方都不是碎片）中最轻碎块的质量，接触不能产生比两者中较大下限更轻的碎块。不是碎片的天体之间的接触从不检查，所以碎片不再被击碎的场景与 0.35 逐位相同。`advanceCollisions` 和轨迹预测不保留碎片，结果也不变。给定数值时，下限适用于所有击碎；`0` 关闭下限，恢复 0.35 的行为。存档保存 `stepper.floor(id)`，读档时通过 `sync(bodies, {floors})` 交回。
+
+```ts
+const stepper = createCollisionStepper(bodies, {gravity, merge: true}) // minFragmentMass: 'lineage'
+const run = stepper.run(2, {dt: 1 / 120})
+const held = run.impacts.filter(e => e.fragmentFloor !== undefined)
+const save = {bodies: stepper.bodies(), floors: Object.fromEntries(stepper.order().map(id => [id, stepper.floor(id)!]))}
+```
+
 ```ts
 const damage = new Map<number, number>()
 const run = stepper.run(seconds, {dt, from: clock, watch: {ids: moons, distance: rocheLimit, reuse: true,
