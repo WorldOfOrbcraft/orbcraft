@@ -4,6 +4,20 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.37.0
+
+本版处理模块粒度和包体积，处理的是站点实际构建里看到的三处浪费，公共导出名都不变。第一处是投影目录：打包器总是把一个模块整个放进一个块，只要页面某个后来的块读了全表，路由点名的几个选项就会把 79 个投影名称全部带上路由。第二处是 `orbcraftModules`：它只能按公开入口取整个闭包，路由只要其中 5 个文件也得收下 8 到 29 个。第三处是读内容包：读一个包就静态带入几何 WASM。下面的尺寸都是 gzip level 9。evo-neon 的数字取自其 `vite build --mode hosted` 的地图路由脚本（`ExplorerWorkspace` 的闭包减去首屏，不含应用数据文档，所以比该站 `perf:check` 的 73.5 KiB 小），构建在临时副本中进行，`@dajiaohuang/orbcraft` 换成本版的构建，未改动该仓库。测试见 `tests/unit/modularity-0370.spec.ts`。
+
+- **投影目录按条目拆分**（`./projections/catalog`）：每个选项单独成一个模块（`projections/choices/<id>`），名称也一样，每个投影的 `Label` 和 `Name` 放在 `core/names/<id>`。全表（`projectionNames`、`projectionLabels`、`projectionChoices`）、菜单分组（`projectionGroups`、`groupProjectionChoices`）和查找函数（`projectionGroupOf`、`projectionChoice`、`find`/`read`/`loadProjectionChoice`、`projectionReady`）分别在各自的模块里。原入口只做汇总，导出和对象都不变（`projectionNames[19] === mollweideName`）。`dist` 因此多出 158 个小文件。
+  - 最小消费者（`bun tools/perf/catalog-0370.ts [packageRoot]`，rolldown 打包，首屏字节）：路由用目录里的四个选项加 `loadProjectionChoice`，与站点自写的加载表对比。后来的块读 `projectionNames` 时，0.36 比自写表多 2,747 B，本版多 530 B；读 `projectionChoices` 时，0.36 多 4,849 B，本版多 557 B；没有后来的块时，两版分别多 445 B 和 407 B。
+  - evo-neon 地图路由（四个选项在路由上，`ProjectedMap` 在 PaleoMap 块里读 `projectionNames`）：自写表 40.52 KiB。用目录时，0.36 是 43.54 KiB（+3.02），本版是 41.06 KiB（+0.54）。剩下的差额是路由上的四个名称和查找函数。
+- **`orbcraftModules` 按名称取精确集合**（`./bundler`）：选择除子路径数组外也可以写成对象，`{'./adapters': true, '.': ['normalizeCamera', 'wrapLongitude', 'DEFAULT_ZOOM_LIMITS']}`。`true` 表示入口文件本身，名称表示定义该导出名的构建文件。名称沿构建文件之间的转出（`export … from`、先导入再导出、`export *`）追到定义处，所以库挪动函数后仍然指向正确的文件。新选项 `imports: false` 只取选中的文件，不取它们的导入。`except` 也接受对象。由外部包（d3）定义的名称不计入；入口没有导出的名称抛 RangeError。新增类型 `OrbcraftSelection`。数组写法和默认行为不变。
+  - evo-neon 的 `MAP_ROUTE_ORBCRAFT` 原是匹配五个构建文件的正则（`adapters`、`core/angles`、`core/projectionIds`、`core/types`、`core/projection`）。分别换成上面的写法（选出四个文件）和该路由实际导入的名称（`{'./adapters': ['fromLegacyView', 'updateLegacyView'], '.': ['normalizeCamera', 'visiblePointProjector', 'wrapLongitude', 'MERCATOR_LATITUDE_LIMIT']}`），构建出的地图路由都是 41.06 KiB，所有块的文件名（含哈希）与正则版逐一相同。换成闭包 `['./adapters', '.']` 则是 48.21 KiB（+7.15）。`core/projectionIds` 没有公开名称可以点到，但不放进这一组也不改变产物。
+- **不带几何内核读内容包**（`./content`）：新增 `parseContentPackAsync(input, options?)` 和 `validateContentPackAsync(pack, options?)`。它们给出的问题与同步版本相同，内容和顺序都一样，单测逐项对照有重叠、无重叠、`topology: false` 和没有区域层的包。只有在包里有区域层且 `topology` 不为 false 时，它们才用 `import()` 加载 `checkRegionTopology`，于是只含事件、声明、实体的包不会加载几何内核（35 kB base64 的 WASM，gzip 后 14.2 kB）。校验本身移到 `content/packCheck`，不作为导出，拓扑检查作为参数传入。同步的 `parseContentPack`、`validateContentPack` 仍然静态带入拓扑检查。
+  - rolldown 打包，首屏字节：`parseContentPack` 加 `indexChronoScale` 从 26,688 B 变为 26,626 B；`parseContentPackAsync` 加 `indexChronoScale` 为 6,025 B，连同按需块共 26,679 B。`tools/perf/entry-sizes.ts` 新增这两个探针。在它用 Bun 拆块的 `initialGzip` 下，异步版本为 6,997 B，同步版本 27,689 → 28,756 B。同步版本多出的 1 kB 来自 Bun：`./content` 的 `export *` 里有一个 `import()`，Bun 因此把 `regions` 拆成共享块，同步页面也要多加载这个块；rolldown 不这样拆。
+- **其他尺寸变化**（`entry-sizes` 的 `initialGzip`）：`./projections` 24,132 → 22,904 B；`./projections/catalog` 整个入口 7,232 → 7,280 B，`projectionChoices` 6,186 → 6,280 B（模块变多，模块之间的衔接代码随之增加）；`./content` 整个入口 91,351 → 92,970 B（原因同上，Bun 拆出了共享块）；`./bundler` 15,877 → 16,625 B（只在 Node 中运行）。
+- **未处理**：`tools/perf/entry-sizes.ts` 还显示，`createRegionPainter`（41.7 kB）和 `serveRegionRaster`（46.4 kB）静态带入区域 WASM（31.9 kB base64，gzip 后 13.4 kB）。这部分只用于给 `detail` 传容差、在首次使用时排序的情况。各站点传的都是构建时算好的 `detail`，用不到它。要去掉它，就得让按容差排序变成异步，改变首帧行为（测试也依赖同步排序），所以本版没有改，留作下一步。`roundingGuard`、`encodeRegionLayers`、`encodeDetailSet` 带的 WASM 只在构建时使用；`hillshadeGrid`、`analyzeDrainage`、`contourLines`、`topologyCheck` 带的 WASM 是这些函数本身的计算。
+
 ### 0.36.0
 
 本版修两处碰撞步进器的问题，都在 `./simulation/collisions`。一处是 Doomsday 在采用 0.34 一轮提出的需求：对齐的运行在末尾留下未闭合的周期。另一处是 0.34 以来已知的问题：默认 `splitSpeed` 下，步进器保留的碎片会不停地互相击碎。第一处修正改变触发舍入的帧的结果，这正是需求所要的。第二处只改变有碎片再次被击碎的场景，其余场景与 0.35 逐位相同。测试见 `tests/unit/sim-0360.spec.ts`。
