@@ -120,7 +120,7 @@
 
 ### [构建、站点与测量](guides/tools.md)
 
-[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps)
+[`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps) · [`./packs/stage-atlas`](guides/tools.md#packs-stage-atlas) · [`./packs/bundle-notices`](guides/tools.md#packs-bundle-notices)
 
 核对导出清单时，先运行 `rtk bun run build:lib`，再用 `rtk proxy node tools/check-guides.ts` 校验固定入口的运行时名称和类型声明。仅需同步带 `exports:start` 标记的名单时，执行 `rtk proxy node tools/check-guides.ts --write`，然后再次运行只读校验。使用 Node 24 与本仓库的开发依赖。独立投影与 CSS 通配入口另由包测试核验。
 

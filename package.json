@@ -19,6 +19,9 @@
     "LICENSE",
     "scripts/*.mjs",
     "scripts/phone-perf.d.mts",
+    "tools/packs/*.mjs",
+    "tools/packs/*.d.mts",
+    "tools/packs/licenses",
     "patches"
   ],
   "exports": {
@@ -738,6 +741,14 @@
       "types": "./dist/types/perf/steps.d.ts",
       "import": "./dist/perf-steps.js"
     },
+    "./packs/stage-atlas": {
+      "types": "./tools/packs/stage-atlas.d.mts",
+      "import": "./tools/packs/stage-atlas.mjs"
+    },
+    "./packs/bundle-notices": {
+      "types": "./tools/packs/bundle-notices.d.mts",
+      "import": "./tools/packs/bundle-notices.mjs"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {
@@ -871,6 +882,7 @@
     "orbcraft-compat": "scripts/itowns-compat.mjs",
     "orbcraft-assets": "scripts/assets.mjs",
     "orbcraft-phone-perf": "scripts/phone-perf.mjs",
-    "orbcraft-site": "scripts/site.mjs"
+    "orbcraft-site": "scripts/site.mjs",
+    "orbcraft-stage-atlas": "tools/packs/stage-atlas.mjs"
   }
 }

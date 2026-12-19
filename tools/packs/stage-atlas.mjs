@@ -1,11 +1,16 @@
+#!/usr/bin/env node
 /** Stage only the requested, redistributable packs. Keep the source evidence next to each manifest.
- * Does not prune a destination or traverse symbolic links. Each consumer supplies its own packs/ root. */
+ * Does not prune a destination or traverse symbolic links. Each consumer supplies its own packs/ root.
+ * Shipped in the package since 0.33 (`@dajiaohuang/orbcraft/packs/stage-atlas`, bin `orbcraft-stage-atlas`); the packs
+ * themselves are not. From a checkout the source defaults to its public/packs/; from the package pass `{packs}` (or
+ * `--packs <dir>`, or the ORBCRAFT_PACKS environment variable) naming a local packs root. */
 import {createHash} from 'node:crypto'
-import {existsSync,lstatSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {existsSync,lstatSync,mkdirSync,readdirSync,readFileSync,realpathSync,statSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-const packs = fileURLToPath(new URL('../../public/packs/',import.meta.url))
+/** The checkout's packs root, next to this script's repository; absent in the installed package. */
+export const checkoutPacks = fileURLToPath(new URL('../../public/packs/',import.meta.url))
 const groups = {
   solar:['solar/surfaces'],
   paleo:['paleo/epochs','paleo/messinian','paleo/paratethys','paleo/mediterranean','paleo/agassiz','paleo/megachad','paleo/bonneville','paleo/aral','paleo/juye','paleo/shelves','paleo/reference']
@@ -27,9 +32,14 @@ function claims(folder) {
 }
 
 const digest=data=>createHash('sha256').update(data).digest('hex')
-export function stageAtlasPacks(destination,...names) {
+export function stageAtlasPacks(destination,...args) {
+  const options=args.length&&typeof args.at(-1)==='object'&&args.at(-1)!==null?args.pop():{}
+  const names=args
   const root=resolve(destination)
   if(!names.length||names.some(name=>!Object.hasOwn(groups,name)))throw Error('Specify solar or paleo')
+  const packs=resolve(options.packs??(process.env.ORBCRAFT_PACKS||checkoutPacks))
+  if(!existsSync(packs)||!statSync(packs).isDirectory())
+    throw Error('No packs root at '+packs+'. The package ships the tool, not the packs: pass {packs} or --packs <dir> naming a local packs root')
   let files=0,bytes=0,copied=0,verified=0
   for(const group of new Set(names.flatMap(name=>groups[name]))) {
     const folder=join(packs,group), expected=claims(folder)
@@ -63,8 +73,14 @@ export function stageAtlasPacks(destination,...names) {
   return {files,bytes,copied,verified}
 }
 
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  const [, ,target,...groups]=process.argv
-  if(!target)throw Error('Usage: stage-atlas.mjs <packs-directory> solar|paleo [paleo]')
-  console.log(stageAtlasPacks(target,...groups))
+function isMain() {
+  if(!process.argv[1])return false
+  try{return realpathSync(resolve(process.argv[1]))===realpathSync(fileURLToPath(import.meta.url))}catch{return false}
+}
+if(isMain()) {
+  const args=process.argv.slice(2), at=args.indexOf('--packs')
+  const packsRoot=at>=0?args.splice(at,2)[1]:undefined
+  const [target,...names]=args
+  if(!target||at>=0&&!packsRoot)throw Error('Usage: stage-atlas.mjs <destination> solar|paleo [paleo] [--packs <packs-root>]')
+  console.log(stageAtlasPacks(target,...names,packsRoot?{packs:packsRoot}:{}))
 }

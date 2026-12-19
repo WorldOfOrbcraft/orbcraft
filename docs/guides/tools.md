@@ -163,6 +163,46 @@ console.log(median(frames))
 
 </details>
 
+<a id="packs-stage-atlas"></a>
+
+### `@dajiaohuang/orbcraft/packs/stage-atlas`
+
+只在 Node 中使用。把请求的资料包组（`solar`、`paleo`）连同来源证据复制到站点的 `packs/` 目录，先按清单核对文件和 SHA-256。不清理目标目录，不跟随符号链接。安装包只带工具，不带资料包：用 `{packs}`、命令行 `--packs <目录>` 或环境变量 `ORBCRAFT_PACKS` 指定本地资料包根目录。命令行入口是 `orbcraft-stage-atlas <目标目录> solar|paleo`。
+
+`stageAtlasPacks(destination: string, ...groups: [...AtlasPackGroup[], StageAtlasOptions] | AtlasPackGroup[]): StageAtlasResult`
+
+<!-- exports:start -->
+
+**运行时**
+
+`checkoutPacks`、`stageAtlasPacks`
+
+**仅类型**
+
+`AtlasPackGroup`、`StageAtlasOptions`、`StageAtlasResult`
+
+<!-- exports:end -->
+
+<a id="packs-bundle-notices"></a>
+
+### `@dajiaohuang/orbcraft/packs/bundle-notices`
+
+只在 Node 中使用。按 esbuild 元文件列出真正打进产物的依赖许可。Orbcraft 自己的许可只在开头出现一次，从 `node_modules` 引入的安装包不再重复列出。同一库同一版本的多份拷贝合并为一条，版本或许可文本不同时报错。
+
+`bundleNotices(metafile: NoticeMetafile, root?: string): string`
+
+<!-- exports:start -->
+
+**运行时**
+
+`bundleNotices`
+
+**仅类型**
+
+`NoticeMetafile`
+
+<!-- exports:end -->
+
 ## 专题与历史资料
 
 - [分块体积的比较口径](../bundle-0159.md)
