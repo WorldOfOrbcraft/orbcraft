@@ -1,5 +1,5 @@
 import type {GeoProjection} from 'd3-geo'
-import {visitProjectedPixels, visitProjectedRows, type RasterProjectionCache} from './projectedPixels'
+import {visitProjectedPixels, visitProjectedRows, type RasterProjectionCache, type PixelInverse} from './projectedPixels'
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import type {ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGridView} from '../core/elevationGrid'
@@ -152,6 +152,8 @@ export interface ElevationPaletteRequest {
    * such as `0.35 + 0.9 × shade`). Colours are clamped to 0–255 after.
    */
   shade?: ElevationGridView | ((longitude: number, latitude: number) => number)
+  /** 0.41: as `TerrainFrame.inverse` — pass `fastInverse` for the approximate pan-frame inverse. */
+  inverse?: PixelInverse
 }
 
 /** `writeShadedElevationColor` into a Uint8ClampedArray (0.30): the same operations on the same doubles, written as
