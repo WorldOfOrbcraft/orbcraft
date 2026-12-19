@@ -46,11 +46,14 @@ export function sphereGridGeometry(grid: Pick<ElevationGridView, 'width' | 'heig
   }
   const areaM2 = new Float64Array(width * height)
   let totalAreaM2 = 0
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const edge = !wrap && (x === 0 || x === width - 1) ? .5 : 1
-    const area = rowArea[y] * edge
-    areaM2[y * width + x] = area
-    totalAreaM2 += area
+  // 0.44: a row's cells share its area (the edge columns of a non-wrapping grid half of it), filled per row; the total
+  // still adds every cell in turn, as before, so it keeps its bits.
+  for (let y = 0; y < height; y++) {
+    const area = rowArea[y], edge = wrap ? area : area * .5, row = y * width
+    areaM2.fill(area, row, row + columns)
+    areaM2[row] = edge
+    if (!wrap) areaM2[row + width - 1] = edge
+    for (let x = 0; x < columns; x++) totalAreaM2 += x === 0 || x === width - 1 ? edge : area
   }
   return {width, height, columns, wrap, radiusM, west, lonStepDeg: dLon, latitude, areaM2, eastM, northM: radiusM * dLat * rad, totalAreaM2}
 }

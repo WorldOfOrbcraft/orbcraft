@@ -4,6 +4,52 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.44.0
+
+本版处理 0.43 留下的三件事：洼地填平和 D∞ 累积，旧的基准基线，以及仍把 WebAssembly 内核写进首屏的轻入口。D∞ 累积把排序和求和合成一遍，在 3601 × 1801 网格上从 204 降到 126 ms，`fillDepressions` 快约 7%，两者输出都与 0.43 逐位相同。`./gpu/planet-discs` 和 `./simulation/impact-rock` 的内核改为按需加载的分块，首屏 gzip 分别少 16.8 和 26.0 kB。`artifacts/perf/baseline.jsonl` 换成 0.43 的计时，结果散列不变。发版前检查可以选择连同站点构建一起运行。几处类型此前要求站点写 `as never` 或 `as any`，现在改成了泛型或新增的辅助函数。
+
+计时取自 Windows 10、Bun 1.4.4 的同一台机器，机器同时有其他负载，单次波动约 ±15%。水文的命令为 `bun tools/perf/hydrology-0430.ts --rounds 7`，“0.40”至“0.43”是对应版本的源码，每轮交替运行各版本，取中位数。每个结果都与 0.40 的结果逐值比较（`Object.is`），`fillDepressions` 比较接收者、出口、湖深和水位。“本机 Rust”与 0.43 相同，只计内核本身。尺寸来自 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9），比较对象是 0.43.0 的包。测试见 `tests/unit/hydrology-0440.spec.ts`、`kernel-lazy-0440.spec.ts` 和 `api-0440.spec.ts`。
+
+- **水文**（单位 ms）：
+
+  | 用例 | 规模 | 0.40 | 0.41 | 0.42 | 0.43 | 本版 | 本机 Rust |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `fillDepressions` | 1441 × 721 | 81.4 | 102.7 | 82.0 | 83.3 | 74.7 | — |
+  | `flowAccumulationDInf` | 1441 × 721 | 29.5 | 24.4 | 25.0 | 24.5 | 14.7 | 25.6 |
+  | `analyzeDrainage` | 1441 × 721 | 200.6 | 214.6 | 185.3 | 121.8 | 114.1 | — |
+  | `fillDepressions` | 3601 × 1801 | 655.6 | 763.7 | 512.3 | 532.6 | 498.1 | — |
+  | `flowAccumulationDInf` | 3601 × 1801 | 346.2 | 195.5 | 202.8 | 203.5 | 125.8 | 238.6 |
+  | `analyzeDrainage` | 3601 × 1801 | 1636.3 | 1420.8 | 1198.7 | 823.0 | 829.1 | — |
+
+  - D∞ 累积：内部函数 `accumulateDInfinityInPlace`（src/native/grid.ts）直接读两个 Int32Array 接收者，一次扫描数入度并检查接收者，然后按 Kahn 队列边出队边累加。每个节点收到的加数与原来按拓扑序求和时的次序相同，所以结果逐位相同。`flowAccumulationDInf` 和 `analyzeDrainage` 直接调用它。`accumulateDInfinity` 收到 Int32Array 接收者时也走这条路，先复制权重，输入不变。
+  - 洼地填平：种子按海洋、汇点、开放边界的次序在一个循环里放入，不再经过闭包。优先队列的堆数组从 1024 项起按需加倍，常驻的暂存内存从每节点 22 字节降到 10 字节。洪泛的主循环受内存访问限制（出队的位置在全球跳跃），堆出队约占三成时间。四叉堆、基数堆、日历队列等试验都没有稳定的收益，所以算法不变。
+  - `analyzeDrainage` 与 0.43 持平，差别在测量波动以内。
+- **内核按需加载**（`initialGzip`，字节）：
+
+  | 入口或探针 | 0.43 | 本版 |
+  | --- | --- | --- |
+  | `./gpu/planet-discs`（整个入口） | 94,176 | 77,345 |
+  | `./simulation/impact-rock`（整个入口） | 48,560 | 22,526 |
+  | `./simulation`（整个入口） | 97,511 | 97,549 |
+  | `./content`（整个入口） | 67,962 | 68,030 |
+  | `analyzeDrainage` | 5,766 | 5,892 |
+  | `illustrativeClimate` | 3,850 | 3,888 |
+
+  - `createDiscRelief`（[说明](guides/gpu.md)）和碎片场的烘焙（[说明](guides/dynamics.md)）在分块加载完成前走 TypeScript，结果逐位相同。大网格或大精灵的第一次调用会开始加载。新函数 `loadDiscReliefKernel`、`loadImpactRockKernel` 可以提前加载，`discReliefKernelLoaded`、`impactRockKernelLoaded` 报告加载状态。加载前 `impactRockKernelStats()` 返回全零。`nativeKernels` 中两个条目的 `loading` 改为 `'lazy'`。冷启动阈值移到 `src/native/cold.ts`，轻入口判断是否加载时不必导入内核。
+  - 0.43 中 `./simulation` 和 `./content` 多出的 0.4 至 0.6 kB 来自提速代码：`./content` 的增量全部在 content/search.ts（标签二分、倒排解码缓存、名次），`./simulation` 的增量在 native/grid.ts 的专用函数。去掉它们会损失速度，本版只合并了几处重复的错误构造和面积循环，收回十几个字节。本版的 D∞ 累积函数又给 `analyzeDrainage` 加了约 0.1 kB，`isLocalizedText` 给 `./content` 加了约 0.07 kB。
+- **基准基线**（[说明](guides/tools.md#perf-baseline)）：新脚本 `tools/perf/refresh-baseline.ts` 在独立进程中运行 `library.ts` 若干次（默认 3 次），取各次中位数的中位数。只有每次的名称、平台和结果散列都与基线一致时，`--write` 才写入。62 行计时已刷新，名称、散列和平台没有变化。0.29 以来变快的项目包括：建搜索索引 296 → 92 ms，1000 次查询 114 → 24.7 ms，时间索引 61 → 12.6 ms，int16 解码 1.0 → 0.15 ms。平移和缩放相机（1.23 → 2.30 ms）以及区域配方重放（2.75 → 4.14 ms）两项变慢。
+- **发版前检查可加构建**（[说明](guides/tools.md#release-preflight)）：`tools/sites/preflight.ts --build` 在每个站点的类型检查之后，在同一工作树中运行 `bun run build`。用 tarball 构建失败时，改用站点自己的依赖重跑，按 ok、breaks、failing、skipped 归类。breaks 和出错的构建会像类型检查一样阻止发版。`tools/release.ts` 默认不跑构建，加 `--preflight-build` 才运行。临时目录改用 `realpathSync.native` 展开，避免 Windows 短文件名使 Vite 算错 HTML 路径。用本分支的 tarball 对 28 个站点运行一次（并发 4，约 3 分钟）：28 个类型检查全部通过，26 个构建通过。evo-neon 需要本地 `data/`，traveller-atlas 需要先 `bun run fetch` 的缓存，这两个站点用自己原来的依赖也构建失败，归为 failing，不阻止发版。
+- **站点不再需要的类型转换**：
+  - `dissolveRegions` 和 `dissolveTopologyLayer` 对分组键使用泛型，`describe` 收到 `group` 返回的类型（[说明](guides/content.md)）。continent、megacity、nirn、rune-world 和 toril 的 scripts/build-map.ts 中 `groupName.get(group as never)` 可以去掉。
+  - `siteContext(config, root?)` 构造 `runSiteChecks` 交给检查器的上下文（[说明](guides/tools.md)），可以替代 glorantha-atlas tests/map-only.test.ts 中的 `checker.run({root} as never)`。
+  - `isLocalizedText(value)` 是本地化文本的类型守卫，可以替代 open-worlds-atlas src/app/pages/EntryPage.tsx 中的 `localized(... as any)`。
+  - 其余的 `validateContentPack(pack, {registry} as never)`（9 个站点）、`splitContentPack(..., {chunkOf: chunkOf as never})`（5 个站点）和 megacity 的坐标转换，在 0.43 上去掉后就能通过类型检查，不需要改库。这些改动已在各站点 HEAD 的副本上，用本版的构建验证。站点本身没有改动。
+- **限制**：
+  - 计时只在一台负载不稳定的 Windows 机器上测过，没有测其他引擎和设备。基线也是在这台机器上刷新的。
+  - 首次调用若在内核分块加载前就到了足够大的尺寸，会比 0.43 慢：TypeScript 坡度和碎片场烘焙在冷启动时比已编译的内核慢。需要第一帧就用内核的页面应先 await 加载函数。docs/disc-relief-native.md 和 docs/impact-rock-native.md 仍写着同步加载。
+  - `./simulation` 和 `./content` 在 0.43 中多出的体积没有收回。
+  - 类型转换的去除只在站点副本上验证过，站点仓库需要在升级时自行修改。nirn MapPage 中的 Picker 组合、megacity 测试中对 `decodeRecords` 的转换、open-worlds 的 grayshore 脚本和若干测试替身中的转换属于站点自身的写法，不对应库的类型缺口。
+
 ### 0.43.0
 
 本版把水文的 D8、D∞ 和拓扑排序与 Rust crate 重新对时后再提速，三者现在都快于同机编译的本机 crate，输出与 0.42 逐位相同。`analyzeDrainage` 只算一次拓扑序，在 3601 × 1801 网格上从 1148 降到 825 ms。`library.ts` 中最慢的查询项（1000 次搜索）从约 49.6 降到 28.2 ms，结果不变。`./content/hex` 和 `./terrain/martini` 改用 TypeScript 移植，不再带 WebAssembly 内核，首屏 gzip 分别少 13.7 和 13.2 kB。发版脚本新增打标签前的站点类型检查：0.42 移动 `fastInverse` 后 evo-neon 在打标签之后才报错，这类问题现在会在提交之前拦下。公共 API 没有变化。

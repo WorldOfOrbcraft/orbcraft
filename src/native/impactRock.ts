@@ -5,6 +5,7 @@
 // exactly as on the TypeScript path. docs/impact-rock-native.md has the split and the measurements.
 import binary from './impact_rockBinary'
 import {compiler, preferKernel, type KernelBackend} from './compute'
+import {IMPACT_ROCK_NATIVE_COLD_PIXELS} from './cold'
 
 interface ImpactRockExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory
@@ -15,12 +16,7 @@ interface ImpactRockExports extends WebAssembly.Exports {
 
 export type ImpactRockBackend = KernelBackend
 
-/**
- * Sprites of at least this many pixels compile the kernel on first use (side 128, a radius of about 51 px). Below it
- * a cold TypeScript bake finishes before the module would have compiled and tiered up (JSC breaks even near side
- * 121–162, V8 near 96). Once compiled, every size uses the kernel. docs/impact-rock-native.md has the measurements.
- */
-export const IMPACT_ROCK_NATIVE_COLD_PIXELS = 128 * 128
+export {IMPACT_ROCK_NATIVE_COLD_PIXELS}
 /** Linear memory above which the instance is dropped after a call (chunks keep it near 1 MiB at radius 220). */
 const RETAIN_BYTES = 32 * 1024 * 1024
 const NOISE_FLOATS = 87376

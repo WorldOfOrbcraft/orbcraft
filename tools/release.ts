@@ -3,7 +3,7 @@
  * release, verify, then upgrade every site repository through tools/sites/upgrade.ts.
  *
  *   bun tools/release.ts 0.32.0 [--no-sites] [--skip-gate] [--dry-run [--preflight]]
- *     [--allow-breaking] [--skip-preflight] [--sites-root D:/repo] [--sites-config .local/sites.json]
+ *     [--allow-breaking] [--skip-preflight] [--preflight-build] [--sites-root D:/repo] [--sites-config .local/sites.json]
  *
  * 0.43: before anything is committed or tagged, tools/sites/preflight.ts installs the packed
  * tarball into a scratch worktree of every site the upgrade would touch and runs its
@@ -35,7 +35,7 @@ const root = resolve(import.meta.dir, '..');
 const version = process.argv[2];
 const flag = (name: string) => process.argv.includes(`--${name}`);
 if (!version || !/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
-  console.error('usage: bun tools/release.ts <x.y.z> [--no-sites] [--skip-gate] [--dry-run [--preflight]] [--allow-breaking] [--skip-preflight]');
+  console.error('usage: bun tools/release.ts <x.y.z> [--no-sites] [--skip-gate] [--dry-run [--preflight]] [--allow-breaking] [--skip-preflight] [--preflight-build]');
   process.exit(2);
 }
 const dryRun = flag('dry-run');
@@ -52,7 +52,8 @@ function arg(name: string): string | undefined {
  */
 async function sitesPreflight(tgz: string): Promise<boolean> {
   const { config, root } = loadSites(sitesArgv);
-  const { blocking } = await preflight({ tarball: tgz, root, config });
+  // 0.44: the sites' builds only on request (--preflight-build); the typecheck alone by default.
+  const { blocking } = await preflight({ tarball: tgz, root, config, build: flag('preflight-build') });
   if (!blocking.length) return true;
   if (flag('allow-breaking')) {
     console.log(`--allow-breaking: going on although ${blocking.length} site(s) would break`);
