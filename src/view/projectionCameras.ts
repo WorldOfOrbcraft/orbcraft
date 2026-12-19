@@ -1,7 +1,8 @@
 import type {GeoProjection} from 'd3-geo'
 import {wrapLongitude} from '../core/angles'
-import {visiblePointProjector} from '../core/projection'
-import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type Viewport, type ZoomLimits} from '../core/types'
+import {projectionDefinition, visiblePointProjector} from '../core/projection'
+import {checkPrecision} from '../core/precision'
+import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type ProjectionId, type Viewport, type ZoomLimits} from '../core/types'
 import {fitTurned} from './mapCameras'
 import type {CameraModel} from './planeCamera'
 
@@ -20,6 +21,19 @@ export interface ProjectionCamerasOptions {
   pan?: 'rotate' | 'translate'
   /** The camera's latitudes. Default [-90, 90]. */
   latitudeRange?: readonly [number, number]
+  /**
+   * 0.35.0: d3's precision in pixels, set on every projection the model makes (after `make`, so it replaces the one
+   * `make` set; solar-clean set 0.3 in its own `make`). Absent: `make`'s own. 0 stops the resampling.
+   */
+  precision?: number
+  /**
+   * 0.35.0: fit the projection `make` returns to the whole sphere, `fitMargin` pixels clear of every side of the
+   * viewport (d3's `fitExtent` of `{type: 'Sphere'}`), and take that as the page's framing at zoom 0. It is measured
+   * once for each viewport size, as solar-clean did by hand; `make` then only has to make the projection (its rotation,
+   * clip angle and precision) and its own scale and translation are replaced by the fitted ones. Absent: `make`'s
+   * framing is used as it is. 0 fits to the edges.
+   */
+  fitMargin?: number
 }
 
 /** A camera model over a page's own projection: a `CameraModel`, and the camera of the page's own framing. */
@@ -28,8 +42,10 @@ export interface ProjectionCameraModel extends CameraModel {
   fitted(viewport: Viewport): Camera
 }
 
+const SPHERE = {type: 'Sphere'} as const
+
 /** What a page's projection is before the camera moves it, kept for the last viewport. */
-interface Base {key: string; scale: number; rotate: number[]; middle: [number, number] | null; rotates: boolean}
+interface Base {key: string; scale: number; translate: [number, number] | null; rotate: number[]; middle: [number, number] | null; rotates: boolean}
 
 /**
  * The camera model of a projection made by the page: `make(viewport)` returns a d3 projection framed as the page wants
@@ -42,13 +58,18 @@ interface Base {key: string; scale: number; rotate: number[]; middle: [number, n
  */
 export function projectionCameras(make: (viewport: Viewport) => GeoProjection, options: ProjectionCamerasOptions = {}): ProjectionCameraModel {
   const [south, north] = options.latitudeRange ?? [-90, 90]
+  const {precision, fitMargin} = options
+  if (precision !== undefined) checkPrecision(precision)
+  if (fitMargin !== undefined && !(fitMargin >= 0 && Number.isFinite(fitMargin))) throw new RangeError('fitMargin must be a finite number of pixels, 0 or more')
   let base: Base | null = null
   const baseOf = (viewport: Viewport): Base => {
     const key = viewport.width + 'x' + viewport.height
     if (base?.key === key) return base
-    const projection = make(viewport), rotates = options.pan ? options.pan === 'rotate' : (projection.clipAngle?.() ?? 0) > 0
+    const projection = make(viewport)
+    if (fitMargin !== undefined) projection.fitExtent([[fitMargin, fitMargin], [viewport.width - fitMargin, viewport.height - fitMargin]], SPHERE)
+    const rotates = options.pan ? options.pan === 'rotate' : (projection.clipAngle?.() ?? 0) > 0
     const middle = rotates ? null : projection.invert?.([viewport.width / 2, viewport.height / 2]) ?? null
-    return base = {key, scale: projection.scale(), rotate: projection.rotate(), rotates, middle: middle && Number.isFinite(middle[0]) && Number.isFinite(middle[1]) ? middle : [0, 0]}
+    return base = {key, scale: projection.scale(), translate: fitMargin === undefined ? null : projection.translate(), rotate: projection.rotate(), rotates, middle: middle && Number.isFinite(middle[0]) && Number.isFinite(middle[1]) ? middle : [0, 0]}
   }
   const normalize = (camera: Camera, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera => ({
     longitude: wrapLongitude(camera.longitude), latitude: Math.max(south, Math.min(north, camera.latitude)), zoom: Math.max(limits.min, Math.min(limits.max, camera.zoom)),
@@ -57,6 +78,8 @@ export function projectionCameras(make: (viewport: Viewport) => GeoProjection, o
   const project = (camera: Camera, viewport: Viewport): GeoProjection => {
     const b = baseOf(viewport), projection = make(viewport)
     projection.scale(b.scale * 2 ** camera.zoom)
+    if (b.translate) projection.translate(b.translate)
+    if (precision !== undefined) projection.precision(precision)
     if (b.rotates) projection.rotate([-camera.longitude, -camera.latitude, b.rotate[2] ?? 0])
     else {
       const at = projection([camera.longitude, camera.latitude]), [tx, ty] = projection.translate()
@@ -109,4 +132,38 @@ export function projectionCameras(make: (viewport: Viewport) => GeoProjection, o
     },
   }
   return model
+}
+
+/** 0.35.0: how `polarCameras` makes its hemisphere. */
+export interface PolarCamerasOptions extends Pick<ProjectionCamerasOptions, 'precision' | 'latitudeRange'> {
+  /**
+   * The map: an azimuthal projection of a registered id (its module, or `projectionChoice(...).load()`, has run) whose
+   * map of a hemisphere is a disc. Default `'stereographic'`.
+   */
+  projection?: ProjectionId
+  /** Pixels clear of the disc on every side of the viewport (`fitMargin`). Default 0. */
+  margin?: number
+  /** As `ProjectionCamerasOptions.pan`. Default `'translate'`: a drag slides the map, so the view stays on the pole's hemisphere. */
+  pan?: ProjectionCamerasOptions['pan']
+}
+
+/**
+ * 0.35.0 (solar-clean's polar views): the projection `id` turned to a pole and clipped to the hemisphere about it
+ * (d3's `rotate([0, ∓90, 0]).clipAngle(90)`): the north pole in the middle for `'north'`, the south pole for `'south'`.
+ * Not scaled or translated: pass it to `projectionCameras` with `fitMargin`, or use `polarCameras`.
+ * @throws when the projection is not registered
+ */
+export function polarProjection(pole: 'north' | 'south', id: ProjectionId = 'stereographic'): GeoProjection {
+  const definition = projectionDefinition(id)
+  if (!definition) throw new Error(`Unknown projection ${id}: register it first (its /projections module, or the catalogue choice's load())`)
+  return definition.create().rotate([0, pole === 'north' ? -90 : 90, 0]).clipAngle(90)
+}
+
+/**
+ * 0.35.0: the camera model of a hemisphere seen from a pole (`polarProjection`) fitted to the viewport: zoom 0 shows
+ * the disc whole, `fitted(viewport)` is that camera. A `projectionCameras` with `fitMargin`, `pan: 'translate'` and
+ * the `make` of the preset, which solar-clean wrote as `baseProjection` and `surfaceCameras`.
+ */
+export function polarCameras(pole: 'north' | 'south', options: PolarCamerasOptions = {}): ProjectionCameraModel {
+  return projectionCameras(() => polarProjection(pole, options.projection), {pan: options.pan ?? 'translate', fitMargin: options.margin ?? 0, precision: options.precision, latitudeRange: options.latitudeRange})
 }

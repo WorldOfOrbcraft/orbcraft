@@ -76,7 +76,7 @@ console.log(sun, moon, illuminated, lightingRange)
 
 <!-- exports:start -->
 
-<details><summary>展开 278 个导出名称</summary>
+<details><summary>展开 279 个导出名称</summary>
 
 **运行时**
 
@@ -124,9 +124,9 @@ console.log(sun, moon, illuminated, lightingRange)
 
 `vanDerGrinten3Label`、`vanDerGrinten3Name`、`vanDerGrintenLabel`、`vanDerGrintenName`、`vectorAngle`、`visiblePointProjector`、`wagner4Label`、`wagner4Name`、`wagner6Label`、`wagner6Name`
 
-`wagner7Label`、`wagner7Name`、`wagner8Label`、`wagner8Name`、`winkelTripelLabel`、`winkelTripelName`、`wrapAngle`、`wrapLongitude`、`wrapLongitudeTo`、`wrapSigned`
+`wagner7Label`、`wagner7Name`、`wagner8Label`、`wagner8Name`、`winkelTripelLabel`、`winkelTripelName`、`withPrecision`、`wrapAngle`、`wrapLongitude`、`wrapLongitudeTo`
 
-`zoomCamera`
+`wrapSigned`、`zoomCamera`
 
 **仅类型**
 
@@ -224,23 +224,35 @@ console.log(sun, moon, illuminated, lightingRange)
 
 `triaxialGeodesicCut(body: TriaxialBody, start: LonLat, azimuth: number): TriaxialGeodesicCut`
 
-<details><summary>展开 40 个导出名称</summary>
+<details><summary>展开 46 个导出名称</summary>
 
 **运行时**
 
-`centralAngle`、`Ellipsoid`、`finalBearing`、`geodesicCircle`、`geodesicPolygonArea`、`greatCircleLatitudeAt`、`greatCircleLongitudesAt`、`initialBearing`、`interpolateGreatCircle`、`polarCap`
+`centralAngle`、`Ellipsoid`、`finalBearing`、`geodesicCircle`、`geodesicLine`、`geodesicPath`、`geodesicPathLength`、`geodesicPolygonArea`、`greatCircleLatitudeAt`、`greatCircleLongitudesAt`
 
-`rhumbBearing`、`rhumbDestination`、`rhumbDistance`、`sphereArea`、`sphereBounds`、`sphereCentroid`、`sphereContains`、`sphereDestination`、`sphereDistance`、`sphereInsideBy`
+`initialBearing`、`interpolateGreatCircle`、`polarCap`、`rhumbBearing`、`rhumbDestination`、`rhumbDistance`、`sphereArea`、`sphereBounds`、`sphereCentroid`、`sphereContains`
 
-`sphereLength`、`sphereSignedDistance`、`triaxialGeodesicCut`、`triaxialGeodesicDirect`、`triaxialGeodesicInverse`、`WGS84`、`windForSphere`、`windPolygonForD3`、`wrapLongitude`
+`sphereDestination`、`sphereDistance`、`sphereInsideBy`、`sphereLength`、`sphereSignedDistance`、`triaxialGeodesicCut`、`triaxialGeodesicDirect`、`triaxialGeodesicInverse`、`WGS84`、`windForSphere`
+
+`windPolygonForD3`、`wrapLongitude`
 
 **仅类型**
 
-`EllipsoidShape`、`GeodesicDirect`、`GeodesicInverse`、`PolarCap`、`PolarCapOptions`、`PolarEdge`、`TriaxialBody`、`TriaxialGeodesicCut`、`TriaxialGeodesicDirect`、`TriaxialGeodesicInverse`
+`EllipsoidShape`、`GeodesicDirect`、`GeodesicInverse`、`GeodesicLeg`、`GeodesicLineOptions`、`GeodesicPath`、`PolarCap`、`PolarCapOptions`、`PolarEdge`、`TriaxialBody`
 
-`WindForSphereOptions`
+`TriaxialGeodesicCut`、`TriaxialGeodesicDirect`、`TriaxialGeodesicInverse`、`WindForSphereOptions`
 
 </details>
+
+0.35 起椭球上的多点路径有现成函数：`geodesicPath(ellipsoid, points)` 给出相邻点间每段测地线的长度（米）和两端方位，加上总长；`geodesicPathLength(ellipsoid, points)` 只要总长；`geodesicLine(ellipsoid, points, {step, maxParts})` 把每段按不超过 `step` 米（默认 50 000）切开，返回一条 `LineString`，球面地图画出的是椭球上的路径，不是两端之间的大圆（每段最多 `maxParts` 份，默认 512）。输入点原样保留，新切出的点经度在 [-180, 180]；跨日界线的段在球面上由 d3 画成短的那一边，平面上要先自行在日界线处切开。点不足两个时没有分段，总长为 0。坐标不是有限数或纬度超过 ±90° 时抛 RangeError。
+
+```ts
+import {Ellipsoid, WGS84, geodesicLine, geodesicPath} from '@dajiaohuang/orbcraft/geodesy'
+
+const wgs84 = new Ellipsoid(WGS84.a, WGS84.f)
+const {legs, total} = geodesicPath(wgs84, [[0, 0], [10, 20], [-170, 60]])
+const line = geodesicLine(wgs84, [[0, 0], [10, 20]], {step: 25_000})
+```
 
 <a id="geodesy-triaxial"></a>
 
@@ -356,7 +368,7 @@ console.log(sun, moon, illuminated, lightingRange)
 
 投影选择器使用的选项和目录。按需启用公式时参阅下方独立投影模块。
 
-<details><summary>展开 87 个导出名称</summary>
+<details><summary>展开 90 个导出名称</summary>
 
 **运行时**
 
@@ -364,25 +376,35 @@ console.log(sun, moon, illuminated, lightingRange)
 
 `bromleyChoice`、`collignonChoice`、`conicConformalChoice`、`conicEqualAreaChoice`、`conicEquidistantChoice`、`crasterParabolicChoice`、`eckert1Choice`、`eckert2Choice`、`eckert3Choice`、`eckert4Choice`
 
-`eckert5Choice`、`eckert6Choice`、`eisenlohrChoice`、`equalEarthChoice`、`equirectangularChoice`、`faheyChoice`、`foucautChoice`、`foucautSinusoidalChoice`、`gallPetersChoice`、`gallStereographicChoice`
+`eckert5Choice`、`eckert6Choice`、`eisenlohrChoice`、`equalEarthChoice`、`equirectangularChoice`、`faheyChoice`、`findProjectionChoice`、`foucautChoice`、`foucautSinusoidalChoice`、`gallPetersChoice`
 
-`ginzburg4Choice`、`ginzburg5Choice`、`ginzburg8Choice`、`gnomonicChoice`、`gringortenQuincuncialChoice`、`groupProjectionChoices`、`guyouChoice`、`hammerChoice`、`hillChoice`、`homolosineChoice`
+`gallStereographicChoice`、`ginzburg4Choice`、`ginzburg5Choice`、`ginzburg8Choice`、`gnomonicChoice`、`gringortenQuincuncialChoice`、`groupProjectionChoices`、`guyouChoice`、`hammerChoice`、`hillChoice`
 
-`hufnagelChoice`、`hyperellipticalChoice`、`interruptedBoggsChoice`、`interruptedHomolosineChoice`、`interruptedMollweideChoice`、`interruptedSinusoidalChoice`、`kavrayskiy7Choice`、`lagrangeChoice`、`lambertCylindricalEqualAreaChoice`、`larriveeChoice`
+`homolosineChoice`、`hufnagelChoice`、`hyperellipticalChoice`、`interruptedBoggsChoice`、`interruptedHomolosineChoice`、`interruptedMollweideChoice`、`interruptedSinusoidalChoice`、`kavrayskiy7Choice`、`lagrangeChoice`、`lambertCylindricalEqualAreaChoice`
 
-`laskowskiChoice`、`loximuthalChoice`、`mercatorChoice`、`millerChoice`、`mollweideChoice`、`mtFlatPolarParabolicChoice`、`mtFlatPolarQuarticChoice`、`mtFlatPolarSinusoidalChoice`、`naturalEarth2Choice`、`naturalEarthChoice`
+`larriveeChoice`、`laskowskiChoice`、`loadProjectionChoice`、`loximuthalChoice`、`mercatorChoice`、`millerChoice`、`mollweideChoice`、`mtFlatPolarParabolicChoice`、`mtFlatPolarQuarticChoice`、`mtFlatPolarSinusoidalChoice`
 
-`nellHammerChoice`、`orthographicChoice`、`pattersonChoice`、`peirceQuincuncialChoice`、`polyconicChoice`、`projectionChoice`、`projectionChoices`、`projectionGroupOf`、`projectionGroups`、`projectionReady`
+`naturalEarth2Choice`、`naturalEarthChoice`、`nellHammerChoice`、`orthographicChoice`、`pattersonChoice`、`peirceQuincuncialChoice`、`polyconicChoice`、`projectionChoice`、`projectionChoices`、`projectionGroupOf`
 
-`rectangularPolyconicChoice`、`robinsonChoice`、`satelliteChoice`、`sinusoidalChoice`、`stereographicChoice`、`timesChoice`、`transverseMercatorChoice`、`vanDerGrinten2Choice`、`vanDerGrinten3Choice`、`vanDerGrintenChoice`
+`projectionGroups`、`projectionReady`、`readProjectionChoice`、`rectangularPolyconicChoice`、`robinsonChoice`、`satelliteChoice`、`sinusoidalChoice`、`stereographicChoice`、`timesChoice`、`transverseMercatorChoice`
 
-`wagner4Choice`、`wagner6Choice`、`wagner7Choice`、`wagner8Choice`、`winkelTripelChoice`
+`vanDerGrinten2Choice`、`vanDerGrinten3Choice`、`vanDerGrintenChoice`、`wagner4Choice`、`wagner6Choice`、`wagner7Choice`、`wagner8Choice`、`winkelTripelChoice`
 
 **仅类型**
 
 `ProjectionChoice`、`ProjectionGroup`
 
 </details>
+
+0.35 起目录按 id 查找、读取和加载的函数都在这里。列表是页面自己的（`[equalEarthChoice, mollweideChoice, …]`），所以页面只带它点名的加载器。`findProjectionChoice(list, id)` 返回列表中的选项或 undefined；`readProjectionChoice(list, value, fallback?)` 读 URL 或存储里的值，找不到就取回退 id 的选项（默认列表第一项），列表为空或回退不在列表里时抛 RangeError；`loadProjectionChoice(list, id)` 对 `createProjection` 已认识的地图（核心地图或已注册的）立即完成，对列表里的加载其模块，对既不在列表也未注册的 id 拒绝。
+
+```ts
+import {equalEarthChoice, mollweideChoice, readProjectionChoice, loadProjectionChoice} from '@dajiaohuang/orbcraft/projections/catalog'
+
+const choices = [equalEarthChoice, mollweideChoice]
+const id = readProjectionChoice(choices, new URLSearchParams(location.search).get('map'), 'equal-earth').id
+await loadProjectionChoice(choices, id)
+```
 
 <a id="geodesy-obliquity"></a>
 
