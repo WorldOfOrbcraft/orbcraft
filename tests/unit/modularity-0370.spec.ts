@@ -149,11 +149,12 @@ describe('a content pack read without the geometry kernel', () => {
     await expect(parseContentPackAsync(null)).rejects.toBeInstanceOf(ContentPackError)
     await expect(parseContentPackAsync('{')).rejects.toBeInstanceOf(SyntaxError)
   })
-  test('the async checks reach no native kernel by static imports; the sync ones do', () => {
+  test('the async checks reach no native kernel by static imports; the sync ones reach its TypeScript port (0.41)', () => {
     const graph = readGraph()
     const native = (start: string) => [...reach(graph, start).seen].filter(path => path.startsWith('src/native/'))
     expect(native('src/content/packAsync.ts')).toEqual([])
-    expect(native('src/content/pack.ts')).toContain('src/native/geometryBinary.ts')
+    expect(native('src/content/pack.ts')).toContain('src/native/geometry.ts')
+    expect(native('src/content/pack.ts').filter(path => path.endsWith('Binary.ts'))).toEqual([])
     expect(graph.get('src/content/packAsync.ts')!.lazy).toContain('src/content/regions.ts')
   })
 })

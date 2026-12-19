@@ -5,7 +5,8 @@ import {join} from 'node:path'
 import {geoIdentity, type GeoProjection} from 'd3-geo'
 import {mulberry32} from '../fixtures/random'
 import {installPath2D, recordingContext, testContext} from '../fixtures/canvas'
-import {arcKernel} from '../../src/native/regions'
+import {batch} from '../../src/native/compute'
+import regionsBinary from '../../src/native/regionsBinary'
 import {arcSignificance} from '../../src/content/significance'
 import {rankTopologyWith} from '../../src/content/detailRank'
 import {rankRegionTopology} from '../../src/content/simplify'
@@ -17,6 +18,12 @@ import type {RegionLayer} from '../../src/content/types'
 // 0.38 (docs/releases.md 0.38.0): the region painter and the region raster server rank levels of detail given as
 // tolerances with the TypeScript port of the regions kernel's significance, so they no longer load the kernel. The
 // port must give the kernel's values bit for bit, hence the same ranks and the same first frame.
+// 0.41: the library no longer runs the regions kernel (rankRegionTopology uses this significance), so the reference is the crate.
+const regionRun = batch(regionsBinary)
+const arcKernel = (arcs: readonly Float64Array[]) => regionRun(0, 2 + arcs.reduce((n, a) => n + a.length, 0) + arcs.length, data => {
+  let at = 2
+  for (const arc of arcs) {data[at++] = arc.length >> 1; data.set(arc, at); at += arc.length}
+})
 
 let restore = () => {}
 beforeAll(() => {restore = installPath2D()})
@@ -115,8 +122,13 @@ test('the painter and the raster server no longer reach the regions kernel', asy
     await Bun.write(entry, `export {${name}} from '${join(root, file).replace(/\\/g, '/')}'\n`)
     const out = await Bun.build({entrypoints: [entry], minify: true, target: 'browser', external: ['d3-geo', 'd3-geo-projection'], define: {'process.env.NODE_ENV': '"production"'}})
     const code = await out.outputs[0].text()
-    // The ranking with the kernel keeps it: the probe of the marker is sound.
-    expect(code.includes(marker)).toBe(name === 'rankRegionTopology')
+    // Since 0.41 the ranking does not keep it either (it ranks with arcSignificance).
+    expect(code.includes(marker)).toBe(false)
   }
+  // The probe of the marker is sound: a bundle of the kernel module holds it.
+  const entry = join(dir, 'binary.ts')
+  await Bun.write(entry, `export {default} from '${join(root, 'src/native/regionsBinary.ts').replace(/\\/g, '/')}'\n`)
+  const out = await Bun.build({entrypoints: [entry], minify: true, target: 'browser'})
+  expect((await out.outputs[0].text()).includes(marker)).toBe(true)
   rmSync(dir, {recursive: true, force: true})
 })

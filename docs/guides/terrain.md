@@ -125,6 +125,8 @@ try {
 
 `nearestTerrainEpoch(frames, 'scotese', yearsBP)` 在同一系列里取年代最近的一帧，距离相同取较年轻者，超出该系列的年代范围或系列不存在时返回 `undefined`。`terrainBracket(7.5e6, [0, 5e6, 10e6])` 返回 `[5000000, 10000000, 0.5]`，供自己做混合的调用方使用，`terrainCells` 按这个比例在两张网格间取像元平均。共享样例里的帧不应混合。
 
+0.41 起 `terrainCells` 只用 TypeScript 计算，最后一个参数 `backend` 保留但不再起作用。结果与 epoch 内核逐位相同，400 组随机网格的对照见 `tests/unit/native-ports-0410.spec.ts`。热身后 1441 × 721 网格约 3.0 ms，内核约 3.4 ms；带冰盖的 3601 × 1801 网格分别约 32 ms 和 99 ms。只引入 `terrainCells` 时 gzip 约 0.4 kB，`paintTerrainEpoch` 仍按网格大小使用内核。
+
 盆地降水位用 `./terrain/basins`。它把封闭水域按种子和门线分成互相独立的水面，再逐个计算面积、体积和露出面积。
 
 ```ts
@@ -184,7 +186,7 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? fastInverse : 'e
 
 `renderTerrain`、`paintSurfaceLayers` 和 `visitProjectedPixels` 都读这个字段。近似只用在行计划的快速区间内，轮廓边缘仍做完整的往返检查。没有行计划的投影始终走精确路径，除非宿主为它注册了[自己的行逆变换](#custom-row-inverse)。
 
-- **按需引用**：0.41 起近似路径是单独的模块，只有写出 `fastInverse` 的包才带上它。只用 `'exact'` 的包比 0.40 小约 0.5 kB（`renderTerrain` 首屏 gzip）。字符串 `'fast'` 仍然可用，但要先调用一次 `registerFastInverse(fastInverse)`。未注册时按精确路径绘制，开发构建会提示一次。0.41 试过用 `import()` 懒加载，但 Bun 和 Vite 为动态导入注入的预加载辅助代码比省下的还大，所以没有采用。
+- **按需引用**：0.41 起近似路径是单独的模块，只有写出 `fastInverse` 的包才带上它。只用 `'exact'` 的包比 0.40 小约 0.4 kB（`renderTerrain` 首屏 gzip 50,637 → 50,205 B）。字符串 `'fast'` 仍然可用，但要先调用一次 `registerFastInverse(fastInverse)`。未注册时按精确路径绘制，开发构建会提示一次。0.41 试过用 `import()` 懒加载，但 Bun 和 Vite 为动态导入注入的预加载辅助代码比省下的还大，所以没有采用。
 - **做法**：先把每个像素的原始逆变换写成单位向量，再用矩阵乘法完成相机旋转。伪圆柱投影的 cos λ、sin λ 沿行递推，每 32 个像素重新取值。方位投影的 sin c / r 和 cos c 用代数式求，方位等距投影除外，仍调用 sin 和 cos。最后由查表的 atan2 取出经纬度，纬度用 atan2(Z, √(X² + Y²))，靠近极点时比 asin Z 稳定。
 - **查表 atan2**：表格有 65 项，取最近的结点 c = i / 64，再用 atan c 加上 d − d³/3 + d⁵/5，其中 d = (t − c) / (1 + t c)，|d| ≤ 1/128。截断误差小于 |d|⁷/7 ≈ 2.5×10⁻¹⁶。在 400 万组参数上，它与 `Math.atan2` 最多差 4.4×10⁻¹⁶ rad。
 - **误差界**：相对 `'exact'`，纬度、经度和地面距离都在 10⁻⁹° 以内，经同一投影正算回屏幕后的位移在 10⁻⁸ px 以内。`tests/unit/raster-inverse-0400.spec.ts` 用 12 种投影和 12 个相机检查这些界，被访问的像素集合必须相同。
@@ -298,7 +300,7 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 <!-- exports:start -->
 
-<details><summary>展开 95 个导出名称</summary>
+<details><summary>展开 103 个导出名称</summary>
 
 **运行时**
 
@@ -306,25 +308,25 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 `coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`、`detailLandPalette`
 
-`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`greenLawAmplitude`
+`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`fastInverse`、`floodFill`、`fusedHeight`、`generateTerrain`
 
-`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`、`packHillshade`
+`greenLawAmplitude`、`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`
 
-`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`
+`packHillshade`、`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerRowInverse`、`registerTerrainGenerator`、`reliefPalette`
 
-`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`
+`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`
 
-`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`
+`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`
 
-`writeShadedElevationColor`
+`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 
-`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`、`GridRegion`
+`BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`CustomRowPlan`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`
 
-`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`
+`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowInverseFactory`、`RowRun`
 
-`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 
@@ -588,9 +590,11 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 由种子生成示意高程网格。适合演示和测试，计算结果不具备测绘精度。
 
+0.41 起生成器是 production 内核 `generate` 的 TypeScript 移植，高程与内核逐位相同，见 `tests/unit/value-noise-0410.spec.ts`。入口 gzip 从 14.6 kB 降到 0.8 kB。768 段网格热身后约 38 ms，内核约 29 ms。新导出的 `valueNoiseHeight(x, y, z, seed)` 返回单位向量 (x, y, z) 处的高程，单位为米。
+
 **运行时**
 
-`valueNoiseGenerator`、`valueNoiseTerrain`
+`valueNoiseGenerator`、`valueNoiseHeight`、`valueNoiseTerrain`
 
 **仅类型**
 
@@ -601,6 +605,8 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 ### `@dajiaohuang/orbcraft/native`
 
 探查 WebAssembly 支持、选择内核或按 URL 编译模块。需要实际执行和对照计算后才能判断目标设备上的可用性及收益。
+
+`nativeKernels` 的 `fallback` 写明每个内核在哪些函数里已换成 TypeScript。0.41 起 `terrainCells`、`valueNoiseTerrain`、水文网格（`analyzeDrainage` 等）、区域吸附与相交、显著度与弧编码都不再加载 WebAssembly。对应的 crate 保留为对照基准。
 
 <!-- exports:start -->
 

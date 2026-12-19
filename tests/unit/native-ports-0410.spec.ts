@@ -105,7 +105,8 @@ test('libm atan2 and hypot are the kernels\' functions', () => {
 })
 
 // --- regions.rs: significance and arc encoding ---
-import {arcKernel} from '../../src/native/regions'
+import {encodeArcs} from '../../src/native/regions'
+import {arcSignificance} from '../../src/content/significance'
 import regionsBinary from '../../src/native/regionsBinary'
 
 const regionRun = batch(regionsBinary)
@@ -135,9 +136,9 @@ test('arc significance and encoding give the regions kernel\'s output on random 
       if (n > 3 && random() < .4) {arc[2 * n - 2] = arc[0]; arc[2 * n - 1] = arc[1]}
       return arc
     })
-    if (!sameBits(arcKernel(arcs), crateArcs(arcs))) failures.push(`significance round ${round}`)
+    if (!sameBits(arcSignificance(arcs), crateArcs(arcs))) failures.push(`significance round ${round}`)
     for (const scale of [1, 1e3, 1e6, 1e12, 2 ** 40]) for (const exact of [false, true])
-      if (!sameBits(arcKernel(arcs, scale, exact), crateArcs(arcs, scale, exact))) failures.push(`encode ${scale} ${exact} round ${round}`)
+      if (!sameBits(encodeArcs(arcs, scale, exact), crateArcs(arcs, scale, exact))) failures.push(`encode ${scale} ${exact} round ${round}`)
   }
   expect(failures).toEqual([])
 })

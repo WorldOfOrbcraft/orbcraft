@@ -1,19 +1,12 @@
-// native/compute/regions.rs ported to TypeScript (0.41): Douglas–Peucker significance and the arc encoding, so
-// `roundingGuard`, simplification and encoding no longer carry the kernel. The operations run in the kernel's order
+// The arc encoding of native/compute/regions.rs ported to TypeScript (0.41), so `roundingGuard` and the region encoders
+// no longer carry the kernel (its other operation, significance, is content/significance's `arcSignificance`, 0.38). The operations run in the kernel's order
 // and its integer arithmetic is kept (i64 with saturating casts and wrapping deltas, through BigInt where a value
 // leaves the doubles' exact integers), so the output is the kernel's; tests/unit/native-ports-0410 compares them.
 
-/** All arcs in one pass: with `scale`, their encoded bytes and then the kept-vertex mask; without, the squared
- * significance of every vertex. */
-export function arcKernel(arcs:readonly Float64Array[],scale=0,exact=false):Float64Array {
+/** All arcs in one pass, as the kernel's op 1: their encoded bytes, then the kept-vertex mask (1 or 0 per vertex). */
+export function encodeArcs(arcs:readonly Float64Array[],scale:number,exact=false):Float64Array {
   let vertices=0
   for(const arc of arcs) vertices+=arc.length>>1
-  if (!scale) {
-    const sig=new Float64Array(vertices)
-    let at=0
-    for(const arc of arcs) {significance(arc,sig.subarray(at,at+=arc.length>>1))}
-    return sig
-  }
   const mask=new Uint8Array(vertices).fill(1), out=new Bytes(4*vertices+16)
   let at=0
   for(const arc of arcs) {encode(arc,scale,exact,out,mask.subarray(at,at+=arc.length>>1))}
@@ -30,44 +23,6 @@ class Bytes {
   push(v:number) {
     if (this.n===this.a.length) {const a=new Float64Array(2*this.n); a.set(this.a); this.a=a}
     this.a[this.n++]=v
-  }
-}
-
-// Squared Douglas-Peucker significance, capped by each ancestor split.
-function significance(xy:Float64Array,sig:Float64Array) {
-  const n=xy.length>>1
-  if (!n) return
-  sig[0]=Infinity
-  sig[n-1]=Infinity
-  if (n<3) return
-  const stack=[0,n-1,Infinity]
-  while (stack.length) {
-    const cap=stack.pop()!, j=stack.pop()!, i=stack.pop()!
-    const ax=xy[2*i], ay=xy[2*i+1], dx=xy[2*j]-ax, dy=xy[2*j+1]-ay, l=dx*dx+dy*dy
-    let best=i+1, far=0
-    for(let k=i+1;k<j;k++) {
-      const px=xy[2*k]-ax, py=xy[2*k+1]-ay, along=px*dx+py*dy
-      let d:number
-      if (along<=0) d=px*px+py*py
-      else if (along>=l) {const ex=px-dx, ey=py-dy; d=ex*ex+ey*ey}
-      else {const cross=px*dy-py*dx; d=cross*cross/l}
-      if (d>far) {far=d; best=k}
-    }
-    if (far<=0) continue
-    const v=far<cap?far:cap
-    sig[best]=v
-    if (best-i>1) stack.push(i,best,v)
-    if (j-best>1) stack.push(best,j,v)
-  }
-  if (xy[0]===xy[2*n-2]&&xy[1]===xy[2*n-1]) {
-    let a=0, b=0
-    for(let k=1;k<n-1;k++) {
-      const s=sig[k]
-      if (a===0||s>sig[a]) {b=a; a=k}
-      else if (b===0||s>sig[b]) b=k
-    }
-    sig[a]=Infinity
-    sig[b]=Infinity
   }
 }
 
