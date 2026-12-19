@@ -120,11 +120,13 @@ const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
 
 0.32 起，`runSmoke` 每次截图（含基线对照）前先等渲染稳定：字体和文档图片加载完，然后每隔几帧截一次，直到连续两次逐字节相同。画布和 WebGL 的帧在 DOM 里看不到，所以直接比较像素。`settle: {timeoutMs, frames}` 调整最长等待（默认 2000 ms）和两次截图之间的帧数（默认 2）。始终不静止的页面（例如持续旋转的地球）到时照常截图，并记入该页结果的 `unsettled`，不算问题。`settle: false` 回到 0.31 的立即截图。
 
+0.44 起导出 `siteContext(config, root?)`，它构造的就是 `runSiteChecks` 交给检查器的上下文：`root`、输出目录、是否已构建、按需列出的输出文件，以及读取站点文件的函数。单独测试某个检查器时，在样例目录上调用 `checker.run(siteContext(config, dir))`，不必把部分对象强转成 `SiteContext`。
+
 `compileVercelSource(source: string): CompiledSource`
 
 <!-- exports:start -->
 
-<details><summary>展开 169 个导出名称</summary>
+<details><summary>展开 170 个导出名称</summary>
 
 **运行时**
 
@@ -142,9 +144,9 @@ const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
 
 `reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`、`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`
 
-`settledScreenshot`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`
+`settledScreenshot`、`siteConfigFiles`、`siteContext`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`
 
-`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
+`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
 
 **仅类型**
 

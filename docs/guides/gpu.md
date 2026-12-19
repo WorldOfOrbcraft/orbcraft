@@ -146,25 +146,27 @@ if (discs) {
 
 用 `createDiscRelief({width, height, samples, radiusM})` 把北端在上的全球 2∶1 格心高程转换为东西和南北坡度，赋给 `PlanetDisc.relief`。输入的高度和半径都以米为单位。只有需要把海床画成水平水面时才传 `waterLevelM`。颜色和坡度可独立换档，光源移动时无需重算。
 
+0.44 起坡度内核（disc_relief.rs，约 17 kB gzip）放在单独的分块里按需加载，`./gpu/planet-discs` 的首屏不再带它。分块加载完成前，`createDiscRelief` 用 TypeScript 计算，结果逐字节相同。大网格的第一次调用会开始加载。若想第一张坡度图就用内核，先 `await loadDiscReliefKernel()` 一次。`discReliefKernelLoaded()` 报告分块是否已加载。
+
 观测图经校验且整层不透明时，才传 `opaqueSurface`。科学视图需避免无图时补画程序地貌，可用 `requireSurfaceImage`，并检查 `skippedSurfaces`。
 
 有并行编译扩展时，传入 `{deferCompile: true}` 可先用 `drawPlanetCanvas` 显示。每帧继续调用 `render`，当它返回 `false` 时只显示 Canvas 这一帧。`status()` 区分编译中、可绘制、失败、上下文丢失与释放。
 
 <!-- exports:start -->
 
-<details><summary>展开 73 个导出名称</summary>
+<details><summary>展开 75 个导出名称</summary>
 
 **运行时**
 
 `BASALT_COOLING`、`DISC_BED_RELIEF`、`POINT_LIGHT_CAPACITY`、`SHAKE_LOG_SCALE`、`STEFAN_BOLTZMANN`、`addPointIrradiance`、`bodyTidalFigure`、`buildDiscBed`、`checkDiscWaterMask`、`clearPlanetCanvasCaches`
 
-`createDiscBed`、`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`createPointLights`、`discBedLevel`、`discBedMetres`、`discNoiseSeed`、`drawPlanetCanvas`
+`createDiscBed`、`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`createPointLights`、`discBedLevel`、`discBedMetres`、`discNoiseSeed`、`discReliefKernelLoaded`
 
-`eclipseVisibility`、`equilibriumElongation`、`isViewTide`、`locateOnPlanetDisc`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`、`planetCanvasStats`、`planetDiscFrame`
+`drawPlanetCanvas`、`eclipseVisibility`、`equilibriumElongation`、`isViewTide`、`loadDiscReliefKernel`、`locateOnPlanetDisc`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`
 
-`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`、`projectOnPlanetDisc`、`prolateTide`、`radiativeCooling`、`sampleDiscBed`、`tidalFrame`、`tidalMatrices`、`tidalMatricesOnPlanetDisc`
+`planetCanvasStats`、`planetDiscFrame`、`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`、`projectOnPlanetDisc`、`prolateTide`、`radiativeCooling`、`sampleDiscBed`、`tidalFrame`
 
-`viewToBodyOnPlanetDisc`
+`tidalMatrices`、`tidalMatricesOnPlanetDisc`、`viewToBodyOnPlanetDisc`
 
 **仅类型**
 
