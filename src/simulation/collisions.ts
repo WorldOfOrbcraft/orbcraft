@@ -26,6 +26,11 @@
 // 0.32 (Doomsday library needs of the 0.31 round): `run` stops when a watched pair comes within a distance, the cycle
 // carries a digest of the state it belongs to (a cycle saved with other bodies is not resumed), and `align` does
 // nothing without a passive-passive pair.
+// 0.33 (Doomsday library needs of the 0.32 round): the watch skips the pairs that cannot have reached their limit since
+// they were last measured (a displacement bound, exact at substep ends), `maxDistance` defers the limit function to
+// the pairs that come within it, `reuse` keeps a watch from one run to the next, `passive` lets `ids` watch passive
+// bodies, `CollisionRun.lastDt` gives the length of the last substep, and the cycle digest reads −0 as 0 (as a JSON
+// round trip does).
 import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
@@ -1094,6 +1099,16 @@ export interface CollisionRunOptions {
  * the pair has left. Only substep ends are tested: a pass in and out within one substep is not seen, so keep `dt`
  * short against the pair's approach time. Watching never changes the simulation. Pairs naming a body that is no
  * longer live (merged, shattered, removed) are skipped.
+ *
+ * Cost (0.33): a pair is measured again only when it may have reached its limit. After each substep every watched
+ * body adds the straight distance from its previous substep end to its path length, and a pair whose last measured
+ * gap (distance minus limit) still exceeds the path both bodies have covered since is skipped: by the triangle
+ * inequality its centres cannot be within the limit. The skip is exact at substep ends (a small relative margin
+ * covers rounding), so the stop, `watched` and the function calls are those of measuring every pair every substep.
+ * The pair list is rebuilt after a substep with contacts (bodies merged, broke or appeared), and the path sums are
+ * restarted every 2²⁰ substeps so their rounding stays inside the margin. A watch is set up per run, O(pairs) and one
+ * `distance` call per pair, unless `reuse` keeps it for the next run; then each substep costs O(watched bodies +
+ * pairs) of arithmetic, with no allocation once the arrays have grown and the square root only for the pairs measured.
  */
 export interface CollisionWatch {
   /** Id pairs to watch. */
@@ -1106,6 +1121,32 @@ export interface CollisionWatch {
    * for example). A non-finite or negative answer leaves the pair unwatched.
    */
   distance: number | ((a: OrbitalBody, b: OrbitalBody) => number)
+  /**
+   * With a `distance` function: an upper bound of every limit it returns, L (0.33). A pair is then not handed to the
+   * function until its centres come within this bound, so far pairs cost no call; a limit above the bound is a
+   * RangeError. Without it (default) each pair's limit is computed at the end of the run's first substep, as in 0.32.
+   */
+  maxDistance?: number
+  /** With `ids`: also watch each listed body against the live passive bodies (0.33). Default false. */
+  passive?: boolean
+  /**
+   * Keep this watch for the next run (0.33). Passing the same object again to the stepper's next `run`, with nothing
+   * synced, set, appended, removed or advanced in between, continues it: limits already asked are kept (asked again
+   * only when a mass or radius changes, as within one run) and pairs far from their limits are not measured again. So
+   * a host that runs one substep at a time pays the setup and the `distance` calls once, not per run. Do not change
+   * the object between runs; pass a new one to change the watch. Any other run, or another object, starts afresh.
+   * Default false: each run sets the watch up again and asks every limit again, as in 0.32.
+   */
+  reuse?: boolean
+}
+
+/** Step-end test of a watch; `changed`: the substep had contacts. */
+type Watcher = (changed: boolean) => CollisionWatchHit | undefined
+/** Per-pair and per-slot arrays of a watch (0.33). */
+interface WatchScratch {
+  pi: Int32Array, pj: Int32Array, limits: Float64Array, gap: Float64Array, fromI: Float64Array, fromJ: Float64Array
+  ida: Float64Array, idb: Float64Array, ma: Float64Array, ra: Float64Array, mb: Float64Array, rb: Float64Array
+  path: Float64Array, px: Float64Array, py: Float64Array, pz: Float64Array, movers: Int32Array, on: Uint8Array
 }
 
 /** The pair that ended a run with `watch` (0.32): the one deepest inside its limit (smallest distance over limit). */
@@ -1138,6 +1179,11 @@ export interface CollisionRun {
   stopped: 'done' | 'maxSteps' | 'impact' | 'watch' | 'stalled'
   /** With `watch`: the pair that stopped the run, also when the stop fell on the last substep (0.32). */
   watched?: CollisionWatchHit
+  /**
+   * Length of the run's last substep, s; 0 when no substep ran (0.33). After `stopped: 'watch'` it is the substep
+   * that ended inside the limit, so a host that sums per-substep effects (tidal damage, say) can charge exactly it.
+   */
+  lastDt: number
 }
 
 /** Flags and id counter of `CollisionStepper.sync`. */
@@ -1223,7 +1269,8 @@ const stateBits = new Float64Array(1), stateWords = new Uint32Array(stateBits.bu
 function stateDigest(w: World): string {
   let h1 = 0x811c9dc5, h2 = w.z ? 0x2545f491 : 0x1b873593
   const feed = (v: number) => {
-    stateBits[0] = v
+    // −0 reads as 0, as after a JSON round trip (0.33).
+    stateBits[0] = v === 0 ? 0 : v
     for (let k = 0; k < 2; k++) {
       const x = stateWords[k]
       h1 = Math.imul(h1 ^ x, 0x9e3779b1); h1 ^= h1 >>> 15
@@ -1401,6 +1448,12 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     w = next; index = null; stale = true; keepCycle = resume; revision++
   }
   let order = new Int32Array(0)
+  const emptyF = new Float64Array(0), emptyI = new Int32Array(0)
+  /** Arrays of the live watch, grown as needed (0.33). */
+  let watchScratch: WatchScratch = {pi: emptyI, pj: emptyI, limits: emptyF, gap: emptyF, fromI: emptyF, fromJ: emptyF, ida: emptyF, idb: emptyF,
+    ma: emptyF, ra: emptyF, mb: emptyF, rb: emptyF, path: emptyF, px: emptyF, py: emptyF, pz: emptyF, movers: emptyI, on: new Uint8Array(0)}
+  /** The watch a run left for the next one (`CollisionWatch.reuse`), with the state it belongs to. */
+  let kept: {spec: CollisionWatch, test: Watcher, revision: number, world: World, n: number} | null = null
   /** Whether the slow cycle can move anything: two live passive bodies, at least one of them not fixed. */
   function slowPair() {
     let passive = 0, free = 0
@@ -1413,9 +1466,14 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
     if (!(Number.isFinite(dt) && dt > 0)) throw new RangeError('dt must be finite and positive')
     if (!(Number.isSafeInteger(maxSteps) && maxSteps >= 0)) throw new RangeError('maxSteps must be a non-negative safe integer')
     if (limit !== 'all' && limit !== 'solid' && limit !== false) throw new RangeError("limit must be 'all', 'solid' or false")
-    const watcher = o.watch ? createWatcher(o.watch) : null
+    // A kept watch continues only with the same object on the state it was left at: nothing synced, set, added,
+    // removed, advanced or compacted since.
+    const reuse = !!o.watch?.reuse, prior = kept
+    kept = null
+    const watcher = !o.watch ? null : reuse && prior && prior.spec === o.watch && prior.revision === revision && prior.world === w && prior.n === w.n
+      ? prior.test : createWatcher(o.watch)
     const events: CollisionRunEvent[] = [], impacts: OrbitalImpact[] = []
-    let t = 0, steps = 0, stopped: CollisionRun['stopped'] = 'done', watched: CollisionWatchHit | undefined
+    let t = 0, steps = 0, lastDt = 0, stopped: CollisionRun['stopped'] = 'done', watched: CollisionWatchHit | undefined
     while (t < seconds) {
       if (steps >= maxSteps) {stopped = 'maxSteps'; break}
       const remaining = seconds - t
@@ -1432,65 +1490,166 @@ export function createCollisionStepper(initial: readonly OrbitalBody[], options:
       }
       if (!(t + h > t)) {stopped = 'stalled'; break}
       const start = t, hit = advance(h)
-      steps++
+      steps++; lastDt = h
       t = h === remaining ? seconds : t + h
       if (hit.length) {
         events.push({start, dt: h, impacts: hit})
         for (const e of hit) impacts.push(e)
       }
-      const near = watcher ? watcher() : undefined
+      const near = watcher ? watcher(hit.length > 0) : undefined
       if (near) watched = near
       if (hit.length && stopOnImpact) {stopped = t < seconds ? 'impact' : 'done'; break}
       if (near) {stopped = t < seconds ? 'watch' : 'done'; break}
     }
-    const out: CollisionRun = {elapsed: t, steps, events, impacts, stopped}
+    if (watcher && reuse) kept = {spec: o.watch!, test: watcher, revision, world: w, n: w.n}
+    const out: CollisionRun = {elapsed: t, steps, events, impacts, stopped, lastDt}
     if (watched) out.watched = watched
     return out
   }
-  /** The step-end test of `CollisionRunOptions.watch`; limits are cached per pair by the masses and radii they saw. */
-  function createWatcher(spec: CollisionWatch): () => CollisionWatchHit | undefined {
-    const {pairs = [], ids = [], distance} = spec
+  /**
+   * The step-end test of `CollisionRunOptions.watch` (0.32). Limits are cached per pair by the masses and radii they
+   * saw. Since 0.33 a pair is measured only when the path its two bodies covered since its last measure could have
+   * closed its gap (see `CollisionWatch`); `changed` (the substep had contacts) rebuilds the pair list first. The
+   * arrays live in `watchScratch`: one watch is live at a time.
+   */
+  function createWatcher(spec: CollisionWatch): Watcher {
+    const {pairs = [], ids = [], distance, maxDistance, passive: withPassive = false} = spec
     if (typeof distance === 'number' ? !(Number.isFinite(distance) && distance >= 0) : typeof distance !== 'function')
       throw new RangeError('watch.distance must be a finite non-negative number or a function')
+    if (maxDistance !== undefined && !(Number.isFinite(maxDistance) && maxDistance >= 0))
+      throw new RangeError('watch.maxDistance must be a finite non-negative number')
     for (const p of pairs) if (!(Array.isArray(p) && p.length === 2 && Number.isSafeInteger(p[0]) && Number.isSafeInteger(p[1]) && p[0] !== p[1]))
       throw new RangeError('watch.pairs must hold pairs of two different safe integer ids')
     for (const id of ids) if (!Number.isSafeInteger(id)) throw new RangeError('watch.ids must be safe integers')
-    const listed = new Set(ids)
-    const cache = new Map<number, Map<number, {ma: number, ra: number, mb: number, rb: number, limit: number}>>()
-    const limitOf = (i: number, j: number) => {
-      if (typeof distance === 'number') return distance
-      const a = w.id[i], b = w.id[j]
-      let row = cache.get(a)
-      if (!row) cache.set(a, row = new Map())
-      let e = row.get(b)
-      if (!e || e.ma !== w.m[i] || e.ra !== w.r[i] || e.mb !== w.m[j] || e.rb !== w.r[j]) {
-        const limit = distance(readBody(w, i), readBody(w, j))
-        row.set(b, e = {ma: w.m[i], ra: w.r[i], mb: w.m[j], rb: w.r[j], limit: Number.isFinite(limit) && limit >= 0 ? limit : -1})
+    const listed = ids.length ? new Set(ids) : null, fixedLimit = typeof distance === 'number'
+    const limitOf = fixedLimit ? null : distance as (a: OrbitalBody, b: OrbitalBody) => number
+    // Every limit is at most `bound`: the one distance, the declared maximum, or unknown.
+    const bound = fixedLimit ? distance : maxDistance ?? Infinity
+    // Pairs as slots, in the order 0.32 scanned them (`pairs`, then each listed body against the slots in order), so a
+    // tie for the deepest pair goes the same way. `limits` NaN: not asked yet, −1: unwatched. `gap`: distance at the
+    // last measure less the limit (or `bound` before the limit is known) less a rounding margin; −∞ measures next time.
+    // `fromI`, `fromJ`: the bodies' path lengths at that measure. With a function, `ida`…`rb` hold the ids, masses and
+    // radii the limit was asked with (the 0.32 cache, kept per pair and carried over a rebuild).
+    let S = watchScratch, count = 0, moverCount = 0, since = 0
+    const grow = (pairCount: number, slots: number) => {
+      if (S.pi.length < pairCount) {
+        const k = Math.max(pairCount, 2 * S.pi.length)
+        S = watchScratch = {...S, pi: new Int32Array(k), pj: new Int32Array(k), limits: new Float64Array(k), gap: new Float64Array(k),
+          fromI: new Float64Array(k), fromJ: new Float64Array(k), ida: new Float64Array(k), idb: new Float64Array(k),
+          ma: new Float64Array(k), ra: new Float64Array(k), mb: new Float64Array(k), rb: new Float64Array(k)}
       }
-      return e.limit
+      if (S.path.length < slots) {
+        const k = Math.max(slots, 2 * S.path.length)
+        S = watchScratch = {...S, path: new Float64Array(k), px: new Float64Array(k), py: new Float64Array(k), pz: new Float64Array(k),
+          movers: new Int32Array(k), on: new Uint8Array(k)}
+      }
     }
-    return () => {
-      let best: CollisionWatchHit | undefined, ratio = Infinity
-      const test = (i: number, j: number) => {
-        const limit = limitOf(i, j)
-        if (!(limit >= 0)) return
-        const dz = w.z ? w.z[j] - w.z[i] : 0, d = Math.hypot(w.x[j] - w.x[i], w.y[j] - w.y[i], dz)
-        if (!(d <= limit)) return
-        const r = limit > 0 ? d / limit : d > 0 ? Infinity : 0
-        if (!best || r < ratio) {best = {a: w.id[i], b: w.id[j], distance: d, limit}; ratio = r}
+    const ask = (p: number, i: number, j: number) => {
+      const answer = limitOf!(readBody(w, i), readBody(w, j))
+      const limit = Number.isFinite(answer) && answer >= 0 ? answer : -1
+      if (limit > bound) throw new RangeError(`watch.distance gave ${answer} for bodies ${w.id[i]} and ${w.id[j]}, above watch.maxDistance ${bound}`)
+      S.ida[p] = w.id[i]; S.idb[p] = w.id[j]; S.ma[p] = w.m[i]; S.ra[p] = w.r[i]; S.mb[p] = w.m[j]; S.rb[p] = w.r[j]
+      return S.limits[p] = limit
+    }
+    /** Starts every pair afresh: path lengths from zero at the current positions, every pair measured next time. */
+    const rebase = () => {
+      const {path, px, py, pz, movers, gap} = S, x = w.x, y = w.y, z = w.z
+      for (let k = 0; k < moverCount; k++) {const i = movers[k]; path[i] = 0; px[i] = x[i]; py[i] = y[i]; pz[i] = z ? z[i] : 0}
+      gap.fill(-Infinity, 0, count)
+      since = 0
+    }
+    const build = () => {
+      const n = w.n
+      // The limits asked so far, by ids, with the masses and radii they saw (only after contacts, so rarely).
+      let known: Map<number, Map<number, number>> | null = null
+      let old: {ida: Float64Array, idb: Float64Array, ma: Float64Array, ra: Float64Array, mb: Float64Array, rb: Float64Array, limits: Float64Array} | null = null
+      if (limitOf && count) {
+        old = {ida: S.ida.slice(0, count), idb: S.idb.slice(0, count), ma: S.ma.slice(0, count), ra: S.ra.slice(0, count),
+          mb: S.mb.slice(0, count), rb: S.rb.slice(0, count), limits: S.limits.slice(0, count)}
+        known = new Map()
+        for (let p = 0; p < count; p++) if (old.limits[p] === old.limits[p]) {
+          let row = known.get(old.ida[p])
+          if (!row) known.set(old.ida[p], row = new Map())
+          row.set(old.idb[p], p)
+        }
+      }
+      let most = 0
+      for (const [a, b] of pairs) if (slot(a) >= 0 && slot(b) >= 0) most++
+      if (listed) for (const id of listed) if (slot(id) >= 0) most += n
+      grow(most, n)
+      const {pi, pj, limits, on} = S
+      count = 0
+      const add = (i: number, j: number) => {
+        pi[count] = i; pj[count] = j
+        let limit = fixedLimit ? distance : NaN
+        const q = known?.get(w.id[i])?.get(w.id[j])
+        if (q !== undefined && old!.ma[q] === w.m[i] && old!.ra[q] === w.r[i] && old!.mb[q] === w.m[j] && old!.rb[q] === w.r[j]) {
+          limit = old!.limits[q]
+          S.ida[count] = old!.ida[q]; S.idb[count] = old!.idb[q]; S.ma[count] = old!.ma[q]; S.ra[count] = old!.ra[q]; S.mb[count] = old!.mb[q]; S.rb[count] = old!.rb[q]
+        }
+        limits[count++] = limit
       }
       for (const [a, b] of pairs) {
         const i = slot(a), j = slot(b)
-        if (i >= 0 && j >= 0) test(i, j)
+        if (i >= 0 && j >= 0) add(i, j)
       }
-      if (listed.size) for (const id of listed) {
+      if (listed) for (const id of listed) {
         const i = slot(id)
         if (i < 0) continue
-        for (let j = 0; j < w.n; j++) if (j !== i && w.alive[j]) {
+        for (let j = 0; j < n; j++) if (j !== i && w.alive[j]) {
           const other = w.id[j], both = listed.has(other)
           // Each pair of two listed bodies once, from the smaller id.
-          if (both ? other > id : !w.passive[j]) test(i, j)
+          if (both ? other > id : withPassive || !w.passive[j]) add(i, j)
         }
+      }
+      on.fill(0, 0, n)
+      for (let p = 0; p < count; p++) on[pi[p]] = on[pj[p]] = 1
+      moverCount = 0
+      for (let i = 0; i < n; i++) if (on[i]) S.movers[moverCount++] = i
+      rebase()
+    }
+    build()
+    // Relative margins over rounding: of a square root against Math.hypot (a few ulps) and of summed path lengths. The
+    // sums are restarted every REBASE substeps, so their rounding (about 1.1e-16 of a sum per substep) stays below SKIP.
+    const MARGIN = 1e-9, SKIP = 1 + 1e-9, REBASE = 1 << 20
+    return (changed: boolean) => {
+      const x = w.x, y = w.y, z = w.z
+      if (changed) build()
+      else if (++since >= REBASE) rebase()
+      else {
+        const {movers, path, px, py, pz} = S
+        for (let k = 0; k < moverCount; k++) {
+          const i = movers[k], dx = x[i] - px[i], dy = y[i] - py[i], dz = z ? z[i] - pz[i] : 0
+          path[i] += Math.sqrt(dx * dx + dy * dy + dz * dz)
+          px[i] = x[i]; py[i] = y[i]
+          if (z) pz[i] = z[i]
+        }
+      }
+      const {pi, pj, limits, gap, fromI, fromJ, path} = S
+      let best: CollisionWatchHit | undefined, ratio = Infinity
+      for (let p = 0; p < count; p++) {
+        const i = pi[p], j = pj[p], g = gap[p]
+        // Neither body can have closed the gap: |r_j − r_i| ≥ gap at the measure − both paths since (triangle inequality).
+        if (g > 0 && g > (path[i] - fromI[p] + path[j] - fromJ[p]) * SKIP) continue
+        let limit = limits[p]
+        if (limit < 0) continue
+        const dx = x[j] - x[i], dy = y[j] - y[i], dz = z ? z[j] - z[i] : 0
+        let d = Math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (d === Infinity) d = Math.hypot(dx, dy, dz)
+        fromI[p] = path[i]; fromJ[p] = path[j]
+        if (limit !== limit) {
+          const far = d - bound - MARGIN * (d + bound)
+          if (far > 0) {gap[p] = far; continue}
+          limit = ask(p, i, j)
+          if (limit < 0) {gap[p] = Infinity; continue}
+        }
+        const left = gap[p] = d - limit - MARGIN * (d + limit)
+        if (left > 0) continue
+        // The 0.32 test, unchanged.
+        const dd = Math.hypot(dx, dy, dz)
+        if (!(dd <= limit)) continue
+        const r = limit > 0 ? dd / limit : dd > 0 ? Infinity : 0
+        if (!best || r < ratio) {best = {a: w.id[i], b: w.id[j], distance: dd, limit}; ratio = r}
       }
       return best
     }

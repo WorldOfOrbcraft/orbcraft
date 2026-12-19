@@ -24,9 +24,27 @@
 // r_d are authored defaults of the right order (silicate vaporization energies of about 10⁷ J/kg: Melosh 2007, MAPS
 // 42, 2079, for SiO₂; Kraus et al. 2012, JGR 117, E09009), not fits. Limits: no expansion work, dissociation or
 // ionization (above about 10⁴ K the temperature is an upper bound), no atmosphere, a single uniform temperature, and
-// no fallback of the plume. Collins, Melosh & Marcus 2005 (MAPS 40, 817) model fireballs only above 15 km/s, where
+// (unless `fallback` is set) no fallback of the plume. Collins, Melosh & Marcus 2005 (MAPS 40, 817) model fireballs only above 15 km/s, where
 // vapor dominates; below that the plume here starts partly condensed (`vaporFraction` < 1) and its light is the
 // condensation-plateau glow of hot spray. Use it for display; it is not a hydrocode result.
+//
+// Fallback (0.33, opt-in with `fallback` and gravity; Doomsday library needs of the 0.32 round, §1). Without it the
+// plume stalls at R₀ + u²/2g and stays aloft, so a giant impact's plume would glow on the condensation plateau for
+// centuries. With it, the plume's mass is spread over launch speeds w up to the edge speed u with the cumulative
+// power law of crater ejecta, M(>w) ∝ w^(−3μ) (Housen & Holsapple 2011, "Ejecta from impact craters", Icarus 211,
+// 856, their eq. 14 and table 3: μ ≈ 0.55 for non-porous rock and water, 0.41 for sand), cut off below at a share of u
+// (authored, default 0.1). Each element flies ballistically and vertically under constant gravity and lands after
+// 2w/g (Melosh 1989, ch. 6: flight time 2w sinθ/g on a flat surface; vertical launch gives the longest), so the share
+// still aloft at time t is that of w > gt/2:
+//   aloft(t) = (w_t^(−3μ) − u^(−3μ)) / (w₀^(−3μ) − u^(−3μ)),  w_t = gt/2 clamped to [w₀, u],
+// 1 until 2w₀/g and 0 from the lifetime 2u/g. The dome's edge follows its fastest material, R₀ + ut − gt²/2, back to
+// R₀ at the lifetime. Landed material leaves the plume with the specific enthalpy it had (it neither radiates nor
+// heats what stays aloft), the optical depth counts only the mass aloft, and the remainder cools at dH/dt = −L/M_aloft
+// (finite as M_aloft → 0: the thin limit is 2εκσT⁴ per kilogram). After the lifetime the plume radiates nothing.
+// Layers: the ballistic flight time is physics; reading a shock plume's mass as crater ejecta with the Housen–Holsapple
+// exponent and the lower cut-off are a model. Limits: flat gravity (good while u²/2g is small against the struck
+// body's radius; above it the flight times are too short, and material faster than escape speed would never return),
+// no drag, no lateral spreading, and the hot vapor is not separated from the slow melt.
 import {STEFAN_BOLTZMANN} from './contract'
 
 export interface PlumeMaterial {
@@ -64,6 +82,16 @@ export interface ShockPlumeImpact {
   gravityMs2?: number
   /** Default `SILICATE_PLUME`. */
   material?: Partial<PlumeMaterial>
+  /** Ballistic fallback of the plume's mass (0.33; needs `gravityMs2` > 0). `true` takes the defaults. Default false. */
+  fallback?: boolean | PlumeFallback
+}
+
+/** Launch speeds of the plume's mass for its fallback (0.33): M(>w) ∝ w^(−3μ) for w₀ ≤ w ≤ u. */
+export interface PlumeFallback {
+  /** Housen–Holsapple velocity exponent μ; the cumulative mass falls as w^(−3μ). Default 0.55 (non-porous rock). */
+  mu?: number
+  /** Slowest launch speed over the edge speed u, (0, 1). Default 0.1 (authored). */
+  minSpeed?: number
 }
 
 export type PlumePhase = 'vapor' | 'condensing' | 'condensed'
@@ -85,6 +113,10 @@ export interface PlumeState {
   /** Vapor mass fraction, 0 to 1. */
   vaporFraction: number
   phase: PlumePhase
+  /** Share of the plume's mass still aloft, 0 to 1 (0.33; always 1 without `fallback`). */
+  aloft: number
+  /** Mass aloft, kg (`massKg` × `aloft`). */
+  massAloftKg: number
 }
 
 export interface ShockPlume {
@@ -103,6 +135,12 @@ export interface ShockPlume {
   /** Largest radius, m (Infinity without gravity). */
   readonly maxRadiusM: number
   readonly endSeconds: number
+  /** With `fallback`: seconds until the last material lands, 2u/g; Infinity otherwise (0.33). */
+  readonly lifetimeS: number
+  /** With `fallback`: seconds until half the mass has landed; Infinity otherwise (0.33). */
+  readonly halfLifeS: number
+  /** Share of the mass still aloft at t seconds, 0 to 1 (0.33). */
+  aloftAt(seconds: number): number
 }
 
 const START = 1e-3, END = 1e9, STEPS = 1800
@@ -114,20 +152,32 @@ export function shockPlume(impact: ShockPlumeImpact): ShockPlume {
   if (![E, v, rho, share, k, g, ...Object.values(m)].every(Number.isFinite) || !(E > 0 && v > 0 && rho > 0 && share > 0 && share <= 1 && k > 0 && g >= 0) ||
       !(m.heatCapacity > 0 && m.condensationK > 0 && m.latentHeat >= 0 && m.dropletRadiusM > 0 && m.dropletDensityKgM3 > 0 && m.emissivity > 0 && m.emissivity <= 1))
     throw new RangeError('Shock plume needs positive energy, speed, density and material, share in (0, 1] and non-negative gravity')
+  const fall = impact.fallback ? {mu: .55, minSpeed: .1, ...(impact.fallback === true ? {} : impact.fallback)} : null
+  if (fall && !(g > 0 && Number.isFinite(fall.mu) && fall.mu > 0 && Number.isFinite(fall.minSpeed) && fall.minSpeed > 0 && fall.minSpeed < 1))
+    throw new RangeError('Shock plume fallback needs positive gravity, mu > 0 and minSpeed in (0, 1)')
   const {heatCapacity: c, condensationK: Tc, latentHeat: L, emissivity: eps} = m
   const mu = 2 * E / (v * v), e0 = v * v / 8, M = share * E / e0, R0 = Math.cbrt(3 * mu / (4 * Math.PI * rho)), u = k * v
   const stall = g > 0 ? u / g : Infinity, Rmax = g > 0 ? R0 + u * u / (2 * g) : Infinity
   const kappa = 3 / (4 * m.dropletDensityKgM3 * m.dropletRadiusM)
-  const radiusAt = (t: number) => t >= stall ? Rmax : R0 + u * t - .5 * g * t * t
+  // Fallback: launch speeds w₀ ≤ w ≤ u with M(>w) ∝ w^(−p) − u^(−p), each landing after 2w/g.
+  const p = fall ? 3 * fall.mu : 0, w0 = fall ? fall.minSpeed * u : 0, lifetime = fall ? 2 * u / g : Infinity
+  const top = fall ? u ** -p : 0, span = fall ? w0 ** -p - top : 1
+  const aloftAt = (t: number) => {
+    if (!fall || !(t > 2 * w0 / g)) return 1
+    if (t >= lifetime) return 0
+    return Math.min(1, Math.max(0, ((.5 * g * t) ** -p - top) / span))
+  }
+  const radiusAt = fall ? (t: number) => t >= lifetime ? R0 : R0 + u * t - .5 * g * t * t : (t: number) => t >= stall ? Rmax : R0 + u * t - .5 * g * t * t
   const Hc = c * Tc
   const stateOf = (H: number): {T: number, x: number, phase: PlumePhase} => {
     if (H <= Hc) return {T: H / c, x: 0, phase: 'condensed'}
     if (H <= Hc + L) return {T: Tc, x: L > 0 ? (H - Hc) / L : 1, phase: 'condensing'}
     return {T: Tc + (H - Hc - L) / c, x: 1, phase: 'vapor'}
   }
-  const optics = (R: number) => {const tau = kappa * M / (Math.PI * R * R); return {tau, e: eps * -Math.expm1(-tau)}}
-  const power = (H: number, t: number) => {
-    const R = radiusAt(t), {e} = optics(R), T = stateOf(H).T
+  const optics = (R: number, mass: number) => {const tau = kappa * mass / (Math.PI * R * R); return {tau, e: eps * -Math.expm1(-tau)}}
+  /** Radiated power of `mass` aloft, W. Divided by the mass aloft in the 0.32 order, so no fallback gives 0.32's bits. */
+  const power = (H: number, t: number, mass: number) => {
+    const R = radiusAt(t), {e} = optics(R, mass), T = stateOf(H).T
     return 2 * Math.PI * R * R * e * STEFAN_BOLTZMANN * T ** 4
   }
   const times = new Float64Array(STEPS + 1), table = new Float64Array(STEPS + 1)
@@ -135,13 +185,17 @@ export function shockPlume(impact: ShockPlumeImpact): ShockPlume {
   const ratio = (END / START) ** (1 / (STEPS - 1))
   let t = 0, h = e0
   for (let i = 1; i <= STEPS; i++) {
-    const next = START * ratio ** (i - 1), span = next - t
+    const next = START * ratio ** (i - 1), step = next - t
     // Midpoint substeps, each removing at most about 5 % of the enthalpy (the hot vapor radiates fast).
-    const n = Math.min(4096, Math.max(1, Math.ceil(span * power(h, t) / M / (.05 * h))))
-    const dt = span / n
+    // Once nothing is aloft the enthalpy stays (it has no mass to radiate from).
+    const m0 = M * aloftAt(t)
+    const n = m0 > 0 ? Math.min(4096, Math.max(1, Math.ceil(step * power(h, t, m0) / m0 / (.05 * h)))) : 1
+    const dt = step / n
     for (let j = 0; j < n && h > 0; j++) {
-      const at = t + j * dt, mid = Math.max(0, h - .5 * dt * power(h, at) / M)
-      h = Math.max(0, h - dt * power(mid, at + .5 * dt) / M)
+      const at = t + j * dt, ma = M * aloftAt(at), mb = M * aloftAt(at + .5 * dt)
+      if (!(ma > 0 && mb > 0)) break
+      const mid = Math.max(0, h - .5 * dt * power(h, at, ma) / ma)
+      h = Math.max(0, h - dt * power(mid, at + .5 * dt, mb) / mb)
     }
     t = next; times[i] = t; table[i] = h
   }
@@ -153,9 +207,10 @@ export function shockPlume(impact: ShockPlumeImpact): ShockPlume {
     return table[i] + (table[i + 1] - table[i]) * Math.min(1, Math.max(0, w))
   }
   const at = (seconds: number): PlumeState => {
-    const s = Math.min(Math.max(seconds, 0), END), H = enthalpyAt(s), R = radiusAt(s), {tau, e} = optics(R), {T, x, phase} = stateOf(H)
+    const s = Math.min(Math.max(seconds, 0), END), H = enthalpyAt(s), R = radiusAt(s), share = aloftAt(s), mass = M * share
+    const {tau, e} = optics(R, mass), {T, x, phase} = stateOf(H)
     return {seconds: s, radiusM: R, lightRadiusM: R / Math.SQRT2, centroidM: .375 * R, temperatureK: T, emissivity: e, opticalDepth: tau,
-      luminosityW: 2 * Math.PI * R * R * e * STEFAN_BOLTZMANN * T ** 4, vaporFraction: x, phase}
+      luminosityW: 2 * Math.PI * R * R * e * STEFAN_BOLTZMANN * T ** 4, vaporFraction: x, phase, aloft: share, massAloftKg: mass}
   }
   return {
     at,
@@ -172,6 +227,10 @@ export function shockPlume(impact: ShockPlumeImpact): ShockPlume {
       return hi
     },
     massKg: M, specificEnergy: e0, initialRadiusM: R0, expansionMs: u, maxRadiusM: Rmax, endSeconds: END,
+    lifetimeS: lifetime,
+    // aloft = 1/2 at w_t^(−p) = top + span/2.
+    halfLifeS: fall ? 2 * Math.min(u, Math.max(w0, (top + .5 * span) ** (-1 / p))) / g : Infinity,
+    aloftAt: seconds => aloftAt(Math.min(Math.max(seconds, 0), END)),
   }
 }
 
