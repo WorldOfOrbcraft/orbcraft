@@ -8,9 +8,17 @@
 // INVERSE=exact|fast|both (default both: the two modes alternate frame by frame and every pair of frames is compared,
 // RGBA bytes and the points the scan visits). KINDS=natural-earth,… picks maps; ZOOMS=1.2,3 picks zooms. For a cold
 // first frame run one map and one mode per process: `INVERSE=fast KINDS=orthographic ZOOMS=3 bun tools/perf/…`.
+// 0.41: 'fast' passes the method (`fastInverse`), so that the first frame does not wait for the lazy load of 'fast';
+// the maps cut into lobes are registered (KINDS=interrupted-mollweide,interrupted-homolosine,…).
 import {createProjection} from '../../src/core/projection'
-import {paintSurfaceLayers, renderTerrain, visitProjectedPixels, type PixelInverse} from '../../src/terrain/index'
+import {fastInverse, paintSurfaceLayers, renderTerrain, visitProjectedPixels, type PixelInverse} from '../../src/terrain/index'
+import {register as registerInterruptedMollweide} from '../../src/projections/by-id/interrupted-mollweide'
+import {register as registerHomolosine} from '../../src/projections/by-id/interrupted-homolosine'
+import {register as registerBoggs} from '../../src/projections/by-id/interrupted-boggs'
+import {register as registerSinusoidal} from '../../src/projections/by-id/interrupted-sinusoidal'
 import type {ProjectionId} from '../../src/core/types'
+
+registerInterruptedMollweide(); registerHomolosine(); registerBoggs(); registerSinusoidal()
 
 const grid = {width: 1024, height: 512, bounds: [-180, -90, 180, 90] as [number, number, number, number],
   values: Float32Array.from({length: 1024 * 512}, (_, i) => Math.sin(i / 97) * 3000 + Math.cos(i / 1301) * 2000)}
@@ -22,8 +30,9 @@ const layers = [
 const planet = {id: 'earth', name: 'Earth', coordinates: 'body-fixed-east-north-degrees' as const, radiusM: 6371008.8}
 const style = {seaLevelM: 0, exaggeration: 1, hillshade: true}
 const width = 960, height = 540
-const frame = (projection: ProjectionId, step: number, zoom: number, inverse: PixelInverse) =>
-  ({id: 1, projection, camera: {longitude: 20 + step * .37, latitude: 15 - step * .11, zoom}, viewport: {width: 2 * width, height: 2 * height}, width, height, planet, style, inverse})
+const frame = (projection: ProjectionId, step: number, zoom: number, mode: PixelInverse) =>
+  ({id: 1, projection, camera: {longitude: 20 + step * .37, latitude: 15 - step * .11, zoom}, viewport: {width: 2 * width, height: 2 * height}, width, height, planet, style,
+    inverse: mode === 'fast' ? fastInverse : mode})
 type Frame = ReturnType<typeof frame>
 const scanOnly = (f: Frame) => {
   const points = new Float64Array(2 * f.width * f.height).fill(NaN)
@@ -31,7 +40,7 @@ const scanOnly = (f: Frame) => {
   return points
 }
 const stat = (t: number[]) => { const s = [...t].sort((a, b) => a - b); return {median: +s[s.length >> 1].toFixed(2), p95: +s[Math.min(s.length - 1, Math.ceil(s.length * .95) - 1)].toFixed(2)} }
-const modes = (process.env.INVERSE ?? 'both') === 'both' ? ['exact', 'fast'] as const : [process.env.INVERSE as PixelInverse]
+const modes = (process.env.INVERSE ?? 'both') === 'both' ? ['exact', 'fast'] as const : [process.env.INVERSE as 'exact' | 'fast']
 const kinds = (process.env.KINDS?.split(',') ?? ['natural-earth', 'equal-earth', 'equirectangular', 'mercator', 'orthographic']) as ProjectionId[]
 const zooms = (process.env.ZOOMS?.split(',') ?? ['1.2', '3']).map(Number)
 const runs = [

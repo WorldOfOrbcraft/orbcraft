@@ -27,7 +27,7 @@ const asin = (x: number) => x > 1 ? halfPi : x < -1 ? -halfPi : Math.asin(x)
 const A1 = 1.340264, A2 = -0.081106, A3 = 0.000893, A4 = 0.003796, M = Math.sqrt(3) / 2
 
 /** Per row: the unrotated latitude and what turns x into the unrotated longitude. */
-interface RawRow {phi: number; a: number; b: number}
+export interface RawRow {phi: number; a: number; b: number}
 
 function naturalEarthRow(y: number, row: RawRow) {
   let phi = y, i = 25, delta, phi2
@@ -72,7 +72,7 @@ function azimuthalRow(y: number, row: RawRow) {row.phi = y; row.a = y * y}
 // orthographic asin z, 1 the equidistant z, 2 the equal-area 2 asin(z / 2), 3 the stereographic 2 atan z and 4 the
 // gnomonic atan z), and the radius of the disc a clip angle ω cuts (raw units), by the forward maps. The angle is
 // chosen by number in the inverter (`azimuthAngle`), the globe's asin inline as before 0.32.
-type Azimuth = 0 | 1 | 2 | 3 | 4
+export type Azimuth = 0 | 1 | 2 | 3 | 4
 const azimuths: Partial<Record<ProjectionId, {angle: Azimuth, radius: (omega: number) => number}>> = {
   orthographic: {angle: 0, radius: Math.sin},
   'azimuthal-equidistant': {angle: 1, radius: omega => omega},
@@ -86,32 +86,9 @@ const azimuths: Partial<Record<ProjectionId, {angle: Azimuth, radius: (omega: nu
 const azimuthAngle = (angle: Azimuth, z: number) =>
   angle === 0 ? asin(z) : angle === 1 ? z : angle === 2 ? 2 * asin(z / 2) : angle === 3 ? 2 * Math.atan(z) : Math.atan(z)
 
-// 0.40: the approximate inverse (`ProjectedRow.run`) takes the turned point's angles from its unit vector with this
-// atan2 instead of Math.atan2 and Math.asin. |y| / |x| or its reciprocal t ∈ [0, 1] is split at the nearest c = i / 64;
-// atan t = atan c + atan d, d = (t − c) / (1 + t c), |d| ≤ 1/128, and atan d = d − d³/3 + d⁵/5 leaves out less than
-// |d|⁷/7 < 2.5·10⁻¹⁶. With the table's and the arithmetic's rounding the result is within 2·10⁻¹⁵ rad of Math.atan2
-// (tests/unit/raster-inverse-0400.spec.ts samples 4·10⁶ arguments). atan2(0, 0) is 0, as d3's turn never reaches it
-// inside a fast span.
-const ATAN_STEPS = 64
-/** How many pixels the approximate inverse steps cos λ and sin λ along a row before taking them afresh. */
-const RESEED = 32
-const atanTable = Float64Array.from({length: ATAN_STEPS + 1}, (_, i) => Math.atan(i / ATAN_STEPS))
-/** atan2(y, x) by the table above: within 2·10⁻¹⁵ rad of Math.atan2. */
-export function tableAtan2(y: number, x: number): number {
-  const ax = x < 0 ? -x : x, ay = y < 0 ? -y : y
-  if (ax === 0 && ay === 0) return 1 / x < 0 ? (1 / y < 0 ? -pi : pi) : y
-  const steep = ay > ax, t = steep ? ax / ay : ay / ax
-  const i = (t * ATAN_STEPS + .5) | 0, c = i / ATAN_STEPS
-  const d = (t - c) / (1 + t * c), d2 = d * d
-  let a = atanTable[i] + (d - d * d2 * (1 / 3 - d2 * .2))
-  if (steep) a = halfPi - a
-  if (x < 0) a = pi - a
-  return y < 0 || y === 0 && 1 / y < 0 ? -a : a
-}
-
 /** How the raw inverse turns x into λ: 0 x / a, 1 M x a / b, 2 x, 3 d3's `azimuthalInvert(angle)`, 4 a map cut into
  * lobes, 5 the satellite's inverse. */
-type Lambda = 0 | 1 | 2 | 3 | 4 | 5
+export type Lambda = 0 | 1 | 2 | 3 | 4 | 5
 const rawRows: Partial<Record<ProjectionId, {row: (y: number, row: RawRow) => void, lambda: Lambda}>> = {
   'natural-earth': {row: naturalEarthRow, lambda: 0},
   'equal-earth': {row: equalEarthRow, lambda: 1},
@@ -133,7 +110,7 @@ const lobedRow = {row: (_y: number, _row: RawRow) => {}, lambda: 4 as const}
  * (`raw(c, 0)[0]`, which the inverse subtracts), the x the forward map adds at the tip (`raw(c, tip)[0]`), and d3's
  * bound box of the lobe.
  */
-interface LobeSide {west: Float64Array; c: Float64Array; east: Float64Array; tip: Float64Array; off: Float64Array; tipX: Float64Array; x0: Float64Array; x1: Float64Array; y0: Float64Array; y1: Float64Array}
+export interface LobeSide {west: Float64Array; c: Float64Array; east: Float64Array; tip: Float64Array; off: Float64Array; tipX: Float64Array; x0: Float64Array; x1: Float64Array; y0: Float64Array; y1: Float64Array}
 const lobeSides = new WeakMap<InterruptedLayout, LobeSide[]>()
 function sidesOf(layout: InterruptedLayout): LobeSide[] {
   let sides = lobeSides.get(layout)
@@ -186,17 +163,62 @@ export interface ProjectedRow {
   /** True where pairing saves work: a turned sphere or the globe's raw inverse (not Mercator's or the plain
    * equirectangular's arithmetic). */
   readonly paired: boolean
-  /** 0.40: the approximate inverse of `count` pixels of this row whose centres lie at (first + i + .5) · width / columns,
-   * written as longitude, latitude pairs (degrees, longitude within ±180° before `wrapLongitude`) into `out`. The raw
-   * inverse becomes a unit vector without trigonometry (the pseudocylinders' cos λ and sin λ excepted, and the
-   * azimuthal equidistant's sin and cos of the distance), the camera's turn is a matrix product, and the angles come
-   * from `tableAtan2`. Within 10⁻⁹° of `invert` everywhere a fast span reaches (the bound and its derivation:
-   * docs/guides/terrain.md#pixel-inverse); undefined for maps cut into lobes. */
-  readonly run?: (first: number, count: number, width: number, columns: number, out: Float64Array) => void
-  /** 0.40: true where `run` repeats `invert` to the bit: a cylindrical or pseudocylindrical row the camera does not
-   * turn about a horizontal axis (Mercator always; the others at latitude 0), whose loop is `invert`'s arithmetic in
-   * the same order. The scan then takes `run` in the default exact mode too. */
-  readonly exact: boolean
+  /** 0.41: where set, the inverse of `count` pixels of this row whose centres lie at (first + i + .5) · width / columns,
+   * written as longitude, latitude pairs into `out`, which repeats `invert` to the bit: a cylindrical or
+   * pseudocylindrical row the camera does not turn about a horizontal axis (Mercator always; the others at latitude 0),
+   * whose loop is `invert`'s arithmetic in the same order (0.40 `run` where `exact`). */
+  readonly exactRun?: RowRun
+  /** 0.41: this row as a row inverse outside this module reads it (`RowState`, terrain/fastInverse). */
+  readonly state: RowState
+}
+
+/** Writes the inverse of `count` pixels of a row whose centres lie at (first + i + .5) · width / columns (viewport
+ * units) into `out` as longitude, latitude pairs in degrees (0.41). */
+export type RowRun = (first: number, count: number, width: number, columns: number, out: Float64Array) => void
+
+/**
+ * The current row of a `projectedRows` inverter (0.41), for a row inverse implemented in another module (the
+ * approximate inverse of terrain/fastInverse), so that a bundle that never takes it carries none of its code. Live:
+ * the row fields hold the row of the last call until the next.
+ *
+ * A pixel at viewport x has raw x (x − dx) / k and the row raw y `yr`. The unrotated point follows by family
+ * (`lambda`): 0 λ = x / a, 1 λ = M x a / b (Equal Earth), 2 λ = x, all three with φ = `phi` (cos and sin `cosPhi`,
+ * `sinPhi`); 3 d3's `azimuthalInvert(angle)` with `a` = y²; 4 a map cut into lobes: its `sides`, the raw projection's
+ * rows `kit` (where it has them; `kit.phi` and `kit.y` hold the row's), the x the forward map adds in each lobe `add`,
+ * and the plan's `lobes`; 5 the satellite at distance 2. The camera's turn is rotateRadians(−λc, dp, 0): about a
+ * horizontal axis where `phiGamma` (cos dp and sin dp `cosDP`, `sinDP`), then λ + `ndl` wrapped into ±π where `ndl`
+ * is not 0, or wrapped alone where the turn is the identity (`wrapAlone`).
+ */
+export interface RowState extends RawRow {
+  yr: number
+  cosPhi: number
+  sinPhi: number
+  readonly lambda: Lambda
+  readonly angle: Azimuth
+  readonly dx: number
+  readonly k: number
+  readonly ndl: number
+  readonly cosDP: number
+  readonly sinDP: number
+  readonly phiGamma: boolean
+  readonly wrapAlone: boolean
+  readonly sides: readonly LobeSide[] | undefined
+  readonly kit: RawRows | undefined
+  readonly add: Float64Array
+  /** Set by the row plan of a map cut into lobes: the fast intervals and gaps of the row. */
+  lobes: LobeSpan | undefined
+}
+/** The lobes of one row of a map cut into lobes, as `interruptedPlan` finds them (0.41): pixels strictly inside
+ * (lo[n], hi[n]) take the exact inverter `invert`, pixels in [gapLo[n], gapHi[n]] are rejected, the rest are left to
+ * `invertPoint`. */
+export interface LobeSpan {
+  count: number
+  readonly lo: Float64Array
+  readonly hi: Float64Array
+  gaps: number
+  readonly gapLo: Float64Array
+  readonly gapHi: Float64Array
+  invert: ((x: number, out: LonLat) => void) | undefined
 }
 
 /** A row inverter for a projection made by `createProjection(kind, camera, …)`, or undefined when `kind` has none or
@@ -234,7 +256,6 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
   const cosDP = Math.cos(dp), sinDP = Math.sin(dp), cosDG = Math.cos(dg), sinDG = Math.sin(dg)
   // rotateRadians: λ alone, φγ alone, both, or the identity (which wraps λ as rotationLambda does).
   const phiGamma = dp !== 0 || dg !== 0, ndl = -dl, wrapAlone = !dl && !phiGamma
-  const state: RawRow = {phi: 0, a: 0, b: 0}
   let yr = 0, cosPhi = 0, z = 0
   const lambda = raw.lambda, angle = azimuths[kind]?.angle ?? 0
   // A map cut into lobes: its sides, the row's hemisphere for the inverse (by y < 0) and, where the raw projection has
@@ -243,6 +264,8 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
   const sides = layout ? sidesOf(layout) : undefined, kit = layout?.rows?.(), lobeRaw = layout?.raw
   let hemisphere = sides?.[0], forward = hemisphere, yBack = false
   const most = sides ? Math.max(sides[0].c.length, sides[1].c.length) : 0, rowIn = new Uint8Array(most), add = new Float64Array(most)
+  // The raw row (`RawRow`), and since 0.41 what a row inverse of another module reads of it (`RowState`).
+  const state: RowState = {phi: 0, a: 0, b: 0, yr: 0, cosPhi: 0, sinPhi: 0, lambda, angle, dx, k, ndl, cosDP, sinDP, phiGamma, wrapAlone, sides, kit, add, lobes: undefined}
   // The last raw-and-rotated inverse: λ before the turn about the axis, φ, and whether its mirror image is exact.
   let lr = 0, pr = 0, exact = false
   // The turn of the sphere from the raw inverse's λ, φ (cos φ, sin φ given) into lr, pr.
@@ -303,89 +326,21 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
     } else if (wrapAlone && Math.abs(l) > pi) l -= Math.round(l / tau) * tau
     point[0] = l * degrees; point[1] = p * degrees
   }
-  // The approximate inverse (0.40). Each pixel's raw x is taken as `invert` takes it; what follows is the same point by
-  // other arithmetic: the unrotated unit vector (X, Y, Z) = (cos φ cos λ, cos φ sin λ, sin φ), turned by rotateRadians
-  // with γ = 0 (X cos δφ + Z sin δφ, Y, Z cos δφ − X sin δφ), and its angles by tableAtan2, the latitude as
-  // atan2(Z, √(X² + Y²)), which is better conditioned near the poles than asin Z.
-  const write = (out: Float64Array, j: number, X: number, Y: number, Z: number) => {
-    let l = tableAtan2(Y, X)
-    const p = tableAtan2(Z, Math.sqrt(X * X + Y * Y))
-    if (dl) {
-      l += ndl
-      if (Math.abs(l) > pi) l -= Math.round(l / tau) * tau
-    } else if (wrapAlone && Math.abs(l) > pi) l -= Math.round(l / tau) * tau
-    out[j] = l * degrees; out[j + 1] = p * degrees
-  }
-  // One closure per family, as for `core`.
-  const pseudocylinder = (first: number, count: number, width: number, columns: number, out: Float64Array) => {
-    // Pseudocylinders: φ is the row's, λ linear in x.
-    const p = state.phi, cp = cosPhi, sp = z
-    if (!phiGamma) {
-      for (let i = 0, j = 0; i < count; i++, j += 2) {
-        const xr = ((first + i + .5) * width / columns - dx) / k
-        let l = lambda === 0 ? xr / state.a : lambda === 1 ? M * xr * state.a / state.b : xr
-        if (dl) {
-          l += ndl
-          if (Math.abs(l) > pi) l -= Math.round(l / tau) * tau
-        } else if (wrapAlone && Math.abs(l) > pi) l -= Math.round(l / tau) * tau
-        out[j] = l * degrees; out[j + 1] = p * degrees
-      }
-      return
-    }
-    // cos λ and sin λ step along the row by the turn through one pixel's δλ, taken afresh from λ every RESEED pixels.
-    const zs = sp * sinDP, zc = sp * cosDP, cc = cp * cosDP, cs = cp * sinDP
-    const slope = lambda === 0 ? 1 / state.a : lambda === 1 ? M * state.a / state.b : 1, step = slope * (width / columns) / k
-    const cd = Math.cos(step), sd = Math.sin(step)
-    let c = 0, s = 0
+  // Cylindrical and pseudocylindrical rows the camera turns only about the polar axis (0.40): `invert`'s arithmetic over
+  // a run of pixels in one call, the same doubles in the same order, which spares the scan its per-pixel checks (about
+  // twice as fast on Mercator; calling `invert` per pixel here measured 1.4 times slower than this loop).
+  const exactRun: RowRun | undefined = lambda <= 2 && !phiGamma ? (first, count, width, columns, run) => {
+    const p = state.phi * degrees
     for (let i = 0, j = 0; i < count; i++, j += 2) {
-      if ((i & (RESEED - 1)) === 0) {
-        const xr = ((first + i + .5) * width / columns - dx) / k
-        const l = lambda === 0 ? xr / state.a : lambda === 1 ? M * xr * state.a / state.b : xr
-        c = Math.cos(l); s = Math.sin(l)
-      } else {
-        const t = c * cd - s * sd
-        s = s * cd + c * sd; c = t
-      }
-      write(out, j, c * cc + zs, s * cp, zc - c * cs)
+      const xr = ((first + i + .5) * width / columns - dx) / k
+      let l = lambda === 0 ? xr / state.a : lambda === 1 ? M * xr * state.a / state.b : xr
+      if (dl) {
+        l += ndl
+        if (Math.abs(l) > pi) l -= Math.round(l / tau) * tau
+      } else if (wrapAlone && Math.abs(l) > pi) l -= Math.round(l / tau) * tau
+      run[j] = l * degrees; run[j + 1] = p
     }
-  }
-  // The azimuthal maps: a pixel at raw distance r from the centre lies at angle c from it along its own bearing,
-  // (X, Y, Z) = (cos c, x sin c / r, y sin c / r), with sin c / r and cos c of each map's angle(r) by algebra. The globe
-  // (sin c / r = 1, cos c = √(1 − r²)) has its own loop.
-  const globe = (first: number, count: number, width: number, columns: number, out: Float64Array) => {
-    const Z0 = yr, zs = yr * sinDP, zc = yr * cosDP
-    for (let i = 0, j = 0; i < count; i++, j += 2) {
-      const xr = ((first + i + .5) * width / columns - dx) / k, r2 = xr * xr + state.a
-      const X = r2 < 1 ? Math.sqrt(1 - r2) : 0
-      if (phiGamma) write(out, j, X * cosDP + zs, xr, zc - X * sinDP)
-      else write(out, j, X, xr, Z0)
-    }
-  }
-  const azimuthal = (first: number, count: number, width: number, columns: number, out: Float64Array) => {
-    for (let i = 0, j = 0; i < count; i++, j += 2) {
-      const xr = ((first + i + .5) * width / columns - dx) / k, r2 = xr * xr + state.a
-      let q: number, cc: number
-      if (lambda === 5) {
-        // The satellite: sin c as satelliteVerticalRaw(P).invert finds it.
-        const rho = r2 > 0 ? Math.sqrt(r2) : 0, s = 1 - r2 * (SATELLITE_P + 1) / (SATELLITE_P - 1)
-        const sinc = (SATELLITE_P - (s > 0 ? Math.sqrt(s) : 0)) / ((SATELLITE_P - 1) / rho + rho / (SATELLITE_P - 1)), c2 = 1 - sinc * sinc
-        q = rho ? sinc / rho : 1; cc = c2 > 0 ? Math.sqrt(c2) : 0
-      } else if (angle === 1) {
-        const r = Math.sqrt(r2)
-        q = r ? Math.sin(r) / r : 1; cc = Math.cos(r)
-      } else if (angle === 2) {
-        q = r2 < 4 ? Math.sqrt(1 - r2 / 4) : 0; cc = 1 - r2 / 2
-      } else if (angle === 3) {
-        q = 2 / (1 + r2); cc = (1 - r2) / (1 + r2)
-      } else {
-        q = 1 / Math.sqrt(1 + r2); cc = q
-      }
-      const X = cc, Y = xr * q, Z = yr * q
-      if (phiGamma) write(out, j, X * cosDP + Z * sinDP, Y, Z * cosDP - X * sinDP)
-      else write(out, j, X, Y, Z)
-    }
-  }
-  const run = lambda <= 2 ? pseudocylinder : lambda === 3 && angle === 0 ? globe : lambda === 3 || lambda === 5 ? azimuthal : undefined
+  } : undefined
   const out: ProjectedRow = {
     invert(x, point) {
       core((x - dx) / k)
@@ -401,12 +356,12 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
       return true
     },
     paired: phiGamma || lambda === 3 || lambda === 5,
-    run,
-    exact: lambda <= 2 && !phiGamma,
+    exactRun,
+    state,
   }
   const probe: LonLat = [0, 0]
   return (y, probeX) => {
-    yr = (dy - y) / k
+    state.yr = yr = (dy - y) / k
     if (sides) {
       hemisphere = sides[+(yr < 0)]
       for (let n = 0; n < hemisphere.y0.length; n++) rowIn[n] = +(hemisphere.y0[n] <= yr && yr < hemisphere.y1[n])
@@ -421,7 +376,7 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
       }
     } else {
       raw.row(yr, state)
-      cosPhi = Math.cos(state.phi); z = Math.sin(state.phi)
+      state.cosPhi = cosPhi = Math.cos(state.phi); state.sinPhi = z = Math.sin(state.phi)
     }
     const expected = projection.invert!([probeX, y])
     out.invert(probeX, probe)
@@ -445,11 +400,10 @@ export interface RowSpan {
   invert?: (x: number, out: LonLat) => void
   /** Where set, `ProjectedRow.invertPair` for this row: worth calling for a pixel and its mirror image. */
   pair?: (x: number, mirrorX: number, out: LonLat, mirror: LonLat) => boolean
-  /** 0.40: where set, `ProjectedRow.run` for this row, which the scan takes for the fast span when the frame asks for
-   * the approximate inverse (`inverse: 'fast'`). */
-  run?: (first: number, count: number, width: number, columns: number, out: Float64Array) => void
-  /** 0.40: `ProjectedRow.exact`: `run` gives `invert`'s doubles, and the scan takes it in either mode. */
-  runExact?: boolean
+  /** 0.41: where set, the row whose `exactRun` the scan takes over the fast span in either mode, and whose `state` it
+   * offers a row inverse of another module (`PixelInverseMethod.row`) when the frame asks for one. Set together with
+   * `invert`. */
+  row?: ProjectedRow
 }
 export interface RowPlan {
   /** Rows above `top` or below `bottom` have no inverse. */
@@ -469,9 +423,9 @@ export interface RowPlan {
 export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, camera: Camera, viewport: Viewport): RowPlan | undefined {
   if (!projection.invert || !(projection.scale() < 1e6)) return undefined
   const rows = projectedRows(projection, kind, camera)
-  const span: RowSpan = {skipLo: 0, skipHi: 0, fastLo: 0, fastHi: 0, invert: undefined, pair: undefined, run: undefined, runExact: false}
+  const span: RowSpan = {skipLo: 0, skipHi: 0, fastLo: 0, fastHi: 0, invert: undefined, pair: undefined, row: undefined}
   const take = (row: ProjectedRow | undefined) => {
-    span.invert = row?.invert; span.pair = row?.paired ? row.invertPair : undefined; span.run = row?.run; span.runExact = row?.exact ?? false
+    span.invert = row?.invert; span.pair = row?.paired ? row.invertPair : undefined; span.row = row
   }
   const k = projection.scale(), [tx, ty] = projection.translate()
   if (kind === 'natural-earth' || kind === 'equal-earth' || kind === 'equirectangular') {
@@ -599,6 +553,8 @@ function interruptedPlan(projection: GeoProjection, rows: ReturnType<typeof proj
   const most = Math.max(sides[0].c.length, sides[1].c.length)
   const lo = new Float64Array(most), hi = new Float64Array(most), gapLo = new Float64Array(most), gapHi = new Float64Array(most)
   let count = 0, gaps = 0, inner: ((x: number, out: LonLat) => void) | undefined
+  // 0.41: the same intervals for a row inverse of another module (`RowState.lobes`).
+  const lobeSpan: LobeSpan = {count: 0, lo, hi, gaps: 0, gapLo, gapHi, invert: undefined}
   // Beside the seams it writes a pole, which the scan leaves to `invertPoint` (|φ| < 89.99° fails), and not NaN: NaN
   // through the shared scan loop made JSC recompile it slower for every map, the globe measured 0.65×.
   const invert = (x: number, out: LonLat) => {
@@ -639,7 +595,8 @@ function interruptedPlan(projection: GeoProjection, rows: ReturnType<typeof proj
     span.skipLo = Math.max(outerWest - 1, ex0 - 1); span.skipHi = Math.min(outerEast + 1, ex1 + 1)
     const row = rows(y, probe)
     inner = row?.invert
-    span.invert = row ? invert : undefined; span.pair = undefined; span.run = undefined; span.runExact = false
+    span.invert = row ? invert : undefined; span.pair = undefined; span.row = row
+    if (row) { lobeSpan.count = count; lobeSpan.gaps = gaps; lobeSpan.invert = inner; row.state.lobes = lobeSpan }
     return span
   }}
 }

@@ -2,14 +2,51 @@ import {coreProjectionIds} from '../core/projectionIds'
 import type {GeoProjection} from 'd3-geo'
 import {invertPoint, visiblePointProjector, wrapLongitude} from '../core/projection'
 import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
-import {projectedRowPlan, REJECTED, type RowPlan} from './projectedRows'
+import {projectedRowPlan, REJECTED, type RowPlan, type RowRun, type RowState} from './projectedRows'
 import {builtInViewCamera} from '../core/builtInViews'
+import {nodeEnvWritten} from '../core/projectionRegistry'
 
-/** How a raster finds the point under each pixel (0.40). 'exact' (the default) is `projection.invert` to the bit; 'fast'
- * takes the approximate row inverse (`ProjectedRow.run`) inside each row's fast span, within 10⁻⁹° of 'exact' and
- * 10⁻⁸ px once projected back (docs/guides/terrain.md#pixel-inverse). The outline's margins keep `invertPoint` either
- * way, and maps without a row plan (or cut into lobes) are exact. */
-export type PixelInverse = 'exact' | 'fast'
+/**
+ * A row inverse a raster scan can take instead of `projection.invert` inside each row's fast span (0.41). The library's
+ * own is `fastInverse` (terrain/fastInverse); a host may wrap it or write its own.
+ */
+export interface PixelInverseMethod {
+  /** Part of the raster cache's key (`RasterProjectionCache`): two methods with one name must give the same points. */
+  readonly name: string
+  /** Writes the inverse of `count` pixels of a built-in map's row (`RowState`, live for this call) whose centres lie at
+   * (first + i + .5) · width / columns into `out` as longitude, latitude pairs (degrees). A latitude that is not finite
+   * or not short of the poles (|φ| < 89.99°) leaves that pixel to `invertPoint`. Returns false to leave the whole row to
+   * the exact inverse. */
+  row(state: RowState, first: number, count: number, width: number, columns: number, out: Float64Array): boolean
+  /** Rows for a projection without a built-in row plan, or undefined (called once per scan). */
+  plan?(projection: GeoProjection, kind: ProjectionId, camera: Camera | undefined, viewport: Viewport): CustomRowPlan | undefined
+}
+/** A host's rows for its own projection (0.41, `registerRowInverse`): for the pixel row whose centre lies at viewport
+ * y, the pixel centres strictly between `from` and `to` (viewport x) take `run`; undefined leaves the row exact. */
+export interface CustomRowPlan {
+  row(y: number): {readonly from: number; readonly to: number; readonly run: RowRun} | undefined
+}
+export type {RowRun, RowState}
+
+/** How a raster finds the point under each pixel (0.40). 'exact' (the default) is `projection.invert` to the bit. A
+ * `PixelInverseMethod` (0.41: `fastInverse`, terrain/fastInverse) takes its row inverse inside each row's fast span;
+ * 'fast' takes the method named by `registerFastInverse`, and paints exactly until one is (0.40 'fast' carried its
+ * code in every bundle). The outline's margins keep `invertPoint` either way (docs/guides/terrain.md#pixel-inverse). */
+export type PixelInverse = 'exact' | 'fast' | PixelInverseMethod
+
+let fastMethod: PixelInverseMethod | undefined, unregistered = true
+/** Makes `inverse: 'fast'` take `method` from the next scan on (0.41): `registerFastInverse(fastInverse)` once, with
+ * `fastInverse` imported from `@dajiaohuang/orbcraft/terrain`, keeps the 0.40 frames that ask for 'fast' fast. */
+export function registerFastInverse(method: PixelInverseMethod | undefined) { fastMethod = method }
+function inverseMethod(inverse: PixelInverse | undefined): PixelInverseMethod | undefined {
+  if (inverse !== 'fast') return inverse === 'exact' ? undefined : inverse
+  if (!fastMethod && unregistered && (typeof process !== 'undefined' || /* @__PURE__ */ nodeEnvWritten()) && process.env.NODE_ENV !== 'production') {
+    unregistered = false
+    console.warn("inverse: 'fast' paints exactly until registerFastInverse(fastInverse) (orbcraft 0.41)")
+  }
+  return fastMethod
+}
+const inverseKey = (inverse: PixelInverse | undefined) => typeof inverse === 'object' ? 'method:' + inverse.name : inverse ?? 'exact'
 interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number; inverse?: PixelInverse}
 type PixelVisitor = (offset: number, point: LonLat) => void
 
@@ -35,6 +72,9 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
   // takes it when the projection was recorded as made by createProjection and is unchanged (projections/builtInViews).
   const camera = builtIn && frame.camera ? frame.camera : builtInViewCamera(projection, kind, frame.viewport)
   const plan = camera ? rowPlan(projection, kind, camera, frame.viewport) : undefined
+  // 0.41: the frame's row inverse, and a host's rows for a projection without a built-in plan.
+  const method = inverseMethod(frame.inverse)
+  const custom = !plan && method?.plan ? method.plan(projection, kind, camera, frame.viewport) : undefined
   const rowPoint: LonLat = [0, 0], mirrorPoint: LonLat = [0, 0]
   // A pixel's mirror image about the central meridian shares its trigonometry (ProjectedRow.invertPair): the left half
   // of a row inverts both and keeps the right's result until the scan reaches it, so the visit order is unchanged.
@@ -42,8 +82,7 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
   const W = frame.width, VW = frame.viewport.width
   let kept: Float64Array | undefined, stamp: Int32Array | undefined
   const pixel: Pixel = [0,0]
-  // 0.40: the approximate inverse writes a row's fast span here in one call.
-  const fast = frame.inverse === 'fast'
+  // 0.40: a row inverse writes a row's fast span here in one call.
   let run: Float64Array | undefined
   for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
@@ -51,19 +90,22 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
     const span = plan?.row(pixel[1])
     const pair = span?.pair, mark = y + 1
     if (pair && !kept) { kept = new Float64Array(2 * W); stamp = new Int32Array(W) }
-    // The columns whose centres lie strictly inside the fast span, as the test below would find them. A row whose `run`
-    // repeats `invert` to the bit (0.40, `RowSpan.runExact`) takes it in the exact mode too.
+    // The columns whose centres lie strictly inside the fast span, as the test below would find them (each test is
+    // monotone in the column; the guesses start a column outside), for the row's exact run (0.40, `exactRun`, in either
+    // mode), the frame's row inverse or a host's row (0.41).
     let runFrom = W, runTo = -1
-    if (span?.run && span.invert && (fast || span.runExact)) {
-      let a = Math.max(0, Math.floor(span.fastLo * W / VW - .5)), b = Math.min(W - 1, Math.ceil(span.fastHi * W / VW - .5))
-      while (a < W && !((a + .5) * VW / W > span.fastLo)) a++
-      while (a > 0 && (a - .5) * VW / W > span.fastLo) a--
-      while (b >= 0 && !((b + .5) * VW / W < span.fastHi)) b--
-      while (b < W - 1 && (b + 1.5) * VW / W < span.fastHi) b++
+    const hostRow = custom?.row(pixel[1]), row = span?.row
+    const lo = hostRow ? hostRow.from : span?.fastLo ?? 0, hi = hostRow ? hostRow.to : span?.fastHi ?? 0
+    if (hostRow || row && (row.exactRun || method)) {
+      let a = Math.max(0, Math.floor(lo * W / VW - 1.5)), b = Math.min(W - 1, Math.ceil(hi * W / VW + .5))
+      while (a < W && !((a + .5) * VW / W > lo)) a++
+      while (b >= 0 && !((b + .5) * VW / W < hi)) b--
       if (a <= b) {
-        if (!run) run = new Float64Array(2 * W)
-        span.run(a, b - a + 1, VW, W, run)
-        runFrom = a; runTo = b
+        run ??= new Float64Array(2 * W)
+        if (hostRow) hostRow.run(a, b - a + 1, VW, W, run)
+        else if (row!.exactRun) row!.exactRun(a, b - a + 1, VW, W, run)
+        else if (!method!.row(row!.state, a, b - a + 1, VW, W, run)) b = -1
+        if (a <= b) { runFrom = a; runTo = b }
       }
     }
     for (let x = 0; x < W; x++) {
@@ -76,6 +118,8 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
             visit((y * W + x) * 4, rowPoint)
             continue
           }
+          // 0.41: a pixel between the lobes of an interrupted map that the plan knows invertPoint rejects.
+          if (rowPoint[1] === REJECTED && !hostRow) continue
           pixel[0] = (x + .5) * VW / W
           const point = invertPoint(projection, kind, pixel, visible)
           if (point) visit((y * W + x) * 4, point)
@@ -136,7 +180,7 @@ export class RasterProjectionCache {
   clear() {this.key = undefined; this.coordinates = undefined}
 
   visit(key: string, projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor) {
-    const viewKey = JSON.stringify([key, kind, frame.width, frame.height, frame.viewport.width, frame.viewport.height, frame.inverse ?? 'exact'])
+    const viewKey = JSON.stringify([key, kind, frame.width, frame.height, frame.viewport.width, frame.viewport.height, inverseKey(frame.inverse)])
     if (viewKey !== this.key) {
       this.key = viewKey
       this.coordinates = undefined
