@@ -19,8 +19,9 @@ async function bundle(entry: string, symbols: readonly string[]) {
   const work = mkdtempSync(join(tmpdir(), 'orbcraft-shake-')), file = join(work, 'probe.mjs')
   try {
     writeFileSync(file, `export {${symbols.join(', ')}} from ${JSON.stringify(fileOf(entry))}\n`)
-    // The catalogue's loaders stay imports of their own modules (a chunk each in a site's bundle).
-    const result = await Bun.build({entrypoints: [file], minify: true, target: 'browser', format: 'esm', external: [...external, './projections/by-id/*']})
+    // The catalogue's loaders stay imports of their own modules (a chunk each in a site's bundle); since 0.37.0 a
+    // choice is a module of its own (dist/projections/choices/<id>.js) and imports its loader as ../by-id/<id>.
+    const result = await Bun.build({entrypoints: [file], minify: true, target: 'browser', format: 'esm', external: [...external, './projections/by-id/*', '../by-id/*']})
     expect(result.success).toBe(true)
     return (await Promise.all(result.outputs.map(output => output.text()))).join('')
   } finally {rmSync(work, {recursive: true, force: true})}

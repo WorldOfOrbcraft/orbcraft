@@ -1,6 +1,6 @@
 import {useId, useRef, useState} from 'react'
-import type {ProjectionGroup} from '../../projections/catalog'
-import {groupProjectionChoices, projectionGroups} from '../../projections/catalog'
+import type {ProjectionGroup} from '../../projections/choice'
+import {groupProjectionChoices, projectionGroups} from '../../projections/groups'
 import {cx} from '../cx'
 import {SR_ONLY} from '../srOnly'
 
