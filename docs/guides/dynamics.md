@@ -195,6 +195,18 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `advanceCollisions(bodies: readonly OrbitalBody[], dt: number, options?: CollisionOptions): CollisionStep`
 
+`createCollisionStepper` 在两次推进之间保留世界，`run(seconds, options)` 按子步推进整段时间。`watch` 监视成对天体的距离，默认在第一个结束于阈值内的子步后停下。一直待在阈值内的天体（例如洛希极限内的卫星）用 `watch.inside`：每个子步结束后把阈值内的所有对和子步长度交给回调，回调返回 `true` 才停，宿主可以在回调里逐子步累计潮汐损伤。`call: 'every'` 让回调在每个子步都被调用。把一段时间切成多次运行时，把上一次的 `clock` 作为下一次的 `from`，各次运行共用一个时钟，子步与每次只推进一个子步逐位相同。
+
+```ts
+const damage = new Map<number, number>()
+const run = stepper.run(seconds, {dt, from: clock, watch: {ids: moons, distance: rocheLimit, reuse: true,
+  inside: (pairs, dt) => {
+    for (const p of pairs) damage.set(p.a, (damage.get(p.a) ?? 0) + rate(p) * dt)
+    return [...damage.values()].some(v => v >= 1)
+  }}})
+clock = run.stopped === 'done' ? seconds : run.clock!
+```
+
 <!-- exports:start -->
 
 <details><summary>展开 31 个导出名称</summary>
