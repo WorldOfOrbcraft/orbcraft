@@ -12,7 +12,7 @@
 //
 // Since 0.18.0 (docs/proj-0180.md).
 import {geoProjection, type GeoProjection, type GeoRawProjection, type GeoStream} from 'd3-geo'
-import type {ProjectionFamily, ProjectionDefinition, ProjectionProperty, UnitBounds} from '../core/projection'
+import type {ProjectionFamily, ProjectionDefinition, ProjectionProperty, RawRows, UnitBounds} from '../core/projection'
 import type {FrameBox, FrameReading, ProjectionFrame} from '../core/frames'
 import type {ProjectionId} from '../core/types'
 import {measureUnitBounds} from './bounds'
@@ -785,6 +785,11 @@ export function defineInterruptedProjection(options: InterruptedOptions): Projec
       : options.centreScale !== 'measure' && properties.includes('equal-area') ? () => 1 : measureCentreScale(create, 'longitude') as (latitude: number) => number,
     bounds: options.bounds ?? (() => measured ??= measureUnitBounds(create)),
     ...frame ? {frame} : {},
+    // 0.33: for the row-wise inverse of /terrain, the lobes in radians as interruptedRaw takes them.
+    interrupted: {
+      raw, lobes: lobes.map(hemisphere => hemisphere.map(lobe => lobe.map(([l, p]) => [l * RADIANS, p * RADIANS] as const))),
+      pseudocylindrical: options.pseudocylindrical !== false, rows: (raw as {rows?: () => RawRows}).rows,
+    },
   }
 }
 
