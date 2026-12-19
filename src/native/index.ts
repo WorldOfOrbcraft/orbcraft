@@ -11,13 +11,14 @@ export interface NativeKernel {
   functions: readonly string[]
   requires: 'WebAssembly'
   fallback: false | string
-  /** 'sync': base64 module compiled on first use; 'async': fetched from a URL. */
-  loading: 'sync' | 'async'
+  /** 'sync': base64 module compiled on first use; 'async': fetched from a URL; 'lazy' (0.42): a base64 module in a
+   * chunk of its own, imported on demand and then compiled on first use. */
+  loading: 'sync' | 'async' | 'lazy'
 }
 
 // Plain literals: unused, the table is dropped by tree shaking.
 export const nativeKernels: readonly NativeKernel[] = [
-  {crate: 'native/compute/epoch.rs', entry: 'orbcraft/terrain/epochs', functions: ['paintEpochCells', 'paintTerrainEpoch', 'createEarthPainter (orbcraft/paleo/atlas)'], requires: 'WebAssembly', fallback: "TypeScript reference (backend 'ts', automatic without WebAssembly or below 360 × 180 cells while cold); terrainCells is TypeScript always since 0.41, bit-identical to the crate and tested against it", loading: 'sync'},
+  {crate: 'native/compute/epoch.rs', entry: 'orbcraft/terrain/epochs', functions: ['paintEpochCells', 'paintTerrainEpoch', 'createEarthPainter (orbcraft/paleo/atlas)'], requires: 'WebAssembly', fallback: "TypeScript reference (backend 'ts', automatic without WebAssembly, below 360 × 180 cells while cold, and until loadEpochKernel has loaded the chunk); terrainCells is TypeScript always since 0.41, bit-identical to the crate and tested against it", loading: 'lazy'},
   {crate: 'native/compute/seismic.rs', entry: 'orbcraft/simulation/forces', functions: ['createPlanetForces (seismic waves)'], requires: 'WebAssembly', fallback: 'TypeScript substeps without SIMD, with backend ts or outside the automatic grid budget', loading: 'sync'},
   {crate: 'native/compute/shallow_water.rs', entry: 'orbcraft/simulation/forces', functions: ['createPlanetForces (shallow water)'], requires: 'WebAssembly', fallback: 'Conservative TypeScript substeps without SIMD, with backend ts or outside the automatic grid budget', loading: 'sync'},
   {crate: 'native/compute/impact_rock.rs', entry: 'orbcraft/simulation/impact-rock', functions: ['createImpactRockPainter', 'rockField'], requires: 'WebAssembly', fallback: 'TypeScript surface passes when unavailable or below 128 × 128 sprite pixels while cold', loading: 'sync'},
@@ -33,7 +34,7 @@ export const nativeKernels: readonly NativeKernel[] = [
   {crate: 'native/compute/geometry.rs', entry: 'orbcraft/content', functions: ['region geometry (content/regions: checkRegionTopology, snapRegionLayer, topologyCheck)'], requires: 'WebAssembly', fallback: 'TypeScript always (0.41): a port with the same output; the crate stays the reference it is tested against', loading: 'sync'},
   {crate: 'native/compute/regions.rs', entry: 'orbcraft/content', functions: ['topology-ranked simplification and arc encoding (content/simplify, content/encode, roundingGuard)'], requires: 'WebAssembly', fallback: 'TypeScript always (0.41): a port with the same output; the crate stays the reference it is tested against', loading: 'sync'},
   {crate: 'native/compute/grid.rs', entry: 'orbcraft/simulation', functions: ['analyzeDrainage', 'illustrativeClimate (distance pass)'], requires: 'WebAssembly', fallback: 'TypeScript always (0.41): a port with the same bits (its atan2 and hypot are the crate\'s libm); the crate stays the reference it is tested against', loading: 'sync'},
-  {crate: 'native/compute/climate.rs', entry: 'orbcraft/simulation', functions: ['illustrativeClimate'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/climate.rs', entry: 'orbcraft/simulation', functions: ['illustrativeClimate'], requires: 'WebAssembly', fallback: "TypeScript always (0.42): a port with the same bits (its exp is the crate's libm); the crate stays the reference it is tested against", loading: 'sync'},
   {crate: 'native/compute/ocean.rs', entry: 'orbcraft/simulation', functions: ['createOcean', 'createCirculation'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/gravity.rs', entry: 'orbcraft/simulation', functions: ['advanceGravity'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/sky.rs', entry: 'orbcraft/simulation', functions: ['sphericalScattering'], requires: 'WebAssembly', fallback: false, loading: 'sync'},

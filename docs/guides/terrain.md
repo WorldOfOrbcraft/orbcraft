@@ -125,7 +125,9 @@ try {
 
 `nearestTerrainEpoch(frames, 'scotese', yearsBP)` 在同一系列里取年代最近的一帧，距离相同取较年轻者，超出该系列的年代范围或系列不存在时返回 `undefined`。`terrainBracket(7.5e6, [0, 5e6, 10e6])` 返回 `[5000000, 10000000, 0.5]`，供自己做混合的调用方使用，`terrainCells` 按这个比例在两张网格间取像元平均。共享样例里的帧不应混合。
 
-0.41 起 `terrainCells` 只用 TypeScript 计算，最后一个参数 `backend` 保留但不再起作用。结果与 epoch 内核逐位相同，400 组随机网格的对照见 `tests/unit/native-ports-0410.spec.ts`。热身后 1441 × 721 网格约 3.0 ms，内核约 3.4 ms；带冰盖的 3601 × 1801 网格分别约 32 ms 和 99 ms。只引入 `terrainCells` 时 gzip 约 0.4 kB，`paintTerrainEpoch` 仍按网格大小使用内核。
+0.41 起 `terrainCells` 只用 TypeScript 计算，最后一个参数 `backend` 保留但不再起作用。结果与 epoch 内核逐位相同，400 组随机网格的对照见 `tests/unit/native-ports-0410.spec.ts`。热身后 1441 × 721 网格约 3.0 ms，内核约 3.4 ms；带冰盖的 3601 × 1801 网格分别约 32 ms 和 99 ms。只引入 `terrainCells` 时 gzip 约 0.4 kB。
+
+0.42 起 epoch 内核是单独的分块，`./terrain/epochs` 首屏不再带它。`paintTerrainEpoch` 和 `paintEpochCells` 仍按网格大小选用内核，但内核要先加载：在内核加载前，本该用内核的调用先开始加载，这一帧用 TypeScript 参考绘制，字节相同。想从第一帧起就用内核，先 `await loadEpochKernel()`（没有 WebAssembly 时返回 `false`），`createEarthPainter` 在读取帧的同时等它。`epochKernelLoaded()` 报告是否已加载，`setEpochKernelMemory` 在加载前设置的上限会在加载后生效。
 
 盆地降水位用 `./terrain/basins`。它把封闭水域按种子和门线分成互相独立的水面，再逐个计算面积、体积和露出面积。
 
@@ -179,13 +181,15 @@ React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入�
 拖动地图时每帧都换相机，像素坐标表无法复用，栅格扫描要为每个像素求一次逆投影。默认的 `'exact'` 与 `projection.invert` 逐位相同。连续平移时可以给帧传入 `fastInverse`，换一条更快的近似路径。
 
 ```ts
-import {fastInverse, renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+import {renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+import {fastInverse} from '@dajiaohuang/orbcraft/terrain/fast-inverse'
 
 const rgba = renderTerrain(grid, {...frame, inverse: dragging ? fastInverse : 'exact'}, layers)
 ```
 
 `renderTerrain`、`paintSurfaceLayers` 和 `visitProjectedPixels` 都读这个字段。近似只用在行计划的快速区间内，轮廓边缘仍做完整的往返检查。没有行计划的投影始终走精确路径，除非宿主为它注册了[自己的行逆变换](#custom-row-inverse)。
 
+- **单独的入口**（0.42）：`fastInverse` 和 `registerRowInverse` 从 `./terrain/fast-inverse` 引入，`./terrain` 不再导出它们。0.41 从 `./terrain` 引入的代码改一行导入即可。`registerFastInverse`、`PixelInverse` 和 `PixelInverseMethod` 仍在 `./terrain`。整个 `./terrain` 入口因此不带近似路径，见[版本记录](../releases.md)。
 - **按需引用**：0.41 起近似路径是单独的模块，只有写出 `fastInverse` 的包才带上它。只用 `'exact'` 的包比 0.40 小约 0.4 kB（`renderTerrain` 首屏 gzip 50,637 → 50,205 B）。字符串 `'fast'` 仍然可用，但要先调用一次 `registerFastInverse(fastInverse)`。未注册时按精确路径绘制，开发构建会提示一次。0.41 试过用 `import()` 懒加载，但 Bun 和 Vite 为动态导入注入的预加载辅助代码比省下的还大，所以没有采用。
 - **做法**：先把每个像素的原始逆变换写成单位向量，再用矩阵乘法完成相机旋转。伪圆柱投影的 cos λ、sin λ 沿行递推，每 32 个像素重新取值。方位投影的 sin c / r 和 cos c 用代数式求，方位等距投影除外，仍调用 sin 和 cos。最后由查表的 atan2 取出经纬度，纬度用 atan2(Z, √(X² + Y²))，靠近极点时比 asin Z 稳定。
 - **查表 atan2**：表格有 65 项，取最近的结点 c = i / 64，再用 atan c 加上 d − d³/3 + d⁵/5，其中 d = (t − c) / (1 + t c)，|d| ≤ 1/128。截断误差小于 |d|⁷/7 ≈ 2.5×10⁻¹⁶。在 400 万组参数上，它与 `Math.atan2` 最多差 4.4×10⁻¹⁶ rad。
@@ -208,7 +212,8 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? fastInverse : 'e
 库只为内置投影和已注册的部分投影建了行计划。其他投影每个像素都走 `invertPoint`。宿主若知道自己投影的行结构，可以用 `registerRowInverse` 提供一行像素的逆变换，平移帧传入 `fastInverse` 时生效。
 
 ```ts
-import {fastInverse, registerRowInverse, renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+import {renderTerrain} from '@dajiaohuang/orbcraft/terrain'
+import {fastInverse, registerRowInverse} from '@dajiaohuang/orbcraft/terrain/fast-inverse'
 
 // 米勒圆柱只绕极轴转：一行的纬度不变，经度是 x 的仿射函数。两端各求一次精确逆变换，中间插值。
 const off = registerRowInverse('miller', projection => {
@@ -300,7 +305,7 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 <!-- exports:start -->
 
-<details><summary>展开 103 个导出名称</summary>
+<details><summary>展开 100 个导出名称</summary>
 
 **运行时**
 
@@ -308,25 +313,25 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 `coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`、`detailLandPalette`
 
-`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`fastInverse`、`floodFill`、`fusedHeight`、`generateTerrain`
+`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`greenLawAmplitude`
 
-`greenLawAmplitude`、`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`
+`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`、`packHillshade`
 
-`packHillshade`、`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerRowInverse`、`registerTerrainGenerator`、`reliefPalette`
+`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`
 
-`renderElevationPalette`、`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`
+`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`
 
-`shadeTerrainPoints`、`shadedChannel`、`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`
+`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`
 
-`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
+`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 
 `BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`CustomRowPlan`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`
 
-`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowInverseFactory`、`RowRun`
+`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowRun`、`RowState`
 
-`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 
@@ -384,13 +389,13 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 <!-- exports:start -->
 
-<details><summary>展开 15 个导出名称</summary>
+<details><summary>展开 17 个导出名称</summary>
 
 **运行时**
 
-`EPOCH_WASM_MIN_CELLS`、`createEpochReader`、`decodeIceGrid`、`epochKernelStats`、`nearestTerrainEpoch`、`paintEpochCells`、`paintTerrainEpoch`、`setEpochKernelMemory`、`terrainBracket`、`terrainCells`
+`EPOCH_WASM_MIN_CELLS`、`createEpochReader`、`decodeIceGrid`、`epochKernelLoaded`、`epochKernelStats`、`loadEpochKernel`、`nearestTerrainEpoch`、`paintEpochCells`、`paintTerrainEpoch`、`setEpochKernelMemory`
 
-`terrainWaterOffset`
+`terrainBracket`、`terrainCells`、`terrainWaterOffset`
 
 **仅类型**
 
@@ -590,7 +595,7 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 由种子生成示意高程网格。适合演示和测试，计算结果不具备测绘精度。
 
-0.41 起生成器是 production 内核 `generate` 的 TypeScript 移植，高程与内核逐位相同，见 `tests/unit/value-noise-0410.spec.ts`。入口 gzip 从 14.6 kB 降到 0.8 kB。768 段网格热身后约 38 ms，内核约 29 ms。新导出的 `valueNoiseHeight(x, y, z, seed)` 返回单位向量 (x, y, z) 处的高程，单位为米。
+0.41 起生成器是 production 内核 `generate` 的 TypeScript 移植，高程与内核逐位相同，见 `tests/unit/value-noise-0410.spec.ts`。入口 gzip 从 14.6 kB 降到 0.8 kB。768 段网格热身后约 38 ms，内核约 29 ms。0.42 把每行的纬向项提到行外，并在相邻点落在同一格时沿用八个角点的哈希，约 27.5 ms，入口 gzip 约 1.2 kB。新导出的 `valueNoiseHeight(x, y, z, seed)` 返回单位向量 (x, y, z) 处的高程，单位为米。
 
 **运行时**
 
@@ -600,13 +605,31 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 `ValueNoiseRecipe`
 
+<a id="terrain-fast-inverse"></a>
+
+### `@dajiaohuang/orbcraft/terrain/fast-inverse`
+
+平移帧的近似逆投影 `fastInverse` 和宿主的行逆变换 `registerRowInverse`（0.42 从 `./terrain` 移到这里）。用法见[平移时的近似逆投影](#pixel-inverse)和[注册行逆变换](#custom-row-inverse)。帧类型、`registerFastInverse` 和栅格函数仍在 `./terrain`。
+
+<!-- exports:start -->
+
+**运行时**
+
+`fastInverse`、`registerRowInverse`
+
+**仅类型**
+
+`RowInverseFactory`
+
+<!-- exports:end -->
+
 <a id="native"></a>
 
 ### `@dajiaohuang/orbcraft/native`
 
 探查 WebAssembly 支持、选择内核或按 URL 编译模块。需要实际执行和对照计算后才能判断目标设备上的可用性及收益。
 
-`nativeKernels` 的 `fallback` 写明每个内核在哪些函数里已换成 TypeScript。0.41 起 `terrainCells`、`valueNoiseTerrain`、水文网格（`analyzeDrainage` 等）、区域吸附与相交、显著度与弧编码都不再加载 WebAssembly。对应的 crate 保留为对照基准。
+`nativeKernels` 的 `fallback` 写明每个内核在哪些函数里已换成 TypeScript。0.41 起 `terrainCells`、`valueNoiseTerrain`、水文网格（`analyzeDrainage` 等）、区域吸附与相交、显著度与弧编码都不再加载 WebAssembly。0.42 起 `illustrativeClimate` 也不再加载，epoch 内核改为按需加载的分块（`loading: 'lazy'`）。对应的 crate 保留为对照基准。
 
 <!-- exports:start -->
 

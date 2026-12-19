@@ -11,7 +11,8 @@
 // 0.41: 'fast' passes the method (`fastInverse`), so that the first frame does not wait for the lazy load of 'fast';
 // the maps cut into lobes are registered (KINDS=interrupted-mollweide,interrupted-homolosine,…).
 import {createProjection} from '../../src/core/projection'
-import {fastInverse, paintSurfaceLayers, renderTerrain, visitProjectedPixels, type PixelInverse} from '../../src/terrain/index'
+import {paintSurfaceLayers, renderTerrain, visitProjectedPixels, type PixelInverse} from '../../src/terrain/index'
+import {fastInverse} from '../../src/terrain/pixelInverse'
 import {register as registerInterruptedMollweide} from '../../src/projections/by-id/interrupted-mollweide'
 import {register as registerHomolosine} from '../../src/projections/by-id/interrupted-homolosine'
 import {register as registerBoggs} from '../../src/projections/by-id/interrupted-boggs'

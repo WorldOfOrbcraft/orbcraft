@@ -1,10 +1,10 @@
 // The epoch kernel (native/compute/epoch.rs) against the TypeScript reference (terrainCells, paintEpochCells,
 // shadeTerrainCells): the same bytes for node registration, missing cells, the sea datum, connected sea across the
 // date line, ice, blends of adjacent ages, poles and custom styles, with inputs left untouched.
-import {describe, expect, test} from 'bun:test'
+import {beforeAll, describe, expect, test} from 'bun:test'
 import {existsSync, readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {decodeIceGrid, EPOCH_WASM_MIN_CELLS, paintEpochCells, paintTerrainEpoch, terrainCells, type EpochPaintOptions} from '../../src/terrain/epochs'
+import {decodeIceGrid, EPOCH_WASM_MIN_CELLS, loadEpochKernel, paintEpochCells, paintTerrainEpoch, terrainCells, type EpochPaintOptions} from '../../src/terrain/epochs'
 import {decodeInt16Grid} from '../../src/terrain/grid'
 import {hillshadeLight} from '../../src/terrain/hillshade'
 import {epochKernelStats, runEpochKernel, setEpochKernelMemory} from '../../src/native/epoch'
@@ -47,6 +47,9 @@ function kernelCells(a: Int16Array | Float32Array, b: Int16Array | Float32Array,
 }
 
 describe('epoch kernel', () => {
+  // 0.42: the kernel is imported on demand; 'wasm' paints with the reference until it is loaded.
+  beforeAll(async () => {expect(await loadEpochKernel()).toBe(true)})
+
   test('cells: node registration, blends of adjacent ages, water offset and ice match terrainCells bit for bit', () => {
     for (const [w, h] of [[2, 2], [5, 3], [37, 19], [73, 37]]) {
       const a = relief(w, h, w), b = relief(w, h, w + 1), ia = toI16(a), ib = toI16(b)

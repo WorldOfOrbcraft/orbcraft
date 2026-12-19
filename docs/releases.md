@@ -4,6 +4,62 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.42.0
+
+0.41 把五个轻入口换成 TypeScript 移植后，几个移植比原来的 WebAssembly 慢 1.3 至 2.6 倍。本版重写了这些移植，速度都赶上或超过内核，输出仍与 crate 逐位相同。最后两个静态带内核的入口也不再带内核：`illustrativeClimate` 改用 TypeScript，epoch 内核改为按需加载的分块，相关入口首屏 gzip 少 12 至 20 kB。`fastInverse` 移到单独的入口 `./terrain/fast-inverse`。`tools/perf/library.ts` 中最慢的一项是建立搜索索引，本版把它提速约 16%。
+
+计时取自 Windows 10、Bun 1.4.4 的同一台机器，机器同时有其他负载，单次波动约 ±15%。“0.40”是 0.40.0 源码（走 crate 的 WebAssembly），“0.41”是 0.41.0 源码。每轮交替运行三个版本，取热身后 9 轮的中位数，命令为 `bun tools/perf/native-ports-0420.ts --rounds 9`。脚本把每个结果与 0.40 的结果逐值比较（`Object.is`，区域图层比较 JSON），不同就报错。尺寸来自 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9），比较对象是 0.41.0 的包。测试见 `tests/unit/native-ports-0420.spec.ts`、`epoch-lazy-0420.spec.ts` 和 `search-0420.spec.ts`。
+
+- **移植提速**（单位 ms）：
+
+  | 用例 | 规模 | 0.40（WebAssembly） | 0.41 | 本版 |
+  | --- | --- | --- | --- | --- |
+  | 吸附 | 网格顶点 10 万个，容差 0.05 | 3.65 | 9.00 | 3.43 |
+  | 吸附 | 随机点 10 万个，容差 0.4 | 16.78 | 25.93 | 7.14 |
+  | `snapRegionLayer` | 22,500 个区域 | 468.5 | 600.5 | 385.7 |
+  | `checkRegionTopology` | 22,500 个区域 | 445.6 | 494.8 | 407.8 |
+  | `fillDepressions` | 1441 × 721 | 80.5 | 106.6 | 67.2 |
+  | `valueNoiseTerrain` | 768 段 | 29.1 | 38.6 | 27.5 |
+  | `illustrativeClimate` | 721 × 361，12 个时段 | 80.9 | 107.9 | 35.2 |
+
+  - 吸附：代表点按格记录，每格按创建顺序串成链，格表用局部性哈希。量化坐标小于 2³²、容差不小于 2⁻⁴⁸⁰ 时，点在格内的位置足以证明某些邻格不可能命中，这些邻格直接跳过，其余情况走通用路径。工作数组在相邻调用间保留，上限 32 MiB，与内核实例的内存一样。
+  - 边相交：`checkRegionTopology` 直接把顶点表和格索引交给相交扫描，不再拼接约 93 MB 的内核输入。
+  - 填洼：(高程, 入队序号) 是全序，所以换用任何优先队列，出队顺序都与内核一致。本版改用自底向上的二叉堆，只在高程相同时比较序号，NaN 单独排队。非边界节点按固定偏移找邻居，`fillDepressions` 原地计算，少两次复制。
+  - 值噪声：每行的纬向项提到行外。相邻点落在同一格时，八个角点的哈希按八度沿用。
+  - 示意气候：0.41 移植的到海岸距离（chamfer 扫描，`distanceToSources`）每个邻居都调用一次闭包，721 × 361 网格要 61 ms，内核只要 34 ms。本版改成逐行循环，约 6 ms。
+- **`illustrativeClimate` 不再带 WebAssembly**：climate.rs 的逐行水汽传输和时段循环移植为 `src/native/climate.ts`。`exp` 按内核 libm（musl）的算法写成，`max` 和 `min` 按 wasm32 的 `f64::max` 和 `f64::min` 处理 NaN，均值每个时段舍入一次 f32。测试用 300 组随机场与 crate 比较，按 f64 和 f32 输出分别核对。`nativeKernels` 的 climate 条目已更新。
+- **epoch 内核按需加载**（`./terrain/epochs`，[说明](guides/terrain.md#terrain-epochs)）：内核改为 `import()` 的分块。`paintTerrainEpoch` 和 `paintEpochCells` 仍按网格大小选用内核。
+  - **行为变化**：内核加载前，本该用内核的调用先开始加载，这一帧用 TypeScript 参考绘制，结果逐位相同，只是慢一些。想从第一帧起就用内核，先 `await loadEpochKernel()`，没有 WebAssembly 时它返回 `false`。`createEarthPainter` 会在读取帧的同时等待内核加载。
+  - 新导出 `loadEpochKernel()` 和 `epochKernelLoaded()`。`epochKernelStats()` 和 `setEpochKernelMemory()` 在加载前也能调用，加载前设置的上限在加载后生效。`nativeKernels` 中 epoch 条目的 `loading` 为新值 `'lazy'`。
+- **`./terrain/fast-inverse`**（[说明](guides/terrain.md#terrain-fast-inverse)）：`fastInverse` 和 `registerRowInverse`（以及类型 `RowInverseFactory`）移到这个入口。
+  - **破坏性变化**：`./terrain` 不再导出这两个函数。0.41 从 `./terrain` 引入它们的代码，改一行导入即可。`registerFastInverse`、`PixelInverse`、`PixelInverseMethod` 仍在 `./terrain`。已知站点没有从 `./terrain` 引入这两个名称。
+- **首屏尺寸**（`initialGzip`，字节）：
+
+  | 入口或探针 | 0.41 | 本版 |
+  | --- | --- | --- |
+  | `paintTerrainEpoch` | 23,487 | 3,639 |
+  | `./terrain/epochs`（整个入口） | 29,232 | 9,229 |
+  | `createEarthPainter` | 30,408 | 10,349 |
+  | `./paleo/atlas`（整个入口） | 41,493 | 20,497 |
+  | `./paleo/worker` | 31,907 | 11,312 |
+  | `./paleo/explorer` | 76,866 | 55,958 |
+  | `illustrativeClimate` | 19,029 | 6,686 |
+  | `./simulation`（整个入口） | 108,542 | 96,936 |
+  | `./terrain`（整个入口） | 89,008 | 87,187 |
+  | `fastInverse`（`./terrain/fast-inverse`） | — | 1,826 |
+  | `analyzeDrainage` | 7,019 | 7,506 |
+  | `valueNoiseGenerator` | 741 | 974 |
+  | `./content`（整个入口） | 67,018 | 67,579 |
+  | `topologyCheck`（`./editor/check`） | 7,270 | 6,785 |
+
+  按需加载的内核分块仍计入 `gzip`：`paintTerrainEpoch` 合计 23,751 B。提速用的代码使值噪声、水文和内容入口各大 0.2 至 0.5 kB。
+- **搜索索引**：`buildSearchIndex` 一次遍历完成分词，同时取出 CJK 单字和相邻字对（0.38 起先切出每段 CJK 再走一遍）。输出数组预先分配。`library.ts` 中 1300 篇双语文档建索引从 106.7 降到 89.8 ms。62 项结果的哈希与改动前相同，含代理对、孤立代理项、连字和大小写折叠的文本建出的索引与 0.41 相同。
+- **限制**：
+  - 计时只在一台负载不稳定的 Windows 机器上测过，没有测其他引擎和设备。`artifacts/perf/baseline.jsonl` 没有更新。
+  - 吸附的快速路径要求量化坐标小于 2³²，超出时走通用路径，通用路径没有提速。
+  - epoch 内核在宿主等到 `loadEpochKernel()` 之前不会用于绘制。只有第一次绘制大网格的那一帧会慢。
+  - 水文的其余各项（D8、D∞、拓扑序）仍是 0.41 的移植，没有重新测速。
+
 ### 0.41.0
 
 本版继续性能和模块粒度，处理 0.40 限制里列出的几件事。近似逆投影改为单独的模块，只用精确路径的包不再带它。分瓣地图也能走近似路径，结果与精确路径逐位相同。宿主可以为自己的投影注册一行像素的逆变换。五个仍静态内联 WebAssembly 的轻入口改用 TypeScript 移植，输出与原内核逐位相同，最多的少约 27 kB gzip。

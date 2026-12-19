@@ -84,3 +84,45 @@ export function hypot(x: number, y: number) {
   const yh = y - c + c, yl = y - yh, hy = y * y, ly = yh * yh - hy + 2 * yh * yl + yl * yl
   return z * Math.sqrt(ly + lx + hy + hx)
 }
+
+const LN2HI = 6.93147180369123816490e-01, LN2LO = 1.90821492927058770002e-10, INVLN2 = 1.44269504088896338700e+00
+const P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03, P3 = 6.61375632143793436117e-05
+const P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08
+const P1023 = 2 ** 1023, M1022P53 = 2 ** -1022 * 2 ** 53
+/** musl scalbn: x · 2ⁿ, the factor applied in at most three exact steps so a subnormal result is rounded once. */
+function scalbn(x: number, n: number) {
+  if (n > 1023) {
+    x *= P1023; n -= 1023
+    if (n > 1023) {x *= P1023; n -= 1023; if (n > 1023) n = 1023}
+  } else if (n < -1022) {
+    x *= M1022P53; n += 1022 - 53
+    if (n < -1022) {x *= M1022P53; n += 1022 - 53; if (n < -1022) n = -1022}
+  }
+  // 2ⁿ for −1022 ≤ n ≤ 1023 is a normal double: build it from its exponent bits.
+  u[1] = (0x3ff + n) << 20; u[0] = 0
+  return x * f[0]
+}
+/** musl exp (FreeBSD e_exp.c, as the libm crate ports it; 0.42): the climate kernel's `f64::exp`. */
+export function exp(x: number) {
+  let hx = high(x)
+  const sign = hx >>> 31
+  hx &= 0x7fffffff
+  if (hx >= 0x4086232b) {
+    if (x !== x) return x
+    if (x > 709.782712893383973096) return x * P1023
+    if (x < -708.39641853226410622 && x < -745.13321910194110842) return 0
+  }
+  let hi: number, lo: number, k: number
+  if (hx > 0x3fd62e42) {
+    if (hx >= 0x3ff0a2b2) k = Math.trunc(INVLN2 * x + (sign ? -0.5 : 0.5))
+    else k = 1 - sign - sign
+    hi = x - k * LN2HI
+    lo = k * LN2LO
+    x = hi - lo
+  } else if (hx > 0x3e300000) {
+    k = 0; hi = x; lo = 0
+  } else return 1 + x
+  const xx = x * x, c = x - xx * (P1 + xx * (P2 + xx * (P3 + xx * (P4 + xx * P5))))
+  const y = 1 + (x * c / (2 - c) - lo + hi)
+  return k === 0 ? y : scalbn(y, k)
+}

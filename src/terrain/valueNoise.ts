@@ -47,10 +47,17 @@ export function valueNoiseHeight(x: number, y: number, z: number, seed: number):
   return h
 }
 
+// The octave factors and amplitudes as `valueNoiseHeight` steps them (the same products, so the same doubles).
+const OCTAVES = 7, F = new Float64Array(OCTAVES), AMP = new Float64Array(OCTAVES)
+for (let j = 0, f = 2.35, amp = 5200; j < OCTAVES; j++, f *= 2.09, amp *= .54) {F[j] = f; AMP[j] = amp}
+
 /** The 7-octave value noise of planetary production (native/compute/production.rs),
  * the same heights `buildPlanet` meshes, as a global grid: `segments` longitudes
  * plus the repeated seam column, `segments / 2 + 1` latitudes from north to south.
- * Illustrative, not measured terrain. 0.41: TypeScript, the kernel's heights to the bit; no WebAssembly needed. */
+ * Illustrative, not measured terrain. 0.41: TypeScript, the kernel's heights to the bit; no WebAssembly needed.
+ * 0.42: the same operations on the same values, arranged by row: the y terms of each octave once per row, and the
+ * eight corner hashes of an octave reused while consecutive points stay in the same lattice cell (most points of the
+ * coarse octaves), as each corner is a function of the seed and the cell alone. */
 export function valueNoiseTerrain(recipe: ValueNoiseRecipe): ElevationGrid {
   const n = recipe.segments
   if (!Number.isInteger(n) || n < 12 || n > 768 || n % 2) throw RangeError('segments must be an even integer from 12 to 768')
@@ -58,11 +65,47 @@ export function valueNoiseTerrain(recipe: ValueNoiseRecipe): ElevationGrid {
   // The production kernel's sin/cos layout (src/production/kernel.ts): one per longitude, one per latitude.
   const sinLon = new Float64Array(n), cosLon = new Float64Array(n)
   for (let i = 0; i < n; i++) {const a = (i * 360 / n - 180) * Math.PI / 180; sinLon[i] = Math.sin(a); cosLon[i] = Math.cos(a)}
+  // Per octave: the y smoothstep weights, the seed with the two y hashes, the cached cell (x and z hashes) and its
+  // eight corners in the kernel's order.
+  const v0 = new Float64Array(OCTAVES), v1 = new Float64Array(OCTAVES), s0 = new Int32Array(OCTAVES), s1 = new Int32Array(OCTAVES)
+  const cellA = new Int32Array(OCTAVES), cellC = new Int32Array(OCTAVES), cached = new Uint8Array(OCTAVES), q = new Float64Array(8 * OCTAVES)
   for (let j = 0; j < rows; j++) {
     const a = (90 - j * 180 / (n / 2)) * Math.PI / 180, y = Math.sin(a), r = Math.cos(a), row = j * width
+    for (let k = 0; k < OCTAVES; k++) {
+      const yf = y * F[k], base = Math.floor(yf), t = yf - base, w1 = t * t * (3 - 2 * t), b0 = Math.imul(base | 0, 19349663), sk = (seed + k) | 0
+      v1[k] = w1; v0[k] = 1 - w1; s0[k] = sk ^ b0; s1[k] = sk ^ ((b0 + 19349663) | 0); cached[k] = 0
+    }
+    const height = (x: number, z: number) => {
+      let h = -200
+      for (let k = 0; k < OCTAVES; k++) {
+        const f = F[k], xf = x * f, zf = z * f
+        let base = Math.floor(xf), t = xf - base
+        const u1 = t * t * (3 - 2 * t), u0 = 1 - u1, a0 = Math.imul(base | 0, 73856093)
+        base = Math.floor(zf); t = zf - base
+        const w1 = t * t * (3 - 2 * t), w0 = 1 - w1, c0 = Math.imul(base | 0, 83492791), o = 8 * k
+        if (!cached[k] || cellA[k] !== a0 || cellC[k] !== c0) {
+          const a1 = (a0 + 73856093) | 0, c1 = (c0 + 83492791) | 0, e0 = s0[k], e1 = s1[k]
+          q[o] = corner(e0 ^ a0 ^ c0); q[o + 1] = corner(e0 ^ a1 ^ c0); q[o + 2] = corner(e1 ^ a0 ^ c0); q[o + 3] = corner(e1 ^ a1 ^ c0)
+          q[o + 4] = corner(e0 ^ a0 ^ c1); q[o + 5] = corner(e0 ^ a1 ^ c1); q[o + 6] = corner(e1 ^ a0 ^ c1); q[o + 7] = corner(e1 ^ a1 ^ c1)
+          cellA[k] = a0; cellC[k] = c0; cached[k] = 1
+        }
+        const y0 = v0[k], y1 = v1[k]
+        let sum = 0
+        sum += q[o] * u0 * y0 * w0
+        sum += q[o + 1] * u1 * y0 * w0
+        sum += q[o + 2] * u0 * y1 * w0
+        sum += q[o + 3] * u1 * y1 * w0
+        sum += q[o + 4] * u0 * y0 * w1
+        sum += q[o + 5] * u1 * y0 * w1
+        sum += q[o + 6] * u0 * y1 * w1
+        sum += q[o + 7] * u1 * y1 * w1
+        h += sum * AMP[k]
+      }
+      return h
+    }
     // One vertex at each pole (longitude index 0), n per interior ring, and the seam column repeats the first.
-    if (j === 0 || j === rows - 1) { values.fill(valueNoiseHeight(r * sinLon[0], y, r * cosLon[0], seed), row, row + width); continue }
-    for (let i = 0; i < n; i++) values[row + i] = valueNoiseHeight(r * sinLon[i], y, r * cosLon[i], seed)
+    if (j === 0 || j === rows - 1) { values.fill(height(r * sinLon[0], r * cosLon[0]), row, row + width); continue }
+    for (let i = 0; i < n; i++) values[row + i] = height(r * sinLon[i], r * cosLon[i])
     values[row + n] = values[row]
   }
   return {width, height: rows, values, bounds: [-180, -90, 180, 90]}
