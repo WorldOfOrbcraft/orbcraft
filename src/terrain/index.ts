@@ -11,5 +11,8 @@ export * from './surface'
 export * from './palette'
 export * from './hillshade'
 export * from './hillshadeGrid'
-export {RasterProjectionCache, visitProjectedPixels, visitProjectedRows, type PixelInverse} from './projectedPixels'
+export {RasterProjectionCache, visitProjectedPixels, visitProjectedRows, registerFastInverse, type PixelInverse,
+  type PixelInverseMethod, type CustomRowPlan, type RowRun, type RowState} from './projectedPixels'
+// 0.41: the approximate pixel inverse and the hook for a host's own rows; a bundle that never names them carries none.
+export {fastInverse, registerRowInverse, type RowInverseFactory} from './fastInverse'
 export * from './cellBathymetry'

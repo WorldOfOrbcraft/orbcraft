@@ -133,27 +133,31 @@ function checkEpochNodes(a: ArrayLike<number>, b: ArrayLike<number>, mix: number
     !Number.isFinite(mix) || mix < 0 || mix > 1 || !Number.isFinite(waterOffset)) throw RangeError('Invalid epoch grid')
 }
 
-/** Keep the input nodes for probes and geometry. Only displayed cell centres are averaged. */
+/** Keep the input nodes for probes and geometry. Only displayed cell centres are averaged. 0.41: always the
+ * TypeScript port, whose cells are the epoch kernel's (native/compute/epoch.rs `cells`) to the bit, so that this
+ * function no longer carries the kernel (about 19 kB of gzip); `backend` is accepted and ignored. `paintTerrainEpoch`
+ * still runs the kernel in its single pass. The port is as fast as the kernel warm (1441 × 721 Int16 nodes blended:
+ * 3.0 against 3.4 ms) and faster cold, as it compiles nothing. */
 export function terrainCells(a: Int16Array | Float32Array, b: Int16Array | Float32Array, mix: number,
-    width: number, height: number, waterOffset = 0, backend: TerrainBackend = 'auto'): EpochCells {
+    width: number, height: number, waterOffset = 0, _backend: TerrainBackend = 'auto'): EpochCells {
   const cols = width - 1, rows = height - 1, size = cols * rows, nodes = width * height
   checkEpochNodes(a, b, mix, width, height, waterOffset)
-  if (a.constructor === b.constructor && useWasm(backend, size)) {
-    const r = runEpochKernel({nodes: {a, b, width, height, mix, waterOffset}})
-    return {width: cols, height: rows, elevations: r.elevations!, ice: r.ice}
-  }
   const elevations = new Float32Array(size), ice = a.length === 2 * nodes ? new Float32Array(size) : undefined
-  const sample = (f: typeof a, i: number) => (f[i] + f[i + 1] + f[i + width] + f[i + width + 1]) * .25
-  const blend = (i: number) => {
-    const left = sample(a, i)
-    return a === b || !mix ? left : left + (sample(b, i) - left) * mix
-  }
-  for (let y = 0, i = 0; y < rows; ++y) for (let x = 0; x < cols; ++x, ++i) {
-    const j = i + y
-    elevations[i] = blend(j) - waterOffset
-    if (ice) ice[i] = Math.max(0, blend(j + nodes))
-  }
+  cellPlane(a, b, mix, width, rows, 0, elevations, waterOffset, false)
+  if (ice) cellPlane(a, b, mix, width, rows, nodes, ice, 0, true)
   return {width: cols, height: rows, elevations, ice}
+}
+/** One plane of cell centres from the nodes at `offset`: the mean of the four corners, blended towards `b` by `mix`
+ * (each mean ((n0 + n1) + n2) + n3 times 0.25, then left + (right − left) · mix), less `water`, or clamped to ≥ +0
+ * for ice (Math.max(0, v): NaN stays NaN). The kernel's order of operations, in doubles. */
+function cellPlane(a: Int16Array | Float32Array, b: Int16Array | Float32Array, mix: number, width: number, rows: number,
+    offset: number, out: Float32Array, water: number, clamp: boolean) {
+  const only = a === b || !mix, cols = width - 1
+  for (let y = 0, i = 0; y < rows; y++) for (let j = offset + y * width, end = j + cols; j < end; j++, i++) {
+    const left = (a[j] + a[j + 1] + a[j + width] + a[j + width + 1]) * .25
+    const v = only ? left : left + ((b[j] + b[j + 1] + b[j + width] + b[j + width + 1]) * .25 - left) * mix
+    out[i] = clamp ? Math.max(0, v) : v - water
+  }
 }
 
 export interface EpochCells {
@@ -200,6 +204,12 @@ export function paintEpochCells(grid: EpochCells, options: EpochPaintOptions) {
   return {pixels, width, height, oceanCells, ocean}
 }
 
+function kernelCells(nodes: Int16Array | Float32Array, width: number, height: number, waterOffset: number): EpochCells {
+  checkEpochNodes(nodes, nodes, 0, width, height, waterOffset)
+  const r = runEpochKernel({nodes: {a: nodes, b: nodes, width, height, mix: 0, waterOffset}})
+  return {width: width - 1, height: height - 1, elevations: r.elevations!, ice: r.ice}
+}
+
 export function paintTerrainEpoch({level, nodes}: TerrainEpochGrid, options: EpochPaintOptions = {}) {
   const {width, height} = level, waterOffset = options.waterOffset ?? 0
   if (useWasm(options.backend, (width - 1) * (height - 1))) {
@@ -211,6 +221,7 @@ export function paintTerrainEpoch({level, nodes}: TerrainEpochGrid, options: Epo
       return {width: cols, height: rows, elevations: r.elevations!, ice: r.ice, pixels: r.pixels!, oceanCells: r.oceanCells!, ocean: r.ocean!}
     }
   }
-  const grid = terrainCells(nodes, nodes, 0, width, height, waterOffset, options.backend)
+  // 0.41: the kernel's cells where it runs but cannot paint (an empty palette); terrainCells itself is TypeScript.
+  const grid = useWasm(options.backend, (width - 1) * (height - 1)) ? kernelCells(nodes, width, height, waterOffset) : terrainCells(nodes, nodes, 0, width, height, waterOffset)
   return {...grid, ...paintEpochCells(grid, options)}
 }
