@@ -1,4 +1,4 @@
-import {gridKernel} from '../native/grid'
+import {chamferDistance} from '../native/grid'
 import {climateKernel} from '../native/climate'
 import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
@@ -147,7 +147,7 @@ export interface IllustrativeClimate {
 export function distanceToSources(g: SphereGridGeometry, source: (i: number) => boolean): Float64Array {
   const {width, height, columns} = g, n = width * height, distance = new Float64Array(n).fill(Infinity)
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (source(i)) distance[i] = 0}
-  distance.set(gridKernel(2,g,distance))
+  distance.set(chamferDistance(g,distance))
   fillAliasColumn(g, distance)
   return distance
 }
