@@ -38,6 +38,7 @@ export {edgeKey, vertexKey} from './kernel'
 export * from './timescales'
 export * from './lineage'
 export * from './pack'
+export * from './packAsync'
 // Generated JSON typed without a double cast (0.25.0).
 export {fromJson, JsonShapeError, type JsonOf, type JsonCheck} from './json'
 export * from './audit'
