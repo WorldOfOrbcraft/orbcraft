@@ -39,6 +39,7 @@ import {mulberry32} from '../core/random'
 import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbitalTools'
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
 import {stepLimitSlots} from './orbitalStep'
+import {contactSweep} from './contactSweep'
 export {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome, type DisruptionRegime} from './disruption'
 
 export interface OrbitalBody {
@@ -661,6 +662,82 @@ function contactTime3(w: World, i: number, j: number, now: number, end: number, 
   return now + s <= end ? now + s : -1
 }
 
+// Scratch of `startContacts`, grown as needed and kept between steps.
+let sweepSlots = new Int32Array(0), sweepBox = new Float64Array(0), sweepKey = new Float64Array(0)
+
+/**
+ * The contacts of solid pairs in [0, dt] at the start of a step (every slot at t = 0), pushed onto `heap` unsorted:
+ * the same contacts as `contactTime` of every pair, which the caller orders by `before` (a total order, so the order
+ * they are found in does not matter). 0.35: from 32 solids up, a sweep along x over each body's box swept through
+ * the step only tests pairs whose boxes meet. The boxes are grown by 10⁻⁵ of the scene's scale S (the largest
+ * |x| + |y| + |z| + |v| dt + r of any solid), far beyond what rounding can make of a miss: a pair whose boxes stay
+ * G apart has |D + W τ|² − R² ≥ G² on the whole step, while at the root `contactTime` computes (the root of the
+ * quadratic with coefficients off by a few ulps) |D + W τ|² − R² is under 10³ ε S² (ε = 2⁻⁵², |D|, |W| dt, R ≤ 2 S),
+ * so a contact would need G < 4·10⁻⁷ S (an overlap now, c ≤ 0, needs G < 10⁻¹⁵ S). A non-finite position, speed or
+ * radius takes the full loop, as does a scene without scale. tests/unit/sim-0350.spec.ts checks it against the loop.
+ */
+function startContacts(w: World, dt: number, heap: Contact[]) {
+  const {n, x, y, vx, vy, r, ver, solid} = w, z = w.z, vz = w.vz
+  let count = 0
+  for (let i = 0; i < n; i++) if (solid[i]) count++
+  let scale = 0
+  if (count >= contactSweep.min) {
+    if (sweepSlots.length < count) {sweepSlots = new Int32Array(2 * count); sweepBox = new Float64Array(12 * count); sweepKey = new Float64Array(2 * count)}
+    const span = Math.abs(dt)
+    for (let i = 0, k = 0; i < n; i++) if (solid[i]) {
+      const reach = Math.abs(x[i]) + Math.abs(y[i]) + (z ? Math.abs(z[i]) : 0) + (Math.abs(vx[i]) + Math.abs(vy[i]) + (z ? Math.abs(vz![i]) : 0)) * span + r[i]
+      // NaN fails this test too.
+      if (!(reach <= Number.MAX_VALUE) || !(r[i] >= 0)) {scale = NaN; break}
+      if (reach > scale) scale = reach
+      sweepSlots[k++] = i
+    }
+  }
+  const pad = 1e-5 * scale
+  if (!(count >= contactSweep.min && pad > 0 && pad <= Number.MAX_VALUE)) {
+    for (let i = 0; i < n; i++) if (solid[i]) for (let j = i + 1; j < n; j++) if (solid[j]) {
+      const time = contactTime(w, i, j, 0, dt)
+      if (time >= 0) heap.push({time, i, j, vi: ver[i], vj: ver[j]})
+    }
+    return
+  }
+  // Boxes: x0, x1, y0, y1, z0, z1 of each solid in slot order, then the slots sorted by x0 (ties by slot).
+  const box = sweepBox, key = sweepKey, slots = sweepSlots
+  for (let k = 0; k < count; k++) {
+    const i = slots[k], o = 6 * k, ex = r[i] + pad
+    const ax = x[i], bx = ax + vx[i] * dt, ay = y[i], by = ay + vy[i] * dt
+    box[o] = (ax < bx ? ax : bx) - ex; box[o + 1] = (ax < bx ? bx : ax) + ex
+    box[o + 2] = (ay < by ? ay : by) - ex; box[o + 3] = (ay < by ? by : ay) + ex
+    if (z) {
+      const az = z[i], bz = az + vz![i] * dt
+      box[o + 4] = (az < bz ? az : bz) - ex; box[o + 5] = (az < bz ? bz : az) + ex
+    }
+    key[k] = k
+  }
+  // Ties by slot order. Insertion sort for a few dozen boxes, where the comparator sort costs more than it saves.
+  let order: Float64Array
+  if (count <= 64) {
+    order = key.subarray(0, count)
+    for (let p = 1; p < count; p++) {
+      const k = order[p], v = box[6 * k]
+      let q = p
+      while (q > 0 && box[6 * order[q - 1]] > v) {order[q] = order[q - 1]; q--}
+      order[q] = k
+    }
+  } else order = key.subarray(0, count).sort((a, b) => box[6 * a] - box[6 * b] || a - b)
+  for (let p = 0; p < count; p++) {
+    const a = order[p], oa = 6 * a, right = box[oa + 1], ya0 = box[oa + 2], ya1 = box[oa + 3], za0 = box[oa + 4], za1 = box[oa + 5]
+    for (let q = p + 1; q < count; q++) {
+      const b = order[q], ob = 6 * b
+      if (box[ob] > right) break
+      if (box[ob + 2] > ya1 || ya0 > box[ob + 3]) continue
+      if (z && (box[ob + 4] > za1 || za0 > box[ob + 5])) continue
+      const si = slots[a], sj = slots[b], i = si < sj ? si : sj, j = si < sj ? sj : si
+      const time = contactTime(w, i, j, 0, dt)
+      if (time >= 0) heap.push({time, i, j, vi: ver[i], vj: ver[j]})
+    }
+  }
+}
+
 /** Contacts of solid slot i after its velocity changed: other solids, and live passive bodies under 'merge' (none for
  * a slot marked in `barred`, and none with such slots). */
 function schedule(w: World, heap: Contact[], i: number, now: number, end: number, absorb = false, barred: Uint8Array | null = null) {
@@ -832,10 +909,7 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
   kick(w, s.fields, half)
   w.t.fill(0)
   const heap: Contact[] = []
-  for (let i = 0; i < n; i++) if (solid[i]) for (let j = i + 1; j < n; j++) if (solid[j]) {
-    const time = contactTime(w, i, j, 0, dt)
-    if (time >= 0) heap.push({time, i, j, vi: ver[i], vj: ver[j]})
-  }
+  startContacts(w, dt, heap)
   const absorb = s.absorb, passive = w.passive, rules = absorb ? s.mergeRules : null
   // passiveMerge.exclude, resolved once per step for every slot.
   let barred: Uint8Array | null = null
@@ -962,13 +1036,17 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
 
 /** Pushes overlapping pairs apart along their centre line, mass-weighted so the centre of mass stays put. */
 function separate(w: World) {
-  const {n, x, y, m, r, solid: alive, fixed} = w
+  const {n, x, y, m, r, solid: alive, fixed} = w, square = contactSweep.square
   for (let pass = 0; pass < 4; pass++) {
     let moved = false
     for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j]) {
       if (fixed[i] && fixed[j]) continue
       let dx = x[j] - x[i], dy = y[j] - y[i]
-      const d = Math.hypot(dx, dy), R = r[i] + r[j], overlap = R - d
+      const R = r[i] + r[j], R2 = R * R
+      // 0.35: a pair farther apart than R squared cannot overlap by 10⁻⁹ R, which `hypot` would show at far more cost.
+      // Only where R² is a normal number, so the squares carry their full precision (rounding moves them by ulps).
+      if (square && dx * dx + dy * dy > R2 && R2 >= 1e-280) continue
+      const d = Math.hypot(dx, dy), overlap = R - d
       if (!(overlap > 1e-9 * R)) continue
       if (d > 0) {dx /= d; dy /= d} else {dx = 1; dy = 0}
       const M = m[i] + m[j], push = overlap * (1 + 1e-9)

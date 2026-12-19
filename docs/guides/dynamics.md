@@ -195,6 +195,8 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `advanceCollisions(bodies: readonly OrbitalBody[], dt: number, options?: CollisionOptions): CollisionStep`
 
+每个子步开始时找出实体对的接触。0.35 起，32 个实体以上按扫掠盒沿 x 扫描，只计算盒子相交的对；分离重叠的对时先比距离平方。结果与逐对计算逐位相同，512 个实体的 600 步预测约快 5 倍（平面）和 3.8 倍（三维）。引力仍逐对计算，开销随实体数平方增长。
+
 `createCollisionStepper` 在两次推进之间保留世界，`run(seconds, options)` 按子步推进整段时间。`watch` 监视成对天体的距离，默认在第一个结束于阈值内的子步后停下。一直待在阈值内的天体（例如洛希极限内的卫星）用 `watch.inside`：每个子步结束后把阈值内的所有对和子步长度交给回调，回调返回 `true` 才停，宿主可以在回调里逐子步累计潮汐损伤。`call: 'every'` 让回调在每个子步都被调用。把一段时间切成多次运行时，把上一次的 `clock` 作为下一次的 `from`，各次运行共用一个时钟，子步与每次只推进一个子步逐位相同。
 
 ```ts
