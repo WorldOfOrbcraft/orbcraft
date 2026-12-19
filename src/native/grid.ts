@@ -8,18 +8,20 @@ import {DEG as DEGREES} from '../core/angles'
 // compares them on random grids. The crate stays the reference. Row stride includes the optional duplicate seam.
 
 const ANGLE=[90,45,0,315,270,225,180,135]
+/** The two errors of the passes (0.44: one place each). */
+const invalid=()=>Error('Flow directions contain a cycle or invalid receiver'), spherical=()=>new RangeError('Invalid spherical field')
 
 /** Run one pass (op as numbered in grid.rs) on the grid; an empty result means a cycle or an invalid receiver. */
 export function gridKernel(op:number,g:SphereGridGeometry,...arrays:ArrayLike<number>[]):Float64Array {
   const {width:w,height:h,columns:c,wrap}=g
   const n=w*h
   if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||
-      arrays.some((a,i)=>a.length!==((op===0&&i===0)||(op===6&&i===2)?1:n))) throw new RangeError('Invalid spherical field')
+      arrays.some((a,i)=>a.length!==((op===0&&i===0)||(op===6&&i===2)?1:n))) throw spherical()
   const dist=op===1||op===2||op===6?rowSteps(g):new Float64Array(0)
   const result=op===0?flood(arrays,n,w,c,h,wrap):op===1?Float64Array.from(d8(arrays[0],arrays[1],w,c,h,wrap,dist))
     :op===2?nearest(arrays[0],w,c,h,wrap,dist):op===6?dInfinity(arrays[0],arrays[1],arrays[2][0],w,c,h,wrap,dist)
     :op===3&&arrays.length===1&&arrays[0] instanceof Int32Array?Float64Array.from(receiverOrder(g,arrays[0])):order(op,arrays,n,w,c,h)
-  if (!result.length) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (!result.length) throw invalid()
   return result
 }
 
@@ -60,12 +62,12 @@ export function flowDirectionsDInfinity(g:SphereGridGeometry,z:ArrayLike<number>
  */
 export function receiverOrder(g:SphereGridGeometry,receiver:Int32Array):Int32Array {
   const {width:w,height:h,columns:c}=g, n=w*h
-  if (receiver.length!==n) throw new RangeError('Invalid spherical field')
+  if (receiver.length!==n) throw spherical()
   const degree=new Int32Array(n)
   for(let y=0;y<h;y++) for(let x=0,i=y*w;x<c;x++,i++) {
     const j=receiver[i]
     if (j>=0) {
-      if (j>=n||j%w>=c) throw Error('Flow directions contain a cycle or invalid receiver')
+      if (j>=n||j%w>=c) throw invalid()
       degree[j]++
     }
   }
@@ -76,13 +78,13 @@ export function receiverOrder(g:SphereGridGeometry,receiver:Int32Array):Int32Arr
     const j=receiver[sequence[head++]]
     if (j>=0&&--degree[j]===0) sequence[length++]=j
   }
-  if (length!==h*c) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (length!==h*c) throw invalid()
   return sequence
 }
 /** The shape check of gridKernel for passes called directly: n values per array. */
 function field(g:SphereGridGeometry,...arrays:ArrayLike<number>[]) {
   const {width:w,height:h,columns:c}=g
-  if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||arrays.some(a=>a.length!==w*h)) throw new RangeError('Invalid spherical field')
+  if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||arrays.some(a=>a.length!==w*h)) throw spherical()
 }
 /** Shortest distance in metres to a node of value 0 (op 2), e.g. Infinity elsewhere; gridKernel(2) without its dispatch. */
 export function chamferDistance(g:SphereGridGeometry,input:ArrayLike<number>):Float64Array {
@@ -94,7 +96,7 @@ export function accumulateDInfinity(g:SphereGridGeometry,receiverA:ArrayLike<num
   field(g,receiverA,receiverB,fraction,weights)
   if (receiverA instanceof Int32Array&&receiverB instanceof Int32Array) return accumulateDInfinityInPlace(g,receiverA,receiverB,fraction,Float64Array.from(weights))
   const out=order(5,[receiverA,receiverB,fraction,weights],g.width*g.height,g.width,g.columns,g.height)
-  if (!out.length) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (!out.length) throw invalid()
   return out
 }
 /**
@@ -104,9 +106,8 @@ export function accumulateDInfinity(g:SphereGridGeometry,receiverA:ArrayLike<num
  * second loop adds them: the same bits without the separate order or the copy of the weights.
  */
 export function accumulateDInfinityInPlace(g:SphereGridGeometry,receiverA:Int32Array,receiverB:Int32Array,fraction:ArrayLike<number>,out:Float64Array):Float64Array {
+  field(g,receiverA,receiverB,fraction,out)
   const {width:w,height:h,columns:c}=g, n=w*h, seam=c<w
-  if (receiverA.length!==n||receiverB.length!==n||fraction.length!==n||out.length!==n) throw new RangeError('Invalid spherical field')
-  const invalid=()=>Error('Flow directions contain a cycle or invalid receiver')
   const degree=new Int32Array(n)
   for(let y=0;y<h;y++) for(let x=0,i=y*w;x<c;x++,i++) {
     const a=receiverA[i], b=receiverB[i]
