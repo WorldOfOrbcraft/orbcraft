@@ -37,7 +37,7 @@ console.log(median(frames))
 
 `isSplitPart(id: string): boolean`
 
-<details><summary>展开 80 个导出名称</summary>
+<details><summary>展开 83 个导出名称</summary>
 
 **运行时**
 
@@ -45,21 +45,21 @@ console.log(median(frames))
 
 `compressStored`、`compressSync`、`copyChunks`、`copySharedChunks`、`DEFAULT_COPY_MAX_BYTES`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`DEFAULT_MIN_PART_SIZE`、`DEFAULT_SPLIT_MODULES`、`defaultCopyMaxBytes`、`extensionPattern`
 
-`findPrecompressed`、`findSibling`、`firstScreenGuard`、`GZIP_LEVEL`、`hashIn`、`IDENTITY_SUFFIX`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`orbcraftModules`
+`findPrecompressed`、`findSibling`、`firstScreenGuard`、`GZIP_LEVEL`、`hashIn`、`IDENTITY_SUFFIX`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`orbcraftImports`
 
-`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`、`precompressedPathOf`、`precompressedPaths`、`renameChanged`、`routePreload`、`routePreloadScript`、`routePreloadTable`
+`orbcraftModules`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`、`precompressedPathOf`、`precompressedPaths`、`renameChanged`、`routePreload`、`routePreloadScript`
 
-`routeTest`、`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
+`routePreloadTable`、`routeTest`、`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
 
 **仅类型**
 
 `CompressOptions`、`CopiedChunk`、`CopyCandidate`、`CopyChunksOptions`、`CopySharedChunksOptions`、`CopySharedChunksPlugin`、`FirstScreenGuardOptions`、`FirstScreenGuardPlugin`、`FirstScreenModule`、`HashedChunk`
 
-`OrbcraftModules`、`OrbcraftModulesOptions`、`OrbcraftSelection`、`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`
+`OrbcraftImports`、`OrbcraftImportsOptions`、`OrbcraftModules`、`OrbcraftModulesOptions`、`OrbcraftSelection`、`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`
 
-`RoutePreload`、`RoutePreloadData`、`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`、`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`
+`RenamedFile`、`RenameOptions`、`RenameResult`、`RoutePreload`、`RoutePreloadData`、`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`
 
-`StoredFile`、`VercelBrotliOptions`、`VercelRoutes`
+`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`、`StoredFile`、`VercelBrotliOptions`、`VercelRoutes`
 
 </details>
 
@@ -71,6 +71,24 @@ console.log(median(frames))
 import {orbcraftModules} from '@dajiaohuang/orbcraft/bundler'
 
 const mapRoute = orbcraftModules({'./adapters': true, '.': ['normalizeCamera', 'wrapLongitude', 'DEFAULT_ZOOM_LIMITS']}, {imports: false})
+```
+
+0.39.0 起，名称列表不必手写。`orbcraftImports(sources, {cwd, subpaths, extensions})` 在构建时读站点自己的源码，按子路径收集从库导入的名称，返回值可以直接交给 `orbcraftModules`。站点以后新加的导入，下次构建时自动进组。
+
+- `sources` 可以是文件、目录或 glob（`*`、`**`、`?`、`{a,b}`），相对 `cwd`。目录会递归读取，跳过 `node_modules` 和以点开头的目录，也不读 `.d.ts`。
+- 读取的形式：`import {a, b as c}`、`import d, {e}`、`export {f} from`，以及写在一行里的压缩形式。`import type`、`export type` 和 `type` 说明符不计入。`import * as`、`export *` 和裸 `import '…'` 取整个入口（`true`）。`import()` 不读，按需加载的模块不进组。
+- 语句按行首或 `;`、`}` 之后匹配，注释和 JSDoc 示例不算。语句按模式查找，不做语法解析：写在字符串或模板里的导入语句也会被读到。
+- 对这个函数给出的选择，构建后的入口没有导出的名称会被跳过（那是没写 `type` 的类型导入）。手写列表遇到这种名称仍抛 RangeError；展开复制后的对象按手写列表处理。
+
+homo 和 evo-neon 的两份手写列表都能这样推导出来。用本版库在两站的临时副本里分别构建，产物逐字节相同：homo 295 个文件，evo-neon 223 个。在 homo 的 `src/App.tsx` 加一个 `circularMeanLongitude` 导入后，推导出的组把 `core/sphere.js` 带进 react 块，手写列表则把它留在入口块。扫描 homo 的 `src` 和 `shared` 约 17 ms。
+
+```ts
+import {orbcraftImports, orbcraftModules} from '@dajiaohuang/orbcraft/bundler'
+
+// homo：src/ 和 shared/ 从根入口导入的名称（等于原先手写的 15 个）。
+const coreModules = orbcraftModules(orbcraftImports(['src', 'shared'], {subpaths: ['.']}), {imports: false})
+// evo-neon：地图路由的一个模块从两个入口导入的名称。
+const mapRoute = orbcraftModules(orbcraftImports('src/utils/mapProjection.ts', {subpaths: ['.', './adapters']}), {imports: false})
 ```
 
 ```ts

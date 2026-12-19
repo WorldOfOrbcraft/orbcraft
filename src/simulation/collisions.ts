@@ -124,8 +124,16 @@ export interface CollisionOptions {
    * mass and farthest body b_max errs on a body d away by at most 3 G B2 / ((d − b_max)² + softening²)², and a body's
    * error is at most the sum over its accepted cells; `collisionAccelerations` returns that sum as `bound`. Forces are
    * one-sided, so momentum drifts by at most Σ m_i bound_i per unit time. Pays from a few hundred bodies on.
+   *
+   * `{tree: theta, symmetric: true}` (0.39): an accepted pair of cells A, B gives each the other's monopole field
+   * expanded to first order about its own centre of mass, G M_B (g(R) − J(R) s), so A takes G M_A M_B g(R) and B the
+   * opposite (Dehnen 2000, 2002). Every accepted pair, like every exact pair, conserves momentum, which then stays put
+   * up to rounding. The expansions are summed per cell and passed down the tree once, so a pair of cells costs the same
+   * however many bodies they hold. Same cells and opening test; the error of a body of A adds the expansion's
+   * remainder: at most 3 G (B2_B / ((|R| − b_A − b_B)² + ε²)² + M_B b_A² / ((|R| − b_A)² + ε²)²) per accepted pair,
+   * returned as `bound`. Off by default: `{tree: theta}` keeps the 0.38 forces.
    */
-  activeGravity?: 'pairs' | {tree: number}
+  activeGravity?: 'pairs' | {tree: number, symmetric?: boolean}
   /**
    * Contacts of passive bodies. `'none'` (default) keeps them out of every contact. `'merge'` absorbs a passive body
    * into a non-passive one it touches inside the drift: the same swept-sphere test as solid contacts, so no speed
@@ -236,6 +244,8 @@ interface Settings {
   passiveParam: number
   /** activeGravity {tree: theta}: theta; -1 for 'pairs'. */
   activeTree: number
+  /** activeGravity {symmetric: true}: cell pairs by mutual field expansions (0.39). */
+  activeSymmetric: boolean
   /** passiveContact 'merge' */
   absorb: boolean
   /** passiveMerge: excluded ids and the identity rule; null without the option. */
@@ -298,10 +308,13 @@ function settings(o: CollisionOptions = {}): Settings {
   } else if (passiveGravity !== 'full') throw new RangeError("passiveGravity must be 'full', 'sources', {hill} or {tree}")
   if (passiveContact !== 'none' && passiveContact !== 'merge') throw new RangeError("passiveContact must be 'none' or 'merge'")
   const {activeGravity = 'pairs'} = o
-  let activeTree = -1
+  let activeTree = -1, activeSymmetric = false
   if (typeof activeGravity === 'object' && activeGravity && 'tree' in activeGravity) {
     activeTree = activeGravity.tree
     if (!(Number.isFinite(activeTree) && activeTree >= 0)) throw new RangeError('activeGravity.tree must be finite and non-negative')
+    const {symmetric = false} = activeGravity
+    if (typeof symmetric !== 'boolean') throw new RangeError('activeGravity.symmetric must be a boolean')
+    activeSymmetric = symmetric
   } else if (activeGravity !== 'pairs') throw new RangeError("activeGravity must be 'pairs' or {tree}")
   const disruption = o.disruption === true ? {} : o.disruption ? {...o.disruption} : null
   if (disruption) for (const key of ['cStar', 'muBar', 'density'] as const) {
@@ -322,7 +335,7 @@ function settings(o: CollisionOptions = {}): Settings {
   }
   return {gravity, softening, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
     fragmentFloor: minFragmentMass === 'lineage' ? -1 : minFragmentMass,
-    passiveMode, passiveParam, activeTree, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
+    passiveMode, passiveParam, activeTree, activeSymmetric, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
 function alloc(capacity: number, three: boolean): World {
@@ -471,7 +484,7 @@ function treeForces(w: World, s: Settings) {
   let slots = act
   if (all && pas.length) {slots = []; for (let i = 0; i < w.n; i++) if (w.alive[i]) slots.push(i)}
   const t = w.activeTree = buildGravityTree(x, y, z, m, r, slots, s.activeTree, 16, w.activeTree ?? undefined)
-  mutualAccelerations(t, x, y, z, m, r, s.gravity, s.soft2, ax, ay, az, w.work ??= treeWork(), w.bound)
+  mutualAccelerations(t, x, y, z, m, r, s.gravity, s.soft2, ax, ay, az, w.work ??= treeWork(), w.bound, s.activeSymmetric)
   if (all) return
   for (const i of act) for (const j of pas) pairForce(w, s, i, j)
   if (s.passiveMode === 2) hillPairs(w, s)
@@ -1128,7 +1141,6 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
   if (z) for (let i = 0; i < n; i++) if (alive[i] && !(Number.isFinite(z[i] + vz![i]))) throw new RangeError('Collision step overflow')
 }
 
-/** Pushes overlapping pairs apart along their centre line, mass-weighted so the centre of mass stays put. */
 /**
  * Whether the first pass of `separate` (planar) or `separate3` would move a pair (0.38). Candidates come from a sweep
  * along x over [x − r − pad, x + r + pad], pad 10⁻⁶ of the largest |coordinate| + r: a pair whose intervals do not meet
@@ -1172,60 +1184,195 @@ function separateNeeded(w: World): boolean {
   return false
 }
 
+/**
+ * Pushes overlapping solid pairs apart along their centre line, mass-weighted so the centre of mass stays put: up to 4
+ * passes over the pairs (i, j), i < j in slot order, each pair moved with the positions earlier pairs of the pass left.
+ *
+ * 0.39: from `contactSweep.cells` solids on (twice that for spheres), a pass takes each slot's pairs from a grid of cells at least 2 r_max wide
+ * (plus a rounding margin), kept up to date as pairs move: slot i meets the solids after it in the cells around its own,
+ * in slot order, and again from its new cell when a push takes it out of its cell. A pair outside those cells is
+ * farther apart than r_i + r_j by more than rounding, which the loop's test leaves alone, and each move is that of the
+ * loop, operand for operand, in the loop's order. Fewer solids or a non-finite value run the loop over every pair. Same
+ * positions, bit for bit (tests/unit/collisions-0390.spec.ts).
+ */
 function separate(w: World) {
   if (!separateNeeded(w)) return
-  const {n, x, y, m, r, solid: alive, fixed} = w, square = contactSweep.square
-  for (let pass = 0; pass < 4; pass++) {
-    let moved = false
-    for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j]) {
-      if (fixed[i] && fixed[j]) continue
-      let dx = x[j] - x[i], dy = y[j] - y[i]
-      const R = r[i] + r[j], R2 = R * R
-      // 0.35: a pair farther apart than R squared cannot overlap by 10⁻⁹ R, which `hypot` would show at far more cost.
-      // Only where R² is a normal number, so the squares carry their full precision (rounding moves them by ulps).
-      if (square && dx * dx + dy * dy > R2 && R2 >= 1e-280) continue
-      const d = Math.hypot(dx, dy), overlap = R - d
-      if (!(overlap > 1e-9 * R)) continue
-      if (d > 0) {dx /= d; dy /= d} else {dx = 1; dy = 0}
-      const M = m[i] + m[j], push = overlap * (1 + 1e-9)
-      if (fixed[i]) {x[j] += dx * push; y[j] += dy * push}
-      else if (fixed[j]) {x[i] -= dx * push; y[i] -= dy * push}
-      else {
-        x[i] -= dx * push * m[j] / M; y[i] -= dy * push * m[j] / M
-        x[j] += dx * push * m[i] / M; y[j] += dy * push * m[i] / M
-      }
-      moved = true
-    }
-    if (!moved) break
-  }
+  for (let pass = 0; pass < 4; pass++) if (!separatePass(w, false)) break
 }
 
 /** separate for spheres. */
 function separate3(w: World) {
   if (!separateNeeded(w)) return
-  const {n, x, y, m, r, solid, fixed} = w, z = w.z!
-  for (let pass = 0; pass < 4; pass++) {
-    let moved = false
-    for (let i = 0; i < n; i++) if (solid[i]) for (let j = i + 1; j < n; j++) if (solid[j]) {
-      if (fixed[i] && fixed[j]) continue
-      let dx = x[j] - x[i], dy = y[j] - y[i], dz = z[j] - z[i]
-      const R = r[i] + r[j], d2 = dx * dx + dy * dy + dz * dz
-      if (!(d2 < R * R)) continue
-      const d = Math.sqrt(d2), overlap = R - d
-      if (!(overlap > 1e-9 * R)) continue
-      if (d > 0) {dx /= d; dy /= d; dz /= d} else {dx = 1; dy = 0; dz = 0}
-      const M = m[i] + m[j], push = overlap * (1 + 1e-9)
-      if (fixed[i]) {x[j] += dx * push; y[j] += dy * push; z[j] += dz * push}
-      else if (fixed[j]) {x[i] -= dx * push; y[i] -= dy * push; z[i] -= dz * push}
-      else {
-        const pi = push * m[j] / M, pj = push * m[i] / M
-        x[i] -= dx * pi; y[i] -= dy * pi; z[i] -= dz * pi
-        x[j] += dx * pj; y[j] += dy * pj; z[j] += dz * pj
-      }
+  for (let pass = 0; pass < 4; pass++) if (!separatePass(w, true)) break
+}
+
+// Scratch of separatePass (0.39): the cell of each slot and a doubly linked list per cell, kept up to date as pairs
+// move; the cells' origin, side and counts; the candidates of one slot.
+let cellHead = new Int32Array(0), cellNext = new Int32Array(0), cellPrev = new Int32Array(0), cellOf = new Int32Array(0), near = new Int32Array(0)
+let cellX0 = 0, cellY0 = 0, cellZ0 = 0, cellSide = 1, cellNx = 1, cellNy = 1, cellNz = 1
+
+/** One pass of separate (or separate3 with `three`); whether a pair moved. */
+function separatePass(w: World, three: boolean): boolean {
+  if (!separateCells(w, three)) return separateLoop(w, three, 0, 1)
+  const {n, solid} = w
+  let moved = false
+  for (let i = 0; i < n; i++) if (solid[i]) {
+    let count = nearby(w, three, i, i)
+    for (let k = 0; k < count; k++) {
+      const j = near[k], push = three ? pushApart3(w, i, j) : pushApart(w, i, j)
+      if (!push) continue
       moved = true
+      relink(w, three, j)
+      // Slot i left its cell: the slots after j again from the cells around its new one.
+      if (relink(w, three, i)) {count = nearby(w, three, i, j); k = -1}
     }
-    if (!moved) break
   }
+  return moved
+}
+
+/** The cell of slot i's position now (clamped to the grid; a NaN coordinate counts as the first cell). */
+function cellIndex(w: World, three: boolean, i: number): number {
+  const fx = (w.x[i] - cellX0) / cellSide, fy = (w.y[i] - cellY0) / cellSide
+  const cx = fx >= cellNx - 1 ? cellNx - 1 : fx > 0 ? Math.floor(fx) : 0, cy = fy >= cellNy - 1 ? cellNy - 1 : fy > 0 ? Math.floor(fy) : 0
+  let cz = 0
+  if (three) {const fz = (w.z![i] - cellZ0) / cellSide; cz = fz >= cellNz - 1 ? cellNz - 1 : fz > 0 ? Math.floor(fz) : 0}
+  return (cz * cellNy + cy) * cellNx + cx
+}
+
+/** Moves slot i to the list of its cell now; whether it changed cell. */
+function relink(w: World, three: boolean, i: number): boolean {
+  const cell = cellIndex(w, three, i), old = cellOf[i]
+  if (cell === old) return false
+  const prev = cellPrev[i], next = cellNext[i]
+  if (prev >= 0) cellNext[prev] = next; else cellHead[old] = next
+  if (next >= 0) cellPrev[next] = prev
+  cellOf[i] = cell; cellPrev[i] = -1; cellNext[i] = cellHead[cell]
+  if (cellHead[cell] >= 0) cellPrev[cellHead[cell]] = i
+  cellHead[cell] = i
+  return true
+}
+
+/** The solid slots after `after` in the cells around slot i's, ascending, into `near`: their count. */
+function nearby(w: World, three: boolean, i: number, after: number): number {
+  const c = cellOf[i], cx = c % cellNx, cy = Math.floor(c / cellNx) % cellNy, cz = Math.floor(c / (cellNx * cellNy))
+  let count = 0
+  for (let gz = cz > 0 ? cz - 1 : 0; gz <= cz + 1 && gz < cellNz; gz++) for (let gy = cy > 0 ? cy - 1 : 0; gy <= cy + 1 && gy < cellNy; gy++) {
+    for (let gx = cx > 0 ? cx - 1 : 0; gx <= cx + 1 && gx < cellNx; gx++) {
+      for (let j = cellHead[(gz * cellNy + gy) * cellNx + gx]; j >= 0; j = cellNext[j]) if (j > after) {
+        if (count === near.length) {const grown = new Int32Array(2 * count + 16); grown.set(near); near = grown}
+        near[count++] = j
+      }
+    }
+  }
+  near.subarray(0, count).sort()
+  return count
+}
+
+/**
+ * The grid of a pass: cells of side at least 2 r_max + pad (pad 10⁻⁶ of the scene's scale, the rounding margin of
+ * separateNeeded), so a pair that overlaps, or whose centres are within r_i + r_j plus rounding, lies in neighbouring
+ * cells; doubled until there are at most 8 cells per solid. False (the loop over every pair) below
+ * contactSweep.cells solids (twice that in three dimensions) or for a non-finite value.
+ */
+function separateCells(w: World, three: boolean): boolean {
+  const {n, x, y, r, solid} = w, z = three ? w.z! : null
+  let count = 0, scale = 0, largest = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = 0, z1 = 0
+  if (z) {z0 = Infinity; z1 = -Infinity}
+  for (let i = 0; i < n; i++) if (solid[i]) {
+    const reach = Math.abs(x[i]) + Math.abs(y[i]) + (z ? Math.abs(z[i]) : 0) + r[i]
+    if (!(reach <= Number.MAX_VALUE)) return false
+    if (reach > scale) scale = reach
+    if (r[i] > largest) largest = r[i]
+    if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]
+    if (z) {if (z[i] < z0) z0 = z[i]; if (z[i] > z1) z1 = z[i]}
+    count++
+  }
+  // In three dimensions the 27 cells around a slot pay from about twice as many solids.
+  if (count < (z ? 2 : 1) * contactSweep.cells) return false
+  let side = Math.max(2 * largest + 1e-6 * scale, Math.max(x1 - x0, y1 - y0, z1 - z0) / (8 * count), 1e-300)
+  for (;;) {
+    cellNx = Math.floor((x1 - x0) / side) + 1; cellNy = Math.floor((y1 - y0) / side) + 1; cellNz = z ? Math.floor((z1 - z0) / side) + 1 : 1
+    if (cellNx * cellNy * cellNz <= 8 * count + 8) break
+    side *= 2
+  }
+  if (!(side <= Number.MAX_VALUE)) return false
+  cellX0 = x0; cellY0 = y0; cellZ0 = z0; cellSide = side
+  const cells = cellNx * cellNy * cellNz
+  if (cellHead.length < cells) cellHead = new Int32Array(2 * cells)
+  if (cellNext.length < n) {cellNext = new Int32Array(2 * n); cellPrev = new Int32Array(2 * n); cellOf = new Int32Array(2 * n)}
+  cellHead.fill(-1, 0, cells)
+  // Slots in descending order, so each list starts in ascending slot order (the order does not change the result).
+  for (let i = n - 1; i >= 0; i--) if (solid[i]) {
+    const cell = cellIndex(w, three, i)
+    cellOf[i] = cell; cellPrev[i] = -1; cellNext[i] = cellHead[cell]
+    if (cellHead[cell] >= 0) cellPrev[cellHead[cell]] = i
+    cellHead[cell] = i
+  }
+  return true
+}
+
+/** The pass over every solid pair from (i0, j0) on, in the order of the 0.38 loop. Pairs too far apart to move are
+ * passed over here by the first test of pushApart (pushApart3), so the loop calls it only for the others. */
+function separateLoop(w: World, three: boolean, i0: number, j0: number): boolean {
+  const {n, x, y, r, solid} = w, z = w.z, square = contactSweep.square
+  let moved = false
+  if (three) {
+    for (let i = i0; i < n; i++) if (solid[i]) for (let j = i === i0 ? j0 : i + 1; j < n; j++) if (solid[j]) {
+      const dx = x[j] - x[i], dy = y[j] - y[i], dz = z![j] - z![i], R = r[i] + r[j]
+      if (!(dx * dx + dy * dy + dz * dz < R * R)) continue
+      if (pushApart3(w, i, j)) moved = true
+    }
+    return moved
+  }
+  for (let i = i0; i < n; i++) if (solid[i]) for (let j = i === i0 ? j0 : i + 1; j < n; j++) if (solid[j]) {
+    const dx = x[j] - x[i], dy = y[j] - y[i], R = r[i] + r[j], R2 = R * R
+    if (square && dx * dx + dy * dy > R2 && R2 >= 1e-280) continue
+    if (pushApart(w, i, j)) moved = true
+  }
+  return moved
+}
+
+/** One pair of `separate`: moves an overlapping pair of slots i < j apart; the push, or 0 when the pair is left. */
+function pushApart(w: World, i: number, j: number): number {
+  const {x, y, m, r, fixed} = w
+  if (fixed[i] && fixed[j]) return 0
+  let dx = x[j] - x[i], dy = y[j] - y[i]
+  const R = r[i] + r[j], R2 = R * R
+  // 0.35: a pair farther apart than R squared cannot overlap by 10⁻⁹ R, which `hypot` would show at far more cost.
+  // Only where R² is a normal number, so the squares carry their full precision (rounding moves them by ulps).
+  if (contactSweep.square && dx * dx + dy * dy > R2 && R2 >= 1e-280) return 0
+  const d = Math.hypot(dx, dy), overlap = R - d
+  if (!(overlap > 1e-9 * R)) return 0
+  if (d > 0) {dx /= d; dy /= d} else {dx = 1; dy = 0}
+  const M = m[i] + m[j], push = overlap * (1 + 1e-9)
+  if (fixed[i]) {x[j] += dx * push; y[j] += dy * push}
+  else if (fixed[j]) {x[i] -= dx * push; y[i] -= dy * push}
+  else {
+    x[i] -= dx * push * m[j] / M; y[i] -= dy * push * m[j] / M
+    x[j] += dx * push * m[i] / M; y[j] += dy * push * m[i] / M
+  }
+  return push
+}
+
+/** pushApart for spheres. */
+function pushApart3(w: World, i: number, j: number): number {
+  const {x, y, m, r, fixed} = w, z = w.z!
+  if (fixed[i] && fixed[j]) return 0
+  let dx = x[j] - x[i], dy = y[j] - y[i], dz = z[j] - z[i]
+  const R = r[i] + r[j], d2 = dx * dx + dy * dy + dz * dz
+  if (!(d2 < R * R)) return 0
+  const d = Math.sqrt(d2), overlap = R - d
+  if (!(overlap > 1e-9 * R)) return 0
+  if (d > 0) {dx /= d; dy /= d; dz /= d} else {dx = 1; dy = 0; dz = 0}
+  const M = m[i] + m[j], push = overlap * (1 + 1e-9)
+  if (fixed[i]) {x[j] += dx * push; y[j] += dy * push; z[j] += dz * push}
+  else if (fixed[j]) {x[i] -= dx * push; y[i] -= dy * push; z[i] -= dz * push}
+  else {
+    const pi = push * m[j] / M, pj = push * m[i] / M
+    x[i] -= dx * pi; y[i] -= dy * pi; z[i] -= dz * pi
+    x[j] += dx * pj; y[j] += dy * pj; z[j] += dz * pj
+  }
+  return push
 }
 
 function readBody(w: World, i: number): OrbitalBody {
@@ -1263,7 +1410,8 @@ export interface CollisionAccelerations {
   az?: Float64Array
   /**
    * With `activeGravity: {tree}`: each body's error bound, L/s^2, the sum over the cells the tree accepted for it of
-   * 3 G B2 / ((d − b_max)² + softening²)² (docs/guides/dynamics.md). |a − a_exact| stays within it up to rounding.
+   * 3 G B2 / ((d − b_max)² + softening²)² (docs/guides/dynamics.md), with `symmetric` the per-pair bound given there.
+   * |a − a_exact| stays within it up to rounding.
    * Zero for a body no cell was accepted for, and for passive bodies outside the tree.
    */
   bound?: Float64Array

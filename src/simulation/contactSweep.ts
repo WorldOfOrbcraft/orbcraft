@@ -6,4 +6,7 @@
 // 0.38: from `min` solids on, `separate` first sweeps the solids along x for a pair its first pass would move, and
 // returns at once when there is none (the usual case, since contacts are solved inside the drift); only then does the
 // pass over every pair run, unchanged. `min: Infinity` turns this off too.
-export const contactSweep = {min: 32, square: true}
+// 0.39: `cells`: from how many slots the step limit of a stepper run (`stepLimitSlots`) and the passes of `separate`
+// take their pairs from a grid of cells instead of the loop over every pair (below it the loop is as fast). Tests set
+// it to 2 and Infinity.
+export const contactSweep = {min: 32, square: true, cells: 256}
