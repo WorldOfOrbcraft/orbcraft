@@ -154,6 +154,8 @@ function queryTokens(text: string): {term: string; word: boolean}[] {
 
 const valuesOf = (value: string | readonly string[] | undefined): readonly string[] => value === undefined ? [] : typeof value === 'string' ? [value] : value
 
+/** Up to this many fields the frequency words index a table of 4^fields entries (256 KiB at 8). */
+const WORD_TABLE_FIELDS = 8
 /** Terms handled between two pauses of a sliced build. */
 const TERM_RUN = 2048
 
@@ -167,7 +169,10 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
     fieldIndex.set(key, fields.length); fields.push(key)
   }
   const termIds = new Map<string, number>(), termText: string[] = []
-  const docsOf: number[][] = [] // per term: doc, packed, doc, packed...
+  // 0.40: what each document holds, term id and frequency word, in one log in document order (`ends[d]` closes document
+  // d); a counting sort turns it into each term's postings below. It replaces an array per term grown by push.
+  let log = new Int32Array(1 << 16), logged = 0
+  const ends = new Int32Array(documents.length)
   let packedOf = new Int32Array(1024) // per term, for the current document
   const touched: number[] = []
   const refs: string[] = [], kinds: string[] = [], kindIndex = new Map<string, number>(), kindOf: number[] = [], labels: string[] = []
@@ -200,7 +205,7 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
       }
     } else if (key >= 0) unitIds[key] = id + 1
     else termIds.set(term, id)
-    termText.push(term); docsOf.push([])
+    termText.push(term)
     if (id >= packedOf.length) {const grown = new Int32Array(packedOf.length * 2); grown.set(packedOf); packedOf = grown}
     return id
   }
@@ -234,7 +239,11 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
         })
       }
     }
-    for (const id of touched) {docsOf[id].push(d, packedOf[id]); packedOf[id] = 0}
+    if (logged + 2 * touched.length > log.length) {
+      const grown = new Int32Array(Math.max(log.length * 2, logged + 2 * touched.length)); grown.set(log.subarray(0, logged)); log = grown
+    }
+    for (let i = 0; i < touched.length; i++) {const id = touched[i]; log[logged++] = id; log[logged++] = packedOf[id]; packedOf[id] = 0}
+    ends[d] = logged
     touched.length = 0
     labels.push(docLabels.join('\n'))
   }
@@ -260,27 +269,39 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
     if ((sorted += members.length) >= TERM_RUN) {sorted = 0; yield}
   }
   yield
-  // Frequency words by use, most used first (ties by value), so common words get small codes.
+  // Each term's postings (document, frequency word) in document order: counted, placed, and the words' uses counted.
+  const T = termText.length, start = new Int32Array(T + 1)
+  for (let i = 0; i < logged; i += 2) start[log[i] + 1]++
+  for (let t = 0; t < T; t++) start[t + 1] += start[t]
+  const cursor = start.slice(0, T), docOf = new Int32Array(logged >> 1), wordOf = new Int32Array(logged >> 1)
+  // Frequency words by use, most used first (ties by value), so common words get small codes. 0.40: with at most
+  // WORD_TABLE_FIELDS fields a word is below 4^fields and the uses and codes are kept in tables indexed by the word
+  // (the Map's lookups per posting were a fifth of a build); the order, and so the index, is the same.
+  const table = fields.length <= WORD_TABLE_FIELDS ? new Int32Array(1 << 2 * fields.length) : undefined
   const uses = new Map<number, number>()
-  const count = (from: number, to: number) => {
-    for (let t = from; t < to; t++) {
-      const list = docsOf[t]
-      for (let i = 1; i < list.length; i += 2) uses.set(list[i], (uses.get(list[i]) ?? 0) + 1)
+  const place = (from: number, to: number) => {
+    for (let d = from, i = from ? ends[from - 1] : 0; d < to; d++) for (const end = ends[d]; i < end; i += 2) {
+      const at = cursor[log[i]]++, word = log[i + 1]
+      docOf[at] = d; wordOf[at] = word
+      if (table) table[word]++
+      else uses.set(word, (uses.get(word) ?? 0) + 1)
     }
   }
-  for (let t = 0; t < docsOf.length; t += TERM_RUN) {count(t, Math.min(docsOf.length, t + TERM_RUN)); yield}
+  for (let d = 0; d < documents.length; d += TERM_RUN) {place(d, Math.min(documents.length, d + TERM_RUN)); yield}
+  if (table) for (let word = 0; word < table.length; word++) if (table[word]) uses.set(word, table[word])
   const codes = [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || a - b)
   const codeOf = new Map(codes.map((word, i) => [word, i]))
+  if (table) for (let i = 0; i < codes.length; i++) table[codes[i]] = i
   const K = codes.length
   const terms: string[] = [], counts: number[] = [], postings: number[] = []
   const write = (from: number, to: number) => {
     for (let o = from; o < to; o++) {
-      const id = order[o]
+      const id = order[o], first = start[id], end = start[id + 1]
       terms.push(termText[id])
-      const list = docsOf[id]
-      counts.push(list.length / 2)
+      counts.push(end - first)
       let last = 0
-      for (let i = 0; i < list.length; i += 2) {postings.push((list[i] - last) * K + codeOf.get(list[i + 1])!); last = list[i]}
+      if (table) for (let i = first; i < end; i++) {postings.push((docOf[i] - last) * K + table[wordOf[i]]); last = docOf[i]}
+      else for (let i = first; i < end; i++) {postings.push((docOf[i] - last) * K + codeOf.get(wordOf[i])!); last = docOf[i]}
     }
   }
   for (let o = 0; o < order.length; o += TERM_RUN) {write(o, Math.min(order.length, o + TERM_RUN)); yield}

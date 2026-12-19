@@ -5,7 +5,12 @@ import type {Camera, LonLat, Pixel, ProjectionId, Viewport} from '../core/types'
 import {projectedRowPlan, REJECTED, type RowPlan} from './projectedRows'
 import {builtInViewCamera} from '../core/builtInViews'
 
-interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number}
+/** How a raster finds the point under each pixel (0.40). 'exact' (the default) is `projection.invert` to the bit; 'fast'
+ * takes the approximate row inverse (`ProjectedRow.run`) inside each row's fast span, within 10⁻⁹° of 'exact' and
+ * 10⁻⁸ px once projected back (docs/guides/terrain.md#pixel-inverse). The outline's margins keep `invertPoint` either
+ * way, and maps without a row plan (or cut into lobes) are exact. */
+export type PixelInverse = 'exact' | 'fast'
+interface RasterView {camera?:Camera; viewport: Viewport; width: number; height: number; inverse?: PixelInverse}
 type PixelVisitor = (offset: number, point: LonLat) => void
 
 /** One projection lookup per output pixel, shared by all raster painters. */
@@ -34,16 +39,50 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
   // A pixel's mirror image about the central meridian shares its trigonometry (ProjectedRow.invertPair): the left half
   // of a row inverts both and keeps the right's result until the scan reaches it, so the visit order is unchanged.
   // `stamp` marks which kept results belong to the current row. 20 bytes per column.
-  const W = frame.width
+  const W = frame.width, VW = frame.viewport.width
   let kept: Float64Array | undefined, stamp: Int32Array | undefined
   const pixel: Pixel = [0,0]
+  // 0.40: the approximate inverse writes a row's fast span here in one call.
+  const fast = frame.inverse === 'fast'
+  let run: Float64Array | undefined
   for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
     if (plan && (pixel[1] < plan.top || pixel[1] > plan.bottom)) continue
     const span = plan?.row(pixel[1])
     const pair = span?.pair, mark = y + 1
     if (pair && !kept) { kept = new Float64Array(2 * W); stamp = new Int32Array(W) }
+    // The columns whose centres lie strictly inside the fast span, as the test below would find them. A row whose `run`
+    // repeats `invert` to the bit (0.40, `RowSpan.runExact`) takes it in the exact mode too.
+    let runFrom = W, runTo = -1
+    if (span?.run && span.invert && (fast || span.runExact)) {
+      let a = Math.max(0, Math.floor(span.fastLo * W / VW - .5)), b = Math.min(W - 1, Math.ceil(span.fastHi * W / VW - .5))
+      while (a < W && !((a + .5) * VW / W > span.fastLo)) a++
+      while (a > 0 && (a - .5) * VW / W > span.fastLo) a--
+      while (b >= 0 && !((b + .5) * VW / W < span.fastHi)) b--
+      while (b < W - 1 && (b + 1.5) * VW / W < span.fastHi) b++
+      if (a <= b) {
+        if (!run) run = new Float64Array(2 * W)
+        span.run(a, b - a + 1, VW, W, run)
+        runFrom = a; runTo = b
+      }
+    }
     for (let x = 0; x < W; x++) {
+      if (x === runFrom) {
+        for (; x <= runTo; x++) {
+          const j = 2 * (x - runFrom)
+          rowPoint[0] = run![j]; rowPoint[1] = run![j + 1]
+          if (Number.isFinite(rowPoint[0]) && Math.abs(rowPoint[1]) < 89.99) {
+            rowPoint[0] = wrapLongitude(rowPoint[0])
+            visit((y * W + x) * 4, rowPoint)
+            continue
+          }
+          pixel[0] = (x + .5) * VW / W
+          const point = invertPoint(projection, kind, pixel, visible)
+          if (point) visit((y * W + x) * 4, point)
+        }
+        x = runTo
+        continue
+      }
       pixel[0] = (x + .5) * frame.viewport.width / W
       if (span) {
         if (pixel[0] < span.skipLo || pixel[0] > span.skipHi) continue
@@ -97,7 +136,7 @@ export class RasterProjectionCache {
   clear() {this.key = undefined; this.coordinates = undefined}
 
   visit(key: string, projection: GeoProjection, kind: ProjectionId, frame: RasterView, visit: PixelVisitor) {
-    const viewKey = JSON.stringify([key, kind, frame.width, frame.height, frame.viewport.width, frame.viewport.height])
+    const viewKey = JSON.stringify([key, kind, frame.width, frame.height, frame.viewport.width, frame.viewport.height, frame.inverse ?? 'exact'])
     if (viewKey !== this.key) {
       this.key = viewKey
       this.coordinates = undefined
