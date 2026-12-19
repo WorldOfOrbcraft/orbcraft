@@ -333,11 +333,15 @@ export function regionBorders(layer: RegionLayer, options: BorderOptions & Topol
   return stitchArcs(topology, topologyBorders(topology, 0, options))
 }
 
-export interface DissolveOptions {
+/**
+ * 0.44: generic in the group key, so that `describe` receives the type `group` returns (a site's union of group ids
+ * reads its own `Map<GroupId, …>` without a cast). `K` is inferred from `group`; plain strings as before.
+ */
+export interface DissolveOptions<K extends string = string> {
   /** Group of a region; regions of one group are merged. Null or undefined leaves the region out. */
-  group: (region: RegionInfo, index: number) => string | null | undefined
+  group: (region: RegionInfo, index: number) => K | null | undefined
   /** Properties of a merged region. Default: the group as id and English name. */
-  describe?: (group: string, members: readonly RegionInfo[]) => Partial<RegionInfo>
+  describe?: (group: K, members: readonly RegionInfo[]) => Partial<RegionInfo>
 }
 /**
  * Merges the regions of each group of one layer into a region bounded by the arcs that separate
@@ -345,7 +349,7 @@ export interface DissolveOptions {
  * seamless with each other and with the source regions. Parts that only touch at a point become
  * separate polygons, and a gap that touches the outline at a point becomes a hole.
  */
-export function dissolveTopologyLayer(topology: RegionTopology, layer: number, options: DissolveOptions): TopologyLayer {
+export function dissolveTopologyLayer<K extends string = string>(topology: RegionTopology, layer: number, options: DissolveOptions<K>): TopologyLayer {
   const source = topology.layers[layer]
   if (!source) throw new RangeError(`topology has no layer ${layer}`)
   const arcs = topology.arcs
@@ -385,7 +389,7 @@ export function dissolveTopologyLayer(topology: RegionTopology, layer: number, o
     return rings
   }
 
-  const groups = new Map<string, number[]>()
+  const groups = new Map<K, number[]>()
   source.regions.forEach((region, index) => {
     const group = options.group(region, index)
     if (group === null || group === undefined) return
@@ -481,7 +485,7 @@ export function dissolveTopologyLayer(topology: RegionTopology, layer: number, o
  * cells into zones, zones into continents. Interior borders disappear, the outline keeps every
  * source vertex, and neighbouring merged regions still share their boundary exactly.
  */
-export function dissolveRegions(layer: RegionLayer, options: DissolveOptions & TopologyOptions): RegionLayer {
+export function dissolveRegions<K extends string = string>(layer: RegionLayer, options: DissolveOptions<K> & TopologyOptions): RegionLayer {
   const topology = buildRegionTopology(layer, {tolerance: options.tolerance, ringStarts: false})
   return topologyToLayers({...topology, layers: [dissolveTopologyLayer(topology, 0, options)]})[0]
 }

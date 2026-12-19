@@ -45,7 +45,7 @@ export interface ImpactRockPose {
   light?: {x: number, y: number, z: number}
 }
 
-export {releaseImpactRockKernel, impactRockKernelStats} from '../native/impactRock'
+export {impactRockKernelLoaded, impactRockKernelStats, loadImpactRockKernel, releaseImpactRockKernel} from './impactRock/kernel'
 
 export interface ImpactRockOptions {
   /** Backend used by this painter's field bakes. Without WebAssembly it keeps the reference path. */

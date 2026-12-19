@@ -12,6 +12,16 @@ export function localizedOptional(text: Partial<LocalizedText> | undefined, lang
 export function localized(text: Partial<LocalizedText> | undefined, language: keyof LocalizedText = 'en'): string {
   return localizedOptional(text, language) ?? ''
 }
+/**
+ * Whether a value (an entity attribute, parsed JSON) is a localized text: a plain object, not an array, whose `en` and
+ * `zh` are strings where present and one of them at least (0.44). An `AttributeValue` narrowed by `typeof value ===
+ * 'object'` may still be a list of refs or values; this guard lets `localized` read it without a cast.
+ */
+export function isLocalizedText(value: unknown): value is Partial<LocalizedText> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const {en, zh} = value as {en?: unknown; zh?: unknown}
+  return (en !== undefined || zh !== undefined) && (en === undefined || typeof en === 'string') && (zh === undefined || typeof zh === 'string')
+}
 
 /**
  * The ref a claim about a whole region layer names as its `subject`: the layer's own `ref`, or

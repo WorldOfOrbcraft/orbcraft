@@ -18,7 +18,8 @@
 // the same chunks on either backend. Coverage, chamfer distances, blur, lighting and heat stay in TypeScript: the
 // kernel was not faster for them once copies were counted (docs/impact-rock-native.md).
 import {mulberry32} from '../../core/random'
-import {impactRockFieldParams, impactRockPass1, impactRockPass2, useImpactRockNative, type ImpactRockFieldArrays, type ImpactRockBackend} from '../../native/impactRock'
+import type {ImpactRockFieldArrays, ImpactRockBackend} from '../../native/impactRock'
+import {impactRockKernelFor} from './kernel'
 import type {RGB} from '../impactArt/palette'
 import type {RockLook} from './bake'
 import type {RockShape} from './shape'
@@ -363,11 +364,12 @@ export function* rockFieldJob(shape: RockShape, look: RockLook, seed: number, R:
   const ao = new Float32Array(count), gloss = new Float32Array(count), heat = new Float32Array(count)
   // The kernel's view of this job: the same seeded numbers, packed once.
   let kernel: ImpactRockFieldArrays | undefined
-  if (useImpactRockNative(side, backend)) {
+  const native = impactRockKernelFor(side, backend)
+  if (native) {
     const facets: number[] = []
     for (let p = 0; p < m; p++) facets.push(pa[p], pb[p], pc[p], F[p].fracture ? 1 : 0, F[p].tone)
     const L = (l: Layer) => [l.c, l.s, l.ox, l.oy, l.l0, l.l1, l.w, l.contrast]
-    const params = impactRockFieldParams({side, k, c0, macro: P.macro, fine: P.fine, ledge: P.ledge, crackDepth: P.crackDepth,
+    const params = native.impactRockFieldParams({side, k, c0, macro: P.macro, fine: P.fine, ledge: P.ledge, crackDepth: P.crackDepth,
       vesicles: !!P.vesicles, skin: !!dSkin, crustDepth, pitCell, salt, sc, ss, strataFreq, strataOff,
       layers: [warp, macro, fine, mottle, grainL, spots].map(L), strata: P.strata, grain: P.grain, crystals: P.crystals,
       albedo: P.albedo, skinSat: P.skinSat, crackTone: P.crackTone, gloss: P.gloss, ice, lava, metal, etch: !!etchOn,
@@ -376,7 +378,7 @@ export function* rockFieldJob(shape: RockShape, look: RockLook, seed: number, R:
       hb: dAll, hb2: dAll, out: [nx, ny, nz, ar, ag, ab, ao, gloss, heat]}
   }
   for (let y = 0; y < side; y += ROWS) {
-    const y1 = Math.min(side, y + ROWS), next = kernel ? impactRockPass1(kernel, y, y1, j) : -1
+    const y1 = Math.min(side, y + ROWS), next = kernel ? native!.impactRockPass1(kernel, y, y1, j) : -1
     if (next < 0) pass1(y, y1); else j = next
     yield side * ROWS
   }
@@ -465,7 +467,7 @@ export function* rockFieldJob(shape: RockShape, look: RockLook, seed: number, R:
   const chunk = Math.max(256, Math.ceil(count / side) * ROWS * 4)
   for (let j0 = 0; j0 < count; j0 += chunk) {
     const j1 = Math.min(count, j0 + chunk)
-    if (!kernel || !impactRockPass2(kernel, j0, j1)) pass2(j0, j1)
+    if (!kernel || !native!.impactRockPass2(kernel, j0, j1)) pass2(j0, j1)
     yield chunk * 2
   }
   return {R, side, k, cov, h, idx, nx, ny, nz, ar, ag, ab, ao, gloss, heat, kind: look.kind}

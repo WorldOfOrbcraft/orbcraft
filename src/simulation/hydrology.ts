@@ -1,4 +1,4 @@
-import {accumulateD8, accumulateDInfinity, flowDirectionsDInfinity, flowReceiversD8, priorityFlood, receiverOrder} from '../native/grid'
+import {accumulateD8, accumulateDInfinityInPlace, flowDirectionsDInfinity, flowReceiversD8, priorityFlood, receiverOrder} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../geometry/nestRings'
@@ -48,27 +48,30 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
   if (!(increment > 0)) throw RangeError('flatIncrementM must be positive')
   if (grid.values.length !== n) throw RangeError('Grid values do not match its dimensions')
   if (options.sinks && options.sinks.length !== n) throw RangeError('sinks must have one value per node')
-  const source = grid.values, noData = grid.noData
-  const seededValues=Float64Array.from(source), outlet=new Uint8Array(n)
-  let seeded=0
-  const isOcean = (i: number) => {const v = source[i]; return !Number.isFinite(v) || v === noData || v <= seaLevel}
-  const seed = (i: number, kind: OutletKind) => {
-    seeded++; outlet[i] = kind
-    const v = Number.isFinite(source[i]) && source[i] !== noData ? source[i] : seaLevel
-    seededValues[i]=v
-  }
-  for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
-    const i = y * width + x
-    if (isOcean(i)) seed(i, OUTLET.ocean)
-    else if (options.sinks?.[i]) seed(i, OUTLET.sink)
-    else if (openEdges && !g.wrap && (x === 0 || x === width - 1)) seed(i, OUTLET.edge)
-    else if (openEdges && g.latitude[y] !== 90 && g.latitude[y] !== -90 && (y === 0 || y === height - 1)) seed(i, OUTLET.edge)
+  const source = grid.values, noData = grid.noData, sinks = options.sinks, edges = openEdges && !g.wrap
+  const seededValues = Float64Array.from(source), outlet = new Uint8Array(n)
+  // 0.44: the seeding of 0.43 without its closures, in its order (ocean, then sinks, then the open edges).
+  let seeded = 0
+  for (let y = 0; y < height; y++) {
+    const poleRow = g.latitude[y] === 90 || g.latitude[y] === -90, edgeRow = openEdges && !poleRow && (y === 0 || y === height - 1)
+    for (let x = 0, i = y * width; x < columns; x++, i++) {
+      const v = source[i]
+      let kind: OutletKind
+      if (!Number.isFinite(v) || v === noData || v <= seaLevel) kind = OUTLET.ocean
+      else if (sinks?.[i]) kind = OUTLET.sink
+      else if (edges && (x === 0 || x === width - 1) || edgeRow) kind = OUTLET.edge
+      else continue
+      seeded++; outlet[i] = kind
+      seededValues[i] = Number.isFinite(v) && v !== noData ? v : seaLevel
+    }
   }
   if (!seeded) {
     // A closed world without sea drains to its lowest node.
     let lowest = 0
     for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (source[i] < source[lowest]) lowest = i}
-    seed(lowest, OUTLET.lowest)
+    outlet[lowest] = OUTLET.lowest
+    const v = source[lowest]
+    seededValues[lowest] = Number.isFinite(v) && v !== noData ? v : seaLevel
   }
   // 0.42: filled in place, the copy of the input becoming the routing surface.
   const routing=seededValues, level=seededValues.slice()
@@ -135,7 +138,8 @@ function accumulationD8(surface: FilledSurface, receiver: Int32Array, runoff: Ar
 }
 
 export function flowAccumulationDInf(surface: FilledSurface, directions: DInfinityDirections, runoff?: ArrayLike<number>): Float64Array {
-  const g=surface.geometry, acc=accumulateDInfinity(g,directions.receiverA,directions.receiverB,directions.fraction,weights(g,runoff))
+  // 0.44: the weights are this call's own copy, so the accumulation runs in place on them.
+  const g=surface.geometry, acc=accumulateDInfinityInPlace(g,directions.receiverA,directions.receiverB,directions.fraction,weights(g,runoff))
   fillAliasColumn(g, acc)
   return acc
 }

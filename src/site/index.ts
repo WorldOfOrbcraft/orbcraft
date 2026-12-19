@@ -20,7 +20,7 @@ export {mapInteraction, type MapInteractionContext, type MapInteractionOptions} 
 export {checkNamesOnly, NAMES_ONLY_FIELDS, namesOnlyAudit, type NamesOnlyOptions} from './names'
 export {checkLicensing, licensingTemplate, type LicensingCheckOptions, type LicensingRecord, type LicensingSource, type RobotsResult} from './licensing'
 export {contentGuard, defineSite, forbiddenFields, listOutput, precompressSite, registerSiteChecker, runSiteChecks, SITE_CHECKERS, SITE_PRECOMPRESS_EXTENSIONS,
-  siteServeConfig, siteVercelConfig, unregisterSiteChecker, uploadSize, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
+  siteContext, siteServeConfig, siteVercelConfig, unregisterSiteChecker, uploadSize, writeSiteVercelJson, type ContentGuardOptions, type GuardFinding, type SiteChecker, type SiteCheckReport, type SiteConfig,
   type SiteContext} from './checks'
 export {extensionPattern, PRECOMPRESS_DATA_EXTENSIONS, PRECOMPRESS_EXTENSIONS, precompressAssets} from '../bundler/precompress'
 export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports, type FirstScreenBudget, type FirstScreenFile, type FirstScreenKind, type FirstScreenOptions,

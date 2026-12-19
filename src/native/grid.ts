@@ -8,18 +8,20 @@ import {DEG as DEGREES} from '../core/angles'
 // compares them on random grids. The crate stays the reference. Row stride includes the optional duplicate seam.
 
 const ANGLE=[90,45,0,315,270,225,180,135]
+/** The two errors of the passes (0.44: one place each). */
+const invalid=()=>Error('Flow directions contain a cycle or invalid receiver'), spherical=()=>new RangeError('Invalid spherical field')
 
 /** Run one pass (op as numbered in grid.rs) on the grid; an empty result means a cycle or an invalid receiver. */
 export function gridKernel(op:number,g:SphereGridGeometry,...arrays:ArrayLike<number>[]):Float64Array {
   const {width:w,height:h,columns:c,wrap}=g
   const n=w*h
   if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||
-      arrays.some((a,i)=>a.length!==((op===0&&i===0)||(op===6&&i===2)?1:n))) throw new RangeError('Invalid spherical field')
+      arrays.some((a,i)=>a.length!==((op===0&&i===0)||(op===6&&i===2)?1:n))) throw spherical()
   const dist=op===1||op===2||op===6?rowSteps(g):new Float64Array(0)
   const result=op===0?flood(arrays,n,w,c,h,wrap):op===1?Float64Array.from(d8(arrays[0],arrays[1],w,c,h,wrap,dist))
     :op===2?nearest(arrays[0],w,c,h,wrap,dist):op===6?dInfinity(arrays[0],arrays[1],arrays[2][0],w,c,h,wrap,dist)
     :op===3&&arrays.length===1&&arrays[0] instanceof Int32Array?Float64Array.from(receiverOrder(g,arrays[0])):order(op,arrays,n,w,c,h)
-  if (!result.length) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (!result.length) throw invalid()
   return result
 }
 
@@ -60,12 +62,12 @@ export function flowDirectionsDInfinity(g:SphereGridGeometry,z:ArrayLike<number>
  */
 export function receiverOrder(g:SphereGridGeometry,receiver:Int32Array):Int32Array {
   const {width:w,height:h,columns:c}=g, n=w*h
-  if (receiver.length!==n) throw new RangeError('Invalid spherical field')
+  if (receiver.length!==n) throw spherical()
   const degree=new Int32Array(n)
   for(let y=0;y<h;y++) for(let x=0,i=y*w;x<c;x++,i++) {
     const j=receiver[i]
     if (j>=0) {
-      if (j>=n||j%w>=c) throw Error('Flow directions contain a cycle or invalid receiver')
+      if (j>=n||j%w>=c) throw invalid()
       degree[j]++
     }
   }
@@ -76,13 +78,13 @@ export function receiverOrder(g:SphereGridGeometry,receiver:Int32Array):Int32Arr
     const j=receiver[sequence[head++]]
     if (j>=0&&--degree[j]===0) sequence[length++]=j
   }
-  if (length!==h*c) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (length!==h*c) throw invalid()
   return sequence
 }
 /** The shape check of gridKernel for passes called directly: n values per array. */
 function field(g:SphereGridGeometry,...arrays:ArrayLike<number>[]) {
   const {width:w,height:h,columns:c}=g
-  if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||arrays.some(a=>a.length!==w*h)) throw new RangeError('Invalid spherical field')
+  if (!Number.isInteger(w)||!Number.isInteger(h)||!Number.isInteger(c)||c<1||c>w||h<1||arrays.some(a=>a.length!==w*h)) throw spherical()
 }
 /** Shortest distance in metres to a node of value 0 (op 2), e.g. Infinity elsewhere; gridKernel(2) without its dispatch. */
 export function chamferDistance(g:SphereGridGeometry,input:ArrayLike<number>):Float64Array {
@@ -92,8 +94,35 @@ export function chamferDistance(g:SphereGridGeometry,input:ArrayLike<number>):Fl
 /** D-infinity accumulation (op 5): gridKernel(5) without its dispatch; throws on a cycle or an invalid receiver. */
 export function accumulateDInfinity(g:SphereGridGeometry,receiverA:ArrayLike<number>,receiverB:ArrayLike<number>,fraction:ArrayLike<number>,weights:ArrayLike<number>):Float64Array {
   field(g,receiverA,receiverB,fraction,weights)
+  if (receiverA instanceof Int32Array&&receiverB instanceof Int32Array) return accumulateDInfinityInPlace(g,receiverA,receiverB,fraction,Float64Array.from(weights))
   const out=order(5,[receiverA,receiverB,fraction,weights],g.width*g.height,g.width,g.columns,g.height)
-  if (!out.length) throw Error('Flow directions contain a cycle or invalid receiver')
+  if (!out.length) throw invalid()
+  return out
+}
+/**
+ * D-infinity accumulation (op 5) of Int32 receivers in place on `out`, which holds each node's weight (0.44). The
+ * in-degrees count both receivers in one sweep and every node passes its flow on as Kahn's queue reaches it, so the
+ * order is the kernel's and each node's sums arrive in the order of its donors in that sequence, as the kernel's
+ * second loop adds them: the same bits without the separate order or the copy of the weights.
+ */
+export function accumulateDInfinityInPlace(g:SphereGridGeometry,receiverA:Int32Array,receiverB:Int32Array,fraction:ArrayLike<number>,out:Float64Array):Float64Array {
+  field(g,receiverA,receiverB,fraction,out)
+  const {width:w,height:h,columns:c}=g, n=w*h, seam=c<w
+  const degree=new Int32Array(n)
+  for(let y=0;y<h;y++) for(let x=0,i=y*w;x<c;x++,i++) {
+    const a=receiverA[i], b=receiverB[i]
+    if (a>=0) {if (a>=n||seam&&a%w>=c) throw invalid(); degree[a]++}
+    if (b>=0) {if (b>=n||seam&&b%w>=c) throw invalid(); degree[b]++}
+  }
+  const sequence=new Int32Array(h*c)
+  let length=0, head=0
+  for(let y=0;y<h;y++) for(let x=0,i=y*w;x<c;x++,i++) if (!degree[i]) sequence[length++]=i
+  while (head<length) {
+    const i=sequence[head++], a=receiverA[i], b=receiverB[i], v=out[i], f=fraction[i]
+    if (a>=0) {out[a]+=v*f; if (--degree[a]===0) sequence[length++]=a}
+    if (b>=0) {out[b]+=v*(1-f); if (--degree[b]===0) sequence[length++]=b}
+  }
+  if (length!==h*c) throw invalid()
   return out
 }
 /** D8 accumulation (op 4) along an order from `receiverOrder`, in place: each node's weight plus all upstream. */
@@ -115,15 +144,16 @@ function flood(arrays:ArrayLike<number>[],n:number,w:number,c:number,h:number,wr
 }
 
 // Like the kernel's instance memory, the work arrays of the last flood stay for the next one of the same grid while
-// they take at most 32 MiB.
+// they take at most 32 MiB. 0.44: the heap's arrays start small and double when full (the open set of a 3601×1801 grid
+// peaks near 90 000 entries), so a flood allocates 10 bytes per node instead of 22.
 type FloodScratch={w:number; c:number; h:number; inner:Uint8Array; closed:Uint8Array; queue:Int32Array; key:Float64Array; node:Int32Array; serial:Int32Array}
 let kept:FloodScratch|undefined
 function floodScratch(n:number,w:number,c:number,h:number):FloodScratch {
   if (kept&&kept.w===w&&kept.c===c&&kept.h===h) return kept
-  const s={w,c,h,inner:new Uint8Array(n),closed:new Uint8Array(n),queue:new Int32Array(n),key:new Float64Array(n),node:new Int32Array(n),serial:new Int32Array(n)}
+  const s={w,c,h,inner:new Uint8Array(n),closed:new Uint8Array(n),queue:new Int32Array(n),key:new Float64Array(1024),node:new Int32Array(1024),serial:new Int32Array(n)}
   // Nodes off the border (and off the seam column) have their eight neighbours at fixed offsets.
   for(let y=1;y<h-1;y++) s.inner.fill(1,y*w+1,y*w+c-1)
-  kept=22*n<=1<<25?s:undefined
+  kept=10*n<=1<<25?s:undefined
   return s
 }
 
@@ -137,7 +167,8 @@ function floodScratch(n:number,w:number,c:number,h:number):FloodScratch {
  */
 export function priorityFlood(level:Float64Array,route:Float64Array,source:ArrayLike<number>,seed:ArrayLike<number>,inc:number,
     w:number,c:number,h:number,wrap:boolean) {
-  const n=w*h, {inner,closed,queue,key,node,serial:serOf}=floodScratch(n,w,c,h), nb=new Int32Array(8)
+  const n=w*h, scratch=floodScratch(n,w,c,h), {inner,closed,queue,serial:serOf}=scratch, nb=new Int32Array(8)
+  let {key,node}=scratch, capacity=key.length
   for(let i=0;i<n;i++) closed[i]=+(seed[i]!==0)
   const off=new Int32Array([1,1-w,-w,-w-1,-1,w-1,w,w+1])
   // queue: the pit FIFO from the front, NaN keys from the back.
@@ -146,6 +177,11 @@ export function priorityFlood(level:Float64Array,route:Float64Array,source:Array
     if (z!==z) {queue[--nanTail]=i; serial++; return}
     if (z===0) z=0
     const s=serOf[i]=serial++
+    if (size===capacity) {
+      capacity*=2
+      const k=new Float64Array(capacity), m=new Int32Array(capacity)
+      k.set(key); m.set(node); key=scratch.key=k; node=scratch.node=m
+    }
     let at=size++
     while (at>0) {
       const up=(at-1)>>1, ku=key[up]

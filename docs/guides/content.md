@@ -38,9 +38,25 @@ import {parseContentPackAsync} from '@dajiaohuang/orbcraft/content'
 const pack = await parseContentPackAsync(await (await fetch(url)).text())
 ```
 
+0.44 起 `dissolveRegions` 和 `dissolveTopologyLayer` 对分组键使用泛型。`group` 返回站点自己的 ID 联合类型时，`describe` 收到的也是这个类型，可以直接查 `Map<GroupId, …>`，不再需要写 `as never`。`isLocalizedText(value)` 判断一个属性值是否为本地化文本：普通对象而非数组，`en` 和 `zh` 至少有一个，并且都是字符串。判断成立后可以直接交给 `localized`。
+
+```ts
+import {dissolveRegions, isLocalizedText, localized, type RegionLayer} from '@dajiaohuang/orbcraft/content'
+
+type Zone = 'north' | 'south'
+declare const cells: RegionLayer
+const names = new Map<Zone, string>([['north', 'North'], ['south', 'South']])
+const zones = dissolveRegions(cells, {
+  group: region => region.id.startsWith('n') ? 'north' as const : region.id.startsWith('s') ? 'south' as const : null,
+  describe: group => ({id: group, name: {en: names.get(group)!}}),
+})
+const hint = cells.regions[0]?.attributes?.hint
+console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') : '')
+```
+
 `localeNumber(value: number, locale: string): string`
 
-<details><summary>展开 423 个导出名称</summary>
+<details><summary>展开 424 个导出名称</summary>
 
 **运行时**
 
@@ -66,7 +82,7 @@ const pack = await parseContentPackAsync(await (await fetch(url)).text())
 
 `fromJson`、`fromKa`、`fromMa`、`gregorianCalendar`、`holdersAt`、`holdingsAt`、`humanHistoryProfile`、`indexChronoScale`、`indexClaims`、`indexEntities`
 
-`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isTypeOf`、`journeyFrames`、`JsonShapeError`、`julianDate`
+`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isLocalizedText`、`isTypeOf`、`journeyFrames`、`JsonShapeError`、`julianDate`
 
 `LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`、`legProgress`、`legTimeIndex`
 

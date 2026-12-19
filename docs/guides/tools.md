@@ -25,6 +25,20 @@ console.log(median(frames))
 
 打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。
 
+<a id="perf-baseline"></a>
+
+### 库基准基线的刷新（库内开发，0.44）
+
+`artifacts/perf/baseline.jsonl` 每行是 `tools/perf/library.ts` 一项的中位耗时和结果哈希。`bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl` 在同一平台上发现哈希不同就失败。耗时只作参考，超过基线 4 倍（`ORBCRAFT_PERF_TOLERANCE`）时打印警告，不判失败。基线只用来记录新的耗时，结果必须与原来相同。刷新步骤如下：
+
+1. 在要记录的提交上运行 `bun run build:lib`。`library.ts` 通过包名读 `dist`，旧构建会测到旧代码。
+2. 运行 `bun tools/perf/refresh-baseline.ts --runs 3`。它在 3 个新进程里各跑一遍 `library.ts`，每项取 3 个中位数的中位数，再打印新旧耗时对照表。
+3. 若某次运行缺行、多行、换了平台或哈希与基线不同，脚本列出问题并以 1 退出，不写文件。这时先查结果为什么变了。确属有意的结果变化应单独提交并说明，不能借刷新耗时一并带入。
+4. 全部一致时加 `--write` 重跑，写回同样的 62 行，顺序不变，只更新 `medianMs` 和运行环境字段。
+5. 提交前用 `git diff artifacts/perf/baseline.jsonl` 确认每行只有耗时变了。提交说明写明机器、负载和构建所在的提交。
+
+0.44 按此流程把 0.29 留下的耗时换成了 0.43 代码的耗时（本轮改动的 hydrology 和 sphereGrid 不在这 62 项里）。62 行的哈希均未变。变化大的有：建搜索索引 296 → 92 ms，1000 次查询 114 → 25 ms，时间索引 61 → 12.6 ms，解码 int16 网格 1.0 → 0.15 ms。“五种投影下平移缩放相机”从 1.2 变为 2.3 ms，“从配方重放细分”从 2.8 变为 4.1 ms，这两项的哈希都与基线一致。测量机器是一台负载不稳定的 Windows 机器，耗时只能作同机对照。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -106,11 +120,13 @@ const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
 
 0.32 起，`runSmoke` 每次截图（含基线对照）前先等渲染稳定：字体和文档图片加载完，然后每隔几帧截一次，直到连续两次逐字节相同。画布和 WebGL 的帧在 DOM 里看不到，所以直接比较像素。`settle: {timeoutMs, frames}` 调整最长等待（默认 2000 ms）和两次截图之间的帧数（默认 2）。始终不静止的页面（例如持续旋转的地球）到时照常截图，并记入该页结果的 `unsettled`，不算问题。`settle: false` 回到 0.31 的立即截图。
 
+0.44 起导出 `siteContext(config, root?)`，它构造的就是 `runSiteChecks` 交给检查器的上下文：`root`、输出目录、是否已构建、按需列出的输出文件，以及读取站点文件的函数。单独测试某个检查器时，在样例目录上调用 `checker.run(siteContext(config, dir))`，不必把部分对象强转成 `SiteContext`。
+
 `compileVercelSource(source: string): CompiledSource`
 
 <!-- exports:start -->
 
-<details><summary>展开 169 个导出名称</summary>
+<details><summary>展开 170 个导出名称</summary>
 
 **运行时**
 
@@ -128,9 +144,9 @@ const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
 
 `reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`、`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`
 
-`settledScreenshot`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`
+`settledScreenshot`、`siteConfigFiles`、`siteContext`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`
 
-`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
+`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
 
 **仅类型**
 
@@ -300,6 +316,14 @@ bun tools/sites/preflight.ts --tarball <tgz> --config D:/repo/orbcraft/.local/si
 ```
 
 `--sites a,b` 只查列出的站点，`--keep` 保留工作树以便排查，`--timeout-min` 设每条命令的时限，默认 15 分钟。超时只停止这条命令自己启动的进程树。站点的发现规则与升级脚本共用 `tools/sites/sites.ts`。
+
+自 0.44 起可加 `--build`，在同一工作树里类型检查之后再运行站点的 `build` 脚本。判定方式与类型检查相同：用新包构建失败时，换回原依赖再构建一次。原依赖上能通过的记为 `breaks`，同样失败的记为 `failing`，没有 `build` 脚本的记为 `skipped`。结果写在报告每个站点的 `build` 字段。构建的 `breaks` 或 `error` 与类型检查一样会阻止发版。这一项默认关闭，`tools/release.ts` 要加 `--preflight-build` 才会运行。构建比类型检查慢，有些站点还要读不在 git 里的数据。工作树放在临时目录的长路径下，Windows 的 8.3 短名（`DAJIAO~1`）会让 vite 算出越出根目录的 HTML 路径。
+
+```powershell
+bun tools/sites/preflight.ts --tarball <tgz> --config D:/repo/orbcraft/.local/sites.json --root D:/repo --jobs 4 --build
+```
+
+以 0.44 开发中的代码（版本号仍是 0.43.0）对 28 个站点试跑 `--build`，类型检查 28 个都是 `ok`。构建 26 个 `ok`，2 个 `failing`，原依赖上同样失败：evo-neon 的 `build` 要读本地 `data/`，traveller-atlas 要先运行 `bun run fetch` 下载缓存。每站构建 2 至 16 秒，4 路并行全程约 3 分钟。首次试跑时 glorantha-atlas 判为 `breaks`，原因就是上面的短路径问题，改用长路径后通过。
 
 以 0.42.0 当前代码对 28 个站点试跑，复制生成文件后 28 个都是 `ok`。不复制时 scp、warhammer、traveller、stellaris 因缺 `src/generated` 下的 JSON 而判为 `failing`。用 0.41.0 的包对照时，evo-neon 判为 `breaks`，报 `Cannot find module '@dajiaohuang/orbcraft/terrain/fast-inverse'`，发版停止。
 

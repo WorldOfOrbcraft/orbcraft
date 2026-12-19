@@ -5,7 +5,7 @@
  *
  *   bun tools/sites/preflight.ts --tarball <dajiaohuang-orbcraft-X.tgz>
  *     [--root D:/repo] [--config .local/sites.json] [--sites a,b] [--jobs N] [--scratch <dir>] [--keep]
- *     [--no-generated] [--allow-breaking] [--timeout-min 15]
+ *     [--no-generated] [--allow-breaking] [--timeout-min 15] [--build]
  *
  * The site repositories are not modified: each site's HEAD is checked out with `git worktree add --detach` under the
  * scratch directory (default: the system temp folder, away from any node_modules a module lookup could fall back to),
@@ -25,9 +25,15 @@
  *   error     the scratch checkout or the install with the tarball failed: nothing could be checked
  *   skipped   no typecheck script and no tsconfig.json, or the dependency is not a tarball
  * The command exits 1 when a site breaks or errs, unless --allow-breaking.
+ *
+ * `--build` (0.44, off by default, also in tools/release.ts) runs the site's `build` script as well, in the same
+ * worktree after its typecheck, and judges it the same way: a build that fails with the tarball is run again on the
+ * site's own dependency, so `build.status` is ok, breaks, failing (fails there too), error or skipped (no build
+ * script). A build that breaks or errs blocks like a typecheck. Builds take longer than typechecks and some need data
+ * outside git (public/packs and the like): those fail on both dependencies and are reported as failing.
  */
 import {spawn, spawnSync} from 'node:child_process'
-import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, appendFileSync} from 'node:fs'
+import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, appendFileSync} from 'node:fs'
 import {availableParallelism, tmpdir} from 'node:os'
 import {basename, dirname, extname, join, resolve} from 'node:path'
 import {NAME_RE, argValue, discoverSites, loadSites, orbcraftSpec, type SitesConfig} from './sites'
@@ -45,7 +51,17 @@ export interface PreflightResult {
   detail: string
   /** Diagnostics present with the tarball and absent on the site's own dependency (at most 50). */
   added?: string[]
+  /** With `build`: the site's build, judged as the typecheck is. */
+  build?: PreflightBuild
   log: string
+}
+export interface PreflightBuild {
+  status: PreflightStatus
+  command?: string
+  seconds: number
+  detail: string
+  /** The last lines of the failing build's output with the tarball. */
+  tail?: string[]
 }
 export interface PreflightOptions {
   tarball: string
@@ -60,6 +76,8 @@ export interface PreflightOptions {
   /** Copy the site's ignored generated code and JSON into the worktree (default true). */
   generated?: boolean
   timeoutMs?: number
+  /** Also run each site's `build` script (default false). */
+  build?: boolean
   print?: (line: string) => void
 }
 
@@ -138,6 +156,13 @@ export function copyGenerated(site: string, worktree: string): {files: number; b
   return {files, bytes, skipped}
 }
 
+/** The build of a checkout: its `build` script, or undefined. */
+export function buildCommand(pkg: {scripts?: Record<string, string>}): string | undefined {
+  return pkg.scripts?.build ? 'bun run build' : undefined
+}
+
+const tailOf = (output: string, lines = 12) => output.replace(ANSI, '').trimEnd().split(/\r?\n/).slice(-lines)
+
 /** The typecheck of a checkout: its script, else tsc on its tsconfig.json; undefined when it has neither. */
 export function typecheckCommand(dir: string, pkg: {scripts?: Record<string, string>}): string | undefined {
   if (pkg.scripts?.typecheck) return 'bun run typecheck'
@@ -176,20 +201,41 @@ async function checkSite(site: string, options: PreflightOptions, runDir: string
     const install = await run(wt, 'bun install', log, timeout)
     if (!install.ok) return done({status: 'error', sha, from, command, detail: `bun install with the tarball exited ${install.code}`})
     const next = await run(wt, command, log, timeout)
-    if (next.ok) return done({status: 'ok', sha, from, command, detail: 'typecheck passes'})
-    const after = diagnostics(next.output)
-    // The same checkout on the site's own dependency, to keep the release's diagnostics apart from earlier ones.
+    const built = options.build ? buildCommand(pkg) : undefined
+    const buildStarted = performance.now()
+    const withTarball = built ? await run(wt, built, log, timeout) : undefined
+    const buildSeconds = () => Math.round((performance.now() - buildStarted) / 100) / 10
+    const skippedBuild: PreflightBuild | undefined = options.build && !built ? {status: 'skipped', seconds: 0, detail: 'no build script'} : undefined
+    if (next.ok && (!withTarball || withTarball.ok)) {
+      const build = withTarball ? {status: 'ok' as const, command: built, seconds: buildSeconds(), detail: 'build passes'} : skippedBuild
+      return done({status: 'ok', sha, from, command, detail: 'typecheck passes', ...(build ? {build} : {})})
+    }
+    const after = next.ok ? [] : diagnostics(next.output)
+    // The same checkout on the site's own dependency, to keep the release's diagnostics (and build failures) apart from earlier ones.
     appendFileSync(log, `--- the site's own dependency (${from}) ---\n`)
     git(wt, ['checkout', '--', 'package.json', ...(existsSync(join(wt, 'bun.lock')) ? ['bun.lock'] : [])])
     let own = await run(wt, 'bun install --frozen-lockfile', log, timeout)
     if (!own.ok) own = await run(wt, 'bun install', log, timeout)
-    if (!own.ok) return done({status: 'breaks', sha, from, command, detail: `typecheck fails with the tarball (${after.length} diagnostics); the site's own dependency could not be installed to compare`, added: after.slice(0, 50)})
+    let build = skippedBuild
+    if (withTarball?.ok) build = {status: 'ok', command: built, seconds: buildSeconds(), detail: 'build passes'}
+    else if (withTarball) {
+      const seconds = buildSeconds(), tail = tailOf(withTarball.output)
+      if (!own.ok) build = {status: 'breaks', command: built, seconds, detail: `build exits ${withTarball.code} with the tarball; the site's own dependency could not be installed to compare`, tail}
+      else {
+        const before = await run(wt, built!, log, timeout)
+        build = before.ok ? {status: 'breaks', command: built, seconds, detail: `build passes on ${from} and exits ${withTarball.code} with the tarball`, tail}
+          : {status: 'failing', command: built, seconds, detail: `build fails on ${from} as well (exit ${before.code} there, ${withTarball.code} with the tarball)`, tail}
+      }
+    }
+    const result = (r: Omit<PreflightResult, 'site' | 'seconds' | 'log' | 'build'>) => done({...r, ...(build ? {build} : {})})
+    if (next.ok) return result({status: 'ok', sha, from, command, detail: 'typecheck passes'})
+    if (!own.ok) return result({status: 'breaks', sha, from, command, detail: `typecheck fails with the tarball (${after.length} diagnostics); the site's own dependency could not be installed to compare`, added: after.slice(0, 50)})
     const before = await run(wt, command, log, timeout)
-    if (before.ok) return done({status: 'breaks', sha, from, command, detail: `typecheck passes on ${from} and fails with the tarball (${after.length} diagnostics)`, added: after.slice(0, 50)})
+    if (before.ok) return result({status: 'breaks', sha, from, command, detail: `typecheck passes on ${from} and fails with the tarball (${after.length} diagnostics)`, added: after.slice(0, 50)})
     const earlier = new Set(diagnostics(before.output)), added = after.filter(d => !earlier.has(d))
-    if (added.length) return done({status: 'breaks', sha, from, command, detail: `${added.length} diagnostics more than on ${from} (${earlier.size} there already)`, added: added.slice(0, 50)})
-    if (!after.length && !earlier.size && next.code !== before.code) return done({status: 'breaks', sha, from, command, detail: `typecheck exits ${next.code} with the tarball and ${before.code} on ${from}, without diagnostics`})
-    return done({status: 'failing', sha, from, command, detail: `fails on ${from} as well (${earlier.size} diagnostics, none added)`})
+    if (added.length) return result({status: 'breaks', sha, from, command, detail: `${added.length} diagnostics more than on ${from} (${earlier.size} there already)`, added: added.slice(0, 50)})
+    if (!after.length && !earlier.size && next.code !== before.code) return result({status: 'breaks', sha, from, command, detail: `typecheck exits ${next.code} with the tarball and ${before.code} on ${from}, without diagnostics`})
+    return result({status: 'failing', sha, from, command, detail: `fails on ${from} as well (${earlier.size} diagnostics, none added)`})
   } catch (error) {
     return done({status: 'error', sha, from, command, detail: (error as Error).message})
   } finally {
@@ -211,11 +257,15 @@ export async function preflight(options: PreflightOptions): Promise<{results: Pr
   const version = NAME_RE.exec(basename(tarball))![1]
   const sites = discoverSites(options.root, options.config, options.sites)
   const stamp = `${version}-${Date.now()}`
-  const runDir = join(resolve(options.scratch ?? tmpdir()), `orbcraft-preflight-${stamp}`)
+  // The long form of the folder: Windows may give the temp folder as an 8.3 name (C:\Users\DAJIAO~1\…), and a build
+  // that mixes it with the long name its tools resolve (vite's HTML entry) computes paths that leave its root (0.44).
+  const scratch = resolve(options.scratch ?? tmpdir())
+  mkdirSync(scratch, {recursive: true})
+  const runDir = join(realpathSync.native(scratch), `orbcraft-preflight-${stamp}`)
   const logDir = join(runDir, 'logs')
   mkdirSync(logDir, {recursive: true})
   const jobs = Math.max(1, Math.min(options.jobs ?? Math.max(2, Math.min(6, availableParallelism() >> 1)), sites.length || 1))
-  print(`pre-flight: orbcraft ${version} → typecheck of ${sites.length} sites under ${options.root}, ${jobs} at a time; worktrees and logs in ${runDir}`)
+  print(`pre-flight: orbcraft ${version} → typecheck${options.build ? ' and build' : ''} of ${sites.length} sites under ${options.root}, ${jobs} at a time; worktrees and logs in ${runDir}`)
   const results: PreflightResult[] = []
   let next = 0
   await Promise.all(Array.from({length: jobs}, async () => {
@@ -226,14 +276,21 @@ export async function preflight(options: PreflightOptions): Promise<{results: Pr
       print(`${r.status.padEnd(8)} ${site}${r.from ? ` (${r.from}${r.sha ? ` @ ${r.sha}` : ''})` : ''}: ${r.detail} [${r.seconds} s]`)
       for (const d of r.added?.slice(0, 5) ?? []) print(`         + ${d}`)
       if ((r.added?.length ?? 0) > 5) print(`         … ${r.added!.length - 5} more in ${r.log}`)
+      if (r.build) print(`  build ${r.build.status.padEnd(8)} ${r.build.detail}${r.build.seconds ? ` [${r.build.seconds} s]` : ''}`)
+      if (r.build && r.build.status !== 'ok') for (const line of r.build.tail?.slice(-3) ?? []) print(`         | ${line}`)
     }
   }))
   results.sort((a, b) => a.site < b.site ? -1 : 1)
   writeFileSync(join(logDir, 'report.json'), JSON.stringify(results, null, 2))
   const count = (s: PreflightStatus) => results.filter(r => r.status === s).length
-  const blocking = results.filter(r => r.status === 'breaks' || r.status === 'error')
+  const blocks = (s?: PreflightStatus) => s === 'breaks' || s === 'error'
+  const blocking = results.filter(r => blocks(r.status) || blocks(r.build?.status))
   print(`\npre-flight: ${count('ok')} ok, ${count('breaks')} break, ${count('failing')} already failing, ${count('error')} errors, ${count('skipped')} skipped. Report: ${join(logDir, 'report.json')}`)
-  if (blocking.length) print(`would break: ${blocking.map(r => `${r.site} (${r.status})`).join(', ')}`)
+  if (options.build) {
+    const builds = (s: PreflightStatus) => results.filter(r => r.build?.status === s).length
+    print(`builds: ${builds('ok')} ok, ${builds('breaks')} break, ${builds('failing')} already failing, ${builds('error')} errors, ${builds('skipped')} skipped`)
+  }
+  if (blocking.length) print(`would break: ${blocking.map(r => `${r.site} (${blocks(r.status) ? `typecheck ${r.status}` : `build ${r.build!.status}`})`).join(', ')}`)
   if (!options.keep) {
     // Only the logs stay.
     for (const site of sites) rmSync(join(runDir, site), {recursive: true, force: true, maxRetries: 3})
@@ -244,7 +301,7 @@ export async function preflight(options: PreflightOptions): Promise<{results: Pr
 if (import.meta.main) {
   const tarball = argValue('tarball')
   if (!tarball) {
-    console.error('usage: bun tools/sites/preflight.ts --tarball <tgz> [--sites a,b] [--root dir] [--config file] [--jobs N] [--scratch dir] [--keep] [--no-generated] [--allow-breaking] [--timeout-min M]')
+    console.error('usage: bun tools/sites/preflight.ts --tarball <tgz> [--sites a,b] [--root dir] [--config file] [--jobs N] [--scratch dir] [--keep] [--no-generated] [--allow-breaking] [--timeout-min M] [--build]')
     process.exit(2)
   }
   const {config, root} = loadSites()
@@ -256,6 +313,7 @@ if (import.meta.main) {
     keep: process.argv.includes('--keep'),
     generated: !process.argv.includes('--no-generated'),
     timeoutMs: argValue('timeout-min') ? Number(argValue('timeout-min')) * 60_000 : undefined,
+    build: process.argv.includes('--build'),
   })
   process.exit(blocking.length && !process.argv.includes('--allow-breaking') ? 1 : 0)
 }

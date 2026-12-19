@@ -1,5 +1,6 @@
 import binary from './disc_reliefBinary'
 import {compiler, preferKernel, type KernelBackend} from './compute'
+import {DISC_RELIEF_NATIVE_COLD_CELLS} from './cold'
 
 interface DiscReliefExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory
@@ -24,14 +25,7 @@ export interface DiscReliefKernelInput {
   readonly minCos: number
 }
 
-/**
- * Grids of at least this many cells compile the kernel on first use. Compiling costs
- * about 4 ms once per realm; below 512 × 256 the TypeScript visitor finishes sooner on a
- * cold start (Bun/JSC; V8 crosses over near 256 × 128). Once compiled, the kernel is
- * the faster path for every size measured (16 × 8 up), so any grid uses it.
- * docs/disc-relief-native.md has the measurements.
- */
-export const DISC_RELIEF_NATIVE_COLD_CELLS = 512 * 256
+export {DISC_RELIEF_NATIVE_COLD_CELLS}
 /** Input bytes per band: bounds the WebAssembly memory regardless of the grid size. */
 const BAND_BYTES = 1 << 18
 

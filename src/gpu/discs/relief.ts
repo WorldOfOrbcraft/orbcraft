@@ -1,9 +1,11 @@
 import {resolveHillshadeGrid,visitGridSlopes} from '../../terrain/hillshade'
-import {discReliefNative,useDiscReliefNative} from '../../native/discRelief'
+import {hasWasm,preferKernel} from '../../native/compute'
+import {DISC_RELIEF_NATIVE_COLD_CELLS} from '../../native/cold'
 
 /** North-first whole-globe cells, 2:1. The distances and elevations are in metres. */
 export interface DiscReliefInput {
-  /** 'auto' streams large grids through WebAssembly. 'wasm' still permits an unavailable host to fall back. */
+  /** 'auto' streams large grids through WebAssembly once the kernel is loaded (`loadDiscReliefKernel`). 'wasm' still
+   * permits an unavailable host to fall back. Both give the same bytes. */
   readonly backend?:import('../../native/compute').KernelBackend
   readonly width:number
   readonly height:number
@@ -25,6 +27,23 @@ export interface DiscRelief {
   readonly slopes:Uint8Array
 }
 
+// 0.44: the kernel (native/compute/disc_relief.rs, about 17 kB of gzip) is a chunk of its own, imported on demand, so
+// `./gpu/planet-discs` no longer carries it in its first load.
+type DiscReliefKernel=typeof import('../../native/discRelief')
+let kernel:DiscReliefKernel|undefined,loading:Promise<DiscReliefKernel>|undefined
+
+/** Load the disc relief kernel's module (a separate chunk, compiled on its first run). Resolves to false where the realm
+ * has no WebAssembly; rejects if the chunk cannot be fetched, after which a later call tries again. A page that wants
+ * the kernel for its first relief awaits this once; otherwise the first large relief starts it and runs in TypeScript,
+ * with the same bytes. */
+export function loadDiscReliefKernel():Promise<boolean> {
+  if(!hasWasm())return Promise.resolve(false)
+  loading??=import('../../native/discRelief').then(module=>kernel=module,error=>{loading=undefined;throw error})
+  return loading.then(()=>true)
+}
+/** True once `loadDiscReliefKernel` has loaded the kernel's module. */
+export const discReliefKernelLoaded=():boolean=>!!kernel
+
 const bounds=[-180,-90,180,90] as const
 const validShape=(w:number,h:number)=>Number.isSafeInteger(h)&&h>=2&&w===2*h
 const pack=(s:number)=>Number.isFinite(s)?128+Math.min(127,Math.max(-127,Math.round(254*s))):128
@@ -38,8 +57,10 @@ export function createDiscRelief(input:DiscReliefInput):DiscRelief {
   const settings=resolveHillshadeGrid({width,height,bounds},{registration:'cell',radiusM,exaggeration})
   const noData=input.noData??(samples instanceof Int16Array?-32768:undefined)
   const slopes=new Uint8Array(width*height*2)
-  // Rust/WASM in row bands for large grids: the same bytes (docs/disc-relief-native.md).
-  if(useDiscReliefNative(width*height,input.backend)&&discReliefNative({width,height,samples,radiusM,noData,waterLevelM,exaggeration,minCos:settings.minCos},slopes))
+  // Rust/WASM in row bands for large grids: the same bytes (docs/disc-relief-native.md). A call that would use the
+  // kernel before it is loaded starts loading it and runs in TypeScript.
+  if(!kernel){if(preferKernel(input.backend,width*height>=DISC_RELIEF_NATIVE_COLD_CELLS))loadDiscReliefKernel().catch(()=>{})}
+  else if(kernel.useDiscReliefNative(width*height,input.backend)&&kernel.discReliefNative({width,height,samples,radiusM,noData,waterLevelM,exaggeration,minCos:settings.minCos},slopes))
     return {width,height,slopes}
   visitGridSlopes(samples,width,height,bounds,noData,radiusM,settings,(i,e,n)=>{
     slopes[i*2]=pack(e)
