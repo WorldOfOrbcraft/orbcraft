@@ -1,9 +1,10 @@
 // rtk proxy bun tools/perf/hydrology-0430.ts [--rounds N] [--only name,name] [--sizes 1441x721,3601x1801] [--no-native]
 // 0.43: the hydrology passes against the Rust crate they were ported from. "0.40" runs the 0.40.0 sources (grid.rs
-// through WebAssembly), "0.41" the first TypeScript ports, "0.42" the release before this one and "now" this checkout;
+// through WebAssembly), "0.41" the first TypeScript ports, "0.42" and "0.43" the releases since and "now" this checkout
+// (0.44 added the 0.43 column and fillDepressions, which has no native column: grid.rs op 0 is not timed here);
 // "rust" is native/compute/grid.rs compiled for this machine (rustc -C opt-level=3, no target-cpu) and timed inside
 // the process on the same input, kernel only (no marshalling, no Int32Array copies). Prepare the old trees once with
-//   git archive v0.40.0 src | tar -x -C .local/src-0400   (and v0.41.0 → src-0410, v0.42.0 → src-0420)
+//   git archive v0.40.0 src | tar -x -C .local/src-0400   (and v0.41.0 → src-0410, v0.42.0 → src-0420, v0.43.0 → src-0430)
 // Every timed result is compared with the 0.40 one (Object.is per value; rivers, basins and lakes by their JSON), and
 // the native kernel's output with this checkout's, bit for bit. Warm medians in ms; each round alternates the order of
 // the versions so that they share the machine's state.
@@ -24,7 +25,7 @@ const only = value('only')?.split(',')
 const sizes = (value('sizes') ?? '1441x721,3601x1801').split(',').map(s => s.split('x').map(Number) as [number, number])
 const native = !args.includes('--no-native')
 const old = async (version: string, path: string) => import(`../../.local/src-${version}/src/${path}`)
-const versions = {'0.40': '0400', '0.41': '0410', '0.42': '0420'} as const
+const versions = {'0.40': '0400', '0.41': '0410', '0.42': '0420', '0.43': '0430'} as const
 type Hydrology = typeof hydrologyNow
 const hydrology: Record<string, Hydrology> = {now: hydrologyNow}
 const grids: Record<string, typeof gridNow> = {now: gridNow}
@@ -32,7 +33,7 @@ for (const [label, dir] of Object.entries(versions)) {
   hydrology[label] = await old(dir, 'simulation/hydrology.ts')
   grids[label] = (await old(dir, 'native/grid.ts')).gridKernel
 }
-const names = ['0.40', '0.41', '0.42', 'now']
+const names = ['0.40', '0.41', '0.42', '0.43', 'now']
 
 /** grid.rs as a native program: `grid <op> <input.f64> <output.f64> <rounds>` prints the median kernel time in ms. */
 function buildNative(): string | undefined {
@@ -141,6 +142,10 @@ for (const [width, height] of sizes) {
   const receiver = hydrologyNow.flowDirectionsD8(surface)
   const directions = hydrologyNow.flowDirectionsDInf(surface)
   const run = (f: (h: Hydrology) => unknown) => Object.fromEntries(names.map(n => [n, () => f(hydrology[n])]))
+  const filled = (a: hydrologyNow.FilledSurface, b: hydrologyNow.FilledSurface) => same(a.routing, b.routing) && same(a.outlet, b.outlet) &&
+    same(a.lakeDepthM, b.lakeDepthM) && same(a.waterLevel.values, b.waterLevel.values)
+
+  time({name: 'fillDepressions', size, equal: filled, runs: run(h => h.fillDepressions(grid, options))})
 
   time({name: 'flowDirectionsD8', size, equal: same, runs: run(h => h.flowDirectionsD8(surface)),
     rust: () => runNative(1, g, [surface.routing, surface.outlet], gridNow(1, g, surface.routing, surface.outlet))})
