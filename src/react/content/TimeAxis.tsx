@@ -3,7 +3,7 @@ import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type Tim
 import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface TimeAxisMarker {
   id: string

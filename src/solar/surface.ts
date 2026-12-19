@@ -1,9 +1,9 @@
 import {atlasLevel, checkAtlasLevel, readAtlasLevel, type AtlasLevel, type AtlasReadOptions} from '../data/atlasLevel'
 import {ByteCache} from '../data/cache'
 import {refinePolarCoverage} from './polarCoverage'
-import {platformLittleEndian} from '../data/byteOrder'
+import {platformLittleEndian} from '../core/byteOrder'
 import {checkSurfaceImage, type SurfaceImageSource} from '../gpu/surfaceImage'
-import {decodeInt16Grid} from '../terrain/grid'
+import {decodeInt16Grid} from '../core/elevationGrid'
 import type {ElevationGrid} from '../core/types'
 
 export interface SurfaceLayerInfo {

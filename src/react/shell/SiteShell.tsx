@@ -1,6 +1,6 @@
 import {Suspense, type ReactNode} from 'react'
 import {Link, NavLink, type LinkMatch} from './Link'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 /** A link of the header's navigation. */
 export interface NavItem {

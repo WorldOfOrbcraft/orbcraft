@@ -1,5 +1,5 @@
 import {prepareKernel, copyGridResult} from '../native/kernels'
-import type {ElevationGrid} from '../terrain/grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 /** Conservative grid diffusion for authored terrain smoothing; not a climate model. */
 export function diffuseTerrain(grid: ElevationGrid, iterations: number, rate = .1): ElevationGrid {
   if (!Number.isInteger(iterations) || iterations < 0 || rate < 0 || rate > .25) throw Error('Diffusion requires iterations >= 0 and rate in [0,.25]')

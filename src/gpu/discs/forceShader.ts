@@ -1,7 +1,7 @@
 import {surfaceResponseGLSL} from '../physicalSurface'
 import {FORCE_SURFACE as S, WATER_SLOPE_SCALE as SLOPE_SCALE, waterPlaneGLSL} from '../waterPlane'
 import {cubicGridGLSL} from '../cubicGrid'
-import {logFieldGLSL} from '../../overlays/fieldScale'
+import {logFieldGLSL} from '../../core/fieldScale'
 
 /** Stable material codes for custom sphere shaders. */
 export const FORCE_MATERIAL_CODES = {ocean: 0, rock: 1, ice: 2, magma: 3, gas: 4, star: 5} as const

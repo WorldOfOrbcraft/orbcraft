@@ -1,5 +1,5 @@
 import {WorkerPool} from '../render/workerRpc'
-import type {ElevationGrid} from '../terrain/grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 import type {VectorLayer} from '../core/types'
 import type {KinematicPlate, PlateDriftResult, PlateMotion} from './tectonics'
 import type {DrainageAnalysis, DrainageOptions} from './hydrology'

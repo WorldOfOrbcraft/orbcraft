@@ -3,7 +3,7 @@ import {relationsOf, type EntityIndex} from '../../content/entities'
 import {localized} from '../../content/evidence'
 import {registryLabel, type ContentRegistry} from '../../content/registry'
 import type {ContentRef, LocalizedText} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface RelationListProps {
   index: EntityIndex

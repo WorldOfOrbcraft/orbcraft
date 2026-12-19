@@ -254,43 +254,59 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `projectMapPoints<T extends { position: LonLat; }>(projection: GeoProjection, points: readonly T[]): (T & { x: number; y: number; })[]`
 
+裁剪检查：没有被裁剪的视图画出来一样，只是更慢，生产构建也不提示。`cullingCases({projections, cameras, viewports, margins?, precisions?})` 按选择器给出的投影、相机和视口生成用例，`margins` 加上手势位图越出画布的边距，`precisions` 加上其他 d3 精度。`auditCulling(cases)` 对每个用例调用 `cullingState`，返回 `ok`、逐行结果和失败说明。用例也可以手写，例如平面框架期望 `'plane'`，每次调用都重新包一层 `stream` 的投影期望 `'off'` 和 `'own-stream'`。站点可以在测试里调用，也可以作为 `site.config.mjs` 的 `checks` 一项。
+
+```ts
+import { auditCulling, cullingCases } from '@dajiaohuang/orbcraft/overlays'
+
+const audit = auditCulling(cullingCases({
+  projections: ['equal-earth', 'orthographic'],
+  cameras: [{ longitude: 30, latitude: 15, zoom: 1.5 }],
+  viewports: [{ width: 390, height: 844 }],
+  margins: [0.2],
+}))
+if (!audit.ok) throw Error(audit.problems.join('\n'))
+```
+
 <!-- exports:start -->
 
-<details><summary>展开 146 个导出名称</summary>
+<details><summary>展开 152 个导出名称</summary>
 
 **运行时**
 
-`DEFAULT_MAP_THEME`、`SHAKE_LOG_SCALE`、`THEME_PRESETS`、`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`auditRegionCoverage`、`borderClasses`、`borderKinds`、`canvasStyleOf`
+`DEFAULT_MAP_THEME`、`SHAKE_LOG_SCALE`、`THEME_PRESETS`、`anchorMapElement`、`applyMapOverlay`、`areaPicker`、`auditCulling`、`auditRegionCoverage`、`borderClasses`、`borderKinds`
 
-`checkLogFieldScale`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`createRegionPainter`、`createViewRaster`、`cullingState`、`currentColorScheme`、`domPicker`
+`canvasStyleOf`、`checkLogFieldScale`、`clusterMapPoints`、`conicConformalFrame`、`conicEqualAreaFrame`、`conicEquidistantFrame`、`createRegionPainter`、`createViewRaster`、`cullingCases`、`cullingState`
 
-`drawDispersals`、`drawFootprints`、`drawMapPoints`、`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`drawScaleBar`、`featurePaths`、`groupMapPoints`、`hitPath`
+`currentColorScheme`、`domPicker`、`drawDispersals`、`drawFootprints`、`drawMapPoints`、`drawPlaneRegions`、`drawPointBubbles`、`drawRegions`、`drawScaleBar`、`featurePaths`
 
-`insideRings`、`labelStyle`、`linePicker`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`、`mapCssVariables`、`mapLabelBoxes`、`mapPicker`
+`groupMapPoints`、`hitPath`、`insideRings`、`labelStyle`、`linePicker`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`、`mapCssVariables`
 
-`mapThemes`、`mergeTheme`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`、`pickLine`、`pickMapPath`、`pickMapPoint`、`pickNearest`
+`mapLabelBoxes`、`mapPicker`、`mapThemes`、`mergeTheme`、`pathPicker`、`pickAll`、`pickArea`、`pickFirst`、`pickLine`、`pickMapPath`
 
-`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`、`planeGeometry`、`pointFill`、`pointInView`、`pointPicker`
+`pickMapPoint`、`pickNearest`、`pickPoint`、`pickRegion`、`pickScreenPoint`、`placeMapLabels`、`placeMapOverlay`、`planeFrameProjection`、`planeGeometry`、`pointFill`
 
-`pointStyleOf`、`polarKey`、`projectMapPoints`、`regionColors`、`regionFill`、`regionPicker`、`routeDash`、`routeOpacity`、`scaleBarText`、`screenLines`
+`pointInView`、`pointPicker`、`pointStyleOf`、`polarKey`、`projectMapPoints`、`regionColors`、`regionFill`、`regionPicker`、`routeDash`、`routeOpacity`
 
-`screenShape`、`setViewIdle`、`shade`、`shapePicker`、`sliceIdle`、`themeCssVariables`、`themeFor`、`themeFromCss`、`themeToCss`、`transverseMercatorFrame`
+`scaleBarText`、`screenLines`、`screenShape`、`setViewIdle`、`shade`、`shapePicker`、`sliceIdle`、`themeCssVariables`、`themeFor`、`themeFromCss`
 
-`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`watchColorScheme`、`woundForSphere`
+`themeToCss`、`transverseMercatorFrame`、`viewGeometry`、`warmFeaturePaths`、`warmPlaneRegionPaths`、`warmRegionPaths`、`watchColorScheme`、`woundForSphere`
 
 **仅类型**
 
-`ColorScheme`、`CssReader`、`CullingMode`、`CullingReason`、`CullingState`、`CullingStateOptions`、`DispersalStyle`、`DomPickerOptions`、`FeaturePathOptions`、`GeometryView`
+`ColorScheme`、`CssReader`、`CullingAudit`、`CullingAuditRow`、`CullingCase`、`CullingMatrix`、`CullingMode`、`CullingReason`、`CullingState`、`CullingStateOptions`
 
-`IdleDeadline`、`IdleScheduler`、`LabelTheme`、`LineTheme`、`LogFieldScale`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPointGroup`、`MapTheme`
+`DispersalStyle`、`DomPickerOptions`、`FeaturePathOptions`、`GeometryView`、`IdleDeadline`、`IdleScheduler`、`LabelTheme`、`LineTheme`、`LogFieldScale`、`MapKeepOut`
 
-`MapThemeOverride`、`MapThemeSlice`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickHit`、`PickKind`、`PickedItem`、`Picker`、`PolarMode`
+`MapLabel`、`MapLabelOptions`、`MapPointGroup`、`MapTheme`、`MapThemeOverride`、`MapThemeSlice`、`OverlayOptions`、`OverlayPlacement`、`PathHit`、`PickHit`
 
-`PolarRings`、`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionColors`、`RegionCoverage`、`RegionCoverageIssue`、`RegionCoverageOptions`、`RegionLabelRequest`、`RegionOutlineStyle`
+`PickKind`、`PickedItem`、`Picker`、`PolarMode`、`PolarRings`、`RegionBorderClasses`、`RegionBorderGroup`、`RegionBorderStyle`、`RegionColors`、`RegionCoverage`
 
-`RegionPaintResult`、`RegionPaintStyle`、`RegionPainter`、`RegionPainterOptions`、`RegionStyle`、`ScaleBarDrawOptions`、`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`
+`RegionCoverageIssue`、`RegionCoverageOptions`、`RegionLabelRequest`、`RegionOutlineStyle`、`RegionPaintResult`、`RegionPaintStyle`、`RegionPainter`、`RegionPainterOptions`、`RegionStyle`、`ScaleBarDrawOptions`
 
-`ShapePickerOptions`、`ThemePreset`、`ViewGeometryOptions`、`ViewRaster`、`ViewRasterOptions`、`ViewRasterPrepare`、`ViewRasterState`、`Viewable`、`WarmFeatureOptions`、`WarmRegionOptions`
+`ScreenArea`、`ScreenLine`、`ScreenPoint`、`ScreenShape`、`ShapePickerOptions`、`ThemePreset`、`ViewGeometryOptions`、`ViewRaster`、`ViewRasterOptions`、`ViewRasterPrepare`
+
+`ViewRasterState`、`Viewable`、`WarmFeatureOptions`、`WarmRegionOptions`
 
 </details>
 

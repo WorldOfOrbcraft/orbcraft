@@ -4,6 +4,27 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.35.0
+
+本版整理模块边界，并补两处扩展点。此前 `content`、`data`、`native`、`overlays`、`physics`、`render`、`simulation`、`terrain` 八个顶层区域互相导入，形成一个环。几处共用的小模块移到下层后，区域之间不再有环，文件之间也没有。原路径都保留为转出口，公共子路径和导出名不变。打包后的字节数基本不变（各入口变化在 ±0.1 kB 内，`./overlays` 的 `export *` 因新增裁剪检查多 1.8 kB），变化在于每个入口能到达的区域。新增的两处扩展点都来自站点里仍在自己维护的代码。测试见 `tests/unit/module-graph-0350.spec.ts`、`refine-0350.spec.ts` 和 `culling-audit-0350.spec.ts`。
+
+- **拆环与归属**（旧路径转出，行为不变）：
+  - 高程网格辅助函数 `terrain/grid` 移到 `core/elevationGrid`，字节序 `data/byteOrder` 移到 `core/byteOrder`。`./data`、`./data/geotiff`、`./data/xyz`、`./data/terrain-tiles` 和 WASM 内核不再导入 `terrain`。
+  - 球面网格度量 `simulation/sphereGrid` 移到 `core/sphereGrid`，`native/grid` 不再导入 `simulation`。
+  - 环的组装 `content/nestRings` 移到 `geometry/nestRings`。等值线、shapefile 读取和流域分析不再导入 `content`，`./simulation` 与 `./simulation/solvers` 也就不再到达 `content`、`data`、`terrain`。
+  - `data/hydroTiles` 直接从 `core/globalCell` 取格网编号，不经 `terrain/spill`。
+  - 对数场标尺 `overlays/fieldScale` 移到 `core/fieldScale`，画布上下文 `createViewportContext`、`observeContextLoss` 移到 `core/canvasContext`。`./gpu` 不再导入 `view`，`./gpu/planet-discs` 不再导入 `overlays`。`./overlays` 和 `./view` 照旧导出它们。
+  - React 外壳、地图控件和内容组件直接从 `react/cx`、`react/srOnly` 取 `cx` 和 `SR_ONLY`，不再经过模型组件的 `shared` 模块。`./react/shell` 和 `./react/map-ui` 不再到达 `content`。
+  - FNV-1a 原有三份实现，现在只保留 `core/hash` 一份（`fnv1a`、`fnv1aWords`），`content/kernel` 照旧导出 `fnv1a`。`tools/check-duplicates.ts` 增加一条规则，防止再出现副本。
+- **测量**：
+  - 新增 `tools/audit/module-graph.ts`，从源码读出静态导入图，可查区域间的环、各子路径到达的区域、某个模块经哪条导入链被引入，并按 `AREA_RULES` 检查分层。
+  - `tools/perf/entry-sizes.ts` 每行增加 `initialBytes`、`initialGzip`，即在每个 `import()` 处拆块后，入口及其静态导入的大小。原有的 `bytes`、`gzip` 包含按需加载的块，所以 `./integrations` 记为 270 kB gzip，实际首屏 5.8 kB；`./react/map-ui` 记为 106 kB，实际 5.7 kB；`/projections/catalog` 记为 26 kB，实际 7.0 kB。
+- **扩展点**：
+  - `refineRegionLayer`、`refineRegionLayers`、`refineLine`、`refineSegment` 新增 `maxDeviationFraction`，即以 `maxSegment` 的倍数给出每步最大位移，同一配方在不同单位的平面上形状相同。`./content` 新增导出 `maxDeviationOf`。来源是 rune-world-atlas 的库需求 9，0.17.0 起一直未解决，该站在 `scripts/build-map.ts` 里自己换算单位。配方记录的仍是单位值，格式不变。
+  - `./overlays` 新增 `auditCulling(cases)` 和 `cullingCases(matrix)`，检查站点画的每个视图是否被裁剪：按投影、相机、视口生成用例，可加手势位图边距和 d3 精度，返回失败说明。来源是 arda-atlas 和 azeroth-atlas 的 `scripts/check-culling.ts`，以及 homo 的 `scripts/check-tools.mjs`，三处都是对 `cullingState` 的同一套循环。
+  - 简报里另列了投影注册、自定义投影的逐行逆投影、拾取图层、地形与数据适配器、模拟钩子和站点检查。这些在站点里没有找到仍需绕过的写法：混合拾取已由 0.19 的联合类型 `pickFirst` 覆盖；`seedPartition` 的自定距离由 0.19 的 `cells` 覆盖；平面相机裁剪边距由 0.25 的 `clipMargin` 覆盖；站点检查已有 `checks` 和 `registerSiteChecker`；Doomsday 提出的两项模拟需求已在 0.34 实现。各站没有注册自己的投影，因此没有增加逐行逆投影的注册接口。
+- **未处理**：`./content` 的 `parseContentPack` 和 `validateContentPack` 会校验区域拓扑，静态带入 35 kB 的几何 WASM。站点只在构建时调用它们，不影响页面加载，本版未拆分。
+
 ### 0.34.0
 
 本版处理 Doomsday 采用 0.33 时提出的两项模拟需求：羽流落地物质的去向，以及常驻洛希极限内的卫星让运行逐子步停下的开销。新选项默认关闭，不传时与 0.33.0 的结果逐位相同。测试见 `tests/unit/sim-0340.spec.ts`。

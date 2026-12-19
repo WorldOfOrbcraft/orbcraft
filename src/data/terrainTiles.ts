@@ -1,5 +1,5 @@
 import type {Bounds} from '../core/types'
-import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
 
 /**
  * Elevation tiles stored as RGB images, in metres:

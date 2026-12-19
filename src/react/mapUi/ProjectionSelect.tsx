@@ -1,7 +1,8 @@
 import {useId, useRef, useState} from 'react'
 import type {ProjectionGroup} from '../../projections/catalog'
 import {groupProjectionChoices, projectionGroups} from '../../projections/catalog'
-import {cx, SR_ONLY} from '../model/shared'
+import {cx} from '../cx'
+import {SR_ONLY} from '../srOnly'
 
 /** What the picker needs of a choice: `ProjectionChoice` of `./projections/catalog` fits, and a site's own map can be one. */
 export interface ProjectionOption {

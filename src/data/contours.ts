@@ -3,7 +3,7 @@ import binary from '../native/contoursBinary'
 const run=/* @__PURE__ */ batch(binary)
 import type {MultiPolygon, Position} from 'geojson'
 import type {ElevationGridView} from '../core/types'
-import {linkDirectedEdges, nestRings, vertexIds} from '../content/nestRings'
+import {linkDirectedEdges, nestRings, vertexIds} from '../geometry/nestRings'
 
 /**
  * Contours of an elevation grid (#100, `/data/contours`), by marching squares with linear

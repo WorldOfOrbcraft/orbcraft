@@ -1,4 +1,4 @@
-import {gridEditRuns, type ElevationGrid, type GridRun} from '../terrain/grid'
+import {gridEditRuns, type ElevationGrid, type GridRun} from '../core/elevationGrid'
 import type {TerrainFrame} from '../terrain/render'
 import type {ClassLayer, ImageryGrid, ImageryLayer, ScalarLayer, SurfaceLayer} from '../core/scene'
 import {layerGrids} from '../core/scene'

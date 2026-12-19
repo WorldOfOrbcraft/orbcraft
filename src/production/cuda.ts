@@ -4,7 +4,7 @@
 // NVENC. Everything falls back to the Rust CPU path when the addon, driver or
 // device is missing, and every result says which backend produced it.
 import {writeFileSync} from 'node:fs'
-import {defineElevationGrid, sampleElevation, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, sampleElevation, type ElevationGrid} from '../core/elevationGrid'
 import {cudaAddon, probeCuda, type CudaAddon, type CudaRendererHandle, type CudaSurfaceHandle} from '../native/cuda'
 import {createRenderer} from './render'
 import {prepare, recipe, type Production, type Recipe, type SurfaceOptions} from './scene'

@@ -1,5 +1,5 @@
 import type {Bounds} from '../core/types'
-import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
 export function xyzSource(template: string) {
   return {async read(z: number, x: number, y: number, signal?: AbortSignal): Promise<ImageBitmap> {
     const response = await fetch(template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)), {signal})
