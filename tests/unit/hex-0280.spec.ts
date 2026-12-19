@@ -97,7 +97,7 @@ test('invalid bounds and costs fail explicitly while integer boundaries remain r
   }
 })
 
-test('unused hex routing and native partition code tree-shake independently', async () => {
+test('unused hex routing and partition code tree-shake independently', async () => {
   const temp = mkdtempSync(join(tmpdir(), 'orbcraft-hex-route-')), entry = join(temp, 'probe.ts')
   const source = fileURLToPath(new URL('../../src/content/hex.ts', import.meta.url)).replaceAll('\\', '/')
   async function bundle(names: string) {
@@ -113,8 +113,10 @@ test('unused hex routing and native partition code tree-shake independently', as
     const route = await bundle('hexLattice, hexRoute')
     expect(route).toContain('Hex route cost overflow')
     expect(route).not.toContain('WebAssembly')
+    // 0.43: the partition's flood is a TypeScript port of hex.rs; the entry no longer carries the kernel.
     const partition = await bundle('hexPartition')
-    expect(partition).toContain('WebAssembly')
+    expect(partition).toContain('Invalid hex range')
+    expect(partition).not.toContain('WebAssembly')
     expect(partition).not.toContain('Hex route cost overflow')
   } finally {
     rmSync(temp, {recursive: true, force: true})
