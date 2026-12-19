@@ -4,6 +4,59 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.40.0
+
+本版继续性能和模块粒度，处理 0.39 留下的四件事。平移地图时每个像素要做一次旋转，用 atan2 和 asin 求经纬度。本版加了一条显式选用的近似路径，误差界写明，默认结果仍逐位不变。`orbcraftImports` 原先按模式匹配源码，现在用一个小分词器读取，可选读 `import()`。等值线的行进方格改用 TypeScript，三个入口不再内联 WASM，各少约 12 kB。建搜索索引是 `library.ts` 最热的一行，本版又快了约四分之一，索引不变。
+
+计时取自 Windows 10、Bun 1.4.4 的同一台机器。“0.39”指 0.39.0 的源码（`git archive 6451bef src`），尺寸是 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9），对照的 0.39 包取自 homo 已安装的 0.39.0（只读）。测试见 `tests/unit/raster-inverse-0400.spec.ts`、`bundler-imports-0400.spec.ts`、`contours-0400.spec.ts` 和 `search-0400.spec.ts`。
+
+- **平移帧的近似逆投影**（`./terrain`，[说明](guides/terrain.md#pixel-inverse)）：帧上加 `inverse: 'fast'` 后，`renderTerrain`、`paintSurfaceLayers` 和 `visitProjectedPixels` 在行计划的快速区间里改走近似路径。默认值 `'exact'` 不变，新增类型 `PixelInverse`。
+  - 做法：每个像素的原始逆变换先写成单位向量，相机旋转改为矩阵乘法。伪圆柱投影的 cos λ、sin λ 沿行递推，每 32 个像素重新取值。方位投影的 sin c / r 和 cos c 用代数式求。经纬度由 65 项的查表 atan2 取出，纬度用 atan2(Z, √(X² + Y²))。分瓣地图和没有行计划的投影仍走精确路径。
+  - 误差界：相对 `'exact'`，纬度、经度和地面距离都在 10⁻⁹° 以内，正算回屏幕的位移在 10⁻⁸ px 以内，访问的像素集合相同。单测用 12 种投影、12 个相机检查这些界。在 11 种投影、16 个相机（缩放 0 到 14）上实测，最大角距 2.2×10⁻¹³ rad，纬度差 1.3×10⁻¹¹°，经度差 4.4×10⁻¹¹°，屏幕位移 7×10⁻¹⁰ px。查表 atan2 的截断误差小于 2.5×10⁻¹⁶，在 400 万组参数上与 `Math.atan2` 最多差 4.4×10⁻¹⁶ rad。基准帧和单测帧的 RGBA 都与 `'exact'` 逐字节相同，但不作保证：采样点离格边 10⁻⁹° 以内时可能落进另一格。
+  - 960×540（视口 1920×1080）、缩放 3 的平移帧，`bun tools/perf/raster-inverse-0400.ts`。每种投影、每种模式各开一个进程，重复三次取中位数。“首帧”是进程的第一帧，“平移”是后续八帧的中位数，单位 ms：
+
+    | 地图 | 调用 | exact 首帧 | exact 平移 | fast 首帧 | fast 平移 | 倍数 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 自然地球 | `renderTerrain` + 3 层 | 117.0 | 111.0 | 108.7 | 83.3 | 1.33 |
+    | 自然地球 | `paintSurfaceLayers` | 82.2 | 83.6 | 62.5 | 59.5 | 1.41 |
+    | 自然地球 | 只扫描 | 49.1 | 49.1 | 27.8 | 27.7 | 1.77 |
+    | 等积地球 | `renderTerrain` + 3 层 | 106.7 | 103.1 | 101.9 | 75.0 | 1.37 |
+    | 等积地球 | `paintSurfaceLayers` | 80.3 | 79.1 | 57.5 | 54.4 | 1.45 |
+    | 等积地球 | 只扫描 | 48.1 | 46.9 | 26.1 | 24.8 | 1.89 |
+    | 等距圆柱 | `renderTerrain` + 3 层 | 112.0 | 113.3 | 104.5 | 85.9 | 1.32 |
+    | 等距圆柱 | `paintSurfaceLayers` | 85.4 | 83.1 | 62.1 | 60.3 | 1.38 |
+    | 正射 | `renderTerrain` + 3 层 | 86.3 | 71.6 | 81.6 | 56.1 | 1.28 |
+    | 正射 | `paintSurfaceLayers` | 60.6 | 61.5 | 43.1 | 35.2 | 1.75 |
+    | 墨卡托 | `renderTerrain` + 3 层 | 112.0 | 79.8 | 101.7 | 75.9 | 1.05 |
+
+    墨卡托的两种模式走同一条代码，这一行的差别就是噪声。三次之间的波动在 10% 以内。
+  - 默认路径也有改动，结果仍逐位相同。第一，墨卡托和相机纬度为 0 的伪圆柱行，近似路径的算术与 `invert` 完全相同，默认模式也改走这条按行的循环。第二，`wrapLongitude` 在 [−180°, 180°) 内不再调用两次取余，结果逐位相同（Sterbenz 引理，单测比对 400 万个值和接缝两侧各 64 个相邻浮点数），单次从约 5.9 ns 降到 1.5 ns。`bun tools/perf/raster-pan.ts <0.39 的 src>` 对照 0.39，320×180 和 960×540 的所有帧 RGBA 逐字节相同。
+- **`orbcraftImports` 改用分词器**（`./bundler`）：
+  - 字符串、模板（`${…}` 里的代码照常读取）、行注释和块注释、正则表达式里像导入语句的文字不再算导入，无论写在哪里。除号和正则靠前一个记号区分，`if (…)` 等控制语句的右括号后按正则处理。
+  - 新选项 `dynamic: true` 读取 `import('…')`，让路由按需加载的块也能进组。名称取自解构：`const {a, b: c} = await import('…')`，`const [{a}, {b}] = await Promise.all([import('…'), import('…')])` 按位置对应，`import('…').then(({a}) => …)`。其他写法取整个入口（`true`）。`typeof import('…')` 和 `import('…').Name` 是类型，不计入。
+  - 只对含包名的文件分词。在 homo 和 evo-neon 的临时副本里核对（两个仓库未改动）：homo 的 `orbcraftImports(['src', 'shared'], {subpaths: ['.']})` 和 evo-neon 的 `orbcraftImports('src/utils/mapProjection.ts', {subpaths: ['.', './adapters']})`，以及不限子路径的整库读取，结果都与 0.39 相同，所以这两个站点的构建不变。加上 `dynamic: true` 后，evo-neon 的 `src` 多出 `./terrain/epochs` 的 `terrainCells` 和 `./production/relief-svg` 的 `reliefSvg`（来自 `paleoReliefExport.ts` 的 `Promise.all`），homo 没有变化。扫描耗时 homo 约 10 ms，evo-neon 整个 `src` 约 18 ms，0.39 分别约 5 ms 和 15 ms。
+- **等值线不再内联 WASM**（`./data/contours`）：逐格的行进方格改为 TypeScript（`data/contourCells`，不导出）。它按 Rust 内核的顺序和算术输出线段，在 2,000 个含缺测、±∞、−0 和鞍点的网格上与内核逐位相同。内核保留为测试的参照，`nativeKernels` 里的条目注明了这一点。
+  - 首屏尺寸：
+
+    | 入口 | 0.39 | 本版 |
+    | --- | --- | --- |
+    | `./production/planet-svg` | 25,004 B | 13,017 B |
+    | `./production/relief-svg` | 25,295 B | 13,312 B |
+    | `./data/contours` | 15,643 B | 3,786 B |
+    | `contourLines` | 13,375 B | 1,615 B |
+
+  - 速度：只算逐格这一步（9 个等值，热态），平滑的 1440×720 网格从 10.0 降到 8.3 ms，3600×1800 从 64.9 降到 33.8 ms。原因是 WASM 每次调用都要把网格复制进去，TS 版本则在同一网格的各个等值之间复用一份带 −∞ 边框的节点表。逐像素起伏的噪声网格上两者相当（1440×720 热态 TS 34.6 ms，WASM 33.5 ms；冷态 33.2 对 30.2 ms）。整次运行的耗时主要在成环和嵌套上：1440×720 的 `contourLines` 1593 → 1493 ms，`contourAreas` 4034 → 3158 ms，`contourBands` 5427 → 5025 ms；360×180 的读数在噪声范围内（`bun tools/perf/contours-0400.ts <0.39 的 src>`，结果逐项相同）。
+  - `tools/perf/chunk-modules.ts` 新增 `--import=<入口>:<名称>` 临时探针，用来查是哪个模块拖进了重代码。
+- **建搜索索引**（`./content`）：每篇文档的词和频率字先记进一份日志，最后按词计数排序成倒排表，不再为两万个词各维护一个靠 push 增长的数组。字段不超过 8 个时，频率字的计数和编码查表，超过时仍用 Map。`library.ts` 的这一行从 130 ms 降到 100 ms，62 行结果的哈希都与改动前及 `artifacts/perf/baseline.jsonl` 相同。单测固定了 0.39 在 1、4、8、9、15 个字段下的索引哈希，并核对分片构建。现在最热的仍是这一行，其后是 1000 次查询（44 ms）。
+- **限制**：
+  - 近似逆投影的代码随行计划一起打包，选 `'exact'` 也摇不掉：`renderTerrain` 和 `./terrain` 增大约 1.1 kB，`./react` 也一样。`wrapLongitude` 变长，用到它的入口约增大 33 B。`./bundler` 增大 1.6 kB（分词器，只在 Node 中运行）。
+  - 近似路径只覆盖有行计划的投影。分瓣地图仍逐像素精确求逆。墨卡托和相机纬度为 0 的伪圆柱本来就逐位精确，没有额外收益。
+  - 只扫描的计时受 JIT 多态影响：同一进程先画过别的图层再扫描时，正射只扫描一项的两种模式相差不到 10%。单独测量时正射约快 1.9 倍（20.4 → 10.7 ms）。一个进程里画过多种投影后，扫描循环会变成多态，两种模式都会变慢。
+  - 误差界是推导加实测，不是逐步严格证明。经度误差在极点附近要除以 cos φ，扫描只接受 |φ| < 89.99° 的点。
+  - 分词器不是解析器。JSX 文本里的引号或斜杠可能让这一行剩下的部分被当作字符串或正则跳过。`for await (` 后的正则按除号处理。
+  - `terrainCells`、`valueNoiseGenerator`、`analyzeDrainage`、`roundingGuard`、`topologyCheck` 带的 WASM 是这些函数本身的计算，本版没有动。`terrainCells` 已有逐位相同的 TS 参照，但去掉内核会让 `backend: 'wasm'` 无法同步运行，所以没有改。
+  - `artifacts/perf/baseline.jsonl` 没有更新。
+
 ### 0.39.0
 
 本版继续 0.38 的性能和模块粒度工作，处理上一版限制里留下的四件事。站点不用再手写分块用的名称列表，构建时从站点自己的导入推导。时间索引和碰撞默认路径的两处逐对循环变快了，输出与 0.38 逐位相同。Barnes–Hut 实体引力多了一个守恒动量的对称模式，要显式选用。
