@@ -367,17 +367,19 @@ clock = run.stopped === 'done' ? seconds : run.clock!
 
 复用一个 Canvas 碎片绘制器。`draw(ctx, body, x, y, r, pose)` 的 `pose.angle` 用弧度，`pose.heat` 取 0 到 1。切换场景后可用 `clear()` 释放缓存。
 
+0.44 起碎片场内核（impact_rock.rs，约 26 kB gzip）放在单独的分块里按需加载。加载完成前，各次烘焙走 TypeScript，结果逐位相同。第一次大尺寸烘焙会开始加载。若想第一个近景就用内核，先 `await loadImpactRockKernel()` 一次。`impactRockKernelLoaded()` 报告分块是否已加载。加载前 `impactRockKernelStats()` 返回全零。
+
 `createImpactRockPainter(options?: ImpactRockOptions): ImpactRockPainter`
 
 <!-- exports:start -->
 
-<details><summary>展开 37 个导出名称</summary>
+<details><summary>展开 39 个导出名称</summary>
 
 **运行时**
 
-`BEARINGS`、`LIT_LIMIT`、`RIM_MAX`、`RIM_MIN`、`SPRITE_PAD`、`createImpactRockPainter`、`createOcclusionScene`、`heatPixels`、`impactRockKernelStats`、`litPixels`
+`BEARINGS`、`LIT_LIMIT`、`RIM_MAX`、`RIM_MIN`、`SPRITE_PAD`、`createImpactRockPainter`、`createOcclusionScene`、`heatPixels`、`impactRockKernelLoaded`、`impactRockKernelStats`
 
-`projectOcclusionPoint`、`releaseImpactRockKernel`、`rockField`、`rockLevel`、`rockLook`、`rockShape`、`shellTransmittance`、`traceVisibility`
+`litPixels`、`loadImpactRockKernel`、`projectOcclusionPoint`、`releaseImpactRockKernel`、`rockField`、`rockLevel`、`rockLook`、`rockShape`、`shellTransmittance`、`traceVisibility`
 
 **仅类型**
 
