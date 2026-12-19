@@ -257,7 +257,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 <!-- exports:start -->
 
-<details><summary>展开 139 个导出名称</summary>
+<details><summary>展开 148 个导出名称</summary>
 
 **运行时**
 
@@ -265,21 +265,21 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `HEAT_NODE_IN`、`JOINT_IN`、`JOINT_OUT`、`LOADS_HEADER`、`LOVE_H2`、`NODE_IN`、`OP_CONTACTS`、`OP_LOADS`、`OP_MASS`、`OP_STEP`
 
-`OP_THERMAL`、`PART_IN`、`PHYSICS_UNITS`、`ROCHE_FLUID`、`SHAPE_BOX`、`SHAPE_IN`、`SHAPE_PLANE`、`SHAPE_SPHERE`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`
+`OP_THERMAL`、`PART_IN`、`PHYSICS_UNITS`、`ROCHE_FLUID`、`SHAPE_BOX`、`SHAPE_IN`、`SHAPE_PLANE`、`SHAPE_SPHERE`、`SILICATE_PLUME`、`STEFAN_BOLTZMANN`
 
-`STEP_HEADER`、`THERMAL_EXPONENTS`、`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_WAVELENGTHS`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`、`boxInertia`
+`STEP_DEFAULTS`、`STEP_HEADER`、`THERMAL_EXPONENTS`、`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_WAVELENGTHS`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`
 
-`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`elasticLoveNumbers`、`equilibriumTide`、`exposedSurfaceK`
+`boxInertia`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`elasticLoveNumbers`、`equilibriumTide`
 
-`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`、`massProperties`
+`exposedSurfaceK`、`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`
 
-`massPropertiesTs`、`nozzleDirection`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`pointVelocity`、`principalAxes`、`proportionalField`
+`massProperties`、`massPropertiesTs`、`nozzleDirection`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`plumeLight`、`pointVelocity`
 
-`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`、`shiftParts`、`solveLoads`、`sphereInertia`
+`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`、`shiftParts`
 
-`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`、`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`
+`shockPlume`、`solveLoads`、`sphereInertia`、`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`、`ultimateAt`
 
-`yieldAt`
+`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
 
 **仅类型**
 
@@ -287,13 +287,69 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `DamageEvent`、`EdgeLoad`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`
 
-`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PointForce`、`PowerLoad`
+`LoadEdge`、`LoadNode`、`LoadResult`、`MassPart`、`MassProperties`、`Material`、`PhysicsBackend`、`PhysicsLayer`、`PlumeLight`、`PlumeMaterial`
 
-`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`
+`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`
 
-`ThermalLink`、`ThermalNode`、`Thruster`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`Vec3`
+`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`Thruster`、`TideBody`
+
+`TideRegime`、`TideSource`、`TideVector`、`Vec3`
 
 </details>
+
+<!-- exports:end -->
+
+<a id="physics-tide"></a>
+
+### `@dajiaohuang/orbcraft/physics/tide`
+
+平衡潮与弹性洛夫数（`equilibriumTide`、`elasticLoveNumbers`、`LOVE_H2`、`ROCHE_FLUID`），与 `./physics` 中的同名导出相同。只需要潮汐形体时从这里导入，不加载物理内核和 WebAssembly 后端。
+
+<!-- exports:start -->
+
+**运行时**
+
+`LOVE_H2`、`ROCHE_FLUID`、`elasticLoveNumbers`、`equilibriumTide`
+
+**仅类型**
+
+`EquilibriumTide`、`EquilibriumTideOptions`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`
+
+<!-- exports:end -->
+
+<a id="physics-radiative-cooling"></a>
+
+### `@dajiaohuang/orbcraft/physics/radiative-cooling`
+
+碎片辐射冷却（`radiativeCooling`、`exposedSurfaceK`、`BASALT_COOLING`），与 `./physics` 中的同名导出相同，不加载物理内核和 WebAssembly 后端。
+
+<!-- exports:start -->
+
+**运行时**
+
+`BASALT_COOLING`、`exposedSurfaceK`、`radiativeCooling`
+
+**仅类型**
+
+`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`
+
+<!-- exports:end -->
+
+<a id="physics-shock-plume"></a>
+
+### `@dajiaohuang/orbcraft/physics/shock-plume`
+
+冲击加热羽流的发光（`shockPlume`、`plumeLight`、`SILICATE_PLUME`），与 `./physics` 中的同名导出相同。这是显示模型，不是流体动力学结果；默认参数的适用范围写在模块注释里。
+
+<!-- exports:start -->
+
+**运行时**
+
+`SILICATE_PLUME`、`plumeLight`、`shockPlume`
+
+**仅类型**
+
+`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`、`ShockPlumeImpact`
 
 <!-- exports:end -->
 

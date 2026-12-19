@@ -197,7 +197,7 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 <!-- exports:start -->
 
-<details><summary>展开 29 个导出名称</summary>
+<details><summary>展开 31 个导出名称</summary>
 
 **运行时**
 
@@ -207,7 +207,9 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `CollisionBodyPatch`、`CollisionCycle`、`CollisionOptions`、`CollisionRun`、`CollisionRunEvent`、`CollisionRunOptions`、`CollisionStep`、`CollisionStepper`、`CollisionStepperOptions`、`CollisionSyncOptions`
 
-`DisruptionOptions`、`DisruptionOutcome`、`DisruptionRegime`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`PassiveGravityRange`、`PassiveMergeRules`、`TrajectoryPrediction`
+`CollisionWatch`、`CollisionWatchHit`、`DisruptionOptions`、`DisruptionOutcome`、`DisruptionRegime`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`PassiveGravityRange`、`PassiveMergeRules`
+
+`TrajectoryPrediction`
 
 </details>
 

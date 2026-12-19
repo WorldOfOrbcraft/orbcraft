@@ -1,5 +1,5 @@
 // Derived from Homo shared/map.ts and Evo src/utils/mapProjection.ts.
-import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection} from 'd3-geo'
+import {geoEqualEarth, geoMercator, geoOrthographic, geoEquirectangular, geoNaturalEarth1, type GeoProjection, type GeoRawProjection} from 'd3-geo'
 import {RAD, wrapLongitude} from './angles'
 import {streamPointProbe} from './streamProbe'
 import {markBuiltInView} from './builtInViews'
@@ -61,6 +61,41 @@ export interface ProjectionDefinition {
    * the culling asks for. `registerProjection` and `createProjection` register it (`registerProjectionFrame`).
    */
   frame?: ProjectionFrame
+  /**
+   * 0.33: what a map cut into lobes is made of (`defineInterruptedProjection` of `./projections` sets it), so that the
+   * row-wise inverse of `/terrain` can repeat d3-geo-projection's `interrupt` for it.
+   */
+  interrupted?: InterruptedLayout
+}
+
+/** What `ProjectionDefinition.interrupted` holds (0.33). */
+export interface InterruptedLayout {
+  /** The raw projection, d3's units, y up. */
+  raw: GeoRawProjection
+  /** The lobes of the northern and the southern hemisphere, west to east, each [[west, tip], [centre, pole], [east,
+   * tip]] in radians, as d3-geo-projection's `interrupt` takes them. */
+  lobes: readonly (readonly (readonly (readonly [number, number])[])[])[]
+  /** Whether the raw projection is declared pseudocylindrical (`InterruptedOptions.pseudocylindrical`). */
+  pseudocylindrical: boolean
+  /** The raw projection's arithmetic row by row, bit for bit, where the library has it (`RawRows`). */
+  rows?: () => RawRows
+}
+
+/**
+ * A pseudocylindrical raw projection row by row (0.33), each value the same double as the raw projection's own calls.
+ * Fields are written by `row` and `at`, so that the per-pixel calls take one division or product.
+ */
+export interface RawRows {
+  /** Takes raw y for the inverse; `phi` becomes `raw.invert(x, y)[1]`, the same for every x. */
+  row(y: number): void
+  phi: number
+  /** `raw.invert(x, y)[0]` for the y given to `row`. */
+  lambda(x: number): number
+  /** Takes the latitude φ for the forward map; `y` becomes `raw(λ, φ)[1]`, the same for every λ. */
+  at(phi: number): void
+  y: number
+  /** `raw(λ, φ)[0]` for the φ given to `at`. */
+  x(lambda: number): number
 }
 
 // The core five are looked up in coreProjectionDefinitions on first use, and only what is registered beyond them is
