@@ -6,7 +6,7 @@ import {defaultRasterCache, visitProjectedPixels, type RasterProjectionCache} fr
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {prepareKernel} from '../native/kernels'
 import {hasWasm} from '../native/compute'
-import {sampleElevation, type ElevationGrid} from './grid'
+import {sampleElevation, type ElevationGrid} from '../core/elevationGrid'
 import {writeShadedElevationColor, elevationPalette, packElevationPalette, type ElevationPalette} from './palette'
 import {hillshadeFactor, packHillshade, RELIEF_HILLSHADE, type HillshadeStyle} from './hillshade'
 export interface TerrainStyle {

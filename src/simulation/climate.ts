@@ -3,7 +3,7 @@ import {batch} from '../native/compute'
 import climate from '../native/climateBinary'
 import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
-import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
+import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from '../core/sphereGrid'
 import {RAD as rad} from '../core/angles'
 
 const runClimate=/* @__PURE__ */ batch(climate)

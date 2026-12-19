@@ -4,7 +4,7 @@ import {diffuseTerrain} from './erosion'
 import {reconstructLayers, reconstructPlateDrift} from './tectonics'
 import {analyzeDrainage, type DrainageAnalysis} from './hydrology'
 import {illustrativeClimate, type IllustrativeClimate} from './climate'
-import type {ElevationGrid} from '../terrain/grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 import type {PlateDriftResult} from './tectonics'
 
 function compute(job: SimulationJob): SimulationResult {

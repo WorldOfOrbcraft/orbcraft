@@ -1,6 +1,6 @@
 import {batch} from './compute'
 import grid from './gridBinary'
-import {stepM,type SphereGridGeometry} from '../simulation/sphereGrid'
+import {stepM,type SphereGridGeometry} from '../core/sphereGrid'
 
 const run=/* @__PURE__ */ batch(grid)
 export function gridKernel(op:number,g:SphereGridGeometry,...arrays:ArrayLike<number>[]) {

@@ -1,4 +1,4 @@
-import {defineElevationGrid, sampleElevation, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, sampleElevation, type ElevationGrid} from '../core/elevationGrid'
 import {brushHeight} from '../editor/brushHeight'
 import {recipe, type Recipe} from './recipe'
 import {builtinPlugins, isBuiltinPalette, paint, type BuiltinPalette, type DataClass, type ProductionRegistry, type Sampler} from './plugins'

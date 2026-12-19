@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 import {Swatch, type LegendItem} from './Legend'
 
 export interface LayerToggle {

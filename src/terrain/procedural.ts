@@ -1,4 +1,4 @@
-import type {ElevationGrid} from './grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 
 export interface TerrainRecipe {seed: number; width: number; height: number; amplitudeM: number; oceanBiasM: number; frequency: number}
 /** Periodic spherical value field, deterministic and continuous at the seam.

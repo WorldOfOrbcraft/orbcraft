@@ -1,4 +1,5 @@
 import {sha256Hex} from '../data/sha256'
+import {fnv1a} from '../core/hash'
 import {serializeContentPack} from './pack'
 import {CONTENT_PACK_FORMAT, type Claim, type ContentPack, type ContentRef, type SourceRecord} from './types'
 
@@ -61,9 +62,7 @@ export interface EvidenceManifest {
 
 /** FNV-1a (32 bits) of a string's UTF-16 code units, modulo `buckets`: the chunk of a claim id in the hash scheme. */
 export function evidenceBucket(id: string, buckets: number): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < id.length; i++) {h ^= id.charCodeAt(i); h = Math.imul(h, 0x01000193)}
-  return (h >>> 0) % buckets
+  return fnv1a(id) % buckets
 }
 
 const own = (record: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(record, key, {value, enumerable: true, writable: true, configurable: true})

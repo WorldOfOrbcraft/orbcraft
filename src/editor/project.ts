@@ -1,6 +1,6 @@
 import type {Camera, Planet, VectorLayer} from '../core/types'
 import {definePlanet} from '../core/types'
-import {defineElevationGrid, type ElevationGrid} from '../terrain/grid'
+import {defineElevationGrid, type ElevationGrid} from '../core/elevationGrid'
 import {resolveQuality, type QualityOptions} from '../core/quality'
 import {coreProjectionIds, extendedProjectionIds} from '../core/projectionIds'
 export interface StudioSettings {backend: 'three' | 'canvas'; projection: import('../core/types').ProjectionId; lod: 'sphere' | 'quadtree'; seaLevelM: number; exaggeration: number; seed: number; scalar: boolean; classes: boolean; timeMyr: number; drift: boolean; quality?: QualityOptions}

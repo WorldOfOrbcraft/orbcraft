@@ -1,3 +1,4 @@
+import {fnv1a} from '../../src/core/hash'
 import {createHash} from 'node:crypto'
 import {mkdirSync,readdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {dirname,join,relative,resolve} from 'node:path'
@@ -28,11 +29,9 @@ interface Parsed extends AuditSource {tokens:Token[]}
 interface Anchor {file:number; start:number}
 interface Extent {start:number; end:number}
 
-function checksum(text:string) {
-  let hash = 0x811c9dc5
-  for (let i=0;i<text.length;i++) hash = Math.imul(hash^text.charCodeAt(i),0x1000193)
-  return hash
-}
+// FNV-1a of a token (core/hash since 0.35.0). Unsigned where this file's copy was signed: the rolling hash below
+// keeps 32 bits (`| 0`, Math.imul), so the anchors are the same.
+const checksum = (text:string) => fnv1a(text)
 
 function tokenize(text:string):Token[] {
   const scanner = createScanner(true,undefined,text)

@@ -1,7 +1,8 @@
 import {useId, useState, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode} from 'react'
 import {Link} from './Link'
 import {navigate} from './nav'
-import {cx, SR_ONLY} from '../model/shared'
+import {cx} from '../cx'
+import {SR_ONLY} from '../srOnly'
 
 /** A result of a search. What is searched, ranked and found is the site's (`./content/search-facets` helps); this is how it shows. */
 export interface SearchHit {

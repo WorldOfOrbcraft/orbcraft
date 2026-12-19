@@ -1,7 +1,7 @@
 import {definePlanet} from '../core/types'
 import type {ScalarLayer} from '../core/scene'
 import type {WorldProject} from '../editor/project'
-import type {ElevationGrid} from '../terrain/grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 import {generateTerrain, type TerrainRecipe} from '../terrain/procedural'
 
 /**

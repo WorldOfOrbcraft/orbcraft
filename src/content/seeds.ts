@@ -2,7 +2,7 @@ import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from './types'
 import {SegmentGrid} from './kernel'
 import {pointInFlatRing} from '../geometry/planar'
-import {nestRings} from './nestRings'
+import {nestRings} from '../geometry/nestRings'
 
 /**
  * Region partitions grown from seed points inside masks (land, water, a continent): every seed

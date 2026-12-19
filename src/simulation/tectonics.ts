@@ -1,7 +1,7 @@
 import type {Geometry, Position} from 'geojson'
 import type {LonLat, Planet, VectorLayer} from '../core/types'
 import {copyGridResult, prepareKernel} from '../native/kernels'
-import type {ElevationGrid} from '../terrain/grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 import {RAD as rad} from '../core/angles'
 export interface PlateMotion {id: string; pole: LonLat; degreesPerMyr: number}
 export interface KinematicPlate extends PlateMotion {

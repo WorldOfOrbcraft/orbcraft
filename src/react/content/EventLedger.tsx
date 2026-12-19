@@ -5,7 +5,7 @@ import {localized} from '../../content/evidence'
 import type {ContentEvent, EventKind, LocalizedText, Measure, TimeAxis} from '../../content/types'
 import type {ContentRegistry} from '../../content/registry'
 import {useProgressiveCount} from '../progressive'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface EventLedgerLabels {
   sortAge: string; sortSeverity: string; sortDuration: string; comparison: string; none: string

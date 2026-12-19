@@ -1,4 +1,4 @@
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 /** The bar of `scaleBar` (`./guides`) or `planeScaleBar` (`./view`): a round distance in metres and its length in pixels. */
 export interface ScaleBarValue {

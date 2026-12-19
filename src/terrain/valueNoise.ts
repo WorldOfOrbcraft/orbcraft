@@ -1,4 +1,4 @@
-import type {ElevationGrid} from './grid'
+import type {ElevationGrid} from '../core/elevationGrid'
 import type {TerrainGenerator} from './procedural'
 import {compiler} from '../native/compute'
 import productionBinary from '../native/productionBinary'

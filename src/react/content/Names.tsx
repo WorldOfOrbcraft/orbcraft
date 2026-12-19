@@ -3,7 +3,7 @@ import {localized} from '../../content/evidence'
 import {NAME_STANDING_LABELS, NAME_STANDINGS, nameStandingLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {LocalizedText, NameRecord, NameStanding} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 import {VerificationMark} from '../model/Verification'
 
 /** Alias of `NAME_STANDING_LABELS` of `./content` (0.23.0; the same object). */
