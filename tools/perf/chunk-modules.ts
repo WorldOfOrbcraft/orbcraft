@@ -1,7 +1,10 @@
 #!/usr/bin/env bun
 // What a site's map chunk takes from a built package, module by module.
 //
-//   bun tools/perf/chunk-modules.ts [packageRoot] [--d3] [--json] [--probe=<name>]
+//   bun tools/perf/chunk-modules.ts [packageRoot] [--d3] [--json] [--probe=<name>] [--import=<entry>:<name>,<name>…]
+//
+// 0.40: each `--import=./content/repair:roundingGuard` adds a probe of those names (several flags, several probes),
+// which `--probe` can then pick by its text after `--import=`.
 //
 // packageRoot is a checkout whose dist/ is built (default: this one). Each probe imports some names from some entries,
 // as a site does, and is bundled with rolldown (Vite 8's bundler), minified, twice: as one chunk, which is what the
@@ -30,6 +33,10 @@ const probes: [string, [string, string[]][]][] = [
   ['drawRegions', [['./overlays', ['drawRegions']]]],
   ['createProjection', [['.', ['createProjection']]]],
 ]
+for (const arg of args) if (arg.startsWith('--import=')) {
+  const [entry, names] = arg.slice(9).split(':')
+  probes.push([arg.slice(9), [[entry, names.split(',')]]])
+}
 
 const work = mkdtempSync(join(tmpdir(), 'orbcraft-chunks-'))
 const isExternal = (id: string) => external.some(name => id === name || id.startsWith(name + '/'))

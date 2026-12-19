@@ -29,7 +29,7 @@ export const nativeKernels: readonly NativeKernel[] = [
   {crate: 'native/compute/production.rs', entry: 'orbcraft/production', functions: ['prepare (generated or sampled surface)', 'valueNoiseTerrain (orbcraft/terrain/value-noise)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/raster.rs', entry: 'orbcraft/production', functions: ['render', 'createRenderer', 'quad'], requires: 'WebAssembly', fallback: 'orbcraft/production/gpu (WebGL2 preview; not byte-identical)', loading: 'sync'},
   {crate: 'native/compute/hex.rs', entry: 'orbcraft/content/hex', functions: ['hexPartition'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
-  {crate: 'native/compute/contours.rs', entry: 'orbcraft/data/contours', functions: ['contourLines', 'contourAreas', 'contourBands'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
+  {crate: 'native/compute/contours.rs', entry: 'orbcraft/data/contours', functions: ['contourLines', 'contourAreas', 'contourBands'], requires: 'WebAssembly', fallback: 'TypeScript always (0.40): the entry no longer loads the crate, which stays the reference its pass is tested against', loading: 'sync'},
   {crate: 'native/compute/geometry.rs', entry: 'orbcraft/content', functions: ['region geometry (content/regions)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/regions.rs', entry: 'orbcraft/content', functions: ['topology-ranked simplification and arc encoding (content/simplify, content/encode)'], requires: 'WebAssembly', fallback: false, loading: 'sync'},
   {crate: 'native/compute/grid.rs', entry: 'orbcraft/simulation', functions: ['analyzeDrainage', 'illustrativeClimate'], requires: 'WebAssembly', fallback: false, loading: 'sync'},

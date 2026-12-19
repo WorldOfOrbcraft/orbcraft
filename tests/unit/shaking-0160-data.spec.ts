@@ -57,9 +57,10 @@ test('each new entry takes only what it needs', async () => {
     for (const [, from] of code.matchAll(/from\s*"([^"]*)"/g)) expect(Object.keys(pkg.dependencies ?? {}), `${name} imports ${from}`).toContain(from)
     for (const [other, mark] of Object.entries(MARKS)) if (other !== name) expect(code, `${name} has ${mark}`).not.toContain(mark)
   }
-  // Only these two synchronous entry points embed a prebuilt binary, each its own one; no other carries WebAssembly.
+  // Only this synchronous entry point embeds a prebuilt binary; no other carries WebAssembly (0.40: /data/contours runs
+  // its pass in TypeScript and no longer carries native/compute/contours.rs).
   // 0.25.0 (docs/nobudget-0250.md): no byte ceilings; the sizes are printed.
-  for (const [name, kernel] of [['repair', 'geometry'], ['contours', 'contours']] as const) {
+  for (const [name, kernel] of [['repair', 'geometry']] as const) {
     const binary = readFileSync(join(root, 'src/native', kernel + 'Binary.ts'), 'utf8').split("'")[1]
     expect(codes[name].includes(binary)).toBe(true)
     codes[name] = codes[name].replace(binary, '')
