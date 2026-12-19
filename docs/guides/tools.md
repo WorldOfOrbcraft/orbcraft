@@ -65,27 +65,29 @@ console.log(median(frames))
 
 `compileVercelSource(source: string): CompiledSource`
 
-<details><summary>展开 167 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 169 个导出名称</summary>
 
 **运行时**
 
-`baselineProblem`、`brotliFolders`、`buildInputs`、`checkLicensing`、`checkNamesOnly`、`checkPerfBudgets`、`checkVercelIgnore`、`compareImages`、`compareWithBaseline`、`compileVercelSource`
+`COMPRESSIBLE_TYPES`、`CONTENT_TYPES`、`FIRST_SCREEN_BUDGET`、`HASHED_NAME`、`IMMUTABLE`、`NAMES_ONLY_FIELDS`、`NO_CACHE`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`SITE_CHECKERS`
 
-`COMPRESSIBLE_TYPES`、`CONTENT_TYPES`、`contentGuard`、`contentTypeOf`、`dataFolders`、`decodePng`、`defineSite`、`diffImage`、`encodePng`、`expectNow`
+`SITE_PRECOMPRESS_EXTENSIONS`、`SMOKE_CHECKS`、`SMOKE_VIEWPORTS`、`UNSAFE_PORTS`、`VERCEL_SCHEMA`、`baselineProblem`、`brotliFolders`、`buildInputs`、`checkLicensing`、`checkNamesOnly`
 
-`extensionPattern`、`findSiteConfig`、`FIRST_SCREEN_BUDGET`、`forbiddenFields`、`formatVercelJson`、`freePort`、`HASHED_NAME`、`htmlFirstScreen`、`ignoredBy`、`IMMUTABLE`
+`checkPerfBudgets`、`checkVercelIgnore`、`compareImages`、`compareWithBaseline`、`compileVercelSource`、`contentGuard`、`contentTypeOf`、`dataFolders`、`decodePng`、`defineSite`
+
+`diffImage`、`encodePng`、`expectNow`、`extensionPattern`、`findSiteConfig`、`forbiddenFields`、`formatVercelJson`、`freePort`、`htmlFirstScreen`、`ignoredBy`
 
 `implicitRedirect`、`isUnsafePort`、`licensingTemplate`、`lintVercelConfig`、`listOutput`、`loadSiteConfig`、`mapInteraction`、`matchVercelSource`、`measureFirstScreen`、`measureLighthouse`
 
-`measureSite`、`NAMES_ONLY_FIELDS`、`namesOnlyAudit`、`NO_CACHE`、`parseExcludedPortRanges`、`parseIgnore`、`portProblem`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`precompressAssets`
+`measureSite`、`namesOnlyAudit`、`parseExcludedPortRanges`、`parseIgnore`、`portProblem`、`precompressAssets`、`precompressSite`、`precompressState`、`precompressedFolders`、`registerSiteChecker`
 
-`precompressedFolders`、`precompressSite`、`precompressState`、`registerSiteChecker`、`reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`
+`reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`、`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`
 
-`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`、`SITE_CHECKERS`、`SITE_PRECOMPRESS_EXTENSIONS`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`
+`settledScreenshot`、`siteConfigFiles`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`
 
-`SMOKE_CHECKS`、`SMOKE_VIEWPORTS`、`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`UNSAFE_PORTS`
-
-`uploadSize`、`VERCEL_SCHEMA`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
+`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
 
 **仅类型**
 
@@ -95,19 +97,21 @@ console.log(median(frames))
 
 `LicensingCheckOptions`、`LicensingRecord`、`LicensingSource`、`LighthouseFunction`、`LighthouseOptions`、`LighthouseResult`、`LighthouseRow`、`LintVercelOptions`、`MapInteractionContext`、`MapInteractionOptions`
 
-`NamesOnlyOptions`、`OnTheFlyCompression`、`PerfBudget`、`PerfInteractions`、`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PortRange`、`PrecompressedFolder`、`PrecompressState`
+`NamesOnlyOptions`、`OnTheFlyCompression`、`PerfBudget`、`PerfInteractions`、`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PortRange`、`PrecompressState`、`PrecompressedFolder`
 
-`RgbaImage`、`RobotsResult`、`ServeCommonOptions`、`ServedSite`、`ServeEncoding`、`ServeSiteOptions`、`ServeStaticOptions`、`ServeVercelOptions`、`SiteChecker`、`SiteCheckReport`
+`RgbaImage`、`RobotsResult`、`ServeCommonOptions`、`ServeEncoding`、`ServeSiteOptions`、`ServeStaticOptions`、`ServeVercelOptions`、`ServedSite`、`SiteCheckReport`、`SiteChecker`
 
 `SiteConfig`、`SiteContext`、`SiteIssue`、`SitePerfOptions`、`SiteRequest`、`SiteRoute`、`SiteRouter`、`SmokeBaseline`、`SmokeBrowser`、`SmokeCheck`
 
-`SmokeExpectation`、`SmokeOptions`、`SmokePage`、`SmokePageResult`、`SmokeReport`、`SmokeRoute`、`SmokeShot`、`SmokeStep`、`SmokeStepResult`、`SmokeTarget`
+`SmokeExpectation`、`SmokeOptions`、`SmokePage`、`SmokePageResult`、`SmokeReport`、`SmokeRoute`、`SmokeSettle`、`SmokeShot`、`SmokeStep`、`SmokeStepResult`
 
-`SmokeViewport`、`SmokeVisit`、`StaticRouterOptions`、`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`、`VercelResponse`
+`SmokeTarget`、`SmokeViewport`、`SmokeVisit`、`StaticRouterOptions`、`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`
 
-`VercelRewrite`、`VercelSiteOptions`
+`VercelResponse`、`VercelRewrite`、`VercelSiteOptions`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="perf"></a>
 
