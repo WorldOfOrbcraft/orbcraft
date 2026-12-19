@@ -1,5 +1,5 @@
 import type {AttributeValue, ClaimNature, CitationLocator, ContentPack, ContentRelation, LocalizedText} from './types'
-import type {PackProblem} from './pack'
+import type {PackProblem} from './packCheck'
 import type {AuditRule} from './audit'
 
 /**

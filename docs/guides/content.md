@@ -28,9 +28,17 @@ console.log(Object.keys(registry))
 
 细化（`refineRegionLayer`、`refineRegionLayers`、`refineLine`、`refineSegment`）每一步的最大位移默认是 6 × `maxSegment`，单位与框架相同。0.35.0 起可以改用 `maxDeviationFraction` 按 `maxSegment` 的倍数给出，同一配方换到另一种单位的平面时形状不变。`maxDeviation` 和 `maxDeviationFraction` 只能给一个，`maxDeviationOf(options)` 返回实际使用的单位值，配方里记录的也是这个值。环的嵌套（`nestRings`、`linkDirectedEdges`）属于平面几何，实现在 `src/geometry/nestRings.ts`，此入口照旧导出。
 
+0.37.0 起，读包可以不把几何内核带进首屏。`parseContentPack` 和 `validateContentPack` 用 `checkRegionTopology` 校验区域层的拓扑，后者的 WASM 内核以 base64 写在脚本里，页面一用它们就静态带入约 20 kB gzip。`parseContentPackAsync(input, options?)` 和 `validateContentPackAsync(pack, options?)` 的结果与同步版本相同（问题的内容和顺序都一样），只在包里有区域层且 `topology` 不为 false 时才用 `import()` 加载拓扑检查。只有事件、声明、实体的包不会加载更多代码。同步版本保留，构建脚本里照常使用。用 Vite 8 打包时，`parseContentPackAsync` 加 `indexChronoScale` 的首屏是 6.0 kB gzip，同步版本是 26.6 kB。
+
+```ts
+import {parseContentPackAsync} from '@dajiaohuang/orbcraft/content'
+
+const pack = await parseContentPackAsync(await (await fetch(url)).text())
+```
+
 `localeNumber(value: number, locale: string): string`
 
-<details><summary>展开 421 个导出名称</summary>
+<details><summary>展开 423 个导出名称</summary>
 
 **运行时**
 
@@ -64,7 +72,7 @@ console.log(Object.keys(registry))
 
 `mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDING_LABELS`、`NAME_STANDINGS`、`NAME_VERIFICATION_LABELS`、`namesIn`、`nameStandingLabel`、`nameVerificationLabel`、`outlineContentPack`
 
-`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`、`parseContentPack`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`
+`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`、`parseContentPack`、`parseContentPackAsync`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`
 
 `rankRegionTopology`、`RECORD_ENCODING_FORMAT`、`refineLine`、`REFINEMENT_RECIPE_FORMAT`、`refineRegionLayer`、`refineRegionLayers`、`refineSegment`、`REGION_ENCODING_FORMAT`、`REGION_TOPOLOGY_FORMAT`、`regionAdjacency`
 
@@ -78,7 +86,7 @@ console.log(Object.keys(registry))
 
 `tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`、`topologyBorders`、`topologyBounds`、`topologyGeometry`
 
-`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`vertexKey`、`visibleChronoBands`、`windowOfYears`、`worldPackFields`、`yearToAxis`
+`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`validateContentPackAsync`、`vertexKey`、`visibleChronoBands`、`windowOfYears`、`worldPackFields`、`yearToAxis`
 
 `zoomWindow`
 
