@@ -2,7 +2,7 @@ import {surfaceBatch} from './surface'
 import {RAD} from '../core/angles'
 import type {SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
-import {defaultRasterCache, visitProjectedPixels, type RasterProjectionCache} from './projectedPixels'
+import {defaultRasterCache, visitProjectedPixels, type PixelInverse, type RasterProjectionCache} from './projectedPixels'
 import type {Camera, Planet, ProjectionId, Viewport} from '../core/types'
 import {prepareKernel} from '../native/kernels'
 import {hasWasm} from '../native/compute'
@@ -22,6 +22,8 @@ export const DEFAULT_TERRAIN_STYLE: Readonly<TerrainStyle> = {seaLevelM: 0, exag
 export interface TerrainFrame {
   id: number; camera: Camera; projection: ProjectionId; viewport: Viewport
   width: number; height: number; planet: Planet; style: TerrainStyle
+  /** 0.40: 'fast' takes the approximate pixel inverse, within 10⁻⁹° of the default 'exact' (`PixelInverse`). */
+  inverse?: PixelInverse
 }
 /** Which implementation shades terrain: the WASM kernel (default where
  * WebAssembly exists) or the TypeScript fallback. For underwater hillshade,

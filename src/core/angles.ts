@@ -21,7 +21,15 @@ export type LongitudeSeam = 'west' | 'east'
  * For the two ranges of celestial longitudes see `wrapLongitudeTo`.
  */
 export function wrapLongitude(value: number, seam: LongitudeSeam = 'west'): number {
-  const x = ((value + 180) % 360 + 360) % 360 - 180
+  // 0.40: within [−180°, 180°) the remainders reduce to subtractions with the same result to the bit. a = value + 180
+  // lies in [0, 360] (360 by rounding just below 180°), so a % 360 is a, or 0 for 360, which the next step treats alike;
+  // t = a + 360 lies in [360, 720], and t % 360 is t − 360, exact by Sterbenz's lemma, or 0 for 720. fmod is the costly
+  // part of a raster scan's per-pixel wrap (tests/unit/raster-inverse-0400.spec.ts compares 10⁷ values and the edges).
+  let x: number
+  if (value >= -180 && value < 180) {
+    const t = value + 180 + 360
+    x = (t < 720 ? t - 360 : 0) - 180
+  } else x = ((value + 180) % 360 + 360) % 360 - 180
   return x === -180 && seam === 'east' && value > 0 ? 180 : x
 }
 /**
