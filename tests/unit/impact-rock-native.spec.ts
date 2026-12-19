@@ -1,8 +1,11 @@
 import {afterEach, expect, test} from 'bun:test'
 import {createImpactRockPainter, heatPixels, litPixels, rockField, rockLevel, rockLook, rockShape, type ImpactRockBody, type RockField} from '../../src/simulation/impactRock'
 import {rockFieldJob} from '../../src/simulation/impactRock/pixels'
+import {loadImpactRockKernel} from '../../src/simulation/impactRock/kernel'
 import {IMPACT_ROCK_NATIVE_COLD_PIXELS, impactRockKernelStats, releaseImpactRockKernel, setImpactRockBackend, useImpactRockNative, type ImpactRockBackend} from '../../src/native/impactRock'
 
+// 0.44: the kernel is a chunk loaded on demand; until it is, every bake runs the TypeScript passes.
+expect(await loadImpactRockKernel()).toBe(true)
 afterEach(() => setImpactRockBackend('auto'))
 
 const KINDS = ['rock', 'lava', 'metal', 'ice', 'ocean'] as const

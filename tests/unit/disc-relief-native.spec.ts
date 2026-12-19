@@ -2,9 +2,12 @@
 // WebAssembly in the realm): the same bytes for every sample type, band split, seam, pole,
 // water plane, missing value and overflow, with the input untouched.
 import {expect, test} from 'bun:test'
-import {createDiscRelief, type DiscReliefInput} from '../../src/gpu/discs/relief'
+import {createDiscRelief, loadDiscReliefKernel, type DiscReliefInput} from '../../src/gpu/discs/relief'
 import {resolveHillshadeGrid} from '../../src/terrain/hillshade'
 import {DISC_RELIEF_NATIVE_COLD_CELLS, discReliefMemoryBytes, discReliefNative, useDiscReliefNative} from '../../src/native/discRelief'
+
+// 0.44: the kernel is a chunk loaded on demand; until it is, createDiscRelief runs in TypeScript.
+expect(await loadDiscReliefKernel()).toBe(true)
 
 const withoutWasm = <T>(f: () => T): T => {
   const saved = globalThis.WebAssembly
