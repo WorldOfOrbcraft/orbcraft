@@ -189,6 +189,37 @@ export function projectionReady(id: ProjectionId): boolean {
   return (coreProjectionIds as readonly string[]).includes(id) || registered.has(id)
 }
 
+/**
+ * 0.35.0: the choice of a list with this id, or undefined (an id from a URL or a store may be anything). The list is the
+ * page's own (`[equalEarthChoice, mollweideChoice, ...]`), so that a page bundles the loaders of the choices it names
+ * and no others (paradox, scp, warhammer, orions-arm and evo-neon each wrote this `find`).
+ */
+export function findProjectionChoice<C extends {id: ProjectionId}>(choices: readonly C[], id: string | null | undefined): C | undefined {
+  return id == null ? undefined : choices.find(choice => choice.id === id)
+}
+
+/**
+ * 0.35.0: the choice a stored or shared value names, within a list, else the fallback's choice: `readProjectionChoice(list,
+ * params.get('map'), 'equal-earth').id`. The fallback is an id of the list; default the list's first choice.
+ * @throws RangeError when the list is empty or the fallback is not in it
+ */
+export function readProjectionChoice<C extends {id: ProjectionId}>(choices: readonly C[], value: string | null | undefined, fallback?: ProjectionId): C {
+  const found = findProjectionChoice(choices, value) ?? (fallback === undefined ? choices[0] : findProjectionChoice(choices, fallback))
+  if (!found) throw new RangeError(choices.length ? `The fallback projection ${fallback} is not among the choices` : 'No projection choices to read from')
+  return found
+}
+
+/**
+ * 0.35.0: loads the module of a projection of a list by its id (a choice's `load()`), and resolves at once for one that
+ * `createProjection` knows now (a core map, or one registered). Rejects for an id that is neither in the list nor known,
+ * which `createProjection` would otherwise refuse later with no hint of where the id came from.
+ */
+export function loadProjectionChoice(choices: readonly {id: ProjectionId; load(): Promise<void>}[], id: ProjectionId): Promise<void> {
+  if (projectionReady(id)) return Promise.resolve()
+  const choice = findProjectionChoice(choices, id)
+  return choice ? choice.load() : Promise.reject(new Error(`No projection choice for ${id}`))
+}
+
 /** The choices of a list in their groups, in the order of `projectionGroups`, empty groups left out; the list's order kept within each. */
 export function groupProjectionChoices<C extends {group: ProjectionGroup}>(choices: readonly C[]): {group: ProjectionGroup; name: ProjectionLabel; choices: C[]}[] {
   return projectionGroups.map(group => ({group: group.id, name: group.name, choices: choices.filter(entry => entry.group === group.id)})).filter(group => group.choices.length > 0)

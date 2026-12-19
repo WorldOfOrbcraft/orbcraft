@@ -5,6 +5,7 @@ import type {CameraUrl} from './cameraQuery'
 import {attachGestures, defaultGestures, isTapPick, tapPick, type Gesture, type PickGestureOptions} from './gestures'
 import {nodeEnvWritten} from '../overlays/nodeEnv'
 import type {CameraModel} from './planeCamera'
+import {setPrecision} from '../core/precision'
 import {mountViewport, type ViewportFrame} from './viewport'
 
 // `./view/interact` (0.17.0, #107 with #85/#89/#96): one camera controller and pluggable gestures for maps of a sphere
@@ -16,9 +17,9 @@ export * from './gestures'
 export * from './cameraQuery'
 export {stateGestures, type StateGestureState} from './stateGestures'
 export {zoomLevels, type ZoomLevels, type ZoomLevelsOptions, type LevelTracker, type LevelHoldOptions} from './zoomLevels'
-export {mapCameras, rotatingCameras, stateCameras} from './mapCameras'
+export {mapCameras, rotatingCameras, stateCameras, type MapCameraOptions} from './mapCameras'
 export {planeCameras, type CameraModel, type PlaneCameraFrame, type PlaneProjectionOptions} from './planeCamera'
-export {projectionCameras, type ProjectionCamerasOptions, type ProjectionCameraModel} from './projectionCameras'
+export {projectionCameras, polarCameras, polarProjection, type ProjectionCamerasOptions, type ProjectionCameraModel, type PolarCamerasOptions} from './projectionCameras'
 export {presentedPlaneCameras, createPresentedPlaneProjection, planePresentations, type PlanePresentation} from './planePresentation'
 
 export interface CameraViewFrame extends ViewportFrame {
@@ -96,7 +97,7 @@ export function mountCameraView(host: HTMLElement, options: CameraViewOptions) {
     pixelRatio: () => options.pixelRatio?.() ?? window.devicePixelRatio,
     render(frame) {
       const camera = controller.camera, projection = controller.model.project(camera, frame.viewport)
-      if (options.precision !== undefined) projection.precision(options.precision)
+      if (options.precision !== undefined) setPrecision(projection, options.precision)
       publish()
       options.render({viewport: frame.viewport, pixelRatio: frame.pixelRatio, camera, projection, interacting, inputTime})
       inputTime = undefined

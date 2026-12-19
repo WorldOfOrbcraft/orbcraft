@@ -23,6 +23,8 @@ export {acceptsEncoding, BROTLI_SUFFIX, findPrecompressed, findSibling, IDENTITY
 export {BROTLI_QUALITY, brotliOptions, compressChecked, compressCheckedSync, compressedSize, compressedSizes, compressSync, GZIP_LEVEL, type CompressOptions, type SizeEncoding} from './size'
 export {compressStored, storeCompressed, type StoreCompressedOptions, type StoreCompressedPlugin, type StoredFile} from './stored'
 export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadData, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
+import {isSplitPart, PART, QUERY, splitSource} from './splitId'
+export {orbcraftModules, type OrbcraftModules, type OrbcraftModulesOptions} from './closure'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 
 export interface SplitModulesOptions {
@@ -58,20 +60,7 @@ export const DEFAULT_SPLIT_MODULES = /[\\/]node_modules[\\/](?:d3-geo[\\/]dist[\
  */
 export const DEFAULT_MIN_PART_SIZE = 100
 
-// The id of a part is the id of the module it was split from, this query and the number of the part. It is an
-// interface: a site's manualChunks or codeSplitting groups may match it (isSplitPart, splitSource); the number of a
-// part is not, it changes with the split.
-const QUERY = '?orbcraft-split='
-const PART = /\?orbcraft-split=\d+$/
-
-/** Whether a module id is a part that splitModules() made (`…/d3-geo.mjs?orbcraft-split=12`). */
-export function isSplitPart(id: string): boolean {
-  return PART.test(id)
-}
-/** The id of the module a part was split from (`…/node_modules/d3-geo/dist/d3-geo.mjs`), or null for any other id. */
-export function splitSource(id: string): string | null {
-  return PART.test(id) ? id.slice(0, id.lastIndexOf(QUERY)) : null
-}
+export {isSplitPart, splitSource}
 
 // Splits by code, kept for the life of the process: Vite builds each environment (the client, SSR, a worker) with
 // plugins of its own, and a site's scripts may build several times; each meets the same d3 files.
