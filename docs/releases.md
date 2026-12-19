@@ -4,7 +4,58 @@
 
 以下各节描述对应版本发布时的变更。
 
-### 0.42.0
+### 0.43.0
+
+本版把水文的 D8、D∞ 和拓扑排序与 Rust crate 重新对时后再提速，三者现在都快于同机编译的本机 crate，输出与 0.42 逐位相同。`analyzeDrainage` 只算一次拓扑序，在 3601 × 1801 网格上从 1148 降到 825 ms。`library.ts` 中最慢的查询项（1000 次搜索）从约 49.6 降到 28.2 ms，结果不变。`./content/hex` 和 `./terrain/martini` 改用 TypeScript 移植，不再带 WebAssembly 内核，首屏 gzip 分别少 13.7 和 13.2 kB。发版脚本新增打标签前的站点类型检查：0.42 移动 `fastInverse` 后 evo-neon 在打标签之后才报错，这类问题现在会在提交之前拦下。公共 API 没有变化。
+
+计时取自 Windows 10、Bun 1.4.4 的同一台机器，机器同时有其他负载，单次波动约 ±15%。水文的命令为 `bun tools/perf/hydrology-0430.ts --rounds 7`。“0.40”是 0.40.0 源码，走 crate 的 WebAssembly；“0.41”“0.42”是对应版本的源码。每轮交替运行各版本，取热身后 7 轮的中位数，每个结果都与 0.40 的结果逐值比较（`Object.is`，河流、流域和湖泊比较 JSON）。“本机 Rust”是 native/compute/grid.rs 用 `rustc -C opt-level=3` 为本机编译，只计内核本身，不含数据搬运。D∞ 在本机调用 MSVC 的 atan2 和 hypot，约 1.5% 的值与 WebAssembly 版末位不同，其余各项逐位相同。尺寸来自 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9），比较对象是 0.42.0 的包。测试见 `tests/unit/perf-0430.spec.ts`。
+
+- **水文**（单位 ms）：
+
+  | 用例 | 规模 | 0.40（WebAssembly） | 0.41 | 0.42 | 本版 | 本机 Rust |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `flowDirectionsD8` | 1441 × 721 | 34.9 | 22.5 | 22.4 | 10.3 | 21.6 |
+  | `flowDirectionsDInf` | 1441 × 721 | 233.5 | 204.4 | 199.6 | 89.6 | 120.3 |
+  | 拓扑序 | 1441 × 721 | 15.5 | 13.9 | 14.5 | 7.6 | 14.7 |
+  | `flowAccumulationD8` | 1441 × 721 | 21.1 | 17.9 | 17.8 | 12.6 | 18.0 |
+  | `analyzeDrainage` | 1441 × 721 | 217.2 | 238.6 | 206.0 | 132.5 | — |
+  | `flowDirectionsD8` | 3601 × 1801 | 235.7 | 130.6 | 130.2 | 51.7 | 121.1 |
+  | `flowDirectionsDInf` | 3601 × 1801 | 1427.6 | 1218.9 | 1209.6 | 509.1 | 697.3 |
+  | 拓扑序 | 3601 × 1801 | 180.3 | 86.1 | 94.8 | 57.5 | 110.2 |
+  | `flowAccumulationD8` | 3601 × 1801 | 202.5 | 117.0 | 209.2 | 90.2 | 134.5 |
+  | `analyzeDrainage` | 3601 × 1801 | 1625.1 | 1364.3 | 1148.3 | 825.1 | — |
+
+  - D8：非边界节点按固定偏移取八个邻居，每行的步长放在局部变量里，比较次序与内核相同。接收者直接写入 Int32Array，省去 Float64 结果和一次复制。
+  - D∞：每个三角面的两边长、角 α = atan2(d2, d1) 和对角线 hypot(d1, d2) 只与行有关，改为每行算一次，输入相同，结果逐位相同。atan2(s2, s1) 只在该面有可能比当前最陡更陡时才算：s2 < 0 能确定角为负，坡度就是 s1；三种可能的坡度（s1、对角线方向、hypot(s1, s2) ≤ |s1| + |s2|，留有舍入余量）都不超过当前最陡时，整面跳过。遇到非有限值一律走完整计算。
+  - 拓扑序：新函数 `receiverOrder` 直接读 Int32Array 接收者，返回 Int32Array。`gridKernel(3)` 收到 Int32Array 时也走这条路。
+  - `analyzeDrainage`：累积、流域和河流共用一次拓扑序，0.42 要算三次。流域编号和面积改存类型数组，累加次序不变。单独调用 `flowAccumulationD8`、`drainageBasins`、`extractRivers` 时仍各自计算拓扑序，结果与一次性分析相同。
+  - 填洼没有改动，占 1441 × 721 一次分析的约一半时间。`flowAccumulationDInf` 只是不再经过 `gridKernel` 分派，速度不变。
+- **搜索**：`library.ts` 中 1000 次查询（1300 篇双语文档）从 49.6 降到 28.2 ms，`within` 八次查询从 3.5 降到 2.6 ms，62 项结果的哈希均与改动前相同。
+  - 标签加分：0.42 对每个候选文档逐个比较标签。本版把所有标签按 UTF-16 码元排序，等于或以查询开头的标签是一段连续区间，二分查找后只访问这段区间。
+  - 同分排序：按预先算好的 ref 名次比较，不再比较字符串。名次的次序与原来的“先比 ref、再比文档位置”相同。
+  - 倒排表：每个词项第一次被查询时解码一次，存成文档号和编码两个数组，之后的查询不再做除法和取模。文档少于 65,536 篇且编码少于 256 种时，每条倒排占 3 字节。这次测试用的索引有 134 万条倒排，约多占 4 MB。
+- **轻入口去掉内核**（`initialGzip`，字节）：
+
+  | 入口或探针 | 0.42 | 本版 |
+  | --- | --- | --- |
+  | `./content/hex` | 16,447 | 2,745 |
+  | `./terrain/martini` | 13,856 | 670 |
+  | `./terrain`（整个入口） | 87,187 | 76,988 |
+  | `illustrativeClimate` | 6,686 | 3,850 |
+  | `analyzeDrainage` | 7,506 | 5,766 |
+  | `./simulation`（整个入口） | 96,936 | 97,511 |
+  | `./content`（整个入口） | 67,580 | 67,962 |
+  | `buildSearchIndex, searchContent, searchDocumentsOf` | 4,170 | 4,506 |
+
+  - `hexPartition` 的多源洪泛按 hex.rs 移植：坐标对存在开放寻址表里，队列存 (gx, gy, 种子, 距离)，邻居次序与内核相同，-0 种子按内核读作 0。
+  - `adaptiveTerrainMesh` 按 mesh.rs 移植：高程按 f64 读入，中点误差按内核舍入为 f32，遍历次序也与内核相同。测试用随机网格（含 NaN、±∞、-0）和几种误差阈值，与 crate 逐值比较。
+  - 气候和水文改为直接调用 `chamferDistance` 和 `accumulateDInfinity`，不再经过 `gridKernel` 的分派，所以 `illustrativeClimate` 不再连带 D8 和 D∞ 的代码。`nativeKernels` 的 hex 和 mesh 条目已更新，两个 crate 仍是测试对照。
+  - 提速用的代码使 `./simulation`、`./simulation/solvers` 和 `./content` 各大约 0.4 至 0.6 kB。
+- **发版前的站点类型检查**（[说明](guides/tools.md#release-preflight)）：`tools/release.ts` 打包后，先把 tarball 装进每个站点的临时工作树，并行运行站点的类型检查，然后才提交和打标签。新版本多出诊断的站点会让发版停止，已改的版本号恢复原样。`--allow-breaking` 照发，`--dry-run --preflight` 只打包当前代码并运行这项检查。也可以单独运行 `tools/sites/preflight.ts`。站点发现的规则移到 `tools/sites/sites.ts`，升级脚本和检查共用。
+- **限制**：
+  - 计时只在一台负载不稳定的 Windows 机器上测过，没有测其他引擎和设备。`artifacts/perf/baseline.jsonl` 没有更新。
+  - D∞ 的 TypeScript 端口自 0.41 起使用 musl 的 hypot（`src/native/libm.ts`），而当前工具链编译的 grid.rs 用的是 Rust libm 中正确舍入的 CORE-MATH hypot。hypot(s1, s2) 落在 s1 半个 ulp 以内的少数面上，两者会选不同的面，接收者 B、分流比和方位角随之不同。随机连续地形上 200 组中有 15 组出现这种差异。本版保持与 0.42 逐位相同，没有改变这一行为，测试改与内嵌的 0.42 算法比较。
+  - 类型检查只针对各站 HEAD 的已提交代码，不跑站点的构建和测试。比较原依赖时，指向 release 资产的站点需要联网下载。
 
 0.41 把五个轻入口换成 TypeScript 移植后，几个移植比原来的 WebAssembly 慢 1.3 至 2.6 倍。本版重写了这些移植，速度都赶上或超过内核，输出仍与 crate 逐位相同。最后两个静态带内核的入口也不再带内核：`illustrativeClimate` 改用 TypeScript，epoch 内核改为按需加载的分块，相关入口首屏 gzip 少 12 至 20 kB。`fastInverse` 移到单独的入口 `./terrain/fast-inverse`。`tools/perf/library.ts` 中最慢的一项是建立搜索索引，本版把它提速约 16%。
 

@@ -336,7 +336,25 @@ interface Prepared {
   /** Score and field mask of each code. */
   codeScore: Float64Array
   codeMask: Int32Array
-  labels: string[][]
+  /**
+   * 0.43: every label of every document in UTF-16 code unit order and the document of each, so the labels that equal
+   * a query or start with it are one range found by binary search (0.42 compared each candidate's labels in turn).
+   */
+  labelText: string[]
+  labelDoc: Int32Array
+  /** The bonus of a document for the query numbered `stamp`, valid where `bonusStamp` holds that number. */
+  bonusStamp: Int32Array
+  bonus: Float64Array
+  stamp: number
+  /** 0.43: each document's place in the order of refs, then of documents: the tie break without comparing strings. */
+  rank: Int32Array
+  /**
+   * 0.43: the postings of a term decoded on its first search (document and code; two and one bytes each where the
+   * index has at most 65,536 documents and 256 codes), so later searches read them without a division.
+   */
+  docOf: Uint16Array | Int32Array
+  codeOf: Uint8Array | Uint16Array | Int32Array
+  decoded: Uint8Array
   hits: Int32Array
   score: Float64Array
   tokenScore: Float64Array
@@ -353,8 +371,18 @@ function prepare(index: SearchIndex): Prepared {
   const n = index.refs.length, F = index.fields.length
   const codeScore = new Float64Array(index.codes.length), codeMask = new Int32Array(index.codes.length)
   index.codes.forEach((word, i) => {codeScore[i] = packedScore(word, index.weights); codeMask[i] = packedMask(word, F)})
+  const labelPairs: [string, number][] = []
+  for (let d = 0; d < n; d++) if (index.labels[d]) for (const label of index.labels[d].split('\n')) labelPairs.push([label, d])
+  labelPairs.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1])
+  const refs = index.refs, byRef = Array.from({length: n}, (_, d) => d).sort((a, b) => refs[a] < refs[b] ? -1 : refs[a] > refs[b] ? 1 : a - b)
+  const rank = new Int32Array(n)
+  for (let r = 0; r < n; r++) rank[byRef[r]] = r
+  const P = index.postings.length, K = index.codes.length
   p = {
-    starts, codeScore, codeMask, labels: index.labels.map(l => l ? l.split('\n') : []),
+    starts, codeScore, codeMask, labelText: labelPairs.map(l => l[0]), labelDoc: Int32Array.from(labelPairs, l => l[1]),
+    bonusStamp: new Int32Array(n), bonus: new Float64Array(n), stamp: 0, rank,
+    docOf: n <= 65536 ? new Uint16Array(P) : new Int32Array(P), codeOf: K <= 256 ? new Uint8Array(P) : K <= 65536 ? new Uint16Array(P) : new Int32Array(P),
+    decoded: new Uint8Array(index.terms.length),
     hits: new Int32Array(n), score: new Float64Array(n), tokenScore: new Float64Array(n), mask: new Int32Array(n), candidates: new Int32Array(n),
   }
   prepared.set(index, p)
@@ -438,17 +466,21 @@ export function searchContent(index: SearchIndex, query: string, options: IndexQ
   }
   // Rarest exact tokens first, the prefix and inside tokens last.
   ranges.sort((a, b) => a.size === b.size ? 0 : a.size < b.size ? -1 : 1)
-  const {hits, score, tokenScore, mask, candidates, codeScore, codeMask, starts} = p
+  const {hits, score, tokenScore, mask, candidates, codeScore, codeMask, starts, docOf, codeOf, decoded} = p
   let candidateCount = 0
   for (let i = 0; i < ranges.length; i++) {
     let advanced = 0
     const {lo, hi, inside} = ranges[i], total = hi - lo + (inside ? inside.length : 0)
     for (let k = 0; k < total; k++) {
       const t = k < hi - lo ? lo + k : inside![k - (hi - lo)], factor = k < hi - lo ? 1 : 0.5
-      let doc = 0
-      for (let q = starts[t]; q < starts[t + 1]; q++) {
-        const v = postings[q], code = v % K
-        doc += (v - code) / K
+      const end = starts[t + 1]
+      if (!decoded[t]) {
+        let doc = 0
+        for (let q = starts[t]; q < end; q++) {const v = postings[q], code = v % K; doc += (v - code) / K; docOf[q] = doc; codeOf[q] = code}
+        decoded[t] = 1
+      }
+      for (let q = starts[t]; q < end; q++) {
+        const doc = docOf[q], code = codeOf[q]
         const h = hits[doc]
         if (h === i) {
           const s = codeScore[code] * factor
@@ -467,6 +499,15 @@ export function searchContent(index: SearchIndex, query: string, options: IndexQ
   const n = ranges.length
   const keep = options.kinds
   const folded = foldLabel(query)
+  // The bonus of every document with a label equal to the query or starting with it.
+  const {labelText, labelDoc, bonusStamp, bonus} = p
+  if (++p.stamp === 0x7fffffff) {bonusStamp.fill(0); p.stamp = 1}
+  const stamp = p.stamp
+  for (let j = lowerBound(labelText, folded); j < labelText.length && labelText[j].startsWith(folded); j++) {
+    const doc = labelDoc[j], b = labelText[j].length === folded.length ? EXACT_BONUS : PREFIX_BONUS
+    if (bonusStamp[doc] !== stamp) {bonusStamp[doc] = stamp; bonus[doc] = b}
+    else if (b > bonus[doc]) bonus[doc] = b
+  }
   const found: number[] = []
   for (let c = 0; c < candidateCount; c++) {
     const doc = candidates[c]
@@ -481,19 +522,15 @@ export function searchContent(index: SearchIndex, query: string, options: IndexQ
         if (!ok) continue
       }
       if (options.where && !options.where(doc, index.refs[doc])) continue
-      let bonus = 0
-      for (const label of p.labels[doc]) {
-        if (label === folded) {bonus = EXACT_BONUS; break}
-        if (bonus === 0 && label.startsWith(folded)) bonus = PREFIX_BONUS
-      }
-      score[doc] += bonus
+      score[doc] += bonusStamp[doc] === stamp ? bonus[doc] : 0
       found.push(doc)
     } else hits[doc] = 0
   }
   const refs = index.refs
   const limit = options.limit ?? 20
   // 0.38: only the first `limit` are read, and the order is total, so they are picked before they are sorted.
-  const top = firstInOrder(found, limit > 0 ? Math.ceil(limit) : 0, (a, b) => score[b] - score[a] || (refs[a] < refs[b] ? -1 : refs[a] > refs[b] ? 1 : a - b))
+  const rank = p.rank
+  const top = firstInOrder(found, limit > 0 ? Math.ceil(limit) : 0, (a, b) => score[b] - score[a] || rank[a] - rank[b])
   const out: SearchHit[] = []
   for (let i = 0; i < top.length && i < limit; i++) {
     const doc = top[i], fields: string[] = []

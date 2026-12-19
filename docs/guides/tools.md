@@ -279,4 +279,28 @@ bun tools/sites/upgrade.ts --tarball <tgz> --url --push
 
 脚本在同级目录里找出依赖 orbcraft 的站点，改写依赖，替换被跟踪文件里旧版本的文件名与哈希，用 bun 刷新锁文件，再并行运行站内的 `check`、`build`、`test`，全部通过才按路径提交并推送。有已修改的被跟踪文件或已在新版本的站会跳过；失败的站保留改动不提交，报告里给出失败步骤和日志。`--config` 指向的 JSON 可以排除仓库、为某站指定推送引用或检查脚本。
 
+<a id="release-preflight"></a>
+
+### 打标签前的站点类型检查（0.43）
+
+0.42 移动了 `fastInverse`，evo-neon 的类型检查在打标签之后才失败。自 0.43 起，`tools/release.ts` 在打包之后、提交和打标签之前运行 `tools/sites/preflight.ts`。它对升级脚本会处理的每个站点并行做以下几步：
+
+1. 在系统临时目录里用 `git worktree add --detach` 检出该站的 HEAD。站点仓库本身和未提交的改动都不碰。
+2. 把站点主检出里被 git 忽略的生成源码（如 `src/generated/*.json`、`.ts`）复制进工作树，跳过 `node_modules`、`dist`、`public` 等目录和 `.env*`。这些文件不在 HEAD 里，缺了会让类型检查误报。`--no-generated` 关闭这一步。
+3. 把 orbcraft 依赖指向刚打出的 tarball，运行 `bun install`。
+4. 站点有 `typecheck` 脚本就运行它。没有时，`tsconfig.json` 含 `references` 的运行 `tsc -b`，其余运行 `tsc --noEmit -p tsconfig.json`。
+5. 检查失败时，换回站点自己的 package.json 和 bun.lock 再跑一遍，只把新版本多出来的诊断算作破坏。
+6. 移除工作树，日志留在临时目录里。
+
+结果分五类。`ok` 是通过；`breaks` 是新版本多出诊断，或者无法装回原依赖来对比；`failing` 是原依赖上同样失败，不阻止发版；`error` 是检出或安装失败，什么也没检查到；`skipped` 是既没有 `typecheck` 脚本也没有 tsconfig.json，或者依赖不是 tarball。有 `breaks` 或 `error` 时发版停止，已改的版本号恢复原样，什么都不提交。确认要照发时加 `--allow-breaking`，`--skip-preflight` 则跳过这一步。
+
+```powershell
+bun tools/release.ts 0.43.0 --dry-run --preflight     # 打包当前代码，只跑站点类型检查
+bun tools/sites/preflight.ts --tarball <tgz> --config D:/repo/orbcraft/.local/sites.json --jobs 6
+```
+
+`--sites a,b` 只查列出的站点，`--keep` 保留工作树以便排查，`--timeout-min` 设每条命令的时限，默认 15 分钟。超时只停止这条命令自己启动的进程树。站点的发现规则与升级脚本共用 `tools/sites/sites.ts`。
+
+以 0.42.0 当前代码对 28 个站点试跑，复制生成文件后 28 个都是 `ok`。不复制时 scp、warhammer、traveller、stellaris 因缺 `src/generated` 下的 JSON 而判为 `failing`。用 0.41.0 的包对照时，evo-neon 判为 `breaks`，报 `Cannot find module '@dajiaohuang/orbcraft/terrain/fast-inverse'`，发版停止。
+
 新能力的接入另起任务，只派给确有需要的站点，并附前后数值。

@@ -1,4 +1,4 @@
-import {gridKernel, priorityFlood} from '../native/grid'
+import {accumulateD8, accumulateDInfinity, flowDirectionsDInfinity, flowReceiversD8, priorityFlood, receiverOrder} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../geometry/nestRings'
@@ -87,8 +87,8 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
 /** D8 steepest descent on the routing surface (O'Callaghan & Mark 1984) with spherical
  * distances. -1 marks outlets; every other distinct node has a strictly lower receiver. */
 export function flowDirectionsD8(surface: FilledSurface): Int32Array {
-  const g = surface.geometry, z = surface.routing
-  const receiver=Int32Array.from(gridKernel(1,g,z,surface.outlet))
+  const g = surface.geometry
+  const receiver=flowReceiversD8(g,surface.routing,surface.outlet)
   fillAliasColumn(g, receiver)
   return receiver
 }
@@ -100,8 +100,8 @@ export function flowDirectionsD8(surface: FilledSurface): Int32Array {
 export interface DInfinityDirections {receiverA: Int32Array; receiverB: Int32Array; fraction: Float32Array; /** Flow azimuth in degrees clockwise from north; NaN at outlets. */ azimuthDeg: Float32Array}
 
 export function flowDirectionsDInf(surface: FilledSurface): DInfinityDirections {
-  const g = surface.geometry, z = surface.routing, n = g.width * g.height
-  const result=gridKernel(6,g,z,surface.outlet,[g.northM])
+  const g = surface.geometry, n = g.width * g.height
+  const result=flowDirectionsDInfinity(g,surface.routing,surface.outlet)
   const receiverA=Int32Array.from(result.subarray(0,n)), receiverB=Int32Array.from(result.subarray(n,2*n))
   const fraction=Float32Array.from(result.subarray(2*n,3*n)), azimuthDeg=Float32Array.from(result.subarray(3*n))
   for (const array of [receiverA, receiverB, fraction, azimuthDeg]) fillAliasColumn(g, array)
@@ -117,22 +117,25 @@ function weights(g: SphereGridGeometry, runoff?: ArrayLike<number>) {
   return w
 }
 
-/** Upstream-first order of the distinct nodes for a set of receivers (Kahn's algorithm). */
-function topologicalOrder(g: SphereGridGeometry, receivers: readonly Int32Array[]) {
-  return Int32Array.from(gridKernel(3,g,...receivers))
+/** Upstream-first order of the distinct nodes for D8 receivers (Kahn's algorithm). */
+function topologicalOrder(g: SphereGridGeometry, receiver: Int32Array) {
+  return receiverOrder(g, receiver)
 }
 
 /** Flow accumulation in square metres of upstream area (optionally weighted per node by
  * `runoff`, e.g. a runoff ratio). Each node counts its own cell; the outlet values sum to the
  * total weighted area. */
 export function flowAccumulationD8(surface: FilledSurface, receiver: Int32Array, runoff?: ArrayLike<number>): Float64Array {
-  const g=surface.geometry, acc=gridKernel(4,g,receiver,weights(g,runoff))
+  return accumulationD8(surface, receiver, runoff, topologicalOrder(surface.geometry, receiver))
+}
+function accumulationD8(surface: FilledSurface, receiver: Int32Array, runoff: ArrayLike<number> | undefined, order: Int32Array) {
+  const g = surface.geometry, acc = accumulateD8(order, receiver, weights(g, runoff))
   fillAliasColumn(g, acc)
   return acc
 }
 
 export function flowAccumulationDInf(surface: FilledSurface, directions: DInfinityDirections, runoff?: ArrayLike<number>): Float64Array {
-  const g=surface.geometry, acc=gridKernel(5,g,directions.receiverA,directions.receiverB,directions.fraction,weights(g,runoff))
+  const g=surface.geometry, acc=accumulateDInfinity(g,directions.receiverA,directions.receiverB,directions.fraction,weights(g,runoff))
   fillAliasColumn(g, acc)
   return acc
 }
@@ -152,10 +155,14 @@ export interface RiverSegment {
 /** Vector rivers along D8 paths whose accumulation reaches `minAreaM2`. Segments break at
  * confluences so each carries one Strahler order. */
 export function extractRivers(surface: FilledSurface, receiver: Int32Array, accumulation: Float64Array, minAreaM2: number): RiverSegment[] {
+  return rivers(surface, receiver, accumulation, minAreaM2, topologicalOrder(surface.geometry, receiver))
+}
+function rivers(surface: FilledSurface, receiver: Int32Array, accumulation: Float64Array, minAreaM2: number, sequence: Int32Array): RiverSegment[] {
   const g = surface.geometry, {width, height, columns} = g, n = width * height
   const river = new Uint8Array(n), children = new Int32Array(n), strahler = new Int32Array(n), maxCount = new Int32Array(n)
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (!surface.outlet[i] && accumulation[i] >= minAreaM2) river[i] = 1}
-  for (const i of topologicalOrder(g, [receiver])) {
+  for (let k = 0; k < sequence.length; k++) {
+    const i = sequence[k]
     if (!river[i]) continue
     const order = strahler[i] === 0 ? 1 : maxCount[i] >= 2 ? strahler[i] + 1 : strahler[i]
     strahler[i] = order
@@ -197,23 +204,31 @@ export interface DrainageBasin {id: number; outlet: number; outletPosition: LonL
 
 /** Basin label per node (-1 for ocean) and one record per outlet that drains land. */
 export function drainageBasins(surface: FilledSurface, receiver: Int32Array): {labels: Int32Array; basins: DrainageBasin[]} {
-  const g = surface.geometry, {width} = g, labels = new Int32Array(width * g.height).fill(-1)
-  const order = topologicalOrder(g, [receiver]), basins: DrainageBasin[] = [], byOutlet = new Map<number, DrainageBasin>()
+  return basinsAlong(surface, receiver, topologicalOrder(surface.geometry, receiver))
+}
+function basinsAlong(surface: FilledSurface, receiver: Int32Array, order: Int32Array): {labels: Int32Array; basins: DrainageBasin[]} {
+  const g = surface.geometry, {width} = g, n = width * g.height, labels = new Int32Array(n).fill(-1), outlet = surface.outlet, cellArea = g.areaM2
+  // 0.43: basin ids by outlet node in a typed array (id + 1) and the areas summed in a typed array, in the same order.
+  const basins: DrainageBasin[] = [], byOutlet = new Int32Array(n)
+  let area = new Float64Array(64)
   const kinds = ['edge', 'ocean', 'sink', 'edge', 'lowest'] as const
   for (let k = order.length - 1; k >= 0; k--) {
     const i = order[k]
-    if (surface.outlet[i] === OUTLET.ocean) continue
-    const j = receiver[i], root = j < 0 ? i : surface.outlet[j] === OUTLET.ocean ? j : -2
-    if (root === -2) {labels[i] = labels[j]; basins[labels[j]].areaM2 += g.areaM2[i]; continue}
-    let basin = byOutlet.get(root)
-    if (!basin) {
+    if (outlet[i] === OUTLET.ocean) continue
+    const j = receiver[i], root = j < 0 ? i : outlet[j] === OUTLET.ocean ? j : -2
+    if (root === -2) {const id = labels[j]; labels[i] = id; area[id] += cellArea[i]; continue}
+    let id = byOutlet[root] - 1
+    if (id < 0) {
       const x = root % width
-      basin = {id: basins.length, outlet: root, outletPosition: [(g.west + x * g.lonStepDeg), g.latitude[(root - x) / width]], kind: kinds[surface.outlet[root]], areaM2: 0}
-      basins.push(basin); byOutlet.set(root, basin)
+      id = basins.length
+      basins.push({id, outlet: root, outletPosition: [(g.west + x * g.lonStepDeg), g.latitude[(root - x) / width]], kind: kinds[outlet[root]], areaM2: 0})
+      byOutlet[root] = id + 1
+      if (id === area.length) {const grown = new Float64Array(area.length * 2); grown.set(area); area = grown}
     }
-    basin.areaM2 += g.areaM2[i]
-    labels[i] = basin.id
+    area[id] += cellArea[i]
+    labels[i] = id
   }
+  for (const basin of basins) basin.areaM2 = area[basin.id]
   fillAliasColumn(g, labels)
   return {labels, basins}
 }
@@ -354,10 +369,15 @@ export interface DrainageAnalysis {
 
 export type DrainageOptions = HydrologyOptions & {minRiverAreaM2: number; runoff?: ArrayLike<number>; minLakeDepthM?: number}
 
-/** The whole D8 chain: fill, route, accumulate, rivers above `minRiverAreaM2`, basins and lakes. */
+/**
+ * The whole D8 chain: fill, route, accumulate, rivers above `minRiverAreaM2`, basins and lakes. 0.43: one pass of the
+ * receivers' topological order serves accumulation, basins and rivers (each of the three functions alone takes its own;
+ * 0.42 took it three times here). The result is that of calling the functions one after another.
+ */
 export function analyzeDrainage(grid: ElevationGridView, options: DrainageOptions): DrainageAnalysis {
   const surface = fillDepressions(grid, options), receiver = flowDirectionsD8(surface)
-  const accumulationM2 = flowAccumulationD8(surface, receiver, options.runoff)
-  const {labels, basins} = drainageBasins(surface, receiver)
-  return {illustrative: true, surface, receiver, accumulationM2, rivers: extractRivers(surface, receiver, accumulationM2, options.minRiverAreaM2), basins, basinLabels: labels, lakes: extractLakes(surface, receiver, options.minLakeDepthM)}
+  const order = topologicalOrder(surface.geometry, receiver)
+  const accumulationM2 = accumulationD8(surface, receiver, options.runoff, order)
+  const {labels, basins} = basinsAlong(surface, receiver, order)
+  return {illustrative: true, surface, receiver, accumulationM2, rivers: rivers(surface, receiver, accumulationM2, options.minRiverAreaM2, order), basins, basinLabels: labels, lakes: extractLakes(surface, receiver, options.minLakeDepthM)}
 }
