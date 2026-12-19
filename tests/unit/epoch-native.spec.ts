@@ -40,6 +40,11 @@ function relief(w: number, h: number, seed: number, scale = 4000, ice = false) {
   return out
 }
 const toI16 = (f: Float32Array) => Int16Array.from(f, v => Math.round(v))
+/** The kernel's cells (0.41: terrainCells is TypeScript only; the kernel stays its reference). */
+function kernelCells(a: Int16Array | Float32Array, b: Int16Array | Float32Array, mix: number, width: number, height: number, waterOffset: number) {
+  const r = runEpochKernel({nodes: {a, b, width, height, mix, waterOffset}})
+  return {width: r.width, height: r.height, elevations: r.elevations!, ice: r.ice}
+}
 
 describe('epoch kernel', () => {
   test('cells: node registration, blends of adjacent ages, water offset and ice match terrainCells bit for bit', () => {
@@ -48,7 +53,7 @@ describe('epoch kernel', () => {
       const ai = relief(w, h, 3 * w, 4000, true), bi = relief(w, h, 3 * w + 1, 4000, true)
       for (const [mix, offset] of [[0, 0], [1, 0], [.37, 12.5], [.5, -80.25]]) {
         for (const [x, y] of [[ia, ib], [a, b], [ai, bi], [ia, ia], [ai, ai]] as const) {
-          const ts = terrainCells(x, y, mix, w, h, offset, 'ts'), wasm = terrainCells(x, y, mix, w, h, offset, 'wasm')
+          const ts = terrainCells(x, y, mix, w, h, offset), wasm = kernelCells(x, y, mix, w, h, offset)
           expect([wasm.width, wasm.height]).toEqual([w - 1, h - 1])
           same(wasm.elevations, ts.elevations)
           same(wasm.ice, ts.ice)
@@ -60,14 +65,15 @@ describe('epoch kernel', () => {
   test('cells: negative and NaN ice keep Math.max semantics; mixed array types use the reference', () => {
     const w = 3, h = 2, n = w * h
     const nodes = Float32Array.from([0, 0, 0, 0, 0, 0, -1, -1, -1, -1, -1, -1])
-    same(terrainCells(nodes, nodes, 0, w, h, 0, 'wasm').ice, terrainCells(nodes, nodes, 0, w, h, 0, 'ts').ice)
-    expect(Object.is(terrainCells(nodes, nodes, 0, w, h, 0, 'wasm').ice![0], 0)).toBe(true)
+    same(kernelCells(nodes, nodes, 0, w, h, 0).ice, terrainCells(nodes, nodes, 0, w, h, 0).ice)
+    expect(Object.is(terrainCells(nodes, nodes, 0, w, h, 0).ice![0], 0)).toBe(true)
     nodes[n] = NaN
-    const nan = terrainCells(nodes, nodes, 0, w, h, 0, 'wasm')
+    const nan = kernelCells(nodes, nodes, 0, w, h, 0)
     expect(nan.ice![0]).toBeNaN()
-    same(nan.ice, terrainCells(nodes, nodes, 0, w, h, 0, 'ts').ice)
+    same(nan.ice, terrainCells(nodes, nodes, 0, w, h, 0).ice)
+    // Mixed array types, which the kernel does not take: the mean of the four corners of each, blended.
     const i16 = Int16Array.from([1, 2, 3, 4, 5, 6]), f32 = Float32Array.from([1, 2, 3, 4, 5, 6])
-    same(terrainCells(i16, f32, .5, w, h, 0, 'wasm').elevations, terrainCells(i16, f32, .5, w, h, 0, 'ts').elevations)
+    same(terrainCells(i16, f32, .5, w, h, 0).elevations, [3, 4])
   })
 
   test('paint: sea datum, missing cells, basins, ice and seeds across the date line and poles', () => {
@@ -196,7 +202,7 @@ describe('epoch kernel', () => {
       for (let k = 0; k < frames.length; ++k) {
         const {level, nodes} = load(frames[k]), copy = nodes.slice()
         const next = k + 1 < frames.length ? load(frames[k + 1]).nodes : nodes
-        const ts = terrainCells(nodes, next, .4, level.width, level.height, 20, 'ts'), wasm = terrainCells(nodes, next, .4, level.width, level.height, 20, 'wasm')
+        const ts = terrainCells(nodes, next, .4, level.width, level.height, 20), wasm = nodes.constructor === next.constructor ? kernelCells(nodes, next, .4, level.width, level.height, 20) : ts
         same(wasm.elevations, ts.elevations)
         same(wasm.ice, ts.ice)
         both(ts, {radiusM: 6371008.8, exaggeration: 8, oceanSeeds: seeds})
