@@ -239,12 +239,24 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
     // The collision set stays fixed until a winner is inserted. Reject blocked rectangles
     // before counting soft markers, preserving callback order for custom cost functions.
     const precheck = markers && markers.cost !== Infinity && !cost && !parts
+    // 0.35: with neither markers nor a cost function nothing is called per candidate, so whether a candidate's box
+    // stays on the canvas is asked only of those tried, in order of cost (a stable sort keeps the order of the ones on
+    // it): the same label wins, and the fallbacks of `withFallbacks` (ten variants of every candidate) are not built
+    // until their turn.
+    const late = !markers && !cost
     if (m > costs.length) {costs = new Float64Array(m * 2); order = new Int32Array(m * 2)}
     // Candidates by cost, cheapest first (insertion sort: lists are short and mostly in order already).
     let k = 0
     for (let c = 0; c < m; c++) {
-      const x = list[3 * c], y = list[3 * c + 1]
       let value = list[3 * c + 2]
+      if (late) {
+        if (!(value < Infinity)) continue
+        let j = k++
+        while (j > 0 && costs[j - 1] > value) {costs[j] = costs[j - 1]; order[j] = order[j - 1]; j--}
+        costs[j] = value; order[j] = c
+        continue
+      }
+      const x = list[3 * c], y = list[3 * c + 1]
       const boxes = parts ? parts(c) : null
       if (boxes ? !within(boxes, left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom)) continue
       if (markers?.cost === Infinity) {
@@ -265,6 +277,7 @@ export function layoutLabels<T>(requests: readonly LabelRequest<T>[], options: L
       const c = order[j], x = list[3 * c], y = list[3 * c + 1]
       // A label of parts: each part is tested and kept in its place.
       const boxes = parts ? parts(c) : null
+      if (late && (boxes ? !within(boxes, left, top, right, bottom) : !(x - w >= left && x + w <= right && y - h >= top && y + h <= bottom))) continue
       if (!precheck && (boxes ? hitsAny(index, boxes, gx, gy) : index.hits(x - w - gx, y - h - gy, x + w + gx, y + h + gy))) continue
       let box: LabelBox = [x - w, y - h, x + w, y + h]
       if (boxes) {

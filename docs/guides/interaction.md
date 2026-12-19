@@ -346,6 +346,8 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `layoutLabels<T>(requests: readonly LabelRequest<T>[], options?: LabelLayoutOptions<T>): PlacedLabel<T>[]`
 
+不传 `markers` 和 `cost` 时，0.35 起只对按代价依次尝试的候选检查是否在画布内，`withFallbacks` 的变体轮到时才生成。放置结果不变。传入其中任一项时，每个候选仍按原顺序先检查、再调用回调。
+
 <details><summary>展开 112 个导出名称</summary>
 
 **运行时**
