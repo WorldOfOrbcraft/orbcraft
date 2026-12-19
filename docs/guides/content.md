@@ -30,7 +30,7 @@ console.log(Object.keys(registry))
 
 0.37.0 起，读包可以不把几何内核带进首屏。`parseContentPack` 和 `validateContentPack` 用 `checkRegionTopology` 校验区域层的拓扑，后者的 WASM 内核以 base64 写在脚本里，页面一用它们就静态带入约 20 kB gzip。`parseContentPackAsync(input, options?)` 和 `validateContentPackAsync(pack, options?)` 的结果与同步版本相同（问题的内容和顺序都一样），只在包里有区域层且 `topology` 不为 false 时才用 `import()` 加载拓扑检查。只有事件、声明、实体的包不会加载更多代码。同步版本保留，构建脚本里照常使用。用 Vite 8 打包时，`parseContentPackAsync` 加 `indexChronoScale` 的首屏是 6.0 kB gzip，同步版本是 26.6 kB。
 
-0.41 起几何内核和区域内核都换成了 TypeScript 移植，同步版本也不再带 WebAssembly。吸附、边相交、显著度和弧编码的输出与原内核逐位相同，见 `tests/unit/native-ports-0410.spec.ts`。用 Bun 压缩打包时，`parseContentPack` 加 `indexChronoScale` 从 28.8 kB 降到 14.8 kB gzip，`roundingGuard` 从 45.4 kB 降到 17.4 kB，`encodeRegionLayers` 加 `decodeRegionLayers` 从 19.8 kB 降到 6.1 kB。异步版本仍然只在需要时加载拓扑检查。速度方面，`checkRegionTopology` 与内核相当，`snapRegionLayer` 和大批量弧编码约慢 1.2 至 1.4 倍。
+0.41 起几何内核和区域内核都换成了 TypeScript 移植，同步版本也不再带 WebAssembly。吸附、边相交、显著度和弧编码的输出与原内核逐位相同，见 `tests/unit/native-ports-0410.spec.ts`。用 Bun 压缩打包时，`parseContentPack` 加 `indexChronoScale` 从 28.8 kB 降到 14.8 kB gzip，`roundingGuard` 从 45.4 kB 降到 17.4 kB，`encodeRegionLayers` 加 `decodeRegionLayers` 从 19.8 kB 降到 6.1 kB。异步版本仍然只在需要时加载拓扑检查。速度方面，`checkRegionTopology` 与内核相当，`snapRegionLayer` 和大批量弧编码约慢 1.2 至 1.4 倍。0.42 重写了吸附和边相交：吸附按格记录代表点，能证明不会命中的邻格直接跳过；边相交直接读取顶点表，不再拼一份输入。22,500 个区域的 `snapRegionLayer` 约 386 ms（内核 469 ms），`checkRegionTopology` 约 408 ms（内核 446 ms），10 万个随机点的吸附约 7 ms（内核 17 ms），结果仍与内核逐位相同。
 
 ```ts
 import {parseContentPackAsync} from '@dajiaohuang/orbcraft/content'

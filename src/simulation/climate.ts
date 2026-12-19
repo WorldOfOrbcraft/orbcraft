@@ -1,12 +1,9 @@
 import {gridKernel} from '../native/grid'
-import {batch} from '../native/compute'
-import climate from '../native/climateBinary'
+import {climateKernel} from '../native/climate'
 import {eccentricAnomaly} from './kepler'
 import type {Bounds, ElevationGridView} from '../core/types'
 import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from '../core/sphereGrid'
 import {RAD as rad} from '../core/angles'
-
-const runClimate=/* @__PURE__ */ batch(climate)
 
 /** Orbit and spin of a world. Every value is explicit: there is no Earth default. */
 export interface OrbitalParameters {
@@ -207,14 +204,11 @@ export function illustrativeClimate(grid: ElevationGridView, options: Illustrati
   // Moisture carried along the prevailing zonal wind of each row.
   const windFromWest=Int8Array.from(g.latitude,lat=>Math.min(windCells-1,Math.floor(Math.abs(lat)/(90/windCells)))%2 ? 1 : -1)
   const rain=Float64Array.from({length:height*periods},(_,i)=>scale*profile(g.latitude[Math.floor(i/periods)]-rainBeltFollow*subsolar[i%periods]))
-  const fields=[[width,height,columns,periods,seaLevelM,edgeMoisture,rechargeKm,rainoutKm,orographicGain,orographicLoss,continentalityKm,oceanSeasonality,landSeasonality,lapseRateKPerM],
-    windFromWest,g.eastM,zonal,zonalMean,rain,land,values,coastDistanceKm]
-  const output=runClimate(0,fields.reduce((l,a)=>l+a.length,0),data=>{
-    let offset=0
-    for(const a of fields){data.set(a,offset);offset+=a.length}
-  })
-  const temperatureC=new Float32Array(output.subarray(0,m)), precipitationMm=new Float32Array(output.subarray(m,2*m))
-  const meanTemperatureC=new Float32Array(output.subarray(2*m,2*m+n)), annualPrecipitationMm=new Float32Array(output.subarray(2*m+n))
+  // 0.42: the climate kernel's pass in TypeScript, written straight into the f32 fields (the crate's bits, rounded once).
+  const temperatureC=new Float32Array(m), precipitationMm=new Float32Array(m), meanTemperatureC=new Float32Array(n), annualPrecipitationMm=new Float32Array(n)
+  climateKernel({width,height,columns,periods,sea:seaLevelM,edge:edgeMoisture,recharge:rechargeKm,rainout:rainoutKm,gain:orographicGain,loss:orographicLoss,
+    continental:continentalityKm,ocean:oceanSeasonality,landFactor:landSeasonality,lapse:lapseRateKPerM,wind:windFromWest,east:g.eastM,zonal,mean:zonalMean,
+    rain,land,elevation:values,coast:coastDistanceKm},temperatureC,precipitationMm,meanTemperatureC,annualPrecipitationMm)
   if (g.wrap) for (let p = 0; p < periods; p++) {fillAliasColumn(g, temperatureC.subarray(p * n, (p + 1) * n)); fillAliasColumn(g, precipitationMm.subarray(p * n, (p + 1) * n))}
   fillAliasColumn(g, meanTemperatureC); fillAliasColumn(g, annualPrecipitationMm)
   return {illustrative: true, width, height, bounds: [...grid.bounds], periods, land, temperatureC, precipitationMm, meanTemperatureC, annualPrecipitationMm, insolationWm2, windFromWest, coastDistanceKm}

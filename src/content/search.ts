@@ -109,32 +109,35 @@ function foldLabel(text: string): string {
   return out
 }
 
-/** Code units of the code point at `i`: 2 for a surrogate pair, else 1 (how `Array.from` splits a string). */
-function pointSize(text: string, i: number): number {
-  const c = text.charCodeAt(i)
-  if (c < 0xd800 || c > 0xdbff || i + 1 >= text.length) return 1
-  const d = text.charCodeAt(i + 1)
-  return d >= 0xdc00 && d <= 0xdfff ? 2 : 1
-}
 /**
- * Index tokens of a text: folded words, CJK characters and adjacent CJK pairs, in that order along the text. 0.38: a
- * character or a pair that is one or two UTF-16 code units long goes to `unit` as the number `termKey` gives its text,
- * with where the text is, so no string is made for it; other tokens go to `emit`. The tokens are those of 0.37.
+ * Index tokens of a text: folded words, CJK characters and adjacent CJK pairs. 0.38: a character or a pair that is one
+ * or two UTF-16 code units long goes to `unit` as the number `termKey` gives its text, so no string is made for it;
+ * other tokens go to `emit`. 0.42: one pass, the CJK tokens taken while the text is segmented (the 0.38 pass copied
+ * each run and walked it again). The tokens are those of 0.37; within a run they come in another order (each
+ * character, then its pair with the one before), which the index does not depend on: a document's terms are kept per
+ * term, and terms and codes are ordered by text and by use.
  */
-function indexTokens(text: string, emit: (term: string) => void, unit: (key: number, source: string, at: number, length: number) => void) {
-  segment(text, emit, run => {
-    for (let i = 0; i < run.length;) {
-      const size = pointSize(run, i), next = i + size
-      if (size === 1) unit(run.charCodeAt(i), run, i, 1)
-      else unit(65536 + run.charCodeAt(i) * 65536 + run.charCodeAt(i + 1), run, i, 2)
-      if (next < run.length) {
-        const after = pointSize(run, next)
-        if (size + after === 2) unit(65536 + run.charCodeAt(i) * 65536 + run.charCodeAt(next), run, i, 2)
-        else emit(run.slice(i, next + after))
-      }
-      i = next
+function buildTokens(text: string, emit: (term: string) => void, unit: (key: number) => void) {
+  let start = -1, mode = 0, before = -1, beforeSize = 0 // mode: 0 none, 1 word, 2 cjk
+  for (let i = 0; i < text.length;) {
+    const c = text.codePointAt(i)!
+    const size = c > 0xffff ? 2 : 1
+    const m = isCjk(c) ? 2 : isWordChar(c, size === 1 ? text[i] : text.slice(i, i + 2)) ? 1 : 0
+    if (m !== mode) {
+      if (mode === 1) foldWord(text.slice(start, i), emit)
+      mode = m; start = i; beforeSize = 0
     }
-  })
+    if (m === 2) {
+      unit(size === 1 ? c : 65536 + text.charCodeAt(i) * 65536 + text.charCodeAt(i + 1))
+      if (beforeSize) {
+        if (beforeSize + size === 2) unit(65536 + text.charCodeAt(before) * 65536 + c)
+        else emit(text.slice(before, i + size))
+      }
+      before = i; beforeSize = size
+    }
+    i += size
+  }
+  if (mode === 1) foldWord(text.slice(start), emit)
 }
 /** A number for each text of one or two UTF-16 code units (0.38): the unit, or 65536 + 65536 × first + second. */
 function termKey(term: string): number {
@@ -229,13 +232,13 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
       const shift = fieldIndex.get(key)! * 2
       for (const value of valuesOf(doc.fields[key])) {
         if (labelFields.has(key)) {const l = foldLabel(value); if (l && !docLabels.includes(l)) docLabels.push(l)}
-        indexTokens(value, term => {
+        buildTokens(value, term => {
           if (term.length > 2) {bump(termIds.get(term) ?? newTerm(term, -1), shift); return}
           const key = termKey(term), id = idOfKey(key)
           bump(id < 0 ? newTerm(term, key) : id, shift)
-        }, (key, source, at, length) => {
-          const id = idOfKey(key)
-          bump(id < 0 ? newTerm(source.slice(at, at + length), key) : id, shift)
+        }, key => {
+          const id = key < 65536 ? unitIds[key] - 1 : idOfKey(key)
+          bump(id < 0 ? newTerm(key < 65536 ? String.fromCharCode(key) : String.fromCharCode((key - 65536) / 65536 | 0, (key - 65536) % 65536), key) : id, shift)
         })
       }
     }
@@ -293,15 +296,17 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
   const codeOf = new Map(codes.map((word, i) => [word, i]))
   if (table) for (let i = 0; i < codes.length; i++) table[codes[i]] = i
   const K = codes.length
-  const terms: string[] = [], counts: number[] = [], postings: number[] = []
+  // 0.42: the arrays are made at their final lengths and filled in place of growing by push.
+  const terms: string[] = new Array(T), counts: number[] = new Array(T), postings: number[] = new Array(logged >> 1)
+  let written = 0
   const write = (from: number, to: number) => {
     for (let o = from; o < to; o++) {
       const id = order[o], first = start[id], end = start[id + 1]
-      terms.push(termText[id])
-      counts.push(end - first)
+      terms[o] = termText[id]
+      counts[o] = end - first
       let last = 0
-      if (table) for (let i = first; i < end; i++) {postings.push((docOf[i] - last) * K + table[wordOf[i]]); last = docOf[i]}
-      else for (let i = first; i < end; i++) {postings.push((docOf[i] - last) * K + codeOf.get(wordOf[i])!); last = docOf[i]}
+      if (table) for (let i = first; i < end; i++) {postings[written++] = (docOf[i] - last) * K + table[wordOf[i]]; last = docOf[i]}
+      else for (let i = first; i < end; i++) {postings[written++] = (docOf[i] - last) * K + codeOf.get(wordOf[i])!; last = docOf[i]}
     }
   }
   for (let o = 0; o < order.length; o += TERM_RUN) {write(o, Math.min(order.length, o + TERM_RUN)); yield}
