@@ -14,6 +14,16 @@
   - `ProjectionDefinition` 新增可选字段 `interrupted`（`InterruptedLayout`：原始投影、弧度瓣、是否伪圆柱、`RawRows`）。`/projections` 导出 `InterruptedLayout` 和 `RawRows` 类型。库内的正弦、摩尔威德、古德和博格斯原始投影带有逐行算术。博格斯改用库内的逐步复刻，与 d3 的 `geoBoggsRaw` 逐位相同。没有声明伪圆柱的布局只有逐行逆投影，没有扫描计划。
 - **站点工具**：`./site` 导出 `settledScreenshot` 和 `SmokeSettle`，站点自己的检查或流程截图时可以沿用 `runSmoke` 的稳定等待。
 - **工具**：新增 `check:guides` 脚本，用于在 `build:lib` 之后对照构建产物核对指南。`tools/release.ts` 的门禁在 `build:lib` 之后运行它。指南已与 0.33 的构建产物对齐：根入口、`/projections`、`/site` 的清单改为可再生；补上 0.32 漏掉的 `./physics/tide`、`./physics/radiative-cooling`、`./physics/shock-plume` 条目和索引链接；`./physics`、`./gpu`、动力学指南中 0.32 的陈旧清单已重新生成。
+- **模拟**（Doomsday 采用 0.32 时提出的需求）：新选项默认关闭，不传时与 0.32 的结果和距离函数调用次数相同（羽流逐位相同），例外是下文的周期摘要。测试见 `tests/unit/sim-0330.spec.ts`。
+  - `run({watch})` 的监视变便宜了。每个子步结束时，被监视的天体累计走过的路程。若一对天体上次测量时距阈值的余量仍大于两者此后走过的路程之和，由三角不等式可知它们不可能进入阈值，这一对就跳过不测。在子步结束时刻，结果是精确的：停步、`watched` 和距离函数的调用都与每步测量所有对相同，舍入由相对余量覆盖。数组在步进器内复用，开方只用于实际测量的对。
+  - `watch.maxDistance`：所有阈值的上界。中心距进入上界之前，不为这一对调用距离函数。函数给出的值超过上界时抛 RangeError。
+  - `watch.reuse`：把同一个监视对象传给下一次 `run`，且两次之间没有 `sync`、`set`、`add`、`remove` 或单独推进，就沿用已问过的阈值和测量状态。阈值只在质量或半径变化时重新询问，与一次运行内相同。逐子步运行的宿主因此只付一次建表和询问的开销。不要在两次运行之间修改这个对象。
+  - `watch.passive`：`ids` 也监视被动体。
+  - Doomsday 木星系和土星系星历的预报：540 步，交替调用 80 次，去掉前 15 次取中位数，Bun 1.4.4，本机 CPU。用监视全部“自由天体–更重天体”对代替逐子步推进：0.32 为 8.17 和 19.08 ms，0.33 为 7.57 和 17.72 ms，加 `maxDistance` 为 5.96 和 15.30 ms，加 `reuse`（游戏侧同时缓存监视对象）为 3.62 和 6.81 ms。游戏现行逐子步做法为 3.35 和 6.38 ms。所有变体的轨迹哈希相同。这两个场景里 Metis 和 Adrastea 一直在洛希极限内，游戏现行门槛始终逐子步推进，从不启用监视。
+  - `CollisionRun.lastDt`：本次运行最后一个子步的长度，没有子步时为 0。`stopped: 'watch'` 时就是结束在阈值内的那个子步，宿主可以只给它记潮汐。
+  - 周期摘要把 −0 当 0 处理，与 JSON 往返一致。含 −0 的存档读回后摘要相符，周期照常接续。
+  - `shockPlume({fallback})`：羽流回落，需要重力。羽流质量按坑缘抛射物的累积幂律分布在发射速度上，M(>w) ∝ w^(−3μ)，μ 默认 0.55（Housen & Holsapple 2011，Icarus 211, 856）。最低速度默认为 0.1u，是设定值。各部分竖直弹道飞行，2w/g 后落地（Melosh 1989，第 6 章）。新增 `aloft`、`massAloftKg`、`aloftAt(t)`、`lifetimeS` = 2u/g 和 `halfLifeS`。光学厚度只计空中质量，落地物带走自身的比焓，2u/g 之后不再发光。开场撞击的寿命为 14.1 min。适用范围：平面重力、无阻力、无横向扩散，u²/2g 与天体半径相比较大时飞行时间偏短。
+- **打包**：资料包工具进入安装包，新增 `./packs/stage-atlas`（`stageAtlasPacks`、`checkoutPacks`）、`./packs/bundle-notices`（`bundleNotices`）子路径和 `orbcraft-stage-atlas` 命令，均只在 Node 中使用。资料包本身仍不进包，用 `{packs}`、`--packs <目录>` 或 `ORBCRAFT_PACKS` 指定本地根目录。`bundleNotices` 中 Orbcraft 只在开头出现一次，从 `node_modules` 引入的安装包不再另列；同一库同一版本的多份拷贝合并为一条，版本或许可文本不同时报错。指南新增两个条目和索引链接。
 
 ### 0.32.0
 
