@@ -304,9 +304,14 @@ const probes: Probe[] = [
   ['/terrain sampleElevation', './terrain', ['sampleElevation']],
   ['/terrain renderElevationPalette', './terrain', ['renderElevationPalette']],
   ['/terrain/value-noise valueNoiseGenerator', './terrain/value-noise', ['valueNoiseGenerator']],
-  // 0.41.0: the cell mixer is TypeScript; painting the epoch still brings the kernel.
+  // 0.41.0: the cell mixer is TypeScript; painting the epoch still brings the kernel. 0.42.0: the kernel is a chunk that
+  // `paintTerrainEpoch` and `createEarthPainter` load on demand (`initialGzip` leaves it out, `gzip` counts it); the
+  // climate pass is TypeScript; `fastInverse` has an entry of its own.
   ['/terrain/epochs terrainCells', './terrain/epochs', ['terrainCells']],
   ['/terrain/epochs paintTerrainEpoch', './terrain/epochs', ['paintTerrainEpoch']],
+  ['/paleo/atlas createEarthPainter', './paleo/atlas', ['createEarthPainter']],
+  ['/simulation illustrativeClimate', './simulation', ['illustrativeClimate']],
+  ['/terrain/fast-inverse fastInverse', './terrain/fast-inverse', ['fastInverse']],
   ['/native hasWasm', './native', ['hasWasm']],
   ['/three PlanetObject', './three', ['PlanetObject']],
   // 0.24.0 lib-content-0240 (docs/content-0240.md): round-trip equality, profile wording, shorthand, label offsets.

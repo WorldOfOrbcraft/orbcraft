@@ -1,4 +1,4 @@
-import {geometryKernel} from '../native/geometry'
+import {geometryKernel, segmentHits} from '../native/geometry'
 import earcut from 'earcut'
 import type {Position} from 'geojson'
 import type {ContentRef, Region, RegionAssignment, RegionLayer} from './types'
@@ -217,19 +217,13 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
         note(Math.min(o1, o2), Math.max(o1, o2), 1, {region: regions[g1].id, other: regions[g2].id, kind: 't-junction', message: `vertex lies on a boundary edge of ${regions[g2].id} without a matching vertex`})
       }
     }
-    const cells=grid.nx*grid.ny
-    const hits=geometryKernel(1,4+6*edges+cells+1+items.length+3*vertices.count,data=>{
-      data.set([edges,cells,eps,tolerance])
-      let at=4
-      for(const arr of [coords,table.lo.subarray(0,edges),table.hi.subarray(0,edges),grid.start,items]){
-        data.set(arr,at)
-        at+=arr.length
-      }
-      for(let v=0;v<vertices.count;v++){
-        const x=vertices.x[v],y=vertices.y[v]
-        data[at++]=x;data[at++]=y;data[at++]=hasEdge[v]?grid.cellOf(x,y):-1
-      }
-    })
+    // 0.42: the parts go to the pass as they are; only the vertices are gathered (x, y and cell, or -1 without an edge).
+    const points=new Float64Array(3*vertices.count)
+    for(let v=0,k=0;v<vertices.count;v++,k+=3){
+      const x=vertices.x[v],y=vertices.y[v]
+      points[k]=x;points[k+1]=y;points[k+2]=hasEdge[v]?grid.cellOf(x,y):-1
+    }
+    const hits=segmentHits({coords,lo:table.lo,hi:table.hi,starts:grid.start,items,cells:grid.nx*grid.ny,eps,tolerance},points)
     for(let i=0;i<hits.length;i+=3){
       if(hits[i]) touching(hits[i+1],hits[i+2])
       else crossing(hits[i+1],hits[i+2])
@@ -319,11 +313,15 @@ export function checkRegionTopology(layer: RegionLayer, options: TopologyOptions
  */
 export function snapRegionLayer(layer: RegionLayer, tolerance: number): RegionLayer {
   // Representatives in cells four tolerances wide; a vertex joins the first one within the tolerance.
-  const points:number[]=[]
-  for(const region of layer.regions) for(const polygon of polygonsOf(region)) for(const ring of polygon)
-    for(let i=0,n=openLength(ring);i<n;i++) points.push(ring[i][0],ring[i][1])
-  const total=points.length/2
-  const result=geometryKernel(0,1+points.length,data=>{data[0]=tolerance;data.set(points,1)})
+  // 0.42: the points go straight into the kernel's input, not through an array of numbers first.
+  let total=0
+  for(const region of layer.regions) for(const polygon of polygonsOf(region)) for(const ring of polygon) total+=openLength(ring)
+  const result=geometryKernel(0,1+2*total,data=>{
+    data[0]=tolerance
+    let k=1
+    for(const region of layer.regions) for(const polygon of polygonsOf(region)) for(const ring of polygon)
+      for(let i=0,n=openLength(ring);i<n;i++) {const p=ring[i]; data[k++]=p[0]; data[k++]=p[1]}
+  })
   const half=(result.length+total)/2
   const rep=result.subarray(0,total),sx=result.subarray(total,half),sy=result.subarray(half)
   let at=0

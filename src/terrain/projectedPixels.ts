@@ -36,7 +36,8 @@ export type PixelInverse = 'exact' | 'fast' | PixelInverseMethod
 
 let fastMethod: PixelInverseMethod | undefined, unregistered = true
 /** Makes `inverse: 'fast'` take `method` from the next scan on (0.41): `registerFastInverse(fastInverse)` once, with
- * `fastInverse` imported from `@dajiaohuang/orbcraft/terrain`, keeps the 0.40 frames that ask for 'fast' fast. */
+ * `fastInverse` imported from `@dajiaohuang/orbcraft/terrain/fast-inverse` (0.42; `./terrain` until 0.41), keeps the
+ * 0.40 frames that ask for 'fast' fast. */
 export function registerFastInverse(method: PixelInverseMethod | undefined) { fastMethod = method }
 function inverseMethod(inverse: PixelInverse | undefined): PixelInverseMethod | undefined {
   if (inverse !== 'fast') return inverse === 'exact' ? undefined : inverse

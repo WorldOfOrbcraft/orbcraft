@@ -1,7 +1,7 @@
 import {atlasSvg,type AtlasExport} from './export'
 import {EARTH_RADIUS_M as RADIUS} from '../core/physicalConstants'
 /** Optional Earth model adapter. Source grids and evidence are supplied by the host. */
-import {createEpochReader, paintTerrainEpoch, type TerrainEpoch} from '../terrain/epochs'
+import {createEpochReader, loadEpochKernel, paintTerrainEpoch, type TerrainEpoch} from '../terrain/epochs'
 import {loadBasinGrid, basinCurves, type BasinAsset, type BasinGrid, type BasinMeasure} from '../terrain/basins'
 import {hillshadeGridInto, DETAIL_HILLSHADE} from '../terrain/hillshade'
 import {packElevationPalette, writeShadedElevationColor, type ElevationPalette} from '../terrain/palette'
@@ -102,7 +102,10 @@ export function createEarthPainter() {
       current?.reader.dispose()
       current={key,reader:createEpochReader({version:1,frames:[frame]},{baseUrl:base})}
     }
+    // 0.42: the epoch kernel is a chunk of its own; it loads while the frame does (the reference paints without it).
+    const kernel=loadEpochKernel().catch(()=>false)
     const grid=await current.reader.load(frame.id,targetWidth,signal)
+    await kernel
     signal?.throwIfAborted()
     const data=paintTerrainEpoch(grid,{waterOffset,radiusM:RADIUS,palettes:{land,ocean,ice},
       oceanSeeds:frame.series==='paleomist'?paleoOceanSeeds:undefined,exaggeration:8})

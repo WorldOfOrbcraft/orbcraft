@@ -5,9 +5,8 @@ import {oceanFromSeeds, oceanSeedCells, type OceanSeeds} from './ocean'
 import {shadeTerrainCells, type DetailPixelsOptions} from './terrainDetail'
 import {platformLittleEndian} from '../core/byteOrder'
 import {decodeInt16Grid} from '../core/elevationGrid'
-import {preferKernel} from '../native/compute'
-export {epochKernelStats, setEpochKernelMemory} from '../native/epoch'
-import {epochKernelResident, runEpochKernel, type EpochPaintJob} from '../native/epoch'
+import {hasWasm, preferKernel} from '../native/compute'
+import type {EpochPaintJob} from '../native/epoch'
 import {DETAIL_HILLSHADE, packHillshade} from './hillshade'
 import {detailIcePalette, detailLandPalette, detailOceanPalette, packElevationPalette} from './palette'
 import type {TerrainBackend} from './render'
@@ -39,9 +38,10 @@ export interface EpochPaintOptions extends DetailPixelsOptions {
   waterOffset?: number
   /** Optional vertical exaggeration of slopes, never applied to data values. */
   exaggeration?: number
-  /** 'auto' (default): the WASM epoch kernel (native/compute/epoch.rs) where WebAssembly exists, once resident or
-   * from `EPOCH_WASM_MIN_CELLS` cells, TypeScript otherwise; both give the same bytes. 'wasm' forces the kernel,
-   * 'ts' the reference. */
+  /** 'auto' (default): the WASM epoch kernel (native/compute/epoch.rs) where WebAssembly exists and the kernel is
+   * loaded (`loadEpochKernel`), once resident or from `EPOCH_WASM_MIN_CELLS` cells, TypeScript otherwise; both give
+   * the same bytes. 'wasm' prefers the kernel and 'ts' the reference. 0.42: the kernel is a chunk of its own; a call
+   * that would use it before it is loaded starts loading it and paints with the reference. */
   backend?: TerrainBackend
 }
 
@@ -49,8 +49,51 @@ export interface EpochPaintOptions extends DetailPixelsOptions {
  * (docs/epoch-native.md, tools/perf/epoch-native.ts): a resident kernel is faster at every size; a cold one loses
  * on JavaScriptCore up to 256 × 128 (compile and memory growth exceed the TypeScript run) and breaks even at the preview. */
 export const EPOCH_WASM_MIN_CELLS = 360 * 180
-function useWasm(backend: TerrainBackend | undefined, cells: number) {
-  return preferKernel(backend, epochKernelResident() || cells >= EPOCH_WASM_MIN_CELLS)
+
+// 0.42: the epoch kernel (about 19 kB of gzip) is imported on demand, so the entry's first load carries none of it.
+type EpochKernel = typeof import('../native/epoch')
+let kernel: EpochKernel | undefined, loading: Promise<EpochKernel> | undefined, retained: number | undefined
+const DEFAULT_RETAINED = 128 * 1024 * 1024
+
+/** Load the epoch kernel's module (a separate chunk; compiled on its first run). Resolves to false where the realm has
+ * no WebAssembly; rejects if the chunk cannot be fetched, after which a later call tries again. A painter that wants
+ * the kernel from its first frame awaits this once (`createEarthPainter` does); otherwise the first large paint
+ * starts it and paints with the reference. */
+export function loadEpochKernel(): Promise<boolean> {
+  if (!hasWasm()) return Promise.resolve(false)
+  loading ??= import('../native/epoch').then(module => {
+    if (retained !== undefined) module.setEpochKernelMemory(retained)
+    return kernel = module
+  }, error => {loading = undefined; throw error})
+  return loading.then(() => true)
+}
+/** True once `loadEpochKernel` has loaded the kernel's module. */
+export const epochKernelLoaded = () => !!kernel
+
+/** The kernel for this call, or undefined for the reference; a call that would use an unloaded kernel starts loading it. */
+function useWasm(backend: TerrainBackend | undefined, cells: number): EpochKernel | undefined {
+  if (!kernel) {
+    if (preferKernel(backend, cells >= EPOCH_WASM_MIN_CELLS)) loadEpochKernel().catch(() => {})
+    return
+  }
+  return preferKernel(backend, kernel.epochKernelResident() || cells >= EPOCH_WASM_MIN_CELLS) ? kernel : undefined
+}
+
+/** Whether a compiled instance is resident (a first call compiles and instantiates), and memory use so far; all
+ * zero before the kernel is loaded. */
+export function epochKernelStats(): ReturnType<EpochKernel['epochKernelStats']> {
+  return kernel?.epochKernelStats() ?? {resident: false, memoryBytes: 0, peakBytes: 0, runs: 0, released: 0, retainBytes: retained ?? DEFAULT_RETAINED}
+}
+/**
+ * Instance memory kept between epoch paints (default 128 MiB, enough for a 3601 × 1801 PALEOMAP frame, about 72 MiB).
+ * A larger run drops the instance afterwards; 0 drops it after every run. Returns the previous limit. Before the
+ * kernel is loaded the limit is kept for it.
+ */
+export function setEpochKernelMemory(bytes: number): number {
+  if (!(bytes >= 0)) throw new RangeError('Retained epoch kernel memory must be ≥ 0')
+  const previous = kernel ? kernel.setEpochKernelMemory(bytes) : retained ?? DEFAULT_RETAINED
+  retained = bytes
+  return previous
 }
 
 export function terrainBracket(age: number, epochs: readonly number[]): [number, number, number] | null {
@@ -136,7 +179,7 @@ function checkEpochNodes(a: ArrayLike<number>, b: ArrayLike<number>, mix: number
 /** Keep the input nodes for probes and geometry. Only displayed cell centres are averaged. 0.41: always the
  * TypeScript port, whose cells are the epoch kernel's (native/compute/epoch.rs `cells`) to the bit, so that this
  * function no longer carries the kernel (about 19 kB of gzip); `backend` is accepted and ignored. `paintTerrainEpoch`
- * still runs the kernel in its single pass. The port is as fast as the kernel warm (1441 × 721 Int16 nodes blended:
+ * still runs the kernel in its single pass (0.42: once loaded). The port is as fast as the kernel warm (1441 × 721 Int16 nodes blended:
  * 3.0 against 3.4 ms) and faster cold, as it compiles nothing. */
 export function terrainCells(a: Int16Array | Float32Array, b: Int16Array | Float32Array, mix: number,
     width: number, height: number, waterOffset = 0, _backend: TerrainBackend = 'auto'): EpochCells {
@@ -181,12 +224,13 @@ function epochPaintJob(options: EpochPaintOptions): EpochPaintJob | undefined {
 
 export function paintEpochCells(grid: EpochCells, options: EpochPaintOptions) {
   const {width, height, elevations, ice} = grid, seeds = options.oceanSeeds
-  if (useWasm(options.backend, width * height)) {
+  const wasm = useWasm(options.backend, width * height)
+  if (wasm) {
     const cells = oceanSeedCells(seeds, width, height), count = width * height
     if (elevations.length !== count || (ice && ice.length !== count)) throw RangeError('Invalid terrain cell count')
     const paint = epochPaintJob(options)
     if (paint) {
-      const r = runEpochKernel({cells: grid, seeds: cells, paint})
+      const r = wasm.runEpochKernel({cells: grid, seeds: cells, paint})
       return {pixels: r.pixels!, width, height, oceanCells: r.oceanCells!, ocean: r.ocean!}
     }
   }
@@ -204,24 +248,25 @@ export function paintEpochCells(grid: EpochCells, options: EpochPaintOptions) {
   return {pixels, width, height, oceanCells, ocean}
 }
 
-function kernelCells(nodes: Int16Array | Float32Array, width: number, height: number, waterOffset: number): EpochCells {
+function kernelCells(wasm: EpochKernel, nodes: Int16Array | Float32Array, width: number, height: number, waterOffset: number): EpochCells {
   checkEpochNodes(nodes, nodes, 0, width, height, waterOffset)
-  const r = runEpochKernel({nodes: {a: nodes, b: nodes, width, height, mix: 0, waterOffset}})
+  const r = wasm.runEpochKernel({nodes: {a: nodes, b: nodes, width, height, mix: 0, waterOffset}})
   return {width: width - 1, height: height - 1, elevations: r.elevations!, ice: r.ice}
 }
 
 export function paintTerrainEpoch({level, nodes}: TerrainEpochGrid, options: EpochPaintOptions = {}) {
   const {width, height} = level, waterOffset = options.waterOffset ?? 0
-  if (useWasm(options.backend, (width - 1) * (height - 1))) {
+  const wasm = useWasm(options.backend, (width - 1) * (height - 1))
+  if (wasm) {
     // One kernel pass: the nodes are copied in once; cells, sea and pixels come back together.
     checkEpochNodes(nodes, nodes, 0, width, height, waterOffset)
     const cols = width - 1, rows = height - 1, seeds = oceanSeedCells(options.oceanSeeds, cols, rows), paint = epochPaintJob(options)
     if (paint) {
-      const r = runEpochKernel({nodes: {a: nodes, b: nodes, width, height, mix: 0, waterOffset}, seeds, paint})
+      const r = wasm.runEpochKernel({nodes: {a: nodes, b: nodes, width, height, mix: 0, waterOffset}, seeds, paint})
       return {width: cols, height: rows, elevations: r.elevations!, ice: r.ice, pixels: r.pixels!, oceanCells: r.oceanCells!, ocean: r.ocean!}
     }
   }
   // 0.41: the kernel's cells where it runs but cannot paint (an empty palette); terrainCells itself is TypeScript.
-  const grid = useWasm(options.backend, (width - 1) * (height - 1)) ? kernelCells(nodes, width, height, waterOffset) : terrainCells(nodes, nodes, 0, width, height, waterOffset)
+  const grid = wasm ? kernelCells(wasm, nodes, width, height, waterOffset) : terrainCells(nodes, nodes, 0, width, height, waterOffset)
   return {...grid, ...paintEpochCells(grid, options)}
 }

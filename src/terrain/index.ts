@@ -13,6 +13,6 @@ export * from './hillshade'
 export * from './hillshadeGrid'
 export {RasterProjectionCache, visitProjectedPixels, visitProjectedRows, registerFastInverse, type PixelInverse,
   type PixelInverseMethod, type CustomRowPlan, type RowRun, type RowState} from './projectedPixels'
-// 0.41: the approximate pixel inverse and the hook for a host's own rows; a bundle that never names them carries none.
-export {fastInverse, registerRowInverse, type RowInverseFactory} from './fastInverse'
+// 0.42: the approximate pixel inverse and `registerRowInverse` are in `./terrain/fast-inverse` (src/terrain/pixelInverse),
+// so this whole entry does not carry them.
 export * from './cellBathymetry'
