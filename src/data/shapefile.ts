@@ -1,5 +1,5 @@
 import type {Feature, FeatureCollection, Geometry, Position} from 'geojson'
-import {nestRings} from '../content/nestRings'
+import {nestRings} from '../geometry/nestRings'
 
 /**
  * Esri shapefile reader (#88, `/data/shapefile`): the shapes of a `.shp` file (points, multipoints,

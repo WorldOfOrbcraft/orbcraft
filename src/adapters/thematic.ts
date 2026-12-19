@@ -3,7 +3,7 @@ import {RAD as radiansPerDegree} from '../core/angles'
 import {centralAngle, destinationByAngle, greatCircleInterpolator, initialBearing} from '../core/sphereMath'
 import type {LonLat, Planet, VectorFeature, VectorLayer} from '../core/types'
 import {sphericalMapCollection} from '../geometry/projectionGeometry'
-import {sampleElevation, type ElevationGridView} from '../terrain/grid'
+import {sampleElevation, type ElevationGridView} from '../core/elevationGrid'
 
 interface NamedFeature {id: string; label?: string}
 export interface ChoroplethRegion extends NamedFeature {

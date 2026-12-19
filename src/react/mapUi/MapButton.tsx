@@ -1,5 +1,5 @@
 import type {ButtonHTMLAttributes, KeyboardEvent, ReactNode} from 'react'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 import {focusables} from './focus'
 
 export interface MapButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'aria-pressed' | 'aria-expanded' | 'aria-controls'> {

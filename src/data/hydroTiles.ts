@@ -5,13 +5,13 @@
 // run north to south and columns west to east. A spill plane is stored absolute (`spillM`) or as an excess over
 // the height (`spillExcessM`); the manifest says which, and `HydroWindow.spill` is always metres. Scientific data
 // stay as stored: nothing is resampled or smoothed, a window is a copy of source cells.
-import {platformLittleEndian as LITTLE_ENDIAN} from './byteOrder'
+import {platformLittleEndian as LITTLE_ENDIAN} from '../core/byteOrder'
 import {ByteCache} from './cache'
 import {decodeStoredBytes} from './bytes'
 import {Admission, lazyOnce, linkSignals, mapBounded, raceAbort, retry} from './concurrency'
 import {ByteLimitError, checkContentLength, readBoundedStream, type FetchRequest} from './stream'
 import {wrapAngle} from '../core/angles'
-import {globalCellIndex} from '../terrain/spill'
+import {globalCellIndex} from '../core/globalCell'
 
 /** `[west, south, east, north]` in degrees, body-fixed, east-positive. `east` may exceed 180 to cross the antimeridian. */
 export type HydroBounds = readonly [west: number, south: number, east: number, north: number]

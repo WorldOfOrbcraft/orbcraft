@@ -37,11 +37,8 @@ export function edgeKey(a: Position, b: Position, tolerance = 1e-9): string {
   return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
 }
 
-export function fnv1a(text: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193)}
-  return h >>> 0
-}
+/** FNV-1a (32 bits): the one implementation is core/hash (0.35.0), re-exported for existing imports of this module. */
+export {fnv1a} from '../core/hash'
 /** Alias of `core/random` mulberry32, kept for existing imports of `content/kernel`. */
 export {mulberry32} from '../core/random'
 

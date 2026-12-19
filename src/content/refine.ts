@@ -47,6 +47,11 @@ export interface RefineOptions {
    */
   maxDeviation?: number
   /**
+   * 0.35.0 (rune-world-atlas library need 9): the same cap as a multiple of `maxSegment`, so a recipe keeps its look in
+   * a frame of other units (`maxDeviation = maxDeviationFraction × maxSegment`). Default 6. Give one of the two.
+   */
+  maxDeviationFraction?: number
+  /**
    * Where the detail is made (#111). Default: the frame's plane, as before; on a sphere frame that is the plane of
    * longitude and latitude, where a step of longitude near a pole is short on the ground and detail is squeezed
    * east–west. `sphereSurface` (`/content/sphere-surface`) makes it along great circles on the sphere. Any
@@ -123,11 +128,18 @@ function toPositions(xy: Float64Array): Position[] {
  * Interior points of one refined segment from `a` to `b` (end points excluded). Deterministic for
  * the same seed, key and parameters.
  */
-export function refineSegment(a: Position, b: Position, options: {maxSegment: number; roughness: number; seed?: string; key?: string; maxPoints?: number; maxDeviation?: number}): Position[] {
+export function refineSegment(a: Position, b: Position, options: {maxSegment: number; roughness: number; seed?: string; key?: string; maxPoints?: number; maxDeviation?: number; maxDeviationFraction?: number}): Position[] {
   const rough = Math.min(0.45, Math.max(0, options.roughness))
   if (!(options.maxSegment > 0)) throw new RangeError('maxSegment must be positive')
   return toPositions(displace(a[0], a[1], b[0], b[1], options.maxSegment, rough, fnv1a(`${options.seed ?? ''}|${options.key ?? `${a}|${b}`}`),
-    options.maxPoints ?? 4096, options.maxDeviation ?? options.maxSegment * 6))
+    options.maxPoints ?? 4096, maxDeviationOf(options)))
+}
+
+/** The largest displacement of one step in frame units: `maxDeviation`, else `maxDeviationFraction` (default 6) × `maxSegment`. */
+export function maxDeviationOf(options: {maxSegment: number; maxDeviation?: number; maxDeviationFraction?: number}): number {
+  if (options.maxDeviation !== undefined && options.maxDeviationFraction !== undefined) throw new RangeError('give maxDeviation or maxDeviationFraction, not both')
+  if (options.maxDeviationFraction !== undefined && !(options.maxDeviationFraction > 0)) throw new RangeError('maxDeviationFraction must be positive')
+  return options.maxDeviation ?? options.maxSegment * (options.maxDeviationFraction ?? 6)
 }
 
 const NONE = new Float64Array(0)
@@ -155,7 +167,7 @@ function refine(layers: readonly RegionLayer[], options: RefineOptions): Refined
   const tolerance = options.tolerance ?? 1e-9
   const seed = options.seed ?? ''
   const roughnessOf = typeof options.roughness === 'function' ? options.roughness : () => (options.roughness as number | undefined) ?? 0.22
-  const deviation = options.maxDeviation ?? options.maxSegment * 6
+  const deviation = maxDeviationOf(options)
   const limit = options.maxPointsPerEdge ?? 4096
   const surface = options.surface
   const vertices = new VertexTable(tolerance), table = new EdgeTable()
@@ -452,8 +464,8 @@ export function refineLine(line: readonly Position[], options: RefineOptions & {
       const info: EdgeInfo = {key: id, a, b, length: surface ? surface.length(a, b) : planeLength(a, b), regions: []}
       const rough = roughness ?? (options.roughness as (e: EdgeInfo) => number)(info)
       const points = options.edges?.get(id) ?? (options.lock?.(info) ? [] : surface
-        ? toPositions(surface.displace(a, b, options.maxSegment, Math.min(0.45, Math.max(0, rough)), fnv1a(`${options.seed ?? ''}|${id}`), options.maxPointsPerEdge ?? 4096, options.maxDeviation ?? options.maxSegment * 6))
-        : refineSegment(a, b, {maxSegment: options.maxSegment, roughness: rough, seed: options.seed, key: id, maxPoints: options.maxPointsPerEdge, maxDeviation: options.maxDeviation}))
+        ? toPositions(surface.displace(a, b, options.maxSegment, Math.min(0.45, Math.max(0, rough)), fnv1a(`${options.seed ?? ''}|${id}`), options.maxPointsPerEdge ?? 4096, maxDeviationOf(options)))
+        : refineSegment(a, b, {maxSegment: options.maxSegment, roughness: rough, seed: options.seed, key: id, maxPoints: options.maxPointsPerEdge, maxDeviation: maxDeviationOf(options)}))
       if (kp < kq) for (const m of points) out.push([m[0], m[1]])
       else for (let k = points.length - 1; k >= 0; k--) out.push([points[k][0], points[k][1]])
     }

@@ -10,7 +10,7 @@ import {createForcePack, forcePackActive, updateForcePack, type ForcePack} from 
 import {FORCE_MATERIAL_CODES} from './forceShader'
 import {fieldThermal} from './fieldThermal'
 import {discUnits} from './textureUnits'
-import {checkLogFieldScale, type LogFieldScale} from '../../overlays/fieldScale'
+import {checkLogFieldScale, type LogFieldScale} from '../../core/fieldScale'
 
 export {forceFieldShader, FORCE_FIELD_STORMS, FORCE_MATERIAL_CODES} from './forceShader'
 export {createForcePack, forceTextureSize, updateForcePack, type ForcePack} from './forcePack'

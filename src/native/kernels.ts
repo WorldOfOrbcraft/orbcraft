@@ -1,6 +1,6 @@
 import binary from './kernelsBinary'
 import {compiler} from './compute'
-import {gridEditRuns, type ElevationGrid} from '../terrain/grid'
+import {gridEditRuns, type ElevationGrid} from '../core/elevationGrid'
 
 interface KernelExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory

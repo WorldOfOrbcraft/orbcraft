@@ -5,7 +5,7 @@ let compositeUnavailable=false
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {createProjection} from '../core/projection'
 import {defaultRasterCache, visitProjectedPixels} from './projectedPixels'
-import {sampleElevation} from './grid'
+import {sampleElevation} from '../core/elevationGrid'
 import type {TerrainFrame} from './render'
 function color(hex: string): number[] {const value = hex.replace('#', ''); const s = value.length === 3 ? value.split('').map(c => c + c).join('') : value; return [0, 2, 4].map(i => parseInt(s.slice(i, i + 2), 16))}
 function compositeImagery(output: Uint8ClampedArray, offset: number, grid: ImageryGrid, longitude: number, latitude: number, opacity: number) {

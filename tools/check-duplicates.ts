@@ -19,6 +19,9 @@ export interface DuplicateRule {
 
 export const RULES: readonly DuplicateRule[] = [
   {concept: 'mulberry32 (use src/core/random)', pattern: /0x6d2b79f5/i, allowed: ['src/core/random.ts'], roots: ['src', 'tools', 'runtime/scripts']},
+  // 0.35.0: FNV-1a's offset basis. site/interact's canvas digest runs inside page.evaluate (no imports there); the
+  // collision state digest is a two-lane multiply-xorshift that only starts from the same basis.
+  {concept: 'FNV-1a (use src/core/hash fnv1a / fnv1aWords)', pattern: /0x811c9dc5/i, allowed: ['src/core/hash.ts', 'src/site/interact.ts', 'src/simulation/collisions.ts'], roots: ['src', 'tools', 'runtime/scripts']},
   {concept: 'LCG 1664525 (use src/core/random lcg)', pattern: /\b1664525\b/, allowed: ['src/core/random.ts'], roots: ['src', 'tools', 'runtime/scripts']},
   // tools/perf/tooling-0200.ts keeps a site's own decoder, as the site wrote it, to measure the library's against it.
   {concept: 'gzip magic test (use src/data/gzip isGzip / startsAsGzip)', pattern: /0x1f\b[^\n]{0,40}0x8b/i, allowed: ['src/data/gzip.ts', 'tools/perf/tooling-0200.ts'], roots: ['src', 'tools', 'runtime/scripts']},

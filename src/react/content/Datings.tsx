@@ -4,7 +4,7 @@ import {localized} from '../../content/evidence'
 import {datingConfidenceLabel} from '../../content/names'
 import type {ContentRegistry} from '../../content/registry'
 import type {AgeInterval, Dating, LocalizedText, TimeAxis, TimeSystem} from '../../content/types'
-import {cx} from '../model/shared'
+import {cx} from '../cx'
 
 export interface DatingsProps {
   time: AgeInterval

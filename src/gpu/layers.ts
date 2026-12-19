@@ -13,7 +13,7 @@
 // A lost context drops every GL object and the next frame after `webglcontextrestored` rebuilds them from the rasters
 // the caller still holds (this module keeps references, never copies). `dispose` deletes everything it made.
 import type {Camera, Viewport} from '../core/types'
-import {createViewportContext, observeContextLoss} from '../view/viewport'
+import {createViewportContext, observeContextLoss} from '../core/canvasContext'
 import {inverseShader, inverseUniforms} from './shader'
 import type {GlslInverse} from './types'
 

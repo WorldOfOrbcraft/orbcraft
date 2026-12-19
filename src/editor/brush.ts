@@ -1,7 +1,7 @@
 import {geoArea} from 'd3-geo'
 import {brushHeight} from './brushHeight'
 import type {LonLat, Planet, VectorFeature} from '../core/types'
-import {gridEditRuns, recordGridEdit, type ElevationGrid, type GridRun} from '../terrain/grid'
+import {gridEditRuns, recordGridEdit, type ElevationGrid, type GridRun} from '../core/elevationGrid'
 import {RAD} from '../core/angles'
 import {centralAngle} from '../core/sphereMath'
 export interface TerrainBrush {radiusM: number; strengthM: number; mode: 'raise' | 'lower' | 'flatten'; targetM?: number}

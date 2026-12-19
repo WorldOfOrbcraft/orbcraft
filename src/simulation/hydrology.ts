@@ -1,9 +1,9 @@
 import {gridKernel} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
-import {nestRings} from '../content/nestRings'
+import {nestRings} from '../geometry/nestRings'
 import {pointInRing, ringArea2} from '../geometry/planar'
-import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from './sphereGrid'
+import {fillAliasColumn, sphereGridGeometry, type SphereGridGeometry} from '../core/sphereGrid'
 
 /** Illustrative drainage of an authored elevation grid: depression filling, flow routing,
  * accumulation, rivers, basins and lakes. The algorithms are standard (Barnes et al. 2014
