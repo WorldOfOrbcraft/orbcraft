@@ -37,7 +37,7 @@ console.log(median(frames))
 
 `isSplitPart(id: string): boolean`
 
-<details><summary>展开 79 个导出名称</summary>
+<details><summary>展开 80 个导出名称</summary>
 
 **运行时**
 
@@ -55,7 +55,7 @@ console.log(median(frames))
 
 `CompressOptions`、`CopiedChunk`、`CopyCandidate`、`CopyChunksOptions`、`CopySharedChunksOptions`、`CopySharedChunksPlugin`、`FirstScreenGuardOptions`、`FirstScreenGuardPlugin`、`FirstScreenModule`、`HashedChunk`
 
-`OrbcraftModules`、`OrbcraftModulesOptions`、`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`
+`OrbcraftModules`、`OrbcraftModulesOptions`、`OrbcraftSelection`、`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`
 
 `RoutePreload`、`RoutePreloadData`、`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`、`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`
 
@@ -64,6 +64,14 @@ console.log(median(frames))
 </details>
 
 0.35 起 `orbcraftModules(subpaths, {except, dynamic, root, cwd})` 按库的公开子路径给出分块组的测试，取代对 `dist/core/projection.js` 这类内部文件名的正则。它读已安装包的 `package.json` 的 `exports`，取每个子路径的入口文件和入口静态导入的全部构建文件（默认不跟 `import()`，按需加载的模块不进组）；`except` 是要减去的子路径。返回 `{files, test(id)}`，`test` 接受路径、带查询的 id 和 `splitModules()` 切出的部分（按其来源文件算）。构建文件的名字由库自己维护：库挪动函数时，组随之更新。库导入的 d3 在 `node_modules` 里，不在这个集合里，需在组里另行匹配。包必须已构建（源码检出里没有 `dist`）。不存在的子路径抛 RangeError。
+
+0.37.0 起，选择也可以写成对象，按子路径列出名称：`true` 表示该入口文件本身，名称列表表示定义这些导出名的构建文件。名称会沿构建文件之间的转出（`export … from`、先导入再导出、`export *`）追到定义处，库挪动函数后仍然指向正确的文件。`imports: false` 只取选中的文件本身，不取它们的导入，得到的就是路由点名的那几个文件。入口的闭包往往有 8 到 29 个文件，而路由可能只需要其中 5 个。由 d3 等外部包定义的名称不计入集合；子路径没有导出的名称会抛 RangeError。`except` 同样接受对象，减去的是所选文件及其全部静态导入。evo-neon 的地图路由原先用正则列出五个构建文件。改成下面这样后，用本版构建该路由，产物逐字节相同（块的哈希也相同）。改用 `['./adapters', '.']` 的闭包则多 7.2 KiB gzip。
+
+```ts
+import {orbcraftModules} from '@dajiaohuang/orbcraft/bundler'
+
+const mapRoute = orbcraftModules({'./adapters': true, '.': ['normalizeCamera', 'wrapLongitude', 'DEFAULT_ZOOM_LIMITS']}, {imports: false})
+```
 
 ```ts
 import {orbcraftModules} from '@dajiaohuang/orbcraft/bundler'
