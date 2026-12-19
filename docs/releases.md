@@ -82,6 +82,8 @@
   - `paintTerrainEpoch` 和 `createEarthPainter` 仍带 epoch 内核。`illustrativeClimate` 仍带 climate.rs。
   - `artifacts/perf/baseline.jsonl` 没有更新。
 
+- `ElevationPaletteRequest` 新增 `inverse`（与 `TerrainFrame.inverse` 相同），`renderElevationPalette` 可按类型传 `fastInverse`。
+
 ### 0.40.0
 
 本版继续性能和模块粒度，处理 0.39 留下的四件事。平移地图时每个像素要做一次旋转，用 atan2 和 asin 求经纬度。本版加了一条显式选用的近似路径，误差界写明，默认结果仍逐位不变。`orbcraftImports` 原先按模式匹配源码，现在用一个小分词器读取，可选读 `import()`。等值线的行进方格改用 TypeScript，三个入口不再内联 WASM，各少约 12 kB。建搜索索引是 `library.ts` 最热的一行，本版又快了约四分之一，索引不变。
