@@ -1,22 +1,28 @@
 import type {GeoProjection} from 'd3-geo'
-import {createProjection, normalizeCamera, projectionDefinition} from '../core/projection'
+import {createProjection, normalizeCamera, projectionDefinition, type InterruptedLayout, type RawRows} from '../core/projection'
 import type {Camera, LonLat, ProjectionId, Viewport} from '../core/types'
 
 // Row-wise inverse of the built-in maps (0.28: Natural Earth, Equal Earth, equirectangular; 0.29: Mercator and the
 // orthographic globe; 0.31: Mollweide, once registered; 0.32: the azimuthal equidistant, equal-area, stereographic and
-// gnomonic maps and the interrupted Mollweide, once registered). On the cylindrical and pseudocylindrical maps the unrotated
-// latitude depends only on the pixel row and the unrotated longitude is linear in x, so the Newton solve that d3 runs
-// for every pixel runs once per row.
+// gnomonic maps and the interrupted Mollweide, once registered; 0.33: the satellite map, and every map cut into lobes by
+// `defineInterruptedProjection`: the interrupted Goode homolosine, Boggs and sinusoidal maps and a page's own layouts).
+// On the cylindrical and pseudocylindrical maps the unrotated latitude depends only on the pixel row and the unrotated
+// longitude is linear in x, so the Newton solve that d3 runs for every pixel runs once per row.
 // On the orthographic globe and the other azimuthal maps the raw inverse needs both coordinates, so only the row terms
 // are shared; the gain there is the round trip, stream clip and arrays that `invertPoint` spends on every pixel well
-// inside the disc. The interrupted Mollweide repeats d3-geo-projection's `interrupt` (projections/lobes interruptedRaw):
-// the lobe by x, Mollweide's inverse, and the forward map's check, whose Newton solve depends on the row alone.
+// inside the disc. The maps cut into lobes repeat d3-geo-projection's `interrupt` (projections/lobes interruptedRaw)
+// from their definition's `interrupted` layout: the lobe by x, the raw inverse, and the forward map's check. Where the
+// raw projection carries its arithmetic row by row (`RawRows`: the library's sinusoidal, Mollweide, homolosine and
+// Boggs maps) the Newton solves and cosines depend on the row alone; a raw projection without it (a page's layout of
+// d3's raws) is called per pixel as d3 calls it, which still saves the round trip and the clip.
 // Every remaining operation repeats d3-geo 3.1.2 step for step (`scaleTranslate`, `recenter`, the raw inverse,
 // `rotateRadians`, degrees), so the result is the same double, bit for bit. Each row is checked against
 // `projection.invert` at one point first; a row that differs (another d3 version, a projection changed after
 // `createProjection`) keeps the general path.
 
 const pi = Math.PI, halfPi = pi / 2, tau = pi * 2, degrees = 180 / pi, radians = pi / 180
+/** The satellite's distance in radii, as /projections makes it (d3-geo-projection's default). */
+const SATELLITE_P = 2
 const asin = (x: number) => x > 1 ? halfPi : x < -1 ? -halfPi : Math.asin(x)
 const A1 = 1.340264, A2 = -0.081106, A3 = 0.000893, A4 = 0.003796, M = Math.sqrt(3) / 2
 
@@ -73,41 +79,16 @@ const azimuths: Partial<Record<ProjectionId, {angle: Azimuth, radius: (omega: nu
   'azimuthal-equal-area': {angle: 2, radius: omega => 2 * Math.sin(omega / 2)},
   stereographic: {angle: 3, radius: omega => Math.tan(omega / 2)},
   gnomonic: {angle: 4, radius: Math.tan},
+  // 0.33: d3-geo-projection's satellite at distance P = 2 without tilt, whose inverse is its own (lambda 5, not angle):
+  // the forward map's radius (P − 1) sin ω / (P − cos ω).
+  satellite: {angle: 0, radius: omega => Math.sin(omega) / (2 - Math.cos(omega))},
 }
 const azimuthAngle = (angle: Azimuth, z: number) =>
   angle === 0 ? asin(z) : angle === 1 ? z : angle === 2 ? 2 * asin(z / 2) : angle === 3 ? 2 * Math.atan(z) : Math.atan(z)
 
-// The interrupted Mollweide of projections/by-id/interrupted-mollweide (d3-geo-projection 4.0's lobes), as
-// projections/lobes `interruptedRaw` builds its forward map and inverse from projections/raws `mollweideRaw`. Each lobe
-// is west, centre and east longitude (radians), the x of its centre on the equator (`project(c, 0)[0]`, also what the
-// forward map adds for every latitude, as the lobes' tips are at 0°), and d3's bound box in x.
-const INTERRUPTED_MOLLWEIDE_LOBES = [[[-180, -100, -40], [-40, 30, 180]], [[-180, -160, -100], [-100, -60, -20], [-20, 20, 80], [80, 140, 180]]]
-interface Hemisphere {west: Float64Array; c: Float64Array; east: Float64Array; off: Float64Array; x0: Float64Array; x1: Float64Array; y0: number; y1: number}
-let interruptedLobes: Hemisphere[] | undefined
-// mollweideRaw's forward map, step for step: [cx · λ · cos θ, cy · sin θ] for θ of φ (mollweideTheta below).
-const mollweideX = (lambda: number, phi: number) => MOLLWEIDE_CX * lambda * Math.cos(mollweideTheta(phi))
-const mollweideY = (phi: number) => MOLLWEIDE_CY * Math.sin(mollweideTheta(phi))
-function interruptedMollweideLobes(): Hemisphere[] {
-  return interruptedLobes ??= INTERRUPTED_MOLLWEIDE_LOBES.map((lobes, h) => {
-    const of = (i: number) => Float64Array.from(lobes, lobe => lobe[i] * radians)
-    const west = of(0), c = of(1), east = of(2), pole = (h ? -90 : 90) * radians
-    // interruptedRaw's bounds: x from project(west, 0) to project(east, 0), y from project(c, 0) to project(c, pole).
-    let y0 = mollweideY(0), y1 = mollweideY(pole)
-    if (y0 > y1) { const t = y0; y0 = y1; y1 = t }
-    return {west, c, east, off: c.map(l => mollweideX(l, 0)), x0: west.map(l => mollweideX(l, 0)), x1: east.map(l => mollweideX(l, 0)), y0, y1}
-  })
-}
-/** interruptedRaw's forward map of a point of longitude λ on the row whose θ (of the forward map) is `theta`. */
-function interruptedX(hemisphere: Hemisphere, lambda: number, cosTheta: number) {
-  const {east, c, off} = hemisphere
-  let i = 0
-  for (const n = east.length - 1; i < n && lambda > east[i]; ++i);
-  return MOLLWEIDE_CX * (lambda - c[i]) * cosTheta + off[i]
-}
-
-/** How the raw inverse turns x into λ: 0 x / a, 1 M x a / b, 2 x, 3 d3's `azimuthalInvert(angle)`, 4 the interrupted
- * Mollweide. */
-type Lambda = 0 | 1 | 2 | 3 | 4
+/** How the raw inverse turns x into λ: 0 x / a, 1 M x a / b, 2 x, 3 d3's `azimuthalInvert(angle)`, 4 a map cut into
+ * lobes, 5 the satellite's inverse. */
+type Lambda = 0 | 1 | 2 | 3 | 4 | 5
 const rawRows: Partial<Record<ProjectionId, {row: (y: number, row: RawRow) => void, lambda: Lambda}>> = {
   'natural-earth': {row: naturalEarthRow, lambda: 0},
   'equal-earth': {row: equalEarthRow, lambda: 1},
@@ -119,7 +100,54 @@ const rawRows: Partial<Record<ProjectionId, {row: (y: number, row: RawRow) => vo
   'azimuthal-equal-area': {row: azimuthalRow, lambda: 3},
   stereographic: {row: azimuthalRow, lambda: 3},
   gnomonic: {row: azimuthalRow, lambda: 3},
-  'interrupted-mollweide': {row: mollweideRow, lambda: 4},
+  satellite: {row: azimuthalRow, lambda: 5},
+}
+const lobedRow = {row: (_y: number, _row: RawRow) => {}, lambda: 4 as const}
+
+/**
+ * What `interrupt` (projections/lobes interruptedRaw) computes of a layout once, by the same calls: per hemisphere and
+ * lobe, west, centre, east and tip longitudes and the tip latitude (radians), the x of the centre on the equator
+ * (`raw(c, 0)[0]`, which the inverse subtracts), the x the forward map adds at the tip (`raw(c, tip)[0]`), and d3's
+ * bound box of the lobe.
+ */
+interface LobeSide {west: Float64Array; c: Float64Array; east: Float64Array; tip: Float64Array; off: Float64Array; tipX: Float64Array; x0: Float64Array; x1: Float64Array; y0: Float64Array; y1: Float64Array}
+const lobeSides = new WeakMap<InterruptedLayout, LobeSide[]>()
+function sidesOf(layout: InterruptedLayout): LobeSide[] {
+  let sides = lobeSides.get(layout)
+  if (!sides) {
+    const {raw} = layout
+    sides = layout.lobes.map(hemisphere => {
+      const of = (f: (lobe: readonly (readonly [number, number])[]) => number) => Float64Array.from(hemisphere, f)
+      const y0 = of(l => raw(l[1][0], l[0][1])[1]), y1 = of(l => raw(l[1][0], l[1][1])[1])
+      for (let n = 0; n < y0.length; n++) if (y0[n] > y1[n]) { const t = y0[n]; y0[n] = y1[n]; y1[n] = t }
+      return {west: of(l => l[0][0]), c: of(l => l[1][0]), east: of(l => l[2][0]), tip: of(l => l[0][1]), off: of(l => raw(l[1][0], 0)[0]),
+        tipX: of(l => raw(l[1][0], l[0][1])[0]), x0: of(l => raw(l[0][0], l[0][1])[0]), x1: of(l => raw(l[2][0], l[2][1])[0]), y0, y1}
+    })
+    lobeSides.set(layout, sides)
+  }
+  return sides
+}
+/** interruptedRaw's forward map, by the raw projection's own calls. */
+function lobedForward(layout: InterruptedLayout, sides: LobeSide[], lambda: number, phi: number): [number, number] {
+  const sign = phi < 0 ? -1 : +1, side = sides[+(phi < 0)], {raw} = layout
+  let i = 0
+  for (const n = side.c.length - 1; i < n && lambda > side.east[i]; ++i);
+  const p = raw(lambda - side.c[i], phi)
+  p[0] += raw(side.c[i], sign * phi > sign * side.tip[i] ? side.tip[i] : phi)[0]
+  return p
+}
+/** A pseudocylindrical raw projection read row by row through its own calls, for the plan's checks only: these values
+ * are the raw projection's where its latitude depends on y alone and its y on φ alone, as the plan assumes. */
+function callRows(raw: InterruptedLayout['raw']): RawRows {
+  let rowY = 0, rowPhi = 0
+  const rows: RawRows = {
+    phi: 0, y: 0,
+    row(y) { rowY = y; rows.phi = raw.invert!(0, y)[1] },
+    lambda: x => raw.invert!(x, rowY)[0],
+    at(phi) { rowPhi = phi; rows.y = raw(0, phi)[1] },
+    x: lambda => raw(lambda, rowPhi)[0],
+  }
+  return rows
 }
 
 export interface ProjectedRow {
@@ -140,8 +168,12 @@ export interface ProjectedRow {
 /** A row inverter for a projection made by `createProjection(kind, camera, …)`, or undefined when `kind` has none or
  * the projection carries settings the fast path does not repeat. The returned row is valid until the next call. */
 export function projectedRows(projection: GeoProjection, kind: ProjectionId, camera: Camera): ((y: number, probeX: number) => ProjectedRow | undefined) | undefined {
-  const raw = rawRows[kind]
-  if (!raw || !projection.invert) return undefined
+  const layout = projectionDefinition(kind)?.interrupted
+  const raw = layout ? lobedRow : rawRows[kind]
+  if (!raw || !projection.invert || !layout && raw.lambda === 4) return undefined
+  // The satellite as /projections makes it: distance 2, no tilt (the inverse below repeats that raw projection).
+  const satellite = projection as GeoProjection & {distance?(): number; tilt?(): number}
+  if (raw.lambda === 5 && (satellite.distance?.() !== SATELLITE_P || satellite.tilt?.() !== 0)) return undefined
   const [tx, ty] = projection.translate(), k = projection.scale()
   if (projection.angle() !== 0 || projection.reflectX() || projection.reflectY()) return undefined
   const {longitude, latitude} = normalizeCamera(camera, kind)
@@ -157,11 +189,11 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
     if (kind === 'mercator') {
       const cy = 0 - k * Math.log(Math.tan((halfPi + phiC) / 2))
       dx = tx - (0 + k * 0); dy = ty - cy
-    } else if (kind === 'interrupted-mollweide') {
+    } else if (layout) {
       // The forward map of [0, φc]: the lobe that holds longitude 0 on φc's side of the equator.
-      const theta = mollweideTheta(phiC)
-      dx = tx - (0 + k * interruptedX(interruptedMollweideLobes()[+(phiC < 0)], 0, Math.cos(theta)))
-      dy = ty - (0 - k * (MOLLWEIDE_CY * Math.sin(theta)))
+      const [cx, cy] = lobedForward(layout, sidesOf(layout), 0, phiC)
+      dx = tx - (0 + k * cx)
+      dy = ty - (0 - k * cy)
     } else return undefined
   }
   const dl = -longitude % 360 * radians % tau, dp = along ? 0 : -latitude % 360 * radians, dg = 0
@@ -171,11 +203,12 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
   const state: RawRow = {phi: 0, a: 0, b: 0}
   let yr = 0, cosPhi = 0, z = 0
   const lambda = raw.lambda, angle = azimuths[kind]?.angle ?? 0
-  // The interrupted Mollweide's row: its hemisphere's lobes, whether d3's bound boxes hold the row, and the forward
-  // map's cos θ and whether its y passes the check (both of the row's latitude alone).
-  const lobes = lambda === 4 ? interruptedMollweideLobes() : undefined
-  // The inverse picks the hemisphere by y < 0 and the forward map by φ < 0, which differ only for a y that underflows.
-  let hemisphere = lobes?.[0], forward = hemisphere, rowIn = false, cosForward = 0
+  // A map cut into lobes: its sides, the row's hemisphere for the inverse (by y < 0) and, where the raw projection has
+  // rows, for the forward map (by φ < 0), whether d3's bound box of each lobe holds the row in y, whether the forward
+  // map gives back the row's y, and the x the forward map adds in each lobe on the row's latitude.
+  const sides = layout ? sidesOf(layout) : undefined, kit = layout?.rows?.(), lobeRaw = layout?.raw
+  let hemisphere = sides?.[0], forward = hemisphere, yBack = false
+  const most = sides ? Math.max(sides[0].c.length, sides[1].c.length) : 0, rowIn = new Uint8Array(most), add = new Float64Array(most)
   // The last raw-and-rotated inverse: λ before the turn about the axis, φ, and whether its mirror image is exact.
   let lr = 0, pr = 0, exact = false
   // The turn of the sphere from the raw inverse's λ, φ (cos φ, sin φ given) into lr, pr.
@@ -197,17 +230,35 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
     const r = Math.sqrt(xr * xr + state.a), c = angle === 0 ? asin(r) : azimuthAngle(angle, r), sc = Math.sin(c), cc = Math.cos(c)
     const p = asin(r && yr * sc / r)
     turn(Math.atan2(xr * sc, r * cc), p, phiGamma ? Math.cos(p) : 0, phiGamma ? Math.sin(p) : 0)
-  } : lambda === 4 ? (xr: number) => {
-    // interruptedRaw's inverse: the lobe whose bound box holds the point, Mollweide's inverse about its centre, and
-    // null (NaN here) unless the forward map comes back within 10⁻⁶ in both coordinates.
+  } : lambda === 5 ? (xr: number) => {
+    // satelliteVerticalRaw(P).invert with d3-geo-projection's sqrt (0 for x ≤ 0) and asin.
+    const rho2 = xr * xr + state.a, rho = rho2 > 0 ? Math.sqrt(rho2) : 0, s = 1 - rho2 * (SATELLITE_P + 1) / (SATELLITE_P - 1)
+    const sinc = (SATELLITE_P - (s > 0 ? Math.sqrt(s) : 0)) / ((SATELLITE_P - 1) / rho + rho / (SATELLITE_P - 1)), cc = 1 - sinc * sinc
+    const p = rho ? asin(yr * sinc / rho) : 0
+    turn(Math.atan2(xr * sinc, rho * (cc > 0 ? Math.sqrt(cc) : 0)), p, phiGamma ? Math.cos(p) : 0, phiGamma ? Math.sin(p) : 0)
+  } : lambda === 4 && kit ? (xr: number) => {
+    // interruptedRaw's inverse with the raw projection's rows: the lobe whose bound box holds the point, the inverse about
+    // its centre, and null (NaN here) unless the forward map comes back within 10⁻⁶ in both coordinates.
     const {x0, x1, c, off} = hemisphere!
     let i = -1, l = NaN, p = NaN
-    if (rowIn) for (let n = 0; n < x0.length; n++) if (x0[n] <= xr && xr < x1[n]) { i = n; break }
-    if (i >= 0) {
-      const at = (xr - off[i]) / state.a + c[i]
-      if (Math.abs(interruptedX(forward!, at, cosForward) - xr) < 1e-6) { l = at; p = state.phi }
+    for (let n = 0; n < x0.length; n++) if (x0[n] <= xr && xr < x1[n] && rowIn[n]) { i = n; break }
+    if (i >= 0 && yBack) {
+      const at = kit.lambda(xr - off[i]) + c[i], {east, c: fc} = forward!
+      let j = 0
+      for (const n = east.length - 1; j < n && at > east[j]; ++j);
+      if (Math.abs(kit.x(at - fc[j]) + add[j] - xr) < 1e-6) { l = at; p = kit.phi }
     }
-    turn(l, p, cosPhi, z)
+    turn(l, p, 0, 0)
+  } : lambda === 4 ? (xr: number) => {
+    // The same with the raw projection's own calls, per pixel.
+    const {x0, x1, c, off} = hemisphere!
+    let i = -1, l = NaN, p = NaN
+    for (let n = 0; n < x0.length; n++) if (x0[n] <= xr && xr < x1[n] && rowIn[n]) { i = n; break }
+    if (i >= 0) {
+      const q = lobeRaw!.invert!(xr - off[i], yr), at = q[0] + c[i], phi = q[1], back = lobedForward(layout!, sides!, at, phi)
+      if (Math.abs(back[0] - xr) < 1e-6 && Math.abs(back[1] - yr) < 1e-6) { l = at; p = phi }
+    }
+    turn(l, p, 0, 0)
   } : (xr: number) => {
     turn(lambda === 0 ? xr / state.a : lambda === 1 ? M * xr * state.a / state.b : xr, state.phi, cosPhi, z)
   }
@@ -232,24 +283,35 @@ export function projectedRows(projection: GeoProjection, kind: ProjectionId, cam
       finish(-lr, pr, mirror)
       return true
     },
-    paired: phiGamma || lambda === 3,
+    paired: phiGamma || lambda === 3 || lambda === 5,
   }
   const probe: LonLat = [0, 0]
   return (y, probeX) => {
     yr = (dy - y) / k
-    raw.row(yr, state)
-    cosPhi = Math.cos(state.phi); z = Math.sin(state.phi)
-    if (lobes) {
-      hemisphere = lobes[+(yr < 0)]; forward = lobes[+(state.phi < 0)]
-      const theta = mollweideTheta(state.phi)
-      cosForward = Math.cos(theta)
-      rowIn = hemisphere.y0 <= yr && yr < hemisphere.y1 && Math.abs(MOLLWEIDE_CY * Math.sin(theta) - yr) < 1e-6
+    if (sides) {
+      hemisphere = sides[+(yr < 0)]
+      for (let n = 0; n < hemisphere.y0.length; n++) rowIn[n] = +(hemisphere.y0[n] <= yr && yr < hemisphere.y1[n])
+      if (kit) {
+        kit.row(yr)
+        const phi = kit.phi, sign = phi < 0 ? -1 : +1
+        forward = sides[+(phi < 0)]
+        kit.at(phi)
+        yBack = Math.abs(kit.y - yr) < 1e-6
+        // interruptedRaw's forward map adds raw(c, tip)[0] beyond the tip and raw(c, φ)[0] at it.
+        for (let j = 0; j < forward.c.length; j++) add[j] = sign * phi > sign * forward.tip[j] ? forward.tipX[j] : kit.x(forward.c[j])
+      }
+    } else {
+      raw.row(yr, state)
+      cosPhi = Math.cos(state.phi); z = Math.sin(state.phi)
     }
     const expected = projection.invert!([probeX, y])
     out.invert(probeX, probe)
     return expected && expected[0] === probe[0] && expected[1] === probe[1] ? out : undefined
   }
 }
+
+/** The latitude a `RowSpan.invert` writes for a pixel `invertPoint` rejects (0.33: between the lobes). */
+export const REJECTED = Infinity
 
 /** What a scan may assume of one row, in viewport units. */
 export interface RowSpan {
@@ -260,6 +322,7 @@ export interface RowSpan {
    * and short of the poles (|φ| < 89.99°); `invert` gives that inverse (when absent, `projection.invert`). */
   fastLo: number
   fastHi: number
+  /** 0.33: may write latitude `REJECTED` (Infinity) for a pixel that `invertPoint` rejects, which the scan skips. */
   invert?: (x: number, out: LonLat) => void
   /** Where set, `ProjectedRow.invertPair` for this row: worth calling for a pixel and its mirror image. */
   pair?: (x: number, mirrorX: number, out: LonLat, mirror: LonLat) => boolean
@@ -275,8 +338,8 @@ export interface RowPlan {
 /** A row plan for a built-in map made by `createProjection(kind, camera, viewport)`, or undefined. Margins: rows more
  * than 1 px past the outline's ends, pixels more than 1 px (Mercator, the azimuthal discs) or 2 px (pseudocylinders,
  * whose outline slope stays below 2 px per px) beyond it are skipped, since every visible point projects inside the
- * outline and the round trip must land within 0.1 px. The fast span keeps 0.5 px (pseudocylinders, each lobe of the
- * interrupted Mollweide), 1 px (Mercator's clip rectangle, a bound rectangle) or 2 px (a disc's limb) inside it, where
+ * outline and the round trip must land within 0.1 px. The fast span keeps 0.5 px (pseudocylinders, each lobe of a
+ * map cut into lobes), 1 px (Mercator's clip rectangle, a bound rectangle) or 2 px (a disc's limb) inside it, where
  * the round trip error stays far below 0.1 px. Mollweide and its lobes take their margins from the inverse itself
  * (`mollweidePlan`, `interruptedPlan`). */
 export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, camera: Camera, viewport: Viewport): RowPlan | undefined {
@@ -332,7 +395,8 @@ export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, 
       return span
     }}
   }
-  if (kind === 'interrupted-mollweide') return interruptedPlan(projection, rows, span, camera)
+  const layout = projectionDefinition(kind)?.interrupted
+  if (layout) return interruptedPlan(projection, rows, span, camera, kind, layout)
   const azimuth = azimuths[kind]
   if (azimuth) {
     // The disc of radius k · ρ(ω) about the translate that the clip angle ω cuts (the globe: clipAngle(90), ρ = 1;
@@ -341,7 +405,11 @@ export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, 
     // it, up to angle(r) = π, it is clipped; beyond that (the equidistant map's r > π, at most π√2 in its bound box) it
     // comes back on the opposite bearing at least 2π · k px away, and the equal-area map clamps it to the antipode, which
     // is clipped. A map of /projections is also cut by its bounds (createProjection's clip rectangle): pixels more than
-    // 1 px beyond it are skipped and the fast span keeps 1 px inside it.
+    // 1 px beyond it are skipped and the fast span keeps 1 px inside it. 0.33: beyond the satellite's horizon (P = 2, raw
+    // radius r = 1/√3, 60°) d3 clamps the root and the angle is asin(2r / (1 + r²)): it rises past the clip angle
+    // ω = 60° − 10⁻⁶° and is clipped up to r = √3, and beyond √3 the point comes back inside the disc, at least
+    // (√3 − 1/√3) · k px away. Near the limb the forward map is flat in the angle, so the
+    // round trip of the fast span stays far below 0.1 px.
     const omega = projection.clipAngle()
     if (omega === null || !(omega > 0)) return undefined
     const R = k * azimuth.radius(omega * radians)
@@ -367,62 +435,83 @@ export function projectedRowPlan(projection: GeoProjection, kind: ProjectionId, 
 }
 
 /**
- * The interrupted Mollweide (0.32). Each lobe is Mollweide's map about its own centre c, moved to the x of c on the
- * equator, so on a row its outline is x = off + (λ − c) · a between its west and east seams, and the margins of
- * `mollweidePlan` carry over lobe by lobe:
+ * A map cut into lobes (0.32: the interrupted Mollweide; 0.33: any layout of `defineInterruptedProjection` whose raw
+ * projection is declared pseudocylindrical). Each lobe is the raw map about its own centre c, moved to the x of c on
+ * the equator, so on a row its outline runs from x = off + x(west − c) to off + x(east − c), x the forward map on the
+ * row's latitude, and the margins of `mollweidePlan` carry over lobe by lobe:
  *
  * - The fast span of a lobe keeps 0.5 px inside its seams. Its pixels invert into the lobe (λ strictly between the seams),
- *   which the forward map and the lobe clip give back to the same lobe; between the lobes and in the gaps beside them
- *   the span's inverter writes a pole and the pixel takes `invertPoint`.
+ *   which the forward map and the lobe clip give back to the same lobe; beside the seams the span's inverter writes a
+ *   pole and the pixel takes `invertPoint`.
+ * - 0.33: a pixel in the gap between lobes n and n + 1, 1 px or more from both seams, is rejected: in lobe n's bound box
+ *   it inverts past n's east seam, which the forward map takes to lobe n + 1 or further east, at or beyond n + 1's west
+ *   seam; in lobe n + 1's box it inverts west of n + 1's west seam, which the forward map takes to lobe n or further
+ *   west, at or before n's east seam (or d3's check returns null). Either way it comes back 1 px or more away, and the
+ *   span's inverter writes `REJECTED`.
  * - West of the first lobe and east of the last the inverse runs past ±π and the forward map keeps the lobe, so d3's
- *   check passes; turned by the camera the point wraps and comes back in a lobe on the far side, at least 2π · a · k px
- *   away. Rows whose half width π · a · k is under 1 px keep the general path, so pixels 1 px or more beyond the outer
- *   seams, which the round trip rejects, are skipped.
- * - Rows with cos θ below 0.08 keep the general path, and each row's forward map at its latitude must give back its y
- *   and its λ-to-x factor to 10⁻³ px for any |λ − c| ≤ 2π (Mollweide's Newton solve, as in `mollweidePlan`).
- * - Rows more than 1 px beyond a pole have no inverse (outside d3's bound boxes).
+ *   check passes; turned by the camera the point wraps and comes back in a lobe on the far side, at least the row's
+ *   width away (the lobes' equator offsets are at least as far apart as their centres on any row of a map that narrows
+ *   towards the poles). Rows narrower than 2 px keep the general path, so pixels 1 px or more beyond the outer seams,
+ *   which the round trip rejects, are skipped.
+ * - Each row's forward map at its latitude must give back its y, and every seam's x through the inverse and the forward
+ *   map, to 10⁻³ px; the round trip error is linear in x along a row of a pseudocylindrical map, so the seams bound it
+ *   (the Newton solves near the poles, as in `mollweidePlan`, fail this and keep the general path).
+ * - Rows more than 1 px beyond d3's bound boxes have no inverse.
  */
-function interruptedPlan(projection: GeoProjection, rows: ReturnType<typeof projectedRows>, span: RowSpan, camera: Camera): RowPlan | undefined {
+function interruptedPlan(projection: GeoProjection, rows: ReturnType<typeof projectedRows>, span: RowSpan, camera: Camera, kind: ProjectionId, layout: InterruptedLayout): RowPlan | undefined {
   const extent = projection.clipExtent()
   // projectedRows has checked the turn, centre and mirroring; without it there is no plan.
-  if (!rows || !extent) return undefined
+  if (!rows || !extent || !layout.pseudocylindrical) return undefined
   // The centre's offset, as projectedRows finds it: the raw x and y of a pixel are (x − dx) / k and (dy − y) / k.
-  const k = projection.scale(), [tx, ty] = projection.translate()
-  const phiC = normalizeCamera(camera, 'interrupted-mollweide').latitude % 360 * radians, theta = mollweideTheta(phiC)
-  const lobes = interruptedMollweideLobes()
-  const dx = tx - k * interruptedX(lobes[+(phiC < 0)], 0, Math.cos(theta)), dy = ty + k * (MOLLWEIDE_CY * Math.sin(theta))
+  const k = projection.scale(), [tx, ty] = projection.translate(), sides = sidesOf(layout)
+  const phiC = normalizeCamera(camera, kind).latitude % 360 * radians, [cx, cy] = lobedForward(layout, sides, 0, phiC)
+  const dx = tx - k * cx, dy = ty + k * cy
   const [[ex0, ey0], [ex1, ey1]] = extent
-  const state: RawRow = {phi: 0, a: 0, b: 0}
+  let yLo = Infinity, yHi = -Infinity
+  for (const side of sides) for (let n = 0; n < side.c.length; n++) { yLo = Math.min(yLo, side.y0[n]); yHi = Math.max(yHi, side.y1[n]) }
+  if (!(yLo < yHi)) return undefined
+  const read = layout.rows?.() ?? callRows(layout.raw)
   // The fast intervals of the current row, lobe by lobe (pixels), and the inverter that keeps to them.
-  const lo = new Float64Array(4), hi = new Float64Array(4)
-  let count = 0, inner: ((x: number, out: LonLat) => void) | undefined
-  // Between the lobes' fast intervals it writes a pole, which the scan leaves to `invertPoint` (|φ| < 89.99° fails), and
-  // not NaN: NaN through the shared scan loop made JSC recompile it slower for every map, the globe measured 0.65×.
+  const most = Math.max(sides[0].c.length, sides[1].c.length)
+  const lo = new Float64Array(most), hi = new Float64Array(most), gapLo = new Float64Array(most), gapHi = new Float64Array(most)
+  let count = 0, gaps = 0, inner: ((x: number, out: LonLat) => void) | undefined
+  // Beside the seams it writes a pole, which the scan leaves to `invertPoint` (|φ| < 89.99° fails), and not NaN: NaN
+  // through the shared scan loop made JSC recompile it slower for every map, the globe measured 0.65×.
   const invert = (x: number, out: LonLat) => {
     for (let n = 0; n < count; n++) if (x > lo[n] && x < hi[n]) { inner!(x, out); return }
     out[0] = 0; out[1] = 90
+    for (let n = 0; n < gaps; n++) if (x >= gapLo[n] && x <= gapHi[n]) { out[1] = REJECTED; return }
   }
-  return {top: dy - k * MOLLWEIDE_CY - 1, bottom: dy + k * MOLLWEIDE_CY + 1, row(y) {
+  // The error in raw x of a point of raw x X (about a lobe's centre) through the row's inverse and forward map.
+  const back = (X: number) => Math.abs(read.x(read.lambda(X)) - X)
+  return {top: dy - k * yHi - 1, bottom: dy - k * yLo + 1, row(y) {
     const yr = (dy - y) / k
-    if (!(Math.abs(yr) < MOLLWEIDE_CY) || !(y > ey0 + 1 && y < ey1 - 1)) return undefined
-    mollweideRow(yr, state)
-    const a = state.a, cosTheta = a / MOLLWEIDE_CX
-    if (!(cosTheta >= MOLLWEIDE_POLE_COS) || !(a * pi * k >= 1)) return undefined
-    const forward = mollweideTheta(state.phi)
-    const error = (Math.abs(MOLLWEIDE_CY * Math.sin(forward) - yr) + Math.abs(MOLLWEIDE_CX * Math.cos(forward) - a) * tau) * k
-    if (!(error < 1e-3)) return undefined
-    const {west, east, c, off} = lobes[+(yr < 0)]
-    count = 0
-    let widest = 0, probe = 0
-    for (let n = 0; n < c.length; n++) {
-      const from = Math.max(dx + k * (off[n] + (west[n] - c[n]) * a) + .5, ex0 + 1), to = Math.min(dx + k * (off[n] + (east[n] - c[n]) * a) - .5, ex1 - 1)
+    if (!(y > ey0 + 1 && y < ey1 - 1)) return undefined
+    const side = sides[+(yr < 0)], {west, east, c, off, y0, y1} = side, lobes = c.length
+    read.row(yr)
+    const phi = read.phi
+    if (!Number.isFinite(phi) || +(phi < 0) !== +(yr < 0)) return undefined
+    read.at(phi)
+    if (!(Math.abs(read.y - yr) * k < 1e-3)) return undefined
+    count = 0; gaps = 0
+    let widest = 0, probe = 0, error = 0, outerWest = NaN, outerEast = NaN, lastEast = NaN
+    for (let n = 0; n < lobes; n++) {
+      // Every lobe must hold the row (d3's bound boxes), or the outer seams below would not bound the inverse.
+      if (!(y0[n] <= yr && yr < y1[n])) return undefined
+      const xw = read.x(west[n] - c[n]), xe = read.x(east[n] - c[n])
+      error = Math.max(error, back(xw), back(xe))
+      const w = dx + k * (off[n] + xw), e = dx + k * (off[n] + xe)
+      if (n === 0) outerWest = w
+      if (n === lobes - 1) outerEast = e
+      if (n > 0 && lastEast + 1 <= w - 1) { gapLo[gaps] = lastEast + 1; gapHi[gaps] = w - 1; gaps++ }
+      lastEast = e
+      const from = Math.max(w + .5, ex0 + 1), to = Math.min(e - .5, ex1 - 1)
       if (!(from < to)) continue
       lo[count] = from; hi[count] = to; count++
       if (to - from > widest) { widest = to - from; probe = (from + to) / 2 }
     }
-    if (!count) return undefined
+    if (!count || !(error * k < 1e-3) || !(outerEast - outerWest >= 2)) return undefined
     span.fastLo = lo[0]; span.fastHi = hi[count - 1]
-    const outerWest = dx + k * (off[0] + (west[0] - c[0]) * a), outerEast = dx + k * (off[c.length - 1] + (east[c.length - 1] - c[c.length - 1]) * a)
     span.skipLo = Math.max(outerWest - 1, ex0 - 1); span.skipHi = Math.min(outerEast + 1, ex1 + 1)
     const row = rows(y, probe)
     inner = row?.invert
