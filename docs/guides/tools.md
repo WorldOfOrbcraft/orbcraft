@@ -37,7 +37,7 @@ console.log(median(frames))
 
 `isSplitPart(id: string): boolean`
 
-<details><summary>展开 76 个导出名称</summary>
+<details><summary>展开 79 个导出名称</summary>
 
 **运行时**
 
@@ -45,23 +45,32 @@ console.log(median(frames))
 
 `compressStored`、`compressSync`、`copyChunks`、`copySharedChunks`、`DEFAULT_COPY_MAX_BYTES`、`DEFAULT_LIBRARY_COPY_MAX_BYTES`、`DEFAULT_MIN_PART_SIZE`、`DEFAULT_SPLIT_MODULES`、`defaultCopyMaxBytes`、`extensionPattern`
 
-`findPrecompressed`、`findSibling`、`firstScreenGuard`、`GZIP_LEVEL`、`hashIn`、`IDENTITY_SUFFIX`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`PRECOMPRESS_DATA_EXTENSIONS`
+`findPrecompressed`、`findSibling`、`firstScreenGuard`、`GZIP_LEVEL`、`hashIn`、`IDENTITY_SUFFIX`、`isLibraryModule`、`isSplitPart`、`misplacedModules`、`orbcraftModules`
 
-`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`、`precompressedPathOf`、`precompressedPaths`、`renameChanged`、`routePreload`、`routePreloadScript`、`routePreloadTable`、`routeTest`
+`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`PRECOMPRESS_FILES`、`precompressAssets`、`precompressedPathOf`、`precompressedPaths`、`renameChanged`、`routePreload`、`routePreloadScript`、`routePreloadTable`
 
-`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
+`routeTest`、`splitModule`、`splitModules`、`splitSource`、`storeCompressed`、`vercelBrotliRoutes`
 
 **仅类型**
 
 `CompressOptions`、`CopiedChunk`、`CopyCandidate`、`CopyChunksOptions`、`CopySharedChunksOptions`、`CopySharedChunksPlugin`、`FirstScreenGuardOptions`、`FirstScreenGuardPlugin`、`FirstScreenModule`、`HashedChunk`
 
-`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`、`RoutePreload`、`RoutePreloadData`
+`OrbcraftModules`、`OrbcraftModulesOptions`、`PrecompressedCopy`、`PrecompressedFile`、`PrecompressedSide`、`PrecompressOptions`、`PrecompressResult`、`RenamedFile`、`RenameOptions`、`RenameResult`
 
-`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`、`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`、`StoredFile`、`VercelBrotliOptions`
+`RoutePreload`、`RoutePreloadData`、`RoutePreloadOptions`、`RoutePreloadPlugin`、`RoutePreloadRow`、`SizeEncoding`、`SplitModulesOptions`、`SplitModulesPlugin`、`StoreCompressedOptions`、`StoreCompressedPlugin`
 
-`VercelRoutes`
+`StoredFile`、`VercelBrotliOptions`、`VercelRoutes`
 
 </details>
+
+0.35 起 `orbcraftModules(subpaths, {except, dynamic, root, cwd})` 按库的公开子路径给出分块组的测试，取代对 `dist/core/projection.js` 这类内部文件名的正则。它读已安装包的 `package.json` 的 `exports`，取每个子路径的入口文件和入口静态导入的全部构建文件（默认不跟 `import()`，按需加载的模块不进组）；`except` 是要减去的子路径。返回 `{files, test(id)}`，`test` 接受路径、带查询的 id 和 `splitModules()` 切出的部分（按其来源文件算）。构建文件的名字由库自己维护：库挪动函数时，组随之更新。库导入的 d3 在 `node_modules` 里，不在这个集合里，需在组里另行匹配。包必须已构建（源码检出里没有 `dist`）。不存在的子路径抛 RangeError。
+
+```ts
+import {orbcraftModules} from '@dajiaohuang/orbcraft/bundler'
+
+const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
+// Rolldown: codeSplitting: {groups: [{name: 'orbcraft~map', test: id => mapRoute.test(id)}]}
+```
 
 <a id="site"></a>
 

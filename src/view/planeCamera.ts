@@ -30,6 +30,12 @@ export interface PlaneProjectionOptions {
    * with a pen wider than this is not outlined along the edge of the canvas, where the clip cuts it (traveller).
    */
   clipMargin?: number
+  /**
+   * 0.35.0: d3's precision in pixels. A map of a sphere (`mapCameras`) and a page's own projection (`projectionCameras`)
+   * resample lines and rings to it; a plane frame draws no curve, so nothing is resampled and this is accepted so that
+   * one options object serves any camera model, and ignored. See `MapCameraOptions` for the per-projection form.
+   */
+  precision?: number
 }
 
 /** Pixels per frame unit at a zoom. */
