@@ -43,6 +43,7 @@ import {orbitalFieldVelocity, validOrbitalField, type OrbitalField} from './orbi
 import {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome} from './disruption'
 import {stepLimitSlots} from './orbitalStep'
 import {contactSweep} from './contactSweep'
+import {buildGravityTree, mutualAccelerations, treeWork, type GravityTree, type TreeWork} from './gravityTree'
 export {debrisShares, disruptionOutcome, largestRemnantFraction, type DisruptionOptions, type DisruptionOutcome, type DisruptionRegime} from './disruption'
 
 export interface OrbitalBody {
@@ -110,6 +111,21 @@ export interface CollisionOptions {
    * potential omits the passive-passive pairs (docs/sim-0290.md, section 2).
    */
   passiveGravity?: 'full' | 'sources' | PassiveGravityRange
+  /**
+   * Gravity among the non-passive bodies (0.38, docs/guides/dynamics.md). `'pairs'` (default) sums every pair, as in
+   * 0.37, bit for bit. `{tree: theta}` takes these forces from a Barnes-Hut octree walked once per leaf of up to 16
+   * bodies: a cell acts as a point mass at its centre of mass when it is farther than l / theta + δ from every body of
+   * the leaf and no body in it can touch one of them, the opening test of `passiveGravity: {tree}`. Under
+   * `passiveGravity: 'full'` the tree holds every live body (passive bodies pull like the others there); under the other
+   * modes it holds the non-passive bodies, solid-passive pairs stay exact and passive-passive pairs follow
+   * `passiveGravity`. `{tree: 0}` opens every cell: the exact sum in another order.
+   *
+   * Error bound, before rounding: each accepted cell with mass distribution B2 = Σ m_k |s_k|² about its centre of
+   * mass and farthest body b_max errs on a body d away by at most 3 G B2 / ((d − b_max)² + softening²)², and a body's
+   * error is at most the sum over its accepted cells; `collisionAccelerations` returns that sum as `bound`. Forces are
+   * one-sided, so momentum drifts by at most Σ m_i bound_i per unit time. Pays from a few hundred bodies on.
+   */
+  activeGravity?: 'pairs' | {tree: number}
   /**
    * Contacts of passive bodies. `'none'` (default) keeps them out of every contact. `'merge'` absorbs a passive body
    * into a non-passive one it touches inside the drift: the same swept-sphere test as solid contacts, so no speed
@@ -218,6 +234,8 @@ interface Settings {
   passiveMode: 0 | 1 | 2 | 3 | 4
   /** Hill multiple k, opening angle theta or cycle length K of passiveMode 2, 3 and 4. */
   passiveParam: number
+  /** activeGravity {tree: theta}: theta; -1 for 'pairs'. */
+  activeTree: number
   /** passiveContact 'merge' */
   absorb: boolean
   /** passiveMerge: excluded ids and the identity rule; null without the option. */
@@ -242,6 +260,12 @@ interface World {
   phase: number, cycle: number, cycleTime: number, opened: number, slowFresh: boolean
   /** Fragment floor of each slot (0.36, `minFragmentMass: 'lineage'`): 0 for a body that came out of no shatter. */
   floor: Float64Array
+  /** Trees and walk lists of `passiveGravity: {tree}` and `activeGravity: {tree}`, kept between force evaluations. */
+  passiveTree: GravityTree | null, activeTree: GravityTree | null, work: TreeWork | null
+  /** collisionAccelerations: the error bound of `activeGravity: {tree}` per slot, filled by the next forces call. */
+  bound: Float64Array | null
+  /** The last x order of the contact sweeps (sortSlots), the start of the next sort. */
+  sorted: Int32Array | null, sortedCount: number
   /** Floors of the fragments of the current step, in the order of the impacts' fragments, for a stepper to keep. */
   born: number[]
 }
@@ -273,6 +297,12 @@ function settings(o: CollisionOptions = {}): Settings {
     if (!(Number.isSafeInteger(passiveParam) && passiveParam >= 1)) throw new RangeError('passiveGravity.every must be a positive integer')
   } else if (passiveGravity !== 'full') throw new RangeError("passiveGravity must be 'full', 'sources', {hill} or {tree}")
   if (passiveContact !== 'none' && passiveContact !== 'merge') throw new RangeError("passiveContact must be 'none' or 'merge'")
+  const {activeGravity = 'pairs'} = o
+  let activeTree = -1
+  if (typeof activeGravity === 'object' && activeGravity && 'tree' in activeGravity) {
+    activeTree = activeGravity.tree
+    if (!(Number.isFinite(activeTree) && activeTree >= 0)) throw new RangeError('activeGravity.tree must be finite and non-negative')
+  } else if (activeGravity !== 'pairs') throw new RangeError("activeGravity must be 'pairs' or {tree}")
   const disruption = o.disruption === true ? {} : o.disruption ? {...o.disruption} : null
   if (disruption) for (const key of ['cStar', 'muBar', 'density'] as const) {
     const v = disruption[key]
@@ -292,7 +322,7 @@ function settings(o: CollisionOptions = {}): Settings {
   }
   return {gravity, softening, soft2: softening * softening, restitution, splitSpeed, minFragments: Math.min(5, maxFragments), maxFragments, seed, merge, ejecta, fields, captureContact: !!o.captureContact, disruption,
     fragmentFloor: minFragmentMass === 'lineage' ? -1 : minFragmentMass,
-    passiveMode, passiveParam, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
+    passiveMode, passiveParam, activeTree, absorb: passiveContact === 'merge', mergeRules, remnant: !!disruption?.remnant}
 }
 
 function alloc(capacity: number, three: boolean): World {
@@ -300,7 +330,8 @@ function alloc(capacity: number, three: boolean): World {
   return {n: 0, id: [], x: f(), y: f(), vx: f(), vy: f(), m: f(), r: f(), ax: f(), ay: f(), t: f(),
     ver: new Uint32Array(capacity), alive: new Uint8Array(capacity), fixed: new Uint8Array(capacity), solid: new Uint8Array(capacity),
     passive: new Uint8Array(capacity), z: three ? f() : null, vz: three ? f() : null, az: three ? f() : null, nextId: 0,
-    bx: f(), by: f(), bz: f(), phase: 0, cycle: 1, cycleTime: 0, opened: 0, slowFresh: false, floor: f(), born: []}
+    bx: f(), by: f(), bz: f(), phase: 0, cycle: 1, cycleTime: 0, opened: 0, slowFresh: false, floor: f(), born: [],
+    passiveTree: null, activeTree: null, work: null, bound: null, sorted: null, sortedCount: 0}
 }
 
 /** Validates body b and writes it to slot i as a live body. The id must already be known to be unique. */
@@ -383,6 +414,7 @@ export function circularLaunch(primary: OrbitalBody, satellite: Pick<OrbitalBody
 
 /** Pairwise accelerations. Overlapping pairs pull as if touching, so the force stays bounded without softening. */
 function forces(w: World, s: Settings) {
+  if (s.activeTree >= 0 && s.gravity) return treeForces(w, s)
   if (s.passiveMode && s.gravity && forcesSources(w, s)) {
     if (s.passiveMode === 2) hillPairs(w, s)
     else if (s.passiveMode === 3) treePairs(w, s)
@@ -393,12 +425,20 @@ function forces(w: World, s: Settings) {
   const {n, x, y, m, r, ax, ay, alive} = w
   ax.fill(0); ay.fill(0)
   if (!s.gravity) return
-  for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j]) {
-    const dx = x[j] - x[i], dy = y[j] - y[i], touch = r[i] + r[j]
-    const d2 = Math.max(dx * dx + dy * dy, touch * touch) + s.soft2
-    const k = s.gravity / (d2 * Math.sqrt(d2))
-    ax[i] += k * m[j] * dx; ay[i] += k * m[j] * dy
-    ax[j] -= k * m[i] * dx; ay[j] -= k * m[i] * dy
+  // 0.38: slot i's sums run in locals that start from ax[i] and ay[i]; no other write reaches them inside the j loop
+  // (j > i), so every rounding is the one of `ax[i] += k * m[j] * dx`, bit for bit.
+  const G = s.gravity, soft2 = s.soft2
+  for (let i = 0; i < n; i++) if (alive[i]) {
+    const xi = x[i], yi = y[i], mi = m[i], ri = r[i]
+    let sx = ax[i], sy = ay[i]
+    for (let j = i + 1; j < n; j++) if (alive[j]) {
+      const dx = x[j] - xi, dy = y[j] - yi, touch = ri + r[j]
+      const d2 = Math.max(dx * dx + dy * dy, touch * touch) + soft2
+      const k = G / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * mi
+      sx += kj * dx; sy += kj * dy
+      ax[j] -= ki * dx; ay[j] -= ki * dy
+    }
+    ax[i] = sx; ay[i] = sy
   }
 }
 
@@ -406,18 +446,36 @@ function forces3(w: World, s: Settings) {
   const {n, x, y, m, r, ax, ay, alive} = w, z = w.z!, az = w.az!
   ax.fill(0); ay.fill(0); az.fill(0)
   if (!s.gravity) return
+  const G = s.gravity, soft2 = s.soft2
   for (let i = 0; i < n; i++) if (alive[i]) {
     const xi = x[i], yi = y[i], zi = z[i], mi = m[i], ri = r[i]
     let sx = 0, sy = 0, sz = 0
     for (let j = i + 1; j < n; j++) if (alive[j]) {
       const dx = x[j] - xi, dy = y[j] - yi, dz = z[j] - zi, touch = ri + r[j]
-      const d2 = Math.max(dx * dx + dy * dy + dz * dz, touch * touch) + s.soft2
-      const k = s.gravity / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * mi
+      const d2 = Math.max(dx * dx + dy * dy + dz * dz, touch * touch) + soft2
+      const k = G / (d2 * Math.sqrt(d2)), kj = k * m[j], ki = k * mi
       sx += kj * dx; sy += kj * dy; sz += kj * dz
       ax[j] -= ki * dx; ay[j] -= ki * dy; az[j] -= ki * dz
     }
     ax[i] += sx; ay[i] += sy; az[i] += sz
   }
+}
+
+/** Forces under activeGravity {tree}: the tree over every live body ('full', or no passive body alive), else over
+ * the solid bodies, then solid-passive pairs exactly (each solid against the passive bodies in slot order) and the
+ * passive-passive pairs of passiveGravity. */
+function treeForces(w: World, s: Settings) {
+  const {x, y, m, r, ax, ay} = w, z = w.z, az = w.az, {act, pas} = partition(w)
+  ax.fill(0); ay.fill(0); az?.fill(0)
+  const all = !s.passiveMode || !pas.length
+  let slots = act
+  if (all && pas.length) {slots = []; for (let i = 0; i < w.n; i++) if (w.alive[i]) slots.push(i)}
+  const t = w.activeTree = buildGravityTree(x, y, z, m, r, slots, s.activeTree, 16, w.activeTree ?? undefined)
+  mutualAccelerations(t, x, y, z, m, r, s.gravity, s.soft2, ax, ay, az, w.work ??= treeWork(), w.bound)
+  if (all) return
+  for (const i of act) for (const j of pas) pairForce(w, s, i, j)
+  if (s.passiveMode === 2) hillPairs(w, s)
+  else if (s.passiveMode === 3) treePairs(w, s)
 }
 
 /** Forces of passiveGravity 'sources': solid-solid pairs in slot order, then each solid against every passive body.
@@ -511,62 +569,17 @@ function hillPairs(w: World, s: Settings) {
   }
 }
 
-/** Barnes-Hut octree over the passive bodies (passiveGravity {tree: theta}), added after forcesSources. A planar world
- * is an octree with every z = 0. Leaves hold up to 8 bodies, or any number at depth 40 (coincident bodies). */
+/** Barnes-Hut octree over the passive bodies (passiveGravity {tree: theta}), added after forcesSources: a walk per
+ * body over the tree of ./gravityTree (leaves of up to 8 bodies). */
 function treePairs(w: World, s: Settings) {
-  const {n, x, y, m, r, ax, ay} = w, az = w.az, {pas} = partition(w), np = pas.length
+  const {x, y, m, r, ax, ay} = w, az = w.az, z = w.z, {pas} = partition(w), np = pas.length
   if (np < 2) return
-  const z = w.z ?? new Float64Array(n), theta = s.passiveParam, G = s.gravity, soft2 = s.soft2
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
-  for (const i of pas) {
-    if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]
-    if (z[i] < z0) z0 = z[i]; if (z[i] > z1) z1 = z[i]
-  }
-  // Flat node arrays. A leaf covers perm[first, first + count); an inner node's children are nodes first .. first +
-  // count - 1 (only non-empty octants). `open` is the distance from the centre of mass inside which the node is opened
-  // (before adding the probe's radius): max(l / theta + δ, bmax + r_max), so an accepted cell is both well separated
-  // and clear of touching (the pair law floors the separation at r_i + r_j).
-  const perm = Int32Array.from(pas), scratch = new Int32Array(np), cap = 2 * np + 16
-  const mass = new Float64Array(cap), cx = new Float64Array(cap), cy = new Float64Array(cap), cz = new Float64Array(cap)
-  const open = new Float64Array(cap), rmaxOf = new Float64Array(cap), first = new Int32Array(cap), count = new Int32Array(cap), leaf = new Uint8Array(cap)
-  let nodes = 1
-  const counts = new Int32Array(8 * 41), starts = new Int32Array(9 * 41)
-  function build(node: number, from: number, k: number, ox: number, oy: number, oz: number, h: number, depth: number) {
-    let M = 0, sx = 0, sy = 0, sz = 0, rmax = 0
-    for (let c = from; c < from + k; c++) {const i = perm[c], mi = m[i]; M += mi; sx += mi * x[i]; sy += mi * y[i]; sz += mi * z[i]; if (r[i] > rmax) rmax = r[i]}
-    const gx = sx / M, gy = sy / M, gz = sz / M
-    let b2 = 0
-    for (let c = from; c < from + k; c++) {const i = perm[c], dx = x[i] - gx, dy = y[i] - gy, dz = z[i] - gz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > b2) b2 = d2}
-    const bmax = Math.sqrt(b2)
-    mass[node] = M; cx[node] = gx; cy[node] = gy; cz[node] = gz; rmaxOf[node] = rmax
-    open[node] = theta > 0 ? Math.max(2 * h / theta + Math.hypot(gx - ox, gy - oy, gz - oz), bmax + rmax) : Infinity
-    if (k <= 8 || depth >= 40) {leaf[node] = 1; first[node] = from; count[node] = k; return}
-    // Counting sort of the range into octants, stable in slot order.
-    const cnt = depth * 8, st = depth * 9
-    for (let o = 0; o < 8; o++) counts[cnt + o] = 0
-    for (let c = from; c < from + k; c++) {const i = perm[c]; counts[cnt + ((x[i] >= ox ? 1 : 0) | (y[i] >= oy ? 2 : 0) | (z[i] >= oz ? 4 : 0))]++}
-    let used = 0
-    starts[st] = 0
-    for (let o = 0; o < 8; o++) {starts[st + o + 1] = starts[st + o] + counts[cnt + o]; if (counts[cnt + o]) used++}
-    for (let c = from; c < from + k; c++) {
-      const i = perm[c], o = (x[i] >= ox ? 1 : 0) | (y[i] >= oy ? 2 : 0) | (z[i] >= oz ? 4 : 0)
-      scratch[from + starts[st + o]++] = i
-    }
-    for (let c = from; c < from + k; c++) perm[c] = scratch[c]
-    const child = nodes
-    nodes += used
-    leaf[node] = 0; first[node] = child; count[node] = used
-    const q = h / 2
-    // starts[o] now holds the end of octant o; its start is the end minus its count.
-    for (let o = 0, c = child; o < 8; o++) if (counts[cnt + o]) {
-      const k2 = counts[cnt + o]
-      build(c++, from + starts[st + o] - k2, k2, ox + (o & 1 ? q : -q), oy + (o & 2 ? q : -q), oz + (o & 4 ? q : -q), q, depth + 1)
-    }
-  }
-  build(0, 0, np, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, y1 - y0, z1 - z0) / 2 * (1 + 1e-12) || 1, 0)
+  const G = s.gravity, soft2 = s.soft2
+  const t = w.passiveTree = buildGravityTree(x, y, z, m, r, pas, s.passiveParam, 8, w.passiveTree ?? undefined)
+  const {perm, mass, cx, cy, cz, open, first, count, leaf} = t
   const stack = new Int32Array(8 * 42)
   for (const i of pas) {
-    const xi = x[i], yi = y[i], zi = z[i], ri = r[i]
+    const xi = x[i], yi = y[i], zi = z ? z[i] : 0, ri = r[i]
     let sx = 0, sy = 0, sz = 0, top = 0
     stack[top++] = 0
     while (top) {
@@ -580,7 +593,7 @@ function treePairs(w: World, s: Settings) {
         for (let c = first[node], end = c + count[node]; c < end; c++) {
           const j = perm[c]
           if (j === i) continue
-          const ex = x[j] - xi, ey = y[j] - yi, ez = z[j] - zi, touch = ri + r[j]
+          const ex = x[j] - xi, ey = y[j] - yi, ez = (z ? z[j] : 0) - zi, touch = ri + r[j]
           const e2 = Math.max(ex * ex + ey * ey + ez * ez, touch * touch) + soft2, k = G * m[j] / (e2 * Math.sqrt(e2))
           sx += k * ex; sy += k * ey; sz += k * ez
         }
@@ -696,6 +709,47 @@ function contactTime3(w: World, i: number, j: number, now: number, end: number, 
 
 // Scratch of `startContacts`, grown as needed and kept between steps.
 let sweepSlots = new Int32Array(0), sweepBox = new Float64Array(0), sweepKey = new Float64Array(0)
+let sortKey = new Float64Array(0), sortOut = new Int32Array(0), sortMark = new Uint8Array(0), sortRank = new Int32Array(0)
+
+/**
+ * `slots[0, count)` (ascending) sorted by sortKey[slot], ties by slot: the one order of the comparator
+ * `(a, b) => key[a] - key[b] || a - b` on finite keys (0.38). Starts from the world's last sorted order, in which bodies
+ * have moved little since, so an insertion sort finishes in a few passes; past 4 moves per body it falls back to the
+ * comparator sort. Returns a scratch array (valid until the next call) and keeps a copy as the next start.
+ */
+function sortSlots(w: World, slots: Int32Array, count: number): Int32Array {
+  if (sortOut.length < count) sortOut = new Int32Array(2 * count)
+  if (sortMark.length < w.n) sortMark = new Uint8Array(2 * w.n)
+  const key = sortKey, out = sortOut, mark = sortMark, prev = w.sorted
+  for (let k = 0; k < count; k++) mark[slots[k]] = 1
+  let c = 0
+  if (prev) for (let p = 0; p < w.sortedCount; p++) {const i = prev[p]; if (i < w.n && mark[i] === 1) {out[c++] = i; mark[i] = 2}}
+  for (let k = 0; k < count; k++) {const i = slots[k]; if (mark[i] === 1) out[c++] = i; mark[i] = 0}
+  let budget = 4 * count + 64
+  for (let p = 1; p < count && budget >= 0; p++) {
+    const i = out[p], v = key[i]
+    let q = p
+    while (q > 0) {
+      const h = out[q - 1], u = key[h]
+      if (u < v || (u === v && h < i)) break
+      out[q] = h; q--
+      budget--
+    }
+    out[q] = i
+  }
+  if (budget < 0) {
+    for (let k = 0; k < count; k++) out[k] = slots[k]
+    out.subarray(0, count).sort((a, b) => key[a] - key[b] || a - b)
+  }
+  if (!prev || prev.length < count) w.sorted = new Int32Array(Math.max(count, w.x.length))
+  w.sorted!.set(out.subarray(0, count)); w.sortedCount = count
+  return out
+}
+
+function sweepBuffers(n: number) {
+  if (sweepSlots.length < n) {sweepSlots = new Int32Array(2 * n); sweepBox = new Float64Array(12 * n); sweepKey = new Float64Array(2 * n)}
+  if (sortKey.length < n) {sortKey = new Float64Array(2 * n); sortRank = new Int32Array(2 * n)}
+}
 
 /**
  * The contacts of solid pairs in [0, dt] at the start of a step (every slot at t = 0), pushed onto `heap` unsorted:
@@ -714,7 +768,7 @@ function startContacts(w: World, dt: number, heap: Contact[]) {
   for (let i = 0; i < n; i++) if (solid[i]) count++
   let scale = 0
   if (count >= contactSweep.min) {
-    if (sweepSlots.length < count) {sweepSlots = new Int32Array(2 * count); sweepBox = new Float64Array(12 * count); sweepKey = new Float64Array(2 * count)}
+    sweepBuffers(n)
     const span = Math.abs(dt)
     for (let i = 0, k = 0; i < n; i++) if (solid[i]) {
       const reach = Math.abs(x[i]) + Math.abs(y[i]) + (z ? Math.abs(z[i]) : 0) + (Math.abs(vx[i]) + Math.abs(vy[i]) + (z ? Math.abs(vz![i]) : 0)) * span + r[i]
@@ -743,19 +797,11 @@ function startContacts(w: World, dt: number, heap: Contact[]) {
       const az = z[i], bz = az + vz![i] * dt
       box[o + 4] = (az < bz ? az : bz) - ex; box[o + 5] = (az < bz ? bz : az) + ex
     }
-    key[k] = k
   }
-  // Ties by slot order. Insertion sort for a few dozen boxes, where the comparator sort costs more than it saves.
-  let order: Float64Array
-  if (count <= 64) {
-    order = key.subarray(0, count)
-    for (let p = 1; p < count; p++) {
-      const k = order[p], v = box[6 * k]
-      let q = p
-      while (q > 0 && box[6 * order[q - 1]] > v) {order[q] = order[q - 1]; q--}
-      order[q] = k
-    }
-  } else order = key.subarray(0, count).sort((a, b) => box[6 * a] - box[6 * b] || a - b)
+  // Ties by slot order (k grows with the slot). 0.38: sortSlots from the last step's order (the same order).
+  for (let k = 0; k < count; k++) {sortKey[slots[k]] = box[6 * k]; sortRank[slots[k]] = k}
+  const sorted = sortSlots(w, slots, count), order = key
+  for (let p = 0; p < count; p++) order[p] = sortRank[sorted[p]]
   for (let p = 0; p < count; p++) {
     const a = order[p], oa = 6 * a, right = box[oa + 1], ya0 = box[oa + 2], ya1 = box[oa + 3], za0 = box[oa + 4], za1 = box[oa + 5]
     for (let q = p + 1; q < count; q++) {
@@ -1083,7 +1129,51 @@ function step(w: World, s: Settings, dt: number, impacts: OrbitalImpact[], watch
 }
 
 /** Pushes overlapping pairs apart along their centre line, mass-weighted so the centre of mass stays put. */
+/**
+ * Whether the first pass of `separate` (planar) or `separate3` would move a pair (0.38). Candidates come from a sweep
+ * along x over [x − r − pad, x + r + pad], pad 10⁻⁶ of the largest |coordinate| + r: a pair whose intervals do not meet
+ * is farther apart than r_i + r_j by far more than the rounding of x_j − x_i, so neither pass can find it overlapping.
+ * Candidates take the passes' own test, operand for operand. True (run the passes) for non-finite coordinates.
+ */
+function separateNeeded(w: World): boolean {
+  const {n, x, y, r, solid, fixed} = w, z = w.z, square = contactSweep.square
+  let count = 0, scale = 0
+  sweepBuffers(n)
+  const slots = sweepSlots, lo = sortKey, hi = sweepBox
+  for (let i = 0; i < n; i++) if (solid[i]) {
+    const reach = Math.abs(x[i]) + Math.abs(y[i]) + (z ? Math.abs(z[i]) : 0) + r[i]
+    if (!(reach <= Number.MAX_VALUE)) return true
+    if (reach > scale) scale = reach
+    slots[count++] = i
+  }
+  if (count < contactSweep.min) return true
+  const pad = 1e-6 * scale
+  for (let k = 0; k < count; k++) {const i = slots[k]; lo[i] = x[i] - r[i] - pad; hi[i] = x[i] + r[i] + pad}
+  const order = sortSlots(w, slots, count)
+  for (let p = 0; p < count; p++) {
+    const si = order[p], right = hi[si]
+    for (let q = p + 1; q < count; q++) {
+      const sj = order[q]
+      if (lo[sj] > right) break
+      const i = si < sj ? si : sj, j = si < sj ? sj : si
+      if (fixed[i] && fixed[j]) continue
+      const dx = x[j] - x[i], dy = y[j] - y[i], R = r[i] + r[j]
+      if (z) {
+        const dz = z[j] - z[i], d2 = dx * dx + dy * dy + dz * dz
+        if (!(d2 < R * R)) continue
+        if (R - Math.sqrt(d2) > 1e-9 * R) return true
+      } else {
+        const R2 = R * R
+        if (square && dx * dx + dy * dy > R2 && R2 >= 1e-280) continue
+        if (R - Math.hypot(dx, dy) > 1e-9 * R) return true
+      }
+    }
+  }
+  return false
+}
+
 function separate(w: World) {
+  if (!separateNeeded(w)) return
   const {n, x, y, m, r, solid: alive, fixed} = w, square = contactSweep.square
   for (let pass = 0; pass < 4; pass++) {
     let moved = false
@@ -1112,6 +1202,7 @@ function separate(w: World) {
 
 /** separate for spheres. */
 function separate3(w: World) {
+  if (!separateNeeded(w)) return
   const {n, x, y, m, r, solid, fixed} = w, z = w.z!
   for (let pass = 0; pass < 4; pass++) {
     let moved = false
@@ -1162,6 +1253,39 @@ export function advanceCollisions(bodies: readonly OrbitalBody[], dt: number, op
   const s = settings(options), w = load(bodies, options), impacts: OrbitalImpact[] = []
   if (dt > 0 && w.n) {forces(w, s); step(w, s, dt, impacts)}
   return {bodies: result(w), impacts, nextId: w.nextId}
+}
+
+export interface CollisionAccelerations {
+  /** Accelerations in input order, L/s^2. */
+  ax: Float64Array
+  ay: Float64Array
+  /** Third component; present only in a three-dimensional call. */
+  az?: Float64Array
+  /**
+   * With `activeGravity: {tree}`: each body's error bound, L/s^2, the sum over the cells the tree accepted for it of
+   * 3 G B2 / ((d − b_max)² + softening²)² (docs/guides/dynamics.md). |a − a_exact| stays within it up to rounding.
+   * Zero for a body no cell was accepted for, and for passive bodies outside the tree.
+   */
+  bound?: Float64Array
+}
+
+/**
+ * Gravitational accelerations of the bodies on one another, as a single advanceCollisions call evaluates them at the
+ * start of its step (0.38): every gravity option applies, `passiveGravity: {every: K}` included as a cycle of K = 1.
+ * Velocity fields are not forces and do not appear. Fixed bodies get their accelerations although they do not move.
+ */
+export function collisionAccelerations(bodies: readonly OrbitalBody[], options?: CollisionOptions): CollisionAccelerations {
+  const s = settings(options), w = load(bodies, options), n = w.n
+  if (s.activeTree >= 0) w.bound = new Float64Array(n)
+  forces(w, s)
+  if (s.passiveMode === 4 && s.gravity) {
+    slowForces(w, s)
+    for (let i = 0; i < n; i++) {w.ax[i] += w.bx[i]; w.ay[i] += w.by[i]; if (w.az) w.az[i] += w.bz[i]}
+  }
+  const out: CollisionAccelerations = {ax: w.ax.slice(0, n), ay: w.ay.slice(0, n)}
+  if (w.az) out.az = w.az.slice(0, n)
+  if (w.bound) out.bound = w.bound
+  return out
 }
 
 export interface CollisionStepperOptions extends CollisionOptions {

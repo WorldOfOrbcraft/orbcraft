@@ -195,7 +195,32 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 `advanceCollisions(bodies: readonly OrbitalBody[], dt: number, options?: CollisionOptions): CollisionStep`
 
-每个子步开始时找出实体对的接触。0.35 起，32 个实体以上按扫掠盒沿 x 扫描，只计算盒子相交的对；分离重叠的对时先比距离平方。结果与逐对计算逐位相同，512 个实体的 600 步预测约快 5 倍（平面）和 3.8 倍（三维）。引力仍逐对计算，开销随实体数平方增长。
+每个子步开始时找出实体对的接触。0.35 起，32 个实体以上按扫掠盒沿 x 扫描，只计算盒子相交的对；分离重叠的对时先比距离平方。结果与逐对计算逐位相同，512 个实体的 600 步预测约快 5 倍（平面）和 3.8 倍（三维）。
+
+0.38 起，分离重叠的对之前先沿 x 扫描一遍，没有一对会移动时整遍跳过（接触已在漂移中解出，这是常态）。扫描顺序沿用上一步的结果，用插入排序更新。平面逐对引力的累加放进局部变量。三处都与 0.37 逐位相同。512 个实体的 600 步预测在平面上从 195 ms 降到 114 ms，三维从 373 ms 降到 265 ms（`tools/perf/gravity-0380.ts`）。
+
+引力默认仍逐对计算（`activeGravity: 'pairs'`），开销随实体数平方增长。实体多时可以改用 `activeGravity: {tree: θ}`，实体之间的力取自 Barnes–Hut 八叉树，平面世界视作 z = 0。遍历按格对进行（Appel 1985；Dehnen 2000）：
+
+- 两个格互相满足 `passiveGravity: {tree}` 的开格条件时，各自的天体用对方的质心作点质量。
+- 否则拆开边长较大的格。两片叶子（最多 16 个天体）之间逐对精确计算，每对只算一次。
+- `{tree: 0}` 打开所有格，与逐对求和只差舍入。
+- 在 `passiveGravity: 'full'` 下树包含全部活着的天体；其他模式下树只含实体，实体与被动体之间仍精确计算，被动体之间按 `passiveGravity`。
+
+误差界（舍入之前）：一个被接受的格对一个天体造成的加速度误差不超过
+
+  3 G B₂ / ((d − b_max)² + ε²)²
+
+B₂ = Σ mₖ|sₖ|² 是格内质量对质心的二阶矩，b_max 是格内最远天体到质心的距离，d 是天体到质心的距离，ε 是 `softening`。一个天体的误差不超过它被接受的各格之和。推导：围绕质心展开时一阶项为零，误差是二阶泰勒余项。Plummer 势 1/√(|u|² + ε²) 是 R⁴ 中的 1/|X|，由勒让德生成函数，其三阶方向导数不超过 6/|X|⁴，对称三线性形式的范数等于单个单位向量上的最大值（Banach 1938）。ε = 0 且 b ≪ d 时界的首项是 Salmon 与 Warren（1994）的四极项 3GMb²/d⁴。
+
+`collisionAccelerations(bodies, options)` 返回一次 `advanceCollisions` 在步首使用的加速度，带树时还有每个天体的界 `bound`。在 `gravity-0380` 的场景中，实测误差最多到界的 0.64 倍。力是单侧的，动量每单位时间的漂移不超过 Σ mᵢ boundᵢ。
+
+```ts
+const options = {gravity, softening, activeGravity: {tree: 0.7}}
+const path = predictTrajectory(bodies, id, dt, 600, options)
+const {ax, ay, bound} = collisionAccelerations(bodies, options) // |a − a_exact| ≤ bound，另加舍入
+```
+
+树的收益取决于实体数（600 步预测，与本版逐对求和相比）：128 个时树慢约 20%。512 个时，平面 θ = 0.5 / 0.7 / 1 快 1.09 / 1.24 / 1.40 倍，三维只有 θ = 0.7 / 1 才快（1.09 / 1.32 倍）。2048 个时平面快 2.8 / 3.7 / 4.4 倍，三维快 1.6 / 2.0 / 2.8 倍。同一场景的力的相对误差中位数在 θ = 0.5 时约 10⁻³。力几乎抵消的天体相对误差可以大得多，所以要看 `bound`，不要只看相对误差。
 
 `createCollisionStepper` 在两次推进之间保留世界，`run(seconds, options)` 按子步推进整段时间。`watch` 监视成对天体的距离，默认在第一个结束于阈值内的子步后停下。一直待在阈值内的天体（例如洛希极限内的卫星）用 `watch.inside`：每个子步结束后把阈值内的所有对和子步长度交给回调，回调返回 `true` 才停，宿主可以在回调里逐子步累计潮汐损伤。`call: 'every'` 让回调在每个子步都被调用。把一段时间切成多次运行时，把上一次的 `clock` 作为下一次的 `from`，各次运行共用一个时钟，子步与每次只推进一个子步逐位相同。
 
@@ -222,19 +247,21 @@ clock = run.stopped === 'done' ? seconds : run.clock!
 
 <!-- exports:start -->
 
-<details><summary>展开 31 个导出名称</summary>
+<details><summary>展开 33 个导出名称</summary>
 
 **运行时**
 
-`advanceCollisions`、`circularLaunch`、`createCollisionStepper`、`debrisShares`、`disruptionOutcome`、`largestRemnantFraction`、`orbitalField`、`orbitalField3`、`predictTrajectories`、`predictTrajectory`
+`advanceCollisions`、`circularLaunch`、`collisionAccelerations`、`createCollisionStepper`、`debrisShares`、`disruptionOutcome`、`largestRemnantFraction`、`orbitalField`、`orbitalField3`、`predictTrajectories`
+
+`predictTrajectory`
 
 **仅类型**
 
-`CollisionBodyPatch`、`CollisionCycle`、`CollisionOptions`、`CollisionRun`、`CollisionRunEvent`、`CollisionRunOptions`、`CollisionStep`、`CollisionStepper`、`CollisionStepperOptions`、`CollisionSyncOptions`
+`CollisionAccelerations`、`CollisionBodyPatch`、`CollisionCycle`、`CollisionOptions`、`CollisionRun`、`CollisionRunEvent`、`CollisionRunOptions`、`CollisionStep`、`CollisionStepper`、`CollisionStepperOptions`
 
-`CollisionWatch`、`CollisionWatchHit`、`DisruptionOptions`、`DisruptionOutcome`、`DisruptionRegime`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`PassiveGravityRange`、`PassiveMergeRules`
+`CollisionSyncOptions`、`CollisionWatch`、`CollisionWatchHit`、`DisruptionOptions`、`DisruptionOutcome`、`DisruptionRegime`、`OrbitalBody`、`OrbitalImpact`、`OrbitalImpactKind`、`PassiveGravityRange`
 
-`TrajectoryPrediction`
+`PassiveMergeRules`、`TrajectoryPrediction`
 
 </details>
 

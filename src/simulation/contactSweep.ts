@@ -3,4 +3,7 @@
 // 32 solids the sweep does not pay for itself. `square`: `separate` passes over a pair whose squared distance
 // exceeds R² without the `Math.hypot` that would only confirm it. Internal: not exported by any entry point. Tests set
 // `min` to 2 and Infinity, and `square` to false, to compare the paths bit for bit.
+// 0.38: from `min` solids on, `separate` first sweeps the solids along x for a pair its first pass would move, and
+// returns at once when there is none (the usual case, since contacts are solved inside the drift); only then does the
+// pass over every pair run, unchanged. `min: Infinity` turns this off too.
 export const contactSweep = {min: 32, square: true}
