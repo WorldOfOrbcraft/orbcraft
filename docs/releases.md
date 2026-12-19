@@ -4,6 +4,17 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.33.0
+
+草稿，尚未发布。
+
+- **视图与性能**：逐行逆投影扩展到卫星投影和所有 `defineInterruptedProjection` 分瓣布局，包括分瓣古德等积、博格斯、正弦和摩尔威德，也包括页面自定义的布局。结果与逐像素 `invert` 逐位相同，扫描输出逐字节一致。
+  - 平移帧（448×280 与 672×378 栅格，无缓存）对比逐像素路径：卫星快 1.8–3.8 倍，分瓣古德快 3.8–5.8 倍，博格斯快 7.7–11.3 倍，正弦快 3.8–4.9 倍，摩尔威德快 5.8–8.8 倍（比 0.32 的逐行路径快 1.2–2.2 倍）。用 d3 原始投影自定义的布局逐像素调用 d3 原式，也快 2.1–3.3 倍。正射与 0.32 的差别在测量噪声内。数据来自 `tools/perf/view-rows-0330.ts`。
+  - 分瓣地图的瓣间缝隙中，离两侧接缝都在 1 px 以上的像素必然被 `invertPoint` 拒绝，扫描直接跳过，不再逐个反算。
+  - `ProjectionDefinition` 新增可选字段 `interrupted`（`InterruptedLayout`：原始投影、弧度瓣、是否伪圆柱、`RawRows`）。`/projections` 导出 `InterruptedLayout` 和 `RawRows` 类型。库内的正弦、摩尔威德、古德和博格斯原始投影带有逐行算术。博格斯改用库内的逐步复刻，与 d3 的 `geoBoggsRaw` 逐位相同。没有声明伪圆柱的布局只有逐行逆投影，没有扫描计划。
+- **站点工具**：`./site` 导出 `settledScreenshot` 和 `SmokeSettle`，站点自己的检查或流程截图时可以沿用 `runSmoke` 的稳定等待。
+- **工具**：新增 `check:guides` 脚本，用于在 `build:lib` 之后对照构建产物核对指南。`tools/release.ts` 的门禁在 `build:lib` 之后运行它。指南已与 0.33 的构建产物对齐：根入口、`/projections`、`/site` 的清单改为可再生；补上 0.32 漏掉的 `./physics/tide`、`./physics/radiative-cooling`、`./physics/shock-plume` 条目和索引链接；`./physics`、`./gpu`、动力学指南中 0.32 的陈旧清单已重新生成。
+
 ### 0.32.0
 
 三条工作线在 `next` 上从 0.31.0 合并（sim、gpu、view/tools），来源是 Doomsday 接入 0.31 时提出的库需求和上一轮的遗留项。新选项默认关闭，不传时与 0.31.0 的输出一致，例外见下文的 `align` 和 `cycle.state`。
