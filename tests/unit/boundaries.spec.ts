@@ -7,7 +7,7 @@ const files = (dir: string) => readdirSync(join(src, dir), {recursive: true, enc
 function imports(dir: string) {
   const found = new Set<string>()
   for (const name of files(dir)) {
-    const depth = name.split(/[\/]/).length
+    const depth = name.split(/[\\/]/).length
     for (const [, path] of readFileSync(join(src, dir, name), 'utf8').matchAll(/from '([^']+)'/g)) {
       const up = path.match(/^(?:\.\.\/)+/)!?.[0].length / 3
       found.add(up === depth ? path.slice(up * 3).split('/')[0] : path.startsWith('.') ? dir : path.split('/')[0])

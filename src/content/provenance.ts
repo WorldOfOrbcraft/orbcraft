@@ -1,4 +1,4 @@
-import type {PackProblem} from './pack'
+import type {PackProblem} from './packCheck'
 import {relabelDefinition, type ContentRegistry, type LocatorKindDefinition, type PlacementBasisDefinition, type PlacementPrecisionDefinition} from './registry'
 import type {CitationLocator, CitationLocatorInput, ContentPack, LocalizedText, PackTextPolicy} from './types'
 

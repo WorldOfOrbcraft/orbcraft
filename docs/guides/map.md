@@ -398,6 +398,8 @@ const line = geodesicLine(wgs84, [[0, 0], [10, 20]], {step: 25_000})
 
 0.35 起目录按 id 查找、读取和加载的函数都在这里。列表是页面自己的（`[equalEarthChoice, mollweideChoice, …]`），所以页面只带它点名的加载器。`findProjectionChoice(list, id)` 返回列表中的选项或 undefined；`readProjectionChoice(list, value, fallback?)` 读 URL 或存储里的值，找不到就取回退 id 的选项（默认列表第一项），列表为空或回退不在列表里时抛 RangeError；`loadProjectionChoice(list, id)` 对 `createProjection` 已认识的地图（核心地图或已注册的）立即完成，对列表里的加载其模块，对既不在列表也未注册的 id 拒绝。
 
+0.37.0 起，每个选项单独成一个模块（名称取自 `core/names/<id>`，同样每个投影一个模块）。`projectionChoices`、菜单分组（`projectionGroups`、`groupProjectionChoices`）以及查找函数各在不同的模块里，这个入口只负责汇总，导出名不变。打包器把一个模块整体放进一个块，块里包含所有页面用到的该模块语句。此前，如果地图路由点名了四个选项，而后来的块读取 `projectionNames` 或 `projectionChoices`，79 个名称都会落到路由上。evo-neon 的地图路由因此比站点自写的表多 3.0 KiB gzip，现在多 0.5 KiB，多出的是四个名称和查找函数。测量工具是 `bun tools/perf/catalog-0370.ts [packageRoot]`。
+
 ```ts
 import {equalEarthChoice, mollweideChoice, readProjectionChoice, loadProjectionChoice} from '@dajiaohuang/orbcraft/projections/catalog'
 
