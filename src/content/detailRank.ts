@@ -1,0 +1,249 @@
+import {SegmentGrid, VertexTable} from './kernel'
+import {pointInFlatRing, segmentDistance2} from '../geometry/planar'
+import type {RegionTopology} from './topology'
+
+// The ranking core of levels of detail (./simplify), without the regions kernel (0.38): ./simplify ranks with the
+// kernel's significance, the painters of /overlays and /raster with its TypeScript port (./significance).
+
+export interface DetailLevels {
+  /** Tolerance of each level in frame units, ascending. Level 0 is the source, with tolerance 0. */
+  tolerances: number[]
+  /** For each arc and point, the coarsest level that still keeps the point. Levels nest: a point kept at a level is kept at every finer one. */
+  ranks: Uint8Array[]
+  /** Points kept at each level, and the chords that were given points back to keep the partition valid. */
+  stats: {level: number; tolerance: number; points: number; repairs: number}[]
+}
+
+// Segment buffers of one detection pass, reused between passes.
+let coords = new Float64Array(0), segArc = new Int32Array(0), segI = new Int32Array(0), segJ = new Int32Array(0)
+let segU = new Int32Array(0), segV = new Int32Array(0), vertexNext = new Int32Array(0), hit = new Uint8Array(0), segTop = new Float64Array(0)
+function reserve(count: number) {
+  if (count <= segArc.length) return
+  const size = Math.max(count, segArc.length * 2, 1024)
+  coords = new Float64Array(size * 4); segArc = new Int32Array(size); segI = new Int32Array(size); segJ = new Int32Array(size)
+  segU = new Int32Array(size); segV = new Int32Array(size); vertexNext = new Int32Array(2*size); hit = new Uint8Array(size); segTop = new Float64Array(size)
+}
+/** Do two segments of the pass cross, touch or overlap? Segments that share a vertex may only meet there. */
+function clash(s: number, t: number, touch2: number, touch: number): boolean {
+  const ax = coords[s * 4], ay = coords[s * 4 + 1], bx = coords[s * 4 + 2], by = coords[s * 4 + 3]
+  const cx = coords[t * 4], cy = coords[t * 4 + 1], dx = coords[t * 4 + 2], dy = coords[t * 4 + 3]
+  const us = segU[s], vs = segV[s], ut = segU[t], vt = segV[t]
+  const startShared = us === ut || us === vt, endShared = vs === ut || vs === vt
+  if (startShared && endShared) return true
+  if (startShared || endShared) {
+    // The shared point, then the other end of each segment: a clash is one lying along the other.
+    const ox = startShared ? ax : bx, oy = startShared ? ay : by
+    const px = (startShared ? bx : ax) - ox, py = (startShared ? by : ay) - oy
+    const far = (startShared ? us : vs) === ut
+    const qx = (far ? dx : cx) - ox, qy = (far ? dy : cy) - oy
+    if (px * qx + py * qy <= 0) return false
+    const cross = px * qy - py * qx, lp = px * px + py * py, lq = qx * qx + qy * qy
+    return cross * cross <= touch2 * (lp > lq ? lp : lq)
+  }
+  // Most pairs share a spatial bucket but their extents are disjoint.
+  if (Math.max(ax,bx)+touch < Math.min(cx,dx) || Math.max(cx,dx)+touch < Math.min(ax,bx) ||
+      Math.max(ay,by)+touch < Math.min(cy,dy) || Math.max(cy,dy)+touch < Math.min(ay,by)) return false
+  const d1 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d2 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx)
+  const d3 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d4 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax)
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true
+  return segmentDistance2(ax, ay, cx, cy, dx, dy) <= touch2 || segmentDistance2(bx, by, cx, cy, dx, dy) <= touch2
+    || segmentDistance2(cx, cy, ax, ay, bx, by) <= touch2 || segmentDistance2(dx, dy, ax, ay, bx, by) <= touch2
+}
+/**
+ * `rankRegionTopology` of ./simplify with the significance of the points given as a function: the regions kernel
+ * there, its TypeScript port `arcSignificance` (./significance, the same values) in the painters, which rank on
+ * first use and so need not load the kernel (0.38). @internal
+ */
+export function rankTopologyWith(topology: RegionTopology, tolerances: readonly number[], significance: (arcs: readonly Float64Array[]) => Float64Array): DetailLevels {
+  const levels = tolerances.length
+  if (levels > 254) throw new RangeError('at most 254 detail levels')
+  for (let k = 0; k < levels; k++) {
+    if (!(tolerances[k] > 0) || !Number.isFinite(tolerances[k]) || (k > 0 && tolerances[k] <= tolerances[k - 1])) throw new RangeError('tolerances must be positive and ascending')
+  }
+  const arcs = topology.arcs, count = arcs.length
+  const values=significance(arcs)
+  let cursor=0
+  const sig=arcs.map(xy=>values.subarray(cursor,cursor+=xy.length>>1))
+  const ranks = arcs.map(xy => {
+    const rank = new Uint8Array(xy.length >> 1)
+    if (rank.length) rank[0] = rank[rank.length - 1] = levels
+    return rank
+  })
+  // Vertex ids: arc ends that meet share an id, every other point has its own.
+  const table = new VertexTable(topology.tolerance, count)
+  const ends = new Int32Array(count * 2), offset = new Int32Array(count + 1)
+  for (let a = 0; a < count; a++) {
+    const xy = arcs[a]
+    ends[a * 2] = table.add(xy[0], xy[1])
+    ends[a * 2 + 1] = table.add(xy[xy.length - 2], xy[xy.length - 1])
+    offset[a + 1] = offset[a] + (xy.length >> 1)
+  }
+  const own = table.count
+  // Layers that use each arc, as bits.
+  const words = topology.layers.length > 1 ? Math.ceil(topology.layers.length / 32) : 0
+  const member = new Uint32Array(count * words)
+  if (words) topology.layers.forEach((layer, l) => {
+    for (const region of layer.regions) for (const polygon of region.arcs) for (const refs of polygon) for (const ref of refs) member[(ref < 0 ? ~ref : ref) * words + (l >> 5)] |= 1 << (l & 31)
+  })
+  const together = (a: number, b: number) => {
+    if (a === b || !words) return true
+    for (let w = 0; w < words; w++) if (member[a * words + w] & member[b * words + w]) return true
+    return false
+  }
+  const touch = topology.tolerance * 2, touch2 = touch * touch
+  /** How often each arc was given points back at the current level, and whether it was in this round. */
+  const attempts = new Uint8Array(count), repaired = new Uint8Array(count)
+
+  /**
+   * Gives a chord back its most significant points: those within half the distance of the
+   * largest one, then within a quarter and so on each time the arc needs more, finally all.
+   */
+  const restore = (a: number, i: number, j: number, level: number, all: boolean): boolean => {
+    const s = sig[a], rank = ranks[a]
+    let top = 0
+    for (let k = i + 1; k < j; k++) if (s[k] > top) top = s[k]
+    if (top <= 0) return false
+    const threshold = all || attempts[a] >= 4 ? -1 : top / 4 ** (attempts[a] + 1)
+    for (let k = i + 1; k < j; k++) if (s[k] > threshold) rank[k] = level
+    return true
+  }
+  /** Largest significance among the points a chord of the pass replaces: how much detail it can get back. */
+  const topOf = (a: number): number => {
+    let top = segTop[a]
+    if (top < 0) {
+      top = 0
+      const s = sig[segArc[a]]
+      for (let k = segI[a] + 1, j = segJ[a]; k < j; k++) if (s[k] > top) top = s[k]
+      segTop[a] = top
+    }
+    return top
+  }
+  let vertexHead = new Int32Array(0)
+  /** Does a cell hold a vertex that lies between chord `a` and the points it replaces? */
+  const pocketed = (cell: number, a: number, t2: number, x0:number, y0:number, x1:number, y1:number): boolean => {
+    const arc = segArc[a], ax = coords[a * 4], ay = coords[a * 4 + 1], bx = coords[a * 4 + 2], by = coords[a * 4 + 3]
+    for (let entry=vertexHead[cell];entry;entry=vertexNext[entry-1]) {
+        const b=(entry-1)>>>1,side=(entry-1)&1
+        if (b===a) continue
+        const id = side ? segV[b] : segU[b]
+        if (id === segU[a] || id === segV[a]) continue
+        const px = coords[b * 4 + side * 2], py = coords[b * 4 + side * 2 + 1]
+        if (px<x0 || px>x1 || py<y0 || py>y1) continue
+        if (segmentDistance2(px, py, ax, ay, bx, by) > t2 || !together(arc, segArc[b])) continue
+        if (pointInFlatRing(arcs[arc], px, py, segI[a], segJ[a] + 1)) return true
+    }
+    return false
+  }
+  /** Finds chords in conflict at a level and gives them points back until none is left. */
+  const settle = (level: number, tolerance: number): number => {
+    const t2 = tolerance * tolerance
+    let repairs = 0
+    attempts.fill(0)
+    for (let round = 0; ; round++) {
+      let total = 0
+      for (let a = 0; a < count; a++) {
+        const rank = ranks[a]
+        for (let k = 1; k < rank.length; k++) if (rank[k] >= level) total++
+      }
+      reserve(total)
+      let s = 0
+      for (let a = 0; a < count; a++) {
+        const xy = arcs[a], rank = ranks[a], n = rank.length, base = own + offset[a]
+        for (let k = 1, prev = 0; k < n; k++) if (rank[k] >= level) {
+          coords[s * 4] = xy[prev * 2]; coords[s * 4 + 1] = xy[prev * 2 + 1]; coords[s * 4 + 2] = xy[k * 2]; coords[s * 4 + 3] = xy[k * 2 + 1]
+          segArc[s] = a; segI[s] = prev; segJ[s] = k
+          segU[s] = prev === 0 ? ends[a * 2] : base + prev
+          segV[s] = k === n - 1 ? ends[a * 2 + 1] : base + k
+          s++; prev = k
+        }
+      }
+      hit.fill(0, 0, total)
+      segTop.fill(-1, 0, total)
+      // Segments that cross or touch share a cell, and the cell of a vertex lists its segments. The
+      // grid is no wider than that: at a coarse level the tolerance spans many cells, and a grid
+      // padded by it would compare every segment with all the others near it.
+      const grid = new SegmentGrid(coords, total, touch)
+      const {start, items, ny} = grid
+      // A kept vertex belongs to exactly one bucket, even when its
+      // incident segment spans many cells. Zero terminates the list.
+      if (vertexHead.length<start.length) vertexHead=new Int32Array(start.length)
+      else vertexHead.fill(0,0,start.length)
+      for(let b=0;b<total;b++){
+        const sides=segJ[b]===ranks[segArc[b]].length-1?2:1
+        for(let side=0;side<sides;side++){
+          const v=b*2+side,cell=grid.cellOf(coords[2*v],coords[2*v+1])
+          vertexNext[v]=vertexHead[cell]
+          vertexHead[cell]=v+1
+        }
+      }
+      for (let c = 0, cells = start.length - 1; c < cells; c++) {
+        const from = start[c], to = start[c + 1]
+        for (let p = from; p < to; p++) {
+          const a = items[p]
+          for (let q = p + 1; q < to; q++) {
+            const b = items[q]
+            if (hit[a] || hit[b] || !together(segArc[a], segArc[b]) || !clash(a, b, touch2, touch)) continue
+            // The chord that left out more detail gets points back first; the other one may not need any.
+            const ta = topOf(a), tb = topOf(b)
+            if (ta >= tb) hit[a] = 1
+            if (tb >= ta) hit[b] = 1
+          }
+        }
+      }
+      // A vertex between a chord and the points it replaces would end up on the wrong side. Such
+      // a vertex lies within the box of those points, so the cells of that box hold it.
+      for (let a = 0; a < total; a++) {
+        if (hit[a] || segJ[a] - segI[a] < 2) continue
+        const xy = arcs[segArc[a]]
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+        for (let k = segI[a] * 2, end = segJ[a] * 2; k <= end; k += 2) {
+          const x = xy[k], y = xy[k + 1]
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (y < y0) y0 = y
+          if (y > y1) y1 = y
+        }
+        search: for (let c = grid.column(x0), c1 = grid.column(x1), r0 = grid.row(y0), r1 = grid.row(y1); c <= c1; c++) for (let r = r0; r <= r1; r++) {
+          if (pocketed(c * ny + r, a, t2,x0,y0,x1,y1)) {hit[a] = 1; break search}
+        }
+      }
+      let fixed = 0
+      for (let a = 0; a < total; a++) if (hit[a] && restore(segArc[a], segI[a], segJ[a], level, round >= 32)) {fixed++; repaired[segArc[a]] = 1}
+      if (!fixed) break
+      repairs += fixed
+      for (let a = 0; a < count; a++) if (repaired[a]) {repaired[a] = 0; if (attempts[a] < 255) attempts[a]++}
+    }
+    return repairs
+  }
+
+  const stats: DetailLevels['stats'] = []
+  for (let level = levels; level >= 1; level--) {
+    const tolerance = tolerances[level - 1], t2 = tolerance * tolerance
+    let changed=level===levels
+    for (let a = 0; a < count; a++) {
+      const s = sig[a], rank = ranks[a]
+      for (let k = 1; k < rank.length - 1; k++) if (!rank[k] && s[k] > t2) {rank[k] = level; changed=true}
+    }
+    // Same chords as the preceding, coarser level: crossings do not
+    // change and the distance test for pocket candidates only narrows.
+    if (!changed) {
+      stats.push({level,tolerance,points:stats[stats.length-1].points,repairs:0})
+      continue
+    }
+    const repairs = settle(level, tolerance)
+    let points = 0
+    for (let a = 0; a < count; a++) {
+      const rank = ranks[a]
+      for (let k = 0; k < rank.length; k++) if (rank[k] >= level) points++
+    }
+    stats.push({level, tolerance, points, repairs})
+  }
+  return {tolerances: [0, ...tolerances], ranks, stats: stats.reverse()}
+}
+
+/** The coarsest level whose tolerance does not exceed `tolerance` (frame units); 0 is the source. */
+export function detailLevelFor(detail: Pick<DetailLevels, 'tolerances'>, tolerance: number): number {
+  let level = 0
+  while (level + 1 < detail.tolerances.length && detail.tolerances[level + 1] <= tolerance) level++
+  return level
+}

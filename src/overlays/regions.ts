@@ -1,7 +1,8 @@
 import {geoPath, type GeoProjection} from 'd3-geo'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {Region, RegionLayer} from '../content/types'
-import {detailLevelFor, rankRegionTopology, type DetailLevels} from '../content/simplify'
+import {detailLevelFor, rankTopologyWith, type DetailLevels} from '../content/detailRank'
+import {arcSignificance} from '../content/significance'
 import {regionIndexOf, regionLabelPoint} from '../content/spatial'
 import {buildRegionTopology, regionDepths, topologyGeometry, type RegionInfo, type RegionTopology, type TopologyRegion} from '../content/topology'
 import {capInView, capOfLine, capOfPolygons, capState, chordFree, lineChordFree, seamHeld, sphereView, thinFramed, thinPolygons, unitsOf, type Cap, type SphereView} from './caps'
@@ -457,7 +458,8 @@ function rankingOf(topology: RegionTopology, tolerances: readonly number[]): Det
   if (!known) rankings.set(topology, known = new Map())
   const key = tolerances.join(',')
   let detail = known.get(key)
-  if (!detail) known.set(key, detail = rankRegionTopology(topology, tolerances))
+  // 0.38: the TypeScript significance, the values of the regions kernel, so the painter does not load the kernel.
+  if (!detail) known.set(key, detail = rankTopologyWith(topology, tolerances, arcSignificance))
   return detail
 }
 
