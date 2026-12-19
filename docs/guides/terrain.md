@@ -506,6 +506,8 @@ React 页面用 [`PaleoButton`](ui.md#react-map-ui)，它在点击后才导入�
 
 在 Worker 中绘制区域底图。高频悬停和选中状态可由主线程叠加。
 
+0.38 起，按容差排序细节层级不再带入区域 WASM，Worker 脚本 gzip 从 46.4 kB 降到 32.5 kB，画出的帧不变（见 `createRegionPainter`）。
+
 `serveRegionRaster(options?: RegionRasterOptions, scope?: RasterScope): void`
 
 **运行时**
