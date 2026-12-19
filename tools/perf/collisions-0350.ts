@@ -19,8 +19,8 @@ const previousRoot = args.find(a => !a.startsWith('--') && !/^\d+$/.test(a))
 const current: Api = await import('../../src/simulation/collisions')
 const previous: Api | undefined = previousRoot ? await import(join(process.cwd(), previousRoot, 'simulation/collisions.ts')) : undefined
 const options = {gravity: 800000, seed: 1}, dt = 1 / 120
-// The stepper runs without shatters: with splitSpeed 75 its fragments shatter one another and the count grows without
-// bound (8 bodies become 32000 within 70 steps, in 0.34 as now).
+// The stepper runs without shatters so the numbers stay comparable with 0.34/0.35, where fragments shattered one another
+// without bound (8 bodies became 32000 within 70 steps); 0.36 bounds this with minFragmentMass.
 const bounce = {...options, splitSpeed: Infinity}
 
 function scene(count: number, seed: number, width: number, height: number, scale: number, depth = 0): Body[] {
