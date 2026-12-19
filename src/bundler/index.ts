@@ -25,6 +25,7 @@ export {compressStored, storeCompressed, type StoreCompressedOptions, type Store
 export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadData, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
 import {isSplitPart, PART, QUERY, splitSource} from './splitId'
 export {orbcraftModules, type OrbcraftModules, type OrbcraftModulesOptions, type OrbcraftSelection} from './closure'
+export {orbcraftImports, type OrbcraftImports, type OrbcraftImportsOptions} from './imports'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 
 export interface SplitModulesOptions {

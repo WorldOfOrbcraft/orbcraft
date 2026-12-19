@@ -1,4 +1,5 @@
 import type {OrbitalBody} from './collisions'
+import {contactSweep} from './contactSweep'
 
 /** Position and velocity of a centre of mass. Missing depth components are zero. */
 export type MassState = Pick<OrbitalBody,'mass'|'x'|'y'|'vx'|'vy'|'z'|'vz'>
@@ -173,13 +174,24 @@ export interface StepLimitArrays {
  * docs/sim-0310.md §1). `slots` lists the bodies in order; `passive` (indexed by slot, or null) skips the pairs in
  * which both are passive. The screen and the exact pair expressions are those of orbitalStepLimit, so the result equals
  * orbitalStepLimit of the same bodies (with `passiveIds` naming the passive slots when `passive` is given), bit for
- * bit. Inputs are trusted (no validation); no allocation.
+ * bit. Inputs are trusted (no validation).
+ *
+ * 0.39: from `contactSweep.cells` slots on, the pairs come from `cellLimit` instead of the loop over every pair: the
+ * result is the minimum of terms that do not depend on the order of the pairs, and only pairs that can lower it are
+ * left out, so it is the same, bit for bit (tests/unit/collisions-0390.spec.ts).
  * @internal
  */
 export function stepLimitSlots(a:StepLimitArrays,slots:ArrayLike<number>,count:number,passive:ArrayLike<number>|null,
     gravity:number,softening:number,limit:number) {
   checkLimit(gravity,softening,limit)
   if(!gravity||limit===0)return limit
+  if(count>=contactSweep.cells){
+    const found=cellLimit(a,slots,count,passive,gravity,softening,limit)
+    if(found!==-1){
+      if(!(found>0))throw new RangeError('Orbital step exceeds numeric range')
+      return found
+    }
+  }
   const {x,y,z,vx,vy,vz,m,r}=a,soft2=softening*softening,margin=1+1e-6
   let dt=limit
   for(let p=0;p<count;p++){
@@ -214,5 +226,123 @@ function pairLimitAt(s:StepLimitArrays,i:number,j:number,gravity:number,softenin
   dt=Math.min(dt,.04*softRadius*Math.sqrt(softRadius/(gravity*(m[i]+m[j]))))
   const closing=-(x*(VX[j]-VX[i])+y*(VY[j]-VY[i])+z*((VZ?VZ[j]:0)-(VZ?VZ[i]:0)))
   if(closing>0&&separation>touch)dt=Math.min(dt,.35*radius*separation/closing)
+  return dt
+}
+
+// Scratch of cellLimit, grown on demand (one call runs at a time).
+let cellPosition=new Int32Array(0),cellHeavy=new Uint8Array(0),cellLight=new Int32Array(0),cellOf=new Int32Array(0)
+let cellStart=new Int32Array(0),cellItem=new Int32Array(0)
+
+/** The screen and the exact pair terms of the loop in stepLimitSlots for slots i and j, i first in slot order when
+ * `first`: min(dt, the pair's terms), or dt when the screen shows the pair cannot lower it. */
+function screenPair(a:StepLimitArrays,i:number,j:number,first:boolean,gravity:number,softening:number,soft2:number,dt:number) {
+  const {x,y,z,vx,vy,vz,m,r}=a,margin=1+1e-6
+  const dx=x[j]-x[i],dy=y[j]-y[i],dz=(z?z[j]:0)-(z?z[i]:0)
+  const d2=dx*dx+dy*dy+dz*dz,touch=r[i]+r[j],touch2=touch*touch
+  const s2=(d2>touch2?d2:touch2)+soft2,k0=dt/.04,k=k0*k0*gravity*(m[i]+m[j]),kk=k*k,s6=s2*s2*s2
+  let near=s6<=kk*margin||!(d2<Infinity&&s6<Infinity&&kk>1e-290&&kk<Infinity)
+  if(!near){
+    const closing=-(dx*(vx[j]-vx[i])+dy*(vy[j]-vy[i])+dz*((vz?vz[j]:0)-(vz?vz[i]:0)))
+    near=closing>0&&d2*margin>touch2&&.35*d2<=dt*closing*margin
+  }
+  return near?first?pairLimitAt(a,i,j,gravity,softening,dt):pairLimitAt(a,j,i,gravity,softening,dt):dt
+}
+
+/**
+ * stepLimitSlots by cells (0.39): the minimum over the same pairs, less pairs whose terms cannot be below it. -1 when
+ * the scene is outside what the bounds below cover (a non-finite value, a mass that is not positive, an extent or a
+ * cut-off that overflows); the caller then runs the loop.
+ *
+ * A pair's gravitational term .04 s^1.5 / √(G (m_i + m_j)) has s ≥ d, its approach term .35 d² / closing (only while
+ * d > r_i + r_j) has closing ≤ d |v_i − v_j|. Below dt they need d³ < (dt / .04)² G (m_i + m_j) or d < dt |v_i − v_j| / .35.
+ * Bodies heavier than 8 times the mean mass (a star among planets) are tested against every slot. Among the others,
+ * with m_L the largest mass and |v − c| ≤ V (c the middle of their velocity box), a pair can lower dt only within
+ * C = max(∛((dt / .04)² 2 G m_L), 2 V dt / .35), taken 1.001 times larger against rounding; they go into cells of at
+ * least C (fewer than 2 per body), and each body is tested against the 3^dims cells around its own.
+ */
+function cellLimit(a:StepLimitArrays,slots:ArrayLike<number>,count:number,passive:ArrayLike<number>|null,gravity:number,softening:number,limit:number) {
+  const {x,y,z,vx,vy,vz,m,r}=a,soft2=softening*softening
+  let top=0,total=0,lightest=Infinity
+  for(let p=0;p<count;p++){
+    const i=slots[p]
+    if(!(Number.isFinite(x[i]+y[i]+(z?z[i]:0)+vx[i]+vy[i]+(vz?vz[i]:0)+r[i])&&r[i]>=0&&m[i]>0&&m[i]<Infinity))return -1
+    if(i>top)top=i
+    total+=m[i]
+    if(m[i]<lightest)lightest=m[i]
+  }
+  const heavy=8*(total/count)
+  if(!(gravity*lightest>0&&gravity*2*total<Infinity))return -1
+  if(cellPosition.length<=top){cellPosition=new Int32Array(2*top+2);cellHeavy=new Uint8Array(2*top+2)}
+  if(cellLight.length<count){cellLight=new Int32Array(2*count);cellOf=new Int32Array(2*count);cellItem=new Int32Array(2*count)}
+  const position=cellPosition,isHeavy=cellHeavy,light=cellLight
+  let lights=0
+  for(let p=0;p<count;p++){const i=slots[p];position[i]=p;isHeavy[i]=m[i]>heavy?1:0;if(!isHeavy[i])light[lights++]=i}
+  let dt=limit
+  // Heavy bodies against every slot; a pair of two heavy bodies once, from the earlier.
+  if(lights<count)for(let p=0;p<count;p++){
+    const i=slots[p]
+    if(!isHeavy[i])continue
+    const quiet=!!(passive&&passive[i])
+    for(let q=0;q<count;q++){
+      const j=slots[q]
+      if(q===p||(isHeavy[j]&&q<p)||(quiet&&passive![j]))continue
+      dt=screenPair(a,i,j,p<q,gravity,softening,soft2,dt)
+    }
+  }
+  if(lights<2)return dt
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity
+  let u0=Infinity,u1=-Infinity,w0=Infinity,w1=-Infinity,q0=Infinity,q1=-Infinity,mass=0
+  for(let k=0;k<lights;k++){
+    const i=light[k],zi=z?z[i]:0,qi=vz?vz[i]:0
+    if(x[i]<x0)x0=x[i];if(x[i]>x1)x1=x[i];if(y[i]<y0)y0=y[i];if(y[i]>y1)y1=y[i];if(zi<z0)z0=zi;if(zi>z1)z1=zi
+    if(vx[i]<u0)u0=vx[i];if(vx[i]>u1)u1=vx[i];if(vy[i]<w0)w0=vy[i];if(vy[i]>w1)w1=vy[i];if(qi<q0)q0=qi;if(qi>q1)q1=qi
+    if(m[i]>mass)mass=m[i]
+  }
+  const cu=(u0+u1)/2,cw=(w0+w1)/2,cq=(q0+q1)/2
+  let speed=0
+  for(let k=0;k<lights;k++){
+    const i=light[k],s=Math.hypot(vx[i]-cu,vy[i]-cw,(vz?vz[i]:0)-cq)
+    if(s>speed)speed=s
+  }
+  const k0=dt/.04,reach=1.001*Math.max(Math.cbrt(k0*k0*2*gravity*mass),2*speed*dt/.35)
+  const ex=x1-x0,ey=y1-y0,ez=z1-z0
+  if(!(reach<Infinity&&ex<Infinity&&ey<Infinity&&ez<Infinity))return -1
+  // Cells of at least `reach`, doubled until there are fewer than 2 per body.
+  let side=Math.max(reach,Math.max(ex,ey,ez)/(2*lights),1e-300),nx=0,ny=0,nz=0
+  for(;;){
+    nx=Math.floor(ex/side)+1;ny=Math.floor(ey/side)+1;nz=z?Math.floor(ez/side)+1:1
+    if(nx*ny*nz<=2*lights+8)break
+    side*=2
+  }
+  const cells=nx*ny*nz
+  if(cellStart.length<cells+1)cellStart=new Int32Array(2*cells+2)
+  const start=cellStart,item=cellItem,of=cellOf
+  start.fill(0,0,cells+1)
+  for(let k=0;k<lights;k++){
+    const i=light[k]
+    const cx=Math.min(nx-1,Math.floor((x[i]-x0)/side)),cy=Math.min(ny-1,Math.floor((y[i]-y0)/side)),cz=z?Math.min(nz-1,Math.floor((z[i]-z0)/side)):0
+    of[k]=(cz*ny+cy)*nx+cx
+    start[of[k]+1]++
+  }
+  for(let c=0;c<cells;c++)start[c+1]+=start[c]
+  for(let k=0;k<lights;k++)item[start[of[k]]++]=k
+  for(let c=cells;c>0;c--)start[c]=start[c-1]
+  start[0]=0
+  for(let k=0;k<lights;k++){
+    const i=light[k]
+    if(passive&&passive[i])continue
+    const c=of[k],cx=c%nx,cy=Math.floor(c/nx)%ny,cz=Math.floor(c/(nx*ny)),p=position[i]
+    for(let gz=cz>0?cz-1:0;gz<=cz+1&&gz<nz;gz++)for(let gy=cy>0?cy-1:0;gy<=cy+1&&gy<ny;gy++){
+      const row=(gz*ny+gy)*nx
+      for(let e=start[row+(cx>0?cx-1:0)],end=start[row+(cx+1<nx?cx+2:cx+1)];e<end;e++){
+        const other=item[e]
+        if(other===k)continue
+        const j=light[other],q=position[j]
+        // A pair of two non-passive bodies once, from the earlier; a passive body only from the non-passive one.
+        if(q<p&&!(passive&&passive[j]))continue
+        dt=screenPair(a,i,j,p<q,gravity,softening,soft2,dt)
+      }
+    }
+  }
   return dt
 }

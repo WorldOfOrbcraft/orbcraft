@@ -2,6 +2,7 @@ import {existsSync, readFileSync, realpathSync} from 'node:fs'
 import {dirname, join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {splitSource} from './splitId'
+import {fromImports} from './imports'
 
 // 0.35.0 (evo-neon and homo `vite.config.ts`): a chunk group of a site that names the library's built files
 // (`dist/adapters.js`, `dist/core/projection.js`, `core/(projection|projectionIds|angles|types)\.js`). A built file of
@@ -157,8 +158,12 @@ function shapeOf(code: string): ModuleShape {
  * `import()` is not followed unless `dynamic` is set, so what an entry loads on demand stays out of the group. A part
  * `splitModules()` made of a library file counts as that file. A file the library imports from `node_modules` (d3) is
  * not in the set, nor is a name an entry re-exports from one: name it in the group beside this one.
- * @throws RangeError for a subpath the package does not export, or a name its entry does not export; Error when the
- * package or an entry's file is not found
+ *
+ * 0.39.0: `orbcraftImports()` reads the selection from the site's sources, so a name the site starts to import joins
+ * the group at the next build (`orbcraftModules(orbcraftImports(['src'], {subpaths: ['.']}), {imports: false})`).
+ * @throws RangeError for a subpath the package does not export, or a name its entry does not export (except in a
+ * selection orbcraftImports() made, where such a name is a type and is skipped); Error when the package or an entry's
+ * file is not found
  */
 export function orbcraftModules(selection: OrbcraftSelection, options: OrbcraftModulesOptions = {}): OrbcraftModules {
   const root = options.root ?? findRoot(options.cwd ?? process.cwd())
@@ -197,9 +202,15 @@ export function orbcraftModules(selection: OrbcraftSelection, options: OrbcraftM
     return Object.entries(chosen as Record<string, true | readonly string[]>).flatMap(([subpath, names]) => {
       const entry = resolve(root, entryFile(exports, subpath))
       if (names === true) return [entry]
+      // 0.39: a name of an orbcraftImports() selection that the built entry does not export is a type (imported
+      // without `type`), which has no build file.
+      const lenient = fromImports(chosen as object)
       return names.flatMap(name => {
         const found = definition(entry, name)
-        if (found === undefined) throw new RangeError(`${OWNER}${subpath.slice(1)} does not export ${name}`)
+        if (found === undefined) {
+          if (lenient) return []
+          throw new RangeError(`${OWNER}${subpath.slice(1)} does not export ${name}`)
+        }
         return found === null ? [] : [found]
       })
     })
