@@ -25,6 +25,20 @@ console.log(median(frames))
 
 打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。
 
+<a id="perf-baseline"></a>
+
+### 库基准基线的刷新（库内开发，0.44）
+
+`artifacts/perf/baseline.jsonl` 每行是 `tools/perf/library.ts` 一项的中位耗时和结果哈希。`bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl` 在同一平台上发现哈希不同就失败。耗时只作参考，超过基线 4 倍（`ORBCRAFT_PERF_TOLERANCE`）时打印警告，不判失败。基线只用来记录新的耗时，结果必须与原来相同。刷新步骤如下：
+
+1. 在要记录的提交上运行 `bun run build:lib`。`library.ts` 通过包名读 `dist`，旧构建会测到旧代码。
+2. 运行 `bun tools/perf/refresh-baseline.ts --runs 3`。它在 3 个新进程里各跑一遍 `library.ts`，每项取 3 个中位数的中位数，再打印新旧耗时对照表。
+3. 若某次运行缺行、多行、换了平台或哈希与基线不同，脚本列出问题并以 1 退出，不写文件。这时先查结果为什么变了。确属有意的结果变化应单独提交并说明，不能借刷新耗时一并带入。
+4. 全部一致时加 `--write` 重跑，写回同样的 62 行，顺序不变，只更新 `medianMs` 和运行环境字段。
+5. 提交前用 `git diff artifacts/perf/baseline.jsonl` 确认每行只有耗时变了。提交说明写明机器、负载和构建所在的提交。
+
+0.44 按此流程把 0.29 留下的耗时换成了 0.43 代码的耗时（本轮改动的 hydrology 和 sphereGrid 不在这 62 项里）。62 行的哈希均未变。变化大的有：建搜索索引 296 → 92 ms，1000 次查询 114 → 25 ms，时间索引 61 → 12.6 ms，解码 int16 网格 1.0 → 0.15 ms。“五种投影下平移缩放相机”从 1.2 变为 2.3 ms，“从配方重放细分”从 2.8 变为 4.1 ms，这两项的哈希都与基线一致。测量机器是一台负载不稳定的 Windows 机器，耗时只能作同机对照。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
