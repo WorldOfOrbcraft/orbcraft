@@ -26,9 +26,11 @@ console.log(Object.keys(registry))
 
 定义内容包、实体、声明和来源，构建注册表并校验引用。此入口还提供区域拓扑和编解码。
 
+细化（`refineRegionLayer`、`refineRegionLayers`、`refineLine`、`refineSegment`）每一步的最大位移默认是 6 × `maxSegment`，单位与框架相同。0.35.0 起可以改用 `maxDeviationFraction` 按 `maxSegment` 的倍数给出，同一配方换到另一种单位的平面时形状不变。`maxDeviation` 和 `maxDeviationFraction` 只能给一个，`maxDeviationOf(options)` 返回实际使用的单位值，配方里记录的也是这个值。环的嵌套（`nestRings`、`linkDirectedEdges`）属于平面几何，实现在 `src/geometry/nestRings.ts`，此入口照旧导出。
+
 `localeNumber(value: number, locale: string): string`
 
-<details><summary>展开 420 个导出名称</summary>
+<details><summary>展开 421 个导出名称</summary>
 
 **运行时**
 
@@ -58,7 +60,7 @@ console.log(Object.keys(registry))
 
 `LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`、`legProgress`、`legTimeIndex`
 
-`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`localizedOptional`、`makeRef`、`measureKey`、`measureValue`
+`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`localizedOptional`、`makeRef`、`maxDeviationOf`、`measureKey`、`measureValue`
 
 `mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDING_LABELS`、`NAME_STANDINGS`、`NAME_VERIFICATION_LABELS`、`namesIn`、`nameStandingLabel`、`nameVerificationLabel`、`outlineContentPack`
 

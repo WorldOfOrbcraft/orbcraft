@@ -17,6 +17,14 @@ console.log(median(frames))
 2. 固定视口、DPR、数据版本和相机脚本，用 `orbcraft-phone-perf` 分开测冷启动与热缓存。
 3. 对比前后两份构建时记录浏览器、设备、节流和失败次数。旧版[入口实测](../entry-sizes.md)只用于复现实验。
 
+<a id="module-graph"></a>
+
+### 模块依赖图与入口体积（库内开发）
+
+`bun tools/audit/module-graph.ts` 从 `src` 的源码读出静态导入图，不经打包，去掉只含类型的导入，`import()` 单列为按需加载。它回答三个问题：顶层区域（`core`、`data`、`terrain`、`gpu` 等）之间有没有环（`--cycles`），每个公共子路径经静态导入能到达哪些区域（`--entries`、`--entry=./view`），某个子路径为什么会到达某个模块（`--why=./gpu:src/view`，给出导入链）。`--check` 按文件里的 `AREA_RULES` 检查分层，例如 `core` 与几何层不得到达界面、GPU、模拟或站点代码，`gpu` 不得到达 `view` 和 `overlays`。新增一条分层约束时，在 `AREA_RULES` 里加一行，`tests/unit/module-graph-0350.spec.ts` 会随 `test:unit` 运行它，并要求区域图和文件图都无环。
+
+打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
