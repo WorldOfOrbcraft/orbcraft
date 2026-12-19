@@ -1,4 +1,4 @@
-import {gridKernel} from '../native/grid'
+import {gridKernel, priorityFlood} from '../native/grid'
 import type {MultiPolygon, Polygon, Position} from 'geojson'
 import type {ElevationGrid, ElevationGridView, LonLat, VectorFeature, VectorLayer} from '../core/types'
 import {nestRings} from '../geometry/nestRings'
@@ -70,8 +70,9 @@ export function fillDepressions(grid: ElevationGridView, options: HydrologyOptio
     for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {const i = y * width + x; if (source[i] < source[lowest]) lowest = i}
     seed(lowest, OUTLET.lowest)
   }
-  const result=gridKernel(0,g,[increment],seededValues,outlet)
-  const level=result.subarray(0,n),routing=result.slice(n)
+  // 0.42: filled in place, the copy of the input becoming the routing surface.
+  const routing=seededValues, level=seededValues.slice()
+  priorityFlood(level,routing,routing,outlet,increment,width,columns,height,g.wrap)
   const values = new Float32Array(n), lakeDepthM = new Float32Array(n)
   for (let y = 0; y < height; y++) for (let x = 0; x < columns; x++) {
     const i = y * width + x

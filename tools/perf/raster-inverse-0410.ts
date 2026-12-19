@@ -9,7 +9,8 @@
 // layer). Without KIND the script runs every map, mode and call in child processes, REPEAT times (default 3), and
 // prints the median of the medians.
 import {createProjection} from '../../src/core/projection'
-import {fastInverse, paintSurfaceLayers, visitProjectedPixels} from '../../src/terrain/index'
+import {paintSurfaceLayers, visitProjectedPixels} from '../../src/terrain/index'
+import {fastInverse} from '../../src/terrain/pixelInverse'
 import {register as registerInterruptedMollweide} from '../../src/projections/by-id/interrupted-mollweide'
 import {register as registerHomolosine} from '../../src/projections/by-id/interrupted-homolosine'
 import {register as registerBoggs} from '../../src/projections/by-id/interrupted-boggs'

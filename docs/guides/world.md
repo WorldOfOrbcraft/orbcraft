@@ -127,6 +127,8 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 使用明确的半径、时间和网格参数推算水系、气候或板块位移。标注输出的示意性质。
 
+0.42 起 `illustrativeClimate` 不再加载 WebAssembly：climate 内核换成了 TypeScript 移植，输出与内核逐位相同（`tests/unit/native-ports-0420.spec.ts` 对照 300 组随机场）。只引入它时首屏 gzip 从 19.0 kB 降到 6.7 kB。到海岸的距离（`distanceToSources`）改为逐行扫描，721 × 361 全球网格热身后约 6 ms，此前的移植约 61 ms，内核约 34 ms。整个 `illustrativeClimate` 约 35 ms，0.40 用内核时约 80 ms。`fillDepressions` 的优先队列也重写了，1441 × 721 网格约 67 ms，内核约 81 ms。
+
 `sphereGridGeometry(grid: Pick<ElevationGridView, "width" | "height" | "bounds">, radiusM: number): SphereGridGeometry`
 
 开发版新增[轨道、日食、多体引力、浅水动力、三维环流和球面多次散射](orbits.md)。以下清单包含这些新增项，0.22.0 安装包仍提供原来的 57 项。

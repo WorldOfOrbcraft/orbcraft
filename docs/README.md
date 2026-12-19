@@ -78,7 +78,7 @@
 
 [`./terrain/grid`](guides/terrain.md#terrain-grid) · [`./terrain/martini`](guides/terrain.md#terrain-martini) · [`./terrain`](guides/terrain.md#terrain) · [`./render/worker`](guides/terrain.md#render-worker) · [`./raster`](guides/terrain.md#raster) · [`./raster/worker`](guides/terrain.md#raster-worker) · [`./raster/regions`](guides/terrain.md#raster-regions)
 
-[`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./native`](guides/terrain.md#native)
+[`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./terrain/fast-inverse`](guides/terrain.md#terrain-fast-inverse) · [`./native`](guides/terrain.md#native)
 
 [`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill) · [`./terrain/cell-bathymetry`](guides/terrain.md#terrain-cell-bathymetry)
 

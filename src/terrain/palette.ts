@@ -152,7 +152,7 @@ export interface ElevationPaletteRequest {
    * such as `0.35 + 0.9 × shade`). Colours are clamped to 0–255 after.
    */
   shade?: ElevationGridView | ((longitude: number, latitude: number) => number)
-  /** 0.41: as `TerrainFrame.inverse` — pass `fastInverse` for the approximate pan-frame inverse. */
+  /** 0.41: as `TerrainFrame.inverse` — pass `fastInverse` (`./terrain/fast-inverse`) for the approximate pan-frame inverse. */
   inverse?: PixelInverse
 }
 

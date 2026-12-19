@@ -285,6 +285,10 @@
       "types": "./dist/types/terrain/valueNoise.d.ts",
       "import": "./dist/terrain-value-noise.js"
     },
+    "./terrain/fast-inverse": {
+      "types": "./dist/types/terrain/pixelInverse.d.ts",
+      "import": "./dist/terrain-fast-inverse.js"
+    },
     "./terrain": {
       "types": "./dist/types/terrain/index.d.ts",
       "import": "./dist/terrain.js"
