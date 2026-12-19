@@ -23,22 +23,14 @@
  * or agent to fix; the report names the step and the log file.
  */
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { NAME_RE, PACKAGE, discoverSites, loadSites } from './sites';
 
 const TRAILER = 'Co-authored-by: PohpeDJH <361383054+PohpeDJH@users.noreply.github.com>';
-const PACKAGE = '@dajiaohuang/orbcraft';
-const NAME_RE = /dajiaohuang-orbcraft-([0-9][^"/\\]*?)\.tgz/;
-
-type Config = {
-  root?: string;
-  exclude?: string[];
-  push?: Record<string, string[]>;
-  scripts?: Record<string, string[]>;
-};
 
 type Result = {
   site: string;
@@ -67,9 +59,7 @@ if (!existsSync(tarball) || !newVersion) {
   process.exit(2);
 }
 
-const configPath = arg('config') ?? resolve(import.meta.dir, '../../.local/sites.json');
-const config: Config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {};
-const root = resolve(arg('root') ?? config.root ?? resolve(import.meta.dir, '../../..'));
+const { config, root } = loadSites();
 const jobs = Math.max(1, Number(arg('jobs') ?? 4));
 const defaultScripts = (arg('scripts') ?? 'check,build,test').split(',').filter(Boolean);
 const dryRun = flag('dry-run');
@@ -104,15 +94,7 @@ function git(cwd: string, args: string): string {
 }
 
 function discover(): string[] {
-  const only = arg('sites')?.split(',').filter(Boolean);
-  const names = only ?? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  return names.filter((name) => {
-    if (!only && config.exclude?.includes(name)) return false;
-    const pkg = join(root, name, 'package.json');
-    if (!existsSync(pkg) || !existsSync(join(root, name, '.git'))) return false;
-    const text = readFileSync(pkg, 'utf8');
-    return text.includes(`"${PACKAGE}": "file:`) || text.includes(`"${PACKAGE}": "https://github.com/WorldOfOrbcraft/orbcraft/releases/`);
-  });
+  return discoverSites(root, config, arg('sites')?.split(',').filter(Boolean));
 }
 
 async function upgrade(site: string): Promise<Result> {

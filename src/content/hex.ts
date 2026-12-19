@@ -1,7 +1,4 @@
-import {batch} from '../native/compute'
-import binary from '../native/hexBinary'
 export {hexRoute, hexReach, type HexRouteOptions, type HexRouteResult, type HexReachOptions, type HexReach, type HexReachCell} from './hexRoute'
-const run=/* @__PURE__ */ batch(binary)
 /** Offset coordinates. The shifted columns (q) or rows (r) advance half a cell.
  * Set yUp when row numbers increase downwards in a north-positive plane. */
 export interface Hex { gx: number; gy: number }
@@ -63,6 +60,57 @@ export function hexLattice({offset, size, yUp = false}: HexOptions) {
   return {unit, centre, at, latticeCentre, latticeRing, ring: (h: Hex) => latticeRing(h).map(scale), neighbours, distance}
 }
 
+/**
+ * The multi-source flood of native/compute/hex.rs (0.43: TypeScript, so `./content/hex` no longer carries the 13.5 kB
+ * gzip kernel): every cell within `range` steps of the seeds, nearest first, each claimed by the seed whose wave
+ * reaches it first, in the kernel's order. Cells are keyed by their integer coordinates in an open-addressed table
+ * (the kernel's HashSet), and the queue holds (gx, gy, seed, distance) records. Seeds are distinct safe integers.
+ */
+function flood(range:number,flat:boolean,parity:number,seeds:readonly Hex[],emit:(gx:number,gy:number,source:number,distance:number)=>void) {
+  let size=1024
+  while (size<4*seeds.length) size*=2
+  let keys=new Float64Array(2*size), used=new Uint8Array(size), count=0
+  const slot=(x:number,y:number)=>{
+    // Low and high 32 bits of each coordinate (x - (x | 0) is an exact multiple of 2^32 for a safe integer).
+    const lx=x|0, ly=y|0, hx=(x-lx)/4294967296|0, hy=(y-ly)/4294967296|0
+    let h=Math.imul(lx^Math.imul(hx,0x27d4eb2d),0x9e3779b1)^Math.imul(ly^Math.imul(hy,0x165667b1),0x85ebca6b)
+    h=(h^(h>>>15))&(size-1)
+    while (used[h]&&(keys[2*h]!==x||keys[2*h+1]!==y)) h=(h+1)&(size-1)
+    return h
+  }
+  /** Marks the cell seen; false where it was already. */
+  const insert=(x:number,y:number)=>{
+    let h=slot(x,y)
+    if (used[h]) return false
+    used[h]=1; keys[2*h]=x; keys[2*h+1]=y
+    if (++count*2>size) {
+      const oldKeys=keys, oldUsed=used, oldSize=size
+      size*=2; keys=new Float64Array(2*size); used=new Uint8Array(size)
+      for(let k=0;k<oldSize;k++) if (oldUsed[k]) {h=slot(oldKeys[2*k],oldKeys[2*k+1]); used[h]=1; keys[2*h]=oldKeys[2*k]; keys[2*h+1]=oldKeys[2*k+1]}
+    }
+    return true
+  }
+  let queue=new Float64Array(4*Math.max(64,seeds.length)), length=0
+  const push=(x:number,y:number,source:number,distance:number)=>{
+    if (length+4>queue.length) {const grown=new Float64Array(queue.length*2); grown.set(queue); queue=grown}
+    queue[length++]=x; queue[length++]=y; queue[length++]=source; queue[length++]=distance
+  }
+  // -0 is the kernel's 0 (it reads seeds as i64).
+  seeds.forEach(({gx,gy},i)=>{if (insert(gx+0,gy+0)) push(gx+0,gy+0,i,0)})
+  for(let at=0;at<length;) {
+    const distance=queue[at+3]
+    if (distance>=range) break
+    const x=queue[at], y=queue[at+1], source=queue[at+2]
+    at+=4
+    const a=flat?x:y, b=flat?y:x, n=b+((a&1)===parity?1:0)-1
+    for(let k=0;k<6;k++) {
+      const i=k<2?a:k<4?a-1:a+1, j=k===0?b-1:k===1?b+1:k%2===0?n:n+1
+      const u=flat?i:j, v=flat?j:i
+      if (insert(u,v)) {push(u,v,source,distance+1); emit(u,v,source,distance+1)}
+    }
+  }
+}
+
 /** Multi-source breadth-first expansion. First seed wins ties. A blocked cell cannot
  * be crossed. Seed positions themselves are always retained, including at range zero. */
 export function hexPartition<T>(grid: Pick<ReturnType<typeof hexLattice>, 'neighbours'>,
@@ -80,12 +128,7 @@ export function hexPartition<T>(grid: Pick<ReturnType<typeof hexLattice>, 'neigh
     const sources=[...claims.values()]
     const valid=(n:number)=>Number.isSafeInteger(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER-range
     if(sources.every(({hex})=>valid(hex.gx)&&valid(hex.gy))){
-      const cells=run(0,3+2*sources.length,data=>{
-        data.set([range,+layout.flat,layout.parity])
-        sources.forEach(({hex},i)=>data.set([hex.gx,hex.gy],3+2*i))
-      })
-      for(let k=4*sources.length;k<cells.length;k+=4)
-        add({gx:cells[k],gy:cells[k+1]},sources[cells[k+2]].value,cells[k+3])
+      flood(range,layout.flat,layout.parity,sources.map(s=>s.hex),(gx,gy,source,distance)=>add({gx,gy},sources[source].value,distance))
       return claims
     }
   }
