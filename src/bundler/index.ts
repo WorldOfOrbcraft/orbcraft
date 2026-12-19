@@ -24,7 +24,7 @@ export {BROTLI_QUALITY, brotliOptions, compressChecked, compressCheckedSync, com
 export {compressStored, storeCompressed, type StoreCompressedOptions, type StoreCompressedPlugin, type StoredFile} from './stored'
 export {routePreload, routePreloadScript, routePreloadTable, routeTest, type RoutePreload, type RoutePreloadData, type RoutePreloadOptions, type RoutePreloadPlugin, type RoutePreloadRow} from './preload'
 import {isSplitPart, PART, QUERY, splitSource} from './splitId'
-export {orbcraftModules, type OrbcraftModules, type OrbcraftModulesOptions} from './closure'
+export {orbcraftModules, type OrbcraftModules, type OrbcraftModulesOptions, type OrbcraftSelection} from './closure'
 export {BUNDLER_MODULES, firstScreenGuard, misplacedModules, type FirstScreenGuardOptions, type FirstScreenGuardPlugin, type FirstScreenModule} from './guard'
 
 export interface SplitModulesOptions {

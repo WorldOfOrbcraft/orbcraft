@@ -53,6 +53,9 @@ const probes: Probe[] = [
   ['/canvas paintMapGeometry', './canvas', ['paintMapGeometry']],
   ['/view mountMapView', './view', ['mountMapView']],
   ['/content parseContentPack, indexChronoScale', './content', ['parseContentPack', 'indexChronoScale']],
+  // 0.37.0: the same pack read with the topology checker (and its WASM) loaded on demand.
+  ['/content parseContentPackAsync, indexChronoScale', './content', ['parseContentPackAsync', 'indexChronoScale']],
+  ['/content validateContentPackAsync', './content', ['validateContentPackAsync']],
   ['/react/content TimeAxis', './react/content', ['TimeAxis']],
   ['/editor createEditState, execute, undo, redo', './editor', ['createEditState', 'execute', 'undo', 'redo']],
   ['/editor decodeProject, encodeProject', './editor', ['decodeProject', 'encodeProject']],
