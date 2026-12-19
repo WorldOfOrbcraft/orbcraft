@@ -191,7 +191,7 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
   - 换成像素：在 960×540、缩放 3 的帧上，10⁻⁹° 不到 10⁻⁶ px。在 1024 列的全球网格上，它不到 3×10⁻⁹ 格。
   - 估算：向量各分量的舍入和 32 步递推误差约为 10⁻¹⁴，查表 atan2 再加 2×10⁻¹⁵ rad。经度误差要除以 cos φ，扫描只接受 |φ| < 89.99° 的点，最坏也在界内。
 - **颜色**：采样点只在离格边 10⁻⁹° 以内时才可能落到另一格。基准帧和单测帧的 RGBA 都与 `'exact'` 逐字节相同，但这一点不作保证。
-- **速度**：在 960×540 的平移帧上，`renderTerrain` 加三个图层快 13% 到 25%，扫描本身快约 1.8 倍，数据见[版本记录](../releases.md)。基准是 `bun tools/perf/raster-inverse-0400.ts`。
+- **速度**：在 960×540、缩放 3 的平移帧上，相机带纬度的四种地图（自然地球、等积地球、等距圆柱、正射）中，`renderTerrain` 加三个图层快 1.28 到 1.37 倍，`paintSurfaceLayers` 快 1.38 到 1.75 倍。数据见[版本记录](../releases.md)，基准是 `bun tools/perf/raster-inverse-0400.ts`。
 - 墨卡托，以及相机纬度为 0 的伪圆柱投影，近似路径的算术与 `invert` 完全相同。默认模式也走这条按行的循环，结果仍逐位相同。
 
 ## 导入参考
@@ -258,7 +258,7 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 
 <!-- exports:start -->
 
-<details><summary>展开 94 个导出名称</summary>
+<details><summary>展开 95 个导出名称</summary>
 
 **运行时**
 
@@ -282,9 +282,9 @@ const rgba = renderTerrain(grid, {...frame, inverse: dragging ? 'fast' : 'exact'
 
 `BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`、`GridRegion`
 
-`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`
+`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`ResolvedHillshadeGrid`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`
 
-`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 
