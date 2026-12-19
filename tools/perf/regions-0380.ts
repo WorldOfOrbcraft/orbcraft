@@ -10,7 +10,16 @@ import {median} from '../../src/perf/stats'
 import {arcSignificance} from '../../src/content/significance'
 import {rankTopologyWith} from '../../src/content/detailRank'
 import {buildRegionTopology} from '../../src/content/topology'
-import {arcKernel} from '../../src/native/regions'
+import {batch} from '../../src/native/compute'
+import regionsBinary from '../../src/native/regionsBinary'
+
+// 0.41: rankRegionTopology ranks with arcSignificance; the kernel column is the crate itself, as the library ran it
+// until 0.40.
+const regionRun = batch(regionsBinary)
+const arcKernel = (arcs: readonly Float64Array[]) => regionRun(0, 2 + arcs.reduce((n, a) => n + a.length, 0) + arcs.length, data => {
+  let at = 2
+  for (const arc of arcs) {data[at++] = arc.length >> 1; data.set(arc, at); at += arc.length}
+})
 import type {RegionLayer} from '../../src/content/types'
 
 const args = process.argv.slice(2)
