@@ -52,6 +52,7 @@ if (start < 0) throw new Error(`docs/releases.md has no "### ${version}" section
 const end = releases.indexOf('\n### ', start + head.length);
 const notes = releases.slice(start + head.length, end < 0 ? undefined : end).trim()
   .replace(/\]\(((?!https?:)[^)#]+\.md)(#[^)]*)?\)/g, (_m, path, hash = '') => `](https://github.com/${REPO}/blob/${tag}/docs/${path}${hash})`);
+if (/草稿|尚未发布|\bdraft\b/i.test(notes.split("\n")[0])) throw new Error(`docs/releases.md "### ${version}" still says draft; rewrite the intro first`);
 const pkgPath = join(root, 'package.json');
 const previous = JSON.parse(readFileSync(pkgPath, 'utf8')).version as string;
 if (previous === version) throw new Error(`package.json is already ${version}`);
