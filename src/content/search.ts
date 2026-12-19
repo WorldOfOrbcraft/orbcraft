@@ -109,15 +109,36 @@ function foldLabel(text: string): string {
   return out
 }
 
-/** Index tokens of a text: folded words, CJK characters and adjacent CJK pairs. */
-function indexTokens(text: string, emit: (term: string) => void) {
+/** Code units of the code point at `i`: 2 for a surrogate pair, else 1 (how `Array.from` splits a string). */
+function pointSize(text: string, i: number): number {
+  const c = text.charCodeAt(i)
+  if (c < 0xd800 || c > 0xdbff || i + 1 >= text.length) return 1
+  const d = text.charCodeAt(i + 1)
+  return d >= 0xdc00 && d <= 0xdfff ? 2 : 1
+}
+/**
+ * Index tokens of a text: folded words, CJK characters and adjacent CJK pairs, in that order along the text. 0.38: a
+ * character or a pair that is one or two UTF-16 code units long goes to `unit` as the number `termKey` gives its text,
+ * with where the text is, so no string is made for it; other tokens go to `emit`. The tokens are those of 0.37.
+ */
+function indexTokens(text: string, emit: (term: string) => void, unit: (key: number, source: string, at: number, length: number) => void) {
   segment(text, emit, run => {
-    const chars = cjkChars(run)
-    for (let i = 0; i < chars.length; i++) {
-      emit(chars[i])
-      if (i + 1 < chars.length) emit(chars[i] + chars[i + 1])
+    for (let i = 0; i < run.length;) {
+      const size = pointSize(run, i), next = i + size
+      if (size === 1) unit(run.charCodeAt(i), run, i, 1)
+      else unit(65536 + run.charCodeAt(i) * 65536 + run.charCodeAt(i + 1), run, i, 2)
+      if (next < run.length) {
+        const after = pointSize(run, next)
+        if (size + after === 2) unit(65536 + run.charCodeAt(i) * 65536 + run.charCodeAt(next), run, i, 2)
+        else emit(run.slice(i, next + after))
+      }
+      i = next
     }
   })
+}
+/** A number for each text of one or two UTF-16 code units (0.38): the unit, or 65536 + 65536 × first + second. */
+function termKey(term: string): number {
+  return term.length === 1 ? term.charCodeAt(0) : 65536 + term.charCodeAt(0) * 65536 + term.charCodeAt(1)
 }
 
 /** Query tokens: words (the last one is a prefix when `prefix`), CJK pairs, or a single CJK character. */
@@ -150,6 +171,44 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
   let packedOf = new Int32Array(1024) // per term, for the current document
   const touched: number[] = []
   const refs: string[] = [], kinds: string[] = [], kindIndex = new Map<string, number>(), kindOf: number[] = [], labels: string[] = []
+  // 0.38: terms of one or two code units are found by number (termKey), others by text; ids count up in order of
+  // first use either way. The index does not depend on the ids: terms are written in text order, codes by use.
+  // Single code units by table, pairs (first << 16 | second) by open addressing; both hold id + 1, 0 for none.
+  const unitIds = new Int32Array(65536)
+  let pairKeys = new Int32Array(1024), pairIds = new Int32Array(1024), pairShift = 22, pairs = 0, slot = 0
+  const findPair = (k: number) => {
+    const mask = pairKeys.length - 1
+    let h = Math.imul(k, 0x9e3779b1) >>> pairShift
+    while (pairIds[h] && pairKeys[h] !== k) h = (h + 1) & mask
+    return h
+  }
+  /** The id of a key of `termKey`, or -1; for a pair, leaves its slot in `slot`. */
+  const idOfKey = (key: number): number => {
+    if (key < 65536) return unitIds[key] - 1
+    slot = findPair((key - 65536) | 0)
+    return pairIds[slot] - 1
+  }
+  const newTerm = (term: string, key: number): number => {
+    const id = termText.length
+    if (key >= 65536) {
+      const k = (key - 65536) | 0
+      pairKeys[slot] = k; pairIds[slot] = id + 1
+      if (++pairs * 2 > pairKeys.length) {
+        const keys = pairKeys, ids = pairIds
+        pairKeys = new Int32Array(keys.length * 2); pairIds = new Int32Array(keys.length * 2); pairShift--
+        for (let h = 0; h < keys.length; h++) if (ids[h]) {const at = findPair(keys[h]); pairKeys[at] = keys[h]; pairIds[at] = ids[h]}
+      }
+    } else if (key >= 0) unitIds[key] = id + 1
+    else termIds.set(term, id)
+    termText.push(term); docsOf.push([])
+    if (id >= packedOf.length) {const grown = new Int32Array(packedOf.length * 2); grown.set(packedOf); packedOf = grown}
+    return id
+  }
+  const bump = (id: number, shift: number) => {
+    const packed = packedOf[id]
+    if (packed === 0) touched.push(id)
+    if (((packed >>> shift) & 3) < 3) packedOf[id] = packed + (1 << shift)
+  }
   // The work stays in plain functions; the generator only says where a build may pause.
   const add = (d: number) => {
     const doc = documents[d]
@@ -166,14 +225,12 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
       for (const value of valuesOf(doc.fields[key])) {
         if (labelFields.has(key)) {const l = foldLabel(value); if (l && !docLabels.includes(l)) docLabels.push(l)}
         indexTokens(value, term => {
-          let id = termIds.get(term)
-          if (id === undefined) {
-            id = termText.length; termIds.set(term, id); termText.push(term); docsOf.push([])
-            if (id >= packedOf.length) {const grown = new Int32Array(packedOf.length * 2); grown.set(packedOf); packedOf = grown}
-          }
-          const packed = packedOf[id]
-          if (packed === 0) touched.push(id)
-          if (((packed >>> shift) & 3) < 3) packedOf[id] = packed + (1 << shift)
+          if (term.length > 2) {bump(termIds.get(term) ?? newTerm(term, -1), shift); return}
+          const key = termKey(term), id = idOfKey(key)
+          bump(id < 0 ? newTerm(term, key) : id, shift)
+        }, (key, source, at, length) => {
+          const id = idOfKey(key)
+          bump(id < 0 ? newTerm(source.slice(at, at + length), key) : id, shift)
         })
       }
     }
@@ -294,6 +351,31 @@ function lowerBound(terms: readonly string[], term: string): number {
 }
 
 /**
+ * The first `k` items of `items` under `order`, a total order (no two items compare equal), sorted: the first `k` of
+ * `items.sort(order)`. Past 4k items a bounded heap picks them, O(n log k) instead of the whole sort. May reorder
+ * `items`.
+ */
+function firstInOrder(items: number[], k: number, order: (a: number, b: number) => number): number[] {
+  if (!(k < items.length / 4)) return items.sort(order)
+  if (k <= 0) return []
+  // Max-heap under `order`: the last of the kept items on top.
+  const heap = items.slice(0, k)
+  const down = (i: number) => {
+    for (;;) {
+      const l = 2 * i + 1, r = l + 1
+      let m = i
+      if (l < k && order(heap[l], heap[m]) > 0) m = l
+      if (r < k && order(heap[r], heap[m]) > 0) m = r
+      if (m === i) return
+      const t = heap[i]; heap[i] = heap[m]; heap[m] = t; i = m
+    }
+  }
+  for (let i = (k >> 1) - 1; i >= 0; i--) down(i)
+  for (let j = k; j < items.length; j++) if (order(items[j], heap[0]) < 0) {heap[0] = items[j]; down(0)}
+  return heap.sort(order)
+}
+
+/**
  * Searches an index (also one read back from JSON). Every query word must match ("and"); the
  * last word also matches as a prefix of longer terms, and with `within` every word matches
  * anywhere inside a term. Score: field weight times term frequency (capped at 3) per field,
@@ -383,11 +465,12 @@ export function searchContent(index: SearchIndex, query: string, options: IndexQ
     } else hits[doc] = 0
   }
   const refs = index.refs
-  found.sort((a, b) => score[b] - score[a] || (refs[a] < refs[b] ? -1 : refs[a] > refs[b] ? 1 : a - b))
   const limit = options.limit ?? 20
+  // 0.38: only the first `limit` are read, and the order is total, so they are picked before they are sorted.
+  const top = firstInOrder(found, limit > 0 ? Math.ceil(limit) : 0, (a, b) => score[b] - score[a] || (refs[a] < refs[b] ? -1 : refs[a] > refs[b] ? 1 : a - b))
   const out: SearchHit[] = []
-  for (let i = 0; i < found.length && i < limit; i++) {
-    const doc = found[i], fields: string[] = []
+  for (let i = 0; i < top.length && i < limit; i++) {
+    const doc = top[i], fields: string[] = []
     for (let f = 0; f < F; f++) if (mask[doc] & (1 << f)) fields.push(index.fields[f])
     const k = index.kindOf[doc]
     out.push(k < 0 ? {ref: refs[doc], score: score[doc], fields} : {ref: refs[doc], kind: index.kinds[k], score: score[doc], fields})
@@ -609,11 +692,11 @@ export function createScanSearch(documents: readonly SearchDocument[], options: 
         scores[d] += bonus
         found.push(d)
       }
-      found.sort((a, b) => scores[b] - scores[a] || a - b)
       const limit = queryOptions.limit ?? 20
+      const top = firstInOrder(found, limit > 0 ? Math.ceil(limit) : 0, (a, b) => scores[b] - scores[a] || a - b)
       const out: ScanHit[] = []
-      for (let i = 0; i < found.length && i < limit; i++) {
-        const d = found[i], doc = documents[d], matchedFields: string[] = []
+      for (let i = 0; i < top.length && i < limit; i++) {
+        const d = top[i], doc = documents[d], matchedFields: string[] = []
         for (let f = 0; f < fields.length; f++) if (masks[d] & (1 << f)) matchedFields.push(fields[f])
         out.push(doc.kind === undefined ? {ref: doc.ref, score: scores[d], fields: matchedFields, index: d} : {ref: doc.ref, kind: doc.kind, score: scores[d], fields: matchedFields, index: d})
       }
