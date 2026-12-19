@@ -315,6 +315,14 @@ bun tools/sites/preflight.ts --tarball <tgz> --config D:/repo/orbcraft/.local/si
 
 `--sites a,b` 只查列出的站点，`--keep` 保留工作树以便排查，`--timeout-min` 设每条命令的时限，默认 15 分钟。超时只停止这条命令自己启动的进程树。站点的发现规则与升级脚本共用 `tools/sites/sites.ts`。
 
+自 0.44 起可加 `--build`，在同一工作树里类型检查之后再运行站点的 `build` 脚本。判定方式与类型检查相同：用新包构建失败时，换回原依赖再构建一次。原依赖上能通过的记为 `breaks`，同样失败的记为 `failing`，没有 `build` 脚本的记为 `skipped`。结果写在报告每个站点的 `build` 字段。构建的 `breaks` 或 `error` 与类型检查一样会阻止发版。这一项默认关闭，`tools/release.ts` 要加 `--preflight-build` 才会运行。构建比类型检查慢，有些站点还要读不在 git 里的数据。工作树放在临时目录的长路径下，Windows 的 8.3 短名（`DAJIAO~1`）会让 vite 算出越出根目录的 HTML 路径。
+
+```powershell
+bun tools/sites/preflight.ts --tarball <tgz> --config D:/repo/orbcraft/.local/sites.json --root D:/repo --jobs 4 --build
+```
+
+以 0.44 开发中的代码（版本号仍是 0.43.0）对 28 个站点试跑 `--build`，类型检查 28 个都是 `ok`。构建 26 个 `ok`，2 个 `failing`，原依赖上同样失败：evo-neon 的 `build` 要读本地 `data/`，traveller-atlas 要先运行 `bun run fetch` 下载缓存。每站构建 2 至 16 秒，4 路并行全程约 3 分钟。首次试跑时 glorantha-atlas 判为 `breaks`，原因就是上面的短路径问题，改用长路径后通过。
+
 以 0.42.0 当前代码对 28 个站点试跑，复制生成文件后 28 个都是 `ok`。不复制时 scp、warhammer、traveller、stellaris 因缺 `src/generated` 下的 JSON 而判为 `failing`。用 0.41.0 的包对照时，evo-neon 判为 `breaks`，报 `Cannot find module '@dajiaohuang/orbcraft/terrain/fast-inverse'`，发版停止。
 
 新能力的接入另起任务，只派给确有需要的站点，并附前后数值。
