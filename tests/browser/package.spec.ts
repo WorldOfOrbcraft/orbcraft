@@ -70,7 +70,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'production/capture', 'simulation/orbitalTools', 'simulation/orbitalPatterns', 'simulation/collisions', 'simulation/forces', 'content/hexAssembly', 'editor/history', 'gpu/eclipse-map', 'gpu/planet-discs', 'gpu/surface-tiles', 'view/navigation', 'geodesy/gravity', 'simulation/force-overlay',
       'integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'physics/tide', 'physics/radiative-cooling', 'physics/shock-plume', 'worlds', 'editor/check',
       'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/seed-distance',
-      'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions',
+      'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions', 'packs/stage-atlas', 'packs/bundle-notices',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
@@ -133,6 +133,17 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         assert.deepEqual(edges.map(edge=>edge[2]).sort(),[0,1,1])
       `], {cwd:root})
     }
+    // The pack tools (0.33) run from the installed package: the stager wants a packs root, and the notices name
+    // Orbcraft once even when the bundle took it from node_modules.
+    const stage = join(packageDir, 'tools/packs/stage-atlas.mjs')
+    assert.throws(() => execFileSync('node', [stage, join(root, 'staged'), 'solar'], {cwd: root, stdio: 'pipe', env: {...process.env, ORBCRAFT_PACKS: undefined}}), /No packs root/)
+    execFileSync('node', ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict'
+      import {bundleNotices} from '@dajiaohuang/orbcraft/packs/bundle-notices'
+      const text = bundleNotices({outputs: {'app.js': {inputs: {'node_modules/@dajiaohuang/orbcraft/dist/index.js': {bytesInOutput: 1}}}}})
+      assert.equal(text.match(/^Orbcraft/gm).length, 1)
+      assert.ok(!text.includes('@dajiaohuang/orbcraft '))
+    `], {cwd: root})
     await writeFile(join(root, 'consumer.mts'), [
       "import {wrapLongitude} from '@dajiaohuang/orbcraft'",
       "import {createGraphKernel} from '@dajiaohuang/orbcraft/graph/kernel'",

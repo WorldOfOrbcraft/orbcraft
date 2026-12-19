@@ -1,5 +1,8 @@
 // Inspect the actual browser and worker payloads. A dev dependency or an unused
 // re-export need not be installed on the target machine.
+// Shipped in the package since 0.33 (`@dajiaohuang/orbcraft/packs/bundle-notices`). Orbcraft's own notice heads the
+// list once: a bundle that takes Orbcraft from node_modules (the installed package) adds no second entry for it, and
+// copies of one library at one version in several folders (hoisted and nested) give a single entry.
 import {readFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -7,6 +10,8 @@ import {fileURLToPath} from 'node:url'
 const directory=fileURLToPath(new URL('.',import.meta.url))
 const read=path=>readFileSync(path,'utf8').replaceAll('\r\n','\n').trimEnd()
 const section=(title,body)=>title+'\n'+'='.repeat(title.length)+'\n\n'+body
+/** This library's package name, read from the package.json beside the tool (checkout or installed package). */
+const self=JSON.parse(read(join(directory,'../../package.json'))).name
 
 export function bundleNotices(metafile, root=process.cwd()){
   const dirs=new Set()
@@ -22,10 +27,12 @@ export function bundleNotices(metafile, root=process.cwd()){
   }
   const licenses=new Map()
   const locations=new Map()
-  for(const dir of dirs){
+  for(const dir of [...dirs].sort()){
     const {name,version,license}=JSON.parse(read(join(dir,'package.json')))
-    if(locations.has(name))throw Error('More than one bundled copy of '+name+' in '+dir+' and '+locations.get(name))
-    locations.set(name,dir)
+    // Orbcraft's notice is the heading section.
+    if(name===self)continue
+    const seen=locations.get(name)
+    if(seen&&seen.version!==version)throw Error('More than one bundled version of '+name+': '+version+' in '+dir+' and '+seen.version+' in '+seen.dir)
     let terms
     if(name==='lerc'){
       const note=read(join(dir,'README.md')).split('## Licensing')[1]
@@ -39,7 +46,13 @@ export function bundleNotices(metafile, root=process.cwd()){
         terms+='\n\n'+zlib.trim()
       }
     }
-    licenses.set(name,section(`${name} ${version} · ${license}`,terms))
+    const entry=section(`${name} ${version} · ${license}`,terms)
+    if(seen){
+      if(licenses.get(name)!==entry)throw Error('Bundled copies of '+name+' '+version+' in '+dir+' and '+seen.dir+' carry different notices')
+      continue
+    }
+    locations.set(name,{dir,version})
+    licenses.set(name,entry)
   }
   return [
     'Runtime dependencies. Code is bundled and minified for this distribution.',
