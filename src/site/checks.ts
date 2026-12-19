@@ -189,18 +189,26 @@ export const SITE_CHECKERS: readonly SiteChecker[] = [
 
 export interface SiteCheckReport {ok: boolean; issues: SiteIssue[]; ran: string[]}
 /**
- * Runs the built-in checkers, the registered ones and the site's own (`only` picks some by name, including those
- * with `default: false`). `ok` is false when any issue is an error. A checker that throws is an error of its own.
+ * The context `runSiteChecks` hands its checkers (0.44, exported): the root (`root`, else the configuration's, else
+ * the working directory), its output folder and whether it exists, the output's files listed on first use and a
+ * reader of the site's files. A test of one checker runs it on a fixture folder with `checker.run(siteContext(config,
+ * dir))` instead of a partial object cast to `SiteContext`.
  */
-export async function runSiteChecks(config: SiteConfig, options: {only?: readonly string[]} = {}): Promise<SiteCheckReport> {
-  const root = config.root ?? process.cwd()
+export function siteContext(config: SiteConfig = {}, root: string = config.root ?? process.cwd()): SiteContext {
   const dist = join(root, (config.vercel && config.vercel.outputDirectory) || 'dist')
   let files: string[] | null = null
-  const context: SiteContext = {
+  return {
     root, config, dist, built: existsSync(dist),
     files: () => files ??= listOutput(dist),
     read: path => { try { return readFileSync(join(root, path), 'utf8') } catch { return null } },
   }
+}
+/**
+ * Runs the built-in checkers, the registered ones and the site's own (`only` picks some by name, including those
+ * with `default: false`). `ok` is false when any issue is an error. A checker that throws is an error of its own.
+ */
+export async function runSiteChecks(config: SiteConfig, options: {only?: readonly string[]} = {}): Promise<SiteCheckReport> {
+  const context = siteContext(config)
   const all = new Map<string, SiteChecker>()
   for (const checker of [...SITE_CHECKERS, ...registered.values(), ...(config.checks ?? [])]) all.set(checker.name, checker)
   const chosen = options.only ? options.only.map(name => {
