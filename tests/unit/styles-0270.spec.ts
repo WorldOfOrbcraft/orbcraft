@@ -11,10 +11,11 @@ const styles = join(root, 'src/styles')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const read = (name: string) => readFileSync(join(styles, name), 'utf8')
 const PRESETS = ['parchment', 'dark-scientific', 'dark-terrain', 'star-chart', 'print']
-const files = ['tokens.css', 'base.css', 'components.css', ...PRESETS.map(name => `themes/${name}.css`)]
+const files = ['tokens.css', 'base.css', 'components.css', 'kit.css', ...PRESETS.map(name => `themes/${name}.css`)]
 
 /** The frozen token table of docs/styles-0270.md (0.27.0 common rules): three lines depend on these names. */
-const COLOUR = ['bg', 'surface', 'surface-raised', 'line', 'line-subtle', 'text', 'muted', 'accent', 'accent-text', 'danger', 'warn', 'ok', 'illustrative', 'unverified', 'focus']
+// 0.49: 'line-strong', the border of a field at 3:1 (tests/unit/a11y-tokens-0490.spec.ts).
+const COLOUR = ['bg', 'surface', 'surface-raised', 'line', 'line-subtle', 'line-strong', 'text', 'muted', 'accent', 'accent-text', 'danger', 'warn', 'ok', 'illustrative', 'unverified', 'focus']
 const MAP = ['bg', 'ocean', 'land', 'stroke', 'graticule', 'label', 'halo', 'selected', 'hovered']
 const OTHER = ['font-sans', 'font-serif', 'font-mono', 'font-size', 'line-height', 'radius', 'radius-small', 'shadow', 'space-1', 'space-2', 'space-3', 'space-4', 'tap',
   'safe-top', 'safe-right', 'safe-bottom', 'safe-left']
@@ -47,7 +48,7 @@ describe('the style sheets', () => {
       expect(code, name).not.toContain('!important')
       expect((code.match(/\{/g) ?? []).length, name).toBe((code.match(/\}/g) ?? []).length)
       // Everything is inside one layer block of the file's own layer.
-      const layer = name === 'base.css' ? 'oc.base' : name === 'components.css' ? 'oc.components' : 'oc.tokens'
+      const layer = name === 'base.css' ? 'oc.base' : name === 'components.css' || name === 'kit.css' ? 'oc.components' : 'oc.tokens'
       expect(code.replace(/@layer oc\.tokens, oc\.base, oc\.components;/, '').trim().startsWith(`@layer ${layer} {`), name).toBe(true)
     }
   })
@@ -121,11 +122,13 @@ describe('the style sheets', () => {
     }
   })
 
-  test('every class the React components write is styled by components.css, ui.css (lib-ui, same layers) or base.css, or is a hook for sites', () => {
-    const css = read('components.css') + read('ui.css') + read('base.css')
+  test('every class the React components write is styled by components.css, ui.css (lib-ui, same layers), kit.css (0.49) or base.css, or is a hook for sites', () => {
+    const css = read('components.css') + read('ui.css') + read('kit.css') + read('base.css')
     const hooks = new Set(['oc-axis-band', 'oc-card-', 'oc-datings-calendars', 'oc-ledger-kinds', 'oc-name-text', 'oc-placement-label', 'oc-placement-precision', 'oc-state-body', 'oc-time', 'oc-scale-text', 'oc-shell-actions',
       // 0.49: the provenance note is unstyled by the library (small text in the flow); sites style it.
-      'oc-provenance', 'oc-provenance-source', 'oc-provenance-date', 'oc-provenance-confidence', 'oc-provenance-by'])
+      'oc-provenance', 'oc-provenance-source', 'oc-provenance-date', 'oc-provenance-confidence', 'oc-provenance-by',
+      // 0.49: hooks of the kit (the word beside a glyph, the shortcut dialog).
+      'oc-nav-menu-word', 'oc-theme-word', 'oc-shortcuts'])
     const walk = (dir: string): string[] => readdirSync(dir, {withFileTypes: true}).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : /\.tsx$/.test(entry.name) ? [join(dir, entry.name)] : [])
     const used = new Set<string>()
     for (const file of walk(join(root, 'src/react'))) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](oc-[a-z0-9-]+)/g)) used.add(match[1])

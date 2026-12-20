@@ -161,51 +161,55 @@ const mapRoute = orbcraftModules(['.', './adapters'], {except: ['./content']})
 
 0.44 起导出 `siteContext(config, root?)`，它构造的就是 `runSiteChecks` 交给检查器的上下文：`root`、输出目录、是否已构建、按需列出的输出文件，以及读取站点文件的函数。单独测试某个检查器时，在样例目录上调用 `checker.run(siteContext(config, dir))`，不必把部分对象强转成 `SiteContext`。
 
+0.49 起 `SMOKE_CHECKS` 多了 `a11y`、`contrast` 和 `keyboard` 三项：按浅色、深色各审一遍页面（21 条 WCAG 2.2 AA 规则，来自 `./react/a11y`），以及从跳转链接开始用 Tab 走一圈页面。`auditPage(page, options)` 在任意 Playwright 页面上直接返回报告。用法、选项和在 27 个站点上的结果见[站点外壳](site-shell.md#自动检查)。
+
 `compileVercelSource(source: string): CompiledSource`
 
 <!-- exports:start -->
 
-<details><summary>展开 170 个导出名称</summary>
+<details><summary>展开 180 个导出名称</summary>
 
 **运行时**
 
 `COMPRESSIBLE_TYPES`、`CONTENT_TYPES`、`FIRST_SCREEN_BUDGET`、`HASHED_NAME`、`IMMUTABLE`、`NAMES_ONLY_FIELDS`、`NO_CACHE`、`PRECOMPRESS_DATA_EXTENSIONS`、`PRECOMPRESS_EXTENSIONS`、`SITE_CHECKERS`
 
-`SITE_PRECOMPRESS_EXTENSIONS`、`SMOKE_CHECKS`、`SMOKE_VIEWPORTS`、`UNSAFE_PORTS`、`VERCEL_SCHEMA`、`baselineProblem`、`brotliFolders`、`buildInputs`、`checkLicensing`、`checkNamesOnly`
+`SITE_PRECOMPRESS_EXTENSIONS`、`SMOKE_CHECKS`、`SMOKE_VIEWPORTS`、`UNSAFE_PORTS`、`VERCEL_SCHEMA`、`a11yCheck`、`auditPage`、`baselineProblem`、`brotliFolders`、`buildInputs`
 
-`checkPerfBudgets`、`checkVercelIgnore`、`compareImages`、`compareWithBaseline`、`compileVercelSource`、`contentGuard`、`contentTypeOf`、`dataFolders`、`decodePng`、`defineSite`
+`checkLicensing`、`checkNamesOnly`、`checkPerfBudgets`、`checkVercelIgnore`、`compareImages`、`compareWithBaseline`、`compileVercelSource`、`contentGuard`、`contentTypeOf`、`contrastCheck`
 
-`diffImage`、`encodePng`、`expectNow`、`extensionPattern`、`findSiteConfig`、`forbiddenFields`、`formatVercelJson`、`freePort`、`htmlFirstScreen`、`ignoredBy`
+`dataFolders`、`decodePng`、`defineSite`、`diffImage`、`encodePng`、`expectNow`、`extensionPattern`、`findSiteConfig`、`forbiddenFields`、`formatVercelJson`
 
-`implicitRedirect`、`isUnsafePort`、`licensingTemplate`、`lintVercelConfig`、`listOutput`、`loadSiteConfig`、`mapInteraction`、`matchVercelSource`、`measureFirstScreen`、`measureLighthouse`
+`freePort`、`htmlFirstScreen`、`ignoredBy`、`implicitRedirect`、`isUnsafePort`、`keyboardCheck`、`licensingTemplate`、`lintVercelConfig`、`listOutput`、`loadSiteConfig`
 
-`measureSite`、`namesOnlyAudit`、`parseExcludedPortRanges`、`parseIgnore`、`portProblem`、`precompressAssets`、`precompressSite`、`precompressState`、`precompressedFolders`、`registerSiteChecker`
+`mapInteraction`、`matchVercelSource`、`measureFirstScreen`、`measureLighthouse`、`measureSite`、`namesOnlyAudit`、`parseExcludedPortRanges`、`parseIgnore`、`portProblem`、`precompressAssets`
 
-`reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`、`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`
+`precompressSite`、`precompressState`、`precompressedFolders`、`registerSiteChecker`、`reservedPortRanges`、`resolveTarget`、`routeVercel`、`runSiteChecks`、`runSmoke`、`runSmokeSteps`
 
-`settledScreenshot`、`siteConfigFiles`、`siteContext`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`、`smokeName`、`staticImports`、`staticRouter`、`stepName`
+`serveSite`、`serveStatic`、`serveVercel`、`setReservedPortRanges`、`settledScreenshot`、`siteConfigFiles`、`siteContext`、`siteOutputDir`、`siteServeConfig`、`siteVercelConfig`
 
-`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`、`writeSiteVercelJson`
+`smokeName`、`staticImports`、`staticRouter`、`stepName`、`storedAs`、`unmetExpectation`、`unregisterSiteChecker`、`uploadSize`、`vercelRouter`、`vercelSiteConfig`
+
+`writeSiteVercelJson`
 
 **仅类型**
 
-`BaselineCompareOptions`、`BaselineResult`、`BaselineStatus`、`BuildInput`、`CompiledSource`、`ContentGuardOptions`、`DataFolder`、`FirstScreenBudget`、`FirstScreenFile`、`FirstScreenKind`
+`A11yAuditOptions`、`A11yCheckOptions`、`A11yFinding`、`A11yImpact`、`A11yReport`、`BaselineCompareOptions`、`BaselineResult`、`BaselineStatus`、`BuildInput`、`CompiledSource`
 
-`FirstScreenOptions`、`FirstScreenReport`、`FlowLocator`、`FlowPage`、`FreePortOptions`、`GuardFinding`、`IgnoreRule`、`ImageDiff`、`ImageDiffOptions`、`InteractionMeasure`
+`ContentGuardOptions`、`DataFolder`、`FirstScreenBudget`、`FirstScreenFile`、`FirstScreenKind`、`FirstScreenOptions`、`FirstScreenReport`、`FlowLocator`、`FlowPage`、`FreePortOptions`
 
-`LicensingCheckOptions`、`LicensingRecord`、`LicensingSource`、`LighthouseFunction`、`LighthouseOptions`、`LighthouseResult`、`LighthouseRow`、`LintVercelOptions`、`MapInteractionContext`、`MapInteractionOptions`
+`GuardFinding`、`IgnoreRule`、`ImageDiff`、`ImageDiffOptions`、`InteractionMeasure`、`KeyboardCheckOptions`、`LicensingCheckOptions`、`LicensingRecord`、`LicensingSource`、`LighthouseFunction`
 
-`NamesOnlyOptions`、`OnTheFlyCompression`、`PerfBudget`、`PerfInteractions`、`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PortRange`、`PrecompressState`、`PrecompressedFolder`
+`LighthouseOptions`、`LighthouseResult`、`LighthouseRow`、`LintVercelOptions`、`MapInteractionContext`、`MapInteractionOptions`、`NamesOnlyOptions`、`OnTheFlyCompression`、`PerfBudget`、`PerfInteractions`
 
-`RgbaImage`、`RobotsResult`、`ServeCommonOptions`、`ServeEncoding`、`ServeSiteOptions`、`ServeStaticOptions`、`ServeVercelOptions`、`ServedSite`、`SiteCheckReport`、`SiteChecker`
+`PerfMeasure`、`PerfMeasureModule`、`PerfModule`、`PortRange`、`PrecompressState`、`PrecompressedFolder`、`RgbaImage`、`RobotsResult`、`ServeCommonOptions`、`ServeEncoding`
 
-`SiteConfig`、`SiteContext`、`SiteIssue`、`SitePerfOptions`、`SiteRequest`、`SiteRoute`、`SiteRouter`、`SmokeBaseline`、`SmokeBrowser`、`SmokeCheck`
+`ServeSiteOptions`、`ServeStaticOptions`、`ServeVercelOptions`、`ServedSite`、`SiteCheckReport`、`SiteChecker`、`SiteConfig`、`SiteContext`、`SiteIssue`、`SitePerfOptions`
 
-`SmokeExpectation`、`SmokeOptions`、`SmokePage`、`SmokePageResult`、`SmokeReport`、`SmokeRoute`、`SmokeSettle`、`SmokeShot`、`SmokeStep`、`SmokeStepResult`
+`SiteRequest`、`SiteRoute`、`SiteRouter`、`SmokeBaseline`、`SmokeBrowser`、`SmokeCheck`、`SmokeExpectation`、`SmokeOptions`、`SmokePage`、`SmokePageResult`
 
-`SmokeTarget`、`SmokeViewport`、`SmokeVisit`、`StaticRouterOptions`、`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`
+`SmokeReport`、`SmokeRoute`、`SmokeSettle`、`SmokeShot`、`SmokeStep`、`SmokeStepResult`、`SmokeTarget`、`SmokeViewport`、`SmokeVisit`、`StaticRouterOptions`
 
-`VercelResponse`、`VercelRewrite`、`VercelSiteOptions`
+`VercelConfig`、`VercelHas`、`VercelHeaderRule`、`VercelIgnoreOptions`、`VercelRedirect`、`VercelRequest`、`VercelResponse`、`VercelRewrite`、`VercelSiteOptions`
 
 </details>
 

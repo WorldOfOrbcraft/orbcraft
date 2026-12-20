@@ -36,6 +36,14 @@ export interface SiteShellProps {
   language?: ReactNode
   /** What else the header holds, after the language switch (a theme switch, a menu). */
   actions?: ReactNode
+  /**
+   * 0.49: the navigation of a narrow screen (a `NavMenu` with the same links), first in the header. With it the row of
+   * links (and the search, unless `keepSearch`) is hidden below the menu's width (`styles/kit.css`, 40rem) and the menu
+   * button shown; above it the menu button is hidden. Default none: the links wrap, as before.
+   */
+  menu?: ReactNode
+  /** 0.49: with `menu`, keep the header's search shown on a narrow screen too. Default false. */
+  keepSearch?: boolean
   /** The footer: the rights, sources and disclaimers of the site, which are its own text. */
   notice?: ReactNode
   /** What shows while a lazy route loads. Default a `role="status"` paragraph with `labels.loading`. */
@@ -55,11 +63,12 @@ export interface SiteShellProps {
  * work's look: the layout and a neutral look come from the `oc-shell*` classes and the `--oc-*` tokens (`styles/ui.css`).
  * What each template wrote in `main.tsx`.
  */
-export function SiteShell({brand, home = '/', nav, reserveNav = false, search, language, actions, notice, fallback, layout = 'page', mainId = 'main', labels, className, children}: SiteShellProps) {
+export function SiteShell({brand, home = '/', nav, reserveNav = false, search, language, actions, menu, keepSearch = false, notice, fallback, layout = 'page', mainId = 'main', labels, className, children}: SiteShellProps) {
   const words = {...DEFAULT_LABELS, ...labels}
-  return <div className={cx('oc-shell', className)} data-layout={layout}>
+  return <div className={cx('oc-shell', className)} data-layout={layout} data-nav-menu={menu ? (keepSearch ? 'keep-search' : '') : undefined}>
     <a className="oc-shell-skip" href={'#' + mainId}>{words.skip}</a>
     <header className="oc-shell-header">
+      {menu && <div className="oc-shell-menu">{menu}</div>}
       <Link to={home} className="oc-shell-brand">{brand}</Link>
       {(reserveNav || (nav && nav.length > 0)) && <nav className="oc-shell-nav" aria-label={words.navigation} aria-hidden={!nav?.length || undefined}>
         {nav?.map(item => <NavLink key={item.to} to={item.to} match={item.match}>{item.label}</NavLink>)}

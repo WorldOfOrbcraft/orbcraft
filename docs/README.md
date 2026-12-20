@@ -97,7 +97,7 @@
 
 [`./react`](guides/ui.md#react) · [`./react/hooks`](guides/ui.md#react-hooks) · [`./react/content`](guides/ui.md#react-content) · [`./react/model`](guides/ui.md#react-model) · [`./react/popup`](guides/ui.md#react-popup) · [`./react/editor`](guides/ui.md#react-editor) · [`./react/camera`](guides/ui.md#react-camera) · [`./graph`](guides/ui.md#graph) · [`./graph/kernel`](guides/ui.md#graph-kernel)
 
-[`./react/ui`](guides/ui.md#react-ui) · [`./react/shell`](guides/ui.md#react-shell) · [`./react/map-ui`](guides/ui.md#react-map-ui) · [`./react/graph`](guides/ui.md#react-graph) · [`./themes`](guides/ui.md#themes)
+[`./react/ui`](guides/ui.md#react-ui) · [`./react/shell`](guides/ui.md#react-shell) · [`./react/map-ui`](guides/ui.md#react-map-ui) · [`./react/graph`](guides/ui.md#react-graph) · [`./themes`](guides/ui.md#themes) · [`./react/a11y`](guides/ui.md#react-a11y) · [站点外壳与无障碍检查](guides/site-shell.md)
 
 ### [编辑、世界包与模拟](guides/world.md)
 

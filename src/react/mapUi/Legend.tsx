@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react'
+import {useId, type ReactNode} from 'react'
 import {cx} from '../cx'
 
 /** A mark of a legend: an area (`fill`), a line, or a point of a shape. */
@@ -51,8 +51,10 @@ export interface LegendProps {
  * megacity `.legend`, scp `.swatch`, sagan4, snaiad, lovecraft, stellaris `.region-legend`, homo, evo and solar.
  */
 export function Legend({items, title, label, orientation = 'vertical', className}: LegendProps) {
-  return <div className={cx('oc-legend', className)} role="group" aria-label={title ? undefined : label} data-orientation={orientation}>
-    {title && <p className="oc-legend-title">{title}</p>}
+  // 0.49: a visible title names the group (`aria-labelledby`); before, a titled legend was a group without a name.
+  const heading = useId()
+  return <div className={cx('oc-legend', className)} role="group" aria-label={title ? undefined : label} aria-labelledby={title ? heading : undefined} data-orientation={orientation}>
+    {title && <p id={heading} className="oc-legend-title">{title}</p>}
     <ul>{items.map((item, index) => <li key={item.id ?? index} className="oc-legend-item"><Swatch item={item} /><span>{item.label}</span></li>)}</ul>
   </div>
 }

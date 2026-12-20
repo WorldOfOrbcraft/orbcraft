@@ -1,4 +1,5 @@
-import {useCallback, useEffect, useMemo, useSyncExternalStore} from 'react'
+import {useEffect, useMemo} from 'react'
+import {useKeptChoice} from './kept'
 import {cx} from '../cx'
 
 /** A language a page offers. */
@@ -24,24 +25,9 @@ export interface UseLanguageOptions<L extends string> {
   htmlLang?: boolean
 }
 
-interface Store {
-  value: string | undefined
-  listeners: Set<() => void>
-}
-const stores = new Map<string, Store>()
-const storeFor = (key: string) => {
-  let store = stores.get(key)
-  if (!store) stores.set(key, store = {value: undefined, listeners: new Set()})
-  return store
-}
-const kept = (key: string | undefined): string | null => {
-  try {return key ? localStorage.getItem(key) : null} catch {return null}
-}
-/** The kept language, else the browser's, else `fallback`. */
-const resolve = <L extends string>(options: UseLanguageOptions<L>, fallback: L): L => {
+/** The browser's first language the page offers (`navigator.languages`, by the start of the tag), else `fallback`. */
+const detected = <L extends string>(options: UseLanguageOptions<L>, fallback: L): L => {
   const ids = options.languages.map(language => language.id) as string[]
-  const saved = kept(options.storageKey)
-  if (saved && ids.includes(saved)) return saved as L
   if (options.detect !== false && typeof navigator === 'object') {
     for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
       const found = ids.find(id => tag?.toLowerCase().startsWith(id.toLowerCase()))
@@ -57,31 +43,13 @@ const resolve = <L extends string>(options: UseLanguageOptions<L>, fallback: L):
  * the kept or detected language follows at once. Every component that uses the same `storageKey` shares one value.
  */
 export function useLanguage<L extends string>(options: UseLanguageOptions<L>): [language: L, setLanguage: (next: L) => void] {
-  const fallback = options.initial ?? options.languages[0].id, key = options.storageKey ?? '\0language'
-  const store = storeFor(key)
-  const latest = options
-  const subscribe = useCallback((listener: () => void) => {
-    store.listeners.add(listener)
-    const onStorage = (event: StorageEvent) => {if (event.key === options.storageKey) {store.value = undefined; listener()}}
-    if (typeof window === 'object') window.addEventListener('storage', onStorage)
-    return () => {
-      store.listeners.delete(listener)
-      if (typeof window === 'object') window.removeEventListener('storage', onStorage)
-    }
-  }, [store, options.storageKey])
-  const language = useSyncExternalStore(subscribe, () => {
-    if (store.value === undefined || !options.languages.some(language => language.id === store.value)) store.value = resolve(latest, fallback)
-    return store.value as L
-  }, () => fallback)
+  const fallback = options.initial ?? options.languages[0].id
+  const [language, set] = useKeptChoice<L>({values: options.languages.map(language => language.id), storageKey: options.storageKey, store: '\0language',
+    resolve: () => detected(options, fallback), server: fallback})
   useEffect(() => {
     const lang = options.htmlLang === false ? undefined : options.languages.find(option => option.id === language)
     if (lang && typeof document === 'object') document.documentElement.lang = lang.lang ?? lang.id
   }, [language, options.languages, options.htmlLang])
-  const set = useCallback((next: L) => {
-    store.value = next
-    try {if (options.storageKey) localStorage.setItem(options.storageKey, next)} catch { /* storage unavailable */ }
-    for (const listener of [...store.listeners]) listener()
-  }, [store, options.storageKey])
   return [language, set]
 }
 
