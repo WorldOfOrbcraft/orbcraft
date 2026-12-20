@@ -30,6 +30,13 @@ export * from './crater'
 export * from './ejecta'
 export * from './thermalEvolution'
 export * from './tidalHeating'
+// 0.50: what an impact does after the crater: water layer, tsunami and ocean heat, seismic magnitude, stratospheric
+// aerosols and the three-box energy balance with the CO₂ response (also `./physics/impact-ocean`, `./physics/seismic`,
+// `./physics/aerosols`, `./physics/energy-balance`; none loads the kernel).
+export * from './impactOcean'
+export * from './seismic'
+export * from './aerosols'
+export * from './energyBalance'
 
 /**
  * What this entry does and does not do. Kept literal so it can be checked against the code (tests/unit/physics-0240).

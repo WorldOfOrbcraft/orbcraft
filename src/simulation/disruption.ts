@@ -17,6 +17,19 @@
 //   are hit-and-run (their sec. 2.2). Debris follows a cumulative power law N(>D) ~ D^-2.85 (their eq. 32 slope).
 // The law has a scatter of about a factor 2 in Q*_RD. It does not hold for bodies held together by material strength
 // (below about 1 km), where Q*_RD rises again as size falls.
+//
+// Cratering (0.50, opt-in `cratering`; Doomsday library needs of the 0.49 round, §2.3). A small projectile is in the
+// partial-accretion regime of the law with a largest remnant of almost the whole mass: a 1 km body on Earth at 20 km/s
+// gives Q_R / Q'*_RD ≈ 10⁻⁹ and `partial` with `largestFraction` 1 − 5 × 10⁻¹⁰. That is a correct reading of the law
+// (the target keeps the projectile), but `partial` alone does not say that the event is an ordinary crater. With the
+// option, a `partial` or `erosion` outcome whose transient crater is at most `craterRatio` (default 0.1) of the target
+// radius is reported as `cratering`, with the same masses and fractions; `largestFraction` above or below
+// M_t / M_tot still tells net accretion from net loss. The crater diameter is the gravity-regime fit of Collins,
+// Melosh & Marcus 2005 (MAPS 40, 817, eq. 21, rock target): D = 1.161 (δ/ρ)^(1/3) L^0.78 v^0.44 g^−0.22 sin^(1/3) θ, with
+// the bodies' bulk densities, L the projectile diameter, g = G M_t / R_t² and sin θ the normal over the full speed. The
+// exponents sum to one in length and zero in time, so it holds in the caller's units. 0.1 is the edge of the crater
+// data in `./physics/crater` (no target curvature); above it the impact is planet-scale. Without the option the
+// regimes are those of 0.49.
 
 export interface DisruptionOptions {
   /** c* of the gravity regime. Default 1.9 (strengthless planets). */
@@ -46,9 +59,14 @@ export interface DisruptionOptions {
    * `disruption` then carries the law's regime for information and that fraction, also for a merge regime.
    */
   outcome?: 'law' | 'speed'
+  /**
+   * Report a small impact as `cratering` (0.50; see the module notes). `true` takes the default crater ratio 0.1, a
+   * number sets it (transient crater diameter over the target radius). Default false: no `cratering` regime.
+   */
+  cratering?: boolean | number
 }
 
-export type DisruptionRegime = 'merge' | 'hit-and-run' | 'partial' | 'erosion' | 'supercatastrophic'
+export type DisruptionRegime = 'merge' | 'hit-and-run' | 'cratering' | 'partial' | 'erosion' | 'supercatastrophic'
 
 export interface DisruptionOutcome {
   regime: DisruptionRegime
@@ -62,6 +80,8 @@ export interface DisruptionOutcome {
   escapeSpeed: number
   /** Impact parameter b = sin(angle from the line of centres), 0..1. */
   impactParameter: number
+  /** With `cratering`: transient crater diameter over the target radius (Collins et al. 2005 eq. 21; 0.50). */
+  craterRatio?: number
 }
 
 const CSTAR = 1.9, MU_BAR = .36, SUPER = 1.8, ETA = -1.5
@@ -98,8 +118,23 @@ export function disruptionOutcome(gravity: number, m1: number, r1: number, m2: n
   const base = {specificEnergy, threshold, escapeSpeed, impactParameter: b}
   if (!(speed > escapeSpeed)) return {regime: 'merge', largestFraction: 1, ...base}
   if (b > rt / (rt + rp) && x < 1) return {regime: 'hit-and-run', largestFraction: 1, ...base}
-  const regime: DisruptionRegime = x >= SUPER ? 'supercatastrophic' : largest * M >= mt ? 'partial' : 'erosion'
+  let regime: DisruptionRegime = x >= SUPER ? 'supercatastrophic' : largest * M >= mt ? 'partial' : 'erosion'
+  const limit = options.cratering === true ? CRATER_RATIO : options.cratering || 0
+  if (limit) {
+    if (!(limit > 0 && Number.isFinite(limit))) throw new RangeError('Cratering ratio must be finite and positive')
+    const craterRatio = transientCraterRatio(gravity, mt, rt, mp, rp, speed, ratio)
+    if (regime !== 'supercatastrophic' && craterRatio <= limit) regime = 'cratering'
+    return {regime, largestFraction: Math.min(1, Math.max(0, largest)), ...base, craterRatio}
+  }
   return {regime, largestFraction: Math.min(1, Math.max(0, largest)), ...base}
+}
+
+const CRATER_RATIO = .1
+
+/** Transient crater diameter over the target radius (Collins et al. 2005 eq. 21, rock), in any consistent units. */
+function transientCraterRatio(gravity: number, mt: number, rt: number, mp: number, rp: number, speed: number, sinAngle: number) {
+  const g = gravity * mt / (rt * rt), density = (mp / rp ** 3) / (mt / rt ** 3)
+  return 1.161 * Math.cbrt(density) * (2 * rp) ** .78 * speed ** .44 * g ** -.22 * Math.cbrt(sinAngle) / rt
 }
 
 /**
