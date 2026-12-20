@@ -153,6 +153,31 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 见[坡度内核](../disc-relief-native.md)和[碎片场内核](../impact-rock-native.md)。
 
+<a id="worker-kernels"></a>
+
+### Worker 里的内核（0.50）
+
+`preloadKernels` 只预热调用它的那个线程。每个 Worker 都有自己的一份模块和 WebAssembly 实例，页面上预热过的内核，Worker 里仍是冷的。Worker 没有首帧，也就没有等待首帧的意义。在 Worker 里用内核作画时，应由 Worker 自己调用加载器，时机是收到第一个请求时，并且和取数据同时进行：
+
+```ts
+// paleoTerrain.worker.ts：第一次请求时开始编译，与网格下载并行。
+import {loadEpochKernel} from '@dajiaohuang/orbcraft/terrain/epochs'
+
+let kernel: Promise<boolean> | undefined
+self.onmessage = async event => {
+  kernel ??= loadEpochKernel({compile: true}).catch(() => false)
+  const grids = await fetchGrids(event.data)   // 下载期间内核在编译
+  await kernel                                 // 失败时为 false，调用照常走 TypeScript
+  self.postMessage(paint(grids))
+}
+```
+
+- 不要在 Worker 里调用 `preloadKernels`。它会等 `afterFirstPaint` 的超时，而 Worker 里没有可等的绘制。
+- 加载器失败时返回 `false`，调用仍走 TypeScript，结果逐位相同。所以 `await kernel` 只决定这一次快不快，不影响结果。
+- 每个 Worker 各付一次编译。同一类工作应复用 Worker，`WorkerPool`（`./render/worker`）默认会保留空闲 Worker 30 s。不要每个请求新开一个 Worker。
+- Homo 0.47 在 `paleoTerrain.worker.ts` 里这样做（`bun scripts/perf/paleo-kernel.ts --runs 7`，每次新开 Bun 进程，合成网格，两种方式校验和相同）：1441 × 721 的首帧 65.9 → 48.3 ms，361 × 181 为 11.4 → 7.5 ms，预热本身 8.5–9.7 ms。
+- `shadeElevationGridAsync`（`./terrain/shade-async`，0.50）的 Worker 不用内核。它跑 `./terrain/shade` 的 float64 TypeScript 路径，结果与页面上的 `shadeElevationGrid` 逐位相同，所以没有要预热的东西。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。

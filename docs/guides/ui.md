@@ -172,19 +172,29 @@ import '@dajiaohuang/orbcraft/styles/kit.css'
 
 显示时间轴、事件、证据和声明。文案、本地化与当前选择由页面提供。0.49 起 `RelationList` 传 `showProvenance`、`Datings` 传 `provenanceOf`（出处所属的条目）时显示字段出处（`ProvenanceNote`，来源 · 日期 · 可信度 · 经手人），默认不显示，旧页面的输出不变。
 
-<details><summary>展开 25 个导出名称</summary>
+0.50 起 `TimeAxis` 增加三项，默认输出与 0.49 相同（54 组属性的静态标记逐字相同）：
+`dragMode: 'scrub'` 让拖动直接设定光标（年份），此时 Shift + 拖动、Shift + 滚轮或横向滚轮平移窗口，←/→ 按 `cursorStep`（默认窗口的 1%）移动光标，Home/End 到窗口两端；
+两指捏合按中点缩放并跟随平移（有 `onWindowChange` 时默认开启，`pinch: false` 恢复旧行为）；
+`transform: {forward, inverse}` 用页面自己的单调映射代替 `mapping`，时代带、标记、刻度、光标、缩放和平移都按它计算。`timeAxisScale` 和 `transformChronoIndex` 也一并导出。
+
+```tsx
+const logYears = {forward: (v: number) => Math.log10(v + 1), inverse: (p: number) => 10 ** p - 1}
+<TimeAxis window={w} onWindowChange={setW} cursor={year} onCursorChange={setYear} dragMode="scrub" transform={logYears} width={640} />
+```
+
+<details><summary>展开 29 个导出名称</summary>
 
 **运行时**
 
 `ClaimBadge`、`Datings`、`DispersalLegend`、`EventLedger`、`eventLedgerLabels`、`EvidenceList`、`FacetFilter`、`NameList`、`nameStandingLabels`、`ProvenanceNote`
 
-`RelationList`、`TimeAxis`
+`RelationList`、`TimeAxis`、`timeAxisScale`、`transformChronoIndex`
 
 **仅类型**
 
 `DatingsProps`、`EventLedgerControls`、`EventLedgerLabels`、`EventLedgerProps`、`EventLedgerState`、`EvidenceListProps`、`FacetFilterProps`、`NameListProps`、`ProvenanceNoteProps`、`ProvenancePart`
 
-`RelationListProps`、`TimeAxisMarker`、`TimeAxisProps`
+`RelationListProps`、`TimeAxisMarker`、`TimeAxisProps`、`TimeAxisScale`、`TimeAxisTransform`
 
 </details>
 
