@@ -5,6 +5,7 @@
 // exactly as on the TypeScript path. docs/impact-rock-native.md has the split and the measurements.
 import binary from './impact_rockBinary'
 import {compiler, preferKernel, type KernelBackend} from './compute'
+import {instantiateAsync} from './instantiateAsync'
 import {IMPACT_ROCK_NATIVE_COLD_PIXELS} from './cold'
 
 interface ImpactRockExports extends WebAssembly.Exports {
@@ -47,6 +48,16 @@ export function impactRockKernelStats() {
 export function releaseImpactRockKernel(): void {
   instance = undefined
   noiseLoaded = false
+}
+
+/** Compile and instantiate the kernel ahead of its first bake, asynchronously (0.45, `loadImpactRockKernel({compile:
+ * true})`); false where the realm cannot. An instance dropped later is made again by the synchronous compile. */
+export async function prepareImpactRockKernel(): Promise<boolean> {
+  if (!instance && !unavailable) {
+    const wasm = await instantiateAsync<ImpactRockExports>(binary)
+    if (wasm && !instance) {instance = wasm; noiseLoaded = false}
+  }
+  return !!instance
 }
 
 function kernel(): ImpactRockExports | undefined {

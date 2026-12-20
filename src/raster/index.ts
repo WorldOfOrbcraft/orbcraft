@@ -12,7 +12,7 @@ import {WorkerRpc} from '../render/workerRpc'
 // which keeps the wire format of 0.16.0: `{t, id, ...}` each way.
 
 export type {RasterProjection, RasterRequest, RegionRasterLayer, RegionRasterOutline, RegionRasterParams} from './protocol'
-export {afterFirstPaint, runAfterFirstPaint, type AfterPaintOptions} from '../render/afterPaint'
+export {afterFirstPaint, runAfterFirstPaint, preloadKernels, type AfterPaintOptions, type KernelPreloader, type PreloadKernelsOptions} from '../render/afterPaint'
 
 /** A frame drawn by the Worker. */
 export interface RasterFrame<P = unknown> {

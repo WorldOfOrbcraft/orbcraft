@@ -1,5 +1,6 @@
 import binary from './disc_reliefBinary'
 import {compiler, preferKernel, type KernelBackend} from './compute'
+import {instantiateAsync} from './instantiateAsync'
 import {DISC_RELIEF_NATIVE_COLD_CELLS} from './cold'
 
 interface DiscReliefExports extends WebAssembly.Exports {
@@ -40,6 +41,13 @@ const bytesOf = [8, 4, 2]
 /** Bytes of WebAssembly memory this realm's kernel instance holds (0 before first use); it never shrinks. */
 export function discReliefMemoryBytes(): number {
   return instance ? instance.memory.buffer.byteLength : 0
+}
+
+/** Compile and instantiate the kernel ahead of its first call, asynchronously (0.45, `loadDiscReliefKernel({compile:
+ * true})`); false where the realm cannot. */
+export async function prepareDiscReliefKernel(): Promise<boolean> {
+  if (!instance && !unavailable) {const wasm = await instantiateAsync<DiscReliefExports>(binary); if (wasm) instance ??= wasm}
+  return !!instance
 }
 
 /** True when `createDiscRelief` should use the kernel for a grid of `cells`: always once it is compiled. */
