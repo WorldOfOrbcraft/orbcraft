@@ -11,7 +11,10 @@ export const GLOBE_EXPLICIT_FOOTPRINT = '#define OC_GLOBE_EXPLICIT 1\n'
 
 // Equirectangular gradients come from the direction's differentials, not from dFdx(uv), so they hold across the
 // longitude seam with no wrap test, stay finite at the poles and need no derivative of the atan itself.
-const shared = `
+const shared = /* @__PURE__ */ sharedSource()
+// 0.46: a function called once, so that a bundler can drop the text when nothing uses it.
+function sharedSource() {
+  return `
 #ifndef OC_GLOBE_FOOTPRINT
 #define OC_GLOBE_FOOTPRINT 1
 vec3 ocGlobeDx, ocGlobeDy;
@@ -30,6 +33,7 @@ vec2 ocGlobeGrad(vec3 n, vec3 ex, vec3 ey, vec2 texels, out vec2 gx, out vec2 gy
 }
 #endif
 `
+}
 
 export function globeSampler(slot:'surfaceImage'|'cloudImage'|'discRelief'|'waterMask') {
   const flag = slot==='surfaceImage'?'hasSurfaceImage':slot==='cloudImage'?'hasCloudImage':slot==='waterMask'?'hasWaterMask':'hasDiscRelief'

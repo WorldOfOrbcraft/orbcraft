@@ -29,7 +29,7 @@ export interface BodyPreset extends BodyRadii {
 }
 
 /** The source of the presets. */
-export const PCK00011 = Object.freeze({
+export const PCK00011 = /* @__PURE__ */ Object.freeze({
   kernel: 'pck00011.tpc',
   url: 'https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc',
   sha256: '3dff7b1dbeceaa01f25467767d3fa25816051c85d162d1edf04acb310ee28bb1',

@@ -2,7 +2,7 @@
  * Pinned kernel provenance. Only IDs 1-10, 199, 299, 301 and 399 were restored
  * from DE440 ASTRO-VALUES. Other entries retain the kernel's Horizons provenance.
  */
-export const GM_DE440 = Object.freeze({
+export const GM_DE440 = /* @__PURE__ */ Object.freeze({
   id: 'gm_de440',
   filename: 'gm_de440.tpc',
   publisher: 'NASA/JPL Navigation and Ancillary Information Facility',
@@ -154,18 +154,37 @@ const entries: readonly (readonly [naif: number, gmM3S2: number])[] = [
   [953092511, 1.49e8],
 ]
 
-const de440Ids = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 199, 299, 301, 399])
-const gmById = new Map(entries)
-const nonzeroCompanions = new Set<number>()
-const kernelCompanions = new Set<number>()
-for (const [naif, gm] of entries) {
-  if (naif < 100000000 || naif >= 900000000) continue
-  const systemNaif = naif % 100000000
-  kernelCompanions.add(systemNaif)
-  if (gm > 0) nonzeroCompanions.add(systemNaif)
+// 0.46: the table is built on first use, so that a page importing only `GM_DE440` (or `solarCatalogSources` of
+// /solar/catalog) does not carry it.
+let table: {gravities: readonly BodyGravity[]; byId: Map<number, BodyGravity>} | undefined
+function gravityTable() {
+  if (table) return table
+  const de440Ids = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 199, 299, 301, 399])
+  const gmById = new Map(entries)
+  const nonzeroCompanions = new Set<number>()
+  const kernelCompanions = new Set<number>()
+  for (const [naif, gm] of entries) {
+    if (naif < 100000000 || naif >= 900000000) continue
+    const systemNaif = naif % 100000000
+    kernelCompanions.add(systemNaif)
+    if (gm > 0) nonzeroCompanions.add(systemNaif)
+  }
+  const gravities = Object.freeze(entries.map(([naif, gmM3S2]): BodyGravity => {
+    const identity = classify(naif, gmById)
+    const system = identity.systemNaif
+    const aggregateAssigned = identity.kind === 'minor-planet-primary' && system !== undefined
+      && gmById.get(system) === gmM3S2 && kernelCompanions.has(system) && !nonzeroCompanions.has(system)
+    return Object.freeze({
+      naif, gmM3S2, source: GM_DE440.id,
+      solution: de440Ids.has(naif) ? 'de440-astro-values' : 'horizons-kernel',
+      status: gmM3S2 === 0 ? 'kernel-zero' : aggregateAssigned ? 'system-assigned' : 'kernel-value',
+      ...identity,
+    })
+  }))
+  return table = {gravities, byId: new Map(gravities.map(row => [row.naif, row]))}
 }
 
-function classify(naif: number): Pick<BodyGravity, 'kind' | 'systemNaif' | 'permanentNumber'> {
+function classify(naif: number, gmById: ReadonlyMap<number, number>): Pick<BodyGravity, 'kind' | 'systemNaif' | 'permanentNumber'> {
   if (naif >= 1 && naif <= 9) return {kind: 'system-barycenter'}
   if (naif === 10) return {kind: 'star'}
   if (naif >= 100 && naif <= 999) {
@@ -186,26 +205,13 @@ function classify(naif: number): Pick<BodyGravity, 'kind' | 'systemNaif' | 'perm
   return {kind: gmById.has(900000000 + base) ? 'system-barycenter' : 'minor-planet', ...numbered}
 }
 
-const gravities = Object.freeze(entries.map(([naif, gmM3S2]): BodyGravity => {
-  const identity = classify(naif)
-  const system = identity.systemNaif
-  const aggregateAssigned = identity.kind === 'minor-planet-primary' && system !== undefined
-    && gmById.get(system) === gmM3S2 && kernelCompanions.has(system) && !nonzeroCompanions.has(system)
-  return Object.freeze({
-    naif, gmM3S2, source: GM_DE440.id,
-    solution: de440Ids.has(naif) ? 'de440-astro-values' : 'horizons-kernel',
-    status: gmM3S2 === 0 ? 'kernel-zero' : aggregateAssigned ? 'system-assigned' : 'kernel-value',
-    ...identity,
-  })
-}))
-const byId = new Map(gravities.map(row => [row.naif, row]))
 
 /** Reads an exact kernel assignment. Missing IDs are not aliased or inferred. */
 export function bodyGravity(naif: number): BodyGravity | undefined {
-  return byId.get(naif)
+  return gravityTable().byId.get(naif)
 }
 
 /** All kernel assignments in increasing numeric NAIF ID order. */
 export function bodyGravities(): readonly BodyGravity[] {
-  return gravities
+  return gravityTable().gravities
 }
