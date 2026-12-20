@@ -369,6 +369,10 @@ const probes: Probe[] = [
   ['/view createMapCameraUrl', './view', ['createMapCameraUrl']],
   ['/react/camera useMapCameraUrl', './react/camera', ['useMapCameraUrl']],
   ['/adapters fromLegacyView, toLegacyView, updateLegacyView', './adapters', ['fromLegacyView', 'toLegacyView', 'updateLegacyView']],
+  // 0.45.0: a constant of the navigation (its point inverse is made on first use), and the kernel preloader.
+  ['/view/navigation ZOOM_MIN, ZOOM_MAX', './view/navigation', ['ZOOM_MIN', 'ZOOM_MAX']],
+  ['/view/navigation screenPoint', './view/navigation', ['screenPoint']],
+  ['/view preloadKernels', './view', ['preloadKernels']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

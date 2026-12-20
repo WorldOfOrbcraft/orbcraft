@@ -4,7 +4,7 @@ import {Matrix4} from 'three'
 import {PlanetObject} from '../../dist/three-planet.js'
 import {EditHistory, paintTerrain, replayStroke, TerrainStroke} from '../../dist/editor.js'
 import {renderTerrain} from '../../dist/terrain.js'
-import {diffuseTerrain} from '../../dist/simulation.js'
+import {diffuseTerrain, reconstructPlateDrift} from '../../dist/simulation.js'
 
 const body = {id:'p', name:'P', radiusM:10000, coordinates:'body-fixed-east-north-degrees' as const}
 const grid = (): import("../../src/core/types").ElevationGrid => ({width: 9, height: 5, bounds: [-180,-90,180,90] as [number, number, number, number], values: new Float32Array(45).fill(1000)})
@@ -50,9 +50,16 @@ test('terrain uploads once, patches the edited cells, and reloads after simulati
     const changed = render(edited)
     assert.notDeepEqual(changed,initial)
     assert.deepEqual(uploads,[45,1])
+    // 0.45: diffuseTerrain is TypeScript and leaves the kernel's memory alone, so the next render uploads nothing.
     diffuseTerrain(source,2)
+    uploads.length = 0
     assert.deepEqual(render(edited),changed)
-    assert.deepEqual(uploads,[45,1,45,45])
+    assert.deepEqual(uploads,[])
+    // A kernel simulation writes over the uploaded grid, so the render after it loads the terrain again.
+    reconstructPlateDrift(source,[],[{id:'p',center:[0,0],pole:[0,90],degreesPerMyr:90}],1)
+    uploads.length = 0
+    assert.deepEqual(render(edited),changed)
+    assert.deepEqual(uploads,[45])
   } finally {Float32Array.prototype.set = original}
 })
 
