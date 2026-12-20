@@ -109,36 +109,6 @@ function foldLabel(text: string): string {
   return out
 }
 
-/**
- * Index tokens of a text: folded words, CJK characters and adjacent CJK pairs. 0.38: a character or a pair that is one
- * or two UTF-16 code units long goes to `unit` as the number `termKey` gives its text, so no string is made for it;
- * other tokens go to `emit`. 0.42: one pass, the CJK tokens taken while the text is segmented (the 0.38 pass copied
- * each run and walked it again). The tokens are those of 0.37; within a run they come in another order (each
- * character, then its pair with the one before), which the index does not depend on: a document's terms are kept per
- * term, and terms and codes are ordered by text and by use.
- */
-function buildTokens(text: string, emit: (term: string) => void, unit: (key: number) => void) {
-  let start = -1, mode = 0, before = -1, beforeSize = 0 // mode: 0 none, 1 word, 2 cjk
-  for (let i = 0; i < text.length;) {
-    const c = text.codePointAt(i)!
-    const size = c > 0xffff ? 2 : 1
-    const m = isCjk(c) ? 2 : isWordChar(c, size === 1 ? text[i] : text.slice(i, i + 2)) ? 1 : 0
-    if (m !== mode) {
-      if (mode === 1) foldWord(text.slice(start, i), emit)
-      mode = m; start = i; beforeSize = 0
-    }
-    if (m === 2) {
-      unit(size === 1 ? c : 65536 + text.charCodeAt(i) * 65536 + text.charCodeAt(i + 1))
-      if (beforeSize) {
-        if (beforeSize + size === 2) unit(65536 + text.charCodeAt(before) * 65536 + c)
-        else emit(text.slice(before, i + size))
-      }
-      before = i; beforeSize = size
-    }
-    i += size
-  }
-  if (mode === 1) foldWord(text.slice(start), emit)
-}
 /** A number for each text of one or two UTF-16 code units (0.38): the unit, or 65536 + 65536 × first + second. */
 function termKey(term: string): number {
   return term.length === 1 ? term.charCodeAt(0) : 65536 + term.charCodeAt(0) * 65536 + term.charCodeAt(1)
@@ -171,7 +141,7 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
     if (fields.length === MAX_FIELDS) throw new RangeError(`A search index holds at most ${MAX_FIELDS} fields`)
     fieldIndex.set(key, fields.length); fields.push(key)
   }
-  const termIds = new Map<string, number>(), termText: string[] = []
+  const termText: string[] = []
   // 0.40: what each document holds, term id and frequency word, in one log in document order (`ends[d]` closes document
   // d); a counting sort turns it into each term's postings below. It replaces an array per term grown by push.
   let log = new Int32Array(1 << 16), logged = 0
@@ -207,7 +177,6 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
         for (let h = 0; h < keys.length; h++) if (ids[h]) {const at = findPair(keys[h]); pairKeys[at] = keys[h]; pairIds[at] = ids[h]}
       }
     } else if (key >= 0) unitIds[key] = id + 1
-    else termIds.set(term, id)
     termText.push(term)
     if (id >= packedOf.length) {const grown = new Int32Array(packedOf.length * 2); grown.set(packedOf); packedOf = grown}
     return id
@@ -216,6 +185,96 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
     const packed = packedOf[id]
     if (packed === 0) touched.push(id)
     if (((packed >>> shift) & 3) < 3) packedOf[id] = packed + (1 << shift)
+  }
+  // 0.45: words of more than two code units by open addressing on a hash of their lower-cased code units (it replaces
+  // a Map by text), so an ASCII word already seen is found in the text itself, with no string made for it. Slots hold
+  // id + 1, 0 for none.
+  let wordIds = new Int32Array(4096), wordHashes = new Int32Array(4096), wordShift = 20, words = 0
+  const wordId = (text: string, from: number, to: number, lower: boolean, term: string | undefined): number => {
+    let h = -2128831035
+    for (let i = from; i < to; i++) {let c = text.charCodeAt(i); if (lower && c >= 65 && c <= 90) c += 32; h = Math.imul(h ^ c, 16777619)}
+    const mask = wordIds.length - 1, n = to - from
+    let at = Math.imul(h, 0x9e3779b1) >>> wordShift
+    for (let id; (id = wordIds[at]); at = (at + 1) & mask) {
+      if (wordHashes[at] !== h) continue
+      const known = termText[id - 1]
+      if (known.length !== n) continue
+      let i = 0
+      if (lower) for (; i < n; i++) {let c = text.charCodeAt(from + i); if (c >= 65 && c <= 90) c += 32; if (c !== known.charCodeAt(i)) break}
+      else for (; i < n; i++) if (text.charCodeAt(from + i) !== known.charCodeAt(i)) break
+      if (i === n) return id - 1
+    }
+    const id = newTerm(term ?? text.slice(from, to).toLowerCase(), -1)
+    wordIds[at] = id + 1; wordHashes[at] = h
+    if (++words * 2 > wordIds.length) {
+      const ids = wordIds, hashes = wordHashes
+      wordIds = new Int32Array(ids.length * 2); wordHashes = new Int32Array(ids.length * 2); wordShift--
+      const grown = wordIds.length - 1
+      for (let k = 0; k < ids.length; k++) if (ids[k]) {
+        let to = Math.imul(hashes[k], 0x9e3779b1) >>> wordShift
+        while (wordIds[to]) to = (to + 1) & grown
+        wordIds[to] = ids[k]; wordHashes[to] = hashes[k]
+      }
+    }
+    return id
+  }
+  /** A pair of code units as one term (`termKey`), found or added. */
+  const pairTerm = (a: number, b: number, shift: number) => {
+    const k = (a * 65536 + b) | 0, mask = pairKeys.length - 1
+    let h = Math.imul(k, 0x9e3779b1) >>> pairShift
+    while (pairIds[h] && pairKeys[h] !== k) h = (h + 1) & mask
+    const id = pairIds[h] - 1
+    if (id >= 0) {bump(id, shift); return}
+    slot = h
+    bump(newTerm(String.fromCharCode(a, b), 65536 + a * 65536 + b), shift)
+  }
+  /**
+   * The index tokens of a text, counted for the field at `shift`: folded words, CJK characters and adjacent CJK pairs.
+   * A character or pair of one or two UTF-16 code units is found by number (0.38) and an ASCII word in the text (0.45),
+   * so no string is made for a term already seen. The CJK tokens are taken while the text is segmented (0.42), each
+   * character and then its pair with the one before. The tokens are those of 0.37, and in the order of 0.42 and 0.44,
+   * so terms get the same ids; the index does not depend on them anyway (terms are written by text, codes by use).
+   */
+  const tokens = (text: string, shift: number) => {
+    const word = (term: string) => {
+      if (term.length > 2) {bump(wordId(term, 0, term.length, false, term), shift); return}
+      const key = termKey(term), id = idOfKey(key)
+      bump(id < 0 ? newTerm(term, key) : id, shift)
+    }
+    // A word of ASCII letters and digits: foldWord would lower-case it and emit it whole.
+    const asciiWord = (from: number, to: number) => {
+      const n = to - from
+      if (n > 2) {bump(wordId(text, from, to, true, undefined), shift); return}
+      let a = text.charCodeAt(from)
+      if (a >= 65 && a <= 90) a += 32
+      if (n === 1) {const id = unitIds[a] - 1; bump(id < 0 ? newTerm(String.fromCharCode(a), a) : id, shift); return}
+      let b = text.charCodeAt(from + 1)
+      if (b >= 65 && b <= 90) b += 32
+      pairTerm(a, b, shift)
+    }
+    let start = -1, mode = 0, before = -1, beforeSize = 0, ascii = true // mode: 0 none, 1 word, 2 cjk
+    for (let i = 0; i < text.length;) {
+      const c = text.codePointAt(i)!
+      const size = c > 0xffff ? 2 : 1
+      const m = c < 128 ? ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ? 1 : 0)
+        : isCjk(c) ? 2 : WORD_CHAR.test(size === 1 ? text[i] : text.slice(i, i + 2)) ? 1 : 0
+      if (m !== mode) {
+        if (mode === 1) ascii ? asciiWord(start, i) : foldWord(text.slice(start, i), word)
+        mode = m; start = i; beforeSize = 0; ascii = true
+      }
+      if (c >= 128) ascii = false
+      if (m === 2) {
+        if (size === 1) {const id = unitIds[c] - 1; bump(id < 0 ? newTerm(String.fromCharCode(c), c) : id, shift)}
+        else pairTerm(text.charCodeAt(i), text.charCodeAt(i + 1), shift)
+        if (beforeSize) {
+          if (beforeSize + size === 2) pairTerm(text.charCodeAt(before), c, shift)
+          else word(text.slice(before, i + size))
+        }
+        before = i; beforeSize = size
+      }
+      i += size
+    }
+    if (mode === 1) ascii ? asciiWord(start, text.length) : foldWord(text.slice(start), word)
   }
   // The work stays in plain functions; the generator only says where a build may pause.
   const add = (d: number) => {
@@ -232,14 +291,7 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
       const shift = fieldIndex.get(key)! * 2
       for (const value of valuesOf(doc.fields[key])) {
         if (labelFields.has(key)) {const l = foldLabel(value); if (l && !docLabels.includes(l)) docLabels.push(l)}
-        buildTokens(value, term => {
-          if (term.length > 2) {bump(termIds.get(term) ?? newTerm(term, -1), shift); return}
-          const key = termKey(term), id = idOfKey(key)
-          bump(id < 0 ? newTerm(term, key) : id, shift)
-        }, key => {
-          const id = key < 65536 ? unitIds[key] - 1 : idOfKey(key)
-          bump(id < 0 ? newTerm(key < 65536 ? String.fromCharCode(key) : String.fromCharCode((key - 65536) / 65536 | 0, (key - 65536) % 65536), key) : id, shift)
-        })
+        tokens(value, shift)
       }
     }
     if (logged + 2 * touched.length > log.length) {

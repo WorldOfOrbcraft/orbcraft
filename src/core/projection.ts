@@ -141,6 +141,12 @@ export function normalizeCamera(camera: Camera, kind: ProjectionId, limits: Zoom
   return {longitude: wrapLongitude(camera.longitude), latitude: Math.max(rangeSouth, Math.min(rangeNorth, camera.latitude)), zoom: Math.max(limits.min, Math.min(limits.max, camera.zoom))}
 }
 export function createProjection(kind: ProjectionId, camera: Camera, viewport: Viewport): GeoProjection {
+  // 0.31: recorded as built in (./builtInViews), so that a raster painter given only this projection finds its camera
+  // and takes the row-wise inverse of terrain/projectedRows; any later change to it makes it unknown again.
+  return markBuiltInView(buildProjection(kind, camera, viewport), kind, camera, viewport)
+}
+/** createProjection without the record as a built-in view (0.45), for projections that never leave this module. */
+function buildProjection(kind: ProjectionId, camera: Camera, viewport: Viewport): GeoProjection {
   const definition = definitionOf(kind)
   // The view culling knows a map that has been made here by its formula.
   if (definition.frame) registerProjectionFrame(definition.frame)
@@ -161,9 +167,7 @@ export function createProjection(kind: ProjectionId, camera: Camera, viewport: V
     const left = Math.max(0, tx + scale * x0), top = Math.max(0, ty + scale * y0)
     projection.clipExtent([[left, top], [Math.max(left, Math.min(viewport.width, tx + scale * x1)), Math.max(top, Math.min(viewport.height, ty + scale * y1))]])
   }
-  // 0.31: recorded as built in (./builtInViews), so that a raster painter given only this projection finds its camera
-  // and takes the row-wise inverse of terrain/projectedRows; any later change to it makes it unknown again.
-  return markBuiltInView(projection, kind, camera, viewport)
+  return projection
 }
 /** Share the projection clip stream with vector paths; direct calls do not clip. `streamPointProbe(projection).project`. */
 export function visiblePointProjector(projection: GeoProjection): (point: LonLat) => Pixel | null {
@@ -286,23 +290,31 @@ export function matchZoom(from: ProjectionId | ProjectionDefinition | ZoomScaled
   return camera.zoom + Math.log2(scale(from) / scale(to))
 }
 export function panCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
+  return panFrom(camera, kind, viewport, dx, dy, limits, undefined)
+}
+// 0.45: the camera functions make their projections with `buildProjection` (createProjection without its record as a
+// built-in view: these never leave the function), and zoomCamera hands the projection it has just made at `next` to
+// the first step of its pan, which made the same one again. Every projection is the one createProjection makes for
+// that camera, so the cameras are those of 0.44 to the bit.
+function panFrom(camera: Camera, kind: ProjectionId, viewport: Viewport, dx: number, dy: number, limits: ZoomLimits, first: GeoProjection | undefined): Camera {
   let next = camera
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 24))
   for (let i = 0; i < steps; i++) {
-    const point = invertPoint(createProjection(kind, next, viewport), kind, [viewport.width / 2 - dx / steps, viewport.height / 2 - dy / steps])
+    const projection = i === 0 && first ? first : buildProjection(kind, next, viewport)
+    const point = invertPoint(projection, kind, [viewport.width / 2 - dx / steps, viewport.height / 2 - dy / steps])
     if (point) next = normalizeCamera({...next, longitude: point[0], latitude: point[1]}, kind, limits)
   }
   return next
 }
 export function zoomCamera(camera: Camera, kind: ProjectionId, viewport: Viewport, zoom: number, anchor: Pixel, limits: ZoomLimits = DEFAULT_ZOOM_LIMITS): Camera {
-  const point = invertPoint(createProjection(kind, camera, viewport), kind, anchor)
+  const point = invertPoint(buildProjection(kind, camera, viewport), kind, anchor)
   let next = normalizeCamera({...camera, zoom}, kind, limits)
   if (!point) return next
   for (let i = 0; i < 10; i++) {
-    const pixel = createProjection(kind, next, viewport)(point)!
+    const projection = buildProjection(kind, next, viewport), pixel = projection(point)!
     const dx = anchor[0] - pixel[0], dy = anchor[1] - pixel[1]
     if (Math.hypot(dx, dy) < .05) break
-    next = panCamera(next, kind, viewport, dx, dy, limits)
+    next = panFrom(next, kind, viewport, dx, dy, limits, projection)
   }
   return next
 }
