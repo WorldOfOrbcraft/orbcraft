@@ -71,6 +71,23 @@
 // of the bulk are a model. Limits: no conduction into the ground below, no foundering of the crust, no convection
 // of the bulk, landed vapor counts as condensing at T_c (none escapes), no atmosphere, and the blanket does not heat
 // the dome or the dome the blanket.
+//
+// Range (0.50; Doomsday library needs of the 0.49 round, §2.2). The dome's largest radius is R₀ + u²/2g under flat,
+// constant gravity: it grows with energy only through R₀ ∝ E^(1/3), and u²/2g depends on the speed alone (5.1 × 10⁶ m on
+// Earth at 20 km/s), which is why `maxRadiusM` seems to saturate for large energies. The model holds while u²/2g is
+// small against the struck body's radius R_p. With `planetRadiusM`, `range` says where an impact stands:
+//  - h = u² / (2 g R_p), the flat apex of the fastest material over the radius;
+//  - 'flat' for h ≤ 0.1 (the true apex on a sphere, R_p h / (1 − h), is then within 11 % of the flat one); 'curved'
+//    below escape, where `maxRadiusM`, the flight times and the fallback are underestimates; 'escape' for
+//    u ≥ √(2 g R_p), where the fastest material never returns (and with `fallback` the landing times are not physical);
+//  - `apexM`, the apex of the fastest material on a sphere of radius R_p and surface gravity g (vertical launch; energy
+//    conservation, Infinity at or above escape);
+//  - `globalShare`, the share of the plume's mass launched faster than circular speed √(g R_p): at 45° such material
+//    lands at least a quarter of the circumference away (tan(Φ/2) = v² / (2 g R_p − v²), Collins et al. 2005 eq. 52
+//    inverted, as in `./physics/ejecta`), so it spreads over the world; `escapeShare`, the share faster than escape.
+//    Both use the launch speeds of `fallback` (M(>w) ∝ w^(−3μ) on [w₀, u]); without it the whole plume leaves at u.
+// Layers: escape and orbital speeds are physics; the thresholds 0.1 and a quarter circumference are a model. Nothing
+// else in the plume changes with `planetRadiusM`: the table is the 0.49 table to the bit.
 import {STEFAN_BOLTZMANN} from './contract'
 import {BASALT_COOLING, exposedSurfaceK, type CoolingMaterial} from './radiativeCooling'
 
@@ -117,6 +134,23 @@ export interface ShockPlumeImpact {
    * Default false. It changes nothing in `at`, which stays the dome alone.
    */
   blanket?: boolean | PlumeBlanketOptions
+  /** Radius of the struck body, m: adds `range` to the plume (0.50; needs `gravityMs2` > 0). Changes nothing else. */
+  planetRadiusM?: number
+}
+
+/** Where an impact stands against the plume model's flat-gravity range (0.50; see the module notes). */
+export interface PlumeRange {
+  /** u² / (2 g R_p). */
+  heightRatio: number
+  regime: 'flat' | 'curved' | 'escape'
+  /** √(2 g R_p), m/s. */
+  escapeSpeedMs: number
+  /** Apex of the fastest material on the sphere, m; Infinity at or above escape. */
+  apexM: number
+  /** Share of the plume's mass launched faster than circular speed √(g R_p). */
+  globalShare: number
+  /** Share launched faster than escape speed. */
+  escapeShare: number
 }
 
 /** The ejecta blanket of the landed plume material (0.34). */
@@ -233,6 +267,8 @@ export interface ShockPlume {
   landedAt(seconds: number): PlumeLanded
   /** The landed material as a cooling ejecta blanket, with the `blanket` option (0.34); undefined otherwise. */
   readonly blanket?: PlumeBlanket
+  /** With `planetRadiusM` (0.50): the model's range at this impact; undefined otherwise. */
+  readonly range?: PlumeRange
 }
 
 const START = 1e-3, END = 1e9, STEPS = 1800
@@ -477,7 +513,21 @@ export function shockPlume(impact: ShockPlumeImpact): ShockPlume {
     aloftAt: seconds => aloftAt(Math.min(Math.max(seconds, 0), END)),
     landedAt,
     ...(blanket ? {blanket} : {}),
+    ...(impact.planetRadiusM !== undefined ? {range: plumeRange(impact.planetRadiusM, g, u, fall ? p : 0, w0)} : {}),
   }
+}
+
+function plumeRange(Rp: number, g: number, u: number, p: number, w0: number): PlumeRange {
+  if (!(Rp > 0 && Number.isFinite(Rp) && g > 0)) throw new RangeError('Shock plume range needs a positive planet radius and gravity')
+  const h = u * u / (2 * g * Rp), escape = Math.sqrt(2 * g * Rp), circular = Math.sqrt(g * Rp)
+  // Share of the mass launched faster than w: M(>w) ∝ w^(−p) − u^(−p) on [w₀, u]; everything at u without fallback.
+  const faster = (w: number) => {
+    if (w >= u) return 0
+    if (!p || w <= w0) return 1
+    return (w ** -p - u ** -p) / (w0 ** -p - u ** -p)
+  }
+  return {heightRatio: h, regime: u >= escape ? 'escape' : h <= .1 ? 'flat' : 'curved', escapeSpeedMs: escape,
+    apexM: h < 1 ? Rp * h / (1 - h) : Infinity, globalShare: faster(circular), escapeShare: faster(escape)}
 }
 
 /**

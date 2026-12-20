@@ -23,9 +23,11 @@ export interface StrokeBakerOptions extends Partial<StrokeHistoryOptions> {
   /**
    * Compile the bake program in the background when the context offers KHR_parallel_shader_compile (default
    * false). The baker then returns while the program is in flight: call `prepare` once `status()` is `ready`.
-   * Without the extension the program links at creation, as without the option.
+   * Without the extension the program links at creation, as without the option, unless `spread` is set.
    */
   background?: boolean
+  /** With `background`, link in the background without the extension too (0.50, `ProgramGateOptions.spread`). */
+  spread?: boolean
 }
 
 export interface StrokeBaker {
@@ -72,7 +74,7 @@ export function createStrokeBaker(gl: WebGL2RenderingContext, options: StrokeBak
   ] as const
   const attachments = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]
   // The host polls through `status`, so the gate schedules nothing of its own.
-  const gate = createProgramGate<0>(gl, () => bakeSources, {schedule: false, background: Boolean(options.background)})
+  const gate = createProgramGate<0>(gl, () => bakeSources, {schedule: false, background: Boolean(options.background), spread: Boolean(options.background && options.spread)})
   const vao = gl.createVertexArray()
   if (!vao) {
     gate.dispose()
