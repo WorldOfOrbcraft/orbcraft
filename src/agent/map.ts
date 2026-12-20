@@ -12,7 +12,7 @@ import {estimateTextWidth} from '../labels/measure'
 import {viewExtent} from '../view/extent'
 import {AgentFault, fields, record, type Prepare} from './contracts'
 
-const files = Object.freeze({svg: 'map.svg', geojson: 'features.geojson'})
+const files = /* @__PURE__ */ Object.freeze({svg: 'map.svg', geojson: 'features.geojson'})
 const maxVertices = 20_000
 const worldGrid = graticule({step: [30, 30], precision: 3})
 const limits = {points: 512, lines: 256, text: 256, id: 128}

@@ -1,6 +1,6 @@
 import type {Production} from './scene'
 
-const srgbToLinear = Uint8Array.from({length:256}, (_,i) => {
+const srgbToLinear = /* @__PURE__ */ Uint8Array.from({length:256}, (_,i) => {
   const c = i/255
   return Math.round(255*(c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4))
 })

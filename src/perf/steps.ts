@@ -12,6 +12,7 @@
 // `stopInteractionTiming(page)` after it, or `timeInteraction(page, step, context)` for both.
 
 import {blockingTime, spread, type Spread} from './stats'
+import {setUndoably} from '../core/registration'
 
 /** A point as fractions of the map's box: `[0.5, 0.5]` is its middle. */
 export type BoxPoint = readonly [number, number]
@@ -160,9 +161,12 @@ const RUNNERS = () => runners ??= new Map<string, InteractionStepRunner>([
 export function interactionStepKinds(): string[] {
   return [...RUNNERS().keys()]
 }
-/** Adds a kind of step (or replaces one): `{kind, ...options}` then runs `runner(page, step, context)`. */
-export function registerInteractionStep(kind: string, runner: InteractionStepRunner): void {
-  RUNNERS().set(kind, runner)
+/**
+ * Adds a kind of step (or replaces one): `{kind, ...options}` then runs `runner(page, step, context)`. Returns the undo
+ * (0.48): it puts back the runner this call replaced (a built-in step among them), or removes the kind.
+ */
+export function registerInteractionStep(kind: string, runner: InteractionStepRunner): () => void {
+  return setUndoably(RUNNERS(), kind, runner)
 }
 
 /** The step's name: its own, else its kind and what it acts on (`drag 120,40`, `select mollweide`). */

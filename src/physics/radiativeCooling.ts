@@ -37,7 +37,7 @@ export interface CoolingMaterial {
   readonly emissivity: number
 }
 
-export const BASALT_COOLING: CoolingMaterial = Object.freeze({
+export const BASALT_COOLING: CoolingMaterial = /* @__PURE__ */ Object.freeze({
   densityKgM3: 2800, heatCapacity: 1200, latentHeat: 4e5, conductivity: 2, solidusK: 1350, emissivity: .95,
 })
 

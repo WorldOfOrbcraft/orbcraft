@@ -3,7 +3,7 @@
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
-import {defineInterruptedProjection, type Lobes} from '../lobes'
+import {defineInterruptedProjection, frameOf, type Lobes} from '../lobes'
 import {homolosineRaw} from '../raws'
 
 /** The lobes, as d3-geo-projection 4.0 has them (degrees: west, centre and pole, east of each). */
@@ -15,7 +15,7 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
   id: 'interrupted-homolosine', name: {en: 'Goode homolosine (interrupted)', zh: '古德等积（分瓣）'}, raw: /* @__PURE__ */ homolosineRaw(), lobes, properties: ['equal-area'], bounds: () => bounds,
 })
 /** The frame by which the view culling knows the map, lobe by lobe (`interruptedFrame`); the definition carries it. */
-export const interruptedHomolosineFrame: ProjectionFrame = definition.frame!
+export const interruptedHomolosineFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)
 /**
  * Makes 'interrupted-homolosine' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */

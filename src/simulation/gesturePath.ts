@@ -32,7 +32,7 @@ export interface GestureAnalysis {
   confidence: number
 }
 
-export const gesturePathLimits = Object.freeze({
+export const gesturePathLimits = /* @__PURE__ */ Object.freeze({
   /** Strokes that never leave this radius from the first sample are taps or holds. */
   slopPx: 10,
   /** A stationary press lasting at least this long is a hold. */

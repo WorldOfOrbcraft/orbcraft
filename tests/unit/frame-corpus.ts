@@ -268,11 +268,12 @@ function corpus({views, seed = 1, maps = [...Object.keys(PSEUDOCYLINDRICAL), ...
       const first = inView(geometry)
       if (!same(whole, drawn(projection, first))) {stats.wrong++; onWrong?.({projection, geometry, viewed: first, name})}
       between?.()
-      const viewed = inView(geometry)
-      if (!same(whole, drawn(projection, viewed))) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
+      // d3 draws the same of the same geometry: the path of `viewed` is drawn once and serves both comparisons.
+      const viewed = inView(geometry), path = drawn(projection, viewed)
+      if (!same(whole, path)) {stats.wrong++; onWrong?.({projection, geometry, viewed, name})}
       if (crowd > 0) {
         viewRuns.on = false
-        try {if (!same(drawn(projection, viewed), drawn(projection, inView(geometry)))) stats.differs++} finally {viewRuns.on = true}
+        try {if (!same(path, drawn(projection, inView(geometry)))) stats.differs++} finally {viewRuns.on = true}
       }
       if (polygon) {
         stats.polygons++

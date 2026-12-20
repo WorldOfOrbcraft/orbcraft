@@ -6,9 +6,10 @@ import {shotAt} from './timeline'
 import {space, wgslLight} from './light'
 
 const LUT_MIN = -5000, LUT_MAX = 4000, LUT_STEP = 1
-const [H0, H1] = space.hash
 
-export const computeWgsl = /* wgsl */`
+// 0.48: the shaders that read the light table are made by calls marked pure: a module-level read of `space.hash` or a
+// template that interpolates kept both in every bundle that imported this module.
+function makeComputeWgsl(): string {const [H0, H1] = space.hash; return /* wgsl */`
 struct Params {n:u32, rows:u32, count:u32, seed:u32, radius:f32, sea:f32, exaggeration:f32, edits:u32,
   lutMin:f32, lutStep:f32, lutSize:u32, lutAt:u32, editAt:u32, generate:u32, keepColors:u32, _b:u32}
 @group(0) @binding(0) var<uniform> P:Params;
@@ -89,9 +90,10 @@ fn faceB(j:u32,i:u32)->vec3f{let b=corner(j,i+1u);return cross(corner(j+1u,i)-b,
   if(j+1u==P.rows){let o=3u*(P.n+(j-1u)*2u*P.n+i);indices[o]=a;indices[o+1u]=c;indices[o+2u]=b;return;}
   let o=3u*(P.n+(j-1u)*2u*P.n+2u*i);
   indices[o]=a;indices[o+1u]=c;indices[o+2u]=b;indices[o+3u]=b;indices[o+4u]=c;indices[o+5u]=d;}
-`
+`}
+export const computeWgsl: string = /* @__PURE__ */ makeComputeWgsl()
 
-export const renderWgsl = /* wgsl */`
+function makeRenderWgsl(): string {return /* wgsl */`
 struct Camera {m0:vec4f, m1:vec4f, m2:vec4f, scale:vec4f, sky:vec4f, seed:vec4<u32>}
 @group(0) @binding(0) var<uniform> C:Camera;
 @group(0) @binding(1) var<storage,read> extentBits:array<u32>;
@@ -107,7 +109,8 @@ struct Out {@builtin(position) pos:vec4f, @location(0) lit:vec3f}
   return vec4f(select(-1.,3.,v==1u),select(-1.,3.,v==2u),0.,1.);}
 @fragment fn sky(@builtin(position) q:vec4f)->@location(0) vec4f{
   return vec4f(orbcraftSpace(q.xy-.5,C.sky.xyz,C.seed.x),1.);}
-`
+`}
+export const renderWgsl: string = /* @__PURE__ */ makeRenderWgsl()
 
 
 export interface SurfaceInputs {

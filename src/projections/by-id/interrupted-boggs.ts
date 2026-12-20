@@ -3,7 +3,7 @@
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
-import {defineInterruptedProjection, type Lobes} from '../lobes'
+import {defineInterruptedProjection, frameOf, type Lobes} from '../lobes'
 import {boggsRaw} from '../raws'
 
 /** The lobes, as d3-geo-projection 4.0 has them (degrees: west, centre and pole, east of each). */
@@ -17,7 +17,7 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
   centreScale: 'measure',
 })
 /** The frame by which the view culling knows the map, lobe by lobe (`interruptedFrame`); the definition carries it. */
-export const interruptedBoggsFrame: ProjectionFrame = definition.frame!
+export const interruptedBoggsFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)
 /**
  * Makes 'interrupted-boggs' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */

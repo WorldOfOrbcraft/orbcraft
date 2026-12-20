@@ -71,6 +71,7 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     expect(capOfCaps([one, one], [0, 1])![3]).toBeCloseTo(0.1, 8)
   })
 
+  // About 8 s of d3 drawing unloaded (520 views); the limit leaves room for a loaded machine.
   test('on seeded views of 13 maps, d3 draws the same of crowds of lines as of all of them, and as when every stretch is judged by itself', () => {
     viewRuns.stretches = viewRuns.lines = 0
     const wrong: unknown[] = []
@@ -86,7 +87,7 @@ describe('runs of stretches and groups of lines under a view of a sphere', () =>
     expect(viewRuns.stretches).toBeGreaterThan(1000)
     expect(viewRuns.lines).toBeGreaterThan(50000)
     expect(given).toBeLessThan(all * 0.6)
-  })
+  }, 60_000)
 
   test('a coastline of 49,000 points: the same path on Homo-like views, most of it settled by runs and groups, and the input unchanged', () => {
     const coast = coastline(11), before = JSON.stringify(coast)

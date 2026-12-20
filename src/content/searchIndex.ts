@@ -102,6 +102,14 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
     }
     return id
   }
+  // 0.48: what WORD_CHAR says of each code unit outside ASCII and the CJK ranges, asked once per build (0 not yet, 1
+  // no, 2 yes), in place of the regular expression per character.
+  const unitClass = new Uint8Array(65536)
+  const wordUnit = (c: number) => {
+    let k = unitClass[c]
+    if (!k) unitClass[c] = k = WORD_CHAR.test(String.fromCharCode(c)) ? 2 : 1
+    return k - 1
+  }
   /** A pair of code units as one term (`termKey`), found or added. */
   const pairTerm = (a: number, b: number, shift: number) => {
     const k = (a * 65536 + b) | 0, mask = pairKeys.length - 1
@@ -141,7 +149,7 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
       const c = text.codePointAt(i)!
       const size = c > 0xffff ? 2 : 1
       const m = c < 128 ? ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ? 1 : 0)
-        : isCjk(c) ? 2 : WORD_CHAR.test(size === 1 ? text[i] : text.slice(i, i + 2)) ? 1 : 0
+        : isCjk(c) ? 2 : size === 1 ? wordUnit(c) : WORD_CHAR.test(text.slice(i, i + 2)) ? 1 : 0
       if (m !== mode) {
         if (mode === 1) ascii ? asciiWord(start, i) : foldWord(text.slice(start, i), word)
         mode = m; start = i; beforeSize = 0; ascii = true
@@ -178,8 +186,13 @@ function* buildSteps(documents: readonly SearchDocument[], options: SearchOption
         tokens(value, shift)
       }
     }
-    if (logged + 2 * touched.length > log.length) {
-      const grown = new Int32Array(Math.max(log.length * 2, logged + 2 * touched.length)); grown.set(log.subarray(0, logged)); log = grown
+    const need = logged + 2 * touched.length
+    if (need > log.length) {
+      // 0.48: grown to what the documents so far say all of them need (at least twice, at most four times the length),
+      // which for the 1300 bilingual documents of the perf row takes three copies where doubling took six, and ends 5%
+      // over the 2.67 million entries rather than 57%.
+      const projected = Math.ceil(need / (d + 1) * documents.length * 1.05)
+      const grown = new Int32Array(Math.max(need, log.length * 2, Math.min(projected, log.length * 4))); grown.set(log.subarray(0, logged)); log = grown
     }
     for (let i = 0; i < touched.length; i++) {const id = touched[i]; log[logged++] = id; log[logged++] = packedOf[id]; packedOf[id] = 0}
     ends[d] = logged

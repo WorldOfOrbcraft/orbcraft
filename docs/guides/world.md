@@ -259,7 +259,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 <!-- exports:start -->
 
-<details><summary>展开 154 个导出名称</summary>
+<details><summary>展开 155 个导出名称</summary>
 
 **运行时**
 
@@ -281,7 +281,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `shiftParts`、`shockPlume`、`solveLoads`、`sphereInertia`、`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalRadiance`、`thrusterForces`
 
-`ultimateAt`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
+`ultimateAt`、`unregisterMaterial`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
 
 **仅类型**
 

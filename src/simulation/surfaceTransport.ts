@@ -68,7 +68,7 @@ export interface SurfaceTransportTuning {
   settleRad: number
 }
 
-export const SURFACE_TRANSPORT_TUNING: Readonly<SurfaceTransportTuning> = Object.freeze({
+export const SURFACE_TRANSPORT_TUNING: Readonly<SurfaceTransportTuning> = /* @__PURE__ */ Object.freeze({
   timeScale: PLANET_FORCE_TUNING.airTimeScale, maxFrameSeconds: PLANET_FORCE_TUNING.maxFrameSeconds,
   mixTimeS: 3, maxStrain: 2, strainTimeS: 1, maxDisplacementRad: 1.4,
   maxArcCells: 1.5, maxSubsteps: 16, calmWindMs: 1e-3, settleRad: 1e-4,
