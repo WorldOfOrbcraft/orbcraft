@@ -1,0 +1,5 @@
+# Direct gravity on CUDA
+
+Run `rtk proxy bun native/impact-cuda/bench.ts 257,2048,8192,16384 --exact` from the repository root. Omit --exact to benchmark reciprocal square root. Both variants use FP64. The process requires a CUDA device, driver, NVRTC and Python with NumPy. ORBCRAFT_PYTHON selects the interpreter and ORBCRAFT_NVRTC the compiler library. The worker compiles the local kernel at startup.
+
+Use CudaDirectGravity.open({exact:true}) from host.ts, await run(treeBodies(state)) and close in finally. Reuse one worker across steps. This optional source adapter returns accelerations, potential and energy, without a tidal tensor. Compare warmRoundTripVsAccPotOnly to match outputs. The benchmark checks scaled errors and five rejection cases. Each warm round trip includes packing, transit and readback. The first call excludes worker creation. On an RTX 5070 Ti (sm_120, NVRTC 12.8) exact-mode startup cost 578 ms. At 16384 bodies the five-call median speedup was 19.75× with explicit division and 26.61× with reciprocal square root. Summation order differs from CPU, so neither mode is bit-identical. No other hardware was validated.

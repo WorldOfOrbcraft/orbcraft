@@ -7,7 +7,9 @@
       "bun"
     ]
   },
+  "exclude": [],
   "include": [
+    "native/climate-batch/tests",
     "src/**/*.d.ts",
     "tests/entries.d.ts",
     "tools"

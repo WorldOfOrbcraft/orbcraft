@@ -43,7 +43,10 @@ export const agentTools = [
   {
     name: 'orbcraft_inspect',
     description: 'Read summary, exact scene or short reference. Probe [east degrees, north degrees] or a hex [column,row].',
-    inputSchema: schema({frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview or timeline.'},
+    inputSchema: schema({orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
+        phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
+        scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
+        profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview or timeline.'},
       topic: {enum: topics}, at: {type: 'array', minItems: 2, maxItems: 2, items: {type: 'number'}},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Current view without creating a new revision.'}, base}),
   },
@@ -72,6 +75,8 @@ export function agentSpec(topic = 'spec'): AgentData {
       protocol: 1, operations: ['eval', 'inspect', 'tx', 'export', 'run'], topics: [...topics],
       start: {op: 'eval', scene: {seed: 31, palette: 'ice'}},
       edit: {op: 'eval', base: 1, patch: {longitude: 75}, preview: 'single'},
+      climate:{op:'inspect',climate:{scenario:'titan',durationS:3600,profile:'offline'}},
+      orbit:{op:'inspect',orbit:{phase:1,eccentricity:.95,profile:'offline'}},
       probe: {op: 'inspect', at: [75, 18]},
       save: {op: 'export', base: 2, name: 'ice-31', out: ['png', 'glb']},
       batch: {op: 'run', name: 'set-1', recipe: {format: 'orbcraft-run/1', variants: [{id: 'ice', patch: {palette: 'ice'}}], outputs: [{format: 'png'}, {format: 'map-pdf', paper: 'a4'}]}},
@@ -85,9 +90,9 @@ export function agentSpec(topic = 'spec'): AgentData {
       kind: 'planet', units: 'east and north degrees, metres', data: 'illustrative',
       example: {scene: {seed: 31, radiusM: 3200000, palette: 'ice', segments: 64, width: 512, height: 512}},
       fields: {
-        surface: 'seed:uint32, radiusM, seaLevelM, exaggeration, segments:even 12..768 (64), palette:archipelago|basalt|ice',
+        surface: 'seed:uint32, radiusM, seaLevelM, exaggeration, profile:offline (default, 768 segments, 2048²) or realtime (64 segments, 512²), segments:even 12..768, palette:archipelago|basalt|ice',
         edits: '[{mode:raise|lower|flatten,longitude,latitude,radiusM,strengthM,targetM?}]',
-        view: 'longitude, latitude, fill:0.05..1, background:space|transparent, width and height:even 32..4096 (512)',
+        view: 'longitude, latitude, fill:0.05..1, background:space|transparent, width and height:even 32..4096',
         video: 'fps:1..60, seconds:0.1..300, turns or path:[{at,longitude,latitude,fill,easing?}] from 0 to 1. Adding a path replaces turns. Removing it defaults to 1 turn.',
         rig: 'rig:{start:{longitude,latitude,fill}, segments:[{kind:orbit,seconds,degrees?,latitude?,fill?,easing?} | {kind:fly-to,seconds,longitude,latitude,fill?,arc?,easing?} | {kind:follow,seconds,body:{orbit:{inclinationDeg,periodS,phaseDeg?,nodeDeg?,rotationPeriodS?}} or {track:[[s,lon,lat]]},fill?,lagS?,blendS?} | {kind:hold,seconds}]}. Easing linear|smooth|smoother|ease-in|ease-out|ease-in-out|sine. Without seconds the clip lasts as long as the rig.',
       },
@@ -100,7 +105,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       example: {kind: 'map', scene: {projection: 'orthographic', points: [{id: 'a', at: [12, 20], label: 'A'}], lines: [{id: 'r', points: [[12, 20], [30, 5]]}]}},
       projection: ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'],
       view: 'longitude, latitude, zoom:0..14 (omit or patch null for auto fit), width and height:64..4096',
-      lines: 'Short great-circle arcs. Add a waypoint for antipodes. GeoJSON samples and splits arcs at seams. Original vertices stay in manifest.scene.',
+      lines: 'profile:offline (default, SVG 8 decimal places, target 0.05°) or realtime (3 decimal places, 1°). Short great-circle arcs. Add a waypoint for antipodes. GeoJSON samples and splits arcs at seams. Original vertices stay in manifest.scene.',
       limits: '512 points, 256 lines, 20000 line vertices', preview: ['single'], out: ['svg', 'geojson'],
     }
     case 'hex': return {

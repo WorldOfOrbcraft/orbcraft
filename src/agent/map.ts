@@ -1,3 +1,4 @@
+import {agentProfile} from './profile'
 import {geoPath} from 'd3-geo'
 import {createProjection, fitZoom, visiblePointProjector} from '../core/projection'
 import {coreProjectionIds} from '../core/projectionIds'
@@ -115,7 +116,8 @@ function gridFor(projection: ReturnType<typeof createProjection>, viewport: View
 /** A DOM-free vector map. The prepared scene retains source coordinates for export. */
 export const prepareMap: Prepare = (input, previous) => {
   record(input, 'map scene')
-  fields(input, ['projection', 'longitude', 'latitude', 'zoom', 'width', 'height', 'points', 'lines'], 'map scene')
+  const profile=agentProfile(input.profile)
+  fields(input, ['profile','projection', 'longitude', 'latitude', 'zoom', 'width', 'height', 'points', 'lines'], 'map scene')
   const projectionId = mapProjection(input.projection === undefined ? 'equal-earth' : input.projection)
   const width = number(input.width === undefined ? 768 : input.width, 64, 4096, 'width', true)
   const height = number(input.height === undefined ? 480 : input.height, 64, 4096, 'height', true)
@@ -127,7 +129,9 @@ export const prepareMap: Prepare = (input, previous) => {
   const cache = readFeatures(input, previous?.cache)
   const {points, lines, vertexCount} = cache
   const camera = {longitude, latitude, zoom}
-  const projection = createProjection(projectionId, camera, viewport), project = visiblePointProjector(projection)
+  const projection = createProjection(projectionId, camera, viewport)
+  if(profile.mode==='offline')projection.precision(.05)
+  const project = visiblePointProjector(projection)
   const visible = points.flatMap(point => {
     const pixel = project(point.at)
     return pixel ? [{point, pixel}] : []
@@ -135,7 +139,7 @@ export const prepareMap: Prepare = (input, previous) => {
   let svg: string | undefined
   function draw(): string {
     if (svg !== undefined) return svg
-    const path = geoPath(projection)
+    const path = geoPath(projection).digits(profile.map.decimals)
     const outline = path({type: 'Sphere'}) ?? ''
     const grid = path({type: 'FeatureCollection', features: gridFor(projection, viewport, zoom)}) ?? ''
     const routes = lines.map(line => {
@@ -161,8 +165,8 @@ export const prepareMap: Prepare = (input, previous) => {
     return svg
   }
   return {
-    kind: 'map', cache, scene: {projection: projectionId, longitude, latitude, ...(input.zoom === undefined ? {} : {zoom}), ...viewport, points, lines},
-    summary: {projection: projectionId, zoom, ...viewport, points: points.length, visiblePoints: visible.length, lines: lines.length, vertices: vertexCount}, files,
+    kind: 'map', cache, scene: {profile:profile.mode,projection: projectionId, longitude, latitude, ...(input.zoom === undefined ? {} : {zoom}), ...viewport, points, lines},
+    summary: {profile:profile.mode,projection: projectionId, zoom, ...viewport, points: points.length, visiblePoints: visible.length, lines: lines.length, vertices: vertexCount}, files,
     probe(at) {
       const source = coordinate(at, 'probe point'), pixel = project(source)
       return {at: source, visible: pixel !== null, pixel}
@@ -180,7 +184,7 @@ export const prepareMap: Prepare = (input, previous) => {
       let length = 0
       for (const line of lines) for (let i = 1; i < line.points.length; i++)
         length += centralAngle(line.points[i - 1], line.points[i])
-      const precision = Math.max(1, length * DEG / 180_000)
+      const precision = Math.max(profile.map.maxStepDeg, length * DEG / 180_000)
       const features: GeoJSON.Feature[] = [
         ...points.map(({id, label, at}): GeoJSON.Feature<GeoJSON.Point> => ({type: 'Feature', id, properties: label === undefined ? {} : {label}, geometry: {type: 'Point', coordinates: at}})),
         ...lines.map(({id, points}): GeoJSON.Feature => ({type: 'Feature', id, properties: {}, geometry: greatCircleLine(points, {precision})})),

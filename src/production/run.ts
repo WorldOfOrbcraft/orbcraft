@@ -289,7 +289,10 @@ async function produce(output: RunOutput, scene: Production, target: string, ctx
     case 'map-svg': case 'map-pdf': {
       const {mapDocument} = await import('./mapDocument')
       const {font, halos, ...page} = o
-      const built = mapDocument(scene, {...page, points: ctx.map.points, lines: ctx.map.lines, title: page.title ?? ctx.map.title, meshKey: meshDigest(scene) + elevationDigest(scene)}, ctx.cache.layers)
+      // PDF applies the print transform to images and vectors at encoding.
+      // Feed that writer original sRGB pixels so relief is mapped exactly once.
+      const colour = output.format === 'map-pdf' ? 'srgb' : page.colour
+      const built = mapDocument(scene, {...page, colour, points: ctx.map.points, lines: ctx.map.lines, title: page.title ?? ctx.map.title, meshKey: meshDigest(scene) + elevationDigest(scene)}, ctx.cache.layers)
       trimLayers(ctx.cache.layers)
       const layers = {built: built.layers.filter(l => !l.cached).map(l => l.id), cached: built.layers.filter(l => l.cached).map(l => l.id)}
       if (output.format === 'map-svg') {

@@ -104,7 +104,7 @@ for (const runtime of ['node', 'bun']) {
     expect(preview.mimeType).toBe('image/png')
     expect(Buffer.from(preview.data, 'base64').readUInt32BE(16)).toBe(256)
     expect(replies[5].result.isError).toBe(true)
-    expect(JSON.parse(replies[6].result.content[0].text)).toMatchObject({rev: 1, scene: {segments: 64}})
+    expect(JSON.parse(replies[6].result.content[0].text)).toMatchObject({rev: 1, scene: {segments: 768,profile:'offline'}})
     expect(replies[7].result.isError).toBe(true)
     expect(replies[8].result).toEqual({})
   })

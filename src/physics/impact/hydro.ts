@@ -1,7 +1,7 @@
 /** Fixed-h, free-boundary 3D hydrodynamics. All coordinates and energies in SI. */
 import {energyFromPressure, evaluateEOS, type ImpactEOS} from './eos'
 import {seedStrataParticles, strataPressureAt, type StrataModel, type StrataSeedOptions} from './strata'
-import {sphDensity3, sphPairs3, sphSlope3} from './sph3'
+import {sphDensity3, sphPairsPacked3, sphSlope3} from './sph3'
 import type {ImpactCheckpoint, ImpactVector} from './offline'
 
 export interface HydroParticle {
@@ -75,13 +75,10 @@ function sample(s:HydroState) {
     !Number.isInteger(q.material)||!s.materials[q.material]||!Number.isFinite(q.energyJkg)||q.energyJkg<0)
     throw RangeError('Invalid hydrodynamic particle')
   const positions=p.map(q=>q.positionM)
-  const pairs=sphPairs3(positions,h)
+  const pairs=sphPairsPacked3(positions,h)
   const rho=sphDensity3(positions,p.map(q=>q.massKg),h,pairs)
   const neighbours=p.map(()=>0)
-  for(const [i,j] of pairs) {
-    neighbours[i]++
-    neighbours[j]++
-  }
+  for(const i of pairs)neighbours[i]++
   const fields=p.map((q,i)=>{
     const eos=evaluateEOS(s.materials[q.material],rho[i],q.energyJkg)
     if(!positive(rho[i])||!Number.isFinite(eos.pressurePa)||!Number.isFinite(eos.soundSpeedMs)||eos.soundSpeedMs<0)
@@ -106,7 +103,8 @@ function derivatives(s:HydroState) {
     hi[k]=Math.max(hi[k],q.velocityMs[k])
   }
   signal=Math.max(signal,Math.hypot(...delta(hi,lo)))
-  for(const [i,j] of pairs) {
+  for(let index=0;index<pairs.length;index+=2) {
+    const i=pairs[index],j=pairs[index+1]
     const r=delta(p[i].positionM,p[j].positionM),d2=dot(r,r),d=Math.sqrt(d2)
     const v=delta(p[i].velocityMs,p[j].velocityMs),rv=dot(r,v)
     if(!d) throw RangeError('Coincident SPH samples')

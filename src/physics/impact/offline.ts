@@ -54,15 +54,27 @@ export function seedImpact(bodies:readonly ImpactAggregate[],gravity=6.6743e-11,
     if(!Number.isInteger(n)||n<1||n>18||![body.massKg,r,body.waveSpeedMs,body.failureStrain].every(positive)||
       ![body.positionM,body.velocityMs,spin].every(vector))throw RangeError('Invalid impact aggregate')
     const spacing=2*r/n, offsets:ImpactVector[]=[]
+    const stride=n+2,plane=stride*stride,sites:number[]=[],at=new Int32Array(plane*stride).fill(-1)
+    let site=0
     for(let i=1-n;i<n;i+=2)for(let j=1-n;j<n;j+=2)for(let k=1-n;k<n;k+=2){
-      if(i*i+j*j+k*k<=n*n)offsets.push([i*r/n,j*r/n,k*r/n])
+      if(i*i+j*j+k*k<=n*n){
+        site=((i+n+1)/2)*plane+((j+n+1)/2)*stride+(k+n+1)/2
+        at[site]=offsets.length
+        sites.push(site)
+        offsets.push([i*r/n,j*r/n,k*r/n])
+      }
     }
     if(grains.length+offsets.length>limit)throw RangeError('Direct gravity particle limit exceeded')
     const start=grains.length
+    // Only axis and face diagonals fit the cutoff. Ascending padded
+    // lattice offsets preserve the original (b,a) checkpoint order.
+    const prior=[-plane-stride,-plane-1,-plane,-plane+1,-plane+stride,-stride-1,-stride,-stride+1,-1]
     offsets.forEach((offset,i)=>{
       grains.push({source,mass:body.massKg/offsets.length,radius:spacing/2,speed:body.waveSpeedMs,
         position:add([...body.positionM],offset),velocity:add([...body.velocityMs],cross(spin,offset)),dissipatedJ:0})
-      for(let j=0;j<i;j++){
+      for(const delta of prior){
+        const j=at[sites[i]+delta]
+        if(j<0)continue
         const rest=norm(sub(offset,offsets[j]))
         if(rest<1.5*spacing)links.push({a:start+j,b:start+i,rest,strain:body.failureStrain,broken:false})
       }
@@ -88,22 +100,25 @@ function validate(s:ImpactCheckpoint){
   }
 }
 function indexLinks(s:ImpactCheckpoint){
-  return new Map(s.links.map(l=>[l.a*limit+l.b,l]))
+  const rows:Link[][]=Array.from({length:s.grains.length},()=>[])
+  for(const l of s.links)rows[l.a].push(l)
+  for(const row of rows)row.sort((a,b)=>a.b-b.b)
+  return rows
 }
 
 // A pair carries either an intact spring or unilateral contact. When tension
 // breaks a spring its stored work is booked once as irreversible energy.
-function forces(s:ImpactCheckpoint,links:Map<number,Link>,fracture:boolean){
+function forces(s:ImpactCheckpoint,links:Link[][],fracture:boolean){
   const a=s.grains.map(zero),g=s.grains
   const contacts:number[]=[]
   let gravityJ=0,elasticJ=0
-  for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++){
+  for(let i=0;i<g.length;i++)for(let j=i+1,cursor=0;j<g.length;j++){
     const p=g[i],q=g[j],x=q.position[0]-p.position[0],y=q.position[1]-p.position[1],z=q.position[2]-p.position[2]
     const d2=x*x+y*y+z*z,h=p.radius+q.radius
     const soft2=d2+.01*h*h, potential=-s.gravity*p.mass*q.mass/Math.sqrt(soft2)
     gravityJ+=potential
     let f=-potential/soft2
-    const l=links.get(i*limit+j)
+    const l=links[i][cursor]?.b===j?links[i][cursor++]:undefined
     if(d2<h*h||(l&&!l.broken)){
       const d=Math.sqrt(d2)
       if(!d)throw RangeError('Coincident grain centres: reduce step or fix initial geometry')

@@ -3,6 +3,20 @@ import {seedImpact,integrateImpact,inspectImpact,type ImpactAggregate} from '../
 const body:ImpactAggregate={massKg:8,radiusM:1,positionM:[-1.1,0,0],velocityMs:[2,0,0],resolution:2,
   waveSpeedMs:10,failureStrain:.02,spinRadS:[.1,.2,.3]}
 const pair=()=>seedImpact([body,{...body,positionM:[1.1,.2,0],velocityMs:[-2,0,.4]}],.01,.3)
+test('lattice stencil preserves exhaustive bond order and shuffled checkpoint forces',()=>{
+  for(const resolution of [1,2,5,8]){
+    const s=seedImpact([{...body,resolution,positionM:[0,0,0]}])
+    const expected=[]
+    for(let b=0;b<s.grains.length;b++)for(let a=0;a<b;a++){
+      const d=s.grains[b].position.map((x,k)=>x-s.grains[a].position[k])
+      if(Math.hypot(...d)<3*body.radiusM/resolution)expected.push([a,b])
+    }
+    expect(s.links.map(l=>[l.a,l.b])).toEqual(expected)
+    const before=inspectImpact(s)
+    s.links.reverse()
+    expect(inspectImpact(s)).toEqual(before)
+  }
+})
 test('off-axis rupture conserves 3D angular momentum and accounts for dissipated work',()=>{
   const s=pair(),start=inspectImpact(s)
   const end=inspectImpact([...integrateImpact(s,.6,.0005,500)].at(-1)!)

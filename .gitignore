@@ -31,5 +31,7 @@ artifacts/perf/test-results*/
 /scripts/agent.mjs
 /orbcraft-out/
 /artifacts/agent/
+/artifacts/climate/
+/native/impact-cuda/__pycache__/
 /artifacts/agent-samples-*/
 /artifacts/orbcraft-agent.tgz

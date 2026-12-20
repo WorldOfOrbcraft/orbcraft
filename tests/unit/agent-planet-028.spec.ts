@@ -25,13 +25,30 @@ const fault = (fn: () => unknown, pattern: RegExp) => {
   throw Error('Expected a fault for ' + pattern)
 }
 
-const first = await preparePlanet({seed: 31, palette: 'ice'})
+const first = await preparePlanet({seed: 31, palette: 'ice', profile:'realtime'})
+
+test('offline defaults retain the finest planet grid and explicit sizes win',async()=>{
+  const fine=await preparePlanet({seed:31})
+  expect(fine.scene).toMatchObject({profile:'offline',segments:768,width:2048,height:2048})
+  expect(fine.probe([31,12.4]).stepDeg).toBe(360/768)
+  const custom=await preparePlanet({profile:'offline',segments:24,width:128,height:64})
+  expect(custom.summary).toMatchObject({profile:'offline',segments:24,width:128,height:64})
+  fault(()=>preparePlanet({profile:'unknown'}),/profile/)
+})
+
+test('offline SVG keeps every grid line even at a small output size',async()=>{
+  const settings={segments:128,width:64,height:64}
+  const fine=await preparePlanet(settings)
+  const fast=await preparePlanet({...settings,profile:'realtime'})
+  expect(await fine.write('svg',join(dir,'offline.svg'))).toMatchObject({lod:{step:1},degraded:[],maxBytes:Number.MAX_SAFE_INTEGER})
+  expect(await fast.write('svg',join(dir,'fast.svg'))).toMatchObject({maxBytes:8e6})
+})
 
 test('fast defaults, complete scene and a short summary', () => {
   expect(first.kind).toBe('planet')
   expect(first.scene).toMatchObject({seed: 31, palette: 'ice', segments: 64, width: 512, height: 512})
   expect(JSON.parse(JSON.stringify(first.scene))).toEqual(first.scene)
-  expect(first.summary).toEqual({data: 'illustrative', source: 'value-noise', topology: 'canonical', valid: true,
+  expect(first.summary).toEqual({profile:'realtime',data: 'illustrative', source: 'value-noise', topology: 'canonical', valid: true,
     vertices: 2+64*31, faces: 2*64*31, missingSamples: 0, extentM: expect.any(Number),
     segments: 64, width: 512, height: 512, frames: 240, reused: false})
   expect(Object.keys(first.files).sort()).toEqual(['albedo','animated','glb','height','mp4','normal','obj','orm','pbr','png','print','quad','stl','storyboard','svg','unity','unreal','webm'])

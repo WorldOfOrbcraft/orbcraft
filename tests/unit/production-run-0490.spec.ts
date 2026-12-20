@@ -6,6 +6,8 @@ import {createRunCache, runProduction, RunFault, validateRunRecipe} from '../../
 import {readGlb} from '../../src/production/gltf'
 
 const root = mkdtempSync(join(tmpdir(), 'orbcraft-run-'))
+const proofRoot=mkdtempSync(join(tmpdir(),'orbcraft-pdf-proof-'))
+afterAll(()=>rmSync(proofRoot,{recursive:true,force:true}))
 afterAll(() => rmSync(root, {recursive: true, force: true}))
 
 const rig = (longitude: number) => ({start: {longitude: 0, latitude: 10, fill: .7}, segments: [
@@ -18,6 +20,22 @@ const recipe = (longitude = 120) => ({format: 'orbcraft-run/1', name: 'a',
   outputs: [{format: 'png'}, {format: 'frames', ffmpeg: 'never'}, {format: 'poster', widthMm: 80, heightMm: 50, dpi: 72},
     {format: 'tiles', widthMm: 200, heightMm: 120, dpi: 72, tile: 256, overlap: 4}, {format: 'map-svg', paper: 'a5', reliefDpi: 40},
     {format: 'map-pdf', paper: 'a5', reliefDpi: 40}, {format: 'gltf', mode: 'texture'}, {format: 'snapshot', unitM: 1}]})
+
+test('print-safe PDF transforms relief exactly once', async () => {
+  const {prepare}=await import('../../src/production/scene')
+  const {vectorPdf}=await import('../../src/production/pdf')
+  const {mapDocument}=await import('../../src/production/mapDocument')
+  const {deflateSync}=await import('node:zlib')
+  const scene={segments:48,seed:11,width:96,height:72},page={paper:'a5' as const,reliefDpi:40}
+  await runProduction({format:'orbcraft-run/1',name:'proof',scene,variants:[{id:'v',patch:{}}],
+    outputs:[{format:'map-pdf',...page,colour:'print-safe'}]},{directory:proofRoot})
+  const bytes=readFileSync(join(proofRoot,'proof/v/map-pdf.pdf'))
+  for(const colour of ['srgb','print-safe'] as const){
+    const doc=mapDocument(prepare(scene),{...page,colour}).doc
+    const pdf=vectorPdf(doc,{deflate:b=>deflateSync(b,{level:9}),colour:'print-safe'})
+    expect(bytes.equals(pdf.bytes)).toBe(colour==='srgb')
+  }
+})
 
 test('two runs of one recipe produce the same output hash', async () => {
   const cache = createRunCache()

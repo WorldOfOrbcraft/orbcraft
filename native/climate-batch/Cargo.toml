@@ -1,0 +1,19 @@
+[package]
+name = "orbcraft-climate-batch"
+version = "0.1.0"
+edition = "2021"
+description = "f64 batch thermal stepping for dry airless planets; matches stepClimate in src/simulation/planetClimate.ts"
+publish = false
+
+# Stand-alone crate: no parent workspace, no dependencies.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false

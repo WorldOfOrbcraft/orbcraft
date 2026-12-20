@@ -9,8 +9,7 @@ import {frameCount} from '../production/timeline'
 import {planetFiles as formats, isModelAsset, type PlanetFormat, type modelAssetFormats} from './formats'
 import {AgentFault, fields, record, type ExportOptions, type AgentData, type AgentPoint, type AgentPreview, type Prepare, type PreparedScene} from './contracts'
 
-/** Fast agent defaults; explicit recipe values always win. */
-const agentDefaults = {segments: 64, width: 512, height: 512} as const
+import {agentProfile} from './profile'
 const editFields = ['longitude','latitude','radiusM','strengthM','mode','targetM']
 const keyFields = ['at','longitude','latitude','fill','easing']
 const recipeFields = ['path','rig','camera','source','edits','seed','radiusM','seaLevelM','exaggeration','segments','palette',
@@ -31,7 +30,7 @@ function invalid(error: unknown): never {
 
 function validate(scene: AgentData): Recipe {
   record(scene, 'planet scene')
-  fields(scene, recipeFields, 'planet scene')
+  fields(scene, [...recipeFields,'profile'], 'planet scene')
   if (scene.edits !== undefined) {
     if (!Array.isArray(scene.edits)) throw new AgentFault('invalid_input', 'Expected an array for edits')
     scene.edits.forEach((edit, i) => {
@@ -45,7 +44,9 @@ function validate(scene: AgentData): Recipe {
     scene.path.forEach((key, i) => { record(key, 'path[' + i + ']'); fields(key, keyFields, 'path[' + i + ']') })
   }
   let r: Recipe
-  try { r = recipe({...agentDefaults, ...scene} as unknown as Partial<Recipe>) } catch (error) { invalid(error) }
+  const {profile,...settings}=scene
+  const defaults=agentProfile(profile).planet
+  try { r = recipe({...defaults, ...settings} as unknown as Partial<Recipe>) } catch (error) { invalid(error) }
   // Built-in registry only: JSON names plugins, it never supplies them.
   try {
     builtinPlugins.require('material', r.palette)
@@ -72,7 +73,7 @@ function json(r: Recipe): AgentData {
 /** Validate a planet scene for a run recipe: the normalized replayable scene and its recipe. */
 export function planetRecipe(scene: AgentData): {scene: AgentData; recipe: Recipe} {
   const r = validate(scene)
-  return {scene: json(r), recipe: r}
+  return {scene: {...json(r),profile:agentProfile(scene.profile).mode}, recipe: r}
 }
 
 function build(r: Recipe, key: string): PlanetGeometry {
@@ -87,10 +88,11 @@ function build(r: Recipe, key: string): PlanetGeometry {
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
 const raster = () => Promise.all([import('../production/render'), import('../production/png')])
 
-async function encode(format: BinaryFormat, scene: Production, options: ExportOptions): Promise<{bytes: Uint8Array | string, details?: AgentData}> {
+async function encode(format: BinaryFormat, scene: Production, options: ExportOptions, profile:ReturnType<typeof agentProfile>): Promise<{bytes: Uint8Array | string, details?: AgentData}> {
   const {width, height} = scene.settings
   switch (format) {
-  case 'svg': return (await import('../production/planetSvg')).planetSvg(scene)
+  case 'svg': return (await import('../production/planetSvg')).planetSvg(scene,
+    profile.mode==='offline'?{...profile.svg,step:1,maxBytes:Number.MAX_SAFE_INTEGER}:profile.svg)
   case 'png': {
     const [{createRenderer}, {png}] = await raster()
     const pixels = createRenderer(scene).render()
@@ -133,10 +135,10 @@ export const preparePlanet: Prepare = (scene, previous) => {
     data: production.data ?? production.source, source: production.sourceId ?? production.source,
     topology: report.topology, valid: report.valid, vertices: report.vertices, faces: report.faces,
     missingSamples: report.missingSamples, extentM: report.extentM,
-    segments: n, width: r.width, height: r.height, frames: frameCount(r), reused,
+    profile:agentProfile(scene.profile).mode, segments: n, width: r.width, height: r.height, frames: frameCount(r), reused,
   }
   return {
-    kind: 'planet', scene: json(r), summary, files: formats, cache: geometry,
+    kind: 'planet', scene: {...json(r),profile:agentProfile(scene.profile).mode}, summary, files: formats, cache: geometry,
     probe(at: AgentPoint): AgentData {
       if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite) || Math.abs(at[1]) > 90)
         throw new AgentFault('invalid_input', 'Expected [longitude, latitude] in degrees with |latitude| ≤ 90')
@@ -182,7 +184,7 @@ export const preparePlanet: Prepare = (scene, previous) => {
       else if (isModelAsset(format))
         details = await (await import('./modelAssets')).writeModelAsset(production, format, path)
       else {
-        const out = await encode(format, production, options)
+        const out = await encode(format, production, options,agentProfile(scene.profile))
         await writeFile(path, out.bytes, {flag: 'wx'})
         details = out.details
       }

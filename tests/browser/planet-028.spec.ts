@@ -72,6 +72,8 @@ test('ThreeCanvas places its labels with the projector: relief hides and reveals
       const before = Number(await canvas.getAttribute('data-render-count'))
       await page.evaluate(lon => window.planet028Label(lon, 0), lon)
       await expect.poll(async () => Number(await canvas.getAttribute('data-render-count'))).toBeGreaterThan(before)
+      // A pending texture upload can advance render-count before the new label is painted.
+      await expect(canvas).toHaveAttribute('data-label-count',lon===40||lon===79?'1':'0')
       counts[lon] = await canvas.getAttribute('data-label-count')
     }
     console.log('planet-028 ThreeCanvas labels:', JSON.stringify(counts))

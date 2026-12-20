@@ -53,6 +53,9 @@ function edit(active: PreparedScene, patch: AgentData) {
     } else scene[key] = value
   }
   if (active.kind === 'planet') {
+    if (scene.profile !== active.scene.profile) {
+      for (const key of ['width','height','segments']) if (!Object.hasOwn(patch,key)) delete scene[key]
+    }
     if ((scene.path || scene.rig) && !Object.hasOwn(patch, 'turns')) delete scene.turns
     for (const [set, other] of [['path', 'rig'], ['rig', 'path']]) if (Object.hasOwn(patch, set)) {
       if (!Object.hasOwn(patch, 'camera')) delete scene.camera
@@ -105,6 +108,21 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       if (args.base !== rev) throw new AgentFault('stale_revision', 'Current revision is ' + rev + '. Inspect the scene before editing.')
     }
     if (op === 'inspect') {
+      if(args.orbit!==undefined){
+        fields(args,['orbit','base'],op)
+        record(args.orbit,'orbit')
+        fields(args.orbit,['phase','eccentricity','profile'],'orbit')
+        const {phase,eccentricity:e,profile='offline'}=args.orbit
+        if(typeof phase!=='number'||typeof e!=='number'||!(e>=0&&e<1)||(profile!=='offline'&&profile!=='realtime'))
+          return invalid('Expected phase in radians, eccentricity in [0,1) and offline or realtime')
+        const solver=await import('../simulation/kepler')
+        const orbit=profile==='offline'?solver.solveEccentricAnomalyPrecise(phase,e):{E:solver.eccentricAnomaly(phase,e)}
+        return {orbit:{profile,...orbit}}
+      }
+      if(args.climate!==undefined){
+        fields(args,['climate','base'],op)
+        return (await import('./climate')).inspectClimate(args.climate)
+      }
       fields(args, ['topic', 'at', 'base', 'preview', 'frame'], op)
       const mode = previewMode(args.preview), frame = args.frame
       if (frame !== undefined && (typeof frame !== 'number' || !Number.isSafeInteger(frame) || frame < 0 ||

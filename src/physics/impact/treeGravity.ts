@@ -1,12 +1,12 @@
 /** Barnes–Hut gravity for `HydroState`, in SI. The octree, its walk and its error bound are the ones of
- * `simulation/gravityTree` (one implementation of the build and of the dual walk); this file adds what that module has
+ * `physics/gravityTree` (one implementation of the build and of the dual walk); this file adds what that module has
  * no use for: the hydro state's softened pair law, quadrupole cells, potentials, tidal tensors, a direct reference,
  * error-driven opening angles, conservation diagnostics and a gravity-only leapfrog.
  *
  * Pair law, the one of `stepHydro`'s optional O(N²) pass: the potential of a particle of mass m at distance r is
  * -G m / sqrt(r² + ε²), ε = h/2 (Plummer), so a = -G m D / (|D|² + ε²)^(3/2) with D from the source. Nothing here reads
  * pressure, energy or material: gravity only. Inputs are never modified. */
-import {buildGravityTree, mutualAccelerations, treeWork, type GravityTree} from '../../simulation/gravityTree'
+import {buildGravityTree, mutualAccelerations, treeWork, type GravityTree} from '../gravityTree'
 import type {HydroState} from './hydro'
 import type {ImpactVector} from './offline'
 
@@ -63,7 +63,7 @@ export interface TreeBuildOptions {
 export interface TreeGravityOptions extends TreeBuildOptions {
   /** 1: monopole cells. 2: monopole plus the second moment about the centre of mass. Default 2 for `probe`. */
   order?: 1 | 2
-  /** `probe`: one walk per particle (any order, tidal, potential). `dual`: the cell-pair walk of simulation/gravityTree,
+  /** `probe`: one walk per particle (any order, tidal, potential). `dual`: the cell-pair walk of physics/gravityTree,
    * monopole only, forces equal and opposite per accepted pair when `symmetric`. Default `probe`. */
   method?: 'probe' | 'dual'
   /** `dual` only: first-order cell pairs that conserve momentum. */
@@ -440,8 +440,8 @@ export function directGravity(state: HydroState): DirectGravity {
     const ki = G * b.m[j] * i3, kj = G * b.m[i] * i3
     acc[3 * i] -= ki * dx; acc[3 * i + 1] -= ki * dy; acc[3 * i + 2] -= ki * dz
     acc[3 * j] += kj * dx; acc[3 * j + 1] += kj * dy; acc[3 * j + 2] += kj * dz
-    for (const [p, mass] of [[i, b.m[j]], [j, b.m[i]]] as const) {
-      const k3 = 3 * G * mass * i5, k1 = G * mass * i3, o = 6 * p
+    for (let side = 0; side < 2; side++) {
+      const k3 = 3 * G * (side ? b.m[i] : b.m[j]) * i5, k1 = side ? kj : ki, o = 6 * (side ? j : i)
       tid[o] += k3 * dx * dx - k1; tid[o + 1] += k3 * dx * dy; tid[o + 2] += k3 * dx * dz
       tid[o + 3] += k3 * dy * dy - k1; tid[o + 4] += k3 * dy * dz; tid[o + 5] += k3 * dz * dz - k1
     }
@@ -547,8 +547,15 @@ export function treeEnergy(state: HydroState, options: Omit<TreeGravityOptions, 
  * fixed dt with exact forces. Returns a new state with `timeS` and `steps` advanced. */
 export function stepTreeGravity(state: HydroState, dtS: number, options: TreeGravityOptions = {}): HydroState {
   if (!positive(dtS) || !(state.timeS + dtS > state.timeS)) throw RangeError('Invalid step')
-  const first = treeAcceleration(state, options)
-  const out = structuredClone(state), p = out.particles
+  const first = treeAcceleration(state, options), out = structuredClone(state)
+  advanceGravityInPlace(out, dtS, first, options)
+  return out
+}
+
+// Gravity depends only on positions and masses. The closing kick leaves the
+// field valid for both the adaptive bound and opening kick of the next step.
+function advanceGravityInPlace(out: HydroState, dtS: number, first: TreeAccelerations, options: TreeGravityOptions) {
+  const p = out.particles
   for (let i = 0; i < p.length; i++) for (let k = 0; k < 3; k++) {
     p[i].velocityMs[k] += first.accelerationMs2[3 * i + k] * dtS / 2
     p[i].positionM[k] += p[i].velocityMs[k] * dtS
@@ -557,7 +564,7 @@ export function stepTreeGravity(state: HydroState, dtS: number, options: TreeGra
   for (let i = 0; i < p.length; i++) for (let k = 0; k < 3; k++) p[i].velocityMs[k] += second.accelerationMs2[3 * i + k] * dtS / 2
   out.timeS += dtS
   out.steps++
-  return out
+  return second
 }
 
 export interface TreeRun {
@@ -575,12 +582,15 @@ export function runTreeGravity(state: HydroState, untilS: number, maxStepS: numb
   if (!Number.isFinite(untilS) || untilS < state.timeS || !positive(maxStepS) || !Number.isSafeInteger(stepBudget) || stepBudget < 1) throw RangeError('Invalid gravity interval')
   const energyOptions = {theta: options.theta, order: options.order, leafSize: options.leafSize}
   const e0 = treeEnergy(state, energyOptions).totalJ
-  let cur = state, smallest = Infinity, steps = 0
+  const cur = structuredClone(state)
+  let field: TreeAccelerations | undefined, smallest = Infinity, steps = 0
   while (cur.timeS < untilS) {
     if (steps++ >= stepBudget) throw RangeError('Gravity step budget exhausted')
-    const dt = Math.min(maxStepS, untilS - cur.timeS, gravityTimeStep(cur, treeAcceleration(cur, options).accelerationMs2))
+    field ??= treeAcceleration(cur, options)
+    const dt = Math.min(maxStepS, untilS - cur.timeS, gravityTimeStep(cur, field.accelerationMs2))
+    if (!positive(dt) || !(cur.timeS + dt > cur.timeS)) throw RangeError('Invalid step')
     smallest = Math.min(smallest, dt)
-    cur = stepTreeGravity(cur, dt, options)
+    field = advanceGravityInPlace(cur, dt, field, options)
   }
   const e1 = treeEnergy(cur, energyOptions).totalJ
   return {state: cur, steps: cur.steps - state.steps, energyStartJ: e0, energyEndJ: e1, energyDrift: e0 ? (e1 - e0) / Math.abs(e0) : 0,

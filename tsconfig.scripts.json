@@ -21,6 +21,7 @@
       ]
     }
   },
+  "exclude": ["native/climate-batch/tests"],
   "include": [
     "scripts/**/*.ts",
     "native/**/*.ts",

@@ -1,3 +1,7 @@
+> [离线和实时精度说明](precision/README.md) · [直接运行示例](examples/agent-precision.jsonl)
+>
+> 新建行星与地图默认 offline。实时预览可在 scene 中指定 `"profile":"realtime"`。切换 profile 会重新选择行星的段数和输出尺寸，同次 patch 里显式填写的数值优先。inspect 的 climate 和 orbit 支持无场景只读调用，默认离线。缩略图仍是预览尺寸。
+
 # Orbcraft 无头模式
 
 目标是让代理在没有页面、显卡、数据库或常驻网络服务的环境里，用一个 JSON 会话完成可复现的编辑，并直接交付图、视频和可导入 Unity、Unreal、Blender 的模型文件。

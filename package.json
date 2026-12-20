@@ -121,6 +121,22 @@
       "types": "./dist/types/simulation/impactEffects.d.ts",
       "import": "./dist/simulation-impact-effects.js"
     },
+    "./execution-profile": {
+      "types": "./dist/types/core/executionProfile.d.ts",
+      "import": "./dist/execution-profile.js"
+    },
+    "./simulation/kepler": {
+      "types": "./dist/types/simulation/kepler.d.ts",
+      "import": "./dist/simulation-kepler.js"
+    },
+    "./simulation/precise-waves": {
+      "types": "./dist/types/simulation/preciseWaves.d.ts",
+      "import": "./dist/simulation-precise-waves.js"
+    },
+    "./simulation/planet-climate": {
+      "types": "./dist/types/simulation/climateSystem.d.ts",
+      "import": "./dist/simulation-planet-climate.js"
+    },
     "./simulation/impact-climate": {
       "types": "./dist/types/simulation/impactClimate.d.ts",
       "import": "./dist/simulation-impact-climate.js"

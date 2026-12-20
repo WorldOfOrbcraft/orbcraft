@@ -1,0 +1,5 @@
+{"op":"inspect","orbit":{"phase":1e-12,"eccentricity":0.99999999999}}
+{"op":"inspect","climate":{"scenario":"titan","durationS":3600}}
+{"op":"eval","scene":{"seed":31,"profile":"realtime"}}
+{"op":"eval","base":1,"patch":{"profile":"offline"}}
+{"op":"inspect","base":2,"at":[31,12.4]}
