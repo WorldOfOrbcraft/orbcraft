@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {describe, expect, test} from 'bun:test'
-import {buildSearchIndex} from '../../src/content/search'
+import {buildSearchIndex} from '../../src/content/searchIndex'
 
 // 0.42 segments a text and takes its CJK characters and pairs in one pass. The index must stay the one 0.41 built:
 // the hash below is 0.41's index of these texts (surrogates, lone surrogates, ligatures, CJK of one and two units).

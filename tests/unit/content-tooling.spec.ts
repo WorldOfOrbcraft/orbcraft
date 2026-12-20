@@ -1,7 +1,8 @@
 import {describe, expect, test} from 'bun:test'
 import {contentPackDigest, layerAt, mergeContentPacks, regionHoldersAt, serializeContentPack, validateContentPack} from '../../src/content/index.ts'
 import {auditContentPack} from '../../src/content/audit.ts'
-import {SEARCH_INDEX_FORMAT, buildSearchIndex, buildSearchIndexAsync, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {SEARCH_INDEX_FORMAT, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {buildSearchIndex, buildSearchIndexAsync} from '../../src/content/searchIndex.ts'
 import {
   assignmentTimeIndex, createTimeIndex, entityTimeIndex, eventTimeIndex, holdersAt, layerTimeIndex, legTimeIndex, relationTimeIndex,
 } from '../../src/content/timeindex.ts'
