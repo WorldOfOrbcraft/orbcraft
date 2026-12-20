@@ -367,7 +367,7 @@ clock = run.stopped === 'done' ? seconds : run.clock!
 
 复用一个 Canvas 碎片绘制器。`draw(ctx, body, x, y, r, pose)` 的 `pose.angle` 用弧度，`pose.heat` 取 0 到 1。切换场景后可用 `clear()` 释放缓存。
 
-0.44 起碎片场内核（impact_rock.rs，约 26 kB gzip）放在单独的分块里按需加载。加载完成前，各次烘焙走 TypeScript，结果逐位相同。第一次大尺寸烘焙会开始加载。若想第一个近景就用内核，先 `await loadImpactRockKernel()` 一次。`impactRockKernelLoaded()` 报告分块是否已加载。加载前 `impactRockKernelStats()` 返回全零。
+0.44 起碎片场内核（impact_rock.rs，约 26 kB gzip）放在单独的分块里按需加载。加载完成前，各次烘焙走 TypeScript，结果逐位相同。第一次大尺寸烘焙会开始加载。若想第一个近景就用内核，先 `await loadImpactRockKernel()` 一次。`impactRockKernelLoaded()` 报告分块是否已加载。加载前 `impactRockKernelStats()` 返回全零。0.45 起传 `{compile: true}` 会同时异步编译，也可以用 `preloadKernels` 在空闲时预热，见[空闲时预热按需内核](gpu.md#preload-kernels)。
 
 `createImpactRockPainter(options?: ImpactRockOptions): ImpactRockPainter`
 

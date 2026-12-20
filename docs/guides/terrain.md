@@ -44,7 +44,7 @@ console.log(pixels.length, pixels.slice(32, 36))
 
 3 × 3 的网格得到 36 个字节，缺测的右下角是 `0, 0, 0, 0`，即完全透明。`hillshadeGrid` 从同一入口返回每个高程一个 `Float32Array` 值，缺测处为 `NaN`。`shadeElevationGrid` 返回按行排列、北在上的 `Uint8ClampedArray`。`registration: 'cell'` 表示数值是像元中心，边界是像元外沿，GeoTIFF 栅格用它。默认 `'node'` 表示数值是跨越边界的采样节点。两个函数使用与 `./terrain` 相同的参数和 TypeScript 内核，区别是没有 `backend` 参数，也没有 WASM 路径。入口内部不使用 WebAssembly，所以在 Worker 里也能直接用。
 
-需要在有 WebAssembly 时自动选择更快路径的，从 `./terrain` 导入同名函数，它的第三个参数 `backend` 为 `'auto'`、`'wasm'` 或 `'ts'`。
+需要与 `hillshade_grid` 内核逐位相同的结果，从 `./terrain` 导入同名函数，它的第三个参数 `backend` 为 `'auto'`、`'wasm'` 或 `'ts'`。0.45 起这条路径是内核的 TypeScript 移植（float32 运算、内核的 libm `cos`），`./terrain` 的 `hillshadeGrid` 和 `shadeElevationGrid` 不再带 WebAssembly，首次加载约从 18.6 kB 降到 4.0 kB gzip。没有 WebAssembly 的环境在 `'auto'` 下仍走 `./terrain/shade` 的 float64 版本，与 0.44 相同，两者相差在 float32 舍入以内。
 
 `shadeSea` 默认关闭，只给不低于海平面的位置做晕渲。打开后海面也有晕渲，适合没有海洋的天体。WASM 内核不支持海面晕渲，所以 `renderTerrain` 在 `shadeSea` 为真时，`'auto'` 会改用 TypeScript，显式要求 `'wasm'` 会抛出错误。
 
@@ -127,7 +127,7 @@ try {
 
 0.41 起 `terrainCells` 只用 TypeScript 计算，最后一个参数 `backend` 保留但不再起作用。结果与 epoch 内核逐位相同，400 组随机网格的对照见 `tests/unit/native-ports-0410.spec.ts`。热身后 1441 × 721 网格约 3.0 ms，内核约 3.4 ms；带冰盖的 3601 × 1801 网格分别约 32 ms 和 99 ms。只引入 `terrainCells` 时 gzip 约 0.4 kB。
 
-0.42 起 epoch 内核是单独的分块，`./terrain/epochs` 首屏不再带它。`paintTerrainEpoch` 和 `paintEpochCells` 仍按网格大小选用内核，但内核要先加载：在内核加载前，本该用内核的调用先开始加载，这一帧用 TypeScript 参考绘制，字节相同。想从第一帧起就用内核，先 `await loadEpochKernel()`（没有 WebAssembly 时返回 `false`），`createEarthPainter` 在读取帧的同时等它。`epochKernelLoaded()` 报告是否已加载，`setEpochKernelMemory` 在加载前设置的上限会在加载后生效。
+0.42 起 epoch 内核是单独的分块，`./terrain/epochs` 首屏不再带它。`paintTerrainEpoch` 和 `paintEpochCells` 仍按网格大小选用内核，但内核要先加载：在内核加载前，本该用内核的调用先开始加载，这一帧用 TypeScript 参考绘制，字节相同。想从第一帧起就用内核，先 `await loadEpochKernel()`（没有 WebAssembly 时返回 `false`），`createEarthPainter` 在读取帧的同时等它。`epochKernelLoaded()` 报告是否已加载，`setEpochKernelMemory` 在加载前设置的上限会在加载后生效。0.45 起传 `{compile: true}` 会同时异步编译，也可以用 `preloadKernels` 在空闲时预热，见[空闲时预热按需内核](gpu.md#preload-kernels)。
 
 盆地降水位用 `./terrain/basins`。它把封闭水域按种子和门线分成互相独立的水面，再逐个计算面积、体积和露出面积。
 
@@ -549,11 +549,13 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 **运行时**
 
-`afterFirstPaint`、`createMapRaster`、`runAfterFirstPaint`
+`afterFirstPaint`、`createMapRaster`、`preloadKernels`、`runAfterFirstPaint`
 
 **仅类型**
 
-`AfterPaintOptions`、`MapRaster`、`RasterFrame`、`RasterPort`、`RasterProjection`、`RasterRequest`、`RegionRasterLayer`、`RegionRasterOutline`、`RegionRasterParams`
+`AfterPaintOptions`、`KernelPreloader`、`MapRaster`、`PreloadKernelsOptions`、`RasterFrame`、`RasterPort`、`RasterProjection`、`RasterRequest`、`RegionRasterLayer`、`RegionRasterOutline`
+
+`RegionRasterParams`
 
 <a id="raster-worker"></a>
 
