@@ -1,11 +1,11 @@
 // Disc program variants and their compile scheduling (docs/disc-async.md).
 import {eclipseUniformNames} from '../eclipse'
 import {pointLightUniformNames} from '../pointLights'
-import {createProgramGate, type ProgramSources} from '../programGate'
+import {createProgramGate, type ProgramGateStats, type ProgramSources} from '../programGate'
 import {naturalFragment, naturalPreviewFragment} from './natural'
 import {discFragment, discVertex} from './shaders'
 import {discUnits} from './textureUnits'
-import {realismUniformNames} from './realism'
+import {realismUniformNames, REALISM_ALL} from './realism'
 
 export const discUniformNames = [
   ...eclipseUniformNames, ...pointLightUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uFractureEnds', 'uFigure', 'uFigureInverse', 'uTide', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
@@ -21,11 +21,17 @@ export interface DiscProgram {
 /** Program variants: bit 0 adds strokes, bit 1 selects natural shading, bit 2 adds a force field, bit 3 omits ground hidden by an opaque map,
  * bit 4 reads open water from an explicit mask (docs/disc-water-mask.md).
  * Bits 5 to 8 hold biome + 1 for a specialised procedural program, zero for a shared one.
- * Bit 9 (512, 0.49) selects the physical variant of the natural material (docs/guides/realism.md). */
+ * Bit 9 (512, 0.49) selects the physical variant of the natural material (docs/guides/realism.md).
+ * Bits 10 to 13 (0.50) hold the physical features compiled into it (`REALISM_FEATURES` << 10); all four are the 0.49
+ * physical program, whose link took about 10 s on D3D11. */
 export const REALISM_VARIANT = 512
+export const REALISM_SHIFT = 10
+/** The physical variant with every feature: what 0.49 compiled for every disc with `realism`. */
+export const REALISM_FULL = REALISM_VARIANT | REALISM_ALL << REALISM_SHIFT
 function variantSources(variant: number): ProgramSources {
   const strokes = Boolean(variant & 1), water = Boolean(variant & 16)
-  let fragment = variant & 2 ? naturalFragment(strokes, Boolean(variant & 4), Boolean(variant & 8), water, Boolean(variant & REALISM_VARIANT)) : discFragment(strokes, water)
+  const realism = variant & REALISM_VARIANT ? (variant >>> REALISM_SHIFT) & REALISM_ALL : false
+  let fragment = variant & 2 ? naturalFragment(strokes, Boolean(variant & 4), Boolean(variant & 8), water, realism) : discFragment(strokes, water)
   const biome = ((variant >>> 5) & 15) - 1
   if (biome >= 0) {
     // Fold material predicates only. The loop limits still need a uniform dependency
@@ -70,6 +76,8 @@ export interface DiscPrograms {
   status(): DiscProgramStatus
   /** Programs still compiling in the background. */
   compiling(): boolean
+  /** Counters of the program gate (0.50). */
+  stats(): ProgramGateStats
   dispose(): void
 }
 
@@ -77,9 +85,11 @@ export interface DiscPrograms {
  * Default: compiles the stroke-free program now (blocking), and natural variants in the background when the
  * driver offers KHR_parallel_shader_compile. `defer` with that extension issues every variant without waiting,
  * starting the preview pair at once. A mapped viewer only needs the shared opaque map at creation.
- * Without the extension `defer` changes nothing.
+ * Without the extension `defer` changes nothing unless `spread` is set (0.50, `ProgramGateOptions.spread`): then the
+ * links run one at a time, each read once a fence after it has signalled, so no frame waits on the driver.
  */
-export function createDiscPrograms(gl: WebGL2RenderingContext, defer = false, material: 'basic' | 'natural' | 'interactive' | 'mapped' = 'basic'): DiscPrograms | undefined {
+export function createDiscPrograms(gl: WebGL2RenderingContext, defer = false, material: 'basic' | 'natural' | 'interactive' | 'mapped' = 'basic',
+  spread = false): DiscPrograms | undefined {
   // The host polls from its frame loop (render, ready), so the gate schedules nothing of its own.
   // A viewer of opaque maps needs just the shared mapped shader and, on demand, a water variant.
   const mapped = material === 'mapped'
@@ -90,7 +100,7 @@ export function createDiscPrograms(gl: WebGL2RenderingContext, defer = false, ma
     if (preview && key < 2) return {vertex: discVertex, fragment: naturalPreviewFragment(key === 1, !!(preview & 4))}
     return variantSources(key)
   }
-  const gate = createProgramGate<number>(gl, sources, {schedule: false})
+  const gate = createProgramGate<number>(gl, sources, {schedule: false, spread: defer && spread})
   const deferred = Boolean(defer && gate.background)
   const preview = mapped ? 10 : !deferred || material === 'basic' ? 0 : material === 'interactive' ? 6 : 2
   // `false` records a variant the context could not compile.
@@ -150,6 +160,7 @@ export function createDiscPrograms(gl: WebGL2RenderingContext, defer = false, ma
       return variants[0] && (mapped || variants[1] !== undefined) ? 'ready' : 'compiling'
     },
     compiling: () => gate.pending(),
+    stats: () => gate.stats(),
     dispose() {
       gl.deleteVertexArray(vao)
       variants.length = 0
@@ -180,9 +191,16 @@ export function programFor(programs: DiscPrograms, wanted: number, specializatio
   if (compiled === false && key !== wanted) return programFor(programs, wanted, 0, requireFields)
   if (compiled) return {variant: wanted, compiled}
   if (wanted & REALISM_VARIANT) {
-    // Until the physical program links (or if it cannot), draw the natural material; never wait for it.
-    const plain = wanted & ~REALISM_VARIANT
-    const existing = compiled === undefined && programs.peek(key & ~REALISM_VARIANT)
+    // Until the physical program links (or if it cannot): a linked physical program with more features draws the
+    // same picture (its extra features are off in the uniforms, 0.50); otherwise the natural material. Never wait.
+    const features = (wanted >>> REALISM_SHIFT) & REALISM_ALL, rest = key & ~(REALISM_ALL << REALISM_SHIFT)
+    if (compiled === undefined) for (let more = features + 1; more <= REALISM_ALL; more++) {
+      if ((more & features) !== features) continue
+      const wider = programs.peek(rest | more << REALISM_SHIFT)
+      if (wider) return {variant: (wanted & ~(REALISM_ALL << REALISM_SHIFT)) | more << REALISM_SHIFT, compiled: wider}
+    }
+    const plain = wanted & ~(REALISM_VARIANT | REALISM_ALL << REALISM_SHIFT)
+    const existing = compiled === undefined && programs.peek(key & ~(REALISM_VARIANT | REALISM_ALL << REALISM_SHIFT))
     return existing ? {variant: plain, compiled: existing} : programFor(programs, plain, specialization, requireFields)
   }
   if (wanted & 16) {

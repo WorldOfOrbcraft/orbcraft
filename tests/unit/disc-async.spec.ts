@@ -150,6 +150,24 @@ describe('createPlanetDiscs deferCompile', () => {
     expect(app.render([disc], 0)).toBe(true)
   })
 
+  test('0.50: without the extension spreadCompile links one program at a time, never reading one early', () => {
+    const fake = fakeContext({parallel: false})
+    const app = createPlanetDiscs(fake.canvas, {deferCompile: true, spreadCompile: true})!
+    // One link in flight; this fake is no WebGL2RenderingContext, so the gate counts polls instead of a fence.
+    expect(fake.programs).toHaveLength(1)
+    expect(app.compileStats()).toMatchObject({mode: 'frames', started: 1, blockingReads: 0})
+    expect(app.render([disc], 0)).toBe(false)
+    let polls = 0
+    while (!app.ready() && polls < 20) polls++
+    expect(app.ready()).toBe(true)
+    expect(polls).toBeGreaterThan(0)
+    expect(app.render([disc], 0)).toBe(true)
+    expect(app.compileStats()).toMatchObject({blockingReads: 0, status: 'ready'})
+    // The same option is ignored where the extension exists.
+    const parallel = createPlanetDiscs(fakeContext().canvas, {deferCompile: true, spreadCompile: true})!
+    expect(parallel.compileStats().mode).toBe('parallel')
+  })
+
   test('context loss and restoration restart the deferred compile', () => {
     const fake = fakeContext()
     const app = createPlanetDiscs(fake.canvas, {deferCompile: true})!
