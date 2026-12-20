@@ -102,6 +102,42 @@ if (discs) {
 
 动态场景把经过的秒数传给 `render`，旋转角由宿主单独更新。替换整球影像后用 `releaseImage` 释放旧的上传资源，卸载时用 `discs?.dispose()`。详见[行星圆盘](../planet-discs.md)、[自然材质](../disc-natural.md)、[地表扰动](../disc-field.md)和 [Canvas 降级](../disc-canvas.md)。
 
+<a id="planet-canvas-cpu"></a>
+
+### CPU 光栅、缩略图与编译期间的软件帧（0.50）
+
+`rasterPlanetDisc(disc, raster, out)` 从 0.50 起公开。它把一颗圆盘逐样本着色，写进调用方给的 RGBA 缓冲，不经过任何画布。`planPlanetRaster(disc, {canvas: {width, height}}, samples)` 给出这个缓冲的位置和大小。两者都不需要 DOM，可以在 Worker 里生成缩略图，再交给 `ImageData` 或编码器。
+
+`drawPlanetCanvas` 先把圆盘画进一张暂存面，再缩放到调用方的上下文。暂存面有两种：
+
+- 默认的 `scratch: 'auto'` 与 0.49 相同，用 `OffscreenCanvas`，浏览器可能把它放在 GPU 上。
+- `scratch: 'cpu'` 改用带 `willReadFrequently` 的 2D 上下文，Chromium 把它留在内存里。
+
+如果目标上下文本身也用 `willReadFrequently` 创建，整张缩略图不经过 GPU 进程。这样 `toBlob` 和 `convertToBlob` 不必等 GPU 上其他画面的命令执行完。两种暂存面的像素相同。
+
+暂存面按光栅尺寸各保留一块 `ImageData` 并重复使用，总量上限 8 MB，超出时按最久未用淘汰。0.49 只保留一块，几颗大小不同的圆盘轮流绘制时，每帧都要重新分配。`planetCanvasStats().imageAllocations` 记录分配次数。
+
+着色器编译期间（`render` 返回 `false`），用 `drawPlanetsCanvas(ctx, discs)` 画软件帧。它按 `planetFallbackSamples` 把一帧的样本预算按屏幕面积分给各圆盘，默认 24 000，每颗不少于 3 000、不超过 32 000。无论画几颗行星，一帧的开销都差不多。常驻的 Canvas 渲染器仍用 `drawPlanetCanvas` 的完整样本数。
+
+编译进度：`discs.compileStats()` 给出程序门的计数和 `status`、`pending`。`await discs.whenReady()` 在没有待编译程序时返回最终状态，期间每帧检查一次。
+
+```ts
+const discs = createPlanetDiscs(canvas, {deferCompile: true, spreadCompile: true})
+function frame(t: number) {
+  if (!discs.render(bodies, t)) drawPlanetsCanvas(fallbackCtx, bodies, {time: t})
+  requestAnimationFrame(frame)
+}
+discs.whenReady().then(status => console.log(status, discs.compileStats()))
+```
+
+**没有并行编译扩展时分帧链接。** `createProgramGate(gl, sources, {spread: true})` 在没有 `KHR_parallel_shader_compile` 时也在后台编译，每次只有一个程序在链接，每次 `poll` 最多开始一个。WebGL 2 在链接后插入一个 fence，fence 发出信号后才读链接状态。WebGL 1 改为等两次 `poll`。在 Chromium 里，链接命令到达 GPU 进程后才执行，在此之前的任何同步读取都会让主线程等它完成，这就是要避免的长任务。圆盘用 `createPlanetDiscs(canvas, {deferCompile: true, spreadCompile: true})` 打开它。只设 `deferCompile` 时，没有扩展的驱动仍像 0.49 一样在创建时链接。
+
+`gate.stats()` 报告：
+
+- 模式：`parallel`、`fence`、`frames` 或 `blocking`；
+- 已开始、已就绪、失败和排队的程序数；
+- 没有完成信号时读取链接状态的次数 `blockingReads`，以及这些读取的总耗时 `blockingMs` 和最长一次 `longestBlockingMs`。
+
 单颗正射球想在放大时显示局部影像，可用独立的 [WebGL 2 瓦片图集](../surface-tiles.md)。先用 `fetchSurfaceTileSource` 指定清单和按列、行取图的地址，创建图集后等待 `initialize()`。每帧调用 `update(lon, lat, radiusPx, width, height)`，再 `bind(2, 3)`，让着色器的 `uTileAtlas` 和 `uTileIndex` 分别使用纹理单元 2 与 3。图集接管并关闭每张瓦片的 `ImageBitmap`，宿主在离场时调用 `dispose()`。
 
 <a id="preload-kernels"></a>
@@ -199,11 +235,11 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 观测图经校验且整层不透明时，才传 `opaqueSurface`。科学视图需避免无图时补画程序地貌，可用 `requireSurfaceImage`，并检查 `skippedSurfaces`。
 
-有并行编译扩展时，传入 `{deferCompile: true}` 可先用 `drawPlanetCanvas` 显示。每帧继续调用 `render`，当它返回 `false` 时只显示 Canvas 这一帧。`status()` 区分编译中、可绘制、失败、上下文丢失与释放。
+传入 `{deferCompile: true}` 后，可以先用 `drawPlanetCanvas` 显示。0.50 起再加 `spreadCompile: true`，没有并行编译扩展时也会逐帧链接，见[CPU 光栅与编译期间的软件帧](#planet-canvas-cpu)。每帧继续调用 `render`，它返回 `false` 时，这一帧只显示 Canvas。`status()` 区分编译中、可绘制、失败、上下文丢失和已释放。`compileStats()` 和 `whenReady()` 报告编译进度。`realismPrograms` 选择物理变体按特性拆分（默认）还是用 0.49 的单一程序，见[按特性拆分的程序](realism.md#programs)。
 
 <!-- exports:start -->
 
-<details><summary>展开 76 个导出名称</summary>
+<details><summary>展开 84 个导出名称</summary>
 
 **运行时**
 
@@ -211,21 +247,21 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 `createDiscBed`、`createDiscRelief`、`createDiscWaterMask`、`createEclipseField`、`createPlanetDiscs`、`createPointLights`、`discBedLevel`、`discBedMetres`、`discNoiseSeed`、`discReliefKernelLoaded`
 
-`drawPlanetCanvas`、`eclipseVisibility`、`equilibriumElongation`、`isViewTide`、`loadDiscReliefKernel`、`locateOnPlanetDisc`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`、`logFieldValue`
+`drawPlanetCanvas`、`drawPlanetsCanvas`、`eclipseVisibility`、`equilibriumElongation`、`isViewTide`、`loadDiscReliefKernel`、`locateOnPlanetDisc`、`logFieldGLSL`、`logFieldScale`、`logFieldTicks`
 
-`planetCanvasStats`、`planetDiscFrame`、`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`、`projectOnPlanetDisc`、`prolateTide`、`radiativeCooling`、`sampleDiscBed`、`tidalFrame`
+`logFieldValue`、`planPlanetRaster`、`planetCanvasStats`、`planetDiscFrame`、`planetFallbackSamples`、`planetPortrait`、`planetPortraitRadius`、`planetPortraitReach`、`projectOnPlanetDisc`、`prolateTide`
 
-`tidalMatrices`、`tidalMatricesOnPlanetDisc`、`viewToBodyOnPlanetDisc`
+`radiativeCooling`、`rasterPlanetDisc`、`sampleDiscBed`、`tidalFrame`、`tidalMatrices`、`tidalMatricesOnPlanetDisc`、`viewToBodyOnPlanetDisc`
 
 **仅类型**
 
-`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`DiscBedBiome`、`DiscBedBuildOptions`、`DiscBedLattice`、`DiscBedOptions`、`DiscRelief`、`DiscReliefInput`
+`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`DiscBedBiome`、`DiscBedBuildOptions`、`DiscBedLattice`、`DiscBedOptions`、`DiscRaster`、`DiscRelief`
 
-`DiscTidalFigure`、`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`、`EclipseField`、`ForceMaterial`、`LogFieldScale`、`PlanetCanvasOptions`、`PlanetDisc`
+`DiscReliefInput`、`DiscTidalFigure`、`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`、`EclipseField`、`ForceMaterial`、`LogFieldScale`、`PlanetCanvasOptions`
 
-`PlanetDiscStroke`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PlanetRealism`、`PointLightField`、`PointLightSource`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`、`RingProfile`
+`PlanetCanvasStats`、`PlanetDisc`、`PlanetDiscStroke`、`PlanetDiscsCompileStats`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PlanetFallbackBudget`、`PlanetRealism`、`PointLightField`、`PointLightSource`
 
-`TidalFigure`、`TidePose`、`ViewTidalFigure`
+`PortraitFrame`、`PortraitOptions`、`PortraitSubject`、`RingProfile`、`TidalFigure`、`TidePose`、`ViewTidalFigure`
 
 </details>
 
@@ -261,7 +297,7 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 <!-- exports:start -->
 
-<details><summary>展开 78 个导出名称</summary>
+<details><summary>展开 80 个导出名称</summary>
 
 **运行时**
 
@@ -281,9 +317,9 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 `GlslInverseId`、`GlslInverseNames`、`GlslInverseUniforms`、`GpuMapLayer`、`GpuMapLayers`、`GpuMapLayersFallback`、`GpuMapLayersOptions`、`GpuMapLayersStats`、`GpuMapLayersStatus`、`GpuRaster`
 
-`GpuRasterSource`、`PixelRect`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`ProgramGate`、`ProgramGateOptions`、`ProgramGateState`、`ProgramSources`、`SurfaceMotionTarget`
+`GpuRasterSource`、`PixelRect`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`ProgramGate`、`ProgramGateMode`、`ProgramGateOptions`、`ProgramGateState`、`ProgramGateStats`
 
-`TidalFigure`、`ViewTidalFigure`
+`ProgramSources`、`SurfaceMotionTarget`、`TidalFigure`、`ViewTidalFigure`
 
 </details>
 
