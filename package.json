@@ -117,6 +117,10 @@
       "types": "./dist/types/simulation/coastalWave.d.ts",
       "import": "./dist/simulation-coastal-wave.js"
     },
+    "./simulation/impact-effects": {
+      "types": "./dist/types/simulation/impactEffects.d.ts",
+      "import": "./dist/simulation-impact-effects.js"
+    },
     "./terrain/spill": {
       "types": "./dist/types/terrain/spill.d.ts",
       "import": "./dist/terrain-spill.js"
@@ -552,6 +556,30 @@
     "./physics/shock-plume": {
       "types": "./dist/types/physics/shockPlume.d.ts",
       "import": "./dist/physics-shock-plume.js"
+    },
+    "./physics/entry": {
+      "types": "./dist/types/physics/entry.d.ts",
+      "import": "./dist/physics-entry.js"
+    },
+    "./physics/blast": {
+      "types": "./dist/types/physics/blast.d.ts",
+      "import": "./dist/physics-blast.js"
+    },
+    "./physics/crater": {
+      "types": "./dist/types/physics/crater.d.ts",
+      "import": "./dist/physics-crater.js"
+    },
+    "./physics/ejecta": {
+      "types": "./dist/types/physics/ejecta.d.ts",
+      "import": "./dist/physics-ejecta.js"
+    },
+    "./physics/thermal-evolution": {
+      "types": "./dist/types/physics/thermalEvolution.d.ts",
+      "import": "./dist/physics-thermal-evolution.js"
+    },
+    "./physics/tidal-heating": {
+      "types": "./dist/types/physics/tidalHeating.d.ts",
+      "import": "./dist/physics-tidal-heating.js"
     },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
