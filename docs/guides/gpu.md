@@ -104,6 +104,29 @@ if (discs) {
 
 单颗正射球想在放大时显示局部影像，可用独立的 [WebGL 2 瓦片图集](../surface-tiles.md)。先用 `fetchSurfaceTileSource` 指定清单和按列、行取图的地址，创建图集后等待 `initialize()`。每帧调用 `update(lon, lat, radiusPx, width, height)`，再 `bind(2, 3)`，让着色器的 `uTileAtlas` 和 `uTileIndex` 分别使用纹理单元 2 与 3。图集接管并关闭每张瓦片的 `ImageBitmap`，宿主在离场时调用 `dispose()`。
 
+<a id="preload-kernels"></a>
+
+## 空闲时预热按需内核（next）
+
+坡度（`loadDiscReliefKernel`）、碎片场（`loadImpactRockKernel`）和古地形（`loadEpochKernel`）三个内核按需加载。在分块加载之前，调用会先用 TypeScript 计算，结果与内核相同。分块加载后的第一次调用还要在调用线程上同步编译。0.45 起每个加载器都接受 `{compile: true}`，会在导入分块的同时异步编译并实例化。`preloadKernels` 在首帧绘制后的空闲时间依次调用这些加载器，从 `./view` 或 `./raster` 导入。
+
+```ts
+import {preloadKernels} from '@dajiaohuang/orbcraft/view'
+import {loadDiscReliefKernel} from '@dajiaohuang/orbcraft/gpu/planet-discs'
+import {loadEpochKernel} from '@dajiaohuang/orbcraft/terrain/epochs'
+
+// 页面马上要画大坡度图和古地形帧：首帧之后预热两个内核。
+preloadKernels([loadDiscReliefKernel, loadEpochKernel])
+```
+
+- 适用：页面在首帧之后不久就会做大网格的坡度、古地形或碎片场计算，并且希望第一次就用内核。
+- 不适用：页面可能根本用不到这些内核。每个内核都会多取一个分块（约 17–26 kB gzip）并编译。只按用户操作才出现的功能，应在操作时再加载。
+- 首帧就离不开内核时，不要等空闲：直接 `await loadDiscReliefKernel({compile: true})` 等，然后再绘制。
+- Node、Bun 脚本和测试不需要它。在那里分块是本地文件，同步编译的代价也只付一次。
+- 只传页面用得上的加载器。打包时只会带上页面已经导入的内核。取不到分块或没有 WebAssembly 时，结果里对应项为 `false`，这个内核之后仍按需加载。只有 `signal` 中止时 Promise 才会拒绝。`compile: false` 只取分块，不编译。`mark`、`timeoutMs`、`signal` 等选项与 `runAfterFirstPaint` 相同。
+
+在 Bun 1.4.4 中，对 2048 × 1024 的坡度网格，第一次调用从 28.7–29.3 ms 降到 26.1–26.8 ms，约 3 ms 的编译挪到了调用之外。浏览器里还会省掉第一次调用前取分块的等待，这一项没有测。见[坡度内核](../disc-relief-native.md)和[碎片场内核](../impact-rock-native.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
@@ -146,7 +169,7 @@ if (discs) {
 
 用 `createDiscRelief({width, height, samples, radiusM})` 把北端在上的全球 2∶1 格心高程转换为东西和南北坡度，赋给 `PlanetDisc.relief`。输入的高度和半径都以米为单位。只有需要把海床画成水平水面时才传 `waterLevelM`。颜色和坡度可独立换档，光源移动时无需重算。
 
-0.44 起坡度内核（disc_relief.rs，约 17 kB gzip）放在单独的分块里按需加载，`./gpu/planet-discs` 的首屏不再带它。分块加载完成前，`createDiscRelief` 用 TypeScript 计算，结果逐字节相同。大网格的第一次调用会开始加载。若想第一张坡度图就用内核，先 `await loadDiscReliefKernel()` 一次。`discReliefKernelLoaded()` 报告分块是否已加载。
+0.44 起坡度内核（disc_relief.rs，约 17 kB gzip）放在单独的分块里按需加载，`./gpu/planet-discs` 的首屏不再带它。分块加载完成前，`createDiscRelief` 用 TypeScript 计算，结果逐字节相同。大网格的第一次调用会开始加载。若想第一张坡度图就用内核，先 `await loadDiscReliefKernel()` 一次。`discReliefKernelLoaded()` 报告分块是否已加载。0.45 起传 `{compile: true}` 会同时异步编译，也可以用 `preloadKernels` 在空闲时预热，见[空闲时预热按需内核](#preload-kernels)。
 
 观测图经校验且整层不透明时，才传 `opaqueSurface`。科学视图需避免无图时补画程序地貌，可用 `requireSurfaceImage`，并检查 `skippedSurfaces`。
 

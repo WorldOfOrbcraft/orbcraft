@@ -2,7 +2,7 @@
 
 `createDiscRelief` (src/gpu/discs/relief.ts) turns a whole-globe cell DEM into two signed slope bytes per cell
 (east, north; 128 flat, 254 steps per unit rise over run). Its hot loop now runs in
-`native/compute/disc_relief.rs` (src/native/discRelief.ts loads it) and produces **the same bytes** as the
+`native/compute/disc_relief.rs` (src/native/discRelief.ts loads it, a chunk imported on demand since 0.44) and produces **the same bytes** as the
 TypeScript path through `visitGridSlopes`, which stays as the fallback. The input and output types are unchanged.
 
 ## Contract
@@ -48,8 +48,30 @@ realm. Cold, single call, fresh process:
 | 1024 × 512 | 16 ms | 12 ms | 24 ms | 11 ms |
 
 Once compiled the kernel was faster at every size measured, 16 × 8 upward, so small grids use it then. Without
-WebAssembly, or if the module fails to compile, the TypeScript path runs. The module compiles synchronously from its
-base64 in any realm, workers included (checked with a Bun worker: same bytes, 1.6 MiB instance in the worker).
+WebAssembly, or if the module fails to compile, the TypeScript path runs. The module compiles from its base64 in any
+realm, workers included (checked with a Bun worker: same bytes, 1.6 MiB instance in the worker).
+
+## Loading (0.44, 0.45)
+
+Since 0.44 the kernel is not in the first load of `./gpu/planet-discs`. src/native/discRelief.ts and its base64
+(about 17 kB of gzip) are a chunk of their own, imported on demand:
+
+- `createDiscRelief` with `backend` 'auto' or 'wasm' on a grid of at least `DISC_RELIEF_NATIVE_COLD_CELLS` starts the
+  import and returns at once from the TypeScript path, which gives the same bytes. Calls after the chunk has loaded
+  use the kernel, compiled synchronously on the first of them.
+- `loadDiscReliefKernel()` imports the chunk and resolves to true, or to false where the realm has no WebAssembly. It
+  rejects if the chunk cannot be fetched; a later call tries again. `discReliefKernelLoaded()` says whether it has
+  loaded. A page that wants the kernel for its first large relief awaits this once before the call.
+- 0.45: `loadDiscReliefKernel({compile: true})` also compiles and instantiates the WebAssembly asynchronously
+  (`WebAssembly.compile`), so the first call no longer compiles on the calling thread. It resolves to whether an
+  instance exists. A failed compile leaves the synchronous path in charge, as before.
+- 0.45: `preloadKernels([loadDiscReliefKernel, …])` (`./view` or `./raster`) runs these loaders with
+  `{compile: true}` after the first paint, in idle time. When to use it: docs/guides/gpu.md#preload-kernels.
+
+Measured on the machine below, Bun 1.4.4 from source, 2048 × 1024 synthetic cells, three fresh processes each: the
+first call after `loadDiscReliefKernel()` took 28.7–29.3 ms and after `loadDiscReliefKernel({compile: true})`
+26.1–26.8 ms (the second call 23.0–23.3 ms in both). `{compile: true}` itself took about 3 ms, off the calling path. In
+a browser it also takes the chunk's fetch off the first call; that was not measured here.
 
 ## Measurements
 
