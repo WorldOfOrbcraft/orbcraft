@@ -265,7 +265,57 @@ for (const tile of frame.tiles) draw(tile.bounds, tile.data)
 - **取消与失败**。视角移开后，`update` 取消不再需要的加载，次数记在 `cancelled` 里。失败的瓦片按 1 s 起、翻倍、上限 60 s 的间隔等待后再请求，`retryFailed()` 立即重试。
 - **数据源**。`rgbDemTileSource`、`quantizedMeshTileSource`、`cogTileSource` 分别读取图片高程、Cesium 地形和 COG 窗口。也可以自己实现 `fetch` 和 `decode`，此时字节会写入持久层。只实现 `load` 时不写持久层。
 
-在同一台机器上用合成输入测量，命令为 `bun tests/bench/terrain-data-0490.ts`。数字见 0.49 发行说明。解码目前在主线程进行，单块 256² Terrarium 约 2 ms。
+在同一台机器上用合成输入测量，命令为 `bun tests/bench/terrain-data-0490.ts`。数字见 0.49 发行说明。解码目前在主线程进行，单块 256² Terrarium 约 2 ms。0.50 起解码可以交给 Worker，见下一节。
+
+<a id="terrain-dataset-error-0500"></a>
+
+## 数据集自己的几何误差与 Worker 解码（0.50）
+
+默认几何误差按 65 个样本宽的 Cesium 高度图计算。256 或 512 像素的 Terrarium 图片每层精细得多，按默认值会请求过细的瓦片。
+数据源可以带上自己的误差，`lod.geometricError` 仍然优先。两项都不给时选出的瓦片与 0.49 相同。
+
+```ts
+import {geometricErrorTable, levelGeometricError, measureGeometricError} from '@dajiaohuang/orbcraft/terrain/streaming'
+import {rgbDemTileSource} from '@dajiaohuang/orbcraft/terrain/stream-sources'
+import {createTileDecoder} from '@dajiaohuang/orbcraft/data/decode-worker'
+
+const decoder = createTileDecoder()
+const source = rgbDemTileSource({url: 'https://example.org/dem/{z}/{x}/{y}.png', encoding: 'terrarium', maxLevel: 14,
+  tileSamples: 256, decoder}) // 或 geometricError: geometricErrorTable([...元数据里的每层误差])
+const error = levelGeometricError({radiusM: 6_371_000, tileSamples: 256})
+console.log(source.tileSamples, error(0), measureGeometricError)
+```
+
+`levelGeometricError` 取默认参数时就是 `selectTiles` 的默认误差。`measureGeometricError(coarse, fine)` 把粗网格双线性插值到细网格节点上，返回最大高差（米），
+量几块瓦片就能得到一张 `geometricErrorTable`。`quantizedMeshTileSource` 也接受 `decoder`；`rgbDemTileSource` 给了 `decodeImage` 时仍用它。
+COG 窗口的样本数随请求变化，`cogTileSource` 只接受显式的 `geometricError`。
+
+Bun 1.4.4、i9-14900KF 上解码 64 块 256² Terrarium（`bun tests/perf/decode-worker-0500.ts`，3 次中位数，两边结果逐值相同）：
+页面上 53.3 ms（每块 0.83 ms），4 个 Worker 26.1 ms。Bun 的解压本身是异步的，页面最长连续占用只从 3.7 ms 降到 2.3 ms；浏览器的主线程占用尚未测量。
+
+<a id="terrain-shade-async-0500"></a>
+
+## 不阻塞页面的晕渲（0.50）
+
+`shadeElevationGridAsync` 把网格按行切成带，每带多带上下各一行，交给 Worker 或者分到多个任务里。结果与 `./terrain/shade` 的 `shadeElevationGrid` 逐字节相同。
+
+```ts
+import {shadeElevationGridAsync} from '@dajiaohuang/orbcraft/terrain/shade-async'
+
+const controller = new AbortController()
+const pixels = await shadeElevationGridAsync(grid, {radiusM: 6_378_137, registration: 'cell'}, {signal: controller.signal})
+```
+
+`workers: false` 时留在页面，每带之间让出一次。Worker 启动失败时自动退回页面，`shadeElevationGridReport` 报告实际用了哪种方式。
+它对应的是 float64 的 `./terrain/shade`，不是 `./terrain` 里 `backend: 'auto'` 的 float32 内核。
+
+Bun 1.4.4、i9-14900KF，2048×1024，5 次中位数（`bun tests/perf/shade-async-0500.ts`）：
+
+| 方式 | 总耗时 ms | 页面最长连续占用 ms |
+| --- | ---: | ---: |
+| `shadeElevationGrid`（同步） | 52.3 | 52.3 |
+| 分带，留在页面 | 82.2 | 6.1 |
+| 分带，Worker | 19.4（首次 54.0，含启动） | 0.5 |
 
 <a id="terrain-missing-0490"></a>
 
@@ -298,17 +348,19 @@ console.log(result.label)
 
 <!-- exports:start -->
 
-<details><summary>展开 20 个导出名称</summary>
+<details><summary>展开 24 个导出名称</summary>
 
 **运行时**
 
-`TerrainStreamer`、`geographicTiling`、`parseTileKey`、`selectTiles`、`streamingViewAt`、`tileChildren`、`tileKey`、`tileParent`、`webMercatorTiling`
+`TerrainStreamer`、`geographicTiling`、`geometricErrorTable`、`levelGeometricError`、`measureGeometricError`、`parseTileKey`、`selectTiles`、`streamingViewAt`、`tileChildren`、`tileKey`
+
+`tileParent`、`webMercatorTiling`
 
 **仅类型**
 
-`LodOptions`、`LodSelection`、`SelectedTile`、`StreamedTile`、`StreamingView`、`TerrainFrame`、`TerrainStreamerDiagnostics`、`TerrainStreamerOptions`、`TerrainTileSource`、`TileAddress`
+`LevelGeometricErrorOptions`、`LodOptions`、`LodSelection`、`SelectedTile`、`StreamedTile`、`StreamingView`、`TerrainFrame`、`TerrainStreamerDiagnostics`、`TerrainStreamerOptions`、`TerrainTileSource`
 
-`TilingScheme`
+`TileAddress`、`TilingScheme`
 
 </details>
 
@@ -398,6 +450,26 @@ console.log(result.label)
 
 `ElevationGridView`、`ElevationPalette`、`HillshadeGridOptions`、`HillshadeStyle`、`ShadeElevationGridOptions`
 
+<a id="terrain-shade-async"></a>
+
+### `@dajiaohuang/orbcraft/terrain/shade-async`
+
+`./terrain/shade` 的异步版本，按行分带交给 Worker 或分任务执行，像素逐字节相同。见[不阻塞页面的晕渲](#terrain-shade-async-0500)。
+
+`shadeElevationGridAsync(grid: ElevationGridView, options: ShadeElevationGridOptions, async?: ShadeAsyncOptions): Promise<Uint8ClampedArray>`
+
+<!-- exports:start -->
+
+**运行时**
+
+`releaseShadeWorkers`、`shadeElevationGridAsync`、`shadeElevationGridReport`
+
+**仅类型**
+
+`ShadeAsyncOptions`、`ShadeAsyncReport`、`ShadeElevationGridOptions`
+
+<!-- exports:end -->
+
 <a id="terrain"></a>
 
 ### `@dajiaohuang/orbcraft/terrain`
@@ -414,33 +486,33 @@ console.log(result.label)
 
 <!-- exports:start -->
 
-<details><summary>展开 102 个导出名称</summary>
+<details><summary>展开 104 个导出名称</summary>
 
 **运行时**
 
-`DEFAULT_TERRAIN_STYLE`、`DETAIL_HILLSHADE`、`RELIEF_HILLSHADE`、`RasterProjectionCache`、`adaptiveTerrainMesh`、`archipelagoPalette`、`basaltPalette`、`bilinearAt`、`bitmaskBit`、`cellBathymetry`
+`DEFAULT_TERRAIN_STYLE`、`DETAIL_HILLSHADE`、`RELIEF_HILLSHADE`、`RasterProjectionCache`、`adaptiveTerrainMesh`、`archipelagoPalette`、`bandFirstRow`、`basaltPalette`、`bilinearAt`、`bitmaskBit`
 
-`coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`、`detailLandPalette`
+`cellBathymetry`、`coastDistance`、`connectedOcean`、`countSetBits`、`cubeDirection`、`decodeCoast`、`decodeInt16Grid`、`defineElevationGrid`、`defineElevationPalette`、`detailIcePalette`
 
-`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`、`greenLawAmplitude`
+`detailLandPalette`、`detailOceanPalette`、`detailPixels`、`elevationColor`、`elevationPalette`、`elevationPaletteNames`、`encodeCoast`、`floodFill`、`fusedHeight`、`generateTerrain`
 
-`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`、`packHillshade`
+`greenLawAmplitude`、`gridEditRuns`、`hillshadeFactor`、`hillshadeGrid`、`hillshadeGridInto`、`hillshadeLight`、`hillshadeShade`、`icePalette`、`nodeId`、`packElevationPalette`
 
-`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`、`renderElevationPaletteSliced`
+`packHillshade`、`packedElevationColor`、`paintSurfaceLayers`、`rasterCoast`、`recordGridEdit`、`registerElevationPalette`、`registerFastInverse`、`registerTerrainGenerator`、`reliefPalette`、`renderElevationPalette`
 
-`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`
+`renderElevationPaletteSliced`、`renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`
 
-`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`unregisterElevationPalette`、`unregisterTerrainGenerator`、`visitGridSlopes`、`visitProjectedPixels`
+`shadedChannel`、`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`unregisterElevationPalette`、`unregisterTerrainGenerator`、`visitGridSlopes`
 
-`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
+`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 
 `BathymetrySource`、`CellBathymetry`、`CellBathymetryOptions`、`CubeNode`、`CustomRowPlan`、`DetailPixelsOptions`、`ElevationGrid`、`ElevationGridView`、`ElevationPalette`、`ElevationPaletteRequest`
 
-`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowRun`、`RowState`
+`GridBand`、`GridRegion`、`GridRun`、`HillshadeGridOptions`、`HillshadeStyle`、`PaletteColor`、`PixelInverse`、`PixelInverseMethod`、`ResolvedHillshadeGrid`、`RowRun`
 
-`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
+`RowState`、`ShadeElevationGridOptions`、`TerrainBackend`、`TerrainFrame`、`TerrainGenerator`、`TerrainRecipe`、`TerrainShadeOptions`、`TerrainStyle`、`Vec3`
 
 </details>
 
