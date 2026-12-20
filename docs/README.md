@@ -55,7 +55,7 @@
 
 ### [内容、出处与检索](guides/content.md)
 
-[`./content`](guides/content.md#content) · [`./content/model`](guides/content.md#content-model) · [`./content/days`](guides/content.md#content-days) · [`./content/frames`](guides/content.md#content-frames) · [`./content/placing`](guides/content.md#content-placing) · [`./content/evidence-chunks`](guides/content.md#content-evidence-chunks) · [`./content/search-facets`](guides/content.md#content-search-facets)
+[`./content`](guides/content.md#content) · [`./content/model`](guides/content.md#content-model) · [`./content/days`](guides/content.md#content-days) · [`./content/frames`](guides/content.md#content-frames) · [`./content/placing`](guides/content.md#content-placing) · [`./content/evidence-chunks`](guides/content.md#content-evidence-chunks) · [`./content/search-facets`](guides/content.md#content-search-facets) · [`./content/search-index`](guides/content.md#content-search-index)
 
 ### [区域拓扑与离散网格](guides/geometry.md)
 

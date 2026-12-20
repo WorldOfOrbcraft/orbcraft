@@ -54,7 +54,7 @@ const hint = cells.regions[0]?.attributes?.hint
 console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') : '')
 ```
 
-0.46 起，`mergeContentPacks` 遇到同一个对象出现在多个包里时，直接视为相同，不再比较序列化后的文本。分块包合并回整包时，各分块共享的项通常就是同一个对象。比较不同对象时，仍先做快速的结构比较，不能确认相等再回退到规范 JSON 文本，所以哪些项算冲突与以前相同。合并 10000 实体包的各个分块从约 15.3 降到 5.4 ms。同一对象以前要序列化，不可序列化时（例如有循环引用）会抛错，现在不会。搜索索引的构建（`buildSearchIndex`、`buildSearchIndexAsync`）移到了单独的源码模块，导入方式不变。只做查询的页面按名导入时不会带上构建代码。
+0.46 起，`mergeContentPacks` 遇到同一个对象出现在多个包里时，直接视为相同，不再比较序列化后的文本。分块包合并回整包时，各分块共享的项通常就是同一个对象。比较不同对象时，仍先做快速的结构比较，不能确认相等再回退到规范 JSON 文本，所以哪些项算冲突与以前相同。合并 10000 实体包的各个分块从约 15.3 降到 5.4 ms。同一对象以前要序列化，不可序列化时（例如有循环引用）会抛错，现在不会。搜索索引的构建（`buildSearchIndex`、`buildSearchIndexAsync`）移到了单独的源码模块，导入方式不变。只做查询的页面按名导入时不会带上构建代码。0.47 起构建代码另有子路径 [`/content/search-index`](#content-search-index)。
 
 `localeNumber(value: number, locale: string): string`
 
@@ -296,6 +296,18 @@ console.log(calendar.daysInYear(2024), calendar.daysInYear(2023))
 `FacetContext`、`FacetDefinition`、`FacetItemKind`、`FacetOption`、`FacetOptionsOptions`、`FacetSelection`、`FieldFacetOptions`、`SearchFacets`
 
 </details>
+
+<a id="content-search-index"></a>
+
+### `@dajiaohuang/orbcraft/content/search-index`
+
+只含搜索索引的构建（0.47 起）。构建索引的脚本或工作线程从这里导入，查询已取得索引的页面从 `/content` 导入 `searchContent`，两边不会互相带上对方的代码。`/content` 照旧导出这两个函数，构建结果与从这里导入时相同。
+
+`buildSearchIndex(documents: readonly SearchDocument[], options?: SearchOptions): SearchIndex`
+
+**运行时**
+
+`buildSearchIndex`、`buildSearchIndexAsync`
 
 ## 专题与历史资料
 
