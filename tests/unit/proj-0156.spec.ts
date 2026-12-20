@@ -44,7 +44,8 @@ function measuredScale(definition: import('../../src/core/projection').Projectio
   const area = Math.abs((east![0] - west![0]) * (north![1] - south![1]) - (east![1] - west![1]) * (north![0] - south![0])) / (4 * h * h * RAD * RAD)
   return Math.sqrt(area / Math.cos(phi * RAD))
 }
-const widthOf = (definition: import('../../src/core/projection').ProjectionDefinition) => {const [[x0], [x1]] = definition.bounds!(); return x1 - x0}
+// The width a definition carries: its unitWidth (0.49: the transverse cylinders, 2π along the central meridian), else its bounds'.
+const widthOf = (definition: import('../../src/core/projection').ProjectionDefinition) => {const [[x0], [x1]] = definition.bounds!(); return definition.unitWidth ?? x1 - x0}
 
 describe('#43: measureUnitBounds between whole degrees', () => {
   // A denser measure (every 0.1° of the sphere, every 0.001° along the edges and the clip circle, every 0.002° within
@@ -103,7 +104,9 @@ describe('#59: matchZoom reads centreScale', () => {
     // The maps cut into lobes (0.18.0) keep their lobes as the camera turns the globe about its axis. Gringorten's
     // quincuncial map is left out: its closed form √(2/π) is exact, and d3's raw projection is too rough at 10⁻⁴° to measure it.
     const longitude = extendedProjections.filter(definition => definition.camera === 'longitude' && definition.id !== 'gringorten-quincuncial')
-    expect(longitude.map(definition => definition.id).sort()).toEqual(['behrmann', 'berghaus', 'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'gall-peters', 'gall-stereographic', 'interrupted-boggs', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-sinusoidal', 'lambert-cylindrical-equal-area', 'miller', 'patterson', 'peirce-quincuncial'])
+    expect(longitude.map(definition => definition.id as string).sort()).toEqual(['behrmann', 'berghaus', 'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'gall-peters', 'gall-stereographic', 'interrupted-boggs', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-sinusoidal', 'lambert-cylindrical-equal-area', 'miller', 'patterson', 'peirce-quincuncial',
+      // 0.49: the named standard parallels of the cylinders, Braun and Gall's isographic.
+      'balthasart', 'braun', 'gall-isographic', 'hobo-dyer', 'smyth-equal-surface', 'tobler-world-in-a-square', 'trystan-edwards'].sort())
     for (const definition of longitude) {
       const [south, north] = definition.latitudeRange ?? [-90, 90]
       for (const latitude of latitudes) {

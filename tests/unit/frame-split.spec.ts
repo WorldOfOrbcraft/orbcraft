@@ -54,7 +54,7 @@ describe('frames are registered one map at a time', () => {
       catalogue.registerExtendedProjections()
       out.push(frames.registeredProjectionFrames().length)
       out.push(catalogue.projectionCatalog.filter(d => d.frame).map(d => d.id))`))
-      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 43,
+      .toEqual([[['azimuthal', true], ['pseudocylindrical', true], ['monotone', true]], true, true, null, 60,
         ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth', 'azimuthal-equal-area', 'azimuthal-equidistant', 'stereographic', 'gnomonic',
           'conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator', 'miller', 'mollweide', 'robinson', 'winkel-tripel',
           // 0.18.0 (#9): the pseudocylindrical maps of the catalogue that had none, the new ones and the four cut into lobes.
@@ -62,7 +62,10 @@ describe('frames are registered one map at a time', () => {
           'patterson', 'times', 'craster-parabolic', 'boggs-eumorphic', 'foucaut', 'mt-flat-polar-parabolic', 'mt-flat-polar-quartic', 'mt-flat-polar-sinusoidal',
           'nell-hammer', 'baker', 'bromley', 'fahey', 'homolosine', 'interrupted-homolosine', 'interrupted-mollweide', 'interrupted-boggs', 'interrupted-sinusoidal',
           // 0.25.0 (lib-view): the three star maps read their bounds by cells (gridReading).
-          'berghaus', 'peirce-quincuncial', 'gringorten-quincuncial']])
+          'berghaus', 'peirce-quincuncial', 'gringorten-quincuncial',
+          // 0.49: the separable pseudocylindrical maps of projections/separable and Gall's isographic.
+          'wagner-1', 'wagner-2', 'wagner-3', 'putnins-p2', 'putnins-p3', 'putnins-p3p', 'putnins-p4p', 'putnins-p5', 'putnins-p5p', 'putnins-p6',
+          'putnins-p6p', 'werenskiold-1', 'kavrayskiy-5', 'quartic-authalic', 'mcbryde-thomas-sine', 'winkel-1', 'gall-isographic']])
   })
   test('/projections/<id> of the conic maps and transverse Mercator: register() registers a frame that reads its own bounds, and createProjection then knows the map (0.15.5)', () => {
     const ids = ['conic-conformal', 'conic-equal-area', 'conic-equidistant', 'transverse-mercator']
@@ -152,8 +155,9 @@ describe('a bundle carries the formulas of the frames it registers', () => {
       `registerProjectionFrame(equalEarthFrame, orthographicFrame, mercatorFrame, equirectangularFrame, naturalEarthFrame, ...Object.values(frames))\nexport {drawRegions}\n`)
     for (const mark of Object.values(marks)) expect(code).toContain(mark)
     // Fourteen frames written out, and since 0.15.5 the conic family (one place for three frames) and transverse Mercator;
-    // since 0.18.0 the 23 pseudocylindrical frames of #9 and interruptedFrame (one place for the four interrupted maps).
-    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(40)
+    // since 0.18.0 the 23 pseudocylindrical frames of #9 and interruptedFrame (one place for the four interrupted maps);
+    // since 0.49 the 17 frames of the separable pseudocylindrical maps and Gall's isographic.
+    expect(code.match(/{shape:[^,{}]+,raw:/g)?.length).toBe(57)
     const alone = await bundle(`export {drawRegions} from ${file('src/overlays/index.ts')}\n`)
     expect(gzipSync(code).length - gzipSync(alone).length).toBeGreaterThan(500)
   })
