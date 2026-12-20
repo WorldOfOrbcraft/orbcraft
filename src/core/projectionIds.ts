@@ -17,4 +17,11 @@ export const extendedProjectionIds = [
   'larrivee', 'laskowski', 'rectangular-polyconic', 'van-der-grinten-2', 'van-der-grinten-3', 'interrupted-homolosine',
   'interrupted-mollweide', 'interrupted-boggs', 'interrupted-sinusoidal', 'berghaus',
   'peirce-quincuncial', 'gringorten-quincuncial',
+  // Since 0.49 (docs/guides/projection-tools.md): PROJ's and Snyder's pseudocylindrical families, named standard parallels
+  // of the cylinders, two transverse cylinders and more of d3-geo-projection.
+  'wagner-1', 'wagner-2', 'wagner-3', 'putnins-p2', 'putnins-p3', 'putnins-p3p', 'putnins-p4p', 'putnins-p5',
+  'putnins-p5p', 'putnins-p6', 'putnins-p6p', 'werenskiold-1', 'kavrayskiy-5', 'quartic-authalic',
+  'mcbryde-thomas-sine', 'hatano', 'winkel-1', 'hobo-dyer', 'trystan-edwards', 'smyth-equal-surface', 'balthasart',
+  'tobler-world-in-a-square', 'braun', 'gall-isographic', 'cassini', 'transverse-cylindrical-equal-area', 'airy',
+  'nicolosi', 'ginzburg-6', 'ginzburg-9', 'eckert-greifendorff',
 ] as const

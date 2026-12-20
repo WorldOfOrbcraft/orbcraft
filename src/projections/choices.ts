@@ -79,6 +79,37 @@ import {interruptedSinusoidalChoice} from './choices/interrupted-sinusoidal'
 import {berghausChoice} from './choices/berghaus'
 import {peirceQuincuncialChoice} from './choices/peirce-quincuncial'
 import {gringortenQuincuncialChoice} from './choices/gringorten-quincuncial'
+import {wagner1Choice} from './choices/wagner-1'
+import {wagner2Choice} from './choices/wagner-2'
+import {wagner3Choice} from './choices/wagner-3'
+import {putninsP2Choice} from './choices/putnins-p2'
+import {putninsP3Choice} from './choices/putnins-p3'
+import {putninsP3pChoice} from './choices/putnins-p3p'
+import {putninsP4pChoice} from './choices/putnins-p4p'
+import {putninsP5Choice} from './choices/putnins-p5'
+import {putninsP5pChoice} from './choices/putnins-p5p'
+import {putninsP6Choice} from './choices/putnins-p6'
+import {putninsP6pChoice} from './choices/putnins-p6p'
+import {werenskiold1Choice} from './choices/werenskiold-1'
+import {kavrayskiy5Choice} from './choices/kavrayskiy-5'
+import {quarticAuthalicChoice} from './choices/quartic-authalic'
+import {mcbrydeThomasSineChoice} from './choices/mcbryde-thomas-sine'
+import {hatanoChoice} from './choices/hatano'
+import {winkel1Choice} from './choices/winkel-1'
+import {hoboDyerChoice} from './choices/hobo-dyer'
+import {trystanEdwardsChoice} from './choices/trystan-edwards'
+import {smythEqualSurfaceChoice} from './choices/smyth-equal-surface'
+import {balthasartChoice} from './choices/balthasart'
+import {toblerWorldInASquareChoice} from './choices/tobler-world-in-a-square'
+import {braunChoice} from './choices/braun'
+import {gallIsographicChoice} from './choices/gall-isographic'
+import {cassiniChoice} from './choices/cassini'
+import {transverseCylindricalEqualAreaChoice} from './choices/transverse-cylindrical-equal-area'
+import {airyChoice} from './choices/airy'
+import {nicolosiChoice} from './choices/nicolosi'
+import {ginzburg6Choice} from './choices/ginzburg-6'
+import {ginzburg9Choice} from './choices/ginzburg-9'
+import {eckertGreifendorffChoice} from './choices/eckert-greifendorff'
 import type {ProjectionChoice} from './choice'
 
 /** Every choice: the core five, then the catalogue of `/projections`, in the order of `projectionCatalog` (all the loaders). */
@@ -97,4 +128,10 @@ export const projectionChoices: readonly ProjectionChoice[] = [
   lagrangeChoice, larriveeChoice, laskowskiChoice, rectangularPolyconicChoice, vanDerGrinten2Choice, vanDerGrinten3Choice,
   interruptedHomolosineChoice, interruptedMollweideChoice, interruptedBoggsChoice, interruptedSinusoidalChoice, berghausChoice, peirceQuincuncialChoice,
   gringortenQuincuncialChoice,
+  wagner1Choice, wagner2Choice, wagner3Choice, putninsP2Choice, putninsP3Choice, putninsP3pChoice, putninsP4pChoice,
+  putninsP5Choice, putninsP5pChoice, putninsP6Choice, putninsP6pChoice, werenskiold1Choice, kavrayskiy5Choice,
+  quarticAuthalicChoice, mcbrydeThomasSineChoice, hatanoChoice, winkel1Choice, hoboDyerChoice, trystanEdwardsChoice,
+  smythEqualSurfaceChoice, balthasartChoice, toblerWorldInASquareChoice, braunChoice, gallIsographicChoice,
+  cassiniChoice, transverseCylindricalEqualAreaChoice, airyChoice, nicolosiChoice, ginzburg6Choice, ginzburg9Choice,
+  eckertGreifendorffChoice,
 ]
