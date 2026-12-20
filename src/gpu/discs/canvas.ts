@@ -40,6 +40,17 @@ export interface PlanetCanvasOptions {
    * the Canvas fallback ignores `fracture` and the host draws its own breakup.
    */
   fracture?: boolean
+  /**
+   * Scratch surface the body is shaded into before it is scaled into the caller's context (0.50). 'auto' (default)
+   * keeps 0.49's: an `OffscreenCanvas` the browser may back by the GPU. 'cpu' asks for a 2D context with
+   * `willReadFrequently`, which Chromium keeps in memory: drawn into a context that is itself CPU-backed (a thumbnail
+   * canvas made with `willReadFrequently`), the picture never visits the GPU process, so encoding it with `toBlob`
+   * does not wait for the GPU to finish other work (docs/guides/gpu.md#planet-canvas-cpu). The shaded raster is the
+   * same, but Chromium composites a CPU source differently: premultiplied rounding moves about half the pixels by one
+   * to four levels, and the raster's last row and column, which a GPU source blends with the cleared border, differ
+   * more (measured on 136 px thumbnails in the guide). Use one kind for pictures that must compare equal.
+   */
+  scratch?: 'auto' | 'cpu'
 }
 
 /** A raster of a disc: user-space origin, samples across and down, and the user-space size of one sample. */
@@ -54,6 +65,8 @@ export interface PlanetCanvasStats {
   /** Stroke histories cached and strokes baked into them so far. */
   strokeLayers: number
   baked: number
+  /** ImageData buffers created for scratch surfaces since the module loaded (0.50: one per raster size, then reused). */
+  imageAllocations: number
 }
 
 const TAU = 2 * Math.PI
@@ -71,7 +84,7 @@ const STROKE_STRIDE = 10 // premultiplied r g b, coverage, specular, glow scale,
 /** Stroke-texel evaluations per call while catching up on history. */
 const BAKE_PER_CALL = 400000
 
-const stats: PlanetCanvasStats = {samples: 0, maps: 0, texels: 0, strokeLayers: 0, baked: 0}
+const stats: PlanetCanvasStats = {samples: 0, maps: 0, texels: 0, strokeLayers: 0, baked: 0, imageAllocations: 0}
 
 const finite = (value: number | undefined, fallback: number, lo: number, hi: number) =>
   clamp(Number.isFinite(value) ? value! : fallback, lo, hi)
@@ -625,7 +638,9 @@ const dryGloss = [[.03, .75], [.22, .4], [.06, .55], [.03, .75], [.04, .8], [.12
 
 /**
  * Shades `raster` into `out` (non-premultiplied RGBA bytes, width * height * 4), sampling at each sample centre.
- * Returns the number of samples shaded. Exposed for tests and offscreen use; `drawPlanetCanvas` calls it.
+ * Returns the number of samples shaded. `drawPlanetCanvas` calls it; from 0.50 it is public (`./gpu/planet-discs`), so
+ * a host can shade a disc on the CPU and encode the bytes without any canvas (docs/guides/gpu.md#planet-canvas-cpu).
+ * Rings and a star's corona are vector drawing of `drawPlanetCanvas` and are not in the raster.
  */
 export function rasterPlanetDisc(disc: PlanetDisc, raster: DiscRaster, out: Uint8ClampedArray, options: PlanetCanvasOptions = {}) {
   out.fill(0, 0, raster.width * raster.height * 4)
@@ -1277,32 +1292,51 @@ function drawCorona(ctx: CanvasRenderingContext2D, disc: PlanetDisc, m: Material
 
 // ---- Scratch surface and the public entry. ----
 
-type Scratch = {canvas: OffscreenCanvas | HTMLCanvasElement; ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; image?: ImageData}
-let scratch: Scratch | undefined | false
+type Scratch = {canvas: OffscreenCanvas | HTMLCanvasElement; ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+  images: Map<number, ImageData>; bytes: number}
+/** 'auto' and 'cpu' scratch surfaces; `false` records a context that cannot make one. */
+const scratches: {auto?: Scratch | false; cpu?: Scratch | false} = {}
+/** ImageData kept per scratch surface, least recently used dropped first (0.50). One buffer per raster size. */
+const IMAGE_POOL_BYTES = 8 << 20
 
-function scratchFor(owner: CanvasRenderingContext2D, width: number, height: number): Scratch | undefined {
+function scratchFor(owner: CanvasRenderingContext2D, width: number, height: number, kind: 'auto' | 'cpu' = 'auto'): {scratch: Scratch, image: ImageData} | undefined {
+  let scratch = scratches[kind]
   if (scratch === undefined) {
     let canvas: OffscreenCanvas | HTMLCanvasElement | undefined
     if (typeof OffscreenCanvas === 'function') canvas = new OffscreenCanvas(width, height)
     else canvas = (owner.canvas as HTMLCanvasElement | undefined)?.ownerDocument?.createElement('canvas')
-    const context = canvas?.getContext('2d') as Scratch['ctx'] | null | undefined
-    scratch = canvas && context ? {canvas, ctx: context} : false
+    const context = (kind === 'cpu' ? canvas?.getContext('2d', {willReadFrequently: true}) : canvas?.getContext('2d')) as Scratch['ctx'] | null | undefined
+    scratch = scratches[kind] = canvas && context ? {canvas, ctx: context, images: new Map(), bytes: 0} : false
   }
   if (!scratch) return
   if (scratch.canvas.width < width + 2 || scratch.canvas.height < height + 2) {
     scratch.canvas.width = Math.max(scratch.canvas.width, width + 2)
     scratch.canvas.height = Math.max(scratch.canvas.height, height + 2)
-    scratch.image = undefined
   }
-  if (!scratch.image || scratch.image.width !== width || scratch.image.height !== height) scratch.image = scratch.ctx.createImageData(width, height)
-  return scratch
+  // Each disc of a frame has its own raster size: keep one buffer per size instead of a new one per call.
+  const key = width * 65536 + height
+  let image = scratch.images.get(key)
+  if (image) scratch.images.delete(key)
+  else {
+    image = scratch.ctx.createImageData(width, height)
+    scratch.bytes += image.data.byteLength
+    stats.imageAllocations++
+    for (const [old, kept] of scratch.images) {
+      if (scratch.bytes <= IMAGE_POOL_BYTES) break
+      scratch.images.delete(old)
+      scratch.bytes -= kept.data.byteLength
+    }
+  }
+  scratch.images.set(key, image)
+  return {scratch, image}
 }
 
 /**
  * The raster `drawPlanetCanvas` shades: the disc and its halo, cut to the context's visible area when its transform
- * is axis-aligned, at no more than `samples` samples and no finer than one device pixel.
+ * is axis-aligned, at no more than `samples` samples and no finer than one device pixel. Any object with the canvas
+ * size will do for a raster shaded straight into memory (`{canvas: {width, height}}`, identity transform; 0.50).
  */
-export function planPlanetRaster(disc: PlanetDisc, ctx: Pick<CanvasRenderingContext2D, 'canvas'> & Partial<Pick<CanvasRenderingContext2D, 'getTransform'>>,
+export function planPlanetRaster(disc: PlanetDisc, ctx: {readonly canvas: {readonly width: number; readonly height: number}} & Partial<Pick<CanvasRenderingContext2D, 'getTransform'>>,
   samples = DEFAULT_SAMPLES): DiscRaster | undefined {
   if (!valid(disc)) return
   const extent = disc.radius * haloOf(disc) + 1
@@ -1349,7 +1383,7 @@ export function drawPlanetCanvas(ctx: CanvasRenderingContext2D, disc: PlanetDisc
     if (disc.rings && !disc.lens) drawRings(ctx, disc, material, false)
     if (disc.emissive && !disc.lens) drawCorona(ctx, disc, material)
     if (!raster) return
-    const target = scratchFor(ctx, raster.width, raster.height)
+    const target = scratchFor(ctx, raster.width, raster.height, options.scratch === 'cpu' ? 'cpu' : 'auto')
     if (!target) {
       if (disc.requireSurfaceImage) return
       // No scratch surface: a flat lit gradient keeps the body visible.
@@ -1358,19 +1392,59 @@ export function drawPlanetCanvas(ctx: CanvasRenderingContext2D, disc: PlanetDisc
       ctx.fillStyle = g
       ctx.beginPath(); ctx.arc(disc.x, disc.y, disc.radius, 0, TAU); ctx.fill()
     } else {
-      const image = target.image!
+      const {scratch, image} = target
       rasterPlanetDisc(disc, raster, image.data, options)
-      target.ctx.putImageData(image, 0, 0)
-      target.ctx.clearRect(raster.width, 0, 2, raster.height + 2)
-      target.ctx.clearRect(0, raster.height, raster.width + 2, 2)
+      scratch.ctx.putImageData(image, 0, 0)
+      scratch.ctx.clearRect(raster.width, 0, 2, raster.height + 2)
+      scratch.ctx.clearRect(0, raster.height, raster.width + 2, 2)
       ctx.imageSmoothingEnabled = true
-      ctx.drawImage(target.canvas as CanvasImageSource, 0, 0, raster.width, raster.height,
+      ctx.drawImage(scratch.canvas as CanvasImageSource, 0, 0, raster.width, raster.height,
         raster.left, raster.top, raster.width * raster.step, raster.height * raster.step)
     }
     if (disc.rings && !disc.lens) drawRings(ctx, disc, material, true)
   } finally {
     ctx.restore()
   }
+}
+
+export interface PlanetFallbackBudget {
+  /** Samples shared by all discs of one frame, by on-screen area. Default 24 000. */
+  frameSamples?: number
+  /** Samples a visible disc keeps at least. Default 3 000. */
+  minSamples?: number
+  /** Samples a disc gets at most: its steady-state count. Default 32 000 (`drawPlanetCanvas`'s default). */
+  maxSamples?: number
+}
+
+/**
+ * Samples of each disc for one frame of a temporary software fallback (0.50; Doomsday library needs of the 0.49 round,
+ * §1.2): `frameSamples` shared by on-screen area (radius², halo included as for every disc), each disc between
+ * `minSamples` and `maxSamples`. A frame then costs about the same however many worlds it shows. Discs that cannot
+ * be drawn get 0. Use it while the GPU programs compile (`createPlanetDiscs(...).render` returned false); a permanent
+ * Canvas renderer keeps `drawPlanetCanvas`'s full count.
+ */
+export function planetFallbackSamples(discs: readonly PlanetDisc[], budget: PlanetFallbackBudget = {}): number[] {
+  const total = finite(budget.frameSamples, 24000, 1000, 4e6), most = finite(budget.maxSamples, DEFAULT_SAMPLES, 1000, 1e6)
+  const least = Math.min(most, finite(budget.minSamples, 3000, 1000, 1e6))
+  let area = 0
+  const weights = discs.map(disc => {
+    if (!disc || !valid(disc) || !(finite(disc.opacity, 1, 0, 1) > 0)) return -1
+    const extent = disc.radius * haloOf(disc)
+    area += extent * extent
+    return extent * extent
+  })
+  return weights.map(w => w < 0 ? 0 : Math.round(Math.min(most, Math.max(least, area > 0 ? total * w / area : total))))
+}
+
+/**
+ * Draws discs in order with `drawPlanetCanvas`, their samples shared by `planetFallbackSamples` (0.50): the library's
+ * frame budget for the software frames drawn while the GPU programs compile. The other options apply to every disc.
+ */
+export function drawPlanetsCanvas(ctx: CanvasRenderingContext2D, discs: readonly PlanetDisc[],
+  options: Omit<PlanetCanvasOptions, 'samples'> & PlanetFallbackBudget = {}): number[] {
+  const samples = planetFallbackSamples(discs, options)
+  discs.forEach((disc, i) => {if (samples[i] > 0) drawPlanetCanvas(ctx, disc, {...options, samples: samples[i]})})
+  return samples
 }
 
 /** Cache and work counters, for tests and diagnostics. */
@@ -1380,10 +1454,11 @@ export function planetCanvasStats(): Readonly<PlanetCanvasStats> {
   return {...stats, maps: maps.size, texels}
 }
 
-/** Drops cached maps and stroke layers (they rebuild on the next draw). */
+/** Drops cached maps, stroke layers and (0.50) the scratch surfaces with their buffers; all rebuild on the next draw. */
 export function clearPlanetCanvasCaches() {
   maps.clear()
   images = new WeakMap()
+  scratches.auto = scratches.cpu = undefined
   strokeHistory?.clear()
   stats.baked = 0
 }

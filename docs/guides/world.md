@@ -350,57 +350,67 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 <!-- exports:start -->
 
-<details><summary>展开 221 个导出名称</summary>
+<details><summary>展开 268 个导出名称</summary>
 
 **运行时**
 
-`AERO_LAYER`、`BACKEND_TOLERANCE`、`BASALT_COOLING`、`BASALT_MELT`、`BLAST_DAMAGE`、`BODY_IN`、`BODY_OUT`、`CONTACT_OUT`、`CRATER_TARGETS`、`EARTH_ENTRY_ATMOSPHERE`
+`AEROSOL_BACKSCATTER`、`AERO_LAYER`、`BACKEND_TOLERANCE`、`BASALT_COOLING`、`BASALT_MELT`、`BLAST_DAMAGE`、`BODY_IN`、`BODY_OUT`、`BOX_CLIMATE_DEFAULTS`、`BOX_CLIMATE_READINGS`
 
-`EDGE_IN`、`EDGE_OUT`、`FORCE_IN`、`HEAT_EDGE_IN`、`HEAT_NODE_IN`、`JOINT_IN`、`JOINT_OUT`、`KILOTON_TNT_J`、`LOADS_HEADER`、`LOVE_H2`
+`CO2_IMPULSE_RESPONSE`、`CONTACT_OUT`、`CRATER_TARGETS`、`EARTH_ENTRY_ATMOSPHERE`、`EDGE_IN`、`EDGE_OUT`、`FORCE_IN`、`HEAT_EDGE_IN`、`HEAT_NODE_IN`、`IMPACTOR_SULFUR`
 
-`MARS_ENTRY_ATMOSPHERE`、`NODE_IN`、`OP_CONTACTS`、`OP_LOADS`、`OP_MASS`、`OP_STEP`、`OP_THERMAL`、`PART_IN`、`PERIDOTITE_MELT`、`PHYSICS_UNITS`
+`IMPACT_AEROSOL_OPTICS`、`IMPACT_SEISMIC_EFFICIENCY`、`JOINT_IN`、`JOINT_OUT`、`KILOTON_TNT_J`、`LOADS_HEADER`、`LOVE_H2`、`MARS_ENTRY_ATMOSPHERE`、`NODE_IN`、`OP_CONTACTS`
 
-`ROCHE_FLUID`、`SHAPE_BOX`、`SHAPE_IN`、`SHAPE_PLANE`、`SHAPE_SPHERE`、`SILICATE_PLUME`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`、`STEP_HEADER`、`THERMAL_EXPONENTS`
+`OP_LOADS`、`OP_MASS`、`OP_STEP`、`OP_THERMAL`、`PART_IN`、`PERIDOTITE_MELT`、`PHOTIC_DEPTH_M`、`PHYSICS_UNITS`、`ROCHE_FLUID`、`RUNAWAY_GREENHOUSE_LIMIT_WM2`
 
-`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_THRESHOLDS_1MT`、`THERMAL_WAVELENGTHS`、`TIDAL_RESPONSE`、`aeroForces`、`allocateField`、`allocatePower`、`angularMomentum`、`atmosphericEntry`
+`SEAWATER_DENSITY_KG_M3`、`SEAWATER_SULFUR`、`SEAWATER_VAPORIZATION_J_KG`、`SHAPE_BOX`、`SHAPE_IN`、`SHAPE_PLANE`、`SHAPE_SPHERE`、`SILICATE_PLUME`、`STEFAN_BOLTZMANN`、`STEP_DEFAULTS`
 
-`ballisticFlight`、`blanketLight`、`blastOverpressurePa`、`blastWindMs`、`bolideLuminousEfficiency`、`boxInertia`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`
+`STEP_HEADER`、`THERMAL_EXPONENTS`、`THERMAL_HEADER`、`THERMAL_SUN_SCALE`、`THERMAL_THRESHOLDS_1MT`、`THERMAL_WAVELENGTHS`、`TIDAL_RESPONSE`、`aeroForces`、`aerosolForcingShare`、`aerosolOpticalDepth`
 
-`craterScaling`、`craterTarget`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`ejectaDistribution`、`ejectaThicknessM`、`elasticLoveNumbers`、`entryTrajectory`、`equilibriumTide`
+`aerosolTransmission`、`allocateField`、`allocatePower`、`angularMomentum`、`atmosphericEntry`、`ballisticFlight`、`blanketLight`、`blastOverpressurePa`、`blastWindMs`、`bolideLuminousEfficiency`
 
-`exposedSurfaceK`、`fireballRadiusM`、`freeAirOverpressurePa`、`freshConnection`、`getFieldModel`、`getMaterial`、`heatCapacity`、`hingeFrom`、`impactorStrengthPa`、`kineticEnergy`
+`boxClimate`、`boxInertia`、`co2AirborneFraction`、`co2Response`、`co2WarmingK`、`components`、`conductance`、`connectionDemand`、`connectionStiffness`、`craterScaling`
 
-`linearMomentum`、`listFieldModels`、`listMaterials`、`magmaOceanCooling`、`massProperties`、`massPropertiesTs`、`maxwellLoveNumber`、`mcGetchinThicknessM`、`meltSheetCooling`、`nozzleDirection`
+`craterTarget`、`cyclesToFailure`、`cylinderInertia`、`detectContacts`、`ejectaDistribution`、`ejectaThicknessM`、`elasticLoveNumbers`、`entryTrajectory`、`equilibriumTide`、`exposedSurfaceK`
 
-`overpressureRangeM`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`、`plumeLight`、`plumeSettingsFromCrater`、`pointVelocity`、`principalAxes`
+`fireballRadiusM`、`freeAirOverpressurePa`、`freshConnection`、`getFieldModel`、`getMaterial`、`globalAerosolShare`、`heatCapacity`、`hingeFrom`、`impactAerosolLoading`、`impactSeismicMagnitude`
 
-`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`、`runPhysics`、`shearModulusPa`、`shiftParts`、`shockPlume`
+`impactTsunami`、`impactorStrengthPa`、`kineticEnergy`、`linearMomentum`、`listFieldModels`、`listMaterials`、`magmaOceanCooling`、`massProperties`、`massPropertiesTs`、`maxwellLoveNumber`
 
-`solveLoads`、`sphereInertia`、`splitBody`、`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalExposureJm2`、`thermalRadiance`、`thermalRangeM`、`thermalThresholdJm2`
+`mcGetchinThicknessM`、`meltSheetCooling`、`nozzleDirection`、`oceanVaporization`、`overpressureRangeM`、`packWorld`、`parallelAxis`、`permanentShape`、`physicsBackend`、`physicsCapabilities`
 
-`thrusterForces`、`tidalHeating`、`tidalHeatingAt`、`ultimateAt`、`unregisterMaterial`、`updateConnections`、`worldPoint`、`wrench`、`yieldAt`
+`plumeLight`、`plumeSettingsFromCrater`、`pointVelocity`、`principalAxes`、`proportionalField`、`radiativeCooling`、`reachable`、`registerFieldModel`、`registerMaterial`、`rotateInertia`
+
+`runPhysics`、`seismicEnergyJ`、`shearModulusPa`、`shiftParts`、`shockPlume`、`solveLoads`、`sootEquivalentKg`、`sphereInertia`、`splitBody`、`steamRainoutS`
+
+`stepRigid`、`stepThermal`、`thermalEnergy`、`thermalExposureJm2`、`thermalRadiance`、`thermalRangeM`、`thermalThresholdJm2`、`thrusterForces`、`tidalHeating`、`tidalHeatingAt`
+
+`ultimateAt`、`unregisterMaterial`、`updateConnections`、`waterLayerSpeedMs`、`worldPoint`、`wrench`、`yieldAt`
 
 **仅类型**
 
-`AeroSettings`、`AeroSurface`、`AtmosphericEntry`、`BallisticFlight`、`BlastModel`、`BlastOptions`、`CollisionShape`、`ConnectionLoad`、`ConnectionState`、`Contact`
+`AeroSettings`、`AeroSurface`、`AerosolKind`、`AerosolLoading`、`AerosolOptics`、`AerosolTransmission`、`AtmosphericEntry`、`BallisticFlight`、`BlastModel`、`BlastOptions`
 
-`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`Crater`、`CraterImpact`、`CraterMorphology`、`CraterRegime`、`CraterTarget`、`CraterTargetName`
+`BoxClimate`、`BoxClimateInput`、`BoxClimateParameters`、`BoxClimatePoint`、`BoxClimateReadings`、`Co2Options`、`Co2Response`、`CollisionShape`、`ConnectionLoad`、`ConnectionState`
 
-`DamageEvent`、`EdgeLoad`、`EjectaDistribution`、`EjectaImpact`、`EjectaOptions`、`EntryAtmosphere`、`EntryImpactor`、`EntryOptions`、`EntryOutcome`、`EntryTrajectory`
+`Contact`、`CoolingCurve`、`CoolingFragment`、`CoolingMaterial`、`CoolingState`、`Crater`、`CraterImpact`、`CraterMorphology`、`CraterRegime`、`CraterTarget`
 
-`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`JointState`、`LoadEdge`、`LoadNode`
+`CraterTargetName`、`DamageEvent`、`EdgeLoad`、`EjectaDistribution`、`EjectaImpact`、`EjectaOptions`、`EntryAtmosphere`、`EntryImpactor`、`EntryOptions`、`EntryOutcome`
 
-`LoadResult`、`MagmaOceanCooling`、`MagmaOceanOptions`、`MagmaOceanState`、`MassPart`、`MassProperties`、`Material`、`MaxwellLoveNumber`、`MeltMaterial`、`MeltSheetCooling`
+`EntryTrajectory`、`EquilibriumTide`、`EquilibriumTideOptions`、`FieldAllocation`、`FieldModel`、`FieldRequest`、`GraphEdge`、`HingeJoint`、`ImpactAerosolSources`、`ImpactTsunami`
 
-`MeltSheetOptions`、`MeltSheetState`、`PhysicsBackend`、`PhysicsLayer`、`PlumeBlanket`、`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`
+`JointState`、`LoadEdge`、`LoadNode`、`LoadResult`、`MagmaOceanCooling`、`MagmaOceanOptions`、`MagmaOceanState`、`MassPart`、`MassProperties`、`Material`
 
-`PlumeMaterial`、`PlumePhase`、`PlumeState`、`PointForce`、`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`
+`MaxwellLoveNumber`、`MeltMaterial`、`MeltSheetCooling`、`MeltSheetOptions`、`MeltSheetState`、`OceanHeating`、`OceanVaporization`、`PhysicsBackend`、`PhysicsLayer`、`PlumeBlanket`
 
-`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`ThermalOptions`
+`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeRange`、`PlumeState`、`PointForce`
 
-`ThermalThreshold`、`Thruster`、`TidalBodyState`、`TidalHeating`、`TidalOrbit`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`TrajectoryOptions`
+`PowerLoad`、`PowerResult`、`PowerSource`、`Quat`、`RigidBody`、`RigidMotion`、`RigidWorld`、`ShockPlume`、`ShockPlumeImpact`、`SplitPiece`
 
-`TrajectorySample`、`Vec3`
+`SteamRainout`、`StepOptions`、`StepResult`、`Sym3`、`ThermalLink`、`ThermalNode`、`ThermalOptions`、`ThermalThreshold`、`Thruster`、`TidalBodyState`
+
+`TidalHeating`、`TidalOrbit`、`TideBody`、`TideRegime`、`TideSource`、`TideVector`、`TrajectoryOptions`、`TrajectorySample`、`TsunamiImpact`、`Vec3`
+
+`WaterLayerImpact`
 
 </details>
 
@@ -450,9 +460,31 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 带 `fallback` 时，`landedAt(t)` 给出到 t 时落地的质量、带下去的焓和落地速率。加 `blanket: true` 后，落地物作为地面上的喷出物毯继续发光：`plume.blanket.at(t)` 给出毯的体温度、结壳表面温度和光度，`blanketLight` 把它换成点光源，可与 `plumeLight` 一起交给 `createPointLights`。穹顶自身在 2u/g 熄灭，毯在随后数秒内结壳变暗，再用数小时冷到德雷珀点。
 
+**高能范围（0.50）。** 在平面恒定重力下，穹顶的最大半径是 R₀ + u²/2g。能量只通过 R₀ ∝ E^(1/3) 起作用，u²/2g 只取决于速度：地球上 20 km/s 的撞击约为 5.1×10⁶ m。所以能量很大时 `maxRadiusM` 看起来不再增长。这个平面模型只在 u²/2g 远小于行星半径时成立。传入 `planetRadiusM` 后，结果多一个 `range` 字段：
+
+- `heightRatio`：h = u²/(2gR)。
+- `regime`：h ≤ 0.1 时为 `'flat'`，此时球面上的真实顶点与平面顶点相差不到 11%。u 未达到逃逸速度 √(2gR) 时为 `'curved'`，`maxRadiusM`、飞行时间和回落都偏小。达到逃逸速度时为 `'escape'`，最快的物质不再落回，带 `fallback` 时的落地时间没有物理意义。0.1 这个阈值是模型约定。
+- `escapeSpeedMs`。
+- `apexM`：竖直发射时最快物质的顶点高度，按球面上的能量守恒求出，即 R·h/(1 − h)，不再是 u²/(2g)。
+- `globalShare`：发射速度超过环绕速度 √(gR) 的质量份额。这部分以 45° 发射时，落点至少在四分之一周长以外（反解 Collins 等 2005 式 52），会散布到全球。
+- `escapeShare`：逃离行星的份额。
+
+两个份额按 `fallback` 的发射速度分布计算（在 [w₀, u] 上 M(>w) ∝ w^(−3μ)）。没有 `fallback` 时，整个羽流都以 u 离开。不传 `planetRadiusM` 时，输出与 0.49 逐字段相同。
+
+下表是地球上 4×10²³ J 的撞击，羽流膨胀速度 u 为撞击速度的一半。份额一栏用 `fallback: {mu: 0.55, minSpeed: 0.05}`：
+
+| 撞击速度 | u | h | `regime` | `apexM` | `globalShare` | `escapeShare` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12 km/s | 6 km/s | 0.29 | `curved` | 2 577 km | 0 | 0 |
+| 20 km/s | 10 km/s | 0.80 | `curved` | 25 485 km | 0.34% | 0 |
+| 30 km/s | 15 km/s | 1.80 | `escape` | ∞ | 1.35% | 0.45% |
+| 70 km/s | 35 km/s | 9.8 | `escape` | ∞ | 7.7% | 4.0% |
+
+u = 3 km/s（撞击速度 6 km/s）时 h = 0.018，属于 `'flat'`。所以常见的小行星撞击地球都已经超出平面模型的范围，`maxRadiusM` 和落地时间都偏小。
+
 <!-- exports:start -->
 
-<details><summary>展开 15 个导出名称</summary>
+<details><summary>展开 16 个导出名称</summary>
 
 **运行时**
 
@@ -460,9 +492,9 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 
 **仅类型**
 
-`PlumeBlanket`、`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeState`、`ShockPlume`
+`PlumeBlanket`、`PlumeBlanketOptions`、`PlumeBlanketState`、`PlumeFallback`、`PlumeLanded`、`PlumeLight`、`PlumeMaterial`、`PlumePhase`、`PlumeRange`、`PlumeState`
 
-`ShockPlumeImpact`
+`ShockPlume`、`ShockPlumeImpact`
 
 </details>
 
@@ -583,6 +615,142 @@ console.log(entry.outcome, Math.round(crater.finalDiameterM), (sheet.solidifiedS
 **仅类型**
 
 `MaxwellLoveNumber`、`TidalBodyState`、`TidalHeating`、`TidalOrbit`
+
+<!-- exports:end -->
+
+<a id="physics-seismic"></a>
+
+### `@dajiaohuang/orbcraft/physics/seismic`
+
+撞击的地震震级（`impactSeismicMagnitude`、`seismicEnergyJ`）。撞击能量中约 η = 10⁻⁴ 变为地震波（Schultz 与 Gault 1975）。用 Gutenberg–Richter 能量关系 log₁₀ E_s = 1.5 M + 4.8 换算成震级。默认效率下返回地球撞击效应程序的式 40，M = 0.67 log₁₀ E − 5.87（Collins、Melosh 与 Marcus 2005），系数按原文位数保留。其他 η 在此基础上加 0.67 log₁₀(η/10⁻⁴)。式 40 把 2/3 取成 0.67，所以经 `seismicEnergyJ` 往返一次，log₁₀ E_s 的偏差在 0.1 以内。4.2×10²³ J（10 km 量级的撞击体）为 9.96 级。η 本身有约一个数量级的不确定性。模块不计距离衰减和场地效应，行星尺度的碰撞也不是点源，没有这个意义上的震级。
+
+<!-- exports:start -->
+
+**运行时**
+
+`IMPACT_SEISMIC_EFFICIENCY`、`impactSeismicMagnitude`、`seismicEnergyJ`
+
+<!-- exports:end -->
+
+<a id="physics-impact-ocean"></a>
+
+### `@dajiaohuang/orbcraft/physics/impact-ocean`
+
+撞入海洋的三部分，每个系数都可以改。
+
+- **水层**（物理）。`waterLayerSpeedMs` 计算撞击体穿过深 H 的水层后的速度，v·exp(−3ρ_w C_D H / (2ρ_i L sin θ))，C_D = 0.877（Collins 等 2005）。不计烧蚀和变形。
+- **海啸**（模型）。`impactTsunami` 用 Collins 等式 21 的水体形式求水中的瞬时坑。初始波高取坑深的一半，且不超过水深。传播到坑半径以外后按 (R_c/r)ⁿ 衰减，n = 1（Ward 与 Asphaug 2000）。到陆架边缘按 Green 定律增高，即 A ∝ h^(−1/4)，再按 2 倍爬高上岸。结果给出 `amplitudeAt` 和 `runupAt`（某距离处的深水波高和近岸爬高）、`reachM`（爬高降到给定值的距离，闭式解）、`arrivalS`（波前以 √(gH) 传播的到达时间）和 `maxRangeM`（πR）。Wünnemann 等 2010 发现撞击波更小、破碎更早，所以这里的波高是上限。
+- **海洋吸热**（物理加模型份额）。`oceanVaporization` 按 c_p(100 °C − T₀) + L_v 计算蒸发多少海水，并与 Sleep 等 1989 的两个阈值比较：蒸发 200 m 透光层，以及蒸发整个海洋。进入海水和空气的热能份额默认 0.5。`steamRainoutS` 按失控温室极限约 282 W/m² 估算蒸汽大气降回地面的时间（Goldblatt 等 2013）。
+
+模块不计海底地形、折射、对跖点聚焦和破碎。海是同一深度的平面。坑比水深大时，坑底到达海床。
+
+`impactEffects` 的 `ocean: {depthM}` 选项会把这三部分接进效应链：撞击坑按落到海床的速度计算，冲击波、热辐射和地震按海面处的能量计算。1 km、20 km/s、45° 的石质撞击体（3 000 kg/m³）落入 3 682 m 深的海洋，穿过水层后落到海床的速度只剩 2.04 km/s。水中瞬时坑直径 18.1 km，深于海水，所以初始波高取水深的一半，1 841 m。近岸爬高 1 000 km 处约 69 m，6 910 km 处降到 10 m。这三个数与 Doomsday 0.49 的 `impactAftermath` 相差在 1 ulp 以内。
+
+<!-- exports:start -->
+
+<details><summary>展开 14 个导出名称</summary>
+
+**运行时**
+
+`PHOTIC_DEPTH_M`、`RUNAWAY_GREENHOUSE_LIMIT_WM2`、`SEAWATER_DENSITY_KG_M3`、`SEAWATER_VAPORIZATION_J_KG`、`impactTsunami`、`oceanVaporization`、`steamRainoutS`、`waterLayerSpeedMs`
+
+**仅类型**
+
+`ImpactTsunami`、`OceanHeating`、`OceanVaporization`、`SteamRainout`、`TsunamiImpact`、`WaterLayerImpact`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-aerosols"></a>
+
+### `@dajiaohuang/orbcraft/physics/aerosols`
+
+撞击、火灾或火山喷发之后的平流层气溶胶。
+
+- **光学厚度**。`aerosolOpticalDepth` 按 τ = k m / A 计算（物理），并按寿命 T 指数衰减。`IMPACT_AEROSOL_OPTICS` 给出质量消光系数和寿命（模型）：硫酸盐 2 500 m²/kg、1 年，以皮纳图博火山标定（McCormick 等 1995）；细尘 2 000 m²/kg、1.5 年（Senel 等 2023）；烟炱 5 000 m²/kg、4 年（Bond 与 Bergstrom 2006；Robock 等 2007）。
+- **地面阳光**。`aerosolTransmission` 中，散射性气溶胶按 1/(1 + 0.15τ) 衰减，吸收性的烟炱按 e^(−τ) 衰减，地面阳光是三者的乘积。
+- **气候强迫**。`aerosolForcingShare` 中，每种气溶胶只按效率 ε 扣除它挡掉的阳光：硫酸盐 ε = 0.8，尘和烟炱 0.4。
+- **撞击来源**。`impactAerosolLoading` 给出：细尘为挖掘质量的 0.5%；硫来自撞击体（`IMPACTOR_SULFUR`）和蒸发的海水（`SEAWATER_SULFUR`）；烟炱为燃烧碳的 5%。尘和硫酸盐进入全球平流层的份额随 log₁₀ E 增长，10⁴ Mt 时为 0，10⁸ Mt 时为全部（`globalAerosolShare`，参照 Toon 等 1997）。
+- `sootEquivalentKg` 给出单靠烟炱把地面阳光压到同样份额所需的质量，可以作为各种负荷的统一尺度。
+
+τ = km/A 是物理，其余系数都是与 `./physics/energy-balance` 一起标定的模型，标定表见下一节。模块只有一个全球层，不分纬度和季节，不计凝并和化学。像希克苏鲁伯那样的蒸发岩靶区释放的硫没有计入。
+
+<!-- exports:start -->
+
+<details><summary>展开 15 个导出名称</summary>
+
+**运行时**
+
+`AEROSOL_BACKSCATTER`、`IMPACTOR_SULFUR`、`IMPACT_AEROSOL_OPTICS`、`SEAWATER_SULFUR`、`aerosolForcingShare`、`aerosolOpticalDepth`、`aerosolTransmission`、`globalAerosolShare`、`impactAerosolLoading`、`sootEquivalentKg`
+
+**仅类型**
+
+`AerosolKind`、`AerosolLoading`、`AerosolOptics`、`AerosolTransmission`、`ImpactAerosolSources`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="physics-energy-balance"></a>
+
+### `@dajiaohuang/orbcraft/physics/energy-balance`
+
+三箱全球能量平衡和碳脉冲的长期增温。
+
+- **箱体**。陆地、海洋混合层和深海三个箱。出射长波用 Budyko 的 A + BT，B = 2.09 W/(m² K)（North 等 1981）。混合层与深海的交换系数为 γ = 0.7 W/(m² K)（Held 等 2010）。混合层比深海冷时发生翻转，γ 取 8。陆海之间的耦合为 4 W/(m² K)。
+- **步进**。`boxClimate` 每箱用后向欧拉法，前两年每天一步，到三十年每十天一步，之后每季一步。返回逐步序列、最冷时刻和四个读数：`darkS`（地面阳光低于 1%）、`cropFailureS`（地面阳光低于 50%，或陆地降温 5 K 以上）、`clearSkyS`（阳光回到 90% 以上）、`recoveredS`（全球距平回到 1 K 以内）。读数阈值参照 Toon 等 1997 与 Xia 等 2022。
+- **CO₂**。`co2AirborneFraction` 用 Joos 等 2013 的多模式脉冲响应，永久份额由硅酸盐风化在 10⁵ 年内移除（Archer 等 2009）。`co2WarmingK` 按 S log₂(1 + ΔC/C₀) 计算，S = 3 K（IPCC AR6），C₀ = 590 Gt C。
+
+以下标定都取地球，海洋占 0.71，太阳常数 1361 W/m²。表中各行与 Doomsday 0.49 的 `runClimate` 在全部采样点上相差不到 7.1×10⁻¹⁵ K：
+
+| 情景 | 本库最冷距平 | 文献 |
+| --- | --- | --- |
+| 皮纳图博，30 Tg 硫酸盐 | −0.33 K | 观测约 −0.3 到 −0.5 K |
+| 150 Tg 烟炱 | 全球 −9.65 K，陆地 −16.8 K | Robock 等 2007：−7 到 −10 K |
+| 15 000 Tg 烟炱 | 陆地 −26.8 K，海洋 −13.1 K，黑暗 13.8 年 | Bardeen 等 2017：−28 K 与 −11 K |
+| 2 000 Gt 细尘 | −15.6 K | Senel 等 2023：约 −15 K |
+| 100 Gt 硫 | −29.8 K | Brugger 等 2017：约 −26 K |
+
+Budyko 定律、热容和 CO₂ 响应是物理拟合，箱体布局、翻转和耦合是模型。模块不计季节、纬度、海冰和云反馈，只适合看量级和时间尺度。
+
+<!-- exports:start -->
+
+<details><summary>展开 14 个导出名称</summary>
+
+**运行时**
+
+`BOX_CLIMATE_DEFAULTS`、`BOX_CLIMATE_READINGS`、`CO2_IMPULSE_RESPONSE`、`boxClimate`、`co2AirborneFraction`、`co2Response`、`co2WarmingK`
+
+**仅类型**
+
+`BoxClimate`、`BoxClimateInput`、`BoxClimateParameters`、`BoxClimatePoint`、`BoxClimateReadings`、`Co2Options`、`Co2Response`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="simulation-impact-climate"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-climate`
+
+把平流层气溶胶负荷和碳脉冲接到三箱能量平衡上（`impactClimate`）。输入是 `world: {radiusM, insolationWm2, oceanShare}`、`aerosols`（可直接用 `impactAerosolLoading` 的结果）和 `carbonKg`。返回 `boxClimate` 的全部结果，另加 `darkest`（地面阳光的最低份额）和 `co2`（只算碳脉冲时，1 年到 10⁶ 年的增温）。默认运行 1 000 年（`years`）。本模块不新增物理。对同样的输入，它与 Doomsday 0.49 的 `runClimate` 逐样本一致，上表就是它的测试。没有空气或海洋的世界不在适用范围内。
+
+```ts
+const loading = impactAerosolLoading({energyJ, excavatedKg, impactorMassKg, impactorSulfur: IMPACTOR_SULFUR.stony, seawaterVaporKg, burnedCarbonKg, globalFires: true})
+const climate = impactClimate({world: {radiusM: 6.371e6, insolationWm2: 1361, oceanShare: 0.71}, aerosols: loading, carbonKg})
+console.log(climate.coolest.land, climate.darkS, climate.co2)
+```
+
+<!-- exports:start -->
+
+**运行时**
+
+`impactClimate`
+
+**仅类型**
+
+`ImpactClimate`、`ImpactClimateInput`、`ImpactClimateWorld`
 
 <!-- exports:end -->
 

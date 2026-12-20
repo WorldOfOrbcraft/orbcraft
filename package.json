@@ -121,6 +121,10 @@
       "types": "./dist/types/simulation/impactEffects.d.ts",
       "import": "./dist/simulation-impact-effects.js"
     },
+    "./simulation/impact-climate": {
+      "types": "./dist/types/simulation/impactClimate.d.ts",
+      "import": "./dist/simulation-impact-climate.js"
+    },
     "./terrain/spill": {
       "types": "./dist/types/terrain/spill.d.ts",
       "import": "./dist/terrain-spill.js"
@@ -580,6 +584,22 @@
     "./physics/tidal-heating": {
       "types": "./dist/types/physics/tidalHeating.d.ts",
       "import": "./dist/physics-tidal-heating.js"
+    },
+    "./physics/impact-ocean": {
+      "types": "./dist/types/physics/impactOcean.d.ts",
+      "import": "./dist/physics-impact-ocean.js"
+    },
+    "./physics/seismic": {
+      "types": "./dist/types/physics/seismic.d.ts",
+      "import": "./dist/physics-seismic.js"
+    },
+    "./physics/aerosols": {
+      "types": "./dist/types/physics/aerosols.d.ts",
+      "import": "./dist/physics-aerosols.js"
+    },
+    "./physics/energy-balance": {
+      "types": "./dist/types/physics/energyBalance.d.ts",
+      "import": "./dist/physics-energy-balance.js"
     },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
