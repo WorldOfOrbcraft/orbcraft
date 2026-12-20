@@ -34,6 +34,9 @@ const environment = {
 // in a fresh process (--isolate=suites: every suite), each child repeating only its suite's setup; rows of a `linked`
 // suite share state and always run together. Results and their hashes do not depend on the mode.
 // Internal child modes: --list prints the rows of every suite without measuring them; --suite S [--row R] runs one.
+// 0.47: with --isolate, `--profile <dir>` has every child write a CPU profile (Bun's --cpu-prof) to <dir>, named after
+// its row or suite; `bun tools/perf/profile-rows.ts <dir>` sums the self time of each function over them. A profile
+// covers the whole child: its suite's setup as well as the measured runs.
 const args = process.argv.slice(2)
 const option = (name: string) => args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined
 const baselineFile = option('baseline') ?? null
@@ -45,6 +48,8 @@ const isolate = isolateArg ? (isolateArg.split('=')[1] ?? 'rows') : null
 if (isolate && isolate !== 'rows' && isolate !== 'suites') throw RangeError('--isolate takes rows or suites')
 const listing = args.includes('--list')
 const onlySuite = option('suite'), onlyRow = option('row')
+const profileDir = option('profile')
+if (profileDir !== undefined && !isolate) throw RangeError('--profile needs --isolate')
 
 const only = process.env.ORBCRAFT_PERF_ONLY
 
@@ -488,7 +493,9 @@ const parseLines = <T>(text: string) => text.split(/\r?\n/).filter(line => line.
 function child(extra: string[], label: string) {
   const self = fileURLToPath(import.meta.url)
   // A hung child is stopped after ORBCRAFT_PERF_CHILD_TIMEOUT ms (default 300000); only that child is killed.
-  const out = spawnSync(process.execPath, [self, ...extra], {encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'], timeout: Number(process.env.ORBCRAFT_PERF_CHILD_TIMEOUT ?? 300000)})
+  const profile = profileDir === undefined || extra[0] === '--list' ? [] :
+    ['--cpu-prof', `--cpu-prof-dir=${profileDir}`, `--cpu-prof-name=${label.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 80)}.cpuprofile`]
+  const out = spawnSync(process.execPath, [...profile, self, ...extra], {encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'], timeout: Number(process.env.ORBCRAFT_PERF_CHILD_TIMEOUT ?? 300000)})
   if (out.status === 0) return out.stdout
   failures.push(`${label}: child process ${out.error ? out.error.message : `exited with ${out.status ?? out.signal}`}`)
   return null
