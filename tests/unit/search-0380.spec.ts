@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test'
 import {mulberry32} from '../fixtures/random'
-import {buildSearchIndex, buildSearchIndexAsync, createScanSearch, searchContent} from '../../src/content/search'
+import {createScanSearch, searchContent} from '../../src/content/search'
+import {buildSearchIndex, buildSearchIndexAsync} from '../../src/content/searchIndex'
 
 // 0.38 (docs/releases.md 0.38.0): the index build finds terms of one or two UTF-16 code units by number instead of by
 // string, and a search picks the first `limit` hits before sorting them. Both give the 0.37 results;

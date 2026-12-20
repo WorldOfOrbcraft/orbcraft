@@ -80,32 +80,35 @@ export interface SolarState {
 /** Newtonian constant of gravitation, CODATA 2018 (m³ kg⁻¹ s⁻²), used only for marked GM / G masses. */
 export const SOLAR_G = GRAVITATIONAL_CONSTANT
 
-const PATHS = HEADER.catalogs
 const SOURCE_REF = [
-  (id: string) => `${PATHS.physicalParameters.path}#${id}`,
-  (id: string) => `${PATHS.moonElements.path}#${id}`,
-  (id: string) => `${PATHS.smallBodies.path}#${id}`,
+  (id: string) => `${HEADER.catalogs.physicalParameters.path}#${id}`,
+  (id: string) => `${HEADER.catalogs.moonElements.path}#${id}`,
+  (id: string) => `${HEADER.catalogs.smallBodies.path}#${id}`,
   (id: string) => `${HEADER.pack.path}#${id}`,
 ] as const
 const SOURCE_ID = ['jpl-planet-phys', 'jpl-sat-phys', 'sbdb', 'solar-pack'] as const
 const KINDS = ['star', 'planet', 'dwarf', 'moon', 'asteroid', 'comet'] as const
 
 /** Provenance of the catalog and of each source id. */
-export const solarCatalogSources = Object.freeze({
-  ...HEADER,
-  counts: COUNTS,
-  primaryOffsets: PRIMARY_OFFSETS,
-  stateGaps: STATE_GAPS,
-  sources: {
-    gm_de440: {url: GM_DE440.url, sha256: GM_DE440.sha256},
-    pck00011: {url: PCK00011.url, sha256: PCK00011.sha256},
-    'jpl-planet-phys': {url: 'https://ssd.jpl.nasa.gov/planets/phys_par.html', catalog: PATHS.physicalParameters},
-    'jpl-sat-phys': {url: 'https://ssd.jpl.nasa.gov/sats/phys_par/', catalog: PATHS.moonElements},
-    sbdb: {url: 'https://ssd-api.jpl.nasa.gov/sbdb.api', catalog: PATHS.smallBodies},
-    'solar-pack': HEADER.pack,
-    'codata-2018': {G: SOLAR_G, url: 'https://physics.nist.gov/cgi-bin/cuu/Value?bg'},
-  },
-} as const)
+export const solarCatalogSources = /* @__PURE__ */ catalogSources()
+// 0.46: a function called once, so that a bundler can drop the object (and its spread) when nothing uses it.
+function catalogSources() {
+  return Object.freeze({
+    ...HEADER,
+    counts: COUNTS,
+    primaryOffsets: PRIMARY_OFFSETS,
+    stateGaps: STATE_GAPS,
+    sources: {
+      gm_de440: {url: GM_DE440.url, sha256: GM_DE440.sha256},
+      pck00011: {url: PCK00011.url, sha256: PCK00011.sha256},
+      'jpl-planet-phys': {url: 'https://ssd.jpl.nasa.gov/planets/phys_par.html', catalog: HEADER.catalogs.physicalParameters},
+      'jpl-sat-phys': {url: 'https://ssd.jpl.nasa.gov/sats/phys_par/', catalog: HEADER.catalogs.moonElements},
+      sbdb: {url: 'https://ssd-api.jpl.nasa.gov/sbdb.api', catalog: HEADER.catalogs.smallBodies},
+      'solar-pack': HEADER.pack,
+      'codata-2018': {G: SOLAR_G, url: 'https://physics.nist.gov/cgi-bin/cuu/Value?bg'},
+    },
+  } as const)
+}
 
 /** physical-parameters records are keyed by their English name, the others by pack frame id. */
 const fromRow = (v: Val, id: string, en: string): [number, SolarValueSource] | null => {
@@ -114,56 +117,65 @@ const fromRow = (v: Val, id: string, en: string): [number, SolarValueSource] | n
   return [value, {source: SOURCE_ID[source], basis: 'measured', ...(sigma !== undefined ? {sigma} : {}), ref: SOURCE_REF[source](source === 0 ? en : id)}]
 }
 
-const aliasesOf = new Map<string, string[]>()
-for (const [alias, id] of ALIASES) aliasesOf.set(id, [...(aliasesOf.get(id) ?? []), alias])
-
 /** All 662 natural bodies, in Solar pack frame order. */
-export const solarBodies: readonly SolarBody[] = Object.freeze(BODY_ROWS.map(row => {
-  const [id, naif, kind, en, zh, parentId, pckKey, gmKey, radiusRow, gmRow, massRow, rotationRow, systemNaif, notes] = row
-  const provenance: Partial<Record<SolarField, SolarValueSource>> = {}
-  const preset = pckKey ? bodyPreset(pckKey) : undefined
-  const radiiM = preset ? preset.radii : null
-  if (preset) provenance.radiiM = {source: 'pck00011', basis: 'measured', ref: `pck00011:BODY${pckKey}_RADII`}
-  let radiusM: number | null = null
-  const radius = fromRow(radiusRow, id, en)
-  if (radius) [radiusM, provenance.radiusM] = radius
-  else if (preset) {
-    radiusM = volumetricRadius(preset)
-    provenance.radiusM = {source: 'pck00011', basis: 'derived', ref: `pck00011:BODY${pckKey}_RADII`}
-  }
-  let gmM3S2: number | null = null
-  const gravity = gmKey ? bodyGravity(gmKey) : undefined
-  if (gravity) [gmM3S2, provenance.gmM3S2] = [gravity.gmM3S2, {source: 'gm_de440', basis: 'measured', ref: `gm_de440:BODY${gmKey}_GM`}]
-  else {
-    const gm = fromRow(gmRow, id, en)
-    if (gm) [gmM3S2, provenance.gmM3S2] = gm
-  }
-  let massKg: number | null = null
-  const mass = fromRow(massRow, id, en)
-  if (mass) [massKg, provenance.massKg] = mass
-  else if (gmM3S2 !== null) {
-    massKg = gmM3S2 / SOLAR_G
-    provenance.massKg = {source: 'codata-2018', basis: 'derived', ref: `gmM3S2 / G (${provenance.gmM3S2!.ref})`}
-  }
-  let rotationHours: number | null = null
-  const rotation = fromRow(rotationRow, id, en)
-  if (rotation) [rotationHours, provenance.rotationHours] = rotation
-  return Object.freeze({
-    id, naif, kind: KINDS[kind], name: Object.freeze({en, zh}), parentId, radiusM, radiiM, massKg, gmM3S2, rotationHours,
-    systemNaif, aliases: Object.freeze(aliasesOf.get(id) ?? []), provenance: Object.freeze(provenance), notes,
-  })
-}))
+export const solarBodies: readonly SolarBody[] = /* @__PURE__ */ buildBodies()
 
-const byId = new Map<string, number>()
-const byNaif = new Map<number, number>()
-solarBodies.forEach((body, i) => {
-  byId.set(body.id, i)
-  if (body.naif !== null) byNaif.set(body.naif, i)
-})
-for (const [alias, id] of ALIASES) byId.set(alias, byId.get(id)!)
+// 0.46: the rows are turned into bodies, and the bodies indexed, in functions that a bundler may drop: a page that
+// imports only `SOLAR_G` or the types no longer carries the 662 rows (about 21 kB gzip before).
+function buildBodies(): readonly SolarBody[] {
+  const aliasesOf = new Map<string, string[]>()
+  for (const [alias, id] of ALIASES) aliasesOf.set(id, [...(aliasesOf.get(id) ?? []), alias])
+  return Object.freeze(BODY_ROWS.map(row => {
+    const [id, naif, kind, en, zh, parentId, pckKey, gmKey, radiusRow, gmRow, massRow, rotationRow, systemNaif, notes] = row
+    const provenance: Partial<Record<SolarField, SolarValueSource>> = {}
+    const preset = pckKey ? bodyPreset(pckKey) : undefined
+    const radiiM = preset ? preset.radii : null
+    if (preset) provenance.radiiM = {source: 'pck00011', basis: 'measured', ref: `pck00011:BODY${pckKey}_RADII`}
+    let radiusM: number | null = null
+    const radius = fromRow(radiusRow, id, en)
+    if (radius) [radiusM, provenance.radiusM] = radius
+    else if (preset) {
+      radiusM = volumetricRadius(preset)
+      provenance.radiusM = {source: 'pck00011', basis: 'derived', ref: `pck00011:BODY${pckKey}_RADII`}
+    }
+    let gmM3S2: number | null = null
+    const gravity = gmKey ? bodyGravity(gmKey) : undefined
+    if (gravity) [gmM3S2, provenance.gmM3S2] = [gravity.gmM3S2, {source: 'gm_de440', basis: 'measured', ref: `gm_de440:BODY${gmKey}_GM`}]
+    else {
+      const gm = fromRow(gmRow, id, en)
+      if (gm) [gmM3S2, provenance.gmM3S2] = gm
+    }
+    let massKg: number | null = null
+    const mass = fromRow(massRow, id, en)
+    if (mass) [massKg, provenance.massKg] = mass
+    else if (gmM3S2 !== null) {
+      massKg = gmM3S2 / SOLAR_G
+      provenance.massKg = {source: 'codata-2018', basis: 'derived', ref: `gmM3S2 / G (${provenance.gmM3S2!.ref})`}
+    }
+    let rotationHours: number | null = null
+    const rotation = fromRow(rotationRow, id, en)
+    if (rotation) [rotationHours, provenance.rotationHours] = rotation
+    return Object.freeze({
+      id, naif, kind: KINDS[kind], name: Object.freeze({en, zh}), parentId, radiusM, radiiM, massKg, gmM3S2, rotationHours,
+      systemNaif, aliases: Object.freeze(aliasesOf.get(id) ?? []), provenance: Object.freeze(provenance), notes,
+    })
+  }))
+}
 
-const indexOf = (idOrNaif: string | number) =>
-  typeof idOrNaif === 'number' ? byNaif.get(idOrNaif) : byId.get(idOrNaif) ?? (/^-?\d+$/.test(idOrNaif) ? byNaif.get(Number(idOrNaif)) : undefined)
+let byId: Map<string, number> | undefined, byNaif: Map<number, number> | undefined
+const indexOf = (idOrNaif: string | number) => {
+  if (!byId || !byNaif) {
+    byId = new Map()
+    byNaif = new Map()
+    for (let i = 0; i < solarBodies.length; i++) {
+      const body = solarBodies[i]
+      byId.set(body.id, i)
+      if (body.naif !== null) byNaif.set(body.naif, i)
+    }
+    for (const [alias, id] of ALIASES) byId.set(alias, byId.get(id)!)
+  }
+  return typeof idOrNaif === 'number' ? byNaif.get(idOrNaif) : byId.get(idOrNaif) ?? (/^-?\d+$/.test(idOrNaif) ? byNaif.get(Number(idOrNaif)) : undefined)
+}
 
 /**
  * A body by pack frame id (or alias), or by its own NAIF ID (number or decimal string). A system barycentre ID

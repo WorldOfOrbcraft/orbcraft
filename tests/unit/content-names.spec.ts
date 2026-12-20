@@ -5,7 +5,8 @@ import {CONTENT_PACK_FORMAT, mergeContentPacks, serializeContentPack, validateCo
 import {auditContentPack} from '../../src/content/audit.ts'
 import {LANGUAGE_TAG, NAME_STANDINGS, displayNameStanding, editorialNames, languageMatches, namesIn} from '../../src/content/names.ts'
 import {fillContentOutline, outlineContentPack} from '../../src/content/outline.ts'
-import {buildSearchIndex, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {buildSearchIndex} from '../../src/content/searchIndex.ts'
 import {comparePackContents, splitContentPack} from '../../src/content/split.ts'
 import {NameList} from '../../src/react/content/Names.tsx'
 

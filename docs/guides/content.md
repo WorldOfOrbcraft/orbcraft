@@ -54,6 +54,8 @@ const hint = cells.regions[0]?.attributes?.hint
 console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') : '')
 ```
 
+0.46 起，`mergeContentPacks` 遇到同一个对象出现在多个包里时，直接视为相同，不再比较序列化后的文本。分块包合并回整包时，各分块共享的项通常就是同一个对象。比较不同对象时，仍先做快速的结构比较，不能确认相等再回退到规范 JSON 文本，所以哪些项算冲突与以前相同。合并 10000 实体包的各个分块从约 15.3 降到 5.4 ms。同一对象以前要序列化，不可序列化时（例如有循环引用）会抛错，现在不会。搜索索引的构建（`buildSearchIndex`、`buildSearchIndexAsync`）移到了单独的源码模块，导入方式不变。只做查询的页面按名导入时不会带上构建代码。
+
 `localeNumber(value: number, locale: string): string`
 
 <details><summary>展开 424 个导出名称</summary>

@@ -121,8 +121,8 @@ function quadtreeEdge() {
   }
   return chunkEdge = edge
 }
-const meshScratch = Array.from({length: 8}, () => new THREE.Vector3())
-const figureScratch = Array.from({length: 3}, () => new THREE.Vector3())
+const meshScratch = /* @__PURE__ */ Array.from({length: 8}, () => new THREE.Vector3())
+const figureScratch = /* @__PURE__ */ Array.from({length: 3}, () => new THREE.Vector3())
 export class PlanetObject extends THREE.Group {
   readonly surface = createSurfaceMaterial()
   readonly vectors = new THREE.Group()

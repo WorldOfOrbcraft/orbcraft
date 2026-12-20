@@ -124,7 +124,10 @@ export function eclipseVisibility(field:EclipseField,x:number,y:number,z:number)
 
 /** Shared by Three and the screen-space discs. Distances in receiver radii.
  * atan(cross,dot) keeps precision for the tiny separations lost by acos(dot). */
-export const eclipseGLSL=`
+export const eclipseGLSL=/* @__PURE__ */ eclipseSource()
+// 0.46: a function called once, so that a bundler can drop the text when nothing uses it.
+function eclipseSource() {
+  return `
 uniform vec4 ocSun,ocCasters[${capacity}];
 uniform float ocParallax;
 uniform int ocCasterCount;
@@ -159,3 +162,4 @@ float ocVisibility(vec3 q){
   return 1.-covered;
 }
 `
+}

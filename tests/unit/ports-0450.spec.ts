@@ -8,7 +8,7 @@ import {packHillshade, hillshadeLight, RELIEF_HILLSHADE} from '../../src/terrain
 import {cos} from '../../src/native/libm'
 import {displace} from '../../src/content/kernel'
 import type {ElevationGrid} from '../../src/core/types'
-import {buildSearchIndex} from '../../src/content/search'
+import {buildSearchIndex} from '../../src/content/searchIndex'
 import {mulberry32} from '../../src/core/random'
 import {createHash} from 'node:crypto'
 

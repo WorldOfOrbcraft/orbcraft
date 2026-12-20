@@ -35,4 +35,4 @@ export {SURFACE_IMAGE_ANISOTROPY} from './globeSampler'
  * (beyond about ±82.8° on a 2:1 image) instead of blurring the polar rows into the rest of the globe.
  * Call it only in uniform control flow.
  */
-export const surfaceImageGLSL = globeSampler('surfaceImage')
+export const surfaceImageGLSL = /* @__PURE__ */ globeSampler('surfaceImage')
