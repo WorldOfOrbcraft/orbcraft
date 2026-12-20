@@ -283,7 +283,7 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 **运行时**
 
-`defineElevationPalette`、`hillshadeGrid`、`hillshadeLight`、`registerElevationPalette`、`shadeElevationGrid`
+`defineElevationPalette`、`hillshadeGrid`、`hillshadeLight`、`registerElevationPalette`、`shadeElevationGrid`、`unregisterElevationPalette`
 
 **仅类型**
 
@@ -305,7 +305,7 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 <!-- exports:start -->
 
-<details><summary>展开 100 个导出名称</summary>
+<details><summary>展开 102 个导出名称</summary>
 
 **运行时**
 
@@ -321,9 +321,9 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 
 `renderTerrain`、`resolveHillshadeGrid`、`sampleElevation`、`sampleTerrain`、`scalarPaletteTable`、`selectCubeLod`、`shadeElevationGrid`、`shadeTerrainCells`、`shadeTerrainPoints`、`shadedChannel`
 
-`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`visitGridSlopes`、`visitProjectedPixels`、`visitProjectedRows`、`waterLevelBand`
+`solitaryRunup`、`surfaceBatch`、`surfacePainter`、`terrainGenerator`、`terrainGeneratorIds`、`unpackBitmask`、`unregisterElevationPalette`、`unregisterTerrainGenerator`、`visitGridSlopes`、`visitProjectedPixels`
 
-`writeElevationColor`、`writeShadedElevationColor`
+`visitProjectedRows`、`waterLevelBand`、`writeElevationColor`、`writeShadedElevationColor`
 
 **仅类型**
 

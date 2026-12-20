@@ -114,7 +114,10 @@ describe('row inverses and the fast inverse', () => {
     ask()
     expect([a.calls, b.calls]).toEqual([1, 1])
     undoA()
-    ask()
+    // With no method left, 'fast' paints exactly and warns once per realm.
+    const warn = console.warn
+    console.warn = () => {}
+    try {ask()} finally {console.warn = warn}
     expect([a.calls, b.calls]).toEqual([1, 1])
     clear()
   })

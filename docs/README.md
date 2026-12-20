@@ -26,7 +26,7 @@
 | [太阳系、轨道与碰撞](guides/dynamics.md) | `./solar/catalog` · `./simulation/collisions` · `./simulation/forces` |
 | [GPU 投影与行星绘制](guides/gpu.md) | `./gpu` · `./gpu/planet-discs` · `./gpu/surface-tiles` |
 | [构建、站点与测量](guides/tools.md) | `./bundler` · `./site` · `./perf` |
-| [扩展点：注册表、钩子与内核加载器](guides/extending.md) | 投影 · 行逆变换 · 内容类型 · 生产插件 · 站点检查器 · 按需内核 |
+| [扩展点：注册表、钩子与内核加载器](guides/extending.md) | 投影 · 行逆变换 · 内容类型 · 生产插件 · 站点检查器 · 按需内核 · 撤销注册 |
 
 ## 按导入路径查找
 
