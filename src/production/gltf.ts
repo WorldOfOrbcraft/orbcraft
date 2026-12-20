@@ -27,7 +27,8 @@ export function uvSurface(scene: Production) {
   return buildUvSurface(scene)
 }
 
-function buildUvSurface(scene: Production, textureSegments?: number) {
+/** `uvSurface` with UVs on texel centres of a grid baked at `textureSegments` (gltfPbr's layout). */
+export function buildUvSurface(scene: Production, textureSegments?: number) {
   const n = scene.settings.segments, width = n+1, height = n/2+1, count = width*height
   const stride = (textureSegments ?? n)/n
   const offset = textureSegments === undefined ? 0 : 0.5

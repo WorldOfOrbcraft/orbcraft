@@ -80,7 +80,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
       'production/webgpu', 'production/webcodecs', 'production/light', 'production/wgpu',
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
-      'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda']
+      'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda',
+      'production/run', 'production/sequence', 'production/poster', 'production/print', 'production/snapshot', 'production/gltf-displacement', 'production/recipe-video']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural', 'react/a11y']
     const withTiles = ['integrations/tiles']
@@ -253,7 +254,17 @@ test('portable agent works offline without the main package, dependencies or bro
         protocolVersion: '2025-11-25', clientInfo: {name: 'test', version: '1'}, capabilities: {},
       }}
       const mcp = run(runtime, cli, 'mcp', [request, {jsonrpc: '2.0', id: 2, method: 'tools/list'}].map(r => JSON.stringify(r)).join('\n'))
-      assert.equal(JSON.parse(mcp.split('\n')[1]).result.tools.length, 4)
+      assert.equal(JSON.parse(mcp.split('\n')[1]).result.tools.length, 5)
+      // 0.49: the portable package runs a batch recipe offline, and two runs give one output hash.
+      const recipe = join(cwd, 'run-' + suffix + '.json')
+      await writeFile(recipe, JSON.stringify({format: 'orbcraft-run/1', scene, variants: [{id: 'a', patch: {}}, {id: 'b', patch: {palette: 'ice'}}],
+        map: {points: [{id: 'p', at: [10, 20], label: 'Alder'}]},
+        outputs: [{format: 'frames', ffmpeg: 'never'}, {format: 'map-pdf', widthMm: 105, heightMm: 74, reliefDpi: false}, {format: 'gltf', mode: 'texture'}]}))
+      const runs = ['1', '2'].map(n => JSON.parse(execFileSync(runtime, [cli, 'run', recipe, '--dir', 'runs', '--name', suffix + n],
+        {encoding: 'utf8', windowsHide: true, env, cwd, timeout: 25_000})))
+      assert.ok(runs.every(r => r.ok && r.kind === 'run'))
+      assert.equal(runs[0].outputHash, runs[1].outputHash)
+      assert.equal((await readFile(join(cwd, 'runs', suffix + '1', 'b', 'map-pdf.pdf'))).subarray(0, 8).toString(), '%PDF-1.7')
       const out = ['png', 'quad', 'glb', 'obj', 'stl', 'height']
       if (video) out.push('mp4')
       const response = JSON.parse(run(runtime, cli, 'eval', JSON.stringify({scene, name: suffix, out})))

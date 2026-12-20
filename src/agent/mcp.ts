@@ -8,7 +8,7 @@ import {AgentFault, type AgentData, type AgentOperation} from './contracts'
  */
 export const MCP_PROTOCOL_VERSION = '2025-11-25'
 const TOOL_PREFIX = 'orbcraft_'
-const OPERATIONS: readonly string[] = ['eval', 'inspect', 'tx', 'export'] satisfies readonly AgentOperation[]
+const OPERATIONS: readonly string[] = ['eval', 'inspect', 'tx', 'export', 'run'] satisfies readonly AgentOperation[]
 const IMAGE_TYPES: readonly string[] = ['image/png', 'image/svg+xml']
 
 export interface McpAgent { call(op: AgentOperation, args: AgentData): Promise<AgentData> }
