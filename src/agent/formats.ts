@@ -1,5 +1,5 @@
 /** Cheap discovery. Keep raster, codecs and mesh writers behind their individual requests. */
-export const planetFiles = Object.freeze({
+export const planetFiles = /* @__PURE__ */ Object.freeze({
   png: 'planet.png', svg: 'planet.svg', quad: 'quad.png', storyboard: 'storyboard.png', mp4: 'planet.mp4', webm: 'planet.webm',
   glb: 'planet.glb', animated: 'planet-animated.glb', pbr: 'planet-pbr.glb', obj: 'planet.obj', stl: 'planet.stl',
   print: 'planet-print.stl', unity: 'planet-unity.unitypackage', unreal: 'planet-unreal.glb',

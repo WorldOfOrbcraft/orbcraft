@@ -11,7 +11,7 @@ export function floodCover(depthM:number) {
 
 /** Dimensionless free-surface slope (east, north) to a bounded display tilt.
  * Specular reflection and the breaking criterion should use the actual slope. */
-export const waterPlaneGLSL = `
+function makeWaterPlaneGLSL(): string {return `
 float ocFloodCover(float depthM) { return smoothstep(0., ${S.turbidDepthM}, depthM); }
 vec2 ocWaterTilt(vec2 slope) {
   float m = length(slope);
@@ -19,4 +19,5 @@ vec2 ocWaterTilt(vec2 slope) {
   float t = ${S.tilt} * min(1., log(1. + m / ${S.slopeFloor}) / ${Math.log1p(S.slopeCeiling / S.slopeFloor)});
   return slope * (t / m);
 }
-`
+`}
+export const waterPlaneGLSL: string = /* @__PURE__ */ makeWaterPlaneGLSL()

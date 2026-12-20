@@ -6,7 +6,7 @@ import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import {geoGringortenRaw} from 'd3-geo-projection'
 import {quincuncialSeams, quincuncialStar} from '../star'
-import {gridReading, interruptedFrame, lobeClip, lobedProjection} from '../lobes'
+import {frameOf, gridFrame, lobeClip, lobedProjection} from '../lobes'
 import type {ProjectionFrame} from '../../core/frames'
 
 const clip = /* @__PURE__ */ lobeClip({north: [], south: quincuncialSeams()})
@@ -20,11 +20,11 @@ export const definition: ProjectionDefinition = {
   id: 'gringorten-quincuncial', name: {en: 'Gringorten quincuncial', zh: '格林戈滕五点形'}, family: 'miscellaneous', properties: ['equal-area'], create, camera: 'longitude',
   // Equal-area: √(2/π) everywhere (d3's raw maps area 4π of the sphere onto 8, its square of side 2√2).
   centreScale: () => 0.7978845608028654, bounds: () => bounds,
-  frame: /* @__PURE__ */ interruptedFrame(clip, /* @__PURE__ */ gridReading(raw, clip.lobes)),
+  frame: /* @__PURE__ */ gridFrame(clip, raw),
 }
 /**
  * Makes 'gringorten-quincuncial' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */
 export function register(): void {registerEntry(definition)}
 /** The frame by which the view culling knows the map (`gridReading`, 0.25.0); the definition carries it. */
-export const gringortenQuincuncialFrame: ProjectionFrame = definition.frame!
+export const gringortenQuincuncialFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)

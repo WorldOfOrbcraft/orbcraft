@@ -150,7 +150,7 @@ export interface PlanetForceMotion {
   vents: number
 }
 
-export const PLANET_FORCE_TUNING: Readonly<PlanetForceTuning> = Object.freeze({
+export const PLANET_FORCE_TUNING: Readonly<PlanetForceTuning> = /* @__PURE__ */ Object.freeze({
   waveTimeScale: 5000, airTimeScale: 30000, heatTimeScale: 10000, maxFrameSeconds: .25,
   defaultDepthM: 4000, gravity: 9.81, waveDampingS: 86400, shelfDampingS: 4000,
   seafloorCoupling: 1, seafloorCouplingCapM: 15000,

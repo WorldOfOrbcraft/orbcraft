@@ -26,13 +26,16 @@ function canonicalCopy(value: unknown): unknown {
  * writes it identically (undefined values are skipped either way). Packs written by
  * `serializeContentPack` are already canonical, so most of them are not copied at all.
  */
+// 0.48: the loops test for a leaf (string, number, boolean, null, undefined) before calling, since most values of a pack
+// are leaves and come back unchanged; an array's holes read undefined and are kept the same way (no `in` test).
 function canonical(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value
   if (isPlainArray(value)) {
     let out: unknown[] | undefined
     for (let i = 0; i < value.length; i++) {
-      if (!(i in value)) continue
-      const item = value[i], next = canonical(item)
+      const item = value[i]
+      if (typeof item !== 'object' || item === null) continue
+      const next = canonical(item)
       if (next !== item) (out ??= value.slice())[i] = next
     }
     return out ?? value
@@ -43,6 +46,7 @@ function canonical(value: unknown): unknown {
     let changed = -1, next: unknown
     for (let i = 0; i < keys.length; i++) {
       const item = value[keys[i]]
+      if (typeof item !== 'object' || item === null) continue
       next = canonical(item)
       if (next !== item) {changed = i; break}
     }
@@ -54,9 +58,9 @@ function canonical(value: unknown): unknown {
     }
     return out
   }
-  sortKeys(keys)
+  const sorted = sortedOrder(keys)
   const out: Record<string, unknown> = {}
-  for (const key of keys) {
+  for (const key of sorted) {
     const item = value[key]
     if (item !== undefined) define(out, key, canonical(item))
   }
@@ -76,6 +80,32 @@ function sortKeys(keys: string[]) {
     while (j >= 0 && keys[j] > key) {keys[j + 1] = keys[j]; j--}
     keys[j + 1] = key
   }
+}
+/**
+ * 0.48: the sorted order of the key lists met before, up to eight per first key and 256 lists in all. The objects of a
+ * pack share a few key lists (the objects of one kind are written alike), and a list is told by comparing its keys,
+ * which is quick for the same strings; sorting each object's keys was a quarter of making canonical a pack with
+ * unsorted keys. The output is that of sorting every list.
+ */
+const sortedOrders = new Map<string, {keys: string[]; sorted: string[]}[]>()
+let orderCount = 0
+function sortedOrder(keys: string[]): string[] {
+  const first = keys[0], n = keys.length
+  let known = sortedOrders.get(first)
+  if (known) for (let k = 0; k < known.length; k++) {
+    const entry = known[k], other = entry.keys
+    if (other.length !== n) continue
+    let i = 1
+    while (i < n && other[i] === keys[i]) i++
+    if (i === n) return entry.sorted
+  }
+  const sorted = keys.slice()
+  sortKeys(sorted)
+  if (orderCount === 256) {sortedOrders.clear(); orderCount = 0; known = undefined}
+  if (!known) sortedOrders.set(first, known = [])
+  if (known.length === 8) known.pop(); else orderCount++
+  known.unshift({keys, sorted})
+  return sorted
 }
 /** Own data property, as `Object.fromEntries` creates it (also for a `__proto__` key). */
 function define(target: Record<string, unknown>, key: string, value: unknown) {

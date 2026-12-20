@@ -34,8 +34,8 @@ export interface Recipe extends Shot {
   fps: number
   seconds: number
 }
-export const defaults: Readonly<Recipe> = Object.freeze({
-  edits: Object.freeze([]),
+export const defaults: Readonly<Recipe> = /* @__PURE__ */ Object.freeze({
+  edits: /* @__PURE__ */ Object.freeze([]),
   seed: 42, radiusM: 3200000, seaLevelM: 0, exaggeration: 14, segments: 256,
   palette: 'archipelago', background: 'space', longitude: 20, latitude: 18, fill: .82,
   turns: 1, width: 1280, height: 720, fps: 30, seconds: 8,

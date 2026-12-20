@@ -147,7 +147,8 @@ describe('registering a map bundles no core definition', () => {
     expect(fresh(`
       const {registerProjection, registeredProjections} = await import(${JSON.stringify(pathToFileURL(join(root, 'src/core/projectionRegistry.ts')).href)})
       out.push(attempt(() => registerProjection({...core.coreProjectionDefinitions[1]})))
-      out.push(attempt(() => registerProjection(core.coreProjectionDefinitions[1])) ?? 'ok')
+      // 0.48: it returns an undo, which leaves a core definition in place.
+      out.push(attempt(() => {const undo = registerProjection(core.coreProjectionDefinitions[1]); undo(); return 'ok'}))
       out.push(registeredProjections().length)`)).toEqual(['Projection mercator is already registered', 'ok', 5])
   })
 })

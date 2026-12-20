@@ -1,4 +1,5 @@
 import type {ElevationGrid} from '../core/elevationGrid'
+import {unregisterEntry} from '../core/registration'
 
 export interface TerrainRecipe {seed: number; width: number; height: number; amplitudeM: number; oceanBiasM: number; frequency: number}
 /** Periodic spherical value field, deterministic and continuous at the seam.
@@ -21,14 +22,20 @@ export function generateTerrain(recipe: TerrainRecipe): ElevationGrid {
  * `registerTerrainGenerator(valueNoiseGenerator)` adds it as 'value-noise'. `illustrative` is always true for the built-ins:
  * generated fields are neither measured data nor authored settings. */
 export interface TerrainGenerator<R = never> {id: string; illustrative: boolean; generate(recipe: R): ElevationGrid}
-const generators = /* @__PURE__ */ new Map<string, TerrainGenerator<any>>([
-  ['sine-product', {id: 'sine-product', illustrative: true, generate: generateTerrain}],
-])
+const sineProduct: TerrainGenerator<any> = {id: 'sine-product', illustrative: true, generate: generateTerrain}
+const generators = /* @__PURE__ */ new Map<string, TerrainGenerator<any>>([['sine-product', sineProduct]])
 /** Add or replace a generator; third parties register without changing the library. */
 export function registerTerrainGenerator<R>(generator: TerrainGenerator<R>): TerrainGenerator<R> {
   if (!generator.id) throw Error('A terrain generator needs an id')
   generators.set(generator.id, generator)
   return generator
+}
+/**
+ * Takes a registered generator out again (0.48): the built-in 'sine-product', if this id replaced it, comes back; the
+ * built-in itself stays. True when a registration was taken out.
+ */
+export function unregisterTerrainGenerator(id: string): boolean {
+  return unregisterEntry(generators, id, id === sineProduct.id ? sineProduct : undefined)
 }
 export function terrainGenerator<R = unknown>(id: string): TerrainGenerator<R> {
   const generator = generators.get(id)

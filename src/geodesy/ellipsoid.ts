@@ -521,7 +521,7 @@ function transit(lon1:number, lon2:number) {
 }
 
 /** The ellipsoid of WGS 84 (a = 6378137 m, f = 1/298.257223563), given for convenience; nothing defaults to it. */
-export const WGS84:EllipsoidShape = Object.freeze({a: 6378137, f: 1 / 298.257223563})
+export const WGS84:EllipsoidShape = /* @__PURE__ */ Object.freeze({a: 6378137, f: 1 / 298.257223563})
 
 /**
  * The area in square metres of polygons with geodesic edges on an ellipsoid, with d3's orientation and d3's way of
