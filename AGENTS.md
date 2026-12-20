@@ -15,7 +15,7 @@ Run bun run check and focused interaction tests after foundation changes.
 ## 无头操作
 
 在源码检出中运行 `rtk bun run build:agent` 生成无头包。用 `rtk proxy node artifacts/agent/scripts/agent.mjs spec`
-查看四个操作，`rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-session.jsonl` 试用无写盘流程。
+查看五个操作，`rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-session.jsonl` 试用无写盘流程。
 常规开发版包提供 `orbcraft-agent` 和 `@dajiaohuang/orbcraft/agent`。多轮任务保持一个进程，按需取场景、探针和预览。
 用 `base` 检查版本，文件只导出到宿主指定根目录的新子目录中。详见[无头用法](docs/headless-agent.md)。
 
