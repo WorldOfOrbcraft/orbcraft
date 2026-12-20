@@ -31,7 +31,8 @@ const holds = (text: string) => Object.keys(marks).filter(id => text.includes(ma
 
 test('every mark is in its own module and in no other', async () => {
   for (const id of Object.keys(marks)) expect(holds(readFileSync(entry(`./gpu/${id}`), 'utf8'))).toEqual([id])
-  const composites = ['planet-discs','surface-tiles','eclipse-map']
+  // 0.49 (docs/guides/realism.md): ./gpu/realism carries the physical models, no projection.
+  const composites = ['planet-discs','surface-tiles','eclipse-map','realism']
   expect(Object.keys(pkg.exports).filter(name => name.startsWith('./gpu/')).map(name => name.slice(6)).sort()).toEqual([...Object.keys(marks),...composites].sort())
   for (const id of composites) {
     const [output] = await bundle(`export * from ${JSON.stringify(entry('./gpu/' + id))}\n`)
@@ -86,12 +87,18 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
     ['three/material.js', 'gpu/pointLights.js'],
     ['three/material.js', 'gpu/ringProfile.js'],
     ['three/material.js', 'gpu/surfaceImage.js'], ['three/planetRings.js', 'gpu/pointLights.js'], ['three/planetRings.js', 'gpu/ringProfile.js'],
+    // 0.49: the opt-in ocean, night, cloud-deck and eclipse-light GLSL of the Three globe (three/realism.js).
+    ['three/realism.js', 'gpu/eclipseLight.js'], ['three/realism.js', 'gpu/realism/airGround.js'], ['three/realism.js', 'gpu/realism/clouds.js'],
+    ['three/realism.js', 'gpu/realism/night.js'], ['three/realism.js', 'gpu/realism/ocean.js'],
     ['three/surfaceImage.js', 'gpu/surfaceImage.js'],
   ])
   // The shared helpers are pure geometry, shader strings and texture descriptions.
   // Keep even transitive imports of these adapters isolated from the rest of /gpu.
   const allowed = new Set(['gpu/surfaceImage.js','gpu/globeSampler.js','gpu/cloudImage.js','gpu/ringProfile.js','gpu/eclipse.js',
-    'gpu/atmosphereScattering.js','gpu/glint.js','gpu/discs/waterMask.js'])
+    'gpu/atmosphereScattering.js','gpu/glint.js','gpu/discs/waterMask.js',
+    // 0.49: the realism models are shader strings and arithmetic; night emission reads the Planck radiance and the degree constant.
+    'gpu/eclipseLight.js','gpu/realism/airGround.js','gpu/realism/airCpu.js','gpu/realism/clouds.js','gpu/realism/night.js','gpu/realism/ocean.js',
+    'physics/radiation.js','core/angles.js'])
   for (const helper of allowed) {
     for (const [, spec] of readFileSync(join(dist,helper),'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
       expect(allowed.has(named(join(dist,dirname(helper),spec)))).toBe(true)
