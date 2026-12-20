@@ -9,7 +9,7 @@ import {magmaMaterial} from './magma'
 import {naturalDetail} from './naturalDetail'
 import {discHeader, discNoiseFor, strokeComposite} from './shaders'
 import {GLINT_ALPHA2} from '../glint'
-import {realismHalo, realismHeader, realismLighting} from './realism'
+import {realismHaloFor, realismHeaderFor, realismLightingFor, REALISM_ALL} from './realism'
 
 /**
  * The natural disc material: an opt-in program for cover-quality bodies. It lights in linear space with a
@@ -459,7 +459,7 @@ const illustrativeClouds = (field: boolean) => `      if (cloud > 0.0) {
       }
 `
 
-const naturalMain = (field:boolean, mapped:boolean, realism = false) => `
+const naturalMain = (field:boolean, mapped:boolean, realism: number | null = null) => `
 vec3 ocBodyRay(vec3 world,float c,float s){
   vec3 t=vec3(world.x,uPitch.x*world.y+uPitch.y*world.z,uPitch.x*world.z-uPitch.y*world.y);
   return vec3(c*t.x+s*t.z,t.y,c*t.z-s*t.x);
@@ -521,7 +521,7 @@ void main() {
     g *= (1.0 - smoothstep(.75, 1.0, edge)) * ocLimb;
     vec3 glowColor = toDisplay(mix(toLinear(uColor), toLinear(uAccent), exp(-edge * 7.0)) * g * 1.5);
     color = over(vec4(glowColor, max(glowColor.r, max(glowColor.g, glowColor.b))), color);
-${realism ? realismHalo : illustrativeHalo}
+${realism !== null ? realismHaloFor(realism) : illustrativeHalo}
   if (cover > .0) {
     vec3 view = ocNormal(depth);
     vec3 world = ocWorld(view);
@@ -533,7 +533,7 @@ ${realism ? realismHalo : illustrativeHalo}
       view = ocBodyToView(normalize(uFigureInverse * figureUnit),c,s);
       muView = clamp(dot(view, ocEye), 0.0, 1.0);
     }
-    if (${mapped ? '' : '!star && '}hasSurfaceImage + hasCloudImage + hasDiscRelief${realism ? ' + ocRealism.z' : ''} > 0.) {
+    if (${mapped ? '' : '!star && '}hasSurfaceImage + hasCloudImage + hasDiscRelief${realism !== null ? ' + ocRealism.z' : ''} > 0.) {
       // Image footprints for the colour, cloud and relief samplers from the analytic ray differential: valid in
       // this branch and across the date line, the poles and the limb. Field warps and cloud parallax reuse it.
       vec3 ex, ey;
@@ -595,7 +595,7 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       float painted = clamp(length(albedo - uColor) * 3.0, 0.0, 1.0);
       lit = mix(lit, toLinear(albedo) * 2.0 * intensity, painted * .8) + lavaRamp(glow);
     }
-${realism ? realismLighting(field, illustrativeClouds(field)) : illustrativeLighting(field)}    ${field ? 'ocFTransmittedLight(n, groundTransmission, lit);' : ''}
+${realism !== null ? realismLightingFor(field, illustrativeClouds(field), realism) : illustrativeLighting(field)}    ${field ? 'ocFTransmittedLight(n, groundTransmission, lit);' : ''}
     color = over(vec4(toDisplay(lit) * cover, cover), color);
   }
 
@@ -604,12 +604,15 @@ ${realism ? realismLighting(field, illustrativeClouds(field)) : illustrativeLigh
 }
 `
 
-const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string, realism = false) =>
-  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\nuniform mat3 uFigure, uFigureInverse;\nuniform float uTide;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + (realism ? realismHeader : '') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped,realism)
+const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string, realism: number | null = null) =>
+  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\nuniform mat3 uFigure, uFigureInverse;\nuniform float uTide;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + (realism !== null ? realismHeaderFor(realism) : '') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped,realism)
 
-/** Full material or the opaque image path. Neither includes the preview's material code. */
-export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false, realism = false) =>
-  litFragment(strokes, field, mapped, waterMask, mapped ? '' : naturalGround, realism)
+/**
+ * Full material or the opaque image path. Neither includes the preview's material code. `realism`: the physical
+ * variant's features (`REALISM_FEATURES`, 0.50), or `true` for all of them (the 0.49 physical variant).
+ */
+export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false, realism: boolean | number = false) =>
+  litFragment(strokes, field, mapped, waterMask, mapped ? '' : naturalGround, realism === true ? REALISM_ALL : realism === false ? null : realism)
 
 /** A single interim program per stroke mode. Same illumination, map coordinates and pen as the final view. */
 export const naturalPreviewFragment = (strokes: boolean, field = false) =>

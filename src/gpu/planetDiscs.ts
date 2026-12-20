@@ -27,14 +27,18 @@ import {createStrokeBaker, type StrokeBaker, type StrokeTextures} from './discs/
 import {createForceFieldBinding, type ForceFieldBinding, type ForceMaterial} from './discs/forceField'
 import type {ForceFrame} from '../simulation/forceFrames'
 export type {ForceMaterial} from './discs/forceField'
-import {canDrawMaterial, createDiscPrograms, programFor, REALISM_VARIANT, type DiscProgram, type DiscPrograms, type DiscProgramStatus} from './discs/programs'
-import {createRealismBinding, type RealismBinding} from './discs/realism'
+import {canDrawMaterial, createDiscPrograms, programFor, REALISM_SHIFT, REALISM_VARIANT, type DiscProgram, type DiscPrograms, type DiscProgramStatus} from './discs/programs'
+import {createRealismBinding, realismFeatures, REALISM_ALL, type RealismBinding} from './discs/realism'
+import type {ProgramGateStats} from './programGate'
 import type {PlanetRealism} from './realism'
 export type {PlanetRealism} from './realism'
 import {StrokeUniforms, rgb, strokeBatch} from './discs/strokes'
 
 export {projectOnPlanetDisc, locateOnPlanetDisc, planetDiscFrame, viewToBodyOnPlanetDisc, bodyTidalFigure, tidalMatricesOnPlanetDisc, type TidePose} from './discs/coordinates'
 export {drawPlanetCanvas, clearPlanetCanvasCaches, planetCanvasStats, type PlanetCanvasOptions} from './discs/canvas'
+// 0.50: the CPU raster and the temporary software fallback's frame budget (docs/guides/gpu.md#planet-canvas-cpu).
+export {rasterPlanetDisc, planPlanetRaster, planetFallbackSamples, drawPlanetsCanvas, type DiscRaster, type PlanetCanvasStats,
+  type PlanetFallbackBudget} from './discs/canvas'
 
 export interface PlanetDiscStroke {
   lon: number
@@ -182,20 +186,29 @@ function materialKey(disc: PlanetDisc) {
   return (Math.max(0, biomes.indexOf(disc.biome)) + 1) << 5
 }
 
-function discVariant(disc: PlanetDisc, strokes: boolean, bound: boolean, water: boolean, naturalOnly: boolean) {
+function discVariant(disc: PlanetDisc, strokes: boolean, bound: boolean, water: boolean, naturalOnly: boolean, fullRealism = false) {
   const natural = naturalOnly || naturalOf(disc)
   const mapped = natural && bound && disc.opaqueSurface === true && !disc.emissive
   return Number(strokes) | (natural ? 2 : 0) | (disc.field ? 4 : 0) | (mapped ? 8 : 0) | (bound && water && !(natural && disc.emissive) ? 16 : 0) |
-    (disc.realism && !disc.emissive ? REALISM_VARIANT : 0)
+    (disc.realism && !disc.emissive ? REALISM_VARIANT | (fullRealism ? REALISM_ALL : realismFeatures(disc.realism)) << REALISM_SHIFT : 0)
 }
 
 export interface PlanetDiscsOptions {
   /**
    * Issue every shader compile without waiting for the driver (KHR_parallel_shader_compile), so creation returns
-   * before the default program has linked. Draw a fallback until `ready()`. Without the extension this compiles
-   * the default program at creation, as without the option. See docs/disc-async.md.
+   * before the default program has linked. Draw a fallback until `ready()`. Without the extension (SwiftShader, for
+   * one) this changes nothing unless `spreadCompile` is set: the default program links at creation. See
+   * docs/disc-async.md.
    */
   deferCompile?: boolean
+  /**
+   * With `deferCompile`, also compile in the background on a driver without KHR_parallel_shader_compile (0.50,
+   * `ProgramGateOptions.spread`): links one program at a time and reads each only once a fence after it has signalled,
+   * so no `render` waits on the driver for a link; `render` returns false and `pending()` is true until the default
+   * program is in, as with the extension (docs/guides/gpu.md#planet-canvas-cpu). Ignored where the extension exists.
+   * Default false: without the extension programs link when first needed, as before 0.50.
+   */
+  spreadCompile?: boolean
   /**
    * With deferred background compilation, compile one procedural natural shader per visible biome.
    * This can shorten first use but costs more programs across a diverse scene. Compiler rounding
@@ -223,9 +236,23 @@ export interface PlanetDiscsOptions {
   fields?: 'optional' | 'required' | 'interactive'
   /** Resident surface, cloud and slope textures including mipmaps, in bytes. Default 256 MiB. Zero disables uploads. */
   imageCacheBytes?: number
+  /**
+   * Programs of discs with `realism` (0.50). 'per-feature' (default): one program per set of features a disc uses
+   * (air, ocean, night, clouds), so a disc with air alone links only the air code; a linked program with more
+   * features stands in while a smaller one compiles, with the same pixels. 'single': every such disc uses the one
+   * program with all features, as in 0.49 (fewer programs when discs toggle features often; a slower first link).
+   */
+  realismPrograms?: 'per-feature' | 'single'
 }
 
 export type PlanetDiscsStatus = DiscProgramStatus | 'lost' | 'disposed'
+
+/** Compile progress of a disc renderer (0.50; `ProgramGateStats` of its programs, without the stroke baker). */
+export interface PlanetDiscsCompileStats extends ProgramGateStats {
+  status: PlanetDiscsStatus
+  /** Programs in flight or queued (`pending()`). */
+  pending: boolean
+}
 
 /** Renders in input order into a dedicated WebGL2 canvas. Coordinates are CSS-independent device pixels. */
 export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDiscsOptions = {}): {
@@ -250,6 +277,16 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
   needsRedraw(): boolean
   /** `compiling` until ready, `failed` when the default program cannot link, or `lost` / `disposed`. Non-blocking. */
   status(): PlanetDiscsStatus
+  /**
+   * Compile progress (0.50): programs started, linked, failed and queued, how completion is learned ('parallel',
+   * 'fence', 'frames' or 'blocking') and the link-status reads that could have waited on the driver. Non-blocking.
+   */
+  compileStats(): PlanetDiscsCompileStats
+  /**
+   * Resolves with the status once it is no longer `compiling` (0.50): polled once per animation frame without
+   * drawing. Variants a scene asks for later (a realism disc, a force field) can still be `pending()` then.
+   */
+  whenReady(): Promise<PlanetDiscsStatus>
   /** GPU size limit, before the renderer's upload budget is applied. */
   readonly maxTextureSize: number
   /** Uploads of surface, cloud, slope and water maps since creation or the last context restore. */
@@ -270,14 +307,15 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
     depth: false, stencil: false, preserveDrawingBuffer: false,
   })
   if (!gl) return
-  const defer = Boolean(options.deferCompile)
+  const defer = Boolean(options.deferCompile), spread = defer && Boolean(options.spreadCompile)
   const perBiome = Boolean(options.specializeBiomes)
+  const fullRealism = options.realismPrograms === 'single'
   const mappedOnly = Boolean(options.mappedOnly)
   const interactive = options.fields === 'interactive' && !mappedOnly
   const requireFields = interactive || options.fields === 'required'
   const naturalOnly = mappedOnly || interactive || Boolean(options.naturalOnly)
   const material = mappedOnly ? 'mapped' : interactive ? 'interactive' : naturalOnly ? 'natural' : 'basic'
-  const initial = createDiscPrograms(gl, defer, material)
+  const initial = createDiscPrograms(gl, defer, material, spread)
   if (!initial) return
   let resources: DiscPrograms | undefined = initial
   let disposed = false, skippedSurfaces = 0, waterMaskFallbacks = 0
@@ -313,7 +351,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
    * failure or without render-target support: those bodies keep only their newest strokes, as before.
    */
   function bakerStatus(programs: DiscPrograms) {
-    baker ??= createStrokeBaker(gl!, {background: programs.deferred}) ?? false
+    baker ??= createStrokeBaker(gl!, {background: programs.deferred, spread}) ?? false
     if (!baker) return 'failed'
     const state = baker.status()
     if (state === 'failed') {
@@ -357,13 +395,23 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
   }
   function onRestored() {
     if (!disposed) {
-      resources = createDiscPrograms(gl!, defer, material)
+      resources = createDiscPrograms(gl!, defer, material, spread)
       changed = true
     }
   }
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
 
+  // Closures rather than methods, so that destructured `status`, `pending`, `compileStats` and `whenReady` work.
+  function currentStatus(): PlanetDiscsStatus {
+    if (disposed) return 'disposed'
+    if (!resources || gl!.isContextLost()) return 'lost'
+    const state = sceneStatus(resources)
+    return state === 'ready' && needsBaker && bakerCompiling() ? 'compiling' : state
+  }
+  function isPending() {
+    return Boolean(resources && !disposed && !gl!.isContextLost() && (resources.compiling() || bakerCompiling()))
+  }
   return {
     render(bodies, time) {
       skippedSurfaces = 0
@@ -398,7 +446,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         let ready = naturalOnly && bodies.length > 0
         for (const disc of bodies) {
           if (!extentOf(disc, width, height)) continue
-          const wanted = discVariant(disc, !!disc.strokes?.length, !!disc.surfaceImage, !!disc.surfaceWater, naturalOnly)
+          const wanted = discVariant(disc, !!disc.strokes?.length, !!disc.surfaceImage, !!disc.surfaceWater, naturalOnly, fullRealism)
           const choice = programFor(resources, wanted, specialize ? materialKey(disc) : 0, requireFields)
           if (!canDrawMaterial(wanted, choice)) ready = false
         }
@@ -461,7 +509,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         // The mask refines a drawn image only; bound on its own unit, reserving the image.
         const water = ground && disc.surfaceWater ? waterMaskFits(disc.surfaceWater, disc.surfaceImage!) &&
           images!.bind(disc.surfaceWater, images!.water, disc.surfaceImage) : false
-        const wanted = discVariant(disc, !!(count || baked), !!ground, water, naturalOnly)
+        const wanted = discVariant(disc, !!(count || baked), !!ground, water, naturalOnly, fullRealism)
         const chosen = programFor(resources, wanted, specialize ? materialKey(disc) : 0, requireFields)
         // Preserve the complete painted layer in an all-natural preview, even if the pen shader failed.
         let {variant} = chosen
@@ -594,9 +642,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
       if (!resources || disposed || gl.isContextLost()) return false
       return sceneStatus(resources) === 'ready' && !(needsBaker && bakerCompiling())
     },
-    pending() {
-      return Boolean(resources && !disposed && !gl.isContextLost() && (resources.compiling() || bakerCompiling()))
-    },
+    pending: isPending,
     needsRedraw() {
       if (!resources || disposed || (!waiting && !changed && !resources.compiling()) || gl.isContextLost()) return false
       const state = pollPrograms(resources)
@@ -604,12 +650,23 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
       if (state === 'compiling') return naturalOnly && changed
       return waiting || changed
     },
-    status() {
-      if (disposed) return 'disposed'
-      if (!resources || gl.isContextLost()) return 'lost'
-      const state = sceneStatus(resources)
-      return state === 'ready' && needsBaker && bakerCompiling() ? 'compiling' : state
+    compileStats() {
+      const stats = resources?.stats() ?? {mode: 'blocking', started: 0, ready: 0, failed: 0, queued: 0, blockingReads: 0, blockingMs: 0, longestBlockingMs: 0}
+      return {...stats, status: currentStatus(), pending: isPending()}
     },
+    whenReady() {
+      return new Promise<PlanetDiscsStatus>(resolve => {
+        const check = () => {
+          const state = currentStatus()
+          if (state !== 'compiling') return resolve(state)
+          const frame = globalThis.requestAnimationFrame
+          if (typeof frame === 'function') frame(check)
+          else setTimeout(check, 16)
+        }
+        check()
+      })
+    },
+    status: currentStatus,
     dispose() {
       if (disposed) return
       disposed = true
