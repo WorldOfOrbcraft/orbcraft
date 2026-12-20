@@ -5,9 +5,6 @@ export {createPointLights, addPointFlux, addPointIrradiance, POINT_LIGHT_CAPACIT
 export {SHOULDER_TONE_MAPPING, setMaterialToneMapping, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type MaterialToneMapping, type ShoulderToneMapping} from './toneMapping'
 import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 import * as THREE from 'three'
-// 0.47.0: the base class by name. `extends THREE.Group` left a read of the namespace's member (`e.Group`) in every bundle
-// that imports anything of this module, because a bundler keeps a member read it cannot prove free of getters.
-import {Group} from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
@@ -126,7 +123,14 @@ function quadtreeEdge() {
 }
 const meshScratch = /* @__PURE__ */ Array.from({length: 8}, () => new THREE.Vector3())
 const figureScratch = /* @__PURE__ */ Array.from({length: 3}, () => new THREE.Vector3())
-export class PlanetObject extends Group {
+// 0.47.0: `extends THREE.Group` left a read of the namespace's member (`e.Group`) in every bundle that imports anything
+// of this module, because a bundler keeps a member read it cannot prove free of getters. The read now sits in a call
+// marked pure, which a bundler drops when `PlanetObject` is unused. A named `import {Group}` would do the same, but Vite
+// replaces an optional peer that is not installed with a stub that has no named exports, and the build then fails.
+function groupClass(three: typeof THREE) {return three.Group}
+const PlanetBase = /* @__PURE__ */ groupClass(THREE)
+
+export class PlanetObject extends PlanetBase {
   readonly surface = createSurfaceMaterial()
   readonly vectors = new THREE.Group()
   private sphere: THREE.Mesh
