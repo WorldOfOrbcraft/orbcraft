@@ -372,7 +372,7 @@ const tiff: CogTiff = await openCog(url)
 
 ### `@dajiaohuang/orbcraft/data/rgb-dem`
 
-把 Terrarium、Terrain-RGB 和 16 位灰度 PNG 解码成米。PNG 解码不依赖 canvas。
+把 Terrarium、Terrain-RGB 和 16 位灰度 PNG 解码成米。PNG 解码不依赖 canvas。 0.50 起 `decodePng` 读取 Adam7 隔行图片和 1、2、4 位的灰度与调色板图片；8 位和 16 位的非隔行图片走原来的路径，结果不变。
 
 `decodeDemTile(input: ArrayBuffer | Uint8Array, encoding: DemEncoding, options?: DemDecodeOptions): Promise<DemTile>`
 

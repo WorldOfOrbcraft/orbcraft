@@ -131,6 +131,30 @@ queue.abortOn(navigationSignal().signal)
 
 `CacheVerifiedOptions`、`NetworkFirstOptions`、`PersistentByteStoreDiagnostics`、`PersistentByteStoreOptions`
 
+0.50 起 `maxBatchWrites` 把同一命名空间里排队的写入合并成一个事务（默认 1，与之前相同），`writeMany` 直接写入一组同命名空间的记录。
+预算、淘汰和字节回执的规则不变。Chromium 中排队写入 96 条 16 KiB：逐条事务 634.4 ms，每批 32 条 27.2 ms。
+
+<a id="data-decode-worker"></a>
+
+### `@dajiaohuang/orbcraft/data/decode-worker`
+
+在 Worker 里解码高程图片、quantized-mesh 和 PNG。Worker 不可用或启动失败时改在页面解码并一直保持；瓦片自身的错误（`PngError`、`QuantizedMeshError`）照常抛出，类别不变。
+用法见[数据集自己的几何误差与 Worker 解码](terrain.md#terrain-dataset-error-0500)。
+
+`createTileDecoder(options?: TileDecoderOptions): TileDecoder`
+
+<!-- exports:start -->
+
+**运行时**
+
+`createTileDecoder`
+
+**仅类型**
+
+`DemValueOptions`、`TileDecoder`、`TileDecoderDiagnostics`、`TileDecoderOptions`
+
+<!-- exports:end -->
+
 <a id="data-verified"></a>
 
 ### `@dajiaohuang/orbcraft/data/verified`

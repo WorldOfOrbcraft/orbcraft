@@ -22,9 +22,15 @@ export interface PixelInverseMethod {
   plan?(projection: GeoProjection, kind: ProjectionId, camera: Camera | undefined, viewport: Viewport): CustomRowPlan | undefined
 }
 /** A host's rows for its own projection (0.41, `registerRowInverse`): for the pixel row whose centre lies at viewport
- * y, the pixel centres strictly between `from` and `to` (viewport x) take `run`; undefined leaves the row exact. */
+ * y, the pixel centres strictly between `from` and `to` (viewport x) take `run`; undefined leaves the row exact.
+ * 0.50: a row may also name `skipLo`/`skipHi` and the plan `top`/`bottom` (viewport units): pixel centres left of
+ * `skipLo` or right of `skipHi`, and rows whose centre lies above `top` or below `bottom`, are outside the map and are
+ * skipped without `invertPoint`. Only a host that knows its outline names them; the pixels must be ones `invertPoint`
+ * rejects, so the image is the same. */
 export interface CustomRowPlan {
-  row(y: number): {readonly from: number; readonly to: number; readonly run: RowRun} | undefined
+  row(y: number): {readonly from: number; readonly to: number; readonly run: RowRun; readonly skipLo?: number; readonly skipHi?: number} | undefined
+  readonly top?: number
+  readonly bottom?: number
 }
 export type {RowRun, RowState}
 
@@ -93,6 +99,8 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
   for (let y = Math.max(0, from); y < Math.min(to, frame.height); y++) {
     pixel[1] = (y + .5) * frame.viewport.height / frame.height
     if (plan && (pixel[1] < plan.top || pixel[1] > plan.bottom)) continue
+    // 0.50: a host plan's rows wholly outside its map.
+    if (custom && (pixel[1] < (custom.top ?? -Infinity) || pixel[1] > (custom.bottom ?? Infinity))) continue
     const span = plan?.row(pixel[1])
     const pair = span?.pair, mark = y + 1
     if (pair && !kept) { kept = new Float64Array(2 * W); stamp = new Int32Array(W) }
@@ -102,6 +110,7 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
     let runFrom = W, runTo = -1
     const hostRow = custom?.row(pixel[1]), row = span?.row
     const lo = hostRow ? hostRow.from : span?.fastLo ?? 0, hi = hostRow ? hostRow.to : span?.fastHi ?? 0
+    const hostSkipLo = hostRow?.skipLo ?? -Infinity, hostSkipHi = hostRow?.skipHi ?? Infinity
     if (hostRow || row && (row.exactRun || method)) {
       let a = Math.max(0, Math.floor(lo * W / VW - 1.5)), b = Math.min(W - 1, Math.ceil(hi * W / VW + .5))
       while (a < W && !((a + .5) * VW / W > lo)) a++
@@ -167,6 +176,8 @@ function scan(projection: GeoProjection, kind: ProjectionId, frame: RasterView, 
           }
         }
       }
+      // 0.50: outside a host row's map.
+      if (pixel[0] < hostSkipLo || pixel[0] > hostSkipHi) continue
       const point = invertPoint(projection, kind, pixel, visible)
       if (point) visit((y * W + x) * 4, point)
     }

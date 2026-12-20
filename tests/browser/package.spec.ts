@@ -77,6 +77,8 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions', 'packs/stage-atlas', 'packs/bundle-notices',
       // 0.49 (docs/guides/projection-tools.md).
       'projections/row-inverse', 'geodesy/auxiliary', 'geodesy/rhumb', 'geodesy/transverse-mercator', 'geodesy/datum', 'overlays/distortion',
+      // 0.50 sites-needs (docs/guides/solar-orbits.md, docs/guides/terrain-data.md).
+      'solar/elements', 'solar/systems', 'solar/epochs', 'terrain/shade-async', 'data/decode-worker',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',

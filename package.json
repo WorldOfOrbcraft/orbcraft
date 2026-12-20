@@ -897,6 +897,26 @@
       "types": "./dist/types/gpu/realism/index.d.ts",
       "import": "./dist/gpu-realism.js"
     },
+    "./solar/elements": {
+      "types": "./dist/types/solar/elements.d.ts",
+      "import": "./dist/solar-elements.js"
+    },
+    "./solar/systems": {
+      "types": "./dist/types/solar/systems.d.ts",
+      "import": "./dist/solar-systems.js"
+    },
+    "./solar/epochs": {
+      "types": "./dist/types/solar/epochs.d.ts",
+      "import": "./dist/solar-epochs.js"
+    },
+    "./terrain/shade-async": {
+      "types": "./dist/types/terrain/shadeAsync.d.ts",
+      "import": "./dist/terrain-shade-async.js"
+    },
+    "./data/decode-worker": {
+      "types": "./dist/types/data/decodeWorker.d.ts",
+      "import": "./dist/data-decode-worker.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

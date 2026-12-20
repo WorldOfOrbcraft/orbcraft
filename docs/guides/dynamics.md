@@ -89,6 +89,38 @@ console.log(field.sample(12, 41)?.heightDelta)
 
 远景用[轨道工具](#simulation-orbitalTools)计算每个目标的速度变化。地表和轨道的时间与长度单位不同，参数见[手势识别](../force-gesture.md)和[行星力](../planet-forces.md)。地表模型使用分过程时间缩放，适合交互实验。
 
+<a id="solar-epochs-usage"></a>
+
+## 任意日期的天体状态（0.50）
+
+`solarState` 只有 2026-01-01 TDB 一个历元。`./solar/epochs` 给 659 个有状态的天体各存一组整日历元，覆盖 2020-05-23 到 2031-08-10（原点前后各 2048 天），
+历元之间插值。数据由 `tools/solar/epochs.ts` 从 Solar 仓库已有的 685 个 SPK 内核生成，不下载新数据，原点历元与 `solarState` 一致（相对差在 1e-11 以内）。
+
+```ts
+import {solarRelativeStateAt, solarStateAt, solarEpochCoverage} from '@dajiaohuang/orbcraft/solar/epochs'
+import {osculatingElements} from '@dajiaohuang/orbcraft/solar/elements'
+import {solarOrbitGm} from '@dajiaohuang/orbcraft/solar/systems'
+
+const jd = 2461041.5 + 180 // 2026-06-30 TDB
+const mars = solarStateAt('mars', jd)! // 太阳系质心 J2000，km 与 km/s
+const moon = solarRelativeStateAt('moon', jd)! // 相对地球
+const mu = solarOrbitGm('moon')!.gmM3S2 / 1e9 // m³/s² 换成 km³/s²
+const elements = osculatingElements({position: moon.positionKm, velocity: moon.velocityKmS}, mu, jd * 86400)
+console.log(mars.basis, moon.measuredRelativeError, elements.eccentricity, solarEpochCoverage('moon')!.lastJd)
+```
+
+每个天体按精度选两种插值之一：`elements` 对两端的密切根数线性插值（平经度按平均运动展开整圈），`hermite` 用两端位置、速度和二体加速度做五次 Hermite。
+历元间隔逐段二分，直到五个非二进分点处的相对误差不超过父体距离的 1e-3，或不超过该天体 2 天间隔误差下限的三倍，每个天体最多 1024 段。
+冥王星的小卫星围绕“冥王星 + w·卡戎”插值。结果的 `measuredErrorKm` 与 `measuredRelativeError` 是 64 个黄金分割错位历元上测得的最大误差，不是严格上界。
+超出覆盖范围时返回 `undefined`，传 `{extrapolate: true}` 才做二体外推，结果标为 `basis: 'extrapolated'`。
+
+与固定密切椭圆外推相比（相对父体距离，中位数 / 90 分位）：卫星 472 个，+365 天 4.34% / 61.8% 降到 0.0265% / 0.0983%；
+行星 8 个，+1825 天 0.0422% / 3.92% 降到 0.000128% / 0.0609%。小行星在一个月内用二体外推更准（0.00007% 对 0.0025%），一年后两者相当，五年后历元表明显更好。
+土星、木星的内卫星受内核采样限制，最大相对误差约 1–2%。
+
+`./solar/systems` 给轨道用的 μ。Eris、Salacia、1998 WW31、2001 QW322、Kagara、1999 OJ4、2003 UN284 的 gm_de440 只给整个系统的 GM（系统质心键），
+星表的 `gmM3S2` 保持为空，`solarOrbitGm` 对它们的卫星给出 `basis: 'system'` 的 μ = G(m_主 + m_卫)。Patroclus 的卫星 Menoetius 没有系统 GM 也没有状态，仍是缺口。
+
 ## 导入参考
 
 以下名称对应开发分支构建。大小写属于路径的一部分，尤其是 `orbitalTools` 与 `orbitalPatterns`。
@@ -128,6 +160,70 @@ console.log(field.sample(12, 41)?.heightDelta)
 **仅类型**
 
 `RingProfile`、`SolarElevation`、`SolarSurface`、`SolarSurfaceOptions`、`SolarWaterMask`、`SolarWaterReadOptions`、`SurfaceLayerInfo`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="solar-elements"></a>
+
+### `@dajiaohuang/orbcraft/solar/elements`
+
+状态向量与密切根数互换，按 NAIF OSCELT 和 CONICS 的约定处理圆轨道、赤道轨道、抛物线和双曲线。长度与时间单位由 `mu` 决定。
+
+`osculatingElements(state: StateVector, mu: number, epoch?: number): OsculatingElements`
+
+<!-- exports:start -->
+
+**运行时**
+
+`meanFromTrue`、`osculatingElements`、`propagateKepler`、`stateFromElements`、`stateOnConic`、`trueFromMean`
+
+**仅类型**
+
+`OsculatingElements`、`StateVector`、`Vector3Tuple`
+
+<!-- exports:end -->
+
+<a id="solar-systems"></a>
+
+### `@dajiaohuang/orbcraft/solar/systems`
+
+系统 GM 与轨道 μ。系统值不会写回主天体的 `gmM3S2`。
+
+`solarOrbitGm(idOrNaif: string | number): SolarOrbitGm | undefined`
+
+<!-- exports:start -->
+
+**运行时**
+
+`solarOrbitGm`、`solarSystemGm`
+
+**仅类型**
+
+`SolarOrbitGm`、`SolarOrbitGmBasis`、`SolarSystemGm`
+
+<!-- exports:end -->
+
+<a id="solar-epochs"></a>
+
+### `@dajiaohuang/orbcraft/solar/epochs`
+
+2020–2031 的多历元星表状态与插值，见[任意日期的天体状态](#solar-epochs-usage)。数据约 1.2 MB（brotli），只在导入这个入口时加载。
+
+`solarStateAt(idOrNaif: string | number, jd: number, options?: SolarStateAtOptions): SolarEpochState | undefined`
+
+<!-- exports:start -->
+
+<details><summary>展开 13 个导出名称</summary>
+
+**运行时**
+
+`epochRelativeFromRows`、`epochStateFromRows`、`epochStatesFromRows`、`solarEpochCoverage`、`solarEpochSources`、`solarEpochStates`、`solarRelativeStateAt`、`solarStateAt`
+
+**仅类型**
+
+`EpochTable`、`SolarEpochBasis`、`SolarEpochCoverage`、`SolarEpochState`、`SolarStateAtOptions`
 
 </details>
 

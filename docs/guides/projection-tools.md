@@ -68,15 +68,42 @@ remove()
 
 整张地图都在视口内时（缩放 1.2），地图外的像素仍逐个经过 `invertPoint` 判定，宿主注册的行计划没有办法跳过它们，所以加速只有 1.0 到 1.2 倍。
 
+0.50 起行计划可以给出每行地图轮廓外的像素范围（`skipLo`、`skipHi`）和地图的上下边（`top`、`bottom`），扫描直接跳过这些像素，不再逐个调用 `invertPoint`。
+`cylinderRowInverse` 默认这样做；`cylinderRowInverseWith({skipOutside: false})` 得到 0.49 的计划。轮廓外各留 1 像素余量，访问到的像素与坐标与 0.49 逐位相同（`tests/unit/terrain-0500.spec.ts`）。
+同一台机器上 1280×720，3 次取最小（`bun tests/perf/row-inverse-0500.ts`）：
+
+| 投影 | 缩放 | 精确 ms | 0.49 快速 ms | 0.50 快速 ms | 0.49 → 0.50 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `putnins-p2` | 1.2 | 131.9 | 120.8 | 8.6 | 14.02× |
+| `putnins-p2` | 1.6 | 145.1 | 108.1 | 6.2 | 17.29× |
+| `putnins-p6` | 1.2 | 177.2 | 168.2 | 4.2 | 40.28× |
+| `putnins-p6` | 1.6 | 200.1 | 151.1 | 4.2 | 35.96× |
+| `kavrayskiy-5` | 1.2 | 64.4 | 53.3 | 2.7 | 19.39× |
+| `kavrayskiy-5` | 1.6 | 80.2 | 61.2 | 4.3 | 14.35× |
+| `wagner-2` | 1.2 | 81.3 | 80.9 | 3.0 | 27.24× |
+| `wagner-2` | 1.6 | 80.8 | 54.3 | 4.5 | 12.09× |
+| `hatano` | 1.2 | 154.3 | 161.5 | 8.7 | 18.62× |
+| `hatano` | 1.6 | 173.8 | 149.9 | 12.5 | 11.95× |
+| `hobo-dyer` | 1.2 | 63.7 | 67.4 | 9.0 | 7.49× |
+| `hobo-dyer` | 1.6 | 73.7 | 56.5 | 4.5 | 12.65× |
+| `braun` | 1.2 | 53.2 | 37.4 | 2.4 | 15.71× |
+| `braun` | 1.6 | 78.3 | 36.4 | 3.4 | 10.58× |
+| `gall-isographic` | 1.2 | 50.8 | 31.8 | 2.5 | 12.46× |
+| `gall-isographic` | 1.6 | 52.5 | 27.7 | 3.8 | 7.38× |
+| `winkel-1` | 1.2 | 61.9 | 61.1 | 11.6 | 5.29× |
+| `winkel-1` | 1.6 | 70.6 | 64.6 | 16.3 | 3.97× |
+
+缩放 4 时地图铺满视口，没有可跳过的像素，两者在 0.97× 到 1.23× 之间，属测量波动。
+
 <!-- exports:start -->
 
 **运行时**
 
-`cylinderRowInverse`、`cylinderRowInverseIds`、`registerCylinderRowInverses`
+`cylinderRowInverse`、`cylinderRowInverseIds`、`cylinderRowInverseWith`、`registerCylinderRowInverses`
 
 **仅类型**
 
-`RowInverseRegistrar`、`RowSpan`、`RowSpanFactory`、`RowSpanPlan`
+`CylinderRowInverseOptions`、`RowInverseRegistrar`、`RowSpan`、`RowSpanFactory`、`RowSpanPlan`
 
 <!-- exports:end -->
 

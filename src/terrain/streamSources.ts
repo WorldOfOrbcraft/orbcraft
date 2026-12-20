@@ -5,6 +5,7 @@ import {fetchBytesResilient, type ResilientFetchOptions} from '../data/network'
 import {readQuantizedMesh, type QuantizedMesh} from '../data/quantizedMesh'
 import {decodeDemTile, type DemDecodeOptions, type DemEncoding} from '../data/rgbDem'
 import {geographicTiling, webMercatorTiling, type TerrainTileSource, type TileAddress, type TilingScheme} from './streaming'
+import type {TileDecoder} from '../data/decodeWorker'
 
 /**
  * Tile sources for `TerrainStreamer`: RGB-encoded DEM images (Terrarium, Terrain-RGB, 16-bit grey), Cesium
@@ -34,7 +35,25 @@ export interface NetworkTileSourceOptions extends Omit<ResilientFetchOptions, 's
   readonly request?: Omit<RequestInit, 'signal'>
   /** Source id for persistence keys (default the URL template). Change it when the tile set changes. */
   readonly id?: string
+  /**
+   * 0.50: the dataset's geometric error per level in metres (`geometricErrorTable` of its metadata, or
+   * `levelGeometricError`); default the streamer's (Cesium's height-map error for 65-sample tiles).
+   */
+  readonly geometricError?: (level: number) => number
+  /** 0.50: samples along a tile edge for the default error (256 for most Terrarium and Terrain-RGB sets). */
+  readonly tileSamples?: number
+  /**
+   * 0.50: decode off the page (`createTileDecoder()` of `./data/decode-worker`). The tiles are the same values; the
+   * page only posts the bytes and receives the result.
+   */
+  readonly decoder?: TileDecoder
 }
+
+/** The source's geometric error fields, present only when the options give them (so a default source is unchanged). */
+const datasetError = (options: {geometricError?: (level: number) => number; tileSamples?: number}) => ({
+  ...(options.geometricError ? {geometricError: options.geometricError} : {}),
+  ...(options.tileSamples !== undefined ? {tileSamples: options.tileSamples} : {}),
+})
 
 function networkFetch(options: NetworkTileSourceOptions, tiling: TilingScheme, extraHeaders?: Record<string, string>) {
   const init: Omit<RequestInit, 'signal'> = extraHeaders
@@ -79,11 +98,15 @@ export interface RgbDemTileSourceOptions extends NetworkTileSourceOptions, Pick<
 /** Terrarium / Terrain-RGB / 16-bit grey image tiles. */
 export function rgbDemTileSource(options: RgbDemTileSourceOptions): TerrainTileSource<DemTileData> {
   const tiling = options.tiling ?? webMercatorTiling()
+  const {decoder} = options
   return {
     id: options.id ?? options.url, tiling, minLevel: options.minLevel, maxLevel: options.maxLevel,
+    ...datasetError(options),
     fetch: networkFetch(options, tiling),
     async decode(bytes, tile, signal) {
-      const decoded = await decodeDemTile(bytes, options.encoding, {...options, signal})
+      const decoded = decoder && !options.decodeImage
+        ? await decoder.decodeDem(bytes, options.encoding, {scale: options.scale, offset: options.offset, unit: options.unit, nodata: options.nodata, signal})
+        : await decodeDemTile(bytes, options.encoding, {...options, signal})
       const [min, max] = range(decoded.values)
       return {width: decoded.width, height: decoded.height, values: decoded.values, bounds: tiling.bounds(tile), tiling: tiling.id, min, max}
     },
@@ -107,10 +130,12 @@ export interface QuantizedMeshTileSourceOptions extends NetworkTileSourceOptions
 export function quantizedMeshTileSource(options: QuantizedMeshTileSourceOptions): TerrainTileSource<QuantizedMeshTileData> {
   const tiling = options.tiling ?? geographicTiling()
   const extensions = options.extensions?.length ? `;extensions=${options.extensions.join('-')}` : ''
+  const {decoder} = options
   return {
     id: options.id ?? options.url, tiling, minLevel: options.minLevel, maxLevel: options.maxLevel,
+    ...datasetError(options),
     fetch: networkFetch(options, tiling, {Accept: `application/vnd.quantized-mesh${extensions},application/octet-stream;q=0.9`}),
-    decode: async (bytes, tile) => ({mesh: await readQuantizedMesh(bytes), bounds: tiling.bounds(tile)}),
+    decode: async (bytes, tile, signal) => ({mesh: decoder ? await decoder.decodeQuantizedMesh(bytes, {signal}) : await readQuantizedMesh(bytes), bounds: tiling.bounds(tile)}),
     heights: data => [data.mesh.header.minimumHeight, data.mesh.header.maximumHeight],
   }
 }
@@ -124,6 +149,8 @@ export interface CogTileSourceOptions extends CogElevationOptions {
   readonly minLevel?: number
   readonly maxLevel?: number
   readonly id?: string
+  /** 0.50: the dataset's geometric error per level (default the streamer's, as for 65-sample tiles; COG tiles are not inferred). */
+  readonly geometricError?: (level: number) => number
 }
 
 /** Tiles cut from a COG: each tile is an `ElevationGrid` of the tile's bounds, read from the overview that suffices. */
@@ -133,6 +160,7 @@ export function cogTileSource(options: CogTileSourceOptions): TerrainTileSource<
   const source = cogElevationSource(options.input, options)
   return {
     id: options.id ?? source.id, tiling, minLevel: options.minLevel, maxLevel: options.maxLevel,
+    ...datasetError({geometricError: options.geometricError}),
     async load(tile, signal) {
       const grid = await source.read({bounds: tiling.bounds(tile), width: size, height: size, signal})
       const [min, max] = range(grid.values)
