@@ -81,12 +81,23 @@ export function resolveHillshadeGrid(grid: {width: number; height: number; bound
  * missing value, then `hillshadeShade`. The TypeScript side of `hillshade_grid` in native/compute/hillshade.rs, operation
  * for operation; `hillshadeGrid` (`./terrain`) picks the backend.
  */
-export function hillshadeGridInto(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[], noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid, out: {[index: number]: number}): void {
+export function hillshadeGridInto(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[], noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid, out: {[index: number]: number}, band?: GridBand): void {
   const {light,clamp} = resolved.style
+  const shift = band ? band.start * width : 0
   visitGridSlopes(values,width,height,bounds,noData,radiusM,resolved,(i,se,sn,neutral)=>{
-    out[i] = neutral ? 1 : hillshadeShade(se,sn,light[0],light[1],light[2],clamp[0],clamp[1])
-  })
+    out[i - shift] = neutral ? 1 : hillshadeShade(se,sn,light[0],light[1],light[2],clamp[0],clamp[1])
+  },undefined,band)
 }
+
+/**
+ * Rows `start` to `end` (exclusive) of a grid of `height` rows (0.50, `./terrain/shade-async`): `values` holds rows
+ * `start - 1` (when there is one) to `end` (when there is one), from index 0, and `out` receives rows `start` to `end`.
+ * Every row keeps the latitude, spacing and neighbours it has in the whole grid, so a band's shades are those of the
+ * whole grid's same rows, bit for bit.
+ */
+export interface GridBand {start: number; end: number}
+/** The first row a band's values hold: the row above it, when there is one. */
+export const bandFirstRow = (band: GridBand) => Math.max(0, band.start - 1)
 
 /** Shared metre-per-metre differences for a fixed sun and for relightable disc textures.
  * A missing centre reports NaNs. The legacy east-west style requests neutral radiance
@@ -94,21 +105,22 @@ export function hillshadeGridInto(values: ArrayLike<number>, width: number, heig
  * valid neighbours, after testing their original values for missing data. */
 export function visitGridSlopes(values: ArrayLike<number>, width: number, height: number, bounds: readonly number[],
   noData: number | undefined, radiusM: number, resolved: ResolvedHillshadeGrid,
-  emit: (i:number, east:number, north:number, neutral?:boolean)=>void, water?:number): void {
+  emit: (i:number, east:number, north:number, neutral?:boolean)=>void, water?:number, band?: GridBand): void {
+  const base = band ? bandFirstRow(band) * width : 0
   const {style, exaggeration, cell, wrap, minCos} = resolved, west = bounds[0], south = bounds[1], east = bounds[2], north = bounds[3]
   const gradient = style.slope !== 'east-west'
   const valid = (v: number) => Number.isFinite(v) && v !== noData
   const metres = radiusM * Math.PI / 180, columns = cell ? width : width - 1, rows = cell ? height : height - 1
   const dy = (north - south) * metres / rows, westOfFirst = cell ? width - 1 : width - 2, eastOfLast = cell ? 0 : 1
-  for (let y = 0; y < height; y++) {
+  for (let y = band ? band.start : 0, last = band ? band.end : height; y < last; y++) {
     const lat = cell ? north - (y + .5) / height * (north - south) : north - y / rows * (north - south)
     const dx = (east - west) * metres * Math.max(minCos, Math.cos(lat * Math.PI / 180)) / columns, row = y * width
     for (let x = 0; x < width; x++) {
-      const i = row + x, h = values[i]
+      const i = row + x, h = values[i - base]
       if (!valid(h)) {emit(i, NaN, NaN); continue}
       if (water !== undefined && h <= water) {emit(i, 0, 0); continue}
       const wx = x > 0 ? x - 1 : wrap ? westOfFirst : -1, ex = x + 1 < width ? x + 1 : wrap ? eastOfLast : -1
-      let left = wx < 0 ? NaN : values[row + wx], right = ex < 0 ? NaN : values[row + ex]
+      let left = wx < 0 ? NaN : values[row + wx - base], right = ex < 0 ? NaN : values[row + ex - base]
       const hasLeft = wx >= 0 && valid(left), hasRight = ex >= 0 && valid(right)
       if (water !== undefined) {left = Math.max(left,water); right = Math.max(right,water)}
       if (!gradient) {
@@ -116,7 +128,7 @@ export function visitGridSlopes(values: ArrayLike<number>, width: number, height
         else emit(i, 0, 0, true)
         continue
       }
-      let up = y > 0 ? values[i - width] : NaN, down = y + 1 < height ? values[i + width] : NaN
+      let up = y > 0 ? values[i - width - base] : NaN, down = y + 1 < height ? values[i + width - base] : NaN
       const hasUp = y > 0 && valid(up), hasDown = y + 1 < height && valid(down)
       if (water !== undefined) {up = Math.max(up,water); down = Math.max(down,water)}
       let se = hasLeft && hasRight ? (right - left) / (2 * dx) : hasLeft ? (h - left) / dx : hasRight ? (right - h) / dx : 0
@@ -126,3 +138,4 @@ export function visitGridSlopes(values: ArrayLike<number>, width: number, height
     }
   }
 }
+

@@ -6,7 +6,9 @@ import {inflateBytes} from './gzip'
  * premultiplied alpha, which a canvas round trip may apply and which corrupts encoded heights.
  *
  * Supported: bit depth 8 for every colour type (grey, RGB, palette, grey+alpha, RGBA) and bit depth 16 for grey,
- * grey+alpha, RGB and RGBA; non-interlaced images. Adam7 interlacing and depths below 8 throw `PngError`.
+ * grey+alpha, RGB and RGBA; since 0.50 also bit depths 1, 2 and 4 for grey and palette images (one sample a byte in
+ * `samples`, unscaled) and Adam7 interlacing (the seven passes put back in place). Non-interlaced 8- and 16-bit
+ * images decode exactly as before.
  */
 
 export class PngError extends Error {
@@ -16,7 +18,8 @@ export class PngError extends Error {
 export interface PngImage {
   readonly width: number
   readonly height: number
-  readonly bitDepth: 8 | 16
+  /** 1, 2 and 4 (grey and palette only) since 0.50. */
+  readonly bitDepth: 1 | 2 | 4 | 8 | 16
   /** 0 grey, 2 RGB, 3 palette, 4 grey+alpha, 6 RGBA. */
   readonly colorType: 0 | 2 | 3 | 4 | 6
   /** Samples per pixel as stored (1 for palette). */
@@ -103,15 +106,19 @@ export async function decodePng(input: ArrayBuffer | Uint8Array): Promise<PngIma
   }
   if (!width || !height) throw new PngError('PNG has no IHDR')
   if (!ended) throw new PngError('PNG has no IEND')
-  if (interlace) throw new PngError('Interlaced PNG is not supported; re-encode the tile without Adam7')
+  if (interlace > 1) throw new PngError(`Unknown PNG interlace method ${interlace}`)
   const channels = CHANNELS[colorType]
-  if (!channels || !(bitDepth === 8 || (bitDepth === 16 && colorType !== 3))) throw new PngError(`Unsupported PNG colour type ${colorType} at bit depth ${bitDepth}`)
+  const low = (bitDepth === 1 || bitDepth === 2 || bitDepth === 4) && (colorType === 0 || colorType === 3)
+  if (!channels || !(bitDepth === 8 || low || (bitDepth === 16 && colorType !== 3))) throw new PngError(`Unsupported PNG colour type ${colorType} at bit depth ${bitDepth}`)
   if (colorType === 3 && !palette) throw new PngError('Palette PNG has no PLTE')
   const compressed = new Uint8Array(dataLength)
   let at = 0
   for (const part of data) {compressed.set(part, at); at += part.length}
-  const bytesPerSample = bitDepth / 8, bytesPerPixel = channels * bytesPerSample, rowBytes = width * bytesPerPixel
   const raw = await inflateBytes(compressed, 'deflate')
+  const result = (samples: Uint8Array | Uint16Array): PngImage =>
+    ({width, height, bitDepth: bitDepth as PngImage['bitDepth'], colorType: colorType as PngImage['colorType'], channels, samples, palette, paletteAlpha})
+  if (interlace || low) return result(decodeSamples(raw, width, height, channels, bitDepth, interlace === 1))
+  const bytesPerSample = bitDepth / 8, bytesPerPixel = channels * bytesPerSample, rowBytes = width * bytesPerPixel
   const pixels = unfilter(raw, width, height, bytesPerPixel, rowBytes)
   let samples: Uint8Array | Uint16Array = pixels
   if (bitDepth === 16) {
@@ -119,7 +126,45 @@ export async function decodePng(input: ArrayBuffer | Uint8Array): Promise<PngIma
     for (let i = 0; i < wide.length; i++) wide[i] = pixels[2 * i] << 8 | pixels[2 * i + 1]
     samples = wide
   }
-  return {width, height, bitDepth: bitDepth as 8 | 16, colorType: colorType as PngImage['colorType'], channels, samples, palette, paletteAlpha}
+  return result(samples)
+}
+
+/** Adam7 passes: first column, first row, column step, row step (PNG 1.2, section 8.2). */
+const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]] as const
+
+/**
+ * Samples of an interlaced or sub-byte image (0.50): each pass (or the whole image) unfiltered on its own, its
+ * packed samples spread to one a byte (or one a 16-bit value), and put at its pixels' places.
+ */
+function decodeSamples(raw: Uint8Array, width: number, height: number, channels: number, bitDepth: number, interlaced: boolean): Uint8Array | Uint16Array {
+  const bitsPerPixel = channels * bitDepth, filterBytes = Math.max(1, bitsPerPixel >> 3)
+  const out = bitDepth === 16 ? new Uint16Array(width * height * channels) : new Uint8Array(width * height * channels)
+  const passes = interlaced ? ADAM7 : [[0, 0, 1, 1]] as const
+  let offset = 0
+  for (const [x0, y0, dx, dy] of passes) {
+    const w = Math.ceil((width - x0) / dx), h = Math.ceil((height - y0) / dy)
+    if (w <= 0 || h <= 0) continue // an empty pass has no scanlines and no filter bytes
+    const rowBytes = Math.ceil(w * bitsPerPixel / 8), length = h * (rowBytes + 1)
+    if (offset + length > raw.length) throw new PngError('PNG image data is truncated')
+    const pixels = unfilter(raw.subarray(offset, offset + length), w, h, filterBytes, rowBytes)
+    offset += length
+    for (let y = 0; y < h; y++) {
+      const row = y * rowBytes, target = ((y0 + y * dy) * width + x0) * channels
+      for (let x = 0; x < w; x++) {
+        const at = target + x * dx * channels
+        for (let c = 0; c < channels; c++) {
+          const sample = x * channels + c
+          if (bitDepth === 16) out[at + c] = pixels[row + 2 * sample] << 8 | pixels[row + 2 * sample + 1]
+          else if (bitDepth === 8) out[at + c] = pixels[row + sample]
+          else {
+            const bit = sample * bitDepth
+            out[at + c] = pixels[row + (bit >> 3)] >> (8 - bitDepth - (bit & 7)) & (1 << bitDepth) - 1
+          }
+        }
+      }
+    }
+  }
+  return out
 }
 
 /** RGBA bytes of a decoded PNG (16-bit samples keep their high byte; palettes are expanded). */
@@ -127,6 +172,8 @@ export function pngToRgba(image: PngImage): Uint8ClampedArray {
   const {width, height, channels, colorType, samples} = image
   const count = width * height, out = new Uint8ClampedArray(count * 4)
   const shift = image.bitDepth === 16 ? 8 : 0
+  // A 1-, 2- or 4-bit grey sample scales to 0..255 (PNG 1.2, 13.12: multiply by 255 / (2^depth − 1)).
+  const greyScale = colorType === 0 && image.bitDepth < 8 ? 255 / ((1 << image.bitDepth) - 1) : 1
   for (let p = 0; p < count; p++) {
     const s = p * channels, o = p * 4
     if (colorType === 3) {
@@ -134,7 +181,7 @@ export function pngToRgba(image: PngImage): Uint8ClampedArray {
       out[o] = palette[index * 3]; out[o + 1] = palette[index * 3 + 1]; out[o + 2] = palette[index * 3 + 2]
       out[o + 3] = image.paletteAlpha && index < image.paletteAlpha.length ? image.paletteAlpha[index] : 255
     } else if (colorType === 0 || colorType === 4) {
-      const grey = samples[s] >> shift
+      const grey = greyScale === 1 ? samples[s] >> shift : Math.round(samples[s] * greyScale)
       out[o] = out[o + 1] = out[o + 2] = grey
       out[o + 3] = colorType === 4 ? samples[s + 1] >> shift : 255
     } else {
