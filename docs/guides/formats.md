@@ -50,6 +50,28 @@ console.log(plan.level, plan.tiles.length, Math.round(plan.metres))
 
 应输出 `5 9 1223`，即第 5 层、9 张瓦片、南北向样本间距约 1223 米。金字塔从 180°W、90°N 起，行向南、列向东。每个窗口默认最多 25 张瓦片，更多时先取较粗的一层，仍超出则抛出 `ImageWindowError('range')`。`createImageWindowLoader(source)` 按这个计划取瓦片，把它们拼成一块 RGBA 窗口。没有数据的像素（缺瓦片、填充色、请求失败）保持完全透明，`coverage` 给出有数据的比例。默认的解码器依赖浏览器的 `createImageBitmap`，在 Node 里传入自己的 `decode`。默认并发 4、缓存 48 MiB、每 60 秒最多 100 个网络请求，缓存命中不计入。取样默认每约 4 毫秒让出主线程。传 `signal` 可中止过时的窗口，后续视图可以复用已解码的瓦片。详见[跨瓦片影像取样与取消](../image-window.md)。
 
+<a id="terrain-formats-0490"></a>
+
+## 不装 geotiff 也能读的地形格式（0.49）
+
+四个入口都不依赖可选的 `geotiff` 包，在 Node、Bun、Worker 和浏览器里结果相同。高程统一换算成米，存储单位记在元数据里。
+
+先用仓库里的合成样例核对一个 Terrarium 像素。`decodeDemTile` 自带 PNG 解码，不经过 canvas，不会因为颜色管理或预乘透明度改动编码值。
+
+```ts
+import {decodeDemTile} from '@dajiaohuang/orbcraft/data/rgb-dem'
+
+const tile = await decodeDemTile(pngBytes, 'terrarium')
+console.log(tile.width, tile.height, tile.values[0])
+```
+
+- **COG**。`openCogFile(url)` 先读 16 KiB 文件头和所有图像目录，再只取窗口用到的瓦片。字节相距不超过 16 KiB 的瓦片合并成一次范围请求，解码后的瓦片默认缓存 16 MiB。支持经典 TIFF 和 BigTIFF、两种字节序、分块与条带、交错与分平面存储，压缩方式包括无压缩、Deflate、LZW 和 PackBits，预测器包括水平差分和浮点。还会读取 GDAL 的 nodata、scale、offset、单位元数据和 GeoKeys。JPEG、ZSTD、LERC 和 WebP 会抛出 `CogError('codec')`，可以通过 `decompress` 钩子接入解码器，或改用 `./data/geotiff`。`cogElevationSource` 按输出步长选概览层，返回以米为单位的 `ElevationGrid`。
+- **quantized-mesh**。`readQuantizedMesh` 解出顶点、三角形、四条边和扩展，gzip 存储的瓦片也能读。扩展包括八面体法线、水体掩膜和元数据。`rasterizeQuantizedMesh` 在三角形内线性插值成网格，`encodeQuantizedMesh` 用于生成瓦片和测试样例。
+- **RGB 编码高程**。Terrarium、Terrain-RGB（别名 `mapbox`）和 16 位灰度高度图。透明像素按缺测处理。灰度图的 `scale`、`offset`、`unit` 和 `nodata` 由调用方提供。
+- **单位**。`toMetres` 把 nodata 和超出范围的值变为 `NaN`，再应用 scale 和 offset 并换算成米，不写回输入。国际英尺是 0.3048 m，美国测量英尺是 1200/3937 m，两者都是定义值。
+
+geotiff.js 3.0.5 读大端序文件的浮点预测器数据时会读错。libtiff 的浮点预测器输出主机字节序，geotiff.js 却按文件字节序读取。本库按 libtiff 的规则读取，两种字节序都由测试覆盖。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -301,6 +323,90 @@ const tiff: CogTiff = await openCog(url)
 `TilePixels`
 
 </details>
+
+<a id="data-cog"></a>
+
+### `@dajiaohuang/orbcraft/data/cog`
+
+不依赖 geotiff，按范围请求读取 COG 的瓦片、条带和概览，并转换为米。先核对 `images` 里的单位、nodata 和地理参考。
+
+`openCogFile(input: RangeSource | string | ArrayBuffer | Uint8Array, options?: CogOpenOptions & {range?: HttpRangeReaderOptions}): Promise<CogFile>`
+
+<!-- exports:start -->
+
+<details><summary>展开 15 个导出名称</summary>
+
+**运行时**
+
+`CogError`、`CogFile`、`bytesRangeSource`、`cogElevationSource`、`cogImageBounds`、`httpRangeSource`、`openCogFile`
+
+**仅类型**
+
+`CogDiagnostics`、`CogElevationOptions`、`CogErrorCode`、`CogImage`、`CogOpenOptions`、`CogSamples`、`GeoKeyValue`、`RangeSource`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="data-quantized-mesh"></a>
+
+### `@dajiaohuang/orbcraft/data/quantized-mesh`
+
+解码和编码 Cesium quantized-mesh-1.0 地形瓦片。高度按瓦片头的最小值和最大值还原。
+
+`decodeQuantizedMesh(input: ArrayBuffer | Uint8Array): QuantizedMesh`
+
+<!-- exports:start -->
+
+**运行时**
+
+`QUANTIZED_MAX`、`QuantizedMeshError`、`decodeOctNormal`、`decodeQuantizedMesh`、`encodeQuantizedMesh`、`quantizedMeshVertices`、`rasterizeQuantizedMesh`、`readQuantizedMesh`
+
+**仅类型**
+
+`QuantizedMesh`、`QuantizedMeshEdges`、`QuantizedMeshHeader`、`QuantizedMeshInput`
+
+<!-- exports:end -->
+
+<a id="data-rgb-dem"></a>
+
+### `@dajiaohuang/orbcraft/data/rgb-dem`
+
+把 Terrarium、Terrain-RGB 和 16 位灰度 PNG 解码成米。PNG 解码不依赖 canvas。
+
+`decodeDemTile(input: ArrayBuffer | Uint8Array, encoding: DemEncoding, options?: DemDecodeOptions): Promise<DemTile>`
+
+<!-- exports:start -->
+
+**运行时**
+
+`PngError`、`decodeDemTile`、`decodePng`、`demTileGrid`、`isPng`、`pngToRgba`
+
+**仅类型**
+
+`DecodedPixels`、`DemDecodeOptions`、`DemEncoding`、`DemTile`、`PngImage`
+
+<!-- exports:end -->
+
+<a id="data-units"></a>
+
+### `@dajiaohuang/orbcraft/data/units`
+
+长度单位、EPSG 单位代码和换算成米。原始单位保存在元数据里。
+
+`toMetres(values: ArrayLike<number>, options?: ToMetresOptions): Float32Array`
+
+<!-- exports:start -->
+
+**运行时**
+
+`METRES_PER_UNIT`、`convertLength`、`epsgOfLengthUnit`、`lengthUnitFromEpsg`、`parseLengthUnit`、`toMetres`
+
+**仅类型**
+
+`ElevationMetadata`、`LengthUnit`、`ToMetresOptions`
+
+<!-- exports:end -->
 
 ## 专题与历史资料
 
