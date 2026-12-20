@@ -99,7 +99,7 @@
 
 [`./editor`](guides/world.md#editor) · [`./editor/check`](guides/world.md#editor-check) · [`./simulation`](guides/world.md#simulation) · [`./simulation/worker`](guides/world.md#simulation-worker) · [`./worlds`](guides/world.md#worlds) · [`./procedural`](guides/world.md#procedural)
 
-[`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics) · [`./physics/tide`](guides/world.md#physics-tide) · [`./physics/radiative-cooling`](guides/world.md#physics-radiative-cooling) · [`./physics/shock-plume`](guides/world.md#physics-shock-plume)
+[`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics) · [`./physics/tide`](guides/world.md#physics-tide) · [`./physics/radiative-cooling`](guides/world.md#physics-radiative-cooling) · [`./physics/shock-plume`](guides/world.md#physics-shock-plume) · [`./physics/entry`](guides/world.md#physics-entry) · [`./physics/blast`](guides/world.md#physics-blast) · [`./physics/crater`](guides/world.md#physics-crater) · [`./physics/ejecta`](guides/world.md#physics-ejecta) · [`./physics/thermal-evolution`](guides/world.md#physics-thermal-evolution) · [`./physics/tidal-heating`](guides/world.md#physics-tidal-heating)
 
 [`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random)
 
@@ -109,7 +109,7 @@
 
 [`./simulation/orbitalTools`](guides/dynamics.md#simulation-orbitalTools) · [`./simulation/orbitalPatterns`](guides/dynamics.md#simulation-orbitalPatterns) · [`./simulation/collisions`](guides/dynamics.md#simulation-collisions)
 
-[`./simulation/impact-camera`](guides/dynamics.md#simulation-impact-camera) · [`./simulation/impact-motion`](guides/dynamics.md#simulation-impact-motion) · [`./simulation/impact-overlay`](guides/dynamics.md#simulation-impact-overlay) · [`./simulation/impact-rock`](guides/dynamics.md#simulation-impact-rock) · [`./simulation/impact-sound`](guides/dynamics.md#simulation-impact-sound) · [`./simulation/coastal-wave`](guides/dynamics.md#simulation-coastal-wave)
+[`./simulation/impact-camera`](guides/dynamics.md#simulation-impact-camera) · [`./simulation/impact-motion`](guides/dynamics.md#simulation-impact-motion) · [`./simulation/impact-overlay`](guides/dynamics.md#simulation-impact-overlay) · [`./simulation/impact-rock`](guides/dynamics.md#simulation-impact-rock) · [`./simulation/impact-sound`](guides/dynamics.md#simulation-impact-sound) · [`./simulation/coastal-wave`](guides/dynamics.md#simulation-coastal-wave) · [`./simulation/impact-effects`](guides/dynamics.md#simulation-impact-effects)
 
 [`./simulation/forces`](guides/dynamics.md#simulation-forces) · [`./simulation/force-overlay`](guides/dynamics.md#simulation-force-overlay)
 
