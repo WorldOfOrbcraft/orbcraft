@@ -27,6 +27,7 @@
 | [GPU 投影与行星绘制](guides/gpu.md) | `./gpu` · `./gpu/planet-discs` · `./gpu/surface-tiles` |
 | [构建、站点与测量](guides/tools.md) | `./bundler` · `./site` · `./perf` |
 | [扩展点：注册表、钩子与内核加载器](guides/extending.md) | 投影 · 行逆变换 · 内容类型 · 生产插件 · 站点检查器 · 按需内核 · 撤销注册 |
+| [投影目录扩充、椭球测量与畸变](guides/projection-tools.md) | `./geodesy/transverse-mercator` · `./geodesy/datum` · `./overlays/distortion` |
 
 ## 按导入路径查找
 
@@ -50,6 +51,8 @@
 [`./projections/catalog`](guides/map.md#projections-catalog) · [`./geodesy/obliquity`](guides/map.md#geodesy-obliquity)
 
 [`./geodesy/gravity`](guides/map.md#geodesy-gravity) · [`./geodesy/earth-lighting`](guides/map.md#geodesy-earth-lighting)
+
+[投影目录扩充、椭球测量与畸变](guides/projection-tools.md)：[`./projections/row-inverse`](guides/projection-tools.md#projections-row-inverse) · [`./geodesy/auxiliary`](guides/projection-tools.md#geodesy-auxiliary) · [`./geodesy/rhumb`](guides/projection-tools.md#geodesy-rhumb) · [`./geodesy/transverse-mercator`](guides/projection-tools.md#geodesy-transverse-mercator) · [`./geodesy/datum`](guides/projection-tools.md#geodesy-datum) · [`./overlays/distortion`](guides/projection-tools.md#overlays-distortion)
 
 ### [视口、矢量绘制与标注](guides/interaction.md)
 

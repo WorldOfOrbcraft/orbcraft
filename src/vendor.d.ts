@@ -11,7 +11,9 @@ declare module 'd3-geo-projection' {
     geoGilbert: Factory, geoHammerRetroazimuthal: () => Parallel1Projection, geoPolyhedralWaterman: Factory,
     geoInterruptedBoggs: Factory, geoInterruptedSinusoidal: Factory, geoGringortenQuincuncial: Factory,
     geoInterruptedHomolosine: Factory, geoInterruptedMollweide: Factory, geoPeirceQuincuncial: Factory
-  export const geoEckert4Raw: Raw, geoRobinsonRaw: Raw, geoWinkel3Raw: Raw
+  // 0.49 (projections/by-id): more of d3-geo-projection 4.0's factories.
+  export const geoAiry: Factory, geoNicolosi: Factory
+  export const geoEckert4Raw: Raw, geoRobinsonRaw: Raw, geoWinkel3Raw: Raw, geoGinzburg6Raw: Raw
   type Raw = import('d3-geo').GeoRawProjection
   export const geoHomolosineRaw: Raw, geoMollweideRaw: Raw, geoSinusoidalRaw: Raw, geoBoggsRaw: Raw, geoGuyouRaw: Raw, geoGringortenRaw: Raw,
     geoBakerRaw: Raw, geoBromleyRaw: Raw, geoCrasterRaw: Raw, geoEckert1Raw: Raw, geoEckert2Raw: Raw, geoEckert3Raw: Raw, geoEckert5Raw: Raw, geoEckert6Raw: Raw, geoFaheyRaw: Raw, geoFoucautRaw: Raw, geoKavrayskiy7Raw: Raw, geoMillerRaw: Raw, geoMtFlatPolarParabolicRaw: Raw, geoMtFlatPolarQuarticRaw: Raw, geoMtFlatPolarSinusoidalRaw: Raw, geoNaturalEarth2Raw: Raw, geoNellHammerRaw: Raw, geoPattersonRaw: Raw, geoTimesRaw: Raw, geoWagner4Raw: Raw, geoWagner6Raw: Raw

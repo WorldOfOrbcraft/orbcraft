@@ -27,7 +27,7 @@ const gzip = (text: string) => gzipSync(text, {level: 9}).length
 describe('projectionNames', () => {
   test('are the names, families and properties of the catalogue, in its order', () => {
     expect(projectionNames).toEqual(projectionCatalog.map(({id, name, family, properties}) => ({id, name, family, properties})))
-    expect(projectionNames).toHaveLength(79)
+    expect(projectionNames).toHaveLength(110)
   })
   // Peer dependencies stay out; d3 goes in, as it does in a site's bundle.
   const external = [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies).filter(name => !name.startsWith('d3-'))]

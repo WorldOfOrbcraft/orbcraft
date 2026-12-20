@@ -11,3 +11,7 @@ export {geodesicPath, geodesicPathLength, geodesicLine} from './ellipsoidPath'
 export type {GeodesicLeg, GeodesicPath, GeodesicLineOptions} from './ellipsoidPath'
 export {triaxialGeodesicCut, triaxialGeodesicDirect, triaxialGeodesicInverse} from './triaxial'
 export type {TriaxialBody, TriaxialGeodesicCut, TriaxialGeodesicDirect, TriaxialGeodesicInverse} from './triaxial'
+// 0.49: perimeter and signed area of a geodesic ring (docs/guides/projection-tools.md). The rhumb lines, the
+// transverse Mercator (UTM), datum transformations and the auxiliary latitudes have entries of their own.
+export {geodesicRingPerimeter, geodesicRingMeasure, geodesicPolygonPerimeter} from './ellipsoidPolygon'
+export type {GeodesicRingMeasure} from './ellipsoidPolygon'
