@@ -17,6 +17,7 @@
     --_oc-raised: var(--oc-surface-raised, Canvas);
     --_oc-line: var(--oc-line, color-mix(in srgb, CanvasText 35%, Canvas));
     --_oc-line-subtle: var(--oc-line-subtle, color-mix(in srgb, CanvasText 16%, Canvas));
+    --_oc-line-strong: var(--oc-line-strong, color-mix(in srgb, CanvasText 55%, Canvas));
     --_oc-text: var(--oc-text, CanvasText);
     --_oc-muted: var(--oc-muted, color-mix(in srgb, CanvasText 62%, Canvas));
     --_oc-accent: var(--oc-accent, LinkText);
@@ -91,7 +92,7 @@
   .oc-language { display: inline-flex; gap: var(--_oc-s1); }
   .oc-search { position: relative; display: flex; gap: var(--_oc-s1); }
   .oc-search input[type='search'] { flex: 1 1 auto; min-width: 0; box-sizing: border-box; min-height: var(--_oc-tap); padding: 0 var(--_oc-s3); font: inherit; color: var(--_oc-text);
-    background: var(--_oc-surface); border: 1px solid var(--_oc-line); border-radius: var(--_oc-radius-small); }
+    background: var(--_oc-surface); border: 1px solid var(--_oc-line-strong); border-radius: var(--_oc-radius-small); }
   .oc-search input::placeholder { color: var(--_oc-muted); }
   .oc-search-hits { list-style: none; margin: 0; padding: 0; }
   .oc-search .oc-search-hits { position: absolute; z-index: 30; top: calc(100% + 2px); left: 0; right: 0; max-height: min(24rem, 60dvh); overflow: auto;
@@ -146,7 +147,7 @@
   [data-oc-expanded] { position: fixed !important; inset: 0; z-index: 1000; width: 100vw !important; height: 100dvh !important; max-width: none !important; }
 
   .oc-projection { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--_oc-s2); color: var(--_oc-text); }
-  .oc-projection select { box-sizing: border-box; min-height: var(--_oc-tap); max-width: 100%; padding: 0 var(--_oc-s2); font: inherit; color: var(--_oc-text); background: var(--_oc-surface); border: 1px solid var(--_oc-line); border-radius: var(--_oc-radius-small); }
+  .oc-projection select { box-sizing: border-box; min-height: var(--_oc-tap); max-width: 100%; padding: 0 var(--_oc-s2); font: inherit; color: var(--_oc-text); background: var(--_oc-surface); border: 1px solid var(--_oc-line-strong); border-radius: var(--_oc-radius-small); }
   .oc-projection[data-variant='segments'] { gap: 0; }
   .oc-projection[data-variant='segments'] button { border-radius: 0; margin-inline-start: -1px; }
   .oc-projection[data-variant='segments'] button:first-child { border-start-start-radius: var(--_oc-radius-small); border-end-start-radius: var(--_oc-radius-small); margin-inline-start: 0; }
