@@ -162,3 +162,73 @@ test('a wheel turn that zooms the axis does not scroll the page; one that leaves
     await server.close()
   }
 })
+
+test('TimeAxis 0.50: scrub drags the cursor, Shift + drag pans, two fingers pinch, a transform keeps zoom anchored', async ({page}) => {
+  const server = await openFixture(page, {script: '/tests/fixtures/time-axis-scrub.tsx', path: '/time-axis-scrub', bodyStyle: 'margin:0', deps: REACT_DEPS}), errors = server.errors
+  try {
+    const state = (id: string) => page.evaluate(name => window.axes[name], id)
+    const box = async (name: string) => (await page.getByRole('slider', {name}).boundingBox())!
+    await expect(page.locator('svg[data-drag-mode="scrub"]')).toHaveCount(1)
+
+    // Scrub: the drag carries the cursor with it and leaves the window; the value under x = 300 of 800..200 is 350.
+    const scrub = await box('scrub'), y = scrub.y + scrub.height / 2
+    await page.mouse.move(scrub.x + 100, y)
+    await page.mouse.down()
+    await page.mouse.move(scrub.x + 200, y, {steps: 4})
+    await page.mouse.move(scrub.x + 300, y, {steps: 4})
+    await page.mouse.up()
+    let s = await state('scrub')
+    expect(s.window).toEqual({older: 800, younger: 200})
+    expect(s.cursor).toBeCloseTo(350, 0)
+    // Shift + drag pans the window instead.
+    await page.keyboard.down('Shift')
+    await page.mouse.move(scrub.x + 300, y)
+    await page.mouse.down()
+    await page.mouse.move(scrub.x + 200, y, {steps: 4})
+    await page.mouse.up()
+    await page.keyboard.up('Shift')
+    s = await state('scrub')
+    expect(s.window.older).toBeLessThan(800)
+    expect(s.cursor).toBeCloseTo(350, 0)
+    // Arrow keys step the cursor by 1 % of the window; End goes to the younger edge.
+    await page.getByRole('slider', {name: 'scrub'}).focus()
+    await page.keyboard.press('ArrowLeft')
+    expect((await state('scrub')).cursor).toBeCloseTo(356, 0)
+    await page.keyboard.press('End')
+    expect((await state('scrub')).cursor).toBeCloseTo((await state('scrub')).window.younger, 6)
+
+    // Pan mode: a drag still pans, as before.
+    const pan = await box('pan'), py = pan.y + pan.height / 2
+    await page.mouse.move(pan.x + 200, py)
+    await page.mouse.down()
+    await page.mouse.move(pan.x + 300, py, {steps: 4})
+    await page.mouse.up()
+    expect((await state('pan')).window.older).toBeGreaterThan(800)
+    expect((await state('pan')).cursor).toBe(500)
+
+    // Two fingers spreading from 100 px to 200 px apart about x = 200 zoom in twice about 500.
+    const client = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) => client.send('Input.dispatchTouchEvent', {type, touchPoints: points.map(([px, id]) => ({x: pan.x + px, y: py, id}))})
+    const before = (await state('pan')).window
+    const mid = (before.older + before.younger) / 2
+    await touch('touchStart', [[150, 0], [250, 1]])
+    for (const spread of [60, 80, 100]) await touch('touchMove', [[200 - spread, 0], [200 + spread, 1]])
+    await touch('touchEnd', [])
+    const pinched = (await state('pan')).window
+    expect(pinched.older - pinched.younger).toBeCloseTo((before.older - before.younger) / 2, 0)
+    expect((pinched.older + pinched.younger) / 2).toBeCloseTo(mid, 0)
+    expect((await state('pan')).cursor).toBe(500)
+
+    // A transform (log of years): the wheel zooms about the value under the pointer and keeps it there.
+    const log = await box('log'), ly = log.y + log.height / 2
+    await page.mouse.move(log.x + 100, ly)
+    const under = await page.evaluate(() => {const w = window.axes.log.window, f = (v: number) => Math.log10(v + 1); return 10 ** (f(w.older) - 0.25 * (f(w.older) - f(w.younger))) - 1})
+    await page.mouse.wheel(0, -300)
+    await expect.poll(async () => (await state('log')).window.older).toBeLessThan(800)
+    const after = await page.evaluate(() => {const w = window.axes.log.window, f = (v: number) => Math.log10(v + 1); return 10 ** (f(w.older) - 0.25 * (f(w.older) - f(w.younger))) - 1})
+    expect(after).toBeCloseTo(under, 6)
+    expect(errors).toEqual([])
+  } finally {
+    await server.close()
+  }
+})
