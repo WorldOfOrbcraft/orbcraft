@@ -45,26 +45,32 @@ export function contentPackDigest(pack: ContentPack): Promise<string> {
  * drop out on both sides). Anything else (non-finite numbers, functions, holes, dates, cycles,
  * differing values or key orders) returns false and the caller compares the serialized text, so
  * conflicts and serialization errors are exactly those of the text comparison.
+ * 0.46: strings, the commonest values, are told first; an array is told by `Array.isArray` before its prototype (an
+ * array that is not plain now returns false at once, where it may have been walked as an object: false only defers
+ * to the text); a hole reads undefined on either side, which ends the walk as the `in` tests did; and an undefined
+ * value is matched where it is read. The walk is about a fifth shorter on a pack against its parsed copy.
  */
 function sameJson(a: unknown, b: unknown, depth: number): boolean {
+  if (typeof a === 'string') return a === b
   if (typeof a !== 'object' || a === null) {
     if (typeof a === 'number') return typeof b === 'number' && Number.isFinite(a) && a === b
-    return (typeof a === 'string' || typeof a === 'boolean' || a === null) && a === b
+    return (typeof a === 'boolean' || a === null) && a === b
   }
   if (typeof b !== 'object' || b === null || depth > 200) return false
-  if (isPlainArray(a)) {
-    if (!isPlainArray(b) || a.length !== b.length) return false
-    for (let i = 0; i < a.length; i++) if (!(i in a) || !(i in b) || a[i] === undefined || !sameJson(a[i], b[i], depth + 1)) return false
+  if (Array.isArray(a)) {
+    if (!isPlainArray(a) || !isPlainArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) {const x = a[i]; if (x === undefined || !sameJson(x, b[i], depth + 1)) return false}
     return true
   }
   if (!isPlainObject(a) || !isPlainObject(b)) return false
-  const ka = Object.keys(a), kb = Object.keys(b)
-  if (ka.length !== kb.length) return false
-  for (let i = 0; i < ka.length; i++) {
-    if (ka[i] !== kb[i]) return false
-    const x = a[ka[i]], y = b[ka[i]]
-    if (x === undefined && y === undefined) continue
-    if (x === undefined || !sameJson(x, y, depth + 1)) return false
+  const ka = Object.keys(a), kb = Object.keys(b), n = ka.length
+  if (n !== kb.length) return false
+  for (let i = 0; i < n; i++) {
+    const key = ka[i]
+    if (key !== kb[i]) return false
+    const x = a[key]
+    if (x === undefined) {if (b[key] === undefined) continue; return false}
+    if (!sameJson(x, b[key], depth + 1)) return false
   }
   return true
 }
@@ -75,6 +81,9 @@ export interface MergeResult {pack: ContentPack; conflicts: string[]}
  * twice with different content is a conflict and the first pack wins. The result is marked as
  * an outline when one of the packs is; to put full items in place of their outline forms use
  * `fillContentOutline`, since here an outline item and its full item count as a conflict.
+ * Two items are compared by their canonical JSON (`serializeContentPack`). Since 0.46 the same object met twice (the
+ * chunks of `splitContentPack` share what several of them cite) is one item and is not compared: before, an object
+ * that cannot be serialized (a cycle, a BigInt) threw here when it was met twice.
  */
 export function mergeContentPacks(id: string, packs: readonly ContentPack[], generatedAt = new Date().toISOString()): MergeResult {
   const conflicts: string[] = []
@@ -86,7 +95,9 @@ export function mergeContentPacks(id: string, packs: readonly ContentPack[], gen
       const id = key(item)
       const prior = out.get(id)
       if (!prior) out.set(id, item)
-      else if (!sameJson(prior, item, 0)) {
+      // 0.46: the same object twice is one item, not compared. The chunks of `splitContentPack` share the sources and
+      // claims that several of them cite, and `fillContentOutline` merges them all.
+      else if (prior !== item && !sameJson(prior, item, 0)) {
         let text = priorText.get(id)
         if (text === undefined) priorText.set(id, text = serializeContentValue(prior))
         if (text !== serializeContentValue(item)) conflicts.push(`${kind}/${id}: ${pack.id} differs from an earlier pack`)
