@@ -23,7 +23,7 @@ console.log(median(frames))
 
 `bun tools/audit/module-graph.ts` 从 `src` 的源码读出静态导入图，不经打包，去掉只含类型的导入，`import()` 单列为按需加载。它回答三个问题：顶层区域（`core`、`data`、`terrain`、`gpu` 等）之间有没有环（`--cycles`），每个公共子路径经静态导入能到达哪些区域（`--entries`、`--entry=./view`），某个子路径为什么会到达某个模块（`--why=./gpu:src/view`，给出导入链）。`--check` 按文件里的 `AREA_RULES` 检查分层，例如 `core` 与几何层不得到达界面、GPU、模拟或站点代码，`gpu` 不得到达 `view` 和 `overlays`。新增一条分层约束时，在 `AREA_RULES` 里加一行，`tests/unit/module-graph-0350.spec.ts` 会随 `test:unit` 运行它，并要求区域图和文件图都无环。
 
-打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。
+打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。`entry-sizes.ts` 用 Bun.build 打包，按模块做摇树，有时会把实际不会带上的代码算进来。站点用 Vite（rolldown）构建，判断某个导出是否真的拖进了重代码时，以 rolldown 的结果为准（`chunk-modules.ts` 用的就是 rolldown）。0.46 加了几个单名探针：`/content searchContent`、`/content buildSearchIndex`、`/solar/catalog SOLAR_G`、`/solar/catalog solarCatalogSources`、`/geodesy/gravity GM_DE440`、`/three unitPosition, positionLonLat` 和 `/three EARTH_ATMOSPHERE`。
 
 <a id="perf-baseline"></a>
 
@@ -32,12 +32,35 @@ console.log(median(frames))
 `artifacts/perf/baseline.jsonl` 每行是 `tools/perf/library.ts` 一项的中位耗时和结果哈希。`bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl` 在同一平台上发现哈希不同就失败。耗时只作参考，超过基线 4 倍（`ORBCRAFT_PERF_TOLERANCE`）时打印警告，不判失败。基线只用来记录新的耗时，结果必须与原来相同。刷新步骤如下：
 
 1. 在要记录的提交上运行 `bun run build:lib`。`library.ts` 通过包名读 `dist`，旧构建会测到旧代码。
-2. 运行 `bun tools/perf/refresh-baseline.ts --runs 3`。它在 3 个新进程里各跑一遍 `library.ts`，每项取 3 个中位数的中位数，再打印新旧耗时对照表。
+2. 运行 `bun tools/perf/refresh-baseline.ts --runs 3`。它把 `library.ts` 跑 3 遍，每项取 3 个中位数的中位数，再打印新旧耗时对照表。0.46 起每一遍默认用 `--isolate=rows`，即每项各起一个新进程（见下文）。`--isolate suites` 按组起进程，`--isolate none` 恢复 0.45 的做法，每遍只用一个进程。
 3. 若某次运行缺行、多行、换了平台或哈希与基线不同，脚本列出问题并以 1 退出，不写文件。这时先查结果为什么变了。确属有意的结果变化应单独提交并说明，不能借刷新耗时一并带入。
 4. 全部一致时加 `--write` 重跑，写回同样的 62 行，顺序不变，只更新 `medianMs` 和运行环境字段。
 5. 提交前用 `git diff artifacts/perf/baseline.jsonl` 确认每行只有耗时变了。提交说明写明机器、负载和构建所在的提交。
 
 0.44 按此流程把 0.29 留下的耗时换成了 0.43 代码的耗时（本轮改动的 hydrology 和 sphereGrid 不在这 62 项里）。62 行的哈希均未变。变化大的有：建搜索索引 296 → 92 ms，1000 次查询 114 → 25 ms，时间索引 61 → 12.6 ms，解码 int16 网格 1.0 → 0.15 ms。“五种投影下平移缩放相机”从 1.2 变为 2.3 ms，“从配方重放细分”从 2.8 变为 4.1 ms，这两项的哈希都与基线一致。测量机器是一台负载不稳定的 Windows 机器，耗时只能作同机对照。
+
+<a id="perf-isolate"></a>
+
+### 每项一个进程（0.46）
+
+`library.ts` 的 62 项分在 16 组里，比如 labels、terrain grid、content tooling、regions。同组的项共享惰性构造的样本，例如地形网格和海岸线。一个进程跑完全部 62 项时，前面的项留下的堆、JIT 状态和缓存会影响后面的项，所以同一项在整套里和单独跑时差得不少。
+
+- `bun tools/perf/library.ts --list` 打印每项的 `{row, suite, linked}`。
+- `--suite <组名> [--row <项名>]` 只跑一组或一项。`linked` 组（graph kernel：先 focus 再 draw）的后一项依赖前一项，所以总是整组跑。
+- `--isolate`（即 `--isolate=rows`）由父进程逐项起子进程，`--isolate=suites` 逐组起。父进程收集各子进程的行，按原顺序输出，并像以前一样对照 `--baseline` 判断哈希。子进程超时由 `ORBCRAFT_PERF_CHILD_TIMEOUT` 控制，默认 300000 ms。
+- 耗时：整套一个进程约 9 s，`--isolate=suites` 约 11 s，`--isolate=rows` 约 19 s。三种方式下 62 项的结果哈希都与基线相同。
+
+0.46 在同一台机器上各跑 4 遍。单独跑和在整套里跑，差别大的项如下（ms）：
+
+| 项 | 整套一个进程 | 每项一个进程 |
+| --- | ---: | ---: |
+| 五种投影下平移缩放相机 | 2.04–2.23 | 1.24–1.56 |
+| 从配方重放细分 | 2.55–2.69 | 4.18–4.58 |
+| 解码 40 个区域切片 | 1.32–1.77 | 2.56–2.76 |
+| ByteCache | 22.5–23.1 | 29.6–30.8 |
+| 读流 | 10.9–15.4 | 7.7–8.8 |
+
+有的项单独跑更快，因为没有前面的项留下的垃圾回收压力。有的项单独跑更慢，因为整套里前面的项已经让共享代码预热过了。基线从 0.46 起记录每项一个进程的耗时，与单独复测一项时的条件相同。
 
 ## 导入参考
 
