@@ -9,6 +9,7 @@ import {magmaMaterial} from './magma'
 import {naturalDetail} from './naturalDetail'
 import {discHeader, discNoiseFor, strokeComposite} from './shaders'
 import {GLINT_ALPHA2} from '../glint'
+import {realismHalo, realismHeader, realismLighting} from './realism'
 
 /**
  * The natural disc material: an opt-in program for cover-quality bodies. It lights in linear space with a
@@ -335,69 +336,9 @@ vec4 naturalRings(vec2 p, vec3 light, float depth, float sphereCover, bool front
 }
 `
 
-const naturalMain = (field:boolean, mapped:boolean) => `
-vec3 ocBodyRay(vec3 world,float c,float s){
-  vec3 t=vec3(world.x,uPitch.x*world.y+uPitch.y*world.z,uPitch.x*world.z-uPitch.y*world.y);
-  return vec3(c*t.x+s*t.z,t.y,c*t.z-s*t.x);
-}
-vec3 ocBodyToView(vec3 v, float c, float s) {
-  vec3 q = vec3(c*v.x - s*v.z, v.y, c*v.z + s*v.x);
-  q.yz = vec2(uPitch.x*q.y - uPitch.y*q.z, uPitch.y*q.y + uPitch.x*q.z);
-  return ocView(q);
-}
-vec3 ocReliefNormal(vec3 n, vec3 slope, float c, float s) {
-  return ocBodyToView(normalize(n - clamp(slope - n*dot(slope,n), vec3(-.45), vec3(.45))),c,s);
-}
-void main() {
-  vec2 p = ocDiscPoint();
-  float r = length(p);
-  float px = 1.0 / uDisc.z;
-  float c = cos(uState.y), s = sin(uState.y);
-  // Tidal figure (0.30): intersect the ray with the ellipsoid in the unit-sphere space of its body-fixed matrix.
-  // r and depth then describe that sphere, so coverage, the limb halo and the detail footprint follow the outline.
-  vec3 figureUnit = vec3(0.);
-  if (uTide > .5) {
-    vec3 eu = uFigureInverse * ocBodyRay(ocWorld(ocEye),c,s);
-    float stretch = inversesqrt(dot(eu,eu));
-    eu *= stretch;
-    vec3 ou = uFigureInverse * ocBodyRay(ocWorld(ocNearest),c,s);
-    vec3 closest = ou - eu * dot(ou,eu);
-    r = length(closest);
-    // One screen pixel spans a different distance in the stretched space. A screen step δ (body axes, across the view)
-    // moves r by g·δ with g = F⁻¹·closest/r (F⁻¹ symmetric, closest ⟂ the ray), so the pixel is |g across the view|.
-    vec3 eb = normalize(ocBodyRay(ocWorld(ocEye),c,s));
-    vec3 g = uFigureInverse * (closest / max(r, 1e-6));
-    px = max(length(g - eb * dot(g, eb)), 1e-6) / uDisc.z;
-    figureUnit = closest + eu * sqrt(max(0.,1.-r*r));
-    ocFigureR2 = r*r;
-  }
-  float cover = 1.0 - smoothstep(1.0 - .7*px, 1.0 + .7*px, r);
-  float depth = sqrt(max(0.0, 1.0 - dot(p,p)));
-  if (uTide > .5) depth = sqrt(max(0.0, 1.0 - r*r));
-  vec3 light = uLight;
-  // Camera-space surface point (receiver radii) and its depth along the ray from the closest approach.
-  vec3 at = ocNormal(depth);
-  float depthView = depth;
-  if (uTide > .5) {
-    at = ocBodyToView(uFigure * figureUnit,c,s);
-    ocFigureDir = normalize(at);
-    depthView = dot(at - ocNearest, ocEye);
-  }
-  bool star = ${mapped ? 'false' : 'uEmissive > .5'};
-  float atmosphere = uOptions.x;
-  vec4 color = uOptions.z > .5 ? naturalRings(p, light, depthView, cover, false) : vec4(0.0);
-  vec3 sky = toLinear(saturation(mix(uColor, uAccent, .5), .8));
-
-  if (star && r > .96) {
-    // Corona: a tight inner glow, a streaked middle and a broad faint halo, fading out by two radii.
-    float edge = max(0.0, r - 1.0);
-    vec2 dir = p / max(r, .001);
-    float streaks = .6 + .4 * noise(vec3(dir * 3.2, edge * 1.5 + uState.x * .01));
-    float g = .45 * exp(-edge * 16.0) + .4 * exp(-edge * 4.5) * streaks + .12 * exp(-edge * 1.7);
-    g *= (1.0 - smoothstep(.75, 1.0, edge)) * ocLimb;
-    vec3 glowColor = toDisplay(mix(toLinear(uColor), toLinear(uAccent), exp(-edge * 7.0)) * g * 1.5);
-    color = over(vec4(glowColor, max(glowColor.r, max(glowColor.g, glowColor.b))), color);
-  } else if (!star && atmosphere > 0.0 && r > .96 && r < 1.38) {
+// The illustrative limb halo and lighting of the natural material (0.28–0.48). The physical variant (0.49,
+// ./realism) replaces these two blocks; every other variant keeps them, so its source is the 0.48 source.
+const illustrativeHalo = `  } else if (!star && atmosphere > 0.0 && r > .96 && r < 1.38) {
     // Limb atmosphere: brightest where sunlit, reddened near the terminator, a full ring when backlit.
     float edge = max(0.0, r - 1.0);
     // A real shell is a percent or two of the radius thick; giants show a faint, tight one.
@@ -414,81 +355,8 @@ void main() {
     vec3 halo = toDisplay(airLight * 1.3) * density;
     color = over(vec4(halo, max(halo.r, max(halo.g, halo.b)) * .9), color);
   }
-
-  if (cover > .0) {
-    vec3 view = ocNormal(depth);
-    vec3 world = ocWorld(view);
-    float muView = clamp(dot(view, ocEye), 0.0, 1.0);
-    vec3 n = ocBodyRay(world,c,s);
-    if (uTide > .5) {
-      // Planetocentric direction for maps and material; the figure's normal for lighting.
-      n = normalize(uFigure * figureUnit);
-      view = ocBodyToView(normalize(uFigureInverse * figureUnit),c,s);
-      muView = clamp(dot(view, ocEye), 0.0, 1.0);
-    }
-    if (${mapped ? '' : '!star && '}hasSurfaceImage + hasCloudImage + hasDiscRelief > 0.) {
-      // Image footprints for the colour, cloud and relief samplers from the analytic ray differential: valid in
-      // this branch and across the date line, the poles and the limb. Field warps and cloud parallax reuse it.
-      vec3 ex, ey;
-      // depthView: on a tidal figure under a lens (0.32) the eye distance is measured in view space, not the figure's.
-      ocViewFootprint(view, depthView, ex, ey);
-      ocGlobeDx = ocBodyRay(ocWorld(ex),c,s);
-      ocGlobeDy = ocBodyRay(ocWorld(ey),c,s);
-    }
-    vec3 slope = vec3(0.0);
-    float spec = 0.0, rough = .8, glow = 0.0, water = 0.0, cloud = 0.0;
-    // Use ray distance at this fragment. The centre depth goes to zero at the horizon.
-    float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depthView) : uDisc.z;
-    ndSetFootprint(localScale, depth);
-    vec3 sampleAt = ${field ? 'ocFieldWarp(n)' : 'n'};
-    vec3 cloudAt = ${field ? 'ocFieldCloud(n)' : 'n'};
-    vec3 albedo = ${mapped ? 'uColor' : 'star ? uColor : naturalMaterial(sampleAt, cloudAt, uState.z, slope, spec, rough, glow, water, cloud)'};
-    if (!star) {
-      float observed=ocSurface(sampleAt,albedo,slope,spec,water,glow);
-      // Use the same water/ground mask for colour, specularity and roughness.
-      // A fully observed ocean must not glint at a fictitious coastline under the image.
-      rough = mix(rough, mix(.8, .2, water), observed);
-      cloud *= 1.0-max(observed,hasCloudImage);
-      if (hasDiscRelief > 0.) {
-        // RG8 stores east/north rise over run. Rotate this tangent vector with
-        // the surface, never with the light or the screen-space camera rig.
-        vec2 rise=(discReliefSample(sampleAt).rg*255.-128.)/254.;
-        vec3 east=vec3(sampleAt.z,0.,-sampleAt.x)/max(length(sampleAt.xz),1e-6);
-        slope=east*rise.x+cross(sampleAt,east)*rise.y;
-      }
-      ${field ? 'ocFieldSurface(n, water, albedo, slope, spec, rough);' : ''}
-    }
-${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n      cloud *= 1.0 - .7 * layer.a;')}
-    vec3 lit;
-    ${field ? 'float groundTransmission = ocFGroundTransmission(water);' : ''}
-    if (star) {
-      // Limb-darkened photosphere with granulation, a few spots, and painted strokes as emitted color.
-      float mu = muView;
-      // Granules fade to their mean below about two pixels (and skip the cell search); close up, finer
-      // intergranular lanes and penumbral filaments around the spots appear.
-      float grainUnit = 15.0 * uState.w * ndArc;
-      float grainWeight = ndBand(.7 * grainUnit), granulation = .55;
-      if (grainWeight > 0.0) {
-        vec3 id;
-        vec2 grain = cells(sampleAt * (15.0 * uState.w) + vec3(uState.x * .02), id);
-        float cell = smoothstep(.0, .45 + grainUnit, grain.y - grain.x) * (.85 + .15 * sin(uState.z * .5 + hash(id) * 6.28));
-        granulation = mix(.55, cell, grainWeight);
-      }
-      granulation += .35 * ndNoise(sampleAt * (42.0 * uState.w) + vec3(uState.x * .05), 2.8 * grainUnit);
-      float spotField = ndFbm(sampleAt * (2.6 * uState.w) + vec3(uState.x * .03) + 40.0, 2.6 * uState.w * ndArc, 4);
-      float spots = ndStep(.70, .76, spotField) * (1.0 - smoothstep(.45, .7, abs(n.y)));
-      float penumbra = ndStep(.64, .71, spotField) * (1.0 - spots) * (1.0 - smoothstep(.45, .7, abs(n.y)));
-      float filaments = .5 + ndNoise(sampleAt * (60.0 * uState.w) + 9.0, 60.0 * uState.w * ndArc);
-      granulation -= penumbra * (.5 + .9 * filaments);
-      vec3 photosphere = mix(toLinear(uShadow), mix(toLinear(uColor), toLinear(uAccent), smoothstep(.25, .95, mu)),
-                             smoothstep(.0, .3, mu));
-      float intensity = (1.0 - .58 * (1.0 - mu) - .12 * (1.0 - mu) * (1.0 - mu)) * (.9 + .16 * granulation)
-        * (1.0 - .75 * spots);
-      lit = photosphere * intensity * 2.6;
-      float painted = clamp(length(albedo - uColor) * 3.0, 0.0, 1.0);
-      lit = mix(lit, toLinear(albedo) * 2.0 * intensity, painted * .8) + lavaRamp(glow);
-    }
-    if (!star) {
+`
+const illustrativeLighting = (field: boolean) => `    if (!star) {
       vec3 normal = ocReliefNormal(n,slope,c,s);
       float facing = dot(view, light);
       float wrap = .04 + .10 * atmosphere + (uBiome == 6 ? .08 : uBiome == 1 ? .05 : .0);
@@ -569,7 +437,165 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
       // Crystal seams glow in the accent color; lava (biome or brush) uses the heat ramp.
       lit += uBiome == 7 && glow < .5 ? toLinear(uAccent) * glow * .9 : lavaRamp(glow);
     }
-    ${field ? 'ocFTransmittedLight(n, groundTransmission, lit);' : ''}
+`
+// The illustrative cloud deck and cloud film, also used by the physical variant without a `clouds` layer.
+const illustrativeClouds = (field: boolean) => `      if (cloud > 0.0) {
+        cloudVeil = cloud;
+        float cloudLight = clamp((facing + .12) / 1.12, 0.0, 1.0) * smoothstep(-.12, .05, facing);
+        // Billow relief: the deck's own slope brightens the sides that face the sun.
+        vec3 ct = normalize(n - clamp(ndCloudSlope - n*dot(ndCloudSlope,n), vec3(-.3), vec3(.3)));
+        vec3 cloudNormal = ocBodyToView(ct,c,s);
+        cloudLight *= clamp(1.0 + 1.6 * dot(cloudNormal - view, light), .55, 1.35);
+        // Thick cores are brightest; thin veils take a little of the sky's blue.
+        vec3 cloudColor = toLinear(mix(vec3(.93), mix(uAccent, uColor, .3), .08 + .1 * (1.0 - cloud))) * (sunColor * cloudLight * 1.1 + .02);
+        lit = mix(lit * (1.0 - .3 * cloud), cloudColor, cloud);
+        ${field ? 'groundTransmission *= 1.-cloud;' : ''}
+      }
+      if (hasCloudImage>0.) {
+        vec3 eyeLocal=ocBodyRay(ocWorld(ocEye),c,s);
+        vec3 sunLocal=ocBodyRay(ocWorld(light),c,s);
+        ${field ? 'float transmitted; lit=ocCloudFilmLayer(lit,cloudAt,eyeLocal,sunLocal,transmitted); groundTransmission*=transmitted; cloudVeil=1.-(1.-cloudVeil)*transmitted;' : `if (ocPointLayers > 0.) {float transmitted; lit=ocCloudFilmLayer(lit,cloudAt,eyeLocal,sunLocal,transmitted); cloudVeil=1.-(1.-cloudVeil)*transmitted;}
+        else lit=ocCloudFilm(lit,cloudAt,eyeLocal,sunLocal);`}
+      }
+`
+
+const naturalMain = (field:boolean, mapped:boolean, realism = false) => `
+vec3 ocBodyRay(vec3 world,float c,float s){
+  vec3 t=vec3(world.x,uPitch.x*world.y+uPitch.y*world.z,uPitch.x*world.z-uPitch.y*world.y);
+  return vec3(c*t.x+s*t.z,t.y,c*t.z-s*t.x);
+}
+vec3 ocBodyToView(vec3 v, float c, float s) {
+  vec3 q = vec3(c*v.x - s*v.z, v.y, c*v.z + s*v.x);
+  q.yz = vec2(uPitch.x*q.y - uPitch.y*q.z, uPitch.y*q.y + uPitch.x*q.z);
+  return ocView(q);
+}
+vec3 ocReliefNormal(vec3 n, vec3 slope, float c, float s) {
+  return ocBodyToView(normalize(n - clamp(slope - n*dot(slope,n), vec3(-.45), vec3(.45))),c,s);
+}
+void main() {
+  vec2 p = ocDiscPoint();
+  float r = length(p);
+  float px = 1.0 / uDisc.z;
+  float c = cos(uState.y), s = sin(uState.y);
+  // Tidal figure (0.30): intersect the ray with the ellipsoid in the unit-sphere space of its body-fixed matrix.
+  // r and depth then describe that sphere, so coverage, the limb halo and the detail footprint follow the outline.
+  vec3 figureUnit = vec3(0.);
+  if (uTide > .5) {
+    vec3 eu = uFigureInverse * ocBodyRay(ocWorld(ocEye),c,s);
+    float stretch = inversesqrt(dot(eu,eu));
+    eu *= stretch;
+    vec3 ou = uFigureInverse * ocBodyRay(ocWorld(ocNearest),c,s);
+    vec3 closest = ou - eu * dot(ou,eu);
+    r = length(closest);
+    // One screen pixel spans a different distance in the stretched space. A screen step δ (body axes, across the view)
+    // moves r by g·δ with g = F⁻¹·closest/r (F⁻¹ symmetric, closest ⟂ the ray), so the pixel is |g across the view|.
+    vec3 eb = normalize(ocBodyRay(ocWorld(ocEye),c,s));
+    vec3 g = uFigureInverse * (closest / max(r, 1e-6));
+    px = max(length(g - eb * dot(g, eb)), 1e-6) / uDisc.z;
+    figureUnit = closest + eu * sqrt(max(0.,1.-r*r));
+    ocFigureR2 = r*r;
+  }
+  float cover = 1.0 - smoothstep(1.0 - .7*px, 1.0 + .7*px, r);
+  float depth = sqrt(max(0.0, 1.0 - dot(p,p)));
+  if (uTide > .5) depth = sqrt(max(0.0, 1.0 - r*r));
+  vec3 light = uLight;
+  // Camera-space surface point (receiver radii) and its depth along the ray from the closest approach.
+  vec3 at = ocNormal(depth);
+  float depthView = depth;
+  if (uTide > .5) {
+    at = ocBodyToView(uFigure * figureUnit,c,s);
+    ocFigureDir = normalize(at);
+    depthView = dot(at - ocNearest, ocEye);
+  }
+  bool star = ${mapped ? 'false' : 'uEmissive > .5'};
+  float atmosphere = uOptions.x;
+  vec4 color = uOptions.z > .5 ? naturalRings(p, light, depthView, cover, false) : vec4(0.0);
+  vec3 sky = toLinear(saturation(mix(uColor, uAccent, .5), .8));
+
+  if (star && r > .96) {
+    // Corona: a tight inner glow, a streaked middle and a broad faint halo, fading out by two radii.
+    float edge = max(0.0, r - 1.0);
+    vec2 dir = p / max(r, .001);
+    float streaks = .6 + .4 * noise(vec3(dir * 3.2, edge * 1.5 + uState.x * .01));
+    float g = .45 * exp(-edge * 16.0) + .4 * exp(-edge * 4.5) * streaks + .12 * exp(-edge * 1.7);
+    g *= (1.0 - smoothstep(.75, 1.0, edge)) * ocLimb;
+    vec3 glowColor = toDisplay(mix(toLinear(uColor), toLinear(uAccent), exp(-edge * 7.0)) * g * 1.5);
+    color = over(vec4(glowColor, max(glowColor.r, max(glowColor.g, glowColor.b))), color);
+${realism ? realismHalo : illustrativeHalo}
+  if (cover > .0) {
+    vec3 view = ocNormal(depth);
+    vec3 world = ocWorld(view);
+    float muView = clamp(dot(view, ocEye), 0.0, 1.0);
+    vec3 n = ocBodyRay(world,c,s);
+    if (uTide > .5) {
+      // Planetocentric direction for maps and material; the figure's normal for lighting.
+      n = normalize(uFigure * figureUnit);
+      view = ocBodyToView(normalize(uFigureInverse * figureUnit),c,s);
+      muView = clamp(dot(view, ocEye), 0.0, 1.0);
+    }
+    if (${mapped ? '' : '!star && '}hasSurfaceImage + hasCloudImage + hasDiscRelief${realism ? ' + ocRealism.z' : ''} > 0.) {
+      // Image footprints for the colour, cloud and relief samplers from the analytic ray differential: valid in
+      // this branch and across the date line, the poles and the limb. Field warps and cloud parallax reuse it.
+      vec3 ex, ey;
+      // depthView: on a tidal figure under a lens (0.32) the eye distance is measured in view space, not the figure's.
+      ocViewFootprint(view, depthView, ex, ey);
+      ocGlobeDx = ocBodyRay(ocWorld(ex),c,s);
+      ocGlobeDy = ocBodyRay(ocWorld(ey),c,s);
+    }
+    vec3 slope = vec3(0.0);
+    float spec = 0.0, rough = .8, glow = 0.0, water = 0.0, cloud = 0.0;
+    // Use ray distance at this fragment. The centre depth goes to zero at the horizon.
+    float localScale = uLens.z>0. ? uLens.z / max(.00001,ocAlong-depthView) : uDisc.z;
+    ndSetFootprint(localScale, depth);
+    vec3 sampleAt = ${field ? 'ocFieldWarp(n)' : 'n'};
+    vec3 cloudAt = ${field ? 'ocFieldCloud(n)' : 'n'};
+    vec3 albedo = ${mapped ? 'uColor' : 'star ? uColor : naturalMaterial(sampleAt, cloudAt, uState.z, slope, spec, rough, glow, water, cloud)'};
+    if (!star) {
+      float observed=ocSurface(sampleAt,albedo,slope,spec,water,glow);
+      // Use the same water/ground mask for colour, specularity and roughness.
+      // A fully observed ocean must not glint at a fictitious coastline under the image.
+      rough = mix(rough, mix(.8, .2, water), observed);
+      cloud *= 1.0-max(observed,hasCloudImage);
+      if (hasDiscRelief > 0.) {
+        // RG8 stores east/north rise over run. Rotate this tangent vector with
+        // the surface, never with the light or the screen-space camera rig.
+        vec2 rise=(discReliefSample(sampleAt).rg*255.-128.)/254.;
+        vec3 east=vec3(sampleAt.z,0.,-sampleAt.x)/max(length(sampleAt.xz),1e-6);
+        slope=east*rise.x+cross(sampleAt,east)*rise.y;
+      }
+      ${field ? 'ocFieldSurface(n, water, albedo, slope, spec, rough);' : ''}
+    }
+${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n      cloud *= 1.0 - .7 * layer.a;')}
+    vec3 lit;
+    ${field ? 'float groundTransmission = ocFGroundTransmission(water);' : ''}
+    if (star) {
+      // Limb-darkened photosphere with granulation, a few spots, and painted strokes as emitted color.
+      float mu = muView;
+      // Granules fade to their mean below about two pixels (and skip the cell search); close up, finer
+      // intergranular lanes and penumbral filaments around the spots appear.
+      float grainUnit = 15.0 * uState.w * ndArc;
+      float grainWeight = ndBand(.7 * grainUnit), granulation = .55;
+      if (grainWeight > 0.0) {
+        vec3 id;
+        vec2 grain = cells(sampleAt * (15.0 * uState.w) + vec3(uState.x * .02), id);
+        float cell = smoothstep(.0, .45 + grainUnit, grain.y - grain.x) * (.85 + .15 * sin(uState.z * .5 + hash(id) * 6.28));
+        granulation = mix(.55, cell, grainWeight);
+      }
+      granulation += .35 * ndNoise(sampleAt * (42.0 * uState.w) + vec3(uState.x * .05), 2.8 * grainUnit);
+      float spotField = ndFbm(sampleAt * (2.6 * uState.w) + vec3(uState.x * .03) + 40.0, 2.6 * uState.w * ndArc, 4);
+      float spots = ndStep(.70, .76, spotField) * (1.0 - smoothstep(.45, .7, abs(n.y)));
+      float penumbra = ndStep(.64, .71, spotField) * (1.0 - spots) * (1.0 - smoothstep(.45, .7, abs(n.y)));
+      float filaments = .5 + ndNoise(sampleAt * (60.0 * uState.w) + 9.0, 60.0 * uState.w * ndArc);
+      granulation -= penumbra * (.5 + .9 * filaments);
+      vec3 photosphere = mix(toLinear(uShadow), mix(toLinear(uColor), toLinear(uAccent), smoothstep(.25, .95, mu)),
+                             smoothstep(.0, .3, mu));
+      float intensity = (1.0 - .58 * (1.0 - mu) - .12 * (1.0 - mu) * (1.0 - mu)) * (.9 + .16 * granulation)
+        * (1.0 - .75 * spots);
+      lit = photosphere * intensity * 2.6;
+      float painted = clamp(length(albedo - uColor) * 3.0, 0.0, 1.0);
+      lit = mix(lit, toLinear(albedo) * 2.0 * intensity, painted * .8) + lavaRamp(glow);
+    }
+${realism ? realismLighting(field, illustrativeClouds(field)) : illustrativeLighting(field)}    ${field ? 'ocFTransmittedLight(n, groundTransmission, lit);' : ''}
     color = over(vec4(toDisplay(lit) * cover, cover), color);
   }
 
@@ -578,12 +604,12 @@ ${strokeComposite.replace('water *= 1.0 - layer.a;', 'water *= 1.0 - layer.a;\n 
 }
 `
 
-const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string) =>
-  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\nuniform mat3 uFigure, uFigureInverse;\nuniform float uTide;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped)
+const litFragment = (strokes: boolean, field: boolean, mapped: boolean, waterMask: boolean, ground: string, realism = false) =>
+  discHeader(strokes, 'uniform float uEmissive;\nuniform vec2 uPitch;\nuniform mat3 uFigure, uFigureInverse;\nuniform float uTide;\n') + discNoiseFor(waterMask) + cloudImageGLSL + eclipseGLSL + pointLightGLSL + globeSampler('discRelief') + (realism ? realismHeader : '') + naturalDetail + naturalLibrary(ground) + (field ? forceFieldShader : '') + naturalMain(field,mapped,realism)
 
 /** Full material or the opaque image path. Neither includes the preview's material code. */
-export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false) =>
-  litFragment(strokes, field, mapped, waterMask, mapped ? '' : naturalGround)
+export const naturalFragment = (strokes: boolean, field = false, mapped = false, waterMask = false, realism = false) =>
+  litFragment(strokes, field, mapped, waterMask, mapped ? '' : naturalGround, realism)
 
 /** A single interim program per stroke mode. Same illumination, map coordinates and pen as the final view. */
 export const naturalPreviewFragment = (strokes: boolean, field = false) =>
