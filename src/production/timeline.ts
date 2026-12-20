@@ -1,5 +1,6 @@
 import type {Recipe, Shot} from './recipe'
 import type {ProductionRegistry} from './plugins'
+import {rigShot} from './camera'
 
 /** Fraction of the clip. Longitudes are unwrapped, so 0 to 360 is a full eastward orbit. */
 export interface CameraKey extends Shot {
@@ -37,8 +38,13 @@ export function pathShot(r: Recipe, frame: number, count: number): Shot {
   return {longitude:a.longitude+(b.longitude-a.longitude)*s, latitude:a.latitude+(b.latitude-a.latitude)*s, fill:a.fill+(b.fill-a.fill)*s}
 }
 
-/** Camera id for a recipe: an explicit `camera`, else `path` when keyframes exist, else `turntable`. */
-export function cameraOf(r: Recipe) {return r.camera ?? (r.path ? 'path' : 'turntable')}
+/** Built-in `rig` camera: the recipe's camera rig at the frame's time; turntable without a rig. */
+export function rigFrameShot(r: Recipe, frame: number, count: number): Shot {
+  return r.rig ? rigShot(r.rig, frame/r.fps) : turntableShot(r,frame,count)
+}
+
+/** Camera id for a recipe: an explicit `camera`, else `rig`, else `path` when keyframes exist, else `turntable`. */
+export function cameraOf(r: Recipe) {return r.camera ?? (r.rig ? 'rig' : r.path ? 'path' : 'turntable')}
 
 /**
  * Shot for one frame. Built-in cameras need no registry; other ids resolve through `plugins`
@@ -49,8 +55,8 @@ export function shotAt(r: Recipe, frame: number, plugins?: ProductionRegistry): 
   if (!Number.isInteger(frame) || frame < 0 || frame >= count) throw RangeError('Frame outside timeline')
   const id = cameraOf(r)
   const custom = plugins?.get('camera',id)
-  if (!custom && id !== 'path' && id !== 'turntable') throw Error('Unknown camera: '+id)
-  const shot = custom ? custom.shot(r,frame,count) : id === 'path' ? pathShot(r,frame,count) : turntableShot(r,frame,count)
+  if (!custom && id !== 'path' && id !== 'turntable' && id !== 'rig') throw Error('Unknown camera: '+id)
+  const shot = custom ? custom.shot(r,frame,count) : id === 'path' ? pathShot(r,frame,count) : id === 'rig' ? rigFrameShot(r,frame,count) : turntableShot(r,frame,count)
   if (![shot.longitude,shot.latitude,shot.fill].every(Number.isFinite) || Math.abs(shot.latitude) > 90 || shot.fill < .05 || shot.fill > 1)
     throw RangeError('Invalid camera shot at frame '+frame)
   return shot

@@ -1,4 +1,5 @@
 import {validatePath, type CameraKey} from './timeline'
+import {rigSeconds, validateRig, type CameraRig} from './camera'
 import type {WorldProject} from '../editor/project'
 import type {TerrainBrush} from '../editor/brush'
 
@@ -15,7 +16,12 @@ export interface Shot {
 }
 export interface Recipe extends Shot {
   path?: readonly CameraKey[]
-  /** Registered camera id; defaults to `path` with keyframes, else `turntable`. */
+  /**
+   * Camera rig: orbit, fly-to, follow and hold segments with easing (see `camera.ts`). Without explicit `seconds`
+   * the clip lasts as long as the rig; a longer clip holds the last shot, a shorter one ends early.
+   */
+  rig?: CameraRig
+  /** Registered camera id; defaults to `rig` with a rig, `path` with keyframes, else `turntable`. */
   camera?: string
   /** Registered terrain source id; omitted means the kernel's illustrative value noise. */
   source?: string
@@ -40,13 +46,18 @@ export const defaults: Readonly<Recipe> = Object.freeze({
   palette: 'archipelago', background: 'space', longitude: 20, latitude: 18, fill: .82,
   turns: 1, width: 1280, height: 720, fps: 30, seconds: 8,
 })
-const optional = ['path','camera','source']
+const optional = ['path','camera','source','rig']
 const id = /^[a-z][a-z0-9_-]{0,63}$/
 export function recipe(input: Partial<Recipe> = {}): Recipe {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected a production recipe')
   for (const key of Object.keys(input)) if (!optional.includes(key) && !Object.hasOwn(defaults, key)) throw Error('Unknown recipe field: ' + key)
   const r = {...defaults, ...input}
   if (r.path !== undefined) r.path = validatePath(r.path)
+  if (r.rig !== undefined) {
+    if (r.path !== undefined) throw Error('Choose path keyframes or a camera rig')
+    r.rig = validateRig(r.rig)
+    if (input.seconds === undefined) r.seconds = Math.min(300, rigSeconds(r.rig))
+  }
   const range = (key: keyof Recipe, min: number, max: number, integer = false) => {
     const v = r[key]
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) throw RangeError('Invalid ' + key)

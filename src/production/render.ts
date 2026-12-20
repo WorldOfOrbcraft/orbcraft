@@ -2,6 +2,7 @@ import {compiler} from '../native/compute'
 import binary from '../native/rasterBinary'
 import type {Production} from './scene'
 import {shotAt} from './timeline'
+import {rigConstantFill} from './camera'
 
 interface RasterModule extends WebAssembly.Exports {
   memory: WebAssembly.Memory
@@ -16,8 +17,8 @@ const instantiate = compiler<RasterModule>(binary)
 
 /** One renderer per clip. Scratch buffers stay private; render() always returns an owned frame. */
 export function createRenderer(scene: Production, width = scene.settings.width, height = scene.settings.height) {
-  const keys = scene.settings.path
-  return makeRenderer(scene,width,height,!keys || keys.every(key => key.fill === keys[0].fill))
+  const keys = scene.settings.path, rig = scene.settings.rig
+  return makeRenderer(scene,width,height,rig ? rigConstantFill(rig) : !keys || keys.every(key => key.fill === keys[0].fill))
 }
 
 function makeRenderer(scene: Production, width: number, height: number, cacheSky: boolean) {

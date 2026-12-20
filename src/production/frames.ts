@@ -24,6 +24,11 @@ export interface FrameOptions {
   encode?: 'png'
   /** Cancel pending frame requests and stop background workers. */
   signal?: AbortSignal
+  /**
+   * Render only these distinct frame indices of the clip, in this order, for incremental re-renders. Each must be in
+   * [0, count). Default: every frame in order.
+   */
+  frames?: readonly number[]
 }
 export interface RenderedFrame {
   index: number
@@ -38,7 +43,7 @@ export interface RenderedFrame {
 export function canThread(scene: Production) {
   const plugins = scene.plugins
   if (!plugins || plugins === builtinPlugins) return true
-  const camera = scene.settings.camera ?? (scene.settings.path ? 'path' : 'turntable')
+  const camera = scene.settings.camera ?? (scene.settings.rig ? 'rig' : scene.settings.path ? 'path' : 'turntable')
   return plugins.get('camera',camera) === builtinPlugins.get('camera',camera)
 }
 
@@ -59,6 +64,11 @@ export async function* renderFrames(scene: Production, count: number, options: F
   signal?.throwIfAborted()
   if (!Number.isSafeInteger(count)) throw new RangeError('Frame count must be a safe integer')
   if (count <= 0) return
+  const order = options.frames
+  if (order !== undefined && (!Array.isArray(order) || new Set(order).size !== order.length ||
+      order.some(i => !Number.isSafeInteger(i) || i < 0 || i >= count))) throw new RangeError('frames must be distinct indices below count')
+  const total = order ? order.length : count, frameAt = (p: number) => order ? order[p] : p
+  if (!total) return
   for (const key of ['threads', 'depth', 'buffers'] as const) {
     const value = options[key]
     if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(key + ' must be a non-negative integer')
@@ -66,7 +76,7 @@ export async function* renderFrames(scene: Production, count: number, options: F
   const width = options.width ?? scene.settings.width, height = options.height ?? scene.settings.height
   const size = width*height*4
   const requested = options.threads ?? Math.min(8, Math.max(1, availableParallelism()-1))
-  const threads = canThread(scene) ? Math.min(requested, count) : 0
+  const threads = canThread(scene) ? Math.min(requested, total) : 0
   const manual = options.manualRelease ?? false
   let wake: (() => void) | undefined
   const notify = () => { const pending = wake; wake = undefined; pending?.() }
@@ -77,7 +87,8 @@ export async function* renderFrames(scene: Production, count: number, options: F
     const free: Uint8ClampedArray[] = []
     let allocated = 0, stopped = false
     try {
-      for (let i = 0; i < count; i++) {
+      for (let p = 0; p < total; p++) {
+        const i = frameAt(p)
         signal?.throwIfAborted()
         while (!free.length && allocated >= limit) await wait()
         signal?.throwIfAborted()
@@ -109,7 +120,7 @@ export async function* renderFrames(scene: Production, count: number, options: F
   const {plugins: _, ...portable} = scene
   const workers: Worker[] = []
   const depth = Math.max(1, options.depth ?? 2)
-  const free: ArrayBuffer[] = Array.from({length: Math.min(count, threads*depth+2)}, () => new ArrayBuffer(size))
+  const free: ArrayBuffer[] = Array.from({length: Math.min(total, threads*depth+2)}, () => new ArrayBuffer(size))
   const done = new Map<number, {buffer: ArrayBuffer, bytes?: Uint8Array}>()
   let next = 0, failure: unknown, stopped = false
   const pending = new Map<Worker, number>()
@@ -125,10 +136,10 @@ export async function* renderFrames(scene: Production, count: number, options: F
   const abort = () => { void stop().catch(() => {}) }
   const dispatch = (worker: Worker) => {
     if (stopped || signal?.aborted || failure) return
-    while (next < count && free.length && pending.get(worker)! < depth) {
+    while (next < total && free.length && pending.get(worker)! < depth) {
       const buffer = free.pop()!
       pending.set(worker, pending.get(worker)!+1)
-      worker.postMessage({frame: next++, buffer},[buffer])
+      worker.postMessage({frame: frameAt(next++), buffer},[buffer])
     }
   }
   signal?.addEventListener('abort', abort, {once: true})
@@ -151,7 +162,8 @@ export async function* renderFrames(scene: Production, count: number, options: F
       })
     }
     workers.forEach(dispatch)
-    for (let i = 0; i < count; i++) {
+    for (let p = 0; p < total; p++) {
+      const i = frameAt(p)
       signal?.throwIfAborted()
       while (!done.has(i)) {
         if (failure) throw failure
