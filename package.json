@@ -757,6 +757,34 @@
       "types": "./tools/packs/bundle-notices.d.mts",
       "import": "./tools/packs/bundle-notices.mjs"
     },
+    "./production/run": {
+      "types": "./dist/types/production/run.d.ts",
+      "import": "./dist/production-run.js"
+    },
+    "./production/sequence": {
+      "types": "./dist/types/production/sequence.d.ts",
+      "import": "./dist/production-sequence.js"
+    },
+    "./production/poster": {
+      "types": "./dist/types/production/poster.d.ts",
+      "import": "./dist/production-poster.js"
+    },
+    "./production/print": {
+      "types": "./dist/types/production/print.d.ts",
+      "import": "./dist/production-print.js"
+    },
+    "./production/snapshot": {
+      "types": "./dist/types/production/snapshot.d.ts",
+      "import": "./dist/production-snapshot.js"
+    },
+    "./production/gltf-displacement": {
+      "types": "./dist/types/production/gltfDisplacement.d.ts",
+      "import": "./dist/production-gltf-displacement.js"
+    },
+    "./production/recipe-video": {
+      "types": "./dist/types/production/recipeVideo.d.ts",
+      "import": "./dist/production-recipe-video.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

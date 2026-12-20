@@ -13,7 +13,7 @@ import {AgentFault, fields, record, type ExportOptions, type AgentData, type Age
 const agentDefaults = {segments: 64, width: 512, height: 512} as const
 const editFields = ['longitude','latitude','radiusM','strengthM','mode','targetM']
 const keyFields = ['at','longitude','latitude','fill','easing']
-const recipeFields = ['path','camera','source','edits','seed','radiusM','seaLevelM','exaggeration','segments','palette',
+const recipeFields = ['path','rig','camera','source','edits','seed','radiusM','seaLevelM','exaggeration','segments','palette',
   'background','turns','width','height','fps','seconds','longitude','latitude','fill']
 type BinaryFormat = Exclude<PlanetFormat, 'unity' | 'unreal' | 'webm' | 'mp4' | typeof modelAssetFormats[number]>
 const PREVIEW = 256
@@ -52,8 +52,11 @@ function validate(scene: AgentData): Recipe {
     if (r.source !== undefined) builtinPlugins.require('source', r.source)
     if (r.camera !== undefined) builtinPlugins.require('camera', r.camera)
   } catch (error) { invalid(error) }
-  const camera = r.camera ?? (r.path ? 'path' : 'turntable')
+  const camera = r.camera ?? (r.rig ? 'rig' : r.path ? 'path' : 'turntable')
   if (r.path && camera !== 'path') throw new AgentFault('invalid_input', 'path is unused by camera ' + camera)
+  if (r.rig && camera !== 'rig') throw new AgentFault('invalid_input', 'rig is unused by camera ' + camera)
+  if (camera === 'rig' && !r.rig) throw new AgentFault('invalid_input', 'camera rig needs a rig')
+  if (r.rig && scene.turns !== undefined) throw new AgentFault('invalid_input', 'turns is unused by camera rig')
   if (camera === 'path' && !r.path) throw new AgentFault('invalid_input', 'camera path needs path keyframes')
   if (r.path && scene.turns !== undefined) throw new AgentFault('invalid_input', 'turns is unused by camera path')
   return r
@@ -62,8 +65,14 @@ function validate(scene: AgentData): Recipe {
 /** The normalized recipe as JSON: complete, so it replays without the agent defaults. */
 function json(r: Recipe): AgentData {
   const scene: AgentData = {...r}
-  if (r.path) delete scene.turns // A default turn count would be rejected as an unused field on replay.
+  if (r.path || r.rig) delete scene.turns // A default turn count would be rejected as an unused field on replay.
   return scene
+}
+
+/** Validate a planet scene for a run recipe: the normalized replayable scene and its recipe. */
+export function planetRecipe(scene: AgentData): {scene: AgentData; recipe: Recipe} {
+  const r = validate(scene)
+  return {scene: json(r), recipe: r}
 }
 
 function build(r: Recipe, key: string): PlanetGeometry {
