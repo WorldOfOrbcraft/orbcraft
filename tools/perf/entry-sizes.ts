@@ -373,6 +373,14 @@ const probes: Probe[] = [
   ['/view/navigation ZOOM_MIN, ZOOM_MAX', './view/navigation', ['ZOOM_MIN', 'ZOOM_MAX']],
   ['/view/navigation screenPoint', './view/navigation', ['screenPoint']],
   ['/view preloadKernels', './view', ['preloadKernels']],
+  // 0.46.0: querying a prebuilt index against building one; constants and small helpers whose modules ran code at load.
+  ['/content searchContent', './content', ['searchContent']],
+  ['/content buildSearchIndex', './content', ['buildSearchIndex']],
+  ['/solar/catalog SOLAR_G', './solar/catalog', ['SOLAR_G']],
+  ['/solar/catalog solarCatalogSources', './solar/catalog', ['solarCatalogSources']],
+  ['/geodesy/gravity GM_DE440', './geodesy/gravity', ['GM_DE440']],
+  ['/three unitPosition, positionLonLat', './three', ['unitPosition', 'positionLonLat']],
+  ['/three EARTH_ATMOSPHERE', './three', ['EARTH_ATMOSPHERE']],
 ]
 /** The frames of the core five, from `.`, and of the catalogue, from `/projections`. */
 const CORE_FRAMES = ['equalEarthFrame', 'mercatorFrame', 'orthographicFrame', 'equirectangularFrame', 'naturalEarthFrame']

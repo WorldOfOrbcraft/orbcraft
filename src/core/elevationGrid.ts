@@ -79,7 +79,9 @@ export function unpackBitmask(bytes: Uint8Array, width: number, height: number, 
   return cells
 }
 
-const littleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
+const littleEndian = /* @__PURE__ */ isLittleEndian()
+// 0.46: a function called once, so that a bundler can drop the test with the code that reads it.
+function isLittleEndian() {return new Uint8Array(new Uint32Array([1]).buffer)[0] === 1}
 let wordTable: {on: number, off: number, words: Uint32Array} | undefined
 /** Two little-endian words per source byte: cells 0..3 and 4..7, MSB first. 2 KiB, kept for the last on/off pair. */
 function bitWords(on: number, off: number): Uint32Array {

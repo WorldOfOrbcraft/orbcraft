@@ -54,8 +54,8 @@ export interface AtmosphereScattering {
 }
 
 /** Earth, clear sky: Bruneton & Neyret 2008. The top is at 7.5 Rayleigh scale heights (density 5.5 × 10⁻⁴). */
-export const EARTH_ATMOSPHERE: AtmosphereScattering = Object.freeze({
-  rayleigh: Object.freeze([5.8e-6, 13.5e-6, 33.1e-6]) as unknown as readonly [number, number, number],
+export const EARTH_ATMOSPHERE: AtmosphereScattering = /* @__PURE__ */ Object.freeze({
+  rayleigh: /* @__PURE__ */ Object.freeze([5.8e-6, 13.5e-6, 33.1e-6]) as unknown as readonly [number, number, number],
   rayleighHeightM: 8000,
   mie: 20e-6,
   mieExtinction: 1 / .9,
@@ -70,13 +70,17 @@ export const EARTH_ATMOSPHERE: AtmosphereScattering = Object.freeze({
  * reference implementation; Hillaire 2020, "A scalable and production ready sky and atmosphere rendering technique",
  * EGSR). Same Rayleigh and Mie layers as `EARTH_ATMOSPHERE`.
  */
-export const EARTH_ATMOSPHERE_FULL: AtmosphereScattering = Object.freeze({
-  ...EARTH_ATMOSPHERE,
-  ozone: Object.freeze([.650e-6, 1.881e-6, .085e-6]) as unknown as readonly [number, number, number],
-  ozoneLayer: Object.freeze({peakM: 25000, halfWidthM: 15000}),
-  multipleScattering: true,
-  groundAlbedo: .1,
-})
+export const EARTH_ATMOSPHERE_FULL: AtmosphereScattering = /* @__PURE__ */ fullAtmosphere()
+// 0.46: a function called once, so that a bundler can drop the object (and its spread) when nothing uses it.
+function fullAtmosphere(): AtmosphereScattering {
+  return Object.freeze({
+    ...EARTH_ATMOSPHERE,
+    ozone: /* @__PURE__ */ Object.freeze([.650e-6, 1.881e-6, .085e-6]) as unknown as readonly [number, number, number],
+    ozoneLayer: /* @__PURE__ */ Object.freeze({peakM: 25000, halfWidthM: 15000}),
+    multipleScattering: true,
+    groundAlbedo: .1,
+  })
+}
 
 /** Throws a RangeError unless every parameter is finite and in range. */
 export function checkAtmosphere(air: AtmosphereScattering, radiusM: number) {
@@ -114,6 +118,10 @@ export function atmosphereUniforms(air: AtmosphereScattering, radiusM: number) {
   }
 }
 
+// 0.46: made on first use, so that importing a constant of this module does not run (and bundle) the kernel.
+let made: ReturnType<typeof atmosphereKernel> | undefined
+const kernel = () => made ??= atmosphereKernel()
+
 /**
  * Column density along a ray, in units of (sea-level density × scale height): Ch(x, χ)·exp(−h) for a ray from height
  * h (scale heights) above a sphere of radius X (scale heights) at zenith cosine `cosZ`. Above the horizon it uses
@@ -125,8 +133,7 @@ export function atmosphereUniforms(air: AtmosphereScattering, radiusM: number) {
  * there less the column of the reversed ray (the planet's soft shadow). Same expression as the GLSL `ocChapman`;
  * the unit test bounds its error against numerical integration.
  */
-const kernel = atmosphereKernel()
-export const chapman = kernel.chapman
+export const chapman: ReturnType<typeof atmosphereKernel>['chapman'] = (...args) => kernel().chapman(...args)
 
 /** Columns (sun zenith cosine) and rows (height) of `atmosphereTable`. */
 export const ATMOSPHERE_TABLE_SIZE = [64, 32] as const
@@ -314,7 +321,7 @@ export function atmosphereTable(air: AtmosphereScattering, radiusM: number): {wi
   let data = tables.get(key)
   if (data) return {width, height, data}
   const start = performance.now()
-  data = kernel.build(tableInput(air, radiusM))
+  data = kernel().build(tableInput(air, radiusM))
   atmosphereTableSeconds = (performance.now() - start) / 1000
   remember(key, data)
   return {width, height, data}
@@ -384,7 +391,10 @@ onmessage = event => {const start = performance.now(), data = kernel.build(event
  * `OC_AIR_SUN_VISIBLE(p)`, the unobscured fraction of the solar disc seen from p (default 1; a host with
  * `eclipseGLSL` passes `ocVisibility`, so the air inside a caster's umbra and penumbra loses its sunlight).
  */
-export const atmosphereScatteringGLSL = `
+export const atmosphereScatteringGLSL = /* @__PURE__ */ atmosphereScatteringSource()
+// 0.46: a function called once, so that a bundler can drop the text when nothing uses it.
+function atmosphereScatteringSource() {
+  return `
 uniform vec4 ocAir, ocAirOzone, ocAirLayer;
 uniform vec3 ocAirRayleigh, ocAirMie, ocAirSun;
 uniform sampler2D ocAirTable;
@@ -538,3 +548,4 @@ vec3 ocAirScatter(vec3 o, vec3 d, float t0, float t1, int steps, out vec3 transm
   return 3.14159265 * sum;
 }
 `
+}

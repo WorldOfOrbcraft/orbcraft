@@ -5,7 +5,10 @@ import {globeSampler} from './globeSampler'
 // reference radius) and the luminance-to-opacity transfer are illustrative.
 // Never turn a brightness composite into an elevation or a weather reading.
 export const CLOUD_HEIGHT_RATIO = .0013
-export const cloudImageGLSL = `
+export const cloudImageGLSL = /* @__PURE__ */ cloudImageSource()
+// 0.46: a function called once, so that a bundler can drop the text when nothing uses it.
+function cloudImageSource() {
+  return `
 ${globeSampler('cloudImage')}
 vec3 ocCloudRay(vec3 n, vec3 ray) {
   // Intersection with a concentric shell, using the stable positive root.
@@ -37,3 +40,4 @@ vec3 ocCloudFilm(vec3 ground, vec3 n, vec3 eye, vec3 sun) {
   return ocCloudFilmLayer(ground,n,eye,sun,transmission);
 }
 `
+}
