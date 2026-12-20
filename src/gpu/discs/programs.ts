@@ -5,11 +5,12 @@ import {createProgramGate, type ProgramSources} from '../programGate'
 import {naturalFragment, naturalPreviewFragment} from './natural'
 import {discFragment, discVertex} from './shaders'
 import {discUnits} from './textureUnits'
+import {realismUniformNames} from './realism'
 
 export const discUniformNames = [
   ...eclipseUniformNames, ...pointLightUniformNames, 'ocRingBands', 'ocRingRange', 'surfaceImage', 'hasSurfaceImage', 'surfaceWater', 'cloudImage', 'hasCloudImage', 'discRelief', 'hasDiscRelief', 'uLens', 'uSphere', 'uAxes', 'uDisc', 'uFracture', 'uFractureEnds', 'uFigure', 'uFigureInverse', 'uTide', 'uPitch', 'uState', 'uColor', 'uAccent', 'uShadow', 'uLight',
   'uOptions', 'uBiome', 'uStrokeCount', 'uStrokeShape[0]', 'uStrokeColor[0]', 'uStrokeMode[0]',
-  'uStrokeBaked', 'uBakeLayer', 'uBakeMaterial', 'uBakeSlope', 'uSlopeCode', 'uEmissive',
+  'uStrokeBaked', 'uBakeLayer', 'uBakeMaterial', 'uBakeSlope', 'uSlopeCode', 'uEmissive', ...realismUniformNames,
 ] as const
 
 export interface DiscProgram {
@@ -19,11 +20,13 @@ export interface DiscProgram {
 
 /** Program variants: bit 0 adds strokes, bit 1 selects natural shading, bit 2 adds a force field, bit 3 omits ground hidden by an opaque map,
  * bit 4 reads open water from an explicit mask (docs/disc-water-mask.md).
- * The high bits hold biome + 1 for a specialised procedural program, zero for a shared one. */
+ * Bits 5 to 8 hold biome + 1 for a specialised procedural program, zero for a shared one.
+ * Bit 9 (512, 0.49) selects the physical variant of the natural material (docs/guides/realism.md). */
+export const REALISM_VARIANT = 512
 function variantSources(variant: number): ProgramSources {
   const strokes = Boolean(variant & 1), water = Boolean(variant & 16)
-  let fragment = variant & 2 ? naturalFragment(strokes, Boolean(variant & 4), Boolean(variant & 8), water) : discFragment(strokes, water)
-  const biome = (variant >>> 5) - 1
+  let fragment = variant & 2 ? naturalFragment(strokes, Boolean(variant & 4), Boolean(variant & 8), water, Boolean(variant & REALISM_VARIANT)) : discFragment(strokes, water)
+  const biome = ((variant >>> 5) & 15) - 1
   if (biome >= 0) {
     // Fold material predicates only. The loop limits still need a uniform dependency
     // to keep large cellular searches rolled on ANGLE (see ndLimit and cells).
@@ -168,7 +171,7 @@ export function canDrawMaterial(wanted: number, choice: MaterialChoice) {
 /** Keep the requested layers on a fallback when available. A host can require a field-capable program. */
 export function programFor(programs: DiscPrograms, wanted: number, specialization: number, requireFields: boolean): MaterialChoice {
   // In a mapped-only viewer, the ordinary map already occupies the initial slot.
-  if ((programs.preview & 8) && !(wanted & 16)) return {variant: programs.preview, compiled: programs.get(0)}
+  if ((programs.preview & 8) && !(wanted & (16 | REALISM_VARIANT))) return {variant: programs.preview, compiled: programs.get(0)}
   // Compile the force-aware version from first use. Its disabled clock costs no grid or texture.
   wanted |= programs.preview
   // Mapped surfaces share a short shader. Its fallback still needs the right procedural material.
@@ -176,6 +179,12 @@ export function programFor(programs: DiscPrograms, wanted: number, specializatio
   let compiled = programs.get(key)
   if (compiled === false && key !== wanted) return programFor(programs, wanted, 0, requireFields)
   if (compiled) return {variant: wanted, compiled}
+  if (wanted & REALISM_VARIANT) {
+    // Until the physical program links (or if it cannot), draw the natural material; never wait for it.
+    const plain = wanted & ~REALISM_VARIANT
+    const existing = compiled === undefined && programs.peek(key & ~REALISM_VARIANT)
+    return existing ? {variant: plain, compiled: existing} : programFor(programs, plain, specialization, requireFields)
+  }
   if (wanted & 16) {
     // Until the mask program links, keep drawing with the colour rule; never wait for it.
     const plain = wanted & ~16
