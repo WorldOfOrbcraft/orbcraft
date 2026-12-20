@@ -3,6 +3,7 @@ import {visitProjectedPixels, visitProjectedRows, type RasterProjectionCache, ty
 import {timeSlicer, type SliceOptions} from '../data/slices'
 import type {ProjectionId, Viewport} from '../core/types'
 import {sampleElevation, type ElevationGridView} from '../core/elevationGrid'
+import {unregisterEntry} from '../core/registration'
 
 /** sRGB bytes. */
 export type PaletteColor = readonly [number, number, number]
@@ -30,10 +31,11 @@ export const detailLandPalette: ElevationPalette = [[0, [91, 122, 80]], [3500, [
 export const detailOceanPalette: ElevationPalette = [[-5000, [14, 39, 61]], [0, [40, 104, 125]]]
 export const detailIcePalette: ElevationPalette = [[0, [202, 218, 227]], [3500, [227, 237, 244]]]
 
-const palettes = /* @__PURE__ */ new Map<string, ElevationPalette>([
+const builtInPalettes = (): [string, ElevationPalette][] => [
   ['relief', reliefPalette], ['archipelago', archipelagoPalette], ['basalt', basaltPalette], ['ice', icePalette],
   ['detail-land', detailLandPalette], ['detail-ocean', detailOceanPalette], ['detail-ice', detailIcePalette],
-])
+]
+const palettes = /* @__PURE__ */ new Map<string, ElevationPalette>(/* @__PURE__ */ builtInPalettes())
 
 /** Validate stops: at least one, finite, strictly ascending elevations, bytes 0–255. */
 export function defineElevationPalette(stops: ElevationPalette): ElevationPalette {
@@ -50,6 +52,14 @@ export function registerElevationPalette(name: string, stops: ElevationPalette):
   const copy: ElevationPalette = Object.freeze(defineElevationPalette(stops).map(([value, [r, g, b]]): readonly [number, PaletteColor] => Object.freeze([value, Object.freeze([r, g, b] as const)] as const)))
   palettes.set(name, copy)
   return copy
+}
+
+/**
+ * Takes a registered palette out again (0.48): the built-in of that name, if the registration replaced one, comes back;
+ * a built-in itself stays. True when a registration was taken out.
+ */
+export function unregisterElevationPalette(name: string): boolean {
+  return unregisterEntry(palettes, name, builtInPalettes().find(([id]) => id === name)?.[1])
 }
 
 export function elevationPaletteNames(): string[] {return [...palettes.keys()]}

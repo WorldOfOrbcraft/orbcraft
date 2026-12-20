@@ -77,10 +77,16 @@ const registered: ProjectionFrame[] = []
  * makes, and `registerProjection` the frame of a definition; a site that makes its d3 projections itself registers
  * the frames of the maps it draws. Registering a frame again changes nothing. A map whose frame is not registered is
  * culled by its clip circle and the cap of what its clip rectangle shows, as any other map: what d3 draws is the
- * same, and more of what lies off the map is given to d3.
+ * same, and more of what lies off the map is given to d3. Returns the undo (0.48): it takes out the frames this call
+ * added, not those registered before it.
  */
-export function registerProjectionFrame(...frames: ProjectionFrame[]): void {
-  for (const frame of frames) if (!registered.includes(frame)) registered.push(frame)
+export function registerProjectionFrame(...frames: ProjectionFrame[]): () => void {
+  const added: ProjectionFrame[] = []
+  for (const frame of frames) if (!registered.includes(frame)) {registered.push(frame); added.push(frame)}
+  return () => {
+    for (const frame of added) {const at = registered.indexOf(frame); if (at >= 0) registered.splice(at, 1)}
+    added.length = 0
+  }
 }
 
 /** The registered frames: the azimuthal ones, then the others, each in the order registered. */

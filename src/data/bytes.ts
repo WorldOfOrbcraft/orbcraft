@@ -27,11 +27,21 @@ export interface StoredDecoder {
 const DECODERS: StoredDecoder[] = [{name: 'gzip', test: isGzip, decode: async (bytes, limit) =>
   limit === undefined ? inflateBytes(bytes, 'gzip') : new Uint8Array(await decodeGzipBytes(bytes, limit))}]
 
-/** Adds a stored format, tried before the built-in gzip (a later one of the same name replaces it). */
-export function registerStoredDecoder(decoder: StoredDecoder): void {
+/**
+ * Adds a stored format, tried before the built-in gzip (a later one of the same name replaces it). Returns the undo
+ * (0.48): it takes this decoder out and puts back the one of the same name it replaced (the built-in gzip among them) at
+ * the same place from the end of the list; after a later registration of the name it does nothing.
+ */
+export function registerStoredDecoder(decoder: StoredDecoder): () => void {
   const at = DECODERS.findIndex(each => each.name === decoder.name)
-  if (at >= 0) DECODERS.splice(at, 1)
+  const fromEnd = DECODERS.length - 1 - at, replaced = at >= 0 ? DECODERS.splice(at, 1)[0] : undefined
   DECODERS.unshift(decoder)
+  return () => {
+    const i = DECODERS.indexOf(decoder)
+    if (i < 0) return
+    DECODERS.splice(i, 1)
+    if (replaced) DECODERS.splice(Math.max(0, DECODERS.length - fromEnd), 0, replaced)
+  }
 }
 /** The stored format bytes are in (by their first bytes), or null when they are plain. */
 export function storedEncoding(bytes: Uint8Array): string | null {

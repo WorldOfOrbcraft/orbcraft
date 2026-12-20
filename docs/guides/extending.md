@@ -11,23 +11,24 @@
 
 | 扩展点 | 入口 | 函数 | 同名时 | 撤销 |
 | --- | --- | --- | --- | --- |
-| [投影](#projections) | `.` | `registerProjection` | 不同定义抛错 | 无 |
+| [投影](#projections) | `.` | `registerProjection`、`registerProjectionFrame` | 不同定义抛错 | 返回撤销函数 |
 | [行逆变换](#row-inverse) | `./terrain/fast-inverse` | `registerRowInverse` | 替换 | 返回撤销函数 |
-| [快速逆变换方法](#row-inverse) | `./terrain` | `registerFastInverse` | 替换 | 传 `undefined` |
+| [快速逆变换方法](#row-inverse) | `./terrain` | `registerFastInverse` | 替换 | 返回撤销函数，或传 `undefined` |
 | [内容类型与校验](#content-registry) | `./content` | `createRegistry`、`extendRegistry` | 后者替换前者 | 值注册表，不需要 |
 | [生产插件](#production-plugins) | `./production` | `createRegistry`、`ProductionRegistry` | 抛错，`replace` 时替换 | 值注册表，不需要 |
-| [地形生成器](#terrain-generators) | `./terrain` | `registerTerrainGenerator` | 替换 | 无 |
-| [高程调色板](#terrain-generators) | `./terrain` | `registerElevationPalette` | 替换 | 无 |
-| [施力模型与材料](#physics) | `./physics` | `registerFieldModel`、`registerMaterial` | 替换 | 无 |
-| [压缩格式](#stored-decoders) | `./data/bytes` | `registerStoredDecoder` | 替换 | 无 |
+| [地形生成器](#terrain-generators) | `./terrain` | `registerTerrainGenerator` | 替换 | `unregisterTerrainGenerator` |
+| [高程调色板](#terrain-generators) | `./terrain` | `registerElevationPalette` | 替换 | `unregisterElevationPalette` |
+| [施力模型与材料](#physics) | `./physics` | `registerFieldModel`、`registerMaterial` | 替换 | 返回撤销函数、`unregisterMaterial` |
+| [压缩格式](#stored-decoders) | `./data/bytes` | `registerStoredDecoder` | 替换 | 返回撤销函数 |
 | [世界包](#world-packs) | `./worlds` | `registerWorldPack` | 抛错 | 返回撤销函数 |
 | [钩子](#hooks) | `./view/navigation`、`./content/seed-distance` | `createGlobeNavigation`、`distanceCells` | 不涉及 | 不涉及 |
 | [站点检查器](#site-checkers) | `./site` | `registerSiteChecker` | 替换 | `unregisterSiteChecker` |
-| [交互步骤](#interaction-steps) | `./perf/steps` | `registerInteractionStep` | 替换 | 无 |
+| [交互步骤](#interaction-steps) | `./perf/steps` | `registerInteractionStep` | 替换 | 返回撤销函数 |
 | [内核加载器](#kernel-loaders) | `./view`、`./raster` 等 | `preloadKernels`、`load…Kernel` | 不涉及 | 不涉及 |
 
 写扩展时注意以下几点。
 
+- 0.48 起每个进程内注册表都能撤销。返回的撤销函数把同名的旧条目放回去，没有旧条目就删掉；之后若有同名注册替换了它，撤销什么也不做；调用两次无害。`unregister…` 删除注册的条目，内置的名字恢复为内置值，返回是否有改动。各扩展点的注册和撤销由 `tests/unit/extending-0480.spec.ts` 覆盖。
 - 注册不能改变已有数据。库只读取传入的定义，有的会冻结一份副本，例如 `registerElevationPalette` 和 `registerMaterial`。
 - 只导入要用的入口。注册函数都在各自入口里，没用到的入口不会进入页面的包。
 - 坐标约定和库一致：经度向东为正，纬度向北为正，单位是度；距离和高程用米；行星半径要显式给出。
@@ -37,7 +38,7 @@
 
 ## 投影
 
-`registerProjection` 让 `createProjection` 和接受 `ProjectionId` 的函数认识一个新投影。自定义 id 以 `custom:` 开头。同一 id 再注册一个不同的定义会抛错，注册同一个对象不会。目录里已有的投影用 `registerExtendedProjections(ids)`（`./projections`）一次注册，或者按 id 从 `./projections/<id>` 导入 `register()`。
+`registerProjection` 让 `createProjection` 和接受 `ProjectionId` 的函数认识一个新投影。自定义 id 以 `custom:` 开头。同一 id 再注册一个不同的定义会抛错，注册同一个对象不会。返回的函数撤销这次注册：取出定义和它带来的视域框架（`frame`），已经做出的投影仍可使用。内置 id 和之前已注册的同一定义不会被取出。`registerProjectionFrame(...frames)` 也返回撤销函数，只取出它新加的框架。目录里已有的投影用 `registerExtendedProjections(ids)`（`./projections`）一次注册，或者按 id 从 `./projections/<id>` 导入 `register()`。
 
 ```ts
 import {registerProjection} from '@dajiaohuang/orbcraft'
@@ -73,11 +74,11 @@ const off = registerRowInverse('custom:bertin', (projection, kind, camera, viewp
     }}
   },
 }))
-// 之后的帧：renderTerrain(..., {inverse: fastInverse})。不再需要时 off()。
+// 之后的帧：renderTerrain(..., {inverse: fastInverse})。不再需要时 off()，0.48 起会放回被替换的行逆变换。
 void fastInverse
 ```
 
-上面的线性插值只适合经度随 x 线性变化的投影，这里只演示接口。真实写法和误差界见[自定义行逆变换](terrain.md#custom-row-inverse)。`registerFastInverse(fastInverse)`（`./terrain`）让字符串 `inverse: 'fast'` 也走这条路径。
+上面的线性插值只适合经度随 x 线性变化的投影，这里只演示接口。真实写法和误差界见[自定义行逆变换](terrain.md#custom-row-inverse)。`registerFastInverse(fastInverse)`（`./terrain`）让字符串 `inverse: 'fast'` 也走这条路径；它返回的函数放回之前的方法，传 `undefined` 则直接取消。
 
 <a id="content-registry"></a>
 
@@ -123,7 +124,7 @@ const registry = createRegistry([
 
 ## 地形生成器与高程调色板
 
-`registerTerrainGenerator` 加入一个程序地形来源，之后用 `terrainGenerator(id)` 取用。`illustrative` 表示生成的高程既不是实测，也不是作者设定。`registerElevationPalette` 加入一个有名调色板，地形样式、生产配方和 Three 地形都能按名字引用它。
+`registerTerrainGenerator` 加入一个程序地形来源，之后用 `terrainGenerator(id)` 取用。`illustrative` 表示生成的高程既不是实测，也不是作者设定。`registerElevationPalette` 加入一个有名调色板，地形样式、生产配方和 Three 地形都能按名字引用它。`unregisterTerrainGenerator(id)` 和 `unregisterElevationPalette(name)` 删除注册的条目，内置的 id 或名字恢复为内置值。
 
 ```ts
 import {registerElevationPalette, registerTerrainGenerator} from '@dajiaohuang/orbcraft/terrain'
@@ -142,7 +143,7 @@ registerElevationPalette('ash', [[-4000, [20, 24, 32]], [0, [90, 90, 86]], [4000
 
 ## 施力模型与材料
 
-`registerFieldModel(name, model)` 加入一种施力分配规则。模型收到每条连接的需求、可用能量和设置，返回实际分到的量。`registerMaterial` 加入或替换一种材料，先校验数值，再存一份冻结的副本。虚构材料的 `layer` 写 `'authored'`；用实测数据时写 `'physics'`，并在 `source` 里注明出处。
+`registerFieldModel(name, model)` 加入一种施力分配规则。模型收到每条连接的需求、可用能量和设置，返回实际分到的量。它返回撤销函数，放回同名的旧模型。`registerMaterial` 加入或替换一种材料，先校验数值，再存一份冻结的副本。`unregisterMaterial(id)` 删除注册的材料，内置 id 恢复为内置值。虚构材料的 `layer` 写 `'authored'`；用实测数据时写 `'physics'`，并在 `source` 里注明出处。
 
 ```ts
 import {registerFieldModel} from '@dajiaohuang/orbcraft/physics'
@@ -162,7 +163,7 @@ registerFieldModel('even', (requests, availableJ) => {
 
 ## 压缩格式
 
-`registerStoredDecoder` 让字节读取认得一种存储格式。`test` 按开头几个字节判断格式，`decode` 负责解压。注册的格式排在内置 gzip 之前尝试，同名的替换旧的。
+`registerStoredDecoder` 让字节读取认得一种存储格式。`test` 按开头几个字节判断格式，`decode` 负责解压。注册的格式排在内置 gzip 之前尝试，同名的替换旧的。返回的函数取出这个解码器，并把它替换的旧解码器放回原来的位置。
 
 ```ts
 import {registerStoredDecoder} from '@dajiaohuang/orbcraft/data/bytes'
@@ -249,7 +250,7 @@ registerSiteChecker({
 
 ## 交互步骤
 
-交互测量脚本（`./perf/steps`）由步骤组成，比如 `drag`、`wheel`、`select`。`registerInteractionStep(kind, runner)` 加入一种新步骤，之后脚本里写 `{kind, ...选项}` 就会调用它。
+交互测量脚本（`./perf/steps`）由步骤组成，比如 `drag`、`wheel`、`select`。`registerInteractionStep(kind, runner)` 加入一种新步骤，之后脚本里写 `{kind, ...选项}` 就会调用它。返回的函数撤销这次注册，内置步骤（如 `tap`）被替换后会恢复。
 
 ```ts
 import {registerInteractionStep} from '@dajiaohuang/orbcraft/perf/steps'
