@@ -120,7 +120,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 <!-- exports:start -->
 
-<details><summary>展开 55 个导出名称</summary>
+<details><summary>展开 58 个导出名称</summary>
 
 **运行时**
 
@@ -134,11 +134,11 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 **仅类型**
 
-`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`LocalModelRecipe`、`MaterialToneMapping`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`RingProfile`
+`AtmosphereScattering`、`CloudLayer`、`DistantSun`、`EclipseBody`、`EclipseField`、`LocalModelRecipe`、`MaterialToneMapping`、`NightEmission`、`OceanSurface`、`PointLightField`
 
-`ShoulderToneMapping`、`StellarObjectRecipe`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`
+`PointLightOptions`、`PointLightSource`、`RingProfile`、`ShoulderToneMapping`、`StellarObjectRecipe`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`
 
-`ThreeCanvasProps`、`TidalFigure`
+`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`ThreeCanvasProps`、`TidalFigure`
 
 </details>
 
@@ -158,7 +158,7 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 <!-- exports:start -->
 
-<details><summary>展开 48 个导出名称</summary>
+<details><summary>展开 51 个导出名称</summary>
 
 **运行时**
 
@@ -170,9 +170,11 @@ const dispose = mountModules({scene, camera, renderer, beforeRender, invalidate}
 
 **仅类型**
 
-`AtmosphereScattering`、`DistantSun`、`EclipseBody`、`EclipseField`、`MaterialToneMapping`、`PointLightField`、`PointLightOptions`、`PointLightSource`、`RingProfile`、`ShoulderToneMapping`
+`AtmosphereScattering`、`CloudLayer`、`DistantSun`、`EclipseBody`、`EclipseField`、`MaterialToneMapping`、`NightEmission`、`OceanSurface`、`PointLightField`、`PointLightOptions`
 
-`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`、`SurfaceViewport`、`TidalFigure`
+`PointLightSource`、`RingProfile`、`ShoulderToneMapping`、`SurfaceImageSource`、`SurfaceOcclusion`、`SurfacePointOptions`、`SurfaceProjector`、`SurfaceProjectorOptions`、`SurfaceScreenPoint`、`SurfaceTerrainStyle`
+
+`SurfaceViewport`、`TidalFigure`
 
 </details>
 
