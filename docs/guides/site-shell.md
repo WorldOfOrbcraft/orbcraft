@@ -176,7 +176,7 @@ rolldown 压缩、摇树，React 等依赖外置，与 `tools/perf/entry-sizes.t
 | `Disclosure` | homo `src/App.tsx:234-235`、hyborian `src/map/MapPage.tsx:345`、lovecraft `src/map/MapPage.tsx:454`、solar `src/features/explorer/ExplorerWorkspace.tsx:633`、stellaris `src/Article.tsx:69` |
 | `ThemeToggle` | 没有站点自写明暗切换；令牌早已支持 `data-oc-theme`，可直接加 |
 
-同一次检索里，各站点自写的搜索框（arda、azeroth、hyborian、lovecraft、ochre、open-worlds、paradox、sagan4、scp、stellaris、warhammer、evo，共 15 处）、图例（dune、ochre、orions-arm、scp、paradox、serina、stellaris、solar，共 9 处）和图层勾选（megacity、ochre、homo）可以改用 0.27 起已有的 `SearchBox`、`Legend` 和 `LayerToggles`，行号见 [0.49 界面说明](../release-notes/0.49-ui.md)。
+同一次检索里，各站点自写的搜索框（arda、azeroth、hyborian、lovecraft、ochre、open-worlds、paradox、sagan4、scp、stellaris、warhammer、evo，共 15 处）、图例（dune、ochre、orions-arm、scp、paradox、serina、stellaris、solar，共 9 处）和图层勾选（megacity、ochre、homo）可以改用 0.27 起已有的 `SearchBox`、`Legend` 和 `LayerToggles`，行号见 [0.49.0 版本记录](../releases.md)。
 
 ## 限制
 
