@@ -25,9 +25,29 @@ export interface RowSpan {
   readonly from: number
   readonly to: number
   readonly run: (first: number, count: number, width: number, columns: number, out: Float64Array) => void
+  /** 0.50: pixel centres left of this (viewport x) are off the map; `/terrain` skips them without `invertPoint`. */
+  readonly skipLo?: number
+  /** 0.50: pixel centres right of this are off the map. */
+  readonly skipHi?: number
 }
 /** What a row inverse factory returns (`CustomRowPlan` of `/terrain`). */
-export interface RowSpanPlan {row(y: number): RowSpan | undefined}
+export interface RowSpanPlan {
+  row(y: number): RowSpan | undefined
+  /** 0.50: rows whose centre lies above `top` or below `bottom` (viewport y) are off the map and skipped. */
+  readonly top?: number
+  readonly bottom?: number
+}
+
+/**
+ * 0.50: pixels outside the outline are skipped instead of each going through `invertPoint` (which rejects them): a
+ * margin of one viewport pixel beyond the outline's row width, and beyond its poles. Set false to keep the 0.49
+ * behaviour, where only the fast span was named.
+ */
+export interface CylinderRowInverseOptions {
+  readonly skipOutside?: boolean
+}
+/** One pixel beyond the outline: what lies further out is never on the map. */
+const MARGIN = 1
 /** `RowInverseFactory` of `/terrain/fast-inverse`, structurally. */
 export type RowSpanFactory = (projection: GeoProjection, kind: ProjectionId, camera: Camera | undefined, viewport: Viewport) => RowSpanPlan | undefined
 /** `registerRowInverse` of `/terrain/fast-inverse`, structurally: registers a factory for an id and returns its removal. */
@@ -56,7 +76,15 @@ function rowsOf(kind: ProjectionId): (() => RawRows) | undefined {
  * or mirrored image, or a tilted camera on a map without `rows`). Pass it to `registerRowInverse` for the map's id, or
  * call `registerCylinderRowInverses`.
  */
-export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera) => {
+export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera, viewport) => cylinderRows(projection, kind, camera, viewport, true)
+
+/** `cylinderRowInverse` with options (0.50): `{skipOutside: false}` names the fast span only, as 0.49 did. */
+export function cylinderRowInverseWith(options: CylinderRowInverseOptions): RowSpanFactory {
+  const skip = options.skipOutside !== false
+  return (projection, kind, camera, viewport) => cylinderRows(projection, kind, camera, viewport, skip)
+}
+
+function cylinderRows(projection: GeoProjection, kind: ProjectionId, camera: Camera | undefined, _viewport: Viewport, skip: boolean): RowSpanPlan | undefined {
   if (!projection.invert || projection.angle() !== 0 || projection.reflectX() || projection.reflectY()) return undefined
   const make = rowsOf(kind), [, tilt, roll] = projection.rotate()
   if (roll !== 0) return undefined
@@ -81,7 +109,10 @@ export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera) => 
       if (ndl) { l += ndl; if (Math.abs(l) > pi) l -= Math.round(l / tau) * tau } else if (!turnPhi && Math.abs(l) > pi) l -= Math.round(l / tau) * tau
       probe[0] = l * degrees; probe[1] = p * degrees
     }
-    return {row(y) {
+    // The poles' rows: the outline's top and bottom (the turn moves the sphere, not the outline).
+    rows.at(halfPi)
+    const poleY = Math.abs(rows.y) * k
+    return {...skip && Number.isFinite(poleY) ? {top: ty - poleY - MARGIN, bottom: ty + poleY + MARGIN} : {}, row(y) {
       if (!(y > cy0 && y < cy1)) return undefined
       const yr = (ty - y) / k
       rows.row(yr)
@@ -95,7 +126,7 @@ export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera) => 
       const mid = (from + to) / 2, exact = invert([mid, y])
       one((mid - tx) / k)
       if (!exact || exact[0] !== probe[0] || exact[1] !== probe[1]) return undefined
-      return {from, to, run(first, count, width, columns, out) {
+      return {from, to, ...skip ? {skipLo: tx - half - MARGIN, skipHi: tx + half + MARGIN} : {}, run(first, count, width, columns, out) {
         rows.row(yr)
         for (let i = 0, j = 0; i < count; i++, j += 2) {
           one(((first + i + .5) * width / columns - tx) / k)
@@ -107,7 +138,10 @@ export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera) => 
   // affine: the camera does not tilt the map. The middle column is the camera's meridian.
   if (tilt !== 0) return undefined
   const lon = -projection.rotate()[0]
-  return {row(y) {
+  const north = projection([lon, 90]), south = projection([lon, -90])
+  const poles = skip && north && south && Number.isFinite(north[1]) && Number.isFinite(south[1])
+    ? {top: Math.min(north[1], south[1]) - MARGIN, bottom: Math.max(north[1], south[1]) + MARGIN} : {}
+  return {...poles, row(y) {
     if (!(y > cy0 && y < cy1)) return undefined
     const middle = invert([tx, y])
     if (!middle || !(Math.abs(middle[1]) < 89.99)) return undefined
@@ -120,7 +154,7 @@ export const cylinderRowInverse: RowSpanFactory = (projection, kind, camera) => 
     let span = b[0] - a[0]
     if (span < 0) span += 360
     const slope = span / (to - from), phi = middle[1], start = a[0]
-    return {from, to, run(first, count, width, columns, out) {
+    return {from, to, ...skip ? {skipLo: west[0] - MARGIN, skipHi: east[0] + MARGIN} : {}, run(first, count, width, columns, out) {
       for (let i = 0, j = 0; i < count; i++, j += 2) {
         let l = start + ((first + i + .5) * width / columns - from) * slope
         if (l > 180) l -= 360

@@ -26,6 +26,8 @@ describe('module graph', () => {
       ['src/terrain/grid.ts', 'src/core/elevationGrid.ts'], ['src/simulation/sphereGrid.ts', 'src/core/sphereGrid.ts'],
       ['src/content/nestRings.ts', 'src/geometry/nestRings.ts'], ['src/data/byteOrder.ts', 'src/core/byteOrder.ts'],
       ['src/overlays/fieldScale.ts', 'src/core/fieldScale.ts'],
+      // 0.50: Workers for data and terrain (data/decode-worker, terrain/shade-async).
+      ['src/render/workerRpc.ts', 'src/core/workerRpc.ts'],
     ]) expect(graph.get(old)?.imports).toEqual([owner])
   })
   test('light entries stay out of heavy areas', () => {

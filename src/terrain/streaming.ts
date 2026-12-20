@@ -246,6 +246,64 @@ export interface TerrainTileSource<T> {
   load?(tile: TileAddress, signal: AbortSignal): Promise<T | null>
   /** Height range of a loaded tile, used for distances and horizon culling. */
   heights?(data: T): readonly [min: number, max: number] | undefined
+  /**
+   * 0.50: the dataset's own geometric error of a level in metres (a table from its metadata, `geometricErrorTable`,
+   * or `levelGeometricError` with its tile size). `TerrainStreamer` uses it unless `lod.geometricError` is given;
+   * without either the Cesium height-map default applies, as before.
+   */
+  readonly geometricError?: (level: number) => number
+  /** 0.50: height samples along a tile edge, for the default geometric error when `geometricError` is absent. */
+  readonly tileSamples?: number
+}
+
+export interface LevelGeometricErrorOptions {
+  readonly radiusM: number
+  /** Height samples along a tile edge (default 65, Cesium's height-map tiles; 256 or 512 for Terrarium-style images). */
+  readonly tileSamples?: number
+  /** Tiles across level 0 (default 1; 2 for the geographic tiling). */
+  readonly rootColumns?: number
+  /** Cesium's empirical factor (default 0.25). */
+  readonly factor?: number
+}
+
+/**
+ * 0.50: the default geometric error of `selectTiles` as a function, for a dataset whose tiles are not 65 samples
+ * across: 2πR · factor / (tileSamples · rootColumns) / 2^level. With the defaults it is the error `selectTiles` uses.
+ */
+export function levelGeometricError(options: LevelGeometricErrorOptions): (level: number) => number {
+  const levelZero = 2 * Math.PI * options.radiusM * (options.factor ?? 0.25) / ((options.tileSamples ?? 65) * (options.rootColumns ?? 1))
+  return level => levelZero / 2 ** level
+}
+
+/**
+ * 0.50: a dataset's published geometric error per level (metres, index = level, from its metadata or a measurement
+ * such as `measureGeometricError`); a level past the table halves the last entry once a level.
+ */
+export function geometricErrorTable(errors: readonly number[]): (level: number) => number {
+  if (!errors.length || errors.some(error => !(error >= 0) || !Number.isFinite(error))) throw new RangeError('geometricErrorTable needs finite, non-negative errors')
+  const table = Object.freeze([...errors])
+  return level => level < table.length ? table[level] : table[table.length - 1] / 2 ** (level - table.length + 1)
+}
+
+/**
+ * 0.50: the geometric error a tile of a regular grid dataset actually has, in metres: the largest difference between a
+ * finer grid and the coarser one sampled bilinearly at the finer nodes (both node-registered over the same bounds,
+ * NaN skipped). Measure a few tiles of each level to build a `geometricErrorTable`.
+ */
+export function measureGeometricError(coarse: {width: number; height: number; values: ArrayLike<number>}, fine: {width: number; height: number; values: ArrayLike<number>}): number {
+  let worst = 0
+  for (let y = 0; y < fine.height; y++) {
+    const fy = y / (fine.height - 1) * (coarse.height - 1), y0 = Math.min(coarse.height - 2, Math.floor(fy)), ty = fy - y0
+    for (let x = 0; x < fine.width; x++) {
+      const fx = x / (fine.width - 1) * (coarse.width - 1), x0 = Math.min(coarse.width - 2, Math.floor(fx)), tx = fx - x0
+      const i = y0 * coarse.width + x0
+      const a = coarse.values[i], b = coarse.values[i + 1], c = coarse.values[i + coarse.width], d = coarse.values[i + coarse.width + 1]
+      const value = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+      const diff = Math.abs(fine.values[y * fine.width + x] - value)
+      if (diff > worst) worst = diff
+    }
+  }
+  return worst
 }
 
 export interface TerrainStreamerOptions<T> {
@@ -361,6 +419,9 @@ export class TerrainStreamer<T> {
       ...this.options.lod, tiling: source.tiling, radiusM: this.options.radiusM,
       maxLevel: Math.min(this.options.lod?.maxLevel ?? 18, sourceMax),
       minLevel: Math.max(this.options.lod?.minLevel ?? 0, source.minLevel ?? 0),
+      // 0.50: the dataset's own geometric error (or tile size) unless the options name one.
+      geometricError: this.options.lod?.geometricError ?? source.geometricError,
+      tileSamples: this.options.lod?.tileSamples ?? source.tileSamples,
       tileHeights: tile => {
         // A tile's range is known from it or its nearest loaded ancestor.
         for (let t: TileAddress | undefined = tile; t; t = tileParent(t)) {

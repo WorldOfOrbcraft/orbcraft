@@ -105,3 +105,46 @@ test('PersistentByteStore invalidates scheduled writes and recovers their budget
     deletingActive: true, activeAfterDelete: null, activeAfterClear: null, replacementAccepted: true, replacement: 2,
   })
 })
+
+// 0.50: scheduled writes of one namespace committed in batches store the same records under the same budget, and
+// a delete or a replacement of a key inside a running batch behaves as it does for a single write.
+test('PersistentByteStore batches scheduled writes (maxBatchWrites)', async ({page}) => {
+  const result = await page.evaluate(async () => {
+    const {PersistentByteStore} = await import('/data-persistent.js')
+    const tile = (i: number) => new Uint8Array(16384).fill(i & 255).buffer
+    const run = async (database: string, maxBatchWrites: number) => {
+      const store = new PersistentByteStore({database, maxBatchWrites, maxPendingWrites: 128, maxPendingBytes: 4 * 1024 * 1024, maxBytes: 4 * 1024 * 1024,
+        namespaceOf: key => key.split('/')[0]})
+      await store.clear()
+      const t0 = performance.now()
+      for (let i = 0; i < 96; i++) store.schedule(`${i % 3 ? 'r1' : 'r2'}/${i}`, tile(i))
+      await store.flush()
+      const ms = performance.now() - t0
+      const stored: (number | null)[] = []
+      for (let i = 0; i < 96; i++) { const value = await store.read(`${i % 3 ? 'r1' : 'r2'}/${i}`); stored.push(value ? new Uint8Array(value)[0] : null) }
+      const diagnostics = store.diagnostics
+      // A delete of a key in the running batch, and its replacement.
+      for (let i = 0; i < 8; i++) store.schedule(`r1/x${i}`, tile(i))
+      const deleting = store.delete('r1/x3')
+      const replaced = store.schedule('r1/x3', new Uint8Array([9]).buffer)
+      await deleting
+      await store.flush()
+      const x3 = new Uint8Array(await store.read('r1/x3') ?? new ArrayBuffer(0))[0] ?? null
+      return {ms, stored, writes: diagnostics.writes, skipped: diagnostics.skippedWrites, replaced, x3}
+    }
+    // Warm the IndexedDB machinery once, then alternate.
+    await run('orbcraft-batch-warm', 1)
+    const single: number[] = [], batched: number[] = []
+    let one, many
+    for (let r = 0; r < 3; r++) {
+      one = await run('orbcraft-batch-1', 1); single.push(one.ms)
+      many = await run('orbcraft-batch-32', 32); batched.push(many.ms)
+    }
+    return {one: one!, many: many!, single: Math.min(...single), batched: Math.min(...batched)}
+  })
+  console.log(`96 × 16 KiB scheduled writes: one a transaction ${result.single.toFixed(1)} ms, batches of 32 ${result.batched.toFixed(1)} ms`)
+  expect(result.many.stored).toEqual(result.one.stored)
+  expect(result.one.stored).toEqual(Array.from({length: 96}, (_, i) => i & 255))
+  expect(result.many.writes).toBe(result.one.writes)
+  expect([result.one.replaced, result.one.x3, result.many.replaced, result.many.x3]).toEqual([true, 9, true, 9])
+})

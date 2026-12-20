@@ -1,4 +1,5 @@
-export {TimeAxis, type TimeAxisProps, type TimeAxisMarker} from './TimeAxis'
+export {TimeAxis, type TimeAxisProps, type TimeAxisMarker, type TimeAxisTransform} from './TimeAxis'
+export {timeAxisScale, transformChronoIndex, type TimeAxisScale} from './timeAxisScale'
 export {EventLedger, eventLedgerLabels, type EventLedgerProps, type EventLedgerLabels, type EventLedgerState, type EventLedgerControls} from './EventLedger'
 export {EvidenceList, ClaimBadge, DispersalLegend, type EvidenceListProps} from './EvidenceList'
 export {Datings, type DatingsProps} from './Datings'

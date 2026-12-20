@@ -79,7 +79,7 @@
 
 ### [加载、缓存与并发](guides/loading.md)
 
-[`./data/bytes`](guides/loading.md#data-bytes) · [`./data/stream`](guides/loading.md#data-stream) · [`./data/cache`](guides/loading.md#data-cache) · [`./data/persistent`](guides/loading.md#data-persistent) · [`./data/verified`](guides/loading.md#data-verified) · [`./data/concurrency`](guides/loading.md#data-concurrency) · [`./data/shards`](guides/loading.md#data-shards) · [`./server`](guides/loading.md#server)
+[`./data/bytes`](guides/loading.md#data-bytes) · [`./data/stream`](guides/loading.md#data-stream) · [`./data/cache`](guides/loading.md#data-cache) · [`./data/persistent`](guides/loading.md#data-persistent) · [`./data/decode-worker`](guides/loading.md#data-decode-worker) · [`./data/verified`](guides/loading.md#data-verified) · [`./data/concurrency`](guides/loading.md#data-concurrency) · [`./data/shards`](guides/loading.md#data-shards) · [`./server`](guides/loading.md#server)
 
 [`./data/bytes/standalone`](guides/loading.md#data-bytes-standalone) · [`./data/network`](guides/loading.md#data-network) · [`./data/tile-queue`](guides/loading.md#data-tile-queue) · [`./data/tile-store`](guides/loading.md#data-tile-store)
 
@@ -87,7 +87,7 @@
 
 [`./terrain/grid`](guides/terrain.md#terrain-grid) · [`./terrain/martini`](guides/terrain.md#terrain-martini) · [`./terrain`](guides/terrain.md#terrain) · [`./render/worker`](guides/terrain.md#render-worker) · [`./raster`](guides/terrain.md#raster) · [`./raster/worker`](guides/terrain.md#raster-worker) · [`./raster/regions`](guides/terrain.md#raster-regions)
 
-[`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./terrain/fast-inverse`](guides/terrain.md#terrain-fast-inverse) · [`./native`](guides/terrain.md#native)
+[`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/shade-async`](guides/terrain.md#terrain-shade-async) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./terrain/fast-inverse`](guides/terrain.md#terrain-fast-inverse) · [`./native`](guides/terrain.md#native)
 
 [`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill) · [`./terrain/cell-bathymetry`](guides/terrain.md#terrain-cell-bathymetry)
 
@@ -115,7 +115,7 @@
 
 ### [太阳系、轨道与碰撞](guides/dynamics.md)
 
-[`./solar/catalog`](guides/dynamics.md#solar-catalog) · [`./solar/surface`](guides/dynamics.md#solar-surface)
+[`./solar/catalog`](guides/dynamics.md#solar-catalog) · [`./solar/surface`](guides/dynamics.md#solar-surface) · [`./solar/elements`](guides/dynamics.md#solar-elements) · [`./solar/systems`](guides/dynamics.md#solar-systems) · [`./solar/epochs`](guides/dynamics.md#solar-epochs)
 
 [`./simulation/orbitalTools`](guides/dynamics.md#simulation-orbitalTools) · [`./simulation/orbitalPatterns`](guides/dynamics.md#simulation-orbitalPatterns) · [`./simulation/collisions`](guides/dynamics.md#simulation-collisions)
 
