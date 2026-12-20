@@ -106,27 +106,33 @@ function disposePreview() {
 
 ### `@dajiaohuang/orbcraft/production`
 
-行星网格、拓扑检查、相机路径、CPU 渲染和基础网格编码。通过 `recipe` 规范化参数，再用 `prepare` 生成可共享的场景。`glbMesh` 给出各 GLB 写出器共用的行星网格、材质和数据块，单位为米。
+行星网格、拓扑检查、相机路径与[镜头轨道](production-pipeline.md#镜头轨道)、CPU 渲染和基础网格编码。通过 `recipe` 规范化参数，再用 `prepare` 生成可共享的场景。`glbMesh` 给出各 GLB 写出器共用的行星网格、材质和数据块，单位为米。
 
-<details><summary>展开 51 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 66 个导出名称</summary>
 
 **运行时**
 
-`albedo`、`builtinPlugins`、`cameraOf`、`createRegistry`、`createRenderer`、`defaults`、`frameCount`、`fromProject`、`glb`、`glbMesh`
+`ProductionRegistry`、`albedo`、`builtinPlugins`、`cameraOf`、`createRegistry`、`createRenderer`、`defaults`、`ease`、`easings`、`frameCount`
 
-`heightmap`、`inspect`、`obj`、`packGlb`、`paint`、`palettes`、`paletteStops`、`pathShot`、`prepare`、`ProductionRegistry`
+`fromProject`、`glb`、`glbMesh`、`groundTrack`、`heightmap`、`inspect`、`obj`、`packGlb`、`paint`、`paletteStops`
 
-`quad`、`recipe`、`render`、`shotAt`、`starfield`、`stl`、`turntableShot`、`validatePath`、`withPreset`
+`palettes`、`pathShot`、`prepare`、`quad`、`recipe`、`render`、`rigConstantFill`、`rigFrameShot`、`rigSeconds`、`rigShot`
+
+`shotAt`、`slerpCentre`、`starfield`、`stl`、`turntableShot`、`validatePath`、`validateRig`、`withPreset`
 
 **仅类型**
 
-`CameraKey`、`CameraPlugin`、`CheckIssue`、`CheckPlugin`、`DataClass`、`ExportContext`、`Exporter`、`ExporterPlugin`、`GlbBlock`、`MaterialPlugin`
+`CameraKey`、`CameraPlugin`、`CameraRig`、`CheckIssue`、`CheckPlugin`、`DataClass`、`Easing`、`ExportContext`、`Exporter`、`ExporterPlugin`
 
-`PluginKind`、`PluginOf`、`PresetPlugin`、`Production`、`ProductionPlugin`、`Recipe`、`ReliefEdit`、`Sampler`、`Shot`、`SourcePlugin`
+`FollowBody`、`FollowOrbit`、`FollowTrack`、`GlbBlock`、`MaterialPlugin`、`PluginKind`、`PluginOf`、`PresetPlugin`、`Production`、`ProductionPlugin`
 
-`Surface`、`SurfaceOptions`
+`Recipe`、`ReliefEdit`、`RigSegment`、`Sampler`、`Shot`、`SourcePlugin`、`Surface`、`SurfaceOptions`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="production-node"></a>
 

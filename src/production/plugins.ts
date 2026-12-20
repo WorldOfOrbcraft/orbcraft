@@ -1,7 +1,7 @@
 import type {Recipe, Shot} from './recipe'
 import type {Production} from './scene'
 import type {createRenderer} from './render'
-import {cameraOf, frameCount, pathShot, turntableShot} from './timeline'
+import {cameraOf, frameCount, pathShot, rigFrameShot, turntableShot} from './timeline'
 
 export {cameraOf, frameCount}
 
@@ -132,6 +132,7 @@ export function isBuiltinPalette(id: string): id is BuiltinPalette {return Objec
 
 const turntable: CameraPlugin = {kind:'camera', id:'turntable', shot: turntableShot}
 const keyframes: CameraPlugin = {kind:'camera', id:'path', shot: pathShot}
+const rig: CameraPlugin = {kind:'camera', id:'rig', shot: rigFrameShot}
 
 /** The Rust value-noise generator. Prepare runs it inside the kernel instead of calling a sampler. */
 export const valueNoise: SourcePlugin = {kind:'source', id:'value-noise', data:'illustrative', sampler() {
@@ -143,7 +144,7 @@ export const valueNoise: SourcePlugin = {kind:'source', id:'value-noise', data:'
 function makeBuiltins(): ProductionRegistry {
   return new ProductionRegistry([
     ...(Object.keys(palettes) as BuiltinPalette[]).map(paletteMaterial),
-    turntable, keyframes, valueNoise,
+    turntable, keyframes, rig, valueNoise,
     {kind:'preset', id:'thumbnail', settings:{width:512, height:512, segments:192, seconds:2, fps:24}},
     {kind:'preset', id:'hd-orbit', settings:{width:1920, height:1080, segments:384, seconds:8, fps:30}},
     {kind:'preset', id:'uhd-orbit', settings:{width:3840, height:2160, segments:768, seconds:12, fps:30}},

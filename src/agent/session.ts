@@ -5,6 +5,8 @@ import {presetScene} from './presets'
 export interface AgentOptions {
   /** All exports create a new child here. Defaults to ./orbcraft-out, resolved only on export. */
   directory?: string
+  /** Fonts a run recipe may name for map-pdf labels: name → .ttf/.ttc path, chosen by the host. */
+  fonts?: Readonly<Record<string, string>>
 }
 export type AgentResult = AgentData & {ok: true; rev: number} | {ok: false; rev: number; code: string; message: string}
 export interface OrbcraftAgent {
@@ -44,15 +46,20 @@ function edit(active: PreparedScene, patch: AgentData) {
   for (const [key, value] of Object.entries(patch)) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') invalid('Invalid patch field ' + key)
     if (value === null) {
-      const optional = active.kind === 'planet' && ['source', 'camera', 'path', 'turns'].includes(key) ||
+      const optional = active.kind === 'planet' && ['source', 'camera', 'path', 'rig', 'turns'].includes(key) ||
         active.kind === 'map' && key === 'zoom'
       if (!optional && !Object.hasOwn(scene, key)) invalid('No field to remove: ' + key)
       delete scene[key]
     } else scene[key] = value
   }
   if (active.kind === 'planet') {
-    if (scene.path && !Object.hasOwn(patch, 'turns')) delete scene.turns
-    if (Object.hasOwn(patch, 'path') && !Object.hasOwn(patch, 'camera')) delete scene.camera
+    if ((scene.path || scene.rig) && !Object.hasOwn(patch, 'turns')) delete scene.turns
+    for (const [set, other] of [['path', 'rig'], ['rig', 'path']]) if (Object.hasOwn(patch, set)) {
+      if (!Object.hasOwn(patch, 'camera')) delete scene.camera
+      if (!Object.hasOwn(patch, other)) delete scene[other]
+    }
+    // A rig sets the clip length unless the patch names one.
+    if (Object.hasOwn(patch, 'rig') && !Object.hasOwn(patch, 'seconds')) delete scene.seconds
   }
   return scene
 }
@@ -73,8 +80,10 @@ function changes(a: PreparedScene | undefined, b: PreparedScene) {
 const snapshot = ({kind, scene}: PreparedScene): Snapshot => ({kind, scene})
 
 /** One local session. Checkpoints retain normalized input only, never a chain of prepared meshes. */
-export function createOrbcraftAgent({directory = 'orbcraft-out'}: AgentOptions = {}): OrbcraftAgent {
+export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOptions = {}): OrbcraftAgent {
   let active: PreparedScene | undefined, undo: Snapshot | undefined
+  // Run state: the last complete run is reused by default, and built mesh and map layers stay in memory.
+  let lastRun: string | undefined, runCache: import('../production/run').RunCache | undefined
   let rev = 0, previewRev = 0, exportRev = 0
   let tail: Promise<void> = Promise.resolve()
   const checkpoints = new Map<string, Snapshot>()
@@ -159,6 +168,27 @@ export function createOrbcraftAgent({directory = 'orbcraft-out'}: AgentOptions =
       const output = await (await import('./output')).writeAssets(directory, state, rev, args.name, args.out, args.options)
       exportRev = rev
       return {kind: state.kind, ...output}
+    }
+    if (op === 'run') {
+      fields(args, ['recipe', 'name', 'reuse', 'base'], op)
+      record(args.recipe, 'recipe')
+      if (args.reuse !== undefined && args.reuse !== false && typeof args.reuse !== 'string') invalid('reuse must be an earlier run name or false')
+      const [{runProduction, createRunCache, RunFault}, {planetRecipe}] = await Promise.all([import('../production/run'), import('./planet')])
+      runCache ??= createRunCache()
+      const base = active?.kind === 'planet' ? active.scene : undefined
+      try {
+        const manifest = await runProduction(args.recipe, {directory, name: args.name as string | undefined, fonts, cache: runCache, base,
+          reuse: args.reuse === false ? undefined : (args.reuse as string | undefined) ?? (lastRun === (args.name ?? (args.recipe as {name?: unknown}).name) ? undefined : lastRun),
+          normalize: planetRecipe})
+        lastRun = manifest.name
+        const {join, resolve} = await import('node:path'), folder = join(resolve(directory), manifest.name)
+        return {kind: 'run', folder, manifest: join(folder, 'run.json'), recipeHash: manifest.recipeHash, outputHash: manifest.outputHash,
+          totals: manifest.totals, variants: manifest.variants.map(v => ({id: v.id, data: v.data,
+            outputs: v.outputs.map(o => ({id: o.id, reused: o.reused, ...o.units && {units: o.units}, files: o.files.length, ms: o.ms}))}))}
+      } catch (error) {
+        if (error instanceof RunFault) throw new AgentFault(error.code, error.message)
+        throw error
+      }
     }
     if (op !== 'eval') invalid('Unknown operation ' + op)
     fields(args, ['kind', 'scene', 'preset', 'patch', 'base', 'preview', 'name', 'out', 'options'], op)

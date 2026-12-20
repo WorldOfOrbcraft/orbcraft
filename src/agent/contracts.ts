@@ -10,7 +10,7 @@ export interface ExportOptions {
 }
 export type AgentImage = {mimeType: 'image/png' | 'image/svg+xml'; data: string}
 export type AgentPoint = readonly [number, number]
-export type AgentOperation = 'eval' | 'inspect' | 'tx' | 'export'
+export type AgentOperation = 'eval' | 'inspect' | 'tx' | 'export' | 'run'
 
 /** Internal backend boundary. Every value crossing a session boundary must be JSON except the prepared functions. */
 export interface PreparedScene {

@@ -1,6 +1,7 @@
 export * from './scene'
 export * from './render'
 export * from './timeline'
+export * from './camera'
 export * from './models'
 export * from './maps'
 export * from './stl'

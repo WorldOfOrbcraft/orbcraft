@@ -40,7 +40,7 @@ function dispatch(agent: OrbcraftAgent, text: string, single = false) {
   return agent.call(op as AgentOperation, args)
 }
 
-const usage = 'orbcraft-agent spec [presets|planet|map|hex|modules] | eval [file|-] | batch [file|-] | mcp  [--dir output-root]'
+const usage = 'orbcraft-agent spec [presets|planet|map|hex|modules|run] | eval [file|-] | batch [file|-] | run recipe.json [--name n] [--reuse earlier] | mcp  [--dir output-root] [--font name=path]'
 
 /** CLI transport. One compact JSON value per reply. Batch errors do not discard the session. */
 export async function runAgentCli(argv: readonly string[], version = 'dev'): Promise<number> {
@@ -54,12 +54,36 @@ export async function runAgentCli(argv: readonly string[], version = 'dev'): Pro
       directory = args.splice(flag, 2)[1]
       if (!directory || directory.startsWith('--')) throw new AgentFault('invalid_input', usage)
     }
+    const take = (name: string) => {
+      const at = args.indexOf(name)
+      if (at === -1) return undefined
+      const value = args.splice(at, 2)[1]
+      if (!value || value.startsWith('--')) throw new AgentFault('invalid_input', usage)
+      return value
+    }
+    const fonts: Record<string, string> = {}
+    for (let font = take('--font'); font !== undefined; font = take('--font')) {
+      const eq = font.indexOf('=')
+      if (eq < 1) throw new AgentFault('invalid_input', usage)
+      fonts[font.slice(0, eq)] = font.slice(eq + 1)
+    }
+    const runName = take('--name'), reuse = take('--reuse')
+    if ((runName !== undefined || reuse !== undefined) && command !== 'run') throw new AgentFault('invalid_input', usage)
     if (args.length > 1 || args[0]?.startsWith('--')) throw new AgentFault('invalid_input', usage)
     if (command === 'spec' || command === '--help' || command === '-h') {
       await send({...agentSpec(args[0]), ...(args[0] ? {} : {usage})})
       return 0
     }
-    const agent = createOrbcraftAgent({directory})
+    const agent = createOrbcraftAgent({directory, fonts})
+    if (command === 'run') {
+      if (!args[0]) throw new AgentFault('invalid_input', usage)
+      let text = ''
+      for await (const chunk of input(args[0])) text += chunk
+      const recipe: unknown = JSON.parse(text)
+      const reply = await agent.call('run', {recipe, ...runName !== undefined && {name: runName}, ...reuse !== undefined && {reuse}})
+      await send(reply)
+      return reply.ok ? 0 : 1
+    }
     if (command === 'eval') {
       let text = ''
       for await (const chunk of input(args[0])) text += chunk

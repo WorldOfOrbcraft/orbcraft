@@ -9,9 +9,26 @@ const output = {
   name: {type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$', description: 'New folder under the host output root.'},
   out: {type: 'array', minItems: 1, uniqueItems: true, items: {type: 'string'}, description: 'Formats from inspect. Requires name.'},
 }
+// The run recipe guide is spelled out here so discovery never loads the production modules; a unit test keeps the
+// formats and option names equal to `runFormats` and `runOptions` in src/production/runRecipe.ts.
+const page = ['paper', 'widthMm', 'heightMm', 'landscape', 'projection', 'longitude', 'latitude', 'zoom']
+const raster = [...page, 'relief', 'reliefExaggeration', 'colour', 'dpi', 'bleedMm', 'margin', 'background']
+const vector = [...page, 'colour', 'marginMm', 'reliefDpi', 'graticule', 'coastline', 'fontSize', 'title']
+const runGuide = {
+  format: 'orbcraft-run/1',
+  example: {format: 'orbcraft-run/1', name: 'atlas', scene: {seed: 31, segments: 128},
+    variants: [{id: 'ice', patch: {palette: 'ice'}}, {id: 'basalt', patch: {palette: 'basalt'}}],
+    map: {title: 'Atlas', points: [{id: 'a', at: [20, 10], label: 'Port'}]},
+    outputs: [{format: 'png'}, {format: 'poster', paper: 'a3', dpi: 150}, {format: 'map-pdf', paper: 'a4'}, {format: 'gltf', mode: 'texture'}]},
+  formats: {png: [], frames: ['ffmpeg', 'container', 'threads'], mp4: ['threads', 'encoder'], webm: ['threads'], poster: raster,
+    tiles: [...raster, 'tile', 'overlap'], 'map-svg': vector, 'map-pdf': [...vector, 'font', 'halos'], gltf: ['mode'], glb: [],
+    snapshot: ['unitM', 'origin', 'up', 'detail']},
+  reuse: 'run with reuse:<earlier run name> copies every output, frame and tile whose input hash is unchanged after checking its SHA-256',
+  hashes: 'run.json lists recipeHash, each output input hash and SHA-256, and outputHash over all files: equal recipes give equal outputHash',
+}
 const schema = (properties: AgentData, required: string[] = []) => ({type: 'object', properties, required, additionalProperties: false})
-const topics = ['spec', 'planet', 'map', 'hex', 'modules', 'presets', 'scene', 'timeline', 'model']
-/** Only the four operations below are advertised. Backend fields are queried on demand. */
+const topics = ['spec', 'planet', 'map', 'hex', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
+/** Only the five operations below are advertised. Backend fields are queried on demand. */
 export const agentTools = [
   {
     name: 'orbcraft_eval',
@@ -40,19 +57,30 @@ export const agentTools = [
     description: 'Write the current checked scene to a new folder. Include all requested formats together.',
     inputSchema: schema({base, ...output}, ['name', 'out']),
   },
+  {
+    name: 'orbcraft_run',
+    description: 'Run an orbcraft-run/1 recipe: variants or a sweep, each to png, frames, mp4, webm, poster, tiles, map-svg, map-pdf, gltf, glb or snapshot. Reuses unchanged outputs of the last run. Inspect topic run for the format.',
+    inputSchema: schema({recipe: {type: 'object', description: 'format orbcraft-run/1, outputs, optional scene (default the current planet), variants or sweep, map, snapshot.'},
+      name: {type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$', description: 'New folder under the host output root. Default recipe.name.'},
+      reuse: {type: ['string', 'boolean'], description: 'Earlier run to copy unchanged outputs from. Default the last run of this session; false disables.'}, base}, ['recipe']),
+  },
 ]
 
 export function agentSpec(topic = 'spec'): AgentData {
   switch (topic) {
     case 'spec': return {
-      protocol: 1, operations: ['eval', 'inspect', 'tx', 'export'], topics: [...topics],
+      protocol: 1, operations: ['eval', 'inspect', 'tx', 'export', 'run'], topics: [...topics],
       start: {op: 'eval', scene: {seed: 31, palette: 'ice'}},
       edit: {op: 'eval', base: 1, patch: {longitude: 75}, preview: 'single'},
       probe: {op: 'inspect', at: [75, 18]},
       save: {op: 'export', base: 2, name: 'ice-31', out: ['png', 'glb']},
+      batch: {op: 'run', name: 'set-1', recipe: {format: 'orbcraft-run/1', variants: [{id: 'ice', patch: {palette: 'ice'}}], outputs: [{format: 'png'}, {format: 'map-pdf', paper: 'a4'}]}},
       help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, map or hex for fields. Arrays replace. Patch null removes a field.',
     }
     case 'presets': return {presets: presetGuide(), help: 'Override preset fields with scene. Export only with name and out.'}
+    case 'run': return {...structuredClone(runGuide), outputs: Object.keys(runGuide.formats),
+      fonts: 'map-pdf font names a font the host registered (CLI --font name=path); labels default to Helvetica (Latin-1).',
+      camera: 'scene.rig: {start:{longitude,latitude,fill}, segments:[{kind:orbit|fly-to|follow|hold, seconds, ...}]}. Inspect planet for fields.'}
     case 'planet': return {
       kind: 'planet', units: 'east and north degrees, metres', data: 'illustrative',
       example: {scene: {seed: 31, radiusM: 3200000, palette: 'ice', segments: 64, width: 512, height: 512}},
@@ -61,6 +89,7 @@ export function agentSpec(topic = 'spec'): AgentData {
         edits: '[{mode:raise|lower|flatten,longitude,latitude,radiusM,strengthM,targetM?}]',
         view: 'longitude, latitude, fill:0.05..1, background:space|transparent, width and height:even 32..4096 (512)',
         video: 'fps:1..60, seconds:0.1..300, turns or path:[{at,longitude,latitude,fill,easing?}] from 0 to 1. Adding a path replaces turns. Removing it defaults to 1 turn.',
+        rig: 'rig:{start:{longitude,latitude,fill}, segments:[{kind:orbit,seconds,degrees?,latitude?,fill?,easing?} | {kind:fly-to,seconds,longitude,latitude,fill?,arc?,easing?} | {kind:follow,seconds,body:{orbit:{inclinationDeg,periodS,phaseDeg?,nodeDeg?,rotationPeriodS?}} or {track:[[s,lon,lat]]},fill?,lagS?,blendS?} | {kind:hold,seconds}]}. Easing linear|smooth|smoother|ease-in|ease-out|ease-in-out|sine. Without seconds the clip lasts as long as the rig.',
       },
       preview: ['single', 'quad', 'storyboard'], out: Object.keys(planetFiles), options: structuredClone(mediaLimits),
       video: 'MP4 and WebM require local FFmpeg. Inspect timeline, preview a zero-based frame or request storyboard.',

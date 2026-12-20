@@ -17,6 +17,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs spec presets
 rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-session.jsonl
 rtk proxy node artifacts/agent/scripts/agent.mjs eval docs/examples/agent-planet.json --dir ./outputs
 rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studio.jsonl --dir ./studio
+rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --font cjk=C:/Windows/Fonts/msyh.ttc
 ```
 
 `build:agent` 先执行 `build:runtime` 再打包，不依赖 `build:lib`。该命令写入 `artifacts/agent/` 并生成 `artifacts/orbcraft-agent.tgz`。不要在同一个输出目录并发重建。
@@ -32,9 +33,10 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studi
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |
-| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`map`、`hex` 或 `modules` 查看一页说明 |
+| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`map`、`hex`、`run` 或 `modules` 查看一页说明 |
 | 一次求值 | `orbcraft-agent eval input.json --dir ./outputs` | 一个请求，`op` 可省略。省略文件或用 `-` 从标准输入读取 |
 | 连续编辑 | `orbcraft-agent batch edits.jsonl --dir ./outputs` | 保留场景，每行一条请求且必须有 `op`。空行忽略，出错后继续，出现过失败时进程最终退出码为 1 |
+| 批量配方 | `orbcraft-agent run recipe.json --dir ./runs` | 一份 `orbcraft-run/1` 配方，可加 `--name`、`--reuse <旧运行>` 和可重复的 `--font 名称=路径`，见[批量配方运行](#批量配方运行) |
 | MCP | `orbcraft-agent mcp --dir ./outputs` | 使用标准输入输出，单个进程保持一个会话，通知不产生回复 |
 
 表中的命令名适用于包含该入口的开发版安装包。用解压目录时把命令名换成 `node scripts/agent.mjs`。
@@ -82,6 +84,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studi
 | `inspect` | 默认读当前摘要。按需传 `topic`、`at:[x,y]`、`preview` 或 `frame` | 查询用法、当前配方、`timeline`、`model`、地表采样、投影位置、格子路径，或只生成预览。保持当前版本和撤销记录 |
 | `tx` | `action` 取 `checkpoint`、`restore`、`undo`，命名存档用 `tag` | 仅操作当前会话内的场景。恢复时分配新版本，拒绝过期编辑 |
 | `export` | `name`、`out` 和可选 `base`、`options` | 从已检查的同一场景批量写入新目录，清单附配方、版本、大小和校验值 |
+| `run` | `recipe` 和可选 `name`、`reuse`、`base` | 按 `orbcraft-run/1` 配方批量生成变体与格式，复用未变的输出，返回配方哈希、输出哈希和每个输出的复用情况 |
 
 只在 MCP 工具名前加 `orbcraft_`。CLI 的 `spec` 是 `inspect` 的快捷方式。
 不为每个图层、投影、格式或模拟器增加一条工具。对尚未接入的模块，`modules` 提供库入口和适用边界。
@@ -188,6 +191,51 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studi
 - 视频失败不会改动会话里的场景。同一次 `export` 里的格式是整体交付的：任一格式失败，所有已写文件和目录都被撤销。想让图和视频互不拖累，分成两次 `export`，使用不同的 `name`。
 - 仅改镜头、帧率、时长或调色板等不影响网格的字段时，`eval` 复用网格（摘要里 `reused:true`）。
 
+## 批量配方运行
+
+`run` 把一份配方展开成若干变体，每个变体按 `outputs` 写出多种格式。配方格式与库函数 `runProduction`（[生产管线指南](guides/production-pipeline.md)）完全相同。`inspect` 的 `run` 专题列出每种格式接受的选项。
+
+```json
+{"format":"orbcraft-run/1","name":"atlas-a",
+ "scene":{"seed":31,"segments":128,"width":640,"height":360,"fps":24,"camera":"rig",
+  "rig":{"start":{"longitude":0,"latitude":10,"fill":0.7},"segments":[
+   {"kind":"orbit","seconds":2,"degrees":60,"easing":"ease-in-out"},
+   {"kind":"fly-to","seconds":2,"longitude":120,"latitude":-20,"fill":0.85}]}},
+ "variants":[{"id":"ice","patch":{"palette":"ice"}},{"id":"basalt","patch":{"palette":"basalt"}}],
+ "map":{"title":"Atlas","points":[{"id":"port","at":[20,10],"label":"Port"}]},
+ "outputs":[{"format":"frames","ffmpeg":"auto"},{"format":"poster","paper":"a3","dpi":300},
+  {"format":"map-pdf","paper":"a4","font":"cjk"},{"format":"gltf","mode":"texture"}]}
+```
+
+- 格式：`png`、`frames`（PNG 序列和 `sequence.json`，`ffmpeg:"auto"` 时本机有 FFmpeg 才合成）、`mp4`、`webm`、`poster`、`tiles`、`map-svg`、`map-pdf`、`gltf`（`mesh` 或 `texture` 位移）、`glb`、`snapshot`（配方的 `snapshot` 写成 GLB）。未知选项一律报错。
+- 省略 `scene` 时用会话当前的行星场景。`variants` 的 `patch` 与 `eval` 的补丁相同，`sweep` 按字段值做笛卡尔积，最多 256 个变体。
+- 镜头用 `scene.rig`：`hold`、`orbit`、`fly-to`、`follow` 四种段，带缓动。也可在 `eval` 里设置 `camera:"rig"` 与 `rig`，再用 `inspect` 的 `timeline` 看分镜。
+- 字体由宿主注册：CLI 的 `--font cjk=路径`，库的 `createOrbcraftAgent({fonts})`。配方只写名称，不能写路径。未注册字体时 PDF 用 Helvetica，Latin-1 以外的字会计入 `missingGlyphs`。
+
+**复用与哈希。** 每个输出有一个输入哈希，覆盖引擎指纹、网格和高程摘要、相关场景字段和输出选项。会话里第二次 `run` 默认复用上一次运行（`reuse:false` 关闭，`reuse:"名称"` 指定）：输入哈希相同的输出校验 SHA-256 后整份复制，帧序列逐帧、海报分块逐块复用，MP4 在帧变化时重新编码。`run.json` 最后写入，含 `recipeHash`、每个文件的 SHA-256 和 `outputHash`（全部文件路径与哈希的 SHA-256）。同一配方两次运行的 `outputHash` 相同，增量运行与从头运行的 `outputHash` 也相同。失败时删除本次新建的文件夹，已存在的名称返回 `output_exists`。
+
+2026-12-20，Windows 10、i9-14900KF、Bun 1.4.4、FFmpeg 8.0，`rtk proxy bun tools/perf/production-0490.ts --font cjk=C:/Windows/Fonts/msyh.ttc`。两个变体，256 段网格，640 × 360，24 fps，4 秒镜头轨道，8 个渲染线程，单次实测：
+
+| 运行 | 耗时 | 文件 | 字节 | `outputHash` |
+| --- | --- | --- | --- | --- |
+| a，首次 | 8.95 秒 | 226 | 55,048,534 | `6b68279d61f82fbd…` |
+| b，同一配方 | 7.58 秒 | 226 | 55,048,534 | `6b68279d61f82fbd…` |
+| c，改第二段终点并复用 a | 2.23 秒 | 渲染 96 个单元，复用 124 个 | | |
+| d，改后从头运行 | 7.66 秒 | | | 与 c 相同 |
+
+| 输出（ice 变体） | 首次耗时 | 大小 | 改镜头后 |
+| --- | --- | --- | --- |
+| `png` 640 × 360 | 36 毫秒 | 131 KB | 整份复用 |
+| `frames` 96 帧 + FFmpeg 合成 | 760 毫秒 | 13.8 MB | 47 帧重渲，49 帧复用，786 毫秒 |
+| `mp4` x264 | 467 毫秒 | 300 KB | 重新编码 |
+| `poster` A3 300 dpi，3508 × 4961 | 970 毫秒 | 3.03 MB | 整份复用 |
+| `tiles` A3 300 dpi，2048 像素分块 | 906 毫秒 | 6 块，3.10 MB | 整份复用 |
+| `map-svg` A4 | 339 毫秒 | 1.71 MB | 整份复用 |
+| `map-pdf` A4，print-safe，嵌入微软雅黑子集 | 849 毫秒 | 1.29 MB | 整份复用 |
+| `gltf` texture | 44 毫秒 | 2.55 MB | 整份复用 |
+| `glb` | 16 毫秒 | 1.69 MB | 整份复用 |
+| `snapshot` | 12 毫秒 | 8.7 KB | 整份复用 |
+
 ## 会话与回退
 
 下面的每一行可直接送入同一个 `batch` 进程。用 `inspect` 取图时，图像在回复的 `image` 字段中。
@@ -201,7 +249,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-studi
 {"op":"tx","base":2,"action":"restore","tag":"start"}
 ```
 
-- 新会话的 `rev` 为 0。成功求值、恢复和撤销都会分配新版本。可对四个操作传 `base`，过期时返回 `stale_revision`。
+- 新会话的 `rev` 为 0。成功求值、恢复和撤销都会分配新版本。可对五个操作传 `base`，过期时返回 `stale_revision`。
 - `patch` 替换顶层字段。数组整体替换，`null` 恢复对应默认值。一次只能提供 `scene`、`preset` 和 `patch` 当中的一个入口（`scene` 可与 `preset` 一起作为覆盖）。
   `changed` 列出同类场景的改动字段，`stalePreview` 或 `staleExport` 指向较早版本的输出。
 - 一个会话可保留八个命名检查点和一级撤销。保存同名检查点会替换旧内容。回退只影响内存中的场景。
@@ -261,7 +309,7 @@ if (first.ok) {
 ```
 
 在 MCP 客户端指定启动命令 `node`，参数依次为解压目录中 `scripts/agent.mjs` 的绝对路径、
-`mcp`、`--dir`、输出根目录的绝对路径。用 `tools/list` 发现四个操作。首次调用可用
+`mcp`、`--dir`、输出根目录的绝对路径。用 `tools/list` 发现五个操作。首次调用可用
 `orbcraft_inspect` 配合 `{"topic":"spec"}`。工具回复给出短 JSON，预览单列到 MCP 图片块。
 协议版本为 `2025-11-25`，仅声明工具能力。客户端对 SVG 图片支持不一，可改用 `export` 保存 SVG。
 无需在项目中写入客户配置或令牌。
