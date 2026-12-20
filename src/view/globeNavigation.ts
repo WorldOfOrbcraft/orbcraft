@@ -15,7 +15,7 @@ import {createProjection} from '../core/projection'
 import {MERCATOR_LATITUDE_LIMIT} from '../core/projectionRegistry'
 import {centralAngle, greatCircleInterpolator} from '../core/sphereMath'
 import {DEFAULT_ZOOM_LIMITS, type LonLat} from '../core/types'
-import {createGlobeInverse, globeLatitudeLimit, globeScale, inverseMercatorY, mercatorY, POLE_LIMIT} from './globeInverse'
+import {createGlobeInverse, type GlobeInverse, globeLatitudeLimit, globeScale, inverseMercatorY, mercatorY, POLE_LIMIT} from './globeInverse'
 import {createForceGesture, type ForceGestureEvent, type ForceGestureMode} from '../simulation/forceGesture'
 import type {PlanetForceKind} from '../simulation/planetForces'
 
@@ -125,14 +125,16 @@ export function projectionFor(view: GlobeNavigationGeometry): GeoProjection {
   return createProjection(view.projection, {longitude: view.longitude, latitude: clamp(view.latitude, -limit, limit), zoom: view.zoom}, view)
 }
 
-const pointInverse = createGlobeInverse(), pointOut = new Float64Array(2)
+// 0.45: made on the first call, so that a bundle that imports a constant or a type of this entry carries no inverse.
+let pointInverse: GlobeInverse | undefined, pointOut: Float64Array | undefined
 
 /** The position under a pixel of the view, or null off the globe, outside the world or past the Mercator limit. */
 export function unprojectPoint(view: GlobeNavigationGeometry, px: number, py: number): LonLat | null {
   if (!(Number.isFinite(px) && Number.isFinite(py))) return null
   if (px < 0 || py < 0 || px > view.width || py > view.height) return null
-  if (!pointInverse.setView(view) || !pointInverse.position(px, py, pointOut)) return null
-  return [pointOut[0], pointOut[1]]
+  const inverse = pointInverse ??= createGlobeInverse(), out = pointOut ??= new Float64Array(2)
+  if (!inverse.setView(view) || !inverse.position(px, py, out)) return null
+  return [out[0], out[1]]
 }
 
 // ── holding a point under the pointer ──────────────────────────────────────────────────────────────────────────────
