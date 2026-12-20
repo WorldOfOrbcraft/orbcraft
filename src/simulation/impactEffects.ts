@@ -8,12 +8,19 @@
 // SI units. Every model and its limits are those of the module it calls; this file only passes numbers along and adds
 // no physics. The fireball's thermal ranges of a crater-forming impact are given only above 15 km/s, where vapor forms
 // (Collins et al.); an airburst's use the bolide efficiency of Brown et al. 2002. Layers: as the called modules.
+//
+// 0.50 (Doomsday library needs of the 0.49 round, §2.1): `seismicMagnitude` of the energy at the ground
+// (`./physics/seismic`), and with `ocean` the water layer and the tsunami (`./physics/impact-ocean`): the crater forms
+// in the sea floor at the speed left after the water, and the wave starts from the cavity at the sea surface. Without
+// `ocean` every 0.49 field is unchanged.
 
 import {blastOverpressurePa, blastWindMs, type BlastModel, overpressureRangeM, thermalExposureJm2, thermalRangeM, bolideLuminousEfficiency, type ThermalThreshold} from '../physics/blast'
 import {craterScaling, type Crater, type CraterTarget, type CraterTargetName} from '../physics/crater'
 import {ejectaDistribution, plumeSettingsFromCrater, type EjectaDistribution} from '../physics/ejecta'
 import {atmosphericEntry, EARTH_ENTRY_ATMOSPHERE, entryTrajectory, type AtmosphericEntry, type EntryAtmosphere, type EntryImpactor, type EntryOutcome, type EntryTrajectory} from '../physics/entry'
 import type {ShockPlumeImpact} from '../physics/shockPlume'
+import {impactSeismicMagnitude} from '../physics/seismic'
+import {impactTsunami, waterLayerSpeedMs, type ImpactTsunami, type TsunamiImpact} from '../physics/impactOcean'
 
 export interface ImpactPlanet {
   radiusM: number
@@ -44,6 +51,11 @@ export interface ImpactScenario {
   blastModel?: BlastModel
   /** Starting melt temperature of the melt-sheet seed, K. Default 2000 (authored: above the basalt liquidus). */
   meltTemperatureK?: number
+  /**
+   * An impact into the sea (0.50): the water depth at the site and the tsunami's options (`impactTsunami`; its depth
+   * defaults to `depthM`). Default none: a land impact as in 0.49.
+   */
+  ocean?: {depthM: number} & Partial<Pick<TsunamiImpact, 'oceanDepthM' | 'initialShare' | 'decay' | 'shelfDepthM' | 'runupFactor'>>
 }
 
 export interface ImpactEffects {
@@ -70,6 +82,12 @@ export interface ImpactEffects {
   overpressureAt(rangeM: number): number
   /** Thermal exposure at a ground range, J/m² (0 for a crater-forming impact below 15 km/s). */
   thermalAt(rangeM: number): number
+  /** Richter magnitude of a crater-forming impact (Collins et al. eq. 40; 0.50); null for an airburst or no energy. */
+  seismicMagnitude: number | null
+  /** With `ocean` (0.50): speed at the sea surface and at the floor, m/s; null otherwise or for an airburst. */
+  waterLayer: {surfaceSpeedMs: number, floorSpeedMs: number} | null
+  /** With `ocean` (0.50): the impact tsunami; null otherwise or for an airburst. */
+  tsunami: ImpactTsunami | null
 }
 
 const DEFAULT_PRESSURES = [6900, 22900, 42600, 121000, 426000] as const
@@ -92,6 +110,17 @@ export function impactEffects(scenario: ImpactScenario): ImpactEffects {
     else {burst = 0; speed = trajectory.ground?.speedMs ?? 0; energy = trajectory.ground?.energyJ ?? 0}
   }
   const airburst = outcome === 'airburst'
+  const ocean = scenario.ocean
+  if (ocean && !(ocean.depthM >= 0 && Number.isFinite(ocean.depthM))) throw new RangeError('Impact ocean needs a finite non-negative depth')
+  let waterLayer: ImpactEffects['waterLayer'] = null, tsunami: ImpactTsunami | null = null
+  if (ocean && !airburst && speed > 0 && ocean.depthM > 0) {
+    const surface = speed
+    tsunami = impactTsunami({speedMs: surface, impactorDiameterM: imp.diameterM, impactorDensityKgM3: imp.densityKgM3, angleDeg: imp.angleDeg,
+      gravityMs2: planet.gravityMs2, planetRadiusM: planet.radiusM, oceanDepthM: ocean.oceanDepthM ?? ocean.depthM, initialShare: ocean.initialShare,
+      decay: ocean.decay, shelfDepthM: ocean.shelfDepthM, runupFactor: ocean.runupFactor})
+    speed = waterLayerSpeedMs({speedMs: surface, impactorDiameterM: imp.diameterM, impactorDensityKgM3: imp.densityKgM3, waterDepthM: ocean.depthM, angleDeg: imp.angleDeg})
+    waterLayer = {surfaceSpeedMs: surface, floorSpeedMs: speed}
+  }
   let crater: Crater | null = null, ejecta: EjectaDistribution | null = null, plume: ShockPlumeImpact | null = null
   let meltSheet: ImpactEffects['meltSheet'] = null
   if (!airburst && speed > 0 && energy > 0) {
@@ -110,6 +139,7 @@ export function impactEffects(scenario: ImpactScenario): ImpactEffects {
   const blast = hasEnergy ? (scenario.overpressuresPa ?? DEFAULT_PRESSURES).map(p => ({pressurePa: p, rangeM: overpressureRangeM(energy, p, burst, blastOptions), windMs: blastWindMs(p)})) : []
   const thermal = hasEnergy && eta !== null ? (scenario.thermal ?? DEFAULT_THERMAL).map(threshold => ({threshold, rangeM: thermalRangeM(energy, threshold, thermalOptions)})) : []
   return {outcome, entry, trajectory, speedMs: speed, energyJ: energy, burstAltitudeM: burst, blast, thermal, luminousEfficiency: eta, crater, ejecta, plume, meltSheet,
+    seismicMagnitude: !airburst && hasEnergy ? impactSeismicMagnitude(energy) : null, waterLayer, tsunami,
     overpressureAt: r => hasEnergy ? blastOverpressurePa(energy, r, burst, blastOptions) : 0,
     thermalAt: r => hasEnergy && eta !== null ? thermalExposureJm2(energy, r, thermalOptions) : 0}
 }
