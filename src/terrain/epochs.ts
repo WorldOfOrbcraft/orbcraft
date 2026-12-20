@@ -5,7 +5,7 @@ import {oceanFromSeeds, oceanSeedCells, type OceanSeeds} from './ocean'
 import {shadeTerrainCells, type DetailPixelsOptions} from './terrainDetail'
 import {platformLittleEndian} from '../core/byteOrder'
 import {decodeInt16Grid} from '../core/elevationGrid'
-import {hasWasm, preferKernel} from '../native/compute'
+import {hasWasm, preferKernel, type KernelLoadOptions} from '../native/compute'
 import type {EpochPaintJob} from '../native/epoch'
 import {DETAIL_HILLSHADE, packHillshade} from './hillshade'
 import {detailIcePalette, detailLandPalette, detailOceanPalette, packElevationPalette} from './palette'
@@ -58,14 +58,15 @@ const DEFAULT_RETAINED = 128 * 1024 * 1024
 /** Load the epoch kernel's module (a separate chunk; compiled on its first run). Resolves to false where the realm has
  * no WebAssembly; rejects if the chunk cannot be fetched, after which a later call tries again. A painter that wants
  * the kernel from its first frame awaits this once (`createEarthPainter` does); otherwise the first large paint
- * starts it and paints with the reference. */
-export function loadEpochKernel(): Promise<boolean> {
+ * starts it and paints with the reference. 0.45: `{compile: true}` compiles the WebAssembly too (asynchronously) and
+ * resolves to whether it compiled; `preloadKernels` of `./view` does this in idle time. */
+export function loadEpochKernel(options: KernelLoadOptions = {}): Promise<boolean> {
   if (!hasWasm()) return Promise.resolve(false)
   loading ??= import('../native/epoch').then(module => {
     if (retained !== undefined) module.setEpochKernelMemory(retained)
     return kernel = module
   }, error => {loading = undefined; throw error})
-  return loading.then(() => true)
+  return loading.then(module => options.compile ? module.prepareEpochKernel() : true)
 }
 /** True once `loadEpochKernel` has loaded the kernel's module. */
 export const epochKernelLoaded = () => !!kernel

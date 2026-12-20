@@ -35,6 +35,16 @@ export function decodeBase64(text:string):Uint8Array<ArrayBuffer> {
   return bytes
 }
 
+/** What the loader of a kernel that comes on demand takes (0.45: `loadEpochKernel`, `loadDiscReliefKernel`,
+ * `loadImpactRockKernel`, and `preloadKernels` of `./view`). */
+export interface KernelLoadOptions {
+  /** Also compile the kernel's WebAssembly with `WebAssembly.compile` (asynchronous, off the main thread where the
+   * engine compiles in the background) and instantiate it, so that its first call pays neither the fetch nor the
+   * compile. The kernel then counts as compiled: like after its first call, a call of any size takes it (the same
+   * bits). Default false: the first large call compiles synchronously. */
+  compile?: boolean
+}
+
 /** Compiled once per realm. Stateful solvers receive private instances. */
 export function compiler<T extends WebAssembly.Exports>(base64:string) {
   let module:WebAssembly.Module|undefined
@@ -46,6 +56,7 @@ export function compiler<T extends WebAssembly.Exports>(base64:string) {
     return new WebAssembly.Instance(module).exports as T
   }
 }
+
 
 /** Fetch and compile a module, streaming when the server labels it application/wasm. */
 export async function compileWasmUrl(url: string | URL, label = 'WASM'): Promise<WebAssembly.Module> {
