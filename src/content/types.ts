@@ -222,6 +222,28 @@ export type CitationLocatorInput = CitationLocator | string
 /** Scientific data, authored settings and illustrative material stay distinct. */
 export type ClaimNature = 'scientific' | 'editorial' | 'illustrative'
 export type Confidence = 'high' | 'medium' | 'low' | 'contested'
+/**
+ * Where a value comes from (0.49): the source it was taken from (the id of a `SourceRecord` of the pack), when it was
+ * taken or last checked (an ISO 8601 date: `2026`, `2026-12`, `2026-12-20`, or a date and time), how firmly the editors
+ * hold it, and who recorded it (an editor, a tool, an import). Every field may be left out. It describes the record,
+ * not the world: a claim's evidence stays in `claims`.
+ */
+export interface ProvenanceStamp {
+  source?: string
+  date?: string
+  confidence?: Confidence
+  by?: string
+  note?: LocalizedText
+}
+/**
+ * The provenance of an item and of its fields (0.49): the item's own stamp, and in `fields` stamps for fields that came
+ * from elsewhere, keyed by the field's path in the item with dots (`name`, `name.zh`, `time`, `places.0`, `geometry`).
+ * A field's provenance is its longest listed path, over the item's stamp (`provenanceOf`). Optional on entities,
+ * events, relations, region layers and regions; a pack without it reads, validates and serializes as before.
+ */
+export interface Provenance extends ProvenanceStamp {
+  fields?: Record<string, ProvenanceStamp>
+}
 export interface Claim {
   id: string
   /** What the claim is about: an entity, event, region... or a region layer as a whole (`regionLayerRef`). */
@@ -314,6 +336,8 @@ export interface ContentEvent {
   recovery?: Measure[]
   claims: string[]
   sameAs?: SameAs
+  /** 0.49: where the event and its fields come from. */
+  provenance?: Provenance
 }
 
 /**
@@ -529,6 +553,8 @@ export interface ContentEntity {
   attributes?: Record<string, AttributeValue>
   claims: string[]
   sameAs?: SameAs
+  /** 0.49: where the entity and its fields come from. */
+  provenance?: Provenance
 }
 export type AttributeValue = string | number | boolean | null | LocalizedText | ContentRef[] | AttributeValue[]
 export interface ContentRelation {
@@ -540,6 +566,8 @@ export interface ContentRelation {
   time?: AgeInterval
   attributes?: Record<string, AttributeValue>
   claims: string[]
+  /** 0.49: where the relation and its fields come from. */
+  provenance?: Provenance
 }
 
 /** A seamless partition of a frame into region polygons (provinces, zones, sectors). */
@@ -581,6 +609,8 @@ export interface RegionLayer {
   /** Declared neighbours, checked against shared edges. */
   adjacency?: Record<string, string[]>
   claims: string[]
+  /** 0.49: where the layer and its fields come from. */
+  provenance?: Provenance
 }
 export interface Region {
   id: string
@@ -593,6 +623,8 @@ export interface Region {
   placement?: Placement
   attributes?: Record<string, AttributeValue>
   claims?: string[]
+  /** 0.49: where the region and its fields come from (its boundary: `fields.geometry`). */
+  provenance?: Provenance
 }
 /** Who holds or what state a region is in over time (ownership, control, devastation). */
 export interface RegionAssignment {id: string; layer: string; region: string; holder: ContentRef; role?: string; time: AgeInterval; claims: string[]}

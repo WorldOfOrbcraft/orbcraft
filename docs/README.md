@@ -55,7 +55,7 @@
 
 ### [内容、出处与检索](guides/content.md)
 
-[`./content`](guides/content.md#content) · [`./content/model`](guides/content.md#content-model) · [`./content/days`](guides/content.md#content-days) · [`./content/frames`](guides/content.md#content-frames) · [`./content/placing`](guides/content.md#content-placing) · [`./content/evidence-chunks`](guides/content.md#content-evidence-chunks) · [`./content/search-facets`](guides/content.md#content-search-facets) · [`./content/search-index`](guides/content.md#content-search-index)
+[`./content`](guides/content.md#content) · [`./content/model`](guides/content.md#content-model) · [`./content/days`](guides/content.md#content-days) · [`./content/frames`](guides/content.md#content-frames) · [`./content/placing`](guides/content.md#content-placing) · [`./content/evidence-chunks`](guides/content.md#content-evidence-chunks) · [`./content/search-facets`](guides/content.md#content-search-facets) · [`./content/search-index`](guides/content.md#content-search-index) · [`./content/pack-diff`](guides/content.md#content-pack-diff) · [`./content/timeline`](guides/content.md#content-timeline)
 
 ### [区域拓扑与离散网格](guides/geometry.md)
 
@@ -105,7 +105,7 @@
 
 [`./simulation/solvers`](guides/world.md#simulation-solvers) · [`./physics`](guides/world.md#physics) · [`./physics/tide`](guides/world.md#physics-tide) · [`./physics/radiative-cooling`](guides/world.md#physics-radiative-cooling) · [`./physics/shock-plume`](guides/world.md#physics-shock-plume) · [`./physics/entry`](guides/world.md#physics-entry) · [`./physics/blast`](guides/world.md#physics-blast) · [`./physics/crater`](guides/world.md#physics-crater) · [`./physics/ejecta`](guides/world.md#physics-ejecta) · [`./physics/thermal-evolution`](guides/world.md#physics-thermal-evolution) · [`./physics/tidal-heating`](guides/world.md#physics-tidal-heating)
 
-[`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random)
+[`./editor/history`](guides/world.md#editor-history) · [`./core/random`](guides/world.md#core-random) · [`./editor/model`](guides/world.md#editor-model)
 
 ### [太阳系、轨道与碰撞](guides/dynamics.md)
 
