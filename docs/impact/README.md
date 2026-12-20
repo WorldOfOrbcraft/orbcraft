@@ -32,6 +32,23 @@
 | 181–190 | [一维激波管与有限体积](shockTube.md) | shockTube |
 | 191–200 | [三维可压缩流体演化](hydro.md) | stepHydro、integrateHydro、stepThermalHydro 等 |
 
+## 第三批 100 项物理能力
+
+在同一个 `physics/impact-continuum` 子路径下按名称使用。每份清单列出十项，专用模型按需组合。
+
+| 编号 | 模块 | 导入 |
+| --- | --- | --- |
+| 201–210 | [自适应粒子分辨率](refinement.md) | refinement |
+| 211–220 | [分层树引力](treeGravity.md) | treeGravity |
+| 221–230 | [机械平衡混合物](mixture.md) | mixture |
+| 231–240 | [参数拟合与误差传播](calibration.md) | calibration |
+| 241–250 | [自由表面与核修正](surfaceFit.md) | surfaceFit |
+| 251–260 | [静水平衡弛豫](relaxation.md) | relaxation |
+| 261–270 | [辐射扩散](radDiffusion.md) | radDiffusion |
+| 271–280 | [断裂表面](crackSurface.md) | crackSurface |
+| 281–290 | [球面冲击基准](blastBench.md) | blastBench |
+| 291–300 | [四面体固体动力学](tetra.md) | stepTetra 等 |
+
 ### 材料点路径
 
 `seedSolidPoint` 接收骨架本构、孔隙参数、参考构型下的裂纹面法向与随机种子。`advanceSolidPoint` 按给定的空间速度梯度推进，随材料旋转法向，用法向牵引驱动开裂。孔隙压实升温与塑性发热共享温度，损伤降低后续内聚强度。压实功按 J/kg、塑性功按 J/m³ 分报。调用方给定位移梯度的时间变化时应逐段推进。当前没有用孔隙坍塌反算体积，也没有将材料点应力反馈到粒子运动。可运行 [材料点测试](../../tests/unit/impact-solidPath.test.ts) 检查旋转、压实、卸载与开裂。

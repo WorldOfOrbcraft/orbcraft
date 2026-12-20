@@ -1,0 +1,74 @@
+{
+  "untilS": 0.00008,
+  "maxStepS": 0.000001,
+  "every": 10,
+  "tetra": {
+    "count": [
+      2,
+      1,
+      1
+    ],
+    "spacingM": [
+      0.5,
+      1,
+      1
+    ],
+    "gradient": [
+      50,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "normal": [
+      1,
+      0,
+      0
+    ],
+    "seed": 0,
+    "skeleton": {
+      "density": 2030,
+      "bulkModulus": 30000000000,
+      "shearModulus": 20000000000,
+      "cohesion": 80000000,
+      "heatCapacity": 800,
+      "taylorQuinney": 0.8,
+      "referenceTemperature": 293.15,
+      "meltTemperature": 1400
+    },
+    "pores": {
+      "solidDensity": 2900,
+      "solidModulus": 70000000000,
+      "poisson": 0.25,
+      "specificHeat": 800,
+      "heatFraction": 0.8,
+      "crush": {
+        "alpha0": 1.4285714285714286,
+        "elasticPressure": 50000000,
+        "crushPressure": 1000000000
+      },
+      "weibull": {
+        "sigma0": 10000000,
+        "modulus": 6,
+        "volume0": 1
+      },
+      "crack": {
+        "toughness": 1500000,
+        "geometry": 1,
+        "terminalSpeed": 2800,
+        "subcriticalSpeed": 0.01,
+        "subcriticalExponent": 30
+      },
+      "cohesive": {
+        "strength": 8000000,
+        "stiffness": 100000000000000,
+        "fractureEnergy": 30.133928571428573
+      },
+      "volume": 0.001
+    }
+  }
+}
