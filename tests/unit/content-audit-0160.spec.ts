@@ -2,7 +2,8 @@ import {expect, test} from 'bun:test'
 import {existsSync, readFileSync} from 'node:fs'
 import {auditContentPack} from '../../src/content/audit.ts'
 import {regionLayerRef} from '../../src/content/evidence.ts'
-import {buildSearchIndex, searchDocumentsOf} from '../../src/content/search.ts'
+import {searchDocumentsOf} from '../../src/content/search.ts'
+import {buildSearchIndex} from '../../src/content/searchIndex.ts'
 import {validateContentPack} from '../../src/content/pack.ts'
 
 // #92/#99 (verbatim quotations, site objects, orphans) and #86 (a claim about a whole region layer); docs/data-0160.md.

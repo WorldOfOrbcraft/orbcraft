@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto'
 import {describe, expect, test} from 'bun:test'
-import {buildSearchIndex, searchContent} from '../../src/content/search'
+import {searchContent} from '../../src/content/search'
+import {buildSearchIndex} from '../../src/content/searchIndex'
 import {accumulateD8, accumulateDInfinity, chamferDistance, flowDirectionsDInfinity, flowReceiversD8, gridKernel, receiverOrder} from '../../src/native/grid'
 import {batch} from '../../src/native/compute'
 import gridBinary from '../../src/native/gridBinary'

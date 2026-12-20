@@ -10,7 +10,8 @@ import {
   placementPrecisions, placementRadiusM, precisionLabel, relativeBounds, relativeInterval, resolveRelativeTimes,
 } from '../../src/content/model.ts'
 import {placeDescribed} from '../../src/content/placing.ts'
-import {buildSearchIndex, searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {searchContent, searchDocumentsOf} from '../../src/content/search.ts'
+import {buildSearchIndex} from '../../src/content/searchIndex.ts'
 import {PROVENANCE_FACETS, citesFacet, facetRefs, precisionFacet, searchFacetsOf, sourceFacet} from '../../src/content/searchFacets.ts'
 import {createEvidenceLoader, splitEvidence} from '../../src/content/evidenceChunks.ts'
 import {serializeContentPack} from '../../src/content/pack.ts'
