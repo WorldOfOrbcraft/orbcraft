@@ -134,6 +134,8 @@ if (!flag('skip-gate')) {
   // 0.33: the guides against the built package (docs/README.md and each entry's export list).
   sh('bun run check:guides');
   sh('bun run test:unit');
+  // 0.49: the portable agent the package spec unpacks is built from this tree, not left from an earlier build.
+  sh('bun run build:agent');
   sh('bun node_modules/@playwright/test/cli.js test tests/browser/package.spec.ts --workers=1');
 }
 
