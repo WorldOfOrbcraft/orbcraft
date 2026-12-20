@@ -97,6 +97,37 @@ import {interruptedSinusoidalLabel, interruptedSinusoidalName} from './names/int
 import {berghausLabel, berghausName} from './names/berghaus'
 import {peirceQuincuncialLabel, peirceQuincuncialName} from './names/peirce-quincuncial'
 import {gringortenQuincuncialLabel, gringortenQuincuncialName} from './names/gringorten-quincuncial'
+import {wagner1Label, wagner1Name} from './names/wagner-1'
+import {wagner2Label, wagner2Name} from './names/wagner-2'
+import {wagner3Label, wagner3Name} from './names/wagner-3'
+import {putninsP2Label, putninsP2Name} from './names/putnins-p2'
+import {putninsP3Label, putninsP3Name} from './names/putnins-p3'
+import {putninsP3pLabel, putninsP3pName} from './names/putnins-p3p'
+import {putninsP4pLabel, putninsP4pName} from './names/putnins-p4p'
+import {putninsP5Label, putninsP5Name} from './names/putnins-p5'
+import {putninsP5pLabel, putninsP5pName} from './names/putnins-p5p'
+import {putninsP6Label, putninsP6Name} from './names/putnins-p6'
+import {putninsP6pLabel, putninsP6pName} from './names/putnins-p6p'
+import {werenskiold1Label, werenskiold1Name} from './names/werenskiold-1'
+import {kavrayskiy5Label, kavrayskiy5Name} from './names/kavrayskiy-5'
+import {quarticAuthalicLabel, quarticAuthalicName} from './names/quartic-authalic'
+import {mcbrydeThomasSineLabel, mcbrydeThomasSineName} from './names/mcbryde-thomas-sine'
+import {hatanoLabel, hatanoName} from './names/hatano'
+import {winkel1Label, winkel1Name} from './names/winkel-1'
+import {hoboDyerLabel, hoboDyerName} from './names/hobo-dyer'
+import {trystanEdwardsLabel, trystanEdwardsName} from './names/trystan-edwards'
+import {smythEqualSurfaceLabel, smythEqualSurfaceName} from './names/smyth-equal-surface'
+import {balthasartLabel, balthasartName} from './names/balthasart'
+import {toblerWorldInASquareLabel, toblerWorldInASquareName} from './names/tobler-world-in-a-square'
+import {braunLabel, braunName} from './names/braun'
+import {gallIsographicLabel, gallIsographicName} from './names/gall-isographic'
+import {cassiniLabel, cassiniName} from './names/cassini'
+import {transverseCylindricalEqualAreaLabel, transverseCylindricalEqualAreaName} from './names/transverse-cylindrical-equal-area'
+import {airyLabel, airyName} from './names/airy'
+import {nicolosiLabel, nicolosiName} from './names/nicolosi'
+import {ginzburg6Label, ginzburg6Name} from './names/ginzburg-6'
+import {ginzburg9Label, ginzburg9Name} from './names/ginzburg-9'
+import {eckertGreifendorffLabel, eckertGreifendorffName} from './names/eckert-greifendorff'
 
 export {
   equalEarthLabel, equalEarthName, mercatorLabel, mercatorName, orthographicLabel, orthographicName, equirectangularLabel, equirectangularName,
@@ -119,9 +150,19 @@ export {
   laskowskiLabel, laskowskiName, rectangularPolyconicLabel, rectangularPolyconicName, vanDerGrinten2Label, vanDerGrinten2Name, vanDerGrinten3Label, vanDerGrinten3Name,
   interruptedHomolosineLabel, interruptedHomolosineName, interruptedMollweideLabel, interruptedMollweideName, interruptedBoggsLabel, interruptedBoggsName, interruptedSinusoidalLabel, interruptedSinusoidalName,
   berghausLabel, berghausName, peirceQuincuncialLabel, peirceQuincuncialName, gringortenQuincuncialLabel, gringortenQuincuncialName,
+  wagner1Label, wagner1Name, wagner2Label, wagner2Name, wagner3Label, wagner3Name, putninsP2Label, putninsP2Name,
+  putninsP3Label, putninsP3Name, putninsP3pLabel, putninsP3pName, putninsP4pLabel, putninsP4pName, putninsP5Label,
+  putninsP5Name, putninsP5pLabel, putninsP5pName, putninsP6Label, putninsP6Name, putninsP6pLabel, putninsP6pName,
+  werenskiold1Label, werenskiold1Name, kavrayskiy5Label, kavrayskiy5Name, quarticAuthalicLabel, quarticAuthalicName,
+  mcbrydeThomasSineLabel, mcbrydeThomasSineName, hatanoLabel, hatanoName, winkel1Label, winkel1Name, hoboDyerLabel,
+  hoboDyerName, trystanEdwardsLabel, trystanEdwardsName, smythEqualSurfaceLabel, smythEqualSurfaceName,
+  balthasartLabel, balthasartName, toblerWorldInASquareLabel, toblerWorldInASquareName, braunLabel, braunName,
+  gallIsographicLabel, gallIsographicName, cassiniLabel, cassiniName, transverseCylindricalEqualAreaLabel,
+  transverseCylindricalEqualAreaName, airyLabel, airyName, nicolosiLabel, nicolosiName, ginzburg6Label,
+  ginzburg6Name, ginzburg9Label, ginzburg9Name, eckertGreifendorffLabel, eckertGreifendorffName,
 }
 
-/** The core five, then the 74 of `/projections`, in the order of `projectionCatalog`: the objects of `./names`. */
+/** The core five, then the 105 of `/projections`, in the order of `projectionCatalog`: the objects of `./names`. */
 export const projectionNames: readonly ProjectionName[] = [
   equalEarthName, mercatorName, orthographicName, equirectangularName, naturalEarthName, azimuthalEqualAreaName,
   azimuthalEquidistantName, stereographicName, gnomonicName, satelliteName, conicConformalName, conicEqualAreaName,
@@ -138,6 +179,11 @@ export const projectionNames: readonly ProjectionName[] = [
   larriveeName, laskowskiName, rectangularPolyconicName, vanDerGrinten2Name, vanDerGrinten3Name, interruptedHomolosineName,
   interruptedMollweideName, interruptedBoggsName, interruptedSinusoidalName, berghausName,
   peirceQuincuncialName, gringortenQuincuncialName,
+  wagner1Name, wagner2Name, wagner3Name, putninsP2Name, putninsP3Name, putninsP3pName, putninsP4pName, putninsP5Name,
+  putninsP5pName, putninsP6Name, putninsP6pName, werenskiold1Name, kavrayskiy5Name, quarticAuthalicName,
+  mcbrydeThomasSineName, hatanoName, winkel1Name, hoboDyerName, trystanEdwardsName, smythEqualSurfaceName,
+  balthasartName, toblerWorldInASquareName, braunName, gallIsographicName, cassiniName,
+  transverseCylindricalEqualAreaName, airyName, nicolosiName, ginzburg6Name, ginzburg9Name, eckertGreifendorffName,
 ]
 
 /**
@@ -173,4 +219,15 @@ export const projectionLabels: Readonly<Record<CoreProjectionId | ExtendedProjec
   'rectangular-polyconic': rectangularPolyconicLabel, 'van-der-grinten-2': vanDerGrinten2Label, 'van-der-grinten-3': vanDerGrinten3Label, 'interrupted-homolosine': interruptedHomolosineLabel,
   'interrupted-mollweide': interruptedMollweideLabel, 'interrupted-boggs': interruptedBoggsLabel, 'interrupted-sinusoidal': interruptedSinusoidalLabel,
   berghaus: berghausLabel, 'peirce-quincuncial': peirceQuincuncialLabel, 'gringorten-quincuncial': gringortenQuincuncialLabel,
+  'wagner-1': wagner1Label, 'wagner-2': wagner2Label, 'wagner-3': wagner3Label, 'putnins-p2': putninsP2Label,
+  'putnins-p3': putninsP3Label, 'putnins-p3p': putninsP3pLabel, 'putnins-p4p': putninsP4pLabel,
+  'putnins-p5': putninsP5Label, 'putnins-p5p': putninsP5pLabel, 'putnins-p6': putninsP6Label,
+  'putnins-p6p': putninsP6pLabel, 'werenskiold-1': werenskiold1Label, 'kavrayskiy-5': kavrayskiy5Label,
+  'quartic-authalic': quarticAuthalicLabel, 'mcbryde-thomas-sine': mcbrydeThomasSineLabel, hatano: hatanoLabel,
+  'winkel-1': winkel1Label, 'hobo-dyer': hoboDyerLabel, 'trystan-edwards': trystanEdwardsLabel,
+  'smyth-equal-surface': smythEqualSurfaceLabel, balthasart: balthasartLabel,
+  'tobler-world-in-a-square': toblerWorldInASquareLabel, braun: braunLabel, 'gall-isographic': gallIsographicLabel,
+  cassini: cassiniLabel, 'transverse-cylindrical-equal-area': transverseCylindricalEqualAreaLabel, airy: airyLabel,
+  nicolosi: nicolosiLabel, 'ginzburg-6': ginzburg6Label, 'ginzburg-9': ginzburg9Label,
+  'eckert-greifendorff': eckertGreifendorffLabel,
 }

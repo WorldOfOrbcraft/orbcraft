@@ -869,6 +869,30 @@
       "types": "./dist/types/production/recipeVideo.d.ts",
       "import": "./dist/production-recipe-video.js"
     },
+    "./projections/row-inverse": {
+      "types": "./dist/types/projections/rowInverse.d.ts",
+      "import": "./dist/projections-row-inverse.js"
+    },
+    "./geodesy/auxiliary": {
+      "types": "./dist/types/geodesy/auxiliary.d.ts",
+      "import": "./dist/geodesy-auxiliary.js"
+    },
+    "./geodesy/rhumb": {
+      "types": "./dist/types/geodesy/ellipsoidRhumb.d.ts",
+      "import": "./dist/geodesy-rhumb.js"
+    },
+    "./geodesy/transverse-mercator": {
+      "types": "./dist/types/geodesy/transverseMercator.d.ts",
+      "import": "./dist/geodesy-transverse-mercator.js"
+    },
+    "./geodesy/datum": {
+      "types": "./dist/types/geodesy/datum.d.ts",
+      "import": "./dist/geodesy-datum.js"
+    },
+    "./overlays/distortion": {
+      "types": "./dist/types/overlays/distortion.d.ts",
+      "import": "./dist/overlays-distortion.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

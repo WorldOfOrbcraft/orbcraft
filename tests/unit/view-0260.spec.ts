@@ -51,7 +51,7 @@ describe('./projections/catalog in a site built with Vite (warhammer)', () => {
     expect(projectionReady('robinson')).toBe(true) // registered at the top of this file
     expect(projectionReady('site-not-registered' as never)).toBe(false)
     expect(groupProjectionChoices([equalEarthChoice, mollweideChoice, robinsonChoice]).map(group => group.group)).toEqual(['equal-area', 'compromise'])
-    expect(projectionChoices).toHaveLength(79)
+    expect(projectionChoices).toHaveLength(110)
   })
 })
 
@@ -88,7 +88,8 @@ describe('matchZoom before the module has loaded (arda)', () => {
       if (typeof definition.centreScale === 'number' && !known.has(choice.id)) {numeric++; expect([choice.id, choice.zoomScale]).toEqual([choice.id, definition.centreScale / wide])}
       else expect([choice.id, choice.zoomScale]).toEqual([choice.id, undefined])
     }
-    expect(numeric).toBe(58)
+    // 0.49: 58, and the 29 new maps of a scale of one number.
+    expect(numeric).toBe(87)
     for (const camera of [{longitude: 0, latitude: 0, zoom: 3}, {longitude: 40, latitude: 55, zoom: 1.5}] as Camera[]) for (const choice of projectionChoices) {
       // Against the registered id; a map of a latitude-dependent scale or a known one reads its definition or its table.
       expect([choice.id, matchZoom(equalEarthChoice, choice, camera)]).toEqual([choice.id, matchZoom('equal-earth', choice.id, camera)])
