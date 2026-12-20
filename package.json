@@ -937,7 +937,51 @@
       "types": "./dist/types/data/decodeWorker.d.ts",
       "import": "./dist/data-decode-worker.js"
     },
-    "./styles/*": "./dist/styles/*"
+    "./styles/*": "./dist/styles/*",
+    "./universe": {
+      "types": "./dist/types/universe/index.d.ts",
+      "import": "./dist/universe.js"
+    },
+    "./universe/camera": {
+      "types": "./dist/types/universe/camera.d.ts",
+      "import": "./dist/universe-camera.js"
+    },
+    "./universe/precision": {
+      "types": "./dist/types/universe/precision.d.ts",
+      "import": "./dist/universe-precision.js"
+    },
+    "./universe/photometry": {
+      "types": "./dist/types/universe/photometry.d.ts",
+      "import": "./dist/universe-photometry.js"
+    },
+    "./universe/catalog": {
+      "types": "./dist/types/universe/catalog.d.ts",
+      "import": "./dist/universe-catalog.js"
+    },
+    "./universe/galaxy": {
+      "types": "./dist/types/universe/galaxy.d.ts",
+      "import": "./dist/universe-galaxy.js"
+    },
+    "./universe/systems": {
+      "types": "./dist/types/universe/systems.d.ts",
+      "import": "./dist/universe-systems.js"
+    },
+    "./universe/tiers": {
+      "types": "./dist/types/universe/tiers.d.ts",
+      "import": "./dist/universe-tiers.js"
+    },
+    "./terrain/cube-sphere": {
+      "types": "./dist/types/terrain/cubeSphere.d.ts",
+      "import": "./dist/terrain-cube-sphere.js"
+    },
+    "./gpu/universe": {
+      "types": "./dist/types/gpu/universe/index.d.ts",
+      "import": "./dist/gpu-universe.js"
+    },
+    "./three/universe": {
+      "types": "./dist/types/three/universe.d.ts",
+      "import": "./dist/three-universe.js"
+    }
   },
   "scripts": {
     "perf": "bun run build:lib && bun tools/perf/library.ts",
