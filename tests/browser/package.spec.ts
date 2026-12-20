@@ -78,7 +78,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
       'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda']
     const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
-    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural']
+    const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural', 'react/a11y']
     const withTiles = ['integrations/tiles']
     // Vite resolves even lazy chunks before tree shaking. A bare host must be able to use
     // these public entries without pulling in the optional TIFF and 3D Tiles engines.

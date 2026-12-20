@@ -23,8 +23,9 @@
     --oc-bg: #f6f7f9;                 /* page background */
     --oc-surface: #ffffff;            /* panels, cards, popups */
     --oc-surface-raised: #ffffff;     /* a panel on a panel; things that float */
-    --oc-line: #b6bec8;               /* borders that must be seen: inputs, buttons */
+    --oc-line: #b6bec8;               /* borders of buttons, panels and cards */
     --oc-line-subtle: #dde1e6;        /* separators, card edges */
+    --oc-line-strong: #868d95;       /* 0.49: borders that identify a control (fields, selects): 3:1 on bg, surface and raised (WCAG 1.4.11) */
     --oc-text: #1b1f24;
     --oc-muted: #556170;              /* secondary text; at least 4.5:1 on --oc-surface */
     --oc-accent: #2b6cb0;
@@ -82,6 +83,7 @@
       --oc-surface-raised: #1f2630;
       --oc-line: #435062;
       --oc-line-subtle: #272f3a;
+      --oc-line-strong: #677281;
       --oc-text: #e6e9ed;
       --oc-muted: #9aa6b4;
       --oc-accent: #6aa9e9;
@@ -114,6 +116,7 @@
     --oc-surface-raised: #1f2630;
     --oc-line: #435062;
     --oc-line-subtle: #272f3a;
+    --oc-line-strong: #677281;
     --oc-text: #e6e9ed;
     --oc-muted: #9aa6b4;
     --oc-accent: #6aa9e9;

@@ -14,3 +14,5 @@ export {FullscreenButton, type FullscreenButtonProps, type FullscreenTarget} fro
 export {MapCard, Drawer, type MapCardProps, type DrawerProps} from './MapCard'
 
 export {PaleoButton, type PaleoButtonProps} from './PaleoButton'
+// 0.49: a slider through time (a year, an age, a journey) with step and play buttons and named marks.
+export {TimeSlider, type TimeSliderProps, type TimeSliderLabels, type TimeMark} from './TimeSlider'

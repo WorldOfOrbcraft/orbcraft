@@ -151,3 +151,11 @@ declare module '*/dist/view.js' {
   const entry: typeof import('../src/view/index')
   export = entry
 }
+declare module '*/dist/react-a11y.js' {
+  const entry: typeof import('../src/react/a11y/index')
+  export = entry
+}
+declare module '*/dist/site.js' {
+  const entry: typeof import('../src/site/index')
+  export = entry
+}
