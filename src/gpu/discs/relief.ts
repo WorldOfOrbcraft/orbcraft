@@ -1,5 +1,5 @@
 import {resolveHillshadeGrid,visitGridSlopes} from '../../terrain/hillshade'
-import {hasWasm,preferKernel} from '../../native/compute'
+import {hasWasm,preferKernel,type KernelLoadOptions} from '../../native/compute'
 import {DISC_RELIEF_NATIVE_COLD_CELLS} from '../../native/cold'
 
 /** North-first whole-globe cells, 2:1. The distances and elevations are in metres. */
@@ -35,11 +35,12 @@ let kernel:DiscReliefKernel|undefined,loading:Promise<DiscReliefKernel>|undefine
 /** Load the disc relief kernel's module (a separate chunk, compiled on its first run). Resolves to false where the realm
  * has no WebAssembly; rejects if the chunk cannot be fetched, after which a later call tries again. A page that wants
  * the kernel for its first relief awaits this once; otherwise the first large relief starts it and runs in TypeScript,
- * with the same bytes. */
-export function loadDiscReliefKernel():Promise<boolean> {
+ * with the same bytes. 0.45: `{compile: true}` also compiles and instantiates the WebAssembly (asynchronously) and resolves to whether
+ * it compiled; `preloadKernels` of `./view` does this in idle time. */
+export function loadDiscReliefKernel(options:KernelLoadOptions={}):Promise<boolean> {
   if(!hasWasm())return Promise.resolve(false)
   loading??=import('../../native/discRelief').then(module=>kernel=module,error=>{loading=undefined;throw error})
-  return loading.then(()=>true)
+  return loading.then(module=>options.compile?module.prepareDiscReliefKernel():true)
 }
 /** True once `loadDiscReliefKernel` has loaded the kernel's module. */
 export const discReliefKernelLoaded=():boolean=>!!kernel

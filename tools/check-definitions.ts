@@ -57,6 +57,7 @@ const rules: Rule[] = [
     name: 'hillshade formula (0.24.0)',
     pattern: /Math\.sqrt\(1\s*\+\s*(\w+)\s*\*\s*\1\s*\+\s*(\w+)\s*\*\s*\2\)|Math\.atan\(Math\.hypot\(\w+,\s*\w+\)\)/,
     home: ['src/terrain/hillshade.ts'],
+    allowed: {'src/terrain/hillshadeGridF32.ts': "hillshadeGridF32 (0.45) repeats hillshade.rs in float32 with Rust's NaN-blind max and min, bit for bit"},
     hint: "hillshadeShade, hillshadeGridInto or hillshadeGrid of './terrain'",
   },
   {

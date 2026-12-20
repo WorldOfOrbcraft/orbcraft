@@ -233,8 +233,9 @@ test('guard: one WASM compiler, one Rust grid sampler, no Earth-only metres per 
   const walk = (dir: string): string[] => readdirSync(dir, {withFileTypes: true}).flatMap(e => e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name])
   const sources = [...walk('src'), ...walk('native/compute')].filter(f => /\.(ts|tsx|rs)$/.test(f) && !f.endsWith('Binary.ts'))
   const offenders = (pattern: RegExp, allowed: string[]) => sources.filter(f => !allowed.includes(f) && pattern.test(readFileSync(f, 'utf8')))
-  // Synchronous kernels: compiler(); the graph kernel: compileWasmUrl() (both src/native/compute.ts).
-  expect(offenders(/new WebAssembly\.Module\(|WebAssembly\.compile(Streaming)?\(/, ['src/native/compute.ts'])).toEqual([])
+  // Synchronous kernels: compiler(); the graph kernel: compileWasmUrl() (both src/native/compute.ts); the lazy kernels'
+  // {compile: true} warm-up: instantiateAsync() (0.45, its own module so first-load chunks do not carry it).
+  expect(offenders(/new WebAssembly\.Module\(|WebAssembly\.compile(Streaming)?\(/, ['src/native/compute.ts', 'src/native/instantiateAsync.ts'])).toEqual([])
   expect(offenders(/\?url&inline/, [])).toEqual([])
   // Grid sampling: sampleElevation/bilinearAt (src/terrain/grid.ts) and sample.rs.
   expect(offenders(/struct (Grid|Raster)<|fn bilinear\(/, ['native/compute/sample.rs'])).toEqual([])

@@ -1,5 +1,6 @@
 import binary from './epochBinary'
 import {compiler} from './compute'
+import {instantiateAsync} from './instantiateAsync'
 
 interface EpochExports extends WebAssembly.Exports {
   memory: WebAssembly.Memory
@@ -143,6 +144,14 @@ export function setEpochKernelMemory(bytes: number): number {
   retainBytes = bytes
   if (instance && instance.memory.buffer.byteLength > bytes) {instance.release(); instance = undefined; ++released}
   return previous
+}
+
+/** Compile and instantiate the kernel ahead of its first paint, asynchronously (0.45, `loadEpochKernel({compile: true})`),
+ * so that it is resident; false where the realm cannot. An instance dropped for memory is made again by the
+ * synchronous compile. */
+export async function prepareEpochKernel(): Promise<boolean> {
+  if (!instance) {const wasm = await instantiateAsync<EpochExports>(binary); if (wasm) instance ??= wasm}
+  return !!instance
 }
 
 /** True while an instance is resident: further calls pay no compile or memory growth. */
