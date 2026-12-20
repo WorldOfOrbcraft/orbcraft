@@ -241,9 +241,118 @@ renderTerrain(grid, {...frame, projection: 'miller', inverse: fastInverse}, laye
 - 只有快速方法生效时才调用：`'exact'` 帧从不调用。`registerRowInverse` 返回注销函数。内置投影已有行计划时以内置计划为准。
 - 也可以实现自己的 `PixelInverseMethod`：`row(state, …)` 读内置投影的 `RowState`，`plan(…)` 为没有行计划的投影返回行。`name` 参与栅格缓存的键，两个同名的方法必须给出相同的点。
 
+<a id="terrain-streaming-0490"></a>
+
+## 流式分块地形（0.49）
+
+`TerrainStreamer` 每帧做三件事：按屏幕误差选瓦片，先画已经加载的部分，再按优先级请求缺少的瓦片。行星半径必须显式给出，位置使用 `surfacePosition` 的天体固连坐标（米）。
+
+```ts
+import {TerrainStreamer, streamingViewAt} from '@dajiaohuang/orbcraft/terrain/streaming'
+import {rgbDemTileSource, streamedTileBytes} from '@dajiaohuang/orbcraft/terrain/stream-sources'
+
+const radiusM = 6_371_000
+const streamer = new TerrainStreamer({
+  source: rgbDemTileSource({url: 'https://example.org/dem/{z}/{x}/{y}.png', encoding: 'terrarium', maxLevel: 14}),
+  radiusM, sizeOf: streamedTileBytes, onTile: () => requestRedraw(),
+})
+const frame = streamer.update(streamingViewAt(radiusM, 8, 46, 30_000, canvas.height))
+for (const tile of frame.tiles) draw(tile.bounds, tile.data)
+```
+
+- **细节层级**。屏幕误差 ρ = ε·h / (2·d·tan(θ/2))，ε 是该层的几何误差，d 是相机到瓦片最近点的距离。ρ 超过 `maxScreenError`（默认 2 像素）就细分。默认几何误差与 Cesium 高度图地形相同：2πR·0.25/(样本数·根列数)/2^层级。优先细分误差最大的瓦片，选中数超过 `maxTiles`（默认 256）时停止，并在 `budgetLimited` 里报告。地平线后面的瓦片按最低球面剔除，视锥剔除由渲染端的 `cull` 提供。不知道起伏范围时默认按 [0, 0] 计算，应传入该天体的最低点和最高点。
+- **回退与覆盖**。缺少的瓦片先用已加载的最近祖先代替，`fallback` 为 `true`。祖先瓦片会先加载，粗层优先。画面上的瓦片互不重叠。`complete` 表示所有想要的瓦片都已按目标细节显示，或者确认不存在。
+- **取消与失败**。视角移开后，`update` 取消不再需要的加载，次数记在 `cancelled` 里。失败的瓦片按 1 s 起、翻倍、上限 60 s 的间隔等待后再请求，`retryFailed()` 立即重试。
+- **数据源**。`rgbDemTileSource`、`quantizedMeshTileSource`、`cogTileSource` 分别读取图片高程、Cesium 地形和 COG 窗口。也可以自己实现 `fetch` 和 `decode`，此时字节会写入持久层。只实现 `load` 时不写持久层。
+
+在同一台机器上用合成输入测量，命令为 `bun tests/bench/terrain-data-0490.ts`。数字见 0.49 发行说明。解码目前在主线程进行，单块 256² Terrarium 约 2 ms。
+
+<a id="terrain-missing-0490"></a>
+
+## 缺测与填补（0.49）
+
+填补出来的值是估计，不是测量。`fillVoids` 总是返回新数组，同时给出 `filled` 掩膜（插值的格为 1）和一句可以直接放进图例或导出说明的 `label`。
+
+```ts
+import {fillVoids} from '@dajiaohuang/orbcraft/terrain/missing'
+
+const result = fillVoids(values, width, height, {method: 'laplacian', nodata: -32768, maxDistance: 16})
+console.log(result.label)
+```
+
+- `idw`（默认）用空洞边缘最近的 12 个有效样本做反距离加权（Shepard 1968），幂次为 2。常数场填补后仍是常数。
+- `laplacian` 求经过空洞边缘的调和曲面，用超松弛迭代，以 IDW 结果为初值，收敛到最大改变量小于 0.001。平面填补后仍是平面，大空洞内部比 IDW 平坦。
+- `maxDistance` 以外的格（8 邻域步数）保持缺测，数量计入 `unfilledCount`，`label` 也会写明。`missingMask` 把非有限值、nodata（也按 float32 舍入后比较）和超出 `validRange` 的值标为缺测。单位换算见 `./data/units`。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
+
+<a id="terrain-streaming"></a>
+
+### `@dajiaohuang/orbcraft/terrain/streaming`
+
+分块方案、按屏幕误差选择细节层级，以及负责请求、缓存和回退的流式加载器。
+
+`selectTiles(view: StreamingView, options: LodOptions): LodSelection`
+
+<!-- exports:start -->
+
+<details><summary>展开 20 个导出名称</summary>
+
+**运行时**
+
+`TerrainStreamer`、`geographicTiling`、`parseTileKey`、`selectTiles`、`streamingViewAt`、`tileChildren`、`tileKey`、`tileParent`、`webMercatorTiling`
+
+**仅类型**
+
+`LodOptions`、`LodSelection`、`SelectedTile`、`StreamedTile`、`StreamingView`、`TerrainFrame`、`TerrainStreamerDiagnostics`、`TerrainStreamerOptions`、`TerrainTileSource`、`TileAddress`
+
+`TilingScheme`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="terrain-stream-sources"></a>
+
+### `@dajiaohuang/orbcraft/terrain/stream-sources`
+
+流式地形的数据源：RGB 高程图片、quantized-mesh 和 COG 窗口。网络请求带退避重试并报告状态。
+
+`rgbDemTileSource(options: RgbDemTileSourceOptions): TerrainTileSource<DemTileData>`
+
+<!-- exports:start -->
+
+**运行时**
+
+`cogTileSource`、`quantizedMeshTileSource`、`rgbDemTileSource`、`streamedTileBytes`、`tileUrl`
+
+**仅类型**
+
+`CogTileSourceOptions`、`DemTileData`、`NetworkTileSourceOptions`、`QuantizedMeshTileData`、`QuantizedMeshTileSourceOptions`、`RgbDemTileSourceOptions`
+
+<!-- exports:end -->
+
+<a id="terrain-missing"></a>
+
+### `@dajiaohuang/orbcraft/terrain/missing`
+
+缺测掩膜，以及标注插值来源的 IDW 和拉普拉斯填补。输入数组不会被修改。
+
+`fillVoids(values: ArrayLike<number>, width: number, height: number, options?: VoidFillOptions): VoidFillResult`
+
+<!-- exports:start -->
+
+**运行时**
+
+`countMask`、`fillGridVoids`、`fillVoids`、`missingMask`
+
+**仅类型**
+
+`MissingMaskOptions`、`VoidFillMethod`、`VoidFillOptions`、`VoidFillProvenance`、`VoidFillResult`
+
+<!-- exports:end -->
 
 <a id="terrain-grid"></a>
 

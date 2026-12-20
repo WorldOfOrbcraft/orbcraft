@@ -757,6 +757,46 @@
       "types": "./tools/packs/bundle-notices.d.mts",
       "import": "./tools/packs/bundle-notices.mjs"
     },
+    "./data/units": {
+      "types": "./dist/types/data/units.d.ts",
+      "import": "./dist/data-units.js"
+    },
+    "./data/cog": {
+      "types": "./dist/types/data/cog.d.ts",
+      "import": "./dist/data-cog.js"
+    },
+    "./data/quantized-mesh": {
+      "types": "./dist/types/data/quantizedMesh.d.ts",
+      "import": "./dist/data-quantized-mesh.js"
+    },
+    "./data/rgb-dem": {
+      "types": "./dist/types/data/rgbDem.d.ts",
+      "import": "./dist/data-rgb-dem.js"
+    },
+    "./data/network": {
+      "types": "./dist/types/data/network.d.ts",
+      "import": "./dist/data-network.js"
+    },
+    "./data/tile-queue": {
+      "types": "./dist/types/data/tileQueue.d.ts",
+      "import": "./dist/data-tile-queue.js"
+    },
+    "./data/tile-store": {
+      "types": "./dist/types/data/tileStore.d.ts",
+      "import": "./dist/data-tile-store.js"
+    },
+    "./terrain/missing": {
+      "types": "./dist/types/terrain/missing.d.ts",
+      "import": "./dist/terrain-missing.js"
+    },
+    "./terrain/streaming": {
+      "types": "./dist/types/terrain/streaming.d.ts",
+      "import": "./dist/terrain-streaming.js"
+    },
+    "./terrain/stream-sources": {
+      "types": "./dist/types/terrain/streamSources.d.ts",
+      "import": "./dist/terrain-stream-sources.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

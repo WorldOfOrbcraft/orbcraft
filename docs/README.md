@@ -69,11 +69,13 @@
 
 [`./data/hydro-tiles`](guides/formats.md#data-hydro-tiles) · [`./data/relief-window`](guides/formats.md#data-relief-window) · [`./data/image-window`](guides/formats.md#data-image-window) · [`./data/source-link`](guides/formats.md#data-source-link) · [`./data/cell-overlap`](guides/formats.md#data-cell-overlap)
 
+[`./data/cog`](guides/formats.md#data-cog) · [`./data/quantized-mesh`](guides/formats.md#data-quantized-mesh) · [`./data/rgb-dem`](guides/formats.md#data-rgb-dem) · [`./data/units`](guides/formats.md#data-units)
+
 ### [加载、缓存与并发](guides/loading.md)
 
 [`./data/bytes`](guides/loading.md#data-bytes) · [`./data/stream`](guides/loading.md#data-stream) · [`./data/cache`](guides/loading.md#data-cache) · [`./data/persistent`](guides/loading.md#data-persistent) · [`./data/verified`](guides/loading.md#data-verified) · [`./data/concurrency`](guides/loading.md#data-concurrency) · [`./data/shards`](guides/loading.md#data-shards) · [`./server`](guides/loading.md#server)
 
-[`./data/bytes/standalone`](guides/loading.md#data-bytes-standalone)
+[`./data/bytes/standalone`](guides/loading.md#data-bytes-standalone) · [`./data/network`](guides/loading.md#data-network) · [`./data/tile-queue`](guides/loading.md#data-tile-queue) · [`./data/tile-store`](guides/loading.md#data-tile-store)
 
 ### [地形与异步栅格](guides/terrain.md)
 
@@ -82,6 +84,8 @@
 [`./terrain/shade`](guides/terrain.md#terrain-shade) · [`./terrain/value-noise`](guides/terrain.md#terrain-value-noise) · [`./terrain/fast-inverse`](guides/terrain.md#terrain-fast-inverse) · [`./native`](guides/terrain.md#native)
 
 [`./terrain/cell-window`](guides/terrain.md#terrain-cell-window) · [`./terrain/epochs`](guides/terrain.md#terrain-epochs) · [`./terrain/basins`](guides/terrain.md#terrain-basins) · [`./terrain/spill`](guides/terrain.md#terrain-spill) · [`./terrain/cell-bathymetry`](guides/terrain.md#terrain-cell-bathymetry)
+
+[`./terrain/streaming`](guides/terrain.md#terrain-streaming) · [`./terrain/stream-sources`](guides/terrain.md#terrain-stream-sources) · [`./terrain/missing`](guides/terrain.md#terrain-missing)
 
 [`./paleo/navigation`](guides/terrain.md#paleo-navigation) · [`./paleo/atlas`](guides/terrain.md#paleo-atlas) · [`./paleo/worker`](guides/terrain.md#paleo-worker) · [`./paleo/explorer`](guides/terrain.md#paleo-explorer)
 
