@@ -509,7 +509,7 @@ async function pooled<T>(tasks: (() => Promise<T>)[], width: number): Promise<T[
 }
 try {
   if (perExport) {
-    const tasks: (() => Promise<object>)[] = []
+    const tasks: (() => Promise<{name: string} & Awaited<ReturnType<typeof measure>>>)[] = []
     for (const [entry, target] of Object.entries(pkg.exports)) {
       if (entry.includes('*') || !target.import.startsWith('./dist/') || (only && !entry.includes(only))) continue
       const path = join(root, target.import), platform = nodeEntry(entry) ? 'node' : 'browser'
@@ -551,4 +551,4 @@ try {
   rmSync(join(work), {recursive: true, force: true})
 }
 if (json) console.log(JSON.stringify(rows))
-else for (const row of rows) if (!perExport || !(row.gzip < atLeast)) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}\tinitial ${row.initialBytes}\t${row.initialGzip}`)
+else for (const row of rows) if (!perExport || !(row.gzip! < atLeast)) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}\tinitial ${row.initialBytes}\t${row.initialGzip}`)

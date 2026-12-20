@@ -25,6 +25,16 @@ console.log(median(frames))
 
 打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。0.47 起 `entry-sizes.ts` 默认用 rolldown（站点所用 Vite 8 的打包器）打包，与站点实际发布的代码一致。一次拆块构建同时给出两组数：`bytes`/`gzip` 是全部块之和，`initialBytes`/`initialGzip` 从入口块沿静态导入累加。`--bundler=bun` 恢复以前的 Bun.build；Bun 按模块做摇树，有时会把实际不会带上的代码算进来（`regionChildren` 在 Bun 中 8.9 kB，rolldown 中 112 B），只用于和旧记录对照。`--only=<文字>` 只测名称含该文字的行。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`，它也用 rolldown。0.46 加了几个单名探针：`/content searchContent`、`/content buildSearchIndex`、`/solar/catalog SOLAR_G`、`/solar/catalog solarCatalogSources`、`/geodesy/gravity GM_DE440`、`/three unitPosition, positionLonLat` 和 `/three EARTH_ATMOSPHERE`。
 
+0.48 起 `--exports` 把每个入口的每个具名导出单独打包（`export {名字} from '<入口>'`，rolldown，并行六个），每个导出一行，名字如 `./canvas pickVector`，取代入口和探针两部分。一个本身很轻的导出如果在这张表里很大，通常是带上了模块加载时执行的代码，或者带上了用不到的代码。`--min=<字节>` 只打印 gzip 不小于该值的行，`--json` 仍输出全部行。找到的问题和改法见发布说明的 0.47.0 与 0.48.0 节。
+
+```sh
+rtk bun run build:lib
+rtk proxy bun tools/perf/entry-sizes.ts --exports --min=1000
+rtk proxy bun tools/perf/entry-sizes.ts --exports --json > exports.json
+```
+
+常见的加载期代码和改法：模块顶层的 `Object.freeze({...})`、`new Map(...)`、`.map(...)` 或带插值的模板字符串（着色器文本）会被打包器当成副作用保留。把它写成具名函数，再在顶层用 `/* @__PURE__ */ makeX()` 调用。不要写成箭头函数的立即调用：库构建会把它折叠掉，纯标记也随之丢失。只在交互中用到的对象（如笔画历史）改为第一次用到时再建。纯标记会留在压缩后的输出里，每处约多 15 B。
+
 <a id="perf-baseline"></a>
 
 ### 库基准基线的刷新（库内开发，0.44）
