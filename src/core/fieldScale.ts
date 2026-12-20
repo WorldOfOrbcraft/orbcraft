@@ -14,7 +14,7 @@ export interface LogFieldScale {
 }
 
 /** Ground speed, m/s: 10⁻⁵ to 1 m/s. */
-export const SHAKE_LOG_SCALE: LogFieldScale = Object.freeze({floor: 1e-5, decades: 5})
+export const SHAKE_LOG_SCALE: LogFieldScale = /* @__PURE__ */ Object.freeze({floor: 1e-5, decades: 5})
 
 export function checkLogFieldScale({floor, decades}: LogFieldScale) {
   if (!(floor > 0 && Number.isFinite(floor) && decades > 0 && Number.isFinite(decades)))

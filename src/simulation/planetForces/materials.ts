@@ -9,7 +9,7 @@ import {materialSurface} from './thermalScale'
 import {EARTH_RADIUS_M, GRAVITATIONAL_CONSTANT} from '../../core/physicalConstants'
 
 export type PlanetMaterial = 'ocean' | 'rock' | 'ice' | 'magma' | 'gas' | 'star'
-export const PLANET_MATERIALS: readonly PlanetMaterial[] = Object.freeze(['ocean', 'rock', 'ice', 'magma', 'gas', 'star'])
+export const PLANET_MATERIALS: readonly PlanetMaterial[] = /* @__PURE__ */ Object.freeze(['ocean', 'rock', 'ice', 'magma', 'gas', 'star'])
 
 export interface PlanetAir {
   /** Near-surface density, kg/m^3 (wind stress on a liquid). */

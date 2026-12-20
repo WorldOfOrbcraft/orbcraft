@@ -762,6 +762,12 @@ export interface InterruptedOptions {
 }
 
 /**
+ * The frame a lobed definition carries, for the `<id>Frame` export of its module (0.48). Read through a call marked
+ * pure, so that a bundle that never uses the frame drops the definition too: a property read at module level is code
+ * the bundler must keep, and it kept the definition, its lobes and its raw formulas in every bundle of the module.
+ */
+export function frameOf(definition: ProjectionDefinition): ProjectionFrame {return definition.frame!}
+/**
  * A projection definition of a raw projection cut into lobes, for `registerProjection`: the map of d3-geo-projection's
  * `geoInterrupt(raw, lobes)`, cut at its seams (`lobeClip`), with the inverse of the raw projection, camera `longitude`
  * (the lobes keep their place as the camera turns the globe about its axis) and a frame by which the view culling knows
@@ -793,6 +799,11 @@ export function defineInterruptedProjection(options: InterruptedOptions): Projec
   }
 }
 
+/**
+ * The frame of a lobed map read by a grid of cells (`gridReading` over the lobes of `clip`), for a definition literal
+ * (0.48): its argument `clip.lobes` is read inside, so that a call marked pure is dropped whole where the frame is unused.
+ */
+export function gridFrame(clip: LobeClip, raw: GeoRawProjection): ProjectionFrame {return interruptedFrame(clip, gridReading(raw, clip.lobes))}
 /** The frame of a lobed map: it reads the projections whose preclip is `clip`, by `reading`. */
 export function interruptedFrame(clip: LobeClip, reading: FrameReading): ProjectionFrame {
   return {shape: 'interrupted', raw: reading.raw, read: projection => (projection as unknown as {preclip?: () => unknown}).preclip?.() === clip ? reading : null}

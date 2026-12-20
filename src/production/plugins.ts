@@ -138,13 +138,18 @@ export const valueNoise: SourcePlugin = {kind:'source', id:'value-noise', data:'
   throw Error('value-noise runs inside the production kernel')
 }}
 
-export const builtinPlugins: ProductionRegistry = new ProductionRegistry([
-  ...(Object.keys(palettes) as BuiltinPalette[]).map(paletteMaterial),
-  turntable, keyframes, valueNoise,
-  {kind:'preset', id:'thumbnail', settings:{width:512, height:512, segments:192, seconds:2, fps:24}},
-  {kind:'preset', id:'hd-orbit', settings:{width:1920, height:1080, segments:384, seconds:8, fps:30}},
-  {kind:'preset', id:'uhd-orbit', settings:{width:3840, height:2160, segments:768, seconds:12, fps:30}},
-]).freeze()
+// 0.48: made by a call marked pure, so that a bundle that never reads the built-ins (an import of `recipe` or a
+// camera shot) leaves the registry and the palette materials out.
+function makeBuiltins(): ProductionRegistry {
+  return new ProductionRegistry([
+    ...(Object.keys(palettes) as BuiltinPalette[]).map(paletteMaterial),
+    turntable, keyframes, valueNoise,
+    {kind:'preset', id:'thumbnail', settings:{width:512, height:512, segments:192, seconds:2, fps:24}},
+    {kind:'preset', id:'hd-orbit', settings:{width:1920, height:1080, segments:384, seconds:8, fps:30}},
+    {kind:'preset', id:'uhd-orbit', settings:{width:3840, height:2160, segments:768, seconds:12, fps:30}},
+  ]).freeze()
+}
+export const builtinPlugins: ProductionRegistry = /* @__PURE__ */ makeBuiltins()
 
 /** A writable registry seeded with the built-ins (or empty). */
 export function createRegistry(plugins: Iterable<ProductionPlugin> = [], builtins = true) {

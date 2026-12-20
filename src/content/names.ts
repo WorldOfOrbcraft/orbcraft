@@ -69,7 +69,8 @@ export const DATING_CONFIDENCE_LABELS: Readonly<Record<string, LocalizedText>> =
 export function datingConfidenceLabel(confidence: string, language: keyof LocalizedText = 'en', registry?: Pick<ContentRegistry, 'relabel'>): string {
   return localizedOptional(relabelled(DATING_CONFIDENCE_LABELS[confidence], registry?.relabel?.datingConfidences?.[confidence]), language) ?? confidence
 }
-const RANK = new Map<string, number>(NAME_STANDINGS.map((standing, i) => [standing, i]))
+function rankOf(list: readonly string[]) {return new Map<string, number>(list.map((standing, i) => [standing, i]))}
+const RANK = /* @__PURE__ */ rankOf(NAME_STANDINGS)
 /** A BCP 47 tag as far as its shape goes: `en`, `zh-Hans`, `zh-Hant-TW`, `x-fan`. */
 export const LANGUAGE_TAG = /^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$/
 

@@ -10,9 +10,11 @@ const SUN_K = 5772
 /** Inverse solid-angle dilution of the photosphere seen from 1 AU: (1 AU / solar radius)^2. */
 const SUN_DILUTION = (1.495978707e11 / 6.957e8) ** 2
 /** c2 / λ per primary, K: the Planck exponent is this over the temperature. */
-export const THERMAL_EXPONENTS: readonly number[] = Object.freeze(THERMAL_WAVELENGTHS.map(l => C2 / l))
+function exponents(wavelengths: readonly number[]) {return Object.freeze(wavelengths.map(l => C2 / l))}
+export const THERMAL_EXPONENTS: readonly number[] = /* @__PURE__ */ exponents(THERMAL_WAVELENGTHS)
 /** Sunlit-white scale per primary: the Planck radiance at T is this over expm1(exponent / T). */
-export const THERMAL_SUN_SCALE: readonly number[] = Object.freeze(THERMAL_EXPONENTS.map(k => Math.expm1(k / SUN_K) * SUN_DILUTION))
+function sunScale(exponents: readonly number[]) {return Object.freeze(exponents.map(k => Math.expm1(k / SUN_K) * SUN_DILUTION))}
+export const THERMAL_SUN_SCALE: readonly number[] = /* @__PURE__ */ sunScale(THERMAL_EXPONENTS)
 
 /** Blackbody radiance at kelvin relative to sunlit white, per channel. */
 export function thermalRadiance<T extends Float64Array | Float32Array = Float64Array>(kelvin: number, out: T = new Float64Array(3) as T): T {

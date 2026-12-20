@@ -3,7 +3,7 @@
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
-import {defineInterruptedProjection, type Lobes} from '../lobes'
+import {defineInterruptedProjection, frameOf, type Lobes} from '../lobes'
 import {sinusoidalRaw} from '../raws'
 
 /** The lobes, as d3-geo-projection 4.0 has them (degrees: west, centre and pole, east of each). */
@@ -15,7 +15,7 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
   id: 'interrupted-sinusoidal', name: {en: 'Sinusoidal (interrupted)', zh: '正弦（分瓣）'}, raw: /* @__PURE__ */ sinusoidalRaw(), lobes, properties: ['equal-area'], bounds: () => bounds,
 })
 /** The frame by which the view culling knows the map, lobe by lobe (`interruptedFrame`); the definition carries it. */
-export const interruptedSinusoidalFrame: ProjectionFrame = definition.frame!
+export const interruptedSinusoidalFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)
 /**
  * Makes 'interrupted-sinusoidal' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */

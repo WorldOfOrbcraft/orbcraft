@@ -6,7 +6,8 @@ import type {Texture} from './textures'
  * browsers and Node. Node may pass its native `zlib.crc32` as `crc`; both must agree (tested).
  */
 
-const table = (() => {
+// 0.48: a named function under a pure mark; the lib build folds a call in place and the table ran in every bundle.
+function crcTable() {
   const t = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
     let c = n
@@ -14,7 +15,8 @@ const table = (() => {
     t[n] = c >>> 0
   }
   return t
-})()
+}
+const table = /* @__PURE__ */ crcTable()
 /** CRC-32 (IEEE 802.3), the portable fallback for `zlib.crc32`. */
 export function crc32(bytes: Uint8Array, crc = 0) {
   let c = ~crc >>> 0

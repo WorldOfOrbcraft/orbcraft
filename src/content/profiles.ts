@@ -43,12 +43,12 @@ export const coreProfile: ContentProfile = {
     {id: 'related-to', label: L('related to', '相关'), symmetric: true},
     {id: 'same-as', label: L('same as', '同一'), symmetric: true},
   ],
-  roles: kinds([
+  roles: /* @__PURE__ */ kinds([
     ['affected', 'affected', '受影响'], ['context', 'context', '背景'], ['source', 'source', '来源'], ['target', 'target', '目标'],
     ['attacker', 'attacker', '进攻方'], ['defender', 'defender', '防守方'], ['ally', 'ally', '盟友'], ['belligerent', 'belligerent', '交战方'],
     ['commander', 'commander', '指挥'], ['victor', 'victor', '胜方'], ['defeated', 'defeated', '败方'], ['signatory', 'signatory', '签署方'],
   ]),
-  eventKinds: kinds([
+  eventKinds: /* @__PURE__ */ kinds([
     ['founding', 'Founding', '建立'], ['fall', 'Fall', '覆灭'], ['war', 'War', '战争'], ['battle', 'Battle', '战役'], ['campaign', 'Campaign', '战事'],
     ['siege', 'Siege', '围攻'], ['invasion', 'Invasion', '入侵'], ['treaty', 'Treaty', '条约'], ['reign', 'Reign', '在位'], ['migration', 'Migration', '迁徙'],
     ['cataclysm', 'Cataclysm', '灾变'], ['epidemic', 'Epidemic', '疫病'], ['dispersal', 'Dispersal', '扩散'],
@@ -69,11 +69,11 @@ export const deepTimeProfile: ContentProfile = {
     {id: 'sister-of', label: L('sister group of', '姐妹群'), symmetric: true, from: ['taxon'], to: ['taxon']},
     {id: 'found-at', label: L('found at', '发现于'), from: ['specimen', 'taxon'], to: ['place']},
   ],
-  eventKinds: kinds([
+  eventKinds: /* @__PURE__ */ kinds([
     ['extinction', 'Extinction', '灭绝'], ['radiation', 'Radiation', '辐射演化'], ['origin', 'Origin', '起源'], ['climate', 'Climate', '气候'],
     ['volcanic', 'Volcanism', '火山活动'], ['impact', 'Impact', '撞击'], ['sea-level', 'Sea level', '海平面'], ['anoxia', 'Anoxia', '缺氧'], ['bottleneck', 'Bottleneck', '瓶颈'],
   ], 'earth-system'),
-  roles: kinds([['survivor', 'survivor', '幸存'], ['radiated', 'radiated', '辐射'], ['carrier', 'carrier', '携带者']]),
+  roles: /* @__PURE__ */ kinds([['survivor', 'survivor', '幸存'], ['radiated', 'radiated', '辐射'], ['carrier', 'carrier', '携带者']]),
   metrics: [
     {id: 'genus-loss', label: L('Genus loss', '属损失'), unit: '%', higherIsSevere: true},
     {id: 'species-loss', label: L('Species loss', '种损失'), unit: '%', higherIsSevere: true},
@@ -106,7 +106,7 @@ export const humanHistoryProfile: ContentProfile = {
     {id: 'speaks', label: L('speaks', '使用语言'), from: ['group'], to: ['language']},
     {id: 'practises', label: L('practises', '信仰'), from: ['group', 'person'], to: ['religion']},
   ],
-  eventKinds: kinds([['admixture', 'Admixture', '基因混合'], ['cultural-transition', 'Cultural transition', '文化更替']]),
+  eventKinds: /* @__PURE__ */ kinds([['admixture', 'Admixture', '基因混合'], ['cultural-transition', 'Cultural transition', '文化更替']]),
   metrics: [{id: 'population-decline', label: L('Population decline', '人口下降'), unit: '%', higherIsSevere: true}, {id: 'admixture-proportion', label: L('Admixture proportion', '混合比例'), unit: '%'}],
 }
 
@@ -130,7 +130,7 @@ export const settingProfile: ContentProfile = {
     {id: 'worships', label: L('worships', '崇拜'), to: ['deity']},
     {id: 'wields', label: L('wields', '持有'), to: ['object']},
   ],
-  eventKinds: kinds([['corruption', 'Corruption', '腐化'], ['prophecy', 'Prophecy', '预言'], ['journey', 'Journey', '旅程']]),
+  eventKinds: /* @__PURE__ */ kinds([['corruption', 'Corruption', '腐化'], ['prophecy', 'Prophecy', '预言'], ['journey', 'Journey', '旅程']]),
 }
 
 /**
@@ -162,7 +162,7 @@ export const spaceProfile: ContentProfile = {
     {id: 'feature-of', label: L('surface feature of', '所在天体'), inverse: {id: 'has-feature', label: L('has surface feature', '地表地名')}, from: ['feature'], to: ['celestial-body']},
     {id: 'carries-out', label: L('carries out', '执行任务'), inverse: {id: 'flown-by', label: L('flown by', '执行航天器')}, from: ['spacecraft'], to: ['mission']},
   ],
-  eventKinds: kinds([
+  eventKinds: /* @__PURE__ */ kinds([
     ['discovery', 'Discovery', '发现'], ['observation', 'Observation', '观测'], ['launch', 'Launch', '发射'], ['departure', 'Departure', '离开'],
     ['arrival', 'Orbit insertion', '进入轨道'], ['flyby', 'Flyby', '飞掠'], ['landing', 'Landing', '着陆'], ['entry', 'Atmospheric entry', '进入大气层'],
     ['impact', 'Impact', '撞击'], ['sample-return', 'Sample return', '样品返回'], ['milestone', 'Milestone', '里程碑'], ['end', 'End of mission', '任务结束'],
@@ -177,6 +177,6 @@ export const releaseProfile: ContentProfile = {
     {id: 'expansion', label: L('Expansion', '扩展包'), extends: 'release'},
   ],
   relationTypes: [{id: 'introduced-in', label: L('introduced in', '引入于'), to: ['release']}, {id: 'changed-in', label: L('changed in', '修改于'), to: ['release']}],
-  eventKinds: kinds([['release', 'Release', '发行'], ['patch', 'Patch', '更新']]),
-  roles: kinds([['publisher', 'publisher', '发行方']]),
+  eventKinds: /* @__PURE__ */ kinds([['release', 'Release', '发行'], ['patch', 'Patch', '更新']]),
+  roles: /* @__PURE__ */ kinds([['publisher', 'publisher', '发行方']]),
 }
