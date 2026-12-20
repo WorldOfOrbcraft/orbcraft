@@ -22,7 +22,7 @@ const v3 = (c: readonly number[]) => `vec3(${c.map(f).join(',')})`
  * No drawing primitives, independent animation clock, storm centres or event geometry.
  * Coverage fields use a bounded cubic B-spline (convex weights, no overshoot) over the solver cells.
  * See docs/disc-field.md for the display scales used to resolve small slopes. */
-export const forceFieldShader = `
+function makeForceFieldShader(): string {return `
 ${surfaceResponseGLSL}
 uniform highp sampler2D ocFieldA; // height delta km, surface displacement m, heat, ground motion
 uniform highp sampler2D ocFieldB; // speed m/s, change in wet coverage, optional inverse flow east/north radians
@@ -175,4 +175,5 @@ void ocFTransmittedLight(vec3 n, float transmission, inout vec3 lit) {
 void ocFieldLight(vec3 n, vec3 view, float water, inout vec3 lit) {
   ocFTransmittedLight(n, ocFGroundTransmission(water), lit);
 }
-`
+`}
+export const forceFieldShader: string = /* @__PURE__ */ makeForceFieldShader()

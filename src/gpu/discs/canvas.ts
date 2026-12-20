@@ -405,7 +405,9 @@ function clearLayer(layer: StrokeLayer) {
   for (let i = 5; i < layer.data.length; i += STROKE_STRIDE) layer.data[i] = 1
 }
 
-const strokeHistory = new StrokeHistory<StrokeLayer>({
+// 0.48: made on the first stroke, not at module load, so that the cache functions and the stats carry no stroke code.
+let strokeHistory: StrokeHistory<StrokeLayer> | undefined
+const strokeLog = () => strokeHistory ??= new StrokeHistory<StrokeLayer>({
   create() {
     const layer = {data: new Float32Array(STROKE_W * STROKE_H * STROKE_STRIDE), blocks: new Uint8Array(BLOCK_W * BLOCK_H)}
     clearLayer(layer)
@@ -452,7 +454,7 @@ function applyStroke(s: Float64Array, o: number, nx: number, ny: number, nz: num
   return true
 }
 
-const bakeStroke = new Float64Array(9), bakeAcc = new Float64Array(STROKE_STRIDE)
+const bakeStroke = new Float64Array(9), bakeAcc = /* @__PURE__ */ new Float64Array(STROKE_STRIDE)
 /** Bakes strokes[from, to) into the layer while the texel budget lasts; returns the first stroke not baked. */
 function bakeStrokes(layer: StrokeLayer, strokes: readonly PlanetDiscStroke[], from: number, to: number, budget: number) {
   const data = layer.data
@@ -487,10 +489,10 @@ function strokesFor(strokes: readonly PlanetDiscStroke[] | undefined, live: Floa
   if (!frameOpen) {
     // Draws in one synchronous pass share a frame, so histories of discs drawn together are not confused.
     frameOpen = true
-    strokeHistory.begin()
-    queueMicrotask(() => { frameOpen = false; strokeHistory.end() })
+    strokeLog().begin()
+    queueMicrotask(() => { frameOpen = false; strokeLog().end() })
   }
-  const plan = strokeHistory.plan(strokes)
+  const plan = strokeLog().plan(strokes)
   let layer: StrokeLayer | undefined
   let first = plan.live
   if (plan.entry) {
@@ -608,7 +610,7 @@ function skyCover(layer:ImageData, x:number,y:number,z:number, ray:number[], eye
   const v=(.2126*imageColor[0]+.7152*imageColor[1]+.0722*imageColor[2])/255
   return smooth(.055,1,v<=.04045?Math.sqrt(v/12.92):Math.pow((v+.055)/1.055,1.2))*imageColor[3]/255
 }
-const surface = new Float64Array(MAP_STRIDE), layerAcc = new Float64Array(STROKE_STRIDE)
+const surface = /* @__PURE__ */ new Float64Array(MAP_STRIDE), layerAcc = /* @__PURE__ */ new Float64Array(STROKE_STRIDE)
 const lit = new Float64Array(3)
 const pointRgb = new Float64Array(3)
 
@@ -1290,6 +1292,6 @@ export function planetCanvasStats(): Readonly<PlanetCanvasStats> {
 export function clearPlanetCanvasCaches() {
   maps.clear()
   images = new WeakMap()
-  strokeHistory.clear()
+  strokeHistory?.clear()
   stats.baked = 0
 }

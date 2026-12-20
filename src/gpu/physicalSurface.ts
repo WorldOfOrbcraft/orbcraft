@@ -22,7 +22,7 @@ export function rockAlbedoFactor(deltaM: number, heat: number, water = 0): numbe
   return 1 - (1 - water) * (.27 * moved + .39 * scorched)
 }
 
-export const surfaceResponseGLSL = `
+function makeSurfaceResponseGLSL(): string {return `
 float ocRockAlbedoFactor(float deltaM, float heat, float water) {
   float moved = smoothstep(10.,1000.,abs(deltaM)), scorched = smoothstep(.05,.7,heat);
   return 1. - (1. - water) * (.27 * moved + .39 * scorched);
@@ -48,7 +48,8 @@ vec3 ocFThermal(float kelvin, float surfaceK) {
 vec3 ocHotRock(float heat) {
   return ocFThermal(${g(HOT_ROCK_KELVIN.surface)} + max(heat, 0.) * ${g(HOT_ROCK_KELVIN.scale)}, ${g(HOT_ROCK_KELVIN.surface)});
 }
-`
+`}
+export const surfaceResponseGLSL: string = /* @__PURE__ */ makeSurfaceResponseGLSL()
 
 const hot = new Float64Array(3), cold = new Float64Array(3)
 /** CPU counterpart of ocFThermal / ocHotRock. Adds excess radiance to linear RGB, with optional coverage. */

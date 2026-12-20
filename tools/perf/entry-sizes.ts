@@ -24,6 +24,12 @@
 // (`registerProjectionFrame`), as a site that draws those maps does; a package from before 0.15.3
 // has no frames to register and carries the formulas of all thirteen maps, so there the probe is
 // the function alone.
+//
+// 0.48: `--exports` bundles every named export of every entry alone (`export {name} from '<entry>'`, rolldown) in place
+// of the entries and probes, several at a time, and prints one row per export (`./canvas pickVector`). An export that
+// is light by itself but large in this list carries code run at module load or something it does not use; the
+// 0.47 and 0.48 notes list what was found that way. `--min=<bytes>` prints only the rows of at least that many gzip
+// bytes (the JSON keeps them all).
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
@@ -35,6 +41,8 @@ const json = process.argv.includes('--json'), withD3 = process.argv.includes('--
 const bundler = process.argv.find(arg => arg.startsWith('--bundler='))?.slice(10) ?? 'rolldown'
 if (bundler !== 'rolldown' && bundler !== 'bun') throw Error(`--bundler=${bundler}: rolldown or bun`)
 const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7)
+const perExport = process.argv.includes('--exports'), atLeast = Number(process.argv.find(arg => arg.startsWith('--min='))?.slice(6) ?? 0)
+if (perExport && bundler !== 'rolldown') throw Error('--exports bundles with rolldown')
 const pkg: {exports: Record<string, {types: string; import: string}>; dependencies?: object; peerDependencies?: object} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 // `./styles/*` (0.27.0) is a folder of CSS files, a string: it is not a module an application bundles.
 pkg.exports = Object.fromEntries(Object.entries(pkg.exports).filter(([, target]) => typeof target !== 'string'))
@@ -482,7 +490,36 @@ const rows = []
 /** Entries that run in Node. */
 const nodeEntry = (entry: string) => entry === './server' || entry === './bundler' || entry === './site' ||
   entry === './production/cuda'
+/** The names an entry exports, as rolldown reads them from its built module. */
+async function exportNames(path: string, target: 'browser' | 'node') {
+  const build = await rolldown({input: path, external: isExternal, platform: target, logLevel: 'silent'})
+  try {
+    const {output} = await build.generate({format: 'esm'})
+    return output.flatMap(item => item.type === 'chunk' && item.isEntry ? item.exports : [])
+  } finally {await build.close()}
+}
+/** Runs `tasks` with at most `width` at a time, in order of their results. */
+async function pooled<T>(tasks: (() => Promise<T>)[], width: number): Promise<T[]> {
+  const out: T[] = new Array(tasks.length)
+  let next = 0
+  await Promise.all(Array.from({length: Math.min(width, tasks.length)}, async () => {
+    while (next < tasks.length) {const at = next++; out[at] = await tasks[at]()}
+  }))
+  return out
+}
 try {
+  if (perExport) {
+    const tasks: (() => Promise<object>)[] = []
+    for (const [entry, target] of Object.entries(pkg.exports)) {
+      if (entry.includes('*') || !target.import.startsWith('./dist/') || (only && !entry.includes(only))) continue
+      const path = join(root, target.import), platform = nodeEntry(entry) ? 'node' : 'browser'
+      for (const symbol of await exportNames(path, platform)) {
+        const name = `${entry} ${symbol}`, at = tasks.length
+        tasks.push(async () => ({name, ...await measure(`export ${at} ${name}`, `export {${symbol === 'default' ? 'default' : symbol}} from ${JSON.stringify(path)}\n`, platform)}))
+      }
+    }
+    rows.push(...await pooled(tasks, 6))
+  } else {
   for (const [entry, target] of Object.entries(pkg.exports)) {
     // A pattern stands for many entries; the probes take some of them.
     if (entry.includes('*')) continue
@@ -509,8 +546,9 @@ try {
       `registerProjectionFrame(${frames.join(', ')})\n`) + `export {${symbol}}\n`
     rows.push({name, probe: true, ...await measure('frames ' + name, code)})
   }
+  }
 } finally {
   rmSync(join(work), {recursive: true, force: true})
 }
 if (json) console.log(JSON.stringify(rows))
-else for (const row of rows) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}\tinitial ${row.initialBytes}\t${row.initialGzip}`)
+else for (const row of rows) if (!perExport || !(row.gzip < atLeast)) console.log(row.name.padEnd(52), row.error ?? `${row.bytes}\t${row.gzip}\tinitial ${row.initialBytes}\t${row.initialGzip}`)

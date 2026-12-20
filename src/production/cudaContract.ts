@@ -9,26 +9,30 @@ import type {Recipe} from './recipe'
 import {shotAt} from './timeline'
 import {light, space, starHash} from './light'
 
-export const productionLight = Object.freeze({
-  sun: light.sun,
-  ambient: light.ambient,
-  diffuse: light.diffuse,
-  rim: light.rim.color,
-  rimBase: light.rim.base,
-  rimSun: light.rim.sun,
-  glint: light.glint.direction,
-  glintStrength: light.glint.gain,
-  /** Blue channel must exceed red times this ratio for a specular glint (water). */
-  glintRatio: light.glint.water,
-  glintPower: light.glint.power,
-  space: space.base,
-  glow: space.glow,
-  glowSharpness: space.falloff,
-  /** Integer hash below this value draws a star of starBase + (hash & starMask). */
-  starThreshold: space.star.threshold,
-  starBase: space.star.base,
-  starMask: space.star.mask,
-} as const)
+// 0.48: made by a call marked pure (reading `light` at module level kept the table in every bundle of this module).
+function makeProductionLight() {
+  return Object.freeze({
+    sun: light.sun,
+    ambient: light.ambient,
+    diffuse: light.diffuse,
+    rim: light.rim.color,
+    rimBase: light.rim.base,
+    rimSun: light.rim.sun,
+    glint: light.glint.direction,
+    glintStrength: light.glint.gain,
+    /** Blue channel must exceed red times this ratio for a specular glint (water). */
+    glintRatio: light.glint.water,
+    glintPower: light.glint.power,
+    space: space.base,
+    glow: space.glow,
+    glowSharpness: space.falloff,
+    /** Integer hash below this value draws a star of starBase + (hash & starMask). */
+    starThreshold: space.star.threshold,
+    starBase: space.star.base,
+    starMask: space.star.mask,
+  } as const)
+}
+export const productionLight: ReturnType<typeof makeProductionLight> = /* @__PURE__ */ makeProductionLight()
 
 /** Flat table in the order of `struct Light` in native/cuda/kernels/production.cu. */
 export function lightTable(light: typeof productionLight = productionLight) {

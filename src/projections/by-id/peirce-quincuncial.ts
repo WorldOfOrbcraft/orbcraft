@@ -6,7 +6,7 @@ import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import {geoGuyouRaw} from 'd3-geo-projection'
 import {quincuncialSeams, quincuncialStar} from '../star'
-import {gridReading, interruptedFrame, lobeClip, lobedProjection} from '../lobes'
+import {frameOf, gridFrame, lobeClip, lobedProjection} from '../lobes'
 import type {ProjectionFrame} from '../../core/frames'
 import {measureCentreScale} from '../centreScale'
 
@@ -22,11 +22,11 @@ export const definition: ProjectionDefinition = {
   // Measured at the camera's latitude on each call (`measureCentreScale`): the scale changes over the map, and the
   // camera's meridian is no seam.
   centreScale: /* @__PURE__ */ measureCentreScale(create, 'longitude') as (latitude: number) => number, bounds: () => bounds,
-  frame: /* @__PURE__ */ interruptedFrame(clip, /* @__PURE__ */ gridReading(raw, clip.lobes)),
+  frame: /* @__PURE__ */ gridFrame(clip, raw),
 }
 /**
  * Makes 'peirce-quincuncial' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */
 export function register(): void {registerEntry(definition)}
 /** The frame by which the view culling knows the map (`gridReading`, 0.25.0); the definition carries it. */
-export const peirceQuincuncialFrame: ProjectionFrame = definition.frame!
+export const peirceQuincuncialFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)

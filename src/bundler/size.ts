@@ -60,7 +60,7 @@ export function compressCheckedSync(bytes: Uint8Array, encoding: 'br' | 'gzip', 
   return encoded
 }
 
-const brotliAsync = promisify(brotliCompress), gzipAsync = promisify(gzip)
+const brotliAsync = /* @__PURE__ */ promisify(brotliCompress), gzipAsync = /* @__PURE__ */ promisify(gzip)
 /** `compressCheckedSync` on the zlib thread pool, for many files at once. */
 export async function compressChecked(bytes: Uint8Array, encoding: 'br' | 'gzip', level?: number, label = 'the copy'): Promise<Uint8Array> {
   const encoded = encoding === 'br' ? await brotliAsync(bytes, brotliOptions(bytes.length, level)) : await gzipAsync(bytes, {level: gzipLevel(level)})

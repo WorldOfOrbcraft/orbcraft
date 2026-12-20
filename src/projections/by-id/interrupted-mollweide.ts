@@ -3,7 +3,7 @@
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
-import {defineInterruptedProjection, type Lobes} from '../lobes'
+import {defineInterruptedProjection, frameOf, type Lobes} from '../lobes'
 import {mollweideRaw} from '../raws'
 
 /** The lobes, as d3-geo-projection 4.0 has them (degrees: west, centre and pole, east of each). */
@@ -15,7 +15,7 @@ export const definition: ProjectionDefinition = /* @__PURE__ */ defineInterrupte
   id: 'interrupted-mollweide', name: {en: 'Mollweide (interrupted)', zh: '摩尔威德（分瓣）'}, raw: /* @__PURE__ */ mollweideRaw(), lobes, properties: ['equal-area'], bounds: () => bounds,
 })
 /** The frame by which the view culling knows the map, lobe by lobe (`interruptedFrame`); the definition carries it. */
-export const interruptedMollweideFrame: ProjectionFrame = definition.frame!
+export const interruptedMollweideFrame: ProjectionFrame = /* @__PURE__ */ frameOf(definition)
 /**
  * Makes 'interrupted-mollweide' known to createProjection and the functions that take a ProjectionId; registering twice is harmless.
  */

@@ -90,7 +90,7 @@ export interface PlumeMaterial {
 }
 
 /** Silicate plume defaults: basalt heat capacity and emissivity (`BASALT_COOLING`), authored T_c, L and droplet size. */
-export const SILICATE_PLUME: PlumeMaterial = Object.freeze({
+export const SILICATE_PLUME: PlumeMaterial = /* @__PURE__ */ Object.freeze({
   heatCapacity: 1200, condensationK: 2500, latentHeat: 1.3e7, dropletRadiusM: 1e-4, dropletDensityKgM3: 3000, emissivity: .95,
 })
 
