@@ -1,0 +1,8 @@
+# SYNTHETIC test fixture (0.51): invented stars in the column layout of a VizieR Hipparcos export. Not real data.
+HIP,RAdeg,DEdeg,Plx,Vmag,B-V
+900001,10.0,20.0,100.0,1.0,0.65
+900002,200.5,-45.25,10.0,3.5,-0.10
+900003,359.9,89.5,2.0,5.25,1.40
+900004,180.0,0.0,,6.0,0.30
+900005,90.0,-30.0,-1.5,4.0,
+900006,45.0,10.0,50.0,9.5,0.90

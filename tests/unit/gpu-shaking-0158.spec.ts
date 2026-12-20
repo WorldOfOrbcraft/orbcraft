@@ -32,7 +32,8 @@ const holds = (text: string) => Object.keys(marks).filter(id => text.includes(ma
 test('every mark is in its own module and in no other', async () => {
   for (const id of Object.keys(marks)) expect(holds(readFileSync(entry(`./gpu/${id}`), 'utf8'))).toEqual([id])
   // 0.49 (docs/guides/realism.md): ./gpu/realism carries the physical models, no projection.
-  const composites = ['planet-discs','surface-tiles','eclipse-map','realism']
+  // 0.51 (docs/guides/universe.md): ./gpu/universe is the universe renderer, no projection.
+  const composites = ['planet-discs','surface-tiles','eclipse-map','realism','universe']
   expect(Object.keys(pkg.exports).filter(name => name.startsWith('./gpu/')).map(name => name.slice(6)).sort()).toEqual([...Object.keys(marks),...composites].sort())
   for (const id of composites) {
     const [output] = await bundle(`export * from ${JSON.stringify(entry('./gpu/' + id))}\n`)
@@ -80,6 +81,8 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
     ['three-atmosphere.js', 'gpu/atmosphereScattering.js'], ['three-atmosphere.js', 'gpu/eclipse.js'], ['three-atmosphere.js', 'gpu/pointLights.js'],
     ['three-planet.js', 'gpu/atmosphereScattering.js'], ['three-planet.js', 'gpu/eclipse.js'], ['three-planet.js', 'gpu/glint.js'],
     ['three-planet.js', 'gpu/pointLights.js'], ['three-planet.js', 'gpu/tide.js'],
+    // 0.51: the three.js universe adapter reuses the universe renderer's GLSL and the air.
+    ['three-universe.js', 'gpu/atmosphereScattering.js'], ['three-universe.js', 'gpu/universe/shaders.js'],
     ['three.js', 'gpu/atmosphereScattering.js'], ['three.js', 'gpu/eclipse.js'], ['three.js', 'gpu/glint.js'], ['three.js', 'gpu/pointLights.js'],
     ['three.js', 'gpu/tide.js'],
     ['three/material.js', 'gpu/atmosphereScattering.js'], ['three/material.js', 'gpu/cloudImage.js'], ['three/material.js', 'gpu/discs/waterMask.js'],
@@ -98,7 +101,9 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
     'gpu/atmosphereScattering.js','gpu/glint.js','gpu/discs/waterMask.js',
     // 0.49: the realism models are shader strings and arithmetic; night emission reads the Planck radiance and the degree constant.
     'gpu/eclipseLight.js','gpu/realism/airGround.js','gpu/realism/airCpu.js','gpu/realism/clouds.js','gpu/realism/night.js','gpu/realism/ocean.js',
-    'physics/radiation.js','core/angles.js'])
+    'physics/radiation.js','core/angles.js',
+    // 0.51: the universe GLSL with the relative-to-eye and star-sprite strings and the unit constants they read.
+    'gpu/universe/shaders.js','universe-precision.js','universe-photometry.js','universe/units.js'])
   for (const helper of allowed) {
     for (const [, spec] of readFileSync(join(dist,helper),'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
       expect(allowed.has(named(join(dist,dirname(helper),spec)))).toBe(true)
@@ -126,5 +131,7 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
       'physics/radiation.js',
       'simulation/forceGrid.js', 'simulation/fractureFront.js', 'simulation/planetForces/thermalScale.js',
       'terrain/hillshade.js',
+      // 0.51 (docs/guides/universe.md): the universe renderer's camera, relative-to-eye, photometry and unit constants, pure arithmetic.
+      'universe-camera.js', 'universe-photometry.js', 'universe-precision.js', 'universe/units.js',
     ])
 })

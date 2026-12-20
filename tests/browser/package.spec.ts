@@ -79,6 +79,9 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'projections/row-inverse', 'geodesy/auxiliary', 'geodesy/rhumb', 'geodesy/transverse-mercator', 'geodesy/datum', 'overlays/distortion',
       // 0.50 sites-needs (docs/guides/solar-orbits.md, docs/guides/terrain-data.md).
       'solar/elements', 'solar/systems', 'solar/epochs', 'terrain/shade-async', 'data/decode-worker',
+      // 0.51 universe (docs/guides/universe.md).
+      'universe', 'universe/camera', 'universe/precision', 'universe/photometry', 'universe/catalog', 'universe/galaxy', 'universe/systems',
+      'universe/tiers', 'terrain/cube-sphere', 'gpu/universe',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
       'gpu/sinusoidal', 'gpu/wagner-6', 'gpu/kavrayskiy-7', 'gpu/eckert-4', 'gpu/eckert-6', 'gpu/natural-earth-2', 'gpu/hammer',
@@ -86,7 +89,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'integrations/engines', 'integrations/maplibre', 'integrations/cesium', 'integrations/openglobus', 'integrations/itowns', 'integrations/procedural', 'integrations/three-globe',
       'agent', 'production', 'production/node', 'production/gpu', 'production/formats', 'production/worker', 'production/cuda',
       'production/run', 'production/sequence', 'production/poster', 'production/print', 'production/snapshot', 'production/gltf-displacement', 'production/recipe-video']
-    const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere']
+    const withThree = ['three/planet', 'three/stellar', 'three/geometry', 'three/atmosphere', 'three/universe']
     const withReact = ['react', 'react/hooks', 'react/content', 'react/model', 'react/popup', 'react/ui', 'react/editor', 'react/camera', 'react/shell', 'react/map-ui', 'react/graph', 'three', 'three/react', 'procedural', 'react/a11y']
     const withTiles = ['integrations/tiles']
     // Vite resolves even lazy chunks before tree shaking. A bare host must be able to use

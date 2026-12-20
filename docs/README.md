@@ -29,6 +29,7 @@
 | [扩展点：注册表、钩子与内核加载器](guides/extending.md) | 投影 · 行逆变换 · 内容类型 · 生产插件 · 站点检查器 · 按需内核 · 撤销注册 |
 | [投影目录扩充、椭球测量与畸变](guides/projection-tools.md) | `./geodesy/transverse-mercator` · `./geodesy/datum` · `./overlays/distortion` |
 | [行星写实渲染](guides/realism.md) | `./gpu/realism` · `./gpu/planet-discs` · `./three/planet` |
+| [宇宙尺度：相机、星点、银河与行星细节层次](guides/universe.md) | `./universe` · `./terrain/cube-sphere` · `./gpu/universe` |
 
 ## 按导入路径查找
 
@@ -136,6 +137,12 @@
 [`./bundler`](guides/tools.md#bundler) · [`./site`](guides/tools.md#site) · [`./perf`](guides/tools.md#perf) · [`./perf/steps`](guides/tools.md#perf-steps) · [`./packs/stage-atlas`](guides/tools.md#packs-stage-atlas) · [`./packs/bundle-notices`](guides/tools.md#packs-bundle-notices)
 
 核对导出清单时，先运行 `rtk bun run build:lib`，再用 `rtk proxy node tools/check-guides.ts` 校验固定入口的运行时名称和类型声明。仅需同步带 `exports:start` 标记的名单时，执行 `rtk proxy node tools/check-guides.ts --write`，然后再次运行只读校验。使用 Node 24 与本仓库的开发依赖。独立投影与 CSS 通配入口另由包测试核验。
+
+### [宇宙尺度：相机、星点、银河与行星细节层次](guides/universe.md)
+
+[`./universe`](guides/universe.md#universe) · [`./universe/camera`](guides/universe.md#universe-camera) · [`./universe/precision`](guides/universe.md#universe-precision) · [`./universe/photometry`](guides/universe.md#universe-photometry) · [`./universe/catalog`](guides/universe.md#universe-catalog) · [`./universe/galaxy`](guides/universe.md#universe-galaxy) · [`./universe/systems`](guides/universe.md#universe-systems) · [`./universe/tiers`](guides/universe.md#universe-tiers)
+
+[`./terrain/cube-sphere`](guides/universe.md#terrain-cube-sphere) · [`./gpu/universe`](guides/universe.md#gpu-universe) · [`./three/universe`](guides/universe.md#three-universe)
 
 ## 专题索引
 
