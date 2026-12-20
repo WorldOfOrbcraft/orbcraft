@@ -22,6 +22,14 @@ export * from './tide'
 // 0.32: glow of the shock-heated impact plume (also `./physics/shock-plume`; `./physics/tide` and
 // `./physics/radiative-cooling` load without the physics kernel).
 export * from './shockPlume'
+// 0.49: impact and planetary-body realism (also `./physics/entry`, `./physics/blast`, `./physics/crater`,
+// `./physics/ejecta`, `./physics/thermal-evolution`, `./physics/tidal-heating`; none loads the kernel).
+export * from './entry'
+export * from './blast'
+export * from './crater'
+export * from './ejecta'
+export * from './thermalEvolution'
+export * from './tidalHeating'
 
 /**
  * What this entry does and does not do. Kept literal so it can be checked against the code (tests/unit/physics-0240).
