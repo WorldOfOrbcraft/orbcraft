@@ -72,6 +72,8 @@ bun tools/packs/diff.ts --base base.json ours.json theirs.json --out merged.json
 
 ## 从撞击体算到熔融层冷却（0.49）
 
+需要三维离线演化、体素破裂、碎片二次碰撞或平板 SPH 时，参见[撞击计算与回放](../impact/README.md)。
+
 ```ts
 import {atmosphericEntry} from '@dajiaohuang/orbcraft/physics/entry'
 import {craterScaling} from '@dajiaohuang/orbcraft/physics/crater'

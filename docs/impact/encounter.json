@@ -1,0 +1,52 @@
+{
+  "untilS": 0.65,
+  "maxStepS": 0.0005,
+  "every": 100,
+  "damping": 0.35,
+  "bodies": [
+    {
+      "massKg": 5000,
+      "radiusM": 1,
+      "positionM": [
+        -1.08,
+        -0.2,
+        -0.09
+      ],
+      "velocityMs": [
+        2,
+        -0.1,
+        0
+      ],
+      "spinRadS": [
+        0.15,
+        0.1,
+        -0.12
+      ],
+      "resolution": 4,
+      "waveSpeedMs": 12,
+      "failureStrain": 0.035
+    },
+    {
+      "massKg": 5000,
+      "radiusM": 1,
+      "positionM": [
+        1.08,
+        0.2,
+        0.09
+      ],
+      "velocityMs": [
+        -2,
+        0.1,
+        0
+      ],
+      "spinRadS": [
+        0.15,
+        0.1,
+        0.12
+      ],
+      "resolution": 4,
+      "waveSpeedMs": 12,
+      "failureStrain": 0.035
+    }
+  ]
+}

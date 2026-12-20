@@ -601,6 +601,50 @@
       "types": "./dist/types/physics/energyBalance.d.ts",
       "import": "./dist/physics-energy-balance.js"
     },
+    "./physics/impact": {
+      "types": "./dist/types/physics/impact/index.d.ts",
+      "import": "./dist/physics-impact.js"
+    },
+    "./physics/offline-impact": {
+      "types": "./dist/types/physics/impact/offline.d.ts",
+      "import": "./dist/physics-offline-impact.js"
+    },
+    "./physics/impact-fluid": {
+      "types": "./dist/types/physics/impact/impactFluid.d.ts",
+      "import": "./dist/physics-impact-fluid.js"
+    },
+    "./physics/impact-heat": {
+      "types": "./dist/types/physics/impact/heat.d.ts",
+      "import": "./dist/physics-impact-heat.js"
+    },
+    "./physics/impact-stress": {
+      "types": "./dist/types/physics/impact/stress.d.ts",
+      "import": "./dist/physics-impact-stress.js"
+    },
+    "./physics/voxel-impact": {
+      "types": "./dist/types/physics/impact/voxelImpact.d.ts",
+      "import": "./dist/physics-voxel-impact.js"
+    },
+    "./physics/debris-contacts": {
+      "types": "./dist/types/physics/impact/debrisContacts.d.ts",
+      "import": "./dist/physics-debris-contacts.js"
+    },
+    "./simulation/shock-field": {
+      "types": "./dist/types/simulation/shock.d.ts",
+      "import": "./dist/simulation-shock-field.js"
+    },
+    "./simulation/impact-tracks": {
+      "types": "./dist/types/simulation/impactTracks.d.ts",
+      "import": "./dist/simulation-impact-tracks.js"
+    },
+    "./simulation/impact-replay": {
+      "types": "./dist/types/simulation/impactReplay.d.ts",
+      "import": "./dist/simulation-impact-replay.js"
+    },
+    "./simulation/impact-mix": {
+      "types": "./dist/types/simulation/impactMix.d.ts",
+      "import": "./dist/simulation-impact-mix.js"
+    },
     "./simulation": {
       "types": "./dist/types/simulation/index.d.ts",
       "import": "./dist/simulation.js"
