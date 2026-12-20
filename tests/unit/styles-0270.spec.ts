@@ -123,7 +123,9 @@ describe('the style sheets', () => {
 
   test('every class the React components write is styled by components.css, ui.css (lib-ui, same layers) or base.css, or is a hook for sites', () => {
     const css = read('components.css') + read('ui.css') + read('base.css')
-    const hooks = new Set(['oc-axis-band', 'oc-card-', 'oc-datings-calendars', 'oc-ledger-kinds', 'oc-name-text', 'oc-placement-label', 'oc-placement-precision', 'oc-state-body', 'oc-time', 'oc-scale-text', 'oc-shell-actions'])
+    const hooks = new Set(['oc-axis-band', 'oc-card-', 'oc-datings-calendars', 'oc-ledger-kinds', 'oc-name-text', 'oc-placement-label', 'oc-placement-precision', 'oc-state-body', 'oc-time', 'oc-scale-text', 'oc-shell-actions',
+      // 0.49: the provenance note is unstyled by the library (small text in the flow); sites style it.
+      'oc-provenance', 'oc-provenance-source', 'oc-provenance-date', 'oc-provenance-confidence', 'oc-provenance-by'])
     const walk = (dir: string): string[] => readdirSync(dir, {withFileTypes: true}).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : /\.tsx$/.test(entry.name) ? [join(dir, entry.name)] : [])
     const used = new Set<string>()
     for (const file of walk(join(root, 'src/react'))) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](oc-[a-z0-9-]+)/g)) used.add(match[1])

@@ -16,6 +16,43 @@ console.log(Object.keys(registry))
 2. 解析相对时间前先检查参照事件是否存在、是否成环。保留原文和换算规则。只有方向的记录不能用于距离排序。
 3. 目录只交付摘要与证据键。用户展开条目后按键取正文。换包时连同目录一起切换分片索引，防止旧引文出现在新条目下。
 
+## 字段出处、包的差异与历法时间线（0.49）
+
+**字段出处。** 实体、事件、关系、区域图层和区域可以带 `provenance`：来源（`sources` 里的 id）、日期（`YYYY`、`YYYY-MM` 或 `YYYY-MM-DD`）、可信度（`contested`、`low`、`medium`、`high`）、经手人和备注。`fields` 按点分路径为单个字段另记出处。`provenanceOf(item, 'time')` 取最长前缀匹配的那条，没有时回到条目自身的出处。旧包没有这个字段，读入和校验结果与以前相同。新包里填错的出处由 `validateContentPack` 报告：未知来源、日期格式、可信度和指向不存在字段的路径。界面里 `RelationList` 传 `showProvenance`，`Datings` 传 `provenanceOf`，就会显示出处说明（`ProvenanceNote`，类名 `oc-provenance`），默认不显示。
+
+**差异与三方合并。** `diffContentPacks(a, b)` 返回把 `a` 变成 `b` 的最少编辑，以及按条目和字段整理的报告。条目按 `PACK_KEYS` 匹配：实体按 `ref`，其余按 `id`。顺序变化写成移动，不写成删了再加。`mergeContentPacks3(base, ours, theirs)` 逐字段合并，双方都改了同一字段、一方删除而另一方修改、双方各加了同 id 而内容不同的条目、或者顺序冲突时，报告冲突的条目和字段。默认保留 ours，`prefer: 'theirs'`、`'base'` 和 `'provenance'`（可信度高者优先，其次日期较新者）可改，`resolve` 钩子可逐个决定。`generatedAt` 不算冲突。
+
+```ts
+import {diffContentPacks, formatMergeConflict, mergeContentPacks3} from '@dajiaohuang/orbcraft/content/pack-diff'
+
+const diff = diffContentPacks(base, ours)
+console.log(diff.items.map(item => `${item.change} ${item.collection}/${item.key} ${item.fields.join(',')}`))
+const {pack, conflicts} = mergeContentPacks3(base, ours, theirs, {prefer: 'provenance'})
+for (const conflict of conflicts) console.log(formatMergeConflict(conflict))
+```
+
+一方给港口加中文名、另一方改英文名时，两处改动都保留，没有冲突。在 1 万个实体的包上（13.9 MB），两份分别解析的包求差异约 116 ms，三方合并约 156 ms。由同一编辑会话得到、共享未改部分的版本，求差异约 4 ms，合并约 9 ms，因为相同的对象引用会直接跳过。数字由 `bun tools/packs/bench-diff.ts` 测得。
+
+**历法与时间线。** `createCalendarRegistry()` 自带格里历（`gregorian`，中英文名），`calendars` 可加入自定义历法。`days` 类型接受 `./content/days` 的定义：月份、闰日规则、纪元和星期都可以自拟。`registerKind` 可接入其他类型的历法。不同历法通过共同的日序号换算。时间线的轴是登记表轴历法的年数（默认格里历，1950 年为 0，越大越早）。
+
+```ts
+import {createCalendarRegistry, createTimeline} from '@dajiaohuang/orbcraft/content/timeline'
+
+const registry = createCalendarRegistry({calendars: [{
+  id: 'vale', kind: 'days', firstDay: 0, epochOffset: 1950,
+  slots: [{id: 'thaw', days: 90}, {id: 'sun', days: 91}, {id: 'fall', days: 92}, {id: 'frost', days: 91}, {id: 'longnight', days: 0, leapDays: 1, intercalary: true}],
+  leap: [{every: 4, leap: true}], eras: [{id: 'v', zero: 0, from: 1}],
+  names: {slots: {thaw: {en: 'Thaw'}, sun: {en: 'Sun'}, fall: {en: 'Fall'}, frost: {en: 'Frost'}, longnight: {en: 'Longnight'}}, eras: {v: {en: 'V'}}},
+}]})
+const vale = registry.get('vale')
+const day = vale.dayNumber({year: 12, slot: 'sun', day: 3})
+const reigns = [{id: 'a', older: registry.dayToAxis(vale.dayNumber({year: 10})), younger: registry.dayToAxis(vale.dayNumber({year: 14}))}]
+const timeline = createTimeline(reigns, reign => reign, {registry})
+console.log(vale.format(day), timeline.between({calendar: 'vale', from: {year: 12, slot: 'sun'}}).length)
+```
+
+输出 `3 Sun 12 V 1`。`vale.parse` 读回同一个日序号。平年 `vale.span({year: 11, slot: 'longnight'})` 是 `null`，闰年第 12 年有这一天。历法范围按整日计算，结束于 `to` 之后那一天的开始（不含）；轴范围两端都包含。查询模式有 `overlap`（默认）、`within`、`starts` 和 `ends`。`packTimeline(pack, {registry})` 把包里的事件、阶段、实体、关系、归属、迁徙段和（`datings: true` 时）各条测年放到同一条时间线上。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -58,7 +95,7 @@ console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') 
 
 `localeNumber(value: number, locale: string): string`
 
-<details><summary>展开 424 个导出名称</summary>
+<details><summary>展开 434 个导出名称</summary>
 
 **运行时**
 
@@ -84,15 +121,17 @@ console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') 
 
 `fromJson`、`fromKa`、`fromMa`、`gregorianCalendar`、`holdersAt`、`holdingsAt`、`humanHistoryProfile`、`indexChronoScale`、`indexClaims`、`indexEntities`
 
-`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isLocalizedText`、`isTypeOf`、`journeyFrames`、`JsonShapeError`、`julianDate`
+`indexLineage`、`instantMs`、`interiorPoint`、`isCrossFrameLeg`、`isEncodingCheckError`、`isEndpointLeg`、`isLocalizedText`、`isProvenanceDate`、`isTypeOf`、`journeyFrames`
 
-`LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`、`legProgress`、`legTimeIndex`
+`JsonShapeError`、`julianDate`、`LANGUAGE_TAG`、`languageMatches`、`layerAt`、`layerTimeIndex`、`LEAP_SECONDS`、`ledgerComparisons`、`legControlPoints`、`legLine`
 
-`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`localizedOptional`、`makeRef`、`maxDeviationOf`、`measureKey`、`measureValue`
+`legProgress`、`legTimeIndex`、`lineageAt`、`lineageDescendants`、`lineageGraphScene`、`lineagePath`、`localeNumber`、`localized`、`localizedOptional`、`makeRef`
 
-`mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDING_LABELS`、`NAME_STANDINGS`、`NAME_VERIFICATION_LABELS`、`namesIn`、`nameStandingLabel`、`nameVerificationLabel`、`outlineContentPack`
+`maxDeviationOf`、`measureKey`、`measureValue`、`mergeContentPacks`、`midpoint`、`MODEL_PROFILE`、`NAME_STANDING_LABELS`、`NAME_STANDINGS`、`NAME_VERIFICATION_LABELS`、`namesIn`
 
-`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`、`parseContentPack`、`parseContentPackAsync`、`parseRef`、`planarMetric`、`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`
+`nameStandingLabel`、`nameVerificationLabel`、`outlineContentPack`、`overlaps`、`PACK_MANIFEST_FORMAT`、`panWindow`、`parseContentPack`、`parseContentPackAsync`、`parseRef`、`planarMetric`
+
+`portalEndpoints`、`preferredCalendar`、`preferredUnit`、`PRESENT_YEAR`、`PROVENANCE_CONFIDENCE_LABELS`、`PROVENANCE_CONFIDENCES`、`provenanceFields`、`provenanceOf`、`provenanceProblems`、`provenanceRank`
 
 `rankRegionTopology`、`RECORD_ENCODING_FORMAT`、`refineLine`、`REFINEMENT_RECIPE_FORMAT`、`refineRegionLayer`、`refineRegionLayers`、`refineSegment`、`REGION_ENCODING_FORMAT`、`REGION_TOPOLOGY_FORMAT`、`regionAdjacency`
 
@@ -102,13 +141,13 @@ console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') 
 
 `resolveChronoUnits`、`sameRegionGeometry`、`sameRegionLayers`、`sameRing`、`SEARCH_INDEX_FORMAT`、`searchContent`、`searchDocumentsOf`、`serializeContentPack`、`settingProfile`、`SHARED_REGION_ENCODING_FORMAT`
 
-`simplifyRegionLayer`、`simplifyRegionLayers`、`simplifyRegionTopology`、`snapRegionLayer`、`spaceProfile`、`sphericalMetric`、`splitContentPack`、`stitchArcs`、`summarizeCauses`、`taiMinusUtc`
+`simplifyRegionLayer`、`simplifyRegionLayers`、`simplifyRegionTopology`、`snapRegionLayer`、`spaceProfile`、`sphericalMetric`、`splitContentPack`、`stampProvenance`、`stitchArcs`、`summarizeCauses`
 
-`tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`、`topologyBorders`、`topologyBounds`、`topologyGeometry`
+`taiMinusUtc`、`tallyLinks`、`tdbMinusTt`、`timeSystemOf`、`timeToUnit`、`toAxis`、`toBP`、`topologyAtLevel`、`topologyBorders`、`topologyBounds`
 
-`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`validateContentPackAsync`、`vertexKey`、`visibleChronoBands`、`windowOfYears`、`worldPackFields`、`yearToAxis`
+`topologyGeometry`、`topologyStats`、`topologyToLayers`、`typeLineage`、`unitToTime`、`validateContentPack`、`validateContentPackAsync`、`vertexKey`、`visibleChronoBands`、`windowOfYears`
 
-`zoomWindow`
+`worldPackFields`、`yearToAxis`、`zoomWindow`
 
 **仅类型**
 
@@ -136,19 +175,21 @@ console.log(zones.regions.length, isLocalizedText(hint) ? localized(hint, 'zh') 
 
 `PartitionCells`、`PartitionCellsInput`、`PartitionDistance`、`PartitionMask`、`PartitionSeed`、`PartitionShape`、`PlaceGeometry`、`PlaceLevel`、`Placement`、`PlacementBasis`
 
-`PlacementBasisDefinition`、`PlacementPrecision`、`PlacementPrecisionDefinition`、`PlaceRef`、`PlaceSection`、`PoleSnap`、`ProfileRelabel`、`RealmInfo`、`RecordEncodeOptions`、`RecordGeometry`
+`PlacementBasisDefinition`、`PlacementPrecision`、`PlacementPrecisionDefinition`、`PlaceRef`、`PlaceSection`、`PoleSnap`、`ProfileRelabel`、`Provenance`、`ProvenanceStamp`、`RealmInfo`
 
-`RefinedLayer`、`RefinementRecipe`、`RefineOptions`、`RefineStats`、`RefineSurface`、`Region`、`RegionAssignment`、`RegionIndex`、`RegionInfo`、`RegionLayer`
+`RecordEncodeOptions`、`RecordGeometry`、`RefinedLayer`、`RefinementRecipe`、`RefineOptions`、`RefineStats`、`RefineSurface`、`Region`、`RegionAssignment`、`RegionIndex`
 
-`RegionLayerStats`、`RegionRefinement`、`RegionSimplification`、`RegionTopology`、`RegistryRelabel`、`RelationCheckOptions`、`RelationTypeDefinition`、`RelationView`、`RelativeTime`、`RepairAction`
+`RegionInfo`、`RegionLayer`、`RegionLayerStats`、`RegionRefinement`、`RegionSimplification`、`RegionTopology`、`RegistryRelabel`、`RelationCheckOptions`、`RelationTypeDefinition`、`RelationView`
 
-`RepairOptions`、`RepairReport`、`RoundingGuardOptions`、`RouteStatus`、`SameAs`、`ScaleOptions`、`ScanHit`、`ScanQueryOptions`、`ScanSearch`、`ScanSearchOptions`
+`RelativeTime`、`RepairAction`、`RepairOptions`、`RepairReport`、`RoundingGuardOptions`、`RouteStatus`、`SameAs`、`ScaleOptions`、`ScanHit`、`ScanQueryOptions`
 
-`SearchDocument`、`SearchHit`、`SearchIndex`、`SearchOptions`、`SearchQueryOptions`、`SeedPartition`、`SeedPartitionOptions`、`ShapeStep`、`SourcePointer`、`SourceRecord`
+`ScanSearch`、`ScanSearchOptions`、`SearchDocument`、`SearchHit`、`SearchIndex`、`SearchOptions`、`SearchQueryOptions`、`SeedPartition`、`SeedPartitionOptions`、`ShapeStep`
 
-`SplitOptions`、`TimeAxis`、`TimeAxisMapping`、`TimeIndex`、`TimeScaleMode`、`TimeSystem`、`TimeWindow`、`TopologyBounds`、`TopologyLayer`、`TopologyOptions`
+`SourcePointer`、`SourceRecord`、`SplitOptions`、`TimeAxis`、`TimeAxisMapping`、`TimeIndex`、`TimeScaleMode`、`TimeSystem`、`TimeWindow`、`TopologyBounds`
 
-`TopologyProblem`、`TopologyRegion`、`TopologyStats`、`TransformRegionOptions`、`UnionOptions`、`ValidateOptions`、`WorldDefinition`、`WorldFrame`、`WorldOptions`
+`TopologyLayer`、`TopologyOptions`、`TopologyProblem`、`TopologyRegion`、`TopologyStats`、`TransformRegionOptions`、`UnionOptions`、`ValidateOptions`、`WorldDefinition`、`WorldFrame`
+
+`WorldOptions`
 
 </details>
 
@@ -308,6 +349,60 @@ console.log(calendar.daysInYear(2024), calendar.daysInYear(2023))
 **运行时**
 
 `buildSearchIndex`、`buildSearchIndexAsync`
+
+<a id="content-pack-diff"></a>
+
+### `@dajiaohuang/orbcraft/content/pack-diff`
+
+内容包的差异、补丁与三方合并（0.49）。差异是一串可逆的文档编辑（`DocOp`），报告按条目和字段整理；合并逐字段进行，冲突给出条目、字段和保留的一方。另含通用的 `diffDocuments` 与 `mergeDocuments`，用 `KeyRule` 说明列表按哪个字段对应。
+
+`mergeContentPacks3(base: ContentPack, ours: ContentPack, theirs: ContentPack, options?): PackMergeResult`
+
+<!-- exports:start -->
+
+<details><summary>展开 35 个导出名称</summary>
+
+**运行时**
+
+`DocOpError`、`MERGE_REMOVE`、`PACK_ITEMS`、`PACK_KEYS`、`applyDocOp`、`applyDocOps`、`applyPackDiff`、`diffContentPacks`、`diffDocuments`、`formatDocPath`
+
+`formatMergeConflict`、`getAt`、`hasAt`、`invertDocOp`、`invertDocOps`、`itemOf`、`mergeContentPacks3`、`mergeDocuments`、`sameDocValue`、`summarizeDiff`
+
+**仅类型**
+
+`ApplyOptions`、`DiffOptions`、`DocKey`、`DocOp`、`DocPath`、`DocumentDiff`、`ItemAddress`、`ItemChange`、`ItemChangeKind`、`ItemPatterns`
+
+`KeyRule`、`MergeConflict`、`MergeOptions`、`MergeResult`、`PackMergeResult`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="content-timeline"></a>
+
+### `@dajiaohuang/orbcraft/content/timeline`
+
+可插拔的历法登记表与时间线范围查询（0.49）。自定义历法可设月份、闰日规则、纪元和星期；格式化与解析使用各语言的名称和模板。范围可按轴值或历法单位（年、月、日、纪元）给出。
+
+`createCalendarRegistry(options?): CalendarRegistry`
+
+<!-- exports:start -->
+
+<details><summary>展开 22 个导出名称</summary>
+
+**运行时**
+
+`createCalendarRegistry`、`createTimeline`、`dayCalendarSystem`、`packTimeline`、`rangeDays`、`rangeInterval`、`resolveTimeRange`、`timelineEntries`
+
+**仅类型**
+
+`AxisRange`、`CalendarDate`、`CalendarFactory`、`CalendarFormatOptions`、`CalendarRange`、`CalendarRegistry`、`CalendarSystem`、`CalendarUnit`、`DayCalendarSpec`、`TimeRange`
+
+`Timeline`、`TimelineEntry`、`TimelineMode`、`TimelineQuery`
+
+</details>
+
+<!-- exports:end -->
 
 ## 专题与历史资料
 

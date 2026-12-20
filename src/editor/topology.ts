@@ -10,7 +10,8 @@ import {kindOf, partsOf, withParts, type VectorCommand, type VertexRef} from './
 import {fixWinding, selfIntersection} from './validate'
 import {angleBetween} from './sphere'
 import {ringsContain, type EditSurface} from './plane'
-import {fromUnitVector, toUnitVector} from '../core/sphereMath'
+import {cross3, fromUnitVector, toUnitVector, vectorAngle} from '../core/sphereMath'
+import {DEG} from '../core/angles'
 
 /** A vertex of a feature. */
 export interface FeatureVertex {featureId: string; vertex: VertexRef}
@@ -295,4 +296,195 @@ function joinRings(x: Position[], y: Position[]): Position[] | null {
   const t = edges.get(key(x[(start + 1) % n]) + '|' + key(x[start]))! + 1, u = edges.get(key(x[end]) + '|' + key(x[(end - 1 + n) % n]))!
   for (let k = t % m; (k = (k + 1) % m) !== u;) out.push(y[k])
   return out.filter((p, k) => k === 0 || !same(p, out[k - 1]))
+}
+
+/**
+ * The nearest vertex of the lines and polygons within `tolerance` of `p` (degrees of arc on the sphere, the host's
+ * units on a plane), else the nearest point within it on one of their edges (on the sphere, on the great-circle arc
+ * the edge is), else `p` itself (0.49). A vertex is returned as the very coordinates it has, so a snapped position is
+ * shared exactly. On a tie the feature listed first wins.
+ */
+export function snapPosition(features: readonly VectorFeature[], p: Position, tolerance: number, surface: EditSurface = 'plane'): {position: Position; to: 'vertex' | 'edge' | 'none'; featureId?: string} {
+  if (!(tolerance > 0)) return {position: p, to: 'none'}
+  const sphere = surface === 'sphere', u = sphere ? toUnitVector(p) : undefined
+  const distance = (q: Position) => sphere ? vectorAngle(u!, toUnitVector(q)) * DEG : Math.hypot(q[0] - p[0], q[1] - p[1])
+  let best: Position | undefined, bestD = tolerance, bestId: string | undefined
+  const better = (d: number) => d < bestD || (best === undefined && d <= bestD)
+  for (const {id, geometry} of features) for (const {positions, closed} of ringsOfFeature(geometry)) {
+    for (let i = 0, n = closed ? positions.length - 1 : positions.length; i < n; i++) {
+      const q = positions[i], d = distance(q)
+      if (better(d)) {bestD = d; best = q; bestId = id}
+    }
+  }
+  if (best) return {position: best, to: 'vertex', featureId: bestId}
+  for (const {id, geometry} of features) for (const {positions} of ringsOfFeature(geometry)) {
+    for (let i = 0; i + 1 < positions.length; i++) {
+      const a = positions[i], b = positions[i + 1]
+      let at: Position
+      if (sphere) {
+        // The foot of p on the great circle through a and b, kept when it lies between them.
+        const va = toUnitVector(a), vb = toUnitVector(b), n = normalize(Array.from(cross3(va, vb)))
+        if (!n) continue
+        const k = u![0] * n[0] + u![1] * n[1] + u![2] * n[2], foot = normalize([u![0] - k * n[0], u![1] - k * n[1], u![2] - k * n[2]])
+        if (!foot || vectorAngle(va, foot) + vectorAngle(foot, vb) > vectorAngle(va, vb) + 1e-12) continue
+        at = fromUnitVector(foot)
+      } else {
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy
+        const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0
+        at = [a[0] + t * dx, a[1] + t * dy]
+      }
+      const d = distance(at)
+      if (better(d)) {bestD = d; best = at; bestId = id}
+    }
+  }
+  return best ? {position: best, to: 'edge', featureId: bestId} : {position: p, to: 'none'}
+}
+function normalize(v: number[]): number[] | null {
+  const l = Math.hypot(v[0], v[1], v[2])
+  return l > 1e-15 ? [v[0] / l, v[1] / l, v[2] / l] : null
+}
+function ringsOfFeature(geometry: Geometry): {positions: Position[]; closed: boolean}[] {
+  if (geometry.type === 'LineString') return [{positions: geometry.coordinates, closed: false}]
+  if (geometry.type === 'MultiLineString') return geometry.coordinates.map(positions => ({positions, closed: false}))
+  if (geometry.type === 'Polygon') return geometry.coordinates.map(positions => ({positions, closed: true}))
+  if (geometry.type === 'MultiPolygon') return geometry.coordinates.flatMap(rings => rings.map(positions => ({positions, closed: true})))
+  return []
+}
+
+export interface ReshapeOptions {
+  surface?: EditSurface
+  /**
+   * Snap distance (coordinate units): `from` and `to` go to the nearest vertex of the region within it (or onto its
+   * boundary, where a shared vertex is added), and each vertex of `path` to the nearest vertex of any feature within it.
+   * Default 0: `from` and `to` must be vertices of the region and the path is taken as it is.
+   */
+  snap?: number
+  /** Which way round the ring the replaced stretch runs from `from`: `forward` (the ring's order), `backward`, or `shorter` (default: fewer vertices; forward on a tie). */
+  direction?: 'forward' | 'backward' | 'shorter'
+}
+
+/**
+ * Redraws a stretch of a region's boundary (0.49): the vertices of a ring of `featureId` from `from` to `to` give way
+ * to `path` (its inner vertices; ends equal to `from` and `to` are dropped). Every other line or polygon that runs
+ * along the whole stretch, either way, gets the same new course, so a border shared by two regions (and a river drawn
+ * along it) stays shared. Throws when a neighbour shares only part of the stretch (it crosses a junction: reshape up
+ * to the junction), when an inner vertex of the stretch is a vertex of anything else, or when a ring would cross
+ * itself or keep too few vertices. Returns a `replace-features` command; nothing given is changed.
+ */
+export function reshapeBorder(features: readonly VectorFeature[], featureId: string, from: Position, to: Position, path: readonly Position[], options: ReshapeOptions = {}): VectorCommand {
+  const surface = options.surface ?? 'sphere', snap = options.snap ?? 0
+  let working = features
+  const inserted: VectorCommand[] = []
+  const regionOf = () => {
+    const feature = working.find(f => f.id === featureId)
+    if (!feature) throw Error(`No feature ${featureId}`)
+    if (kindOf(feature.geometry) !== 'polygon') throw Error('reshapeBorder takes a Polygon or MultiPolygon')
+    return feature
+  }
+  // Put both ends on vertices of the region: snapped to one, or added on an edge (shared with the region across it).
+  const ends: Position[] = []
+  for (const end of [from, to]) {
+    const feature = regionOf()
+    let at = end
+    if (snap > 0) at = snapPosition([feature], end, snap, surface).position
+    if (!sharedVertices([feature], at).length) {
+      let placed = false
+      partsOf(feature.geometry).forEach((rings, part) => rings.forEach((ring, r) => {
+        if (placed) return
+        const where = locate(ring.slice(0, -1), at, surface, snap > 0 ? snap : 0)
+        if (where && 'edge' in where) {
+          const command = insertSharedVertex(working, featureId, {part, ring: r, index: where.edge}, at)
+          inserted.push(command)
+          working = applyLocal(working, command)
+          placed = true
+        }
+      }))
+      if (!placed) throw Error('An end of the stretch is not on the boundary of the region')
+    }
+    ends.push(at)
+  }
+  const [a, b] = ends
+  if (same(a, b)) throw Error('The stretch must end on another vertex than it starts')
+  const region = regionOf()
+  // The ring that has both ends.
+  let found: {part: number; ring: number; i: number; j: number; n: number} | undefined
+  partsOf(region.geometry).forEach((rings, part) => rings.forEach((ring, r) => {
+    const open = ring.slice(0, -1), i = open.findIndex(p => same(p, a)), j = open.findIndex(p => same(p, b))
+    if (!found && i >= 0 && j >= 0) found = {part, ring: r, i, j, n: open.length}
+  }))
+  if (!found) throw Error('The ends of the stretch are not on one ring of the region')
+  const {i, j, n} = found
+  const forwardCount = (j - i + n) % n, backwardCount = (i - j + n) % n
+  const direction = options.direction ?? 'shorter'
+  const forward = direction === 'forward' || (direction === 'shorter' && forwardCount <= backwardCount)
+  // The stretch as positions, in the ring's order; the path runs the same way.
+  let inner = path.map(p => [p[0], p[1]] as Position)
+  if (inner.length && same(inner[0], a)) inner = inner.slice(1)
+  if (inner.length && same(inner[inner.length - 1], b)) inner = inner.slice(0, -1)
+  if (snap > 0) inner = inner.map(p => snapPosition(working, p, snap, surface).position)
+  const ring = partsOf(region.geometry)[found.part][found.ring].slice(0, -1)
+  const walk = (s: number, count: number) => Array.from({length: count + 1}, (_, k) => ring[(s + k) % n])
+  const stretch = forward ? walk(i, forwardCount) : walk(j, backwardCount)
+  const course = forward ? inner : inner.slice().reverse()
+  // Inner vertices of the stretch must belong to the stretch alone.
+  const innerKeys = new Set(stretch.slice(1, -1).map(key))
+  const edgeKeys = new Set<string>()
+  for (let k = 0; k + 1 < stretch.length; k++) {edgeKeys.add(key(stretch[k]) + '|' + key(stretch[k + 1])); edgeKeys.add(key(stretch[k + 1]) + '|' + key(stretch[k]))}
+  const targets = new Set<string>([featureId])
+  for (const other of working) {
+    if (other.id === featureId) continue
+    const kind = kindOf(other.geometry)
+    if (kind === 'point') continue
+    let shares = 0, runs = 0
+    for (const rings of partsOf(other.geometry)) for (const each of rings) {
+      const open = kind === 'polygon' ? each.slice(0, -1) : each, m = open.length
+      for (let k = 0; k < (kind === 'polygon' ? m : m - 1); k++) if (edgeKeys.has(key(open[k]) + '|' + key(open[(k + 1) % m]))) shares++
+      if (runOf(open, stretch, kind === 'polygon')) runs++
+    }
+    if (!shares) {
+      for (const rings of partsOf(other.geometry)) for (const each of rings) for (const p of each) if (innerKeys.has(key(p))) throw Error(`A vertex of the stretch is also a vertex of ${other.id}`)
+      continue
+    }
+    if (!runs || shares !== runs * (stretch.length - 1)) throw Error(`${other.id} shares only part of the stretch: reshape up to the junction`)
+    targets.add(other.id)
+  }
+  const replace = editRings(working, targets, (feature, open, part, r) => {
+    const closed = kindOf(feature.geometry) === 'polygon'
+    const run = feature.id === featureId ? (part === found!.part && r === found!.ring ? runOf(open, stretch, true) : null) : runOf(open, stretch, closed)
+    if (!run) return null
+    const replacement = run.reversed ? course.slice().reverse() : course
+    const out: Position[] = []
+    // Keep the ring from the end of the run round to its start, then the new course.
+    const m = open.length, len = stretch.length - 1
+    if (closed) {
+      for (let k = 0; k <= m - len; k++) out.push(open[(run.start + len + k) % m])
+      out.push(...replacement)
+    } else {
+      out.push(...open.slice(0, run.start + 1), ...replacement, ...open.slice(run.start + len))
+    }
+    const minimum = closed ? 3 : 2
+    if (out.length < minimum) throw Error(`A ${closed ? 'ring' : 'line'} would keep fewer than ${minimum} vertices`)
+    if (closed && selfIntersection([[...out, out[0]]], surface)) throw Error(`The new course makes ${feature.id} cross itself`)
+    return out
+  })
+  // Features changed by an inserted end but not by the reshape keep the inserted vertex.
+  const changed = new Set(replace.map(f => f.id))
+  const extra = inserted.length ? collect(working, features).filter(f => !changed.has(f.id)) : []
+  return {type: 'replace-features', replace: [...extra, ...replace]}
+}
+/** Where `stretch` runs along a ring or line (as consecutive vertices, either way), or null. */
+function runOf(open: readonly Position[], stretch: readonly Position[], closed: boolean): {start: number; reversed: boolean} | null {
+  const m = open.length, len = stretch.length - 1
+  for (let s = 0; s < m; s++) {
+    for (const reversed of [false, true]) {
+      let ok = true
+      for (let k = 0; k <= len && ok; k++) {
+        const at = s + k
+        if (!closed && at >= m) {ok = false; break}
+        ok = same(open[at % m], stretch[reversed ? len - k : k])
+      }
+      if (ok) return {start: s, reversed}
+    }
+  }
+  return null
 }

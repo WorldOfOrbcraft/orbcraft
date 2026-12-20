@@ -156,21 +156,21 @@ export function AtlasControl() {
 
 ### `@dajiaohuang/orbcraft/react/content`
 
-显示时间轴、事件、证据和声明。文案、本地化与当前选择由页面提供。
+显示时间轴、事件、证据和声明。文案、本地化与当前选择由页面提供。0.49 起 `RelationList` 传 `showProvenance`、`Datings` 传 `provenanceOf`（出处所属的条目）时显示字段出处（`ProvenanceNote`，来源 · 日期 · 可信度 · 经手人），默认不显示，旧页面的输出不变。
 
-<details><summary>展开 22 个导出名称</summary>
+<details><summary>展开 25 个导出名称</summary>
 
 **运行时**
 
-`ClaimBadge`、`Datings`、`DispersalLegend`、`EventLedger`、`eventLedgerLabels`、`EvidenceList`、`FacetFilter`、`NameList`、`nameStandingLabels`、`RelationList`
+`ClaimBadge`、`Datings`、`DispersalLegend`、`EventLedger`、`eventLedgerLabels`、`EvidenceList`、`FacetFilter`、`NameList`、`nameStandingLabels`、`ProvenanceNote`
 
-`TimeAxis`
+`RelationList`、`TimeAxis`
 
 **仅类型**
 
-`DatingsProps`、`EventLedgerControls`、`EventLedgerLabels`、`EventLedgerProps`、`EventLedgerState`、`EvidenceListProps`、`FacetFilterProps`、`NameListProps`、`RelationListProps`、`TimeAxisMarker`
+`DatingsProps`、`EventLedgerControls`、`EventLedgerLabels`、`EventLedgerProps`、`EventLedgerState`、`EvidenceListProps`、`FacetFilterProps`、`NameListProps`、`ProvenanceNoteProps`、`ProvenancePart`
 
-`TimeAxisProps`
+`RelationListProps`、`TimeAxisMarker`、`TimeAxisProps`
 
 </details>
 
