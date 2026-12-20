@@ -35,8 +35,10 @@ test('existing imports take nothing of the new code they do not use', async () =
 }, 90000)
 
 test('the new functions carry what they need, and detailPixels no WASM grid kernel', async () => {
+  // 0.45: hillshadeGrid runs a TypeScript port of the crate, so it carries the checks but no WASM grid kernel.
   const grid = await bundle('./terrain', ['hillshadeGrid'])
-  for (const mark of [MARKS.grid, MARKS.wasmGrid]) expect(grid).toContain(mark)
+  expect(grid).toContain(MARKS.grid)
+  expect(grid).not.toContain(MARKS.wasmGrid)
   const detail = await bundle('./terrain', ['detailPixels'])
   for (const mark of [MARKS.grid, MARKS.wasmGrid]) expect(detail).not.toContain(mark)
   const cap = await bundle('./geodesy', ['polarCap'])

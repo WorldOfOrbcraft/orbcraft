@@ -148,7 +148,7 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `mapPath(frame: Pick<MapViewFrame, "projection">, context?: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D): MapPath`
 
-<details><summary>展开 75 个导出名称</summary>
+<details><summary>展开 78 个导出名称</summary>
 
 **运行时**
 
@@ -158,19 +158,19 @@ if (p.visible) console.log(p.x, p.y, unprojectPoint(view, p.x, p.y))
 
 `mountMapView`、`mountViewport`、`normalizePlaneCamera`、`observeContextLoss`、`panPlaneCamera`、`parseCamera`、`placeMapLabels`、`placeMapOverlay`、`planeCameras`、`planePixelsPerUnit`
 
-`planePresentations`、`planeScaleBar`、`prepareMapCanvas`、`presentedPlaneCameras`、`resizeViewportCanvas`、`runAfterFirstPaint`、`stateCameras`、`stateGestures`、`UNBOUNDED_PLANE`、`viewExtent`
+`planePresentations`、`planeScaleBar`、`preloadKernels`、`prepareMapCanvas`、`presentedPlaneCameras`、`resizeViewportCanvas`、`runAfterFirstPaint`、`stateCameras`、`stateGestures`、`UNBOUNDED_PLANE`
 
-`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`、`zoomPlaneCamera`
+`viewExtent`、`withCameraQuery`、`withMapCameraQuery`、`zoomLevels`、`zoomPlaneCamera`
 
 **仅类型**
 
-`AfterPaintOptions`、`CameraModel`、`CameraQueryOptions`、`CameraUrl`、`CameraUrlOptions`、`LevelHoldOptions`、`LevelTracker`、`MapCameraLink`、`MapCameraUrl`、`MapCameraUrlOptions`
+`AfterPaintOptions`、`CameraModel`、`CameraQueryOptions`、`CameraUrl`、`CameraUrlOptions`、`KernelPreloader`、`LevelHoldOptions`、`LevelTracker`、`MapCameraLink`、`MapCameraUrl`
 
-`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPath`、`MapViewFrame`、`MapViewOptions`、`MapViewState`、`OverlayOptions`、`OverlayPlacement`、`PlaneCameraFrame`
+`MapCameraUrlOptions`、`MapKeepOut`、`MapLabel`、`MapLabelOptions`、`MapPath`、`MapViewFrame`、`MapViewOptions`、`MapViewState`、`OverlayOptions`、`OverlayPlacement`
 
-`PlanePresentation`、`PlaneProjectionOptions`、`PlaneScaleBar`、`StateGestureState`、`ViewExtent`、`ViewExtentOptions`、`ViewExtentProjection`、`ViewportFrame`、`ViewportOptions`、`ZoomLevels`
+`PlaneCameraFrame`、`PlanePresentation`、`PlaneProjectionOptions`、`PlaneScaleBar`、`PreloadKernelsOptions`、`StateGestureState`、`ViewExtent`、`ViewExtentOptions`、`ViewExtentProjection`、`ViewportFrame`
 
-`ZoomLevelsOptions`
+`ViewportOptions`、`ZoomLevels`、`ZoomLevelsOptions`
 
 </details>
 

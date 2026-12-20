@@ -4,6 +4,56 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.45.0
+
+本版先查清了 0.44 基线中变慢的两项。相机平移缩放从 0.31 起变慢：`createProjection` 开始登记投影，此后前面的栅格项改走行逆变换，d3 的逆变换代码轮到相机项时还没有预热。区域配方重放没有代码变化，变慢来自 GC 和 JIT 的双峰。两处热路径各做了不改输出的提速。`./view/navigation` 只导入常量时，从 2.2 kB 降到 0.13 kB。新增 `preloadKernels`，可在首帧后的空闲时间预热按需加载的内核。`diffuseTerrain` 和 `hillshadeGrid` 改成与内核逐位相同的 TypeScript 移植，首屏不再带 WebAssembly。基准中耗时最高的建搜索索引从约 90 ms 降到约 70 ms。所有基准结果的散列都与基线一致。
+
+计时取自 Windows 10、i9-14900KF、Bun 1.4.4 的同一台机器，机器同时有其他负载。“整套”指 `bun tools/perf/library.ts --baseline artifacts/perf/baseline.jsonl` 的中位数（预热 1 次，9 轮）。二分用临时工作树检出各版本标签，构建后每个标签跑 3 次整套。尺寸来自 `tools/perf/entry-sizes.ts` 的 `initialGzip`（gzip level 9），比较对象是 0.44.0 的包。移植和搜索索引的逐位对照见 `tests/unit/ports-0450.spec.ts`。
+
+- **二分：相机平移缩放**（整套，ms，每个标签 3 次）：
+
+  | 版本 | 0.29 | 0.30 | 0.31 | 0.32–0.44 | 本版 |
+  | --- | --- | --- | --- | --- | --- |
+  | 平移和缩放相机 | 1.00、0.98、0.98 | 0.97、0.96、0.97 | 2.33、2.25、2.39 | 2.15–2.6 | 0.88–2.27（8 次中 7 次 1.92–2.27） |
+
+  - 跳变出现在 0.30 → 0.31，提交 1e7951a（`createProjection` 调用 `markBuiltInView` 登记投影）。单独运行这一项时，0.30 为 1.49–2.31 ms，0.44 为 1.11–1.94 ms，两版没有差别。只跑源码的小基准中，0.29 到 0.44 也都没有变慢。
+  - 在 0.44 上做的对照（整套）：`markBuiltInView` 改为空操作时 0.97–1.01 ms，只取快照不登记时 1.13 ms，原样 2.24–2.30 ms，把 WeakMap 换成 Symbol 属性仍约 2.2 ms。预热次数从 1 加到 10 和 50，0.44 的这一项分别为 1.95、0.81 和 0.68 ms。结论：登记投影之后，前面各项栅格走行逆变换，d3 的 invert 和 stream 路径到相机项时仍是冷的。慢的是 JIT 预热，不是代码退化，所以没有撤回登记。
+  - 本版的改动：`zoomCamera` 把刚为新相机建好的投影直接交给平移的第一步，不再重建。平移中间各步的投影不再登记（`buildProjection`），只有 `createProjection` 返回的投影登记。热身后的小基准从 1158 降到 1005 µs（−13%）。整套中这一项仍受前面各项影响，多数在 1.9–2.3 ms。
+- **二分：区域配方重放**（整套，ms）：0.30–0.41 约 2.7–3.0，0.42 为 4.35–4.57（3 次都慢），0.43 为 2.73–2.80，0.44 为 2.76、4.32、2.75。0.41 到 0.42 之间 refine.ts 和 content 内核都没有改动。单独运行时这一项始终是 4.2–4.4 ms，整套中前面的“refine 490”项预热了 `displace`。热身后的逐轮时间仍在约 2.4 和 4–5 ms 之间交替：每次重放要分配 9.6 万个顶点的数组，这些数组就是输出本身，交替来自 GC。
+  - 本版把 `displace`（src/content/kernel.ts）的递归改为显式栈循环，各点的计算次序和结果与递归逐位相同（6 万个随机用例共 5300 万个点，另有一个 33,554,431 点的深度上限用例）。对所有边做 `displace` 的热身耗时从 4.32 降到 3.82 ms。重放项单独运行降到 3.93–4.20 ms。整套 8 次中，6 次为 2.48–2.64 ms，2 次为 3.76 和 3.86 ms。
+- **最大热点：建搜索索引**（[说明](guides/content.md)）：重跑整套后，耗时最高的仍是这一项。剖析显示约八成时间花在切词上。本版把切词的回调并入 `buildSteps` 内部的一个循环。超过两个码元的词改用按小写码元散列的开放寻址表，代替按文本查的 Map。这样已经出现过的 ASCII 词直接在原文中找到，不必先生成字符串再转小写。词项的编号次序、索引内容都与 0.44 相同：60 轮随机文本（大小写混排、重音和组合符、连字、汉字、假名、谚文、增补平面字符和孤立代理）加一个 12 万词项的用例，与 0.44 的构建逐字节比较。单元测试固定了 0.44 构建的指纹。
+
+  | 用例 | 0.44 代码 | 本版 |
+  | --- | --- | --- |
+  | 建搜索索引（整套，ms） | 89.2、90.7 | 71.4、71.4、69.0 |
+  | 同上（只跑源码，热身后中位数，ms） | 87.2 | 66.5 |
+  | `buildSearchIndex, searchContent, searchDocumentsOf`（gzip，字节） | 4,506 | 5,044 |
+
+  一个更短的写法只省 83 B，却慢约 9 ms，所以没有采用。
+- **轻入口不再带重代码**（`initialGzip`，字节）：
+
+  | 入口或探针 | 0.44 | 本版 |
+  | --- | --- | --- |
+  | `./view/navigation` 的 `ZOOM_MIN, ZOOM_MAX` | 2,193 | 132 |
+  | `./view/navigation` 的 `screenPoint` | 2,542 | 758 |
+  | `./simulation` 的 `diffuseTerrain, runSimulation` | 24,535 | 2,405 |
+  | `./terrain` 的 `hillshadeGrid` | 18,607 | 3,983 |
+  | `./terrain` 的 `shadeElevationGrid` | 19,798 | 5,057 |
+  | `./terrain`（整个入口） | 76,988 | 62,247 |
+  | `./view` 的 `preloadKernels`（新） | — | 734 |
+
+  - `./view/navigation`：`unprojectPoint` 用到的 `createGlobeInverse()` 原先在模块顶层执行，只导入常量也要带上它。现在第一次调用时才创建。
+  - `diffuseTerrain`（[说明](guides/world.md)）是 kernels.rs `diffuse` 的移植，逐位相同，与内核在 300 个随机网格上对照。现在它不碰内核内存，所以之后的 `renderTerrain` 不必重新上传地形（`tests/unit/render-edits.spec.ts` 改为用 `reconstructPlateDrift` 检查重新上传）。
+  - `hillshadeGrid` 和 `shadeElevationGrid`（[说明](guides/terrain.md)）在有 WebAssembly 时或 `backend` 为 'wasm' 时，改走内部函数 `hillshadeGridF32`（src/terrain/hillshadeGridF32.ts）。它按 hillshade.rs 逐项运算：值读成 float32，余弦取自 Rust libm 的 `cos`（新移植进 src/native/libm.ts，含大参数约简），max 和 min 照 Rust 忽略 NaN，结果存为 float32。与内核在 600 个网格上逐位相同，覆盖远超 ±90° 的纬度、极小和极大的半径以及两种坡度样式。没有 WebAssembly 或 `backend` 为 'ts' 时，仍走 float64 的 `hillshadeGridInto`，与 0.44 相同。
+  - `nativeKernels` 中 kernels.rs 和 hillshade.rs 的说明已更新，两个 crate 仍是测试对照。
+- **空闲时预热内核**（[说明](guides/gpu.md#preload-kernels)）：`preloadKernels(loaders, options?)` 从 `./view` 和 `./raster` 导出，在首帧绘制后的空闲时间依次运行给定的加载器。`loadEpochKernel`、`loadDiscReliefKernel` 和 `loadImpactRockKernel` 都接受 `{compile: true}`，导入分块的同时用 `WebAssembly.compile` 异步编译并实例化。异步编译放在单独的模块 src/native/instantiateAsync.ts，三个加载器各多 16–22 字节。在 Bun 中，2048 × 1024 坡度网格的第一次调用从 28.7–29.3 降到 26.1–26.8 ms。指南说明了何时值得用它。`./view` 增加 92 字节，`./raster` 增加 50 字节。
+- **文档**：docs/disc-relief-native.md 和 docs/impact-rock-native.md 改写了加载一节，说明 0.44 的按需分块、加载前的 TypeScript 路径、加载函数、`{compile: true}` 和 `preloadKernels`。
+- **限制**：
+  - 计时只在一台负载不稳定的 Windows 机器上测过，没有测其他引擎和设备。浏览器中预热省下的取分块时间没有测。
+  - 相机项和重放项在整套中仍受前面各项的预热和 GC 影响，单次可能回到 4 ms 以上或低于 1 ms。`artifacts/perf/baseline.jsonl` 没有刷新。
+  - `displace` 的循环使 `./content/sphere-surface` 和 `refineRegionLayer` 各增加 83–90 字节。搜索提速使 `./content` 增加约 0.6 kB。投影改动使根入口的 `createProjection` 增加约 11 字节，`mountMapView` 增加 38 字节。
+  - `hillshadeGrid` 的 'ts' 后端和无 WebAssembly 时的结果与 0.44 相同，仍只在 float32 舍入以内与内核一致。
+
 ### 0.44.0
 
 本版处理 0.43 留下的三件事：洼地填平和 D∞ 累积，旧的基准基线，以及仍把 WebAssembly 内核写进首屏的轻入口。D∞ 累积把排序和求和合成一遍，在 3601 × 1801 网格上从 204 降到 126 ms，`fillDepressions` 快约 7%，两者输出都与 0.43 逐位相同。`./gpu/planet-discs` 和 `./simulation/impact-rock` 的内核改为按需加载的分块，首屏 gzip 分别少 16.8 和 26.0 kB。`artifacts/perf/baseline.jsonl` 换成 0.43 的计时，结果散列不变。发版前检查可以选择连同站点构建一起运行。几处类型此前要求站点写 `as never` 或 `as any`，现在改成了泛型或新增的辅助函数。

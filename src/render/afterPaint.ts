@@ -111,6 +111,34 @@ export async function runAfterFirstPaint<T>(tasks: readonly (() => T | Promise<T
   return results
 }
 
+/** What `preloadKernels` takes: the loader of a kernel that comes on demand (`loadEpochKernel` of `./terrain/epochs`,
+ * `loadDiscReliefKernel` of `./gpu/planet-discs`, `loadImpactRockKernel` of `./simulation/impact-rock`) or one's own of
+ * the same shape. */
+export type KernelPreloader = (options?: {compile?: boolean}) => Promise<boolean>
+export interface PreloadKernelsOptions extends AfterPaintOptions {
+  /** Compile and instantiate each kernel's WebAssembly as well (`WebAssembly.compile`, off the main thread where the engine does), so
+   * that the first call pays neither the fetch nor the compile. Default true; false only fetches the chunks. */
+  compile?: boolean
+}
+
+/**
+ * 0.45: warm the kernels that load on demand in idle time after the first paint, so that the first large call takes
+ * the kernel instead of the TypeScript path and pays no compile. Each loader runs in its own idle period, one after
+ * another (`runAfterFirstPaint`). It takes the loaders, not their names, so that a bundle carries only the kernels the
+ * page imports already; nothing is loaded that the page does not ask for. Resolves to whether each kernel is ready (a
+ * chunk that cannot be fetched or a realm without WebAssembly gives false, and that kernel keeps loading on demand as
+ * before); aborting `signal` stops before the next loader and rejects with its reason. The results are the same bits
+ * whether or not a kernel is warmed. docs/guides/gpu.md#preload-kernels says when it pays.
+ *
+ * ```ts
+ * preloadKernels([loadDiscReliefKernel, loadImpactRockKernel], {mark: 'map-drawn'})
+ * ```
+ */
+export function preloadKernels(loaders: readonly KernelPreloader[], options: PreloadKernelsOptions = {}): Promise<boolean[]> {
+  const compile = options.compile ?? true
+  return runAfterFirstPaint(loaders.map(load => () => load({compile}).catch(() => false)), options)
+}
+
 /** Call on each complete frame. One mark per callback, optionally shared across this page's views. */
 export function createDrawMarker(name = 'map-drawn', scope: 'view' | 'page' = 'view'): () => void {
   let done = false

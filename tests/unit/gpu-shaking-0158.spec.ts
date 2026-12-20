@@ -111,7 +111,8 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
       // 0.35.0: the canvas context helpers (from view/viewport) and the log field scale (from overlays) live in core.
       'core/angles.js', 'core/canvasContext.js', 'core/centreIndices.js', 'core/fieldScale.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
       // 0.44: the slope encoder is imported on demand (still reachable through import()); its cold threshold is native/cold.js.
-      'native/cold.js', 'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js',
+      // 0.45: its {compile: true} warm-up compiles asynchronously through native/instantiateAsync.js, in the same chunk's reach.
+      'native/cold.js', 'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'native/instantiateAsync.js',
       // 0.32: radiative cooling is the `./physics/radiative-cooling` entry, so its chunk carries the entry's name.
       'physics-radiative-cooling.js', 'physics/contract.js',
       // 0.31 (docs/sim-0310.md §5): radiative cooling and the Planck radiance moved to physics, pure arithmetic.

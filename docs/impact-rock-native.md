@@ -64,8 +64,23 @@ JSC 在边长 121–162 持平，V8 在 96 左右持平，阈值取两者之间�
   R220 时线性内存峰值 2.7–4.3 MiB，与精灵数量和交错作业数无关。
 - 线性内存超过 32 MiB 时，调用结束后丢弃实例并交还宿主。下次使用重新实例化已缓存的模块，默认尺寸下不会触发。
 - JS 侧分配与 TS 路径相同，仍是同一组 `RockField` 数组。另有每个作业约 2 KiB 的参数块，以及分块拷贝时的临时视图。
-- 生成模块 57.2 KiB（base64），wasm 本体 43 732 字节，含 std 的 `sin` 与 panic 支持，和其他同步内核一样嵌在包内。
+- 生成模块 57.2 KiB（base64），wasm 本体 43 732 字节，含 std 的 `sin` 与 panic 支持。0.44 起它是单独的分块，按需导入，见下文“加载”。
 - `impactRockKernelStats()` 返回当前与峰值内存、调用次数和丢弃次数。`releaseImpactRockKernel()` 立即丢弃实例。
+
+## 加载（0.44、0.45）
+
+0.44 起内核不在 `./simulation/impact-rock` 的首次加载中。`src/native/impactRock.ts` 及其 base64（约 26 kB gzip）
+是单独的分块，按需导入：
+
+- 精灵边长平方不小于 `IMPACT_ROCK_NATIVE_COLD_PIXELS`（128 × 128）且后端为 'auto' 或 'wasm' 时，第一次烘焙开始导入，
+  本次仍走 TS 各遍，结果逐位相同。分块加载后的烘焙改用内核，第一次使用时同步编译。
+- `loadImpactRockKernel()` 导入分块。有 WebAssembly 时解析为 true，没有时为 false。分块取不到时拒绝，之后再调用会重试。
+  `impactRockKernelLoaded()` 报告是否已加载。想让第一次特写就用内核的页面，在烘焙前等待它一次。
+- 0.45：`loadImpactRockKernel({compile: true})` 还会异步编译并实例化（`WebAssembly.compile`），第一次烘焙不再在调用线程上编译。
+  它解析为实例是否就绪。编译失败时仍由原来的同步路径负责。
+- 0.45：`preloadKernels([loadImpactRockKernel, …])`（`./view` 或 `./raster`）在首帧绘制后的空闲时间以 `{compile: true}` 运行这些加载器。
+  何时使用见 docs/guides/gpu.md#preload-kernels。
+- `impactRockKernelStats()` 在加载前返回全零。`releaseImpactRockKernel()` 丢弃实例后，下一次大烘焙重新实例化，不会再取分块。
 
 ## 实测
 

@@ -35,11 +35,14 @@ test('browser bundling of the TypeScript shade entry carries neither embedded WA
     expect(result.outputs).toHaveLength(1)
     return result.outputs[0].text()
   }
-  const legacy = await bundle('hillshadeGrid'), pure = await bundle('shade')
+  const legacy = await bundle('hillshadeGrid'), pure = await bundle('shade'), kernel = await bundle('../native/hillshade')
   for (const marker of ['AGFzbQE', 'WebAssembly', 'hillshade_grid']) {
-    expect(legacy).toContain(marker)
+    expect(kernel).toContain(marker)
     expect(pure).not.toContain(marker)
   }
+  // 0.45: the automatic entry runs the TypeScript port of the kernel (terrain/hillshadeGridF32.ts), so it embeds no
+  // WASM either; it keeps only the check for WebAssembly that picks between its two paths.
+  for (const marker of ['AGFzbQE', 'hillshade_grid']) expect(legacy).not.toContain(marker)
   expect(pure.length).toBeLessThan(legacy.length)
   console.log(JSON.stringify({
     automatic: {bytes: Buffer.byteLength(legacy), brotli: compressedSize(legacy)},
