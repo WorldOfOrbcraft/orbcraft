@@ -1,9 +1,12 @@
 import {useEffect, useMemo, useRef, type CSSProperties, type PointerEvent} from 'react'
-import {formatAxisValue, panWindow, timeToUnit, unitToTime, zoomWindow, type TimeAxisMapping, type TimeWindow} from '../../content/time'
+import {formatAxisValue, type TimeAxisMapping, type TimeWindow} from '../../content/time'
 import {visibleChronoBands, type ChronoBand, type ChronoIndex} from '../../content/scale'
 import {localized} from '../../content/evidence'
 import type {LocalizedText, TimeAxis as ContentTimeAxis} from '../../content/types'
 import {cx} from '../cx'
+import {timeAxisScale, transformChronoIndex, type TimeAxisTransform} from './timeAxisScale'
+
+export type {TimeAxisTransform} from './timeAxisScale'
 
 export interface TimeAxisMarker {
   id: string
@@ -51,6 +54,25 @@ export interface TimeAxisProps {
    * touch scrolls the page. For a fixed span such as 1990–2080 (`windowOfYears`).
    */
   fixed?: boolean
+  /**
+   * 0.50: what a drag does. 'pan' (default) moves the window and a click sets the cursor. 'scrub' sets the cursor
+   * while the pointer is down (a timeline whose drag picks the year); the window then moves with Shift + drag,
+   * Shift + wheel or a sideways wheel, and Shift + ←/→, while ←/→ move the cursor by `cursorStep`, Home and End to
+   * the window's edges.
+   */
+  dragMode?: 'pan' | 'scrub'
+  /** 0.50, scrub mode: the axis value ←/→ move the cursor by (default 1 % of the window). */
+  cursorStep?: number
+  /**
+   * 0.50: two fingers pinch to zoom about their midpoint and move the window with it (default true when the window
+   * can change). Before 0.50 a second finger restarted the drag from itself.
+   */
+  pinch?: boolean
+  /**
+   * 0.50: the page's own monotone mapping of axis values (larger is older) to the scale position, in place of
+   * `mapping`. Bands, markers, ticks, the cursor, zoom and pan all use it. Without it the axis is what it was.
+   */
+  transform?: TimeAxisTransform
   className?: string
   style?: CSSProperties
   ariaLabel?: string
@@ -72,7 +94,8 @@ function tickLabelWidth(text: string): number {
 
 /**
  * Multi-scale time axis: hierarchical bands that reveal finer ranks as you zoom, marker lanes
- * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor. A wheel turn
+ * and a cursor. Wheel zooms around the pointer, drag pans, click sets the cursor, two fingers
+ * pinch (0.50); with `dragMode: 'scrub'` the drag sets the cursor instead (0.50). A wheel turn
  * that zooms the axis does not scroll the page; one that leaves the window as it is (no
  * `onWindowChange`, a horizontal turn, a zoom held at `limits`) does.
  * Colours come from CSS variables (`--oc-axis-*`) or unit colours.
@@ -80,14 +103,22 @@ function tickLabelWidth(text: string): number {
 export function TimeAxis(props: TimeAxisProps) {
   const {window, width, mapping = {}, language = 'en'} = props
   const bandHeight = props.bandHeight ?? 18, laneHeight = props.laneHeight ?? 14
-  const drag = useRef<{x: number; window: TimeWindow; moved: boolean} | null>(null)
-  const groups = useMemo(() => (props.scales ?? []).map(index => {
-    const visible = visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})
+  const transform = props.transform
+  const scale = useMemo(() => timeAxisScale(mapping, transform), [mapping.mode, mapping.knee, mapping.origin, transform])
+  const drag = useRef<{x: number; window: TimeWindow; moved: boolean; scrub?: boolean} | null>(null)
+  const transformedIndexes = useMemo(() => transform ? (props.scales ?? []).map(index => transformChronoIndex(index, transform.forward)) : undefined, [props.scales, transform])
+  const groups = useMemo(() => (props.scales ?? []).map((index, k) => {
+    // A transform lays the bands out on the transformed axis: the units' ages and the window put through `forward`,
+    // then the linear mapping (rank legibility measured there too).
+    const visible = transformedIndexes
+      ? visibleChronoBands(transformedIndexes[k], {older: transform!.forward(window.older), younger: transform!.forward(window.younger)}, width, {minPixels: props.minBandPixels})
+      : visibleChronoBands(index, window, width, {...mapping, minPixels: props.minBandPixels})
+    if (transformedIndexes) for (const band of visible.bands) band.unit = index.byId.get(band.unit.id) ?? band.unit
     // Bands of each row in their original order, instead of filtering all bands once per row.
     const rows: ChronoBand[][] = visible.ranks.map(() => [])
     for (const band of visible.bands) rows[band.row]?.push(band)
     return {index, ...visible, rows}
-  }), [props.scales, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
+  }), [props.scales, transformedIndexes, transform, window, width, mapping.mode, mapping.knee, mapping.origin, props.minBandPixels])
   // Lanes in order of first appearance, each with its markers in input order.
   const laneMarkers = useMemo(() => {
     const byLane = new Map<string, TimeAxisMarker[]>()
@@ -104,8 +135,8 @@ export function TimeAxis(props: TimeAxisProps) {
   // Visible markers of each lane with their pixel span and row: first fit by start, else the row that frees first.
   const laneRows = useMemo(() => lanes.map(lane => {
     const placed = laneMarkers.get(lane)!.filter(m => m.older >= window.younger && m.younger <= window.older).map(m => {
-      const a = Math.max(0, timeToUnit(Math.min(m.older, window.older), window, mapping) * width)
-      const b = Math.min(width, timeToUnit(Math.max(m.younger, window.younger), window, mapping) * width)
+      const a = Math.max(0, scale.toUnit(Math.min(m.older, window.older), window) * width)
+      const b = Math.min(width, scale.toUnit(Math.max(m.younger, window.younger), window) * width)
       return {marker: m, a, w: Math.max(3, b - a), row: 0}
     })
     if (maxRows === 1) return {placed, rows: 1}
@@ -117,31 +148,31 @@ export function TimeAxis(props: TimeAxisProps) {
       ends[row] = Math.max(ends[row] ?? -Infinity, item.a + item.w)
     }
     return {placed, rows: Math.max(1, ends.length)}
-  }), [lanes, laneMarkers, maxRows, window, width, mapping.mode, mapping.knee, mapping.origin])
+  }), [lanes, laneMarkers, maxRows, window, width, scale])
   const bandRows = groups.reduce((n, g) => n + g.ranks.length, 0)
   const ticksTop = bandRows * bandHeight + laneRows.reduce((n, lane) => n + lane.rows, 0) * laneHeight
   const height = ticksTop + 22
-  const x = (bp: number) => timeToUnit(bp, window, mapping) * width
-  const ageAt = (px: number) => unitToTime(px / width, window, mapping)
+  const x = (bp: number) => scale.toUnit(bp, window) * width
+  const ageAt = (px: number) => scale.toValue(px / width, window)
   const given = props.ticks
   const ticks = useMemo(() => {
     if (given) return given.filter(t => t <= window.older && t >= window.younger)
     const count = Math.max(2, Math.floor(width / 110))
-    return Array.from({length: count + 1}, (_, i): number => unitToTime(i / count, window, mapping))
-  }, [given, window, width, mapping.mode, mapping.knee, mapping.origin])
+    return Array.from({length: count + 1}, (_, i): number => scale.toValue(i / count, window))
+  }, [given, window, width, scale])
   // Where each tick label hangs from its tick: evenly spaced ticks put the ends inward; given ticks do so only at the edges.
   const anchors = useMemo(() => ticks.map((t, i): 'start' | 'middle' | 'end' => {
     if (!given) return i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'
-    const at = timeToUnit(t, window, mapping) * width
+    const at = scale.toUnit(t, window) * width
     return at < 24 ? 'start' : at > width - 24 ? 'end' : 'middle'
-  }), [ticks, given, window, width, mapping.mode, mapping.knee, mapping.origin])
+  }), [ticks, given, window, width, scale])
   // Tick labels; null where a label would run into its neighbour (long calendar labels, narrow
   // axes). The two end labels are placed first. Widths are estimated for the 10 px text.
   const tickLabels = useMemo(() => {
     const texts = ticks.map(t => formatAxisValue(props.axis, t, language))
     const boxes = texts.map((text, i) => {
       const w = tickLabelWidth(text)
-      const at = Math.min(width - 2, Math.max(2, timeToUnit(ticks[i], window, mapping) * width))
+      const at = Math.min(width - 2, Math.max(2, scale.toUnit(ticks[i], window) * width))
       return anchors[i] === 'start' ? [at, at + w] : anchors[i] === 'end' ? [at - w, at] : [at - w / 2, at + w / 2]
     })
     const kept = [0]
@@ -151,16 +182,21 @@ export function TimeAxis(props: TimeAxisProps) {
       if (free()) kept.push(i)
     }
     return texts.map((text, i) => kept.includes(i) ? text : null)
-  }, [ticks, anchors, props.axis, language, width, window, mapping.mode, mapping.knee, mapping.origin])
+  }, [ticks, anchors, props.axis, language, width, window, scale])
 
   // React attaches wheel listeners as passive, so preventDefault there cannot keep the page from
   // scrolling; the listener goes on the element itself, reading this render's values.
   const svg = useRef<SVGSVGElement>(null)
   const fixed = !!props.fixed
+  const scrub = props.dragMode === 'scrub'
   const onWheel = (event: WheelEvent) => {
     if (!props.onWindowChange || fixed) return
     const rect = (event.currentTarget as SVGSVGElement).getBoundingClientRect()
-    const next = zoomWindow(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), mapping, props.limits)
+    // Scrub mode: Shift + wheel, or a wheel turned sideways, moves the window (the drag no longer does).
+    const sideways = scrub && (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY))
+    const next = sideways
+      ? scale.pan(window, (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) / width, props.limits)
+      : scale.zoom(window, ageAt(event.clientX - rect.left), Math.exp(-event.deltaY * 0.0015), props.limits)
     if (next.older === window.older && next.younger === window.younger) return
     event.preventDefault()
     props.onWindowChange(next)
@@ -174,22 +210,66 @@ export function TimeAxis(props: TimeAxisProps) {
     element.addEventListener('wheel', listener, {passive: false})
     return () => element.removeEventListener('wheel', listener)
   }, [])
+  // Pointers down on the axis, for a pinch: id -> client x. A pinch keeps the window and the midpoint it started from.
+  const pointers = useRef(new Map<number, number>())
+  const pinchState = useRef<{distance: number; mid: number; window: TimeWindow; anchor: number} | null>(null)
+  const pinchOn = props.pinch !== false && !!props.onWindowChange
+  const clampToWindow = (value: number) => Math.min(window.older, Math.max(window.younger, value))
+  const scrubTo = (event: PointerEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    props.onCursorChange?.(clampToWindow(ageAt(event.clientX - rect.left)))
+  }
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (fixed) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = {x: event.clientX, window, moved: false}
+    pointers.current.set(event.pointerId, event.clientX)
+    if (pinchOn && pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()]
+      const rect = event.currentTarget.getBoundingClientRect()
+      const mid = (a + b) / 2 - rect.left
+      pinchState.current = {distance: Math.max(1, Math.abs(a - b)), mid, window, anchor: ageAt(mid)}
+      // The first finger's drag ends here and leaves no click.
+      if (drag.current) drag.current.moved = true
+      return
+    }
+    // Without a pinch a second finger restarts the drag from itself, as before 0.50.
+    if (pinchOn && pointers.current.size > 1) return
+    const scrubbing = scrub && !event.shiftKey && event.button === 0
+    drag.current = {x: event.clientX, window, moved: false, scrub: scrubbing}
+    if (scrubbing) scrubTo(event)
   }
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, event.clientX)
+    const pinching = pinchState.current
+    if (pinching && pointers.current.size >= 2 && props.onWindowChange) {
+      const [a, b] = [...pointers.current.values()]
+      const rect = event.currentTarget.getBoundingClientRect()
+      const factor = Math.max(1, Math.abs(a - b)) / pinching.distance
+      // Zoom about the value under the starting midpoint, then carry it to where the midpoint is now.
+      const zoomed = scale.zoom(pinching.window, pinching.anchor, factor, props.limits)
+      props.onWindowChange(scale.pan(zoomed, -(((a + b) / 2 - rect.left) - pinching.mid) / width, props.limits))
+      return
+    }
     const state = drag.current
-    if (!state || !props.onWindowChange) return
+    if (!state) return
+    if (state.scrub) { state.moved = true; scrubTo(event); return }
+    if (!props.onWindowChange) return
     const dx = event.clientX - state.x
     if (Math.abs(dx) > 3) state.moved = true
-    if (state.moved) props.onWindowChange(panWindow(state.window, -dx / width, mapping, props.limits))
+    if (state.moved) props.onWindowChange(scale.pan(state.window, -dx / width, props.limits))
+  }
+  const endPointer = (event: PointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(event.pointerId)
+    // The finger left after a pinch does not pan from where the pinch began; it starts nothing until lifted.
+    if (pointers.current.size < 2 && pinchState.current) { pinchState.current = null; drag.current = null }
   }
   const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const wasPinch = pinchOn && (pointers.current.size > 1 || pinchState.current !== null)
+    endPointer(event)
+    if (wasPinch) return
     const state = drag.current
     drag.current = null
-    if (state && !state.moved && props.onCursorChange) {
+    if (state && !state.moved && !state.scrub && props.onCursorChange) {
       const rect = event.currentTarget.getBoundingClientRect()
       props.onCursorChange(ageAt(event.clientX - rect.left))
     }
@@ -199,14 +279,24 @@ export function TimeAxis(props: TimeAxisProps) {
   return (
     <svg ref={svg} className={cx('oc-axis', props.className)} style={{display: 'block', touchAction: fixed ? undefined : 'none', userSelect: 'none', ...props.style}} width={width} height={height}
       role={fixed ? 'img' : 'slider'} aria-label={props.ariaLabel ?? 'Time'} aria-valuenow={fixed ? undefined : props.cursor}
-      aria-valuetext={fixed || props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)} data-fixed={fixed || undefined}
-      tabIndex={fixed ? undefined : 0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => {drag.current = null}}
+      aria-valuetext={fixed || props.cursor === undefined ? undefined : formatAxisValue(props.axis, props.cursor, language)} data-fixed={fixed || undefined} data-drag-mode={scrub ? 'scrub' : undefined}
+      tabIndex={fixed ? undefined : 0} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={event => {endPointer(event); drag.current = null}} onLostPointerCapture={endPointer}
       onKeyDown={event => {
-        if (!props.onWindowChange || fixed) return
-        if (event.key === 'ArrowLeft') props.onWindowChange(panWindow(window, -0.1, mapping, props.limits))
-        else if (event.key === 'ArrowRight') props.onWindowChange(panWindow(window, 0.1, mapping, props.limits))
-        else if (event.key === '+' || event.key === '=') props.onWindowChange(zoomWindow(window, props.cursor ?? (window.older + window.younger) / 2, 1.5, mapping, props.limits))
-        else if (event.key === '-') props.onWindowChange(zoomWindow(window, props.cursor ?? (window.older + window.younger) / 2, 1 / 1.5, mapping, props.limits))
+        if (fixed) return
+        if (scrub && !event.shiftKey && props.onCursorChange && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+          // Scrub mode: the keys move the cursor (larger values are older, toward the left).
+          const step = props.cursorStep ?? (window.older - window.younger) / 100
+          const from = props.cursor ?? (window.older + window.younger) / 2
+          const to = event.key === 'Home' ? window.older : event.key === 'End' ? window.younger : from + (event.key === 'ArrowLeft' ? step : -step)
+          event.preventDefault()
+          props.onCursorChange(clampToWindow(to))
+          return
+        }
+        if (!props.onWindowChange) return
+        if (event.key === 'ArrowLeft') props.onWindowChange(scale.pan(window, -0.1, props.limits))
+        else if (event.key === 'ArrowRight') props.onWindowChange(scale.pan(window, 0.1, props.limits))
+        else if (event.key === '+' || event.key === '=') props.onWindowChange(scale.zoom(window, props.cursor ?? (window.older + window.younger) / 2, 1.5, props.limits))
+        else if (event.key === '-') props.onWindowChange(scale.zoom(window, props.cursor ?? (window.older + window.younger) / 2, 1 / 1.5, props.limits))
       }}>
       {groups.map(group => group.ranks.map((rank, r) => {
         const y = (row++) * bandHeight
