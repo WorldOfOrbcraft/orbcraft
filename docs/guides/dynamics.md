@@ -275,6 +275,17 @@ const run = stepper.run(seconds, {dt, from: clock, watch: {ids: moons, distance:
 clock = run.stopped === 'done' ? seconds : run.clock!
 ```
 
+**成坑区（0.50，可选）。** 按 Leinhardt 与 Stewart 2012 的定标律，小撞击体落在部分吸积区，最大残余几乎是全部质量。例如 1 km 天体以 20 km/s 撞地球，Q_R / Q′*_RD ≈ 10⁻⁹，`disruptionOutcome` 返回 `partial`，`largestFraction` 为 1 − 5×10⁻¹⁰。这个结果符合定标律，但单看 `partial` 看不出这只是一个普通的坑。
+
+传 `cratering: true`（或者直接给一个比值）后，若结果是 `partial` 或 `erosion`，而瞬时坑直径不超过目标半径的 `craterRatio`（默认 0.1），就改报 `'cratering'`。质量和份额不变。`largestFraction` 高于还是低于 M_t/M_tot，仍然说明净吸积还是净损失。
+
+坑径用 Collins 等 2005 式 21 的重力区拟合（岩石靶），密度取两个天体的整体密度，g = G M_t / R_t²。式中各指数在长度上相加为 1，在时间上相加为 0，所以在调用方的单位下同样成立。0.1 是 `./physics/crater` 数据的边界（不计目标曲率），超过它就算行星尺度的撞击。不传这个选项时，结果与 0.49 逐字段相同，也不带 `craterRatio`。
+
+```ts
+// 1 km 石质天体以 20 km/s、45° 撞地球：瞬时坑约 8.7 km，{regime: 'cratering', craterRatio: 1.37e-3, …}
+disruptionOutcome(G, earthMass, earthRadius, mass, 500, 20000, 20000 * Math.SQRT1_2, {cratering: true})
+```
+
 <!-- exports:start -->
 
 <details><summary>展开 33 个导出名称</summary>
@@ -478,6 +489,8 @@ clock = run.stopped === 'done' ? seconds : run.clock!
 ### `@dajiaohuang/orbcraft/simulation/impact-effects`
 
 一次撞击的整条效应链（`impactEffects`），按地球撞击效应程序（Collins 等 2005）的顺序组合 `./physics` 的模块：先算大气进入；空爆时求爆高处的超压和热辐射距离；落地时求撞击坑、喷出物、地面冲击波、火球热辐射，以及 `shockPlume` 的设置和熔融层的初始条件。冲击波默认用 `'auto'` 模型。速度低于 15 km/s 的落地撞击不算火球热辐射（与 Collins 等相同）。`planet.atmosphere: null` 表示无大气天体。本文件不引入新的物理，只传递数据，误差和适用范围以被调用的模块为准。
+
+0.50 起结果总带 `seismicMagnitude`（`./physics/seismic`，按落地能量计算，空爆时为 `null`）。可选 `ocean: {depthM}` 表示撞入海洋（`./physics/impact-ocean`）：结果多出 `waterLayer`（海面速度和海床速度）和 `tsunami`。撞击坑和喷出物按海床速度计算，冲击波、热辐射和地震仍按海面的能量计算。海啸的其他系数可以写在同一个对象里。不传 `ocean` 时，其他字段与 0.49 相同。
 
 <!-- exports:start -->
 
