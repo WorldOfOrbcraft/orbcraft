@@ -1,7 +1,13 @@
 #!/usr/bin/env bun
 // Bundled size of every entry of a built package, and of a few imports that sites make.
 //
-//   bun tools/perf/entry-sizes.ts [packageRoot] [--json] [--d3]
+//   bun tools/perf/entry-sizes.ts [packageRoot] [--json] [--d3] [--bundler=rolldown|bun] [--only=<text>]
+//
+// 0.47.0: the bundler is rolldown (Vite 8's, what sites ship) unless `--bundler=bun` asks for Bun.build, which the
+// tool used before. Bun shakes some modules less (a module whose top level it cannot prove pure is kept whole), so its
+// numbers can be larger than what a site ships: `regionChildren` was 8.9 kB in Bun and 112 B in rolldown. With
+// rolldown one split build gives both numbers: `bytes` / `gzip` sum every chunk, lazy ones included, and `initialBytes`
+// / `initialGzip` follow the static imports from the entry chunk. `--only=<text>` keeps the rows whose name contains it.
 //
 // packageRoot is a checkout whose dist/ is built (default: this one). Each entry is bundled
 // alone as `export * from '<entry>'` (the probes import named symbols) with Bun.build, minified,
@@ -21,10 +27,14 @@
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
+import {rolldown} from 'rolldown'
 import {compressedSize} from '../../src/bundler/size'
 
 const root = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? '.')
 const json = process.argv.includes('--json'), withD3 = process.argv.includes('--d3')
+const bundler = process.argv.find(arg => arg.startsWith('--bundler='))?.slice(10) ?? 'rolldown'
+if (bundler !== 'rolldown' && bundler !== 'bun') throw Error(`--bundler=${bundler}: rolldown or bun`)
+const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7)
 const pkg: {exports: Record<string, {types: string; import: string}>; dependencies?: object; peerDependencies?: object} = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 // `./styles/*` (0.27.0) is a folder of CSS files, a string: it is not a module an application bundles.
 pkg.exports = Object.fromEntries(Object.entries(pkg.exports).filter(([, target]) => typeof target !== 'string'))
@@ -391,9 +401,38 @@ const frameProbes = ['drawRegions', 'viewGeometry'].flatMap(symbol => frameSets.
 const work = mkdtempSync(join(tmpdir(), 'orbcraft-sizes-'))
 /** Static imports of an output chunk (`import … from "./x.js"`, `export … from "./x.js"`), not `import("./x.js")`. */
 const staticImports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w*{}\s,$]*?from\s*)?["'](\.\/[^"']+)["']/g)].map(match => match[1]!.slice(2))
+const isExternal = (id: string) => external.some(name => name.endsWith('/*') ? id.startsWith(name.slice(0, -1)) : id === name)
+/** 0.47.0: the bundle as a site's Vite 8 build makes it, split at every `import()`, minified. */
+async function measureRolldown(file: string, target: 'browser' | 'node') {
+  const build = await rolldown({input: file, external: isExternal, platform: target, logLevel: 'silent', treeshake: true,
+    transform: {define: {'process.env.NODE_ENV': '"production"'}}})
+  try {
+    const {output} = await build.generate({format: 'esm', minify: true})
+    const chunks = new Map(output.filter(item => item.type === 'chunk').map(chunk => [chunk.fileName, chunk]))
+    let bytes = 0, gzip = 0, initialBytes = 0, initialGzip = 0
+    for (const chunk of chunks.values()) {
+      bytes += Buffer.byteLength(chunk.code)
+      gzip += compressedSize(chunk.code, {encoding: 'gzip'})
+    }
+    const seen = new Set<string>(), stack = [...chunks.values()].filter(chunk => chunk.isEntry).map(chunk => chunk.fileName)
+    while (stack.length) {
+      const name = stack.pop()!
+      if (seen.has(name) || !chunks.has(name)) continue
+      seen.add(name)
+      const chunk = chunks.get(name)!
+      initialBytes += Buffer.byteLength(chunk.code)
+      initialGzip += compressedSize(chunk.code, {encoding: 'gzip'})
+      stack.push(...chunk.imports)
+    }
+    return {bytes, gzip, initialBytes, initialGzip}
+  } catch (error) {
+    return {error: String((error as Error).message ?? error).split('\n')[0]}
+  } finally {await build.close()}
+}
 async function measure(name: string, code: string, target: 'browser' | 'node' = 'browser') {
   const file = join(work, name.replace(/[^a-z0-9]+/gi, '_') + '.mjs')
   writeFileSync(file, code)
+  if (bundler === 'rolldown') return measureRolldown(file, target)
   const options: Bun.BuildConfig = {entrypoints: [file], minify: true, target, format: 'esm', external, throw: false, define: {'process.env.NODE_ENV': '"production"'}}
   const result = await Bun.build(options)
   if (!result.success) return {error: result.logs.map(log => log.message).join('; ')}
@@ -449,11 +488,12 @@ try {
     if (entry.includes('*')) continue
     // `./perf` is a Node script that drives a browser, not code a site bundles.
     if (!target.import.startsWith('./dist/')) continue
+    if (only && !entry.includes(only)) continue
     rows.push({name: entry, ...await measure('entry' + entry, `export * from ${JSON.stringify(join(root, target.import))}\n`, nodeEntry(entry) ? 'node' : 'browser')})
   }
   for (const [name, entry, symbols] of probes) {
     const target = targetOf(entry)
-    if (!target) continue
+    if (!target || (only && !name.includes(only))) continue
     const exported = await import(join(root, target.import)).catch(() => null)
     if (exported && symbols.some(symbol => !(symbol in exported))) continue
     rows.push({name, probe: true, ...await measure('probe ' + name, `export {${symbols.join(', ')}} from ${JSON.stringify(join(root, target.import))}\n`, nodeEntry(entry) ? 'node' : 'browser')})
@@ -461,6 +501,7 @@ try {
   const at = (entry: string) => JSON.stringify(join(root, pkg.exports[entry].import))
   const registers = 'registerProjectionFrame' in (await import(join(root, pkg.exports['.'].import)).catch(() => ({})))
   for (const [name, symbol, frames] of frameProbes) {
+    if (only && !name.includes(only)) continue
     const core = frames.filter(frame => CORE_FRAMES.includes(frame)), catalogue = frames.filter(frame => CATALOGUE_FRAMES.includes(frame))
     const code = `import {${symbol}} from ${at('./overlays')}\n` + (!registers ? '' :
       `import {registerProjectionFrame${core.map(frame => ', ' + frame).join('')}} from ${at('.')}\n` +

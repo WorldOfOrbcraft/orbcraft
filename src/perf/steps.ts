@@ -109,7 +109,10 @@ function pinchPoints(cx: number, cy: number, d: number, a: number): InteractionT
   return [{x: cx - hx, y: cy - hy, id: 1}, {x: cx + hx, y: cy + hy, id: 2}]
 }
 
-const RUNNERS = new Map<string, InteractionStepRunner>([
+// 0.47.0: the table is made on first use. Built at load, its entries (calls of `builtin`) were code a bundler keeps,
+// so `DEFAULT_INTERACTIONS` or `requireMedian` alone carried every runner.
+let runners: Map<string, InteractionStepRunner> | undefined
+const RUNNERS = () => runners ??= new Map<string, InteractionStepRunner>([
   builtin('tap', async (page, step, {box}) => { const [x, y] = at(box, step.at); await page.mouse.click(x, y) }),
   builtin('drag', async (page, step, {box}) => {
     const [x, y] = at(box, step.from)
@@ -155,11 +158,11 @@ const RUNNERS = new Map<string, InteractionStepRunner>([
 
 /** The kinds of step known in this process (the built-in ones and those registered). */
 export function interactionStepKinds(): string[] {
-  return [...RUNNERS.keys()]
+  return [...RUNNERS().keys()]
 }
 /** Adds a kind of step (or replaces one): `{kind, ...options}` then runs `runner(page, step, context)`. */
 export function registerInteractionStep(kind: string, runner: InteractionStepRunner): void {
-  RUNNERS.set(kind, runner)
+  RUNNERS().set(kind, runner)
 }
 
 /** The step's name: its own, else its kind and what it acts on (`drag 120,40`, `select mollweide`). */
@@ -188,7 +191,7 @@ export async function runInteractionStep(page: InteractionPage, step: Interactio
     await (step as {run: (page: InteractionPage, context: InteractionContext) => Promise<void> | void}).run(page, context)
     return
   }
-  const runner = RUNNERS.get(String(step.kind))
+  const runner = RUNNERS().get(String(step.kind))
   if (!runner) throw new TypeError(`Unknown interaction step ${String(step.kind)} (known: ${interactionStepKinds().join(', ')})`)
   await runner(page, step as RegisteredStep, context)
 }

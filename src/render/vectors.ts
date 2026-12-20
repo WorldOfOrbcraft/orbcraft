@@ -10,8 +10,10 @@ export interface VectorHit {path: Path2D; feature: VectorFeature; layerId: strin
  * out: `ocean`, the graticule's `stroke` and `width` (none at 0), the ring of a selected feature and the font and colour of its label.
  */
 export interface CanvasStyle {ocean?: string; grid?: string; graticule?: boolean; theme?: MapThemeSlice}
-export const DEFAULT_CANVAS_STYLE: Readonly<CanvasStyle> = canvasStyleOf()
-const grid = geoGraticule10()
+// 0.47.0: neither is made at load. The style is a pure call, which a bundler drops where `DEFAULT_CANVAS_STYLE` is not
+// used; the graticule (d3's, an external a bundler cannot see into) is made on the first map that draws one.
+export const DEFAULT_CANVAS_STYLE: Readonly<CanvasStyle> = /* @__PURE__ */ canvasStyleOf()
+let grid: ReturnType<typeof geoGraticule10> | undefined
 function pathContext() {return Object.assign(new Path2D(), {beginPath() {}})}
 export interface DrawVectorsOptions {
   /**
@@ -34,7 +36,7 @@ export function drawVectors(context: CanvasRenderingContext2D, projection: GeoPr
   const sea = canvasStyleOf(theme)
   context.fillStyle = style.ocean ?? sea.ocean; context.fill(outline)
   context.strokeStyle = style.grid ?? sea.grid; context.lineWidth = theme?.graticule?.width || .6
-  if (style.graticule ?? sea.graticule) {const lines = pathContext(); path.context(lines)(grid); context.stroke(lines)}
+  if (style.graticule ?? sea.graticule) {const lines = pathContext(); path.context(lines)(grid ??= geoGraticule10()); context.stroke(lines)}
   const hits: VectorHit[] = []
   let labels = 0
   const occupied = new Set<string>()
