@@ -39,6 +39,8 @@
 
 [`./production`](guides/assets.md#production) · [`./production/node`](guides/assets.md#production-node) · [`./production/formats`](guides/assets.md#production-formats) · [`./production/light`](guides/assets.md#production-light) · [`./production/gpu`](guides/assets.md#production-gpu) · [`./production/webgpu`](guides/assets.md#production-webgpu) · [`./production/webcodecs`](guides/assets.md#production-webcodecs) · [`./production/wgpu`](guides/assets.md#production-wgpu) · [`./production/cuda`](guides/assets.md#production-cuda) · [`./production/worker`](guides/assets.md#production-worker)
 
+[生产管线](guides/production-pipeline.md)：[`./production/run`](guides/production-pipeline.md#production-run) · [`./production/sequence`](guides/production-pipeline.md#production-sequence) · [`./production/poster`](guides/production-pipeline.md#production-poster) · [`./production/print`](guides/production-pipeline.md#production-print) · [`./production/snapshot`](guides/production-pipeline.md#production-snapshot) · [`./production/gltf-displacement`](guides/production-pipeline.md#production-gltf-displacement) · [`./production/recipe-video`](guides/production-pipeline.md#production-recipe-video)
+
 [`./production/relief-svg`](guides/assets.md#production-relief-svg) · [`./production/orbit-svg`](guides/assets.md#production-orbit-svg) · [`./production/planet-svg`](guides/assets.md#production-planet-svg) · [`./production/capture`](guides/assets.md#production-capture)
 
 ### [坐标、投影与测地](guides/map.md)
