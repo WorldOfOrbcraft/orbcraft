@@ -4,6 +4,520 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.49.0
+
+本版七条线并行推进。物理新增从大气进入、空爆、撞击坑、喷出物到熔融层冷却和潮汐加热的整条链，均与 Collins 2005 等文献算例对照。渲染新增按物理模型绘制的大气散射、海面反光、夜面灯光、云层和食，不打开时输出与 0.48 逐字节相同。投影目录从 74 种增至 105 种，并补上椭球测量、基准变换和畸变图层。数据层有了流式地形、不依赖外部包的 COG、quantized-mesh 与 RGB 高程解码、缺测填补和网络重试。编辑层把编辑写成数据，支持撤销、包的差异与三方合并、保持拓扑的区域编辑、字段出处和自拟历法。界面新增十个共享组件和无障碍检查，生产管线能用一份配方复现地输出视频、海报、矢量地图和 glTF。各线细节如下。
+
+#### 物理：撞击链与天体热演化
+
+此前库里的撞击只有冲击羽流（0.32–0.34）和 `planetForces` 中的示意坑形。从撞击体进入大气到熔体凝固，每一步都要由宿主自己估算。本轮补上这条链。新增的模块包括：大气进入与空爆、冲击波和热辐射、π 群撞击坑标度、喷出物、熔融层与岩浆洋的长期冷却，以及偏心轨道的潮汐加热。所有模块都是纯 TypeScript，不加载物理内核，各有子路径。公式出处、作者设定的默认值和适用范围都写在模块注释里。验证数字取自所引论文：Ries 规模撞击的终坑直径为 23.8 km（Collins 等 2005 年表 6 为 23.7 km），200 km 处超压为 0.797 bar（表中为 0.80），热辐射为 14.8 MJ/m²（表中为 14.8）；Io 的潮汐加热为 9.3×10¹³ W（观测约 10¹⁴ W）；熔融层的凝固前沿与 Neumann 斯特藩解相差不到 1%。原有 API 的源码没有改动，默认输出与本分支的基点（0.47.0，af893f3）逐位相同。
+
+##### 新增
+
+| 子路径 | 主要导出 | 模型与出处 |
+| --- | --- | --- |
+| `./physics/entry` | `atmosphericEntry`、`entryTrajectory`、`impactorStrengthPa` | 闭式薄饼模型：Collins、Melosh 与 Marcus 2005，式 5–20；Chyba 等 1993。数值积分：Passey 与 Melosh 1980，Hills 与 Goda 1993，RK4 加烧蚀、重力、曲率 |
+| `./physics/blast` | `blastOverpressurePa`、`overpressureRangeM`、`freeAirOverpressurePa`、`thermalExposureJm2`、`thermalRangeM`、`bolideLuminousEfficiency` | Collins 等式 32–39、54–59；Glasstone 与 Dolan 1977；Kinney 与 Graham 1985；Brown 等 2002 |
+| `./physics/crater` | `craterScaling`、`CRATER_TARGETS` | Holsapple 1993 π 群；Housen 与 Holsapple 2011 式 10、13 及表 3；Collins 等式 21–31 |
+| `./physics/ejecta` | `ejectaDistribution`、`ballisticFlight`、`mcGetchinThicknessM`、`plumeSettingsFromCrater` | Housen 与 Holsapple 2011 式 14、18；McGetchin 等 1973；Collins 等式 47、52；球面开普勒弹道 |
+| `./physics/thermal-evolution` | `meltSheetCooling`、`magmaOceanCooling` | 焓法（Voller 与 Cross 1981；Carslaw 与 Jaeger 1959），显式 FTCS 加 Richardson 误差；软湍流 Nusselt 律（Solomatov 2000），显式自适应 RK3(2) |
+| `./physics/tidal-heating` | `tidalHeating`、`tidalHeatingAt`、`maxwellLoveNumber`、`TIDAL_RESPONSE` | Peale 与 Cassen 1978；Segatz 等 1988；Wisdom 2004（倾角项）；Lainey 等 2009（Io 的 k₂/Q） |
+| `./simulation/impact-effects` | `impactEffects` | 按地球撞击效应程序的顺序串联以上模块，不引入新的物理 |
+
+`./physics` 同时重新导出这些名字，导出数从 154 个增加到 220 个。
+
+##### 与既有模块的衔接
+
+- 喷出物与羽流：`plumeSettingsFromCrater` 用靶的 μ 作为 `shockPlume` 回落的速度指数，把连续喷出物毯的半径（终坑直径）作为 `blanket.radiusM`。羽流在 0.33 用的 M(>v) ∝ v^(−3μ) 正是 Housen–Holsapple 分布在幂律段的形式，测试核对了斜率（−1.65 ± 0.1）。
+- 潮汐：`maxwellLoveNumber` 在 Kelvin–Love 公式中使用复刚度，计算 g 和有效刚度时调用 `./physics/tide` 的 `elasticLoveNumbers`。在弹性极限下两者的 k₂ 完全相同。`tidalHeatingAt` 的输入与 `equilibriumTide` 的天体相同，只多了速度。
+- 加热与冷却：`magmaOceanCooling({heatingW})` 可以直接接收 `tidalHeating(...).powerW`。在测试中，等于 1900 K 辐射功率的恒定加热把月球岩浆洋维持在 1900 ± 1 K。
+- 早期表面：熔融层模型的表面温度要等导热层厚于一个网格后才能分辨（100 m 熔融层分 60 格，约需 54 天）。在此之前用 `radiativeCooling` 的 `exposedSurfaceK`。
+
+##### 精度与验证（tests/unit/physics-0490.spec.ts，15 项，213 个断言）
+
+| 项目 | 本库 | 参照 |
+| --- | --- | --- |
+| Barringer 规模铁质体（40 m，8000 kg/m³，20 km/s，45°）进入大气后的速度损失 | 50% | Collins 等表 6：50% |
+| 75 m、2000 kg/m³ 石质体的破碎高度 | 65.6 km | Collins 等：约 66 km |
+| Chelyabinsk（19 m，19 km/s，18°）的能量与爆高 | 511 kt；闭式 31.4 km，积分 34.6 km（沉积峰 34.6 km） | Popova 等 2013：约 500 kt，峰值 27–30 km |
+| 闭式与积分在相同假设下的差 | 破碎高度不到 60 m，爆高 1.6–2.3 km | 式 15 是摊开方程的近似解 |
+| 积分的 Richardson 误差（爆高，四个算例） | 0.12–0.33 m | 远小于两种模型之差 |
+| 终坑直径：Ries、Chicxulub、Barringer | 23.8、185.6、1.18 km（Collins 式）；23.9、188.5、1.08 km（π 群） | 表 6：23.7、186、1.2 km |
+| π 群岩石 H₁ = 0.65 与式 21 的偏差（0.1–10 km 撞击体） | −2.8% 到 +1.1% | 测试要求不超过 4% |
+| Ries 在 200 km 处的超压、风速、热辐射 | 0.797 bar，145 m/s，14.8 MJ/m² | 表 6：0.80 bar，145 m/s，14.8 MJ/m² |
+| Kinney–Graham 与 Collins 空爆拟合在缩放爆高 550 m 处的差 | 不到 5% | 默认 `'auto'` 在此处切换 |
+| 熔融层导热通量与半空间解 | 不到 1% | Carslaw 与 Jaeger §2.5 |
+| 凝固前沿与 Neumann 斯特藩解（St = 3） | 不到 1% | Carslaw 与 Jaeger §11.2 |
+| 熔融层能量残差（10–1000 m） | 不超过 1.2×10⁻¹⁵ | 守恒格式 |
+| 熔融层凝固时间（10、100、1000 m，2000 K，玄武岩） | 0.98、92.4、8970 年；Richardson 误差 0.02–0.03% | 时间与厚度平方成正比 |
+| 快速对流岩浆洋与辐射闭式解 | 不到 0.1% | T = T₀(1 + 3AεσT₀³t/Mc)^(−1/3) |
+| 岩浆洋到流变转变的时间（无大气） | 月球 500 km 深：236 年；地球 1000 km 深：580 年 | 无大气、单一温度，只能当下限 |
+| Io 的潮汐加热（k₂/Q = 0.015，e = 0.0041） | 9.33×10¹³ W，2.24 W/m² | 观测约 10¹⁴ W |
+| Maxwell 体耗散峰位置与峰值 | 位于预测 ηω = μ/(1 + s) 的 2 倍以内，峰值与 (3/4)s/(1 + s) 相差不到 5% | 均匀 Maxwell 体 |
+
+##### 基准（`rtk proxy bun tests/perf/physics-0490.ts`）
+
+测量环境：Windows 10 x64、Bun 1.4.4。所有行在同一进程内运行，每行先跑一批预热，再计时 20 批，取每次调用耗时的中位数和 p95。数字来自全量单元测试结束后、机器空闲时的一次运行。最后一列是结果校验值，用来发现输出是否被悄悄改变。
+
+| 行 | 中位数 | p95 | 校验值 |
+| --- | ---: | ---: | ---: |
+| `atmosphericEntry`（闭式） | 0.51 µs | 1.50 µs | 爆高 31 424 m |
+| `entryTrajectory`（每步 25 m） | 4.76 ms | 9.11 ms | 爆高 34 585 m |
+| `entryTrajectory` + 误差估计 | 5.33 ms | 7.52 ms | |
+| `blastOverpressurePa` | 0.05 µs | 0.10 µs | |
+| `overpressureRangeM` | 6.05 µs | 6.90 µs | |
+| `thermalRangeM`（三度烧伤） | 5.64 µs | 6.90 µs | |
+| `craterScaling`（π 群） | 0.27 µs | 0.50 µs | Ries 终坑 23 861 m |
+| `craterScaling`（Collins） | 0.22 µs | 0.30 µs | Ries 终坑 23 792 m |
+| `ejectaDistribution`（512 个发射点，球面） | 95.5 µs | 138 µs | |
+| `meltSheetCooling` 100 m（60 格，含误差重算） | 5.65 ms | 10.5 ms | 凝固 2.915×10⁹ s |
+| `meltSheetCooling` 100 m（60 格，不含误差重算） | 5.78 ms | 10.6 ms | 同上 |
+| `magmaOceanCooling`（地球，1000 km） | 136 µs | 194 µs | 转变 1.830×10¹⁰ s |
+| `tidalHeating`（Io） | 0.06 µs | 0.10 µs | 9.331×10¹³ W |
+| `maxwellLoveNumber` | 0.08 µs | 0.10 µs | |
+| `impactEffects`（Ries，整条链） | 145 µs | 186 µs | |
+| `impactEffects`（Chelyabinsk，空爆） | 4.28 µs | 6.60 µs | |
+
+两次运行之间，同一行的中位数相差可达 25%（上一次运行中 `entryTrajectory` 为 4.18 ms，Ries 整条链为 121 µs）。p95 可达中位数的 2 倍。这一组里，熔融层计算有没有误差重算，耗时差别在噪声以内：半分辨率重算的计算量约为主算的 1/8。空爆链耗时 4.3 µs，是因为本轮在 `overpressureRangeM` 中加了峰值预检：所有阈值都达不到时直接返回 0。加预检之前为 0.91 ms。
+
+##### 兼容性
+
+`src/physics` 和 `src/simulation` 中的原有文件没有改动。只有 `src/physics/index.ts` 增加了重新导出，`package.json` 增加了 7 个子路径。`shockPlume`、`radiativeCooling`、`equilibriumTide` 等函数的源码未动，输出与基点 0.47.0 逐位相同，相关回归测试（sim-0300 至 sim-0360、physics-0240）照常通过。`physicsCapabilities` 描述的是刚体内核，内容不变。
+
+##### 限制
+
+- 进入：只有一级强度，不模拟级联破碎，也没有碎片质量分布，所以不给散布场或坑群。闭式模型适用于 1 km 以下的天体。两种模型对低空爆和撞地的划分可能不同：在数值积分中，Barringer 规模的铁质体在约 2.1 km 处达到 7 倍展开，被判为空爆；闭式模型则判为破碎后以一半速度撞地，这与表 6 一致。需要判断是否成坑时，以闭式结果为准。
+- 冲击波：拟合来自 1 kt 的平地试验。能量越大越不可靠，模型不考虑地球曲率和大气分层。高空爆改用自由空气公式，这是模型上的选择（默认反射系数为 1）。
+- 撞击坑：岩石的重力常数 H₁ 是本库为对齐式 21 而选取的。复杂坑深度用的是金星与地球的标定，没有标定其他重力。不考虑分层靶，也不考虑斜撞击造成的不对称。
+- 喷出物：只用 45° 单一发射角，不考虑大气、行星自转和二次坑。
+- 熔融层：熔体内部不对流，不计热液循环。岩浆洋只用一个温度（不考虑绝热梯度，也不考虑自底向上的结晶），不计大气。有蒸汽大气时冷却会慢几个数量级。
+- 潮汐：只取 e 和倾角的最低阶，假定同步自转、均匀体。不计共振对 e 的维持，所以 Io 的阻尼时间只是瞬时值。
+
+##### 对库的后续需求
+
+- 进入：加入多级强度和碎片质量分布（如 Wheeler 等 2017 的碎片云模型），以便给出坑群和陨石散布。
+- 冲击波：用 Collins 等 2017 的空爆数值评估替换高空爆的自由空气近似。本轮手头没有可核对的版本。
+- 热演化：给岩浆洋加大气（灰体或蒸汽温室），加入自底向上结晶和导热盖层，并对熔融层做轴对称二维计算。
+- 让 `planetForces` 的示意坑形可以选用 `craterScaling` 的尺寸，并为 Doomsday 的巨型撞击（`meltProvince`）提供全球熔体分布。
+
+#### 渲染：行星写实光学
+
+0.49 让行星圆盘、它的 Canvas 降级和 Three 地球可以按物理模型绘制大气、海面、夜面、云层和食。圆盘通过 `PlanetDisc.realism` 打开，Three 地球用 `setOcean`、`setNightEmission`、`setCloudLayer` 和带新选项的 `setEclipse` 打开。所有物理量都按同一显示约定换算：正午太阳照到白色 Lambert 面，辐亮度为 1。不打开时，三条路径的着色器源码与 0.47/0.48 逐字节相同，SwiftShader 像素哈希也相同。新子路径 `@dajiaohuang/orbcraft/gpu/realism` 提供模型参数、CPU 参考实现和 GLSL 片段，构建后 2.5 kB（gzip 1.0 kB）。说明见[行星写实渲染](../guides/realism.md)。
+
+##### 新功能
+
+| 特性 | 模型与出处 | 圆盘 | Canvas | Three |
+| --- | --- | --- | --- | --- |
+| 大气 | Rayleigh + Mie 单次散射，Chapman 透射；按气体算系数（Bodhaine 1999、Ciddor 1996、Sneep & Ubachs 2005） | 临边光、晨昏带、日落色、空气透视 | 同 | 0.28 起已有，海面反射新用分段积分 |
+| 海面 | Cox–Munk 1954 斜率分布、精确 Fresnel、Smith 遮蔽、白浪（Monahan 1980、Koepke 1984）、天空反射 | 有 | 有 | 有 |
+| 夜面 | 城市灯光 100 nW cm⁻² sr⁻¹（Elvidge 2017），晨昏段 +3° 到 −6° 渐亮；Planck 热辐射 700–1450 K | 有 | 有 | 有 |
+| 云层 | delta-Eddington 双流（Joseph et al. 1976），g = 0.85，Newton 反解光学厚度，云影随太阳方向位移 | 有 | 有 | 有 |
+| 食 | 线性临边昏暗 u = 0.6，6 环精确平均；遮挡体大气把阳光折射进本影（Link 1956） | 有 | 有 | 有 |
+| 曝光 | `realism.exposure`，作者设定 | 有 | 有 | 用 `toneMappingExposure` |
+
+`createEclipseField` 新增第四个参数 `{limbDarkening}`，`EclipseBody` 新增 `atmosphere`。不传它们时，返回值与 0.48 相同。
+
+##### 精度
+
+| 检查 | 结果 |
+| --- | --- |
+| 空气 Rayleigh 截面 σ(550 nm) | 4.511 × 10⁻³¹ m²（Bodhaine 1999：4.513） |
+| 地球 τ_R(550 nm) | 0.0969（Bodhaine 1999：0.0973） |
+| 临边 16 步，相对 4096 步 | ≤ 2.7% |
+| 空气透视，均匀 8 步 → 0.7 标高分段 4 + 4 步 | 24–40% → ≤ 5.4% |
+| 海面反射天空，均匀 4 步 → 分段 4 + 4 步 | 91% → ≤ 5.9% |
+| 闪光方向反照率，太阳天顶 30°，风 2 / 7 / 15 m/s | 0.0224 / 0.0230 / 0.0236 |
+| 云反照率，delta-Eddington 对 Monte Carlo（5 组 τ、μ₀） | 最大差 0.020 |
+| 光学厚度反解往返 | 8 位有效数字 |
+| 临边昏暗遮挡，对细网格直接积分 | < 0.01 |
+| 月全食本影中心照度（RGB，相对太阳） | 1.2 × 10⁻⁴、3.0 × 10⁻⁶、2.6 × 10⁻¹⁰ |
+
+##### 默认输出
+
+- 源码：16 种自然材质变体、4 种预览、4 种基础圆盘、顶点着色器、Three 地表片元与顶点、散射壳层和三段共享 GLSL 的 sha256，等于 af893f3（0.47.0）。
+- 像素：SwiftShader 下自然圆盘、带食圆盘、基础圆盘、两种 Canvas、Three 地球和带食的 Three 地球，FNV 哈希等于未改动源码的结果。
+- Canvas 4 种无图圆盘的哈希等于旧源码。
+
+##### 帧开销
+
+`tests/realism/audit-0490.ts`，RTX 5070 Ti（ANGLE D3D11）。圆盘和 Three 为 768 × 768 的 GPU 时间（`EXT_disjoint_timer_query_webgl2`，60 帧中位数），Canvas 为 384 × 384 的 CPU 时间。“+ 大气”是物理光度加 `EARTH_ATMOSPHERE`，其余“+”行在此基础上再加一项。热辐射和月全食不带大气。“全部”为含臭氧表的大气加海面、夜面灯光、云层和食。
+
+| 特性 | 圆盘 GPU ms | Canvas CPU ms | Three GPU ms |
+| --- | --- | --- | --- |
+| 0.47 源码，默认 | 0.033 | 43 | 0.174 |
+| 0.49 源码，默认 | 0.034 | 34 | 0.191 |
+| 物理光度，无大气 | 0.042 | 41 | 0.074 |
+| + 大气 | 0.089 | 121 | 0.189 |
+| + 大气（含臭氧、多次散射表） | 0.114 | 233 | 0.224 |
+| + 海面 | 0.126 | 187 | 0.263 |
+| + 夜面灯光 | 0.092 | 120 | 0.200 |
+| 热辐射（无大气） | 0.047 | 39 | 0.085 |
+| + 云层 | 0.094 | 149 | 0.212 |
+| + 食（临边昏暗） | 0.129 | 161 | 0.255 |
+| 月全食（折射，月球无大气） | 0.041 | 60 | 0.079 |
+| 全部 | 0.239 | 469 | 0.471 |
+
+两版默认场景在同一设备上的像素哈希相同：硬件上圆盘 `f9fae571`、Canvas `8f9e619c`、Three `e662520f`，SwiftShader 上为 `5402b640`、`8f9e619c`、`72a51846`。0.47 与 0.49 默认行的时间差在同机重复测量的波动之内。
+
+物理变体在 D3D11 上首次链接约 10 s，自然材质约 3.5 s，编译期间圆盘画自然材质。SwiftShader 下（768 px）圆盘默认 195 ms、全部 405 ms，Three 默认 568 ms、全部 1049 ms。
+
+##### 限制
+
+- 火星尘埃按灰色处理，画不出天空的黄褐色。
+- 云层是单层平行平面，没有体积阴影和侧面。
+- Three 地球的空气透视仍是 0.28 的均匀 8 步。为保持默认输出不变，没有改；圆盘和 Canvas 用分段积分。
+- Three 材质保留 0.48 的夜面底光 0.2%，长曝光下会盖过月食的红光。
+- 月食折射没有计入高阶散射和臭氧，颜色偏红，缺少本影边缘的青蓝色。
+- 潮汐形体和透镜下，物理大气按球体处理。物理模式下点光源图层被简化。
+- Canvas 对大气逐样本积分，384 px 约 0.2–0.3 s，适合静态图和预览。
+- 测试和审计用的夜光掩膜是合成数据。库不附带地球夜光数据。
+
+#### 投影与测地
+
+本线在投影目录中新增 31 种投影，总数从 74 种增至 105 种，每种都有独立入口、懒加载选项、往返测试和名称表项。测地方面补上椭球上的测量：测地线多边形周长、恒向线、克吕格级数横轴墨卡托与 UTM、七参数赫尔默特基准变换，以及子午线弧长等辅助纬度。新增的畸变工具用于量出任意投影的蒂索指示椭圆，并把面积、角度和尺度畸变做成标量图层。所有结果都用公开算例核对过，包括 GeographicLib、IOGP 第 7-2 号指南和 Snyder 1987。已有投影的代码与构建产物逐字节不变。用法见[投影目录扩充、椭球测量与畸变](../guides/projection-tools.md)。
+
+计时取自 Windows 10、i9-14900KF、Bun 1.4.4，机器同时有其他负载。尺寸为 rolldown 打包后 gzip level 9 的字节数，对照为 0.47.0（af893f3）。
+
+##### 新增投影（31 种）
+
+- 伪圆柱 17 种：瓦格纳 I–III，普特宁什 P2、P3、P3′、P4′、P5、P5′、P6、P6′，韦伦斯基奥尔 I，卡夫赖斯基 V，四次等积，麦克布赖德-托马斯正弦，哈塔诺，温克尔 I。其中 16 种带行函数，在 `src/projections/separable.ts` 中把正向、逆向和逐行计算写成同一套算术，三者按位一致。
+- 圆柱 7 种：霍博-戴尔（37.5°）、特里斯坦·爱德华兹（37.4°）、史密斯等面（37.07°）、巴尔塔萨（50°）、托布勒世界方图（55.65°）、布劳恩、高尔等距。
+- 横轴 2 种：卡西尼、横轴等积圆柱。采用 d3 式横轴写法，世界图的 `unitWidth` 取 2π。
+- 其他 5 种：艾里、尼科洛西、金兹堡 VI、金兹堡 IX、埃克特-格赖芬多夫。
+- 正逆变换的往返误差在 ±85° 纬度、±175° 经度内小于 10⁻⁶°，实测多数在 10⁻¹² 量级。d3-geo-projection 的金兹堡 VI 求逆只精确到 1.3×10⁻⁵°，原因是它的牛顿迭代漏掉了 hφ³ 项的导数；本库用两步牛顿迭代修正（`src/projections/polish.ts`），误差降到 2×10⁻¹³°。
+- 17 种等积投影的面积比在每个半球上恒定，相对变化小于 10⁻⁷；与 1 的偏差来自 PROJ 系数的舍入，例如 P6 为 1.0000011，P6′ 为 0.999989。韦伦斯基奥尔 I 的面积比为 5π/12。
+- P6 和 P6′ 用 `asinh θ` 代替 PROJ 的 `log(θ + √(1+θ²))`，结果奇对称到最后一位。原来的北边界因 log 的抵消误差多出 3×10⁻⁸，现已与南边界一致。
+
+##### 行逆变换 `./projections/row-inverse`
+
+覆盖新增的 24 种圆柱和伪圆柱投影：16 种按位一致，8 种在相机不倾斜时线性插值，误差小于 10⁻⁹°。在 1280×720 的帧铺满地图时，与精确逆变换对比：
+
+| 投影 | 精确 ms | 快速 ms | 加速 |
+| --- | ---: | ---: | ---: |
+| putnins-p2 | 189.5 | 41.6 | 4.6× |
+| putnins-p6 | 360.5 | 104.5 | 3.5× |
+| kavrayskiy-5 | 436.4 | 93.0 | 4.7× |
+| wagner-2 | 280.2 | 73.4 | 3.8× |
+| hatano（相机纬度 0） | 193.6 | 14.2 | 13.6× |
+| hobo-dyer | 112.4 | 32.6 | 3.4× |
+| braun | 116.2 | 34.2 | 3.4× |
+| gall-isographic | 89.3 | 34.0 | 2.6× |
+| winkel-1 | 177.2 | 67.8 | 2.6× |
+
+地图只占视口一部分时（缩放 1.2），地图外的像素仍逐个经过 `invertPoint` 判定，加速只有 1.0 到 1.2 倍。
+
+##### 椭球测量
+
+| 功能 | 入口 | 核对 | 结果 |
+| --- | --- | --- | --- |
+| 测地线多边形周长与有向面积 | `./geodesy`（`geodesicRingMeasure` 等） | GeographicLib 南极洲 18 点算例：16831067.893 m，13662703680020.1 m² | 周长差 < 1 mm，面积差 < 1 m² |
+| 子午线弧长与反解 | `./geodesy/auxiliary` | Karney 测地线沿子午线 | 差 < 10⁻⁶ m；反解差 < 10⁻¹⁴ rad |
+| 恒向线 | `./geodesy/rhumb` | RhumbSolve：JFK 到樟宜 103°34′58.2″，18523563 m；沿该方位 20000 km 到 01°46′36.0″S 116°52′59.7″E | 方位差 < 0.05″，距离差 < 0.5 m；扁率为 0 时与球面函数相对差 < 10⁻¹¹ |
+| 横轴墨卡托、UTM | `./geodesy/transverse-mercator` | Snyder 算例（克拉克 1866）：x 127106.5 m，y 4484124.4 m，k 0.9997989 | 差 < 0.1 m；3900 km 内往返 < 10⁻⁸ m |
+| 地心坐标与赫尔默特变换 | `./geodesy/datum` | IOGP 第 7-2 号指南 EPSG 9602 及 9606/9607 算例 | 地心坐标差 < 1 mm；七参数结果差 < 6 mm；逆变换 < 10⁻⁸ m |
+
+本库不内置任何具体基准的参数。
+
+##### 畸变工具 `./overlays/distortion`
+
+提供 `tissotAt`、`tissotIndicatrices`、`drawTissotIndicatrices`（椭圆或投影小圆）、`distortionGrid`、`distortionLayer`（`ScalarLayer`）和 `distortionSummary`。用墨卡托、等距圆柱、兰伯特等积圆柱和方位等距投影的闭式 h、k、ω 核对，相对误差小于 10⁻⁶。
+
+##### 体积（gzip，字节）
+
+| 入口或导出 | 0.47.0 | 本线 |
+| --- | ---: | ---: |
+| `.`（整个入口） | 15,017 | 16,865 |
+| `.` 的 `projectionNames` | 2,176 | 2,959 |
+| `./projections` | 22,011 | 28,083 |
+| `./projections/catalog` 首屏 | 5,517 | 7,367 |
+| `./geodesy` | 11,680 | 11,914 |
+| `./editor` | 17,870 | 18,054 |
+| 新入口 `row-inverse` / `auxiliary` / `rhumb` / `transverse-mercator` / `datum` / `distortion` | — | 1,512 / 902 / 1,516 / 2,149 / 1,203 / 2,321 |
+
+增量来自 31 个新名称和选项表项。`createProjection`、`invertPoint`、单个投影入口和视域裁剪的体积都没有变化。
+
+##### 已有投影不受影响
+
+0.47.0 与本线的 `dist` 中，全部已有投影入口、`core/projection.js`、视域裁剪和 `terrain/fastInverse` 逐字节相同。不同的只有 ID 与名称表、目录列表、`geodesy.js`、根入口的再导出，以及含 ID 表的地形 worker。`tests/unit/projections.spec.ts` 对已有投影的检查没有改动，全部通过。`tools/perf/proj-0180.ts` 交替运行 3 轮取最小值，两版各行之比在 0.95 到 1.14 之间，代码相同，属于测量噪声。
+
+##### 限制
+
+- 未加入斜轴墨卡托、卡希尔式蝴蝶和半球中断布局：它们的接缝或八面体顶点正好落在地图中心，需要核心支持相机偏移或布局旋转。格林戈尔滕投影未加入，因为 d3 的逆变换只精确到 4×10⁻⁵。
+- 新投影都按球面计算；椭球横轴墨卡托只在 `./geodesy/transverse-mercator` 中提供，不作为地图投影注册。
+- 恒向线不计算恒向线与赤道之间的面积（RhumbSolve 的 S12）。
+
+#### 数据：流式地形与格式解码
+
+这一轮补齐了地形和数据加载的主要缺口。以前读 COG 要装 `geotiff`，没有按屏幕误差选瓦片的流式加载器，网络出错时界面拿不到可显示的状态，空洞填补也不会注明哪些值是插值。现在有十个新入口：流式加载器每帧按屏幕误差选瓦片、按优先级请求、取消过时的加载，内存预算是软上限，可以接 IndexedDB 持久层。COG、quantized-mesh 和 RGB 编码高程有了不依赖外部包的解码器。缺测掩膜和两种填补都会标注插值来源，单位统一换算成米。网络请求带退避重试，状态可以直接接到 React。没有新增必需的运行时依赖。在同一台机器上用合成输入测量，飞行 360 帧时每帧 `update` 的中位数是 0.32–0.37 ms，第 95 百分位是 0.54–0.61 ms。同样的 1024² 窗口，读 Deflate 整型 COG 用 8.1–12.4 ms，geotiff.js 用 12.8–23.0 ms。读 LZW 浮点 COG 用 41–58 ms，geotiff.js 用 141–228 ms。
+
+##### 新入口
+
+| 入口 | 内容 |
+| --- | --- |
+| `./terrain/streaming` | 地理（TMS，2×1 根瓦片）和 Web Mercator 分块；`selectTiles` 按屏幕误差选瓦片，带预算和地平线剔除；`TerrainStreamer` 负责请求、软预算缓存、祖先回退、取消和失败退避 |
+| `./terrain/stream-sources` | `rgbDemTileSource`、`quantizedMeshTileSource`、`cogTileSource`、`tileUrl`、`streamedTileBytes` |
+| `./terrain/missing` | `missingMask`、`fillVoids`（`idw` 或 `laplacian`）、`fillGridVoids`；每次填补都返回 `filled` 掩膜、`label` 和 `provenance` |
+| `./data/cog` | 不依赖 geotiff 的 COG 读取：经典 TIFF 和 BigTIFF、两种字节序、分块与条带、交错与分平面存储；压缩支持无压缩、Deflate、LZW 和 PackBits，预测器支持水平差分和浮点；还会读取 GDAL 的 nodata、scale、offset、单位和 GeoKeys。按窗口合并范围请求并缓存解码后的瓦片 |
+| `./data/quantized-mesh` | Cesium quantized-mesh-1.0 的解码和编码，包括法线、水体掩膜和元数据扩展、gzip、32 位索引；可以栅格化成 `ElevationGrid` |
+| `./data/rgb-dem` | Terrarium、Terrain-RGB（`mapbox`）和 16 位灰度高程。自带 PNG 解码，不经过 canvas，Node 与浏览器结果逐值相同 |
+| `./data/units` | 米、千米、国际英尺（0.3048 m）和美国测量英尺（1200/3937 m），EPSG 9001/9002/9003/9036；`toMetres` 不写回输入 |
+| `./data/network` | `backoffDelay`（全抖动或等抖动）、`NetworkStatus`（兼容 `useSyncExternalStore`）、`watchOnline`、`waitUntilOnline`、`navigationSignal`、`resilientFetch`、`fetchBytesResilient` |
+| `./data/tile-queue` | `TileRequestQueue`：优先级堆、并发上限、相同键合并、`retain` 每帧取消、`abortOn` 导航时中止 |
+| `./data/tile-store` | `TileCache` 软预算 LRU（当前帧固定的瓦片不被驱逐）；`createTilePersistence` 在浏览器里用 IndexedDB，在 Node 和 Bun 里用内存层 |
+
+`./data/verified` 的 `fetchWithRetry` 新增三个可选项：`delayMs` 可以是函数（用于退避）、`onRetry` 报告每次重试、`wait` 替换等待函数。新增导出类型 `FetchRetryEvent`。不传这些选项时行为与之前相同。原有测试和 `fetchWithRetry` 的新测试都通过。
+
+##### 测量
+
+运行 `bun tests/bench/terrain-data-0490.ts`。环境是 Bun 1.4.4、Windows x64，机器上同时有其他任务。输入是合成的平滑地形，不代表任何真实数据集。表中给出第二、三次运行的范围。第一次运行只预热两次，数字偏高，单独列出。
+
+| 测量 | 结果 |
+| --- | --- |
+| Terrarium PNG 256²（154 KiB） | 2.2–3.7 ms，17.8–29.4 Mpx/s（第一次运行 5.2 ms）。分项：inflate 0.7 ms，PNG 去滤波 0.7 ms，RGBA 转高程 0.4 ms |
+| Terrarium PNG 512²（616 KiB） | 6.9–14.4 ms |
+| quantized-mesh 65² 顶点（8192 个三角形，73 KiB） | 解码 0.12–0.26 ms，每秒 3851–8403 块；栅格化成 65² 网格 0.22–0.43 ms |
+| COG Int16 Deflate + 水平差分，1024²，16 块 | 8.1–12.4 ms（84–130 Mpx/s）；geotiff.js 3.0.5 为 12.8–23.0 ms |
+| COG Float32 LZW + 浮点预测器，1024² | 40.9–57.7 ms；geotiff.js 为 141–228 ms |
+| COG Int16 无压缩，1024² | 4.9–8.7 ms；geotiff.js 为 13.4–14.2 ms |
+| IDW 填补，512²，12.9 % 缺测 | 26.6–37.2 ms |
+| 拉普拉斯填补，同一输入 | 91.6–103.4 ms，260 次迭代 |
+
+流式加载的单帧开销：相机从 200 km 高度降到 3 km，经纬度各移动几度，共 360 帧，帧间隔 16 ms。视口高 1080 px，Web Mercator 分块，最深 14 级，内存预算 64 MiB。请求延迟为 5–40 ms 的随机值。解码的是真实的 256² Terrarium PNG。
+
+| 指标 | 第 50 百分位 | 第 95 百分位 | 最大值 |
+| --- | --- | --- | --- |
+| `update` 总耗时 | 0.32–0.37 ms | 0.54–0.61 ms | 2.2–3.0 ms |
+| 其中只算选瓦片 | 0.08–0.10 ms | 0.12–0.14 ms | 0.24–0.41 ms |
+| 16 ms 定时器的延迟（主线程被占用） | 0.8 ms | 1.8–2.0 ms | 3.3–4.2 ms（第一次运行为 27.7 ms） |
+
+平均每帧想要 75 块瓦片，共解码 442 块，平均每块耗时 2.8–2.9 ms（包含异步等待）。视角移开后取消了 35 次加载，驱逐 186 块瓦片，缓存停在 63.8 MiB。360 帧中有 195 帧完整显示。
+
+##### 正确性
+
+- 7 个合成样例都提交在 `tests/fixtures/terrain-formats/`，每个都小于 2 KiB。`generate.ts` 用独立实现的 TIFF、BigTIFF、PNG 和 quantized-mesh 写出器生成样例，不调用被测的解码器，重新生成的字节完全相同。COG 样例覆盖 Deflate、水平差分和概览层，大端序、LZW、浮点预测器和 PixelIsPoint，以及 BigTIFF、分平面存储和 PackBits。
+- 两个小端序样例与 geotiff.js 逐样本一致。geotiff.js 读大端序文件的浮点预测器数据时会读错：它的预测器输出主机字节序，却按文件字节序读取。本库按 libtiff 的 fpAcc 读取，这个样例与它的定义逐值比对。
+- `encodeQuantizedMesh` 重新编码样例，结果与样例逐字节相同。
+- 浏览器测试（Chromium）：IndexedDB 中的瓦片在新建持久层对象后仍能读到，第二个流式加载器完全从 IndexedDB 读取，不发网络请求。本库的 PNG 解码与浏览器关闭颜色管理后的 canvas 解码逐值相同。`pagehide` 会中止导航信号。
+- 拉普拉斯填补后平面仍是平面，误差小于 0.01 m。IDW 填补后常数仍是常数，结果不超出空洞边缘的取值范围。两种填补都不修改输入，输入按字节比对。
+
+##### 修正与取舍
+
+- 写这一轮时发现，`PersistentByteStore.schedule` 默认最多排队 4 个写入，流式突发时大部分瓦片没有写进持久层。瓦片持久层现在默认最多排队 4096 块或 32 MiB。不同命名空间的记录默认保留，只有一个瓦片集独占数据库时才需要打开 `dropOtherNamespaces`。
+- `TileCache` 的预算是软上限。刚写入的瓦片在它自己的 `set` 中不会被驱逐，到下一帧的 `pin` 再决定去留。当前视图需要的瓦片可以超出预算，`overBudgetBytes` 会报告超出量。
+- `TerrainStreamer` 每帧先收集所有请求，再按优先级从高到低发出，粗层优先，同层内屏幕误差大的优先。已经在队列里的瓦片只调整优先级，不会累积调用方。
+
+##### 限制与后续
+
+- 解码在主线程进行。单块 256² Terrarium PNG 约 2–3 ms，一帧内到达几块就会占掉几毫秒。下一步是提供 Worker 解码的数据源包装。
+- COG 只读与天体经纬度一致的地理坐标系，不做重投影。JPEG、ZSTD、LERC 和 WebP 压缩要通过 `decompress` 钩子接入，或改用 `./data/geotiff`。
+- PNG 解码不支持 Adam7 隔行扫描和低于 8 位的位深，遇到时会抛出 `PngError`。
+- 默认几何误差采用 Cesium 高度图地形的经验系数 0.25。quantized-mesh 数据集如果自带每层几何误差，应通过 `geometricError` 传入。
+- 地平线剔除只检查瓦片在经纬度上离相机最近的那一点，以最低起伏的球面作遮挡体，第 0 层不剔除。对靠近两极的大瓦片，这只是近似。
+- `PersistentByteStore` 每次写入一个事务。突发写入较多时，可以考虑在这里批量写入。
+- `./data/image-window` 里还有一份私有的 canvas 解码函数，可以和 `./data/rgb-dem` 合并，这一轮没有改动。
+
+#### 编辑与世界包
+
+本版给内容包和世界工程补上了成套的编辑工具：编辑写成数据，可以撤销、重做、分组、存档和重放。两个版本之间可以求差异，三个版本之间可以合并，冲突精确到条目和字段。区域的切分、合并和改边保持共享边不断开，每一步都用现有的拓扑检查核对。实体、事件、关系和区域可以逐字段记录来源、日期和可信度。时间线支持自拟历法（自定月份、闰日规则、纪元和星期），可以按历法单位查询范围。旧的包读入后与以前完全相同，新字段都是可选的，界面默认不显示出处。新增三个入口：`./editor/model`、`./content/pack-diff` 和 `./content/timeline`；命令行工具是 `tools/packs/diff.ts`。
+
+计时取自 Windows 10、i9-14900KF 的同一台机器，Bun 1.4.4，测试时机器上还有其他任务在跑。每项预热一次后测 7 次，取中位数。
+
+- **统一编辑模型**（[说明](../guides/world.md#editor-model)，入口 `./editor/model`）：`EditOp` 是 set、insert、remove 和 move 四种文档编辑及其分组。每个编辑记下被替换的值，逆操作是精确的。`EditSession` 提供撤销和重做（默认上限 200 步）、可嵌套的 `begin`/`commit`/`cancel` 与 `transaction`、按键合并连续编辑（`coalesce`，用于拖动）、`accept` 拒绝钩子和订阅。编辑按写时复制应用，未改动的部分沿用原对象。
+  - 构造函数覆盖区域（`addRegion`、`setRegionGeometry`）、线（`addLine`、`setLineCoordinates`）、点（`addPoint`、`movePoint`）、名称（`setLabel`，可指向实体、事件、区域、图层或地点）、关系（`addRelation`、`setRelation`）、时间线条目（`addTimelineEntry`、`setTime`）和归属。`editKindOf` 按路径说明一个编辑属于哪一类。
+  - 日志 `orbcraft.edit-journal/v1` 记录每一步和撤销、重做。`serializeEditJournal` 把 `-0`、`NaN`、`±Infinity` 和类型化数组写成带标签的对象，外形相似的普通对象会转义。测试用 2,000 个随机双精度数（含次正规数和 `2^53+2`）逐位读回。`replayPackJournal` 在同一个起点上重放日志，得到相同的包和撤销栈。
+- **差异与三方合并**（[说明](../guides/content.md#content-pack-diff)，入口 `./content/pack-diff`）：`diffContentPacks` 给出最少的编辑和按条目、字段整理的报告。实体按 `ref` 对应，其他集合按 `id`，区域图层里的区域、迁徙的各段和谱系树的节点也按 `id`。重新排序按最长递增子序列算出最少的移动，不写成删了再加。`mergeContentPacks3` 逐字段合并，冲突分四类：双方都改、一方删一方改、双方新增同 id 但内容不同、顺序冲突。`prefer` 可取 `ours`（默认）、`theirs`、`base` 或 `provenance`（可信度高者优先，其次日期较新者），`resolve` 钩子可逐个裁决，`generatedAt` 不算冲突。通用的 `diffDocuments` 和 `mergeDocuments` 对任意 JSON 文档可用。`./worlds` 新增 `diffWorldProjects` 和 `mergeWorldProjects3`，世界工程的图层和要素按 `id` 对应，地形网格整体比较。
+  - 命令行：`bun tools/packs/diff.ts a.json b.json` 列出差异；`--base base.json ours.json theirs.json --out merged.json` 合并，并报告合并后新出现的校验问题。工具自动识别内容包和世界工程。退出码 0 表示无差异或干净合并，1 表示有差异、冲突或新问题，2 表示错误。没有 `--force` 时不覆盖已有文件。
+  - 1 万个实体的合成包（36,348 条声明、8,000 条关系、2,000 个事件，规范 JSON 13.9 MB，`bun tools/packs/bench-diff.ts`）：
+
+    | 操作 | 中位数 ms | 最快 ms | 结果 |
+    | --- | ---: | ---: | --- |
+    | `JSON.parse` 整个包（对照） | 78.6 | 63.0 | 10,000 个实体 |
+    | `serializeContentPack`（对照） | 108.4 | 86.9 | 13,898,650 字符 |
+    | 差异：内容相同、分别解析 | 117.5 | 90.7 | 0 个编辑 |
+    | 差异：200 处随机改动、分别解析 | 116.3 | 92.2 | 188 个编辑 |
+    | 差异：同一会话的 200 次编辑（共享未改部分） | 4.2 | 2.7 | 228 个编辑 |
+    | 应用差异（逐条核对旧值） | 25.9 | 15.9 | 10,008 个实体 |
+    | 三方合并：双方各 200 处随机改动、分别解析 | 156.2 | 117.1 | 1 个冲突 |
+    | 三方合并：双方各 200 次会话编辑 | 8.8 | 8.2 | 0 个冲突 |
+    | 三方合并：双方都没改、分别解析 | 150.2 | 137.1 | 0 个冲突 |
+
+    分别解析的两份包，差异和合并的耗时与解析一遍相当，因为要逐值比较整个文档。由编辑会话得到的版本共享未改动的对象，相同引用直接跳过，差异约快 28 倍，合并约快 18 倍。正确性在测试里核对：1 万实体的包上，差异应用后与目标逐字节相同，合并结果包含对方所有未冲突的新增条目；300 实体的包上用 12 组随机改动核对差异的应用与逆操作。
+- **保持拓扑的区域编辑**（[说明](../guides/world.md#editor-model)）：`splitPackRegion`、`mergePackRegions` 和 `reshapePackBorder` 在平面和球面上都可用。切线和改边的端点可用 `snap` 吸附到已有顶点或边上，球面上沿大圆弧吸附。共享边只改一次，两侧使用同一串顶点。邻居只共享改动段的一部分时拒绝，并提示先改到交汇点。编辑前后各跑一次 `checkRegionTopology`，`problems` 只列编辑新增的问题；`policy: 'refuse'` 时抛出 `RegionEditError`。声明了 `adjacency` 的图层同步更新邻接表。合并区域时，被并入区域的归属和子区域改指向保留的区域。环的绕向与输入相同（两种绕向、平面和球面都有测试）。`./editor` 新增底层的 `reshapeBorder` 和 `snapPosition`。
+- **字段出处**（[说明](../guides/content.md#content)）：实体、事件、关系、区域图层和区域新增可选的 `provenance`：`source`、`date`（ISO 8601 的年、年月或日期）、`confidence`（`contested`/`low`/`medium`/`high`）、`by` 和 `note`，`fields` 按点分路径为单个字段另记。`provenanceOf` 取最长前缀匹配的那条，`stampProvenance` 和编辑模型的 `withProvenance` 写入出处。`validateContentPack` 会报告未知来源、日期格式错误、未知可信度以及指向不存在字段的出处。界面：`RelationList` 的 `showProvenance` 和 `Datings` 的 `provenanceOf` 打开出处说明（新组件 `ProvenanceNote`，类名 `oc-provenance`），默认不打开，输出与 0.47 相同。
+- **历法与时间线**（[说明](../guides/content.md#content-timeline)，入口 `./content/timeline`）：`createCalendarRegistry` 自带格里历（中英文名，中文模板 `{era}{year}年{slot}{day}日`），可以登记自定义历法，也可用 `registerKind` 接入新的历法类型。`days` 类型基于 `./content/days`，支持自定月份、闰日（按周期叠加例外）、前后计数的纪元和每月重置的星期。格式化与解析按语言使用名称和模板，解析会核对星期。`createTimeline` 和 `packTimeline` 支持按轴值或历法单位（纪元、年、月、日）查询，模式有 `overlap`、`within`、`starts` 和 `ends`，可按时间排序。历法范围按整日计算，不含 `to` 之后那天的开始；轴范围两端都包含。测试用一部原创历法覆盖了以下边界：平年和闰年的闰节日（每 4 年一次，逢 100 年不闰）、305 天和 304 天的年、纪元交界、公元前、开放的纪元、结束早于开始的空范围、无天数的单位、无穷端点，以及与格里历的互换。
+
+兼容性：包格式仍是 `orbcraft.content/v1`，新增字段都是可选的。没有出处的包序列化结果与以前逐字节相同，校验结果也相同（有测试）。`./content`、`./editor`、`./worlds` 和 `./react/content` 只新增导出。测试新增 7 个文件、77 个用例。
+
+已知限制：
+
+- 合并按字段进行，不合并同一字符串内部的文字改动，也不合并几何内部的坐标。两边都改了同一区域的边界时，报告为一个冲突，不做几何合并。
+- 合并之后，一方删除的字段可能仍被另一方的字段出处引用。这时 `validateContentPack` 会报告这条出处，需要手工处理。命令行把它列为合并新增的问题。
+- 改边要求邻居共享整段边界。只共享一部分时，需要分几次改，每次改到交汇点为止。
+- 时间线把历法换算到登记表轴历法的年数上（默认格里历，1950 年为 0）。自定义历法的条目需要用 `registry.dayToAxis` 换到这条轴上，不能直接用该历法自己的 `dayToAxis`。
+- 基准是合成数据。真实世界包的字段更深、几何更大，分别解析时比较的耗时会随 JSON 体积增长。
+
+#### 界面：共享组件与无障碍
+
+这一轮先只读检索了 28 个站点的源码，统计它们各自重写过哪些界面件。面包屑有 6 个站点写了 9 份，标签页 6 份，时间滑块 4 处，分享和复制 5 处，快捷键 6 处，对话框与焦点陷阱 6 处，手机菜单和 “更多” 折叠 8 处。键盘和读屏行为各不相同，没有一个站点有明暗切换。0.49 把其中与作品无关的 10 个组件收进库里，外观全部取自 `--oc-*` 令牌。新入口 `./react/a11y` 提供焦点、快捷键、减少动态、播报，以及一套不依赖 axe-core 的 21 条 WCAG 2.2 AA 规则。站点工具包据此新增对比度和键盘冒烟检查。随后用这些检查读取 27 个已构建站点：22 个首页在明暗、桌面和手机四种组合下没有违例，其余 5 个的问题列在下文。默认输出不变，新行为都要显式引入。
+
+完整的页面组合见[站点外壳](../guides/site-shell.md)。
+
+##### 新增
+
+| 入口 | 名称 | 说明 |
+| --- | --- | --- |
+| `./react/a11y`（新） | `useFocusTrap`、`trapTabKey`、`focusableElements` | 焦点留在面板里，关闭后归还 |
+|  | `rovingIndex`、`moveFocusByKey` | 方向键、Home、End，支持从右到左 |
+|  | `useHotkeys`、`matchHotkey`、`parseHotkey`、`formatHotkey`、`isTypingTarget` | `/`、`mod+k` 等；输入框内和输入法组字（`isComposing`、keyCode 229）时不触发 |
+|  | `usePrefersReducedMotion`、`useMediaQuery`、`matchesMedia` | 服务端渲染给定默认值 |
+|  | `announce`、`VisuallyHidden` | 页面唯一的 `status` / `alert` 播报区 |
+|  | `auditA11y`、`a11yAuditSource`、`A11Y_RULES`、`contrastRatio`、`parseColor`、`compositeColor`、`relativeLuminance` | 21 条规则；颜色按 WCAG 2.2 的相对亮度计算 |
+| `./react/ui` | `Tabs`、`SegmentedControl`、`Disclosure`、`Dialog` | ARIA 标签页、单选组、展开块、原生 `<dialog>` 模态 |
+| `./react/shell` | `Breadcrumbs`、`NavMenu`、`ThemeToggle`、`useTheme`、`applyTheme`、`themeScript`、`ShareButton`、`shareLink`、`KeyboardShortcuts` | `SiteShell` 新增可选 `menu`、`keepSearch` |
+| `./react/map-ui` | `TimeSlider` | 年代滑块，前后一步、播放、刻度 |
+| `./site` | `a11yCheck`、`contrastCheck`、`keyboardCheck`、`auditPage`；`SMOKE_CHECKS.a11y` / `contrast` / `keyboard` | 冒烟检查，按配色各跑一遍 |
+| `styles/kit.css`（新） | 上述组件的外观 | `oc.components` 层；44 px 触控目标、安全区、减少动态、强制颜色、打印 |
+| `styles/tokens.css` 与 5 个预设 | `--oc-line-strong` | 输入框边框，对比度 ≥ 3:1 |
+
+##### 已有组件的修正
+
+| 组件 | 以前 | 现在 |
+| --- | --- | --- |
+| `Legend` | 有标题的图例是一个没有名称的 `group` | 由标题 `aria-labelledby` 命名 |
+| `MapCard`、`Drawer` | 没有标题时没有名称 | 新增 `label`，作 `aria-label` |
+| `MapToolbar` | 方向键在从右到左排版里不反向；没有焦点时按 “上一个” 的序号有误 | 与 `Tabs` 共用 `moveFocusByKey` |
+| `Drawer` | 自带一份 Tab 循环 | 与 `Dialog`、`NavMenu` 共用 `trapTabKey` |
+| `SearchBox`、`ProjectionSelect` 边框 | `--oc-line`，12 套颜色中 1.75–2.8:1，未达 1.4.11 | `--oc-line-strong`，在底色和面板色上 3.1–3.9:1 |
+| `useLanguage` | 自带本地保存逻辑 | 与 `useTheme` 共用 `useKeptChoice`，行为不变 |
+
+令牌对比度由 `tests/unit/a11y-tokens-0490.spec.ts` 检查。范围是 `tokens.css` 与 5 个预设的浅色和深色，共 12 套。正文、次要文字、强调色、危险、警告、示意、未核实这几类文字在各自底色上要达到 4.5:1。成功色、焦点环和 `--oc-line-strong` 要达到 3:1。
+
+##### 测量
+
+**体积**：rolldown 压缩并摇树，依赖外置，命令是 `bun tests/perf/ui-sizes-0490.ts`。
+
+| 引入 | 字节 | gzip |
+| --- | ---: | ---: |
+| `Tabs` | 2003 | 1031 |
+| `SegmentedControl` | 1658 | 874 |
+| `Disclosure` | 747 | 434 |
+| `Dialog` | 2701 | 1207 |
+| `Breadcrumbs` | 1891 | 924 |
+| `ThemeToggle` + `useTheme` | 2771 | 1203 |
+| `themeScript` | 235 | 198 |
+| `ShareButton` | 2838 | 1385 |
+| `KeyboardShortcuts` | 6024 | 2539 |
+| `NavMenu` | 5333 | 2206 |
+| `TimeSlider` | 2373 | 1021 |
+| `useFocusTrap` | 1490 | 748 |
+| `moveFocusByKey` + `rovingIndex` | 1112 | 616 |
+| `useHotkeys` | 2071 | 1049 |
+| `usePrefersReducedMotion` | 509 | 294 |
+| `announce` + `VisuallyHidden` | 954 | 551 |
+| `contrastRatio` | 1654 | 847 |
+| `auditA11y`（开发用） | 16799 | 6125 |
+| `a11yAuditSource`（开发用） | 16906 | 6186 |
+| `./site` 三个检查（Node） | 20425 | 7577 |
+| 整套外壳（10 个名称） | 21777 | 7604 |
+| 对照：`SiteShell` | 3330 | 1471 |
+| 对照：`Legend` | 1452 | 752 |
+
+| 样式表 | 字节 | gzip |
+| --- | ---: | ---: |
+| `kit.css`（新） | 16116 | 3695 |
+| `ui.css` | 21900 | 4464 |
+| `tokens.css` | 5663 | 2045 |
+
+`tests/unit/shaking-0490-ui.spec.ts` 检查组件之间互不携带代码。0.27 的外壳、搜索框和地图控件也不含新组件。
+
+**站点首页审查**：只读，从本地 `dist` 提供，外部请求全部拦截。命令是 `bun tests/perf/site-a11y-0490.ts D:/repo`，日期 2026-12-20，Chromium。
+
+| 站点 | 桌面浅 | 桌面深 | 手机浅 | 手机深 | 键盘 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| arda、azeroth、ochre、open-worlds、orions-arm、paradox、sagan4、serina、snaiad、stellaris、traveller（11 个） | 0 | 0 | 0 | 0 | 无问题 |
+| continent、dune、glorantha、lands-between、megacity、nirn、rune-world、teyvat、toril、westeros（10 个） | 0 | 0 | 0 | 0 | 地图画布聚焦时没有轮廓 |
+| scp | 0 | 0 | 0 | 0 | 地图容器聚焦时没有轮廓 |
+| hyborian | 3 | 1 | 4 | 2 | 无问题 |
+| lovecraft | 1 | 0 | 1 | 0 | 无问题 |
+| warhammer | 2 | 2 | 0 | 0 | 无问题 |
+| homo | ≥200 | ≥200 | ≥200 | ≥200 | 第一站是地图画布 |
+| solar | 2 | 2 | 1 | 1 | 第一站是首次引导的关闭按钮 |
+
+evo 没有本地构建，未测。各站点的具体问题与修法：
+
+- hyborian `src/style.css:1`、lovecraft 同一行：设了 `--oc-surface`，没设 `--oc-raised`。浅色下跳转链接显示为青色字配白底，对比度 1.99:1 和 1.91:1。
+- hyborian：页面里有两个 `main`，`#main > main.map-page`；图例标签 `.oc-placement-label` 对比度 2.77:1；手机上 “更多” 按钮 22 px 高。
+- warhammer：时间段标题旁的文字链接和页脚链接只有 18–20 px 高，彼此又挨得近。
+- homo：时间轴的区段按钮 `.time-range` 只有 5 px 高。
+- solar：场景库的文件输入框是视觉隐藏的，没有名称。
+- 11 个站点的 `src/style.css` 写了 `.map-host canvas { outline: none }`，例如 continent `src/style.css:32`。应改为 `:focus-visible` 时画 `--oc-focus` 轮廓。
+
+审查过程中修正了检查本身的两处误报。一是视觉隐藏的 1 px 输入框不算指针目标。二是键盘检查原先按路径和文字区分各站，同一列表里的几个勾选框看起来像同一个元素，现在按元素本身区分。
+
+##### 可替换的站点代码
+
+| 组件 | 站点代码 |
+| --- | --- |
+| `Breadcrumbs` | continent `src/pages/EntryPage.tsx:44`、megacity `src/pages/EntryPage.tsx:47`、toril `src/pages/EntryPage.tsx:47`、ochre `src/pages/EntryPage.tsx:26`、open-worlds `src/app/pages/EntryPage.tsx:50`、`src/app/pages/TimelinePage.tsx:25`、`src/map/MapPage.tsx:239`、traveller `src/Pages.tsx:106`、`:279` |
+| `SegmentedControl` | glorantha `src/pages/MapPage.tsx:330`、`src/pages/PlanesPage.tsx:92`、lands-between `src/pages/MapPage.tsx:352`、warhammer `src/app/ChroniclePage.tsx:76` |
+| `Tabs` | orions-arm `src/App.tsx:129`、solar `src/features/body-inspector/BodyInspector.tsx:217` |
+| `TimeSlider` | arda `src/ui.tsx:85-91`、`src/map/MapPage.tsx:216`、stellaris `src/GalaxyExplorer.tsx:141-145`、solar `src/features/about/CometUncertaintyEvidence.tsx:49` |
+| `ShareButton` / `shareLink` | evo `src/components/explorer/ExplorerWorkspace.tsx:374-384`、`src/components/catalog/StoryStudio.tsx:96`、`:181`、solar `src/lib/platform.ts:15-17`、`src/app/PreviewAvailability.tsx:46` |
+| `useHotkeys` / `KeyboardShortcuts` | evo `src/components/search/GlobalSearch.tsx:150-160`、`src/components/layout/AppLayout.tsx:21-24`、homo `src/App.tsx:156`、solar `src/app/AppShell.tsx:140-152`、`src/features/home/FirstRunGuide.tsx:37` |
+| `Dialog` / `useFocusTrap` | evo `src/components/search/GlobalSearch.tsx:244`、`src/components/tree/WikipediaWindow.tsx:140`、solar `src/app/CommandPalette.tsx:35-50`、`:91`、`src/app/PreviewAvailability.tsx:24`、`src/features/home/FirstRunGuide.tsx:50` |
+| `NavMenu` | homo `src/App.tsx:230`、solar `src/app/AppShell.tsx:192`、evo `src/components/explorer/ExplorerWorkspace.tsx:573-578` |
+| `Disclosure` | homo `src/App.tsx:234-235`、hyborian `src/map/MapPage.tsx:345`、lovecraft `src/map/MapPage.tsx:454`、solar `src/features/explorer/ExplorerWorkspace.tsx:633`、stellaris `src/Article.tsx:69` |
+| `SearchBox`（0.27 已有） | arda `src/pages/LibraryPage.tsx:72`、azeroth `src/main.tsx:84`、`:175`、hyborian `src/pages/SearchPage.tsx:33`、lovecraft `src/pages/SearchPage.tsx:32`、ochre `src/pages/SearchPage.tsx:48`、open-worlds `src/map/MapPage.tsx:241`、paradox `src/pages/MapPage.tsx:109`、sagan4 `src/map/MapView.tsx:199`、scp `src/pages/ListPage.tsx:35`、`src/pages/MapPage.tsx:254`、stellaris `src/GalaxyExplorer.tsx:174`、`src/main.tsx:185`、warhammer `src/app/shared.tsx:86`、evo `src/components/extinctions/LedgerControls.tsx:52` |
+| `Legend`（0.27 已有） | dune `src/pages/ImperiumPage.tsx:51`、ochre `src/map/MapPage.tsx:408`、orions-arm `src/App.tsx:223`、scp `src/pages/MapPage.tsx:231`、paradox `src/pages/MapPage.tsx:130`、serina `src/App.tsx:262`、stellaris `src/GalaxyExplorer.tsx:168`、`src/Chronicle.tsx:42`、solar `src/features/element-space/ElementSpaceWorkspace.tsx:267` |
+| `LayerToggles`（0.27 已有） | megacity `src/pages/MapPage.tsx:300`、ochre `src/map/MapPage.tsx:379`、homo `src/App.tsx:235-238` |
+
+##### 验证
+
+- `tests/browser/ui-0490.spec.ts` 共 13 项，在 Chromium 下通过：
+  - 整页在明暗、桌面和手机下审查为 0 违例，手机上库控件不小于 44 px；4 个预设的对比度达标。
+  - 键盘从跳转链接开始能走到每个控件，且都有可见焦点。
+  - 交互逐一覆盖：标签页、分段选择、对话框（焦点循环、Escape 关闭、焦点归还、点背景关闭）、快捷键（`/`、Ctrl+K、输入时不触发、`?` 打开列表、`t` 切换并保存）、手机菜单、分享（复制和被拒后的手动框）、时间滑块（键盘、按钮、播放到头停下）、减少动态。
+  - 0.27 的外壳页和地图页审查为 0 违例。
+  - 规则自检：故意写错的 15 类标记都能报出。
+- 单元测试：`a11y-0490`（16 项）、`a11y-tokens-0490`、`shaking-0490-ui`（3 项）；`styles-0270` 的覆盖扩展到 `kit.css`。
+- 原有的 `ui-0270`、`shell-028`、`themes`、`styles` 浏览器测试共 40 项仍然通过。
+
+##### 限制
+
+- 只测了 Chromium，没有测 Firefox、Safari 和真实读屏软件。
+- 对比度遇到背景图、画布和半透明浮层时记为无法判定。
+- 站点审查只看了首页。
+- 各站点替换成库组件要由站点自己安排，本轮没有改动任何站点。
+
+#### 生产管线与无头代理
+
+本版把图、视频、印刷品、三维模型和无头代理连成一条可复现的生产管线。一份 `orbcraft-run/1` 配方能从同一颗行星生成静帧、帧序列和 MP4、300 dpi 海报和分块、标注保留为文字的 SVG 与 PDF 地图、带位移贴图的 glTF，以及模拟快照。库函数 `runProduction`、命令 `orbcraft-agent run` 和 MCP 工具 `orbcraft_run` 用同一种配方。每次运行写出 `run.json`，记录配方哈希、每个输出的输入哈希和每个文件的 SHA-256。实测中同一配方运行两次，226 个文件、55,048,534 字节的 `outputHash` 都是 `6b68279d61f82fbd…`，其中包括 x264 编码的 MP4。改动镜头第二段后，带复用的增量运行用 2.23 秒，从头运行用 7.66 秒，两者的 `outputHash` 相同。镜头有四种段（停留、环绕、飞越、跟随星体），可加缓动。库不打包 FFmpeg：本机有 FFmpeg 就合成视频，没有时帧序列照常写出，索引里留着可以照抄执行的命令行；浏览器里用 WebCodecs 编码。
+
+计时取自 2026-12-20，Windows 10、i9-14900KF、Bun 1.4.4、FFmpeg 8.0 gyan.dev full build，均为单次实测，用 `rtk proxy bun tools/perf/production-0490.ts --font cjk=C:/Windows/Fonts/msyh.ttc` 复现。默认行为不变，新功能都要显式选用。
+
+- **镜头轨道**（`./production`，[指南](../guides/production-pipeline.md#镜头轨道)）：`recipe.rig = {start, segments}`，段为 `hold`、`orbit`、`fly-to`、`follow`。缓动七种。`fly-to` 沿大圆插值，`arc` 控制中途拉远的幅度，思路取自 van Wijk 与 Nuij（2003）的平滑缩放平移；对跖点经四分之一圈的中途点过渡。`follow` 跟随圆轨道星下点，用 Vallado《Fundamentals of Astrodynamics》中的二体关系，并扣除行星自转，也可跟随给定的采样轨迹。`rigShot` 是纯函数，测得 1/240 秒步长下全程没有跳变；1 个和 4 个渲染线程输出的帧逐字节相同。`rig` 与 `path` 互斥；省略 `seconds` 时片长等于轨道总长，最多 300 秒。
+- **帧序列与 FFmpeg**（`./production/sequence`）：`writeSequence` 写 `frames/00000.png…` 和 `sequence.json`，每帧带输入哈希。可从旧序列逐帧复用，复用前先校验 SHA-256。`ffmpeg: 'auto' | 'never' | 'require'`。合成参数带 `-fflags +bitexact -flags:v +bitexact -map_metadata -1`，同一 FFmpeg 版本下 MP4 字节可复现。640 × 360、96 帧、8 线程：渲染并合成用 760 毫秒，帧共 13.8 MB，MP4 为 300 KB（467 毫秒）。
+- **浏览器视频**（`./production/recipe-video`）：`encodeRecipeVideo` 把与无头路径相同的 CPU 帧画进画布，再交给 WebCodecs：H.264 封装为 MP4，VP9 或 AV1 封装为 WebM。单元测试用替身编码器核对了每一帧的像素摘要，没有在真实浏览器里实测。
+- **海报与分块**（`./production/poster`、`./production/print`）：按纸张（A0–A5、letter、tabloid）、毫米尺寸、DPI（36–2400）和出血排版，投影栅格逐行精确反算，并叠加 Horn（1981）晕渲。PNG 按 256 行一带流式写出，zlib 输入固定 256 KiB 一块，IDAT 固定 1 MiB 一段，带高为 37 行和 256 行时文件逐字节相同。实测（basalt，横向）：
+
+  | 纸张 | 像素 | 耗时 | 大小 |
+  | --- | --- | ---: | ---: |
+  | A4 150 dpi | 1754 × 1240 | 196 毫秒 | 1.12 MB |
+  | A3 300 dpi | 4961 × 3508 | 1.33 秒 | 4.86 MB |
+  | A2 300 dpi | 7016 × 4961 | 2.58 秒 | 8.25 MB |
+  | A1 300 dpi | 9933 × 7016 | 5.04 秒 | 13.9 MB |
+
+  每个分块有自己的输入哈希和 `tiles.json` 记录，改视角后只重写受影响的分块。小幅面在默认缩放下限以外改用放大的投影视口，不再把投影钳到最小缩放。
+- **印刷安全色**：`colour: 'print-safe'` 在 CIELAB 里对彩度做软拐点压缩（55 开始，85 封顶），并把黑点抬到 L\*=10，纸白保持纯白；PNG 嵌入自建的 ICC v2 sRGB 配置，PDF 带 sRGB OutputIntent。这是作者设置，不是按印刷机特性做的转换。
+- **SVG 与 PDF 地图**（`./production/print`）：`mapDocument` 组装海陆、晕渲、经纬网、海岸线、路线、地点、标注和标题，同一几何下未变的图层留在缓存里，移动一个地点只重建地点和标注两层。SVG 按 `<g id>` 分层，标注用 `<text>`。PDF 1.7 默认用 Helvetica（WinAnsi）；传入 TrueType 字体（ttf，或 ttc 中的一个字面）时嵌入子集，用 Identity-H 编码并附 ToUnicode。实测 PyMuPDF 抽出的文字是 “北港 Nordhavn”。标注光晕标为 `/Artifact`。A4、256 段：SVG 339 毫秒、1.71 MB；print-safe PDF 嵌入微软雅黑子集，849 毫秒、1.29 MB。PDF 不写日期和文件 ID，两次输出逐字节相同。
+- **glTF 位移**（`./production/gltf-displacement`）：带基色、法线、ORM 和 16 位高度贴图。`mesh` 模式按高程位移顶点，`texture` 模式顶点留在参考球面（实测半径相对误差小于 1e-6），映射写在 `materials[0].extras.displacement`（偏移、比例、缺测码 0、低于海面截断）。glTF 还没有通过的位移扩展，所以只能用 extras。256 段 texture 模式为 44 毫秒、2.55 MB。
+- **模拟快照**（`./production/snapshot`）：`snapshotGlb` 用二十面细分球表示天体，粒子写成 POINTS，轨迹写成 LINE_STRIP，用 `KHR_materials_unlit`。坐标重定原点后再除以 `unitM`，+Z 向上换成 glTF 的 +Y 向上。时间、参考系和数据类别写在 `extras`。`gravitySnapshot` 用 CODATA 2018 的 G 把 G m 换算成质量；`orbitalSnapshot` 用于碰撞模拟器的状态。
+- **批量运行**（`./production/run`）：变体或参数扫描（最多 256 个）× 输出（最多 32 个）。字体只按宿主注册的名称引用。每个输出的输入哈希只包含真正影响它的字段：海报、地图和模型不受镜头影响，快照不受场景影响。复用前先校验 SHA-256；帧和分块逐个复用，MP4 在帧变化时重新编码。运行用排他方式新建文件夹，失败时删除整个文件夹，`run.json` 最后写入。
+- **无头代理**：新增第五个操作 `run`，对应 CLI `run recipe.json` 和 `--name`、`--reuse`、`--font 名称=路径`，MCP 工具为 `orbcraft_run`，`inspect` 新增 `run` 专题。省略 `scene` 时用会话当前的行星。会话里第二次运行默认复用上一次的结果。`eval` 和 `patch` 接受 `camera: 'rig'` 与 `rig`。`run` 的说明直接写在 `spec` 里，冷启动发现时仍不载入生产模块（构建包测试确认）。
+- **新子路径**：`./production/run`、`./production/sequence`、`./production/poster`、`./production/print`、`./production/snapshot`、`./production/gltf-displacement`、`./production/recipe-video`。其中 `./production/print` 不依赖 Node 内置模块，可以在浏览器中使用。
+
+**限制**：PDF 只嵌入 TrueType 轮廓，CFF 或 OTF 字体会报错。MuPDF 会把光晕里的文字也抽出来，可以用 `halos:false` 关掉光晕。印刷安全色不能代替印厂的 ICC 转换。glTF 位移映射在 extras 里，各引擎要自己读取；16 位高度 PNG 的读取支持因引擎而异。Blender、Unreal 和 Unity 均未导入这些新文件。WebCodecs 路径只用替身编码器测过。FFmpeg 版本或字体文件不同时，相关文件的哈希会变，`run.json` 会照实记录。
+
 ### 0.48.0
 
 本版延续 0.47 的体积扫描与按项剖析，处理了扫描与剖析找出的问题。用 rolldown 对全部 2,659 个导出逐一打包后，又找出一批轻导入在模块加载时执行的代码，包括冻结的常量表、着色器文本、预先建好的注册表和插值投影的分瓣表。这些代码都改成了纯调用或首次使用时再建，`./production` 的 `paletteStops` 从 1.3 kB 降到 84 B。扩展点指南列出的每个进程内注册表现在都能撤销：注册函数返回撤销函数，或者有对应的 `unregister…`，每个扩展点都有测试。剖析榜上库代码的前两名是规范 JSON 和搜索索引的分词，两处都改快了，输出不变。耗时超过 5 s 的单元测试都标明了与开销相符的超时，首帧后回调的测试不再依赖 5 ms 的计时。`artifacts/perf/baseline.jsonl` 按每项一个进程重测，62 项的结果散列全部不变。

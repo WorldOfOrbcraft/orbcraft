@@ -893,6 +893,10 @@
       "types": "./dist/types/overlays/distortion.d.ts",
       "import": "./dist/overlays-distortion.js"
     },
+    "./gpu/realism": {
+      "types": "./dist/types/gpu/realism/index.d.ts",
+      "import": "./dist/gpu-realism.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {
