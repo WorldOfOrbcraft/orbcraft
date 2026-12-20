@@ -5,6 +5,9 @@ export {createPointLights, addPointFlux, addPointIrradiance, POINT_LIGHT_CAPACIT
 export {SHOULDER_TONE_MAPPING, setMaterialToneMapping, shoulderToneMap, shoulderToneMappingGLSL, useShoulderToneMapping, type MaterialToneMapping, type ShoulderToneMapping} from './toneMapping'
 import {setMaterialToneMapping, type MaterialToneMapping} from './toneMapping'
 import * as THREE from 'three'
+// 0.47.0: the base class by name. `extends THREE.Group` left a read of the namespace's member (`e.Group`) in every bundle
+// that imports anything of this module, because a bundler keeps a member read it cannot prove free of getters.
+import {Group} from 'three'
 import earcut from 'earcut'
 import {geoDistance, geoInterpolate} from 'd3-geo'
 import type {Geometry, Position} from 'geojson'
@@ -123,7 +126,7 @@ function quadtreeEdge() {
 }
 const meshScratch = /* @__PURE__ */ Array.from({length: 8}, () => new THREE.Vector3())
 const figureScratch = /* @__PURE__ */ Array.from({length: 3}, () => new THREE.Vector3())
-export class PlanetObject extends THREE.Group {
+export class PlanetObject extends Group {
   readonly surface = createSurfaceMaterial()
   readonly vectors = new THREE.Group()
   private sphere: THREE.Mesh

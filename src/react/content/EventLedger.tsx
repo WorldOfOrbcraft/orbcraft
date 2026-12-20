@@ -134,8 +134,9 @@ function MeasureList({list, context}: {list: readonly Measure[] | undefined; con
     </li>)}</ul> : null
 }
 // Rows are memoized: a parent re-render (a moving time cursor, a new selection) re-renders only
-// the rows whose inputs changed. Pass stable `renderClaim`/`renderActions` to benefit.
-const TableRow = memo(function TableRow({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
+// the rows whose inputs changed. Pass stable `renderClaim`/`renderActions` to benefit. 0.47.0: `memo` is marked pure, so
+// a page that imports only `eventLedgerLabels` does not carry the rows (and the calendar and ledger code they use).
+const TableRow = /* @__PURE__ */ memo(function TableRow({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
   const {language, labels} = context
   return <tr aria-selected={selected} onClick={() => context.select(row.event)} data-selectable={context.selectable || undefined}>
     <td>{row.rank ?? '–'}</td>
@@ -145,7 +146,7 @@ const TableRow = memo(function TableRow({row, selected, context}: {row: LedgerRo
     <td>{summarizeCauses(row.event).filter(c => c.hypothesis.status !== 'rejected').map(c => localized(c.hypothesis.label, language)).join(' · ')}</td>
   </tr>
 })
-const Card = memo(function Card({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
+const Card = /* @__PURE__ */ memo(function Card({row, selected, context}: {row: LedgerRow; selected: boolean; context: RowContext}) {
   const {language, labels, axis} = context
   const e = row.event
   return <li className="oc-ledger-card" data-kind={e.kind} aria-current={selected || undefined}>
