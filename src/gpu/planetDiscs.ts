@@ -22,11 +22,15 @@ import {createDiscImages} from './discs/images'
 import {waterMaskFits, type DiscWaterMask} from './discs/waterMask'
 export {createDiscWaterMask, checkDiscWaterMask, type DiscWaterMask, type DiscWaterMaskInput} from './discs/waterMask'
 import {sphereBounds} from './discs/lens'
+import {discUnits} from './discs/textureUnits'
 import {createStrokeBaker, type StrokeBaker, type StrokeTextures} from './discs/strokeBake'
 import {createForceFieldBinding, type ForceFieldBinding, type ForceMaterial} from './discs/forceField'
 import type {ForceFrame} from '../simulation/forceFrames'
 export type {ForceMaterial} from './discs/forceField'
-import {canDrawMaterial, createDiscPrograms, programFor, type DiscProgram, type DiscPrograms, type DiscProgramStatus} from './discs/programs'
+import {canDrawMaterial, createDiscPrograms, programFor, REALISM_VARIANT, type DiscProgram, type DiscPrograms, type DiscProgramStatus} from './discs/programs'
+import {createRealismBinding, type RealismBinding} from './discs/realism'
+import type {PlanetRealism} from './realism'
+export type {PlanetRealism} from './realism'
 import {StrokeUniforms, rgb, strokeBatch} from './discs/strokes'
 
 export {projectOnPlanetDisc, locateOnPlanetDisc, planetDiscFrame, viewToBodyOnPlanetDisc, bodyTidalFigure, tidalMatricesOnPlanetDisc, type TidePose} from './discs/coordinates'
@@ -123,6 +127,13 @@ export interface PlanetDisc {
    * natural program; the corona widens the drawn extent to about two radii.
    */
   emissive?: boolean
+  /**
+   * Physical photometry and optics (0.49, docs/guides/realism.md): Rayleigh and Mie air, Cox–Munk ocean, night
+   * emission, a two-stream cloud deck, and the limb-darkened, refracted eclipse light of `eclipse` fields made with
+   * those options. Implies natural shading and compiles one more program; until it links the disc draws the natural
+   * material. The Canvas fallback draws the same model. Omitted: the 0.48 picture, to the bit.
+   */
+  realism?: PlanetRealism
 }
 
 const biomes: readonly PlanetDisc['biome'][] = ['ocean', 'ice', 'magma', 'forest', 'desert', 'metal', 'gas', 'crystal']
@@ -138,7 +149,10 @@ function extentOf(disc: PlanetDisc, width: number, height: number) {
   if (![x, y, radius, angle, seed].every(Number.isFinite) || radius <= 0) return
   if (!shortRange(disc.opacity, 1, 0, 1)) return
   const atmosphere = shortRange(disc.atmosphere, 0.48, 0, 1)
-  const halo = Math.max(rings ? Math.max(1.94,disc.ringProfile?.outer??0) : atmosphere ? 1.38 : 1, disc.emissive ? 2.02 : 1)
+  let halo = Math.max(rings ? Math.max(1.94,disc.ringProfile?.outer??0) : atmosphere ? 1.38 : 1, disc.emissive ? 2.02 : 1)
+  // The physical sky reaches the top of its shell (0.49).
+  const air = disc.realism?.air
+  if (air && disc.realism!.radiusM > 0) halo = Math.max(halo, 1 + air.topM / disc.realism!.radiusM)
   if(disc.lens){
     const bounds=sphereBounds(disc.lens,halo,width,height)
     if(bounds)return {...bounds,bottom:height-bounds.bottom,top:height-bounds.top}
@@ -161,7 +175,7 @@ function unitLight(light: readonly [number,number,number] | undefined) {
 }
 
 function naturalOf(disc: PlanetDisc) {
-  return Boolean(disc.natural || disc.eclipse || disc.pointLights || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch || disc.tide)
+  return Boolean(disc.natural || disc.eclipse || disc.pointLights || disc.cloudImage || disc.relief || disc.emissive || disc.field || disc.pitch || disc.tide || disc.realism)
 }
 
 function materialKey(disc: PlanetDisc) {
@@ -171,7 +185,8 @@ function materialKey(disc: PlanetDisc) {
 function discVariant(disc: PlanetDisc, strokes: boolean, bound: boolean, water: boolean, naturalOnly: boolean) {
   const natural = naturalOnly || naturalOf(disc)
   const mapped = natural && bound && disc.opaqueSurface === true && !disc.emissive
-  return Number(strokes) | (natural ? 2 : 0) | (disc.field ? 4 : 0) | (mapped ? 8 : 0) | (bound && water && !(natural && disc.emissive) ? 16 : 0)
+  return Number(strokes) | (natural ? 2 : 0) | (disc.field ? 4 : 0) | (mapped ? 8 : 0) | (bound && water && !(natural && disc.emissive) ? 16 : 0) |
+    (disc.realism && !disc.emissive ? REALISM_VARIANT : 0)
 }
 
 export interface PlanetDiscsOptions {
@@ -271,6 +286,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
   let bands: ReturnType<typeof createRingBands> | undefined
   let images: ReturnType<typeof createDiscImages> | undefined
   let surface: ForceFieldBinding | undefined
+  let realism: RealismBinding | undefined
   const perspective = new WeakSet<WebGLProgram>()
   const axes=new Float32Array(9)
   const fractured = new WeakSet<WebGLProgram>(), torn = new WeakSet<WebGLProgram>(), tidal = new WeakSet<WebGLProgram>()
@@ -332,6 +348,7 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
     surface = undefined
     images = undefined
     bands = undefined
+    realism = undefined
     resources = undefined
     // The lost context took the textures and the bake program with it; history is rebaked after restoration.
     if (baker) baker.dispose()
@@ -527,6 +544,14 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
         gl.uniform3f(uniforms.uShadow, ...rgb(disc.shadow, 0x09131f))
         gl.uniform3f(uniforms.uLight, ...unitLight(disc.light))
         if (variant & 2) {bindEclipse(gl,uniforms,disc.eclipse); bindPointLights(gl,uniforms,disc.pointLights)}
+        if (variant & REALISM_VARIANT && disc.realism) {
+          // The night mask binds beside the layers this draw already holds; a refused upload drops only the emission.
+          const nightMask = disc.realism.night?.mask
+          const night = !!nightMask && (images ??= createDiscImages(gl,budget)).bind(nightMask, discUnits.night,
+            textured.has(program)?disc.surfaceImage:undefined, cloudy.has(program)?disc.cloudImage:undefined, variant & 16?disc.surfaceWater:undefined,
+            relieved.has(program)?disc.relief:undefined)
+          ;(realism ??= createRealismBinding(gl)).bind(gl, uniforms, disc.realism, unitLight(disc.light), disc.eclipse, night)
+        }
         gl.uniform3f(uniforms.uOptions, atmosphere, opacity, Number(Boolean(rings)))
         gl.uniform1i(uniforms.uBiome, Math.max(0, biomes.indexOf(biome)))
         if (variant & 2) gl.uniform1f(uniforms.uEmissive, disc.emissive ? 1 : 0)
@@ -595,6 +620,8 @@ export function createPlanetDiscs(canvas: HTMLCanvasElement, options: PlanetDisc
       images = undefined
       surface?.dispose()
       surface = undefined
+      realism?.dispose()
+      realism = undefined
       if (baker) baker.dispose()
       baker = undefined
       if (resources) {

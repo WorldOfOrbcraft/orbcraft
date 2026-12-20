@@ -8,6 +8,7 @@ import {checkDiscWaterMask, type DiscWaterMask} from '../gpu/discs/waterMask'
 import * as THREE from 'three'
 import {ringSampling} from '../gpu/ringProfile'
 import {syncAirDefines} from './airDefines'
+import {threeRealismHeader, threeRealismUniforms, createThreeRealism, THREE_DECK_SHADOW, THREE_DECK_TOP, THREE_OCEAN, type ThreeRealismFlags} from './realism'
 import {gridEditRuns, type ElevationGrid, type GridRun} from '../core/elevationGrid'
 import type {ImageryGrid, SurfaceLayer} from '../core/scene'
 import {elevationPalette, scalarPaletteTable, type ElevationPalette, type PaletteColor} from '../terrain/palette'
@@ -107,6 +108,8 @@ export function createSurfaceMaterial() {
     ocAirOzone: {value: new THREE.Vector4()}, ocAirLayer: {value: new THREE.Vector4(0, 0, 0, 1)}, ocAirTable: {value: empty},
     waterMask: {value: empty}, hasWaterMask: {value: 0}, ocWaterAlpha: {value: coxMunkAlpha(GLINT_WIND_MS)},
     ocPointLights: {value: new Float32Array(4 * POINT_LIGHT_CAPACITY)}, ocPointColors: {value: new Float32Array(3 * POINT_LIGHT_CAPACITY)}, ocPointCount: {value: 0}, ocPointLayers: {value: 0},
+    // 0.49 optics (docs/guides/realism.md); read only by the programs compiled with them.
+    ...threeRealismUniforms(empty),
   }
   // The scattering model reads the same body-fixed sun direction as the surface lighting.
   uniforms.ocAirSun = uniforms.lightDirection
@@ -137,23 +140,8 @@ export function createSurfaceMaterial() {
     }
     }
   }`).join('\n')
-  const material = new THREE.ShaderMaterial({uniforms, vertexShader: `
-    uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize; uniform float radiusM,exaggeration,hasTerrain;
-    uniform vec3 inverseAxesSq; uniform mat3 ocFigure;
-    varying vec3 direction; varying float radialOffset; varying vec3 cloudEye; ${gridGLSL}
-    void main(){vec3 n=normalize(position); direction=n;
-    vec3 nf=ocFigure*n;
-    float ref=inversesqrt(dot(nf*nf,inverseAxesSq));
-    float r=length(position)*ref;
-    if(hasTerrain>0. && exaggeration!=0.){
-      vec3 q=gridUV(gridLonLat(n),terrainBox,terrainSize); vec4 h=texture2D(terrain,q.xy);
-      float elevation=h.r*q.z*step(.999,h.g); r+=max(-.2,elevation/radiusM*exaggeration);
-    }
-    radialOffset=r-ref;
-    vec4 viewPosition=modelViewMatrix*vec4(n*r,1.);
-    cloudEye=(isOrthographic?vec3(0.,0.,1.):-viewPosition.xyz)*mat3(modelViewMatrix);
-    gl_Position=projectionMatrix*viewPosition;}
-  `, fragmentShader: `
+  // The fragment source for a set of 0.49 options: with none of them, the 0.48 text to the byte.
+  const fragment = (R: ThreeRealismFlags) => `
     precision highp float; uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize;
     uniform vec3 inverseAxesSq; uniform mat3 ocFigure;
     varying float radialOffset; varying vec3 cloudEye;
@@ -163,7 +151,7 @@ export function createSurfaceMaterial() {
     uniform vec3 ocAirEye; uniform float ocWaterAlpha;
     #define OC_AIR_GROUND(n) inversesqrt(dot((ocFigure*(n))*(ocFigure*(n)),inverseAxesSq))
     #define OC_AIR_SUN_VISIBLE(p) (ocCasterCount>0?ocVisibility(p):1.)
-    ${atmosphereScatteringGLSL}
+    ${atmosphereScatteringGLSL}${threeRealismHeader(R)}
     // Elevation palette and hillshade: the contracts of src/terrain/palette.ts and hillshade.ts.
     vec3 terrainColor(float e){
       vec3 color=terrainStops[0].rgb;
@@ -207,7 +195,8 @@ export function createSurfaceMaterial() {
     vec4 measured=vec4(0.);
     if(hasSurfaceImage>0.)measured=surfaceImageSample(n);
     float water=0.;
-    if(hasWaterMask>0.)water=waterMaskSample(n).r;
+    if(hasWaterMask>0.)water=waterMaskSample(n).r;${R.night ? `
+    float nightMask=ocNightMaskSample(n);` : ''}
     if(hasTerrain+hasLayers+hasSurfaceImage>0.){
     vec2 coord=gridLonLat(n);
     if(hasTerrain>0.){
@@ -224,7 +213,7 @@ export function createSurfaceMaterial() {
       ${overlays}
     }
     }
-    float sunVisible=1.; vec3 ambient=color*.002, pointLit=vec3(0.);
+    float sunVisible=1.; vec3 ambient=color*.002, pointLit=vec3(0.);${R.eclipse ? ' vec3 sunShare=vec3(1.);' : ''}${R.clouds || R.night ? ' float viewT=1.;' : ''}
     if(lighting>0.){
       if(solarLight>0.){
         // Derivatives of an interpolated unit direction contain the mesh facets.
@@ -255,14 +244,14 @@ export function createSurfaceMaterial() {
           float direct = ocRingTransmission(n*(ref+radialOffset), vec3(0.,1.,0.), lightDirection, width);
           shaded = .07 + .93 * direct;
         }
-        if(ocCasterCount>0 && mu>-.1)sunVisible=ocVisibility(n*(ref+radialOffset));
+        ${R.eclipse ? 'if(ocCasterCount>0 && mu>-.1){sunShare=ocEclipseLight(n*(ref+radialOffset));sunVisible=dot(sunShare,vec3(.2126,.7152,.0722));}' : 'if(ocCasterCount>0 && mu>-.1)sunVisible=ocVisibility(n*(ref+radialOffset));'}
         // Sunlight reaching the ground through the atmosphere: reddened toward the terminator.
         vec3 sunlight=vec3(shaded);
         if(ocAir.x>0.)sunlight*=ocAirSunTransmittance(n*(ref+radialOffset));
         // Sun glint on open water: GGX with a Cox–Munk width, Schlick Fresnel (F0 = 0.02 for n = 1.33) and the
         // height-correlated Smith visibility, on the ellipsoid normal. Irradiance π in this display convention.
         vec3 glint=vec3(0.);
-        if(water>0.){
+        ${R.ocean ? THREE_OCEAN : `if(water>0.){
           vec3 v=normalize(cloudEye),wn=normalize(baseNormal),hv=normalize(lightDirection+v);
           float nl=max(dot(wn,lightDirection),0.),nv=max(dot(wn,v),1e-3),nh=max(dot(wn,hv),0.),a2=ocWaterAlpha*ocWaterAlpha;
           float q=nh*nh*(a2-1.)+1.;
@@ -270,22 +259,26 @@ export function createSurfaceMaterial() {
           float F=.02+.98*pow(1.-clamp(dot(v,hv),0.,1.),5.);
           float V=.5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-6);
           glint=sunlight*(water*3.14159265*D*F*V*nl);
-        }
+        }`}
         // Incandescent sources (0.29): Lambert on the same normal, shadowed by the sun's casters, not by the sun's eclipse.
         if(ocPointCount>0)pointLit=color*ocPointIrradiance(n*(ref+radialOffset),norm);
-        color=color*(.002+.998*flux*sunlight)+glint;
+        ${R.clouds ? THREE_DECK_SHADOW : 'color=color*(.002+.998*flux*sunlight)+glint;'}
       }else{
         vec3 norm=normalize(cross(dFdx(direction),dFdy(direction)));if(dot(norm,n)<0.)norm=-norm;
         color*=mix(1.,.55+.45*max(dot(norm,lightDirection),0.),lighting);
       }
     }
-#ifdef OC_AIR_POINT_LIGHTS
+${R.clouds ? THREE_DECK_TOP : R.night ? `    float cloudVeil=0.;
+    if(hasCloudImage>0.){float transmitted;color=ocCloudFilmLayer(color,n,normalize(cloudEye),lighting>0.?lightDirection:n,transmitted);cloudVeil=1.-transmitted;viewT=transmitted;}
+` : `#ifdef OC_AIR_POINT_LIGHTS
     float cloudVeil=0.;
     if(hasCloudImage>0.){float transmitted;color=ocCloudFilmLayer(color,n,normalize(cloudEye),lighting>0.?lightDirection:n,transmitted);cloudVeil=1.-transmitted;}
 #else
     if(hasCloudImage>0.)color=ocCloudFilm(color,n,normalize(cloudEye),lighting>0.?lightDirection:n);
 #endif
-    if(sunVisible<1.)color=mix(ambient,color,sunVisible);
+`}    ${R.eclipse ? 'color=mix(ambient,color,sunShare);' : 'if(sunVisible<1.)color=mix(ambient,color,sunVisible);'}${R.night ? `
+    // Night emission (0.49): after the sun's eclipse, behind the clouds.
+    if(lighting>0.&&solarLight>0.)color+=viewT*ocNightEmission(nightMask,dot(normalize((ocFigure*n*inverseAxesSq)*ocFigure),lightDirection));` : ''}
 #ifdef OC_AIR_POINT_LIGHTS
     // With layers (0.30) the cloud deck reflects the point sources (white Lambert, albedo .93) and hides the ground they light.
     if(ocPointCount>0&&lighting>0.&&solarLight>0.&&cloudVeil>0.){
@@ -310,7 +303,25 @@ export function createSurfaceMaterial() {
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }
-  `})
+  `
+  const realismFlags: ThreeRealismFlags = {ocean: false, night: false, clouds: false, eclipse: false}
+  const material = new THREE.ShaderMaterial({uniforms, vertexShader: `
+    uniform sampler2D terrain; uniform vec4 terrainBox; uniform vec2 terrainSize; uniform float radiusM,exaggeration,hasTerrain;
+    uniform vec3 inverseAxesSq; uniform mat3 ocFigure;
+    varying vec3 direction; varying float radialOffset; varying vec3 cloudEye; ${gridGLSL}
+    void main(){vec3 n=normalize(position); direction=n;
+    vec3 nf=ocFigure*n;
+    float ref=inversesqrt(dot(nf*nf,inverseAxesSq));
+    float r=length(position)*ref;
+    if(hasTerrain>0. && exaggeration!=0.){
+      vec3 q=gridUV(gridLonLat(n),terrainBox,terrainSize); vec4 h=texture2D(terrain,q.xy);
+      float elevation=h.r*q.z*step(.999,h.g); r+=max(-.2,elevation/radiusM*exaggeration);
+    }
+    radialOffset=r-ref;
+    vec4 viewPosition=modelViewMatrix*vec4(n*r,1.);
+    cloudEye=(isOrthographic?vec3(0.,0.,1.):-viewPosition.xyz)*mat3(modelViewMatrix);
+    gl_Position=projectionMatrix*viewPosition;}
+  `, fragmentShader: fragment(realismFlags)})
   let terrainTexture = empty, terrainGrid: ElevationGrid | undefined, water: THREE.DataTexture | undefined, airTable: THREE.DataTexture | undefined
   let airRequest: AtmosphereScattering | null = null
   let patchSource = empty, revision = 0, patchBase = 0, rendered = false
@@ -357,6 +368,7 @@ export function createSurfaceMaterial() {
     rendered = true
   }
   syncAirDefines(material, uniforms)
+  const realism = createThreeRealism(material, uniforms, realismFlags, fragment, empty)
   const grids = {scalar: new Map<ElevationGrid, THREE.DataTexture>(), classes: new Map<ElevationGrid, THREE.DataTexture>()}
   const images = new Map<ImageryGrid, THREE.DataTexture>()
   const palettes = new Map<string, Uint8Array>()
@@ -515,7 +527,15 @@ export function createSurfaceMaterial() {
       return Promise.resolve()
     },
     get cloudImage() {return clouds.image},
-    dispose() {airTable?.dispose(); airTable = undefined; water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
+    /** Cox–Munk sea optics over the water mask (0.49, docs/guides/realism.md), or null for the 0.48 glint. */
+    setOcean: realism.setOcean,
+    /** Night emission from a mask (0.49), or null. */
+    setNightEmission: realism.setNightEmission,
+    /** Two-stream cloud deck over the cloud image (0.49), or null for the illustrative film. */
+    setCloudLayer: realism.setCloudLayer,
+    /** Limb-darkened, refracted eclipse light of a field made with those options (0.49); a plain field clears it. */
+    setEclipseLight: realism.setEclipseLight,
+    dispose() {realism.dispose(); airTable?.dispose(); airTable = undefined; water?.dispose(); water = undefined; image.dispose(); clouds.dispose(); terrainTexture.dispose(); if (terrainTexture !== empty) empty.dispose(); prune(grids.scalar, new Set()); prune(grids.classes, new Set()); palettes.clear(); atlas.dispose(); prune(images, new Set()); material.dispose()},
   }
   function applyAtmosphere(air: AtmosphereScattering | null, radiusM: number) {
     const previous = airTable

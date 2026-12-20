@@ -1,9 +1,34 @@
+import type {AtmosphereScattering} from './atmosphereScattering'
+
 /** Centre relative to the receiver. All four quantities and the receiver radius use one length unit. */
 export interface EclipseBody {
   readonly x:number
   readonly y:number
   readonly z:number
   readonly radius:number
+  /**
+   * The caster's atmosphere (0.49, docs/guides/realism.md): sunlight it refracts into its umbra lights the receiver,
+   * reddened by the grazing path (a total lunar eclipse). Ignored unless set; see `eclipseLight`.
+   */
+  readonly atmosphere?:CasterAtmosphere
+}
+
+/** A caster's air for the refracted umbral light (0.49). */
+export interface CasterAtmosphere {
+  /** Its scattering parameters, SI (e.g. `EARTH_ATMOSPHERE`). */
+  readonly scattering:AtmosphereScattering
+  /** The caster's radius in metres, which scales the heights. */
+  readonly radiusM:number
+  /** n − 1 at its surface (`surfaceRefractivity(EARTH_GAS)` ≈ 2.78 × 10⁻⁴). */
+  readonly refractivity:number
+  /** Lowest grazing height that passes, m (cloud tops, terrain). Default 0. */
+  readonly minHeightM?:number
+}
+
+/** Options of `createEclipseField` (0.49). Without them the field is the 0.48 field. */
+export interface EclipseOptions {
+  /** Linear limb-darkening coefficient of the source, 0..1 (`SOLAR_LIMB_DARKENING` = 0.6 for the Sun). Default 0, uniform. */
+  readonly limbDarkening?:number
 }
 
 /** Parallel rays from a disc of the stated angular radius (radians), e.g. for a sandbox without a star. */
@@ -38,6 +63,14 @@ export interface EclipseField {
   readonly count:number
   /** Further candidates cut by the bound, after geometric rejection. */
   readonly omitted:number
+  /** Linear limb darkening of the source (0.49), when asked for. */
+  readonly limb?:number
+  /**
+   * Per caster, eight floats in receiver radii (0.49): Rayleigh scale height, grazing refraction at the surface,
+   * Mie scale height, lowest height, grazing optical depths at the surface (Rayleigh red, green, blue; Mie).
+   * Present when a selected caster has an `atmosphere`.
+   */
+  readonly refraction?:Float32Array
 }
 
 const sphere=(b:EclipseBody)=>Number.isFinite(b.radius)&&b.radius>0
@@ -47,7 +80,9 @@ const sphere=(b:EclipseBody)=>Number.isFinite(b.radius)&&b.radius>0
  * simultaneous positions in one frame. Camera distance and marker sizes never enter.
  * Undefined means no possible shadow. Ignore bodies intersecting the receiver or light.
  */
-export function createEclipseField(radius:number,light:EclipseBody|DistantSun,others:Iterable<EclipseBody>):EclipseField|undefined{
+export function createEclipseField(radius:number,light:EclipseBody|DistantSun,others:Iterable<EclipseBody>,options?:EclipseOptions):EclipseField|undefined{
+  const limb=options?.limbDarkening
+  if(limb!==undefined&&!(limb>=0&&limb<=1))throw RangeError('Limb darkening must lie in [0, 1]')
   const d=Math.hypot(light.x,light.y,light.z)
   if(!(radius>0&&Number.isFinite(radius)&&d>0&&Number.isFinite(d)))throw RangeError('Invalid eclipse geometry')
   const distant='angularRadius' in light
@@ -79,7 +114,29 @@ export function createEclipseField(radius:number,light:EclipseBody|DistantSun,ot
     const b=hits[i].body
     casters.set([b.x/radius,b.y/radius,b.z/radius,b.radius/radius],i*4)
   }
-  return {sun:new Float32Array([lx,ly,lz,angular]),parallax,casters,count,omitted:hits.length-count}
+  const field:EclipseField={sun:new Float32Array([lx,ly,lz,angular]),parallax,casters,count,omitted:hits.length-count}
+  let refraction:Float32Array|undefined
+  for(let i=0;i<count;i++){
+    const air=hits[i].body.atmosphere
+    if(!air)continue
+    refraction??=new Float32Array(capacity*8)
+    refraction.set(casterAir(air,hits[i].body.radius/radius),i*8)
+  }
+  if(!limb&&!refraction)return field
+  return {...field,...(limb?{limb}:{}),...(refraction?{refraction}:{})}
+}
+
+// Grazing-ray constants of a caster's air in receiver radii (eclipseLight.ts): a horizontal ray's column through an
+// exponential layer of scale height H on a sphere of radius R is √(2πRH)·n₀ (Chapman, both halves); its bending is
+// (n₀ − 1)·√(2πR/H).
+function casterAir(air:CasterAtmosphere,radius:number){
+  const {scattering:s,radiusM:R,refractivity,minHeightM=0}=air
+  if(!(R>0&&Number.isFinite(R)&&refractivity>=0&&Number.isFinite(refractivity)&&minHeightM>=0&&s.rayleighHeightM>0&&s.mieHeightM>0))
+    throw RangeError('A caster atmosphere needs a positive radius, refractivity ≥ 0 and heights ≥ 0')
+  const toRadii=radius/R,HR=s.rayleighHeightM,HM=s.mieHeightM
+  const columnR=Math.sqrt(2*Math.PI*R*HR),columnM=Math.sqrt(2*Math.PI*R*HM)
+  return [HR*toRadii,refractivity*Math.sqrt(2*Math.PI*R/HR),HM*toRadii,minHeightM*toRadii,
+    s.rayleigh[0]*columnR,s.rayleigh[1]*columnR,s.rayleigh[2]*columnR,s.mie*s.mieExtinction*columnM]
 }
 
 // Area of a circular segment in a unit disc, with the chord at signed distance t.
