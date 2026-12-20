@@ -473,6 +473,24 @@ clock = run.stopped === 'done' ? seconds : run.clock!
 
 <!-- exports:end -->
 
+<a id="simulation-impact-effects"></a>
+
+### `@dajiaohuang/orbcraft/simulation/impact-effects`
+
+一次撞击的整条效应链（`impactEffects`），按地球撞击效应程序（Collins 等 2005）的顺序组合 `./physics` 的模块：先算大气进入；空爆时求爆高处的超压和热辐射距离；落地时求撞击坑、喷出物、地面冲击波、火球热辐射，以及 `shockPlume` 的设置和熔融层的初始条件。冲击波默认用 `'auto'` 模型。速度低于 15 km/s 的落地撞击不算火球热辐射（与 Collins 等相同）。`planet.atmosphere: null` 表示无大气天体。本文件不引入新的物理，只传递数据，误差和适用范围以被调用的模块为准。
+
+<!-- exports:start -->
+
+**运行时**
+
+`EARTH_IMPACT_PLANET`、`impactEffects`
+
+**仅类型**
+
+`ImpactEffects`、`ImpactPlanet`、`ImpactScenario`
+
+<!-- exports:end -->
+
 <a id="simulation-force-overlay"></a>
 
 ### `@dajiaohuang/orbcraft/simulation/force-overlay`
