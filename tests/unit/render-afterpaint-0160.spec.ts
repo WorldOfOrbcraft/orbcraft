@@ -36,6 +36,17 @@ function page({idle = true, observer = true} = {}) {
   }
 }
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms))
+/**
+ * Lets tasks run until `ready()` holds. What the tests check is the order of events (resolved only after the paint,
+ * the mark or an idle period), not how soon: each zero-delay step is a task of its own, and on a loaded machine a
+ * timer of a few milliseconds can fire before the next of them. The limit only stops a test that would wait forever.
+ */
+async function until(ready: () => boolean, limitMs = 10_000) {
+  for (const end = Date.now() + limitMs; !ready();) {
+    if (Date.now() > end) throw Error('the awaited step never came')
+    await tick()
+  }
+}
 const state = (promise: Promise<void>) => {
   const s: {done: boolean; error: Error | null} = {done: false, error: null}
   promise.then(() => {s.done = true}, error => {s.error = error})
@@ -61,14 +72,12 @@ describe('afterFirstPaint', () => {
     p.emit('first-contentful-paint', 'paint')
     const s = state(afterFirstPaint({idleTimeoutMs: 0}))
     expect(s.done).toBe(false)
-    await tick(5)
-    expect(s.done).toBe(true)
+    await until(() => s.done)
     const m = state(afterFirstPaint({mark: 'map-drawn', idleTimeoutMs: 0, timeoutMs: 5000}))
     await tick(5)
     expect(m.done).toBe(false)
     p.emit('map-drawn', 'mark')
-    await tick(5)
-    expect(m.done).toBe(true)
+    await until(() => m.done)
   })
   test('where paint timing never reports, after timeoutMs; without idle callbacks, after a frame', async () => {
     page({observer: false, idle: false})
@@ -100,9 +109,12 @@ describe('afterFirstPaint', () => {
     const all = runAfterFirstPaint([() => {order.push('a'); return 1}, async () => {order.push('b'); return 2}])
     await tick(5)
     expect(order).toEqual([])
-    p.idle(); await tick(5)
+    p.idle()
+    // The second task waits for an idle period of its own: by the time it asks for one, only the first has run.
+    await until(() => p.idles.length > 0)
     expect(order).toEqual(['a'])
-    p.idle(); await tick(5)
+    p.idle()
     expect(await all).toEqual([1, 2])
+    expect(order).toEqual(['a', 'b'])
   })
 })

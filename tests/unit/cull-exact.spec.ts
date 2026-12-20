@@ -127,6 +127,7 @@ describe('a clip circle a hair wider than half the globe', () => {
 })
 
 describe('seeded views with points on exact meridians and the poles', () => {
+  // About 6 s of d3 drawing unloaded (2,500 views); the limit leaves room for a loaded machine.
   test('d3 draws the same of every geometry and of what viewGeometry leaves of it', () => {
     const wrong: unknown[] = [], push = ({name, projection}: {name: string; projection: import('d3-geo').GeoProjection}) => wrong.push([name, projection.rotate(), projection.clipAngle()])
     const maps = runCorpus({views: 1300, seed: 5, meridians: 0.5, onWrong: push})
@@ -136,5 +137,5 @@ describe('seeded views with points on exact meridians and the poles', () => {
     expect(maps.gone).toBeGreaterThan(2300)
     expect(maps.left).toBeGreaterThan(900)
     expect(polar.left).toBeGreaterThan(1800)
-  })
+  }, 60_000)
 })

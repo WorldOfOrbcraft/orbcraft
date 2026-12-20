@@ -146,6 +146,7 @@ describe('the cost of viewGeometry', () => {
     expect(beyond).toBeLessThan(compared * 0.65)
   })
 
+  // About 3 s unloaded: each of 520 views projects 40,000 points of the sphere to measure its share.
   test('shownShare is the share of the sphere that a map whose formula is known draws into its clip rectangle, and NaN for any other', () => {
     const random = generator(47), names = [...Object.keys(PSEUDOCYLINDRICAL), ...Object.keys(AZIMUTHAL)]
     let compared = 0, most = 0, worst = 0
@@ -165,8 +166,9 @@ describe('the cost of viewGeometry', () => {
     expect(most).toBeGreaterThan(40)
     // A projection that is not known by its formula.
     expect(withoutReading(() => Number.isNaN(shownShare(sphereView(geoConicEqualArea().translate([400, 300]).clipExtent([[0, 0], [800, 600]]).precision(0.5)) ?? ({frame: null} as import('../../src/overlays/caps').SphereView))))).toBe(true)
-  })
+  }, 30_000)
 
+  // About 2 s unloaded: 200 views of a coastline, each drawn three times.
   test('where a view shows LINES_WHOLE_FROM of the sphere or more, lines go to d3 as they are and polygons are judged; below it lines are judged', () => {
     expect(LINES_WHOLE_FROM).toBe(0.55)
     // A polygon at 87° N, beyond what a Mercator map draws.
@@ -203,7 +205,7 @@ describe('the cost of viewGeometry', () => {
     expect(judged).toBeGreaterThan(60)
     // The globe never shows more than half of the sphere.
     expect(shownShare(sphereView(createProjection('orthographic', {longitude: 0, latitude: 0, zoom: 0.5}, {width: 1440, height: 900}))!)).toBeCloseTo(0.5, 5)
-  })
+  }, 30_000)
 
   test('the first view of a geometry makes no runs or groups of its lines, and the second one judges them, with the same path', () => {
     const lines = coast(9)
@@ -225,6 +227,7 @@ describe('the cost of viewGeometry', () => {
     expect(viewRuns.lines).toBe(0)
   })
 
+  // About 6 s of d3 drawing unloaded (520 views); the limit leaves room for a loaded machine.
   test('corpus: with lines given whole where most of the sphere shows, d3 draws the same of every geometry, on twenty seeds', () => {
     let wrong = 0, lines = 0, wholeViews = 0
     viewRuns.wholeViews = 0
@@ -236,5 +239,5 @@ describe('the cost of viewGeometry', () => {
     expect(wrong).toBe(0)
     expect(lines).toBeGreaterThan(3000)
     expect(wholeViews).toBeGreaterThan(20)
-  })
+  }, 60_000)
 })
