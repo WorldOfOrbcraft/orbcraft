@@ -27,6 +27,7 @@ import {fieldLight, fieldOf, fieldSurface, sampleField, type FieldState} from '.
 import type {PlanetDisc, PlanetDiscStroke} from '../planetDiscs'
 import {StrokeHistory, rgb, strokeAngle, strokeBatch, strokeModes, strokeRect} from './strokes'
 import {FRACTURE_FRONT} from '../../simulation/fractureFront'
+import {createRealismPixel, deckReflectance, prepareCanvasRealism, realismAerial, realismExtent, realismSky, realismSurface, type CanvasRealism} from './canvasRealism'
 
 export interface PlanetCanvasOptions {
   /** Animation seconds, as passed to the GPU `render(bodies, time)`; moves gas bands, clouds and lava. Default 0. */
@@ -532,6 +533,8 @@ interface Prepared {
   /** The fracture to draw (only with `options.fracture`), direction normalised, progress clamped. */
   fracture?: {x: number; y: number; z: number; progress: number; ends: number}
   seedJitter: number
+  /** The physical variant (0.49), for a non-emissive disc with `realism`. */
+  realism?: CanvasRealism
 }
 
 function unitLight(light: PlanetDisc['light']): [number, number, number] {
@@ -550,7 +553,9 @@ function valid(disc: PlanetDisc) {
 function haloOf(disc: PlanetDisc) {
   if (disc.emissive) return 1
   const atmosphere = finite(disc.atmosphere, .48, 0, 1)
-  return atmosphere > 0 ? 1 + Math.min(.38, 6 * (.011 + .03 * atmosphere)) : 1
+  const halo = atmosphere > 0 ? 1 + Math.min(.38, 6 * (.011 + .03 * atmosphere)) : 1
+  // The physical sky reaches the top of its shell (0.49).
+  return disc.realism?.air ? Math.max(halo, realismExtent(disc.realism)) : halo
 }
 
 function prepare(disc: PlanetDisc, step: number, options: PlanetCanvasOptions): Prepared {
@@ -567,6 +572,7 @@ function prepare(disc: PlanetDisc, step: number, options: PlanetCanvasOptions): 
     time: Number.isFinite(options.time) ? options.time! % 62832 : 0,
     layer, live, liveCount: count, field: fieldOf(disc), halo: haloOf(disc),
     fracture: options.fracture ? fractureOf(disc) : undefined, seedJitter: discNoiseSeed(disc.seed),
+    realism: disc.realism && !disc.emissive && !material.star ? prepareCanvasRealism(disc.realism, unitLight(disc.light), disc.eclipse) : undefined,
   }
 }
 
@@ -734,6 +740,10 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
   // Point sources that also light the clouds and the air (0.30).
   const pointLayers = disc.pointLights?.layers ? disc.pointLights : undefined
   const deckRgb = new Float64Array(3)
+  // The physical variant (0.49): per-sample inputs, the deck height, and the air's top for the observer.
+  const RZ = P.realism, rp = RZ && createRealismPixel(), skyRgb = new Float64Array(3)
+  const deckH = RZ?.cloud ? RZ.cloud[2] : 0, airTop = RZ?.air ? RZ.air.top : 0
+  const deckRay = new Float64Array(3)
 
   for (let j = 0; j < raster.height; j++) {
     const sy = raster.top + (j + .5) * raster.step
@@ -768,7 +778,19 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
       const rr = Math.sqrt(d2)
       const cover = 1 - smooth(1 - .7 * px, 1 + .7 * px, rr)
       let hr = 0, hg = 0, hb = 0, ha = 0
-      if (!star && atmosphere > 0 && rr > .96) {
+      // Lens geometry for the air: the eye direction and its distance from the ray's closest point.
+      const along = RZ && lens ? -(lens.center[0] * sample.ix + lens.center[1] * sample.iy + lens.center[2] * sample.iz) : 0
+      if (RZ) {
+        if (RZ.air && !star && rr > 1 - 2 * px && rr < airTop) {
+          const ex0 = lens ? sample.ix : 0, ey0 = lens ? sample.iy : 0, ez0 = lens ? sample.iz : 1, reach = lens ? along : airTop + 1
+          const ox = (lens ? sample.ox : pxv) + ex0 * reach, oy = (lens ? sample.oy : py) + ey0 * reach, oz = (lens ? sample.oz : 0) + ez0 * reach
+          if (realismSky(RZ, ox, oy, oz, ex0, ey0, ez0, skyRgb)) {
+            const limb = lens ? sample.limb : 1
+            hr = aces(skyRgb[0]) * limb; hg = aces(skyRgb[1]) * limb; hb = aces(skyRgb[2]) * limb
+            ha = Math.min(1, Math.max(hr, hg, hb))
+          }
+        }
+      } else if (!star && atmosphere > 0 && rr > .96) {
         // Limb halo: brightest where sunlit, reddened near the terminator, a full ring when backlit.
         const edge = Math.max(0, rr - 1)
         const density = Math.exp(-edge / reach) * atmosphere * (lens?sample.limb:1)
@@ -907,6 +929,76 @@ function shade(P: Prepared, raster: DiscRaster, out: Uint8ClampedArray) {
             lit[c] = mix(photosphere, lin(painted) * 2 / 2.6 * intensity, layerA * .8)
           }
           lavaAdd(glow, accentLin)
+        } else if (RZ && rp) {
+          // Physical photometry (0.49): the same optics as the GPU's realismLighting, sample by sample.
+          reliefNormal(P.frame,tnx,tny,tnz,slx,sly,slz,normal)
+          rp.N[0] = normal[0]; rp.N[1] = normal[1]; rp.N[2] = normal[2]
+          const w = water * .85
+          if (wave && wave[3]>0) reliefNormal(P.frame,tnx,tny,tnz,slx-wave[0],sly-wave[1],slz-wave[2],normal)
+          let snx = mix(normal[0], vx, w), sny = mix(normal[1], vy, w), snz = mix(normal[2], vz, w)
+          if (wave && wave[3]>0) {
+            bodyToWorld(P.frame,wave[0],wave[1],wave[2],normal)
+            snx -= normal[0]*wave[3]; sny -= normal[1]*wave[3]; snz -= normal[2]*wave[3]
+          }
+          const snl = Math.sqrt(snx * snx + sny * sny + snz * snz) || 1
+          rp.G[0] = snx / snl; rp.G[1] = sny / snl; rp.G[2] = snz / snl
+          rp.V[0] = vx; rp.V[1] = vy; rp.V[2] = vz
+          rp.L[0] = lx; rp.L[1] = ly; rp.L[2] = lz
+          // View axes: the point, the eye; world axes: the eye for the glint.
+          if (F) {const l = Math.hypot(hit[0], hit[1], hit[2]) || 1; rp.at[0] = hit[0] / l; rp.at[1] = hit[1] / l; rp.at[2] = hit[2] / l}
+          else if (lens) {rp.at[0] = sample.viewX; rp.at[1] = sample.viewY; rp.at[2] = sample.viewZ}
+          else {rp.at[0] = vx; rp.at[1] = vy; rp.at[2] = vz}
+          if (lens) {rp.eye[0] = sample.ix; rp.eye[1] = sample.iy; rp.eye[2] = sample.iz}
+          else {rp.eye[0] = 0; rp.eye[1] = 0; rp.eye[2] = 1}
+          const [wx, wy, wz] = inWorld(rp.eye[0], rp.eye[1], rp.eye[2])
+          rp.E[0] = wx; rp.E[1] = wy; rp.E[2] = wz
+          if (F) {rp.q[0] = hit[0]; rp.q[1] = hit[1]; rp.q[2] = hit[2]} else {rp.q[0] = rp.at[0]; rp.q[1] = rp.at[1]; rp.q[2] = rp.at[2]}
+          // Local east and north of the body direction, in the material frame.
+          const el = Math.sqrt(tnx * tnx + tnz * tnz) || 1e-6
+          bodyToWorld(P.frame, tnz / el, 0, -tnx / el, rp.east)
+          bodyToWorld(P.frame, -tnx * tny / el, (tnx * tnx + tnz * tnz) / el, -tny * tnz / el, rp.north)
+          rp.r0 = ar * ar * (biome === 6 ? mix(1, Math.pow(Math.max(facingEye, 0), .3), .45) : 1)
+          rp.g0 = ag * ag * (biome === 6 ? mix(1, Math.pow(Math.max(facingEye, 0), .3), .45) : 1)
+          rp.b0 = ab * ab * (biome === 6 ? mix(1, Math.pow(Math.max(facingEye, 0), .3), .45) : 1)
+          rp.water = water; rp.spec = spec; rp.rough = rough; rp.cloud = cloud; rp.gas = biome === 6; rp.px = px
+          rp.lon = lon; rp.lat = lat; rp.tint = cloudTint
+          rp.deckEye = rp.deckSun = -1; rp.filmLayer = rp.filmShadow = -1
+          if (RZ.cloud) {
+            // The deck point along the eye's ray, in view axes (as the GPU's ocBodyToView of ocCloudDeck).
+            const mu = Math.max(0, rp.at[0] * rp.eye[0] + rp.at[1] * rp.eye[1] + rp.at[2] * rp.eye[2]), h2 = deckH * (2 + deckH)
+            const t = h2 / (Math.sqrt(mu * mu + h2) + mu)
+            const kx = rp.at[0] + rp.eye[0] * t, ky = rp.at[1] + rp.eye[1] * t, kz = rp.at[2] + rp.eye[2] * t, kl = Math.hypot(kx, ky, kz) || 1
+            rp.capEye[0] = kx / kl; rp.capEye[1] = ky / kl; rp.capEye[2] = kz / kl
+            if (weather && sunRay && eyeRay) {
+              let rx = eyeRay[0], ry = eyeRay[1], rz = eyeRay[2]
+              if (lens) {rx -= cx; ry -= cy; rz -= cz; const l = Math.hypot(rx, ry, rz) || 1; rx /= l; ry /= l; rz /= l}
+              rp.deckEye = deckReflectance(weather, cx, cy, cz, rx, ry, rz, deckH, deckRay)
+              rp.deckSun = deckReflectance(weather, cx, cy, cz, sunRay[0], sunRay[1], sunRay[2], deckH, deckRay)
+            }
+          } else if (weather && sunRay && eyeRay) {
+            rp.filmLayer = skyCover(weather,cx,cy,cz,eyeRay,!!lens)
+            rp.filmShadow = skyCover(weather,cx,cy,cz,sunRay,false)
+          }
+          const viewT = realismSurface(RZ, rp, lit)
+          groundTransmission *= viewT
+          if (disc.pointLights) {
+            pointRgb[0]=pointRgb[1]=pointRgb[2]=0
+            if(F)addPointIrradiance(disc.pointLights,hit[0],hit[1],hit[2],lens?hitNormal[0]:rp.N[0],lens?hitNormal[1]:rp.N[1],lens?hitNormal[2]:rp.N[2],pointRgb,disc.eclipse)
+            else if(lens)addPointIrradiance(disc.pointLights,sample.viewX,sample.viewY,sample.viewZ,sample.viewX,sample.viewY,sample.viewZ,pointRgb,disc.eclipse)
+            else addPointIrradiance(disc.pointLights,vx,vy,vz,rp.N[0],rp.N[1],rp.N[2],pointRgb,disc.eclipse)
+            lit[0] += viewT * rp.r0 * pointRgb[0]; lit[1] += viewT * rp.g0 * pointRgb[1]; lit[2] += viewT * rp.b0 * pointRgb[2]
+          }
+          if (biome === 7 && glow < .5) for (let c = 0; c < 3; c++) lit[c] += accentLin[c] * glow * .9
+          else if (glow > 0) lavaAdd(glow * (biome === 2 ? .88 + .12 * Math.sin(time * 1.6 + lon * 7 + lat * 5) : 1), accentLin)
+          if (RZ.air) {
+            // Aerial perspective from the observer down to the ground.
+            const reach = lens ? along : airTop + 1
+            const nx0 = lens ? sample.ox : pxv, ny0 = lens ? sample.oy : py, nz0 = lens ? sample.oz : 0
+            const depth = (rp.at[0] - nx0) * rp.eye[0] + (rp.at[1] - ny0) * rp.eye[1] + (rp.at[2] - nz0) * rp.eye[2]
+            groundTransmission *= realismAerial(RZ, nx0 + rp.eye[0] * reach, ny0 + rp.eye[1] * reach, nz0 + rp.eye[2] * reach,
+              rp.eye[0], rp.eye[1], rp.eye[2], reach - depth, lit)
+          }
+          lit[0] *= RZ.exposure; lit[1] *= RZ.exposure; lit[2] *= RZ.exposure
         } else {
           // Relief normal: tangential slope removed from n, then back to screen space.
           reliefNormal(P.frame,tnx,tny,tnz,slx,sly,slz,normal)
