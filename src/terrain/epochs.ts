@@ -66,7 +66,8 @@ export function loadEpochKernel(options: KernelLoadOptions = {}): Promise<boolea
     if (retained !== undefined) module.setEpochKernelMemory(retained)
     return kernel = module
   }, error => {loading = undefined; throw error})
-  return loading.then(module => options.compile ? module.prepareEpochKernel() : true)
+  // 0.47.0: with the default shading, so the compile is followed by a small run that gets the kernel optimised.
+  return loading.then(module => options.compile ? module.prepareEpochKernel(epochPaintJob({})) : true)
 }
 /** True once `loadEpochKernel` has loaded the kernel's module. */
 export const epochKernelLoaded = () => !!kernel
