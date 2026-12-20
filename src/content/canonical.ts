@@ -54,13 +54,28 @@ function canonical(value: unknown): unknown {
     }
     return out
   }
-  keys.sort()
+  sortKeys(keys)
   const out: Record<string, unknown> = {}
   for (const key of keys) {
     const item = value[key]
     if (item !== undefined) define(out, key, canonical(item))
   }
   return out
+}
+/**
+ * `keys.sort()` for the keys of one object (0.47.0): an insertion sort up to 24 keys, which an object of a pack has,
+ * the default sort above. Both order by UTF-16 code units (`<` on strings is the default sort's comparison), and the
+ * keys of an object are distinct, so the order is the same; the default sort cost a quarter of serializing a pack
+ * with unsorted keys.
+ */
+function sortKeys(keys: string[]) {
+  if (keys.length > 24) {keys.sort(); return}
+  for (let i = 1; i < keys.length; i++) {
+    const key = keys[i]
+    let j = i - 1
+    while (j >= 0 && keys[j] > key) {keys[j + 1] = keys[j]; j--}
+    keys[j + 1] = key
+  }
 }
 /** Own data property, as `Object.fromEntries` creates it (also for a `__proto__` key). */
 function define(target: Record<string, unknown>, key: string, value: unknown) {

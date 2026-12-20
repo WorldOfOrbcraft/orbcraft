@@ -69,7 +69,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'production/orbit-svg', 'production/planet-svg', 'simulation/impact-overlay', 'simulation/impact-sound', 'simulation/impact-motion', 'simulation/coastal-wave', 'terrain/spill', 'terrain/cell-bathymetry', 'data/cell-overlap', 'data/relief-window',
       'production/capture', 'simulation/orbitalTools', 'simulation/orbitalPatterns', 'simulation/collisions', 'simulation/forces', 'content/hexAssembly', 'editor/history', 'gpu/eclipse-map', 'gpu/planet-discs', 'gpu/surface-tiles', 'view/navigation', 'geodesy/gravity', 'simulation/force-overlay',
       'integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/fast-inverse', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'physics/tide', 'physics/radiative-cooling', 'physics/shock-plume', 'worlds', 'editor/check',
-      'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/seed-distance',
+      'content', 'content/seeds', 'content/days', 'content/frames', 'content/antimeridian', 'content/nearest', 'content/transform', 'content/repair', 'content/union', 'content/model', 'content/placing', 'content/evidence-chunks', 'content/levels', 'content/sphere-surface', 'perf', 'perf/steps', 'data', 'data/bytes', 'data/bytes/standalone', 'data/cache', 'data/persistent', 'data/stream', 'data/xyz', 'data/pmtiles', 'data/mvt', 'data/topojson', 'data/terrain-tiles', 'data/points', 'data/verified', 'data/concurrency', 'data/shards', 'data/shapefile', 'data/contours', 'geometry/planar', 'geometry/simplify', 'content/search-facets', 'content/search-index', 'content/seed-distance',
       'render/worker', 'raster', 'raster/worker', 'server', 'projections', 'projections/*', 'projections/catalog', 'geodesy', 'geodesy/triaxial', 'geodesy/locate', 'geodesy/bodies', 'geodesy/obliquity', 'guides', 'labels', 'bundler', 'site', 'raster/regions', 'packs/stage-atlas', 'packs/bundle-notices',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',
@@ -106,6 +106,18 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         import {diffuseTerrain} from '@dajiaohuang/orbcraft/simulation'
         const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
+      `], {cwd: root})
+      // 0.47.0: the index builder has a subpath of its own; an index it builds is the one `/content` builds and queries.
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
+        import assert from 'node:assert/strict'
+        import {buildSearchIndex, buildSearchIndexAsync} from '@dajiaohuang/orbcraft/content/search-index'
+        import * as content from '@dajiaohuang/orbcraft/content'
+        const docs = [{ref: 'a', fields: {name: 'Doggerland'}}, {ref: 'b', fields: {name: '白令陆桥', alias: 'Beringia'}}]
+        const index = buildSearchIndex(docs)
+        assert.deepEqual(index, content.buildSearchIndex(docs))
+        assert.deepEqual(await buildSearchIndexAsync(docs), index)
+        assert.deepEqual(content.searchContent(index, 'bering').map(hit => hit.ref), ['b'])
+        assert.deepEqual(content.searchContent(index, '陆桥').map(hit => hit.ref), ['b'])
       `], {cwd: root})
       importSubpaths(runtime, bare.flatMap(path => path.includes('*') ? ids.map(id => path.replace('*', id)) : [path]))
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `

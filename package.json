@@ -377,6 +377,10 @@
       "types": "./dist/types/content/searchFacets.d.ts",
       "import": "./dist/content-search-facets.js"
     },
+    "./content/search-index": {
+      "types": "./dist/types/content/searchIndex.d.ts",
+      "import": "./dist/content-search-index.js"
+    },
     "./content/sphere-surface": {
       "types": "./dist/types/content/sphereSurface.d.ts",
       "import": "./dist/content-sphere-surface.js"

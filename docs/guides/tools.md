@@ -23,7 +23,7 @@ console.log(median(frames))
 
 `bun tools/audit/module-graph.ts` 从 `src` 的源码读出静态导入图，不经打包，去掉只含类型的导入，`import()` 单列为按需加载。它回答三个问题：顶层区域（`core`、`data`、`terrain`、`gpu` 等）之间有没有环（`--cycles`），每个公共子路径经静态导入能到达哪些区域（`--entries`、`--entry=./view`），某个子路径为什么会到达某个模块（`--why=./gpu:src/view`，给出导入链）。`--check` 按文件里的 `AREA_RULES` 检查分层，例如 `core` 与几何层不得到达界面、GPU、模拟或站点代码，`gpu` 不得到达 `view` 和 `overlays`。新增一条分层约束时，在 `AREA_RULES` 里加一行，`tests/unit/module-graph-0350.spec.ts` 会随 `test:unit` 运行它，并要求区域图和文件图都无环。
 
-打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。`entry-sizes.ts` 用 Bun.build 打包，按模块做摇树，有时会把实际不会带上的代码算进来。站点用 Vite（rolldown）构建，判断某个导出是否真的拖进了重代码时，以 rolldown 的结果为准（`chunk-modules.ts` 用的就是 rolldown）。0.46 加了几个单名探针：`/content searchContent`、`/content buildSearchIndex`、`/solar/catalog SOLAR_G`、`/solar/catalog solarCatalogSources`、`/geodesy/gravity GM_DE440`、`/three unitPosition, positionLonLat` 和 `/three EARTH_ATMOSPHERE`。
+打包后的字节数用 `bun tools/perf/entry-sizes.ts` 测，需要先 `build:lib`。自 0.35.0 起每行另有 `initialBytes` 和 `initialGzip`：在每个 `import()` 处拆块后，入口加上它静态导入的块，即页面首先加载的部分。原有的 `bytes` 和 `gzip` 仍是整个包，包含按需块。两者相差大的入口（`./integrations`、`./react/map-ui`、`/projections/catalog`）首屏只加载前者。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`。0.47 起 `entry-sizes.ts` 默认用 rolldown（站点所用 Vite 8 的打包器）打包，与站点实际发布的代码一致。一次拆块构建同时给出两组数：`bytes`/`gzip` 是全部块之和，`initialBytes`/`initialGzip` 从入口块沿静态导入累加。`--bundler=bun` 恢复以前的 Bun.build；Bun 按模块做摇树，有时会把实际不会带上的代码算进来（`regionChildren` 在 Bun 中 8.9 kB，rolldown 中 112 B），只用于和旧记录对照。`--only=<文字>` 只测名称含该文字的行。逐模块的贡献用 `bun tools/perf/chunk-modules.ts`，它也用 rolldown。0.46 加了几个单名探针：`/content searchContent`、`/content buildSearchIndex`、`/solar/catalog SOLAR_G`、`/solar/catalog solarCatalogSources`、`/geodesy/gravity GM_DE440`、`/three unitPosition, positionLonLat` 和 `/three EARTH_ATMOSPHERE`。
 
 <a id="perf-baseline"></a>
 
@@ -61,6 +61,12 @@ console.log(median(frames))
 | 读流 | 10.9–15.4 | 7.7–8.8 |
 
 有的项单独跑更快，因为没有前面的项留下的垃圾回收压力。有的项单独跑更慢，因为整套里前面的项已经让共享代码预热过了。基线从 0.46 起记录每项一个进程的耗时，与单独复测一项时的条件相同。
+
+<a id="perf-profile"></a>
+
+### 按项剖析（0.47）
+
+`bun tools/perf/library.ts --isolate=rows --profile <目录>` 让每个子进程用 Bun 的 `--cpu-prof` 写一份 `.cpuprofile`，文件按项名命名。`bun tools/perf/profile-rows.ts <目录> [--top 25] [--json]` 汇总所有剖析文件，按函数名、文件和行号累加自身耗时，并列出每个函数耗时最多的三项。剖析覆盖整个子进程，包括该组的准备工作（生成样本包、解析副本等），所以测试夹具和 `JSON.stringify` 之类的内建函数也会出现在榜上。判断库代码的热点时，应看库文件里的函数，再结合该项的 `medianMs`。
 
 ## 导入参考
 

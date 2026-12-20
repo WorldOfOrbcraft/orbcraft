@@ -4,6 +4,61 @@
 
 以下各节描述对应版本发布时的变更。
 
+### 0.47.0
+
+本版改正了体积工具量出的数字，并让几处首次运行变快。`tools/perf/entry-sizes.ts` 改用 rolldown 打包，也就是站点所用 Vite 8 的打包器，量出的就是站点实际发布的字节数。按单个导出逐一扫描后，排在前面的几个轻入口不再执行模块加载代码。例如 `eventLedgerLabels` 从 3.9 kB 降到 0.5 kB，`./perf/steps` 的常量从约 1 kB 降到 0.1 kB，`./three` 中已没有 `e.Group` 的读取。古地形内核首次运行慢一倍，原因是 V8 的 WebAssembly 分层编译。现在加载器编译后会用一个小格网先跑一次，首帧后预热的第一次大计算从 33.9 ms 降到 20.3 ms，结果逐像素不变。库基准可以按项剖析。按剖析结果改了两处热点：规范 JSON 的键排序和分块时的引用遍历，输出与原来相同。搜索索引的构建器有了自己的子路径 `./content/search-index`。
+
+计时取自 Windows 10、i9-14900KF 的同一台机器，机器同时有其他较重负载，毫秒数的波动比 0.46 大。尺寸以 gzip level 9 计。比较对象都是 0.46.0 的包。
+
+- **体积改用 rolldown 测**（[说明](guides/tools.md)）：`bun tools/perf/entry-sizes.ts` 默认用 rolldown，一次拆块构建同时给出全部块之和（`bytes`、`gzip`）与首屏部分（`initialBytes`、`initialGzip`）。`--bundler=bun` 恢复 Bun.build，用于和旧记录对照。`--only=<文字>` 只测名称含该文字的入口和探针。Bun 按模块做摇树，常常多算：0.46 里 `regionChildren` 在 Bun 中为 8.9 kB，在 rolldown 中为 112 B。
+- **轻入口不再执行模块加载代码**：对 2,477 个导出逐一用 rolldown 打包，与 0.46.0 相比有 28 个变小，12 个变大，最多 +17 B。下表是变化大的导出（gzip，字节）：
+
+  | 导出 | 0.46.0 | 本版 | 原因 |
+  | --- | ---: | ---: | --- |
+  | `./react/content` 的 `eventLedgerLabels` | 3,914 | 497 | 顶层 `memo(...)` 没有标为纯，整个表格和卡片组件都会被带上 |
+  | `./perf/steps` 的 `DEFAULT_INTERACTIONS` | 1,052 | 132 | 步骤执行器表在加载时就建好，连带所有触屏和指针模拟代码 |
+  | `./perf/steps` 的 `interactionStepName` | 1,212 | 334 | 同上 |
+  | `./perf/steps` 的 `measureStages` | 1,806 | 935 | 同上 |
+  | `./canvas` 的 `pickVector` | 866 | 235 | 经纬网 `geoGraticule10()` 在加载时调用 d3 |
+  | `./canvas` 的 `MapGeometryPathCache` | 205 | 183 | 同上 |
+  | `./three` 的 `unitPosition` | 185 | 179 | `extends THREE.Group` 是一次属性读取，打包器不能删 |
+
+  - `./perf/steps` 的其余约 8 个导出各小 870–920 B。
+  - 执行器表在第一次用到时才建；经纬网在第一次绘制时才生成；`memo` 和默认画布样式加了 `/* @__PURE__ */`；`PlanetObject` 的基类从一个标了纯的函数调用中取得。行为不变。这里不能改用具名的 `import {Group}`：站点没装 `three` 时，Vite 会把这个可选依赖换成一个没有具名导出的占位模块，构建会失败，包内消费测试发现了这一点。
+  - 变大的几行来自懒加载多出的几个字节，例如 `ThreeCanvas` +11 和 +17 B，`measureInteractions` +10 B。
+  - 下列导出也检查过，带上的代码确实会用到，没有改动：`renderTerrain`（内联的 WASM）、`./production` 的 WASM、`roundingGuard`、`pointInView`、`modelProfile`、晕渲用的数学库和 `isAtlasMode`。
+  - `tests/unit/perf-0470.spec.ts` 用 rolldown 从 `dist` 打包这些导出，检查重代码没有被带上。
+- **古地形内核首次运行**（[说明](guides/gpu.md#preload-kernels)）：V8 运行 WebAssembly 时，函数先跑基线代码，用完执行预算后才在后台优化。wasm 没有栈上替换，所以 1440 × 720 的第一次大计算整段都在基线代码里。0.47 起，`loadEpochKernel({compile: true})` 和 `preloadKernels` 在实例化后先用 256 × 128 的格网跑一次内核来触发优化。这次运行不计入内核计数；若内存上限放不下，就跳过这一步。实验中，格网小于约 8k 个格点时不足以触发优化。用 0.46 的工具 `bun tools/perf/preload-kernels-0460.ts --runs 7` 在无头 Chromium 159 中测得的中位数（ms）如下，各方式校验和相同：
+
+  | 古地形 1440 × 720 | 0.46.0 | 本版 |
+  | --- | ---: | ---: |
+  | 直接调用（走 TS） | 52.7 | 48.4 |
+  | 先 `await` 加载再调用 | 42.5 | 28.2 |
+  | 首帧后 `preloadKernels` | 33.9 | 20.3 |
+  | 已加载再调 | 17.1 | 16.9 |
+
+  - `await` 现在包含预热的时间，但这一步比在第一次大计算中付的代价小。坡度内核没有这个现象，未改动。
+- **按项剖析**（[说明](guides/tools.md#perf-profile)）：`bun tools/perf/library.ts --isolate=rows --profile <目录>` 让每个子进程写一份 CPU 剖析，`bun tools/perf/profile-rows.ts <目录>` 按函数汇总自身耗时，并列出每个函数耗时最多的三项。对 62 项做了一次剖析，散列全部不变，共采样 26.5 s。库代码中自身耗时最高的两处热点是规范 JSON 和分块时的引用遍历：
+  - 序列化无序包时，内建 `stringify` 约占 38%，`canonical` 约占 33%，键排序约占 25%。
+  - 分块剖析中，`source` 回调耗时 476 ms，`lookup` 的 `forEach` 426 ms，`visitClaim` 346 ms，`visitEntity` 322 ms，样本总计 2.9 s。
+- **两处热点**（[说明](guides/content.md)）：规范 JSON 对不超过 24 个键的对象改用插入排序。这些键互不相同，`<` 与默认排序一样按 UTF-16 码元比较，所以顺序不变。`splitContentPack` 对每个条目只遍历一次引用并记下结果，按块复用，不再为每块重新访问。`lookup` 改为倒序写入，保留第一次出现的位置。`tests/unit/perf-0470.spec.ts` 拿 500 个含难排序键的随机对象与默认排序的参考实现对照，还检查带悬空引用的包分块后仍保留断言与来源，包内顺序不变。下表在同一进程中交替运行两版测得（ms），输出文本相同：
+
+  | 用例 | 0.46.0 | 本版 |
+  | --- | ---: | ---: |
+  | 分块 10000 实体包 | 89 | 70 |
+  | 序列化无序包 | 133–144 | 109–112 |
+  | 序列化已排序包 | 54–55 | 54–55 |
+
+  - 已排序的包本来就不需要多少排序，所以没有变化。
+- **`./content/search-index`**（[说明](guides/content.md#content-search-index)）：导出 `buildSearchIndex` 和 `buildSearchIndexAsync`，与 `./content` 中的同名函数是同一实现。只构建索引的脚本和 worker 可以不带检索代码：rolldown 下两个导出分别为 2,734 B 和 2,993 B gzip，打包结果里没有 `searchContent`。`tests/browser/package.spec.ts` 在 Node 和 Bun 中从安装包导入这个子路径，用中英文别名各检索一次。
+
+已知限制：
+
+- 机器负载重，毫秒数的波动有时达 ±30%。上面的对照都是交替运行或同一工具重测得到的；`artifacts/perf/baseline.jsonl` 没有重写。
+- 剖析覆盖整个子进程，包括各项的准备工作，所以榜上也有测试夹具和内建函数。
+- 古地形内核第一次调用仍比之后慢约 3 ms，这部分来自内存增长。只测了 Windows 上的无头 Chromium，没有测 Firefox、Safari 和手机。
+- 需要 `public/packs` 数据包的单元测试在没有数据包的检出中会因 ENOENT 失败，与本版改动无关。
+
 ### 0.46.0
 
 本版围绕测量的可信度、轻入口和扩展方式。库基准新增 `--isolate`，可以每项或每组起一个新进程运行，排除前面各项留下的 JIT 和 GC 状态；基线改为记录每项一个进程的耗时，62 项的结果散列都不变。`preloadKernels` 首次在真实浏览器里实测：本机上，首帧后预热让第一次大计算快 17–29 ms；慢网下，先 `await` 加载要多等 0.4 s，预热把这段时间移出了首次调用。剖析后的最大热点是内容包合并，本版让同一对象出现两次时直接视为相同，分块合并快约 2.9 倍，冲突判定与原来一致。`./solar/catalog`、`./geodesy/gravity`、`./three` 和几个 GPU 着色器模块里只取常量的导入，不再连带模块加载时执行的代码。搜索索引的构建代码移到单独的模块。新增[扩展点指南](guides/extending.md)，列出注册表、钩子、行逆变换、站点检查器和内核加载器，每种附一个示例。
