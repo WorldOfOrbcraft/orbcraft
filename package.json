@@ -605,6 +605,10 @@
       "types": "./dist/types/physics/impact/index.d.ts",
       "import": "./dist/physics-impact.js"
     },
+    "./physics/impact-continuum": {
+      "types": "./dist/types/physics/impact/continuum.d.ts",
+      "import": "./dist/physics-impact-continuum.js"
+    },
     "./physics/offline-impact": {
       "types": "./dist/types/physics/impact/offline.d.ts",
       "import": "./dist/physics-offline-impact.js"

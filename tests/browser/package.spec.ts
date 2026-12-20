@@ -82,6 +82,7 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       // 0.51 universe (docs/guides/universe.md).
       'universe', 'universe/camera', 'universe/precision', 'universe/photometry', 'universe/catalog', 'universe/galaxy', 'universe/systems',
       'universe/tiers', 'terrain/cube-sphere', 'gpu/universe',
+      'physics/impact-continuum',
       'physics/impact', 'physics/offline-impact', 'physics/impact-fluid', 'physics/impact-heat', 'physics/impact-stress', 'physics/voxel-impact', 'physics/debris-contacts', 'simulation/shock-field', 'simulation/impact-tracks', 'simulation/impact-replay', 'simulation/impact-mix',
       'gpu', 'gpu/equal-earth', 'gpu/mercator', 'gpu/orthographic', 'gpu/equirectangular', 'gpu/natural-earth', 'gpu/azimuthal-equal-area',
       'gpu/azimuthal-equidistant', 'gpu/stereographic', 'gpu/gnomonic', 'gpu/mollweide',

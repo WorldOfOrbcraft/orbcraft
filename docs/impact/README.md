@@ -15,6 +15,31 @@
 | 81–90 | [事件与混音](mix.md) | simulation/impact-mix |
 | 91–100 | [录制与回放](replay.md) | simulation/impact-replay |
 
+## 第二批 100 项物理能力
+
+统一从 `@dajiaohuang/orbcraft/physics/impact-continuum` 导入。下表编号接续第一批，模块间的连接函数不单独重复计数。各页提供实现、检验方法和模型边界。
+
+| 编号 | 能力清单 | 导入名称 |
+| --- | --- | --- |
+| 101–110 | [状态方程与冲击跃迁](eos.md) | evaluateEOS 等 |
+| 111–120 | [三维光滑粒子核与场算子](sph3.md) | sphKernel3、sphPairs3 等 |
+| 121–130 | [弹塑性与材料旋转](plasticity.md) | plasticity |
+| 131–140 | [固液气相变与传热](phase.md) | phase |
+| 141–150 | [三轴自旋和连续碰撞](spinContact.md) | spinContact |
+| 151–160 | [引力束缚、逃逸与回落](remnants.md) | remnants |
+| 161–170 | [分层行星和静水压力](strata.md) | strata |
+| 171–180 | [孔隙压实和裂纹演化](porosity.md) | porosity |
+| 181–190 | [一维激波管与有限体积](shockTube.md) | shockTube |
+| 191–200 | [三维可压缩流体演化](hydro.md) | stepHydro、integrateHydro、stepThermalHydro 等 |
+
+### 材料点路径
+
+`seedSolidPoint` 接收骨架本构、孔隙参数、参考构型下的裂纹面法向与随机种子。`advanceSolidPoint` 按给定的空间速度梯度推进，随材料旋转法向，用法向牵引驱动开裂。孔隙压实升温与塑性发热共享温度，损伤降低后续内聚强度。压实功按 J/kg、塑性功按 J/m³ 分报。调用方给定位移梯度的时间变化时应逐段推进。当前没有用孔隙坍塌反算体积，也没有将材料点应力反馈到粒子运动。可运行 [材料点测试](../../tests/unit/impact-solidPath.test.ts) 检查旋转、压实、卸载与开裂。
+
+### 数值复核
+
+构建后运行 `rtk proxy node tools/verify-continuum.mjs`。该脚本对三维粒子做时间步细化和断点续算，对一维 Sod 激波管做网格细化，并分别报告黏结分量与引力束缚团。两种细化测试的结果不能相互替代。材料参数需要单独的实验标定。
+
 ## 选择计算路径
 
 - 研究一段碰撞的三维演化，使用 [离线求解器](offline.md)。输入可以是尚未接触的多个物体。逐步演化粒子，自引力和碰撞共同决定运动，残片数由尚未失效的连接决定。
