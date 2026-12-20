@@ -22,7 +22,9 @@ const where = (dir: string, pattern: RegExp, except: readonly string[] = []) =>
 const self = relative(root, fileURLToPath(import.meta.url)).replace(/\\/g, '/')
 
 test('seeded random numbers of the tests come from tests/fixtures/random.ts', () => {
-  expect(where('tests', /0x6d2b79f5|1664525/i, ['tests/fixtures/random.ts', self, 'tests/unit/runtime-0230.spec.ts', 'tests/unit/production-light.spec.ts'])).toEqual([])
+  // tests/unit/ports-0450.spec.ts keeps the 0.44 recursion of content/kernel's displace as the reference for its loop;
+  // the constant there is the kernel's own step, not a test's random numbers.
+  expect(where('tests', /0x6d2b79f5|1664525/i, ['tests/fixtures/random.ts', self, 'tests/unit/runtime-0230.spec.ts', 'tests/unit/production-light.spec.ts', 'tests/unit/ports-0450.spec.ts'])).toEqual([])
   // The same sequences as the copies they replace.
   const own = (seed: number) => () => {seed = seed * 1664525 + 1013904223 >>> 0; return seed / 2 ** 32}
   const a = lcg(42), b = own(42)
