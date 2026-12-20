@@ -35,6 +35,12 @@ export interface PersistentByteStoreOptions {
   /** Write-behind queue limits for `schedule` (default 4 entries / 64 MiB retained). */
   readonly maxPendingWrites?: number
   readonly maxPendingBytes?: number
+  /**
+   * 0.50: scheduled writes of one namespace committed together, up to this many in one transaction (default 1, one
+   * transaction a write as before). A streaming burst of small tiles spends most of its time opening transactions;
+   * a batch keeps the same budget, eviction and receipt rules and stores the same records.
+   */
+  readonly maxBatchWrites?: number
 }
 
 export interface PersistentByteStoreDiagnostics {
@@ -82,8 +88,9 @@ export class PersistentByteStore {
   private readonly minFreeBytes: number
   private readonly maxPendingWrites: number
   private readonly maxPendingBytes: number
+  private readonly maxBatchWrites: number
   private readonly queue = new Map<string, { key: string; value: ArrayBuffer; bytes: number }>()
-  private active: { key: string | null; done: Promise<void> } | null = null
+  private active: { key: string | null; keys?: Set<string>; done: Promise<void> } | null = null
   private invalidation: Promise<void> | null = null
   private retainedBytes = 0
   private prepared = new Map<string, Promise<void>>()
@@ -102,8 +109,10 @@ export class PersistentByteStore {
     this.minFreeBytes = options.minFreeBytes ?? 16 * MiB
     this.maxPendingWrites = options.maxPendingWrites ?? 4
     this.maxPendingBytes = options.maxPendingBytes ?? 64 * MiB
+    this.maxBatchWrites = options.maxBatchWrites ?? 1
     if (![this.maxBytes, this.maxEntryBytes, this.timeoutMs, this.minFreeBytes, this.maxPendingWrites, this.maxPendingBytes]
-      .every(value => Number.isSafeInteger(value) && value >= 0) || !(this.quotaFraction > 0 && this.quotaFraction <= 1)) {
+      .every(value => Number.isSafeInteger(value) && value >= 0) || !(this.quotaFraction > 0 && this.quotaFraction <= 1) ||
+      !(Number.isSafeInteger(this.maxBatchWrites) && this.maxBatchWrites >= 1)) {
       throw new RangeError('Invalid persistent store limits')
     }
   }
@@ -196,6 +205,13 @@ export class PersistentByteStore {
   }
 
   private prune(activeVersion: string, maximumBytes: number, incoming?: { key: string; record: StoredRecord }): Promise<boolean> {
+    return this.pruneMany(activeVersion, maximumBytes, incoming ? [incoming] : undefined)
+  }
+
+  /** `prune` with any number of incoming records (0.50 batches); one incoming record is the write of before. */
+  private pruneMany(activeVersion: string, maximumBytes: number, incomings?: readonly { key: string; record: StoredRecord }[]): Promise<boolean> {
+    const incomingKeys = new Set(incomings?.map(entry => entry.key))
+    const incomingBytes = incomings?.reduce((sum, entry) => sum + entry.record.byteLength, 0) ?? 0
     return this.transact<boolean>('readwrite', ({ payloads, access }, done) => {
       const scan = () => {
         const entries: Array<{ key: IDBValidKey; byteLength: number; lastAccessed: number }> = []
@@ -213,18 +229,18 @@ export class PersistentByteStore {
             const cursor = request.result
             if (!cursor) {
               entries.sort((left, right) => right.lastAccessed - left.lastAccessed)
-              let retained = incoming?.record.byteLength ?? 0
+              let retained = incomingBytes
               for (const entry of entries) {
                 if (retained + entry.byteLength > maximumBytes) { payloads.delete(entry.key); access.delete(entry.key) } else retained += entry.byteLength
               }
-              if (incoming) { payloads.put(incoming.record, incoming.key); access.put(incoming.record.lastAccessed, incoming.key) }
+              for (const incoming of incomings ?? []) { payloads.put(incoming.record, incoming.key); access.put(incoming.record.lastAccessed, incoming.key) }
               for (const key of times.keys()) access.delete(key)
               payloads.put({ kind: 'cache-total-v1', activeVersion, totalBytes: retained } satisfies TotalReceipt, this.totalKey)
               done(true)
               return
             }
             const key = cursor.primaryKey
-            if (key === this.totalKey || (incoming && key === incoming.key)) {
+            if (key === this.totalKey || incomingKeys.has(key as string)) {
               // The receipt is rewritten below; a replaced record's bytes are not counted twice.
             } else if (!isStoredRecord(cursor.value) || this.isObsolete(cursor.value.datasetVersion, activeVersion)) {
               cursor.delete()
@@ -237,27 +253,30 @@ export class PersistentByteStore {
           }
         }
       }
-      if (!incoming) { scan(); return }
+      if (!incomings?.length) { scan(); return }
       // Below the budget a write only adjusts the receipt instead of reading every record again.
       const total = payloads.get(this.totalKey)
-      const previous = payloads.get(incoming.key)
+      const previous = incomings.map(incoming => payloads.get(incoming.key))
       let completed = 0
       const update = () => {
-        if (++completed !== 2) return
-        const oldBytes = isStoredRecord(previous.result) ? previous.result.byteLength : 0
+        if (++completed !== previous.length + 1) return
+        let oldBytes = 0
+        for (const request of previous) if (isStoredRecord(request.result)) oldBytes += request.result.byteLength
         const receipt = total.result as Partial<TotalReceipt> | undefined
         const bytes = receipt?.totalBytes
         if (receipt?.kind === 'cache-total-v1' && receipt.activeVersion === activeVersion && typeof bytes === 'number' &&
             Number.isSafeInteger(bytes) && bytes >= oldBytes && bytes <= this.maxBytes &&
-            bytes - oldBytes + incoming.record.byteLength <= maximumBytes) {
-          payloads.put(incoming.record, incoming.key)
-          access.put(incoming.record.lastAccessed, incoming.key)
-          payloads.put({ kind: 'cache-total-v1', activeVersion, totalBytes: bytes - oldBytes + incoming.record.byteLength } satisfies TotalReceipt, this.totalKey)
+            bytes - oldBytes + incomingBytes <= maximumBytes) {
+          for (const incoming of incomings) {
+            payloads.put(incoming.record, incoming.key)
+            access.put(incoming.record.lastAccessed, incoming.key)
+          }
+          payloads.put({ kind: 'cache-total-v1', activeVersion, totalBytes: bytes - oldBytes + incomingBytes } satisfies TotalReceipt, this.totalKey)
           done(true)
         } else scan()
       }
       total.onsuccess = update
-      previous.onsuccess = update
+      for (const request of previous) request.onsuccess = update
     }, false)
   }
 
@@ -299,10 +318,38 @@ export class PersistentByteStore {
     return written
   }
 
+  /**
+   * 0.50: store several values of one namespace in one transaction. Each value passes the same checks as `write`
+   * (empty, over the budget or the entry limit: skipped); the quota check covers their sum. Returns how many were
+   * written (all or none of those that passed).
+   */
+  async writeMany(entries: readonly { key: string; value: ArrayBuffer }[]): Promise<number> {
+    if (!entries.length) return 0
+    const namespace = this.namespaceOf(entries[0].key)
+    if (entries.some(entry => this.namespaceOf(entry.key) !== namespace)) throw new RangeError('writeMany: every key must share one namespace')
+    await this.prepare(namespace)
+    const budget = await this.budget()
+    const accepted = entries.filter(({ value }) => value.byteLength && value.byteLength <= budget && value.byteLength <= this.maxEntryBytes)
+    this.counters.skippedWrites += entries.length - accepted.length
+    if (!accepted.length) return 0
+    const sum = accepted.reduce((total, entry) => total + entry.value.byteLength, 0)
+    const estimate = await this.estimate()
+    if (sum > budget || estimate?.quota !== undefined && estimate.usage !== undefined && estimate.quota - estimate.usage < sum + this.minFreeBytes) {
+      this.counters.skippedWrites += accepted.length
+      return 0
+    }
+    const now = Date.now()
+    const written = await this.pruneMany(namespace, budget, accepted.map(({ key, value }) =>
+      ({ key, record: { buffer: value, datasetVersion: namespace, byteLength: value.byteLength, lastAccessed: now } })))
+    if (written) this.counters.writes += accepted.length
+    else this.counters.skippedWrites += accepted.length
+    return written ? accepted.length : 0
+  }
+
   /** Queue a write behind the current one, retaining at most the configured entries and bytes;
    * returns false when it was dropped. Do not modify or transfer `value` afterwards. */
   schedule(key: string, value: ArrayBuffer): boolean {
-    if (this.active?.key === key || this.queue.has(key)) return true
+    if (this.active?.key === key || this.active?.keys?.has(key) || this.queue.has(key)) return true
     const bytes = value.byteLength
     if (!bytes || bytes > this.maxPendingBytes - this.retainedBytes || this.queue.size >= this.maxPendingWrites) {
       this.counters.skippedWrites++
@@ -327,6 +374,25 @@ export class PersistentByteStore {
     if (!this.queue.size) { for (const resolve of this.idle.splice(0)) resolve(); return }
     const entry = this.queue.values().next().value!
     this.queue.delete(entry.key)
+    if (this.maxBatchWrites > 1) {
+      // The queued writes of the first one's namespace, in order, up to the batch size.
+      const namespace = this.namespaceOf(entry.key), batch = [entry]
+      for (const next of this.queue.values()) {
+        if (batch.length >= this.maxBatchWrites) break
+        if (this.namespaceOf(next.key) === namespace) batch.push(next)
+      }
+      for (const next of batch) this.queue.delete(next.key)
+      if (batch.length > 1) {
+        const keys = new Set(batch.map(next => next.key))
+        const done = Promise.resolve().then(() => this.writeMany(batch)).catch(() => 0).then(() => {
+          for (const next of batch) this.retainedBytes -= next.bytes
+          this.active = null
+          this.drain()
+        })
+        this.active = { key: entry.key, keys, done }
+        return
+      }
+    }
     const done = Promise.resolve().then(() => this.write(entry.key, entry.value)).catch(() => false).then(() => {
       this.retainedBytes -= entry.bytes
       this.active = null
@@ -354,8 +420,8 @@ export class PersistentByteStore {
       this.queue.delete(key)
       this.retainedBytes -= queued.bytes
     }
-    const active = this.active?.key === key ? this.active : null
-    if (active) active.key = null
+    const active = this.active?.key === key || this.active?.keys?.has(key) ? this.active : null
+    if (active) { active.key = null; active.keys?.delete(key) }
     return this.invalidate(() =>
       this.transact<void>('readwrite', ({ payloads, access }) => { payloads.delete(key); access.delete(key) }, undefined), active?.done)
   }
@@ -365,7 +431,7 @@ export class PersistentByteStore {
     for (const entry of this.queue.values()) this.retainedBytes -= entry.bytes
     this.queue.clear()
     const active = this.active
-    if (active) active.key = null
+    if (active) { active.key = null; active.keys?.clear() }
     return this.invalidate(() => {
       this.prepared.clear()
       return this.transact<void>('readwrite', ({ payloads, access }) => { payloads.clear(); access.clear() }, undefined)
