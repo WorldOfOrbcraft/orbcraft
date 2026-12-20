@@ -29,6 +29,28 @@ const terrain = cogSource(url, 0, {
 })
 ```
 
+<a id="streaming-network-0490"></a>
+
+## 流式请求：优先级、退避和状态（0.49）
+
+分块地形要同时处理三件事：先加载重要的瓦片，视角离开后停止过时的请求，网络出错时界面能说明情况。三个入口按这个顺序组合，`./terrain/streaming` 的 `TerrainStreamer` 已经把它们接好。
+
+```ts
+import {NetworkStatus, navigationSignal, watchOnline} from '@dajiaohuang/orbcraft/data/network'
+import {TileRequestQueue} from '@dajiaohuang/orbcraft/data/tile-queue'
+
+const status = new NetworkStatus()
+watchOnline(status)
+const queue = new TileRequestQueue({concurrency: 6, status})
+queue.abortOn(navigationSignal().signal)
+// 每帧：queue.request(key, load, {priority}) ……然后 queue.retain(wantedKeys)
+```
+
+- **队列**。优先级高的先开始，同优先级按请求顺序。同一个键的请求共享一次加载。调用方各自的信号只让自己退出，最后一个调用方离开时才中止加载。`retain(keys)` 取消不在集合里的请求，正在运行的也会中止。
+- **退避**。`fetchBytesResilient` 和 `resilientFetch` 默认最多尝试 4 次，等待时间从 250 ms 开始翻倍，上限 15 s，默认用全抖动。服务器给出的 `Retry-After` 优先，上限 30 s。离线时先等到恢复在线再重试，404 和 410 返回 `null`，表示没有这块瓦片。`attemptTimeoutMs` 限制每次尝试等待响应头的时间。`fetchWithRetry` 新增了 `delayMs` 函数形式、`onRetry` 和 `wait` 三个可选项，不传时行为与之前相同。
+- **状态**。`NetworkStatus` 的 `subscribe` 和 `getSnapshot` 符合 React `useSyncExternalStore` 的约定。快照只在有变化时更换对象，通知按微任务合并。状态按 `offline`、`degraded`（默认连续 3 次失败）、`retrying`、`loading`、`idle` 的顺序判定，`lastError` 带有标签、状态码和时间。
+- **内存与持久层**。`TileCache` 的字节预算不是硬上限：当前帧固定的瓦片永远不会被驱逐，视角移走后再缩回预算以内。`createTilePersistence({database})` 在浏览器里使用 IndexedDB（基于 `PersistentByteStore`，配额不足或超时时直接跳过，不影响加载）。Node 和 Bun 里改用内存层。写入在后台排队，突发写入默认最多排队 32 MiB，超出部分不写入持久层。`namespace` 用来区分数据版本。不同命名空间的记录默认保留，靠 LRU 预算淘汰。只有一个瓦片集独占数据库时才打开 `dropOtherNamespaces`。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -117,7 +139,7 @@ const terrain = cogSource(url, 0, {
 
 `isSha256Hex(value: unknown): value is string`
 
-<details><summary>展开 26 个导出名称</summary>
+<details><summary>展开 27 个导出名称</summary>
 
 **运行时**
 
@@ -127,7 +149,7 @@ const terrain = cogSource(url, 0, {
 
 **仅类型**
 
-`BoundedFetchOptions`、`FetchRetryOptions`、`JsonFetchFailure`、`JsonFetchOptions`、`TextFetchFailure`、`TextFetchOptions`、`VerificationFailure`、`VerifiedFetchOptions`、`VerifiedFile`、`VerifiedResponse`
+`BoundedFetchOptions`、`FetchRetryEvent`、`FetchRetryOptions`、`JsonFetchFailure`、`JsonFetchOptions`、`TextFetchFailure`、`TextFetchOptions`、`VerificationFailure`、`VerifiedFetchOptions`、`VerifiedFile`、`VerifiedResponse`
 
 </details>
 
@@ -156,6 +178,70 @@ const terrain = cogSource(url, 0, {
 `RetryOptions`、`SharedFlight`、`SliceOptions`、`Throttled`、`WeightedAdmissionOptions`
 
 </details>
+
+<a id="data-network"></a>
+
+### `@dajiaohuang/orbcraft/data/network`
+
+退避重试、在线等待、导航时中止和可订阅的网络状态。界面直接读取状态快照。
+
+`fetchBytesResilient(url: string, options?: FetchBytesResilientOptions): Promise<Uint8Array | null>`
+
+<!-- exports:start -->
+
+<details><summary>展开 18 个导出名称</summary>
+
+**运行时**
+
+`HttpStatusError`、`NetworkStatus`、`backoffDelay`、`fetchBytesResilient`、`navigationSignal`、`resilientFetch`、`waitUntilOnline`、`watchOnline`
+
+**仅类型**
+
+`BackoffOptions`、`FetchBytesResilientOptions`、`NavigationSignal`、`NavigationSignalOptions`、`NetworkError`、`NetworkRequestHandle`、`NetworkSnapshot`、`NetworkState`、`NetworkStatusOptions`、`ResilientFetchOptions`
+
+</details>
+
+<!-- exports:end -->
+
+<a id="data-tile-queue"></a>
+
+### `@dajiaohuang/orbcraft/data/tile-queue`
+
+带优先级、并发上限和取消的瓦片请求队列。每帧用 `retain` 取消不再需要的请求。
+
+`TileRequestQueue.request(key: string, load: (signal: AbortSignal) => Promise<T>, options?: TileRequestOptions): Promise<T>`
+
+<!-- exports:start -->
+
+**运行时**
+
+`TileRequestCancelled`、`TileRequestQueue`
+
+**仅类型**
+
+`TileQueueDiagnostics`、`TileQueueOptions`、`TileRequestOptions`
+
+<!-- exports:end -->
+
+<a id="data-tile-store"></a>
+
+### `@dajiaohuang/orbcraft/data/tile-store`
+
+软预算的 LRU 瓦片缓存（当前帧固定的瓦片不会被驱逐），以及 IndexedDB 或内存持久层。
+
+`createTilePersistence(options?: TilePersistenceOptions): TilePersistence`
+
+<!-- exports:start -->
+
+**运行时**
+
+`TileCache`、`createTilePersistence`、`indexedDbTilePersistence`、`memoryTilePersistence`
+
+**仅类型**
+
+`IndexedDbTilePersistenceOptions`、`TileCacheDiagnostics`、`TileCacheOptions`、`TilePersistence`、`TilePersistenceDiagnostics`、`TilePersistenceOptions`
+
+<!-- exports:end -->
 
 <a id="data-shards"></a>
 

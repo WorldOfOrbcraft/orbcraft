@@ -280,10 +280,23 @@ export interface FetchRetryOptions {
   readonly retryNetworkErrors?: boolean
   /** Retry a status only when the server advertised `Retry-After`. */
   readonly requireRetryAfter?: boolean
-  /** Wait when no `Retry-After` applies (default 100 ms). */
-  readonly delayMs?: number
+  /** Wait when no `Retry-After` applies (default 100 ms); a function of the attempt that failed (0 first) gives a backoff. */
+  readonly delayMs?: number | ((attempt: number) => number)
   /** Cap for an advertised delay (default 30 s). */
   readonly maxRetryAfterMs?: number
+  /** Told before each wait: which attempt failed, how long the wait is, and the status or error that caused it. */
+  readonly onRetry?: (retry: FetchRetryEvent) => void
+  /** The wait itself (default an abortable timer), e.g. to also wait until the browser is back online. */
+  readonly wait?: (milliseconds: number, signal?: AbortSignal) => Promise<void>
+}
+
+/** One retry decision of `fetchWithRetry`. */
+export interface FetchRetryEvent {
+  /** The attempt that failed, 0 for the first. */
+  readonly attempt: number
+  readonly delayMs: number
+  readonly status?: number
+  readonly error?: unknown
 }
 
 const transientStatus = (status: number) => status === 408 || status === 429 || status >= 500
@@ -296,6 +309,8 @@ export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<Reques
   if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Invalid attempt count')
   const fetcher = options.fetch ?? fetch
   const retryStatus = options.retryStatus ?? transientStatus
+  const backoff = (attempt: number) => typeof delayMs === 'function' ? delayMs(attempt) : delayMs
+  const pause = options.wait ?? abortableDelay
   for (let attempt = 0; ; attempt++) {
     signal?.throwIfAborted()
     const last = attempt + 1 >= attempts
@@ -305,15 +320,18 @@ export async function fetchWithRetry(input: RequestInfo | URL, init: Omit<Reques
     } catch (error) {
       signal?.throwIfAborted()
       if (last || options.retryNetworkErrors === false) throw error
-      if (delayMs > 0) await abortableDelay(delayMs, signal)
+      const wait = backoff(attempt)
+      options.onRetry?.({attempt, delayMs: wait, error})
+      if (wait > 0 || options.wait) await pause(wait, signal)
       continue
     }
     if (last || !retryStatus(response.status)) return response
     const advertised = retryAfterMs(response, options.maxRetryAfterMs)
     if (options.requireRetryAfter && advertised === undefined) return response
     await response.body?.cancel().catch(() => undefined)
-    const wait = advertised ?? delayMs
-    if (wait > 0) await abortableDelay(wait, signal)
+    const wait = advertised ?? backoff(attempt)
+    options.onRetry?.({attempt, delayMs: wait, status: response.status})
+    if (wait > 0 || options.wait) await pause(wait, signal)
   }
 }
 

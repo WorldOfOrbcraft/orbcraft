@@ -56,6 +56,9 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       
       'data/hydro-tiles',
       
+      'data/units', 'data/cog', 'data/quantized-mesh', 'data/rgb-dem', 'data/network', 'data/tile-queue', 'data/tile-store',
+      'terrain/missing', 'terrain/streaming', 'terrain/stream-sources',
+      
       'simulation/impact-camera',
       
       'simulation/impact-rock', 'solar/catalog', 'solar/surface',
