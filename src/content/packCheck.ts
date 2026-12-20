@@ -3,6 +3,7 @@
 // layers to check (0.37.0: `parseContentPack` statically brought the geometry kernel, 35 kB of WASM, to every page that
 // read a pack).
 import {checkLeg} from './dispersal'
+import {provenanceProblems} from './fieldProvenance'
 import {checkLineage} from './lineage'
 import {LANGUAGE_TAG, NAME_STANDINGS} from './names'
 import {checkChronoScale} from './scale'
@@ -223,6 +224,8 @@ export function contentPackProblems(pack: ContentPack, options: ValidateOptions,
     for (const node of tree.nodes) node.claims.forEach(id => claimRef(`trees/${tree.id}/${node.id}`, id))
   }
   for (const scale of pack.scales ?? []) for (const message of checkChronoScale(scale)) problems.push({path: `scales/${scale.id}`, message})
+  // 0.49: provenance of items and fields, where there is any.
+  for (const problem of provenanceProblems(pack)) problems.push(problem)
   return problems
 }
 

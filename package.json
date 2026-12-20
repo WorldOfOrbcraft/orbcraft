@@ -757,6 +757,18 @@
       "types": "./tools/packs/bundle-notices.d.mts",
       "import": "./tools/packs/bundle-notices.mjs"
     },
+    "./editor/model": {
+      "types": "./dist/types/editor/model.d.ts",
+      "import": "./dist/editor-model.js"
+    },
+    "./content/pack-diff": {
+      "types": "./dist/types/content/packDiff.d.ts",
+      "import": "./dist/content-pack-diff.js"
+    },
+    "./content/timeline": {
+      "types": "./dist/types/content/timeline.d.ts",
+      "import": "./dist/content-timeline.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

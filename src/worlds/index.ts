@@ -34,3 +34,5 @@ export function registerWorldPack(entry: WorldPack): () => void {
   packs.push(entry)
   return () => {const i = packs.indexOf(entry); if (i >= 0) packs.splice(i, 1)}
 }
+// Differences and merges of world projects (0.49).
+export * from './diff'

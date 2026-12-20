@@ -65,7 +65,9 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       'core/random',
       
       'data/image-window',
-      
+
+      'editor/model', 'content/pack-diff', 'content/timeline',
+
       'production/orbit-svg', 'production/planet-svg', 'simulation/impact-overlay', 'simulation/impact-sound', 'simulation/impact-motion', 'simulation/coastal-wave', 'terrain/spill', 'terrain/cell-bathymetry', 'data/cell-overlap', 'data/relief-window',
       'production/capture', 'simulation/orbitalTools', 'simulation/orbitalPatterns', 'simulation/collisions', 'simulation/forces', 'content/hexAssembly', 'editor/history', 'gpu/eclipse-map', 'gpu/planet-discs', 'gpu/surface-tiles', 'view/navigation', 'geodesy/gravity', 'simulation/force-overlay',
       'integrations', 'data/geotiff', 'simulation/solvers', 'terrain/shade', 'graph', 'graph/kernel', 'native', 'simulation/worker', 'terrain/grid', 'terrain/value-noise', 'terrain/fast-inverse', 'terrain/martini', 'view', 'view/interact', 'overlays/pick', 'overlays/cloud', 'themes', 'content/hex', 'canvas', 'terrain', 'overlays', 'adapters', 'editor', 'simulation', 'physics', 'physics/tide', 'physics/radiative-cooling', 'physics/shock-plume', 'worlds', 'editor/check',
