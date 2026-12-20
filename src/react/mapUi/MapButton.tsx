@@ -1,6 +1,6 @@
 import type {ButtonHTMLAttributes, KeyboardEvent, ReactNode} from 'react'
 import {cx} from '../cx'
-import {focusables} from './focus'
+import {moveFocusByKey} from '../a11y/focus'
 
 export interface MapButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'aria-pressed' | 'aria-expanded' | 'aria-controls'> {
   /** What the button is called (the icon or glyph has no text): the accessible name, and the tooltip. */
@@ -34,14 +34,8 @@ export interface MapToolbarProps {
  */
 export function MapToolbar({label = 'Map tools', orientation = 'vertical', position = 'static', className, children}: MapToolbarProps) {
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight', before = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft'
-    if (event.key !== next && event.key !== before && event.key !== 'Home' && event.key !== 'End') return
-    const items = focusables(event.currentTarget)
-    if (items.length < 2) return
-    const at = items.indexOf(document.activeElement as HTMLElement)
-    const to = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (at + (event.key === next ? 1 : -1) + items.length) % items.length
-    event.preventDefault()
-    items[to].focus()
+    if (event.key === 'Home' || event.key === 'End' || event.key === (orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight') || event.key === (orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft'))
+      moveFocusByKey(event, event.currentTarget, {orientation})
   }
   return <div role="toolbar" aria-label={label} aria-orientation={orientation} className={cx('oc-map-toolbar', className)} data-position={position} onKeyDown={keys}>{children}</div>
 }

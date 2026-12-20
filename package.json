@@ -757,6 +757,10 @@
       "types": "./tools/packs/bundle-notices.d.mts",
       "import": "./tools/packs/bundle-notices.mjs"
     },
+    "./react/a11y": {
+      "types": "./dist/types/react/a11y/index.d.ts",
+      "import": "./dist/react-a11y.js"
+    },
     "./styles/*": "./dist/styles/*"
   },
   "scripts": {

@@ -4,7 +4,7 @@ import type {OverlayOptions} from '../../overlays/layout'
 import type {Pixel, Viewport} from '../../core/types'
 import {cx} from '../cx'
 import {MapButton} from './MapButton'
-import {focusables} from './focus'
+import {trapTabKey} from '../a11y/focus'
 
 export interface MapCardProps {
   title?: ReactNode
@@ -36,6 +36,8 @@ export interface MapCardProps {
   /** Where an unanchored card floats on its map (the map's box is `position: relative`). Default 'bottom-left'. */
   position?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
   id?: string
+  /** 0.49: the card's name for screen readers when it has no `title` (a card at a point is a dialog, which needs one). */
+  label?: string
   className?: string
   children?: ReactNode
   footer?: ReactNode
@@ -46,7 +48,7 @@ export interface MapCardProps {
  * Not a modal: it does not take the focus; Escape inside it closes. The `.map-card` of ten templates, `FeatureCard`,
  * `.entity-card` and `.glass-panel`.
  */
-export function MapCard({title, headingLevel = 3, onClose, closeLabel = 'Close', floatingClose, static: inFlow, anchor, viewport, options, position = 'bottom-left', id, className, children, footer}: MapCardProps) {
+export function MapCard({title, headingLevel = 3, onClose, closeLabel = 'Close', floatingClose, static: inFlow, anchor, viewport, options, position = 'bottom-left', id, label, className, children, footer}: MapCardProps) {
   const heading = useId(), Heading = `h${headingLevel}` as 'h3'
   const keys = (event: KeyboardEvent<HTMLElement>) => {if (event.key === 'Escape' && onClose) {event.stopPropagation(); onClose()}}
   const floating = Boolean(floatingClose && onClose)
@@ -59,7 +61,7 @@ export function MapCard({title, headingLevel = 3, onClose, closeLabel = 'Close',
     <div className="oc-map-card-body">{children}</div>
     {footer && <footer className="oc-map-card-footer">{footer}</footer>}
   </>
-  const common = {id, className: cx('oc-map-card', className), 'aria-labelledby': title ? heading : undefined, onKeyDown: keys, 'data-static': inFlow ? '' : undefined, 'data-floating-close': floating ? '' : undefined, 'data-position': anchor ? 'anchored' : position}
+  const common = {id, className: cx('oc-map-card', className), 'aria-labelledby': title ? heading : undefined, 'aria-label': title ? undefined : label, onKeyDown: keys, 'data-static': inFlow ? '' : undefined, 'data-floating-close': floating ? '' : undefined, 'data-position': anchor ? 'anchored' : position}
   if (anchor && viewport && !inFlow) return <MapPopup {...common} role="dialog" anchor={anchor} viewport={viewport} options={options}>{body}</MapPopup>
   return <section {...common}>{body}</section>
 }
@@ -78,6 +80,8 @@ export interface DrawerProps {
   /** The `id` the opening button names in `aria-controls` (a `MapButton` with `expanded`). */
   id: string
   closeLabel?: string
+  /** 0.49: the panel's name for screen readers when it has no `title` (a region or dialog without a name is not announced). */
+  label?: string
   className?: string
   children?: ReactNode
 }
@@ -85,7 +89,7 @@ export interface DrawerProps {
  * A side panel that opens and closes: it stays in the page, `hidden` while closed (so `aria-controls` finds it), and
  * holds its children only while open. Escape closes it from inside; closing returns the focus to where it was.
  */
-export function Drawer({open, onClose, title, side = 'end', modal, id, closeLabel = 'Close', className, children}: DrawerProps) {
+export function Drawer({open, onClose, title, side = 'end', modal, id, closeLabel = 'Close', label, className, children}: DrawerProps) {
   const ref = useRef<HTMLElement>(null), before = useRef<Element | null>(null), heading = useId()
   useEffect(() => {
     if (!open) return
@@ -99,17 +103,12 @@ export function Drawer({open, onClose, title, side = 'end', modal, id, closeLabe
   }, [open])
   const keys = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {event.stopPropagation(); onClose(); return}
-    if (!modal || event.key !== 'Tab' || !ref.current) return
-    const items = focusables(ref.current)
-    if (!items.length) {event.preventDefault(); return}
-    const first = items[0], last = items[items.length - 1], at = document.activeElement
-    if (event.shiftKey && (at === first || at === ref.current)) {event.preventDefault(); last.focus()}
-    else if (!event.shiftKey && at === last) {event.preventDefault(); first.focus()}
+    if (modal && ref.current) trapTabKey(event, ref.current)
   }
   return <>
     {modal && open && <div className="oc-drawer-backdrop" onClick={onClose} aria-hidden="true" />}
     <aside ref={ref} id={id} hidden={!open} tabIndex={-1} className={cx('oc-drawer', className)} data-side={side} data-modal={modal ? '' : undefined}
-      role={modal ? 'dialog' : 'region'} aria-modal={modal ? true : undefined} aria-labelledby={title ? heading : undefined} onKeyDown={keys}>
+      role={modal ? 'dialog' : 'region'} aria-modal={modal ? true : undefined} aria-labelledby={title ? heading : undefined} aria-label={title ? undefined : label} onKeyDown={keys}>
       {open && <>
         <header className="oc-drawer-header">
           {title && <h2 id={heading} className="oc-drawer-title">{title}</h2>}

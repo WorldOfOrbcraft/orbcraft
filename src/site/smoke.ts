@@ -13,6 +13,7 @@ import {join} from 'node:path'
 import {baselineProblem, compareWithBaseline, type BaselineResult, type ImageDiffOptions} from './baseline'
 import {serveStatic, serveVercel, type ServeCommonOptions, type ServedSite} from './serve'
 import {expectNow, runSmokeSteps, type FlowPage, type SmokeExpectation, type SmokeStep, type SmokeStepResult} from './flow'
+import {a11yCheck, contrastCheck, keyboardCheck} from './a11y'
 import type {VercelConfig} from './vercel'
 
 import type {InteractionPage} from '../perf/steps'
@@ -43,6 +44,8 @@ export interface SmokePage extends InteractionPage {
   /** 0.24.0: for `SMOKE_CHECKS.canvasFollows` and `noSideScroll({width})` (Playwright's page has them). */
   setViewportSize?(size: {width: number; height: number}): Promise<void>
   viewportSize?(): {width: number; height: number} | null
+  /** 0.49: for the colour schemes of `SMOKE_CHECKS.a11y` / `contrast` (Playwright's page has it). */
+  emulateMedia?(options: {colorScheme?: 'light' | 'dark' | 'no-preference' | null; reducedMotion?: 'reduce' | 'no-preference' | null}): Promise<void>
 }
 export interface SmokeBrowser {
   newContext(options: {viewport: {width: number; height: number}; deviceScaleFactor: number; isMobile: boolean; hasTouch: boolean}): Promise<{
@@ -406,6 +409,10 @@ const layoutChecks = {
  */
 export const SMOKE_CHECKS = {
   ...layoutChecks,
+  // 0.49: accessibility (./a11y): the WCAG 2.2 AA audit, its contrast rule in light and dark, and a walk with Tab.
+  a11y: a11yCheck,
+  contrast: contrastCheck,
+  keyboard: keyboardCheck,
   selector: (selectors: readonly string[]): SmokeCheck => ({name: 'selector', async run(page, visit) {
     const problems: string[] = []
     for (const selector of selectors) {

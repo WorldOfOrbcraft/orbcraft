@@ -28,3 +28,6 @@ export {FIRST_SCREEN_BUDGET, htmlFirstScreen, measureFirstScreen, staticImports,
 export {findSiteConfig, loadSiteConfig, siteConfigFiles, siteOutputDir} from './config'
 export {checkPerfBudgets, measureSite, type InteractionMeasure, type PerfInteractions, type PerfBudget, type PerfMeasure, type PerfMeasureModule, type SitePerfOptions} from './perf'
 export {measureLighthouse, type LighthouseFunction, type LighthouseOptions, type LighthouseResult, type LighthouseRow} from './lighthouse'
+// 0.49: accessibility smoke checks (also SMOKE_CHECKS.a11y / contrast / keyboard) and the audit of a page.
+export {a11yCheck, auditPage, contrastCheck, keyboardCheck, type A11yCheckOptions, type KeyboardCheckOptions} from './a11y'
+export type {A11yAuditOptions, A11yFinding, A11yImpact, A11yReport} from '../react/a11y/audit'

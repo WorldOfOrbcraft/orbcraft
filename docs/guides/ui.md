@@ -116,6 +116,20 @@ export function AtlasControl() {
 
 按钮在点击后加载图集，卸载时中止请求。省略 `onPick` 可只供浏览。应用决定如何处理选中的帧和以米为单位的水位偏移。数据布局和工作线程入口见[图集接入](terrain.md#open-paleo)。
 
+<a id="a11y-0490"></a>
+
+## 无障碍组件与站点外壳（0.49）
+
+0.49 把站点各自重写的界面件收进库里：标签页、分段选择、展开块、对话框、面包屑、手机菜单、明暗切换、分享链接、快捷键列表和时间滑块。每个组件先保证结构和交互，外观全部来自 `--oc-*` 令牌，样式在 `styles/kit.css`，不引入时组件仍能用键盘和读屏操作。作品特有的外观留在各站点。
+
+```ts
+import '@dajiaohuang/orbcraft/styles/tokens.css'
+import '@dajiaohuang/orbcraft/styles/ui.css'
+import '@dajiaohuang/orbcraft/styles/kit.css'
+```
+
+已有组件也过了一遍：带标题的图例由标题命名，工具栏的方向键在从右到左排版中反向，抽屉的焦点陷阱与对话框共用一份实现。输入框和投影菜单的边框改用新令牌 `--oc-line-strong`，在全部预设的明暗两套颜色中达到非文字对比度 3:1；原 `--oc-line` 保留给面板和卡片的分隔线。完整的页面组合、每个组件可替换的站点代码和自动检查见[站点外壳](site-shell.md)。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。名称列表对照开发分支 `next` 的构建，其中 next 新增的名称在已发布版本里可能没有。
@@ -242,25 +256,31 @@ export function AtlasControl() {
 
 ### `@dajiaohuang/orbcraft/react/map-ui`
 
-地图四周的控件。next 起 `ZoomControls`、`ProjectionSelect`、`MapCard` 接受本页前述的新属性，`zoomStepAmount` 也从这里导出。配套样式来自 `styles/ui.css`。
+地图四周的控件。next 起 `ZoomControls`、`ProjectionSelect`、`MapCard` 接受本页前述的新属性，`zoomStepAmount` 也从这里导出。配套样式来自 `styles/ui.css`。0.49 起加入时间滑块 `TimeSlider`（样式在 `styles/kit.css`），`MapCard` 与 `Drawer` 没有标题时可用 `label` 命名，带标题的 `Legend` 由标题命名。
 
 `zoomStepAmount(direction: 1 | -1, step: number, factor?: boolean | number): number`
 
-<details><summary>展开 32 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 36 个导出名称</summary>
 
 **运行时**
 
-`Drawer`、`FullscreenButton`、`LayerToggles`、`Legend`、`MapButton`、`MapCard`、`MapToolbar`、`PaleoButton`、`ProjectionSelect`、`ScaleBar`、`Swatch`
+`Drawer`、`FullscreenButton`、`LayerToggles`、`Legend`、`MapButton`、`MapCard`、`MapToolbar`、`PaleoButton`、`ProjectionSelect`、`ScaleBar`
 
-`ZoomControls`、`zoomStepAmount`
+`Swatch`、`TimeSlider`、`ZoomControls`、`zoomStepAmount`
 
 **仅类型**
 
 `DrawerProps`、`FullscreenButtonProps`、`FullscreenTarget`、`LayerToggle`、`LayerTogglesProps`、`LegendItem`、`LegendProps`、`MapButtonProps`、`MapCardProps`、`MapToolbarProps`
 
-`PaleoButtonProps`、`ProjectionOption`、`ProjectionSelectLabels`、`ProjectionSelectProps`、`ScaleBarProps`、`ScaleBarValue`、`ZoomControlsProps`、`ZoomLabels`、`ZoomTarget`
+`PaleoButtonProps`、`ProjectionOption`、`ProjectionSelectLabels`、`ProjectionSelectProps`、`ScaleBarProps`、`ScaleBarValue`、`TimeMark`、`TimeSliderLabels`、`TimeSliderProps`、`ZoomControlsProps`
+
+`ZoomLabels`、`ZoomTarget`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="graph"></a>
 
@@ -294,41 +314,91 @@ export function AtlasControl() {
 
 ### `@dajiaohuang/orbcraft/react/ui`
 
-[通用界面](../ui-0270.md)中的状态、徽标和骨架占位。站点选择与内容匹配的本地化文案。
+[通用界面](../ui-0270.md)中的状态、徽标和骨架占位。站点选择与内容匹配的本地化文案。0.49 起加入标签页 `Tabs`、分段选择 `SegmentedControl`、展开块 `Disclosure` 和模态对话框 `Dialog`，见[站点外壳](site-shell.md)。
 
-<details><summary>展开 12 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 22 个导出名称</summary>
 
 **运行时**
 
-`Badge`、`BADGE_TONES`、`badgeLabels`、`claimBadgeTone`、`Skeleton`、`stateLabels`、`StateMessage`
+`BADGE_TONES`、`Badge`、`Dialog`、`Disclosure`、`SegmentedControl`、`Skeleton`、`StateMessage`、`Tabs`、`badgeLabels`、`claimBadgeTone`
+
+`stateLabels`
 
 **仅类型**
 
-`BadgeProps`、`BadgeTone`、`SkeletonProps`、`StateKind`、`StateMessageProps`
+`BadgeProps`、`BadgeTone`、`DialogProps`、`DisclosureProps`、`SegmentOption`、`SegmentedControlProps`、`SkeletonProps`、`StateKind`、`StateMessageProps`、`TabItem`
+
+`TabsProps`
 
 </details>
+
+<!-- exports:end -->
 
 <a id="react-shell"></a>
 
 ### `@dajiaohuang/orbcraft/react/shell`
 
-页头、导航、检索、语言切换和路由。站点提供链接、搜索索引以及作品自身的内容。
+页头、导航、检索、语言切换和路由。站点提供链接、搜索索引以及作品自身的内容。0.49 起加入面包屑 `Breadcrumbs`、手机菜单 `NavMenu`、明暗切换 `ThemeToggle` 与 `useTheme`、分享链接 `ShareButton` 和快捷键列表 `KeyboardShortcuts`；`SiteShell` 新增可选的 `menu` 与 `keepSearch`，不传时输出不变。整套组合见[站点外壳](site-shell.md)。
 
-<details><summary>展开 35 个导出名称</summary>
+<!-- exports:start -->
+
+<details><summary>展开 59 个导出名称</summary>
 
 **运行时**
 
-`Chips`、`EntryCard`、`isCurrentPath`、`LanguageToggle`、`Link`、`LocationProvider`、`navigate`、`NavLink`、`SearchBox`、`SearchHits`
+`Breadcrumbs`、`Chips`、`EntryCard`、`KeyboardShortcuts`、`LanguageToggle`、`Link`、`LocationProvider`、`NavLink`、`NavMenu`、`SearchBox`
 
-`setSearchParams`、`SiteShell`、`useLanguage`、`usePath`、`useSearch`、`useSearchParams`
+`SearchHits`、`ShareButton`、`SiteShell`、`THEME_MODES`、`ThemeToggle`、`applyTheme`、`isCurrentPath`、`navigate`、`setSearchParams`、`shareLink`
+
+`themeScript`、`useLanguage`、`usePath`、`useSearch`、`useSearchParams`、`useTheme`
 
 **仅类型**
 
-`Chip`、`ChipsProps`、`EntryCardProps`、`LanguageOption`、`LanguageToggleLabels`、`LanguageToggleProps`、`LinkMatch`、`LinkProps`、`NavigateOptions`、`NavItem`
+`BreadcrumbsProps`、`Chip`、`ChipsProps`、`Crumb`、`EntryCardProps`、`KeyboardShortcutsLabels`、`KeyboardShortcutsProps`、`LanguageOption`、`LanguageToggleLabels`、`LanguageToggleProps`
 
-`NavLinkProps`、`SearchBoxLabels`、`SearchBoxProps`、`SearchHit`、`SearchHitsProps`、`ShellLabels`、`ShellLocation`、`SiteShellProps`、`UseLanguageOptions`
+`LinkMatch`、`LinkProps`、`NavItem`、`NavLinkProps`、`NavMenuLabels`、`NavMenuProps`、`NavigateOptions`、`SearchBoxLabels`、`SearchBoxProps`、`SearchHit`
+
+`SearchHitsProps`、`ShareButtonProps`、`ShareData`、`ShareLabels`、`ShareOutcome`、`ShellLabels`、`ShellLocation`、`SiteShellProps`、`ThemeMode`、`ThemeToggleLabels`
+
+`ThemeToggleProps`、`UseLanguageOptions`、`UseThemeOptions`
 
 </details>
+
+<!-- exports:end -->
+
+<a id="react-a11y"></a>
+
+### `@dajiaohuang/orbcraft/react/a11y`
+
+0.49 起的键盘、读屏和对比度工具，组件库内部也用它们。`useFocusTrap` 把焦点留在打开的面板里并在关闭后归还，`rovingIndex` 与 `moveFocusByKey` 处理方向键、Home 和 End（含从右到左），`useHotkeys` 绑定单键和 `mod+k`，输入框内和输入法组字时不触发。`usePrefersReducedMotion` 跟随系统的减少动态设置，`announce` 写入页面唯一的礼貌或紧急播报区。
+
+`auditA11y(options)` 在页面里按 21 条规则检查 WCAG 2.2 AA 中可以自动判定的部分：名称、标签、地标、ARIA 角色与引用、隐藏区域里的焦点、目标尺寸（2.5.8）和文字对比度（1.4.3）。它不依赖 axe-core，也不随组件进入站点包：只有引入它的代码才带上这 17 kB。`a11yAuditSource(options)` 把同一函数连同它用到的颜色函数拼成一段脚本，供 Playwright 之类的工具在页面里求值；站点工具包的 `a11yCheck`、`contrastCheck` 用的就是它。自动规则找不到的问题仍要人工检查，例如阅读顺序是否合理、替代文字是否准确、焦点移动是否符合预期。
+
+`contrastRatio(a: Rgba, b: Rgba): number`
+
+<!-- exports:start -->
+
+<details><summary>展开 37 个导出名称</summary>
+
+**运行时**
+
+`A11Y_RULES`、`REDUCED_MOTION_QUERY`、`VisuallyHidden`、`a11yAuditSource`、`announce`、`auditA11y`、`compositeColor`、`contrastRatio`、`focusableElements`、`formatHotkey`
+
+`isApplePlatform`、`isTypingTarget`、`matchHotkey`、`matchesMedia`、`moveFocusByKey`、`parseColor`、`parseHotkey`、`prefersReducedMotion`、`relativeLuminance`、`rovingIndex`
+
+`trapTabKey`、`useFocusTrap`、`useHotkeys`、`useMediaQuery`、`usePrefersReducedMotion`
+
+**仅类型**
+
+`A11yAuditOptions`、`A11yFinding`、`A11yImpact`、`A11yReport`、`FocusTrapOptions`、`Hotkey`、`HotkeyBinding`、`ParsedHotkey`、`Rgba`、`RovingOrientation`
+
+`UseHotkeysOptions`、`VisuallyHiddenProps`
+
+</details>
+
+<!-- exports:end -->
 
 <a id="react-graph"></a>
 

@@ -20,6 +20,7 @@
     --oc-surface-raised: #ffffff;
     --oc-line: #8a8578;
     --oc-line-subtle: #cfcabd;
+    --oc-line-strong: #8a8578;
     --oc-text: #111111;
     --oc-muted: #47433a;
     --oc-accent: #1f4e79;
@@ -56,6 +57,7 @@
       --oc-surface-raised: #222222;
       --oc-line: #6b675c;
       --oc-line-subtle: #34322d;
+      --oc-line-strong: #726e63;
       --oc-text: #f1efe8;
       --oc-muted: #b5b0a3;
       --oc-accent: #8fb8e0;
@@ -92,6 +94,7 @@
     --oc-surface-raised: #222222;
     --oc-line: #6b675c;
     --oc-line-subtle: #34322d;
+    --oc-line-strong: #726e63;
     --oc-text: #f1efe8;
     --oc-muted: #b5b0a3;
     --oc-accent: #8fb8e0;
