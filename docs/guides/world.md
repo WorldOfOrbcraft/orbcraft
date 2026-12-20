@@ -33,6 +33,43 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 接入[天体目录、轨道碰撞与地表扰动](dynamics.md)时，把单位、步长和输入一并保存。需要天文观测和海洋物理的例子，见[轨道与物理计算](orbits.md)。
 
+## 编辑模型、包合并与区域拓扑（0.49）
+
+`./editor/model` 把内容包的编辑写成数据。每个编辑操作记下被替换的旧值，因此可以精确撤销。下面在一个会话里改名、补年代并标注出处，再切分一个区域。
+
+```ts
+import {createPackSession, parseEditJournal, replayPackJournal, serializeEditJournal, setLabel, setTime, splitPackRegion, withProvenance} from '@dajiaohuang/orbcraft/editor/model'
+
+const session = createPackSession(pack)
+session.transaction('Rename and date the port', () => {
+  session.apply(setLabel(session.doc, {entity: 'isle:entity:port'}, '港口', 'zh'))
+  session.apply(withProvenance(session.doc, setTime(session.doc, {entity: 'isle:entity:port'}, {older: 120, younger: 80, basis: 'fictional'}),
+    {source: 'survey', date: '2026-12-01', confidence: 'medium'}))
+})
+const split = splitPackRegion(session.doc, 'shires', 'east', [[15, 0], [15, 10]], {id: 'far-east', name: {en: 'Far East'}}, {surface: 'plane'})
+session.apply(split.edit, {label: 'Split the east shire'})
+const text = serializeEditJournal(session.journal())
+const again = replayPackJournal(pack, parseEditJournal(text))
+```
+
+撤销栈上有两步：`Rename and date the port` 和 `Split the east shire`。`split.problems` 为空，表示切分没有引入新的拓扑问题。`again.doc` 序列化后与 `session.doc` 逐字节相同。
+
+- 构造函数（`setLabel`、`addPoint`、`setRelation`、`addTimelineEntry` 等）只读入包，返回 `EditOp`，不改动输入。`session.apply` 以写时复制生成新包，未改动的部分沿用旧对象。
+- 一次拖动用 `apply(edit, {coalesce: 'drag:port'})` 合并为一步；`begin`/`commit`/`cancel` 和 `transaction` 可嵌套。`accept` 钩子可拒绝一步编辑，被拒的编辑不进历史。
+- 日志（`orbcraft.edit-journal/v1`）按原值保存数字：`-0`、`NaN`、`±Infinity` 和类型化数组都写成带标签的对象，读回后逐位相同。重放内容包日志用 `replayPackJournal`，它带上实体按 `ref` 取键的规则；其他文档用 `replayEditJournal` 并传入同一 `keys`。
+- 区域编辑（`splitPackRegion`、`mergePackRegions`、`reshapePackBorder`）先按包的绕向整理环，编辑后还原，所以保存后的绕向与输入相同。共享边只改一次，两侧使用同一串顶点。编辑前后各跑一次 `checkRegionTopology`，`problems` 只列编辑新增的问题；`policy: 'refuse'` 时有新问题就抛出 `RegionEditError`。声明过 `adjacency` 的图层会同步更新邻接表。
+- `mergePackRegions` 默认把被并入区域的归属（`regionAssignments`）和子区域改指向保留的区域，传 `assignments: 'keep'` 则不改。
+- `reshapePackBorder` 改一段边界，邻居若共享整段边界会一起改。两端可用 `snap` 吸附到已有顶点或边上；邻居只共享其中一部分时抛错，请先改到交汇点为止。球面上沿大圆弧吸附。
+
+包的差异与三方合并见[内容指南](content.md#content-pack-diff)。命令行用法：
+
+```sh
+bun tools/packs/diff.ts old.json new.json                          # 按条目和字段列出差异
+bun tools/packs/diff.ts --base base.json ours.json theirs.json --out merged.json --prefer provenance
+```
+
+两种调用都同时接受内容包和工作室保存的世界工程（`WorldProject`，图层和要素按 `id` 对应，地形网格整体比较）。退出码：`0` 无差异或干净合并，`1` 有差异、冲突或合并新增的校验问题，`2` 参数或读取错误。已存在的输出文件只在加 `--force` 时覆盖。
+
 ## 导入参考
 
 以下签名节选用于辨认调用方式。可选字段、重载和返回结构以安装包中的类型声明为准。
@@ -45,7 +82,7 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `slerp(a: LonLat, b: LonLat, t: number): LonLat`
 
-<details><summary>展开 84 个导出名称</summary>
+<details><summary>展开 87 个导出名称</summary>
 
 **运行时**
 
@@ -53,23 +90,23 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `EditHistory`、`editorGesture`、`encodeProject`、`execute`、`fixWinding`、`insertSharedVertex`、`isProjectionId`、`joinRegions`、`joinTool`、`kindOf`
 
-`lerp`、`moveSharedVertex`、`paintTerrain`、`partsOf`、`pickFeature`、`pointerToLonLat`、`pointerToPlane`、`redo`、`replayStroke`、`ringArea2`
+`lerp`、`moveSharedVertex`、`paintTerrain`、`partsOf`、`pickFeature`、`pointerToLonLat`、`pointerToPlane`、`redo`、`replayStroke`、`reshapeBorder`
 
-`ringsContain`、`ringsOf`、`rotationBetween`、`segmentPath`、`segmentsMeet`、`selfIntersection`、`sharedTopology`、`sharedVertices`、`slerp`、`snapPointer`
+`ringArea2`、`ringsContain`、`ringsOf`、`rotationBetween`、`segmentPath`、`segmentsMeet`、`selfIntersection`、`sharedTopology`、`sharedVertices`、`slerp`
 
-`splitRegion`、`splitTool`、`straightOnMap`、`TerrainStroke`、`translationBetween`、`undo`、`validateFeature`、`validateGeometry`、`VectorEditor`、`vertexAt`
+`snapPointer`、`snapPosition`、`splitRegion`、`splitTool`、`straightOnMap`、`TerrainStroke`、`translationBetween`、`undo`、`validateFeature`、`validateGeometry`
 
-`withParts`
+`VectorEditor`、`vertexAt`、`withParts`
 
 **仅类型**
 
 `EditCheck`、`EditorGestureOptions`、`EditorProjection`、`EditProblem`、`EditSurface`、`EditTool`、`EditToolContext`、`EditTopology`、`FeatureProperties`、`FeatureVertex`
 
-`PickResult`、`PlaneView`、`PointerDownAction`、`PointerDownOptions`、`PointerDownResult`、`SegmentMode`、`SnapExclude`、`SnapIndex`、`SnapOptions`、`SnapResult`
+`PickResult`、`PlaneView`、`PointerDownAction`、`PointerDownOptions`、`PointerDownResult`、`ReshapeOptions`、`SegmentMode`、`SnapExclude`、`SnapIndex`、`SnapOptions`
 
-`SplitOptions`、`SplitToolOptions`、`StudioSettings`、`TerrainBrush`、`ValidationCode`、`ValidationIssue`、`VectorCommand`、`VectorEditorOptions`、`VectorEditState`、`VectorSelection`
+`SnapResult`、`SplitOptions`、`SplitToolOptions`、`StudioSettings`、`TerrainBrush`、`ValidationCode`、`ValidationIssue`、`VectorCommand`、`VectorEditorOptions`、`VectorEditState`
 
-`VectorTool`、`VertexRef`、`WorldProject`
+`VectorSelection`、`VectorTool`、`VertexRef`、`WorldProject`
 
 </details>
 
@@ -120,6 +157,40 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 **仅类型**
 
 `TopologyCheckOptions`
+
+<a id="editor-model"></a>
+
+### `@dajiaohuang/orbcraft/editor/model`
+
+内容包的统一编辑模型（0.49）。编辑以数据表示（`EditOp`：set、insert、remove、move 及分组），由 `EditSession` 提供撤销、重做、分组、合并连续编辑和可重放的日志。编辑对象包括区域、线、点、名称、关系和时间线条目。区域的切分、合并和改边保持共享边，并用 `checkRegionTopology` 检查结果。日志按原精度保存。
+
+`createPackSession(pack: ContentPack, options?): EditSession<ContentPack>`
+
+<!-- exports:start -->
+
+<details><summary>展开 66 个导出名称</summary>
+
+**运行时**
+
+`DocOpError`、`EDIT_JOURNAL_FORMAT`、`EditSession`、`PACK_KEYS`、`RegionEditError`、`addAssignment`、`addLine`、`addPoint`、`addRegion`、`addRelation`
+
+`addTimelineEntry`、`applyDocOp`、`applyDocOps`、`createPackSession`、`editKindOf`、`editKinds`、`flattenEdit`、`formatDocPath`、`getAt`、`hasAt`
+
+`insertOp`、`invertDocOp`、`invertDocOps`、`invertEdit`、`mergePackRegions`、`moveOp`、`movePoint`、`packLayerProblems`、`parseEditJournal`、`provenanceItemOf`
+
+`removeOp`、`removePlace`、`removeRegion`、`removeRelation`、`removeTimelineEntry`、`replayEditJournal`、`replayPackJournal`、`reshapePackBorder`、`sameDocValue`、`serializeEditJournal`
+
+`setLabel`、`setLineCoordinates`、`setOp`、`setPackField`、`setRegionGeometry`、`setRelation`、`setTime`、`splitPackRegion`、`withProvenance`
+
+**仅类型**
+
+`ApplyOptions`、`DocKey`、`DocOp`、`DocPath`、`EditChange`、`EditGroup`、`EditJournal`、`EditKind`、`EditOp`、`EditSessionOptions`
+
+`EditStep`、`JournalEntry`、`KeyRule`、`LabelTarget`、`RegionEditOptions`、`RegionEditResult`、`TimeTarget`
+
+</details>
+
+<!-- exports:end -->
 
 <a id="simulation"></a>
 
@@ -219,11 +290,11 @@ console.log(mulberry32Value(history.current.seed), history.undo().seed, history.
 
 `terrainWorld(options: TerrainWorldOptions): TerrainWorld`
 
-<details><summary>展开 11 个导出名称</summary>
+<details><summary>展开 15 个导出名称</summary>
 
 **运行时**
 
-`outlineWorldPack`、`registerWorldPack`、`terrainSurfaceLayer`、`terrainWorld`、`worldPacks`
+`diffWorldProjects`、`mergeWorldProjects3`、`outlineWorldPack`、`registerWorldPack`、`terrainSurfaceLayer`、`terrainWorld`、`WORLD_PROJECT_ITEMS`、`WORLD_PROJECT_KEYS`、`worldPacks`
 
 **仅类型**
 

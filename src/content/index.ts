@@ -47,6 +47,8 @@ export * from './searchIndex'
 export * from './timeindex'
 export * from './split'
 export * from './outline'
+// Provenance of items and fields (0.49).
+export * from './fieldProvenance'
 // Types of the subpath entries, from the main entry too (0.20.0, #180): type-only, so no importer's bytes change.
 export type {
   PartitionSeed, PartitionCellPath, PartitionCellsInput, PartitionCells, ShapeStep, PartitionShape, PartitionMask, PartitionBlock,
