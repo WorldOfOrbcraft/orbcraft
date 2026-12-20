@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
-import {buildSearchIndex, buildSearchIndexAsync} from '../../src/content/search'
+import {buildSearchIndex, buildSearchIndexAsync} from '../../src/content/searchIndex'
 import {han, rng, sentence, word} from './content-tooling-fixture'
 
 // 0.40: buildSearchIndex gathers postings in one log sorted by term at the end, and counts frequency words in a table

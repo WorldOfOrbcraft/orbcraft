@@ -14,4 +14,6 @@ export function coxMunkAlpha(windMs: number) {
 export const GLINT_WIND_MS = 7
 
 /** Squared GGX width at the default wind, as the disc and Canvas materials use it. */
-export const GLINT_ALPHA2 = coxMunkAlpha(GLINT_WIND_MS) ** 2
+export const GLINT_ALPHA2 = /* @__PURE__ */ defaultAlpha2()
+// 0.46: a function called once, so that a bundler can drop the computation when nothing uses it.
+function defaultAlpha2() {return coxMunkAlpha(GLINT_WIND_MS) ** 2}

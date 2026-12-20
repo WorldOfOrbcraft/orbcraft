@@ -90,7 +90,7 @@ const uploadTileSize = 16
 export function trackEye(target: THREE.Vector3, camera: THREE.Camera, object: THREE.Object3D) {
   return target.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(eyeInverse.copy(object.matrixWorld).invert())
 }
-const eyeInverse = new THREE.Matrix4()
+const eyeInverse = /* @__PURE__ */ new THREE.Matrix4()
 export function createSurfaceMaterial() {
   const empty = gridTexture(emptyGrid), uniforms: Record<string, THREE.IUniform> = {
     ocCasterCount: {value: 0}, ocParallax: {value: 0}, ocSun: {value: new Float32Array(4)}, ocCasters: {value: new Float32Array(4*ECLIPSE_CAPACITY)},

@@ -24,7 +24,7 @@ export interface ShoulderToneMapping {
   readonly desaturation: number
 }
 
-export const SHOULDER_TONE_MAPPING: ShoulderToneMapping = Object.freeze({knee: .76, desaturation: .15})
+export const SHOULDER_TONE_MAPPING: ShoulderToneMapping = /* @__PURE__ */ Object.freeze({knee: .76, desaturation: .15})
 
 function checkShoulder({knee, desaturation}: ShoulderToneMapping) {
   if (!(knee > 0 && knee < 1) || !(desaturation >= 0 && Number.isFinite(desaturation)))
