@@ -76,57 +76,69 @@ console.log(sun, moon, illuminated, lightingRange)
 
 <!-- exports:start -->
 
-<details><summary>展开 279 个导出名称</summary>
+<details><summary>展开 341 个导出名称</summary>
 
 **运行时**
 
-`ByteCache`、`DEFAULT_ZOOM_LIMITS`、`DEG`、`FrameBudget`、`LatestRequest`、`MERCATOR_LATITUDE_LIMIT`、`RAD`、`aitoffLabel`、`aitoffName`、`antimeridianOffset`
+`ByteCache`、`DEFAULT_ZOOM_LIMITS`、`DEG`、`FrameBudget`、`LatestRequest`、`MERCATOR_LATITUDE_LIMIT`、`RAD`、`airyLabel`、`airyName`、`aitoffLabel`
 
-`arcAngle`、`arcAngleOfVectors`、`augustLabel`、`augustName`、`azimuthalEqualAreaLabel`、`azimuthalEqualAreaName`、`azimuthalEquidistantLabel`、`azimuthalEquidistantName`、`bakerLabel`、`bakerName`
+`aitoffName`、`antimeridianOffset`、`arcAngle`、`arcAngleOfVectors`、`augustLabel`、`augustName`、`azimuthalEqualAreaLabel`、`azimuthalEqualAreaName`、`azimuthalEquidistantLabel`、`azimuthalEquidistantName`
 
-`behrmannLabel`、`behrmannName`、`berghausLabel`、`berghausName`、`boggsEumorphicLabel`、`boggsEumorphicName`、`bonneLabel`、`bonneName`、`bottomleyLabel`、`bottomleyName`
+`bakerLabel`、`bakerName`、`balthasartLabel`、`balthasartName`、`behrmannLabel`、`behrmannName`、`berghausLabel`、`berghausName`、`boggsEumorphicLabel`、`boggsEumorphicName`
 
-`bromleyLabel`、`bromleyName`、`builtInBackends`、`centralAngle`、`circularMeanLongitude`、`collignonLabel`、`collignonName`、`conicConformalLabel`、`conicConformalName`、`conicEqualAreaLabel`
+`bonneLabel`、`bonneName`、`bottomleyLabel`、`bottomleyName`、`braunLabel`、`braunName`、`bromleyLabel`、`bromleyName`、`builtInBackends`、`cassiniLabel`
 
-`conicEqualAreaName`、`conicEquidistantLabel`、`conicEquidistantName`、`coreProjectionDefinitions`、`crasterParabolicLabel`、`crasterParabolicName`、`createProjection`、`cross3`、`defineImageryGrid`、`definePlanet`
+`cassiniName`、`centralAngle`、`circularMeanLongitude`、`collignonLabel`、`collignonName`、`conicConformalLabel`、`conicConformalName`、`conicEqualAreaLabel`、`conicEqualAreaName`、`conicEquidistantLabel`
 
-`destinationByAngle`、`dot3`、`eckert1Label`、`eckert1Name`、`eckert2Label`、`eckert2Name`、`eckert3Label`、`eckert3Name`、`eckert4Label`、`eckert4Name`
+`conicEquidistantName`、`coreProjectionDefinitions`、`crasterParabolicLabel`、`crasterParabolicName`、`createProjection`、`cross3`、`defineImageryGrid`、`definePlanet`、`destinationByAngle`、`dot3`
 
-`eckert5Label`、`eckert5Name`、`eckert6Label`、`eckert6Name`、`eisenlohrLabel`、`eisenlohrName`、`equalAreaCell`、`equalEarthFrame`、`equalEarthLabel`、`equalEarthName`
+`eckert1Label`、`eckert1Name`、`eckert2Label`、`eckert2Name`、`eckert3Label`、`eckert3Name`、`eckert4Label`、`eckert4Name`、`eckert5Label`、`eckert5Name`
+
+`eckert6Label`、`eckert6Name`、`eckertGreifendorffLabel`、`eckertGreifendorffName`、`eisenlohrLabel`、`eisenlohrName`、`equalAreaCell`、`equalEarthFrame`、`equalEarthLabel`、`equalEarthName`
 
 `equirectangularFrame`、`equirectangularLabel`、`equirectangularName`、`faheyLabel`、`faheyName`、`fitZoom`、`foucautLabel`、`foucautName`、`foucautSinusoidalLabel`、`foucautSinusoidalName`
 
-`fromSkyLongitude`、`fromUnitVector`、`fromUnitVectorTo`、`gallPetersLabel`、`gallPetersName`、`gallStereographicLabel`、`gallStereographicName`、`ginzburg4Label`、`ginzburg4Name`、`ginzburg5Label`
+`fromSkyLongitude`、`fromUnitVector`、`fromUnitVectorTo`、`gallIsographicLabel`、`gallIsographicName`、`gallPetersLabel`、`gallPetersName`、`gallStereographicLabel`、`gallStereographicName`、`ginzburg4Label`
 
-`ginzburg5Name`、`ginzburg8Label`、`ginzburg8Name`、`gnomonicLabel`、`gnomonicName`、`greatCircleInterpolator`、`gringortenQuincuncialLabel`、`gringortenQuincuncialName`、`guyouLabel`、`guyouName`
+`ginzburg4Name`、`ginzburg5Label`、`ginzburg5Name`、`ginzburg6Label`、`ginzburg6Name`、`ginzburg8Label`、`ginzburg8Name`、`ginzburg9Label`、`ginzburg9Name`、`gnomonicLabel`
 
-`hammerLabel`、`hammerName`、`hillLabel`、`hillName`、`homolosineLabel`、`homolosineName`、`hufnagelLabel`、`hufnagelName`、`hyperellipticalLabel`、`hyperellipticalName`
+`gnomonicName`、`greatCircleInterpolator`、`gringortenQuincuncialLabel`、`gringortenQuincuncialName`、`guyouLabel`、`guyouName`、`hammerLabel`、`hammerName`、`hatanoLabel`、`hatanoName`
+
+`hillLabel`、`hillName`、`hoboDyerLabel`、`hoboDyerName`、`homolosineLabel`、`homolosineName`、`hufnagelLabel`、`hufnagelName`、`hyperellipticalLabel`、`hyperellipticalName`
 
 `initialBearing`、`interpolateGreatCircle`、`interruptedBoggsLabel`、`interruptedBoggsName`、`interruptedHomolosineLabel`、`interruptedHomolosineName`、`interruptedMollweideLabel`、`interruptedMollweideName`、`interruptedSinusoidalLabel`、`interruptedSinusoidalName`
 
-`invertPoint`、`kavrayskiy7Label`、`kavrayskiy7Name`、`lagrangeLabel`、`lagrangeName`、`lambertCylindricalEqualAreaLabel`、`lambertCylindricalEqualAreaName`、`larriveeLabel`、`larriveeName`、`laskowskiLabel`
+`invertPoint`、`kavrayskiy5Label`、`kavrayskiy5Name`、`kavrayskiy7Label`、`kavrayskiy7Name`、`lagrangeLabel`、`lagrangeName`、`lambertCylindricalEqualAreaLabel`、`lambertCylindricalEqualAreaName`、`larriveeLabel`
 
-`laskowskiName`、`layerGrids`、`length3`、`loximuthalLabel`、`loximuthalName`、`mapDisplayDetail`、`matchZoom`、`mercatorFrame`、`mercatorLabel`、`mercatorName`
+`larriveeName`、`laskowskiLabel`、`laskowskiName`、`layerGrids`、`length3`、`loximuthalLabel`、`loximuthalName`、`mapDisplayDetail`、`matchZoom`、`mcbrydeThomasSineLabel`
 
-`millerLabel`、`millerName`、`mollweideLabel`、`mollweideName`、`mountModules`、`mtFlatPolarParabolicLabel`、`mtFlatPolarParabolicName`、`mtFlatPolarQuarticLabel`、`mtFlatPolarQuarticName`、`mtFlatPolarSinusoidalLabel`
+`mcbrydeThomasSineName`、`mercatorFrame`、`mercatorLabel`、`mercatorName`、`millerLabel`、`millerName`、`mollweideLabel`、`mollweideName`、`mountModules`、`mtFlatPolarParabolicLabel`
 
-`mtFlatPolarSinusoidalName`、`naturalEarth2Label`、`naturalEarth2Name`、`naturalEarthFrame`、`naturalEarthLabel`、`naturalEarthName`、`nearestLongitude`、`nellHammerLabel`、`nellHammerName`、`normalizeCamera`
+`mtFlatPolarParabolicName`、`mtFlatPolarQuarticLabel`、`mtFlatPolarQuarticName`、`mtFlatPolarSinusoidalLabel`、`mtFlatPolarSinusoidalName`、`naturalEarth2Label`、`naturalEarth2Name`、`naturalEarthFrame`、`naturalEarthLabel`、`naturalEarthName`
 
-`orthographicFrame`、`orthographicLabel`、`orthographicName`、`outsideRegion`、`panCamera`、`pattersonLabel`、`pattersonName`、`peirceQuincuncialLabel`、`peirceQuincuncialName`、`polyconicLabel`
+`nearestLongitude`、`nellHammerLabel`、`nellHammerName`、`nicolosiLabel`、`nicolosiName`、`normalizeCamera`、`orthographicFrame`、`orthographicLabel`、`orthographicName`、`outsideRegion`
 
-`polyconicName`、`projectionDefinition`、`projectionLabels`、`projectionNames`、`projections`、`qualityPresets`、`rectangularPolyconicLabel`、`rectangularPolyconicName`、`registerProjection`、`registerProjectionFrame`
+`panCamera`、`pattersonLabel`、`pattersonName`、`peirceQuincuncialLabel`、`peirceQuincuncialName`、`polyconicLabel`、`polyconicName`、`projectionDefinition`、`projectionLabels`、`projectionNames`
 
-`registeredProjectionFrames`、`registeredProjections`、`resolveQuality`、`rewindForD3`、`ringWinding`、`robinsonLabel`、`robinsonName`、`satelliteLabel`、`satelliteName`、`shorterTurn`
+`projections`、`putninsP2Label`、`putninsP2Name`、`putninsP3Label`、`putninsP3Name`、`putninsP3pLabel`、`putninsP3pName`、`putninsP4pLabel`、`putninsP4pName`、`putninsP5Label`
 
-`simplifyCoast`、`sinusoidalLabel`、`sinusoidalName`、`skyLongitude`、`sphericalMapCollection`、`stereographicLabel`、`stereographicName`、`streamPointProbe`、`streamProbe`、`surfaceDistanceM`
+`putninsP5Name`、`putninsP5pLabel`、`putninsP5pName`、`putninsP6Label`、`putninsP6Name`、`putninsP6pLabel`、`putninsP6pName`、`qualityPresets`、`quarticAuthalicLabel`、`quarticAuthalicName`
 
-`surfacePosition`、`temporalScalarLayer`、`timeBracket`、`timesLabel`、`timesName`、`toUnitVector`、`transverseMercatorLabel`、`transverseMercatorName`、`vanDerGrinten2Label`、`vanDerGrinten2Name`
+`rectangularPolyconicLabel`、`rectangularPolyconicName`、`registerProjection`、`registerProjectionFrame`、`registeredProjectionFrames`、`registeredProjections`、`resolveQuality`、`rewindForD3`、`ringWinding`、`robinsonLabel`
 
-`vanDerGrinten3Label`、`vanDerGrinten3Name`、`vanDerGrintenLabel`、`vanDerGrintenName`、`vectorAngle`、`visiblePointProjector`、`wagner4Label`、`wagner4Name`、`wagner6Label`、`wagner6Name`
+`robinsonName`、`satelliteLabel`、`satelliteName`、`shorterTurn`、`simplifyCoast`、`sinusoidalLabel`、`sinusoidalName`、`skyLongitude`、`smythEqualSurfaceLabel`、`smythEqualSurfaceName`
 
-`wagner7Label`、`wagner7Name`、`wagner8Label`、`wagner8Name`、`winkelTripelLabel`、`winkelTripelName`、`withPrecision`、`wrapAngle`、`wrapLongitude`、`wrapLongitudeTo`
+`sphericalMapCollection`、`stereographicLabel`、`stereographicName`、`streamPointProbe`、`streamProbe`、`surfaceDistanceM`、`surfacePosition`、`temporalScalarLayer`、`timeBracket`、`timesLabel`
 
-`wrapSigned`、`zoomCamera`
+`timesName`、`toUnitVector`、`toblerWorldInASquareLabel`、`toblerWorldInASquareName`、`transverseCylindricalEqualAreaLabel`、`transverseCylindricalEqualAreaName`、`transverseMercatorLabel`、`transverseMercatorName`、`trystanEdwardsLabel`、`trystanEdwardsName`
+
+`vanDerGrinten2Label`、`vanDerGrinten2Name`、`vanDerGrinten3Label`、`vanDerGrinten3Name`、`vanDerGrintenLabel`、`vanDerGrintenName`、`vectorAngle`、`visiblePointProjector`、`wagner1Label`、`wagner1Name`
+
+`wagner2Label`、`wagner2Name`、`wagner3Label`、`wagner3Name`、`wagner4Label`、`wagner4Name`、`wagner6Label`、`wagner6Name`、`wagner7Label`、`wagner7Name`
+
+`wagner8Label`、`wagner8Name`、`werenskiold1Label`、`werenskiold1Name`、`winkel1Label`、`winkel1Name`、`winkelTripelLabel`、`winkelTripelName`、`withPrecision`、`wrapAngle`
+
+`wrapLongitude`、`wrapLongitudeTo`、`wrapSigned`、`zoomCamera`
 
 **仅类型**
 
@@ -154,57 +166,73 @@ console.log(sun, moon, illuminated, lightingRange)
 
 <!-- exports:start -->
 
-<details><summary>展开 251 个导出名称</summary>
+<details><summary>展开 330 个导出名称</summary>
 
 **运行时**
 
-`aitoffLabel`、`aitoffName`、`augustLabel`、`augustName`、`azimuthalEqualAreaFrame`、`azimuthalEqualAreaLabel`、`azimuthalEqualAreaName`、`azimuthalEquidistantFrame`、`azimuthalEquidistantLabel`、`azimuthalEquidistantName`
+`airyLabel`、`airyName`、`aitoffLabel`、`aitoffName`、`augustLabel`、`augustName`、`azimuthalEqualAreaFrame`、`azimuthalEqualAreaLabel`、`azimuthalEqualAreaName`、`azimuthalEquidistantFrame`
 
-`bakerFrame`、`bakerLabel`、`bakerName`、`behrmannLabel`、`behrmannName`、`berghausFrame`、`berghausLabel`、`berghausName`、`berghausSeams`、`berghausStar`
+`azimuthalEquidistantLabel`、`azimuthalEquidistantName`、`bakerFrame`、`bakerLabel`、`bakerName`、`balthasartLabel`、`balthasartName`、`behrmannLabel`、`behrmannName`、`berghausFrame`
 
-`boggsEumorphicFrame`、`boggsEumorphicLabel`、`boggsEumorphicName`、`bonneLabel`、`bonneName`、`bottomleyLabel`、`bottomleyName`、`bromleyFrame`、`bromleyLabel`、`bromleyName`
+`berghausLabel`、`berghausName`、`berghausSeams`、`berghausStar`、`boggsEumorphicFrame`、`boggsEumorphicLabel`、`boggsEumorphicName`、`bonneLabel`、`bonneName`、`bottomleyLabel`
 
-`collignonLabel`、`collignonName`、`conicConformalFrame`、`conicConformalLabel`、`conicConformalName`、`conicEqualAreaFrame`、`conicEqualAreaLabel`、`conicEqualAreaName`、`conicEquidistantFrame`、`conicEquidistantLabel`
+`bottomleyName`、`braunLabel`、`braunName`、`bromleyFrame`、`bromleyLabel`、`bromleyName`、`cassiniLabel`、`cassiniName`、`collignonLabel`、`collignonName`
 
-`conicEquidistantName`、`coreProjectionDefinitions`、`crasterParabolicFrame`、`crasterParabolicLabel`、`crasterParabolicName`、`defineInterruptedProjection`、`eckert1Frame`、`eckert1Label`、`eckert1Name`、`eckert2Frame`
+`conicConformalFrame`、`conicConformalLabel`、`conicConformalName`、`conicEqualAreaFrame`、`conicEqualAreaLabel`、`conicEqualAreaName`、`conicEquidistantFrame`、`conicEquidistantLabel`、`conicEquidistantName`、`coreProjectionDefinitions`
 
-`eckert2Label`、`eckert2Name`、`eckert3Frame`、`eckert3Label`、`eckert3Name`、`eckert4Frame`、`eckert4Label`、`eckert4Name`、`eckert5Frame`、`eckert5Label`
+`crasterParabolicFrame`、`crasterParabolicLabel`、`crasterParabolicName`、`defineInterruptedProjection`、`eckert1Frame`、`eckert1Label`、`eckert1Name`、`eckert2Frame`、`eckert2Label`、`eckert2Name`
 
-`eckert5Name`、`eckert6Frame`、`eckert6Label`、`eckert6Name`、`eisenlohrLabel`、`eisenlohrName`、`equalEarthFrame`、`equalEarthLabel`、`equalEarthName`、`equirectangularFrame`
+`eckert3Frame`、`eckert3Label`、`eckert3Name`、`eckert4Frame`、`eckert4Label`、`eckert4Name`、`eckert5Frame`、`eckert5Label`、`eckert5Name`、`eckert6Frame`
+
+`eckert6Label`、`eckert6Name`、`eckertGreifendorffLabel`、`eckertGreifendorffName`、`eisenlohrLabel`、`eisenlohrName`、`equalEarthFrame`、`equalEarthLabel`、`equalEarthName`、`equirectangularFrame`
 
 `equirectangularLabel`、`equirectangularName`、`extendedProjections`、`faheyFrame`、`faheyLabel`、`faheyName`、`fitZoom`、`foucautFrame`、`foucautLabel`、`foucautName`
 
-`foucautSinusoidalLabel`、`foucautSinusoidalName`、`gallPetersLabel`、`gallPetersName`、`gallStereographicLabel`、`gallStereographicName`、`ginzburg4Label`、`ginzburg4Name`、`ginzburg5Label`、`ginzburg5Name`
+`foucautSinusoidalLabel`、`foucautSinusoidalName`、`gallIsographicFrame`、`gallIsographicLabel`、`gallIsographicName`、`gallPetersLabel`、`gallPetersName`、`gallStereographicLabel`、`gallStereographicName`、`ginzburg4Label`
 
-`ginzburg8Label`、`ginzburg8Name`、`gnomonicFrame`、`gnomonicLabel`、`gnomonicName`、`gridReading`、`gringortenQuincuncialFrame`、`gringortenQuincuncialLabel`、`gringortenQuincuncialName`、`guyouLabel`
+`ginzburg4Name`、`ginzburg5Label`、`ginzburg5Name`、`ginzburg6Label`、`ginzburg6Name`、`ginzburg8Label`、`ginzburg8Name`、`ginzburg9Label`、`ginzburg9Name`、`gnomonicFrame`
 
-`guyouName`、`hammerLabel`、`hammerName`、`hillLabel`、`hillName`、`homolosineFrame`、`homolosineLabel`、`homolosineName`、`hufnagelLabel`、`hufnagelName`
+`gnomonicLabel`、`gnomonicName`、`gridReading`、`gringortenQuincuncialFrame`、`gringortenQuincuncialLabel`、`gringortenQuincuncialName`、`guyouLabel`、`guyouName`、`hammerLabel`、`hammerName`
 
-`hyperellipticalLabel`、`hyperellipticalName`、`interruptedBoggsFrame`、`interruptedBoggsLabel`、`interruptedBoggsName`、`interruptedFrame`、`interruptedHomolosineFrame`、`interruptedHomolosineLabel`、`interruptedHomolosineName`、`interruptedMollweideFrame`
+`hatanoLabel`、`hatanoName`、`hillLabel`、`hillName`、`hoboDyerLabel`、`hoboDyerName`、`homolosineFrame`、`homolosineLabel`、`homolosineName`、`hufnagelLabel`
 
-`interruptedMollweideLabel`、`interruptedMollweideName`、`interruptedRaw`、`interruptedSinusoidalFrame`、`interruptedSinusoidalLabel`、`interruptedSinusoidalName`、`kavrayskiy7Frame`、`kavrayskiy7Label`、`kavrayskiy7Name`、`lagrangeLabel`
+`hufnagelName`、`hyperellipticalLabel`、`hyperellipticalName`、`interruptedBoggsFrame`、`interruptedBoggsLabel`、`interruptedBoggsName`、`interruptedFrame`、`interruptedHomolosineFrame`、`interruptedHomolosineLabel`、`interruptedHomolosineName`
 
-`lagrangeName`、`lambertCylindricalEqualAreaLabel`、`lambertCylindricalEqualAreaName`、`larriveeLabel`、`larriveeName`、`laskowskiLabel`、`laskowskiName`、`lobeClip`、`lobeOf`、`lobeReading`
+`interruptedMollweideFrame`、`interruptedMollweideLabel`、`interruptedMollweideName`、`interruptedRaw`、`interruptedSinusoidalFrame`、`interruptedSinusoidalLabel`、`interruptedSinusoidalName`、`kavrayskiy5Frame`、`kavrayskiy5Label`、`kavrayskiy5Name`
 
-`lobedProjection`、`loximuthalLabel`、`loximuthalName`、`matchZoom`、`measureCentreScale`、`measureUnitBounds`、`measuredBounds`、`mercatorFrame`、`mercatorLabel`、`mercatorName`
+`kavrayskiy7Frame`、`kavrayskiy7Label`、`kavrayskiy7Name`、`lagrangeLabel`、`lagrangeName`、`lambertCylindricalEqualAreaLabel`、`lambertCylindricalEqualAreaName`、`larriveeLabel`、`larriveeName`、`laskowskiLabel`
 
-`millerFrame`、`millerLabel`、`millerName`、`mollweideFrame`、`mollweideLabel`、`mollweideName`、`mtFlatPolarParabolicFrame`、`mtFlatPolarParabolicLabel`、`mtFlatPolarParabolicName`、`mtFlatPolarQuarticFrame`
+`laskowskiName`、`lobeClip`、`lobeOf`、`lobeReading`、`lobedProjection`、`loximuthalLabel`、`loximuthalName`、`matchZoom`、`mcbrydeThomasSineFrame`、`mcbrydeThomasSineLabel`
 
-`mtFlatPolarQuarticLabel`、`mtFlatPolarQuarticName`、`mtFlatPolarSinusoidalFrame`、`mtFlatPolarSinusoidalLabel`、`mtFlatPolarSinusoidalName`、`naturalEarth2Frame`、`naturalEarth2Label`、`naturalEarth2Name`、`naturalEarthFrame`、`naturalEarthLabel`
+`mcbrydeThomasSineName`、`measureCentreScale`、`measureUnitBounds`、`measuredBounds`、`mercatorFrame`、`mercatorLabel`、`mercatorName`、`millerFrame`、`millerLabel`、`millerName`
 
-`naturalEarthName`、`nellHammerFrame`、`nellHammerLabel`、`nellHammerName`、`orthographicFrame`、`orthographicLabel`、`orthographicName`、`pattersonFrame`、`pattersonLabel`、`pattersonName`
+`mollweideFrame`、`mollweideLabel`、`mollweideName`、`mtFlatPolarParabolicFrame`、`mtFlatPolarParabolicLabel`、`mtFlatPolarParabolicName`、`mtFlatPolarQuarticFrame`、`mtFlatPolarQuarticLabel`、`mtFlatPolarQuarticName`、`mtFlatPolarSinusoidalFrame`
 
-`peirceQuincuncialFrame`、`peirceQuincuncialLabel`、`peirceQuincuncialName`、`polyconicLabel`、`polyconicName`、`projectionCatalog`、`projectionDefinition`、`projectionLabels`、`projectionNames`、`quincuncialSeams`
+`mtFlatPolarSinusoidalLabel`、`mtFlatPolarSinusoidalName`、`naturalEarth2Frame`、`naturalEarth2Label`、`naturalEarth2Name`、`naturalEarthFrame`、`naturalEarthLabel`、`naturalEarthName`、`nellHammerFrame`、`nellHammerLabel`
 
-`quincuncialStar`、`rectangularPolyconicLabel`、`rectangularPolyconicName`、`registerExtendedProjections`、`registerProjection`、`registerProjectionFrame`、`registeredProjectionFrames`、`registeredProjections`、`robinsonFrame`、`robinsonLabel`
+`nellHammerName`、`nicolosiLabel`、`nicolosiName`、`orthographicFrame`、`orthographicLabel`、`orthographicName`、`pattersonFrame`、`pattersonLabel`、`pattersonName`、`peirceQuincuncialFrame`
 
-`robinsonName`、`satelliteLabel`、`satelliteName`、`seamsOfLobes`、`sinusoidalFrame`、`sinusoidalLabel`、`sinusoidalName`、`stereographicFrame`、`stereographicLabel`、`stereographicName`
+`peirceQuincuncialLabel`、`peirceQuincuncialName`、`polyconicLabel`、`polyconicName`、`projectionCatalog`、`projectionDefinition`、`projectionLabels`、`projectionNames`、`putninsP2Frame`、`putninsP2Label`
 
-`timesFrame`、`timesLabel`、`timesName`、`transverseMercatorFrame`、`transverseMercatorLabel`、`transverseMercatorName`、`vanDerGrinten2Label`、`vanDerGrinten2Name`、`vanDerGrinten3Label`、`vanDerGrinten3Name`
+`putninsP2Name`、`putninsP3Frame`、`putninsP3Label`、`putninsP3Name`、`putninsP3pFrame`、`putninsP3pLabel`、`putninsP3pName`、`putninsP4pFrame`、`putninsP4pLabel`、`putninsP4pName`
 
-`vanDerGrintenLabel`、`vanDerGrintenName`、`wagner4Frame`、`wagner4Label`、`wagner4Name`、`wagner6Frame`、`wagner6Label`、`wagner6Name`、`wagner7Label`、`wagner7Name`
+`putninsP5Frame`、`putninsP5Label`、`putninsP5Name`、`putninsP5pFrame`、`putninsP5pLabel`、`putninsP5pName`、`putninsP6Frame`、`putninsP6Label`、`putninsP6Name`、`putninsP6pFrame`
 
-`wagner8Label`、`wagner8Name`、`winkelTripelFrame`、`winkelTripelLabel`、`winkelTripelName`
+`putninsP6pLabel`、`putninsP6pName`、`quarticAuthalicFrame`、`quarticAuthalicLabel`、`quarticAuthalicName`、`quincuncialSeams`、`quincuncialStar`、`rectangularPolyconicLabel`、`rectangularPolyconicName`、`registerExtendedProjections`
+
+`registerProjection`、`registerProjectionFrame`、`registeredProjectionFrames`、`registeredProjections`、`robinsonFrame`、`robinsonLabel`、`robinsonName`、`satelliteLabel`、`satelliteName`、`seamsOfLobes`
+
+`sinusoidalFrame`、`sinusoidalLabel`、`sinusoidalName`、`smythEqualSurfaceLabel`、`smythEqualSurfaceName`、`stereographicFrame`、`stereographicLabel`、`stereographicName`、`timesFrame`、`timesLabel`
+
+`timesName`、`toblerWorldInASquareLabel`、`toblerWorldInASquareName`、`transverseCylindricalEqualAreaLabel`、`transverseCylindricalEqualAreaName`、`transverseMercatorFrame`、`transverseMercatorLabel`、`transverseMercatorName`、`trystanEdwardsLabel`、`trystanEdwardsName`
+
+`vanDerGrinten2Label`、`vanDerGrinten2Name`、`vanDerGrinten3Label`、`vanDerGrinten3Name`、`vanDerGrintenLabel`、`vanDerGrintenName`、`wagner1Frame`、`wagner1Label`、`wagner1Name`、`wagner2Frame`
+
+`wagner2Label`、`wagner2Name`、`wagner3Frame`、`wagner3Label`、`wagner3Name`、`wagner4Frame`、`wagner4Label`、`wagner4Name`、`wagner6Frame`、`wagner6Label`
+
+`wagner6Name`、`wagner7Label`、`wagner7Name`、`wagner8Label`、`wagner8Name`、`werenskiold1Frame`、`werenskiold1Label`、`werenskiold1Name`、`winkel1Frame`、`winkel1Label`
+
+`winkel1Name`、`winkelTripelFrame`、`winkelTripelLabel`、`winkelTripelName`
 
 **仅类型**
 
@@ -224,23 +252,23 @@ console.log(sun, moon, illuminated, lightingRange)
 
 `triaxialGeodesicCut(body: TriaxialBody, start: LonLat, azimuth: number): TriaxialGeodesicCut`
 
-<details><summary>展开 46 个导出名称</summary>
+<details><summary>展开 50 个导出名称</summary>
 
 **运行时**
 
-`centralAngle`、`Ellipsoid`、`finalBearing`、`geodesicCircle`、`geodesicLine`、`geodesicPath`、`geodesicPathLength`、`geodesicPolygonArea`、`greatCircleLatitudeAt`、`greatCircleLongitudesAt`
+`centralAngle`、`Ellipsoid`、`finalBearing`、`geodesicCircle`、`geodesicLine`、`geodesicPath`、`geodesicPathLength`、`geodesicPolygonArea`、`geodesicPolygonPerimeter`、`geodesicRingMeasure`
 
-`initialBearing`、`interpolateGreatCircle`、`polarCap`、`rhumbBearing`、`rhumbDestination`、`rhumbDistance`、`sphereArea`、`sphereBounds`、`sphereCentroid`、`sphereContains`
+`geodesicRingPerimeter`、`greatCircleLatitudeAt`、`greatCircleLongitudesAt`、`initialBearing`、`interpolateGreatCircle`、`polarCap`、`rhumbBearing`、`rhumbDestination`、`rhumbDistance`、`sphereArea`
 
-`sphereDestination`、`sphereDistance`、`sphereInsideBy`、`sphereLength`、`sphereSignedDistance`、`triaxialGeodesicCut`、`triaxialGeodesicDirect`、`triaxialGeodesicInverse`、`WGS84`、`windForSphere`
+`sphereBounds`、`sphereCentroid`、`sphereContains`、`sphereDestination`、`sphereDistance`、`sphereInsideBy`、`sphereLength`、`sphereSignedDistance`、`triaxialGeodesicCut`、`triaxialGeodesicDirect`
 
-`windPolygonForD3`、`wrapLongitude`
+`triaxialGeodesicInverse`、`WGS84`、`windForSphere`、`windPolygonForD3`、`wrapLongitude`
 
 **仅类型**
 
-`EllipsoidShape`、`GeodesicDirect`、`GeodesicInverse`、`GeodesicLeg`、`GeodesicLineOptions`、`GeodesicPath`、`PolarCap`、`PolarCapOptions`、`PolarEdge`、`TriaxialBody`
+`EllipsoidShape`、`GeodesicDirect`、`GeodesicInverse`、`GeodesicLeg`、`GeodesicLineOptions`、`GeodesicPath`、`GeodesicRingMeasure`、`PolarCap`、`PolarCapOptions`、`PolarEdge`
 
-`TriaxialGeodesicCut`、`TriaxialGeodesicDirect`、`TriaxialGeodesicInverse`、`WindForSphereOptions`
+`TriaxialBody`、`TriaxialGeodesicCut`、`TriaxialGeodesicDirect`、`TriaxialGeodesicInverse`、`WindForSphereOptions`
 
 </details>
 
@@ -368,27 +396,33 @@ const line = geodesicLine(wgs84, [[0, 0], [10, 20]], {step: 25_000})
 
 投影选择器使用的选项和目录。按需启用公式时参阅下方独立投影模块。
 
-<details><summary>展开 90 个导出名称</summary>
+<details><summary>展开 121 个导出名称</summary>
 
 **运行时**
 
-`aitoffChoice`、`augustChoice`、`azimuthalEqualAreaChoice`、`azimuthalEquidistantChoice`、`bakerChoice`、`behrmannChoice`、`berghausChoice`、`boggsEumorphicChoice`、`bonneChoice`、`bottomleyChoice`
+`airyChoice`、`aitoffChoice`、`augustChoice`、`azimuthalEqualAreaChoice`、`azimuthalEquidistantChoice`、`bakerChoice`、`balthasartChoice`、`behrmannChoice`、`berghausChoice`、`boggsEumorphicChoice`
 
-`bromleyChoice`、`collignonChoice`、`conicConformalChoice`、`conicEqualAreaChoice`、`conicEquidistantChoice`、`crasterParabolicChoice`、`eckert1Choice`、`eckert2Choice`、`eckert3Choice`、`eckert4Choice`
+`bonneChoice`、`bottomleyChoice`、`braunChoice`、`bromleyChoice`、`cassiniChoice`、`collignonChoice`、`conicConformalChoice`、`conicEqualAreaChoice`、`conicEquidistantChoice`、`crasterParabolicChoice`
 
-`eckert5Choice`、`eckert6Choice`、`eisenlohrChoice`、`equalEarthChoice`、`equirectangularChoice`、`faheyChoice`、`findProjectionChoice`、`foucautChoice`、`foucautSinusoidalChoice`、`gallPetersChoice`
+`eckert1Choice`、`eckert2Choice`、`eckert3Choice`、`eckert4Choice`、`eckert5Choice`、`eckert6Choice`、`eckertGreifendorffChoice`、`eisenlohrChoice`、`equalEarthChoice`、`equirectangularChoice`
 
-`gallStereographicChoice`、`ginzburg4Choice`、`ginzburg5Choice`、`ginzburg8Choice`、`gnomonicChoice`、`gringortenQuincuncialChoice`、`groupProjectionChoices`、`guyouChoice`、`hammerChoice`、`hillChoice`
+`faheyChoice`、`findProjectionChoice`、`foucautChoice`、`foucautSinusoidalChoice`、`gallIsographicChoice`、`gallPetersChoice`、`gallStereographicChoice`、`ginzburg4Choice`、`ginzburg5Choice`、`ginzburg6Choice`
 
-`homolosineChoice`、`hufnagelChoice`、`hyperellipticalChoice`、`interruptedBoggsChoice`、`interruptedHomolosineChoice`、`interruptedMollweideChoice`、`interruptedSinusoidalChoice`、`kavrayskiy7Choice`、`lagrangeChoice`、`lambertCylindricalEqualAreaChoice`
+`ginzburg8Choice`、`ginzburg9Choice`、`gnomonicChoice`、`gringortenQuincuncialChoice`、`groupProjectionChoices`、`guyouChoice`、`hammerChoice`、`hatanoChoice`、`hillChoice`、`hoboDyerChoice`
 
-`larriveeChoice`、`laskowskiChoice`、`loadProjectionChoice`、`loximuthalChoice`、`mercatorChoice`、`millerChoice`、`mollweideChoice`、`mtFlatPolarParabolicChoice`、`mtFlatPolarQuarticChoice`、`mtFlatPolarSinusoidalChoice`
+`homolosineChoice`、`hufnagelChoice`、`hyperellipticalChoice`、`interruptedBoggsChoice`、`interruptedHomolosineChoice`、`interruptedMollweideChoice`、`interruptedSinusoidalChoice`、`kavrayskiy5Choice`、`kavrayskiy7Choice`、`lagrangeChoice`
 
-`naturalEarth2Choice`、`naturalEarthChoice`、`nellHammerChoice`、`orthographicChoice`、`pattersonChoice`、`peirceQuincuncialChoice`、`polyconicChoice`、`projectionChoice`、`projectionChoices`、`projectionGroupOf`
+`lambertCylindricalEqualAreaChoice`、`larriveeChoice`、`laskowskiChoice`、`loadProjectionChoice`、`loximuthalChoice`、`mcbrydeThomasSineChoice`、`mercatorChoice`、`millerChoice`、`mollweideChoice`、`mtFlatPolarParabolicChoice`
 
-`projectionGroups`、`projectionReady`、`readProjectionChoice`、`rectangularPolyconicChoice`、`robinsonChoice`、`satelliteChoice`、`sinusoidalChoice`、`stereographicChoice`、`timesChoice`、`transverseMercatorChoice`
+`mtFlatPolarQuarticChoice`、`mtFlatPolarSinusoidalChoice`、`naturalEarth2Choice`、`naturalEarthChoice`、`nellHammerChoice`、`nicolosiChoice`、`orthographicChoice`、`pattersonChoice`、`peirceQuincuncialChoice`、`polyconicChoice`
 
-`vanDerGrinten2Choice`、`vanDerGrinten3Choice`、`vanDerGrintenChoice`、`wagner4Choice`、`wagner6Choice`、`wagner7Choice`、`wagner8Choice`、`winkelTripelChoice`
+`projectionChoice`、`projectionChoices`、`projectionGroupOf`、`projectionGroups`、`projectionReady`、`putninsP2Choice`、`putninsP3Choice`、`putninsP3pChoice`、`putninsP4pChoice`、`putninsP5Choice`
+
+`putninsP5pChoice`、`putninsP6Choice`、`putninsP6pChoice`、`quarticAuthalicChoice`、`readProjectionChoice`、`rectangularPolyconicChoice`、`robinsonChoice`、`satelliteChoice`、`sinusoidalChoice`、`smythEqualSurfaceChoice`
+
+`stereographicChoice`、`timesChoice`、`toblerWorldInASquareChoice`、`transverseCylindricalEqualAreaChoice`、`transverseMercatorChoice`、`trystanEdwardsChoice`、`vanDerGrinten2Choice`、`vanDerGrinten3Choice`、`vanDerGrintenChoice`、`wagner1Choice`
+
+`wagner2Choice`、`wagner3Choice`、`wagner4Choice`、`wagner6Choice`、`wagner7Choice`、`wagner8Choice`、`werenskiold1Choice`、`winkel1Choice`、`winkelTripelChoice`
 
 **仅类型**
 
@@ -432,17 +466,21 @@ await loadProjectionChoice(choices, id)
 
 | 导入路径 | 导出 |
 | --- | --- |
+| `@dajiaohuang/orbcraft/projections/airy` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/aitoff` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/august` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/azimuthal-equal-area` | `register`、`azimuthalEqualAreaFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/azimuthal-equidistant` | `register`、`azimuthalEquidistantFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/baker` | `register`、`bakerFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/balthasart` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/behrmann` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/berghaus` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/boggs-eumorphic` | `register`、`boggsEumorphicFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/bonne` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/bottomley` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/braun` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/bromley` | `register`、`bromleyFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/cassini` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/collignon` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/conic-conformal` | `register`、`conicConformalFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/conic-equal-area` | `register`、`conicEqualAreaFrame`、`definition` |
@@ -454,20 +492,26 @@ await loadProjectionChoice(choices, id)
 | `@dajiaohuang/orbcraft/projections/eckert-4` | `register`、`eckert4Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/eckert-5` | `register`、`eckert5Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/eckert-6` | `register`、`eckert6Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/eckert-greifendorff` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/eisenlohr` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/fahey` | `register`、`faheyFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/foucaut` | `register`、`foucautFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/foucaut-sinusoidal` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/gall-isographic` | `register`、`gallIsographicFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/gall-peters` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/gall-stereographic` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/ginzburg-4` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/ginzburg-5` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/ginzburg-6` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/ginzburg-8` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/ginzburg-9` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/gnomonic` | `register`、`gnomonicFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/gringorten-quincuncial` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/guyou` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/hammer` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/hatano` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/hill` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/hobo-dyer` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/homolosine` | `register`、`homolosineFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/hufnagel` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/hyperelliptical` | `register`、`definition` |
@@ -475,12 +519,14 @@ await loadProjectionChoice(choices, id)
 | `@dajiaohuang/orbcraft/projections/interrupted-homolosine` | `register`、`definition`、`interruptedHomolosineFrame` |
 | `@dajiaohuang/orbcraft/projections/interrupted-mollweide` | `register`、`definition`、`interruptedMollweideFrame` |
 | `@dajiaohuang/orbcraft/projections/interrupted-sinusoidal` | `register`、`definition`、`interruptedSinusoidalFrame` |
+| `@dajiaohuang/orbcraft/projections/kavrayskiy-5` | `register`、`kavrayskiy5Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/kavrayskiy-7` | `register`、`kavrayskiy7Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/lagrange` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/lambert-cylindrical-equal-area` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/larrivee` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/laskowski` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/loximuthal` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/mcbryde-thomas-sine` | `register`、`mcbrydeThomasSineFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/miller` | `register`、`millerFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/mollweide` | `register`、`mollweideFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/mt-flat-polar-parabolic` | `register`、`mtFlatPolarParabolicFrame`、`definition` |
@@ -488,23 +534,42 @@ await loadProjectionChoice(choices, id)
 | `@dajiaohuang/orbcraft/projections/mt-flat-polar-sinusoidal` | `register`、`mtFlatPolarSinusoidalFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/natural-earth-2` | `register`、`naturalEarth2Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/nell-hammer` | `register`、`nellHammerFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/nicolosi` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/patterson` | `register`、`pattersonFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/peirce-quincuncial` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/polyconic` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p2` | `register`、`putninsP2Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p3` | `register`、`putninsP3Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p3p` | `register`、`putninsP3pFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p4p` | `register`、`putninsP4pFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p5` | `register`、`putninsP5Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p5p` | `register`、`putninsP5pFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p6` | `register`、`putninsP6Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/putnins-p6p` | `register`、`putninsP6pFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/quartic-authalic` | `register`、`quarticAuthalicFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/rectangular-polyconic` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/robinson` | `register`、`robinsonFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/satellite` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/sinusoidal` | `register`、`sinusoidalFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/smyth-equal-surface` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/stereographic` | `register`、`stereographicFrame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/times` | `register`、`timesFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/tobler-world-in-a-square` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/transverse-cylindrical-equal-area` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/transverse-mercator` | `register`、`transverseMercatorFrame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/trystan-edwards` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/van-der-grinten` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/van-der-grinten-2` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/van-der-grinten-3` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/wagner-1` | `register`、`wagner1Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/wagner-2` | `register`、`wagner2Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/wagner-3` | `register`、`wagner3Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/wagner-4` | `register`、`wagner4Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/wagner-6` | `register`、`wagner6Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/wagner-7` | `register`、`definition` |
 | `@dajiaohuang/orbcraft/projections/wagner-8` | `register`、`definition` |
+| `@dajiaohuang/orbcraft/projections/werenskiold-1` | `register`、`werenskiold1Frame`、`definition` |
+| `@dajiaohuang/orbcraft/projections/winkel-1` | `register`、`winkel1Frame`、`definition` |
 | `@dajiaohuang/orbcraft/projections/winkel-tripel` | `register`、`winkelTripelFrame`、`definition` |
 
 ## 专题与历史资料
