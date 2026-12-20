@@ -18,6 +18,10 @@ import {createSurfaceMaterial} from './material'
 import {createScatteringShell} from './atmosphere'
 import {EARTH_ATMOSPHERE, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 import type {DiscWaterMask} from '../gpu/discs/waterMask'
+import type {OceanSurface} from '../gpu/realism/ocean'
+import type {NightEmission} from '../gpu/realism/night'
+import type {CloudLayer} from '../gpu/realism/clouds'
+export type {CloudLayer, NightEmission, OceanSurface}
 export {EARTH_ATMOSPHERE, EARTH_ATMOSPHERE_FULL, atmosphereTable, atmosphereTableAsync, atmosphereTableReady, atmosphereTableTiming, type AtmosphereScattering} from '../gpu/atmosphereScattering'
 export {coxMunkAlpha, GLINT_WIND_MS} from '../gpu/glint'
 import type {SurfaceImageSource} from './surfaceImage'
@@ -150,6 +154,7 @@ export class PlanetObject extends PlanetBase {
   private airShell?: THREE.Mesh
   private airReady: Promise<void> = Promise.resolve()
   private tone: MaterialToneMapping | false | null = null
+  private clouds: CloudLayer | null = null
   readonly labels: {text: string; position: THREE.Vector3}[] = []
   private body: Planet
   get planet() {return this.body}
@@ -303,8 +308,22 @@ export class PlanetObject extends PlanetBase {
       u.ocCasters.value.set(field.casters)
       u.ocParallax.value=field.parallax
     }
+    // 0.49: a field made with limb darkening or caster air compiles the refined light; a plain one keeps the 0.48 shadow.
+    this.surface.setEclipseLight(field)
     return this
   }
+  /**
+   * Sea optics over the water mask (0.49, docs/guides/realism.md): Cox–Munk glint with exact Fresnel and Smith
+   * shadowing, whitecaps, and with `setAtmosphere` the sky reflected by the sea. Null restores the 0.48 glint.
+   */
+  setOcean(ocean: OceanSurface | null): this {this.surface.setOcean(ocean); return this}
+  /** City lights or thermal glow from a mask on the night side in solar photometry (0.49), or null. */
+  setNightEmission(emission: NightEmission | null): this {this.surface.setNightEmission(emission); return this}
+  /**
+   * A two-stream cloud deck over the cloud image (0.49): cloud tops lit at their height, ground light transmitted, and
+   * shadows displaced by the deck height. Null restores the illustrative film. Heights scale with this planet's radius.
+   */
+  setCloudLayer(clouds: CloudLayer | null): this {this.clouds = clouds; this.surface.setCloudLayer(clouds, this.body.radiusM); return this}
   /**
    * Incandescent sources lighting this globe in solar photometry, e.g. an impact fireball (docs/render-0290.md §4):
    * prepare them with `createPointLights` in this planet's local axes and radius. They add to the sun, their own
@@ -333,6 +352,7 @@ export class PlanetObject extends PlanetBase {
     const radiusChanged = planet.radiusM !== this.body.radiusM
     this.body = planet
     if (radiusChanged && this.air) this.setAtmosphere(this.air)
+    if (radiusChanged && this.clouds) this.surface.setCloudLayer(this.clouds, planet.radiusM)
     if (terrain !== this.terrain) {
       this.surface.setTerrain(terrain, planet.radiusM)
       this.terrain = terrain
