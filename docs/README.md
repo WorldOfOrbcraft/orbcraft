@@ -27,6 +27,7 @@
 | [GPU 投影与行星绘制](guides/gpu.md) | `./gpu` · `./gpu/planet-discs` · `./gpu/surface-tiles` |
 | [构建、站点与测量](guides/tools.md) | `./bundler` · `./site` · `./perf` |
 | [扩展点：注册表、钩子与内核加载器](guides/extending.md) | 投影 · 行逆变换 · 内容类型 · 生产插件 · 站点检查器 · 按需内核 |
+| [行星写实渲染](guides/realism.md) | `./gpu/realism` · `./gpu/planet-discs` · `./three/planet` |
 
 ## 按导入路径查找
 
@@ -118,6 +119,8 @@
 [`./gpu`](guides/gpu.md#gpu) · [独立逆解模块](guides/gpu.md#独立逆解模块)
 
 [`./gpu/eclipse-map`](guides/gpu.md#gpu-eclipse-map) · [`./gpu/planet-discs`](guides/gpu.md#gpu-planet-discs) · [`./gpu/surface-tiles`](guides/gpu.md#gpu-surface-tiles)
+
+[`./gpu/realism`](guides/realism.md#gpu-realism) · [行星写实渲染](guides/realism.md)
 
 ### [构建、站点与测量](guides/tools.md)
 

@@ -757,7 +757,11 @@
       "types": "./tools/packs/bundle-notices.d.mts",
       "import": "./tools/packs/bundle-notices.mjs"
     },
-    "./styles/*": "./dist/styles/*"
+    "./styles/*": "./dist/styles/*",
+    "./gpu/realism": {
+      "types": "./dist/types/gpu/realism/index.d.ts",
+      "import": "./dist/gpu-realism.js"
+    }
   },
   "scripts": {
     "perf": "bun run build:lib && bun tools/perf/library.ts",

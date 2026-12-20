@@ -203,7 +203,7 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 <!-- exports:start -->
 
-<details><summary>展开 75 个导出名称</summary>
+<details><summary>展开 76 个导出名称</summary>
 
 **运行时**
 
@@ -223,9 +223,9 @@ preloadKernels([loadDiscReliefKernel, loadEpochKernel])
 
 `DiscTidalFigure`、`DiscWaterMask`、`DiscWaterMaskInput`、`DistantSun`、`EclipseBody`、`EclipseField`、`ForceMaterial`、`LogFieldScale`、`PlanetCanvasOptions`、`PlanetDisc`
 
-`PlanetDiscStroke`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PointLightField`、`PointLightSource`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`、`RingProfile`、`TidalFigure`
+`PlanetDiscStroke`、`PlanetDiscsOptions`、`PlanetDiscsStatus`、`PlanetRealism`、`PointLightField`、`PointLightSource`、`PortraitFrame`、`PortraitOptions`、`PortraitSubject`、`RingProfile`
 
-`TidePose`、`ViewTidalFigure`
+`TidalFigure`、`TidePose`、`ViewTidalFigure`
 
 </details>
 
