@@ -69,19 +69,15 @@ export function round12(v: number): number {
 }
 
 // Seeded midpoint displacement into a flat scratch buffer. Module state is safe: generation never calls user code.
-let gState = 0, gMax = 0, gRough = 0, gCap = 0, gLimit = 0, gCount = 0
+// 0.45: a loop over an explicit stack instead of a recursion over module-level variables (0.44 and before). A segment
+// draws its midpoint before its halves (pre-order) and the points come out in order (left half, midpoint, right half),
+// so the generator's states, the length limit and the points are those of the recursion, bit for bit; the loop keeps
+// every value in a local, which a function that has not yet been compiled to its top tier runs about twice as fast
+// (tools/perf/library.ts measures the replay of a recipe after a single warm-up).
 let gBuffer = new Float64Array(4096)
-function split(px: number, py: number, qx: number, qy: number, depth: number): void {
-  const dx = qx - px, dy = qy - py, length = Math.sqrt(dx * dx + dy * dy)
-  if (length <= gMax || gCount >= gLimit || depth > 24) return
-  gState = mulberry32Next(gState)
-  const offset = (mulberry32Value(gState) * 2 - 1) * gRough * Math.min(1, gCap / length)
-  const mx = round12(px + dx / 2 - dy * offset), my = round12(py + dy / 2 + dx * offset)
-  split(px, py, mx, my, depth + 1)
-  if (gCount * 2 + 2 > gBuffer.length) {const next = new Float64Array(gBuffer.length * 2); next.set(gBuffer); gBuffer = next}
-  gBuffer[gCount * 2] = mx; gBuffer[gCount * 2 + 1] = my; gCount++
-  split(mx, my, qx, qy, depth + 1)
-}
+// Five numbers a task: px, py, qx, qy and depth for a segment; mx, my and a depth of -1 for a point to write. Depth
+// stops at 24, so at most 1 + 2 · 25 tasks wait at once.
+const gStack = new Float64Array(5 * 64)
 const EMPTY = new Float64Array(0)
 /**
  * Interior points (x, y interleaved) of the segment a→b refined by seeded midpoint displacement
@@ -89,9 +85,29 @@ const EMPTY = new Float64Array(0)
  * displacement of one step in frame units and `limit` the number of points.
  */
 export function displace(ax: number, ay: number, bx: number, by: number, maxSegment: number, roughness: number, hash: number, limit: number, cap: number): Float64Array {
-  gState = hash >>> 0; gMax = maxSegment; gRough = roughness; gCap = cap; gLimit = limit; gCount = 0
-  split(ax, ay, bx, by, 0)
-  return gCount ? gBuffer.slice(0, gCount * 2) : EMPTY
+  const stack = gStack
+  let state = hash >>> 0, count = 0, buffer = gBuffer, top = 1
+  stack[0] = ax; stack[1] = ay; stack[2] = bx; stack[3] = by; stack[4] = 0
+  while (top > 0) {
+    const at = --top * 5, px = stack[at], py = stack[at + 1], depth = stack[at + 4]
+    if (depth < 0) {
+      if (count * 2 + 2 > buffer.length) {const next = new Float64Array(buffer.length * 2); next.set(buffer); buffer = gBuffer = next}
+      buffer[count * 2] = px; buffer[count * 2 + 1] = py; count++
+      continue
+    }
+    const qx = stack[at + 2], qy = stack[at + 3]
+    const dx = qx - px, dy = qy - py, length = Math.sqrt(dx * dx + dy * dy)
+    if (length <= maxSegment || count >= limit || depth > 24) continue
+    state = mulberry32Next(state)
+    const offset = (mulberry32Value(state) * 2 - 1) * roughness * Math.min(1, cap / length)
+    const mx = round12(px + dx / 2 - dy * offset), my = round12(py + dy / 2 + dx * offset)
+    // Last in, first out: the right half, then the midpoint, then the left half on top.
+    stack[at] = mx; stack[at + 1] = my; stack[at + 2] = qx; stack[at + 3] = qy; stack[at + 4] = depth + 1
+    stack[at + 5] = mx; stack[at + 6] = my; stack[at + 9] = -1
+    stack[at + 10] = px; stack[at + 11] = py; stack[at + 12] = mx; stack[at + 13] = my; stack[at + 14] = depth + 1
+    top += 3
+  }
+  return count ? buffer.slice(0, count * 2) : EMPTY
 }
 
 /** Distinct vertices keyed by their quantized coordinates (open addressing, no strings). */
