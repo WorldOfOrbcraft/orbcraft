@@ -4,6 +4,8 @@
 // field on or off cannot change a trajectory until a connection yields or breaks differently.
 //
 // Demand is the connection's load over its yield limit (1 = at yield; see damage.connectionDemand).
+import {setUndoably} from '../core/registration'
+
 export interface FieldRequest {
   demand: number
   /** Most demand the field can carry at this connection. */
@@ -34,7 +36,8 @@ export const proportionalField: FieldModel = (requests, availableJ, settings) =>
 
 let models: Map<string, FieldModel> | undefined
 const table = () => models ??= new Map([['proportional', proportionalField]])
-export function registerFieldModel(name: string, model: FieldModel): void {table().set(name, model)}
+/** Adds or replaces a field model. Returns the undo (0.48): it puts back the model this call replaced, or removes the name. */
+export function registerFieldModel(name: string, model: FieldModel): () => void {return setUndoably(table(), name, model)}
 export function getFieldModel(name: string): FieldModel {
   const m = table().get(name)
   if (!m) throw new RangeError('Unknown field model ' + name)

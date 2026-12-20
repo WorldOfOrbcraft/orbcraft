@@ -1,6 +1,7 @@
 // Material registry (layer: authored). The built-in materials are fictional — chosen for play, not measured — and
 // say so; register your own with registerMaterial. Units SI.
 import type {PhysicsLayer} from './contract'
+import {unregisterEntry} from '../core/registration'
 
 export interface Material {
   id: string
@@ -58,6 +59,11 @@ export function registerMaterial(material: Material): Material {
   table().set(copy.id, copy)
   return copy
 }
+/**
+ * Takes a registered material out again (0.48): a built-in it replaced comes back; a built-in itself stays. True when a
+ * registration was taken out.
+ */
+export function unregisterMaterial(id: string): boolean {return unregisterEntry(table(), id, BUILT_IN.find(m => m.id === id))}
 export function getMaterial(id: string): Material {
   const m = table().get(id)
   if (!m) throw new RangeError('Unknown material ' + id)

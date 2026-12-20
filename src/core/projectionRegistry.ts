@@ -3,7 +3,7 @@
 // none of the core five. The core definitions mark themselves as such (`markCore`, a pure call that a bundler drops
 // with them where nothing reads them), so that registering a core id here needs no table of them: whoever holds a core
 // definition has evaluated that table.
-import {registerProjectionFrame} from './frames'
+import {projectionFrames, registerProjectionFrame, type ProjectionFrame} from './frames'
 import {coreProjectionIds} from './projectionIds'
 import type {ProjectionDefinition} from './projection'
 import type {ProjectionId} from './types'
@@ -11,7 +11,7 @@ import type {ProjectionId} from './types'
 /**
  * The definitions registered beyond the core five, by id (internal: the package exports no way to it but these functions
  * and the `register()` of each `/projections/<id>`, which sets its own entry here as registerProjection would). Entries
- * are only ever added.
+ * are taken out only by the undo that registerProjection returns (0.48).
  */
 export const registered = new Map<string, ProjectionDefinition>()
 let core: readonly ProjectionDefinition[] = []
@@ -56,8 +56,19 @@ export function nodeEnvWritten(): boolean {
 // warning (docs/cull-dev-0156.md), which a production build folds to false with the message and the call of
 // nodeEnvWritten. Without a bundler the message is the id alone. Keep the probe with the registry so direct
 // registration remains independent of overlays.
-export function registerProjection(definition: ProjectionDefinition): void {
-  registerEntry(definition, isCoreId(definition.id) ? core : undefined)
+//
+// 0.48: returns the undo. It takes out the definition and the frame this call added; a definition or frame that was
+// registered already (by an earlier call or a `register()`), and a core id, stay. Projections made before the undo keep
+// working; createProjection of the id throws again after it.
+export function registerProjection(definition: ProjectionDefinition): () => void {
+  const id = definition.id, reserved = isCoreId(id), added = !reserved && !registered.has(id)
+  const frame = definition.frame, framed = !!frame && !projectionFrames.includes(frame)
+  registerEntry(definition, reserved ? core : undefined)
+  return () => {
+    if (added && registered.get(id) === definition) registered.delete(id)
+    if (framed) {const at = projectionFrames.indexOf(frame!); if (at >= 0) (projectionFrames as ProjectionFrame[]).splice(at, 1)}
+    forgetRange()
+  }
 }
 
 // The catalogue's ids are disjoint from the core. The package build inlines this

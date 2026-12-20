@@ -2,6 +2,7 @@ import type {GeoProjection} from 'd3-geo'
 import type {Camera, ProjectionId, Viewport} from '../core/types'
 import type {LobeSide, RowState} from './projectedRows'
 import type {CustomRowPlan, PixelInverseMethod} from './projectedPixels'
+import {setUndoably} from '../core/registration'
 
 // The approximate pixel inverse (0.40, its own module since 0.41): a raster frame takes it with `inverse: fastInverse`,
 // or with `inverse: 'fast'` once `registerFastInverse(fastInverse)` has named it. A bundle that never names it carries
@@ -237,9 +238,8 @@ export const fastInverse: PixelInverseMethod = {
  * point is finite and short of the poles (|φ| < 89.99°, otherwise the pixel takes `invertPoint`), so the span must
  * hold only visible pixels whose inverse the run gives within the host's own bound. Pixels outside the span take
  * `invertPoint`. Frames take it with `inverse: fastInverse` (or 'fast'), never in the exact mode. Returns a function
- * that removes the registration. See docs/guides/terrain.md#custom-row-inverse.
+ * that removes the registration (0.48: and puts back the factory it replaced). See docs/guides/terrain.md#custom-row-inverse.
  */
 export function registerRowInverse(kind: ProjectionId, factory: RowInverseFactory): () => void {
-  custom.set(kind, factory)
-  return () => { if (custom.get(kind) === factory) custom.delete(kind) }
+  return setUndoably(custom, kind, factory)
 }
