@@ -45,9 +45,10 @@ const keyOf = (c: number, item: unknown): string => c === ENTITIES ? (item as {r
 export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<string, ContentPack> {
   const lists = COLLECTIONS.map(([name]) => (pack[name] ?? []) as readonly unknown[])
   // First index of each id in the supporting collections.
+  // 0.47.0: set from the last item to the first, so the first index stays, with one operation per item.
   const lookup = (c: number) => {
-    const map = new Map<string, number>()
-    lists[c].forEach((item, i) => {const k = keyOf(c, item); if (!map.has(k)) map.set(k, i)})
+    const map = new Map<string, number>(), list = lists[c]
+    for (let i = list.length - 1; i >= 0; i--) map.set(keyOf(c, list[i]), i)
     return map
   }
   const claimAt = lookup(CLAIMS), sourceAt = lookup(SOURCES), frameAt = lookup(FRAMES), ephemerisAt = lookup(EPHEMERIDES), layerAt = lookup(LAYERS)
@@ -74,35 +75,47 @@ export function splitContentPack(pack: ContentPack, options: SplitOptions): Map<
 
   const stamps = lists.map(list => new Int32Array(list.length))
   const carried = lists.map(list => new Uint8Array(list.length))
+  // 0.47.0: what an item references, as collection, index pairs, found once (by id, through the lookups) and kept for
+  // every other chunk that carries the item: shared claims and their sources were looked up again for each chunk.
+  const refs: (number[] | undefined)[][] = lists.map(list => new Array(list.length))
+  const found: number[] = []
+  const add = (c: number, i: number | undefined) => {if (i !== undefined) found.push(c, i)}
+  const visitor: PackRefVisitor = {
+    claim: id => add(CLAIMS, claimAt.get(id)), source: id => add(SOURCES, sourceAt.get(id)),
+    frame: id => add(FRAMES, frameAt.get(id)), ephemeris: id => add(EPHEMERIDES, ephemerisAt.get(id)), layer: id => add(LAYERS, layerAt.get(id)),
+  }
+  const refsOf = (c: number, index: number): readonly number[] => {
+    const known = refs[c][index]
+    if (known) return known
+    found.length = 0
+    switch (c) {
+      case CLAIMS: visitClaim(pack.claims[index], visitor); break
+      case EVENTS: visitEvent(pack.events![index], visitor); break
+      case DISPERSALS: visitDispersal(pack.dispersals![index], visitor); break
+      case TREES: visitTree(pack.trees![index], visitor); break
+      case ENTITIES: visitEntity(pack.entities![index], visitor); break
+      case RELATIONS: visitRelation(pack.relations![index], visitor); break
+      case FRAMES: visitFrame(pack.frames![index], visitor); break
+      case EPHEMERIDES: visitEphemeris(pack.ephemerides![index], visitor); break
+      case LAYERS: visitLayer(pack.regionLayers![index], visitor); break
+      case ASSIGNMENTS: visitAssignment(pack.regionAssignments![index], visitor); break
+    }
+    return refs[c][index] = found.slice()
+  }
   let stamp = 0
   /** The items of a chunk and everything they reference, per collection. */
   const membersOf = (seeds: readonly (readonly number[])[]): number[][] => {
     stamp++
     const members: number[][] = COLLECTIONS.map(() => [])
     const queue: number[] = [] // collection, index pairs
-    const mark = (c: number, i: number | undefined) => {
-      if (i === undefined || stamps[c][i] === stamp) return
+    const mark = (c: number, i: number) => {
+      if (stamps[c][i] === stamp) return
       stamps[c][i] = stamp; carried[c][i] = 1; members[c].push(i); queue.push(c, i)
-    }
-    const visitor: PackRefVisitor = {
-      claim: id => mark(CLAIMS, claimAt.get(id)), source: id => mark(SOURCES, sourceAt.get(id)),
-      frame: id => mark(FRAMES, frameAt.get(id)), ephemeris: id => mark(EPHEMERIDES, ephemerisAt.get(id)), layer: id => mark(LAYERS, layerAt.get(id)),
     }
     for (let c = 0; c < COLLECTIONS.length; c++) for (const i of seeds[c]) mark(c, i)
     for (let q = 0; q < queue.length; q += 2) {
-      const c = queue[q], index = queue[q + 1]
-      switch (c) {
-        case CLAIMS: visitClaim(pack.claims[index], visitor); break
-        case EVENTS: visitEvent(pack.events![index], visitor); break
-        case DISPERSALS: visitDispersal(pack.dispersals![index], visitor); break
-        case TREES: visitTree(pack.trees![index], visitor); break
-        case ENTITIES: visitEntity(pack.entities![index], visitor); break
-        case RELATIONS: visitRelation(pack.relations![index], visitor); break
-        case FRAMES: visitFrame(pack.frames![index], visitor); break
-        case EPHEMERIDES: visitEphemeris(pack.ephemerides![index], visitor); break
-        case LAYERS: visitLayer(pack.regionLayers![index], visitor); break
-        case ASSIGNMENTS: visitAssignment(pack.regionAssignments![index], visitor); break
-      }
+      const next = refsOf(queue[q], queue[q + 1])
+      for (let k = 0; k < next.length; k += 2) mark(next[k], next[k + 1])
     }
     return members
   }
