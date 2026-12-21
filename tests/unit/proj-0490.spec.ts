@@ -24,6 +24,24 @@ for (const id of ids) {
 // The hemispheric maps (Airy's minimum-error azimuthal and Nicolosi's globular) are taken within 80° of their centre.
 const hemispheric = new Set(['airy', 'nicolosi'])
 
+test('Putniņš P6 approaches both poles from inside without reversing longitude', () => {
+  const def = definitions.get('putnins-p6')!
+  const project = def.create().scale(1).translate([0, 0])
+  for (const sign of [-1, 1]) {
+    let previous = 0
+    for (const gap of [0.01, 0.006, 0.005, 1e-4, 1e-6, 1e-7, 1e-9, 1e-11, 0]) {
+      const latitude = sign * (90 - gap)
+      const [x, y] = project([180, latitude])!
+      expect(-sign * y).toBeGreaterThan(previous)
+      expect(Math.abs(y)).toBeLessThanOrEqual(def.bounds!()[1][1])
+      if (gap) expect(x).toBeGreaterThan(0)
+      else expect(x).toBe(0)
+      expect(project.invert!([x, y])![1]).toBeCloseTo(latitude, 9)
+      previous = Math.abs(y)
+    }
+  }
+})
+
 test('the 31 maps are in the catalogue with their ids', () => {
   expect([...definitions.keys()]).toEqual(ids)
   for (const [id, definition] of definitions) expect(definition.id).toBe(id)
