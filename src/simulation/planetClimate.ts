@@ -1,6 +1,7 @@
 import {dailyInsolation,solarLongitudeAt,type OrbitalParameters} from './climate'
 import {STEFAN_BOLTZMANN as sigma} from '../physics/contract'
 import {climateTransport} from './climateTransport'
+export {prepareClimateTransport, type ClimateTransportOutput, type ClimateTransportPlan} from './climateTransportPlan'
 
 /** Equal-area longitude/sin(latitude) grid, north to south. SI, absolute K.
  * A phase inventory represents one effective condensable per column. */

@@ -1,6 +1,7 @@
 import {createNrWaveformModes, nrPhysicalScale, spinWeightedHarmonic} from './merger'
 import type {NrMode, NrScaleInput} from './merger'
 import type {Psi4Sphere} from './waveExtraction'
+import {planWaveTransform} from './waveTransform'
 
 export interface WaveModes<Q extends 'curvature' | 'news' | 'strain'> {
   readonly quantity: Q
@@ -114,37 +115,13 @@ export function synthesizeWave(series: WaveModes<'curvature' | 'news' | 'strain'
 
 export type WaveTransform = 'auto' | 'direct'
 
-function transform(re: Float64Array, im: Float64Array, inverse: boolean, method:WaveTransform): [Float64Array, Float64Array] {
+function directTransform(re: Float64Array, im: Float64Array, inverse: boolean): [Float64Array, Float64Array] {
   const n = re.length
   const outRe = new Float64Array(n), outIm = new Float64Array(n)
   const direction = inverse ? 1 : -1
   const scale = inverse ? 1 / n : 1
   const cos = Float64Array.from({length: n}, (_, i) => Math.cos(2 * Math.PI * i / n))
   const sin = Float64Array.from({length: n}, (_, i) => direction * Math.sin(2 * Math.PI * i / n))
-  if (method==='auto' && n>=16 && n<=0x40000000 && (n&(n-1))===0) {
-    // Bit-reverse into the output, then perform radix-2 butterflies with
-    // indexed twiddles. No padding or alteration of the frequency grid.
-    for(let i=0,j=0;i<n;i++) {
-      outRe[j]=re[i]!
-      outIm[j]=im[i]!
-      let bit=n>>>1
-      while(bit && (j&bit)) {j^=bit; bit>>>=1}
-      j^=bit
-    }
-    for(let size=2;size<=n;size*=2) {
-      const half=size/2, stride=n/size
-      for(let base=0;base<n;base+=size) for(let k=0;k<half;k++) {
-        const a=base+k,b=a+half,c=cos[k*stride]!,s=sin[k*stride]!
-        const x=c*outRe[b]!-s*outIm[b]!,y=s*outRe[b]!+c*outIm[b]!
-        outRe[b]=outRe[a]!-x
-        outIm[b]=outIm[a]!-y
-        outRe[a]!+=x
-        outIm[a]!+=y
-      }
-    }
-    if(inverse) for(let i=0;i<n;i++) {outRe[i]!*=scale;outIm[i]!*=scale}
-    return [outRe,outIm]
-  }
   for (let k = 0; k < n; k++) {
     let real = 0, imaginary = 0, phase = 0
     for (let j = 0; j < n; j++) {
@@ -166,9 +143,11 @@ function integrate<Q extends 'news' | 'strain'>(series: WaveModes<'curvature'>, 
     throw new RangeError('Fixed-frequency integration requires uniformly spaced samples')
   }
   if (!(cutoff > 0 && Number.isFinite(cutoff) && cutoff <= Math.PI / dt)) throw new RangeError('Cutoff must be positive and at most Nyquist')
+  const transform = method === 'auto' && n >= 16 && ((n & (n - 1)) === 0 || n >= 128)
+    ? planWaveTransform(n) : directTransform
   const modes = series.modes.map(mode => {
     if(mode.re.length!==n || mode.im.length!==n) throw new RangeError('Wave mode length mismatch')
-    const [re, im] = transform(mode.re, mode.im, false,method)
+    const [re, im] = transform(mode.re, mode.im, false)
     re[0] = im[0] = 0
     for (let k = 1; k < n; k++) {
       const bin = k <= n / 2 ? k : k - n
@@ -177,7 +156,7 @@ function integrate<Q extends 'news' | 'strain'>(series: WaveModes<'curvature'>, 
       re[k] = quantity === 'news' ? imaginary / omega : -real / omega ** 2
       im[k] = quantity === 'news' ? -real / omega : -imaginary / omega ** 2
     }
-    const [real, imaginary] = transform(re, im, true,method)
+    const [real, imaginary] = transform(re, im, true)
     return {ell: mode.ell, m: mode.m, re: real, im: imaginary}
   })
   return {quantity, times: series.times.slice(), modes}

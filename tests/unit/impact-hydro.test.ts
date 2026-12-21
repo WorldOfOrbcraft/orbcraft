@@ -24,6 +24,16 @@ function initial():HydroState {
       {massKg:.5,positionM:[0,.7,.6],velocityMs:[0,-.3,-.2],material:1,energyJkg:1}
     ]}
 }
+test('streamed neighbour reuse preserves every accepted state through contact and rebuilds',()=>{
+  const s=initial()
+  s.particles[0].positionM[0]=-1.45
+  let reference=structuredClone(s)
+  for (const frame of integrateHydro(s,.25,.005)) {
+    reference=stepHydro(reference,Math.min(.005,.25-reference.timeS))
+    expect(frame).toEqual(reference)
+  }
+  expect(reference.timeS).toBe(.25)
+})
 test('oblique heterogeneous compression conserves energy and both 3-axis momenta',()=>{
   const s=initial(),a=inspectHydro(s)
   const frames=[...integrateHydro(s,.5,.005,10)]

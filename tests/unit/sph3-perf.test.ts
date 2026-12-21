@@ -1,7 +1,7 @@
 import {expect,test} from 'bun:test'
 import {mulberry32} from '../../src/core/random'
 import {
-  sphDensity3,sphDivergence3,sphGradient3,sphInterpolate3,sphKernel3,sphLaplacian3,sphPairs3,sphPairsPacked3,sphSlope3,sphSmooth3
+  createSphPairSearch3,sphDensity3,sphDivergence3,sphGradient3,sphInterpolate3,sphKernel3,sphLaplacian3,sphPairs3,sphPairsPacked3,sphSlope3,sphSmooth3
 } from '../../src/physics/impact/sph3'
 
 type V3 = [number,number,number]
@@ -93,4 +93,71 @@ test('invalid h, empty input and stale or invalid caller pairs are tolerated', (
   expect(sphGradient3(pos,1,rho,rho,1,new Int32Array([0,1,3,3,9,100,2,4])).length).toBe(50)
   expect(sphDivergence3(pos,1,rho,pos,1).length).toBe(50)
   expect(sphSmooth3(pos,1,rho,rho,1).every(Number.isFinite)).toBe(true)
+})
+
+test('reused searches match strict support, sorted insertions and removals, and observe caller edits', () => {
+  const query = createSphPairSearch3(1)
+  const pos:V3[] = [[0,0,0],[1.99,0,0],[-2.01,0,0],[0,2,0],[0,0,0],[NaN,0,0]]
+  const check = () => expect(query(pos)).toEqual(sphPairsPacked3(pos,1))
+  const first = query(pos)
+  first.fill(-1)
+  check()
+  pos[1]![0] = 2.01
+  pos[2]![0] = -1.99
+  pos[3]![1] = 1.99
+  check()
+  pos[1]![0] = 2
+  pos[2]![0] = -2
+  pos[3]![1] = 2
+  check()
+  pos[5]![0] = 1
+  check()
+  pos.reverse()
+  check()
+  pos.push([1e9,1e9,1e9],[1e9+1,1e9,1e9])
+  check()
+  pos[0]![0] = 2**42
+  check()
+  pos[0]![0] = NaN
+  check()
+  expect(query([])).toEqual(new Int32Array(0))
+})
+
+test('reused searches preserve density and the conservative volume-weighted Laplacian over moving snapshots', () => {
+  const pos = cloud(380,7,18),h = 1.15, query = createSphPairSearch3(h)
+  const mass = pos.map((_,i) => 1+(i%4)/5),scalar = pos.map(([x,y,z]) => Math.sin(x+y-z))
+  for (let t = 0;t<19;t++) {
+    const moving = pos.map(([x,y,z],i):V3 => [x+.004*t*(i%2 ? 1 : -1),y-.003*t*(i%3),z])
+    const pairs = query(moving),expected = sphPairsPacked3(moving,h)
+    expect(pairs).toEqual(expected)
+    const rho = sphDensity3(moving,mass,h,pairs)
+    expect(rho).toEqual(sphDensity3(moving,mass,h,expected))
+    const lap = sphLaplacian3(moving,mass,rho,scalar,h,pairs)
+    let net = 0, total = 0
+    for (let i = 0;i<lap.length;i++) {
+      const term = mass[i]!/rho[i]!*lap[i]!
+      net += term; total += Math.abs(term)
+    }
+    expect(total).toBeGreaterThan(0)
+    expect(Math.abs(net)/total).toBeLessThan(1e-14)
+  }
+})
+
+test('the candidate shell covers opposite diagonal displacements at the reuse limit', () => {
+  const h = 1,move = 1/32,axis = 1/Math.sqrt(3)
+  for (const radius of [1.89,1.9,2,2.1,2.11]) for (const direction of [-1,1]) {
+    const query = createSphPairSearch3(h)
+    const initial:V3[] = [[0,0,0],[axis*radius,axis*radius,axis*radius]]
+    const d = direction*move
+    const moved:V3[] = [[d,d,d],initial[1]!.map(x => x-d) as V3]
+    expect(query(initial)).toEqual(sphPairsPacked3(initial,h))
+    expect(query(moved)).toEqual(sphPairsPacked3(moved,h))
+  }
+})
+
+test('extreme smoothing lengths retain the stateless binary64 behaviour', () => {
+  for (const h of [0,NaN,Infinity,Number.MIN_VALUE,1e-156,1e155,Number.MAX_VALUE]) {
+    const pos:V3[] = [[0,0,0],[h,0,0],[h*2,0,0],[0,0,0]]
+    expect(createSphPairSearch3(h)(pos)).toEqual(sphPairsPacked3(pos,h))
+  }
 })

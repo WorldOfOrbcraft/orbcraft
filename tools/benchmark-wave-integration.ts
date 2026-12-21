@@ -1,5 +1,6 @@
 import {psi4ToStrain,type RetardedPsi4,type WaveTransform} from '../src/physics/relativity/waveObservables'
-const n=2048
+const n=Number(process.argv[2] ?? 2048)
+if (!Number.isSafeInteger(n) || n < 4) throw new RangeError('Expected a record length >= 4')
 const series:RetardedPsi4={quantity:'curvature',radius:100,
   times:Float64Array.from({length:n},(_,i)=>i/16),
   modes:[{ell:2,m:2,re:Float64Array.from({length:n},(_,i)=>Math.cos(i*0.23)),

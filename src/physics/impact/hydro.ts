@@ -1,7 +1,7 @@
 /** Fixed-h, free-boundary 3D hydrodynamics. All coordinates and energies in SI. */
 import {energyFromPressure, evaluateEOS, type ImpactEOS} from './eos'
 import {seedStrataParticles, strataPressureAt, type StrataModel, type StrataSeedOptions} from './strata'
-import {sphDensity3, sphPairsPacked3, sphSlope3} from './sph3'
+import {createSphPairSearch3, sphDensity3, sphPairsPacked3, sphSlope3} from './sph3'
 import type {ImpactCheckpoint, ImpactVector} from './offline'
 
 export interface HydroParticle {
@@ -66,7 +66,9 @@ export function fluidizeImpact(frame:ImpactCheckpoint, hM:number, materials:Impa
   return state
 }
 
-function sample(s:HydroState) {
+type PairSearch = ReturnType<typeof createSphPairSearch3>
+
+function sample(s:HydroState, search?:PairSearch) {
   const {particles:p,hM:h,gravity:g,viscosity:alpha}=s
   if(!positive(h)||!p.length||!Number.isFinite(g)||g<0||!Number.isFinite(alpha)||alpha<0||
     !Number.isSafeInteger(s.steps)||s.steps<0||!Number.isFinite(s.timeS)||s.timeS<0)
@@ -75,7 +77,7 @@ function sample(s:HydroState) {
     !Number.isInteger(q.material)||!s.materials[q.material]||!Number.isFinite(q.energyJkg)||q.energyJkg<0)
     throw RangeError('Invalid hydrodynamic particle')
   const positions=p.map(q=>q.positionM)
-  const pairs=sphPairsPacked3(positions,h)
+  const pairs=search ? search(positions) : sphPairsPacked3(positions,h)
   const rho=sphDensity3(positions,p.map(q=>q.massKg),h,pairs)
   const neighbours=p.map(()=>0)
   for(const i of pairs)neighbours[i]++
@@ -88,11 +90,13 @@ function sample(s:HydroState) {
   return {pairs,fields}
 }
 
-function derivatives(s:HydroState) {
-  const {pairs,fields}=sample(s)
+function derivatives(s:HydroState, snapshot=sample(s), recordWork=false) {
+  const {pairs,fields}=snapshot
   const {particles:p,hM:h,viscosity:alpha}=s
   const a=p.map(zero), du=p.map(()=>0)
-  const work:{i:number,j:number,axis:ImpactVector,left:number,right:number}[]=[]
+  // Midpoint work reuses the packed pair indices. Save the separation
+  // before the final position update, and both asymmetric pressure terms.
+  const work=new Float64Array(recordWork ? 5*(pairs.length/2) : 0)
   let signal=0, potentialJ=0
   for(const f of fields) signal=Math.max(signal,f.soundSpeedMs)
   // A pair outside kernel support has no local signal yet. Bound its relative
@@ -105,8 +109,10 @@ function derivatives(s:HydroState) {
   signal=Math.max(signal,Math.hypot(...delta(hi,lo)))
   for(let index=0;index<pairs.length;index+=2) {
     const i=pairs[index],j=pairs[index+1]
-    const r=delta(p[i].positionM,p[j].positionM),d2=dot(r,r),d=Math.sqrt(d2)
-    const v=delta(p[i].velocityMs,p[j].velocityMs),rv=dot(r,v)
+    const x=p[i].positionM,y=p[j].positionM,u=p[i].velocityMs,v=p[j].velocityMs
+    const rx=x[0]-y[0],ry=x[1]-y[1],rz=x[2]-y[2]
+    const d2=rx*rx+ry*ry+rz*rz,d=Math.sqrt(d2)
+    const rv=rx*(u[0]-v[0])+ry*(u[1]-v[1])+rz*(u[2]-v[2])
     if(!d) throw RangeError('Coincident SPH samples')
     const l=fields[i],b=fields[j], c=(l.soundSpeedMs+b.soundSpeedMs)/2
     const mu=h*Math.min(0,rv)/(d2+.01*h*h)
@@ -115,11 +121,16 @@ function derivatives(s:HydroState) {
     const scale=-sphSlope3(d,h)/d
     const left=scale*(l.pressurePa/l.densityKgM3**2+pi/2)
     const right=scale*(b.pressurePa/b.densityKgM3**2+pi/2)
-    accumulate(a[i],r,p[j].massKg*(left+right))
-    accumulate(a[j],r,-p[i].massKg*(left+right))
+    const ai=a[i],aj=a[j],fi=p[j].massKg*(left+right),fj=-p[i].massKg*(left+right)
+    ai[0]+=rx*fi; ai[1]+=ry*fi; ai[2]+=rz*fi
+    aj[0]+=rx*fj; aj[1]+=ry*fj; aj[2]+=rz*fj
     du[i]-=rv*p[j].massKg*left
     du[j]-=rv*p[i].massKg*right
-    work.push({i,j,axis:r,left,right})
+    if(recordWork) {
+      const k=index/2*5
+      work[k]=rx; work[k+1]=ry; work[k+2]=rz
+      work[k+3]=left; work[k+4]=right
+    }
   }
   if(s.gravity) for(let i=0;i<p.length;i++) for(let j=0;j<i;j++) {
     const r=delta(p[i].positionM,p[j].positionM),d2=dot(r,r)+.25*h*h
@@ -135,7 +146,7 @@ function derivatives(s:HydroState) {
     if(acc) stepS=Math.min(stepS,.23*Math.sqrt(h/acc))
     if(du[i]<0 && q.energyJkg>0) stepS=Math.min(stepS,-.25*q.energyJkg/du[i])
   })
-  return {fields,a,du,work,stepS,potentialJ}
+  return {fields,a,du,pairs,work,stepS,potentialJ}
 }
 
 export function inspectHydro(s:HydroState) {
@@ -157,8 +168,12 @@ export function inspectHydro(s:HydroState) {
  * kick velocities. Thus pressure and viscous work cancel kinetic changes even
  * for unequal masses. Gravity retains the time integrator's truncation error. */
 export function stepHydro(s:HydroState,maxStepS:number):HydroState {
+  return advanceHydro(s,maxStepS).state
+}
+
+function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:ReturnType<typeof sample>) {
   if(!positive(maxStepS)) throw RangeError('Invalid step')
-  const start=derivatives(s)
+  const start=derivatives(s,previous)
   let dt=Math.min(maxStepS,start.stepS)
   for(let retry=0;retry<24;retry++,dt/=2) {
     if(!(s.timeS+dt>s.timeS)||!Number.isFinite(s.timeS+dt)) throw RangeError('Hydro step underflow or overflow')
@@ -169,7 +184,7 @@ export function stepHydro(s:HydroState,maxStepS:number):HydroState {
       q.energyJkg+=start.du[i]*dt/2
     })
     if(p.some(q=>q.energyJkg<0)) continue
-    const mid=derivatives(out)
+    const mid=derivatives(out,sample(out,search),true)
     if(mid.stepS<dt*.8) continue
     const mean=p.map((q,i)=>{
       const old=s.particles[i]
@@ -181,16 +196,17 @@ export function stepHydro(s:HydroState,maxStepS:number):HydroState {
       accumulate(v,mid.a[i],dt/2)
       return v
     })
-    for(const {i,j,axis,left,right} of mid.work) {
-      const distance=dot(delta(mean[i],mean[j]),axis)*dt
-      p[i].energyJkg-=distance*p[j].massKg*left
-      p[j].energyJkg-=distance*p[i].massKg*right
+    const {pairs,work}=mid
+    for(let index=0,k=0;index<pairs.length;index+=2,k+=5) {
+      const i=pairs[index],j=pairs[index+1],u=mean[i],v=mean[j]
+      const distance=((u[0]-v[0])*work[k]+(u[1]-v[1])*work[k+1]+(u[2]-v[2])*work[k+2])*dt
+      p[i].energyJkg-=distance*p[j].massKg*work[k+3]
+      p[j].energyJkg-=distance*p[i].massKg*work[k+4]
     }
     if(p.some(q=>q.energyJkg<0)) continue
     out.timeS+=dt
     out.steps++
-    sample(out)
-    return out
+    return {state:out,snapshot:sample(out,search)}
   }
   throw RangeError('No stable positive-energy SPH step found')
 }
@@ -199,9 +215,15 @@ export function* integrateHydro(input:HydroState,untilS:number,maxStepS:number,e
   if(!Number.isFinite(untilS)||untilS<input.timeS||!positive(maxStepS)||!Number.isSafeInteger(every)||every<1)
     throw RangeError('Invalid hydro interval')
   let state=structuredClone(input)
-  sample(state)
+  // h is fixed for this stream. Recheck displacement on every trial, including retries.
+  const search=createSphPairSearch3(state.hM)
+  // Only copies leave the generator, so the accepted EOS and pair data
+  // remain valid for the next step even if a caller edits a yielded frame.
+  let snapshot=sample(state,search)
   while(state.timeS<untilS) {
-    state=stepHydro(state,Math.min(maxStepS,untilS-state.timeS))
+    const next=advanceHydro(state,Math.min(maxStepS,untilS-state.timeS),search,snapshot)
+    state=next.state
+    snapshot=next.snapshot
     if(state.steps%every===0||state.timeS>=untilS) yield structuredClone(state)
   }
 }

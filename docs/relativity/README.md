@@ -76,7 +76,7 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 13. [含物质约束初值](matterConstraints.md)支持球对称最大切片、有限半径质量诊断和笛卡尔网格映射。
 14. [偏振输运](polarizedTransfer.md)演化 Stokes 向量，支持旋转、转换与有序介质分段。
 15. [波形观测量](waveObservables.md)从有限半径曲率模态推算应变、通量和探测器响应。
-16. [动态度规](dynamicMetric.md)从给定的时空切片演化磁流体与灰色 M1 辐射，可把应力投影回 BSSN。尚未在每个时间积分阶段同步求解两者。
+16. [动态度规](dynamicMetric.md)从给定的时空切片演化磁流体与灰色 M1 辐射，可把应力投影回 BSSN。无辐射的双向演化见第 24 项。
 
 17. [热康普顿频谱演化](kompaneets.md)支持光子数守恒、受激散射、电子温度反馈和稳态求解。适用于非相对论热电子的小能量交换近似。
 
@@ -85,8 +85,10 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 20. [相对论频移](spectralShift.md)通过 `spectralShift` 计算多普勒、引力和宇宙学频移，分别核算光子数和能量。
 21. [磁场自适应网格](magneticAmr.md)通过 `magneticAmr` 在粗细网格间传递单元量和面磁通，校正不同时间步累积的通量差。
 22. [双温等离子体](twoTemperature.md)通过 `twoTemperature` 分别计算离子与电子的热力学状态、能量交换和辐射冷却。
+23. [非球形视界](distortedHorizon.md)用二阶星形曲面求解外向膨胀率为零的候选曲面。需同时检查求解状态、最大残差和网格收敛。
+24. [双向时空演化](coupledSpacetime.md)在规则周期网格的每个 SSP-RK3 阶段同步更新 BSSN-W 和理想磁流体。暂不包含辐射反馈、穿刺或网格加密。
 
-后三组从 `@dajiaohuang/orbcraft/physics/relativity` 按命名空间导入。使用各模块自己的组分和常数，尤其注意区分 SI 数值与几何单位。相同名称的物理量可能使用不同版本的常数或推导方式。
+第 20 至 22 组从 `@dajiaohuang/orbcraft/physics/relativity` 按命名空间导入。使用各模块自己的组分和常数，尤其注意区分 SI 数值与几何单位。相同名称的物理量可能使用不同版本的常数或推导方式。
 
 ## 可复现验证
 

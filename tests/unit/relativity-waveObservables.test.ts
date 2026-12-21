@@ -6,7 +6,7 @@ import {
 import type {Psi4Sphere} from '../../src/physics/relativity/waveExtraction'
 
 test('FFT and direct integration agree for signed frequencies and non-power-of-two records',()=>{
-  for(const n of [16,63,128]) {
+  for(const n of [16,63,128,129,250,257,511]) {
     const times=Float64Array.from({length:n},(_,i)=>i/8)
     const re=times.map(t=>Math.cos(3*t)+0.1*Math.sin(4*t))
     const im=times.map(t=>Math.sin(-2*t))

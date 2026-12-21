@@ -16,10 +16,14 @@ Import the functions below from `src/physics/relativity/waveObservables.ts`. Sup
 ## Conventions and limits
 
 For powers of two with at least 16 samples the default integrator uses a
-binary64 radix-2 FFT without padding. Other lengths retain the direct DFT.
+binary64 radix-2 FFT without padding. Other records of 128 samples or more
+use Bluestein convolution with a shared kernel across modes. Only the
+convolution is padded. The frequency bins, cutoff and output length stay
+on the original grid. Shorter non-power-of-two records use direct summation.
 Pass `'direct'` as the third argument to `psi4ToStrain` or `psi4ToNews`
 to reproduce direct summation. Run `rtk proxy bun tools/benchmark-wave-integration.ts`
 for the same 2048 complex samples on both paths with elementwise validation.
+Append `2047` to exercise the non-power-of-two path including plan construction.
 
 - The field convention is `h = h₊ − i h×`, `Ψ₄ = ∂²h/∂u²`, with harmonics proportional to `exp(i m φ)`. Both fluxes use the supplied modes only, in the extraction frame, with `G = c = 1`. Single-sphere results use a wave-zone approximation.
 - Use a common frame, extraction center, time coordinate and mode inventory across spheres. The extrapolation uses a first-order fit with a static radius per sphere. Its accuracy depends on radius leverage, gauge, sampling and wave-zone coverage. The Schwarzschild delay is an approximation when applied to a dynamical spacetime. [Boyle and Mroué](https://arxiv.org/abs/0905.3177)

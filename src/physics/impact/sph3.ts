@@ -225,6 +225,100 @@ export function sphPairsPacked3(positions:readonly (readonly number[])[],h:numbe
   return pk.slice(0,2*count)
 }
 
+/** Exact packed pair queries over consecutive snapshots at fixed h. Keep one search per particle stream.
+ * The same index must refer to the same position or a nearby position for reuse. Large moves, validity changes,
+ * or length changes rebuild automatically. Every query returns an independent, lexicographically ordered array. */
+export function createSphPairSearch3(h:number): (positions:readonly SphVec3[])=>Int32Array {
+  const cell = SPH_SUPPORT*h*CELL_SLACK, limit = (SPH_SUPPORT*h)*(SPH_SUPPORT*h)
+  // Relative travel is bounded by 2*sqrt(3)*drift < 0.11h.
+  const drift = h/32, guardH = h*1.055, inside = (h*1.89)*(h*1.89)
+  const edge = cell*(MAX_CELL_INDEX-1)
+  // Leave ample rounding margin for the distance bounds, including at the extremes of binary64.
+  if (!(h>0 && inside>=2**-1022 && Number.isFinite((SPH_SUPPORT*guardH)**2))) {
+    return positions => sphPairsPacked3(positions,h)
+  }
+  let cache:{origin:ReturnType<typeof flatten>,initial:Int32Array,boundary:Int32Array,changed:Int32Array}|undefined
+  let current:ReturnType<typeof flatten>|undefined
+
+  return positions => {
+    const n = positions.length
+    if (!current || current.px.length!==n) {
+      current = {px:new Float64Array(n),py:new Float64Array(n),pz:new Float64Array(n),ok:new Uint8Array(n)}
+    }
+    const {px,py,pz,ok} = current
+    const origin = cache?.origin
+    let reuse = origin?.px.length===n
+    let same = reuse
+    for (let i = 0;i<n;i++) {
+      const p = positions[i]
+      if (!validPoint(p)) {
+        if (origin?.ok[i]) reuse = false
+        ok[i] = 0
+        continue
+      }
+      const x = p![0]!,y = p![1]!,z = p![2]!
+      // Inside this box eligibility is stable for both grids. Near the eligibility boundary retain the legacy search.
+      if (Math.abs(x)>=edge || Math.abs(y)>=edge || Math.abs(z)>=edge) {
+        cache = undefined
+        return sphPairsPacked3(positions,h)
+      }
+      if (reuse) {
+        const dx = Math.abs(x-origin!.px[i]!),dy = Math.abs(y-origin!.py[i]!),dz = Math.abs(z-origin!.pz[i]!)
+        if (!origin!.ok[i] || dx>drift || dy>drift || dz>drift) reuse = false
+        if (dx || dy || dz) same = false
+      }
+      px[i] = x; py[i] = y; pz[i] = z; ok[i] = 1
+    }
+    if (!reuse) {
+      const {pk,count} = searchPairs(positions,guardH)
+      // The signed boundary markers encode offsets into a two-index-per-pair array.
+      if (count>0x3fffffff) { cache = undefined; return sphPairsPacked3(positions,h) }
+      const outer = new Int32Array(3*count)
+      let size = 0, nb = 0
+      for (let k = 0;k<count;k++) {
+        const i = pk[2*k]!,j = pk[2*k+1]!
+        const dx = px[i]!-px[j]!,dy = py[i]!-py[j]!,dz = pz[i]!-pz[j]!
+        const d2 = dx*dx+dy*dy+dz*dz
+        if (d2>=inside) {
+          outer[nb++] = i; outer[nb++] = j; outer[nb++] = d2<limit ? ~size : size
+        }
+        if (d2<limit) { pk[size++] = i; pk[size++] = j }
+      }
+      const initial = pk.slice(0,size)
+      cache = {
+        origin:{px:px.slice(),py:py.slice(),pz:pz.slice(),ok:ok.slice()},
+        initial,boundary:outer.slice(0,nb),changed:new Int32Array(nb/3),
+      }
+      return initial.slice()
+    }
+    const {initial,boundary,changed} = cache!
+    if (same) return initial.slice()
+    let size = initial.length, changes = 0
+    for (let k = 0;k<boundary.length;k+=3) {
+      const i = boundary[k]!,j = boundary[k+1]!,wasInside = boundary[k+2]!<0
+      const dx = px[i]!-px[j]!,dy = py[i]!-py[j]!,dz = pz[i]!-pz[j]!
+      if ((dx*dx+dy*dy+dz*dz<limit)!==wasInside) {
+        changed[changes++] = k
+        size += wasInside ? -2 : 2
+      }
+    }
+    if (!changes) return initial.slice()
+    const out = new Int32Array(size)
+    let offset = 0, copied = 0
+    for (let t = 0;t<changes;t++) {
+      const k = changed[t]!,mark = boundary[k+2]!,end = mark<0 ? ~mark : mark
+      if (end-copied>=32) {
+        out.set(initial.subarray(copied,end),offset)
+        offset += end-copied; copied = end
+      } else while (copied<end) out[offset++] = initial[copied++]!
+      if (mark<0) copied += 2
+      else { out[offset++] = boundary[k]!; out[offset++] = boundary[k+1]! }
+    }
+    out.set(initial.subarray(copied),offset)
+    return out
+  }
+}
+
 /** All unordered particle pairs [i,j], i < j, whose centres are closer than 2h (r < 2h strictly, tested as r² < (2h)²),
  * found with a uniform spatial grid, so cost grows with particle count and local neighbour count rather than N².
  * Pairs are sorted by i then j, so the output is deterministic and independent of hash iteration order. Coincident particles pair.
