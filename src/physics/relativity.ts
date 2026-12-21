@@ -9,6 +9,13 @@ export * from './relativity/polarizedTransfer'
 export * from './relativity/matterConstraints'
 export * from './relativity/dynamicMetric'
 export * from './relativity/kompaneets'
+export * from './relativity/accretionDiagnostics'
+export * from './relativity/plasmaOpacity'
+// Keep existing constants stable. Opacity uses its own internally consistent
+// mass values and derives the scattering area from the classical radius.
+export {PROTON_MASS_KG, THOMSON_CROSS_SECTION_M2} from './relativity/jet'
+export {ELECTRON_MASS_KG, ELECTRON_REST_ENERGY_J, RADIATION_CONSTANT_JM3K4} from './relativity/kompaneets'
+export * as plasmaOpacity from './relativity/plasmaOpacity'
 export * from './relativity/kerrTorus'
 export * from './relativity/adaptiveRadiation'
 export * from './relativity/compton'
