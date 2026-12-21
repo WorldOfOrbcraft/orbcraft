@@ -252,6 +252,7 @@ export class KerrFluid3D {
   // Cell-centered conserved Q: 8 arrays (in CT mode, Q[5..7] hold cell-averaged √γ B^d for diagnostics/budget).
   private Q: Float64Array[]
   private readonly P: Float64Array[]
+  private exchangeBackup?: Float64Array[]
   // Staggered face magnetic fluxes Φ^d = √γ B^d.
   private Phi1: Float64Array
   private Phi2: Float64Array
@@ -1705,7 +1706,9 @@ export class KerrFluid3D {
   }
 
   /** Advance one SSP-RK step of size `dt`. Throws before mutating committed state on CFL violation or recovery failure. */
-  step(dt = this.stableStep()): number {
+  step(dt = this.stableStep(), exchange?: (
+    state: KerrFluidConserved, i: number, j: number, k: number,
+  ) => Pick<KerrFluidConserved, 's1' | 's2' | 's3' | 'e'>): number {
     if (!(Number.isFinite(dt) && dt > 0)) {
       throw new KerrFluidError('invalid-input', 'dt must be positive and finite')
     }
@@ -1781,6 +1784,16 @@ export class KerrFluid3D {
     }
 
     const savedCourant = this.courant
+    // Inverting conserved variables again can round the initial pressure
+    // differently. Preserve exact primitives for rejected coupled sweeps.
+    if (exchange) {
+      this.exchangeBackup ??= this.P.map(field => new Float64Array(field.length))
+      this.P.forEach((field,m) => this.exchangeBackup![m]!.set(field))
+    }
+    const restore = () => {
+      if (exchange) this.P.forEach((field,m) => field.set(this.exchangeBackup![m]!))
+      else this.refreshPrimitives()
+    }
     this.courant = 0
     try {
       this.computeRhs(
@@ -1811,7 +1824,7 @@ export class KerrFluid3D {
       }
     } catch (error) {
       this.courant = savedCourant
-      this.refreshPrimitives()
+      restore()
       throw error
     }
 
@@ -1843,6 +1856,23 @@ export class KerrFluid3D {
 
     try {
       this.recoverAll(this.Q, true)
+      // Split source updates participate in the same rollback as the transport
+      // step. Never overwrite the baryon density or constrained magnetic flux.
+      if (exchange) {
+        for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) for (let k = 0; k < n3; k++) {
+          const c = this.idx(i + NG, j + NG, k + NG)
+          const sg = this.cellMet[c * METRIC_STRIDE + 10]!
+          const next = exchange(this.conserved(i,j,k), i,j,k)
+          const values = [next.s1, next.s2, next.s3, next.e]
+          for (let m = 1; m < NQ; m++) {
+            const updated = sg * values[m-1]!
+            if (!Number.isFinite(updated)) throw new KerrFluidError('invalid-input', 'Non-finite exchange')
+            eSrc[m]! += (updated - this.Q[m]![c]!) * this.dV
+            this.Q[m]![c] = updated
+          }
+        }
+        this.recoverAll(this.Q, true)
+      }
     } catch (error) {
       for (let m = 0; m < NV; m++) this.Q[m]!.set(this.backupQ[m]!)
       if (this.divergenceControl !== 'none') {
@@ -1853,7 +1883,7 @@ export class KerrFluid3D {
       this.recoveryFailures = floorSnapshot.failures
       this.maxIterations = floorSnapshot.iterations
       this.courant = savedCourant
-      this.refreshPrimitives()
+      restore()
       throw error
     }
 

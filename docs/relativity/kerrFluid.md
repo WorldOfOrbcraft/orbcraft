@@ -10,7 +10,7 @@
 | 三维均匀坐标网格，演化全部 8 个变量 $(D, S_1, S_2, S_3, e, B^1, B^2, B^3)$ | 自适应网格加密（AMR）、局部对数半径映射内置变换（需经 `custom3DMetric`） |
 | 固定平稳三维 Kerr 背景：`cartesianKerrSchildMetric`（穿视界、无极轴奇性）、`sphericalKerrSchildMetric`（穿视界、含非对角 $\gamma_{r\phi}$）、`boyerLindquistMetric`、`minkowski3DMetric`、`custom3DMetric` | 动力学时空、度规反作用（自引力）、自旋随吸积演化 |
 | 交错面磁通量约束输运（`uct` 迎风 CT 默认，`flux-ct` 可选，另有对比用 `none`），保持 $\nabla\cdot(\sqrt{\gamma}\mathbf{B}) = 0$ 至舍入误差 | 球面极轴 $\theta = 0,\pi$ 跨越网格单元（球坐标需避开极轴奇性；全角域无轴奇性用笛卡尔 Kerr–Schild 并避开 $r=0$ 环奇性） |
-| 显式局部辐射能量/动量 4-力源接口 `externalSource` 及共动系提升工具 `comovingRadiationForce` | 隐式/半隐式刚性冷却耦合、自洽光线辐射转移或 M1 闭合求解（由外部模块提供 4-力） |
+| 显式局部四力接口 `externalSource`，或通过[三维 M1](kerrRadiation.md)进行隐式物质辐射交换 | 多频辐射输运、完整角分布求解 |
 | 理想气体 $p = (\Gamma - 1)\rho\varepsilon$，$1 < \Gamma \le 2$ | 表列状态方程、双温电子-离子物理、电阻/非理想 MHD |
 
 ## 方程与约定
