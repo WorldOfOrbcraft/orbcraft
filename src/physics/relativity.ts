@@ -1,4 +1,6 @@
 export * from './relativity/spacetime'
+export * from './relativity/kerrFluid'
+export * from './relativity/jet'
 export * from './relativity/compton'
 export * from './relativity/synchrotron'
 export * from './relativity/grmhd'
