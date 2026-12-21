@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {planarScene as scene} from './sharedFixtures'
 // Batched trajectory prediction (docs/orbital-batch.md): predictTrajectories over every body of a seeded scene against
 // one predictTrajectory per body, 600 steps at 1/120 s, on the scenes of collisions-028 (radii 40..92, mass
 // (radius/50)^3, speeds 50..600, gravity 800000, splitSpeed 75), 8, 32, 64 and 128 bodies.
@@ -9,7 +10,6 @@
 // the thinned batch equals the thinned singles. Memory is the retained heap of the result after a forced collection
 // (Bun.gc(true)), next to the stored point count; it varies with the runtime and is reported, never asserted.
 import {deepEquals} from 'bun'
-import {mulberry32} from '../../src/core/random'
 import {median as medianOf} from '../../src/perf/stats'
 import {predictTrajectories, predictTrajectory, type OrbitalBody, type TrajectoryPrediction} from '../../src/simulation/collisions'
 
@@ -18,16 +18,7 @@ const flag = (name: string, fallback: number) => Number(args.includes(name) ? ar
 const rounds = flag('--rounds', 3), steps = flag('--steps', 600), stride = 10
 const options = {gravity: 800000, seed: 1}, dt = 1 / 120
 
-function scene(count: number, seed: number, width: number, height: number, scale: number): OrbitalBody[] {
-  const random = mulberry32(seed), out: OrbitalBody[] = []
-  for (let tries = 0; out.length < count && tries < 100000; tries++) {
-    const radius = (40 + 52 * random()) * scale, x = radius + random() * (width - 2 * radius), y = radius + random() * (height - 2 * radius)
-    if (out.some(b => Math.hypot(b.x - x, b.y - y) < b.radius + radius + 2)) continue
-    const speed = 50 + 550 * random(), angle = 2 * Math.PI * random()
-    out.push({id: out.length + 1, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle), mass: (radius / 50) ** 3, radius})
-  }
-  return out
-}
+
 function time(fn: () => unknown) {
   fn()
   const out: number[] = []

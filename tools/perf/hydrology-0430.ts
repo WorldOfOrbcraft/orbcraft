@@ -1,3 +1,4 @@
+import {timeAgainstBaseline, same} from './sharedFixtures'
 // rtk proxy bun tools/perf/hydrology-0430.ts [--rounds N] [--only name,name] [--sizes 1441x721,3601x1801] [--no-native]
 // 0.43: the hydrology passes against the Rust crate they were ported from. "0.40" runs the 0.40.0 sources (grid.rs
 // through WebAssembly), "0.41" the first TypeScript ports, "0.42" and "0.43" the releases since and "now" this checkout
@@ -100,11 +101,7 @@ function runNative(op: number, g: hydrologyNow.FilledSurface['geometry'], arrays
   return ms
 }
 
-const same = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
-  return true
-}
+
 const json = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 type Case = {name: string; size: string; runs: Record<string, () => unknown>; equal: (a: any, b: any) => boolean; rust?: () => number | undefined}
@@ -112,14 +109,7 @@ const rows: Record<string, unknown>[] = []
 
 function time(c: Case) {
   if (only && !only.includes(c.name)) return
-  const reference = c.runs['0.40']()
-  for (const name of names) if (!c.equal(c.runs[name](), reference)) throw Error(`${c.name} ${c.size}: ${name} differs from 0.40`)
-  const times: Record<string, number[]> = Object.fromEntries(names.map(n => [n, []]))
-  for (let round = 0; round < rounds; round++) for (const name of round % 2 ? [...names].reverse() : names) {
-    const t = performance.now()
-    c.runs[name]()
-    times[name].push(performance.now() - t)
-  }
+  const times = timeAgainstBaseline(c, names, rounds)
   const rust = c.rust?.()
   const row = {case: c.name, size: c.size, ...Object.fromEntries(names.map(n => [n, +median(times[n])!.toFixed(2)])), ...(rust === undefined ? {} : {rust: +rust.toFixed(2)}), identical: true}
   rows.push(row)

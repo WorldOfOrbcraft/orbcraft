@@ -1,3 +1,4 @@
+import {fluidSlope} from './fluidReconstruction'
 // 1D finite-volume IMEX grey relativistic M1 radiation transport solver (`RadM11D`)
 // and coupled 1D GRMHD + M1 radiation-hydrodynamics solver (`CoupledGrmhdRadM11D`) on any stationary GrmhdMetric.
 //
@@ -48,11 +49,7 @@ const makeArrays = (count: number, n: number) => Array.from({length: count}, () 
 
 function plmSlope(a: Float64Array, i: number, kind: 'constant' | 'minmod' | 'mc'): number {
   if (kind === 'constant') return 0
-  const dl = a[i]! - a[i - 1]!, dr = a[i + 1]! - a[i]!
-  if (dl * dr <= 0) return 0
-  if (kind === 'minmod') return Math.abs(dl) < Math.abs(dr) ? dl : dr
-  const m = Math.min(2 * Math.abs(dl), 2 * Math.abs(dr), 0.5 * Math.abs(dl + dr))
-  return dl > 0 ? m : -m
+  return fluidSlope(kind, a[i - 1]!, a[i]!, a[i + 1]!)
 }
 
 /** Compute asymptotic-preserving trapped-advection + Fick-diffusion radiation flux at a face (per unit proper volume). */

@@ -1,3 +1,4 @@
+import {scene} from './sharedFixtures'
 // rtk proxy bun tools/perf/collisions-0390.ts [path/to/previous/src] [--rounds N]
 // 0.39: the two O(N²) pieces left in the collision kernel's default path, and momentum under `activeGravity: {tree}`.
 // - "limit": a stepper run of 1 s at dt 1/120 with the default step limit (`limit: 'all'`, stepLimitSlots before every
@@ -30,27 +31,7 @@ const bounce: Options = {...options, splitSpeed: Infinity}
 const exact = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'number' && Object.is(v, -0) ? '-0' : v)
 const only = (name: string) => !process.env.ONLY || name.includes(process.env.ONLY)
 
-function scene(count: number, seed: number, width: number, height: number, scale: number, depth = 0): Body[] {
-  const random = mulberry32(seed), out: Body[] = []
-  // Rejection on a coarse grid of cells (the scenes of collisions-0350, placed in O(N) instead of O(N²)).
-  const cell = 200 * scale, grid = new Map<string, Body[]>()
-  for (let tries = 0; out.length < count && tries < 100000; tries++) {
-    const radius = (40 + 52 * random()) * scale, x = radius + random() * (width - 2 * radius), y = radius + random() * (height - 2 * radius)
-    const z = depth ? random() * depth : 0
-    const cx = Math.floor(x / cell), cy = Math.floor(y / cell)
-    let clash = false
-    for (let gx = cx - 1; gx <= cx + 1 && !clash; gx++) for (let gy = cy - 1; gy <= cy + 1 && !clash; gy++)
-      clash = (grid.get(gx + ',' + gy) ?? []).some(b => Math.hypot(b.x - x, b.y - y, (b.z ?? 0) - z) < b.radius + radius + 2)
-    if (clash) continue
-    const speed = 50 + 550 * random(), angle = 2 * Math.PI * random()
-    const body: Body = {id: out.length + 1, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle), mass: (radius / 50) ** 3, radius}
-    if (depth) {body.z = z; body.vz = speed * Math.sin(3 * angle) / 3}
-    out.push(body)
-    const key = cx + ',' + cy
-    grid.set(key, [...grid.get(key) ?? [], body])
-  }
-  return out
-}
+
 
 function orbital(count: number, depth: boolean): Body[] {
   const random = mulberry32(77), G = options.gravity!, star = 2e4

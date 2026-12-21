@@ -1,3 +1,4 @@
+import {scene} from './sharedFixtures'
 // rtk proxy bun tools/perf/collisions-0350.ts [path/to/previous/src] [--rounds N]
 // 0.35: the start-of-step contact search of the collision kernel (a sweep over swept boxes from 32 solids up) and the
 // squared-distance test in `separate`. Scenes of collisions-028 (planar, 8..512 solids on a field that grows with the
@@ -9,7 +10,6 @@
 // -0 kept. "first" is the first call of each kind in this process (cold: not yet compiled by the JIT); "warm" the
 // median over the rounds of a median of repeated calls. Milliseconds. ONLY=<text> runs the cases whose name has it.
 import {join} from 'node:path'
-import {mulberry32} from '../../src/core/random'
 import {median} from '../../src/perf/stats'
 type Api = typeof import('../../src/simulation/collisions')
 type Body = import('../../src/simulation/collisions').OrbitalBody
@@ -23,19 +23,7 @@ const options = {gravity: 800000, seed: 1}, dt = 1 / 120
 // without bound (8 bodies became 32000 within 70 steps); 0.36 bounds this with minFragmentMass.
 const bounce = {...options, splitSpeed: Infinity}
 
-function scene(count: number, seed: number, width: number, height: number, scale: number, depth = 0): Body[] {
-  const random = mulberry32(seed), out: Body[] = []
-  for (let tries = 0; out.length < count && tries < 100000; tries++) {
-    const radius = (40 + 52 * random()) * scale, x = radius + random() * (width - 2 * radius), y = radius + random() * (height - 2 * radius)
-    const z = depth ? random() * depth : 0
-    if (out.some(b => Math.hypot(b.x - x, b.y - y, (b.z ?? 0) - z) < b.radius + radius + 2)) continue
-    const speed = 50 + 550 * random(), angle = 2 * Math.PI * random()
-    const body: Body = {id: out.length + 1, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle), mass: (radius / 50) ** 3, radius}
-    if (depth) {body.z = z; body.vz = speed * Math.sin(3 * angle) / 3}
-    out.push(body)
-  }
-  return out
-}
+
 // JSON keeps -0 apart from 0 only through a replacer.
 const exact = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'number' && Object.is(v, -0) ? '-0' : v)
 

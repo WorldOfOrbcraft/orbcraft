@@ -7,17 +7,14 @@
 // −(α/2) T^{μν} ∂_t g_{μν}.
 
 import {bindFluidGrid, NV, NG, METRIC_STRIDE} from './fluidGrid3D'
+import {bindFluidTransport, makeArrays, readSpatialDerivs, readMetric, writeMetric, writeSpatialDerivs} from './fluidTransport3D'
 import {sqrtGamma3D} from './kerrFluidMetric'
 import {
   covariantForceToEvolvedSource,
   evaluateKerrFluid,
   KerrFluidWork,
-  packConserved3D,
-  packFlux3D,
   primitiveToConserved3D,
-  recoverPrimitive3DInto,
   sourceFromWork3D,
-  wavespeedsFromWork3D,
   type KerrFluidConserved,
   type KerrFluidCovariantForce,
   type KerrFluidEos,
@@ -47,27 +44,8 @@ import {
 const NQ = 5
 const DERIV_STRIDE = 40 // dAlpha(3) + dBeta(9) + dGamma(18) + dtAlpha(1) + dtBeta(3) + dtG(6)
 
-const makeArrays = (count: number, len: number) => Array.from({length: count}, () => new Float64Array(len))
-
-function writeMetric(dst: Float64Array, base: number, g: Readonly<DynamicMetricSample>, sg: number): void {
-  dst[base] = g.alpha
-  dst[base + 1] = g.beta1; dst[base + 2] = g.beta2; dst[base + 3] = g.beta3
-  dst[base + 4] = g.g11; dst[base + 5] = g.g12; dst[base + 6] = g.g13
-  dst[base + 7] = g.g22; dst[base + 8] = g.g23; dst[base + 9] = g.g33
-  dst[base + 10] = sg
-}
-
-function readMetric(src: Float64Array, base: number, out: DynamicMetricSample): void {
-  out.alpha = src[base]!
-  out.beta1 = src[base + 1]!; out.beta2 = src[base + 2]!; out.beta3 = src[base + 3]!
-  out.g11 = src[base + 4]!; out.g12 = src[base + 5]!; out.g13 = src[base + 6]!
-  out.g22 = src[base + 7]!; out.g23 = src[base + 8]!; out.g33 = src[base + 9]!
-}
-
 function writeDerivs(dst: Float64Array, base: number, g: Readonly<DynamicMetricSample>): void {
-  dst.set(g.dAlpha, base)
-  dst.set(g.dBeta, base + 3)
-  dst.set(g.dGamma, base + 12)
+  writeSpatialDerivs(dst, base, g)
   dst[base + 30] = g.dtAlpha
   dst[base + 31] = g.dtBeta1; dst[base + 32] = g.dtBeta2; dst[base + 33] = g.dtBeta3
   dst[base + 34] = g.dtG11; dst[base + 35] = g.dtG12; dst[base + 36] = g.dtG13
@@ -75,44 +53,11 @@ function writeDerivs(dst: Float64Array, base: number, g: Readonly<DynamicMetricS
 }
 
 function readDerivs(src: Float64Array, base: number, out: DynamicMetricSample): void {
-  for (let i = 0; i < 3; i++) out.dAlpha[i] = src[base + i]!
-  for (let i = 0; i < 9; i++) out.dBeta[i] = src[base + 3 + i]!
-  for (let i = 0; i < 18; i++) out.dGamma[i] = src[base + 12 + i]!
+  readSpatialDerivs(src, base, out)
   out.dtAlpha = src[base + 30]!
   out.dtBeta1 = src[base + 31]!; out.dtBeta2 = src[base + 32]!; out.dtBeta3 = src[base + 33]!
   out.dtG11 = src[base + 34]!; out.dtG12 = src[base + 35]!; out.dtG13 = src[base + 36]!
   out.dtG22 = src[base + 37]!; out.dtG23 = src[base + 38]!; out.dtG33 = src[base + 39]!
-}
-
-function hllFlux(
-  riemann: 'hll' | 'llf',
-  sL: number,
-  sR: number,
-  uL: Float64Array,
-  uR: Float64Array,
-  fL: Float64Array,
-  fR: Float64Array,
-  sg: number,
-  out: Float64Array,
-  outBase: number,
-): void {
-  if (riemann === 'llf') {
-    const a = Math.max(Math.abs(sL), Math.abs(sR))
-    for (let k = 0; k < NV; k++) {
-      out[outBase + k] = sg * (0.5 * (fL[k]! + fR[k]!) - 0.5 * a * (uR[k]! - uL[k]!))
-    }
-    return
-  }
-  if (sL >= 0) {
-    for (let k = 0; k < NV; k++) out[outBase + k] = sg * fL[k]!
-  } else if (sR <= 0) {
-    for (let k = 0; k < NV; k++) out[outBase + k] = sg * fR[k]!
-  } else {
-    const inv = 1 / (sR - sL), srsl = sL * sR
-    for (let k = 0; k < NV; k++) {
-      out[outBase + k] = sg * (sR * fL[k]! - sL * fR[k]! + srsl * (uR[k]! - uL[k]!)) * inv
-    }
-  }
 }
 
 export interface DynamicFluidExternalContext {
@@ -188,6 +133,7 @@ export class DynamicMetricGrmhd3D {
   private readonly n2: number
   private readonly n3: number
   private readonly gridOps: ReturnType<typeof bindFluidGrid>
+  private readonly transport: ReturnType<typeof bindFluidTransport>
   private readonly nx1: number
   private readonly nx2: number
   private readonly nx3: number
@@ -255,18 +201,11 @@ export class DynamicMetricGrmhd3D {
     {low: KerrFluidBoundary; high: KerrFluidBoundary},
   ]
 
-  private readonly work = [new KerrFluidWork(), new KerrFluidWork()]
+  private readonly work = new KerrFluidWork()
   private readonly gScratch = [createDynamicMetricSample(), createDynamicMetricSample()]
-  private readonly pl: KerrFluidPrimitive = {rho: 1, p: 1, v1: 0, v2: 0, v3: 0, b1: 0, b2: 0, b3: 0}
-  private readonly pr: KerrFluidPrimitive = {rho: 1, p: 1, v1: 0, v2: 0, v3: 0, b1: 0, b2: 0, b3: 0}
   private readonly pc: KerrFluidPrimitive = {rho: 1, p: 1, v1: 0, v2: 0, v3: 0, b1: 0, b2: 0, b3: 0}
   private readonly cc: KerrFluidConserved = {D: 0, s1: 0, s2: 0, s3: 0, e: 0, b1: 0, b2: 0, b3: 0}
-  private readonly uL = new Float64Array(NV)
-  private readonly uR = new Float64Array(NV)
-  private readonly fL = new Float64Array(NV)
-  private readonly fR = new Float64Array(NV)
   private readonly src3 = new Float64Array(3)
-  private readonly pk = new Float64Array(NV)
   private readonly radForce: KerrFluidCovariantForce = {gt: 0, gx1: 0, gx2: 0, gx3: 0}
   private readonly radCoord: [number, number, number] = [0, 0, 0]
   private readonly radCell: [number, number, number] = [0, 0, 0]
@@ -284,9 +223,7 @@ export class DynamicMetricGrmhd3D {
   private metricWorkIntegral = 0
   private floorChange: Float64Array = new Float64Array(NV)
 
-  private floorCells = 0
-  private recoveryFailures = 0
-  private maxIterations = 0
+  private readonly recoveryStats = {floorCells: 0, recoveryFailures: 0, maxIterations: 0}
   private lastDt = 0
   private courant = 0
 
@@ -412,7 +349,7 @@ export class DynamicMetricGrmhd3D {
     this.emf1 = new Float64Array(this.totalCells)
     this.emf2 = new Float64Array(this.totalCells)
     this.emf3 = new Float64Array(this.totalCells)
-    this.gridOps = bindFluidGrid({
+    const grid: Parameters<typeof bindFluidGrid>[0] = {
       Q: this.Q, dV: this.dV, divergenceControl: this.divergenceControl,
       Phi1: this.Phi1, Phi2: this.Phi2, Phi3: this.Phi3,
       n1: this.n1, n2: this.n2, n3: this.n3,
@@ -428,7 +365,11 @@ export class DynamicMetricGrmhd3D {
       f3SL: this.f3SL, f1SR: this.f1SR, f2SR: this.f2SR,
       f3SR: this.f3SR, emf1: this.emf1, emf2: this.emf2,
       emf3: this.emf3, stageBoundary: this.stageBoundary,
-    })
+    }
+    this.gridOps = bindFluidGrid(grid)
+    this.transport = bindFluidTransport(
+      grid, this.gridOps, this.gScratch[0]!, this.work, this.pc, this.cc, this.eos, this.floors, DynamicMetricError,
+    )
   }
 
   private idx(i: number, j: number, k: number): number { return (i * this.nx2 + j) * this.nx3 + k }
@@ -555,167 +496,18 @@ export class DynamicMetricGrmhd3D {
   initialize(fn: (x1: number, x2: number, x3: number) => KerrFluidPrimitiveInput): void {
     this.time = this.initialTime
     this.sampleGridMetricAt(this.time, true)
-    const w = this.work[0]!, g = this.gScratch[0]!, u = this.pk
-    const {n1, n2, n3} = this
-    for (let c1 = 0; c1 < n1; c1++) {
-      const i = c1 + NG, x1 = this.x1c[i]!
-      for (let c2 = 0; c2 < n2; c2++) {
-        const j = c2 + NG, x2 = this.x2c[j]!
-        for (let c3 = 0; c3 < n3; c3++) {
-          const k = c3 + NG, x3 = this.x3c[k]!
-          const c = this.idx(i, j, k)
-          const s = fn(x1, x2, x3)
-          const b1 = s.b1 ?? 0, b2 = s.b2 ?? 0, b3 = s.b3 ?? 0
-          const p: KerrFluidPrimitive = {rho: s.rho, p: s.p, v1: s.v1, v2: s.v2, v3: s.v3, b1, b2, b3}
-          readMetric(this.cellMet, c * METRIC_STRIDE, g)
-          if (!evaluateKerrFluid(p, g, this.eos, w)) {
-            throw new DynamicMetricError('invalid-state', `Invalid initial state at (${x1}, ${x2}, ${x3})`, {x1, x2, x3})
-          }
-          const sg = this.cellMet[c * METRIC_STRIDE + 10]!
-          packConserved3D(w, p, g, u)
-          for (let m = 0; m < NV; m++) this.Q[m]![c] = sg * u[m]!
-          this.P[0]![c] = p.rho; this.P[1]![c] = p.p
-          this.P[2]![c] = p.v1; this.P[3]![c] = p.v2; this.P[4]![c] = p.v3
-          this.P[5]![c] = b1; this.P[6]![c] = b2; this.P[7]![c] = b3
-        }
-      }
-    }
-
-    if (this.divergenceControl !== 'none') {
-      for (let i = NG; i <= NG + n1; i++) {
-        for (let j = NG; j < NG + n2; j++) {
-          for (let k = NG; k < NG + n3; k++) {
-            const f = this.f1Idx(i, j, k), sg = this.f1Met[f * METRIC_STRIDE + 10]!
-            const s = fn(this.x1f[i]!, this.x2c[j]!, this.x3c[k]!)
-            this.Phi1[f] = sg * (s.b1 ?? 0)
-          }
-        }
-      }
-      for (let i = NG; i < NG + n1; i++) {
-        for (let j = NG; j <= NG + n2; j++) {
-          for (let k = NG; k < NG + n3; k++) {
-            const f = this.f2Idx(i, j, k), sg = this.f2Met[f * METRIC_STRIDE + 10]!
-            const s = fn(this.x1c[i]!, this.x2f[j]!, this.x3c[k]!)
-            this.Phi2[f] = sg * (s.b2 ?? 0)
-          }
-        }
-      }
-      for (let i = NG; i < NG + n1; i++) {
-        for (let j = NG; j < NG + n2; j++) {
-          for (let k = NG; k <= NG + n3; k++) {
-            const f = this.f3Idx(i, j, k), sg = this.f3Met[f * METRIC_STRIDE + 10]!
-            const s = fn(this.x1c[i]!, this.x2c[j]!, this.x3f[k]!)
-            this.Phi3[f] = sg * (s.b3 ?? 0)
-          }
-        }
-      }
-      this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
-      this.repackFluidFromPrimitives(fn)
-    }
-
+    this.transport.initialize(fn)
     this.resetCounters()
   }
 
-  private repackFluidFromPrimitives(fn: (x1: number, x2: number, x3: number) => KerrFluidPrimitiveInput): void {
-    const w = this.work[0]!, g = this.gScratch[0]!, u = this.pk
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          const c = this.idx(i, j, k), sg = this.cellMet[c * METRIC_STRIDE + 10]!
-          const s = fn(this.x1c[i]!, this.x2c[j]!, this.x3c[k]!)
-          const p: KerrFluidPrimitive = {
-            rho: s.rho, p: s.p, v1: s.v1, v2: s.v2, v3: s.v3,
-            b1: this.Q[5]![c]! / sg, b2: this.Q[6]![c]! / sg, b3: this.Q[7]![c]! / sg,
-          }
-          readMetric(this.cellMet, c * METRIC_STRIDE, g)
-          if (!evaluateKerrFluid(p, g, this.eos, w)) {
-            throw new DynamicMetricError('invalid-state', `Invalid initial state after face-averaged B at (${this.x1c[i]}, ${this.x2c[j]}, ${this.x3c[k]})`)
-          }
-          packConserved3D(w, p, g, u)
-          for (let m = 0; m < NQ; m++) this.Q[m]![c] = sg * u[m]!
-          this.P[5]![c] = p.b1; this.P[6]![c] = p.b2; this.P[7]![c] = p.b3
-        }
-      }
-    }
-  }
-
-  /** Initialize fluid + magnetic field from edge vector potential √γ B^i = ε^{ijk} ∂_j A_k. */
+  /** Initialize with the discrete curl of a covariant vector potential sampled on cell edges. */
   initializeWithVectorPotential(
     fluidFn: (x1: number, x2: number, x3: number) => Omit<KerrFluidPrimitiveInput, 'b1' | 'b2' | 'b3'>,
     vectorPotentialFn: (x1: number, x2: number, x3: number) => readonly [number, number, number],
   ): void {
     this.time = this.initialTime
     this.sampleGridMetricAt(this.time, true)
-    const {n1, n2, n3} = this
-    const [dx1, dx2, dx3] = this.dx
-    const a1 = new Float64Array(this.totalCells)
-    const a2 = new Float64Array(this.totalCells)
-    const a3 = new Float64Array(this.totalCells)
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          const c = this.idx(i, j, k)
-          if (i < NG + n1) a1[c] = vectorPotentialFn(this.x1c[i]!, this.x2f[j]!, this.x3f[k]!)[0]
-          if (j < NG + n2) a2[c] = vectorPotentialFn(this.x1f[i]!, this.x2c[j]!, this.x3f[k]!)[1]
-          if (k < NG + n3) a3[c] = vectorPotentialFn(this.x1f[i]!, this.x2f[j]!, this.x3c[k]!)[2]
-        }
-      }
-    }
-
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let k = NG; k < NG + n3; k++) {
-          const f = this.f1Idx(i, j, k)
-          const d2A3 = (a3[this.idx(i, j + 1, k)]! - a3[this.idx(i, j, k)]!) / dx2
-          const d3A2 = (a2[this.idx(i, j, k + 1)]! - a2[this.idx(i, j, k)]!) / dx3
-          this.Phi1[f] = d2A3 - d3A2
-        }
-      }
-    }
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k < NG + n3; k++) {
-          const f = this.f2Idx(i, j, k)
-          const d3A1 = (a1[this.idx(i, j, k + 1)]! - a1[this.idx(i, j, k)]!) / dx3
-          const d1A3 = (a3[this.idx(i + 1, j, k)]! - a3[this.idx(i, j, k)]!) / dx1
-          this.Phi2[f] = d3A1 - d1A3
-        }
-      }
-    }
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          const f = this.f3Idx(i, j, k)
-          const d1A2 = (a2[this.idx(i + 1, j, k)]! - a2[this.idx(i, j, k)]!) / dx1
-          const d2A1 = (a1[this.idx(i, j + 1, k)]! - a1[this.idx(i, j, k)]!) / dx2
-          this.Phi3[f] = d1A2 - d2A1
-        }
-      }
-    }
-
-    this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
-    const w = this.work[0]!, g = this.gScratch[0]!, u = this.pk
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let k = NG; k < NG + n3; k++) {
-          const c = this.idx(i, j, k), sg = this.cellMet[c * METRIC_STRIDE + 10]!
-          const s = fluidFn(this.x1c[i]!, this.x2c[j]!, this.x3c[k]!)
-          const p: KerrFluidPrimitive = {
-            rho: s.rho, p: s.p, v1: s.v1, v2: s.v2, v3: s.v3,
-            b1: this.Q[5]![c]! / sg, b2: this.Q[6]![c]! / sg, b3: this.Q[7]![c]! / sg,
-          }
-          readMetric(this.cellMet, c * METRIC_STRIDE, g)
-          if (!evaluateKerrFluid(p, g, this.eos, w)) {
-            throw new DynamicMetricError('invalid-state', `Invalid initial state at (${this.x1c[i]}, ${this.x2c[j]}, ${this.x3c[k]})`)
-          }
-          packConserved3D(w, p, g, u)
-          for (let m = 0; m < NQ; m++) this.Q[m]![c] = sg * u[m]!
-          this.P[0]![c] = p.rho; this.P[1]![c] = p.p
-          this.P[2]![c] = p.v1; this.P[3]![c] = p.v2; this.P[4]![c] = p.v3
-          this.P[5]![c] = p.b1; this.P[6]![c] = p.b2; this.P[7]![c] = p.b3
-        }
-      }
-    }
+    this.transport.initializeWithVectorPotential(fluidFn, vectorPotentialFn)
     this.resetCounters()
   }
 
@@ -723,7 +515,7 @@ export class DynamicMetricGrmhd3D {
     this.time = this.initialTime; this.steps = 0; this.lastDt = 0; this.courant = 0
     this.boundaryNet.fill(0); this.geomSourceIntegral.fill(0); this.extSourceIntegral.fill(0)
     this.metricWorkIntegral = 0; this.floorChange.fill(0)
-    this.floorCells = 0; this.recoveryFailures = 0; this.maxIterations = 0
+    this.recoveryStats.floorCells = 0; this.recoveryStats.recoveryFailures = 0; this.recoveryStats.maxIterations = 0
     this.initialTotals = this.gridOps.totalsArray()
   }
 
@@ -752,117 +544,7 @@ export class DynamicMetricGrmhd3D {
   }
 
   private recoverAll(q: Float64Array[], commit: boolean): void {
-    const u = this.cc, pk = this.pk, w = this.work[0]!, g = this.gScratch[0]!, f = this.floors, prim = this.pc
-    const P = this.P
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          const c = this.idx(i, j, k), sg = this.cellMet[c * METRIC_STRIDE + 10]!
-          readMetric(this.cellMet, c * METRIC_STRIDE, g)
-          u.D = q[0]![c]! / sg; u.s1 = q[1]![c]! / sg; u.s2 = q[2]![c]! / sg; u.s3 = q[3]![c]! / sg
-          u.e = q[4]![c]! / sg; u.b1 = q[5]![c]! / sg; u.b2 = q[6]![c]! / sg; u.b3 = q[7]![c]! / sg
-
-          const r = recoverPrimitive3DInto(u, g, this.eos, prim)
-          let changed = false
-          if (r.ok) {
-            if (commit && r.iterations > this.maxIterations) this.maxIterations = r.iterations
-            if (f && (prim.rho < f.density || prim.p < f.pressure)) {
-              if (prim.rho < f.density) prim.rho = f.density
-              if (prim.p < f.pressure) prim.p = f.pressure
-              changed = true
-            }
-          } else if (f) {
-            prim.rho = f.density; prim.p = f.pressure
-            prim.v1 = 0; prim.v2 = 0; prim.v3 = 0
-            prim.b1 = u.b1; prim.b2 = u.b2; prim.b3 = u.b3
-            changed = true
-            if (commit) this.recoveryFailures++
-          } else {
-            throw new DynamicMetricError(
-              'recovery-failed',
-              `Primitive recovery failed in cell (${i - NG}, ${j - NG}, ${k - NG}): ${r.detail}`,
-              {i: i - NG, j: j - NG, k: k - NG},
-            )
-          }
-
-          P[0]![c] = prim.rho; P[1]![c] = prim.p
-          P[2]![c] = prim.v1; P[3]![c] = prim.v2; P[4]![c] = prim.v3
-          P[5]![c] = prim.b1; P[6]![c] = prim.b2; P[7]![c] = prim.b3
-
-          if (changed && commit) {
-            if (!evaluateKerrFluid(prim, g, this.eos, w)) {
-              throw new DynamicMetricError('invalid-state', 'Floored state is invalid', {i: i - NG, j: j - NG, k: k - NG})
-            }
-            packConserved3D(w, prim, g, pk)
-            for (let m = 0; m < NQ; m++) {
-              const nv = sg * pk[m]!
-              this.floorChange[m]! += (nv - q[m]![c]!) * this.dV
-              q[m]![c] = nv
-            }
-            this.floorCells++
-          }
-        }
-      }
-    }
-  }
-
-  private computeFaceFlux(
-    dir: 0 | 1 | 2,
-    iL: number, jL: number, kL: number,
-    iR: number, jR: number, kR: number,
-    step: number,
-    fMet: Float64Array,
-    fIdx: number,
-    normalPhi: number,
-    outFlux: Float64Array,
-    outSL: Float64Array,
-    outSR: Float64Array,
-  ): void {
-    const g = this.gScratch[0]!, [wl, wr] = this.work as [KerrFluidWork, KerrFluidWork]
-    readMetric(fMet, fIdx * METRIC_STRIDE, g)
-    const sg = fMet[fIdx * METRIC_STRIDE + 10]!
-    const pl = this.pl, pr = this.pr
-
-    this.gridOps.fillPrimitiveStruct(iL, jL, kL, step, 1, pl)
-    this.gridOps.fillPrimitiveStruct(iR, jR, kR, step, -1, pr)
-    if (this.divergenceControl !== 'none') {
-      const bn = normalPhi / sg
-      if (dir === 0) { pl.b1 = bn; pr.b1 = bn }
-      else if (dir === 1) { pl.b2 = bn; pr.b2 = bn }
-      else { pl.b3 = bn; pr.b3 = bn }
-    }
-
-    if (!evaluateKerrFluid(pl, g, this.eos, wl)) {
-      this.gridOps.fillPrimitiveStruct(iL, jL, kL, step, 0, pl)
-      if (this.divergenceControl !== 'none') {
-        const bn = normalPhi / sg
-        if (dir === 0) pl.b1 = bn; else if (dir === 1) pl.b2 = bn; else pl.b3 = bn
-      }
-      if (!evaluateKerrFluid(pl, g, this.eos, wl)) {
-        throw new DynamicMetricError('invalid-state', `Unphysical left state at face dir=${dir}`)
-      }
-    }
-    if (!evaluateKerrFluid(pr, g, this.eos, wr)) {
-      this.gridOps.fillPrimitiveStruct(iR, jR, kR, step, 0, pr)
-      if (this.divergenceControl !== 'none') {
-        const bn = normalPhi / sg
-        if (dir === 0) pr.b1 = bn; else if (dir === 1) pr.b2 = bn; else pr.b3 = bn
-      }
-      if (!evaluateKerrFluid(pr, g, this.eos, wr)) {
-        throw new DynamicMetricError('invalid-state', `Unphysical right state at face dir=${dir}`)
-      }
-    }
-
-    packConserved3D(wl, pl, g, this.uL)
-    packConserved3D(wr, pr, g, this.uR)
-    packFlux3D(wl, pl, g, dir, this.fL)
-    packFlux3D(wr, pr, g, dir, this.fR)
-
-    const vl = wavespeedsFromWork3D(wl, g, this.eos, pl.p, dir)
-    const vr = wavespeedsFromWork3D(wr, g, this.eos, pr.p, dir)
-    const sL = Math.min(vl.minus, vr.minus), sR = Math.max(vl.plus, vr.plus)
-    outSL[fIdx] = sL; outSR[fIdx] = sR
-    hllFlux(this.riemann, sL, sR, this.uL, this.uR, this.fL, this.fR, sg, outFlux, fIdx * NV)
+    this.transport.recoverAll(q, commit, this.recoveryStats, this.floorChange)
   }
 
   private computeRhs(
@@ -877,7 +559,7 @@ export class DynamicMetricGrmhd3D {
     stageTime: number,
     dt: number,
   ): void {
-    const {n1, n2, n3, nx2, nx3} = this
+    const {n1, n2, n3} = this
     const [dx1, dx2, dx3] = this.dx
 
     // Resample dynamic metric on all cells & active faces at exact stageTime
@@ -890,70 +572,7 @@ export class DynamicMetricGrmhd3D {
     this.recoverAll(q, false)
     this.gridOps.fillGhostPrimitives()
 
-    const s1 = nx2 * nx3, s2 = nx3, s3 = 1
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG - 1; j <= NG + n2; j++) {
-        for (let k = NG - 1; k <= NG + n3; k++) {
-          const fIdx = this.f1Idx(i, j, k)
-          this.computeFaceFlux(0, i - 1, j, k, i, j, k, s1, this.f1Met, fIdx, phi1[fIdx]!, this.f1Flux, this.f1SL, this.f1SR)
-        }
-      }
-    }
-    for (let i = NG - 1; i <= NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG - 1; k <= NG + n3; k++) {
-          const fIdx = this.f2Idx(i, j, k)
-          this.computeFaceFlux(1, i, j - 1, k, i, j, k, s2, this.f2Met, fIdx, phi2[fIdx]!, this.f2Flux, this.f2SL, this.f2SR)
-        }
-      }
-    }
-    for (let i = NG - 1; i <= NG + n1; i++) {
-      for (let j = NG - 1; j <= NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          const fIdx = this.f3Idx(i, j, k)
-          this.computeFaceFlux(2, i, j, k - 1, i, j, k, s3, this.f3Met, fIdx, phi3[fIdx]!, this.f3Flux, this.f3SL, this.f3SR)
-        }
-      }
-    }
-
-    if (this.divergenceControl === 'uct') {
-      this.gridOps.computeUctEmfs(phi1, phi2, phi3)
-    } else if (this.divergenceControl === 'flux-ct') {
-      this.gridOps.computeFluxCtEmfs()
-    }
-
-    if (this.divergenceControl !== 'none') {
-      for (let i = NG; i <= NG + n1; i++) {
-        for (let j = NG; j < NG + n2; j++) {
-          for (let k = NG; k < NG + n3; k++) {
-            const f = this.f1Idx(i, j, k)
-            outP1[f] =
-              -(this.emf3[this.idx(i, j + 1, k)]! - this.emf3[this.idx(i, j, k)]!) / dx2
-              + (this.emf2[this.idx(i, j, k + 1)]! - this.emf2[this.idx(i, j, k)]!) / dx3
-          }
-        }
-      }
-      for (let i = NG; i < NG + n1; i++) {
-        for (let j = NG; j <= NG + n2; j++) {
-          for (let k = NG; k < NG + n3; k++) {
-            const f = this.f2Idx(i, j, k)
-            outP2[f] =
-              (this.emf3[this.idx(i + 1, j, k)]! - this.emf3[this.idx(i, j, k)]!) / dx1
-              - (this.emf1[this.idx(i, j, k + 1)]! - this.emf1[this.idx(i, j, k)]!) / dx3
-          }
-        }
-      }
-      for (let i = NG; i < NG + n1; i++) {
-        for (let j = NG; j < NG + n2; j++) {
-          for (let k = NG; k <= NG + n3; k++) {
-            const f = this.f3Idx(i, j, k)
-            outP3[f] =
-              -(this.emf2[this.idx(i + 1, j, k)]! - this.emf2[this.idx(i, j, k)]!) / dx1
-              + (this.emf1[this.idx(i, j + 1, k)]! - this.emf1[this.idx(i, j, k)]!) / dx2
-          }
-        }
-      }
-    }
+    this.transport.computeFaceTransport(phi1, phi2, phi3, outP1, outP2, outP3)
 
     this.stageBoundary.fill(0)
     this.stageGeomSource.fill(0)
@@ -962,7 +581,7 @@ export class DynamicMetricGrmhd3D {
     let maxRate = 0
 
     const nUpdate = this.divergenceControl === 'none' ? NV : NQ
-    const g = this.gScratch[0]!, w = this.work[0]!, pc = this.pc, cc = this.cc
+    const g = this.gScratch[0]!, w = this.work, pc = this.pc, cc = this.cc
     const ext = this.externalSource, dV = this.dV, area1 = dx2 * dx3, area2 = dx1 * dx3, area3 = dx1 * dx2
 
     for (let i = NG; i < NG + n1; i++) {
@@ -1060,30 +679,7 @@ export class DynamicMetricGrmhd3D {
     this.sampleGridMetricAt(this.time, false)
     if (this.divergenceControl !== 'none') this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
     this.recoverAll(this.Q, false)
-    const w = this.work[0]!, g = this.gScratch[0]!, p = this.pc
-    const [dx1, dx2, dx3] = this.dx
-    let maxRate = 0
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          const c = this.idx(i, j, k)
-          readMetric(this.cellMet, c * METRIC_STRIDE, g)
-          p.rho = this.P[0]![c]!; p.p = this.P[1]![c]!
-          p.v1 = this.P[2]![c]!; p.v2 = this.P[3]![c]!; p.v3 = this.P[4]![c]!
-          p.b1 = this.P[5]![c]!; p.b2 = this.P[6]![c]!; p.b3 = this.P[7]![c]!
-          if (!evaluateKerrFluid(p, g, this.eos, w)) continue
-          const v1 = wavespeedsFromWork3D(w, g, this.eos, p.p, 0)
-          const v2 = wavespeedsFromWork3D(w, g, this.eos, p.p, 1)
-          const v3 = wavespeedsFromWork3D(w, g, this.eos, p.p, 2)
-          const rate =
-            Math.max(Math.abs(v1.minus), Math.abs(v1.plus)) / dx1
-            + Math.max(Math.abs(v2.minus), Math.abs(v2.plus)) / dx2
-            + Math.max(Math.abs(v3.minus), Math.abs(v3.plus)) / dx3
-          if (rate > maxRate) maxRate = rate
-        }
-      }
-    }
-    return maxRate
+    return this.transport.cellSignalRate()
   }
 
   stableStep(): number {
@@ -1241,9 +837,9 @@ export class DynamicMetricGrmhd3D {
 
     const floorSnapshot = {
       floorChange: this.floorChange.slice(),
-      floorCells: this.floorCells,
-      failures: this.recoveryFailures,
-      iterations: this.maxIterations,
+      floorCells: this.recoveryStats.floorCells,
+      failures: this.recoveryStats.recoveryFailures,
+      iterations: this.recoveryStats.maxIterations,
     }
     for (let m = 0; m < NV; m++) this.backupQ[m]!.set(this.Q[m]!)
     if (this.divergenceControl !== 'none') {
@@ -1287,9 +883,9 @@ export class DynamicMetricGrmhd3D {
         this.Phi1.set(this.backupP1); this.Phi2.set(this.backupP2); this.Phi3.set(this.backupP3)
       }
       this.floorChange = floorSnapshot.floorChange
-      this.floorCells = floorSnapshot.floorCells
-      this.recoveryFailures = floorSnapshot.failures
-      this.maxIterations = floorSnapshot.iterations
+      this.recoveryStats.floorCells = floorSnapshot.floorCells
+      this.recoveryStats.recoveryFailures = floorSnapshot.failures
+      this.recoveryStats.maxIterations = floorSnapshot.iterations
       this.courant = savedCourant
       restore()
       throw error
@@ -1349,7 +945,7 @@ export class DynamicMetricGrmhd3D {
       residual.push((t[m]! - expected) / scale)
     }
 
-    const w = this.work[0]!, g = this.gScratch[0]!, p = this.pc
+    const w = this.work, g = this.gScratch[0]!, p = this.pc
     let minRho = Infinity, minP = Infinity, maxW = 1, maxSigma = 0, maxDiv = 0, sumDiv2 = 0
     const count = this.n1 * this.n2 * this.n3
     for (let i = 0; i < this.n1; i++) {
@@ -1403,9 +999,9 @@ export class DynamicMetricGrmhd3D {
       courant: this.courant,
       maxDivergenceB: maxDiv,
       l2DivergenceB: Math.sqrt(sumDiv2 / count),
-      floorCells: this.floorCells,
-      recoveryFailures: this.recoveryFailures,
-      maxRecoveryIterations: this.maxIterations,
+      floorCells: this.recoveryStats.floorCells,
+      recoveryFailures: this.recoveryStats.recoveryFailures,
+      maxRecoveryIterations: this.recoveryStats.maxIterations,
     }
   }
 

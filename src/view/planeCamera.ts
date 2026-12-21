@@ -1,3 +1,4 @@
+import {planeOutline} from '../core/planeOutline'
 import {geoIdentity, type GeoProjection} from 'd3-geo'
 import {DEFAULT_ZOOM_LIMITS, type Camera, type Pixel, type Viewport, type ZoomLimits} from '../core/types'
 
@@ -64,17 +65,7 @@ export function createPlaneProjection(frame: PlaneCameraFrame, camera: Camera, v
   const [w0, s0, e0, n0] = frame.extent, rx = (viewport.width / 2 + m + 1) / k, ry = (viewport.height / 2 + m + 1) / k
   const w = Math.max(w0, camera.longitude - rx), s = Math.max(s0, camera.latitude - ry), e = Math.min(e0, camera.longitude + rx), n = Math.min(n0, camera.latitude + ry)
   // As planeFrameProjection: the stream draws the Sphere as the extent.
-  const stream = projection.stream
-  projection.stream = sink => {
-    const made = stream.call(projection, sink)
-    made.sphere = () => {
-      made.polygonStart(); made.lineStart()
-      made.point(w, s); made.point(e, s); made.point(e, n); made.point(w, n)
-      made.lineEnd(); made.polygonEnd()
-    }
-    return made
-  }
-  return projection
+  return planeOutline(projection, w, s, e, n)
 }
 /** The frame point under a pixel ([x, y] in frame units; it may lie off the extent). */
 export function invertPlanePoint(frame: PlaneCameraFrame, camera: Camera, viewport: Viewport, pixel: Pixel): [number, number] {

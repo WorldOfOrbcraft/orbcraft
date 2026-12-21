@@ -1,6 +1,8 @@
 // Building Block 10: Conservative multi-level 3D GRMHD AMR patch integrator and conservation/divB auditor.
 // Reuses `kerrFluidMetric.ts`, `kerrFluidPhysics.ts`, and `kerrFluidSolver.ts` interfaces.
 
+import {hllFlux} from './fluidTransport3D'
+import {fluidSlope as amrSlope, reconstructFluidPrimitive} from './fluidReconstruction'
 import {createKerrFluidMetricSample} from './kerrFluidMetric'
 import type {KerrFluidMetric, KerrFluidMetricSample} from './kerrFluidMetric'
 import {
@@ -45,7 +47,6 @@ import type {
   CoarseFineFacePair,
 } from './magneticAmrTopology'
 import {
-  amrSlope,
   computeCellConservationTotals3D,
   prolongateFluidCells3D,
   restrictFluidCells3D,
@@ -75,37 +76,6 @@ const NV = 8
 const NQ = 5
 
 const makeArrays = (count: number, len: number) => Array.from({length: count}, () => new Float64Array(len))
-
-function hllFluxAmr(
-  riemann: 'hll' | 'llf',
-  sL: number,
-  sR: number,
-  uL: Float64Array,
-  uR: Float64Array,
-  fL: Float64Array,
-  fR: Float64Array,
-  sg: number,
-  out: Float64Array,
-  outBase: number,
-): void {
-  if (riemann === 'llf') {
-    const a = Math.max(Math.abs(sL), Math.abs(sR))
-    for (let k = 0; k < NV; k++) {
-      out[outBase + k] = sg * (0.5 * (fL[k]! + fR[k]!) - 0.5 * a * (uR[k]! - uL[k]!))
-    }
-    return
-  }
-  if (sL >= 0) {
-    for (let k = 0; k < NV; k++) out[outBase + k] = sg * fL[k]!
-  } else if (sR <= 0) {
-    for (let k = 0; k < NV; k++) out[outBase + k] = sg * fR[k]!
-  } else {
-    const inv = 1 / (sR - sL), srsl = sL * sR
-    for (let k = 0; k < NV; k++) {
-      out[outBase + k] = sg * (sR * fL[k]! - sL * fR[k]! + srsl * (uR[k]! - uL[k]!)) * inv
-    }
-  }
-}
 
 export interface MagneticAmr3DOptions {
   metric: KerrFluidMetric
@@ -1526,12 +1496,7 @@ export class MagneticAmr3D {
   }
 
   private fillPrimitiveStruct(patch: MagneticAmrPatch3D, i: number, j: number, k: number, step: number, sign: number, out: KerrFluidPrimitive): void {
-    const c = patch.geom.cellIdx(i, j, k), P = patch.P, mode = this.reconstruction
-    const rec = (arr: Float64Array) =>
-      sign === 0 ? arr[c]! : arr[c]! + sign * 0.5 * amrSlope(mode, arr[c - step]!, arr[c]!, arr[c + step]!)
-    out.rho = rec(P[0]!); out.p = rec(P[1]!)
-    out.v1 = rec(P[2]!); out.v2 = rec(P[3]!); out.v3 = rec(P[4]!)
-    out.b1 = rec(P[5]!); out.b2 = rec(P[6]!); out.b3 = rec(P[7]!)
+    reconstructFluidPrimitive(out, patch.P, patch.geom.cellIdx(i, j, k), step, sign, this.reconstruction)
   }
 
   private computeFaceFlux(
@@ -1591,7 +1556,7 @@ export class MagneticAmr3D {
     const vr = wavespeedsFromWork3D(wr, g, this.eos, pr.p, dir)
     const sL = Math.min(vl.minus, vr.minus), sR = Math.max(vl.plus, vr.plus)
     outSL[fIdx] = sL; outSR[fIdx] = sR
-    hllFluxAmr(this.riemann, sL, sR, this.uL, this.uR, this.fL, this.fR, sg, outFlux, fIdx * NV)
+    hllFlux(this.riemann, sL, sR, this.uL, this.uR, this.fL, this.fR, sg, outFlux, fIdx * NV)
   }
 
   private computePatchEmfs(patch: MagneticAmrPatch3D, phi1: Float64Array, phi2: Float64Array, phi3: Float64Array): void {

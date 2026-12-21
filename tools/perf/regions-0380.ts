@@ -1,3 +1,4 @@
+import {mesh} from './sharedFixtures'
 // rtk proxy bun tools/perf/regions-0380.ts [--rounds N]
 // 0.38: the point significance of levels of detail, in TypeScript (`arcSignificance`, what the region painter and the
 // region raster server now use) and in the regions kernel (`arcKernel`, what `rankRegionTopology` uses), and the
@@ -5,7 +6,6 @@
 // "first" is the first call in this process (the kernel's includes compiling its WebAssembly module, the cost a page
 // pays on the first frame that ranks); "warm" the median over the rounds of the median of repeated calls. The values
 // and the ranks must be equal. Milliseconds.
-import {mulberry32} from '../../src/core/random'
 import {median} from '../../src/perf/stats'
 import {arcSignificance} from '../../src/content/significance'
 import {rankTopologyWith} from '../../src/content/detailRank'
@@ -20,36 +20,11 @@ const arcKernel = (arcs: readonly Float64Array[]) => regionRun(0, 2 + arcs.reduc
   let at = 2
   for (const arc of arcs) {data[at++] = arc.length >> 1; data.set(arc, at); at += arc.length}
 })
-import type {RegionLayer} from '../../src/content/types'
 
 const args = process.argv.slice(2)
 const rounds = Number(args.includes('--rounds') ? args[args.indexOf('--rounds') + 1] : 0) || 5
 
-function mesh(n: number, seed: number): RegionLayer {
-  const random = mulberry32(seed), pts: [number, number][][] = []
-  for (let i = 0; i <= n; i++) {
-    pts.push([])
-    for (let j = 0; j <= n; j++) {
-      const edge = i === 0 || j === 0 || i === n || j === n
-      pts[i].push([i * 10 + (edge ? 0 : (random() - 0.5) * 6), j * 10 + (edge ? 0 : (random() - 0.5) * 6)])
-    }
-  }
-  // Each edge gets 23 wiggling points, the same seen from both cells.
-  const edge = (a: [number, number], b: [number, number]) => {
-    const out: [number, number][] = [], r = mulberry32(Math.round(a[0] * 7 + a[1] * 13 + b[0] * 17 + b[1] * 19))
-    for (let t = 1; t < 24; t++) out.push([a[0] + (b[0] - a[0]) * t / 24 + (r() - 0.5) * 0.3, a[1] + (b[1] - a[1]) * t / 24 + (r() - 0.5) * 0.3])
-    return out
-  }
-  const side = (a: [number, number], b: [number, number]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? edge(a, b) : edge(b, a).reverse()
-  const regions = []
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const c = [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]], ring: [number, number][] = []
-    for (let k = 0; k < 4; k++) ring.push(c[k], ...side(c[k], c[(k + 1) % 4]))
-    ring.push(c[0])
-    regions.push({id: `c${i}_${j}`, name: {en: `C${i}.${j}`}, geometry: {type: 'Polygon' as const, coordinates: [ring]}})
-  }
-  return {id: 'mesh', title: {en: 'Mesh'}, frame: 'plane', claims: [], regions} as unknown as RegionLayer
-}
+
 
 function time(run: () => unknown, repeat: number) {
   const warm: number[] = []

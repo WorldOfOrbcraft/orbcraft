@@ -1,3 +1,4 @@
+import {labelRegions} from './sharedFixtures'
 // 0.26.0 lib-labels: names of areas without a painter (`addAreaLabels`) over a frame sequence, anchors kept per
 // geometry against worked out every frame, and the rim option of the graticule against the default. Methods alternate
 // over rounds; medians are printed. Run: `bun tools/perf/labels-0260.ts` (no limits: the numbers are only printed).
@@ -8,12 +9,7 @@ import {addAreaLabels, createMapLabels, graticuleLabelRequests, regionLabelAncho
 const median = (xs: number[]) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 const time = (fn: () => void) => {const t = performance.now(); fn(); return performance.now() - t}
 // 400 wobbly regions of 80 vertices on a 20 × 20 grid of a 1000 × 1000 plane.
-const regions = Array.from({length: 400}, (_, i) => {
-  const cx = (i % 20) * 50 + 25, cy = Math.floor(i / 20) * 50 + 25
-  const ring = Array.from({length: 80}, (_, k) => {const a = 2 * Math.PI * k / 80, r = 20 + 4 * Math.sin(5 * a + i); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]})
-  ring.push(ring[0])
-  return {id: String(i), text: `Region ${i}`, geometry: {type: 'Polygon' as const, coordinates: [ring.reverse()]}}
-})
+const regions = labelRegions()
 const plane = (p: [number, number]): [number, number] => [p[0] * 0.8 + 10, p[1] * 0.8 + 10]
 const measure = (text: string) => [estimateTextWidth(text, '11px sans-serif') + 4, 14] as const
 const rounds = 9, frames = 20

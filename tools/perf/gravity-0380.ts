@@ -1,3 +1,4 @@
+import {scene} from './sharedFixtures'
 // rtk proxy bun tools/perf/gravity-0380.ts [path/to/previous/src] [--rounds N]
 // 0.38: mutual gravity of the collision kernel. Scenes of collisions-0350 (planar, the field grows with the count) at
 // 128, 512 and 2048 bodies, and the same in three dimensions (z over a third of the field's height). Each case runs a
@@ -12,7 +13,6 @@
 // otherwise), and the forecast's end-point offset from the pair sum's in radii of the body.
 // ONLY=<text> runs the cases whose name has it.
 import {join} from 'node:path'
-import {mulberry32} from '../../src/core/random'
 import {median} from '../../src/perf/stats'
 type Api = typeof import('../../src/simulation/collisions')
 type Body = import('../../src/simulation/collisions').OrbitalBody
@@ -24,19 +24,7 @@ const current: Api = await import('../../src/simulation/collisions')
 const previous: Api | undefined = previousRoot ? await import(join(process.cwd(), previousRoot, 'simulation/collisions.ts')) : undefined
 const options: Options = {gravity: 800000, seed: 1}, dt = 1 / 120
 
-function scene(count: number, seed: number, width: number, height: number, scale: number, depth = 0): Body[] {
-  const random = mulberry32(seed), out: Body[] = []
-  for (let tries = 0; out.length < count && tries < 100000; tries++) {
-    const radius = (40 + 52 * random()) * scale, x = radius + random() * (width - 2 * radius), y = radius + random() * (height - 2 * radius)
-    const z = depth ? random() * depth : 0
-    if (out.some(b => Math.hypot(b.x - x, b.y - y, (b.z ?? 0) - z) < b.radius + radius + 2)) continue
-    const speed = 50 + 550 * random(), angle = 2 * Math.PI * random()
-    const body: Body = {id: out.length + 1, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle), mass: (radius / 50) ** 3, radius}
-    if (depth) {body.z = z; body.vz = speed * Math.sin(3 * angle) / 3}
-    out.push(body)
-  }
-  return out
-}
+
 const exact = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === 'number' && Object.is(v, -0) ? '-0' : v)
 const thetas = [0.3, 0.5, 0.7, 1]
 

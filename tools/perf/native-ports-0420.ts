@@ -1,3 +1,4 @@
+import {timeAgainstBaseline, same, mesh} from './sharedFixtures'
 // rtk proxy bun tools/perf/native-ports-0420.ts [--rounds N] [--only name,name]
 // 0.42: the TypeScript kernel ports against the WebAssembly kernels they replaced. "0.40" runs the 0.40.0 sources (the
 // crates through WebAssembly), "0.41" the 0.41.0 sources (the first ports) and "now" this checkout. Prepare the old
@@ -25,36 +26,9 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',
 const old = async (version: string, path: string) => import(`../../.local/src-${version}/src/${path}`)
 
 /** The jittered quad mesh of tools/perf/regions-0380.ts: n×n regions, 24 points per cell edge, shared edges. */
-function mesh(n: number, seed: number): RegionLayer {
-  const random = mulberry32(seed), pts: [number, number][][] = []
-  for (let i = 0; i <= n; i++) {
-    pts.push([])
-    for (let j = 0; j <= n; j++) {
-      const edge = i === 0 || j === 0 || i === n || j === n
-      pts[i].push([i * 10 + (edge ? 0 : (random() - 0.5) * 6), j * 10 + (edge ? 0 : (random() - 0.5) * 6)])
-    }
-  }
-  const edge = (a: [number, number], b: [number, number]) => {
-    const out: [number, number][] = [], r = mulberry32(Math.round(a[0] * 7 + a[1] * 13 + b[0] * 17 + b[1] * 19))
-    for (let t = 1; t < 24; t++) out.push([a[0] + (b[0] - a[0]) * t / 24 + (r() - 0.5) * 0.3, a[1] + (b[1] - a[1]) * t / 24 + (r() - 0.5) * 0.3])
-    return out
-  }
-  const side = (a: [number, number], b: [number, number]) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? edge(a, b) : edge(b, a).reverse()
-  const regions = []
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-    const c = [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]], ring: [number, number][] = []
-    for (let k = 0; k < 4; k++) ring.push(c[k], ...side(c[k], c[(k + 1) % 4]))
-    ring.push(c[0])
-    regions.push({id: `c${i}_${j}`, name: {en: `C${i}.${j}`}, geometry: {type: 'Polygon' as const, coordinates: [ring]}})
-  }
-  return {id: 'mesh', title: {en: 'Mesh'}, frame: 'plane', claims: [], regions} as unknown as RegionLayer
-}
 
-const same = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
-  return true
-}
+
+
 type Case = {name: string; size: string; runs: Record<string, () => unknown>; equal: (a: any, b: any) => boolean}
 const cases: Case[] = []
 
@@ -134,13 +108,7 @@ const cases: Case[] = []
 
 for (const c of cases) {
   if (only && !only.includes(c.name)) continue
-  const names = Object.keys(c.runs), reference = c.runs['0.40']()
-  for (const name of names) if (!c.equal(c.runs[name](), reference)) throw Error(`${c.name} ${c.size}: ${name} differs from 0.40`)
-  const times: Record<string, number[]> = Object.fromEntries(names.map(n => [n, []]))
-  for (let round = 0; round < rounds; round++) for (const name of round % 2 ? [...names].reverse() : names) {
-    const t = performance.now()
-    c.runs[name]()
-    times[name].push(performance.now() - t)
-  }
+  const names = Object.keys(c.runs)
+  const times = timeAgainstBaseline(c, names, rounds)
   console.log(JSON.stringify({case: c.name, size: c.size, ...Object.fromEntries(names.map(n => [n, +median(times[n])!.toFixed(2)])), identical: true}))
 }

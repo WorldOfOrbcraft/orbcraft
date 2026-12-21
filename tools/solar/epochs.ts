@@ -19,6 +19,7 @@
  * Afterwards every body is checked against the kernels at 64 epochs that are not on the grid; those maxima are
  * written into the rows as measured errors (not bounds).
  */
+import {toJ2000} from './states/frame.ts'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -55,13 +56,6 @@ for (const file of manifest.files) {
 }
 
 // NAIF ECLIPJ2000 (frame 17) -> J2000, as the states builder applies it to a link stored in frame 17.
-const OBLIQUITY = (84381.448 / 3600) * Math.PI / 180
-const toJ2000 = (v: number[], frame: number) => {
-  if (frame === 1) return v
-  if (frame !== 17) throw new Error(`Unsupported SPK frame ${frame}`)
-  const c = Math.cos(OBLIQUITY), s = Math.sin(OBLIQUITY)
-  return [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]
-}
 const kernelById = new Map(loaded.map(k => [k.id, k]))
 const resolvers = new Map<number, any>()
 const etOf = (days: number) => (ORIGIN_JD - 2451545.0) * DAY + days * DAY

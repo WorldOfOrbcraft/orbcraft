@@ -21,6 +21,11 @@ import {discOverlap, type EclipseField} from './eclipse'
 /** Linear limb-darkening coefficient often used for the Sun in the visible. */
 export const SOLAR_LIMB_DARKENING = .6
 const ANNULI = 6
+// Radius-only part of the integral. Preserve the multiplication/division order for each u.
+const annulusWeight = Array.from({length: ANNULI}, (_, i) => {
+  const inner = i / ANNULI, outer = (i + 1) / ANNULI
+  return Math.pow(1 - inner * inner, 1.5) - Math.pow(1 - outer * outer, 1.5)
+})
 
 /** Covered share of a limb-darkened disc of angular radius a by a disc of angular radius b at separation d (radians). */
 export function limbDarkenedOverlap(a: number, b: number, d: number, u: number) {
@@ -30,7 +35,7 @@ export function limbDarkenedOverlap(a: number, b: number, d: number, u: number) 
     const x = k / ANNULI, x2 = x * x
     const area = discOverlap(a * x, b, d) * x2
     // Mean of 1 − u + u√(1 − x²) over the annulus [x_{k−1}, x_k], by area.
-    const mean = 1 - u + u * (2 / 3) * (Math.pow(1 - innerX2, 1.5) - Math.pow(1 - x2, 1.5)) / (x2 - innerX2)
+    const mean = 1 - u + u * (2 / 3) * annulusWeight[k - 1]! / (x2 - innerX2)
     covered += mean * (area - inner)
     inner = area; innerX2 = x2
   }

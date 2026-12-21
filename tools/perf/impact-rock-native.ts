@@ -1,3 +1,4 @@
+import {surface} from './sharedFixtures'
 // Impact rock field bake: TypeScript passes against the Rust/WASM kernel (native/compute/impact_rock.rs) on the
 // same inputs, copies in and out included (every timing goes through the public rockField or the painter).
 //   rtk proxy bun tools/perf/impact-rock-native.ts [runs]      JSC: warm, mixed materials, painter, memory
@@ -88,13 +89,7 @@ console.log(`\n${engine} mixed materials at R220: each run bakes rock, lava, met
 // same work); the main-thread time per frame is what changes.
 console.log(`\n${engine} painter: default budget, light sweeping all bearings, until the sprites are complete\n`)
 {
-  const surface = () => {
-    const ctx = new Proxy({}, {get: (_t, key) => key === 'getTransform' ? () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0})
-      : key === 'createImageData' ? (w: number, h: number) => ({data: new Uint8ClampedArray(w * h * 4)})
-      : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({addColorStop() {}})
-      : key === 'globalAlpha' ? 1 : () => {}, set: () => true})
-    return {width: 1, height: 1, getContext: () => ctx} as unknown as OffscreenCanvas
-  }
+
   const target = surface().getContext('2d') as unknown as CanvasRenderingContext2D
   const groups: [string, [string, number][]][] = [['one rock R220', [['rock', 220]]], ['lava R160, ice R100, metal R60', [['lava', 160], ['ice', 100], ['metal', 60]]]]
   head(['scene', 'backend', 'frames', 'total ms', 'median frame ms', 'busiest frame ms', 'fields', 'sprites'])

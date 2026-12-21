@@ -5,16 +5,12 @@ import {KerrFluidError, recoverPrimitive3DInto} from './kerrFluidPhysics'
 import type {KerrFluidConserved, KerrFluidEos, KerrFluidPrimitive} from './kerrFluidPhysics'
 import {AMR_METRIC_STRIDE, readAmrMetric} from './magneticAmrTopology'
 import type {AmrMetricCache3D, AmrPatchGeometry} from './magneticAmrTopology'
+import {fluidSlope} from './fluidReconstruction'
 
 export type AmrSlopeMode = 'constant' | 'minmod' | 'mc'
 
 export function amrSlope(mode: AmrSlopeMode, vm: number, v0: number, vp: number): number {
-  if (mode === 'constant') return 0
-  const dl = v0 - vm, dr = vp - v0
-  if (dl * dr <= 0) return 0
-  if (mode === 'minmod') return Math.abs(dl) < Math.abs(dr) ? dl : dr
-  const m = Math.min(2 * Math.abs(dl), 2 * Math.abs(dr), 0.5 * Math.abs(dl + dr))
-  return dl > 0 ? m : -m
+  return fluidSlope(mode, vm, v0, vp)
 }
 
 /**

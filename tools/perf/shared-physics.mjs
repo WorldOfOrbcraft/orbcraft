@@ -5,8 +5,9 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 
 if(!process.argv[2])throw Error('Pass a baseline Orbcraft dist directory')
-const modules=await Promise.all([process.argv[2],process.argv[3]??'dist'].map(dir=>
-  import(pathToFileURL(resolve(dir,'physics-relativity.js')).href)))
+const loadPair=file=>Promise.all([process.argv[2],process.argv[3]??'dist'].map(dir=>
+  import(pathToFileURL(resolve(dir,file)).href)))
+const modules=await loadPair('physics-relativity.js')
 function measure(label,tasks,n,repeats=[1,1]){
   const samples=[[],[]]
   for(let r=0;r<17;r++)for(let j=0;j<2;j++){
@@ -17,6 +18,15 @@ function measure(label,tasks,n,repeats=[1,1]){
   }
   const [before,after]=samples.map(s=>s.sort((a,b)=>a-b)[7])
   console.log(JSON.stringify({label,n,repeats,medianMs:[before,after],speedup:before/after}))
+}
+const lights=await loadPair('gpu-realism.js')
+for(const limb of [0,.6]){
+  const field={sun:Float32Array.of(10,0,0,.7),casters:Float32Array.of(3,0,0,.17,5,.1,.1,.2),
+    parallax:1,count:2,limb}
+  const outputs=lights.map(()=>new Float64Array(3))
+  const tasks=lights.map((m,k)=>i=>m.eclipseLight(field,.8,i/50000-.5,.05,outputs[k]))
+  for(let i=0;i<50000;i+=10)assert.deepStrictEqual(...tasks.map(fn=>fn(i)))
+  measure('eclipse RGB, limb '+limb,tasks,50000)
 }
 const solvers=modules.map(m=>{
   const sim=new m.KerrFluid3D({metric:m.minkowski3DMetric(),eos:m.idealGasEos3D(5/3),

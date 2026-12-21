@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import {planarScene as scene} from './sharedFixtures'
 // Benchmarks of the planar collision kernel (docs/collisions.md): one advanceCollisions step at 1/120 s and a
 // 600-step predictTrajectory, on seeded scenes of a 1600 x 900 field (radii 40..92, mass (radius/50)^3,
 // speeds 50..600, gravity 800000, splitSpeed 75).
@@ -7,7 +8,6 @@
 //
 // Each figure is the median over the rounds of a median of repeated runs, in milliseconds. The checksum sums the
 // positions of the final bodies and the fragment count, so equal checksums mean equal work.
-import {mulberry32} from '../../src/core/random'
 import {median as medianOf} from '../../src/perf/stats'
 import {advanceCollisions, predictTrajectory, type OrbitalBody} from '../../src/simulation/collisions'
 
@@ -16,16 +16,7 @@ const rounds = Number(args.includes('--rounds') ? args[args.indexOf('--rounds') 
 const median = (xs: number[]) => medianOf(xs)!
 const options = {gravity: 800000, seed: 1}, dt = 1 / 120
 
-function scene(count: number, seed: number, width = 1600, height = 900, scale = 1): OrbitalBody[] {
-  const random = mulberry32(seed), out: OrbitalBody[] = []
-  for (let tries = 0; out.length < count && tries < 100000; tries++) {
-    const radius = (40 + 52 * random()) * scale, x = radius + random() * (width - 2 * radius), y = radius + random() * (height - 2 * radius)
-    if (out.some(b => Math.hypot(b.x - x, b.y - y) < b.radius + radius + 2)) continue
-    const speed = 50 + 550 * random(), angle = 2 * Math.PI * random()
-    out.push({id: out.length + 1, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle), mass: (radius / 50) ** 3, radius})
-  }
-  return out
-}
+
 function time(fn: () => unknown, runs = 15) {
   fn()
   const out: number[] = []

@@ -1,3 +1,4 @@
+import {rasterFixture} from './sharedFixtures'
 // rtk proxy bun tools/perf/raster-pan.ts [path/to/previous/src]
 // Raster frames while the camera pans (zoom 1.2: the whole world with empty margins; zoom 3: the map fills the view), so no projection lookup can be reused: renderTerrain with three surface layers
 // and paintSurfaceLayers alone, on the five built-in maps, all with a row-wise inverse (0.28: Natural Earth, Equal
@@ -8,13 +9,7 @@ type Terrain = typeof import('../../src/terrain/index')
 const current: Terrain = await import('../../src/terrain/index')
 const previous: Terrain | undefined = process.argv[2] ? await import(join(process.cwd(), process.argv[2], 'terrain/index.ts')) : undefined
 
-const grid = {width: 1024, height: 512, bounds: [-180, -90, 180, 90] as [number, number, number, number],
-  values: Float32Array.from({length: 1024 * 512}, (_, i) => Math.sin(i / 97) * 3000 + Math.cos(i / 1301) * 2000)}
-const layers = [
-  {id: 'scalar', kind: 'scalar' as const, grid, domain: [-5000, 5000] as [number, number], palette: ['#08306b', '#4292c6', '#f7fbff', '#fdae6b', '#7f2704'], opacity: .6},
-  {id: 'classes', kind: 'classes' as const, grid: {...grid, values: grid.values.map(v => Math.abs(Math.round(v / 1000)) % 4)}, colors: {0: '#334455', 1: '#88aa66', 2: '#ccbb88', 3: '#ffffff'}, opacity: .3},
-  {id: 'imagery', kind: 'imagery' as const, grid: {width: 512, height: 256, bounds: [-180, -90, 180, 90] as [number, number, number, number], rgba: Uint8Array.from({length: 512 * 256 * 4}, (_, i) => (i * 37) & 255)}, opacity: .5},
-]
+const {grid, layers} = rasterFixture()
 const planet = {id: 'earth', name: 'Earth', coordinates: 'body-fixed-east-north-degrees' as const, radiusM: 6371008.8}
 const style = {seaLevelM: 0, exaggeration: 1, hillshade: true}
 function frame(projection: 'natural-earth' | 'equal-earth' | 'equirectangular' | 'mercator' | 'orthographic', step: number, width: number, height: number, zoom: number) {

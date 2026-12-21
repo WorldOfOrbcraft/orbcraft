@@ -1,3 +1,4 @@
+import {surface} from './sharedFixtures'
 // Main-thread frame time of the real createImpactRockPainter.draw while close-up hard rock bakes under the per-frame
 // budget: several fragments per frame (rock and magma, R220 and R360), explicit beginFrame frames or the rolling
 // timer, the first scene of the process (cold) and a later one with fresh seeds (warm). Reports the busiest frame,
@@ -22,13 +23,7 @@ const engine = typeof (globalThis as {Bun?: unknown}).Bun === 'object' ? 'JSC' :
 const median = (xs: number[]) => xs.slice().sort((a, b) => a - b)[xs.length >> 1]
 const f1 = (x: number) => x.toFixed(1)
 
-const surface = () => {
-  const ctx = new Proxy({}, {get: (_t, key) => key === 'getTransform' ? () => ({a: 1, b: 0, c: 0, d: 1, e: 0, f: 0})
-    : key === 'createImageData' ? (w: number, h: number) => ({data: new Uint8ClampedArray(w * h * 4)})
-    : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => ({addColorStop() {}})
-    : key === 'globalAlpha' ? 1 : () => {}, set: () => true})
-  return {width: 1, height: 1, getContext: () => ctx} as unknown as OffscreenCanvas
-}
+
 const target = surface().getContext('2d') as unknown as CanvasRenderingContext2D
 
 type Scene = [string, [string, number][]]

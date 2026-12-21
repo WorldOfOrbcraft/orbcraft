@@ -1,3 +1,4 @@
+import {planeOutline} from '../core/planeOutline'
 import {geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection} from 'd3-geo'
 import type {MultiPolygon, Polygon} from 'geojson'
 import type {Region, RegionLayer, WorldFrame} from '../content/types'
@@ -25,17 +26,7 @@ export function planeFrameProjection(frame: Pick<WorldFrame, 'extent'>, size: [n
   const [w, s, e, n] = frame.extent ?? [0, 0, 1, 1]
   const outline = {type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]]} as GeoPermissibleObjects
   const projection = geoIdentity().reflectY(true).fitExtent([[padding, padding], [size[0] - padding, size[1] - padding]], outline) as unknown as GeoProjection
-  const stream = projection.stream
-  projection.stream = sink => {
-    const made = stream.call(projection, sink)
-    made.sphere = () => {
-      made.polygonStart(); made.lineStart()
-      made.point(w, s); made.point(e, s); made.point(e, n); made.point(w, n)
-      made.lineEnd(); made.polygonEnd()
-    }
-    return made
-  }
-  return projection
+  return planeOutline(projection, w, s, e, n)
 }
 
 export interface RegionStyle {

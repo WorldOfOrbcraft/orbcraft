@@ -1,3 +1,4 @@
+import {labelRegions} from './sharedFixtures'
 // rtk proxy bun tools/perf/labels-0350.ts [path/to/previous/src] [--rounds N]
 // 0.35: `layoutLabels` without markers or a cost function asks whether a candidate stays on the canvas only of the
 // candidates it tries, so the fallbacks of `withFallbacks` (ten variants of each candidate, which `addAreaLabels`
@@ -17,12 +18,7 @@ const previousRoot = args.find(a => !a.startsWith('--') && !/^\d+$/.test(a))
 const current: Api = await import('../../src/labels/index')
 const previous: Api | undefined = previousRoot ? await import(join(process.cwd(), previousRoot, 'labels/index.ts')) : undefined
 
-const regions = Array.from({length: 400}, (_, i) => {
-  const cx = (i % 20) * 50 + 25, cy = Math.floor(i / 20) * 50 + 25
-  const ring = Array.from({length: 80}, (_, k) => {const a = 2 * Math.PI * k / 80, r = 20 + 4 * Math.sin(5 * a + i); return [cx + r * Math.cos(a), cy + r * Math.sin(a)]})
-  ring.push(ring[0])
-  return {id: String(i), text: `Region ${i}`, geometry: {type: 'Polygon' as const, coordinates: [ring.reverse()]}}
-})
+const regions = labelRegions()
 const plane = (p: [number, number]): [number, number] => [p[0] * 0.8 + 10, p[1] * 0.8 + 10]
 const random = mulberry32(7)
 const crowd = Array.from({length: 3000}, () => {

@@ -12,6 +12,7 @@
  *
  * Usage: rtk bun tools/solar/states/build.ts [--epoch-jd 2461041.5]
  */
+import {toJ2000} from './frame.ts'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -40,13 +41,6 @@ if (!Number.isSafeInteger(ET)) throw new Error('Epoch must map to an integral ET
 // NAIF ECLIPJ2000 (frame 17) is J2000 rotated about +X by the IAU 1976
 // obliquity at J2000, 84381.448 arcsec. Applied only when a selected segment
 // is stored in frame 17.
-const OBLIQUITY = (84381.448 / 3600) * Math.PI / 180
-const toJ2000 = (v: number[], frame: number) => {
-  if (frame === 1) return v
-  if (frame !== 17) throw new Error(`Unsupported SPK frame ${frame}`)
-  const c = Math.cos(OBLIQUITY), s = Math.sin(OBLIQUITY)
-  return [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]
-}
 
 type ManifestFile = {
   id: string; path: string; sha256: string; bytes: number; targets: number[]

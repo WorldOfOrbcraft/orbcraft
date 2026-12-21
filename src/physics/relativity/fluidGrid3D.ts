@@ -2,17 +2,9 @@
 // No field copies or per-stage context construction.
 import type {KerrFluidPrimitive} from './kerrFluidPhysics'
 import type {KerrFluidBoundary, KerrFluidDivergenceControl, KerrFluidFieldName} from './kerrFluidSolver'
+import {fluidSlope as slopeOf, reconstructFluidPrimitive} from './fluidReconstruction'
 
 export const NV = 8, NG = 2, METRIC_STRIDE = 11
-
-function slopeOf(mode: 'constant' | 'minmod' | 'mc', vm: number, v0: number, vp: number): number {
-  if (mode === 'constant') return 0
-  const dl = v0 - vm, dr = vp - v0
-  if (dl * dr <= 0) return 0
-  if (mode === 'minmod') return Math.abs(dl) < Math.abs(dr) ? dl : dr
-  const m = Math.min(2 * Math.abs(dl), 2 * Math.abs(dr), 0.5 * Math.abs(dl + dr))
-  return dl > 0 ? m : -m
-}
 
 type Axis = {low: KerrFluidBoundary; high: KerrFluidBoundary}
 interface GridBuffers {
@@ -667,12 +659,7 @@ export function bindFluidGrid(grid: GridBuffers) {
   }
 
   function fillPrimitiveStruct(i: number, j: number, k: number, step: number, sign: number, out: KerrFluidPrimitive): void {
-    const c = idx(i, j, k), P = grid.P, mode = grid.reconstruction
-    const rec = (arr: Float64Array) =>
-      sign === 0 ? arr[c]! : arr[c]! + sign * 0.5 * slopeOf(mode, arr[c - step]!, arr[c]!, arr[c + step]!)
-    out.rho = rec(P[0]!); out.p = rec(P[1]!)
-    out.v1 = rec(P[2]!); out.v2 = rec(P[3]!); out.v3 = rec(P[4]!)
-    out.b1 = rec(P[5]!); out.b2 = rec(P[6]!); out.b3 = rec(P[7]!)
+    reconstructFluidPrimitive(out, grid.P, idx(i, j, k), step, sign, grid.reconstruction)
   }
 
   // One streaming pass instead of eight totals plus ten separate norm scans.

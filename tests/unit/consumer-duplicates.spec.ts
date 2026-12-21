@@ -1,5 +1,6 @@
 import {expect,test} from 'bun:test'
 import {auditSources} from '../../tools/audit/consumer-duplicates'
+import {reconcile} from '../../tools/audit/reconcile-duplicates'
 
 const projector = `
 export function project(items: number[], factor: number) {
@@ -13,6 +14,17 @@ export function project(items: number[], factor: number) {
   if (!output.length) throw Error('empty')
   return output
 }`
+test('reconciliation requires one decision per original group and flags remaining matches',()=>{
+  const {groups}=auditSources(['a','b'].map(repo=>({repo,file:'src/project.ts',text:projector})))
+  const row={id:groups[0]!.id,decision:'merged' as const,reason:'shared projection'}
+  expect(()=>reconcile(groups,[],[])).toThrow('Unreviewed')
+  expect(()=>reconcile(groups,[],[row,row])).toThrow('repeated')
+  expect(()=>reconcile(groups,[],[{...row,reason:' '}])).toThrow('evidence')
+  expect(reconcile(groups,groups,[row]).mergedStillMatched).toEqual([row.id])
+  expect(reconcile(groups,[],[row]).mergedStillMatched).toEqual([])
+  expect(reconcile([],groups,[]).newMatches).toEqual(groups)
+})
+
 const renamed = projector.replaceAll('project','transform').replaceAll('items','values')
   .replaceAll('item','value').replaceAll('factor','gain').replaceAll('output','result').replaceAll('scaled','mapped')
 
