@@ -1,5 +1,7 @@
 # 黑洞与大质量天体
 
+[稳态相对论薄盘](thinDisk.md) · [类星体组合示例](../examples/quasar.ts)
+
 独立入口 `@dajiaohuang/orbcraft/physics/relativity`。所有求解在 CPU 上用 binary64 完成。没有全局精度开关、天体目录、渲染器或数据库依赖。库调用返回数值，观测数据与模型输出分开保存。
 
 ```ts

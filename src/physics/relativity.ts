@@ -1,3 +1,6 @@
+export * from './relativity/diskRay'
+export * from './relativity/kerrTrace'
+export * from './relativity/thinDisk'
 export * from './relativity/kerrShadow'
 export * from './relativity/binary'
 export * from './relativity/tov'
