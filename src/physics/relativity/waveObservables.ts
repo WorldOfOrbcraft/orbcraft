@@ -1,4 +1,4 @@
-import {createNrWaveformModes, nrPhysicalScale, spinWeightedHarmonic} from './merger'
+import {createNrWaveformModes, harmonicTable, nrPhysicalScale, spinWeightedHarmonic} from './merger'
 import type {NrMode, NrScaleInput} from './merger'
 import type {Psi4Sphere} from './waveExtraction'
 import {planWaveTransform} from './waveTransform'
@@ -56,8 +56,8 @@ export function retimePsi4(series: FinitePsi4, radius = series.coordinateRadius,
   return {quantity: 'curvature', radius, times, modes}
 }
 
-/** Fit the real and imaginary parts of r Psi4 linearly in inverse radius. */
-export function extrapolatePsi4(shells: readonly RetardedPsi4[], grid: ArrayLike<number>): ExtrapolatedPsi4 {
+/** Fit r Psi4 in inverse radius. Keep the linear model as the default. */
+export function extrapolatePsi4(shells: readonly RetardedPsi4[], grid: ArrayLike<number>, degree: 1 | 2 = 1): ExtrapolatedPsi4 {
   const first = shells[0]
   if (!first || shells.length < 2 || shells.some(shell => !sameModes(first.modes, shell.modes))) {
     throw new RangeError('Expected at least two spheres with matching modes')
@@ -71,10 +71,28 @@ export function extrapolatePsi4(shells: readonly RetardedPsi4[], grid: ArrayLike
   const mean = x.reduce((sum, value) => sum + value, 0) / x.length
   const variance = x.reduce((sum, value) => sum + (value - mean) ** 2, 0)
   if (variance <= Number.EPSILON ** 2 * x.length) throw new RangeError('Inverse radii are too close to fit')
+  const weights = x.map(value => 1 / x.length - mean * (value - mean) / variance)
+  if (degree !== 1 && degree !== 2) throw new RangeError('Expected degree 1 or 2')
+  if (degree === 2) {
+    if (x.length < 3) throw new RangeError('Quadratic fit requires at least three spheres')
+    // Orthogonalize (x-mean)^2 against 1 and x-mean. Evaluate the resulting
+    // basis at x=0 once for every time and complex mode.
+    const z = x.map(v => v - mean)
+    const slope = z.reduce((sum,v) => sum + v ** 3, 0) / variance
+    const q = z.map(v => v * (v - slope) - variance / x.length)
+    const norm = q.reduce((sum,v) => sum + v * v, 0)
+    if (!(norm > Number.EPSILON ** 2 * x.length)) throw new RangeError('Inverse radii are too close for quadratic fit')
+    const intercept = mean * (mean + slope) - variance / x.length
+    for (let i = 0; i < x.length; i++) weights[i]! += intercept * q[i]! / norm
+  }
   const times = Float64Array.from(grid)
   const output = first.modes.map(({ell, m}) => ({ell, m, re: new Float64Array(times.length), im: new Float64Array(times.length)}))
   shells.forEach((shell, s) => {
-    const weight = 1 / x.length - mean * (x[s]! - mean) / variance
+    const weight = weights[s]!
+    if (shell.times.length < 2 || shell.times.some((t,i) => !Number.isFinite(t) || (i > 0 && t <= shell.times[i-1]!))
+      || shell.modes.some(m => m.re.length !== shell.times.length || m.im.length !== shell.times.length)) {
+      throw new RangeError('Invalid retarded time series')
+    }
     let left = 0
     times.forEach((time, i) => {
       if (!(time >= shell.times[0]! && time <= shell.times[shell.times.length - 1]!) || (i > 0 && time <= times[i - 1]!)) {
@@ -90,13 +108,49 @@ export function extrapolatePsi4(shells: readonly RetardedPsi4[], grid: ArrayLike
     })
   })
   const result = createNrWaveformModes({times, modes: output})
-  return {quantity: 'curvature', extrapolated: true, times: result.times, modes: result.modes}
+  return {quantity: 'curvature', extrapolated: true, times: result.times, modes: result.modes,
+    fit: {degree, noiseGain: Math.sqrt(weights.reduce((sum,w) => sum + w*w, 0))}}
 }
 
 export interface WavePolarizations {
   readonly times: Float64Array
   readonly plus: Float64Array
   readonly cross: Float64Array
+}
+
+/** Snapshot angular weights only. Project fresh modal amplitudes at each call. */
+export function prepareWaveObserver(basis: readonly Pick<NrMode, 'ell'|'m'>[], theta: number, phi: number) {
+  if (!(theta >= 0 && theta <= Math.PI && Number.isFinite(phi))) throw new RangeError('Invalid observer angles')
+  const modes = basis.map(({ell,m}) => ({ell,m}))
+  const {re:yr, im:yi} = harmonicTable({modes},theta,phi)
+  return {
+    /** One native time sample, packed in the original mode order. */
+    sample(re: Float64Array, im: Float64Array) {
+      if (re.length !== yr.length || im.length !== yr.length) throw new RangeError('Wave basis length mismatch')
+      let plus = 0, cross = 0
+      for (let j = 0; j < yr.length; j++) {
+        plus += re[j]! * yr[j]! - im[j]! * yi[j]!
+        cross -= re[j]! * yi[j]! + im[j]! * yr[j]!
+      }
+      return {plus, cross}
+    },
+    /** Reuse this orientation across independent offline records. */
+    project(series: WaveModes<'curvature' | 'news' | 'strain'>): WavePolarizations {
+      if (series.modes.length !== modes.length) throw new RangeError('Wave basis length mismatch')
+      const plus = new Float64Array(series.times.length), cross = new Float64Array(series.times.length)
+      for (let j = 0; j < modes.length; j++) {
+        const mode = series.modes[j]!
+        if (mode.ell !== modes[j]!.ell || mode.m !== modes[j]!.m ||
+            mode.re.length !== plus.length || mode.im.length !== plus.length) throw new RangeError('Wave mode mismatch')
+        const a = yr[j]!, b = yi[j]!
+        for (let i = 0; i < plus.length; i++) {
+          plus[i]! += mode.re[i]! * a - mode.im[i]! * b
+          cross[i]! -= mode.re[i]! * b + mode.im[i]! * a
+        }
+      }
+      return {times: series.times.slice(), plus, cross}
+    },
+  }
 }
 
 /** Synthesize the spin -2 field as plus minus i cross, at native time samples. */
@@ -171,6 +225,8 @@ export function psi4ToStrain(series: RetardedPsi4 | ExtrapolatedPsi4, cutoff: nu
 }
 
 export interface ExtrapolatedPsi4 extends WaveModes<'curvature'> {
+  /** Standard deviation multiplier for independent equal-variance shell errors. */
+  readonly fit?: {readonly degree: 1 | 2; readonly noiseGain: number}
   readonly extrapolated: true
 }
 

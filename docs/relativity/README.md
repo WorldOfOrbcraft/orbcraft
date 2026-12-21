@@ -89,6 +89,10 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 24. [双向时空演化](coupledSpacetime.md)在规则周期网格的每个 SSP-RK3 阶段同步更新 BSSN-W、理想磁流体和可选的灰色 M1 辐射。局部热交换采用一阶分裂，暂不包含穿刺或网格加密。
 
 25. [强场收敛诊断](strongFieldConvergence.md)在共同物理采样点比较多级网格，支持穿刺排除区和外边界留白。已验证单穿刺初始数据的外部哈密顿约束。
+26. [双穿刺收敛](binaryConvergence.md)在同一坐标时刻核对三档网格外部约束。短时演化不代表完整并合。
+27. [自适应辐射网格交换](radiationAmrBridge.md)在共享坐标系内守恒转移能量与三维动量。支持快照双向交换，尚未实现同步多级时间演化。
+28. [灰色辐射阶段性能](radiationStagePerf.md)记录不同闭合、状态和度规的对照结果。
+29. [数值波形播放](mergerPerf.md)与[辐射收支](waveObservables.md)共享观察方向的球谐系数计算。后者另有批量时间窗口接口。
 
 第 20 至 22 组从 `@dajiaohuang/orbcraft/physics/relativity` 按命名空间导入。使用各模块自己的组分和常数，尤其注意区分 SI 数值与几何单位。相同名称的物理量可能使用不同版本的常数或推导方式。
 

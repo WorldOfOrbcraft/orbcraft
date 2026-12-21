@@ -106,3 +106,96 @@ export function equilibriumTide(body: TideBody, source: TideSource, options: Equ
   return {axis: [dx / d, dy / d, dz / d], distance: d, forcing, h2, elongation, linearElongation, bulge: h2 * forcing * R,
     semiaxes: [a, c, c], ratios: [1, c / a, c / a], rocheDistance, regime}
 }
+
+/** A surface normal or geocentric source position in the caller's coordinate frame. */
+export type TideDirection = readonly [number, number, number]
+
+/** A point mass raising a degree-two equilibrium tide on a rigid body. */
+export interface EquilibriumTideFieldSource {
+  /** Gravitational parameter Gm, m³/s². */
+  readonly mu: number
+  /** Geocentric source position, metres. */
+  readonly positionM: TideDirection
+}
+
+export interface EquilibriumTideFieldPlan {
+  readonly siteCount: number
+  /** Sample the planned sites in their original order. A supplied buffer must have exactly `siteCount` entries. */
+  evaluate(sources: readonly EquilibriumTideFieldSource[], out?: Float64Array): Float64Array
+}
+
+function checkTideSite(radiusM: number, gravityMps2: number): void {
+  if (!(radiusM > 0 && Number.isFinite(radiusM) && gravityMps2 > 0 && Number.isFinite(gravityMps2)))
+    throw new RangeError('Invalid tide site')
+}
+
+function tideNormalLength(normal: TideDirection): number {
+  const length = Math.hypot(normal[0], normal[1], normal[2])
+  if (normal.length !== 3 || !(length > 0 && Number.isFinite(length))) throw new RangeError('Invalid tide site')
+  return length
+}
+
+function prepareTideSources(radiusM: number, gravityMps2: number, sources: readonly EquilibriumTideFieldSource[]): Float64Array {
+  const frame = new Float64Array(4 * sources.length)
+  let i = 0
+  for (const {mu, positionM: p} of sources) {
+    const d = Math.hypot(p[0], p[1], p[2])
+    if (p.length !== 3 || !(d > radiusM && Number.isFinite(d) && Number.isFinite(mu) && mu >= 0))
+      throw new RangeError('Invalid tide source')
+    frame[i++] = p[0] / d
+    frame[i++] = p[1] / d
+    frame[i++] = p[2] / d
+    frame[i++] = (mu / d / gravityMps2) * (radiusM / d) ** 2
+  }
+  return frame
+}
+
+function tideHeightAtUnitNormal(frame: Float64Array, x: number, y: number, z: number): number {
+  let height = 0
+  for (let i = 0; i < frame.length; i += 4) {
+    // Keep the scalar evaluator's reduction order, including its initial +0.
+    const cos = ((0 + x * frame[i]) + y * frame[i + 1]) + z * frame[i + 2]
+    height += frame[i + 3] * (3 * cos * cos - 1) / 2
+  }
+  return height
+}
+
+/** Snapshot source positions for one time. Reuse the returned sampler as surface normals change. */
+export function prepareEquilibriumTideFrame(
+  radiusM: number, gravityMps2: number, sources: readonly EquilibriumTideFieldSource[],
+): (normal: TideDirection) => number {
+  checkTideSite(radiusM, gravityMps2)
+  const frame = prepareTideSources(radiusM, gravityMps2, sources)
+  return normal => {
+    const length = tideNormalLength(normal)
+    return tideHeightAtUnitNormal(frame, normal[0] / length, normal[1] / length, normal[2] / length)
+  }
+}
+
+/** Snapshot the surface normals and reuse their normalization as source positions change over time. */
+export function compileEquilibriumTideField(
+  radiusM: number, gravityMps2: number, normals: readonly TideDirection[],
+): EquilibriumTideFieldPlan {
+  checkTideSite(radiusM, gravityMps2)
+  const siteCount = normals.length
+  const sites = new Float64Array(3 * siteCount)
+  let i = 0
+  for (const normal of normals) {
+    const length = tideNormalLength(normal)
+    sites[i++] = normal[0] / length
+    sites[i++] = normal[1] / length
+    sites[i++] = normal[2] / length
+  }
+  return {
+    siteCount,
+    evaluate(sources, out = new Float64Array(siteCount)) {
+      if (!(out instanceof Float64Array) || out.length !== siteCount) throw new RangeError('Invalid tide field buffer')
+      if (siteCount === 0) return out
+      const frame = prepareTideSources(radiusM, gravityMps2, sources)
+      for (let i = 0, j = 0; i < siteCount; i++, j += 3) {
+        out[i] = tideHeightAtUnitNormal(frame, sites[j], sites[j + 1], sites[j + 2])
+      }
+      return out
+    },
+  }
+}

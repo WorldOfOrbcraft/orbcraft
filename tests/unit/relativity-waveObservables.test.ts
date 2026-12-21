@@ -1,9 +1,29 @@
 import {expect, test} from 'bun:test'
 import {
-  collectFinitePsi4, extrapolatePsi4, projectDetectorStrain, psi4ToNews, psi4ToStrain,
+  collectFinitePsi4, extrapolatePsi4, prepareWaveObserver, projectDetectorStrain, psi4ToNews, psi4ToStrain,
   retimePsi4, scaleWaveStrainToSI, synthesizeWave, waveAngularMomentumZFlux, waveEnergyFlux,
 } from '../../src/physics/relativity/waveObservables'
 import type {Psi4Sphere} from '../../src/physics/relativity/waveExtraction'
+
+test('quadratic inverse-radius extrapolation recovers curved complex data and reports noise amplification',()=>{
+  const times=Float64Array.of(0,1,2,3)
+  const shells=[10,20,30,40].map(radius=>({quantity:'curvature' as const,radius,times,
+    modes:[{ell:2,m:2,re:times.map(t=>t+5/radius+30/radius**2),im:times.map(t=>1-t-40/radius**2)}]}))
+  const fit=extrapolatePsi4(shells,times,2)
+  expect(fit.fit!.noiseGain).toBeGreaterThan(extrapolatePsi4(shells,times).fit!.noiseGain)
+  for(const t of times) {
+    expect(fit.modes[0]!.re[t]).toBeCloseTo(t,12)
+    expect(fit.modes[0]!.im[t]).toBeCloseTo(1-t,12)
+  }
+  expect(()=>extrapolatePsi4(shells.slice(0,2),times,2)).toThrow()
+  const plan=prepareWaveObserver(fit.modes,1,.4)
+  const ref=synthesizeWave(fit,1,.4)
+  expect(plan.project(fit)).toEqual(ref)
+  for(const t of times) expect(plan.sample(Float64Array.of(fit.modes[0]!.re[t]!),Float64Array.of(fit.modes[0]!.im[t]!)))
+    .toEqual({plus:ref.plus[t]!,cross:ref.cross[t]!})
+  expect(()=>plan.sample(times,times)).toThrow()
+  expect(()=>plan.project({...fit,modes:[{...fit.modes[0]!,m:-2}]})).toThrow()
+})
 
 test('FFT and direct integration agree for signed frequencies and non-power-of-two records',()=>{
   for(const n of [16,63,128,129,250,257,511]) {

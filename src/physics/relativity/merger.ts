@@ -18,6 +18,7 @@
 
 import {GRAVITATIONAL_CONSTANT, SPEED_OF_LIGHT_MS} from '../../core/physicalConstants'
 import {binaryRadiationRates} from './binary'
+import {momentumCouplings} from './waveMomentum'
 
 /** IAU 2015 Resolution B3 nominal solar mass parameter, m^3 s^-2. Exact by definition, independent of G. */
 export const NOMINAL_SOLAR_GM = 1.3271244e20
@@ -286,6 +287,28 @@ export function nrModesAt(w: NrWaveformModes, t: number, derivative: 0 | 1 = 0, 
   return {re, im}
 }
 
+/** Prepare a single-mode evaluator for repeated, changing times. The waveform arrays must not be edited while it is in use. */
+export function prepareNrMode(w: NrWaveformModes, ell: number, m: number, options?: NrEvalOptions): {
+  at(timeM: number, derivative?: 0 | 1): {re: number; im: number}
+  frequency(timeM: number): number
+} {
+  const md = findNrMode(w, ell, m)
+  if (!md) throw new RangeError(`mode (l=${ell}, m=${m}) not present`)
+  const n = stencilSize(w, options), wt = new Float64Array(n)
+  const at = (t: number, derivative: 0 | 1 = 0) => {
+    checkRange(w, t)
+    const start = stencilStart(w.times, Math.min(Math.max(t, w.times[0]), w.times[w.times.length - 1]), n)
+    lagrangeWeights(w.times, start, n, t, derivative, wt)
+    let re = 0, im = 0
+    for (let k = 0; k < n; k++) { re += wt[k] * md.re[start + k]; im += wt[k] * md.im[start + k] }
+    return {re, im}
+  }
+  return {at, frequency(t) {
+    const h = at(t), d = at(t, 1)
+    return -(h.re * d.im - h.im * d.re) / (h.re ** 2 + h.im ** 2)
+  }}
+}
+
 // ------------------------------------------------------------------------------------------------ physical scaling
 
 export interface NrPhysicalScale {
@@ -342,7 +365,7 @@ export interface NrPolarizationSeries {
   readonly physical: boolean
 }
 
-function harmonicTable(w: NrWaveformModes, theta: number, phi: number): {re: Float64Array; im: Float64Array} {
+export function harmonicTable(w: {readonly modes: readonly Pick<NrMode,'ell'|'m'>[]}, theta: number, phi: number): {re: Float64Array; im: Float64Array} {
   const re = new Float64Array(w.modes.length), im = new Float64Array(w.modes.length)
   w.modes.forEach((md, q) => { const y = spinWeightedHarmonic(-2, md.ell, md.m, theta, phi); re[q] = y.re; im[q] = y.im })
   return {re, im}
@@ -355,6 +378,21 @@ export function nrStrainAt(w: NrWaveformModes, timeM: number, orientation: NrOri
   let hr = 0, hi = 0
   for (let q = 0; q < v.re.length; q++) { hr += v.re[q] * y.re[q] - v.im[q] * y.im[q]; hi += v.re[q] * y.im[q] + v.im[q] * y.re[q] }
   return rotate(hr, hi, orientation.polarizationAngle ?? 0)
+}
+
+/** Reuse observer harmonics and scratch arrays across samples. Recreate after editing waveform arrays or orientation. */
+export function prepareNrStrain(w: NrWaveformModes, orientation: NrOrientation, options?: NrEvalOptions): (timeM: number) => {hPlus: number; hCross: number} {
+  stencilSize(w, options)
+  const preparedOptions = {points: options?.points}
+  const y = harmonicTable(w, orientation.inclination, orientation.azimuth)
+  const psi = orientation.polarizationAngle ?? 0
+  const v = {re: new Float64Array(w.modes.length), im: new Float64Array(w.modes.length)}
+  return timeM => {
+    nrModesAt(w, timeM, 0, preparedOptions, v)
+    let hr = 0, hi = 0
+    for (let q = 0; q < v.re.length; q++) { hr += v.re[q] * y.re[q] - v.im[q] * y.im[q]; hi += v.re[q] * y.im[q] + v.im[q] * y.re[q] }
+    return rotate(hr, hi, psi)
+  }
 }
 
 function rotate(hr: number, hi: number, psi: number): {hPlus: number; hCross: number} {
@@ -500,14 +538,39 @@ export interface NrRadiated {
 /**
  * Energy, z angular momentum and linear momentum carried off by the supplied modes between startM and endM (default the whole
  * record). Only radiation in the given modes and window is counted: modes left out, junk radiation before the window and the
- * pre-window inspiral are not included. Per time cell a 5-point Gauss-Legendre rule integrates the interpolant exactly to its order.
+ * pre-window inspiral are not included. The time quadrature uses at least five nodes per cell.
  */
-export function nrRadiatedQuantities(w: NrWaveformModes, options: NrEvalOptions & {readonly startM?: number; readonly endM?: number} = {}): NrRadiated {
+export function nrRadiatedQuantities(w: NrWaveformModes, options: NrEvalOptions & {readonly startM?: number; readonly endM?: number; readonly momentumMethod?: 'multipole' | 'quadrature'} = {}): NrRadiated {
+  return integrateRadiation(w,options)
+}
+
+/** Snapshot the weighted integrands for many playback windows. Endpoints
+ * are native sample indices, inclusive. No prefix subtraction or reordering. */
+export function prepareNrRadiationWindows(w: NrWaveformModes, options: NrEvalOptions = {}) {
+  const times = w.times.slice()
+  const stride = 5 * Math.max(5,stencilSize(w,options)-1)
+  const data = new Float64Array((times.length-1)*stride)
+  const {modeCount,symmetry} = integrateRadiation(w,{points:options.points},data)
+  return (first:number,last:number):NrRadiated => {
+    if (!Number.isInteger(first)||!Number.isInteger(last)||first<0||last>=times.length||first>=last)
+      throw new RangeError('Invalid radiation window indices')
+    let e=0,j=0,x=0,y=0,z=0
+    for (let k=first*stride;k<last*stride;k+=5) {
+      e+=data[k]; j+=data[k+1]; x+=data[k+2]; y+=data[k+3]; z+=data[k+4]
+    }
+    const scale=1/(16*Math.PI)
+    return {energy:e*scale,angularMomentumZ:j*scale,linearMomentum:[x*scale,y*scale,z*scale],
+      windowM:[times[first],times[last]],modeCount,symmetry}
+  }
+}
+
+function integrateRadiation(w: NrWaveformModes, options: NrEvalOptions & {readonly startM?: number; readonly endM?: number; readonly momentumMethod?: 'multipole' | 'quadrature'}, data?:Float64Array): NrRadiated {
   const T = w.times, N = T.length
   const t0 = Math.max(options.startM ?? T[0], T[0]), t1 = Math.min(options.endM ?? T[N - 1], T[N - 1])
   if (!(t1 > t0)) throw new RangeError('empty integration window')
-  const gl = gaussLegendre(5)
-  const nTh = w.ellMax + 2, nPh = 2 * w.ellMax + 3, glT = gaussLegendre(nTh)
+  const gl = gaussLegendre(Math.max(5,stencilSize(w,options)-1))
+  const coupled = options.momentumMethod === 'quadrature' ? undefined : momentumCouplings(w.modes)
+  const nTh = coupled ? 0 : w.ellMax + 2, nPh = 2 * w.ellMax + 3, glT = gaussLegendre(nTh)
   const Q = w.modes.length
   const pts = nTh * nPh
   const yre = new Float64Array(pts * Q), yim = new Float64Array(pts * Q), nx = new Float64Array(pts), ny = new Float64Array(pts), nz = new Float64Array(pts), wq = new Float64Array(pts)
@@ -526,12 +589,21 @@ export function nrRadiatedQuantities(w: NrWaveformModes, options: NrEvalOptions 
   for (let i = 0; i < N - 1; i++) {
     const a = Math.max(T[i], t0), b = Math.min(T[i + 1], t1)
     if (!(b > a)) continue
-    for (let g = 0; g < 5; g++) {
+    for (let g = 0; g < gl.x.length; g++) {
       const t = 0.5 * (b - a) * gl.x[g] + 0.5 * (a + b), wt = 0.5 * (b - a) * gl.w[g]
       nrModesAt(w, t, 0, options, h); nrModesAt(w, t, 1, options, d)
       let e = 0, j = 0
       for (let q = 0; q < Q; q++) { e += d.re[q] ** 2 + d.im[q] ** 2; j += w.modes[q].m * (h.im[q] * d.re[q] - h.re[q] * d.im[q]) }
       E += wt * e; J += wt * j
+      if (coupled) {
+        const f = coupled(d.re,d.im)
+        if (data) {
+          const k=5*(i*gl.x.length+g)
+          data[k]=wt*e; data[k+1]=wt*j; data[k+2]=wt*f.x; data[k+3]=wt*f.y; data[k+4]=wt*f.z
+        }
+        Px += wt*f.x; Py += wt*f.y; Pz += wt*f.z
+        continue
+      }
       // Im(h conj(hdot)) = h.im*d.re - h.re*d.im
       let fx = 0, fy = 0, fz = 0
       for (let p = 0; p < pts; p++) {
@@ -619,6 +691,8 @@ export interface NrPlayback {
   readonly mergerHalfWidthM: number
   readonly waveform: NrWaveformModes
   sample(timeM: number, orientation: NrOrientation): NrPlaybackSample
+  /** Bind an observer once for repeated samples; recreate after changing its orientation or the waveform arrays. */
+  prepare(orientation: NrOrientation): (timeM: number) => NrPlaybackSample
   /** Plain-language statement of what this object is, for UI labels. */
   describe(): string
 }
@@ -628,16 +702,19 @@ export function createNrPlayback(w: NrWaveformModes, options: NrEvalOptions & {r
   if (!(half >= 0)) throw new RangeError('mergerHalfWidthM must be >= 0')
   const peak = nrPeak(w, options).timeM, a = w.times[0], b = w.times[w.times.length - 1]
   const nan = Number.NaN
+  const sampleWith = (timeM: number, strain: (timeM: number) => {hPlus: number; hCross: number}): NrPlaybackSample => {
+    if (!Number.isFinite(timeM)) throw new RangeError('timeM must be finite')
+    if (timeM < a) return {status: 'before-record', stage: null, timeM, hPlus: nan, hCross: nan}
+    if (timeM > b) return {status: 'after-record', stage: null, timeM, hPlus: nan, hCross: nan}
+    return {status: 'in-record', stage: timeM < peak - half ? 'inspiral' : timeM <= peak + half ? 'merger' : 'ringdown', timeM, ...strain(timeM)}
+  }
   return {
     kind: 'numerical-relativity-playback', evolved: false, capabilities: NR_PLAYBACK_CAPABILITIES, provenance: w.provenance,
     startM: a, endM: b, peakM: peak, mergerHalfWidthM: half, waveform: w,
     sample(timeM, orientation) {
-      if (!Number.isFinite(timeM)) throw new RangeError('timeM must be finite')
-      if (timeM < a) return {status: 'before-record', stage: null, timeM, hPlus: nan, hCross: nan}
-      if (timeM > b) return {status: 'after-record', stage: null, timeM, hPlus: nan, hCross: nan}
-      const s = nrStrainAt(w, timeM, orientation, options)
-      return {status: 'in-record', stage: timeM < peak - half ? 'inspiral' : timeM <= peak + half ? 'merger' : 'ringdown', timeM, ...s}
+      return sampleWith(timeM, t => nrStrainAt(w, t, orientation, options))
     },
+    prepare(orientation) { const strain = prepareNrStrain(w, orientation, options); return timeM => sampleWith(timeM, strain) },
     describe: () => `Numerical-relativity playback${w.provenance.name ? ` of ${w.provenance.name}` : ''}: recorded waveform on [${a.toFixed(1)}, ${b.toFixed(1)}] M, replayed not evolved; not extrapolated outside that window.`,
   }
 }
