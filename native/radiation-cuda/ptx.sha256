@@ -1,0 +1,6 @@
+# nvrtc 12.8 --std=c++17 --fmad=false
+2fb259b28d222f5880b6c85cc5107abf723ea56132be7bda403e581a8fe43d53  kernels/m1_periodic.cu
+1c21f81429dd34232b43f7ac30dac978af7a1c616a342978b5abf4ca805fe9a5  ptx/m1_periodic.compute_120.ptx
+42d1c2f5e97fdafe83aa411600c191469672f43e069674930eac29f4f6b548f7  ptx/m1_periodic.compute_89.ptx
+ad411d4ae7b71a43413040bfb9f6960da923508b0102f180768fd1242a78d07b  ptx/m1_periodic.compute_86.ptx
+be803ce0cf138e6df450de62378e2c224cd2cd7b157af630d88ac7a35b66ed79  ptx/m1_periodic.compute_75.ptx

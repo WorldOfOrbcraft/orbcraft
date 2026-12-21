@@ -79,7 +79,7 @@ export function m1EddingtonFactor(fluxFactor: number, closure: RadM1Closure = 'l
 export function m1RadiationRestVelocity(m: RadM1Moments): {bx: number, by: number, bz: number, speed: number, lorentz: number, restEnergy: number} {
   assertRealizable(m)
   const E = m.E, fMag = Math.hypot(m.fx, m.fy, m.fz), f = Math.min(fMag / E, 1)
-  const oneMinusF2 = Math.max(((E - fMag) * (E + fMag)) / (E * E), 0)
+  const oneMinusF2 = reducedFluxGap(E,fMag)
   const s = Math.sqrt(1 + 3 * oneMinusF2) // exact √(4 − 3f²) without cancellation near f = 1
   const scale = 3 / (2 + s)
   const bx = scale * (m.fx / E), by = scale * (m.fy / E), bz = scale * (m.fz / E)
@@ -88,7 +88,7 @@ export function m1RadiationRestVelocity(m: RadM1Moments): {bx: number, by: numbe
   const lorentz = oneMinusB2 > 0 ? 1 / Math.sqrt(oneMinusB2) : Infinity
   // E = E_R (3 + β²)/(3(1 − β²)) = E_R (4γ² − 1)/3 ⇒ E_R = 3 E (1 − β²) / (3 + β²) = E (2s − 2) / ... = E (s − 1) / ... wait:
   // Check: A = (1 − χ)/2 = (s − 1)/3, and in rest frame P_⊥ = E_R / 3 = A E ⇒ E_R = 3 A E = (s − 1) E = 3(1 − f²) E / (1 + s)!
-  const restEnergy = (3 * oneMinusF2 * E) / (1 + s)
+  const restEnergy = (3 * oneMinusF2 / (1 + s)) * E
   return {bx, by, bz, speed, lorentz, restEnergy}
 }
 
@@ -103,9 +103,15 @@ export function m1PressureCoefficients(E: number, fx: number, fy: number, fz: nu
     const A = (1 - B * f2) / 3
     return [A, B]
   }
-  const oneMinusF2 = Math.max(((E - fMag) * (E + fMag)) / (E * E), 0)
+  const oneMinusF2 = reducedFluxGap(E,fMag)
   const s = Math.sqrt(1 + 3 * oneMinusF2)
   return [oneMinusF2 / (1 + s), 3 / (2 + s)]
+}
+
+// Preserve the cancellation-resistant subtraction near streaming without
+// squaring a dimensional energy that can underflow or overflow.
+function reducedFluxGap(E:number, magnitude:number) {
+  return Math.max(0, ((E-magnitude)/E)*(1+magnitude/E))
 }
 
 /** Orthonormal-frame symmetric M1 pressure tensor P^{ab}. Trace equals E identically for all closures. */

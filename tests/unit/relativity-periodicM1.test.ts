@@ -2,6 +2,18 @@ import {expect,test} from 'bun:test'
 import {evolvePeriodicM1} from '../../src/physics/relativity/periodicM1'
 import {AdaptiveKerrRadiation3D} from '../../src/physics/relativity/adaptiveRadiation'
 import {minkowski3DMetric} from '../../src/physics/relativity/kerrFluidMetric'
+import {m1RadiationRestVelocity,m1PressureTensor} from '../../src/physics/relativity/radM1Closure'
+
+test('Levermore pressure and rest frame are scale invariant far outside the squared-energy range',()=>{
+  const ref={E:1,fx:0.3,fy:-0.4,fz:0.2}
+  for(const E of [1e-200,1e200]) {
+    const m={E,fx:E*ref.fx,fy:E*ref.fy,fz:E*ref.fz}
+    const P=m1PressureTensor(m)
+    expect(P.pxy/E).toBeCloseTo(m1PressureTensor(ref).pxy,14)
+    expect((P.pxx+P.pyy+P.pzz)/E).toBeCloseTo(1,14)
+    expect(m1RadiationRestVelocity(m).restEnergy/E).toBeCloseTo(m1RadiationRestVelocity(ref).restEnergy,14)
+  }
+})
 
 test('periodic batches match shared-face finite volume evolution for all four moments',()=>{
   const n=4, state=new Float64Array(4*n**3)

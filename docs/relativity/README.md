@@ -76,6 +76,9 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 13. [含物质约束初值](matterConstraints.md)支持球对称最大切片、有限半径质量诊断和笛卡尔网格映射。
 14. [偏振输运](polarizedTransfer.md)演化 Stokes 向量，支持旋转、转换与有序介质分段。
 15. [波形观测量](waveObservables.md)从有限半径曲率模态推算应变、通量和探测器响应。
+16. [动态度规](dynamicMetric.md)从给定的时空切片演化磁流体与灰色 M1 辐射，可把应力投影回 BSSN。尚未在每个时间积分阶段同步求解两者。
+
+17. [热康普顿频谱演化](kompaneets.md)支持光子数守恒、受激散射、电子温度反馈和稳态求解。适用于非相对论热电子的小能量交换近似。
 
 ## 可复现验证
 

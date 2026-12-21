@@ -3,7 +3,7 @@ import type {PeriodicM1Batch} from '../src/physics/relativity/periodicM1'
 import {AdaptiveKerrRadiation3D} from '../src/physics/relativity/adaptiveRadiation'
 import {minkowski3DMetric} from '../src/physics/relativity/kerrFluidMetric'
 
-const requested=process.argv.slice(2)
+const requested=process.argv.slice(2).filter(name=>name!=='--long')
 const backends:PeriodicBackend[]=['ts']
 for(const name of requested) {
   if(name!=='cuda' && name!=='rust') throw new Error('Use rust and/or cuda')
@@ -77,3 +77,5 @@ for(const beam of [false,true]) for(const steps of [0,1,7])
   parity({cells:[11,7,3],spacing:[1,1.7,0.8],dt:0.15,steps},beam,false)
 parity({cells:[16,16,16],spacing:[1,1,1],dt:0.2,steps:32},false,true,true)
 parity({cells:[48,48,48],spacing:[1,1,1],dt:0.2,steps:64},false,true)
+if(process.argv.includes('--long'))
+  parity({cells:[64,64,64],spacing:[1,1,1],dt:0.2,steps:512},false,true)
