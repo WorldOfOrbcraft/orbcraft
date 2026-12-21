@@ -315,6 +315,19 @@ export function initializeSpacetimeFields(
   spec: SpacetimeInitialDataSpec,
 ): SpacetimeInitialDataSummary {
   if (spec.kind === 'minkowski') return initMinkowski(grid, fields)
+  if (spec.kind === 'mapped') {
+    const data = spec.sample(grid)
+    if (!(Number.isFinite(spec.admMass) && spec.admMass >= 0) || data.length !== SPACETIME_NUM_FIELDS)
+      throw new SpacetimeError('invalid-input','Invalid mapped initial data')
+    for (const field of data) {
+      if (field.length !== grid.totalPoints || !field.every(Number.isFinite))
+        throw new SpacetimeError('invalid-input','Invalid mapped field size or values')
+    }
+    if (!data[FIELD_W]!.every(w=>w>0) || !data[FIELD_ALPHA]!.every(a=>a>0))
+      throw new SpacetimeError('invalid-input','Mapped initial lapse and W must be positive')
+    for (let i=0;i<data.length;i++) fields[i]!.set(data[i]!)
+    return {kind:'mapped',admMass:spec.admMass,punctures:[]}
+  }
   if (spec.kind === 'flat-flrw') {
     const density = spec.dust + spec.radiation
     if (!(spec.dust >= 0 && spec.radiation >= 0 && Number.isFinite(24*Math.PI*density)))

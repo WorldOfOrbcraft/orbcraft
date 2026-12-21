@@ -74,7 +74,7 @@ export const SPACETIME_EVOLUTION_CAPABILITIES = Object.freeze({
   vacuumEinstein3D: true,
   formulation: 'bssn-moving-puncture-w' as const,
   gridType: 'uniform-3d-cartesian' as const,
-  initialDataKinds: Object.freeze(['minkowski', 'flat-flrw', 'perturbed-flat', 'gauge-wave', 'brill-lindquist', 'bowen-york'] as const),
+  initialDataKinds: Object.freeze(['minkowski', 'flat-flrw', 'perturbed-flat', 'gauge-wave', 'brill-lindquist', 'bowen-york', 'mapped'] as const),
   supportsAdaptiveMeshRefinement: false,
   supportsBowenYorkMomentumOrSpin: true,
   supportsMatterSources: true,
@@ -127,6 +127,7 @@ export interface SpacetimePuncture {
 export type SpacetimeInitialDataSpec =
   | import('./bowenYork').BowenYorkInitialDataSpec
   | { readonly kind: 'minkowski' }
+  | { readonly kind: 'mapped', readonly admMass: number, readonly sample: (grid: SpacetimeGrid) => readonly Float64Array[] }
   | { readonly kind: 'flat-flrw', readonly dust: number, readonly radiation: number }
   | {
       readonly kind: 'perturbed-flat'

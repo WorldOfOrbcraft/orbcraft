@@ -72,6 +72,11 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 10. [多频段辐射](radiationBands.md)按频段独立输运并与同一气体交换能量和动量。[磁化吸积环示例](../examples/radiating-torus.ts)同时测量[视界附近与极区通量](kerrTorus.md)。
 11. [自适应八叉树网格](adaptiveRadiation.md)支持固定背景下的透明辐射输运。它与均匀网格的气体耦合器分别使用。
 
+12. [周期 M1 批处理](periodicM1.md)提供平直时空专用的双精度输运内核和离线对照工具。
+13. [含物质约束初值](matterConstraints.md)支持球对称最大切片、有限半径质量诊断和笛卡尔网格映射。
+14. [偏振输运](polarizedTransfer.md)演化 Stokes 向量，支持旋转、转换与有序介质分段。
+15. [波形观测量](waveObservables.md)从有限半径曲率模态推算应变、通量和探测器响应。
+
 ## 可复现验证
 
 运行 `rtk proxy bun test relativity` 及上述基准。基准在同一进程中预热，对 Kerr 掩码取 7 次中位数，对 Schwarzschild 偏折图取 5 次中位数。前者比较逐像素求解与逐列求解，均写入已有掩码，逐字节验证。后者比较逐像素求解、建立并复制偏折图、已有图复制，逐值按 Object.is 核对。复制不代表新视角的求解耗时。结果不覆盖渲染、移动设备、GPU 或端到端帧率。

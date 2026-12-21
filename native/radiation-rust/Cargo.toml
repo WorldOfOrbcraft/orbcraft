@@ -1,0 +1,8 @@
+[package]
+name = "m1-rust"
+version = "0.1.0"
+edition = "2021"
+
+[[bench]]
+name = "periodic"
+harness = false
