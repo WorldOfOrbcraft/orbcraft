@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto'
 import {createReadStream} from 'node:fs'
 import {mkdir, rmdir, unlink, writeFile} from 'node:fs/promises'
 import {join, resolve} from 'node:path'
-import {mediaLimits, videoEncoders} from './formats'
+import {mediaLimits, mediaType, videoEncoders} from './formats'
 import {AgentFault, fields, record, type ExportOptions, type AgentData, type PreparedScene} from './contracts'
 
 const device = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i
@@ -26,14 +26,14 @@ function checkOptions(input: unknown, out: string[]): ExportOptions {
     const value = input[key]
     if (value === undefined) continue
     const {minimum, maximum} = mediaLimits[key]
-    const applies = key === 'sizeMm' ? ['print'] : key === 'diameterM' ? ['unreal', 'unity'] : ['mp4', 'webm']
+    const applies = key === 'sizeMm' ? ['print'] : key === 'diameterM' ? ['unreal', 'unity'] : ['mp4', 'webm', 'soundtrack']
     if (!applies.some(format => out.includes(format)))
       throw new AgentFault('invalid_input', key + ' only applies to ' + applies.join(' or '))
     if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum ||
         key === 'threads' && !Number.isInteger(value))
       throw new AgentFault('invalid_input', key + ' must be ' + (key === 'threads' ? 'an integer ' : '') + 'in ' + minimum + '..' + maximum)
   }
-  if (input.encoder !== undefined && (!out.includes('mp4') || !videoEncoders.some(e => e === input.encoder)))
+  if (input.encoder !== undefined && ((!out.includes('mp4') && !out.includes('soundtrack')) || !videoEncoders.some(e => e === input.encoder)))
     throw new AgentFault('invalid_input', 'MP4 encoder must be ' + videoEncoders.join(', '))
   return input as ExportOptions
 }
@@ -60,13 +60,14 @@ export async function writeAssets(directory: string, state: PreparedScene, rev: 
       const file = state.files[format], path = join(folder, file)
       paths.push(path)
       const metadata = await state.write(format, path, options)
-      files.push({...metadata, format, file, ...await digest(path)})
+      files.push({...metadata, format, file, mimeType:mediaType(file), ...await digest(path)})
     }
     const {reused: _cacheHit, ...summary} = state.summary
     const body = {protocol: 1, rev, kind: state.kind, scene: state.scene, summary, ...(requested !== undefined && {options}), files}
     paths.push(manifest)
     await writeFile(manifest, JSON.stringify(body, null, 2) + '\n', {flag: 'wx'})
-    return {folder, files: files.map(item => item.file), manifest}
+    return {folder, files: files.map(item => item.file), manifest,
+      assets:files.map(({format,file,mimeType,bytes,sha256})=>({format,file,mimeType,bytes,sha256}))}
   } catch (error) {
     // Never remove a competing writer's file or recurse into unrelated entries.
     if (exists(error) || error instanceof AgentFault && error.code === 'output_exists') paths.pop()

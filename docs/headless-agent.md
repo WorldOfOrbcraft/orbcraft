@@ -35,11 +35,11 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 把 `artifacts/orbcraft-agent.tgz` 解到新目录，在解出的 `package` 目录运行 `node scripts/agent.mjs spec planet`。
 保留 `dist` 下的分块和 `production-worker.js`。无需运行包管理器，无需浏览器。测试环境为 Node 24 和 Bun 1.4.4。
-程序化行星为示意数据。只有 MP4 和 WebM 要求本机 PATH 提供 FFmpeg：MP4 用 libx264（或显式选 `h264_nvenc`），WebM 用 libvpx-vp9。
+程序化行星为示意数据。MP4、WebM、GIF、APNG 和带声轨的 MP4 要求本机 PATH 提供 FFmpeg。地图 PNG 另需 Poppler 的 `pdftoppm`。
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |
-| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`map`、`hex`、`run` 或 `modules` 查看一页说明 |
+| 找入口 | `orbcraft-agent spec` | 说明、最小请求、可查询专题。追加 `presets`、`planet`、`system`、`map`、`hex`、`run` 或 `modules` 查看一页说明 |
 | 一次求值 | `orbcraft-agent eval input.json --dir ./outputs` | 一个请求，`op` 可省略。省略文件或用 `-` 从标准输入读取 |
 | 连续编辑 | `orbcraft-agent batch edits.jsonl --dir ./outputs` | 保留场景，每行一条请求且必须有 `op`。空行忽略，出错后继续，出现过失败时进程最终退出码为 1 |
 | 批量配方 | `orbcraft-agent run recipe.json --dir ./runs` | 一份 `orbcraft-run/1` 配方，可加 `--name`、`--reuse <旧运行>` 和可重复的 `--font 名称=路径`，见[批量配方运行](#批量配方运行) |
@@ -97,11 +97,14 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 ## 场景和输出
 
+先用 `spec media` 或 MCP 的 `orbcraft_inspect({"topic":"media"})` 获取四类场景的格式名、文件名、MIME 类型和外部程序依赖。清单描述可选能力，不代表宿主已安装这些程序。`eval` 和 `export` 写盘成功后，响应的 `assets` 逐项给出格式、相对文件名、MIME、字节数与 SHA-256。需要逐帧序列、分块海报或批量 glTF 时另查 `spec run`。
+
 | `kind` | 内容 | 预览 | `out` |
 | --- | --- | --- | --- |
 | `planet`，默认 | 内置地形、调色板、抬升、降低、压平、转台和关键帧镜头 | `single`、`quad`、`storyboard`，PNG | 见[格式表](#格式与选项) |
-| `map` | 内置五种投影的带标记折线图，输入经纬度，探查返回像素和可见性 | `single`，SVG | `svg`、`geojson` |
-| `hex` | 四种偏移布局，带阻挡和进入代价的可达格及最短路径 | `single`，SVG | `svg`、`json` |
+| `system` | 多天体匀速运动或轨迹回放，探查以米为单位的平面点 | `single`、`storyboard`、音频 | 见下表 |
+| `map` | 内置五种投影的带标记折线图，输入经纬度，探查返回像素和可见性 | `single`，SVG | `svg`、`geojson`、`pdf`、`png` |
+| `hex` | 四种偏移布局，带阻挡和进入代价的可达格及最短路径 | `single`，SVG | `svg`、`json`、`csv` |
 
 1. 行星探针取最近网格节点，给出格距、查询偏差和原始高程。抬升 900 米的读回可能因浮点取整有微小差异。
    加入 `path` 时清除转台圈数，移除路径后默认转一圈。需要保留其他圈数时同时给 `turns`，或恢复检查点。
@@ -110,6 +113,30 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
    具体步长见清单的 `maxStepDeg`。原始点位保存在 `scene`。对跖点之间需要补中继点。
 3. 六角格使用整数列、行。达到 `maxVisited` 后，尚未确定的格子返回 `unknown`。明确阻挡和搜索完成后没有到达的格子返回 `unreachable`。
    省略进入代价时每步为 1，也可设置为零。详见[有界可达范围](hex-reach-028.md)。
+
+地图 PDF 的一页宽高以点计，PNG 按每英寸 72 像素转换，沿用 PDF 标签。Helvetica 缺字以问号替代，清单记录 `missingGlyphs`。多语言标签优先选 SVG，或用 `run` 的 `map-pdf` 指定宿主字体。六角 CSV 只含已确定可达的格坐标及累计代价。
+
+## 多天体场景与音视频
+
+运行[完整示例](examples/agent-system.jsonl)，打开输出目录中的 `transit/system.html`。只需要离线 3D 时，将最后一行的 `out` 改为 `["html","glb","animated"]` 即可省去 FFmpeg。
+
+```sh
+rtk proxy node artifacts/agent/scripts/agent.mjs spec system
+rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-system.jsonl --dir ./systems
+```
+
+1. 用 `eval` 设置 `kind:"system"` 和 1 至 64 个球体。每个球体提供唯一名称、半径和六位十六进制颜色。位置和速度默认为零，单位为米和米每秒。默认轨迹为 `p(t) = p₀ + v·t`。也可像示例中的 Ice 一样省略位置与速度，传入求解器输出的 `track`。每条轨迹包含 2 到 4096 个 `[秒,x,y,z]` 样本，从零到 duration 严格递增。回放在相邻样本间线性插值，本身不求解引力或碰撞。GLB 使用单精度浮点数，精细局部运动宜先平移到局部原点。
+2. 正交相机朝负 Z 方向，正 Y 朝上，`span` 是垂直视野的米数。`inspect` 的 `at:[x,y]` 返回首帧最前方表面。`topic:"model"` 返回起点和终点。GLB 动画覆盖整个时长，播放器的光照和背景可能不同。
+3. `duration` 为秒数，乘以 `fps` 必须得到整数帧数。视频和 CSV 从第零帧采样到最后一帧，时间为帧号除以帧率。`inspect` 可传 `frame` 和 `preview:"single"` 查指定画面，或用 `preview:"storyboard"` 对照四个时刻。
+4. 用 `{"op":"inspect","codecs":true}` 实测本机小帧编码。指定尺寸仍需重新验证。用 `{"op":"inspect","audio":true}` 试听最多三秒的立体声，MCP 单独返回 WAV 音频块。声像随横坐标移动，音高由半径、速度及名称共同决定，属于艺术声化。
+
+| 交付类型 | out | 用法 |
+| --- | --- | --- |
+| 画面 | `png`、`storyboard` | 首帧、四帧拼图 |
+| 三维 | `glb`、`animated`、`html` | 静态模型、带位移动画的模型、可拖动旋转和定位时间的离线网页 |
+| 动画 | `gif`、`apng` | 循环播放，GIF 颜色和时间精度有限 |
+| 影音 | `mp4`、`webm`、`soundtrack`、`wav` | H.264、VP9、带 AAC 的 H.264、24 kHz 双声道 PCM16。MP4 宽高需为偶数，threads 控制编码线程 |
+| 复用 | `json`、`csv` | 可直接交给 eval 的场景与逐帧位置表。body_index 从零开始，按场景数组顺序关联 |
 
 ## 七个预设
 

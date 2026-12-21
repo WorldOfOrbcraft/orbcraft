@@ -36,8 +36,9 @@ async function prepare(kind: unknown, input: AgentData, previous?: PreparedScene
   switch (kind) {
     case 'planet': return (await import('./planet')).preparePlanet(input, previous)
     case 'map': return (await import('./map')).prepareMap(input, previous)
+    case 'system': return (await import('./system')).prepareSystem(input)
     case 'hex': return (await import('./hex')).prepareHex(input, previous)
-    default: return invalid('kind must be planet, map or hex')
+    default: return invalid('kind must be planet, system, map or hex')
   }
 }
 
@@ -108,6 +109,21 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       if (args.base !== rev) throw new AgentFault('stale_revision', 'Current revision is ' + rev + '. Inspect the scene before editing.')
     }
     if (op === 'inspect') {
+      if (args.codecs !== undefined) {
+        fields(args,['codecs','base'],op)
+        if (args.codecs !== true) invalid('Expected codecs:true')
+        const {probeVideoEncoder}=await import('../production/videoCodec')
+        const names=['libx264','h264_nvenc','libvpx-vp9'] as const
+        const codecs=await Promise.all(names.map(async name=>[name,await probeVideoEncoder(name)]))
+        return {codecs:Object.fromEntries(codecs),scope:'FFmpeg test frame, not target resolution'}
+      }
+      if (args.audio !== undefined) {
+        fields(args,['audio','base'],op)
+        if (args.audio !== true) invalid('Expected audio:true')
+        const state=current()
+        if (!state.audio) return invalid('Audio preview requires a system')
+        return {...describe(state),audio:await state.audio(),data:'sonification'}
+      }
       if (args.relativity!==undefined || args.binary!==undefined || args.star!==undefined) {
         const {inspectRelativity}=await import('./relativity')
         return inspectRelativity(args)
@@ -131,11 +147,11 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       const mode = previewMode(args.preview), frame = args.frame
       if (frame !== undefined && (typeof frame !== 'number' || !Number.isSafeInteger(frame) || frame < 0 ||
           args.at !== undefined || mode !== undefined && mode !== 'single' || args.topic !== undefined && args.topic !== 'timeline'))
-        invalid('Use a zero-based planet frame with a single preview or timeline')
+        invalid('Use a zero-based planet or system frame with a single preview or timeline')
       if (mode !== undefined) {
         if (args.topic !== undefined || args.at !== undefined) invalid('Choose a preview, topic or probe')
         const state = current()
-        if (frame !== undefined && !state.timeline) invalid('Frames require a planet')
+        if (frame !== undefined && !state.timeline) invalid('Frames require a planet or system')
         const image = await state.preview(mode, frame)
         const timeline = mode === 'storyboard' || frame !== undefined ? await state.timeline?.(frame) : undefined
         previewRev = rev
@@ -146,7 +162,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         if (args.at !== undefined || typeof topic !== 'string') invalid('Choose one topic or one point')
         if (topic === 'model' || topic === 'timeline') {
           const state = current()
-          if (!state.model || !state.timeline) invalid('Model and timeline require a planet')
+          if (!state.model || !state.timeline) invalid('Model and timeline require a planet or system')
           return {...describe(state), [topic]: topic === 'model' ? await state.model() : await state.timeline(frame)}
         }
         if (topic !== 'scene') return {spec: agentSpec(topic)}

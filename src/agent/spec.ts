@@ -1,6 +1,6 @@
 import {AgentFault, type AgentData} from './contracts'
 
-import {mediaLimits, planetFiles} from './formats'
+import {mediaCatalog, mediaLimits, planetFiles, systemFiles, mapFiles, hexFiles} from './formats'
 import {presetGuide, presetNames} from './presets'
 
 const base = {type: 'integer', minimum: 0, description: 'Require this current revision.'}
@@ -27,22 +27,22 @@ const runGuide = {
   hashes: 'run.json lists recipeHash, each output input hash and SHA-256, and outputHash over all files: equal recipes give equal outputHash',
 }
 const schema = (properties: AgentData, required: string[] = []) => ({type: 'object', properties, required, additionalProperties: false})
-const topics = ['spec', 'planet', 'map', 'hex', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
+const topics = ['spec', 'media', 'planet', 'map', 'hex', 'system', 'modules', 'presets', 'run', 'scene', 'timeline', 'model']
 /** Only the five operations below are advertised. Backend fields are queried on demand. */
 export const agentTools = [
   {
     name: 'orbcraft_eval',
     description: 'Start with scene or a planet preset and optional scene overrides. Edit with patch. Validate before commit. Optional preview and files in one call. See inspect for examples.',
     inputSchema: schema({
-      kind: {enum: ['planet', 'map', 'hex'], description: 'New scene only. Default planet.'},
+      kind: {enum: ['planet', 'map', 'hex', 'system'], description: 'New scene only. Default planet.'},
       preset: {enum: presetNames},
       scene: {type: 'object'}, patch: {type: 'object', description: 'Arrays replace. Null restores a default.'},
-      preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad and storyboard are planet only.'}, base, ...output,
+      preview: {enum: ['single', 'quad', 'storyboard'], description: 'Return an image. Quad is planet only. Storyboard supports planet and system.'}, base, ...output,
     }),
   },
   {
     name: 'orbcraft_inspect',
-    description: 'Read summary, exact scene or short reference. Probe [east degrees, north degrees] or a hex [column,row].',
+    description: 'Read summary, exact scene or short reference. Probe [east degrees, north degrees], a system [x,y] in metres at time zero, or a hex [column,row].',
     inputSchema: schema({
       binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
         semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
@@ -62,6 +62,8 @@ export const agentTools = [
         phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
         scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
         profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview or timeline.'},
+      codecs: {const:true,description:'Probe actual FFmpeg encoders on a small frame, without a scene.'},
+      audio: {const:true,description:'Preview up to 3 seconds of system sonification as stereo WAV.'},
       topic: {enum: topics}, at: {type: 'array', minItems: 2, maxItems: 2, items: {type: 'number'}},
       preview: {enum: ['single', 'quad', 'storyboard'], description: 'Current view without creating a new revision.'}, base}),
   },
@@ -95,8 +97,10 @@ export function agentSpec(topic = 'spec'): AgentData {
       probe: {op: 'inspect', at: [75, 18]},
       save: {op: 'export', base: 2, name: 'ice-31', out: ['png', 'glb']},
       batch: {op: 'run', name: 'set-1', recipe: {format: 'orbcraft-run/1', variants: [{id: 'ice', patch: {palette: 'ice'}}], outputs: [{format: 'png'}, {format: 'map-pdf', paper: 'a4'}]}},
-      help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, map or hex for fields. Arrays replace. Patch null removes a field.',
+      media: {codecs:{op:'inspect',codecs:true},audio:{op:'inspect',audio:true},system:{op:'inspect',topic:'system'}},
+      help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, system, map or hex for fields. Arrays replace. Patch null removes a field.',
     }
+    case 'media': return {kinds:mediaCatalog(), batch:'Inspect run for frame sequences, tiled posters, glTF and additional batch formats.'}
     case 'presets': return {presets: presetGuide(), help: 'Override preset fields with scene. Export only with name and out.'}
     case 'run': return {...structuredClone(runGuide), outputs: Object.keys(runGuide.formats),
       fonts: 'map-pdf font names a font the host registered (CLI --font name=path); labels default to Helvetica (Latin-1).',
@@ -115,23 +119,38 @@ export function agentSpec(topic = 'spec'): AgentData {
       video: 'MP4 and WebM require local FFmpeg. Inspect timeline, preview a zero-based frame or request storyboard.',
       models: 'animated includes motion, pbr embeds textures and LODs. unity and unreal use diameterM. Raw STL uses metres. Print uses sizeMm.',
     }
+    case 'system': return {
+      kind: 'system', data: 'Illustrative constant velocities or sampled paths, no gravitational integration.',
+      example: {kind:'system',scene:{bodies:[
+        {name:'Azure',radius:2,color:'#448ad9'}, {name:'Moon',radius:0.55,color:'#f8d695',x:-5,y:0.7,z:3,vx:2.5},
+      ]}},
+      units: 'Metres, seconds, +Y up. Orthographic camera looks down -Z. Probe [x,y] at time zero.',
+      bodies: '1..64 unique names (1..96 chars), radius 1e-6..1e18, color #rrggbb, optional x,y,z,vx,vy,vz default 0 (absolute limit 1e18).',
+      track: 'Optional per body: 2..4096 strictly increasing [seconds,x,y,z] keys from 0 through duration. Linear interpolation, omit velocity and initial position.',
+      view: 'width and height 64..4096 (960x540), vertical span 1e-6..1e18 (10), segments 8..192 (48), background #060c19.',
+      time: 'duration 1/60..60 seconds (4), fps integer 1..60 (24), whole frame count. Samples at frame/fps.',
+      out: Object.keys(systemFiles), preview:['single','storyboard'],
+      video:'FFmpeg required. MP4 requires even dimensions. threads controls codec workers. soundtrack combines MP4 with artistic sonification. GIF and APNG loop. WAV is standalone.',
+      options: structuredClone({threads:{...mediaLimits.threads,description:'Codec threads for MP4, soundtrack or WebM.'},encoder:mediaLimits.encoder}),
+      csv:'Zero-based body_index in scene order. Positions at each video frame.',
+    }
     case 'map': return {
       kind: 'map', units: '[east degrees, north degrees]',
       example: {kind: 'map', scene: {projection: 'orthographic', points: [{id: 'a', at: [12, 20], label: 'A'}], lines: [{id: 'r', points: [[12, 20], [30, 5]]}]}},
       projection: ['equal-earth', 'mercator', 'orthographic', 'equirectangular', 'natural-earth'],
       view: 'longitude, latitude, zoom:0..14 (omit or patch null for auto fit), width and height:64..4096',
       lines: 'profile:offline (default, SVG 8 decimal places, target 0.05°) or realtime (3 decimal places, 1°). Short great-circle arcs. Add a waypoint for antipodes. GeoJSON samples and splits arcs at seams. Original vertices stay in manifest.scene.',
-      limits: '512 points, 256 lines, 20000 line vertices', preview: ['single'], out: ['svg', 'geojson'],
+      limits: '512 points, 256 lines, 20000 line vertices', preview: ['single'], out: Object.keys(mapFiles), png: 'Requires Poppler pdftoppm on PATH. Same label limitations as PDF.', pdf: 'One page in points. Helvetica substitutes unsupported glyphs and reports missingGlyphs.',
     }
     case 'hex': return {
       kind: 'hex', units: 'integer [column,row], cost on entry',
       example: {kind: 'hex', scene: {start: [0, 0], maxCost: 4, maxVisited: 1000, blocked: [[0, 1]], costs: [[1, 0, 0]]}},
       offset: ['odd-q', 'even-q', 'odd-r', 'even-r'], maxVisited: '1..5000. At the limit unsettled cells have unknown status.',
       fields: 'start:[x,y], blocked:[[x,y]], costs:[[x,y,entryCost]], integers x/y within ±1000000. maxCost and entryCost:0..10000, default entry 1.',
-      preview: ['single'], out: ['svg', 'json'],
+      preview: ['single'], out: Object.keys(hexFiles), csv: 'Settled grid cells gx,gy,cost with accumulated cost.',
     }
     case 'modules': return {
-      headless: ['planet', 'map', 'hex'],
+      headless: ['planet', 'map', 'hex', 'system'],
       libraryOnly: {
         geometry: ['./geometry/simplify', './content/frames', './content/hex'], data: ['./data', './terrain/shade'],
         science: ['./physics', './simulation/solvers'], assets: ['./production/node', './production/formats'],

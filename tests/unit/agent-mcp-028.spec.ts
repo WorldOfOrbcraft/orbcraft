@@ -23,6 +23,13 @@ async function ready(reply?: Parameters<typeof make>[0]) {
 const call = (handler: ReturnType<typeof make>['handler'], name: string, args?: unknown, id: number | string = 7) =>
   handler({jsonrpc: '2.0', id, method: 'tools/call', params: {name, arguments: args}}) as Promise<any>
 
+test('WAV preview is a single audio block and stays out of JSON text', async () => {
+  const {handler} = await ready(() => ({ok:true, rev:1, audio:{mimeType:'audio/wav', data:'UklGRg=='}}))
+  const reply = await call(handler, 'orbcraft_inspect', {audio:true})
+  expect(reply.result.content).toEqual([{type:'text',text:JSON.stringify({ok:true,rev:1})},
+    {type:'audio',mimeType:'audio/wav',data:'UklGRg=='}])
+})
+
 test('initialize declares only the verified tools subset and initialized gets no reply', async () => {
   const {handler} = make()
   const reply = await handler(init) as any

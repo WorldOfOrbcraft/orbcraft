@@ -6,7 +6,7 @@
 
 ## 直接给代理使用
 
-当前 `next` 分支提供[无头模式](docs/headless-agent.md)和[开发版指南](docs/next.md)。从已安装开发依赖的源码目录运行
+源码提供[无头模式](docs/headless-agent.md)、[多天体视频与交互式 3D 示例](docs/examples/agent-system.jsonl)和[开发版指南](docs/next.md)。从已安装开发依赖的源码目录运行
 
 ```sh
 rtk bun run build:agent

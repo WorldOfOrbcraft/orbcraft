@@ -8,15 +8,16 @@ import {AgentFault, type AgentData, type Prepare} from '../../src/agent/contract
 import {createOrbcraftAgent} from '../../src/agent/session'
 import {agentSpec, agentTools} from '../../src/agent/spec'
 
-type Kind = 'planet' | 'map' | 'hex'
+type Kind = 'planet' | 'map' | 'hex' | 'system'
 type Probe = [number, number]
 
-const kinds: readonly Kind[] = ['planet', 'map', 'hex']
+const kinds: readonly Kind[] = ['planet', 'map', 'hex', 'system']
 const root = new URL('../../', import.meta.url)
-const entry = {planet: 'preparePlanet', map: 'prepareMap', hex: 'prepareHex'} as const
+const entry = {planet: 'preparePlanet', map: 'prepareMap', hex: 'prepareHex', system: 'prepareSystem'} as const
 const probes: Record<Kind, Probe[]> = {
   planet: [[75, 18], [0, 0], [-180, -90], [179.9, 89.9]],
   map: [[12, 20], [-170, -60]],
+  system: [[0,0],[-5,0.7],[20,20]],
   hex: [[0, 0], [0, 1], [1, 0], [100, 100]],
 }
 
@@ -25,6 +26,7 @@ async function backend(kind: Kind): Promise<Prepare> {
   switch (kind) {
     case 'planet': return (await import('../../src/agent/planet')).preparePlanet
     case 'map': return (await import('../../src/agent/map')).prepareMap
+    case 'system': return (await import('../../src/agent/system')).prepareSystem
     case 'hex': return (await import('../../src/agent/hex')).prepareHex
   }
 }

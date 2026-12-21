@@ -30,12 +30,17 @@ function toolError(message: string, code = 'internal_error') {
 /** Map one agent reply to a tool result. The image leaves the text so base64 appears once, as an image block. */
 function toolResult(reply: unknown) {
   if (!isObject(reply)) return toolError('The agent returned a non-object reply', 'invalid_reply')
-  const {image, ...rest} = reply
+  const {image, audio, ...rest} = reply
   const content: Record<string, unknown>[] = [{type: 'text', text: JSON.stringify(rest)}]
   if (image !== undefined) {
     if (!isObject(image) || typeof image.data !== 'string' || typeof image.mimeType !== 'string' || !IMAGE_TYPES.includes(image.mimeType))
       return toolError('The agent returned a malformed image', 'invalid_reply')
     content.push({type: 'image', data: image.data, mimeType: image.mimeType})
+  }
+  if (audio !== undefined) {
+    if (!isObject(audio) || typeof audio.data !== 'string' || audio.mimeType !== 'audio/wav')
+      return toolError('The agent returned malformed audio', 'invalid_reply')
+    content.push({type:'audio', data:audio.data, mimeType:audio.mimeType})
   }
   return reply.ok === true ? {content} : {content, isError: true}
 }

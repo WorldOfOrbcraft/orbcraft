@@ -1,0 +1,5 @@
+{"op":"inspect","codecs":true}
+{"op":"eval","kind":"system","scene":{"width":960,"height":540,"fps":24,"duration":4,"span":10,"bodies":[{"name":"Azure","radius":3.1,"color":"#509fea","x":-1},{"name":"Ochre","radius":0.72,"color":"#ffbd71","x":-7,"y":1.3,"z":4,"vx":3.5,"vy":-0.6},{"name":"Ice","radius":1.1,"color":"#caddec","track":[[0,6,-2.7,-4],[1,4,-1.4,-5],[2,1,0,-6],[3,-2,1.2,-5],[4,-5,1.8,-4]]}]}}
+{"op":"inspect","topic":"model"}
+{"op":"inspect","frame":48}
+{"op":"export","base":1,"name":"transit","out":["png","storyboard","glb","animated","mp4","webm","html","soundtrack","gif","apng","wav","csv","json"]}

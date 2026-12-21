@@ -1,5 +1,5 @@
 /** The headless surface is data-only. Implementations own no paths outside the host's request directory. */
-export type AgentKind = 'planet' | 'map' | 'hex'
+export type AgentKind = 'planet' | 'map' | 'hex' | 'system'
 export type AgentData = Record<string, unknown>
 export type AgentPreview = 'single' | 'quad' | 'storyboard'
 export interface ExportOptions {
@@ -19,6 +19,7 @@ export interface PreparedScene {
   readonly summary: AgentData
   readonly files: Readonly<Record<string, string>>
   probe(at: AgentPoint): AgentData
+  audio?(): Promise<{mimeType:'audio/wav';data:string}>
   timeline?(frame?: number): Promise<AgentData>
   model?(): Promise<AgentData>
   preview(mode: AgentPreview, frame?: number): AgentImage | Promise<AgentImage>

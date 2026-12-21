@@ -58,7 +58,7 @@ for (const runtime of ['node', 'bun']) {
   }, 12_000)
 
   test(runtime + ' CLI discovery and eval accept a document from stdin', () => {
-    expect(run(runtime, ['spec', 'hex'])).toMatchObject([{kind: 'hex', out: ['svg', 'json']}])
+    expect(run(runtime, ['spec', 'hex'])).toMatchObject([{kind: 'hex', out: ['svg', 'json', 'csv']}])
     const args = {kind: 'hex', scene: {maxCost: 1}}
     expect(run(runtime, ['eval'], JSON.stringify(args))).toMatchObject([{ok: true, rev: 1, summary: {visited: 7}}])
     expect(run(runtime, ['eval', '-'], JSON.stringify({op: 'eval', ...args}))).toMatchObject([{ok: true, rev: 1}])

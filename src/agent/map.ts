@@ -1,5 +1,5 @@
 import {agentProfile} from './profile'
-import {geoPath} from 'd3-geo'
+import {geoPath, type GeoPermissibleObjects} from 'd3-geo'
 import {createProjection, fitZoom, visiblePointProjector} from '../core/projection'
 import {coreProjectionIds} from '../core/projectionIds'
 import {DEG} from '../core/angles'
@@ -11,9 +11,10 @@ import {pointLabelCandidates} from '../labels/candidates'
 import {layoutLabels, type LabelRequest} from '../labels/layout'
 import {estimateTextWidth} from '../labels/measure'
 import {viewExtent} from '../view/extent'
+import type {VectorLayer} from '../production/vector'
 import {AgentFault, fields, record, type Prepare} from './contracts'
 
-const files = /* @__PURE__ */ Object.freeze({svg: 'map.svg', geojson: 'features.geojson'})
+import {mapFiles as files} from './formats'
 const maxVertices = 20_000
 const worldGrid = graticule({step: [30, 30], precision: 3})
 const limits = {points: 512, lines: 256, text: 256, id: 128}
@@ -50,6 +51,7 @@ const escape = (value: string) => value.replace(/[&<>"'\t\n\r]/g, match => entit
 
 interface MapPoint {id: string; at: LonLat; label?: string}
 interface MapLine {id: string; points: LonLat[]}
+interface MapLabel {id: string; text: string; x: number; y: number}
 
 // Only session-owned, validated arrays survive edit(). A fresh caller's arrays
 // are cloned at the session boundary, even if it submits the same object twice.
@@ -136,33 +138,70 @@ export const prepareMap: Prepare = (input, previous) => {
     const pixel = project(point.at)
     return pixel ? [{point, pixel}] : []
   })
+  let graticuleGeometry: GeoJSON.FeatureCollection | undefined
+  const gridGeometry = () => graticuleGeometry ??= {type: 'FeatureCollection', features: gridFor(projection, viewport, zoom)}
+  let placedLabels: MapLabel[] | undefined
+  function labels(): MapLabel[] {
+    if (placedLabels) return placedLabels
+    const requests: LabelRequest<MapPoint>[] = []
+    for (const {point, pixel: [x, y]} of visible) {
+      if (!point.label) continue
+      const labelWidth = estimateTextWidth(point.label, 12) + 6, labelHeight = 16
+      requests.push({width: labelWidth, height: labelHeight, data: point, candidates: pointLabelCandidates(x, y, labelWidth, labelHeight)})
+    }
+    return placedLabels = layoutLabels(requests, viewport).map(({x, y, request}) =>
+      ({x, y, id: request.data!.id, text: request.data!.label!}))
+  }
   let svg: string | undefined
   function draw(): string {
     if (svg !== undefined) return svg
     const path = geoPath(projection).digits(profile.map.decimals)
     const outline = path({type: 'Sphere'}) ?? ''
-    const grid = path({type: 'FeatureCollection', features: gridFor(projection, viewport, zoom)}) ?? ''
+    const grid = path(gridGeometry()) ?? ''
     const routes = lines.map(line => {
       const geometry = path({type: 'LineString', coordinates: line.points})
       return geometry ? `<path data-id="${escape(line.id)}" d="${geometry}"/>` : ''
     }).join('')
-    const circles = [], requests: LabelRequest<MapPoint>[] = []
-    for (const {point, pixel: [x, y]} of visible) {
-      circles.push(`<circle data-id="${escape(point.id)}" cx="${x}" cy="${y}" r="3.5"><title>${escape(point.label || point.id)}</title></circle>`)
-      if (!point.label) continue
-      const labelWidth = estimateTextWidth(point.label, 12) + 6, labelHeight = 16
-      requests.push({width: labelWidth, height: labelHeight, data: point, candidates: pointLabelCandidates(x, y, labelWidth, labelHeight)})
-    }
-    const labels = layoutLabels(requests, viewport).map(({x, y, request}) =>
-      `<text x="${x}" y="${y}" data-for="${escape(request.data!.id)}">${escape(request.data!.label!)}</text>`).join('')
+    const circles = visible.map(({point, pixel: [x, y]}) =>
+      `<circle data-id="${escape(point.id)}" cx="${x}" cy="${y}" r="3.5"><title>${escape(point.label || point.id)}</title></circle>`)
+    const text = labels().map(({x, y, id, text}) =>
+      `<text x="${x}" y="${y}" data-for="${escape(id)}">${escape(text)}</text>`).join('')
     svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">` +
       '<title>Orbcraft map</title><rect width="100%" height="100%" fill="#f1f5f9"/>' +
       `<path d="${outline}" fill="#fff" stroke="#94a3b8"/><path d="${grid}" fill="none" stroke="#cbd5e1" stroke-width="0.8"/>` +
       `<g fill="none" stroke="#1d4ed8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${routes}</g>` +
       `<g fill="#b45309" stroke="#fff" stroke-width="1.25">${circles.join('')}</g>` +
       '<g fill="#0f172a" stroke="#fff" stroke-width="3" paint-order="stroke" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-size="12">' +
-      `${labels}</g></svg>`
+      `${text}</g></svg>`
     return svg
+  }
+
+  async function drawPdf() {
+    const [{vectorPdf}, {PathRecorder}, {deflateSync}] = await Promise.all([
+      import('../production/pdf'), import('../production/vector'), import('node:zlib'),
+    ])
+    const recorder = new PathRecorder()
+    const path = geoPath(projection, recorder)
+    const projected = (geometry: GeoPermissibleObjects) => {
+      path(geometry)
+      return {d: recorder.take()}
+    }
+    const layers: VectorLayer[] = [
+      {kind: 'paths', id: 'outline', style: {fill: '#ffffff', stroke: '#94a3b8'}, items: [projected({type: 'Sphere'})]},
+      {kind: 'paths', id: 'grid', style: {stroke: '#cbd5e1', strokeWidth: .8}, items: [projected(gridGeometry())]},
+      {kind: 'paths', id: 'routes', style: {stroke: '#1d4ed8', strokeWidth: 1.75, lineCap: 'round', lineJoin: 'round'},
+        items: lines.map(line => projected({type: 'LineString', coordinates: line.points}))},
+      {kind: 'paths', id: 'points', style: {fill: '#b45309', stroke: '#ffffff', strokeWidth: 1.25},
+        items: visible.map(({pixel: [x, y]}) => {
+          recorder.arc(x, y, 3.5, 0, 2 * Math.PI)
+          recorder.closePath()
+          return {d: recorder.take()}
+        })},
+      {kind: 'labels', id: 'labels', style: {fontSize: 12, fill: '#0f172a', halo: '#ffffff', haloWidth: 3},
+        // SVG positions are centered vertically. PDF text positions are baselines.
+        items: labels().map(label => ({...label, y: label.y + 12 * .35, anchor: 'middle'}))},
+    ]
+    return vectorPdf({...viewport, title: 'Orbcraft map', background: '#f1f5f9', layers}, {deflate: deflateSync})
   }
   return {
     kind: 'map', cache, scene: {profile:profile.mode,projection: projectionId, longitude, latitude, ...(input.zoom === undefined ? {} : {zoom}), ...viewport, points, lines},
@@ -178,7 +217,13 @@ export const prepareMap: Prepare = (input, previous) => {
     async write(format, path) {
       const {writeFile} = await import('node:fs/promises')
       if (format === 'svg') return writeFile(path, draw(), {flag: 'wx'})
-      if (format !== 'geojson') throw new AgentFault('invalid_input', 'map export supports svg and geojson')
+      if (format === 'pdf' || format === 'png') {
+        const {bytes, ...metadata} = await drawPdf()
+        const output = format === 'pdf' ? bytes : await (await import('./mapRaster')).rasterMap(bytes,width,height)
+        await writeFile(path, output, {flag:'wx'})
+        return metadata
+      }
+      if (format !== 'geojson') throw new AgentFault('invalid_input', 'map export supports svg, geojson, png and pdf')
       // The SVG follows short arcs. Plain lon/lat consumers need samples and explicit seam cuts.
       // Bound extra samples even when the input consists of thousands of half-world legs.
       let length = 0

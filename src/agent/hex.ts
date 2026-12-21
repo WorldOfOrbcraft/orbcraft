@@ -1,4 +1,5 @@
 import {hexLattice, hexReach, type Hex, type HexOptions} from '../content/hex'
+import {hexFiles} from './formats'
 import {AgentFault, fields, record, type AgentData, type Prepare} from './contracts'
 
 const fail = (message: string): never => {throw new AgentFault('invalid_input', message)}
@@ -76,14 +77,15 @@ export const prepareHex: Prepare = (input) => {
     return svgCache = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${top} ${width} ${height}" role="img" aria-label="Hex reachability">` +
       `<rect x="${left}" y="${top}" width="${width}" height="${height}" fill="white"/>${cells}${obstacles}</svg>`
   }
-  return {kind:'hex', scene, summary, files:{svg:'reach.svg', json:'reach.json'}, probe,
+  return {kind:'hex', scene, summary, files:hexFiles, probe,
     preview(mode) {
       if (mode !== 'single') throw new AgentFault('invalid_input', 'Hex supports single preview only')
       return {mimeType:'image/svg+xml', data:Buffer.from(svg()).toString('base64')}
     },
     async write(format, path) {
-      if (format !== 'svg' && format !== 'json') throw new AgentFault('invalid_input', 'Unsupported hex format')
-      const data = format === 'svg' ? svg() : JSON.stringify({scene:makeScene(), summary,
+      if (format !== 'svg' && format !== 'json' && format !== 'csv') throw new AgentFault('invalid_input', 'Unsupported hex format')
+      const data = format === 'svg' ? svg() : format === 'csv' ?
+        'gx,gy,cost\n' + reach.cells.map(h => [h.gx, h.gy, h.cost].join(',')).join('\n') + '\n' : JSON.stringify({scene:makeScene(), summary,
         cells:reach.cells.map(h => ({at:pair(h), cost:h.cost}))}, null, 2)
       await (await import('node:fs/promises')).writeFile(path, data, {flag: 'wx'})
     }}

@@ -17,3 +17,35 @@ export const mediaLimits = {
   sizeMm: {type:'number', minimum:1, maximum:2000, description:'Print STL longest dimension. Defaults to 100 mm.'},
   diameterM: {type:'number', minimum:0.01, maximum:10000, description:'Unity or Unreal longest dimension. Defaults to 2 m.'},
 } as const
+
+export const systemFiles = /* @__PURE__ */ Object.freeze({
+  png: 'system.png', storyboard: 'storyboard.png', mp4: 'system.mp4', webm: 'system.webm',
+  glb: 'system.glb', animated: 'system-animated.glb', wav: 'motion.wav',
+  html: 'system.html', gif: 'system.gif', apng: 'system.apng', soundtrack: 'system-sound.mp4',
+  json: 'system.json', csv: 'trajectory.csv',
+})
+
+export const mapFiles = /* @__PURE__ */ Object.freeze({svg:'map.svg', geojson:'features.geojson', pdf:'map.pdf', png:'map.png'})
+export const hexFiles = /* @__PURE__ */ Object.freeze({svg:'reach.svg',json:'reach.json',csv:'reach.csv'})
+
+const mime: Record<string,string> = {
+  png:'image/png',svg:'image/svg+xml',gif:'image/gif',apng:'image/apng',
+  glb:'model/gltf-binary',obj:'model/obj',stl:'model/stl',unitypackage:'application/gzip',
+  mp4:'video/mp4',webm:'video/webm',wav:'audio/wav',html:'text/html',
+  csv:'text/csv',geojson:'application/geo+json',json:'application/json',pdf:'application/pdf',
+}
+export function mediaType(file:string) {
+  return mime[file.slice(file.lastIndexOf('.')+1)] ?? 'application/octet-stream'
+}
+
+/** Generated from the same filenames as the writers. No codecs are loaded by discovery. */
+export function mediaCatalog() {
+  const sources={planet:planetFiles,system:systemFiles,map:mapFiles,hex:hexFiles}
+  return Object.fromEntries(Object.entries(sources).map(([kind,files])=>[kind,
+    Object.entries(files).map(([format,file])=>({
+      format,file,mimeType:mediaType(file),
+      requires:kind==='map' && format==='png' ? ['pdftoppm'] :
+        ['mp4','webm','soundtrack','gif','apng'].includes(format) ? ['ffmpeg'] : [],
+    })),
+  ]))
+}

@@ -55,7 +55,7 @@ test('exports use only supplied paths and retain original unprojected geometry',
   point.at[0] = 5
   line.points[1][0] = 5
   try {
-    expect(map.files).toEqual({svg: 'map.svg', geojson: 'features.geojson'})
+    expect(map.files).toEqual({svg: 'map.svg', geojson: 'features.geojson', pdf: 'map.pdf', png: 'map.png'})
     const svg = join(folder, 'preview.svg'), geojson = join(folder, 'picked.geojson')
     await map.write('svg', svg)
     await map.write('geojson', geojson)
@@ -72,7 +72,7 @@ test('exports use only supplied paths and retain original unprojected geometry',
     expect(west[0][0]).toBe(-180)
     expect(map.scene.lines).toEqual([{id: 'cross', points: [[179.12, 0], [-179.34, 5]]}])
     await expect(map.write('svg', svg)).rejects.toHaveProperty('code', 'EEXIST')
-    await expect(map.write('png', join(folder, 'malformed.png'))).rejects.toHaveProperty('code', 'invalid_input')
+    await expect(map.write('unknown', join(folder, 'malformed.png'))).rejects.toHaveProperty('code', 'invalid_input')
     expect((await readdir(folder)).sort()).toEqual(['picked.geojson', 'preview.svg'])
   } finally {
     await rm(folder, {recursive: true, force: true})
