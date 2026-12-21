@@ -1,7 +1,7 @@
 // Putniņš P6′ alone: the entry `@dajiaohuang/orbcraft/projections/putnins-p6p`. Since 0.49 (docs/guides/projection-tools.md).
 // PROJ putp6p (putp6.cpp).
 import {geoProjection} from 'd3-geo'
-import {putnins6Raw} from '../separable'
+import {putnins6Raw} from '../putnins6'
 import type {ProjectionDefinition, UnitBounds} from '../../core/projection'
 import {registerEntry} from '../../core/projectionRegistry'
 import type {ProjectionFrame} from '../../core/frames'
