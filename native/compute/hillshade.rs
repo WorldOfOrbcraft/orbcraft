@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::f64::consts::PI;
 mod light;
-use light::hillshade;
+use light::{hillshade, slope};
 
 #[derive(Default)]
 struct Buffers {
@@ -82,17 +82,11 @@ pub extern "C" fn hillshade_grid(
                 let east_x = if x + 1 < w { Some(x + 1) } else if wrap { Some(east_of_last) } else { None };
                 let left = west_x.and_then(|k| at(row + k));
                 let right = east_x.and_then(|k| at(row + k));
-                let slope = |low: Option<f64>, high: Option<f64>, run: f64| match (low, high) {
-                    (Some(a), Some(c)) => (c - a) / (2. * run),
-                    (Some(a), None) => (height - a) / run,
-                    (None, Some(c)) => (c - height) / run,
-                    (None, None) => 0.,
-                };
                 let shade = if gradient {
                     let up = if y > 0 { at(i - w) } else { None };
                     let down = if y + 1 < h { at(i + w) } else { None };
-                    let mut se = slope(left, right, dx);
-                    let mut sn = slope(down, up, dy);
+                    let mut se = slope(height, left, right, dx);
+                    let mut sn = slope(height, down, up, dy);
                     if exaggeration != 1. {
                         se *= exaggeration;
                         sn *= exaggeration;

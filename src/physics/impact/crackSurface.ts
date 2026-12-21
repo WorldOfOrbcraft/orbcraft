@@ -5,6 +5,7 @@
  * mesh and not a validated planetary fracture model. The checkpoint is never mutated; every result
  * owns its data. Indices named `link` refer to ImpactCheckpoint.links, `grain` to ImpactCheckpoint.grains.
  * Orientation frame is the checkpoint frame: +z is "up", azimuth runs from +x towards +y. */
+import {symmetricAxes} from './symmetricAxes'
 import type {ImpactCheckpoint,ImpactVector} from './offline'
 import {bondedFragments,type BondedFragment} from './remnants'
 
@@ -58,27 +59,9 @@ function check(cp:ImpactCheckpoint){
 }
 /** Symmetric 3x3 eigen-decomposition by Jacobi rotations. Values ascending, axes[i] belongs to values[i]. */
 function eigenSym(m:readonly number[][]){
-  const a=m.map(r=>[...r]),v=[[1,0,0],[0,1,0],[0,0,1]]
+  const a=m.map(r=>[...r])
   const total=a[0][0]**2+a[1][1]**2+a[2][2]**2+2*(a[0][1]**2+a[0][2]**2+a[1][2]**2)
-  for(let sweep=0;sweep<60;sweep++){
-    if(a[0][1]**2+a[0][2]**2+a[1][2]**2<=1e-30*total)break
-    for(const [p,q] of [[0,1],[0,2],[1,2]]){
-      if(!a[p][q])continue
-      const theta=(a[q][q]-a[p][p])/(2*a[p][q])
-      const t=(theta<0?-1:1)/(Math.abs(theta)+Math.sqrt(theta*theta+1))
-      const c=1/Math.sqrt(t*t+1),s=t*c,app=a[p][p],aqq=a[q][q],apq=a[p][q]
-      a[p][p]=app-t*apq;a[q][q]=aqq+t*apq;a[p][q]=a[q][p]=0
-      const r=3-p-q,arp=a[r][p],arq=a[r][q]
-      a[r][p]=a[p][r]=c*arp-s*arq
-      a[r][q]=a[q][r]=s*arp+c*arq
-      for(let k=0;k<3;k++){
-        const vp=v[k][p],vq=v[k][q]
-        v[k][p]=c*vp-s*vq;v[k][q]=s*vp+c*vq
-      }
-    }
-  }
-  const order=[0,1,2].sort((i,j)=>a[i][i]-a[j][j])
-  return {values:order.map(i=>a[i][i]) as V,axes:order.map(i=>axial([v[0][i],v[1][i],v[2][i]])) as [V,V,V]}
+  return symmetricAxes(a,total,axial)
 }
 function orientationTensor(items:readonly {normal:V,weight:number}[]){
   const t=[[0,0,0],[0,0,0],[0,0,0]]

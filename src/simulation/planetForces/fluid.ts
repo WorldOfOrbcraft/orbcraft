@@ -178,6 +178,7 @@ export function createFluidLayer(g: ForceGrid, settings: FluidSettings): FluidLa
   }
 
   /** Coriolis face masses of the current state: cosine x depth over the crest, 0 on dry faces and on row 0. */
+  // <wave-kernel>
   function faceMasses(bed: Float32Array) {
     for (let y = 0; y < H; y++) {
       const row = y * W, k = stride[y], mc = meanCos[y], fc = faceCos[y]
@@ -290,6 +291,7 @@ export function createFluidLayer(g: ForceGrid, settings: FluidSettings): FluidLa
     dtMax = speed > 0 ? CFL / (speed * invSpan) : Infinity
     return umax
   }
+  // </wave-kernel>
 
   const layer: FluidLayer = {
     h, u, v, live: false, rest,

@@ -54,6 +54,7 @@ export function createSeismicField(g: ForceGrid, speedMs: number, q: number, bac
   let rows: Float64Array | null = null, queue = new Float64Array(0)
   const result: SeismicResult = {peak: 0, fired: 0, clock: 0}
 
+  // <wave-kernel>
   function substep(dt: number) {
     const keep = 1 - Math.min(1, 2 * gamma * dt)
     let peak = 0
@@ -77,6 +78,7 @@ export function createSeismicField(g: ForceGrid, speedMs: number, q: number, bac
     }
     return peak
   }
+  // </wave-kernel>
 
   /** The substeps in the kernel; false when it is unavailable (nothing touched). */
   function stepNative(n: number, dt: number) {

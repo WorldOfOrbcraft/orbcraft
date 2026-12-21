@@ -6,6 +6,7 @@
 // spatial geometric momentum sources (α/2) T^{μν} ∂_j g_{μν}, and time-dependent metric work
 // −(α/2) T^{μν} ∂_t g_{μν}.
 
+import {bindFluidGrid, NV, NG, METRIC_STRIDE} from './fluidGrid3D'
 import {sqrtGamma3D} from './kerrFluidMetric'
 import {
   covariantForceToEvolvedSource,
@@ -43,22 +44,10 @@ import {
   type DynamicMetricSample,
 } from './dynamicMetricTypes'
 
-const NV = 8
 const NQ = 5
-const NG = 2
-const METRIC_STRIDE = 11 // alpha, beta1..3, g11..g33, sqrtGamma
 const DERIV_STRIDE = 40 // dAlpha(3) + dBeta(9) + dGamma(18) + dtAlpha(1) + dtBeta(3) + dtG(6)
 
 const makeArrays = (count: number, len: number) => Array.from({length: count}, () => new Float64Array(len))
-
-function slopeOf(mode: 'constant' | 'minmod' | 'mc', vm: number, v0: number, vp: number): number {
-  if (mode === 'constant') return 0
-  const dl = v0 - vm, dr = vp - v0
-  if (dl * dr <= 0) return 0
-  if (mode === 'minmod') return Math.abs(dl) < Math.abs(dr) ? dl : dr
-  const m = Math.min(2 * Math.abs(dl), 2 * Math.abs(dr), 0.5 * Math.abs(dl + dr))
-  return dl > 0 ? m : -m
-}
 
 function writeMetric(dst: Float64Array, base: number, g: Readonly<DynamicMetricSample>, sg: number): void {
   dst[base] = g.alpha
@@ -198,6 +187,7 @@ export class DynamicMetricGrmhd3D {
   private readonly n1: number
   private readonly n2: number
   private readonly n3: number
+  private readonly gridOps: ReturnType<typeof bindFluidGrid>
   private readonly nx1: number
   private readonly nx2: number
   private readonly nx3: number
@@ -422,6 +412,23 @@ export class DynamicMetricGrmhd3D {
     this.emf1 = new Float64Array(this.totalCells)
     this.emf2 = new Float64Array(this.totalCells)
     this.emf3 = new Float64Array(this.totalCells)
+    this.gridOps = bindFluidGrid({
+      Q: this.Q, dV: this.dV, divergenceControl: this.divergenceControl,
+      Phi1: this.Phi1, Phi2: this.Phi2, Phi3: this.Phi3,
+      n1: this.n1, n2: this.n2, n3: this.n3,
+      nx1: this.nx1, nx2: this.nx2, nx3: this.nx3,
+      totalCells: this.totalCells, P: this.P, bcs: this.bcs,
+      reconstruction: this.reconstruction, riemann: this.riemann, dx: this.dx,
+      cellMet: this.cellMet, f1Met: this.f1Met, f2Met: this.f2Met,
+      f3Met: this.f3Met, x1c: this.x1c, x2c: this.x2c,
+      x3c: this.x3c, x1f: this.x1f, x2f: this.x2f,
+      x3f: this.x3f, vc1: this.vc1, vc2: this.vc2,
+      vc3: this.vc3, f1Flux: this.f1Flux, f2Flux: this.f2Flux,
+      f3Flux: this.f3Flux, f1SL: this.f1SL, f2SL: this.f2SL,
+      f3SL: this.f3SL, f1SR: this.f1SR, f2SR: this.f2SR,
+      f3SR: this.f3SR, emf1: this.emf1, emf2: this.emf2,
+      emf3: this.emf3, stageBoundary: this.stageBoundary,
+    })
   }
 
   private idx(i: number, j: number, k: number): number { return (i * this.nx2 + j) * this.nx3 + k }
@@ -602,7 +609,7 @@ export class DynamicMetricGrmhd3D {
           }
         }
       }
-      this.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
+      this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
       this.repackFluidFromPrimitives(fn)
     }
 
@@ -686,7 +693,7 @@ export class DynamicMetricGrmhd3D {
       }
     }
 
-    this.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
+    this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
     const w = this.work[0]!, g = this.gScratch[0]!, u = this.pk
     for (let i = NG; i < NG + n1; i++) {
       for (let j = NG; j < NG + n2; j++) {
@@ -717,20 +724,7 @@ export class DynamicMetricGrmhd3D {
     this.boundaryNet.fill(0); this.geomSourceIntegral.fill(0); this.extSourceIntegral.fill(0)
     this.metricWorkIntegral = 0; this.floorChange.fill(0)
     this.floorCells = 0; this.recoveryFailures = 0; this.maxIterations = 0
-    this.initialTotals = this.totalsArray()
-  }
-
-  private syncCellBFromFaces(phi1: Float64Array, phi2: Float64Array, phi3: Float64Array, q: Float64Array[]): void {
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          const c = this.idx(i, j, k)
-          q[5]![c] = 0.5 * (phi1[this.f1Idx(i, j, k)]! + phi1[this.f1Idx(i + 1, j, k)]!)
-          q[6]![c] = 0.5 * (phi2[this.f2Idx(i, j, k)]! + phi2[this.f2Idx(i, j + 1, k)]!)
-          q[7]![c] = 0.5 * (phi3[this.f3Idx(i, j, k)]! + phi3[this.f3Idx(i, j, k + 1)]!)
-        }
-      }
-    }
+    this.initialTotals = this.gridOps.totalsArray()
   }
 
   primitive(i: number, j: number, k: number): KerrFluidPrimitive {
@@ -754,48 +748,7 @@ export class DynamicMetricGrmhd3D {
 
   /** Copy of one interior scalar field in row-major order `(i * n2 + j) * n3 + k`. */
   field(name: KerrFluidFieldName): Float64Array {
-    const names: KerrFluidFieldName[] = ['rho', 'p', 'v1', 'v2', 'v3', 'b1', 'b2', 'b3']
-    const src = this.P[names.indexOf(name)]!
-    const out = new Float64Array(this.n1 * this.n2 * this.n3)
-    let p = 0
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          out[p++] = src[this.idx(i, j, k)]!
-        }
-      }
-    }
-    return out
-  }
-
-  private totalsArray(): Float64Array {
-    const t = new Float64Array(NV)
-    for (let m = 0; m < NV; m++) {
-      const qm = this.Q[m]!
-      let sum = 0
-      for (let i = NG; i < NG + this.n1; i++) {
-        for (let j = NG; j < NG + this.n2; j++) {
-          for (let k = NG; k < NG + this.n3; k++) {
-            sum += qm[this.idx(i, j, k)]!
-          }
-        }
-      }
-      t[m] = sum * this.dV
-    }
-    return t
-  }
-
-  private l1Norm(m: number): number {
-    const qm = this.Q[m]!
-    let sum = 0
-    for (let i = NG; i < NG + this.n1; i++) {
-      for (let j = NG; j < NG + this.n2; j++) {
-        for (let k = NG; k < NG + this.n3; k++) {
-          sum += Math.abs(qm[this.idx(i, j, k)]!)
-        }
-      }
-    }
-    return sum * this.dV
+    return this.gridOps.field(name)
   }
 
   private recoverAll(q: Float64Array[], commit: boolean): void {
@@ -853,355 +806,6 @@ export class DynamicMetricGrmhd3D {
     }
   }
 
-  private fillGhostFaces(phi1: Float64Array, phi2: Float64Array, phi3: Float64Array): void {
-    const {n1, n2, n3, nx1, nx2, nx3} = this
-    const [b1, b2, b3] = this.bcs
-
-    for (let j = NG; j < NG + n2; j++) {
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const iLo = m, iHi = NG + n1 + 1 + m
-          if (b1.low.kind === 'periodic') {
-            phi1[this.f1Idx(iLo, j, k)] = phi1[this.f1Idx(iLo + n1, j, k)]!
-            phi1[this.f1Idx(iHi, j, k)] = phi1[this.f1Idx(iHi - n1, j, k)]!
-          } else {
-            if (b1.low.kind === 'fixed') {
-              const s = b1.low.state(this.x1f[iLo]!, this.x2c[j]!, this.x3c[k]!)
-              phi1[this.f1Idx(iLo, j, k)] = s.b1 !== undefined ? this.f1Met[this.f1Idx(NG, j, k) * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(NG, j, k)]!
-            } else {
-              phi1[this.f1Idx(iLo, j, k)] = b1.low.kind === 'reflecting' ? -phi1[this.f1Idx(2 * NG - iLo, j, k)]! : phi1[this.f1Idx(NG, j, k)]!
-            }
-            if (b1.high.kind === 'fixed') {
-              const s = b1.high.state(this.x1f[iHi]!, this.x2c[j]!, this.x3c[k]!)
-              phi1[this.f1Idx(iHi, j, k)] = s.b1 !== undefined ? this.f1Met[this.f1Idx(NG + n1, j, k) * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(NG + n1, j, k)]!
-            } else {
-              phi1[this.f1Idx(iHi, j, k)] = b1.high.kind === 'reflecting' ? -phi1[this.f1Idx(2 * (NG + n1) - iHi, j, k)]! : phi1[this.f1Idx(NG + n1, j, k)]!
-            }
-          }
-        }
-      }
-    }
-    for (let i = NG; i < NG + n1; i++) {
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const jLo = m, jHi = NG + n2 + 1 + m
-          if (b2.low.kind === 'periodic') {
-            phi2[this.f2Idx(i, jLo, k)] = phi2[this.f2Idx(i, jLo + n2, k)]!
-            phi2[this.f2Idx(i, jHi, k)] = phi2[this.f2Idx(i, jHi - n2, k)]!
-          } else {
-            if (b2.low.kind === 'fixed') {
-              const s = b2.low.state(this.x1c[i]!, this.x2f[jLo]!, this.x3c[k]!)
-              phi2[this.f2Idx(i, jLo, k)] = s.b2 !== undefined ? this.f2Met[this.f2Idx(i, NG, k) * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(i, NG, k)]!
-            } else {
-              phi2[this.f2Idx(i, jLo, k)] = b2.low.kind === 'reflecting' ? -phi2[this.f2Idx(i, 2 * NG - jLo, k)]! : phi2[this.f2Idx(i, NG, k)]!
-            }
-            if (b2.high.kind === 'fixed') {
-              const s = b2.high.state(this.x1c[i]!, this.x2f[jHi]!, this.x3c[k]!)
-              phi2[this.f2Idx(i, jHi, k)] = s.b2 !== undefined ? this.f2Met[this.f2Idx(i, NG + n2, k) * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(i, NG + n2, k)]!
-            } else {
-              phi2[this.f2Idx(i, jHi, k)] = b2.high.kind === 'reflecting' ? -phi2[this.f2Idx(i, 2 * (NG + n2) - jHi, k)]! : phi2[this.f2Idx(i, NG + n2, k)]!
-            }
-          }
-        }
-      }
-    }
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let m = 0; m < NG; m++) {
-          const kLo = m, kHi = NG + n3 + 1 + m
-          if (b3.low.kind === 'periodic') {
-            phi3[this.f3Idx(i, j, kLo)] = phi3[this.f3Idx(i, j, kLo + n3)]!
-            phi3[this.f3Idx(i, j, kHi)] = phi3[this.f3Idx(i, j, kHi - n3)]!
-          } else {
-            if (b3.low.kind === 'fixed') {
-              const s = b3.low.state(this.x1c[i]!, this.x2c[j]!, this.x3f[kLo]!)
-              phi3[this.f3Idx(i, j, kLo)] = s.b3 !== undefined ? this.f3Met[this.f3Idx(i, j, NG) * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(i, j, NG)]!
-            } else {
-              phi3[this.f3Idx(i, j, kLo)] = b3.low.kind === 'reflecting' ? -phi3[this.f3Idx(i, j, 2 * NG - kLo)]! : phi3[this.f3Idx(i, j, NG)]!
-            }
-            if (b3.high.kind === 'fixed') {
-              const s = b3.high.state(this.x1c[i]!, this.x2c[j]!, this.x3f[kHi]!)
-              phi3[this.f3Idx(i, j, kHi)] = s.b3 !== undefined ? this.f3Met[this.f3Idx(i, j, NG + n3) * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(i, j, NG + n3)]!
-            } else {
-              phi3[this.f3Idx(i, j, kHi)] = b3.high.kind === 'reflecting' ? -phi3[this.f3Idx(i, j, 2 * (NG + n3) - kHi)]! : phi3[this.f3Idx(i, j, NG + n3)]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let i = 0; i <= nx1; i++) {
-      const in1 = i >= NG && i <= NG + n1
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const jLo = m, jHi = NG + n2 + m
-          if (b2.low.kind === 'periodic') {
-            phi1[this.f1Idx(i, jLo, k)] = phi1[this.f1Idx(i, jLo + n2, k)]!
-            phi1[this.f1Idx(i, jHi, k)] = phi1[this.f1Idx(i, jHi - n2, k)]!
-          } else {
-            if (in1 && b2.low.kind === 'fixed') {
-              const s = b2.low.state(this.x1f[i]!, this.x2c[jLo]!, this.x3c[k]!)
-              const f = this.f1Idx(i, jLo, k)
-              phi1[f] = s.b1 !== undefined ? this.f1Met[f * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(i, NG, k)]!
-            } else {
-              phi1[this.f1Idx(i, jLo, k)] = phi1[this.f1Idx(i, NG, k)]!
-            }
-            if (in1 && b2.high.kind === 'fixed') {
-              const s = b2.high.state(this.x1f[i]!, this.x2c[jHi]!, this.x3c[k]!)
-              const f = this.f1Idx(i, jHi, k)
-              phi1[f] = s.b1 !== undefined ? this.f1Met[f * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(i, NG + n2 - 1, k)]!
-            } else {
-              phi1[this.f1Idx(i, jHi, k)] = phi1[this.f1Idx(i, NG + n2 - 1, k)]!
-            }
-          }
-        }
-      }
-      for (let j = 0; j < nx2; j++) {
-        for (let m = 0; m < NG; m++) {
-          const kLo = m, kHi = NG + n3 + m
-          if (b3.low.kind === 'periodic') {
-            phi1[this.f1Idx(i, j, kLo)] = phi1[this.f1Idx(i, j, kLo + n3)]!
-            phi1[this.f1Idx(i, j, kHi)] = phi1[this.f1Idx(i, j, kHi - n3)]!
-          } else {
-            if (in1 && b3.low.kind === 'fixed') {
-              const s = b3.low.state(this.x1f[i]!, this.x2c[j]!, this.x3c[kLo]!)
-              const f = this.f1Idx(i, j, kLo)
-              phi1[f] = s.b1 !== undefined ? this.f1Met[f * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(i, j, NG)]!
-            } else {
-              phi1[this.f1Idx(i, j, kLo)] = phi1[this.f1Idx(i, j, NG)]!
-            }
-            if (in1 && b3.high.kind === 'fixed') {
-              const s = b3.high.state(this.x1f[i]!, this.x2c[j]!, this.x3c[kHi]!)
-              const f = this.f1Idx(i, j, kHi)
-              phi1[f] = s.b1 !== undefined ? this.f1Met[f * METRIC_STRIDE + 10]! * s.b1 : phi1[this.f1Idx(i, j, NG + n3 - 1)]!
-            } else {
-              phi1[this.f1Idx(i, j, kHi)] = phi1[this.f1Idx(i, j, NG + n3 - 1)]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let j = 0; j <= nx2; j++) {
-      const in2 = j >= NG && j <= NG + n2
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const iLo = m, iHi = NG + n1 + m
-          if (b1.low.kind === 'periodic') {
-            phi2[this.f2Idx(iLo, j, k)] = phi2[this.f2Idx(iLo + n1, j, k)]!
-            phi2[this.f2Idx(iHi, j, k)] = phi2[this.f2Idx(iHi - n1, j, k)]!
-          } else {
-            if (in2 && b1.low.kind === 'fixed') {
-              const s = b1.low.state(this.x1c[iLo]!, this.x2f[j]!, this.x3c[k]!)
-              const f = this.f2Idx(iLo, j, k)
-              phi2[f] = s.b2 !== undefined ? this.f2Met[f * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(NG, j, k)]!
-            } else {
-              phi2[this.f2Idx(iLo, j, k)] = phi2[this.f2Idx(NG, j, k)]!
-            }
-            if (in2 && b1.high.kind === 'fixed') {
-              const s = b1.high.state(this.x1c[iHi]!, this.x2f[j]!, this.x3c[k]!)
-              const f = this.f2Idx(iHi, j, k)
-              phi2[f] = s.b2 !== undefined ? this.f2Met[f * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(NG + n1 - 1, j, k)]!
-            } else {
-              phi2[this.f2Idx(iHi, j, k)] = phi2[this.f2Idx(NG + n1 - 1, j, k)]!
-            }
-          }
-        }
-      }
-      for (let i = 0; i < nx1; i++) {
-        for (let m = 0; m < NG; m++) {
-          const kLo = m, kHi = NG + n3 + m
-          if (b3.low.kind === 'periodic') {
-            phi2[this.f2Idx(i, j, kLo)] = phi2[this.f2Idx(i, j, kLo + n3)]!
-            phi2[this.f2Idx(i, j, kHi)] = phi2[this.f2Idx(i, j, kHi - n3)]!
-          } else {
-            if (in2 && b3.low.kind === 'fixed') {
-              const s = b3.low.state(this.x1c[i]!, this.x2f[j]!, this.x3c[kLo]!)
-              const f = this.f2Idx(i, j, kLo)
-              phi2[f] = s.b2 !== undefined ? this.f2Met[f * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(i, j, NG)]!
-            } else {
-              phi2[this.f2Idx(i, j, kLo)] = phi2[this.f2Idx(i, j, NG)]!
-            }
-            if (in2 && b3.high.kind === 'fixed') {
-              const s = b3.high.state(this.x1c[i]!, this.x2f[j]!, this.x3c[kHi]!)
-              const f = this.f2Idx(i, j, kHi)
-              phi2[f] = s.b2 !== undefined ? this.f2Met[f * METRIC_STRIDE + 10]! * s.b2 : phi2[this.f2Idx(i, j, NG + n3 - 1)]!
-            } else {
-              phi2[this.f2Idx(i, j, kHi)] = phi2[this.f2Idx(i, j, NG + n3 - 1)]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let k = 0; k <= nx3; k++) {
-      const in3 = k >= NG && k <= NG + n3
-      for (let j = NG; j < NG + n2; j++) {
-        for (let m = 0; m < NG; m++) {
-          const iLo = m, iHi = NG + n1 + m
-          if (b1.low.kind === 'periodic') {
-            phi3[this.f3Idx(iLo, j, k)] = phi3[this.f3Idx(iLo + n1, j, k)]!
-            phi3[this.f3Idx(iHi, j, k)] = phi3[this.f3Idx(iHi - n1, j, k)]!
-          } else {
-            if (in3 && b1.low.kind === 'fixed') {
-              const s = b1.low.state(this.x1c[iLo]!, this.x2c[j]!, this.x3f[k]!)
-              const f = this.f3Idx(iLo, j, k)
-              phi3[f] = s.b3 !== undefined ? this.f3Met[f * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(NG, j, k)]!
-            } else {
-              phi3[this.f3Idx(iLo, j, k)] = phi3[this.f3Idx(NG, j, k)]!
-            }
-            if (in3 && b1.high.kind === 'fixed') {
-              const s = b1.high.state(this.x1c[iHi]!, this.x2c[j]!, this.x3f[k]!)
-              const f = this.f3Idx(iHi, j, k)
-              phi3[f] = s.b3 !== undefined ? this.f3Met[f * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(NG + n1 - 1, j, k)]!
-            } else {
-              phi3[this.f3Idx(iHi, j, k)] = phi3[this.f3Idx(NG + n1 - 1, j, k)]!
-            }
-          }
-        }
-      }
-      for (let i = 0; i < nx1; i++) {
-        for (let m = 0; m < NG; m++) {
-          const jLo = m, jHi = NG + n2 + m
-          if (b2.low.kind === 'periodic') {
-            phi3[this.f3Idx(i, jLo, k)] = phi3[this.f3Idx(i, jLo + n2, k)]!
-            phi3[this.f3Idx(i, jHi, k)] = phi3[this.f3Idx(i, jHi - n2, k)]!
-          } else {
-            if (in3 && b2.low.kind === 'fixed') {
-              const s = b2.low.state(this.x1c[i]!, this.x2c[jLo]!, this.x3f[k]!)
-              const f = this.f3Idx(i, jLo, k)
-              phi3[f] = s.b3 !== undefined ? this.f3Met[f * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(i, NG, k)]!
-            } else {
-              phi3[this.f3Idx(i, jLo, k)] = phi3[this.f3Idx(i, NG, k)]!
-            }
-            if (in3 && b2.high.kind === 'fixed') {
-              const s = b2.high.state(this.x1c[i]!, this.x2c[jHi]!, this.x3f[k]!)
-              const f = this.f3Idx(i, jHi, k)
-              phi3[f] = s.b3 !== undefined ? this.f3Met[f * METRIC_STRIDE + 10]! * s.b3 : phi3[this.f3Idx(i, NG + n2 - 1, k)]!
-            } else {
-              phi3[this.f3Idx(i, jHi, k)] = phi3[this.f3Idx(i, NG + n2 - 1, k)]!
-            }
-          }
-        }
-      }
-    }
-  }
-
-  private fillGhostPrimitives(): void {
-    const {n1, n2, n3, nx1, nx2, nx3, P} = this
-    const [b1, b2, b3] = this.bcs
-    const applyFixed = (c: number, i: number, j: number, k: number, bc: Extract<KerrFluidBoundary, {kind: 'fixed'}>, srcCell: number) => {
-      const s = bc.state(this.x1c[i]!, this.x2c[j]!, this.x3c[k]!)
-      P[0]![c] = s.rho; P[1]![c] = s.p; P[2]![c] = s.v1; P[3]![c] = s.v2; P[4]![c] = s.v3
-      P[5]![c] = s.b1 ?? P[5]![srcCell]!
-      P[6]![c] = s.b2 ?? P[6]![srcCell]!
-      P[7]![c] = s.b3 ?? P[7]![srcCell]!
-    }
-
-    for (let j = NG; j < NG + n2; j++) {
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const iLo = m, iHi = NG + n1 + m
-          const cLo = this.idx(iLo, j, k), cHi = this.idx(iHi, j, k)
-          if (b1.low.kind === 'periodic') {
-            const sLo = this.idx(iLo + n1, j, k), sHi = this.idx(iHi - n1, j, k)
-            for (let v = 0; v < NV; v++) { P[v]![cLo] = P[v]![sLo]!; P[v]![cHi] = P[v]![sHi]! }
-          } else {
-            const sLo = this.idx(NG, j, k), sHi = this.idx(NG + n1 - 1, j, k)
-            if (b1.low.kind === 'fixed') applyFixed(cLo, iLo, j, k, b1.low, sLo)
-            else if (b1.low.kind === 'reflecting') {
-              const mir = this.idx(2 * NG - 1 - iLo, j, k)
-              for (let v = 0; v < NV; v++) P[v]![cLo] = (v === 2 || v === 5) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cLo] = P[v]![sLo]!
-            }
-            if (b1.high.kind === 'fixed') applyFixed(cHi, iHi, j, k, b1.high, sHi)
-            else if (b1.high.kind === 'reflecting') {
-              const mir = this.idx(2 * (NG + n1) - 1 - iHi, j, k)
-              for (let v = 0; v < NV; v++) P[v]![cHi] = (v === 2 || v === 5) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cHi] = P[v]![sHi]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let i = 0; i < nx1; i++) {
-      for (let k = NG; k < NG + n3; k++) {
-        for (let m = 0; m < NG; m++) {
-          const jLo = m, jHi = NG + n2 + m
-          const cLo = this.idx(i, jLo, k), cHi = this.idx(i, jHi, k)
-          if (b2.low.kind === 'periodic') {
-            const sLo = this.idx(i, jLo + n2, k), sHi = this.idx(i, jHi - n2, k)
-            for (let v = 0; v < NV; v++) { P[v]![cLo] = P[v]![sLo]!; P[v]![cHi] = P[v]![sHi]! }
-          } else {
-            const sLo = this.idx(i, NG, k), sHi = this.idx(i, NG + n2 - 1, k)
-            if (b2.low.kind === 'fixed') applyFixed(cLo, i, jLo, k, b2.low, sLo)
-            else if (b2.low.kind === 'reflecting') {
-              const mir = this.idx(i, 2 * NG - 1 - jLo, k)
-              for (let v = 0; v < NV; v++) P[v]![cLo] = (v === 3 || v === 6) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cLo] = P[v]![sLo]!
-            }
-            if (b2.high.kind === 'fixed') applyFixed(cHi, i, jHi, k, b2.high, sHi)
-            else if (b2.high.kind === 'reflecting') {
-              const mir = this.idx(i, 2 * (NG + n2) - 1 - jHi, k)
-              for (let v = 0; v < NV; v++) P[v]![cHi] = (v === 3 || v === 6) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cHi] = P[v]![sHi]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let i = 0; i < nx1; i++) {
-      for (let j = 0; j < nx2; j++) {
-        for (let m = 0; m < NG; m++) {
-          const kLo = m, kHi = NG + n3 + m
-          const cLo = this.idx(i, j, kLo), cHi = this.idx(i, j, kHi)
-          if (b3.low.kind === 'periodic') {
-            const sLo = this.idx(i, j, kLo + n3), sHi = this.idx(i, j, kHi - n3)
-            for (let v = 0; v < NV; v++) { P[v]![cLo] = P[v]![sLo]!; P[v]![cHi] = P[v]![sHi]! }
-          } else {
-            const sLo = this.idx(i, j, NG), sHi = this.idx(i, j, NG + n3 - 1)
-            if (b3.low.kind === 'fixed') applyFixed(cLo, i, j, kLo, b3.low, sLo)
-            else if (b3.low.kind === 'reflecting') {
-              const mir = this.idx(i, j, 2 * NG - 1 - kLo)
-              for (let v = 0; v < NV; v++) P[v]![cLo] = (v === 4 || v === 7) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cLo] = P[v]![sLo]!
-            }
-            if (b3.high.kind === 'fixed') applyFixed(cHi, i, j, kHi, b3.high, sHi)
-            else if (b3.high.kind === 'reflecting') {
-              const mir = this.idx(i, j, 2 * (NG + n3) - 1 - kHi)
-              for (let v = 0; v < NV; v++) P[v]![cHi] = (v === 4 || v === 7) ? -P[v]![mir]! : P[v]![mir]!
-            } else {
-              for (let v = 0; v < NV; v++) P[v]![cHi] = P[v]![sHi]!
-            }
-          }
-        }
-      }
-    }
-
-    for (let c = 0; c < this.totalCells; c++) {
-      const m = c * METRIC_STRIDE, a = this.cellMet[m]!
-      this.vc1[c] = a * P[2]![c]! - this.cellMet[m + 1]!
-      this.vc2[c] = a * P[3]![c]! - this.cellMet[m + 2]!
-      this.vc3[c] = a * P[4]![c]! - this.cellMet[m + 3]!
-    }
-  }
-
-  private fillPrimitiveStruct(i: number, j: number, k: number, step: number, sign: number, out: KerrFluidPrimitive): void {
-    const c = this.idx(i, j, k), P = this.P, mode = this.reconstruction
-    const rec = (arr: Float64Array) =>
-      sign === 0 ? arr[c]! : arr[c]! + sign * 0.5 * slopeOf(mode, arr[c - step]!, arr[c]!, arr[c + step]!)
-    out.rho = rec(P[0]!); out.p = rec(P[1]!)
-    out.v1 = rec(P[2]!); out.v2 = rec(P[3]!); out.v3 = rec(P[4]!)
-    out.b1 = rec(P[5]!); out.b2 = rec(P[6]!); out.b3 = rec(P[7]!)
-  }
-
   private computeFaceFlux(
     dir: 0 | 1 | 2,
     iL: number, jL: number, kL: number,
@@ -1219,8 +823,8 @@ export class DynamicMetricGrmhd3D {
     const sg = fMet[fIdx * METRIC_STRIDE + 10]!
     const pl = this.pl, pr = this.pr
 
-    this.fillPrimitiveStruct(iL, jL, kL, step, 1, pl)
-    this.fillPrimitiveStruct(iR, jR, kR, step, -1, pr)
+    this.gridOps.fillPrimitiveStruct(iL, jL, kL, step, 1, pl)
+    this.gridOps.fillPrimitiveStruct(iR, jR, kR, step, -1, pr)
     if (this.divergenceControl !== 'none') {
       const bn = normalPhi / sg
       if (dir === 0) { pl.b1 = bn; pr.b1 = bn }
@@ -1229,7 +833,7 @@ export class DynamicMetricGrmhd3D {
     }
 
     if (!evaluateKerrFluid(pl, g, this.eos, wl)) {
-      this.fillPrimitiveStruct(iL, jL, kL, step, 0, pl)
+      this.gridOps.fillPrimitiveStruct(iL, jL, kL, step, 0, pl)
       if (this.divergenceControl !== 'none') {
         const bn = normalPhi / sg
         if (dir === 0) pl.b1 = bn; else if (dir === 1) pl.b2 = bn; else pl.b3 = bn
@@ -1239,7 +843,7 @@ export class DynamicMetricGrmhd3D {
       }
     }
     if (!evaluateKerrFluid(pr, g, this.eos, wr)) {
-      this.fillPrimitiveStruct(iR, jR, kR, step, 0, pr)
+      this.gridOps.fillPrimitiveStruct(iR, jR, kR, step, 0, pr)
       if (this.divergenceControl !== 'none') {
         const bn = normalPhi / sg
         if (dir === 0) pr.b1 = bn; else if (dir === 1) pr.b2 = bn; else pr.b3 = bn
@@ -1280,11 +884,11 @@ export class DynamicMetricGrmhd3D {
     this.sampleGridMetricAt(stageTime, true)
 
     if (this.divergenceControl !== 'none') {
-      this.fillGhostFaces(phi1, phi2, phi3)
-      this.syncCellBFromFaces(phi1, phi2, phi3, q)
+      this.gridOps.fillGhostFaces(phi1, phi2, phi3)
+      this.gridOps.syncCellBFromFaces(phi1, phi2, phi3, q)
     }
     this.recoverAll(q, false)
-    this.fillGhostPrimitives()
+    this.gridOps.fillGhostPrimitives()
 
     const s1 = nx2 * nx3, s2 = nx3, s3 = 1
     for (let i = NG; i <= NG + n1; i++) {
@@ -1313,9 +917,9 @@ export class DynamicMetricGrmhd3D {
     }
 
     if (this.divergenceControl === 'uct') {
-      this.computeUctEmfs(phi1, phi2, phi3)
+      this.gridOps.computeUctEmfs(phi1, phi2, phi3)
     } else if (this.divergenceControl === 'flux-ct') {
-      this.computeFluxCtEmfs()
+      this.gridOps.computeFluxCtEmfs()
     }
 
     if (this.divergenceControl !== 'none') {
@@ -1447,200 +1051,14 @@ export class DynamicMetricGrmhd3D {
     }
 
     if (this.divergenceControl !== 'none') {
-      this.accumulateMagneticBoundaryBudget()
+      this.gridOps.accumulateMagneticBoundaryBudget()
     }
     this.stageMaxCourantRate = maxRate
   }
 
-  private computeFluxCtEmfs(): void {
-    const {n1, n2, n3} = this
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k < NG + n3; k++) {
-          this.emf3[this.idx(i, j, k)] = 0.25 * (
-            -this.f1Flux[this.f1Idx(i, j - 1, k) * NV + 6]! - this.f1Flux[this.f1Idx(i, j, k) * NV + 6]!
-            + this.f2Flux[this.f2Idx(i - 1, j, k) * NV + 5]! + this.f2Flux[this.f2Idx(i, j, k) * NV + 5]!
-          )
-        }
-      }
-    }
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          this.emf2[this.idx(i, j, k)] = 0.25 * (
-            this.f1Flux[this.f1Idx(i, j, k - 1) * NV + 7]! + this.f1Flux[this.f1Idx(i, j, k) * NV + 7]!
-            - this.f3Flux[this.f3Idx(i - 1, j, k) * NV + 5]! - this.f3Flux[this.f3Idx(i, j, k) * NV + 5]!
-          )
-        }
-      }
-    }
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          this.emf1[this.idx(i, j, k)] = 0.25 * (
-            -this.f2Flux[this.f2Idx(i, j, k - 1) * NV + 7]! - this.f2Flux[this.f2Idx(i, j, k) * NV + 7]!
-            + this.f3Flux[this.f3Idx(i, j - 1, k) * NV + 6]! + this.f3Flux[this.f3Idx(i, j, k) * NV + 6]!
-          )
-        }
-      }
-    }
-  }
-
-  private computeUctEmfs(phi1: Float64Array, phi2: Float64Array, phi3: Float64Array): void {
-    const {n1, n2, n3, nx2, nx3, riemann, reconstruction: mode, vc1, vc2, vc3} = this
-    const s1 = nx2 * nx3, s2 = nx3, s3 = 1
-    const f1s2 = nx3, f1s3 = 1
-    const f2s1 = (nx2 + 1) * nx3, f2s3 = 1
-    const f3s1 = nx2 * (nx3 + 1), f3s2 = nx3 + 1
-
-    const uct = (
-      ap: number, am: number, bp: number, bm: number,
-      baD: number, baU: number, bbL: number, bbR: number,
-      vaSW: number, vbSW: number, vaSE: number, vbSE: number,
-      vaNW: number, vbNW: number, vaNE: number, vbNE: number,
-    ) => {
-      const da = ap + am, db = bp + bm
-      if (!(da > 0 && db > 0)) return 0
-      const eSW = baD * vbSW - bbL * vaSW
-      const eSE = baD * vbSE - bbR * vaSE
-      const eNW = baU * vbNW - bbL * vaNW
-      const eNE = baU * vbNE - bbR * vaNE
-      return (ap * bp * eSW + am * bp * eSE + ap * bm * eNW + am * bm * eNE) / (da * db)
-        + (ap * am / da) * (bbR - bbL)
-        - (bp * bm / db) * (baU - baD)
-    }
-
-    const speeds = (sL0: number, sR0: number, sL1: number, sR1: number): [number, number] => {
-      if (riemann === 'llf') {
-        const a = Math.max(Math.abs(sL0), Math.abs(sR0), Math.abs(sL1), Math.abs(sR1))
-        return [a, a]
-      }
-      return [Math.max(0, sR0, sR1), Math.max(0, -sL0, -sL1)]
-    }
-
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k < NG + n3; k++) {
-          const f1D = this.f1Idx(i, j - 1, k), f1U = this.f1Idx(i, j, k)
-          const f2L = this.f2Idx(i - 1, j, k), f2R = this.f2Idx(i, j, k)
-          const [ap, am] = speeds(this.f1SL[f1D]!, this.f1SR[f1D]!, this.f1SL[f1U]!, this.f1SR[f1U]!)
-          const [bp, bm] = speeds(this.f2SL[f2L]!, this.f2SR[f2L]!, this.f2SL[f2R]!, this.f2SR[f2R]!)
-
-          const b1D = phi1[f1D]! + 0.5 * slopeOf(mode, phi1[f1D - f1s2]!, phi1[f1D]!, phi1[f1U]!)
-          const b1U = phi1[f1U]! - 0.5 * slopeOf(mode, phi1[f1D]!, phi1[f1U]!, phi1[f1U + f1s2]!)
-          const b2L = phi2[f2L]! + 0.5 * slopeOf(mode, phi2[f2L - f2s1]!, phi2[f2L]!, phi2[f2R]!)
-          const b2R = phi2[f2R]! - 0.5 * slopeOf(mode, phi2[f2L]!, phi2[f2R]!, phi2[f2R + f2s1]!)
-
-          const cSW = this.idx(i - 1, j - 1, k), cSE = this.idx(i, j - 1, k)
-          const cNW = this.idx(i - 1, j, k), cNE = this.idx(i, j, k)
-          const v1SW = vc1[cSW]! + 0.5 * slopeOf(mode, vc1[cSW - s1]!, vc1[cSW]!, vc1[cSE]!) + 0.5 * slopeOf(mode, vc1[cSW - s2]!, vc1[cSW]!, vc1[cNW]!)
-          const v2SW = vc2[cSW]! + 0.5 * slopeOf(mode, vc2[cSW - s1]!, vc2[cSW]!, vc2[cSE]!) + 0.5 * slopeOf(mode, vc2[cSW - s2]!, vc2[cSW]!, vc2[cNW]!)
-          const v1SE = vc1[cSE]! - 0.5 * slopeOf(mode, vc1[cSW]!, vc1[cSE]!, vc1[cSE + s1]!) + 0.5 * slopeOf(mode, vc1[cSE - s2]!, vc1[cSE]!, vc1[cNE]!)
-          const v2SE = vc2[cSE]! - 0.5 * slopeOf(mode, vc2[cSW]!, vc2[cSE]!, vc2[cSE + s1]!) + 0.5 * slopeOf(mode, vc2[cSE - s2]!, vc2[cSE]!, vc2[cNE]!)
-          const v1NW = vc1[cNW]! + 0.5 * slopeOf(mode, vc1[cNW - s1]!, vc1[cNW]!, vc1[cNE]!) - 0.5 * slopeOf(mode, vc1[cSW]!, vc1[cNW]!, vc1[cNW + s2]!)
-          const v2NW = vc2[cNW]! + 0.5 * slopeOf(mode, vc2[cNW - s1]!, vc2[cNW]!, vc2[cNE]!) - 0.5 * slopeOf(mode, vc2[cSW]!, vc2[cNW]!, vc2[cNW + s2]!)
-          const v1NE = vc1[cNE]! - 0.5 * slopeOf(mode, vc1[cNW]!, vc1[cNE]!, vc1[cNE + s1]!) - 0.5 * slopeOf(mode, vc1[cSE]!, vc1[cNE]!, vc1[cNE + s2]!)
-          const v2NE = vc2[cNE]! - 0.5 * slopeOf(mode, vc2[cNW]!, vc2[cNE]!, vc2[cNE + s1]!) - 0.5 * slopeOf(mode, vc2[cSE]!, vc2[cNE]!, vc2[cNE + s2]!)
-
-          this.emf3[this.idx(i, j, k)] = uct(ap, am, bp, bm, b1D, b1U, b2L, b2R, v1SW, v2SW, v1SE, v2SE, v1NW, v2NW, v1NE, v2NE)
-        }
-      }
-    }
-
-    for (let i = NG; i < NG + n1; i++) {
-      for (let j = NG; j <= NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          const f2D = this.f2Idx(i, j, k - 1), f2U = this.f2Idx(i, j, k)
-          const f3L = this.f3Idx(i, j - 1, k), f3R = this.f3Idx(i, j, k)
-          const [ap, am] = speeds(this.f2SL[f2D]!, this.f2SR[f2D]!, this.f2SL[f2U]!, this.f2SR[f2U]!)
-          const [bp, bm] = speeds(this.f3SL[f3L]!, this.f3SR[f3L]!, this.f3SL[f3R]!, this.f3SR[f3R]!)
-
-          const b2D = phi2[f2D]! + 0.5 * slopeOf(mode, phi2[f2D - f2s3]!, phi2[f2D]!, phi2[f2U]!)
-          const b2U = phi2[f2U]! - 0.5 * slopeOf(mode, phi2[f2D]!, phi2[f2U]!, phi2[f2U + f2s3]!)
-          const b3L = phi3[f3L]! + 0.5 * slopeOf(mode, phi3[f3L - f3s2]!, phi3[f3L]!, phi3[f3R]!)
-          const b3R = phi3[f3R]! - 0.5 * slopeOf(mode, phi3[f3L]!, phi3[f3R]!, phi3[f3R + f3s2]!)
-
-          const cSW = this.idx(i, j - 1, k - 1), cSE = this.idx(i, j, k - 1)
-          const cNW = this.idx(i, j - 1, k), cNE = this.idx(i, j, k)
-          const v2SW = vc2[cSW]! + 0.5 * slopeOf(mode, vc2[cSW - s2]!, vc2[cSW]!, vc2[cSE]!) + 0.5 * slopeOf(mode, vc2[cSW - s3]!, vc2[cSW]!, vc2[cNW]!)
-          const v3SW = vc3[cSW]! + 0.5 * slopeOf(mode, vc3[cSW - s2]!, vc3[cSW]!, vc3[cSE]!) + 0.5 * slopeOf(mode, vc3[cSW - s3]!, vc3[cSW]!, vc3[cNW]!)
-          const v2SE = vc2[cSE]! - 0.5 * slopeOf(mode, vc2[cSW]!, vc2[cSE]!, vc2[cSE + s2]!) + 0.5 * slopeOf(mode, vc2[cSE - s3]!, vc2[cSE]!, vc2[cNE]!)
-          const v3SE = vc3[cSE]! - 0.5 * slopeOf(mode, vc3[cSW]!, vc3[cSE]!, vc3[cSE + s2]!) + 0.5 * slopeOf(mode, vc3[cSE - s3]!, vc3[cSE]!, vc3[cNE]!)
-          const v2NW = vc2[cNW]! + 0.5 * slopeOf(mode, vc2[cNW - s2]!, vc2[cNW]!, vc2[cNE]!) - 0.5 * slopeOf(mode, vc2[cSW]!, vc2[cNW]!, vc2[cNW + s3]!)
-          const v3NW = vc3[cNW]! + 0.5 * slopeOf(mode, vc3[cNW - s2]!, vc3[cNW]!, vc3[cNE]!) - 0.5 * slopeOf(mode, vc3[cSW]!, vc3[cNW]!, vc3[cNW + s3]!)
-          const v2NE = vc2[cNE]! - 0.5 * slopeOf(mode, vc2[cNW]!, vc2[cNE]!, vc2[cNE + s2]!) - 0.5 * slopeOf(mode, vc2[cSE]!, vc2[cNE]!, vc2[cNE + s3]!)
-          const v3NE = vc3[cNE]! - 0.5 * slopeOf(mode, vc3[cNW]!, vc3[cNE]!, vc3[cNE + s2]!) - 0.5 * slopeOf(mode, vc3[cSE]!, vc3[cNE]!, vc3[cNE + s3]!)
-
-          this.emf1[this.idx(i, j, k)] = uct(ap, am, bp, bm, b2D, b2U, b3L, b3R, v2SW, v3SW, v2SE, v3SE, v2NW, v3NW, v2NE, v3NE)
-        }
-      }
-    }
-
-    for (let i = NG; i <= NG + n1; i++) {
-      for (let j = NG; j < NG + n2; j++) {
-        for (let k = NG; k <= NG + n3; k++) {
-          const f3D = this.f3Idx(i - 1, j, k), f3U = this.f3Idx(i, j, k)
-          const f1L = this.f1Idx(i, j, k - 1), f1R = this.f1Idx(i, j, k)
-          const [ap, am] = speeds(this.f3SL[f3D]!, this.f3SR[f3D]!, this.f3SL[f3U]!, this.f3SR[f3U]!)
-          const [bp, bm] = speeds(this.f1SL[f1L]!, this.f1SR[f1L]!, this.f1SL[f1R]!, this.f1SR[f1R]!)
-
-          const b3D = phi3[f3D]! + 0.5 * slopeOf(mode, phi3[f3D - f3s1]!, phi3[f3D]!, phi3[f3U]!)
-          const b3U = phi3[f3U]! - 0.5 * slopeOf(mode, phi3[f3D]!, phi3[f3U]!, phi3[f3U + f3s1]!)
-          const b1L = phi1[f1L]! + 0.5 * slopeOf(mode, phi1[f1L - f1s3]!, phi1[f1L]!, phi1[f1R]!)
-          const b1R = phi1[f1R]! - 0.5 * slopeOf(mode, phi1[f1L]!, phi1[f1R]!, phi1[f1R + f1s3]!)
-
-          const cSW = this.idx(i - 1, j, k - 1), cSE = this.idx(i - 1, j, k)
-          const cNW = this.idx(i, j, k - 1), cNE = this.idx(i, j, k)
-          const v3SW = vc3[cSW]! + 0.5 * slopeOf(mode, vc3[cSW - s3]!, vc3[cSW]!, vc3[cSE]!) + 0.5 * slopeOf(mode, vc3[cSW - s1]!, vc3[cSW]!, vc3[cNW]!)
-          const v1SW = vc1[cSW]! + 0.5 * slopeOf(mode, vc1[cSW - s3]!, vc1[cSW]!, vc1[cSE]!) + 0.5 * slopeOf(mode, vc1[cSW - s1]!, vc1[cSW]!, vc1[cNW]!)
-          const v3SE = vc3[cSE]! - 0.5 * slopeOf(mode, vc3[cSW]!, vc3[cSE]!, vc3[cSE + s3]!) + 0.5 * slopeOf(mode, vc3[cSE - s1]!, vc3[cSE]!, vc3[cNE]!)
-          const v1SE = vc1[cSE]! - 0.5 * slopeOf(mode, vc1[cSW]!, vc1[cSE]!, vc1[cSE + s3]!) + 0.5 * slopeOf(mode, vc1[cSE - s1]!, vc1[cSE]!, vc1[cNE]!)
-          const v3NW = vc3[cNW]! + 0.5 * slopeOf(mode, vc3[cNW - s3]!, vc3[cNW]!, vc3[cNE]!) - 0.5 * slopeOf(mode, vc3[cSW]!, vc3[cNW]!, vc3[cNW + s1]!)
-          const v1NW = vc1[cNW]! + 0.5 * slopeOf(mode, vc1[cNW - s3]!, vc1[cNW]!, vc1[cNE]!) - 0.5 * slopeOf(mode, vc1[cSW]!, vc1[cNW]!, vc1[cNW + s1]!)
-          const v3NE = vc3[cNE]! - 0.5 * slopeOf(mode, vc3[cNW]!, vc3[cNE]!, vc3[cNE + s3]!) - 0.5 * slopeOf(mode, vc3[cSE]!, vc3[cNE]!, vc3[cNE + s1]!)
-          const v1NE = vc1[cNE]! - 0.5 * slopeOf(mode, vc1[cNW]!, vc1[cNE]!, vc1[cNE + s3]!) - 0.5 * slopeOf(mode, vc1[cSE]!, vc1[cNE]!, vc1[cNE + s1]!)
-
-          this.emf2[this.idx(i, j, k)] = uct(ap, am, bp, bm, b3D, b3U, b1L, b1R, v3SW, v1SW, v3SE, v1SE, v3NW, v1NW, v3NE, v1NE)
-        }
-      }
-    }
-  }
-
-  private accumulateMagneticBoundaryBudget(): void {
-    const {n1, n2, n3} = this
-    const [dx1, dx2, dx3] = this.dx
-    let b5 = 0
-    for (let i = NG; i <= NG + n1; i++) {
-      const w = (i === NG || i === NG + n1) ? 0.5 : 1
-      let s = 0
-      for (let k = NG; k < NG + n3; k++) s += (this.emf3[this.idx(i, NG + n2, k)]! - this.emf3[this.idx(i, NG, k)]!) * dx3
-      for (let j = NG; j < NG + n2; j++) s -= (this.emf2[this.idx(i, j, NG + n3)]! - this.emf2[this.idx(i, j, NG)]!) * dx2
-      b5 += w * dx1 * s
-    }
-    let b6 = 0
-    for (let j = NG; j <= NG + n2; j++) {
-      const w = (j === NG || j === NG + n2) ? 0.5 : 1
-      let s = 0
-      for (let k = NG; k < NG + n3; k++) s -= (this.emf3[this.idx(NG + n1, j, k)]! - this.emf3[this.idx(NG, j, k)]!) * dx3
-      for (let i = NG; i < NG + n1; i++) s += (this.emf1[this.idx(i, j, NG + n3)]! - this.emf1[this.idx(i, j, NG)]!) * dx1
-      b6 += w * dx2 * s
-    }
-    let b7 = 0
-    for (let k = NG; k <= NG + n3; k++) {
-      const w = (k === NG || k === NG + n3) ? 0.5 : 1
-      let s = 0
-      for (let j = NG; j < NG + n2; j++) s += (this.emf2[this.idx(NG + n1, j, k)]! - this.emf2[this.idx(NG, j, k)]!) * dx2
-      for (let i = NG; i < NG + n1; i++) s -= (this.emf1[this.idx(i, NG + n2, k)]! - this.emf1[this.idx(i, NG, k)]!) * dx1
-      b7 += w * dx3 * s
-    }
-    this.stageBoundary[5] = b5
-    this.stageBoundary[6] = b6
-    this.stageBoundary[7] = b7
-  }
-
   maxSignalSpeed(): number {
     this.sampleGridMetricAt(this.time, false)
-    if (this.divergenceControl !== 'none') this.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
+    if (this.divergenceControl !== 'none') this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
     this.recoverAll(this.Q, false)
     const w = this.work[0]!, g = this.gScratch[0]!, p = this.pc
     const [dx1, dx2, dx3] = this.dx
@@ -1676,7 +1094,7 @@ export class DynamicMetricGrmhd3D {
   private refreshPrimitives(): void {
     try {
       this.sampleGridMetricAt(this.time, false)
-      if (this.divergenceControl !== 'none') this.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
+      if (this.divergenceControl !== 'none') this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
       this.recoverAll(this.Q, false)
     } catch { /* committed state recovered previously */ }
   }
@@ -1835,7 +1253,7 @@ export class DynamicMetricGrmhd3D {
     const tNext = this.time + dt
     axpyQ(this.Q, qTerms)
     axpyPhi(this.Phi1, this.Phi2, this.Phi3, pTerms)
-    if (this.divergenceControl !== 'none') this.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
+    if (this.divergenceControl !== 'none') this.gridOps.syncCellBFromFaces(this.Phi1, this.Phi2, this.Phi3, this.Q)
 
     try {
       this.sampleGridMetricAt(tNext, false)
@@ -1905,38 +1323,13 @@ export class DynamicMetricGrmhd3D {
 
   cellDivergenceB(i: number, j: number, k: number): number {
     this.assertInterior(i, j, k)
-    const ii = i + NG, jj = j + NG, kk = k + NG
-    const [dx1, dx2, dx3] = this.dx
-    if (this.divergenceControl !== 'none') {
-      return (
-        (this.Phi1[this.f1Idx(ii + 1, jj, kk)]! - this.Phi1[this.f1Idx(ii, jj, kk)]!) / dx1
-        + (this.Phi2[this.f2Idx(ii, jj + 1, kk)]! - this.Phi2[this.f2Idx(ii, jj, kk)]!) / dx2
-        + (this.Phi3[this.f3Idx(ii, jj, kk + 1)]! - this.Phi3[this.f3Idx(ii, jj, kk)]!) / dx3
-      )
-    }
-    const q5 = this.Q[5]!, q6 = this.Q[6]!, q7 = this.Q[7]!
-    const d1 = ii === NG
-      ? (q5[this.idx(ii + 1, jj, kk)]! - q5[this.idx(ii, jj, kk)]!) / dx1
-      : ii === NG + this.n1 - 1
-        ? (q5[this.idx(ii, jj, kk)]! - q5[this.idx(ii - 1, jj, kk)]!) / dx1
-        : 0.5 * (q5[this.idx(ii + 1, jj, kk)]! - q5[this.idx(ii - 1, jj, kk)]!) / dx1
-    const d2 = jj === NG
-      ? (q6[this.idx(ii, jj + 1, kk)]! - q6[this.idx(ii, jj, kk)]!) / dx2
-      : jj === NG + this.n2 - 1
-        ? (q6[this.idx(ii, jj, kk)]! - q6[this.idx(ii, jj - 1, kk)]!) / dx2
-        : 0.5 * (q6[this.idx(ii, jj + 1, kk)]! - q6[this.idx(ii, jj - 1, kk)]!) / dx2
-    const d3 = kk === NG
-      ? (q7[this.idx(ii, jj, kk + 1)]! - q7[this.idx(ii, jj, kk)]!) / dx3
-      : kk === NG + this.n3 - 1
-        ? (q7[this.idx(ii, jj, kk)]! - q7[this.idx(ii, jj, kk - 1)]!) / dx3
-        : 0.5 * (q7[this.idx(ii, jj, kk + 1)]! - q7[this.idx(ii, jj, kk - 1)]!) / dx3
-    return d1 + d2 + d3
+    return this.gridOps.cellDivergenceB(i, j, k)
   }
 
   diagnostics(): DynamicMetricGrmhdDiagnostics {
     this.sampleGridMetricAt(this.time, false)
-    const t = this.totalsArray(), residual: number[] = []
-    const system = this.l1Norm(0) + this.l1Norm(4)
+    const t = this.gridOps.totalsArray(true), residual: number[] = []
+    const system = this.gridOps.norms[0]! + this.gridOps.norms[4]!
     for (let m = 0; m < NV; m++) {
       const gSrc = m < NQ ? this.geomSourceIntegral[m]! : 0
       const eSrc = m < NQ ? this.extSourceIntegral[m]! : 0
@@ -1944,7 +1337,7 @@ export class DynamicMetricGrmhd3D {
       const expected = this.initialTotals[m]! - this.boundaryNet[m]! + gSrc + mWork + eSrc + this.floorChange[m]!
       const sysFloor = (m >= 1 && m <= 3 ? 1e-3 : 1e-13) * system
       const scale = Math.max(
-        this.l1Norm(m),
+        this.gridOps.norms[m]!,
         Math.abs(this.initialTotals[m]!),
         Math.abs(this.boundaryNet[m]!),
         Math.abs(gSrc),

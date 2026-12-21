@@ -58,6 +58,8 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
     crestOf = bed
   }
 
+  // <wave-kernel>
+  // Generated from planetForces/fluid.ts by tools/sync-wave-kernels.ts
   function faceMasses(bed: ArrayLike<number>) {
     for (let y = 0; y < H; y++) {
       const row = y * W, k = stride[y], mc = meanCos[y], fc = faceCos[y]
@@ -72,7 +74,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
     }
   }
 
-  function substep(dt: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | FluidForcing | null) {
+  function substep(dt: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | null) {
     const G = settings.gravity, rho = settings.density, Cd = settings.drag
     const lin = settings.dampingS > 0 ? 1 / settings.dampingS : 0
     const p = forcing?.pressure ?? null, tE = forcing?.tauE ?? null, tN = forcing?.tauN ?? null
@@ -80,11 +82,13 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
     let umax = 0
     out.fill(0)
     if (rotate) faceMasses(bed)
+    // ---- east faces: velocity, then the flux it carries and the water the draining cell would lose
     for (let y = 0; y < H; y++) {
       const row = y * W, k = stride[y], dx = dxE[y], fN = fFace[y], south = y < H - 1, fS = south ? fFace[y + 1] : 0, c = dt / dx
       for (let x = 0; x < W; x++) {
         const i = row + x, e = x + k < W ? i + k : i + k - W
-        const si = bed[i] + h[i], se = bed[e] + h[e], bf = crest[i]
+        const bi = bed[i], be = bed[e], si = bi + h[i], se = be + h[e]
+        const bf = crest[i]
         const top = (si > se ? si : se) - bf
         if (top <= DRY_M) {u[i] = 0; fu[i] = 0; continue}
         let acc = -G * (se - si) / dx
@@ -108,6 +112,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
         if (F > 0) {out[i] += c * F; if (un > umax) umax = un} else {out[e] -= c * F; if (-un > umax) umax = -un}
       }
     }
+    // ---- north faces (row 0 has none: no flux crosses the pole)
     for (let y = 1; y < H; y++) {
       const row = y * W, n = row - W, kS = stride[y], kN = stride[y - 1], f = fFace[y], cs = dt * cS[y], cn = dt * cN[y]
       for (let x = 0; x < W; x++) {
@@ -137,6 +142,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
       }
     }
     for (let i = 0; i < N; i++) {const o = out[i]; out[i] = o > h[i] ? (o > 0 ? h[i] / o : 0) : 1}
+    // ---- apply: each face scaled by the limiter of the cell it drains
     for (let y = 0; y < H; y++) {
       const row = y * W, k = stride[y], c = dt / dxE[y]
       for (let x = 0; x < W; x++) {
@@ -149,6 +155,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
         h[i] -= c * F; h[e] += c * F
       }
     }
+    let hmax = 0
     for (let y = 1; y < H; y++) {
       const row = y * W, s = dt * cS[y], nn = dt * cN[y]
       for (let x = 0; x < W; x++) {
@@ -160,11 +167,12 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
         h[i] -= s * F; h[j] += nn * F
       }
     }
-    let hmax = 0
     for (let i = 0; i < N; i++) {const d = h[i]; if (!(d > 0)) h[i] = 0; else if (d > hmax) hmax = d}
     const speed = Math.sqrt(G * hmax) + umax
     dtMax = speed > 0 ? CFL / (speed * invSpan) : Infinity
+    return umax
   }
+  // </wave-kernel>
 
   const layer: PreciseFluidLayer = {
     h, u, v, live: false, bedChanged: true,

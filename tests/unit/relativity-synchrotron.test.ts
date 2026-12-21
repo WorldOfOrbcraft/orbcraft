@@ -4,6 +4,28 @@ import {coolSynchrotron,integrateTransfer,synchrotronKernel,synchrotronMedium} f
 const bin={gamma:100,densityM3:1e12,perpendicularFieldT:.001}
 const critical=3*1.602176634e-19/(4*Math.PI*9.1093837139e-31)*bin.perpendicularFieldT*bin.gamma**2
 
+test('coefficient reuse preserves distinct segments, adjacent frequencies and caller-owned outputs',()=>{
+  for(const mode of ['offline','realtime'] as const){
+    const rows=[[bin],[{...bin,densityM3:3*bin.densityM3}],[]]
+    const medium=synchrotronMedium(rows,mode),out=new Float64Array(2),ref=out.slice()
+    for(let i=0;i<300;i++){
+      const nu=critical*(1+i/1000)
+      for(const index of [0,0,1,2,0]){
+        synchrotronMedium([rows[index]!],mode).coefficients(0,nu,ref)
+        out.fill(NaN)
+        medium.coefficients(index,nu,out)
+        expect(out).toEqual(ref)
+      }
+    }
+    for(const nu of [critical,critical*(1+Number.EPSILON),critical]){
+      synchrotronMedium([rows[0]!],mode).coefficients(0,nu,ref)
+      medium.coefficients(0,nu,out)
+      expect(out).toEqual(ref)
+    }
+    expect(()=>medium.coefficients(0,critical,new Float64Array(1))).toThrow()
+  }
+})
+
 test('adaptive kernel agrees with direct SciPy kv(5/3,x) and quad on [x,100]',()=>{
   for(const [x,f,a] of [[.01,.4449725041142108,.3087229870296624],
     [1,.6514228153553635,1.0977307162471457],[10,.00019223826430086902,.002029609994699269]] as const){

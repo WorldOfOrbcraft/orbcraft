@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::f64::consts::PI;
 mod light;
 mod sample;
-use light::hillshade;
+use light::{hillshade, slope};
 use sample::Grid;
 
 #[derive(Default)]
@@ -246,14 +246,8 @@ pub extern "C" fn shade(
                 let east_west = metres * lat.to_radians().cos().max(0.02);
                 if gradient {
                     // Central differences, one-sided at the edge of coverage.
-                    let slope = |low: Option<f64>, high: Option<f64>, run: f64| match (low, high) {
-                        (Some(a), Some(b)) => (b - a) / (2. * run),
-                        (Some(a), None) => (height - a) / run,
-                        (None, Some(b)) => (b - height) / run,
-                        (None, None) => 0.,
-                    };
-                    let se = slope(grid.sample(lon - step, lat), grid.sample(lon + step, lat), step * east_west);
-                    let sn = slope(grid.sample(lon, lat - step_lat), grid.sample(lon, lat + step_lat), step_lat * metres);
+                    let se = slope(height, grid.sample(lon - step, lat), grid.sample(lon + step, lat), step * east_west);
+                    let sn = slope(height, grid.sample(lon, lat - step_lat), grid.sample(lon, lat + step_lat), step_lat * metres);
                     shade = hillshade(&light, se * exaggeration, sn * exaggeration);
                 } else if let (Some(west), Some(east)) =
                     (grid.sample(lon - step, lat), grid.sample(lon + step, lat))

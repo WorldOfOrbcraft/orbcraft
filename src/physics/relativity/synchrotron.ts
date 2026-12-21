@@ -85,10 +85,25 @@ export function synchrotronMedium(segments:readonly (readonly ElectronBin[])[],
     return [{nu,j,alpha:j/(mass*gamma)}]
   }))
   const lookup=profile==='realtime'?(table??=buildKernelTable()):undefined
+  // Equal ratios recur across cells with different densities. Never round the
+  // key or interpolate an offline result. Bound storage even for a spectral scan.
+  const exact=new Map<number,ReturnType<typeof synchrotronKernel>>()
+  // Transfer often revisits the same spectral grid. The segment is part of
+  // the key even when two segments have the same critical frequencies.
+  // Direct mapping keeps a continuous frequency sweep allocation-free on
+  // table hits. Hash collisions only replace a slot, never relax equality.
+  const spectrum=new Float64Array(4*256)
+  const key=new Float64Array(1),words=new Uint32Array(key.buffer)
   return {coefficients(index,frequency,out){
     const row=bins[index]
     if (!row||!(frequency>0&&Number.isFinite(frequency))||out.length<2)
       throw new RangeError('Invalid synchrotron segment, frequency or output')
+    key[0]=frequency
+    const slot=(Math.imul(words[0]!^words[1]!^index,0x9e3779b1)>>>24)*4
+    if(spectrum[slot]===frequency && spectrum[slot+1]===index){
+      out[0]=spectrum[slot+2]!;out[1]=spectrum[slot+3]!
+      return
+    }
     let j=0,alpha=0
     for(const bin of row){
       const x=frequency/bin.nu
@@ -100,12 +115,19 @@ export function synchrotronMedium(segments:readonly (readonly ElectronBin[])[],
         j+=bin.j*Math.exp(f[i]!+t*(f[i+1]!-f[i]!))
         alpha+=bin.alpha*Math.exp(a[i]!+t*(a[i+1]!-a[i]!))
       } else {
-        const pair=synchrotronKernel(x)
+        let pair=exact.get(x)
+        if(!pair){
+          pair=synchrotronKernel(x)
+          if(exact.size===4096)exact.clear()
+          exact.set(x,pair)
+        }
         j+=bin.j*pair.emission
         alpha+=bin.alpha*pair.absorption
       }
     }
-    out[0]=j
-    out[1]=alpha/frequency/frequency
+    alpha=alpha/frequency/frequency
+    spectrum[slot]=frequency;spectrum[slot+1]=index
+    spectrum[slot+2]=j;spectrum[slot+3]=alpha
+    out[0]=j;out[1]=alpha
   }}
 }

@@ -6,6 +6,7 @@
  * it removes kinetic energy and nothing else: mass, linear momentum and angular momentum are untouched.
  * Nothing here proves that a body is a physical planet. Convergence means the stated criteria were met by this
  * particle set at this smoothing length; the pairwise gravity pass is O(N²) with softening h/2, as in hydro.ts. */
+import {principalAxes as jacobi,applyInverse} from './symmetricAxes'
 import {inspectHydro,stepHydro,type HydroState} from './hydro'
 import type {ImpactVector} from './offline'
 
@@ -47,43 +48,6 @@ export interface RigidFrame{
   breakupRadS:number|null
   /** |ω| over breakupRadS; null when gravity is zero. */
   breakupFraction:number|null
-}
-function jacobi(m:readonly number[]):{values:V,axes:[V,V,V]}{
-  const a=[[m[0],m[1],m[2]],[m[3],m[4],m[5]],[m[6],m[7],m[8]]],v=[[1,0,0],[0,1,0],[0,0,1]]
-  const tiny=1e-30*m.reduce((s,x)=>s+x*x,0)
-  for(let sweep=0;sweep<60;sweep++){
-    if(a[0][1]**2+a[0][2]**2+a[1][2]**2<=tiny)break
-    for(const [p,q] of [[0,1],[0,2],[1,2]]){
-      if(!a[p][q])continue
-      const theta=(a[q][q]-a[p][p])/(2*a[p][q])
-      const t=(theta<0?-1:1)/(Math.abs(theta)+Math.sqrt(theta*theta+1))
-      const c=1/Math.sqrt(t*t+1),s=t*c,app=a[p][p],aqq=a[q][q],apq=a[p][q]
-      a[p][p]=app-t*apq;a[q][q]=aqq+t*apq;a[p][q]=a[q][p]=0
-      const r=3-p-q,arp=a[r][p],arq=a[r][q]
-      a[r][p]=a[p][r]=c*arp-s*arq
-      a[r][q]=a[q][r]=s*arp+c*arq
-      for(let k=0;k<3;k++){
-        const vp=v[k][p],vq=v[k][q]
-        v[k][p]=c*vp-s*vq;v[k][q]=s*vp+c*vq
-      }
-    }
-  }
-  const order=[0,1,2].sort((i,j)=>a[i][i]-a[j][j])
-  const axes=order.map(i=>{
-    const e:V=[v[0][i],v[1][i],v[2][i]]
-    const big=e.reduce((best,x,k)=>Math.abs(x)>Math.abs(e[best])+1e-12?k:best,0)
-    return e[big]<0?scale(e,-1):e
-  }) as [V,V,V]
-  return {values:order.map(i=>a[i][i]) as V,axes}
-}
-/** Pseudo-inverse product I⁺ L: axes with no inertia carry no spin. */
-function applyInverse(values:V,axes:[V,V,V],L:V):V{
-  const w=zero()
-  for(let k=0;k<3;k++)if(values[k]>1e-12*values[2]){
-    const c=dot(axes[k],L)/values[k]
-    for(let i=0;i<3;i++)w[i]+=c*axes[k][i]
-  }
-  return w
 }
 const applyTensor=(I:readonly number[],w:V):V=>[
   I[0]*w[0]+I[1]*w[1]+I[2]*w[2],I[3]*w[0]+I[4]*w[1]+I[5]*w[2],I[6]*w[0]+I[7]*w[1]+I[8]*w[2]]

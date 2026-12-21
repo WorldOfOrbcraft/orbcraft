@@ -30,6 +30,8 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
   const gamma = Math.PI * REFERENCE_HZ / Math.max(q, 1)
   let pending: SeismicSource[] = [], clock = 0
 
+  // <wave-kernel>
+  // Generated from planetForces/seismic.ts by tools/sync-wave-kernels.ts
   function substep(dt: number) {
     const keep = 1 - Math.min(1, 2 * gamma * dt)
     let peak = 0
@@ -53,6 +55,7 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
     }
     return peak
   }
+  // </wave-kernel>
 
   const field: PreciseSeismicField = {
     w, wt, live: false,

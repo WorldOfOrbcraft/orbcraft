@@ -10,3 +10,14 @@ pub fn hillshade(light: &[f64], slope_east: f64, slope_north: f64) -> f64 {
     // max/min rather than clamp: clamp panics on reversed bounds and links float formatting.
     shade.max(light[3]).min(light[4])
 }
+
+/// Central difference within coverage, one-sided at the edge, flat if isolated.
+#[inline]
+pub fn slope(height: f64, low: Option<f64>, high: Option<f64>, run: f64) -> f64 {
+    match (low, high) {
+        (Some(a), Some(b)) => (b - a) / (2. * run),
+        (Some(a), None) => (height - a) / run,
+        (None, Some(b)) => (b - height) / run,
+        (None, None) => 0.,
+    }
+}
