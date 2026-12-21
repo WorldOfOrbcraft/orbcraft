@@ -1,6 +1,7 @@
 import {dailyInsolation,solarLongitudeAt,type OrbitalParameters} from './climate'
 import {STEFAN_BOLTZMANN as sigma} from '../physics/contract'
 import {climateTransport} from './climateTransport'
+import {compileClimateTransport} from './climateTransportPlan'
 export {prepareClimateTransport, type ClimateTransportOutput, type ClimateTransportPlan} from './climateTransportPlan'
 
 /** Equal-area longitude/sin(latitude) grid, north to south. SI, absolute K.
@@ -101,7 +102,7 @@ export function bulkProperties(parts:readonly Substance[]){
   let sum=0,capacity=0,conductivity=0,heat=0,ir=0,sw=0,cp=0
   for(const m of parts){
     if(!m.id||!unit(m.fraction)||!positive(m.density)||!positive(m.heatCapacity)||
-      ![m.conductivity,m.heatWkg,m.infraredM2kg,m.shortwaveM2kg].every(nonnegative))
+      !nonnegative(m.conductivity)||!nonnegative(m.heatWkg)||!nonnegative(m.infraredM2kg)||!nonnegative(m.shortwaveM2kg))
       throw RangeError('Invalid climate substance')
     sum+=m.fraction
     capacity+=m.fraction*m.density*m.heatCapacity
@@ -128,9 +129,10 @@ function properties(w:ClimateWorld,s:ClimateState){
     const q=s.columns[i],v=c.volatile
     if(!unit(c.albedo)||!unit(c.emissivity)||!Number.isFinite(c.elevationM)||!Number.isFinite(c.basalWm2)||
       !nonnegative(c.weatherability)||!c.layers.length||c.layers.length!==q.temperatureK.length||
-      !q.temperatureK.every(positive)||!positive(q.airK)||![q.liquid,q.ice,q.vapor].every(nonnegative)||
+      !q.temperatureK.every(positive)||!positive(q.airK)||!nonnegative(q.liquid)||!nonnegative(q.ice)||!nonnegative(q.vapor)||
       (!air&&q.vapor>0)||(!v&&(q.liquid+q.ice+q.vapor>0))||
-      (v&&(!v.id||![v.meltingK,v.fusionJkg,v.vaporizationJkg,v.gasConstant,v.referenceK,v.referencePa,v.iceDensity,v.coverKgM2].every(positive)||
+      (v&&(!v.id||!positive(v.meltingK)||!positive(v.fusionJkg)||!positive(v.vaporizationJkg)||
+        !positive(v.gasConstant)||!positive(v.referenceK)||!positive(v.referencePa)||!positive(v.iceDensity)||!positive(v.coverKgM2)||
         !unit(v.iceAlbedo)||!nonnegative(v.vaporOpacity))))throw RangeError('Invalid climate column '+i)
     return c.layers.map(l=>{
       if(!positive(l.depthM)||!nonnegative(l.tidalWm2))throw RangeError('Invalid layer')
@@ -142,7 +144,9 @@ function properties(w:ClimateWorld,s:ClimateState){
 }
 
 export function climateBudget(w:ClimateWorld,s:ClimateState){
-  const {layers,airCapacity}=properties(w,s)
+  return budgetFromProperties(w,s,properties(w,s))
+}
+function budgetFromProperties(w:ClimateWorld,s:ClimateState,{layers,airCapacity}:ReturnType<typeof properties>){
   let energy=0,inventory=0,temperature=0,iceCover=0,iceMass=0
   s.columns.forEach((q,i)=>{
     const v=w.columns[i].volatile
@@ -204,6 +208,66 @@ export function climateSunGrid(w:Pick<ClimateWorld,'width'|'height'|'planet'>,ti
     }
   }
   return out
+}
+
+function fillPreparedSunGrid(p:PlanetClimate,width:number,height:number,timeS:number,out:Float64Array,geometry:ReturnType<typeof sunGeometry>){
+  if(p.dailyMean){
+    const lambda=solarLongitudeAt((timeS/p.yearS)%1,p.orbit)/rad
+    for(let i=0;i<out.length;i+=width){
+      const lat=geometry.latitudes[i/width]
+      out.fill(dailyInsolation(lat,lambda,p.orbit),i,i+width)
+    }
+  }else{
+    const lambda=solarLongitudeAt((timeS/p.yearS)%1,p.orbit)
+    const decl=Math.asin(Math.sin(lambda)*Math.sin(p.orbit.obliquityDeg*rad))
+    const spin=p.solarDayS?2*Math.PI*(timeS/p.solarDayS%1):0
+    const e=p.orbit.eccentricity,r=(1-e*e)/(1+e*Math.cos(lambda-p.orbit.perihelionLongitudeDeg*rad))
+    const flux=p.orbit.solarConstantWm2/r**2,{hourCos}=geometry
+    for(let x=0;x<width;x++)hourCos[x]=Math.cos(geometry.hours[x]+spin)
+    const sinDecl=Math.sin(decl),cosDecl=Math.cos(decl)
+    for(let i=0;i<out.length;i+=width){
+      const a=geometry.sinLatitude[i/width]*sinDecl,b=geometry.cosLatitude[i/width]*cosDecl
+      for(let x=0;x<width;x++)out[i+x]=flux*Math.max(0,a+b*hourCos[x])
+    }
+  }
+  return out
+}
+
+function sunGeometry({width,height,planet}:ClimateWorld){
+  const latitudes=Float64Array.from({length:height},(_,y)=>climateCoordinates(width,height,y*width).lat)
+  return {
+    latitudes,sinLatitude:latitudes.map(lat=>Math.sin(lat*rad)),cosLatitude:latitudes.map(lat=>Math.cos(lat*rad)),
+    hours:Float64Array.from({length:width},(_,x)=>(climateCoordinates(width,height,x).lon-planet.initialLongitudeDeg)*rad),
+    hourCos:new Float64Array(width),
+  }
+}
+
+function prepareIntegration(w:ClimateWorld,s:ClimateState,material:ReturnType<typeof properties>){
+  const n=s.columns.length,p=w.planet,transport=compileClimateTransport(w)
+  const conductance=material.layers.map(l=>l.map((a,k)=>k?1/(l[k-1].resistance+a.resistance):0))
+  let staticLimit=p.maxStepS
+  for(let i=0;i<n;i++){
+    const l=material.layers[i]
+    if(material.airCapacity&&w.columns[i].volatile)staticLimit=Math.min(staticLimit,.4*p.evaporationS,.4*p.precipitationS)
+    for(let k=1;k<l.length;k++){
+      const g=conductance[i][k]
+      if(g)staticLimit=Math.min(staticLimit,.2*Math.min(l[k-1].capacity,l[k].capacity)/g)
+    }
+  }
+  const createState=()=>({
+    timeS:0,columns:s.columns.map(q=>({
+      temperatureK:new Array<number>(q.temperatureK.length),airK:0,ice:0,liquid:0,vapor:0,
+    })),
+  })
+  return {
+    material,transport,flow:transport.createOutput(),caps:material.layers.map(l=>l[0].capacity),
+    inputs:Array<ClimateFlux>(n).fill({}),geometry:sunGeometry(w),sun:new Float64Array(n),
+    evaporation:new Float64Array(n),precipitation:new Float64Array(n),
+    surfaceTransmission:Math.exp(-p.hazeDepth),airTransmission:Math.exp(-material.sw),
+    rates:material.layers.map(l=>({power:new Array<number>(l.length),air:0})),
+    conductance,staticLimit,
+    buffers:[createState(),createState()],
+  }
 }
 
 /** One explicit conservative step. Return the actual dt for adaptive callers. */
@@ -282,17 +346,98 @@ export function stepClimate(w:ClimateWorld,s:ClimateState,maxS:number,driver?:Cl
   return {state,dt,netWm2,netMeanWm2:net/n,sun,cloud,evaporation,precipitation,airEastMs,airNorthMs,oceanEastMs,oceanNorthMs}
 }
 
+// The driver-free loop shares the explicit step's FP64 operation order. A
+// separate loop keeps public diagnostics and callbacks out of the hot path.
+function integratePreparedStep(w:ClimateWorld,s:ClimateState,maxS:number,
+  work:ReturnType<typeof prepareIntegration>,state:ClimateState){
+  const p=w.planet,{layers,airCapacity:C,ir}=work.material,n=s.columns.length
+  const flow=work.transport.run(s,work.inputs,work.caps,C,work.flow)
+  let dt=Math.min(maxS,work.staticLimit,flow.limit),net=0
+  const sun=fillPreparedSunGrid(p,w.width,w.height,s.timeS,work.sun,work.geometry)
+  const {evaporation,precipitation,rates,conductance,surfaceTransmission,airTransmission}=work
+  const sensibleCoefficient=C?p.sensibleWm2K:0
+  for(let i=0;i<n;i++){
+    const q=s.columns[i],c=w.columns[i],v=c.volatile,t=q.temperatureK[0],u=q.airK,l=layers[i]
+    let cloud=0
+    if(C&&v){
+      const cap=saturation(v,u,p.gravity)
+      cloud=clip(q.vapor/Math.max(1e-20,cap))
+      evaporation[i]=Math.min(q.liquid/p.evaporationS,Math.max(0,saturation(v,t,p.gravity)-q.vapor)/p.evaporationS)
+      precipitation[i]=Math.max(0,q.vapor-cap)/p.precipitationS
+    }
+    const cover=v?clip(q.ice/v.coverKgM2):0
+    const albedo=(1-cover)*c.albedo+cover*(v?.iceAlbedo??0)
+    const absorbed=sun[i]*surfaceTransmission*(1-cloud*p.cloudAlbedo)
+    const down=absorbed*airTransmission
+    // Keep the additions of absent driver terms, including their signed-zero behavior.
+    const greenhouse=C?-Math.expm1(-Math.max(0,ir+(v?.vaporOpacity??0)*q.vapor+p.cloudOpacity*cloud+0)):0
+    const ground=c.emissivity*sigma*t**4,air=greenhouse*sigma*u**4
+    const sensible=C?sensibleCoefficient*(t-u):0
+    const latent=v?.vaporizationJkg??0
+    const surface=down*(1-albedo)-ground+air*c.emissivity-sensible+0
+    const sky=absorbed-down+greenhouse*ground-air*(1+c.emissivity)+sensible+0
+    const rate=rates[i],{power}=rate,g=conductance[i]
+    for(let k=0;k<l.length;k++)power[k]=l[k].heat
+    power[0]+=surface+flow.oceanW[i]-latent*evaporation[i]
+    power[l.length-1]+=c.basalWm2
+    let total=surface+sky+c.basalWm2
+    for(let k=0;k<l.length;k++){
+      total+=l[k].heat
+      if(k){
+        const heat=g[k]*(q.temperatureK[k]-q.temperatureK[k-1])
+        power[k-1]+=heat;power[k]-=heat
+      }
+    }
+    dt=Math.min(dt,.2*l[0].capacity/(4*sigma*t**3+sensibleCoefficient))
+    if(C)dt=Math.min(dt,.2*C/(8*sigma*u**3+sensibleCoefficient))
+    net+=total
+    rate.air=sky+flow.airW[i]+latent*precipitation[i]
+  }
+  const timeS=s.timeS+dt
+  if(!(timeS>s.timeS))throw RangeError('Climate timestep underflow')
+  for(let i=0;i<n;i++){
+    const q=s.columns[i],next=state.columns[i],{power,air}=rates[i],l=layers[i],v=w.columns[i].volatile
+    for(let k=0;k<l.length;k++)next.temperatureK[k]=q.temperatureK[k]+dt*power[k]/l[k].capacity
+    next.airK=C?q.airK+dt*air/C:q.airK
+    next.ice=q.ice+dt*flow.ice[i]
+    next.liquid=q.liquid+dt*(precipitation[i]-evaporation[i])
+    next.vapor=q.vapor+dt*(evaporation[i]-precipitation[i]+flow.vapor[i])
+    if(v)phase(next,v,l[0].capacity)
+    if(!positive(next.airK)||!next.temperatureK.every(positive)||!nonnegative(next.liquid)||
+      !nonnegative(next.ice)||!nonnegative(next.vapor))throw RangeError('Invalid climate column '+i)
+  }
+  if(!Number.isFinite(timeS))throw RangeError('Invalid climate world')
+  state.timeS=timeS
+  return {state,dt,netMeanWm2:net/n}
+}
+
+function saturation(v:Condensable,temperatureK:number,gravity:number){
+  return v.referencePa*Math.exp(Math.min(60,v.vaporizationJkg/v.gasConstant*(1/v.referenceK-1/temperatureK)))/gravity
+}
+
+function denseTemperatures({columns}:ClimateState){
+  return columns.every(({temperatureK})=>{
+    for(let k=0;k<temperatureK.length;k++)if(!(k in temperatureK))return false
+    return true
+  })
+}
+
 export function advanceClimate(w:ClimateWorld,input:ClimateState,durationS:number,driver?:ClimateDriver,maxSteps=100000){
   if(!positive(durationS)||!Number.isSafeInteger(maxSteps)||maxSteps<1)throw RangeError('Invalid duration or budget')
   let state=input,steps=0,forcingJm2=0
-  const end=input.timeS+durationS,start=climateBudget(w,state)
+  const end=input.timeS+durationS,material=properties(w,state),start=budgetFromProperties(w,state,material)
   if(!(end>input.timeS&&Number.isFinite(end)))throw RangeError('Time resolution exceeded')
+  // Drivers can retain columns and edit the world between reads within a step.
+  // Keep those calls on the fresh-state path with its original validation boundaries.
+  const work=!driver&&denseTemperatures(input)?
+    prepareIntegration(w,input,material):undefined
   while(state.timeS<end){
     if(++steps>maxSteps)throw RangeError('Climate substep budget exceeded')
-    const r=stepClimate(w,state,end-state.timeS,driver)
+    const remaining=end-state.timeS
+    const r=work?integratePreparedStep(w,state,remaining,work,work.buffers[(steps-1)%2]):stepClimate(w,state,remaining,driver)
     state=r.state;forcingJm2+=r.netMeanWm2*r.dt
   }
-  const budget=climateBudget(w,state)
+  const budget=work?budgetFromProperties(w,state,material):climateBudget(w,state)
   return {state,steps,budget,forcingJm2,energyResidualJm2:budget.energyJm2-start.energyJm2-forcingJm2,
     volatileResidualKgM2:budget.volatileKgM2-start.volatileKgM2}
 }
