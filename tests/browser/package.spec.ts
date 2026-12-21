@@ -125,6 +125,19 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
         const grid = {width: 2, height: 2, bounds: [-1,-1,1,1], values: Float32Array.of(8,0,0,0)}
         assert.deepEqual([...diffuseTerrain(grid, 1, .25).values], [4,2,2,0])
       `], {cwd: root})
+      execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
+        import assert from 'node:assert/strict'
+        import {magneticAmr, spectralShift, twoTemperature, plasmaOpacity, THOMSON_CROSS_SECTION_M2}
+          from '@dajiaohuang/orbcraft/physics/relativity'
+        assert.equal(spectralShift.computeLapseShift(0.5, 1).shiftFactor, 0.5)
+        const hydrogen = twoTemperature.speciesDensities(1)
+        assert.equal(hydrogen.electronDensityM3, hydrogen.ionDensityM3)
+        assert.ok(hydrogen.ionDensityM3 > 0)
+        const box = magneticAmr.createAmrBox3D(0, 2, 0, 2, 0, 2)
+        assert.ok(magneticAmr.boxContains3D(box, box))
+        assert.equal(plasmaOpacity.kleinNishinaTransportCrossSectionM2(0), plasmaOpacity.THOMSON_CROSS_SECTION_M2)
+        assert.ok(Math.abs(THOMSON_CROSS_SECTION_M2 / plasmaOpacity.THOMSON_CROSS_SECTION_M2 - 1) < 1e-6)
+      `], {cwd: root})
       // 0.47.0: the index builder has a subpath of its own; an index it builds is the one `/content` builds and queries.
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'

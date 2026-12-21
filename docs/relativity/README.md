@@ -82,6 +82,11 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 
 18. [吸积与喷流诊断](accretionDiagnostics.md)检查磁场分辨率、外流持续性、极区功率及守恒误差。短时间的正能流不足以证明喷流形成。
 19. [等离子体不透明度](plasmaOpacity.md)提供频率相关的吸收与散射、多频段平均和热平衡适配器。使用前检查温度、简并度和耦合强度的适用范围。
+20. [相对论频移](spectralShift.md)通过 `spectralShift` 计算多普勒、引力和宇宙学频移，分别核算光子数和能量。
+21. [磁场自适应网格](magneticAmr.md)通过 `magneticAmr` 在粗细网格间传递单元量和面磁通，校正不同时间步累积的通量差。
+22. [双温等离子体](twoTemperature.md)通过 `twoTemperature` 分别计算离子与电子的热力学状态、能量交换和辐射冷却。
+
+后三组从 `@dajiaohuang/orbcraft/physics/relativity` 按命名空间导入。使用各模块自己的组分和常数，尤其注意区分 SI 数值与几何单位。相同名称的物理量可能使用不同版本的常数或推导方式。
 
 ## 可复现验证
 
