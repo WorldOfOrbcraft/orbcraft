@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process'
 import {mkdtemp, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {systemPixels, writeSystemVideo} from '../../src/agent/systemRender'
+import {createSystemRenderer, systemPixels, writeSystemVideo} from '../../src/agent/systemRender'
 import type {SystemBody, SystemScene} from '../../src/agent/systemTypes'
 
 const body = (fields: Partial<SystemBody> = {}): SystemBody => ({
@@ -27,6 +27,19 @@ test('system pixels project metres, motion and light in the documented camera co
   expect(pixel(moved, 13, 9, 2)).toEqual(pixel(initial, 13, 6, 4))
   expect(pixel(moved, 13, 6, 4)).toEqual([17, 34, 51, 255])
   expect(input.bodies[0]).toEqual(body({vx: 3, vy: 2}))
+})
+
+test('incremental rendering is byte-exact across reversals, occlusions, depth changes and offscreen travel',()=>{
+  const background=body({radius:3.7})
+  const transit=body({radius:.54,vx:28,x:-14,z:4,color:'#44c4de'})
+  const track=body({radius:1,color:'#8cda68',track:[[0,2,-8,1],[.3,-2,0,5],[1,2,9,0]]})
+  for(const bodies of [[background],[background,transit],[track,background,transit],
+    [background,body({radius:1,vz:12,z:-6,color:'#ffbb99'})]]) {
+    const input=scene({width:173,height:97,bodies})
+    const renderer=createSystemRenderer(input)
+    for (const t of [0,.1,.3,.5,.51,.52,.75,1,1,.5,.25,0])
+      expect(renderer.render(t)).toEqual(systemPixels(input,t))
+  }
 })
 
 test('overlapping spheres use front surface depth at each pixel', () => {

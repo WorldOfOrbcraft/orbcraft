@@ -1,0 +1,6 @@
+{"op":"eval","preset":"orbit","scene":{"seconds":1,"fps":8}}
+{"op":"inspect","topic":"timeline","frame":4}
+{"op":"export","name":"orbit-offline","out":["png","apng","glb"]}
+{"op":"eval","kind":"system","scene":{"bodies":[{"name":"Blue","radius":2.8,"color":"#448ad9"},{"name":"Amber","radius":0.7,"color":"#ffe2a1","x":-5,"z":4,"vx":5}],"duration":2,"fps":12}}
+{"op":"export","name":"system-offline","out":["html","animated","apng","wav","csv","json"]}
+{"op":"eval","patch":{"profile":"realtime"},"out":["png","gif"],"name":"system-realtime"}

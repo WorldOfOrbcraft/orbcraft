@@ -10,6 +10,27 @@ import {runFormats, runOptions} from '../../src/production/runRecipe'
 const root = mkdtempSync(join(tmpdir(), 'oc-agent-run-'))
 afterAll(() => rmSync(root, {recursive: true, force: true}))
 
+test('built-in animations match direct export and are reused only with matching camera samples', async()=>{
+  const agent=createOrbcraftAgent({directory:root})
+  const out=['gif','apng']
+  const scene={width:128,height:128,segments:32,seconds:1,fps:4}
+  const direct=await agent.call('eval',{scene,name:'animations',out})
+  if(!direct.ok) throw Error(direct.message)
+  const produce=async(name:string)=>{
+    const result=await agent.call('run',{recipe:{format:'orbcraft-run/1',name,outputs:out.map(format=>({format}))}})
+    if (!result.ok) throw Error(result.message)
+    return (result.variants as {outputs:{id:string;reused:string}[]}[])[0].outputs
+  }
+  await produce('clip1')
+  for (const format of out) {
+    expect(readFileSync(join(root,'clip1','main',format+'.'+format)))
+      .toEqual(readFileSync(join(root,'animations','planet.'+format)))
+  }
+  expect((await produce('clip2')).map(o=>o.reused)).toEqual(['all','all'])
+  expect(await agent.call('eval',{patch:{longitude:90}})).toMatchObject({ok:true})
+  for(const output of await produce('clip3')) expect(output.reused).not.toBe('all')
+})
+
 const run = (name: string) => ({format: 'orbcraft-run/1', name, variants: [{id: 'one', patch: {}}, {id: 'two', patch: {palette: 'ice'}}],
   outputs: [{format: 'png'}, {format: 'frames', ffmpeg: 'never'}, {format: 'map-svg', widthMm: 105, heightMm: 74, reliefDpi: false}]})
 

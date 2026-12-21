@@ -34,7 +34,7 @@ for (const bundle of Array.isArray(result) ? result : [result]) {
   }
 }
 const {version, license} = JSON.parse(readFileSync('package.json', 'utf8'))
-for (const file of ['scripts/agent.mjs', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'LICENSE']) {
+for (const file of ['scripts/agent.mjs', 'docs/agent-backends.md', 'docs/examples/agent-session.jsonl', 'docs/examples/agent-planet.json', 'docs/examples/agent-studio.jsonl', 'docs/examples/agent-system.jsonl', 'docs/examples/agent-offline.jsonl', 'LICENSE']) {
   const path = join(target, file)
   mkdirSync(dirname(path), {recursive: true})
   copyFileSync(file, path)
@@ -55,6 +55,7 @@ writeFileSync(join(target, 'README.md'), [
   'node scripts/agent.mjs eval docs/examples/agent-planet.json --dir ./outputs',
   'node scripts/agent.mjs spec planet',
   'node scripts/agent.mjs spec media',
+  'node scripts/agent.mjs batch docs/examples/agent-offline.jsonl --dir ./offline',
   'node scripts/agent.mjs spec system',
   'node scripts/agent.mjs batch docs/examples/agent-system.jsonl --dir ./systems',
   'node scripts/agent.mjs spec presets',
@@ -64,7 +65,7 @@ writeFileSync(join(target, 'README.md'), [
   'The batch example runs in memory. The eval example writes PNG, GLB, height and manifest.json in outputs/ice-31.',
   'Use a fresh name or output root to run the export again. Existing folders are never overwritten.',
   'Connect a client to the mcp command over stdio. Call orbcraft_inspect with {"topic":"spec"} to start.',
-  'Procedural planets and system trajectory visualizations are illustrative. MP4, WebM, GIF, APNG and soundtrack require FFmpeg. Map PNG requires Poppler pdftoppm.',
+  'Procedural planets and system trajectory visualizations are illustrative. GIF and lossless APNG are built in. MP4, WebM and soundtrack require FFmpeg. Map PNG requires Poppler pdftoppm.',
   'The system example exports into systems/transit. Open system.html offline or import system-animated.glb. The WAV is artistic sonification.',
   'See dist/THIRD-PARTY.md for bundled dependency licenses.',
   'Use the prop preset and out ["unity","unreal"] for a Built-in Standard prefab package and a single-level PBR GLB.',

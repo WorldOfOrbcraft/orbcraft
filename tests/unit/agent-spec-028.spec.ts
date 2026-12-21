@@ -171,7 +171,7 @@ test('spec examples run through one session: start, edit, probe, save', async ()
 
 test('advertised planet formats match the writers; video is excluded because it needs ffmpeg', async () => {
   const spec = specOf('planet')
-  const prepared = await (await backend('planet'))(exampleScene('planet'))
+  const prepared = await (await backend('planet'))({...exampleScene('planet'),seconds:1,fps:3})
   const advertised = spec.out as string[]
   expect(Object.keys(prepared.files).sort()).toEqual([...advertised].sort())
 

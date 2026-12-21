@@ -9,7 +9,7 @@ import {recipe, type Recipe} from './recipe'
  * shared map features, an optional simulation snapshot, and the outputs to produce for every variant.
  * Validation is pure and platform neutral; rendering lives in `run.ts`.
  */
-export const runFormats = ['png', 'frames', 'mp4', 'webm', 'poster', 'tiles', 'map-svg', 'map-pdf', 'gltf', 'glb', 'snapshot'] as const
+export const runFormats = ['png', 'gif', 'apng', 'frames', 'mp4', 'webm', 'poster', 'tiles', 'map-svg', 'map-pdf', 'gltf', 'glb', 'snapshot'] as const
 export type RunFormat = typeof runFormats[number]
 
 export interface RunOutput {
@@ -46,7 +46,7 @@ const page = {paper, widthMm: num(10, 5000), heightMm: num(10, 5000), landscape:
 const view = {projection, longitude: num(-180, 180), latitude: num(-90, 90), zoom: num(-4, 14)}
 const shade = {relief: num(0, 4), reliefExaggeration: num(0, 10000), colour}
 export const runOptions: Readonly<Record<RunFormat, Readonly<Record<string, (v: unknown) => boolean>>>> = {
-  png: {},
+  png: {}, gif: {}, apng: {},
   frames: {ffmpeg: oneOf('auto', 'never', 'require'), container: oneOf('mp4', 'webm'), threads: num(1, 16, true)},
   mp4: {threads: num(1, 16, true), encoder: oneOf('libx264', 'h264_nvenc', 'auto')},
   webm: {threads: num(1, 16, true)},
@@ -61,7 +61,7 @@ export const runOptions: Readonly<Record<RunFormat, Readonly<Record<string, (v: 
   snapshot: {unitM: num(1e-6, 1e15), origin: (v: unknown) => typeof v === 'string' && v.length <= 128, up: oneOf('y', 'z'), detail: num(0, 4, true)},
 }
 /** File extension of each output; folders for sequences and tiles. */
-export const runFiles: Readonly<Record<RunFormat, string>> = {png: '.png', frames: '/', mp4: '.mp4', webm: '.webm', poster: '.png', tiles: '/',
+export const runFiles: Readonly<Record<RunFormat, string>> = {png: '.png', gif: '.gif', apng: '.apng', frames: '/', mp4: '.mp4', webm: '.webm', poster: '.png', tiles: '/',
   'map-svg': '.svg', 'map-pdf': '.pdf', gltf: '.glb', glb: '.glb', snapshot: '.glb'}
 
 const name = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/
@@ -134,6 +134,9 @@ export function resolveVariants(run: RunRecipe, base: Record<string, unknown>,
   const patches: RunVariant[] = run.variants ? [...run.variants] : run.sweep ? sweepVariants(run.sweep) : [{id: 'main', patch: {}}]
   return patches.map(({id, patch}) => {
     const merged: Record<string, unknown> = {...base}
+    if (Object.hasOwn(patch,'profile') && (patch.profile??'offline')!==(base.profile??'offline')) {
+      for (const field of ['width','height','segments']) if (!Object.hasOwn(patch,field)) delete merged[field]
+    }
     for (const [key, value] of Object.entries(patch)) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') fail('Invalid patch field ' + key)
       if (value === null) delete merged[key]

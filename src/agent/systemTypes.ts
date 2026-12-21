@@ -11,6 +11,7 @@ export interface SystemBody {
   track?: [number,number,number,number][]
 }
 export type SystemScene = {
+  profile?: 'offline'|'realtime'
   bodies: SystemBody[]
   duration: number
   fps: number

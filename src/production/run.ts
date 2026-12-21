@@ -69,7 +69,7 @@ export interface RunManifest {
   totals: {files: number; bytes: number; rendered: number; reused: number; ms: number}
 }
 
-const FORMAT_REVISION: Record<RunOutput['format'], number> = {png: 1, frames: 1, mp4: 1, webm: 1, poster: 1, tiles: 1, 'map-svg': 1, 'map-pdf': 1, gltf: 1, glb: 1, snapshot: 1}
+const FORMAT_REVISION: Record<RunOutput['format'], number> = {png: 1, gif: 1, apng: 1, frames: 1, mp4: 1, webm: 1, poster: 1, tiles: 1, 'map-svg': 1, 'map-pdf': 1, gltf: 1, glb: 1, snapshot: 1}
 
 class RunFault extends Error { constructor(readonly code: string, message: string) { super(message) } }
 
@@ -107,7 +107,7 @@ function inputHash(output: RunOutput, scene: Production, run: RunRecipe, font?: 
   const frame = (i: number) => ({shot: shotAt(r, i, scene.plugins)})
   switch (output.format) {
     case 'png': return hashJson({engine, revision, format: 'png', ...surface, seed: r.seed, width: r.width, height: r.height, background: r.background, ...frame(0)})
-    case 'frames': case 'mp4': case 'webm': {
+    case 'gif': case 'apng': case 'frames': case 'mp4': case 'webm': {
       const shots = Array.from({length: frameCount(r)}, (_, i) => shotAt(r, i, scene.plugins))
       return hashJson({engine, revision, format: output.format, options: {...options, threads: undefined}, ...encoder && {encoder}, ...surface, seed: r.seed, width: r.width, height: r.height,
         background: r.background, fps: r.fps, shots: sha256(JSON.stringify(shots))})
@@ -265,6 +265,12 @@ async function mp4Encoder(choice: unknown, settings: {width: number; height: num
 async function produce(output: RunOutput, scene: Production, target: string, ctx: ProduceContext): Promise<{details?: Record<string, unknown>; units?: {rendered: number; reused: number}}> {
   const o = optionsOf(output) as Record<string, any>
   switch (output.format) {
+    case 'gif': case 'apng': {
+      if (output.format==='gif' && scene.settings.background==='transparent')
+        throw new RunFault('invalid_input','Use APNG for transparent animation.')
+      const {writePlanetAnimation}=await import('./animation')
+      return {details:await writePlanetAnimation(scene,output.format,target)}
+    }
     case 'png': {
       const [{createRenderer}, {png}] = await Promise.all([import('./render'), import('./png')])
       const {width, height} = scene.settings

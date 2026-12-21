@@ -53,10 +53,10 @@ function edit(active: PreparedScene, patch: AgentData) {
       delete scene[key]
     } else scene[key] = value
   }
+  if ((active.kind==='system' || active.kind==='planet') && scene.profile!==active.scene.profile) {
+    for (const key of ['width','height','segments']) if (!Object.hasOwn(patch,key)) delete scene[key]
+  }
   if (active.kind === 'planet') {
-    if (scene.profile !== active.scene.profile) {
-      for (const key of ['width','height','segments']) if (!Object.hasOwn(patch,key)) delete scene[key]
-    }
     if ((scene.path || scene.rig) && !Object.hasOwn(patch, 'turns')) delete scene.turns
     for (const [set, other] of [['path', 'rig'], ['rig', 'path']]) if (Object.hasOwn(patch, set)) {
       if (!Object.hasOwn(patch, 'camera')) delete scene.camera
@@ -92,6 +92,37 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
   let tail: Promise<void> = Promise.resolve()
   const checkpoints = new Map<string, Snapshot>()
 
+  // Only successful responses from one immutable prepared scene. Keep base64 payloads bounded.
+  const media=new Map<string,{data:string;mimeType:string}>()
+  let chars=0
+  async function cachedMedia(key:string,produce:()=>{data:string;mimeType:string}|Promise<{data:string;mimeType:string}>) {
+    const hit=media.get(key)
+    if (hit) {
+      media.delete(key)
+      media.set(key,hit)
+      return {...hit}
+    }
+    return remember(key,await produce())
+  }
+  function remember<T extends {data:string;mimeType:string}>(key:string,value:T):T {
+    const limit=4*1024*1024
+    if (value.data.length<=limit) {
+      while (media.size>=8 || chars+value.data.length>limit) {
+        const oldest=media.keys().next().value!
+        chars-=media.get(oldest)!.data.length
+        media.delete(oldest)
+      }
+      media.set(key,{...value})
+      chars+=value.data.length
+    }
+    return value
+  }
+  function activate(state:PreparedScene) {
+    media.clear()
+    chars=0
+    active=state
+  }
+
   function current() {
     if (!active) throw new AgentFault('no_scene', 'Start with eval and a scene')
     return active
@@ -122,7 +153,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         if (args.audio !== true) invalid('Expected audio:true')
         const state=current()
         if (!state.audio) return invalid('Audio preview requires a system')
-        return {...describe(state),audio:await state.audio(),data:'sonification'}
+        return {...describe(state),audio:await cachedMedia('audio',()=>state.audio!()),data:'sonification'}
       }
       if (args.relativity!==undefined || args.binary!==undefined || args.star!==undefined) {
         const {inspectRelativity}=await import('./relativity')
@@ -152,7 +183,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
         if (args.topic !== undefined || args.at !== undefined) invalid('Choose a preview, topic or probe')
         const state = current()
         if (frame !== undefined && !state.timeline) invalid('Frames require a planet or system')
-        const image = await state.preview(mode, frame)
+        const image = await cachedMedia(mode+':'+(frame??0),()=>state.preview(mode,frame))
         const timeline = mode === 'storyboard' || frame !== undefined ? await state.timeline?.(frame) : undefined
         previewRev = rev
         return {...describe(state), image, ...(timeline && {timeline})}
@@ -196,7 +227,7 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       }
       const next = await prepare(target.kind, target.scene, state)
       undo = action === 'undo' ? undefined : snapshot(state)
-      active = next
+      activate(next)
       rev++
       return describe(next)
     }
@@ -257,9 +288,12 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       await (await import('./output')).writeAssets(directory, next, rev + 1, args.name, args.out, args.options)
     // Commit only after all requested checks and side effects have succeeded.
     undo = active && snapshot(active)
-    active = next
+    activate(next)
     rev++
-    if (image) previewRev = rev
+    if (image) {
+      remember(mode+':0',image)
+      previewRev = rev
+    }
     if (output) exportRev = rev
     return {...describe(next), ...(changed && {changed}), ...(image && {image}), ...(timeline && {timeline}), ...output}
   }

@@ -3,6 +3,7 @@ export function executionProfile(mode:ExecutionProfile){
   if(mode!=='offline'&&mode!=='realtime')throw RangeError('Expected offline or realtime')
   const offline=mode==='offline'
   return {mode,
+    system:offline ? {width:1920,height:1080,segments:192} : {width:960,height:540,segments:48},
     planet:{segments:offline?768:64,width:offline?2048:512,height:offline?2048:512},
     svg:offline?{precision:3,tolerancePx:0,minAreaPx:0}:{precision:1,tolerancePx:.25,minAreaPx:.5},
     map:{maxStepDeg:offline ? .05 : 1,decimals:offline?8:3},

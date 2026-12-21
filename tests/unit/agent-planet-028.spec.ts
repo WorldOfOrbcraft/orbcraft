@@ -51,7 +51,7 @@ test('fast defaults, complete scene and a short summary', () => {
   expect(first.summary).toEqual({profile:'realtime',data: 'illustrative', source: 'value-noise', topology: 'canonical', valid: true,
     vertices: 2+64*31, faces: 2*64*31, missingSamples: 0, extentM: expect.any(Number),
     segments: 64, width: 512, height: 512, frames: 240, reused: false})
-  expect(Object.keys(first.files).sort()).toEqual(['albedo','animated','glb','height','mp4','normal','obj','orm','pbr','png','print','quad','stl','storyboard','svg','unity','unreal','webm'])
+  expect(Object.keys(first.files).sort()).toEqual(['albedo','animated','apng','gif','glb','height','mp4','normal','obj','orm','pbr','png','print','quad','stl','storyboard','svg','unity','unreal','webm'])
   // The returned scene replays without the agent defaults.
   expect(JSON.stringify(first.scene)).not.toContain('Float')
 })

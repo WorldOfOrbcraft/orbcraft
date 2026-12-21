@@ -14,7 +14,7 @@ const editFields = ['longitude','latitude','radiusM','strengthM','mode','targetM
 const keyFields = ['at','longitude','latitude','fill','easing']
 const recipeFields = ['path','rig','camera','source','edits','seed','radiusM','seaLevelM','exaggeration','segments','palette',
   'background','turns','width','height','fps','seconds','longitude','latitude','fill']
-type BinaryFormat = Exclude<PlanetFormat, 'unity' | 'unreal' | 'webm' | 'mp4' | typeof modelAssetFormats[number]>
+type BinaryFormat = Exclude<PlanetFormat, 'gif' | 'apng' | 'unity' | 'unreal' | 'webm' | 'mp4' | typeof modelAssetFormats[number]>
 const PREVIEW = 256
 
 type Report = Omit<ReturnType<typeof inspect>, 'frames'>
@@ -175,7 +175,12 @@ export const preparePlanet: Prepare = (scene, previous) => {
       const format = key as PlanetFormat
       const {stat, writeFile} = await import('node:fs/promises')
       let details: AgentData | undefined
-      if (format === 'mp4' || format === 'webm')
+      if (format==='gif'||format==='apng') {
+        const {background}=production.settings
+        if (background==='transparent' && format==='gif')
+          throw new AgentFault('invalid_input','Use APNG for transparent animation.')
+        details=await (await import('../production/animation')).writePlanetAnimation(production,format,path)
+      } else if (format === 'mp4' || format === 'webm')
         details = await (await import('./video')).writeVideo(production, format, path, options)
       else if (format === 'unreal')
         details = await (await import('./unreal')).writeUnreal(production, path, options.diameterM ?? 2)

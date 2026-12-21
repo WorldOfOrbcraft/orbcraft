@@ -1,6 +1,6 @@
 /** Cheap discovery. Keep raster, codecs and mesh writers behind their individual requests. */
 export const planetFiles = /* @__PURE__ */ Object.freeze({
-  png: 'planet.png', svg: 'planet.svg', quad: 'quad.png', storyboard: 'storyboard.png', mp4: 'planet.mp4', webm: 'planet.webm',
+  png: 'planet.png', gif:'planet.gif', apng:'planet.apng', svg: 'planet.svg', quad: 'quad.png', storyboard: 'storyboard.png', mp4: 'planet.mp4', webm: 'planet.webm',
   glb: 'planet.glb', animated: 'planet-animated.glb', pbr: 'planet-pbr.glb', obj: 'planet.obj', stl: 'planet.stl',
   print: 'planet-print.stl', unity: 'planet-unity.unitypackage', unreal: 'planet-unreal.glb',
   height: 'height.png', albedo: 'albedo.png', normal: 'normal.png', orm: 'orm.png',
@@ -45,7 +45,7 @@ export function mediaCatalog() {
     Object.entries(files).map(([format,file])=>({
       format,file,mimeType:mediaType(file),
       requires:kind==='map' && format==='png' ? ['pdftoppm'] :
-        ['mp4','webm','soundtrack','gif','apng'].includes(format) ? ['ffmpeg'] : [],
+        ['mp4','webm','soundtrack'].includes(format) ? ['ffmpeg'] : [],
     })),
   ]))
 }

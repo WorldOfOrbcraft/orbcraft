@@ -14,6 +14,8 @@ Orbcraft 使用自己的 JSON 场景，沿用现有行星配方、球面投影�
 
 ## 运行
 
+[独立产出示例](examples/agent-offline.jsonl)只需 Node 与解压后的 Agent 包。在包目录执行 `node scripts/agent.mjs batch docs/examples/agent-offline.jsonl --dir ./offline`。前两次导出使用默认离线档，最后一次显式切到实时档。用 `spec media` 返回的 `standalone` 按场景选取无需外部程序的格式。透明行星使用 APNG。
+
 在源码目录安装好开发依赖后，生成可复制的无头包，再试跑[十五条请求](examples/agent-session.jsonl)和[视频与模型工作室示例](examples/agent-studio.jsonl)。
 
 ```sh
@@ -35,7 +37,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 把 `artifacts/orbcraft-agent.tgz` 解到新目录，在解出的 `package` 目录运行 `node scripts/agent.mjs spec planet`。
 保留 `dist` 下的分块和 `production-worker.js`。无需运行包管理器，无需浏览器。测试环境为 Node 24 和 Bun 1.4.4。
-程序化行星为示意数据。MP4、WebM、GIF、APNG 和带声轨的 MP4 要求本机 PATH 提供 FFmpeg。地图 PNG 另需 Poppler 的 `pdftoppm`。
+程序化行星为示意数据。行星与多天体的 GIF 和无损 APNG 由内置编码器生成。MP4、WebM 和带声轨的 MP4 要求本机 PATH 提供 FFmpeg。地图 PNG 另需 Poppler 的 `pdftoppm`。
 
 | 用法 | 命令 | 约定 |
 | --- | --- | --- |
@@ -97,6 +99,10 @@ rtk proxy node artifacts/agent/scripts/agent.mjs run atlas.json --dir ./runs --f
 
 ## 场景和输出
 
+[入口与后端盘点](agent-backends.md)覆盖 CLI、MCP、库、批量生产、浏览器和原生路径。Agent 场景默认使用 `offline`，在 `scene` 或 `patch` 中传 `"profile":"realtime"` 才选实时档。显式设置的分辨率和分段数优先。多天体离线默认 1920×1080、192 段，实时默认 960×540、48 段。两档都保留原始轨迹采样。六角格始终使用同一套精确寻路。
+
+`planet` 与 `system` 都支持 `out:["apng"]` 逐像素无损动画，透明行星请使用 APNG。GIF 使用调色板，适合预览。同一会话重复请求同一场景的预览或试听会复用已编码的内容。缓存最多八条、共 4 Mi 个 Base64 字符，切换场景后清空。导出仍使用配方尺寸。
+
 先用 `spec media` 或 MCP 的 `orbcraft_inspect({"topic":"media"})` 获取四类场景的格式名、文件名、MIME 类型和外部程序依赖。清单描述可选能力，不代表宿主已安装这些程序。`eval` 和 `export` 写盘成功后，响应的 `assets` 逐项给出格式、相对文件名、MIME、字节数与 SHA-256。需要逐帧序列、分块海报或批量 glTF 时另查 `spec run`。
 
 | `kind` | 内容 | 预览 | `out` |
@@ -144,17 +150,17 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-syste
 
 | 预设 | 用途 | 关键默认值 | 建议 `out` |
 | --- | --- | --- | --- |
-| `orbit` | 横屏转台 | 1280×720，30 fps，6 秒，256 段，群岛调色板，一圈 | `mp4`、`storyboard` |
-| `portrait` | 竖屏冰世界 | 720×1280，30 fps，6 秒，256 段，半圈，南纬 25° | `mp4`、`png` |
-| `flyby` | 关键帧接近与离开 | 1280×720，30 fps，6 秒，256 段，三个关键帧，`smooth` 缓动 | `mp4`、`animated` |
-| `loop` | 无缝方形旋转 | 768×768，24 fps，5 秒，192 段，玄武岩，一圈 | `webm`、`animated` |
-| `prop` | 小型实时道具 | 128 段，24 fps，4 秒，画面 512×512，导出默认 2 m | `unity`、`unreal` |
-| `studio` | 带贴图的模型和可编辑贴图 | 1024×1024，512 段 | `pbr`、`albedo`、`normal`、`orm`、`height` |
-| `print` | 切片用地形浮雕 | 256 段，起伏夸张 30，导出默认 100 mm | `print` |
+| `orbit` | 横屏转台 | 2048×1152，30 fps，6 秒，768 段，群岛调色板，一圈 | `mp4`、`storyboard` |
+| `portrait` | 竖屏冰世界 | 1152×2048，30 fps，6 秒，768 段，半圈，南纬 25° | `mp4`、`png` |
+| `flyby` | 关键帧接近与离开 | 2048×1152，30 fps，6 秒，768 段，三个关键帧，`smooth` 缓动 | `mp4`、`animated` |
+| `loop` | 无缝方形旋转 | 2048×2048，24 fps，5 秒，768 段，玄武岩，一圈 | `webm`、`animated` |
+| `prop` | 小型实时道具 | 768 段，24 fps，4 秒，画面 2048×2048，导出默认 2 m | `unity`、`unreal` |
+| `studio` | 带贴图的模型和可编辑贴图 | 2048×2048，768 段 | `pbr`、`albedo`、`normal`、`orm`、`height` |
+| `print` | 切片用地形浮雕 | 768 段，起伏夸张 30，导出默认 100 mm | `print` |
 
 - 「建议 `out`」只是 `spec presets` 的推荐，不会自动导出。预设只有同时给 `name` 和 `out` 才写文件。
 - 覆盖 `path` 或 `camera:"path"` 会去掉预设的 `turns`；覆盖 `turns` 或 `camera:"turntable"` 会去掉预设的 `path`。其他字段原样合并。
-- 预设不继承当前场景。`{"op":"eval","base":1,"preset":"prop","scene":{"segments":48}}` 之后，画面回到 512×512，视频时长回到 4 秒。要在已有场景上微调，用 `patch`。
+- 预设不继承当前场景。`{"op":"eval","base":1,"preset":"prop","scene":{"segments":48}}` 之后，画面回到 2048×2048，视频时长回到 4 秒。要在已有场景上微调，用 `patch`。
 - 预设的画面尺寸只对视频和图片有意义。`unity`、`unreal` 和 `pbr` 的贴图尺寸由 `segments` 决定，与 `width`、`height` 无关。
 
 ## 格式与选项
@@ -192,8 +198,8 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-syste
 
 | 字段 | 范围 |
 | --- | --- |
-| `segments` | 12 至 768 的偶数，agent 默认 64 |
-| `width`、`height` | 32 至 4096 的偶数，agent 默认 512 |
+| `segments` | 12 至 768 的偶数，agent 默认 768，实时 64 |
+| `width`、`height` | 32 至 4096 的偶数，agent 默认 2048，实时 512 |
 | `fps` | 1 至 60 的整数，帧数为 `round(fps × seconds)` 且至少为 1 |
 | `seconds` | 0.1 至 300 |
 
@@ -201,7 +207,9 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-syste
 - 贴图格点为 `(segments+1) × (segments/2+1)`。网格有 `2 + segments × (segments/2 − 1)` 个顶点。
 - 清单的文件项记录字节数和 SHA-256。视频项另有 `encoder`、`fps`、`frames`、`width`、`height`、`duration`、`renderWorkers` 与 `requestedThreads`。
 
-2026-12-17，Windows 10、i9-14900KF（32 个逻辑线程）、Bun 1.4.4，从源码在同一个会话内依次对七个预设做一次 `export`。`eval` 为 3 至 46 毫秒。数字是单次实测，只用来估数量级，不是保证。不含进程冷启动，磁盘缓存为热，视频使用 8 个渲染线程。
+以下为 2026-12-17 旧版预设的历史数据。复现时要显式指定表中的尺寸或分段数，当前默认档位已变更。[新版动画实测与复验方法](agent-backends.md#独立包复验与性能边界)另列。
+
+Windows 10、i9-14900KF（32 个逻辑线程）、Bun 1.4.4，从源码在同一个会话内依次对七个预设做一次 `export`。`eval` 为 3 至 46 毫秒。数字是单次实测，只用来估数量级。不含进程冷启动，磁盘缓存为热，视频使用 8 个渲染线程。
 
 | 预设与格式 | 输出尺寸 | `export` 耗时 | 文件大小 |
 | --- | --- | --- | --- |
@@ -240,7 +248,7 @@ rtk proxy node artifacts/agent/scripts/agent.mjs batch docs/examples/agent-syste
   {"format":"map-pdf","paper":"a4","font":"cjk"},{"format":"gltf","mode":"texture"}]}
 ```
 
-- 格式：`png`、`frames`（PNG 序列和 `sequence.json`，`ffmpeg:"auto"` 时本机有 FFmpeg 才合成）、`mp4`、`webm`、`poster`、`tiles`、`map-svg`、`map-pdf`、`gltf`（`mesh` 或 `texture` 位移）、`glb`、`snapshot`（配方的 `snapshot` 写成 GLB）。未知选项一律报错。
+- 格式：`png`、`gif`、`apng`、`frames`（PNG 序列和 `sequence.json`，`ffmpeg:"auto"` 时本机有 FFmpeg 才合成）、`mp4`、`webm`、`poster`、`tiles`、`map-svg`、`map-pdf`、`gltf`（`mesh` 或 `texture` 位移）、`glb`、`snapshot`（配方的 `snapshot` 写成 GLB）。未知选项一律报错。
 - 省略 `scene` 时用会话当前的行星场景。`variants` 的 `patch` 与 `eval` 的补丁相同，`sweep` 按字段值做笛卡尔积，最多 256 个变体。
 - 镜头用 `scene.rig`：`hold`、`orbit`、`fly-to`、`follow` 四种段，带缓动。也可在 `eval` 里设置 `camera:"rig"` 与 `rig`，再用 `inspect` 的 `timeline` 看分镜。
 - 字体由宿主注册：CLI 的 `--font cjk=路径`，库的 `createOrbcraftAgent({fonts})`。配方只写名称，不能写路径。未注册字体时 PDF 用 Helvetica，Latin-1 以外的字会计入 `missingGlyphs`。
@@ -350,7 +358,7 @@ if (first.ok) {
 ## 快路径
 
 1. 无头入口只加载协议、参数说明和会话调度。请求说明或枚举工具无需加载几何、WASM、浏览器、UI 或视频编码器。
-2. `planet` 使用 Rust/WASM 网格与 CPU 光栅化。默认快速网格 64 段、画面 512 × 512。显式配方始终优先。
+2. `planet` 使用 Rust/WASM 网格与 CPU 光栅化。默认离线网格 768 段、画面 2048 × 2048。显式配方始终优先。
    仅更改镜头时复用网格。预览用同一网格的小图，导出使用配方分辨率。程序化地形标记为示意。
 3. `map` 走独立的无头矢量投影路径，`hex` 走有代价上限和访问上限的单源寻路。
    这两路的 SVG 不需要 WebGL 或浏览器。每次只加载所选后端。改地图镜头时只发 `patch`，

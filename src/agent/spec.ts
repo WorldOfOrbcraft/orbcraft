@@ -20,7 +20,7 @@ const runGuide = {
     variants: [{id: 'ice', patch: {palette: 'ice'}}, {id: 'basalt', patch: {palette: 'basalt'}}],
     map: {title: 'Atlas', points: [{id: 'a', at: [20, 10], label: 'Port'}]},
     outputs: [{format: 'png'}, {format: 'poster', paper: 'a3', dpi: 150}, {format: 'map-pdf', paper: 'a4'}, {format: 'gltf', mode: 'texture'}]},
-  formats: {png: [], frames: ['ffmpeg', 'container', 'threads'], mp4: ['threads', 'encoder'], webm: ['threads'], poster: raster,
+  formats: {png: [], gif: [], apng: [], frames: ['ffmpeg', 'container', 'threads'], mp4: ['threads', 'encoder'], webm: ['threads'], poster: raster,
     tiles: [...raster, 'tile', 'overlap'], 'map-svg': vector, 'map-pdf': [...vector, 'font', 'halos'], gltf: ['mode'], glb: [],
     snapshot: ['unitM', 'origin', 'up', 'detail']},
   reuse: 'run with reuse:<earlier run name> copies every output, frame and tile whose input hash is unchanged after checking its SHA-256',
@@ -79,7 +79,7 @@ export const agentTools = [
   },
   {
     name: 'orbcraft_run',
-    description: 'Run an orbcraft-run/1 recipe: variants or a sweep, each to png, frames, mp4, webm, poster, tiles, map-svg, map-pdf, gltf, glb or snapshot. Reuses unchanged outputs of the last run. Inspect topic run for the format.',
+    description: 'Run an orbcraft-run/1 recipe: variants or a sweep, each to png, gif, apng, frames, mp4, webm, poster, tiles, map-svg, map-pdf, gltf, glb or snapshot. Reuses unchanged outputs of the last run. Inspect topic run for the format.',
     inputSchema: schema({recipe: {type: 'object', description: 'format orbcraft-run/1, outputs, optional scene (default the current planet), variants or sweep, map, snapshot.'},
       name: {type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$', description: 'New folder under the host output root. Default recipe.name.'},
       reuse: {type: ['string', 'boolean'], description: 'Earlier run to copy unchanged outputs from. Default the last run of this session; false disables.'}, base}, ['recipe']),
@@ -100,7 +100,13 @@ export function agentSpec(topic = 'spec'): AgentData {
       media: {codecs:{op:'inspect',codecs:true},audio:{op:'inspect',audio:true},system:{op:'inspect',topic:'system'}},
       help: 'Batch uses op. Omit op in MCP arguments or call(op, args). Inspect presets for video and model examples, or planet, system, map or hex for fields. Arrays replace. Patch null removes a field.',
     }
-    case 'media': return {kinds:mediaCatalog(), batch:'Inspect run for frame sequences, tiled posters, glTF and additional batch formats.'}
+    case 'media': {
+      const kinds=mediaCatalog()
+      return {kinds,standalone:Object.fromEntries(Object.entries(kinds).map(([kind,items])=>
+        [kind,items.filter(item=>!item.requires.length).map(item=>item.format)])),
+        profiles:{default:'offline',optional:'realtime',exact:['hex'],overrides:'Explicit scene dimensions and segments take precedence.'},
+        batchFormats:Object.keys(runGuide.formats),batch:'Inspect run for frame sequences, tiled posters, glTF and additional batch formats.'}
+    }
     case 'presets': return {presets: presetGuide(), help: 'Override preset fields with scene. Export only with name and out.'}
     case 'run': return {...structuredClone(runGuide), outputs: Object.keys(runGuide.formats),
       fonts: 'map-pdf font names a font the host registered (CLI --font name=path); labels default to Helvetica (Latin-1).',
@@ -109,6 +115,7 @@ export function agentSpec(topic = 'spec'): AgentData {
       kind: 'planet', units: 'east and north degrees, metres', data: 'illustrative',
       example: {scene: {seed: 31, radiusM: 3200000, palette: 'ice', segments: 64, width: 512, height: 512}},
       fields: {
+        animation: 'Built-in lossless APNG or opaque palette GIF. Use APNG for transparency.',
         surface: 'seed:uint32, radiusM, seaLevelM, exaggeration, profile:offline (default, 768 segments, 2048²) or realtime (64 segments, 512²), segments:even 12..768, palette:archipelago|basalt|ice',
         edits: '[{mode:raise|lower|flatten,longitude,latitude,radiusM,strengthM,targetM?}]',
         view: 'longitude, latitude, fill:0.05..1, background:space|transparent, width and height:even 32..4096',
@@ -127,10 +134,10 @@ export function agentSpec(topic = 'spec'): AgentData {
       units: 'Metres, seconds, +Y up. Orthographic camera looks down -Z. Probe [x,y] at time zero.',
       bodies: '1..64 unique names (1..96 chars), radius 1e-6..1e18, color #rrggbb, optional x,y,z,vx,vy,vz default 0 (absolute limit 1e18).',
       track: 'Optional per body: 2..4096 strictly increasing [seconds,x,y,z] keys from 0 through duration. Linear interpolation, omit velocity and initial position.',
-      view: 'width and height 64..4096 (960x540), vertical span 1e-6..1e18 (10), segments 8..192 (48), background #060c19.',
+      view: 'profile offline (default 1920x1080, 192 segments) or realtime (960x540, 48 segments). width and height 64..4096, vertical span 1e-6..1e18 (10), segments 8..192, background #060c19.',
       time: 'duration 1/60..60 seconds (4), fps integer 1..60 (24), whole frame count. Samples at frame/fps.',
       out: Object.keys(systemFiles), preview:['single','storyboard'],
-      video:'FFmpeg required. MP4 requires even dimensions. threads controls codec workers. soundtrack combines MP4 with artistic sonification. GIF and APNG loop. WAV is standalone.',
+      video:'Built-in GIF/APNG. FFmpeg required for MP4, WebM and soundtrack. MP4 requires even dimensions. threads controls codec workers. soundtrack combines MP4 with artistic sonification. GIF and APNG loop. WAV is standalone.',
       options: structuredClone({threads:{...mediaLimits.threads,description:'Codec threads for MP4, soundtrack or WebM.'},encoder:mediaLimits.encoder}),
       csv:'Zero-based body_index in scene order. Positions at each video frame.',
     }

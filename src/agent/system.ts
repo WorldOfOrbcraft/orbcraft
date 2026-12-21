@@ -2,6 +2,7 @@ import {writeFile} from 'node:fs/promises'
 import {AgentFault, fields, record, type AgentData, type PreparedScene} from './contracts'
 import type {SystemBody, SystemScene} from './systemTypes'
 import {position} from './systemMotion'
+import {agentProfile} from './profile'
 import {systemFiles} from './formats'
 
 function invalid(message: string): never { throw new AgentFault('invalid_input', message) }
@@ -16,8 +17,9 @@ function number(value: unknown, low: number, high: number, key: string, integer 
 }
 
 function normalize(input: AgentData): SystemScene {
-  fields(input, ['bodies','width','height','span','fps','duration','segments','background'], 'system')
-  const {width=960, height=540, span=10, fps=24, duration=4, segments=48, background='#060c19'} = input
+  fields(input, ['profile','bodies','width','height','span','fps','duration','segments','background'], 'system')
+  const {mode,system}=agentProfile(input.profile)
+  const {width=system.width, height=system.height, span=10, fps=24, duration=4, segments=system.segments, background='#060c19'} = input
   if (!Array.isArray(input.bodies) || !input.bodies.length || input.bodies.length > 64) invalid('Provide 1..64 bodies')
   const names = new Set<string>()
   const bodies = input.bodies.map((b: unknown): SystemBody => {
@@ -47,7 +49,7 @@ function normalize(input: AgentData): SystemScene {
       ...(track ? {track,x:track[0][1],y:track[0][2],z:track[0][3]} : {x:component('x'),y:component('y'),z:component('z')}),
       vx:component('vx'),vy:component('vy'),vz:component('vz')}
   })
-  const scene = {bodies, width:number(width,64,4096,'width',true), height:number(height,64,4096,'height',true),
+  const scene = {profile:mode,bodies, width:number(width,64,4096,'width',true), height:number(height,64,4096,'height',true),
     span:number(span,1e-6,1e18,'span'), segments:number(segments,8,192,'segments',true), background:color(background),
     duration:number(duration,1/60,60,'duration'), fps:number(fps,1,60,'fps',true)}
   const frames = scene.duration*scene.fps
@@ -88,7 +90,7 @@ export function prepareSystem(input: AgentData): PreparedScene {
   }
   return {
     kind:'system',scene,files:systemFiles,
-    summary:{data:'illustrative',motion:scene.bodies.some(b=>b.track)?'sampled':'linear',bodies:scene.bodies.length,frames,fps:scene.fps,
+    summary:{profile:scene.profile,segments:scene.segments,data:'illustrative',motion:scene.bodies.some(b=>b.track)?'sampled':'linear',bodies:scene.bodies.length,frames,fps:scene.fps,
       width:scene.width,height:scene.height,duration:scene.duration},
     probe([x,y]) {
       let z=-Infinity, name:string|null=null
