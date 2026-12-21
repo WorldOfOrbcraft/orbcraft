@@ -1,6 +1,7 @@
 import {GRAVITATIONAL_CONSTANT as G, SPEED_OF_LIGHT_MS as c} from '../../core/physicalConstants'
 import {STEFAN_BOLTZMANN as sigma} from '../contract'
 import {kerrCharacteristicOrbits, kerrScales, type KerrSense} from './kerr'
+import {diskRedshift} from './transferDisk'
 
 /** Radiation balanced against gravity for a prescribed flux mean opacity.
  * The default is electron scattering in fully ionized pure hydrogen. */
@@ -68,10 +69,7 @@ export function buildThinDisk(options:ThinDiskOptions) {
   function frequencyRatio(radius:number,lambda:number) {
     if (!(radius>=innerRadius && radius<=outerRadius && Number.isFinite(lambda)))
       throw new RangeError('Expected a disk crossing and finite axial impact')
-    const w=1/Math.sqrt(radius), l=sense==='prograde'?lambda:-lambda
-    const ratio=Math.sqrt(1+w*w*(-3+2*a*w))/(1+(a-l)*w*w*w)
-    if (!(ratio>0 && Number.isFinite(ratio))) throw new RangeError('Nonpositive emitter energy')
-    return ratio
+    return diskRedshift(spin,radius,sense,lambda)
   }
   return {massKg,spin,sense,innerRadius,outerRadius,efficiency,frequencyRatio,peakRadius,peakTemperatureK:(peakFlux/sigma)**.25,
     powerW,asymptoticPowerW:efficiency*inflowKgS*c*c,fluxWm2,

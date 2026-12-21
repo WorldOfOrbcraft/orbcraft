@@ -1,22 +1,20 @@
 // Illustrative radio-quiet nucleus. No source fit, jet, corona or host galaxy.
-import {buildThinDisk,createDiskScreen,eddingtonPowerW,kerrShadow} from '../../src/physics/relativity'
+import {buildThinDisk,prepareDiskSpectrum,eddingtonPowerW,kerrShadow} from '../../src/physics/relativity'
 
 const massKg=1.98847e38, spin=.8, inflowKgS=2e22, inclinationRad=Math.PI/3
 const disk=buildThinDisk({massKg,spin,inflowKgS,outerRadius:1e4,rings:4096})
 const silhouette=kerrShadow(spin,inclinationRad)
-const screen=createDiskScreen({...disk,inclinationRad,startRadius:1e6})
-const rays=[-12,-6,0,6,12].map(alpha=>{
-  const beta=-4
-  const {hit,status,angularMomentum,maxInvariantError}=screen.trace(alpha,beta)
-  if (!hit) return {alpha,beta,status,maxInvariantError}
-  const frequencyRatio=disk.frequencyRatio(hit.radius,angularMomentum)
-  return {alpha,beta,status,maxInvariantError,radius:hit.radius,frequencyRatio,
-    redshiftedTemperatureK:frequencyRatio*disk.temperatureK(hit.radius)}
-})
+const alpha=[-12,-6,0,6,12], beta=alpha.map(()=>-4)
+const screen=prepareDiskSpectrum(disk,{inclinationRad,startRadius:1e6},alpha,beta)
+const nuObsHz=Float64Array.of(3e14,6e14,1.2e15,2.4e15)
+const intensity=new Float64Array(alpha.length*nuObsHz.length)
+screen.spectrumInto(nuObsHz,intensity)
+const rays=screen.samples.map((sample,j)=>({alpha:alpha[j],beta:beta[j],...sample,
+  intensityWm2HzSr:Array.from(intensity.subarray(j*nuObsHz.length,(j+1)*nuObsHz.length))}))
 const eddingtonW=eddingtonPowerW(massKg)
 const radii=[disk.innerRadius,disk.peakRadius,20,100,1000,disk.outerRadius]
 console.log(JSON.stringify({
-  inputs:{massKg,spin,inflowKgS,inclinationRad},
+  inputs:{massKg,spin,inflowKgS,inclinationRad,nuObsHz:Array.from(nuObsHz)},
   rays,diskPowerW:disk.powerW,eddingtonW,eddingtonRatio:disk.powerW/eddingtonW,
   efficiencyAtInfiniteOuterEdge:disk.efficiency,
   vacuumShadowHalfHeightAtAlphaZero:silhouette.halfHeight(0),

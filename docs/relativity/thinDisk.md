@@ -4,6 +4,12 @@
 
 ## 物理约定
 
+运行 `rtk proxy bun tools/benchmark-disk-spectrum.ts` 可比较固定几何下每次重新追迹和复用交点两种方式。相同的 32 条光线、64 个频率，预热后取 7 组中位数，逐值检查 2048 个结果。复用时仍计算完整光谱，不能把该加速比用于移动视角或首次追迹。
+
+prepareDiskSpectrum 缓存每条光线的首个盘面交点、局域温度、发射角与频移。spectrumInto 可重复更换频率、盘面大气和前景介质，输出按光线优先排列，单位 W m⁻² Hz⁻¹ sr⁻¹。改变视角、盘结构或自旋后重新追迹。示例采用各向同性黑体和真空前景。可选的介质路径由调用方提供，应在首个不透明交点处截断。见[辐射转移](transfer.md)。
+
+buildThinDisk 以 GM/c² 为长度单位查表。createNovikovThorneDisk 直接用米做自适应求积，可用作独立数值参照。两者的流入率参数分别为 inflowKgS 与 accretionRateKgS。
+
 示例的 rays 用 [Kerr 求解器](kerrTrace.md)追踪到首个不透明盘面交点。屏幕 α、β 为远场冲量坐标，Lz/E = −α sin i，Q/E² = β² + cos²i (α²−a²)。从有限 startRadius 开始，增大该值可检查远场截断误差。反向追迹只反转径向和极向运动，限于稳态轴对称盘。赤道共面光线需要盘厚度，轴向坐标奇点与步数耗尽均不可当作黑色像素。redshiftedTemperatureK 只适用于热辐射，不含宇宙学红移。
 
 采用 [Page 与 Thorne 1974，第 499 至 506 页](https://thesis.caltech.edu/7179/1/Page_dn_1976.pdf#page=18) 的稳态、轴对称、光学厚、几何薄、内缘零力矩模型。质量用 kg，流入率用 kg/s。半径以 GM/c² 为单位，自旋幅度满足 0 ≤ spin < 1。sense 指定顺逆行。极端 Kerr 的内边界需另作极限处理，当前拒绝该输入。
