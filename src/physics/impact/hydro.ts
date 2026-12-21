@@ -2,6 +2,7 @@
 import {energyFromPressure, evaluateEOS, type ImpactEOS} from './eos'
 import {seedStrataParticles, strataPressureAt, type StrataModel, type StrataSeedOptions} from './strata'
 import {createSphPairSearch3, sphDensity3, sphPairsPacked3, sphSlope3} from './sph3'
+import {treeAcceleration} from './treeGravity'
 import type {ImpactCheckpoint, ImpactVector} from './offline'
 
 export interface HydroParticle {
@@ -90,7 +91,45 @@ function sample(s:HydroState, search?:PairSearch) {
   return {pairs,fields}
 }
 
-function derivatives(s:HydroState, snapshot=sample(s), recordWork=false) {
+/** Optional symmetric monopole tree for self-gravity, rebuilt at each stage.
+ * Exceeding the absolute acceleration budget falls back to direct summation. */
+export interface HydroTreePolicy {
+  theta:number
+  maxErrorMs2:number
+  leafSize?:number
+}
+
+function directGravity(s:HydroState,a:ImpactVector[]) {
+  const p=s.particles,h=s.hM
+  let potentialJ=0
+  // Preserve the original pair and accumulation order, including pressure
+  // accelerations, without allocating a displacement vector per pair.
+  const n=p.length, data=new Float64Array(7*n)
+  const x=data.subarray(0,n),y=data.subarray(n,2*n),z=data.subarray(2*n,3*n),m=data.subarray(3*n,4*n)
+  const ax=data.subarray(4*n,5*n),ay=data.subarray(5*n,6*n),az=data.subarray(6*n)
+  const eps2=.25*h*h, gravity=s.gravity
+  for(let i=0;i<n;i++) {
+    const pos=p[i].positionM
+    x[i]=pos[0]; y[i]=pos[1]; z[i]=pos[2]; m[i]=p[i].massKg
+    let fx=a[i][0],fy=a[i][1],fz=a[i][2]
+    for(let j=0;j<i;j++) {
+      const rx=x[i]-x[j],ry=y[i]-y[j],rz=z[i]-z[j]
+      const d2=rx*rx+ry*ry+rz*rz+eps2
+      const u=-gravity/Math.sqrt(d2)
+      potentialJ+=u*m[i]*m[j]
+      const fi=u*m[j]/d2,fj=-u*m[i]/d2
+      fx+=rx*fi; fy+=ry*fi; fz+=rz*fi
+      ax[j]+=rx*fj; ay[j]+=ry*fj; az[j]+=rz*fj
+    }
+    ax[i]=fx; ay[i]=fy; az[i]=fz
+  }
+  for(let i=0;i<n;i++) {
+    a[i][0]=ax[i]; a[i][1]=ay[i]; a[i][2]=az[i]
+  }
+  return potentialJ
+}
+
+function derivatives(s:HydroState, snapshot=sample(s), recordWork=false, policy?:HydroTreePolicy) {
   const {pairs,fields}=snapshot
   const {particles:p,hM:h,viscosity:alpha}=s
   const a=p.map(zero), du=p.map(()=>0)
@@ -132,16 +171,20 @@ function derivatives(s:HydroState, snapshot=sample(s), recordWork=false) {
       work[k+3]=left; work[k+4]=right
     }
   }
-  if(s.gravity) for(let i=0;i<p.length;i++) for(let j=0;j<i;j++) {
-    const r=delta(p[i].positionM,p[j].positionM),d2=dot(r,r)+.25*h*h
-    const u=-s.gravity/Math.sqrt(d2)
-    potentialJ+=u*p[i].massKg*p[j].massKg
-    accumulate(a[i],r,u*p[j].massKg/d2)
-    accumulate(a[j],r,-u*p[i].massKg/d2)
+  let bounds:Float64Array|undefined
+  if(s.gravity && policy && policy.theta>0 && policy.maxErrorMs2>0) {
+    const {accelerationMs2:g,boundMs2}=treeAcceleration(s,{
+      method:'dual',symmetric:true,theta:policy.theta,leafSize:policy.leafSize,
+    })
+    if(boundMs2.every(b=>b>=0 && b<=policy.maxErrorMs2)) {
+      bounds=boundMs2
+      for(let i=0;i<p.length;i++) for(let k=0;k<3;k++) a[i][k]+=g[3*i+k]
+    }
   }
+  if(s.gravity && !bounds) potentialJ=directGravity(s,a)
   let stepS=.23*h/signal
   p.forEach((q,i)=>{
-    const acc=Math.sqrt(dot(a[i],a[i]))
+    const acc=Math.sqrt(dot(a[i],a[i]))+(bounds?.[i]??0)
     if(!Number.isFinite(acc)||!Number.isFinite(du[i])) throw RangeError('Nonfinite SPH rates')
     if(acc) stepS=Math.min(stepS,.23*Math.sqrt(h/acc))
     if(du[i]<0 && q.energyJkg>0) stepS=Math.min(stepS,-.25*q.energyJkg/du[i])
@@ -164,16 +207,23 @@ export function inspectHydro(s:HydroState) {
     totalJ:thermalJ+kineticJ+potentialJ,momentum,angularMomentum}
 }
 
-/** Explicit midpoint rates. Discrete pair work uses the mean of actual pre/post
- * kick velocities. Thus pressure and viscous work cancel kinetic changes even
- * for unequal masses. Gravity retains the time integrator's truncation error. */
-export function stepHydro(s:HydroState,maxStepS:number):HydroState {
-  return advanceHydro(s,maxStepS).state
+function checkedPolicy(policy?:HydroTreePolicy) {
+  if(!policy) return
+  if(!Number.isFinite(policy.theta)||policy.theta<0||!Number.isFinite(policy.maxErrorMs2)||policy.maxErrorMs2<0||
+    (policy.leafSize!==undefined&&(!Number.isSafeInteger(policy.leafSize)||policy.leafSize<1)))
+    throw RangeError('Invalid hydro tree policy')
+  return {...policy}
 }
 
-function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:ReturnType<typeof sample>) {
+/** Explicit midpoint rates. Discrete pair work uses mean pre/post kick velocities.
+ * Direct gravity is the default. An explicit tree policy permits bounded force error. */
+export function stepHydro(s:HydroState,maxStepS:number,tree?:HydroTreePolicy):HydroState {
+  return advanceHydro(s,maxStepS,undefined,undefined,checkedPolicy(tree)).state
+}
+
+function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:ReturnType<typeof sample>,tree?:HydroTreePolicy) {
   if(!positive(maxStepS)) throw RangeError('Invalid step')
-  const start=derivatives(s,previous)
+  const start=derivatives(s,previous,false,tree)
   let dt=Math.min(maxStepS,start.stepS)
   for(let retry=0;retry<24;retry++,dt/=2) {
     if(!(s.timeS+dt>s.timeS)||!Number.isFinite(s.timeS+dt)) throw RangeError('Hydro step underflow or overflow')
@@ -184,7 +234,7 @@ function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:
       q.energyJkg+=start.du[i]*dt/2
     })
     if(p.some(q=>q.energyJkg<0)) continue
-    const mid=derivatives(out,sample(out,search),true)
+    const mid=derivatives(out,sample(out,search),true,tree)
     if(mid.stepS<dt*.8) continue
     const mean=p.map((q,i)=>{
       const old=s.particles[i]
@@ -211,17 +261,18 @@ function advanceHydro(s:HydroState,maxStepS:number,search?:PairSearch,previous?:
   throw RangeError('No stable positive-energy SPH step found')
 }
 
-export function* integrateHydro(input:HydroState,untilS:number,maxStepS:number,every=1) {
+export function* integrateHydro(input:HydroState,untilS:number,maxStepS:number,every=1,tree?:HydroTreePolicy) {
   if(!Number.isFinite(untilS)||untilS<input.timeS||!positive(maxStepS)||!Number.isSafeInteger(every)||every<1)
     throw RangeError('Invalid hydro interval')
   let state=structuredClone(input)
+  const policy=checkedPolicy(tree)
   // h is fixed for this stream. Recheck displacement on every trial, including retries.
   const search=createSphPairSearch3(state.hM)
   // Only copies leave the generator, so the accepted EOS and pair data
   // remain valid for the next step even if a caller edits a yielded frame.
   let snapshot=sample(state,search)
   while(state.timeS<untilS) {
-    const next=advanceHydro(state,Math.min(maxStepS,untilS-state.timeS),search,snapshot)
+    const next=advanceHydro(state,Math.min(maxStepS,untilS-state.timeS),search,snapshot,policy)
     state=next.state
     snapshot=next.snapshot
     if(state.steps%every===0||state.timeS>=untilS) yield structuredClone(state)

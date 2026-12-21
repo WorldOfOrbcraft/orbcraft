@@ -34,6 +34,24 @@ test('streamed neighbour reuse preserves every accepted state through contact an
   }
   expect(reference.timeS).toBe(.25)
 })
+test('self-gravity tree is opt-in, conservative and falls back when the force budget is exceeded',()=>{
+  const s=initial()
+  s.gravity=1
+  s.hM=.55
+  s.particles=Array.from({length:512},(_,i)=>({
+    massKg:1+i%3,positionM:[i%8,(i>>3)%8,i>>6],velocityMs:[0,0,0],energyJkg:1,material:0,
+  }))
+  const dt=1e-4, policy={theta:.8,maxErrorMs2:1e6,leafSize:4}
+  const exact=stepHydro(s,dt)
+  for(const maxErrorMs2 of [0,1e-20]) expect(stepHydro(s,dt,{...policy,maxErrorMs2})).toEqual(exact)
+  expect(stepHydro(s,dt,{...policy,theta:0})).toEqual(exact)
+  const tree=stepHydro(s,dt,policy)
+  expect(tree).not.toEqual(exact)
+  expect([...integrateHydro(s,dt,dt,1,policy)][0]).toEqual(tree)
+  for(const component of inspectHydro(tree).momentum) expect(Math.abs(component)).toBeLessThan(1e-12)
+  expect(()=>stepHydro(s,dt,{...policy,maxErrorMs2:NaN})).toThrow()
+  expect(()=>stepHydro(s,dt,{...policy,theta:-1})).toThrow()
+})
 test('oblique heterogeneous compression conserves energy and both 3-axis momenta',()=>{
   const s=initial(),a=inspectHydro(s)
   const frames=[...integrateHydro(s,.5,.005,10)]

@@ -1,5 +1,18 @@
 # Exact repeated SPH3 pair queries
 
+## Self-gravity during a hydrodynamic step
+
+`stepHydro(state, dt)` and `integrateHydro(state, end, dt, every)` retain direct FP64 gravity by default. The direct kernel packs coordinates, masses and accelerations in seven arrays using 56 bytes per particle. It evaluates the same softened pairs in the original summation order. `inspectHydro` always computes direct gravity and potential energy.
+
+For an explicit approximation pass `{theta: 0.6, maxErrorMs2: budget}` as the third argument of `stepHydro` or the fifth argument of `integrateHydro`. Set the absolute acceleration budget in m/s² for the problem. Each initial and midpoint evaluation builds a fresh symmetric dual tree. If any particle exceeds the truncation bound budget the whole stage uses direct summation. A zero budget or zero opening angle selects direct summation immediately. The acceleration step limit includes the accepted bound. This local force bound does not bound accumulated trajectory or energy error. Accepted cell pairs conserve linear momentum up to roundoff.
+
+Run `rtk proxy bun tools/benchmark-hydro-gravity.ts 16 --compare-old` with the baseline commit available. Windows/Bun, five-run median for a single 0.0001 s step of 4,096 equal masses on a lattice with opposing velocities, including both force evaluations and a final density check:
+
+- Direct summation in `30d78bdd` took 1,095 ms. Packed direct took 91 ms with an identical full state.
+- Explicit tree gravity took 37 ms. The RMS error of the velocity increment relative to the direct RMS increment was 0.638%. The largest velocity component difference was 0.0000542 m/s.
+
+The benchmark selects a permissive budget of twice the initial maximum bound to exercise the approximation. It is not a recommended scientific tolerance. With argument `24` (13,824 particles), direct took 817 ms and the tree took 135 ms, with a relative RMS increment error of 0.673%. These measurements do not cover a full impact history.
+
 `integrateHydro` now owns one search per fixed-h trajectory. It reuses the accepted density and EOS sample at the start of the next step and checks the candidate shell at each trial midpoint. Only the midpoint retains packed pressure-work coefficients. `stepHydro` still performs stateless neighbour searches.
 
 Run `rtk proxy bun tools/benchmark-hydro-stream.ts` to compare the generator from commit `04404e0a` with the current implementation. It checks every particle in 12 published frames before timing five alternating runs. A 768-particle opposing-flow case without gravity measured 241 ms versus 174 ms on Windows/Bun while regression tests were running. The result includes initialization and frame copies. It does not characterize self-gravity, fragmentation or arbitrary impact speeds.

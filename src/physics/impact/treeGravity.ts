@@ -543,7 +543,7 @@ export function treeEnergy(state: HydroState, options: Omit<TreeGravityOptions, 
 }
 
 /** One kick-drift-kick leapfrog step of self-gravity alone: pressure, viscosity and energy are not advanced (a
- * `HydroState` step with them is `stepHydro`, whose gravity pass is still the O(N²) loop). Second order, symplectic for
+ * `HydroState` step with them is `stepHydro`, with direct or opt-in tree gravity). Second order, symplectic for
  * fixed dt with exact forces. Returns a new state with `timeS` and `steps` advanced. */
 export function stepTreeGravity(state: HydroState, dtS: number, options: TreeGravityOptions = {}): HydroState {
   if (!positive(dtS) || !(state.timeS + dtS > state.timeS)) throw RangeError('Invalid step')

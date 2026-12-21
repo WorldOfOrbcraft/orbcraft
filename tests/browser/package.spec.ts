@@ -127,8 +127,24 @@ test('packed core and explicitly installed iTowns host', async ({page}) => {
       `], {cwd: root})
       execFileSync(runtime === 'bun' ? process.execPath : runtime, ['-e', `
         import assert from 'node:assert/strict'
-        import {magneticAmr, spectralShift, twoTemperature, plasmaOpacity, THOMSON_CROSS_SECTION_M2}
+        import {magneticAmr, spectralShift, twoTemperature, plasmaOpacity, THOMSON_CROSS_SECTION_M2,
+          createCoupledSpacetime, idealGasEos3D, createSpacetimeGrid, measureStrongFieldConvergence}
           from '@dajiaohuang/orbcraft/physics/relativity'
+        const sim = createCoupledSpacetime({
+          spacetime: {grid: {nx: 8, halfExtent: 2}, order: 2,
+            initialData: {kind: 'flat-flrw', dust: .012, radiation: .025}},
+          fluid: {eos: idealGasEos3D(4/3), initialize: () => ({rho:.012,p:.003,v1:0,v2:0,v3:0})},
+          radiation: {initialize: () => ({E:.016,fx:0,fy:0,fz:0})},
+        })
+        sim.step(.001)
+        const energy = sim.radiationAt(0,0,0).E
+        assert.ok(energy > 0 && energy < .016)
+        const levels = [8,16].map(nx => {
+          const grid = createSpacetimeGrid({nx,halfExtent:2})
+          return {grid,values:new Float64Array(grid.totalPoints).fill(grid.dx ** 2)}
+        })
+        const domain = {margin:.5,punctures:[],exclusionRadius:0}
+        assert.ok(Math.abs(measureStrongFieldConvergence(levels,domain,()=>0).orders[0]-2)<1e-10)
         assert.equal(spectralShift.computeLapseShift(0.5, 1).shiftFactor, 0.5)
         const hydrogen = twoTemperature.speciesDensities(1)
         assert.equal(hydrogen.electronDensityM3, hydrogen.ionDensityM3)
