@@ -1,11 +1,13 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('solar/states/catalog.json')
 import {expect,test} from 'bun:test'
 import {readFileSync} from 'node:fs'
 import {bodyGravity} from '../../src/geodesy/bodyGravity'
 import {bodyPreset} from '../../src/geodesy/bodies'
 import {SOLAR_G, solarBodies, solarBody, solarCatalogSources, solarState} from '../../src/solar/catalog'
 
-const states=JSON.parse(readFileSync(new URL('../../public/packs/solar/states/catalog.json',import.meta.url),'utf8'))
-const statesById=new Map<string,any>(states.records.map((r:any)=>[r.id,r]))
+const states=hasPack && JSON.parse(readFileSync(new URL('../../public/packs/solar/states/catalog.json',import.meta.url),'utf8'))
+const statesById=new Map<string,any>((hasPack ? states.records : []).map((r:any)=>[r.id,r]))
 
 test('all 663 non-inertial pack frames are accounted for: 662 bodies and one alias',()=>{
   expect(solarCatalogSources.counts.frames).toBe(663)
@@ -24,7 +26,7 @@ test('all 663 non-inertial pack frames are accounted for: 662 bodies and one ali
   expect(solarBodies.filter(b=>b.parentId===null).map(b=>b.id)).toEqual(['sun','borisov'])
 })
 
-test('660 pack state records give 659 body states, Makemake shared with its alias',()=>{
+test.skipIf(!hasPack)('660 pack state records give 659 body states, Makemake shared with its alias',()=>{
   expect(statesById.size).toBe(660)
   const covered=solarBodies.filter(b=>solarState(b.id))
   expect(covered).toHaveLength(659)
@@ -96,16 +98,23 @@ test('no invented values, no system GM on a body, measured and derived kept apar
     expect(solarBody(id)).toMatchObject({radiusM:null,radiiM:null,massKg:null,gmM3S2:null,rotationHours:null})
 })
 
+test.skipIf(!hasPack)('state pack primary and barycentre records',()=>{
+  const record=statesById.get('haumea')
+  expect(record).toMatchObject({naif:920136108,target:'body',systemNaif:20136108})
+  expect(record.source.chain.map((l:any)=>[l.target,l.center])).toEqual([[920136108,20136108],[20136108,10],[10,0]])
+  // No body record in the states catalog evaluates a small-body system barycentre except the marked Didymos.
+  const barycentres=new Set(states.systems.map((s:any)=>s.system))
+  for(const r of states.records) if(r.target==='body') expect(barycentres.has(r.naif)||bodyGravity(r.naif)?.kind==='system-barycenter').toBe(false)
+  expect(statesById.get('asteroid:65803')).toMatchObject({naif:20065803,target:'system-barycentre',bodyNaif:920065803,systemNaif:20065803})
+})
+
 test('9-prefixed primaries, system barycentres, Makemake and Menoetius',()=>{
   // NAIF: 9XXXXXXXX is the primary body, the 8-digit XXXXXXXX the system barycentre (CSPICE N0067 names
   // 20065803 DIDYMOS BARYCENTER and 920065803 DIDYMOS; tnosat-haumea stores 920136108 relative to 20136108).
   const haumea=solarBody(920136108)!
   expect(haumea).toMatchObject({id:'haumea',systemNaif:20136108,gmM3S2:bodyGravity(920136108)!.gmM3S2})
   expect(solarBody(20136108)).toBeUndefined()
-  const record=statesById.get('haumea'), primary=solarState('haumea')!
-  expect(record).toMatchObject({naif:920136108,target:'body',systemNaif:20136108})
-  expect(record.source.chain.map((l:any)=>[l.target,l.center])).toEqual([[920136108,20136108],[20136108,10],[10,0]])
-  expect(primary).toMatchObject({basis:'spk-primary',naif:920136108})
+  expect(solarState('haumea')).toMatchObject({basis:'spk-primary',naif:920136108})
   const offset=solarCatalogSources.primaryOffsets.find(o=>o.id==='haumea')!
   expect(Math.hypot(...offset.offsetKm)).toBeCloseTo(230.2134,3)
   expect(solarCatalogSources.primaryOffsets.filter(o=>Math.hypot(...o.offsetKm)>0).map(o=>o.id)).toEqual(['haumea'])
@@ -117,14 +126,10 @@ test('9-prefixed primaries, system barycentres, Makemake and Menoetius',()=>{
     if(bodyGravity(b.naif!)) expect(bodyGravity(b.naif!)!.kind).toBe('minor-planet-primary')
     if(bodyGravity(b.systemNaif!)) expect(bodyGravity(b.systemNaif!)!.kind).toBe('system-barycenter')
   }
-  // No body record in the states catalog evaluates a small-body system barycentre except the marked Didymos.
-  const barycentres=new Set(states.systems.map((s:any)=>s.system))
-  for(const r of states.records) if(r.target==='body') expect(barycentres.has(r.naif)||bodyGravity(r.naif)?.kind==='system-barycenter').toBe(false)
   expect(solarState('eris')).toMatchObject({basis:'spk-primary',naif:920136199})
   const didymos=solarBody('asteroid:65803')!
   expect(didymos).toMatchObject({naif:920065803,systemNaif:20065803})
   expect(solarState(920065803)).toMatchObject({basis:'system-barycentre',naif:20065803})
-  expect(statesById.get('asteroid:65803')).toMatchObject({naif:20065803,target:'system-barycentre',bodyNaif:920065803,systemNaif:20065803})
   expect(solarBody(20065803)).toBeUndefined()
   const makemake=solarBody('makemake')!
   expect(makemake).toMatchObject({kind:'dwarf',naif:20136472,name:{en:'Makemake',zh:'鸟神星'},aliases:['asteroid:136472']})

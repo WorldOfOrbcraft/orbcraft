@@ -1,10 +1,12 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('paleo/shelves/manifest.json')
 import {describe, expect, test} from 'bun:test'
 import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {chooseAtlasRegion, chooseAtlasRegions, inAtlasBounds, PALEO_REGION_COVERAGE} from '../../src/paleo/regionChoice'
 
 const pack = (file: string) => JSON.parse(readFileSync(resolve(import.meta.dir, '../../public/packs/paleo', file), 'utf8'))
-const shelves = pack('shelves/manifest.json') as {yearsBP: number[]; regions: {id: string; zh: string; en: string; bounds: number[]; focus: [number, number]}[]}
+const shelves = (hasPack ? pack('shelves/manifest.json') : undefined) as {yearsBP: number[]; regions: {id: string; zh: string; en: string; bounds: number[]; focus: [number, number]}[]}
 const lake = (series: string) => PALEO_REGION_COVERAGE.find(c => c.series === series)!
 type Stage = {id: string; ageMa: number | null; ageRangeBP?: [number, number]; kind?: string}
 
@@ -17,7 +19,7 @@ function outlineBounds(file: string) {
   return b
 }
 
-describe('coverage table matches the published pack', () => {
+describe.skipIf(!hasPack)('coverage table matches the published pack', () => {
   test('all 20 shelf regions, their windows and names', () => {
     const table = PALEO_REGION_COVERAGE.filter(c => c.series === 'shelves')
     expect(table.map(c => c.region).sort()).toEqual(shelves.regions.map(r => r.id).sort())
@@ -90,7 +92,9 @@ describe('matching', () => {
       const [hit] = chooseAtlasRegion([2, 54], age)
       const frame = hit.open.yearsBP!
       // The explorer opens index round((26000 - yearsBP) / 500).
-      expect(shelves.yearsBP[Math.round((26_000 - age) / 500)]).toBe(frame)
+      const index = Math.round((26_000 - age) / 500)
+      expect(26_000 - index * 500).toBe(frame)
+      if (hasPack) expect(shelves.yearsBP[index]).toBe(frame)
       expect(Math.abs(frame - age)).toBeLessThanOrEqual(250)
       if (previous >= 0) expect([previous, previous + 500]).toContain(frame)
       previous = frame

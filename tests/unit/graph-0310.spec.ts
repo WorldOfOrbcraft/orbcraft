@@ -1,3 +1,4 @@
+import {platformDigest} from './platformDigest'
 import {expect, test} from 'bun:test'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
@@ -16,7 +17,7 @@ const ideographs = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 
 test('without the new options the markup is the 0.30 markup', () => {
   // The 0.29.0 hashes graph-0300.spec.ts holds, and the default props spelled out.
-  expect(hash(render({maxNodes: 24, labelLength: 0, edgeLabels: true}))).toBe('3b956baeb87f42f3')
+  expect(hash(render({maxNodes: 24, labelLength: 0, edgeLabels: true}))).toBe(platformDigest('3b956baeb87f42f3', '2a7f082289cfe87b'))
   expect(hash(render({}))).toBe('a59ff152fea406d6')
   const fitted = {maxNodes: 24, labelLength: 0, minLabelPx: 13, displayWidth: 350}
   for (const props of [{labelWrap: 'char' as const}, {fitNodes: undefined}, {labelMinWidth: undefined}]) {

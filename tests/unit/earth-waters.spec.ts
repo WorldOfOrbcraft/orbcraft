@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('solar/surfaces/earth/1024.i16.gz')
 import {expect, test} from 'bun:test'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
@@ -5,11 +7,13 @@ import {earthForceWaters} from '../../src/solar/surface'
 import {createForcePublisher, createForceReader, createPlanetForces, readForceProbe, reduceForceBed, type WaterBasin} from '../../src/simulation/forces'
 import {packWaterPlane} from '../../src/gpu/waterResponse'
 
-const bytes = gunzipSync(readFileSync(new URL('../../public/packs/solar/surfaces/earth/1024.i16.gz',import.meta.url)))
-const source = new Int16Array(bytes.buffer,bytes.byteOffset,1024*512)
+const loadSource = () => {
+  const bytes = gunzipSync(readFileSync(new URL('../../public/packs/solar/surfaces/earth/1024.i16.gz',import.meta.url)))
+  return new Int16Array(bytes.buffer,bytes.byteOffset,1024*512)
+}
 
-for (const width of [256,512]) test('marine pockets, dry depressions and independent lake levels on Earth '+width, () => {
-  const height=width/2, elevation=reduceForceBed(source,1024,512,1024/width)
+for (const width of [256,512]) test.skipIf(!hasPack)('marine pockets, dry depressions and independent lake levels on Earth '+width, () => {
+  const height=width/2, elevation=reduceForceBed(loadSource(),1024,512,1024/width)
   const waters=earthForceWaters(elevation)!
   expect(waters.oceanSeeds.length).toBe(width===256 ? 22 : 50)
   const f=createPlanetForces({width,height,elevation,...waters})

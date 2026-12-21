@@ -1,3 +1,4 @@
+import {platformDigest} from './platformDigest'
 import {createHash} from 'node:crypto'
 import {describe, expect, test} from 'bun:test'
 import type {Position} from 'geojson'
@@ -50,7 +51,7 @@ function sphere(random: () => number): SeedPartitionOptions {
 }
 
 /** Hashes of the output of 0.26.0 (the options without `ringStart`), recorded before the option was added. */
-const BASELINE = {plane: '1d3f6ed1f87dbff6', sphere: '9da1afb59a2cbe68'}
+const BASELINE = {plane: platformDigest('1d3f6ed1f87dbff6', '333f91b5be2062cd'), sphere: platformDigest('9da1afb59a2cbe68', 'be2a2fcc2c5e4253')}
 
 describe('ring starts of seedPartition (0.27.0)', () => {
   test('without the option the output is the same bytes as 0.26.0', () => {

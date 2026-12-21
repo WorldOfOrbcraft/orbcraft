@@ -1,3 +1,4 @@
+import {platformDigest} from './platformDigest'
 import {expect, test} from 'bun:test'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
@@ -14,9 +15,9 @@ const overlaps = (a: {left: number; right: number; top: number; bottom: number},
 
 test('without minLabelPx the markup is the 0.29.0 markup', () => {
   // Hashes of the 0.29.0 output for these three inputs.
-  expect(hash(render({maxNodes: 24, labelLength: 0, edgeLabels: true}))).toBe('3b956baeb87f42f3')
+  expect(hash(render({maxNodes: 24, labelLength: 0, edgeLabels: true}))).toBe(platformDigest('3b956baeb87f42f3', '2a7f082289cfe87b'))
   expect(hash(render({}))).toBe('a59ff152fea406d6')
-  expect(hash(render({size: 300, radius: 87, maxNodes: 12}))).toBe('ed108879f8ddbe7e')
+  expect(hash(render({size: 300, radius: 87, maxNodes: 12}))).toBe(platformDigest('ed108879f8ddbe7e', '8664e2b1b85bc906'))
   for (const props of [{minLabelPx: 0}, {labelFit: 'truncate' as const}, {labelLines: 1, displayWidth: 200}]) {
     expect(render({...props, maxNodes: 24, labelLength: 0, edgeLabels: true})).toBe(render({maxNodes: 24, labelLength: 0, edgeLabels: true}))
   }

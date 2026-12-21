@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('solar/sbdb/identity.json')
 import {describe, expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {existsSync, readdirSync, readFileSync} from 'node:fs'
@@ -13,8 +15,8 @@ const json = (path: string) => JSON.parse(read(path).toString('utf8'))
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex')
 
 interface Row { name: string, naifId: number, solarId: string, url: string, designation: string, raw: string, retrievedAt: string, jpl: {des: string, spkid: string, fullname: string, kind: string}, parameters: {name: string, value: string | null}[] }
-const catalog = json('catalog.json') as {count: number, bodies: Row[]}
-const identity = json('identity.json') as {
+const catalog = (hasPack ? json('catalog.json') : undefined) as {count: number, bodies: Row[]}
+const identity = (hasPack ? json('identity.json') : undefined) as {
   crosswalk: Record<string, {solarId: string, name: string, designation: string, sbdbSpkId: number, evidence: string, evidenceSha256: string}>
   labelConflicts: {naifId: number, registryName: string, sbdbFullname: string}[]
   corrections: {naifId: number, wrongSbdbSpkId: number, wrongSbdbFullname: string, wrongQuery: string, quarantine: string}[]
@@ -22,7 +24,7 @@ const identity = json('identity.json') as {
 const row = (naifId: number) => catalog.bodies.find(body => body.naifId === naifId)!
 const provisional = /^\d{4} [A-Z]{2}\d*$/
 
-describe('legacy sbdb identity', () => {
+describe.skipIf(!hasPack)('legacy sbdb identity', () => {
   test('1998 WW31 and 2001 QW322 resolve to their own SBDB objects, by SPK-ID, not by a guessed MPC number', () => {
     expect(row(953031823).jpl).toMatchObject({des: '1998 WW31', spkid: '50031846', fullname: '(1998 WW31)'})
     expect(row(953092511).jpl).toMatchObject({des: '2001 QW322', spkid: '50092534', fullname: '(2001 QW322)'})

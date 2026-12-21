@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('solar/surfaces/manifest.json')
 import {afterEach, beforeEach, expect, test} from 'bun:test'
 import {sha256Hex} from '../../src/data/sha256'
 import type {SurfaceImageSource} from '../../src/gpu/surfaceImage'
@@ -232,7 +234,7 @@ test('identical bytes with conflicting attestations are never trusted, in either
   }
 })
 
-test('the shipped surfaces manifest passes the reader and its attestations are booleans on colour levels only', async () => {
+test.skipIf(!hasPack)('the shipped surfaces manifest passes the reader and its attestations are booleans on colour levels only', async () => {
   const manifest = JSON.parse(await Bun.file('public/packs/solar/surfaces/manifest.json').text()) as {version: 1; bodies: SolarSurface[]}
   expect(() => createSolarSurfaces(manifest, {baseUrl: base, fetch: serve})).not.toThrow()
   let trusted = 0

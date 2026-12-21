@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('solar/surfaces/manifest.json')
 import {expect, test} from 'bun:test'
 import {gzipSync} from 'node:zlib'
 import {type AtlasLevel} from '../../src/data/atlasLevel'
@@ -92,7 +94,7 @@ const displayHashes: Readonly<Record<number,string>> = {
   4096:'23af1a24841d9c4050daea8b12b99e1926fd1721f97af3879a6734a3a612b9d5',
   8192:'d88e1ad3d9997eca46b24c3bb81bc2ac2bae261a4e0f92bcf0c02645b604cb53',
 }
-test('polar display is opt-in, reversible at every resolution, and keeps the original pack bytes',async()=>{
+test.skipIf(!hasPack)('polar display is opt-in, reversible at every resolution, and keeps the original pack bytes',async()=>{
   const root='public/packs/solar/surfaces/'
   const manifest=await Bun.file(root+'manifest.json').json() as {version:1,bodies:SolarSurface[]}
   const earth=manifest.bodies.find(b=>b.id==='earth')!

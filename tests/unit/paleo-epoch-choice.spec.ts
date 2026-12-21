@@ -1,14 +1,16 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('paleo/epochs/manifest.json')
 import {describe, expect, test} from 'bun:test'
 import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {chooseEpoch, epochAgeLabel, PALEO_PACK_COVERAGE, type EpochCoverage} from '../../src/paleo/epochChoice'
 import {nearestTerrainEpoch, type TerrainEpoch} from '../../src/terrain/epochs'
 
-const manifest = JSON.parse(readFileSync(resolve(import.meta.dir, '../../public/packs/paleo/epochs/manifest.json'), 'utf8')) as {frames: TerrainEpoch[]}
+const manifest = (hasPack ? JSON.parse(readFileSync(resolve(import.meta.dir, '../../public/packs/paleo/epochs/manifest.json'), 'utf8')) : undefined) as {frames: TerrainEpoch[]}
 const evo = {series: ['scotese', 'paleomist']} as const
 const homo = {series: ['paleomist'], outside: 'fallback'} as const
 
-describe('pack coverage table', () => {
+describe.skipIf(!hasPack)('pack coverage table', () => {
   for (const c of PALEO_PACK_COVERAGE) test(`${c.series} matches the published manifest`, () => {
     const published = manifest.frames.filter(f => f.series === c.series).map(f => f.yearsBP).sort((a, b) => a - b)
     expect([...c.yearsBP]).toEqual(published)
@@ -19,7 +21,7 @@ describe('pack coverage table', () => {
 })
 
 describe('inside a series', () => {
-  test('agrees with nearestTerrainEpoch on every in-window age', () => {
+  test.skipIf(!hasPack)('agrees with nearestTerrainEpoch on every in-window age', () => {
     const ages = [1, 1249, 1250, 1251, 3749, 3750, 10_001, 79_999, 80_000, 5e6, 5e6 + 2_499_999, 5e6 + 2.5e6, 7_500_001, 133e6, 539_999_999, 540e6]
     for (const age of ages) {
       const choice = chooseEpoch(age)

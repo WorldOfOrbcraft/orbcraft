@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('paleo/mediterranean/basins.bin.gz')
 import {describe, expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
@@ -477,7 +479,8 @@ describe('loading a checksum-pinned basin atlas', () => {
 // --- The published Mediterranean scenario, checked against the source it was cut from ---
 const packRoot = resolve(import.meta.dir, '../../public/packs/paleo/mediterranean')
 const sourceRoot = resolve(import.meta.dir, '../../public/packs/solar/surfaces')
-describe.skipIf(!existsSync(resolve(packRoot, 'basins.bin.gz')))('Mediterranean drawdown asset', () => {
+describe.skipIf(!hasPack)('Mediterranean drawdown asset', () => {
+  if (!hasPack) return test.skip('requires the published dataset', () => {})
   interface Manifest extends BasinAsset {
     gates: Gate[]; seeds: BasinPoint[]; checks: [number, number, number][]
     cases: {areaM2: number; volumeM3: number; exposedM2: number; levelM: number}[][]

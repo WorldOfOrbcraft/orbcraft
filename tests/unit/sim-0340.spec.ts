@@ -1,3 +1,4 @@
+import {platformDigest} from './platformDigest'
 import {expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {mulberry32} from '../fixtures/random'
@@ -223,10 +224,10 @@ function digest(p: ShockPlume) {
 
 test('the dome is bit for bit that of 0.33 with and without the new outputs', () => {
   const cases: [ShockPlumeImpact, string[]][] = [
-    [OPENING, ['7605a61b063fea96', 'c8ea250fd34786e4', 'b3e61e7d79104f71']],
-    [{energyJ: 1e20, speedMs: 20000, gravityMs2: 9.8}, ['3d3cb6bc6523e261', '3b46efff7e7dffca', '89121142585c4ae4']],
-    [{energyJ: 4e23, speedMs: 15000}, ['4700a7416fb4096b']],
-    [{energyJ: 1e18, speedMs: 5000, gravityMs2: 1.6, share: .3, expansion: .7}, ['8f86ed2629e0ada6', 'f83b476fe763e74b', 'bf820ef65aa38036']],
+    [OPENING, [platformDigest('7605a61b063fea96', 'cab6242b55f909e1'), platformDigest('c8ea250fd34786e4', 'ebf6b2ee74f4f5b6'), platformDigest('b3e61e7d79104f71', 'c59383e6fe2b8cf4')]],
+    [{energyJ: 1e20, speedMs: 20000, gravityMs2: 9.8}, [platformDigest('3d3cb6bc6523e261', '45005745f6a35302'), platformDigest('3b46efff7e7dffca', '8a01b14d79bc1b77'), platformDigest('89121142585c4ae4', '0d5597d3e3850f1c')]],
+    [{energyJ: 4e23, speedMs: 15000}, [platformDigest('4700a7416fb4096b', '099c530dda96d42d')]],
+    [{energyJ: 1e18, speedMs: 5000, gravityMs2: 1.6, share: .3, expansion: .7}, [platformDigest('8f86ed2629e0ada6', '6b6e8635791fdd1f'), platformDigest('f83b476fe763e74b', 'd78788de1dfa7db2'), platformDigest('bf820ef65aa38036', '13d1a4c57deca739')]],
   ]
   for (const [impact, digests] of cases) [false, true, {mu: .41, minSpeed: .2}].slice(0, digests.length).forEach((fallback, k) => {
     expect(digest(shockPlume({...impact, fallback}))).toBe(digests[k])

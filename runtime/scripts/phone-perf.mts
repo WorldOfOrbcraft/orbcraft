@@ -60,7 +60,7 @@
 // written its results, whatever handles are left open. `killProcessTree` and `closeBrowser` are exported for scripts
 // that run Lighthouse or Chrome themselves.
 import {spawnSync} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import {join, resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
@@ -175,6 +175,13 @@ function within(promise: Promise<unknown> | undefined, ms: number) {
 }
 /** True while a process with this id runs. */
 export function processAlive(pid: number) {
+  // kill(0) also succeeds for exited Linux children awaiting waitpid.
+  if (process.platform === 'linux' && pid > 0) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
+      if (stat[stat.lastIndexOf(')') + 2] === 'Z') return false
+    } catch { /* Fall back to signal 0 on systems without procfs. */ }
+  }
   try {process.kill(pid, 0); return true} catch (error) {return (error as NodeJS.ErrnoException)?.code === 'EPERM'}
 }
 /**
@@ -200,7 +207,14 @@ export function killProcessTree(pid: number | undefined) {
       }
     }
     walk(pid)
-    for (const each of [...tree, pid]) {try {process.kill(each, 'SIGKILL')} catch {}}
+    tree.push(pid)
+    for (const each of tree) {try {process.kill(each, 'SIGKILL')} catch {}}
+    // Delivery is asynchronous. Give the kernel a bounded grace period on this last-resort path.
+    if (process.platform === 'linux') {
+      const wait = new Int32Array(new SharedArrayBuffer(4))
+      for (let i = 0; i < 50 && tree.some(processAlive); i++) Atomics.wait(wait, 0, 0, 5)
+      return !tree.some(processAlive)
+    }
   }
   return !processAlive(pid)
 }

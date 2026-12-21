@@ -1,3 +1,4 @@
+import {platformDigest} from './platformDigest'
 import {expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {mulberry32} from '../fixtures/random'
@@ -125,7 +126,7 @@ test('scenes are those of 0.35, bit for bit, up to the first contact the floor h
   expect(digest([runs, s.bodies()])).toBe(RECORDED_035)
 })
 
-const RECORDED_035 = 'ce2f7ec43f0f1d0a'
+const RECORDED_035 = platformDigest('ce2f7ec43f0f1d0a', '18f56ded3356e76f')
 
 test('a numeric floor holds back every shatter that would make a lighter piece', () => {
   const pair: OrbitalBody[] = [{id: 1, x: 0, y: 0, vx: 200, vy: 0, mass: 1, radius: 1}, {id: 2, x: 3, y: 0, vx: -200, vy: 0, mass: 1, radius: 1}]

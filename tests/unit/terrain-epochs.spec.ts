@@ -1,3 +1,5 @@
+import {packAvailable} from './packAvailable'
+const hasPack = packAvailable('paleo/epochs/manifest.json')
 import {describe, expect, test} from 'bun:test'
 import {createHash} from 'node:crypto'
 import {existsSync, readFileSync} from 'node:fs'
@@ -574,7 +576,8 @@ describe('reader', () => {
 
 // --- Published data: the smallest level of every frame is checked, independently of the library code ---
 const epochRoot = resolve(import.meta.dir, '../../public/packs/paleo/epochs')
-describe.skipIf(!existsSync(resolve(epochRoot, 'manifest.json')))('published epoch pack', () => {
+describe.skipIf(!hasPack)('published epoch pack', () => {
+  if (!hasPack) return test.skip('requires the published dataset', () => {})
   const manifest = JSON.parse(readFileSync(resolve(epochRoot, 'manifest.json'), 'utf8')) as {version: number; frames: TerrainEpoch[]}
   const smallest = (f: TerrainEpoch) => f.levels.reduce((a, b) => (b.width < a.width ? b : a))
   const fileFetch = ((input: RequestInfo | URL) => {
