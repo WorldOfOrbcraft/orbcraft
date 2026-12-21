@@ -1,4 +1,4 @@
-# 三维笛卡尔网格真空 BSSN 数值相对论时空演化
+# 三维笛卡尔网格 BSSN 数值相对论时空演化
 
 实现位置：`src/physics/relativity/spacetime.ts`（统一出口，内部模块为 `spacetimeTypes.ts`、`spacetimeInitialData.ts`、`spacetimeBssn.ts`、`spacetimeConstraints.ts`、`spacetimeSolver.ts`），
 检验：`tests/unit/relativity-spacetime.test.ts`。
@@ -11,7 +11,7 @@
 
 | | `binary.ts`（Peters 轨道演化） | `merger.ts`（NR 波形回放） | `spacetime.ts`（本模块：直接 3D BSSN 演化） |
 | --- | --- | --- | --- |
-| 数学本质 | 轨道平均四极阶 ODE | 外部收敛 NR 目录波形插值与缩放 | 直接在 3D 笛卡尔网格积分真空爱因斯坦 PDE |
+| 数学本质 | 轨道平均四极阶 ODE | 外部收敛 NR 目录波形插值与缩放 | 在三维笛卡尔网格积分真空或含物质源的爱因斯坦方程 |
 | 时空演化 | 否（点质量在平直/开普勒轨道上退化） | 否（`evolved: false`） | 是（`evolved: true`，24 个 BSSN-W 场） |
 | 网格与初值 | 无网格 | SXS 目录时间序列 | 均匀单层 3D 网格，Minkowski、微扰、规范波、Brill–Lindquist 和 Bowen–York 穿刺 |
 | 收敛并合波形 | 不含 | 取决于输入的数值相对论数据 | 尚未验证完整并合，只有有限半径曲率诊断 |
@@ -19,7 +19,7 @@
 
 `SPACETIME_EVOLUTION_CAPABILITIES` 显式冻结声明：
 `evolvesSpacetime: true`、`vacuumEinstein3D: true`、`formulation: 'bssn-moving-puncture-w'`、`gridType: 'uniform-3d-cartesian'`，而
-`supportsBowenYorkMomentumOrSpin` 为 true。自适应细化、物质源项、收敛并合波形和目录替代能力仍为 false。
+`supportsBowenYorkMomentumOrSpin` 和 `supportsMatterSources` 为 true。时空网格自适应细化、收敛并合波形和目录替代能力仍为 false。见[物质源和均匀宇宙验证](spacetimeMatter.md)。
 `sim.describe()` 同样明示其为均匀网格上的短时直接 BSSN 演化，不能替代收敛的双黑洞并合波形生成。
 
 ## 数学公式与文献核对
@@ -107,7 +107,7 @@ console.log(sim.diagnostics().punctures) // 规范相关的穿刺坐标与局部
 ## 局限性与适用边界
 
 - **无网格加密（AMR）与外边界距离受限**：单层均匀 3D 网格在 CPU 上受限于内存与计算量（通常 `nx ~ 16..48`），无法同时在穿刺附近取得 \(\Delta x \lesssim M/16\) 并将外边界放到远波区（\(L \gtrsim 100\,M\)）。线性 Sommerfeld 外边界不保约束，且不处理高阶静态多极 \(O(1/r^2)\) 项；随分辨率提高而不固定内区边距 `diagnosticMargin` 时，外层边界误差会主导全内点 \(L^2\) 范数。
-- [Bowen–York 初值](bowenYork.md) 支持给定线动量和自旋。使用 `initialData.kind = 'bowen-york'`，在 `initialSummary.bowenYork` 检查残差与迭代次数。动量需由调用方选择，未做准圆轨道低偏心率校准。演化不含物质源项。
+- [Bowen–York 初值](bowenYork.md) 支持给定线动量和自旋。使用 `initialData.kind = 'bowen-york'`，在 `initialSummary.bowenYork` 检查残差与迭代次数。动量需由调用方选择，未做准圆轨道低偏心率校准。此初值求解器仍采用真空约束。
 - [球面视界诊断](horizonFinder.md) 仅搜索指定中心的坐标球，不能证明存在最外层视界或排除扭曲视界。
 - [有限半径曲率提取](waveExtraction.md) 返回原始 Ψ₄ 及自旋权重 −2 的模态，未执行无穷远外推或应变恢复。不要把结果作为应变交给并合回放。
 

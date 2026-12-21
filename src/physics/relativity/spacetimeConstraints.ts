@@ -9,9 +9,11 @@ import {
   FIELD_GXX,
   FIELD_K,
   FIELD_W,
+  evaluateSpacetimeMatter,
   type SpacetimeBoundaryKind,
   type SpacetimeDiagnostics,
   type SpacetimeGrid,
+  type SpacetimeMatterSource,
   type SpacetimeOrder,
   type SpacetimePuncture,
   type SpacetimePunctureDiagnostic,
@@ -67,6 +69,7 @@ export function sampleSpacetimeAt(grid: SpacetimeGrid, fields: readonly Float64A
 
 export interface DiagnosticOptions {
   readonly time: number
+  readonly matterSource?: SpacetimeMatterSource
   readonly steps: number
   readonly lastDt: number
   readonly courant: number
@@ -150,6 +153,9 @@ export function computeSpacetimeDiagnostics(
         const x = gridCoordX(grid, i)
         const inInteriorBox = zInMargin && yInMargin && (margin <= 0 || (x >= xLo && x <= xHi))
         const p = (k * ny + j) * nx + i
+        const matter = opt.matterSource && evaluateSpacetimeMatter(opt.matterSource, {
+          time: opt.time, grid, fields, index: p, x, y, z,
+        })
         const {ricciScalar} = computePhysicalRicciBssnAt(grid, fields, i, j, k, opt.order, opt.boundary, opt.conformalFloor, work)
 
         const {gInv, A, Aup, dg, dW, dK, GamU} = work
@@ -180,7 +186,7 @@ export function computeSpacetimeDiagnostics(
         maxA2 = Math.max(maxA2, Math.sqrt(Math.max(A2, 0)))
 
         const K = Kf[p]!
-        const H = ricciScalar + (2 / 3) * K * K - A2
+        const H = ricciScalar + (2 / 3) * K * K - A2 - (matter ? 16 * Math.PI * matter.energy : 0)
         const absH = Math.abs(H)
         hSum += H * H
         hLinf = Math.max(hLinf, absH)
@@ -201,7 +207,7 @@ export function computeSpacetimeDiagnostics(
           dgInvDiv[kIdx] = s
         }
 
-        // Momentum constraint M_c = Dtilde_j A_c^j - (2/3) d_c K - (3/W) A_c^j d_j W
+        // Momentum constraint M_c = Dtilde_j A_c^j - (2/3) d_c K - (3/W) A_c^j d_j W - 8π S_c
         // and Gamma constraint G^c = Gamma^c + partial_j gtilde^{cj}
         let m2 = 0
         let gam2 = 0
@@ -220,6 +226,7 @@ export function computeSpacetimeDiagnostics(
               }
             }
           }
+          if (matter) mc -= 8 * Math.PI * matter.momentum[c]!
           m2 += mc * mc
           const gc = fields[FIELD_GAMMAX + c]![p]! + dgInvDiv[c]!
           gam2 += gc * gc

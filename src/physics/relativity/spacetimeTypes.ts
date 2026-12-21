@@ -66,19 +66,18 @@ export const FIELD_BZ = 23
 
 /**
  * Honest capability declaration for direct 3D Cartesian vacuum BSSN evolution.
- * Contrast with NR_PLAYBACK_CAPABILITIES in ./merger.ts: this solver integrates the vacuum
- * Einstein PDEs directly on a uniform grid, but is NOT a converged binary-black-hole merger
- * waveform generator (no AMR or validated asymptotic waveforms).
+ * Direct Einstein PDE evolution on a uniform grid with vacuum or prescribed matter.
+ * See NR_PLAYBACK_CAPABILITIES in ./merger.ts for catalog waveform playback.
  */
 export const SPACETIME_EVOLUTION_CAPABILITIES = Object.freeze({
   evolvesSpacetime: true,
   vacuumEinstein3D: true,
   formulation: 'bssn-moving-puncture-w' as const,
   gridType: 'uniform-3d-cartesian' as const,
-  initialDataKinds: Object.freeze(['minkowski', 'perturbed-flat', 'gauge-wave', 'brill-lindquist', 'bowen-york'] as const),
+  initialDataKinds: Object.freeze(['minkowski', 'flat-flrw', 'perturbed-flat', 'gauge-wave', 'brill-lindquist', 'bowen-york'] as const),
   supportsAdaptiveMeshRefinement: false,
   supportsBowenYorkMomentumOrSpin: true,
-  supportsMatterSources: false,
+  supportsMatterSources: true,
   extractsConvergedMergerWaveforms: false,
   replacesNrCatalogMerger: false,
 })
@@ -128,6 +127,7 @@ export interface SpacetimePuncture {
 export type SpacetimeInitialDataSpec =
   | import('./bowenYork').BowenYorkInitialDataSpec
   | { readonly kind: 'minkowski' }
+  | { readonly kind: 'flat-flrw', readonly dust: number, readonly radiation: number }
   | {
       readonly kind: 'perturbed-flat'
       /** Amplitude of the smooth metric/lapse perturbation (typically 1e-4..1e-2). */
@@ -192,9 +192,45 @@ export interface SpacetimeGuardOptions {
   readonly maxConstraintL2?: number
 }
 
+/** Undensitized Eulerian stress-energy projections in the BSSN Cartesian chart, G=c=1. */
+export interface SpacetimeMatterProjections {
+  readonly energy: number
+  readonly momentum: readonly [number, number, number]
+  readonly stress: readonly [number, number, number, number, number, number]
+}
+
+export interface SpacetimeMatterPoint {
+  readonly time: number
+  readonly grid: SpacetimeGrid
+  /** Current RK stage or diagnostic snapshot, indexed by FIELD_* constants. */
+  readonly fields: readonly ArrayLike<number>[]
+  readonly index: number
+  readonly x: number
+  readonly y: number
+  readonly z: number
+}
+
+/** A pointwise, side-effect-free source. Undefined denotes a vacuum cell. */
+export type SpacetimeMatterSource = (point: SpacetimeMatterPoint) => SpacetimeMatterProjections | undefined
+
+/** @internal */
+export function evaluateSpacetimeMatter(source: SpacetimeMatterSource, point: SpacetimeMatterPoint): SpacetimeMatterProjections | undefined {
+  const matter = source(point)
+  if (matter === undefined) return undefined
+  const {energy, momentum, stress} = matter
+  if (!Number.isFinite(energy) ||
+      !Number.isFinite(momentum?.[0]) || !Number.isFinite(momentum?.[1]) || !Number.isFinite(momentum?.[2]) ||
+      !Number.isFinite(stress?.[0]) || !Number.isFinite(stress?.[1]) || !Number.isFinite(stress?.[2]) ||
+      !Number.isFinite(stress?.[3]) || !Number.isFinite(stress?.[4]) || !Number.isFinite(stress?.[5])) {
+    throw new SpacetimeError('non-finite', `Invalid matter at grid index ${point.index}`, {index: point.index, time: point.time})
+  }
+  return matter
+}
+
 export interface SpacetimeEvolutionOptions {
   readonly grid: SpacetimeGridSpec
   readonly initialData: SpacetimeInitialDataSpec
+  readonly matterSource?: SpacetimeMatterSource
   /** Spatial finite-difference order: 2 or 4 (default 4). */
   readonly order?: SpacetimeOrder
   /** Outer boundary condition: 'sommerfeld' (default) or 'periodic'. */

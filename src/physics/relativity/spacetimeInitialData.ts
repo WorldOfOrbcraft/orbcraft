@@ -315,6 +315,15 @@ export function initializeSpacetimeFields(
   spec: SpacetimeInitialDataSpec,
 ): SpacetimeInitialDataSummary {
   if (spec.kind === 'minkowski') return initMinkowski(grid, fields)
+  if (spec.kind === 'flat-flrw') {
+    const density = spec.dust + spec.radiation
+    if (!(spec.dust >= 0 && spec.radiation >= 0 && Number.isFinite(24*Math.PI*density)))
+      throw new SpacetimeError('invalid-input','Expected finite nonnegative FLRW energy densities')
+    initMinkowski(grid,fields)
+    // Expanding branch at a=1. The periodic slice has no ADM boundary.
+    fields[FIELD_K]!.fill(-Math.sqrt(24*Math.PI*density))
+    return {kind:'flat-flrw',admMass:0,punctures:[]}
+  }
   if (spec.kind === 'perturbed-flat') return initPerturbedFlatSpace(grid, fields, spec)
   if (spec.kind === 'gauge-wave') {
     evaluateGaugeWaveAt(grid, fields, 0, spec)

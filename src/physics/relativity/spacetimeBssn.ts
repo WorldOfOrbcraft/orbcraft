@@ -20,10 +20,12 @@ import {
   FIELD_W,
   SPACETIME_NUM_FIELDS,
   SpacetimeError,
+  evaluateSpacetimeMatter,
   type SpacetimeBoundaryKind,
   type SpacetimeGaugeOptions,
   type SpacetimeGrid,
   type SpacetimeGuardOptions,
+  type SpacetimeMatterSource,
   type SpacetimeOrder,
 } from './spacetimeTypes'
 import {gridCoordX, gridCoordY, gridCoordZ} from './spacetimeInitialData'
@@ -305,6 +307,8 @@ export interface BssnRhsParams {
   readonly koEpsilon: number
   readonly gauge: Required<SpacetimeGaugeOptions>
   readonly guards: Required<SpacetimeGuardOptions>
+  readonly matterSource?: SpacetimeMatterSource
+  readonly time?: number
 }
 
 export interface BssnRhsStatus {
@@ -327,7 +331,7 @@ export function computeBssnRhs(
   const sx = 1, sy = nx, sz = nx * ny
   const invDx = 1 / dx, invDy = 1 / dy, invDz = 1 / dz
   const invDx2 = invDx * invDx, invDy2 = invDy * invDy, invDz2 = invDz * invDz
-  const {order, boundary, koEpsilon, gauge, guards} = params
+  const {order, boundary, koEpsilon, gauge, guards, matterSource, time = 0} = params
   const periodic = boundary === 'periodic'
   const bw = boundaryLayerWidth(order, boundary)
   const [cx, cy, cz] = grid.center
@@ -598,8 +602,14 @@ export function computeBssnRhs(
           advect3(Kf, i, j, k, nx, ny, nz, sx, sy, sz, invDx, invDy, invDz, b0, b1, b2, order, periodic, p) +
           kreissOliger(Kf, i, j, k, nx, ny, nz, sx, sy, sz, invDx, invDy, invDz, koEpsilon, order, periodic, p)
 
+        const matter = matterSource && evaluateSpacetimeMatter(matterSource, {
+          time, grid, fields, index: p, x: gridCoordX(grid, i), y: gridCoordY(grid, j), z: gridCoordZ(grid, k),
+        })
+        const stressScale = matter ? W * W * alpha * (8 * Math.PI) : 0
+
         // 4. d_t Atilde_ij
         let trX = 0
+        let trStress = 0
         for (let a = 0; a < 3; a++) {
           for (let b = a; b < 3; b++) {
             const sab = SYM3[a]![b]!
@@ -607,10 +617,13 @@ export function computeBssnRhs(
               -W * W * DDa[sab]! -
               W * (dW[a]! * da[b]! + dW[b]! * da[a]!) +
               alpha * (W * W * Rtilde[sab]! + W * DDW[sab]!)
-            Xij[sab] = val
-            trX += (a === b ? 1 : 2) * gInv[sab]! * val
+            const weightedInv = (a === b ? 1 : 2) * gInv[sab]!
+            Xij[sab] = matter ? val - stressScale * matter.stress[sab]! : val
+            trX += weightedInv * Xij[sab]!
+            if (matter) trStress += weightedInv * matter.stress[sab]!
           }
         }
+        if (matter) rhs[FIELD_K]![p] = rhs[FIELD_K]![p]! + 4 * Math.PI * alpha * (matter.energy + W * W * trStress)
         for (let a = 0; a < 3; a++) {
           for (let b = a; b < 3; b++) {
             const sab = SYM3[a]![b]!
@@ -632,10 +645,11 @@ export function computeBssnRhs(
 
         // 5. d_t Gamma^i
         for (let c = 0; c < 3; c++) {
-          let Ada = 0, GA = 0, gDK = 0, AdW = 0, GdB = 0, gD2B = 0, gLapB = 0
+          let Ada = 0, GA = 0, gDK = 0, AdW = 0, GdB = 0, gD2B = 0, gLapB = 0, raisedMomentum = 0
           for (let a = 0; a < 3; a++) {
             const Aca = Aup[SYM3[c]![a]!]!
             const gca = gInv[SYM3[c]![a]!]!
+            if (matter) raisedMomentum += gca * matter.momentum[a]!
             Ada += Aca * da[a]!
             gDK += gca * dK[a]!
             AdW += Aca * dW[a]!
@@ -652,7 +666,8 @@ export function computeBssnRhs(
             GdB +
             (2 / 3) * gamBuf[c]! * divBeta +
             (1 / 3) * gD2B +
-            gLapB
+            gLapB -
+            (matter ? 16 * Math.PI * alpha * raisedMomentum : 0)
           d0Gamma[c] = d0
           const garr = fields[FIELD_GAMMAX + c]!
           rhs[FIELD_GAMMAX + c]![p] =

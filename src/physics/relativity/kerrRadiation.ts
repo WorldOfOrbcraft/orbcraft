@@ -1,8 +1,12 @@
 import type {KerrFluid3D} from './kerrFluidSolver'
+import type {KerrFluidConserved} from './kerrFluidPhysics'
+import {bandThermalModel, type RadiationBand} from './radiationBands'
+export * from './radiationBands'
 import type {KerrFluidMetricSample} from './kerrFluidMetric'
 import {sqrtGamma3D} from './kerrFluidMetric'
 import type {RadM1Conserved, RadM1Moments, RadM1ThermalModel, RadM1ImplicitOptions} from './radM1Types'
-import {kerrRadiationConserved} from './kerrRadiationFrame'
+import {kerrRadiationConserved,kerrRadiationFrame} from './kerrRadiationFrame'
+import {projectKerrFluidRadiationMatter} from './spacetimeMatter'
 import {evaluateKerrRadiation} from './kerrRadiationFlux'
 import {coupleKerrRadiationSource} from './kerrRadiationSource'
 
@@ -11,14 +15,15 @@ export * from './kerrRadiationFlux'
 export * from './kerrRadiationSource'
 
 const fields = ['eK','fx','fy','fz'] as const
+const advanceTogether = Symbol('advanceTogether')
 
 /** First-order finite-volume grey M1 transport + backward Euler exchange.
  * Attach to an initialized fluid and subsequently step only through this object.
  * Radiation boundaries extrapolate the last cell unless periodic is requested.
  */
-export class CoupledKerrRadiation3D {
-  private readonly metrics: KerrFluidMetricSample[] = []
-  private readonly volume: number[] = []
+class RadiationGrid {
+  private readonly metrics: KerrFluidMetricSample[]
+  private readonly volume: number[]
   private state: RadM1Conserved[] = []
   private readonly strides: number[]
   private readonly maxDt: number
@@ -34,22 +39,26 @@ export class CoupledKerrRadiation3D {
     initial: (x: number,y: number,z: number) => RadM1Moments,
     private readonly periodic: readonly [boolean,boolean,boolean] = [false,false,false],
     private readonly implicit: RadM1ImplicitOptions = {},
+    geometry?: RadiationGrid,
   ) {
+    this.metrics = geometry?.metrics ?? []
+    this.volume = geometry?.volume ?? []
     this.time = fluid.time
     this.steps = fluid.steps
     const [nx,ny,nz] = fluid.cells
     this.strides = [ny*nz,nz,1]
     const bounds = [0,0,0]
     for (let i=0;i<nx;i++) for (let j=0;j<ny;j++) for (let k=0;k<nz;k++) {
-      const g = fluid.metricAt(i,j,k)
+      const g = geometry ? this.metrics[this.state.length]! : fluid.metricAt(i,j,k)
       const r = kerrRadiationConserved(initial(...fluid.coordinatesAt(i,j,k)),g)
+      this.state.push(r)
+      if (geometry) continue
       this.metrics.push(g)
       this.volume.push(sqrtGamma3D(g))
-      this.state.push(r)
       const {speeds} = evaluateKerrRadiation(r,g,implicit.closure)
       for (let d=0;d<3;d++) bounds[d] = Math.max(bounds[d]!,speeds[d]!)
     }
-    this.maxDt = fluid.cfl / bounds.reduce((sum,v,d)=>sum+v/fluid.dx[d]!,0)
+    this.maxDt = geometry?.maxDt ?? fluid.cfl / bounds.reduce((sum,v,d)=>sum+v/fluid.dx[d]!,0)
     this.initialEnergy = this.radiationEnergy()
   }
 
@@ -68,6 +77,14 @@ export class CoupledKerrRadiation3D {
     return this.state.reduce((sum,r,p)=>sum+this.volume[p]!*r.eK,0)*this.fluid.dV
   }
 
+  radiationStress(i:number,j:number,k:number) {
+    const r = this.radiation(i,j,k)
+    const metric = this.metrics[i*this.strides[0]!+j*this.strides[1]!+k]!
+    const [fx,fy,fz] = kerrRadiationFrame(metric).toLocalCovector(r.fx,r.fy,r.fz)
+    const E = (r.eK+metric.beta1*r.fx+metric.beta2*r.fy+metric.beta3*r.fz)/metric.alpha
+    return projectKerrFluidRadiationMatter({metric,radiation:{E,fx,fy,fz},closure:this.implicit.closure})
+  }
+
   /** Integrated Killing energy since attachment. Positive outward and into gas. */
   energyBudget() {
     const energy = this.radiationEnergy()
@@ -75,7 +92,7 @@ export class CoupledKerrRadiation3D {
       residual:energy-this.initialEnergy+this.escaped+this.exchanged}
   }
 
-  step(dt = this.stableStep()): number {
+  protected prepare(dt: number) {
     const {fluid,state,volume,metrics} = this
     if (fluid.steps !== this.steps || fluid.time !== this.time)
       throw new Error('Fluid advanced independently of radiation')
@@ -114,18 +131,90 @@ export class CoupledKerrRadiation3D {
         }
       }
     }
-    fluid.step(dt,(matter,i,j,k)=>{
+    const exchange = (matter: KerrFluidConserved,i:number,j:number,k:number) => {
       const p = i*this.strides[0]!+j*this.strides[1]!+k
       const result = coupleKerrRadiationSource(matter,next[p]!,metrics[p]!,fluid.eos,this.thermal,dt,this.implicit)
       exchanged += volume[p]!*(next[p]!.eK-result.radiation.eK)
       next[p] = result.radiation
       return result.matter
+    }
+    const commit = () => {
+      this.state = next
+      this.escaped += escaped*fluid.dV
+      this.exchanged += exchanged*fluid.dV
+      this.time = fluid.time
+      this.steps = fluid.steps
+    }
+    return {exchange,commit}
+  }
+
+  static [advanceTogether](grids: readonly RadiationGrid[],dt:number): number {
+    const stages = grids.map(grid=>grid.prepare(dt))
+    const fluid = grids[0]!.fluid
+    // Alternate the order to avoid consistently privileging the first band.
+    if (fluid.steps%2) stages.reverse()
+    fluid.step(dt,(matter,i,j,k)=>{
+      for (const stage of stages) matter = stage.exchange(matter,i,j,k)
+      return matter
     })
-    this.state = next
-    this.escaped += escaped*fluid.dV
-    this.exchanged += exchanged*fluid.dV
-    this.time = fluid.time
-    this.steps = fluid.steps
+    for (const stage of stages) stage.commit()
     return dt
+  }
+}
+
+export class CoupledKerrRadiation3D extends RadiationGrid {
+  constructor(fluid: KerrFluid3D, thermal: RadM1ThermalModel,
+    initial: (x:number,y:number,z:number)=>RadM1Moments,
+    periodic?: readonly [boolean,boolean,boolean], implicit?: RadM1ImplicitOptions) {
+    super(fluid,thermal,initial,periodic,implicit)
+  }
+  step(dt = this.stableStep()): number {
+    return RadiationGrid[advanceTogether]([this],dt)
+  }
+}
+
+/** Independent frequency bands sharing a gas update. No inter-band shifts. */
+export class MultigroupKerrRadiation3D {
+  private readonly grids: RadiationGrid[]
+  constructor(
+    readonly fluid: KerrFluid3D,
+    bands: readonly RadiationBand[],
+    initial: (x:number,y:number,z:number,band:number)=>RadM1Moments,
+    periodic: readonly [boolean,boolean,boolean] = [false,false,false],
+    implicit: RadM1ImplicitOptions = {},
+  ) {
+    if (!bands.length) throw new RangeError('Expected at least one radiation band')
+    this.grids = []
+    bands.forEach((band,i)=>{
+      if (i && bands[i-1]!.upperHz !== band.lowerHz)
+        throw new RangeError('Radiation bands must be contiguous and ordered')
+      this.grids.push(new RadiationGrid(fluid,bandThermalModel(band),(x,y,z)=>initial(x,y,z,i),periodic,implicit,this.grids[0]))
+    })
+  }
+
+  stableStep(): number { return this.grids[0]!.stableStep() }
+  step(dt = this.stableStep()): number { return RadiationGrid[advanceTogether](this.grids,dt) }
+  radiation(i:number,j:number,k:number,band:number): RadM1Conserved {
+    const grid = this.grids[band]
+    if (!grid) throw new RangeError('Invalid radiation band')
+    return grid.radiation(i,j,k)
+  }
+  energyBudgets() { return this.grids.map(grid=>grid.energyBudget()) }
+
+  /** Project each band separately before adding stresses. Same chart and slice only. */
+  matterProjection(i:number,j:number,k:number) {
+    const gas = projectKerrFluidRadiationMatter({
+      metric:this.fluid.metricAt(i,j,k), fluid:this.fluid.primitive(i,j,k), eos:this.fluid.eos,
+    })
+    let energy = gas.energy
+    const momentum = [...gas.momentum] as [number,number,number]
+    const stress = [...gas.stress] as [number,number,number,number,number,number]
+    for (const grid of this.grids) {
+      const r = grid.radiationStress(i,j,k)
+      energy += r.energy
+      for (let m=0;m<3;m++) momentum[m]! += r.momentum[m]!
+      for (let m=0;m<6;m++) stress[m]! += r.stress[m]!
+    }
+    return {energy,momentum,stress}
   }
 }

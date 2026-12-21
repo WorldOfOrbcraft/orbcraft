@@ -21,6 +21,7 @@ import {
   type SpacetimeGuardOptions,
   type SpacetimeInitialDataSpec,
   type SpacetimeInitialDataSummary,
+  type SpacetimeMatterSource,
   type SpacetimeOrder,
   type SpacetimePuncture,
   type SpacetimeResolutionEntry,
@@ -126,6 +127,7 @@ export class SpacetimeEvolution3D {
   readonly punctureMaskRadius: number
   readonly diagnosticMargin: number
   readonly initialDataSpec: SpacetimeInitialDataSpec
+  readonly matterSource: SpacetimeMatterSource | undefined
   initialSummary!: SpacetimeInitialDataSummary
 
   time = 0
@@ -153,7 +155,8 @@ export class SpacetimeEvolution3D {
     if (this.order !== 2 && this.order !== 4) {
       throw new SpacetimeError('invalid-input', `Spatial finite-difference order must be 2 or 4`)
     }
-    this.boundary = options.boundary ?? 'sommerfeld'
+    const homogeneous = options.initialData.kind === 'flat-flrw'
+    this.boundary = options.boundary ?? (homogeneous ? 'periodic' : 'sommerfeld')
     if (this.boundary !== 'sommerfeld' && this.boundary !== 'periodic') {
       throw new SpacetimeError('invalid-input', `Boundary condition must be 'sommerfeld' or 'periodic'`)
     }
@@ -163,7 +166,7 @@ export class SpacetimeEvolution3D {
         throw new SpacetimeError('invalid-input', `Order ${this.order} Sommerfeld grid requires at least ${minN} cells per axis`)
       }
     }
-    this.gauge = validateGauge(options.gauge)
+    this.gauge = validateGauge(homogeneous ? {slicing:'static',shift:'zero',...options.gauge} : options.gauge)
     this.guards = validateGuards(options.guards)
     this.cfl = options.cfl ?? 0.25
     if (!(this.cfl > 0 && this.cfl <= this.guards.cflMax)) {
@@ -183,6 +186,18 @@ export class SpacetimeEvolution3D {
       throw new SpacetimeError('invalid-input', 'diagnosticMargin must be finite and >= 0')
     }
     this.initialDataSpec = options.initialData
+    if (options.initialData.kind === 'flat-flrw') {
+      if (options.matterSource || this.boundary !== 'periodic' || this.gauge.slicing !== 'static' || this.gauge.shift !== 'zero')
+        throw new SpacetimeError('invalid-input','FLRW requires periodic cosmic time and its built-in matter source')
+      const {dust,radiation} = options.initialData
+      this.matterSource = ({fields,index}) => {
+        // W = 1/a. Evaluate conservation laws on each RK stage, without
+        // imposing the analytic expansion history on the evolved geometry.
+        const w = fields[FIELD_W]![index]!
+        const pCov = radiation*w*w/3
+        return {energy:(dust+radiation*w)*w**3,momentum:[0,0,0],stress:[pCov,0,0,pCov,0,pCov]}
+      }
+    } else this.matterSource = options.matterSource
     this.punctures = 'punctures' in options.initialData ? options.initialData.punctures : []
 
     const N = this.grid.totalPoints
@@ -263,6 +278,8 @@ export class SpacetimeEvolution3D {
     }
     const N = this.grid.totalPoints
     const params = {
+      ...(this.matterSource ? {matterSource: this.matterSource} : {}),
+      time: this.time,
       order: this.order,
       boundary: this.boundary,
       koEpsilon: this.koEpsilon,
@@ -297,6 +314,7 @@ export class SpacetimeEvolution3D {
         pos[1] - halfDt * p1[idx]![1],
         pos[2] - halfDt * p1[idx]![2],
       ] as [number, number, number])
+      params.time = this.time + halfDt
       const s2 = computeBssnRhs(this.grid, this.stageState, this.k2, params, this.work)
       const p2 = pos2.map(pos => this.sampleBeta(this.stageState, pos))
 
@@ -323,6 +341,7 @@ export class SpacetimeEvolution3D {
         pos[1] - dt * p3[idx]![1],
         pos[2] - dt * p3[idx]![2],
       ] as [number, number, number])
+      params.time = this.time + dt
       const s4 = computeBssnRhs(this.grid, this.stageState, this.k4, params, this.work)
       const p4 = pos4.map(pos => this.sampleBeta(this.stageState, pos))
 
@@ -396,6 +415,7 @@ export class SpacetimeEvolution3D {
       this.fields,
       {
         time: this.time,
+        ...(this.matterSource ? {matterSource: this.matterSource} : {}),
         steps: this.steps,
         lastDt: this.lastDt,
         courant: this.courant,
@@ -460,7 +480,7 @@ export class SpacetimeEvolution3D {
   /** Plain-language summary explicitly distinguishing direct BSSN evolution from a converged BBH merger. */
   describe(): string {
     return (
-      `Direct 3D Cartesian vacuum BSSN-W evolution (${this.grid.nx}x${this.grid.ny}x${this.grid.nz}, order ${this.order}, ` +
+      `Direct 3D Cartesian ${this.matterSource ? 'matter-sourced' : 'vacuum'} BSSN-W evolution (${this.grid.nx}x${this.grid.ny}x${this.grid.nz}, order ${this.order}, ` +
       `${this.boundary} BC, ${this.gauge.slicing}/${this.gauge.shift}, t=${this.time.toFixed(3)} M): ` +
       `integrates Einstein equations directly on a uniform grid; NOT a converged BBH inspiral-merger-ringdown waveform generator ` +
       `(no AMR, no Bowen-York spin/boost, no wave-zone Psi4 extraction).`
