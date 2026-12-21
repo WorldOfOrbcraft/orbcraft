@@ -1,3 +1,7 @@
+export * from './relativity/grmhd'
+export * from './relativity/grmhdMetric'
+export * from './relativity/grmhdSolver'
+export * from './relativity/merger'
 export * from './relativity/transfer'
 export * from './relativity/transferDisk'
 export * from './relativity/transferMedia'

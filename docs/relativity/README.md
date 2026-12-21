@@ -58,7 +58,8 @@ createShadowMap(size, span, profile) 计算中心对齐方形平面的偏折角�
 
 1. [Kerr 解析量](kerr.md)含顺逆行赤道圆轨道、ISCO、能层与视界。[三维测地线](kerrTrace.md)和辐射转移通过库组合。自旋非零时 Agent 拒绝使用 Schwarzschild 轨迹或偏折角。盘面示例没有自洽求解散射、喷流或磁场演化。
 2. [TOV](tov.md)解非旋转球对称流体平衡。库允许自定义状态方程，Agent 的 star 用示例多方模型，K 用 SI 单位。检查 causal 和 limits。该示例不代表已测核物质。
-3. [双星](binary.md)用 Peters 轨道平均辐射损失。先检查 validity，强场无效时 Agent 只返回诊断。cutoff 是适用范围截断，无法给出并合和铃宕波形。
+3. [双星](binary.md)用 Peters 轨道平均辐射损失。先检查 validity，强场无效时 Agent 只返回诊断。[并合和铃宕](merger.md)通过导入数值相对论应变模态回放。两者没有自动拼接，也不演化双黑洞时空。
+4. [理想磁流体](grmhd.md)在给定的静态或平稳度规上演化一维流体。当前未与三维 Kerr 盘或辐射反馈耦合。
 
 ## 可复现验证
 
