@@ -1,3 +1,5 @@
+export * from './relativity/compton'
+export * from './relativity/synchrotron'
 export * from './relativity/grmhd'
 export * from './relativity/grmhdMetric'
 export * from './relativity/grmhdSolver'
