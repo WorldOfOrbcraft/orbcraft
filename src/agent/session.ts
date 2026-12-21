@@ -108,6 +108,10 @@ export function createOrbcraftAgent({directory = 'orbcraft-out', fonts}: AgentOp
       if (args.base !== rev) throw new AgentFault('stale_revision', 'Current revision is ' + rev + '. Inspect the scene before editing.')
     }
     if (op === 'inspect') {
+      if (args.relativity!==undefined || args.binary!==undefined || args.star!==undefined) {
+        const {inspectRelativity}=await import('./relativity')
+        return inspectRelativity(args)
+      }
       if(args.orbit!==undefined){
         fields(args,['orbit','base'],op)
         record(args.orbit,'orbit')

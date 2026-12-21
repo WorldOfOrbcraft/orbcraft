@@ -33,7 +33,7 @@
 | 11 | 立方球 LOD | `c51b06cd` | `src/terrain/cubeSphere.ts`，`src/terrain/lod.ts:11`（`selectCubeLod`） | `selectCubeLod(camera, viewportHeight, maxLevel=6, maxChunks=96, targetPixels=190)` | `maxLevel` 6、`maxChunks` 96、`targetPixels` 190 | 有损·无界 | `selectCubeLod` 的默认上限是硬性块数预算。`cubeSphere.ts` 用屏幕空间误差细分（注释），裙边防裂缝。没有给出高度误差的数值界，未知。 | 把 `maxLevel`、`maxChunks` 调大。上限是否足以逼近源数据，未知。 |
 | 12 | 流式地形屏幕误差 LOD | `36d5bbd5`（2026-12-20，0.49）；`6f9a147e` 加每数据集几何误差 | `src/terrain/streaming.ts:103-232` | `maxScreenError`（默认 2）、`maxTiles`（默认 256）、`horizonCulling`（默认 true）、`geometricError`、`minLevel`、`maxLevel`（默认 18） | 如左 | 有界·受预算限制 | 返回值带 `budgetLimited`，说明 `maxTiles` 是否挡住了本该有的细分（`streaming.ts:137, 227`）。屏幕误差 ρ 以像素计。 | 提高 `maxTiles`，降低 `maxScreenError`。上限由 `maxLevel` 和数据本身的最细级决定。 |
 | 13 | RTIN 自适应网格 | 三段历史，均由 `git log --follow` 核实：`15e68724`（2026-11-25）创建，调用 `@mapbox/martini` 的 `createTile(values).getMesh(maxErrorM)`；`6f375d38`（2026-12-14）改为 Rust/WASM（`native/compute/mesh.rs`）；`3c13304d`（2026-12-20，0.43）改为 TypeScript 移植，提交说明写明体积 13.9 kB → 0.7 kB gzip，输出与 Rust 内核相同 | `src/terrain/martini.ts:8` | `adaptiveTerrainMesh(values, gridSize, maxErrorM)` | `maxErrorM ?? 0` | `maxErrorM=0` 时无简化（`limit = maxErrorM ?? 0`，`martini.ts:10`；分裂条件 `errors > limit`，误差为 0 的中点不分裂，所以等于 0 时只在平坦处合并，不是逐样本全分辨率）；大于 0 有界 | 误差以高度采样的单位计；中点误差按 f32 取整（`Math.fround`，`martini.ts:17`），与 `native/compute/mesh.rs` 一致。`tests/unit/perf-0430.spec.ts:198` 对随机与特殊高度比对 Rust 内核。注意：这是 RTIN 对 Mapbox 原算法的移植，历史上没有与 `@mapbox/martini` 当年的输出做过本仓库内的逐位对照（未知）。 | `maxErrorM = 0`；若要保留每个采样点，不要用 `adaptiveTerrainMesh`，直接用规则网格（见 §3.1）。 |
-| 14 | 光栅 hillshade 的 float32 | `a303d9bb`（2026-12-20，0.45） | `src/terrain/hillshadeGridF32.ts`，`src/terrain/shade.ts:11`，`native/compute/hillshade.rs` | 无开关 | 总是 float32 | 无损（对 Rust 参考）；对 float64 参考是有损·未量化 | 提交说明：TS 端口与 Rust 内核逐位相同（bit-exact）。输出本身是 Float32Array（`shade.ts:10-14`）。与 float64 的差别没有找到测量，未知。 | 无。没有 float64 hillshade 路径。 |
+| 14 | 光栅 hillshade | a303d9bb | src/terrain/shade.ts、shadeBand.ts | precision | f32 | 与 f64 的差异已量化 | [测试及误差](hillshade.md) | f64 走 TS，可分带 |
 | 15 | WASM SIMD 表面合成 | `09806b9c`（0.30） | `native/build.ts`，`src/terrain/surface.ts:104-105` | 没有 SIMD 时自动退回 TypeScript 流式画家 | SIMD 可用时启用 | 无损（按提交说明） | 提交说明：与 0.29 内核和 TS 画家逐位相同，已做 fuzz，Chromium 中也测过。 | 退回的 TS 画家。 |
 | 16 | 终端 CPU hillshade 与 WASM 的一致性 | 注释出自 `src/terrain/render.ts:30-33` | `tests/unit/raster-contract.spec.ts:116-143`（Rust 与 TS hillshade 差 ≤1 字节） | `backend: 'auto' \| 'wasm' \| 'ts'` | 有 WebAssembly 时用 WASM | 有界 | 注释写明「equal within one byte」，单测断言 `toBeLessThanOrEqual(1)`。 | 水下 hillshade 总是走 TS，指定 `'wasm'` 会抛错（`src/terrain/render.ts` 的 `terrainShader`）。 |
 | 17 | GPU 光照与 CPU/WebGL2/WebGPU 对照 | `f265b2fc` | `src/production/light.ts`，`src/production/gpu.ts`，`src/production/webgpu.ts` | 后端选择 | 见 §3 | 有界 | 提交说明：CPU、WebGL2、WebGPU 帧在 2/255 内（无 MSAA；行星像素超过 2/255 的比例为 0%；整帧背景之外 1 个边缘像素）。 | CPU 路径。 |
@@ -125,7 +125,7 @@ createGpuRenderer(canvas, scene, {vertices: 'compact'})
 
 - `ElevationGrid.values` 的类型是 `Float32Array`（`src/core/types.ts:60`）。读入的视图 `ElevationGridView.values` 是 `ArrayLike<number>`（`types.ts:54`），允许 `Int16Array` 等整数科学格网；`decodeInt16Grid` 返回 `Int16Array`（`src/core/elevationGrid.ts:120`）。`src/terrain/grid.ts` 只是 `export *` 到 `core/elevationGrid`（`grid.ts:4`）。
 - 采样在 JS 里用 double 计算（`bilinearAt`，`elevationGrid.ts:39-45`），读出的是 float32 样本值。Rust 采样器 `native/compute/sample.rs` 用 `f64` 坐标，`T: Into<f64>`，契约一致（`elevationGrid.ts:22-25`，`raster-contract.spec.ts`）。
-- 于是整条链路在高度存储上都是 float32 或更窄的整数；仓库里没有 float64 高度存储。`martini.ts` 与 `hillshadeGridF32.ts` 按 float32 读取，RTIN 中点误差再取整到 f32。离线要保留 float64 原值，需要上游不经过 `ElevationGrid`，本仓库没有这样的路径（缺口）。
+- 于是整条链路在高度存储上都是 float32 或更窄的整数；仓库里没有 float64 高度存储。`martini.ts` 与 `hillshadeGridF32.ts` 按 float32 读取，RTIN 中点误差再取整到 f32。离线要保留 float64 原值，需要上游不经过 `ElevationGrid`，可传入保留 Float64Array 的 ElevationGridView。
 - 源数据不被改：显示简化（`mapDisplayDetail`、`compactSurface`、`adaptiveTerrainMesh`）都返回新对象。
 
 ## 4. 与 Earth 数据、科学计算的边界
@@ -146,7 +146,7 @@ createGpuRenderer(canvas, scene, {vertices: 'compact'})
 9. **SVG、PDF 等矢量输出路径（`src/production/svg/*`）的精度控制没有核对。**
 10. **`native/` 下没有紧凑顶点或 `snorm16` 实现**（`rg` 无命中），所以 CUDA 与 wgpu 离线渲染总是全精度顶点。
 11. **`native/cuda` 与 `native/wgpu` 的 README 或文档中没有找到容差说明。** 数值取自提交说明。
-12. **float32 hillshade 对 float64 参考的误差没有测量（#14）。**
+12. [地形阴影误差已量化](hillshade.md)，覆盖 TS 同步和分带路径。
 
 ## 6. 复现与核对命令
 

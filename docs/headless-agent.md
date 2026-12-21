@@ -1,3 +1,5 @@
+> 黑洞阴影与轨道、双星辐射衰减、致密星结构可通过 inspect 单独查询。见[相对论说明](relativity/README.md)和[批处理示例](examples/agent-relativity.jsonl)。
+
 > [离线和实时精度说明](precision/README.md) · [直接运行示例](examples/agent-precision.jsonl)
 >
 > 新建行星与地图默认 offline。实时预览可在 scene 中指定 `"profile":"realtime"`。切换 profile 会重新选择行星的段数和输出尺寸，同次 patch 里显式填写的数值优先。inspect 的 climate 和 orbit 支持无场景只读调用，默认离线。缩略图仍是预览尺寸。

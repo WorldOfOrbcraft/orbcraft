@@ -4,7 +4,7 @@ import {encodeCpuFrames, mp4Args} from '../production/ffmpeg'
 import {canThread} from '../production/frames'
 import type {Production} from '../production/scene'
 import {frameCount} from '../production/timeline'
-import {probeVideoEncoder, videoArgs, webmArgs} from '../production/videoCodec'
+import {pickEncoder, probeVideoEncoder, videoArgs, webmArgs} from '../production/videoCodec'
 import {AgentFault} from './contracts'
 
 export async function writeVideo(scene: Production, format: 'mp4' | 'webm', path: string,
@@ -14,7 +14,7 @@ export async function writeVideo(scene: Production, format: 'mp4' | 'webm', path
     return false
   })
   if (exists) throw new AgentFault('output_exists', 'Video output already exists. Choose a new path.')
-  const autoNvenc = format === 'mp4' && options.encoder === 'auto' && await probeVideoEncoder('h264_nvenc', 'ffmpeg', scene.settings)
+  const autoNvenc = format === 'mp4' && options.encoder === 'auto' && await pickEncoder('auto', 'ffmpeg', scene.settings) === 'h264_nvenc'
   const encoder = format === 'webm' ? 'libvpx-vp9' : autoNvenc || options.encoder === 'h264_nvenc' ? 'h264_nvenc' : 'libx264'
   if (!autoNvenc && !await probeVideoEncoder(encoder, 'ffmpeg', scene.settings)) {
     throw new AgentFault('encoder_unavailable', `${format.toUpperCase()} requires ffmpeg with working ${encoder} on PATH.`)

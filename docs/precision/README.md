@@ -1,6 +1,6 @@
 # Orbcraft 精度和性能
 
-[历史目标](goals.md) · [物理与模拟](simulation.md) · [渲染](render.md) · [制作和导出](production.md) · [数据](data.md) · [轨道](orbit.md) · [波场](waves.md) · [气候](../climate/README.md)
+[历史目标](goals.md) · [物理与模拟](simulation.md) · [渲染](render.md) · [制作和导出](production.md) · [数据](data.md) · [轨道](orbit.md) · [波场](waves.md) · [相对论](../relativity/README.md) · [地形阴影](hillshade.md) · [视频](video.md) · [平台验收](platforms.md) · [气候](../climate/README.md)
 
 各领域审计表记录集成前的快照。表中“未跟踪”“暂无入口”等结论以其注明的基点为准。本页记录合并后的调用路径。历史筛查不能证明所有旧提交均已逐行复核。
 

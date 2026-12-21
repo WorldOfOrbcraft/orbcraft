@@ -20,7 +20,7 @@ export function resolveGridShade(grid: ElevationGridView, options: HillshadeGrid
 }
 
 export function colorElevationGrid(grid: ElevationGridView, options: ShadeElevationGridOptions,
-  hillshade: (grid: ElevationGridView, options: HillshadeGridOptions) => Float32Array): Uint8ClampedArray {
+  hillshade: (grid: ElevationGridView, options: HillshadeGridOptions) => ArrayLike<number>): Uint8ClampedArray {
   const {width, height, values, noData} = grid, count = width * height
   const stops = packElevationPalette(elevationPalette(options.palette)), sea = options.seaLevelM ?? 0
   const shade = options.hillshade === false ? null : hillshade(grid, options), shadeSea = options.shadeSea ?? false

@@ -40,7 +40,7 @@ export function createThermalLayer(g:ForceGrid, model:PlanetMaterialModel) {
    * A local anomaly therefore updates only its rows and their neighbours, with the
    * same arithmetic in the same order as the sweep over every edge. */
   function advect(seconds:number, heat:Float32Array, scratch:Float32Array, wet:Uint8Array,
-    depth:Float32Array, u:Float32Array, v:Float32Array) {
+    depth:Float32Array, u:ArrayLike<number>, v:ArrayLike<number>) {
     if ((!mixed && !gas) || !(seconds>0)) return
     // The fastest wet velocity, and the rows holding a wet anomaly: only those can
     // move, because a dry cell neither sends nor receives. Once a row is known to be

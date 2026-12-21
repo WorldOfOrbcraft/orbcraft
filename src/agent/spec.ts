@@ -43,7 +43,22 @@ export const agentTools = [
   {
     name: 'orbcraft_inspect',
     description: 'Read summary, exact scene or short reference. Probe [east degrees, north degrees] or a hex [column,row].',
-    inputSchema: schema({orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
+    inputSchema: schema({
+      binary:schema({m1Kg:{type:'number',exclusiveMinimum:0},m2Kg:{type:'number',exclusiveMinimum:0},
+        semiMajorAxisM:{type:'number',exclusiveMinimum:0},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1}},
+        ['m1Kg','m2Kg','semiMajorAxisM','eccentricity']),
+      star:schema({K:{type:'number',exclusiveMinimum:0},gamma:{type:'number',exclusiveMinimum:1},
+        centralPressurePa:{type:'number',exclusiveMinimum:0}},['K','gamma','centralPressurePa']),
+      relativity:schema({
+      massKg:{type:'number',exclusiveMinimum:0},spin:{type:'number',minimum:0,maximum:1},
+      shadow:schema({alpha:{type:'number'},inclinationRad:{type:'number',minimum:0,maximum:Math.PI}},['alpha','inclinationRad']),
+      radiusM:{type:'number',exclusiveMinimum:0,description:'Static observer radius in metres, spin=0 only'},
+      impact:{type:'number',minimum:0,description:'Impact magnitude in GM/c², spin=0 only'},
+      profile:{enum:['offline','realtime']},
+      trajectory:schema({kind:{enum:['particle','photon']},radius:{type:'number',exclusiveMinimum:2},
+        radialRate:{type:'number'},angularMomentum:{type:'number'},interval:{type:'number',minimum:0},
+        outerRadius:{type:'number',exclusiveMinimum:2}},['kind','radius','radialRate','angularMomentum','interval'])
+    },['massKg']),orbit:{type:'object',additionalProperties:false,required:['phase','eccentricity'],properties:{
         phase:{type:'number',description:'Mean anomaly, radians'},eccentricity:{type:'number',minimum:0,exclusiveMaximum:1},profile:{enum:['offline','realtime']}}},climate:{type:'object',additionalProperties:false,description:'Standalone illustrative climate experiment. Defaults to offline.',properties:{
         scenario:{enum:['earth','titan','airless','cryogenian','huronian','lava','gas','ice','star']},
         profile:{enum:['offline','realtime']},durationS:{type:'number',exclusiveMinimum:0,maximum:86400},image:{type:'boolean'}}},frame: {type: 'integer', minimum: 0, description: 'Zero-based frame for single preview or timeline.'},

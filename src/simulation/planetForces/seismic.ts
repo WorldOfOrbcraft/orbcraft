@@ -14,10 +14,10 @@ import type {KernelBackend} from '../../native/compute'
 
 export interface SeismicSource {i: number; atS: number; dv: number}
 
-export interface SeismicField {
+export interface SeismicField<T extends Float32Array | Float64Array = Float32Array> {
   /** Ground displacement (m) and velocity (m/s). */
-  readonly w: Float32Array
-  readonly wt: Float32Array
+  readonly w: T
+  readonly wt: T
   live: boolean
   /** Sources whose start time has not come yet (a rupture still running). */
   readonly pending: number
@@ -28,7 +28,7 @@ export interface SeismicField {
   /** Advances up to `modelSeconds` in at most `maxSubsteps` substeps; returns the time integrated. */
   step(modelSeconds: number, maxSubsteps: number): number
   /** shake = min(1, |ground velocity| / referenceMs). Returns the peak. */
-  shake(out: Float32Array, referenceMs: number): number
+  shake(out: Float32Array | Float64Array, referenceMs: number): number
   reset(): void
   /** Captures the complete state; the returned function puts it back (any number of times). */
   snapshot(): () => void

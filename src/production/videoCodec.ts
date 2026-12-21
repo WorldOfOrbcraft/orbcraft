@@ -53,8 +53,20 @@ export function probeVideoEncoders(ffmpeg = 'ffmpeg') {
   return probe
 }
 
-export async function pickEncoder(choice: VideoEncoder | 'auto' | undefined, ffmpeg: string): Promise<VideoEncoder> {
+/**
+ * Resolve an MP4 encoder choice. `auto` takes h264_nvenc only when it encodes a frame, otherwise libx264.
+ * With `settings` the probe uses the real frame size and tests only the requested codec (NVENC has minimum
+ * sizes and initializes a device). Without them every codec is probed once on a small frame.
+ */
+export async function pickEncoder(choice: VideoEncoder | 'auto' | undefined, ffmpeg: string,
+  settings?: {width: number; height: number; fps: number}): Promise<VideoEncoder> {
   if (!choice || choice === 'libx264') return 'libx264'
+  if (settings) {
+    const name = choice === 'auto' ? 'h264_nvenc' : choice
+    if (await probeVideoEncoder(name, ffmpeg, settings)) return name
+    if (choice === 'auto') return 'libx264'
+    throw Error('Video encoder unavailable: '+choice)
+  }
   const probe = await probeVideoEncoders(ffmpeg)
   if (choice === 'auto') return probe.h264_nvenc.working ? 'h264_nvenc' : 'libx264'
   if (!probe[choice].working) throw Error('Video encoder unavailable: '+choice)

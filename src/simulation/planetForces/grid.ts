@@ -157,7 +157,7 @@ export function tangentEN(g: ForceGrid, x: number, y: number, tx: number, ty: nu
  * `field` itself. `scale` (0..1) multiplies the exchange weight, for a caller that applies it every substep in
  * proportion to the substep.
  */
-export function smoothReducedRows(g: ForceGrid, field: {[i: number]: number}, bed: Float32Array | null = null, dry = 0, scale = 1) {
+export function smoothReducedRows(g: ForceGrid, field: {[i: number]: number}, bed: ArrayLike<number> | null = null, dry = 0, scale = 1) {
   const {W, H, stride} = g
   for (let y = 0; y < H; y++) {
     const k = stride[y]

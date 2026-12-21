@@ -6,31 +6,32 @@
 // between substeps and a Float32 bed or forcing array passed in is read as it is (a Float32 value is exact in Float64).
 // It never calls the native kernel (that one narrows u and v every call), so choosing this path is the bypass, and the
 // realtime defaults in fluid.ts are untouched. The equations, the CFL rule, the limiters and the row smoothing are those
-// of fluid.ts line by line; docs/precision/waves.md lists what is not ported (rest signal, `live`, surface display).
-import type {ForceGrid} from './planetForces/grid'
-import type {FluidSettings} from './planetForces/fluid'
+// of fluid.ts line by line; `motion`, `live`, `signal`, `surface` and `bedChanged` follow the realtime layer (docs/precision/waves.md).
+import {smoothReducedRows, type ForceGrid} from './planetForces/grid'
+import {DRY_M, FLUID_REST_M, REST_SPEED, fluidMotion, fluidSurface, type FluidForcing, type FluidLayer, type FluidSettings} from './planetForces/fluid'
 
+/** Forcing of any array type; `FluidForcing` (Float32 fields of the realtime air layer) is assignable. */
 export interface PreciseFluidForcing {
   pressure: ArrayLike<number> | null
   tauE: ArrayLike<number> | null
   tauN: ArrayLike<number> | null
 }
 
-const DRY_M = 1e-3
 const CFL = .7
 
-export interface PreciseFluidLayer {
-  readonly h: Float64Array
+/**
+ * A `FluidLayer` whose velocities are Float64 (`h` already is). `motion` (`live`, `signal`), `surface` and `bedChanged`
+ * behave as in the realtime layer, so it can stand in for it wherever a `FluidLayer` is taken. The bed, level and
+ * forcing arrays are read as given, of any numeric array type.
+ */
+export interface PreciseFluidLayer extends Omit<FluidLayer, 'u' | 'v' | 'step' | 'rest' | 'surface'> {
   readonly u: Float64Array
   readonly v: Float64Array
-  readonly dtMax: number
   /** Fill cells below the datum with water, still. */
   rest(bed: ArrayLike<number>, level: number | ArrayLike<number>, connected?: Uint8Array): void
   /** Advances by `modelSeconds` in at most `maxSubsteps` CFL-limited substeps; returns the model time integrated. */
-  step(modelSeconds: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | null, maxSubsteps: number): number
-  /** Total volume, m^3. */
-  volume(): number
-  snapshot(): () => void
+  step(modelSeconds: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | FluidForcing | null, maxSubsteps: number): number
+  surface(bed: ArrayLike<number>, level: number | ArrayLike<number>, out: {[i: number]: number}, wet: {[i: number]: number}, depth: {[i: number]: number}): number
 }
 
 export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettings, 'backend'>): PreciseFluidLayer {
@@ -43,7 +44,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
   for (let y = 1; y < H; y++) {cS[y] = faceCos[y] / (northM * meanCos[y]); cN[y] = faceCos[y] / (northM * meanCos[y - 1])}
   for (let y = 0; y < H; y++) {fFace[y] = 2 * settings.rotation * faceSin[y]; area[y] = g.R * g.R * g.dLon * Math.PI / 180 * g.dLatR * meanCos[y]}
   const invSpan = Math.sqrt(1 / (g.minDx * g.minDx) + 1 / (northM * northM))
-  let dtMax = Infinity
+  let dtMax = Infinity, signal = 0
 
   function updateCrests(bed: ArrayLike<number>) {
     for (let y = 0; y < H; y++) {
@@ -71,26 +72,7 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
     }
   }
 
-  /** fluid.ts smoothReducedRows with a Float64 bed of any array type. */
-  function smooth(bed: ArrayLike<number>, scale: number) {
-    for (let y = 0; y < H; y++) {
-      const k = stride[y]
-      if (k <= 1) continue
-      const w = .125 * (1 - 1 / k) * scale, row = y * W, last = row + W - 1
-      const flux = (a: number, b: number) => {
-        const ha = h[a], hb = h[b]
-        if (ha <= DRY_M || hb <= DRY_M) return 0
-        const f = w * (bed[a] + ha - bed[b] - hb)
-        return f > 0 ? Math.min(f, .25 * ha) : Math.max(f, -.25 * hb)
-      }
-      const first = flux(last, row)
-      let carry = first
-      for (let i = row; i < last; i++) {const f = flux(i, i + 1); h[i] += carry - f; carry = f}
-      h[last] += carry - first
-    }
-  }
-
-  function substep(dt: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | null) {
+  function substep(dt: number, bed: ArrayLike<number>, forcing: PreciseFluidForcing | FluidForcing | null) {
     const G = settings.gravity, rho = settings.density, Cd = settings.drag
     const lin = settings.dampingS > 0 ? 1 / settings.dampingS : 0
     const p = forcing?.pressure ?? null, tE = forcing?.tauE ?? null, tN = forcing?.tauN ?? null
@@ -185,8 +167,9 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
   }
 
   const layer: PreciseFluidLayer = {
-    h, u, v,
+    h, u, v, live: false, bedChanged: true,
     get dtMax() {return dtMax},
+    get signal() {return signal},
     rest(bed, level, connected) {
       let hmax = 0
       for (let i = 0; i < N; i++) {
@@ -194,11 +177,14 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
         h[i] = d > 0 && (!connected || connected[i]) ? d : 0
         if (h[i] > hmax) hmax = h[i]
       }
-      u.fill(0); v.fill(0); crestOf = null
+      u.fill(0); v.fill(0); crestOf = null; signal = 0
       const speed = Math.sqrt(settings.gravity * hmax)
       dtMax = speed > 0 ? CFL / (speed * invSpan) : Infinity
+      layer.live = false
+      layer.bedChanged = true
     },
     step(modelSeconds, bed, forcing, maxSubsteps) {
+      if (layer.bedChanged || crestOf !== bed) {crestOf = null; layer.bedChanged = false}
       if (crestOf !== bed) updateCrests(bed)
       if (!(modelSeconds > 0)) return 0
       let done = 0, n = 0
@@ -207,9 +193,13 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
         const parts = Math.max(1, Math.ceil(left / (dtMax > 0 ? dtMax : left)))
         const dt = left / parts, bound = dtMax
         substep(dt, bed, forcing)
-        smooth(bed, Math.min(1, dt / bound))
+        smoothReducedRows(g, h, bed, DRY_M, Math.min(1, dt / bound))
         done += dt; n++
       }
+      // rest needs every face slow and unable to raise a visible wave at the coast (as fluid.ts)
+      const m = fluidMotion(g, settings.gravity, bed, h, u, v)
+      signal = m.signal
+      layer.live = m.fastest > REST_SPEED || signal > FLUID_REST_M || !!(forcing && (forcing.pressure || forcing.tauE))
       return done
     },
     volume() {
@@ -217,9 +207,10 @@ export function createPreciseFluidLayer(g: ForceGrid, settings: Omit<FluidSettin
       for (let y = 0; y < H; y++) {let s = 0; for (let i = y * W; i < (y + 1) * W; i++) s += h[i]; total += s * area[y]}
       return total
     },
+    surface(bed, level, wave, wet, depth) {return fluidSurface(h, bed, level, wave, wet, depth)},
     snapshot() {
-      const hh = h.slice(), uu = u.slice(), vv = v.slice(), dt = dtMax
-      return () => {h.set(hh); u.set(uu); v.set(vv); dtMax = dt; crestOf = null}
+      const hh = h.slice(), uu = u.slice(), vv = v.slice(), live = layer.live, dt = dtMax, sg = signal
+      return () => {h.set(hh); u.set(uu); v.set(vv); layer.live = live; dtMax = dt; signal = sg; layer.bedChanged = true}
     },
   }
   return layer

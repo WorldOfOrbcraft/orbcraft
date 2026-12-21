@@ -103,7 +103,7 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
     'gpu/eclipseLight.js','gpu/realism/airGround.js','gpu/realism/airCpu.js','gpu/realism/clouds.js','gpu/realism/night.js','gpu/realism/ocean.js',
     'physics/radiation.js','core/angles.js',
     // 0.51: the universe GLSL with the relative-to-eye and star-sprite strings and the unit constants they read.
-    'gpu/universe/shaders.js','universe-precision.js','universe-photometry.js','universe/units.js'])
+    'gpu/universe/shaders.js','universe-precision.js','universe-photometry.js','universe/units.js','core/physicalConstants.js'])
   for (const helper of allowed) {
     for (const [, spec] of readFileSync(join(dist,helper),'utf8').matchAll(/(?:from|import\()\s*["']([^"']+)["']/g)) {
       expect(allowed.has(named(join(dist,dirname(helper),spec)))).toBe(true)
@@ -121,7 +121,7 @@ test('only the atlas globe imports a GPU projection, shared image helpers stay i
   expect([...reachable].map(named).filter(path => !path.startsWith('gpu') && !path.endsWith('_rolldown_dynamic_import_helper.js')).sort())
     .toEqual([
       // 0.35.0: the canvas context helpers (from view/viewport) and the log field scale (from overlays) live in core.
-      'core/angles.js', 'core/canvasContext.js', 'core/centreIndices.js', 'core/fieldScale.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
+      'core/angles.js', 'core/canvasContext.js', 'core/centreIndices.js', 'core/fieldScale.js', 'core/physicalConstants.js', 'core/sphereMath.js', 'core/types.js', 'data-cache.js',
       // 0.44: the slope encoder is imported on demand (still reachable through import()); its cold threshold is native/cold.js.
       // 0.45: its {compile: true} warm-up compiles asynchronously through native/instantiateAsync.js, in the same chunk's reach.
       'native/cold.js', 'native/compute.js', 'native/discRelief.js', 'native/disc_reliefBinary.js', 'native/instantiateAsync.js',

@@ -577,6 +577,10 @@
       "types": "./dist/types/physics/shockPlume.d.ts",
       "import": "./dist/physics-shock-plume.js"
     },
+    "./physics/relativity": {
+      "types": "./dist/types/physics/relativity.d.ts",
+      "import": "./dist/physics-relativity.js"
+    },
     "./physics/entry": {
       "types": "./dist/types/physics/entry.d.ts",
       "import": "./dist/physics-entry.js"

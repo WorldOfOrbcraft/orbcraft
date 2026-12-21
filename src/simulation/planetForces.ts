@@ -28,10 +28,11 @@ import {capturePlanes} from './planetForces/snapshot'
 import {createAir, type Storm} from './planetForces/air'
 import {createSurfaceImpact} from './planetForces/impact'
 import {createCurrentReader} from './planetForces/current'
-import {createFluidLayer, rowAreas, WET_M} from './planetForces/fluid'
+import {rowAreas, WET_M} from './planetForces/fluid'
+import {checkWavePrecision, createWaveFluid, createWaveSeismic, type WavePrecision} from './planetForces/waveFields'
 import {cellIndex, clamp, createForceGrid, forCap, lineFrame, smoothstep, tangentEN} from './planetForces/grid'
 import {materialModel, PLANET_MATERIALS, surfaceGravity, type PlanetMaterial} from './planetForces/materials'
-import {createSeismicField, type SeismicSource} from './planetForces/seismic'
+import type {SeismicSource} from './planetForces/seismic'
 import {bandWidthM, elasticLimitMs, faultRupture, NORMAL_FAULT, removeMean, scaleSources, sourceIntegral, THRUST_FAULT} from './planetForces/seismicSource'
 
 export {PLANET_MATERIALS, bulkDensity, materialModel, surfaceGravity} from './planetForces/materials'
@@ -163,6 +164,10 @@ export const PLANET_FORCE_TUNING: Readonly<PlanetForceTuning> = /* @__PURE__ */ 
 export interface PlanetForcesOptions {
   /** Per-body preference for shallow-water and seismic substeps. 'wasm' falls back without SIMD. */
   backend?: import('../native/compute').KernelBackend
+  /** 'offline' keeps the fluid velocities and the seismic displacement and velocity in Float64 with no Float32 cast and
+   * ignores `backend` (the native kernels narrow them); 'realtime' (default) stores Float32 and may use the kernels. The
+   * bed, the published display arrays and the source elevation stay Float32 in both. Pass `executionProfile(mode).mode`. */
+  precision?: WavePrecision
   width: number
   height: number
   elevation?: ArrayLike<number>
@@ -185,6 +190,8 @@ export interface PlanetForces {
   readonly width: number
   readonly height: number
   readonly radiusM: number
+  /** Precision of the wave state this simulation was created with. */
+  readonly precision: WavePrecision
   /** Change of elevation from the source, metres (the displayed elevation is source + heightDelta). Always 0 on a
    * body without a solid surface (gas, star). */
   readonly heightDelta: Float32Array
@@ -272,6 +279,7 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
   const material: PlanetMaterial = options.material ?? 'ocean'
   if (!PLANET_MATERIALS.includes(material)) throw RangeError(`material must be one of ${PLANET_MATERIALS.join(', ')}`)
   const M = materialModel(material)
+  const precision = checkWavePrecision(options.precision)
   const given = options.tuning ?? {}
   const T: PlanetForceTuning = {...PLANET_FORCE_TUNING}
   const has = (key: keyof PlanetForceTuning) => Number.isFinite(given[key]) && (key === 'rotationRadPerS' || given[key]! >= 0)
@@ -314,8 +322,8 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
   // the bed the fluid sits on: the ground, or for a global fluid a flat floor at the equivalent depth
   const bed = new Float32Array(N)
   const revision = {terrain: 0, wave: 0, wind: 0, heat: 0, shake: 0}
-  const fluid = M.fluid ? createFluidLayer(G, {backend:options.backend, gravity: gAcc, rotation: T.rotationRadPerS, density: M.fluidDensityKgM3, drag: T.bottomDrag, dampingS: T.waveDampingS}) : null
-  const seismic = M.seismicSpeedMs > 0 && !M.globalFluid ? createSeismicField(G, M.seismicSpeedMs, M.seismicQ, options.backend) : null
+  const fluid = M.fluid ? createWaveFluid(G, {backend:options.backend, gravity: gAcc, rotation: T.rotationRadPerS, density: M.fluidDensityKgM3, drag: T.bottomDrag, dampingS: T.waveDampingS}, precision) : null
+  const seismic = M.seismicSpeedMs > 0 && !M.globalFluid ? createWaveSeismic(G, M.seismicSpeedMs, M.seismicQ, precision, options.backend) : null
   const air = createAir(G, M, {gravity: gAcc, rotation: T.rotationRadPerS, stormLandS: T.stormLandS, stormOceanS: T.stormOceanS, maxStorms: MAX_STORMS, thermalCapMs: T.thermalWindMs})
   const vents = createVents(G,M,reliefMax,heightDelta,lift,addHeat)
   let heatLive = false, windLive = false, shakeLive = false, terrainDirty = false
@@ -743,7 +751,7 @@ export function createPlanetForces(options: PlanetForcesOptions): PlanetForces {
 
   const storms = (): PlanetStorm[] => air.storms.map((st: Storm) => ({lon: st.lon, lat: st.lat, radiusDeg: st.r / RAD, windMs: st.v, spin: st.spin}))
   return {
-    width: W, height: H, radiusM: R, heightDelta, wave, windEast: air.windEast, windNorth: air.windNorth, heat, shake, revision,
+    width: W, height: H, radiusM: R, precision, heightDelta, wave, windEast: air.windEast, windNorth: air.windNorth, heat, shake, revision,
     material, gravityMps2: gAcc, airTimeScale: T.airTimeScale, maxFrameSeconds, heatScaleK: M.heatScaleK, water,
     groundElevationM: M.globalFluid ? undefined : bed, waterDatumM: initial?.datum,
     apply, step, reset, sample, storms, checkpoint, motion,

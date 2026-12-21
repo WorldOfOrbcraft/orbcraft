@@ -85,7 +85,7 @@ export async function shadeElevationGridReport(grid: ElevationGridView, options:
   const base = {
     width, height, bounds: [bounds[0], bounds[1], bounds[2], bounds[3]] as const, noData, radiusM: options.radiusM, resolved,
     stops: packElevationPalette(elevationPalette(options.palette)), seaLevelM: options.seaLevelM ?? 0,
-    shadeSea: options.shadeSea ?? false, hillshade: options.hillshade !== false,
+    shadeSea: options.shadeSea ?? false, hillshade: options.hillshade !== false, precision: options.precision ?? 'f32',
   }
   const out = new Uint8ClampedArray(4 * width * height)
   const workers = async.workers === false || (typeof Worker !== 'function' && !async.createWorker) ? 0 : async.workers ?? defaultWorkers()

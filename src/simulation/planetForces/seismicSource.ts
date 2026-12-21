@@ -134,7 +134,7 @@ export function scaleSources<S extends {i: number; dv: number}>(sources: S[], in
  * end, and a planet carries no such zero-frequency mode. The discrete Laplacian of a constant is zero and its fluxes
  * sum to zero, so every other mode is untouched.
  */
-export function removeMean(field: Float32Array, area: ArrayLike<number>, W: number) {
+export function removeMean(field: ArrayLike<number> & {[i: number]: number}, area: ArrayLike<number>, W: number) {
   let sum = 0, total = 0
   const H = field.length / W
   for (let y = 0; y < H; y++) {

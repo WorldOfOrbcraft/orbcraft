@@ -17,6 +17,7 @@ export interface ShadeBandJob {
   seaLevelM: number
   shadeSea: boolean
   hillshade: boolean
+  precision?: 'f32' | 'f64'
   band: GridBand
   /** Rows `bandFirstRow(band)` to `min(height - 1, band.end)` of the grid, row-major from index 0. */
   values: ArrayLike<number>
@@ -26,8 +27,8 @@ export interface ShadeBandJob {
 export function shadeBand(job: ShadeBandJob): Uint8ClampedArray {
   const {width, band, values, noData, stops, seaLevelM: sea, shadeSea} = job
   const count = (band.end - band.start) * width
-  // Float32, like `hillshadeGrid`'s output: the colour multiplies the shade as `shadeElevationGrid` reads it.
-  const shade = job.hillshade ? new Float32Array(count) : null
+  const Shade = job.precision === 'f64' ? Float64Array : Float32Array
+  const shade = job.hillshade ? new Shade(count) : null
   if (shade) hillshadeGridInto(values, width, job.height, job.bounds, noData, job.radiusM, job.resolved, shade, band)
   const out = new Uint8ClampedArray(4 * count), base = (band.start - bandFirstRow(band)) * width
   for (let i = 0; i < count; i++) {

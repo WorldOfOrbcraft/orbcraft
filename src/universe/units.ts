@@ -1,10 +1,12 @@
+import {SPEED_OF_LIGHT_MS} from '../core/physicalConstants'
+
 // Distance, mass and luminosity units of the universe-scale modules (0.51, docs/guides/universe.md). Every value is
 // an exact definition or an IAU nominal constant; the source is named beside each one. Lengths are metres.
 
 /** Astronomical unit, exact (IAU 2012 Resolution B2). */
 export const AU_M = 149_597_870_700
 /** Speed of light in vacuum, exact (SI 2019). */
-export const SPEED_OF_LIGHT_MS = 299_792_458
+export {SPEED_OF_LIGHT_MS}
 /** Julian year in seconds, exact (IAU: 365.25 days of 86 400 s). */
 export const JULIAN_YEAR_S = 31_557_600
 /** Light year: c × Julian year, exact (IAU Style Manual 1989). */
@@ -15,7 +17,7 @@ export const KILOPARSEC_M = 1e3 * PARSEC_M
 export const MEGAPARSEC_M = 1e6 * PARSEC_M
 
 /** Newtonian constant of gravitation, m³ kg⁻¹ s⁻² (CODATA 2018). */
-export const GRAVITATIONAL_CONSTANT = 6.674_30e-11
+export {GRAVITATIONAL_CONSTANT} from '../core/physicalConstants'
 /** Nominal solar mass parameter GM☉, m³ s⁻² (IAU 2015 Resolution B3). */
 export const SUN_GM = 1.327_124_4e20
 /** Nominal solar radius, m (IAU 2015 Resolution B3). */

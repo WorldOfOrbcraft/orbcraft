@@ -7,6 +7,7 @@ import {prepare, type Production} from './scene'
 import {inspect} from './topology'
 import {frameCount, shotAt} from './timeline'
 import {isRunName, recipeKey, resolveVariants, runFiles, validateRunRecipe, RecipeError, type RunOutput, type RunRecipe} from './runRecipe'
+import type {VideoEncoder} from './videoCodec'
 import type {Recipe} from './recipe'
 import type {SequenceIndex} from './sequence'
 import type {PosterTileIndex} from './poster'
@@ -100,7 +101,7 @@ function features(run: RunRecipe) {
 }
 
 /** What decides an output's bytes. Camera edits leave posters, maps and models untouched, and so on. */
-function inputHash(output: RunOutput, scene: Production, run: RunRecipe, font?: string) {
+function inputHash(output: RunOutput, scene: Production, run: RunRecipe, font?: string, encoder?: string) {
   const r = scene.settings, options = optionsOf(output), engine = engineFingerprint(), revision = FORMAT_REVISION[output.format]
   const surface = {mesh: meshDigest(scene), elevations: elevationDigest(scene), extentM: scene.extentM}
   const frame = (i: number) => ({shot: shotAt(r, i, scene.plugins)})
@@ -108,7 +109,7 @@ function inputHash(output: RunOutput, scene: Production, run: RunRecipe, font?: 
     case 'png': return hashJson({engine, revision, format: 'png', ...surface, seed: r.seed, width: r.width, height: r.height, background: r.background, ...frame(0)})
     case 'frames': case 'mp4': case 'webm': {
       const shots = Array.from({length: frameCount(r)}, (_, i) => shotAt(r, i, scene.plugins))
-      return hashJson({engine, revision, format: output.format, options: {...options, threads: undefined}, ...surface, seed: r.seed, width: r.width, height: r.height,
+      return hashJson({engine, revision, format: output.format, options: {...options, threads: undefined}, ...encoder && {encoder}, ...surface, seed: r.seed, width: r.width, height: r.height,
         background: r.background, fps: r.fps, shots: sha256(JSON.stringify(shots))})
     }
     case 'poster': case 'tiles': return hashJson({engine, revision, format: output.format, options, ...surface, seaLevelM: r.seaLevelM, exaggeration: r.exaggeration,
@@ -171,6 +172,7 @@ export async function runProduction(input: unknown, options: RunOptions): Promis
     if (prior?.format !== 'orbcraft-run-manifest/1') throw new RunFault('no_run', 'Not a run manifest: ' + options.reuse)
   }
   const map = features(run)
+  const probed = new Map<string, Promise<string>>()
   await mkdir(root, {recursive: true})
   try { await mkdir(folder) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new RunFault('output_exists', 'Output already exists. Choose a new name.')
@@ -198,7 +200,9 @@ export async function runProduction(input: unknown, options: RunOptions): Promis
         const t0 = performance.now(), id = output.id ?? output.format, ext = runFiles[output.format]
         const rel = variant.id + '/' + id + (ext === '/' ? '' : ext)
         const font = typeof output.font === 'string' ? sha256(fontBytes.get(output.font)!) : undefined
-        const input = inputHash(output, scene, run, font)
+        // `auto` is decided by this machine's FFmpeg, so the choice joins the input hash: a run reused elsewhere re-encodes.
+        const video = output.format === 'mp4' ? await mp4Encoder(output.encoder, scene.settings, options.ffmpeg ?? 'ffmpeg', probed) : undefined
+        const input = inputHash(output, scene, run, font, output.format === 'mp4' && output.encoder === 'auto' ? video : undefined)
         const old = priorVariant?.outputs.find(o => o.id === id && o.format === output.format)
         if (old?.input === input && priorRoot && await verifyCopy(priorRoot, old.files, folder)) {
           records.push({id, format: output.format, input, files: old.files, reused: 'all', ...old.units && {units: {rendered: 0, reused: old.units.rendered + old.units.reused}},
@@ -207,7 +211,7 @@ export async function runProduction(input: unknown, options: RunOptions): Promis
         }
         const target = join(folder, rel)
         const priorUnits = old && priorRoot ? join(priorRoot, rel) : undefined
-        const result = await produce(output, scene, target, {run, map, threads: options.threads, cache, fontBytes, ffmpeg: options.ffmpeg, priorUnits})
+        const result = await produce(output, scene, target, {run, map, threads: options.threads, cache, fontBytes, ffmpeg: options.ffmpeg, priorUnits, video})
         const files = await listFiles(folder, rel)
         records.push({id, format: output.format, input, files, reused: result.units?.reused ? 'partial' : 'none', ...result.units && {units: result.units},
           ms: Math.round(performance.now() - t0), ...result.details && {details: result.details}})
@@ -244,6 +248,18 @@ interface ProduceContext {
   ffmpeg?: string
   /** Folder or file of the same output in the reused run, for unit-level reuse. */
   priorUnits?: string
+  /** MP4 encoder resolved before hashing. */
+  video?: string
+}
+
+/** The encoder an mp4 output uses. `auto` is h264_nvenc only when it encodes a frame of this size; the probe is shared by outputs of one size. */
+async function mp4Encoder(choice: unknown, settings: {width: number; height: number; fps: number}, ffmpeg: string, memo: Map<string, Promise<string>>) {
+  const {pickEncoder} = await import('./videoCodec')
+  const key = `${settings.width}x${settings.height}@${settings.fps}`
+  if (choice !== 'auto') return choice === 'h264_nvenc' ? 'h264_nvenc' : 'libx264'
+  let found = memo.get(key)
+  if (!found) memo.set(key, found = pickEncoder('auto', ffmpeg, settings))
+  return await found
 }
 
 async function produce(output: RunOutput, scene: Production, target: string, ctx: ProduceContext): Promise<{details?: Record<string, unknown>; units?: {rendered: number; reused: number}}> {
@@ -266,7 +282,7 @@ async function produce(output: RunOutput, scene: Production, target: string, ctx
     }
     case 'mp4': case 'webm': {
       const [{encodeCpuFrames, mp4Args}, {probeVideoEncoder, videoArgs, webmArgs}] = await Promise.all([import('./ffmpeg'), import('./videoCodec')])
-      const encoder = output.format === 'webm' ? 'libvpx-vp9' : o.encoder === 'h264_nvenc' ? 'h264_nvenc' : 'libx264'
+      const encoder = output.format === 'webm' ? 'libvpx-vp9' : (ctx.video ?? (o.encoder === 'h264_nvenc' ? 'h264_nvenc' : 'libx264')) as VideoEncoder
       const ffmpeg = ctx.ffmpeg ?? 'ffmpeg'
       if (!await probeVideoEncoder(encoder, ffmpeg, scene.settings)) throw new RunFault('encoder_unavailable', output.format.toUpperCase() + ' needs FFmpeg with ' + encoder + ' on PATH')
       const args = encoder === 'libvpx-vp9' ? webmArgs : mp4Args(videoArgs[encoder])

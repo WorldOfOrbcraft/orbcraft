@@ -32,7 +32,7 @@ function wetFootprint(G: ForceGrid, wet: Uint8Array, centre: number, lat: number
 /** Transient liquid displacement. Use a bowl whose slope reaches zero at its
  * edge. Weight receiving columns by their available water and spherical area.
  * With no connected receiver the cavity cannot release any water. */
-function displace(G: ForceGrid, area: Float64Array, fluid: FluidLayer, lat: number, lon: number,
+function displace(G: ForceGrid, area: Float64Array, fluid: FluidLayer<Float32Array | Float64Array>, lat: number, lon: number,
   rCav: number, depthCap: number, connected?: (i: number) => boolean) {
   const {h} = fluid
   const extent = rCav * 2.4
@@ -67,7 +67,7 @@ interface ImpactTarget {
   M: PlanetMaterialModel
   gAcc: number
   reliefMax: number
-  fluid: FluidLayer | null
+  fluid: FluidLayer<Float32Array | Float64Array> | null
   wet: Uint8Array
   lift: (index: number, metres: number) => void
   addHeat: (index: number, excess: number) => void

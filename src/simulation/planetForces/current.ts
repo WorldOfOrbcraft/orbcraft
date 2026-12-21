@@ -5,7 +5,7 @@ import type {ForceGrid} from './grid'
  * staggered velocities. Opposing faces give the centre velocity by averaging,
  * and a net inward drop from the spherical divergence over one row spacing.
  * Only a reader pays for these diagnostics. Checkpoints store the faces. */
-export function createCurrentReader(grid: ForceGrid, layer: Pick<FluidLayer, 'u' | 'v'>,
+export function createCurrentReader(grid: ForceGrid, layer: Pick<FluidLayer<Float32Array | Float64Array>, 'u' | 'v'>,
   wet: Uint8Array, revision: {wave: number}) {
   const {W, H, N, stride, dLatR, faceCos, meanCos} = grid
   const halfBand = Math.sin(.5 * dLatR)

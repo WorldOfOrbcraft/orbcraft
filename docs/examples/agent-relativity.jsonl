@@ -1,0 +1,4 @@
+{"op":"inspect","binary":{"m1Kg":2.8e30,"m2Kg":2.6e30,"semiMajorAxisM":2e9,"eccentricity":0.5}}
+{"op":"inspect","star":{"K":0.01,"gamma":2,"centralPressurePa":1e34}}
+{"op":"inspect","relativity":{"massKg":1.989e31,"spin":0.9,"shadow":{"alpha":1,"inclinationRad":1.5707963267948966}}}
+{"op":"inspect","relativity":{"massKg":1.989e31,"radiusM":100000,"impact":5.2,"trajectory":{"kind":"particle","radius":8,"radialRate":-0.5,"angularMomentum":0,"interval":20}}}

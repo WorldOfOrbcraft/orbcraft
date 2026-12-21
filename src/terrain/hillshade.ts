@@ -62,7 +62,15 @@ export interface HillshadeGridOptions {
   wrap?: boolean
   /** Lower bound of cos(latitude) in the east-west spacing, so rows at a pole stay finite (default 0.02). */
   minCosLatitude?: number
+  /**
+   * `'f32'` (default, realtime): shades are Float32Array, and the WASM/`hillshadeGridF32` kernel reads the values as
+   * float32. `'f64'` (offline, 0.52): binary64 end to end, the values read as given (a Float64Array keeps every bit),
+   * the shades a Float64Array, always computed by the TypeScript `hillshadeGridInto` (no float32 kernel, so `backend`
+   * 'wasm' is refused). See docs/precision/hillshade.md.
+   */
+  precision?: HillshadePrecision
 }
+export type HillshadePrecision = 'f32' | 'f64'
 /** `hillshadeGridInto`'s inputs, resolved and checked. */
 export interface ResolvedHillshadeGrid {style: Readonly<HillshadeStyle>; exaggeration: number; cell: boolean; wrap: boolean; minCos: number}
 export function resolveHillshadeGrid(grid: {width: number; height: number; bounds: readonly number[]}, options: HillshadeGridOptions): ResolvedHillshadeGrid {
@@ -71,6 +79,7 @@ export function resolveHillshadeGrid(grid: {width: number; height: number; bound
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || !(bounds[2] > bounds[0]) || !(bounds[3] > bounds[1])) throw new RangeError('hillshadeGrid needs at least 2 × 2 values and bounds west < east, south < north')
   const wrap = options.wrap ?? bounds[2] - bounds[0] === 360
   if (wrap && !cell && width < 3) throw new RangeError('A wrapped node grid needs at least 3 columns')
+  if (options.precision !== undefined && options.precision !== 'f32' && options.precision !== 'f64') throw new RangeError("hillshadeGrid precision must be 'f32' or 'f64'")
   const exaggeration = options.exaggeration ?? 1, minCos = options.minCosLatitude ?? .02
   if (!Number.isFinite(exaggeration) || !(minCos > 0)) throw new RangeError('hillshadeGrid needs a finite exaggeration and a positive minCosLatitude')
   return {style: options.style ?? RELIEF_HILLSHADE, exaggeration, cell, wrap, minCos}

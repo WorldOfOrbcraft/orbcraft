@@ -68,7 +68,7 @@ CUDA 的自定义材质限制：`prepareCuda` 对非内置调色板且没有 `op
 也就是说**同一个 `mp4` 导出器在不同机器上的像素不一样**（2/255 以内，提交说明）。想要与 CPU 参考一致，用 `gpu: 'cpu'`。
 
 `orbcraft-run/1` 的视频路径不同：`run.ts` 的 `mp4`、`webm` 只走 `encodeCpuFrames`（CPU 帧），不经过 wgpu 和 CUDA。`mp4` 的 `encoder` 选项在 `runRecipe.ts` 校验为 `'libx264' | 'h264_nvenc' | 'auto'`，
-但 `run.ts` 只在值恰好是 `'h264_nvenc'` 时选 NVENC，**`'auto'` 会静默当作 `libx264`**。这是一处选项与行为的不一致，来自读码，没有测试覆盖（`tests/unit/production-run-0490.spec.ts` 里没有找到对 `auto` 的断言）。
+`auto` 按实际输出尺寸和帧率探测 NVENC，可用时采用，否则使用 libx264。见[编码器验证](video.md)。
 run 的视频还加了 `-fflags +bitexact -flags:v +bitexact -map_metadata -1`，用于可复现输出。
 
 ### 2.3 SVG 与 PDF
@@ -212,7 +212,7 @@ run 的视频还加了 `-fflags +bitexact -flags:v +bitexact -map_metadata -1`�
 
 1. 集成时已修复 PDF 浮雕底图二次印刷色彩映射。mapDocument 接收原始 sRGB，vectorPdf 统一处理图像和矢量。
 2. **`map-svg` 的 `colour: 'print-safe'` 只影响浮雕图。** 矢量图层的线与填充颜色（`mapDocument` 里的 `style` 常量）不被映射，`vectorSvg` 也不写 ICC。PDF 路径则映射矢量颜色。两者的 `print-safe` 含义不同。
-3. **`run` 的 `mp4.encoder: 'auto'` 被当作 `libx264`**（§2.2）。
+3. `run` 的自动选码已接入探测（§2.2）。
 4. **`profile` 的 `cuda.exact` 与 `gravity` 没有消费者**（§2.7）。
 5. **`offline` 变成代理缺省会改变既有配方的重放结果**（§2.7），且 `planetSvg` 的 `maxBytes` 仍可能使「离线」SVG 降级。
 6. **`mapDocument` 没有暴露重采样精度和坐标位数**，离线最高的矢量地图精度被固定在 0.01 pt 与 0.5 的重采样容差。
@@ -252,7 +252,7 @@ run 的视频还加了 `-fflags +bitexact -flags:v +bitexact -map_metadata -1`�
 
 浏览器（`tests/browser/`）：`production.spec.ts`（WebGL2 与 WebGPU 对 CPU 帧，`overFraction ≤ 0.001`，网格误差界，视频时长 < 0.1 s 偏差）、`package.spec.ts`（有修改）。
 
-**测试覆盖缺口**：集成后已增加 Agent 离线 SVG 步长和 PDF 单次颜色转换回归。未找到 `run` 的 `encoder: 'auto'` 的断言；`production-cuda.spec.ts` 的位对位像素断言未逐条核对。
+**测试覆盖缺口**：集成后已增加 Agent 离线 SVG 步长和 PDF 单次颜色转换回归。自动选码覆盖见 `precision-video.test.ts`；`production-cuda.spec.ts` 的位对位像素断言未逐条核对。
 
 ## 7. 本次没有核对的部分
 
@@ -261,4 +261,4 @@ run 的视频还加了 `-fflags +bitexact -flags:v +bitexact -map_metadata -1`�
 - `containers.ts`（`ktx2`、`threeMF`、`usdz`）和 `textures.ts`（法线与 ORM 的量化）的逐项精度。
 - `src/agent/{unity,unreal,video,storyboard,hex}.ts` 与 `modelAssets.ts` 的细节；`src/production/capture.ts`（`CanvasWebM` 录制，选项有 `maxWidth`、`maxHeight`、`maxBytes`、`videoBitsPerSecond`，默认值未读）。
 - `native/cuda` 与 `native/wgpu` 的内核实现；CUDA 与 CPU 位对位、1080p 加速比只引自提交说明。
-- 实机 FFmpeg、NVENC、WebCodecs 的输出质量（PSNR 或 SSIM）：仓库里没有找到测量。
+- FFmpeg 和 NVENC 的 PSNR 见 [video.md](video.md)。WebCodecs 和 SSIM 未测。

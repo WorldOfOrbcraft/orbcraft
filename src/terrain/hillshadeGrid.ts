@@ -16,9 +16,18 @@ export type {ShadeElevationGridOptions} from './shadeGridCore'
  * those of the kernel `hillshade_grid` (native/compute/hillshade.rs); the TypeScript `hillshadeGridInto` otherwise
  * (or with 'ts'); they agree to float32 rounding (tests/unit/geo-0240.spec.ts). 0.45: the kernel's values come from
  * `hillshadeGridF32`, its arithmetic in TypeScript bit for bit, so importing this brings no WebAssembly (about 17 kB
- * of gzip) and every result is the one 0.44 gave. The grid is not changed.
+ * of gzip) and every result is the one 0.44 gave. The grid is not changed. `precision: 'f64'` (0.52, offline) returns a
+ * Float64Array from the binary64 TypeScript kernel; leaving it out changes nothing.
  */
-export function hillshadeGrid(grid: ElevationGridView, options: HillshadeGridOptions, backend: TerrainBackend = 'auto'): Float32Array {
+export function hillshadeGrid(grid: ElevationGridView, options: HillshadeGridOptions & {precision: 'f64'}, backend?: TerrainBackend): Float64Array
+export function hillshadeGrid(grid: ElevationGridView, options: HillshadeGridOptions & {precision?: 'f32'}, backend?: TerrainBackend): Float32Array
+export function hillshadeGrid(grid: ElevationGridView, options: HillshadeGridOptions, backend?: TerrainBackend): Float32Array | Float64Array
+export function hillshadeGrid(grid: ElevationGridView, options: HillshadeGridOptions, backend: TerrainBackend = 'auto'): Float32Array | Float64Array {
+  // precision 'f64': one path, the binary64 TypeScript kernel. The float32 kernel (WASM or its port) would round the values.
+  if (options.precision === 'f64') {
+    if (backend === 'wasm') throw new RangeError("hillshadeGrid precision 'f64' has no WASM kernel; use backend 'ts' or 'auto'")
+    return hillshadeGridTs(grid, options)
+  }
   if (backend === 'ts' || backend === 'auto' && !hasWasm()) return hillshadeGridTs(grid, options)
   const resolved = resolveGridShade(grid, options), {width, height, bounds, values} = grid
   return hillshadeGridF32(values, width, height, bounds, grid.noData ?? NaN, options.radiusM, resolved.exaggeration, resolved.cell,

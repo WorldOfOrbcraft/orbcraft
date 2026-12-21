@@ -62,7 +62,7 @@ export const SHOAL_M = 1
 /** Shoaled signal below which the fluid is at rest, metres (100 times under the default display quantum). */
 export const FLUID_REST_M = 1e-5
 /** Face speed below which the fluid is at rest whatever its depth, m/s (the earlier, depth-blind criterion). */
-const REST_SPEED = 1e-5
+export const REST_SPEED = 1e-5
 
 /**
  * Largest surface height the motion of one face could still produce at the coast: the long-wave amplitude
@@ -72,12 +72,12 @@ const REST_SPEED = 1e-5
 export const shoaledSignal = (speed: number, depth: number, gravity: number) =>
   depth > SHOAL_M ? speed * Math.sqrt(depth / gravity) * Math.sqrt(Math.sqrt(depth / SHOAL_M)) : speed * Math.sqrt(depth / gravity)
 
-export interface FluidLayer {
+export interface FluidLayer<T extends Float32Array | Float64Array = Float32Array> {
   /** Column thickness, metres (float64 so the volume sums exactly). */
   readonly h: Float64Array
   /** Velocity on east faces (cell i to i + stride) and north faces (row y to row y - 1), m/s. */
-  readonly u: Float32Array
-  readonly v: Float32Array
+  readonly u: T
+  readonly v: T
   /** True while the layer is moving or forced: some face moves faster than 1e-5 m/s or carries a shoaled signal
    * above FLUID_REST_M (see `signal`). */
   live: boolean
@@ -139,47 +139,11 @@ export function createFluidLayer(g: ForceGrid, settings: FluidSettings): FluidLa
   for (let y = 0; y < H; y++) fFace[y] = 2 * settings.rotation * faceSin[y]
   const invSpan = Math.sqrt(1 / (g.minDx * g.minDx) + 1 / (northM * northM))
   let dtMax = Infinity, speed = 0, signal = 0
-  /** Depth over a face: the higher surface over the crest (`k` > 1: the highest bed of the k + 1 cells an east face
-   * spans, as `updateCrests`), 0 when dry. */
-  const faceDepth = (bed: Float32Array, a: number, b: number, k = 1, row = 0, x = 0) => {
-    const ba = bed[a], bb = bed[b], sa = ba + h[a], sb = bb + h[b]
-    let crestAt = ba > bb ? ba : bb
-    for (let j = 1; j < k; j++) {const c = bed[row + (x + j) % W]; if (c > crestAt) crestAt = c}
-    const d = (sa > sb ? sa : sb) - crestAt
-    return d > 0 ? d : 0
-  }
   /** Fastest face and largest shoaled signal of the current state (deterministic: reads bed, h, u, v). */
   function motion(bed: Float32Array) {
-    const G = settings.gravity
-    // pass 1: the fastest face and the deepest cell bound every face's signal by fastest * reach
-    let fastest = 0, at = -1, deepest = 0
-    for (let i = 0; i < N; i++) {
-      const d = h[i]; if (d > deepest) deepest = d
-      const a = u[i] < 0 ? -u[i] : u[i]; if (a > fastest) {fastest = a; at = i}
-      if (i >= W) {const b = v[i] < 0 ? -v[i] : v[i]; if (b > fastest) {fastest = b; at = -1 - i}}
-    }
-    let peak = 0
-    if (fastest > 0) {
-      const reach = shoaledSignal(1, deepest, G)
-      const east = (i: number) => {
-        const y = (i / W) | 0, x = i - y * W, k = stride[y], row = y * W, e = x + k < W ? i + k : i + k - W
-        const a = u[i] < 0 ? -u[i] : u[i], s = shoaledSignal(a, faceDepth(bed, i, e, k, row, x), G)
-        if (s > peak) peak = s
-      }
-      const north = (i: number) => {
-        const a = v[i] < 0 ? -v[i] : v[i], s = shoaledSignal(a, faceDepth(bed, i, i - W), G)
-        if (s > peak) peak = s
-      }
-      // seed with the fastest face, then visit only faces that could still beat the peak
-      if (at >= 0) east(at); else north(-1 - at)
-      for (let i = 0; i < N; i++) {
-        const a = u[i] < 0 ? -u[i] : u[i]
-        if (a * reach > peak) east(i)
-        if (i >= W) {const b = v[i] < 0 ? -v[i] : v[i]; if (b * reach > peak) north(i)}
-      }
-    }
-    signal = peak
-    return fastest
+    const m = fluidMotion(g, settings.gravity, bed, h, u, v)
+    signal = m.signal
+    return m.fastest
   }
   let job: ShallowWaterJob | null = null
   const result: ShallowWaterResult = {done: 0, substeps: 0, umax: 0, dtMax: 0, speed: 0}
@@ -369,23 +333,73 @@ export function createFluidLayer(g: ForceGrid, settings: FluidSettings): FluidLa
       for (let y = 0; y < H; y++) {let s = 0; for (let i = y * W; i < (y + 1) * W; i++) s += h[i]; total += s * area[y]}
       return total
     },
-    surface(bed, level, wave, wet, depth) {
-      let peak = 0
-      for (let i = 0; i < N; i++) {
-        const d = h[i]
-        depth[i] = d
-        if (d > WET_M) {
-          const ref = typeof level === 'number' ? level : level[i]
-          const b = bed[i], w = b + d - (b > ref ? b : ref)
-          wave[i] = w; wet[i] = 1
-          const a = w < 0 ? -w : w
-          if (a > peak) peak = a
-        } else {wave[i] = 0; wet[i] = 0}
-      }
-      return peak
-    },
+    surface(bed, level, wave, wet, depth) {return fluidSurface(h, bed, level, wave, wet, depth)},
   }
   return layer
+}
+
+/** Depth over a face: the higher surface over the crest (`k` > 1: the highest bed of the k + 1 cells an east face
+ * spans, as the crest of the layer), 0 when dry. */
+function faceDepth(W: number, bed: ArrayLike<number>, h: ArrayLike<number>, a: number, b: number, k = 1, row = 0, x = 0) {
+  const ba = bed[a], bb = bed[b], sa = ba + h[a], sb = bb + h[b]
+  let crestAt = ba > bb ? ba : bb
+  for (let j = 1; j < k; j++) {const c = bed[row + (x + j) % W]; if (c > crestAt) crestAt = c}
+  const d = (sa > sb ? sa : sb) - crestAt
+  return d > 0 ? d : 0
+}
+
+/**
+ * Fastest face speed and largest shoaled signal (`shoaledSignal`) of a state, deterministic (reads bed, h, u, v). Shared
+ * by the Float32 layer and the Float64 offline layer (shallowWaterPrecise.ts), which differ only in the array types.
+ */
+export function fluidMotion(g: ForceGrid, gravity: number, bed: ArrayLike<number>, h: ArrayLike<number>, u: ArrayLike<number>, v: ArrayLike<number>) {
+  const {W, N, stride} = g
+  // pass 1: the fastest face and the deepest cell bound every face's signal by fastest * reach
+  let fastest = 0, at = -1, deepest = 0
+  for (let i = 0; i < N; i++) {
+    const d = h[i]; if (d > deepest) deepest = d
+    const a = u[i] < 0 ? -u[i] : u[i]; if (a > fastest) {fastest = a; at = i}
+    if (i >= W) {const b = v[i] < 0 ? -v[i] : v[i]; if (b > fastest) {fastest = b; at = -1 - i}}
+  }
+  let peak = 0
+  if (fastest > 0) {
+    const reach = shoaledSignal(1, deepest, gravity)
+    const east = (i: number) => {
+      const y = (i / W) | 0, x = i - y * W, k = stride[y], row = y * W, e = x + k < W ? i + k : i + k - W
+      const a = u[i] < 0 ? -u[i] : u[i], s = shoaledSignal(a, faceDepth(W, bed, h, i, e, k, row, x), gravity)
+      if (s > peak) peak = s
+    }
+    const north = (i: number) => {
+      const a = v[i] < 0 ? -v[i] : v[i], s = shoaledSignal(a, faceDepth(W, bed, h, i, i - W), gravity)
+      if (s > peak) peak = s
+    }
+    // seed with the fastest face, then visit only faces that could still beat the peak
+    if (at >= 0) east(at); else north(-1 - at)
+    for (let i = 0; i < N; i++) {
+      const a = u[i] < 0 ? -u[i] : u[i]
+      if (a * reach > peak) east(i)
+      if (i >= W) {const b = v[i] < 0 ? -v[i] : v[i]; if (b * reach > peak) north(i)}
+    }
+  }
+  return {fastest, signal: peak}
+}
+
+/** Surface displacement of a column-thickness field (`FluidLayer.surface`), for either array type. Returns the peak |w|. */
+export function fluidSurface(h: ArrayLike<number>, bed: ArrayLike<number>, level: number | ArrayLike<number>,
+    wave: {[i: number]: number}, wet: {[i: number]: number}, depth: {[i: number]: number}) {
+  let peak = 0
+  for (let i = 0; i < h.length; i++) {
+    const d = h[i]
+    depth[i] = d
+    if (d > WET_M) {
+      const ref = typeof level === 'number' ? level : level[i]
+      const b = bed[i], w = b + d - (b > ref ? b : ref)
+      wave[i] = w; wet[i] = 1
+      const a = w < 0 ? -w : w
+      if (a > peak) peak = a
+    } else {wave[i] = 0; wet[i] = 0}
+  }
+  return peak
 }
 
 /** Cell areas per row, m^2. */

@@ -5,21 +5,13 @@
 // per addition of a small increment) accumulates and a tiny w is lost next to a large one. Here w, wt, the row constants
 // and the smoothing run in Float64 for the whole run, with no cast back, and the native kernel is never called, so
 // this path is the high-precision bypass. Equations, CFL rule, source queue and rest threshold are those of seismic.ts.
-import type {ForceGrid} from './planetForces/grid'
-import type {SeismicSource} from './planetForces/seismic'
+import {smoothReducedRows, type ForceGrid} from './planetForces/grid'
+import type {SeismicField, SeismicSource} from './planetForces/seismic'
 
-export interface PreciseSeismicField {
+/** A `SeismicField` whose displacement and velocity are Float64; every other member is that of the realtime field. */
+export interface PreciseSeismicField extends Omit<SeismicField, 'w' | 'wt'> {
   readonly w: Float64Array
   readonly wt: Float64Array
-  readonly live: boolean
-  readonly pending: number
-  readonly clock: number
-  add(sources: readonly SeismicSource[]): void
-  step(modelSeconds: number, maxSubsteps: number): number
-  /** shake = min(1, |ground velocity| / referenceMs). Returns the peak. */
-  shake(out: ArrayLike<number> & {[i: number]: number}, referenceMs: number): number
-  reset(): void
-  snapshot(): () => void
 }
 
 const REFERENCE_HZ = .01
@@ -62,19 +54,6 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
     return peak
   }
 
-  /** grid.ts smoothReducedRows (no bed) on a Float64 field. */
-  function smooth(field: Float64Array) {
-    for (let y = 0; y < H; y++) {
-      const k = stride[y]
-      if (k <= 1) continue
-      const wk = .125 * (1 - 1 / k), row = y * W, last = row + W - 1
-      const first = wk * (field[last] - field[row])
-      let carry = first
-      for (let i = row; i < last; i++) {const f = wk * (field[i] - field[i + 1]); field[i] += carry - f; carry = f}
-      field[last] += carry - first
-    }
-  }
-
   const field: PreciseSeismicField = {
     w, wt, live: false,
     get pending() {return pending.length},
@@ -86,7 +65,7 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
         else pending.push({i: s.i, atS: clock + s.atS, dv: s.dv})
       }
       pending.sort((a, b) => a.atS - b.atS)
-      ;(field as {live: boolean}).live = true
+      ;field.live = true
     },
     step(modelSeconds, maxSubsteps) {
       if (!field.live || !(modelSeconds > 0) || !(speedMs > 0)) return 0
@@ -100,7 +79,7 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
         if (fired) pending = pending.slice(fired)
         peak = substep(dt)
       }
-      smooth(wt); smooth(w)
+      smoothReducedRows(g, wt); smoothReducedRows(g, w)
       if (peak < 1e-4 && !pending.length) field.reset()
       return n * dt
     },
@@ -116,10 +95,10 @@ export function createPreciseSeismicField(g: ForceGrid, speedMs: number, q: numb
       }
       return peak
     },
-    reset() {w.fill(0); wt.fill(0); pending = []; clock = 0; (field as {live: boolean}).live = false},
+    reset() {w.fill(0); wt.fill(0); pending = []; clock = 0; field.live = false},
     snapshot() {
       const ww = w.slice(), vv = wt.slice(), queue = pending.map(p => ({...p})), time = clock, live = field.live
-      return () => {w.set(ww); wt.set(vv); pending = queue.map(p => ({...p})); clock = time; (field as {live: boolean}).live = live}
+      return () => {w.set(ww); wt.set(vv); pending = queue.map(p => ({...p})); clock = time; field.live = live}
     },
   }
   return field
