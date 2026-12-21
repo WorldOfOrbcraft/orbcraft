@@ -16,3 +16,18 @@
 双矩输入必须满足 hν低 N ≤ E ≤ hν高 N。当非负多项式无法拟合频带边缘的尖峰时，按 E/(hN) 处的单色线搬运该带。这保留两个输入矩，但不能恢复带内线宽。精细谱线应细化频率网格并检查收敛。守恒残差只检查收支，不能代替对谱形的验证。
 
 运行 `rtk proxy bun test tests/unit/relativity-spectralShift.test.ts`。覆盖洛伦兹因子 1000 的往返、频带两端的尖峰、五步 FLRW 演化和边界收支。
+
+## 批量处理固定频移
+
+若输入本来就采用分段常数能量重建（PCM），两端都是流出边界，可以在多个不同频谱间复用同一份几何系数。
+
+```ts
+import {spectralShift as s} from '@dajiaohuang/orbcraft/physics/relativity'
+const sourceGrid = s.createSpectralGrid(s.logFrequencyEdges(1e9, 1e16, 256))
+const shift = s.preparePcmEnergyShift({sourceGrid, shiftFactor: 0.89})
+const results = [3000, 6000].map(t => shift(s.projectPlanckSpectrum(sourceGrid, t).bandEnergies))
+```
+
+每次调用返回独立的能量、光子数数组和收支。输出共用只读网格，调用方不要修改网格数组。网格、频移、稀释因子或普朗克常数改变时重新准备。高阶、双矩、非流出边界仍用 `remapSpectralSpectrum`。这里沿用 FP64，未自动改变任何调用者的重建阶数。
+
+运行 `rtk proxy bun tools/benchmark-spectral-shift.ts`，先逐值核对 32 组输入，再交替测量 9 轮，每轮 512 次从 256 到 192 频带的重映射，单列首次准备耗时。仅测进程内 TS 路径，独立的 Rust/CUDA 周期 M1 内核处理空间输运。

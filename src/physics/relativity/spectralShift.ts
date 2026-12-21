@@ -7,6 +7,7 @@
 // See docs/relativity/spectralShift.md for the numbered capability summary, assumptions, and limits.
 
 export * from './spectralShiftTypes'
+export {preparePcmEnergyShift} from './spectralShiftPlan'
 export {
   APERY_ZETA3,
   PLANCK_MEAN_ENERGY_KT,
