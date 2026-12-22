@@ -34,6 +34,7 @@ button:hover { background: #314663; }
 canvas:focus-visible { outline-offset: -3px; }
 ul { list-style: none; margin: 0; padding: .65rem .75rem; border-top: 1px solid #344359; display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
 li { display: flex; align-items: baseline; gap: .4rem; min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+li[hidden] { display: none; }
 li span { display: inline-block; flex: 0 0 .65rem; height: .65rem; border-radius: 50%; border: 1px solid #ffffff40; }
 </style>
 </head>
@@ -89,7 +90,7 @@ const bodies = scene.bodies.map(body => {
   swatch.style.backgroundColor = 'rgb(' + color.slice(0, 3).join(',') + ')';
   entry.append(swatch, document.createTextNode(body.name));
   byId('bodies').append(entry);
-  return { ...body, color };
+  return { ...body, color, entry };
 });
 const clear = new Uint32Array(Uint8Array.from(rgb(scene.background)).buffer)[0];
 const light = 1 / Math.sqrt(3);
@@ -106,6 +107,9 @@ function render() {
   packed.fill(clear);
   depth.fill(-Infinity);
   for (const body of bodies) {
+    const active = t >= (body.startS ?? 0) && (body.endS === undefined || t < body.endS);
+    body.entry.hidden = !active;
+    if (!active) continue;
     let x = body.x + body.vx * t, y = body.y + body.vy * t, z = body.z + body.vz * t;
     if (body.track) {
       let lo=0, hi=body.track.length-1;

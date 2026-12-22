@@ -1,5 +1,5 @@
 import type {AgentData, ExportOptions} from './contracts'
-import {position} from './systemMotion'
+import {activeAt,position} from './systemMotion'
 import type {SystemScene} from './systemTypes'
 
 const lightAxis = 1 / Math.sqrt(3)
@@ -17,12 +17,13 @@ export function createSystemRenderer(scene: SystemScene) {
 
   // A frame is borrowed until the next render. Recompute all intersecting bodies in
   // original order over both the old and new silhouettes, including newly exposed pixels.
-  const moving=bodies.filter(b=>b.track || b.vx || b.vy || b.vz)
+  const moving=bodies.filter(b=>b.track || b.vx || b.vy || b.vz || b.startS || b.endS)
   let region:import('../production/apng').Rectangle|undefined
   let previous={left:0,right:width-1,top:0,bottom:height-1}
   function render(time: number) {
     const next={left:width,right:-1,top:height,bottom:-1}
     for (const body of moving) {
+      if (!activeAt(body,time)) continue
       const [x,y]=position(body,time)
       const cx=width/2-.5+x/metresPerPixel, cy=height/2-.5-y/metresPerPixel
       const radius=body.radius/metresPerPixel
@@ -49,6 +50,7 @@ export function createSystemRenderer(scene: SystemScene) {
       depth.fill(-Infinity,y*width+left,y*width+right+1)
     }
     for (const body of bodies) {
+      if (!activeAt(body,time)) continue
       // Evaluate the surface at pixel centres. +Z faces the camera, and +Y points up.
       const [x,y,centerZ]=position(body,time)
       const centerX = width / 2 - 0.5 + x / metresPerPixel

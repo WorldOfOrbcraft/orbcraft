@@ -1,5 +1,9 @@
 import type {SystemBody} from './systemTypes'
 
+export function activeAt(body:SystemBody,time:number) {
+  return time >= (body.startS ?? 0) && (body.endS === undefined || time < body.endS)
+}
+
 /** Absolute sample times allow audio previews to truncate a clip without retiming the track. */
 export function position(body:SystemBody,time:number): [number,number,number] {
   const track=body.track

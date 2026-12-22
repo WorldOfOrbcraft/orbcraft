@@ -1,4 +1,4 @@
-import {position} from './systemMotion'
+import {activeAt, position} from './systemMotion'
 import type {SystemScene} from './systemTypes'
 
 const sampleRate = 24_000
@@ -75,8 +75,10 @@ export function systemAudio(scene: SystemScene): Uint8Array {
       const leftDelta = (endDepth * Math.sqrt((1 - endPan) / 2) - leftGain) / count
       const rightDelta = (endDepth * Math.sqrt((1 + endPan) / 2) - rightGain) / count
       for (let i = 0; i < count; i++) {
-        left[i] += sample * leftGain
-        right[i] += sample * rightGain
+        if (activeAt(body, (start + i) / sampleRate)) {
+          left[i] += sample * leftGain
+          right[i] += sample * rightGain
+        }
         const next = recurrence * sample - previous
         previous = sample
         sample = next

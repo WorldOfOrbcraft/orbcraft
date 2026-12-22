@@ -49,9 +49,10 @@ export class ScienceSession {
 
   async scene(ref:string, index?:unknown): Promise<AgentData> {
     if (index !== undefined) {
-      const {track,snapshot} = this.sample(ref,index)
+      const {track,snapshot} = this.sample(ref,index === 'all' ? 0 : index)
       record(track.input,'collision')
-      const {collisionFrame} = await import('./collisionFrame')
+      const {collisionFrame,collisionPlayback} = await import('./collisionFrame')
+      if (index === 'all') return collisionPlayback(track.snapshots!,track.summary.initialBodies,track.input.span,track.summary.profile)
       return collisionFrame(snapshot,track.summary.initialBodies,track.input.span,track.summary.profile)
     }
     if (this.tracks.collision?.ref === ref && !this.tracks.collision.scene && this.tracks.collision.snapshots)

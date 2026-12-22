@@ -1,4 +1,6 @@
 export interface SystemBody {
+  startS?: number
+  endS?: number
   name: string
   color: string
   radius: number

@@ -2,3 +2,5 @@
 {"op":"inspect","collision":{"from":"collision-1","sample":2}}
 {"op":"eval","from":"collision-1","sample":0,"base":0}
 {"op":"eval","from":"collision-1","sample":2,"base":1,"name":"debris","out":["png","json"]}
+{"op":"eval","from":"collision-1","sample":"all","base":2}
+{"op":"eval","patch":{"width":480,"height":320,"span":16},"base":3,"name":"replay","out":["animated","apng","html","csv","json"]}

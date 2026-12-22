@@ -1,5 +1,6 @@
 import {parseHex} from '../production/color'
 import {packGlb, type GlbBlock} from '../production/models'
+import {activeAt} from './systemMotion'
 import type {SystemScene} from './systemTypes'
 
 function unitSphere(segments: number) {
@@ -85,8 +86,8 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
   const materials: Record<string, unknown>[] = [], meshes: Record<string, unknown>[] = []
   const meshByColor = new Map<string, number>()
   const nodes: Node[] = []
-  const channels: {sampler: number; target: {node: number; path: 'translation'}}[] = []
-  const samplers: {input: number; output: number; interpolation: 'LINEAR'}[] = []
+  const channels: {sampler: number; target: {node: number; path: 'translation' | 'scale'}}[] = []
+  const samplers: {input: number; output: number; interpolation: 'LINEAR' | 'STEP'}[] = []
 
   const timeAccessor = accessors.length
   if (animated && bodies.some(b=>!b.track)) {
@@ -97,7 +98,9 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
 
   let back = 0, front = 0
   for (const body of bodies) {
-    const {name, radius, x, y, z, vx, vy, vz} = body
+    const visible = activeAt(body, 0)
+    if (!animated && !visible) continue
+    const {name, radius, x, y, z, vx, vy, vz, startS = 0, endS} = body
     const start = [x, y, z]
     const end = animated ? [x + vx*duration, y + vy*duration, z + vz*duration] : start
     if (!positiveFloat(radius) || !start.every(finiteFloat) || !end.every(finiteFloat))
@@ -111,7 +114,8 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
       mesh = meshes.push({name: 'Unit sphere ' + color, primitives: [{attributes: {POSITION: 0, NORMAL: 0}, indices: 1, material}]}) - 1
       meshByColor.set(color, mesh)
     }
-    const node = nodes.push({name, mesh, translation: start, scale: [radius, radius, radius]}) - 1
+    const initialScale = visible ? radius : 0
+    const node = nodes.push({name, mesh, translation: start, scale: [initialScale, initialScale, initialScale]}) - 1
     back = Math.min(back, Math.min(z, end[2]) - radius)
     front = Math.max(front, Math.max(z, end[2]) + radius)
     if (animated) {
@@ -132,6 +136,35 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
       const output = accessors.push({bufferView, componentType: 5126, count: translations.length/3, type: 'VEC3'}) - 1
       const sampler = samplers.push({input, output, interpolation: 'LINEAR'}) - 1
       channels.push({sampler, target: {node, path: 'translation'}})
+
+      if (startS > 0 || endS !== undefined) {
+        const times = [0]
+        const scales = [initialScale, initialScale, initialScale]
+        const lastTime = Math.fround(duration)
+        if (startS > 0) {
+          // A positive start must leave the body hidden at the initial key even if it underflows.
+          times.push(Math.max(2**-149, Math.fround(startS)))
+          scales.push(radius, radius, radius)
+        }
+        if (endS !== undefined) {
+          times.push(Math.fround(endS))
+          scales.push(0, 0, 0)
+        }
+        if (times.some((time, i) => i > 0 && !(time > times[i - 1] && time <= lastTime)))
+          throw RangeError('Invalid system body lifetime key times for ' + name)
+        if (times[times.length - 1] < lastTime) {
+          times.push(lastTime)
+          const finalScale = endS === undefined ? radius : 0
+          scales.push(finalScale, finalScale, finalScale)
+        }
+        const timesView = blocks.push({data: Float32Array.from(times)}) - 1
+        const scaleInput = accessors.push({bufferView: timesView, componentType: 5126, count: times.length,
+          type: 'SCALAR', min: [0], max: [lastTime]}) - 1
+        const scalesView = blocks.push({data: Float32Array.from(scales)}) - 1
+        const scaleOutput = accessors.push({bufferView: scalesView, componentType: 5126, count: times.length, type: 'VEC3'}) - 1
+        const scaleSampler = samplers.push({input: scaleInput, output: scaleOutput, interpolation: 'STEP'}) - 1
+        channels.push({sampler: scaleSampler, target: {node, path: 'scale'}})
+      }
     }
   }
 
@@ -145,7 +178,7 @@ export function systemGlb(scene: SystemScene, animated: boolean): Uint8Array {
   return packGlb({
     asset: {version: '2.0', generator: 'Orbcraft'},
     scene: 0, scenes: [{name: 'Orbcraft system', nodes: nodes.map((_, i) => i)}],
-    nodes, meshes, materials, accessors,
+    nodes, ...(meshes.length ? {meshes, materials} : {}), accessors,
     cameras: [{name: 'System camera', type: 'orthographic', orthographic: {xmag, ymag, znear, zfar}}],
     ...(animated ? {animations: [{name: 'Body motion', channels, samplers}]} : {}),
     extras: {orbcraft: {metresPerUnit: 1, axes: 'right-handed, +Y up, camera looks down -Z',

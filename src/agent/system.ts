@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises'
 import {AgentFault, fields, record, type AgentData, type PreparedScene} from './contracts'
 import type {SystemBody, SystemScene} from './systemTypes'
-import {position} from './systemMotion'
+import {activeAt,position} from './systemMotion'
 import {agentProfile} from './profile'
 import {systemFiles, shotFrames} from './formats'
 
@@ -22,9 +22,14 @@ function normalize(input: AgentData): SystemScene {
   const {width=system.width, height=system.height, span=10, fps=24, duration=4, segments=system.segments, background='#060c19'} = input
   if (!Array.isArray(input.bodies) || !input.bodies.length || input.bodies.length > 64) invalid('Provide 1..64 bodies')
   const names = new Set<string>()
+  const seconds = number(duration,1/60,60,'duration')
   const bodies = input.bodies.map((b: unknown): SystemBody => {
     record(b, 'body')
-    fields(b, ['name','radius','x','y','z','vx','vy','vz','color','track'], 'body')
+    fields(b, ['name','radius','x','y','z','vx','vy','vz','color','track','startS','endS'], 'body')
+    const start = b.startS === undefined ? 0 : number(b.startS,0,60,'startS')
+    const end = b.endS === undefined ? seconds : number(b.endS,0,seconds,'endS')
+    if ((start > 0 && Math.fround(start) === 0) || Math.fround(start) >= Math.fround(end))
+      invalid('Body lifetime must be nonempty at GLB precision and within duration')
     if (typeof b.name !== 'string' || !b.name.trim() || b.name.length>96 || names.has(b.name)) invalid('Use unique body names of 1..96 characters')
     names.add(b.name)
     const component = (key: string) => number(b[key] === undefined ? 0 : b[key], -1e18, 1e18, key)
@@ -46,12 +51,13 @@ function normalize(input: AgentData): SystemScene {
         if (b[key]!==undefined && component(key)!==track[0][i+1]) invalid('Initial position disagrees with track')
     }
     return {name:b.name, radius:number(b.radius,1e-6,1e18,'radius'), color:color(b.color),
+      ...(b.startS !== undefined && {startS:start}), ...(b.endS !== undefined && {endS:end}),
       ...(track ? {track,x:track[0][1],y:track[0][2],z:track[0][3]} : {x:component('x'),y:component('y'),z:component('z')}),
       vx:component('vx'),vy:component('vy'),vz:component('vz')}
   })
   const scene = {profile:mode,bodies, width:number(width,64,4096,'width',true), height:number(height,64,4096,'height',true),
     span:number(span,1e-6,1e18,'span'), segments:number(segments,8,192,'segments',true), background:color(background),
-    duration:number(duration,1/60,60,'duration'), fps:number(fps,1,60,'fps',true)}
+    duration:seconds, fps:number(fps,1,60,'fps',true)}
   const frames = scene.duration*scene.fps
   if (Math.round(frames)<1 || Math.abs(frames-Math.round(frames))>1e-9) invalid('duration times fps must be a whole frame count')
   return scene
@@ -62,7 +68,7 @@ function trajectory(scene: SystemScene, frames: number) {
   const rows = ['frame,time_s,body_index,x_m,y_m,z_m']
   for (let i=0;i<frames;i++) {
     const t=i/scene.fps
-    scene.bodies.forEach((b,j)=>rows.push([i,t,j,...position(b,t)].join(',')))
+    scene.bodies.forEach((b,j)=>{if (activeAt(b,t)) rows.push([i,t,j,...position(b,t)].join(','))})
   }
   return rows.join('\n')+'\n'
 }
@@ -86,6 +92,7 @@ export function prepareSystem(input: AgentData): PreparedScene {
     probe([x,y]) {
       let z=-Infinity, name:string|null=null
       for (const b of scene.bodies) {
+        if (!activeAt(b,0)) continue
         const d=b.radius*b.radius-(b.x-x)**2-(b.y-y)**2
         if (d>=0 && b.z+Math.sqrt(d)>z) {z=b.z+Math.sqrt(d);name=b.name}
       }
@@ -98,12 +105,14 @@ export function prepareSystem(input: AgentData): PreparedScene {
     },
     async model() {
       return {units:'metres',camera:'orthographic -Z, +Y up',span:scene.span,segments:scene.segments,
-        nodes:scene.bodies.map(b=>({name:b.name,radius:b.radius,color:b.color,samples:b.track?.length??2,start:position(b,0),end:position(b,scene.duration)}))}
+        nodes:scene.bodies.map(b=>({name:b.name,radius:b.radius,color:b.color,samples:b.track?.length??2,
+          ...(b.startS!==undefined && {startS:b.startS}),...(b.endS!==undefined && {endS:b.endS}),
+          start:position(b,0),end:position(b,scene.duration)}))}
     },
     async timeline(frame) {
       const samples=frame===undefined ? storyboard : [frameAt(frame)]
       return {frames,fps:scene.fps,duration:scene.duration,samples:samples.map(i=>({frame:i,time:i/scene.fps,
-        bodies:scene.bodies.map(b=>({name:b.name,position:position(b,i/scene.fps)}))}))}
+        bodies:scene.bodies.filter(b=>activeAt(b,i/scene.fps)).map(b=>({name:b.name,position:position(b,i/scene.fps)}))}))}
     },
     preview(mode,frame=0) {
       if (mode==='quad') invalid('Use single or storyboard for a system')
